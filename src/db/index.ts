@@ -1,4 +1,4 @@
-import { drizzle } from "drizzle-orm/better-sqlite3"
-import * as schema from "./schema.ts"
+import { drizzle } from "drizzle-orm/bun-sqlite";
+import * as schema from "./schema.ts";
 
-export const db = drizzle(process.env.DATABASE_URL!, { schema })
+export const db = drizzle(process.env.DATABASE_URL!, { schema });

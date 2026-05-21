@@ -1,0 +1,57 @@
+---
+description: Prefer Bun for package scripts and CLI commands
+alwaysApply: true
+---
+
+# Use Bun for Commands
+
+This project uses Bun (`packageManager: bun@1.3.14`). Prefer Bun over npm, npx, and direct `node` invocations unless a tool has no Bun equivalent or explicitly requires Node.
+
+## Package management
+
+```bash
+# ✅ GOOD
+bun install
+bun add <pkg>
+bun remove <pkg>
+
+# ❌ AVOID
+npm install
+npm i <pkg>
+```
+
+## Scripts
+
+Run `package.json` scripts with `bun run` (or `bun` for common script names):
+
+```bash
+# ✅ GOOD
+bun run dev
+bun run test
+bun run build
+bun run lint
+
+# ❌ AVOID
+npm run dev
+npx vitest
+```
+
+## One-off CLIs
+
+Prefer `bunx` over `npx`:
+
+```bash
+# ✅ GOOD
+bunx drizzle-kit generate
+
+# ❌ AVOID
+npx drizzle-kit generate
+```
+
+## When Node is acceptable
+
+- A dependency or CI step documents Node-only usage and Bun fails or is unsupported
+- Running a one-off script that hard-requires `node` (rare in this repo)
+- Debugging a Node-specific issue the user asked to reproduce with Node
+
+When in doubt, try Bun first; only fall back to npm/node if it does not work.

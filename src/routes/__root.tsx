@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query"
 import { TanStackDevtools } from "@tanstack/react-devtools"
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools"
 import { HeadContent, Scripts, createRootRouteWithContext } from "@tanstack/react-router"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools"
 import appCss from "../styles.css?url"
 
@@ -40,7 +41,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 				<HeadContent />
 			</head>
 			<body>
-				{children}
+				<TooltipProvider>{children}</TooltipProvider>
 				<TanStackDevtools
 					config={{
 						position: "bottom-left",

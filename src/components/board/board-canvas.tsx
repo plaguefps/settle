@@ -1,5 +1,10 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
+import { TERRAIN_HEX_SVGS } from "@/components/game/icons/terrain-hex-svgs"
+import { ROBBER_ICON_SVG } from "@/components/game/icons/robber-icon"
+import { NUMBER_PIPS } from "@/lib/game-theme"
+import { svgStringToImage } from "@/lib/svg-to-image"
 import type { BoardSnapshot, GamePublicState } from "@/game/protocol/messages"
+import type { Terrain } from "@/game/types"
 import {
 	hexCenter,
 	HEX_COUNT,
@@ -11,15 +16,7 @@ import {
 } from "@/game/topology/hexes"
 
 const HEX_PICK_RADIUS = 42
-
-const TERRAIN_COLORS: Record<string, string> = {
-	forest: "#228B22",
-	hills: "#CD853F",
-	pasture: "#90EE90",
-	fields: "#FFD700",
-	mountains: "#708090",
-	desert: "#F4A460",
-}
+const HEX_IMG_SIZE = 100
 
 type BoardCanvasProps = {
 	board: BoardSnapshot | null
@@ -29,9 +26,7 @@ type BoardCanvasProps = {
 	onHexClick?: (hexId: number) => void
 	highlightIntersections?: number[]
 	highlightEdges?: number[]
-	/** When set, clicks near any of these edges invoke onEdgeClick (not only highlighted ones). */
 	selectableEdges?: number[]
-	/** Hex ids that accept robber placement clicks. */
 	selectableHexes?: number[]
 }
 
@@ -47,7 +42,31 @@ export function BoardCanvas({
 	selectableHexes,
 }: BoardCanvasProps) {
 	const canvasRef = useRef<HTMLCanvasElement>(null)
+	const terrainImagesRef = useRef<Map<Terrain, HTMLImageElement>>(new Map())
+	const robberImageRef = useRef<HTMLImageElement | null>(null)
+	const [assetsReady, setAssetsReady] = useState(0)
 	const hexSize = 50
+
+	useEffect(() => {
+		let cancelled = false
+		const terrains = Object.keys(TERRAIN_HEX_SVGS) as Terrain[]
+
+		Promise.all([
+			...terrains.map(async (t) => {
+				const img = await svgStringToImage(TERRAIN_HEX_SVGS[t], HEX_IMG_SIZE, (HEX_IMG_SIZE * 86.6) / 100)
+				if (!cancelled) terrainImagesRef.current.set(t, img)
+			}),
+			svgStringToImage(ROBBER_ICON_SVG, 32, 32).then((img) => {
+				if (!cancelled) robberImageRef.current = img
+			}),
+		]).then(() => {
+			if (!cancelled) setAssetsReady((n) => n + 1)
+		})
+
+		return () => {
+			cancelled = true
+		}
+	}, [])
 
 	useEffect(() => {
 		const canvas = canvasRef.current
@@ -60,44 +79,74 @@ export function BoardCanvas({
 		const offsetY = canvas.height / 2
 
 		ctx.clearRect(0, 0, canvas.width, canvas.height)
-		ctx.fillStyle = "#1e3a5f"
+		ctx.fillStyle = "#1a4d7a"
 		ctx.fillRect(0, 0, canvas.width, canvas.height)
+
+		// Shoreline hint
+		ctx.strokeStyle = "#5a9fd4"
+		ctx.lineWidth = 4
+		ctx.globalAlpha = 0.4
+		for (let h = 0; h < HEX_COUNT; h++) {
+			const center = hexCenter(h, hexSize)
+			drawHexOutline(ctx, center.x + offsetX, center.y + offsetY, hexSize + 4)
+		}
+		ctx.globalAlpha = 1
 
 		for (let h = 0; h < HEX_COUNT; h++) {
 			const center = hexCenter(h, hexSize)
 			const cx = center.x + offsetX
 			const cy = center.y + offsetY
-			const terrain = board.hexes[h]?.terrain ?? "desert"
-			drawHex(ctx, cx, cy, hexSize - 2, TERRAIN_COLORS[terrain] ?? "#888")
+			const terrain = (board.hexes[h]?.terrain ?? "desert") as Terrain
+			const img = terrainImagesRef.current.get(terrain)
+			if (img) {
+				const w = (hexSize - 2) * 2
+				const hh = w * 0.866
+				ctx.drawImage(img, cx - w / 2, cy - hh / 2, w, hh)
+			} else {
+				drawHex(ctx, cx, cy, hexSize - 2, "#888")
+			}
 
 			const num = board.hexes[h]?.number
 			if (num !== null && num !== undefined) {
-				ctx.fillStyle = num === 6 || num === 8 ? "#cc0000" : "#333"
-				ctx.font = "bold 18px sans-serif"
-				ctx.textAlign = "center"
-				ctx.textBaseline = "middle"
-				ctx.fillText(String(num), cx, cy)
+				drawNumberToken(ctx, cx, cy, num)
 			}
 
-			if (board.robberHexId === h) {
-				ctx.font = "24px sans-serif"
-				ctx.fillText("🦹", cx, cy + 20)
+			if (board.robberHexId === h && robberImageRef.current) {
+				const r = robberImageRef.current
+				ctx.drawImage(r, cx - 16, cy + 4, 32, 32)
 			}
 		}
 
 		for (const port of board.ports) {
 			const pos = positions[port.intersectionId]
 			if (!pos) continue
+			const px = pos.x + offsetX
+			const py = pos.y + offsetY - 10
+			ctx.fillStyle = "#3d6b8a"
+			ctx.beginPath()
+			ctx.arc(px, py, 14, 0, Math.PI * 2)
+			ctx.fill()
 			ctx.fillStyle = "#fff"
-			ctx.font = "10px sans-serif"
+			ctx.font = "bold 9px sans-serif"
 			ctx.textAlign = "center"
-			const label = port.type === "generic_3" ? "3:1" : `2:1 ${port.resource?.slice(0, 1) ?? ""}`
-			ctx.fillText(label, pos.x + offsetX, pos.y + offsetY - 8)
+			ctx.textBaseline = "middle"
+			const label =
+				port.type === "generic_3"
+					? "3:1"
+					: `2:1 ${port.resource?.charAt(0).toUpperCase() ?? "?"}`
+			ctx.fillText(label, px, py)
 		}
 
 		if (gameState) {
 			for (const road of gameState.roads) {
-				drawEdge(ctx, road.edgeId, offsetX, offsetY, gameState.players.find((p) => p.userId === road.playerId)?.color ?? "#fff", positions)
+				drawEdge(
+					ctx,
+					road.edgeId,
+					offsetX,
+					offsetY,
+					gameState.players.find((p) => p.userId === road.playerId)?.color ?? "#fff",
+					positions,
+				)
 			}
 			for (const building of gameState.buildings) {
 				const pos = positions[building.intersectionId]
@@ -106,12 +155,19 @@ export function BoardCanvas({
 				const px = pos.x + offsetX
 				const py = pos.y + offsetY
 				ctx.fillStyle = color
+				ctx.strokeStyle = "#222"
+				ctx.lineWidth = 1
 				if (building.kind === "settlement") {
 					ctx.beginPath()
-					ctx.arc(px, py, 8, 0, Math.PI * 2)
+					ctx.moveTo(px, py - 10)
+					ctx.lineTo(px - 8, py + 6)
+					ctx.lineTo(px + 8, py + 6)
+					ctx.closePath()
 					ctx.fill()
+					ctx.stroke()
 				} else {
-					ctx.fillRect(px - 8, py - 8, 16, 16)
+					ctx.fillRect(px - 9, py - 10, 18, 16)
+					ctx.strokeRect(px - 9, py - 10, 18, 16)
 				}
 			}
 		}
@@ -119,15 +175,15 @@ export function BoardCanvas({
 		for (const id of highlightIntersections) {
 			const pos = positions[id]
 			if (!pos) continue
-			ctx.strokeStyle = "#ffff00"
-			ctx.lineWidth = 2
+			ctx.strokeStyle = "#fde047"
+			ctx.lineWidth = 3
 			ctx.beginPath()
-			ctx.arc(pos.x + offsetX, pos.y + offsetY, 12, 0, Math.PI * 2)
+			ctx.arc(pos.x + offsetX, pos.y + offsetY, 14, 0, Math.PI * 2)
 			ctx.stroke()
 		}
 
 		for (const id of highlightEdges) {
-			drawEdge(ctx, id, offsetX, offsetY, "#ffff00", positions, true)
+			drawEdge(ctx, id, offsetX, offsetY, "#fde047", positions, true)
 		}
 
 		if (selectableHexes) {
@@ -135,10 +191,19 @@ export function BoardCanvas({
 				const center = hexCenter(hexId, hexSize)
 				ctx.strokeStyle = "#fbbf24"
 				ctx.lineWidth = 3
-				drawHex(ctx, center.x + offsetX, center.y + offsetY, hexSize - 2, "transparent")
+				drawHexOutline(ctx, center.x + offsetX, center.y + offsetY, hexSize - 2)
 			}
 		}
-	}, [board, gameState, hexSize, highlightIntersections, highlightEdges, selectableEdges, selectableHexes])
+	}, [
+		board,
+		gameState,
+		hexSize,
+		highlightIntersections,
+		highlightEdges,
+		selectableEdges,
+		selectableHexes,
+		assetsReady,
+	])
 
 	const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
 		if (!board) return
@@ -170,8 +235,7 @@ export function BoardCanvas({
 		}
 
 		const edgePickList =
-			selectableEdges ??
-			(highlightEdges.length > 0 ? highlightEdges : null)
+			selectableEdges ?? (highlightEdges.length > 0 ? highlightEdges : null)
 		if (edgePickList && edgePickList.length > 0 && onEdgeClick) {
 			let closestEdge = -1
 			let closestEdgeDist = 12
@@ -216,10 +280,40 @@ export function BoardCanvas({
 			ref={canvasRef}
 			width={800}
 			height={700}
-			className="w-full max-w-4xl rounded-lg border border-slate-600 cursor-crosshair"
+			className="w-full max-w-5xl drop-shadow-lg cursor-crosshair"
 			onClick={handleClick}
 		/>
 	)
+}
+
+function drawNumberToken(ctx: CanvasRenderingContext2D, cx: number, cy: number, num: number) {
+	const isHot = num === 6 || num === 8
+	const radius = isHot ? 20 : 17
+	ctx.beginPath()
+	ctx.arc(cx, cy - 4, radius, 0, Math.PI * 2)
+	ctx.fillStyle = "#f8f8f0"
+	ctx.fill()
+	ctx.strokeStyle = "#ccc"
+	ctx.lineWidth = 1
+	ctx.stroke()
+	ctx.fillStyle = isHot ? "#cc0000" : "#222"
+	ctx.font = `bold ${isHot ? 20 : 17}px sans-serif`
+	ctx.textAlign = "center"
+	ctx.textBaseline = "middle"
+	ctx.fillText(String(num), cx, cy - 6)
+
+	const pips = NUMBER_PIPS[num] ?? 0
+	if (pips > 0) {
+		const dotR = 2
+		const spacing = 5
+		const startX = cx - ((pips - 1) * spacing) / 2
+		ctx.fillStyle = isHot ? "#cc0000" : "#555"
+		for (let i = 0; i < pips; i++) {
+			ctx.beginPath()
+			ctx.arc(startX + i * spacing, cy + 14, dotR, 0, Math.PI * 2)
+			ctx.fill()
+		}
+	}
 }
 
 function distanceToSegment(
@@ -238,6 +332,19 @@ function distanceToSegment(
 	const projX = x1 + t * dx
 	const projY = y1 + t * dy
 	return Math.hypot(px - projX, py - projY)
+}
+
+function drawHexOutline(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+	ctx.beginPath()
+	for (let i = 0; i < 6; i++) {
+		const angle = ((60 * i - 30) * Math.PI) / 180
+		const px = x + size * Math.cos(angle)
+		const py = y + size * Math.sin(angle)
+		if (i === 0) ctx.moveTo(px, py)
+		else ctx.lineTo(px, py)
+	}
+	ctx.closePath()
+	ctx.stroke()
 }
 
 function drawHex(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: string) {
@@ -274,6 +381,7 @@ function drawEdge(
 	if (!pa || !pb) return
 	ctx.strokeStyle = color
 	ctx.lineWidth = highlight ? 4 : 5
+	ctx.lineCap = "round"
 	ctx.beginPath()
 	ctx.moveTo(pa.x + offsetX, pa.y + offsetY)
 	ctx.lineTo(pb.x + offsetX, pb.y + offsetY)

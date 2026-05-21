@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { Result } from "better-result"
 import { generateBoard, validateNumbers } from "@/game/board/generate"
 import {
+	COASTAL_INTERSECTIONS,
 	EDGE_COUNT,
 	EDGE_INTERSECTIONS,
 	HEX_COUNT,
@@ -12,6 +13,7 @@ import {
 	INTERSECTION_EDGES,
 	INTERSECTION_HEXES,
 	INTERSECTION_POSITIONS,
+	PORT_INTERSECTIONS,
 } from "@/game/topology/hexes"
 
 describe("generateBoard", () => {
@@ -147,5 +149,24 @@ describe("topology", () => {
 			if (INTERSECTION_HEXES[i]!.length !== 3) continue
 			expect(INTERSECTION_EDGES[i]!.length).toBe(3)
 		}
+	})
+
+	it("places nine port slots evenly around the coast", () => {
+		expect(COASTAL_INTERSECTIONS).toHaveLength(12)
+		expect(PORT_INTERSECTIONS).toHaveLength(9)
+		for (const id of PORT_INTERSECTIONS) {
+			expect(COASTAL_INTERSECTIONS).toContain(id)
+		}
+
+		const coastalByAngle = [...COASTAL_INTERSECTIONS].sort((a, b) => {
+			const pa = INTERSECTION_POSITIONS[a]!
+			const pb = INTERSECTION_POSITIONS[b]!
+			return Math.atan2(pa.y, pa.x) - Math.atan2(pb.y, pb.x)
+		})
+		const expected = coastalByAngle.filter((_, index) => (index + 1) % 4 !== 0)
+		expect([...PORT_INTERSECTIONS].sort((a, b) => a - b)).toEqual(
+			[...expected].sort((a, b) => a - b),
+		)
+
 	})
 })

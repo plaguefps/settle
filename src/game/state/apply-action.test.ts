@@ -4,7 +4,8 @@ import { generateBoard } from "@/game/board/generate"
 import { applyAction, createInitialGameState } from "@/game/state/apply-action"
 import { roomSettingsSchema } from "@/game/protocol/messages"
 import { getPlayersOnHex } from "@/game/rules/validators"
-import { INTERSECTION_EDGES } from "@/game/topology/hexes"
+import { INTERSECTION_EDGES, INTERSECTION_HEXES } from "@/game/topology/hexes"
+import { productionForHex } from "@/game/rules/validators"
 import type { GameState } from "@/game/state/types"
 import { initPlayerStates } from "@/game/state/types"
 
@@ -189,6 +190,67 @@ describe("setup placement", () => {
 	it("first player in round 1 starts the main game", () => {
 		const state = completeSetup(twoPlayerGame())
 		expect(state.currentPlayerIndex).toBe(state.setupTurnOrder[0])
+	})
+
+	it("grants starting resources to each player after their round 2 settlement", () => {
+		let state = twoPlayerGame()
+		const hexes = state.board!.hexes
+
+		function handTotal(userId: string) {
+			const hand = state.playerStates.find((p) => p.userId === userId)!.hand
+			return Object.values(hand).reduce((a, b) => a + b, 0)
+		}
+
+		function expectedResourcesAt(intersectionId: number) {
+			const touching = INTERSECTION_HEXES[intersectionId] ?? []
+			let count = 0
+			for (const hexId of touching) {
+				const terrain = hexes[hexId]?.terrain
+				if (!terrain || terrain === "desert") continue
+				if (productionForHex(terrain)) count++
+			}
+			return count
+		}
+
+		function placeRound2SettlementWithResources(playerId: string) {
+			for (let i = 0; i < 58; i++) {
+				if (expectedResourcesAt(i) === 0) continue
+				const settlement = tryPlaceSettlement(state, i)
+				if (!Result.isOk(settlement)) continue
+				state = settlement.value
+				expect(handTotal(playerId)).toBe(expectedResourcesAt(i))
+				const edges = INTERSECTION_EDGES[i] ?? []
+				for (const edgeId of edges) {
+					const road = tryPlaceRoad(state, edgeId)
+					if (Result.isOk(road)) {
+						state = road.value
+						return i
+					}
+				}
+				throw new Error("could not place road after settlement")
+			}
+			throw new Error("could not find resource-producing intersection")
+		}
+
+		// Round 1: both players place without receiving starting resources.
+		state = finishSettlementAndRoad(state)
+		state = finishSettlementAndRoad(state)
+		expect(state.setupRound).toBe(2)
+		expect(handTotal("p1")).toBe(0)
+		expect(handTotal("p2")).toBe(0)
+
+		const firstPlayer = currentPlayerId(state)
+		placeRound2SettlementWithResources(firstPlayer)
+
+		const otherPlayer = state.players.find((p) => p.userId !== firstPlayer)!.userId
+		expect(handTotal(otherPlayer)).toBe(0)
+
+		placeRound2SettlementWithResources(otherPlayer)
+		for (const player of state.players) {
+			const buildings = state.buildings.filter((b) => b.playerId === player.userId)
+			const round2Settlement = buildings[buildings.length - 1]!
+			expect(handTotal(player.userId)).toBe(expectedResourcesAt(round2Settlement.intersectionId))
+		}
 	})
 })
 

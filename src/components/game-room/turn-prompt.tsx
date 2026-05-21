@@ -1,9 +1,9 @@
-type BuildMode = "road" | "settlement" | "city"
+import type { Piece } from "@/game/types"
 
 export type TurnPromptProps = {
 	phase: string
 	isMyTurn: boolean
-	buildMode: BuildMode | null
+	buildMode: Piece | null
 	pendingDiscard: boolean
 	discardRequired?: number
 	canMoveRobber: boolean
@@ -56,8 +56,8 @@ export function getTurnPromptText(props: TurnPromptProps): string {
 
 export function TurnPrompt(props: TurnPromptProps) {
 	return (
-		<div className="flex-1 flex items-center justify-center min-w-0">
-			<p className="text-base font-semibold text-foreground truncate px-4">
+		<div className="flex min-w-0 flex-1 items-center justify-center">
+			<p className="truncate px-4 text-base font-semibold text-foreground">
 				{getTurnPromptText(props)}
 			</p>
 		</div>

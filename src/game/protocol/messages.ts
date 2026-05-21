@@ -1,7 +1,15 @@
-import { InvalidActionError } from "@/errors/game"
 import { Result } from "better-result"
 import { z } from "zod"
-import { BOARD_MODES, DEV_CARD_TYPES, GAME_PHASES, RESOURCES, TERRAINS } from "../types"
+import { InvalidActionError } from "@/errors/game"
+import {
+	BOARD_MODES,
+	BUILDING_KINDS,
+	DEV_CARD_TYPES,
+	GAME_PHASES,
+	PIECES,
+	RESOURCES,
+	TERRAINS,
+} from "../types"
 
 export const messageEnvelopeSchema = z.object({
 	v: z.literal(1),
@@ -113,7 +121,7 @@ export type BoardSnapshot = z.infer<typeof boardSnapshotSchema>
 
 export const buildingSchema = z.object({
 	playerId: z.string(),
-	kind: z.enum(["settlement", "city"]),
+	kind: z.enum(BUILDING_KINDS),
 })
 
 export const gameActionSchema = z.discriminatedUnion("type", [
@@ -168,7 +176,9 @@ export const productionStockSchema = z.object({
 
 export const playerPrivateStateSchema = z.object({
 	hand: z.record(z.enum(RESOURCES), z.number()),
-	devCards: z.array(z.object({ id: z.string(), type: z.enum(DEV_CARD_TYPES), playable: z.boolean() })),
+	devCards: z.array(
+		z.object({ id: z.string(), type: z.enum(DEV_CARD_TYPES), playable: z.boolean() }),
+	),
 	productionStock: productionStockSchema,
 })
 
@@ -190,12 +200,12 @@ export const gameLogEntrySchema = z.discriminatedUnion("kind", [
 	z.object({
 		kind: z.literal("placed"),
 		userId: z.string(),
-		piece: z.enum(["road", "settlement", "city"]),
+		piece: z.enum(PIECES),
 	}),
 	z.object({
 		kind: z.literal("built"),
 		userId: z.string(),
-		piece: z.enum(["road", "settlement", "city"]),
+		piece: z.enum(PIECES),
 	}),
 	z.object({
 		kind: z.literal("rolled"),
@@ -227,7 +237,7 @@ export const gamePublicStateSchema = z.object({
 	board: boardSnapshotSchema.nullable(),
 	roads: z.array(z.object({ edgeId: z.number(), playerId: z.string() })),
 	buildings: z.array(
-		z.object({ intersectionId: z.number(), playerId: z.string(), kind: z.enum(["settlement", "city"]) }),
+		z.object({ intersectionId: z.number(), playerId: z.string(), kind: z.enum(BUILDING_KINDS) }),
 	),
 	currentPlayerId: z.string().nullable(),
 	setupRound: z.number().nullable(),

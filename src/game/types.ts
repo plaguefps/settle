@@ -48,7 +48,7 @@ export function addResources(hand: ResourceHand, delta: Partial<ResourceHand>): 
 }
 
 export function hasResources(hand: ResourceHand, cost: Partial<ResourceHand>): boolean {
-	return RESOURCES.every((r) => hand[r] >= (cost[r] ?? 0))
+	return RESOURCES.every(r => hand[r] >= (cost[r] ?? 0))
 }
 
 export function subtractResources(hand: ResourceHand, cost: Partial<ResourceHand>): ResourceHand {
@@ -58,6 +58,13 @@ export function subtractResources(hand: ResourceHand, cost: Partial<ResourceHand
 	}
 	return next
 }
+
+export const PIECES = ["road", "settlement", "city"] as const
+export type Piece = (typeof PIECES)[number]
+
+/** Pieces on intersections; roads are tracked on edges separately. */
+export const BUILDING_KINDS = ["settlement", "city"] as const
+export type BuildingKind = (typeof BUILDING_KINDS)[number]
 
 export const BUILD_COSTS = {
 	road: { lumber: 1, brick: 1 } satisfies Partial<ResourceHand>,
@@ -86,6 +93,12 @@ export const PLAYER_PRODUCTION_LIMITS = {
 } as const
 
 export type ProductionPiece = keyof typeof PLAYER_PRODUCTION_LIMITS
+
+export function pieceProductionKey(piece: Piece): ProductionPiece {
+	if (piece === "road") return "roads"
+	if (piece === "settlement") return "settlements"
+	return "cities"
+}
 
 export type ProductionStock = Record<ProductionPiece, number>
 

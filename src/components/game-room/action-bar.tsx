@@ -1,3 +1,6 @@
+import type { GamePublicState } from "@/game/protocol/messages"
+import type { Piece, ResourceHand } from "@/game/types"
+import { Hourglass } from "lucide-react"
 import {
 	CityIcon,
 	DevCardIcon,
@@ -8,13 +11,8 @@ import {
 } from "@/components/game/icons"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { Hourglass } from "lucide-react"
 import { DiceDisplay } from "./dice-display"
 import { ResourceBar } from "./resource-bar"
-import type { GamePublicState } from "@/game/protocol/messages"
-import type { ResourceHand } from "@/game/types"
-
-type BuildMode = "road" | "settlement" | "city"
 
 type ActionBarProps = {
 	publicState: GamePublicState
@@ -24,8 +22,8 @@ type ActionBarProps = {
 	hasRolled: boolean
 	canRoll: boolean
 	canEndTurn: boolean
-	buildMode: BuildMode | null
-	onBuildModeChange: (mode: BuildMode | null) => void
+	buildMode: Piece | null
+	onBuildModeChange: (mode: Piece | null) => void
 	stock: { roads: number; settlements: number; cities: number }
 	canAffordRoad: boolean
 	canAffordSettlement: boolean
@@ -63,13 +61,13 @@ function ActionButton({
 					type="button"
 					size="icon"
 					variant={active ? "default" : "secondary"}
-					className="size-12 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground relative"
+					className="relative size-12 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90"
 					onClick={onClick}
 					disabled={disabled}
 				>
 					{children}
 					{count !== undefined && (
-						<span className="absolute -top-1 -right-1 text-[10px] font-bold bg-white text-primary rounded px-1 min-w-[14px]">
+						<span className="absolute -top-1 -right-1 min-w-[14px] rounded bg-white px-1 text-[10px] font-bold text-primary">
 							{count}
 						</span>
 					)}
@@ -106,7 +104,7 @@ export function ActionBar(props: ActionBarProps) {
 		onTradeClick,
 	} = props
 
-	function toggleBuild(mode: BuildMode) {
+	function toggleBuild(mode: Piece) {
 		onBuildModeChange(buildMode === mode ? null : mode)
 	}
 
@@ -115,12 +113,12 @@ export function ActionBar(props: ActionBarProps) {
 	const turnActionEnabled = canRoll || canEndTurn
 
 	return (
-		<div className="shrink-0 flex items-end gap-3 px-4 py-3 border-t border-white/10">
-			<div className="flex-1 flex items-center min-w-0 min-h-[3.5rem] bg-card rounded-lg shadow-sm border border-white/20 px-3 py-2">
+		<div className="flex shrink-0 items-end gap-3 border-t border-white/10 px-4 py-3">
+			<div className="flex min-h-[3.5rem] min-w-0 flex-1 items-center rounded-lg border border-white/20 bg-card px-3 py-2 shadow-sm">
 				<ResourceBar hand={hand} devCardCount={devCardCount} hideZero />
 			</div>
 
-			<div className="flex flex-col items-end gap-2 shrink-0">
+			<div className="flex shrink-0 flex-col items-end gap-2">
 				<DiceDisplay lastDice={publicState.lastDice} bobbing={canRoll} />
 
 				<div className="flex items-center gap-2">

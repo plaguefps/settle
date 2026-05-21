@@ -69,6 +69,8 @@ export type GameState = {
 	largestArmyPlayerId: string | null
 	winnerId: string | null
 	pendingDiscard: string[]
+	/** True after a 7 is rolled until the active player moves the robber. */
+	pendingRobberMove: boolean
 	activeTradeOffers: TradeOffer[]
 	devDeck: DevCardType[]
 	seed: number
@@ -117,6 +119,7 @@ export function createInitialGameState(
 		largestArmyPlayerId: null,
 		winnerId: null,
 		pendingDiscard: [],
+		pendingRobberMove: false,
 		activeTradeOffers: [],
 		devDeck: [],
 		seed: Date.now(),
@@ -171,6 +174,7 @@ export function toPublicState(state: GameState): GamePublicState {
 		largestArmyPlayerId: state.largestArmyPlayerId,
 		winnerId: state.winnerId,
 		pendingDiscard: state.pendingDiscard,
+		pendingRobberMove: state.pendingRobberMove ?? false,
 		activeTradeOffers: state.activeTradeOffers.map((o) => ({
 			id: o.id,
 			fromId: o.fromId,

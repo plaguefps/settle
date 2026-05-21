@@ -145,6 +145,7 @@ export const gamePublicStateSchema = z.object({
 	largestArmyPlayerId: z.string().nullable(),
 	winnerId: z.string().nullable(),
 	pendingDiscard: z.array(z.string()),
+	pendingRobberMove: z.boolean(),
 	activeTradeOffers: z.array(
 		z.object({
 			id: z.string(),

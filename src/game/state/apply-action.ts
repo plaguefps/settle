@@ -406,10 +406,7 @@ function handleRollDice(
 			const count = Object.values(p.hand).reduce((a, b) => a + b, 0)
 			if (count > 7) toDiscard.push(p.userId)
 		}
-		next = { ...next, pendingDiscard: toDiscard }
-		if (toDiscard.length === 0) {
-			next = { ...next, hasRolled: true }
-		}
+		next = { ...next, pendingDiscard: toDiscard, pendingRobberMove: true }
 		return Result.ok(next)
 	}
 
@@ -464,6 +461,9 @@ function handleEndTurn(
 	if (state.pendingDiscard.length > 0) {
 		return Result.err(new InvalidActionError({ action: "end_turn", reason: "Pending discards", phase: state.phase }))
 	}
+	if (state.pendingRobberMove ?? false) {
+		return Result.err(new InvalidActionError({ action: "end_turn", reason: "Must move robber", phase: state.phase }))
+	}
 
 	const nextIndex = (state.currentPlayerIndex + 1) % state.playerStates.length
 	let next: GameState = {
@@ -473,6 +473,7 @@ function handleEndTurn(
 		hasBuiltThisTurn: false,
 		devCardPlayedThisTurn: false,
 		lastDice: null,
+		pendingRobberMove: false,
 		playerStates: state.playerStates.map((p) => ({
 			...p,
 			devCards: p.devCards.map((c) => ({ ...c, playedThisTurn: false, playable: c.playable || c.type !== "victory_point" })),
@@ -496,6 +497,10 @@ function handleBuildRoad(
 	if (!ps) return Result.err(new NotYourTurnError({ playerId }))
 	if (getCurrentPlayer(state)?.userId !== playerId) {
 		return Result.err(new NotYourTurnError({ playerId }))
+	}
+	const blocked = robberBlocksTurnActions(state)
+	if (blocked) {
+		return Result.err(new InvalidActionError({ action: "build_road", reason: blocked, phase: state.phase }))
 	}
 
 	const free = ps.freeRoads > 0
@@ -542,6 +547,12 @@ function handleBuildSettlement(
 	if (!ps || getCurrentPlayer(state)?.userId !== playerId) {
 		return Result.err(new NotYourTurnError({ playerId }))
 	}
+	const blockedSettlement = robberBlocksTurnActions(state)
+	if (blockedSettlement) {
+		return Result.err(
+			new InvalidActionError({ action: "build_settlement", reason: blockedSettlement, phase: state.phase }),
+		)
+	}
 	if (!hasResources(ps.hand, BUILD_COSTS.settlement)) {
 		return Result.err(
 			new InsufficientResourcesError({ needed: BUILD_COSTS.settlement, have: ps.hand }),
@@ -578,6 +589,10 @@ function handleBuildCity(
 	if (!ps || getCurrentPlayer(state)?.userId !== playerId) {
 		return Result.err(new NotYourTurnError({ playerId }))
 	}
+	const blockedCity = robberBlocksTurnActions(state)
+	if (blockedCity) {
+		return Result.err(new InvalidActionError({ action: "build_city", reason: blockedCity, phase: state.phase }))
+	}
 	const building = state.buildings.find((b) => b.intersectionId === intersectionId && b.playerId === playerId)
 	if (!building || building.kind !== "settlement") {
 		return Result.err(
@@ -611,6 +626,10 @@ function handleBuyDevCard(
 	const ps = getPlayerState(state, playerId)
 	if (!ps || getCurrentPlayer(state)?.userId !== playerId) {
 		return Result.err(new NotYourTurnError({ playerId }))
+	}
+	const blockedDev = robberBlocksTurnActions(state)
+	if (blockedDev) {
+		return Result.err(new InvalidActionError({ action: "buy_dev_card", reason: blockedDev, phase: state.phase }))
 	}
 	if (!hasResources(ps.hand, BUILD_COSTS.devCard)) {
 		return Result.err(new InsufficientResourcesError({ needed: BUILD_COSTS.devCard, have: ps.hand }))
@@ -744,8 +763,11 @@ function handleMoveRobber(
 	if (getCurrentPlayer(state)?.userId !== playerId) {
 		return Result.err(new NotYourTurnError({ playerId }))
 	}
-	if (state.lastDice?.[0]! + state.lastDice?.[1]! !== 7) {
-		return Result.err(new InvalidActionError({ action: "move_robber", reason: "Not a 7 roll", phase: state.phase }))
+	if (!(state.pendingRobberMove ?? false)) {
+		return Result.err(new InvalidActionError({ action: "move_robber", reason: "No robber move pending", phase: state.phase }))
+	}
+	if (state.pendingDiscard.length > 0) {
+		return Result.err(new InvalidActionError({ action: "move_robber", reason: "Pending discards", phase: state.phase }))
 	}
 	if (!state.board || hexId === state.board.robberHexId) {
 		return Result.err(new InvalidActionError({ action: "move_robber", reason: "Invalid hex", phase: state.phase }))
@@ -753,7 +775,7 @@ function handleMoveRobber(
 
 	let next = moveRobber(state, hexId)
 	next = stealFromPlayer(next, playerId, stealFrom)
-	next = { ...next, pendingDiscard: next.pendingDiscard.filter((id) => id !== playerId) }
+	next = { ...next, pendingRobberMove: false }
 	return Result.ok(next)
 }
 
@@ -945,6 +967,12 @@ function playDevCard(
 			return { ...p, devCards }
 		}),
 	})
+}
+
+function robberBlocksTurnActions(state: GameState): string | null {
+	if (state.pendingDiscard.length > 0) return "Pending discards"
+	if (state.pendingRobberMove ?? false) return "Must move robber"
+	return null
 }
 
 function moveRobber(state: GameState, hexId: number): GameState {

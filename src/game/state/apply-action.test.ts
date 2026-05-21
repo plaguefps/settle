@@ -9,7 +9,6 @@ import { productionForHex } from "@/game/rules/validators"
 import type { GameState } from "@/game/state/types"
 import { getCurrentPlayer, initPlayerStates } from "@/game/state/types"
 import { addResources, BUILD_COSTS, emptyHand } from "@/game/types"
-import { INTERSECTION_EDGES } from "@/game/topology/hexes"
 
 describe("applyAction lobby", () => {
 	const base = createInitialGameState("room1", "Test Room", "host", "Host", roomSettingsSchema.parse({}))
@@ -359,6 +358,89 @@ describe("building", () => {
 		expect(Result.isError(result)).toBe(true)
 		if (Result.isError(result)) {
 			expect(result.error._tag).toBe("InsufficientResourcesError")
+		}
+	})
+})
+
+describe("robber on 7", () => {
+	function playingWithSevenRoll(state: GameState): GameState {
+		return {
+			...state,
+			phase: "playing",
+			hasRolled: true,
+			lastDice: [3, 4],
+			pendingRobberMove: true,
+			pendingDiscard: [],
+		}
+	}
+
+	it("blocks end turn until robber is moved", () => {
+		const state = playingWithSevenRoll(completeSetup(twoPlayerGame()))
+		const current = getCurrentPlayer(state)!.userId
+		const result = applyAction(state, { type: "end_turn" }, current)
+		expect(Result.isError(result)).toBe(true)
+		if (Result.isError(result)) {
+			expect(result.error._tag).toBe("InvalidActionError")
+		}
+	})
+
+	it("blocks building until robber is moved", () => {
+		const base = playingWithSevenRoll(completeSetup(twoPlayerGame()))
+		const current = getCurrentPlayer(base)!.userId
+		const state: GameState = {
+			...base,
+			playerStates: base.playerStates.map((p) =>
+				p.userId === current ? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.road) } : p,
+			),
+		}
+		const edgeId = listPlaceableRoadEdges(state, current)[0]!
+		const result = applyAction(state, { type: "build_road", edgeId }, current)
+		expect(Result.isError(result)).toBe(true)
+	})
+
+	it("moves robber and clears pending flag", () => {
+		const state = playingWithSevenRoll(completeSetup(twoPlayerGame()))
+		const current = getCurrentPlayer(state)!.userId
+		const newHex = state.board!.robberHexId === 0 ? 1 : 0
+		const result = applyAction(state, { type: "move_robber", hexId: newHex }, current)
+		expect(Result.isOk(result)).toBe(true)
+		if (Result.isOk(result)) {
+			expect(result.value.board?.robberHexId).toBe(newHex)
+			expect(result.value.pendingRobberMove).toBe(false)
+		}
+	})
+
+	it("requires chosen discard count when over 7 cards", () => {
+		let state = completeSetup(twoPlayerGame())
+		state = {
+			...state,
+			hasRolled: true,
+			lastDice: [3, 4],
+			pendingRobberMove: true,
+			pendingDiscard: ["p1"],
+			playerStates: state.playerStates.map((p) =>
+				p.userId === "p1"
+					? {
+							...p,
+							hand: { lumber: 4, brick: 4, wool: 2, grain: 0, ore: 0 },
+						}
+					: p,
+			),
+		}
+		const bad = applyAction(
+			state,
+			{ type: "discard", cards: { lumber: 1, brick: 0, wool: 0, grain: 0, ore: 0 } },
+			"p1",
+		)
+		expect(Result.isError(bad)).toBe(true)
+		const good = applyAction(
+			state,
+			{ type: "discard", cards: { lumber: 3, brick: 2, wool: 0, grain: 0, ore: 0 } },
+			"p1",
+		)
+		expect(Result.isOk(good)).toBe(true)
+		if (Result.isOk(good)) {
+			expect(good.value.pendingDiscard).not.toContain("p1")
 		}
 	})
 })

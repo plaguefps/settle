@@ -8,6 +8,8 @@ import {
 	EDGE_INTERSECTIONS,
 } from "@/game/topology/hexes"
 
+const HEX_PICK_RADIUS = 42
+
 const TERRAIN_COLORS: Record<string, string> = {
 	forest: "#228B22",
 	hills: "#CD853F",
@@ -22,10 +24,13 @@ type BoardCanvasProps = {
 	gameState: GamePublicState | null
 	onIntersectionClick?: (id: number) => void
 	onEdgeClick?: (id: number) => void
+	onHexClick?: (hexId: number) => void
 	highlightIntersections?: number[]
 	highlightEdges?: number[]
 	/** When set, clicks near any of these edges invoke onEdgeClick (not only highlighted ones). */
 	selectableEdges?: number[]
+	/** Hex ids that accept robber placement clicks. */
+	selectableHexes?: number[]
 }
 
 export function BoardCanvas({
@@ -33,9 +38,11 @@ export function BoardCanvas({
 	gameState,
 	onIntersectionClick,
 	onEdgeClick,
+	onHexClick,
 	highlightIntersections = [],
 	highlightEdges = [],
 	selectableEdges,
+	selectableHexes,
 }: BoardCanvasProps) {
 	const canvasRef = useRef<HTMLCanvasElement>(null)
 	const hexSize = 50
@@ -120,7 +127,16 @@ export function BoardCanvas({
 		for (const id of highlightEdges) {
 			drawEdge(ctx, id, offsetX, offsetY, "#ffff00", positions, true)
 		}
-	}, [board, gameState, hexSize, highlightIntersections, highlightEdges, selectableEdges])
+
+		if (selectableHexes) {
+			for (const hexId of selectableHexes) {
+				const center = hexCenter(hexId, hexSize)
+				ctx.strokeStyle = "#fbbf24"
+				ctx.lineWidth = 3
+				drawHex(ctx, center.x + offsetX, center.y + offsetY, hexSize - 2, "transparent")
+			}
+		}
+	}, [board, gameState, hexSize, highlightIntersections, highlightEdges, selectableEdges, selectableHexes])
 
 	const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
 		if (!board) return
@@ -133,6 +149,23 @@ export function BoardCanvas({
 		const y = (e.clientY - rect.top) * scaleY - canvas.height / 2
 
 		const positions = intersectionPositions(hexSize)
+
+		if (selectableHexes && selectableHexes.length > 0 && onHexClick) {
+			let closestHex = -1
+			let closestHexDist = HEX_PICK_RADIUS
+			for (const hexId of selectableHexes) {
+				const center = hexCenter(hexId, hexSize)
+				const d = Math.hypot(center.x - x, center.y - y)
+				if (d < closestHexDist) {
+					closestHexDist = d
+					closestHex = hexId
+				}
+			}
+			if (closestHex >= 0) {
+				onHexClick(closestHex)
+				return
+			}
+		}
 
 		const edgePickList =
 			selectableEdges ??

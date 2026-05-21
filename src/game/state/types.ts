@@ -194,7 +194,6 @@ export function toPublicState(state: GameState): GamePublicState {
 			victoryPoints: computeVisibleVP(state, p.userId),
 			knightsPlayed: p.knightsPlayed,
 			longestRoad: computeRoadLength(state, p.userId),
-			productionStock: p.productionStock,
 		})),
 		devCardsRemaining: state.devDeck.length,
 	}
@@ -210,6 +209,7 @@ export function toPlayerPrivateState(state: GameState, userId: string) {
 			type: c.type,
 			playable: c.playable && !c.playedThisTurn,
 		})),
+		productionStock: p.productionStock,
 	}
 }
 

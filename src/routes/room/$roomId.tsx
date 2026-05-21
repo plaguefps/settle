@@ -414,7 +414,11 @@ function GameControls({
 	sendAction,
 }: {
 	publicState: NonNullable<ReturnType<typeof useRoomSocket>["publicState"]>
-	privateState: { hand: Record<string, number>; devCards: { id: string; type: string; playable: boolean }[] }
+	privateState: {
+		hand: Record<string, number>
+		devCards: { id: string; type: string; playable: boolean }[]
+		productionStock: { roads: number; settlements: number; cities: number }
+	}
 	userId: string
 	canBuild: boolean
 	canMoveRobber: boolean
@@ -431,8 +435,7 @@ function GameControls({
 		publicState.pendingDiscard.length > 0 || publicState.pendingRobberMove
 	const hasRolled = publicState.lastDice !== null
 	const discardRequired = pendingDiscard ? Math.floor(resourceCount(hand) / 2) : 0
-	const myPublic = publicState.playerStates.find((p) => p.userId === userId)
-	const stock = myPublic?.productionStock ?? { roads: 0, settlements: 0, cities: 0 }
+	const stock = privateState.productionStock
 	const canAffordRoad = hasResources(hand, BUILD_COSTS.road)
 	const canAffordSettlement = hasResources(hand, BUILD_COSTS.settlement)
 	const canAffordCity = hasResources(hand, BUILD_COSTS.city)

@@ -1,0 +1,433 @@
+import { createFileRoute, Link } from "@tanstack/react-router"
+import { Result } from "better-result"
+import { useEffect, useState } from "react"
+import { BoardCanvas } from "@/components/board/BoardCanvas"
+import { useRoomSocket } from "@/hooks/useRoomSocket"
+import { authClient } from "@/lib/auth-client"
+import { getRoomSnapshot, joinRoom } from "@/lib/room-api"
+import type { GamePublicState } from "@/game/protocol/messages"
+import { RESOURCES, type Resource } from "@/game/types"
+import { INTERSECTION_EDGES } from "@/game/topology/hexes"
+
+export const Route = createFileRoute("/room/$roomId")({
+	component: RoomPage,
+})
+
+function RoomPage() {
+	const { roomId } = Route.useParams()
+	const { data: session } = authClient.useSession()
+	const userId = session?.user.id ?? ""
+	const displayName = session?.user.name ?? "Player"
+	const { publicState, privateState, connected, lastError, sendAction, setPublicState } =
+		useRoomSocket(roomId, userId, displayName)
+
+	const [joinError, setJoinError] = useState<string | null>(null)
+
+	useEffect(() => {
+		if (!userId || !roomId) return
+
+		let cancelled = false
+
+		async function ensureJoined() {
+			const joinResult = await joinRoom(roomId)
+			const joinDeserialized = Result.deserialize<{ roomId: string }, { tag: string }>(joinResult)
+			if (cancelled) return
+			if (Result.isError(joinDeserialized)) {
+				const err = joinDeserialized.error as { _tag?: string; tag?: string; message?: string }
+				setJoinError(err.message ?? err._tag ?? err.tag ?? "Failed to join room")
+				return
+			}
+
+			setJoinError(null)
+
+			const snapshotResult = await getRoomSnapshot(roomId)
+			const snapshotDeserialized = Result.deserialize<GamePublicState, { tag: string }>(
+				snapshotResult,
+			)
+			if (cancelled) return
+			if (Result.isOk(snapshotDeserialized)) {
+				setPublicState(snapshotDeserialized.value)
+			}
+		}
+
+		ensureJoined()
+
+		return () => {
+			cancelled = true
+		}
+	}, [roomId, userId, setPublicState])
+
+	if (!session) {
+		return (
+			<div className="min-h-screen bg-slate-900 text-white flex items-center justify-center">
+				<Link to="/" className="text-amber-400 hover:underline">
+					Sign in to join
+				</Link>
+			</div>
+		)
+	}
+
+	const isHost = publicState?.hostId === userId
+	const me = publicState?.players.find((p) => p.userId === userId)
+	const phase = publicState?.phase ?? "lobby"
+	const allReady = publicState?.players.every((p) => p.ready) ?? false
+	const canStart = isHost && allReady && (publicState?.players.length ?? 0) >= 2
+
+	const errorMessage = lastError
+		? String(
+				(lastError as { message?: string; reason?: string; tag: string }).message ??
+					(lastError as { reason?: string }).reason ??
+					lastError.tag,
+			)
+		: null
+
+	const isMySetupTurn =
+		phase === "setup" && publicState?.currentPlayerId === userId
+	const setupPendingIntersection = publicState?.setupPendingIntersection ?? null
+	const setupRoadEdges =
+		setupPendingIntersection !== null ? getAdjacentEdges(setupPendingIntersection) : []
+
+	const handleIntersectionClick = (id: number) => {
+		if (phase === "setup" && isMySetupTurn && setupPendingIntersection === null) {
+			sendAction({ type: "setup_place_settlement", intersectionId: id })
+		} else if (phase === "playing") {
+			sendAction({ type: "build_settlement", intersectionId: id })
+		}
+	}
+
+	const handleEdgeClick = (edgeId: number) => {
+		if (phase === "setup" && isMySetupTurn && setupPendingIntersection !== null) {
+			sendAction({ type: "setup_place_road", edgeId })
+		}
+	}
+
+	return (
+		<div className="min-h-screen bg-slate-900 text-white">
+			<header className="border-b border-slate-700 px-6 py-4 flex items-center justify-between">
+				<div className="flex items-center gap-4">
+					<Link to="/" className="text-amber-400 hover:underline text-sm">
+						← Lobby
+					</Link>
+					<h1 className="text-xl font-bold">{publicState?.name ?? roomId}</h1>
+					<span
+						className={`text-xs px-2 py-1 rounded ${connected ? "bg-green-800" : "bg-red-800"}`}
+					>
+						{connected ? "Connected" : "Reconnecting…"}
+					</span>
+				</div>
+				<span className="text-slate-400 capitalize">{phase}</span>
+			</header>
+
+			<div className="flex flex-col lg:flex-row gap-6 p-6">
+				<div className="flex-1">
+					{publicState?.board && (
+						<BoardCanvas
+							board={publicState.board}
+							gameState={publicState}
+							onIntersectionClick={handleIntersectionClick}
+							onEdgeClick={handleEdgeClick}
+							highlightEdges={setupRoadEdges}
+						/>
+					)}
+					{phase === "lobby" && (
+						<div className="mt-4 text-center text-slate-400">Waiting for host to start the game…</div>
+					)}
+				</div>
+
+				<aside className="w-full lg:w-80 space-y-4">
+					{joinError && (
+						<div className="bg-red-900/50 border border-red-600 rounded p-3 text-sm">{joinError}</div>
+					)}
+					{errorMessage && (
+						<div className="bg-red-900/50 border border-red-600 rounded p-3 text-sm">{errorMessage}</div>
+					)}
+
+					<PlayerList
+						players={publicState?.players ?? []}
+						userId={userId}
+						isHost={isHost}
+						phase={phase}
+						onKick={(id) => sendAction({ type: "kick_player", playerId: id })}
+					/>
+
+					{phase === "lobby" && (
+						<LobbyControls
+							isHost={isHost}
+							isPublic={publicState?.isPublic ?? false}
+							settings={publicState?.settings}
+							meReady={me?.ready ?? false}
+							canStart={canStart}
+							onToggleReady={() => sendAction({ type: "toggle_ready" })}
+							onSetVisibility={(pub) => sendAction({ type: "set_visibility", public: pub })}
+							onStart={() => sendAction({ type: "start_game" })}
+							onUpdateSettings={(s) => sendAction({ type: "update_settings", settings: s })}
+						/>
+					)}
+
+					{phase === "setup" && (
+						<SetupControls
+							isMyTurn={isMySetupTurn}
+							setupRound={publicState?.setupRound ?? null}
+							pendingRoad={setupPendingIntersection !== null}
+							currentPlayerName={
+								publicState?.players.find((p) => p.userId === publicState.currentPlayerId)
+									?.displayName
+							}
+						/>
+					)}
+
+					{phase === "playing" && privateState && (
+						<GameControls
+							publicState={publicState!}
+							privateState={privateState}
+							userId={userId}
+							sendAction={sendAction}
+						/>
+					)}
+				</aside>
+			</div>
+		</div>
+	)
+}
+
+function PlayerList({
+	players,
+	userId,
+	isHost,
+	phase,
+	onKick,
+}: {
+	players: { userId: string; displayName: string; isHost: boolean; ready: boolean; color: string }[]
+	userId: string
+	isHost: boolean
+	phase: string
+	onKick: (id: string) => void
+}) {
+	return (
+		<div className="bg-slate-800 rounded-lg p-4 space-y-2">
+			<h3 className="font-semibold text-sm text-slate-400 uppercase">Players</h3>
+			{players.map((p) => (
+				<div key={p.userId} className="flex items-center justify-between">
+					<div className="flex items-center gap-2">
+						<span className="w-3 h-3 rounded-full" style={{ backgroundColor: p.color }} />
+						<span>{p.displayName}</span>
+						{p.isHost && <span className="text-xs text-amber-400">host</span>}
+						{phase === "lobby" && p.ready && <span className="text-xs text-green-400">ready</span>}
+					</div>
+					{isHost && p.userId !== userId && phase === "lobby" && (
+						<button type="button" onClick={() => onKick(p.userId)} className="text-xs text-red-400">
+							kick
+						</button>
+					)}
+				</div>
+			))}
+		</div>
+	)
+}
+
+function SetupControls({
+	isMyTurn,
+	setupRound,
+	pendingRoad,
+	currentPlayerName,
+}: {
+	isMyTurn: boolean
+	setupRound: number | null
+	pendingRoad: boolean
+	currentPlayerName?: string
+}) {
+	if (!isMyTurn) {
+		return (
+			<div className="bg-slate-800 rounded-lg p-4 text-sm text-slate-400">
+				{currentPlayerName
+					? `Waiting for ${currentPlayerName} to place…`
+					: "Waiting for another player to place…"}
+			</div>
+		)
+	}
+	return (
+		<div className="bg-slate-800 rounded-lg p-4 space-y-2">
+			<h3 className="font-semibold text-sm text-slate-400 uppercase">
+				Setup {setupRound === 2 ? "(round 2 — reverse order)" : "(round 1)"}
+			</h3>
+			<p className="text-sm text-amber-300">
+				{pendingRoad
+					? "Click a highlighted edge to place your road."
+					: "Click an intersection to place your settlement."}
+			</p>
+			{setupRound === 2 && !pendingRoad && (
+				<p className="text-xs text-slate-400">
+					Round 2 goes in reverse order. You receive resources from the hexes touching this
+					settlement.
+				</p>
+			)}
+		</div>
+	)
+}
+
+function LobbyControls({
+	isHost,
+	isPublic,
+	settings,
+	meReady,
+	canStart,
+	onToggleReady,
+	onSetVisibility,
+	onStart,
+	onUpdateSettings,
+}: {
+	isHost: boolean
+	isPublic: boolean
+	settings?: { boardMode: string; victoryPoints: number; turnTimerSeconds: number }
+	meReady: boolean
+	canStart: boolean
+	onToggleReady: () => void
+	onSetVisibility: (pub: boolean) => void
+	onStart: () => void
+	onUpdateSettings: (s: Partial<{ boardMode: "standard_spiral" | "random"; victoryPoints: number }>) => void
+}) {
+	return (
+		<div className="bg-slate-800 rounded-lg p-4 space-y-3">
+			<h3 className="font-semibold text-sm text-slate-400 uppercase">Lobby</h3>
+			<button
+				type="button"
+				onClick={onToggleReady}
+				className={`w-full py-2 rounded font-medium ${meReady ? "bg-green-700" : "bg-slate-600 hover:bg-slate-500"}`}
+			>
+				{meReady ? "Ready ✓" : "Ready up"}
+			</button>
+			{isHost && (
+				<>
+					<label className="flex items-center gap-2 text-sm">
+						<input
+							type="checkbox"
+							checked={isPublic}
+							onChange={(e) => onSetVisibility(e.target.checked)}
+						/>
+						Public room
+					</label>
+					<select
+						value={settings?.boardMode ?? "standard_spiral"}
+						onChange={(e) =>
+							onUpdateSettings({ boardMode: e.target.value as "standard_spiral" | "random" })
+						}
+						className="w-full px-3 py-2 rounded bg-slate-700 text-sm"
+					>
+						<option value="standard_spiral">Standard board</option>
+						<option value="random">Random board</option>
+					</select>
+					<button
+						type="button"
+						onClick={onStart}
+						disabled={!canStart}
+						className="w-full py-2 bg-amber-500 text-slate-900 font-semibold rounded disabled:opacity-40"
+					>
+						Start Game
+					</button>
+					{!canStart && <p className="text-xs text-slate-400">Need 2+ players, all ready</p>}
+				</>
+			)}
+		</div>
+	)
+}
+
+function GameControls({
+	publicState,
+	privateState,
+	userId,
+	sendAction,
+}: {
+	publicState: NonNullable<ReturnType<typeof useRoomSocket>["publicState"]>
+	privateState: { hand: Record<string, number>; devCards: { id: string; type: string; playable: boolean }[] }
+	userId: string
+	sendAction: ReturnType<typeof useRoomSocket>["sendAction"]
+}) {
+	const isMyTurn = publicState.currentPlayerId === userId
+	const pendingDiscard = publicState.pendingDiscard.includes(userId)
+	const rolledSeven =
+		publicState.lastDice && publicState.lastDice[0] + publicState.lastDice[1] === 7
+
+	return (
+		<div className="bg-slate-800 rounded-lg p-4 space-y-3">
+			<h3 className="font-semibold text-sm text-slate-400 uppercase">Your Resources</h3>
+			<div className="grid grid-cols-2 gap-1 text-sm">
+				{RESOURCES.map((r) => (
+					<div key={r} className="flex justify-between">
+						<span className="capitalize">{r}</span>
+						<span>{privateState.hand[r] ?? 0}</span>
+					</div>
+				))}
+			</div>
+
+			{publicState.lastDice && (
+				<p className="text-sm">
+					Dice: {publicState.lastDice[0]} + {publicState.lastDice[1]} ={" "}
+					{publicState.lastDice[0] + publicState.lastDice[1]}
+				</p>
+			)}
+
+			{isMyTurn && !pendingDiscard && (
+				<div className="space-y-2">
+					<button
+						type="button"
+						onClick={() => sendAction({ type: "roll_dice" })}
+						className="w-full py-2 bg-blue-600 rounded text-sm"
+					>
+						Roll Dice
+					</button>
+					<button
+						type="button"
+						onClick={() => sendAction({ type: "buy_dev_card" })}
+						className="w-full py-2 bg-purple-600 rounded text-sm"
+					>
+						Buy Dev Card
+					</button>
+					<button
+						type="button"
+						onClick={() => sendAction({ type: "end_turn" })}
+						className="w-full py-2 bg-slate-600 rounded text-sm"
+					>
+						End Turn
+					</button>
+				</div>
+			)}
+
+			{pendingDiscard && (
+				<button
+					type="button"
+					onClick={() => {
+						const hand = privateState.hand as Record<Resource, number>
+						const total = Object.values(hand).reduce((a, b) => a + b, 0)
+						const discard: Record<Resource, number> = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 }
+						let remaining = Math.floor(total / 2)
+						for (const r of RESOURCES) {
+							const take = Math.min(hand[r], remaining)
+							discard[r] = take
+							remaining -= take
+							if (remaining <= 0) break
+						}
+						sendAction({ type: "discard", cards: discard })
+					}}
+					className="w-full py-2 bg-red-700 rounded text-sm"
+				>
+					Discard half
+				</button>
+			)}
+
+			{isMyTurn && rolledSeven && publicState.pendingDiscard.length === 0 && (
+				<p className="text-xs text-amber-400">Move the robber (click a hex on the board)</p>
+			)}
+
+			{publicState.winnerId && (
+				<p className="text-amber-400 font-bold">
+					{publicState.winnerId === userId ? "You win!" : "Game over"}
+				</p>
+			)}
+		</div>
+	)
+}
+
+
+function getAdjacentEdges(intersectionId: number): number[] {
+	return INTERSECTION_EDGES[intersectionId] ?? []
+}

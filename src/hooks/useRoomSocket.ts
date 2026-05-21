@@ -1,0 +1,122 @@
+import { useCallback, useEffect, useRef, useState } from "react"
+import type { GamePublicState } from "@/game/protocol/messages"
+import { createEnvelope, parseMessage, type MessageEnvelope } from "@/game/protocol/messages"
+import type { GameAction } from "@/game/protocol/messages"
+import type { WireError } from "@/errors/serialize"
+
+type PrivateState = {
+	hand: Record<string, number>
+	devCards: { id: string; type: string; playable: boolean }[]
+}
+
+export function useRoomSocket(roomId: string, userId: string, _displayName: string) {
+	const [publicState, setPublicState] = useState<GamePublicState | null>(null)
+	const [privateState, setPrivateState] = useState<PrivateState | null>(null)
+	const [connected, setConnected] = useState(false)
+	const [lastError, setLastError] = useState<WireError | null>(null)
+	const wsRef = useRef<WebSocket | null>(null)
+	const reconnectTokenRef = useRef(crypto.randomUUID())
+	const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+	const handleMessage = useCallback((msg: MessageEnvelope) => {
+		if (msg.type === "event" && msg.name === "state") {
+			setPublicState(msg.payload as GamePublicState)
+		}
+		if (msg.type === "event" && msg.name === "private") {
+			setPrivateState(msg.payload as PrivateState)
+		}
+		if (msg.type === "error") {
+			setLastError(msg.payload as WireError)
+		}
+	}, [])
+
+	const connect = useCallback(() => {
+		if (typeof window === "undefined" || !userId || !roomId) return
+
+		if (wsRef.current) {
+			wsRef.current.onclose = null
+			wsRef.current.close()
+		}
+
+		const protocol = window.location.protocol === "https:" ? "wss:" : "ws:"
+		const url = `${protocol}//${window.location.host}/api/ws/room/${roomId}?token=${reconnectTokenRef.current}`
+		const ws = new WebSocket(url)
+		wsRef.current = ws
+
+		ws.onopen = () => setConnected(true)
+		ws.onclose = () => {
+			setConnected(false)
+			if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current)
+			reconnectTimerRef.current = setTimeout(connect, 2000)
+		}
+		ws.onmessage = (ev) => {
+			const msg = parseMessage(ev.data as string)
+			if (msg) handleMessage(msg)
+		}
+	}, [roomId, userId, handleMessage])
+
+	useEffect(() => {
+		if (!userId) return
+
+		connect()
+		const interval = setInterval(() => {
+			const ws = wsRef.current
+			if (ws?.readyState === WebSocket.OPEN) {
+				const { type: _t, ...payload } = { type: "heartbeat" as const }
+				ws.send(JSON.stringify(createEnvelope("action", "heartbeat", payload)))
+			}
+		}, 30000)
+
+		return () => {
+			clearInterval(interval)
+			if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current)
+			if (wsRef.current) {
+				wsRef.current.onclose = null
+				wsRef.current.close()
+			}
+		}
+	}, [connect, userId])
+
+	const sendAction = useCallback((action: GameAction) => {
+		const ws = wsRef.current
+		if (!ws || ws.readyState !== WebSocket.OPEN) return
+		const { type, ...payload } = action
+		const requestId = crypto.randomUUID()
+		ws.send(JSON.stringify(createEnvelope("action", type, payload, requestId)))
+		setLastError(null)
+	}, [])
+
+	return { publicState, privateState, connected, lastError, sendAction, setPublicState }
+}
+
+export function useUserSocket(enabled: boolean) {
+	const [events, setEvents] = useState<{ type: string; payload: unknown }[]>([])
+	const wsRef = useRef<WebSocket | null>(null)
+
+	useEffect(() => {
+		if (!enabled || typeof window === "undefined") return
+		const protocol = window.location.protocol === "https:" ? "wss:" : "ws:"
+		const ws = new WebSocket(`${protocol}//${window.location.host}/api/ws/user`)
+		wsRef.current = ws
+
+		ws.onmessage = (ev) => {
+			const msg = parseMessage(ev.data as string)
+			if (msg?.type === "event") {
+				setEvents((prev) => [...prev, { type: msg.name, payload: msg.payload }])
+			}
+		}
+
+		const interval = setInterval(() => {
+			if (ws.readyState === WebSocket.OPEN) {
+				ws.send(JSON.stringify(createEnvelope("action", "heartbeat", {})))
+			}
+		}, 30000)
+
+		return () => {
+			clearInterval(interval)
+			ws.close()
+		}
+	}, [enabled])
+
+	return { events }
+}

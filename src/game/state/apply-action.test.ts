@@ -413,7 +413,7 @@ describe("production stock", () => {
 					? {
 							...p,
 							hand: addResources(emptyHand(), BUILD_COSTS.road),
-							productionStock: { roads: 0, settlements: 5, cities: 5 },
+							productionStock: { roads: 0, settlements: 5, cities: 4 },
 						}
 					: p,
 			),

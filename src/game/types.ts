@@ -82,7 +82,7 @@ export const DEFAULT_VP_TO_WIN = 10
 export const PLAYER_PRODUCTION_LIMITS = {
 	roads: 15,
 	settlements: 5,
-	cities: 5,
+	cities: 4,
 } as const
 
 export type ProductionPiece = keyof typeof PLAYER_PRODUCTION_LIMITS

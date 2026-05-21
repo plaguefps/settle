@@ -9,8 +9,8 @@ type PlayerRailProps = {
 export function PlayerRail({ publicState, currentPlayerId }: PlayerRailProps) {
 	return (
 		<div className="space-y-2">
-			{publicState.playerStates.map((ps) => {
-				const lobby = publicState.players.find((p) => p.userId === ps.userId)
+			{publicState.playerStates.map(ps => {
+				const lobby = publicState.players.find(p => p.userId === ps.userId)
 				return (
 					<PlayerCard
 						key={ps.userId}

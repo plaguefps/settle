@@ -1,8 +1,8 @@
+import type { GamePublicState } from "@/game/protocol/messages"
 import type { ReactNode } from "react"
 import { ChatPanel } from "./chat-panel"
 import { GameLog } from "./game-log"
 import { PlayerRail } from "./player-rail"
-import type { GamePublicState } from "@/game/protocol/messages"
 
 type RightRailProps = {
 	publicState: GamePublicState
@@ -11,18 +11,14 @@ type RightRailProps = {
 	children?: ReactNode
 }
 
-export function RightRail({
-	publicState,
-	currentPlayerId,
-	children,
-}: RightRailProps) {
+export function RightRail({ publicState, currentPlayerId, children }: RightRailProps) {
 	return (
-		<aside className="w-72 lg:w-80 shrink-0 self-stretch flex flex-col gap-3 p-3 bg-game-rail min-h-0 overflow-hidden">
+		<aside className="flex min-h-0 w-72 shrink-0 flex-col gap-3 self-stretch overflow-hidden bg-game-rail p-3 lg:w-80">
 			<GameLog state={publicState} />
 			<ChatPanel />
 			{children}
 			{publicState.playerStates.length > 0 && (
-				<div className="flex-1 min-h-0 overflow-y-auto">
+				<div className="min-h-0 flex-1 overflow-y-auto">
 					<PlayerRail publicState={publicState} currentPlayerId={currentPlayerId} />
 				</div>
 			)}

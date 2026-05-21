@@ -81,7 +81,7 @@ export function hexCenter(hexId: number, hexSize: number): { x: number; y: numbe
  * @returns Hex id, or `-1` if no hex sits at that coordinate.
  */
 function findHexAt(q: number, r: number): number {
-	return HEX_COORDS.findIndex((coord) => coord.q === q && coord.r === r)
+	return HEX_COORDS.findIndex(coord => coord.q === q && coord.r === r)
 }
 
 /**
@@ -102,7 +102,10 @@ function cornerPosition(hexId: number, corner: number, hexSize: number): { x: nu
  * @param intersectionId - Intersection index in the board topology.
  * @param intersectionHexes - Per-intersection list of adjacent hex ids.
  */
-export function isPlayableIntersection(intersectionId: number, intersectionHexes: number[][]): boolean {
+export function isPlayableIntersection(
+	intersectionId: number,
+	intersectionHexes: number[][],
+): boolean {
 	return (intersectionHexes[intersectionId]?.length ?? 0) >= 2
 }
 
@@ -218,13 +221,9 @@ function buildTopology() {
 
 	const coastalIntersections = intersectionHexes
 		.map((hexes, intersectionId) => (hexes.length === 2 ? intersectionId : -1))
-		.filter((intersectionId) => intersectionId >= 0)
+		.filter(intersectionId => intersectionId >= 0)
 
-	const portIntersections = selectPortIntersections(
-		coastalIntersections,
-		intersectionPositions,
-		9,
-	)
+	const portIntersections = selectPortIntersections(coastalIntersections, intersectionPositions, 9)
 
 	return {
 		intersectionCount: intersectionHexes.length,
@@ -257,7 +256,7 @@ export const INTERSECTION_POSITIONS = topo.intersectionPositions
  */
 export function intersectionPositions(hexSize: number): { x: number; y: number }[] {
 	const scale = hexSize
-	return INTERSECTION_POSITIONS.map((position) => ({
+	return INTERSECTION_POSITIONS.map(position => ({
 		x: position.x * scale,
 		y: position.y * scale,
 	}))

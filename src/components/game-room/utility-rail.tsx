@@ -46,7 +46,7 @@ export function UtilityRail() {
 	}
 
 	return (
-		<aside className="w-12 shrink-0 self-stretch flex flex-col items-center gap-2 py-4 bg-game-rail border-r border-white/10">
+		<aside className="flex w-12 shrink-0 flex-col items-center gap-2 self-stretch border-r border-white/10 bg-game-rail py-4">
 			<Dialog>
 				<DialogTrigger asChild>
 					<RailButton label="Settings">

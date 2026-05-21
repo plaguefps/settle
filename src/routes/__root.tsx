@@ -2,8 +2,8 @@ import type { QueryClient } from "@tanstack/react-query"
 import { TanStackDevtools } from "@tanstack/react-devtools"
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools"
 import { HeadContent, Scripts, createRootRouteWithContext } from "@tanstack/react-router"
-import { TooltipProvider } from "@/components/ui/tooltip"
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import appCss from "../styles.css?url"
 
 interface MyRouterContext {

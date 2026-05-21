@@ -1,8 +1,8 @@
+import type { GameAction, GamePublicState } from "@/game/protocol/messages"
 import { useState } from "react"
 import { BankResourceBar } from "@/components/game-room/bank-resource-bar"
 import { ResourceIcon } from "@/components/game/icons"
 import { Button } from "@/components/ui/button"
-import type { GameAction, GamePublicState } from "@/game/protocol/messages"
 import { resourceCount } from "@/game/state/types"
 import { emptyHand, RESOURCES, type Resource, type ResourceHand } from "@/game/types"
 
@@ -39,14 +39,14 @@ export function PlayingSidePanel({
 				<DiscardPanel
 					hand={hand}
 					required={discardRequired}
-					onConfirm={(cards) => sendAction({ type: "discard", cards })}
+					onConfirm={cards => sendAction({ type: "discard", cards })}
 				/>
 			)}
 
 			{canMoveRobber && robberHexPick !== null && stealTargets.length > 0 && (
-				<div className="space-y-2 p-3 bg-card rounded-lg">
+				<div className="space-y-2 rounded-lg bg-card p-3">
 					<p className="text-xs font-medium text-muted-foreground">Steal from:</p>
-					{stealTargets.map((target) => (
+					{stealTargets.map(target => (
 						<Button
 							key={target.userId}
 							type="button"
@@ -78,13 +78,13 @@ export function PlayingSidePanel({
 			)}
 
 			{canMoveRobber && robberHexPick === null && (
-				<p className="text-xs text-amber-200 px-1">
+				<p className="px-1 text-xs text-amber-200">
 					Move the robber — click a highlighted hex on the board
 				</p>
 			)}
 
 			{isMyTurn && publicState.pendingRobberMove && publicState.pendingDiscard.length > 0 && (
-				<p className="text-xs text-amber-200 px-1">
+				<p className="px-1 text-xs text-amber-200">
 					Waiting for players to discard before moving the robber…
 				</p>
 			)}
@@ -92,7 +92,7 @@ export function PlayingSidePanel({
 			<BankResourceBar />
 
 			{publicState.winnerId && (
-				<p className="text-amber-300 font-bold text-center py-2">
+				<p className="py-2 text-center font-bold text-amber-300">
 					{publicState.winnerId === userId ? "You win!" : "Game over"}
 				</p>
 			)}
@@ -113,7 +113,7 @@ function DiscardPanel({
 	const selectedTotal = resourceCount(selected)
 
 	function adjust(resource: Resource, delta: number) {
-		setSelected((prev) => {
+		setSelected(prev => {
 			const next = { ...prev }
 			const max = hand[resource]
 			next[resource] = Math.max(0, Math.min(max, (prev[resource] ?? 0) + delta))
@@ -122,11 +122,11 @@ function DiscardPanel({
 	}
 
 	return (
-		<div className="space-y-2 border border-destructive/50 rounded-lg p-3 bg-card">
-			<p className="text-sm text-destructive font-medium">
+		<div className="space-y-2 rounded-lg border border-destructive/50 bg-card p-3">
+			<p className="text-sm font-medium text-destructive">
 				Discard {required} cards ({selectedTotal}/{required})
 			</p>
-			{RESOURCES.map((r) =>
+			{RESOURCES.map(r =>
 				hand[r] > 0 ? (
 					<div key={r} className="flex items-center justify-between gap-2">
 						<ResourceIcon resource={r} size={28} />

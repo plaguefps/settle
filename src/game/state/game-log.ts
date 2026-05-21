@@ -1,10 +1,12 @@
 import type { GameLogEntry } from "../protocol/messages"
-import { RESOURCES, type Resource } from "../types"
 import type { GameState } from "./types"
+import { RESOURCES, type Resource } from "../types"
 
 export type { GameLogEntry }
 
-export function toResourceRecord(resources: Partial<Record<Resource, number>>): Record<Resource, number> {
+export function toResourceRecord(
+	resources: Partial<Record<Resource, number>>,
+): Record<Resource, number> {
 	const out = {} as Record<Resource, number>
 	for (const r of RESOURCES) {
 		const count = resources[r]

@@ -1,13 +1,13 @@
-import { describe, expect, it } from "vitest"
+import type { GameState } from "@/game/state/types"
 import { Result } from "better-result"
+import { describe, expect, it } from "vitest"
 import { generateBoard } from "@/game/board/generate"
-import { applyAction, createInitialGameState } from "@/game/state/apply-action"
 import { roomSettingsSchema } from "@/game/protocol/messages"
 import { getPlayersOnHex, listPlaceableRoadEdges } from "@/game/rules/validators"
-import { INTERSECTION_COUNT, INTERSECTION_EDGES, INTERSECTION_HEXES } from "@/game/topology/hexes"
 import { productionForHex } from "@/game/rules/validators"
-import type { GameState } from "@/game/state/types"
+import { applyAction, createInitialGameState } from "@/game/state/apply-action"
 import { getCurrentPlayer, initPlayerStates } from "@/game/state/types"
+import { INTERSECTION_COUNT, INTERSECTION_EDGES, INTERSECTION_HEXES } from "@/game/topology/hexes"
 import {
 	addResources,
 	BUILD_COSTS,
@@ -17,12 +17,18 @@ import {
 } from "@/game/types"
 
 describe("applyAction lobby", () => {
-	const base = createInitialGameState("room1", "Test Room", "host", "Host", roomSettingsSchema.parse({}))
+	const base = createInitialGameState(
+		"room1",
+		"Test Room",
+		"host",
+		"Host",
+		roomSettingsSchema.parse({}),
+	)
 
 	it("requires min 2 players to start", () => {
 		const ready = {
 			...base,
-			players: base.players.map((p) => ({ ...p, ready: true })),
+			players: base.players.map(p => ({ ...p, ready: true })),
 		}
 		const result = applyAction(ready, { type: "start_game" }, "host")
 		expect(Result.isError(result)).toBe(true)
@@ -35,7 +41,7 @@ describe("applyAction lobby", () => {
 		const twoPlayers = {
 			...base,
 			players: [
-				...base.players.map((p) => ({ ...p, ready: true })),
+				...base.players.map(p => ({ ...p, ready: true })),
 				{ userId: "p2", displayName: "Player 2", isHost: false, ready: true, color: "#3498db" },
 			],
 		}
@@ -54,7 +60,7 @@ function twoPlayerGame(): GameState {
 	const withP2 = {
 		...base,
 		players: [
-			...base.players.map((p) => ({ ...p, ready: true })),
+			...base.players.map(p => ({ ...p, ready: true })),
 			{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },
 		],
 	}
@@ -146,7 +152,7 @@ function completeSetup(state: GameState): GameState {
 
 describe("setup placement", () => {
 	it("allows setup road on each edge of a coastal intersection", () => {
-		const intersectionId = INTERSECTION_HEXES.findIndex((hexes) => hexes.length === 2)
+		const intersectionId = INTERSECTION_HEXES.findIndex(hexes => hexes.length === 2)
 		expect(intersectionId).toBeGreaterThanOrEqual(0)
 		expect(INTERSECTION_EDGES[intersectionId]).toHaveLength(3)
 
@@ -165,7 +171,7 @@ describe("setup placement", () => {
 	})
 
 	it("allows setup road on each edge of a 3-hex interior intersection", () => {
-		const intersectionId = INTERSECTION_HEXES.findIndex((hexes) => hexes.length === 3)
+		const intersectionId = INTERSECTION_HEXES.findIndex(hexes => hexes.length === 3)
 		expect(intersectionId).toBeGreaterThanOrEqual(0)
 		expect(INTERSECTION_EDGES[intersectionId]).toHaveLength(3)
 
@@ -227,9 +233,7 @@ describe("setup placement", () => {
 		expect(state.setupRound).toBe(2)
 		expect(state.setupStep).toBe(0)
 		expect(state.currentPlayerIndex).toBe(lastInRound1)
-		expect(state.playerStates[state.currentPlayerIndex]?.userId).toBe(
-			currentPlayerId(state),
-		)
+		expect(state.playerStates[state.currentPlayerIndex]?.userId).toBe(currentPlayerId(state))
 	})
 
 	it("first player in round 1 starts the main game", () => {
@@ -242,7 +246,7 @@ describe("setup placement", () => {
 		const hexes = state.board!.hexes
 
 		function handTotal(userId: string) {
-			const hand = state.playerStates.find((p) => p.userId === userId)!.hand
+			const hand = state.playerStates.find(p => p.userId === userId)!.hand
 			return Object.values(hand).reduce((a, b) => a + b, 0)
 		}
 
@@ -287,12 +291,12 @@ describe("setup placement", () => {
 		const firstPlayer = currentPlayerId(state)
 		placeRound2SettlementWithResources(firstPlayer)
 
-		const otherPlayer = state.players.find((p) => p.userId !== firstPlayer)!.userId
+		const otherPlayer = state.players.find(p => p.userId !== firstPlayer)!.userId
 		expect(handTotal(otherPlayer)).toBe(0)
 
 		placeRound2SettlementWithResources(otherPlayer)
 		for (const player of state.players) {
-			const buildings = state.buildings.filter((b) => b.playerId === player.userId)
+			const buildings = state.buildings.filter(b => b.playerId === player.userId)
 			const round2Settlement = buildings[buildings.length - 1]!
 			expect(handTotal(player.userId)).toBe(expectedResourcesAt(round2Settlement.intersectionId))
 		}
@@ -328,7 +332,7 @@ describe("dice production", () => {
 		let targetTotal: number | null = null
 		for (let hexId = 0; hexId < hexes.length; hexId++) {
 			const producers = getPlayersOnHex(state, hexId)
-			if (producers.some((g) => g.playerId === "p1") && !producers.some((g) => g.playerId === "p2")) {
+			if (producers.some(g => g.playerId === "p1") && !producers.some(g => g.playerId === "p2")) {
 				targetTotal = hexes[hexId]!.number
 				break
 			}
@@ -337,7 +341,11 @@ describe("dice production", () => {
 
 		let rolled: GameState | null = null
 		for (let i = 0; i < 500; i++) {
-			const res = applyAction({ ...state, hasRolled: false, lastDice: null }, { type: "roll_dice" }, "p1")
+			const res = applyAction(
+				{ ...state, hasRolled: false, lastDice: null },
+				{ type: "roll_dice" },
+				"p1",
+			)
 			if (!Result.isOk(res)) continue
 			const total = res.value.lastDice![0] + res.value.lastDice![1]
 			if (total === 7 || total !== targetTotal) continue
@@ -346,8 +354,8 @@ describe("dice production", () => {
 		}
 		expect(rolled).not.toBeNull()
 
-		const p1 = rolled!.playerStates.find((p) => p.userId === "p1")!
-		const p2 = rolled!.playerStates.find((p) => p.userId === "p2")!
+		const p1 = rolled!.playerStates.find(p => p.userId === "p1")!
+		const p2 = rolled!.playerStates.find(p => p.userId === "p2")!
 		expect(Object.values(p1.hand).reduce((a, b) => a + b, 0)).toBeGreaterThan(0)
 		expect(Object.values(p2.hand).reduce((a, b) => a + b, 0)).toBe(0)
 	})
@@ -375,19 +383,19 @@ describe("production stock", () => {
 		let state = completeSetup(twoPlayerGame())
 		const current = getCurrentPlayer(state)!
 		const settlement = state.buildings.find(
-			(b) => b.playerId === current.userId && b.kind === "settlement",
+			b => b.playerId === current.userId && b.kind === "settlement",
 		)!
 		state = {
 			...state,
 			hasRolled: true,
-			playerStates: state.playerStates.map((p) =>
+			playerStates: state.playerStates.map(p =>
 				p.userId === current.userId
 					? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.city) }
 					: p,
 			),
 		}
 
-		const before = state.playerStates.find((p) => p.userId === current.userId)!.productionStock
+		const before = state.playerStates.find(p => p.userId === current.userId)!.productionStock
 		const result = applyAction(
 			state,
 			{ type: "build_city", intersectionId: settlement.intersectionId },
@@ -396,7 +404,7 @@ describe("production stock", () => {
 		expect(Result.isOk(result)).toBe(true)
 		if (!Result.isOk(result)) return
 
-		const after = result.value.playerStates.find((p) => p.userId === current.userId)!.productionStock
+		const after = result.value.playerStates.find(p => p.userId === current.userId)!.productionStock
 		expect(after.cities).toBe(before.cities - 1)
 		expect(after.settlements).toBe(before.settlements + 1)
 		expect(after.roads).toBe(before.roads)
@@ -408,7 +416,7 @@ describe("production stock", () => {
 		state = {
 			...state,
 			hasRolled: true,
-			playerStates: state.playerStates.map((p) =>
+			playerStates: state.playerStates.map(p =>
 				p.userId === current.userId
 					? {
 							...p,
@@ -433,10 +441,8 @@ describe("production stock", () => {
 			...state,
 			hasRolled: true,
 			devDeck: [],
-			playerStates: state.playerStates.map((p) =>
-				p.userId === current
-					? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.devCard) }
-					: p,
+			playerStates: state.playerStates.map(p =>
+				p.userId === current ? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.devCard) } : p,
 			),
 		}
 		const result = applyAction(state, { type: "buy_dev_card" }, current)
@@ -457,7 +463,7 @@ describe("building", () => {
 		const withResources: GameState = {
 			...state,
 			hasRolled: true,
-			playerStates: state.playerStates.map((p) =>
+			playerStates: state.playerStates.map(p =>
 				p.userId === current.userId
 					? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.road), freeRoads: 0 }
 					: p,
@@ -467,10 +473,10 @@ describe("building", () => {
 		const result = applyAction(withResources, { type: "build_road", edgeId }, current.userId)
 		expect(Result.isOk(result)).toBe(true)
 		if (!Result.isOk(result)) return
-		expect(result.value.roads.some((r) => r.edgeId === edgeId && r.playerId === current.userId)).toBe(
+		expect(result.value.roads.some(r => r.edgeId === edgeId && r.playerId === current.userId)).toBe(
 			true,
 		)
-		const p1 = result.value.playerStates.find((p) => p.userId === current.userId)!
+		const p1 = result.value.playerStates.find(p => p.userId === current.userId)!
 		expect(p1.hand.lumber).toBe(0)
 		expect(p1.hand.brick).toBe(0)
 		const setupRoads = 2
@@ -483,7 +489,7 @@ describe("building", () => {
 		const withRoadOnly: GameState = {
 			...state,
 			hasRolled: true,
-			playerStates: state.playerStates.map((p) =>
+			playerStates: state.playerStates.map(p =>
 				p.userId === current.userId
 					? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.road) }
 					: p,
@@ -529,7 +535,7 @@ describe("robber on 7", () => {
 		const current = getCurrentPlayer(base)!.userId
 		const state: GameState = {
 			...base,
-			playerStates: base.playerStates.map((p) =>
+			playerStates: base.playerStates.map(p =>
 				p.userId === current ? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.road) } : p,
 			),
 		}
@@ -558,7 +564,7 @@ describe("robber on 7", () => {
 			lastDice: [3, 4],
 			pendingRobberMove: true,
 			pendingDiscard: ["p1"],
-			playerStates: state.playerStates.map((p) =>
+			playerStates: state.playerStates.map(p =>
 				p.userId === "p1"
 					? {
 							...p,
@@ -603,8 +609,8 @@ describe("game log", () => {
 		const road = tryPlaceRoad(state, edge)
 		expect(Result.isOk(road)).toBe(true)
 		if (!Result.isOk(road)) return
-		expect(road.value.actionLog.some((e) => e.kind === "turn_separator")).toBe(true)
-		expect(road.value.actionLog.some((e) => e.kind === "placed" && e.piece === "road")).toBe(true)
+		expect(road.value.actionLog.some(e => e.kind === "turn_separator")).toBe(true)
+		expect(road.value.actionLog.some(e => e.kind === "placed" && e.piece === "road")).toBe(true)
 	})
 
 	it("logs dice roll and end turn separator", () => {
@@ -613,12 +619,12 @@ describe("game log", () => {
 		const rolled = applyAction(state, { type: "roll_dice" }, current)
 		expect(Result.isOk(rolled)).toBe(true)
 		if (!Result.isOk(rolled)) return
-		expect(rolled.value.actionLog.some((e) => e.kind === "rolled")).toBe(true)
+		expect(rolled.value.actionLog.some(e => e.kind === "rolled")).toBe(true)
 
 		const ended = applyAction(rolled.value, { type: "end_turn" }, current)
 		expect(Result.isOk(ended)).toBe(true)
 		if (!Result.isOk(ended)) return
-		const separators = ended.value.actionLog.filter((e) => e.kind === "turn_separator")
+		const separators = ended.value.actionLog.filter(e => e.kind === "turn_separator")
 		expect(separators.length).toBeGreaterThan(0)
 	})
 })

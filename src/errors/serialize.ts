@@ -1,9 +1,9 @@
+import type { AppError } from "./index"
+import { Result, type SerializedResult } from "better-result"
+import { z } from "zod"
 import { NotAuthenticatedError } from "@/errors/auth"
 import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
 import { ValidationError } from "@/errors/validation"
-import { Result, type SerializedResult } from "better-result"
-import { z } from "zod"
-import type { AppError } from "./index"
 
 export type WireError = {
 	tag: string
@@ -53,7 +53,9 @@ export function appErrorFromWire(error: Record<string, unknown>): AppError | nul
 				? new RoomFullError({ roomId: error.roomId, maxPlayers: error.maxPlayers })
 				: null
 		case "RoomNotFoundError":
-			return typeof error.roomId === "string" ? new RoomNotFoundError({ roomId: error.roomId }) : null
+			return typeof error.roomId === "string"
+				? new RoomNotFoundError({ roomId: error.roomId })
+				: null
 		case "NotAuthenticatedError":
 			return typeof error.message === "string"
 				? new NotAuthenticatedError({ message: error.message })
@@ -63,7 +65,10 @@ export function appErrorFromWire(error: Record<string, unknown>): AppError | nul
 	}
 }
 
-export async function parseDoErrorResponse(response: Response, fallback: AppError): Promise<AppError> {
+export async function parseDoErrorResponse(
+	response: Response,
+	fallback: AppError,
+): Promise<AppError> {
 	const raw = await Result.tryPromise({
 		try: async () => {
 			const text = await response.text()

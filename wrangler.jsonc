@@ -5,26 +5,26 @@
 	"compatibility_flags": ["nodejs_compat"],
 	"main": "src/server.ts",
 	"observability": {
-		"enabled": true
+		"enabled": true,
 	},
 	"d1_databases": [
 		{
 			"binding": "DB",
 			"database_name": "settle-db",
-			"database_id": "local-settle-db"
-		}
+			"database_id": "local-settle-db",
+		},
 	],
 	"durable_objects": {
 		"bindings": [
 			{ "name": "USER_SESSION", "class_name": "UserSessionDO" },
 			{ "name": "GAME_ROOM", "class_name": "GameRoomDO" },
-			{ "name": "LOBBY_REGISTRY", "class_name": "LobbyRegistryDO" }
-		]
+			{ "name": "LOBBY_REGISTRY", "class_name": "LobbyRegistryDO" },
+		],
 	},
 	"migrations": [
 		{
 			"tag": "v1",
-			"new_sqlite_classes": ["UserSessionDO", "GameRoomDO", "LobbyRegistryDO"]
-		}
-	]
+			"new_sqlite_classes": ["UserSessionDO", "GameRoomDO", "LobbyRegistryDO"],
+		},
+	],
 }

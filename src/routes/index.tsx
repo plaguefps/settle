@@ -1,3 +1,4 @@
+import type { PublicRoom } from "@/game/protocol/messages"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { Result } from "better-result"
 import { useEffect, useState } from "react"
@@ -5,10 +6,9 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { useUserSocket } from "@/hooks/use-room-socket"
 import { authClient } from "@/lib/auth-client"
 import { createRoom, joinRoom, listPublicRooms } from "@/lib/room-api"
-import { useUserSocket } from "@/hooks/use-room-socket"
-import type { PublicRoom } from "@/game/protocol/messages"
 
 export const Route = createFileRoute("/")({
 	component: LobbyPage,
@@ -45,7 +45,9 @@ function LobbyPage() {
 		setLoading(true)
 		setError(null)
 		const result = await createRoom(roomName.trim())
-		const deserialized = Result.deserialize<{ roomId: string }, { tag: string; message?: string }>(result)
+		const deserialized = Result.deserialize<{ roomId: string }, { tag: string; message?: string }>(
+			result,
+		)
 		setLoading(false)
 		if (Result.isError(deserialized)) {
 			const err = deserialized.error as { message?: string; _tag?: string; tag?: string }
@@ -70,11 +72,11 @@ function LobbyPage() {
 
 	if (!session) {
 		return (
-			<div className="min-h-screen bg-game-ocean text-primary-foreground flex items-center justify-center">
-				<Card className="max-w-md w-full mx-4">
+			<div className="flex min-h-screen items-center justify-center bg-game-ocean text-primary-foreground">
+				<Card className="mx-4 w-full max-w-md">
 					<CardHeader>
 						<CardTitle className="text-3xl text-primary">Settle</CardTitle>
-						<p className="text-muted-foreground text-sm">Settlers of Catan — sign in to play</p>
+						<p className="text-sm text-muted-foreground">Settlers of Catan — sign in to play</p>
 					</CardHeader>
 					<CardContent>
 						<AuthForm />
@@ -86,7 +88,7 @@ function LobbyPage() {
 
 	return (
 		<div className="min-h-screen bg-background p-8">
-			<div className="max-w-4xl mx-auto space-y-8">
+			<div className="mx-auto max-w-4xl space-y-8">
 				<header className="flex items-center justify-between">
 					<h1 className="text-3xl font-bold text-primary">Settle Lobby</h1>
 					<div className="flex items-center gap-4">
@@ -119,7 +121,7 @@ function LobbyPage() {
 						<div className="flex gap-3">
 							<Input
 								value={roomName}
-								onChange={(e) => setRoomName(e.target.value)}
+								onChange={e => setRoomName(e.target.value)}
 								placeholder="Room name"
 								className="flex-1"
 							/>
@@ -127,7 +129,7 @@ function LobbyPage() {
 								Create
 							</Button>
 						</div>
-						{error && <p className="text-destructive text-sm">{error}</p>}
+						{error && <p className="text-sm text-destructive">{error}</p>}
 					</CardContent>
 				</Card>
 
@@ -143,7 +145,7 @@ function LobbyPage() {
 							<p className="text-muted-foreground">No public rooms available</p>
 						) : (
 							<ul className="space-y-3">
-								{rooms.map((room) => (
+								{rooms.map(room => (
 									<li
 										key={room.roomId}
 										className="flex items-center justify-between rounded-lg border p-4"
@@ -196,7 +198,7 @@ function AuthForm() {
 			{isSignUp && (
 				<div className="space-y-2">
 					<Label htmlFor="name">Name</Label>
-					<Input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
+					<Input id="name" value={name} onChange={e => setName(e.target.value)} required />
 				</div>
 			)}
 			<div className="space-y-2">
@@ -205,7 +207,7 @@ function AuthForm() {
 					id="email"
 					type="email"
 					value={email}
-					onChange={(e) => setEmail(e.target.value)}
+					onChange={e => setEmail(e.target.value)}
 					required
 				/>
 			</div>
@@ -215,15 +217,20 @@ function AuthForm() {
 					id="password"
 					type="password"
 					value={password}
-					onChange={(e) => setPassword(e.target.value)}
+					onChange={e => setPassword(e.target.value)}
 					required
 				/>
 			</div>
-			{error && <p className="text-destructive text-sm">{error}</p>}
+			{error && <p className="text-sm text-destructive">{error}</p>}
 			<Button type="submit" className="w-full">
 				{isSignUp ? "Sign Up" : "Sign In"}
 			</Button>
-			<Button type="button" variant="ghost" className="w-full" onClick={() => setIsSignUp(!isSignUp)}>
+			<Button
+				type="button"
+				variant="ghost"
+				className="w-full"
+				onClick={() => setIsSignUp(!isSignUp)}
+			>
 				{isSignUp ? "Already have an account? Sign in" : "Need an account? Sign up"}
 			</Button>
 		</form>

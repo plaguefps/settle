@@ -1,10 +1,10 @@
+import type { PublicRoom } from "@/game/protocol/messages"
+import type { RoomSettings } from "@/game/protocol/messages"
+import { Result } from "better-result"
 import { DurableObject } from "cloudflare:workers"
 import { appErrorResponse } from "@/errors/serialize"
-import type { PublicRoom } from "@/game/protocol/messages"
 import { registerRoomBodySchema, unregisterRoomBodySchema } from "@/game/protocol/messages"
-import type { RoomSettings } from "@/game/protocol/messages"
 import { parseRequestBody } from "@/lib/parse-request-body"
-import { Result } from "better-result"
 
 type Env = {
 	LOBBY_REGISTRY: DurableObjectNamespace
@@ -27,7 +27,11 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 		const url = new URL(request.url)
 
 		if (url.pathname === "/register" && request.method === "POST") {
-			const bodyResult = await parseRequestBody(request, registerRoomBodySchema, "Invalid register body")
+			const bodyResult = await parseRequestBody(
+				request,
+				registerRoomBodySchema,
+				"Invalid register body",
+			)
 			if (Result.isError(bodyResult)) return appErrorResponse(bodyResult.error)
 			this.rooms.set(bodyResult.value.roomId, { ...bodyResult.value, updatedAt: Date.now() })
 			await this.ctx.storage.put("rooms", Object.fromEntries(this.rooms))
@@ -35,7 +39,11 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 		}
 
 		if (url.pathname === "/unregister" && request.method === "POST") {
-			const bodyResult = await parseRequestBody(request, unregisterRoomBodySchema, "Invalid unregister body")
+			const bodyResult = await parseRequestBody(
+				request,
+				unregisterRoomBodySchema,
+				"Invalid unregister body",
+			)
 			if (Result.isError(bodyResult)) return appErrorResponse(bodyResult.error)
 			this.rooms.delete(bodyResult.value.roomId)
 			await this.ctx.storage.put("rooms", Object.fromEntries(this.rooms))
@@ -44,8 +52,8 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 
 		if (url.pathname === "/list") {
 			const list: PublicRoom[] = [...this.rooms.values()]
-				.filter((r) => r.playerCount < r.maxPlayers)
-				.map((r) => ({
+				.filter(r => r.playerCount < r.maxPlayers)
+				.map(r => ({
 					roomId: r.roomId,
 					name: r.name,
 					hostName: r.hostName,

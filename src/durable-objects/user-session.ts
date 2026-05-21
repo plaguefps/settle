@@ -1,8 +1,8 @@
+import { Result } from "better-result"
 import { DurableObject } from "cloudflare:workers"
 import { appErrorResponse } from "@/errors/serialize"
 import { createEnvelope, notifyBodySchema, parseMessage } from "@/game/protocol/messages"
 import { parseRequestBody } from "@/lib/parse-request-body"
-import { Result } from "better-result"
 
 type Env = {
 	USER_SESSION: DurableObjectNamespace

@@ -29,7 +29,7 @@ export const session = sqliteTable(
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
 	},
-	(table) => [index("session_user_id_idx").on(table.userId)],
+	table => [index("session_user_id_idx").on(table.userId)],
 )
 
 export const account = sqliteTable(
@@ -51,7 +51,7 @@ export const account = sqliteTable(
 		createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 		updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 	},
-	(table) => [index("account_user_id_idx").on(table.userId)],
+	table => [index("account_user_id_idx").on(table.userId)],
 )
 
 export const verification = sqliteTable(
@@ -64,7 +64,7 @@ export const verification = sqliteTable(
 		createdAt: integer("created_at", { mode: "timestamp_ms" }),
 		updatedAt: integer("updated_at", { mode: "timestamp_ms" }),
 	},
-	(table) => [index("verification_identifier_idx").on(table.identifier)],
+	table => [index("verification_identifier_idx").on(table.identifier)],
 )
 
 export const friendships = sqliteTable(
@@ -77,12 +77,14 @@ export const friendships = sqliteTable(
 		friendId: text("friend_id")
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
-		status: text("status", { enum: ["pending", "accepted"] }).notNull().default("pending"),
+		status: text("status", { enum: ["pending", "accepted"] })
+			.notNull()
+			.default("pending"),
 		createdAt: integer("created_at", { mode: "timestamp_ms" })
 			.notNull()
 			.default(sql`(unixepoch() * 1000)`),
 	},
-	(table) => [
+	table => [
 		index("friendships_user_id_idx").on(table.userId),
 		index("friendships_friend_id_idx").on(table.friendId),
 	],

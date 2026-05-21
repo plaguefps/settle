@@ -1,5 +1,9 @@
 /** Load an SVG markup string as an HTMLImageElement for canvas drawing. */
-export function svgStringToImage(svg: string, _width: number, _height: number): Promise<HTMLImageElement> {
+export function svgStringToImage(
+	svg: string,
+	_width: number,
+	_height: number,
+): Promise<HTMLImageElement> {
 	return new Promise((resolve, reject) => {
 		const img = new Image()
 		img.onload = () => resolve(img)

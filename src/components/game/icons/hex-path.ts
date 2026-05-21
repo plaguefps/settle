@@ -7,8 +7,7 @@ export const HEX_VIEW_BOX = `${HEX_VIEW_X} ${HEX_VIEW_Y} ${HEX_VIEW_WIDTH} ${HEX
 /** Width ÷ height for a pointy-top hex (= √3 / 2). */
 export const HEX_WIDTH_RATIO = HEX_VIEW_WIDTH / HEX_VIEW_HEIGHT
 
-export const HEX_PATH =
-	"M50 0 L87.5 21.65 L87.5 64.95 L50 86.6 L12.5 64.95 L12.5 21.65 Z"
+export const HEX_PATH = "M50 0 L87.5 21.65 L87.5 64.95 L50 86.6 L12.5 64.95 L12.5 21.65 Z"
 
 /** Canvas pixel size for a hex with center-to-vertex radius `hexSize`. */
 export function hexDrawDimensions(hexSize: number) {

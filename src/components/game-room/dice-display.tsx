@@ -54,7 +54,16 @@ export function DieFace({ value, size = 40, className }: DieFaceProps) {
 			role={value !== undefined ? "img" : undefined}
 			aria-label={value !== undefined ? `Die showing ${value}` : undefined}
 		>
-			<rect x="1" y="1" width="22" height="22" rx="4" fill="#f8f8f6" stroke="#d4d4d0" strokeWidth="1" />
+			<rect
+				x="1"
+				y="1"
+				width="22"
+				height="22"
+				rx="4"
+				fill="#f8f8f6"
+				stroke="#d4d4d0"
+				strokeWidth="1"
+			/>
 			{pips.map(([cx, cy], i) => (
 				<circle key={i} cx={cx} cy={cy} r="2.1" fill="#1e293b" />
 			))}

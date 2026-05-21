@@ -1,12 +1,10 @@
-import { useEffect, useRef, useState } from "react"
-import { hexDrawDimensions } from "@/components/game/icons/hex-path"
-import { TERRAIN_HEX_SVGS } from "@/components/game/icons/terrain-hex-svgs"
-import { ROBBER_ICON_SVG } from "@/components/game/icons/robber-icon"
-import { cityIconSvg, settlementIconSvg } from "@/components/game/icons/piece-icon-svgs"
-import { NUMBER_PIPS } from "@/lib/game-theme"
-import { svgStringToImage } from "@/lib/svg-to-image"
 import type { BoardSnapshot, GamePublicState } from "@/game/protocol/messages"
 import type { Terrain } from "@/game/types"
+import { useEffect, useRef, useState } from "react"
+import { hexDrawDimensions } from "@/components/game/icons/hex-path"
+import { cityIconSvg, settlementIconSvg } from "@/components/game/icons/piece-icon-svgs"
+import { ROBBER_ICON_SVG } from "@/components/game/icons/robber-icon"
+import { TERRAIN_HEX_SVGS } from "@/components/game/icons/terrain-hex-svgs"
 import {
 	hexCenter,
 	HEX_COUNT,
@@ -16,6 +14,8 @@ import {
 	INTERSECTION_HEXES,
 	isPlayableIntersection,
 } from "@/game/topology/hexes"
+import { NUMBER_PIPS } from "@/lib/game-theme"
+import { svgStringToImage } from "@/lib/svg-to-image"
 
 const HEX_PICK_RADIUS = 42
 const HEX_IMG_HEIGHT = 100
@@ -64,15 +64,15 @@ export function BoardCanvas({
 		const terrains = Object.keys(TERRAIN_HEX_SVGS) as Terrain[]
 
 		Promise.all([
-			...terrains.map(async (t) => {
+			...terrains.map(async t => {
 				const img = await svgStringToImage(TERRAIN_HEX_SVGS[t], HEX_IMG_HEIGHT, HEX_IMG_HEIGHT)
 				if (!cancelled) terrainImagesRef.current.set(t, img)
 			}),
-			svgStringToImage(ROBBER_ICON_SVG, 32, 32).then((img) => {
+			svgStringToImage(ROBBER_ICON_SVG, 32, 32).then(img => {
 				if (!cancelled) robberImageRef.current = img
 			}),
 		]).then(() => {
-			if (!cancelled) setAssetsReady((n) => n + 1)
+			if (!cancelled) setAssetsReady(n => n + 1)
 		})
 
 		return () => {
@@ -83,24 +83,24 @@ export function BoardCanvas({
 	useEffect(() => {
 		if (!gameState) return
 		let cancelled = false
-		const colors = [...new Set(gameState.players.map((p) => p.color))]
-		const missing = colors.filter((c) => !pieceImagesRef.current.has(c))
+		const colors = [...new Set(gameState.players.map(p => p.color))]
+		const missing = colors.filter(c => !pieceImagesRef.current.has(c))
 		if (missing.length === 0) return
 
 		Promise.all(
-			missing.map(async (color) => {
+			missing.map(async color => {
 				const [settlement, city] = await Promise.all([
 					svgStringToImage(settlementIconSvg(color), SETTLEMENT_ICON_SIZE, SETTLEMENT_ICON_SIZE),
 					svgStringToImage(cityIconSvg(color), CITY_ICON_SIZE, CITY_ICON_SIZE),
 				])
 				return { color, settlement, city }
 			}),
-		).then((loaded) => {
+		).then(loaded => {
 			if (cancelled) return
 			for (const { color, settlement, city } of loaded) {
 				pieceImagesRef.current.set(color, { settlement, city })
 			}
-			setAssetsReady((n) => n + 1)
+			setAssetsReady(n => n + 1)
 		})
 
 		return () => {
@@ -161,21 +161,19 @@ export function BoardCanvas({
 			ctx.textAlign = "center"
 			ctx.textBaseline = "middle"
 			const label =
-				port.type === "generic_3"
-					? "3:1"
-					: `2:1 ${port.resource?.charAt(0).toUpperCase() ?? "?"}`
+				port.type === "generic_3" ? "3:1" : `2:1 ${port.resource?.charAt(0).toUpperCase() ?? "?"}`
 			ctx.fillText(label, px, py)
 		}
 
 		if (gameState) {
 			for (const road of gameState.roads) {
-				const color = gameState.players.find((p) => p.userId === road.playerId)?.color ?? "#fff"
+				const color = gameState.players.find(p => p.userId === road.playerId)?.color ?? "#fff"
 				drawEdge(ctx, road.edgeId, offsetX, offsetY, color, positions)
 			}
 			for (const building of gameState.buildings) {
 				const pos = positions[building.intersectionId]
 				if (!pos) continue
-				const color = gameState.players.find((p) => p.userId === building.playerId)?.color ?? "#fff"
+				const color = gameState.players.find(p => p.userId === building.playerId)?.color ?? "#fff"
 				const pieces = pieceImagesRef.current.get(color)
 				if (!pieces) continue
 				const px = pos.x + offsetX
@@ -250,8 +248,7 @@ export function BoardCanvas({
 			}
 		}
 
-		const edgePickList =
-			selectableEdges ?? (highlightEdges.length > 0 ? highlightEdges : null)
+		const edgePickList = selectableEdges ?? (highlightEdges.length > 0 ? highlightEdges : null)
 		if (edgePickList && edgePickList.length > 0 && onEdgeClick) {
 			let closestEdge = -1
 			let closestEdgeDist = 12
@@ -296,7 +293,7 @@ export function BoardCanvas({
 			ref={canvasRef}
 			width={800}
 			height={700}
-			className="w-full max-w-5xl drop-shadow-lg cursor-crosshair"
+			className="w-full max-w-5xl cursor-crosshair drop-shadow-lg"
 			onClick={handleClick}
 		/>
 	)

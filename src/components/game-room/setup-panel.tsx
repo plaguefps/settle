@@ -23,7 +23,7 @@ export function SetupPanel({
 					Setup {setupRound === 2 ? "(round 2)" : "(round 1)"}
 				</CardTitle>
 			</CardHeader>
-			<CardContent className="pt-0 space-y-2">
+			<CardContent className="space-y-2 pt-0">
 				<div className="text-sm font-medium text-foreground">
 					<TurnPrompt
 						phase="setup"

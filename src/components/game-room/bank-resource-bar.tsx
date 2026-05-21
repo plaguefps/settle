@@ -16,8 +16,8 @@ type BankResourceBarProps = {
 
 export function BankResourceBar({ stock = PLACEHOLDER_BANK_STOCK }: BankResourceBarProps) {
 	return (
-		<div className="rounded-lg bg-card border border-white/20 px-3 py-2 shadow-sm">
-			<p className="text-xs font-medium text-muted-foreground mb-2">Bank</p>
+		<div className="rounded-lg border border-white/20 bg-card px-3 py-2 shadow-sm">
+			<p className="mb-2 text-xs font-medium text-muted-foreground">Bank</p>
 			<div className="flex flex-wrap items-center gap-2">
 				{RESOURCES.map((r: Resource) => (
 					<ResourceIcon key={r} resource={r} count={stock[r] ?? 0} size={32} />

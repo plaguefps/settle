@@ -3,11 +3,13 @@ import { Result } from "better-result"
 import { generateBoard } from "@/game/board/generate"
 import { applyAction, createInitialGameState } from "@/game/state/apply-action"
 import { roomSettingsSchema } from "@/game/protocol/messages"
-import { getPlayersOnHex } from "@/game/rules/validators"
+import { getPlayersOnHex, listPlaceableRoadEdges } from "@/game/rules/validators"
 import { INTERSECTION_EDGES, INTERSECTION_HEXES } from "@/game/topology/hexes"
 import { productionForHex } from "@/game/rules/validators"
 import type { GameState } from "@/game/state/types"
-import { initPlayerStates } from "@/game/state/types"
+import { getCurrentPlayer, initPlayerStates } from "@/game/state/types"
+import { addResources, BUILD_COSTS, emptyHand } from "@/game/types"
+import { INTERSECTION_EDGES } from "@/game/topology/hexes"
 
 describe("applyAction lobby", () => {
 	const base = createInitialGameState("room1", "Test Room", "host", "Host", roomSettingsSchema.parse({}))
@@ -305,5 +307,58 @@ describe("dice production", () => {
 		const p2 = rolled!.playerStates.find((p) => p.userId === "p2")!
 		expect(Object.values(p1.hand).reduce((a, b) => a + b, 0)).toBeGreaterThan(0)
 		expect(Object.values(p2.hand).reduce((a, b) => a + b, 0)).toBe(0)
+	})
+})
+
+describe("building", () => {
+	it("builds a road when the player has lumber and brick", () => {
+		const state = completeSetup(twoPlayerGame())
+		const current = getCurrentPlayer(state)!
+		const edgeId = listPlaceableRoadEdges(state, current.userId)[0]!
+		expect(edgeId).toBeDefined()
+
+		const withResources: GameState = {
+			...state,
+			hasRolled: true,
+			playerStates: state.playerStates.map((p) =>
+				p.userId === current.userId
+					? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.road), freeRoads: 0 }
+					: p,
+			),
+		}
+
+		const result = applyAction(withResources, { type: "build_road", edgeId }, current.userId)
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) return
+		expect(result.value.roads.some((r) => r.edgeId === edgeId && r.playerId === current.userId)).toBe(
+			true,
+		)
+		const p1 = result.value.playerStates.find((p) => p.userId === current.userId)!
+		expect(p1.hand.lumber).toBe(0)
+		expect(p1.hand.brick).toBe(0)
+	})
+
+	it("rejects settlement build when only road resources are available", () => {
+		const state = completeSetup(twoPlayerGame())
+		const current = getCurrentPlayer(state)!
+		const withRoadOnly: GameState = {
+			...state,
+			hasRolled: true,
+			playerStates: state.playerStates.map((p) =>
+				p.userId === current.userId
+					? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.road) }
+					: p,
+			),
+		}
+
+		const result = applyAction(
+			withRoadOnly,
+			{ type: "build_settlement", intersectionId: 20 },
+			current.userId,
+		)
+		expect(Result.isError(result)).toBe(true)
+		if (Result.isError(result)) {
+			expect(result.error._tag).toBe("InsufficientResourcesError")
+		}
 	})
 })

@@ -2,6 +2,7 @@ import { Result } from "better-result"
 import { InvalidPlacementError } from "@/errors/game"
 import type { GameState } from "../state/types"
 import {
+	EDGE_COUNT,
 	EDGE_INTERSECTIONS,
 	INTERSECTION_EDGES,
 	INTERSECTION_HEXES,
@@ -71,6 +72,16 @@ export function canPlaceRoad(
 	}
 
 	return Result.ok(undefined)
+}
+
+type RoadPlacementState = Pick<GameState, "roads" | "buildings">
+
+export function listPlaceableRoadEdges(state: RoadPlacementState, playerId: string): number[] {
+	const edges: number[] = []
+	for (let edgeId = 0; edgeId < EDGE_COUNT; edgeId++) {
+		if (Result.isOk(canPlaceRoad(state, edgeId, playerId, false))) edges.push(edgeId)
+	}
+	return edges
 }
 
 function hasPlayerBuilding(state: GameState, node: number, playerId: string): boolean {

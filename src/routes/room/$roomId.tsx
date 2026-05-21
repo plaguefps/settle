@@ -1,13 +1,16 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { Result } from "better-result"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { BoardCanvas } from "@/components/board/BoardCanvas"
 import { useRoomSocket } from "@/hooks/useRoomSocket"
 import { authClient } from "@/lib/auth-client"
 import { getRoomSnapshot, joinRoom } from "@/lib/room-api"
 import type { GamePublicState } from "@/game/protocol/messages"
-import { RESOURCES, type Resource } from "@/game/types"
+import { listPlaceableRoadEdges } from "@/game/rules/validators"
+import { BUILD_COSTS, hasResources, RESOURCES, type Resource, type ResourceHand } from "@/game/types"
 import { INTERSECTION_EDGES } from "@/game/topology/hexes"
+
+type BuildMode = "road" | "settlement" | "city"
 
 export const Route = createFileRoute("/room/$roomId")({
 	component: RoomPage,
@@ -22,6 +25,7 @@ function RoomPage() {
 		useRoomSocket(roomId, userId, displayName)
 
 	const [joinError, setJoinError] = useState<string | null>(null)
+	const [buildMode, setBuildMode] = useState<BuildMode | null>(null)
 
 	useEffect(() => {
 		if (!userId || !roomId) return
@@ -57,6 +61,23 @@ function RoomPage() {
 		}
 	}, [roomId, userId, setPublicState])
 
+	const phase = publicState?.phase ?? "lobby"
+	const isMyTurn = phase === "playing" && publicState?.currentPlayerId === userId
+	const pendingDiscard = publicState?.pendingDiscard.includes(userId) ?? false
+	const canBuild = Boolean(session) && isMyTurn && !pendingDiscard
+
+	useEffect(() => {
+		if (!canBuild) setBuildMode(null)
+	}, [canBuild])
+
+	const placeableRoadEdges = useMemo(() => {
+		if (!publicState || buildMode !== "road") return []
+		return listPlaceableRoadEdges(
+			{ roads: publicState.roads, buildings: publicState.buildings },
+			userId,
+		)
+	}, [publicState, buildMode, userId])
+
 	if (!session) {
 		return (
 			<div className="min-h-screen bg-slate-900 text-white flex items-center justify-center">
@@ -69,17 +90,11 @@ function RoomPage() {
 
 	const isHost = publicState?.hostId === userId
 	const me = publicState?.players.find((p) => p.userId === userId)
-	const phase = publicState?.phase ?? "lobby"
 	const allReady = publicState?.players.every((p) => p.ready) ?? false
 	const canStart = isHost && allReady && (publicState?.players.length ?? 0) >= 2
 
-	const errorMessage = lastError
-		? String(
-				(lastError as { message?: string; reason?: string; tag: string }).message ??
-					(lastError as { reason?: string }).reason ??
-					lastError.tag,
-			)
-		: null
+	const errorMessage = formatGameError(lastError)
+	const hand = (privateState?.hand ?? {}) as ResourceHand
 
 	const isMySetupTurn =
 		phase === "setup" && publicState?.currentPlayerId === userId
@@ -90,14 +105,19 @@ function RoomPage() {
 	const handleIntersectionClick = (id: number) => {
 		if (phase === "setup" && isMySetupTurn && setupPendingIntersection === null) {
 			sendAction({ type: "setup_place_settlement", intersectionId: id })
-		} else if (phase === "playing") {
+		} else if (phase === "playing" && canBuild && buildMode === "settlement") {
 			sendAction({ type: "build_settlement", intersectionId: id })
+		} else if (phase === "playing" && canBuild && buildMode === "city") {
+			sendAction({ type: "build_city", intersectionId: id })
 		}
 	}
 
 	const handleEdgeClick = (edgeId: number) => {
 		if (phase === "setup" && isMySetupTurn && setupPendingIntersection !== null) {
 			sendAction({ type: "setup_place_road", edgeId })
+		} else if (phase === "playing" && canBuild && buildMode === "road") {
+			sendAction({ type: "build_road", edgeId })
+			setBuildMode(null)
 		}
 	}
 
@@ -127,6 +147,7 @@ function RoomPage() {
 							onIntersectionClick={handleIntersectionClick}
 							onEdgeClick={handleEdgeClick}
 							highlightEdges={setupRoadEdges}
+							selectableEdges={buildMode === "road" ? placeableRoadEdges : undefined}
 						/>
 					)}
 					{phase === "lobby" && (
@@ -181,6 +202,10 @@ function RoomPage() {
 							publicState={publicState!}
 							privateState={privateState}
 							userId={userId}
+							canBuild={canBuild}
+							buildMode={buildMode}
+							onBuildModeChange={setBuildMode}
+							hand={hand}
 							sendAction={sendAction}
 						/>
 					)}
@@ -335,17 +360,36 @@ function GameControls({
 	publicState,
 	privateState,
 	userId,
+	canBuild,
+	buildMode,
+	onBuildModeChange,
+	hand,
 	sendAction,
 }: {
 	publicState: NonNullable<ReturnType<typeof useRoomSocket>["publicState"]>
 	privateState: { hand: Record<string, number>; devCards: { id: string; type: string; playable: boolean }[] }
 	userId: string
+	canBuild: boolean
+	buildMode: BuildMode | null
+	onBuildModeChange: (mode: BuildMode | null) => void
+	hand: ResourceHand
 	sendAction: ReturnType<typeof useRoomSocket>["sendAction"]
 }) {
 	const isMyTurn = publicState.currentPlayerId === userId
 	const pendingDiscard = publicState.pendingDiscard.includes(userId)
 	const rolledSeven =
 		publicState.lastDice && publicState.lastDice[0] + publicState.lastDice[1] === 7
+	const hasRolled = publicState.lastDice !== null
+	const canAffordRoad = hasResources(hand, BUILD_COSTS.road)
+	const canAffordSettlement = hasResources(hand, BUILD_COSTS.settlement)
+	const canAffordCity = hasResources(hand, BUILD_COSTS.city)
+	const hasSettlementToUpgrade = publicState.buildings.some(
+		(b) => b.playerId === userId && b.kind === "settlement",
+	)
+
+	function toggleBuildMode(mode: BuildMode) {
+		onBuildModeChange(buildMode === mode ? null : mode)
+	}
 
 	return (
 		<div className="bg-slate-800 rounded-lg p-4 space-y-3">
@@ -366,25 +410,70 @@ function GameControls({
 				</p>
 			)}
 
-			{isMyTurn && !pendingDiscard && (
+			{canBuild && hasRolled && (
 				<div className="space-y-2">
+					<p className="text-xs text-slate-400 uppercase tracking-wide">Build</p>
 					<button
 						type="button"
-						onClick={() => sendAction({ type: "roll_dice" })}
-						className="w-full py-2 bg-blue-600 rounded text-sm"
+						onClick={() => toggleBuildMode("road")}
+						disabled={!canAffordRoad}
+						className={`w-full py-2 rounded text-sm ${buildMode === "road" ? "bg-amber-500 text-slate-900" : "bg-amber-700/80"} disabled:opacity-40`}
 					>
-						Roll Dice
+						Road (1 lumber, 1 brick)
 					</button>
 					<button
 						type="button"
+						onClick={() => toggleBuildMode("settlement")}
+						disabled={!canAffordSettlement}
+						className={`w-full py-2 rounded text-sm ${buildMode === "settlement" ? "bg-amber-500 text-slate-900" : "bg-amber-800/80"} disabled:opacity-40`}
+					>
+						Settlement
+					</button>
+					<button
+						type="button"
+						onClick={() => toggleBuildMode("city")}
+						disabled={!canAffordCity || !hasSettlementToUpgrade}
+						className={`w-full py-2 rounded text-sm ${buildMode === "city" ? "bg-amber-500 text-slate-900" : "bg-amber-900/80"} disabled:opacity-40`}
+					>
+						City
+					</button>
+					{buildMode === "road" && (
+						<p className="text-xs text-amber-300">Click a highlighted edge on the board.</p>
+					)}
+					{buildMode === "settlement" && (
+						<p className="text-xs text-amber-300">Click an intersection on the board.</p>
+					)}
+					{buildMode === "city" && (
+						<p className="text-xs text-amber-300">Click one of your settlements to upgrade.</p>
+					)}
+				</div>
+			)}
+
+			{isMyTurn && !pendingDiscard && (
+				<div className="space-y-2">
+					{!hasRolled && (
+						<button
+							type="button"
+							onClick={() => sendAction({ type: "roll_dice" })}
+							className="w-full py-2 bg-blue-600 rounded text-sm"
+						>
+							Roll Dice
+						</button>
+					)}
+					<button
+						type="button"
 						onClick={() => sendAction({ type: "buy_dev_card" })}
-						className="w-full py-2 bg-purple-600 rounded text-sm"
+						disabled={!hasResources(hand, BUILD_COSTS.devCard)}
+						className="w-full py-2 bg-purple-600 rounded text-sm disabled:opacity-40"
 					>
 						Buy Dev Card
 					</button>
 					<button
 						type="button"
-						onClick={() => sendAction({ type: "end_turn" })}
+						onClick={() => {
+							onBuildModeChange(null)
+							sendAction({ type: "end_turn" })
+						}}
 						className="w-full py-2 bg-slate-600 rounded text-sm"
 					>
 						End Turn
@@ -430,4 +519,15 @@ function GameControls({
 
 function getAdjacentEdges(intersectionId: number): number[] {
 	return INTERSECTION_EDGES[intersectionId] ?? []
+}
+
+function formatGameError(error: { tag: string; needed?: Record<string, number>; have?: Record<string, number>; reason?: string; message?: string } | null): string | null {
+	if (!error) return null
+	if (error.tag === "InsufficientResourcesError" && error.needed && error.have) {
+		const missing = Object.entries(error.needed)
+			.filter(([r, n]) => (error.have![r] ?? 0) < n)
+			.map(([r, n]) => `${n} ${r} (have ${error.have![r] ?? 0})`)
+		return `Insufficient resources: need ${missing.join(", ")}`
+	}
+	return String(error.message ?? error.reason ?? error.tag)
 }

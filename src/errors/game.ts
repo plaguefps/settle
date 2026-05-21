@@ -1,3 +1,4 @@
+import type { Piece } from "@/game/types"
 import { TaggedError } from "better-result"
 
 export class InvalidActionError extends TaggedError("InvalidActionError")<{
@@ -21,7 +22,7 @@ export class InsufficientResourcesError extends TaggedError("InsufficientResourc
 }>() {}
 
 export class InsufficientPiecesError extends TaggedError("InsufficientPiecesError")<{
-	piece: "road" | "settlement" | "city"
+	piece: Piece
 	available: number
 }>() {}
 

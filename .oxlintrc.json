@@ -1,39 +1,39 @@
 {
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc", "react", "react-perf", "vitest"],
-  "rules": {
-    "react/self-closing-comp": ["warn", { "component": true, "html": true }],
-    "react/jsx-key": "warn",
-    "react/exhaustive-deps": "warn",
-    "react/no-children-prop": "error",
-    "react/rules-of-hooks": "error",
-    "no-unused-vars": [
-      "warn",
-      {
-        "argsIgnorePattern": "^_",
-        "varsIgnorePattern": "^_",
-        "ignoreRestSiblings": true
-      }
-    ]
-  },
-  "overrides": [
-    {
-      "files": ["**/*.test.ts", "**/*.test.tsx"],
-      "rules": {
-        "jest/no-conditional-expect": "off"
-      }
-    }
-  ],
-  "settings": {
-    "react": {
-      "version": "19.2"
-    }
-  },
-  "options": {
-    "typeAware": true
-  },
-  "env": {
-    "builtin": true
-  },
-  "ignorePatterns": ["node_modules", "dist", "out", "coverage", ".repos"]
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"plugins": ["typescript", "unicorn", "oxc", "react", "react-perf", "vitest"],
+	"rules": {
+		"react/self-closing-comp": ["warn", { "component": true, "html": true }],
+		"react/jsx-key": "warn",
+		"react/exhaustive-deps": "warn",
+		"react/no-children-prop": "error",
+		"react/rules-of-hooks": "error",
+		"no-unused-vars": [
+			"warn",
+			{
+				"argsIgnorePattern": "^_",
+				"varsIgnorePattern": "^_",
+				"ignoreRestSiblings": true
+			}
+		]
+	},
+	"overrides": [
+		{
+			"files": ["**/*.test.ts", "**/*.test.tsx"],
+			"rules": {
+				"jest/no-conditional-expect": "off"
+			}
+		}
+	],
+	"settings": {
+		"react": {
+			"version": "19.2"
+		}
+	},
+	"options": {
+		"typeAware": true
+	},
+	"env": {
+		"builtin": true
+	},
+	"ignorePatterns": ["node_modules", "dist", "out", "coverage", ".repos"]
 }

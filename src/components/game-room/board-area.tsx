@@ -7,8 +7,8 @@ type BoardAreaProps = {
 
 export function BoardArea({ children, footer }: BoardAreaProps) {
 	return (
-		<div className="flex-1 flex flex-col min-w-0 min-h-0 bg-game-ocean relative overflow-hidden">
-			<div className="flex-1 flex items-center justify-center p-4 min-h-0 overflow-auto">
+		<div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-game-ocean">
+			<div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
 				{children}
 			</div>
 			{footer}

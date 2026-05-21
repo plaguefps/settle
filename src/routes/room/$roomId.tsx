@@ -1,3 +1,6 @@
+import type { GamePublicState } from "@/game/protocol/messages"
+import type { GameState } from "@/game/state/types"
+import type { Piece, ResourceHand } from "@/game/types"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { Result } from "better-result"
 import { useEffect, useMemo, useState } from "react"
@@ -6,22 +9,17 @@ import { BoardArea } from "@/components/game-room/board-area"
 import { GameRoomLayout } from "@/components/game-room/game-room-layout"
 import { LobbyPanel } from "@/components/game-room/lobby-panel"
 import { PlayerList } from "@/components/game-room/player-list"
+import { PlayingActionBar } from "@/components/game-room/playing/playing-controls"
+import { PlayingSidePanel } from "@/components/game-room/playing/playing-side-panel"
 import { RightRail } from "@/components/game-room/right-rail"
 import { SetupPanel } from "@/components/game-room/setup-panel"
 import { TurnPrompt } from "@/components/game-room/turn-prompt"
-import { PlayingActionBar } from "@/components/game-room/playing/playing-controls"
-import { PlayingSidePanel } from "@/components/game-room/playing/playing-side-panel"
+import { getPlayersOnHex, listPlaceableRoadEdges } from "@/game/rules/validators"
+import { resourceCount } from "@/game/state/types"
+import { HEX_COUNT, INTERSECTION_EDGES } from "@/game/topology/hexes"
 import { useRoomSocket } from "@/hooks/use-room-socket"
 import { authClient } from "@/lib/auth-client"
 import { getRoomSnapshot, joinRoom } from "@/lib/room-api"
-import type { GamePublicState } from "@/game/protocol/messages"
-import { getPlayersOnHex, listPlaceableRoadEdges } from "@/game/rules/validators"
-import type { GameState } from "@/game/state/types"
-import { resourceCount } from "@/game/state/types"
-import type { ResourceHand } from "@/game/types"
-import { HEX_COUNT, INTERSECTION_EDGES } from "@/game/topology/hexes"
-
-type BuildMode = "road" | "settlement" | "city"
 
 export const Route = createFileRoute("/room/$roomId")({
 	component: RoomPage,
@@ -36,7 +34,7 @@ function RoomPage() {
 		useRoomSocket(roomId, userId, displayName)
 
 	const [joinError, setJoinError] = useState<string | null>(null)
-	const [buildMode, setBuildMode] = useState<BuildMode | null>(null)
+	const [buildMode, setBuildMode] = useState<Piece | null>(null)
 	const [robberHexPick, setRobberHexPick] = useState<number | null>(null)
 
 	useEffect(() => {
@@ -87,7 +85,7 @@ function RoomPage() {
 	const selectableRobberHexes = useMemo(() => {
 		if (!canMoveRobber || !publicState?.board) return []
 		return Array.from({ length: HEX_COUNT }, (_, hexId) => hexId).filter(
-			(hexId) => hexId !== publicState.board!.robberHexId,
+			hexId => hexId !== publicState.board!.robberHexId,
 		)
 	}, [canMoveRobber, publicState?.board])
 
@@ -109,7 +107,7 @@ function RoomPage() {
 
 	if (!session) {
 		return (
-			<div className="min-h-screen bg-game-ocean text-primary-foreground flex items-center justify-center">
+			<div className="flex min-h-screen items-center justify-center bg-game-ocean text-primary-foreground">
 				<Link to="/" className="text-primary hover:underline">
 					Sign in to join
 				</Link>
@@ -118,20 +116,19 @@ function RoomPage() {
 	}
 
 	const isHost = publicState?.hostId === userId
-	const me = publicState?.players.find((p) => p.userId === userId)
-	const allReady = publicState?.players.every((p) => p.ready) ?? false
+	const me = publicState?.players.find(p => p.userId === userId)
+	const allReady = publicState?.players.every(p => p.ready) ?? false
 	const canStart = isHost && allReady && (publicState?.players.length ?? 0) >= 2
 
 	const errorMessage = formatGameError(lastError)
 	const hand = (privateState?.hand ?? {}) as ResourceHand
 
-	const isMySetupTurn =
-		phase === "setup" && publicState?.currentPlayerId === userId
+	const isMySetupTurn = phase === "setup" && publicState?.currentPlayerId === userId
 	const setupPendingIntersection = publicState?.setupPendingIntersection ?? null
 	const setupRoadEdges =
 		setupPendingIntersection !== null
 			? getAdjacentEdges(setupPendingIntersection).filter(
-					(edgeId) => !publicState?.roads.some((r) => r.edgeId === edgeId),
+					edgeId => !publicState?.roads.some(r => r.edgeId === edgeId),
 				)
 			: []
 
@@ -177,12 +174,12 @@ function RoomPage() {
 	const errors = (
 		<>
 			{joinError && (
-				<div className="bg-destructive/20 border border-destructive rounded-lg p-3 text-sm text-destructive-foreground">
+				<div className="text-destructive-foreground rounded-lg border border-destructive bg-destructive/20 p-3 text-sm">
 					{joinError}
 				</div>
 			)}
 			{errorMessage && (
-				<div className="bg-destructive/20 border border-destructive rounded-lg p-3 text-sm text-destructive-foreground">
+				<div className="text-destructive-foreground rounded-lg border border-destructive bg-destructive/20 p-3 text-sm">
 					{errorMessage}
 				</div>
 			)}
@@ -190,7 +187,7 @@ function RoomPage() {
 	)
 
 	const setupCurrentPlayerName = publicState?.players.find(
-		(p) => p.userId === publicState.currentPlayerId,
+		p => p.userId === publicState.currentPlayerId,
 	)?.displayName
 
 	const rightRailChildren = (
@@ -202,18 +199,18 @@ function RoomPage() {
 						userId={userId}
 						isHost={isHost}
 						phase={phase}
-						onKick={(id) => sendAction({ type: "kick_player", playerId: id })}
+						onKick={id => sendAction({ type: "kick_player", playerId: id })}
 					/>
 					<LobbyPanel
-					isHost={isHost}
-					isPublic={publicState.isPublic}
-					settings={publicState.settings}
-					meReady={me?.ready ?? false}
-					canStart={canStart}
-					onToggleReady={() => sendAction({ type: "toggle_ready" })}
-					onSetVisibility={(pub) => sendAction({ type: "set_visibility", public: pub })}
-					onStart={() => sendAction({ type: "start_game" })}
-					onUpdateSettings={(s) => sendAction({ type: "update_settings", settings: s })}
+						isHost={isHost}
+						isPublic={publicState.isPublic}
+						settings={publicState.settings}
+						meReady={me?.ready ?? false}
+						canStart={canStart}
+						onToggleReady={() => sendAction({ type: "toggle_ready" })}
+						onSetVisibility={pub => sendAction({ type: "set_visibility", public: pub })}
+						onStart={() => sendAction({ type: "start_game" })}
+						onUpdateSettings={s => sendAction({ type: "update_settings", settings: s })}
 					/>
 				</>
 			)}
@@ -256,8 +253,8 @@ function RoomPage() {
 				sendAction={sendAction}
 			/>
 		) : phase === "setup" ? (
-			<div className="shrink-0 flex items-stretch gap-3 px-4 py-3 border-t border-white/10">
-				<div className="flex-1 flex items-center justify-center bg-card rounded-lg shadow-sm border border-white/20">
+			<div className="flex shrink-0 items-stretch gap-3 border-t border-white/10 px-4 py-3">
+				<div className="flex flex-1 items-center justify-center rounded-lg border border-white/20 bg-card shadow-sm">
 					<TurnPrompt
 						phase="setup"
 						isMyTurn={isMySetupTurn}
@@ -285,7 +282,7 @@ function RoomPage() {
 					footer={
 						actionBar ??
 						(phase === "lobby" ? (
-							<p className="text-center text-primary-foreground/60 text-sm pb-4">
+							<p className="pb-4 text-center text-sm text-primary-foreground/60">
 								Waiting for host to start the game…
 							</p>
 						) : undefined)
@@ -303,20 +300,17 @@ function RoomPage() {
 							selectableHexes={canMoveRobber ? selectableRobberHexes : undefined}
 						/>
 					) : (
-						<div className="text-primary-foreground/60 text-sm">Board loading…</div>
+						<div className="text-sm text-primary-foreground/60">Board loading…</div>
 					)}
 				</BoardArea>
 			}
 			rightRail={
 				publicState ? (
-					<RightRail
-						publicState={publicState}
-						currentPlayerId={publicState.currentPlayerId}
-					>
+					<RightRail publicState={publicState} currentPlayerId={publicState.currentPlayerId}>
 						{rightRailChildren}
 					</RightRail>
 				) : (
-					<aside className="w-72 shrink-0 self-stretch p-3 bg-game-rail" />
+					<aside className="w-72 shrink-0 self-stretch bg-game-rail p-3" />
 				)
 			}
 		/>
@@ -330,16 +324,15 @@ function stealTargetsOnHex(
 ): { userId: string; displayName: string }[] {
 	const onHex = getPlayersOnHex({ buildings: publicState.buildings } as GameState, hexId)
 	return onHex
-		.filter((g) => g.playerId !== thiefId)
-		.filter((g) => {
-			const count =
-				publicState.playerStates.find((p) => p.userId === g.playerId)?.resourceCount ?? 0
+		.filter(g => g.playerId !== thiefId)
+		.filter(g => {
+			const count = publicState.playerStates.find(p => p.userId === g.playerId)?.resourceCount ?? 0
 			return count > 0
 		})
-		.map((g) => ({
+		.map(g => ({
 			userId: g.playerId,
 			displayName:
-				publicState.players.find((p) => p.userId === g.playerId)?.displayName ?? g.playerId,
+				publicState.players.find(p => p.userId === g.playerId)?.displayName ?? g.playerId,
 		}))
 }
 

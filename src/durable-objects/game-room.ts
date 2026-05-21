@@ -1,5 +1,9 @@
-import { DurableObject } from "cloudflare:workers"
 import type { GamePublicState } from "@/game/protocol/messages"
+import type { GameState } from "@/game/state/types"
+import { Result } from "better-result"
+import { DurableObject } from "cloudflare:workers"
+import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
+import { appErrorResponse, toWireError, validationResponse } from "@/errors/serialize"
 import {
 	createEnvelope,
 	initRoomBodySchema,
@@ -9,13 +13,9 @@ import {
 	roomSettingsSchema,
 } from "@/game/protocol/messages"
 import { applyAction, createInitialGameState, PLAYER_COLORS } from "@/game/state/apply-action"
-import type { GameState } from "@/game/state/types"
 import { toPlayerPrivateState, toPublicState } from "@/game/state/types"
-import { appErrorResponse, toWireError, validationResponse } from "@/errors/serialize"
-import { Result } from "better-result"
-import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
-import { parseRequestBody } from "@/lib/parse-request-body"
 import { MAX_PLAYERS } from "@/game/types"
+import { parseRequestBody } from "@/lib/parse-request-body"
 
 type Env = {
 	GAME_ROOM: DurableObjectNamespace
@@ -83,7 +83,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		const displayName = url.searchParams.get("displayName") ?? "Player"
 		const reconnectToken = url.searchParams.get("token") ?? crypto.randomUUID()
 
-		if (!this.state.players.some((p) => p.userId === userId)) {
+		if (!this.state.players.some(p => p.userId === userId)) {
 			const joinResult = this.joinRoom(userId, displayName)
 			if (Result.isError(joinResult)) {
 				return new Response("Cannot join room", { status: 403 })
@@ -149,7 +149,11 @@ export class GameRoomDO extends DurableObject<Env> {
 					}),
 				)
 			}
-			ws.send(JSON.stringify(createEnvelope("event", "ack", { action: envelope.name }, envelope.requestId)))
+			ws.send(
+				JSON.stringify(
+					createEnvelope("event", "ack", { action: envelope.name }, envelope.requestId),
+				),
+			)
 			return
 		}
 
@@ -165,18 +169,23 @@ export class GameRoomDO extends DurableObject<Env> {
 		this.broadcastState()
 		this.broadcastPrivateStates()
 
-		ws.send(JSON.stringify(createEnvelope("event", "ack", { action: envelope.name }, envelope.requestId)))
+		ws.send(
+			JSON.stringify(createEnvelope("event", "ack", { action: envelope.name }, envelope.requestId)),
+		)
 	}
 
 	override async webSocketClose(_ws: WebSocket): Promise<void> {
 		// Keep lobby seats on transient disconnects; use leave_room / kick_player to remove players.
 	}
 
-	private joinRoom(userId: string, displayName: string): Result<void, RoomFullError | RoomNotFoundError> {
+	private joinRoom(
+		userId: string,
+		displayName: string,
+	): Result<void, RoomFullError | RoomNotFoundError> {
 		if (!this.state) {
 			return Result.err(new RoomNotFoundError({ roomId: "unknown" }))
 		}
-		if (this.state.players.some((p) => p.userId === userId)) {
+		if (this.state.players.some(p => p.userId === userId)) {
 			return Result.ok(undefined)
 		}
 		if (this.state.players.length >= MAX_PLAYERS) {
@@ -243,7 +252,7 @@ export class GameRoomDO extends DurableObject<Env> {
 					body: JSON.stringify({
 						roomId: this.state.roomId,
 						name: this.state.name,
-						hostName: this.state.players.find((p) => p.isHost)?.displayName ?? "",
+						hostName: this.state.players.find(p => p.isHost)?.displayName ?? "",
 						playerCount: this.state.players.length,
 						maxPlayers: MAX_PLAYERS,
 						settings: this.state.settings,

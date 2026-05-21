@@ -36,19 +36,19 @@ export function PlayerCard({
 		return (
 			<Card
 				className={cn(
-					"bg-card border-2 shadow-md",
+					"border-2 bg-card shadow-md",
 					isActive && "border-primary ring-2 ring-primary/30",
 				)}
 			>
 				<CardContent className="flex items-center gap-3 p-3">
 					<div
-						className="size-12 rounded-full flex items-center justify-center text-white font-bold text-lg shrink-0"
+						className="flex size-12 shrink-0 items-center justify-center rounded-full text-lg font-bold text-white"
 						style={{ backgroundColor: color }}
 					>
 						{initial}
 					</div>
 					<div>
-						<p className="font-semibold text-sm">{displayName}</p>
+						<p className="text-sm font-semibold">{displayName}</p>
 						<p className="text-xs text-muted-foreground">{victoryPoints} VP</p>
 					</div>
 					<div className="ml-auto flex gap-2 text-xs text-muted-foreground">
@@ -63,46 +63,47 @@ export function PlayerCard({
 	}
 
 	return (
-		<Card
-			className={cn(
-				"bg-card/95 shadow-sm",
-				isActive && "ring-2 ring-primary border-primary",
-			)}
-		>
+		<Card className={cn("bg-card/95 shadow-sm", isActive && "border-primary ring-2 ring-primary")}>
 			<CardContent className="flex items-center gap-3 p-3">
 				<div className="relative shrink-0">
 					<div
-						className="size-10 rounded-full flex items-center justify-center text-white font-bold"
+						className="flex size-10 items-center justify-center rounded-full font-bold text-white"
 						style={{ backgroundColor: color }}
 					>
 						{initial}
 					</div>
-					<Badge className="absolute -bottom-1 left-1/2 -translate-x-1/2 h-5 min-w-5 px-1 text-[10px] bg-primary">
+					<Badge className="absolute -bottom-1 left-1/2 h-5 min-w-5 -translate-x-1/2 bg-primary px-1 text-[10px]">
 						{victoryPoints}
 					</Badge>
 				</div>
-				<div className="flex-1 min-w-0">
-					<p className="font-semibold text-sm truncate" style={{ color }}>
+				<div className="min-w-0 flex-1">
+					<p className="truncate text-sm font-semibold" style={{ color }}>
 						{displayName}
 					</p>
-					<div className="flex items-center gap-2 mt-1">
-						<div className="flex items-center gap-1 text-xs text-muted-foreground" title="Resource cards">
-							<span className="w-5 h-6 rounded-sm bg-sky-200 flex items-center justify-center text-[10px] font-bold text-sky-800">
+					<div className="mt-1 flex items-center gap-2">
+						<div
+							className="flex items-center gap-1 text-xs text-muted-foreground"
+							title="Resource cards"
+						>
+							<span className="flex h-6 w-5 items-center justify-center rounded-sm bg-sky-200 text-[10px] font-bold text-sky-800">
 								?
 							</span>
 							{resourceCount}
 						</div>
-						<div className="flex items-center gap-1 text-xs text-muted-foreground" title="Development cards">
+						<div
+							className="flex items-center gap-1 text-xs text-muted-foreground"
+							title="Development cards"
+						>
 							<DevCardIcon size={16} />
 							{devCardCount}
 						</div>
 					</div>
 				</div>
-				<div className="flex flex-col gap-1 shrink-0">
+				<div className="flex shrink-0 flex-col gap-1">
 					<div
 						className={cn(
 							"flex items-center gap-1 text-xs",
-							hasLongestRoad ? "text-foreground font-medium" : "text-muted-foreground/60",
+							hasLongestRoad ? "font-medium text-foreground" : "text-muted-foreground/60",
 						)}
 						title="Longest road"
 					>
@@ -112,7 +113,7 @@ export function PlayerCard({
 					<div
 						className={cn(
 							"flex items-center gap-1 text-xs",
-							hasLargestArmy ? "text-foreground font-medium" : "text-muted-foreground/60",
+							hasLargestArmy ? "font-medium text-foreground" : "text-muted-foreground/60",
 						)}
 						title="Largest army"
 					>

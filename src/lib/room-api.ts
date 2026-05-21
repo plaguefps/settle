@@ -1,5 +1,5 @@
-import type { SerializedResult } from "better-result"
 import type { PublicRoom } from "@/game/protocol/messages"
+import type { SerializedResult } from "better-result"
 
 async function readResult<T, E>(response: Response): Promise<SerializedResult<T, E>> {
 	return response.json() as Promise<SerializedResult<T, E>>
@@ -10,7 +10,9 @@ export async function listPublicRooms(): Promise<SerializedResult<PublicRoom[], 
 	return readResult(response)
 }
 
-export async function createRoom(name: string): Promise<SerializedResult<{ roomId: string }, { tag: string; message?: string }>> {
+export async function createRoom(
+	name: string,
+): Promise<SerializedResult<{ roomId: string }, { tag: string; message?: string }>> {
 	const response = await fetch("/api/rooms", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
@@ -19,7 +21,9 @@ export async function createRoom(name: string): Promise<SerializedResult<{ roomI
 	return readResult(response)
 }
 
-export async function joinRoom(roomId: string): Promise<SerializedResult<{ roomId: string }, { tag: string }>> {
+export async function joinRoom(
+	roomId: string,
+): Promise<SerializedResult<{ roomId: string }, { tag: string }>> {
 	const response = await fetch(`/api/rooms/${roomId}/join`, {
 		method: "POST",
 	})

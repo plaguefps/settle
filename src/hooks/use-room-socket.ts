@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react"
-import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
-import { createEnvelope, parseMessage, type MessageEnvelope } from "@/game/protocol/messages"
-import type { GameAction } from "@/game/protocol/messages"
 import type { WireError } from "@/errors/serialize"
+import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
+import type { GameAction } from "@/game/protocol/messages"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { createEnvelope, parseMessage, type MessageEnvelope } from "@/game/protocol/messages"
 
 export function useRoomSocket(roomId: string, userId: string, _displayName: string) {
 	const [publicState, setPublicState] = useState<GamePublicState | null>(null)
@@ -44,7 +44,7 @@ export function useRoomSocket(roomId: string, userId: string, _displayName: stri
 			if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current)
 			reconnectTimerRef.current = setTimeout(connect, 2000)
 		}
-		ws.onmessage = (ev) => {
+		ws.onmessage = ev => {
 			const msg = parseMessage(ev.data as string)
 			if (msg) handleMessage(msg)
 		}
@@ -94,10 +94,10 @@ export function useUserSocket(enabled: boolean) {
 		const ws = new WebSocket(`${protocol}//${window.location.host}/api/ws/user`)
 		wsRef.current = ws
 
-		ws.onmessage = (ev) => {
+		ws.onmessage = ev => {
 			const msg = parseMessage(ev.data as string)
 			if (msg?.type === "event") {
-				setEvents((prev) => [...prev, { type: msg.name, payload: msg.payload }])
+				setEvents(prev => [...prev, { type: msg.name, payload: msg.payload }])
 			}
 		}
 

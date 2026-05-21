@@ -1,6 +1,10 @@
 import { iconSize, type IconProps } from "./icon-props"
 
-export function SettlementIcon({ className, size, color = "currentColor" }: IconProps & { color?: string }) {
+export function SettlementIcon({
+	className,
+	size,
+	color = "currentColor",
+}: IconProps & { color?: string }) {
 	const s = iconSize(size)
 	return (
 		<svg width={s} height={s} viewBox="0 0 24 24" className={className} aria-hidden>

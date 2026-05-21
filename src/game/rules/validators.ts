@@ -1,6 +1,7 @@
+import type { GameState } from "../state/types"
+import type { Resource, Terrain } from "../types"
 import { Result } from "better-result"
 import { InvalidPlacementError } from "@/errors/game"
-import type { GameState } from "../state/types"
 import {
 	EDGE_COUNT,
 	EDGE_INTERSECTIONS,
@@ -10,7 +11,6 @@ import {
 	isPlayableIntersection as isPlayableIntersectionId,
 } from "../topology/hexes"
 import { TERRAIN_TO_RESOURCE } from "../types"
-import type { Resource, Terrain } from "../types"
 
 export function isPlayableIntersection(intersectionId: number): boolean {
 	return isPlayableIntersectionId(intersectionId, INTERSECTION_HEXES)
@@ -26,14 +26,14 @@ export function canPlaceSettlement(
 		return Result.err(new InvalidPlacementError({ reason: "Invalid intersection" }))
 	}
 
-	const existing = state.buildings.find((b) => b.intersectionId === intersectionId)
+	const existing = state.buildings.find(b => b.intersectionId === intersectionId)
 	if (existing) {
 		return Result.err(new InvalidPlacementError({ reason: "Intersection occupied" }))
 	}
 
 	for (const neighbor of INTERSECTION_NEIGHBORS[intersectionId] ?? []) {
 		if (!isPlayableIntersection(neighbor)) continue
-		if (state.buildings.some((b) => b.intersectionId === neighbor)) {
+		if (state.buildings.some(b => b.intersectionId === neighbor)) {
 			return Result.err(new InvalidPlacementError({ reason: "Distance rule violated" }))
 		}
 	}
@@ -55,7 +55,7 @@ export function canPlaceRoad(
 	setup: boolean,
 	setupIntersection?: number,
 ): Result<void, InvalidPlacementError> {
-	if (state.roads.some((r) => r.edgeId === edgeId)) {
+	if (state.roads.some(r => r.edgeId === edgeId)) {
 		return Result.err(new InvalidPlacementError({ reason: "Road already exists" }))
 	}
 
@@ -99,12 +99,12 @@ export function listPlaceableRoadEdges(state: RoadPlacementState, playerId: stri
 }
 
 function hasPlayerBuilding(state: GameState, node: number, playerId: string): boolean {
-	return state.buildings.some((b) => b.intersectionId === node && b.playerId === playerId)
+	return state.buildings.some(b => b.intersectionId === node && b.playerId === playerId)
 }
 
 function hasPlayerRoadAtNode(state: GameState, node: number, playerId: string): boolean {
 	for (const e of INTERSECTION_EDGES[node] ?? []) {
-		if (state.roads.some((r) => r.edgeId === e && r.playerId === playerId)) return true
+		if (state.roads.some(r => r.edgeId === e && r.playerId === playerId)) return true
 	}
 	return false
 }
@@ -120,7 +120,7 @@ function isConnectedToPlayer(state: GameState, intersectionId: number, playerId:
 		if (hasPlayerBuilding(state, node, playerId)) return true
 		const edges = INTERSECTION_EDGES[node] ?? []
 		for (const edgeId of edges) {
-			if (!state.roads.some((r) => r.edgeId === edgeId && r.playerId === playerId)) continue
+			if (!state.roads.some(r => r.edgeId === edgeId && r.playerId === playerId)) continue
 			const [a, b] = EDGE_INTERSECTIONS[edgeId]!
 			const next = a === node ? b : a
 			if (!visited.has(next)) {
@@ -132,9 +132,7 @@ function isConnectedToPlayer(state: GameState, intersectionId: number, playerId:
 	return false
 }
 
-export function productionForHex(
-	terrain: Terrain,
-): Resource | null {
+export function productionForHex(terrain: Terrain): Resource | null {
 	if (terrain === "desert") return null
 	return TERRAIN_TO_RESOURCE[terrain]
 }
@@ -147,15 +145,18 @@ export function intersectionsForHex(hexId: number): number[] {
 	return result
 }
 
-export function getPlayersOnHex(state: GameState, hexId: number): { playerId: string; amount: number }[] {
+export function getPlayersOnHex(
+	state: GameState,
+	hexId: number,
+): { playerId: string; amount: number }[] {
 	const intersections = intersectionsForHex(hexId)
 	const grants: { playerId: string; amount: number }[] = []
 
 	for (const intId of intersections) {
-		const building = state.buildings.find((b) => b.intersectionId === intId)
+		const building = state.buildings.find(b => b.intersectionId === intId)
 		if (!building) continue
 		const amount = building.kind === "settlement" ? 1 : 2
-		const existing = grants.find((g) => g.playerId === building.playerId)
+		const existing = grants.find(g => g.playerId === building.playerId)
 		if (existing) existing.amount += amount
 		else grants.push({ playerId: building.playerId, amount })
 	}

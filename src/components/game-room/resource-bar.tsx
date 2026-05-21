@@ -8,12 +8,10 @@ type ResourceBarProps = {
 }
 
 export function ResourceBar({ hand, devCardCount = 0, hideZero = false }: ResourceBarProps) {
-	const visibleResources = hideZero
-		? RESOURCES.filter((r) => (hand[r] ?? 0) > 0)
-		: RESOURCES
+	const visibleResources = hideZero ? RESOURCES.filter(r => (hand[r] ?? 0) > 0) : RESOURCES
 
 	return (
-		<div className="flex items-center gap-3 min-h-12">
+		<div className="flex min-h-12 items-center gap-3">
 			{visibleResources.map((r: Resource) => (
 				<ResourceIcon key={r} resource={r} count={hand[r] ?? 0} size={40} />
 			))}
@@ -22,10 +20,10 @@ export function ResourceBar({ hand, devCardCount = 0, hideZero = false }: Resour
 			)}
 			{devCardCount > 0 && (
 				<div className="relative">
-					<div className="w-9 h-9 rounded bg-purple-600 flex items-center justify-center text-white text-xs font-bold">
+					<div className="flex h-9 w-9 items-center justify-center rounded bg-purple-600 text-xs font-bold text-white">
 						?
 					</div>
-					<span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full bg-primary text-primary-foreground text-[10px] font-bold">
+					<span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
 						{devCardCount}
 					</span>
 				</div>

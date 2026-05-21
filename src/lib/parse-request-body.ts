@@ -1,6 +1,6 @@
-import { ValidationError } from "@/errors/validation"
 import { Result } from "better-result"
 import { z } from "zod"
+import { ValidationError } from "@/errors/validation"
 
 export function parseRequestBody<T>(
 	request: Request,
@@ -9,7 +9,7 @@ export function parseRequestBody<T>(
 ): Promise<Result<T, ValidationError>> {
 	return Result.tryPromise({
 		try: async () => schema.parse(await request.json()),
-		catch: (cause) =>
+		catch: cause =>
 			new ValidationError({
 				message: cause instanceof z.ZodError ? invalidMessage : "Invalid request body",
 				cause,

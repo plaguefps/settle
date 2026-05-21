@@ -1,11 +1,9 @@
+import type { GameAction, GamePublicState } from "@/game/protocol/messages"
 import { useState } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { ActionBar } from "../action-bar"
-import type { GameAction, GamePublicState } from "@/game/protocol/messages"
-import { BUILD_COSTS, hasResources, type ResourceHand } from "@/game/types"
 import { resourceCount } from "@/game/state/types"
-
-type BuildMode = "road" | "settlement" | "city"
+import { BUILD_COSTS, hasResources, type Piece, type ResourceHand } from "@/game/types"
+import { ActionBar } from "../action-bar"
 
 type PlayingActionBarProps = {
 	publicState: GamePublicState
@@ -15,8 +13,8 @@ type PlayingActionBarProps = {
 	}
 	userId: string
 	canBuild: boolean
-	buildMode: BuildMode | null
-	onBuildModeChange: (mode: BuildMode | null) => void
+	buildMode: Piece | null
+	onBuildModeChange: (mode: Piece | null) => void
 	hand: ResourceHand
 	sendAction: (action: GameAction) => void
 }
@@ -34,8 +32,7 @@ export function PlayingActionBar({
 	const [tradeOpen, setTradeOpen] = useState(false)
 	const isMyTurn = publicState.currentPlayerId === userId
 	const pendingDiscard = publicState.pendingDiscard.includes(userId)
-	const mustResolveRobber =
-		publicState.pendingDiscard.length > 0 || publicState.pendingRobberMove
+	const mustResolveRobber = publicState.pendingDiscard.length > 0 || publicState.pendingRobberMove
 	const hasRolled = publicState.lastDice !== null
 	const discardRequired = pendingDiscard ? Math.floor(resourceCount(hand) / 2) : 0
 	const stock = privateState.productionStock
@@ -47,12 +44,10 @@ export function PlayingActionBar({
 	const hasCityPieces = stock.cities > 0
 	const devCardsInBank = publicState.devCardsRemaining ?? 0
 	const hasSettlementToUpgrade = publicState.buildings.some(
-		(b) => b.playerId === userId && b.kind === "settlement",
+		b => b.playerId === userId && b.kind === "settlement",
 	)
 	const canMoveRobber =
-		isMyTurn &&
-		(publicState.pendingRobberMove ?? false) &&
-		publicState.pendingDiscard.length === 0
+		isMyTurn && (publicState.pendingRobberMove ?? false) && publicState.pendingDiscard.length === 0
 	const canBuyDevCard =
 		hasResources(hand, BUILD_COSTS.devCard) &&
 		devCardsInBank > 0 &&

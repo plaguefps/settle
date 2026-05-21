@@ -1,11 +1,11 @@
-import type { ComponentType } from "react"
+import type { IconProps } from "./icon-props"
 import type { Resource } from "@/game/types"
+import type { ComponentType } from "react"
 import { BrickIcon } from "./brick-icon"
 import { GrainIcon } from "./grain-icon"
 import { LumberIcon } from "./lumber-icon"
 import { OreIcon } from "./ore-icon"
 import { WoolIcon } from "./wool-icon"
-import type { IconProps } from "./icon-props"
 
 const RESOURCE_ICONS: Record<Resource, ComponentType<IconProps>> = {
 	lumber: LumberIcon,
@@ -26,7 +26,7 @@ export function ResourceIcon({ resource, count, className, size }: ResourceIconP
 		<span className="relative inline-flex shrink-0">
 			<Icon className={className} size={size} />
 			{count !== undefined && count > 0 && (
-				<span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full bg-primary text-primary-foreground text-[10px] font-bold leading-none">
+				<span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-bold text-primary-foreground">
 					{count}
 				</span>
 			)}

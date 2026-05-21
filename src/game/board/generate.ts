@@ -1,6 +1,7 @@
+import type { BoardSnapshot } from "../protocol/messages"
+import type { BoardMode, Resource, Terrain } from "../types"
 import { Result } from "better-result"
 import { BoardGenerationError } from "@/errors/game"
-import type { BoardMode, Resource, Terrain } from "../types"
 import {
 	HEX_COUNT,
 	HEX_NEIGHBORS,
@@ -8,7 +9,6 @@ import {
 	SPIRAL_HEX_ORDER,
 	STANDARD_NUMBER_SEQUENCE,
 } from "../topology/hexes"
-import type { BoardSnapshot } from "../protocol/messages"
 
 const TERRAIN_POOL: Terrain[] = [
 	...Array<Terrain>(4).fill("forest"),
@@ -84,13 +84,11 @@ export function generateBoard(
 			: assignNumbersRandom(desertHexId, rng)
 
 	if (!numbers) {
-		return Result.err(
-			new BoardGenerationError({ reason: "Failed to assign valid number tokens" }),
-		)
+		return Result.err(new BoardGenerationError({ reason: "Failed to assign valid number tokens" }))
 	}
 
 	const portPool = [
-		...PORT_RESOURCES.map((resource) => ({ type: "special_2" as const, resource })),
+		...PORT_RESOURCES.map(resource => ({ type: "special_2" as const, resource })),
 		...Array(4).fill({ type: "generic_3" as const, resource: null }),
 	]
 	const shuffledPorts = shuffle(portPool, rng)

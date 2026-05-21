@@ -1,13 +1,13 @@
+import type { PublicRoom } from "@/game/protocol/messages"
+import { Result, type SerializedResult } from "better-result"
+import { z } from "zod"
 import { getCfEnv } from "@/cf-env"
 import { createDb } from "@/db"
 import { NotAuthenticatedError } from "@/errors/auth"
 import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
 import { parseDoErrorResponse, serializeErr, serializeOk } from "@/errors/serialize"
 import { gamePublicStateSchema, publicRoomSchema } from "@/game/protocol/messages"
-import type { PublicRoom } from "@/game/protocol/messages"
 import { createAuth } from "@/lib/auth"
-import { Result, type SerializedResult } from "better-result"
-import { z } from "zod"
 
 export async function getSessionFromRequest(request: Request) {
 	const cfEnv = getCfEnv()
@@ -20,7 +20,9 @@ export async function listPublicRoomsAction(): Promise<SerializedResult<PublicRo
 	const registryId = cfEnv.LOBBY_REGISTRY.idFromName("global")
 	const stub = cfEnv.LOBBY_REGISTRY.get(registryId)
 
-	const fetchResult = await Result.tryPromise(() => stub.fetch(new Request("https://internal/list")))
+	const fetchResult = await Result.tryPromise(() =>
+		stub.fetch(new Request("https://internal/list")),
+	)
 	if (Result.isError(fetchResult)) return serializeOk([])
 
 	const res = fetchResult.value
@@ -71,7 +73,9 @@ export async function createRoomAction(
 export async function joinRoomAction(
 	request: Request,
 	roomId: string,
-): Promise<SerializedResult<{ roomId: string }, NotAuthenticatedError | RoomFullError | RoomNotFoundError>> {
+): Promise<
+	SerializedResult<{ roomId: string }, NotAuthenticatedError | RoomFullError | RoomNotFoundError>
+> {
 	const session = await getSessionFromRequest(request)
 	if (!session?.user) {
 		return serializeErr(new NotAuthenticatedError({ message: "Sign in required" }))

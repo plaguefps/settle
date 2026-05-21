@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest"
 import { Result } from "better-result"
+import { describe, expect, it } from "vitest"
 import { generateBoard, validateNumbers } from "@/game/board/generate"
 import {
 	COASTAL_INTERSECTIONS,
@@ -26,16 +26,16 @@ describe("generateBoard", () => {
 		expect(board.hexes).toHaveLength(HEX_COUNT)
 		expect(board.ports).toHaveLength(9)
 
-		const terrains = board.hexes.map((h) => h.terrain)
-		expect(terrains.filter((t) => t === "forest")).toHaveLength(4)
-		expect(terrains.filter((t) => t === "pasture")).toHaveLength(4)
-		expect(terrains.filter((t) => t === "fields")).toHaveLength(4)
-		expect(terrains.filter((t) => t === "hills")).toHaveLength(3)
-		expect(terrains.filter((t) => t === "mountains")).toHaveLength(3)
-		expect(terrains.filter((t) => t === "desert")).toHaveLength(1)
+		const terrains = board.hexes.map(h => h.terrain)
+		expect(terrains.filter(t => t === "forest")).toHaveLength(4)
+		expect(terrains.filter(t => t === "pasture")).toHaveLength(4)
+		expect(terrains.filter(t => t === "fields")).toHaveLength(4)
+		expect(terrains.filter(t => t === "hills")).toHaveLength(3)
+		expect(terrains.filter(t => t === "mountains")).toHaveLength(3)
+		expect(terrains.filter(t => t === "desert")).toHaveLength(1)
 
-		const numbers = board.hexes.map((h) => h.number)
-		expect(numbers.filter((n) => n === null)).toHaveLength(1)
+		const numbers = board.hexes.map(h => h.number)
+		expect(numbers.filter(n => n === null)).toHaveLength(1)
 		expect(validateNumbers(numbers)).toBe(true)
 
 		for (let i = 0; i < HEX_COUNT; i++) {
@@ -50,8 +50,8 @@ describe("generateBoard", () => {
 			}
 		}
 
-		const specialPorts = board.ports.filter((p) => p.type === "special_2")
-		const genericPorts = board.ports.filter((p) => p.type === "generic_3")
+		const specialPorts = board.ports.filter(p => p.type === "special_2")
+		const genericPorts = board.ports.filter(p => p.type === "generic_3")
 		expect(specialPorts).toHaveLength(5)
 		expect(genericPorts).toHaveLength(4)
 	})
@@ -167,6 +167,5 @@ describe("topology", () => {
 		expect([...PORT_INTERSECTIONS].sort((a, b) => a - b)).toEqual(
 			[...expected].sort((a, b) => a - b),
 		)
-
 	})
 })

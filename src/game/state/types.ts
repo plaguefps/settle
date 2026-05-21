@@ -1,7 +1,14 @@
 import type { BoardSnapshot, GamePublicState, RoomSettings } from "../protocol/messages"
 import type { GameLogEntry } from "../protocol/messages"
+import type {
+	BuildingKind,
+	DevCardType,
+	GamePhase,
+	ProductionStock,
+	Resource,
+	ResourceHand,
+} from "../types"
 import { EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "../topology/hexes"
-import type { DevCardType, GamePhase, ProductionStock, Resource, ResourceHand } from "../types"
 import { emptyHand, initialProductionStock } from "../types"
 
 export type DevCard = {
@@ -28,7 +35,7 @@ export type Road = { edgeId: number; playerId: string }
 export type Building = {
 	intersectionId: number
 	playerId: string
-	kind: "settlement" | "city"
+	kind: BuildingKind
 }
 
 export type TradeOffer = {
@@ -149,7 +156,7 @@ export function getCurrentPlayer(state: GameState): PlayerState | undefined {
 }
 
 export function getPlayerState(state: GameState, userId: string): PlayerState | undefined {
-	return state.playerStates.find((p) => p.userId === userId)
+	return state.playerStates.find(p => p.userId === userId)
 }
 
 export function resourceCount(hand: ResourceHand): number {
@@ -179,19 +186,19 @@ export function toPublicState(state: GameState): GamePublicState {
 		winnerId: state.winnerId,
 		pendingDiscard: state.pendingDiscard,
 		pendingRobberMove: state.pendingRobberMove ?? false,
-		activeTradeOffers: state.activeTradeOffers.map((o) => ({
+		activeTradeOffers: state.activeTradeOffers.map(o => ({
 			id: o.id,
 			fromId: o.fromId,
 			toId: o.toId,
 			offer: o.offer as Record<Resource, number>,
 			request: o.request as Record<Resource, number>,
 		})),
-		playerStates: state.playerStates.map((p) => ({
+		playerStates: state.playerStates.map(p => ({
 			userId: p.userId,
 			displayName: p.displayName,
 			color: p.color,
 			resourceCount: resourceCount(p.hand),
-			devCardCount: p.devCards.filter((c) => !c.playedThisTurn).length,
+			devCardCount: p.devCards.filter(c => !c.playedThisTurn).length,
 			victoryPoints: computeVisibleVP(state, p.userId),
 			knightsPlayed: p.knightsPlayed,
 			longestRoad: computeRoadLength(state, p.userId),
@@ -206,7 +213,7 @@ export function toPlayerPrivateState(state: GameState, userId: string) {
 	if (!p) return null
 	return {
 		hand: p.hand,
-		devCards: p.devCards.map((c) => ({
+		devCards: p.devCards.map(c => ({
 			id: c.id,
 			type: c.type,
 			playable: c.playable && !c.playedThisTurn,
@@ -234,11 +241,11 @@ function getEdgeEnds(_state: GameState, edgeId: number): [number, number] {
 
 function getNodeEdges(state: GameState, node: number, userId: string): number[] {
 	const edgeIds = INTERSECTION_EDGES[node] ?? []
-	return edgeIds.filter((e) => state.roads.some((r) => r.edgeId === e && r.playerId === userId))
+	return edgeIds.filter(e => state.roads.some(r => r.edgeId === e && r.playerId === userId))
 }
 
 export function computeRoadLength(state: GameState, userId: string): number {
-	const playerRoads = new Set(state.roads.filter((r) => r.playerId === userId).map((r) => r.edgeId))
+	const playerRoads = new Set(state.roads.filter(r => r.playerId === userId).map(r => r.edgeId))
 	if (playerRoads.size === 0) return 0
 
 	let maxLen = 0

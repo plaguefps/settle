@@ -2,10 +2,12 @@ import { getCfEnv } from "@/cf-env"
 import { createDb } from "@/db"
 import { NotAuthenticatedError } from "@/errors/auth"
 import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
-import { serializeErr, serializeOk } from "@/errors/serialize"
+import { parseDoErrorResponse, serializeErr, serializeOk } from "@/errors/serialize"
+import { gamePublicStateSchema, publicRoomSchema } from "@/game/protocol/messages"
 import type { PublicRoom } from "@/game/protocol/messages"
 import { createAuth } from "@/lib/auth"
-import type { SerializedResult } from "better-result"
+import { Result, type SerializedResult } from "better-result"
+import { z } from "zod"
 
 export async function getSessionFromRequest(request: Request) {
 	const cfEnv = getCfEnv()
@@ -14,17 +16,22 @@ export async function getSessionFromRequest(request: Request) {
 }
 
 export async function listPublicRoomsAction(): Promise<SerializedResult<PublicRoom[], never>> {
-	try {
-		const cfEnv = getCfEnv()
-		const registryId = cfEnv.LOBBY_REGISTRY.idFromName("global")
-		const stub = cfEnv.LOBBY_REGISTRY.get(registryId)
-		const res = await stub.fetch(new Request("https://internal/list"))
-		if (!res.ok) return serializeOk([])
-		const rooms = (await res.json()) as PublicRoom[]
-		return serializeOk(rooms)
-	} catch {
-		return serializeOk([])
-	}
+	const cfEnv = getCfEnv()
+	const registryId = cfEnv.LOBBY_REGISTRY.idFromName("global")
+	const stub = cfEnv.LOBBY_REGISTRY.get(registryId)
+
+	const fetchResult = await Result.tryPromise(() => stub.fetch(new Request("https://internal/list")))
+	if (Result.isError(fetchResult)) return serializeOk([])
+
+	const res = fetchResult.value
+	if (!res.ok) return serializeOk([])
+
+	const roomsResult = await Result.tryPromise(async () =>
+		z.array(publicRoomSchema).parse(await res.json()),
+	)
+	if (Result.isError(roomsResult)) return serializeOk([])
+
+	return serializeOk(roomsResult.value)
 }
 
 export async function createRoomAction(
@@ -53,6 +60,8 @@ export async function createRoomAction(
 		}),
 	)
 	if (!initRes.ok) {
+		const error = await parseDoErrorResponse(initRes, new RoomNotFoundError({ roomId }))
+		if (error._tag === "RoomNotFoundError") return serializeErr(error)
 		return serializeErr(new RoomNotFoundError({ roomId }))
 	}
 
@@ -82,20 +91,9 @@ export async function joinRoomAction(
 	)
 
 	if (!res.ok) {
-		const raw = await res.text()
-		let body: { error: { tag: string; roomId?: string; maxPlayers?: number } }
-		try {
-			body = JSON.parse(raw) as typeof body
-		} catch {
-			return serializeErr(new RoomNotFoundError({ roomId }))
-		}
-		const { tag: wireTag, roomId: errRoomId, maxPlayers } = body.error
-		const tag = wireTag ?? (body.error as { _tag?: string })._tag
-		if (tag === "RoomFullError" && errRoomId && maxPlayers) {
-			return serializeErr(new RoomFullError({ roomId: errRoomId, maxPlayers }))
-		}
-		if (tag === "RoomNotFoundError" && errRoomId) {
-			return serializeErr(new RoomNotFoundError({ roomId: errRoomId }))
+		const error = await parseDoErrorResponse(res, new RoomNotFoundError({ roomId }))
+		if (error._tag === "RoomFullError" || error._tag === "RoomNotFoundError") {
+			return serializeErr(error)
 		}
 		return serializeErr(new RoomNotFoundError({ roomId }))
 	}
@@ -113,6 +111,11 @@ export async function getRoomSnapshotAction(
 	if (!res.ok) {
 		return serializeErr(new RoomNotFoundError({ roomId }))
 	}
-	const snapshot = await res.json()
-	return serializeOk(snapshot)
+
+	const snapshot = await Result.tryPromise({
+		try: async () => gamePublicStateSchema.parse(await res.json()),
+		catch: () => new RoomNotFoundError({ roomId }),
+	})
+	if (Result.isError(snapshot)) return serializeErr(snapshot.error)
+	return serializeOk(snapshot.value)
 }

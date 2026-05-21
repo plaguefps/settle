@@ -1,3 +1,5 @@
+import { InvalidActionError } from "@/errors/game"
+import { Result } from "better-result"
 import { z } from "zod"
 import { BOARD_MODES, DEV_CARD_TYPES, GAME_PHASES, RESOURCES, TERRAINS } from "../types"
 
@@ -37,6 +39,58 @@ export const publicRoomSchema = z.object({
 })
 
 export type PublicRoom = z.infer<typeof publicRoomSchema>
+
+/** POST /init on GameRoomDO */
+export const initRoomBodySchema = z.object({
+	roomId: z.string(),
+	name: z.string(),
+	hostId: z.string(),
+	hostName: z.string(),
+})
+
+export type InitRoomBody = z.infer<typeof initRoomBodySchema>
+
+/** POST /join on GameRoomDO */
+export const joinRoomBodySchema = z.object({
+	userId: z.string(),
+	displayName: z.string(),
+})
+
+export type JoinRoomBody = z.infer<typeof joinRoomBodySchema>
+
+/** POST /api/rooms */
+export const createRoomApiBodySchema = z.object({
+	name: z.string().trim().min(1, "Room name is required"),
+})
+
+export type CreateRoomApiBody = z.infer<typeof createRoomApiBodySchema>
+
+/** POST /register on LobbyRegistryDO */
+export const registerRoomBodySchema = z.object({
+	roomId: z.string(),
+	name: z.string(),
+	hostName: z.string(),
+	playerCount: z.number().int().min(0),
+	maxPlayers: z.number().int().min(1),
+	settings: roomSettingsSchema,
+})
+
+export type RegisterRoomBody = z.infer<typeof registerRoomBodySchema>
+
+/** POST /unregister on LobbyRegistryDO */
+export const unregisterRoomBodySchema = z.object({
+	roomId: z.string(),
+})
+
+export type UnregisterRoomBody = z.infer<typeof unregisterRoomBodySchema>
+
+/** POST /notify on UserSessionDO */
+export const notifyBodySchema = z.object({
+	type: z.string(),
+	payload: z.unknown(),
+})
+
+export type NotifyBody = z.infer<typeof notifyBodySchema>
 
 export const boardSnapshotSchema = z.object({
 	hexes: z.array(
@@ -211,12 +265,29 @@ export function createEnvelope(
 	return { v: 1, type, name, payload, requestId }
 }
 
+export function parseGameAction(
+	name: string,
+	payload: unknown,
+	phase: string,
+): Result<GameAction, InvalidActionError> {
+	return Result.try({
+		try: () =>
+			gameActionSchema.parse({
+				type: name,
+				...(typeof payload === "object" && payload !== null ? payload : {}),
+			}),
+		catch: () =>
+			new InvalidActionError({
+				action: name,
+				reason: "Invalid payload",
+				phase,
+			}),
+	})
+}
+
 export function parseMessage(data: string): MessageEnvelope | null {
-	try {
-		const parsed = JSON.parse(data)
-		const result = messageEnvelopeSchema.safeParse(parsed)
-		return result.success ? result.data : null
-	} catch {
-		return null
-	}
+	const parsed = Result.try(() => JSON.parse(data))
+	if (Result.isError(parsed)) return null
+	const result = messageEnvelopeSchema.safeParse(parsed.value)
+	return result.success ? result.data : null
 }

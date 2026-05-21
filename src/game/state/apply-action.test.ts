@@ -4,7 +4,7 @@ import { generateBoard } from "@/game/board/generate"
 import { applyAction, createInitialGameState } from "@/game/state/apply-action"
 import { roomSettingsSchema } from "@/game/protocol/messages"
 import { getPlayersOnHex, listPlaceableRoadEdges } from "@/game/rules/validators"
-import { INTERSECTION_EDGES, INTERSECTION_HEXES } from "@/game/topology/hexes"
+import { INTERSECTION_COUNT, INTERSECTION_EDGES, INTERSECTION_HEXES } from "@/game/topology/hexes"
 import { productionForHex } from "@/game/rules/validators"
 import type { GameState } from "@/game/state/types"
 import { getCurrentPlayer, initPlayerStates } from "@/game/state/types"
@@ -81,7 +81,7 @@ function finishSettlementAndRoad(state: GameState): GameState {
 		}
 		throw new Error("could not place road")
 	}
-	for (let i = 0; i < 58; i++) {
+	for (let i = 0; i < INTERSECTION_COUNT; i++) {
 		const res = tryPlaceSettlement(s, i)
 		if (Result.isOk(res)) {
 			s = res.value
@@ -125,7 +125,7 @@ function completeSetup(state: GameState): GameState {
 			continue
 		}
 		let placed = false
-		for (let i = 0; i < 58; i++) {
+		for (let i = 0; i < INTERSECTION_COUNT; i++) {
 			const res = tryPlaceSettlement(s, i)
 			if (Result.isOk(res)) {
 				s = res.value
@@ -139,6 +139,44 @@ function completeSetup(state: GameState): GameState {
 }
 
 describe("setup placement", () => {
+	it("allows setup road on each edge of a coastal intersection", () => {
+		const intersectionId = INTERSECTION_HEXES.findIndex((hexes) => hexes.length === 2)
+		expect(intersectionId).toBeGreaterThanOrEqual(0)
+		expect(INTERSECTION_EDGES[intersectionId]).toHaveLength(3)
+
+		for (const edgeId of INTERSECTION_EDGES[intersectionId]!) {
+			let state = twoPlayerGame()
+			const settlement = tryPlaceSettlement(state, intersectionId)
+			expect(Result.isOk(settlement)).toBe(true)
+			if (!Result.isOk(settlement)) continue
+			state = settlement.value
+
+			const road = tryPlaceRoad(state, edgeId)
+			expect(Result.isOk(road)).toBe(true)
+			if (!Result.isOk(road)) continue
+			expect(road.value.roads).toEqual([{ edgeId, playerId: currentPlayerId(state) }])
+		}
+	})
+
+	it("allows setup road on each edge of a 3-hex interior intersection", () => {
+		const intersectionId = INTERSECTION_HEXES.findIndex((hexes) => hexes.length === 3)
+		expect(intersectionId).toBeGreaterThanOrEqual(0)
+		expect(INTERSECTION_EDGES[intersectionId]).toHaveLength(3)
+
+		for (const edgeId of INTERSECTION_EDGES[intersectionId]!) {
+			let state = twoPlayerGame()
+			const settlement = tryPlaceSettlement(state, intersectionId)
+			expect(Result.isOk(settlement)).toBe(true)
+			if (!Result.isOk(settlement)) continue
+			state = settlement.value
+
+			const road = tryPlaceRoad(state, edgeId)
+			expect(Result.isOk(road)).toBe(true)
+			if (!Result.isOk(road)) continue
+			expect(road.value.roads).toEqual([{ edgeId, playerId: currentPlayerId(state) }])
+		}
+	})
+
 	it("places settlement and road in separate steps", () => {
 		let state = twoPlayerGame()
 		const res = tryPlaceSettlement(state, 0)
@@ -214,7 +252,7 @@ describe("setup placement", () => {
 		}
 
 		function placeRound2SettlementWithResources(playerId: string) {
-			for (let i = 0; i < 58; i++) {
+			for (let i = 0; i < INTERSECTION_COUNT; i++) {
 				if (expectedResourcesAt(i) === 0) continue
 				const settlement = tryPlaceSettlement(state, i)
 				if (!Result.isOk(settlement)) continue

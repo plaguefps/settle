@@ -7,9 +7,14 @@ import {
 	INTERSECTION_EDGES,
 	INTERSECTION_HEXES,
 	INTERSECTION_NEIGHBORS,
+	isPlayableIntersection as isPlayableIntersectionId,
 } from "../topology/hexes"
 import { TERRAIN_TO_RESOURCE } from "../types"
 import type { Resource, Terrain } from "../types"
+
+export function isPlayableIntersection(intersectionId: number): boolean {
+	return isPlayableIntersectionId(intersectionId, INTERSECTION_HEXES)
+}
 
 export function canPlaceSettlement(
 	state: GameState,
@@ -17,12 +22,17 @@ export function canPlaceSettlement(
 	playerId: string,
 	setup: boolean,
 ): Result<void, InvalidPlacementError> {
+	if (!isPlayableIntersection(intersectionId)) {
+		return Result.err(new InvalidPlacementError({ reason: "Invalid intersection" }))
+	}
+
 	const existing = state.buildings.find((b) => b.intersectionId === intersectionId)
 	if (existing) {
 		return Result.err(new InvalidPlacementError({ reason: "Intersection occupied" }))
 	}
 
 	for (const neighbor of INTERSECTION_NEIGHBORS[intersectionId] ?? []) {
+		if (!isPlayableIntersection(neighbor)) continue
 		if (state.buildings.some((b) => b.intersectionId === neighbor)) {
 			return Result.err(new InvalidPlacementError({ reason: "Distance rule violated" }))
 		}
@@ -51,6 +61,10 @@ export function canPlaceRoad(
 
 	const [a, b] = EDGE_INTERSECTIONS[edgeId] ?? [-1, -1]
 	if (a < 0) {
+		return Result.err(new InvalidPlacementError({ reason: "Invalid edge" }))
+	}
+
+	if (!isPlayableIntersection(a) && !isPlayableIntersection(b)) {
 		return Result.err(new InvalidPlacementError({ reason: "Invalid edge" }))
 	}
 

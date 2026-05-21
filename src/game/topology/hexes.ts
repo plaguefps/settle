@@ -44,15 +44,29 @@ export const HEX_COORDS: readonly { q: number; r: number }[] = [
 	{ q: 0, r: 0 },
 	{ q: 1, r: 0 },
 	{ q: 2, r: 0 },
+	{ q: -2, r: 1 },
 	{ q: -1, r: 1 },
 	{ q: 0, r: 1 },
 	{ q: 1, r: 1 },
-	{ q: 2, r: 1 },
+	{ q: -2, r: 2 },
+	{ q: -1, r: 2 },
 	{ q: 0, r: 2 },
-	{ q: 1, r: 2 },
-	{ q: 2, r: 2 },
 ]
 
+/** Axial neighbor directions (pointy-top), matching edge order around each hex. */
+const NEIGHBOR_DIRS: readonly { dq: number; dr: number }[] = [
+	{ dq: 1, dr: 0 },
+	{ dq: 1, dr: -1 },
+	{ dq: 0, dr: -1 },
+	{ dq: -1, dr: 0 },
+	{ dq: -1, dr: 1 },
+	{ dq: 0, dr: 1 },
+]
+
+/**
+ * @param hexId - Index of the hex in {@link HEX_COORDS}.
+ * @param hexSize - Pixel radius of each hex (center to corner).
+ */
 export function hexCenter(hexId: number, hexSize: number): { x: number; y: number } {
 	const { q, r } = HEX_COORDS[hexId]!
 	return {
@@ -61,77 +75,129 @@ export function hexCenter(hexId: number, hexSize: number): { x: number; y: numbe
 	}
 }
 
+/**
+ * @param q - Axial column coordinate of the hex to find.
+ * @param r - Axial row coordinate of the hex to find.
+ * @returns Hex id, or `-1` if no hex sits at that coordinate.
+ */
+function findHexAt(q: number, r: number): number {
+	return HEX_COORDS.findIndex((coord) => coord.q === q && coord.r === r)
+}
+
+/**
+ * @param hexId - Hex used to anchor the corner position.
+ * @param corner - Corner index `0–5` clockwise from the northeast (pointy-top).
+ * @param hexSize - Pixel radius of each hex (center to corner).
+ */
+function cornerPosition(hexId: number, corner: number, hexSize: number): { x: number; y: number } {
+	const center = hexCenter(hexId, hexSize)
+	const angle = ((60 * corner - 30) * Math.PI) / 180
+	return {
+		x: center.x + hexSize * Math.cos(angle),
+		y: center.y + hexSize * Math.sin(angle),
+	}
+}
+
+/**
+ * @param intersectionId - Intersection index in the board topology.
+ * @param intersectionHexes - Per-intersection list of adjacent hex ids.
+ */
+export function isPlayableIntersection(intersectionId: number, intersectionHexes: number[][]): boolean {
+	return (intersectionHexes[intersectionId]?.length ?? 0) >= 2
+}
+
+function snapCoord(value: number): number {
+	const rounded = Math.round(value * 1e6) / 1e6
+	return Math.abs(rounded) < 1e-9 ? 0 : rounded
+}
+
+function positionKey(x: number, y: number): string {
+	return `${snapCoord(x).toFixed(6)},${snapCoord(y).toFixed(6)}`
+}
+
 function buildTopology() {
 	const hexSize = 1
-	const cornerKey = (x: number, y: number) => `${x.toFixed(4)},${y.toFixed(4)}`
 	const cornerMap = new Map<string, number>()
 	const intersectionHexes: number[][] = []
 	const intersectionPositions: { x: number; y: number }[] = []
 
-	const getOrCreateCorner = (x: number, y: number, hexId: number) => {
-		const key = cornerKey(x, y)
+	const getOrCreateCorner = (hexId: number, corner: number) => {
+		const pos = cornerPosition(hexId, corner, hexSize)
+		const key = positionKey(pos.x, pos.y)
 		let id = cornerMap.get(key)
 		if (id === undefined) {
 			id = intersectionHexes.length
 			cornerMap.set(key, id)
-			intersectionHexes.push([hexId])
-			intersectionPositions.push({ x, y })
-		} else if (!intersectionHexes[id]!.includes(hexId)) {
-			intersectionHexes[id]!.push(hexId)
+			intersectionHexes.push([])
+			intersectionPositions.push(pos)
+		}
+		const hexes = intersectionHexes[id]!
+		if (!hexes.includes(hexId)) {
+			hexes.push(hexId)
+			hexes.sort((a, b) => a - b)
 		}
 		return id
 	}
 
-	for (let hexId = 0; hexId < HEX_COUNT; hexId++) {
-		const center = hexCenter(hexId, hexSize)
-		for (let i = 0; i < 6; i++) {
-			const angle = ((60 * i - 30) * Math.PI) / 180
-			const x = center.x + hexSize * Math.cos(angle)
-			const y = center.y + hexSize * Math.sin(angle)
-			getOrCreateCorner(x, y, hexId)
-		}
-	}
+	const touchesLand = (intersectionId: number) =>
+		(intersectionHexes[intersectionId]?.length ?? 0) >= 1
 
 	const edgeSet = new Set<string>()
 	const edgeIntersections: [number, number][] = []
-	const intersectionEdges: number[][] = Array.from({ length: intersectionHexes.length }, () => [])
+	const intersectionEdges: number[][] = []
 
-	const addEdge = (a: number, b: number) => {
-		const key = a < b ? `${a}:${b}` : `${b}:${a}`
+	/** Hex side between consecutive corners; water-tip corners are valid road endpoints. */
+	const addPerimeterEdge = (intersectionA: number, intersectionB: number) => {
+		if (intersectionA === intersectionB) return
+		if (!touchesLand(intersectionA) || !touchesLand(intersectionB)) return
+		const key =
+			intersectionA < intersectionB
+				? `${intersectionA}:${intersectionB}`
+				: `${intersectionB}:${intersectionA}`
 		if (edgeSet.has(key)) return
 		edgeSet.add(key)
 		const edgeId = edgeIntersections.length
-		edgeIntersections.push([a, b])
-		intersectionEdges[a]!.push(edgeId)
-		intersectionEdges[b]!.push(edgeId)
+		edgeIntersections.push([intersectionA, intersectionB])
+		if (!intersectionEdges[intersectionA]) intersectionEdges[intersectionA] = []
+		if (!intersectionEdges[intersectionB]) intersectionEdges[intersectionB] = []
+		intersectionEdges[intersectionA]!.push(edgeId)
+		intersectionEdges[intersectionB]!.push(edgeId)
 	}
+
+	const hexCorners: number[][] = []
 
 	for (let hexId = 0; hexId < HEX_COUNT; hexId++) {
-		const corners: number[] = []
-		const center = hexCenter(hexId, hexSize)
-		for (let i = 0; i < 6; i++) {
-			const angle = ((60 * i - 30) * Math.PI) / 180
-			const x = center.x + hexSize * Math.cos(angle)
-			const y = center.y + hexSize * Math.sin(angle)
-			corners.push(cornerMap.get(cornerKey(x, y))!)
-		}
-		for (let i = 0; i < 6; i++) {
-			addEdge(corners[i]!, corners[(i + 1) % 6]!)
+		const corners = Array.from({ length: 6 }, (_, cornerIndex) =>
+			getOrCreateCorner(hexId, cornerIndex),
+		)
+		hexCorners.push(corners)
+	}
+
+	// After all hex corners are merged, add every hex side (no shortcuts across faces).
+	for (const corners of hexCorners) {
+		for (let cornerIndex = 0; cornerIndex < 6; cornerIndex++) {
+			const intersectionA = corners[cornerIndex]!
+			const intersectionB = corners[(cornerIndex + 1) % 6]!
+			addPerimeterEdge(intersectionA, intersectionB)
 		}
 	}
 
-	const intersectionNeighbors = intersectionHexes.map((_, i) => {
+	for (let intersectionId = 0; intersectionId < intersectionHexes.length; intersectionId++) {
+		if (!intersectionEdges[intersectionId]) intersectionEdges[intersectionId] = []
+	}
+
+	const intersectionNeighbors = intersectionHexes.map((_, intersectionId) => {
 		const set = new Set<number>()
-		for (const e of intersectionEdges[i] ?? []) {
-			const [a, b] = edgeIntersections[e]!
-			set.add(a === i ? b : a)
+		for (const edgeId of intersectionEdges[intersectionId] ?? []) {
+			const [intersectionA, intersectionB] = edgeIntersections[edgeId]!
+			set.add(intersectionA === intersectionId ? intersectionB : intersectionA)
 		}
 		return [...set]
 	})
 
 	const coastalIntersections = intersectionHexes
-		.map((hexes, i) => (hexes.length <= 2 ? i : -1))
-		.filter((i) => i >= 0)
+		.map((hexes, intersectionId) => (hexes.length === 2 ? intersectionId : -1))
+		.filter((intersectionId) => intersectionId >= 0)
 
 	const portIntersections = coastalIntersections.slice(0, 9)
 
@@ -161,11 +227,21 @@ export const EDGE_INTERSECTIONS = topo.edgeIntersections
 export const COASTAL_INTERSECTIONS = topo.coastalIntersections
 export const INTERSECTION_POSITIONS = topo.intersectionPositions
 
+/**
+ * @param hexSize - Pixel radius of each hex (center to corner).
+ */
 export function intersectionPositions(hexSize: number): { x: number; y: number }[] {
 	const scale = hexSize
-	return INTERSECTION_POSITIONS.map((p) => ({ x: p.x * scale, y: p.y * scale }))
+	return INTERSECTION_POSITIONS.map((position) => ({
+		x: position.x * scale,
+		y: position.y * scale,
+	}))
 }
 
-export function areHexesAdjacent(a: number, b: number): boolean {
-	return HEX_NEIGHBORS[a]!.includes(b)
+/**
+ * @param hexA - First hex id.
+ * @param hexB - Second hex id.
+ */
+export function areHexesAdjacent(hexA: number, hexB: number): boolean {
+	return HEX_NEIGHBORS[hexA]!.includes(hexB)
 }

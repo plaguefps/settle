@@ -14,6 +14,7 @@ import { generateBoard } from "../board/generate"
 import type { GameAction } from "../protocol/messages"
 import { canPlaceRoad, canPlaceSettlement, getPlayersOnHex, productionForHex } from "../rules/validators"
 import { INTERSECTION_HEXES } from "../topology/hexes"
+import { appendLog, appendTurnSeparator, toResourceRecord } from "../state/game-log"
 import {
 	computeRoadLength,
 	computeTotalVP,
@@ -312,6 +313,7 @@ function handleSetupPlaceSettlement(
 			p.userId === playerId ? consumePiece(p, "settlement") : p,
 		),
 	}
+	next = appendLog(next, { kind: "placed", userId: playerId, piece: "settlement" })
 
 	if (state.setupRound === 2) {
 		next = dealStartingResources(next, playerId, intersectionId)
@@ -378,8 +380,10 @@ function handleSetupPlaceRoad(
 		} else {
 			if (nextStep + 1 >= n) {
 				const firstPlayer = next.setupTurnOrder[0] ?? 0
+				let finished = appendLog(next, { kind: "placed", userId: playerId, piece: "road" })
+				finished = appendTurnSeparator(finished)
 				return Result.ok({
-					...next,
+					...finished,
 					phase: "playing",
 					setupRound: null,
 					setupStep: 0,
@@ -392,8 +396,10 @@ function handleSetupPlaceRoad(
 		}
 	}
 
-	const stepped: GameState = {
-		...next,
+	let stepped: GameState = appendLog(next, { kind: "placed", userId: playerId, piece: "road" })
+	stepped = appendTurnSeparator(stepped)
+	stepped = {
+		...stepped,
 		setupRound: nextRound as 1 | 2,
 		setupStep: nextStep,
 	}
@@ -454,6 +460,8 @@ function handleRollDice(
 		devCardPlayedThisTurn: false,
 	}
 
+	next = appendLog(next, { kind: "rolled", userId: playerId, dice })
+
 	if (total === 7) {
 		const toDiscard: string[] = []
 		for (const p of next.playerStates) {
@@ -464,14 +472,24 @@ function handleRollDice(
 		return Result.ok(next)
 	}
 
+	const grants = computeProductionGrants(next, total)
 	next = applyProduction(next, total)
+	for (const [grantPlayerId, resources] of grants) {
+		next = appendLog(next, {
+			kind: "got_resources",
+			userId: grantPlayerId,
+			resources: toResourceRecord(resources),
+		})
+	}
 	return Result.ok(next)
 }
 
-function applyProduction(state: GameState, total: number): GameState {
-	if (!state.board) return state
-
+function computeProductionGrants(
+	state: GameState,
+	total: number,
+): Map<string, Partial<Record<Resource, number>>> {
 	const grants = new Map<string, Partial<Record<Resource, number>>>()
+	if (!state.board) return grants
 
 	for (let hexId = 0; hexId < state.board.hexes.length; hexId++) {
 		if (hexId === state.board.robberHexId) continue
@@ -487,6 +505,11 @@ function applyProduction(state: GameState, total: number): GameState {
 		}
 	}
 
+	return grants
+}
+
+function applyProduction(state: GameState, total: number): GameState {
+	const grants = computeProductionGrants(state, total)
 	if (grants.size === 0) return state
 
 	const playerStates = state.playerStates.map((p) => {
@@ -534,6 +557,7 @@ function handleEndTurn(
 		})),
 	}
 
+	next = appendTurnSeparator(next)
 	next = updateBonuses(next)
 	next = checkWinner(next)
 	return Result.ok(next)
@@ -591,6 +615,7 @@ function handleBuildRoad(
 		roads: [...state.roads, { edgeId, playerId }],
 		playerStates,
 	}
+	next = appendLog(next, { kind: "built", userId: playerId, piece: "road" })
 	next = updateBonuses(next)
 	return Result.ok(next)
 }
@@ -639,6 +664,7 @@ function handleBuildSettlement(
 			return { ...withPiece, hand: subtractResources(withPiece.hand, BUILD_COSTS.settlement) }
 		}),
 	}
+	next = appendLog(next, { kind: "built", userId: playerId, piece: "settlement" })
 	next = updateBonuses(next)
 	next = checkWinner(next)
 	return Result.ok(next)
@@ -690,6 +716,7 @@ function handleBuildCity(
 			}
 		}),
 	}
+	next = appendLog(next, { kind: "built", userId: playerId, piece: "city" })
 	next = checkWinner(next)
 	return Result.ok(next)
 }
@@ -899,7 +926,11 @@ function handleDiscard(
 		p.userId === playerId ? { ...p, hand: subtractResources(p.hand, cards) } : p,
 	)
 	const pendingDiscard = state.pendingDiscard.filter((id) => id !== playerId)
-	return Result.ok({ ...state, playerStates, pendingDiscard })
+	let next = appendLog(
+		{ ...state, playerStates, pendingDiscard },
+		{ kind: "discarded", userId: playerId, resources: toResourceRecord(cards) },
+	)
+	return Result.ok(next)
 }
 
 function handleBankTrade(

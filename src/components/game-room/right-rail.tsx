@@ -18,7 +18,7 @@ export function RightRail({
 }: RightRailProps) {
 	return (
 		<aside className="w-72 lg:w-80 shrink-0 self-stretch flex flex-col gap-3 p-3 bg-game-rail min-h-0 overflow-hidden">
-			<GameLog />
+			<GameLog state={publicState} />
 			<ChatPanel />
 			{children}
 			{publicState.playerStates.length > 0 && (

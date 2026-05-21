@@ -584,3 +584,41 @@ describe("robber on 7", () => {
 		}
 	})
 })
+
+describe("game log", () => {
+	it("logs setup placement and turn separators", () => {
+		let state = twoPlayerGame()
+		const playerId = currentPlayerId(state)
+		const settlement = tryPlaceSettlement(state, 0)
+		expect(Result.isOk(settlement)).toBe(true)
+		if (!Result.isOk(settlement)) return
+		state = settlement.value
+		expect(state.actionLog).toContainEqual({
+			kind: "placed",
+			userId: playerId,
+			piece: "settlement",
+		})
+
+		const edge = INTERSECTION_EDGES[0]![0]!
+		const road = tryPlaceRoad(state, edge)
+		expect(Result.isOk(road)).toBe(true)
+		if (!Result.isOk(road)) return
+		expect(road.value.actionLog.some((e) => e.kind === "turn_separator")).toBe(true)
+		expect(road.value.actionLog.some((e) => e.kind === "placed" && e.piece === "road")).toBe(true)
+	})
+
+	it("logs dice roll and end turn separator", () => {
+		let state = completeSetup(twoPlayerGame())
+		const current = getCurrentPlayer(state)!.userId
+		const rolled = applyAction(state, { type: "roll_dice" }, current)
+		expect(Result.isOk(rolled)).toBe(true)
+		if (!Result.isOk(rolled)) return
+		expect(rolled.value.actionLog.some((e) => e.kind === "rolled")).toBe(true)
+
+		const ended = applyAction(rolled.value, { type: "end_turn" }, current)
+		expect(Result.isOk(ended)).toBe(true)
+		if (!Result.isOk(ended)) return
+		const separators = ended.value.actionLog.filter((e) => e.kind === "turn_separator")
+		expect(separators.length).toBeGreaterThan(0)
+	})
+})

@@ -131,6 +131,37 @@ export const playerPublicStateSchema = z.object({
 	longestRoad: z.number(),
 })
 
+export const gameLogEntrySchema = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("turn_separator") }),
+	z.object({
+		kind: z.literal("placed"),
+		userId: z.string(),
+		piece: z.enum(["road", "settlement", "city"]),
+	}),
+	z.object({
+		kind: z.literal("built"),
+		userId: z.string(),
+		piece: z.enum(["road", "settlement", "city"]),
+	}),
+	z.object({
+		kind: z.literal("rolled"),
+		userId: z.string(),
+		dice: z.tuple([z.number(), z.number()]),
+	}),
+	z.object({
+		kind: z.literal("got_resources"),
+		userId: z.string(),
+		resources: z.record(z.enum(RESOURCES), z.number()),
+	}),
+	z.object({
+		kind: z.literal("discarded"),
+		userId: z.string(),
+		resources: z.record(z.enum(RESOURCES), z.number()),
+	}),
+])
+
+export type GameLogEntry = z.infer<typeof gameLogEntrySchema>
+
 export const gamePublicStateSchema = z.object({
 	phase: z.enum(GAME_PHASES),
 	roomId: z.string(),
@@ -166,6 +197,7 @@ export const gamePublicStateSchema = z.object({
 	),
 	playerStates: z.array(playerPublicStateSchema),
 	devCardsRemaining: z.number(),
+	actionLog: z.array(gameLogEntrySchema).default([]),
 })
 
 export type GamePublicState = z.infer<typeof gamePublicStateSchema>

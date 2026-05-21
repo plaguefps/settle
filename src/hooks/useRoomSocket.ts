@@ -1,17 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import type { GamePublicState } from "@/game/protocol/messages"
+import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
 import { createEnvelope, parseMessage, type MessageEnvelope } from "@/game/protocol/messages"
 import type { GameAction } from "@/game/protocol/messages"
 import type { WireError } from "@/errors/serialize"
 
-type PrivateState = {
-	hand: Record<string, number>
-	devCards: { id: string; type: string; playable: boolean }[]
-}
-
 export function useRoomSocket(roomId: string, userId: string, _displayName: string) {
 	const [publicState, setPublicState] = useState<GamePublicState | null>(null)
-	const [privateState, setPrivateState] = useState<PrivateState | null>(null)
+	const [privateState, setPrivateState] = useState<PlayerPrivateState | null>(null)
 	const [connected, setConnected] = useState(false)
 	const [lastError, setLastError] = useState<WireError | null>(null)
 	const wsRef = useRef<WebSocket | null>(null)
@@ -23,7 +18,7 @@ export function useRoomSocket(roomId: string, userId: string, _displayName: stri
 			setPublicState(msg.payload as GamePublicState)
 		}
 		if (msg.type === "event" && msg.name === "private") {
-			setPrivateState(msg.payload as PrivateState)
+			setPrivateState(msg.payload as PlayerPrivateState)
 		}
 		if (msg.type === "error") {
 			setLastError(msg.payload as WireError)

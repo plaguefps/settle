@@ -1,6 +1,7 @@
 import type { AppError } from "@/errors"
 import { Result } from "better-result"
 import {
+	InsufficientPiecesError,
 	InsufficientResourcesError,
 	InvalidActionError,
 	MinPlayersError,
@@ -35,8 +36,37 @@ import {
 	RESOURCES,
 	subtractResources,
 	hasResources,
+	type ProductionPiece,
 	type Resource,
 } from "../types"
+
+function pieceKey(piece: "road" | "settlement" | "city"): ProductionPiece {
+	if (piece === "road") return "roads"
+	if (piece === "settlement") return "settlements"
+	return "cities"
+}
+
+function hasPiece(ps: PlayerState, piece: "road" | "settlement" | "city"): boolean {
+	return ps.productionStock[pieceKey(piece)] > 0
+}
+
+function consumePiece(ps: PlayerState, piece: "road" | "settlement" | "city"): PlayerState {
+	const key = pieceKey(piece)
+	return {
+		...ps,
+		productionStock: { ...ps.productionStock, [key]: ps.productionStock[key] - 1 },
+	}
+}
+
+function returnSettlementPiece(ps: PlayerState): PlayerState {
+	return {
+		...ps,
+		productionStock: {
+			...ps.productionStock,
+			settlements: ps.productionStock.settlements + 1,
+		},
+	}
+}
 
 export function applyAction(
 	state: GameState,
@@ -252,6 +282,16 @@ function handleSetupPlaceSettlement(
 		)
 	}
 
+	const ps = getPlayerState(state, playerId)
+	if (!ps) {
+		return Result.err(new NotYourTurnError({ playerId }))
+	}
+	if (!hasPiece(ps, "settlement")) {
+		return Result.err(
+			new InsufficientPiecesError({ piece: "settlement", available: ps.productionStock.settlements }),
+		)
+	}
+
 	const settlementCheck = canPlaceSettlement(state, intersectionId, playerId, true)
 	if (Result.isError(settlementCheck)) {
 		return Result.err(
@@ -268,6 +308,9 @@ function handleSetupPlaceSettlement(
 		buildings: [...state.buildings, { intersectionId, playerId, kind: "settlement" as const }],
 		setupPendingIntersection: intersectionId,
 		currentPlayerIndex: turn.value.currentIdx,
+		playerStates: state.playerStates.map((p) =>
+			p.userId === playerId ? consumePiece(p, "settlement") : p,
+		),
 	}
 
 	if (state.setupRound === 2) {
@@ -296,6 +339,16 @@ function handleSetupPlaceRoad(
 		)
 	}
 
+	const ps = getPlayerState(state, playerId)
+	if (!ps) {
+		return Result.err(new NotYourTurnError({ playerId }))
+	}
+	if (!hasPiece(ps, "road")) {
+		return Result.err(
+			new InsufficientPiecesError({ piece: "road", available: ps.productionStock.roads }),
+		)
+	}
+
 	const roadCheck = canPlaceRoad(state, edgeId, playerId, true, intersectionId)
 	if (Result.isError(roadCheck)) {
 		return Result.err(
@@ -311,6 +364,7 @@ function handleSetupPlaceRoad(
 		...state,
 		roads: [...state.roads, { edgeId, playerId }],
 		setupPendingIntersection: null,
+		playerStates: state.playerStates.map((p) => (p.userId === playerId ? consumePiece(p, "road") : p)),
 	}
 
 	const n = state.players.length
@@ -509,6 +563,11 @@ function handleBuildRoad(
 			new InsufficientResourcesError({ needed: BUILD_COSTS.road, have: ps.hand }),
 		)
 	}
+	if (!hasPiece(ps, "road")) {
+		return Result.err(
+			new InsufficientPiecesError({ piece: "road", available: ps.productionStock.roads }),
+		)
+	}
 
 	const check = canPlaceRoad(state, edgeId, playerId, false)
 	if (Result.isError(check)) {
@@ -519,10 +578,11 @@ function handleBuildRoad(
 
 	let playerStates = state.playerStates.map((p) => {
 		if (p.userId !== playerId) return p
+		let nextPlayer = consumePiece(p, "road")
 		return {
-			...p,
-			hand: free ? p.hand : subtractResources(p.hand, BUILD_COSTS.road),
-			freeRoads: free ? p.freeRoads - 1 : p.freeRoads,
+			...nextPlayer,
+			hand: free ? nextPlayer.hand : subtractResources(nextPlayer.hand, BUILD_COSTS.road),
+			freeRoads: free ? nextPlayer.freeRoads - 1 : nextPlayer.freeRoads,
 		}
 	})
 
@@ -558,6 +618,11 @@ function handleBuildSettlement(
 			new InsufficientResourcesError({ needed: BUILD_COSTS.settlement, have: ps.hand }),
 		)
 	}
+	if (!hasPiece(ps, "settlement")) {
+		return Result.err(
+			new InsufficientPiecesError({ piece: "settlement", available: ps.productionStock.settlements }),
+		)
+	}
 	const check = canPlaceSettlement(state, intersectionId, playerId, false)
 	if (Result.isError(check)) {
 		return Result.err(
@@ -568,9 +633,11 @@ function handleBuildSettlement(
 	let next: GameState = {
 		...state,
 		buildings: [...state.buildings, { intersectionId, playerId, kind: "settlement" }],
-		playerStates: state.playerStates.map((p) =>
-			p.userId === playerId ? { ...p, hand: subtractResources(p.hand, BUILD_COSTS.settlement) } : p,
-		),
+		playerStates: state.playerStates.map((p) => {
+			if (p.userId !== playerId) return p
+			const withPiece = consumePiece(p, "settlement")
+			return { ...withPiece, hand: subtractResources(withPiece.hand, BUILD_COSTS.settlement) }
+		}),
 	}
 	next = updateBonuses(next)
 	next = checkWinner(next)
@@ -602,15 +669,26 @@ function handleBuildCity(
 	if (!hasResources(ps.hand, BUILD_COSTS.city)) {
 		return Result.err(new InsufficientResourcesError({ needed: BUILD_COSTS.city, have: ps.hand }))
 	}
+	if (!hasPiece(ps, "city")) {
+		return Result.err(
+			new InsufficientPiecesError({ piece: "city", available: ps.productionStock.cities }),
+		)
+	}
 
 	let next: GameState = {
 		...state,
 		buildings: state.buildings.map((b) =>
 			b.intersectionId === intersectionId && b.playerId === playerId ? { ...b, kind: "city" as const } : b,
 		),
-		playerStates: state.playerStates.map((p) =>
-			p.userId === playerId ? { ...p, hand: subtractResources(p.hand, BUILD_COSTS.city) } : p,
-		),
+		playerStates: state.playerStates.map((p) => {
+			if (p.userId !== playerId) return p
+			const withCity = consumePiece(p, "city")
+			const withReturnedSettlement = returnSettlementPiece(withCity)
+			return {
+				...withReturnedSettlement,
+				hand: subtractResources(withReturnedSettlement.hand, BUILD_COSTS.city),
+			}
+		}),
 	}
 	next = checkWinner(next)
 	return Result.ok(next)
@@ -692,6 +770,16 @@ function handlePlayRoadBuilding(
 	edges: [number, number],
 ): Result<GameState, WrongPhaseError | NotYourTurnError | InvalidActionError> {
 	return playDevCard(state, playerId, "road_building", () => {
+		const ps = getPlayerState(state, playerId)
+		if (!ps) {
+			return Result.err(new NotYourTurnError({ playerId }))
+		}
+		if (ps.productionStock.roads < 2) {
+			return Result.err(
+				new InsufficientPiecesError({ piece: "road", available: ps.productionStock.roads }),
+			)
+		}
+
 		let next = state
 		for (const edgeId of edges) {
 			const check = canPlaceRoad(next, edgeId, playerId, false)
@@ -701,6 +789,13 @@ function handlePlayRoadBuilding(
 				)
 			}
 			next = { ...next, roads: [...next.roads, { edgeId, playerId }] }
+		}
+		next = {
+			...next,
+			playerStates: next.playerStates.map((p) => {
+				if (p.userId !== playerId) return p
+				return consumePiece(consumePiece(p, "road"), "road")
+			}),
 		}
 		next = { ...next, devCardPlayedThisTurn: true }
 		next = updateBonuses(next)

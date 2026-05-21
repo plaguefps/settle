@@ -106,10 +106,19 @@ export const gameActionSchema = z.discriminatedUnion("type", [
 
 export type GameAction = z.infer<typeof gameActionSchema>
 
+export const productionStockSchema = z.object({
+	roads: z.number(),
+	settlements: z.number(),
+	cities: z.number(),
+})
+
 export const playerPrivateStateSchema = z.object({
 	hand: z.record(z.enum(RESOURCES), z.number()),
 	devCards: z.array(z.object({ id: z.string(), type: z.enum(DEV_CARD_TYPES), playable: z.boolean() })),
+	productionStock: productionStockSchema,
 })
+
+export type PlayerPrivateState = z.infer<typeof playerPrivateStateSchema>
 
 export const playerPublicStateSchema = z.object({
 	userId: z.string(),
@@ -156,6 +165,7 @@ export const gamePublicStateSchema = z.object({
 		}),
 	),
 	playerStates: z.array(playerPublicStateSchema),
+	devCardsRemaining: z.number(),
 })
 
 export type GamePublicState = z.infer<typeof gamePublicStateSchema>

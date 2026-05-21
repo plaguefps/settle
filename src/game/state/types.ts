@@ -1,7 +1,7 @@
 import type { BoardSnapshot, GamePublicState, RoomSettings } from "../protocol/messages"
 import { EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "../topology/hexes"
-import type { DevCardType, GamePhase, Resource, ResourceHand } from "../types"
-import { emptyHand } from "../types"
+import type { DevCardType, GamePhase, ProductionStock, Resource, ResourceHand } from "../types"
+import { emptyHand, initialProductionStock } from "../types"
 
 export type DevCard = {
 	id: string
@@ -19,6 +19,8 @@ export type PlayerState = {
 	knightsPlayed: number
 	freeRoads: number
 	victoryPointCards: number
+	/** Remaining physical pieces this player can place. */
+	productionStock: ProductionStock
 }
 
 export type Road = { edgeId: number; playerId: string }
@@ -137,6 +139,7 @@ export function initPlayerStates(state: GameState): PlayerState[] {
 		knightsPlayed: 0,
 		freeRoads: 0,
 		victoryPointCards: 0,
+		productionStock: initialProductionStock(),
 	}))
 }
 
@@ -192,6 +195,7 @@ export function toPublicState(state: GameState): GamePublicState {
 			knightsPlayed: p.knightsPlayed,
 			longestRoad: computeRoadLength(state, p.userId),
 		})),
+		devCardsRemaining: state.devDeck.length,
 	}
 }
 
@@ -205,6 +209,7 @@ export function toPlayerPrivateState(state: GameState, userId: string) {
 			type: c.type,
 			playable: c.playable && !c.playedThisTurn,
 		})),
+		productionStock: p.productionStock,
 	}
 }
 

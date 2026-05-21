@@ -414,7 +414,11 @@ function GameControls({
 	sendAction,
 }: {
 	publicState: NonNullable<ReturnType<typeof useRoomSocket>["publicState"]>
-	privateState: { hand: Record<string, number>; devCards: { id: string; type: string; playable: boolean }[] }
+	privateState: {
+		hand: Record<string, number>
+		devCards: { id: string; type: string; playable: boolean }[]
+		productionStock: { roads: number; settlements: number; cities: number }
+	}
 	userId: string
 	canBuild: boolean
 	canMoveRobber: boolean
@@ -431,9 +435,14 @@ function GameControls({
 		publicState.pendingDiscard.length > 0 || publicState.pendingRobberMove
 	const hasRolled = publicState.lastDice !== null
 	const discardRequired = pendingDiscard ? Math.floor(resourceCount(hand) / 2) : 0
+	const stock = privateState.productionStock
 	const canAffordRoad = hasResources(hand, BUILD_COSTS.road)
 	const canAffordSettlement = hasResources(hand, BUILD_COSTS.settlement)
 	const canAffordCity = hasResources(hand, BUILD_COSTS.city)
+	const hasRoadPieces = stock.roads > 0
+	const hasSettlementPieces = stock.settlements > 0
+	const hasCityPieces = stock.cities > 0
+	const devCardsInBank = publicState.devCardsRemaining ?? 0
 	const hasSettlementToUpgrade = publicState.buildings.some(
 		(b) => b.playerId === userId && b.kind === "settlement",
 	)
@@ -467,26 +476,26 @@ function GameControls({
 					<button
 						type="button"
 						onClick={() => toggleBuildMode("road")}
-						disabled={!canAffordRoad}
+						disabled={!canAffordRoad || !hasRoadPieces}
 						className={`w-full py-2 rounded text-sm ${buildMode === "road" ? "bg-amber-500 text-slate-900" : "bg-amber-700/80"} disabled:opacity-40`}
 					>
-						Road (1 lumber, 1 brick)
+						Road ({stock.roads} left)
 					</button>
 					<button
 						type="button"
 						onClick={() => toggleBuildMode("settlement")}
-						disabled={!canAffordSettlement}
+						disabled={!canAffordSettlement || !hasSettlementPieces}
 						className={`w-full py-2 rounded text-sm ${buildMode === "settlement" ? "bg-amber-500 text-slate-900" : "bg-amber-800/80"} disabled:opacity-40`}
 					>
-						Settlement
+						Settlement ({stock.settlements} left)
 					</button>
 					<button
 						type="button"
 						onClick={() => toggleBuildMode("city")}
-						disabled={!canAffordCity || !hasSettlementToUpgrade}
+						disabled={!canAffordCity || !hasSettlementToUpgrade || !hasCityPieces}
 						className={`w-full py-2 rounded text-sm ${buildMode === "city" ? "bg-amber-500 text-slate-900" : "bg-amber-900/80"} disabled:opacity-40`}
 					>
-						City
+						City ({stock.cities} left)
 					</button>
 					{buildMode === "road" && (
 						<p className="text-xs text-amber-300">Click a highlighted edge on the board.</p>
@@ -514,10 +523,10 @@ function GameControls({
 					<button
 						type="button"
 						onClick={() => sendAction({ type: "buy_dev_card" })}
-						disabled={!hasResources(hand, BUILD_COSTS.devCard)}
+						disabled={!hasResources(hand, BUILD_COSTS.devCard) || devCardsInBank === 0}
 						className="w-full py-2 bg-purple-600 rounded text-sm disabled:opacity-40"
 					>
-						Buy Dev Card
+						Buy Dev Card ({devCardsInBank} in bank)
 					</button>
 					<button
 						type="button"
@@ -684,6 +693,11 @@ function formatGameError(error: { tag: string; needed?: Record<string, number>; 
 			.filter(([r, n]) => (error.have![r] ?? 0) < n)
 			.map(([r, n]) => `${n} ${r} (have ${error.have![r] ?? 0})`)
 		return `Insufficient resources: need ${missing.join(", ")}`
+	}
+	if (error.tag === "InsufficientPiecesError") {
+		const piece = (error as { piece?: string }).piece ?? "piece"
+		const available = (error as { available?: number }).available ?? 0
+		return `No ${piece} pieces left in your supply (${available} remaining)`
 	}
 	return String(error.message ?? error.reason ?? error.tag)
 }

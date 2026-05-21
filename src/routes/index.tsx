@@ -1,6 +1,10 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { Result } from "better-result"
 import { useEffect, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { authClient } from "@/lib/auth-client"
 import { createRoom, joinRoom, listPublicRooms } from "@/lib/room-api"
 import { useUserSocket } from "@/hooks/useRoomSocket"
@@ -48,7 +52,6 @@ function LobbyPage() {
 			setError(err.message ?? err._tag ?? err.tag ?? "Failed to create room")
 			return
 		}
-		// Host is already in the room after create; join only needed for other players.
 		navigate({ to: "/room/$roomId", params: { roomId: deserialized.value.roomId } })
 	}
 
@@ -67,102 +70,103 @@ function LobbyPage() {
 
 	if (!session) {
 		return (
-			<div className="min-h-screen bg-slate-900 text-white flex items-center justify-center">
-				<div className="max-w-md w-full p-8 space-y-6">
-					<h1 className="text-4xl font-bold text-amber-400">Settle</h1>
-					<p className="text-slate-300">Settlers of Catan — sign in to play</p>
-					<AuthForm />
-				</div>
+			<div className="min-h-screen bg-game-ocean text-primary-foreground flex items-center justify-center">
+				<Card className="max-w-md w-full mx-4">
+					<CardHeader>
+						<CardTitle className="text-3xl text-primary">Settle</CardTitle>
+						<p className="text-muted-foreground text-sm">Settlers of Catan — sign in to play</p>
+					</CardHeader>
+					<CardContent>
+						<AuthForm />
+					</CardContent>
+				</Card>
 			</div>
 		)
 	}
 
 	return (
-		<div className="min-h-screen bg-slate-900 text-white p-8">
+		<div className="min-h-screen bg-background p-8">
 			<div className="max-w-4xl mx-auto space-y-8">
 				<header className="flex items-center justify-between">
-					<h1 className="text-3xl font-bold text-amber-400">Settle Lobby</h1>
+					<h1 className="text-3xl font-bold text-primary">Settle Lobby</h1>
 					<div className="flex items-center gap-4">
-						<span className="text-slate-300">{session.user.name}</span>
-						<button
-							type="button"
-							onClick={() => authClient.signOut()}
-							className="text-sm text-slate-400 hover:text-white"
-						>
+						<span className="text-muted-foreground">{session.user.name}</span>
+						<Button type="button" variant="ghost" size="sm" onClick={() => authClient.signOut()}>
 							Sign out
-						</button>
+						</Button>
 					</div>
 				</header>
 
 				{events.length > 0 && (
-					<div className="bg-amber-900/30 border border-amber-600 rounded p-3">
-						{events.slice(-1).map((e, i) => (
-							<p key={i}>
-								{e.type === "room_invite"
-									? `Invited to room: ${(e.payload as { roomName: string }).roomName}`
-									: e.type}
-							</p>
-						))}
-					</div>
+					<Card className="border-amber-500/50 bg-amber-500/10">
+						<CardContent className="pt-4">
+							{events.slice(-1).map((e, i) => (
+								<p key={i} className="text-sm">
+									{e.type === "room_invite"
+										? `Invited to room: ${(e.payload as { roomName: string }).roomName}`
+										: e.type}
+								</p>
+							))}
+						</CardContent>
+					</Card>
 				)}
 
-				<section className="bg-slate-800 rounded-lg p-6 space-y-4">
-					<h2 className="text-xl font-semibold">Create Room</h2>
-					<div className="flex gap-3">
-						<input
-							type="text"
-							value={roomName}
-							onChange={(e) => setRoomName(e.target.value)}
-							placeholder="Room name"
-							className="flex-1 px-4 py-2 rounded bg-slate-700 border border-slate-600"
-						/>
-						<button
-							type="button"
-							onClick={handleCreate}
-							disabled={loading}
-							className="px-6 py-2 bg-amber-500 text-slate-900 font-semibold rounded hover:bg-amber-400 disabled:opacity-50"
-						>
-							Create
-						</button>
-					</div>
-					{error && <p className="text-red-400 text-sm">{error}</p>}
-				</section>
+				<Card>
+					<CardHeader>
+						<CardTitle>Create Room</CardTitle>
+					</CardHeader>
+					<CardContent className="space-y-4">
+						<div className="flex gap-3">
+							<Input
+								value={roomName}
+								onChange={(e) => setRoomName(e.target.value)}
+								placeholder="Room name"
+								className="flex-1"
+							/>
+							<Button type="button" onClick={handleCreate} disabled={loading}>
+								Create
+							</Button>
+						</div>
+						{error && <p className="text-destructive text-sm">{error}</p>}
+					</CardContent>
+				</Card>
 
-				<section className="bg-slate-800 rounded-lg p-6 space-y-4">
-					<div className="flex items-center justify-between">
-						<h2 className="text-xl font-semibold">Public Rooms</h2>
-						<button type="button" onClick={refreshRooms} className="text-sm text-amber-400 hover:underline">
+				<Card>
+					<CardHeader className="flex flex-row items-center justify-between">
+						<CardTitle>Public Rooms</CardTitle>
+						<Button type="button" variant="link" size="sm" onClick={refreshRooms}>
 							Refresh
-						</button>
-					</div>
-					{rooms.length === 0 ? (
-						<p className="text-slate-400">No public rooms available</p>
-					) : (
-						<ul className="space-y-3">
-							{rooms.map((room) => (
-								<li
-									key={room.roomId}
-									className="flex items-center justify-between bg-slate-700 rounded p-4"
-								>
-									<div>
-										<p className="font-medium">{room.name}</p>
-										<p className="text-sm text-slate-400">
-											Host: {room.hostName} · {room.playerCount}/{room.maxPlayers} players
-										</p>
-									</div>
-									<button
-										type="button"
-										onClick={() => handleJoin(room.roomId)}
-										disabled={loading || room.playerCount >= room.maxPlayers}
-										className="px-4 py-2 bg-green-600 rounded hover:bg-green-500 disabled:opacity-50"
+						</Button>
+					</CardHeader>
+					<CardContent>
+						{rooms.length === 0 ? (
+							<p className="text-muted-foreground">No public rooms available</p>
+						) : (
+							<ul className="space-y-3">
+								{rooms.map((room) => (
+									<li
+										key={room.roomId}
+										className="flex items-center justify-between rounded-lg border p-4"
 									>
-										Join
-									</button>
-								</li>
-							))}
-						</ul>
-					)}
-				</section>
+										<div>
+											<p className="font-medium">{room.name}</p>
+											<p className="text-sm text-muted-foreground">
+												Host: {room.hostName} · {room.playerCount}/{room.maxPlayers} players
+											</p>
+										</div>
+										<Button
+											type="button"
+											onClick={() => handleJoin(room.roomId)}
+											disabled={loading || room.playerCount >= room.maxPlayers}
+										>
+											Join
+										</Button>
+									</li>
+								))}
+							</ul>
+						)}
+					</CardContent>
+				</Card>
 			</div>
 		</div>
 	)
@@ -190,38 +194,38 @@ function AuthForm() {
 	return (
 		<form onSubmit={handleSubmit} className="space-y-4">
 			{isSignUp && (
-				<input
-					type="text"
-					value={name}
-					onChange={(e) => setName(e.target.value)}
-					placeholder="Name"
-					required
-					className="w-full px-4 py-2 rounded bg-slate-800 border border-slate-600"
-				/>
+				<div className="space-y-2">
+					<Label htmlFor="name">Name</Label>
+					<Input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
+				</div>
 			)}
-			<input
-				type="email"
-				value={email}
-				onChange={(e) => setEmail(e.target.value)}
-				placeholder="Email"
-				required
-				className="w-full px-4 py-2 rounded bg-slate-800 border border-slate-600"
-			/>
-			<input
-				type="password"
-				value={password}
-				onChange={(e) => setPassword(e.target.value)}
-				placeholder="Password"
-				required
-				className="w-full px-4 py-2 rounded bg-slate-800 border border-slate-600"
-			/>
-			{error && <p className="text-red-400 text-sm">{error}</p>}
-			<button type="submit" className="w-full py-2 bg-amber-500 text-slate-900 font-semibold rounded">
+			<div className="space-y-2">
+				<Label htmlFor="email">Email</Label>
+				<Input
+					id="email"
+					type="email"
+					value={email}
+					onChange={(e) => setEmail(e.target.value)}
+					required
+				/>
+			</div>
+			<div className="space-y-2">
+				<Label htmlFor="password">Password</Label>
+				<Input
+					id="password"
+					type="password"
+					value={password}
+					onChange={(e) => setPassword(e.target.value)}
+					required
+				/>
+			</div>
+			{error && <p className="text-destructive text-sm">{error}</p>}
+			<Button type="submit" className="w-full">
 				{isSignUp ? "Sign Up" : "Sign In"}
-			</button>
-			<button type="button" onClick={() => setIsSignUp(!isSignUp)} className="w-full text-sm text-slate-400">
+			</Button>
+			<Button type="button" variant="ghost" className="w-full" onClick={() => setIsSignUp(!isSignUp)}>
 				{isSignUp ? "Already have an account? Sign in" : "Need an account? Sign up"}
-			</button>
+			</Button>
 		</form>
 	)
 }

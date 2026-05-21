@@ -20,6 +20,11 @@ export class InsufficientResourcesError extends TaggedError("InsufficientResourc
 	have: Record<string, number>
 }>() {}
 
+export class InsufficientPiecesError extends TaggedError("InsufficientPiecesError")<{
+	piece: "road" | "settlement" | "city"
+	available: number
+}>() {}
+
 export class InvalidPlacementError extends TaggedError("InvalidPlacementError")<{
 	reason: string
 }>() {}
@@ -33,5 +38,6 @@ export type GameError =
 	| WrongPhaseError
 	| NotYourTurnError
 	| InsufficientResourcesError
+	| InsufficientPiecesError
 	| InvalidPlacementError
 	| BoardGenerationError

@@ -8,7 +8,13 @@ import { INTERSECTION_COUNT, INTERSECTION_EDGES, INTERSECTION_HEXES } from "@/ga
 import { productionForHex } from "@/game/rules/validators"
 import type { GameState } from "@/game/state/types"
 import { getCurrentPlayer, initPlayerStates } from "@/game/state/types"
-import { addResources, BUILD_COSTS, emptyHand } from "@/game/types"
+import {
+	addResources,
+	BUILD_COSTS,
+	DEV_CARDS_IN_BANK,
+	emptyHand,
+	PLAYER_PRODUCTION_LIMITS,
+} from "@/game/types"
 
 describe("applyAction lobby", () => {
 	const base = createInitialGameState("room1", "Test Room", "host", "Host", roomSettingsSchema.parse({}))
@@ -347,6 +353,100 @@ describe("dice production", () => {
 	})
 })
 
+describe("production stock", () => {
+	it("starts each player with full piece supply", () => {
+		const state = twoPlayerGame()
+		for (const p of state.playerStates) {
+			expect(p.productionStock).toEqual(PLAYER_PRODUCTION_LIMITS)
+		}
+		expect(state.devDeck).toHaveLength(DEV_CARDS_IN_BANK)
+	})
+
+	it("deducts setup placements from supply", () => {
+		const state = completeSetup(twoPlayerGame())
+		for (const p of state.playerStates) {
+			expect(p.productionStock.roads).toBe(PLAYER_PRODUCTION_LIMITS.roads - 2)
+			expect(p.productionStock.settlements).toBe(PLAYER_PRODUCTION_LIMITS.settlements - 2)
+			expect(p.productionStock.cities).toBe(PLAYER_PRODUCTION_LIMITS.cities)
+		}
+	})
+
+	it("returns a settlement to supply when upgrading to a city", () => {
+		let state = completeSetup(twoPlayerGame())
+		const current = getCurrentPlayer(state)!
+		const settlement = state.buildings.find(
+			(b) => b.playerId === current.userId && b.kind === "settlement",
+		)!
+		state = {
+			...state,
+			hasRolled: true,
+			playerStates: state.playerStates.map((p) =>
+				p.userId === current.userId
+					? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.city) }
+					: p,
+			),
+		}
+
+		const before = state.playerStates.find((p) => p.userId === current.userId)!.productionStock
+		const result = applyAction(
+			state,
+			{ type: "build_city", intersectionId: settlement.intersectionId },
+			current.userId,
+		)
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) return
+
+		const after = result.value.playerStates.find((p) => p.userId === current.userId)!.productionStock
+		expect(after.cities).toBe(before.cities - 1)
+		expect(after.settlements).toBe(before.settlements + 1)
+		expect(after.roads).toBe(before.roads)
+	})
+
+	it("rejects building when piece supply is exhausted", () => {
+		let state = completeSetup(twoPlayerGame())
+		const current = getCurrentPlayer(state)!
+		state = {
+			...state,
+			hasRolled: true,
+			playerStates: state.playerStates.map((p) =>
+				p.userId === current.userId
+					? {
+							...p,
+							hand: addResources(emptyHand(), BUILD_COSTS.road),
+							productionStock: { roads: 0, settlements: 5, cities: 5 },
+						}
+					: p,
+			),
+		}
+		const edgeId = listPlaceableRoadEdges(state, current.userId)[0]!
+		const result = applyAction(state, { type: "build_road", edgeId }, current.userId)
+		expect(Result.isError(result)).toBe(true)
+		if (Result.isError(result)) {
+			expect(result.error._tag).toBe("InsufficientPiecesError")
+		}
+	})
+
+	it("rejects buying a dev card when the bank deck is empty", () => {
+		let state = completeSetup(twoPlayerGame())
+		const current = getCurrentPlayer(state)!.userId
+		state = {
+			...state,
+			hasRolled: true,
+			devDeck: [],
+			playerStates: state.playerStates.map((p) =>
+				p.userId === current
+					? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.devCard) }
+					: p,
+			),
+		}
+		const result = applyAction(state, { type: "buy_dev_card" }, current)
+		expect(Result.isError(result)).toBe(true)
+		if (Result.isError(result)) {
+			expect(result.error._tag).toBe("InvalidActionError")
+		}
+	})
+})
+
 describe("building", () => {
 	it("builds a road when the player has lumber and brick", () => {
 		const state = completeSetup(twoPlayerGame())
@@ -373,6 +473,8 @@ describe("building", () => {
 		const p1 = result.value.playerStates.find((p) => p.userId === current.userId)!
 		expect(p1.hand.lumber).toBe(0)
 		expect(p1.hand.brick).toBe(0)
+		const setupRoads = 2
+		expect(p1.productionStock.roads).toBe(PLAYER_PRODUCTION_LIMITS.roads - setupRoads - 1)
 	})
 
 	it("rejects settlement build when only road resources are available", () => {

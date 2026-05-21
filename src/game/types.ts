@@ -77,5 +77,23 @@ export const DEV_CARD_DECK: DevCardType[] = [
 export const MAX_PLAYERS = 4
 export const MIN_PLAYERS = 2
 export const DEFAULT_VP_TO_WIN = 10
+
+/** Per-player physical pieces available for building (Catan-style supply). */
+export const PLAYER_PRODUCTION_LIMITS = {
+	roads: 15,
+	settlements: 5,
+	cities: 5,
+} as const
+
+export type ProductionPiece = keyof typeof PLAYER_PRODUCTION_LIMITS
+
+export type ProductionStock = Record<ProductionPiece, number>
+
+export function initialProductionStock(): ProductionStock {
+	return { ...PLAYER_PRODUCTION_LIMITS }
+}
+
+/** Development cards remaining in the bank for the match (deck size at start). */
+export const DEV_CARDS_IN_BANK = DEV_CARD_DECK.length
 export const LONGEST_ROAD_MIN = 5
 export const LARGEST_ARMY_MIN = 3

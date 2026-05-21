@@ -1,5 +1,8 @@
 import { DurableObject } from "cloudflare:workers"
-import { createEnvelope, parseMessage } from "@/game/protocol/messages"
+import { appErrorResponse } from "@/errors/serialize"
+import { createEnvelope, notifyBodySchema, parseMessage } from "@/game/protocol/messages"
+import { parseRequestBody } from "@/lib/parse-request-body"
+import { Result } from "better-result"
 
 type Env = {
 	USER_SESSION: DurableObjectNamespace
@@ -24,9 +27,11 @@ export class UserSessionDO extends DurableObject<Env> {
 		const url = new URL(request.url)
 
 		if (url.pathname === "/notify" && request.method === "POST") {
-			const body = (await request.json()) as { type: string; payload: unknown }
+			const bodyResult = await parseRequestBody(request, notifyBodySchema, "Invalid notify body")
+			if (Result.isError(bodyResult)) return appErrorResponse(bodyResult.error)
+			const body = bodyResult.value
 			for (const ws of this.ctx.getWebSockets()) {
-				ws.send(JSON.stringify(createEnvelope("event", body.type, body.payload)))
+				Result.try(() => ws.send(JSON.stringify(createEnvelope("event", body.type, body.payload))))
 			}
 			return Response.json({ ok: true })
 		}
@@ -46,7 +51,7 @@ export class UserSessionDO extends DurableObject<Env> {
 		server.serializeAttachment({ userId, displayName } satisfies SessionAttachment)
 
 		await this.ctx.storage.put("online", true)
-		server.send(JSON.stringify(createEnvelope("event", "connected", { userId })))
+		Result.try(() => server.send(JSON.stringify(createEnvelope("event", "connected", { userId }))))
 
 		return new Response(null, { status: 101, webSocket: client })
 	}
@@ -57,7 +62,7 @@ export class UserSessionDO extends DurableObject<Env> {
 		if (!envelope) return
 
 		if (envelope.name === "heartbeat") {
-			ws.send(JSON.stringify(createEnvelope("event", "pong", {})))
+			Result.try(() => ws.send(JSON.stringify(createEnvelope("event", "pong", {}))))
 		}
 	}
 

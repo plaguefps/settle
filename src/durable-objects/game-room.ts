@@ -1,14 +1,20 @@
 import { DurableObject } from "cloudflare:workers"
 import type { GamePublicState } from "@/game/protocol/messages"
-import { roomSettingsSchema } from "@/game/protocol/messages"
+import {
+	createEnvelope,
+	initRoomBodySchema,
+	joinRoomBodySchema,
+	parseGameAction,
+	parseMessage,
+	roomSettingsSchema,
+} from "@/game/protocol/messages"
 import { applyAction, createInitialGameState, PLAYER_COLORS } from "@/game/state/apply-action"
 import type { GameState } from "@/game/state/types"
 import { toPlayerPrivateState, toPublicState } from "@/game/state/types"
-import { gameActionSchema } from "@/game/protocol/messages"
-import { createEnvelope, parseMessage } from "@/game/protocol/messages"
-import { toWireError } from "@/errors/serialize"
+import { appErrorResponse, toWireError, validationResponse } from "@/errors/serialize"
 import { Result } from "better-result"
 import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
+import { parseRequestBody } from "@/lib/parse-request-body"
 import { MAX_PLAYERS } from "@/game/types"
 
 type Env = {
@@ -37,12 +43,9 @@ export class GameRoomDO extends DurableObject<Env> {
 		const url = new URL(request.url)
 
 		if (url.pathname === "/init" && request.method === "POST") {
-			const body = (await request.json()) as {
-				roomId: string
-				name: string
-				hostId: string
-				hostName: string
-			}
+			const bodyResult = await parseRequestBody(request, initRoomBodySchema, "Invalid init body")
+			if (Result.isError(bodyResult)) return validationResponse(bodyResult.error)
+			const body = bodyResult.value
 			this.state = createInitialGameState(
 				body.roomId,
 				body.name,
@@ -55,11 +58,10 @@ export class GameRoomDO extends DurableObject<Env> {
 		}
 
 		if (url.pathname === "/join" && request.method === "POST") {
-			const body = (await request.json()) as { userId: string; displayName: string }
-			const result = this.joinRoom(body.userId, body.displayName)
-			if (Result.isError(result)) {
-				return Response.json({ error: toWireError(result.error) }, { status: 400 })
-			}
+			const bodyResult = await parseRequestBody(request, joinRoomBodySchema, "Invalid join body")
+			if (Result.isError(bodyResult)) return validationResponse(bodyResult.error)
+			const result = this.joinRoom(bodyResult.value.userId, bodyResult.value.displayName)
+			if (Result.isError(result)) return appErrorResponse(result.error)
 			await this.persist()
 			return Response.json({ ok: true })
 		}
@@ -123,10 +125,15 @@ export class GameRoomDO extends DurableObject<Env> {
 
 		if (!this.state) return
 
-		if (envelope.name === "invite_friend") {
-			const payload = envelope.payload as { friendId?: string }
-			if (payload.friendId && this.env.USER_SESSION) {
-				const friendDoId = this.env.USER_SESSION.idFromName(payload.friendId)
+		const parsed = parseGameAction(envelope.name, envelope.payload, this.state.phase)
+		if (Result.isError(parsed)) {
+			this.sendError(ws, toWireError(parsed.error), envelope.requestId)
+			return
+		}
+
+		if (parsed.value.type === "invite_friend") {
+			if (this.env.USER_SESSION) {
+				const friendDoId = this.env.USER_SESSION.idFromName(parsed.value.friendId)
 				const stub = this.env.USER_SESSION.get(friendDoId)
 				await stub.fetch(
 					new Request("https://internal/notify", {
@@ -135,23 +142,18 @@ export class GameRoomDO extends DurableObject<Env> {
 							type: "room_invite",
 							payload: {
 								fromUserId: attachment.userId,
-								roomId: this.state?.roomId,
-								roomName: this.state?.name,
+								roomId: this.state.roomId,
+								roomName: this.state.name,
 							},
 						}),
 					}),
 				)
 			}
+			ws.send(JSON.stringify(createEnvelope("event", "ack", { action: envelope.name }, envelope.requestId)))
 			return
 		}
 
-		const parsed = gameActionSchema.safeParse({ type: envelope.name, ...((envelope.payload as object) ?? {}) })
-		if (!parsed.success) {
-			this.sendError(ws, { tag: "InvalidActionError", reason: "Invalid payload", action: envelope.name, phase: this.state.phase }, envelope.requestId)
-			return
-		}
-
-		const result = applyAction(this.state, parsed.data, attachment.userId)
+		const result = applyAction(this.state, parsed.value, attachment.userId)
 		if (Result.isError(result)) {
 			this.sendError(ws, toWireError(result.error), envelope.requestId)
 			return
@@ -196,11 +198,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		const publicState = toPublicState(this.state)
 		const msg = JSON.stringify(createEnvelope("event", "state", publicState))
 		for (const ws of this.ctx.getWebSockets()) {
-			try {
-				ws.send(msg)
-			} catch {
-				/* closed */
-			}
+			Result.try(() => ws.send(msg))
 		}
 	}
 

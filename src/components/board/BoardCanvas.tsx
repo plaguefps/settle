@@ -6,6 +6,8 @@ import {
 	intersectionPositions,
 	INTERSECTION_COUNT,
 	EDGE_INTERSECTIONS,
+	INTERSECTION_HEXES,
+	isPlayableIntersection,
 } from "@/game/topology/hexes"
 
 const HEX_PICK_RADIUS = 42
@@ -195,6 +197,7 @@ export function BoardCanvas({
 		let closestInt = -1
 		let closestDist = 20
 		for (let i = 0; i < INTERSECTION_COUNT; i++) {
+			if (!isPlayableIntersection(i, INTERSECTION_HEXES)) continue
 			const pos = positions[i]
 			if (!pos) continue
 			const d = Math.hypot(pos.x - x, pos.y - y)

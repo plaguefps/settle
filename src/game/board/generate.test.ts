@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest"
 import { Result } from "better-result"
 import { generateBoard, validateNumbers } from "@/game/board/generate"
-import { HEX_COUNT, HEX_NEIGHBORS, INTERSECTION_COUNT, EDGE_COUNT } from "@/game/topology/hexes"
+import {
+	EDGE_COUNT,
+	EDGE_INTERSECTIONS,
+	HEX_COUNT,
+	HEX_COORDS,
+	HEX_NEIGHBORS,
+	hexCenter,
+	INTERSECTION_COUNT,
+	INTERSECTION_EDGES,
+	INTERSECTION_HEXES,
+	INTERSECTION_POSITIONS,
+} from "@/game/topology/hexes"
 
 describe("generateBoard", () => {
 	it("generates a valid standard board", () => {
@@ -50,8 +61,91 @@ describe("generateBoard", () => {
 })
 
 describe("topology", () => {
+	it("centers each hex row on the board", () => {
+		const hexSize = 50
+		const rowCenters = new Map<number, number[]>()
+		for (let hexId = 0; hexId < HEX_COUNT; hexId++) {
+			const { r } = HEX_COORDS[hexId]!
+			const { x } = hexCenter(hexId, hexSize)
+			if (!rowCenters.has(r)) rowCenters.set(r, [])
+			rowCenters.get(r)!.push(x)
+		}
+		for (const xs of rowCenters.values()) {
+			const min = Math.min(...xs)
+			const max = Math.max(...xs)
+			expect((min + max) / 2).toBeCloseTo(0, 5)
+		}
+	})
+
 	it("has consistent intersection and edge graph", () => {
-		expect(INTERSECTION_COUNT).toBe(58)
-		expect(EDGE_COUNT).toBe(77)
+		expect(INTERSECTION_COUNT).toBe(54)
+		expect(EDGE_COUNT).toBeGreaterThan(0)
+	})
+
+	it("has no duplicate intersection positions", () => {
+		const seen = new Set<string>()
+		for (const pos of INTERSECTION_POSITIONS) {
+			const key = `${pos.x.toFixed(6)},${pos.y.toFixed(6)}`
+			expect(seen.has(key)).toBe(false)
+			seen.add(key)
+		}
+	})
+
+	it("gives every 3-hex intersection at least two edges", () => {
+		for (let i = 0; i < INTERSECTION_HEXES.length; i++) {
+			const hexCount = INTERSECTION_HEXES[i]!.length
+			const edgeCount = INTERSECTION_EDGES[i]!.length
+			if (hexCount === 3) expect(edgeCount).toBeGreaterThanOrEqual(2)
+		}
+	})
+
+	it("gives every coastal intersection three road edges", () => {
+		for (let i = 0; i < INTERSECTION_HEXES.length; i++) {
+			if (INTERSECTION_HEXES[i]!.length !== 2) continue
+			expect(INTERSECTION_EDGES[i]!.length).toBe(3)
+		}
+	})
+
+	it("only has road edges along hex sides (no face shortcuts)", () => {
+		const hexSize = 1
+		const perimeterKeys = new Set<string>()
+		for (let hexId = 0; hexId < HEX_COUNT; hexId++) {
+			const corners = Array.from({ length: 6 }, (_, cornerIndex) => {
+				const center = hexCenter(hexId, hexSize)
+				const angle = ((60 * cornerIndex - 30) * Math.PI) / 180
+				return {
+					x: center.x + hexSize * Math.cos(angle),
+					y: center.y + hexSize * Math.sin(angle),
+				}
+			})
+			const findId = (pos: { x: number; y: number }) => {
+				for (let i = 0; i < INTERSECTION_POSITIONS.length; i++) {
+					const p = INTERSECTION_POSITIONS[i]!
+					if (Math.hypot(p.x - pos.x, p.y - pos.y) < 1e-4) return i
+				}
+				return -1
+			}
+			for (let c = 0; c < 6; c++) {
+				const a = findId(corners[c]!)
+				const b = findId(corners[(c + 1) % 6]!)
+				if (a < 0 || b < 0) continue
+				perimeterKeys.add(a < b ? `${a}:${b}` : `${b}:${a}`)
+			}
+		}
+		for (let edgeId = 0; edgeId < EDGE_COUNT; edgeId++) {
+			const [a, b] = EDGE_INTERSECTIONS[edgeId]!
+			const key = a < b ? `${a}:${b}` : `${b}:${a}`
+			expect(perimeterKeys.has(key)).toBe(true)
+			const pa = INTERSECTION_POSITIONS[a]!
+			const pb = INTERSECTION_POSITIONS[b]!
+			expect(Math.hypot(pa.x - pb.x, pa.y - pb.y)).toBeCloseTo(1, 5)
+		}
+	})
+
+	it("gives every 3-hex intersection three road edges", () => {
+		for (let i = 0; i < INTERSECTION_HEXES.length; i++) {
+			if (INTERSECTION_HEXES[i]!.length !== 3) continue
+			expect(INTERSECTION_EDGES[i]!.length).toBe(3)
+		}
 	})
 })

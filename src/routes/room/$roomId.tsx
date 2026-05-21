@@ -120,7 +120,11 @@ function RoomPage() {
 		phase === "setup" && publicState?.currentPlayerId === userId
 	const setupPendingIntersection = publicState?.setupPendingIntersection ?? null
 	const setupRoadEdges =
-		setupPendingIntersection !== null ? getAdjacentEdges(setupPendingIntersection) : []
+		setupPendingIntersection !== null
+			? getAdjacentEdges(setupPendingIntersection).filter(
+					(edgeId) => !publicState?.roads.some((r) => r.edgeId === edgeId),
+				)
+			: []
 
 	const handleIntersectionClick = (id: number) => {
 		if (phase === "setup" && isMySetupTurn && setupPendingIntersection === null) {

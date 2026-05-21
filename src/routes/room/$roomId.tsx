@@ -6,9 +6,11 @@ import { useRoomSocket } from "@/hooks/useRoomSocket"
 import { authClient } from "@/lib/auth-client"
 import { getRoomSnapshot, joinRoom } from "@/lib/room-api"
 import type { GamePublicState } from "@/game/protocol/messages"
-import { listPlaceableRoadEdges } from "@/game/rules/validators"
-import { BUILD_COSTS, hasResources, RESOURCES, type Resource, type ResourceHand } from "@/game/types"
-import { INTERSECTION_EDGES } from "@/game/topology/hexes"
+import { getPlayersOnHex, listPlaceableRoadEdges } from "@/game/rules/validators"
+import type { GameState } from "@/game/state/types"
+import { resourceCount } from "@/game/state/types"
+import { BUILD_COSTS, emptyHand, hasResources, RESOURCES, type Resource, type ResourceHand } from "@/game/types"
+import { HEX_COUNT, INTERSECTION_EDGES } from "@/game/topology/hexes"
 
 type BuildMode = "road" | "settlement" | "city"
 
@@ -26,6 +28,7 @@ function RoomPage() {
 
 	const [joinError, setJoinError] = useState<string | null>(null)
 	const [buildMode, setBuildMode] = useState<BuildMode | null>(null)
+	const [robberHexPick, setRobberHexPick] = useState<number | null>(null)
 
 	useEffect(() => {
 		if (!userId || !roomId) return
@@ -64,11 +67,28 @@ function RoomPage() {
 	const phase = publicState?.phase ?? "lobby"
 	const isMyTurn = phase === "playing" && publicState?.currentPlayerId === userId
 	const pendingDiscard = publicState?.pendingDiscard.includes(userId) ?? false
-	const canBuild = Boolean(session) && isMyTurn && !pendingDiscard
+	const mustResolveRobber =
+		(publicState?.pendingDiscard.length ?? 0) > 0 || (publicState?.pendingRobberMove ?? false)
+	const canBuild = Boolean(session) && isMyTurn && !pendingDiscard && !mustResolveRobber
+	const canMoveRobber =
+		isMyTurn &&
+		(publicState?.pendingRobberMove ?? false) &&
+		(publicState?.pendingDiscard.length ?? 0) === 0
+
+	const selectableRobberHexes = useMemo(() => {
+		if (!canMoveRobber || !publicState?.board) return []
+		return Array.from({ length: HEX_COUNT }, (_, hexId) => hexId).filter(
+			(hexId) => hexId !== publicState.board!.robberHexId,
+		)
+	}, [canMoveRobber, publicState?.board])
 
 	useEffect(() => {
 		if (!canBuild) setBuildMode(null)
 	}, [canBuild])
+
+	useEffect(() => {
+		if (!canMoveRobber) setRobberHexPick(null)
+	}, [canMoveRobber])
 
 	const placeableRoadEdges = useMemo(() => {
 		if (!publicState || buildMode !== "road") return []
@@ -112,6 +132,21 @@ function RoomPage() {
 		}
 	}
 
+	const handleHexClick = (hexId: number) => {
+		if (!canMoveRobber || !publicState) return
+		const targets = stealTargetsOnHex(publicState, hexId, userId)
+		if (targets.length <= 1) {
+			sendAction({
+				type: "move_robber",
+				hexId,
+				stealFrom: targets[0]?.userId,
+			})
+			setRobberHexPick(null)
+			return
+		}
+		setRobberHexPick(hexId)
+	}
+
 	const handleEdgeClick = (edgeId: number) => {
 		if (phase === "setup" && isMySetupTurn && setupPendingIntersection !== null) {
 			sendAction({ type: "setup_place_road", edgeId })
@@ -146,8 +181,10 @@ function RoomPage() {
 							gameState={publicState}
 							onIntersectionClick={handleIntersectionClick}
 							onEdgeClick={handleEdgeClick}
+							onHexClick={canMoveRobber ? handleHexClick : undefined}
 							highlightEdges={setupRoadEdges}
 							selectableEdges={buildMode === "road" ? placeableRoadEdges : undefined}
+							selectableHexes={canMoveRobber ? selectableRobberHexes : undefined}
 						/>
 					)}
 					{phase === "lobby" && (
@@ -203,6 +240,9 @@ function RoomPage() {
 							privateState={privateState}
 							userId={userId}
 							canBuild={canBuild}
+							canMoveRobber={canMoveRobber}
+							robberHexPick={robberHexPick}
+							onRobberHexPickChange={setRobberHexPick}
 							buildMode={buildMode}
 							onBuildModeChange={setBuildMode}
 							hand={hand}
@@ -361,6 +401,9 @@ function GameControls({
 	privateState,
 	userId,
 	canBuild,
+	canMoveRobber,
+	robberHexPick,
+	onRobberHexPickChange,
 	buildMode,
 	onBuildModeChange,
 	hand,
@@ -370,6 +413,9 @@ function GameControls({
 	privateState: { hand: Record<string, number>; devCards: { id: string; type: string; playable: boolean }[] }
 	userId: string
 	canBuild: boolean
+	canMoveRobber: boolean
+	robberHexPick: number | null
+	onRobberHexPickChange: (hexId: number | null) => void
 	buildMode: BuildMode | null
 	onBuildModeChange: (mode: BuildMode | null) => void
 	hand: ResourceHand
@@ -377,9 +423,10 @@ function GameControls({
 }) {
 	const isMyTurn = publicState.currentPlayerId === userId
 	const pendingDiscard = publicState.pendingDiscard.includes(userId)
-	const rolledSeven =
-		publicState.lastDice && publicState.lastDice[0] + publicState.lastDice[1] === 7
+	const mustResolveRobber =
+		publicState.pendingDiscard.length > 0 || publicState.pendingRobberMove
 	const hasRolled = publicState.lastDice !== null
+	const discardRequired = pendingDiscard ? Math.floor(resourceCount(hand) / 2) : 0
 	const canAffordRoad = hasResources(hand, BUILD_COSTS.road)
 	const canAffordSettlement = hasResources(hand, BUILD_COSTS.settlement)
 	const canAffordCity = hasResources(hand, BUILD_COSTS.city)
@@ -449,7 +496,7 @@ function GameControls({
 				</div>
 			)}
 
-			{isMyTurn && !pendingDiscard && (
+			{isMyTurn && !pendingDiscard && !mustResolveRobber && (
 				<div className="space-y-2">
 					{!hasRolled && (
 						<button
@@ -482,29 +529,50 @@ function GameControls({
 			)}
 
 			{pendingDiscard && (
-				<button
-					type="button"
-					onClick={() => {
-						const hand = privateState.hand as Record<Resource, number>
-						const total = Object.values(hand).reduce((a, b) => a + b, 0)
-						const discard: Record<Resource, number> = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 }
-						let remaining = Math.floor(total / 2)
-						for (const r of RESOURCES) {
-							const take = Math.min(hand[r], remaining)
-							discard[r] = take
-							remaining -= take
-							if (remaining <= 0) break
-						}
-						sendAction({ type: "discard", cards: discard })
-					}}
-					className="w-full py-2 bg-red-700 rounded text-sm"
-				>
-					Discard half
-				</button>
+				<DiscardPanel
+					hand={hand}
+					required={discardRequired}
+					onConfirm={(cards) => sendAction({ type: "discard", cards })}
+				/>
 			)}
 
-			{isMyTurn && rolledSeven && publicState.pendingDiscard.length === 0 && (
-				<p className="text-xs text-amber-400">Move the robber (click a hex on the board)</p>
+			{isMyTurn && publicState.pendingRobberMove && publicState.pendingDiscard.length > 0 && (
+				<p className="text-xs text-amber-400">Waiting for players to discard before moving the robber…</p>
+			)}
+
+			{canMoveRobber && (
+				<div className="space-y-2">
+					<p className="text-xs text-amber-400">Move the robber — click a highlighted hex on the board</p>
+					{robberHexPick !== null && (
+						<div className="space-y-1">
+							<p className="text-xs text-slate-400">Steal from:</p>
+							{stealTargetsOnHex(publicState, robberHexPick, userId).map((target) => (
+								<button
+									key={target.userId}
+									type="button"
+									onClick={() => {
+										sendAction({
+											type: "move_robber",
+											hexId: robberHexPick,
+											stealFrom: target.userId,
+										})
+										onRobberHexPickChange(null)
+									}}
+									className="w-full py-2 bg-red-800/80 rounded text-sm"
+								>
+									{target.displayName}
+								</button>
+							))}
+							<button
+								type="button"
+								onClick={() => onRobberHexPickChange(null)}
+								className="w-full py-1 text-xs text-slate-400 hover:text-slate-200"
+							>
+								Cancel
+							</button>
+						</div>
+					)}
+				</div>
 			)}
 
 			{publicState.winnerId && (
@@ -516,6 +584,90 @@ function GameControls({
 	)
 }
 
+
+function DiscardPanel({
+	hand,
+	required,
+	onConfirm,
+}: {
+	hand: ResourceHand
+	required: number
+	onConfirm: (cards: Record<Resource, number>) => void
+}) {
+	const [selected, setSelected] = useState<ResourceHand>(() => emptyHand())
+	const selectedTotal = resourceCount(selected)
+
+	function adjust(resource: Resource, delta: number) {
+		setSelected((prev) => {
+			const next = { ...prev }
+			const max = hand[resource]
+			next[resource] = Math.max(0, Math.min(max, (prev[resource] ?? 0) + delta))
+			return next
+		})
+	}
+
+	return (
+		<div className="space-y-2 border border-red-600/50 rounded p-3">
+			<p className="text-sm text-red-300">
+				Discard {required} cards ({selectedTotal}/{required} selected)
+			</p>
+			{RESOURCES.map((r) =>
+				hand[r] > 0 ? (
+					<div key={r} className="flex items-center justify-between text-sm">
+						<span className="capitalize">{r}</span>
+						<div className="flex items-center gap-2">
+							<button
+								type="button"
+								onClick={() => adjust(r, -1)}
+								disabled={(selected[r] ?? 0) <= 0}
+								className="w-7 h-7 rounded bg-slate-600 disabled:opacity-40"
+							>
+								−
+							</button>
+							<span className="w-6 text-center">{selected[r] ?? 0}</span>
+							<button
+								type="button"
+								onClick={() => adjust(r, 1)}
+								disabled={(selected[r] ?? 0) >= hand[r] || selectedTotal >= required}
+								className="w-7 h-7 rounded bg-slate-600 disabled:opacity-40"
+							>
+								+
+							</button>
+						</div>
+					</div>
+				) : null,
+			)}
+			<button
+				type="button"
+				onClick={() => onConfirm(selected)}
+				disabled={selectedTotal !== required}
+				className="w-full py-2 bg-red-700 rounded text-sm disabled:opacity-40"
+			>
+				Confirm discard
+			</button>
+		</div>
+	)
+}
+
+function stealTargetsOnHex(
+	publicState: GamePublicState,
+	hexId: number,
+	thiefId: string,
+): { userId: string; displayName: string }[] {
+	const onHex = getPlayersOnHex({ buildings: publicState.buildings } as GameState, hexId)
+	return onHex
+		.filter((g) => g.playerId !== thiefId)
+		.filter((g) => {
+			const count =
+				publicState.playerStates.find((p) => p.userId === g.playerId)?.resourceCount ?? 0
+			return count > 0
+		})
+		.map((g) => ({
+			userId: g.playerId,
+			displayName:
+				publicState.players.find((p) => p.userId === g.playerId)?.displayName ?? g.playerId,
+		}))
+}
 
 function getAdjacentEdges(intersectionId: number): number[] {
 	return INTERSECTION_EDGES[intersectionId] ?? []

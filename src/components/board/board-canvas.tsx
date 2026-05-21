@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { hexDrawDimensions } from "@/components/game/icons/hex-path"
 import { TERRAIN_HEX_SVGS } from "@/components/game/icons/terrain-hex-svgs"
 import { ROBBER_ICON_SVG } from "@/components/game/icons/robber-icon"
 import { NUMBER_PIPS } from "@/lib/game-theme"
@@ -16,7 +17,7 @@ import {
 } from "@/game/topology/hexes"
 
 const HEX_PICK_RADIUS = 42
-const HEX_IMG_SIZE = 100
+const HEX_IMG_HEIGHT = 100
 
 type BoardCanvasProps = {
 	board: BoardSnapshot | null
@@ -53,7 +54,7 @@ export function BoardCanvas({
 
 		Promise.all([
 			...terrains.map(async (t) => {
-				const img = await svgStringToImage(TERRAIN_HEX_SVGS[t], HEX_IMG_SIZE, (HEX_IMG_SIZE * 86.6) / 100)
+				const img = await svgStringToImage(TERRAIN_HEX_SVGS[t], HEX_IMG_HEIGHT, HEX_IMG_HEIGHT)
 				if (!cancelled) terrainImagesRef.current.set(t, img)
 			}),
 			svgStringToImage(ROBBER_ICON_SVG, 32, 32).then((img) => {
@@ -82,15 +83,7 @@ export function BoardCanvas({
 		ctx.fillStyle = "#1a4d7a"
 		ctx.fillRect(0, 0, canvas.width, canvas.height)
 
-		// Shoreline hint
-		ctx.strokeStyle = "#5a9fd4"
-		ctx.lineWidth = 4
-		ctx.globalAlpha = 0.4
-		for (let h = 0; h < HEX_COUNT; h++) {
-			const center = hexCenter(h, hexSize)
-			drawHexOutline(ctx, center.x + offsetX, center.y + offsetY, hexSize + 4)
-		}
-		ctx.globalAlpha = 1
+		const { w: hexW, h: hexH } = hexDrawDimensions(hexSize)
 
 		for (let h = 0; h < HEX_COUNT; h++) {
 			const center = hexCenter(h, hexSize)
@@ -99,11 +92,9 @@ export function BoardCanvas({
 			const terrain = (board.hexes[h]?.terrain ?? "desert") as Terrain
 			const img = terrainImagesRef.current.get(terrain)
 			if (img) {
-				const w = (hexSize - 2) * 2
-				const hh = w * 0.866
-				ctx.drawImage(img, cx - w / 2, cy - hh / 2, w, hh)
+				ctx.drawImage(img, cx - hexW / 2, cy - hexH / 2, hexW, hexH)
 			} else {
-				drawHex(ctx, cx, cy, hexSize - 2, "#888")
+				drawHex(ctx, cx, cy, hexSize, "#888")
 			}
 
 			const num = board.hexes[h]?.number
@@ -191,7 +182,7 @@ export function BoardCanvas({
 				const center = hexCenter(hexId, hexSize)
 				ctx.strokeStyle = "#fbbf24"
 				ctx.lineWidth = 3
-				drawHexOutline(ctx, center.x + offsetX, center.y + offsetY, hexSize - 2)
+				drawHexOutline(ctx, center.x + offsetX, center.y + offsetY, hexSize)
 			}
 		}
 	}, [
@@ -359,9 +350,6 @@ function drawHex(ctx: CanvasRenderingContext2D, x: number, y: number, size: numb
 	ctx.closePath()
 	ctx.fillStyle = color
 	ctx.fill()
-	ctx.strokeStyle = "#333"
-	ctx.lineWidth = 1
-	ctx.stroke()
 }
 
 function drawEdge(

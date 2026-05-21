@@ -1,8 +1,24 @@
-/** Pointy-top hex path for viewBox 0 0 100 86.6 (width x height ratio). */
-export const HEX_PATH =
-	"M50 2 L95 27 L95 59 L50 84 L5 59 L5 27 Z"
+/** Pointy-top hex path; viewBox is tight to the shape (no side padding). */
+export const HEX_VIEW_X = 12.5
+export const HEX_VIEW_Y = 0
+export const HEX_VIEW_WIDTH = 75
+export const HEX_VIEW_HEIGHT = 86.6
+export const HEX_VIEW_BOX = `${HEX_VIEW_X} ${HEX_VIEW_Y} ${HEX_VIEW_WIDTH} ${HEX_VIEW_HEIGHT}`
+/** Width ÷ height for a pointy-top hex (= √3 / 2). */
+export const HEX_WIDTH_RATIO = HEX_VIEW_WIDTH / HEX_VIEW_HEIGHT
 
-export function hexSvgWrapper(inner: string, bg: string, size = 100) {
-	const h = (size * 86.6) / 100
-	return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${h}" viewBox="0 0 100 86.6"><path d="${HEX_PATH}" fill="${bg}" stroke="#2a3a4a" stroke-width="2"/>${inner}</svg>`
+export const HEX_PATH =
+	"M50 0 L87.5 21.65 L87.5 64.95 L50 86.6 L12.5 64.95 L12.5 21.65 Z"
+
+/** Canvas pixel size for a hex with center-to-vertex radius `hexSize`. */
+export function hexDrawDimensions(hexSize: number) {
+	return {
+		w: hexSize * Math.sqrt(3),
+		h: hexSize * 2,
+	}
+}
+
+export function hexSvgWrapper(inner: string, bg: string, height = 100) {
+	const width = height * HEX_WIDTH_RATIO
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${HEX_VIEW_BOX}"><path d="${HEX_PATH}" fill="${bg}"/>${inner}</svg>`
 }

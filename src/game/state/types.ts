@@ -1,4 +1,5 @@
 import type { BoardSnapshot, GamePublicState, RoomSettings } from "../protocol/messages"
+import type { GameLogEntry } from "../protocol/messages"
 import { EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "../topology/hexes"
 import type { DevCardType, GamePhase, ProductionStock, Resource, ResourceHand } from "../types"
 import { emptyHand, initialProductionStock } from "../types"
@@ -76,7 +77,7 @@ export type GameState = {
 	activeTradeOffers: TradeOffer[]
 	devDeck: DevCardType[]
 	seed: number
-	actionLog: string[]
+	actionLog: GameLogEntry[]
 }
 
 export const PLAYER_COLORS = ["#e74c3c", "#3498db", "#2ecc71", "#f39c12"]
@@ -196,6 +197,7 @@ export function toPublicState(state: GameState): GamePublicState {
 			longestRoad: computeRoadLength(state, p.userId),
 		})),
 		devCardsRemaining: state.devDeck.length,
+		actionLog: state.actionLog,
 	}
 }
 

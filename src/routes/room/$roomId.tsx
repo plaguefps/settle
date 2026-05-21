@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router"
 import { Result } from "better-result"
 import { useEffect, useMemo, useState } from "react"
 import { BoardCanvas } from "@/components/board/BoardCanvas"
+import { GameLog } from "@/components/GameLog"
 import { useRoomSocket } from "@/hooks/useRoomSocket"
 import { authClient } from "@/lib/auth-client"
 import { getRoomSnapshot, joinRoom } from "@/lib/room-api"
@@ -211,6 +212,8 @@ function RoomPage() {
 						phase={phase}
 						onKick={(id) => sendAction({ type: "kick_player", playerId: id })}
 					/>
+
+					{publicState && <GameLog state={publicState} />}
 
 					{phase === "lobby" && (
 						<LobbyControls

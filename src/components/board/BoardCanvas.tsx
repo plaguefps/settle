@@ -24,6 +24,8 @@ type BoardCanvasProps = {
 	onEdgeClick?: (id: number) => void
 	highlightIntersections?: number[]
 	highlightEdges?: number[]
+	/** When set, clicks near any of these edges invoke onEdgeClick (not only highlighted ones). */
+	selectableEdges?: number[]
 }
 
 export function BoardCanvas({
@@ -33,6 +35,7 @@ export function BoardCanvas({
 	onEdgeClick,
 	highlightIntersections = [],
 	highlightEdges = [],
+	selectableEdges,
 }: BoardCanvasProps) {
 	const canvasRef = useRef<HTMLCanvasElement>(null)
 	const hexSize = 50
@@ -117,7 +120,7 @@ export function BoardCanvas({
 		for (const id of highlightEdges) {
 			drawEdge(ctx, id, offsetX, offsetY, "#ffff00", positions, true)
 		}
-	}, [board, gameState, hexSize, highlightIntersections, highlightEdges])
+	}, [board, gameState, hexSize, highlightIntersections, highlightEdges, selectableEdges])
 
 	const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
 		if (!board) return
@@ -131,10 +134,13 @@ export function BoardCanvas({
 
 		const positions = intersectionPositions(hexSize)
 
-		if (highlightEdges.length > 0) {
+		const edgePickList =
+			selectableEdges ??
+			(highlightEdges.length > 0 ? highlightEdges : null)
+		if (edgePickList && edgePickList.length > 0 && onEdgeClick) {
 			let closestEdge = -1
 			let closestEdgeDist = 12
-			for (const edgeId of highlightEdges) {
+			for (const edgeId of edgePickList) {
 				const ends = EDGE_INTERSECTIONS[edgeId]
 				if (!ends) continue
 				const [a, b] = ends

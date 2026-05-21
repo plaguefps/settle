@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { authClient } from "@/lib/auth-client"
 import { createRoom, joinRoom, listPublicRooms } from "@/lib/room-api"
-import { useUserSocket } from "@/hooks/useRoomSocket"
+import { useUserSocket } from "@/hooks/use-room-socket"
 import type { PublicRoom } from "@/game/protocol/messages"
 
 export const Route = createFileRoute("/")({

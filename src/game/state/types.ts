@@ -1,0 +1,260 @@
+import type { BoardSnapshot, GamePublicState, RoomSettings } from "../protocol/messages"
+import { EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "../topology/hexes"
+import type { DevCardType, GamePhase, Resource, ResourceHand } from "../types"
+import { emptyHand } from "../types"
+
+export type DevCard = {
+	id: string
+	type: DevCardType
+	playable: boolean
+	playedThisTurn?: boolean
+}
+
+export type PlayerState = {
+	userId: string
+	displayName: string
+	color: string
+	hand: ResourceHand
+	devCards: DevCard[]
+	knightsPlayed: number
+	freeRoads: number
+	victoryPointCards: number
+}
+
+export type Road = { edgeId: number; playerId: string }
+export type Building = {
+	intersectionId: number
+	playerId: string
+	kind: "settlement" | "city"
+}
+
+export type TradeOffer = {
+	id: string
+	fromId: string
+	toId: string | null
+	offer: Partial<ResourceHand>
+	request: Partial<ResourceHand>
+}
+
+export type GameState = {
+	phase: GamePhase
+	roomId: string
+	name: string
+	hostId: string
+	isPublic: boolean
+	settings: RoomSettings
+	players: {
+		userId: string
+		displayName: string
+		isHost: boolean
+		ready: boolean
+		color: string
+	}[]
+	playerStates: PlayerState[]
+	board: BoardSnapshot | null
+	roads: Road[]
+	buildings: Building[]
+	currentPlayerIndex: number
+	setupRound: 1 | 2 | null
+	setupStep: number
+	/** Player indices in randomized round-1 order; round 2 uses the reverse. */
+	setupTurnOrder: number[]
+	/** Intersection awaiting a setup road after settlement placement. */
+	setupPendingIntersection: number | null
+	lastDice: [number, number] | null
+	hasRolled: boolean
+	hasBuiltThisTurn: boolean
+	devCardPlayedThisTurn: boolean
+	longestRoadPlayerId: string | null
+	largestArmyPlayerId: string | null
+	winnerId: string | null
+	pendingDiscard: string[]
+	activeTradeOffers: TradeOffer[]
+	devDeck: DevCardType[]
+	seed: number
+	actionLog: string[]
+}
+
+export const PLAYER_COLORS = ["#e74c3c", "#3498db", "#2ecc71", "#f39c12"]
+
+export function createInitialGameState(
+	roomId: string,
+	name: string,
+	hostId: string,
+	hostName: string,
+	settings: RoomSettings,
+): GameState {
+	return {
+		phase: "lobby",
+		roomId,
+		name,
+		hostId,
+		isPublic: false,
+		settings,
+		players: [
+			{
+				userId: hostId,
+				displayName: hostName,
+				isHost: true,
+				ready: false,
+				color: PLAYER_COLORS[0]!,
+			},
+		],
+		playerStates: [],
+		board: null,
+		roads: [],
+		buildings: [],
+		currentPlayerIndex: 0,
+		setupRound: null,
+		setupStep: 0,
+		setupTurnOrder: [],
+		setupPendingIntersection: null,
+		lastDice: null,
+		hasRolled: false,
+		hasBuiltThisTurn: false,
+		devCardPlayedThisTurn: false,
+		longestRoadPlayerId: null,
+		largestArmyPlayerId: null,
+		winnerId: null,
+		pendingDiscard: [],
+		activeTradeOffers: [],
+		devDeck: [],
+		seed: Date.now(),
+		actionLog: [],
+	}
+}
+
+export function initPlayerStates(state: GameState): PlayerState[] {
+	return state.players.map((p, i) => ({
+		userId: p.userId,
+		displayName: p.displayName,
+		color: p.color || PLAYER_COLORS[i]!,
+		hand: emptyHand(),
+		devCards: [],
+		knightsPlayed: 0,
+		freeRoads: 0,
+		victoryPointCards: 0,
+	}))
+}
+
+export function getCurrentPlayer(state: GameState): PlayerState | undefined {
+	return state.playerStates[state.currentPlayerIndex]
+}
+
+export function getPlayerState(state: GameState, userId: string): PlayerState | undefined {
+	return state.playerStates.find((p) => p.userId === userId)
+}
+
+export function resourceCount(hand: ResourceHand): number {
+	return Object.values(hand).reduce((a, b) => a + b, 0)
+}
+
+export function toPublicState(state: GameState): GamePublicState {
+	return {
+		phase: state.phase,
+		roomId: state.roomId,
+		name: state.name,
+		hostId: state.hostId,
+		isPublic: state.isPublic,
+		settings: state.settings,
+		players: state.players,
+		board: state.board,
+		roads: state.roads,
+		buildings: state.buildings,
+		currentPlayerId: state.playerStates[state.currentPlayerIndex]?.userId ?? null,
+		setupRound: state.setupRound,
+		setupStep: state.setupStep,
+		setupTurnOrder: state.setupTurnOrder ?? [],
+		setupPendingIntersection: state.setupPendingIntersection ?? null,
+		lastDice: state.lastDice,
+		longestRoadPlayerId: state.longestRoadPlayerId,
+		largestArmyPlayerId: state.largestArmyPlayerId,
+		winnerId: state.winnerId,
+		pendingDiscard: state.pendingDiscard,
+		activeTradeOffers: state.activeTradeOffers.map((o) => ({
+			id: o.id,
+			fromId: o.fromId,
+			toId: o.toId,
+			offer: o.offer as Record<Resource, number>,
+			request: o.request as Record<Resource, number>,
+		})),
+		playerStates: state.playerStates.map((p) => ({
+			userId: p.userId,
+			displayName: p.displayName,
+			color: p.color,
+			resourceCount: resourceCount(p.hand),
+			devCardCount: p.devCards.filter((c) => !c.playedThisTurn).length,
+			victoryPoints: computeVisibleVP(state, p.userId),
+			knightsPlayed: p.knightsPlayed,
+			longestRoad: computeRoadLength(state, p.userId),
+		})),
+	}
+}
+
+export function toPlayerPrivateState(state: GameState, userId: string) {
+	const p = getPlayerState(state, userId)
+	if (!p) return null
+	return {
+		hand: p.hand,
+		devCards: p.devCards.map((c) => ({
+			id: c.id,
+			type: c.type,
+			playable: c.playable && !c.playedThisTurn,
+		})),
+	}
+}
+
+function computeVisibleVP(state: GameState, userId: string): number {
+	let vp = 0
+	for (const b of state.buildings) {
+		if (b.playerId !== userId) continue
+		vp += b.kind === "settlement" ? 1 : 2
+	}
+	const ps = getPlayerState(state, userId)
+	if (ps) vp += ps.victoryPointCards
+	if (state.longestRoadPlayerId === userId) vp += 2
+	if (state.largestArmyPlayerId === userId) vp += 2
+	return vp
+}
+
+function getEdgeEnds(_state: GameState, edgeId: number): [number, number] {
+	return EDGE_INTERSECTIONS[edgeId] as [number, number]
+}
+
+function getNodeEdges(state: GameState, node: number, userId: string): number[] {
+	const edgeIds = INTERSECTION_EDGES[node] ?? []
+	return edgeIds.filter((e) => state.roads.some((r) => r.edgeId === e && r.playerId === userId))
+}
+
+export function computeRoadLength(state: GameState, userId: string): number {
+	const playerRoads = new Set(state.roads.filter((r) => r.playerId === userId).map((r) => r.edgeId))
+	if (playerRoads.size === 0) return 0
+
+	let maxLen = 0
+	const visited = new Set<number>()
+
+	const dfs = (edgeId: number, length: number) => {
+		if (length > maxLen) maxLen = length
+		const [a, b] = getEdgeEnds(state, edgeId)
+		for (const node of [a, b]) {
+			const edges = getNodeEdges(state, node, userId)
+			for (const e of edges) {
+				if (e === edgeId || visited.has(e)) continue
+				visited.add(e)
+				dfs(e, length + 1)
+				visited.delete(e)
+			}
+		}
+	}
+
+	for (const edgeId of playerRoads) {
+		visited.clear()
+		visited.add(edgeId)
+		dfs(edgeId, 1)
+	}
+	return maxLen
+}
+
+export function computeTotalVP(state: GameState, userId: string): number {
+	return computeVisibleVP(state, userId)
+}

@@ -13,6 +13,7 @@
 		"fmt:check": "oxfmt --check",
 		"typecheck": "tsgo --noEmit",
 		"deploy": "bun run build && wrangler deploy",
+		"cf-typegen": "wrangler types",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "drizzle-kit migrate",
 		"db:push": "drizzle-kit push",
@@ -35,6 +36,7 @@
 	},
 	"devDependencies": {
 		"@cloudflare/vite-plugin": "1.37.1",
+		"@cloudflare/workers-types": "^4.20250520.0",
 		"@rolldown/plugin-babel": "^0.2.3",
 		"@tailwindcss/typography": "^0.5.16",
 		"@tailwindcss/vite": "4.3.0",

@@ -1,0 +1,247 @@
+import { describe, expect, it } from "vitest"
+import { Result } from "better-result"
+import { generateBoard } from "@/game/board/generate"
+import { applyAction, createInitialGameState } from "@/game/state/apply-action"
+import { roomSettingsSchema } from "@/game/protocol/messages"
+import { getPlayersOnHex } from "@/game/rules/validators"
+import { INTERSECTION_EDGES } from "@/game/topology/hexes"
+import type { GameState } from "@/game/state/types"
+import { initPlayerStates } from "@/game/state/types"
+
+describe("applyAction lobby", () => {
+	const base = createInitialGameState("room1", "Test Room", "host", "Host", roomSettingsSchema.parse({}))
+
+	it("requires min 2 players to start", () => {
+		const ready = {
+			...base,
+			players: base.players.map((p) => ({ ...p, ready: true })),
+		}
+		const result = applyAction(ready, { type: "start_game" }, "host")
+		expect(Result.isError(result)).toBe(true)
+		if (Result.isError(result)) {
+			expect(result.error._tag).toBe("MinPlayersError")
+		}
+	})
+
+	it("starts with 2 ready players", () => {
+		const twoPlayers = {
+			...base,
+			players: [
+				...base.players.map((p) => ({ ...p, ready: true })),
+				{ userId: "p2", displayName: "Player 2", isHost: false, ready: true, color: "#3498db" },
+			],
+		}
+		const result = applyAction(twoPlayers, { type: "start_game" }, "host")
+		expect(Result.isOk(result)).toBe(true)
+		if (Result.isOk(result)) {
+			expect(result.value.phase).toBe("setup")
+			expect(result.value.board).not.toBeNull()
+			expect(result.value.setupPendingIntersection).toBeNull()
+		}
+	})
+})
+
+function twoPlayerGame(): GameState {
+	const base = createInitialGameState("room1", "Test", "p1", "P1", roomSettingsSchema.parse({}))
+	const withP2 = {
+		...base,
+		players: [
+			...base.players.map((p) => ({ ...p, ready: true })),
+			{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },
+		],
+	}
+	const started = applyAction(withP2, { type: "start_game" }, "p1")
+	if (!Result.isOk(started)) throw started.error
+	return started.value
+}
+
+function setupOrder(state: GameState): number[] {
+	const n = state.players.length
+	const round1 =
+		state.setupTurnOrder.length === n
+			? state.setupTurnOrder
+			: Array.from({ length: n }, (_, i) => i)
+	return state.setupRound === 1 ? round1 : [...round1].reverse()
+}
+
+function currentPlayerId(state: GameState): string {
+	const idx = setupOrder(state)[state.setupStep]
+	return state.playerStates[idx!]!.userId
+}
+
+function finishSettlementAndRoad(state: GameState): GameState {
+	let s = state
+	if (s.setupPendingIntersection !== null) {
+		const edges = INTERSECTION_EDGES[s.setupPendingIntersection] ?? []
+		for (const edgeId of edges) {
+			const res = tryPlaceRoad(s, edgeId)
+			if (Result.isOk(res)) return res.value
+		}
+		throw new Error("could not place road")
+	}
+	for (let i = 0; i < 58; i++) {
+		const res = tryPlaceSettlement(s, i)
+		if (Result.isOk(res)) {
+			s = res.value
+			break
+		}
+	}
+	const edges = INTERSECTION_EDGES[s.setupPendingIntersection!] ?? []
+	for (const edgeId of edges) {
+		const res = tryPlaceRoad(s, edgeId)
+		if (Result.isOk(res)) return res.value
+	}
+	throw new Error("could not finish placement")
+}
+
+function tryPlaceSettlement(state: GameState, intersectionId: number) {
+	const pid = currentPlayerId(state)
+	return applyAction(state, { type: "setup_place_settlement", intersectionId }, pid)
+}
+
+function tryPlaceRoad(state: GameState, edgeId: number) {
+	const pid = currentPlayerId(state)
+	return applyAction(state, { type: "setup_place_road", edgeId }, pid)
+}
+
+function completeSetup(state: GameState): GameState {
+	let s = state
+	const maxSteps = state.players.length * 4
+	for (let step = 0; step < maxSteps && s.phase === "setup"; step++) {
+		if (s.setupPendingIntersection !== null) {
+			const edges = INTERSECTION_EDGES[s.setupPendingIntersection] ?? []
+			let placed = false
+			for (const edgeId of edges) {
+				const res = tryPlaceRoad(s, edgeId)
+				if (Result.isOk(res)) {
+					s = res.value
+					placed = true
+					break
+				}
+			}
+			if (!placed) throw new Error("could not place road")
+			continue
+		}
+		let placed = false
+		for (let i = 0; i < 58; i++) {
+			const res = tryPlaceSettlement(s, i)
+			if (Result.isOk(res)) {
+				s = res.value
+				placed = true
+				break
+			}
+		}
+		if (!placed) throw new Error("could not place settlement at step " + step)
+	}
+	return s
+}
+
+describe("setup placement", () => {
+	it("places settlement and road in separate steps", () => {
+		let state = twoPlayerGame()
+		const res = tryPlaceSettlement(state, 0)
+		expect(Result.isOk(res)).toBe(true)
+		if (!Result.isOk(res)) return
+		state = res.value
+		expect(state.buildings).toHaveLength(1)
+		expect(state.roads).toHaveLength(0)
+		expect(state.setupPendingIntersection).toBe(0)
+
+		const edge = INTERSECTION_EDGES[0]![0]!
+		const roadRes = tryPlaceRoad(state, edge)
+		expect(Result.isOk(roadRes)).toBe(true)
+		if (!Result.isOk(roadRes)) return
+		expect(roadRes.value.roads).toHaveLength(1)
+		expect(roadRes.value.setupPendingIntersection).toBeNull()
+		expect(roadRes.value.setupStep).toBe(1)
+	})
+
+	it("completes full setup into playing phase", () => {
+		const state = completeSetup(twoPlayerGame())
+		expect(state.phase).toBe("playing")
+		expect(state.buildings.length).toBe(4)
+		expect(state.roads.length).toBe(4)
+	})
+
+	it("randomizes setup turn order at game start", () => {
+		const state = twoPlayerGame()
+		expect(state.setupTurnOrder).toHaveLength(2)
+		expect(new Set(state.setupTurnOrder).size).toBe(2)
+	})
+
+	it("round 2 starts with the last player from round 1", () => {
+		let state = twoPlayerGame()
+		const order = state.setupTurnOrder
+		const lastInRound1 = order[order.length - 1]!
+
+		state = finishSettlementAndRoad(state)
+		expect(state.setupStep).toBe(1)
+
+		state = finishSettlementAndRoad(state)
+		expect(state.setupRound).toBe(2)
+		expect(state.setupStep).toBe(0)
+		expect(state.currentPlayerIndex).toBe(lastInRound1)
+		expect(state.playerStates[state.currentPlayerIndex]?.userId).toBe(
+			currentPlayerId(state),
+		)
+	})
+
+	it("first player in round 1 starts the main game", () => {
+		const state = completeSetup(twoPlayerGame())
+		expect(state.currentPlayerIndex).toBe(state.setupTurnOrder[0])
+	})
+})
+
+describe("dice production", () => {
+	it("only grants resources to players with buildings on matching hexes", () => {
+		const board = generateBoard("standard_spiral", 42)
+		if (!Result.isOk(board)) throw board.error
+
+		const state: GameState = {
+			...twoPlayerGame(),
+			phase: "playing",
+			setupRound: null,
+			setupStep: 0,
+			setupPendingIntersection: null,
+			board: board.value,
+			buildings: [{ intersectionId: 10, playerId: "p1", kind: "settlement" }],
+			roads: [],
+			playerStates: initPlayerStates({
+				...twoPlayerGame(),
+				players: [
+					{ userId: "p1", displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
+					{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },
+				],
+			}),
+			currentPlayerIndex: 0,
+			hasRolled: false,
+		}
+
+		const hexes = state.board!.hexes
+		let targetTotal: number | null = null
+		for (let hexId = 0; hexId < hexes.length; hexId++) {
+			const producers = getPlayersOnHex(state, hexId)
+			if (producers.some((g) => g.playerId === "p1") && !producers.some((g) => g.playerId === "p2")) {
+				targetTotal = hexes[hexId]!.number
+				break
+			}
+		}
+		expect(targetTotal).not.toBeNull()
+
+		let rolled: GameState | null = null
+		for (let i = 0; i < 500; i++) {
+			const res = applyAction({ ...state, hasRolled: false, lastDice: null }, { type: "roll_dice" }, "p1")
+			if (!Result.isOk(res)) continue
+			const total = res.value.lastDice![0] + res.value.lastDice![1]
+			if (total === 7 || total !== targetTotal) continue
+			rolled = res.value
+			break
+		}
+		expect(rolled).not.toBeNull()
+
+		const p1 = rolled!.playerStates.find((p) => p.userId === "p1")!
+		const p2 = rolled!.playerStates.find((p) => p.userId === "p2")!
+		expect(Object.values(p1.hand).reduce((a, b) => a + b, 0)).toBeGreaterThan(0)
+		expect(Object.values(p2.hand).reduce((a, b) => a + b, 0)).toBe(0)
+	})
+})

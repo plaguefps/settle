@@ -1,0 +1,179 @@
+import { z } from "zod"
+import { BOARD_MODES, DEV_CARD_TYPES, GAME_PHASES, RESOURCES, TERRAINS } from "../types"
+
+export const messageEnvelopeSchema = z.object({
+	v: z.literal(1),
+	type: z.enum(["action", "event", "error"]),
+	name: z.string(),
+	payload: z.unknown(),
+	requestId: z.string().optional(),
+})
+
+export type MessageEnvelope = z.infer<typeof messageEnvelopeSchema>
+
+export const roomSettingsSchema = z.object({
+	boardMode: z.enum(BOARD_MODES).default("standard_spiral"),
+	victoryPoints: z.number().int().min(8).max(14).default(10),
+	turnTimerSeconds: z.number().int().min(0).max(300).default(0),
+})
+
+export type RoomSettings = z.infer<typeof roomSettingsSchema>
+
+export const lobbyPlayerSchema = z.object({
+	userId: z.string(),
+	displayName: z.string(),
+	isHost: z.boolean(),
+	ready: z.boolean(),
+	color: z.string(),
+})
+
+export const publicRoomSchema = z.object({
+	roomId: z.string(),
+	name: z.string(),
+	hostName: z.string(),
+	playerCount: z.number(),
+	maxPlayers: z.number(),
+	settings: roomSettingsSchema,
+})
+
+export type PublicRoom = z.infer<typeof publicRoomSchema>
+
+export const boardSnapshotSchema = z.object({
+	hexes: z.array(
+		z.object({
+			terrain: z.enum(TERRAINS),
+			number: z.number().nullable(),
+		}),
+	),
+	ports: z.array(
+		z.object({
+			type: z.enum(["generic_3", "special_2"]),
+			resource: z.enum(RESOURCES).nullable(),
+			intersectionId: z.number(),
+		}),
+	),
+	robberHexId: z.number(),
+})
+
+export type BoardSnapshot = z.infer<typeof boardSnapshotSchema>
+
+export const buildingSchema = z.object({
+	playerId: z.string(),
+	kind: z.enum(["settlement", "city"]),
+})
+
+export const gameActionSchema = z.discriminatedUnion("type", [
+	z.object({ type: z.literal("toggle_ready") }),
+	z.object({ type: z.literal("set_visibility"), public: z.boolean() }),
+	z.object({ type: z.literal("update_settings"), settings: roomSettingsSchema.partial() }),
+	z.object({ type: z.literal("invite_friend"), friendId: z.string() }),
+	z.object({ type: z.literal("kick_player"), playerId: z.string() }),
+	z.object({ type: z.literal("start_game") }),
+	z.object({ type: z.literal("setup_place_settlement"), intersectionId: z.number() }),
+	z.object({ type: z.literal("setup_place_road"), edgeId: z.number() }),
+	z.object({ type: z.literal("roll_dice") }),
+	z.object({ type: z.literal("end_turn") }),
+	z.object({ type: z.literal("build_road"), edgeId: z.number() }),
+	z.object({ type: z.literal("build_settlement"), intersectionId: z.number() }),
+	z.object({ type: z.literal("build_city"), intersectionId: z.number() }),
+	z.object({ type: z.literal("buy_dev_card") }),
+	z.object({ type: z.literal("play_knight"), hexId: z.number(), stealFrom: z.string().optional() }),
+	z.object({ type: z.literal("play_road_building"), edges: z.tuple([z.number(), z.number()]) }),
+	z.object({
+		type: z.literal("play_year_of_plenty"),
+		resources: z.tuple([z.enum(RESOURCES), z.enum(RESOURCES)]),
+	}),
+	z.object({ type: z.literal("play_monopoly"), resource: z.enum(RESOURCES) }),
+	z.object({ type: z.literal("move_robber"), hexId: z.number(), stealFrom: z.string().optional() }),
+	z.object({ type: z.literal("discard"), cards: z.record(z.enum(RESOURCES), z.number()) }),
+	z.object({
+		type: z.literal("bank_trade"),
+		give: z.record(z.enum(RESOURCES), z.number()),
+		receive: z.record(z.enum(RESOURCES), z.number()),
+	}),
+	z.object({
+		type: z.literal("offer_trade"),
+		offer: z.record(z.enum(RESOURCES), z.number()),
+		request: z.record(z.enum(RESOURCES), z.number()),
+		targetId: z.string().optional(),
+	}),
+	z.object({ type: z.literal("accept_trade"), offerId: z.string() }),
+	z.object({ type: z.literal("reject_trade"), offerId: z.string() }),
+	z.object({ type: z.literal("cancel_trade"), offerId: z.string() }),
+	z.object({ type: z.literal("heartbeat") }),
+	z.object({ type: z.literal("reconnect"), token: z.string() }),
+])
+
+export type GameAction = z.infer<typeof gameActionSchema>
+
+export const playerPrivateStateSchema = z.object({
+	hand: z.record(z.enum(RESOURCES), z.number()),
+	devCards: z.array(z.object({ id: z.string(), type: z.enum(DEV_CARD_TYPES), playable: z.boolean() })),
+})
+
+export const playerPublicStateSchema = z.object({
+	userId: z.string(),
+	displayName: z.string(),
+	color: z.string(),
+	resourceCount: z.number(),
+	devCardCount: z.number(),
+	victoryPoints: z.number(),
+	knightsPlayed: z.number(),
+	longestRoad: z.number(),
+})
+
+export const gamePublicStateSchema = z.object({
+	phase: z.enum(GAME_PHASES),
+	roomId: z.string(),
+	name: z.string(),
+	hostId: z.string(),
+	isPublic: z.boolean(),
+	settings: roomSettingsSchema,
+	players: z.array(lobbyPlayerSchema),
+	board: boardSnapshotSchema.nullable(),
+	roads: z.array(z.object({ edgeId: z.number(), playerId: z.string() })),
+	buildings: z.array(
+		z.object({ intersectionId: z.number(), playerId: z.string(), kind: z.enum(["settlement", "city"]) }),
+	),
+	currentPlayerId: z.string().nullable(),
+	setupRound: z.number().nullable(),
+	setupStep: z.number().nullable(),
+	setupTurnOrder: z.array(z.number()).optional(),
+	setupPendingIntersection: z.number().nullable(),
+	lastDice: z.tuple([z.number(), z.number()]).nullable(),
+	longestRoadPlayerId: z.string().nullable(),
+	largestArmyPlayerId: z.string().nullable(),
+	winnerId: z.string().nullable(),
+	pendingDiscard: z.array(z.string()),
+	activeTradeOffers: z.array(
+		z.object({
+			id: z.string(),
+			fromId: z.string(),
+			toId: z.string().nullable(),
+			offer: z.record(z.enum(RESOURCES), z.number()),
+			request: z.record(z.enum(RESOURCES), z.number()),
+		}),
+	),
+	playerStates: z.array(playerPublicStateSchema),
+})
+
+export type GamePublicState = z.infer<typeof gamePublicStateSchema>
+
+export function createEnvelope(
+	type: MessageEnvelope["type"],
+	name: string,
+	payload: unknown,
+	requestId?: string,
+): MessageEnvelope {
+	return { v: 1, type, name, payload, requestId }
+}
+
+export function parseMessage(data: string): MessageEnvelope | null {
+	try {
+		const parsed = JSON.parse(data)
+		const result = messageEnvelopeSchema.safeParse(parsed)
+		return result.success ? result.data : null
+	} catch {
+		return null
+	}
+}

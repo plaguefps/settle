@@ -1,0 +1,273 @@
+import { DurableObject } from "cloudflare:workers"
+import type { GamePublicState } from "@/game/protocol/messages"
+import { roomSettingsSchema } from "@/game/protocol/messages"
+import { applyAction, createInitialGameState, PLAYER_COLORS } from "@/game/state/apply-action"
+import type { GameState } from "@/game/state/types"
+import { toPlayerPrivateState, toPublicState } from "@/game/state/types"
+import { gameActionSchema } from "@/game/protocol/messages"
+import { createEnvelope, parseMessage } from "@/game/protocol/messages"
+import { toWireError } from "@/errors/serialize"
+import { Result } from "better-result"
+import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
+import { MAX_PLAYERS } from "@/game/types"
+
+type Env = {
+	GAME_ROOM: DurableObjectNamespace
+	LOBBY_REGISTRY: DurableObjectNamespace
+	USER_SESSION: DurableObjectNamespace
+}
+
+type SessionAttachment = {
+	userId: string
+	displayName: string
+	reconnectToken: string
+}
+
+const RATE_LIMIT_MS = 100
+
+export class GameRoomDO extends DurableObject<Env> {
+	private state: GameState | null = null
+	private lastActionAt = new Map<string, number>()
+
+	override async fetch(request: Request): Promise<Response> {
+		if (!this.state) {
+			await this.load()
+		}
+
+		const url = new URL(request.url)
+
+		if (url.pathname === "/init" && request.method === "POST") {
+			const body = (await request.json()) as {
+				roomId: string
+				name: string
+				hostId: string
+				hostName: string
+			}
+			this.state = createInitialGameState(
+				body.roomId,
+				body.name,
+				body.hostId,
+				body.hostName,
+				roomSettingsSchema.parse({}),
+			)
+			await this.persist()
+			return Response.json({ ok: true })
+		}
+
+		if (url.pathname === "/join" && request.method === "POST") {
+			const body = (await request.json()) as { userId: string; displayName: string }
+			const result = this.joinRoom(body.userId, body.displayName)
+			if (Result.isError(result)) {
+				return Response.json({ error: toWireError(result.error) }, { status: 400 })
+			}
+			await this.persist()
+			return Response.json({ ok: true })
+		}
+
+		if (url.pathname === "/snapshot") {
+			if (!this.state) return Response.json({ error: "Room not found" }, { status: 404 })
+			return Response.json(toPublicState(this.state))
+		}
+
+		if (request.headers.get("Upgrade") !== "websocket") {
+			return new Response("Expected WebSocket", { status: 426 })
+		}
+
+		if (!this.state) {
+			return new Response("Room not found", { status: 404 })
+		}
+
+		const userId = url.searchParams.get("userId") ?? ""
+		const displayName = url.searchParams.get("displayName") ?? "Player"
+		const reconnectToken = url.searchParams.get("token") ?? crypto.randomUUID()
+
+		if (!this.state.players.some((p) => p.userId === userId)) {
+			const joinResult = this.joinRoom(userId, displayName)
+			if (Result.isError(joinResult)) {
+				return new Response("Cannot join room", { status: 403 })
+			}
+		}
+
+		const pair = new WebSocketPair()
+		const client = pair[0]!
+		const server = pair[1]!
+		this.ctx.acceptWebSocket(server)
+
+		const attachment: SessionAttachment = { userId, displayName, reconnectToken }
+		server.serializeAttachment(attachment)
+
+		this.broadcastState()
+		this.sendPrivateState(server, userId)
+
+		return new Response(null, { status: 101, webSocket: client })
+	}
+
+	override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+		const attachment = ws.deserializeAttachment() as SessionAttachment
+		const text = typeof message === "string" ? message : new TextDecoder().decode(message)
+		const envelope = parseMessage(text)
+		if (!envelope || envelope.type !== "action") return
+
+		const now = Date.now()
+		const last = this.lastActionAt.get(attachment.userId) ?? 0
+		if (now - last < RATE_LIMIT_MS && envelope.name !== "heartbeat") {
+			this.sendError(ws, { tag: "RateLimitError", message: "Too many actions" }, envelope.requestId)
+			return
+		}
+		this.lastActionAt.set(attachment.userId, now)
+
+		if (envelope.name === "heartbeat") {
+			ws.send(JSON.stringify(createEnvelope("event", "pong", {}, envelope.requestId)))
+			return
+		}
+
+		if (!this.state) return
+
+		if (envelope.name === "invite_friend") {
+			const payload = envelope.payload as { friendId?: string }
+			if (payload.friendId && this.env.USER_SESSION) {
+				const friendDoId = this.env.USER_SESSION.idFromName(payload.friendId)
+				const stub = this.env.USER_SESSION.get(friendDoId)
+				await stub.fetch(
+					new Request("https://internal/notify", {
+						method: "POST",
+						body: JSON.stringify({
+							type: "room_invite",
+							payload: {
+								fromUserId: attachment.userId,
+								roomId: this.state?.roomId,
+								roomName: this.state?.name,
+							},
+						}),
+					}),
+				)
+			}
+			return
+		}
+
+		const parsed = gameActionSchema.safeParse({ type: envelope.name, ...((envelope.payload as object) ?? {}) })
+		if (!parsed.success) {
+			this.sendError(ws, { tag: "InvalidActionError", reason: "Invalid payload", action: envelope.name, phase: this.state.phase }, envelope.requestId)
+			return
+		}
+
+		const result = applyAction(this.state, parsed.data, attachment.userId)
+		if (Result.isError(result)) {
+			this.sendError(ws, toWireError(result.error), envelope.requestId)
+			return
+		}
+
+		this.state = result.value
+		await this.persist()
+		await this.syncRegistry()
+		this.broadcastState()
+		this.broadcastPrivateStates()
+
+		ws.send(JSON.stringify(createEnvelope("event", "ack", { action: envelope.name }, envelope.requestId)))
+	}
+
+	override async webSocketClose(_ws: WebSocket): Promise<void> {
+		// Keep lobby seats on transient disconnects; use leave_room / kick_player to remove players.
+	}
+
+	private joinRoom(userId: string, displayName: string): Result<void, RoomFullError | RoomNotFoundError> {
+		if (!this.state) {
+			return Result.err(new RoomNotFoundError({ roomId: "unknown" }))
+		}
+		if (this.state.players.some((p) => p.userId === userId)) {
+			return Result.ok(undefined)
+		}
+		if (this.state.players.length >= MAX_PLAYERS) {
+			return Result.err(new RoomFullError({ roomId: this.state.roomId, maxPlayers: MAX_PLAYERS }))
+		}
+		if (this.state.phase !== "lobby") {
+			return Result.err(new RoomFullError({ roomId: this.state.roomId, maxPlayers: MAX_PLAYERS }))
+		}
+		const color = PLAYER_COLORS[this.state.players.length] ?? "#888"
+		this.state = {
+			...this.state,
+			players: [...this.state.players, { userId, displayName, isHost: false, ready: false, color }],
+		}
+		return Result.ok(undefined)
+	}
+
+	private broadcastState() {
+		if (!this.state) return
+		const publicState = toPublicState(this.state)
+		const msg = JSON.stringify(createEnvelope("event", "state", publicState))
+		for (const ws of this.ctx.getWebSockets()) {
+			try {
+				ws.send(msg)
+			} catch {
+				/* closed */
+			}
+		}
+	}
+
+	private sendPrivateState(ws: WebSocket, userId: string) {
+		if (!this.state) return
+		const privateState = toPlayerPrivateState(this.state, userId)
+		if (!privateState) return
+		ws.send(JSON.stringify(createEnvelope("event", "private", privateState)))
+	}
+
+	private broadcastPrivateStates() {
+		for (const ws of this.ctx.getWebSockets()) {
+			const attachment = ws.deserializeAttachment() as SessionAttachment | null
+			if (attachment?.userId) {
+				this.sendPrivateState(ws, attachment.userId)
+			}
+		}
+	}
+
+	private sendError(ws: WebSocket, error: Record<string, unknown>, requestId?: string) {
+		ws.send(JSON.stringify(createEnvelope("error", "domain", error, requestId)))
+	}
+
+	private async persist() {
+		if (this.state) {
+			await this.ctx.storage.put("gameState", this.state)
+		}
+	}
+
+	private async load() {
+		this.state = (await this.ctx.storage.get<GameState>("gameState")) ?? null
+	}
+
+	private async syncRegistry() {
+		if (!this.state || !this.env.LOBBY_REGISTRY) return
+		const registryId = this.env.LOBBY_REGISTRY.idFromName("global")
+		const stub = this.env.LOBBY_REGISTRY.get(registryId)
+		if (this.state.isPublic && this.state.phase === "lobby") {
+			await stub.fetch(
+				new Request("https://internal/register", {
+					method: "POST",
+					body: JSON.stringify({
+						roomId: this.state.roomId,
+						name: this.state.name,
+						hostName: this.state.players.find((p) => p.isHost)?.displayName ?? "",
+						playerCount: this.state.players.length,
+						maxPlayers: MAX_PLAYERS,
+						settings: this.state.settings,
+					}),
+				}),
+			)
+		} else {
+			await stub.fetch(
+				new Request("https://internal/unregister", {
+					method: "POST",
+					body: JSON.stringify({ roomId: this.state.roomId }),
+				}),
+			)
+		}
+	}
+
+	constructor(ctx: DurableObjectState, env: Env) {
+		super(ctx, env)
+		this.ctx.blockConcurrencyWhile(async () => {
+			await this.load()
+		})
+	}
+}
+
+export type { GamePublicState }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { hexDrawDimensions } from "@/components/game/icons/hex-path"
 import { TERRAIN_HEX_SVGS } from "@/components/game/icons/terrain-hex-svgs"
 import { ROBBER_ICON_SVG } from "@/components/game/icons/robber-icon"
+import { cityIconSvg, settlementIconSvg } from "@/components/game/icons/piece-icon-svgs"
 import { NUMBER_PIPS } from "@/lib/game-theme"
 import { svgStringToImage } from "@/lib/svg-to-image"
 import type { BoardSnapshot, GamePublicState } from "@/game/protocol/messages"
@@ -18,6 +19,15 @@ import {
 
 const HEX_PICK_RADIUS = 42
 const HEX_IMG_HEIGHT = 100
+const SETTLEMENT_ICON_SIZE = 24
+const CITY_ICON_SIZE = 28
+/** Matches RoadIcon stroke width in its 24×24 viewBox. */
+const ROAD_STROKE_WIDTH = 5
+
+type PieceImages = {
+	settlement: HTMLImageElement
+	city: HTMLImageElement
+}
 
 type BoardCanvasProps = {
 	board: BoardSnapshot | null
@@ -45,6 +55,7 @@ export function BoardCanvas({
 	const canvasRef = useRef<HTMLCanvasElement>(null)
 	const terrainImagesRef = useRef<Map<Terrain, HTMLImageElement>>(new Map())
 	const robberImageRef = useRef<HTMLImageElement | null>(null)
+	const pieceImagesRef = useRef<Map<string, PieceImages>>(new Map())
 	const [assetsReady, setAssetsReady] = useState(0)
 	const hexSize = 50
 
@@ -68,6 +79,34 @@ export function BoardCanvas({
 			cancelled = true
 		}
 	}, [])
+
+	useEffect(() => {
+		if (!gameState) return
+		let cancelled = false
+		const colors = [...new Set(gameState.players.map((p) => p.color))]
+		const missing = colors.filter((c) => !pieceImagesRef.current.has(c))
+		if (missing.length === 0) return
+
+		Promise.all(
+			missing.map(async (color) => {
+				const [settlement, city] = await Promise.all([
+					svgStringToImage(settlementIconSvg(color), SETTLEMENT_ICON_SIZE, SETTLEMENT_ICON_SIZE),
+					svgStringToImage(cityIconSvg(color), CITY_ICON_SIZE, CITY_ICON_SIZE),
+				])
+				return { color, settlement, city }
+			}),
+		).then((loaded) => {
+			if (cancelled) return
+			for (const { color, settlement, city } of loaded) {
+				pieceImagesRef.current.set(color, { settlement, city })
+			}
+			setAssetsReady((n) => n + 1)
+		})
+
+		return () => {
+			cancelled = true
+		}
+	}, [gameState?.players])
 
 	useEffect(() => {
 		const canvas = canvasRef.current
@@ -130,35 +169,21 @@ export function BoardCanvas({
 
 		if (gameState) {
 			for (const road of gameState.roads) {
-				drawEdge(
-					ctx,
-					road.edgeId,
-					offsetX,
-					offsetY,
-					gameState.players.find((p) => p.userId === road.playerId)?.color ?? "#fff",
-					positions,
-				)
+				const color = gameState.players.find((p) => p.userId === road.playerId)?.color ?? "#fff"
+				drawEdge(ctx, road.edgeId, offsetX, offsetY, color, positions)
 			}
 			for (const building of gameState.buildings) {
 				const pos = positions[building.intersectionId]
 				if (!pos) continue
 				const color = gameState.players.find((p) => p.userId === building.playerId)?.color ?? "#fff"
+				const pieces = pieceImagesRef.current.get(color)
+				if (!pieces) continue
 				const px = pos.x + offsetX
 				const py = pos.y + offsetY
-				ctx.fillStyle = color
-				ctx.strokeStyle = "#222"
-				ctx.lineWidth = 1
 				if (building.kind === "settlement") {
-					ctx.beginPath()
-					ctx.moveTo(px, py - 10)
-					ctx.lineTo(px - 8, py + 6)
-					ctx.lineTo(px + 8, py + 6)
-					ctx.closePath()
-					ctx.fill()
-					ctx.stroke()
+					drawCenteredIcon(ctx, pieces.settlement, px, py, SETTLEMENT_ICON_SIZE)
 				} else {
-					ctx.fillRect(px - 9, py - 10, 18, 16)
-					ctx.strokeRect(px - 9, py - 10, 18, 16)
+					drawCenteredIcon(ctx, pieces.city, px, py, CITY_ICON_SIZE)
 				}
 			}
 		}
@@ -352,6 +377,17 @@ function drawHex(ctx: CanvasRenderingContext2D, x: number, y: number, size: numb
 	ctx.fill()
 }
 
+function drawCenteredIcon(
+	ctx: CanvasRenderingContext2D,
+	img: HTMLImageElement,
+	cx: number,
+	cy: number,
+	size: number,
+) {
+	const half = size / 2
+	ctx.drawImage(img, cx - half, cy - half, size, size)
+}
+
 function drawEdge(
 	ctx: CanvasRenderingContext2D,
 	edgeId: number,
@@ -368,7 +404,7 @@ function drawEdge(
 	const pb = positions[b]
 	if (!pa || !pb) return
 	ctx.strokeStyle = color
-	ctx.lineWidth = highlight ? 4 : 5
+	ctx.lineWidth = highlight ? 4 : ROAD_STROKE_WIDTH
 	ctx.lineCap = "round"
 	ctx.beginPath()
 	ctx.moveTo(pa.x + offsetX, pa.y + offsetY)

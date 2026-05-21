@@ -263,12 +263,18 @@ function handleSetupPlaceSettlement(
 		)
 	}
 
-	return Result.ok({
+	let next: GameState = {
 		...state,
 		buildings: [...state.buildings, { intersectionId, playerId, kind: "settlement" as const }],
 		setupPendingIntersection: intersectionId,
 		currentPlayerIndex: turn.value.currentIdx,
-	})
+	}
+
+	if (state.setupRound === 2) {
+		next = dealStartingResources(next, playerId, intersectionId)
+	}
+
+	return Result.ok(next)
 }
 
 function handleSetupPlaceRoad(
@@ -316,7 +322,6 @@ function handleSetupPlaceRoad(
 			nextRound = 2
 			nextStep = 0
 		} else {
-			next = dealStartingResources(next, playerId, intersectionId)
 			if (nextStep + 1 >= n) {
 				const firstPlayer = next.setupTurnOrder[0] ?? 0
 				return Result.ok({

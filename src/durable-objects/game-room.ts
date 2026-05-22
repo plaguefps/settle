@@ -204,9 +204,11 @@ export class GameRoomDO extends DurableObject<Env> {
 
 	private broadcastState() {
 		if (!this.state) return
-		const publicState = toPublicState(this.state)
-		const msg = JSON.stringify(createEnvelope("event", "state", publicState))
 		for (const ws of this.ctx.getWebSockets()) {
+			const attachment = ws.deserializeAttachment() as SessionAttachment | null
+			const viewerUserId = attachment?.userId
+			const publicState = toPublicState(this.state, viewerUserId)
+			const msg = JSON.stringify(createEnvelope("event", "state", publicState))
 			Result.try(() => ws.send(msg))
 		}
 	}

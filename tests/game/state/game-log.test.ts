@@ -1,0 +1,29 @@
+import type { GameLogEntry } from "@/game/protocol/messages"
+import { describe, expect, it } from "vitest"
+import { redactActionLogForViewer } from "@/game/state/game-log"
+
+describe("redactActionLogForViewer", () => {
+	const stoleEntry: GameLogEntry = {
+		kind: "stole",
+		thiefId: "p1",
+		victimId: "p2",
+		resource: "lumber",
+	}
+
+	it("shows resource to thief and victim", () => {
+		expect(redactActionLogForViewer([stoleEntry], "p1")).toEqual([stoleEntry])
+		expect(redactActionLogForViewer([stoleEntry], "p2")).toEqual([stoleEntry])
+	})
+
+	it("hides resource from other players", () => {
+		expect(redactActionLogForViewer([stoleEntry], "p3")).toEqual([
+			{ kind: "stole", thiefId: "p1", victimId: "p2" },
+		])
+	})
+
+	it("hides resource when viewer is unknown", () => {
+		expect(redactActionLogForViewer([stoleEntry], null)).toEqual([
+			{ kind: "stole", thiefId: "p1", victimId: "p2" },
+		])
+	})
+})

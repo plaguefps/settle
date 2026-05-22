@@ -6,7 +6,8 @@ import { roomSettingsSchema } from "@/game/protocol/messages"
 import { getPlayersOnHex, listPlaceableRoadEdges } from "@/game/rules/validators"
 import { productionForHex } from "@/game/rules/validators"
 import { applyAction, createInitialGameState } from "@/game/state/apply-action"
-import { getCurrentPlayer, initPlayerStates } from "@/game/state/types"
+import { redactActionLogForViewer } from "@/game/state/game-log"
+import { getCurrentPlayer, initPlayerStates, toPublicState } from "@/game/state/types"
 import { INTERSECTION_COUNT, INTERSECTION_EDGES, INTERSECTION_HEXES } from "@/game/topology/hexes"
 import {
 	addResources,
@@ -553,7 +554,51 @@ describe("robber on 7", () => {
 		if (Result.isOk(result)) {
 			expect(result.value.board?.robberHexId).toBe(newHex)
 			expect(result.value.pendingRobberMove).toBe(false)
+			expect(result.value.actionLog).toContainEqual({
+				kind: "moved_robber",
+				userId: current,
+				hexId: newHex,
+			})
 		}
+	})
+
+	it("logs steal with resource visible only to thief and victim", () => {
+		let state = playingWithSevenRoll(completeSetup(twoPlayerGame()))
+		const thief = getCurrentPlayer(state)!.userId
+		const victim = state.players.find(p => p.userId !== thief)!.userId
+		const newHex = state.board!.robberHexId === 0 ? 1 : 0
+		state = {
+			...state,
+			playerStates: state.playerStates.map(p =>
+				p.userId === victim ? { ...p, hand: { ...emptyHand(), lumber: 3 } } : p,
+			),
+		}
+		const result = applyAction(
+			state,
+			{ type: "move_robber", hexId: newHex, stealFrom: victim },
+			thief,
+		)
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) return
+
+		const stole = result.value.actionLog.find(e => e.kind === "stole")
+		expect(stole?.kind).toBe("stole")
+		if (stole?.kind !== "stole") return
+		expect(stole.thiefId).toBe(thief)
+		expect(stole.victimId).toBe(victim)
+		expect(stole.resource).toBeDefined()
+
+		const thiefView = toPublicState(result.value, thief).actionLog.find(e => e.kind === "stole")
+		const victimView = toPublicState(result.value, victim).actionLog.find(e => e.kind === "stole")
+		expect(thiefView?.kind).toBe("stole")
+		expect(victimView?.kind).toBe("stole")
+		if (thiefView?.kind === "stole") expect(thiefView.resource).toBe(stole.resource)
+		if (victimView?.kind === "stole") expect(victimView.resource).toBe(stole.resource)
+
+		const redacted = redactActionLogForViewer(result.value.actionLog, "spectator")
+		const hidden = redacted.find(e => e.kind === "stole")
+		expect(hidden?.kind).toBe("stole")
+		if (hidden?.kind === "stole") expect(hidden.resource).toBeUndefined()
 	})
 
 	it("requires chosen discard count when over 7 cards", () => {
@@ -621,7 +666,16 @@ describe("game log", () => {
 		if (!Result.isOk(rolled)) return
 		expect(rolled.value.actionLog.some(e => e.kind === "rolled")).toBe(true)
 
-		const ended = applyAction(rolled.value, { type: "end_turn" }, current)
+		let afterRoll = rolled.value
+		if (afterRoll.pendingRobberMove && afterRoll.board) {
+			const newHex = afterRoll.board.robberHexId === 0 ? 1 : 0
+			const moved = applyAction(afterRoll, { type: "move_robber", hexId: newHex }, current)
+			expect(Result.isOk(moved)).toBe(true)
+			if (!Result.isOk(moved)) return
+			afterRoll = moved.value
+		}
+
+		const ended = applyAction(afterRoll, { type: "end_turn" }, current)
 		expect(Result.isOk(ended)).toBe(true)
 		if (!Result.isOk(ended)) return
 		const separators = ended.value.actionLog.filter(e => e.kind === "turn_separator")

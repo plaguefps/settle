@@ -1,6 +1,14 @@
 import type { GameLogEntry, GamePublicState } from "@/game/protocol/messages"
 import { useEffect, useRef, type ReactNode } from "react"
-import { CityIcon, DiceIcon, ResourceIcon, RoadIcon, SettlementIcon } from "@/components/game/icons"
+import {
+	CityIcon,
+	DiceIcon,
+	MysteryCardIcon,
+	ResourceIcon,
+	RoadIcon,
+	RobberIcon,
+	SettlementIcon,
+} from "@/components/game/icons"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
@@ -79,10 +87,32 @@ function LogEntryContent({
 					<PlayerName state={state} userId={entry.userId} /> built a {capitalize(entry.piece)}
 				</>
 			)
-		case "rolled":
+		case "rolled": {
+			const total = entry.dice[0] + entry.dice[1]
+			const label = total === 7 ? "Robber" : String(total)
 			return (
 				<>
-					<PlayerName state={state} userId={entry.userId} /> rolled {entry.dice[0] + entry.dice[1]}
+					<PlayerName state={state} userId={entry.userId} /> rolled {label}
+				</>
+			)
+		}
+		case "moved_robber":
+			return (
+				<>
+					<PlayerName state={state} userId={entry.userId} /> moved the Robber to{" "}
+					{formatHexLabel(state, entry.hexId)}
+				</>
+			)
+		case "stole":
+			return (
+				<>
+					<PlayerName state={state} userId={entry.thiefId} /> stole{" "}
+					{entry.resource ? (
+						<ResourceIcon resource={entry.resource} size={20} />
+					) : (
+						<MysteryCardIcon size={20} />
+					)}{" "}
+					from <PlayerName state={state} userId={entry.victimId} />
 				</>
 			)
 		case "got_resources":
@@ -104,6 +134,14 @@ function LogEntryContent({
 
 function capitalize(s: string): string {
 	return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+function formatHexLabel(state: GamePublicState, hexId: number): string {
+	const hex = state.board?.hexes[hexId]
+	if (!hex) return `hex ${hexId}`
+	const terrain = capitalize(hex.terrain)
+	if (hex.number === null) return terrain
+	return `${terrain} ${hex.number}`
 }
 
 export function GameLog({ state }: GameLogProps) {
@@ -138,7 +176,11 @@ export function GameLog({ state }: GameLogProps) {
 
 							const piece = logPiece(entry)
 							const color = "userId" in entry ? playerColor(state, entry.userId) : undefined
-							const showDice = entry.kind === "rolled"
+							const diceTotal = entry.kind === "rolled" ? entry.dice[0] + entry.dice[1] : undefined
+							const showDice = entry.kind === "rolled" && diceTotal !== 7
+							const showRobber = entry.kind === "rolled" && diceTotal === 7
+							const showRobberMove = entry.kind === "moved_robber"
+							const showStole = entry.kind === "stole"
 
 							return (
 								<li key={`log-${index}`} className="flex items-start gap-2">
@@ -147,9 +189,23 @@ export function GameLog({ state }: GameLogProps) {
 											<LogPieceIcon piece={piece} color={color} />
 										</span>
 									)}
+									{(showRobber || showRobberMove) && (
+										<span className="mt-0.5 shrink-0 text-muted-foreground">
+											<RobberIcon size={18} />
+										</span>
+									)}
 									{showDice && (
 										<span className="mt-0.5 shrink-0 text-muted-foreground">
 											<DiceIcon size={18} />
+										</span>
+									)}
+									{showStole && (
+										<span className="mt-0.5 shrink-0 text-muted-foreground">
+											{entry.resource ? (
+												<ResourceIcon resource={entry.resource} size={18} />
+											) : (
+												<MysteryCardIcon size={18} />
+											)}
 										</span>
 									)}
 									<span className="leading-snug text-foreground/90">

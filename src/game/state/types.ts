@@ -10,6 +10,7 @@ import type {
 } from "../types"
 import { EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "../topology/hexes"
 import { emptyHand, initialProductionStock } from "../types"
+import { redactActionLogForViewer } from "./game-log"
 
 export type DevCard = {
 	id: string
@@ -163,7 +164,7 @@ export function resourceCount(hand: ResourceHand): number {
 	return Object.values(hand).reduce((a, b) => a + b, 0)
 }
 
-export function toPublicState(state: GameState): GamePublicState {
+export function toPublicState(state: GameState, viewerUserId?: string | null): GamePublicState {
 	return {
 		phase: state.phase,
 		roomId: state.roomId,
@@ -204,7 +205,7 @@ export function toPublicState(state: GameState): GamePublicState {
 			longestRoad: computeRoadLength(state, p.userId),
 		})),
 		devCardsRemaining: state.devDeck.length,
-		actionLog: state.actionLog,
+		actionLog: redactActionLogForViewer(state.actionLog, viewerUserId),
 	}
 }
 

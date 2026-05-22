@@ -234,6 +234,10 @@ export const gameLogEntrySchema = z.discriminatedUnion("kind", [
 		victimId: z.string(),
 		resource: z.enum(RESOURCES).optional(),
 	}),
+	z.object({
+		kind: z.literal("bought_dev_card"),
+		userId: z.string(),
+	}),
 ])
 
 export type GameLogEntry = z.infer<typeof gameLogEntrySchema>

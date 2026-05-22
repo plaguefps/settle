@@ -1,4 +1,4 @@
-import type { GameAction, GamePublicState } from "@/game/protocol/messages"
+import type { GameAction, GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
 import { useState } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { BUILD_COSTS, hasResources, type Piece, type ResourceHand } from "@/game/types"
@@ -6,10 +6,7 @@ import { ActionBar } from "../action-bar"
 
 type PlayingActionBarProps = {
 	publicState: GamePublicState
-	privateState: {
-		productionStock: { roads: number; settlements: number; cities: number }
-		devCards: { id: string }[]
-	}
+	privateState: Pick<PlayerPrivateState, "productionStock" | "devCards">
 	userId: string
 	canBuild: boolean
 	buildMode: Piece | null
@@ -56,7 +53,7 @@ export function PlayingActionBar({
 			<ActionBar
 				publicState={publicState}
 				hand={hand}
-				devCardCount={privateState.devCards.length}
+				devCards={privateState.devCards}
 				hasRolled={hasRolled}
 				canRoll={isMyTurn && !pendingDiscard && !mustResolveRobber && !hasRolled}
 				canEndTurn={isMyTurn && hasRolled && !pendingDiscard && !mustResolveRobber}

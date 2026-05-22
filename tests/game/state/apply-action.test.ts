@@ -658,6 +658,31 @@ describe("game log", () => {
 		expect(road.value.actionLog.some(e => e.kind === "placed" && e.piece === "road")).toBe(true)
 	})
 
+	it("logs dev card purchase without revealing the card type", () => {
+		let state = completeSetup(twoPlayerGame())
+		const current = getCurrentPlayer(state)!.userId
+		state = {
+			...state,
+			hasRolled: true,
+			devDeck: ["knight"],
+			playerStates: state.playerStates.map(p =>
+				p.userId === current ? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.devCard) } : p,
+			),
+		}
+		const result = applyAction(state, { type: "buy_dev_card" }, current)
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) return
+		expect(result.value.actionLog).toContainEqual({
+			kind: "bought_dev_card",
+			userId: current,
+		})
+		const otherId = state.playerStates.find(p => p.userId !== current)!.userId
+		expect(toPublicState(result.value, otherId).actionLog).toContainEqual({
+			kind: "bought_dev_card",
+			userId: current,
+		})
+	})
+
 	it("logs dice roll and end turn separator", () => {
 		let state = completeSetup(twoPlayerGame())
 		const current = getCurrentPlayer(state)!.userId

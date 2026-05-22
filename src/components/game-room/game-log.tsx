@@ -2,6 +2,7 @@ import type { GameLogEntry, GamePublicState } from "@/game/protocol/messages"
 import { useEffect, useRef, type ReactNode } from "react"
 import {
 	CityIcon,
+	DevCardIcon,
 	DiceIcon,
 	MysteryCardIcon,
 	ResourceIcon,
@@ -182,6 +183,13 @@ function LogEntryContent({
 				<>
 					<PlayerName state={state} userId={entry.userId} /> discarded{" "}
 					<ResourceList resources={entry.resources} />
+				</>
+			)
+		case "bought_dev_card":
+			return (
+				<>
+					<PlayerName state={state} userId={entry.userId} /> purchased a{" "}
+					<DevCardIcon size={PIECE_LOG_ICON_SIZE} className="inline align-middle" />
 				</>
 			)
 	}

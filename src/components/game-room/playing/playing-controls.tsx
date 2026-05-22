@@ -45,22 +45,25 @@ export function PlayingActionBar({
 		if (pendingDiscard) setDiscardSelection(emptyHand())
 	}, [pendingDiscard])
 
-	const cycleDiscardResource = useCallback(
+	const moveToDiscard = useCallback(
 		(resource: Resource) => {
 			setDiscardSelection(prev => {
 				const current = prev[resource] ?? 0
-				const maxInHand = hand[resource]
-				if (current < maxInHand && discardSelectedTotal < discardRequired) {
-					return { ...prev, [resource]: current + 1 }
-				}
-				if (current > 0) {
-					return { ...prev, [resource]: current - 1 }
-				}
-				return prev
+				const inHand = hand[resource]
+				if (current >= inHand || discardSelectedTotal >= discardRequired) return prev
+				return { ...prev, [resource]: current + 1 }
 			})
 		},
 		[hand, discardRequired, discardSelectedTotal],
 	)
+
+	const moveToHand = useCallback((resource: Resource) => {
+		setDiscardSelection(prev => {
+			const current = prev[resource] ?? 0
+			if (current <= 0) return prev
+			return { ...prev, [resource]: current - 1 }
+		})
+	}, [])
 	const mustResolveRobber = publicState.pendingDiscard.length > 0 || publicState.pendingRobberMove
 	const hasRolled = publicState.lastDice !== null
 	const stock = privateState.productionStock
@@ -116,8 +119,10 @@ export function PlayingActionBar({
 					sendAction({ type: "end_turn" })
 				}}
 				onTradeClick={() => setTradeOpen(true)}
-				discardSelection={pendingDiscard ? discardSelection : undefined}
-				onResourceClick={pendingDiscard ? cycleDiscardResource : undefined}
+				discardPile={pendingDiscard ? discardSelection : undefined}
+				onMoveToDiscard={pendingDiscard ? moveToDiscard : undefined}
+				onMoveToHand={pendingDiscard ? moveToHand : undefined}
+				canAddToDiscard={discardSelectedTotal < discardRequired}
 			/>
 
 			<Dialog open={tradeOpen} onOpenChange={setTradeOpen}>

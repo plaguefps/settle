@@ -844,6 +844,7 @@ function handleBuyDevCard(
 	})
 
 	let next: GameState = { ...state, devDeck: rest, playerStates }
+	next = appendLog(next, { kind: "bought_dev_card", userId: playerId })
 	next = checkWinner(next)
 	return Result.ok(next)
 }

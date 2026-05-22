@@ -1,4 +1,4 @@
-import type { GamePublicState } from "@/game/protocol/messages"
+import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
 import type { Piece, ResourceHand } from "@/game/types"
 import { Hourglass } from "lucide-react"
 import {
@@ -17,7 +17,7 @@ import { ResourceBar } from "./resource-bar"
 type ActionBarProps = {
 	publicState: GamePublicState
 	hand: ResourceHand
-	devCardCount?: number
+	devCards?: PlayerPrivateState["devCards"]
 	canBuild: boolean
 	hasRolled: boolean
 	canRoll: boolean
@@ -82,7 +82,7 @@ export function ActionBar(props: ActionBarProps) {
 	const {
 		publicState,
 		hand,
-		devCardCount = 0,
+		devCards = [],
 		canBuild,
 		hasRolled,
 		canRoll,
@@ -115,7 +115,7 @@ export function ActionBar(props: ActionBarProps) {
 	return (
 		<div className="flex shrink-0 items-end gap-3 border-t border-white/10 px-4 py-3">
 			<div className="flex min-h-[3.5rem] min-w-0 flex-1 items-center rounded-lg border border-white/20 bg-card px-3 py-2 shadow-sm">
-				<ResourceBar hand={hand} devCardCount={devCardCount} hideZero />
+				<ResourceBar hand={hand} devCards={devCards} hideZero />
 			</div>
 
 			<div className="flex shrink-0 flex-col items-end gap-2">

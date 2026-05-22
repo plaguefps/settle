@@ -8,6 +8,7 @@ import type {
 	Resource,
 	ResourceHand,
 } from "../types"
+import { initialBankStock } from "../rules/trade"
 import { EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "../topology/hexes"
 import { emptyHand, initialProductionStock } from "../types"
 import { redactActionLogForViewer } from "./game-log"
@@ -45,6 +46,12 @@ export type TradeOffer = {
 	toId: string | null
 	offer: Partial<ResourceHand>
 	request: Partial<ResourceHand>
+	offerAny: boolean
+	requestAny: boolean
+	createdAt: number
+	expiresAt: number
+	declinedBy: string[]
+	parentOfferId?: string
 }
 
 export type GameState = {
@@ -83,6 +90,7 @@ export type GameState = {
 	/** True after a 7 is rolled until the active player moves the robber. */
 	pendingRobberMove: boolean
 	activeTradeOffers: TradeOffer[]
+	bankStock: ResourceHand
 	devDeck: DevCardType[]
 	seed: number
 	actionLog: GameLogEntry[]
@@ -136,6 +144,7 @@ export function createInitialGameState(
 		pendingDiscard: [],
 		pendingRobberMove: false,
 		activeTradeOffers: [],
+		bankStock: initialBankStock(),
 		devDeck: [],
 		seed: Date.now(),
 		actionLog: [],
@@ -193,12 +202,19 @@ export function toPublicState(state: GameState, viewerUserId?: string | null): G
 		winnerId: state.winnerId,
 		pendingDiscard: state.pendingDiscard,
 		pendingRobberMove: state.pendingRobberMove ?? false,
+		bankStock: state.bankStock,
 		activeTradeOffers: state.activeTradeOffers.map(o => ({
 			id: o.id,
 			fromId: o.fromId,
 			toId: o.toId,
 			offer: o.offer as Record<Resource, number>,
 			request: o.request as Record<Resource, number>,
+			offerAny: o.offerAny,
+			requestAny: o.requestAny,
+			createdAt: o.createdAt,
+			expiresAt: o.expiresAt,
+			declinedBy: o.declinedBy,
+			parentOfferId: o.parentOfferId,
 		})),
 		playerStates: state.playerStates.map(p => {
 			const publicVp = computePublicVP(state, p.userId)

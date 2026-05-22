@@ -1,14 +1,11 @@
 import { ResourceIcon } from "@/components/game/icons"
+import { INITIAL_BANK_STOCK_PER_RESOURCE } from "@/game/rules/trade"
 import { RESOURCES, type Resource, type ResourceHand } from "@/game/types"
 
-/** Standard Catan bank supply per resource type (placeholder until tracked in game state). */
-export const PLACEHOLDER_BANK_STOCK: ResourceHand = {
-	lumber: 19,
-	brick: 19,
-	wool: 19,
-	grain: 19,
-	ore: 19,
-}
+/** Default bank supply per resource when state is unavailable. */
+export const PLACEHOLDER_BANK_STOCK: ResourceHand = Object.fromEntries(
+	RESOURCES.map(r => [r, INITIAL_BANK_STOCK_PER_RESOURCE]),
+) as ResourceHand
 
 type BankResourceBarProps = {
 	stock?: ResourceHand

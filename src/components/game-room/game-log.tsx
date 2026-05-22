@@ -192,6 +192,38 @@ function LogEntryContent({
 					<DevCardIcon size={PIECE_LOG_ICON_SIZE} className="inline align-middle" />
 				</>
 			)
+		case "bank_traded":
+			return (
+				<>
+					<PlayerName state={state} userId={entry.userId} /> gave bank{" "}
+					<ResourceList resources={entry.gave} /> and took <ResourceList resources={entry.took} />
+				</>
+			)
+		case "offered_trade":
+			return (
+				<>
+					<PlayerName state={state} userId={entry.userId} /> wants to give{" "}
+					{entry.offerAny ? (
+						<MysteryCardIcon size={PIECE_LOG_ICON_SIZE} />
+					) : (
+						<ResourceList resources={entry.offer} />
+					)}{" "}
+					for{" "}
+					{entry.requestAny ? (
+						<MysteryCardIcon size={PIECE_LOG_ICON_SIZE} />
+					) : (
+						<ResourceList resources={entry.request} />
+					)}
+				</>
+			)
+		case "accepted_trade":
+			return (
+				<>
+					<PlayerName state={state} userId={entry.fromUserId} /> gave{" "}
+					<PlayerName state={state} userId={entry.toUserId} />{" "}
+					<ResourceList resources={entry.gave} /> for <ResourceList resources={entry.took} />
+				</>
+			)
 	}
 }
 

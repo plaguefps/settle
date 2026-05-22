@@ -2,7 +2,7 @@ import type { GamePublicState } from "@/game/protocol/messages"
 import type { GameState } from "@/game/state/types"
 import { Result } from "better-result"
 import { DurableObject } from "cloudflare:workers"
-import { syncTurnAlarm } from "@/durable-objects/sync-turn-alarm"
+import { syncRoomAlarms } from "@/durable-objects/sync-turn-alarm"
 import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
 import { appErrorResponse, toWireError, validationResponse } from "@/errors/serialize"
 import {
@@ -13,6 +13,11 @@ import {
 	parseMessage,
 	roomSettingsSchema,
 } from "@/game/protocol/messages"
+import {
+	initialBankStock,
+	processExpiredTradeOffers,
+	TRADE_OFFER_TIMEOUT_MS,
+} from "@/game/rules/trade"
 import { applyAction, createInitialGameState, PLAYER_COLORS } from "@/game/state/apply-action"
 import { getCurrentPlayer, toPlayerPrivateState, toPublicState } from "@/game/state/types"
 import { autoTurnAction, getTurnTimerDeadline } from "@/game/turn-timer"
@@ -169,9 +174,10 @@ export class GameRoomDO extends DurableObject<Env> {
 			return
 		}
 
-		this.state = result.value
+		this.state = this.ensureStateShape(result.value)
+		await this.processTradeExpiries()
 		await this.persist()
-		await this.syncTurnAlarm()
+		await this.syncRoomAlarms()
 		await this.syncRegistry()
 		this.broadcastState()
 		this.broadcastPrivateStates()
@@ -181,42 +187,76 @@ export class GameRoomDO extends DurableObject<Env> {
 		)
 	}
 
+	override async webSocketClose(_ws: WebSocket): Promise<void> {
+		// Keep lobby seats on transient disconnects; use leave_room / kick_player to remove players.
+	}
+
 	override async alarm(): Promise<void> {
 		if (!this.state) {
 			await this.load()
 		}
 		if (!this.state) return
 
+		const now = Date.now()
 		let changed = false
-		for (let step = 0; step < 4; step++) {
-			const action = autoTurnAction(this.state)
-			const current = getCurrentPlayer(this.state)
-			if (!action || !current) break
 
-			const result = applyAction(this.state, action, current.userId)
-			if (Result.isError(result)) break
-
-			this.state = result.value
+		const tradeBefore = this.state.activeTradeOffers.length
+		this.state = processExpiredTradeOffers(this.state, now)
+		if (this.state.activeTradeOffers.length !== tradeBefore) {
 			changed = true
-
-			const deadline = getTurnTimerDeadline(this.state)
-			if (!deadline || deadline > Date.now()) break
 		}
 
-		if (!changed) {
-			await this.syncTurnAlarm()
-			return
+		const turnDeadline = getTurnTimerDeadline(this.state)
+		if (turnDeadline != null && turnDeadline <= now) {
+			for (let step = 0; step < 4; step++) {
+				const action = autoTurnAction(this.state)
+				const current = getCurrentPlayer(this.state)
+				if (!action || !current) break
+
+				const result = applyAction(this.state, action, current.userId)
+				if (Result.isError(result)) break
+
+				this.state = this.ensureStateShape(result.value)
+				changed = true
+
+				const deadline = getTurnTimerDeadline(this.state)
+				if (!deadline || deadline > Date.now()) break
+			}
 		}
 
-		await this.persist()
-		await this.syncTurnAlarm()
-		await this.syncRegistry()
-		this.broadcastState()
-		this.broadcastPrivateStates()
+		if (changed) {
+			await this.persist()
+			await this.syncRegistry()
+			this.broadcastState()
+			this.broadcastPrivateStates()
+		}
+
+		await this.syncRoomAlarms()
 	}
 
-	override async webSocketClose(_ws: WebSocket): Promise<void> {
-		// Keep lobby seats on transient disconnects; use leave_room / kick_player to remove players.
+	private ensureStateShape(state: GameState): GameState {
+		return {
+			...state,
+			bankStock: state.bankStock ?? initialBankStock(),
+			activeTradeOffers: state.activeTradeOffers.map(o => ({
+				...o,
+				offerAny: o.offerAny ?? false,
+				requestAny: o.requestAny ?? false,
+				createdAt: o.createdAt ?? Date.now(),
+				expiresAt: o.expiresAt ?? Date.now() + TRADE_OFFER_TIMEOUT_MS,
+				declinedBy: o.declinedBy ?? [],
+			})),
+		}
+	}
+
+	private async processTradeExpiries() {
+		if (!this.state) return
+		const before = this.state.activeTradeOffers.length
+		this.state = processExpiredTradeOffers(this.state, Date.now())
+		if (this.state.activeTradeOffers.length !== before) {
+			await this.persist()
+		}
+		await this.syncRoomAlarms()
 	}
 
 	private joinRoom(
@@ -284,8 +324,8 @@ export class GameRoomDO extends DurableObject<Env> {
 		ws.send(JSON.stringify(createEnvelope("error", "domain", error, requestId)))
 	}
 
-	private async syncTurnAlarm(): Promise<void> {
-		await syncTurnAlarm(this.ctx.storage, this.state)
+	private async syncRoomAlarms(): Promise<void> {
+		await syncRoomAlarms(this.ctx.storage, this.state)
 	}
 
 	private async persist() {
@@ -295,7 +335,9 @@ export class GameRoomDO extends DurableObject<Env> {
 	}
 
 	private async load() {
-		this.state = (await this.ctx.storage.get<GameState>("gameState")) ?? null
+		const raw = (await this.ctx.storage.get<GameState>("gameState")) ?? null
+		this.state = raw ? this.ensureStateShape(raw) : null
+		if (this.state) await this.syncRoomAlarms()
 	}
 
 	private async syncRegistry() {
@@ -330,7 +372,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		super(ctx, env)
 		void this.ctx.blockConcurrencyWhile(async () => {
 			await this.load()
-			await this.syncTurnAlarm()
+			await this.syncRoomAlarms()
 		})
 	}
 }

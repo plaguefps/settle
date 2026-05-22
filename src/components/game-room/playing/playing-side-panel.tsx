@@ -69,7 +69,7 @@ export function PlayingSidePanel({
 				</p>
 			)}
 
-			<BankResourceBar />
+			<BankResourceBar stock={publicState.bankStock} />
 
 			{publicState.winnerId && (
 				<p className="py-2 text-center font-bold text-amber-300">

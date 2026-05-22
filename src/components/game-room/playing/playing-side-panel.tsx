@@ -60,9 +60,7 @@ export function PlayingSidePanel({
 			)}
 
 			{canMoveRobber && robberHexPick === null && (
-				<p className="px-1 text-xs text-amber-200">
-					Move the robber — click a highlighted hex on the board
-				</p>
+				<p className="px-1 text-xs text-amber-200">Move the robber — click a hex on the board</p>
 			)}
 
 			{isMyTurn && publicState.pendingRobberMove && publicState.pendingDiscard.length > 0 && (

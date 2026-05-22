@@ -3,8 +3,14 @@ import { Result } from "better-result"
 import { describe, expect, it } from "vitest"
 import { generateBoard } from "@/game/board/generate"
 import { roomSettingsSchema } from "@/game/protocol/messages"
+import { applyDiceProduction } from "@/game/rules/bank-production"
 import { getPlayerPortAccess, getResourceBankRate } from "@/game/rules/trade"
-import { getPlayersOnHex, listPlaceableRoadEdges } from "@/game/rules/validators"
+import { initialBankStock } from "@/game/rules/trade"
+import {
+	getPlayersOnHex,
+	intersectionsForHex,
+	listPlaceableRoadEdges,
+} from "@/game/rules/validators"
 import { productionForHex } from "@/game/rules/validators"
 import { applyAction, createInitialGameState } from "@/game/state/apply-action"
 import { redactActionLogForViewer } from "@/game/state/game-log"
@@ -376,6 +382,111 @@ describe("dice production", () => {
 		const p2 = rolled!.playerStates.find(p => p.userId === "p2")!
 		expect(Object.values(p1.hand).reduce((a, b) => a + b, 0)).toBeGreaterThan(0)
 		expect(Object.values(p2.hand).reduce((a, b) => a + b, 0)).toBe(0)
+
+		const granted = Object.values(p1.hand).reduce((a, b) => a + b, 0)
+		const startStock = initialBankStock()
+		for (const r of ["lumber", "brick", "wool", "grain", "ore"] as const) {
+			expect(rolled!.bankStock[r]).toBeLessThanOrEqual(startStock[r])
+		}
+		const totalBankAfter = Object.values(rolled!.bankStock).reduce((a, b) => a + b, 0)
+		const totalBankBefore = Object.values(startStock).reduce((a, b) => a + b, 0)
+		expect(totalBankBefore - totalBankAfter).toBe(granted)
+	})
+
+	it("prioritizes current player when bank cannot pay full hex demand", () => {
+		const board = generateBoard("standard_spiral", 99)
+		if (!Result.isOk(board)) throw board.error
+
+		let hexId = -1
+		let targetTotal: number | null = null
+		for (let h = 0; h < board.value.hexes.length; h++) {
+			const hex = board.value.hexes[h]!
+			if (hex.terrain === "desert" || hex.number === null) continue
+			targetTotal = hex.number
+			hexId = h
+			break
+		}
+		expect(hexId).toBeGreaterThanOrEqual(0)
+		const resource = productionForHex(board.value.hexes[hexId]!.terrain)!
+		const intersections = intersectionsForHex(hexId)
+		expect(intersections.length).toBeGreaterThanOrEqual(2)
+
+		const state: GameState = {
+			...twoPlayerGame(),
+			phase: "playing",
+			setupRound: null,
+			setupStep: 0,
+			setupPendingIntersection: null,
+			board: board.value,
+			buildings: [
+				{ intersectionId: intersections[0]!, playerId: "p1", kind: "city" },
+				{ intersectionId: intersections[1]!, playerId: "p2", kind: "city" },
+			],
+			roads: [],
+			playerStates: initPlayerStates({
+				...twoPlayerGame(),
+				players: [
+					{ userId: "p1", displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
+					{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },
+				],
+			}),
+			currentPlayerIndex: 0,
+			hasRolled: false,
+			bankStock: { ...initialBankStock(), [resource]: 3 },
+		}
+
+		const { state: produced, grants, hadShortfall } = applyDiceProduction(state, targetTotal!)
+		expect(hadShortfall).toBe(true)
+		expect(grants.get("p1")?.[resource]).toBe(2)
+		expect(grants.get("p2")?.[resource] ?? 0).toBe(1)
+		expect(produced.bankStock[resource]).toBe(0)
+	})
+})
+
+describe("bank stock mutations", () => {
+	it("returns build costs to the bank", () => {
+		const state = completeSetup(twoPlayerGame())
+		const current = getCurrentPlayer(state)!.userId
+		const withResources: GameState = {
+			...state,
+			hasRolled: true,
+			playerStates: state.playerStates.map(p =>
+				p.userId === current ? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.road) } : p,
+			),
+		}
+		const edge = listPlaceableRoadEdges(withResources, current)[0]
+		expect(edge).toBeDefined()
+		const before = withResources.bankStock.lumber
+		const result = applyAction(withResources, { type: "build_road", edgeId: edge! }, current)
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) return
+		expect(result.value.bankStock.lumber).toBe(before + 1)
+		expect(result.value.bankStock.brick).toBe(withResources.bankStock.brick + 1)
+	})
+
+	it("returns discarded cards to the bank", () => {
+		let state = completeSetup(twoPlayerGame())
+		const current = getCurrentPlayer(state)!.userId
+		state = {
+			...state,
+			hasRolled: true,
+			pendingDiscard: [current],
+			playerStates: state.playerStates.map(p =>
+				p.userId === current
+					? { ...p, hand: addResources(emptyHand(), { lumber: 2, brick: 2 }) }
+					: p,
+			),
+		}
+		const before = state.bankStock.lumber
+		const result = applyAction(
+			state,
+			{ type: "discard", cards: { ...emptyHand(), lumber: 2 } },
+			current,
+		)
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) return
+		expect(result.value.bankStock.lumber).toBe(before + 2)
+		expect(result.value.pendingDiscard).not.toContain(current)
 	})
 })
 
@@ -764,8 +875,8 @@ describe("trading", () => {
 		const ps = result.value.playerStates.find(p => p.userId === current)!
 		expect(ps.hand[resource]).toBe(4 - rate)
 		expect(ps.hand.grain).toBe(3)
-		expect(result.value.bankStock[resource]).toBe(19 + rate)
-		expect(result.value.bankStock.grain).toBe(18)
+		expect(result.value.bankStock[resource]).toBe(state.bankStock[resource] + rate)
+		expect(result.value.bankStock.grain).toBe(state.bankStock.grain - 1)
 		expect(result.value.actionLog.some(e => e.kind === "bank_traded")).toBe(true)
 	})
 

@@ -171,6 +171,8 @@ function LogEntryContent({
 					</span>
 				</span>
 			)
+		case "insufficient_stock":
+			return <>Insufficient stock to distribute resources</>
 		case "got_resources":
 			return (
 				<>

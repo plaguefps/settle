@@ -12,6 +12,7 @@ import {
 	WrongPhaseError,
 } from "@/errors"
 import { generateBoard } from "../board/generate"
+import { applyDiceProduction, resourceCountInRecord } from "../rules/bank-production"
 import {
 	initialBankStock,
 	isEligibleTradeResponder,
@@ -21,12 +22,7 @@ import {
 	TRADE_OFFER_TIMEOUT_MS,
 	validateBankTrade,
 } from "../rules/trade"
-import {
-	canPlaceRoad,
-	canPlaceSettlement,
-	getPlayersOnHex,
-	productionForHex,
-} from "../rules/validators"
+import { canPlaceRoad, canPlaceSettlement, productionForHex } from "../rules/validators"
 import { appendLog, appendTurnSeparator, toResourceRecord } from "../state/game-log"
 import {
 	computeRoadLength,
@@ -45,6 +41,8 @@ import { clearTurnTimers, withActionTimer, withRollTimer } from "../turn-timer"
 import {
 	addResources,
 	BUILD_COSTS,
+	creditBank,
+	debitBank,
 	DEV_CARD_DECK,
 	DEFAULT_VP_TO_WIN,
 	LARGEST_ARMY_MIN,
@@ -56,6 +54,7 @@ import {
 	pieceProductionKey,
 	type Piece,
 	type Resource,
+	type ResourceHand,
 } from "../types"
 
 function hasPiece(ps: PlayerState, piece: Piece): boolean {
@@ -519,18 +518,41 @@ function dealStartingResources(
 	const ps = getPlayerState(state, playerId)
 	if (!ps) return state
 
-	let hand = { ...ps.hand }
+	let bankStock = { ...state.bankStock }
+	const granted: Partial<ResourceHand> = {}
+	let hadShortfall = false
+
 	for (const hexId of touching) {
 		const terrain = hexes[hexId]?.terrain
 		if (!terrain || terrain === "desert") continue
 		const res = productionForHex(terrain)
-		if (res) hand = addResources(hand, { [res]: 1 })
+		if (!res) continue
+		if ((bankStock[res] ?? 0) < 1) {
+			hadShortfall = true
+			continue
+		}
+		bankStock = debitBank(bankStock, { [res]: 1 })
+		granted[res] = (granted[res] ?? 0) + 1
 	}
 
-	return {
+	let next: GameState = {
 		...state,
-		playerStates: state.playerStates.map(p => (p.userId === playerId ? { ...p, hand } : p)),
+		bankStock,
+		playerStates: state.playerStates.map(p =>
+			p.userId === playerId ? { ...p, hand: addResources(p.hand, granted) } : p,
+		),
 	}
+	if (hadShortfall) {
+		next = appendLog(next, { kind: "insufficient_stock" })
+	}
+	if (resourceCountInRecord(granted) > 0) {
+		next = appendLog(next, {
+			kind: "got_resources",
+			userId: playerId,
+			resources: toResourceRecord(granted),
+		})
+	}
+	return next
 }
 
 function handleRollDice(
@@ -582,53 +604,21 @@ function handleRollDice(
 		return Result.ok(withActionTimer(next))
 	}
 
-	const grants = computeProductionGrants(next, total)
-	next = applyProduction(next, total)
-	for (const [grantPlayerId, resources] of grants) {
-		next = appendLog(next, {
-			kind: "got_resources",
-			userId: grantPlayerId,
-			resources: toResourceRecord(resources),
-		})
+	const { state: afterProd, grants, hadShortfall } = applyDiceProduction(next, total)
+	next = afterProd
+	if (hadShortfall) {
+		next = appendLog(next, { kind: "insufficient_stock" })
 	}
-	return Result.ok(withActionTimer(next))
-}
-
-function computeProductionGrants(
-	state: GameState,
-	total: number,
-): Map<string, Partial<Record<Resource, number>>> {
-	const grants = new Map<string, Partial<Record<Resource, number>>>()
-	if (!state.board) return grants
-
-	for (let hexId = 0; hexId < state.board.hexes.length; hexId++) {
-		if (hexId === state.board.robberHexId) continue
-		const hex = state.board.hexes[hexId]
-		if (hex?.number !== total) continue
-		const resource = productionForHex(hex.terrain)
-		if (!resource) continue
-
-		for (const { playerId, amount } of getPlayersOnHex(state, hexId)) {
-			const existing = grants.get(playerId) ?? {}
-			existing[resource] = (existing[resource] ?? 0) + amount
-			grants.set(playerId, existing)
+	for (const [grantPlayerId, resources] of grants) {
+		if (resourceCountInRecord(resources) > 0) {
+			next = appendLog(next, {
+				kind: "got_resources",
+				userId: grantPlayerId,
+				resources: toResourceRecord(resources),
+			})
 		}
 	}
-
-	return grants
-}
-
-function applyProduction(state: GameState, total: number): GameState {
-	const grants = computeProductionGrants(state, total)
-	if (grants.size === 0) return state
-
-	const playerStates = state.playerStates.map(p => {
-		const delta = grants.get(p.userId)
-		if (!delta) return p
-		return { ...p, hand: addResources(p.hand, delta) }
-	})
-
-	return { ...state, playerStates }
+	return Result.ok(withActionTimer(next))
 }
 
 function handleEndTurn(
@@ -736,6 +726,7 @@ function handleBuildRoad(
 			...state,
 			roads: [...state.roads, { edgeId, playerId }],
 			playerStates,
+			bankStock: free ? state.bankStock : creditBank(state.bankStock, BUILD_COSTS.road),
 		}
 		next = appendLog(next, { kind: "built", userId: playerId, piece: "road" })
 		next = updateBonuses(next)
@@ -771,6 +762,7 @@ function handleBuildSettlement(
 		let next: GameState = {
 			...state,
 			buildings: [...state.buildings, { intersectionId, playerId, kind: "settlement" }],
+			bankStock: creditBank(state.bankStock, BUILD_COSTS.settlement),
 			playerStates: state.playerStates.map(p => {
 				if (p.userId !== playerId) return p
 				const withPiece = consumePiece(p, "settlement")
@@ -816,6 +808,7 @@ function handleBuildCity(
 					? { ...b, kind: "city" as const }
 					: b,
 			),
+			bankStock: creditBank(state.bankStock, BUILD_COSTS.city),
 			playerStates: state.playerStates.map(p => {
 				if (p.userId !== playerId) return p
 				const withCity = consumePiece(p, "city")
@@ -881,7 +874,12 @@ function handleBuyDevCard(
 		return updated
 	})
 
-	let next: GameState = { ...state, devDeck: rest, playerStates }
+	let next: GameState = {
+		...state,
+		devDeck: rest,
+		playerStates,
+		bankStock: creditBank(state.bankStock, BUILD_COSTS.devCard),
+	}
 	next = appendLog(next, { kind: "bought_dev_card", userId: playerId })
 	next = checkWinner(next)
 	return Result.ok(next)
@@ -1082,7 +1080,12 @@ function handleDiscard(
 	)
 	const pendingDiscard = state.pendingDiscard.filter(id => id !== playerId)
 	let next = appendLog(
-		{ ...state, playerStates, pendingDiscard },
+		{
+			...state,
+			playerStates,
+			pendingDiscard,
+			bankStock: creditBank(state.bankStock, cards),
+		},
 		{ kind: "discarded", userId: playerId, resources: toResourceRecord(cards) },
 	)
 	return Result.ok(next)

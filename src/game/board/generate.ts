@@ -5,7 +5,7 @@ import { BoardGenerationError } from "@/errors/game"
 import {
 	HEX_COUNT,
 	HEX_NEIGHBORS,
-	PORT_INTERSECTIONS,
+	PORT_SLOTS,
 	SPIRAL_HEX_ORDER,
 	STANDARD_NUMBER_SEQUENCE,
 } from "../topology/hexes"
@@ -101,7 +101,7 @@ export function generateBoard(
 		ports: shuffledPorts.map((p, i) => ({
 			type: p.type,
 			resource: p.resource,
-			intersectionId: PORT_INTERSECTIONS[i]!,
+			intersectionIds: [...PORT_SLOTS[i]!.intersectionIds],
 		})),
 		robberHexId: desertHexId,
 	})

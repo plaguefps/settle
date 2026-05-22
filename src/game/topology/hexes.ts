@@ -1,3 +1,5 @@
+import { PORT_SLOT_COUNT, PORT_SLOTS } from "./port-slots"
+
 /** Standard 19-hex Catan island (3-4-5-4-3 rows). */
 export const HEX_COUNT = 19
 
@@ -115,27 +117,6 @@ function positionKey(x: number, y: number): string {
 	return `${snapCoord(x).toFixed(6)},${snapCoord(y).toFixed(6)}`
 }
 
-function polarAngle(x: number, y: number): number {
-	return Math.atan2(y, x)
-}
-
-/** Standard Catan: 12 coastal tips, 9 harbors (skip every 4th when sorted by angle). */
-function selectPortIntersections(
-	coastalIntersectionIds: number[],
-	positions: { x: number; y: number }[],
-	portCount: number,
-): number[] {
-	const sorted = [...coastalIntersectionIds].sort((a, b) => {
-		const pa = positions[a]!
-		const pb = positions[b]!
-		return polarAngle(pa.x, pa.y) - polarAngle(pb.x, pb.y)
-	})
-	const skipCount = sorted.length - portCount
-	if (skipCount <= 0) return sorted.slice(0, portCount)
-	const skipEvery = sorted.length / skipCount
-	return sorted.filter((_, index) => (index + 1) % skipEvery !== 0)
-}
-
 function buildTopology() {
 	const hexSize = 1
 	const cornerMap = new Map<string, number>()
@@ -224,8 +205,6 @@ function buildTopology() {
 		.map((hexes, intersectionId) => (hexes.length < 2 ? intersectionId : -1))
 		.filter(intersectionId => intersectionId >= 0)
 
-	const portIntersections = selectPortIntersections(coastalIntersections, intersectionPositions, 9)
-
 	return {
 		intersectionCount: intersectionHexes.length,
 		edgeCount: edgeIntersections.length,
@@ -235,7 +214,6 @@ function buildTopology() {
 		edgeIntersections,
 		coastalIntersections,
 		waterTipIntersections,
-		portIntersections,
 		intersectionPositions,
 	}
 }
@@ -244,8 +222,8 @@ const topo = buildTopology()
 
 export const INTERSECTION_COUNT = topo.intersectionCount
 export const EDGE_COUNT = topo.edgeCount
-export const PORT_COUNT = 9
-export const PORT_INTERSECTIONS = topo.portIntersections
+export { PORT_SLOTS, PORT_SLOT_COUNT }
+export const PORT_COUNT = PORT_SLOT_COUNT
 export const INTERSECTION_HEXES = topo.intersectionHexes
 export const INTERSECTION_NEIGHBORS = topo.intersectionNeighbors
 export const INTERSECTION_EDGES = topo.intersectionEdges

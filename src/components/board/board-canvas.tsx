@@ -1,10 +1,18 @@
 import type { BoardSnapshot, GamePublicState } from "@/game/protocol/messages"
-import type { Terrain } from "@/game/types"
+import type { Resource, Terrain } from "@/game/types"
 import { useEffect, useRef, useState } from "react"
 import { hexDrawDimensions } from "@/components/game/icons/hex-path"
 import { cityIconSvg, settlementIconSvg } from "@/components/game/icons/piece-icon-svgs"
+import {
+	PORT_BOAT_SCREEN_WIDTH,
+	PORT_SVG_VIEW_HEIGHT,
+	PORT_SVG_VIEW_WIDTH,
+	portSvgForType,
+	portSvgKey,
+} from "@/components/game/icons/port-svgs"
 import { ROBBER_ICON_SVG } from "@/components/game/icons/robber-icon"
 import { TERRAIN_HEX_SVGS } from "@/components/game/icons/terrain-hex-svgs"
+import { computePortPlacement } from "@/game/board/port-placement"
 import {
 	hexCenter,
 	HEX_COUNT,
@@ -22,6 +30,7 @@ const HEX_IMG_HEIGHT = 100
 const ROBBER_TARGET_PULSE_MS = 1200
 const SETTLEMENT_ICON_SIZE = 24
 const CITY_ICON_SIZE = 28
+const DOCK_PLANK_COUNT = 4
 /** Matches RoadIcon stroke width in its 24×24 viewBox. */
 const ROAD_STROKE_WIDTH = 5
 
@@ -60,6 +69,7 @@ export function BoardCanvas({
 	const terrainImagesRef = useRef<Map<Terrain, HTMLImageElement>>(new Map())
 	const robberImageRef = useRef<HTMLImageElement | null>(null)
 	const pieceImagesRef = useRef<Map<string, PieceImages>>(new Map())
+	const portImagesRef = useRef<Map<string, HTMLImageElement>>(new Map())
 	const [assetsReady, setAssetsReady] = useState(0)
 	const hexSize = 50
 
@@ -113,6 +123,38 @@ export function BoardCanvas({
 	}, [gameState])
 
 	useEffect(() => {
+		if (!board) return
+		let cancelled = false
+		const keys = new Set(board.ports.map(p => portSvgKey(p.type, p.resource as Resource | null)))
+		const missing = [...keys].filter(k => !portImagesRef.current.has(k))
+		if (missing.length === 0) return
+
+		void Promise.all(
+			missing.map(async key => {
+				const [type, resourcePart] = key.startsWith("special_2:")
+					? (["special_2", key.slice("special_2:".length)] as const)
+					: (["generic_3", null] as const)
+				const svg =
+					type === "generic_3"
+						? portSvgForType("generic_3", null)
+						: portSvgForType("special_2", resourcePart as Resource)
+				const img = await svgStringToImage(svg, PORT_SVG_VIEW_WIDTH * 2, PORT_SVG_VIEW_HEIGHT * 2)
+				return { key, img }
+			}),
+		).then(loaded => {
+			if (cancelled) return
+			for (const { key, img } of loaded) {
+				portImagesRef.current.set(key, img)
+			}
+			setAssetsReady(n => n + 1)
+		})
+
+		return () => {
+			cancelled = true
+		}
+	}, [board])
+
+	useEffect(() => {
 		const canvas = canvasRef.current
 		if (!canvas || !board) return
 		const ctx = canvas.getContext("2d")
@@ -153,21 +195,7 @@ export function BoardCanvas({
 			}
 
 			for (const port of board.ports) {
-				const pos = positions[port.intersectionId]
-				if (!pos) continue
-				const px = pos.x + offsetX
-				const py = pos.y + offsetY - 10
-				ctx.fillStyle = "#3d6b8a"
-				ctx.beginPath()
-				ctx.arc(px, py, 14, 0, Math.PI * 2)
-				ctx.fill()
-				ctx.fillStyle = "#fff"
-				ctx.font = "bold 9px sans-serif"
-				ctx.textAlign = "center"
-				ctx.textBaseline = "middle"
-				const label =
-					port.type === "generic_3" ? "3:1" : `2:1 ${port.resource?.charAt(0).toUpperCase() ?? "?"}`
-				ctx.fillText(label, px, py)
+				drawPort(ctx, port, positions, offsetX, offsetY, hexSize, portImagesRef.current)
 			}
 
 			if (gameState) {
@@ -390,6 +418,71 @@ function drawRobberTargetPulse(
 	ctx.beginPath()
 	ctx.arc(cx, cy, radius, 0, Math.PI * 2)
 	ctx.stroke()
+}
+
+function drawPort(
+	ctx: CanvasRenderingContext2D,
+	port: BoardSnapshot["ports"][number],
+	positions: { x: number; y: number }[],
+	offsetX: number,
+	offsetY: number,
+	hexSize: number,
+	images: Map<string, HTMLImageElement>,
+) {
+	const placement = computePortPlacement(port.intersectionIds, positions, hexSize)
+	if (!placement) return
+
+	const { leftX, leftY, rightX, rightY, boatX, boatY, scale } = placement
+	const bx = boatX + offsetX
+	const by = boatY + offsetY
+
+	drawDockPier(ctx, leftX + offsetX, leftY + offsetY, bx, by, scale)
+	drawDockPier(ctx, rightX + offsetX, rightY + offsetY, bx, by, scale)
+
+	const key = portSvgKey(port.type, port.resource as Resource | null)
+	const img = images.get(key)
+	if (!img) return
+
+	// Upright on screen so ratio and resource stay readable; docks handle coast angle.
+	const w = PORT_BOAT_SCREEN_WIDTH * scale
+	const h = w * (PORT_SVG_VIEW_HEIGHT / PORT_SVG_VIEW_WIDTH)
+	ctx.drawImage(img, bx - w / 2, by - h / 2, w, h)
+}
+
+function drawDockPier(
+	ctx: CanvasRenderingContext2D,
+	shoreX: number,
+	shoreY: number,
+	boatX: number,
+	boatY: number,
+	scale: number,
+) {
+	const dx = boatX - shoreX
+	const dy = boatY - shoreY
+	const len = Math.hypot(dx, dy) || 1
+	const ux = dx / len
+	const uy = dy / len
+	const px = -uy
+	const py = ux
+	const plankLen = len * 0.92
+	const spacing = 2.8 * scale
+	const strokeW = 2.5 * scale
+
+	ctx.strokeStyle = "#8b6914"
+	ctx.lineCap = "round"
+
+	for (let i = 0; i < DOCK_PLANK_COUNT; i++) {
+		const t = (i - (DOCK_PLANK_COUNT - 1) / 2) * spacing
+		const startX = shoreX + px * t
+		const startY = shoreY + py * t
+		const endX = startX + ux * plankLen
+		const endY = startY + uy * plankLen
+		ctx.lineWidth = strokeW
+		ctx.beginPath()
+		ctx.moveTo(startX, startY)
+		ctx.lineTo(endX, endY)
+		ctx.stroke()
+	}
 }
 
 function drawHex(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: string) {

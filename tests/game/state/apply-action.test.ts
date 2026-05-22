@@ -38,9 +38,8 @@ describe("applyAction lobby", () => {
 		}
 		const result = applyAction(ready, { type: "start_game" }, "host")
 		expect(Result.isError(result)).toBe(true)
-		if (Result.isError(result)) {
-			expect(result.error._tag).toBe("MinPlayersError")
-		}
+		if (!Result.isError(result)) throw new Error("expected error")
+		expect(result.error._tag).toBe("MinPlayersError")
 	})
 
 	it("starts with 2 ready players", () => {
@@ -53,11 +52,10 @@ describe("applyAction lobby", () => {
 		}
 		const result = applyAction(twoPlayers, { type: "start_game" }, "host")
 		expect(Result.isOk(result)).toBe(true)
-		if (Result.isOk(result)) {
-			expect(result.value.phase).toBe("setup")
-			expect(result.value.board).not.toBeNull()
-			expect(result.value.setupPendingIntersection).toBeNull()
-		}
+		if (!Result.isOk(result)) throw new Error("expected ok")
+		expect(result.value.phase).toBe("setup")
+		expect(result.value.board).not.toBeNull()
+		expect(result.value.setupPendingIntersection).toBeNull()
 	})
 })
 
@@ -448,9 +446,8 @@ describe("production stock", () => {
 		const edgeId = listPlaceableRoadEdges(state, current.userId)[0]!
 		const result = applyAction(state, { type: "build_road", edgeId }, current.userId)
 		expect(Result.isError(result)).toBe(true)
-		if (Result.isError(result)) {
-			expect(result.error._tag).toBe("InsufficientPiecesError")
-		}
+		if (!Result.isError(result)) throw new Error("expected error")
+		expect(result.error._tag).toBe("InsufficientPiecesError")
 	})
 
 	it("rejects buying a dev card when the bank deck is empty", () => {
@@ -466,9 +463,8 @@ describe("production stock", () => {
 		}
 		const result = applyAction(state, { type: "buy_dev_card" }, current)
 		expect(Result.isError(result)).toBe(true)
-		if (Result.isError(result)) {
-			expect(result.error._tag).toBe("InvalidActionError")
-		}
+		if (!Result.isError(result)) throw new Error("expected error")
+		expect(result.error._tag).toBe("InvalidActionError")
 	})
 })
 
@@ -521,9 +517,8 @@ describe("building", () => {
 			current.userId,
 		)
 		expect(Result.isError(result)).toBe(true)
-		if (Result.isError(result)) {
-			expect(result.error._tag).toBe("InsufficientResourcesError")
-		}
+		if (!Result.isError(result)) throw new Error("expected error")
+		expect(result.error._tag).toBe("InsufficientResourcesError")
 	})
 })
 
@@ -544,9 +539,8 @@ describe("robber on 7", () => {
 		const current = getCurrentPlayer(state)!.userId
 		const result = applyAction(state, { type: "end_turn" }, current)
 		expect(Result.isError(result)).toBe(true)
-		if (Result.isError(result)) {
-			expect(result.error._tag).toBe("InvalidActionError")
-		}
+		if (!Result.isError(result)) throw new Error("expected error")
+		expect(result.error._tag).toBe("InvalidActionError")
 	})
 
 	it("blocks building until robber is moved", () => {
@@ -569,15 +563,14 @@ describe("robber on 7", () => {
 		const newHex = state.board!.robberHexId === 0 ? 1 : 0
 		const result = applyAction(state, { type: "move_robber", hexId: newHex }, current)
 		expect(Result.isOk(result)).toBe(true)
-		if (Result.isOk(result)) {
-			expect(result.value.board?.robberHexId).toBe(newHex)
-			expect(result.value.pendingRobberMove).toBe(false)
-			expect(result.value.actionLog).toContainEqual({
-				kind: "moved_robber",
-				userId: current,
-				hexId: newHex,
-			})
-		}
+		if (!Result.isOk(result)) throw new Error("expected ok")
+		expect(result.value.board?.robberHexId).toBe(newHex)
+		expect(result.value.pendingRobberMove).toBe(false)
+		expect(result.value.actionLog).toContainEqual({
+			kind: "moved_robber",
+			userId: current,
+			hexId: newHex,
+		})
 	})
 
 	it("logs steal with resource visible only to thief and victim", () => {
@@ -610,13 +603,16 @@ describe("robber on 7", () => {
 		const victimView = toPublicState(result.value, victim).actionLog.find(e => e.kind === "stole")
 		expect(thiefView?.kind).toBe("stole")
 		expect(victimView?.kind).toBe("stole")
-		if (thiefView?.kind === "stole") expect(thiefView.resource).toBe(stole.resource)
-		if (victimView?.kind === "stole") expect(victimView.resource).toBe(stole.resource)
+		if (thiefView?.kind !== "stole") throw new Error("expected thief stole view")
+		expect(thiefView.resource).toBe(stole.resource)
+		if (victimView?.kind !== "stole") throw new Error("expected victim stole view")
+		expect(victimView.resource).toBe(stole.resource)
 
 		const redacted = redactActionLogForViewer(result.value.actionLog, "spectator")
 		const hidden = redacted.find(e => e.kind === "stole")
 		expect(hidden?.kind).toBe("stole")
-		if (hidden?.kind === "stole") expect(hidden.resource).toBeUndefined()
+		if (hidden?.kind !== "stole") throw new Error("expected redacted stole view")
+		expect(hidden.resource).toBeUndefined()
 	})
 
 	it("requires chosen discard count when over 7 cards", () => {
@@ -648,9 +644,8 @@ describe("robber on 7", () => {
 			"p1",
 		)
 		expect(Result.isOk(good)).toBe(true)
-		if (Result.isOk(good)) {
-			expect(good.value.pendingDiscard).not.toContain("p1")
-		}
+		if (!Result.isOk(good)) throw new Error("expected ok")
+		expect(good.value.pendingDiscard).not.toContain("p1")
 	})
 })
 
@@ -713,8 +708,7 @@ describe("game log", () => {
 		if (afterRoll.pendingRobberMove && afterRoll.board) {
 			const newHex = afterRoll.board.robberHexId === 0 ? 1 : 0
 			const moved = applyAction(afterRoll, { type: "move_robber", hexId: newHex }, current)
-			expect(Result.isOk(moved)).toBe(true)
-			if (!Result.isOk(moved)) return
+			if (!Result.isOk(moved)) throw new Error("expected ok move_robber")
 			afterRoll = moved.value
 		}
 

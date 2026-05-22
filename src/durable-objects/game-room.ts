@@ -95,7 +95,11 @@ export class GameRoomDO extends DurableObject<Env> {
 		const server = pair[1]!
 		this.ctx.acceptWebSocket(server)
 
-		const attachment: SessionAttachment = { userId, displayName, reconnectToken }
+		const attachment: SessionAttachment = {
+			userId,
+			displayName,
+			reconnectToken,
+		}
 		server.serializeAttachment(attachment)
 
 		this.broadcastState()
@@ -189,10 +193,20 @@ export class GameRoomDO extends DurableObject<Env> {
 			return Result.ok(undefined)
 		}
 		if (this.state.players.length >= MAX_PLAYERS) {
-			return Result.err(new RoomFullError({ roomId: this.state.roomId, maxPlayers: MAX_PLAYERS }))
+			return Result.err(
+				new RoomFullError({
+					roomId: this.state.roomId,
+					maxPlayers: MAX_PLAYERS,
+				}),
+			)
 		}
 		if (this.state.phase !== "lobby") {
-			return Result.err(new RoomFullError({ roomId: this.state.roomId, maxPlayers: MAX_PLAYERS }))
+			return Result.err(
+				new RoomFullError({
+					roomId: this.state.roomId,
+					maxPlayers: MAX_PLAYERS,
+				}),
+			)
 		}
 		const color = PLAYER_COLORS[this.state.players.length] ?? "#888"
 		this.state = {
@@ -273,7 +287,7 @@ export class GameRoomDO extends DurableObject<Env> {
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env)
-		this.ctx.blockConcurrencyWhile(async () => {
+		void this.ctx.blockConcurrencyWhile(async () => {
 			await this.load()
 		})
 	}

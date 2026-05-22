@@ -19,7 +19,6 @@ import {
 	listPlaceableRoadEdges,
 	listPlaceableSettlementIntersections,
 } from "@/game/rules/validators"
-import { resourceCount } from "@/game/state/types"
 import { HEX_COUNT, INTERSECTION_EDGES } from "@/game/topology/hexes"
 import { useRoomSocket } from "@/hooks/use-room-socket"
 import { authClient } from "@/lib/auth-client"
@@ -51,7 +50,11 @@ function RoomPage() {
 			const joinDeserialized = Result.deserialize<{ roomId: string }, { tag: string }>(joinResult)
 			if (cancelled) return
 			if (Result.isError(joinDeserialized)) {
-				const err = joinDeserialized.error as { _tag?: string; tag?: string; message?: string }
+				const err = joinDeserialized.error as {
+					_tag?: string
+					tag?: string
+					message?: string
+				}
 				setJoinError(err.message ?? err._tag ?? err.tag ?? "Failed to join room")
 				return
 			}
@@ -68,7 +71,7 @@ function RoomPage() {
 			}
 		}
 
-		ensureJoined()
+		void ensureJoined()
 
 		return () => {
 			cancelled = true
@@ -244,9 +247,6 @@ function RoomPage() {
 				<PlayingSidePanel
 					publicState={publicState}
 					userId={userId}
-					pendingDiscard={pendingDiscard}
-					hand={hand}
-					discardRequired={pendingDiscard ? Math.floor(resourceCount(hand) / 2) : 0}
 					canMoveRobber={canMoveRobber}
 					robberHexPick={robberHexPick}
 					stealTargets={stealTargets}
@@ -329,7 +329,11 @@ function RoomPage() {
 			}
 			rightRail={
 				publicState ? (
-					<RightRail publicState={publicState} currentPlayerId={publicState.currentPlayerId}>
+					<RightRail
+						publicState={publicState}
+						currentPlayerId={publicState.currentPlayerId}
+						viewerUserId={userId}
+					>
 						{rightRailChildren}
 					</RightRail>
 				) : (

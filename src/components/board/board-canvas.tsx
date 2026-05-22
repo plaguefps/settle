@@ -66,7 +66,7 @@ export function BoardCanvas({
 		let cancelled = false
 		const terrains = Object.keys(TERRAIN_HEX_SVGS) as Terrain[]
 
-		Promise.all([
+		void Promise.all([
 			...terrains.map(async t => {
 				const img = await svgStringToImage(TERRAIN_HEX_SVGS[t], HEX_IMG_HEIGHT, HEX_IMG_HEIGHT)
 				if (!cancelled) terrainImagesRef.current.set(t, img)
@@ -90,7 +90,7 @@ export function BoardCanvas({
 		const missing = colors.filter(c => !pieceImagesRef.current.has(c))
 		if (missing.length === 0) return
 
-		Promise.all(
+		void Promise.all(
 			missing.map(async color => {
 				const [settlement, city] = await Promise.all([
 					svgStringToImage(settlementIconSvg(color), SETTLEMENT_ICON_SIZE, SETTLEMENT_ICON_SIZE),
@@ -109,7 +109,7 @@ export function BoardCanvas({
 		return () => {
 			cancelled = true
 		}
-	}, [gameState?.players])
+	}, [gameState])
 
 	useEffect(() => {
 		const canvas = canvasRef.current

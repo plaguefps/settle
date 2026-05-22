@@ -97,8 +97,9 @@ describe("topology", () => {
 	it("gives every 3-hex intersection at least two edges", () => {
 		for (let i = 0; i < INTERSECTION_HEXES.length; i++) {
 			const hexCount = INTERSECTION_HEXES[i]!.length
+			if (hexCount !== 3) continue
 			const edgeCount = INTERSECTION_EDGES[i]!.length
-			if (hexCount === 3) expect(edgeCount).toBeGreaterThanOrEqual(2)
+			expect(edgeCount).toBeGreaterThanOrEqual(2)
 		}
 	})
 

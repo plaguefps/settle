@@ -1,7 +1,16 @@
 import type { GameAction, GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
-import { useState } from "react"
+import { useCallback, useEffect, useState } from "react"
+import { DiscardPanel } from "@/components/game-room/discard-panel"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { BUILD_COSTS, hasResources, type Piece, type ResourceHand } from "@/game/types"
+import { resourceCount } from "@/game/state/types"
+import {
+	BUILD_COSTS,
+	emptyHand,
+	hasResources,
+	type Piece,
+	type Resource,
+	type ResourceHand,
+} from "@/game/types"
 import { ActionBar } from "../action-bar"
 
 type PlayingActionBarProps = {
@@ -26,8 +35,35 @@ export function PlayingActionBar({
 	sendAction,
 }: PlayingActionBarProps) {
 	const [tradeOpen, setTradeOpen] = useState(false)
+	const [discardSelection, setDiscardSelection] = useState<ResourceHand>(() => emptyHand())
 	const isMyTurn = publicState.currentPlayerId === userId
 	const pendingDiscard = publicState.pendingDiscard.includes(userId)
+	const discardRequired = pendingDiscard ? Math.floor(resourceCount(hand) / 2) : 0
+	const discardSelectedTotal = resourceCount(discardSelection)
+
+	useEffect(() => {
+		if (pendingDiscard) setDiscardSelection(emptyHand())
+	}, [pendingDiscard])
+
+	const moveToDiscard = useCallback(
+		(resource: Resource) => {
+			setDiscardSelection(prev => {
+				const current = prev[resource] ?? 0
+				const inHand = hand[resource]
+				if (current >= inHand || discardSelectedTotal >= discardRequired) return prev
+				return { ...prev, [resource]: current + 1 }
+			})
+		},
+		[hand, discardRequired, discardSelectedTotal],
+	)
+
+	const moveToHand = useCallback((resource: Resource) => {
+		setDiscardSelection(prev => {
+			const current = prev[resource] ?? 0
+			if (current <= 0) return prev
+			return { ...prev, [resource]: current - 1 }
+		})
+	}, [])
 	const mustResolveRobber = publicState.pendingDiscard.length > 0 || publicState.pendingRobberMove
 	const hasRolled = publicState.lastDice !== null
 	const stock = privateState.productionStock
@@ -50,6 +86,13 @@ export function PlayingActionBar({
 
 	return (
 		<>
+			{pendingDiscard && (
+				<DiscardPanel
+					required={discardRequired}
+					selected={discardSelection}
+					onConfirm={cards => sendAction({ type: "discard", cards })}
+				/>
+			)}
 			<ActionBar
 				publicState={publicState}
 				hand={hand}
@@ -76,6 +119,10 @@ export function PlayingActionBar({
 					sendAction({ type: "end_turn" })
 				}}
 				onTradeClick={() => setTradeOpen(true)}
+				discardPile={pendingDiscard ? discardSelection : undefined}
+				onMoveToDiscard={pendingDiscard ? moveToDiscard : undefined}
+				onMoveToHand={pendingDiscard ? moveToHand : undefined}
+				canAddToDiscard={discardSelectedTotal < discardRequired}
 			/>
 
 			<Dialog open={tradeOpen} onOpenChange={setTradeOpen}>

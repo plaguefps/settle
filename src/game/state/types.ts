@@ -194,16 +194,22 @@ export function toPublicState(state: GameState, viewerUserId?: string | null): G
 			offer: o.offer as Record<Resource, number>,
 			request: o.request as Record<Resource, number>,
 		})),
-		playerStates: state.playerStates.map(p => ({
-			userId: p.userId,
-			displayName: p.displayName,
-			color: p.color,
-			resourceCount: resourceCount(p.hand),
-			devCardCount: p.devCards.filter(c => !c.playedThisTurn).length,
-			victoryPoints: computeVisibleVP(state, p.userId),
-			knightsPlayed: p.knightsPlayed,
-			longestRoad: computeRoadLength(state, p.userId),
-		})),
+		playerStates: state.playerStates.map(p => {
+			const publicVp = computePublicVP(state, p.userId)
+			const totalVp = computeTotalVP(state, p.userId)
+			const showTrueVp = viewerUserId === p.userId && totalVp > publicVp
+			return {
+				userId: p.userId,
+				displayName: p.displayName,
+				color: p.color,
+				resourceCount: resourceCount(p.hand),
+				devCardCount: p.devCards.filter(c => !c.playedThisTurn).length,
+				victoryPoints: publicVp,
+				...(showTrueVp ? { trueVictoryPoints: totalVp } : {}),
+				knightsPlayed: p.knightsPlayed,
+				longestRoad: computeRoadLength(state, p.userId),
+			}
+		}),
 		devCardsRemaining: state.devDeck.length,
 		actionLog: redactActionLogForViewer(state.actionLog, viewerUserId),
 	}
@@ -223,14 +229,13 @@ export function toPlayerPrivateState(state: GameState, userId: string) {
 	}
 }
 
-function computeVisibleVP(state: GameState, userId: string): number {
+/** Victory points visible to other players (excludes hidden VP dev cards). */
+function computePublicVP(state: GameState, userId: string): number {
 	let vp = 0
 	for (const b of state.buildings) {
 		if (b.playerId !== userId) continue
 		vp += b.kind === "settlement" ? 1 : 2
 	}
-	const ps = getPlayerState(state, userId)
-	if (ps) vp += ps.victoryPointCards
 	if (state.longestRoadPlayerId === userId) vp += 2
 	if (state.largestArmyPlayerId === userId) vp += 2
 	return vp
@@ -275,5 +280,6 @@ export function computeRoadLength(state: GameState, userId: string): number {
 }
 
 export function computeTotalVP(state: GameState, userId: string): number {
-	return computeVisibleVP(state, userId)
+	const ps = getPlayerState(state, userId)
+	return computePublicVP(state, userId) + (ps?.victoryPointCards ?? 0)
 }

@@ -32,7 +32,7 @@ function LobbyPage() {
 	}
 
 	useEffect(() => {
-		refreshRooms()
+		void refreshRooms()
 		const interval = setInterval(refreshRooms, 5000)
 		return () => clearInterval(interval)
 	}, [])
@@ -50,11 +50,18 @@ function LobbyPage() {
 		)
 		setLoading(false)
 		if (Result.isError(deserialized)) {
-			const err = deserialized.error as { message?: string; _tag?: string; tag?: string }
+			const err = deserialized.error as {
+				message?: string
+				_tag?: string
+				tag?: string
+			}
 			setError(err.message ?? err._tag ?? err.tag ?? "Failed to create room")
 			return
 		}
-		navigate({ to: "/room/$roomId", params: { roomId: deserialized.value.roomId } })
+		void navigate({
+			to: "/room/$roomId",
+			params: { roomId: deserialized.value.roomId },
+		})
 	}
 
 	const handleJoin = async (roomId: string) => {
@@ -63,9 +70,13 @@ function LobbyPage() {
 		setLoading(false)
 		const deserialized = Result.deserialize<{ roomId: string }, { tag: string }>(result)
 		if (Result.isOk(deserialized)) {
-			navigate({ to: "/room/$roomId", params: { roomId } })
+			void navigate({ to: "/room/$roomId", params: { roomId } })
 		} else {
-			const err = deserialized.error as { _tag?: string; tag?: string; message?: string }
+			const err = deserialized.error as {
+				_tag?: string
+				tag?: string
+				message?: string
+			}
 			setError(err.message ?? err._tag ?? err.tag ?? "Failed to join room")
 		}
 	}
@@ -181,7 +192,7 @@ function AuthForm() {
 	const [name, setName] = useState("")
 	const [error, setError] = useState<string | null>(null)
 
-	const handleSubmit = async (e: React.FormEvent) => {
+	const handleSubmit = async (e: React.SubmitEvent) => {
 		e.preventDefault()
 		setError(null)
 		if (isSignUp) {

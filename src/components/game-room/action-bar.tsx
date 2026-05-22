@@ -1,5 +1,5 @@
 import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
-import type { Piece, ResourceHand } from "@/game/types"
+import type { Piece, Resource, ResourceHand } from "@/game/types"
 import { Hourglass } from "lucide-react"
 import {
 	CityIcon,
@@ -37,6 +37,8 @@ type ActionBarProps = {
 	onBuyDevCard: () => void
 	onEndTurn: () => void
 	onTradeClick: () => void
+	discardSelection?: ResourceHand
+	onResourceClick?: (resource: Resource) => void
 }
 
 function ActionButton({
@@ -102,6 +104,8 @@ export function ActionBar(props: ActionBarProps) {
 		onBuyDevCard,
 		onEndTurn,
 		onTradeClick,
+		discardSelection,
+		onResourceClick,
 	} = props
 
 	function toggleBuild(mode: Piece) {
@@ -115,7 +119,13 @@ export function ActionBar(props: ActionBarProps) {
 	return (
 		<div className="flex shrink-0 items-end gap-3 border-t border-white/10 px-4 py-3">
 			<div className="flex min-h-[3.5rem] min-w-0 flex-1 items-center rounded-lg border border-white/20 bg-card px-3 py-2 shadow-sm">
-				<ResourceBar hand={hand} devCards={devCards} hideZero />
+				<ResourceBar
+					hand={hand}
+					devCards={devCards}
+					hideZero
+					discardSelection={discardSelection}
+					onResourceClick={onResourceClick}
+				/>
 			</div>
 
 			<div className="flex shrink-0 flex-col items-end gap-2">

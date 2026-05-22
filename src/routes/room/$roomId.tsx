@@ -15,7 +15,6 @@ import { SetupPanel } from "@/components/game-room/setup-panel"
 import { TurnPrompt } from "@/components/game-room/turn-prompt"
 import { formatGameWireError } from "@/errors/game"
 import { getPlayersOnHex, listPlaceableRoadEdges } from "@/game/rules/validators"
-import { resourceCount } from "@/game/state/types"
 import { HEX_COUNT, INTERSECTION_EDGES } from "@/game/topology/hexes"
 import { useRoomSocket } from "@/hooks/use-room-socket"
 import { authClient } from "@/lib/auth-client"
@@ -227,9 +226,6 @@ function RoomPage() {
 				<PlayingSidePanel
 					publicState={publicState}
 					userId={userId}
-					pendingDiscard={pendingDiscard}
-					hand={hand}
-					discardRequired={pendingDiscard ? Math.floor(resourceCount(hand) / 2) : 0}
 					canMoveRobber={canMoveRobber}
 					robberHexPick={robberHexPick}
 					stealTargets={stealTargets}

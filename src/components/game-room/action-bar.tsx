@@ -1,5 +1,5 @@
 import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
-import type { Piece, ResourceHand } from "@/game/types"
+import type { Piece, Resource, ResourceHand } from "@/game/types"
 import { Hourglass } from "lucide-react"
 import {
 	CityIcon,
@@ -11,7 +11,9 @@ import {
 } from "@/components/game/icons"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { cn } from "@/lib/utils"
 import { DiceDisplay } from "./dice-display"
+import { DiscardResourceArea } from "./discard-resource-area"
 import { ResourceBar } from "./resource-bar"
 
 type ActionBarProps = {
@@ -37,6 +39,10 @@ type ActionBarProps = {
 	onBuyDevCard: () => void
 	onEndTurn: () => void
 	onTradeClick: () => void
+	discardPile?: ResourceHand
+	onMoveToDiscard?: (resource: Resource) => void
+	onMoveToHand?: (resource: Resource) => void
+	canAddToDiscard?: boolean
 }
 
 function ActionButton({
@@ -102,7 +108,13 @@ export function ActionBar(props: ActionBarProps) {
 		onBuyDevCard,
 		onEndTurn,
 		onTradeClick,
+		discardPile,
+		onMoveToDiscard,
+		onMoveToHand,
+		canAddToDiscard = true,
 	} = props
+
+	const inDiscardMode = Boolean(discardPile && onMoveToDiscard && onMoveToHand)
 
 	function toggleBuild(mode: Piece) {
 		onBuildModeChange(buildMode === mode ? null : mode)
@@ -114,8 +126,24 @@ export function ActionBar(props: ActionBarProps) {
 
 	return (
 		<div className="flex shrink-0 items-end gap-3 border-t border-white/10 px-4 py-3">
-			<div className="flex min-h-[3.5rem] min-w-0 flex-1 items-center rounded-lg border border-white/20 bg-card px-3 py-2 shadow-sm">
-				<ResourceBar hand={hand} devCards={devCards} hideZero />
+			<div
+				className={cn(
+					"flex min-w-0 flex-1 items-center rounded-lg border border-white/20 bg-card px-3 py-2 shadow-sm",
+					inDiscardMode ? "min-h-[7.5rem]" : "min-h-[3.5rem]",
+				)}
+			>
+				{inDiscardMode && discardPile && onMoveToDiscard && onMoveToHand ? (
+					<DiscardResourceArea
+						hand={hand}
+						discardPile={discardPile}
+						devCards={devCards}
+						onMoveToDiscard={onMoveToDiscard}
+						onMoveToHand={onMoveToHand}
+						canAddMore={canAddToDiscard}
+					/>
+				) : (
+					<ResourceBar hand={hand} devCards={devCards} hideZero />
+				)}
 			</div>
 
 			<div className="flex shrink-0 flex-col items-end gap-2">

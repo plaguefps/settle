@@ -59,12 +59,21 @@ function consumePiece(ps: PlayerState, piece: Piece): PlayerState {
 	}
 }
 
+function pieceStock(ps: PlayerState, piece: Piece): number {
+	return ps.productionStock[pieceProductionKey(piece)]
+}
+
+function insufficientPiecesError(piece: Piece, ps: PlayerState): InsufficientPiecesError {
+	return new InsufficientPiecesError({ piece, available: pieceStock(ps, piece) })
+}
+
 function returnSettlementPiece(ps: PlayerState): PlayerState {
+	const key = pieceProductionKey("settlement")
 	return {
 		...ps,
 		productionStock: {
 			...ps.productionStock,
-			settlements: ps.productionStock.settlements + 1,
+			[key]: pieceStock(ps, "settlement") + 1,
 		},
 	}
 }
@@ -286,13 +295,48 @@ function assertSetupTurn(
 	return Result.ok({ order: setupOrder(state), currentIdx })
 }
 
+type PlayingTurnContext = { state: GameState; ps: PlayerState }
+
+function assertPlayingTurn(
+	state: GameState,
+	playerId: string,
+	action: string,
+): Result<PlayingTurnContext, WrongPhaseError | NotYourTurnError | InvalidActionError> {
+	if (state.phase !== "playing") {
+		return Result.err(new WrongPhaseError({ expected: "playing", actual: state.phase }))
+	}
+	const ps = getPlayerState(state, playerId)
+	if (!ps || getCurrentPlayer(state)?.userId !== playerId) {
+		return Result.err(new NotYourTurnError({ playerId }))
+	}
+	const blocked = robberBlocksTurnActions(state)
+	if (blocked) {
+		return Result.err(new InvalidActionError({ action, reason: blocked, phase: state.phase }))
+	}
+	return Result.ok({ state, ps })
+}
+
+function withPlayingTurn(
+	state: GameState,
+	playerId: string,
+	action: string,
+	fn: (ctx: PlayingTurnContext) => Result<GameState, AppError>,
+): Result<GameState, AppError> {
+	const played = assertPlayingTurn(state, playerId, action)
+	if (Result.isError(played)) return Result.err(played.error)
+	return fn(played.value)
+}
+
 function handleSetupPlaceSettlement(
 	state: GameState,
 	playerId: string,
 	intersectionId: number,
-): Result<GameState, WrongPhaseError | NotYourTurnError | InvalidActionError> {
+): Result<
+	GameState,
+	WrongPhaseError | NotYourTurnError | InvalidActionError | InsufficientPiecesError
+> {
 	const turn = assertSetupTurn(state, playerId)
-	if (Result.isError(turn)) return turn
+	if (Result.isError(turn)) return Result.err(turn.error)
 
 	if (state.setupPendingIntersection !== null) {
 		return Result.err(
@@ -309,12 +353,7 @@ function handleSetupPlaceSettlement(
 		return Result.err(new NotYourTurnError({ playerId }))
 	}
 	if (!hasPiece(ps, "settlement")) {
-		return Result.err(
-			new InsufficientPiecesError({
-				piece: "settlement",
-				available: ps.productionStock.settlements,
-			}),
-		)
+		return Result.err(insufficientPiecesError("settlement", ps))
 	}
 
 	const settlementCheck = canPlaceSettlement(state, intersectionId, playerId, true)
@@ -350,9 +389,12 @@ function handleSetupPlaceRoad(
 	state: GameState,
 	playerId: string,
 	edgeId: number,
-): Result<GameState, WrongPhaseError | NotYourTurnError | InvalidActionError> {
+): Result<
+	GameState,
+	WrongPhaseError | NotYourTurnError | InvalidActionError | InsufficientPiecesError
+> {
 	const turn = assertSetupTurn(state, playerId)
-	if (Result.isError(turn)) return turn
+	if (Result.isError(turn)) return Result.err(turn.error)
 
 	const intersectionId = state.setupPendingIntersection
 	if (intersectionId === null) {
@@ -370,9 +412,7 @@ function handleSetupPlaceRoad(
 		return Result.err(new NotYourTurnError({ playerId }))
 	}
 	if (!hasPiece(ps, "road")) {
-		return Result.err(
-			new InsufficientPiecesError({ piece: "road", available: ps.productionStock.roads }),
-		)
+		return Result.err(insufficientPiecesError("road", ps))
 	}
 
 	const roadCheck = canPlaceRoad(state, edgeId, playerId, true, intersectionId)
@@ -623,192 +663,135 @@ function handleBuildRoad(
 	state: GameState,
 	playerId: string,
 	edgeId: number,
-): Result<
-	GameState,
-	WrongPhaseError | NotYourTurnError | InsufficientResourcesError | InvalidActionError
-> {
-	if (state.phase !== "playing") {
-		return Result.err(new WrongPhaseError({ expected: "playing", actual: state.phase }))
-	}
-	const ps = getPlayerState(state, playerId)
-	if (!ps) return Result.err(new NotYourTurnError({ playerId }))
-	if (getCurrentPlayer(state)?.userId !== playerId) {
-		return Result.err(new NotYourTurnError({ playerId }))
-	}
-	const blocked = robberBlocksTurnActions(state)
-	if (blocked) {
-		return Result.err(
-			new InvalidActionError({ action: "build_road", reason: blocked, phase: state.phase }),
-		)
-	}
-
-	const free = ps.freeRoads > 0
-	if (!free && !hasResources(ps.hand, BUILD_COSTS.road)) {
-		return Result.err(new InsufficientResourcesError({ needed: BUILD_COSTS.road, have: ps.hand }))
-	}
-	if (!hasPiece(ps, "road")) {
-		return Result.err(
-			new InsufficientPiecesError({ piece: "road", available: ps.productionStock.roads }),
-		)
-	}
-
-	const check = canPlaceRoad(state, edgeId, playerId, false)
-	if (Result.isError(check)) {
-		return Result.err(
-			new InvalidActionError({
-				action: "build_road",
-				reason: check.error.reason,
-				phase: state.phase,
-			}),
-		)
-	}
-
-	let playerStates = state.playerStates.map(p => {
-		if (p.userId !== playerId) return p
-		let nextPlayer = consumePiece(p, "road")
-		return {
-			...nextPlayer,
-			hand: free ? nextPlayer.hand : subtractResources(nextPlayer.hand, BUILD_COSTS.road),
-			freeRoads: free ? nextPlayer.freeRoads - 1 : nextPlayer.freeRoads,
+): Result<GameState, AppError> {
+	return withPlayingTurn(state, playerId, "build_road", ({ state, ps }) => {
+		const free = ps.freeRoads > 0
+		if (!free && !hasResources(ps.hand, BUILD_COSTS.road)) {
+			return Result.err(new InsufficientResourcesError({ needed: BUILD_COSTS.road, have: ps.hand }))
 		}
-	})
+		if (!hasPiece(ps, "road")) {
+			return Result.err(insufficientPiecesError("road", ps))
+		}
 
-	let next: GameState = {
-		...state,
-		roads: [...state.roads, { edgeId, playerId }],
-		playerStates,
-	}
-	next = appendLog(next, { kind: "built", userId: playerId, piece: "road" })
-	next = updateBonuses(next)
-	return Result.ok(next)
+		const check = canPlaceRoad(state, edgeId, playerId, false)
+		if (Result.isError(check)) {
+			return Result.err(
+				new InvalidActionError({
+					action: "build_road",
+					reason: check.error.reason,
+					phase: state.phase,
+				}),
+			)
+		}
+
+		const playerStates = state.playerStates.map(p => {
+			if (p.userId !== playerId) return p
+			const nextPlayer = consumePiece(p, "road")
+			return {
+				...nextPlayer,
+				hand: free ? nextPlayer.hand : subtractResources(nextPlayer.hand, BUILD_COSTS.road),
+				freeRoads: free ? nextPlayer.freeRoads - 1 : nextPlayer.freeRoads,
+			}
+		})
+
+		let next: GameState = {
+			...state,
+			roads: [...state.roads, { edgeId, playerId }],
+			playerStates,
+		}
+		next = appendLog(next, { kind: "built", userId: playerId, piece: "road" })
+		next = updateBonuses(next)
+		return Result.ok(next)
+	})
 }
 
 function handleBuildSettlement(
 	state: GameState,
 	playerId: string,
 	intersectionId: number,
-): Result<
-	GameState,
-	WrongPhaseError | NotYourTurnError | InsufficientResourcesError | InvalidActionError
-> {
-	if (state.phase !== "playing") {
-		return Result.err(new WrongPhaseError({ expected: "playing", actual: state.phase }))
-	}
-	const ps = getPlayerState(state, playerId)
-	if (!ps || getCurrentPlayer(state)?.userId !== playerId) {
-		return Result.err(new NotYourTurnError({ playerId }))
-	}
-	const blockedSettlement = robberBlocksTurnActions(state)
-	if (blockedSettlement) {
-		return Result.err(
-			new InvalidActionError({
-				action: "build_settlement",
-				reason: blockedSettlement,
-				phase: state.phase,
-			}),
-		)
-	}
-	if (!hasResources(ps.hand, BUILD_COSTS.settlement)) {
-		return Result.err(
-			new InsufficientResourcesError({ needed: BUILD_COSTS.settlement, have: ps.hand }),
-		)
-	}
-	if (!hasPiece(ps, "settlement")) {
-		return Result.err(
-			new InsufficientPiecesError({
-				piece: "settlement",
-				available: ps.productionStock.settlements,
-			}),
-		)
-	}
-	const check = canPlaceSettlement(state, intersectionId, playerId, false)
-	if (Result.isError(check)) {
-		return Result.err(
-			new InvalidActionError({
-				action: "build_settlement",
-				reason: check.error.reason,
-				phase: state.phase,
-			}),
-		)
-	}
+): Result<GameState, AppError> {
+	return withPlayingTurn(state, playerId, "build_settlement", ({ state, ps }) => {
+		if (!hasResources(ps.hand, BUILD_COSTS.settlement)) {
+			return Result.err(
+				new InsufficientResourcesError({ needed: BUILD_COSTS.settlement, have: ps.hand }),
+			)
+		}
+		if (!hasPiece(ps, "settlement")) {
+			return Result.err(insufficientPiecesError("settlement", ps))
+		}
+		const check = canPlaceSettlement(state, intersectionId, playerId, false)
+		if (Result.isError(check)) {
+			return Result.err(
+				new InvalidActionError({
+					action: "build_settlement",
+					reason: check.error.reason,
+					phase: state.phase,
+				}),
+			)
+		}
 
-	let next: GameState = {
-		...state,
-		buildings: [...state.buildings, { intersectionId, playerId, kind: "settlement" }],
-		playerStates: state.playerStates.map(p => {
-			if (p.userId !== playerId) return p
-			const withPiece = consumePiece(p, "settlement")
-			return { ...withPiece, hand: subtractResources(withPiece.hand, BUILD_COSTS.settlement) }
-		}),
-	}
-	next = appendLog(next, { kind: "built", userId: playerId, piece: "settlement" })
-	next = updateBonuses(next)
-	next = checkWinner(next)
-	return Result.ok(next)
+		let next: GameState = {
+			...state,
+			buildings: [...state.buildings, { intersectionId, playerId, kind: "settlement" }],
+			playerStates: state.playerStates.map(p => {
+				if (p.userId !== playerId) return p
+				const withPiece = consumePiece(p, "settlement")
+				return { ...withPiece, hand: subtractResources(withPiece.hand, BUILD_COSTS.settlement) }
+			}),
+		}
+		next = appendLog(next, { kind: "built", userId: playerId, piece: "settlement" })
+		next = updateBonuses(next)
+		next = checkWinner(next)
+		return Result.ok(next)
+	})
 }
 
 function handleBuildCity(
 	state: GameState,
 	playerId: string,
 	intersectionId: number,
-): Result<
-	GameState,
-	WrongPhaseError | NotYourTurnError | InsufficientResourcesError | InvalidActionError
-> {
-	if (state.phase !== "playing") {
-		return Result.err(new WrongPhaseError({ expected: "playing", actual: state.phase }))
-	}
-	const ps = getPlayerState(state, playerId)
-	if (!ps || getCurrentPlayer(state)?.userId !== playerId) {
-		return Result.err(new NotYourTurnError({ playerId }))
-	}
-	const blockedCity = robberBlocksTurnActions(state)
-	if (blockedCity) {
-		return Result.err(
-			new InvalidActionError({ action: "build_city", reason: blockedCity, phase: state.phase }),
+): Result<GameState, AppError> {
+	return withPlayingTurn(state, playerId, "build_city", ({ state, ps }) => {
+		const building = state.buildings.find(
+			b => b.intersectionId === intersectionId && b.playerId === playerId,
 		)
-	}
-	const building = state.buildings.find(
-		b => b.intersectionId === intersectionId && b.playerId === playerId,
-	)
-	if (!building || building.kind !== "settlement") {
-		return Result.err(
-			new InvalidActionError({
-				action: "build_city",
-				reason: "No settlement to upgrade",
-				phase: state.phase,
-			}),
-		)
-	}
-	if (!hasResources(ps.hand, BUILD_COSTS.city)) {
-		return Result.err(new InsufficientResourcesError({ needed: BUILD_COSTS.city, have: ps.hand }))
-	}
-	if (!hasPiece(ps, "city")) {
-		return Result.err(
-			new InsufficientPiecesError({ piece: "city", available: ps.productionStock.cities }),
-		)
-	}
+		if (!building || building.kind !== "settlement") {
+			return Result.err(
+				new InvalidActionError({
+					action: "build_city",
+					reason: "No settlement to upgrade",
+					phase: state.phase,
+				}),
+			)
+		}
+		if (!hasResources(ps.hand, BUILD_COSTS.city)) {
+			return Result.err(new InsufficientResourcesError({ needed: BUILD_COSTS.city, have: ps.hand }))
+		}
+		if (!hasPiece(ps, "city")) {
+			return Result.err(insufficientPiecesError("city", ps))
+		}
 
-	let next: GameState = {
-		...state,
-		buildings: state.buildings.map(b =>
-			b.intersectionId === intersectionId && b.playerId === playerId
-				? { ...b, kind: "city" as const }
-				: b,
-		),
-		playerStates: state.playerStates.map(p => {
-			if (p.userId !== playerId) return p
-			const withCity = consumePiece(p, "city")
-			const withReturnedSettlement = returnSettlementPiece(withCity)
-			return {
-				...withReturnedSettlement,
-				hand: subtractResources(withReturnedSettlement.hand, BUILD_COSTS.city),
-			}
-		}),
-	}
-	next = appendLog(next, { kind: "built", userId: playerId, piece: "city" })
-	next = checkWinner(next)
-	return Result.ok(next)
+		let next: GameState = {
+			...state,
+			buildings: state.buildings.map(b =>
+				b.intersectionId === intersectionId && b.playerId === playerId
+					? { ...b, kind: "city" as const }
+					: b,
+			),
+			playerStates: state.playerStates.map(p => {
+				if (p.userId !== playerId) return p
+				const withCity = consumePiece(p, "city")
+				const withReturnedSettlement = returnSettlementPiece(withCity)
+				return {
+					...withReturnedSettlement,
+					hand: subtractResources(withReturnedSettlement.hand, BUILD_COSTS.city),
+				}
+			}),
+		}
+		next = appendLog(next, { kind: "built", userId: playerId, piece: "city" })
+		next = checkWinner(next)
+		return Result.ok(next)
+	})
 }
 
 function handleBuyDevCard(
@@ -870,7 +853,7 @@ function handlePlayKnight(
 	playerId: string,
 	hexId: number,
 	stealFrom?: string,
-): Result<GameState, WrongPhaseError | NotYourTurnError | InvalidActionError> {
+): Result<GameState, AppError> {
 	return playDevCard(state, playerId, "knight", () => {
 		if (!state.board)
 			return Result.err(
@@ -903,16 +886,14 @@ function handlePlayRoadBuilding(
 	state: GameState,
 	playerId: string,
 	edges: [number, number],
-): Result<GameState, WrongPhaseError | NotYourTurnError | InvalidActionError> {
+): Result<GameState, AppError> {
 	return playDevCard(state, playerId, "road_building", () => {
 		const ps = getPlayerState(state, playerId)
 		if (!ps) {
 			return Result.err(new NotYourTurnError({ playerId }))
 		}
-		if (ps.productionStock.roads < 2) {
-			return Result.err(
-				new InsufficientPiecesError({ piece: "road", available: ps.productionStock.roads }),
-			)
+		if (pieceStock(ps, "road") < 2) {
+			return Result.err(insufficientPiecesError("road", ps))
 		}
 
 		let next = state
@@ -946,7 +927,7 @@ function handlePlayYearOfPlenty(
 	state: GameState,
 	playerId: string,
 	resources: [Resource, Resource],
-): Result<GameState, WrongPhaseError | NotYourTurnError | InvalidActionError> {
+): Result<GameState, AppError> {
 	return playDevCard(state, playerId, "year_of_plenty", () => {
 		const next = {
 			...state,
@@ -966,7 +947,7 @@ function handlePlayMonopoly(
 	state: GameState,
 	playerId: string,
 	resource: Resource,
-): Result<GameState, WrongPhaseError | NotYourTurnError | InvalidActionError> {
+): Result<GameState, AppError> {
 	return playDevCard(state, playerId, "monopoly", () => {
 		let total = 0
 		const playerStates = state.playerStates.map(p => {
@@ -1251,8 +1232,8 @@ function playDevCard(
 	state: GameState,
 	playerId: string,
 	type: string,
-	play: () => Result<GameState, InvalidActionError>,
-): Result<GameState, WrongPhaseError | NotYourTurnError | InvalidActionError> {
+	play: () => Result<GameState, AppError>,
+): Result<GameState, AppError> {
 	if (state.phase !== "playing") {
 		return Result.err(new WrongPhaseError({ expected: "playing", actual: state.phase }))
 	}

@@ -26,10 +26,16 @@ function PlayerName({ state, userId }: { state: GamePublicState; userId: string 
 	)
 }
 
+const PIECE_LOG_ICON_SIZE = 18
+
+const PIECE_LOG_ICONS: Record<Piece, (color: string) => ReactNode> = {
+	settlement: color => <SettlementIcon size={PIECE_LOG_ICON_SIZE} color={color} />,
+	road: color => <RoadIcon size={PIECE_LOG_ICON_SIZE} color={color} />,
+	city: color => <CityIcon size={PIECE_LOG_ICON_SIZE} color={color} />,
+}
+
 function LogPieceIcon({ piece, color }: { piece: Piece; color: string }) {
-	if (piece === "settlement") return <SettlementIcon size={18} color={color} />
-	if (piece === "road") return <RoadIcon size={18} color={color} />
-	return <CityIcon size={18} color={color} />
+	return PIECE_LOG_ICONS[piece](color)
 }
 
 function ResourceList({ resources }: { resources: Partial<Record<Resource, number>> }) {

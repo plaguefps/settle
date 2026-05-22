@@ -94,10 +94,14 @@ export const PLAYER_PRODUCTION_LIMITS = {
 
 export type ProductionPiece = keyof typeof PLAYER_PRODUCTION_LIMITS
 
+export const PIECE_TO_PRODUCTION = {
+	road: "roads",
+	settlement: "settlements",
+	city: "cities",
+} as const satisfies Record<Piece, ProductionPiece>
+
 export function pieceProductionKey(piece: Piece): ProductionPiece {
-	if (piece === "road") return "roads"
-	if (piece === "settlement") return "settlements"
-	return "cities"
+	return PIECE_TO_PRODUCTION[piece]
 }
 
 export type ProductionStock = Record<ProductionPiece, number>

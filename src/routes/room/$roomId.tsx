@@ -1,5 +1,4 @@
 import type { GamePublicState } from "@/game/protocol/messages"
-import type { GameState } from "@/game/state/types"
 import type { Piece, ResourceHand } from "@/game/types"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { Result } from "better-result"
@@ -14,6 +13,7 @@ import { PlayingSidePanel } from "@/components/game-room/playing/playing-side-pa
 import { RightRail } from "@/components/game-room/right-rail"
 import { SetupPanel } from "@/components/game-room/setup-panel"
 import { TurnPrompt } from "@/components/game-room/turn-prompt"
+import { formatGameWireError } from "@/errors/game"
 import { getPlayersOnHex, listPlaceableRoadEdges } from "@/game/rules/validators"
 import { resourceCount } from "@/game/state/types"
 import { HEX_COUNT, INTERSECTION_EDGES } from "@/game/topology/hexes"
@@ -120,7 +120,7 @@ function RoomPage() {
 	const allReady = publicState?.players.every(p => p.ready) ?? false
 	const canStart = isHost && allReady && (publicState?.players.length ?? 0) >= 2
 
-	const errorMessage = formatGameError(lastError)
+	const errorMessage = formatGameWireError(lastError)
 	const hand = (privateState?.hand ?? {}) as ResourceHand
 
 	const isMySetupTurn = phase === "setup" && publicState?.currentPlayerId === userId
@@ -322,7 +322,7 @@ function stealTargetsOnHex(
 	hexId: number,
 	thiefId: string,
 ): { userId: string; displayName: string }[] {
-	const onHex = getPlayersOnHex({ buildings: publicState.buildings } as GameState, hexId)
+	const onHex = getPlayersOnHex({ buildings: publicState.buildings }, hexId)
 	return onHex
 		.filter(g => g.playerId !== thiefId)
 		.filter(g => {
@@ -338,28 +338,4 @@ function stealTargetsOnHex(
 
 function getAdjacentEdges(intersectionId: number): number[] {
 	return INTERSECTION_EDGES[intersectionId] ?? []
-}
-
-function formatGameError(
-	error: {
-		tag: string
-		needed?: Record<string, number>
-		have?: Record<string, number>
-		reason?: string
-		message?: string
-	} | null,
-): string | null {
-	if (!error) return null
-	if (error.tag === "InsufficientResourcesError" && error.needed && error.have) {
-		const missing = Object.entries(error.needed)
-			.filter(([r, n]) => (error.have![r] ?? 0) < n)
-			.map(([r, n]) => `${n} ${r} (have ${error.have![r] ?? 0})`)
-		return `Insufficient resources: need ${missing.join(", ")}`
-	}
-	if (error.tag === "InsufficientPiecesError") {
-		const piece = (error as { piece?: string }).piece ?? "piece"
-		const available = (error as { available?: number }).available ?? 0
-		return `No ${piece} pieces left in your supply (${available} remaining)`
-	}
-	return String(error.message ?? error.reason ?? error.tag)
 }

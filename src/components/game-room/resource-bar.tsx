@@ -25,14 +25,10 @@ export function ResourceBar({
 	return (
 		<div className="flex min-h-12 flex-wrap items-center gap-3">
 			{visibleResources.map((r: Resource) => {
-				const selected = discardSelection?.[r] ?? 0
-				const content = (
-					<ResourceIcon
-						resource={r}
-						count={selectable && selected > 0 ? selected : (hand[r] ?? 0)}
-						size={40}
-					/>
-				)
+				const inHand = hand[r] ?? 0
+				const discarding = discardSelection?.[r] ?? 0
+				const displayCount = selectable ? inHand - discarding : inHand
+				const content = <ResourceIcon resource={r} count={displayCount} size={40} />
 
 				if (!selectable) {
 					return <span key={r}>{content}</span>
@@ -44,10 +40,10 @@ export function ResourceBar({
 						type="button"
 						className={cn(
 							"rounded-lg p-1 transition-colors hover:bg-white/10",
-							selected > 0 && "ring-2 ring-destructive ring-offset-2 ring-offset-card",
+							discarding > 0 && "opacity-70 ring-2 ring-destructive ring-offset-2 ring-offset-card",
 						)}
 						onClick={() => onResourceClick?.(r)}
-						aria-label={`${r}: ${selected} of ${hand[r]} selected to discard`}
+						aria-label={`${r}: ${displayCount} remaining after discarding ${discarding}`}
 					>
 						{content}
 					</button>

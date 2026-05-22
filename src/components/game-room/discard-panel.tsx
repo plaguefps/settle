@@ -14,7 +14,8 @@ export function DiscardPanel({ required, selected, onConfirm }: DiscardPanelProp
 	return (
 		<div className="flex shrink-0 items-center justify-between gap-4 border-t border-destructive/40 bg-destructive/10 px-4 py-2">
 			<p className="text-sm font-medium text-destructive">
-				Discard {required} cards — click your resources below ({selectedTotal}/{required})
+				Discard {required} cards — click resources below; counts preview what you&apos;ll keep (
+				{selectedTotal}/{required})
 			</p>
 			<Button
 				type="button"

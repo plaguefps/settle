@@ -8,7 +8,12 @@ import { productionForHex } from "@/game/rules/validators"
 import { applyAction, createInitialGameState } from "@/game/state/apply-action"
 import { redactActionLogForViewer } from "@/game/state/game-log"
 import { getCurrentPlayer, initPlayerStates, toPublicState } from "@/game/state/types"
-import { INTERSECTION_COUNT, INTERSECTION_EDGES, INTERSECTION_HEXES } from "@/game/topology/hexes"
+import {
+	INTERSECTION_COUNT,
+	INTERSECTION_EDGES,
+	INTERSECTION_HEXES,
+	WATER_TIP_INTERSECTIONS,
+} from "@/game/topology/hexes"
 import {
 	addResources,
 	BUILD_COSTS,
@@ -152,6 +157,19 @@ function completeSetup(state: GameState): GameState {
 }
 
 describe("setup placement", () => {
+	it("rejects setup settlement on water-tip intersections", () => {
+		let state = twoPlayerGame()
+		for (const intersectionId of WATER_TIP_INTERSECTIONS) {
+			const result = tryPlaceSettlement(state, intersectionId)
+			expect(Result.isError(result)).toBe(true)
+			if (!Result.isError(result)) throw new Error("expected error")
+			expect(result.error).toMatchObject({
+				_tag: "InvalidActionError",
+				reason: "Invalid intersection",
+			})
+		}
+	})
+
 	it("allows setup road on each edge of a coastal intersection", () => {
 		const intersectionId = INTERSECTION_HEXES.findIndex(hexes => hexes.length === 2)
 		expect(intersectionId).toBeGreaterThanOrEqual(0)

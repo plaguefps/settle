@@ -80,6 +80,24 @@ function cornerPosition(hexId: number, corner: number, hexSize: number): { x: nu
 }
 
 /**
+ * Coastal water tip: touches only one land hex (a perimeter "edge" hex) and is not
+ * a corner where two edge hexes meet.
+ *
+ * @param intersectionId - Intersection index in the board topology.
+ * @param intersectionHexes - Per-intersection list of adjacent hex ids.
+ */
+export function isWaterTipIntersection(
+	intersectionId: number,
+	intersectionHexes: number[][],
+): boolean {
+	return (intersectionHexes[intersectionId]?.length ?? 0) < 2
+}
+
+/**
+ * Valid settlement vertex: must touch at least two land hexes. Allows interior corners
+ * (three hexes) and coastal corners where two edge hexes meet; rejects standalone
+ * water tips on a single edge hex.
+ *
  * @param intersectionId - Intersection index in the board topology.
  * @param intersectionHexes - Per-intersection list of adjacent hex ids.
  */
@@ -87,7 +105,7 @@ export function isPlayableIntersection(
 	intersectionId: number,
 	intersectionHexes: number[][],
 ): boolean {
-	return (intersectionHexes[intersectionId]?.length ?? 0) >= 2
+	return !isWaterTipIntersection(intersectionId, intersectionHexes)
 }
 
 function snapCoord(value: number): number {
@@ -204,6 +222,10 @@ function buildTopology() {
 		.map((hexes, intersectionId) => (hexes.length === 2 ? intersectionId : -1))
 		.filter(intersectionId => intersectionId >= 0)
 
+	const waterTipIntersections = intersectionHexes
+		.map((hexes, intersectionId) => (hexes.length < 2 ? intersectionId : -1))
+		.filter(intersectionId => intersectionId >= 0)
+
 	const portIntersections = selectPortIntersections(coastalIntersections, intersectionPositions, 9)
 
 	return {
@@ -214,6 +236,7 @@ function buildTopology() {
 		intersectionEdges,
 		edgeIntersections,
 		coastalIntersections,
+		waterTipIntersections,
 		portIntersections,
 		intersectionPositions,
 	}
@@ -230,6 +253,7 @@ export const INTERSECTION_NEIGHBORS = topo.intersectionNeighbors
 export const INTERSECTION_EDGES = topo.intersectionEdges
 export const EDGE_INTERSECTIONS = topo.edgeIntersections
 export const COASTAL_INTERSECTIONS = topo.coastalIntersections
+export const WATER_TIP_INTERSECTIONS = topo.waterTipIntersections
 export const INTERSECTION_POSITIONS = topo.intersectionPositions
 
 /**

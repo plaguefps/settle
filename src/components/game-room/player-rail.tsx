@@ -4,9 +4,10 @@ import { PlayerCard } from "./player-card"
 type PlayerRailProps = {
 	publicState: GamePublicState
 	currentPlayerId: string | null
+	viewerUserId: string
 }
 
-export function PlayerRail({ publicState, currentPlayerId }: PlayerRailProps) {
+export function PlayerRail({ publicState, currentPlayerId, viewerUserId }: PlayerRailProps) {
 	return (
 		<div className="space-y-2">
 			{publicState.playerStates.map(ps => {
@@ -17,6 +18,7 @@ export function PlayerRail({ publicState, currentPlayerId }: PlayerRailProps) {
 						displayName={ps.displayName}
 						color={lobby?.color ?? ps.color}
 						victoryPoints={ps.victoryPoints}
+						trueVictoryPoints={ps.userId === viewerUserId ? ps.trueVictoryPoints : undefined}
 						resourceCount={ps.resourceCount}
 						devCardCount={ps.devCardCount}
 						longestRoad={ps.longestRoad}

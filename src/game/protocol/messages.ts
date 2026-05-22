@@ -191,6 +191,8 @@ export const playerPublicStateSchema = z.object({
 	resourceCount: z.number(),
 	devCardCount: z.number(),
 	victoryPoints: z.number(),
+	/** True total including hidden VP dev cards; only sent to that player's client. */
+	trueVictoryPoints: z.number().optional(),
 	knightsPlayed: z.number(),
 	longestRoad: z.number(),
 })

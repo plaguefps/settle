@@ -1,7 +1,15 @@
 import type { GameAction, GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
 import { useCallback, useEffect, useState } from "react"
+import { ActionBar } from "@/components/game-room/action-bar"
 import { DiscardPanel } from "@/components/game-room/discard-panel"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { IncomingTradePanel } from "@/components/game-room/incoming-trade-panel"
+import { TradePanel } from "@/components/game-room/trade-panel"
+import {
+	computeBankTradeValidity,
+	emptyTradeHand,
+	TradeResourceArea,
+} from "@/components/game-room/trade-resource-area"
+import { sumHand } from "@/game/rules/trade"
 import { resourceCount } from "@/game/state/types"
 import {
 	BUILD_COSTS,
@@ -11,7 +19,6 @@ import {
 	type Resource,
 	type ResourceHand,
 } from "@/game/types"
-import { ActionBar } from "../action-bar"
 
 type PlayingActionBarProps = {
 	publicState: GamePublicState
@@ -22,6 +29,16 @@ type PlayingActionBarProps = {
 	onBuildModeChange: (mode: Piece | null) => void
 	hand: ResourceHand
 	sendAction: (action: GameAction) => void
+}
+
+function resetTradeState() {
+	return {
+		give: emptyTradeHand(),
+		receive: emptyTradeHand(),
+		offerAny: false,
+		requestAny: false,
+		counterParentId: null as string | null,
+	}
 }
 
 export function PlayingActionBar({
@@ -35,11 +52,27 @@ export function PlayingActionBar({
 	sendAction,
 }: PlayingActionBarProps) {
 	const [tradeOpen, setTradeOpen] = useState(false)
+	const [tradeGive, setTradeGive] = useState<ResourceHand>(() => emptyTradeHand())
+	const [tradeReceive, setTradeReceive] = useState<ResourceHand>(() => emptyTradeHand())
+	const [offerAny, setOfferAny] = useState(false)
+	const [requestAny, setRequestAny] = useState(false)
+	const [counterParentId, setCounterParentId] = useState<string | null>(null)
+
 	const [discardSelection, setDiscardSelection] = useState<ResourceHand>(() => emptyHand())
 	const isMyTurn = publicState.currentPlayerId === userId
 	const pendingDiscard = publicState.pendingDiscard.includes(userId)
 	const discardRequired = pendingDiscard ? Math.floor(resourceCount(hand) / 2) : 0
 	const discardSelectedTotal = resourceCount(discardSelection)
+
+	const closeTrade = useCallback(() => {
+		setTradeOpen(false)
+		const reset = resetTradeState()
+		setTradeGive(reset.give)
+		setTradeReceive(reset.receive)
+		setOfferAny(reset.offerAny)
+		setRequestAny(reset.requestAny)
+		setCounterParentId(reset.counterParentId)
+	}, [])
 
 	useEffect(() => {
 		if (pendingDiscard) setDiscardSelection(emptyHand())
@@ -64,6 +97,7 @@ export function PlayingActionBar({
 			return { ...prev, [resource]: current - 1 }
 		})
 	}, [])
+
 	const mustResolveRobber = publicState.pendingDiscard.length > 0 || publicState.pendingRobberMove
 	const hasRolled = publicState.lastDice !== null
 	const stock = privateState.productionStock
@@ -84,13 +118,140 @@ export function PlayingActionBar({
 		!pendingDiscard &&
 		!mustResolveRobber
 
+	const canTrade =
+		(isMyTurn && hasRolled && !pendingDiscard && !mustResolveRobber) || counterParentId !== null
+
+	const onReceiveClick = (resource: Resource) => {
+		if (requestAny) return
+		setTradeReceive(prev => ({
+			...prev,
+			[resource]: (prev[resource] ?? 0) + 1,
+		}))
+	}
+
+	const onHandGiveClick = (resource: Resource) => {
+		if (offerAny) return
+		const inHand = (hand[resource] ?? 0) - (tradeGive[resource] ?? 0)
+		if (inHand <= 0) return
+		setTradeGive(prev => ({
+			...prev,
+			[resource]: (prev[resource] ?? 0) + 1,
+		}))
+	}
+
+	const bankValid =
+		isMyTurn &&
+		!counterParentId &&
+		computeBankTradeValidity(publicState, userId, hand, tradeGive, tradeReceive)
+
+	const playersValid =
+		(isMyTurn || counterParentId !== null) &&
+		(offerAny || sumHand(tradeGive) > 0) &&
+		(requestAny || sumHand(tradeReceive) > 0) &&
+		(!offerAny ? hasResources(hand, tradeGive) : true)
+
+	const toggleTrade = () => {
+		if (tradeOpen) closeTrade()
+		else if (canTrade || !isMyTurn) setTradeOpen(true)
+	}
+
+	const handleCounter = (parentId: string | null) => {
+		setCounterParentId(parentId)
+		const reset = resetTradeState()
+		setTradeGive(reset.give)
+		setTradeReceive(reset.receive)
+		setOfferAny(reset.offerAny)
+		setRequestAny(reset.requestAny)
+		setTradeOpen(true)
+	}
+
+	const handleBankTrade = () => {
+		sendAction({
+			type: "bank_trade",
+			give: tradeGive,
+			receive: tradeReceive,
+		})
+		closeTrade()
+	}
+
+	const handlePlayerTrade = () => {
+		if (counterParentId) {
+			sendAction({
+				type: "counter_trade",
+				parentOfferId: counterParentId,
+				offer: tradeGive,
+				request: tradeReceive,
+				offerAny: offerAny || undefined,
+				requestAny: requestAny || undefined,
+			})
+		} else {
+			sendAction({
+				type: "offer_trade",
+				offer: tradeGive,
+				request: tradeReceive,
+				offerAny: offerAny || undefined,
+				requestAny: requestAny || undefined,
+			})
+		}
+		closeTrade()
+	}
+
+	const handleEndTurn = () => {
+		onBuildModeChange(null)
+		sendAction({ type: "end_turn" })
+	}
+
+	const handleMysteryGive = () => {
+		setOfferAny(v => !v)
+		if (!offerAny) setTradeGive(emptyTradeHand())
+	}
+
+	const handleMysteryRequest = () => {
+		setRequestAny(v => !v)
+		if (!requestAny) setTradeReceive(emptyTradeHand())
+	}
+
+	const handleRemoveFromGive = (r: Resource) => {
+		setTradeGive(prev => {
+			const c = prev[r] ?? 0
+			if (c <= 0) return prev
+			return { ...prev, [r]: c - 1 }
+		})
+	}
+
+	const handleRemoveFromReceive = (r: Resource) => {
+		setTradeReceive(prev => {
+			const c = prev[r] ?? 0
+			if (c <= 0) return prev
+			return { ...prev, [r]: c - 1 }
+		})
+	}
+
 	return (
 		<>
+			<IncomingTradePanel
+				publicState={publicState}
+				userId={userId}
+				hand={hand}
+				sendAction={sendAction}
+				onCounter={handleCounter}
+			/>
 			{pendingDiscard && (
 				<DiscardPanel
 					required={discardRequired}
 					selected={discardSelection}
 					onConfirm={cards => sendAction({ type: "discard", cards })}
+				/>
+			)}
+			{tradeOpen && (
+				<TradePanel
+					showBank={isMyTurn && !counterParentId}
+					bankEnabled={bankValid}
+					playersEnabled={playersValid}
+					counterMode={counterParentId !== null}
+					onBank={handleBankTrade}
+					onPlayers={handlePlayerTrade}
+					onCancel={closeTrade}
 				/>
 			)}
 			<ActionBar
@@ -114,25 +275,32 @@ export function PlayingActionBar({
 				devCardsInBank={devCardsInBank}
 				onRollDice={() => sendAction({ type: "roll_dice" })}
 				onBuyDevCard={() => sendAction({ type: "buy_dev_card" })}
-				onEndTurn={() => {
-					onBuildModeChange(null)
-					sendAction({ type: "end_turn" })
-				}}
-				onTradeClick={() => setTradeOpen(true)}
+				onEndTurn={handleEndTurn}
+				onTradeClick={toggleTrade}
+				tradeActive={tradeOpen}
+				canTrade={canTrade && !pendingDiscard}
+				tradeArea={
+					tradeOpen ? (
+						<TradeResourceArea
+							hand={hand}
+							give={tradeGive}
+							receive={tradeReceive}
+							offerAny={offerAny}
+							requestAny={requestAny}
+							onReceiveClick={onReceiveClick}
+							onHandGiveClick={onHandGiveClick}
+							onMysteryGive={handleMysteryGive}
+							onMysteryRequest={handleMysteryRequest}
+							onRemoveFromGive={handleRemoveFromGive}
+							onRemoveFromReceive={handleRemoveFromReceive}
+						/>
+					) : undefined
+				}
 				discardPile={pendingDiscard ? discardSelection : undefined}
 				onMoveToDiscard={pendingDiscard ? moveToDiscard : undefined}
 				onMoveToHand={pendingDiscard ? moveToHand : undefined}
 				canAddToDiscard={discardSelectedTotal < discardRequired}
 			/>
-
-			<Dialog open={tradeOpen} onOpenChange={setTradeOpen}>
-				<DialogContent>
-					<DialogHeader>
-						<DialogTitle>Trade</DialogTitle>
-					</DialogHeader>
-					<p className="text-sm text-muted-foreground">Trading UI coming soon.</p>
-				</DialogContent>
-			</Dialog>
 		</>
 	)
 }

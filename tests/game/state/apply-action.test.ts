@@ -3,6 +3,7 @@ import { Result } from "better-result"
 import { describe, expect, it } from "vitest"
 import { generateBoard } from "@/game/board/generate"
 import { roomSettingsSchema } from "@/game/protocol/messages"
+import { getPlayerPortAccess, getResourceBankRate } from "@/game/rules/trade"
 import { getPlayersOnHex, listPlaceableRoadEdges } from "@/game/rules/validators"
 import { productionForHex } from "@/game/rules/validators"
 import { applyAction, createInitialGameState } from "@/game/state/apply-action"
@@ -717,5 +718,204 @@ describe("game log", () => {
 		if (!Result.isOk(ended)) return
 		const separators = ended.value.actionLog.filter(e => e.kind === "turn_separator")
 		expect(separators.length).toBeGreaterThan(0)
+	})
+})
+
+describe("trading", () => {
+	function playingReady(): GameState {
+		const state = completeSetup(twoPlayerGame())
+		const current = getCurrentPlayer(state)!.userId
+		return {
+			...state,
+			hasRolled: true,
+			playerStates: state.playerStates.map(p =>
+				p.userId === current
+					? {
+							...p,
+							hand: addResources(emptyHand(), {
+								lumber: 4,
+								brick: 4,
+								grain: 2,
+								wool: 2,
+								ore: 2,
+							}),
+						}
+					: p,
+			),
+		}
+	}
+
+	it("bank_trade updates hands and bank stock", () => {
+		const state = playingReady()
+		const current = getCurrentPlayer(state)!.userId
+		const resource = "lumber" as const
+		const rate = getResourceBankRate(getPlayerPortAccess(state, current), resource)
+		const result = applyAction(
+			state,
+			{
+				type: "bank_trade",
+				give: { ...emptyHand(), [resource]: rate },
+				receive: { ...emptyHand(), grain: 1 },
+			},
+			current,
+		)
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) return
+		const ps = result.value.playerStates.find(p => p.userId === current)!
+		expect(ps.hand[resource]).toBe(4 - rate)
+		expect(ps.hand.grain).toBe(3)
+		expect(result.value.bankStock[resource]).toBe(19 + rate)
+		expect(result.value.bankStock.grain).toBe(18)
+		expect(result.value.actionLog.some(e => e.kind === "bank_traded")).toBe(true)
+	})
+
+	it("offer_trade requires current turn", () => {
+		const state = playingReady()
+		const other = state.players.find(p => p.userId !== getCurrentPlayer(state)!.userId)!.userId
+		const result = applyAction(
+			state,
+			{
+				type: "offer_trade",
+				offer: { ...emptyHand(), lumber: 1 },
+				request: { ...emptyHand(), grain: 1 },
+			},
+			other,
+		)
+		expect(Result.isError(result)).toBe(true)
+	})
+
+	it("accept_trade swaps hands and logs resources correctly", () => {
+		let state = playingReady()
+		const current = getCurrentPlayer(state)!.userId
+		const other = state.players.find(p => p.userId !== current)!.userId
+		state = {
+			...state,
+			playerStates: state.playerStates.map(p => {
+				if (p.userId === current) {
+					return { ...p, hand: addResources(emptyHand(), { wool: 1, brick: 0 }) }
+				}
+				if (p.userId === other) {
+					return { ...p, hand: addResources(emptyHand(), { brick: 1, wool: 0 }) }
+				}
+				return p
+			}),
+		}
+		const offered = applyAction(
+			state,
+			{
+				type: "offer_trade",
+				offer: { ...emptyHand(), wool: 1 },
+				request: { ...emptyHand(), brick: 1 },
+			},
+			current,
+		)
+		expect(Result.isOk(offered)).toBe(true)
+		if (!Result.isOk(offered)) return
+		state = offered.value
+		const accepted = applyAction(
+			state,
+			{ type: "accept_trade", offerId: state.activeTradeOffers[0]!.id },
+			other,
+		)
+		expect(Result.isOk(accepted)).toBe(true)
+		if (!Result.isOk(accepted)) return
+		const offerer = accepted.value.playerStates.find(p => p.userId === current)!
+		const acceptor = accepted.value.playerStates.find(p => p.userId === other)!
+		expect(offerer.hand.wool).toBe(0)
+		expect(offerer.hand.brick).toBe(1)
+		expect(acceptor.hand.wool).toBe(1)
+		expect(acceptor.hand.brick).toBe(0)
+		const log = accepted.value.actionLog.find(e => e.kind === "accepted_trade")
+		expect(log).toBeDefined()
+		if (!log || log.kind !== "accepted_trade") return
+		expect(log.gave).toEqual({ wool: 1 })
+		expect(log.took).toEqual({ brick: 1 })
+	})
+
+	it("accept_trade with offerAny requires give payload", () => {
+		let state = playingReady()
+		const current = getCurrentPlayer(state)!.userId
+		const offered = applyAction(
+			state,
+			{
+				type: "offer_trade",
+				offer: emptyHand(),
+				request: { ...emptyHand(), grain: 1 },
+				offerAny: true,
+			},
+			current,
+		)
+		expect(Result.isOk(offered)).toBe(true)
+		if (!Result.isOk(offered)) return
+		state = offered.value
+		const other = state.players.find(p => p.userId !== current)!.userId
+		state = {
+			...state,
+			playerStates: state.playerStates.map(p => {
+				if (p.userId === current) return { ...p, hand: addResources(p.hand, { grain: 1 }) }
+				if (p.userId === other) return { ...p, hand: addResources(emptyHand(), { wool: 1 }) }
+				return p
+			}),
+		}
+		const bad = applyAction(
+			state,
+			{ type: "accept_trade", offerId: state.activeTradeOffers[0]!.id },
+			other,
+		)
+		expect(Result.isError(bad)).toBe(true)
+		const good = applyAction(
+			state,
+			{
+				type: "accept_trade",
+				offerId: state.activeTradeOffers[0]!.id,
+				give: { ...emptyHand(), wool: 1 },
+			},
+			other,
+		)
+		expect(Result.isOk(good)).toBe(true)
+	})
+
+	it("reject_trade tracks per-player decline", () => {
+		let state = playingReady()
+		const current = getCurrentPlayer(state)!.userId
+		const offered = applyAction(
+			state,
+			{
+				type: "offer_trade",
+				offer: { ...emptyHand(), lumber: 1 },
+				request: { ...emptyHand(), grain: 1 },
+			},
+			current,
+		)
+		if (!Result.isOk(offered)) throw offered.error
+		state = offered.value
+		const other = state.players.find(p => p.userId !== current)!.userId
+		const rejected = applyAction(
+			state,
+			{ type: "reject_trade", offerId: state.activeTradeOffers[0]!.id },
+			other,
+		)
+		expect(Result.isOk(rejected)).toBe(true)
+		if (!Result.isOk(rejected)) return
+		expect(rejected.value.activeTradeOffers).toHaveLength(0)
+	})
+
+	it("clears initiator offers on end_turn", () => {
+		let state = playingReady()
+		const current = getCurrentPlayer(state)!.userId
+		const offered = applyAction(
+			state,
+			{
+				type: "offer_trade",
+				offer: { ...emptyHand(), lumber: 1 },
+				request: { ...emptyHand(), grain: 1 },
+			},
+			current,
+		)
+		if (!Result.isOk(offered)) throw offered.error
+		const ended = applyAction(offered.value, { type: "end_turn" }, current)
+		expect(Result.isOk(ended)).toBe(true)
+		if (!Result.isOk(ended)) return
+		expect(ended.value.activeTradeOffers).toHaveLength(0)
 	})
 })

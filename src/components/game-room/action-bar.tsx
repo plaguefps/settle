@@ -39,6 +39,9 @@ type ActionBarProps = {
 	onBuyDevCard: () => void
 	onEndTurn: () => void
 	onTradeClick: () => void
+	tradeActive?: boolean
+	canTrade?: boolean
+	tradeArea?: React.ReactNode
 	discardPile?: ResourceHand
 	onMoveToDiscard?: (resource: Resource) => void
 	onMoveToHand?: (resource: Resource) => void
@@ -73,7 +76,7 @@ function ActionButton({
 				>
 					{children}
 					{count !== undefined && (
-						<span className="absolute -top-1 -right-1 min-w-[14px] rounded bg-white px-1 text-[10px] font-bold text-primary">
+						<span className="absolute -top-1 -right-1 min-w-3.5 rounded bg-white px-1 text-[10px] font-bold text-primary">
 							{count}
 						</span>
 					)}
@@ -84,37 +87,39 @@ function ActionButton({
 	)
 }
 
-export function ActionBar(props: ActionBarProps) {
-	const {
-		publicState,
-		hand,
-		devCards = [],
-		canBuild,
-		hasRolled,
-		canRoll,
-		canEndTurn,
-		buildMode,
-		onBuildModeChange,
-		stock,
-		canAffordRoad,
-		canAffordSettlement,
-		canAffordCity,
-		hasRoadPieces,
-		hasSettlementPieces,
-		hasCityPieces,
-		canBuyDevCard,
-		devCardsInBank,
-		onRollDice,
-		onBuyDevCard,
-		onEndTurn,
-		onTradeClick,
-		discardPile,
-		onMoveToDiscard,
-		onMoveToHand,
-		canAddToDiscard = true,
-	} = props
-
+export function ActionBar({
+	publicState,
+	hand,
+	devCards = [],
+	canBuild,
+	hasRolled,
+	canRoll,
+	canEndTurn,
+	buildMode,
+	onBuildModeChange,
+	stock,
+	canAffordRoad,
+	canAffordSettlement,
+	canAffordCity,
+	hasRoadPieces,
+	hasSettlementPieces,
+	hasCityPieces,
+	canBuyDevCard,
+	devCardsInBank,
+	onRollDice,
+	onBuyDevCard,
+	onEndTurn,
+	onTradeClick,
+	tradeActive = false,
+	canTrade = false,
+	tradeArea,
+	discardPile,
+	onMoveToDiscard,
+	onMoveToHand,
+	canAddToDiscard = true,
+}: ActionBarProps) {
 	const inDiscardMode = Boolean(discardPile && onMoveToDiscard && onMoveToHand)
+	const inTradeMode = Boolean(tradeArea)
 
 	function toggleBuild(mode: Piece) {
 		onBuildModeChange(buildMode === mode ? null : mode)
@@ -128,11 +133,14 @@ export function ActionBar(props: ActionBarProps) {
 		<div className="flex shrink-0 items-end gap-3 border-t border-white/10 px-4 py-3">
 			<div
 				className={cn(
-					"flex min-w-0 flex-1 items-center rounded-lg border border-white/20 bg-card px-3 py-2 shadow-sm",
-					inDiscardMode ? "min-h-[7.5rem]" : "min-h-[3.5rem]",
+					"flex min-w-0 flex-1 rounded-lg border border-white/20 bg-card px-3 py-2 shadow-sm",
+					inTradeMode ? "min-h-44 flex-col items-stretch" : "min-h-14 items-center",
+					inDiscardMode && !inTradeMode && "min-h-30 items-center",
 				)}
 			>
-				{inDiscardMode && discardPile && onMoveToDiscard && onMoveToHand ? (
+				{inTradeMode && tradeArea ? (
+					tradeArea
+				) : inDiscardMode && discardPile && onMoveToDiscard && onMoveToHand ? (
 					<DiscardResourceArea
 						hand={hand}
 						discardPile={discardPile}
@@ -150,7 +158,12 @@ export function ActionBar(props: ActionBarProps) {
 				<DiceDisplay lastDice={publicState.lastDice} bobbing={canRoll} />
 
 				<div className="flex items-center gap-2">
-					<ActionButton label="Trade (coming soon)" onClick={onTradeClick} disabled>
+					<ActionButton
+						label={tradeActive ? "Close trade" : "Trade"}
+						onClick={onTradeClick}
+						disabled={!canTrade && !tradeActive}
+						active={tradeActive}
+					>
 						<TradeIcon size={22} />
 					</ActionButton>
 					<ActionButton

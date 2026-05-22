@@ -33,7 +33,10 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 				"Invalid register body",
 			)
 			if (Result.isError(bodyResult)) return appErrorResponse(bodyResult.error)
-			this.rooms.set(bodyResult.value.roomId, { ...bodyResult.value, updatedAt: Date.now() })
+			this.rooms.set(bodyResult.value.roomId, {
+				...bodyResult.value,
+				updatedAt: Date.now(),
+			})
 			await this.ctx.storage.put("rooms", Object.fromEntries(this.rooms))
 			return Response.json({ ok: true })
 		}
@@ -69,7 +72,7 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env)
-		this.ctx.blockConcurrencyWhile(async () => {
+		void this.ctx.blockConcurrencyWhile(async () => {
 			const stored = await this.ctx.storage.get<Record<string, RegistryEntry>>("rooms")
 			if (stored) this.rooms = new Map(Object.entries(stored))
 		})

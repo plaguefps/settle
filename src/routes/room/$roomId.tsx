@@ -47,7 +47,11 @@ function RoomPage() {
 			const joinDeserialized = Result.deserialize<{ roomId: string }, { tag: string }>(joinResult)
 			if (cancelled) return
 			if (Result.isError(joinDeserialized)) {
-				const err = joinDeserialized.error as { _tag?: string; tag?: string; message?: string }
+				const err = joinDeserialized.error as {
+					_tag?: string
+					tag?: string
+					message?: string
+				}
 				setJoinError(err.message ?? err._tag ?? err.tag ?? "Failed to join room")
 				return
 			}
@@ -64,7 +68,7 @@ function RoomPage() {
 			}
 		}
 
-		ensureJoined()
+		void ensureJoined()
 
 		return () => {
 			cancelled = true

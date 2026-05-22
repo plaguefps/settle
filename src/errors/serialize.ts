@@ -20,7 +20,8 @@ const legacyDoErrorSchema = z.object({
 })
 
 export function toWireError(error: AppError): WireError {
-	return { tag: error._tag, ...error }
+	const err = serializeErr(error)
+	return { tag: error._tag, ...err }
 }
 
 export function serializeOk<T>(value: T): SerializedResult<T, never> {
@@ -50,7 +51,10 @@ export function appErrorFromWire(error: Record<string, unknown>): AppError | nul
 				: null
 		case "RoomFullError":
 			return typeof error.roomId === "string" && typeof error.maxPlayers === "number"
-				? new RoomFullError({ roomId: error.roomId, maxPlayers: error.maxPlayers })
+				? new RoomFullError({
+						roomId: error.roomId,
+						maxPlayers: error.maxPlayers,
+					})
 				: null
 		case "RoomNotFoundError":
 			return typeof error.roomId === "string"

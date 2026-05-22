@@ -130,13 +130,19 @@ export function PlayingActionBar({
 			if (offerAny) return
 			const inHand = (hand[resource] ?? 0) - (tradeGive[resource] ?? 0)
 			if (inHand <= 0) return
-			setTradeGive(prev => ({ ...prev, [resource]: (prev[resource] ?? 0) + 1 }))
+			setTradeGive(prev => ({
+				...prev,
+				[resource]: (prev[resource] ?? 0) + 1,
+			}))
 		} else {
 			if (requestAny) return
 			const bankLeft = publicState.bankStock[resource] ?? 0
 			const selected = tradeReceive[resource] ?? 0
 			if (selected >= bankLeft) return
-			setTradeReceive(prev => ({ ...prev, [resource]: (prev[resource] ?? 0) + 1 }))
+			setTradeReceive(prev => ({
+				...prev,
+				[resource]: (prev[resource] ?? 0) + 1,
+			}))
 		}
 	}
 
@@ -156,6 +162,79 @@ export function PlayingActionBar({
 		else if (canTrade || !isMyTurn) setTradeOpen(true)
 	}
 
+	const handleCounter = (parentId: string | null) => {
+		setCounterParentId(parentId)
+		const reset = resetTradeState()
+		setTradeGive(reset.give)
+		setTradeReceive(reset.receive)
+		setOfferAny(reset.offerAny)
+		setRequestAny(reset.requestAny)
+		setActiveRow("give")
+		setTradeOpen(true)
+	}
+
+	const handleBankTrade = () => {
+		sendAction({
+			type: "bank_trade",
+			give: tradeGive,
+			receive: tradeReceive,
+		})
+		closeTrade()
+	}
+
+	const handlePlayerTrade = () => {
+		if (counterParentId) {
+			sendAction({
+				type: "counter_trade",
+				parentOfferId: counterParentId,
+				offer: tradeGive,
+				request: tradeReceive,
+				offerAny: offerAny || undefined,
+				requestAny: requestAny || undefined,
+			})
+		} else {
+			sendAction({
+				type: "offer_trade",
+				offer: tradeGive,
+				request: tradeReceive,
+				offerAny: offerAny || undefined,
+				requestAny: requestAny || undefined,
+			})
+		}
+		closeTrade()
+	}
+
+	const handleEndTurn = () => {
+		onBuildModeChange(null)
+		sendAction({ type: "end_turn" })
+	}
+
+	const handleMysteryGive = () => {
+		setOfferAny(v => !v)
+		if (!offerAny) setTradeGive(emptyTradeHand())
+	}
+
+	const handleMysteryRequest = () => {
+		setRequestAny(v => !v)
+		if (!requestAny) setTradeReceive(emptyTradeHand())
+	}
+
+	const handleRemoveFromGive = (r: Resource) => {
+		setTradeGive(prev => {
+			const c = prev[r] ?? 0
+			if (c <= 0) return prev
+			return { ...prev, [r]: c - 1 }
+		})
+	}
+
+	const handleRemoveFromReceive = (r: Resource) => {
+		setTradeReceive(prev => {
+			const c = prev[r] ?? 0
+			if (c <= 0) return prev
+			return { ...prev, [r]: c - 1 }
+		})
+	}
+
 	return (
 		<>
 			<IncomingTradePanel
@@ -163,16 +242,7 @@ export function PlayingActionBar({
 				userId={userId}
 				hand={hand}
 				sendAction={sendAction}
-				onCounter={parentId => {
-					setCounterParentId(parentId)
-					const reset = resetTradeState()
-					setTradeGive(reset.give)
-					setTradeReceive(reset.receive)
-					setOfferAny(reset.offerAny)
-					setRequestAny(reset.requestAny)
-					setActiveRow("give")
-					setTradeOpen(true)
-				}}
+				onCounter={handleCounter}
 			/>
 			{pendingDiscard && (
 				<DiscardPanel
@@ -187,31 +257,8 @@ export function PlayingActionBar({
 					bankEnabled={bankValid}
 					playersEnabled={playersValid}
 					counterMode={counterParentId !== null}
-					onBank={() => {
-						sendAction({ type: "bank_trade", give: tradeGive, receive: tradeReceive })
-						closeTrade()
-					}}
-					onPlayers={() => {
-						if (counterParentId) {
-							sendAction({
-								type: "counter_trade",
-								parentOfferId: counterParentId,
-								offer: tradeGive,
-								request: tradeReceive,
-								offerAny: offerAny || undefined,
-								requestAny: requestAny || undefined,
-							})
-						} else {
-							sendAction({
-								type: "offer_trade",
-								offer: tradeGive,
-								request: tradeReceive,
-								offerAny: offerAny || undefined,
-								requestAny: requestAny || undefined,
-							})
-						}
-						closeTrade()
-					}}
+					onBank={handleBankTrade}
+					onPlayers={handlePlayerTrade}
 					onCancel={closeTrade}
 				/>
 			)}
@@ -236,10 +283,7 @@ export function PlayingActionBar({
 				devCardsInBank={devCardsInBank}
 				onRollDice={() => sendAction({ type: "roll_dice" })}
 				onBuyDevCard={() => sendAction({ type: "buy_dev_card" })}
-				onEndTurn={() => {
-					onBuildModeChange(null)
-					sendAction({ type: "end_turn" })
-				}}
+				onEndTurn={handleEndTurn}
 				onTradeClick={toggleTrade}
 				tradeActive={tradeOpen}
 				canTrade={canTrade && !pendingDiscard}
@@ -256,28 +300,10 @@ export function PlayingActionBar({
 							activeRow={activeRow}
 							onActiveRowChange={setActiveRow}
 							onPaletteClick={onPaletteClick}
-							onMysteryGive={() => {
-								setOfferAny(v => !v)
-								if (!offerAny) setTradeGive(emptyTradeHand())
-							}}
-							onMysteryRequest={() => {
-								setRequestAny(v => !v)
-								if (!requestAny) setTradeReceive(emptyTradeHand())
-							}}
-							onRemoveFromGive={r =>
-								setTradeGive(prev => {
-									const c = prev[r] ?? 0
-									if (c <= 0) return prev
-									return { ...prev, [r]: c - 1 }
-								})
-							}
-							onRemoveFromReceive={r =>
-								setTradeReceive(prev => {
-									const c = prev[r] ?? 0
-									if (c <= 0) return prev
-									return { ...prev, [r]: c - 1 }
-								})
-							}
+							onMysteryGive={handleMysteryGive}
+							onMysteryRequest={handleMysteryRequest}
+							onRemoveFromGive={handleRemoveFromGive}
+							onRemoveFromReceive={handleRemoveFromReceive}
 						/>
 					) : undefined
 				}

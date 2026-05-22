@@ -76,7 +76,7 @@ function ActionButton({
 				>
 					{children}
 					{count !== undefined && (
-						<span className="absolute -top-1 -right-1 min-w-[14px] rounded bg-white px-1 text-[10px] font-bold text-primary">
+						<span className="absolute -top-1 -right-1 min-w-3.5 rounded bg-white px-1 text-[10px] font-bold text-primary">
 							{count}
 						</span>
 					)}
@@ -87,39 +87,37 @@ function ActionButton({
 	)
 }
 
-export function ActionBar(props: ActionBarProps) {
-	const {
-		publicState,
-		hand,
-		devCards = [],
-		canBuild,
-		hasRolled,
-		canRoll,
-		canEndTurn,
-		buildMode,
-		onBuildModeChange,
-		stock,
-		canAffordRoad,
-		canAffordSettlement,
-		canAffordCity,
-		hasRoadPieces,
-		hasSettlementPieces,
-		hasCityPieces,
-		canBuyDevCard,
-		devCardsInBank,
-		onRollDice,
-		onBuyDevCard,
-		onEndTurn,
-		onTradeClick,
-		tradeActive = false,
-		canTrade = false,
-		tradeArea,
-		discardPile,
-		onMoveToDiscard,
-		onMoveToHand,
-		canAddToDiscard = true,
-	} = props
-
+export function ActionBar({
+	publicState,
+	hand,
+	devCards = [],
+	canBuild,
+	hasRolled,
+	canRoll,
+	canEndTurn,
+	buildMode,
+	onBuildModeChange,
+	stock,
+	canAffordRoad,
+	canAffordSettlement,
+	canAffordCity,
+	hasRoadPieces,
+	hasSettlementPieces,
+	hasCityPieces,
+	canBuyDevCard,
+	devCardsInBank,
+	onRollDice,
+	onBuyDevCard,
+	onEndTurn,
+	onTradeClick,
+	tradeActive = false,
+	canTrade = false,
+	tradeArea,
+	discardPile,
+	onMoveToDiscard,
+	onMoveToHand,
+	canAddToDiscard = true,
+}: ActionBarProps) {
 	const inDiscardMode = Boolean(discardPile && onMoveToDiscard && onMoveToHand)
 	const inTradeMode = Boolean(tradeArea)
 
@@ -136,7 +134,7 @@ export function ActionBar(props: ActionBarProps) {
 			<div
 				className={cn(
 					"flex min-w-0 flex-1 items-center rounded-lg border border-white/20 bg-card px-3 py-2 shadow-sm",
-					inDiscardMode || inTradeMode ? "min-h-[7.5rem]" : "min-h-[3.5rem]",
+					inDiscardMode || inTradeMode ? "min-h-30" : "min-h-14",
 				)}
 			>
 				{inTradeMode && tradeArea ? (

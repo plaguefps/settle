@@ -16,6 +16,22 @@ type IncomingTradePanelProps = {
 	onCounter: (parentOfferId: string) => void
 }
 
+type TradeOfferCardProps = {
+	offer: PublicTradeOffer
+	fromName: string
+	secondsLeft: number
+	acceptingOpen: boolean
+	acceptGive: ResourceHand
+	hand: ResourceHand
+	onAccept: () => void
+	onDecline: () => void
+	onCounter: () => void
+	onConfirmOpenAccept: () => void
+	onCancelOpenAccept: () => void
+	onPickAcceptGive: (resource: Resource) => void
+	onAddAcceptGive: (resource: Resource) => void
+}
+
 function offerSummary(offer: PublicTradeOffer) {
 	return (
 		<span className="inline-flex flex-wrap items-center gap-1">
@@ -52,21 +68,7 @@ function TradeOfferCard({
 	onCancelOpenAccept,
 	onPickAcceptGive,
 	onAddAcceptGive,
-}: {
-	offer: PublicTradeOffer
-	fromName: string
-	secondsLeft: number
-	acceptingOpen: boolean
-	acceptGive: ResourceHand
-	hand: ResourceHand
-	onAccept: () => void
-	onDecline: () => void
-	onCounter: () => void
-	onConfirmOpenAccept: () => void
-	onCancelOpenAccept: () => void
-	onPickAcceptGive: (r: Resource) => void
-	onAddAcceptGive: (r: Resource) => void
-}) {
+}: TradeOfferCardProps) {
 	return (
 		<div className="space-y-2 rounded-lg border border-white/20 bg-card p-3">
 			<p className="text-sm font-medium">

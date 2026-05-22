@@ -86,11 +86,7 @@ function TradeOfferCard({
 				<p
 					className={cn(
 						"text-sm font-medium",
-						expired
-							? "text-amber-700"
-							: secondsLeft <= 3
-								? "text-amber-600"
-								: undefined,
+						expired ? "text-amber-700" : secondsLeft <= 3 ? "text-amber-600" : undefined,
 					)}
 				>
 					{fromName} — {expired ? "Expired" : `${secondsLeft}s`}
@@ -176,10 +172,7 @@ export function IncomingTradePanel({
 	const [acceptGive, setAcceptGive] = useState<ResourceHand>(() => emptyHand())
 
 	const hasOffers = publicState.activeTradeOffers.some(
-		o =>
-			o.fromId !== userId &&
-			!o.declinedBy.includes(userId) &&
-			(!o.toId || o.toId === userId),
+		o => o.fromId !== userId && !o.declinedBy.includes(userId) && (!o.toId || o.toId === userId),
 	)
 
 	useEffect(() => {
@@ -190,10 +183,7 @@ export function IncomingTradePanel({
 	}, [hasOffers])
 
 	const visible = publicState.activeTradeOffers.filter(
-		o =>
-			o.fromId !== userId &&
-			!o.declinedBy.includes(userId) &&
-			(!o.toId || o.toId === userId),
+		o => o.fromId !== userId && !o.declinedBy.includes(userId) && (!o.toId || o.toId === userId),
 	)
 
 	if (visible.length === 0) return null
@@ -206,10 +196,7 @@ export function IncomingTradePanel({
 					publicState.players.find(p => p.userId === offer.fromId)?.displayName ?? "Player"
 				const expired = offer.expiresAt <= now
 				const secondsLeft = Math.max(0, Math.ceil((offer.expiresAt - now) / 1000))
-				const durationMs = Math.max(
-					offer.expiresAt - offer.createdAt,
-					TRADE_OFFER_TIMEOUT_MS,
-				)
+				const durationMs = Math.max(offer.expiresAt - offer.createdAt, TRADE_OFFER_TIMEOUT_MS)
 				const timeProgress = Math.min(1, Math.max(0, (offer.expiresAt - now) / durationMs))
 
 				function handleAccept() {

@@ -324,6 +324,7 @@ export const gamePublicStateSchema = z.object({
 	playerStates: z.array(playerPublicStateSchema),
 	devCardsRemaining: z.number(),
 	actionLog: z.array(gameLogEntrySchema).default([]),
+	turnDeadlineMs: z.number().nullable().optional(),
 })
 
 export type GamePublicState = z.infer<typeof gamePublicStateSchema>

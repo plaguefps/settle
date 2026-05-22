@@ -41,6 +41,7 @@ import {
 	type TradeOffer,
 } from "../state/types"
 import { INTERSECTION_HEXES } from "../topology/hexes"
+import { clearTurnTimers, withActionTimer, withRollTimer } from "../turn-timer"
 import {
 	addResources,
 	BUILD_COSTS,
@@ -476,16 +477,18 @@ function handleSetupPlaceRoad(
 				const firstPlayer = next.setupTurnOrder[0] ?? 0
 				let finished = appendLog(next, { kind: "placed", userId: playerId, piece: "road" })
 				finished = appendTurnSeparator(finished)
-				return Result.ok({
-					...finished,
-					phase: "playing",
-					setupRound: null,
-					setupStep: 0,
-					setupPendingIntersection: null,
-					currentPlayerIndex: firstPlayer,
-					hasRolled: false,
-					bankStock: finished.bankStock ?? initialBankStock(),
-				})
+				return Result.ok(
+					withRollTimer({
+						...finished,
+						phase: "playing",
+						setupRound: null,
+						setupStep: 0,
+						setupPendingIntersection: null,
+						currentPlayerIndex: firstPlayer,
+						hasRolled: false,
+						bankStock: finished.bankStock ?? initialBankStock(),
+					}),
+				)
 			}
 			nextStep = 0
 		}
@@ -576,7 +579,7 @@ function handleRollDice(
 			if (count > 7) toDiscard.push(p.userId)
 		}
 		next = { ...next, pendingDiscard: toDiscard, pendingRobberMove: true }
-		return Result.ok(next)
+		return Result.ok(withActionTimer(next))
 	}
 
 	const grants = computeProductionGrants(next, total)
@@ -588,7 +591,7 @@ function handleRollDice(
 			resources: toResourceRecord(resources),
 		})
 	}
-	return Result.ok(next)
+	return Result.ok(withActionTimer(next))
 }
 
 function computeProductionGrants(
@@ -686,6 +689,11 @@ function handleEndTurn(
 	next = appendTurnSeparator(next)
 	next = updateBonuses(next)
 	next = checkWinner(next)
+	if (next.phase === "playing") {
+		next = withRollTimer(next)
+	} else {
+		next = clearTurnTimers(next)
+	}
 	return Result.ok(next)
 }
 
@@ -1612,7 +1620,7 @@ function checkWinner(state: GameState): GameState {
 	const vpTarget = state.settings.victoryPoints ?? DEFAULT_VP_TO_WIN
 	for (const p of state.playerStates) {
 		if (computeTotalVP(state, p.userId) >= vpTarget) {
-			return { ...state, phase: "finished", winnerId: p.userId }
+			return clearTurnTimers({ ...state, phase: "finished", winnerId: p.userId })
 		}
 	}
 	return state

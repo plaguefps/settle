@@ -94,6 +94,10 @@ export type GameState = {
 	devDeck: DevCardType[]
 	seed: number
 	actionLog: GameLogEntry[]
+	/** Unix ms when the active player must roll; cleared after roll. */
+	turnRollDeadlineMs: number | null
+	/** Unix ms when the active turn auto-ends; set when dice are rolled. */
+	turnActionDeadlineMs: number | null
 }
 
 export const PLAYER_COLORS = ["#e74c3c", "#3498db", "#2ecc71", "#f39c12"]
@@ -144,6 +148,8 @@ export function createInitialGameState(
 		devDeck: [],
 		seed: Date.now(),
 		actionLog: [],
+		turnRollDeadlineMs: null,
+		turnActionDeadlineMs: null,
 	}
 }
 
@@ -228,6 +234,12 @@ export function toPublicState(state: GameState, viewerUserId?: string | null): G
 		}),
 		devCardsRemaining: state.devDeck.length,
 		actionLog: redactActionLogForViewer(state.actionLog, viewerUserId),
+		turnDeadlineMs:
+			state.phase === "playing" && state.pendingDiscard.length === 0
+				? state.hasRolled
+					? state.turnActionDeadlineMs
+					: state.turnRollDeadlineMs
+				: null,
 	}
 }
 

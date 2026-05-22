@@ -261,6 +261,7 @@ export function PlayingActionBar({
 				hasRolled={hasRolled}
 				canRoll={isMyTurn && !pendingDiscard && !mustResolveRobber && !hasRolled}
 				canEndTurn={isMyTurn && hasRolled && !pendingDiscard && !mustResolveRobber}
+				isMyTurn={isMyTurn}
 				canBuild={canBuild}
 				buildMode={buildMode}
 				onBuildModeChange={onBuildModeChange}

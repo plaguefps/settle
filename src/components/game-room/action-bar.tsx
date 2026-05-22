@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils"
 import { DiceDisplay } from "./dice-display"
 import { DiscardResourceArea } from "./discard-resource-area"
 import { ResourceBar } from "./resource-bar"
+import { TurnTimerDisplay } from "./turn-timer-display"
 
 type ActionBarProps = {
 	publicState: GamePublicState
@@ -24,6 +25,7 @@ type ActionBarProps = {
 	hasRolled: boolean
 	canRoll: boolean
 	canEndTurn: boolean
+	isMyTurn: boolean
 	buildMode: Piece | null
 	onBuildModeChange: (mode: Piece | null) => void
 	stock: { roads: number; settlements: number; cities: number }
@@ -95,6 +97,7 @@ export function ActionBar({
 	hasRolled,
 	canRoll,
 	canEndTurn,
+	isMyTurn,
 	buildMode,
 	onBuildModeChange,
 	stock,
@@ -155,7 +158,10 @@ export function ActionBar({
 			</div>
 
 			<div className="flex shrink-0 flex-col items-end gap-2">
-				<DiceDisplay lastDice={publicState.lastDice} bobbing={canRoll} />
+				<div className="flex items-center gap-2">
+					<TurnTimerDisplay turnDeadlineMs={publicState.turnDeadlineMs} isMyTurn={isMyTurn} />
+					<DiceDisplay lastDice={publicState.lastDice} bobbing={canRoll} />
+				</div>
 
 				<div className="flex items-center gap-2">
 					<ActionButton

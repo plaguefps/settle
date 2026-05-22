@@ -1,12 +1,8 @@
-# AGENTS.md
-
-## Cursor Cloud specific instructions
-
-### Project overview
+# Project overview
 
 Settle is a browser-based Settlers of Catan clone running entirely on Cloudflare's edge platform. It is a single full-stack service: a Vite dev server with `@cloudflare/vite-plugin` that runs the Cloudflare Workers runtime (Miniflare) locally, serving both the React frontend and all backend Durable Objects + D1 database.
 
-### Verification commands
+## Verification commands
 
 Run in this order after any code change (see `package.json` scripts):
 
@@ -17,7 +13,22 @@ bun run fmt         # oxfmt (auto-formats in place)
 bun run test        # vitest run
 ```
 
-### Starting the dev server
+### Expectations
+
+- Do not skip these steps for "small" edits — run them unless the user explicitly says not to
+- If `lint` reports issues, fix them (use `bun run lint:fix` when appropriate) and re-run `lint`
+- If `fmt` reformats files, include those changes in the result
+- If `test` fails, fix the regression or explain why it is unrelated only when clearly pre-existing and the user did not ask for a fix
+
+### When to skip
+
+- Question-only or review-only tasks with no file edits
+- The user explicitly asks to skip verification
+- Docs-only changes with no TypeScript/test impact (still run checks if TS or tests were touched)
+
+Report a brief summary of pass/fail for each command when done.
+
+## Starting the dev server
 
 ```bash
 bun run dev         # Vite + Miniflare on http://localhost:3000
@@ -32,7 +43,7 @@ BETTER_AUTH_URL=http://localhost:3000
 
 If `.dev.vars` is missing, create it before starting the server. Any non-empty string works for `BETTER_AUTH_SECRET` in local dev.
 
-### Local D1 database
+## Local D1 database
 
 The local D1 database lives in `.wrangler/state/`. If it is empty or missing, seed it:
 
@@ -42,9 +53,9 @@ bunx wrangler d1 execute settle-db --local --file=./drizzle/0000_init.sql
 
 This is idempotent (`CREATE TABLE IF NOT EXISTS`). The dev server auto-creates the `.wrangler/` directory on first run, but auth/user features require the schema to be present.
 
-### Gotchas
+## Gotchas
 
-- The linter (`oxlint`) produces ~28 warnings (mostly floating promises in Durable Object constructors). These are pre-existing and do not fail the lint step.
+- The linter (`oxlint`) produces ~18 warnings (mostly conditional expects in tests). These are pre-existing and do not fail the lint step.
 - Type checking uses `tsgo` (the native TypeScript compiler preview from `@typescript/native-preview`), not `tsc`.
 - Formatting uses `oxfmt`, not Prettier.
 - The project uses `bun` as its package manager (`packageManager: bun@1.3.14` in `package.json`). Do not use npm/pnpm/yarn.

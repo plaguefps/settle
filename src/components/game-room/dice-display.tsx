@@ -42,7 +42,7 @@ type DieFaceProps = {
 }
 
 export function DieFace({ value, size = 40, className }: DieFaceProps) {
-	const pips = value !== undefined && value >= 1 && value <= 6 ? PIP_LAYOUT[value] : []
+	const pips = value !== undefined && value >= 1 && value <= 6 ? (PIP_LAYOUT[value] ?? []) : []
 
 	return (
 		<svg

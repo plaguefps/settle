@@ -53,16 +53,6 @@ export const HEX_COORDS: readonly { q: number; r: number }[] = [
 	{ q: 0, r: 2 },
 ]
 
-/** Axial neighbor directions (pointy-top), matching edge order around each hex. */
-const NEIGHBOR_DIRS: readonly { dq: number; dr: number }[] = [
-	{ dq: 1, dr: 0 },
-	{ dq: 1, dr: -1 },
-	{ dq: 0, dr: -1 },
-	{ dq: -1, dr: 0 },
-	{ dq: -1, dr: 1 },
-	{ dq: 0, dr: 1 },
-]
-
 /**
  * @param hexId - Index of the hex in {@link HEX_COORDS}.
  * @param hexSize - Pixel radius of each hex (center to corner).
@@ -73,15 +63,6 @@ export function hexCenter(hexId: number, hexSize: number): { x: number; y: numbe
 		x: hexSize * (Math.sqrt(3) * q + (Math.sqrt(3) / 2) * r),
 		y: hexSize * ((3 / 2) * r),
 	}
-}
-
-/**
- * @param q - Axial column coordinate of the hex to find.
- * @param r - Axial row coordinate of the hex to find.
- * @returns Hex id, or `-1` if no hex sits at that coordinate.
- */
-function findHexAt(q: number, r: number): number {
-	return HEX_COORDS.findIndex(coord => coord.q === q && coord.r === r)
 }
 
 /**

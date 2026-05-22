@@ -1,7 +1,6 @@
 import type { GameAction, GamePublicState } from "@/game/protocol/messages"
 import { useState } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { resourceCount } from "@/game/state/types"
 import { BUILD_COSTS, hasResources, type Piece, type ResourceHand } from "@/game/types"
 import { ActionBar } from "../action-bar"
 
@@ -34,7 +33,6 @@ export function PlayingActionBar({
 	const pendingDiscard = publicState.pendingDiscard.includes(userId)
 	const mustResolveRobber = publicState.pendingDiscard.length > 0 || publicState.pendingRobberMove
 	const hasRolled = publicState.lastDice !== null
-	const discardRequired = pendingDiscard ? Math.floor(resourceCount(hand) / 2) : 0
 	const stock = privateState.productionStock
 	const canAffordRoad = hasResources(hand, BUILD_COSTS.road)
 	const canAffordSettlement = hasResources(hand, BUILD_COSTS.settlement)
@@ -46,8 +44,6 @@ export function PlayingActionBar({
 	const hasSettlementToUpgrade = publicState.buildings.some(
 		b => b.playerId === userId && b.kind === "settlement",
 	)
-	const canMoveRobber =
-		isMyTurn && (publicState.pendingRobberMove ?? false) && publicState.pendingDiscard.length === 0
 	const canBuyDevCard =
 		hasResources(hand, BUILD_COSTS.devCard) &&
 		devCardsInBank > 0 &&

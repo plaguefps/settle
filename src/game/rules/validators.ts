@@ -48,8 +48,10 @@ export function canPlaceSettlement(
 	return Result.ok(undefined)
 }
 
+type RoadPlacementState = Pick<GameState, "roads" | "buildings">
+
 export function canPlaceRoad(
-	state: GameState,
+	state: RoadPlacementState,
 	edgeId: number,
 	playerId: string,
 	setup: boolean,
@@ -88,8 +90,6 @@ export function canPlaceRoad(
 	return Result.ok(undefined)
 }
 
-type RoadPlacementState = Pick<GameState, "roads" | "buildings">
-
 export function listPlaceableRoadEdges(state: RoadPlacementState, playerId: string): number[] {
 	const edges: number[] = []
 	for (let edgeId = 0; edgeId < EDGE_COUNT; edgeId++) {
@@ -98,18 +98,22 @@ export function listPlaceableRoadEdges(state: RoadPlacementState, playerId: stri
 	return edges
 }
 
-function hasPlayerBuilding(state: GameState, node: number, playerId: string): boolean {
+function hasPlayerBuilding(state: RoadPlacementState, node: number, playerId: string): boolean {
 	return state.buildings.some(b => b.intersectionId === node && b.playerId === playerId)
 }
 
-function hasPlayerRoadAtNode(state: GameState, node: number, playerId: string): boolean {
+function hasPlayerRoadAtNode(state: RoadPlacementState, node: number, playerId: string): boolean {
 	for (const e of INTERSECTION_EDGES[node] ?? []) {
 		if (state.roads.some(r => r.edgeId === e && r.playerId === playerId)) return true
 	}
 	return false
 }
 
-function isConnectedToPlayer(state: GameState, intersectionId: number, playerId: string): boolean {
+function isConnectedToPlayer(
+	state: RoadPlacementState,
+	intersectionId: number,
+	playerId: string,
+): boolean {
 	if (state.buildings.length === 0) return true
 	const visited = new Set<number>()
 	const queue = [intersectionId]
@@ -145,8 +149,10 @@ export function intersectionsForHex(hexId: number): number[] {
 	return result
 }
 
+export type BuildingPlacementState = Pick<GameState, "buildings">
+
 export function getPlayersOnHex(
-	state: GameState,
+	state: BuildingPlacementState,
 	hexId: number,
 ): { playerId: string; amount: number }[] {
 	const intersections = intersectionsForHex(hexId)

@@ -8,7 +8,6 @@ import {
 	computeBankTradeValidity,
 	emptyTradeHand,
 	TradeResourceArea,
-	type TradeRow,
 } from "@/components/game-room/trade-resource-area"
 import { sumHand } from "@/game/rules/trade"
 import { resourceCount } from "@/game/state/types"
@@ -38,7 +37,6 @@ function resetTradeState() {
 		receive: emptyTradeHand(),
 		offerAny: false,
 		requestAny: false,
-		activeRow: "give" as TradeRow,
 		counterParentId: null as string | null,
 	}
 }
@@ -58,7 +56,6 @@ export function PlayingActionBar({
 	const [tradeReceive, setTradeReceive] = useState<ResourceHand>(() => emptyTradeHand())
 	const [offerAny, setOfferAny] = useState(false)
 	const [requestAny, setRequestAny] = useState(false)
-	const [activeRow, setActiveRow] = useState<TradeRow>("give")
 	const [counterParentId, setCounterParentId] = useState<string | null>(null)
 
 	const [discardSelection, setDiscardSelection] = useState<ResourceHand>(() => emptyHand())
@@ -74,7 +71,6 @@ export function PlayingActionBar({
 		setTradeReceive(reset.receive)
 		setOfferAny(reset.offerAny)
 		setRequestAny(reset.requestAny)
-		setActiveRow(reset.activeRow)
 		setCounterParentId(reset.counterParentId)
 	}, [])
 
@@ -125,25 +121,22 @@ export function PlayingActionBar({
 	const canTrade =
 		(isMyTurn && hasRolled && !pendingDiscard && !mustResolveRobber) || counterParentId !== null
 
-	const onPaletteClick = (resource: Resource) => {
-		if (activeRow === "give") {
-			if (offerAny) return
-			const inHand = (hand[resource] ?? 0) - (tradeGive[resource] ?? 0)
-			if (inHand <= 0) return
-			setTradeGive(prev => ({
-				...prev,
-				[resource]: (prev[resource] ?? 0) + 1,
-			}))
-		} else {
-			if (requestAny) return
-			const bankLeft = publicState.bankStock[resource] ?? 0
-			const selected = tradeReceive[resource] ?? 0
-			if (selected >= bankLeft) return
-			setTradeReceive(prev => ({
-				...prev,
-				[resource]: (prev[resource] ?? 0) + 1,
-			}))
-		}
+	const onReceiveClick = (resource: Resource) => {
+		if (requestAny) return
+		setTradeReceive(prev => ({
+			...prev,
+			[resource]: (prev[resource] ?? 0) + 1,
+		}))
+	}
+
+	const onHandGiveClick = (resource: Resource) => {
+		if (offerAny) return
+		const inHand = (hand[resource] ?? 0) - (tradeGive[resource] ?? 0)
+		if (inHand <= 0) return
+		setTradeGive(prev => ({
+			...prev,
+			[resource]: (prev[resource] ?? 0) + 1,
+		}))
 	}
 
 	const bankValid =
@@ -169,7 +162,6 @@ export function PlayingActionBar({
 		setTradeReceive(reset.receive)
 		setOfferAny(reset.offerAny)
 		setRequestAny(reset.requestAny)
-		setActiveRow("give")
 		setTradeOpen(true)
 	}
 
@@ -290,16 +282,13 @@ export function PlayingActionBar({
 				tradeArea={
 					tradeOpen ? (
 						<TradeResourceArea
-							publicState={publicState}
-							userId={userId}
 							hand={hand}
 							give={tradeGive}
 							receive={tradeReceive}
 							offerAny={offerAny}
 							requestAny={requestAny}
-							activeRow={activeRow}
-							onActiveRowChange={setActiveRow}
-							onPaletteClick={onPaletteClick}
+							onReceiveClick={onReceiveClick}
+							onHandGiveClick={onHandGiveClick}
 							onMysteryGive={handleMysteryGive}
 							onMysteryRequest={handleMysteryRequest}
 							onRemoveFromGive={handleRemoveFromGive}

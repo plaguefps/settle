@@ -3,6 +3,7 @@ import { Result } from "better-result"
 import { describe, expect, it } from "vitest"
 import { generateBoard } from "@/game/board/generate"
 import { roomSettingsSchema } from "@/game/protocol/messages"
+import { getPlayerPortAccess, getResourceBankRate } from "@/game/rules/trade"
 import { getPlayersOnHex, listPlaceableRoadEdges } from "@/game/rules/validators"
 import { productionForHex } from "@/game/rules/validators"
 import { applyAction, createInitialGameState } from "@/game/state/apply-action"
@@ -747,11 +748,13 @@ describe("trading", () => {
 	it("bank_trade updates hands and bank stock", () => {
 		const state = playingReady()
 		const current = getCurrentPlayer(state)!.userId
+		const resource = "lumber" as const
+		const rate = getResourceBankRate(getPlayerPortAccess(state, current), resource)
 		const result = applyAction(
 			state,
 			{
 				type: "bank_trade",
-				give: { ...emptyHand(), brick: 4 },
+				give: { ...emptyHand(), [resource]: rate },
 				receive: { ...emptyHand(), grain: 1 },
 			},
 			current,
@@ -759,9 +762,9 @@ describe("trading", () => {
 		expect(Result.isOk(result)).toBe(true)
 		if (!Result.isOk(result)) return
 		const ps = result.value.playerStates.find(p => p.userId === current)!
-		expect(ps.hand.brick).toBe(0)
+		expect(ps.hand[resource]).toBe(4 - rate)
 		expect(ps.hand.grain).toBe(3)
-		expect(result.value.bankStock.brick).toBe(23)
+		expect(result.value.bankStock[resource]).toBe(19 + rate)
 		expect(result.value.bankStock.grain).toBe(18)
 		expect(result.value.actionLog.some(e => e.kind === "bank_traded")).toBe(true)
 	})
@@ -779,6 +782,54 @@ describe("trading", () => {
 			other,
 		)
 		expect(Result.isError(result)).toBe(true)
+	})
+
+	it("accept_trade swaps hands and logs resources correctly", () => {
+		let state = playingReady()
+		const current = getCurrentPlayer(state)!.userId
+		const other = state.players.find(p => p.userId !== current)!.userId
+		state = {
+			...state,
+			playerStates: state.playerStates.map(p => {
+				if (p.userId === current) {
+					return { ...p, hand: addResources(emptyHand(), { wool: 1, brick: 0 }) }
+				}
+				if (p.userId === other) {
+					return { ...p, hand: addResources(emptyHand(), { brick: 1, wool: 0 }) }
+				}
+				return p
+			}),
+		}
+		const offered = applyAction(
+			state,
+			{
+				type: "offer_trade",
+				offer: { ...emptyHand(), wool: 1 },
+				request: { ...emptyHand(), brick: 1 },
+			},
+			current,
+		)
+		expect(Result.isOk(offered)).toBe(true)
+		if (!Result.isOk(offered)) return
+		state = offered.value
+		const accepted = applyAction(
+			state,
+			{ type: "accept_trade", offerId: state.activeTradeOffers[0]!.id },
+			other,
+		)
+		expect(Result.isOk(accepted)).toBe(true)
+		if (!Result.isOk(accepted)) return
+		const offerer = accepted.value.playerStates.find(p => p.userId === current)!
+		const acceptor = accepted.value.playerStates.find(p => p.userId === other)!
+		expect(offerer.hand.wool).toBe(0)
+		expect(offerer.hand.brick).toBe(1)
+		expect(acceptor.hand.wool).toBe(1)
+		expect(acceptor.hand.brick).toBe(0)
+		const log = accepted.value.actionLog.find(e => e.kind === "accepted_trade")
+		expect(log).toBeDefined()
+		if (!log || log.kind !== "accepted_trade") return
+		expect(log.gave).toEqual({ wool: 1 })
+		expect(log.took).toEqual({ brick: 1 })
 	})
 
 	it("accept_trade with offerAny requires give payload", () => {

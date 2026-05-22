@@ -133,8 +133,9 @@ export function ActionBar({
 		<div className="flex shrink-0 items-end gap-3 border-t border-white/10 px-4 py-3">
 			<div
 				className={cn(
-					"flex min-w-0 flex-1 items-center rounded-lg border border-white/20 bg-card px-3 py-2 shadow-sm",
-					inDiscardMode || inTradeMode ? "min-h-30" : "min-h-14",
+					"flex min-w-0 flex-1 rounded-lg border border-white/20 bg-card px-3 py-2 shadow-sm",
+					inTradeMode ? "min-h-44 flex-col items-stretch" : "min-h-14 items-center",
+					inDiscardMode && !inTradeMode && "min-h-30 items-center",
 				)}
 			>
 				{inTradeMode && tradeArea ? (

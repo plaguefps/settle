@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 type ResourceClickRowProps = {
 	counts: ResourceHand
 	onResourceClick: (resource: Resource) => void
-	emptyMessage: string
+	emptyMessage?: string
 	variant: "hand" | "selected"
 	addDisabled?: boolean
 }
@@ -20,7 +20,9 @@ export function ResourceClickRow({
 	const visible = RESOURCES.filter(r => (counts[r] ?? 0) > 0)
 
 	if (visible.length === 0) {
-		return <span className="text-sm text-muted-foreground">{emptyMessage}</span>
+		return emptyMessage ? (
+			<span className="text-sm text-muted-foreground">{emptyMessage}</span>
+		) : null
 	}
 
 	return (

@@ -1372,8 +1372,8 @@ function handleAcceptTrade(
 		return Result.err(new InsufficientResourcesError({ needed: acceptorPays, have: acceptor.hand }))
 	}
 
-	const offererPays = offer.request
-	const offererGets = offer.offerAny ? acceptorGive! : offer.offer
+	const offererPays = offer.offerAny ? offer.request : offer.offer
+	const offererGets = offer.offerAny ? acceptorGive! : offer.request
 	const acceptorGets = offer.offer
 
 	const playerStates = state.playerStates.map(p => {
@@ -1405,7 +1405,7 @@ function handleAcceptTrade(
 		fromUserId: offer.fromId,
 		toUserId: playerId,
 		gave: toResourceRecord(offererPays),
-		took: toResourceRecord(acceptorPays as Partial<Record<Resource, number>>),
+		took: toResourceRecord(acceptorPays),
 		offerAny: offer.offerAny || undefined,
 		requestAny: offer.requestAny || undefined,
 	})

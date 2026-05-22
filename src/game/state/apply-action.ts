@@ -13,6 +13,15 @@ import {
 } from "@/errors"
 import { generateBoard } from "../board/generate"
 import {
+	initialBankStock,
+	isEligibleTradeResponder,
+	removeFullyDeclinedOffers,
+	removeOffersForPlayer,
+	sumHand,
+	TRADE_OFFER_TIMEOUT_MS,
+	validateBankTrade,
+} from "../rules/trade"
+import {
 	canPlaceRoad,
 	canPlaceSettlement,
 	getPlayersOnHex,
@@ -29,6 +38,7 @@ import {
 	PLAYER_COLORS,
 	type GameState,
 	type PlayerState,
+	type TradeOffer,
 } from "../state/types"
 import { INTERSECTION_HEXES } from "../topology/hexes"
 import {
@@ -125,9 +135,27 @@ export function applyAction(
 		case "bank_trade":
 			return handleBankTrade(state, playerId, action.give, action.receive)
 		case "offer_trade":
-			return handleOfferTrade(state, playerId, action.offer, action.request, action.targetId)
+			return handleOfferTrade(
+				state,
+				playerId,
+				action.offer,
+				action.request,
+				action.offerAny,
+				action.requestAny,
+				action.targetId,
+			)
+		case "counter_trade":
+			return handleCounterTrade(
+				state,
+				playerId,
+				action.parentOfferId,
+				action.offer,
+				action.request,
+				action.offerAny,
+				action.requestAny,
+			)
 		case "accept_trade":
-			return handleAcceptTrade(state, playerId, action.offerId)
+			return handleAcceptTrade(state, playerId, action.offerId, action.give)
 		case "reject_trade":
 			return handleRejectTrade(state, playerId, action.offerId)
 		case "cancel_trade":
@@ -456,6 +484,7 @@ function handleSetupPlaceRoad(
 					setupPendingIntersection: null,
 					currentPlayerIndex: firstPlayer,
 					hasRolled: false,
+					bankStock: finished.bankStock ?? initialBankStock(),
 				})
 			}
 			nextStep = 0
@@ -635,15 +664,16 @@ function handleEndTurn(
 	}
 
 	const nextIndex = (state.currentPlayerIndex + 1) % state.playerStates.length
-	let next: GameState = {
-		...state,
+	let next: GameState = removeOffersForPlayer(state, playerId)
+	next = {
+		...next,
 		currentPlayerIndex: nextIndex,
 		hasRolled: false,
 		hasBuiltThisTurn: false,
 		devCardPlayedThisTurn: false,
 		lastDice: null,
 		pendingRobberMove: false,
-		playerStates: state.playerStates.map(p => ({
+		playerStates: next.playerStates.map(p => ({
 			...p,
 			devCards: p.devCards.map(c => ({
 				...c,
@@ -1050,47 +1080,88 @@ function handleDiscard(
 	return Result.ok(next)
 }
 
+function newTradeOffer(
+	partial: Omit<TradeOffer, "id" | "createdAt" | "expiresAt" | "declinedBy">,
+): TradeOffer {
+	const now = Date.now()
+	return {
+		...partial,
+		id: crypto.randomUUID(),
+		createdAt: now,
+		expiresAt: now + TRADE_OFFER_TIMEOUT_MS,
+		declinedBy: [],
+		offerAny: partial.offerAny ?? false,
+		requestAny: partial.requestAny ?? false,
+	}
+}
+
+function validatePlayerTradeSides(
+	offer: Record<Resource, number>,
+	request: Record<Resource, number>,
+	offerAny?: boolean,
+	requestAny?: boolean,
+): string | null {
+	const oa = offerAny ?? false
+	const ra = requestAny ?? false
+	if (!oa && sumHand(offer) <= 0) return "Offer must include resources"
+	if (!ra && sumHand(request) <= 0) return "Request must include resources"
+	return null
+}
+
 function handleBankTrade(
 	state: GameState,
 	playerId: string,
 	give: Record<Resource, number>,
 	receive: Record<Resource, number>,
-): Result<
-	GameState,
-	WrongPhaseError | NotYourTurnError | InsufficientResourcesError | InvalidActionError
-> {
-	if (state.phase !== "playing") {
-		return Result.err(new WrongPhaseError({ expected: "playing", actual: state.phase }))
-	}
-	const ps = getPlayerState(state, playerId)
-	if (!ps || getCurrentPlayer(state)?.userId !== playerId) {
-		return Result.err(new NotYourTurnError({ playerId }))
-	}
-	if (!hasResources(ps.hand, give)) {
-		return Result.err(new InsufficientResourcesError({ needed: give, have: ps.hand }))
-	}
-
-	const giveTotal = sumResources(give)
-	const receiveTotal = sumResources(receive)
-	if (receiveTotal !== 1 || giveTotal < 4) {
-		return Result.err(
-			new InvalidActionError({
-				action: "bank_trade",
-				reason: "Invalid trade ratio",
-				phase: state.phase,
-			}),
-		)
-	}
-
-	const playerStates = state.playerStates.map(p => {
-		if (p.userId !== playerId) return p
-		let hand = subtractResources(p.hand, give)
-		for (const r of RESOURCES) {
-			if (receive[r]) hand = addResources(hand, { [r]: receive[r] })
+): Result<GameState, AppError> {
+	return withPlayingTurn(state, playerId, "bank_trade", ({ state, ps }) => {
+		if (!state.hasRolled) {
+			return Result.err(
+				new InvalidActionError({
+					action: "bank_trade",
+					reason: "Must roll first",
+					phase: state.phase,
+				}),
+			)
 		}
-		return { ...p, hand }
+		if (!hasResources(ps.hand, give)) {
+			return Result.err(new InsufficientResourcesError({ needed: give, have: ps.hand }))
+		}
+		const validation = validateBankTrade(state, playerId, give, receive)
+		if (!validation.ok) {
+			return Result.err(
+				new InvalidActionError({
+					action: "bank_trade",
+					reason: validation.reason,
+					phase: state.phase,
+				}),
+			)
+		}
+
+		const bankStock = { ...state.bankStock }
+		for (const r of RESOURCES) {
+			const out = receive[r] ?? 0
+			const in_ = give[r] ?? 0
+			if (out > 0) bankStock[r] -= out
+			if (in_ > 0) bankStock[r] += in_
+		}
+
+		const playerStates = state.playerStates.map(p => {
+			if (p.userId !== playerId) return p
+			let hand = subtractResources(p.hand, give)
+			hand = addResources(hand, receive)
+			return { ...p, hand }
+		})
+
+		let next: GameState = { ...state, playerStates, bankStock }
+		next = appendLog(next, {
+			kind: "bank_traded",
+			userId: playerId,
+			gave: toResourceRecord(give),
+			took: toResourceRecord(receive),
+		})
+		return Result.ok(next)
 	})
-	return Result.ok({ ...state, playerStates })
 }
 
 function handleOfferTrade(
@@ -1098,32 +1169,154 @@ function handleOfferTrade(
 	playerId: string,
 	offer: Record<Resource, number>,
 	request: Record<Resource, number>,
+	offerAny?: boolean,
+	requestAny?: boolean,
 	targetId?: string,
-): Result<GameState, WrongPhaseError | NotYourTurnError | InsufficientResourcesError> {
-	if (state.phase !== "playing")
+): Result<GameState, AppError> {
+	return withPlayingTurn(state, playerId, "offer_trade", ({ state, ps }) => {
+		if (!state.hasRolled) {
+			return Result.err(
+				new InvalidActionError({
+					action: "offer_trade",
+					reason: "Must roll first",
+					phase: state.phase,
+				}),
+			)
+		}
+		const sideErr = validatePlayerTradeSides(offer, request, offerAny, requestAny)
+		if (sideErr) {
+			return Result.err(
+				new InvalidActionError({
+					action: "offer_trade",
+					reason: sideErr,
+					phase: state.phase,
+				}),
+			)
+		}
+		if (!(offerAny ?? false) && !hasResources(ps.hand, offer)) {
+			return Result.err(new InsufficientResourcesError({ needed: offer, have: ps.hand }))
+		}
+
+		const tradeOffer = newTradeOffer({
+			fromId: playerId,
+			toId: targetId ?? null,
+			offer,
+			request,
+			offerAny: offerAny ?? false,
+			requestAny: requestAny ?? false,
+		})
+
+		const withoutMine = state.activeTradeOffers.filter(o => o.fromId !== playerId)
+		let next: GameState = {
+			...state,
+			activeTradeOffers: [...withoutMine, tradeOffer],
+		}
+		next = appendLog(next, {
+			kind: "offered_trade",
+			userId: playerId,
+			offer: toResourceRecord(offer),
+			request: toResourceRecord(request),
+			offerAny: offerAny || undefined,
+			requestAny: requestAny || undefined,
+		})
+		return Result.ok(next)
+	})
+}
+
+function handleCounterTrade(
+	state: GameState,
+	playerId: string,
+	parentOfferId: string,
+	offer: Record<Resource, number>,
+	request: Record<Resource, number>,
+	offerAny?: boolean,
+	requestAny?: boolean,
+): Result<GameState, AppError> {
+	if (state.phase !== "playing") {
 		return Result.err(new WrongPhaseError({ expected: "playing", actual: state.phase }))
+	}
+	const current = getCurrentPlayer(state)
+	if (current?.userId === playerId) {
+		return Result.err(
+			new InvalidActionError({
+				action: "counter_trade",
+				reason: "Use offer_trade on your turn",
+				phase: state.phase,
+			}),
+		)
+	}
+	const parent = state.activeTradeOffers.find(o => o.id === parentOfferId)
+	if (!parent || parent.fromId !== current?.userId) {
+		return Result.err(
+			new InvalidActionError({
+				action: "counter_trade",
+				reason: "Invalid parent offer",
+				phase: state.phase,
+			}),
+		)
+	}
+	if (!isEligibleTradeResponder(state, parent, playerId)) {
+		return Result.err(
+			new InvalidActionError({
+				action: "counter_trade",
+				reason: "Cannot counter this offer",
+				phase: state.phase,
+			}),
+		)
+	}
+
 	const ps = getPlayerState(state, playerId)
-	if (!ps || getCurrentPlayer(state)?.userId !== playerId) {
+	if (!ps) {
 		return Result.err(new NotYourTurnError({ playerId }))
 	}
-	if (!hasResources(ps.hand, offer)) {
+	const sideErr = validatePlayerTradeSides(offer, request, offerAny, requestAny)
+	if (sideErr) {
+		return Result.err(
+			new InvalidActionError({
+				action: "counter_trade",
+				reason: sideErr,
+				phase: state.phase,
+			}),
+		)
+	}
+	if (!(offerAny ?? false) && !hasResources(ps.hand, offer)) {
 		return Result.err(new InsufficientResourcesError({ needed: offer, have: ps.hand }))
 	}
-	const id = crypto.randomUUID()
-	return Result.ok({
-		...state,
-		activeTradeOffers: [
-			...state.activeTradeOffers,
-			{ id, fromId: playerId, toId: targetId ?? null, offer, request },
-		],
+
+	const tradeOffer = newTradeOffer({
+		fromId: playerId,
+		toId: parent.fromId,
+		offer,
+		request,
+		offerAny: offerAny ?? false,
+		requestAny: requestAny ?? false,
+		parentOfferId,
 	})
+
+	let next: GameState = {
+		...state,
+		activeTradeOffers: [...state.activeTradeOffers, tradeOffer],
+	}
+	next = appendLog(next, {
+		kind: "offered_trade",
+		userId: playerId,
+		offer: toResourceRecord(offer),
+		request: toResourceRecord(request),
+		offerAny: offerAny || undefined,
+		requestAny: requestAny || undefined,
+	})
+	return Result.ok(next)
 }
 
 function handleAcceptTrade(
 	state: GameState,
 	playerId: string,
 	offerId: string,
-): Result<GameState, InvalidActionError | InsufficientResourcesError> {
+	acceptorGive?: Record<Resource, number>,
+): Result<GameState, AppError> {
+	if (state.phase !== "playing") {
+		return Result.err(new WrongPhaseError({ expected: "playing", actual: state.phase }))
+	}
 	const offer = state.activeTradeOffers.find(o => o.id === offerId)
 	if (!offer) {
 		return Result.err(
@@ -1134,11 +1327,11 @@ function handleAcceptTrade(
 			}),
 		)
 	}
-	if (offer.toId && offer.toId !== playerId) {
+	if (!isEligibleTradeResponder(state, offer, playerId)) {
 		return Result.err(
 			new InvalidActionError({
 				action: "accept_trade",
-				reason: "Not targeted",
+				reason: "Cannot accept this offer",
 				phase: state.phase,
 			}),
 		)
@@ -1154,40 +1347,74 @@ function handleAcceptTrade(
 			}),
 		)
 	}
-	if (!hasResources(offerer.hand, offer.offer) || !hasResources(acceptor.hand, offer.request)) {
-		return Result.err(
-			new InsufficientResourcesError({ needed: offer.request, have: acceptor.hand }),
-		)
+
+	if (offer.offerAny) {
+		if (!acceptorGive || sumHand(acceptorGive) <= 0) {
+			return Result.err(
+				new InvalidActionError({
+					action: "accept_trade",
+					reason: "Must specify resources to give",
+					phase: state.phase,
+				}),
+			)
+		}
+		if (!hasResources(acceptor.hand, acceptorGive)) {
+			return Result.err(
+				new InsufficientResourcesError({ needed: acceptorGive, have: acceptor.hand }),
+			)
+		}
+	} else if (!hasResources(offerer.hand, offer.offer)) {
+		return Result.err(new InsufficientResourcesError({ needed: offer.offer, have: offerer.hand }))
 	}
+
+	const acceptorPays = offer.offerAny ? acceptorGive! : offer.request
+	if (!hasResources(acceptor.hand, acceptorPays)) {
+		return Result.err(new InsufficientResourcesError({ needed: acceptorPays, have: acceptor.hand }))
+	}
+
+	const offererPays = offer.request
+	const offererGets = offer.offerAny ? acceptorGive! : offer.offer
+	const acceptorGets = offer.offer
 
 	const playerStates = state.playerStates.map(p => {
 		if (p.userId === offer.fromId) {
-			let hand = subtractResources(p.hand, offer.offer)
-			for (const r of RESOURCES) {
-				if (offer.request[r]) hand = addResources(hand, { [r]: offer.request[r]! })
-			}
+			let hand = subtractResources(p.hand, offererPays)
+			hand = addResources(hand, offererGets)
 			return { ...p, hand }
 		}
 		if (p.userId === playerId) {
-			let hand = subtractResources(p.hand, offer.request)
-			for (const r of RESOURCES) {
-				if (offer.offer[r]) hand = addResources(hand, { [r]: offer.offer[r]! })
-			}
+			let hand = subtractResources(p.hand, acceptorPays)
+			hand = addResources(hand, acceptorGets)
 			return { ...p, hand }
 		}
 		return p
 	})
 
-	return Result.ok({
+	const removedIds = new Set([offerId])
+	for (const o of state.activeTradeOffers) {
+		if (o.parentOfferId === offerId) removedIds.add(o.id)
+	}
+
+	let next: GameState = {
 		...state,
 		playerStates,
-		activeTradeOffers: state.activeTradeOffers.filter(o => o.id !== offerId),
+		activeTradeOffers: state.activeTradeOffers.filter(o => !removedIds.has(o.id)),
+	}
+	next = appendLog(next, {
+		kind: "accepted_trade",
+		fromUserId: offer.fromId,
+		toUserId: playerId,
+		gave: toResourceRecord(offererPays),
+		took: toResourceRecord(acceptorPays as Partial<Record<Resource, number>>),
+		offerAny: offer.offerAny || undefined,
+		requestAny: offer.requestAny || undefined,
 	})
+	return Result.ok(next)
 }
 
 function handleRejectTrade(
 	state: GameState,
-	_playerId: string,
+	playerId: string,
 	offerId: string,
 ): Result<GameState, InvalidActionError> {
 	const offer = state.activeTradeOffers.find(o => o.id === offerId)
@@ -1200,10 +1427,26 @@ function handleRejectTrade(
 			}),
 		)
 	}
-	return Result.ok({
+	if (!isEligibleTradeResponder(state, offer, playerId)) {
+		return Result.err(
+			new InvalidActionError({
+				action: "reject_trade",
+				reason: "Cannot reject this offer",
+				phase: state.phase,
+			}),
+		)
+	}
+	const declinedBy = offer.declinedBy.includes(playerId)
+		? offer.declinedBy
+		: [...offer.declinedBy, playerId]
+	let next: GameState = {
 		...state,
-		activeTradeOffers: state.activeTradeOffers.filter(o => o.id !== offerId),
-	})
+		activeTradeOffers: state.activeTradeOffers.map(o =>
+			o.id === offerId ? { ...o, declinedBy } : o,
+		),
+	}
+	next = removeFullyDeclinedOffers(next)
+	return Result.ok(next)
 }
 
 function handleCancelTrade(
@@ -1221,9 +1464,13 @@ function handleCancelTrade(
 			}),
 		)
 	}
+	const removedIds = new Set([offerId])
+	for (const o of state.activeTradeOffers) {
+		if (o.parentOfferId === offerId) removedIds.add(o.id)
+	}
 	return Result.ok({
 		...state,
-		activeTradeOffers: state.activeTradeOffers.filter(o => o.id !== offerId),
+		activeTradeOffers: state.activeTradeOffers.filter(o => !removedIds.has(o.id)),
 	})
 }
 
@@ -1386,10 +1633,6 @@ function shuffle<T>(arr: T[], seed: number): T[] {
 		;[copy[i], copy[j]] = [copy[j]!, copy[i]!]
 	}
 	return copy
-}
-
-function sumResources(r: Record<Resource, number>): number {
-	return Object.values(r).reduce((a, b) => a + b, 0)
 }
 
 export { createInitialGameState, PLAYER_COLORS }

@@ -12,6 +12,12 @@ import {
 	parseMessage,
 	roomSettingsSchema,
 } from "@/game/protocol/messages"
+import {
+	initialBankStock,
+	minTradeOfferExpiry,
+	processExpiredTradeOffers,
+	TRADE_OFFER_TIMEOUT_MS,
+} from "@/game/rules/trade"
 import { applyAction, createInitialGameState, PLAYER_COLORS } from "@/game/state/apply-action"
 import { toPlayerPrivateState, toPublicState } from "@/game/state/types"
 import { MAX_PLAYERS } from "@/game/types"
@@ -167,7 +173,8 @@ export class GameRoomDO extends DurableObject<Env> {
 			return
 		}
 
-		this.state = result.value
+		this.state = this.ensureStateShape(result.value)
+		await this.processTradeExpiries()
 		await this.persist()
 		await this.syncRegistry()
 		this.broadcastState()
@@ -180,6 +187,51 @@ export class GameRoomDO extends DurableObject<Env> {
 
 	override async webSocketClose(_ws: WebSocket): Promise<void> {
 		// Keep lobby seats on transient disconnects; use leave_room / kick_player to remove players.
+	}
+
+	override async alarm(): Promise<void> {
+		if (!this.state) await this.load()
+		if (!this.state) return
+		const before = this.state.activeTradeOffers.length
+		this.state = processExpiredTradeOffers(this.state, Date.now())
+		if (this.state.activeTradeOffers.length !== before) {
+			await this.persist()
+			this.broadcastState()
+		}
+		await this.scheduleTradeAlarm()
+	}
+
+	private ensureStateShape(state: GameState): GameState {
+		return {
+			...state,
+			bankStock: state.bankStock ?? initialBankStock(),
+			activeTradeOffers: state.activeTradeOffers.map(o => ({
+				...o,
+				offerAny: o.offerAny ?? false,
+				requestAny: o.requestAny ?? false,
+				createdAt: o.createdAt ?? Date.now(),
+				expiresAt: o.expiresAt ?? Date.now() + TRADE_OFFER_TIMEOUT_MS,
+				declinedBy: o.declinedBy ?? [],
+			})),
+		}
+	}
+
+	private async processTradeExpiries() {
+		if (!this.state) return
+		const before = this.state.activeTradeOffers.length
+		this.state = processExpiredTradeOffers(this.state, Date.now())
+		if (this.state.activeTradeOffers.length !== before) {
+			await this.persist()
+		}
+		await this.scheduleTradeAlarm()
+	}
+
+	private async scheduleTradeAlarm() {
+		if (!this.state) return
+		const at = minTradeOfferExpiry(this.state)
+		if (at !== null) {
+			await this.ctx.storage.setAlarm(at)
+		}
 	}
 
 	private joinRoom(
@@ -254,7 +306,9 @@ export class GameRoomDO extends DurableObject<Env> {
 	}
 
 	private async load() {
-		this.state = (await this.ctx.storage.get<GameState>("gameState")) ?? null
+		const raw = (await this.ctx.storage.get<GameState>("gameState")) ?? null
+		this.state = raw ? this.ensureStateShape(raw) : null
+		if (this.state) await this.scheduleTradeAlarm()
 	}
 
 	private async syncRegistry() {

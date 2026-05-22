@@ -1,0 +1,101 @@
+import { Result } from "better-result"
+import { describe, expect, it } from "vitest"
+import { generateBoard } from "@/game/board/generate"
+import { roomSettingsSchema } from "@/game/protocol/messages"
+import {
+	bankTradeReceiveCredits,
+	getPlayerPortAccess,
+	getResourceBankRate,
+	initialBankStock,
+	validateBankTrade,
+} from "@/game/rules/trade"
+import { createInitialGameState, initPlayerStates, type GameState } from "@/game/state/types"
+import { addResources, emptyHand } from "@/game/types"
+
+function playingState(seed = 42): GameState {
+	const board = generateBoard("standard_spiral", seed)
+	if (!Result.isOk(board)) throw board.error
+	const base = createInitialGameState("r", "R", "p1", "P1", roomSettingsSchema.parse({}))
+	const players = [
+		{ userId: "p1", displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
+		{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },
+	]
+	return {
+		...base,
+		phase: "playing",
+		players,
+		playerStates: initPlayerStates({ ...base, players }),
+		board: board.value,
+		buildings: [],
+		roads: [],
+		currentPlayerIndex: 0,
+		hasRolled: true,
+		bankStock: initialBankStock(),
+		activeTradeOffers: [],
+	}
+}
+
+describe("bankTradeReceiveCredits", () => {
+	it("uses 4:1 for resources without a port", () => {
+		const access = { special2: new Set<"lumber">(), generic3: false }
+		expect(bankTradeReceiveCredits({ brick: 4 }, access)).toEqual({ ok: true, credits: 1 })
+	})
+
+	it("mixes 2:1 on one resource with 4:1 on another", () => {
+		const access = { special2: new Set(["lumber"] as const), generic3: false }
+		const result = bankTradeReceiveCredits({ lumber: 2, brick: 4 }, access)
+		expect(result).toEqual({ ok: true, credits: 2 })
+	})
+
+	it("rejects invalid bundle for port rate", () => {
+		const access = { special2: new Set(["lumber"] as const), generic3: false }
+		expect(bankTradeReceiveCredits({ lumber: 3 }, access).ok).toBe(false)
+	})
+})
+
+describe("validateBankTrade", () => {
+	it("accepts mixed-rate trade when credits match receive", () => {
+		let state = playingState()
+		const lumberPort = state.board!.ports.find(
+			p => p.type === "special_2" && p.resource === "lumber",
+		)!
+		state = {
+			...state,
+			buildings: [
+				{ intersectionId: lumberPort.intersectionIds[0], playerId: "p1", kind: "settlement" },
+			],
+			playerStates: state.playerStates.map(p =>
+				p.userId === "p1" ? { ...p, hand: addResources(emptyHand(), { lumber: 2, brick: 4 }) } : p,
+			),
+		}
+		const result = validateBankTrade(state, "p1", { lumber: 2, brick: 4 }, { grain: 2 })
+		expect(result.ok).toBe(true)
+	})
+
+	it("rejects when bank lacks stock", () => {
+		const state = playingState()
+		const depleted = { ...state, bankStock: { ...initialBankStock(), ore: 1 } }
+		const withHand = {
+			...depleted,
+			playerStates: depleted.playerStates.map(p =>
+				p.userId === "p1" ? { ...p, hand: addResources(emptyHand(), { brick: 4 }) } : p,
+			),
+		}
+		const result = validateBankTrade(withHand, "p1", { brick: 4 }, { ore: 2 })
+		expect(result.ok).toBe(false)
+	})
+})
+
+describe("getResourceBankRate", () => {
+	it("returns 2 for special port resource", () => {
+		let state = playingState()
+		const port = state.board!.ports.find(p => p.type === "special_2" && p.resource === "wool")!
+		state = {
+			...state,
+			buildings: [{ intersectionId: port.intersectionIds[0], playerId: "p1", kind: "settlement" }],
+		}
+		const access = getPlayerPortAccess(state, "p1")
+		expect(getResourceBankRate(access, "wool")).toBe(2)
+		expect(getResourceBankRate(access, "brick")).toBe(4)
+	})
+})

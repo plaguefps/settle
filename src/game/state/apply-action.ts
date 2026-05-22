@@ -868,8 +868,7 @@ function handlePlayKnight(
 				}),
 			)
 		}
-		let next = moveRobber(state, hexId)
-		next = stealFromPlayer(next, playerId, stealFrom)
+		let next = finalizeRobberMove(state, playerId, hexId, stealFrom)
 		next = {
 			...next,
 			playerStates: next.playerStates.map(p =>
@@ -1002,8 +1001,7 @@ function handleMoveRobber(
 		)
 	}
 
-	let next = moveRobber(state, hexId)
-	next = stealFromPlayer(next, playerId, stealFrom)
+	let next = finalizeRobberMove(state, playerId, hexId, stealFrom)
 	next = { ...next, pendingRobberMove: false }
 	return Result.ok(next)
 }
@@ -1289,26 +1287,53 @@ function moveRobber(state: GameState, hexId: number): GameState {
 	}
 }
 
-function stealFromPlayer(state: GameState, thiefId: string, victimId?: string): GameState {
-	if (!victimId || victimId === thiefId) return state
+function stealFromPlayer(
+	state: GameState,
+	thiefId: string,
+	victimId?: string,
+): { state: GameState; stolen?: Resource } {
+	if (!victimId || victimId === thiefId) return { state }
 	const victim = getPlayerState(state, victimId)
-	if (!victim) return state
+	if (!victim) return { state }
 
 	const cards: Resource[] = []
 	for (const r of RESOURCES) {
 		for (let i = 0; i < victim.hand[r]; i++) cards.push(r)
 	}
-	if (cards.length === 0) return state
+	if (cards.length === 0) return { state }
 
 	const stolen = cards[Math.floor(Math.random() * cards.length)]!
 	return {
-		...state,
-		playerStates: state.playerStates.map(p => {
-			if (p.userId === victimId) return { ...p, hand: subtractResources(p.hand, { [stolen]: 1 }) }
-			if (p.userId === thiefId) return { ...p, hand: addResources(p.hand, { [stolen]: 1 }) }
-			return p
-		}),
+		stolen,
+		state: {
+			...state,
+			playerStates: state.playerStates.map(p => {
+				if (p.userId === victimId) return { ...p, hand: subtractResources(p.hand, { [stolen]: 1 }) }
+				if (p.userId === thiefId) return { ...p, hand: addResources(p.hand, { [stolen]: 1 }) }
+				return p
+			}),
+		},
 	}
+}
+
+function finalizeRobberMove(
+	state: GameState,
+	thiefId: string,
+	hexId: number,
+	stealFrom?: string,
+): GameState {
+	let next = moveRobber(state, hexId)
+	const { state: afterSteal, stolen } = stealFromPlayer(next, thiefId, stealFrom)
+	next = appendLog(afterSteal, { kind: "moved_robber", userId: thiefId, hexId })
+	if (stealFrom && stolen) {
+		next = appendLog(next, {
+			kind: "stole",
+			thiefId,
+			victimId: stealFrom,
+			resource: stolen,
+		})
+	}
+	return next
 }
 
 function updateBonuses(state: GameState): GameState {

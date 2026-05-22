@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { generateBoard, validateNumbers } from "@/game/board/generate"
 import {
 	COASTAL_INTERSECTIONS,
+	WATER_TIP_INTERSECTIONS,
 	EDGE_COUNT,
 	EDGE_INTERSECTIONS,
 	HEX_COUNT,
@@ -149,6 +150,13 @@ describe("topology", () => {
 		for (let i = 0; i < INTERSECTION_HEXES.length; i++) {
 			if (INTERSECTION_HEXES[i]!.length !== 3) continue
 			expect(INTERSECTION_EDGES[i]!.length).toBe(3)
+		}
+	})
+
+	it("marks eighteen water-tip intersections on single edge hexes", () => {
+		expect(WATER_TIP_INTERSECTIONS).toHaveLength(18)
+		for (const id of WATER_TIP_INTERSECTIONS) {
+			expect(INTERSECTION_HEXES[id]).toHaveLength(1)
 		}
 	})
 

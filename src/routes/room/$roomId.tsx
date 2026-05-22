@@ -14,7 +14,11 @@ import { RightRail } from "@/components/game-room/right-rail"
 import { SetupPanel } from "@/components/game-room/setup-panel"
 import { TurnPrompt } from "@/components/game-room/turn-prompt"
 import { formatGameWireError } from "@/errors/game"
-import { getPlayersOnHex, listPlaceableRoadEdges } from "@/game/rules/validators"
+import {
+	getPlayersOnHex,
+	listPlaceableRoadEdges,
+	listPlaceableSettlementIntersections,
+} from "@/game/rules/validators"
 import { HEX_COUNT, INTERSECTION_EDGES } from "@/game/topology/hexes"
 import { useRoomSocket } from "@/hooks/use-room-socket"
 import { authClient } from "@/lib/auth-client"
@@ -108,6 +112,21 @@ function RoomPage() {
 		)
 	}, [publicState, buildMode, userId])
 
+	const isMySetupTurn = phase === "setup" && publicState?.currentPlayerId === userId
+	const setupPendingIntersection = publicState?.setupPendingIntersection ?? null
+
+	const placeableSettlementIntersections = useMemo(() => {
+		if (!publicState) return []
+		const setupPlacing = phase === "setup" && isMySetupTurn && setupPendingIntersection === null
+		const buildPlacing = phase === "playing" && canBuild && buildMode === "settlement"
+		if (!setupPlacing && !buildPlacing) return []
+		return listPlaceableSettlementIntersections(
+			{ roads: publicState.roads, buildings: publicState.buildings },
+			userId,
+			setupPlacing,
+		)
+	}, [publicState, phase, isMySetupTurn, setupPendingIntersection, canBuild, buildMode, userId])
+
 	if (!session) {
 		return (
 			<div className="flex min-h-screen items-center justify-center bg-game-ocean text-primary-foreground">
@@ -126,8 +145,6 @@ function RoomPage() {
 	const errorMessage = formatGameWireError(lastError)
 	const hand = (privateState?.hand ?? {}) as ResourceHand
 
-	const isMySetupTurn = phase === "setup" && publicState?.currentPlayerId === userId
-	const setupPendingIntersection = publicState?.setupPendingIntersection ?? null
 	const setupRoadEdges =
 		setupPendingIntersection !== null
 			? getAdjacentEdges(setupPendingIntersection).filter(
@@ -296,6 +313,12 @@ function RoomPage() {
 							onEdgeClick={handleEdgeClick}
 							onHexClick={canMoveRobber ? handleHexClick : undefined}
 							highlightEdges={setupRoadEdges}
+							highlightIntersections={placeableSettlementIntersections}
+							selectableIntersections={
+								placeableSettlementIntersections.length > 0
+									? placeableSettlementIntersections
+									: undefined
+							}
 							selectableEdges={buildMode === "road" ? placeableRoadEdges : undefined}
 							selectableHexes={canMoveRobber ? selectableRobberHexes : undefined}
 						/>

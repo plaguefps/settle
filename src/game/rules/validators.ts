@@ -5,6 +5,7 @@ import { InvalidPlacementError } from "@/errors/game"
 import {
 	EDGE_COUNT,
 	EDGE_INTERSECTIONS,
+	INTERSECTION_COUNT,
 	INTERSECTION_EDGES,
 	INTERSECTION_HEXES,
 	INTERSECTION_NEIGHBORS,
@@ -17,7 +18,7 @@ export function isPlayableIntersection(intersectionId: number): boolean {
 }
 
 export function canPlaceSettlement(
-	state: GameState,
+	state: SettlementPlacementState,
 	intersectionId: number,
 	playerId: string,
 	setup: boolean,
@@ -48,7 +49,23 @@ export function canPlaceSettlement(
 	return Result.ok(undefined)
 }
 
+type SettlementPlacementState = Pick<GameState, "roads" | "buildings">
+
 type RoadPlacementState = Pick<GameState, "roads" | "buildings">
+
+export function listPlaceableSettlementIntersections(
+	state: SettlementPlacementState,
+	playerId: string,
+	setup: boolean,
+): number[] {
+	const intersections: number[] = []
+	for (let intersectionId = 0; intersectionId < INTERSECTION_COUNT; intersectionId++) {
+		if (Result.isOk(canPlaceSettlement(state, intersectionId, playerId, setup))) {
+			intersections.push(intersectionId)
+		}
+	}
+	return intersections
+}
 
 export function canPlaceRoad(
 	state: RoadPlacementState,

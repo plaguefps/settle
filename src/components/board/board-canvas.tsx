@@ -37,6 +37,8 @@ type BoardCanvasProps = {
 	onHexClick?: (hexId: number) => void
 	highlightIntersections?: number[]
 	highlightEdges?: number[]
+	/** When set, only these intersections are considered for onIntersectionClick. */
+	selectableIntersections?: number[]
 	selectableEdges?: number[]
 	selectableHexes?: number[]
 }
@@ -49,6 +51,7 @@ export function BoardCanvas({
 	onHexClick,
 	highlightIntersections = [],
 	highlightEdges = [],
+	selectableIntersections,
 	selectableEdges,
 	selectableHexes,
 }: BoardCanvasProps) {
@@ -214,6 +217,7 @@ export function BoardCanvas({
 		hexSize,
 		highlightIntersections,
 		highlightEdges,
+		selectableIntersections,
 		selectableEdges,
 		selectableHexes,
 		assetsReady,
@@ -271,20 +275,28 @@ export function BoardCanvas({
 			}
 		}
 
-		let closestInt = -1
-		let closestDist = 20
-		for (let i = 0; i < INTERSECTION_COUNT; i++) {
-			if (!isPlayableIntersection(i, INTERSECTION_HEXES)) continue
-			const pos = positions[i]
-			if (!pos) continue
-			const d = Math.hypot(pos.x - x, pos.y - y)
-			if (d < closestDist) {
-				closestDist = d
-				closestInt = i
+		if (onIntersectionClick) {
+			const intPickList =
+				selectableIntersections ??
+				(highlightIntersections.length > 0 ? highlightIntersections : null)
+			let closestInt = -1
+			let closestDist = 20
+			const candidates =
+				intPickList ??
+				Array.from({ length: INTERSECTION_COUNT }, (_, intersectionId) => intersectionId)
+			for (const intersectionId of candidates) {
+				if (!isPlayableIntersection(intersectionId, INTERSECTION_HEXES)) continue
+				const pos = positions[intersectionId]
+				if (!pos) continue
+				const d = Math.hypot(pos.x - x, pos.y - y)
+				if (d < closestDist) {
+					closestDist = d
+					closestInt = intersectionId
+				}
 			}
-		}
-		if (closestInt >= 0) {
-			onIntersectionClick?.(closestInt)
+			if (closestInt >= 0) {
+				onIntersectionClick(closestInt)
+			}
 		}
 	}
 

@@ -306,7 +306,11 @@ function RoomPage() {
 			}
 			rightRail={
 				publicState ? (
-					<RightRail publicState={publicState} currentPlayerId={publicState.currentPlayerId}>
+					<RightRail
+						publicState={publicState}
+						currentPlayerId={publicState.currentPlayerId}
+						viewerUserId={userId}
+					>
 						{rightRailChildren}
 					</RightRail>
 				) : (

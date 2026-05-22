@@ -3,10 +3,16 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 
+function formatVictoryPoints(publicVp: number, trueVp?: number): string {
+	if (trueVp !== undefined && trueVp > publicVp) return `${publicVp} (${trueVp})`
+	return String(publicVp)
+}
+
 type PlayerCardProps = {
 	displayName: string
 	color: string
 	victoryPoints: number
+	trueVictoryPoints?: number
 	resourceCount: number
 	devCardCount: number
 	longestRoad: number
@@ -21,6 +27,7 @@ export function PlayerCard({
 	displayName,
 	color,
 	victoryPoints,
+	trueVictoryPoints,
 	resourceCount,
 	devCardCount,
 	longestRoad,
@@ -31,6 +38,7 @@ export function PlayerCard({
 	compact = false,
 }: PlayerCardProps) {
 	const initial = displayName.charAt(0).toUpperCase()
+	const vpLabel = formatVictoryPoints(victoryPoints, trueVictoryPoints)
 
 	if (compact) {
 		return (
@@ -49,7 +57,7 @@ export function PlayerCard({
 					</div>
 					<div>
 						<p className="text-sm font-semibold">{displayName}</p>
-						<p className="text-xs text-muted-foreground">{victoryPoints} VP</p>
+						<p className="text-xs text-muted-foreground">{vpLabel} VP</p>
 					</div>
 					<div className="ml-auto flex gap-2 text-xs text-muted-foreground">
 						<span title="Resource cards">? {resourceCount}</span>
@@ -73,7 +81,7 @@ export function PlayerCard({
 						{initial}
 					</div>
 					<Badge className="absolute -bottom-1 left-1/2 h-5 min-w-5 -translate-x-1/2 bg-primary px-1 text-[10px]">
-						{victoryPoints}
+						{vpLabel}
 					</Badge>
 				</div>
 				<div className="min-w-0 flex-1">

@@ -19,6 +19,7 @@ import { svgStringToImage } from "@/lib/svg-to-image"
 
 const HEX_PICK_RADIUS = 42
 const HEX_IMG_HEIGHT = 100
+const ROBBER_TARGET_PULSE_MS = 1200
 const SETTLEMENT_ICON_SIZE = 24
 const CITY_ICON_SIZE = 28
 /** Matches RoadIcon stroke width in its 24×24 viewBox. */
@@ -121,96 +122,111 @@ export function BoardCanvas({
 		const offsetX = canvas.width / 2
 		const offsetY = canvas.height / 2
 
-		ctx.clearRect(0, 0, canvas.width, canvas.height)
-		ctx.fillStyle = "#1a4d7a"
-		ctx.fillRect(0, 0, canvas.width, canvas.height)
+		const draw = (pulsePhase = 0) => {
+			ctx.clearRect(0, 0, canvas.width, canvas.height)
+			ctx.fillStyle = "#1a4d7a"
+			ctx.fillRect(0, 0, canvas.width, canvas.height)
 
-		const { w: hexW, h: hexH } = hexDrawDimensions(hexSize)
+			const { w: hexW, h: hexH } = hexDrawDimensions(hexSize)
 
-		for (let h = 0; h < HEX_COUNT; h++) {
-			const center = hexCenter(h, hexSize)
-			const cx = center.x + offsetX
-			const cy = center.y + offsetY
-			const terrain = (board.hexes[h]?.terrain ?? "desert") as Terrain
-			const img = terrainImagesRef.current.get(terrain)
-			if (img) {
-				ctx.drawImage(img, cx - hexW / 2, cy - hexH / 2, hexW, hexH)
-			} else {
-				drawHex(ctx, cx, cy, hexSize, "#888")
-			}
-
-			const num = board.hexes[h]?.number
-			if (num !== null && num !== undefined) {
-				drawNumberToken(ctx, cx, cy, num)
-			}
-
-			if (board.robberHexId === h && robberImageRef.current) {
-				const r = robberImageRef.current
-				ctx.drawImage(r, cx - 16, cy + 4, 32, 32)
-			}
-		}
-
-		for (const port of board.ports) {
-			const pos = positions[port.intersectionId]
-			if (!pos) continue
-			const px = pos.x + offsetX
-			const py = pos.y + offsetY - 10
-			ctx.fillStyle = "#3d6b8a"
-			ctx.beginPath()
-			ctx.arc(px, py, 14, 0, Math.PI * 2)
-			ctx.fill()
-			ctx.fillStyle = "#fff"
-			ctx.font = "bold 9px sans-serif"
-			ctx.textAlign = "center"
-			ctx.textBaseline = "middle"
-			const label =
-				port.type === "generic_3" ? "3:1" : `2:1 ${port.resource?.charAt(0).toUpperCase() ?? "?"}`
-			ctx.fillText(label, px, py)
-		}
-
-		if (gameState) {
-			for (const road of gameState.roads) {
-				const color = gameState.players.find(p => p.userId === road.playerId)?.color ?? "#fff"
-				drawEdge(ctx, road.edgeId, offsetX, offsetY, color, positions)
-			}
-			for (const building of gameState.buildings) {
-				const pos = positions[building.intersectionId]
-				if (!pos) continue
-				const color = gameState.players.find(p => p.userId === building.playerId)?.color ?? "#fff"
-				const pieces = pieceImagesRef.current.get(color)
-				if (!pieces) continue
-				const px = pos.x + offsetX
-				const py = pos.y + offsetY
-				if (building.kind === "settlement") {
-					drawCenteredIcon(ctx, pieces.settlement, px, py, SETTLEMENT_ICON_SIZE)
+			for (let h = 0; h < HEX_COUNT; h++) {
+				const center = hexCenter(h, hexSize)
+				const cx = center.x + offsetX
+				const cy = center.y + offsetY
+				const terrain = (board.hexes[h]?.terrain ?? "desert") as Terrain
+				const img = terrainImagesRef.current.get(terrain)
+				if (img) {
+					ctx.drawImage(img, cx - hexW / 2, cy - hexH / 2, hexW, hexH)
 				} else {
-					drawCenteredIcon(ctx, pieces.city, px, py, CITY_ICON_SIZE)
+					drawHex(ctx, cx, cy, hexSize, "#888")
+				}
+
+				const num = board.hexes[h]?.number
+				if (num !== null && num !== undefined) {
+					drawNumberToken(ctx, cx, cy, num)
+				}
+
+				if (board.robberHexId === h && robberImageRef.current) {
+					const r = robberImageRef.current
+					ctx.drawImage(r, cx - 16, cy + 4, 32, 32)
+				}
+			}
+
+			for (const port of board.ports) {
+				const pos = positions[port.intersectionId]
+				if (!pos) continue
+				const px = pos.x + offsetX
+				const py = pos.y + offsetY - 10
+				ctx.fillStyle = "#3d6b8a"
+				ctx.beginPath()
+				ctx.arc(px, py, 14, 0, Math.PI * 2)
+				ctx.fill()
+				ctx.fillStyle = "#fff"
+				ctx.font = "bold 9px sans-serif"
+				ctx.textAlign = "center"
+				ctx.textBaseline = "middle"
+				const label =
+					port.type === "generic_3" ? "3:1" : `2:1 ${port.resource?.charAt(0).toUpperCase() ?? "?"}`
+				ctx.fillText(label, px, py)
+			}
+
+			if (gameState) {
+				for (const road of gameState.roads) {
+					const color = gameState.players.find(p => p.userId === road.playerId)?.color ?? "#fff"
+					drawEdge(ctx, road.edgeId, offsetX, offsetY, color, positions)
+				}
+				for (const building of gameState.buildings) {
+					const pos = positions[building.intersectionId]
+					if (!pos) continue
+					const color = gameState.players.find(p => p.userId === building.playerId)?.color ?? "#fff"
+					const pieces = pieceImagesRef.current.get(color)
+					if (!pieces) continue
+					const px = pos.x + offsetX
+					const py = pos.y + offsetY
+					if (building.kind === "settlement") {
+						drawCenteredIcon(ctx, pieces.settlement, px, py, SETTLEMENT_ICON_SIZE)
+					} else {
+						drawCenteredIcon(ctx, pieces.city, px, py, CITY_ICON_SIZE)
+					}
+				}
+			}
+
+			for (const id of highlightIntersections) {
+				const pos = positions[id]
+				if (!pos) continue
+				ctx.strokeStyle = "#fde047"
+				ctx.lineWidth = 3
+				ctx.beginPath()
+				ctx.arc(pos.x + offsetX, pos.y + offsetY, 14, 0, Math.PI * 2)
+				ctx.stroke()
+			}
+
+			for (const id of highlightEdges) {
+				drawEdge(ctx, id, offsetX, offsetY, "#fde047", positions, true)
+			}
+
+			if (selectableHexes) {
+				for (const hexId of selectableHexes) {
+					const center = hexCenter(hexId, hexSize)
+					drawRobberTargetPulse(ctx, center.x + offsetX, center.y + offsetY, pulsePhase)
 				}
 			}
 		}
 
-		for (const id of highlightIntersections) {
-			const pos = positions[id]
-			if (!pos) continue
-			ctx.strokeStyle = "#fde047"
-			ctx.lineWidth = 3
-			ctx.beginPath()
-			ctx.arc(pos.x + offsetX, pos.y + offsetY, 14, 0, Math.PI * 2)
-			ctx.stroke()
+		if (!selectableHexes?.length) {
+			draw()
+			return
 		}
 
-		for (const id of highlightEdges) {
-			drawEdge(ctx, id, offsetX, offsetY, "#fde047", positions, true)
+		const pulseStart = performance.now()
+		let frameId = 0
+		const loop = (now: number) => {
+			const pulsePhase = ((now - pulseStart) % ROBBER_TARGET_PULSE_MS) / ROBBER_TARGET_PULSE_MS
+			draw(pulsePhase)
+			frameId = requestAnimationFrame(loop)
 		}
-
-		if (selectableHexes) {
-			for (const hexId of selectableHexes) {
-				const center = hexCenter(hexId, hexSize)
-				ctx.strokeStyle = "#fbbf24"
-				ctx.lineWidth = 3
-				drawHexOutline(ctx, center.x + offsetX, center.y + offsetY, hexSize)
-			}
-		}
+		frameId = requestAnimationFrame(loop)
+		return () => cancelAnimationFrame(frameId)
 	}, [
 		board,
 		gameState,
@@ -359,16 +375,20 @@ function distanceToSegment(
 	return Math.hypot(px - projX, py - projY)
 }
 
-function drawHexOutline(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+/** phase 0–1, one full pulse per cycle */
+function drawRobberTargetPulse(
+	ctx: CanvasRenderingContext2D,
+	cx: number,
+	cy: number,
+	phase: number,
+) {
+	const t = 0.5 + 0.5 * Math.sin(phase * Math.PI * 2)
+	const radius = 8 + t * 10
+	const alpha = 0.35 + t * 0.55
+	ctx.strokeStyle = `rgba(251, 191, 36, ${alpha})`
+	ctx.lineWidth = 2.5
 	ctx.beginPath()
-	for (let i = 0; i < 6; i++) {
-		const angle = ((60 * i - 30) * Math.PI) / 180
-		const px = x + size * Math.cos(angle)
-		const py = y + size * Math.sin(angle)
-		if (i === 0) ctx.moveTo(px, py)
-		else ctx.lineTo(px, py)
-	}
-	ctx.closePath()
+	ctx.arc(cx, cy, radius, 0, Math.PI * 2)
 	ctx.stroke()
 }
 

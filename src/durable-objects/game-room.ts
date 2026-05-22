@@ -2,6 +2,7 @@ import type { GamePublicState } from "@/game/protocol/messages"
 import type { GameState } from "@/game/state/types"
 import { Result } from "better-result"
 import { DurableObject } from "cloudflare:workers"
+import { syncTurnAlarm } from "@/durable-objects/sync-turn-alarm"
 import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
 import { appErrorResponse, toWireError, validationResponse } from "@/errors/serialize"
 import {
@@ -13,7 +14,8 @@ import {
 	roomSettingsSchema,
 } from "@/game/protocol/messages"
 import { applyAction, createInitialGameState, PLAYER_COLORS } from "@/game/state/apply-action"
-import { toPlayerPrivateState, toPublicState } from "@/game/state/types"
+import { getCurrentPlayer, toPlayerPrivateState, toPublicState } from "@/game/state/types"
+import { autoTurnAction, getTurnTimerDeadline } from "@/game/turn-timer"
 import { MAX_PLAYERS } from "@/game/types"
 import { parseRequestBody } from "@/lib/parse-request-body"
 
@@ -169,6 +171,7 @@ export class GameRoomDO extends DurableObject<Env> {
 
 		this.state = result.value
 		await this.persist()
+		await this.syncTurnAlarm()
 		await this.syncRegistry()
 		this.broadcastState()
 		this.broadcastPrivateStates()
@@ -176,6 +179,40 @@ export class GameRoomDO extends DurableObject<Env> {
 		ws.send(
 			JSON.stringify(createEnvelope("event", "ack", { action: envelope.name }, envelope.requestId)),
 		)
+	}
+
+	override async alarm(): Promise<void> {
+		if (!this.state) {
+			await this.load()
+		}
+		if (!this.state) return
+
+		let changed = false
+		for (let step = 0; step < 4; step++) {
+			const action = autoTurnAction(this.state)
+			const current = getCurrentPlayer(this.state)
+			if (!action || !current) break
+
+			const result = applyAction(this.state, action, current.userId)
+			if (Result.isError(result)) break
+
+			this.state = result.value
+			changed = true
+
+			const deadline = getTurnTimerDeadline(this.state)
+			if (!deadline || deadline > Date.now()) break
+		}
+
+		if (!changed) {
+			await this.syncTurnAlarm()
+			return
+		}
+
+		await this.persist()
+		await this.syncTurnAlarm()
+		await this.syncRegistry()
+		this.broadcastState()
+		this.broadcastPrivateStates()
 	}
 
 	override async webSocketClose(_ws: WebSocket): Promise<void> {
@@ -247,6 +284,10 @@ export class GameRoomDO extends DurableObject<Env> {
 		ws.send(JSON.stringify(createEnvelope("error", "domain", error, requestId)))
 	}
 
+	private async syncTurnAlarm(): Promise<void> {
+		await syncTurnAlarm(this.ctx.storage, this.state)
+	}
+
 	private async persist() {
 		if (this.state) {
 			await this.ctx.storage.put("gameState", this.state)
@@ -289,6 +330,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		super(ctx, env)
 		void this.ctx.blockConcurrencyWhile(async () => {
 			await this.load()
+			await this.syncTurnAlarm()
 		})
 	}
 }

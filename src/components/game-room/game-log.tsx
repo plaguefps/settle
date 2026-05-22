@@ -26,10 +26,42 @@ function playerName(state: GamePublicState, userId: string): string {
 	return state.players.find(p => p.userId === userId)?.displayName ?? "Unknown"
 }
 
+const PLAYER_LOG_ICON_SIZE = 16
+
+function PlayerLogIcon({ state, userId }: { state: GamePublicState; userId: string }) {
+	const color = playerColor(state, userId)
+	const initial = playerName(state, userId).charAt(0).toUpperCase()
+	return (
+		<span
+			className="inline-flex shrink-0 items-center justify-center rounded-full align-middle font-bold text-white"
+			style={{
+				backgroundColor: color,
+				width: PLAYER_LOG_ICON_SIZE,
+				height: PLAYER_LOG_ICON_SIZE,
+				fontSize: 10,
+			}}
+		>
+			{initial}
+		</span>
+	)
+}
+
 function PlayerName({ state, userId }: { state: GamePublicState; userId: string }) {
 	return (
-		<span className="font-semibold" style={{ color: playerColor(state, userId) }}>
-			{playerName(state, userId)}
+		<span className="inline-flex items-center gap-1 align-middle">
+			<PlayerLogIcon state={state} userId={userId} />
+			<span className="font-semibold" style={{ color: playerColor(state, userId) }}>
+				{playerName(state, userId)}
+			</span>
+		</span>
+	)
+}
+
+function PieceLabel({ piece, color }: { piece: Piece; color: string }) {
+	return (
+		<span className="inline-flex items-center gap-1 align-middle">
+			{capitalize(piece)}
+			<LogPieceIcon piece={piece} color={color} />
 		</span>
 	)
 }
@@ -60,11 +92,6 @@ function ResourceList({ resources }: { resources: Partial<Record<Resource, numbe
 	)
 }
 
-function logPiece(entry: GameLogEntry): Piece | undefined {
-	if (entry.kind === "placed" || entry.kind === "built") return entry.piece
-	return undefined
-}
-
 function LogEntryContent({
 	state,
 	entry,
@@ -78,42 +105,70 @@ function LogEntryContent({
 		case "placed":
 			return (
 				<>
-					<PlayerName state={state} userId={entry.userId} /> placed a {capitalize(entry.piece)}
+					<PlayerName state={state} userId={entry.userId} /> placed a{" "}
+					<PieceLabel piece={entry.piece} color={playerColor(state, entry.userId)} />
 				</>
 			)
 		case "built":
 			return (
 				<>
-					<PlayerName state={state} userId={entry.userId} /> built a {capitalize(entry.piece)}
+					<PlayerName state={state} userId={entry.userId} /> built a{" "}
+					<PieceLabel piece={entry.piece} color={playerColor(state, entry.userId)} />
 				</>
 			)
 		case "rolled": {
 			const total = entry.dice[0] + entry.dice[1]
-			const label = total === 7 ? "Robber" : String(total)
+			if (total === 7) {
+				return (
+					<>
+						<PlayerName state={state} userId={entry.userId} /> rolled{" "}
+						<span className="inline-flex items-center gap-1 align-middle">
+							Robber
+							<RobberIcon size={PIECE_LOG_ICON_SIZE} />
+						</span>
+					</>
+				)
+			}
 			return (
 				<>
-					<PlayerName state={state} userId={entry.userId} /> rolled {label}
+					<PlayerName state={state} userId={entry.userId} /> rolled{" "}
+					<span className="inline-flex items-center gap-1 align-middle">
+						{total}
+						<DiceIcon size={PIECE_LOG_ICON_SIZE} />
+					</span>
 				</>
 			)
 		}
 		case "moved_robber":
 			return (
 				<>
-					<PlayerName state={state} userId={entry.userId} /> moved the Robber to{" "}
-					{formatHexLabel(state, entry.hexId)}
+					<PlayerName state={state} userId={entry.userId} /> moved the{" "}
+					<span className="inline-flex items-center gap-1 align-middle">
+						Robber
+						<RobberIcon size={PIECE_LOG_ICON_SIZE} />
+					</span>{" "}
+					to {formatHexLabel(state, entry.hexId)}
 				</>
 			)
 		case "stole":
 			return (
-				<>
-					<PlayerName state={state} userId={entry.thiefId} /> stole{" "}
-					{entry.resource ? (
-						<ResourceIcon resource={entry.resource} size={20} />
-					) : (
-						<MysteryCardIcon size={20} />
-					)}{" "}
-					from <PlayerName state={state} userId={entry.victimId} />
-				</>
+				<span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
+					<span className="inline-flex items-center gap-1 whitespace-nowrap">
+						<PlayerName state={state} userId={entry.thiefId} />
+						<span>stole</span>
+						<span className="inline-flex shrink-0 items-center">
+							{entry.resource ? (
+								<ResourceIcon resource={entry.resource} size={PIECE_LOG_ICON_SIZE} />
+							) : (
+								<MysteryCardIcon size={PIECE_LOG_ICON_SIZE} />
+							)}
+						</span>
+					</span>
+					<span className="inline-flex items-center gap-1 whitespace-nowrap">
+						<span>from</span>
+						<PlayerName state={state} userId={entry.victimId} />
+					</span>
+				</span>
 			)
 		case "got_resources":
 			return (
@@ -174,43 +229,9 @@ export function GameLog({ state }: GameLogProps) {
 								)
 							}
 
-							const piece = logPiece(entry)
-							const color = "userId" in entry ? playerColor(state, entry.userId) : undefined
-							const diceTotal = entry.kind === "rolled" ? entry.dice[0] + entry.dice[1] : undefined
-							const showDice = entry.kind === "rolled" && diceTotal !== 7
-							const showRobber = entry.kind === "rolled" && diceTotal === 7
-							const showRobberMove = entry.kind === "moved_robber"
-							const showStole = entry.kind === "stole"
-
 							return (
-								<li key={`log-${index}`} className="flex items-start gap-2">
-									{piece && color && (
-										<span className="mt-0.5 shrink-0">
-											<LogPieceIcon piece={piece} color={color} />
-										</span>
-									)}
-									{(showRobber || showRobberMove) && (
-										<span className="mt-0.5 shrink-0 text-muted-foreground">
-											<RobberIcon size={18} />
-										</span>
-									)}
-									{showDice && (
-										<span className="mt-0.5 shrink-0 text-muted-foreground">
-											<DiceIcon size={18} />
-										</span>
-									)}
-									{showStole && (
-										<span className="mt-0.5 shrink-0 text-muted-foreground">
-											{entry.resource ? (
-												<ResourceIcon resource={entry.resource} size={18} />
-											) : (
-												<MysteryCardIcon size={18} />
-											)}
-										</span>
-									)}
-									<span className="leading-snug text-foreground/90">
-										<LogEntryContent state={state} entry={entry} />
-									</span>
+								<li key={`log-${index}`} className="leading-snug text-foreground/90">
+									<LogEntryContent state={state} entry={entry} />
 								</li>
 							)
 						})}

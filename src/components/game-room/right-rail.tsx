@@ -12,7 +12,12 @@ type RightRailProps = {
 	children?: ReactNode
 }
 
-export function RightRail({ publicState, currentPlayerId, viewerUserId, children }: RightRailProps) {
+export function RightRail({
+	publicState,
+	currentPlayerId,
+	viewerUserId,
+	children,
+}: RightRailProps) {
 	return (
 		<aside className="flex min-h-0 w-72 shrink-0 flex-col gap-3 self-stretch overflow-hidden bg-game-rail p-3 lg:w-80">
 			<GameLog state={publicState} />

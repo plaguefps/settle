@@ -4,13 +4,7 @@ import { createInitialGameState, initPlayerStates, toPublicState } from "@/game/
 
 describe("toPublicState victory points", () => {
 	it("hides VP dev cards from other players", () => {
-		const base = createInitialGameState(
-			"room1",
-			"Test",
-			"p1",
-			"P1",
-			roomSettingsSchema.parse({}),
-		)
+		const base = createInitialGameState("room1", "Test", "p1", "P1", roomSettingsSchema.parse({}))
 		const state = {
 			...base,
 			phase: "playing" as const,
@@ -24,9 +18,7 @@ describe("toPublicState victory points", () => {
 					{ userId: "p1", displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
 					{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },
 				],
-			}).map((p, i) =>
-				i === 0 ? { ...p, victoryPointCards: 1 } : p,
-			),
+			}).map((p, i) => (i === 0 ? { ...p, victoryPointCards: 1 } : p)),
 			buildings: [
 				{ intersectionId: 0, playerId: "p1", kind: "settlement" as const },
 				{ intersectionId: 1, playerId: "p1", kind: "settlement" as const },
@@ -45,13 +37,7 @@ describe("toPublicState victory points", () => {
 	})
 
 	it("omits trueVictoryPoints when public and total match", () => {
-		const base = createInitialGameState(
-			"room1",
-			"Test",
-			"p1",
-			"P1",
-			roomSettingsSchema.parse({}),
-		)
+		const base = createInitialGameState("room1", "Test", "p1", "P1", roomSettingsSchema.parse({}))
 		const state = {
 			...base,
 			phase: "playing" as const,

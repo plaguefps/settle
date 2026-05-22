@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 import { canPlaceSettlement, listPlaceableSettlementIntersections } from "@/game/rules/validators"
 import {
 	COASTAL_INTERSECTIONS,
+	INTERSECTION_COUNT,
 	INTERSECTION_HEXES,
 	WATER_TIP_INTERSECTIONS,
 } from "@/game/topology/hexes"
@@ -13,14 +14,12 @@ function emptyPlacementState(): Pick<GameState, "buildings" | "roads"> {
 }
 
 describe("canPlaceSettlement", () => {
-	it("rejects water-tip intersections that touch only one edge hex", () => {
+	it("allows water-tip intersections at every hex corner facing water", () => {
 		const state = emptyPlacementState()
 		for (const intersectionId of WATER_TIP_INTERSECTIONS) {
 			expect(INTERSECTION_HEXES[intersectionId]).toHaveLength(1)
 			const result = canPlaceSettlement(state, intersectionId, "p1", true)
-			expect(Result.isError(result)).toBe(true)
-			if (!Result.isError(result)) throw new Error("expected error")
-			expect(result.error.reason).toBe("Invalid intersection")
+			expect(Result.isOk(result)).toBe(true)
 		}
 	})
 
@@ -33,12 +32,10 @@ describe("canPlaceSettlement", () => {
 		}
 	})
 
-	it("lists only playable intersections for setup", () => {
+	it("lists every land hex corner for setup", () => {
 		const state = emptyPlacementState()
 		const placeable = listPlaceableSettlementIntersections(state, "p1", true)
-		for (const intersectionId of placeable) {
-			expect(WATER_TIP_INTERSECTIONS).not.toContain(intersectionId)
-		}
-		expect(placeable).toEqual(expect.arrayContaining(COASTAL_INTERSECTIONS.slice(0, 3)))
+		expect(placeable).toHaveLength(INTERSECTION_COUNT)
+		expect(placeable).toEqual(expect.arrayContaining(WATER_TIP_INTERSECTIONS.slice(0, 3)))
 	})
 })

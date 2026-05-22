@@ -94,9 +94,7 @@ export function isWaterTipIntersection(
 }
 
 /**
- * Valid settlement vertex: must touch at least two land hexes. Allows interior corners
- * (three hexes) and coastal corners where two edge hexes meet; rejects standalone
- * water tips on a single edge hex.
+ * Valid settlement vertex: any corner of a land hex, including coastal water tips.
  *
  * @param intersectionId - Intersection index in the board topology.
  * @param intersectionHexes - Per-intersection list of adjacent hex ids.
@@ -105,7 +103,7 @@ export function isPlayableIntersection(
 	intersectionId: number,
 	intersectionHexes: number[][],
 ): boolean {
-	return !isWaterTipIntersection(intersectionId, intersectionHexes)
+	return (intersectionHexes[intersectionId]?.length ?? 0) >= 1
 }
 
 function snapCoord(value: number): number {

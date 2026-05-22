@@ -157,17 +157,17 @@ function completeSetup(state: GameState): GameState {
 }
 
 describe("setup placement", () => {
-	it("rejects setup settlement on water-tip intersections", () => {
+	it("allows setup settlement on water-tip intersections", () => {
 		let state = twoPlayerGame()
-		for (const intersectionId of WATER_TIP_INTERSECTIONS) {
-			const result = tryPlaceSettlement(state, intersectionId)
-			expect(Result.isError(result)).toBe(true)
-			if (!Result.isError(result)) throw new Error("expected error")
-			expect(result.error).toMatchObject({
-				_tag: "InvalidActionError",
-				reason: "Invalid intersection",
-			})
-		}
+		const intersectionId = WATER_TIP_INTERSECTIONS[0]!
+		const result = tryPlaceSettlement(state, intersectionId)
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) return
+		expect(result.value.buildings).toContainEqual({
+			intersectionId,
+			playerId: currentPlayerId(state),
+			kind: "settlement",
+		})
 	})
 
 	it("allows setup road on each edge of a coastal intersection", () => {

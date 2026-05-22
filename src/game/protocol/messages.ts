@@ -111,7 +111,7 @@ export const boardSnapshotSchema = z.object({
 		z.object({
 			type: z.enum(["generic_3", "special_2"]),
 			resource: z.enum(RESOURCES).nullable(),
-			intersectionId: z.number(),
+			intersectionIds: z.tuple([z.number(), z.number()]),
 		}),
 	),
 	robberHexId: z.number(),

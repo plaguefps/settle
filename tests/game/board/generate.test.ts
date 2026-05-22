@@ -14,7 +14,7 @@ import {
 	INTERSECTION_EDGES,
 	INTERSECTION_HEXES,
 	INTERSECTION_POSITIONS,
-	PORT_INTERSECTIONS,
+	PORT_SLOTS,
 } from "@/game/topology/hexes"
 
 describe("generateBoard", () => {
@@ -160,21 +160,30 @@ describe("topology", () => {
 		}
 	})
 
-	it("places nine port slots evenly around the coast", () => {
+	it("defines nine fixed harbor vertex pairs on the coast", () => {
 		expect(COASTAL_INTERSECTIONS).toHaveLength(12)
-		expect(PORT_INTERSECTIONS).toHaveLength(9)
-		for (const id of PORT_INTERSECTIONS) {
-			expect(COASTAL_INTERSECTIONS).toContain(id)
+		expect(PORT_SLOTS).toHaveLength(9)
+
+		const expectedPairs: [number, number][] = [
+			[5, 4],
+			[9, 6],
+			[11, 22],
+			[17, 3],
+			[35, 36],
+			[26, 40],
+			[45, 46],
+			[48, 49],
+			[51, 50],
+		]
+		for (let i = 0; i < PORT_SLOTS.length; i++) {
+			expect([...PORT_SLOTS[i]!.intersectionIds]).toEqual(expectedPairs[i])
 		}
 
-		const coastalByAngle = [...COASTAL_INTERSECTIONS].sort((a, b) => {
-			const pa = INTERSECTION_POSITIONS[a]!
-			const pb = INTERSECTION_POSITIONS[b]!
-			return Math.atan2(pa.y, pa.x) - Math.atan2(pb.y, pb.x)
-		})
-		const expected = coastalByAngle.filter((_, index) => (index + 1) % 4 !== 0)
-		expect([...PORT_INTERSECTIONS].sort((a, b) => a - b)).toEqual(
-			[...expected].sort((a, b) => a - b),
-		)
+		const result = generateBoard("standard_spiral", 42)
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) return
+		for (let i = 0; i < 9; i++) {
+			expect([...result.value.ports[i]!.intersectionIds]).toEqual(expectedPairs[i])
+		}
 	})
 })

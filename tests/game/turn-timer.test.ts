@@ -1,13 +1,17 @@
 import { Result } from "better-result"
 import { describe, expect, it } from "vitest"
+import { generateBoard } from "@/game/board/generate"
+import { intersectionsForHex } from "@/game/rules/validators"
 import { applyAction, createInitialGameState } from "@/game/state/apply-action"
 import { initPlayerStates } from "@/game/state/types"
 import {
 	autoTurnAction,
 	DICE_ROLL_TIMER_MS,
+	diceRollWeight,
 	getTurnTimerDeadline,
 	getTurnTimerKind,
 	pickAutoRobberHex,
+	scoreRobberHexImpact,
 	TURN_ACTION_TIMER_MS,
 	withRollTimer,
 } from "@/game/turn-timer"
@@ -53,18 +57,74 @@ describe("turn timer helpers", () => {
 		expect(getTurnTimerDeadline(state)).toBeNull()
 	})
 
-	it("picks a robber hex different from the current one", () => {
+	it("weights dice numbers by roll probability", () => {
+		expect(diceRollWeight(6)).toBe(5)
+		expect(diceRollWeight(8)).toBe(5)
+		expect(diceRollWeight(12)).toBe(1)
+		expect(diceRollWeight(null)).toBe(0)
+	})
+
+	it("picks highest-impact hex by roll odds and opponent occupancy", () => {
+		const boardResult = generateBoard("standard_spiral", 42)
+		expect(Result.isOk(boardResult)).toBe(true)
+		if (!Result.isOk(boardResult)) return
+		const board = boardResult.value
+
+		const hexByNumber = new Map<number, number>()
+		for (let hexId = 0; hexId < board.hexes.length; hexId++) {
+			const number = board.hexes[hexId]?.number
+			if (number != null) hexByNumber.set(number, hexId)
+		}
+		const hex6 = hexByNumber.get(6)!
+		const hex8 = hexByNumber.get(8)!
+		const robberHex = hexByNumber.get(12)!
+
+		const corner6 = intersectionsForHex(hex6)[0]!
+		const corners8 = intersectionsForHex(hex8)
+		const corner8a = corners8[0]!
+		const corner8b = corners8[1]!
+
 		const state = {
 			...minimalPlayingState(),
-			board: {
-				hexes: Array.from({ length: 19 }, () => ({ terrain: "hills" as const, number: 6 })),
-				ports: [],
-				robberHexId: 0,
-			},
+			board: { ...board, robberHexId: robberHex },
+			buildings: [
+				{ intersectionId: corner6, playerId: "p2", kind: "settlement" as const },
+				{ intersectionId: corner8a, playerId: "p2", kind: "settlement" as const },
+				{ intersectionId: corner8b, playerId: "p2", kind: "city" as const },
+			],
 			pendingRobberMove: true,
 			hasRolled: true,
 		}
-		expect(pickAutoRobberHex(state)).toBe(1)
+
+		expect(scoreRobberHexImpact(state, hex6, "p1")).toBe(5 * 1 * 1)
+		expect(scoreRobberHexImpact(state, hex8, "p1")).toBe(5 * 1 * 3)
+		expect(pickAutoRobberHex(state)).toBe(hex8)
+	})
+
+	it("falls back to any legal hex when no opponents are on the board", () => {
+		const boardResult = generateBoard("standard_spiral", 42)
+		expect(Result.isOk(boardResult)).toBe(true)
+		if (!Result.isOk(boardResult)) return
+		const board = boardResult.value
+		const robberHex = board.robberHexId
+
+		const state = {
+			...minimalPlayingState(),
+			board,
+			buildings: [
+				{
+					intersectionId: intersectionsForHex(robberHex === 0 ? 1 : 0)[0]!,
+					playerId: "p1",
+					kind: "settlement" as const,
+				},
+			],
+			pendingRobberMove: true,
+			hasRolled: true,
+		}
+
+		const picked = pickAutoRobberHex(state)
+		expect(picked).not.toBeNull()
+		expect(picked).not.toBe(robberHex)
 	})
 
 	it("auto action rolls when dice not rolled", () => {

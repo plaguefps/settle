@@ -161,6 +161,48 @@ export function IncomingTradePanel({
 				const fromName =
 					publicState.players.find(p => p.userId === offer.fromId)?.displayName ?? "Player"
 				const secondsLeft = Math.max(0, Math.ceil((offer.expiresAt - Date.now()) / 1000))
+
+				function handleAccept() {
+					if (offer.offerAny) {
+						setOpenAcceptId(offer.id)
+						setAcceptGive(emptyHand())
+					} else {
+						sendAction({ type: "accept_trade", offerId: offer.id })
+					}
+				}
+
+				function handleConfirmOpenAccept() {
+					sendAction({
+						type: "accept_trade",
+						offerId: offer.id,
+						give: acceptGive,
+					})
+					setOpenAcceptId(null)
+					setAcceptGive(emptyHand())
+				}
+
+				function handleCancelOpenAccept() {
+					setOpenAcceptId(null)
+					setAcceptGive(emptyHand())
+				}
+
+				function handleAddAcceptGive(resource: Resource) {
+					setAcceptGive(prev => {
+						const cur = prev[resource] ?? 0
+						const inHand = hand[resource] ?? 0
+						if (cur >= inHand) return prev
+						return { ...prev, [resource]: cur + 1 }
+					})
+				}
+
+				function handlePickAcceptGive(resource: Resource) {
+					setAcceptGive(prev => {
+						const cur = prev[resource] ?? 0
+						if (cur > 0) return { ...prev, [resource]: cur - 1 }
+						return prev
+					})
+				}
+
 				return (
 					<TradeOfferCard
 						key={offer.id}
@@ -170,44 +212,13 @@ export function IncomingTradePanel({
 						acceptingOpen={openAcceptId === offer.id}
 						acceptGive={acceptGive}
 						hand={hand}
-						onAccept={() => {
-							if (offer.offerAny) {
-								setOpenAcceptId(offer.id)
-								setAcceptGive(emptyHand())
-							} else {
-								sendAction({ type: "accept_trade", offerId: offer.id })
-							}
-						}}
+						onAccept={handleAccept}
 						onDecline={() => sendAction({ type: "reject_trade", offerId: offer.id })}
 						onCounter={() => onCounter(offer.id)}
-						onConfirmOpenAccept={() => {
-							sendAction({
-								type: "accept_trade",
-								offerId: offer.id,
-								give: acceptGive,
-							})
-							setOpenAcceptId(null)
-							setAcceptGive(emptyHand())
-						}}
-						onCancelOpenAccept={() => {
-							setOpenAcceptId(null)
-							setAcceptGive(emptyHand())
-						}}
-						onAddAcceptGive={(r: Resource) => {
-							setAcceptGive(prev => {
-								const cur = prev[r] ?? 0
-								const inHand = hand[r] ?? 0
-								if (cur >= inHand) return prev
-								return { ...prev, [r]: cur + 1 }
-							})
-						}}
-						onPickAcceptGive={(r: Resource) => {
-							setAcceptGive(prev => {
-								const cur = prev[r] ?? 0
-								if (cur > 0) return { ...prev, [r]: cur - 1 }
-								return prev
-							})
-						}}
+						onConfirmOpenAccept={handleConfirmOpenAccept}
+						onCancelOpenAccept={handleCancelOpenAccept}
+						onAddAcceptGive={handleAddAcceptGive}
+						onPickAcceptGive={handlePickAcceptGive}
 					/>
 				)
 			})}

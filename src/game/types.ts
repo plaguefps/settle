@@ -59,6 +59,20 @@ export function subtractResources(hand: ResourceHand, cost: Partial<ResourceHand
 	return next
 }
 
+/** Add cards to the bank supply (e.g. builds, discards). */
+export function creditBank(stock: ResourceHand, delta: Partial<ResourceHand>): ResourceHand {
+	return addResources(stock, delta)
+}
+
+/** Remove cards from the bank supply; counts floor at 0. */
+export function debitBank(stock: ResourceHand, delta: Partial<ResourceHand>): ResourceHand {
+	const next = { ...stock }
+	for (const r of RESOURCES) {
+		next[r] = Math.max(0, next[r] - (delta[r] ?? 0))
+	}
+	return next
+}
+
 export const PIECES = ["road", "settlement", "city"] as const
 export type Piece = (typeof PIECES)[number]
 

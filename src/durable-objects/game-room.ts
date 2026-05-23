@@ -42,7 +42,15 @@ export class GameRoomDO extends DurableObject<Env> {
 	private state: GameState | null = null
 	private lastActionAt = new Map<string, number>()
 
-	override async fetch(request: Request): Promise<Response> {
+	constructor(ctx: DurableObjectState, env: Env) {
+		super(ctx, env)
+		void this.ctx.blockConcurrencyWhile(async () => {
+			await this.load()
+			await this.syncRoomAlarms()
+		})
+	}
+
+	async fetch(request: Request): Promise<Response> {
 		if (!this.state) {
 			await this.load()
 		}
@@ -115,7 +123,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		return new Response(null, { status: 101, webSocket: client })
 	}
 
-	override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+	async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
 		const attachment = ws.deserializeAttachment() as SessionAttachment
 		const text = typeof message === "string" ? message : new TextDecoder().decode(message)
 		const envelope = parseMessage(text)
@@ -187,11 +195,11 @@ export class GameRoomDO extends DurableObject<Env> {
 		)
 	}
 
-	override async webSocketClose(_ws: WebSocket): Promise<void> {
+	async webSocketClose(_ws: WebSocket): Promise<void> {
 		// Keep lobby seats on transient disconnects; use leave_room / kick_player to remove players.
 	}
 
-	override async alarm(): Promise<void> {
+	async alarm(): Promise<void> {
 		if (!this.state) {
 			await this.load()
 		}
@@ -366,14 +374,6 @@ export class GameRoomDO extends DurableObject<Env> {
 				}),
 			)
 		}
-	}
-
-	constructor(ctx: DurableObjectState, env: Env) {
-		super(ctx, env)
-		void this.ctx.blockConcurrencyWhile(async () => {
-			await this.load()
-			await this.syncRoomAlarms()
-		})
 	}
 }
 

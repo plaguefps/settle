@@ -78,9 +78,14 @@ type DiceDisplayProps = {
 
 export function DiceDisplay({ lastDice, bobbing = false }: DiceDisplayProps) {
 	const showValues = lastDice !== null
+	const total = showValues ? lastDice[0] + lastDice[1] : null
 
 	return (
-		<div className="flex items-center gap-2 px-1 py-1" aria-live="polite">
+		<div
+			className="flex items-center gap-2 px-1 py-1"
+			aria-live="polite"
+			aria-label={total != null ? `Dice total ${total}` : undefined}
+		>
 			<DieFace
 				value={showValues ? lastDice[0] : undefined}
 				size={44}
@@ -91,6 +96,11 @@ export function DiceDisplay({ lastDice, bobbing = false }: DiceDisplayProps) {
 				size={44}
 				className={cn(bobbing && "animate-dice-bob [animation-delay:350ms]")}
 			/>
+			{total != null && (
+				<span className="min-w-[1.75rem] text-center text-lg font-bold tabular-nums text-foreground">
+					{total}
+				</span>
+			)}
 		</div>
 	)
 }

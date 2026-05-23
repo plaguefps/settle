@@ -12,6 +12,7 @@ import {
 	WrongPhaseError,
 } from "@/errors"
 import { generateBoard } from "../board/generate"
+import { rollTwoDice } from "../dice"
 import { applyDiceProduction, resourceCountInRecord } from "../rules/bank-production"
 import {
 	initialBankStock,
@@ -582,7 +583,7 @@ function handleRollDice(
 		)
 	}
 
-	const dice: [number, number] = [rollDie(), rollDie()]
+	const dice = rollTwoDice()
 	const total = dice[0] + dice[1]
 
 	let next: GameState = {
@@ -1788,10 +1789,6 @@ function checkWinner(state: GameState): GameState {
 		}
 	}
 	return state
-}
-
-function rollDie(): number {
-	return Math.floor(Math.random() * 6) + 1
 }
 
 function shuffle<T>(arr: T[], seed: number): T[] {

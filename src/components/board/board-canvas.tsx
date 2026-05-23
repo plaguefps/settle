@@ -236,12 +236,27 @@ export function BoardCanvas({
 			if (selectableHexes) {
 				for (const hexId of selectableHexes) {
 					const center = hexCenter(hexId, hexSize)
-					drawRobberTargetPulse(ctx, center.x + offsetX, center.y + offsetY, pulsePhase)
+					drawTargetPulse(ctx, center.x + offsetX, center.y + offsetY, pulsePhase)
+				}
+			}
+
+			if (selectableEdges) {
+				for (const edgeId of selectableEdges) {
+					const ends = EDGE_INTERSECTIONS[edgeId]
+					if (!ends) continue
+					const [a, b] = ends
+					const pa = positions[a]
+					const pb = positions[b]
+					if (!pa || !pb) continue
+					const mx = (pa.x + pb.x) / 2 + offsetX
+					const my = (pa.y + pb.y) / 2 + offsetY
+					drawTargetPulse(ctx, mx, my, pulsePhase)
 				}
 			}
 		}
 
-		if (!selectableHexes?.length) {
+		const pulseTargets = (selectableHexes?.length ?? 0) + (selectableEdges?.length ?? 0)
+		if (pulseTargets === 0) {
 			draw()
 			return
 		}
@@ -404,12 +419,7 @@ function distanceToSegment(
 }
 
 /** phase 0–1, one full pulse per cycle */
-function drawRobberTargetPulse(
-	ctx: CanvasRenderingContext2D,
-	cx: number,
-	cy: number,
-	phase: number,
-) {
+function drawTargetPulse(ctx: CanvasRenderingContext2D, cx: number, cy: number, phase: number) {
 	const t = 0.5 + 0.5 * Math.sin(phase * Math.PI * 2)
 	const radius = 8 + t * 10
 	const alpha = 0.35 + t * 0.55

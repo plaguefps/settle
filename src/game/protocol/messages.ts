@@ -139,13 +139,27 @@ export const gameActionSchema = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("build_settlement"), intersectionId: z.number() }),
 	z.object({ type: z.literal("build_city"), intersectionId: z.number() }),
 	z.object({ type: z.literal("buy_dev_card") }),
-	z.object({ type: z.literal("play_knight"), hexId: z.number(), stealFrom: z.string().optional() }),
-	z.object({ type: z.literal("play_road_building"), edges: z.tuple([z.number(), z.number()]) }),
+	z.object({
+		type: z.literal("play_knight"),
+		cardId: z.string(),
+		hexId: z.number(),
+		stealFrom: z.string().optional(),
+	}),
+	z.object({
+		type: z.literal("play_road_building"),
+		cardId: z.string(),
+		edgeId: z.number(),
+	}),
 	z.object({
 		type: z.literal("play_year_of_plenty"),
+		cardId: z.string(),
 		resources: z.tuple([z.enum(RESOURCES), z.enum(RESOURCES)]),
 	}),
-	z.object({ type: z.literal("play_monopoly"), resource: z.enum(RESOURCES) }),
+	z.object({
+		type: z.literal("play_monopoly"),
+		cardId: z.string(),
+		resource: z.enum(RESOURCES),
+	}),
 	z.object({ type: z.literal("move_robber"), hexId: z.number(), stealFrom: z.string().optional() }),
 	z.object({ type: z.literal("discard"), cards: z.record(z.enum(RESOURCES), z.number()) }),
 	z.object({
@@ -256,6 +270,22 @@ export const gameLogEntrySchema = z.discriminatedUnion("kind", [
 		userId: z.string(),
 	}),
 	z.object({
+		kind: z.literal("activated_dev_card"),
+		userId: z.string(),
+		cardType: z.enum(DEV_CARD_TYPES),
+	}),
+	z.object({
+		kind: z.literal("dev_card_stole"),
+		userId: z.string(),
+		resource: z.enum(RESOURCES),
+		amount: z.number(),
+	}),
+	z.object({
+		kind: z.literal("dev_card_took"),
+		userId: z.string(),
+		resources: z.record(z.enum(RESOURCES), z.number()),
+	}),
+	z.object({
 		kind: z.literal("bank_traded"),
 		userId: z.string(),
 		gave: z.record(z.enum(RESOURCES), z.number()),
@@ -306,6 +336,14 @@ export const gamePublicStateSchema = z.object({
 	winnerId: z.string().nullable(),
 	pendingDiscard: z.array(z.string()),
 	pendingRobberMove: z.boolean(),
+	roadBuildingPending: z
+		.object({
+			userId: z.string(),
+			placementsRemaining: z.number(),
+		})
+		.nullable()
+		.optional(),
+	devCardPlayedThisTurn: z.boolean().default(false),
 	bankStock: z.record(z.enum(RESOURCES), z.number()),
 	activeTradeOffers: z.array(
 		z.object({

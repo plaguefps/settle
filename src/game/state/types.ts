@@ -89,6 +89,8 @@ export type GameState = {
 	pendingDiscard: string[]
 	/** True after a 7 is rolled until the active player moves the robber. */
 	pendingRobberMove: boolean
+	/** After Road Building: free roads left to place this turn. */
+	roadBuildingPending: { userId: string; placementsRemaining: number } | null
 	activeTradeOffers: TradeOffer[]
 	bankStock: ResourceHand
 	devDeck: DevCardType[]
@@ -143,6 +145,7 @@ export function createInitialGameState(
 		winnerId: null,
 		pendingDiscard: [],
 		pendingRobberMove: false,
+		roadBuildingPending: null,
 		activeTradeOffers: [],
 		bankStock: initialBankStock(),
 		devDeck: [],
@@ -202,6 +205,8 @@ export function toPublicState(state: GameState, viewerUserId?: string | null): G
 		winnerId: state.winnerId,
 		pendingDiscard: state.pendingDiscard,
 		pendingRobberMove: state.pendingRobberMove ?? false,
+		roadBuildingPending: state.roadBuildingPending,
+		devCardPlayedThisTurn: state.devCardPlayedThisTurn,
 		bankStock: state.bankStock,
 		activeTradeOffers: state.activeTradeOffers.map(o => ({
 			id: o.id,

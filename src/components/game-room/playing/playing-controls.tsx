@@ -115,6 +115,7 @@ export function PlayingActionBar({
 		hasResources(hand, BUILD_COSTS.devCard) &&
 		devCardsInBank > 0 &&
 		isMyTurn &&
+		hasRolled &&
 		!pendingDiscard &&
 		!mustResolveRobber
 

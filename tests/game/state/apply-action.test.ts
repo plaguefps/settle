@@ -562,6 +562,23 @@ describe("production stock", () => {
 		expect(result.error._tag).toBe("InsufficientPiecesError")
 	})
 
+	it("rejects buying a dev card before rolling", () => {
+		let state = completeSetup(twoPlayerGame())
+		const current = getCurrentPlayer(state)!.userId
+		state = {
+			...state,
+			hasRolled: false,
+			devDeck: ["knight"],
+			playerStates: state.playerStates.map(p =>
+				p.userId === current ? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.devCard) } : p,
+			),
+		}
+		const result = applyAction(state, { type: "buy_dev_card" }, current)
+		expect(Result.isError(result)).toBe(true)
+		if (!Result.isError(result)) throw new Error("expected error")
+		expect(result.error._tag).toBe("InvalidActionError")
+	})
+
 	it("rejects buying a dev card when the bank deck is empty", () => {
 		let state = completeSetup(twoPlayerGame())
 		const current = getCurrentPlayer(state)!.userId

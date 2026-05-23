@@ -845,6 +845,15 @@ function handleBuyDevCard(
 			new InvalidActionError({ action: "buy_dev_card", reason: blockedDev, phase: state.phase }),
 		)
 	}
+	if (!state.hasRolled) {
+		return Result.err(
+			new InvalidActionError({
+				action: "buy_dev_card",
+				reason: "Must roll first",
+				phase: state.phase,
+			}),
+		)
+	}
 	if (!hasResources(ps.hand, BUILD_COSTS.devCard)) {
 		return Result.err(
 			new InsufficientResourcesError({ needed: BUILD_COSTS.devCard, have: ps.hand }),

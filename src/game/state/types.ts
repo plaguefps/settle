@@ -310,7 +310,7 @@ export function computeRoadLength(state: GameState, userId: string): number {
 		const visitedEdges = new Set([edgeId])
 		const visitedNodes = new Set([a, b])
 		const lenFromA = extendFrom(a, edgeId, visitedNodes, visitedEdges)
-		const lenFromB = extendFrom(b, edgeId, new Set([a, b]), new Set([edgeId]))
+		const lenFromB = extendFrom(b, edgeId, visitedNodes, visitedEdges)
 		maxLen = Math.max(maxLen, lenFromA + 1 + lenFromB)
 	}
 	return maxLen

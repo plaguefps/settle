@@ -108,6 +108,7 @@ function LogEntryContent({
 				<>
 					<PlayerName state={state} userId={entry.userId} /> placed a{" "}
 					<PieceLabel piece={entry.piece} color={playerColor(state, entry.userId)} />
+					<VpGainedLabel piece={entry.piece} />
 				</>
 			)
 		case "built":
@@ -115,6 +116,7 @@ function LogEntryContent({
 				<>
 					<PlayerName state={state} userId={entry.userId} /> built a{" "}
 					<PieceLabel piece={entry.piece} color={playerColor(state, entry.userId)} />
+					<VpGainedLabel piece={entry.piece} />
 				</>
 			)
 		case "rolled": {
@@ -231,6 +233,17 @@ function LogEntryContent({
 
 function capitalize(s: string): string {
 	return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+function vpGainedFromPlacement(piece: Piece): number | null {
+	if (piece === "settlement" || piece === "city") return 1
+	return null
+}
+
+function VpGainedLabel({ piece }: { piece: Piece }) {
+	const vp = vpGainedFromPlacement(piece)
+	if (vp === null) return null
+	return <span className="text-muted-foreground"> (+{vp} VP)</span>
 }
 
 function formatHexLabel(state: GamePublicState, hexId: number): string {

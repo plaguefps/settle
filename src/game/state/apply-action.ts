@@ -605,8 +605,16 @@ function handleRollDice(
 		return Result.ok(withActionTimer(next))
 	}
 
-	const { state: afterProd, grants, hadShortfall } = applyDiceProduction(next, total)
+	const {
+		state: afterProd,
+		grants,
+		hadShortfall,
+		robberBlockedHexIds,
+	} = applyDiceProduction(next, total)
 	next = afterProd
+	for (const hexId of robberBlockedHexIds) {
+		next = appendLog(next, { kind: "robber_blocked_production", hexId })
+	}
 	if (hadShortfall) {
 		next = appendLog(next, { kind: "insufficient_stock" })
 	}

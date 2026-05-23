@@ -249,6 +249,10 @@ export const gameLogEntrySchema = z.discriminatedUnion("kind", [
 	}),
 	z.object({ kind: z.literal("insufficient_stock") }),
 	z.object({
+		kind: z.literal("robber_blocked_production"),
+		hexId: z.number(),
+	}),
+	z.object({
 		kind: z.literal("discarded"),
 		userId: z.string(),
 		resources: z.record(z.enum(RESOURCES), z.number()),

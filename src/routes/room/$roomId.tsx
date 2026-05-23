@@ -221,6 +221,15 @@ function RoomPage() {
 		}
 	}, [devCardFlow, sendAction, resetFlow])
 
+	const handleDevCardConfirm = useCallback(() => {
+		if (devCardFlow.step === "confirm" && devCardFlow.cardType === "knight") {
+			sendAction({ type: "activate_knight", cardId: devCardFlow.cardId })
+			resetFlow()
+			return
+		}
+		confirmPlay()
+	}, [devCardFlow, sendAction, resetFlow, confirmPlay])
+
 	if (!session) {
 		return (
 			<div className="flex min-h-screen items-center justify-center bg-game-ocean text-primary-foreground">
@@ -260,15 +269,6 @@ function RoomPage() {
 		sendAction({ type: "move_robber", hexId, stealFrom })
 		setRobberHexPick(null)
 	}
-
-	const handleDevCardConfirm = useCallback(() => {
-		if (devCardFlow.step === "confirm" && devCardFlow.cardType === "knight") {
-			sendAction({ type: "activate_knight", cardId: devCardFlow.cardId })
-			resetFlow()
-			return
-		}
-		confirmPlay()
-	}, [devCardFlow, sendAction, resetFlow, confirmPlay])
 
 	const handleIntersectionClick = (id: number) => {
 		if (phase === "setup" && isMySetupTurn && setupPendingIntersection === null) {

@@ -14,7 +14,12 @@ import {
 import { productionForHex } from "@/game/rules/validators"
 import { applyAction, createInitialGameState } from "@/game/state/apply-action"
 import { redactActionLogForViewer } from "@/game/state/game-log"
-import { getCurrentPlayer, getPlayerState, initPlayerStates, toPublicState } from "@/game/state/types"
+import {
+	getCurrentPlayer,
+	getPlayerState,
+	initPlayerStates,
+	toPublicState,
+} from "@/game/state/types"
 import {
 	INTERSECTION_COUNT,
 	INTERSECTION_EDGES,

@@ -23,7 +23,7 @@ type FriendStatus = {
 export class UserSessionDO extends DurableObject<Env> {
 	private displayName = ""
 
-	override async fetch(request: Request): Promise<Response> {
+	async fetch(request: Request): Promise<Response> {
 		const url = new URL(request.url)
 
 		if (url.pathname === "/notify" && request.method === "POST") {
@@ -56,7 +56,7 @@ export class UserSessionDO extends DurableObject<Env> {
 		return new Response(null, { status: 101, webSocket: client })
 	}
 
-	override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+	async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
 		const text = typeof message === "string" ? message : new TextDecoder().decode(message)
 		const envelope = parseMessage(text)
 		if (!envelope) return
@@ -66,7 +66,7 @@ export class UserSessionDO extends DurableObject<Env> {
 		}
 	}
 
-	override async webSocketClose(_ws: WebSocket): Promise<void> {
+	async webSocketClose(_ws: WebSocket): Promise<void> {
 		await this.ctx.storage.put("online", false)
 	}
 

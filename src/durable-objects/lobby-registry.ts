@@ -23,7 +23,7 @@ type RegistryEntry = {
 export class LobbyRegistryDO extends DurableObject<Env> {
 	private rooms = new Map<string, RegistryEntry>()
 
-	override async fetch(request: Request): Promise<Response> {
+	async fetch(request: Request): Promise<Response> {
 		const url = new URL(request.url)
 
 		if (url.pathname === "/register" && request.method === "POST") {

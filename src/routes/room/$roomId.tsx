@@ -97,13 +97,12 @@ function RoomPage() {
 		(publicState?.pendingDiscard.length ?? 0) > 0 || (publicState?.pendingRobberMove ?? false)
 	const canBuild =
 		Boolean(session) && isMyTurn && !pendingDiscard && !mustResolveRobber && !devCardFlowActive
-	const canMoveRobberFromSeven =
+	const canMoveRobber =
 		isMyTurn &&
 		(publicState?.pendingRobberMove ?? false) &&
 		(publicState?.pendingDiscard.length ?? 0) === 0 &&
-		devCardFlow.step === "idle"
-	const canMoveRobberKnight = isMyTurn && devCardFlow.step === "knight" && !pendingDiscard
-	const canMoveRobber = canMoveRobberFromSeven || canMoveRobberKnight
+		devCardFlow.step === "idle" &&
+		!pendingDiscard
 
 	const selectableRobberHexes = useMemo(() => {
 		if (!canMoveRobber || !publicState?.board) return []
@@ -252,33 +251,24 @@ function RoomPage() {
 			? stealTargetsOnHex(publicState, robberHexPick, userId)
 			: []
 
-	const robberMoveAction =
-		devCardFlow.step === "knight"
-			? { type: "play_knight" as const, cardId: devCardFlow.cardId }
-			: { type: "move_robber" as const }
-
-	const robberPrompt =
-		devCardFlow.step === "knight"
-			? "Knight — move the robber (click a hex)"
-			: "Move the robber — click a hex on the board"
+	const robberPrompt = "Move the robber — click a hex on the board"
 
 	const selectableEdges =
 		isPlacingRoadBuilding || buildMode === "road" ? placeableRoadEdges : undefined
 
 	const completeRobberMove = (hexId: number, stealFrom?: string) => {
-		if (robberMoveAction.type === "play_knight") {
-			sendAction({
-				type: "play_knight",
-				cardId: robberMoveAction.cardId,
-				hexId,
-				stealFrom,
-			})
-			resetFlow()
-		} else {
-			sendAction({ type: "move_robber", hexId, stealFrom })
-		}
+		sendAction({ type: "move_robber", hexId, stealFrom })
 		setRobberHexPick(null)
 	}
+
+	const handleDevCardConfirm = useCallback(() => {
+		if (devCardFlow.step === "confirm" && devCardFlow.cardType === "knight") {
+			sendAction({ type: "activate_knight", cardId: devCardFlow.cardId })
+			resetFlow()
+			return
+		}
+		confirmPlay()
+	}, [devCardFlow, sendAction, resetFlow, confirmPlay])
 
 	const handleIntersectionClick = (id: number) => {
 		if (phase === "setup" && isMySetupTurn && setupPendingIntersection === null) {
@@ -380,9 +370,7 @@ function RoomPage() {
 					stealTargets={stealTargets}
 					onRobberHexPickChange={setRobberHexPick}
 					sendAction={sendAction}
-					robberMoveAction={robberMoveAction}
 					robberPrompt={robberPrompt}
-					onRobberMoveComplete={robberMoveAction.type === "play_knight" ? resetFlow : undefined}
 				/>
 			)}
 		</>
@@ -406,7 +394,7 @@ function RoomPage() {
 				}
 				confirmDevCardId={confirmDevCardId}
 				onDevCardClick={handleDevCardClick}
-				onDevCardConfirm={confirmPlay}
+				onDevCardConfirm={handleDevCardConfirm}
 				onDevCardCancel={resetFlow}
 				onDevCardBankPick={handleDevCardBankPick}
 				onDevCardRemovePick={handleDevCardRemovePick}

@@ -121,8 +121,8 @@ export function applyAction(
 			return handleBuildCity(state, playerId, action.intersectionId)
 		case "buy_dev_card":
 			return handleBuyDevCard(state, playerId)
-		case "play_knight":
-			return handlePlayKnight(state, playerId, action.cardId, action.hexId, action.stealFrom)
+		case "activate_knight":
+			return handleActivateKnight(state, playerId, action.cardId)
 		case "play_road_building":
 			return handlePlayRoadBuilding(state, playerId, action.cardId, action.edgeId)
 		case "play_year_of_plenty":
@@ -905,42 +905,31 @@ function handleBuyDevCard(
 	return Result.ok(next)
 }
 
-function handlePlayKnight(
+function handleActivateKnight(
 	state: GameState,
 	playerId: string,
 	cardId: string,
-	hexId: number,
-	stealFrom?: string,
 ): Result<GameState, AppError> {
 	return playDevCard(state, playerId, cardId, "knight", s => {
 		if (!s.board)
 			return Result.err(
-				new InvalidActionError({ action: "play_knight", reason: "No board", phase: s.phase }),
+				new InvalidActionError({ action: "activate_knight", reason: "No board", phase: s.phase }),
 			)
-		if (hexId === s.board.robberHexId) {
-			return Result.err(
-				new InvalidActionError({
-					action: "play_knight",
-					reason: "Must move robber",
-					phase: s.phase,
-				}),
-			)
-		}
 		let next = appendLog(s, {
 			kind: "activated_dev_card",
 			userId: playerId,
 			cardType: "knight",
 		})
-		next = finalizeRobberMove(next, playerId, hexId, stealFrom)
 		next = {
 			...next,
-			pendingRobberMove: false,
+			pendingRobberMove: true,
+			devCardPlayedThisTurn: true,
 			playerStates: next.playerStates.map(p =>
 				p.userId === playerId ? { ...p, knightsPlayed: p.knightsPlayed + 1 } : p,
 			),
-			devCardPlayedThisTurn: true,
 		}
 		next = updateBonuses(next)
+		next = checkWinner(next)
 		return Result.ok(next)
 	})
 }
@@ -1614,7 +1603,8 @@ function playDevCard(
 	expectedType: DevCardType,
 	play: (state: GameState) => Result<GameState, AppError>,
 ): Result<GameState, AppError> {
-	const action = `play_${expectedType}` as const
+	const action =
+		expectedType === "knight" ? ("activate_knight" as const) : (`play_${expectedType}` as const)
 	if (state.phase !== "playing") {
 		return Result.err(new WrongPhaseError({ expected: "playing", actual: state.phase }))
 	}

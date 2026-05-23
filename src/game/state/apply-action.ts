@@ -52,6 +52,7 @@ import {
 	subtractResources,
 	hasResources,
 	pieceProductionKey,
+	type DevCardType,
 	type Piece,
 	type Resource,
 	type ResourceHand,
@@ -121,13 +122,13 @@ export function applyAction(
 		case "buy_dev_card":
 			return handleBuyDevCard(state, playerId)
 		case "play_knight":
-			return handlePlayKnight(state, playerId, action.hexId, action.stealFrom)
+			return handlePlayKnight(state, playerId, action.cardId, action.hexId, action.stealFrom)
 		case "play_road_building":
-			return handlePlayRoadBuilding(state, playerId, action.edges)
+			return handlePlayRoadBuilding(state, playerId, action.cardId, action.edgeId)
 		case "play_year_of_plenty":
-			return handlePlayYearOfPlenty(state, playerId, action.resources)
+			return handlePlayYearOfPlenty(state, playerId, action.cardId, action.resources)
 		case "play_monopoly":
-			return handlePlayMonopoly(state, playerId, action.resource)
+			return handlePlayMonopoly(state, playerId, action.cardId, action.resource)
 		case "move_robber":
 			return handleMoveRobber(state, playerId, action.hexId, action.stealFrom)
 		case "discard":
@@ -655,6 +656,15 @@ function handleEndTurn(
 			}),
 		)
 	}
+	if (state.roadBuildingPending?.userId === playerId) {
+		return Result.err(
+			new InvalidActionError({
+				action: "end_turn",
+				reason: "Must place Road Building roads",
+				phase: state.phase,
+			}),
+		)
+	}
 
 	const nextIndex = (state.currentPlayerIndex + 1) % state.playerStates.length
 	let next: GameState = removeOffersForPlayer(state, playerId)
@@ -666,6 +676,7 @@ function handleEndTurn(
 		devCardPlayedThisTurn: false,
 		lastDice: null,
 		pendingRobberMove: false,
+		roadBuildingPending: null,
 		playerStates: next.playerStates.map(p => ({
 			...p,
 			devCards: p.devCards.map(c => ({
@@ -897,26 +908,33 @@ function handleBuyDevCard(
 function handlePlayKnight(
 	state: GameState,
 	playerId: string,
+	cardId: string,
 	hexId: number,
 	stealFrom?: string,
 ): Result<GameState, AppError> {
-	return playDevCard(state, playerId, "knight", () => {
-		if (!state.board)
+	return playDevCard(state, playerId, cardId, "knight", s => {
+		if (!s.board)
 			return Result.err(
-				new InvalidActionError({ action: "play_knight", reason: "No board", phase: state.phase }),
+				new InvalidActionError({ action: "play_knight", reason: "No board", phase: s.phase }),
 			)
-		if (hexId === state.board.robberHexId) {
+		if (hexId === s.board.robberHexId) {
 			return Result.err(
 				new InvalidActionError({
 					action: "play_knight",
 					reason: "Must move robber",
-					phase: state.phase,
+					phase: s.phase,
 				}),
 			)
 		}
-		let next = finalizeRobberMove(state, playerId, hexId, stealFrom)
+		let next = appendLog(s, {
+			kind: "activated_dev_card",
+			userId: playerId,
+			cardType: "knight",
+		})
+		next = finalizeRobberMove(next, playerId, hexId, stealFrom)
 		next = {
 			...next,
+			pendingRobberMove: false,
 			playerStates: next.playerStates.map(p =>
 				p.userId === playerId ? { ...p, knightsPlayed: p.knightsPlayed + 1 } : p,
 			),
@@ -927,13 +945,74 @@ function handlePlayKnight(
 	})
 }
 
+function placeRoadBuildingEdge(
+	state: GameState,
+	playerId: string,
+	edgeId: number,
+): Result<GameState, AppError> {
+	const ps = getPlayerState(state, playerId)
+	if (!ps) {
+		return Result.err(new NotYourTurnError({ playerId }))
+	}
+	if (!hasPiece(ps, "road")) {
+		return Result.err(insufficientPiecesError("road", ps))
+	}
+
+	const check = canPlaceRoad(state, edgeId, playerId, false)
+	if (Result.isError(check)) {
+		return Result.err(
+			new InvalidActionError({
+				action: "play_road_building",
+				reason: check.error.reason,
+				phase: state.phase,
+			}),
+		)
+	}
+
+	let next: GameState = {
+		...state,
+		roads: [...state.roads, { edgeId, playerId }],
+		playerStates: state.playerStates.map(p =>
+			p.userId === playerId ? consumePiece(p, "road") : p,
+		),
+	}
+	next = appendLog(next, { kind: "built", userId: playerId, piece: "road" })
+	return Result.ok(next)
+}
+
 function handlePlayRoadBuilding(
 	state: GameState,
 	playerId: string,
-	edges: [number, number],
+	cardId: string,
+	edgeId: number,
 ): Result<GameState, AppError> {
-	return playDevCard(state, playerId, "road_building", () => {
-		const ps = getPlayerState(state, playerId)
+	const pending = state.roadBuildingPending
+	if (pending?.userId === playerId) {
+		const placed = placeRoadBuildingEdge(state, playerId, edgeId)
+		if (Result.isError(placed)) return placed
+
+		const placementsRemaining = pending.placementsRemaining - 1
+		let next: GameState = {
+			...placed.value,
+			roadBuildingPending:
+				placementsRemaining > 0 ? { userId: playerId, placementsRemaining } : null,
+		}
+		next = updateBonuses(next)
+		return Result.ok(next)
+	}
+
+	if (pending && pending.userId !== playerId) {
+		return Result.err(
+			new InvalidActionError({
+				action: "play_road_building",
+				reason: "Another player is placing roads",
+				phase: state.phase,
+			}),
+		)
+	}
+
+	return playDevCard(state, playerId, cardId, "road_building", s => {
+		const ps = getPlayerState(s, playerId)
 		if (!ps) {
 			return Result.err(new NotYourTurnError({ playerId }))
 		}
@@ -941,28 +1020,21 @@ function handlePlayRoadBuilding(
 			return Result.err(insufficientPiecesError("road", ps))
 		}
 
-		let next = state
-		for (const edgeId of edges) {
-			const check = canPlaceRoad(next, edgeId, playerId, false)
-			if (Result.isError(check)) {
-				return Result.err(
-					new InvalidActionError({
-						action: "play_road_building",
-						reason: check.error.reason,
-						phase: state.phase,
-					}),
-				)
-			}
-			next = { ...next, roads: [...next.roads, { edgeId, playerId }] }
-		}
+		let next = appendLog(s, {
+			kind: "activated_dev_card",
+			userId: playerId,
+			cardType: "road_building",
+		})
+
+		const placed = placeRoadBuildingEdge(next, playerId, edgeId)
+		if (Result.isError(placed)) return placed
+		next = placed.value
+
 		next = {
 			...next,
-			playerStates: next.playerStates.map(p => {
-				if (p.userId !== playerId) return p
-				return consumePiece(consumePiece(p, "road"), "road")
-			}),
+			devCardPlayedThisTurn: true,
+			roadBuildingPending: { userId: playerId, placementsRemaining: 1 },
 		}
-		next = { ...next, devCardPlayedThisTurn: true }
 		next = updateBonuses(next)
 		return Result.ok(next)
 	})
@@ -971,13 +1043,42 @@ function handlePlayRoadBuilding(
 function handlePlayYearOfPlenty(
 	state: GameState,
 	playerId: string,
+	cardId: string,
 	resources: [Resource, Resource],
 ): Result<GameState, AppError> {
-	return playDevCard(state, playerId, "year_of_plenty", () => {
-		const next = {
-			...state,
+	return playDevCard(state, playerId, cardId, "year_of_plenty", s => {
+		for (const r of resources) {
+			if ((s.bankStock[r] ?? 0) < 1) {
+				return Result.err(
+					new InvalidActionError({
+						action: "play_year_of_plenty",
+						reason: `Bank has no ${r}`,
+						phase: s.phase,
+					}),
+				)
+			}
+		}
+		let bankStock = s.bankStock
+		for (const r of resources) {
+			bankStock = debitBank(bankStock, { [r]: 1 })
+		}
+		const took = toResourceRecord(
+			resources.reduce<Partial<Record<Resource, number>>>((acc, r) => {
+				acc[r] = (acc[r] ?? 0) + 1
+				return acc
+			}, {}),
+		)
+		let next = appendLog(s, {
+			kind: "activated_dev_card",
+			userId: playerId,
+			cardType: "year_of_plenty",
+		})
+		next = appendLog(next, { kind: "dev_card_took", userId: playerId, resources: took })
+		next = {
+			...next,
+			bankStock,
 			devCardPlayedThisTurn: true,
-			playerStates: state.playerStates.map(p => {
+			playerStates: next.playerStates.map(p => {
 				if (p.userId !== playerId) return p
 				let hand = p.hand
 				for (const r of resources) hand = addResources(hand, { [r]: 1 })
@@ -991,17 +1092,29 @@ function handlePlayYearOfPlenty(
 function handlePlayMonopoly(
 	state: GameState,
 	playerId: string,
+	cardId: string,
 	resource: Resource,
 ): Result<GameState, AppError> {
-	return playDevCard(state, playerId, "monopoly", () => {
+	return playDevCard(state, playerId, cardId, "monopoly", s => {
 		let total = 0
-		const playerStates = state.playerStates.map(p => {
+		const playerStates = s.playerStates.map(p => {
 			if (p.userId === playerId) return p
 			total += p.hand[resource]
 			return { ...p, hand: { ...p.hand, [resource]: 0 } }
 		})
-		const next = {
-			...state,
+		let next = appendLog(s, {
+			kind: "activated_dev_card",
+			userId: playerId,
+			cardType: "monopoly",
+		})
+		next = appendLog(next, {
+			kind: "dev_card_stole",
+			userId: playerId,
+			resource,
+			amount: total,
+		})
+		next = {
+			...next,
 			devCardPlayedThisTurn: true,
 			playerStates: playerStates.map(p =>
 				p.userId === playerId ? { ...p, hand: addResources(p.hand, { [resource]: total }) } : p,
@@ -1497,37 +1610,76 @@ function handleCancelTrade(
 function playDevCard(
 	state: GameState,
 	playerId: string,
-	type: string,
-	play: () => Result<GameState, AppError>,
+	cardId: string,
+	expectedType: DevCardType,
+	play: (state: GameState) => Result<GameState, AppError>,
 ): Result<GameState, AppError> {
+	const action = `play_${expectedType}` as const
 	if (state.phase !== "playing") {
 		return Result.err(new WrongPhaseError({ expected: "playing", actual: state.phase }))
 	}
 	if (getCurrentPlayer(state)?.userId !== playerId) {
 		return Result.err(new NotYourTurnError({ playerId }))
 	}
+	if (state.pendingDiscard.length > 0) {
+		return Result.err(
+			new InvalidActionError({
+				action,
+				reason: "Pending discards",
+				phase: state.phase,
+			}),
+		)
+	}
+	if ((state.pendingRobberMove ?? false) && expectedType !== "knight") {
+		return Result.err(
+			new InvalidActionError({
+				action,
+				reason: "Must move robber",
+				phase: state.phase,
+			}),
+		)
+	}
+	if (state.roadBuildingPending?.userId === playerId) {
+		return Result.err(
+			new InvalidActionError({
+				action,
+				reason: "Must finish Road Building",
+				phase: state.phase,
+			}),
+		)
+	}
 	if (state.devCardPlayedThisTurn) {
 		return Result.err(
 			new InvalidActionError({
-				action: `play_${type}`,
+				action,
 				reason: "Already played dev card",
 				phase: state.phase,
 			}),
 		)
 	}
 	const ps = getPlayerState(state, playerId)
-	const cardIdx = ps?.devCards.findIndex(c => c.type === type && c.playable)
-	if (cardIdx === undefined || cardIdx < 0) {
+	const cardIdx = ps?.devCards.findIndex(c => c.id === cardId && c.playable) ?? -1
+	if (cardIdx < 0) {
 		return Result.err(
 			new InvalidActionError({
-				action: `play_${type}`,
+				action,
 				reason: "No playable card",
 				phase: state.phase,
 			}),
 		)
 	}
+	const card = ps!.devCards[cardIdx]!
+	if (card.type !== expectedType) {
+		return Result.err(
+			new InvalidActionError({
+				action,
+				reason: "Card type mismatch",
+				phase: state.phase,
+			}),
+		)
+	}
 
-	const result = play()
+	const result = play(state)
 	if (Result.isError(result)) return result
 
 	return Result.ok({

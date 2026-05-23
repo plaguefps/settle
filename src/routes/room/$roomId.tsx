@@ -1,8 +1,8 @@
-import type { GamePublicState } from "@/game/protocol/messages"
-import type { Piece, ResourceHand } from "@/game/types"
+import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
+import type { Piece, Resource, ResourceHand } from "@/game/types"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { Result } from "better-result"
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { BoardCanvas } from "@/components/board/board-canvas"
 import { BoardArea } from "@/components/game-room/board-area"
 import { GameRoomLayout } from "@/components/game-room/game-room-layout"
@@ -20,6 +20,7 @@ import {
 	listPlaceableSettlementIntersections,
 } from "@/game/rules/validators"
 import { HEX_COUNT, INTERSECTION_EDGES } from "@/game/topology/hexes"
+import { canPlayDevCard, isDevCardFlowActive, useDevCardFlow } from "@/hooks/use-dev-card-flow"
 import { useRoomSocket } from "@/hooks/use-room-socket"
 import { authClient } from "@/lib/auth-client"
 import { getRoomSnapshot, joinRoom } from "@/lib/room-api"
@@ -39,6 +40,17 @@ function RoomPage() {
 	const [joinError, setJoinError] = useState<string | null>(null)
 	const [buildMode, setBuildMode] = useState<Piece | null>(null)
 	const [robberHexPick, setRobberHexPick] = useState<number | null>(null)
+	const {
+		flow: devCardFlow,
+		setFlow: setDevCardFlow,
+		resetFlow,
+		startConfirm,
+		confirmPlay,
+	} = useDevCardFlow()
+	const isPlacingRoadBuilding =
+		devCardFlow.step === "road_building" || publicState?.roadBuildingPending?.userId === userId
+	const devCardFlowActive =
+		isDevCardFlowActive(devCardFlow) || publicState?.roadBuildingPending?.userId === userId
 
 	useEffect(() => {
 		if (!userId || !roomId) return
@@ -83,11 +95,15 @@ function RoomPage() {
 	const pendingDiscard = publicState?.pendingDiscard.includes(userId) ?? false
 	const mustResolveRobber =
 		(publicState?.pendingDiscard.length ?? 0) > 0 || (publicState?.pendingRobberMove ?? false)
-	const canBuild = Boolean(session) && isMyTurn && !pendingDiscard && !mustResolveRobber
-	const canMoveRobber =
+	const canBuild =
+		Boolean(session) && isMyTurn && !pendingDiscard && !mustResolveRobber && !devCardFlowActive
+	const canMoveRobberFromSeven =
 		isMyTurn &&
 		(publicState?.pendingRobberMove ?? false) &&
-		(publicState?.pendingDiscard.length ?? 0) === 0
+		(publicState?.pendingDiscard.length ?? 0) === 0 &&
+		devCardFlow.step === "idle"
+	const canMoveRobberKnight = isMyTurn && devCardFlow.step === "knight" && !pendingDiscard
+	const canMoveRobber = canMoveRobberFromSeven || canMoveRobberKnight
 
 	const selectableRobberHexes = useMemo(() => {
 		if (!canMoveRobber || !publicState?.board) return []
@@ -97,20 +113,37 @@ function RoomPage() {
 	}, [canMoveRobber, publicState?.board])
 
 	useEffect(() => {
-		if (!canBuild) setBuildMode(null)
-	}, [canBuild])
+		if (!canBuild || devCardFlowActive) setBuildMode(null)
+	}, [canBuild, devCardFlowActive])
 
 	useEffect(() => {
 		if (!canMoveRobber) setRobberHexPick(null)
 	}, [canMoveRobber])
 
+	useEffect(() => {
+		resetFlow()
+		setBuildMode(null)
+	}, [publicState?.currentPlayerId, resetFlow])
+
+	useEffect(() => {
+		if (devCardFlow.step !== "road_building") return
+		if (publicState?.roadBuildingPending?.userId === userId) return
+		if (publicState?.devCardPlayedThisTurn) resetFlow()
+	}, [
+		devCardFlow.step,
+		publicState?.roadBuildingPending?.userId,
+		publicState?.devCardPlayedThisTurn,
+		userId,
+		resetFlow,
+	])
+
+	const roads = publicState?.roads
+	const buildings = publicState?.buildings
 	const placeableRoadEdges = useMemo(() => {
-		if (!publicState || buildMode !== "road") return []
-		return listPlaceableRoadEdges(
-			{ roads: publicState.roads, buildings: publicState.buildings },
-			userId,
-		)
-	}, [publicState, buildMode, userId])
+		if (!roads || !buildings) return []
+		if (!isPlacingRoadBuilding && buildMode !== "road") return []
+		return listPlaceableRoadEdges({ roads, buildings }, userId)
+	}, [roads, buildings, userId, isPlacingRoadBuilding, buildMode])
 
 	const isMySetupTurn = phase === "setup" && publicState?.currentPlayerId === userId
 	const setupPendingIntersection = publicState?.setupPendingIntersection ?? null
@@ -126,6 +159,68 @@ function RoomPage() {
 			setupPlacing,
 		)
 	}, [publicState, phase, isMySetupTurn, setupPendingIntersection, canBuild, buildMode, userId])
+
+	const confirmDevCardId = devCardFlow.step === "confirm" ? devCardFlow.cardId : null
+
+	const handleDevCardClick = useCallback(
+		(card: PlayerPrivateState["devCards"][number]) => {
+			if (!publicState || !canPlayDevCard(publicState, userId, card, devCardFlowActive)) return
+			startConfirm(card.id, card.type)
+		},
+		[publicState, userId, devCardFlowActive, startConfirm],
+	)
+
+	const handleDevCardBankPick = useCallback(
+		(resource: Resource) => {
+			setDevCardFlow(current => {
+				if (current.step === "monopoly") {
+					const next = current.resources[0] === resource ? [] : ([resource] as Resource[])
+					return { ...current, resources: next }
+				}
+				if (current.step === "year_of_plenty") {
+					if (!publicState) return current
+					const picked = current.resources.filter(r => r === resource).length
+					if ((publicState.bankStock[resource] ?? 0) <= picked) return current
+					if (current.resources.length >= 2) return current
+					return { ...current, resources: [...current.resources, resource] }
+				}
+				return current
+			})
+		},
+		[publicState, setDevCardFlow],
+	)
+
+	const handleDevCardRemovePick = useCallback(
+		(resource: Resource) => {
+			setDevCardFlow(current => {
+				if (current.step !== "monopoly" && current.step !== "year_of_plenty") return current
+				const removeIdx = current.resources.lastIndexOf(resource)
+				if (removeIdx < 0) return current
+				const resources = [...current.resources]
+				resources.splice(removeIdx, 1)
+				return { ...current, resources }
+			})
+		},
+		[setDevCardFlow],
+	)
+
+	const handleDevCardResourceConfirm = useCallback(() => {
+		if (devCardFlow.step === "monopoly" && devCardFlow.resources[0]) {
+			sendAction({
+				type: "play_monopoly",
+				cardId: devCardFlow.cardId,
+				resource: devCardFlow.resources[0],
+			})
+			resetFlow()
+		} else if (devCardFlow.step === "year_of_plenty" && devCardFlow.resources.length === 2) {
+			sendAction({
+				type: "play_year_of_plenty",
+				cardId: devCardFlow.cardId,
+				resources: [devCardFlow.resources[0]!, devCardFlow.resources[1]!],
+			})
+			resetFlow()
+		}
+	}, [devCardFlow, sendAction, resetFlow])
 
 	if (!session) {
 		return (
@@ -157,6 +252,34 @@ function RoomPage() {
 			? stealTargetsOnHex(publicState, robberHexPick, userId)
 			: []
 
+	const robberMoveAction =
+		devCardFlow.step === "knight"
+			? { type: "play_knight" as const, cardId: devCardFlow.cardId }
+			: { type: "move_robber" as const }
+
+	const robberPrompt =
+		devCardFlow.step === "knight"
+			? "Knight — move the robber (click a hex)"
+			: "Move the robber — click a hex on the board"
+
+	const selectableEdges =
+		isPlacingRoadBuilding || buildMode === "road" ? placeableRoadEdges : undefined
+
+	const completeRobberMove = (hexId: number, stealFrom?: string) => {
+		if (robberMoveAction.type === "play_knight") {
+			sendAction({
+				type: "play_knight",
+				cardId: robberMoveAction.cardId,
+				hexId,
+				stealFrom,
+			})
+			resetFlow()
+		} else {
+			sendAction({ type: "move_robber", hexId, stealFrom })
+		}
+		setRobberHexPick(null)
+	}
+
 	const handleIntersectionClick = (id: number) => {
 		if (phase === "setup" && isMySetupTurn && setupPendingIntersection === null) {
 			sendAction({ type: "setup_place_settlement", intersectionId: id })
@@ -171,12 +294,7 @@ function RoomPage() {
 		if (!canMoveRobber || !publicState) return
 		const targets = stealTargetsOnHex(publicState, hexId, userId)
 		if (targets.length <= 1) {
-			sendAction({
-				type: "move_robber",
-				hexId,
-				stealFrom: targets[0]?.userId,
-			})
-			setRobberHexPick(null)
+			completeRobberMove(hexId, targets[0]?.userId)
 			return
 		}
 		setRobberHexPick(hexId)
@@ -185,6 +303,16 @@ function RoomPage() {
 	const handleEdgeClick = (edgeId: number) => {
 		if (phase === "setup" && isMySetupTurn && setupPendingIntersection !== null) {
 			sendAction({ type: "setup_place_road", edgeId })
+		} else if (
+			phase === "playing" &&
+			isPlacingRoadBuilding &&
+			devCardFlow.step === "road_building"
+		) {
+			sendAction({
+				type: "play_road_building",
+				cardId: devCardFlow.cardId,
+				edgeId,
+			})
 		} else if (phase === "playing" && canBuild && buildMode === "road") {
 			sendAction({ type: "build_road", edgeId })
 			setBuildMode(null)
@@ -252,6 +380,9 @@ function RoomPage() {
 					stealTargets={stealTargets}
 					onRobberHexPickChange={setRobberHexPick}
 					sendAction={sendAction}
+					robberMoveAction={robberMoveAction}
+					robberPrompt={robberPrompt}
+					onRobberMoveComplete={robberMoveAction.type === "play_knight" ? resetFlow : undefined}
 				/>
 			)}
 		</>
@@ -268,6 +399,18 @@ function RoomPage() {
 				onBuildModeChange={setBuildMode}
 				hand={hand}
 				sendAction={sendAction}
+				devCardFlow={devCardFlow}
+				devCardFlowActive={devCardFlowActive}
+				canPlayDevCard={card =>
+					publicState ? canPlayDevCard(publicState, userId, card, devCardFlowActive) : false
+				}
+				confirmDevCardId={confirmDevCardId}
+				onDevCardClick={handleDevCardClick}
+				onDevCardConfirm={confirmPlay}
+				onDevCardCancel={resetFlow}
+				onDevCardBankPick={handleDevCardBankPick}
+				onDevCardRemovePick={handleDevCardRemovePick}
+				onDevCardResourceConfirm={handleDevCardResourceConfirm}
 			/>
 		) : phase === "setup" ? (
 			<div className="flex shrink-0 items-stretch gap-3 border-t border-white/10 px-4 py-3">
@@ -319,7 +462,7 @@ function RoomPage() {
 									? placeableSettlementIntersections
 									: undefined
 							}
-							selectableEdges={buildMode === "road" ? placeableRoadEdges : undefined}
+							selectableEdges={selectableEdges}
 							selectableHexes={canMoveRobber ? selectableRobberHexes : undefined}
 						/>
 					) : (

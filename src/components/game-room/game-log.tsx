@@ -13,6 +13,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
+import { DEV_CARD_INFO } from "@/game/dev-cards"
 import { RESOURCES, type Piece, type Resource } from "@/game/types"
 
 type GameLogProps = {
@@ -192,6 +193,28 @@ function LogEntryContent({
 				<>
 					<PlayerName state={state} userId={entry.userId} /> purchased a{" "}
 					<DevCardIcon size={PIECE_LOG_ICON_SIZE} className="inline align-middle" />
+				</>
+			)
+		case "activated_dev_card":
+			return (
+				<>
+					<PlayerName state={state} userId={entry.userId} /> played{" "}
+					<DevCardIcon size={PIECE_LOG_ICON_SIZE} className="inline align-middle" />{" "}
+					{DEV_CARD_INFO[entry.cardType].name}
+				</>
+			)
+		case "dev_card_stole":
+			return (
+				<>
+					<PlayerName state={state} userId={entry.userId} /> stole{" "}
+					<ResourceList resources={{ [entry.resource]: entry.amount }} />
+				</>
+			)
+		case "dev_card_took":
+			return (
+				<>
+					<PlayerName state={state} userId={entry.userId} /> took from the bank{" "}
+					<ResourceList resources={entry.resources} />
 				</>
 			)
 		case "bank_traded":

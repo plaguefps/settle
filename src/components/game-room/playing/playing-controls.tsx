@@ -1,6 +1,8 @@
 import type { GameAction, GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
+import type { DevCardFlow } from "@/hooks/use-dev-card-flow"
 import { useCallback, useEffect, useState } from "react"
 import { ActionBar } from "@/components/game-room/action-bar"
+import { DevCardResourceArea } from "@/components/game-room/dev-card-resource-area"
 import { DiscardPanel } from "@/components/game-room/discard-panel"
 import { IncomingTradePanel } from "@/components/game-room/incoming-trade-panel"
 import { TradePanel } from "@/components/game-room/trade-panel"
@@ -19,7 +21,6 @@ import {
 	type Resource,
 	type ResourceHand,
 } from "@/game/types"
-
 type PlayingActionBarProps = {
 	publicState: GamePublicState
 	privateState: Pick<PlayerPrivateState, "productionStock" | "devCards">
@@ -29,6 +30,16 @@ type PlayingActionBarProps = {
 	onBuildModeChange: (mode: Piece | null) => void
 	hand: ResourceHand
 	sendAction: (action: GameAction) => void
+	devCardFlow: DevCardFlow
+	devCardFlowActive: boolean
+	canPlayDevCard: (card: PlayerPrivateState["devCards"][number]) => boolean
+	confirmDevCardId: string | null
+	onDevCardClick: (card: PlayerPrivateState["devCards"][number]) => void
+	onDevCardConfirm: () => void
+	onDevCardCancel: () => void
+	onDevCardBankPick: (resource: Resource) => void
+	onDevCardRemovePick: (resource: Resource) => void
+	onDevCardResourceConfirm: () => void
 }
 
 function resetTradeState() {
@@ -50,6 +61,16 @@ export function PlayingActionBar({
 	onBuildModeChange,
 	hand,
 	sendAction,
+	devCardFlow,
+	devCardFlowActive,
+	canPlayDevCard,
+	confirmDevCardId,
+	onDevCardClick,
+	onDevCardConfirm,
+	onDevCardCancel,
+	onDevCardBankPick,
+	onDevCardRemovePick,
+	onDevCardResourceConfirm,
 }: PlayingActionBarProps) {
 	const [tradeOpen, setTradeOpen] = useState(false)
 	const [tradeGive, setTradeGive] = useState<ResourceHand>(() => emptyTradeHand())
@@ -120,7 +141,9 @@ export function PlayingActionBar({
 		!mustResolveRobber
 
 	const canTrade =
-		(isMyTurn && hasRolled && !pendingDiscard && !mustResolveRobber) || counterParentId !== null
+		((isMyTurn && hasRolled && !pendingDiscard && !mustResolveRobber) ||
+			counterParentId !== null) &&
+		!devCardFlowActive
 
 	const onReceiveClick = (resource: Resource) => {
 		if (requestAny) return
@@ -281,6 +304,25 @@ export function PlayingActionBar({
 				onTradeClick={toggleTrade}
 				tradeActive={tradeOpen}
 				canTrade={canTrade && !pendingDiscard}
+				devCardFlowActive={devCardFlowActive}
+				canPlayDevCard={canPlayDevCard}
+				confirmDevCardId={confirmDevCardId}
+				onDevCardClick={onDevCardClick}
+				onDevCardConfirm={onDevCardConfirm}
+				onDevCardCancel={onDevCardCancel}
+				devCardArea={
+					devCardFlow.step === "monopoly" || devCardFlow.step === "year_of_plenty" ? (
+						<DevCardResourceArea
+							mode={devCardFlow.step}
+							publicState={publicState}
+							selected={devCardFlow.resources}
+							onBankPick={onDevCardBankPick}
+							onRemovePick={onDevCardRemovePick}
+							onConfirm={onDevCardResourceConfirm}
+							onCancel={onDevCardCancel}
+						/>
+					) : undefined
+				}
 				tradeArea={
 					tradeOpen ? (
 						<TradeResourceArea

@@ -48,6 +48,13 @@ type ActionBarProps = {
 	onMoveToDiscard?: (resource: Resource) => void
 	onMoveToHand?: (resource: Resource) => void
 	canAddToDiscard?: boolean
+	devCardFlowActive?: boolean
+	canPlayDevCard?: (card: PlayerPrivateState["devCards"][number]) => boolean
+	confirmDevCardId?: string | null
+	onDevCardClick?: (card: PlayerPrivateState["devCards"][number]) => void
+	onDevCardConfirm?: () => void
+	onDevCardCancel?: () => void
+	devCardArea?: React.ReactNode
 }
 
 function ActionButton({
@@ -120,9 +127,17 @@ export function ActionBar({
 	onMoveToDiscard,
 	onMoveToHand,
 	canAddToDiscard = true,
+	devCardFlowActive = false,
+	canPlayDevCard,
+	confirmDevCardId,
+	onDevCardClick,
+	onDevCardConfirm,
+	onDevCardCancel,
+	devCardArea,
 }: ActionBarProps) {
 	const inDiscardMode = Boolean(discardPile && onMoveToDiscard && onMoveToHand)
 	const inTradeMode = Boolean(tradeArea)
+	const inDevCardMode = Boolean(devCardArea)
 
 	function toggleBuild(mode: Piece) {
 		onBuildModeChange(buildMode === mode ? null : mode)
@@ -137,11 +152,15 @@ export function ActionBar({
 			<div
 				className={cn(
 					"flex min-w-0 flex-1 rounded-lg border border-white/20 bg-card px-3 py-2 shadow-sm",
-					inTradeMode ? "min-h-44 flex-col items-stretch" : "min-h-14 items-center",
-					inDiscardMode && !inTradeMode && "min-h-30 items-center",
+					inTradeMode || inDevCardMode
+						? "min-h-44 flex-col items-stretch"
+						: "min-h-14 items-center",
+					inDiscardMode && !inTradeMode && !inDevCardMode && "min-h-30 items-center",
 				)}
 			>
-				{inTradeMode && tradeArea ? (
+				{inDevCardMode && devCardArea ? (
+					devCardArea
+				) : inTradeMode && tradeArea ? (
 					tradeArea
 				) : inDiscardMode && discardPile && onMoveToDiscard && onMoveToHand ? (
 					<DiscardResourceArea
@@ -153,7 +172,16 @@ export function ActionBar({
 						canAddMore={canAddToDiscard}
 					/>
 				) : (
-					<ResourceBar hand={hand} devCards={devCards} hideZero />
+					<ResourceBar
+						hand={hand}
+						devCards={devCards}
+						hideZero
+						canPlayDevCard={canPlayDevCard}
+						confirmDevCardId={confirmDevCardId}
+						onDevCardClick={onDevCardClick}
+						onDevCardConfirm={onDevCardConfirm}
+						onDevCardCancel={onDevCardCancel}
+					/>
 				)}
 			</div>
 
@@ -167,7 +195,7 @@ export function ActionBar({
 					<ActionButton
 						label={tradeActive ? "Close trade" : "Trade"}
 						onClick={onTradeClick}
-						disabled={!canTrade && !tradeActive}
+						disabled={devCardFlowActive || (!canTrade && !tradeActive)}
 						active={tradeActive}
 					>
 						<TradeIcon size={22} />
@@ -175,14 +203,16 @@ export function ActionBar({
 					<ActionButton
 						label={`Buy dev card (${devCardsInBank} left)`}
 						onClick={onBuyDevCard}
-						disabled={!canBuyDevCard}
+						disabled={!canBuyDevCard || devCardFlowActive}
 					>
 						<DevCardIcon size={22} />
 					</ActionButton>
 					<ActionButton
 						label="Build road"
 						onClick={() => toggleBuild("road")}
-						disabled={!canBuild || !hasRolled || !canAffordRoad || !hasRoadPieces}
+						disabled={
+							devCardFlowActive || !canBuild || !hasRolled || !canAffordRoad || !hasRoadPieces
+						}
 						active={buildMode === "road"}
 						count={stock.roads}
 					>
@@ -191,7 +221,13 @@ export function ActionBar({
 					<ActionButton
 						label="Build settlement"
 						onClick={() => toggleBuild("settlement")}
-						disabled={!canBuild || !hasRolled || !canAffordSettlement || !hasSettlementPieces}
+						disabled={
+							devCardFlowActive ||
+							!canBuild ||
+							!hasRolled ||
+							!canAffordSettlement ||
+							!hasSettlementPieces
+						}
 						active={buildMode === "settlement"}
 						count={stock.settlements}
 					>
@@ -200,7 +236,9 @@ export function ActionBar({
 					<ActionButton
 						label="Build city"
 						onClick={() => toggleBuild("city")}
-						disabled={!canBuild || !hasRolled || !canAffordCity || !hasCityPieces}
+						disabled={
+							devCardFlowActive || !canBuild || !hasRolled || !canAffordCity || !hasCityPieces
+						}
 						active={buildMode === "city"}
 						count={stock.cities}
 					>
@@ -209,7 +247,7 @@ export function ActionBar({
 					<ActionButton
 						label={turnActionLabel}
 						onClick={turnActionHandler}
-						disabled={!turnActionEnabled}
+						disabled={!turnActionEnabled || devCardFlowActive}
 					>
 						{canRoll ? (
 							<DiceIcon size={22} className="text-primary-foreground" />

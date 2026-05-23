@@ -7,9 +7,23 @@ type ResourceBarProps = {
 	hand: ResourceHand
 	devCards?: PlayerPrivateState["devCards"]
 	hideZero?: boolean
+	canPlayDevCard?: (card: PlayerPrivateState["devCards"][number]) => boolean
+	confirmDevCardId?: string | null
+	onDevCardClick?: (card: PlayerPrivateState["devCards"][number]) => void
+	onDevCardConfirm?: () => void
+	onDevCardCancel?: () => void
 }
 
-export function ResourceBar({ hand, devCards = [], hideZero = false }: ResourceBarProps) {
+export function ResourceBar({
+	hand,
+	devCards = [],
+	hideZero = false,
+	canPlayDevCard,
+	confirmDevCardId,
+	onDevCardClick,
+	onDevCardConfirm,
+	onDevCardCancel,
+}: ResourceBarProps) {
 	const visibleResources = hideZero ? RESOURCES.filter(r => (hand[r] ?? 0) > 0) : RESOURCES
 
 	return (
@@ -20,7 +34,15 @@ export function ResourceBar({ hand, devCards = [], hideZero = false }: ResourceB
 			{visibleResources.length === 0 && hideZero && devCards.length === 0 && (
 				<span className="text-sm text-muted-foreground">No resources</span>
 			)}
-			<DevCardInventory devCards={devCards} />
+			<DevCardInventory
+				devCards={devCards}
+				iconSize={40}
+				canPlay={canPlayDevCard}
+				confirmCardId={confirmDevCardId}
+				onCardClick={onDevCardClick}
+				onConfirmPlay={onDevCardConfirm}
+				onCancelPlay={onDevCardCancel}
+			/>
 		</div>
 	)
 }

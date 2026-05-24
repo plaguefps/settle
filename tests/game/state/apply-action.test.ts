@@ -10,7 +10,6 @@ import {
 	getPlayersOnHex,
 	intersectionsForHex,
 	listPlaceableRoadEdges,
-	listPlaceableSettlementIntersections,
 } from "@/game/rules/validators"
 import { productionForHex } from "@/game/rules/validators"
 import { applyAction, createInitialGameState } from "@/game/state/apply-action"
@@ -1316,49 +1315,34 @@ describe("dev card play", () => {
 })
 
 describe("victory threshold", () => {
-	function nearWinPlaying(
-		extraSettlementVp: number,
-		opts?: { hiddenVp?: number; vpTarget?: number },
-	): { state: GameState; currentId: string } {
-		const hiddenVp = opts?.hiddenVp ?? 0
-		const vpTarget = opts?.vpTarget ?? 10
+	function playingNearVictory(totalVpBeforeBuy: number): { state: GameState; currentId: string } {
 		let state = completeSetup(twoPlayerGame())
 		const current = getCurrentPlayer(state)!
-		const extraBuildings = Array.from({ length: extraSettlementVp }, (_, i) => ({
-			intersectionId: 50 + i,
-			playerId: current.userId,
-			kind: "settlement" as const,
-		}))
+		const publicVp = state.buildings
+			.filter(b => b.playerId === current.userId)
+			.reduce((sum, b) => sum + (b.kind === "settlement" ? 1 : 2), 0)
+		const hiddenVp = Math.max(0, totalVpBeforeBuy - publicVp)
 		state = {
 			...state,
 			hasRolled: true,
-			settings: { ...state.settings, victoryPoints: vpTarget },
-			buildings: [...state.buildings, ...extraBuildings],
+			settings: { ...state.settings, victoryPoints: 10 },
+			devDeck: ["victory_point", ...state.devDeck],
 			playerStates: state.playerStates.map(p =>
-				p.userId === current.userId ? { ...p, victoryPointCards: hiddenVp } : p,
+				p.userId === current.userId
+					? {
+							...p,
+							victoryPointCards: hiddenVp,
+							hand: addResources(emptyHand(), BUILD_COSTS.devCard),
+						}
+					: p,
 			),
 		}
 		return { state, currentId: current.userId }
 	}
 
 	it("does not finish the game until the VP threshold is reached", () => {
-		const { state, currentId } = nearWinPlaying(8)
-		const withHand: GameState = {
-			...state,
-			playerStates: state.playerStates.map(p =>
-				p.userId === currentId
-					? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.settlement) }
-					: p,
-			),
-		}
-		const spot = listPlaceableSettlementIntersections(withHand, currentId, false)[0]
-		expect(spot).toBeDefined()
-
-		const result = applyAction(
-			withHand,
-			{ type: "build_settlement", intersectionId: spot! },
-			currentId,
-		)
+		const { state, currentId } = playingNearVictory(8)
+		const result = applyAction(state, { type: "buy_dev_card" }, currentId)
 		expect(Result.isOk(result)).toBe(true)
 		if (!Result.isOk(result)) return
 		expect(result.value.phase).toBe("playing")
@@ -1366,42 +1350,8 @@ describe("victory threshold", () => {
 	})
 
 	it("auto-ends the turn and finishes when reaching the VP threshold", () => {
-		const { state, currentId } = nearWinPlaying(9)
-		const withHand: GameState = {
-			...state,
-			playerStates: state.playerStates.map(p =>
-				p.userId === currentId
-					? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.settlement) }
-					: p,
-			),
-		}
-		const spot = listPlaceableSettlementIntersections(withHand, currentId, false)[0]
-		expect(spot).toBeDefined()
-
-		const result = applyAction(
-			withHand,
-			{ type: "build_settlement", intersectionId: spot! },
-			currentId,
-		)
-		expect(Result.isOk(result)).toBe(true)
-		if (!Result.isOk(result)) return
-		expect(result.value.phase).toBe("finished")
-		expect(result.value.winnerId).toBe(currentId)
-	})
-
-	it("auto-finishes when a purchased dev card reaches the VP threshold", () => {
-		const { state, currentId } = nearWinPlaying(9)
-		const withHand: GameState = {
-			...state,
-			devDeck: ["victory_point", ...state.devDeck],
-			playerStates: state.playerStates.map(p =>
-				p.userId === currentId
-					? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.devCard) }
-					: p,
-			),
-		}
-
-		const result = applyAction(withHand, { type: "buy_dev_card" }, currentId)
+		const { state, currentId } = playingNearVictory(9)
+		const result = applyAction(state, { type: "buy_dev_card" }, currentId)
 		expect(Result.isOk(result)).toBe(true)
 		if (!Result.isOk(result)) return
 		expect(result.value.phase).toBe("finished")

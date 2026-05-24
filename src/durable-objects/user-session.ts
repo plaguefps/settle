@@ -27,7 +27,7 @@ type FriendStatus = {
 }
 
 export class UserSessionDO extends DurableObject<Env> {
-	private static readonly pendingReconnectStorageKey = "pendingReconnectRoom"
+	private static readonly pendingReconnectStorageKey = "pendingReconnectRoom:v1"
 
 	private displayName = ""
 

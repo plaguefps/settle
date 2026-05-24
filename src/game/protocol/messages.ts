@@ -66,13 +66,6 @@ export const joinRoomBodySchema = z.object({
 
 export type JoinRoomBody = z.infer<typeof joinRoomBodySchema>
 
-/** POST /api/rooms */
-export const createRoomApiBodySchema = z.object({
-	name: z.string().trim().min(1, "Room name is required"),
-})
-
-export type CreateRoomApiBody = z.infer<typeof createRoomApiBodySchema>
-
 /** POST /register on LobbyRegistryDO */
 export const registerRoomBodySchema = z.object({
 	roomId: z.string(),

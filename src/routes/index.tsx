@@ -17,7 +17,6 @@ export const Route = createFileRoute("/")({
 function LobbyPage() {
 	const { data: session } = authClient.useSession()
 	const navigate = useNavigate()
-	const [roomName, setRoomName] = useState("")
 	const [rooms, setRooms] = useState<PublicRoom[]>([])
 	const [loading, setLoading] = useState(false)
 	const [error, setError] = useState<string | null>(null)
@@ -38,13 +37,9 @@ function LobbyPage() {
 	}, [])
 
 	const handleCreate = async () => {
-		if (!roomName.trim()) {
-			setError("Enter a room name")
-			return
-		}
 		setLoading(true)
 		setError(null)
-		const result = await createRoom(roomName.trim())
+		const result = await createRoom()
 		const deserialized = Result.deserialize<{ roomId: string }, { tag: string; message?: string }>(
 			result,
 		)
@@ -129,17 +124,9 @@ function LobbyPage() {
 						<CardTitle>Create Room</CardTitle>
 					</CardHeader>
 					<CardContent className="space-y-4">
-						<div className="flex gap-3">
-							<Input
-								value={roomName}
-								onChange={e => setRoomName(e.target.value)}
-								placeholder="Room name"
-								className="flex-1"
-							/>
-							<Button type="button" onClick={handleCreate} disabled={loading}>
-								Create
-							</Button>
-						</div>
+						<Button type="button" onClick={handleCreate} disabled={loading}>
+							Create Room
+						</Button>
 						{error && <p className="text-sm text-destructive">{error}</p>}
 					</CardContent>
 				</Card>

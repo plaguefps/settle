@@ -29,48 +29,45 @@ export function PlayerList({
 				{players.map(p => {
 					const disconnected = disconnectedUserIds.includes(p.userId)
 					return (
-					<div
-						key={p.userId}
-						className={cn(
-							"flex items-center justify-between gap-2",
-							disconnected && "opacity-60",
-						)}
-					>
-						<div className="flex min-w-0 items-center gap-2">
-							<span
-								className={cn(
-									"h-3 w-3 shrink-0 rounded-full",
-									disconnected && "grayscale",
+						<div
+							key={p.userId}
+							className={cn(
+								"flex items-center justify-between gap-2",
+								disconnected && "opacity-60",
+							)}
+						>
+							<div className="flex min-w-0 items-center gap-2">
+								<span
+									className={cn("h-3 w-3 shrink-0 rounded-full", disconnected && "grayscale")}
+									style={{ backgroundColor: p.color }}
+								/>
+								<span className="truncate text-sm">{p.displayName}</span>
+								{disconnected && (
+									<Badge variant="outline" className="shrink-0 text-[10px] text-muted-foreground">
+										Disconnected
+									</Badge>
 								)}
-								style={{ backgroundColor: p.color }}
-							/>
-							<span className="truncate text-sm">{p.displayName}</span>
-							{disconnected && (
-								<Badge variant="outline" className="shrink-0 text-[10px] text-muted-foreground">
-									Disconnected
-								</Badge>
-							)}
-							{p.isHost && (
-								<Badge variant="secondary" className="shrink-0 text-[10px]">
-									host
-								</Badge>
-							)}
-							{phase === "lobby" && p.ready && (
-								<Badge className="shrink-0 text-[10px]">ready</Badge>
+								{p.isHost && (
+									<Badge variant="secondary" className="shrink-0 text-[10px]">
+										host
+									</Badge>
+								)}
+								{phase === "lobby" && p.ready && (
+									<Badge className="shrink-0 text-[10px]">ready</Badge>
+								)}
+							</div>
+							{isHost && p.userId !== userId && phase === "lobby" && (
+								<Button
+									type="button"
+									variant="ghost"
+									size="sm"
+									className="h-7 shrink-0 text-xs text-destructive"
+									onClick={() => onKick(p.userId)}
+								>
+									kick
+								</Button>
 							)}
 						</div>
-						{isHost && p.userId !== userId && phase === "lobby" && (
-							<Button
-								type="button"
-								variant="ghost"
-								size="sm"
-								className="h-7 shrink-0 text-xs text-destructive"
-								onClick={() => onKick(p.userId)}
-							>
-								kick
-							</Button>
-						)}
-					</div>
 					)
 				})}
 			</CardContent>

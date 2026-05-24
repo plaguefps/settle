@@ -1649,6 +1649,15 @@ function playDevCard(
 			}),
 		)
 	}
+	if (!state.hasRolled && expectedType !== "knight") {
+		return Result.err(
+			new InvalidActionError({
+				action,
+				reason: "Must roll first",
+				phase: state.phase,
+			}),
+		)
+	}
 	const ps = getPlayerState(state, playerId)
 	const cardIdx = ps?.devCards.findIndex(c => c.id === cardId && c.playable) ?? -1
 	if (cardIdx < 0) {

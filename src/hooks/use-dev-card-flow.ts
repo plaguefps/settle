@@ -27,6 +27,7 @@ export function canPlayDevCard(
 	if (card.type === "victory_point") return false
 	if (publicState.pendingRobberMove && card.type !== "knight") return false
 	if (publicState.roadBuildingPending?.userId === userId) return false
+	if (publicState.lastDice === null && card.type !== "knight") return false
 	return true
 }
 

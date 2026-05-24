@@ -1232,11 +1232,56 @@ describe("dev card play", () => {
 		expect(result.value.pendingRobberMove).toBe(false)
 	})
 
-	it("year of plenty debits the bank and logs took", () => {
+	it("rejects non-knight dev cards before rolling", () => {
 		let state = playingWithCard(completeSetup(twoPlayerGame()), {
+			id: "m1",
+			type: "monopoly",
+		})
+		const current = getCurrentPlayer(state)!.userId
+		const monopoly = applyAction(
+			state,
+			{ type: "play_monopoly", cardId: "m1", resource: "lumber" },
+			current,
+		)
+		expect(Result.isError(monopoly)).toBe(true)
+
+		state = playingWithCard(completeSetup(twoPlayerGame()), {
 			id: "y1",
 			type: "year_of_plenty",
 		})
+		const yearOfPlenty = applyAction(
+			state,
+			{
+				type: "play_year_of_plenty",
+				cardId: "y1",
+				resources: ["lumber", "grain"],
+			},
+			current,
+		)
+		expect(Result.isError(yearOfPlenty)).toBe(true)
+
+		state = playingWithCard(completeSetup(twoPlayerGame()), {
+			id: "r1",
+			type: "road_building",
+		})
+		const edges = listPlaceableRoadEdges(state, current)
+		const roadBuilding = applyAction(
+			state,
+			{ type: "play_road_building", cardId: "r1", edgeId: edges[0]! },
+			current,
+		)
+		expect(Result.isError(roadBuilding)).toBe(true)
+	})
+
+	it("year of plenty debits the bank and logs took", () => {
+		let state: GameState = {
+			...playingWithCard(completeSetup(twoPlayerGame()), {
+				id: "y1",
+				type: "year_of_plenty",
+			}),
+			hasRolled: true,
+			lastDice: [3, 4],
+		}
 		const current = getCurrentPlayer(state)!.userId
 		const lumberBefore = state.bankStock.lumber
 		const result = applyAction(
@@ -1259,10 +1304,14 @@ describe("dev card play", () => {
 	})
 
 	it("road building places and logs each road separately", () => {
-		let state = playingWithCard(completeSetup(twoPlayerGame()), {
-			id: "r1",
-			type: "road_building",
-		})
+		let state: GameState = {
+			...playingWithCard(completeSetup(twoPlayerGame()), {
+				id: "r1",
+				type: "road_building",
+			}),
+			hasRolled: true,
+			lastDice: [3, 4],
+		}
 		const current = getCurrentPlayer(state)!.userId
 		const edges = listPlaceableRoadEdges(state, current)
 		expect(edges.length).toBeGreaterThanOrEqual(2)

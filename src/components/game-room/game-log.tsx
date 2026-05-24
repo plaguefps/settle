@@ -3,6 +3,7 @@ import { useEffect, useRef, type ReactNode } from "react"
 import {
 	CityIcon,
 	DevCardIcon,
+	DiceIcon,
 	MysteryCardIcon,
 	ResourceIcon,
 	RoadIcon,
@@ -120,12 +121,11 @@ function LogEntryContent({
 				</>
 			)
 		case "rolled": {
-			const [dieA, dieB] = entry.dice
-			const total = dieA + dieB
+			const total = entry.dice[0] + entry.dice[1]
 			if (total === 7) {
 				return (
 					<>
-						<PlayerName state={state} userId={entry.userId} /> rolled {dieA} + {dieB} (7) —{" "}
+						<PlayerName state={state} userId={entry.userId} /> rolled{" "}
 						<span className="inline-flex items-center gap-1 align-middle">
 							Robber
 							<RobberIcon size={PIECE_LOG_ICON_SIZE} />
@@ -135,7 +135,11 @@ function LogEntryContent({
 			}
 			return (
 				<>
-					<PlayerName state={state} userId={entry.userId} /> rolled {dieA} + {dieB} = {total}
+					<PlayerName state={state} userId={entry.userId} /> rolled{" "}
+					<span className="inline-flex items-center gap-1 align-middle">
+						{total}
+						<DiceIcon size={PIECE_LOG_ICON_SIZE} />
+					</span>
 				</>
 			)
 		}

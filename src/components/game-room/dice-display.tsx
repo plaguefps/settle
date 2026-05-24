@@ -105,7 +105,6 @@ export function DiceDisplay({
 	const [rollHighlight, setRollHighlight] = useState(false)
 	const displayDice = lastDice ?? PLACEHOLDER_DICE
 	const interactive = canRoll && onRollDice !== undefined
-	const total = lastDice !== null ? lastDice[0] + lastDice[1] : null
 
 	useEffect(() => {
 		if (lastDice === null) {
@@ -134,11 +133,6 @@ export function DiceDisplay({
 				muted={muted}
 				className={cn(bobbing && "animate-dice-bob [animation-delay:350ms]")}
 			/>
-			{total != null && (
-				<span className="min-w-[1.75rem] text-center text-lg font-bold text-foreground tabular-nums">
-					{total}
-				</span>
-			)}
 		</>
 	)
 
@@ -157,11 +151,7 @@ export function DiceDisplay({
 	}
 
 	return (
-		<div
-			className="flex items-center gap-2 px-1 py-1"
-			aria-live="polite"
-			aria-label={total != null ? `Dice total ${total}` : undefined}
-		>
+		<div className="flex items-center gap-2 px-1 py-1" aria-live="polite">
 			{dice}
 		</div>
 	)

@@ -27,7 +27,7 @@ type FriendStatus = {
 }
 
 export class UserSessionDO extends DurableObject<Env> {
-	private static readonly pendingReconnectStorageKey = "pendingReconnectRoom:v1"
+	private readonly pendingReconnectStorageKey = "pendingReconnectRoom:v1"
 
 	private displayName = ""
 
@@ -115,19 +115,19 @@ export class UserSessionDO extends DurableObject<Env> {
 	}
 
 	private async getPendingReconnectRoom(): Promise<PendingReconnectRoom | null> {
-		const raw = await this.ctx.storage.get<unknown>(UserSessionDO.pendingReconnectStorageKey)
+		const raw = await this.ctx.storage.get<unknown>(this.pendingReconnectStorageKey)
 		const parsed = pendingReconnectRoomSchema.safeParse(raw)
 		return parsed.success ? parsed.data : null
 	}
 
 	private async setPendingReconnectRoom(room: PendingReconnectRoom) {
-		await this.ctx.storage.put(UserSessionDO.pendingReconnectStorageKey, room)
+		await this.ctx.storage.put(this.pendingReconnectStorageKey, room)
 	}
 
 	private async clearPendingReconnectRoom(roomId: string) {
 		const pending = await this.getPendingReconnectRoom()
 		if (pending?.roomId === roomId) {
-			await this.ctx.storage.delete(UserSessionDO.pendingReconnectStorageKey)
+			await this.ctx.storage.delete(this.pendingReconnectStorageKey)
 		}
 	}
 }

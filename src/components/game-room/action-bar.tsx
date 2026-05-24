@@ -1,6 +1,6 @@
 import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
 import type { Piece, Resource, ResourceHand } from "@/game/types"
-import { Hourglass } from "lucide-react"
+import { SkipForward } from "lucide-react"
 import { CityIcon, DevCardIcon, RoadIcon, SettlementIcon, TradeIcon } from "@/components/game/icons"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -247,7 +247,7 @@ export function ActionBar({
 						onClick={turnActionHandler}
 						disabled={!turnActionEnabled || devCardFlowActive}
 					>
-						<Hourglass className="size-5" />
+						<SkipForward className="size-5" />
 					</ActionButton>
 				</div>
 			</div>

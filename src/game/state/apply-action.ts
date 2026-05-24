@@ -1786,7 +1786,7 @@ function advanceTurnAfterPlayerEnd(state: GameState, playerId: string): GameStat
 
 	next = appendTurnSeparator(next)
 	next = updateBonuses(next)
-	next = checkWinner(next)
+	next = checkWinner(next, playerId)
 	if (next.phase === "playing") {
 		next = withRollTimer(next)
 	} else {
@@ -1828,14 +1828,10 @@ function updateBonuses(state: GameState): GameState {
 	return { ...state, longestRoadPlayerId, largestArmyPlayerId }
 }
 
-function checkWinner(state: GameState): GameState {
-	const vpTarget = state.settings.victoryPoints ?? DEFAULT_VP_TO_WIN
-	for (const p of state.playerStates) {
-		if (computeTotalVP(state, p.userId) >= vpTarget) {
-			return clearTurnTimers({ ...state, phase: "finished", winnerId: p.userId })
-		}
-	}
-	return state
+/** Only the player who just ended their turn can win; VP is not earned on others' turns. */
+function checkWinner(state: GameState, endedPlayerId: string): GameState {
+	if (!playerMeetsVictoryThreshold(state, endedPlayerId)) return state
+	return clearTurnTimers({ ...state, phase: "finished", winnerId: endedPlayerId })
 }
 
 function shuffle<T>(arr: T[], seed: number): T[] {

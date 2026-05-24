@@ -1358,28 +1358,15 @@ describe("victory threshold", () => {
 		expect(result.value.winnerId).toBe(currentId)
 	})
 
-	it("declares a winner at turn boundary when another player already has enough VP", () => {
+	it("does not declare a winner when ending a turn without reaching the VP threshold", () => {
 		let state = completeSetup(twoPlayerGame())
 		const current = getCurrentPlayer(state)!
-		const other = state.players.find(p => p.userId !== current.userId)!
-		state = {
-			...state,
-			hasRolled: true,
-			settings: { ...state.settings, victoryPoints: 10 },
-			buildings: [
-				...state.buildings,
-				...Array.from({ length: 10 }, (_, i) => ({
-					intersectionId: 60 + i,
-					playerId: other.userId,
-					kind: "settlement" as const,
-				})),
-			],
-		}
+		state = { ...state, hasRolled: true }
 
 		const result = applyAction(state, { type: "end_turn" }, current.userId)
 		expect(Result.isOk(result)).toBe(true)
 		if (!Result.isOk(result)) return
-		expect(result.value.phase).toBe("finished")
-		expect(result.value.winnerId).toBe(other.userId)
+		expect(result.value.phase).toBe("playing")
+		expect(result.value.winnerId).toBeNull()
 	})
 })

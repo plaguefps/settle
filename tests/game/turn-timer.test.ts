@@ -27,7 +27,6 @@ import {
 
 function minimalPlayingState() {
 	const base = createInitialGameState("r1", "Room", "p1", "Host", {
-		boardMode: "standard_spiral",
 		victoryPoints: 10,
 		turnTimerSeconds: 0,
 	})
@@ -191,7 +190,7 @@ describe("turn timer helpers", () => {
 	})
 
 	it("picks highest-impact hex by roll odds and opponent occupancy", () => {
-		const boardResult = generateBoard("standard_spiral", 42)
+		const boardResult = generateBoard(42)
 		expect(Result.isOk(boardResult)).toBe(true)
 		if (!Result.isOk(boardResult)) return
 		const board = boardResult.value
@@ -233,7 +232,7 @@ describe("turn timer helpers", () => {
 	})
 
 	it("auto-moves robber when robber is pending and discards are done", () => {
-		const boardResult = generateBoard("standard_spiral", 42)
+		const boardResult = generateBoard(42)
 		expect(Result.isOk(boardResult)).toBe(true)
 		if (!Result.isOk(boardResult)) return
 		const board = boardResult.value
@@ -310,7 +309,7 @@ describe("applyAction turn timers", () => {
 	})
 
 	it("extends action timer when a dev card is played", () => {
-		const boardResult = generateBoard("standard_spiral", 42)
+		const boardResult = generateBoard(42)
 		expect(Result.isOk(boardResult)).toBe(true)
 		if (!Result.isOk(boardResult)) return
 

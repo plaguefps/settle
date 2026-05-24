@@ -37,9 +37,6 @@ export type GamePhase = (typeof GAME_PHASES)[number]
 export const SETUP_ROUNDS = [1, 2] as const
 export type SetupRound = (typeof SETUP_ROUNDS)[number]
 
-export const BOARD_MODES = ["standard_spiral", "random"] as const
-export type BoardMode = (typeof BOARD_MODES)[number]
-
 export const PORT_TYPES = ["generic_3", "special_2"] as const
 export type PortType = (typeof PORT_TYPES)[number]
 

@@ -70,7 +70,7 @@ describe("sortProducersByPriority", () => {
 
 describe("applyDiceProduction", () => {
 	it("reports hexes blocked by the robber", () => {
-		const board = generateBoard("standard_spiral", 42)
+		const board = generateBoard(42)
 		if (!Result.isOk(board)) throw board.error
 
 		let targetHexId = -1

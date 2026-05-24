@@ -5,13 +5,11 @@ import {
 	HEX_COUNT,
 	HEX_NEIGHBORS,
 	PORT_SLOTS,
-	SPIRAL_HEX_ORDER,
 	STANDARD_NUMBER_SEQUENCE,
 } from "../topology/hexes"
 import {
 	STANDARD_TERRAIN_COUNTS,
 	TERRAINS,
-	type BoardMode,
 	type Resource,
 	type Terrain,
 } from "../types"
@@ -63,17 +61,7 @@ function validateNumbers(numbers: (number | null)[]): boolean {
 	return true
 }
 
-function assignNumbersSpiral(desertHexId: number): number[] {
-	const numbers: (number | null)[] = Array(HEX_COUNT).fill(null)
-	let seqIdx = 0
-	for (const hexId of SPIRAL_HEX_ORDER) {
-		if (hexId === desertHexId) continue
-		numbers[hexId] = STANDARD_NUMBER_SEQUENCE[seqIdx++]!
-	}
-	return numbers as number[]
-}
-
-function assignNumbersRandom(desertHexId: number, rng: () => number): number[] | null {
+function assignNumbers(desertHexId: number, rng: () => number): number[] | null {
 	const tokens = [...STANDARD_NUMBER_SEQUENCE]
 	for (let attempt = 0; attempt < 500; attempt++) {
 		const shuffled = shuffle(tokens, rng)
@@ -88,10 +76,7 @@ function assignNumbersRandom(desertHexId: number, rng: () => number): number[] |
 	return null
 }
 
-export function generateBoard(
-	mode: BoardMode,
-	seed: number,
-): Result<BoardSnapshot, BoardGenerationError> {
+export function generateBoard(seed: number): Result<BoardSnapshot, BoardGenerationError> {
 	const rng = mulberry32(seed)
 	const terrains = shuffle(TERRAIN_POOL, rng)
 	if (!validateTerrainCounts(terrains)) {
@@ -101,10 +86,7 @@ export function generateBoard(
 	}
 	const desertHexId = terrains.indexOf("desert")
 
-	const numbers =
-		mode === "standard_spiral"
-			? assignNumbersSpiral(desertHexId)
-			: assignNumbersRandom(desertHexId, rng)
+	const numbers = assignNumbers(desertHexId, rng)
 
 	if (!numbers) {
 		return Result.err(new BoardGenerationError({ reason: "Failed to assign valid number tokens" }))

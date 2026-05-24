@@ -13,7 +13,7 @@ import { createInitialGameState, initPlayerStates, type GameState } from "@/game
 import { addResources, emptyHand } from "@/game/types"
 
 function playingState(seed = 42): GameState {
-	const board = generateBoard("standard_spiral", seed)
+	const board = generateBoard(seed)
 	if (!Result.isOk(board)) throw board.error
 	const base = createInitialGameState("r", "R", "p1", "P1", roomSettingsSchema.parse({}))
 	const players = [

@@ -275,6 +275,7 @@ export class GameRoomDO extends DurableObject<Env> {
 	private async markPlayerConnected(userId: string): Promise<void> {
 		if (!this.state) return
 		if (!this.state.disconnectedUserIds.includes(userId)) return
+		this.state = appendLog(this.state, { kind: "player_reconnected", userId })
 		this.state = {
 			...this.state,
 			disconnectedUserIds: this.state.disconnectedUserIds.filter(id => id !== userId),

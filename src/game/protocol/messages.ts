@@ -311,6 +311,10 @@ export const gameLogEntrySchema = z.discriminatedUnion("kind", [
 		kind: z.literal("player_disconnected"),
 		userId: z.string(),
 	}),
+	z.object({
+		kind: z.literal("player_reconnected"),
+		userId: z.string(),
+	}),
 ])
 
 export type GameLogEntry = z.infer<typeof gameLogEntrySchema>

@@ -261,6 +261,12 @@ function LogEntryContent({
 					<PlayerName state={state} userId={entry.userId} /> disconnected
 				</>
 			)
+		case "player_reconnected":
+			return (
+				<>
+					<PlayerName state={state} userId={entry.userId} /> reconnected
+				</>
+			)
 	}
 }
 

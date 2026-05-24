@@ -36,15 +36,20 @@ export async function listPublicRoomsAction(): Promise<SerializedResult<PublicRo
 	return serializeOk(roomsResult.value)
 }
 
+export function defaultRoomName(userName: string | null | undefined): string {
+	const base = userName?.trim() || "User"
+	return `${base}'s Room`
+}
+
 export async function createRoomAction(
 	request: Request,
-	name: string,
 ): Promise<SerializedResult<{ roomId: string }, NotAuthenticatedError | RoomNotFoundError>> {
 	const session = await getSessionFromRequest(request)
 	if (!session?.user) {
 		return serializeErr(new NotAuthenticatedError({ message: "Sign in required" }))
 	}
 
+	const name = defaultRoomName(session.user.name)
 	const cfEnv = getCfEnv()
 	const roomId = crypto.randomUUID().slice(0, 8)
 	const roomDoId = cfEnv.GAME_ROOM.idFromName(roomId)

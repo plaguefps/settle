@@ -10,14 +10,10 @@ export async function listPublicRooms(): Promise<SerializedResult<PublicRoom[], 
 	return readResult(response)
 }
 
-export async function createRoom(
-	name: string,
-): Promise<SerializedResult<{ roomId: string }, { tag: string; message?: string }>> {
-	const response = await fetch("/api/rooms", {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ name }),
-	})
+export async function createRoom(): Promise<
+	SerializedResult<{ roomId: string }, { tag: string; message?: string }>
+> {
+	const response = await fetch("/api/rooms", { method: "POST" })
 	return readResult(response)
 }
 

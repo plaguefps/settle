@@ -21,7 +21,7 @@ function LobbyPage() {
 	const [rooms, setRooms] = useState<PublicRoom[]>([])
 	const [loading, setLoading] = useState(false)
 	const [error, setError] = useState<string | null>(null)
-	const { events } = useUserSocket(!!session)
+	const { events, pendingRoom } = useUserSocket(!!session)
 
 	const refreshRooms = async () => {
 		const result = await listPublicRooms()
@@ -110,16 +110,41 @@ function LobbyPage() {
 					</div>
 				</header>
 
+				{pendingRoom && (
+					<Card className="border-primary/50 bg-primary/10">
+						<CardContent className="flex flex-col gap-3 pt-4 sm:flex-row sm:items-center sm:justify-between">
+							<div>
+								<p className="font-medium">Disconnected from {pendingRoom.roomName}</p>
+								<p className="text-sm text-muted-foreground">
+									Your seat is still reserved. Reconnect to continue playing.
+								</p>
+							</div>
+							<Button
+								type="button"
+								onClick={() =>
+									void navigate({
+										to: "/room/$roomId",
+										params: { roomId: pendingRoom.roomId },
+									})
+								}
+							>
+								Reconnect
+							</Button>
+						</CardContent>
+					</Card>
+				)}
+
 				{events.length > 0 && (
 					<Card className="border-amber-500/50 bg-amber-500/10">
 						<CardContent className="pt-4">
-							{events.slice(-1).map((e, i) => (
-								<p key={i} className="text-sm">
-									{e.type === "room_invite"
-										? `Invited to room: ${(e.payload as { roomName: string }).roomName}`
-										: e.type}
-								</p>
-							))}
+							{events
+								.filter(e => e.type === "room_invite")
+								.slice(-1)
+								.map((e, i) => (
+									<p key={i} className="text-sm">
+										Invited to room: {(e.payload as { roomName: string }).roomName}
+									</p>
+								))}
 						</CardContent>
 					</Card>
 				)}

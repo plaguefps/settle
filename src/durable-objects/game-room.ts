@@ -192,6 +192,12 @@ export class GameRoomDO extends DurableObject<Env> {
 		this.broadcastState()
 		this.broadcastPrivateStates()
 
+		if (parsed.value.type === "kick_player" && this.state) {
+			await this.notifyUserSession(parsed.value.playerId, "room_reconnected", {
+				roomId: this.state.roomId,
+			})
+		}
+
 		ws.send(
 			JSON.stringify(createEnvelope("event", "ack", { action: envelope.name }, envelope.requestId)),
 		)
@@ -216,6 +222,13 @@ export class GameRoomDO extends DurableObject<Env> {
 		}
 		await this.persist()
 		this.broadcastState()
+
+		if (this.state.players.some(p => p.userId === userId)) {
+			await this.notifyUserSession(userId, "room_disconnected", {
+				roomId: this.state.roomId,
+				roomName: this.state.name,
+			})
+		}
 	}
 
 	async alarm(): Promise<void> {
@@ -274,13 +287,15 @@ export class GameRoomDO extends DurableObject<Env> {
 
 	private async markPlayerConnected(userId: string): Promise<void> {
 		if (!this.state) return
-		if (!this.state.disconnectedUserIds.includes(userId)) return
+		const wasDisconnected = this.state.disconnectedUserIds.includes(userId)
+		if (!wasDisconnected) return
 		this.state = appendLog(this.state, { kind: "player_reconnected", userId })
 		this.state = {
 			...this.state,
 			disconnectedUserIds: this.state.disconnectedUserIds.filter(id => id !== userId),
 		}
 		await this.persist()
+		await this.notifyUserSession(userId, "room_reconnected", { roomId: this.state.roomId })
 	}
 
 	private ensureStateShape(state: GameState): GameState {
@@ -388,6 +403,22 @@ export class GameRoomDO extends DurableObject<Env> {
 		const raw = (await this.ctx.storage.get<GameState>("gameState")) ?? null
 		this.state = raw ? this.ensureStateShape(raw) : null
 		if (this.state) await this.syncRoomAlarms()
+	}
+
+	private async notifyUserSession(
+		userId: string,
+		type: "room_disconnected" | "room_reconnected",
+		payload: { roomId: string; roomName?: string },
+	) {
+		if (!this.env.USER_SESSION) return
+		const sessionId = this.env.USER_SESSION.idFromName(userId)
+		const stub = this.env.USER_SESSION.get(sessionId)
+		await stub.fetch(
+			new Request("https://internal/notify", {
+				method: "POST",
+				body: JSON.stringify({ type, payload }),
+			}),
+		)
 	}
 
 	private async syncRegistry() {

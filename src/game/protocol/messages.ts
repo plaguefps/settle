@@ -92,11 +92,35 @@ export const unregisterRoomBodySchema = z.object({
 
 export type UnregisterRoomBody = z.infer<typeof unregisterRoomBodySchema>
 
-/** POST /notify on UserSessionDO */
-export const notifyBodySchema = z.object({
-	type: z.string(),
-	payload: z.unknown(),
+/** Room the user can return to after leaving the game WebSocket. */
+export const pendingReconnectRoomSchema = z.object({
+	roomId: z.string(),
+	roomName: z.string(),
 })
+
+export type PendingReconnectRoom = z.infer<typeof pendingReconnectRoomSchema>
+
+export const roomInviteNotifyPayloadSchema = z.object({
+	fromUserId: z.string(),
+	roomId: z.string(),
+	roomName: z.string(),
+})
+
+/** POST /notify on UserSessionDO */
+export const notifyBodySchema = z.discriminatedUnion("type", [
+	z.object({
+		type: z.literal("room_invite"),
+		payload: roomInviteNotifyPayloadSchema,
+	}),
+	z.object({
+		type: z.literal("room_disconnected"),
+		payload: pendingReconnectRoomSchema,
+	}),
+	z.object({
+		type: z.literal("room_reconnected"),
+		payload: z.object({ roomId: z.string() }),
+	}),
+])
 
 export type NotifyBody = z.infer<typeof notifyBodySchema>
 

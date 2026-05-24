@@ -1,14 +1,7 @@
 import { Result } from "better-result"
 import { z } from "zod"
 import { InvalidActionError } from "@/errors/game"
-import {
-	BUILDING_KINDS,
-	DEV_CARD_TYPES,
-	GAME_PHASES,
-	PIECES,
-	RESOURCES,
-	TERRAINS,
-} from "../types"
+import { BUILDING_KINDS, DEV_CARD_TYPES, GAME_PHASES, PIECES, RESOURCES, TERRAINS } from "../types"
 
 export const messageEnvelopeSchema = z.object({
 	v: z.literal(1),

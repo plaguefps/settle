@@ -334,7 +334,7 @@ describe("setup placement", () => {
 
 describe("dice production", () => {
 	it("only grants resources to players with buildings on matching hexes", () => {
-		const board = generateBoard( 42)
+		const board = generateBoard(42)
 		if (!Result.isOk(board)) throw board.error
 
 		const state: GameState = {
@@ -399,7 +399,7 @@ describe("dice production", () => {
 	})
 
 	it("prioritizes current player when bank cannot pay full hex demand", () => {
-		const board = generateBoard( 99)
+		const board = generateBoard(99)
 		if (!Result.isOk(board)) throw board.error
 
 		let hexId = -1
@@ -854,7 +854,7 @@ describe("game log", () => {
 	})
 
 	it("logs when the robber blocks a rolled hex", () => {
-		const board = generateBoard( 42)
+		const board = generateBoard(42)
 		if (!Result.isOk(board)) throw board.error
 
 		let targetHexId = -1
@@ -871,7 +871,7 @@ describe("game log", () => {
 		let state = completeSetup(twoPlayerGame())
 		state = {
 			...state,
-			board: { ...state.board!, robberHexId: targetHexId },
+			board: { ...board.value, robberHexId: targetHexId },
 			hasRolled: false,
 			lastDice: null,
 		}

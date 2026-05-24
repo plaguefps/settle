@@ -1,18 +1,8 @@
 import type { BoardSnapshot } from "../protocol/messages"
 import { Result } from "better-result"
 import { BoardGenerationError } from "@/errors/game"
-import {
-	HEX_COUNT,
-	HEX_NEIGHBORS,
-	PORT_SLOTS,
-	STANDARD_NUMBER_SEQUENCE,
-} from "../topology/hexes"
-import {
-	STANDARD_TERRAIN_COUNTS,
-	TERRAINS,
-	type Resource,
-	type Terrain,
-} from "../types"
+import { HEX_COUNT, HEX_NEIGHBORS, PORT_SLOTS, STANDARD_NUMBER_SEQUENCE } from "../topology/hexes"
+import { STANDARD_TERRAIN_COUNTS, TERRAINS, type Resource, type Terrain } from "../types"
 
 function buildTerrainPool(): Terrain[] {
 	const pool: Terrain[] = []

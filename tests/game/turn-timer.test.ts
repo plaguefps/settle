@@ -193,16 +193,18 @@ describe("turn timer helpers", () => {
 		const boardResult = generateBoard(42)
 		expect(Result.isOk(boardResult)).toBe(true)
 		if (!Result.isOk(boardResult)) return
-		const board = boardResult.value
 
-		const hexByNumber = new Map<number, number>()
-		for (let hexId = 0; hexId < board.hexes.length; hexId++) {
-			const number = board.hexes[hexId]?.number
-			if (number != null) hexByNumber.set(number, hexId)
+		const hex6 = 6
+		const hex8 = 8
+		const robberHex = 12
+		const board = {
+			...boardResult.value,
+			hexes: boardResult.value.hexes.map((hex, hexId) => ({
+				...hex,
+				number: hexId === robberHex ? null : hexId === hex6 ? 6 : hexId === hex8 ? 8 : null,
+			})),
+			robberHexId: robberHex,
 		}
-		const hex6 = hexByNumber.get(6)!
-		const hex8 = hexByNumber.get(8)!
-		const robberHex = hexByNumber.get(12)!
 
 		const corner6 = intersectionsForHex(hex6)[0]!
 		const corners8 = intersectionsForHex(hex8)
@@ -211,7 +213,7 @@ describe("turn timer helpers", () => {
 
 		const state = {
 			...minimalPlayingState(),
-			board: { ...board, robberHexId: robberHex },
+			board,
 			buildings: [
 				{ intersectionId: corner6, playerId: "p2", kind: "settlement" as const },
 				{ intersectionId: corner8a, playerId: "p2", kind: "settlement" as const },

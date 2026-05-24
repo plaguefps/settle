@@ -10,9 +10,7 @@ type PlayingSidePanelProps = {
 	stealTargets: { userId: string; displayName: string }[]
 	onRobberHexPickChange: (hexId: number | null) => void
 	sendAction: (action: GameAction) => void
-	robberMoveAction?: { type: "move_robber" } | { type: "play_knight"; cardId: string }
 	robberPrompt?: string
-	onRobberMoveComplete?: () => void
 }
 
 export function PlayingSidePanel({
@@ -23,30 +21,18 @@ export function PlayingSidePanel({
 	stealTargets,
 	onRobberHexPickChange,
 	sendAction,
-	robberMoveAction = { type: "move_robber" },
 	robberPrompt = "Move the robber — click a hex on the board",
-	onRobberMoveComplete,
 }: PlayingSidePanelProps) {
 	const isMyTurn = publicState.currentPlayerId === userId
 
 	const handleClick = (stealFrom: string) => {
 		if (robberHexPick === null) return
-		if (robberMoveAction.type === "play_knight") {
-			sendAction({
-				type: "play_knight",
-				cardId: robberMoveAction.cardId,
-				hexId: robberHexPick,
-				stealFrom,
-			})
-		} else {
-			sendAction({
-				type: "move_robber",
-				hexId: robberHexPick,
-				stealFrom,
-			})
-		}
+		sendAction({
+			type: "move_robber",
+			hexId: robberHexPick,
+			stealFrom,
+		})
 		onRobberHexPickChange(null)
-		onRobberMoveComplete?.()
 	}
 
 	return (

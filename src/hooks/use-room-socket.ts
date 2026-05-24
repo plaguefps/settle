@@ -2,7 +2,12 @@ import type { WireError } from "@/errors/serialize"
 import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
 import type { GameAction } from "@/game/protocol/messages"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { createEnvelope, parseMessage, type MessageEnvelope } from "@/game/protocol/messages"
+import {
+	createEnvelope,
+	parseMessage,
+	type MessageEnvelope,
+	type PendingReconnectRoom,
+} from "@/game/protocol/messages"
 
 export function useRoomSocket(roomId: string, userId: string, _displayName: string) {
 	const [publicState, setPublicState] = useState<GamePublicState | null>(null)
@@ -86,6 +91,7 @@ export function useRoomSocket(roomId: string, userId: string, _displayName: stri
 
 export function useUserSocket(enabled: boolean) {
 	const [events, setEvents] = useState<{ type: string; payload: unknown }[]>([])
+	const [pendingRoom, setPendingRoom] = useState<PendingReconnectRoom | null>(null)
 	const wsRef = useRef<WebSocket | null>(null)
 
 	useEffect(() => {
@@ -96,9 +102,15 @@ export function useUserSocket(enabled: boolean) {
 
 		ws.onmessage = ev => {
 			const msg = parseMessage(ev.data as string)
-			if (msg?.type === "event") {
-				setEvents(prev => [...prev, { type: msg.name, payload: msg.payload }])
+			if (msg?.type !== "event") return
+
+			if (msg.name === "pending_room" || msg.name === "room_disconnected") {
+				setPendingRoom(msg.payload as PendingReconnectRoom)
+			} else if (msg.name === "room_reconnected" || msg.name === "room_kicked") {
+				setPendingRoom(null)
 			}
+
+			setEvents(prev => [...prev, { type: msg.name, payload: msg.payload }])
 		}
 
 		const interval = setInterval(() => {
@@ -113,5 +125,5 @@ export function useUserSocket(enabled: boolean) {
 		}
 	}, [enabled])
 
-	return { events }
+	return { events, pendingRoom }
 }

@@ -1,7 +1,13 @@
 import { Result } from "better-result"
 import { DurableObject } from "cloudflare:workers"
 import { appErrorResponse } from "@/errors/serialize"
-import { createEnvelope, notifyBodySchema, parseMessage } from "@/game/protocol/messages"
+import {
+	createEnvelope,
+	type PendingReconnectRoom,
+	notifyBodySchema,
+	parseMessage,
+	pendingReconnectRoomSchema,
+} from "@/game/protocol/messages"
 import { parseRequestBody } from "@/lib/parse-request-body"
 
 type Env = {
@@ -21,6 +27,8 @@ type FriendStatus = {
 }
 
 export class UserSessionDO extends DurableObject<Env> {
+	private readonly pendingReconnectStorageKey = "pendingReconnectRoom:v1"
+
 	private displayName = ""
 
 	async fetch(request: Request): Promise<Response> {
@@ -30,9 +38,14 @@ export class UserSessionDO extends DurableObject<Env> {
 			const bodyResult = await parseRequestBody(request, notifyBodySchema, "Invalid notify body")
 			if (Result.isError(bodyResult)) return appErrorResponse(bodyResult.error)
 			const body = bodyResult.value
-			for (const ws of this.ctx.getWebSockets()) {
-				Result.try(() => ws.send(JSON.stringify(createEnvelope("event", body.type, body.payload))))
+
+			if (body.type === "room_disconnected") {
+				await this.setPendingReconnectRoom(body.payload)
+			} else if (body.type === "room_reconnected" || body.type === "room_kicked") {
+				await this.clearPendingReconnectRoom(body.payload.roomId)
 			}
+
+			this.broadcastEvent(body.type, body.payload)
 			return Response.json({ ok: true })
 		}
 
@@ -52,6 +65,13 @@ export class UserSessionDO extends DurableObject<Env> {
 
 		await this.ctx.storage.put("online", true)
 		Result.try(() => server.send(JSON.stringify(createEnvelope("event", "connected", { userId }))))
+
+		const pendingRoom = await this.getPendingReconnectRoom()
+		if (pendingRoom) {
+			Result.try(() =>
+				server.send(JSON.stringify(createEnvelope("event", "pending_room", pendingRoom))),
+			)
+		}
 
 		return new Response(null, { status: 101, webSocket: client })
 	}
@@ -86,5 +106,28 @@ export class UserSessionDO extends DurableObject<Env> {
 
 	getFriendsOnline(): FriendStatus[] {
 		return [{ userId: this.displayName, displayName: this.displayName, online: true }]
+	}
+
+	private broadcastEvent(type: string, payload: unknown) {
+		for (const ws of this.ctx.getWebSockets()) {
+			Result.try(() => ws.send(JSON.stringify(createEnvelope("event", type, payload))))
+		}
+	}
+
+	private async getPendingReconnectRoom(): Promise<PendingReconnectRoom | null> {
+		const raw = await this.ctx.storage.get<unknown>(this.pendingReconnectStorageKey)
+		const parsed = pendingReconnectRoomSchema.safeParse(raw)
+		return parsed.success ? parsed.data : null
+	}
+
+	private async setPendingReconnectRoom(room: PendingReconnectRoom) {
+		await this.ctx.storage.put(this.pendingReconnectStorageKey, room)
+	}
+
+	private async clearPendingReconnectRoom(roomId: string) {
+		const pending = await this.getPendingReconnectRoom()
+		if (pending?.roomId === roomId) {
+			await this.ctx.storage.delete(this.pendingReconnectStorageKey)
+		}
 	}
 }

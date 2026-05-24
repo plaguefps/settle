@@ -164,10 +164,16 @@ export function BoardCanvas({
 		const offsetX = canvas.width / 2
 		const offsetY = canvas.height / 2
 
-		const draw = (pulsePhase = 0) => {
-			ctx.clearRect(0, 0, canvas.width, canvas.height)
-			ctx.fillStyle = "#1a4d7a"
-			ctx.fillRect(0, 0, canvas.width, canvas.height)
+		const offscreen = document.createElement("canvas")
+		offscreen.width = canvas.width
+		offscreen.height = canvas.height
+		const offCtx = offscreen.getContext("2d")
+		if (!offCtx) return
+
+		const drawStatic = (target: CanvasRenderingContext2D) => {
+			target.clearRect(0, 0, canvas.width, canvas.height)
+			target.fillStyle = "#1a4d7a"
+			target.fillRect(0, 0, canvas.width, canvas.height)
 
 			const { w: hexW, h: hexH } = hexDrawDimensions(hexSize)
 
@@ -178,30 +184,30 @@ export function BoardCanvas({
 				const terrain = (board.hexes[h]?.terrain ?? "desert") as Terrain
 				const img = terrainImagesRef.current.get(terrain)
 				if (img) {
-					ctx.drawImage(img, cx - hexW / 2, cy - hexH / 2, hexW, hexH)
+					target.drawImage(img, cx - hexW / 2, cy - hexH / 2, hexW, hexH)
 				} else {
-					drawHex(ctx, cx, cy, hexSize, "#888")
+					drawHex(target, cx, cy, hexSize, "#888")
 				}
 
 				const num = board.hexes[h]?.number
 				if (num !== null && num !== undefined) {
-					drawNumberToken(ctx, cx, cy, num)
+					drawNumberToken(target, cx, cy, num)
 				}
 
 				if (board.robberHexId === h && robberImageRef.current) {
 					const r = robberImageRef.current
-					ctx.drawImage(r, cx - 16, cy + 4, 32, 32)
+					target.drawImage(r, cx - 16, cy + 4, 32, 32)
 				}
 			}
 
 			for (const port of board.ports) {
-				drawPort(ctx, port, positions, offsetX, offsetY, hexSize, portImagesRef.current)
+				drawPort(target, port, positions, offsetX, offsetY, hexSize, portImagesRef.current)
 			}
 
 			if (gameState) {
 				for (const road of gameState.roads) {
 					const color = gameState.players.find(p => p.userId === road.playerId)?.color ?? "#fff"
-					drawEdge(ctx, road.edgeId, offsetX, offsetY, color, positions)
+					drawEdge(target, road.edgeId, offsetX, offsetY, color, positions)
 				}
 				for (const building of gameState.buildings) {
 					const pos = positions[building.intersectionId]
@@ -212,9 +218,9 @@ export function BoardCanvas({
 					const px = pos.x + offsetX
 					const py = pos.y + offsetY
 					if (building.kind === "settlement") {
-						drawCenteredIcon(ctx, pieces.settlement, px, py, SETTLEMENT_ICON_SIZE)
+						drawCenteredIcon(target, pieces.settlement, px, py, SETTLEMENT_ICON_SIZE)
 					} else {
-						drawCenteredIcon(ctx, pieces.city, px, py, CITY_ICON_SIZE)
+						drawCenteredIcon(target, pieces.city, px, py, CITY_ICON_SIZE)
 					}
 				}
 			}
@@ -222,17 +228,19 @@ export function BoardCanvas({
 			for (const id of highlightIntersections) {
 				const pos = positions[id]
 				if (!pos) continue
-				ctx.strokeStyle = "#fde047"
-				ctx.lineWidth = 3
-				ctx.beginPath()
-				ctx.arc(pos.x + offsetX, pos.y + offsetY, 14, 0, Math.PI * 2)
-				ctx.stroke()
+				target.strokeStyle = "#fde047"
+				target.lineWidth = 3
+				target.beginPath()
+				target.arc(pos.x + offsetX, pos.y + offsetY, 14, 0, Math.PI * 2)
+				target.stroke()
 			}
 
 			for (const id of highlightEdges) {
-				drawEdge(ctx, id, offsetX, offsetY, "#fde047", positions, true)
+				drawEdge(target, id, offsetX, offsetY, "#fde047", positions, true)
 			}
+		}
 
+		const drawPulses = (pulsePhase: number) => {
 			if (selectableHexes) {
 				for (const hexId of selectableHexes) {
 					const center = hexCenter(hexId, hexSize)
@@ -255,9 +263,17 @@ export function BoardCanvas({
 			}
 		}
 
+		const blitWithPulses = (pulsePhase = 0) => {
+			ctx.clearRect(0, 0, canvas.width, canvas.height)
+			ctx.drawImage(offscreen, 0, 0)
+			drawPulses(pulsePhase)
+		}
+
+		drawStatic(offCtx)
+
 		const pulseTargets = (selectableHexes?.length ?? 0) + (selectableEdges?.length ?? 0)
 		if (pulseTargets === 0) {
-			draw()
+			blitWithPulses(0)
 			return
 		}
 
@@ -265,9 +281,10 @@ export function BoardCanvas({
 		let frameId = 0
 		const loop = (now: number) => {
 			const pulsePhase = ((now - pulseStart) % ROBBER_TARGET_PULSE_MS) / ROBBER_TARGET_PULSE_MS
-			draw(pulsePhase)
+			blitWithPulses(pulsePhase)
 			frameId = requestAnimationFrame(loop)
 		}
+		blitWithPulses(0)
 		frameId = requestAnimationFrame(loop)
 		return () => cancelAnimationFrame(frameId)
 	}, [

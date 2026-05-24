@@ -41,8 +41,8 @@ export function SetupPanel({
 				{isMyTurn && (
 					<p className="text-xs text-muted-foreground">
 						{pendingRoad
-							? "Click a highlighted edge to place your road."
-							: "Click an intersection to place your settlement."}
+							? "Click a highlighted edge to build your road."
+							: "Click an intersection to build your settlement."}
 					</p>
 				)}
 				{setupRound === 2 && isMyTurn && !pendingRoad && (

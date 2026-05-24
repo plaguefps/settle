@@ -1,6 +1,6 @@
 import type { GameLogEntry } from "../protocol/messages"
 import type { GameState } from "./types"
-import { RESOURCES, type Resource } from "../types"
+import { RESOURCES, type DevCardType, type Resource } from "../types"
 
 export type { GameLogEntry }
 
@@ -26,21 +26,32 @@ export function appendTurnSeparator(state: GameState): GameState {
 	return appendLog(state, { kind: "turn_separator" })
 }
 
+export function appendActivatedDevCard(
+	state: GameState,
+	userId: string,
+	cardType: DevCardType,
+): GameState {
+	return appendLog(state, { kind: "activated_dev_card", userId, cardType })
+}
+
 /** Hide stolen resource from players who were not the thief or victim. */
 export function redactActionLogForViewer(
 	entries: GameLogEntry[],
 	viewerUserId: string | null | undefined,
 ): GameLogEntry[] {
-	if (!viewerUserId) {
-		return entries.map(entry =>
-			entry.kind === "stole" ? { ...entry, resource: undefined } : entry,
-		)
+	return entries.map(entry => redactRobberStoleForViewer(entry, viewerUserId))
+}
+
+function redactRobberStoleForViewer(
+	entry: GameLogEntry,
+	viewerUserId: string | null | undefined,
+): GameLogEntry {
+	if (entry.kind !== "stole" || entry.source !== "robber") return entry
+	if (viewerUserId && (entry.thiefId === viewerUserId || entry.victimId === viewerUserId)) {
+		return entry
 	}
-	return entries.map(entry => {
-		if (entry.kind !== "stole") return entry
-		if (entry.thiefId === viewerUserId || entry.victimId === viewerUserId) return entry
-		return { ...entry, resource: undefined }
-	})
+	const { resource: _hidden, ...rest } = entry
+	return rest
 }
 
 export function formatResourceList(resources: Partial<Record<Resource, number>>): string {

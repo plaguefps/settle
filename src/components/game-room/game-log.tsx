@@ -104,14 +104,6 @@ function LogEntryContent({
 	switch (entry.kind) {
 		case "turn_separator":
 			return null
-		case "placed":
-			return (
-				<>
-					<PlayerName state={state} userId={entry.userId} /> placed a{" "}
-					<PieceLabel piece={entry.piece} color={playerColor(state, entry.userId)} />
-					<VpGainedLabel piece={entry.piece} />
-				</>
-			)
 		case "built":
 			return (
 				<>
@@ -155,6 +147,15 @@ function LogEntryContent({
 				</>
 			)
 		case "stole":
+			if (entry.source === "monopoly" && entry.resource) {
+				const resource = entry.resource
+				return (
+					<>
+						<PlayerName state={state} userId={entry.thiefId} /> took{" "}
+						<ResourceList resources={{ [resource]: entry.amount ?? 0 }} /> from all other players
+					</>
+				)
+			}
 			return (
 				<span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
 					<span className="inline-flex items-center gap-1 whitespace-nowrap">
@@ -168,10 +169,12 @@ function LogEntryContent({
 							)}
 						</span>
 					</span>
-					<span className="inline-flex items-center gap-1 whitespace-nowrap">
-						<span>from</span>
-						<PlayerName state={state} userId={entry.victimId} />
-					</span>
+					{entry.victimId && (
+						<span className="inline-flex items-center gap-1 whitespace-nowrap">
+							<span>from</span>
+							<PlayerName state={state} userId={entry.victimId} />
+						</span>
+					)}
 				</span>
 			)
 		case "insufficient_stock":
@@ -181,6 +184,14 @@ function LogEntryContent({
 				<>{formatHexLabel(state, entry.hexId)} is blocked by the Robber. No resources produced.</>
 			)
 		case "got_resources":
+			if (entry.source === "year_of_plenty") {
+				return (
+					<>
+						<PlayerName state={state} userId={entry.userId} /> took from the bank{" "}
+						<ResourceList resources={entry.resources} />
+					</>
+				)
+			}
 			return (
 				<>
 					<PlayerName state={state} userId={entry.userId} /> got{" "}
@@ -207,20 +218,6 @@ function LogEntryContent({
 					<PlayerName state={state} userId={entry.userId} /> played{" "}
 					<DevCardIcon size={PIECE_LOG_ICON_SIZE} className="inline align-middle" />{" "}
 					{DEV_CARD_INFO[entry.cardType].name}
-				</>
-			)
-		case "dev_card_stole":
-			return (
-				<>
-					<PlayerName state={state} userId={entry.userId} /> stole{" "}
-					<ResourceList resources={{ [entry.resource]: entry.amount }} />
-				</>
-			)
-		case "dev_card_took":
-			return (
-				<>
-					<PlayerName state={state} userId={entry.userId} /> took from the bank{" "}
-					<ResourceList resources={entry.resources} />
 				</>
 			)
 		case "bank_traded":
@@ -274,13 +271,13 @@ function capitalize(s: string): string {
 	return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
-function vpGainedFromPlacement(piece: Piece): number | null {
+function vpGainedFromBuild(piece: Piece): number | null {
 	if (piece === "settlement" || piece === "city") return 1
 	return null
 }
 
 function VpGainedLabel({ piece }: { piece: Piece }) {
-	const vp = vpGainedFromPlacement(piece)
+	const vp = vpGainedFromBuild(piece)
 	if (vp === null) return null
 	return <span className="text-muted-foreground"> (+{vp} VP)</span>
 }

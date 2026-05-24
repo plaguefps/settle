@@ -13,7 +13,7 @@ export const DEV_CARD_INFO: Record<DevCardType, DevCardInfo> = {
 	},
 	road_building: {
 		name: "Road Building",
-		description: "Place two roads for free.",
+		description: "Build two roads for free.",
 	},
 	year_of_plenty: {
 		name: "Year of Plenty",

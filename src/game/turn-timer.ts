@@ -1,6 +1,6 @@
 import type { GameAction } from "./protocol/messages"
 import type { GameState, TurnTimerKind } from "./state/types"
-import { listPlaceableRoadEdges } from "./rules/validators"
+import { listBuildableRoadEdges } from "./rules/validators"
 import { getPlayersOnHex } from "./rules/validators"
 import { getCurrentPlayer, getPlayerState } from "./state/types"
 import { emptyHand, RESOURCES, type Resource, type ResourceHand } from "./types"
@@ -40,6 +40,7 @@ export const TURN_DEV_CARD_BONUS_MS = 30_000
 const DEV_CARD_PLAY_ACTIONS = new Set<GameAction["type"]>([
 	"activate_knight",
 	"play_road_building",
+	"place_road_building",
 	"play_monopoly",
 	"play_year_of_plenty",
 ])
@@ -58,7 +59,7 @@ export type AutoTurnAction =
 	| { type: "end_turn" }
 	| { type: "move_robber"; hexId: number }
 	| { type: "discard"; playerId: string; cards: ResourceHand }
-	| { type: "play_road_building"; playerId: string; edgeId: number; cardId: string }
+	| { type: "place_road_building"; playerId: string; edgeId: number }
 
 export function withRollTimer(state: GameState, now = Date.now()): GameState {
 	return {
@@ -141,7 +142,7 @@ function turnTimerBonusMs(action: GameAction, stateBefore: GameState): number | 
 		return TURN_ACTION_BONUS_MS
 	}
 	if (DEV_CARD_PLAY_ACTIONS.has(action.type)) {
-		if (action.type === "play_road_building" && stateBefore.roadBuildingPending != null) {
+		if (action.type === "place_road_building") {
 			return TURN_ACTION_BONUS_MS
 		}
 		return TURN_DEV_CARD_BONUS_MS
@@ -201,7 +202,7 @@ export function getTurnTimerDeadline(state: GameState): number | null {
 }
 
 export function autoTurnActionPlayerId(state: GameState, action: AutoTurnAction): string | null {
-	if (action.type === "discard" || action.type === "play_road_building") {
+	if (action.type === "discard" || action.type === "place_road_building") {
 		return action.playerId
 	}
 	return getCurrentPlayer(state)?.userId ?? null
@@ -246,19 +247,13 @@ export function pickAutoRoadBuildingAction(state: GameState): AutoTurnAction | n
 	const pending = state.roadBuildingPending
 	if (!pending) return null
 
-	const edges = listPlaceableRoadEdges(state, pending.userId)
+	const edges = listBuildableRoadEdges(state, pending.userId)
 	if (edges.length === 0) return null
 
-	const cardId =
-		getPlayerState(state, pending.userId)?.devCards.find(
-			c => c.type === "road_building" && c.playable,
-		)?.id ?? "auto"
-
 	return {
-		type: "play_road_building",
+		type: "place_road_building",
 		playerId: pending.userId,
 		edgeId: edges[0]!,
-		cardId,
 	}
 }
 

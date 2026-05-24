@@ -135,7 +135,7 @@ export function DiceDisplay({
 				className={cn(bobbing && "animate-dice-bob [animation-delay:350ms]")}
 			/>
 			{total != null && (
-				<span className="min-w-[1.75rem] text-center text-lg font-bold tabular-nums text-foreground">
+				<span className="min-w-[1.75rem] text-center text-lg font-bold text-foreground tabular-nums">
 					{total}
 				</span>
 			)}

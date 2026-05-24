@@ -38,7 +38,7 @@ export const TURN_ACTION_BONUS_MS = 10_000
 export const TURN_DEV_CARD_BONUS_MS = 30_000
 
 const DEV_CARD_PLAY_ACTIONS = new Set<GameAction["type"]>([
-	"play_knight",
+	"activate_knight",
 	"play_road_building",
 	"play_monopoly",
 	"play_year_of_plenty",

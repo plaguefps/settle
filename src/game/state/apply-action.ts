@@ -37,7 +37,13 @@ import {
 	type TradeOffer,
 } from "../state/types"
 import { INTERSECTION_HEXES } from "../topology/hexes"
-import { clearTurnTimers, withActionTimer, withRollTimer } from "../turn-timer"
+import {
+	applyTurnTimerAfterAction,
+	beginDiscardPhase,
+	clearTurnTimers,
+	withActionTimer,
+	withRollTimer,
+} from "../turn-timer"
 import {
 	addResources,
 	BUILD_COSTS,
@@ -90,6 +96,20 @@ function returnSettlementPiece(ps: PlayerState): PlayerState {
 }
 
 export function applyAction(
+	state: GameState,
+	action: GameAction,
+	playerId: string,
+): Result<GameState, AppError> {
+	const stateBefore = state
+	const result = applyActionInner(state, action, playerId)
+	if (Result.isError(result)) return result
+	if (result.value.phase !== "playing") return result
+	const timerActions = new Set<GameAction["type"]>(["heartbeat", "reconnect", "invite_friend"])
+	if (timerActions.has(action.type)) return result
+	return Result.ok(applyTurnTimerAfterAction(result.value, action, stateBefore))
+}
+
+function applyActionInner(
 	state: GameState,
 	action: GameAction,
 	playerId: string,
@@ -602,7 +622,11 @@ function handleRollDice(
 			if (count > 7) toDiscard.push(p.userId)
 		}
 		next = { ...next, pendingDiscard: toDiscard, pendingRobberMove: true }
-		return Result.ok(withActionTimer(next))
+		next = withActionTimer(next)
+		if (toDiscard.length > 0) {
+			next = beginDiscardPhase(next)
+		}
+		return Result.ok(next)
 	}
 
 	const { state: afterProd, grants, hadShortfall } = applyDiceProduction(next, total)

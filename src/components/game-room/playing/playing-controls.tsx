@@ -11,6 +11,7 @@ import {
 	emptyTradeHand,
 	TradeResourceArea,
 } from "@/components/game-room/trade-resource-area"
+import { TurnTimerDisplay } from "@/components/game-room/turn-timer-display"
 import { sumHand } from "@/game/rules/trade"
 import { resourceCount } from "@/game/state/types"
 import {
@@ -261,11 +262,14 @@ export function PlayingActionBar({
 				onCounter={handleCounter}
 			/>
 			{pendingDiscard && (
-				<DiscardPanel
-					required={discardRequired}
-					selected={discardSelection}
-					onConfirm={cards => sendAction({ type: "discard", cards })}
-				/>
+				<div className="flex flex-col gap-2">
+					<TurnTimerDisplay turnDeadlineMs={publicState.turnDeadlineMs} isMyTurn />
+					<DiscardPanel
+						required={discardRequired}
+						selected={discardSelection}
+						onConfirm={cards => sendAction({ type: "discard", cards })}
+					/>
+				</div>
 			)}
 			{tradeOpen && (
 				<TradePanel

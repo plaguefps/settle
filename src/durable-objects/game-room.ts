@@ -19,8 +19,8 @@ import {
 	TRADE_OFFER_TIMEOUT_MS,
 } from "@/game/rules/trade"
 import { applyAction, createInitialGameState, PLAYER_COLORS } from "@/game/state/apply-action"
-import { getCurrentPlayer, toPlayerPrivateState, toPublicState } from "@/game/state/types"
-import { autoTurnAction, getTurnTimerDeadline } from "@/game/turn-timer"
+import { toPlayerPrivateState, toPublicState } from "@/game/state/types"
+import { autoTurnAction, autoTurnActionPlayerId, getTurnTimerDeadline } from "@/game/turn-timer"
 import { MAX_PLAYERS } from "@/game/types"
 import { parseRequestBody } from "@/lib/parse-request-body"
 
@@ -216,19 +216,21 @@ export class GameRoomDO extends DurableObject<Env> {
 
 		const turnDeadline = getTurnTimerDeadline(this.state)
 		if (turnDeadline != null && turnDeadline <= now) {
-			for (let step = 0; step < 4; step++) {
-				const action = autoTurnAction(this.state)
-				const current = getCurrentPlayer(this.state)
-				if (!action || !current) break
+			for (let step = 0; step < 12; step++) {
+				const deadline = getTurnTimerDeadline(this.state)
+				if (!deadline || deadline > now) break
 
-				const result = applyAction(this.state, action, current.userId)
+				const action = autoTurnAction(this.state)
+				if (!action) break
+
+				const playerId = autoTurnActionPlayerId(this.state, action)
+				if (!playerId) break
+
+				const result = applyAction(this.state, action, playerId)
 				if (Result.isError(result)) break
 
 				this.state = this.ensureStateShape(result.value)
 				changed = true
-
-				const deadline = getTurnTimerDeadline(this.state)
-				if (!deadline || deadline > Date.now()) break
 			}
 		}
 

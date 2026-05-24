@@ -14,7 +14,8 @@ import {
 	getTurnTimerDeadline,
 	getTurnTimerKind,
 	pickAutoRobberHex,
-	pickRandomDiscardCards,
+	pickAutoDiscardCards,
+	pickNextBalancedDiscardResource,
 	resumeActionTimerAfterDiscard,
 	scoreRobberHexImpact,
 	TURN_ACTION_BONUS_MS,
@@ -103,15 +104,72 @@ describe("turn timer helpers", () => {
 				p.userId === "p2" ? { ...p, hand: { lumber: 2, brick: 2, wool: 2, grain: 2, ore: 0 } } : p,
 			),
 		}
-		const cards = pickRandomDiscardCards(state, "p2")
-		expect(cards).not.toBeNull()
-		expect(Object.values(cards!).reduce((a, b) => a + b, 0)).toBe(4)
+		const cards = pickAutoDiscardCards(state, "p2")
+		expect(cards).toEqual({ lumber: 1, brick: 1, wool: 1, grain: 1, ore: 0 })
 
 		const action = autoTurnAction(state)
-		expect(action?.type).toBe("discard")
-		if (action?.type !== "discard") return
-		expect(action.playerId).toBe("p2")
-		expect(Object.values(action.cards).reduce((a, b) => a + b, 0)).toBe(4)
+		expect(action).toEqual({
+			type: "discard",
+			playerId: "p2",
+			cards: { lumber: 1, brick: 1, wool: 1, grain: 1, ore: 0 },
+		})
+	})
+
+	it("trims the largest resource stack before discarding from smaller stacks", () => {
+		const state = {
+			...minimalPlayingState(),
+			hasRolled: true,
+			pendingDiscard: ["p2"],
+			playerStates: minimalPlayingState().playerStates.map(p =>
+				p.userId === "p2" ? { ...p, hand: { lumber: 6, brick: 1, wool: 1, grain: 0, ore: 0 } } : p,
+			),
+		}
+		expect(pickAutoDiscardCards(state, "p2")).toEqual({
+			lumber: 4,
+			brick: 0,
+			wool: 0,
+			grain: 0,
+			ore: 0,
+		})
+	})
+
+	it("alternates equal stacks in RESOURCES order after trimming the largest", () => {
+		const state = {
+			...minimalPlayingState(),
+			hasRolled: true,
+			pendingDiscard: ["p2"],
+			playerStates: minimalPlayingState().playerStates.map(p =>
+				p.userId === "p2" ? { ...p, hand: { lumber: 4, brick: 4, wool: 0, grain: 0, ore: 0 } } : p,
+			),
+		}
+		expect(pickAutoDiscardCards(state, "p2")).toEqual({
+			lumber: 2,
+			brick: 2,
+			wool: 0,
+			grain: 0,
+			ore: 0,
+		})
+	})
+
+	it("breaks ties on equal stacks using RESOURCES order", () => {
+		expect(
+			pickNextBalancedDiscardResource({
+				lumber: 3,
+				brick: 3,
+				wool: 2,
+				grain: 0,
+				ore: 0,
+			}),
+		).toBe("lumber")
+		expect(
+			pickNextBalancedDiscardResource({
+				lumber: 2,
+				brick: 3,
+				wool: 3,
+				grain: 0,
+				ore: 0,
+			}),
+		).toBe("brick")
 	})
 
 	it("extends action timer by bonus amount", () => {

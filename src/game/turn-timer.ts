@@ -207,29 +207,37 @@ export function autoTurnActionPlayerId(state: GameState, action: AutoTurnAction)
 	return getCurrentPlayer(state)?.userId ?? null
 }
 
-/** Randomly discard half (rounded down) of a player's hand when required after a 7. */
-export function pickRandomDiscardCards(state: GameState, playerId: string): ResourceHand | null {
+/** Pick the next resource to discard: largest stack first, then RESOURCES order on ties. */
+export function pickNextBalancedDiscardResource(remaining: ResourceHand): Resource | null {
+	let best: Resource | null = null
+	let bestCount = 0
+	for (const resource of RESOURCES) {
+		const count = remaining[resource]
+		if (count > bestCount) {
+			bestCount = count
+			best = resource
+		}
+	}
+	return best
+}
+
+/** Discard half (rounded down), trimming the largest stacks and using RESOURCES order on ties. */
+export function pickAutoDiscardCards(state: GameState, playerId: string): ResourceHand | null {
 	if (!state.pendingDiscard.includes(playerId)) return null
 	const ps = getPlayerState(state, playerId)
 	if (!ps) return null
 
-	const pool: Resource[] = []
-	for (const resource of RESOURCES) {
-		for (let i = 0; i < ps.hand[resource]; i++) pool.push(resource)
-	}
-	const required = Math.floor(pool.length / 2)
+	const total = RESOURCES.reduce((sum, r) => sum + ps.hand[r], 0)
+	const required = Math.floor(total / 2)
 	if (required <= 0) return emptyHand()
 
-	for (let i = pool.length - 1; i > 0; i--) {
-		const j = Math.floor(Math.random() * (i + 1))
-		const tmp = pool[i]!
-		pool[i] = pool[j]!
-		pool[j] = tmp
-	}
-
+	const remaining = { ...ps.hand }
 	const cards = emptyHand()
-	for (const resource of pool.slice(0, required)) {
+	for (let i = 0; i < required; i++) {
+		const resource = pickNextBalancedDiscardResource(remaining)
+		if (!resource) break
 		cards[resource] += 1
+		remaining[resource] -= 1
 	}
 	return cards
 }
@@ -319,7 +327,7 @@ export function autoTurnAction(state: GameState): AutoTurnAction | null {
 
 	if (state.pendingDiscard.length > 0) {
 		const playerId = state.pendingDiscard[0]!
-		const cards = pickRandomDiscardCards(state, playerId)
+		const cards = pickAutoDiscardCards(state, playerId)
 		if (!cards) return null
 		return { type: "discard", playerId, cards }
 	}

@@ -1313,3 +1313,60 @@ describe("dev card play", () => {
 		expect(Result.isError(result)).toBe(true)
 	})
 })
+
+describe("victory threshold", () => {
+	function playingNearVictory(totalVpBeforeBuy: number): { state: GameState; currentId: string } {
+		let state = completeSetup(twoPlayerGame())
+		const current = getCurrentPlayer(state)!
+		const publicVp = state.buildings
+			.filter(b => b.playerId === current.userId)
+			.reduce((sum, b) => sum + (b.kind === "settlement" ? 1 : 2), 0)
+		const hiddenVp = Math.max(0, totalVpBeforeBuy - publicVp)
+		state = {
+			...state,
+			hasRolled: true,
+			settings: { ...state.settings, victoryPoints: 10 },
+			devDeck: ["victory_point", ...state.devDeck],
+			playerStates: state.playerStates.map(p =>
+				p.userId === current.userId
+					? {
+							...p,
+							victoryPointCards: hiddenVp,
+							hand: addResources(emptyHand(), BUILD_COSTS.devCard),
+						}
+					: p,
+			),
+		}
+		return { state, currentId: current.userId }
+	}
+
+	it("does not finish the game until the VP threshold is reached", () => {
+		const { state, currentId } = playingNearVictory(8)
+		const result = applyAction(state, { type: "buy_dev_card" }, currentId)
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) return
+		expect(result.value.phase).toBe("playing")
+		expect(result.value.winnerId).toBeNull()
+	})
+
+	it("auto-ends the turn and finishes when reaching the VP threshold", () => {
+		const { state, currentId } = playingNearVictory(9)
+		const result = applyAction(state, { type: "buy_dev_card" }, currentId)
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) return
+		expect(result.value.phase).toBe("finished")
+		expect(result.value.winnerId).toBe(currentId)
+	})
+
+	it("does not declare a winner when ending a turn without reaching the VP threshold", () => {
+		let state = completeSetup(twoPlayerGame())
+		const current = getCurrentPlayer(state)!
+		state = { ...state, hasRolled: true }
+
+		const result = applyAction(state, { type: "end_turn" }, current.userId)
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) return
+		expect(result.value.phase).toBe("playing")
+		expect(result.value.winnerId).toBeNull()
+	})
+})

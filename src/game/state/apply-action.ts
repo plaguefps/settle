@@ -107,7 +107,8 @@ export function applyAction(
 	if (result.value.phase !== "playing") return result
 	const timerActions = new Set<GameAction["type"]>(["heartbeat", "reconnect", "invite_friend"])
 	if (timerActions.has(action.type)) return result
-	return Result.ok(applyTurnTimerAfterAction(result.value, action, stateBefore))
+	const withTimer = applyTurnTimerAfterAction(result.value, action, stateBefore)
+	return Result.ok(tryAutoEndTurnForVictory(withTimer))
 }
 
 function applyActionInner(
@@ -699,36 +700,7 @@ function handleEndTurn(
 		)
 	}
 
-	const nextIndex = (state.currentPlayerIndex + 1) % state.playerStates.length
-	let next: GameState = removeOffersForPlayer(state, playerId)
-	next = {
-		...next,
-		currentPlayerIndex: nextIndex,
-		hasRolled: false,
-		hasBuiltThisTurn: false,
-		devCardPlayedThisTurn: false,
-		lastDice: null,
-		pendingRobberMove: false,
-		roadBuildingPending: null,
-		playerStates: next.playerStates.map(p => ({
-			...p,
-			devCards: p.devCards.map(c => ({
-				...c,
-				playedThisTurn: false,
-				playable: c.playable || c.type !== "victory_point",
-			})),
-		})),
-	}
-
-	next = appendTurnSeparator(next)
-	next = updateBonuses(next)
-	next = checkWinner(next)
-	if (next.phase === "playing") {
-		next = withRollTimer(next)
-	} else {
-		next = clearTurnTimers(next)
-	}
-	return Result.ok(next)
+	return Result.ok(advanceTurnAfterPlayerEnd(state, playerId))
 }
 
 function handleBuildRoad(
@@ -815,7 +787,6 @@ function handleBuildSettlement(
 		}
 		next = appendLog(next, { kind: "built", userId: playerId, piece: "settlement" })
 		next = updateBonuses(next)
-		next = checkWinner(next)
 		return Result.ok(next)
 	})
 }
@@ -864,7 +835,6 @@ function handleBuildCity(
 			}),
 		}
 		next = appendLog(next, { kind: "built", userId: playerId, piece: "city" })
-		next = checkWinner(next)
 		return Result.ok(next)
 	})
 }
@@ -934,7 +904,6 @@ function handleBuyDevCard(
 		bankStock: creditBank(state.bankStock, BUILD_COSTS.devCard),
 	}
 	next = appendLog(next, { kind: "bought_dev_card", userId: playerId })
-	next = checkWinner(next)
 	return Result.ok(next)
 }
 
@@ -962,7 +931,6 @@ function handleActivateKnight(
 			),
 		}
 		next = updateBonuses(next)
-		next = checkWinner(next)
 		return Result.ok(next)
 	})
 }
@@ -1779,6 +1747,63 @@ function finalizeRobberMove(
 	return next
 }
 
+function playerMeetsVictoryThreshold(state: GameState, userId: string): boolean {
+	const vpTarget = state.settings.victoryPoints ?? DEFAULT_VP_TO_WIN
+	return computeTotalVP(state, userId) >= vpTarget
+}
+
+function canCompleteTurn(state: GameState, playerId: string): boolean {
+	const current = getCurrentPlayer(state)
+	if (!current || current.userId !== playerId) return false
+	if (!state.hasRolled) return false
+	if (state.pendingDiscard.length > 0) return false
+	if (state.pendingRobberMove ?? false) return false
+	if (state.roadBuildingPending?.userId === playerId) return false
+	return true
+}
+
+function advanceTurnAfterPlayerEnd(state: GameState, playerId: string): GameState {
+	const nextIndex = (state.currentPlayerIndex + 1) % state.playerStates.length
+	let next: GameState = removeOffersForPlayer(state, playerId)
+	next = {
+		...next,
+		currentPlayerIndex: nextIndex,
+		hasRolled: false,
+		hasBuiltThisTurn: false,
+		devCardPlayedThisTurn: false,
+		lastDice: null,
+		pendingRobberMove: false,
+		roadBuildingPending: null,
+		playerStates: next.playerStates.map(p => ({
+			...p,
+			devCards: p.devCards.map(c => ({
+				...c,
+				playedThisTurn: false,
+				playable: c.playable || c.type !== "victory_point",
+			})),
+		})),
+	}
+
+	next = appendTurnSeparator(next)
+	next = updateBonuses(next)
+	next = checkWinner(next, playerId)
+	if (next.phase === "playing") {
+		next = withRollTimer(next)
+	} else {
+		next = clearTurnTimers(next)
+	}
+	return next
+}
+
+/** End the active player's turn when they reach the VP target mid-turn. */
+function tryAutoEndTurnForVictory(state: GameState): GameState {
+	if (state.phase !== "playing") return state
+	const current = getCurrentPlayer(state)
+	if (!current || !playerMeetsVictoryThreshold(state, current.userId)) return state
+	if (!canCompleteTurn(state, current.userId)) return state
+	return advanceTurnAfterPlayerEnd(state, current.userId)
+}
+
 function updateBonuses(state: GameState): GameState {
 	let longestRoadPlayerId = state.longestRoadPlayerId
 	let largestArmyPlayerId = state.largestArmyPlayerId
@@ -1803,14 +1828,10 @@ function updateBonuses(state: GameState): GameState {
 	return { ...state, longestRoadPlayerId, largestArmyPlayerId }
 }
 
-function checkWinner(state: GameState): GameState {
-	const vpTarget = state.settings.victoryPoints ?? DEFAULT_VP_TO_WIN
-	for (const p of state.playerStates) {
-		if (computeTotalVP(state, p.userId) >= vpTarget) {
-			return clearTurnTimers({ ...state, phase: "finished", winnerId: p.userId })
-		}
-	}
-	return state
+/** Only the player who just ended their turn can win; VP is not earned on others' turns. */
+function checkWinner(state: GameState, endedPlayerId: string): GameState {
+	if (!playerMeetsVictoryThreshold(state, endedPlayerId)) return state
+	return clearTurnTimers({ ...state, phase: "finished", winnerId: endedPlayerId })
 }
 
 function shuffle<T>(arr: T[], seed: number): T[] {

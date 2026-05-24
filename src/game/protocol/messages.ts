@@ -1,15 +1,7 @@
 import { Result } from "better-result"
 import { z } from "zod"
 import { InvalidActionError } from "@/errors/game"
-import {
-	BOARD_MODES,
-	BUILDING_KINDS,
-	DEV_CARD_TYPES,
-	GAME_PHASES,
-	PIECES,
-	RESOURCES,
-	TERRAINS,
-} from "../types"
+import { BUILDING_KINDS, DEV_CARD_TYPES, GAME_PHASES, PIECES, RESOURCES, TERRAINS } from "../types"
 
 export const messageEnvelopeSchema = z.object({
 	v: z.literal(1),
@@ -22,7 +14,6 @@ export const messageEnvelopeSchema = z.object({
 export type MessageEnvelope = z.infer<typeof messageEnvelopeSchema>
 
 export const roomSettingsSchema = z.object({
-	boardMode: z.enum(BOARD_MODES).default("standard_spiral"),
 	victoryPoints: z.number().int().min(8).max(14).default(10),
 	turnTimerSeconds: z.number().int().min(0).max(300).default(0),
 })

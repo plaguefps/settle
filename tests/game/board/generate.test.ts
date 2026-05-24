@@ -40,8 +40,8 @@ describe("generateBoard", () => {
 		})
 	})
 
-	it("generates a valid standard board", () => {
-		const result = generateBoard("standard_spiral", 42)
+	it("generates a valid random board", () => {
+		const result = generateBoard(42)
 		expect(Result.isOk(result)).toBe(true)
 		if (!Result.isOk(result)) return
 
@@ -74,9 +74,9 @@ describe("generateBoard", () => {
 		expect(genericPorts).toHaveLength(4)
 	})
 
-	it("generates random boards with standard terrain counts", () => {
+	it("generates boards with standard terrain counts for varied seeds", () => {
 		for (const seed of [1, 42, 12345, 999_999]) {
-			const result = generateBoard("random", seed)
+			const result = generateBoard(seed)
 			expect(Result.isOk(result)).toBe(true)
 			if (!Result.isOk(result)) continue
 			expectStandardTerrainCounts(result.value.hexes.map(h => h.terrain))
@@ -200,7 +200,7 @@ describe("topology", () => {
 			expect([...PORT_SLOTS[i]!.intersectionIds]).toEqual(expectedPairs[i])
 		}
 
-		const result = generateBoard("standard_spiral", 42)
+		const result = generateBoard(42)
 		expect(Result.isOk(result)).toBe(true)
 		if (!Result.isOk(result)) return
 		for (let i = 0; i < 9; i++) {

@@ -5,27 +5,21 @@ import { Label } from "@/components/ui/label"
 type LobbyPanelProps = {
 	isHost: boolean
 	isPublic: boolean
-	settings?: { boardMode: string; victoryPoints: number; turnTimerSeconds: number }
 	meReady: boolean
 	canStart: boolean
 	onToggleReady: () => void
 	onSetVisibility: (pub: boolean) => void
 	onStart: () => void
-	onUpdateSettings: (
-		s: Partial<{ boardMode: "standard_spiral" | "random"; victoryPoints: number }>,
-	) => void
 }
 
 export function LobbyPanel({
 	isHost,
 	isPublic,
-	settings,
 	meReady,
 	canStart,
 	onToggleReady,
 	onSetVisibility,
 	onStart,
-	onUpdateSettings,
 }: LobbyPanelProps) {
 	return (
 		<Card className="bg-card">
@@ -52,16 +46,6 @@ export function LobbyPanel({
 							/>
 							Public room
 						</Label>
-						<select
-							value={settings?.boardMode ?? "standard_spiral"}
-							onChange={e =>
-								onUpdateSettings({ boardMode: e.target.value as "standard_spiral" | "random" })
-							}
-							className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-						>
-							<option value="standard_spiral">Standard board</option>
-							<option value="random">Random board</option>
-						</select>
 						<Button type="button" className="w-full" onClick={onStart} disabled={!canStart}>
 							Start Game
 						</Button>

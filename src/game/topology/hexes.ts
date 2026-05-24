@@ -25,10 +25,6 @@ export const HEX_NEIGHBORS: readonly (readonly number[])[] = [
 	[14, 15, 17],
 ]
 
-export const SPIRAL_HEX_ORDER: readonly number[] = [
-	0, 1, 2, 6, 11, 15, 18, 17, 16, 12, 7, 3, 4, 5, 10, 14, 13, 9, 8,
-]
-
 export const STANDARD_NUMBER_SEQUENCE: readonly number[] = [
 	5, 2, 6, 3, 8, 10, 9, 12, 11, 4, 8, 10, 9, 4, 5, 6, 3, 11,
 ]

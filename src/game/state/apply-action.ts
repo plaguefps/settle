@@ -283,7 +283,7 @@ function handleStartGame(
 	}
 
 	const seed = Date.now()
-	const boardResult = generateBoard(state.settings.boardMode, seed)
+	const boardResult = generateBoard(seed)
 	if (Result.isError(boardResult)) {
 		return Result.err(
 			new InvalidActionError({

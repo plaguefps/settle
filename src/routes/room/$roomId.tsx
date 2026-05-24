@@ -343,13 +343,11 @@ function RoomPage() {
 					<LobbyPanel
 						isHost={isHost}
 						isPublic={publicState.isPublic}
-						settings={publicState.settings}
 						meReady={me?.ready ?? false}
 						canStart={canStart}
 						onToggleReady={() => sendAction({ type: "toggle_ready" })}
 						onSetVisibility={pub => sendAction({ type: "set_visibility", public: pub })}
 						onStart={() => sendAction({ type: "start_game" })}
-						onUpdateSettings={s => sendAction({ type: "update_settings", settings: s })}
 					/>
 				</>
 			)}

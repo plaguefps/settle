@@ -26,6 +26,7 @@ export function PlayerRail({ publicState, currentPlayerId, viewerUserId }: Playe
 						hasLongestRoad={publicState.longestRoadPlayerId === ps.userId}
 						hasLargestArmy={publicState.largestArmyPlayerId === ps.userId}
 						isActive={currentPlayerId === ps.userId}
+						disconnected={publicState.disconnectedUserIds.includes(ps.userId)}
 					/>
 				)
 			})}

@@ -19,6 +19,7 @@ import {
 	TRADE_OFFER_TIMEOUT_MS,
 } from "@/game/rules/trade"
 import { applyAction, createInitialGameState, PLAYER_COLORS } from "@/game/state/apply-action"
+import { appendLog } from "@/game/state/game-log"
 import { toPlayerPrivateState, toPublicState } from "@/game/state/types"
 import { autoTurnAction, autoTurnActionPlayerId, getTurnTimerDeadline } from "@/game/turn-timer"
 import { MAX_PLAYERS } from "@/game/types"
@@ -117,6 +118,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		}
 		server.serializeAttachment(attachment)
 
+		await this.markPlayerConnected(userId)
 		this.broadcastState()
 		this.sendPrivateState(server, userId)
 
@@ -195,8 +197,25 @@ export class GameRoomDO extends DurableObject<Env> {
 		)
 	}
 
-	async webSocketClose(_ws: WebSocket): Promise<void> {
-		// Keep lobby seats on transient disconnects; use leave_room / kick_player to remove players.
+	async webSocketClose(ws: WebSocket): Promise<void> {
+		// Keep lobby seats on transient disconnects; use kick_player to remove players.
+		if (!this.state) return
+
+		const attachment = ws.deserializeAttachment() as SessionAttachment | null
+		const userId = attachment?.userId
+		if (!userId) return
+
+		if (this.isUserConnected(userId, ws)) return
+
+		if (this.state.disconnectedUserIds.includes(userId)) return
+
+		this.state = appendLog(this.state, { kind: "player_disconnected", userId })
+		this.state = {
+			...this.state,
+			disconnectedUserIds: [...this.state.disconnectedUserIds, userId],
+		}
+		await this.persist()
+		this.broadcastState()
 	}
 
 	async alarm(): Promise<void> {
@@ -244,9 +263,30 @@ export class GameRoomDO extends DurableObject<Env> {
 		await this.syncRoomAlarms()
 	}
 
+	private isUserConnected(userId: string, except?: WebSocket): boolean {
+		for (const ws of this.ctx.getWebSockets()) {
+			if (ws === except) continue
+			const attachment = ws.deserializeAttachment() as SessionAttachment | null
+			if (attachment?.userId === userId) return true
+		}
+		return false
+	}
+
+	private async markPlayerConnected(userId: string): Promise<void> {
+		if (!this.state) return
+		if (!this.state.disconnectedUserIds.includes(userId)) return
+		this.state = appendLog(this.state, { kind: "player_reconnected", userId })
+		this.state = {
+			...this.state,
+			disconnectedUserIds: this.state.disconnectedUserIds.filter(id => id !== userId),
+		}
+		await this.persist()
+	}
+
 	private ensureStateShape(state: GameState): GameState {
 		return {
 			...state,
+			disconnectedUserIds: state.disconnectedUserIds ?? [],
 			bankStock: state.bankStock ?? initialBankStock(),
 			activeTradeOffers: state.activeTradeOffers.map(o => ({
 				...o,

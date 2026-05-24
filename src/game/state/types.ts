@@ -96,6 +96,8 @@ export type GameState = {
 	devDeck: DevCardType[]
 	seed: number
 	actionLog: GameLogEntry[]
+	/** Players in the room whose WebSocket is not connected (seat retained). */
+	disconnectedUserIds: string[]
 	/** Unix ms when the active player must roll; cleared after roll. */
 	turnRollDeadlineMs: number | null
 	/** Unix ms when the active turn auto-ends; set when dice are rolled. */
@@ -157,6 +159,7 @@ export function createInitialGameState(
 		devDeck: [],
 		seed: Date.now(),
 		actionLog: [],
+		disconnectedUserIds: [],
 		turnRollDeadlineMs: null,
 		turnActionDeadlineMs: null,
 		turnDiscardDeadlineMs: null,
@@ -247,6 +250,7 @@ export function toPublicState(state: GameState, viewerUserId?: string | null): G
 		}),
 		devCardsRemaining: state.devDeck.length,
 		actionLog: redactActionLogForViewer(state.actionLog, viewerUserId),
+		disconnectedUserIds: state.disconnectedUserIds ?? [],
 		turnDeadlineMs:
 			state.phase === "playing"
 				? state.pendingDiscard.length > 0 && state.turnDiscardDeadlineMs != null

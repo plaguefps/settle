@@ -255,6 +255,7 @@ function handleKick(
 	return Result.ok({
 		...state,
 		players: state.players.filter(p => p.userId !== targetId),
+		disconnectedUserIds: state.disconnectedUserIds.filter(id => id !== targetId),
 	})
 }
 

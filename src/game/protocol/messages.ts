@@ -307,6 +307,14 @@ export const gameLogEntrySchema = z.discriminatedUnion("kind", [
 		offerAny: z.boolean().optional(),
 		requestAny: z.boolean().optional(),
 	}),
+	z.object({
+		kind: z.literal("player_disconnected"),
+		userId: z.string(),
+	}),
+	z.object({
+		kind: z.literal("player_reconnected"),
+		userId: z.string(),
+	}),
 ])
 
 export type GameLogEntry = z.infer<typeof gameLogEntrySchema>
@@ -362,6 +370,7 @@ export const gamePublicStateSchema = z.object({
 	playerStates: z.array(playerPublicStateSchema),
 	devCardsRemaining: z.number(),
 	actionLog: z.array(gameLogEntrySchema).default([]),
+	disconnectedUserIds: z.array(z.string()).default([]),
 	turnDeadlineMs: z.number().nullable().optional(),
 })
 

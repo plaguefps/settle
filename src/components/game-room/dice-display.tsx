@@ -1,5 +1,9 @@
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+
+/** How long rolled values stay vivid before muting for all players. */
+const ROLL_HIGHLIGHT_MS = 2_000
 
 /** Pip centers in 24×24 viewBox (x, y). */
 const PIP_LAYOUT: Record<number, ReadonlyArray<readonly [number, number]>> = {
@@ -98,22 +102,35 @@ export function DiceDisplay({
 	canRoll = false,
 	onRollDice,
 }: DiceDisplayProps) {
-	const hasRolled = lastDice !== null
+	const [rollHighlight, setRollHighlight] = useState(false)
 	const displayDice = lastDice ?? PLACEHOLDER_DICE
 	const interactive = canRoll && onRollDice !== undefined
+
+	useEffect(() => {
+		if (lastDice === null) {
+			setRollHighlight(false)
+			return
+		}
+		setRollHighlight(true)
+		const timer = setTimeout(() => setRollHighlight(false), ROLL_HIGHLIGHT_MS)
+		return () => clearTimeout(timer)
+	}, [lastDice])
+
+	// Vivid when you can roll, or for 2s after a roll; muted while waiting or after highlight fades.
+	const muted = lastDice === null ? !canRoll : !rollHighlight
 
 	const dice = (
 		<>
 			<DieFace
 				value={displayDice[0]}
 				size={44}
-				muted={!hasRolled}
+				muted={muted}
 				className={cn(bobbing && "animate-dice-bob")}
 			/>
 			<DieFace
 				value={displayDice[1]}
 				size={44}
-				muted={!hasRolled}
+				muted={muted}
 				className={cn(bobbing && "animate-dice-bob [animation-delay:350ms]")}
 			/>
 		</>

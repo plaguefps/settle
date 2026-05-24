@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 /** Pip centers in 24×24 viewBox (x, y). */
@@ -109,17 +110,15 @@ export function DiceDisplay({
 
 	if (interactive) {
 		return (
-			<button
+			<Button
 				type="button"
+				variant="ghost"
 				onClick={onRollDice}
-				className={cn(
-					"flex items-center gap-2 rounded-md px-1 py-1 transition-colors",
-					"cursor-pointer hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/40 focus-visible:outline-none",
-				)}
+				className="h-auto gap-2 px-1 py-1 hover:bg-white/10"
 				aria-label="Roll dice"
 			>
 				{dice}
-			</button>
+			</Button>
 		)
 	}
 

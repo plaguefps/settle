@@ -41,7 +41,7 @@ export class UserSessionDO extends DurableObject<Env> {
 
 			if (body.type === "room_disconnected") {
 				await this.setPendingReconnectRoom(body.payload)
-			} else if (body.type === "room_reconnected") {
+			} else if (body.type === "room_reconnected" || body.type === "room_kicked") {
 				await this.clearPendingReconnectRoom(body.payload.roomId)
 			}
 

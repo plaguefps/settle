@@ -106,7 +106,7 @@ export function useUserSocket(enabled: boolean) {
 
 			if (msg.name === "pending_room" || msg.name === "room_disconnected") {
 				setPendingRoom(msg.payload as PendingReconnectRoom)
-			} else if (msg.name === "room_reconnected") {
+			} else if (msg.name === "room_reconnected" || msg.name === "room_kicked") {
 				setPendingRoom(null)
 			}
 

@@ -120,6 +120,10 @@ export const notifyBodySchema = z.discriminatedUnion("type", [
 		type: z.literal("room_reconnected"),
 		payload: z.object({ roomId: z.string() }),
 	}),
+	z.object({
+		type: z.literal("room_kicked"),
+		payload: z.object({ roomId: z.string() }),
+	}),
 ])
 
 export type NotifyBody = z.infer<typeof notifyBodySchema>

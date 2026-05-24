@@ -193,7 +193,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		this.broadcastPrivateStates()
 
 		if (parsed.value.type === "kick_player" && this.state) {
-			await this.notifyUserSession(parsed.value.playerId, "room_reconnected", {
+			await this.notifyUserSession(parsed.value.playerId, "room_kicked", {
 				roomId: this.state.roomId,
 			})
 		}
@@ -407,7 +407,7 @@ export class GameRoomDO extends DurableObject<Env> {
 
 	private async notifyUserSession(
 		userId: string,
-		type: "room_disconnected" | "room_reconnected",
+		type: "room_disconnected" | "room_reconnected" | "room_kicked",
 		payload: { roomId: string; roomName?: string },
 	) {
 		if (!this.env.USER_SESSION) return

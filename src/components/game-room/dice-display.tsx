@@ -38,6 +38,12 @@ const PIP_LAYOUT: Record<number, ReadonlyArray<readonly [number, number]>> = {
 
 const PLACEHOLDER_DICE: [number, number] = [1, 1]
 
+/** Tailwind size class so Button's default `[&_svg]:size-4` does not shrink dice. */
+const DIE_PIXEL_SIZE_CLASS: Record<number, string> = {
+	40: "size-10",
+	44: "size-11",
+}
+
 type DieFaceProps = {
 	value: number
 	size?: number
@@ -53,7 +59,12 @@ export function DieFace({ value, size = 40, className, muted = false }: DieFaceP
 			width={size}
 			height={size}
 			viewBox="0 0 24 24"
-			className={cn("drop-shadow-sm", muted && "opacity-45", className)}
+			className={cn(
+				"shrink-0 drop-shadow-sm",
+				DIE_PIXEL_SIZE_CLASS[size],
+				muted && "opacity-45",
+				className,
+			)}
 			role="img"
 			aria-label={muted ? "Die not rolled" : `Die showing ${value}`}
 		>

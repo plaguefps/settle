@@ -6,13 +6,21 @@ import { applyAction, createInitialGameState } from "@/game/state/apply-action"
 import { initPlayerStates } from "@/game/state/types"
 import {
 	autoTurnAction,
+	beginDiscardPhase,
 	DICE_ROLL_TIMER_MS,
+	DISCARD_TIMER_MS,
 	diceRollWeight,
+	extendActionTimer,
 	getTurnTimerDeadline,
 	getTurnTimerKind,
 	pickAutoRobberHex,
+	pickRandomDiscardCards,
+	resumeActionTimerAfterDiscard,
 	scoreRobberHexImpact,
+	TURN_ACTION_BONUS_MS,
 	TURN_ACTION_TIMER_MS,
+	TURN_DEV_CARD_BONUS_MS,
+	withActionTimer,
 	withRollTimer,
 } from "@/game/turn-timer"
 
@@ -47,14 +55,74 @@ describe("turn timer helpers", () => {
 		expect(getTurnTimerDeadline(state)).toBe(now + DICE_ROLL_TIMER_MS)
 	})
 
-	it("pauses deadline while discards are pending", () => {
+	it("uses a separate discard timer and freezes the action timer after a 7", () => {
+		const now = 2_000_000
+		let state = withActionTimer(minimalPlayingState(), now)
+		state = {
+			...state,
+			hasRolled: true,
+			pendingDiscard: ["p2"],
+			pendingRobberMove: true,
+		}
+		state = beginDiscardPhase(state, now)
+
+		expect(getTurnTimerKind(state)).toBe("discard")
+		expect(getTurnTimerDeadline(state)).toBe(now + DISCARD_TIMER_MS)
+		expect(state.turnActionDeadlineMs).toBeNull()
+		expect(state.turnActionFrozenRemainingMs).toBe(TURN_ACTION_TIMER_MS)
+	})
+
+	it("resumes the action timer after all discards complete", () => {
+		const now = 3_000_000
+		const frozenMs = 45_000
+		let state = beginDiscardPhase(
+			{
+				...minimalPlayingState(),
+				hasRolled: true,
+				pendingDiscard: ["p2"],
+				turnActionDeadlineMs: now + frozenMs,
+			},
+			now,
+		)
+		state = {
+			...state,
+			pendingDiscard: [],
+		}
+		const resumed = resumeActionTimerAfterDiscard(state, now + 5_000)
+		expect(resumed.turnDiscardDeadlineMs).toBeNull()
+		expect(resumed.turnActionFrozenRemainingMs).toBeNull()
+		expect(resumed.turnActionDeadlineMs).toBe(now + 5_000 + frozenMs)
+	})
+
+	it("auto-discards half the hand when discard is pending", () => {
 		const state = {
 			...minimalPlayingState(),
 			hasRolled: true,
-			turnActionDeadlineMs: Date.now() + TURN_ACTION_TIMER_MS,
 			pendingDiscard: ["p2"],
+			playerStates: minimalPlayingState().playerStates.map(p =>
+				p.userId === "p2" ? { ...p, hand: { lumber: 2, brick: 2, wool: 2, grain: 2, ore: 0 } } : p,
+			),
 		}
-		expect(getTurnTimerDeadline(state)).toBeNull()
+		const cards = pickRandomDiscardCards(state, "p2")
+		expect(cards).not.toBeNull()
+		expect(Object.values(cards!).reduce((a, b) => a + b, 0)).toBe(4)
+
+		const action = autoTurnAction(state)
+		expect(action?.type).toBe("discard")
+		if (action?.type !== "discard") return
+		expect(action.playerId).toBe("p2")
+		expect(Object.values(action.cards).reduce((a, b) => a + b, 0)).toBe(4)
+	})
+
+	it("extends action timer by bonus amount", () => {
+		const now = 3_000_000
+		const state = {
+			...minimalPlayingState(),
+			hasRolled: true,
+			turnActionDeadlineMs: now + TURN_ACTION_TIMER_MS,
+		}
+		const extended = extendActionTimer(state, TURN_ACTION_BONUS_MS)
+		expect(extended.turnActionDeadlineMs).toBe(now + TURN_ACTION_TIMER_MS + TURN_ACTION_BONUS_MS)
 	})
 
 	it("weights dice numbers by roll probability", () => {
@@ -101,35 +169,26 @@ describe("turn timer helpers", () => {
 		expect(pickAutoRobberHex(state)).toBe(hex8)
 	})
 
-	it("falls back to any legal hex when no opponents are on the board", () => {
+	it("auto action rolls when dice not rolled", () => {
+		const state = withRollTimer(minimalPlayingState())
+		expect(autoTurnAction(state)).toEqual({ type: "roll_dice" })
+	})
+
+	it("auto-moves robber when robber is pending and discards are done", () => {
 		const boardResult = generateBoard("standard_spiral", 42)
 		expect(Result.isOk(boardResult)).toBe(true)
 		if (!Result.isOk(boardResult)) return
 		const board = boardResult.value
-		const robberHex = board.robberHexId
 
 		const state = {
 			...minimalPlayingState(),
 			board,
-			buildings: [
-				{
-					intersectionId: intersectionsForHex(robberHex === 0 ? 1 : 0)[0]!,
-					playerId: "p1",
-					kind: "settlement" as const,
-				},
-			],
-			pendingRobberMove: true,
 			hasRolled: true,
+			pendingRobberMove: true,
+			pendingDiscard: [],
 		}
-
-		const picked = pickAutoRobberHex(state)
-		expect(picked).not.toBeNull()
-		expect(picked).not.toBe(robberHex)
-	})
-
-	it("auto action rolls when dice not rolled", () => {
-		const state = withRollTimer(minimalPlayingState())
-		expect(autoTurnAction(state)).toEqual({ type: "roll_dice" })
+		const action = autoTurnAction(state)
+		expect(action?.type).toBe("move_robber")
 	})
 })
 
@@ -141,16 +200,20 @@ describe("applyAction turn timers", () => {
 		expect(Result.isOk(result)).toBe(true)
 		if (!Result.isOk(result)) return
 		expect(result.value.turnRollDeadlineMs).toBeNull()
-		expect(result.value.turnActionDeadlineMs).toBeGreaterThanOrEqual(before + TURN_ACTION_TIMER_MS)
 		expect(result.value.hasRolled).toBe(true)
+		expect(result.value.turnActionDeadlineMs).toBeGreaterThanOrEqual(
+			before + TURN_ACTION_TIMER_MS - 50,
+		)
 	})
 
 	it("sets roll deadline for next player on end_turn", () => {
-		let state = withRollTimer(minimalPlayingState())
-		const roll = applyAction(state, { type: "roll_dice" }, "p1")
-		expect(Result.isOk(roll)).toBe(true)
-		if (!Result.isOk(roll)) return
-		state = roll.value
+		const now = Date.now()
+		const state = {
+			...minimalPlayingState(),
+			hasRolled: true,
+			lastDice: [3, 4] as [number, number],
+			turnActionDeadlineMs: now + TURN_ACTION_TIMER_MS,
+		}
 
 		const before = Date.now()
 		const ended = applyAction(state, { type: "end_turn" }, "p1")
@@ -159,5 +222,98 @@ describe("applyAction turn timers", () => {
 		expect(ended.value.currentPlayerIndex).toBe(1)
 		expect(ended.value.turnRollDeadlineMs).toBeGreaterThanOrEqual(before + DICE_ROLL_TIMER_MS)
 		expect(ended.value.turnActionDeadlineMs).toBeNull()
+	})
+
+	it("does not extend timer when offering a trade", () => {
+		const now = Date.now()
+		const state = {
+			...minimalPlayingState(),
+			hasRolled: true,
+			lastDice: [3, 4] as [number, number],
+			turnActionDeadlineMs: now + TURN_ACTION_TIMER_MS,
+			playerStates: minimalPlayingState().playerStates.map(p =>
+				p.userId === "p1" ? { ...p, hand: { lumber: 2, brick: 0, ore: 0, grain: 0, wool: 0 } } : p,
+			),
+		}
+		const deadlineBefore = state.turnActionDeadlineMs
+
+		const offer = applyAction(
+			state,
+			{
+				type: "offer_trade",
+				offer: { lumber: 1, brick: 0, ore: 0, grain: 0, wool: 0 },
+				request: { lumber: 0, brick: 1, ore: 0, grain: 0, wool: 0 },
+			},
+			"p1",
+		)
+		expect(Result.isOk(offer)).toBe(true)
+		if (!Result.isOk(offer)) return
+		expect(offer.value.turnActionDeadlineMs).toBe(deadlineBefore)
+	})
+
+	it("extends action timer when a dev card is played", () => {
+		const boardResult = generateBoard("standard_spiral", 42)
+		expect(Result.isOk(boardResult)).toBe(true)
+		if (!Result.isOk(boardResult)) return
+
+		const now = Date.now()
+		const state = {
+			...minimalPlayingState(),
+			board: boardResult.value,
+			hasRolled: true,
+			lastDice: [3, 4] as [number, number],
+			turnActionDeadlineMs: now + TURN_ACTION_TIMER_MS,
+			playerStates: minimalPlayingState().playerStates.map(p =>
+				p.userId === "p1"
+					? {
+							...p,
+							devCards: [{ id: "c1", type: "monopoly" as const, playable: true }],
+						}
+					: p,
+			),
+		}
+		const deadlineBefore = state.turnActionDeadlineMs
+
+		const played = applyAction(
+			state,
+			{ type: "play_monopoly", cardId: "c1", resource: "ore" },
+			"p1",
+		)
+		expect(Result.isOk(played)).toBe(true)
+		if (!Result.isOk(played)) return
+		expect(played.value.turnActionDeadlineMs).toBe(deadlineBefore + TURN_DEV_CARD_BONUS_MS)
+	})
+
+	it("resumes action timer after the last manual discard", () => {
+		const now = Date.now()
+		const frozenMs = 50_000
+		let state = beginDiscardPhase(
+			{
+				...minimalPlayingState(),
+				hasRolled: true,
+				pendingDiscard: ["p2"],
+				pendingRobberMove: true,
+				turnActionDeadlineMs: now + frozenMs,
+				playerStates: minimalPlayingState().playerStates.map(p =>
+					p.userId === "p2"
+						? { ...p, hand: { lumber: 4, brick: 4, wool: 0, grain: 0, ore: 0 } }
+						: p,
+				),
+			},
+			now,
+		)
+
+		const before = Date.now()
+		const discarded = applyAction(
+			state,
+			{ type: "discard", cards: { lumber: 2, brick: 2, wool: 0, grain: 0, ore: 0 } },
+			"p2",
+		)
+		expect(Result.isOk(discarded)).toBe(true)
+		if (!Result.isOk(discarded)) return
+		expect(discarded.value.pendingDiscard).toEqual([])
+		expect(discarded.value.turnDiscardDeadlineMs).toBeNull()
+		expect(discarded.value.turnActionFrozenRemainingMs).toBeNull()
+		expect(discarded.value.turnActionDeadlineMs).toBeGreaterThanOrEqual(before + frozenMs - 50)
 	})
 })

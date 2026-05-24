@@ -1,6 +1,11 @@
-import type { GameState } from "./state/types"
+import type { GameAction } from "./protocol/messages"
+import type { GameState, TurnTimerKind } from "./state/types"
+import { listPlaceableRoadEdges } from "./rules/validators"
 import { getPlayersOnHex } from "./rules/validators"
-import { getCurrentPlayer } from "./state/types"
+import { getCurrentPlayer, getPlayerState } from "./state/types"
+import { emptyHand, RESOURCES, type Resource, type ResourceHand } from "./types"
+
+export type { TurnTimerKind }
 
 /** Ways to roll each production number on two dice (out of 36). */
 const DICE_ROLL_WEIGHT: Record<number, number> = {
@@ -18,18 +23,50 @@ const DICE_ROLL_WEIGHT: Record<number, number> = {
 }
 
 /** Time to roll before the server auto-rolls for the active player. */
-export const DICE_ROLL_TIMER_MS = 5_000
+export const DICE_ROLL_TIMER_MS = 10_000
 
 /** Time after rolling to build, trade, and resolve robber before auto-ending the turn. */
-export const TURN_ACTION_TIMER_MS = 45_000
+export const TURN_ACTION_TIMER_MS = 60_000
 
-export type TurnTimerKind = "roll" | "action"
+/** Time for all players to discard half their hand after a 7 is rolled. */
+export const DISCARD_TIMER_MS = 30_000
+
+/** Extra time granted after most actions during the action phase. */
+export const TURN_ACTION_BONUS_MS = 10_000
+
+/** Extra time granted when a development card is played. */
+export const TURN_DEV_CARD_BONUS_MS = 30_000
+
+const DEV_CARD_PLAY_ACTIONS = new Set<GameAction["type"]>([
+	"play_knight",
+	"play_road_building",
+	"play_monopoly",
+	"play_year_of_plenty",
+])
+
+const TURN_TIMER_EXTEND_ACTIONS = new Set<GameAction["type"]>([
+	"build_road",
+	"build_settlement",
+	"build_city",
+	"bank_trade",
+	"buy_dev_card",
+	"move_robber",
+])
+
+export type AutoTurnAction =
+	| { type: "roll_dice" }
+	| { type: "end_turn" }
+	| { type: "move_robber"; hexId: number }
+	| { type: "discard"; playerId: string; cards: ResourceHand }
+	| { type: "play_road_building"; playerId: string; edgeId: number; cardId: string }
 
 export function withRollTimer(state: GameState, now = Date.now()): GameState {
 	return {
 		...state,
 		turnRollDeadlineMs: now + DICE_ROLL_TIMER_MS,
 		turnActionDeadlineMs: null,
+		turnDiscardDeadlineMs: null,
+		turnActionFrozenRemainingMs: null,
 	}
 }
 
@@ -38,6 +75,8 @@ export function withActionTimer(state: GameState, now = Date.now()): GameState {
 		...state,
 		turnRollDeadlineMs: null,
 		turnActionDeadlineMs: now + TURN_ACTION_TIMER_MS,
+		turnDiscardDeadlineMs: null,
+		turnActionFrozenRemainingMs: null,
 	}
 }
 
@@ -46,12 +85,108 @@ export function clearTurnTimers(state: GameState): GameState {
 		...state,
 		turnRollDeadlineMs: null,
 		turnActionDeadlineMs: null,
+		turnDiscardDeadlineMs: null,
+		turnActionFrozenRemainingMs: null,
 	}
+}
+
+/** Freeze the action timer and start the shared discard countdown after a 7. */
+export function beginDiscardPhase(state: GameState, now = Date.now()): GameState {
+	if (state.pendingDiscard.length === 0) return state
+
+	const frozen =
+		state.turnActionFrozenRemainingMs ??
+		(state.turnActionDeadlineMs != null
+			? Math.max(0, state.turnActionDeadlineMs - now)
+			: TURN_ACTION_TIMER_MS)
+
+	return {
+		...state,
+		turnActionFrozenRemainingMs: frozen,
+		turnActionDeadlineMs: null,
+		turnDiscardDeadlineMs: now + DISCARD_TIMER_MS,
+	}
+}
+
+/** Restore the action timer once every required discard is complete. */
+export function resumeActionTimerAfterDiscard(state: GameState, now = Date.now()): GameState {
+	if (state.pendingDiscard.length > 0) return state
+	if (state.turnActionFrozenRemainingMs == null) {
+		return { ...state, turnDiscardDeadlineMs: null }
+	}
+
+	return {
+		...state,
+		turnActionDeadlineMs: now + state.turnActionFrozenRemainingMs,
+		turnActionFrozenRemainingMs: null,
+		turnDiscardDeadlineMs: null,
+	}
+}
+
+export function syncDiscardPhase(state: GameState, now = Date.now()): GameState {
+	if (state.pendingDiscard.length > 0) {
+		if (state.turnDiscardDeadlineMs == null) {
+			return beginDiscardPhase(state, now)
+		}
+		return state
+	}
+	return resumeActionTimerAfterDiscard(state, now)
+}
+
+function turnTimerBonusMs(action: GameAction, stateBefore: GameState): number | null {
+	if (action.type === "accept_trade") {
+		const offer = stateBefore.activeTradeOffers.find(o => o.id === action.offerId)
+		const current = getCurrentPlayer(stateBefore)
+		if (!offer || current?.userId !== offer.fromId) return null
+		return TURN_ACTION_BONUS_MS
+	}
+	if (DEV_CARD_PLAY_ACTIONS.has(action.type)) {
+		if (action.type === "play_road_building" && stateBefore.roadBuildingPending != null) {
+			return TURN_ACTION_BONUS_MS
+		}
+		return TURN_DEV_CARD_BONUS_MS
+	}
+	if (TURN_TIMER_EXTEND_ACTIONS.has(action.type)) {
+		return TURN_ACTION_BONUS_MS
+	}
+	return null
+}
+
+export function extendActionTimer(state: GameState, bonusMs: number): GameState {
+	if (state.phase !== "playing" || !state.hasRolled) return state
+
+	if (state.turnActionFrozenRemainingMs != null) {
+		return {
+			...state,
+			turnActionFrozenRemainingMs: state.turnActionFrozenRemainingMs + bonusMs,
+		}
+	}
+
+	if (state.turnActionDeadlineMs == null) return state
+	return {
+		...state,
+		turnActionDeadlineMs: state.turnActionDeadlineMs + bonusMs,
+	}
+}
+
+export function applyTurnTimerAfterAction(
+	stateAfter: GameState,
+	action: GameAction,
+	stateBefore: GameState,
+): GameState {
+	let next = stateAfter
+	const bonusMs = turnTimerBonusMs(action, stateBefore)
+	if (bonusMs != null) {
+		next = extendActionTimer(next, bonusMs)
+	}
+	return syncDiscardPhase(next)
 }
 
 export function getTurnTimerKind(state: GameState): TurnTimerKind | null {
 	if (state.phase !== "playing") return null
-	if (state.pendingDiscard.length > 0) return null
+	if (state.pendingDiscard.length > 0 && state.turnDiscardDeadlineMs != null) {
+		return "discard"
+	}
 	if (!state.hasRolled) return "roll"
 	if (state.turnActionDeadlineMs != null) return "action"
 	return null
@@ -61,7 +196,62 @@ export function getTurnTimerDeadline(state: GameState): number | null {
 	const kind = getTurnTimerKind(state)
 	if (!kind) return null
 	if (kind === "roll") return state.turnRollDeadlineMs
+	if (kind === "discard") return state.turnDiscardDeadlineMs
 	return state.turnActionDeadlineMs
+}
+
+export function autoTurnActionPlayerId(state: GameState, action: AutoTurnAction): string | null {
+	if (action.type === "discard" || action.type === "play_road_building") {
+		return action.playerId
+	}
+	return getCurrentPlayer(state)?.userId ?? null
+}
+
+/** Randomly discard half (rounded down) of a player's hand when required after a 7. */
+export function pickRandomDiscardCards(state: GameState, playerId: string): ResourceHand | null {
+	if (!state.pendingDiscard.includes(playerId)) return null
+	const ps = getPlayerState(state, playerId)
+	if (!ps) return null
+
+	const pool: Resource[] = []
+	for (const resource of RESOURCES) {
+		for (let i = 0; i < ps.hand[resource]; i++) pool.push(resource)
+	}
+	const required = Math.floor(pool.length / 2)
+	if (required <= 0) return emptyHand()
+
+	for (let i = pool.length - 1; i > 0; i--) {
+		const j = Math.floor(Math.random() * (i + 1))
+		const tmp = pool[i]!
+		pool[i] = pool[j]!
+		pool[j] = tmp
+	}
+
+	const cards = emptyHand()
+	for (const resource of pool.slice(0, required)) {
+		cards[resource] += 1
+	}
+	return cards
+}
+
+export function pickAutoRoadBuildingAction(state: GameState): AutoTurnAction | null {
+	const pending = state.roadBuildingPending
+	if (!pending) return null
+
+	const edges = listPlaceableRoadEdges(state, pending.userId)
+	if (edges.length === 0) return null
+
+	const cardId =
+		getPlayerState(state, pending.userId)?.devCards.find(
+			c => c.type === "road_building" && c.playable,
+		)?.id ?? "auto"
+
+	return {
+		type: "play_road_building",
+		playerId: pending.userId,
+		edgeId: edges[0]!,
+		cardId,
+	}
 }
 
 export function diceRollWeight(number: number | null): number {
@@ -119,20 +309,29 @@ export function canAutoEndTurn(state: GameState): boolean {
 	if (state.phase !== "playing" || !state.hasRolled) return false
 	if (state.pendingDiscard.length > 0) return false
 	if (state.pendingRobberMove) return false
+	if (state.roadBuildingPending != null) return false
 	return Boolean(getCurrentPlayer(state))
 }
 
-export function autoTurnAction(
-	state: GameState,
-): { type: "roll_dice" } | { type: "end_turn" } | { type: "move_robber"; hexId: number } | null {
+export function autoTurnAction(state: GameState): AutoTurnAction | null {
 	const current = getCurrentPlayer(state)
 	if (!current || state.phase !== "playing") return null
 
-	if (!state.hasRolled && state.pendingDiscard.length === 0) {
+	if (state.pendingDiscard.length > 0) {
+		const playerId = state.pendingDiscard[0]!
+		const cards = pickRandomDiscardCards(state, playerId)
+		if (!cards) return null
+		return { type: "discard", playerId, cards }
+	}
+
+	const roadAction = pickAutoRoadBuildingAction(state)
+	if (roadAction) return roadAction
+
+	if (!state.hasRolled) {
 		return { type: "roll_dice" }
 	}
 
-	if (state.pendingRobberMove && state.pendingDiscard.length === 0) {
+	if (state.pendingRobberMove) {
 		const hexId = pickAutoRobberHex(state)
 		if (hexId == null) return null
 		return { type: "move_robber", hexId }

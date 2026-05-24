@@ -14,7 +14,12 @@ import {
 import { productionForHex } from "@/game/rules/validators"
 import { applyAction, createInitialGameState } from "@/game/state/apply-action"
 import { redactActionLogForViewer } from "@/game/state/game-log"
-import { getCurrentPlayer, initPlayerStates, toPublicState } from "@/game/state/types"
+import {
+	getCurrentPlayer,
+	getPlayerState,
+	initPlayerStates,
+	toPublicState,
+} from "@/game/state/types"
 import {
 	INTERSECTION_COUNT,
 	INTERSECTION_EDGES,
@@ -847,6 +852,51 @@ describe("game log", () => {
 		const separators = ended.value.actionLog.filter(e => e.kind === "turn_separator")
 		expect(separators.length).toBeGreaterThan(0)
 	})
+
+	it("logs when the robber blocks a rolled hex", () => {
+		const board = generateBoard("standard_spiral", 42)
+		if (!Result.isOk(board)) throw board.error
+
+		let targetHexId = -1
+		let targetTotal: number | null = null
+		for (let h = 0; h < board.value.hexes.length; h++) {
+			const hex = board.value.hexes[h]!
+			if (hex.terrain === "desert" || hex.number === null) continue
+			targetHexId = h
+			targetTotal = hex.number
+			break
+		}
+		expect(targetHexId).toBeGreaterThanOrEqual(0)
+
+		let state = completeSetup(twoPlayerGame())
+		state = {
+			...state,
+			board: { ...state.board!, robberHexId: targetHexId },
+			hasRolled: false,
+			lastDice: null,
+		}
+
+		const current = getCurrentPlayer(state)!.userId
+		let rolled: GameState | null = null
+		for (let i = 0; i < 500; i++) {
+			const res = applyAction(
+				{ ...state, hasRolled: false, lastDice: null },
+				{ type: "roll_dice" },
+				current,
+			)
+			if (!Result.isOk(res)) continue
+			const total = res.value.lastDice![0] + res.value.lastDice![1]
+			if (total === targetTotal) {
+				rolled = res.value
+				break
+			}
+		}
+		expect(rolled).not.toBeNull()
+		expect(rolled!.actionLog).toContainEqual({
+			kind: "robber_blocked_production",
+			hexId: targetHexId,
+		})
+	})
 })
 
 describe("trading", () => {
@@ -1049,6 +1099,25 @@ describe("trading", () => {
 })
 
 describe("dev card play", () => {
+	function otherRobberHex(state: GameState): number {
+		return state.board!.robberHexId === 0 ? 1 : 0
+	}
+
+	function activateAndMoveKnight(
+		state: GameState,
+		cardId: string,
+		playerId: string,
+		hexId?: number,
+	) {
+		const activated = applyAction(state, { type: "activate_knight", cardId }, playerId)
+		if (Result.isError(activated)) return activated
+		return applyAction(
+			activated.value,
+			{ type: "move_robber", hexId: hexId ?? otherRobberHex(activated.value) },
+			playerId,
+		)
+	}
+
 	function playingWithCard(
 		state: GameState,
 		card: { id: string; type: "knight" | "road_building" | "year_of_plenty" | "monopoly" },
@@ -1075,18 +1144,39 @@ describe("dev card play", () => {
 			type: "knight",
 		})
 		const current = getCurrentPlayer(state)!.userId
-		const newHex = state.board!.robberHexId === 0 ? 1 : 0
-		const result = applyAction(state, { type: "play_knight", cardId: "k1", hexId: newHex }, current)
+		const result = applyAction(state, { type: "activate_knight", cardId: "k1" }, current)
 		expect(Result.isOk(result)).toBe(true)
 		if (!Result.isOk(result)) return
 		expect(result.value.hasRolled).toBe(false)
 		expect(result.value.devCardPlayedThisTurn).toBe(true)
+		expect(result.value.pendingRobberMove).toBe(true)
 		expect(getCurrentPlayer(result.value)?.devCards).toHaveLength(0)
+		expect(getPlayerState(result.value, current)?.knightsPlayed).toBe(1)
 		expect(result.value.actionLog).toContainEqual({
 			kind: "activated_dev_card",
 			userId: current,
 			cardType: "knight",
 		})
+	})
+
+	it("awards largest army on knight activation before the robber is moved", () => {
+		let state = playingWithCard(completeSetup(twoPlayerGame()), {
+			id: "k1",
+			type: "knight",
+		})
+		const current = getCurrentPlayer(state)!.userId
+		state = {
+			...state,
+			playerStates: state.playerStates.map(p =>
+				p.userId === current ? { ...p, knightsPlayed: 2 } : p,
+			),
+		}
+		const result = applyAction(state, { type: "activate_knight", cardId: "k1" }, current)
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) return
+		expect(result.value.largestArmyPlayerId).toBe(current)
+		expect(result.value.pendingRobberMove).toBe(true)
+		expect(getPlayerState(result.value, current)?.knightsPlayed).toBe(3)
 	})
 
 	it("rejects a second dev card in the same turn", () => {
@@ -1095,8 +1185,8 @@ describe("dev card play", () => {
 			type: "knight",
 		})
 		const current = getCurrentPlayer(state)!.userId
-		const newHex = state.board!.robberHexId === 0 ? 1 : 0
-		const first = applyAction(state, { type: "play_knight", cardId: "k1", hexId: newHex }, current)
+		const newHex = otherRobberHex(state)
+		const first = activateAndMoveKnight(state, "k1", current, newHex)
 		expect(Result.isOk(first)).toBe(true)
 		if (!Result.isOk(first)) return
 		state = {
@@ -1110,11 +1200,7 @@ describe("dev card play", () => {
 					: p,
 			),
 		}
-		const second = applyAction(
-			state,
-			{ type: "play_knight", cardId: "k2", hexId: newHex === 0 ? 1 : 0 },
-			current,
-		)
+		const second = activateAndMoveKnight(state, "k2", current, newHex === 0 ? 1 : 0)
 		expect(Result.isError(second)).toBe(true)
 	})
 
@@ -1140,8 +1226,7 @@ describe("dev card play", () => {
 		})
 		state = { ...state, pendingRobberMove: true, hasRolled: true, lastDice: [3, 4] }
 		const current = getCurrentPlayer(state)!.userId
-		const newHex = state.board!.robberHexId === 0 ? 1 : 0
-		const result = applyAction(state, { type: "play_knight", cardId: "k1", hexId: newHex }, current)
+		const result = activateAndMoveKnight(state, "k1", current)
 		expect(Result.isOk(result)).toBe(true)
 		if (!Result.isOk(result)) return
 		expect(result.value.pendingRobberMove).toBe(false)
@@ -1224,12 +1309,7 @@ describe("dev card play", () => {
 			type: "knight",
 		})
 		const current = getCurrentPlayer(state)!.userId
-		const newHex = state.board!.robberHexId === 0 ? 1 : 0
-		const result = applyAction(
-			state,
-			{ type: "play_knight", cardId: "missing", hexId: newHex },
-			current,
-		)
+		const result = applyAction(state, { type: "activate_knight", cardId: "missing" }, current)
 		expect(Result.isError(result)).toBe(true)
 	})
 })

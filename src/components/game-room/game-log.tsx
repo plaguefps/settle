@@ -172,6 +172,10 @@ function LogEntryContent({
 			)
 		case "insufficient_stock":
 			return <>Insufficient stock to distribute resources</>
+		case "robber_blocked_production":
+			return (
+				<>{formatHexLabel(state, entry.hexId)} is blocked by the Robber. No resources produced.</>
+			)
 		case "got_resources":
 			return (
 				<>

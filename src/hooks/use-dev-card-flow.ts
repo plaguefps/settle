@@ -5,7 +5,6 @@ import { useCallback, useState } from "react"
 export type DevCardFlow =
 	| { step: "idle" }
 	| { step: "confirm"; cardId: string; cardType: DevCardType }
-	| { step: "knight"; cardId: string }
 	| { step: "road_building"; cardId: string }
 	| { step: "monopoly"; cardId: string; resources: Resource[] }
 	| { step: "year_of_plenty"; cardId: string; resources: Resource[] }
@@ -45,8 +44,6 @@ export function useDevCardFlow() {
 			if (current.step !== "confirm") return current
 			const { cardId, cardType } = current
 			switch (cardType) {
-				case "knight":
-					return { step: "knight", cardId }
 				case "road_building":
 					return { step: "road_building", cardId }
 				case "monopoly":

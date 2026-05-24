@@ -50,7 +50,7 @@ export function getTurnPromptText(props: TurnPromptProps): string {
 	if (buildMode === "road") return "Place Road"
 	if (buildMode === "settlement") return "Place Settlement"
 	if (buildMode === "city") return "Upgrade to City"
-	if (!hasRolled) return "Roll Dice"
+	if (!hasRolled) return "Click the dice to roll"
 	return "Your turn"
 }
 

@@ -100,7 +100,13 @@ export type GameState = {
 	turnRollDeadlineMs: number | null
 	/** Unix ms when the active turn auto-ends; set when dice are rolled. */
 	turnActionDeadlineMs: number | null
+	/** Unix ms for all players to discard after a 7; action timer is frozen meanwhile. */
+	turnDiscardDeadlineMs: number | null
+	/** Action-phase time left (ms) saved while the discard timer runs. */
+	turnActionFrozenRemainingMs: number | null
 }
+
+export type TurnTimerKind = "roll" | "action" | "discard"
 
 export const PLAYER_COLORS = ["#e74c3c", "#3498db", "#2ecc71", "#f39c12"]
 
@@ -153,6 +159,8 @@ export function createInitialGameState(
 		actionLog: [],
 		turnRollDeadlineMs: null,
 		turnActionDeadlineMs: null,
+		turnDiscardDeadlineMs: null,
+		turnActionFrozenRemainingMs: null,
 	}
 }
 
@@ -240,10 +248,12 @@ export function toPublicState(state: GameState, viewerUserId?: string | null): G
 		devCardsRemaining: state.devDeck.length,
 		actionLog: redactActionLogForViewer(state.actionLog, viewerUserId),
 		turnDeadlineMs:
-			state.phase === "playing" && state.pendingDiscard.length === 0
-				? state.hasRolled
-					? state.turnActionDeadlineMs
-					: state.turnRollDeadlineMs
+			state.phase === "playing"
+				? state.pendingDiscard.length > 0 && state.turnDiscardDeadlineMs != null
+					? state.turnDiscardDeadlineMs
+					: state.hasRolled
+						? state.turnActionDeadlineMs
+						: state.turnRollDeadlineMs
 				: null,
 	}
 }

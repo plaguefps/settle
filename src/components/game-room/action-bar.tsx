@@ -1,14 +1,7 @@
 import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
 import type { Piece, Resource, ResourceHand } from "@/game/types"
-import { Hourglass } from "lucide-react"
-import {
-	CityIcon,
-	DevCardIcon,
-	DiceIcon,
-	RoadIcon,
-	SettlementIcon,
-	TradeIcon,
-} from "@/components/game/icons"
+import { SkipForward } from "lucide-react"
+import { CityIcon, DevCardIcon, RoadIcon, SettlementIcon, TradeIcon } from "@/components/game/icons"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
@@ -143,9 +136,9 @@ export function ActionBar({
 		onBuildModeChange(buildMode === mode ? null : mode)
 	}
 
-	const turnActionLabel = canRoll ? "Roll dice" : "End turn"
-	const turnActionHandler = canRoll ? onRollDice : onEndTurn
-	const turnActionEnabled = canRoll || canEndTurn
+	const turnActionLabel = "End turn"
+	const turnActionHandler = onEndTurn
+	const turnActionEnabled = canEndTurn
 
 	return (
 		<div className="flex shrink-0 items-end gap-3 border-t border-white/10 px-4 py-3">
@@ -188,7 +181,12 @@ export function ActionBar({
 			<div className="flex shrink-0 flex-col items-end gap-2">
 				<div className="flex items-center gap-2">
 					<TurnTimerDisplay turnDeadlineMs={publicState.turnDeadlineMs} isMyTurn={isMyTurn} />
-					<DiceDisplay lastDice={publicState.lastDice} bobbing={canRoll} />
+					<DiceDisplay
+						lastDice={publicState.lastDice}
+						bobbing={canRoll}
+						canRoll={canRoll}
+						onRollDice={onRollDice}
+					/>
 				</div>
 
 				<div className="flex items-center gap-2">
@@ -249,11 +247,7 @@ export function ActionBar({
 						onClick={turnActionHandler}
 						disabled={!turnActionEnabled || devCardFlowActive}
 					>
-						{canRoll ? (
-							<DiceIcon size={22} className="text-primary-foreground" />
-						) : (
-							<Hourglass className="size-5" />
-						)}
+						<SkipForward className="size-5" />
 					</ActionButton>
 				</div>
 			</div>

@@ -38,7 +38,13 @@ import {
 	type TradeOffer,
 } from "../state/types"
 import { INTERSECTION_HEXES } from "../topology/hexes"
-import { clearTurnTimers, withActionTimer, withRollTimer } from "../turn-timer"
+import {
+	applyTurnTimerAfterAction,
+	beginDiscardPhase,
+	clearTurnTimers,
+	withActionTimer,
+	withRollTimer,
+} from "../turn-timer"
 import {
 	addResources,
 	BUILD_COSTS,
@@ -95,6 +101,20 @@ export function applyAction(
 	action: GameAction,
 	playerId: string,
 ): Result<GameState, AppError> {
+	const stateBefore = state
+	const result = applyActionInner(state, action, playerId)
+	if (Result.isError(result)) return result
+	if (result.value.phase !== "playing") return result
+	const timerActions = new Set<GameAction["type"]>(["heartbeat", "reconnect", "invite_friend"])
+	if (timerActions.has(action.type)) return result
+	return Result.ok(applyTurnTimerAfterAction(result.value, action, stateBefore))
+}
+
+function applyActionInner(
+	state: GameState,
+	action: GameAction,
+	playerId: string,
+): Result<GameState, AppError> {
 	switch (action.type) {
 		case "toggle_ready":
 			return handleToggleReady(state, playerId)
@@ -122,8 +142,8 @@ export function applyAction(
 			return handleBuildCity(state, playerId, action.intersectionId)
 		case "buy_dev_card":
 			return handleBuyDevCard(state, playerId)
-		case "play_knight":
-			return handlePlayKnight(state, playerId, action.cardId, action.hexId, action.stealFrom)
+		case "activate_knight":
+			return handleActivateKnight(state, playerId, action.cardId)
 		case "play_road_building":
 			return handlePlayRoadBuilding(state, playerId, action.cardId, action.edgeId)
 		case "play_year_of_plenty":
@@ -603,11 +623,23 @@ function handleRollDice(
 			if (count > 7) toDiscard.push(p.userId)
 		}
 		next = { ...next, pendingDiscard: toDiscard, pendingRobberMove: true }
-		return Result.ok(withActionTimer(next))
+		next = withActionTimer(next)
+		if (toDiscard.length > 0) {
+			next = beginDiscardPhase(next)
+		}
+		return Result.ok(next)
 	}
 
-	const { state: afterProd, grants, hadShortfall } = applyDiceProduction(next, total)
+	const {
+		state: afterProd,
+		grants,
+		hadShortfall,
+		robberBlockedHexIds,
+	} = applyDiceProduction(next, total)
 	next = afterProd
+	for (const hexId of robberBlockedHexIds) {
+		next = appendLog(next, { kind: "robber_blocked_production", hexId })
+	}
 	if (hadShortfall) {
 		next = appendLog(next, { kind: "insufficient_stock" })
 	}
@@ -906,42 +938,31 @@ function handleBuyDevCard(
 	return Result.ok(next)
 }
 
-function handlePlayKnight(
+function handleActivateKnight(
 	state: GameState,
 	playerId: string,
 	cardId: string,
-	hexId: number,
-	stealFrom?: string,
 ): Result<GameState, AppError> {
 	return playDevCard(state, playerId, cardId, "knight", s => {
 		if (!s.board)
 			return Result.err(
-				new InvalidActionError({ action: "play_knight", reason: "No board", phase: s.phase }),
+				new InvalidActionError({ action: "activate_knight", reason: "No board", phase: s.phase }),
 			)
-		if (hexId === s.board.robberHexId) {
-			return Result.err(
-				new InvalidActionError({
-					action: "play_knight",
-					reason: "Must move robber",
-					phase: s.phase,
-				}),
-			)
-		}
 		let next = appendLog(s, {
 			kind: "activated_dev_card",
 			userId: playerId,
 			cardType: "knight",
 		})
-		next = finalizeRobberMove(next, playerId, hexId, stealFrom)
 		next = {
 			...next,
-			pendingRobberMove: false,
+			pendingRobberMove: true,
+			devCardPlayedThisTurn: true,
 			playerStates: next.playerStates.map(p =>
 				p.userId === playerId ? { ...p, knightsPlayed: p.knightsPlayed + 1 } : p,
 			),
-			devCardPlayedThisTurn: true,
 		}
 		next = updateBonuses(next)
+		next = checkWinner(next)
 		return Result.ok(next)
 	})
 }
@@ -1615,7 +1636,8 @@ function playDevCard(
 	expectedType: DevCardType,
 	play: (state: GameState) => Result<GameState, AppError>,
 ): Result<GameState, AppError> {
-	const action = `play_${expectedType}` as const
+	const action =
+		expectedType === "knight" ? ("activate_knight" as const) : (`play_${expectedType}` as const)
 	if (state.phase !== "playing") {
 		return Result.err(new WrongPhaseError({ expected: "playing", actual: state.phase }))
 	}

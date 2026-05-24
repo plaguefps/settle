@@ -139,12 +139,7 @@ export const gameActionSchema = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("build_settlement"), intersectionId: z.number() }),
 	z.object({ type: z.literal("build_city"), intersectionId: z.number() }),
 	z.object({ type: z.literal("buy_dev_card") }),
-	z.object({
-		type: z.literal("play_knight"),
-		cardId: z.string(),
-		hexId: z.number(),
-		stealFrom: z.string().optional(),
-	}),
+	z.object({ type: z.literal("activate_knight"), cardId: z.string() }),
 	z.object({
 		type: z.literal("play_road_building"),
 		cardId: z.string(),
@@ -248,6 +243,10 @@ export const gameLogEntrySchema = z.discriminatedUnion("kind", [
 		resources: z.record(z.enum(RESOURCES), z.number()),
 	}),
 	z.object({ kind: z.literal("insufficient_stock") }),
+	z.object({
+		kind: z.literal("robber_blocked_production"),
+		hexId: z.number(),
+	}),
 	z.object({
 		kind: z.literal("discarded"),
 		userId: z.string(),

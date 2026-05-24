@@ -121,15 +121,31 @@ describe("turn timer helpers", () => {
 			hasRolled: true,
 			pendingDiscard: ["p2"],
 			playerStates: minimalPlayingState().playerStates.map(p =>
-				p.userId === "p2"
-					? { ...p, hand: { lumber: 6, brick: 1, wool: 1, grain: 0, ore: 0 } }
-					: p,
+				p.userId === "p2" ? { ...p, hand: { lumber: 6, brick: 1, wool: 1, grain: 0, ore: 0 } } : p,
 			),
 		}
 		expect(pickAutoDiscardCards(state, "p2")).toEqual({
 			lumber: 4,
-			brick: 1,
-			wool: 1,
+			brick: 0,
+			wool: 0,
+			grain: 0,
+			ore: 0,
+		})
+	})
+
+	it("alternates equal stacks in RESOURCES order after trimming the largest", () => {
+		const state = {
+			...minimalPlayingState(),
+			hasRolled: true,
+			pendingDiscard: ["p2"],
+			playerStates: minimalPlayingState().playerStates.map(p =>
+				p.userId === "p2" ? { ...p, hand: { lumber: 4, brick: 4, wool: 0, grain: 0, ore: 0 } } : p,
+			),
+		}
+		expect(pickAutoDiscardCards(state, "p2")).toEqual({
+			lumber: 2,
+			brick: 2,
+			wool: 0,
 			grain: 0,
 			ore: 0,
 		})

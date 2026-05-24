@@ -255,6 +255,12 @@ function LogEntryContent({
 					<ResourceList resources={entry.gave} /> for <ResourceList resources={entry.took} />
 				</>
 			)
+		case "player_disconnected":
+			return (
+				<>
+					<PlayerName state={state} userId={entry.userId} /> disconnected
+				</>
+			)
 	}
 }
 
@@ -290,7 +296,7 @@ export function GameLog({ state }: GameLogProps) {
 		if (viewport) viewport.scrollTop = viewport.scrollHeight
 	}, [entries.length])
 
-	if (state.phase === "lobby" || entries.length === 0) {
+	if (entries.length === 0) {
 		return null
 	}
 

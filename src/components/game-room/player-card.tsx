@@ -20,6 +20,7 @@ type PlayerCardProps = {
 	hasLongestRoad: boolean
 	hasLargestArmy: boolean
 	isActive?: boolean
+	disconnected?: boolean
 	compact?: boolean
 }
 
@@ -35,6 +36,7 @@ export function PlayerCard({
 	hasLongestRoad,
 	hasLargestArmy,
 	isActive = false,
+	disconnected = false,
 	compact = false,
 }: PlayerCardProps) {
 	const initial = displayName.charAt(0).toUpperCase()
@@ -71,11 +73,20 @@ export function PlayerCard({
 	}
 
 	return (
-		<Card className={cn("bg-card/95 shadow-sm", isActive && "border-primary ring-2 ring-primary")}>
+		<Card
+			className={cn(
+				"bg-card/95 shadow-sm",
+				isActive && "border-primary ring-2 ring-primary",
+				disconnected && "opacity-60",
+			)}
+		>
 			<CardContent className="flex items-center gap-3 p-3">
 				<div className="relative shrink-0">
 					<div
-						className="flex size-10 items-center justify-center rounded-full font-bold text-white"
+						className={cn(
+							"flex size-10 items-center justify-center rounded-full font-bold text-white",
+							disconnected && "grayscale",
+						)}
 						style={{ backgroundColor: color }}
 					>
 						{initial}
@@ -85,9 +96,16 @@ export function PlayerCard({
 					</Badge>
 				</div>
 				<div className="min-w-0 flex-1">
-					<p className="truncate text-sm font-semibold" style={{ color }}>
-						{displayName}
-					</p>
+					<div className="flex items-center gap-2">
+						<p className="truncate text-sm font-semibold" style={{ color }}>
+							{displayName}
+						</p>
+						{disconnected && (
+							<Badge variant="outline" className="shrink-0 text-[10px] text-muted-foreground">
+								Disconnected
+							</Badge>
+						)}
+					</div>
 					<div className="mt-1 flex items-center gap-2">
 						<div
 							className="flex items-center gap-1 text-xs text-muted-foreground"

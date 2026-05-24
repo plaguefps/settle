@@ -334,6 +334,7 @@ function RoomPage() {
 				<>
 					<PlayerList
 						players={publicState.players}
+						disconnectedUserIds={publicState.disconnectedUserIds}
 						userId={userId}
 						isHost={isHost}
 						phase={phase}

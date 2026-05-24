@@ -4,6 +4,15 @@ export type Resource = (typeof RESOURCES)[number]
 export const TERRAINS = ["forest", "hills", "pasture", "fields", "mountains", "desert"] as const
 export type Terrain = (typeof TERRAINS)[number]
 
+/** Standard Catan island terrain counts (19 hexes including one desert). */
+export const STANDARD_TERRAIN_COUNTS: Record<Exclude<Terrain, "desert">, number> = {
+	forest: 4,
+	hills: 3,
+	pasture: 4,
+	fields: 4,
+	mountains: 3,
+}
+
 export const TERRAIN_TO_RESOURCE: Record<Exclude<Terrain, "desert">, Resource> = {
 	forest: "lumber",
 	hills: "brick",

@@ -1,5 +1,4 @@
 import type { BoardSnapshot } from "../protocol/messages"
-import type { BoardMode, Resource, Terrain } from "../types"
 import { Result } from "better-result"
 import { BoardGenerationError } from "@/errors/game"
 import {
@@ -9,15 +8,35 @@ import {
 	SPIRAL_HEX_ORDER,
 	STANDARD_NUMBER_SEQUENCE,
 } from "../topology/hexes"
+import {
+	STANDARD_TERRAIN_COUNTS,
+	TERRAINS,
+	type BoardMode,
+	type Resource,
+	type Terrain,
+} from "../types"
 
-const TERRAIN_POOL: Terrain[] = [
-	...Array<Terrain>(4).fill("forest"),
-	...Array<Terrain>(4).fill("pasture"),
-	...Array<Terrain>(4).fill("fields"),
-	...Array<Terrain>(3).fill("hills"),
-	...Array<Terrain>(3).fill("mountains"),
-	"desert",
-]
+function buildTerrainPool(): Terrain[] {
+	const pool: Terrain[] = []
+	for (const terrain of TERRAINS) {
+		if (terrain === "desert") continue
+		const count = STANDARD_TERRAIN_COUNTS[terrain]
+		for (let i = 0; i < count; i++) pool.push(terrain)
+	}
+	pool.push("desert")
+	return pool
+}
+
+const TERRAIN_POOL = buildTerrainPool()
+
+export function validateTerrainCounts(terrains: readonly Terrain[]): boolean {
+	if (terrains.length !== HEX_COUNT) return false
+	for (const terrain of TERRAINS) {
+		const expected = terrain === "desert" ? 1 : STANDARD_TERRAIN_COUNTS[terrain]
+		if (terrains.filter(t => t === terrain).length !== expected) return false
+	}
+	return true
+}
 
 const PORT_RESOURCES: Resource[] = ["lumber", "brick", "wool", "grain", "ore"]
 
@@ -76,6 +95,11 @@ export function generateBoard(
 ): Result<BoardSnapshot, BoardGenerationError> {
 	const rng = mulberry32(seed)
 	const terrains = shuffle(TERRAIN_POOL, rng)
+	if (!validateTerrainCounts(terrains)) {
+		return Result.err(
+			new BoardGenerationError({ reason: "Generated board has invalid terrain distribution" }),
+		)
+	}
 	const desertHexId = terrains.indexOf("desert")
 
 	const numbers =

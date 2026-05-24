@@ -19,11 +19,9 @@ import {
 function buildTerrainPool(): Terrain[] {
 	const pool: Terrain[] = []
 	for (const terrain of TERRAINS) {
-		if (terrain === "desert") continue
 		const count = STANDARD_TERRAIN_COUNTS[terrain]
 		for (let i = 0; i < count; i++) pool.push(terrain)
 	}
-	pool.push("desert")
 	return pool
 }
 
@@ -32,8 +30,9 @@ const TERRAIN_POOL = buildTerrainPool()
 export function validateTerrainCounts(terrains: readonly Terrain[]): boolean {
 	if (terrains.length !== HEX_COUNT) return false
 	for (const terrain of TERRAINS) {
-		const expected = terrain === "desert" ? 1 : STANDARD_TERRAIN_COUNTS[terrain]
-		if (terrains.filter(t => t === terrain).length !== expected) return false
+		if (terrains.filter(t => t === terrain).length !== STANDARD_TERRAIN_COUNTS[terrain]) {
+			return false
+		}
 	}
 	return true
 }

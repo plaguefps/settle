@@ -24,7 +24,7 @@ function expectStandardTerrainCounts(terrains: Terrain[]) {
 	expect(terrains.filter(t => t === "pasture")).toHaveLength(STANDARD_TERRAIN_COUNTS.pasture)
 	expect(terrains.filter(t => t === "fields")).toHaveLength(STANDARD_TERRAIN_COUNTS.fields)
 	expect(terrains.filter(t => t === "mountains")).toHaveLength(STANDARD_TERRAIN_COUNTS.mountains)
-	expect(terrains.filter(t => t === "desert")).toHaveLength(1)
+	expect(terrains.filter(t => t === "desert")).toHaveLength(STANDARD_TERRAIN_COUNTS.desert)
 	expect(validateTerrainCounts(terrains)).toBe(true)
 }
 
@@ -36,6 +36,7 @@ describe("generateBoard", () => {
 			pasture: 4,
 			fields: 4,
 			mountains: 3,
+			desert: 1,
 		})
 	})
 

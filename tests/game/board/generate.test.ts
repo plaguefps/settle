@@ -1,6 +1,6 @@
 import { Result } from "better-result"
 import { describe, expect, it } from "vitest"
-import { generateBoard, validateNumbers } from "@/game/board/generate"
+import { generateBoard, validateNumbers, validateTerrainCounts } from "@/game/board/generate"
 import {
 	COASTAL_INTERSECTIONS,
 	WATER_TIP_INTERSECTIONS,
@@ -16,8 +16,30 @@ import {
 	INTERSECTION_POSITIONS,
 	PORT_SLOTS,
 } from "@/game/topology/hexes"
+import { STANDARD_TERRAIN_COUNTS, type Terrain } from "@/game/types"
+
+function expectStandardTerrainCounts(terrains: Terrain[]) {
+	expect(terrains.filter(t => t === "forest")).toHaveLength(STANDARD_TERRAIN_COUNTS.forest)
+	expect(terrains.filter(t => t === "hills")).toHaveLength(STANDARD_TERRAIN_COUNTS.hills)
+	expect(terrains.filter(t => t === "pasture")).toHaveLength(STANDARD_TERRAIN_COUNTS.pasture)
+	expect(terrains.filter(t => t === "fields")).toHaveLength(STANDARD_TERRAIN_COUNTS.fields)
+	expect(terrains.filter(t => t === "mountains")).toHaveLength(STANDARD_TERRAIN_COUNTS.mountains)
+	expect(terrains.filter(t => t === "desert")).toHaveLength(STANDARD_TERRAIN_COUNTS.desert)
+	expect(validateTerrainCounts(terrains)).toBe(true)
+}
 
 describe("generateBoard", () => {
+	it("uses the standard Catan terrain distribution", () => {
+		expect(STANDARD_TERRAIN_COUNTS).toEqual({
+			forest: 4,
+			hills: 3,
+			pasture: 4,
+			fields: 4,
+			mountains: 3,
+			desert: 1,
+		})
+	})
+
 	it("generates a valid standard board", () => {
 		const result = generateBoard("standard_spiral", 42)
 		expect(Result.isOk(result)).toBe(true)
@@ -28,12 +50,7 @@ describe("generateBoard", () => {
 		expect(board.ports).toHaveLength(9)
 
 		const terrains = board.hexes.map(h => h.terrain)
-		expect(terrains.filter(t => t === "forest")).toHaveLength(4)
-		expect(terrains.filter(t => t === "pasture")).toHaveLength(4)
-		expect(terrains.filter(t => t === "fields")).toHaveLength(4)
-		expect(terrains.filter(t => t === "hills")).toHaveLength(3)
-		expect(terrains.filter(t => t === "mountains")).toHaveLength(3)
-		expect(terrains.filter(t => t === "desert")).toHaveLength(1)
+		expectStandardTerrainCounts(terrains)
 
 		const numbers = board.hexes.map(h => h.number)
 		expect(numbers.filter(n => n === null)).toHaveLength(1)
@@ -57,9 +74,13 @@ describe("generateBoard", () => {
 		expect(genericPorts).toHaveLength(4)
 	})
 
-	it("generates random boards", () => {
-		const result = generateBoard("random", 12345)
-		expect(Result.isOk(result)).toBe(true)
+	it("generates random boards with standard terrain counts", () => {
+		for (const seed of [1, 42, 12345, 999_999]) {
+			const result = generateBoard("random", seed)
+			expect(Result.isOk(result)).toBe(true)
+			if (!Result.isOk(result)) continue
+			expectStandardTerrainCounts(result.value.hexes.map(h => h.terrain))
+		}
 	})
 })
 

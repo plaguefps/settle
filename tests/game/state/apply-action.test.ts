@@ -852,6 +852,51 @@ describe("game log", () => {
 		const separators = ended.value.actionLog.filter(e => e.kind === "turn_separator")
 		expect(separators.length).toBeGreaterThan(0)
 	})
+
+	it("logs when the robber blocks a rolled hex", () => {
+		const board = generateBoard("standard_spiral", 42)
+		if (!Result.isOk(board)) throw board.error
+
+		let targetHexId = -1
+		let targetTotal: number | null = null
+		for (let h = 0; h < board.value.hexes.length; h++) {
+			const hex = board.value.hexes[h]!
+			if (hex.terrain === "desert" || hex.number === null) continue
+			targetHexId = h
+			targetTotal = hex.number
+			break
+		}
+		expect(targetHexId).toBeGreaterThanOrEqual(0)
+
+		let state = completeSetup(twoPlayerGame())
+		state = {
+			...state,
+			board: { ...state.board!, robberHexId: targetHexId },
+			hasRolled: false,
+			lastDice: null,
+		}
+
+		const current = getCurrentPlayer(state)!.userId
+		let rolled: GameState | null = null
+		for (let i = 0; i < 500; i++) {
+			const res = applyAction(
+				{ ...state, hasRolled: false, lastDice: null },
+				{ type: "roll_dice" },
+				current,
+			)
+			if (!Result.isOk(res)) continue
+			const total = res.value.lastDice![0] + res.value.lastDice![1]
+			if (total === targetTotal) {
+				rolled = res.value
+				break
+			}
+		}
+		expect(rolled).not.toBeNull()
+		expect(rolled!.actionLog).toContainEqual({
+			kind: "robber_blocked_production",
+			hexId: targetHexId,
+		})
+	})
 })
 
 describe("trading", () => {

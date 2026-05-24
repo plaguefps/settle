@@ -83,20 +83,25 @@ export function applyDiceProduction(
 	state: GameState
 	grants: Map<string, Partial<ResourceHand>>
 	hadShortfall: boolean
+	robberBlockedHexIds: number[]
 } {
 	const grants = new Map<string, Partial<ResourceHand>>()
 	if (!state.board) {
-		return { state, grants, hadShortfall: false }
+		return { state, grants, hadShortfall: false, robberBlockedHexIds: [] }
 	}
 
 	let bankStock = { ...state.bankStock }
 	let hadShortfall = false
+	const robberBlockedHexIds: number[] = []
 	const priorityIds = playerPriorityUserIds(state)
 
 	for (let hexId = 0; hexId < state.board.hexes.length; hexId++) {
-		if (hexId === state.board.robberHexId) continue
 		const hex = state.board.hexes[hexId]
 		if (hex?.number !== diceTotal) continue
+		if (hexId === state.board.robberHexId) {
+			robberBlockedHexIds.push(hexId)
+			continue
+		}
 		const resource = productionForHex(hex.terrain)
 		if (!resource) continue
 
@@ -120,7 +125,7 @@ export function applyDiceProduction(
 	}
 
 	if (grants.size === 0) {
-		return { state: { ...state, bankStock }, grants, hadShortfall }
+		return { state: { ...state, bankStock }, grants, hadShortfall, robberBlockedHexIds }
 	}
 
 	const playerStates = state.playerStates.map(p => {
@@ -133,6 +138,7 @@ export function applyDiceProduction(
 		state: { ...state, bankStock, playerStates },
 		grants,
 		hadShortfall,
+		robberBlockedHexIds,
 	}
 }
 

@@ -10,6 +10,7 @@ import {
 	getPlayersOnHex,
 	intersectionsForHex,
 	listPlaceableRoadEdges,
+	listPlaceableSettlementIntersections,
 } from "@/game/rules/validators"
 import { productionForHex } from "@/game/rules/validators"
 import { applyAction, createInitialGameState } from "@/game/state/apply-action"
@@ -1311,5 +1312,124 @@ describe("dev card play", () => {
 		const current = getCurrentPlayer(state)!.userId
 		const result = applyAction(state, { type: "activate_knight", cardId: "missing" }, current)
 		expect(Result.isError(result)).toBe(true)
+	})
+})
+
+describe("victory threshold", () => {
+	function nearWinPlaying(
+		extraSettlementVp: number,
+		opts?: { hiddenVp?: number; vpTarget?: number },
+	): { state: GameState; currentId: string } {
+		const hiddenVp = opts?.hiddenVp ?? 0
+		const vpTarget = opts?.vpTarget ?? 10
+		let state = completeSetup(twoPlayerGame())
+		const current = getCurrentPlayer(state)!
+		const extraBuildings = Array.from({ length: extraSettlementVp }, (_, i) => ({
+			intersectionId: 50 + i,
+			playerId: current.userId,
+			kind: "settlement" as const,
+		}))
+		state = {
+			...state,
+			hasRolled: true,
+			settings: { ...state.settings, victoryPoints: vpTarget },
+			buildings: [...state.buildings, ...extraBuildings],
+			playerStates: state.playerStates.map(p =>
+				p.userId === current.userId ? { ...p, victoryPointCards: hiddenVp } : p,
+			),
+		}
+		return { state, currentId: current.userId }
+	}
+
+	it("does not finish the game until the VP threshold is reached", () => {
+		const { state, currentId } = nearWinPlaying(8)
+		const withHand: GameState = {
+			...state,
+			playerStates: state.playerStates.map(p =>
+				p.userId === currentId
+					? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.settlement) }
+					: p,
+			),
+		}
+		const spot = listPlaceableSettlementIntersections(withHand, currentId, false)[0]
+		expect(spot).toBeDefined()
+
+		const result = applyAction(
+			withHand,
+			{ type: "build_settlement", intersectionId: spot! },
+			currentId,
+		)
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) return
+		expect(result.value.phase).toBe("playing")
+		expect(result.value.winnerId).toBeNull()
+	})
+
+	it("auto-ends the turn and finishes when reaching the VP threshold", () => {
+		const { state, currentId } = nearWinPlaying(9)
+		const withHand: GameState = {
+			...state,
+			playerStates: state.playerStates.map(p =>
+				p.userId === currentId
+					? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.settlement) }
+					: p,
+			),
+		}
+		const spot = listPlaceableSettlementIntersections(withHand, currentId, false)[0]
+		expect(spot).toBeDefined()
+
+		const result = applyAction(
+			withHand,
+			{ type: "build_settlement", intersectionId: spot! },
+			currentId,
+		)
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) return
+		expect(result.value.phase).toBe("finished")
+		expect(result.value.winnerId).toBe(currentId)
+	})
+
+	it("auto-finishes when a purchased dev card reaches the VP threshold", () => {
+		const { state, currentId } = nearWinPlaying(9)
+		const withHand: GameState = {
+			...state,
+			devDeck: ["victory_point", ...state.devDeck],
+			playerStates: state.playerStates.map(p =>
+				p.userId === currentId
+					? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.devCard) }
+					: p,
+			),
+		}
+
+		const result = applyAction(withHand, { type: "buy_dev_card" }, currentId)
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) return
+		expect(result.value.phase).toBe("finished")
+		expect(result.value.winnerId).toBe(currentId)
+	})
+
+	it("declares a winner at turn boundary when another player already has enough VP", () => {
+		let state = completeSetup(twoPlayerGame())
+		const current = getCurrentPlayer(state)!
+		const other = state.players.find(p => p.userId !== current.userId)!
+		state = {
+			...state,
+			hasRolled: true,
+			settings: { ...state.settings, victoryPoints: 10 },
+			buildings: [
+				...state.buildings,
+				...Array.from({ length: 10 }, (_, i) => ({
+					intersectionId: 60 + i,
+					playerId: other.userId,
+					kind: "settlement" as const,
+				})),
+			],
+		}
+
+		const result = applyAction(state, { type: "end_turn" }, current.userId)
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) return
+		expect(result.value.phase).toBe("finished")
+		expect(result.value.winnerId).toBe(other.userId)
 	})
 })

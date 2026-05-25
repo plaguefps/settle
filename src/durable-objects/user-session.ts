@@ -1,5 +1,5 @@
 import { Result } from "better-result"
-import { DurableObject } from "cloudflare:workers"
+import { DurableObject, type Env } from "cloudflare:workers"
 import { appErrorResponse } from "@/errors/serialize"
 import {
 	createEnvelope,
@@ -9,11 +9,6 @@ import {
 	pendingReconnectRoomSchema,
 } from "@/game/protocol/messages"
 import { parseRequestBody } from "@/lib/parse-request-body"
-
-type Env = {
-	USER_SESSION: DurableObjectNamespace
-	GAME_ROOM: DurableObjectNamespace
-}
 
 type SessionAttachment = {
 	userId: string

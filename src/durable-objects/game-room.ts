@@ -1,7 +1,7 @@
 import type { GamePublicState } from "@/game/protocol/messages"
 import type { GameState } from "@/game/state/types"
 import { Result } from "better-result"
-import { DurableObject } from "cloudflare:workers"
+import { DurableObject, type Env } from "cloudflare:workers"
 import { syncRoomAlarms } from "@/durable-objects/sync-turn-alarm"
 import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
 import { appErrorResponse, toWireError, validationResponse } from "@/errors/serialize"
@@ -24,12 +24,6 @@ import { toPlayerPrivateState, toPublicState } from "@/game/state/types"
 import { autoTurnAction, autoTurnActionPlayerId, getTurnTimerDeadline } from "@/game/turn-timer"
 import { MAX_PLAYERS } from "@/game/types"
 import { parseRequestBody } from "@/lib/parse-request-body"
-
-type Env = {
-	GAME_ROOM: DurableObjectNamespace
-	LOBBY_REGISTRY: DurableObjectNamespace
-	USER_SESSION: DurableObjectNamespace
-}
 
 type SessionAttachment = {
 	userId: string
@@ -106,9 +100,7 @@ export class GameRoomDO extends DurableObject<Env> {
 			}
 		}
 
-		const pair = new WebSocketPair()
-		const client = pair[0]!
-		const server = pair[1]!
+		const { "0": client, "1": server } = new WebSocketPair()
 		this.ctx.acceptWebSocket(server)
 
 		const attachment: SessionAttachment = {

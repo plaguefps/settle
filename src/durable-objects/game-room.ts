@@ -459,8 +459,6 @@ export class GameRoomDO extends DurableObject<Env> {
 		}
 
 		await this.ctx.storage.deleteAll()
-		this.state = null
-		this.lastActionAt.clear()
 	}
 
 	/** Schedules the next alarm for turn timer, trade expiry, or idle deletion. */

@@ -459,7 +459,6 @@ export class GameRoomDO extends DurableObject<Env> {
 		}
 
 		await this.ctx.storage.deleteAll()
-		await this.ctx.storage.deleteAlarm()
 		this.state = null
 		this.lastActionAt.clear()
 	}

@@ -143,8 +143,8 @@ export const gameActionSchema = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("invite_friend"), friendId: z.string() }),
 	z.object({ type: z.literal("kick_player"), playerId: z.string() }),
 	z.object({ type: z.literal("start_game") }),
-	z.object({ type: z.literal("setup_place_settlement"), intersectionId: z.number() }),
-	z.object({ type: z.literal("setup_place_road"), edgeId: z.number() }),
+	z.object({ type: z.literal("setup_build_settlement"), intersectionId: z.number() }),
+	z.object({ type: z.literal("setup_build_road"), edgeId: z.number() }),
 	z.object({ type: z.literal("roll_dice") }),
 	z.object({ type: z.literal("end_turn") }),
 	z.object({ type: z.literal("build_road"), edgeId: z.number() }),
@@ -157,6 +157,7 @@ export const gameActionSchema = z.discriminatedUnion("type", [
 		cardId: z.string(),
 		edgeId: z.number(),
 	}),
+	z.object({ type: z.literal("place_road_building"), edgeId: z.number() }),
 	z.object({
 		type: z.literal("play_year_of_plenty"),
 		cardId: z.string(),
@@ -235,11 +236,6 @@ export const playerPublicStateSchema = z.object({
 export const gameLogEntrySchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("turn_separator") }),
 	z.object({
-		kind: z.literal("placed"),
-		userId: z.string(),
-		piece: z.enum(PIECES),
-	}),
-	z.object({
 		kind: z.literal("built"),
 		userId: z.string(),
 		piece: z.enum(PIECES),
@@ -253,6 +249,7 @@ export const gameLogEntrySchema = z.discriminatedUnion("kind", [
 		kind: z.literal("got_resources"),
 		userId: z.string(),
 		resources: z.record(z.enum(RESOURCES), z.number()),
+		source: z.enum(["dice", "setup", "year_of_plenty"]).optional(),
 	}),
 	z.object({ kind: z.literal("insufficient_stock") }),
 	z.object({
@@ -272,9 +269,11 @@ export const gameLogEntrySchema = z.discriminatedUnion("kind", [
 	}),
 	z.object({
 		kind: z.literal("stole"),
+		source: z.enum(["robber", "monopoly"]),
 		thiefId: z.string(),
-		victimId: z.string(),
+		victimId: z.string().optional(),
 		resource: z.enum(RESOURCES).optional(),
+		amount: z.number().optional(),
 	}),
 	z.object({
 		kind: z.literal("bought_dev_card"),
@@ -284,17 +283,6 @@ export const gameLogEntrySchema = z.discriminatedUnion("kind", [
 		kind: z.literal("activated_dev_card"),
 		userId: z.string(),
 		cardType: z.enum(DEV_CARD_TYPES),
-	}),
-	z.object({
-		kind: z.literal("dev_card_stole"),
-		userId: z.string(),
-		resource: z.enum(RESOURCES),
-		amount: z.number(),
-	}),
-	z.object({
-		kind: z.literal("dev_card_took"),
-		userId: z.string(),
-		resources: z.record(z.enum(RESOURCES), z.number()),
 	}),
 	z.object({
 		kind: z.literal("bank_traded"),
@@ -358,7 +346,7 @@ export const gamePublicStateSchema = z.object({
 	roadBuildingPending: z
 		.object({
 			userId: z.string(),
-			placementsRemaining: z.number(),
+			buildsRemaining: z.number(),
 		})
 		.nullable()
 		.optional(),

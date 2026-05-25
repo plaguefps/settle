@@ -90,7 +90,7 @@ export type GameState = {
 	/** True after a 7 is rolled until the active player moves the robber. */
 	pendingRobberMove: boolean
 	/** After Road Building: free roads left to place this turn. */
-	roadBuildingPending: { userId: string; placementsRemaining: number } | null
+	roadBuildingPending: { userId: string; buildsRemaining: number } | null
 	activeTradeOffers: TradeOffer[]
 	bankStock: ResourceHand
 	devDeck: DevCardType[]

@@ -1,7 +1,7 @@
 import type { GameState } from "@/game/state/types"
 import { Result } from "better-result"
 import { describe, expect, it } from "vitest"
-import { canPlaceSettlement, listPlaceableSettlementIntersections } from "@/game/rules/validators"
+import { canBuildSettlement, listBuildableSettlementIntersections } from "@/game/rules/validators"
 import {
 	COASTAL_INTERSECTIONS,
 	INTERSECTION_COUNT,
@@ -13,12 +13,12 @@ function emptyPlacementState(): Pick<GameState, "buildings" | "roads"> {
 	return { buildings: [], roads: [] }
 }
 
-describe("canPlaceSettlement", () => {
+describe("canBuildSettlement", () => {
 	it("allows water-tip intersections at every hex corner facing water", () => {
 		const state = emptyPlacementState()
 		for (const intersectionId of WATER_TIP_INTERSECTIONS) {
 			expect(INTERSECTION_HEXES[intersectionId]).toHaveLength(1)
-			const result = canPlaceSettlement(state, intersectionId, "p1", true)
+			const result = canBuildSettlement(state, intersectionId, "p1", true)
 			expect(Result.isOk(result)).toBe(true)
 		}
 	})
@@ -27,14 +27,14 @@ describe("canPlaceSettlement", () => {
 		const state = emptyPlacementState()
 		for (const intersectionId of COASTAL_INTERSECTIONS) {
 			expect(INTERSECTION_HEXES[intersectionId]).toHaveLength(2)
-			const result = canPlaceSettlement(state, intersectionId, "p1", true)
+			const result = canBuildSettlement(state, intersectionId, "p1", true)
 			expect(Result.isOk(result)).toBe(true)
 		}
 	})
 
 	it("lists every land hex corner for setup", () => {
 		const state = emptyPlacementState()
-		const placeable = listPlaceableSettlementIntersections(state, "p1", true)
+		const placeable = listBuildableSettlementIntersections(state, "p1", true)
 		expect(placeable).toHaveLength(INTERSECTION_COUNT)
 		expect(placeable).toEqual(expect.arrayContaining(WATER_TIP_INTERSECTIONS.slice(0, 3)))
 	})

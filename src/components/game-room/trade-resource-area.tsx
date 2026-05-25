@@ -1,7 +1,8 @@
 import type { GamePublicState } from "@/game/protocol/messages"
 import { ArrowDown, ArrowUp, Users } from "lucide-react"
+import { BankResourcePicker } from "@/components/game-room/bank-resource-picker"
 import { ResourceClickRow } from "@/components/game-room/resource-click-row"
-import { MysteryCardIcon, ResourceIcon } from "@/components/game/icons"
+import { MysteryCardIcon } from "@/components/game/icons"
 import { bankTradeReceiveCredits, getPlayerPortAccess, sumHand } from "@/game/rules/trade"
 import { RESOURCES, emptyHand, type Resource, type ResourceHand } from "@/game/types"
 import { cn } from "@/lib/utils"
@@ -58,18 +59,7 @@ export function TradeResourceArea({
 	return (
 		<div className="flex min-w-0 flex-1 flex-col gap-2">
 			<div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-2">
-				{RESOURCES.map(r => (
-					<button
-						key={r}
-						type="button"
-						disabled={requestAny}
-						className="rounded-lg p-1 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
-						onClick={() => onReceiveClick(r)}
-						aria-label={`Receive ${r}`}
-					>
-						<ResourceIcon resource={r} size={36} />
-					</button>
-				))}
+				<BankResourcePicker onPick={onReceiveClick} disabled={() => requestAny} />
 				<button
 					type="button"
 					className={cn(

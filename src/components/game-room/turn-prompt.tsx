@@ -38,7 +38,7 @@ export function getTurnPromptText(props: TurnPromptProps): string {
 		if (!setupIsMyTurn) {
 			return currentPlayerName ? `Waiting for ${currentPlayerName}…` : "Waiting for another player…"
 		}
-		return setupPendingRoad ? "Place Road" : "Place Settlement"
+		return setupPendingRoad ? "Build Road" : "Build Settlement"
 	}
 	if (phase !== "playing" || !isMyTurn) {
 		return currentPlayerName ? `${currentPlayerName}'s turn` : "Waiting…"
@@ -47,8 +47,8 @@ export function getTurnPromptText(props: TurnPromptProps): string {
 		return `Discard ${discardRequired} cards`
 	}
 	if (canMoveRobber) return "Move the Robber"
-	if (buildMode === "road") return "Place Road"
-	if (buildMode === "settlement") return "Place Settlement"
+	if (buildMode === "road") return "Build Road"
+	if (buildMode === "settlement") return "Build Settlement"
 	if (buildMode === "city") return "Upgrade to City"
 	if (!hasRolled) return "Click the dice to roll"
 	return "Your turn"

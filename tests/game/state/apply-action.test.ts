@@ -9,7 +9,7 @@ import { initialBankStock } from "@/game/rules/trade"
 import {
 	getPlayersOnHex,
 	intersectionsForHex,
-	listPlaceableRoadEdges,
+	listBuildableRoadEdges,
 } from "@/game/rules/validators"
 import { productionForHex } from "@/game/rules/validators"
 import { applyAction, createInitialGameState } from "@/game/state/apply-action"
@@ -107,7 +107,7 @@ function finishSettlementAndRoad(state: GameState): GameState {
 			const res = tryPlaceRoad(s, edgeId)
 			if (Result.isOk(res)) return res.value
 		}
-		throw new Error("could not place road")
+		throw new Error("could not build road")
 	}
 	for (let i = 0; i < INTERSECTION_COUNT; i++) {
 		const res = tryPlaceSettlement(s, i)
@@ -126,12 +126,12 @@ function finishSettlementAndRoad(state: GameState): GameState {
 
 function tryPlaceSettlement(state: GameState, intersectionId: number) {
 	const pid = currentPlayerId(state)
-	return applyAction(state, { type: "setup_place_settlement", intersectionId }, pid)
+	return applyAction(state, { type: "setup_build_settlement", intersectionId }, pid)
 }
 
 function tryPlaceRoad(state: GameState, edgeId: number) {
 	const pid = currentPlayerId(state)
-	return applyAction(state, { type: "setup_place_road", edgeId }, pid)
+	return applyAction(state, { type: "setup_build_road", edgeId }, pid)
 }
 
 function completeSetup(state: GameState): GameState {
@@ -149,7 +149,7 @@ function completeSetup(state: GameState): GameState {
 					break
 				}
 			}
-			if (!placed) throw new Error("could not place road")
+			if (!placed) throw new Error("could not build road")
 			continue
 		}
 		let placed = false
@@ -161,7 +161,7 @@ function completeSetup(state: GameState): GameState {
 				break
 			}
 		}
-		if (!placed) throw new Error("could not place settlement at step " + step)
+		if (!placed) throw new Error("could not build settlement at step " + step)
 	}
 	return s
 }
@@ -305,7 +305,7 @@ describe("setup placement", () => {
 						return i
 					}
 				}
-				throw new Error("could not place road after settlement")
+				throw new Error("could not build road after settlement")
 			}
 			throw new Error("could not find resource-producing intersection")
 		}
@@ -459,7 +459,7 @@ describe("bank stock mutations", () => {
 				p.userId === current ? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.road) } : p,
 			),
 		}
-		const edge = listPlaceableRoadEdges(withResources, current)[0]
+		const edge = listBuildableRoadEdges(withResources, current)[0]
 		expect(edge).toBeDefined()
 		const before = withResources.bankStock.lumber
 		const result = applyAction(withResources, { type: "build_road", edgeId: edge! }, current)
@@ -560,7 +560,7 @@ describe("production stock", () => {
 					: p,
 			),
 		}
-		const edgeId = listPlaceableRoadEdges(state, current.userId)[0]!
+		const edgeId = listBuildableRoadEdges(state, current.userId)[0]!
 		const result = applyAction(state, { type: "build_road", edgeId }, current.userId)
 		expect(Result.isError(result)).toBe(true)
 		if (!Result.isError(result)) throw new Error("expected error")
@@ -606,7 +606,7 @@ describe("building", () => {
 	it("builds a road when the player has lumber and brick", () => {
 		const state = completeSetup(twoPlayerGame())
 		const current = getCurrentPlayer(state)!
-		const edgeId = listPlaceableRoadEdges(state, current.userId)[0]!
+		const edgeId = listBuildableRoadEdges(state, current.userId)[0]!
 		expect(edgeId).toBeDefined()
 
 		const withResources: GameState = {
@@ -686,7 +686,7 @@ describe("robber on 7", () => {
 				p.userId === current ? { ...p, hand: addResources(emptyHand(), BUILD_COSTS.road) } : p,
 			),
 		}
-		const edgeId = listPlaceableRoadEdges(state, current)[0]!
+		const edgeId = listBuildableRoadEdges(state, current)[0]!
 		const result = applyAction(state, { type: "build_road", edgeId }, current)
 		expect(Result.isError(result)).toBe(true)
 	})
@@ -792,7 +792,7 @@ describe("game log", () => {
 		if (!Result.isOk(settlement)) return
 		state = settlement.value
 		expect(state.actionLog).toContainEqual({
-			kind: "placed",
+			kind: "built",
 			userId: playerId,
 			piece: "settlement",
 		})
@@ -802,7 +802,7 @@ describe("game log", () => {
 		expect(Result.isOk(road)).toBe(true)
 		if (!Result.isOk(road)) return
 		expect(road.value.actionLog.some(e => e.kind === "turn_separator")).toBe(true)
-		expect(road.value.actionLog.some(e => e.kind === "placed" && e.piece === "road")).toBe(true)
+		expect(road.value.actionLog.some(e => e.kind === "built" && e.piece === "road")).toBe(true)
 	})
 
 	it("logs dev card purchase without revealing the card type", () => {
@@ -1264,7 +1264,7 @@ describe("dev card play", () => {
 			id: "r1",
 			type: "road_building",
 		})
-		const edges = listPlaceableRoadEdges(state, current)
+		const edges = listBuildableRoadEdges(state, current)
 		const roadBuilding = applyAction(
 			state,
 			{ type: "play_road_building", cardId: "r1", edgeId: edges[0]! },
@@ -1297,13 +1297,14 @@ describe("dev card play", () => {
 		if (!Result.isOk(result)) return
 		expect(result.value.bankStock.lumber).toBe(lumberBefore - 1)
 		expect(result.value.actionLog).toContainEqual({
-			kind: "dev_card_took",
+			kind: "got_resources",
 			userId: current,
 			resources: { lumber: 1, grain: 1 },
+			source: "year_of_plenty",
 		})
 	})
 
-	it("road building places and logs each road separately", () => {
+	it("road building builds and logs each road separately", () => {
 		let state: GameState = {
 			...playingWithCard(completeSetup(twoPlayerGame()), {
 				id: "r1",
@@ -1313,7 +1314,7 @@ describe("dev card play", () => {
 			lastDice: [3, 4],
 		}
 		const current = getCurrentPlayer(state)!.userId
-		const edges = listPlaceableRoadEdges(state, current)
+		const edges = listBuildableRoadEdges(state, current)
 		expect(edges.length).toBeGreaterThanOrEqual(2)
 
 		const first = applyAction(
@@ -1325,31 +1326,35 @@ describe("dev card play", () => {
 		if (!Result.isOk(first)) return
 		expect(first.value.roadBuildingPending).toEqual({
 			userId: current,
-			placementsRemaining: 1,
+			buildsRemaining: 1,
 		})
 		expect(first.value.roads.some(r => r.edgeId === edges[0])).toBe(true)
-		expect(
-			first.value.actionLog.filter(e => e.kind === "built" && e.piece === "road"),
-		).toHaveLength(1)
-		expect(first.value.actionLog).toContainEqual({
+		expect(first.value.actionLog.at(-2)).toEqual({
 			kind: "activated_dev_card",
 			userId: current,
 			cardType: "road_building",
 		})
+		expect(first.value.actionLog.at(-1)).toEqual({
+			kind: "built",
+			userId: current,
+			piece: "road",
+		})
 
-		const secondEdges = listPlaceableRoadEdges(first.value, current)
+		const secondEdges = listBuildableRoadEdges(first.value, current)
 		const secondEdge = secondEdges.find(e => e !== edges[0]) ?? secondEdges[0]!
 		const second = applyAction(
 			first.value,
-			{ type: "play_road_building", cardId: "r1", edgeId: secondEdge },
+			{ type: "place_road_building", edgeId: secondEdge },
 			current,
 		)
 		expect(Result.isOk(second)).toBe(true)
 		if (!Result.isOk(second)) return
 		expect(second.value.roadBuildingPending).toBeNull()
-		expect(
-			second.value.actionLog.filter(e => e.kind === "built" && e.piece === "road"),
-		).toHaveLength(2)
+		expect(second.value.actionLog.at(-1)).toEqual({
+			kind: "built",
+			userId: current,
+			piece: "road",
+		})
 	})
 
 	it("rejects unknown cardId", () => {

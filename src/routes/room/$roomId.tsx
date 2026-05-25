@@ -16,8 +16,8 @@ import { TurnPrompt } from "@/components/game-room/turn-prompt"
 import { formatGameWireError } from "@/errors/game"
 import {
 	getPlayersOnHex,
-	listPlaceableRoadEdges,
-	listPlaceableSettlementIntersections,
+	listBuildableRoadEdges,
+	listBuildableSettlementIntersections,
 } from "@/game/rules/validators"
 import { HEX_COUNT, INTERSECTION_EDGES } from "@/game/topology/hexes"
 import { canPlayDevCard, isDevCardFlowActive, useDevCardFlow } from "@/hooks/use-dev-card-flow"
@@ -47,8 +47,7 @@ function RoomPage() {
 		startConfirm,
 		confirmPlay,
 	} = useDevCardFlow()
-	const isPlacingRoadBuilding =
-		devCardFlow.step === "road_building" || publicState?.roadBuildingPending?.userId === userId
+	const isBuildingRoads = publicState?.roadBuildingPending?.userId === userId
 	const devCardFlowActive =
 		isDevCardFlowActive(devCardFlow) || publicState?.roadBuildingPending?.userId === userId
 
@@ -138,24 +137,24 @@ function RoomPage() {
 
 	const roads = publicState?.roads
 	const buildings = publicState?.buildings
-	const placeableRoadEdges = useMemo(() => {
+	const buildableRoadEdges = useMemo(() => {
 		if (!roads || !buildings) return []
-		if (!isPlacingRoadBuilding && buildMode !== "road") return []
-		return listPlaceableRoadEdges({ roads, buildings }, userId)
-	}, [roads, buildings, userId, isPlacingRoadBuilding, buildMode])
+		if (!isBuildingRoads && buildMode !== "road") return []
+		return listBuildableRoadEdges({ roads, buildings }, userId)
+	}, [roads, buildings, userId, isBuildingRoads, buildMode])
 
 	const isMySetupTurn = phase === "setup" && publicState?.currentPlayerId === userId
 	const setupPendingIntersection = publicState?.setupPendingIntersection ?? null
 
-	const placeableSettlementIntersections = useMemo(() => {
+	const buildableSettlementIntersections = useMemo(() => {
 		if (!publicState) return []
-		const setupPlacing = phase === "setup" && isMySetupTurn && setupPendingIntersection === null
-		const buildPlacing = phase === "playing" && canBuild && buildMode === "settlement"
-		if (!setupPlacing && !buildPlacing) return []
-		return listPlaceableSettlementIntersections(
+		const setupBuilding = phase === "setup" && isMySetupTurn && setupPendingIntersection === null
+		const buildModeSettlement = phase === "playing" && canBuild && buildMode === "settlement"
+		if (!setupBuilding && !buildModeSettlement) return []
+		return listBuildableSettlementIntersections(
 			{ roads: publicState.roads, buildings: publicState.buildings },
 			userId,
-			setupPlacing,
+			setupBuilding,
 		)
 	}, [publicState, phase, isMySetupTurn, setupPendingIntersection, canBuild, buildMode, userId])
 
@@ -262,8 +261,7 @@ function RoomPage() {
 
 	const robberPrompt = "Move the robber — click a hex on the board"
 
-	const selectableEdges =
-		isPlacingRoadBuilding || buildMode === "road" ? placeableRoadEdges : undefined
+	const selectableEdges = isBuildingRoads || buildMode === "road" ? buildableRoadEdges : undefined
 
 	const completeRobberMove = (hexId: number, stealFrom?: string) => {
 		sendAction({ type: "move_robber", hexId, stealFrom })
@@ -272,7 +270,7 @@ function RoomPage() {
 
 	const handleIntersectionClick = (id: number) => {
 		if (phase === "setup" && isMySetupTurn && setupPendingIntersection === null) {
-			sendAction({ type: "setup_place_settlement", intersectionId: id })
+			sendAction({ type: "setup_build_settlement", intersectionId: id })
 		} else if (phase === "playing" && canBuild && buildMode === "settlement") {
 			sendAction({ type: "build_settlement", intersectionId: id })
 		} else if (phase === "playing" && canBuild && buildMode === "city") {
@@ -292,17 +290,16 @@ function RoomPage() {
 
 	const handleEdgeClick = (edgeId: number) => {
 		if (phase === "setup" && isMySetupTurn && setupPendingIntersection !== null) {
-			sendAction({ type: "setup_place_road", edgeId })
-		} else if (
-			phase === "playing" &&
-			isPlacingRoadBuilding &&
-			devCardFlow.step === "road_building"
-		) {
+			sendAction({ type: "setup_build_road", edgeId })
+		} else if (phase === "playing" && isBuildingRoads) {
+			sendAction({ type: "place_road_building", edgeId })
+		} else if (phase === "playing" && devCardFlow.step === "road_building") {
 			sendAction({
 				type: "play_road_building",
 				cardId: devCardFlow.cardId,
 				edgeId,
 			})
+			resetFlow()
 		} else if (phase === "playing" && canBuild && buildMode === "road") {
 			sendAction({ type: "build_road", edgeId })
 			setBuildMode(null)
@@ -443,10 +440,10 @@ function RoomPage() {
 							onEdgeClick={handleEdgeClick}
 							onHexClick={canMoveRobber ? handleHexClick : undefined}
 							highlightEdges={setupRoadEdges}
-							highlightIntersections={placeableSettlementIntersections}
+							highlightIntersections={buildableSettlementIntersections}
 							selectableIntersections={
-								placeableSettlementIntersections.length > 0
-									? placeableSettlementIntersections
+								buildableSettlementIntersections.length > 0
+									? buildableSettlementIntersections
 									: undefined
 							}
 							selectableEdges={selectableEdges}

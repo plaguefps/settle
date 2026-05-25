@@ -23,8 +23,13 @@ import {
 	TRADE_OFFER_TIMEOUT_MS,
 	validateBankTrade,
 } from "../rules/trade"
-import { canPlaceRoad, canPlaceSettlement, productionForHex } from "../rules/validators"
-import { appendLog, appendTurnSeparator, toResourceRecord } from "../state/game-log"
+import { canBuildRoad, canBuildSettlement, productionForHex } from "../rules/validators"
+import {
+	appendActivatedDevCard,
+	appendLog,
+	appendTurnSeparator,
+	toResourceRecord,
+} from "../state/game-log"
 import {
 	computeRoadLength,
 	computeTotalVP,
@@ -127,10 +132,10 @@ function applyActionInner(
 			return handleKick(state, playerId, action.playerId)
 		case "start_game":
 			return handleStartGame(state, playerId)
-		case "setup_place_settlement":
-			return handleSetupPlaceSettlement(state, playerId, action.intersectionId)
-		case "setup_place_road":
-			return handleSetupPlaceRoad(state, playerId, action.edgeId)
+		case "setup_build_settlement":
+			return handleSetupBuildSettlement(state, playerId, action.intersectionId)
+		case "setup_build_road":
+			return handleSetupBuildRoad(state, playerId, action.edgeId)
 		case "roll_dice":
 			return handleRollDice(state, playerId)
 		case "end_turn":
@@ -147,6 +152,8 @@ function applyActionInner(
 			return handleActivateKnight(state, playerId, action.cardId)
 		case "play_road_building":
 			return handlePlayRoadBuilding(state, playerId, action.cardId, action.edgeId)
+		case "place_road_building":
+			return handlePlaceRoadBuilding(state, playerId, action.edgeId)
 		case "play_year_of_plenty":
 			return handlePlayYearOfPlenty(state, playerId, action.cardId, action.resources)
 		case "play_monopoly":
@@ -379,7 +386,7 @@ function withPlayingTurn(
 	return fn(played.value)
 }
 
-function handleSetupPlaceSettlement(
+function handleSetupBuildSettlement(
 	state: GameState,
 	playerId: string,
 	intersectionId: number,
@@ -393,8 +400,8 @@ function handleSetupPlaceSettlement(
 	if (state.setupPendingIntersection !== null) {
 		return Result.err(
 			new InvalidActionError({
-				action: "setup_place_settlement",
-				reason: "Place your road first",
+				action: "setup_build_settlement",
+				reason: "Build your road first",
 				phase: state.phase,
 			}),
 		)
@@ -408,11 +415,11 @@ function handleSetupPlaceSettlement(
 		return Result.err(insufficientPiecesError("settlement", ps))
 	}
 
-	const settlementCheck = canPlaceSettlement(state, intersectionId, playerId, true)
+	const settlementCheck = canBuildSettlement(state, intersectionId, playerId, true)
 	if (Result.isError(settlementCheck)) {
 		return Result.err(
 			new InvalidActionError({
-				action: "setup_place_settlement",
+				action: "setup_build_settlement",
 				reason: settlementCheck.error.reason,
 				phase: state.phase,
 			}),
@@ -428,7 +435,7 @@ function handleSetupPlaceSettlement(
 			p.userId === playerId ? consumePiece(p, "settlement") : p,
 		),
 	}
-	next = appendLog(next, { kind: "placed", userId: playerId, piece: "settlement" })
+	next = appendLog(next, { kind: "built", userId: playerId, piece: "settlement" })
 
 	if (state.setupRound === 2) {
 		next = dealStartingResources(next, playerId, intersectionId)
@@ -437,7 +444,7 @@ function handleSetupPlaceSettlement(
 	return Result.ok(next)
 }
 
-function handleSetupPlaceRoad(
+function handleSetupBuildRoad(
 	state: GameState,
 	playerId: string,
 	edgeId: number,
@@ -452,8 +459,8 @@ function handleSetupPlaceRoad(
 	if (intersectionId === null) {
 		return Result.err(
 			new InvalidActionError({
-				action: "setup_place_road",
-				reason: "Place a settlement first",
+				action: "setup_build_road",
+				reason: "Build a settlement first",
 				phase: state.phase,
 			}),
 		)
@@ -467,11 +474,11 @@ function handleSetupPlaceRoad(
 		return Result.err(insufficientPiecesError("road", ps))
 	}
 
-	const roadCheck = canPlaceRoad(state, edgeId, playerId, true, intersectionId)
+	const roadCheck = canBuildRoad(state, edgeId, playerId, true, intersectionId)
 	if (Result.isError(roadCheck)) {
 		return Result.err(
 			new InvalidActionError({
-				action: "setup_place_road",
+				action: "setup_build_road",
 				reason: roadCheck.error.reason,
 				phase: state.phase,
 			}),
@@ -498,7 +505,7 @@ function handleSetupPlaceRoad(
 		} else {
 			if (nextStep + 1 >= n) {
 				const firstPlayer = next.setupTurnOrder[0] ?? 0
-				let finished = appendLog(next, { kind: "placed", userId: playerId, piece: "road" })
+				let finished = appendLog(next, { kind: "built", userId: playerId, piece: "road" })
 				finished = appendTurnSeparator(finished)
 				return Result.ok(
 					withRollTimer({
@@ -517,7 +524,7 @@ function handleSetupPlaceRoad(
 		}
 	}
 
-	let stepped: GameState = appendLog(next, { kind: "placed", userId: playerId, piece: "road" })
+	let stepped: GameState = appendLog(next, { kind: "built", userId: playerId, piece: "road" })
 	stepped = appendTurnSeparator(stepped)
 	stepped = {
 		...stepped,
@@ -574,6 +581,7 @@ function dealStartingResources(
 			kind: "got_resources",
 			userId: playerId,
 			resources: toResourceRecord(granted),
+			source: "setup",
 		})
 	}
 	return next
@@ -651,6 +659,7 @@ function handleRollDice(
 				kind: "got_resources",
 				userId: grantPlayerId,
 				resources: toResourceRecord(resources),
+				source: "dice",
 			})
 		}
 	}
@@ -695,13 +704,49 @@ function handleEndTurn(
 		return Result.err(
 			new InvalidActionError({
 				action: "end_turn",
-				reason: "Must place Road Building roads",
+				reason: "Must build Road Building roads",
 				phase: state.phase,
 			}),
 		)
 	}
 
 	return Result.ok(advanceTurnAfterPlayerEnd(state, playerId))
+}
+
+function buildPlayingRoad(
+	state: GameState,
+	playerId: string,
+	edgeId: number,
+	errorAction: "build_road" | "play_road_building" | "place_road_building",
+): Result<GameState, AppError> {
+	const ps = getPlayerState(state, playerId)
+	if (!ps) {
+		return Result.err(new NotYourTurnError({ playerId }))
+	}
+	if (!hasPiece(ps, "road")) {
+		return Result.err(insufficientPiecesError("road", ps))
+	}
+
+	const check = canBuildRoad(state, edgeId, playerId, false)
+	if (Result.isError(check)) {
+		return Result.err(
+			new InvalidActionError({
+				action: errorAction,
+				reason: check.error.reason,
+				phase: state.phase,
+			}),
+		)
+	}
+
+	let next: GameState = {
+		...state,
+		roads: [...state.roads, { edgeId, playerId }],
+		playerStates: state.playerStates.map(p =>
+			p.userId === playerId ? consumePiece(p, "road") : p,
+		),
+	}
+	next = appendLog(next, { kind: "built", userId: playerId, piece: "road" })
+	return Result.ok(next)
 }
 
 function handleBuildRoad(
@@ -714,38 +759,22 @@ function handleBuildRoad(
 		if (!free && !hasResources(ps.hand, BUILD_COSTS.road)) {
 			return Result.err(new InsufficientResourcesError({ needed: BUILD_COSTS.road, have: ps.hand }))
 		}
-		if (!hasPiece(ps, "road")) {
-			return Result.err(insufficientPiecesError("road", ps))
-		}
 
-		const check = canPlaceRoad(state, edgeId, playerId, false)
-		if (Result.isError(check)) {
-			return Result.err(
-				new InvalidActionError({
-					action: "build_road",
-					reason: check.error.reason,
-					phase: state.phase,
-				}),
-			)
-		}
-
-		const playerStates = state.playerStates.map(p => {
-			if (p.userId !== playerId) return p
-			const nextPlayer = consumePiece(p, "road")
-			return {
-				...nextPlayer,
-				hand: free ? nextPlayer.hand : subtractResources(nextPlayer.hand, BUILD_COSTS.road),
-				freeRoads: free ? nextPlayer.freeRoads - 1 : nextPlayer.freeRoads,
-			}
-		})
+		const built = buildPlayingRoad(state, playerId, edgeId, "build_road")
+		if (Result.isError(built)) return built
 
 		let next: GameState = {
-			...state,
-			roads: [...state.roads, { edgeId, playerId }],
-			playerStates,
-			bankStock: free ? state.bankStock : creditBank(state.bankStock, BUILD_COSTS.road),
+			...built.value,
+			playerStates: built.value.playerStates.map(p => {
+				if (p.userId !== playerId) return p
+				return {
+					...p,
+					hand: free ? p.hand : subtractResources(p.hand, BUILD_COSTS.road),
+					freeRoads: free ? p.freeRoads - 1 : p.freeRoads,
+				}
+			}),
+			bankStock: free ? built.value.bankStock : creditBank(built.value.bankStock, BUILD_COSTS.road),
 		}
-		next = appendLog(next, { kind: "built", userId: playerId, piece: "road" })
 		next = updateBonuses(next)
 		return Result.ok(next)
 	})
@@ -765,7 +794,7 @@ function handleBuildSettlement(
 		if (!hasPiece(ps, "settlement")) {
 			return Result.err(insufficientPiecesError("settlement", ps))
 		}
-		const check = canPlaceSettlement(state, intersectionId, playerId, false)
+		const check = canBuildSettlement(state, intersectionId, playerId, false)
 		if (Result.isError(check)) {
 			return Result.err(
 				new InvalidActionError({
@@ -918,11 +947,7 @@ function handleActivateKnight(
 			return Result.err(
 				new InvalidActionError({ action: "activate_knight", reason: "No board", phase: s.phase }),
 			)
-		let next = appendLog(s, {
-			kind: "activated_dev_card",
-			userId: playerId,
-			cardType: "knight",
-		})
+		let next = appendActivatedDevCard(s, playerId, "knight")
 		next = {
 			...next,
 			pendingRobberMove: true,
@@ -936,38 +961,31 @@ function handleActivateKnight(
 	})
 }
 
-function placeRoadBuildingEdge(
+function handlePlaceRoadBuilding(
 	state: GameState,
 	playerId: string,
 	edgeId: number,
 ): Result<GameState, AppError> {
-	const ps = getPlayerState(state, playerId)
-	if (!ps) {
-		return Result.err(new NotYourTurnError({ playerId }))
-	}
-	if (!hasPiece(ps, "road")) {
-		return Result.err(insufficientPiecesError("road", ps))
-	}
-
-	const check = canPlaceRoad(state, edgeId, playerId, false)
-	if (Result.isError(check)) {
+	const pending = state.roadBuildingPending
+	if (!pending || pending.userId !== playerId) {
 		return Result.err(
 			new InvalidActionError({
-				action: "play_road_building",
-				reason: check.error.reason,
+				action: "place_road_building",
+				reason: "No road building in progress",
 				phase: state.phase,
 			}),
 		)
 	}
 
+	const built = buildPlayingRoad(state, playerId, edgeId, "place_road_building")
+	if (Result.isError(built)) return built
+
+	const buildsRemaining = pending.buildsRemaining - 1
 	let next: GameState = {
-		...state,
-		roads: [...state.roads, { edgeId, playerId }],
-		playerStates: state.playerStates.map(p =>
-			p.userId === playerId ? consumePiece(p, "road") : p,
-		),
+		...built.value,
+		roadBuildingPending: buildsRemaining > 0 ? { userId: playerId, buildsRemaining } : null,
 	}
-	next = appendLog(next, { kind: "built", userId: playerId, piece: "road" })
+	next = updateBonuses(next)
 	return Result.ok(next)
 }
 
@@ -977,26 +995,14 @@ function handlePlayRoadBuilding(
 	cardId: string,
 	edgeId: number,
 ): Result<GameState, AppError> {
-	const pending = state.roadBuildingPending
-	if (pending?.userId === playerId) {
-		const placed = placeRoadBuildingEdge(state, playerId, edgeId)
-		if (Result.isError(placed)) return placed
-
-		const placementsRemaining = pending.placementsRemaining - 1
-		let next: GameState = {
-			...placed.value,
-			roadBuildingPending:
-				placementsRemaining > 0 ? { userId: playerId, placementsRemaining } : null,
-		}
-		next = updateBonuses(next)
-		return Result.ok(next)
-	}
-
-	if (pending && pending.userId !== playerId) {
+	if (state.roadBuildingPending) {
 		return Result.err(
 			new InvalidActionError({
 				action: "play_road_building",
-				reason: "Another player is placing roads",
+				reason:
+					state.roadBuildingPending.userId === playerId
+						? "Use place_road_building for the second road"
+						: "Another player is building roads",
 				phase: state.phase,
 			}),
 		)
@@ -1011,20 +1017,16 @@ function handlePlayRoadBuilding(
 			return Result.err(insufficientPiecesError("road", ps))
 		}
 
-		let next = appendLog(s, {
-			kind: "activated_dev_card",
-			userId: playerId,
-			cardType: "road_building",
-		})
+		let next = appendActivatedDevCard(s, playerId, "road_building")
 
-		const placed = placeRoadBuildingEdge(next, playerId, edgeId)
-		if (Result.isError(placed)) return placed
-		next = placed.value
+		const built = buildPlayingRoad(next, playerId, edgeId, "play_road_building")
+		if (Result.isError(built)) return built
+		next = built.value
 
 		next = {
 			...next,
 			devCardPlayedThisTurn: true,
-			roadBuildingPending: { userId: playerId, placementsRemaining: 1 },
+			roadBuildingPending: { userId: playerId, buildsRemaining: 1 },
 		}
 		next = updateBonuses(next)
 		return Result.ok(next)
@@ -1059,12 +1061,13 @@ function handlePlayYearOfPlenty(
 				return acc
 			}, {}),
 		)
-		let next = appendLog(s, {
-			kind: "activated_dev_card",
+		let next = appendActivatedDevCard(s, playerId, "year_of_plenty")
+		next = appendLog(next, {
+			kind: "got_resources",
 			userId: playerId,
-			cardType: "year_of_plenty",
+			resources: took,
+			source: "year_of_plenty",
 		})
-		next = appendLog(next, { kind: "dev_card_took", userId: playerId, resources: took })
 		next = {
 			...next,
 			bankStock,
@@ -1093,17 +1096,16 @@ function handlePlayMonopoly(
 			total += p.hand[resource]
 			return { ...p, hand: { ...p.hand, [resource]: 0 } }
 		})
-		let next = appendLog(s, {
-			kind: "activated_dev_card",
-			userId: playerId,
-			cardType: "monopoly",
-		})
-		next = appendLog(next, {
-			kind: "dev_card_stole",
-			userId: playerId,
-			resource,
-			amount: total,
-		})
+		let next = appendActivatedDevCard(s, playerId, "monopoly")
+		if (total > 0) {
+			next = appendLog(next, {
+				kind: "stole",
+				source: "monopoly",
+				thiefId: playerId,
+				resource,
+				amount: total,
+			})
+		}
 		next = {
 			...next,
 			devCardPlayedThisTurn: true,
@@ -1749,6 +1751,7 @@ function finalizeRobberMove(
 	if (stealFrom && stolen) {
 		next = appendLog(next, {
 			kind: "stole",
+			source: "robber",
 			thiefId,
 			victimId: stealFrom,
 			resource: stolen,

@@ -41,6 +41,11 @@ export function wireErrorFromRpc(error: unknown): WireError {
 	return { tag: "UnknownError", message: error.message }
 }
 
+/** Decode an Agents stub RPC failure into a tagged AppError when possible. */
+export function appErrorFromRpc(error: unknown, fallback: AppError): AppError {
+	return appErrorFromWire(wireErrorFromRpc(error)) ?? fallback
+}
+
 export function serializeOk<T>(value: T): SerializedResult<T, never> {
 	return Result.serialize(Result.ok(value))
 }

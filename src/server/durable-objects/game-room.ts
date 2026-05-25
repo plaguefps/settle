@@ -1,4 +1,10 @@
-import type { GameAction, RoomView } from "@/game/protocol/messages"
+import type {
+	GameAction,
+	GamePublicState,
+	InitRoomBody,
+	JoinRoomBody,
+	RoomView,
+} from "@/game/protocol/messages"
 import type { GameState } from "@/game/state/types"
 import type { Env } from "cloudflare:workers"
 import {
@@ -13,7 +19,8 @@ import { Result } from "better-result"
 import { NotAuthenticatedError } from "@/errors/auth"
 import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
 import { RateLimitError } from "@/errors/room"
-import { appErrorResponse, throwRpcError, validationResponse } from "@/errors/serialize"
+import { throwRpcError } from "@/errors/serialize"
+import { ValidationError } from "@/errors/validation"
 import {
 	initRoomBodySchema,
 	joinRoomBodySchema,
@@ -30,7 +37,6 @@ import { appendLog } from "@/game/state/game-log"
 import { toPlayerPrivateState, toPublicState } from "@/game/state/types"
 import { autoTurnAction, autoTurnActionPlayerId, getTurnTimerDeadline } from "@/game/turn-timer"
 import { MAX_PLAYERS } from "@/game/types"
-import { parseRequestBody } from "@/lib/parse-request-body"
 import { syncRoomAlarms } from "@/server/durable-objects/sync-turn-alarm"
 
 export type GameRoomSyncedState = { revision: number }
@@ -62,47 +68,46 @@ export class GameRoom extends Agent<Env, GameRoomSyncedState> {
 		await syncRoomAlarms(this.ctx.storage, this.gameState)
 	}
 
-	async onRequest(request: Request): Promise<Response> {
+	async initRoom(body: InitRoomBody): Promise<void> {
+		const parsed = initRoomBodySchema.safeParse(body)
+		if (!parsed.success) {
+			throwRpcError(new ValidationError({ message: "Invalid init body", cause: parsed.error }))
+		}
+
+		this.gameState = createInitialGameState(
+			parsed.data.roomId,
+			parsed.data.name,
+			parsed.data.hostId,
+			parsed.data.hostName,
+			roomSettingsSchema.parse({}),
+		)
+		await this.persist()
+		await this.syncRegistry()
+		this.bumpRevision()
+	}
+
+	async joinPlayer(body: JoinRoomBody): Promise<void> {
+		const parsed = joinRoomBodySchema.safeParse(body)
+		if (!parsed.success) {
+			throwRpcError(new ValidationError({ message: "Invalid join body", cause: parsed.error }))
+		}
+
 		if (!this.gameState) {
 			await this.load()
 		}
 
-		const url = new URL(request.url)
+		const result = this.joinRoom(parsed.data.userId, parsed.data.displayName)
+		if (Result.isError(result)) throwRpcError(result.error)
+		await this.persist()
+		await this.syncRegistry()
+		this.bumpRevision()
+	}
 
-		if (url.pathname === "/init" && request.method === "POST") {
-			const bodyResult = await parseRequestBody(request, initRoomBodySchema, "Invalid init body")
-			if (Result.isError(bodyResult)) return validationResponse(bodyResult.error)
-			const body = bodyResult.value
-			this.gameState = createInitialGameState(
-				body.roomId,
-				body.name,
-				body.hostId,
-				body.hostName,
-				roomSettingsSchema.parse({}),
-			)
-			await this.persist()
-			await this.syncRegistry()
-			this.bumpRevision()
-			return Response.json({ ok: true })
+	getSnapshot(): GamePublicState {
+		if (!this.gameState) {
+			throwRpcError(new RoomNotFoundError({ roomId: "unknown" }))
 		}
-
-		if (url.pathname === "/join" && request.method === "POST") {
-			const bodyResult = await parseRequestBody(request, joinRoomBodySchema, "Invalid join body")
-			if (Result.isError(bodyResult)) return validationResponse(bodyResult.error)
-			const result = this.joinRoom(bodyResult.value.userId, bodyResult.value.displayName)
-			if (Result.isError(result)) return appErrorResponse(result.error)
-			await this.persist()
-			await this.syncRegistry()
-			this.bumpRevision()
-			return Response.json({ ok: true })
-		}
-
-		if (url.pathname === "/snapshot") {
-			if (!this.gameState) return Response.json({ error: "Room not found" }, { status: 404 })
-			return Response.json(toPublicState(this.gameState))
-		}
-
-		return new Response("Not found", { status: 404 })
+		return toPublicState(this.gameState)
 	}
 
 	async onConnect(

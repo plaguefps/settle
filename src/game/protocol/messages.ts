@@ -29,7 +29,7 @@ export const publicRoomSchema = z.object({
 
 export type PublicRoom = z.infer<typeof publicRoomSchema>
 
-/** POST /init on GameRoom */
+/** GameRoom.initRoom RPC body */
 export const initRoomBodySchema = z.object({
 	roomId: z.string(),
 	name: z.string(),
@@ -39,7 +39,7 @@ export const initRoomBodySchema = z.object({
 
 export type InitRoomBody = z.infer<typeof initRoomBodySchema>
 
-/** POST /join on GameRoom */
+/** GameRoom.joinPlayer RPC body */
 export const joinRoomBodySchema = z.object({
 	userId: z.string(),
 	displayName: z.string(),

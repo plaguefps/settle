@@ -5,7 +5,7 @@ import { getCfEnv } from "@/cf-env"
 import { createDb } from "@/db"
 import { NotAuthenticatedError } from "@/errors/auth"
 import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
-import { parseDoErrorResponse, serializeErr, serializeOk } from "@/errors/serialize"
+import { appErrorFromRpc, serializeErr, serializeOk } from "@/errors/serialize"
 import { gamePublicStateSchema } from "@/game/protocol/messages"
 import { createAuth } from "@/lib/auth"
 
@@ -44,19 +44,18 @@ export async function createRoomAction(
 	const roomId = crypto.randomUUID().slice(0, 8)
 	const room = await getAgentByName(cfEnv.GAME_ROOM, roomId)
 
-	const initRes = await room.fetch(
-		new Request("https://internal/init", {
-			method: "POST",
-			body: JSON.stringify({
+	const initResult = await Result.tryPromise({
+		try: () =>
+			room.initRoom({
 				roomId,
 				name,
 				hostId: session.user.id,
-				hostName: session.user.name,
+				hostName: session.user.name ?? "Host",
 			}),
-		}),
-	)
-	if (!initRes.ok) {
-		const error = await parseDoErrorResponse(initRes, new RoomNotFoundError({ roomId }))
+		catch: error => appErrorFromRpc(error, new RoomNotFoundError({ roomId })),
+	})
+	if (Result.isError(initResult)) {
+		const error = initResult.error
 		if (error._tag === "RoomNotFoundError") return serializeErr(error)
 		return serializeErr(new RoomNotFoundError({ roomId }))
 	}
@@ -77,18 +76,17 @@ export async function joinRoomAction(
 
 	const cfEnv = getCfEnv()
 	const room = await getAgentByName(cfEnv.GAME_ROOM, roomId)
-	const res = await room.fetch(
-		new Request("https://internal/join", {
-			method: "POST",
-			body: JSON.stringify({
-				userId: session.user.id,
-				displayName: session.user.name,
-			}),
-		}),
-	)
 
-	if (!res.ok) {
-		const error = await parseDoErrorResponse(res, new RoomNotFoundError({ roomId }))
+	const joinResult = await Result.tryPromise({
+		try: () =>
+			room.joinPlayer({
+				userId: session.user.id,
+				displayName: session.user.name ?? "Player",
+			}),
+		catch: error => appErrorFromRpc(error, new RoomNotFoundError({ roomId })),
+	})
+	if (Result.isError(joinResult)) {
+		const error = joinResult.error
 		if (error._tag === "RoomFullError" || error._tag === "RoomNotFoundError") {
 			return serializeErr(error)
 		}
@@ -103,15 +101,20 @@ export async function getRoomSnapshotAction(
 ): Promise<SerializedResult<GamePublicState, RoomNotFoundError>> {
 	const cfEnv = getCfEnv()
 	const room = await getAgentByName(cfEnv.GAME_ROOM, roomId)
-	const res = await room.fetch(new Request("https://internal/snapshot"))
-	if (!res.ok) {
+
+	const snapshotResult = await Result.tryPromise({
+		try: () => room.getSnapshot(),
+		catch: error => appErrorFromRpc(error, new RoomNotFoundError({ roomId })),
+	})
+	if (Result.isError(snapshotResult)) {
+		const error = snapshotResult.error
+		if (error._tag === "RoomNotFoundError") return serializeErr(error)
 		return serializeErr(new RoomNotFoundError({ roomId }))
 	}
 
-	const snapshot = await Result.tryPromise({
-		try: async () => gamePublicStateSchema.parse(await res.json()),
-		catch: () => new RoomNotFoundError({ roomId }),
-	})
-	if (Result.isError(snapshot)) return serializeErr(snapshot.error)
-	return serializeOk(snapshot.value)
+	const parsed = gamePublicStateSchema.safeParse(snapshotResult.value)
+	if (!parsed.success) {
+		return serializeErr(new RoomNotFoundError({ roomId }))
+	}
+	return serializeOk(parsed.data)
 }

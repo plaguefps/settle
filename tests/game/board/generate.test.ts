@@ -62,8 +62,8 @@ describe("generateBoard", () => {
 			for (const j of HEX_NEIGHBORS[i]!) {
 				const b = numbers[j]
 				if (b === null) continue
-				if ((a === 6 && b === 8) || (a === 8 && b === 6)) {
-					throw new Error(`6 and 8 adjacent at ${i} and ${j}`)
+				if ((a === 6 || a === 8) && (b === 6 || b === 8)) {
+					throw new Error(`hot numbers ${a} and ${b} adjacent at ${i} and ${j}`)
 				}
 			}
 		}
@@ -81,6 +81,28 @@ describe("generateBoard", () => {
 			if (!Result.isOk(result)) continue
 			expectStandardTerrainCounts(result.value.hexes.map(h => h.terrain))
 		}
+	})
+
+	it("never places adjacent hot numbers (6 or 8) for many seeds", () => {
+		for (let seed = 0; seed < 500; seed++) {
+			const result = generateBoard(seed)
+			expect(Result.isOk(result)).toBe(true)
+			if (!Result.isOk(result)) continue
+			const numbers = result.value.hexes.map(h => h.number)
+			expect(validateNumbers(numbers)).toBe(true)
+		}
+	})
+
+	it("rejects layouts with adjacent hot numbers", () => {
+		const hotAdjacent = Array<number | null>(HEX_COUNT).fill(5)
+		hotAdjacent[0] = 6
+		hotAdjacent[HEX_NEIGHBORS[0]![0]!] = 8
+		expect(validateNumbers(hotAdjacent)).toBe(false)
+
+		const sixesAdjacent = Array<number | null>(HEX_COUNT).fill(5)
+		sixesAdjacent[0] = 6
+		sixesAdjacent[HEX_NEIGHBORS[0]![0]!] = 6
+		expect(validateNumbers(sixesAdjacent)).toBe(false)
 	})
 })
 

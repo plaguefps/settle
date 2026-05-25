@@ -2,7 +2,11 @@ import type { GamePublicState } from "@/game/protocol/messages"
 import type { GameState } from "@/game/state/types"
 import { Result } from "better-result"
 import { DurableObject, type Env } from "cloudflare:workers"
-import { syncRoomAlarms } from "@/durable-objects/sync-turn-alarm"
+import {
+	IDLE_SINCE_STORAGE_KEY,
+	ROOM_IDLE_CLEANUP_MS,
+	syncRoomAlarms,
+} from "@/durable-objects/sync-turn-alarm"
 import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
 import { appErrorResponse, toWireError, validationResponse } from "@/errors/serialize"
 import {
@@ -64,6 +68,7 @@ export class GameRoomDO extends DurableObject<Env> {
 				roomSettingsSchema.parse({}),
 			)
 			await this.persist()
+			await this.markRoomIdleIfEmpty()
 			return Response.json({ ok: true })
 		}
 
@@ -102,6 +107,7 @@ export class GameRoomDO extends DurableObject<Env> {
 
 		const { "0": client, "1": server } = new WebSocketPair()
 		this.ctx.acceptWebSocket(server)
+		await this.clearRoomIdle()
 
 		const attachment: SessionAttachment = {
 			userId,
@@ -221,15 +227,18 @@ export class GameRoomDO extends DurableObject<Env> {
 				roomName: this.state.name,
 			})
 		}
+
+		await this.markRoomIdleIfEmpty()
 	}
 
 	async alarm(): Promise<void> {
 		if (!this.state) {
 			await this.load()
 		}
-		if (!this.state) return
 
 		const now = Date.now()
+		if (await this.maybeCleanupIdleRoom(now)) return
+		if (!this.state) return
 		let changed = false
 
 		const tradeBefore = this.state.activeTradeOffers.length
@@ -381,8 +390,57 @@ export class GameRoomDO extends DurableObject<Env> {
 		ws.send(JSON.stringify(createEnvelope("error", "domain", error, requestId)))
 	}
 
+	private hasActiveConnections(): boolean {
+		return this.ctx.getWebSockets().length > 0
+	}
+
+	private async clearRoomIdle(): Promise<void> {
+		await this.ctx.storage.delete(IDLE_SINCE_STORAGE_KEY)
+		await this.syncRoomAlarms()
+	}
+
+	private async markRoomIdleIfEmpty(): Promise<void> {
+		if (this.hasActiveConnections() || !this.state) return
+		const existing = await this.ctx.storage.get<number>(IDLE_SINCE_STORAGE_KEY)
+		if (existing == null) {
+			await this.ctx.storage.put(IDLE_SINCE_STORAGE_KEY, Date.now())
+		}
+		await this.syncRoomAlarms()
+	}
+
+	private async maybeCleanupIdleRoom(now: number): Promise<boolean> {
+		if (this.hasActiveConnections()) return false
+
+		const idleSince = await this.ctx.storage.get<number>(IDLE_SINCE_STORAGE_KEY)
+		if (idleSince == null) return false
+		if (now < idleSince + ROOM_IDLE_CLEANUP_MS) return false
+
+		await this.cleanupRoom()
+		return true
+	}
+
+	private async cleanupRoom(): Promise<void> {
+		if (this.state?.roomId && this.env.LOBBY_REGISTRY) {
+			const registryId = this.env.LOBBY_REGISTRY.idFromName("global")
+			const stub = this.env.LOBBY_REGISTRY.get(registryId)
+			await stub.fetch(
+				new Request("https://internal/unregister", {
+					method: "POST",
+					body: JSON.stringify({ roomId: this.state.roomId }),
+				}),
+			)
+		}
+
+		await this.ctx.storage.deleteAll()
+		await this.ctx.storage.deleteAlarm()
+		this.state = null
+		this.lastActionAt.clear()
+	}
+
 	private async syncRoomAlarms(): Promise<void> {
-		await syncRoomAlarms(this.ctx.storage, this.state)
+		await syncRoomAlarms(this.ctx.storage, this.state, {
+			hasActiveConnections: this.hasActiveConnections(),
+		})
 	}
 
 	private async persist() {

@@ -37,6 +37,7 @@ export function useLobbySocket(enabled: boolean) {
 			ws.onopen = () => setConnected(true)
 			ws.onclose = () => {
 				setConnected(false)
+				setRooms([])
 				reconnectTimerRef.current = setTimeout(connect, 2000)
 			}
 			ws.onmessage = ev => {

@@ -1,10 +1,6 @@
-import { env } from "cloudflare:workers"
+import { env, type Env } from "cloudflare:workers"
 
-export type CfEnv = {
-	DB: D1Database
-	USER_SESSION: DurableObjectNamespace
-	GAME_ROOM: DurableObjectNamespace
-	LOBBY_REGISTRY: DurableObjectNamespace
+export type CfEnv = Env & {
 	BETTER_AUTH_SECRET: string
 	BETTER_AUTH_URL: string
 }

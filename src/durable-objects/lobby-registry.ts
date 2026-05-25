@@ -1,14 +1,10 @@
 import type { PublicRoom } from "@/game/protocol/messages"
 import type { RoomSettings } from "@/game/protocol/messages"
 import { Result } from "better-result"
-import { DurableObject } from "cloudflare:workers"
+import { DurableObject, type Env } from "cloudflare:workers"
 import { appErrorResponse } from "@/errors/serialize"
 import { registerRoomBodySchema, unregisterRoomBodySchema } from "@/game/protocol/messages"
 import { parseRequestBody } from "@/lib/parse-request-body"
-
-type Env = {
-	LOBBY_REGISTRY: DurableObjectNamespace
-}
 
 type RegistryEntry = {
 	roomId: string

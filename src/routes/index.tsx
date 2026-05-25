@@ -1,14 +1,14 @@
-import type { PublicRoom } from "@/game/protocol/messages"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { Result } from "better-result"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { useLobbySocket } from "@/hooks/use-lobby-socket"
 import { useUserSocket } from "@/hooks/use-room-socket"
 import { authClient } from "@/lib/auth-client"
-import { createRoom, joinRoom, listPublicRooms } from "@/lib/room-api"
+import { createRoom, joinRoom } from "@/lib/room-api"
 
 export const Route = createFileRoute("/")({
 	component: LobbyPage,
@@ -17,24 +17,10 @@ export const Route = createFileRoute("/")({
 function LobbyPage() {
 	const { data: session } = authClient.useSession()
 	const navigate = useNavigate()
-	const [rooms, setRooms] = useState<PublicRoom[]>([])
 	const [loading, setLoading] = useState(false)
 	const [error, setError] = useState<string | null>(null)
+	const { rooms, connected: lobbyConnected } = useLobbySocket(!!session)
 	const { events, pendingRoom } = useUserSocket(!!session)
-
-	const refreshRooms = async () => {
-		const result = await listPublicRooms()
-		const deserialized = Result.deserialize<PublicRoom[], never>(result)
-		if (Result.isOk(deserialized)) {
-			setRooms(deserialized.value)
-		}
-	}
-
-	useEffect(() => {
-		void refreshRooms()
-		const interval = setInterval(refreshRooms, 5000)
-		return () => clearInterval(interval)
-	}, [])
 
 	const handleCreate = async () => {
 		setLoading(true)
@@ -159,13 +145,15 @@ function LobbyPage() {
 				<Card>
 					<CardHeader className="flex flex-row items-center justify-between">
 						<CardTitle>Public Rooms</CardTitle>
-						<Button type="button" variant="link" size="sm" onClick={refreshRooms}>
-							Refresh
-						</Button>
+						{!lobbyConnected && (
+							<span className="text-xs text-muted-foreground">Reconnecting…</span>
+						)}
 					</CardHeader>
 					<CardContent>
 						{rooms.length === 0 ? (
-							<p className="text-muted-foreground">No public rooms available</p>
+							<p className="text-muted-foreground">
+								{lobbyConnected ? "No public rooms available" : "Loading rooms…"}
+							</p>
 						) : (
 							<ul className="space-y-3">
 								{rooms.map(room => (

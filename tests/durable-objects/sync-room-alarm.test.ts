@@ -1,15 +1,12 @@
 import { describe, expect, it, vi } from "vitest"
-import { createInitialGameState } from "@/game/state/apply-action"
 import {
 	IDLE_SINCE_STORAGE_KEY,
 	ROOM_IDLE_CLEANUP_MS,
 	syncRoomAlarms,
 } from "@/durable-objects/sync-turn-alarm"
+import { createInitialGameState } from "@/game/state/apply-action"
 
-function mockStorage(overrides: {
-	idleSince?: number
-	get?: (key: string) => Promise<unknown>
-}) {
+function mockStorage(overrides: { idleSince?: number }) {
 	const store = new Map<string, unknown>()
 	if (overrides.idleSince != null) {
 		store.set(IDLE_SINCE_STORAGE_KEY, overrides.idleSince)
@@ -17,7 +14,7 @@ function mockStorage(overrides: {
 	return {
 		setAlarm: vi.fn(),
 		deleteAlarm: vi.fn(),
-		get: overrides.get ?? (async (key: string) => store.get(key) as never),
+		get: async <T>(key: string) => store.get(key) as T | undefined,
 	}
 }
 

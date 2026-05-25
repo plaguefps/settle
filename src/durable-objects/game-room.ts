@@ -55,7 +55,9 @@ export class GameRoomDO extends DurableObject<Env> {
 	 * Room HTTP API (`/init`, `/join`, `/snapshot`) and WebSocket upgrade for live play.
 	 */
 	async fetch(request: Request): Promise<Response> {
-		await this.ensureStateLoaded()
+		if (!this.state) {
+			await this.load()
+		}
 
 		const url = new URL(request.url)
 
@@ -78,7 +80,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		if (url.pathname === "/join" && request.method === "POST") {
 			const bodyResult = await parseRequestBody(request, joinRoomBodySchema, "Invalid join body")
 			if (Result.isError(bodyResult)) return validationResponse(bodyResult.error)
-			const result = await this.joinRoom(bodyResult.value.userId, bodyResult.value.displayName)
+			const result = this.joinRoom(bodyResult.value.userId, bodyResult.value.displayName)
 			if (Result.isError(result)) return appErrorResponse(result.error)
 			await this.persist()
 			return Response.json({ ok: true })
@@ -102,7 +104,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		const reconnectToken = url.searchParams.get("token") ?? crypto.randomUUID()
 
 		if (!this.state.players.some(p => p.userId === userId)) {
-			const joinResult = await this.joinRoom(userId, displayName)
+			const joinResult = this.joinRoom(userId, displayName)
 			if (Result.isError(joinResult)) {
 				return new Response("Cannot join room", { status: 403 })
 			}
@@ -120,8 +122,8 @@ export class GameRoomDO extends DurableObject<Env> {
 		server.serializeAttachment(attachment)
 
 		await this.markPlayerConnected(userId)
-		await this.broadcastState()
-		await this.sendPrivateState(server, userId)
+		this.broadcastState()
+		this.sendPrivateState(server, userId)
 
 		return new Response(null, { status: 101, webSocket: client })
 	}
@@ -146,10 +148,9 @@ export class GameRoomDO extends DurableObject<Env> {
 			return
 		}
 
-		const state = await this.ensureStateLoaded()
-		if (!state) return
+		if (!this.state) return
 
-		const parsed = parseGameAction(envelope.name, envelope.payload, state.phase)
+		const parsed = parseGameAction(envelope.name, envelope.payload, this.state.phase)
 		if (Result.isError(parsed)) {
 			this.sendError(ws, toWireError(parsed.error), envelope.requestId)
 			return
@@ -166,8 +167,8 @@ export class GameRoomDO extends DurableObject<Env> {
 							type: "room_invite",
 							payload: {
 								fromUserId: attachment.userId,
-								roomId: state.roomId,
-								roomName: state.name,
+								roomId: this.state.roomId,
+								roomName: this.state.name,
 							},
 						}),
 					}),
@@ -181,7 +182,7 @@ export class GameRoomDO extends DurableObject<Env> {
 			return
 		}
 
-		const result = applyAction(state, parsed.value, attachment.userId)
+		const result = applyAction(this.state, parsed.value, attachment.userId)
 		if (Result.isError(result)) {
 			this.sendError(ws, toWireError(result.error), envelope.requestId)
 			return
@@ -192,8 +193,8 @@ export class GameRoomDO extends DurableObject<Env> {
 		await this.persist()
 		await this.syncRoomAlarms()
 		await this.syncRegistry()
-		await this.broadcastState()
-		await this.broadcastPrivateStates()
+		this.broadcastState()
+		this.broadcastPrivateStates()
 
 		if (parsed.value.type === "kick_player" && this.state) {
 			await this.notifyUserSession(parsed.value.playerId, "room_kicked", {
@@ -211,8 +212,7 @@ export class GameRoomDO extends DurableObject<Env> {
 	 * Lobby seats are retained until `kick_player`; starts idle cleanup when the room is empty.
 	 */
 	async webSocketClose(ws: WebSocket): Promise<void> {
-		const state = await this.ensureStateLoaded()
-		if (!state) return
+		if (!this.state) return
 
 		const attachment = ws.deserializeAttachment() as SessionAttachment | null
 		const userId = attachment?.userId
@@ -220,15 +220,15 @@ export class GameRoomDO extends DurableObject<Env> {
 
 		if (this.isUserConnected(userId, ws)) return
 
-		if (state.disconnectedUserIds.includes(userId)) return
+		if (this.state.disconnectedUserIds.includes(userId)) return
 
-		this.state = appendLog(state, { kind: "player_disconnected", userId })
+		this.state = appendLog(this.state, { kind: "player_disconnected", userId })
 		this.state = {
 			...this.state,
 			disconnectedUserIds: [...this.state.disconnectedUserIds, userId],
 		}
 		await this.persist()
-		await this.broadcastState()
+		this.broadcastState()
 
 		if (this.state.players.some(p => p.userId === userId)) {
 			await this.notifyUserSession(userId, "room_disconnected", {
@@ -242,36 +242,37 @@ export class GameRoomDO extends DurableObject<Env> {
 
 	/** Fires on scheduled deadlines: idle room deletion, trade expiry, and turn-timer auto-actions. */
 	async alarm(): Promise<void> {
+		if (!this.state) {
+			await this.load()
+		}
+
 		const now = Date.now()
 		if (await this.maybeCleanupIdleRoom(now)) return
-		let state = await this.ensureStateLoaded()
-		if (!state) return
+		if (!this.state) return
 		let changed = false
 
-		const tradeBefore = state.activeTradeOffers.length
-		state = processExpiredTradeOffers(state, now)
-		this.state = state
-		if (state.activeTradeOffers.length !== tradeBefore) {
+		const tradeBefore = this.state.activeTradeOffers.length
+		this.state = processExpiredTradeOffers(this.state, now)
+		if (this.state.activeTradeOffers.length !== tradeBefore) {
 			changed = true
 		}
 
-		const turnDeadline = getTurnTimerDeadline(state)
+		const turnDeadline = getTurnTimerDeadline(this.state)
 		if (turnDeadline != null && turnDeadline <= now) {
 			for (let step = 0; step < 12; step++) {
-				const deadline = getTurnTimerDeadline(state)
+				const deadline = getTurnTimerDeadline(this.state)
 				if (!deadline || deadline > now) break
 
-				const action = autoTurnAction(state)
+				const action = autoTurnAction(this.state)
 				if (!action) break
 
-				const playerId = autoTurnActionPlayerId(state, action)
+				const playerId = autoTurnActionPlayerId(this.state, action)
 				if (!playerId) break
 
-				const result = applyAction(state, action, playerId)
+				const result = applyAction(this.state, action, playerId)
 				if (Result.isError(result)) break
 
-				state = this.ensureStateShape(result.value)
-				this.state = state
+				this.state = this.ensureStateShape(result.value)
 				changed = true
 			}
 		}
@@ -279,8 +280,8 @@ export class GameRoomDO extends DurableObject<Env> {
 		if (changed) {
 			await this.persist()
 			await this.syncRegistry()
-			await this.broadcastState()
-			await this.broadcastPrivateStates()
+			this.broadcastState()
+			this.broadcastPrivateStates()
 		}
 
 		await this.syncRoomAlarms()
@@ -298,11 +299,10 @@ export class GameRoomDO extends DurableObject<Env> {
 
 	/** Clears disconnected status and notifies the user's session DO on reconnect. */
 	private async markPlayerConnected(userId: string): Promise<void> {
-		const state = await this.ensureStateLoaded()
-		if (!state) return
-		const wasDisconnected = state.disconnectedUserIds.includes(userId)
+		if (!this.state) return
+		const wasDisconnected = this.state.disconnectedUserIds.includes(userId)
 		if (!wasDisconnected) return
-		this.state = appendLog(state, { kind: "player_reconnected", userId })
+		this.state = appendLog(this.state, { kind: "player_reconnected", userId })
 		this.state = {
 			...this.state,
 			disconnectedUserIds: this.state.disconnectedUserIds.filter(id => id !== userId),
@@ -330,10 +330,9 @@ export class GameRoomDO extends DurableObject<Env> {
 
 	/** Removes expired trade offers and reschedules alarms when any were dropped. */
 	private async processTradeExpiries() {
-		const state = await this.ensureStateLoaded()
-		if (!state) return
-		const before = state.activeTradeOffers.length
-		this.state = processExpiredTradeOffers(state, Date.now())
+		if (!this.state) return
+		const before = this.state.activeTradeOffers.length
+		this.state = processExpiredTradeOffers(this.state, Date.now())
 		if (this.state.activeTradeOffers.length !== before) {
 			await this.persist()
 		}
@@ -341,69 +340,66 @@ export class GameRoomDO extends DurableObject<Env> {
 	}
 
 	/** Adds a player in lobby phase, or no-ops if they are already seated. */
-	private async joinRoom(
+	private joinRoom(
 		userId: string,
 		displayName: string,
-	): Promise<Result<void, RoomFullError | RoomNotFoundError>> {
-		const state = await this.ensureStateLoaded()
-		if (!state) {
+	): Result<void, RoomFullError | RoomNotFoundError> {
+		if (!this.state) {
 			return Result.err(new RoomNotFoundError({ roomId: "unknown" }))
 		}
-		if (state.players.some(p => p.userId === userId)) {
+		if (this.state.players.some(p => p.userId === userId)) {
 			return Result.ok(undefined)
 		}
-		if (state.players.length >= MAX_PLAYERS) {
+		if (this.state.players.length >= MAX_PLAYERS) {
 			return Result.err(
 				new RoomFullError({
-					roomId: state.roomId,
+					roomId: this.state.roomId,
 					maxPlayers: MAX_PLAYERS,
 				}),
 			)
 		}
-		if (state.phase !== "lobby") {
+		if (this.state.phase !== "lobby") {
 			return Result.err(
 				new RoomFullError({
-					roomId: state.roomId,
+					roomId: this.state.roomId,
 					maxPlayers: MAX_PLAYERS,
 				}),
 			)
 		}
-		const color = PLAYER_COLORS[state.players.length] ?? "#888"
+		const color = PLAYER_COLORS[this.state.players.length] ?? "#888"
 		this.state = {
-			...state,
-			players: [...state.players, { userId, displayName, isHost: false, ready: false, color }],
+			...this.state,
+			players: [...this.state.players, { userId, displayName, isHost: false, ready: false, color }],
 		}
 		return Result.ok(undefined)
 	}
 
 	/** Pushes a viewer-specific public state envelope to every connected socket. */
-	private async broadcastState() {
-		const state = await this.ensureStateLoaded()
-		if (!state) return
+	private broadcastState() {
+		if (!this.state) return
 		for (const ws of this.ctx.getWebSockets()) {
 			const attachment = ws.deserializeAttachment() as SessionAttachment | null
 			const viewerUserId = attachment?.userId
-			const publicState = toPublicState(state, viewerUserId)
+			const publicState = toPublicState(this.state, viewerUserId)
 			const msg = JSON.stringify(createEnvelope("event", "state", publicState))
 			Result.try(() => ws.send(msg))
 		}
 	}
 
 	/** Sends hidden VP and hand data to a single client. */
-	private async sendPrivateState(ws: WebSocket, userId: string) {
-		const state = await this.ensureStateLoaded()
-		if (!state) return
-		const privateState = toPlayerPrivateState(state, userId)
+	private sendPrivateState(ws: WebSocket, userId: string) {
+		if (!this.state) return
+		const privateState = toPlayerPrivateState(this.state, userId)
 		if (!privateState) return
 		ws.send(JSON.stringify(createEnvelope("event", "private", privateState)))
 	}
 
 	/** Refreshes per-player private state on all open sockets. */
-	private async broadcastPrivateStates() {
+	private broadcastPrivateStates() {
 		for (const ws of this.ctx.getWebSockets()) {
 			const attachment = ws.deserializeAttachment() as SessionAttachment | null
 			if (attachment?.userId) {
-				await this.sendPrivateState(ws, attachment.userId)
+				this.sendPrivateState(ws, attachment.userId)
 			}
 		}
 	}
@@ -426,7 +422,7 @@ export class GameRoomDO extends DurableObject<Env> {
 
 	/** Records when the room became connectionless and schedules idle cleanup. */
 	private async markRoomIdleIfEmpty(): Promise<void> {
-		if (this.hasActiveConnections() || !(await this.ensureStateLoaded())) return
+		if (this.hasActiveConnections() || !this.state) return
 		const existing = await this.ctx.storage.get<number>(IDLE_SINCE_STORAGE_KEY)
 		if (existing == null) {
 			await this.ctx.storage.put(IDLE_SINCE_STORAGE_KEY, Date.now())
@@ -451,7 +447,6 @@ export class GameRoomDO extends DurableObject<Env> {
 
 	/** Unregisters from the lobby and clears all durable storage via `deleteAll()`. */
 	private async cleanupRoom(): Promise<void> {
-		await this.ensureStateLoaded()
 		if (this.state?.roomId && this.env.LOBBY_REGISTRY) {
 			const registryId = this.env.LOBBY_REGISTRY.idFromName("global")
 			const stub = this.env.LOBBY_REGISTRY.get(registryId)
@@ -480,15 +475,6 @@ export class GameRoomDO extends DurableObject<Env> {
 		}
 	}
 
-	/**
-	 * Returns in-memory game state, loading from durable storage when missing after hibernation.
-	 * Absence in storage means the room was never initialized or was deleted.
-	 */
-	private async ensureStateLoaded(): Promise<GameState | null> {
-		if (!this.state) await this.load()
-		return this.state
-	}
-
 	/** Hydrates game state from storage and normalizes legacy field shapes. */
 	private async load() {
 		const raw = (await this.ctx.storage.get<GameState>("gameState")) ?? null
@@ -515,21 +501,20 @@ export class GameRoomDO extends DurableObject<Env> {
 
 	/** Registers or unregisters this room in the global lobby listing. */
 	private async syncRegistry() {
-		const state = await this.ensureStateLoaded()
-		if (!state || !this.env.LOBBY_REGISTRY) return
+		if (!this.state || !this.env.LOBBY_REGISTRY) return
 		const registryId = this.env.LOBBY_REGISTRY.idFromName("global")
 		const stub = this.env.LOBBY_REGISTRY.get(registryId)
-		if (state.isPublic && state.phase === "lobby") {
+		if (this.state.isPublic && this.state.phase === "lobby") {
 			await stub.fetch(
 				new Request("https://internal/register", {
 					method: "POST",
 					body: JSON.stringify({
-						roomId: state.roomId,
-						name: state.name,
-						hostName: state.players.find(p => p.isHost)?.displayName ?? "",
-						playerCount: state.players.length,
+						roomId: this.state.roomId,
+						name: this.state.name,
+						hostName: this.state.players.find(p => p.isHost)?.displayName ?? "",
+						playerCount: this.state.players.length,
 						maxPlayers: MAX_PLAYERS,
-						settings: state.settings,
+						settings: this.state.settings,
 					}),
 				}),
 			)
@@ -537,7 +522,7 @@ export class GameRoomDO extends DurableObject<Env> {
 			await stub.fetch(
 				new Request("https://internal/unregister", {
 					method: "POST",
-					body: JSON.stringify({ roomId: state.roomId }),
+					body: JSON.stringify({ roomId: this.state.roomId }),
 				}),
 			)
 		}

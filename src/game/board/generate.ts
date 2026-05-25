@@ -38,14 +38,18 @@ function shuffle<T>(arr: T[], rng: () => number): T[] {
 	return copy
 }
 
+function isHotNumber(n: number): boolean {
+	return n === 6 || n === 8
+}
+
 function validateNumbers(numbers: (number | null)[]): boolean {
 	for (let i = 0; i < HEX_COUNT; i++) {
 		const a = numbers[i]
-		if (a === null) continue
+		if (a == null || !isHotNumber(a)) continue
 		for (const j of HEX_NEIGHBORS[i] ?? []) {
 			const b = numbers[j]
-			if (b === null) continue
-			if ((a === 6 && b === 8) || (a === 8 && b === 6)) return false
+			if (b == null) continue
+			if (isHotNumber(b)) return false
 		}
 	}
 	return true

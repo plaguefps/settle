@@ -12,9 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as RoomRoomIdRouteImport } from './routes/room/$roomId'
 import { Route as ApiRoomsIndexRouteImport } from './routes/api/rooms/index'
-import { Route as ApiWsUserRouteImport } from './routes/api/ws/user'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
-import { Route as ApiWsRoomRoomIdRouteImport } from './routes/api/ws/room/$roomId'
 import { Route as ApiRoomsRoomIdSnapshotRouteImport } from './routes/api/rooms/$roomId/snapshot'
 import { Route as ApiRoomsRoomIdJoinRouteImport } from './routes/api/rooms/$roomId/join'
 
@@ -33,19 +31,9 @@ const ApiRoomsIndexRoute = ApiRoomsIndexRouteImport.update({
   path: '/api/rooms/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiWsUserRoute = ApiWsUserRouteImport.update({
-  id: '/api/ws/user',
-  path: '/api/ws/user',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiWsRoomRoomIdRoute = ApiWsRoomRoomIdRouteImport.update({
-  id: '/api/ws/room/$roomId',
-  path: '/api/ws/room/$roomId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiRoomsRoomIdSnapshotRoute = ApiRoomsRoomIdSnapshotRouteImport.update({
@@ -63,32 +51,26 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/room/$roomId': typeof RoomRoomIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/ws/user': typeof ApiWsUserRoute
   '/api/rooms/': typeof ApiRoomsIndexRoute
   '/api/rooms/$roomId/join': typeof ApiRoomsRoomIdJoinRoute
   '/api/rooms/$roomId/snapshot': typeof ApiRoomsRoomIdSnapshotRoute
-  '/api/ws/room/$roomId': typeof ApiWsRoomRoomIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/room/$roomId': typeof RoomRoomIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/ws/user': typeof ApiWsUserRoute
   '/api/rooms': typeof ApiRoomsIndexRoute
   '/api/rooms/$roomId/join': typeof ApiRoomsRoomIdJoinRoute
   '/api/rooms/$roomId/snapshot': typeof ApiRoomsRoomIdSnapshotRoute
-  '/api/ws/room/$roomId': typeof ApiWsRoomRoomIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/room/$roomId': typeof RoomRoomIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/ws/user': typeof ApiWsUserRoute
   '/api/rooms/': typeof ApiRoomsIndexRoute
   '/api/rooms/$roomId/join': typeof ApiRoomsRoomIdJoinRoute
   '/api/rooms/$roomId/snapshot': typeof ApiRoomsRoomIdSnapshotRoute
-  '/api/ws/room/$roomId': typeof ApiWsRoomRoomIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -96,42 +78,34 @@ export interface FileRouteTypes {
     | '/'
     | '/room/$roomId'
     | '/api/auth/$'
-    | '/api/ws/user'
     | '/api/rooms/'
     | '/api/rooms/$roomId/join'
     | '/api/rooms/$roomId/snapshot'
-    | '/api/ws/room/$roomId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/room/$roomId'
     | '/api/auth/$'
-    | '/api/ws/user'
     | '/api/rooms'
     | '/api/rooms/$roomId/join'
     | '/api/rooms/$roomId/snapshot'
-    | '/api/ws/room/$roomId'
   id:
     | '__root__'
     | '/'
     | '/room/$roomId'
     | '/api/auth/$'
-    | '/api/ws/user'
     | '/api/rooms/'
     | '/api/rooms/$roomId/join'
     | '/api/rooms/$roomId/snapshot'
-    | '/api/ws/room/$roomId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   RoomRoomIdRoute: typeof RoomRoomIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
-  ApiWsUserRoute: typeof ApiWsUserRoute
   ApiRoomsIndexRoute: typeof ApiRoomsIndexRoute
   ApiRoomsRoomIdJoinRoute: typeof ApiRoomsRoomIdJoinRoute
   ApiRoomsRoomIdSnapshotRoute: typeof ApiRoomsRoomIdSnapshotRoute
-  ApiWsRoomRoomIdRoute: typeof ApiWsRoomRoomIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -157,25 +131,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRoomsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/ws/user': {
-      id: '/api/ws/user'
-      path: '/api/ws/user'
-      fullPath: '/api/ws/user'
-      preLoaderRoute: typeof ApiWsUserRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
       fullPath: '/api/auth/$'
       preLoaderRoute: typeof ApiAuthSplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/ws/room/$roomId': {
-      id: '/api/ws/room/$roomId'
-      path: '/api/ws/room/$roomId'
-      fullPath: '/api/ws/room/$roomId'
-      preLoaderRoute: typeof ApiWsRoomRoomIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/rooms/$roomId/snapshot': {
@@ -199,11 +159,9 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   RoomRoomIdRoute: RoomRoomIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
-  ApiWsUserRoute: ApiWsUserRoute,
   ApiRoomsIndexRoute: ApiRoomsIndexRoute,
   ApiRoomsRoomIdJoinRoute: ApiRoomsRoomIdJoinRoute,
   ApiRoomsRoomIdSnapshotRoute: ApiRoomsRoomIdSnapshotRoute,
-  ApiWsRoomRoomIdRoute: ApiWsRoomRoomIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

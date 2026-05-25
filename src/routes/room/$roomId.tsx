@@ -21,9 +21,9 @@ import {
 } from "@/game/rules/validators"
 import { HEX_COUNT, INTERSECTION_EDGES } from "@/game/topology/hexes"
 import { canPlayDevCard, isDevCardFlowActive, useDevCardFlow } from "@/hooks/use-dev-card-flow"
-import { useRoomSocket } from "@/hooks/use-room-socket"
+import { useGameRoom } from "@/hooks/use-game-room"
 import { authClient } from "@/lib/auth-client"
-import { getRoomSnapshot, joinRoom } from "@/lib/room-api"
+import { joinRoom } from "@/lib/room-api"
 
 export const Route = createFileRoute("/room/$roomId")({
 	component: RoomPage,
@@ -33,9 +33,10 @@ function RoomPage() {
 	const { roomId } = Route.useParams()
 	const { data: session } = authClient.useSession()
 	const userId = session?.user.id ?? ""
-	const displayName = session?.user.name ?? "Player"
-	const { publicState, privateState, connected, lastError, sendAction, setPublicState } =
-		useRoomSocket(roomId, userId, displayName)
+	const { publicState, privateState, connected, lastError, sendAction } = useGameRoom(
+		roomId,
+		userId,
+	)
 
 	const [joinError, setJoinError] = useState<string | null>(null)
 	const [buildMode, setBuildMode] = useState<Piece | null>(null)
@@ -71,15 +72,6 @@ function RoomPage() {
 			}
 
 			setJoinError(null)
-
-			const snapshotResult = await getRoomSnapshot(roomId)
-			const snapshotDeserialized = Result.deserialize<GamePublicState, { tag: string }>(
-				snapshotResult,
-			)
-			if (cancelled) return
-			if (Result.isOk(snapshotDeserialized)) {
-				setPublicState(snapshotDeserialized.value)
-			}
 		}
 
 		void ensureJoined()
@@ -87,9 +79,10 @@ function RoomPage() {
 		return () => {
 			cancelled = true
 		}
-	}, [roomId, userId, setPublicState])
+	}, [roomId, userId])
 
 	const phase = publicState?.phase ?? "lobby"
+	const isSelectingRoadForDevCard = phase === "playing" && devCardFlow.step === "road_building"
 	const isMyTurn = phase === "playing" && publicState?.currentPlayerId === userId
 	const pendingDiscard = publicState?.pendingDiscard.includes(userId) ?? false
 	const mustResolveRobber =
@@ -139,9 +132,9 @@ function RoomPage() {
 	const buildings = publicState?.buildings
 	const buildableRoadEdges = useMemo(() => {
 		if (!roads || !buildings) return []
-		if (!isBuildingRoads && buildMode !== "road") return []
+		if (!isBuildingRoads && buildMode !== "road" && !isSelectingRoadForDevCard) return []
 		return listBuildableRoadEdges({ roads, buildings }, userId)
-	}, [roads, buildings, userId, isBuildingRoads, buildMode])
+	}, [roads, buildings, userId, isBuildingRoads, buildMode, isSelectingRoadForDevCard])
 
 	const isMySetupTurn = phase === "setup" && publicState?.currentPlayerId === userId
 	const setupPendingIntersection = publicState?.setupPendingIntersection ?? null
@@ -204,14 +197,14 @@ function RoomPage() {
 
 	const handleDevCardResourceConfirm = useCallback(() => {
 		if (devCardFlow.step === "monopoly" && devCardFlow.resources[0]) {
-			sendAction({
+			void sendAction({
 				type: "play_monopoly",
 				cardId: devCardFlow.cardId,
 				resource: devCardFlow.resources[0],
 			})
 			resetFlow()
 		} else if (devCardFlow.step === "year_of_plenty" && devCardFlow.resources.length === 2) {
-			sendAction({
+			void sendAction({
 				type: "play_year_of_plenty",
 				cardId: devCardFlow.cardId,
 				resources: [devCardFlow.resources[0]!, devCardFlow.resources[1]!],
@@ -222,7 +215,7 @@ function RoomPage() {
 
 	const handleDevCardConfirm = useCallback(() => {
 		if (devCardFlow.step === "confirm" && devCardFlow.cardType === "knight") {
-			sendAction({ type: "activate_knight", cardId: devCardFlow.cardId })
+			void sendAction({ type: "activate_knight", cardId: devCardFlow.cardId })
 			resetFlow()
 			return
 		}
@@ -261,20 +254,23 @@ function RoomPage() {
 
 	const robberPrompt = "Move the robber — click a hex on the board"
 
-	const selectableEdges = isBuildingRoads || buildMode === "road" ? buildableRoadEdges : undefined
+	const selectableEdges =
+		isBuildingRoads || buildMode === "road" || isSelectingRoadForDevCard
+			? buildableRoadEdges
+			: undefined
 
 	const completeRobberMove = (hexId: number, stealFrom?: string) => {
-		sendAction({ type: "move_robber", hexId, stealFrom })
+		void sendAction({ type: "move_robber", hexId, stealFrom })
 		setRobberHexPick(null)
 	}
 
 	const handleIntersectionClick = (id: number) => {
 		if (phase === "setup" && isMySetupTurn && setupPendingIntersection === null) {
-			sendAction({ type: "setup_build_settlement", intersectionId: id })
+			void sendAction({ type: "setup_build_settlement", intersectionId: id })
 		} else if (phase === "playing" && canBuild && buildMode === "settlement") {
-			sendAction({ type: "build_settlement", intersectionId: id })
+			void sendAction({ type: "build_settlement", intersectionId: id })
 		} else if (phase === "playing" && canBuild && buildMode === "city") {
-			sendAction({ type: "build_city", intersectionId: id })
+			void sendAction({ type: "build_city", intersectionId: id })
 		}
 	}
 
@@ -290,18 +286,20 @@ function RoomPage() {
 
 	const handleEdgeClick = (edgeId: number) => {
 		if (phase === "setup" && isMySetupTurn && setupPendingIntersection !== null) {
-			sendAction({ type: "setup_build_road", edgeId })
+			void sendAction({ type: "setup_build_road", edgeId })
 		} else if (phase === "playing" && isBuildingRoads) {
-			sendAction({ type: "place_road_building", edgeId })
+			void sendAction({ type: "place_road_building", edgeId })
 		} else if (phase === "playing" && devCardFlow.step === "road_building") {
-			sendAction({
+			const cardId = devCardFlow.cardId
+			void sendAction({
 				type: "play_road_building",
-				cardId: devCardFlow.cardId,
+				cardId,
 				edgeId,
+			}).then(ok => {
+				if (ok) resetFlow()
 			})
-			resetFlow()
 		} else if (phase === "playing" && canBuild && buildMode === "road") {
-			sendAction({ type: "build_road", edgeId })
+			void sendAction({ type: "build_road", edgeId })
 			setBuildMode(null)
 		}
 	}
@@ -335,16 +333,16 @@ function RoomPage() {
 						userId={userId}
 						isHost={isHost}
 						phase={phase}
-						onKick={id => sendAction({ type: "kick_player", playerId: id })}
+						onKick={id => void sendAction({ type: "kick_player", playerId: id })}
 					/>
 					<LobbyPanel
 						isHost={isHost}
 						isPublic={publicState.isPublic}
 						meReady={me?.ready ?? false}
 						canStart={canStart}
-						onToggleReady={() => sendAction({ type: "toggle_ready" })}
-						onSetVisibility={pub => sendAction({ type: "set_visibility", public: pub })}
-						onStart={() => sendAction({ type: "start_game" })}
+						onToggleReady={() => void sendAction({ type: "toggle_ready" })}
+						onSetVisibility={pub => void sendAction({ type: "set_visibility", public: pub })}
+						onStart={() => void sendAction({ type: "start_game" })}
 					/>
 				</>
 			)}

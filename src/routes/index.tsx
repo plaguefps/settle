@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { useUserSocket } from "@/hooks/use-room-socket"
+import { useUserSession } from "@/hooks/use-user-session"
 import { authClient } from "@/lib/auth-client"
 import { createRoom, joinRoom, listPublicRooms } from "@/lib/room-api"
 
@@ -20,7 +20,7 @@ function LobbyPage() {
 	const [rooms, setRooms] = useState<PublicRoom[]>([])
 	const [loading, setLoading] = useState(false)
 	const [error, setError] = useState<string | null>(null)
-	const { events, pendingRoom } = useUserSocket(!!session)
+	const { pendingRoom, lastInvite } = useUserSession(session?.user.id, !!session)
 
 	const refreshRooms = async () => {
 		const result = await listPublicRooms()
@@ -129,17 +129,10 @@ function LobbyPage() {
 					</Card>
 				)}
 
-				{events.length > 0 && (
+				{lastInvite && (
 					<Card className="border-amber-500/50 bg-amber-500/10">
 						<CardContent className="pt-4">
-							{events
-								.filter(e => e.type === "room_invite")
-								.slice(-1)
-								.map((e, i) => (
-									<p key={i} className="text-sm">
-										Invited to room: {(e.payload as { roomName: string }).roomName}
-									</p>
-								))}
+							<p className="text-sm">Invited to room: {lastInvite.roomName}</p>
 						</CardContent>
 					</Card>
 				)}

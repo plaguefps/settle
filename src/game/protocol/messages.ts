@@ -3,16 +3,6 @@ import { z } from "zod"
 import { InvalidActionError } from "@/errors/game"
 import { BUILDING_KINDS, DEV_CARD_TYPES, GAME_PHASES, PIECES, RESOURCES, TERRAINS } from "../types"
 
-export const messageEnvelopeSchema = z.object({
-	v: z.literal(1),
-	type: z.enum(["action", "event", "error"]),
-	name: z.string(),
-	payload: z.unknown(),
-	requestId: z.string().optional(),
-})
-
-export type MessageEnvelope = z.infer<typeof messageEnvelopeSchema>
-
 export const roomSettingsSchema = z.object({
 	victoryPoints: z.number().int().min(8).max(14).default(10),
 	turnTimerSeconds: z.number().int().min(0).max(300).default(0),
@@ -39,7 +29,7 @@ export const publicRoomSchema = z.object({
 
 export type PublicRoom = z.infer<typeof publicRoomSchema>
 
-/** POST /init on GameRoomDO */
+/** POST /init on GameRoom */
 export const initRoomBodySchema = z.object({
 	roomId: z.string(),
 	name: z.string(),
@@ -49,7 +39,7 @@ export const initRoomBodySchema = z.object({
 
 export type InitRoomBody = z.infer<typeof initRoomBodySchema>
 
-/** POST /join on GameRoomDO */
+/** POST /join on GameRoom */
 export const joinRoomBodySchema = z.object({
 	userId: z.string(),
 	displayName: z.string(),
@@ -57,7 +47,7 @@ export const joinRoomBodySchema = z.object({
 
 export type JoinRoomBody = z.infer<typeof joinRoomBodySchema>
 
-/** POST /register on LobbyRegistryDO */
+/** POST /register on LobbyRegistry */
 export const registerRoomBodySchema = z.object({
 	roomId: z.string(),
 	name: z.string(),
@@ -69,7 +59,7 @@ export const registerRoomBodySchema = z.object({
 
 export type RegisterRoomBody = z.infer<typeof registerRoomBodySchema>
 
-/** POST /unregister on LobbyRegistryDO */
+/** POST /unregister on LobbyRegistry */
 export const unregisterRoomBodySchema = z.object({
 	roomId: z.string(),
 })
@@ -90,7 +80,9 @@ export const roomInviteNotifyPayloadSchema = z.object({
 	roomName: z.string(),
 })
 
-/** POST /notify on UserSessionDO */
+export type RoomInviteNotifyPayload = z.infer<typeof roomInviteNotifyPayloadSchema>
+
+/** POST /notify on UserSession */
 export const notifyBodySchema = z.discriminatedUnion("type", [
 	z.object({
 		type: z.literal("room_invite"),
@@ -376,13 +368,10 @@ export const gamePublicStateSchema = z.object({
 
 export type GamePublicState = z.infer<typeof gamePublicStateSchema>
 
-export function createEnvelope(
-	type: MessageEnvelope["type"],
-	name: string,
-	payload: unknown,
-	requestId?: string,
-): MessageEnvelope {
-	return { v: 1, type, name, payload, requestId }
+/** Per-connection game view returned by GameRoom RPC. */
+export type RoomView = {
+	public: GamePublicState
+	private: PlayerPrivateState | null
 }
 
 export function parseGameAction(
@@ -403,11 +392,4 @@ export function parseGameAction(
 				phase,
 			}),
 	})
-}
-
-export function parseMessage(data: string): MessageEnvelope | null {
-	const parsed = Result.try(() => JSON.parse(data))
-	if (Result.isError(parsed)) return null
-	const result = messageEnvelopeSchema.safeParse(parsed.value)
-	return result.success ? result.data : null
 }

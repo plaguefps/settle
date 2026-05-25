@@ -3,6 +3,7 @@ import { Result, type SerializedResult } from "better-result"
 import { z } from "zod"
 import { NotAuthenticatedError } from "@/errors/auth"
 import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
+import { RateLimitError } from "@/errors/room"
 import { ValidationError } from "@/errors/validation"
 
 export type WireError = {
@@ -22,6 +23,22 @@ const legacyDoErrorSchema = z.object({
 export function toWireError(error: AppError): WireError {
 	const err = serializeErr(error)
 	return { tag: error._tag, ...err }
+}
+
+/** Throw for Agents `@callable` RPC — client decodes with `wireErrorFromRpc`. */
+export function throwRpcError(error: AppError): never {
+	throw new Error(JSON.stringify(toWireError(error)))
+}
+
+export function wireErrorFromRpc(error: unknown): WireError {
+	if (!(error instanceof Error)) {
+		return { tag: "UnknownError", message: String(error) }
+	}
+	const parsed = Result.try(() => JSON.parse(error.message) as WireError)
+	if (Result.isOk(parsed) && typeof parsed.value.tag === "string") {
+		return parsed.value
+	}
+	return { tag: "UnknownError", message: error.message }
 }
 
 export function serializeOk<T>(value: T): SerializedResult<T, never> {
@@ -63,6 +80,10 @@ export function appErrorFromWire(error: Record<string, unknown>): AppError | nul
 		case "NotAuthenticatedError":
 			return typeof error.message === "string"
 				? new NotAuthenticatedError({ message: error.message })
+				: null
+		case "RateLimitError":
+			return typeof error.message === "string"
+				? new RateLimitError({ message: error.message })
 				: null
 		default:
 			return null

@@ -1,11 +1,11 @@
 # Settle — Catan on Cloudflare
 
-Browser-based Settlers of Catan clone built with TanStack Start, Durable Objects, and WebSockets.
+Browser-based Settlers of Catan clone built with TanStack Start, the Cloudflare Agents SDK, and WebSockets.
 
 ## Stack
 
 - **Frontend:** TanStack Start, React 19, Tailwind CSS, HTML Canvas board
-- **Backend:** Cloudflare Workers, Durable Objects (UserSession, GameRoom, LobbyRegistry), D1 + Better Auth
+- **Backend:** Cloudflare Workers, Agents SDK (`GameRoom`, `UserSession`, `LobbyRegistry` in `src/server/durable-objects/`), D1 + Better Auth
 - **Errors:** better-result tagged errors end-to-end
 
 ## Development
@@ -26,9 +26,9 @@ wrangler d1 execute settle-db --local --file=./drizzle/0000_init.sql
 
 ## Architecture
 
-- **Lobby (`/`)** — create/join public rooms, auth, friend presence via User DO WebSocket
-- **Room (`/room/$roomId`)** — pre-game lobby + live game via GameRoom DO WebSocket
-- **GameRoomDO** — authoritative game state, validates all actions via `applyAction()`
+- **Lobby (`/`)** — create/join public rooms, auth, reconnect banner via `/agents/user-session/{userId}`
+- **Room (`/room/$roomId`)** — pre-game lobby + live game via `/agents/game-room/{roomId}`
+- **GameRoom** — authoritative game state in DO storage; synced `{ revision }` only; per-viewer views via `@callable` RPC
 - **Board** — server-generated terrain/numbers/ports; client renders from shared topology constants
 
 ## Game rules (base 3–4 player)

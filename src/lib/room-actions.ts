@@ -1,12 +1,12 @@
-import type { PublicRoom } from "@/game/protocol/messages"
+import type { GamePublicState, PublicRoom } from "@/game/protocol/messages"
+import { getAgentByName } from "agents"
 import { Result, type SerializedResult } from "better-result"
-import { z } from "zod"
 import { getCfEnv } from "@/cf-env"
 import { createDb } from "@/db"
 import { NotAuthenticatedError } from "@/errors/auth"
 import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
 import { parseDoErrorResponse, serializeErr, serializeOk } from "@/errors/serialize"
-import { gamePublicStateSchema, publicRoomSchema } from "@/game/protocol/messages"
+import { gamePublicStateSchema } from "@/game/protocol/messages"
 import { createAuth } from "@/lib/auth"
 
 export async function getSessionFromRequest(request: Request) {
@@ -17,23 +17,13 @@ export async function getSessionFromRequest(request: Request) {
 
 export async function listPublicRoomsAction(): Promise<SerializedResult<PublicRoom[], never>> {
 	const cfEnv = getCfEnv()
-	const registryId = cfEnv.LOBBY_REGISTRY.idFromName("global")
-	const stub = cfEnv.LOBBY_REGISTRY.get(registryId)
+	const listResult = await Result.tryPromise(async () => {
+		const registry = await getAgentByName(cfEnv.LOBBY_REGISTRY, "global")
+		return registry.listPublicRooms()
+	})
+	if (Result.isError(listResult)) return serializeOk([])
 
-	const fetchResult = await Result.tryPromise(() =>
-		stub.fetch(new Request("https://internal/list")),
-	)
-	if (Result.isError(fetchResult)) return serializeOk([])
-
-	const res = fetchResult.value
-	if (!res.ok) return serializeOk([])
-
-	const roomsResult = await Result.tryPromise(async () =>
-		z.array(publicRoomSchema).parse(await res.json()),
-	)
-	if (Result.isError(roomsResult)) return serializeOk([])
-
-	return serializeOk(roomsResult.value)
+	return serializeOk(listResult.value)
 }
 
 export function defaultRoomName(userName: string | null | undefined): string {
@@ -52,10 +42,9 @@ export async function createRoomAction(
 	const name = defaultRoomName(session.user.name)
 	const cfEnv = getCfEnv()
 	const roomId = crypto.randomUUID().slice(0, 8)
-	const roomDoId = cfEnv.GAME_ROOM.idFromName(roomId)
-	const stub = cfEnv.GAME_ROOM.get(roomDoId)
+	const room = await getAgentByName(cfEnv.GAME_ROOM, roomId)
 
-	const initRes = await stub.fetch(
+	const initRes = await room.fetch(
 		new Request("https://internal/init", {
 			method: "POST",
 			body: JSON.stringify({
@@ -87,9 +76,8 @@ export async function joinRoomAction(
 	}
 
 	const cfEnv = getCfEnv()
-	const roomDoId = cfEnv.GAME_ROOM.idFromName(roomId)
-	const stub = cfEnv.GAME_ROOM.get(roomDoId)
-	const res = await stub.fetch(
+	const room = await getAgentByName(cfEnv.GAME_ROOM, roomId)
+	const res = await room.fetch(
 		new Request("https://internal/join", {
 			method: "POST",
 			body: JSON.stringify({
@@ -112,11 +100,10 @@ export async function joinRoomAction(
 
 export async function getRoomSnapshotAction(
 	roomId: string,
-): Promise<SerializedResult<unknown, RoomNotFoundError>> {
+): Promise<SerializedResult<GamePublicState, RoomNotFoundError>> {
 	const cfEnv = getCfEnv()
-	const roomDoId = cfEnv.GAME_ROOM.idFromName(roomId)
-	const stub = cfEnv.GAME_ROOM.get(roomDoId)
-	const res = await stub.fetch(new Request("https://internal/snapshot"))
+	const room = await getAgentByName(cfEnv.GAME_ROOM, roomId)
+	const res = await room.fetch(new Request("https://internal/snapshot"))
 	if (!res.ok) {
 		return serializeErr(new RoomNotFoundError({ roomId }))
 	}

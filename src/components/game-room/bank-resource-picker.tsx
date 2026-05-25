@@ -61,9 +61,11 @@ export function BankResourcePicker({
 				}
 
 				return (
-					<button
+					<Button
 						key={resource}
 						type="button"
+						variant="ghost"
+						size="icon"
 						disabled={isDisabled}
 						className={cn("relative", className)}
 						onClick={() => onPick(resource)}
@@ -75,7 +77,7 @@ export function BankResourcePicker({
 								{bankCount}
 							</span>
 						)}
-					</button>
+					</Button>
 				)
 			})}
 		</div>

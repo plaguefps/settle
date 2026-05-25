@@ -60,3 +60,31 @@ This is idempotent (`CREATE TABLE IF NOT EXISTS`). The dev server auto-creates t
 - Formatting uses `oxfmt`, not Prettier.
 - The project uses `bun` as its package manager (`packageManager: bun@1.3.14` in `package.json`). Do not use npm/pnpm/yarn.
 - `.dev.vars` is the Wrangler convention for local secrets and is **not** committed to git. Regenerate it in each fresh environment.
+
+## Cursor Cloud specific instructions
+
+### Environment prerequisites
+
+After `bun install`, two setup steps are required before running the dev server:
+
+1. **Create `.dev.vars`** at the project root (not committed):
+   ```
+   BETTER_AUTH_SECRET=local-dev-secret-settle
+   BETTER_AUTH_URL=http://localhost:3000
+   ```
+2. **Seed the D1 database** (idempotent):
+   ```bash
+   bunx wrangler d1 execute settle-db --local --file=./drizzle/0000_init.sql
+   ```
+
+### Starting the dev server
+
+```bash
+bun run dev   # Vite + Miniflare on http://localhost:3000
+```
+
+The server takes ~4 seconds for initial startup. Authentication and room creation work immediately after seeding.
+
+### Compatibility date caveat
+
+The `compatibility_date` in `wrangler.jsonc` must not exceed the date supported by the installed `wrangler` binary. If the dev server fails with `ERR_RUNTIME_FAILURE` mentioning "newest date supported by this server binary is …", lower `compatibility_date` in `wrangler.jsonc` to match that date and retry.

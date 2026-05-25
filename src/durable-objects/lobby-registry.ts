@@ -106,9 +106,7 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 
 	private sendPublicRooms(ws: WebSocket) {
 		const list = this.buildPublicRoomList()
-		Result.try(() =>
-			ws.send(JSON.stringify(createEnvelope("event", "public_rooms", list))),
-		)
+		Result.try(() => ws.send(JSON.stringify(createEnvelope("event", "public_rooms", list))))
 	}
 
 	private broadcastPublicRooms() {

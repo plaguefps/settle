@@ -1,8 +1,8 @@
 import type { PublicRoom } from "@/game/protocol/messages"
-import { publicRoomSchema } from "@/game/protocol/messages"
 import { useEffect, useRef, useState } from "react"
-import { createEnvelope, parseMessage } from "@/game/protocol/messages"
 import { z } from "zod"
+import { publicRoomSchema } from "@/game/protocol/messages"
+import { createEnvelope, parseMessage } from "@/game/protocol/messages"
 
 const publicRoomsPayloadSchema = z.array(publicRoomSchema)
 
@@ -43,7 +43,7 @@ export function useLobbySocket(enabled: boolean) {
 				const msg = parseMessage(ev.data as string)
 				if (msg?.type !== "event" || msg.name !== "public_rooms") return
 				const parsed = publicRoomsPayloadSchema.safeParse(msg.payload)
-				if (parsed.success) setRooms(parsed.value)
+				if (parsed.success) setRooms(parsed.data)
 			}
 		}
 

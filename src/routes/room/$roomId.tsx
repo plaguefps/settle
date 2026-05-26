@@ -51,8 +51,7 @@ function RoomPage() {
 		confirmPlay,
 	} = useDevCardFlow()
 	const isBuildingRoads = publicState?.roadBuildingPending?.userId === userId
-	const isRoadBuildingPlacement =
-		isBuildingRoads || devCardFlow.step === "road_building"
+	const isRoadBuildingPlacement = isBuildingRoads || devCardFlow.step === "road_building"
 	const devCardFlowActive =
 		isDevCardFlowActive(devCardFlow) || publicState?.roadBuildingPending?.userId === userId
 

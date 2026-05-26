@@ -39,7 +39,7 @@ export const publicRoomSchema = z.object({
 
 export type PublicRoom = z.infer<typeof publicRoomSchema>
 
-/** Params for `GameRoomDO.create` RPC (validated in room-actions). */
+/** Params for `GameRoomDO.create` RPC. */
 export const createRoomParamsSchema = z.object({
 	roomId: z.string(),
 	name: z.string(),
@@ -49,7 +49,7 @@ export const createRoomParamsSchema = z.object({
 
 export type CreateRoomParams = z.infer<typeof createRoomParamsSchema>
 
-/** Params for `GameRoomDO.join` RPC (validated in room-actions). */
+/** Params for `GameRoomDO.join` RPC. */
 export const joinRoomBodySchema = z.object({
 	userId: z.string(),
 	displayName: z.string(),

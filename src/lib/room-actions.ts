@@ -4,11 +4,7 @@ import { Result } from "better-result"
 import { getCfEnv } from "@/cf-env"
 import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
 import { deserializeDoRpc, serializeErr, serializeOk } from "@/errors/serialize"
-import {
-	createRoomParamsSchema,
-	gamePublicStateSchema,
-	joinRoomBodySchema,
-} from "@/game/protocol/messages"
+import type { CreateRoomParams, GamePublicState, JoinRoomBody } from "@/game/protocol/messages"
 
 export function defaultRoomName(userName: string | null | undefined): string {
 	const base = userName?.trim() || "User"
@@ -24,12 +20,12 @@ export async function createRoomAction(
 	const roomDoId = cfEnv.GAME_ROOM.idFromName(roomId)
 	const stub = cfEnv.GAME_ROOM.get(roomDoId)
 
-	const params = createRoomParamsSchema.parse({
+	const params: CreateRoomParams = {
 		roomId,
 		name,
 		hostId: session.user.id,
 		hostName: session.user.name,
-	})
+	}
 
 	await stub.create(params)
 
@@ -44,10 +40,10 @@ export async function joinRoomAction(
 	const roomDoId = cfEnv.GAME_ROOM.idFromName(roomId)
 	const stub = cfEnv.GAME_ROOM.get(roomDoId)
 
-	const params = joinRoomBodySchema.parse({
+	const params: JoinRoomBody = {
 		userId: session.user.id,
 		displayName: session.user.name,
-	})
+	}
 
 	const wire = await stub.join(params)
 	const result = deserializeDoRpc<void, RoomFullError | RoomNotFoundError>(
@@ -66,13 +62,13 @@ export async function joinRoomAction(
 
 export async function getRoomSnapshotAction(
 	roomId: string,
-): Promise<SerializedResult<unknown, RoomNotFoundError>> {
+): Promise<SerializedResult<GamePublicState, RoomNotFoundError>> {
 	const cfEnv = getCfEnv()
 	const roomDoId = cfEnv.GAME_ROOM.idFromName(roomId)
 	const stub = cfEnv.GAME_ROOM.get(roomDoId)
 
 	const wire = await stub.snapshot()
-	const deserialized = deserializeDoRpc<unknown, RoomNotFoundError>(
+	const deserialized = deserializeDoRpc<GamePublicState, RoomNotFoundError>(
 		wire,
 		new RoomNotFoundError({ roomId }),
 	)
@@ -84,10 +80,5 @@ export async function getRoomSnapshotAction(
 		)
 	}
 
-	const snapshot = await Result.tryPromise({
-		try: async () => gamePublicStateSchema.parse(deserialized.value),
-		catch: () => new RoomNotFoundError({ roomId }),
-	})
-	if (Result.isError(snapshot)) return serializeErr(snapshot.error)
-	return serializeOk(snapshot.value)
+	return serializeOk(deserialized.value)
 }

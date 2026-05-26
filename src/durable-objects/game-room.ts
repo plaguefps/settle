@@ -57,10 +57,6 @@ export class GameRoomDO extends DurableObject<Env> {
 	 * Params are validated in `room-actions` before the RPC is invoked.
 	 */
 	async create(params: CreateRoomParams): Promise<void> {
-		if (!this.state) {
-			await this.load()
-		}
-
 		this.state = createInitialGameState(
 			params.roomId,
 			params.name,
@@ -81,10 +77,6 @@ export class GameRoomDO extends DurableObject<Env> {
 	async join(
 		params: JoinRoomBody,
 	): Promise<SerializedResult<void, RoomFullError | RoomNotFoundError>> {
-		if (!this.state) {
-			await this.load()
-		}
-
 		const result = this.joinRoom(params.userId, params.displayName)
 		if (Result.isError(result)) return serializeErr(result.error)
 		await this.persist()
@@ -94,12 +86,7 @@ export class GameRoomDO extends DurableObject<Env> {
 
 	async snapshot(): Promise<SerializedResult<GamePublicState, RoomNotFoundError>> {
 		if (!this.state) {
-			await this.load()
-		}
-
-		if (!this.state) {
-			const roomId = this.ctx.id.name ?? "unknown"
-			return serializeErr(new RoomNotFoundError({ roomId }))
+			return serializeErr(new RoomNotFoundError({ roomId: this.ctx.id.name ?? "unknown" }))
 		}
 
 		return serializeOk(toPublicState(this.state))
@@ -107,10 +94,6 @@ export class GameRoomDO extends DurableObject<Env> {
 
 	/** WebSocket upgrade for live play. */
 	async fetch(request: Request): Promise<Response> {
-		if (!this.state) {
-			await this.load()
-		}
-
 		const url = new URL(request.url)
 
 		if (request.headers.get("Upgrade") !== "websocket") {
@@ -261,10 +244,6 @@ export class GameRoomDO extends DurableObject<Env> {
 
 	/** Fires on scheduled deadlines: idle room deletion, trade expiry, and turn-timer auto-actions. */
 	async alarm(): Promise<void> {
-		if (!this.state) {
-			await this.load()
-		}
-
 		const now = Date.now()
 		if (await this.maybeCleanupIdleRoom(now)) return
 		if (!this.state) return

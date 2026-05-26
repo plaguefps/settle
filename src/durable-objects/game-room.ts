@@ -510,13 +510,12 @@ export class GameRoomDO extends DurableObject<Env> {
 		if (!this.state || !this.env.LOBBY_REGISTRY) return
 		const registryId = this.env.LOBBY_REGISTRY.idFromName("global")
 		const stub = this.env.LOBBY_REGISTRY.get(registryId)
-		if (
-			shouldAdvertisePublicRoom({
-				isPublic: this.state.isPublic,
-				phase: this.state.phase,
-				playerCount: this.state.players.length,
-			})
-		) {
+		const shouldAdvertise = shouldAdvertisePublicRoom({
+			isPublic: this.state.isPublic,
+			phase: this.state.phase,
+			playerCount: this.state.players.length,
+		})
+		if (shouldAdvertise) {
 			await stub.fetch(
 				new Request("https://internal/register", {
 					method: "POST",

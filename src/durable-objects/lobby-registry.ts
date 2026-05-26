@@ -2,6 +2,7 @@ import type { PublicRoom } from "@/game/protocol/messages"
 import type { RoomSettings } from "@/game/protocol/messages"
 import { Result } from "better-result"
 import { DurableObject, type Env } from "cloudflare:workers"
+import { shouldIncludeRegisteredPublicRoom } from "@/durable-objects/public-room-list"
 import { appErrorResponse } from "@/errors/serialize"
 import {
 	createEnvelope,
@@ -96,24 +97,14 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 	}
 
 	private buildPublicRoomList(): PublicRoom[] {
-		return [...this.rooms.values()]
-			.filter(entry => LobbyRegistryDO.shouldIncludeRegisteredPublicRoom(entry))
-			.map(r => ({
-				roomId: r.roomId,
-				name: r.name,
-				hostName: r.hostName,
-				playerCount: r.playerCount,
-				maxPlayers: r.maxPlayers,
-				settings: r.settings,
-			}))
-	}
-
-	/** Whether a stored registry row should appear in lobby listings. */
-	static shouldIncludeRegisteredPublicRoom(entry: {
-		playerCount: number
-		maxPlayers: number
-	}): boolean {
-		return entry.playerCount > 0 && entry.playerCount < entry.maxPlayers
+		return [...this.rooms.values()].filter(shouldIncludeRegisteredPublicRoom).map(r => ({
+			roomId: r.roomId,
+			name: r.name,
+			hostName: r.hostName,
+			playerCount: r.playerCount,
+			maxPlayers: r.maxPlayers,
+			settings: r.settings,
+		}))
 	}
 
 	private sendPublicRooms(ws: WebSocket) {

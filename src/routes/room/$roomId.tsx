@@ -1,6 +1,7 @@
 import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
 import type { Piece, Resource, ResourceHand } from "@/game/types"
 import { createFileRoute, Link } from "@tanstack/react-router"
+import { useServerFn } from "@tanstack/react-start"
 import { Result } from "better-result"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { BoardCanvas } from "@/components/board/board-canvas"
@@ -23,7 +24,7 @@ import { HEX_COUNT, INTERSECTION_EDGES } from "@/game/topology/hexes"
 import { canPlayDevCard, isDevCardFlowActive, useDevCardFlow } from "@/hooks/use-dev-card-flow"
 import { useRoomSocket } from "@/hooks/use-room-socket"
 import { authClient } from "@/lib/auth-client"
-import { getRoomSnapshot, joinRoom } from "@/lib/room-api"
+import { getRoomSnapshotFn, joinRoomFn } from "@/lib/room.functions"
 
 export const Route = createFileRoute("/room/$roomId")({
 	component: RoomPage,
@@ -36,6 +37,8 @@ function RoomPage() {
 	const displayName = session?.user.name ?? "Player"
 	const { publicState, privateState, connected, lastError, sendAction, setPublicState } =
 		useRoomSocket(roomId, userId, displayName)
+	const joinRoom = useServerFn(joinRoomFn)
+	const getRoomSnapshot = useServerFn(getRoomSnapshotFn)
 
 	const [joinError, setJoinError] = useState<string | null>(null)
 	const [buildMode, setBuildMode] = useState<Piece | null>(null)
@@ -57,7 +60,7 @@ function RoomPage() {
 		let cancelled = false
 
 		async function ensureJoined() {
-			const joinResult = await joinRoom(roomId)
+			const joinResult = await joinRoom({ data: { roomId } })
 			const joinDeserialized = Result.deserialize<{ roomId: string }, { tag: string }>(joinResult)
 			if (cancelled) return
 			if (Result.isError(joinDeserialized)) {
@@ -72,7 +75,7 @@ function RoomPage() {
 
 			setJoinError(null)
 
-			const snapshotResult = await getRoomSnapshot(roomId)
+			const snapshotResult = await getRoomSnapshot({ data: { roomId } })
 			const snapshotDeserialized = Result.deserialize<GamePublicState, { tag: string }>(
 				snapshotResult,
 			)
@@ -87,7 +90,7 @@ function RoomPage() {
 		return () => {
 			cancelled = true
 		}
-	}, [roomId, userId, setPublicState])
+	}, [roomId, userId, setPublicState, joinRoom, getRoomSnapshot])
 
 	const phase = publicState?.phase ?? "lobby"
 	const isMyTurn = phase === "playing" && publicState?.currentPlayerId === userId

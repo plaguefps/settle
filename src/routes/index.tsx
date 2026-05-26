@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { useServerFn } from "@tanstack/react-start"
 import { Result } from "better-result"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -8,7 +9,7 @@ import { Label } from "@/components/ui/label"
 import { useLobbySocket } from "@/hooks/use-lobby-socket"
 import { useUserSocket } from "@/hooks/use-room-socket"
 import { authClient } from "@/lib/auth-client"
-import { createRoom, joinRoom } from "@/lib/room-api"
+import { createRoomFn, joinRoomFn } from "@/lib/room.functions"
 
 export const Route = createFileRoute("/")({
 	component: LobbyPage,
@@ -21,6 +22,8 @@ function LobbyPage() {
 	const [error, setError] = useState<string | null>(null)
 	const { rooms, connected: lobbyConnected } = useLobbySocket(!!session)
 	const { events, pendingRoom } = useUserSocket(!!session)
+	const createRoom = useServerFn(createRoomFn)
+	const joinRoom = useServerFn(joinRoomFn)
 
 	const handleCreate = async () => {
 		setLoading(true)
@@ -47,7 +50,7 @@ function LobbyPage() {
 
 	const handleJoin = async (roomId: string) => {
 		setLoading(true)
-		const result = await joinRoom(roomId)
+		const result = await joinRoom({ data: { roomId } })
 		setLoading(false)
 		const deserialized = Result.deserialize<{ roomId: string }, { tag: string }>(result)
 		if (Result.isOk(deserialized)) {

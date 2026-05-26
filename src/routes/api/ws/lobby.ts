@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { getCfEnv } from "@/cf-env"
-import { createDb } from "@/db"
-import { createAuth } from "@/lib/auth"
+import { requireSession } from "@/lib/session"
 
 export const Route = createFileRoute("/api/ws/lobby")({
 	server: {
@@ -12,13 +11,12 @@ export const Route = createFileRoute("/api/ws/lobby")({
 					return new Response("Expected Upgrade: websocket", { status: 426 })
 				}
 
-				const cfEnv = getCfEnv()
-				const auth = createAuth(createDb(cfEnv.DB))
-				const session = await auth.api.getSession({ headers: request.headers })
-				if (!session?.user) {
+				const session = await requireSession(request)
+				if (!session) {
 					return new Response("Unauthorized", { status: 401 })
 				}
 
+				const cfEnv = getCfEnv()
 				const registryId = cfEnv.LOBBY_REGISTRY.idFromName("global")
 				const stub = cfEnv.LOBBY_REGISTRY.get(registryId)
 				return stub.fetch(new Request(request.url, request))

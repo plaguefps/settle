@@ -51,6 +51,11 @@ export class GameRoomDO extends DurableObject<Env> {
 		})
 	}
 
+	/**
+	 * Initializes this room's game state in lobby phase.
+	 * Called via RPC after the stub is opened with `idFromName(params.roomId)`.
+	 * Params are validated in `room-actions` before the RPC is invoked.
+	 */
 	async create(params: CreateRoomParams): Promise<void> {
 		if (!this.state) {
 			await this.load()

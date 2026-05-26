@@ -73,6 +73,11 @@ export class GameRoomDO extends DurableObject<Env> {
 		await this.markRoomIdleIfEmpty()
 	}
 
+	/**
+	 * Adds a player to this room while it is still in lobby phase.
+	 * Returns `SerializedResult` errors when the room does not exist, is full, or has already started.
+	 * Params are validated in `room-actions` before the RPC is invoked.
+	 */
 	async join(
 		params: JoinRoomBody,
 	): Promise<SerializedResult<void, RoomFullError | RoomNotFoundError>> {

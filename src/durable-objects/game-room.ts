@@ -1,8 +1,8 @@
 import type { GamePublicState } from "@/game/protocol/messages"
 import type { GameState } from "@/game/state/types"
+import type { GamePhase } from "@/game/types"
 import { Result } from "better-result"
 import { DurableObject, type Env } from "cloudflare:workers"
-import { shouldAdvertisePublicRoom } from "@/durable-objects/public-room-list"
 import {
 	IDLE_SINCE_STORAGE_KEY,
 	ROOM_IDLE_CLEANUP_MS,
@@ -510,7 +510,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		if (!this.state || !this.env.LOBBY_REGISTRY) return
 		const registryId = this.env.LOBBY_REGISTRY.idFromName("global")
 		const stub = this.env.LOBBY_REGISTRY.get(registryId)
-		const shouldAdvertise = shouldAdvertisePublicRoom({
+		const shouldAdvertise = GameRoomDO.shouldAdvertisePublicRoom({
 			isPublic: this.state.isPublic,
 			phase: this.state.phase,
 			playerCount: this.state.players.length,
@@ -537,6 +537,15 @@ export class GameRoomDO extends DurableObject<Env> {
 				}),
 			)
 		}
+	}
+
+	/** Whether this room should POST /register to LobbyRegistryDO. */
+	static shouldAdvertisePublicRoom(params: {
+		isPublic: boolean
+		phase: GamePhase
+		playerCount: number
+	}): boolean {
+		return params.isPublic && params.phase === "lobby" && params.playerCount > 0
 	}
 }
 

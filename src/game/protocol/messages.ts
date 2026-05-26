@@ -41,6 +41,7 @@ export type PublicRoom = z.infer<typeof publicRoomSchema>
 
 /** Params for `GameRoomDO.create` RPC (validated in room-actions). */
 export const createRoomParamsSchema = z.object({
+	roomId: z.string(),
 	name: z.string(),
 	hostId: z.string(),
 	hostName: z.string(),

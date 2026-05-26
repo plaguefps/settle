@@ -25,6 +25,7 @@ export async function createRoomAction(
 	const stub = cfEnv.GAME_ROOM.get(roomDoId)
 
 	const params = createRoomParamsSchema.parse({
+		roomId,
 		name,
 		hostId: session.user.id,
 		hostName: session.user.name,

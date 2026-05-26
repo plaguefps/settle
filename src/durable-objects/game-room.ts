@@ -56,13 +56,8 @@ export class GameRoomDO extends DurableObject<Env> {
 			await this.load()
 		}
 
-		const roomId = this.ctx.id.name
-		if (!roomId) {
-			throw new Error("GameRoomDO requires idFromName")
-		}
-
 		this.state = createInitialGameState(
-			roomId,
+			params.roomId,
 			params.name,
 			params.hostId,
 			params.hostName,

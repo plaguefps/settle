@@ -233,8 +233,9 @@ function RoomPage() {
 
 	const isHost = publicState?.hostId === userId
 	const me = publicState?.players.find(p => p.userId === userId)
-	const allReady = publicState?.players.every(p => p.ready) ?? false
-	const canStart = isHost && allReady && (publicState?.players.length ?? 0) >= 2
+	const allHumansReady = publicState?.players.every(p => p.isBot || p.ready) ?? false
+	const canStart = isHost && allHumansReady && (publicState?.players.length ?? 0) >= 2
+	const canAddBot = isHost && (publicState?.players.length ?? 0) < 4
 
 	const errorMessage = formatAppError(lastError)
 	const hand = (privateState?.hand ?? {}) as ResourceHand
@@ -329,14 +330,17 @@ function RoomPage() {
 						isHost={isHost}
 						phase={phase}
 						onKick={id => sendAction({ type: "kick_player", playerId: id })}
+						onRemoveBot={id => sendAction({ type: "remove_bot", playerId: id })}
 					/>
 					<LobbyPanel
 						isHost={isHost}
 						isPublic={publicState.isPublic}
 						meReady={me?.ready ?? false}
 						canStart={canStart}
+						canAddBot={canAddBot}
 						onToggleReady={() => sendAction({ type: "toggle_ready" })}
 						onSetVisibility={pub => sendAction({ type: "set_visibility", public: pub })}
+						onAddBot={() => sendAction({ type: "add_bot" })}
 						onStart={() => sendAction({ type: "start_game" })}
 					/>
 				</>

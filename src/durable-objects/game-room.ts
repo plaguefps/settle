@@ -1,3 +1,4 @@
+import type { AppError } from "@/errors"
 import type { CreateRoomParams, GamePublicState, JoinRoomBody } from "@/game/protocol/messages"
 import type { GameState } from "@/game/state/types"
 import type { SerializedResult } from "better-result"
@@ -17,8 +18,9 @@ import {
 	type RoomNotFoundError,
 	type RoomNotJoinableError,
 } from "@/errors/lobby"
-import type { AppError } from "@/errors"
 import { RateLimitError } from "@/errors/room"
+import { isBotUserId } from "@/game/bots/bot-player"
+import { pickNextBotAction } from "@/game/bots/choose-action"
 import {
 	createEnvelope,
 	parseGameAction,
@@ -109,6 +111,10 @@ export class GameRoomDO extends DurableObject<Env> {
 		const displayName = url.searchParams.get("displayName") ?? "Player"
 		const reconnectToken = url.searchParams.get("token") ?? crypto.randomUUID()
 
+		if (isBotUserId(userId)) {
+			return new Response("Bots cannot connect via WebSocket", { status: 403 })
+		}
+
 		if (!this.state.players.some(p => p.userId === userId)) {
 			return new Response("Not a member of this room", { status: 403 })
 		}
@@ -141,11 +147,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		const now = Date.now()
 		const last = this.lastActionAt.get(attachment.userId) ?? 0
 		if (now - last < RATE_LIMIT_MS && envelope.name !== "heartbeat") {
-			this.sendError(
-				ws,
-				new RateLimitError({ message: "Too many actions" }),
-				envelope.requestId,
-			)
+			this.sendError(ws, new RateLimitError({ message: "Too many actions" }), envelope.requestId)
 			return
 		}
 		this.lastActionAt.set(attachment.userId, now)
@@ -176,6 +178,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		await this.syncRegistry()
 		this.broadcastState()
 		this.broadcastPrivateStates()
+		await this.runBotTurns()
 
 		if (parsed.value.type === "kick_player" && this.state) {
 			await this.notifyUserSession(parsed.value.playerId, "room_kicked", {
@@ -261,7 +264,34 @@ export class GameRoomDO extends DurableObject<Env> {
 			this.broadcastPrivateStates()
 		}
 
+		const botChanged = await this.runBotTurns()
+		if (botChanged) {
+			await this.persist()
+			await this.syncRegistry()
+			this.broadcastState()
+			this.broadcastPrivateStates()
+		}
+
 		await this.syncRoomAlarms()
+	}
+
+	/** Applies bot actions until no bot needs to act. */
+	private async runBotTurns(maxSteps = 64): Promise<boolean> {
+		if (!this.state) return false
+		let changed = false
+		for (let step = 0; step < maxSteps; step++) {
+			const decision = pickNextBotAction(this.state)
+			if (!decision) break
+			const result = applyAction(this.state, decision.action, decision.playerId)
+			if (Result.isError(result)) break
+			this.state = this.ensureStateShape(result.value)
+			await this.processTradeExpiries()
+			changed = true
+		}
+		if (changed) {
+			await this.syncRoomAlarms()
+		}
+		return changed
 	}
 
 	/** Returns whether `userId` still has another open socket (optionally ignoring `except`). */
@@ -452,6 +482,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		type: "room_disconnected" | "room_reconnected" | "room_kicked",
 		payload: { roomId: string; roomName?: string },
 	) {
+		if (isBotUserId(userId)) return
 		if (!this.env.USER_SESSION) return
 		const sessionId = this.env.USER_SESSION.idFromName(userId)
 		const stub = this.env.USER_SESSION.get(sessionId)

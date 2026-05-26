@@ -4,12 +4,20 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 
 type PlayerListProps = {
-	players: { userId: string; displayName: string; isHost: boolean; ready: boolean; color: string }[]
+	players: {
+		userId: string
+		displayName: string
+		isHost: boolean
+		ready: boolean
+		color: string
+		isBot?: boolean
+	}[]
 	disconnectedUserIds: string[]
 	userId: string
 	isHost: boolean
 	phase: string
 	onKick: (id: string) => void
+	onRemoveBot: (id: string) => void
 }
 
 export function PlayerList({
@@ -19,6 +27,7 @@ export function PlayerList({
 	isHost,
 	phase,
 	onKick,
+	onRemoveBot,
 }: PlayerListProps) {
 	return (
 		<Card className="shrink-0 bg-card/95">
@@ -42,6 +51,11 @@ export function PlayerList({
 									style={{ backgroundColor: p.color }}
 								/>
 								<span className="truncate text-sm">{p.displayName}</span>
+								{p.isBot && (
+									<Badge variant="outline" className="shrink-0 text-[10px]">
+										CPU
+									</Badge>
+								)}
 								{disconnected && (
 									<Badge variant="outline" className="shrink-0 text-[10px] text-muted-foreground">
 										Disconnected
@@ -52,8 +66,13 @@ export function PlayerList({
 										host
 									</Badge>
 								)}
-								{phase === "lobby" && p.ready && (
+								{phase === "lobby" && p.ready && !p.isBot && (
 									<Badge className="shrink-0 text-[10px]">ready</Badge>
+								)}
+								{phase === "lobby" && p.isBot && (
+									<Badge variant="secondary" className="shrink-0 text-[10px]">
+										ready
+									</Badge>
 								)}
 							</div>
 							{isHost && p.userId !== userId && phase === "lobby" && (
@@ -62,9 +81,9 @@ export function PlayerList({
 									variant="ghost"
 									size="sm"
 									className="h-7 shrink-0 text-xs text-destructive"
-									onClick={() => onKick(p.userId)}
+									onClick={() => (p.isBot ? onRemoveBot(p.userId) : onKick(p.userId))}
 								>
-									kick
+									{p.isBot ? "remove" : "kick"}
 								</Button>
 							)}
 						</div>

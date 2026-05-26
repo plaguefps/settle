@@ -3,7 +3,12 @@ import type { RoomSettings } from "@/game/protocol/messages"
 import { Result } from "better-result"
 import { DurableObject, type Env } from "cloudflare:workers"
 import { appErrorResponse } from "@/errors/serialize"
-import { registerRoomBodySchema, unregisterRoomBodySchema } from "@/game/protocol/messages"
+import {
+	createEnvelope,
+	parseMessage,
+	registerRoomBodySchema,
+	unregisterRoomBodySchema,
+} from "@/game/protocol/messages"
 import { parseRequestBody } from "@/lib/parse-request-body"
 
 type RegistryEntry = {
@@ -34,6 +39,7 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 				updatedAt: Date.now(),
 			})
 			await this.ctx.storage.put("rooms", Object.fromEntries(this.rooms))
+			this.broadcastPublicRooms()
 			return Response.json({ ok: true })
 		}
 
@@ -46,24 +52,35 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 			if (Result.isError(bodyResult)) return appErrorResponse(bodyResult.error)
 			this.rooms.delete(bodyResult.value.roomId)
 			await this.ctx.storage.put("rooms", Object.fromEntries(this.rooms))
+			this.broadcastPublicRooms()
 			return Response.json({ ok: true })
 		}
 
 		if (url.pathname === "/list") {
-			const list: PublicRoom[] = [...this.rooms.values()]
-				.filter(r => r.playerCount < r.maxPlayers)
-				.map(r => ({
-					roomId: r.roomId,
-					name: r.name,
-					hostName: r.hostName,
-					playerCount: r.playerCount,
-					maxPlayers: r.maxPlayers,
-					settings: r.settings,
-				}))
-			return Response.json(list)
+			return Response.json(this.buildPublicRoomList())
 		}
 
-		return new Response("Not found", { status: 404 })
+		if (request.headers.get("Upgrade") !== "websocket") {
+			return new Response("Expected WebSocket", { status: 426 })
+		}
+
+		const pair = new WebSocketPair()
+		const client = pair[0]!
+		const server = pair[1]!
+		this.ctx.acceptWebSocket(server)
+		this.sendPublicRooms(server)
+
+		return new Response(null, { status: 101, webSocket: client })
+	}
+
+	async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+		const text = typeof message === "string" ? message : new TextDecoder().decode(message)
+		const envelope = parseMessage(text)
+		if (!envelope) return
+
+		if (envelope.name === "heartbeat") {
+			Result.try(() => ws.send(JSON.stringify(createEnvelope("event", "pong", {}))))
+		}
 	}
 
 	constructor(ctx: DurableObjectState, env: Env) {
@@ -72,5 +89,31 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 			const stored = await this.ctx.storage.get<Record<string, RegistryEntry>>("rooms")
 			if (stored) this.rooms = new Map(Object.entries(stored))
 		})
+	}
+
+	private buildPublicRoomList(): PublicRoom[] {
+		return [...this.rooms.values()]
+			.filter(r => r.playerCount < r.maxPlayers)
+			.map(r => ({
+				roomId: r.roomId,
+				name: r.name,
+				hostName: r.hostName,
+				playerCount: r.playerCount,
+				maxPlayers: r.maxPlayers,
+				settings: r.settings,
+			}))
+	}
+
+	private sendPublicRooms(ws: WebSocket) {
+		const list = this.buildPublicRoomList()
+		Result.try(() => ws.send(JSON.stringify(createEnvelope("event", "public_rooms", list))))
+	}
+
+	private broadcastPublicRooms() {
+		const list = this.buildPublicRoomList()
+		const message = JSON.stringify(createEnvelope("event", "public_rooms", list))
+		for (const ws of this.ctx.getWebSockets()) {
+			Result.try(() => ws.send(message))
+		}
 	}
 }

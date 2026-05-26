@@ -1,3 +1,4 @@
+import type { AppError } from "@/errors"
 import type { CreateRoomParams, GamePublicState, JoinRoomBody } from "@/game/protocol/messages"
 import type { GameState } from "@/game/state/types"
 import type { SerializedResult } from "better-result"
@@ -17,7 +18,6 @@ import {
 	type RoomNotFoundError,
 	type RoomNotJoinableError,
 } from "@/errors/lobby"
-import type { AppError } from "@/errors"
 import { RateLimitError } from "@/errors/room"
 import {
 	createEnvelope,
@@ -141,11 +141,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		const now = Date.now()
 		const last = this.lastActionAt.get(attachment.userId) ?? 0
 		if (now - last < RATE_LIMIT_MS && envelope.name !== "heartbeat") {
-			this.sendError(
-				ws,
-				new RateLimitError({ message: "Too many actions" }),
-				envelope.requestId,
-			)
+			this.sendError(ws, new RateLimitError({ message: "Too many actions" }), envelope.requestId)
 			return
 		}
 		this.lastActionAt.set(attachment.userId, now)
@@ -301,6 +297,7 @@ export class GameRoomDO extends DurableObject<Env> {
 				createdAt: o.createdAt ?? Date.now(),
 				expiresAt: o.expiresAt ?? Date.now() + TRADE_OFFER_TIMEOUT_MS,
 				declinedBy: o.declinedBy ?? [],
+				acceptedBy: o.acceptedBy ?? [],
 			})),
 		}
 	}

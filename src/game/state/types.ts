@@ -40,6 +40,12 @@ export type Building = {
 	kind: BuildingKind
 }
 
+export type TradeAcceptance = {
+	playerId: string
+	/** Resources the acceptor will give (required when offerAny). */
+	give: Partial<ResourceHand>
+}
+
 export type TradeOffer = {
 	id: string
 	fromId: string
@@ -51,6 +57,7 @@ export type TradeOffer = {
 	createdAt: number
 	expiresAt: number
 	declinedBy: string[]
+	acceptedBy: TradeAcceptance[]
 	parentOfferId?: string
 }
 
@@ -230,6 +237,10 @@ export function toPublicState(state: GameState, viewerUserId?: string | null): G
 			createdAt: o.createdAt,
 			expiresAt: o.expiresAt,
 			declinedBy: o.declinedBy,
+			acceptedBy: o.acceptedBy.map(a => ({
+				playerId: a.playerId,
+				give: a.give as Record<Resource, number>,
+			})),
 			parentOfferId: o.parentOfferId,
 		})),
 		playerStates: state.playerStates.map(p => {

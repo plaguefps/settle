@@ -108,13 +108,31 @@ export function allRespondentsDeclined(
 
 export function isEligibleTradeResponder(
 	_state: GameState,
-	offer: { fromId: string; toId: string | null; declinedBy: string[] },
+	offer: {
+		fromId: string
+		toId: string | null
+		declinedBy: string[]
+		acceptedBy: { playerId: string }[]
+	},
 	playerId: string,
 ): boolean {
 	if (playerId === offer.fromId) return false
 	if (offer.declinedBy.includes(playerId)) return false
+	if (offer.acceptedBy.some(a => a.playerId === playerId)) return false
 	if (offer.toId && offer.toId !== playerId) return false
 	return true
+}
+
+/** Player who may finalize a trade after someone accepts. */
+export function tradeOfferConfirmer(offer: { fromId: string; toId: string | null }): string {
+	return offer.toId ?? offer.fromId
+}
+
+export function canConfirmTrade(
+	offer: { fromId: string; toId: string | null },
+	playerId: string,
+): boolean {
+	return tradeOfferConfirmer(offer) === playerId
 }
 
 export function minTradeOfferExpiry(state: GameState): number | null {

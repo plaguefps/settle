@@ -160,6 +160,11 @@ export const gameActionSchema = z.discriminatedUnion("type", [
 		offerId: z.string(),
 		give: z.record(z.enum(RESOURCES), z.number()).optional(),
 	}),
+	z.object({
+		type: z.literal("confirm_trade"),
+		offerId: z.string(),
+		withPlayerId: z.string(),
+	}),
 	z.object({ type: z.literal("reject_trade"), offerId: z.string() }),
 	z.object({ type: z.literal("cancel_trade"), offerId: z.string() }),
 	z.object({ type: z.literal("heartbeat") }),
@@ -328,6 +333,12 @@ export const gamePublicStateSchema = z.object({
 			createdAt: z.number(),
 			expiresAt: z.number(),
 			declinedBy: z.array(z.string()),
+			acceptedBy: z.array(
+				z.object({
+					playerId: z.string(),
+					give: z.record(z.enum(RESOURCES), z.number()),
+				}),
+			),
 			parentOfferId: z.string().optional(),
 		}),
 	),

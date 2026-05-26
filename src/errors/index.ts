@@ -3,7 +3,6 @@ export * from "./game"
 export * from "./lobby"
 export * from "./room"
 export * from "./validation"
-export * from "./serialize"
 
 import type { AuthError } from "./auth"
 import type { GameError } from "./game"

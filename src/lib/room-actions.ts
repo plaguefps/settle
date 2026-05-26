@@ -1,8 +1,7 @@
-import type { GamePublicState } from "@/game/protocol/messages"
+import type { RoomFullError, RoomNotFoundError, RoomNotJoinableError } from "@/errors/lobby"
 import type { AppSession } from "@/lib/session"
 import { Result } from "better-result"
 import { getCfEnv } from "@/cf-env"
-import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
 
 export async function createRoomAction(session: AppSession): Promise<string> {
 	const name = `${session.user.name?.trim() || "User"}'s Room`
@@ -29,13 +28,5 @@ export async function joinRoomAction(session: AppSession, roomId: string) {
 		displayName: session.user.name,
 	})
 
-	return Result.deserialize<void, RoomFullError | RoomNotFoundError>(wire)
-}
-
-export async function getRoomSnapshotAction(roomId: string) {
-	const cfEnv = getCfEnv()
-	const room = cfEnv.GAME_ROOM.get(cfEnv.GAME_ROOM.idFromName(roomId))
-
-	const wire = await room.snapshot()
-	return Result.deserialize<GamePublicState, RoomNotFoundError>(wire)
+	return Result.deserialize<void, RoomFullError | RoomNotFoundError | RoomNotJoinableError>(wire)
 }

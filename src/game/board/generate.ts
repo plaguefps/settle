@@ -1,6 +1,6 @@
 import type { BoardSnapshot } from "../protocol/messages"
 import { Result } from "better-result"
-import { BoardGenerationError } from "@/errors/game"
+import { boardGenerationError, type BoardGenerationError } from "@/errors/game"
 import { HEX_COUNT, HEX_NEIGHBORS, PORT_SLOTS, STANDARD_NUMBER_SEQUENCE } from "../topology/hexes"
 import { STANDARD_TERRAIN_COUNTS, TERRAINS, type Resource, type Terrain } from "../types"
 
@@ -74,16 +74,14 @@ export function generateBoard(seed: number): Result<BoardSnapshot, BoardGenerati
 	const rng = mulberry32(seed)
 	const terrains = shuffle(TERRAIN_POOL, rng)
 	if (!validateTerrainCounts(terrains)) {
-		return Result.err(
-			new BoardGenerationError({ reason: "Generated board has invalid terrain distribution" }),
-		)
+		return Result.err(boardGenerationError("Generated board has invalid terrain distribution"))
 	}
 	const desertHexId = terrains.indexOf("desert")
 
 	const numbers = assignNumbers(desertHexId, rng)
 
 	if (!numbers) {
-		return Result.err(new BoardGenerationError({ reason: "Failed to assign valid number tokens" }))
+		return Result.err(boardGenerationError("Failed to assign valid number tokens"))
 	}
 
 	const portPool = [

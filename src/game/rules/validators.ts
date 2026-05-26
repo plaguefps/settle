@@ -1,7 +1,7 @@
 import type { GameState } from "../state/types"
 import type { Resource, Terrain } from "../types"
 import { Result } from "better-result"
-import { InvalidPlacementError } from "@/errors/game"
+import { invalidPlacementError, type InvalidPlacementError } from "@/errors/game"
 import {
 	EDGE_COUNT,
 	EDGE_INTERSECTIONS,
@@ -24,25 +24,25 @@ export function canBuildSettlement(
 	setup: boolean,
 ): Result<void, InvalidPlacementError> {
 	if (!isPlayableIntersection(intersectionId)) {
-		return Result.err(new InvalidPlacementError({ reason: "Invalid intersection" }))
+		return Result.err(invalidPlacementError("Invalid intersection"))
 	}
 
 	const existing = state.buildings.find(b => b.intersectionId === intersectionId)
 	if (existing) {
-		return Result.err(new InvalidPlacementError({ reason: "Intersection occupied" }))
+		return Result.err(invalidPlacementError("Intersection occupied"))
 	}
 
 	for (const neighbor of INTERSECTION_NEIGHBORS[intersectionId] ?? []) {
 		if (!isPlayableIntersection(neighbor)) continue
 		if (state.buildings.some(b => b.intersectionId === neighbor)) {
-			return Result.err(new InvalidPlacementError({ reason: "Distance rule violated" }))
+			return Result.err(invalidPlacementError("Distance rule violated"))
 		}
 	}
 
 	if (!setup) {
 		const connected = isConnectedToPlayer(state, intersectionId, playerId)
 		if (!connected) {
-			return Result.err(new InvalidPlacementError({ reason: "Must connect to your road network" }))
+			return Result.err(invalidPlacementError("Must connect to your road network"))
 		}
 	}
 
@@ -75,21 +75,21 @@ export function canBuildRoad(
 	setupIntersection?: number,
 ): Result<void, InvalidPlacementError> {
 	if (state.roads.some(r => r.edgeId === edgeId)) {
-		return Result.err(new InvalidPlacementError({ reason: "Road already exists" }))
+		return Result.err(invalidPlacementError("Road already exists"))
 	}
 
 	const [a, b] = EDGE_INTERSECTIONS[edgeId] ?? [-1, -1]
 	if (a < 0) {
-		return Result.err(new InvalidPlacementError({ reason: "Invalid edge" }))
+		return Result.err(invalidPlacementError("Invalid edge"))
 	}
 
 	if (!isPlayableIntersection(a) && !isPlayableIntersection(b)) {
-		return Result.err(new InvalidPlacementError({ reason: "Invalid edge" }))
+		return Result.err(invalidPlacementError("Invalid edge"))
 	}
 
 	if (setup && setupIntersection !== undefined) {
 		if (a !== setupIntersection && b !== setupIntersection) {
-			return Result.err(new InvalidPlacementError({ reason: "Road must touch new settlement" }))
+			return Result.err(invalidPlacementError("Road must touch new settlement"))
 		}
 		return Result.ok(undefined)
 	}
@@ -101,7 +101,7 @@ export function canBuildRoad(
 		hasPlayerRoadAtNode(state, b, playerId)
 
 	if (!touchesPlayer) {
-		return Result.err(new InvalidPlacementError({ reason: "Road must connect to your network" }))
+		return Result.err(invalidPlacementError("Road must connect to your network"))
 	}
 
 	return Result.ok(undefined)

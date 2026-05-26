@@ -1,6 +1,7 @@
 import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
 import type { Piece, Resource, ResourceHand } from "@/game/types"
 import { createFileRoute, Link } from "@tanstack/react-router"
+import { useServerFn } from "@tanstack/react-start"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { BoardCanvas } from "@/components/board/board-canvas"
 import { BoardArea } from "@/components/game-room/board-area"
@@ -12,7 +13,7 @@ import { PlayingSidePanel } from "@/components/game-room/playing/playing-side-pa
 import { RightRail } from "@/components/game-room/right-rail"
 import { SetupPanel } from "@/components/game-room/setup-panel"
 import { TurnPrompt } from "@/components/game-room/turn-prompt"
-import { formatGameWireError } from "@/errors/game"
+import { formatAppError } from "@/errors/game"
 import {
 	getPlayersOnHex,
 	listBuildableRoadEdges,
@@ -22,6 +23,7 @@ import { HEX_COUNT, INTERSECTION_EDGES } from "@/game/topology/hexes"
 import { canPlayDevCard, isDevCardFlowActive, useDevCardFlow } from "@/hooks/use-dev-card-flow"
 import { useRoomSocket } from "@/hooks/use-room-socket"
 import { authClient } from "@/lib/auth-client"
+import { joinRoomFn } from "@/lib/room.functions"
 
 export const Route = createFileRoute("/room/$roomId")({
 	component: RoomPage,
@@ -32,13 +34,40 @@ function RoomPage() {
 	const { data: session } = authClient.useSession()
 	const userId = session?.user.id ?? ""
 	const displayName = session?.user.name ?? "Player"
+	const joinRoom = useServerFn(joinRoomFn)
+	const [joinError, setJoinError] = useState<string | null>(null)
+	const [canConnect, setCanConnect] = useState(false)
 	const { publicState, privateState, connected, lastError, sendAction } = useRoomSocket(
 		roomId,
 		userId,
 		displayName,
+		canConnect,
 	)
 
 	const [buildMode, setBuildMode] = useState<Piece | null>(null)
+
+	useEffect(() => {
+		if (!userId || !roomId) return
+
+		let cancelled = false
+		setCanConnect(false)
+
+		void (async () => {
+			const error = await joinRoom({ data: { roomId, redirect: false } })
+			if (cancelled) return
+			if (error) {
+				setJoinError(error)
+				setCanConnect(false)
+				return
+			}
+			setJoinError(null)
+			setCanConnect(true)
+		})()
+
+		return () => {
+			cancelled = true
+		}
+	}, [userId, roomId, joinRoom])
 	const [robberHexPick, setRobberHexPick] = useState<number | null>(null)
 	const {
 		flow: devCardFlow,
@@ -207,7 +236,7 @@ function RoomPage() {
 	const allReady = publicState?.players.every(p => p.ready) ?? false
 	const canStart = isHost && allReady && (publicState?.players.length ?? 0) >= 2
 
-	const errorMessage = formatGameWireError(lastError)
+	const errorMessage = formatAppError(lastError)
 	const hand = (privateState?.hand ?? {}) as ResourceHand
 
 	const setupRoadEdges =
@@ -272,6 +301,11 @@ function RoomPage() {
 
 	const errors = (
 		<>
+			{joinError && (
+				<div className="text-destructive-foreground rounded-lg border border-destructive bg-destructive/20 p-3 text-sm">
+					{joinError}
+				</div>
+			)}
 			{errorMessage && (
 				<div className="text-destructive-foreground rounded-lg border border-destructive bg-destructive/20 p-3 text-sm">
 					{errorMessage}
@@ -379,7 +413,7 @@ function RoomPage() {
 			roomName={publicState?.name ?? roomId}
 			connected={connected}
 			phase={phase}
-			errors={errorMessage ? errors : undefined}
+			errors={joinError || errorMessage ? errors : undefined}
 			board={
 				<BoardArea
 					footer={

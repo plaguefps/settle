@@ -1,6 +1,5 @@
 import type { AppError } from "./index"
 import { Result, type SerializedResult } from "better-result"
-import { z } from "zod"
 import { NotAuthenticatedError } from "@/errors/auth"
 import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
 import { ValidationError } from "@/errors/validation"
@@ -9,15 +8,6 @@ export type WireError = {
 	tag: string
 	[key: string]: unknown
 }
-
-const serializedDoErrorSchema = z.object({
-	status: z.literal("error"),
-	error: z.record(z.string(), z.unknown()),
-})
-
-const legacyDoErrorSchema = z.object({
-	error: z.record(z.string(), z.unknown()),
-})
 
 export function toWireError(error: AppError): WireError {
 	const err = serializeErr(error)
@@ -30,14 +20,6 @@ export function serializeOk<T>(value: T): SerializedResult<T, never> {
 
 export function serializeErr<E extends AppError>(error: E): SerializedResult<never, E> {
 	return Result.serialize(Result.err(error))
-}
-
-export function validationResponse(error: ValidationError, status = 400): Response {
-	return Response.json(serializeErr(error), { status })
-}
-
-export function appErrorResponse(error: AppError, status = 400): Response {
-	return Response.json(serializeErr(error), { status })
 }
 
 export function appErrorFromWire(error: Record<string, unknown>): AppError | null {
@@ -69,28 +51,25 @@ export function appErrorFromWire(error: Record<string, unknown>): AppError | nul
 	}
 }
 
-export async function parseDoErrorResponse(
-	response: Response,
+export function deserializeDoRpc<T, E extends AppError>(
+	wire: unknown,
 	fallback: AppError,
-): Promise<AppError> {
-	const raw = await Result.tryPromise({
-		try: async () => {
-			const text = await response.text()
-			return text ? JSON.parse(text) : null
-		},
-		catch: () => fallback,
-	})
-	if (Result.isError(raw) || raw.value === null) return fallback
-
-	const serialized = serializedDoErrorSchema.safeParse(raw.value)
-	if (serialized.success) {
-		return appErrorFromWire(serialized.data.error) ?? fallback
+): Result<T, E> {
+	const parsed = Result.deserialize<T, unknown>(wire as SerializedResult<T, unknown>)
+	if (Result.isOk(parsed)) return Result.ok(parsed.value)
+	const wireError = parsed.error
+	if (typeof wireError === "object" && wireError !== null && "_tag" in wireError) {
+		const tag = (wireError as { _tag: string })._tag
+		if (tag === "RoomFullError" || tag === "RoomNotFoundError" || tag === "ValidationError") {
+			const restored = appErrorFromWire(wireError as Record<string, unknown>)
+			if (restored) return Result.err(restored as E)
+		}
 	}
-
-	const legacy = legacyDoErrorSchema.safeParse(raw.value)
-	if (legacy.success) {
-		return appErrorFromWire(legacy.data.error) ?? fallback
-	}
-
-	return fallback
+	const error =
+		appErrorFromWire(
+			typeof wireError === "object" && wireError !== null
+				? (wireError as Record<string, unknown>)
+				: {},
+		) ?? fallback
+	return Result.err(error as E)
 }

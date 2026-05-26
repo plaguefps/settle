@@ -1,5 +1,6 @@
-import type { GamePublicState } from "@/game/protocol/messages"
+import type { CreateRoomParams, GamePublicState, JoinRoomBody } from "@/game/protocol/messages"
 import type { GameState } from "@/game/state/types"
+import type { SerializedResult } from "better-result"
 import { Result } from "better-result"
 import { DurableObject, type Env } from "cloudflare:workers"
 import { shouldAdvertisePublicRoom } from "@/durable-objects/public-room-list"
@@ -9,11 +10,9 @@ import {
 	syncRoomAlarms,
 } from "@/durable-objects/sync-turn-alarm"
 import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
-import { appErrorResponse, toWireError, validationResponse } from "@/errors/serialize"
+import { serializeErr, serializeOk, toWireError } from "@/errors/serialize"
 import {
 	createEnvelope,
-	initRoomBodySchema,
-	joinRoomBodySchema,
 	parseGameAction,
 	parseMessage,
 	roomSettingsSchema,
@@ -28,7 +27,6 @@ import { appendLog } from "@/game/state/game-log"
 import { toPlayerPrivateState, toPublicState } from "@/game/state/types"
 import { autoTurnAction, autoTurnActionPlayerId, getTurnTimerDeadline } from "@/game/turn-timer"
 import { MAX_PLAYERS } from "@/game/types"
-import { parseRequestBody } from "@/lib/parse-request-body"
 
 type SessionAttachment = {
 	userId: string
@@ -38,7 +36,7 @@ type SessionAttachment = {
 
 const RATE_LIMIT_MS = 100
 
-/** Authoritative game room: HTTP bootstrap, WebSockets, alarms, and lobby registry sync. */
+/** Authoritative game room: RPC bootstrap, WebSockets, alarms, and lobby registry sync. */
 export class GameRoomDO extends DurableObject<Env> {
 	private state: GameState | null = null
 	private lastActionAt = new Map<string, number>()
@@ -53,47 +51,62 @@ export class GameRoomDO extends DurableObject<Env> {
 		})
 	}
 
-	/**
-	 * Room HTTP API (`/init`, `/join`, `/snapshot`) and WebSocket upgrade for live play.
-	 */
+	async create(params: CreateRoomParams): Promise<void> {
+		if (!this.state) {
+			await this.load()
+		}
+
+		const roomId = this.ctx.id.name
+		if (!roomId) {
+			throw new Error("GameRoomDO requires idFromName")
+		}
+
+		this.state = createInitialGameState(
+			roomId,
+			params.name,
+			params.hostId,
+			params.hostName,
+			roomSettingsSchema.parse({}),
+		)
+		await this.persist()
+		await this.syncRegistry()
+		await this.markRoomIdleIfEmpty()
+	}
+
+	async join(
+		params: JoinRoomBody,
+	): Promise<SerializedResult<void, RoomFullError | RoomNotFoundError>> {
+		if (!this.state) {
+			await this.load()
+		}
+
+		const result = this.joinRoom(params.userId, params.displayName)
+		if (Result.isError(result)) return serializeErr(result.error)
+		await this.persist()
+		await this.syncRegistry()
+		return serializeOk(undefined)
+	}
+
+	async snapshot(): Promise<SerializedResult<GamePublicState, RoomNotFoundError>> {
+		if (!this.state) {
+			await this.load()
+		}
+
+		if (!this.state) {
+			const roomId = this.ctx.id.name ?? "unknown"
+			return serializeErr(new RoomNotFoundError({ roomId }))
+		}
+
+		return serializeOk(toPublicState(this.state))
+	}
+
+	/** WebSocket upgrade for live play. */
 	async fetch(request: Request): Promise<Response> {
 		if (!this.state) {
 			await this.load()
 		}
 
 		const url = new URL(request.url)
-
-		if (url.pathname === "/init" && request.method === "POST") {
-			const bodyResult = await parseRequestBody(request, initRoomBodySchema, "Invalid init body")
-			if (Result.isError(bodyResult)) return validationResponse(bodyResult.error)
-			const body = bodyResult.value
-			this.state = createInitialGameState(
-				body.roomId,
-				body.name,
-				body.hostId,
-				body.hostName,
-				roomSettingsSchema.parse({}),
-			)
-			await this.persist()
-			await this.syncRegistry()
-			await this.markRoomIdleIfEmpty()
-			return Response.json({ ok: true })
-		}
-
-		if (url.pathname === "/join" && request.method === "POST") {
-			const bodyResult = await parseRequestBody(request, joinRoomBodySchema, "Invalid join body")
-			if (Result.isError(bodyResult)) return validationResponse(bodyResult.error)
-			const result = this.joinRoom(bodyResult.value.userId, bodyResult.value.displayName)
-			if (Result.isError(result)) return appErrorResponse(result.error)
-			await this.persist()
-			await this.syncRegistry()
-			return Response.json({ ok: true })
-		}
-
-		if (url.pathname === "/snapshot") {
-			if (!this.state) return Response.json({ error: "Room not found" }, { status: 404 })
-			return Response.json(toPublicState(this.state))
-		}
 
 		if (request.headers.get("Upgrade") !== "websocket") {
 			return new Response("Expected WebSocket", { status: 426 })
@@ -166,19 +179,14 @@ export class GameRoomDO extends DurableObject<Env> {
 			if (this.env.USER_SESSION) {
 				const friendDoId = this.env.USER_SESSION.idFromName(parsed.value.friendId)
 				const stub = this.env.USER_SESSION.get(friendDoId)
-				await stub.fetch(
-					new Request("https://internal/notify", {
-						method: "POST",
-						body: JSON.stringify({
-							type: "room_invite",
-							payload: {
-								fromUserId: attachment.userId,
-								roomId: this.state.roomId,
-								roomName: this.state.name,
-							},
-						}),
-					}),
-				)
+				await stub.notify({
+					type: "room_invite",
+					payload: {
+						fromUserId: attachment.userId,
+						roomId: this.state.roomId,
+						roomName: this.state.name,
+					},
+				})
 			}
 			ws.send(
 				JSON.stringify(
@@ -351,7 +359,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		displayName: string,
 	): Result<void, RoomFullError | RoomNotFoundError> {
 		if (!this.state) {
-			return Result.err(new RoomNotFoundError({ roomId: "unknown" }))
+			return Result.err(new RoomNotFoundError({ roomId: this.ctx.id.name ?? "unknown" }))
 		}
 		if (this.state.players.some(p => p.userId === userId)) {
 			return Result.ok(undefined)
@@ -456,12 +464,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		if (this.state?.roomId && this.env.LOBBY_REGISTRY) {
 			const registryId = this.env.LOBBY_REGISTRY.idFromName("global")
 			const stub = this.env.LOBBY_REGISTRY.get(registryId)
-			await stub.fetch(
-				new Request("https://internal/unregister", {
-					method: "POST",
-					body: JSON.stringify({ roomId: this.state.roomId }),
-				}),
-			)
+			await stub.unregister({ roomId: this.state.roomId })
 		}
 
 		await this.ctx.storage.deleteAll()
@@ -497,12 +500,27 @@ export class GameRoomDO extends DurableObject<Env> {
 		if (!this.env.USER_SESSION) return
 		const sessionId = this.env.USER_SESSION.idFromName(userId)
 		const stub = this.env.USER_SESSION.get(sessionId)
-		await stub.fetch(
-			new Request("https://internal/notify", {
-				method: "POST",
-				body: JSON.stringify({ type, payload }),
-			}),
-		)
+		if (type === "room_disconnected") {
+			await stub.notify({
+				type: "room_disconnected",
+				payload: {
+					roomId: payload.roomId,
+					roomName: payload.roomName ?? "",
+				},
+			})
+			return
+		}
+		if (type === "room_reconnected") {
+			await stub.notify({
+				type: "room_reconnected",
+				payload: { roomId: payload.roomId },
+			})
+			return
+		}
+		await stub.notify({
+			type: "room_kicked",
+			payload: { roomId: payload.roomId },
+		})
 	}
 
 	/** Registers or unregisters this room in the global lobby listing. */
@@ -516,26 +534,16 @@ export class GameRoomDO extends DurableObject<Env> {
 			playerCount: this.state.players.length,
 		})
 		if (shouldAdvertise) {
-			await stub.fetch(
-				new Request("https://internal/register", {
-					method: "POST",
-					body: JSON.stringify({
-						roomId: this.state.roomId,
-						name: this.state.name,
-						hostName: this.state.players.find(p => p.isHost)?.displayName ?? "",
-						playerCount: this.state.players.length,
-						maxPlayers: MAX_PLAYERS,
-						settings: this.state.settings,
-					}),
-				}),
-			)
+			await stub.register({
+				roomId: this.state.roomId,
+				name: this.state.name,
+				hostName: this.state.players.find(p => p.isHost)?.displayName ?? "",
+				playerCount: this.state.players.length,
+				maxPlayers: MAX_PLAYERS,
+				settings: this.state.settings,
+			})
 		} else {
-			await stub.fetch(
-				new Request("https://internal/unregister", {
-					method: "POST",
-					body: JSON.stringify({ roomId: this.state.roomId }),
-				}),
-			)
+			await stub.unregister({ roomId: this.state.roomId })
 		}
 	}
 }

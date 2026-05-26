@@ -3,8 +3,12 @@ import type { SerializedResult } from "better-result"
 import { Result } from "better-result"
 import { getCfEnv } from "@/cf-env"
 import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
-import { parseDoErrorResponse, serializeErr, serializeOk } from "@/errors/serialize"
-import { gamePublicStateSchema } from "@/game/protocol/messages"
+import { deserializeDoRpc, serializeErr, serializeOk } from "@/errors/serialize"
+import {
+	createRoomParamsSchema,
+	gamePublicStateSchema,
+	joinRoomBodySchema,
+} from "@/game/protocol/messages"
 
 export function defaultRoomName(userName: string | null | undefined): string {
 	const base = userName?.trim() || "User"
@@ -20,22 +24,13 @@ export async function createRoomAction(
 	const roomDoId = cfEnv.GAME_ROOM.idFromName(roomId)
 	const stub = cfEnv.GAME_ROOM.get(roomDoId)
 
-	const initRes = await stub.fetch(
-		new Request("https://internal/init", {
-			method: "POST",
-			body: JSON.stringify({
-				roomId,
-				name,
-				hostId: session.user.id,
-				hostName: session.user.name,
-			}),
-		}),
-	)
-	if (!initRes.ok) {
-		const error = await parseDoErrorResponse(initRes, new RoomNotFoundError({ roomId }))
-		if (error._tag === "RoomNotFoundError") return serializeErr(error)
-		return serializeErr(new RoomNotFoundError({ roomId }))
-	}
+	const params = createRoomParamsSchema.parse({
+		name,
+		hostId: session.user.id,
+		hostName: session.user.name,
+	})
+
+	await stub.create(params)
 
 	return serializeOk({ roomId })
 }
@@ -47,20 +42,20 @@ export async function joinRoomAction(
 	const cfEnv = getCfEnv()
 	const roomDoId = cfEnv.GAME_ROOM.idFromName(roomId)
 	const stub = cfEnv.GAME_ROOM.get(roomDoId)
-	const res = await stub.fetch(
-		new Request("https://internal/join", {
-			method: "POST",
-			body: JSON.stringify({
-				userId: session.user.id,
-				displayName: session.user.name,
-			}),
-		}),
-	)
 
-	if (!res.ok) {
-		const error = await parseDoErrorResponse(res, new RoomNotFoundError({ roomId }))
-		if (error._tag === "RoomFullError" || error._tag === "RoomNotFoundError") {
-			return serializeErr(error)
+	const params = joinRoomBodySchema.parse({
+		userId: session.user.id,
+		displayName: session.user.name,
+	})
+
+	const wire = await stub.join(params)
+	const result = deserializeDoRpc<void, RoomFullError | RoomNotFoundError>(
+		wire,
+		new RoomNotFoundError({ roomId }),
+	)
+	if (Result.isError(result)) {
+		if (result.error._tag === "RoomFullError" || result.error._tag === "RoomNotFoundError") {
+			return serializeErr(result.error)
 		}
 		return serializeErr(new RoomNotFoundError({ roomId }))
 	}
@@ -74,13 +69,22 @@ export async function getRoomSnapshotAction(
 	const cfEnv = getCfEnv()
 	const roomDoId = cfEnv.GAME_ROOM.idFromName(roomId)
 	const stub = cfEnv.GAME_ROOM.get(roomDoId)
-	const res = await stub.fetch(new Request("https://internal/snapshot"))
-	if (!res.ok) {
-		return serializeErr(new RoomNotFoundError({ roomId }))
+
+	const wire = await stub.snapshot()
+	const deserialized = deserializeDoRpc<unknown, RoomNotFoundError>(
+		wire,
+		new RoomNotFoundError({ roomId }),
+	)
+	if (Result.isError(deserialized)) {
+		return serializeErr(
+			deserialized.error._tag === "RoomNotFoundError"
+				? deserialized.error
+				: new RoomNotFoundError({ roomId }),
+		)
 	}
 
 	const snapshot = await Result.tryPromise({
-		try: async () => gamePublicStateSchema.parse(await res.json()),
+		try: async () => gamePublicStateSchema.parse(deserialized.value),
 		catch: () => new RoomNotFoundError({ roomId }),
 	})
 	if (Result.isError(snapshot)) return serializeErr(snapshot.error)

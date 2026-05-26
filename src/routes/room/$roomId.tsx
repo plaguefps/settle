@@ -51,6 +51,8 @@ function RoomPage() {
 		confirmPlay,
 	} = useDevCardFlow()
 	const isBuildingRoads = publicState?.roadBuildingPending?.userId === userId
+	const isRoadBuildingPlacement =
+		isBuildingRoads || devCardFlow.step === "road_building"
 	const devCardFlowActive =
 		isDevCardFlowActive(devCardFlow) || publicState?.roadBuildingPending?.userId === userId
 
@@ -142,9 +144,9 @@ function RoomPage() {
 	const buildings = publicState?.buildings
 	const buildableRoadEdges = useMemo(() => {
 		if (!roads || !buildings) return []
-		if (!isBuildingRoads && buildMode !== "road") return []
+		if (!isRoadBuildingPlacement && buildMode !== "road") return []
 		return listBuildableRoadEdges({ roads, buildings }, userId)
-	}, [roads, buildings, userId, isBuildingRoads, buildMode])
+	}, [roads, buildings, userId, isRoadBuildingPlacement, buildMode])
 
 	const isMySetupTurn = phase === "setup" && publicState?.currentPlayerId === userId
 	const setupPendingIntersection = publicState?.setupPendingIntersection ?? null
@@ -264,7 +266,8 @@ function RoomPage() {
 
 	const robberPrompt = "Move the robber — click a hex on the board"
 
-	const selectableEdges = isBuildingRoads || buildMode === "road" ? buildableRoadEdges : undefined
+	const selectableEdges =
+		isRoadBuildingPlacement || buildMode === "road" ? buildableRoadEdges : undefined
 
 	const completeRobberMove = (hexId: number, stealFrom?: string) => {
 		sendAction({ type: "move_robber", hexId, stealFrom })

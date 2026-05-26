@@ -1,40 +1,10 @@
-import type { PublicRoom } from "@/game/protocol/messages"
-import { Result, type SerializedResult } from "better-result"
-import { z } from "zod"
+import type { AppSession } from "@/lib/session"
+import type { SerializedResult } from "better-result"
+import { Result } from "better-result"
 import { getCfEnv } from "@/cf-env"
-import { createDb } from "@/db"
-import { NotAuthenticatedError } from "@/errors/auth"
 import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
 import { parseDoErrorResponse, serializeErr, serializeOk } from "@/errors/serialize"
-import { gamePublicStateSchema, publicRoomSchema } from "@/game/protocol/messages"
-import { createAuth } from "@/lib/auth"
-
-export async function getSessionFromRequest(request: Request) {
-	const cfEnv = getCfEnv()
-	const auth = createAuth(createDb(cfEnv.DB))
-	return auth.api.getSession({ headers: request.headers })
-}
-
-export async function listPublicRoomsAction(): Promise<SerializedResult<PublicRoom[], never>> {
-	const cfEnv = getCfEnv()
-	const registryId = cfEnv.LOBBY_REGISTRY.idFromName("global")
-	const stub = cfEnv.LOBBY_REGISTRY.get(registryId)
-
-	const fetchResult = await Result.tryPromise(() =>
-		stub.fetch(new Request("https://internal/list")),
-	)
-	if (Result.isError(fetchResult)) return serializeOk([])
-
-	const res = fetchResult.value
-	if (!res.ok) return serializeOk([])
-
-	const roomsResult = await Result.tryPromise(async () =>
-		z.array(publicRoomSchema).parse(await res.json()),
-	)
-	if (Result.isError(roomsResult)) return serializeOk([])
-
-	return serializeOk(roomsResult.value)
-}
+import { gamePublicStateSchema } from "@/game/protocol/messages"
 
 export function defaultRoomName(userName: string | null | undefined): string {
 	const base = userName?.trim() || "User"
@@ -42,13 +12,8 @@ export function defaultRoomName(userName: string | null | undefined): string {
 }
 
 export async function createRoomAction(
-	request: Request,
-): Promise<SerializedResult<{ roomId: string }, NotAuthenticatedError | RoomNotFoundError>> {
-	const session = await getSessionFromRequest(request)
-	if (!session?.user) {
-		return serializeErr(new NotAuthenticatedError({ message: "Sign in required" }))
-	}
-
+	session: AppSession,
+): Promise<SerializedResult<{ roomId: string }, RoomNotFoundError>> {
 	const name = defaultRoomName(session.user.name)
 	const cfEnv = getCfEnv()
 	const roomId = crypto.randomUUID().slice(0, 8)
@@ -76,16 +41,9 @@ export async function createRoomAction(
 }
 
 export async function joinRoomAction(
-	request: Request,
+	session: AppSession,
 	roomId: string,
-): Promise<
-	SerializedResult<{ roomId: string }, NotAuthenticatedError | RoomFullError | RoomNotFoundError>
-> {
-	const session = await getSessionFromRequest(request)
-	if (!session?.user) {
-		return serializeErr(new NotAuthenticatedError({ message: "Sign in required" }))
-	}
-
+): Promise<SerializedResult<{ roomId: string }, RoomFullError | RoomNotFoundError>> {
 	const cfEnv = getCfEnv()
 	const roomDoId = cfEnv.GAME_ROOM.idFromName(roomId)
 	const stub = cfEnv.GAME_ROOM.get(roomDoId)

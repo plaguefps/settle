@@ -2,6 +2,7 @@ import type { PublicRoom } from "@/game/protocol/messages"
 import type { RoomSettings } from "@/game/protocol/messages"
 import { Result } from "better-result"
 import { DurableObject, type Env } from "cloudflare:workers"
+import { shouldIncludeRegisteredPublicRoom } from "@/durable-objects/public-room-list"
 import { appErrorResponse } from "@/errors/serialize"
 import {
 	createEnvelope,
@@ -34,10 +35,14 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 				"Invalid register body",
 			)
 			if (Result.isError(bodyResult)) return appErrorResponse(bodyResult.error)
-			this.rooms.set(bodyResult.value.roomId, {
-				...bodyResult.value,
-				updatedAt: Date.now(),
-			})
+			if (bodyResult.value.playerCount < 1) {
+				this.rooms.delete(bodyResult.value.roomId)
+			} else {
+				this.rooms.set(bodyResult.value.roomId, {
+					...bodyResult.value,
+					updatedAt: Date.now(),
+				})
+			}
 			await this.ctx.storage.put("rooms", Object.fromEntries(this.rooms))
 			this.broadcastPublicRooms()
 			return Response.json({ ok: true })
@@ -92,16 +97,14 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 	}
 
 	private buildPublicRoomList(): PublicRoom[] {
-		return [...this.rooms.values()]
-			.filter(r => r.playerCount < r.maxPlayers)
-			.map(r => ({
-				roomId: r.roomId,
-				name: r.name,
-				hostName: r.hostName,
-				playerCount: r.playerCount,
-				maxPlayers: r.maxPlayers,
-				settings: r.settings,
-			}))
+		return [...this.rooms.values()].filter(shouldIncludeRegisteredPublicRoom).map(r => ({
+			roomId: r.roomId,
+			name: r.name,
+			hostName: r.hostName,
+			playerCount: r.playerCount,
+			maxPlayers: r.maxPlayers,
+			settings: r.settings,
+		}))
 	}
 
 	private sendPublicRooms(ws: WebSocket) {

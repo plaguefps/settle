@@ -4,7 +4,7 @@ import { Result } from "better-result"
 import { getCfEnv } from "@/cf-env"
 import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
 import { deserializeDoRpc, serializeErr, serializeOk } from "@/errors/serialize"
-import type { CreateRoomParams, GamePublicState, JoinRoomBody } from "@/game/protocol/messages"
+import type { GamePublicState } from "@/game/protocol/messages"
 
 export function defaultRoomName(userName: string | null | undefined): string {
 	const base = userName?.trim() || "User"
@@ -20,14 +20,12 @@ export async function createRoomAction(
 	const roomDoId = cfEnv.GAME_ROOM.idFromName(roomId)
 	const stub = cfEnv.GAME_ROOM.get(roomDoId)
 
-	const params: CreateRoomParams = {
+	await stub.create({
 		roomId,
 		name,
 		hostId: session.user.id,
 		hostName: session.user.name,
-	}
-
-	await stub.create(params)
+	})
 
 	return serializeOk({ roomId })
 }
@@ -40,12 +38,10 @@ export async function joinRoomAction(
 	const roomDoId = cfEnv.GAME_ROOM.idFromName(roomId)
 	const stub = cfEnv.GAME_ROOM.get(roomDoId)
 
-	const params: JoinRoomBody = {
+	const wire = await stub.join({
 		userId: session.user.id,
 		displayName: session.user.name,
-	}
-
-	const wire = await stub.join(params)
+	})
 	const result = deserializeDoRpc<void, RoomFullError | RoomNotFoundError>(
 		wire,
 		new RoomNotFoundError({ roomId }),

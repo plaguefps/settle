@@ -1,6 +1,6 @@
 import { Result } from "better-result"
 import { z } from "zod"
-import { InvalidActionError } from "@/errors/game"
+import { invalidActionError, type InvalidActionError } from "@/errors/game"
 import { BUILDING_KINDS, DEV_CARD_TYPES, GAME_PHASES, PIECES, RESOURCES, TERRAINS } from "../types"
 
 export const messageEnvelopeSchema = z.object({
@@ -39,42 +39,30 @@ export const publicRoomSchema = z.object({
 
 export type PublicRoom = z.infer<typeof publicRoomSchema>
 
-/** Params for `GameRoomDO.create` RPC. */
-export const createRoomParamsSchema = z.object({
-	roomId: z.string(),
-	name: z.string(),
-	hostId: z.string(),
-	hostName: z.string(),
-})
+export type CreateRoomParams = {
+	roomId: string
+	name: string
+	hostId: string
+	hostName: string
+}
 
-export type CreateRoomParams = z.infer<typeof createRoomParamsSchema>
+export type JoinRoomBody = {
+	userId: string
+	displayName: string
+}
 
-/** Params for `GameRoomDO.join` RPC. */
-export const joinRoomBodySchema = z.object({
-	userId: z.string(),
-	displayName: z.string(),
-})
+export type RegisterRoomBody = {
+	roomId: string
+	name: string
+	hostName: string
+	playerCount: number
+	maxPlayers: number
+	settings: RoomSettings
+}
 
-export type JoinRoomBody = z.infer<typeof joinRoomBodySchema>
-
-/** Params for `LobbyRegistryDO.register` RPC. */
-export const registerRoomBodySchema = z.object({
-	roomId: z.string(),
-	name: z.string(),
-	hostName: z.string(),
-	playerCount: z.number().int().min(0),
-	maxPlayers: z.number().int().min(1),
-	settings: roomSettingsSchema,
-})
-
-export type RegisterRoomBody = z.infer<typeof registerRoomBodySchema>
-
-/** Params for `LobbyRegistryDO.unregister` RPC. */
-export const unregisterRoomBodySchema = z.object({
-	roomId: z.string(),
-})
-
-export type UnregisterRoomBody = z.infer<typeof unregisterRoomBodySchema>
+export type UnregisterRoomBody = {
+	roomId: string
+}
 
 /** Room the user can return to after leaving the game WebSocket. */
 export const pendingReconnectRoomSchema = z.object({
@@ -84,33 +72,10 @@ export const pendingReconnectRoomSchema = z.object({
 
 export type PendingReconnectRoom = z.infer<typeof pendingReconnectRoomSchema>
 
-export const roomInviteNotifyPayloadSchema = z.object({
-	fromUserId: z.string(),
-	roomId: z.string(),
-	roomName: z.string(),
-})
-
-/** Params for `UserSessionDO.notify` RPC. */
-export const notifyBodySchema = z.discriminatedUnion("type", [
-	z.object({
-		type: z.literal("room_invite"),
-		payload: roomInviteNotifyPayloadSchema,
-	}),
-	z.object({
-		type: z.literal("room_disconnected"),
-		payload: pendingReconnectRoomSchema,
-	}),
-	z.object({
-		type: z.literal("room_reconnected"),
-		payload: z.object({ roomId: z.string() }),
-	}),
-	z.object({
-		type: z.literal("room_kicked"),
-		payload: z.object({ roomId: z.string() }),
-	}),
-])
-
-export type NotifyBody = z.infer<typeof notifyBodySchema>
+export type NotifyBody =
+	| { type: "room_disconnected"; payload: PendingReconnectRoom }
+	| { type: "room_reconnected"; payload: { roomId: string } }
+	| { type: "room_kicked"; payload: { roomId: string } }
 
 export const boardSnapshotSchema = z.object({
 	hexes: z.array(
@@ -140,7 +105,6 @@ export const gameActionSchema = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("toggle_ready") }),
 	z.object({ type: z.literal("set_visibility"), public: z.boolean() }),
 	z.object({ type: z.literal("update_settings"), settings: roomSettingsSchema.partial() }),
-	z.object({ type: z.literal("invite_friend"), friendId: z.string() }),
 	z.object({ type: z.literal("kick_player"), playerId: z.string() }),
 	z.object({ type: z.literal("start_game") }),
 	z.object({ type: z.literal("setup_build_settlement"), intersectionId: z.number() }),
@@ -397,7 +361,7 @@ export function parseGameAction(
 				...(typeof payload === "object" && payload !== null ? payload : {}),
 			}),
 		catch: () =>
-			new InvalidActionError({
+			invalidActionError({
 				action: name,
 				reason: "Invalid payload",
 				phase,

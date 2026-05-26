@@ -2,15 +2,18 @@ import type { GameAction } from "../protocol/messages"
 import type { AppError } from "@/errors"
 import { Result } from "better-result"
 import {
-	InsufficientPiecesError,
-	InsufficientResourcesError,
-	InvalidActionError,
-	MinPlayersError,
-	NotHostError,
-	NotReadyError,
-	NotYourTurnError,
-	WrongPhaseError,
-} from "@/errors"
+	insufficientPiecesError,
+	insufficientResourcesError,
+	invalidActionError,
+	type InsufficientPiecesError,
+	type InsufficientResourcesError,
+	type InvalidActionError,
+	type NotYourTurnError,
+	notYourTurnError,
+	type WrongPhaseError,
+	wrongPhaseError,
+} from "@/errors/game"
+import { minPlayersError, type MinPlayersError, NotHostError, NotReadyError } from "@/errors/lobby"
 import { generateBoard } from "../board/generate"
 import { rollTwoDice } from "../dice"
 import { applyDiceProduction, resourceCountInRecord } from "../rules/bank-production"
@@ -86,8 +89,8 @@ function pieceStock(ps: PlayerState, piece: Piece): number {
 	return ps.productionStock[pieceProductionKey(piece)]
 }
 
-function insufficientPiecesError(piece: Piece, ps: PlayerState): InsufficientPiecesError {
-	return new InsufficientPiecesError({ piece, available: pieceStock(ps, piece) })
+function insufficientPiecesForPlayer(piece: Piece, ps: PlayerState) {
+	return insufficientPiecesError(piece, pieceStock(ps, piece))
 }
 
 function returnSettlementPiece(ps: PlayerState): PlayerState {
@@ -110,7 +113,7 @@ export function applyAction(
 	const result = applyActionInner(state, action, playerId)
 	if (Result.isError(result)) return result
 	if (result.value.phase !== "playing") return result
-	const timerActions = new Set<GameAction["type"]>(["heartbeat", "reconnect", "invite_friend"])
+	const timerActions = new Set<GameAction["type"]>(["heartbeat", "reconnect"])
 	if (timerActions.has(action.type)) return result
 	const withTimer = applyTurnTimerAfterAction(result.value, action, stateBefore)
 	return Result.ok(tryAutoEndTurnForVictory(withTimer))
@@ -190,13 +193,12 @@ function applyActionInner(
 			return handleRejectTrade(state, playerId, action.offerId)
 		case "cancel_trade":
 			return handleCancelTrade(state, playerId, action.offerId)
-		case "invite_friend":
 		case "heartbeat":
 		case "reconnect":
 			return Result.ok(state)
 		default:
 			return Result.err(
-				new InvalidActionError({
+				invalidActionError({
 					action: (action as { type: string }).type,
 					reason: "Unknown action",
 					phase: state.phase,
@@ -211,7 +213,7 @@ function handleToggleReady(
 ): Result<GameState, InvalidActionError> {
 	if (state.phase !== "lobby") {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "toggle_ready",
 				reason: "Not in lobby",
 				phase: state.phase,
@@ -256,7 +258,7 @@ function handleKick(
 	}
 	if (state.phase !== "lobby") {
 		return Result.err(
-			new InvalidActionError({ action: "kick_player", reason: "Game started", phase: state.phase }),
+			invalidActionError({ action: "kick_player", reason: "Game started", phase: state.phase }),
 		)
 	}
 	return Result.ok({
@@ -275,7 +277,7 @@ function handleStartGame(
 	}
 	if (state.phase !== "lobby") {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "start_game",
 				reason: "Already started",
 				phase: state.phase,
@@ -283,7 +285,7 @@ function handleStartGame(
 		)
 	}
 	if (state.players.length < MIN_PLAYERS) {
-		return Result.err(new MinPlayersError({ current: state.players.length, minimum: MIN_PLAYERS }))
+		return Result.err(minPlayersError(state.players.length, MIN_PLAYERS))
 	}
 	if (!state.players.every(p => p.ready)) {
 		return Result.err(new NotReadyError({ message: "All players must be ready" }))
@@ -293,7 +295,7 @@ function handleStartGame(
 	const boardResult = generateBoard(seed)
 	if (Result.isError(boardResult)) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "start_game",
 				reason: boardResult.error.reason,
 				phase: state.phase,
@@ -345,11 +347,11 @@ function assertSetupTurn(
 	playerId: string,
 ): Result<{ order: number[]; currentIdx: number }, WrongPhaseError | NotYourTurnError> {
 	if (state.phase !== "setup") {
-		return Result.err(new WrongPhaseError({ expected: "setup", actual: state.phase }))
+		return Result.err(wrongPhaseError("setup", state.phase))
 	}
 	const currentIdx = currentSetupPlayerIndex(state)
 	if (state.playerStates[currentIdx]?.userId !== playerId) {
-		return Result.err(new NotYourTurnError({ playerId }))
+		return Result.err(notYourTurnError(playerId))
 	}
 	return Result.ok({ order: setupOrder(state), currentIdx })
 }
@@ -362,15 +364,15 @@ function assertPlayingTurn(
 	action: string,
 ): Result<PlayingTurnContext, WrongPhaseError | NotYourTurnError | InvalidActionError> {
 	if (state.phase !== "playing") {
-		return Result.err(new WrongPhaseError({ expected: "playing", actual: state.phase }))
+		return Result.err(wrongPhaseError("playing", state.phase))
 	}
 	const ps = getPlayerState(state, playerId)
 	if (!ps || getCurrentPlayer(state)?.userId !== playerId) {
-		return Result.err(new NotYourTurnError({ playerId }))
+		return Result.err(notYourTurnError(playerId))
 	}
 	const blocked = robberBlocksTurnActions(state)
 	if (blocked) {
-		return Result.err(new InvalidActionError({ action, reason: blocked, phase: state.phase }))
+		return Result.err(invalidActionError({ action, reason: blocked, phase: state.phase }))
 	}
 	return Result.ok({ state, ps })
 }
@@ -399,7 +401,7 @@ function handleSetupBuildSettlement(
 
 	if (state.setupPendingIntersection !== null) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "setup_build_settlement",
 				reason: "Build your road first",
 				phase: state.phase,
@@ -409,16 +411,16 @@ function handleSetupBuildSettlement(
 
 	const ps = getPlayerState(state, playerId)
 	if (!ps) {
-		return Result.err(new NotYourTurnError({ playerId }))
+		return Result.err(notYourTurnError(playerId))
 	}
 	if (!hasPiece(ps, "settlement")) {
-		return Result.err(insufficientPiecesError("settlement", ps))
+		return Result.err(insufficientPiecesForPlayer("settlement", ps))
 	}
 
 	const settlementCheck = canBuildSettlement(state, intersectionId, playerId, true)
 	if (Result.isError(settlementCheck)) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "setup_build_settlement",
 				reason: settlementCheck.error.reason,
 				phase: state.phase,
@@ -458,7 +460,7 @@ function handleSetupBuildRoad(
 	const intersectionId = state.setupPendingIntersection
 	if (intersectionId === null) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "setup_build_road",
 				reason: "Build a settlement first",
 				phase: state.phase,
@@ -468,16 +470,16 @@ function handleSetupBuildRoad(
 
 	const ps = getPlayerState(state, playerId)
 	if (!ps) {
-		return Result.err(new NotYourTurnError({ playerId }))
+		return Result.err(notYourTurnError(playerId))
 	}
 	if (!hasPiece(ps, "road")) {
-		return Result.err(insufficientPiecesError("road", ps))
+		return Result.err(insufficientPiecesForPlayer("road", ps))
 	}
 
 	const roadCheck = canBuildRoad(state, edgeId, playerId, true, intersectionId)
 	if (Result.isError(roadCheck)) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "setup_build_road",
 				reason: roadCheck.error.reason,
 				phase: state.phase,
@@ -592,20 +594,20 @@ function handleRollDice(
 	playerId: string,
 ): Result<GameState, WrongPhaseError | NotYourTurnError | InvalidActionError> {
 	if (state.phase !== "playing") {
-		return Result.err(new WrongPhaseError({ expected: "playing", actual: state.phase }))
+		return Result.err(wrongPhaseError("playing", state.phase))
 	}
 	const current = getCurrentPlayer(state)
 	if (!current || current.userId !== playerId) {
-		return Result.err(new NotYourTurnError({ playerId }))
+		return Result.err(notYourTurnError(playerId))
 	}
 	if (state.hasRolled) {
 		return Result.err(
-			new InvalidActionError({ action: "roll_dice", reason: "Already rolled", phase: state.phase }),
+			invalidActionError({ action: "roll_dice", reason: "Already rolled", phase: state.phase }),
 		)
 	}
 	if (state.pendingDiscard.length > 0) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "roll_dice",
 				reason: "Pending discards",
 				phase: state.phase,
@@ -671,20 +673,20 @@ function handleEndTurn(
 	playerId: string,
 ): Result<GameState, WrongPhaseError | NotYourTurnError | InvalidActionError> {
 	if (state.phase !== "playing") {
-		return Result.err(new WrongPhaseError({ expected: "playing", actual: state.phase }))
+		return Result.err(wrongPhaseError("playing", state.phase))
 	}
 	const current = getCurrentPlayer(state)
 	if (!current || current.userId !== playerId) {
-		return Result.err(new NotYourTurnError({ playerId }))
+		return Result.err(notYourTurnError(playerId))
 	}
 	if (!state.hasRolled) {
 		return Result.err(
-			new InvalidActionError({ action: "end_turn", reason: "Must roll first", phase: state.phase }),
+			invalidActionError({ action: "end_turn", reason: "Must roll first", phase: state.phase }),
 		)
 	}
 	if (state.pendingDiscard.length > 0) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "end_turn",
 				reason: "Pending discards",
 				phase: state.phase,
@@ -693,7 +695,7 @@ function handleEndTurn(
 	}
 	if (state.pendingRobberMove ?? false) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "end_turn",
 				reason: "Must move robber",
 				phase: state.phase,
@@ -702,7 +704,7 @@ function handleEndTurn(
 	}
 	if (state.roadBuildingPending?.userId === playerId) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "end_turn",
 				reason: "Must build Road Building roads",
 				phase: state.phase,
@@ -721,16 +723,16 @@ function buildPlayingRoad(
 ): Result<GameState, AppError> {
 	const ps = getPlayerState(state, playerId)
 	if (!ps) {
-		return Result.err(new NotYourTurnError({ playerId }))
+		return Result.err(notYourTurnError(playerId))
 	}
 	if (!hasPiece(ps, "road")) {
-		return Result.err(insufficientPiecesError("road", ps))
+		return Result.err(insufficientPiecesForPlayer("road", ps))
 	}
 
 	const check = canBuildRoad(state, edgeId, playerId, false)
 	if (Result.isError(check)) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: errorAction,
 				reason: check.error.reason,
 				phase: state.phase,
@@ -757,7 +759,7 @@ function handleBuildRoad(
 	return withPlayingTurn(state, playerId, "build_road", ({ state, ps }) => {
 		const free = ps.freeRoads > 0
 		if (!free && !hasResources(ps.hand, BUILD_COSTS.road)) {
-			return Result.err(new InsufficientResourcesError({ needed: BUILD_COSTS.road, have: ps.hand }))
+			return Result.err(insufficientResourcesError(BUILD_COSTS.road, ps.hand))
 		}
 
 		const built = buildPlayingRoad(state, playerId, edgeId, "build_road")
@@ -787,17 +789,15 @@ function handleBuildSettlement(
 ): Result<GameState, AppError> {
 	return withPlayingTurn(state, playerId, "build_settlement", ({ state, ps }) => {
 		if (!hasResources(ps.hand, BUILD_COSTS.settlement)) {
-			return Result.err(
-				new InsufficientResourcesError({ needed: BUILD_COSTS.settlement, have: ps.hand }),
-			)
+			return Result.err(insufficientResourcesError(BUILD_COSTS.settlement, ps.hand))
 		}
 		if (!hasPiece(ps, "settlement")) {
-			return Result.err(insufficientPiecesError("settlement", ps))
+			return Result.err(insufficientPiecesForPlayer("settlement", ps))
 		}
 		const check = canBuildSettlement(state, intersectionId, playerId, false)
 		if (Result.isError(check)) {
 			return Result.err(
-				new InvalidActionError({
+				invalidActionError({
 					action: "build_settlement",
 					reason: check.error.reason,
 					phase: state.phase,
@@ -832,7 +832,7 @@ function handleBuildCity(
 		)
 		if (!building || building.kind !== "settlement") {
 			return Result.err(
-				new InvalidActionError({
+				invalidActionError({
 					action: "build_city",
 					reason: "No settlement to upgrade",
 					phase: state.phase,
@@ -840,10 +840,10 @@ function handleBuildCity(
 			)
 		}
 		if (!hasResources(ps.hand, BUILD_COSTS.city)) {
-			return Result.err(new InsufficientResourcesError({ needed: BUILD_COSTS.city, have: ps.hand }))
+			return Result.err(insufficientResourcesError(BUILD_COSTS.city, ps.hand))
 		}
 		if (!hasPiece(ps, "city")) {
-			return Result.err(insufficientPiecesError("city", ps))
+			return Result.err(insufficientPiecesForPlayer("city", ps))
 		}
 
 		let next: GameState = {
@@ -877,21 +877,21 @@ function handleBuyDevCard(
 	WrongPhaseError | NotYourTurnError | InsufficientResourcesError | InvalidActionError
 > {
 	if (state.phase !== "playing") {
-		return Result.err(new WrongPhaseError({ expected: "playing", actual: state.phase }))
+		return Result.err(wrongPhaseError("playing", state.phase))
 	}
 	const ps = getPlayerState(state, playerId)
 	if (!ps || getCurrentPlayer(state)?.userId !== playerId) {
-		return Result.err(new NotYourTurnError({ playerId }))
+		return Result.err(notYourTurnError(playerId))
 	}
 	const blockedDev = robberBlocksTurnActions(state)
 	if (blockedDev) {
 		return Result.err(
-			new InvalidActionError({ action: "buy_dev_card", reason: blockedDev, phase: state.phase }),
+			invalidActionError({ action: "buy_dev_card", reason: blockedDev, phase: state.phase }),
 		)
 	}
 	if (!state.hasRolled) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "buy_dev_card",
 				reason: "Must roll first",
 				phase: state.phase,
@@ -899,13 +899,11 @@ function handleBuyDevCard(
 		)
 	}
 	if (!hasResources(ps.hand, BUILD_COSTS.devCard)) {
-		return Result.err(
-			new InsufficientResourcesError({ needed: BUILD_COSTS.devCard, have: ps.hand }),
-		)
+		return Result.err(insufficientResourcesError(BUILD_COSTS.devCard, ps.hand))
 	}
 	if (state.devDeck.length === 0) {
 		return Result.err(
-			new InvalidActionError({ action: "buy_dev_card", reason: "Deck empty", phase: state.phase }),
+			invalidActionError({ action: "buy_dev_card", reason: "Deck empty", phase: state.phase }),
 		)
 	}
 
@@ -945,7 +943,7 @@ function handleActivateKnight(
 	return playDevCard(state, playerId, cardId, "knight", s => {
 		if (!s.board)
 			return Result.err(
-				new InvalidActionError({ action: "activate_knight", reason: "No board", phase: s.phase }),
+				invalidActionError({ action: "activate_knight", reason: "No board", phase: s.phase }),
 			)
 		let next = appendActivatedDevCard(s, playerId, "knight")
 		next = {
@@ -969,7 +967,7 @@ function handlePlaceRoadBuilding(
 	const pending = state.roadBuildingPending
 	if (!pending || pending.userId !== playerId) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "place_road_building",
 				reason: "No road building in progress",
 				phase: state.phase,
@@ -997,7 +995,7 @@ function handlePlayRoadBuilding(
 ): Result<GameState, AppError> {
 	if (state.roadBuildingPending) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "play_road_building",
 				reason:
 					state.roadBuildingPending.userId === playerId
@@ -1011,10 +1009,10 @@ function handlePlayRoadBuilding(
 	return playDevCard(state, playerId, cardId, "road_building", s => {
 		const ps = getPlayerState(s, playerId)
 		if (!ps) {
-			return Result.err(new NotYourTurnError({ playerId }))
+			return Result.err(notYourTurnError(playerId))
 		}
 		if (pieceStock(ps, "road") < 2) {
-			return Result.err(insufficientPiecesError("road", ps))
+			return Result.err(insufficientPiecesForPlayer("road", ps))
 		}
 
 		let next = appendActivatedDevCard(s, playerId, "road_building")
@@ -1043,7 +1041,7 @@ function handlePlayYearOfPlenty(
 		for (const r of resources) {
 			if ((s.bankStock[r] ?? 0) < 1) {
 				return Result.err(
-					new InvalidActionError({
+					invalidActionError({
 						action: "play_year_of_plenty",
 						reason: `Bank has no ${r}`,
 						phase: s.phase,
@@ -1124,14 +1122,14 @@ function handleMoveRobber(
 	stealFrom?: string,
 ): Result<GameState, WrongPhaseError | NotYourTurnError | InvalidActionError> {
 	if (state.phase !== "playing") {
-		return Result.err(new WrongPhaseError({ expected: "playing", actual: state.phase }))
+		return Result.err(wrongPhaseError("playing", state.phase))
 	}
 	if (getCurrentPlayer(state)?.userId !== playerId) {
-		return Result.err(new NotYourTurnError({ playerId }))
+		return Result.err(notYourTurnError(playerId))
 	}
 	if (!(state.pendingRobberMove ?? false)) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "move_robber",
 				reason: "No robber move pending",
 				phase: state.phase,
@@ -1140,7 +1138,7 @@ function handleMoveRobber(
 	}
 	if (state.pendingDiscard.length > 0) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "move_robber",
 				reason: "Pending discards",
 				phase: state.phase,
@@ -1149,7 +1147,7 @@ function handleMoveRobber(
 	}
 	if (!state.board || hexId === state.board.robberHexId) {
 		return Result.err(
-			new InvalidActionError({ action: "move_robber", reason: "Invalid hex", phase: state.phase }),
+			invalidActionError({ action: "move_robber", reason: "Invalid hex", phase: state.phase }),
 		)
 	}
 
@@ -1165,13 +1163,13 @@ function handleDiscard(
 ): Result<GameState, WrongPhaseError | InvalidActionError | InsufficientResourcesError> {
 	if (!state.pendingDiscard.includes(playerId)) {
 		return Result.err(
-			new InvalidActionError({ action: "discard", reason: "Not required", phase: state.phase }),
+			invalidActionError({ action: "discard", reason: "Not required", phase: state.phase }),
 		)
 	}
 	const ps = getPlayerState(state, playerId)
 	if (!ps)
 		return Result.err(
-			new InvalidActionError({ action: "discard", reason: "Player not found", phase: state.phase }),
+			invalidActionError({ action: "discard", reason: "Player not found", phase: state.phase }),
 		)
 
 	const total = Object.values(cards).reduce((a, b) => a + b, 0)
@@ -1179,7 +1177,7 @@ function handleDiscard(
 	const required = Math.floor(handTotal / 2)
 	if (total !== required) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "discard",
 				reason: `Must discard ${required}`,
 				phase: state.phase,
@@ -1187,7 +1185,7 @@ function handleDiscard(
 		)
 	}
 	if (!hasResources(ps.hand, cards)) {
-		return Result.err(new InsufficientResourcesError({ needed: cards, have: ps.hand }))
+		return Result.err(insufficientResourcesError(cards, ps.hand))
 	}
 
 	const playerStates = state.playerStates.map(p =>
@@ -1243,7 +1241,7 @@ function handleBankTrade(
 	return withPlayingTurn(state, playerId, "bank_trade", ({ state, ps }) => {
 		if (!state.hasRolled) {
 			return Result.err(
-				new InvalidActionError({
+				invalidActionError({
 					action: "bank_trade",
 					reason: "Must roll first",
 					phase: state.phase,
@@ -1251,12 +1249,12 @@ function handleBankTrade(
 			)
 		}
 		if (!hasResources(ps.hand, give)) {
-			return Result.err(new InsufficientResourcesError({ needed: give, have: ps.hand }))
+			return Result.err(insufficientResourcesError(give, ps.hand))
 		}
 		const validation = validateBankTrade(state, playerId, give, receive)
 		if (!validation.ok) {
 			return Result.err(
-				new InvalidActionError({
+				invalidActionError({
 					action: "bank_trade",
 					reason: validation.reason,
 					phase: state.phase,
@@ -1302,7 +1300,7 @@ function handleOfferTrade(
 	return withPlayingTurn(state, playerId, "offer_trade", ({ state, ps }) => {
 		if (!state.hasRolled) {
 			return Result.err(
-				new InvalidActionError({
+				invalidActionError({
 					action: "offer_trade",
 					reason: "Must roll first",
 					phase: state.phase,
@@ -1312,7 +1310,7 @@ function handleOfferTrade(
 		const sideErr = validatePlayerTradeSides(offer, request, offerAny, requestAny)
 		if (sideErr) {
 			return Result.err(
-				new InvalidActionError({
+				invalidActionError({
 					action: "offer_trade",
 					reason: sideErr,
 					phase: state.phase,
@@ -1320,7 +1318,7 @@ function handleOfferTrade(
 			)
 		}
 		if (!(offerAny ?? false) && !hasResources(ps.hand, offer)) {
-			return Result.err(new InsufficientResourcesError({ needed: offer, have: ps.hand }))
+			return Result.err(insufficientResourcesError(offer, ps.hand))
 		}
 
 		const tradeOffer = newTradeOffer({
@@ -1359,12 +1357,12 @@ function handleCounterTrade(
 	requestAny?: boolean,
 ): Result<GameState, AppError> {
 	if (state.phase !== "playing") {
-		return Result.err(new WrongPhaseError({ expected: "playing", actual: state.phase }))
+		return Result.err(wrongPhaseError("playing", state.phase))
 	}
 	const current = getCurrentPlayer(state)
 	if (current?.userId === playerId) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "counter_trade",
 				reason: "Use offer_trade on your turn",
 				phase: state.phase,
@@ -1374,7 +1372,7 @@ function handleCounterTrade(
 	const parent = state.activeTradeOffers.find(o => o.id === parentOfferId)
 	if (!parent || parent.fromId !== current?.userId) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "counter_trade",
 				reason: "Invalid parent offer",
 				phase: state.phase,
@@ -1383,7 +1381,7 @@ function handleCounterTrade(
 	}
 	if (!isEligibleTradeResponder(state, parent, playerId)) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "counter_trade",
 				reason: "Cannot counter this offer",
 				phase: state.phase,
@@ -1393,12 +1391,12 @@ function handleCounterTrade(
 
 	const ps = getPlayerState(state, playerId)
 	if (!ps) {
-		return Result.err(new NotYourTurnError({ playerId }))
+		return Result.err(notYourTurnError(playerId))
 	}
 	const sideErr = validatePlayerTradeSides(offer, request, offerAny, requestAny)
 	if (sideErr) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "counter_trade",
 				reason: sideErr,
 				phase: state.phase,
@@ -1406,7 +1404,7 @@ function handleCounterTrade(
 		)
 	}
 	if (!(offerAny ?? false) && !hasResources(ps.hand, offer)) {
-		return Result.err(new InsufficientResourcesError({ needed: offer, have: ps.hand }))
+		return Result.err(insufficientResourcesError(offer, ps.hand))
 	}
 
 	const tradeOffer = newTradeOffer({
@@ -1441,12 +1439,12 @@ function handleAcceptTrade(
 	acceptorGive?: Record<Resource, number>,
 ): Result<GameState, AppError> {
 	if (state.phase !== "playing") {
-		return Result.err(new WrongPhaseError({ expected: "playing", actual: state.phase }))
+		return Result.err(wrongPhaseError("playing", state.phase))
 	}
 	const offer = state.activeTradeOffers.find(o => o.id === offerId)
 	if (!offer) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "accept_trade",
 				reason: "Offer not found",
 				phase: state.phase,
@@ -1455,7 +1453,7 @@ function handleAcceptTrade(
 	}
 	if (!isEligibleTradeResponder(state, offer, playerId)) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "accept_trade",
 				reason: "Cannot accept this offer",
 				phase: state.phase,
@@ -1466,7 +1464,7 @@ function handleAcceptTrade(
 	const offerer = getPlayerState(state, offer.fromId)
 	if (!acceptor || !offerer) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "accept_trade",
 				reason: "Player not found",
 				phase: state.phase,
@@ -1477,7 +1475,7 @@ function handleAcceptTrade(
 	if (offer.offerAny) {
 		if (!acceptorGive || sumHand(acceptorGive) <= 0) {
 			return Result.err(
-				new InvalidActionError({
+				invalidActionError({
 					action: "accept_trade",
 					reason: "Must specify resources to give",
 					phase: state.phase,
@@ -1485,17 +1483,15 @@ function handleAcceptTrade(
 			)
 		}
 		if (!hasResources(acceptor.hand, acceptorGive)) {
-			return Result.err(
-				new InsufficientResourcesError({ needed: acceptorGive, have: acceptor.hand }),
-			)
+			return Result.err(insufficientResourcesError(acceptorGive, acceptor.hand))
 		}
 	} else if (!hasResources(offerer.hand, offer.offer)) {
-		return Result.err(new InsufficientResourcesError({ needed: offer.offer, have: offerer.hand }))
+		return Result.err(insufficientResourcesError(offer.offer, offerer.hand))
 	}
 
 	const acceptorPays = offer.offerAny ? acceptorGive! : offer.request
 	if (!hasResources(acceptor.hand, acceptorPays)) {
-		return Result.err(new InsufficientResourcesError({ needed: acceptorPays, have: acceptor.hand }))
+		return Result.err(insufficientResourcesError(acceptorPays, acceptor.hand))
 	}
 
 	const offererPays = offer.offerAny ? offer.request : offer.offer
@@ -1546,7 +1542,7 @@ function handleRejectTrade(
 	const offer = state.activeTradeOffers.find(o => o.id === offerId)
 	if (!offer) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "reject_trade",
 				reason: "Offer not found",
 				phase: state.phase,
@@ -1555,7 +1551,7 @@ function handleRejectTrade(
 	}
 	if (!isEligibleTradeResponder(state, offer, playerId)) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "reject_trade",
 				reason: "Cannot reject this offer",
 				phase: state.phase,
@@ -1583,7 +1579,7 @@ function handleCancelTrade(
 	const offer = state.activeTradeOffers.find(o => o.id === offerId)
 	if (!offer || offer.fromId !== playerId) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action: "cancel_trade",
 				reason: "Not your offer",
 				phase: state.phase,
@@ -1610,14 +1606,14 @@ function playDevCard(
 	const action =
 		expectedType === "knight" ? ("activate_knight" as const) : (`play_${expectedType}` as const)
 	if (state.phase !== "playing") {
-		return Result.err(new WrongPhaseError({ expected: "playing", actual: state.phase }))
+		return Result.err(wrongPhaseError("playing", state.phase))
 	}
 	if (getCurrentPlayer(state)?.userId !== playerId) {
-		return Result.err(new NotYourTurnError({ playerId }))
+		return Result.err(notYourTurnError(playerId))
 	}
 	if (state.pendingDiscard.length > 0) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action,
 				reason: "Pending discards",
 				phase: state.phase,
@@ -1626,7 +1622,7 @@ function playDevCard(
 	}
 	if ((state.pendingRobberMove ?? false) && expectedType !== "knight") {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action,
 				reason: "Must move robber",
 				phase: state.phase,
@@ -1635,7 +1631,7 @@ function playDevCard(
 	}
 	if (state.roadBuildingPending?.userId === playerId) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action,
 				reason: "Must finish Road Building",
 				phase: state.phase,
@@ -1644,7 +1640,7 @@ function playDevCard(
 	}
 	if (state.devCardPlayedThisTurn) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action,
 				reason: "Already played dev card",
 				phase: state.phase,
@@ -1653,7 +1649,7 @@ function playDevCard(
 	}
 	if (!state.hasRolled && expectedType !== "knight") {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action,
 				reason: "Must roll first",
 				phase: state.phase,
@@ -1664,7 +1660,7 @@ function playDevCard(
 	const cardIdx = ps?.devCards.findIndex(c => c.id === cardId && c.playable) ?? -1
 	if (cardIdx < 0) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action,
 				reason: "No playable card",
 				phase: state.phase,
@@ -1674,7 +1670,7 @@ function playDevCard(
 	const card = ps!.devCards[cardIdx]!
 	if (card.type !== expectedType) {
 		return Result.err(
-			new InvalidActionError({
+			invalidActionError({
 				action,
 				reason: "Card type mismatch",
 				phase: state.phase,

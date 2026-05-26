@@ -9,8 +9,16 @@ import {
 	ROOM_IDLE_CLEANUP_MS,
 	syncRoomAlarms,
 } from "@/durable-objects/sync-turn-alarm"
-import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
-import { serializeErr, serializeOk, toWireError } from "@/errors/serialize"
+import {
+	roomFullError,
+	roomNotFoundError,
+	roomNotJoinableError,
+	type RoomFullError,
+	type RoomNotFoundError,
+	type RoomNotJoinableError,
+} from "@/errors/lobby"
+import type { AppError } from "@/errors"
+import { RateLimitError } from "@/errors/room"
 import {
 	createEnvelope,
 	parseGameAction,
@@ -56,6 +64,9 @@ export class GameRoomDO extends DurableObject<Env> {
 	 * Called via RPC after the stub is opened with `idFromName(params.roomId)`.
 	 */
 	async create(params: CreateRoomParams): Promise<void> {
+		// Prevent double creation
+		if (this.state) return
+
 		this.state = createInitialGameState(
 			params.roomId,
 			params.name,
@@ -74,20 +85,12 @@ export class GameRoomDO extends DurableObject<Env> {
 	 */
 	async join(
 		params: JoinRoomBody,
-	): Promise<SerializedResult<void, RoomFullError | RoomNotFoundError>> {
+	): Promise<SerializedResult<void, RoomFullError | RoomNotFoundError | RoomNotJoinableError>> {
 		const result = this.joinRoom(params.userId, params.displayName)
-		if (Result.isError(result)) return serializeErr(result.error)
+		if (Result.isError(result)) return Result.serialize(Result.err(result.error))
 		await this.persist()
 		await this.syncRegistry()
-		return serializeOk(undefined)
-	}
-
-	async snapshot(): Promise<SerializedResult<GamePublicState, RoomNotFoundError>> {
-		if (!this.state) {
-			return serializeErr(new RoomNotFoundError({ roomId: this.ctx.id.name ?? "unknown" }))
-		}
-
-		return serializeOk(toPublicState(this.state))
+		return Result.serialize(Result.ok(undefined))
 	}
 
 	/** WebSocket upgrade for live play. */
@@ -107,12 +110,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		const reconnectToken = url.searchParams.get("token") ?? crypto.randomUUID()
 
 		if (!this.state.players.some(p => p.userId === userId)) {
-			const joinResult = this.joinRoom(userId, displayName)
-			if (Result.isError(joinResult)) {
-				return new Response("Cannot join room", { status: 403 })
-			}
-			await this.persist()
-			await this.syncRegistry()
+			return new Response("Not a member of this room", { status: 403 })
 		}
 
 		const { "0": client, "1": server } = new WebSocketPair()
@@ -143,7 +141,11 @@ export class GameRoomDO extends DurableObject<Env> {
 		const now = Date.now()
 		const last = this.lastActionAt.get(attachment.userId) ?? 0
 		if (now - last < RATE_LIMIT_MS && envelope.name !== "heartbeat") {
-			this.sendError(ws, { tag: "RateLimitError", message: "Too many actions" }, envelope.requestId)
+			this.sendError(
+				ws,
+				new RateLimitError({ message: "Too many actions" }),
+				envelope.requestId,
+			)
 			return
 		}
 		this.lastActionAt.set(attachment.userId, now)
@@ -157,34 +159,13 @@ export class GameRoomDO extends DurableObject<Env> {
 
 		const parsed = parseGameAction(envelope.name, envelope.payload, this.state.phase)
 		if (Result.isError(parsed)) {
-			this.sendError(ws, toWireError(parsed.error), envelope.requestId)
-			return
-		}
-
-		if (parsed.value.type === "invite_friend") {
-			if (this.env.USER_SESSION) {
-				const friendDoId = this.env.USER_SESSION.idFromName(parsed.value.friendId)
-				const stub = this.env.USER_SESSION.get(friendDoId)
-				await stub.notify({
-					type: "room_invite",
-					payload: {
-						fromUserId: attachment.userId,
-						roomId: this.state.roomId,
-						roomName: this.state.name,
-					},
-				})
-			}
-			ws.send(
-				JSON.stringify(
-					createEnvelope("event", "ack", { action: envelope.name }, envelope.requestId),
-				),
-			)
+			this.sendError(ws, parsed.error, envelope.requestId)
 			return
 		}
 
 		const result = applyAction(this.state, parsed.value, attachment.userId)
 		if (Result.isError(result)) {
-			this.sendError(ws, toWireError(result.error), envelope.requestId)
+			this.sendError(ws, result.error, envelope.requestId)
 			return
 		}
 
@@ -339,28 +320,18 @@ export class GameRoomDO extends DurableObject<Env> {
 	private joinRoom(
 		userId: string,
 		displayName: string,
-	): Result<void, RoomFullError | RoomNotFoundError> {
+	): Result<void, RoomFullError | RoomNotFoundError | RoomNotJoinableError> {
 		if (!this.state) {
-			return Result.err(new RoomNotFoundError({ roomId: this.ctx.id.name ?? "unknown" }))
+			return Result.err(roomNotFoundError(this.ctx.id.name ?? "unknown"))
 		}
 		if (this.state.players.some(p => p.userId === userId)) {
 			return Result.ok(undefined)
 		}
 		if (this.state.players.length >= MAX_PLAYERS) {
-			return Result.err(
-				new RoomFullError({
-					roomId: this.state.roomId,
-					maxPlayers: MAX_PLAYERS,
-				}),
-			)
+			return Result.err(roomFullError(this.state.roomId, MAX_PLAYERS))
 		}
 		if (this.state.phase !== "lobby") {
-			return Result.err(
-				new RoomFullError({
-					roomId: this.state.roomId,
-					maxPlayers: MAX_PLAYERS,
-				}),
-			)
+			return Result.err(roomNotJoinableError(this.state.roomId, this.state.phase))
 		}
 		const color = PLAYER_COLORS[this.state.players.length] ?? "#888"
 		this.state = {
@@ -401,8 +372,10 @@ export class GameRoomDO extends DurableObject<Env> {
 	}
 
 	/** Sends a domain error envelope tied to the originating action request. */
-	private sendError(ws: WebSocket, error: Record<string, unknown>, requestId?: string) {
-		ws.send(JSON.stringify(createEnvelope("error", "domain", error, requestId)))
+	private sendError(ws: WebSocket, error: AppError, requestId?: string) {
+		const wire = Result.serialize(Result.err(error))
+		if (wire.status !== "error") return
+		ws.send(JSON.stringify(createEnvelope("error", "domain", wire.error, requestId)))
 	}
 
 	/** True when at least one WebSocket is accepted on this object. */

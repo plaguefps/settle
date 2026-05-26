@@ -19,7 +19,7 @@ function LobbyPage() {
 	const navigate = useNavigate()
 	const [error, setError] = useState<string | null>(null)
 	const { rooms, connected: lobbyConnected } = useLobbySocket(!!session)
-	const { events, pendingRoom } = useUserSocket(!!session)
+	const { pendingRoom } = useUserSocket(!!session)
 	const createRoom = useServerFn(createRoomFn)
 	const joinRoom = useServerFn(joinRoomFn)
 
@@ -88,21 +88,6 @@ function LobbyPage() {
 							>
 								Reconnect
 							</Button>
-						</CardContent>
-					</Card>
-				)}
-
-				{events.length > 0 && (
-					<Card className="border-amber-500/50 bg-amber-500/10">
-						<CardContent className="pt-4">
-							{events
-								.filter(e => e.type === "room_invite")
-								.slice(-1)
-								.map((e, i) => (
-									<p key={i} className="text-sm">
-										Invited to room: {(e.payload as { roomName: string }).roomName}
-									</p>
-								))}
 						</CardContent>
 					</Card>
 				)}

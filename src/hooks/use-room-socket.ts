@@ -1,4 +1,4 @@
-import type { WireError } from "@/errors/serialize"
+import type { AppError } from "@/errors"
 import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
 import type { GameAction } from "@/game/protocol/messages"
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -9,11 +9,16 @@ import {
 	type PendingReconnectRoom,
 } from "@/game/protocol/messages"
 
-export function useRoomSocket(roomId: string, userId: string, _displayName: string) {
+export function useRoomSocket(
+	roomId: string,
+	userId: string,
+	_displayName: string,
+	enabled = true,
+) {
 	const [publicState, setPublicState] = useState<GamePublicState | null>(null)
 	const [privateState, setPrivateState] = useState<PlayerPrivateState | null>(null)
 	const [connected, setConnected] = useState(false)
-	const [lastError, setLastError] = useState<WireError | null>(null)
+	const [lastError, setLastError] = useState<AppError | null>(null)
 	const wsRef = useRef<WebSocket | null>(null)
 	const reconnectTokenRef = useRef(crypto.randomUUID())
 	const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -26,12 +31,12 @@ export function useRoomSocket(roomId: string, userId: string, _displayName: stri
 			setPrivateState(msg.payload as PlayerPrivateState)
 		}
 		if (msg.type === "error") {
-			setLastError(msg.payload as WireError)
+			setLastError(msg.payload as AppError)
 		}
 	}, [])
 
 	const connect = useCallback(() => {
-		if (typeof window === "undefined" || !userId || !roomId) return
+		if (typeof window === "undefined" || !enabled || !userId || !roomId) return
 
 		if (wsRef.current) {
 			wsRef.current.onclose = null
@@ -53,10 +58,10 @@ export function useRoomSocket(roomId: string, userId: string, _displayName: stri
 			const msg = parseMessage(ev.data as string)
 			if (msg) handleMessage(msg)
 		}
-	}, [roomId, userId, handleMessage])
+	}, [roomId, userId, enabled, handleMessage])
 
 	useEffect(() => {
-		if (!userId) return
+		if (!userId || !enabled) return
 
 		connect()
 		const interval = setInterval(() => {
@@ -75,7 +80,7 @@ export function useRoomSocket(roomId: string, userId: string, _displayName: stri
 				wsRef.current.close()
 			}
 		}
-	}, [connect, userId])
+	}, [connect, userId, enabled])
 
 	const sendAction = useCallback((action: GameAction) => {
 		const ws = wsRef.current
@@ -90,7 +95,6 @@ export function useRoomSocket(roomId: string, userId: string, _displayName: stri
 }
 
 export function useUserSocket(enabled: boolean) {
-	const [events, setEvents] = useState<{ type: string; payload: unknown }[]>([])
 	const [pendingRoom, setPendingRoom] = useState<PendingReconnectRoom | null>(null)
 	const wsRef = useRef<WebSocket | null>(null)
 
@@ -109,8 +113,6 @@ export function useUserSocket(enabled: boolean) {
 			} else if (msg.name === "room_reconnected" || msg.name === "room_kicked") {
 				setPendingRoom(null)
 			}
-
-			setEvents(prev => [...prev, { type: msg.name, payload: msg.payload }])
 		}
 
 		const interval = setInterval(() => {
@@ -125,5 +127,5 @@ export function useUserSocket(enabled: boolean) {
 		}
 	}, [enabled])
 
-	return { events, pendingRoom }
+	return { pendingRoom }
 }

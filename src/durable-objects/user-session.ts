@@ -13,16 +13,8 @@ type SessionAttachment = {
 	displayName: string
 }
 
-type FriendStatus = {
-	userId: string
-	displayName: string
-	online: boolean
-}
-
 export class UserSessionDO extends DurableObject<Env> {
 	private readonly pendingReconnectStorageKey = "pendingReconnectRoom:v1"
-
-	private displayName = ""
 
 	async notify(body: NotifyBody): Promise<void> {
 		switch (body.type) {
@@ -32,8 +24,6 @@ export class UserSessionDO extends DurableObject<Env> {
 			case "room_reconnected":
 			case "room_kicked":
 				await this.clearPendingReconnectRoom(body.payload.roomId)
-				break
-			case "room_invite":
 				break
 		}
 
@@ -48,7 +38,6 @@ export class UserSessionDO extends DurableObject<Env> {
 		const url = new URL(request.url)
 		const userId = url.searchParams.get("userId") ?? ""
 		const displayName = url.searchParams.get("displayName") ?? "Player"
-		this.displayName = displayName
 
 		const pair = new WebSocketPair()
 		const client = pair[0]!
@@ -81,19 +70,6 @@ export class UserSessionDO extends DurableObject<Env> {
 
 	async webSocketClose(_ws: WebSocket): Promise<void> {
 		await this.ctx.storage.put("online", false)
-	}
-
-	async inviteFriend(fromUserId: string, friendId: string, roomId: string, roomName: string) {
-		const friendDoId = this.env.USER_SESSION.idFromName(friendId)
-		const stub = this.env.USER_SESSION.get(friendDoId)
-		await stub.notify({
-			type: "room_invite",
-			payload: { fromUserId, roomId, roomName },
-		})
-	}
-
-	getFriendsOnline(): FriendStatus[] {
-		return [{ userId: this.displayName, displayName: this.displayName, online: true }]
 	}
 
 	private broadcastEvent(type: string, payload: unknown) {

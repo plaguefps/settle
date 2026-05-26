@@ -2,6 +2,7 @@ import type { GamePublicState } from "@/game/protocol/messages"
 import type { GameState } from "@/game/state/types"
 import { Result } from "better-result"
 import { DurableObject, type Env } from "cloudflare:workers"
+import { shouldAdvertisePublicRoom } from "@/durable-objects/public-room-list"
 import {
 	IDLE_SINCE_STORAGE_KEY,
 	ROOM_IDLE_CLEANUP_MS,
@@ -48,6 +49,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		void this.ctx.blockConcurrencyWhile(async () => {
 			await this.load()
 			await this.syncRoomAlarms()
+			await this.syncRegistry()
 		})
 	}
 
@@ -73,6 +75,7 @@ export class GameRoomDO extends DurableObject<Env> {
 				roomSettingsSchema.parse({}),
 			)
 			await this.persist()
+			await this.syncRegistry()
 			await this.markRoomIdleIfEmpty()
 			return Response.json({ ok: true })
 		}
@@ -83,6 +86,7 @@ export class GameRoomDO extends DurableObject<Env> {
 			const result = this.joinRoom(bodyResult.value.userId, bodyResult.value.displayName)
 			if (Result.isError(result)) return appErrorResponse(result.error)
 			await this.persist()
+			await this.syncRegistry()
 			return Response.json({ ok: true })
 		}
 
@@ -108,6 +112,8 @@ export class GameRoomDO extends DurableObject<Env> {
 			if (Result.isError(joinResult)) {
 				return new Response("Cannot join room", { status: 403 })
 			}
+			await this.persist()
+			await this.syncRegistry()
 		}
 
 		const { "0": client, "1": server } = new WebSocketPair()
@@ -504,7 +510,12 @@ export class GameRoomDO extends DurableObject<Env> {
 		if (!this.state || !this.env.LOBBY_REGISTRY) return
 		const registryId = this.env.LOBBY_REGISTRY.idFromName("global")
 		const stub = this.env.LOBBY_REGISTRY.get(registryId)
-		if (this.state.isPublic && this.state.phase === "lobby") {
+		const shouldAdvertise = shouldAdvertisePublicRoom({
+			isPublic: this.state.isPublic,
+			phase: this.state.phase,
+			playerCount: this.state.players.length,
+		})
+		if (shouldAdvertise) {
 			await stub.fetch(
 				new Request("https://internal/register", {
 					method: "POST",

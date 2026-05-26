@@ -25,10 +25,16 @@ export class UserSessionDO extends DurableObject<Env> {
 	private displayName = ""
 
 	async notify(body: NotifyBody): Promise<void> {
-		if (body.type === "room_disconnected") {
-			await this.setPendingReconnectRoom(body.payload)
-		} else if (body.type === "room_reconnected" || body.type === "room_kicked") {
-			await this.clearPendingReconnectRoom(body.payload.roomId)
+		switch (body.type) {
+			case "room_disconnected":
+				await this.setPendingReconnectRoom(body.payload)
+				break
+			case "room_reconnected":
+			case "room_kicked":
+				await this.clearPendingReconnectRoom(body.payload.roomId)
+				break
+			case "room_invite":
+				break
 		}
 
 		this.broadcastEvent(body.type, body.payload)

@@ -484,27 +484,29 @@ export class GameRoomDO extends DurableObject<Env> {
 		if (!this.env.USER_SESSION) return
 		const sessionId = this.env.USER_SESSION.idFromName(userId)
 		const stub = this.env.USER_SESSION.get(sessionId)
-		if (type === "room_disconnected") {
-			await stub.notify({
-				type: "room_disconnected",
-				payload: {
-					roomId: payload.roomId,
-					roomName: payload.roomName ?? "",
-				},
-			})
-			return
+		switch (type) {
+			case "room_disconnected":
+				await stub.notify({
+					type: "room_disconnected",
+					payload: {
+						roomId: payload.roomId,
+						roomName: payload.roomName ?? "",
+					},
+				})
+				break
+			case "room_reconnected":
+				await stub.notify({
+					type: "room_reconnected",
+					payload: { roomId: payload.roomId },
+				})
+				break
+			case "room_kicked":
+				await stub.notify({
+					type: "room_kicked",
+					payload: { roomId: payload.roomId },
+				})
+				break
 		}
-		if (type === "room_reconnected") {
-			await stub.notify({
-				type: "room_reconnected",
-				payload: { roomId: payload.roomId },
-			})
-			return
-		}
-		await stub.notify({
-			type: "room_kicked",
-			payload: { roomId: payload.roomId },
-		})
 	}
 
 	/** Registers or unregisters this room in the global lobby listing. */

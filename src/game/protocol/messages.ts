@@ -39,17 +39,17 @@ export const publicRoomSchema = z.object({
 
 export type PublicRoom = z.infer<typeof publicRoomSchema>
 
-/** POST /init on GameRoomDO */
-export const initRoomBodySchema = z.object({
+/** Params for `GameRoomDO.create` RPC. */
+export const createRoomParamsSchema = z.object({
 	roomId: z.string(),
 	name: z.string(),
 	hostId: z.string(),
 	hostName: z.string(),
 })
 
-export type InitRoomBody = z.infer<typeof initRoomBodySchema>
+export type CreateRoomParams = z.infer<typeof createRoomParamsSchema>
 
-/** POST /join on GameRoomDO */
+/** Params for `GameRoomDO.join` RPC. */
 export const joinRoomBodySchema = z.object({
 	userId: z.string(),
 	displayName: z.string(),
@@ -57,7 +57,7 @@ export const joinRoomBodySchema = z.object({
 
 export type JoinRoomBody = z.infer<typeof joinRoomBodySchema>
 
-/** POST /register on LobbyRegistryDO */
+/** Params for `LobbyRegistryDO.register` RPC. */
 export const registerRoomBodySchema = z.object({
 	roomId: z.string(),
 	name: z.string(),
@@ -69,7 +69,7 @@ export const registerRoomBodySchema = z.object({
 
 export type RegisterRoomBody = z.infer<typeof registerRoomBodySchema>
 
-/** POST /unregister on LobbyRegistryDO */
+/** Params for `LobbyRegistryDO.unregister` RPC. */
 export const unregisterRoomBodySchema = z.object({
 	roomId: z.string(),
 })
@@ -90,7 +90,7 @@ export const roomInviteNotifyPayloadSchema = z.object({
 	roomName: z.string(),
 })
 
-/** POST /notify on UserSessionDO */
+/** Params for `UserSessionDO.notify` RPC. */
 export const notifyBodySchema = z.discriminatedUnion("type", [
 	z.object({
 		type: z.literal("room_invite"),

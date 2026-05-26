@@ -1,14 +1,12 @@
 import { Result } from "better-result"
 import { DurableObject, type Env } from "cloudflare:workers"
-import { appErrorResponse } from "@/errors/serialize"
 import {
 	createEnvelope,
+	type NotifyBody,
 	type PendingReconnectRoom,
-	notifyBodySchema,
 	parseMessage,
 	pendingReconnectRoomSchema,
 } from "@/game/protocol/messages"
-import { parseRequestBody } from "@/lib/parse-request-body"
 
 type SessionAttachment = {
 	userId: string
@@ -26,28 +24,28 @@ export class UserSessionDO extends DurableObject<Env> {
 
 	private displayName = ""
 
-	async fetch(request: Request): Promise<Response> {
-		const url = new URL(request.url)
-
-		if (url.pathname === "/notify" && request.method === "POST") {
-			const bodyResult = await parseRequestBody(request, notifyBodySchema, "Invalid notify body")
-			if (Result.isError(bodyResult)) return appErrorResponse(bodyResult.error)
-			const body = bodyResult.value
-
-			if (body.type === "room_disconnected") {
+	async notify(body: NotifyBody): Promise<void> {
+		switch (body.type) {
+			case "room_disconnected":
 				await this.setPendingReconnectRoom(body.payload)
-			} else if (body.type === "room_reconnected" || body.type === "room_kicked") {
+				break
+			case "room_reconnected":
+			case "room_kicked":
 				await this.clearPendingReconnectRoom(body.payload.roomId)
-			}
-
-			this.broadcastEvent(body.type, body.payload)
-			return Response.json({ ok: true })
+				break
+			case "room_invite":
+				break
 		}
 
+		this.broadcastEvent(body.type, body.payload)
+	}
+
+	async fetch(request: Request): Promise<Response> {
 		if (request.headers.get("Upgrade") !== "websocket") {
 			return new Response("Expected WebSocket", { status: 426 })
 		}
 
+		const url = new URL(request.url)
 		const userId = url.searchParams.get("userId") ?? ""
 		const displayName = url.searchParams.get("displayName") ?? "Player"
 		this.displayName = displayName
@@ -88,15 +86,10 @@ export class UserSessionDO extends DurableObject<Env> {
 	async inviteFriend(fromUserId: string, friendId: string, roomId: string, roomName: string) {
 		const friendDoId = this.env.USER_SESSION.idFromName(friendId)
 		const stub = this.env.USER_SESSION.get(friendDoId)
-		await stub.fetch(
-			new Request("https://internal/notify", {
-				method: "POST",
-				body: JSON.stringify({
-					type: "room_invite",
-					payload: { fromUserId, roomId, roomName },
-				}),
-			}),
-		)
+		await stub.notify({
+			type: "room_invite",
+			payload: { fromUserId, roomId, roomName },
+		})
 	}
 
 	getFriendsOnline(): FriendStatus[] {

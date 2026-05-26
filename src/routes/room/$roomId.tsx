@@ -1,8 +1,6 @@
 import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
 import type { Piece, Resource, ResourceHand } from "@/game/types"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { useServerFn } from "@tanstack/react-start"
-import { Result } from "better-result"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { BoardCanvas } from "@/components/board/board-canvas"
 import { BoardArea } from "@/components/game-room/board-area"
@@ -24,7 +22,6 @@ import { HEX_COUNT, INTERSECTION_EDGES } from "@/game/topology/hexes"
 import { canPlayDevCard, isDevCardFlowActive, useDevCardFlow } from "@/hooks/use-dev-card-flow"
 import { useRoomSocket } from "@/hooks/use-room-socket"
 import { authClient } from "@/lib/auth-client"
-import { getRoomSnapshotFn, joinRoomFn } from "@/lib/room.functions"
 
 export const Route = createFileRoute("/room/$roomId")({
 	component: RoomPage,
@@ -35,12 +32,12 @@ function RoomPage() {
 	const { data: session } = authClient.useSession()
 	const userId = session?.user.id ?? ""
 	const displayName = session?.user.name ?? "Player"
-	const { publicState, privateState, connected, lastError, sendAction, setPublicState } =
-		useRoomSocket(roomId, userId, displayName)
-	const joinRoom = useServerFn(joinRoomFn)
-	const getRoomSnapshot = useServerFn(getRoomSnapshotFn)
+	const { publicState, privateState, connected, lastError, sendAction } = useRoomSocket(
+		roomId,
+		userId,
+		displayName,
+	)
 
-	const [joinError, setJoinError] = useState<string | null>(null)
 	const [buildMode, setBuildMode] = useState<Piece | null>(null)
 	const [robberHexPick, setRobberHexPick] = useState<number | null>(null)
 	const {
@@ -54,44 +51,6 @@ function RoomPage() {
 	const isRoadBuildingPlacement = isBuildingRoads || devCardFlow.step === "road_building"
 	const devCardFlowActive =
 		isDevCardFlowActive(devCardFlow) || publicState?.roadBuildingPending?.userId === userId
-
-	useEffect(() => {
-		if (!userId || !roomId) return
-
-		let cancelled = false
-
-		async function ensureJoined() {
-			const joinResult = await joinRoom({ data: { roomId } })
-			const joinDeserialized = Result.deserialize<{ roomId: string }, { tag: string }>(joinResult)
-			if (cancelled) return
-			if (Result.isError(joinDeserialized)) {
-				const err = joinDeserialized.error as {
-					_tag?: string
-					tag?: string
-					message?: string
-				}
-				setJoinError(err.message ?? err._tag ?? err.tag ?? "Failed to join room")
-				return
-			}
-
-			setJoinError(null)
-
-			const snapshotResult = await getRoomSnapshot({ data: { roomId } })
-			const snapshotDeserialized = Result.deserialize<GamePublicState, { tag: string }>(
-				snapshotResult,
-			)
-			if (cancelled) return
-			if (Result.isOk(snapshotDeserialized)) {
-				setPublicState(snapshotDeserialized.value)
-			}
-		}
-
-		void ensureJoined()
-
-		return () => {
-			cancelled = true
-		}
-	}, [roomId, userId, setPublicState, joinRoom, getRoomSnapshot])
 
 	const phase = publicState?.phase ?? "lobby"
 	const isMyTurn = phase === "playing" && publicState?.currentPlayerId === userId
@@ -313,11 +272,6 @@ function RoomPage() {
 
 	const errors = (
 		<>
-			{joinError && (
-				<div className="text-destructive-foreground rounded-lg border border-destructive bg-destructive/20 p-3 text-sm">
-					{joinError}
-				</div>
-			)}
 			{errorMessage && (
 				<div className="text-destructive-foreground rounded-lg border border-destructive bg-destructive/20 p-3 text-sm">
 					{errorMessage}
@@ -425,7 +379,7 @@ function RoomPage() {
 			roomName={publicState?.name ?? roomId}
 			connected={connected}
 			phase={phase}
-			errors={joinError || errorMessage ? errors : undefined}
+			errors={errorMessage ? errors : undefined}
 			board={
 				<BoardArea
 					footer={

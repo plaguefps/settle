@@ -1,6 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { Result } from "better-result"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -18,7 +17,6 @@ export const Route = createFileRoute("/")({
 function LobbyPage() {
 	const { data: session } = authClient.useSession()
 	const navigate = useNavigate()
-	const [loading, setLoading] = useState(false)
 	const [error, setError] = useState<string | null>(null)
 	const { rooms, connected: lobbyConnected } = useLobbySocket(!!session)
 	const { events, pendingRoom } = useUserSocket(!!session)
@@ -26,42 +24,18 @@ function LobbyPage() {
 	const joinRoom = useServerFn(joinRoomFn)
 
 	const handleCreate = async () => {
-		setLoading(true)
-		setError(null)
-		const result = await createRoom()
-		const deserialized = Result.deserialize<{ roomId: string }, { tag: string; message?: string }>(
-			result,
-		)
-		setLoading(false)
-		if (Result.isError(deserialized)) {
-			const err = deserialized.error as {
-				message?: string
-				_tag?: string
-				tag?: string
-			}
-			setError(err.message ?? err._tag ?? err.tag ?? "Failed to create room")
-			return
-		}
+		const roomId = await createRoom()
 		void navigate({
 			to: "/room/$roomId",
-			params: { roomId: deserialized.value.roomId },
+			params: { roomId },
 		})
 	}
 
 	const handleJoin = async (roomId: string) => {
-		setLoading(true)
-		const result = await joinRoom({ data: { roomId } })
-		setLoading(false)
-		const deserialized = Result.deserialize<{ roomId: string }, { tag: string }>(result)
-		if (Result.isOk(deserialized)) {
-			void navigate({ to: "/room/$roomId", params: { roomId } })
-		} else {
-			const err = deserialized.error as {
-				_tag?: string
-				tag?: string
-				message?: string
-			}
-			setError(err.message ?? err._tag ?? err.tag ?? "Failed to join room")
+		const error = await joinRoom({ data: { roomId } })
+		if (error) {
+			setError(error)
+			return
 		}
 	}
 
@@ -138,7 +112,7 @@ function LobbyPage() {
 						<CardTitle>Create Room</CardTitle>
 					</CardHeader>
 					<CardContent className="space-y-4">
-						<Button type="button" onClick={handleCreate} disabled={loading}>
+						<Button type="button" onClick={handleCreate}>
 							Create Room
 						</Button>
 						{error && <p className="text-sm text-destructive">{error}</p>}
@@ -173,7 +147,7 @@ function LobbyPage() {
 										<Button
 											type="button"
 											onClick={() => handleJoin(room.roomId)}
-											disabled={loading || room.playerCount >= room.maxPlayers}
+											disabled={room.playerCount >= room.maxPlayers}
 										>
 											Join
 										</Button>

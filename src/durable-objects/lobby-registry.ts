@@ -1,16 +1,9 @@
 import type { PublicRoom } from "@/game/protocol/messages"
-import type { RoomSettings } from "@/game/protocol/messages"
+import type { RegisterRoomBody, RoomSettings, UnregisterRoomBody } from "@/game/protocol/messages"
 import { Result } from "better-result"
 import { DurableObject, type Env } from "cloudflare:workers"
 import { shouldIncludeRegisteredPublicRoom } from "@/durable-objects/public-room-list"
-import { appErrorResponse } from "@/errors/serialize"
-import {
-	createEnvelope,
-	parseMessage,
-	registerRoomBodySchema,
-	unregisterRoomBodySchema,
-} from "@/game/protocol/messages"
-import { parseRequestBody } from "@/lib/parse-request-body"
+import { createEnvelope, parseMessage } from "@/game/protocol/messages"
 
 type RegistryEntry = {
 	roomId: string
@@ -25,46 +18,34 @@ type RegistryEntry = {
 export class LobbyRegistryDO extends DurableObject<Env> {
 	private rooms = new Map<string, RegistryEntry>()
 
+	constructor(ctx: DurableObjectState, env: Env) {
+		super(ctx, env)
+		void this.ctx.blockConcurrencyWhile(async () => {
+			const stored = await this.ctx.storage.get<Record<string, RegistryEntry>>("rooms")
+			if (stored) this.rooms = new Map(Object.entries(stored))
+		})
+	}
+
+	async register(body: RegisterRoomBody): Promise<void> {
+		if (body.playerCount < 1) {
+			this.rooms.delete(body.roomId)
+		} else {
+			this.rooms.set(body.roomId, {
+				...body,
+				updatedAt: Date.now(),
+			})
+		}
+		await this.ctx.storage.put("rooms", Object.fromEntries(this.rooms))
+		this.broadcastPublicRooms()
+	}
+
+	async unregister(body: UnregisterRoomBody): Promise<void> {
+		this.rooms.delete(body.roomId)
+		await this.ctx.storage.put("rooms", Object.fromEntries(this.rooms))
+		this.broadcastPublicRooms()
+	}
+
 	async fetch(request: Request): Promise<Response> {
-		const url = new URL(request.url)
-
-		if (url.pathname === "/register" && request.method === "POST") {
-			const bodyResult = await parseRequestBody(
-				request,
-				registerRoomBodySchema,
-				"Invalid register body",
-			)
-			if (Result.isError(bodyResult)) return appErrorResponse(bodyResult.error)
-			if (bodyResult.value.playerCount < 1) {
-				this.rooms.delete(bodyResult.value.roomId)
-			} else {
-				this.rooms.set(bodyResult.value.roomId, {
-					...bodyResult.value,
-					updatedAt: Date.now(),
-				})
-			}
-			await this.ctx.storage.put("rooms", Object.fromEntries(this.rooms))
-			this.broadcastPublicRooms()
-			return Response.json({ ok: true })
-		}
-
-		if (url.pathname === "/unregister" && request.method === "POST") {
-			const bodyResult = await parseRequestBody(
-				request,
-				unregisterRoomBodySchema,
-				"Invalid unregister body",
-			)
-			if (Result.isError(bodyResult)) return appErrorResponse(bodyResult.error)
-			this.rooms.delete(bodyResult.value.roomId)
-			await this.ctx.storage.put("rooms", Object.fromEntries(this.rooms))
-			this.broadcastPublicRooms()
-			return Response.json({ ok: true })
-		}
-
-		if (url.pathname === "/list") {
-			return Response.json(this.buildPublicRoomList())
-		}
-
 		if (request.headers.get("Upgrade") !== "websocket") {
 			return new Response("Expected WebSocket", { status: 426 })
 		}
@@ -86,14 +67,6 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 		if (envelope.name === "heartbeat") {
 			Result.try(() => ws.send(JSON.stringify(createEnvelope("event", "pong", {}))))
 		}
-	}
-
-	constructor(ctx: DurableObjectState, env: Env) {
-		super(ctx, env)
-		void this.ctx.blockConcurrencyWhile(async () => {
-			const stored = await this.ctx.storage.get<Record<string, RegistryEntry>>("rooms")
-			if (stored) this.rooms = new Map(Object.entries(stored))
-		})
 	}
 
 	private buildPublicRoomList(): PublicRoom[] {

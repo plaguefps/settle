@@ -1,80 +1,47 @@
 import type { AppSession } from "@/lib/session"
-import type { SerializedResult } from "better-result"
+import type { ResultDeserializationError } from "better-result"
 import { Result } from "better-result"
 import { getCfEnv } from "@/cf-env"
 import { RoomFullError, RoomNotFoundError } from "@/errors/lobby"
-import { deserializeDoRpc, serializeErr, serializeOk } from "@/errors/serialize"
 import type { GamePublicState } from "@/game/protocol/messages"
 
-export function defaultRoomName(userName: string | null | undefined): string {
-	const base = userName?.trim() || "User"
-	return `${base}'s Room`
-}
-
-export async function createRoomAction(
-	session: AppSession,
-): Promise<SerializedResult<{ roomId: string }, RoomNotFoundError>> {
-	const name = defaultRoomName(session.user.name)
+export async function createRoomAction(session: AppSession): Promise<string> {
+	const name = `${session.user.name?.trim() || "User"}'s Room`
 	const cfEnv = getCfEnv()
 	const roomId = crypto.randomUUID().slice(0, 8)
-	const roomDoId = cfEnv.GAME_ROOM.idFromName(roomId)
-	const stub = cfEnv.GAME_ROOM.get(roomDoId)
+	const room = cfEnv.GAME_ROOM.get(cfEnv.GAME_ROOM.idFromName(roomId))
 
-	await stub.create({
+	await room.create({
 		roomId,
 		name,
 		hostId: session.user.id,
 		hostName: session.user.name,
 	})
 
-	return serializeOk({ roomId })
+	return roomId
 }
 
 export async function joinRoomAction(
 	session: AppSession,
 	roomId: string,
-): Promise<SerializedResult<{ roomId: string }, RoomFullError | RoomNotFoundError>> {
+): Promise<Result<string, RoomFullError | RoomNotFoundError | ResultDeserializationError>> {
 	const cfEnv = getCfEnv()
-	const roomDoId = cfEnv.GAME_ROOM.idFromName(roomId)
-	const stub = cfEnv.GAME_ROOM.get(roomDoId)
+	const room = cfEnv.GAME_ROOM.get(cfEnv.GAME_ROOM.idFromName(roomId))
 
-	const wire = await stub.join({
+	const wire = await room.join({
 		userId: session.user.id,
 		displayName: session.user.name,
 	})
-	const result = deserializeDoRpc<void, RoomFullError | RoomNotFoundError>(
-		wire,
-		new RoomNotFoundError({ roomId }),
-	)
-	if (Result.isError(result)) {
-		if (result.error._tag === "RoomFullError" || result.error._tag === "RoomNotFoundError") {
-			return serializeErr(result.error)
-		}
-		return serializeErr(new RoomNotFoundError({ roomId }))
-	}
 
-	return serializeOk({ roomId })
+	return Result.deserialize<void, RoomFullError | RoomNotFoundError>(wire).map(() => roomId)
 }
 
 export async function getRoomSnapshotAction(
 	roomId: string,
-): Promise<SerializedResult<GamePublicState, RoomNotFoundError>> {
+): Promise<Result<GamePublicState, RoomNotFoundError | ResultDeserializationError>> {
 	const cfEnv = getCfEnv()
-	const roomDoId = cfEnv.GAME_ROOM.idFromName(roomId)
-	const stub = cfEnv.GAME_ROOM.get(roomDoId)
+	const room = cfEnv.GAME_ROOM.get(cfEnv.GAME_ROOM.idFromName(roomId))
 
-	const wire = await stub.snapshot()
-	const deserialized = deserializeDoRpc<GamePublicState, RoomNotFoundError>(
-		wire,
-		new RoomNotFoundError({ roomId }),
-	)
-	if (Result.isError(deserialized)) {
-		return serializeErr(
-			deserialized.error._tag === "RoomNotFoundError"
-				? deserialized.error
-				: new RoomNotFoundError({ roomId }),
-		)
-	}
-
-	return serializeOk(deserialized.value)
+	const wire = await room.snapshot()
+	return Result.deserialize<GamePublicState, RoomNotFoundError>(wire)
 }

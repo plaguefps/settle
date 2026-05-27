@@ -21,6 +21,7 @@ import {
 import { RateLimitError } from "@/errors/room"
 import { isBotUserId } from "@/game/bots/bot-player"
 import { pickNextBotAction } from "@/game/bots/choose-action"
+import { pickFallbackSetupAction } from "@/game/bots/setup-strategy"
 import {
 	createEnvelope,
 	parseGameAction,
@@ -58,6 +59,10 @@ export class GameRoomDO extends DurableObject<Env> {
 			await this.load()
 			await this.syncRoomAlarms()
 			await this.syncRegistry()
+			if (this.state) {
+				const botMoved = await this.runBotTurns()
+				if (botMoved) await this.persist()
+			}
 		})
 	}
 
@@ -131,7 +136,13 @@ export class GameRoomDO extends DurableObject<Env> {
 		server.serializeAttachment(attachment)
 
 		await this.markPlayerConnected(userId)
+		const botMoved = await this.runBotTurns()
+		if (botMoved) {
+			await this.persist()
+			await this.syncRegistry()
+		}
 		this.broadcastState()
+		this.broadcastPrivateStates()
 		this.sendPrivateState(server, userId)
 
 		return new Response(null, { status: 101, webSocket: client })
@@ -282,7 +293,13 @@ export class GameRoomDO extends DurableObject<Env> {
 		for (let step = 0; step < maxSteps; step++) {
 			const decision = pickNextBotAction(this.state)
 			if (!decision) break
-			const result = applyAction(this.state, decision.action, decision.playerId)
+			let result = applyAction(this.state, decision.action, decision.playerId)
+			if (Result.isError(result) && this.state.phase === "setup") {
+				const fallback = pickFallbackSetupAction(this.state, decision.playerId)
+				if (fallback) {
+					result = applyAction(this.state, fallback, decision.playerId)
+				}
+			}
 			if (Result.isError(result)) break
 			this.state = this.ensureStateShape(result.value)
 			await this.processTradeExpiries()

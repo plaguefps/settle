@@ -9,7 +9,8 @@ import {
 	enumeratePlayingTurnActions,
 } from "@/game/bots/enumerate-legal-actions"
 import { evaluatePosition, scoreAfterSimulatedAction } from "@/game/bots/evaluate-position"
-import { pickSetupRoad, pickSetupSettlement } from "@/game/bots/setup-strategy"
+import { chooseSetupAction } from "@/game/bots/setup-strategy"
+import { getCurrentSetupPlayerUserId } from "@/game/state/apply-action"
 import { pickTradeResponse } from "@/game/bots/trade-strategy"
 import { isEligibleTradeResponder } from "@/game/rules/trade"
 import { listBuildableRoadEdges } from "@/game/rules/validators"
@@ -22,18 +23,6 @@ export const BOT_DIFFICULTY = "hard" as const
 export type BotDecision = {
 	action: GameAction
 	playerId: string
-}
-
-function currentSetupPlayerId(state: GameState): string | null {
-	if (state.phase !== "setup" || state.playerStates.length === 0) return null
-	const n = state.players.length
-	const round1 =
-		state.setupTurnOrder.length === n
-			? state.setupTurnOrder
-			: Array.from({ length: n }, (_, i) => i)
-	const order = state.setupRound === 2 ? [...round1].reverse() : round1
-	const idx = order[state.setupStep] ?? 0
-	return state.playerStates[idx]?.userId ?? null
 }
 
 function chooseBestAction(
@@ -66,17 +55,6 @@ function chooseBestAction(
 		return best
 	}
 	return best
-}
-
-function chooseSetupAction(state: GameState, botId: string): GameAction | null {
-	if (state.setupPendingIntersection !== null) {
-		const road = pickSetupRoad(state, botId, state.setupPendingIntersection)
-		if (road == null) return null
-		return { type: "setup_build_road", edgeId: road }
-	}
-	const settlement = pickSetupSettlement(state, botId)
-	if (settlement == null) return null
-	return { type: "setup_build_settlement", intersectionId: settlement }
 }
 
 function choosePlayingTurnAction(state: GameState, botId: string): GameAction | null {
@@ -139,7 +117,7 @@ export function pickNextBotAction(state: GameState): BotDecision | null {
 	}
 
 	if (state.phase === "setup") {
-		const currentId = currentSetupPlayerId(state)
+		const currentId = getCurrentSetupPlayerUserId(state)
 		if (currentId && isBotUserId(currentId)) {
 			const action = chooseSetupAction(state, currentId)
 			if (action) return { action, playerId: currentId }

@@ -388,7 +388,7 @@ function handleStartGame(
 	})
 }
 
-function setupOrder(state: GameState): number[] {
+export function setupOrder(state: GameState): number[] {
 	const n = state.players.length
 	const round1 =
 		state.setupTurnOrder.length === n
@@ -402,6 +402,12 @@ function setupOrder(state: GameState): number[] {
 
 function currentSetupPlayerIndex(state: GameState): number {
 	return setupOrder(state)[state.setupStep] ?? 0
+}
+
+/** Active setup player (matches {@link toPublicState} `currentPlayerId` when indices stay in sync). */
+export function getCurrentSetupPlayerUserId(state: GameState): string | null {
+	if (state.phase !== "setup") return null
+	return state.playerStates[currentSetupPlayerIndex(state)]?.userId ?? null
 }
 
 function assertSetupTurn(

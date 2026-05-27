@@ -288,6 +288,24 @@ export const gameLogEntrySchema = z.discriminatedUnion("kind", [
 
 export type GameLogEntry = z.infer<typeof gameLogEntrySchema>
 
+export const tradeOfferSchema = z.object({
+	id: z.string(),
+	fromId: z.string(),
+	toId: z.string().nullable(),
+	offer: z.record(z.enum(RESOURCES), z.number()),
+	request: z.record(z.enum(RESOURCES), z.number()),
+	offerAny: z.boolean(),
+	requestAny: z.boolean(),
+	createdAt: z.number(),
+	expiresAt: z.number(),
+	declinedBy: z.array(z.string()),
+	acceptedBy: z.array(z.string()),
+	acceptorGiveByPlayerId: z.record(z.string(), z.record(z.enum(RESOURCES), z.number())),
+	parentOfferId: z.string().optional(),
+})
+
+export type TradeOffer = z.infer<typeof tradeOfferSchema>
+
 export const gamePublicStateSchema = z.object({
 	phase: z.enum(GAME_PHASES),
 	roomId: z.string(),
@@ -321,23 +339,7 @@ export const gamePublicStateSchema = z.object({
 		.optional(),
 	devCardPlayedThisTurn: z.boolean().default(false),
 	bankStock: z.record(z.enum(RESOURCES), z.number()),
-	activeTradeOffers: z.array(
-		z.object({
-			id: z.string(),
-			fromId: z.string(),
-			toId: z.string().nullable(),
-			offer: z.record(z.enum(RESOURCES), z.number()),
-			request: z.record(z.enum(RESOURCES), z.number()),
-			offerAny: z.boolean(),
-			requestAny: z.boolean(),
-			createdAt: z.number(),
-			expiresAt: z.number(),
-			declinedBy: z.array(z.string()),
-			acceptedBy: z.array(z.string()),
-			acceptorGiveByPlayerId: z.record(z.string(), z.record(z.enum(RESOURCES), z.number())),
-			parentOfferId: z.string().optional(),
-		}),
-	),
+	activeTradeOffers: z.array(tradeOfferSchema),
 	playerStates: z.array(playerPublicStateSchema),
 	devCardsRemaining: z.number(),
 	actionLog: z.array(gameLogEntrySchema).default([]),

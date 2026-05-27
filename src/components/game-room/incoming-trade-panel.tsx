@@ -1,4 +1,4 @@
-import type { GameAction, GamePublicState } from "@/game/protocol/messages"
+import type { GameAction, GamePublicState, TradeOffer } from "@/game/protocol/messages"
 import { useEffect, useState } from "react"
 import { ResourceClickRow } from "@/components/game-room/resource-click-row"
 import { MysteryCardIcon, ResourceIcon } from "@/components/game/icons"
@@ -7,8 +7,6 @@ import { TRADE_OFFER_TIMEOUT_MS } from "@/game/rules/trade"
 import { RESOURCES, type Resource, type ResourceHand } from "@/game/types"
 import { emptyHand } from "@/game/types"
 import { cn } from "@/lib/utils"
-
-type PublicTradeOffer = GamePublicState["activeTradeOffers"][number]
 
 type IncomingTradePanelProps = {
 	publicState: GamePublicState
@@ -19,7 +17,7 @@ type IncomingTradePanelProps = {
 }
 
 type TradeOfferCardProps = {
-	offer: PublicTradeOffer
+	offer: TradeOffer
 	fromName: string
 	secondsLeft: number
 	expired: boolean
@@ -37,7 +35,7 @@ type TradeOfferCardProps = {
 	waitingForConfirmation?: boolean
 }
 
-function offerSummary(offer: PublicTradeOffer) {
+function offerSummary(offer: TradeOffer) {
 	return (
 		<span className="inline-flex flex-wrap items-center gap-1">
 			{offer.offerAny ? (
@@ -196,7 +194,7 @@ export function IncomingTradePanel({
 
 	if (visible.length === 0) return null
 
-	function renderOfferCard(offer: PublicTradeOffer, waiting: boolean) {
+	function renderOfferCard(offer: TradeOffer, waiting: boolean) {
 		const fromName =
 			publicState.players.find(p => p.userId === offer.fromId)?.displayName ?? "Player"
 		const expired = offer.expiresAt <= now

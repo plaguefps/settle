@@ -1,4 +1,9 @@
 import type { GameState } from "../state/types"
+import type {
+	TradeOffer,
+	TradeOfferConfirmerFields,
+	TradeOfferResponderFields,
+} from "./trade-offer"
 import { RESOURCES, type Resource, type ResourceHand } from "../types"
 
 export const INITIAL_BANK_STOCK_PER_RESOURCE = 19
@@ -100,7 +105,7 @@ export function tradeOfferRespondents(state: GameState, offerFromId: string): st
 
 export function allRespondentsDeclined(
 	_state: GameState,
-	offer: { fromId: string; declinedBy: string[] },
+	offer: Pick<TradeOffer, "fromId" | "declinedBy">,
 ): boolean {
 	const respondents = tradeOfferRespondents(_state, offer.fromId)
 	return respondents.every(id => offer.declinedBy.includes(id))
@@ -108,30 +113,22 @@ export function allRespondentsDeclined(
 
 export function isEligibleTradeResponder(
 	_state: GameState,
-	offer: {
-		fromId: string
-		toId: string | null
-		declinedBy: string[]
-		acceptedBy: { playerId: string }[]
-	},
+	offer: TradeOfferResponderFields,
 	playerId: string,
 ): boolean {
 	if (playerId === offer.fromId) return false
 	if (offer.declinedBy.includes(playerId)) return false
-	if (offer.acceptedBy.some(a => a.playerId === playerId)) return false
+	if (offer.acceptedBy.includes(playerId)) return false
 	if (offer.toId && offer.toId !== playerId) return false
 	return true
 }
 
 /** Player who may finalize a trade after someone accepts. */
-export function tradeOfferConfirmer(offer: { fromId: string; toId: string | null }): string {
+export function tradeOfferConfirmer(offer: TradeOfferConfirmerFields): string {
 	return offer.toId ?? offer.fromId
 }
 
-export function canConfirmTrade(
-	offer: { fromId: string; toId: string | null },
-	playerId: string,
-): boolean {
+export function canConfirmTrade(offer: TradeOfferConfirmerFields, playerId: string): boolean {
 	return tradeOfferConfirmer(offer) === playerId
 }
 

@@ -1,5 +1,6 @@
 import type { BoardSnapshot, GamePublicState, RoomSettings } from "../protocol/messages"
 import type { GameLogEntry } from "../protocol/messages"
+import type { TradeOffer } from "../rules/trade-offer"
 import type {
 	BuildingKind,
 	DevCardType,
@@ -40,26 +41,7 @@ export type Building = {
 	kind: BuildingKind
 }
 
-export type TradeAcceptance = {
-	playerId: string
-	/** Resources the acceptor will give (required when offerAny). */
-	give: Partial<ResourceHand>
-}
-
-export type TradeOffer = {
-	id: string
-	fromId: string
-	toId: string | null
-	offer: Partial<ResourceHand>
-	request: Partial<ResourceHand>
-	offerAny: boolean
-	requestAny: boolean
-	createdAt: number
-	expiresAt: number
-	declinedBy: string[]
-	acceptedBy: TradeAcceptance[]
-	parentOfferId?: string
-}
+export type { TradeOffer } from "../rules/trade-offer"
 
 export type GameState = {
 	phase: GamePhase
@@ -237,10 +219,13 @@ export function toPublicState(state: GameState, viewerUserId?: string | null): G
 			createdAt: o.createdAt,
 			expiresAt: o.expiresAt,
 			declinedBy: o.declinedBy,
-			acceptedBy: o.acceptedBy.map(a => ({
-				playerId: a.playerId,
-				give: a.give as Record<Resource, number>,
-			})),
+			acceptedBy: o.acceptedBy,
+			acceptorGiveByPlayerId: Object.fromEntries(
+				Object.entries(o.acceptorGiveByPlayerId).map(([id, give]) => [
+					id,
+					give as Record<Resource, number>,
+				]),
+			),
 			parentOfferId: o.parentOfferId,
 		})),
 		playerStates: state.playerStates.map(p => {

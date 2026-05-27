@@ -333,12 +333,8 @@ export const gamePublicStateSchema = z.object({
 			createdAt: z.number(),
 			expiresAt: z.number(),
 			declinedBy: z.array(z.string()),
-			acceptedBy: z.array(
-				z.object({
-					playerId: z.string(),
-					give: z.record(z.enum(RESOURCES), z.number()),
-				}),
-			),
+			acceptedBy: z.array(z.string()),
+			acceptorGiveByPlayerId: z.record(z.string(), z.record(z.enum(RESOURCES), z.number())),
 			parentOfferId: z.string().optional(),
 		}),
 	),

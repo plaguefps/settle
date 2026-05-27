@@ -1208,7 +1208,10 @@ function handleDiscard(
 }
 
 function newTradeOffer(
-	partial: Omit<TradeOffer, "id" | "createdAt" | "expiresAt" | "declinedBy" | "acceptedBy">,
+	partial: Omit<
+		TradeOffer,
+		"id" | "createdAt" | "expiresAt" | "declinedBy" | "acceptedBy" | "acceptorGiveByPlayerId"
+	>,
 ): TradeOffer {
 	const now = Date.now()
 	return {
@@ -1218,6 +1221,7 @@ function newTradeOffer(
 		expiresAt: now + TRADE_OFFER_TIMEOUT_MS,
 		declinedBy: [],
 		acceptedBy: [],
+		acceptorGiveByPlayerId: {},
 		offerAny: partial.offerAny ?? false,
 		requestAny: partial.requestAny ?? false,
 	}
@@ -1582,13 +1586,19 @@ function handleAcceptTrade(
 	const validated = validateTradeAcceptance(state, offer, playerId, acceptorGive)
 	if (Result.isError(validated)) return Result.err(validated.error)
 
-	const acceptance = { playerId, give: validated.value.acceptorGive }
-	const acceptedBy = [...offer.acceptedBy.filter(a => a.playerId !== playerId), acceptance]
+	const resolvedGive = validated.value.acceptorGive
+	const acceptedBy = offer.acceptedBy.includes(playerId)
+		? offer.acceptedBy
+		: [...offer.acceptedBy, playerId]
+	const acceptorGiveByPlayerId: TradeOffer["acceptorGiveByPlayerId"] = {
+		...offer.acceptorGiveByPlayerId,
+		[playerId]: resolvedGive,
+	}
 
 	return Result.ok({
 		...state,
 		activeTradeOffers: state.activeTradeOffers.map(o =>
-			o.id === offerId ? { ...o, acceptedBy } : o,
+			o.id === offerId ? { ...o, acceptedBy, acceptorGiveByPlayerId } : o,
 		),
 	})
 }
@@ -1621,8 +1631,7 @@ function handleConfirmTrade(
 			}),
 		)
 	}
-	const acceptance = offer.acceptedBy.find(a => a.playerId === withPlayerId)
-	if (!acceptance) {
+	if (!offer.acceptedBy.includes(withPlayerId)) {
 		return Result.err(
 			invalidActionError({
 				action: "confirm_trade",
@@ -1632,7 +1641,18 @@ function handleConfirmTrade(
 		)
 	}
 
-	return executeTradeWithAcceptor(state, offer, withPlayerId, acceptance.give)
+	const acceptorGive = offer.acceptorGiveByPlayerId[withPlayerId]
+	if (!acceptorGive) {
+		return Result.err(
+			invalidActionError({
+				action: "confirm_trade",
+				reason: "Missing acceptor resources",
+				phase: state.phase,
+			}),
+		)
+	}
+
+	return executeTradeWithAcceptor(state, offer, withPlayerId, acceptorGive)
 }
 
 function handleRejectTrade(
@@ -1662,11 +1682,12 @@ function handleRejectTrade(
 	const declinedBy = offer.declinedBy.includes(playerId)
 		? offer.declinedBy
 		: [...offer.declinedBy, playerId]
-	const acceptedBy = offer.acceptedBy.filter(a => a.playerId !== playerId)
+	const acceptedBy = offer.acceptedBy.filter(id => id !== playerId)
+	const { [playerId]: _removed, ...acceptorGiveByPlayerId } = offer.acceptorGiveByPlayerId
 	let next: GameState = {
 		...state,
 		activeTradeOffers: state.activeTradeOffers.map(o =>
-			o.id === offerId ? { ...o, declinedBy, acceptedBy } : o,
+			o.id === offerId ? { ...o, declinedBy, acceptedBy, acceptorGiveByPlayerId } : o,
 		),
 	}
 	next = removeFullyDeclinedOffers(next)

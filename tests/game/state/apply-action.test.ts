@@ -1010,9 +1010,9 @@ describe("trading", () => {
 		expect(Result.isOk(accepted)).toBe(true)
 		if (!Result.isOk(accepted)) return
 		state = accepted.value
-		expect(state.activeTradeOffers[0]?.acceptedBy[0]).toMatchObject({
-			playerId: other,
-			give: { brick: 1 },
+		expect(state.activeTradeOffers[0]?.acceptedBy).toEqual([other])
+		expect(state.activeTradeOffers[0]?.acceptorGiveByPlayerId[other]).toMatchObject({
+			brick: 1,
 		})
 		const offererBefore = state.playerStates.find(p => p.userId === current)!
 		expect(offererBefore.hand.wool).toBe(1)
@@ -1046,9 +1046,7 @@ describe("trading", () => {
 		state = {
 			...state,
 			playerStates: state.playerStates.map(p =>
-				p.userId === current
-					? { ...p, hand: addResources(emptyHand(), { wool: 1 }) }
-					: p,
+				p.userId === current ? { ...p, hand: addResources(emptyHand(), { wool: 1 }) } : p,
 			),
 		}
 		const others = state.players.filter(p => p.userId !== current).map(p => p.userId)

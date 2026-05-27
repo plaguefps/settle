@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 import { MysteryCardIcon, ResourceIcon } from "@/components/game/icons"
 import { Button } from "@/components/ui/button"
 import { tradeOfferConfirmer, TRADE_OFFER_TIMEOUT_MS } from "@/game/rules/trade"
+import { tradeOfferAcceptorGive } from "@/game/rules/trade-offer"
 import { RESOURCES } from "@/game/types"
 import { cn } from "@/lib/utils"
 
@@ -37,13 +38,13 @@ function offerSummary(offer: PublicTradeOffer) {
 }
 
 function acceptanceSummary(offer: PublicTradeOffer, playerId: string) {
-	const acceptance = offer.acceptedBy.find(a => a.playerId === playerId)
-	if (!acceptance) return null
-	if (offer.offerAny) {
+	if (!offer.acceptedBy.includes(playerId)) return null
+	const give = tradeOfferAcceptorGive(offer, playerId)
+	if (offer.offerAny && give) {
 		return (
 			<span className="inline-flex flex-wrap items-center gap-1">
-				{RESOURCES.filter(r => (acceptance.give[r] ?? 0) > 0).map(r => (
-					<ResourceIcon key={r} resource={r} count={acceptance.give[r]} size={24} />
+				{RESOURCES.filter(r => (give[r] ?? 0) > 0).map(r => (
+					<ResourceIcon key={r} resource={r} count={give[r]} size={24} />
 				))}
 			</span>
 		)
@@ -78,7 +79,7 @@ export function OutgoingTradePanel({ publicState, userId, sendAction }: Outgoing
 				const respondents = publicState.playerStates
 					.map(p => p.userId)
 					.filter(id => id !== offer.fromId)
-				const acceptedIds = new Set(offer.acceptedBy.map(a => a.playerId))
+				const acceptedIds = new Set(offer.acceptedBy)
 				const declinedIds = new Set(offer.declinedBy)
 
 				return (
@@ -142,20 +143,19 @@ export function OutgoingTradePanel({ publicState, userId, sendAction }: Outgoing
 						</ul>
 						{offer.acceptedBy.length > 0 && !expired && (
 							<div className="flex flex-wrap gap-2">
-								{offer.acceptedBy.map(acceptance => {
+								{offer.acceptedBy.map(acceptorId => {
 									const name =
-										publicState.players.find(p => p.userId === acceptance.playerId)?.displayName ??
-										"Player"
+										publicState.players.find(p => p.userId === acceptorId)?.displayName ?? "Player"
 									return (
 										<Button
-											key={acceptance.playerId}
+											key={acceptorId}
 											type="button"
 											size="sm"
 											onClick={() =>
 												sendAction({
 													type: "confirm_trade",
 													offerId: offer.id,
-													withPlayerId: acceptance.playerId,
+													withPlayerId: acceptorId,
 												})
 											}
 										>

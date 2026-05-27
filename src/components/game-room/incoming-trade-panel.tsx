@@ -191,8 +191,8 @@ export function IncomingTradePanel({
 		o => o.fromId !== userId && !o.declinedBy.includes(userId) && (!o.toId || o.toId === userId),
 	)
 
-	const pendingOffers = visible.filter(o => !o.acceptedBy.some(a => a.playerId === userId))
-	const waitingOffers = visible.filter(o => o.acceptedBy.some(a => a.playerId === userId))
+	const pendingOffers = visible.filter(o => !o.acceptedBy.includes(userId))
+	const waitingOffers = visible.filter(o => o.acceptedBy.includes(userId))
 
 	if (visible.length === 0) return null
 

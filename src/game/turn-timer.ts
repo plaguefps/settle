@@ -1,10 +1,8 @@
 import type { GameAction } from "./protocol/messages"
 import type { GameState, TurnTimerKind } from "./state/types"
-import { Result } from "better-result"
 import { tradeOfferConfirmer } from "./rules/trade"
-import { listBuildableRoadEdges } from "./rules/validators"
-import { getPlayersOnHex } from "./rules/validators"
-import { assertCanCompleteTurn } from "./state/turn-flow"
+import { getPlayersOnHex, listBuildableRoadEdges } from "./rules/validators"
+import { canCompleteTurn } from "./state/playing-turn"
 import { getCurrentPlayer, getPlayerState } from "./state/types"
 import { emptyHand, RESOURCES, type Resource, type ResourceHand } from "./types"
 
@@ -314,7 +312,7 @@ export function pickAutoRobberHex(state: GameState): number | null {
 export function canAutoEndTurn(state: GameState): boolean {
 	const current = getCurrentPlayer(state)
 	if (!current) return false
-	return Result.isOk(assertCanCompleteTurn(state, current.userId))
+	return canCompleteTurn(state, current.userId)
 }
 
 export function autoTurnAction(state: GameState): AutoTurnAction | null {

@@ -11,7 +11,8 @@ import { rollTwoDice } from "../dice"
 import { applyDiceProduction, resourceCountInRecord } from "../rules/bank-production"
 import { beginDiscardPhase, withActionTimer } from "../turn-timer"
 import { appendLog, toResourceRecord } from "./game-log"
-import { advanceTurnAfterPlayerEnd, assertCanCompleteTurn } from "./turn-flow"
+import { assertCanCompleteTurn } from "./playing-turn"
+import { advanceTurnAfterPlayerEnd } from "./turn-flow"
 import { getCurrentPlayer, type GameState } from "./types"
 
 export function handleRollDice(

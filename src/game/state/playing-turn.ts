@@ -12,26 +12,21 @@ import { getCurrentPlayer, getPlayerState, type GameState, type PlayerState } fr
 
 export type PlayingTurnContext = { state: GameState; ps: PlayerState }
 
-export type PlayingTurnOptions = {
-	allowPendingRobber?: boolean
-}
-
-export function robberBlocksTurnActions(
-	state: GameState,
-	options?: PlayingTurnOptions,
-): string | null {
+function discardBlocksTurnActions(state: GameState): string | null {
 	if (state.pendingDiscard.length > 0) return "Pending discards"
-	if (!options?.allowPendingRobber && (state.pendingRobberMove ?? false)) {
-		return "Must move robber"
-	}
 	return null
 }
 
-export function assertPlayingTurn(
+export function robberBlocksTurnActions(state: GameState): string | null {
+	if (state.pendingRobberMove ?? false) return "Must move robber"
+	return null
+}
+
+/** Phase, turn ownership, and pending discards — no robber gate. */
+export function assertPlayingTurnBase(
 	state: GameState,
 	playerId: string,
 	action: string,
-	options?: PlayingTurnOptions,
 ): Result<PlayingTurnContext, WrongPhaseError | NotYourTurnError | InvalidActionError> {
 	if (state.phase !== "playing") {
 		return Result.err(wrongPhaseError("playing", state.phase))
@@ -40,11 +35,70 @@ export function assertPlayingTurn(
 	if (!ps || getCurrentPlayer(state)?.userId !== playerId) {
 		return Result.err(notYourTurnError(playerId))
 	}
-	const blocked = robberBlocksTurnActions(state, options)
+	const blocked = discardBlocksTurnActions(state)
 	if (blocked) {
 		return Result.err(invalidActionError({ action, reason: blocked, phase: state.phase }))
 	}
 	return Result.ok({ state, ps })
+}
+
+export function assertPlayingTurn(
+	state: GameState,
+	playerId: string,
+	action: string,
+): Result<PlayingTurnContext, WrongPhaseError | NotYourTurnError | InvalidActionError> {
+	const base = assertPlayingTurnBase(state, playerId, action)
+	if (Result.isError(base)) return base
+	const blocked = robberBlocksTurnActions(state)
+	if (blocked) {
+		return Result.err(invalidActionError({ action, reason: blocked, phase: state.phase }))
+	}
+	return base
+}
+
+function assertPostRollChecks(
+	state: GameState,
+	playerId: string,
+	action: string,
+	roadBuildingReason: string,
+): Result<void, InvalidActionError> {
+	if (!state.hasRolled) {
+		return Result.err(invalidActionError({ action, reason: "Must roll first", phase: state.phase }))
+	}
+	if (state.roadBuildingPending?.userId === playerId) {
+		return Result.err(
+			invalidActionError({ action, reason: roadBuildingReason, phase: state.phase }),
+		)
+	}
+	return Result.ok(undefined)
+}
+
+export function assertPostRollPlayingTurn(
+	state: GameState,
+	playerId: string,
+	action: string,
+): Result<PlayingTurnContext, WrongPhaseError | NotYourTurnError | InvalidActionError> {
+	const turn = assertPlayingTurn(state, playerId, action)
+	if (Result.isError(turn)) return turn
+	const postRoll = assertPostRollChecks(state, playerId, action, "Must finish Road Building")
+	if (Result.isError(postRoll)) return Result.err(postRoll.error)
+	return turn
+}
+
+export function assertCanCompleteTurn(
+	state: GameState,
+	playerId: string,
+	action = "end_turn",
+): Result<void, WrongPhaseError | NotYourTurnError | InvalidActionError> {
+	const turn = assertPlayingTurn(state, playerId, action)
+	if (Result.isError(turn)) return Result.err(turn.error)
+	const postRoll = assertPostRollChecks(state, playerId, action, "Must build Road Building roads")
+	if (Result.isError(postRoll)) return Result.err(postRoll.error)
+	return Result.ok(undefined)
+}
+
+export function canCompleteTurn(state: GameState, playerId: string): boolean {
+	return Result.isOk(assertCanCompleteTurn(state, playerId))
 }
 
 export function withPlayingTurn(
@@ -52,9 +106,19 @@ export function withPlayingTurn(
 	playerId: string,
 	action: string,
 	fn: (ctx: PlayingTurnContext) => Result<GameState, AppError>,
-	options?: PlayingTurnOptions,
 ): Result<GameState, AppError> {
-	const played = assertPlayingTurn(state, playerId, action, options)
+	const played = assertPlayingTurn(state, playerId, action)
+	if (Result.isError(played)) return Result.err(played.error)
+	return fn(played.value)
+}
+
+export function withPostRollPlayingTurn(
+	state: GameState,
+	playerId: string,
+	action: string,
+	fn: (ctx: PlayingTurnContext) => Result<GameState, AppError>,
+): Result<GameState, AppError> {
+	const played = assertPostRollPlayingTurn(state, playerId, action)
 	if (Result.isError(played)) return Result.err(played.error)
 	return fn(played.value)
 }

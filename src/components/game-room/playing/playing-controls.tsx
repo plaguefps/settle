@@ -23,6 +23,7 @@ import {
 	type Resource,
 	type ResourceHand,
 } from "@/game/types"
+import { canCompleteTurnFromPublic, canPostRollActionFromPublic } from "@/hooks/use-dev-card-flow"
 type PlayingActionBarProps = {
 	publicState: GamePublicState
 	privateState: Pick<PlayerPrivateState, "productionStock" | "devCards">
@@ -137,14 +138,10 @@ export function PlayingActionBar({
 	const canBuyDevCard =
 		hasResources(hand, BUILD_COSTS.devCard) &&
 		devCardsInBank > 0 &&
-		isMyTurn &&
-		hasRolled &&
-		!pendingDiscard &&
-		!mustResolveRobber
+		canPostRollActionFromPublic(publicState, userId)
 
 	const canTrade =
-		((isMyTurn && hasRolled && !pendingDiscard && !mustResolveRobber) ||
-			counterParentId !== null) &&
+		(canPostRollActionFromPublic(publicState, userId) || counterParentId !== null) &&
 		!devCardFlowActive
 
 	const onReceiveClick = (resource: Resource) => {
@@ -290,7 +287,7 @@ export function PlayingActionBar({
 				devCards={privateState.devCards}
 				hasRolled={hasRolled}
 				canRoll={isMyTurn && !pendingDiscard && !mustResolveRobber && !hasRolled}
-				canEndTurn={isMyTurn && hasRolled && !pendingDiscard && !mustResolveRobber}
+				canEndTurn={canCompleteTurnFromPublic(publicState, userId)}
 				isMyTurn={isMyTurn}
 				canBuild={canBuild}
 				buildMode={buildMode}

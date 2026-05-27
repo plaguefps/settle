@@ -8,9 +8,7 @@ import { handleBuildCity, handleBuildRoad, handleBuildSettlement } from "./build
 import {
 	handleActivateKnight,
 	handleBuyDevCard,
-	handlePlaceRoadBuilding,
 	handlePlayMonopoly,
-	handlePlayRoadBuilding,
 	handlePlayYearOfPlenty,
 } from "./dev-card-actions"
 import {
@@ -22,6 +20,7 @@ import {
 	handleToggleReady,
 	handleUpdateSettings,
 } from "./lobby-actions"
+import { handlePlaceRoadBuilding, handlePlayRoadBuilding } from "./road-building-actions"
 import { handleDiscard, handleMoveRobber } from "./robber-actions"
 import { handleSetupBuildRoad, handleSetupBuildSettlement } from "./setup-actions"
 import {

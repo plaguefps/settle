@@ -6,6 +6,24 @@ import { appendLog } from "./game-log"
 import { consumePiece, hasPiece, insufficientPiecesForPlayer } from "./piece-stock"
 import { getPlayerState, type GameState } from "./types"
 
+export function assertRoadBuildingPlacement(
+	state: GameState,
+	playerId: string,
+	action: "place_road_building",
+): Result<{ pending: { userId: string; buildsRemaining: number } }, AppError> {
+	const pending = state.roadBuildingPending
+	if (!pending || pending.userId !== playerId) {
+		return Result.err(
+			invalidActionError({
+				action,
+				reason: "No road building in progress",
+				phase: state.phase,
+			}),
+		)
+	}
+	return Result.ok({ pending })
+}
+
 export function buildPlayingRoad(
 	state: GameState,
 	playerId: string,

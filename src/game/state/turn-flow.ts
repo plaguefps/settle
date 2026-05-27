@@ -1,58 +1,13 @@
-import { Result } from "better-result"
-import {
-	invalidActionError,
-	type InvalidActionError,
-	type NotYourTurnError,
-	notYourTurnError,
-	type WrongPhaseError,
-	wrongPhaseError,
-} from "@/errors/game"
 import { removeOffersForPlayer } from "../rules/trade"
 import { clearTurnTimers, withRollTimer } from "../turn-timer"
 import { DEFAULT_VP_TO_WIN, LARGEST_ARMY_MIN, LONGEST_ROAD_MIN } from "../types"
 import { appendTurnSeparator } from "./game-log"
+import { canCompleteTurn } from "./playing-turn"
 import { computeRoadLength, computeTotalVP, getCurrentPlayer, type GameState } from "./types"
 
 function playerMeetsVictoryThreshold(state: GameState, userId: string): boolean {
 	const vpTarget = state.settings.victoryPoints ?? DEFAULT_VP_TO_WIN
 	return computeTotalVP(state, userId) >= vpTarget
-}
-
-export function assertCanCompleteTurn(
-	state: GameState,
-	playerId: string,
-	action = "end_turn",
-): Result<void, WrongPhaseError | NotYourTurnError | InvalidActionError> {
-	if (state.phase !== "playing") {
-		return Result.err(wrongPhaseError("playing", state.phase))
-	}
-	const current = getCurrentPlayer(state)
-	if (!current || current.userId !== playerId) {
-		return Result.err(notYourTurnError(playerId))
-	}
-	if (!state.hasRolled) {
-		return Result.err(invalidActionError({ action, reason: "Must roll first", phase: state.phase }))
-	}
-	if (state.pendingDiscard.length > 0) {
-		return Result.err(
-			invalidActionError({ action, reason: "Pending discards", phase: state.phase }),
-		)
-	}
-	if (state.pendingRobberMove ?? false) {
-		return Result.err(
-			invalidActionError({ action, reason: "Must move robber", phase: state.phase }),
-		)
-	}
-	if (state.roadBuildingPending?.userId === playerId) {
-		return Result.err(
-			invalidActionError({
-				action,
-				reason: "Must build Road Building roads",
-				phase: state.phase,
-			}),
-		)
-	}
-	return Result.ok(undefined)
 }
 
 export function updateBonuses(state: GameState): GameState {
@@ -123,6 +78,6 @@ export function tryAutoEndTurnForVictory(state: GameState): GameState {
 	if (state.phase !== "playing") return state
 	const current = getCurrentPlayer(state)
 	if (!current || !playerMeetsVictoryThreshold(state, current.userId)) return state
-	if (Result.isError(assertCanCompleteTurn(state, current.userId))) return state
+	if (!canCompleteTurn(state, current.userId)) return state
 	return advanceTurnAfterPlayerEnd(state, current.userId)
 }

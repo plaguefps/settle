@@ -4,7 +4,7 @@ import {
 	ROOM_IDLE_CLEANUP_MS,
 	syncRoomAlarms,
 } from "@/durable-objects/sync-turn-alarm"
-import { createInitialGameState } from "@/game/state/apply-action"
+import { createInitialGameState } from "@/game/state/types"
 
 function mockStorage(overrides: { idleSince?: number }) {
 	const store = new Map<string, unknown>()

@@ -3,7 +3,7 @@ import { Result } from "better-result"
 import { describe, expect, it } from "vitest"
 import { generateBoard } from "@/game/board/generate"
 import { assertBotViewIntegrity, buildBotView } from "@/game/bots/bot-view"
-import { createInitialGameState } from "@/game/state/apply-action"
+import { createInitialGameState } from "@/game/state/types"
 import { initPlayerStates } from "@/game/state/types"
 import { DEV_CARD_DECK } from "@/game/types"
 

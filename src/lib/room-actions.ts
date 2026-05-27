@@ -1,4 +1,9 @@
-import type { RoomFullError, RoomNotFoundError, RoomNotJoinableError } from "@/errors/lobby"
+import type {
+	PlayerBannedFromRoomError,
+	RoomFullError,
+	RoomNotFoundError,
+	RoomNotJoinableError,
+} from "@/errors/lobby"
 import type { AppSession } from "@/lib/session"
 import { Result } from "better-result"
 import { getCfEnv } from "@/cf-env"
@@ -28,5 +33,8 @@ export async function joinRoomAction(session: AppSession, roomId: string) {
 		displayName: session.user.name,
 	})
 
-	return Result.deserialize<void, RoomFullError | RoomNotFoundError | RoomNotJoinableError>(wire)
+	return Result.deserialize<
+		void,
+		RoomFullError | RoomNotFoundError | RoomNotJoinableError | PlayerBannedFromRoomError
+	>(wire)
 }

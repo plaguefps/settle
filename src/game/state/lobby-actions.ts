@@ -60,6 +60,17 @@ export function handleUpdateSettings(
 	return Result.ok({ ...state, settings: { ...state.settings, ...settings } })
 }
 
+/** True when the user was kicked in lobby and must not rejoin via join RPC. */
+export function isLobbyBanned(state: GameState, userId: string): boolean {
+	return state.bannedUserIds.includes(userId)
+}
+
+function withLobbyBan(state: GameState, userId: string): string[] {
+	return state.bannedUserIds.includes(userId)
+		? state.bannedUserIds
+		: [...state.bannedUserIds, userId]
+}
+
 export function handleKick(
 	state: GameState,
 	playerId: string,
@@ -77,6 +88,7 @@ export function handleKick(
 		...state,
 		players: state.players.filter(p => p.userId !== targetId),
 		disconnectedUserIds: state.disconnectedUserIds.filter(id => id !== targetId),
+		bannedUserIds: withLobbyBan(state, targetId),
 	})
 }
 

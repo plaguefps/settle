@@ -11,9 +11,11 @@ import {
 	syncRoomAlarms,
 } from "@/durable-objects/sync-turn-alarm"
 import {
+	playerBannedFromRoomError,
 	roomFullError,
 	roomNotFoundError,
 	roomNotJoinableError,
+	type PlayerBannedFromRoomError,
 	type RoomFullError,
 	type RoomNotFoundError,
 	type RoomNotJoinableError,
@@ -36,6 +38,7 @@ import {
 } from "@/game/rules/trade"
 import { applyAction } from "@/game/state/apply-action"
 import { appendLog } from "@/game/state/game-log"
+import { isLobbyBanned } from "@/game/state/lobby-actions"
 import { createInitialGameState, PLAYER_COLORS } from "@/game/state/types"
 import { getCurrentPlayer, toPlayerPrivateState, toPublicState } from "@/game/state/types"
 import { canAutoEndTurn } from "@/game/turn-timer"
@@ -101,7 +104,12 @@ export class GameRoomDO extends DurableObject<Env> {
 	 */
 	async join(
 		params: JoinRoomBody,
-	): Promise<SerializedResult<void, RoomFullError | RoomNotFoundError | RoomNotJoinableError>> {
+	): Promise<
+		SerializedResult<
+			void,
+			RoomFullError | RoomNotFoundError | RoomNotJoinableError | PlayerBannedFromRoomError
+		>
+	> {
 		const result = this.joinRoom(params.userId, params.displayName)
 		if (Result.isError(result)) return Result.serialize(Result.err(result.error))
 		await this.persist()
@@ -201,6 +209,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		this.broadcastPrivateStates()
 
 		if (parsed.value.type === "kick_player" && this.state) {
+			this.closeSocketsForUser(parsed.value.playerId)
 			await this.notifyUserSession(parsed.value.playerId, "room_kicked", {
 				roomId: this.state.roomId,
 			})
@@ -394,10 +403,20 @@ export class GameRoomDO extends DurableObject<Env> {
 	}
 
 	/** Fills defaults for fields added after older persisted snapshots. */
+	private closeSocketsForUser(userId: string): void {
+		for (const ws of this.ctx.getWebSockets()) {
+			const attachment = ws.deserializeAttachment() as SessionAttachment | null
+			if (attachment?.userId === userId) {
+				Result.try(() => ws.close(1008, "Kicked from room"))
+			}
+		}
+	}
+
 	private ensureStateShape(state: GameState): GameState {
 		return {
 			...state,
 			disconnectedUserIds: state.disconnectedUserIds ?? [],
+			bannedUserIds: state.bannedUserIds ?? [],
 			bankStock: state.bankStock ?? initialBankStock(),
 			activeTradeOffers: state.activeTradeOffers.map(o => ({
 				...o,
@@ -426,9 +445,15 @@ export class GameRoomDO extends DurableObject<Env> {
 	private joinRoom(
 		userId: string,
 		displayName: string,
-	): Result<void, RoomFullError | RoomNotFoundError | RoomNotJoinableError> {
+	): Result<
+		void,
+		RoomFullError | RoomNotFoundError | RoomNotJoinableError | PlayerBannedFromRoomError
+	> {
 		if (!this.state) {
 			return Result.err(roomNotFoundError(this.ctx.id.name ?? "unknown"))
+		}
+		if (isLobbyBanned(this.state, userId)) {
+			return Result.err(playerBannedFromRoomError(this.state.roomId))
 		}
 		if (this.state.players.some(p => p.userId === userId)) {
 			return Result.ok(undefined)

@@ -28,6 +28,7 @@ export const joinRoomFn = createServerFn({ method: "POST" })
 					throw notFound()
 				case "RoomFullError":
 				case "RoomNotJoinableError":
+				case "PlayerBannedFromRoomError":
 					return result.error.message
 			}
 		}

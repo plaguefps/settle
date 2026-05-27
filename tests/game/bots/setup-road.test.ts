@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest"
 import { Result } from "better-result"
+import { describe, expect, it } from "vitest"
 import { chooseSetupAction } from "@/game/bots/setup-strategy"
 import { roomSettingsSchema } from "@/game/protocol/messages"
 import { applyAction, createInitialGameState } from "@/game/state/apply-action"
@@ -16,9 +16,7 @@ describe("chooseSetupAction road placement", () => {
 		if (Result.isError(added)) return
 		state = {
 			...added.value,
-			players: added.value.players.map(p =>
-				p.userId === "host" ? { ...p, ready: true } : p,
-			),
+			players: added.value.players.map(p => (p.userId === "host" ? { ...p, ready: true } : p)),
 		}
 		const started = applyAction(state, { type: "start_game" }, "host")
 		expect(Result.isOk(started)).toBe(true)

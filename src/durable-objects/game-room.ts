@@ -20,6 +20,7 @@ import {
 } from "@/errors/lobby"
 import { RateLimitError } from "@/errors/room"
 import { isBotUserId } from "@/game/bots/bot-player"
+import { delayMs } from "@/game/bots/bot-timing"
 import { pickNextBotAction } from "@/game/bots/choose-action"
 import { pickFallbackSetupAction } from "@/game/bots/setup-strategy"
 import {
@@ -35,7 +36,8 @@ import {
 } from "@/game/rules/trade"
 import { applyAction, createInitialGameState, PLAYER_COLORS } from "@/game/state/apply-action"
 import { appendLog } from "@/game/state/game-log"
-import { toPlayerPrivateState, toPublicState } from "@/game/state/types"
+import { getCurrentPlayer, toPlayerPrivateState, toPublicState } from "@/game/state/types"
+import { canAutoEndTurn } from "@/game/turn-timer"
 import { autoTurnAction, autoTurnActionPlayerId, getTurnTimerDeadline } from "@/game/turn-timer"
 import { MAX_PLAYERS } from "@/game/types"
 
@@ -296,9 +298,20 @@ export class GameRoomDO extends DurableObject<Env> {
 	private async runBotTurns(maxSteps = 64): Promise<boolean> {
 		if (!this.state) return false
 		let changed = false
+		let actionsOnCurrentTurn = 0
+		let turnPlayerId: string | null = null
+
 		for (let step = 0; step < maxSteps; step++) {
-			const decision = pickNextBotAction(this.state)
+			const decision = this.pickNextBotDecision()
 			if (!decision) break
+
+			const actingPlayer = getCurrentPlayer(this.state)?.userId ?? decision.playerId
+			if (actingPlayer !== turnPlayerId) {
+				turnPlayerId = actingPlayer
+				actionsOnCurrentTurn = 0
+			}
+			actionsOnCurrentTurn++
+
 			let result = applyAction(this.state, decision.action, decision.playerId)
 			if (Result.isError(result) && this.state.phase === "setup") {
 				const fallback = pickFallbackSetupAction(this.state, decision.playerId)
@@ -307,14 +320,53 @@ export class GameRoomDO extends DurableObject<Env> {
 				}
 			}
 			if (Result.isError(result)) break
+
 			this.state = this.ensureStateShape(result.value)
 			await this.processTradeExpiries()
 			changed = true
+
+			await this.persist()
+			if (this.hasActiveConnections()) {
+				this.broadcastState()
+				this.broadcastPrivateStates()
+			}
+
+			if (this.state.phase === "playing" && decision.action.type === "end_turn") {
+				actionsOnCurrentTurn = 0
+			}
+
+			const stillBotTurn =
+				this.state.phase === "playing" &&
+				isBotUserId(getCurrentPlayer(this.state)?.userId ?? "") &&
+				canAutoEndTurn(this.state)
+
+			if (stillBotTurn && actionsOnCurrentTurn >= 10) {
+				const current = getCurrentPlayer(this.state)!
+				const endResult = applyAction(this.state, { type: "end_turn" }, current.userId)
+				if (Result.isOk(endResult)) {
+					this.state = this.ensureStateShape(endResult.value)
+					await this.persist()
+					if (this.hasActiveConnections()) {
+						this.broadcastState()
+						this.broadcastPrivateStates()
+					}
+				}
+				break
+			}
+
+			if (!this.pickNextBotDecision()) break
+			await delayMs()
 		}
+
 		if (changed) {
 			await this.syncRoomAlarms()
 		}
 		return changed
+	}
+
+	private pickNextBotDecision(): ReturnType<typeof pickNextBotAction> {
+		if (!this.state) return null
+		return pickNextBotAction(this.state)
 	}
 
 	/** Returns whether `userId` still has another open socket (optionally ignoring `except`). */

@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest"
+import type { GameState } from "@/game/state/types"
 import { Result } from "better-result"
+import { describe, expect, it } from "vitest"
 import { pickNextBotAction } from "@/game/bots/choose-action"
 import { roomSettingsSchema } from "@/game/protocol/messages"
 import { applyAction, createInitialGameState } from "@/game/state/apply-action"
-import type { GameState } from "@/game/state/types"
 import { INTERSECTION_COUNT, INTERSECTION_EDGES } from "@/game/topology/hexes"
 
 const settings = roomSettingsSchema.parse({})

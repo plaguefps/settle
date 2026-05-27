@@ -10,13 +10,16 @@ import {
 } from "@/game/bots/enumerate-legal-actions"
 import { evaluatePosition, scoreAfterSimulatedAction } from "@/game/bots/evaluate-position"
 import { chooseSetupAction } from "@/game/bots/setup-strategy"
-import { getCurrentSetupPlayerUserId } from "@/game/state/apply-action"
 import { pickTradeResponse } from "@/game/bots/trade-strategy"
 import { isEligibleTradeResponder } from "@/game/rules/trade"
 import { listBuildableRoadEdges } from "@/game/rules/validators"
+import { getCurrentSetupPlayerUserId } from "@/game/state/apply-action"
 import { applyAction } from "@/game/state/apply-action"
 import { getCurrentPlayer, getPlayerState } from "@/game/state/types"
-import { pickAutoRoadBuildingAction } from "@/game/turn-timer"
+import { canAutoEndTurn, pickAutoRoadBuildingAction } from "@/game/turn-timer"
+
+/** Minimum evaluatePosition gain required before the bot takes another build/trade/etc. */
+const MIN_ACTION_SCORE_GAIN = 4
 
 export const BOT_DIFFICULTY = "hard" as const
 
@@ -72,9 +75,25 @@ function choosePlayingTurnAction(state: GameState, botId: string): GameAction | 
 	const candidates = enumeratePlayingTurnActions(state, botId)
 	const nonEnd = candidates.filter(a => a.type !== "end_turn")
 	if (nonEnd.length > 0) {
-		return chooseBestAction(state, botId, nonEnd)
+		const best = chooseBestAction(state, botId, nonEnd)
+		if (best) {
+			if (canAutoEndTurn(state)) {
+				const view = buildBotView(state, botId)
+				if (view) {
+					const baseScore = evaluatePosition(view, state)
+					const sim = applyAction(structuredClone(state), best, botId)
+					if (Result.isOk(sim)) {
+						const gain = scoreAfterSimulatedAction(view, sim.value, botId) - baseScore
+						if (gain < MIN_ACTION_SCORE_GAIN) {
+							return { type: "end_turn" }
+						}
+					}
+				}
+			}
+			return best
+		}
 	}
-	if (candidates.some(a => a.type === "end_turn")) {
+	if (canAutoEndTurn(state)) {
 		return { type: "end_turn" }
 	}
 	return null
@@ -129,6 +148,9 @@ export function pickNextBotAction(state: GameState): BotDecision | null {
 		if (current && isBotUserId(current.userId)) {
 			const action = choosePlayingTurnAction(state, current.userId)
 			if (action) return { action, playerId: current.userId }
+			if (canAutoEndTurn(state)) {
+				return { action: { type: "end_turn" }, playerId: current.userId }
+			}
 		}
 	}
 

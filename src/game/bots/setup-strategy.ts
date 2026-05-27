@@ -1,13 +1,14 @@
 import type { GameAction } from "@/game/protocol/messages"
+import type { GameState } from "@/game/state/types"
 import { Result } from "better-result"
 import { productionScoreAtIntersection } from "@/game/bots/evaluate-position"
+import { canBuildRoad, canBuildSettlement, productionForHex } from "@/game/rules/validators"
 import {
-	canBuildRoad,
-	canBuildSettlement,
-	productionForHex,
-} from "@/game/rules/validators"
-import type { GameState } from "@/game/state/types"
-import { EDGE_INTERSECTIONS, INTERSECTION_COUNT, INTERSECTION_EDGES, INTERSECTION_HEXES } from "@/game/topology/hexes"
+	EDGE_INTERSECTIONS,
+	INTERSECTION_COUNT,
+	INTERSECTION_EDGES,
+	INTERSECTION_HEXES,
+} from "@/game/topology/hexes"
 
 function round2StartingResourceBonus(state: GameState, intersectionId: number): number {
 	if (state.setupRound !== 2 || !state.board) return 0

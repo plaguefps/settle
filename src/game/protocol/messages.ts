@@ -1,6 +1,7 @@
 import { Result } from "better-result"
 import { z } from "zod"
 import { invalidActionError, type InvalidActionError } from "@/errors/game"
+import { tradeOfferSchema, type TradeOffer } from "../rules/trade-offer"
 import { BUILDING_KINDS, DEV_CARD_TYPES, GAME_PHASES, PIECES, RESOURCES, TERRAINS } from "../types"
 
 export const messageEnvelopeSchema = z.object({
@@ -288,24 +289,6 @@ export const gameLogEntrySchema = z.discriminatedUnion("kind", [
 
 export type GameLogEntry = z.infer<typeof gameLogEntrySchema>
 
-export const tradeOfferSchema = z.object({
-	id: z.string(),
-	fromId: z.string(),
-	toId: z.string().nullable(),
-	offer: z.record(z.enum(RESOURCES), z.number()),
-	request: z.record(z.enum(RESOURCES), z.number()),
-	offerAny: z.boolean(),
-	requestAny: z.boolean(),
-	createdAt: z.number(),
-	expiresAt: z.number(),
-	declinedBy: z.array(z.string()),
-	acceptedBy: z.array(z.string()),
-	acceptorGiveByPlayerId: z.record(z.string(), z.record(z.enum(RESOURCES), z.number())),
-	parentOfferId: z.string().optional(),
-})
-
-export type TradeOffer = z.infer<typeof tradeOfferSchema>
-
 export const gamePublicStateSchema = z.object({
 	phase: z.enum(GAME_PHASES),
 	roomId: z.string(),
@@ -347,7 +330,12 @@ export const gamePublicStateSchema = z.object({
 	turnDeadlineMs: z.number().nullable().optional(),
 })
 
-export type GamePublicState = z.infer<typeof gamePublicStateSchema>
+type GamePublicStateInferred = z.infer<typeof gamePublicStateSchema>
+
+/** Client-visible room snapshot; trade offers use the same {@link TradeOffer} as server state. */
+export type GamePublicState = Omit<GamePublicStateInferred, "activeTradeOffers"> & {
+	activeTradeOffers: TradeOffer[]
+}
 
 export function createEnvelope(
 	type: MessageEnvelope["type"],

@@ -1,8 +1,11 @@
-import type { ResourceHand } from "../types"
+import { z } from "zod"
+import { RESOURCES, type ResourceHand } from "../types"
+
+const partialResourceHandSchema = z.record(z.enum(RESOURCES), z.number())
 
 /**
  * A player-to-player trade proposal (or counter-offer) awaiting responses.
- * Resources are not moved until the {@link TradeOffer.confirmer | confirmer} runs `confirm_trade`.
+ * Resources are not moved until the confirmer runs `confirm_trade`.
  */
 export type TradeOffer = {
 	/** Stable id used in accept, reject, confirm, and cancel actions. */
@@ -38,6 +41,23 @@ export type TradeOffer = {
 	/** When set, this offer is a counter to the parent open offer. */
 	parentOfferId?: string
 }
+
+/** Validates trade offers on the wire and in persisted game snapshots. */
+export const tradeOfferSchema: z.ZodType<TradeOffer> = z.object({
+	id: z.string(),
+	fromId: z.string(),
+	toId: z.string().nullable(),
+	offer: partialResourceHandSchema,
+	request: partialResourceHandSchema,
+	offerAny: z.boolean(),
+	requestAny: z.boolean(),
+	createdAt: z.number(),
+	expiresAt: z.number(),
+	declinedBy: z.array(z.string()),
+	acceptedBy: z.array(z.string()),
+	acceptorGiveByPlayerId: z.record(z.string(), partialResourceHandSchema),
+	parentOfferId: z.string().optional(),
+})
 
 /** Subset of {@link TradeOffer} used to decide who may still accept. */
 export type TradeOfferResponderFields = Pick<

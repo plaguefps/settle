@@ -1,4 +1,5 @@
-import type { GameAction, GamePublicState, TradeOffer } from "@/game/protocol/messages"
+import type { GameAction, GamePublicState } from "@/game/protocol/messages"
+import type { TradeOffer } from "@/game/rules/trade-offer"
 import { useEffect, useState } from "react"
 import { MysteryCardIcon, ResourceIcon } from "@/components/game/icons"
 import { Button } from "@/components/ui/button"
@@ -13,7 +14,7 @@ type OutgoingTradePanelProps = {
 	sendAction: (action: GameAction) => void
 }
 
-function offerSummary(offer: TradeOffer) {
+function offerSummary(offer: Pick<TradeOffer, "offer" | "request" | "offerAny" | "requestAny">) {
 	return (
 		<span className="inline-flex flex-wrap items-center gap-1">
 			{offer.offerAny ? (
@@ -35,7 +36,10 @@ function offerSummary(offer: TradeOffer) {
 	)
 }
 
-function acceptanceSummary(offer: TradeOffer, playerId: string) {
+function acceptanceSummary(
+	offer: Pick<TradeOffer, "acceptedBy" | "offerAny" | "acceptorGiveByPlayerId" | "request">,
+	playerId: string,
+) {
 	if (!offer.acceptedBy.includes(playerId)) return null
 	const give = tradeOfferAcceptorGive(offer, playerId)
 	if (offer.offerAny && give) {

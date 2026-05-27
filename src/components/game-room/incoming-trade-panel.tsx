@@ -1,4 +1,5 @@
-import type { GameAction, GamePublicState, TradeOffer } from "@/game/protocol/messages"
+import type { GameAction, GamePublicState } from "@/game/protocol/messages"
+import type { TradeOffer } from "@/game/rules/trade-offer"
 import { useEffect, useState } from "react"
 import { ResourceClickRow } from "@/components/game-room/resource-click-row"
 import { MysteryCardIcon, ResourceIcon } from "@/components/game/icons"
@@ -17,7 +18,17 @@ type IncomingTradePanelProps = {
 }
 
 type TradeOfferCardProps = {
-	offer: TradeOffer
+	offer: Pick<
+		TradeOffer,
+		| "id"
+		| "offer"
+		| "request"
+		| "offerAny"
+		| "requestAny"
+		| "createdAt"
+		| "expiresAt"
+		| "acceptedBy"
+	>
 	fromName: string
 	secondsLeft: number
 	expired: boolean
@@ -35,7 +46,7 @@ type TradeOfferCardProps = {
 	waitingForConfirmation?: boolean
 }
 
-function offerSummary(offer: TradeOffer) {
+function offerSummary(offer: Pick<TradeOffer, "offer" | "request" | "offerAny" | "requestAny">) {
 	return (
 		<span className="inline-flex flex-wrap items-center gap-1">
 			{offer.offerAny ? (

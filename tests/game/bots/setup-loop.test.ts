@@ -3,7 +3,9 @@ import { Result } from "better-result"
 import { describe, expect, it } from "vitest"
 import { pickNextBotAction } from "@/game/bots/choose-action"
 import { roomSettingsSchema } from "@/game/protocol/messages"
-import { applyAction, createInitialGameState } from "@/game/state/apply-action"
+import { applyAction } from "@/game/state/apply-action"
+import { setupOrder } from "@/game/state/setup-actions"
+import { createInitialGameState } from "@/game/state/types"
 import { INTERSECTION_COUNT, INTERSECTION_EDGES } from "@/game/topology/hexes"
 
 const settings = roomSettingsSchema.parse({})
@@ -24,15 +26,6 @@ function fourPlayerHostAndBots(): GameState {
 	expect(Result.isOk(started)).toBe(true)
 	if (Result.isError(started)) throw started.error
 	return started.value
-}
-
-function setupOrder(state: GameState): number[] {
-	const n = state.players.length
-	const round1 =
-		state.setupTurnOrder.length === n
-			? state.setupTurnOrder
-			: Array.from({ length: n }, (_, i) => i)
-	return state.setupRound === 1 ? round1 : [...round1].reverse()
 }
 
 function currentSetupUserId(state: GameState): string {

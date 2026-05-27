@@ -12,9 +12,11 @@ import {
 	listBuildableRoadEdges,
 } from "@/game/rules/validators"
 import { productionForHex } from "@/game/rules/validators"
-import { applyAction, createInitialGameState } from "@/game/state/apply-action"
+import { applyAction } from "@/game/state/apply-action"
 import { redactActionLogForViewer } from "@/game/state/game-log"
+import { setupOrder } from "@/game/state/setup-actions"
 import {
+	createInitialGameState,
 	getCurrentPlayer,
 	getPlayerState,
 	initPlayerStates,
@@ -98,15 +100,6 @@ function threePlayerGame(): GameState {
 	const started = applyAction(withPlayers, { type: "start_game" }, "p1")
 	if (!Result.isOk(started)) throw started.error
 	return started.value
-}
-
-function setupOrder(state: GameState): number[] {
-	const n = state.players.length
-	const round1 =
-		state.setupTurnOrder.length === n
-			? state.setupTurnOrder
-			: Array.from({ length: n }, (_, i) => i)
-	return state.setupRound === 1 ? round1 : [...round1].reverse()
 }
 
 function currentPlayerId(state: GameState): string {

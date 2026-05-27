@@ -7,7 +7,7 @@ import {
 	distributeHexProduction,
 	sortProducersByPriority,
 } from "@/game/rules/bank-production"
-import { createInitialGameState } from "@/game/state/apply-action"
+import { createInitialGameState } from "@/game/state/types"
 import { initPlayerStates } from "@/game/state/types"
 
 describe("distributeHexProduction", () => {

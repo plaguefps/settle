@@ -34,8 +34,9 @@ import {
 	processExpiredTradeOffers,
 	TRADE_OFFER_TIMEOUT_MS,
 } from "@/game/rules/trade"
-import { applyAction, createInitialGameState, PLAYER_COLORS } from "@/game/state/apply-action"
+import { applyAction } from "@/game/state/apply-action"
 import { appendLog } from "@/game/state/game-log"
+import { createInitialGameState, PLAYER_COLORS } from "@/game/state/types"
 import { getCurrentPlayer, toPlayerPrivateState, toPublicState } from "@/game/state/types"
 import { canAutoEndTurn } from "@/game/turn-timer"
 import { autoTurnAction, autoTurnActionPlayerId, getTurnTimerDeadline } from "@/game/turn-timer"

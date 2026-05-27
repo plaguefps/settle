@@ -9,7 +9,7 @@ import {
 import { chooseSetupAction } from "@/game/bots/setup-strategy"
 import { pickTradeResponse } from "@/game/bots/trade-strategy"
 import { isEligibleTradeResponder } from "@/game/rules/trade"
-import { getCurrentSetupPlayerUserId } from "@/game/state/apply-action"
+import { getCurrentSetupPlayerUserId } from "@/game/state/setup-actions"
 import { getCurrentPlayer } from "@/game/state/types"
 
 export type BotDecision = {

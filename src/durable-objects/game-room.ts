@@ -61,7 +61,13 @@ export class GameRoomDO extends DurableObject<Env> {
 			await this.syncRegistry()
 			if (this.state) {
 				const botMoved = await this.runBotTurns()
-				if (botMoved) await this.persist()
+				if (botMoved) {
+					await this.persist()
+					if (this.hasActiveConnections()) {
+						this.broadcastState()
+						this.broadcastPrivateStates()
+					}
+				}
 			}
 		})
 	}
@@ -184,12 +190,12 @@ export class GameRoomDO extends DurableObject<Env> {
 
 		this.state = this.ensureStateShape(result.value)
 		await this.processTradeExpiries()
+		await this.runBotTurns()
 		await this.persist()
 		await this.syncRoomAlarms()
 		await this.syncRegistry()
 		this.broadcastState()
 		this.broadcastPrivateStates()
-		await this.runBotTurns()
 
 		if (parsed.value.type === "kick_player" && this.state) {
 			await this.notifyUserSession(parsed.value.playerId, "room_kicked", {

@@ -1,7 +1,13 @@
-import { DevCardIcon, LargestArmyIcon, LongestRoadIcon } from "@/components/game/icons"
+import { GamePanel } from "@/components/game/game-panel"
+import {
+	DevCardIcon,
+	LargestArmyIcon,
+	LongestRoadIcon,
+	MysteryCardIcon,
+} from "@/components/game/icons"
 import { Badge } from "@/components/ui/badge"
-import { Card, CardContent } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
+import { PlayerAvatar } from "./player-avatar"
 
 function formatVictoryPoints(publicVp: number, trueVp?: number): string {
 	if (trueVp !== undefined && trueVp > publicVp) return `${publicVp} (${trueVp})`
@@ -44,60 +50,59 @@ export function PlayerCard({
 
 	if (compact) {
 		return (
-			<Card
+			<GamePanel
+				variant="compact"
 				className={cn(
-					"border-2 bg-card shadow-md",
-					isActive && "border-primary ring-2 ring-primary/30",
+					"transition-shadow duration-300",
+					isActive && "animate-player-active-pulse border-game-gold",
 				)}
 			>
-				<CardContent className="flex items-center gap-3 p-3">
-					<div
-						className="flex size-12 shrink-0 items-center justify-center rounded-full text-lg font-bold text-white"
-						style={{ backgroundColor: color }}
-					>
-						{initial}
-					</div>
+				<div className="flex items-center gap-3 p-3">
+					<PlayerAvatar color={color} initial={initial} size={48} />
 					<div>
-						<p className="text-sm font-semibold">{displayName}</p>
+						<p className="font-game-display text-sm font-semibold">
+							{displayName}
+						</p>
 						<p className="text-xs text-muted-foreground">{vpLabel} VP</p>
 					</div>
 					<div className="ml-auto flex gap-2 text-xs text-muted-foreground">
-						<span title="Resource cards">? {resourceCount}</span>
-						<span title="Dev cards">
+						<span className="flex items-center gap-1" title="Resource cards">
+							<MysteryCardIcon size={18} /> {resourceCount}
+						</span>
+						<span className="flex items-center gap-1" title="Dev cards">
 							<DevCardIcon size={14} className="inline" /> {devCardCount}
 						</span>
 					</div>
-				</CardContent>
-			</Card>
+				</div>
+			</GamePanel>
 		)
 	}
 
 	return (
-		<Card
+		<GamePanel
+			variant="elevated"
 			className={cn(
-				"bg-card/95 shadow-sm",
-				isActive && "border-primary ring-2 ring-primary",
+				"border-l-4 transition-shadow duration-300",
 				disconnected && "opacity-60",
+				isActive && "animate-player-active-pulse",
 			)}
+			style={{ borderLeftColor: color }}
 		>
-			<CardContent className="flex items-center gap-3 p-3">
+			<div className="flex items-center gap-3 p-3">
 				<div className="relative shrink-0">
-					<div
-						className={cn(
-							"flex size-10 items-center justify-center rounded-full font-bold text-white",
-							disconnected && "grayscale",
-						)}
-						style={{ backgroundColor: color }}
-					>
-						{initial}
-					</div>
-					<Badge className="absolute -bottom-1 left-1/2 h-5 min-w-5 -translate-x-1/2 bg-primary px-1 text-[10px]">
+					<PlayerAvatar
+						color={color}
+						initial={initial}
+						size={44}
+						className={cn(disconnected && "grayscale")}
+					/>
+					<Badge className="absolute -bottom-1 left-1/2 h-5 min-w-5 -translate-x-1/2 border-game-gold-muted/50 bg-primary px-1 font-game-display text-[10px]">
 						{vpLabel}
 					</Badge>
 				</div>
 				<div className="min-w-0 flex-1">
 					<div className="flex items-center gap-2">
-						<p className="truncate text-sm font-semibold" style={{ color }}>
+						<p className="truncate font-game-display text-sm font-semibold" style={{ color }}>
 							{displayName}
 						</p>
 						{disconnected && (
@@ -111,9 +116,7 @@ export function PlayerCard({
 							className="flex items-center gap-1 text-xs text-muted-foreground"
 							title="Resource cards"
 						>
-							<span className="flex h-6 w-5 items-center justify-center rounded-sm bg-sky-200 text-[10px] font-bold text-sky-800">
-								?
-							</span>
+							<MysteryCardIcon size={20} />
 							{resourceCount}
 						</div>
 						<div
@@ -147,7 +150,7 @@ export function PlayerCard({
 						{knightsPlayed}
 					</div>
 				</div>
-			</CardContent>
-		</Card>
+			</div>
+		</GamePanel>
 	)
 }

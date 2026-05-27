@@ -2,6 +2,7 @@ import type { BoardSnapshot, GamePublicState } from "@/game/protocol/messages"
 import type { Resource, Terrain } from "@/game/types"
 import { useEffect, useRef, useState } from "react"
 import { hexDrawDimensions } from "@/components/game/icons/hex-path"
+import { numberTokenSvg } from "@/components/game/icons/number-token-svg"
 import { cityIconSvg, settlementIconSvg } from "@/components/game/icons/piece-icon-svgs"
 import {
 	PORT_BOAT_SCREEN_WIDTH,
@@ -22,11 +23,13 @@ import {
 	INTERSECTION_HEXES,
 	isPlayableIntersection,
 } from "@/game/topology/hexes"
-import { NUMBER_PIPS } from "@/lib/game-theme"
+import { GAME_CANVAS_OCEAN_BOTTOM, GAME_CANVAS_OCEAN_TOP } from "@/lib/game-theme"
 import { svgStringToImage } from "@/lib/svg-to-image"
 
 const HEX_PICK_RADIUS = 42
-const HEX_IMG_HEIGHT = 100
+const HEX_IMG_HEIGHT = 120
+const NUMBER_TOKEN_SIZE = 48
+const STANDARD_NUMBERS = [2, 3, 4, 5, 6, 8, 9, 10, 11, 12] as const
 const ROBBER_TARGET_PULSE_MS = 1200
 const SETTLEMENT_ICON_SIZE = 24
 const CITY_ICON_SIZE = 28
@@ -67,6 +70,7 @@ export function BoardCanvas({
 }: BoardCanvasProps) {
 	const canvasRef = useRef<HTMLCanvasElement>(null)
 	const terrainImagesRef = useRef<Map<Terrain, HTMLImageElement>>(new Map())
+	const numberTokenImagesRef = useRef<Map<number, HTMLImageElement>>(new Map())
 	const robberImageRef = useRef<HTMLImageElement | null>(null)
 	const pieceImagesRef = useRef<Map<string, PieceImages>>(new Map())
 	const portImagesRef = useRef<Map<string, HTMLImageElement>>(new Map())
@@ -82,8 +86,16 @@ export function BoardCanvas({
 				const img = await svgStringToImage(TERRAIN_HEX_SVGS[t], HEX_IMG_HEIGHT, HEX_IMG_HEIGHT)
 				if (!cancelled) terrainImagesRef.current.set(t, img)
 			}),
-			svgStringToImage(ROBBER_ICON_SVG, 32, 32).then(img => {
+			svgStringToImage(ROBBER_ICON_SVG, 36, 40).then(img => {
 				if (!cancelled) robberImageRef.current = img
+			}),
+			...STANDARD_NUMBERS.map(async num => {
+				const img = await svgStringToImage(
+					numberTokenSvg(num, NUMBER_TOKEN_SIZE),
+					NUMBER_TOKEN_SIZE,
+					NUMBER_TOKEN_SIZE,
+				)
+				if (!cancelled) numberTokenImagesRef.current.set(num, img)
 			}),
 		]).then(() => {
 			if (!cancelled) setAssetsReady(n => n + 1)
@@ -172,7 +184,17 @@ export function BoardCanvas({
 
 		const drawStatic = (target: CanvasRenderingContext2D) => {
 			target.clearRect(0, 0, canvas.width, canvas.height)
-			target.fillStyle = "#1a4d7a"
+			const oceanGrad = target.createRadialGradient(
+				canvas.width / 2,
+				canvas.height / 2,
+				40,
+				canvas.width / 2,
+				canvas.height / 2,
+				Math.max(canvas.width, canvas.height) * 0.65,
+			)
+			oceanGrad.addColorStop(0, GAME_CANVAS_OCEAN_TOP)
+			oceanGrad.addColorStop(1, GAME_CANVAS_OCEAN_BOTTOM)
+			target.fillStyle = oceanGrad
 			target.fillRect(0, 0, canvas.width, canvas.height)
 
 			const { w: hexW, h: hexH } = hexDrawDimensions(hexSize)
@@ -191,12 +213,12 @@ export function BoardCanvas({
 
 				const num = board.hexes[h]?.number
 				if (num !== null && num !== undefined) {
-					drawNumberToken(target, cx, cy, num)
+					drawNumberToken(target, cx, cy, num, numberTokenImagesRef.current)
 				}
 
 				if (board.robberHexId === h && robberImageRef.current) {
 					const r = robberImageRef.current
-					target.drawImage(r, cx - 16, cy + 4, 32, 32)
+					target.drawImage(r, cx - 18, cy + 2, 36, 40)
 				}
 			}
 
@@ -387,34 +409,28 @@ export function BoardCanvas({
 	)
 }
 
-function drawNumberToken(ctx: CanvasRenderingContext2D, cx: number, cy: number, num: number) {
-	const isHot = num === 6 || num === 8
-	const radius = isHot ? 20 : 17
+function drawNumberToken(
+	ctx: CanvasRenderingContext2D,
+	cx: number,
+	cy: number,
+	num: number,
+	images: Map<number, HTMLImageElement>,
+) {
+	const img = images.get(num)
+	const half = NUMBER_TOKEN_SIZE / 2
+	if (img) {
+		ctx.drawImage(img, cx - half, cy - half - 4, NUMBER_TOKEN_SIZE, NUMBER_TOKEN_SIZE)
+		return
+	}
 	ctx.beginPath()
-	ctx.arc(cx, cy - 4, radius, 0, Math.PI * 2)
+	ctx.arc(cx, cy - 4, 17, 0, Math.PI * 2)
 	ctx.fillStyle = "#f8f8f0"
 	ctx.fill()
-	ctx.strokeStyle = "#ccc"
-	ctx.lineWidth = 1
-	ctx.stroke()
-	ctx.fillStyle = isHot ? "#cc0000" : "#222"
-	ctx.font = `bold ${isHot ? 20 : 17}px sans-serif`
+	ctx.fillStyle = "#222"
+	ctx.font = "bold 16px serif"
 	ctx.textAlign = "center"
 	ctx.textBaseline = "middle"
 	ctx.fillText(String(num), cx, cy - 6)
-
-	const pips = NUMBER_PIPS[num] ?? 0
-	if (pips > 0) {
-		const dotR = 2
-		const spacing = 5
-		const startX = cx - ((pips - 1) * spacing) / 2
-		ctx.fillStyle = isHot ? "#cc0000" : "#555"
-		for (let i = 0; i < pips; i++) {
-			ctx.beginPath()
-			ctx.arc(startX + i * spacing, cy + 14, dotR, 0, Math.PI * 2)
-			ctx.fill()
-		}
-	}
 }
 
 function distanceToSegment(
@@ -440,8 +456,8 @@ function drawTargetPulse(ctx: CanvasRenderingContext2D, cx: number, cy: number, 
 	const t = 0.5 + 0.5 * Math.sin(phase * Math.PI * 2)
 	const radius = 8 + t * 10
 	const alpha = 0.35 + t * 0.55
-	ctx.strokeStyle = `rgba(251, 191, 36, ${alpha})`
-	ctx.lineWidth = 2.5
+	ctx.strokeStyle = `rgba(217, 168, 55, ${alpha})`
+	ctx.lineWidth = 3
 	ctx.beginPath()
 	ctx.arc(cx, cy, radius, 0, Math.PI * 2)
 	ctx.stroke()
@@ -552,11 +568,34 @@ function drawEdge(
 	const pa = positions[a]
 	const pb = positions[b]
 	if (!pa || !pb) return
+	const x1 = pa.x + offsetX
+	const y1 = pa.y + offsetY
+	const x2 = pb.x + offsetX
+	const y2 = pb.y + offsetY
+
+	ctx.lineCap = "round"
+	if (!highlight) {
+		ctx.strokeStyle = "rgba(0,0,0,0.35)"
+		ctx.lineWidth = ROAD_STROKE_WIDTH + 3
+		ctx.beginPath()
+		ctx.moveTo(x1, y1)
+		ctx.lineTo(x2, y2)
+		ctx.stroke()
+	}
+
 	ctx.strokeStyle = color
 	ctx.lineWidth = highlight ? 4 : ROAD_STROKE_WIDTH
-	ctx.lineCap = "round"
 	ctx.beginPath()
-	ctx.moveTo(pa.x + offsetX, pa.y + offsetY)
-	ctx.lineTo(pb.x + offsetX, pb.y + offsetY)
+	ctx.moveTo(x1, y1)
+	ctx.lineTo(x2, y2)
 	ctx.stroke()
+
+	if (!highlight) {
+		ctx.strokeStyle = "rgba(255,255,255,0.25)"
+		ctx.lineWidth = 1.5
+		ctx.beginPath()
+		ctx.moveTo(x1, y1)
+		ctx.lineTo(x2, y2)
+		ctx.stroke()
+	}
 }

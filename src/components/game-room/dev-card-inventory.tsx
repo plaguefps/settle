@@ -1,6 +1,6 @@
 import type { PlayerPrivateState } from "@/game/protocol/messages"
 import { DevCardConfirmPopover } from "@/components/game-room/dev-card-confirm-popover"
-import { DevCardIcon } from "@/components/game/icons"
+import { DevCardTypeIcon } from "@/components/game/icons/dev-card-icons"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { DEV_CARD_INFO, devCardTooltip } from "@/game/dev-cards"
@@ -33,24 +33,30 @@ export function DevCardInventory({
 				const playable = canPlay?.(card) ?? false
 				const showConfirm = confirmCardId === card.id
 
+				const cardHeight = Math.round(iconSize * 1.15)
 				const button = (
 					<Button
 						type="button"
 						variant="ghost"
 						className={cn(
-							"inline-flex shrink-0 items-center justify-center p-1",
+							"inline-flex h-auto shrink-0 items-center justify-center rounded-md border border-game-gold-muted/25 bg-game-panel/50 p-0.5",
 							!card.playable && "opacity-60",
-							playable && "hover:ring-2 hover:ring-primary/60",
-							showConfirm && "ring-2 ring-primary",
+							playable && "hover:ring-2 hover:ring-game-gold-muted",
+							showConfirm && "ring-2 ring-game-gold",
 						)}
-						style={{ width: iconSize, height: iconSize, minWidth: iconSize, minHeight: iconSize }}
+						style={{
+							width: Math.round(cardHeight * 0.75),
+							minWidth: Math.round(cardHeight * 0.75),
+							height: cardHeight,
+							minHeight: cardHeight,
+						}}
 						aria-label={devCardTooltip(card.type)}
 						onClick={() => {
 							if (playable && onCardClick) onCardClick(card)
 						}}
 						disabled={!playable && !showConfirm}
 					>
-						<DevCardIcon size={iconSize} />
+						<DevCardTypeIcon type={card.type} size={cardHeight} />
 					</Button>
 				)
 

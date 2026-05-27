@@ -22,22 +22,27 @@ export function GameRoomLayout({
 }: GameRoomLayoutProps) {
 	return (
 		<div className="flex h-screen flex-col overflow-hidden bg-game-ocean text-primary-foreground">
-			<header className="flex shrink-0 items-center justify-between border-b border-white/10 bg-game-rail px-4 py-2">
+			<header className="flex shrink-0 items-center justify-between border-b border-game-gold-muted/40 bg-game-rail/95 px-4 py-2 backdrop-blur-sm">
 				<div className="flex min-w-0 items-center gap-3">
-					<Link to="/" className="shrink-0 text-sm text-primary-foreground/80 hover:text-white">
+					<Link
+						to="/"
+						className="shrink-0 font-game-display text-sm tracking-wide text-primary-foreground/80 hover:text-game-gold"
+					>
 						← Lobby
 					</Link>
-					<h1 className="truncate text-lg font-bold">{roomName}</h1>
+					<h1 className="truncate font-game-display text-lg font-bold tracking-wide">{roomName}</h1>
 					<span
 						className={cn(
-							"shrink-0 rounded-full px-2 py-0.5 text-xs",
-							connected ? "bg-green-600/80" : "bg-red-600/80",
+							"shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
+							connected ? "bg-green-700/90 text-white" : "bg-red-700/90 text-white",
 						)}
 					>
 						{connected ? "Connected" : "Reconnecting…"}
 					</span>
 				</div>
-				<span className="shrink-0 text-sm text-primary-foreground/70 capitalize">{phase}</span>
+				<span className="shrink-0 rounded-md border border-game-gold-muted/30 bg-game-panel/40 px-2.5 py-0.5 font-game-display text-sm tracking-wide text-primary-foreground/90 capitalize">
+					{phase}
+				</span>
 			</header>
 
 			{errors && <div className="shrink-0 space-y-2 px-4 pt-2">{errors}</div>}

@@ -1,5 +1,6 @@
 import type { PlayerPrivateState } from "@/game/protocol/messages"
 import { DevCardInventory } from "@/components/game-room/dev-card-inventory"
+import { GamePanel } from "@/components/game/game-panel"
 import { ResourceIcon } from "@/components/game/icons"
 import { RESOURCES, type Resource, type ResourceHand } from "@/game/types"
 
@@ -27,9 +28,9 @@ export function ResourceBar({
 	const visibleResources = hideZero ? RESOURCES.filter(r => (hand[r] ?? 0) > 0) : RESOURCES
 
 	return (
-		<div className="flex min-h-12 flex-wrap items-center gap-3">
+		<GamePanel variant="compact" className="flex min-h-12 flex-wrap items-center gap-3 px-3 py-2">
 			{visibleResources.map((r: Resource) => (
-				<ResourceIcon key={r} resource={r} count={hand[r] ?? 0} size={40} />
+				<ResourceIcon key={r} resource={r} count={hand[r] ?? 0} size={48} />
 			))}
 			{visibleResources.length === 0 && hideZero && devCards.length === 0 && (
 				<span className="text-sm text-muted-foreground">No resources</span>
@@ -43,6 +44,6 @@ export function ResourceBar({
 				onConfirmPlay={onDevCardConfirm}
 				onCancelPlay={onDevCardCancel}
 			/>
-		</div>
+		</GamePanel>
 	)
 }

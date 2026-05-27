@@ -35,8 +35,14 @@ function sailResourceIcon(resource: Resource): string {
 function portSvgBody(sailMarkup: string, ratio: string): string {
 	const sailBottom = 52
 	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VIEW_W} ${VIEW_H}">
+  <defs>
+    <linearGradient id="sailGrad" x1="${CX}" y1="12" x2="${CX}" y2="${sailBottom}" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fffef8"/>
+      <stop offset="100%" stop-color="#e8e4dc"/>
+    </linearGradient>
+  </defs>
   <path d="M${CX} 10 L${CX} ${sailBottom}" stroke="#5c4030" stroke-width="1.5" stroke-linecap="round"/>
-  <path d="M${CX} 12 Q${CX + 20} 34 ${CX} ${sailBottom - 2} Q${CX - 20} 34 ${CX} 12 Z" fill="#fff" stroke="${SAIL_STROKE}" stroke-width="1.2"/>
+  <path d="M${CX} 12 Q${CX + 20} 34 ${CX} ${sailBottom - 2} Q${CX - 20} 34 ${CX} 12 Z" fill="url(#sailGrad)" stroke="${SAIL_STROKE}" stroke-width="1.2"/>
   ${sailMarkup}
   <text x="${CX}" y="44" text-anchor="middle" font-size="13" font-weight="bold" fill="${SAIL_TEXT}" font-family="Georgia, serif">${ratio}</text>
   <ellipse cx="${CX}" cy="${VIEW_H - 8}" rx="10" ry="3" fill="#b8d4e8" opacity="0.75"/>

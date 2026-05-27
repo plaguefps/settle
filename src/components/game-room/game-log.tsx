@@ -1,5 +1,6 @@
 import type { GameLogEntry, GamePublicState } from "@/game/protocol/messages"
 import { useEffect, useRef, type ReactNode } from "react"
+import { GamePanel } from "@/components/game/game-panel"
 import {
 	CityIcon,
 	DevCardIcon,
@@ -10,7 +11,7 @@ import {
 	RobberIcon,
 	SettlementIcon,
 } from "@/components/game/icons"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { CardContent } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { DEV_CARD_INFO } from "@/game/dev-cards"
@@ -304,13 +305,10 @@ export function GameLog({ state }: GameLogProps) {
 	}
 
 	return (
-		<Card className="flex min-h-0 flex-1 flex-col gap-0 border-0 bg-card py-0 shadow-sm">
-			<CardHeader className="shrink-0 px-4 py-2.5">
-				<CardTitle className="text-sm font-semibold text-muted-foreground">Game Log</CardTitle>
-			</CardHeader>
+		<GamePanel variant="inset" title="Game Log" className="flex min-h-0 flex-1 flex-col">
 			<CardContent className="flex min-h-0 flex-1 flex-col p-0" ref={scrollRootRef}>
-				<ScrollArea className="min-h-0 flex-1 px-4 pb-4">
-					<ul className="space-y-2 text-sm">
+				<ScrollArea className="min-h-0 flex-1 px-4 pt-2 pb-4">
+					<ul className="space-y-2 text-sm text-primary-foreground/90">
 						{entries.map((entry, index) => {
 							if (entry.kind === "turn_separator") {
 								return (
@@ -329,6 +327,6 @@ export function GameLog({ state }: GameLogProps) {
 					</ul>
 				</ScrollArea>
 			</CardContent>
-		</Card>
+		</GamePanel>
 	)
 }

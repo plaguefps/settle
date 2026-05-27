@@ -1,3 +1,7 @@
+import type { Terrain } from "@/game/types"
+import { HEX_STROKE_ATTRS, SVG_DEFS } from "./svg-defs"
+import { terrainGradientStyle, terrainInnerMarkup } from "./terrain-art"
+
 /** Pointy-top hex path; viewBox is tight to the shape (no side padding). */
 export const HEX_VIEW_X = 12.5
 export const HEX_VIEW_Y = 0
@@ -17,7 +21,23 @@ export function hexDrawDimensions(hexSize: number) {
 	}
 }
 
-export function hexSvgWrapper(inner: string, bg: string, height = 100) {
+export function hexSvgWrapper(inner: string, terrain: Terrain, height = 100) {
 	const width = height * HEX_WIDTH_RATIO
-	return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${HEX_VIEW_BOX}"><path d="${HEX_PATH}" fill="${bg}"/>${inner}</svg>`
+	const gradientStyle = terrainGradientStyle(terrain)
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${HEX_VIEW_BOX}">
+${gradientStyle}
+${SVG_DEFS}
+<path d="${HEX_PATH}" fill="url(#hexBaseGrad)" ${HEX_STROKE_ATTRS}/>
+<g clip-path="url(#hexClip)">${inner}</g>
+</svg>`
+}
+
+/** Build full hex SVG from terrain type (shared art for canvas + React). */
+export function hexSvgForTerrain(terrain: Terrain, height = 100): string {
+	return hexSvgWrapper(terrainInnerMarkup(terrain), terrain, height)
+}
+
+/** React children for terrain illustration (no wrapper path). */
+export function terrainArtReactInner(terrain: Terrain): string {
+	return terrainInnerMarkup(terrain)
 }

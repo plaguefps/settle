@@ -1,13 +1,12 @@
-import { iconSize, type IconProps } from "./icon-props"
+import type { IconProps } from "./icon-props"
+import { ResourceTile } from "./resource-tile"
 
 export function LumberIcon({ className, size }: IconProps) {
-	const s = iconSize(size)
 	return (
-		<svg width={s} height={s} viewBox="0 0 24 24" className={className} aria-hidden>
-			<rect width="24" height="24" rx="4" fill="#1a6b3a" />
-			<path d="M12 4 L8 18 L12 15 L16 18 Z" fill="#0d4d28" />
-			<path d="M12 4 L10 14 L12 12 L14 14 Z" fill="#2d8a4e" />
-			<rect x="11" y="14" width="2" height="6" fill="#5c3d1e" />
-		</svg>
+		<ResourceTile resource="lumber" className={className} size={size}>
+			<path d="M12 5 L8 17 L12 14 L16 17 Z" fill="#0d4d28" />
+			<path d="M12 5 L10 13 L12 11 L14 13 Z" fill="#2d8a4e" />
+			<rect x="11" y="13" width="2" height="6" fill="#5c3d1e" />
+		</ResourceTile>
 	)
 }

@@ -42,7 +42,6 @@ const PIP_LAYOUT: Record<number, ReadonlyArray<readonly [number, number]>> = {
 
 const PLACEHOLDER_DICE: [number, number] = [1, 1]
 
-/** Tailwind size class so Button's default `[&_svg]:size-4` does not shrink dice. */
 const DIE_PIXEL_SIZE_CLASS: Record<number, string> = {
 	40: "size-10",
 	44: "size-11",
@@ -53,10 +52,18 @@ type DieFaceProps = {
 	size?: number
 	className?: string
 	muted?: boolean
+	rolling?: boolean
 }
 
-export function DieFace({ value, size = 40, className, muted = false }: DieFaceProps) {
+export function DieFace({
+	value,
+	size = 40,
+	className,
+	muted = false,
+	rolling = false,
+}: DieFaceProps) {
 	const pips = value >= 1 && value <= 6 ? (PIP_LAYOUT[value] ?? []) : []
+	const isDoubleSix = value === 6
 
 	return (
 		<svg
@@ -64,26 +71,39 @@ export function DieFace({ value, size = 40, className, muted = false }: DieFaceP
 			height={size}
 			viewBox="0 0 24 24"
 			className={cn(
-				"shrink-0 drop-shadow-sm",
+				"shrink-0 drop-shadow-md",
 				DIE_PIXEL_SIZE_CLASS[size],
 				muted && "opacity-45",
+				rolling && "animate-dice-roll-pop",
 				className,
 			)}
 			role="img"
 			aria-label={muted ? "Die not rolled" : `Die showing ${value}`}
 		>
+			<defs>
+				<linearGradient id="dieFace" x1="12" y1="2" x2="12" y2="22" gradientUnits="userSpaceOnUse">
+					<stop offset="0%" stopColor={muted ? "#ececea" : "#fffef8"} />
+					<stop offset="100%" stopColor={muted ? "#e2e2de" : "#f0ebe0"} />
+				</linearGradient>
+			</defs>
 			<rect
 				x="1"
 				y="1"
 				width="22"
 				height="22"
 				rx="4"
-				fill={muted ? "#ececea" : "#f8f8f6"}
-				stroke={muted ? "#e2e2de" : "#d4d4d0"}
-				strokeWidth="1"
+				fill="url(#dieFace)"
+				stroke={muted ? "#d4d4d0" : "#c4b89a"}
+				strokeWidth="1.2"
 			/>
 			{pips.map(([cx, cy], i) => (
-				<circle key={i} cx={cx} cy={cy} r="2.1" fill={muted ? "#94a3b8" : "#1e293b"} />
+				<circle
+					key={i}
+					cx={cx}
+					cy={cy}
+					r="2.1"
+					fill={muted ? "#94a3b8" : isDoubleSix && !muted ? "#991b1b" : "#1e293b"}
+				/>
 			))}
 		</svg>
 	)
@@ -116,8 +136,8 @@ export function DiceDisplay({
 		return () => clearTimeout(timer)
 	}, [lastDice])
 
-	// Vivid when you can roll, or for 2s after a roll; muted while waiting or after highlight fades.
 	const muted = lastDice === null ? !canRoll : !rollHighlight
+	const rolling = rollHighlight && lastDice !== null
 
 	const dice = (
 		<>
@@ -125,13 +145,15 @@ export function DiceDisplay({
 				value={displayDice[0]}
 				size={44}
 				muted={muted}
-				className={cn(bobbing && "animate-dice-bob")}
+				rolling={rolling}
+				className={cn(bobbing && !rolling && "animate-dice-bob")}
 			/>
 			<DieFace
 				value={displayDice[1]}
 				size={44}
 				muted={muted}
-				className={cn(bobbing && "animate-dice-bob [animation-delay:350ms]")}
+				rolling={rolling}
+				className={cn(bobbing && !rolling && "animate-dice-bob [animation-delay:350ms]")}
 			/>
 		</>
 	)
@@ -142,7 +164,7 @@ export function DiceDisplay({
 				type="button"
 				variant="ghost"
 				onClick={onRollDice}
-				className="h-auto gap-2 px-1 py-1 hover:bg-white/10"
+				className="h-auto gap-2 rounded-lg border border-game-gold-muted/30 bg-game-panel/40 px-2 py-1 hover:bg-game-panel/60"
 				aria-label="Roll dice"
 			>
 				{dice}
@@ -151,7 +173,10 @@ export function DiceDisplay({
 	}
 
 	return (
-		<div className="flex items-center gap-2 px-1 py-1" aria-live="polite">
+		<div
+			className="flex items-center gap-2 rounded-lg border border-game-gold-muted/20 bg-game-panel/30 px-2 py-1"
+			aria-live="polite"
+		>
 			{dice}
 		</div>
 	)

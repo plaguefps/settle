@@ -1,6 +1,8 @@
 import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
 import type { Piece, Resource, ResourceHand } from "@/game/types"
 import { SkipForward } from "lucide-react"
+import { GameButton } from "@/components/game/game-button"
+import { GamePanel } from "@/components/game/game-panel"
 import { CityIcon, DevCardIcon, RoadIcon, SettlementIcon, TradeIcon } from "@/components/game/icons"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -72,7 +74,12 @@ function ActionButton({
 					type="button"
 					size="icon"
 					variant={active ? "default" : "secondary"}
-					className="relative size-12 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90"
+					className={cn(
+						"relative size-12 rounded-lg border border-game-gold-muted/30",
+						active
+							? "bg-primary text-primary-foreground shadow-[0_0_8px_var(--game-gold-glow)]"
+							: "bg-game-panel/90 text-card-foreground hover:bg-game-panel",
+					)}
 					onClick={onClick}
 					disabled={disabled}
 				>
@@ -142,9 +149,10 @@ export function ActionBar({
 
 	return (
 		<div className="flex shrink-0 items-end gap-3 border-t border-white/10 px-4 py-3">
-			<div
+			<GamePanel
+				variant="default"
 				className={cn(
-					"flex min-w-0 flex-1 rounded-lg border border-white/20 bg-card px-3 py-2 shadow-sm",
+					"flex min-w-0 flex-1 px-3 py-2",
 					inTradeMode || inDevCardMode
 						? "min-h-44 flex-col items-stretch"
 						: "min-h-14 items-center",
@@ -176,7 +184,7 @@ export function ActionBar({
 						onDevCardCancel={onDevCardCancel}
 					/>
 				)}
-			</div>
+			</GamePanel>
 
 			<div className="flex shrink-0 flex-col items-end gap-2">
 				<div className="flex items-center gap-2">
@@ -242,13 +250,20 @@ export function ActionBar({
 					>
 						<CityIcon size={22} color="currentColor" />
 					</ActionButton>
-					<ActionButton
-						label={turnActionLabel}
-						onClick={turnActionHandler}
-						disabled={!turnActionEnabled || devCardFlowActive}
-					>
-						<SkipForward className="size-5" />
-					</ActionButton>
+					<Tooltip>
+						<TooltipTrigger asChild>
+							<GameButton
+								variant="cta"
+								className="h-12 gap-2 px-4"
+								onClick={turnActionHandler}
+								disabled={!turnActionEnabled || devCardFlowActive}
+							>
+								<SkipForward className="size-5" />
+								<span className="text-sm">{turnActionLabel}</span>
+							</GameButton>
+						</TooltipTrigger>
+						<TooltipContent>{turnActionLabel}</TooltipContent>
+					</Tooltip>
 				</div>
 			</div>
 		</div>

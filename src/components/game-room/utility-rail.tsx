@@ -25,7 +25,7 @@ function RailButton({
 					type="button"
 					variant="ghost"
 					size="icon"
-					className="size-10 text-primary-foreground/90 hover:bg-white/10 hover:text-white"
+					className="size-10 text-primary-foreground/90 hover:bg-white/10 hover:text-game-gold hover:ring-1 hover:ring-game-gold-muted/50"
 					onClick={onClick}
 				>
 					{children}

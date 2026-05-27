@@ -44,7 +44,7 @@ function LobbyPage() {
 			<div className="flex min-h-screen items-center justify-center bg-game-ocean text-primary-foreground">
 				<Card className="mx-4 w-full max-w-md">
 					<CardHeader>
-						<CardTitle className="text-3xl text-primary">Settle</CardTitle>
+						<CardTitle className="font-game-display text-3xl text-primary">Settle</CardTitle>
 						<p className="text-sm text-muted-foreground">Settlers of Catan — sign in to play</p>
 					</CardHeader>
 					<CardContent>
@@ -59,7 +59,9 @@ function LobbyPage() {
 		<div className="min-h-screen bg-background p-8">
 			<div className="mx-auto max-w-4xl space-y-8">
 				<header className="flex items-center justify-between">
-					<h1 className="text-3xl font-bold text-primary">Settle Lobby</h1>
+					<h1 className="font-game-display text-3xl font-bold tracking-wide text-primary">
+						Settle Lobby
+					</h1>
 					<div className="flex items-center gap-4">
 						<span className="text-muted-foreground">{session.user.name}</span>
 						<Button type="button" variant="ghost" size="sm" onClick={() => authClient.signOut()}>

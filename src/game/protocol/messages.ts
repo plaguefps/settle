@@ -27,6 +27,7 @@ export const lobbyPlayerSchema = z.object({
 	isHost: z.boolean(),
 	ready: z.boolean(),
 	color: z.string(),
+	isBot: z.boolean().optional(),
 })
 
 export const publicRoomSchema = z.object({
@@ -107,6 +108,8 @@ export const gameActionSchema = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("set_visibility"), public: z.boolean() }),
 	z.object({ type: z.literal("update_settings"), settings: roomSettingsSchema.partial() }),
 	z.object({ type: z.literal("kick_player"), playerId: z.string() }),
+	z.object({ type: z.literal("add_bot") }),
+	z.object({ type: z.literal("remove_bot"), playerId: z.string() }),
 	z.object({ type: z.literal("start_game") }),
 	z.object({ type: z.literal("setup_build_settlement"), intersectionId: z.number() }),
 	z.object({ type: z.literal("setup_build_road"), edgeId: z.number() }),

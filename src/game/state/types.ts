@@ -49,6 +49,7 @@ export type GameState = {
 		isHost: boolean
 		ready: boolean
 		color: string
+		isBot?: boolean
 	}[]
 	playerStates: PlayerState[]
 	board: BoardSnapshot | null

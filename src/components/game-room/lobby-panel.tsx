@@ -7,8 +7,10 @@ type LobbyPanelProps = {
 	isPublic: boolean
 	meReady: boolean
 	canStart: boolean
+	canAddBot: boolean
 	onToggleReady: () => void
 	onSetVisibility: (pub: boolean) => void
+	onAddBot: () => void
 	onStart: () => void
 }
 
@@ -17,8 +19,10 @@ export function LobbyPanel({
 	isPublic,
 	meReady,
 	canStart,
+	canAddBot,
 	onToggleReady,
 	onSetVisibility,
+	onAddBot,
 	onStart,
 }: LobbyPanelProps) {
 	return (
@@ -46,11 +50,22 @@ export function LobbyPanel({
 							/>
 							Public room
 						</Label>
+						<Button
+							type="button"
+							variant="secondary"
+							className="w-full"
+							onClick={onAddBot}
+							disabled={!canAddBot}
+						>
+							Add CPU opponent
+						</Button>
 						<Button type="button" className="w-full" onClick={onStart} disabled={!canStart}>
 							Start Game
 						</Button>
 						{!canStart && (
-							<p className="text-xs text-muted-foreground">Need 2+ players, all ready</p>
+							<p className="text-xs text-muted-foreground">
+								Need 2+ players and all human players ready
+							</p>
 						)}
 					</>
 				)}

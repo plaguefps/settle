@@ -15,6 +15,7 @@ import {
 } from "@/errors/game"
 import { minPlayersError, type MinPlayersError, NotHostError, NotReadyError } from "@/errors/lobby"
 import { generateBoard } from "../board/generate"
+import { canAddBot, createBotPlayer, isBotPlayer } from "../bots/bot-player"
 import { rollTwoDice } from "../dice"
 import { applyDiceProduction, resourceCountInRecord } from "../rules/bank-production"
 import { initialBankStock, removeOffersForPlayer } from "../rules/trade"
@@ -134,6 +135,10 @@ function applyActionInner(
 			return handleUpdateSettings(state, playerId, action.settings)
 		case "kick_player":
 			return handleKick(state, playerId, action.playerId)
+		case "add_bot":
+			return handleAddBot(state, playerId)
+		case "remove_bot":
+			return handleRemoveBot(state, playerId, action.playerId)
 		case "start_game":
 			return handleStartGame(state, playerId)
 		case "setup_build_settlement":
@@ -271,6 +276,63 @@ function handleKick(
 	})
 }
 
+function handleAddBot(
+	state: GameState,
+	playerId: string,
+): Result<GameState, NotHostError | InvalidActionError> {
+	if (playerId !== state.hostId) {
+		return Result.err(new NotHostError({ message: "Only host can add bots" }))
+	}
+	if (state.phase !== "lobby") {
+		return Result.err(
+			invalidActionError({ action: "add_bot", reason: "Not in lobby", phase: state.phase }),
+		)
+	}
+	if (!canAddBot(state.players.length)) {
+		return Result.err(
+			invalidActionError({
+				action: "add_bot",
+				reason: "Room is full",
+				phase: state.phase,
+			}),
+		)
+	}
+	return Result.ok({
+		...state,
+		players: [...state.players, createBotPlayer(state.players)],
+	})
+}
+
+function handleRemoveBot(
+	state: GameState,
+	playerId: string,
+	targetId: string,
+): Result<GameState, NotHostError | InvalidActionError> {
+	if (playerId !== state.hostId) {
+		return Result.err(new NotHostError({ message: "Only host can remove bots" }))
+	}
+	if (state.phase !== "lobby") {
+		return Result.err(
+			invalidActionError({ action: "remove_bot", reason: "Not in lobby", phase: state.phase }),
+		)
+	}
+	const target = state.players.find(p => p.userId === targetId)
+	if (!target || !isBotPlayer(target)) {
+		return Result.err(
+			invalidActionError({
+				action: "remove_bot",
+				reason: "Not a bot",
+				phase: state.phase,
+			}),
+		)
+	}
+	return Result.ok({
+		...state,
+		players: state.players.filter(p => p.userId !== targetId),
+		disconnectedUserIds: state.disconnectedUserIds.filter(id => id !== targetId),
+	})
+}
+
 function handleStartGame(
 	state: GameState,
 	playerId: string,
@@ -290,7 +352,7 @@ function handleStartGame(
 	if (state.players.length < MIN_PLAYERS) {
 		return Result.err(minPlayersError(state.players.length, MIN_PLAYERS))
 	}
-	if (!state.players.every(p => p.ready)) {
+	if (!state.players.every(p => isBotPlayer(p) || p.ready)) {
 		return Result.err(new NotReadyError({ message: "All players must be ready" }))
 	}
 
@@ -329,7 +391,7 @@ function handleStartGame(
 	})
 }
 
-function setupOrder(state: GameState): number[] {
+export function setupOrder(state: GameState): number[] {
 	const n = state.players.length
 	const round1 =
 		state.setupTurnOrder.length === n
@@ -343,6 +405,12 @@ function setupOrder(state: GameState): number[] {
 
 function currentSetupPlayerIndex(state: GameState): number {
 	return setupOrder(state)[state.setupStep] ?? 0
+}
+
+/** Active setup player (matches {@link toPublicState} `currentPlayerId` when indices stay in sync). */
+export function getCurrentSetupPlayerUserId(state: GameState): string | null {
+	if (state.phase !== "setup") return null
+	return state.playerStates[currentSetupPlayerIndex(state)]?.userId ?? null
 }
 
 function assertSetupTurn(

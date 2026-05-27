@@ -5,6 +5,7 @@ import { ActionBar } from "@/components/game-room/action-bar"
 import { DevCardResourceArea } from "@/components/game-room/dev-card-resource-area"
 import { DiscardPanel } from "@/components/game-room/discard-panel"
 import { IncomingTradePanel } from "@/components/game-room/incoming-trade-panel"
+import { OutgoingTradePanel } from "@/components/game-room/outgoing-trade-panel"
 import { TradePanel } from "@/components/game-room/trade-panel"
 import {
 	computeBankTradeValidity,
@@ -12,6 +13,10 @@ import {
 	TradeResourceArea,
 } from "@/components/game-room/trade-resource-area"
 import { TurnTimerDisplay } from "@/components/game-room/turn-timer-display"
+import {
+	canCompleteTurnFromPublic,
+	canPostRollActionFromPublic,
+} from "@/game/playing-turn-blockers"
 import { sumHand } from "@/game/rules/trade"
 import { resourceCount } from "@/game/state/types"
 import {
@@ -136,14 +141,10 @@ export function PlayingActionBar({
 	const canBuyDevCard =
 		hasResources(hand, BUILD_COSTS.devCard) &&
 		devCardsInBank > 0 &&
-		isMyTurn &&
-		hasRolled &&
-		!pendingDiscard &&
-		!mustResolveRobber
+		canPostRollActionFromPublic(publicState, userId)
 
 	const canTrade =
-		((isMyTurn && hasRolled && !pendingDiscard && !mustResolveRobber) ||
-			counterParentId !== null) &&
+		(canPostRollActionFromPublic(publicState, userId) || counterParentId !== null) &&
 		!devCardFlowActive
 
 	const onReceiveClick = (resource: Resource) => {
@@ -254,6 +255,7 @@ export function PlayingActionBar({
 
 	return (
 		<>
+			<OutgoingTradePanel publicState={publicState} userId={userId} sendAction={sendAction} />
 			<IncomingTradePanel
 				publicState={publicState}
 				userId={userId}
@@ -288,7 +290,7 @@ export function PlayingActionBar({
 				devCards={privateState.devCards}
 				hasRolled={hasRolled}
 				canRoll={isMyTurn && !pendingDiscard && !mustResolveRobber && !hasRolled}
-				canEndTurn={isMyTurn && hasRolled && !pendingDiscard && !mustResolveRobber}
+				canEndTurn={canCompleteTurnFromPublic(publicState, userId)}
 				isMyTurn={isMyTurn}
 				canBuild={canBuild}
 				buildMode={buildMode}

@@ -1,6 +1,7 @@
 import { Result } from "better-result"
 import { z } from "zod"
 import { invalidActionError, type InvalidActionError } from "@/errors/game"
+import { tradeOfferSchema, type TradeOffer } from "../rules/trade-offer"
 import { BUILDING_KINDS, DEV_CARD_TYPES, GAME_PHASES, PIECES, RESOURCES, TERRAINS } from "../types"
 
 export const messageEnvelopeSchema = z.object({
@@ -26,6 +27,7 @@ export const lobbyPlayerSchema = z.object({
 	isHost: z.boolean(),
 	ready: z.boolean(),
 	color: z.string(),
+	isBot: z.boolean().optional(),
 })
 
 export const publicRoomSchema = z.object({
@@ -106,6 +108,8 @@ export const gameActionSchema = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("set_visibility"), public: z.boolean() }),
 	z.object({ type: z.literal("update_settings"), settings: roomSettingsSchema.partial() }),
 	z.object({ type: z.literal("kick_player"), playerId: z.string() }),
+	z.object({ type: z.literal("add_bot") }),
+	z.object({ type: z.literal("remove_bot"), playerId: z.string() }),
 	z.object({ type: z.literal("start_game") }),
 	z.object({ type: z.literal("setup_build_settlement"), intersectionId: z.number() }),
 	z.object({ type: z.literal("setup_build_road"), edgeId: z.number() }),
@@ -159,6 +163,11 @@ export const gameActionSchema = z.discriminatedUnion("type", [
 		type: z.literal("accept_trade"),
 		offerId: z.string(),
 		give: z.record(z.enum(RESOURCES), z.number()).optional(),
+	}),
+	z.object({
+		type: z.literal("confirm_trade"),
+		offerId: z.string(),
+		withPlayerId: z.string(),
 	}),
 	z.object({ type: z.literal("reject_trade"), offerId: z.string() }),
 	z.object({ type: z.literal("cancel_trade"), offerId: z.string() }),
@@ -316,21 +325,7 @@ export const gamePublicStateSchema = z.object({
 		.optional(),
 	devCardPlayedThisTurn: z.boolean().default(false),
 	bankStock: z.record(z.enum(RESOURCES), z.number()),
-	activeTradeOffers: z.array(
-		z.object({
-			id: z.string(),
-			fromId: z.string(),
-			toId: z.string().nullable(),
-			offer: z.record(z.enum(RESOURCES), z.number()),
-			request: z.record(z.enum(RESOURCES), z.number()),
-			offerAny: z.boolean(),
-			requestAny: z.boolean(),
-			createdAt: z.number(),
-			expiresAt: z.number(),
-			declinedBy: z.array(z.string()),
-			parentOfferId: z.string().optional(),
-		}),
-	),
+	activeTradeOffers: z.array(tradeOfferSchema),
 	playerStates: z.array(playerPublicStateSchema),
 	devCardsRemaining: z.number(),
 	actionLog: z.array(gameLogEntrySchema).default([]),
@@ -338,7 +333,12 @@ export const gamePublicStateSchema = z.object({
 	turnDeadlineMs: z.number().nullable().optional(),
 })
 
-export type GamePublicState = z.infer<typeof gamePublicStateSchema>
+type GamePublicStateInferred = z.infer<typeof gamePublicStateSchema>
+
+/** Client-visible room snapshot; trade offers use the same {@link TradeOffer} as server state. */
+export type GamePublicState = Omit<GamePublicStateInferred, "activeTradeOffers"> & {
+	activeTradeOffers: TradeOffer[]
+}
 
 export function createEnvelope(
 	type: MessageEnvelope["type"],

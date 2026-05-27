@@ -1,8 +1,9 @@
+import { describe, expect, it } from "bun:test"
 import { Result } from "better-result"
-import { describe, expect, it } from "vitest"
 import { generateBoard } from "@/game/board/generate"
 import { intersectionsForHex } from "@/game/rules/validators"
-import { applyAction, createInitialGameState } from "@/game/state/apply-action"
+import { applyAction } from "@/game/state/apply-action"
+import { createInitialGameState } from "@/game/state/types"
 import { initPlayerStates } from "@/game/state/types"
 import {
 	autoTurnAction,

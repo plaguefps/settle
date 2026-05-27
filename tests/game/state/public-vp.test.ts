@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "bun:test"
 import { roomSettingsSchema } from "@/game/protocol/messages"
 import { createInitialGameState, initPlayerStates, toPublicState } from "@/game/state/types"
 

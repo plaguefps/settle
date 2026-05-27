@@ -1,5 +1,11 @@
 import type { GameState } from "../state/types"
 import { RESOURCES, type Resource, type ResourceHand } from "../types"
+import {
+	hasAcceptedTrade,
+	type TradeOffer,
+	type TradeOfferConfirmerFields,
+	type TradeOfferResponderFields,
+} from "./trade-offer"
 
 export const INITIAL_BANK_STOCK_PER_RESOURCE = 19
 export const TRADE_OFFER_TIMEOUT_MS = 10_000
@@ -94,13 +100,16 @@ export function validateBankTrade(
 }
 
 /** Players who may respond to an offer (everyone except initiator). */
-export function tradeOfferRespondents(state: GameState, offerFromId: string): string[] {
+export function tradeOfferRespondents(
+	state: { playerStates: { userId: string }[] },
+	offerFromId: string,
+): string[] {
 	return state.playerStates.map(p => p.userId).filter(id => id !== offerFromId)
 }
 
 export function allRespondentsDeclined(
 	_state: GameState,
-	offer: { fromId: string; declinedBy: string[] },
+	offer: Pick<TradeOffer, "fromId" | "declinedBy">,
 ): boolean {
 	const respondents = tradeOfferRespondents(_state, offer.fromId)
 	return respondents.every(id => offer.declinedBy.includes(id))
@@ -108,13 +117,28 @@ export function allRespondentsDeclined(
 
 export function isEligibleTradeResponder(
 	_state: GameState,
-	offer: { fromId: string; toId: string | null; declinedBy: string[] },
+	offer: TradeOfferResponderFields,
 	playerId: string,
 ): boolean {
 	if (playerId === offer.fromId) return false
 	if (offer.declinedBy.includes(playerId)) return false
+	if (hasAcceptedTrade(offer, playerId)) return false
 	if (offer.toId && offer.toId !== playerId) return false
 	return true
+}
+
+/** Player who may finalize a trade after someone accepts. */
+export function tradeOfferConfirmer(offer: TradeOfferConfirmerFields): string {
+	return offer.toId ?? offer.fromId
+}
+
+export function canConfirmTrade(offer: TradeOfferConfirmerFields, playerId: string): boolean {
+	return tradeOfferConfirmer(offer) === playerId
+}
+
+/** Offer creator or confirmer may cancel (withdraw) an offer. */
+export function canCancelTrade(offer: TradeOfferConfirmerFields, playerId: string): boolean {
+	return offer.fromId === playerId || canConfirmTrade(offer, playerId)
 }
 
 export function minTradeOfferExpiry(state: GameState): number | null {

@@ -21,6 +21,10 @@ import {
 	type RoomNotJoinableError,
 } from "@/errors/lobby"
 import { RateLimitError } from "@/errors/room"
+import { isBotUserId } from "@/game/bots/bot-player"
+import { delayMs } from "@/game/bots/bot-timing"
+import { pickNextBotAction } from "@/game/bots/choose-action"
+import { pickFallbackSetupAction } from "@/game/bots/setup-strategy"
 import {
 	createEnvelope,
 	parseGameAction,
@@ -32,9 +36,12 @@ import {
 	processExpiredTradeOffers,
 	TRADE_OFFER_TIMEOUT_MS,
 } from "@/game/rules/trade"
-import { applyAction, createInitialGameState, PLAYER_COLORS } from "@/game/state/apply-action"
+import { applyAction } from "@/game/state/apply-action"
 import { appendLog } from "@/game/state/game-log"
-import { toPlayerPrivateState, toPublicState } from "@/game/state/types"
+import { isLobbyBanned } from "@/game/state/lobby-actions"
+import { createInitialGameState, PLAYER_COLORS } from "@/game/state/types"
+import { getCurrentPlayer, toPlayerPrivateState, toPublicState } from "@/game/state/types"
+import { canAutoEndTurn } from "@/game/turn-timer"
 import { autoTurnAction, autoTurnActionPlayerId, getTurnTimerDeadline } from "@/game/turn-timer"
 import { MAX_PLAYERS } from "@/game/types"
 
@@ -58,6 +65,16 @@ export class GameRoomDO extends DurableObject<Env> {
 			await this.load()
 			await this.syncRoomAlarms()
 			await this.syncRegistry()
+			if (this.state) {
+				const botMoved = await this.runBotTurns()
+				if (botMoved) {
+					await this.persist()
+					if (this.hasActiveConnections()) {
+						this.broadcastState()
+						this.broadcastPrivateStates()
+					}
+				}
+			}
 		})
 	}
 
@@ -116,6 +133,10 @@ export class GameRoomDO extends DurableObject<Env> {
 		const displayName = url.searchParams.get("displayName") ?? "Player"
 		const reconnectToken = url.searchParams.get("token") ?? crypto.randomUUID()
 
+		if (isBotUserId(userId)) {
+			return new Response("Bots cannot connect via WebSocket", { status: 403 })
+		}
+
 		if (!this.state.players.some(p => p.userId === userId)) {
 			return new Response("Not a member of this room", { status: 403 })
 		}
@@ -132,7 +153,13 @@ export class GameRoomDO extends DurableObject<Env> {
 		server.serializeAttachment(attachment)
 
 		await this.markPlayerConnected(userId)
+		const botMoved = await this.runBotTurns()
+		if (botMoved) {
+			await this.persist()
+			await this.syncRegistry()
+		}
 		this.broadcastState()
+		this.broadcastPrivateStates()
 		this.sendPrivateState(server, userId)
 
 		return new Response(null, { status: 101, webSocket: client })
@@ -174,6 +201,7 @@ export class GameRoomDO extends DurableObject<Env> {
 
 		this.state = this.ensureStateShape(result.value)
 		await this.processTradeExpiries()
+		await this.runBotTurns()
 		await this.persist()
 		await this.syncRoomAlarms()
 		await this.syncRegistry()
@@ -265,7 +293,89 @@ export class GameRoomDO extends DurableObject<Env> {
 			this.broadcastPrivateStates()
 		}
 
+		const botChanged = await this.runBotTurns()
+		if (botChanged) {
+			await this.persist()
+			await this.syncRegistry()
+			this.broadcastState()
+			this.broadcastPrivateStates()
+		}
+
 		await this.syncRoomAlarms()
+	}
+
+	/** Applies one bot decision: mutate state, persist, and broadcast when connected. */
+	private async commitBotStep(
+		decision: NonNullable<ReturnType<typeof pickNextBotAction>>,
+	): Promise<boolean> {
+		if (!this.state) return false
+
+		let result = applyAction(this.state, decision.action, decision.playerId)
+		if (Result.isError(result) && this.state.phase === "setup") {
+			const fallback = pickFallbackSetupAction(this.state, decision.playerId)
+			if (fallback) {
+				result = applyAction(this.state, fallback, decision.playerId)
+			}
+		}
+		if (Result.isError(result)) return false
+
+		this.state = this.ensureStateShape(result.value)
+		await this.processTradeExpiries()
+
+		await this.persist()
+		if (this.hasActiveConnections()) {
+			this.broadcastState()
+			this.broadcastPrivateStates()
+		}
+		return true
+	}
+
+	/** Applies bot actions until no bot needs to act. */
+	private async runBotTurns(maxSteps = 64): Promise<boolean> {
+		if (!this.state) return false
+		let changed = false
+		let actionsOnCurrentTurn = 0
+		let turnPlayerId: string | null = null
+
+		for (let step = 0; step < maxSteps; step++) {
+			if (step > 0) {
+				await delayMs()
+			}
+
+			const decision = pickNextBotAction(this.state)
+			if (!decision) break
+
+			const actingPlayer = getCurrentPlayer(this.state)?.userId ?? decision.playerId
+			if (actingPlayer !== turnPlayerId) {
+				turnPlayerId = actingPlayer
+				actionsOnCurrentTurn = 0
+			}
+			actionsOnCurrentTurn++
+
+			const applied = await this.commitBotStep(decision)
+			if (!applied) break
+			changed = true
+
+			if (this.state.phase === "playing" && decision.action.type === "end_turn") {
+				actionsOnCurrentTurn = 0
+			}
+
+			const stillBotTurn =
+				this.state.phase === "playing" &&
+				isBotUserId(getCurrentPlayer(this.state)?.userId ?? "") &&
+				canAutoEndTurn(this.state)
+
+			if (stillBotTurn && actionsOnCurrentTurn >= 10) {
+				const current = getCurrentPlayer(this.state)!
+				await this.commitBotStep({ action: { type: "end_turn" }, playerId: current.userId })
+				break
+			}
+		}
+
+		if (changed) {
+			await this.syncRoomAlarms()
+		}
+		return changed
 	}
 
 	/** Returns whether `userId` still has another open socket (optionally ignoring `except`). */
@@ -315,6 +425,7 @@ export class GameRoomDO extends DurableObject<Env> {
 				createdAt: o.createdAt ?? Date.now(),
 				expiresAt: o.expiresAt ?? Date.now() + TRADE_OFFER_TIMEOUT_MS,
 				declinedBy: o.declinedBy ?? [],
+				acceptorGiveByPlayerId: o.acceptorGiveByPlayerId ?? {},
 			})),
 		}
 	}
@@ -341,7 +452,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		if (!this.state) {
 			return Result.err(roomNotFoundError(this.ctx.id.name ?? "unknown"))
 		}
-		if (this.state.bannedUserIds.includes(userId)) {
+		if (isLobbyBanned(this.state, userId)) {
 			return Result.err(playerBannedFromRoomError(this.state.roomId))
 		}
 		if (this.state.players.some(p => p.userId === userId)) {
@@ -472,6 +583,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		type: "room_disconnected" | "room_reconnected" | "room_kicked",
 		payload: { roomId: string; roomName?: string },
 	) {
+		if (isBotUserId(userId)) return
 		if (!this.env.USER_SESSION) return
 		const sessionId = this.env.USER_SESSION.idFromName(userId)
 		const stub = this.env.USER_SESSION.get(sessionId)

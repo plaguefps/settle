@@ -1,0 +1,68 @@
+import type { GameState } from "@/game/state/types"
+import type { Resource, ResourceHand } from "@/game/types"
+import { productionForHex } from "@/game/rules/validators"
+import { INTERSECTION_HEXES } from "@/game/topology/hexes"
+import { BUILD_COSTS, RESOURCES } from "@/game/types"
+
+const PORT_ON_NODE_BONUS = 22
+const GENERIC_PORT_BONUS = 14
+const RESOURCE_DIVERSITY_WEIGHT = 6
+
+/** How much the bot values gaining or spending a resource given build goals. */
+export function resourceNeedWeight(resource: Resource, hand: ResourceHand): number {
+	let need = 0
+	for (const cost of [BUILD_COSTS.road, BUILD_COSTS.settlement, BUILD_COSTS.city] as const) {
+		const partial = cost as Partial<ResourceHand>
+		need = Math.max(need, partial[resource] ?? 0)
+	}
+	const have = hand[resource] ?? 0
+	if (have >= need) return 0.6
+	if (have === 0) return 2
+	return 1.4
+}
+
+export function resourcesAtIntersection(state: GameState, intersectionId: number): Resource[] {
+	const board = state.board
+	if (!board) return []
+	const resources: Resource[] = []
+	for (const hexId of INTERSECTION_HEXES[intersectionId] ?? []) {
+		const hex = board.hexes[hexId]
+		if (!hex || hex.terrain === "desert") continue
+		const r = productionForHex(hex.terrain)
+		if (r) resources.push(r)
+	}
+	return resources
+}
+
+export function portBonusAtIntersection(state: GameState, intersectionId: number): number {
+	const board = state.board
+	if (!board) return 0
+	let bonus = 0
+	for (const port of board.ports) {
+		if (port.intersectionIds[0] !== intersectionId && port.intersectionIds[1] !== intersectionId) {
+			continue
+		}
+		if (port.type === "generic_3") bonus += GENERIC_PORT_BONUS
+		if (port.type === "special_2" && port.resource) bonus += PORT_ON_NODE_BONUS
+	}
+	return bonus
+}
+
+export function resourceDiversityBonus(resources: Resource[]): number {
+	return new Set(resources).size * RESOURCE_DIVERSITY_WEIGHT
+}
+
+export function scoreTradeExchange(
+	give: Partial<ResourceHand>,
+	receive: Partial<ResourceHand>,
+	hand: ResourceHand,
+): number {
+	let score = 0
+	for (const r of RESOURCES) {
+		const g = give[r] ?? 0
+		const rcv = receive[r] ?? 0
+		score += rcv * resourceNeedWeight(r, hand)
+		score -= g * resourceNeedWeight(r, hand)
+	}
+	return score
+}

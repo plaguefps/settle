@@ -13,7 +13,7 @@ Browser-based Settlers of Catan clone built with TanStack Start, Durable Objects
 ```bash
 bun install
 bun run dev          # http://localhost:3000
-bun run test         # Vitest (board generation + game rules)
+bun run test         # bun:test (board generation + game rules)
 bun run build        # Production build
 bun run deploy       # Deploy to Cloudflare Workers
 ```

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "bun:test"
 import { computePortPlacement } from "@/game/board/port-placement"
 import { intersectionPositions } from "@/game/topology/hexes"
 import { PORT_SLOTS } from "@/game/topology/port-slots"

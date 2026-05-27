@@ -1,7 +1,8 @@
 import type { GameAction } from "./protocol/messages"
 import type { GameState, TurnTimerKind } from "./state/types"
-import { listBuildableRoadEdges } from "./rules/validators"
-import { getPlayersOnHex } from "./rules/validators"
+import { tradeOfferConfirmer } from "./rules/trade"
+import { getPlayersOnHex, listBuildableRoadEdges } from "./rules/validators"
+import { canCompleteTurn } from "./state/playing-turn"
 import { getCurrentPlayer, getPlayerState } from "./state/types"
 import { emptyHand, RESOURCES, type Resource, type ResourceHand } from "./types"
 
@@ -135,10 +136,10 @@ export function syncDiscardPhase(state: GameState, now = Date.now()): GameState 
 }
 
 function turnTimerBonusMs(action: GameAction, stateBefore: GameState): number | null {
-	if (action.type === "accept_trade") {
+	if (action.type === "confirm_trade") {
 		const offer = stateBefore.activeTradeOffers.find(o => o.id === action.offerId)
 		const current = getCurrentPlayer(stateBefore)
-		if (!offer || current?.userId !== offer.fromId) return null
+		if (!offer || current?.userId !== tradeOfferConfirmer(offer)) return null
 		return TURN_ACTION_BONUS_MS
 	}
 	if (DEV_CARD_PLAY_ACTIONS.has(action.type)) {
@@ -309,11 +310,9 @@ export function pickAutoRobberHex(state: GameState): number | null {
 }
 
 export function canAutoEndTurn(state: GameState): boolean {
-	if (state.phase !== "playing" || !state.hasRolled) return false
-	if (state.pendingDiscard.length > 0) return false
-	if (state.pendingRobberMove) return false
-	if (state.roadBuildingPending != null) return false
-	return Boolean(getCurrentPlayer(state))
+	const current = getCurrentPlayer(state)
+	if (!current) return false
+	return canCompleteTurn(state, current.userId)
 }
 
 export function autoTurnAction(state: GameState): AutoTurnAction | null {

@@ -2,6 +2,10 @@
 
 Settle is a browser-based Settlers of Catan clone running entirely on Cloudflare's edge platform. It is a single full-stack service: a Vite dev server with `@cloudflare/vite-plugin` that runs the Cloudflare Workers runtime (Miniflare) locally, serving both the React frontend and all backend Durable Objects + D1 database.
 
+## Development stage
+
+This project is an **early-development prototype**. Prefer simple, direct changes over migration layers or compatibility shims. Agents should **not** worry about backwards compatibility or breaking changes unless the user explicitly asks for them.
+
 ## Verification commands
 
 Run in this order after any code change (see `package.json` scripts):
@@ -10,7 +14,7 @@ Run in this order after any code change (see `package.json` scripts):
 bun run typecheck   # tsgo --noEmit
 bun run lint        # oxlint (warnings are expected; 0 errors = pass)
 bun run fmt         # oxfmt (auto-formats in place)
-bun run test        # vitest run
+bun run test        # bun test
 ```
 
 ### Expectations

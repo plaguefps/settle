@@ -1,12 +1,14 @@
 import type { GameAction, GamePublicState } from "@/game/protocol/messages"
-import type { TradeOffer } from "@/game/rules/trade-offer"
-import { useEffect, useState } from "react"
+import { useState, type Dispatch, type SetStateAction } from "react"
 import { ResourceClickRow } from "@/components/game-room/resource-click-row"
-import { MysteryCardIcon, ResourceIcon } from "@/components/game/icons"
+import { TradeOfferSummary } from "@/components/game-room/trade-offer-summary"
+import { TradeOfferTimerBar } from "@/components/game-room/trade-offer-timer"
+import { ResourceIcon } from "@/components/game/icons"
 import { Button } from "@/components/ui/button"
-import { TRADE_OFFER_TIMEOUT_MS } from "@/game/rules/trade"
+import { hasAcceptedTrade, type TradeOffer } from "@/game/rules/trade-offer"
 import { RESOURCES, type Resource, type ResourceHand } from "@/game/types"
 import { emptyHand } from "@/game/types"
+import { useTradeOfferClock } from "@/hooks/use-trade-offer-clock"
 import { cn } from "@/lib/utils"
 
 type IncomingTradePanelProps = {
@@ -27,7 +29,7 @@ type TradeOfferCardProps = {
 		| "requestAny"
 		| "createdAt"
 		| "expiresAt"
-		| "acceptedBy"
+		| "acceptorGiveByPlayerId"
 	>
 	fromName: string
 	secondsLeft: number
@@ -44,28 +46,6 @@ type TradeOfferCardProps = {
 	onPickAcceptGive: (resource: Resource) => void
 	onAddAcceptGive: (resource: Resource) => void
 	waitingForConfirmation?: boolean
-}
-
-function offerSummary(offer: Pick<TradeOffer, "offer" | "request" | "offerAny" | "requestAny">) {
-	return (
-		<span className="inline-flex flex-wrap items-center gap-1">
-			{offer.offerAny ? (
-				<MysteryCardIcon size={28} />
-			) : (
-				RESOURCES.filter(r => (offer.offer[r] ?? 0) > 0).map(r => (
-					<ResourceIcon key={r} resource={r} count={offer.offer[r]} size={28} />
-				))
-			)}
-			<span className="text-card-foreground/60">for</span>
-			{offer.requestAny ? (
-				<MysteryCardIcon size={28} />
-			) : (
-				RESOURCES.filter(r => (offer.request[r] ?? 0) > 0).map(r => (
-					<ResourceIcon key={r} resource={r} count={offer.request[r]} size={28} />
-				))
-			)}
-		</span>
-	)
 }
 
 function TradeOfferCard({
@@ -102,17 +82,11 @@ function TradeOfferCard({
 				>
 					{fromName} — {expired ? "Expired" : `${secondsLeft}s`}
 				</p>
-				<div className="h-1 overflow-hidden rounded-full bg-black/10">
-					<div
-						className={cn(
-							"h-full rounded-full transition-[width] duration-300 ease-linear",
-							expired ? "bg-amber-500/70" : "bg-emerald-500/80",
-						)}
-						style={{ width: `${expired ? 0 : timeProgress * 100}%` }}
-					/>
-				</div>
+				<TradeOfferTimerBar expired={expired} timeProgress={timeProgress} />
 			</div>
-			<div className="text-sm">{offerSummary(offer)}</div>
+			<div className="text-sm">
+				<TradeOfferSummary offer={offer} />
+			</div>
 			{acceptingOpen && offer.offerAny && (
 				<div className="rounded border border-dashed border-black/15 p-2">
 					<p className="mb-2 text-xs text-card-foreground/70">Choose what you give:</p>
@@ -174,6 +148,87 @@ function TradeOfferCard({
 	)
 }
 
+function IncomingTradeOfferCard({
+	offer,
+	publicState,
+	hand,
+	sendAction,
+	onCounter,
+	waiting,
+	openAcceptId,
+	setOpenAcceptId,
+	acceptGive,
+	setAcceptGive,
+}: {
+	offer: TradeOffer
+	publicState: GamePublicState
+	hand: ResourceHand
+	sendAction: (action: GameAction) => void
+	onCounter: (parentOfferId: string) => void
+	waiting: boolean
+	openAcceptId: string | null
+	setOpenAcceptId: (id: string | null) => void
+	acceptGive: ResourceHand
+	setAcceptGive: Dispatch<SetStateAction<ResourceHand>>
+}) {
+	const fromName = publicState.players.find(p => p.userId === offer.fromId)?.displayName ?? "Player"
+	const { expired, secondsLeft, timeProgress } = useTradeOfferClock(true, offer)
+
+	function handleAccept() {
+		if (offer.offerAny) {
+			setOpenAcceptId(offer.id)
+			setAcceptGive(emptyHand())
+		} else {
+			sendAction({ type: "accept_trade", offerId: offer.id })
+		}
+	}
+
+	return (
+		<TradeOfferCard
+			offer={offer}
+			fromName={fromName}
+			secondsLeft={secondsLeft}
+			expired={expired}
+			timeProgress={timeProgress}
+			acceptingOpen={!waiting && openAcceptId === offer.id}
+			acceptGive={acceptGive}
+			hand={hand}
+			onAccept={handleAccept}
+			onDecline={() => sendAction({ type: "reject_trade", offerId: offer.id })}
+			onCounter={() => onCounter(offer.id)}
+			onConfirmOpenAccept={() => {
+				sendAction({
+					type: "accept_trade",
+					offerId: offer.id,
+					give: acceptGive,
+				})
+				setOpenAcceptId(null)
+				setAcceptGive(emptyHand())
+			}}
+			onCancelOpenAccept={() => {
+				setOpenAcceptId(null)
+				setAcceptGive(emptyHand())
+			}}
+			onAddAcceptGive={resource => {
+				setAcceptGive(prev => {
+					const cur = prev[resource] ?? 0
+					const inHand = hand[resource] ?? 0
+					if (cur >= inHand) return prev
+					return { ...prev, [resource]: cur + 1 }
+				})
+			}}
+			onPickAcceptGive={resource => {
+				setAcceptGive(prev => {
+					const cur = prev[resource] ?? 0
+					if (cur > 0) return { ...prev, [resource]: cur - 1 }
+					return prev
+				})
+			}}
+			waitingForConfirmation={waiting}
+		/>
+	)
+}
+
 export function IncomingTradePanel({
 	publicState,
 	userId,
@@ -181,110 +236,54 @@ export function IncomingTradePanel({
 	sendAction,
 	onCounter,
 }: IncomingTradePanelProps) {
-	const [now, setNow] = useState(() => Date.now())
 	const [openAcceptId, setOpenAcceptId] = useState<string | null>(null)
 	const [acceptGive, setAcceptGive] = useState<ResourceHand>(() => emptyHand())
-
-	const hasOffers = publicState.activeTradeOffers.some(
-		o => o.fromId !== userId && !o.declinedBy.includes(userId) && (!o.toId || o.toId === userId),
-	)
-
-	useEffect(() => {
-		if (!hasOffers) return
-		setNow(Date.now())
-		const id = setInterval(() => setNow(Date.now()), 250)
-		return () => clearInterval(id)
-	}, [hasOffers])
 
 	const visible = publicState.activeTradeOffers.filter(
 		o => o.fromId !== userId && !o.declinedBy.includes(userId) && (!o.toId || o.toId === userId),
 	)
 
-	const pendingOffers = visible.filter(o => !o.acceptedBy.includes(userId))
-	const waitingOffers = visible.filter(o => o.acceptedBy.includes(userId))
+	const pendingOffers = visible.filter(o => !hasAcceptedTrade(o, userId))
+	const waitingOffers = visible.filter(o => hasAcceptedTrade(o, userId))
 
 	if (visible.length === 0) return null
-
-	function renderOfferCard(offer: TradeOffer, waiting: boolean) {
-		const fromName =
-			publicState.players.find(p => p.userId === offer.fromId)?.displayName ?? "Player"
-		const expired = offer.expiresAt <= now
-		const secondsLeft = Math.max(0, Math.ceil((offer.expiresAt - now) / 1000))
-		const durationMs = Math.max(offer.expiresAt - offer.createdAt, TRADE_OFFER_TIMEOUT_MS)
-		const timeProgress = Math.min(1, Math.max(0, (offer.expiresAt - now) / durationMs))
-
-		function handleAccept() {
-			if (offer.offerAny) {
-				setOpenAcceptId(offer.id)
-				setAcceptGive(emptyHand())
-			} else {
-				sendAction({ type: "accept_trade", offerId: offer.id })
-			}
-		}
-
-		function handleConfirmOpenAccept() {
-			sendAction({
-				type: "accept_trade",
-				offerId: offer.id,
-				give: acceptGive,
-			})
-			setOpenAcceptId(null)
-			setAcceptGive(emptyHand())
-		}
-
-		function handleCancelOpenAccept() {
-			setOpenAcceptId(null)
-			setAcceptGive(emptyHand())
-		}
-
-		function handleAddAcceptGive(resource: Resource) {
-			setAcceptGive(prev => {
-				const cur = prev[resource] ?? 0
-				const inHand = hand[resource] ?? 0
-				if (cur >= inHand) return prev
-				return { ...prev, [resource]: cur + 1 }
-			})
-		}
-
-		function handlePickAcceptGive(resource: Resource) {
-			setAcceptGive(prev => {
-				const cur = prev[resource] ?? 0
-				if (cur > 0) return { ...prev, [resource]: cur - 1 }
-				return prev
-			})
-		}
-
-		return (
-			<TradeOfferCard
-				key={offer.id}
-				offer={offer}
-				fromName={fromName}
-				secondsLeft={secondsLeft}
-				expired={expired}
-				timeProgress={timeProgress}
-				acceptingOpen={!waiting && openAcceptId === offer.id}
-				acceptGive={acceptGive}
-				hand={hand}
-				onAccept={handleAccept}
-				onDecline={() => sendAction({ type: "reject_trade", offerId: offer.id })}
-				onCounter={() => onCounter(offer.id)}
-				onConfirmOpenAccept={handleConfirmOpenAccept}
-				onCancelOpenAccept={handleCancelOpenAccept}
-				onAddAcceptGive={handleAddAcceptGive}
-				onPickAcceptGive={handlePickAcceptGive}
-				waitingForConfirmation={waiting}
-			/>
-		)
-	}
 
 	return (
 		<div className="flex max-h-48 shrink-0 flex-col gap-2 overflow-y-auto border-t border-white/10 bg-card/95 px-4 py-2 text-card-foreground">
 			<p className="text-xs font-medium text-card-foreground/70">Trade offers</p>
-			{pendingOffers.map(offer => renderOfferCard(offer, false))}
+			{pendingOffers.map(offer => (
+				<IncomingTradeOfferCard
+					key={offer.id}
+					offer={offer}
+					publicState={publicState}
+					hand={hand}
+					sendAction={sendAction}
+					onCounter={onCounter}
+					waiting={false}
+					openAcceptId={openAcceptId}
+					setOpenAcceptId={setOpenAcceptId}
+					acceptGive={acceptGive}
+					setAcceptGive={setAcceptGive}
+				/>
+			))}
 			{waitingOffers.length > 0 && (
 				<>
 					<p className="text-xs text-card-foreground/60">Awaiting confirmation</p>
-					{waitingOffers.map(offer => renderOfferCard(offer, true))}
+					{waitingOffers.map(offer => (
+						<IncomingTradeOfferCard
+							key={offer.id}
+							offer={offer}
+							publicState={publicState}
+							hand={hand}
+							sendAction={sendAction}
+							onCounter={onCounter}
+							waiting
+							openAcceptId={openAcceptId}
+							setOpenAcceptId={setOpenAcceptId}
+							acceptGive={acceptGive}
+							setAcceptGive={setAcceptGive}
+						/>
+					))}
 				</>
 			)}
 		</div>

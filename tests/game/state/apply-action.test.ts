@@ -1010,7 +1010,7 @@ describe("trading", () => {
 		expect(Result.isOk(accepted)).toBe(true)
 		if (!Result.isOk(accepted)) return
 		state = accepted.value
-		expect(state.activeTradeOffers[0]?.acceptedBy).toEqual([other])
+		expect(Object.keys(state.activeTradeOffers[0]?.acceptorGiveByPlayerId ?? {})).toEqual([other])
 		expect(state.activeTradeOffers[0]?.acceptorGiveByPlayerId[other]).toMatchObject({
 			brick: 1,
 		})
@@ -1082,7 +1082,7 @@ describe("trading", () => {
 		const acceptB = applyAction(state, { type: "accept_trade", offerId }, otherB)
 		if (!Result.isOk(acceptB)) throw acceptB.error
 		state = acceptB.value
-		expect(state.activeTradeOffers[0]?.acceptedBy).toHaveLength(2)
+		expect(Object.keys(state.activeTradeOffers[0]?.acceptorGiveByPlayerId ?? {})).toHaveLength(2)
 
 		const confirmed = applyAction(
 			state,
@@ -1148,6 +1148,87 @@ describe("trading", () => {
 			current,
 		)
 		expect(Result.isOk(confirmed)).toBe(true)
+	})
+
+	it("confirmer can cancel a counter-offer addressed to them", () => {
+		let state = playingReady()
+		const current = getCurrentPlayer(state)!.userId
+		const other = state.players.find(p => p.userId !== current)!.userId
+		state = {
+			...state,
+			playerStates: state.playerStates.map(p => {
+				if (p.userId === current) return { ...p, hand: addResources(emptyHand(), { wool: 1 }) }
+				if (p.userId === other) return { ...p, hand: addResources(emptyHand(), { brick: 1 }) }
+				return p
+			}),
+		}
+		const offered = applyAction(
+			state,
+			{
+				type: "offer_trade",
+				offer: { ...emptyHand(), wool: 1 },
+				request: { ...emptyHand(), brick: 1 },
+			},
+			current,
+		)
+		if (!Result.isOk(offered)) throw offered.error
+		state = offered.value
+		const parentId = state.activeTradeOffers[0]!.id
+		const countered = applyAction(
+			state,
+			{
+				type: "counter_trade",
+				parentOfferId: parentId,
+				offer: { ...emptyHand(), brick: 1 },
+				request: { ...emptyHand(), wool: 1 },
+			},
+			other,
+		)
+		if (!Result.isOk(countered)) throw countered.error
+		state = countered.value
+		const counterOffer = state.activeTradeOffers.find(o => o.fromId === other)!
+		const cancelled = applyAction(
+			state,
+			{ type: "cancel_trade", offerId: counterOffer.id },
+			current,
+		)
+		expect(Result.isOk(cancelled)).toBe(true)
+		if (!Result.isOk(cancelled)) return
+		expect(cancelled.value.activeTradeOffers.some(o => o.id === counterOffer.id)).toBe(false)
+	})
+
+	it("reject_trade clears a prior acceptance", () => {
+		let state = playingReady()
+		const current = getCurrentPlayer(state)!.userId
+		const other = state.players.find(p => p.userId !== current)!.userId
+		state = {
+			...state,
+			playerStates: state.playerStates.map(p => {
+				if (p.userId === current) return { ...p, hand: addResources(emptyHand(), { wool: 1 }) }
+				if (p.userId === other) return { ...p, hand: addResources(emptyHand(), { brick: 1 }) }
+				return p
+			}),
+		}
+		const offered = applyAction(
+			state,
+			{
+				type: "offer_trade",
+				offer: { ...emptyHand(), wool: 1 },
+				request: { ...emptyHand(), brick: 1 },
+			},
+			current,
+		)
+		if (!Result.isOk(offered)) throw offered.error
+		state = offered.value
+		const offerId = state.activeTradeOffers[0]!.id
+		const accepted = applyAction(state, { type: "accept_trade", offerId }, other)
+		if (!Result.isOk(accepted)) throw accepted.error
+		expect(accepted.value.activeTradeOffers[0]?.acceptorGiveByPlayerId[other]).toBeDefined()
+
+		const rejected = applyAction(state, { type: "reject_trade", offerId }, other)
+		expect(Result.isOk(rejected)).toBe(true)
+		if (!Result.isOk(rejected)) return
+		expect(rejected.value.activeTradeOffers[0]?.acceptorGiveByPlayerId[other]).toBeUndefined()
 	})
 
 	it("reject_trade tracks per-player decline", () => {

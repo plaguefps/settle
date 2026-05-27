@@ -31,11 +31,9 @@ export type TradeOffer = {
 	expiresAt: number
 	/** User ids who declined; removed once every respondent has declined. */
 	declinedBy: string[]
-	/** User ids who accepted and are waiting for the confirmer to finalize. */
-	acceptedBy: string[]
 	/**
 	 * Resources each acceptor will pay when the trade completes.
-	 * Required for {@link TradeOffer.offerAny}; otherwise mirrors {@link TradeOffer.request}.
+	 * Keys are acceptor user ids (source of truth for who has accepted).
 	 */
 	acceptorGiveByPlayerId: Record<string, Partial<ResourceHand>>
 	/** When set, this offer is a counter to the parent open offer. */
@@ -54,7 +52,6 @@ export const tradeOfferSchema: z.ZodType<TradeOffer> = z.object({
 	createdAt: z.number(),
 	expiresAt: z.number(),
 	declinedBy: z.array(z.string()),
-	acceptedBy: z.array(z.string()),
 	acceptorGiveByPlayerId: z.record(z.string(), partialResourceHandSchema),
 	parentOfferId: z.string().optional(),
 })
@@ -62,11 +59,22 @@ export const tradeOfferSchema: z.ZodType<TradeOffer> = z.object({
 /** Subset of {@link TradeOffer} used to decide who may still accept. */
 export type TradeOfferResponderFields = Pick<
 	TradeOffer,
-	"fromId" | "toId" | "declinedBy" | "acceptedBy"
+	"fromId" | "toId" | "declinedBy" | "acceptorGiveByPlayerId"
 >
 
 /** Subset of {@link TradeOffer} used to decide who may confirm after accepts. */
 export type TradeOfferConfirmerFields = Pick<TradeOffer, "fromId" | "toId">
+
+export function tradeOfferAcceptedIds(offer: Pick<TradeOffer, "acceptorGiveByPlayerId">): string[] {
+	return Object.keys(offer.acceptorGiveByPlayerId)
+}
+
+export function hasAcceptedTrade(
+	offer: Pick<TradeOffer, "acceptorGiveByPlayerId">,
+	playerId: string,
+): boolean {
+	return playerId in offer.acceptorGiveByPlayerId
+}
 
 export function tradeOfferAcceptorGive(
 	offer: Pick<TradeOffer, "acceptorGiveByPlayerId" | "request">,
@@ -77,31 +85,29 @@ export function tradeOfferAcceptorGive(
 
 type LegacyTradeAcceptance = { playerId: string; give: Partial<ResourceHand> }
 
-/** Migrates persisted offers from the pre-unification `{ playerId, give }[]` shape. */
+type LegacyOfferShape = Partial<TradeOffer> & {
+	/** @deprecated Migrated into {@link TradeOffer.acceptorGiveByPlayerId} keys. */
+	acceptedBy?: string[] | LegacyTradeAcceptance[]
+}
+
+/** Migrates persisted offers from older `acceptedBy` array shapes. */
 export function normalizeTradeOfferAcceptFields(
-	offer: Partial<TradeOffer> & {
-		acceptedBy?: string[] | LegacyTradeAcceptance[]
-	},
-): Pick<TradeOffer, "acceptedBy" | "acceptorGiveByPlayerId"> {
-	const raw = offer.acceptedBy ?? []
-	if (raw.length === 0) {
-		return {
-			acceptedBy: [],
-			acceptorGiveByPlayerId: offer.acceptorGiveByPlayerId ?? {},
-		}
+	offer: LegacyOfferShape,
+): Pick<TradeOffer, "acceptorGiveByPlayerId"> {
+	const map = { ...offer.acceptorGiveByPlayerId }
+	const raw = offer.acceptedBy
+	if (!raw || raw.length === 0) {
+		return { acceptorGiveByPlayerId: map }
 	}
 	if (typeof raw[0] === "string") {
-		return {
-			acceptedBy: raw,
-			acceptorGiveByPlayerId: offer.acceptorGiveByPlayerId ?? {},
+		for (const id of raw as string[]) {
+			if (!(id in map)) map[id] = {}
 		}
+		return { acceptorGiveByPlayerId: map }
 	}
 	const legacy = raw as unknown as LegacyTradeAcceptance[]
-	return {
-		acceptedBy: legacy.map(a => a.playerId),
-		acceptorGiveByPlayerId: {
-			...offer.acceptorGiveByPlayerId,
-			...Object.fromEntries(legacy.map(a => [a.playerId, a.give])),
-		},
+	for (const entry of legacy) {
+		map[entry.playerId] = entry.give
 	}
+	return { acceptorGiveByPlayerId: map }
 }

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { enumerateYearOfPlentyActions } from "@/game/bots/dev-card-strategy"
 import { enumeratePlayerTradeOffers } from "@/game/bots/trade-strategy"
 import { roomSettingsSchema } from "@/game/protocol/messages"
-import { createInitialGameState } from "@/game/state/apply-action"
+import { createInitialGameState } from "@/game/state/types"
 import { emptyHand } from "@/game/types"
 
 const settings = roomSettingsSchema.parse({})

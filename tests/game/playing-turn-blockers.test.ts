@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest"
+import {
+	canCompleteTurnFromPublic,
+	canPlayKnightDevCardFromPublic,
+	canPlayingTurnBaseFromPublic,
+	canPlayingTurnFromPublic,
+	canPostRollActionFromPublic,
+} from "@/game/playing-turn-blockers"
+import { roomSettingsSchema } from "@/game/protocol/messages"
+import { createInitialGameState, toPublicState } from "@/game/state/types"
+import { emptyHand, initialProductionStock } from "@/game/types"
+
+function makePlayerState(userId: string, displayName: string, color: string) {
+	return {
+		userId,
+		displayName,
+		color,
+		hand: emptyHand(),
+		devCards: [],
+		knightsPlayed: 0,
+		freeRoads: 0,
+		victoryPointCards: 0,
+		productionStock: initialProductionStock(),
+	}
+}
+
+function publicPlayingState(pendingDiscard: string[] = []) {
+	const base = createInitialGameState("r1", "Room", "p1", "P1", roomSettingsSchema.parse({}))
+	const state = {
+		...base,
+		phase: "playing" as const,
+		players: [
+			...base.players,
+			{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },
+		],
+		playerStates: [makePlayerState("p1", "P1", "#e74c3c"), makePlayerState("p2", "P2", "#3498db")],
+		currentPlayerIndex: 0,
+		hasRolled: true,
+		lastDice: [3, 4] as [number, number],
+		pendingDiscard,
+	}
+	return toPublicState(state, "p1")
+}
+
+describe("playing-turn-blockers", () => {
+	it("blocks post-roll actions while an opponent must discard", () => {
+		const publicState = publicPlayingState(["p2"])
+		expect(canPostRollActionFromPublic(publicState, "p1")).toBe(false)
+		expect(canCompleteTurnFromPublic(publicState, "p1")).toBe(false)
+		expect(canPlayingTurnFromPublic(publicState, "p1")).toBe(false)
+	})
+
+	it("blocks knight play while an opponent must discard", () => {
+		const publicState = publicPlayingState(["p2"])
+		expect(canPlayKnightDevCardFromPublic(publicState, "p1")).toBe(false)
+		expect(canPlayingTurnBaseFromPublic(publicState, "p1")).toBe(false)
+	})
+
+	it("allows knight play during pending robber for the active player", () => {
+		const publicState = { ...publicPlayingState(), pendingRobberMove: true }
+		expect(canPlayKnightDevCardFromPublic(publicState, "p1")).toBe(true)
+		expect(canPlayingTurnFromPublic(publicState, "p1")).toBe(false)
+	})
+
+	it("allows post-roll actions when discard phase is clear", () => {
+		const publicState = publicPlayingState()
+		expect(canPostRollActionFromPublic(publicState, "p1")).toBe(true)
+	})
+})

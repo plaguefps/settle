@@ -1,6 +1,10 @@
 import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
 import type { DevCardType, Resource } from "@/game/types"
 import { useCallback, useState } from "react"
+import {
+	canPlayKnightDevCardFromPublic,
+	canPostRollActionFromPublic,
+} from "@/game/playing-turn-blockers"
 
 export type DevCardFlow =
 	| { step: "idle" }
@@ -20,15 +24,15 @@ export function canPlayDevCard(
 	inFlow: boolean,
 ): boolean {
 	if (inFlow) return false
-	if (publicState.currentPlayerId !== userId) return false
-	if (publicState.pendingDiscard.includes(userId)) return false
-	if (publicState.devCardPlayedThisTurn) return false
-	if (!card.playable) return false
 	if (card.type === "victory_point") return false
-	if (publicState.pendingRobberMove && card.type !== "knight") return false
-	if (publicState.roadBuildingPending?.userId === userId) return false
-	if (publicState.lastDice === null && card.type !== "knight") return false
-	return true
+	if (!card.playable) return false
+	if (publicState.devCardPlayedThisTurn) return false
+
+	if (card.type === "knight") {
+		return canPlayKnightDevCardFromPublic(publicState, userId)
+	}
+
+	return canPostRollActionFromPublic(publicState, userId)
 }
 
 export function useDevCardFlow() {

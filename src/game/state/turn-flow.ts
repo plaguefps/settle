@@ -2,21 +2,12 @@ import { removeOffersForPlayer } from "../rules/trade"
 import { clearTurnTimers, withRollTimer } from "../turn-timer"
 import { DEFAULT_VP_TO_WIN, LARGEST_ARMY_MIN, LONGEST_ROAD_MIN } from "../types"
 import { appendTurnSeparator } from "./game-log"
+import { canCompleteTurn } from "./playing-turn"
 import { computeRoadLength, computeTotalVP, getCurrentPlayer, type GameState } from "./types"
 
 function playerMeetsVictoryThreshold(state: GameState, userId: string): boolean {
 	const vpTarget = state.settings.victoryPoints ?? DEFAULT_VP_TO_WIN
 	return computeTotalVP(state, userId) >= vpTarget
-}
-
-function canCompleteTurn(state: GameState, playerId: string): boolean {
-	const current = getCurrentPlayer(state)
-	if (!current || current.userId !== playerId) return false
-	if (!state.hasRolled) return false
-	if (state.pendingDiscard.length > 0) return false
-	if (state.pendingRobberMove ?? false) return false
-	if (state.roadBuildingPending?.userId === playerId) return false
-	return true
 }
 
 export function updateBonuses(state: GameState): GameState {

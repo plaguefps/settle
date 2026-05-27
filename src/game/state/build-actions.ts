@@ -1,16 +1,7 @@
 import type { AppError } from "@/errors"
 import { Result } from "better-result"
-import {
-	insufficientResourcesError,
-	invalidActionError,
-	type InsufficientResourcesError,
-	type InvalidActionError,
-	type NotYourTurnError,
-	notYourTurnError,
-	type WrongPhaseError,
-	wrongPhaseError,
-} from "@/errors/game"
-import { canBuildRoad, canBuildSettlement } from "../rules/validators"
+import { insufficientResourcesError, invalidActionError } from "@/errors/game"
+import { canBuildSettlement } from "../rules/validators"
 import { BUILD_COSTS, creditBank, hasResources, subtractResources } from "../types"
 import { appendLog } from "./game-log"
 import {
@@ -19,52 +10,17 @@ import {
 	insufficientPiecesForPlayer,
 	returnSettlementPiece,
 } from "./piece-stock"
-import { robberBlocksTurnActions, withPlayingTurn } from "./playing-turn"
+import { buildPlayingRoad } from "./place-road"
+import { withPostRollPlayingTurn } from "./playing-turn"
 import { updateBonuses } from "./turn-flow"
-import { getCurrentPlayer, getPlayerState, type GameState } from "./types"
-
-export function buildPlayingRoad(
-	state: GameState,
-	playerId: string,
-	edgeId: number,
-	errorAction: "build_road" | "play_road_building" | "place_road_building",
-): Result<GameState, AppError> {
-	const ps = getPlayerState(state, playerId)
-	if (!ps) {
-		return Result.err(notYourTurnError(playerId))
-	}
-	if (!hasPiece(ps, "road")) {
-		return Result.err(insufficientPiecesForPlayer("road", ps))
-	}
-
-	const check = canBuildRoad(state, edgeId, playerId, false)
-	if (Result.isError(check)) {
-		return Result.err(
-			invalidActionError({
-				action: errorAction,
-				reason: check.error.reason,
-				phase: state.phase,
-			}),
-		)
-	}
-
-	let next: GameState = {
-		...state,
-		roads: [...state.roads, { edgeId, playerId }],
-		playerStates: state.playerStates.map(p =>
-			p.userId === playerId ? consumePiece(p, "road") : p,
-		),
-	}
-	next = appendLog(next, { kind: "built", userId: playerId, piece: "road" })
-	return Result.ok(next)
-}
+import { type GameState } from "./types"
 
 export function handleBuildRoad(
 	state: GameState,
 	playerId: string,
 	edgeId: number,
 ): Result<GameState, AppError> {
-	return withPlayingTurn(state, playerId, "build_road", ({ state, ps }) => {
+	return withPostRollPlayingTurn(state, playerId, "build_road", ({ state, ps }) => {
 		const free = ps.freeRoads > 0
 		if (!free && !hasResources(ps.hand, BUILD_COSTS.road)) {
 			return Result.err(insufficientResourcesError(BUILD_COSTS.road, ps.hand))
@@ -95,7 +51,7 @@ export function handleBuildSettlement(
 	playerId: string,
 	intersectionId: number,
 ): Result<GameState, AppError> {
-	return withPlayingTurn(state, playerId, "build_settlement", ({ state, ps }) => {
+	return withPostRollPlayingTurn(state, playerId, "build_settlement", ({ state, ps }) => {
 		if (!hasResources(ps.hand, BUILD_COSTS.settlement)) {
 			return Result.err(insufficientResourcesError(BUILD_COSTS.settlement, ps.hand))
 		}
@@ -134,7 +90,7 @@ export function handleBuildCity(
 	playerId: string,
 	intersectionId: number,
 ): Result<GameState, AppError> {
-	return withPlayingTurn(state, playerId, "build_city", ({ state, ps }) => {
+	return withPostRollPlayingTurn(state, playerId, "build_city", ({ state, ps }) => {
 		const building = state.buildings.find(
 			b => b.intersectionId === intersectionId && b.playerId === playerId,
 		)
@@ -175,70 +131,4 @@ export function handleBuildCity(
 		next = appendLog(next, { kind: "built", userId: playerId, piece: "city" })
 		return Result.ok(next)
 	})
-}
-
-export function handleBuyDevCard(
-	state: GameState,
-	playerId: string,
-): Result<
-	GameState,
-	WrongPhaseError | NotYourTurnError | InsufficientResourcesError | InvalidActionError
-> {
-	if (state.phase !== "playing") {
-		return Result.err(wrongPhaseError("playing", state.phase))
-	}
-	const ps = getPlayerState(state, playerId)
-	if (!ps || getCurrentPlayer(state)?.userId !== playerId) {
-		return Result.err(notYourTurnError(playerId))
-	}
-	const blockedDev = robberBlocksTurnActions(state)
-	if (blockedDev) {
-		return Result.err(
-			invalidActionError({ action: "buy_dev_card", reason: blockedDev, phase: state.phase }),
-		)
-	}
-	if (!state.hasRolled) {
-		return Result.err(
-			invalidActionError({
-				action: "buy_dev_card",
-				reason: "Must roll first",
-				phase: state.phase,
-			}),
-		)
-	}
-	if (!hasResources(ps.hand, BUILD_COSTS.devCard)) {
-		return Result.err(insufficientResourcesError(BUILD_COSTS.devCard, ps.hand))
-	}
-	if (state.devDeck.length === 0) {
-		return Result.err(
-			invalidActionError({ action: "buy_dev_card", reason: "Deck empty", phase: state.phase }),
-		)
-	}
-
-	const [card, ...rest] = state.devDeck
-	const newCard = {
-		id: crypto.randomUUID(),
-		type: card!,
-		playable: false,
-	}
-
-	const playerStates = state.playerStates.map(p => {
-		if (p.userId !== playerId) return p
-		const updated = {
-			...p,
-			hand: subtractResources(p.hand, BUILD_COSTS.devCard),
-			devCards: [...p.devCards, newCard],
-		}
-		if (card === "victory_point") updated.victoryPointCards += 1
-		return updated
-	})
-
-	let next: GameState = {
-		...state,
-		devDeck: rest,
-		playerStates,
-		bankStock: creditBank(state.bankStock, BUILD_COSTS.devCard),
-	}
-	next = appendLog(next, { kind: "bought_dev_card", userId: playerId })
-	return Result.ok(next)
 }

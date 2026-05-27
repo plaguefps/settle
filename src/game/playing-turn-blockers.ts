@@ -1,0 +1,57 @@
+import type { GamePublicState } from "./protocol/messages"
+
+function isActivePlayer(publicState: GamePublicState, userId: string): boolean {
+	return publicState.phase === "playing" && publicState.currentPlayerId === userId
+}
+
+function hasRolledThisTurn(publicState: GamePublicState): boolean {
+	return publicState.lastDice !== null
+}
+
+function anyPendingDiscard(publicState: GamePublicState): boolean {
+	return publicState.pendingDiscard.length > 0
+}
+
+function roadBuildingBlocksPlayer(publicState: GamePublicState, userId: string): boolean {
+	return publicState.roadBuildingPending?.userId === userId
+}
+
+/** Mirrors server `assertPlayingTurnBase`. */
+export function canPlayingTurnBaseFromPublic(
+	publicState: GamePublicState,
+	userId: string,
+): boolean {
+	if (!isActivePlayer(publicState, userId)) return false
+	if (anyPendingDiscard(publicState)) return false
+	return true
+}
+
+/** Mirrors server `assertPlayingTurn`. */
+export function canPlayingTurnFromPublic(publicState: GamePublicState, userId: string): boolean {
+	if (!canPlayingTurnBaseFromPublic(publicState, userId)) return false
+	if (publicState.pendingRobberMove) return false
+	return true
+}
+
+/** Mirrors server `assertPostRollPlayingTurn`. */
+export function canPostRollActionFromPublic(publicState: GamePublicState, userId: string): boolean {
+	if (!canPlayingTurnFromPublic(publicState, userId)) return false
+	if (!hasRolledThisTurn(publicState)) return false
+	if (roadBuildingBlocksPlayer(publicState, userId)) return false
+	return true
+}
+
+/** Mirrors server `assertCanCompleteTurn`. */
+export function canCompleteTurnFromPublic(publicState: GamePublicState, userId: string): boolean {
+	return canPostRollActionFromPublic(publicState, userId)
+}
+
+/** Knight dev cards: base turn gate only, robber allowed mid-turn. */
+export function canPlayKnightDevCardFromPublic(
+	publicState: GamePublicState,
+	userId: string,
+): boolean {
+	if (!canPlayingTurnBaseFromPublic(publicState, userId)) return false
+	if (roadBuildingBlocksPlayer(publicState, userId)) return false
+	return true
+}

@@ -11,6 +11,7 @@ import { rollTwoDice } from "../dice"
 import { applyDiceProduction, resourceCountInRecord } from "../rules/bank-production"
 import { beginDiscardPhase, withActionTimer } from "../turn-timer"
 import { appendLog, toResourceRecord } from "./game-log"
+import { assertCanCompleteTurn } from "./playing-turn"
 import { advanceTurnAfterPlayerEnd } from "./turn-flow"
 import { getCurrentPlayer, type GameState } from "./types"
 
@@ -97,45 +98,7 @@ export function handleEndTurn(
 	state: GameState,
 	playerId: string,
 ): Result<GameState, WrongPhaseError | NotYourTurnError | InvalidActionError> {
-	if (state.phase !== "playing") {
-		return Result.err(wrongPhaseError("playing", state.phase))
-	}
-	const current = getCurrentPlayer(state)
-	if (!current || current.userId !== playerId) {
-		return Result.err(notYourTurnError(playerId))
-	}
-	if (!state.hasRolled) {
-		return Result.err(
-			invalidActionError({ action: "end_turn", reason: "Must roll first", phase: state.phase }),
-		)
-	}
-	if (state.pendingDiscard.length > 0) {
-		return Result.err(
-			invalidActionError({
-				action: "end_turn",
-				reason: "Pending discards",
-				phase: state.phase,
-			}),
-		)
-	}
-	if (state.pendingRobberMove ?? false) {
-		return Result.err(
-			invalidActionError({
-				action: "end_turn",
-				reason: "Must move robber",
-				phase: state.phase,
-			}),
-		)
-	}
-	if (state.roadBuildingPending?.userId === playerId) {
-		return Result.err(
-			invalidActionError({
-				action: "end_turn",
-				reason: "Must build Road Building roads",
-				phase: state.phase,
-			}),
-		)
-	}
-
+	const check = assertCanCompleteTurn(state, playerId, "end_turn")
+	if (Result.isError(check)) return Result.err(check.error)
 	return Result.ok(advanceTurnAfterPlayerEnd(state, playerId))
 }

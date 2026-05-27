@@ -82,7 +82,6 @@ describe("trade strategy", () => {
 					createdAt: Date.now(),
 					expiresAt: Date.now() + 10_000,
 					declinedBy: [],
-					acceptorGiveByPlayerId: {},
 				},
 			],
 		}

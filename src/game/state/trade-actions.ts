@@ -26,7 +26,7 @@ import {
 	type ResourceHand,
 } from "../types"
 import { appendLog, toResourceRecord } from "./game-log"
-import { withPlayingTurn } from "./playing-turn"
+import { withPostRollPlayingTurn } from "./playing-turn"
 import { getCurrentPlayer, getPlayerState, type GameState } from "./types"
 
 export type TradeExchange = {
@@ -157,16 +157,7 @@ export function handleBankTrade(
 	give: Record<string, number>,
 	receive: Record<string, number>,
 ): Result<GameState, AppError> {
-	return withPlayingTurn(state, playerId, "bank_trade", ({ state, ps }) => {
-		if (!state.hasRolled) {
-			return Result.err(
-				invalidActionError({
-					action: "bank_trade",
-					reason: "Must roll first",
-					phase: state.phase,
-				}),
-			)
-		}
+	return withPostRollPlayingTurn(state, playerId, "bank_trade", ({ state, ps }) => {
 		if (!hasResources(ps.hand, give)) {
 			return Result.err(insufficientResourcesError(give, ps.hand))
 		}
@@ -216,16 +207,7 @@ export function handleOfferTrade(
 	requestAny?: boolean,
 	targetId?: string,
 ): Result<GameState, AppError> {
-	return withPlayingTurn(state, playerId, "offer_trade", ({ state, ps }) => {
-		if (!state.hasRolled) {
-			return Result.err(
-				invalidActionError({
-					action: "offer_trade",
-					reason: "Must roll first",
-					phase: state.phase,
-				}),
-			)
-		}
+	return withPostRollPlayingTurn(state, playerId, "offer_trade", ({ state, ps }) => {
 		const sideErr = validatePlayerTradeSides(offer, request, offerAny, requestAny)
 		if (sideErr) {
 			return Result.err(

@@ -17,15 +17,7 @@ import { minPlayersError, type MinPlayersError, NotHostError, NotReadyError } fr
 import { generateBoard } from "../board/generate"
 import { rollTwoDice } from "../dice"
 import { applyDiceProduction, resourceCountInRecord } from "../rules/bank-production"
-import {
-	initialBankStock,
-	isEligibleTradeResponder,
-	removeFullyDeclinedOffers,
-	removeOffersForPlayer,
-	sumHand,
-	TRADE_OFFER_TIMEOUT_MS,
-	validateBankTrade,
-} from "../rules/trade"
+import { initialBankStock, removeOffersForPlayer } from "../rules/trade"
 import { canBuildRoad, canBuildSettlement, productionForHex } from "../rules/validators"
 import {
 	appendActivatedDevCard,
@@ -33,18 +25,6 @@ import {
 	appendTurnSeparator,
 	toResourceRecord,
 } from "../state/game-log"
-import {
-	computeRoadLength,
-	computeTotalVP,
-	createInitialGameState,
-	getCurrentPlayer,
-	getPlayerState,
-	initPlayerStates,
-	PLAYER_COLORS,
-	type GameState,
-	type PlayerState,
-	type TradeOffer,
-} from "../state/types"
 import { INTERSECTION_HEXES } from "../topology/hexes"
 import {
 	applyTurnTimerAfterAction,
@@ -72,6 +52,27 @@ import {
 	type Resource,
 	type ResourceHand,
 } from "../types"
+import { robberBlocksTurnActions, withPlayingTurn } from "./playing-turn"
+import {
+	handleAcceptTrade,
+	handleBankTrade,
+	handleCancelTrade,
+	handleConfirmTrade,
+	handleCounterTrade,
+	handleOfferTrade,
+	handleRejectTrade,
+} from "./trade-actions"
+import {
+	computeRoadLength,
+	computeTotalVP,
+	createInitialGameState,
+	getCurrentPlayer,
+	getPlayerState,
+	initPlayerStates,
+	PLAYER_COLORS,
+	type GameState,
+	type PlayerState,
+} from "./types"
 
 function hasPiece(ps: PlayerState, piece: Piece): boolean {
 	return ps.productionStock[pieceProductionKey(piece)] > 0
@@ -189,6 +190,8 @@ function applyActionInner(
 			)
 		case "accept_trade":
 			return handleAcceptTrade(state, playerId, action.offerId, action.give)
+		case "confirm_trade":
+			return handleConfirmTrade(state, playerId, action.offerId, action.withPlayerId)
 		case "reject_trade":
 			return handleRejectTrade(state, playerId, action.offerId)
 		case "cancel_trade":
@@ -354,38 +357,6 @@ function assertSetupTurn(
 		return Result.err(notYourTurnError(playerId))
 	}
 	return Result.ok({ order: setupOrder(state), currentIdx })
-}
-
-type PlayingTurnContext = { state: GameState; ps: PlayerState }
-
-function assertPlayingTurn(
-	state: GameState,
-	playerId: string,
-	action: string,
-): Result<PlayingTurnContext, WrongPhaseError | NotYourTurnError | InvalidActionError> {
-	if (state.phase !== "playing") {
-		return Result.err(wrongPhaseError("playing", state.phase))
-	}
-	const ps = getPlayerState(state, playerId)
-	if (!ps || getCurrentPlayer(state)?.userId !== playerId) {
-		return Result.err(notYourTurnError(playerId))
-	}
-	const blocked = robberBlocksTurnActions(state)
-	if (blocked) {
-		return Result.err(invalidActionError({ action, reason: blocked, phase: state.phase }))
-	}
-	return Result.ok({ state, ps })
-}
-
-function withPlayingTurn(
-	state: GameState,
-	playerId: string,
-	action: string,
-	fn: (ctx: PlayingTurnContext) => Result<GameState, AppError>,
-): Result<GameState, AppError> {
-	const played = assertPlayingTurn(state, playerId, action)
-	if (Result.isError(played)) return Result.err(played.error)
-	return fn(played.value)
 }
 
 function handleSetupBuildSettlement(
@@ -1204,398 +1175,6 @@ function handleDiscard(
 	return Result.ok(next)
 }
 
-function newTradeOffer(
-	partial: Omit<TradeOffer, "id" | "createdAt" | "expiresAt" | "declinedBy">,
-): TradeOffer {
-	const now = Date.now()
-	return {
-		...partial,
-		id: crypto.randomUUID(),
-		createdAt: now,
-		expiresAt: now + TRADE_OFFER_TIMEOUT_MS,
-		declinedBy: [],
-		offerAny: partial.offerAny ?? false,
-		requestAny: partial.requestAny ?? false,
-	}
-}
-
-function validatePlayerTradeSides(
-	offer: Record<Resource, number>,
-	request: Record<Resource, number>,
-	offerAny?: boolean,
-	requestAny?: boolean,
-): string | null {
-	const oa = offerAny ?? false
-	const ra = requestAny ?? false
-	if (!oa && sumHand(offer) <= 0) return "Offer must include resources"
-	if (!ra && sumHand(request) <= 0) return "Request must include resources"
-	return null
-}
-
-function handleBankTrade(
-	state: GameState,
-	playerId: string,
-	give: Record<Resource, number>,
-	receive: Record<Resource, number>,
-): Result<GameState, AppError> {
-	return withPlayingTurn(state, playerId, "bank_trade", ({ state, ps }) => {
-		if (!state.hasRolled) {
-			return Result.err(
-				invalidActionError({
-					action: "bank_trade",
-					reason: "Must roll first",
-					phase: state.phase,
-				}),
-			)
-		}
-		if (!hasResources(ps.hand, give)) {
-			return Result.err(insufficientResourcesError(give, ps.hand))
-		}
-		const validation = validateBankTrade(state, playerId, give, receive)
-		if (!validation.ok) {
-			return Result.err(
-				invalidActionError({
-					action: "bank_trade",
-					reason: validation.reason,
-					phase: state.phase,
-				}),
-			)
-		}
-
-		const bankStock = { ...state.bankStock }
-		for (const r of RESOURCES) {
-			const out = receive[r] ?? 0
-			const in_ = give[r] ?? 0
-			if (out > 0) bankStock[r] -= out
-			if (in_ > 0) bankStock[r] += in_
-		}
-
-		const playerStates = state.playerStates.map(p => {
-			if (p.userId !== playerId) return p
-			let hand = subtractResources(p.hand, give)
-			hand = addResources(hand, receive)
-			return { ...p, hand }
-		})
-
-		let next: GameState = { ...state, playerStates, bankStock }
-		next = appendLog(next, {
-			kind: "bank_traded",
-			userId: playerId,
-			gave: toResourceRecord(give),
-			took: toResourceRecord(receive),
-		})
-		return Result.ok(next)
-	})
-}
-
-function handleOfferTrade(
-	state: GameState,
-	playerId: string,
-	offer: Record<Resource, number>,
-	request: Record<Resource, number>,
-	offerAny?: boolean,
-	requestAny?: boolean,
-	targetId?: string,
-): Result<GameState, AppError> {
-	return withPlayingTurn(state, playerId, "offer_trade", ({ state, ps }) => {
-		if (!state.hasRolled) {
-			return Result.err(
-				invalidActionError({
-					action: "offer_trade",
-					reason: "Must roll first",
-					phase: state.phase,
-				}),
-			)
-		}
-		const sideErr = validatePlayerTradeSides(offer, request, offerAny, requestAny)
-		if (sideErr) {
-			return Result.err(
-				invalidActionError({
-					action: "offer_trade",
-					reason: sideErr,
-					phase: state.phase,
-				}),
-			)
-		}
-		if (!(offerAny ?? false) && !hasResources(ps.hand, offer)) {
-			return Result.err(insufficientResourcesError(offer, ps.hand))
-		}
-
-		const tradeOffer = newTradeOffer({
-			fromId: playerId,
-			toId: targetId ?? null,
-			offer,
-			request,
-			offerAny: offerAny ?? false,
-			requestAny: requestAny ?? false,
-		})
-
-		const withoutMine = state.activeTradeOffers.filter(o => o.fromId !== playerId)
-		let next: GameState = {
-			...state,
-			activeTradeOffers: [...withoutMine, tradeOffer],
-		}
-		next = appendLog(next, {
-			kind: "offered_trade",
-			userId: playerId,
-			offer: toResourceRecord(offer),
-			request: toResourceRecord(request),
-			offerAny: offerAny || undefined,
-			requestAny: requestAny || undefined,
-		})
-		return Result.ok(next)
-	})
-}
-
-function handleCounterTrade(
-	state: GameState,
-	playerId: string,
-	parentOfferId: string,
-	offer: Record<Resource, number>,
-	request: Record<Resource, number>,
-	offerAny?: boolean,
-	requestAny?: boolean,
-): Result<GameState, AppError> {
-	if (state.phase !== "playing") {
-		return Result.err(wrongPhaseError("playing", state.phase))
-	}
-	const current = getCurrentPlayer(state)
-	if (current?.userId === playerId) {
-		return Result.err(
-			invalidActionError({
-				action: "counter_trade",
-				reason: "Use offer_trade on your turn",
-				phase: state.phase,
-			}),
-		)
-	}
-	const parent = state.activeTradeOffers.find(o => o.id === parentOfferId)
-	if (!parent || parent.fromId !== current?.userId) {
-		return Result.err(
-			invalidActionError({
-				action: "counter_trade",
-				reason: "Invalid parent offer",
-				phase: state.phase,
-			}),
-		)
-	}
-	if (!isEligibleTradeResponder(state, parent, playerId)) {
-		return Result.err(
-			invalidActionError({
-				action: "counter_trade",
-				reason: "Cannot counter this offer",
-				phase: state.phase,
-			}),
-		)
-	}
-
-	const ps = getPlayerState(state, playerId)
-	if (!ps) {
-		return Result.err(notYourTurnError(playerId))
-	}
-	const sideErr = validatePlayerTradeSides(offer, request, offerAny, requestAny)
-	if (sideErr) {
-		return Result.err(
-			invalidActionError({
-				action: "counter_trade",
-				reason: sideErr,
-				phase: state.phase,
-			}),
-		)
-	}
-	if (!(offerAny ?? false) && !hasResources(ps.hand, offer)) {
-		return Result.err(insufficientResourcesError(offer, ps.hand))
-	}
-
-	const tradeOffer = newTradeOffer({
-		fromId: playerId,
-		toId: parent.fromId,
-		offer,
-		request,
-		offerAny: offerAny ?? false,
-		requestAny: requestAny ?? false,
-		parentOfferId,
-	})
-
-	let next: GameState = {
-		...state,
-		activeTradeOffers: [...state.activeTradeOffers, tradeOffer],
-	}
-	next = appendLog(next, {
-		kind: "offered_trade",
-		userId: playerId,
-		offer: toResourceRecord(offer),
-		request: toResourceRecord(request),
-		offerAny: offerAny || undefined,
-		requestAny: requestAny || undefined,
-	})
-	return Result.ok(next)
-}
-
-function handleAcceptTrade(
-	state: GameState,
-	playerId: string,
-	offerId: string,
-	acceptorGive?: Record<Resource, number>,
-): Result<GameState, AppError> {
-	if (state.phase !== "playing") {
-		return Result.err(wrongPhaseError("playing", state.phase))
-	}
-	const offer = state.activeTradeOffers.find(o => o.id === offerId)
-	if (!offer) {
-		return Result.err(
-			invalidActionError({
-				action: "accept_trade",
-				reason: "Offer not found",
-				phase: state.phase,
-			}),
-		)
-	}
-	if (!isEligibleTradeResponder(state, offer, playerId)) {
-		return Result.err(
-			invalidActionError({
-				action: "accept_trade",
-				reason: "Cannot accept this offer",
-				phase: state.phase,
-			}),
-		)
-	}
-	const acceptor = getPlayerState(state, playerId)
-	const offerer = getPlayerState(state, offer.fromId)
-	if (!acceptor || !offerer) {
-		return Result.err(
-			invalidActionError({
-				action: "accept_trade",
-				reason: "Player not found",
-				phase: state.phase,
-			}),
-		)
-	}
-
-	if (offer.offerAny) {
-		if (!acceptorGive || sumHand(acceptorGive) <= 0) {
-			return Result.err(
-				invalidActionError({
-					action: "accept_trade",
-					reason: "Must specify resources to give",
-					phase: state.phase,
-				}),
-			)
-		}
-		if (!hasResources(acceptor.hand, acceptorGive)) {
-			return Result.err(insufficientResourcesError(acceptorGive, acceptor.hand))
-		}
-	} else if (!hasResources(offerer.hand, offer.offer)) {
-		return Result.err(insufficientResourcesError(offer.offer, offerer.hand))
-	}
-
-	const acceptorPays = offer.offerAny ? acceptorGive! : offer.request
-	if (!hasResources(acceptor.hand, acceptorPays)) {
-		return Result.err(insufficientResourcesError(acceptorPays, acceptor.hand))
-	}
-
-	const offererPays = offer.offerAny ? offer.request : offer.offer
-	const offererGets = offer.offerAny ? acceptorGive! : offer.request
-	const acceptorGets = offer.offer
-
-	const playerStates = state.playerStates.map(p => {
-		if (p.userId === offer.fromId) {
-			let hand = subtractResources(p.hand, offererPays)
-			hand = addResources(hand, offererGets)
-			return { ...p, hand }
-		}
-		if (p.userId === playerId) {
-			let hand = subtractResources(p.hand, acceptorPays)
-			hand = addResources(hand, acceptorGets)
-			return { ...p, hand }
-		}
-		return p
-	})
-
-	const removedIds = new Set([offerId])
-	for (const o of state.activeTradeOffers) {
-		if (o.parentOfferId === offerId) removedIds.add(o.id)
-	}
-
-	let next: GameState = {
-		...state,
-		playerStates,
-		activeTradeOffers: state.activeTradeOffers.filter(o => !removedIds.has(o.id)),
-	}
-	next = appendLog(next, {
-		kind: "accepted_trade",
-		fromUserId: offer.fromId,
-		toUserId: playerId,
-		gave: toResourceRecord(offererPays),
-		took: toResourceRecord(acceptorPays),
-		offerAny: offer.offerAny || undefined,
-		requestAny: offer.requestAny || undefined,
-	})
-	return Result.ok(next)
-}
-
-function handleRejectTrade(
-	state: GameState,
-	playerId: string,
-	offerId: string,
-): Result<GameState, InvalidActionError> {
-	const offer = state.activeTradeOffers.find(o => o.id === offerId)
-	if (!offer) {
-		return Result.err(
-			invalidActionError({
-				action: "reject_trade",
-				reason: "Offer not found",
-				phase: state.phase,
-			}),
-		)
-	}
-	if (!isEligibleTradeResponder(state, offer, playerId)) {
-		return Result.err(
-			invalidActionError({
-				action: "reject_trade",
-				reason: "Cannot reject this offer",
-				phase: state.phase,
-			}),
-		)
-	}
-	const declinedBy = offer.declinedBy.includes(playerId)
-		? offer.declinedBy
-		: [...offer.declinedBy, playerId]
-	let next: GameState = {
-		...state,
-		activeTradeOffers: state.activeTradeOffers.map(o =>
-			o.id === offerId ? { ...o, declinedBy } : o,
-		),
-	}
-	next = removeFullyDeclinedOffers(next)
-	return Result.ok(next)
-}
-
-function handleCancelTrade(
-	state: GameState,
-	playerId: string,
-	offerId: string,
-): Result<GameState, InvalidActionError> {
-	const offer = state.activeTradeOffers.find(o => o.id === offerId)
-	if (!offer || offer.fromId !== playerId) {
-		return Result.err(
-			invalidActionError({
-				action: "cancel_trade",
-				reason: "Not your offer",
-				phase: state.phase,
-			}),
-		)
-	}
-	const removedIds = new Set([offerId])
-	for (const o of state.activeTradeOffers) {
-		if (o.parentOfferId === offerId) removedIds.add(o.id)
-	}
-	return Result.ok({
-		...state,
-		activeTradeOffers: state.activeTradeOffers.filter(o => !removedIds.has(o.id)),
-	})
-}
-
 function playDevCard(
 	state: GameState,
 	playerId: string,
@@ -1690,12 +1269,6 @@ function playDevCard(
 			return { ...p, devCards }
 		}),
 	})
-}
-
-function robberBlocksTurnActions(state: GameState): string | null {
-	if (state.pendingDiscard.length > 0) return "Pending discards"
-	if (state.pendingRobberMove ?? false) return "Must move robber"
-	return null
 }
 
 function moveRobber(state: GameState, hexId: number): GameState {

@@ -1,5 +1,6 @@
 import type { GameAction } from "./protocol/messages"
 import type { GameState, TurnTimerKind } from "./state/types"
+import { tradeOfferConfirmer } from "./rules/trade"
 import { listBuildableRoadEdges } from "./rules/validators"
 import { getPlayersOnHex } from "./rules/validators"
 import { getCurrentPlayer, getPlayerState } from "./state/types"
@@ -135,10 +136,10 @@ export function syncDiscardPhase(state: GameState, now = Date.now()): GameState 
 }
 
 function turnTimerBonusMs(action: GameAction, stateBefore: GameState): number | null {
-	if (action.type === "accept_trade") {
+	if (action.type === "confirm_trade") {
 		const offer = stateBefore.activeTradeOffers.find(o => o.id === action.offerId)
 		const current = getCurrentPlayer(stateBefore)
-		if (!offer || current?.userId !== offer.fromId) return null
+		if (!offer || current?.userId !== tradeOfferConfirmer(offer)) return null
 		return TURN_ACTION_BONUS_MS
 	}
 	if (DEV_CARD_PLAY_ACTIONS.has(action.type)) {

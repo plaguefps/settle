@@ -1,14 +1,8 @@
 import type { BoardSnapshot, GamePublicState, RoomSettings } from "../protocol/messages"
 import type { GameLogEntry } from "../protocol/messages"
-import type {
-	BuildingKind,
-	DevCardType,
-	GamePhase,
-	ProductionStock,
-	Resource,
-	ResourceHand,
-} from "../types"
+import type { BuildingKind, DevCardType, GamePhase, ProductionStock, ResourceHand } from "../types"
 import { initialBankStock } from "../rules/trade"
+import type { TradeOffer } from "../rules/trade-offer"
 import { EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "../topology/hexes"
 import { emptyHand, initialProductionStock } from "../types"
 import { redactActionLogForViewer } from "./game-log"
@@ -40,19 +34,7 @@ export type Building = {
 	kind: BuildingKind
 }
 
-export type TradeOffer = {
-	id: string
-	fromId: string
-	toId: string | null
-	offer: Partial<ResourceHand>
-	request: Partial<ResourceHand>
-	offerAny: boolean
-	requestAny: boolean
-	createdAt: number
-	expiresAt: number
-	declinedBy: string[]
-	parentOfferId?: string
-}
+export type { TradeOffer } from "../rules/trade-offer"
 
 export type GameState = {
 	phase: GamePhase
@@ -219,19 +201,7 @@ export function toPublicState(state: GameState, viewerUserId?: string | null): G
 		roadBuildingPending: state.roadBuildingPending,
 		devCardPlayedThisTurn: state.devCardPlayedThisTurn,
 		bankStock: state.bankStock,
-		activeTradeOffers: state.activeTradeOffers.map(o => ({
-			id: o.id,
-			fromId: o.fromId,
-			toId: o.toId,
-			offer: o.offer as Record<Resource, number>,
-			request: o.request as Record<Resource, number>,
-			offerAny: o.offerAny,
-			requestAny: o.requestAny,
-			createdAt: o.createdAt,
-			expiresAt: o.expiresAt,
-			declinedBy: o.declinedBy,
-			parentOfferId: o.parentOfferId,
-		})),
+		activeTradeOffers: state.activeTradeOffers,
 		playerStates: state.playerStates.map(p => {
 			const publicVp = computePublicVP(state, p.userId)
 			const totalVp = computeTotalVP(state, p.userId)

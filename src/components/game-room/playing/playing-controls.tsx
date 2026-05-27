@@ -5,6 +5,7 @@ import { ActionBar } from "@/components/game-room/action-bar"
 import { DevCardResourceArea } from "@/components/game-room/dev-card-resource-area"
 import { DiscardPanel } from "@/components/game-room/discard-panel"
 import { IncomingTradePanel } from "@/components/game-room/incoming-trade-panel"
+import { OutgoingTradePanel } from "@/components/game-room/outgoing-trade-panel"
 import { TradePanel } from "@/components/game-room/trade-panel"
 import {
 	computeBankTradeValidity,
@@ -254,6 +255,7 @@ export function PlayingActionBar({
 
 	return (
 		<>
+			<OutgoingTradePanel publicState={publicState} userId={userId} sendAction={sendAction} />
 			<IncomingTradePanel
 				publicState={publicState}
 				userId={userId}

@@ -1,6 +1,6 @@
+import type { BotView } from "@/game/bots/bot-view"
 import type { GameState } from "@/game/state/types"
 import { describe, expect, it } from "vitest"
-import type { BotView } from "@/game/bots/bot-view"
 import { scoreTradeExchange } from "@/game/bots/heuristics"
 import { pickMonopolyResource, pickTradeResponse } from "@/game/bots/trade-strategy"
 import { roomSettingsSchema } from "@/game/protocol/messages"
@@ -78,6 +78,7 @@ describe("trade strategy", () => {
 					request: { lumber: 1 },
 					offerAny: false,
 					requestAny: false,
+					acceptorGiveByPlayerId: {},
 					createdAt: Date.now(),
 					expiresAt: Date.now() + 10_000,
 					declinedBy: [],

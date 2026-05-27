@@ -5,7 +5,7 @@ import { buildBotView, type BotView } from "@/game/bots/bot-view"
 import { evaluatePosition, scoreAfterSimulatedAction } from "@/game/bots/evaluate-position"
 import { scoreTradeExchange } from "@/game/bots/heuristics"
 import { resourceNeedWeight } from "@/game/bots/heuristics"
-import { isLegalBotAction, simulateBotAction } from "@/game/bots/simulate-action"
+import { simulateBotAction } from "@/game/bots/simulate-action"
 import { isEligibleTradeResponder } from "@/game/rules/trade"
 import { RESOURCES, type Resource, type ResourceHand, emptyHand } from "@/game/types"
 
@@ -60,38 +60,32 @@ export function pickTradeResponse(
 	return { type: "reject_trade", offerId: offer.id }
 }
 
-export function pickPlayerTradeOffer(state: GameState, botId: string): GameAction | null {
+const MIN_PLAYER_TRADE_EXCHANGE_SCORE = 1
+
+/** Cheap need-based filter only; each survivor is scored once in planning. */
+export function enumeratePlayerTradeOffers(state: GameState, botId: string): GameAction[] {
 	const view = buildBotView(state, botId)
-	if (!view) return null
-	if (state.activeTradeOffers.some(o => o.fromId === botId)) return null
+	if (!view) return []
+	if (state.activeTradeOffers.some(o => o.fromId === botId)) return []
 
 	const hand = view.private.hand
-	let bestOffer: Resource | null = null
-	let bestRequest: Resource | null = null
-	let bestScore = 1
+	const offers: GameAction[] = []
 
 	for (const offerRes of RESOURCES) {
 		if (hand[offerRes] < 2) continue
 		for (const requestRes of RESOURCES) {
 			if (hand[requestRes] > 0) continue
-			const score = scoreTradeExchange({ [offerRes]: 1 }, { [requestRes]: 1 }, hand)
-			if (score > bestScore) {
-				bestScore = score
-				bestOffer = offerRes
-				bestRequest = requestRes
-			}
+			const exchangeScore = scoreTradeExchange({ [offerRes]: 1 }, { [requestRes]: 1 }, hand)
+			if (exchangeScore <= MIN_PLAYER_TRADE_EXCHANGE_SCORE) continue
+			offers.push({
+				type: "offer_trade",
+				offer: { [offerRes]: 1 } as Record<Resource, number>,
+				request: { [requestRes]: 1 } as Record<Resource, number>,
+			})
 		}
 	}
 
-	if (!bestOffer || !bestRequest) return null
-
-	const action: GameAction = {
-		type: "offer_trade",
-		offer: { [bestOffer]: 1 } as Record<Resource, number>,
-		request: { [bestRequest]: 1 } as Record<Resource, number>,
-	}
-	if (!isLegalBotAction(state, action, botId)) return null
-	return action
+	return offers
 }
 
 /** Pick the resource this bot needs most (private hand only — fair vs hidden opponent hands). */

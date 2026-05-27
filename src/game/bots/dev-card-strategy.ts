@@ -1,9 +1,6 @@
 import type { GameAction } from "@/game/protocol/messages"
 import type { GameState } from "@/game/state/types"
-import { Result } from "better-result"
 import { buildBotView } from "@/game/bots/bot-view"
-import { scoreAfterSimulatedAction } from "@/game/bots/evaluate-position"
-import { simulateBotAction } from "@/game/bots/simulate-action"
 import { pickMonopolyResource } from "@/game/bots/trade-strategy"
 import { getPlayersOnHex } from "@/game/rules/validators"
 import { listBuildableRoadEdges } from "@/game/rules/validators"
@@ -49,35 +46,20 @@ export function pickMonopolyAction(state: GameState, botId: string, cardId: stri
 	return { type: "play_monopoly", cardId, resource }
 }
 
-export function pickYearOfPlentyAction(
-	state: GameState,
-	botId: string,
-	cardId: string,
-): GameAction | null {
-	const view = buildBotView(state, botId)
-	if (!view) return null
-
-	let best: GameAction | null = null
-	let bestScore = -Infinity
-
+/** Bank-stock filter only; scored once in `chooseHighestScoredAction`. */
+export function enumerateYearOfPlentyActions(state: GameState, cardId: string): GameAction[] {
+	const actions: GameAction[] = []
 	for (const r1 of RESOURCES) {
 		for (const r2 of RESOURCES) {
 			if ((state.bankStock[r1] ?? 0) < 1 || (state.bankStock[r2] ?? 0) < 1) continue
-			const action: GameAction = {
+			actions.push({
 				type: "play_year_of_plenty",
 				cardId,
 				resources: [r1, r2],
-			}
-			const sim = simulateBotAction(state, action, botId)
-			if (Result.isError(sim)) continue
-			const score = scoreAfterSimulatedAction(view, sim.value, botId)
-			if (score > bestScore) {
-				bestScore = score
-				best = action
-			}
+			})
 		}
 	}
-	return best
+	return actions
 }
 
 export function pickRoadBuildingAction(

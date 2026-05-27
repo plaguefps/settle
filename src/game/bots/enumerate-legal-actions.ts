@@ -6,9 +6,9 @@ import {
 	pickMonopolyAction,
 	pickRobberAction,
 	pickRoadBuildingAction,
-	pickYearOfPlentyAction,
+	enumerateYearOfPlentyActions,
 } from "@/game/bots/dev-card-strategy"
-import { pickPlayerTradeOffer } from "@/game/bots/trade-strategy"
+import { enumeratePlayerTradeOffers } from "@/game/bots/trade-strategy"
 import { getPlayerPortAccess, validateBankTrade } from "@/game/rules/trade"
 import {
 	listBuildableRoadEdges,
@@ -68,8 +68,7 @@ export function enumeratePlayingTurnActions(state: GameState, botId: string): Ga
 				actions.push(pickMonopolyAction(state, botId, card.id))
 			}
 			if (card.type === "year_of_plenty") {
-				const a = pickYearOfPlentyAction(state, botId, card.id)
-				if (a) actions.push(a)
+				actions.push(...enumerateYearOfPlentyActions(state, card.id))
 			}
 			if (card.type === "road_building") {
 				const a = pickRoadBuildingAction(state, botId, card.id)
@@ -97,8 +96,7 @@ export function enumeratePlayingTurnActions(state: GameState, botId: string): Ga
 	actions.push(...enumerateBankTrades(state, botId))
 
 	if (view) {
-		const offer = pickPlayerTradeOffer(state, botId)
-		if (offer) actions.push(offer)
+		actions.push(...enumeratePlayerTradeOffers(state, botId))
 	}
 
 	if (canAutoEndTurn(state)) {

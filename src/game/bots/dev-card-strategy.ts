@@ -3,12 +3,12 @@ import type { GameState } from "@/game/state/types"
 import { Result } from "better-result"
 import { buildBotView } from "@/game/bots/bot-view"
 import { scoreAfterSimulatedAction } from "@/game/bots/evaluate-position"
+import { simulateBotAction } from "@/game/bots/simulate-action"
 import { pickMonopolyResource } from "@/game/bots/trade-strategy"
 import { getPlayersOnHex } from "@/game/rules/validators"
 import { listBuildableRoadEdges } from "@/game/rules/validators"
-import { applyAction } from "@/game/state/apply-action"
 import { toPublicState } from "@/game/state/types"
-import { pickAutoRobberHex, scoreRobberHexImpact } from "@/game/turn-timer"
+import { pickAutoRobberHex } from "@/game/turn-timer"
 import { RESOURCES } from "@/game/types"
 
 export function pickKnightAction(state: GameState, botId: string, cardId: string): GameAction {
@@ -68,7 +68,7 @@ export function pickYearOfPlentyAction(
 				cardId,
 				resources: [r1, r2],
 			}
-			const sim = applyAction(structuredClone(state), action, botId)
+			const sim = simulateBotAction(state, action, botId)
 			if (Result.isError(sim)) continue
 			const score = scoreAfterSimulatedAction(view, sim.value, botId)
 			if (score > bestScore) {
@@ -88,11 +88,4 @@ export function pickRoadBuildingAction(
 	const edges = listBuildableRoadEdges(state, botId)
 	if (edges.length === 0) return null
 	return { type: "play_road_building", cardId, edgeId: edges[0]! }
-}
-
-export function shouldPlayKnightBeforeRoll(state: GameState, botId: string): boolean {
-	const hexId = pickAutoRobberHex(state)
-	if (hexId == null) return false
-	const score = scoreRobberHexImpact(state, hexId, botId)
-	return score != null && score > 20
 }

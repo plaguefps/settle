@@ -4,46 +4,16 @@ import type { GameState } from "@/game/state/types"
 import { productionScoreAtIntersection } from "@/game/bots/evaluate-position"
 import { scoreSetupIntersection } from "@/game/bots/setup-scoring"
 import { listBuildableSettlementIntersections } from "@/game/rules/validators"
-import {
-	BUILD_COSTS,
-	RESOURCES,
-	hasResources,
-	type Resource,
-	type ResourceHand,
-} from "@/game/types"
+import { pickAutoRobberHex, scoreRobberHexImpact } from "@/game/turn-timer"
+import { BUILD_COSTS, RESOURCES, hasResources, type ResourceHand } from "@/game/types"
 
 const ROAD_EXPANSION_BONUS = 28
 const SETTLEMENT_ACTION_BONUS = 22
 const CITY_ACTION_BONUS = 14
 const DEV_CARD_IDLE_BONUS = 16
+const DEV_CARD_STRATEGIC_BONUS = 26
 const BANK_TRADE_PENALTY = 6
-
-function resourceNeedWeight(resource: Resource, hand: ResourceHand): number {
-	let need = 0
-	for (const cost of [BUILD_COSTS.road, BUILD_COSTS.settlement, BUILD_COSTS.city] as const) {
-		const partial = cost as Partial<ResourceHand>
-		need = Math.max(need, partial[resource] ?? 0)
-	}
-	const have = hand[resource] ?? 0
-	if (have >= need) return 0.6
-	if (have === 0) return 2
-	return 1.4
-}
-
-export function scoreTradeExchange(
-	give: Partial<ResourceHand>,
-	receive: Partial<ResourceHand>,
-	hand: ResourceHand,
-): number {
-	let score = 0
-	for (const r of RESOURCES) {
-		const g = give[r] ?? 0
-		const rcv = receive[r] ?? 0
-		score += rcv * resourceNeedWeight(r, hand)
-		score -= g * resourceNeedWeight(r, hand)
-	}
-	return score
-}
+const PRE_ROLL_KNIGHT_BONUS = 24
 
 function settlementsReachable(state: GameState, playerId: string): number[] {
 	return listBuildableSettlementIntersections(state, playerId, false)
@@ -83,6 +53,14 @@ export function scoreActionBonus(
 	const hand = view.private.hand
 
 	switch (action.type) {
+		case "activate_knight": {
+			if (state.hasRolled) return 0
+			const hexId = pickAutoRobberHex(state)
+			if (hexId == null) return 0
+			const impact = scoreRobberHexImpact(state, hexId, botId)
+			if (impact != null && impact > 20) return PRE_ROLL_KNIGHT_BONUS + impact * 0.3
+			return 0
+		}
 		case "build_road":
 			return scoreRoadExpansion(state, botId, action.edgeId)
 		case "build_settlement":
@@ -91,10 +69,12 @@ export function scoreActionBonus(
 			)
 		case "build_city":
 			return CITY_ACTION_BONUS
-		case "buy_dev_card":
+		case "buy_dev_card": {
 			if (canAffordAnyExpansion(hand)) return -4
+			if (wouldBenefitFromDevCard(view, state)) return DEV_CARD_STRATEGIC_BONUS
 			if (state.devDeck.length <= 3) return 4
 			return DEV_CARD_IDLE_BONUS
+		}
 		case "bank_trade":
 			return BANK_TRADE_PENALTY
 		case "offer_trade":

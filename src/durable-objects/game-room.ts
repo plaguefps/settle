@@ -294,6 +294,32 @@ export class GameRoomDO extends DurableObject<Env> {
 		await this.syncRoomAlarms()
 	}
 
+	/** Applies one bot decision: mutate state, persist, and broadcast when connected. */
+	private async commitBotStep(
+		decision: NonNullable<ReturnType<typeof pickNextBotAction>>,
+	): Promise<boolean> {
+		if (!this.state) return false
+
+		let result = applyAction(this.state, decision.action, decision.playerId)
+		if (Result.isError(result) && this.state.phase === "setup") {
+			const fallback = pickFallbackSetupAction(this.state, decision.playerId)
+			if (fallback) {
+				result = applyAction(this.state, fallback, decision.playerId)
+			}
+		}
+		if (Result.isError(result)) return false
+
+		this.state = this.ensureStateShape(result.value)
+		await this.processTradeExpiries()
+
+		await this.persist()
+		if (this.hasActiveConnections()) {
+			this.broadcastState()
+			this.broadcastPrivateStates()
+		}
+		return true
+	}
+
 	/** Applies bot actions until no bot needs to act. */
 	private async runBotTurns(maxSteps = 64): Promise<boolean> {
 		if (!this.state) return false
@@ -302,7 +328,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		let turnPlayerId: string | null = null
 
 		for (let step = 0; step < maxSteps; step++) {
-			const decision = this.pickNextBotDecision()
+			const decision = pickNextBotAction(this.state)
 			if (!decision) break
 
 			const actingPlayer = getCurrentPlayer(this.state)?.userId ?? decision.playerId
@@ -312,24 +338,9 @@ export class GameRoomDO extends DurableObject<Env> {
 			}
 			actionsOnCurrentTurn++
 
-			let result = applyAction(this.state, decision.action, decision.playerId)
-			if (Result.isError(result) && this.state.phase === "setup") {
-				const fallback = pickFallbackSetupAction(this.state, decision.playerId)
-				if (fallback) {
-					result = applyAction(this.state, fallback, decision.playerId)
-				}
-			}
-			if (Result.isError(result)) break
-
-			this.state = this.ensureStateShape(result.value)
-			await this.processTradeExpiries()
+			const applied = await this.commitBotStep(decision)
+			if (!applied) break
 			changed = true
-
-			await this.persist()
-			if (this.hasActiveConnections()) {
-				this.broadcastState()
-				this.broadcastPrivateStates()
-			}
 
 			if (this.state.phase === "playing" && decision.action.type === "end_turn") {
 				actionsOnCurrentTurn = 0
@@ -354,19 +365,15 @@ export class GameRoomDO extends DurableObject<Env> {
 				break
 			}
 
-			if (!this.pickNextBotDecision()) break
-			await delayMs()
+			if (pickNextBotAction(this.state) != null) {
+				await delayMs()
+			}
 		}
 
 		if (changed) {
 			await this.syncRoomAlarms()
 		}
 		return changed
-	}
-
-	private pickNextBotDecision(): ReturnType<typeof pickNextBotAction> {
-		if (!this.state) return null
-		return pickNextBotAction(this.state)
 	}
 
 	/** Returns whether `userId` still has another open socket (optionally ignoring `except`). */

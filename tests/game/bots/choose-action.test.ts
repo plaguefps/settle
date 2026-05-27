@@ -1,5 +1,5 @@
+import { describe, expect, it } from "bun:test"
 import { Result } from "better-result"
-import { describe, expect, it } from "vitest"
 import { pickNextBotAction } from "@/game/bots/choose-action"
 import { applyAction } from "@/game/state/apply-action"
 import { createInitialGameState } from "@/game/state/types"

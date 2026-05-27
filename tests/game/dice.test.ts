@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "bun:test"
 import { rollDie, rollTwoDice } from "@/game/dice"
 
 /** Ways to roll each sum on two fair d6 (36 equiprobable outcomes) — used only to spot broken RNG in tests. */

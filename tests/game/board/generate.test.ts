@@ -1,5 +1,5 @@
+import { describe, expect, it } from "bun:test"
 import { Result } from "better-result"
-import { describe, expect, it } from "vitest"
 import { generateBoard, validateNumbers, validateTerrainCounts } from "@/game/board/generate"
 import {
 	COASTAL_INTERSECTIONS,
@@ -219,14 +219,14 @@ describe("topology", () => {
 			[51, 50],
 		]
 		for (let i = 0; i < PORT_SLOTS.length; i++) {
-			expect([...PORT_SLOTS[i]!.intersectionIds]).toEqual(expectedPairs[i])
+			expect([...PORT_SLOTS[i]!.intersectionIds]).toEqual(expectedPairs[i]!)
 		}
 
 		const result = generateBoard(42)
 		expect(Result.isOk(result)).toBe(true)
 		if (!Result.isOk(result)) return
 		for (let i = 0; i < 9; i++) {
-			expect([...result.value.ports[i]!.intersectionIds]).toEqual(expectedPairs[i])
+			expect([...result.value.ports[i]!.intersectionIds]).toEqual(expectedPairs[i]!)
 		}
 	})
 })

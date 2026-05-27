@@ -14,7 +14,7 @@ Run in this order after any code change (see `package.json` scripts):
 bun run typecheck   # tsgo --noEmit
 bun run lint        # oxlint (warnings are expected; 0 errors = pass)
 bun run fmt         # oxfmt (auto-formats in place)
-bun run test        # vitest run
+bun run test        # bun test
 ```
 
 ### Expectations

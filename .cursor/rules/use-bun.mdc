@@ -33,7 +33,7 @@ bun run lint
 
 # ❌ AVOID
 npm run dev
-npx vitest
+bun test
 ```
 
 ## One-off CLIs

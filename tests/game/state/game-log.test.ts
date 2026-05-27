@@ -1,5 +1,5 @@
 import type { GameLogEntry } from "@/game/protocol/messages"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "bun:test"
 import { redactActionLogForViewer } from "@/game/state/game-log"
 
 describe("redactActionLogForViewer", () => {

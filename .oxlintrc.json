@@ -1,6 +1,6 @@
 {
 	"$schema": "./node_modules/oxlint/configuration_schema.json",
-	"plugins": ["typescript", "unicorn", "oxc", "react", "react-perf", "vitest"],
+	"plugins": ["typescript", "unicorn", "oxc", "react", "react-perf", "jest"],
 	"rules": {
 		"react/self-closing-comp": ["warn", { "component": true, "html": true }],
 		"react/jsx-key": "warn",

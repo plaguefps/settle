@@ -1,5 +1,5 @@
 import type { GameState } from "@/game/state/types"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "bun:test"
 import { enumerateYearOfPlentyActions } from "@/game/bots/dev-card-strategy"
 import { enumeratePlayerTradeOffers } from "@/game/bots/trade-strategy"
 import { roomSettingsSchema } from "@/game/protocol/messages"

@@ -82,32 +82,3 @@ export function tradeOfferAcceptorGive(
 ): Partial<ResourceHand> | undefined {
 	return offer.acceptorGiveByPlayerId[playerId]
 }
-
-type LegacyTradeAcceptance = { playerId: string; give: Partial<ResourceHand> }
-
-type LegacyOfferShape = Partial<TradeOffer> & {
-	/** @deprecated Migrated into {@link TradeOffer.acceptorGiveByPlayerId} keys. */
-	acceptedBy?: string[] | LegacyTradeAcceptance[]
-}
-
-/** Migrates persisted offers from older `acceptedBy` array shapes. */
-export function normalizeTradeOfferAcceptFields(
-	offer: LegacyOfferShape,
-): Pick<TradeOffer, "acceptorGiveByPlayerId"> {
-	const map = { ...offer.acceptorGiveByPlayerId }
-	const raw = offer.acceptedBy
-	if (!raw || raw.length === 0) {
-		return { acceptorGiveByPlayerId: map }
-	}
-	if (typeof raw[0] === "string") {
-		for (const id of raw as string[]) {
-			if (!(id in map)) map[id] = {}
-		}
-		return { acceptorGiveByPlayerId: map }
-	}
-	const legacy = raw as unknown as LegacyTradeAcceptance[]
-	for (const entry of legacy) {
-		map[entry.playerId] = entry.give
-	}
-	return { acceptorGiveByPlayerId: map }
-}

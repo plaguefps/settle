@@ -2,7 +2,7 @@ import type { BoardSnapshot, GamePublicState, RoomSettings } from "../protocol/m
 import type { GameLogEntry } from "../protocol/messages"
 import type { BuildingKind, DevCardType, GamePhase, ProductionStock, ResourceHand } from "../types"
 import { initialBankStock } from "../rules/trade"
-import { normalizeTradeOfferAcceptFields, type TradeOffer } from "../rules/trade-offer"
+import type { TradeOffer } from "../rules/trade-offer"
 import { EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "../topology/hexes"
 import { emptyHand, initialProductionStock } from "../types"
 import { redactActionLogForViewer } from "./game-log"
@@ -201,10 +201,7 @@ export function toPublicState(state: GameState, viewerUserId?: string | null): G
 		roadBuildingPending: state.roadBuildingPending,
 		devCardPlayedThisTurn: state.devCardPlayedThisTurn,
 		bankStock: state.bankStock,
-		activeTradeOffers: state.activeTradeOffers.map(o => ({
-			...o,
-			...normalizeTradeOfferAcceptFields(o),
-		})),
+		activeTradeOffers: state.activeTradeOffers,
 		playerStates: state.playerStates.map(p => {
 			const publicVp = computePublicVP(state, p.userId)
 			const totalVp = computeTotalVP(state, p.userId)

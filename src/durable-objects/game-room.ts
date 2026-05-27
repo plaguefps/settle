@@ -30,7 +30,6 @@ import {
 	processExpiredTradeOffers,
 	TRADE_OFFER_TIMEOUT_MS,
 } from "@/game/rules/trade"
-import { normalizeTradeOfferAcceptFields } from "@/game/rules/trade-offer"
 import { applyAction, createInitialGameState, PLAYER_COLORS } from "@/game/state/apply-action"
 import { appendLog } from "@/game/state/game-log"
 import { toPlayerPrivateState, toPublicState } from "@/game/state/types"
@@ -297,8 +296,8 @@ export class GameRoomDO extends DurableObject<Env> {
 				requestAny: o.requestAny ?? false,
 				createdAt: o.createdAt ?? Date.now(),
 				expiresAt: o.expiresAt ?? Date.now() + TRADE_OFFER_TIMEOUT_MS,
-				...normalizeTradeOfferAcceptFields(o),
 				declinedBy: o.declinedBy ?? [],
+				acceptorGiveByPlayerId: o.acceptorGiveByPlayerId ?? {},
 			})),
 		}
 	}

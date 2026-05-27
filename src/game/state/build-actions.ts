@@ -11,7 +11,7 @@ import {
 	returnSettlementPiece,
 } from "./piece-stock"
 import { buildPlayingRoad } from "./place-road"
-import { withPlayingTurn } from "./playing-turn"
+import { withPostRollPlayingTurn } from "./playing-turn"
 import { updateBonuses } from "./turn-flow"
 import { type GameState } from "./types"
 
@@ -20,7 +20,7 @@ export function handleBuildRoad(
 	playerId: string,
 	edgeId: number,
 ): Result<GameState, AppError> {
-	return withPlayingTurn(state, playerId, "build_road", ({ state, ps }) => {
+	return withPostRollPlayingTurn(state, playerId, "build_road", ({ state, ps }) => {
 		const free = ps.freeRoads > 0
 		if (!free && !hasResources(ps.hand, BUILD_COSTS.road)) {
 			return Result.err(insufficientResourcesError(BUILD_COSTS.road, ps.hand))
@@ -51,7 +51,7 @@ export function handleBuildSettlement(
 	playerId: string,
 	intersectionId: number,
 ): Result<GameState, AppError> {
-	return withPlayingTurn(state, playerId, "build_settlement", ({ state, ps }) => {
+	return withPostRollPlayingTurn(state, playerId, "build_settlement", ({ state, ps }) => {
 		if (!hasResources(ps.hand, BUILD_COSTS.settlement)) {
 			return Result.err(insufficientResourcesError(BUILD_COSTS.settlement, ps.hand))
 		}
@@ -90,7 +90,7 @@ export function handleBuildCity(
 	playerId: string,
 	intersectionId: number,
 ): Result<GameState, AppError> {
-	return withPlayingTurn(state, playerId, "build_city", ({ state, ps }) => {
+	return withPostRollPlayingTurn(state, playerId, "build_city", ({ state, ps }) => {
 		const building = state.buildings.find(
 			b => b.intersectionId === intersectionId && b.playerId === playerId,
 		)

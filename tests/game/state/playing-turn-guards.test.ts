@@ -82,6 +82,15 @@ describe("assertPostRollPlayingTurn", () => {
 		if (result.error._tag !== "InvalidActionError") throw new Error("expected InvalidActionError")
 		expect(result.error.reason).toBe("Must finish Road Building")
 	})
+
+	it("blocks while an opponent must discard", () => {
+		const state = { ...playingState(), pendingDiscard: ["p2"] }
+		const result = assertPostRollPlayingTurn(state, "p1", "buy_dev_card")
+		expect(Result.isError(result)).toBe(true)
+		if (!Result.isError(result)) throw new Error("expected error")
+		if (result.error._tag !== "InvalidActionError") throw new Error("expected InvalidActionError")
+		expect(result.error.reason).toBe("Pending discards")
+	})
 })
 
 describe("assertPlayingTurn vs assertPlayingTurnBase", () => {
@@ -93,6 +102,11 @@ describe("assertPlayingTurn vs assertPlayingTurnBase", () => {
 	it("base assert allows pending robber for knights", () => {
 		const state = { ...playingState(), pendingRobberMove: true }
 		expect(Result.isOk(assertPlayingTurnBase(state, "p1", "activate_knight"))).toBe(true)
+	})
+
+	it("base assert blocks while an opponent must discard", () => {
+		const state = { ...playingState(), pendingDiscard: ["p2"] }
+		expect(Result.isError(assertPlayingTurnBase(state, "p1", "activate_knight"))).toBe(true)
 	})
 })
 

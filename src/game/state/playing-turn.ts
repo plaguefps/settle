@@ -73,16 +73,25 @@ function assertPostRollChecks(
 	return Result.ok(undefined)
 }
 
+function assertPostRollGate(
+	state: GameState,
+	playerId: string,
+	action: string,
+	roadBuildingReason: string,
+): Result<PlayingTurnContext, WrongPhaseError | NotYourTurnError | InvalidActionError> {
+	const turn = assertPlayingTurn(state, playerId, action)
+	if (Result.isError(turn)) return turn
+	const postRoll = assertPostRollChecks(state, playerId, action, roadBuildingReason)
+	if (Result.isError(postRoll)) return Result.err(postRoll.error)
+	return turn
+}
+
 export function assertPostRollPlayingTurn(
 	state: GameState,
 	playerId: string,
 	action: string,
 ): Result<PlayingTurnContext, WrongPhaseError | NotYourTurnError | InvalidActionError> {
-	const turn = assertPlayingTurn(state, playerId, action)
-	if (Result.isError(turn)) return turn
-	const postRoll = assertPostRollChecks(state, playerId, action, "Must finish Road Building")
-	if (Result.isError(postRoll)) return Result.err(postRoll.error)
-	return turn
+	return assertPostRollGate(state, playerId, action, "Must finish Road Building")
 }
 
 export function assertCanCompleteTurn(
@@ -90,10 +99,8 @@ export function assertCanCompleteTurn(
 	playerId: string,
 	action = "end_turn",
 ): Result<void, WrongPhaseError | NotYourTurnError | InvalidActionError> {
-	const turn = assertPlayingTurn(state, playerId, action)
-	if (Result.isError(turn)) return Result.err(turn.error)
-	const postRoll = assertPostRollChecks(state, playerId, action, "Must build Road Building roads")
-	if (Result.isError(postRoll)) return Result.err(postRoll.error)
+	const gate = assertPostRollGate(state, playerId, action, "Must build Road Building roads")
+	if (Result.isError(gate)) return Result.err(gate.error)
 	return Result.ok(undefined)
 }
 

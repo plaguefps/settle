@@ -13,6 +13,10 @@ import {
 	TradeResourceArea,
 } from "@/components/game-room/trade-resource-area"
 import { TurnTimerDisplay } from "@/components/game-room/turn-timer-display"
+import {
+	canCompleteTurnFromPublic,
+	canPostRollActionFromPublic,
+} from "@/game/playing-turn-blockers"
 import { sumHand } from "@/game/rules/trade"
 import { resourceCount } from "@/game/state/types"
 import {
@@ -23,7 +27,6 @@ import {
 	type Resource,
 	type ResourceHand,
 } from "@/game/types"
-import { canCompleteTurnFromPublic, canPostRollActionFromPublic } from "@/hooks/use-dev-card-flow"
 type PlayingActionBarProps = {
 	publicState: GamePublicState
 	privateState: Pick<PlayerPrivateState, "productionStock" | "devCards">

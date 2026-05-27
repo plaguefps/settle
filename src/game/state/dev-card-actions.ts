@@ -45,7 +45,7 @@ export function assertCanPlayDevCard(
 			: assertPostRollPlayingTurn(state, playerId, action)
 	if (Result.isError(turn)) return Result.err(turn.error)
 
-	if (state.roadBuildingPending?.userId === playerId) {
+	if (expectedType === "knight" && state.roadBuildingPending?.userId === playerId) {
 		return Result.err(
 			invalidActionError({
 				action,

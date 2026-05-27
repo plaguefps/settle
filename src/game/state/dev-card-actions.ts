@@ -1,46 +1,45 @@
 import type { AppError } from "@/errors"
 import { Result } from "better-result"
-import { invalidActionError, notYourTurnError, wrongPhaseError } from "@/errors/game"
-import { addResources, debitBank, type DevCardType, type Resource } from "../types"
-import { buildPlayingRoad } from "./build-actions"
+import { insufficientResourcesError, invalidActionError, notYourTurnError } from "@/errors/game"
+import {
+	addResources,
+	BUILD_COSTS,
+	creditBank,
+	debitBank,
+	type DevCardType,
+	hasResources,
+	subtractResources,
+	type Resource,
+} from "../types"
 import { appendActivatedDevCard, appendLog, toResourceRecord } from "./game-log"
 import { insufficientPiecesForPlayer, pieceStock } from "./piece-stock"
+import { buildPlayingRoad } from "./place-road"
+import { assertPlayingTurn, withPlayingTurn } from "./playing-turn"
 import { updateBonuses } from "./turn-flow"
-import { getCurrentPlayer, getPlayerState, type GameState } from "./types"
+import { getPlayerState, type GameState, type PlayerState } from "./types"
 
-function playDevCard(
+type DevCardPlayContext = {
+	state: GameState
+	ps: PlayerState
+	cardIdx: number
+}
+
+function devCardActionName(expectedType: DevCardType): string {
+	return expectedType === "knight" ? "activate_knight" : `play_${expectedType}`
+}
+
+export function assertCanPlayDevCard(
 	state: GameState,
 	playerId: string,
 	cardId: string,
 	expectedType: DevCardType,
-	play: (state: GameState) => Result<GameState, AppError>,
-): Result<GameState, AppError> {
-	const action =
-		expectedType === "knight" ? ("activate_knight" as const) : (`play_${expectedType}` as const)
-	if (state.phase !== "playing") {
-		return Result.err(wrongPhaseError("playing", state.phase))
-	}
-	if (getCurrentPlayer(state)?.userId !== playerId) {
-		return Result.err(notYourTurnError(playerId))
-	}
-	if (state.pendingDiscard.length > 0) {
-		return Result.err(
-			invalidActionError({
-				action,
-				reason: "Pending discards",
-				phase: state.phase,
-			}),
-		)
-	}
-	if ((state.pendingRobberMove ?? false) && expectedType !== "knight") {
-		return Result.err(
-			invalidActionError({
-				action,
-				reason: "Must move robber",
-				phase: state.phase,
-			}),
-		)
-	}
+): Result<DevCardPlayContext, AppError> {
+	const action = devCardActionName(expectedType)
+	const allowPendingRobber = expectedType === "knight"
+
+	const turn = assertPlayingTurn(state, playerId, action, { allowPendingRobber })
+	if (Result.isError(turn)) return Result.err(turn.error)
+
 	if (state.roadBuildingPending?.userId === playerId) {
 		return Result.err(
 			invalidActionError({
@@ -68,8 +67,9 @@ function playDevCard(
 			}),
 		)
 	}
-	const ps = getPlayerState(state, playerId)
-	const cardIdx = ps?.devCards.findIndex(c => c.id === cardId && c.playable) ?? -1
+
+	const { ps } = turn.value
+	const cardIdx = ps.devCards.findIndex(c => c.id === cardId && c.playable)
 	if (cardIdx < 0) {
 		return Result.err(
 			invalidActionError({
@@ -79,7 +79,7 @@ function playDevCard(
 			}),
 		)
 	}
-	const card = ps!.devCards[cardIdx]!
+	const card = ps.devCards[cardIdx]!
 	if (card.type !== expectedType) {
 		return Result.err(
 			invalidActionError({
@@ -89,6 +89,20 @@ function playDevCard(
 			}),
 		)
 	}
+
+	return Result.ok({ state, ps, cardIdx })
+}
+
+function playDevCard(
+	state: GameState,
+	playerId: string,
+	cardId: string,
+	expectedType: DevCardType,
+	play: (state: GameState) => Result<GameState, AppError>,
+): Result<GameState, AppError> {
+	const asserted = assertCanPlayDevCard(state, playerId, cardId, expectedType)
+	if (Result.isError(asserted)) return Result.err(asserted.error)
+	const { cardIdx } = asserted.value
 
 	const result = play(state)
 	if (Result.isError(result)) return result
@@ -101,6 +115,55 @@ function playDevCard(
 			devCards.splice(cardIdx, 1)
 			return { ...p, devCards }
 		}),
+	})
+}
+
+export function handleBuyDevCard(state: GameState, playerId: string): Result<GameState, AppError> {
+	return withPlayingTurn(state, playerId, "buy_dev_card", ({ state, ps }) => {
+		if (!state.hasRolled) {
+			return Result.err(
+				invalidActionError({
+					action: "buy_dev_card",
+					reason: "Must roll first",
+					phase: state.phase,
+				}),
+			)
+		}
+		if (!hasResources(ps.hand, BUILD_COSTS.devCard)) {
+			return Result.err(insufficientResourcesError(BUILD_COSTS.devCard, ps.hand))
+		}
+		if (state.devDeck.length === 0) {
+			return Result.err(
+				invalidActionError({ action: "buy_dev_card", reason: "Deck empty", phase: state.phase }),
+			)
+		}
+
+		const [card, ...rest] = state.devDeck
+		const newCard = {
+			id: crypto.randomUUID(),
+			type: card!,
+			playable: false,
+		}
+
+		const playerStates = state.playerStates.map(p => {
+			if (p.userId !== playerId) return p
+			const updated = {
+				...p,
+				hand: subtractResources(p.hand, BUILD_COSTS.devCard),
+				devCards: [...p.devCards, newCard],
+			}
+			if (card === "victory_point") updated.victoryPointCards += 1
+			return updated
+		})
+
+		let next: GameState = {
+			...state,
+			devDeck: rest,
+			playerStates,
+			bankStock: creditBank(state.bankStock, BUILD_COSTS.devCard),
+		}
+		next = appendLog(next, { kind: "bought_dev_card", userId: playerId })
+		return Result.ok(next)
 	})
 }
 

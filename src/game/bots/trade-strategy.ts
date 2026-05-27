@@ -1,13 +1,12 @@
 import type { GameAction } from "@/game/protocol/messages"
 import type { GameState, TradeOffer } from "@/game/state/types"
 import { Result } from "better-result"
+import { scoreTradeExchange } from "@/game/bots/action-scoring"
 import { buildBotView, type BotView } from "@/game/bots/bot-view"
 import { evaluatePosition, scoreAfterSimulatedAction } from "@/game/bots/evaluate-position"
 import { isEligibleTradeResponder } from "@/game/rules/trade"
 import { applyAction } from "@/game/state/apply-action"
 import { RESOURCES, type Resource, type ResourceHand, emptyHand } from "@/game/types"
-
-const ACCEPT_MARGIN = 2
 
 function handFromPartial(partial: Partial<ResourceHand>): ResourceHand {
 	const hand = emptyHand()
@@ -28,28 +27,33 @@ export function pickTradeResponse(
 	const view = buildBotView(state, botId)
 	if (!view) return null
 
-	const baseScore = evaluatePosition(view, state)
-
-	if (offer.offerAny && !offer.requestAny) {
+	if (offer.offerAny || offer.requestAny) {
 		return { type: "reject_trade", offerId: offer.id }
 	}
 
-	if (!offer.requestAny && !offer.offerAny) {
-		const give = handFromPartial(offer.request)
-		for (const r of RESOURCES) {
-			if (give[r] > view.private.hand[r]) {
-				return { type: "reject_trade", offerId: offer.id }
-			}
+	const give = handFromPartial(offer.request)
+	const receive = handFromPartial(offer.offer)
+
+	for (const r of RESOURCES) {
+		if (give[r] > view.private.hand[r]) {
+			return { type: "reject_trade", offerId: offer.id }
 		}
-		const acceptAction: GameAction = {
-			type: "accept_trade",
-			offerId: offer.id,
+	}
+
+	const exchangeScore = scoreTradeExchange(give, receive, view.private.hand)
+	const acceptAction: GameAction = { type: "accept_trade", offerId: offer.id }
+	const sim = applyAction(structuredClone(state), acceptAction, botId)
+
+	if (Result.isOk(sim)) {
+		const baseScore = evaluatePosition(view, state)
+		const after = scoreAfterSimulatedAction(view, sim.value, botId)
+		if (exchangeScore >= 0.5 || after >= baseScore - 1) {
+			return acceptAction
 		}
-		const sim = applyAction(structuredClone(state), acceptAction, botId)
-		if (Result.isOk(sim)) {
-			const after = scoreAfterSimulatedAction(view, sim.value, botId)
-			if (after >= baseScore + ACCEPT_MARGIN) return acceptAction
-		}
+	}
+
+	if (exchangeScore >= 1.2) {
+		return acceptAction
 	}
 
 	return { type: "reject_trade", offerId: offer.id }
@@ -61,21 +65,31 @@ export function pickPlayerTradeOffer(state: GameState, botId: string): GameActio
 	if (state.activeTradeOffers.some(o => o.fromId === botId)) return null
 
 	const hand = view.private.hand
-	const surplus = RESOURCES.filter(r => hand[r] >= 4)
-	const need = RESOURCES.filter(r => hand[r] === 0)
+	let bestOffer: Resource | null = null
+	let bestRequest: Resource | null = null
+	let bestScore = 1
 
-	if (surplus.length === 0 || need.length === 0) return null
+	for (const offerRes of RESOURCES) {
+		if (hand[offerRes] < 2) continue
+		for (const requestRes of RESOURCES) {
+			if (hand[requestRes] > 0) continue
+			const score = scoreTradeExchange({ [offerRes]: 1 }, { [requestRes]: 1 }, hand)
+			if (score > bestScore) {
+				bestScore = score
+				bestOffer = offerRes
+				bestRequest = requestRes
+			}
+		}
+	}
 
-	const offerRes = surplus[0]!
-	const requestRes = need[0]!
+	if (!bestOffer || !bestRequest) return null
 
 	const action: GameAction = {
 		type: "offer_trade",
-		offer: { [offerRes]: 1 } as Record<Resource, number>,
-		request: { [requestRes]: 1 } as Record<Resource, number>,
+		offer: { [bestOffer]: 1 } as Record<Resource, number>,
+		request: { [bestRequest]: 1 } as Record<Resource, number>,
 	}
-	const sim = applyAction(structuredClone(state), action, botId)
-	if (Result.isError(sim)) return null
+	if (Result.isError(applyAction(structuredClone(state), action, botId))) return null
 	return action
 }
 

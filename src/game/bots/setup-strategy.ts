@@ -1,7 +1,7 @@
 import type { GameAction } from "@/game/protocol/messages"
 import type { GameState } from "@/game/state/types"
 import { Result } from "better-result"
-import { productionScoreAtIntersection } from "@/game/bots/evaluate-position"
+import { scoreSetupIntersection } from "@/game/bots/setup-scoring"
 import { canBuildRoad, canBuildSettlement, productionForHex } from "@/game/rules/validators"
 import {
 	EDGE_INTERSECTIONS,
@@ -24,12 +24,15 @@ function round2StartingResourceBonus(state: GameState, intersectionId: number): 
 
 export function pickSetupSettlement(state: GameState, playerId: string): number | null {
 	let best: number | null = null
-	let bestScore = -1
+	let bestScore = -Infinity
 	for (let intersectionId = 0; intersectionId < INTERSECTION_COUNT; intersectionId++) {
 		if (Result.isError(canBuildSettlement(state, intersectionId, playerId, true))) continue
-		const score =
-			productionScoreAtIntersection(state, intersectionId) +
-			round2StartingResourceBonus(state, intersectionId)
+		const score = scoreSetupIntersection(
+			state,
+			intersectionId,
+			playerId,
+			round2StartingResourceBonus(state, intersectionId),
+		)
 		if (score > bestScore) {
 			bestScore = score
 			best = intersectionId
@@ -53,9 +56,9 @@ export function pickSetupRoad(
 	if (valid.length === 0) return null
 
 	let best: number | null = null
-	let bestScore = -1
+	let bestScore = -Infinity
 	for (const edgeId of valid) {
-		const score = scoreSetupRoad(state, edgeId, playerId)
+		const score = scoreSetupRoad(state, edgeId, playerId, settlementIntersection)
 		if (score > bestScore) {
 			bestScore = score
 			best = edgeId
@@ -64,15 +67,19 @@ export function pickSetupRoad(
 	return best
 }
 
-function scoreSetupRoad(state: GameState, edgeId: number, playerId: string): number {
+function scoreSetupRoad(
+	state: GameState,
+	edgeId: number,
+	playerId: string,
+	settlementIntersection: number,
+): number {
 	const [a, b] = EDGE_INTERSECTIONS[edgeId] ?? [-1, -1]
 	let score = 0
 	for (const node of [a, b]) {
-		if (node < 0) continue
-		if (state.buildings.some(b => b.intersectionId === node && b.playerId === playerId)) {
-			score += productionScoreAtIntersection(state, node) * 0.5
+		if (node < 0 || node === settlementIntersection) continue
+		if (Result.isOk(canBuildSettlement(state, node, playerId, true))) {
+			score += scoreSetupIntersection(state, node, playerId, 0) * 0.35
 		}
-		score += productionScoreAtIntersection(state, node) * 0.3
 	}
 	return score
 }

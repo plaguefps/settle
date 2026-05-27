@@ -60,7 +60,12 @@ function handBuildPotential(hand: ResourceHand): number {
 	let score = 0
 	for (const piece of ["road", "settlement", "city", "devCard"] as const) {
 		const cost = BUILD_COSTS[piece]
-		if (canAfford(hand, cost)) score += piece === "city" ? 3 : piece === "settlement" ? 2 : 1
+		if (canAfford(hand, cost)) {
+			if (piece === "city") score += 2
+			else if (piece === "settlement") score += 2
+			else if (piece === "road") score += 2
+			else score += 1
+		}
 	}
 	return score
 }

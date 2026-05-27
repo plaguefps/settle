@@ -1,6 +1,7 @@
 import type { GameAction } from "@/game/protocol/messages"
 import type { GameState } from "@/game/state/types"
 import { Result } from "better-result"
+import { scoreActionBonus, wouldBenefitFromDevCard } from "@/game/bots/action-scoring"
 import { isBotUserId } from "@/game/bots/bot-player"
 import { buildBotView } from "@/game/bots/bot-view"
 import { shouldPlayKnightBeforeRoll } from "@/game/bots/dev-card-strategy"
@@ -19,7 +20,7 @@ import { getCurrentPlayer, getPlayerState } from "@/game/state/types"
 import { canAutoEndTurn, pickAutoRoadBuildingAction } from "@/game/turn-timer"
 
 /** Minimum evaluatePosition gain required before the bot takes another build/trade/etc. */
-const MIN_ACTION_SCORE_GAIN = 4
+const MIN_ACTION_SCORE_GAIN = 3
 
 export const BOT_DIFFICULTY = "hard" as const
 
@@ -47,7 +48,9 @@ function chooseBestAction(
 		}
 		const sim = applyAction(structuredClone(state), action, botId)
 		if (Result.isError(sim)) continue
-		const score = scoreAfterSimulatedAction(view, sim.value, botId)
+		const score =
+			scoreAfterSimulatedAction(view, sim.value, botId) +
+			scoreActionBonus(state, botId, action, view)
 		if (score > bestScore) {
 			bestScore = score
 			best = action
@@ -72,7 +75,21 @@ function choosePlayingTurnAction(state: GameState, botId: string): GameAction | 
 		return { type: "roll_dice" }
 	}
 
+	const viewForDev = buildBotView(state, botId)
+	if (viewForDev && wouldBenefitFromDevCard(viewForDev, state)) {
+		const buy: GameAction = { type: "buy_dev_card" }
+		if (Result.isOk(applyAction(structuredClone(state), buy, botId))) {
+			return buy
+		}
+	}
+
 	const candidates = enumeratePlayingTurnActions(state, botId)
+	const expansion = candidates.filter(a => a.type === "build_road" || a.type === "build_settlement")
+	if (expansion.length > 0) {
+		const best = chooseBestAction(state, botId, expansion)
+		if (best) return best
+	}
+
 	const nonEnd = candidates.filter(a => a.type !== "end_turn")
 	if (nonEnd.length > 0) {
 		const best = chooseBestAction(state, botId, nonEnd)

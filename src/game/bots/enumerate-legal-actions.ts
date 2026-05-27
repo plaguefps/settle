@@ -1,6 +1,7 @@
 import type { GameAction } from "@/game/protocol/messages"
 import type { GameState } from "@/game/state/types"
 import { Result } from "better-result"
+import { bankTradeEnablesBuild } from "@/game/bots/action-scoring"
 import { buildBotView } from "@/game/bots/bot-view"
 import {
 	pickMonopolyAction,
@@ -111,9 +112,9 @@ export function enumeratePlayingTurnActions(state: GameState, botId: string): Ga
 		if (tryAction(state, a, botId)) actions.push(a)
 	}
 
-	enumerateBankTrades(state, botId).forEach(a => {
+	for (const a of enumerateBankTrades(state, botId)) {
 		if (tryAction(state, a, botId)) actions.push(a)
-	})
+	}
 
 	if (view) {
 		const offer = pickPlayerTradeOffer(state, botId)
@@ -152,23 +153,10 @@ function enumerateBankTrades(state: GameState, playerId: string): GameAction[] {
 		}
 	}
 
-	// 2:1 trades giving two different resources at 4:1 for two receives
-	for (const r1 of RESOURCES) {
-		for (const r2 of RESOURCES) {
-			if (r1 === r2) continue
-			const give: Partial<ResourceHand> = { [r1]: 4 }
-			const receive: Partial<ResourceHand> = { [r2]: 1 }
-			if (validateBankTrade(state, playerId, give, receive).ok) {
-				trades.push({
-					type: "bank_trade",
-					give: { [r1]: 4 } as Record<Resource, number>,
-					receive: { [r2]: 1 } as Record<Resource, number>,
-				})
-			}
-		}
-	}
-
-	return trades
+	return trades.filter(a => {
+		if (a.type !== "bank_trade") return true
+		return bankTradeEnablesBuild(state, playerId, a.give, a.receive)
+	})
 }
 
 export function enumerateDiscardAction(state: GameState, botId: string): GameAction | null {

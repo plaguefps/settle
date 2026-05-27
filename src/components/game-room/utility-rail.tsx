@@ -20,16 +20,18 @@ function RailButton({
 }) {
 	return (
 		<Tooltip>
-			<TooltipTrigger asChild>
-				<Button
-					type="button"
-					variant="ghost"
-					size="icon"
-					className="size-10 text-primary-foreground/90 hover:bg-white/10 hover:text-white"
-					onClick={onClick}
-				>
-					{children}
-				</Button>
+			<TooltipTrigger
+				render={
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon"
+						className="size-10 text-primary-foreground/90 hover:bg-white/10 hover:text-white"
+						onClick={onClick}
+					/>
+				}
+			>
+				{children}
 			</TooltipTrigger>
 			<TooltipContent side="right">{label}</TooltipContent>
 		</Tooltip>
@@ -48,11 +50,13 @@ export function UtilityRail() {
 	return (
 		<aside className="flex w-12 shrink-0 flex-col items-center gap-2 self-stretch border-r border-white/10 bg-game-rail py-4">
 			<Dialog>
-				<DialogTrigger asChild>
-					<RailButton label="Settings">
-						<Settings className="size-5" />
-					</RailButton>
-				</DialogTrigger>
+				<DialogTrigger
+					render={
+						<RailButton label="Settings">
+							<Settings className="size-5" />
+						</RailButton>
+					}
+				/>
 				<DialogContent>
 					<DialogHeader>
 						<DialogTitle>Settings</DialogTitle>
@@ -62,11 +66,13 @@ export function UtilityRail() {
 			</Dialog>
 
 			<Dialog>
-				<DialogTrigger asChild>
-					<RailButton label="Rules">
-						<BookOpen className="size-5" />
-					</RailButton>
-				</DialogTrigger>
+				<DialogTrigger
+					render={
+						<RailButton label="Rules">
+							<BookOpen className="size-5" />
+						</RailButton>
+					}
+				/>
 				<DialogContent>
 					<DialogHeader>
 						<DialogTitle>Rules</DialogTitle>
@@ -83,11 +89,13 @@ export function UtilityRail() {
 			</RailButton>
 
 			<Dialog>
-				<DialogTrigger asChild>
-					<RailButton label="About">
-						<Info className="size-5" />
-					</RailButton>
-				</DialogTrigger>
+				<DialogTrigger
+					render={
+						<RailButton label="About">
+							<Info className="size-5" />
+						</RailButton>
+					}
+				/>
 				<DialogContent>
 					<DialogHeader>
 						<DialogTitle>About Settle</DialogTitle>

@@ -1,4 +1,5 @@
 import type { DevCardType } from "@/game/types"
+import type { ReactElement } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { DEV_CARD_INFO } from "@/game/dev-cards"
@@ -7,7 +8,7 @@ type DevCardConfirmPopoverProps = {
 	cardType: DevCardType
 	onConfirm: () => void
 	onCancel: () => void
-	children: React.ReactNode
+	children: ReactElement
 }
 
 export function DevCardConfirmPopover({
@@ -25,7 +26,7 @@ export function DevCardConfirmPopover({
 				if (!next) onCancel()
 			}}
 		>
-			<PopoverTrigger asChild>{children}</PopoverTrigger>
+			<PopoverTrigger render={children} />
 			<PopoverContent className="w-64 space-y-3" align="start" side="top">
 				<div>
 					<p className="font-semibold">{name}</p>

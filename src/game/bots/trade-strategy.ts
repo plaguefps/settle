@@ -4,8 +4,9 @@ import { Result } from "better-result"
 import { buildBotView, type BotView } from "@/game/bots/bot-view"
 import { evaluatePosition, scoreAfterSimulatedAction } from "@/game/bots/evaluate-position"
 import { scoreTradeExchange } from "@/game/bots/heuristics"
+import { resourceNeedWeight } from "@/game/bots/heuristics"
+import { isLegalBotAction, simulateBotAction } from "@/game/bots/simulate-action"
 import { isEligibleTradeResponder } from "@/game/rules/trade"
-import { applyAction } from "@/game/state/apply-action"
 import { RESOURCES, type Resource, type ResourceHand, emptyHand } from "@/game/types"
 
 function handFromPartial(partial: Partial<ResourceHand>): ResourceHand {
@@ -42,7 +43,7 @@ export function pickTradeResponse(
 
 	const exchangeScore = scoreTradeExchange(give, receive, view.private.hand)
 	const acceptAction: GameAction = { type: "accept_trade", offerId: offer.id }
-	const sim = applyAction(structuredClone(state), acceptAction, botId)
+	const sim = simulateBotAction(state, acceptAction, botId)
 
 	if (Result.isOk(sim)) {
 		const baseScore = evaluatePosition(view, state)
@@ -89,21 +90,18 @@ export function pickPlayerTradeOffer(state: GameState, botId: string): GameActio
 		offer: { [bestOffer]: 1 } as Record<Resource, number>,
 		request: { [bestRequest]: 1 } as Record<Resource, number>,
 	}
-	if (Result.isError(applyAction(structuredClone(state), action, botId))) return null
+	if (!isLegalBotAction(state, action, botId)) return null
 	return action
 }
 
+/** Pick the resource this bot needs most (private hand only — fair vs hidden opponent hands). */
 export function pickMonopolyResource(view: BotView): Resource {
-	let best: Resource = "lumber"
-	let bestCount = 0
+	let best: Resource = RESOURCES[0]!
+	let bestWeight = -Infinity
 	for (const r of RESOURCES) {
-		let total = 0
-		for (const opp of view.public.playerStates) {
-			if (opp.userId === view.selfId) continue
-			total += opp.resourceCount
-		}
-		if (total > bestCount) {
-			bestCount = total
+		const weight = resourceNeedWeight(r, view.private.hand)
+		if (weight > bestWeight) {
+			bestWeight = weight
 			best = r
 		}
 	}

@@ -15,7 +15,7 @@ import {
 } from "@/errors/game"
 import { minPlayersError, type MinPlayersError, NotHostError, NotReadyError } from "@/errors/lobby"
 import { generateBoard } from "../board/generate"
-import { canAddBot, createBotPlayer } from "../bots/bot-player"
+import { canAddBot, createBotPlayer, isBotPlayer } from "../bots/bot-player"
 import { rollTwoDice } from "../dice"
 import { applyDiceProduction, resourceCountInRecord } from "../rules/bank-production"
 import {
@@ -314,7 +314,7 @@ function handleRemoveBot(
 		)
 	}
 	const target = state.players.find(p => p.userId === targetId)
-	if (!target?.isBot) {
+	if (!target || !isBotPlayer(target)) {
 		return Result.err(
 			invalidActionError({
 				action: "remove_bot",
@@ -349,7 +349,7 @@ function handleStartGame(
 	if (state.players.length < MIN_PLAYERS) {
 		return Result.err(minPlayersError(state.players.length, MIN_PLAYERS))
 	}
-	if (!state.players.every(p => p.isBot || p.ready)) {
+	if (!state.players.every(p => isBotPlayer(p) || p.ready)) {
 		return Result.err(new NotReadyError({ message: "All players must be ready" }))
 	}
 

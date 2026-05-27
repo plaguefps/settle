@@ -1,7 +1,8 @@
 import type { GameState } from "@/game/state/types"
 import { describe, expect, it } from "vitest"
+import type { BotView } from "@/game/bots/bot-view"
 import { scoreTradeExchange } from "@/game/bots/heuristics"
-import { pickTradeResponse } from "@/game/bots/trade-strategy"
+import { pickMonopolyResource, pickTradeResponse } from "@/game/bots/trade-strategy"
 import { roomSettingsSchema } from "@/game/protocol/messages"
 import { createInitialGameState } from "@/game/state/apply-action"
 import { emptyHand } from "@/game/types"
@@ -9,6 +10,18 @@ import { emptyHand } from "@/game/types"
 const settings = roomSettingsSchema.parse({})
 
 describe("trade strategy", () => {
+	it("picks monopoly resource the bot needs most from its own hand", () => {
+		const view = {
+			selfId: "bot:1",
+			private: {
+				hand: { ...emptyHand(), ore: 0, grain: 2, lumber: 1, brick: 1, wool: 1 },
+				devCards: [],
+			},
+			public: { playerStates: [], settings, hostId: "host" },
+		} as unknown as BotView
+		expect(pickMonopolyResource(view)).toBe("ore")
+	})
+
 	it("scores receiving needed resources higher than giving surplus", () => {
 		const hand = { ...emptyHand(), lumber: 4, brick: 0 }
 		const score = scoreTradeExchange({ lumber: 1 }, { brick: 1 }, hand)

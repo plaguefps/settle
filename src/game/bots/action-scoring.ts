@@ -62,6 +62,7 @@ export function scoreActionBonus(
 			return 0
 		}
 		case "build_road":
+		case "place_road_building":
 			return scoreRoadExpansion(state, botId, action.edgeId)
 		case "build_settlement":
 			return (

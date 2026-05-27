@@ -14,6 +14,7 @@ import { RightRail } from "@/components/game-room/right-rail"
 import { SetupPanel } from "@/components/game-room/setup-panel"
 import { TurnPrompt } from "@/components/game-room/turn-prompt"
 import { formatAppError } from "@/errors/game"
+import { isBotPlayer } from "@/game/bots/bot-player"
 import {
 	getPlayersOnHex,
 	listBuildableRoadEdges,
@@ -233,7 +234,7 @@ function RoomPage() {
 
 	const isHost = publicState?.hostId === userId
 	const me = publicState?.players.find(p => p.userId === userId)
-	const allHumansReady = publicState?.players.every(p => p.isBot || p.ready) ?? false
+	const allHumansReady = publicState?.players.every(p => isBotPlayer(p) || p.ready) ?? false
 	const canStart = isHost && allHumansReady && (publicState?.players.length ?? 0) >= 2
 	const canAddBot = isHost && (publicState?.players.length ?? 0) < 4
 

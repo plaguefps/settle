@@ -8,7 +8,6 @@ import {
 	pickRoadBuildingAction,
 	pickYearOfPlentyAction,
 } from "@/game/bots/dev-card-strategy"
-import { isLegalBotAction } from "@/game/bots/simulate-action"
 import { pickPlayerTradeOffer } from "@/game/bots/trade-strategy"
 import { getPlayerPortAccess, validateBankTrade } from "@/game/rules/trade"
 import {
@@ -32,6 +31,10 @@ function listUpgradeableCities(state: GameState, playerId: string): number[] {
 		.map(b => b.intersectionId)
 }
 
+/**
+ * Lists playing-turn candidates using validators and cheap checks only.
+ * Legality for edge cases is confirmed once during scoring via `simulateBotAction`.
+ */
 export function enumeratePlayingTurnActions(state: GameState, botId: string): GameAction[] {
 	const actions: GameAction[] = []
 	const ps = getPlayerState(state, botId)
@@ -42,26 +45,16 @@ export function enumeratePlayingTurnActions(state: GameState, botId: string): Ga
 	if (!state.hasRolled) {
 		for (const card of ps.devCards) {
 			if (card.type === "knight" && card.playable && !card.playedThisTurn) {
-				const a: GameAction = { type: "activate_knight", cardId: card.id }
-				if (isLegalBotAction(state, a, botId)) actions.push(a)
+				actions.push({ type: "activate_knight", cardId: card.id })
 			}
 		}
-		const roll: GameAction = { type: "roll_dice" }
-		if (isLegalBotAction(state, roll, botId)) actions.push(roll)
+		actions.push({ type: "roll_dice" })
 		return actions
 	}
 
 	if (state.pendingRobberMove) {
 		const robber = pickRobberAction(state, botId)
-		if (robber && isLegalBotAction(state, robber, botId)) actions.push(robber)
-		return actions
-	}
-
-	if (state.roadBuildingPending?.userId === botId) {
-		for (const edgeId of listBuildableRoadEdges(state, botId)) {
-			const a: GameAction = { type: "place_road_building", edgeId }
-			if (isLegalBotAction(state, a, botId)) actions.push(a)
-		}
+		if (robber) actions.push(robber)
 		return actions
 	}
 
@@ -69,51 +62,43 @@ export function enumeratePlayingTurnActions(state: GameState, botId: string): Ga
 		for (const card of ps.devCards) {
 			if (!card.playable || card.playedThisTurn) continue
 			if (card.type === "knight") {
-				const a: GameAction = { type: "activate_knight", cardId: card.id }
-				if (isLegalBotAction(state, a, botId)) actions.push(a)
+				actions.push({ type: "activate_knight", cardId: card.id })
 			}
 			if (card.type === "monopoly") {
-				const a = pickMonopolyAction(state, botId, card.id)
-				if (isLegalBotAction(state, a, botId)) actions.push(a)
+				actions.push(pickMonopolyAction(state, botId, card.id))
 			}
 			if (card.type === "year_of_plenty") {
 				const a = pickYearOfPlentyAction(state, botId, card.id)
-				if (a && isLegalBotAction(state, a, botId)) actions.push(a)
+				if (a) actions.push(a)
 			}
 			if (card.type === "road_building") {
 				const a = pickRoadBuildingAction(state, botId, card.id)
-				if (a && isLegalBotAction(state, a, botId)) actions.push(a)
+				if (a) actions.push(a)
 			}
 		}
 	}
 
 	for (const intersectionId of listBuildableSettlementIntersections(state, botId, false)) {
-		const a: GameAction = { type: "build_settlement", intersectionId }
-		if (isLegalBotAction(state, a, botId)) actions.push(a)
+		actions.push({ type: "build_settlement", intersectionId })
 	}
 
 	for (const intersectionId of listUpgradeableCities(state, botId)) {
-		const a: GameAction = { type: "build_city", intersectionId }
-		if (isLegalBotAction(state, a, botId)) actions.push(a)
+		actions.push({ type: "build_city", intersectionId })
 	}
 
 	for (const edgeId of listBuildableRoadEdges(state, botId)) {
-		const a: GameAction = { type: "build_road", edgeId }
-		if (isLegalBotAction(state, a, botId)) actions.push(a)
+		actions.push({ type: "build_road", edgeId })
 	}
 
 	if (hasResources(ps.hand, BUILD_COSTS.devCard) && state.devDeck.length > 0) {
-		const a: GameAction = { type: "buy_dev_card" }
-		if (isLegalBotAction(state, a, botId)) actions.push(a)
+		actions.push({ type: "buy_dev_card" })
 	}
 
-	for (const a of enumerateBankTrades(state, botId)) {
-		if (isLegalBotAction(state, a, botId)) actions.push(a)
-	}
+	actions.push(...enumerateBankTrades(state, botId))
 
 	if (view) {
 		const offer = pickPlayerTradeOffer(state, botId)
-		if (offer && isLegalBotAction(state, offer, botId)) actions.push(offer)
+		if (offer) actions.push(offer)
 	}
 
 	if (canAutoEndTurn(state)) {
@@ -121,6 +106,16 @@ export function enumeratePlayingTurnActions(state: GameState, botId: string): Ga
 	}
 
 	return actions
+}
+
+/** Road-building dev card placements (may be off-turn). Validators only; scored separately. */
+export function enumerateRoadBuildingPlacements(state: GameState, botId: string): GameAction[] {
+	const pending = state.roadBuildingPending
+	if (!pending || pending.userId !== botId) return []
+	return listBuildableRoadEdges(state, botId).map(edgeId => ({
+		type: "place_road_building" as const,
+		edgeId,
+	}))
 }
 
 function enumerateBankTrades(state: GameState, playerId: string): GameAction[] {

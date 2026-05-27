@@ -328,6 +328,10 @@ export class GameRoomDO extends DurableObject<Env> {
 		let turnPlayerId: string | null = null
 
 		for (let step = 0; step < maxSteps; step++) {
+			if (step > 0) {
+				await delayMs()
+			}
+
 			const decision = pickNextBotAction(this.state)
 			if (!decision) break
 
@@ -353,20 +357,8 @@ export class GameRoomDO extends DurableObject<Env> {
 
 			if (stillBotTurn && actionsOnCurrentTurn >= 10) {
 				const current = getCurrentPlayer(this.state)!
-				const endResult = applyAction(this.state, { type: "end_turn" }, current.userId)
-				if (Result.isOk(endResult)) {
-					this.state = this.ensureStateShape(endResult.value)
-					await this.persist()
-					if (this.hasActiveConnections()) {
-						this.broadcastState()
-						this.broadcastPrivateStates()
-					}
-				}
+				await this.commitBotStep({ action: { type: "end_turn" }, playerId: current.userId })
 				break
-			}
-
-			if (pickNextBotAction(this.state) != null) {
-				await delayMs()
 			}
 		}
 

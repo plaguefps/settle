@@ -1,5 +1,5 @@
 import type { GameState, Road } from "@/game/state/types"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "bun:test"
 import { roomSettingsSchema } from "@/game/protocol/messages"
 import { computeRoadLength, createInitialGameState } from "@/game/state/types"
 import { EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "@/game/topology/hexes"

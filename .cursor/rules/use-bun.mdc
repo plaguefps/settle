@@ -28,12 +28,13 @@ Run `package.json` scripts with `bun run` (or `bun` for common script names):
 # ✅ GOOD
 bun run dev
 bun run test
+bun test
 bun run build
 bun run lint
 
 # ❌ AVOID
 npm run dev
-npx vitest
+npm run test
 ```
 
 ## One-off CLIs

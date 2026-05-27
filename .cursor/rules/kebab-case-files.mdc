@@ -33,6 +33,6 @@ Keep required names from generators or routers:
 
 - TanStack Router: `$roomId.tsx`, `__root.tsx`, `$.ts`, `index.ts`
 - Generated output: e.g. `routeTree.gen.ts` (do not hand-rename)
-- Standard config entrypoints: `vite.config.ts`, `drizzle.config.ts`, `vitest.config.ts`
+- Standard config entrypoints: `vite.config.ts`, `drizzle.config.ts`
 
 When renaming existing non-kebab files as part of a task, update imports to match.

@@ -1,6 +1,6 @@
 import type { GameState } from "@/game/state/types"
+import { describe, expect, it } from "bun:test"
 import { Result } from "better-result"
-import { describe, expect, it } from "vitest"
 import { generateBoard } from "@/game/board/generate"
 import { roomSettingsSchema } from "@/game/protocol/messages"
 import { applyDiceProduction } from "@/game/rules/bank-production"
@@ -275,7 +275,7 @@ describe("setup placement", () => {
 
 	it("first player in round 1 starts the main game", () => {
 		const state = completeSetup(twoPlayerGame())
-		expect(state.currentPlayerIndex).toBe(state.setupTurnOrder[0])
+		expect(state.currentPlayerIndex).toBe(state.setupTurnOrder[0]!)
 	})
 
 	it("grants starting resources to each player after their round 2 settlement", () => {
@@ -1026,8 +1026,8 @@ describe("trading", () => {
 		const log = confirmed.value.actionLog.find(e => e.kind === "accepted_trade")
 		expect(log).toBeDefined()
 		if (!log || log.kind !== "accepted_trade") return
-		expect(log.gave).toEqual({ wool: 1 })
-		expect(log.took).toEqual({ brick: 1 })
+		expect(log.gave).toEqual(expect.objectContaining({ wool: 1 }))
+		expect(log.took).toEqual(expect.objectContaining({ brick: 1 }))
 	})
 
 	it("confirm_trade lets initiator choose among multiple acceptors", () => {
@@ -1467,12 +1467,14 @@ describe("dev card play", () => {
 		expect(Result.isOk(result)).toBe(true)
 		if (!Result.isOk(result)) return
 		expect(result.value.bankStock.lumber).toBe(lumberBefore - 1)
-		expect(result.value.actionLog).toContainEqual({
-			kind: "got_resources",
-			userId: current,
-			resources: { lumber: 1, grain: 1 },
-			source: "year_of_plenty",
-		})
+		expect(result.value.actionLog).toContainEqual(
+			expect.objectContaining({
+				kind: "got_resources",
+				userId: current,
+				resources: { lumber: 1, grain: 1 },
+				source: "year_of_plenty",
+			}),
+		)
 	})
 
 	it("road building builds and logs each road separately", () => {

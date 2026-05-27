@@ -1,5 +1,5 @@
+import { describe, expect, it } from "bun:test"
 import { Result } from "better-result"
-import { describe, expect, it } from "vitest"
 import { generateBoard } from "@/game/board/generate"
 import { intersectionsForHex } from "@/game/rules/validators"
 import { applyAction } from "@/game/state/apply-action"

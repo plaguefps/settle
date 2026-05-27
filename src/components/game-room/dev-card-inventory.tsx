@@ -69,8 +69,8 @@ export function DevCardInventory({
 
 				return (
 					<Tooltip key={card.id}>
-						<TooltipTrigger asChild>
-							<span className="inline-flex shrink-0">{wrapped}</span>
+						<TooltipTrigger render={<span className="inline-flex shrink-0" />}>
+							{wrapped}
 						</TooltipTrigger>
 						<TooltipContent className="max-w-xs text-left">
 							<p className="font-medium">{DEV_CARD_INFO[card.type].name}</p>

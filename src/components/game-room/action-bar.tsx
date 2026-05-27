@@ -67,22 +67,24 @@ function ActionButton({
 }) {
 	return (
 		<Tooltip>
-			<TooltipTrigger asChild>
-				<Button
-					type="button"
-					size="icon"
-					variant={active ? "default" : "secondary"}
-					className="relative size-12 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90"
-					onClick={onClick}
-					disabled={disabled}
-				>
-					{children}
-					{count !== undefined && (
-						<span className="absolute -top-1 -right-1 min-w-3.5 rounded bg-white px-1 text-[10px] font-bold text-primary">
-							{count}
-						</span>
-					)}
-				</Button>
+			<TooltipTrigger
+				render={
+					<Button
+						type="button"
+						size="icon"
+						variant={active ? "default" : "secondary"}
+						className="relative size-12 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90"
+						onClick={onClick}
+						disabled={disabled}
+					/>
+				}
+			>
+				{children}
+				{count !== undefined && (
+					<span className="absolute -top-1 -right-1 min-w-3.5 rounded bg-white px-1 text-[10px] font-bold text-primary">
+						{count}
+					</span>
+				)}
 			</TooltipTrigger>
 			<TooltipContent>{label}</TooltipContent>
 		</Tooltip>

@@ -261,10 +261,14 @@ function handleKick(
 			invalidActionError({ action: "kick_player", reason: "Game started", phase: state.phase }),
 		)
 	}
+	const bannedUserIds = state.bannedUserIds.includes(targetId)
+		? state.bannedUserIds
+		: [...state.bannedUserIds, targetId]
 	return Result.ok({
 		...state,
 		players: state.players.filter(p => p.userId !== targetId),
 		disconnectedUserIds: state.disconnectedUserIds.filter(id => id !== targetId),
+		bannedUserIds,
 	})
 }
 

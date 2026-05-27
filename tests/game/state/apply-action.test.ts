@@ -34,6 +34,38 @@ import {
 	PLAYER_PRODUCTION_LIMITS,
 } from "@/game/types"
 
+describe("applyAction lobby kick", () => {
+	const base = createInitialGameState(
+		"room1",
+		"Test Room",
+		"host",
+		"Host",
+		roomSettingsSchema.parse({}),
+	)
+	const withGuest = {
+		...base,
+		players: [
+			...base.players,
+			{ userId: "p2", displayName: "Player 2", isHost: false, ready: false, color: "#3498db" },
+		],
+	}
+
+	it("removes the player and records a lobby ban", () => {
+		const result = applyAction(withGuest, { type: "kick_player", playerId: "p2" }, "host")
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) throw new Error("expected ok")
+		expect(result.value.players.map(p => p.userId)).toEqual(["host"])
+		expect(result.value.bannedUserIds).toContain("p2")
+	})
+
+	it("rejects kick from non-host", () => {
+		const result = applyAction(withGuest, { type: "kick_player", playerId: "host" }, "p2")
+		expect(Result.isError(result)).toBe(true)
+		if (!Result.isError(result)) throw new Error("expected error")
+		expect(result.error._tag).toBe("NotHostError")
+	})
+})
+
 describe("applyAction lobby", () => {
 	const base = createInitialGameState(
 		"room1",

@@ -98,6 +98,8 @@ export type GameState = {
 	actionLog: GameLogEntry[]
 	/** Players in the room whose WebSocket is not connected (seat retained). */
 	disconnectedUserIds: string[]
+	/** Lobby kicks: blocked from rejoining via join RPC until the room is recreated. */
+	bannedUserIds: string[]
 	/** Unix ms when the active player must roll; cleared after roll. */
 	turnRollDeadlineMs: number | null
 	/** Unix ms when the active turn auto-ends; set when dice are rolled. */
@@ -160,6 +162,7 @@ export function createInitialGameState(
 		seed: Date.now(),
 		actionLog: [],
 		disconnectedUserIds: [],
+		bannedUserIds: [],
 		turnRollDeadlineMs: null,
 		turnActionDeadlineMs: null,
 		turnDiscardDeadlineMs: null,

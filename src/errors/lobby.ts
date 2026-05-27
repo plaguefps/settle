@@ -12,6 +12,11 @@ export class RoomNotJoinableError extends TaggedError("RoomNotJoinableError")<{
 	message: string
 }>() {}
 
+export class PlayerBannedFromRoomError extends TaggedError("PlayerBannedFromRoomError")<{
+	roomId: string
+	message: string
+}>() {}
+
 export class NotHostError extends TaggedError("NotHostError")<{
 	message: string
 }>() {}
@@ -67,9 +72,17 @@ export function roomNotJoinableError(roomId: string, phase: string): RoomNotJoin
 	})
 }
 
+export function playerBannedFromRoomError(roomId: string): PlayerBannedFromRoomError {
+	return new PlayerBannedFromRoomError({
+		roomId,
+		message: "You were removed from this room and cannot rejoin",
+	})
+}
+
 export type LobbyError =
 	| RoomFullError
 	| RoomNotJoinableError
+	| PlayerBannedFromRoomError
 	| NotHostError
 	| NotReadyError
 	| InvalidSettingsError

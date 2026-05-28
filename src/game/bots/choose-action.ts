@@ -7,7 +7,7 @@ import {
 	planRoadBuildingPlacement,
 } from "@/game/bots/plan-playing-turn"
 import { chooseSetupAction } from "@/game/bots/setup-strategy"
-import { pickTradeResponse } from "@/game/bots/trade-strategy"
+import { pickTradeConfirmation, pickTradeResponse } from "@/game/bots/trade-strategy"
 import { isEligibleTradeResponder } from "@/game/rules/trade"
 import { getCurrentSetupPlayerUserId } from "@/game/state/setup-actions"
 import { getCurrentPlayer } from "@/game/state/types"
@@ -30,6 +30,15 @@ function pickPendingRoadBuilding(state: GameState): BotDecision | null {
 	for (const ps of state.playerStates) {
 		if (!isBotUserId(ps.userId)) continue
 		const action = planRoadBuildingPlacement(state, ps.userId)
+		if (action) return { action, playerId: ps.userId }
+	}
+	return null
+}
+
+function pickTradeConfirmations(state: GameState): BotDecision | null {
+	for (const ps of state.playerStates) {
+		if (!isBotUserId(ps.userId)) continue
+		const action = pickTradeConfirmation(state, ps.userId)
 		if (action) return { action, playerId: ps.userId }
 	}
 	return null
@@ -71,6 +80,7 @@ export function pickNextBotAction(state: GameState): BotDecision | null {
 	return (
 		pickPendingDiscard(state) ??
 		pickPendingRoadBuilding(state) ??
+		pickTradeConfirmations(state) ??
 		pickTradeResponses(state) ??
 		pickSetupTurn(state) ??
 		pickPlayingTurn(state)

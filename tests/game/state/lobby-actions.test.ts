@@ -1,10 +1,7 @@
 import { describe, expect, it } from "bun:test"
 import { Result } from "better-result"
 import { roomSettingsSchema } from "@/game/protocol/messages"
-import {
-	handleKick,
-	isLobbyBanned,
-} from "@/game/state/lobby-actions"
+import { handleKick, isLobbyBanned } from "@/game/state/lobby-actions"
 import { createInitialGameState } from "@/game/state/types"
 
 function lobbyWithGuest() {

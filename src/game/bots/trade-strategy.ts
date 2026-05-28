@@ -6,7 +6,8 @@ import { evaluatePosition, scoreAfterSimulatedAction } from "@/game/bots/evaluat
 import { scoreTradeExchange } from "@/game/bots/heuristics"
 import { resourceNeedWeight } from "@/game/bots/heuristics"
 import { simulateBotAction } from "@/game/bots/simulate-action"
-import { isEligibleTradeResponder } from "@/game/rules/trade"
+import { canConfirmTrade, isEligibleTradeResponder } from "@/game/rules/trade"
+import { tradeOfferAcceptedIds } from "@/game/rules/trade-offer"
 import { RESOURCES, type Resource, type ResourceHand, emptyHand } from "@/game/types"
 
 function handFromPartial(partial: Partial<ResourceHand>): ResourceHand {
@@ -58,6 +59,46 @@ export function pickTradeResponse(
 	}
 
 	return { type: "reject_trade", offerId: offer.id }
+}
+
+/** Finalize a trade after acceptors are recorded (open offers and counters). */
+export function pickTradeConfirmation(state: GameState, botId: string): GameAction | null {
+	if (state.phase !== "playing") return null
+
+	for (const offer of state.activeTradeOffers) {
+		if (!canConfirmTrade(offer, botId)) continue
+
+		const acceptors = tradeOfferAcceptedIds(offer)
+		if (acceptors.length === 0) continue
+
+		const view = buildBotView(state, botId)
+		if (!view) continue
+
+		const baseScore = evaluatePosition(view, state)
+		let best: GameAction | null = null
+		let bestScore = -Infinity
+
+		for (const withPlayerId of acceptors) {
+			const action: GameAction = {
+				type: "confirm_trade",
+				offerId: offer.id,
+				withPlayerId,
+			}
+			const sim = simulateBotAction(state, action, botId)
+			if (Result.isError(sim)) continue
+			const score = scoreAfterSimulatedAction(view, sim.value, botId)
+			if (score > bestScore) {
+				bestScore = score
+				best = action
+			}
+		}
+
+		if (best && bestScore >= baseScore - 1) {
+			return best
+		}
+	}
+
+	return null
 }
 
 const MIN_PLAYER_TRADE_EXCHANGE_SCORE = 1

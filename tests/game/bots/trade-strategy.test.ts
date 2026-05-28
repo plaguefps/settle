@@ -2,7 +2,11 @@ import type { BotView } from "@/game/bots/bot-view"
 import type { GameState } from "@/game/state/types"
 import { describe, expect, it } from "bun:test"
 import { scoreTradeExchange } from "@/game/bots/heuristics"
-import { pickMonopolyResource, pickTradeResponse } from "@/game/bots/trade-strategy"
+import {
+	pickMonopolyResource,
+	pickTradeConfirmation,
+	pickTradeResponse,
+} from "@/game/bots/trade-strategy"
 import { roomSettingsSchema } from "@/game/protocol/messages"
 import { createInitialGameState } from "@/game/state/types"
 import { emptyHand } from "@/game/types"
@@ -88,5 +92,71 @@ describe("trade strategy", () => {
 
 		const response = pickTradeResponse(state, "bot:1", state.activeTradeOffers[0]!)
 		expect(response?.type).toBe("accept_trade")
+	})
+
+	it("confirms an open offer after a human accepts", () => {
+		const state: GameState = {
+			...createInitialGameState("r1", "Room", "bot:1", "Bot 1", settings),
+			phase: "playing",
+			playerStates: [
+				{
+					userId: "bot:1",
+					displayName: "Bot 1",
+					color: "#3498db",
+					hand: { ...emptyHand(), lumber: 2, brick: 0, wool: 1, grain: 1, ore: 1 },
+					devCards: [],
+					knightsPlayed: 0,
+					freeRoads: 0,
+					victoryPointCards: 0,
+					productionStock: { roads: 15, settlements: 5, cities: 4 },
+				},
+				{
+					userId: "human",
+					displayName: "Human",
+					color: "#e74c3c",
+					hand: { ...emptyHand(), lumber: 0, brick: 2, wool: 1, grain: 1, ore: 1 },
+					devCards: [],
+					knightsPlayed: 0,
+					freeRoads: 0,
+					victoryPointCards: 0,
+					productionStock: { roads: 15, settlements: 5, cities: 4 },
+				},
+			],
+			players: [
+				{
+					userId: "bot:1",
+					displayName: "Bot 1",
+					isHost: true,
+					ready: true,
+					color: "#3498db",
+					isBot: true,
+				},
+				{ userId: "human", displayName: "Human", isHost: false, ready: true, color: "#e74c3c" },
+			],
+			currentPlayerIndex: 0,
+			hasRolled: true,
+			activeTradeOffers: [
+				{
+					id: "offer-1",
+					fromId: "bot:1",
+					toId: null,
+					offer: { lumber: 1 },
+					request: { brick: 1 },
+					offerAny: false,
+					requestAny: false,
+					acceptorGiveByPlayerId: { human: { brick: 1 } },
+					createdAt: Date.now(),
+					expiresAt: Date.now() + 10_000,
+					declinedBy: [],
+				},
+			],
+		}
+
+		const confirm = pickTradeConfirmation(state, "bot:1")
+		expect(confirm).toEqual({
+			type: "confirm_trade",
+			offerId: "offer-1",
+			withPlayerId: "human",
+		})
 	})
 })

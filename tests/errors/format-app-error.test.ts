@@ -8,6 +8,7 @@ import {
 } from "@/errors/game"
 import {
 	minPlayersError,
+	playerBannedFromRoomError,
 	roomFullError,
 	roomNotFoundError,
 	roomNotJoinableError,
@@ -76,5 +77,11 @@ describe("lobby error factories", () => {
 	it("sets min players message from counts", () => {
 		const error = minPlayersError(1, 2)
 		expect(error.message).toBe("Need at least 2 players to start (currently 1)")
+	})
+
+	it("sets banned-player message for kicked users rejoining", () => {
+		const error = playerBannedFromRoomError("room-3")
+		expect(error.message).toBe("You were removed from this room and cannot rejoin")
+		expect(formatAppError(error)).toBe(error.message)
 	})
 })

@@ -29,6 +29,13 @@ describe("parseGameAction", () => {
 		expect(result.value).toEqual({ type: "build_road", edgeId: 12 })
 	})
 
+	it("parses kick_player with target id in lobby", () => {
+		const result = parseGameAction("kick_player", { playerId: "p2" }, "lobby")
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) return
+		expect(result.value).toEqual({ type: "kick_player", playerId: "p2" })
+	})
+
 	it("returns InvalidActionError for malformed payloads", () => {
 		const result = parseGameAction("build_road", { edgeId: "not-a-number" }, "playing")
 		expect(Result.isError(result)).toBe(true)

@@ -9,7 +9,7 @@ import {
 	enumerateYearOfPlentyActions,
 } from "@/game/bots/dev-card-strategy"
 import { enumeratePlayerTradeOffers } from "@/game/bots/trade-strategy"
-import { getPlayerPortAccess, validateBankTrade } from "@/game/rules/trade"
+import { getPlayerPortAccess, hasOutgoingTradeOffer, validateBankTrade } from "@/game/rules/trade"
 import {
 	listBuildableRoadEdges,
 	listBuildableSettlementIntersections,
@@ -101,7 +101,7 @@ export function enumeratePlayingTurnActions(state: GameState, botId: string): Ga
 		actions.push(...enumeratePlayerTradeOffers(state, botId))
 	}
 
-	if (canAutoEndTurn(state)) {
+	if (canAutoEndTurn(state) && !hasOutgoingTradeOffer(state, botId)) {
 		actions.push({ type: "end_turn" })
 	}
 

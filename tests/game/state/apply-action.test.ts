@@ -1035,6 +1035,7 @@ describe("trading", () => {
 		expect(Result.isOk(accepted)).toBe(true)
 		if (!Result.isOk(accepted)) return
 		state = accepted.value
+		expect(state.activeTradeOffers[0]?.acceptedPlayerIds).toEqual([other])
 		expect(Object.keys(state.activeTradeOffers[0]?.acceptorGiveByPlayerId ?? {})).toEqual([other])
 		expect(state.activeTradeOffers[0]?.acceptorGiveByPlayerId[other]).toMatchObject({
 			brick: 1,
@@ -1107,6 +1108,7 @@ describe("trading", () => {
 		const acceptB = applyAction(state, { type: "accept_trade", offerId }, otherB)
 		if (!Result.isOk(acceptB)) throw acceptB.error
 		state = acceptB.value
+		expect(state.activeTradeOffers[0]?.acceptedPlayerIds).toEqual([otherA, otherB])
 		expect(Object.keys(state.activeTradeOffers[0]?.acceptorGiveByPlayerId ?? {})).toHaveLength(2)
 
 		const confirmed = applyAction(

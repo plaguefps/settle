@@ -171,6 +171,11 @@ export function removeFullyDeclinedOffers(state: GameState): GameState {
 	}
 }
 
+/** True when `playerId` has an active trade offer they created (awaiting responses or confirm). */
+export function hasOutgoingTradeOffer(state: GameState, playerId: string): boolean {
+	return state.activeTradeOffers.some(o => o.fromId === playerId)
+}
+
 export function removeOffersForPlayer(state: GameState, playerId: string): GameState {
 	const removedIds = new Set(
 		state.activeTradeOffers.filter(o => o.fromId === playerId).map(o => o.id),

@@ -31,6 +31,7 @@ import {
 	parseMessage,
 	roomSettingsSchema,
 } from "@/game/protocol/messages"
+import { hasOutgoingTradeOffer } from "@/game/rules/trade"
 import {
 	initialBankStock,
 	processExpiredTradeOffers,
@@ -367,7 +368,9 @@ export class GameRoomDO extends DurableObject<Env> {
 
 			if (stillBotTurn && actionsOnCurrentTurn >= 10) {
 				const current = getCurrentPlayer(this.state)!
-				await this.commitBotStep({ action: { type: "end_turn" }, playerId: current.userId })
+				if (!hasOutgoingTradeOffer(this.state, current.userId)) {
+					await this.commitBotStep({ action: { type: "end_turn" }, playerId: current.userId })
+				}
 				break
 			}
 		}
@@ -426,6 +429,7 @@ export class GameRoomDO extends DurableObject<Env> {
 				expiresAt: o.expiresAt ?? Date.now() + TRADE_OFFER_TIMEOUT_MS,
 				declinedBy: o.declinedBy ?? [],
 				acceptorGiveByPlayerId: o.acceptorGiveByPlayerId ?? {},
+				acceptedPlayerIds: o.acceptedPlayerIds ?? Object.keys(o.acceptorGiveByPlayerId ?? {}),
 			})),
 		}
 	}

@@ -3,11 +3,15 @@ import type { GameState, TradeOffer } from "@/game/state/types"
 import { Result } from "better-result"
 import { buildBotView, type BotView } from "@/game/bots/bot-view"
 import { evaluatePosition, scoreAfterSimulatedAction } from "@/game/bots/evaluate-position"
-import { scoreTradeExchange } from "@/game/bots/heuristics"
-import { resourceNeedWeight } from "@/game/bots/heuristics"
+import {
+	botShouldSeekResource,
+	resourceNeedWeight,
+	scoreTradeExchange,
+} from "@/game/bots/heuristics"
 import { simulateBotAction } from "@/game/bots/simulate-action"
 import { canConfirmTrade, isEligibleTradeResponder } from "@/game/rules/trade"
-import { tradeOfferAcceptedIds } from "@/game/rules/trade-offer"
+import { tradeOfferFirstAcceptor } from "@/game/rules/trade-offer"
+import { toResourceRecord } from "@/game/state/game-log"
 import { RESOURCES, type Resource, type ResourceHand, emptyHand } from "@/game/types"
 
 function handFromPartial(partial: Partial<ResourceHand>): ResourceHand {
@@ -68,33 +72,16 @@ export function pickTradeConfirmation(state: GameState, botId: string): GameActi
 	for (const offer of state.activeTradeOffers) {
 		if (!canConfirmTrade(offer, botId)) continue
 
-		const acceptors = tradeOfferAcceptedIds(offer)
-		if (acceptors.length === 0) continue
-
-		const view = buildBotView(state, botId)
-		if (!view) continue
-
-		const baseScore = evaluatePosition(view, state)
-		let best: GameAction | null = null
-		let bestScore = -Infinity
-
-		for (const withPlayerId of acceptors) {
-			const action: GameAction = {
-				type: "confirm_trade",
-				offerId: offer.id,
-				withPlayerId,
-			}
-			const sim = simulateBotAction(state, action, botId)
-			if (Result.isError(sim)) continue
-			const score = scoreAfterSimulatedAction(view, sim.value, botId)
-			if (score > bestScore) {
-				bestScore = score
-				best = action
-			}
+		const withPlayerId = tradeOfferFirstAcceptor(offer)
+		if (!withPlayerId) continue
+		const action: GameAction = {
+			type: "confirm_trade",
+			offerId: offer.id,
+			withPlayerId,
 		}
-
-		if (best && bestScore >= baseScore - 1) {
-			return best
+		const sim = simulateBotAction(state, action, botId)
+		if (Result.isOk(sim)) {
+			return action
 		}
 	}
 
@@ -103,25 +90,80 @@ export function pickTradeConfirmation(state: GameState, botId: string): GameActi
 
 const MIN_PLAYER_TRADE_EXCHANGE_SCORE = 1
 
+function stableResourceBundleKey(bundle: Record<Resource, number>): string {
+	return RESOURCES.filter(r => (bundle[r] ?? 0) > 0)
+		.map(r => `${r}=${bundle[r]}`)
+		.join(",")
+}
+
+/** Canonical key for offer/request sides (used to dedupe per-turn bot offers). */
+export function playerTradeTermsKey(
+	offer: Partial<ResourceHand>,
+	request: Partial<ResourceHand>,
+	offerAny = false,
+	requestAny = false,
+): string {
+	return [
+		offerAny ? "1" : "0",
+		requestAny ? "1" : "0",
+		stableResourceBundleKey(toResourceRecord(offer)),
+		stableResourceBundleKey(toResourceRecord(request)),
+	].join("|")
+}
+
+/** Trade terms this bot already offered since the latest turn separator. */
+export function botPlayerTradeTermsOfferedThisTurn(state: GameState, botId: string): Set<string> {
+	const keys = new Set<string>()
+	for (let i = state.actionLog.length - 1; i >= 0; i--) {
+		const entry = state.actionLog[i]!
+		if (entry.kind === "turn_separator") break
+		if (entry.kind === "offered_trade" && entry.userId === botId) {
+			keys.add(playerTradeTermsKey(entry.offer, entry.request, entry.offerAny, entry.requestAny))
+		}
+	}
+	return keys
+}
+
+/** True when some other seated player holds at least `count` of the resource. */
+export function someOtherPlayerHasResource(
+	state: GameState,
+	botId: string,
+	resource: Resource,
+	count = 1,
+): boolean {
+	for (const ps of state.playerStates) {
+		if (ps.userId === botId) continue
+		if ((ps.hand[resource] ?? 0) >= count) return true
+	}
+	return false
+}
+
 /** Cheap need-based filter only; each survivor is scored once in planning. */
 export function enumeratePlayerTradeOffers(state: GameState, botId: string): GameAction[] {
 	const view = buildBotView(state, botId)
 	if (!view) return []
 	if (state.activeTradeOffers.some(o => o.fromId === botId)) return []
+	if (!state.playerStates.some(ps => ps.userId !== botId)) return []
 
 	const hand = view.private.hand
 	const offers: GameAction[] = []
+	const alreadyOffered = botPlayerTradeTermsOfferedThisTurn(state, botId)
 
 	for (const offerRes of RESOURCES) {
 		if (hand[offerRes] < 2) continue
 		for (const requestRes of RESOURCES) {
 			if (hand[requestRes] > 0) continue
-			const exchangeScore = scoreTradeExchange({ [offerRes]: 1 }, { [requestRes]: 1 }, hand)
+			if (!someOtherPlayerHasResource(state, botId, requestRes, 1)) continue
+			if (!botShouldSeekResource(state, botId, requestRes, hand)) continue
+			const terms = { [offerRes]: 1 } as Partial<ResourceHand>
+			const request = { [requestRes]: 1 } as Partial<ResourceHand>
+			if (alreadyOffered.has(playerTradeTermsKey(terms, request))) continue
+			const exchangeScore = scoreTradeExchange(terms, request, hand)
 			if (exchangeScore <= MIN_PLAYER_TRADE_EXCHANGE_SCORE) continue
 			offers.push({
 				type: "offer_trade",
-				offer: { [offerRes]: 1 } as Record<Resource, number>,
-				request: { [requestRes]: 1 } as Record<Resource, number>,
+				offer: terms as Record<Resource, number>,
+				request: request as Record<Resource, number>,
 			})
 		}
 	}

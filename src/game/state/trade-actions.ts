@@ -68,6 +68,11 @@ function validatePlayerTradeSides(
 	return null
 }
 
+/**
+ * Sums per-resource counts from two partial hands into one partial hand.
+ * Used when both `offerAny` and `requestAny` are set: the acceptor pays their
+ * chosen give plus the offerer's chosen take at confirm time.
+ */
 function mergeResourceHands(
 	a: Partial<ResourceHand>,
 	b: Partial<ResourceHand>,

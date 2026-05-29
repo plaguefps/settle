@@ -78,6 +78,19 @@ function OutgoingTradeOfferCard({
 	const [confirmTakeFor, setConfirmTakeFor] = useState<string | null>(null)
 	const [confirmTake, setConfirmTake] = useState<ResourceHand>(() => emptyHand())
 
+	function handleConfirmTrade(acceptorId: string) {
+		if (offer.requestAny) {
+			setConfirmTakeFor(acceptorId)
+			setConfirmTake(emptyHand())
+			return
+		}
+		sendAction({
+			type: "confirm_trade",
+			offerId: offer.id,
+			withPlayerId: acceptorId,
+		})
+	}
+
 	return (
 		<div
 			className={cn(
@@ -194,18 +207,7 @@ function OutgoingTradeOfferCard({
 								key={acceptorId}
 								type="button"
 								size="sm"
-								onClick={() => {
-									if (offer.requestAny) {
-										setConfirmTakeFor(acceptorId)
-										setConfirmTake(emptyHand())
-										return
-									}
-									sendAction({
-										type: "confirm_trade",
-										offerId: offer.id,
-										withPlayerId: acceptorId,
-									})
-								}}
+								onClick={() => handleConfirmTrade(acceptorId)}
 							>
 								Confirm with {name}
 							</Button>

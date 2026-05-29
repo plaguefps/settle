@@ -3,7 +3,7 @@ import type { BoardViewState } from "@/components/board/board-view-state"
 import type { PlacementPopController } from "@/components/board/placement-pop-controller"
 import type { BoardSnapshot, GamePublicState } from "@/game/protocol/messages"
 import type { RefObject } from "react"
-import { useCallback, useEffect, useRef } from "react"
+import { useCallback, useEffect, useMemo, useRef } from "react"
 import {
 	BOARD_CANVAS_HEIGHT,
 	BOARD_CANVAS_WIDTH,
@@ -58,6 +58,18 @@ export function useBoardRenderer({
 	const staticCacheRef = useRef<BoardStaticCache | null>(null)
 	const drawOffset = getBoardDrawOffset()
 
+	const contentKey = useMemo(
+		() =>
+			boardStaticContentKey({
+				board,
+				gameState,
+				highlightIntersections,
+				highlightEdges,
+				assetsReady,
+			}),
+		[board, gameState, highlightIntersections, highlightEdges, assetsReady],
+	)
+
 	const drawFrame = useCallback(
 		(pulsePhase: number, now: number) => {
 			const canvas = canvasRef.current
@@ -91,13 +103,6 @@ export function useBoardRenderer({
 			const animKeys = placementPop.getAnimatingKeys()
 			const placementScales = placementPop.getPlacementScales()
 
-			const contentKey = boardStaticContentKey({
-				board,
-				gameState,
-				highlightIntersections,
-				highlightEdges,
-				assetsReady,
-			})
 			const excludeAnimKeys = animatingKeysSignature(animKeys)
 
 			staticCacheRef.current = rebuildBoardStaticCache(
@@ -157,7 +162,7 @@ export function useBoardRenderer({
 			drawOffset.offsetX,
 			drawOffset.offsetY,
 			buildAssets,
-			assetsReady,
+			contentKey,
 			canvasRef,
 			viewRef,
 			placementPop,
@@ -189,6 +194,4 @@ export function useBoardRenderer({
 
 		return () => cancelAnimationFrame(frameId)
 	}, [drawFrame, selectableHexes, selectableEdges, view, placementPop])
-
-	return { drawOffset }
 }

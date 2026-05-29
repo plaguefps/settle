@@ -7,22 +7,14 @@ import {
 	CITY_ICON_SIZE,
 	SETTLEMENT_ICON_SIZE,
 } from "@/components/board/board-layout"
+import {
+	matchesPlacementFilter,
+	type PlacementKeyFilter,
+} from "@/components/board/placement-filter"
 import { buildingPlacementKey } from "@/components/board/placement-keys"
 import { playerColor } from "@/components/board/player-colors"
 
 export type PlacementScale = Map<string, number>
-
-type PlacementKeyFilter = {
-	skipPlacementKeys?: ReadonlySet<string>
-	onlyPlacementKeys?: ReadonlySet<string>
-}
-
-function matchesPlacementFilter(key: string, filter: PlacementKeyFilter | undefined): boolean {
-	if (!filter) return true
-	if (filter.onlyPlacementKeys) return filter.onlyPlacementKeys.has(key)
-	if (filter.skipPlacementKeys?.has(key)) return false
-	return true
-}
 
 export function drawBuildingsLayer(
 	ctx: CanvasRenderingContext2D,

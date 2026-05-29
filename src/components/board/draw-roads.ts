@@ -1,19 +1,11 @@
 import type { GamePublicState } from "@/game/protocol/messages"
 import { drawRoadSegment } from "@/components/board/draw-road"
+import {
+	matchesPlacementFilter,
+	type PlacementKeyFilter,
+} from "@/components/board/placement-filter"
 import { roadPlacementKey } from "@/components/board/placement-keys"
 import { playerColor } from "@/components/board/player-colors"
-
-type PlacementKeyFilter = {
-	skipPlacementKeys?: ReadonlySet<string>
-	onlyPlacementKeys?: ReadonlySet<string>
-}
-
-function matchesPlacementFilter(key: string, filter: PlacementKeyFilter | undefined): boolean {
-	if (!filter) return true
-	if (filter.onlyPlacementKeys) return filter.onlyPlacementKeys.has(key)
-	if (filter.skipPlacementKeys?.has(key)) return false
-	return true
-}
 
 export function drawRoadsLayer(
 	ctx: CanvasRenderingContext2D,

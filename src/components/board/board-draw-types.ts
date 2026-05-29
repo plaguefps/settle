@@ -1,5 +1,5 @@
 import type { BoardSnapshot, GamePublicState } from "@/game/protocol/messages"
-import type { Terrain } from "@/game/types"
+import type { Resource, Terrain } from "@/game/types"
 
 export type BoardRenderParams = {
 	hexSize: number
@@ -18,6 +18,7 @@ export type BoardPieceImages = {
 
 export type BoardRenderAssets = {
 	terrainImages: Map<Terrain, HTMLImageElement>
+	resourceImages: Map<Resource, HTMLImageElement>
 	robberImage: HTMLImageElement | null
 	numberTokenImage: HTMLImageElement | null
 	pieceImages: Map<string, BoardPieceImages>

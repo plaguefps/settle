@@ -44,7 +44,7 @@ export function drawBoardStaticLayers(
 		}
 	}
 
-	drawPortLayer(ctx, board.ports, positions, offsetX, offsetY, hexSize)
+	drawPortLayer(ctx, board.ports, positions, offsetX, offsetY, hexSize, assets.resourceImages)
 
 	if (gameState) {
 		for (const road of gameState.roads) {

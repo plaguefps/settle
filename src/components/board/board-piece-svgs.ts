@@ -9,32 +9,42 @@ function darken(hex: string, amount: number): string {
 }
 
 export function settlementPieceSvg(color: string): string {
-	const shadow = darken(color, 40)
-	const highlight = color
+	const wall = darken(color, 25)
+	const roofDark = "#7a4a28"
+	const roofLight = "#a06432"
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-  <ellipse cx="32" cy="56" rx="16" ry="5" fill="rgba(0,0,0,0.22)"/>
-  <path d="M18 50 L18 30 L32 16 L46 30 L46 50 Z" fill="${shadow}" stroke="#2a1810" stroke-width="1.2"/>
-  <path d="M18 50 L18 30 L32 16 L32 50 Z" fill="${highlight}" opacity="0.92"/>
-  <path d="M32 16 L46 30 L46 50 L32 50 Z" fill="${color}" stroke="#2a1810" stroke-width="1.2"/>
-  <path d="M24 18 L32 12 L40 18 L32 22 Z" fill="#f5e6c8" stroke="#8b7355" stroke-width="0.8"/>
-  <rect x="28" y="38" width="8" height="12" rx="1" fill="#3d2817" opacity="0.85"/>
-  <rect x="29" y="39" width="3" height="5" fill="#87ceeb" opacity="0.5"/>
+  <ellipse cx="32" cy="56" rx="14" ry="4.5" fill="rgba(0,0,0,0.22)"/>
+  <path d="M14 48 L14 34 L32 20 L50 34 L50 48 Z" fill="${wall}" stroke="#2a1810" stroke-width="1.2"/>
+  <path d="M14 34 L32 20 L32 48 L14 48 Z" fill="${color}" stroke="#2a1810" stroke-width="1"/>
+  <path d="M32 20 L50 34 L32 48 Z" fill="${wall}" opacity="0.95"/>
+  <path d="M16 34 L32 18 L48 34 L32 30 Z" fill="${roofDark}" stroke="#4a3018" stroke-width="0.8"/>
+  <path d="M32 18 L48 34 L32 30 Z" fill="${roofLight}"/>
+  <rect x="36" y="22" width="5" height="9" fill="#5c4030" stroke="#3d2817" stroke-width="0.6"/>
+  <rect x="27" y="38" width="10" height="10" rx="0.5" fill="#3d2817"/>
+  <rect x="29" y="40" width="3" height="4" fill="#87ceeb" opacity="0.55"/>
+  <rect x="20" y="40" width="5" height="5" rx="0.5" fill="#87ceeb" opacity="0.45"/>
 </svg>`
 }
 
 export function cityPieceSvg(color: string): string {
-	const shadow = darken(color, 40)
+	const wall = darken(color, 25)
+	const roofDark = "#7a4a28"
+	const roofLight = "#a06432"
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="72" height="64" viewBox="0 0 72 64">
-  <ellipse cx="36" cy="58" rx="20" ry="6" fill="rgba(0,0,0,0.24)"/>
-  <path d="M8 52 L8 34 L20 22 L28 34 L28 52 Z" fill="${shadow}" stroke="#2a1810" stroke-width="1.2"/>
-  <path d="M8 52 L8 34 L20 22 L20 52 Z" fill="${color}" opacity="0.9"/>
-  <path d="M28 52 L28 34 L36 18 L44 34 L44 52 Z" fill="${color}" stroke="#2a1810" stroke-width="1.2"/>
-  <path d="M36 18 L52 30 L52 52 L44 52 L44 34 L36 34 Z" fill="${shadow}" stroke="#2a1810" stroke-width="1.2"/>
-  <path d="M44 52 L44 34 L52 26 L64 36 L64 52 Z" fill="${color}" stroke="#2a1810" stroke-width="1.2"/>
-  <path d="M14 24 L20 18 L26 24 L20 28 Z" fill="#f5e6c8" stroke="#8b7355" stroke-width="0.7"/>
-  <path d="M38 14 L44 8 L50 14 L44 18 Z" fill="#f5e6c8" stroke="#8b7355" stroke-width="0.7"/>
-  <rect x="16" y="40" width="5" height="10" rx="0.8" fill="#3d2817" opacity="0.8"/>
-  <rect x="46" y="40" width="5" height="10" rx="0.8" fill="#3d2817" opacity="0.8"/>
+  <ellipse cx="36" cy="58" rx="18" ry="5" fill="rgba(0,0,0,0.24)"/>
+  <path d="M6 50 L6 36 L18 26 L30 36 L30 50 Z" fill="${wall}" stroke="#2a1810" stroke-width="1.2"/>
+  <path d="M6 36 L18 26 L18 50 L6 50 Z" fill="${color}"/>
+  <path d="M26 50 L26 34 L36 20 L46 34 L46 50 Z" fill="${color}" stroke="#2a1810" stroke-width="1.2"/>
+  <path d="M46 50 L46 32 L58 24 L66 32 L66 50 Z" fill="${wall}" stroke="#2a1810" stroke-width="1.2"/>
+  <path d="M46 32 L58 24 L58 50 L46 50 Z" fill="${color}" opacity="0.92"/>
+  <path d="M8 36 L18 24 L28 36 L18 32 Z" fill="${roofDark}" stroke="#4a3018" stroke-width="0.7"/>
+  <path d="M28 34 L36 18 L44 34 L36 30 Z" fill="${roofDark}"/>
+  <path d="M36 18 L44 34 L36 30 Z" fill="${roofLight}"/>
+  <path d="M48 32 L58 22 L66 32 L58 28 Z" fill="${roofLight}" stroke="#4a3018" stroke-width="0.7"/>
+  <rect x="52" y="26" width="4" height="8" fill="#5c4030"/>
+  <rect x="30" y="40" width="8" height="10" fill="#3d2817"/>
+  <rect x="14" y="40" width="5" height="6" fill="#3d2817" opacity="0.8"/>
+  <rect x="54" y="40" width="5" height="6" fill="#3d2817" opacity="0.8"/>
 </svg>`
 }
 

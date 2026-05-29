@@ -1,6 +1,6 @@
 import type { BoardPieceImages, BoardRenderAssets } from "@/components/board/board-draw-types"
 import type { BoardSnapshot, GamePublicState } from "@/game/protocol/messages"
-import type { Terrain } from "@/game/types"
+import type { Resource, Terrain } from "@/game/types"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { drawBoardPulses, drawBoardStatic } from "@/components/board/board-draw"
 import {
@@ -27,6 +27,7 @@ import { intersectionPositions } from "@/game/topology/hexes"
 import {
 	BOARD_NUMBER_TOKEN_URL,
 	BOARD_ROBBER_URL,
+	RESOURCE_IMAGE_URL,
 	TERRAIN_IMAGE_URL,
 } from "@/lib/game-image-assets"
 import { loadImage } from "@/lib/load-image"
@@ -85,6 +86,7 @@ export function BoardCanvas({
 	const canvasRef = useRef<HTMLCanvasElement>(null)
 	const dpr = useCanvasDpi(canvasRef)
 	const terrainImagesRef = useRef<Map<Terrain, HTMLImageElement>>(new Map())
+	const resourceImagesRef = useRef<Map<Resource, HTMLImageElement>>(new Map())
 	const robberImageRef = useRef<HTMLImageElement | null>(null)
 	const numberTokenImageRef = useRef<HTMLImageElement | null>(null)
 	const pieceImagesRef = useRef<Map<string, BoardPieceImages>>(new Map())
@@ -96,11 +98,16 @@ export function BoardCanvas({
 	useEffect(() => {
 		let cancelled = false
 		const terrainsWithImages = Object.keys(TERRAIN_IMAGE_URL) as Terrain[]
+		const resourcesWithImages = Object.keys(RESOURCE_IMAGE_URL) as Resource[]
 
 		void Promise.all([
 			...terrainsWithImages.map(async t => {
 				const img = await loadImage(TERRAIN_IMAGE_URL[t])
 				if (!cancelled) terrainImagesRef.current.set(t, img)
+			}),
+			...resourcesWithImages.map(async r => {
+				const img = await loadImage(RESOURCE_IMAGE_URL[r])
+				if (!cancelled) resourceImagesRef.current.set(r, img)
 			}),
 			loadImage(BOARD_ROBBER_URL).then(img => {
 				if (!cancelled) robberImageRef.current = img
@@ -173,6 +180,7 @@ export function BoardCanvas({
 		if (!highlightRoadRef.current) return null
 		return {
 			terrainImages: terrainImagesRef.current,
+			resourceImages: resourceImagesRef.current,
 			robberImage: robberImageRef.current,
 			numberTokenImage: numberTokenImageRef.current,
 			pieceImages: pieceImagesRef.current,
@@ -310,12 +318,10 @@ export function BoardCanvas({
 		<div className="@container flex h-full min-h-0 w-full min-w-0 items-center justify-center">
 			<canvas
 				ref={canvasRef}
-				className="block max-h-full cursor-crosshair drop-shadow-2xl"
+				className="block cursor-crosshair drop-shadow-2xl"
 				style={{
-					aspectRatio: `${BOARD_CANVAS_WIDTH} / ${BOARD_CANVAS_HEIGHT}`,
 					width: `min(100cqw, calc(100cqh * ${aspect}))`,
-					height: "auto",
-					maxHeight: "100%",
+					height: `min(100cqh, calc(100cqw / ${aspect}))`,
 				}}
 				onClick={handleClick}
 			/>

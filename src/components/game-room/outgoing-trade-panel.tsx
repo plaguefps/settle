@@ -1,4 +1,7 @@
 import type { GameAction, GamePublicState } from "@/game/protocol/messages"
+import { useState } from "react"
+import { BankResourcePicker } from "@/components/game-room/bank-resource-picker"
+import { ResourceClickRow } from "@/components/game-room/resource-click-row"
 import { TradeOfferSummary } from "@/components/game-room/trade-offer-summary"
 import { TradeOfferTimerBar } from "@/components/game-room/trade-offer-timer"
 import { ResourceIcon } from "@/components/game/icons"
@@ -10,7 +13,7 @@ import {
 	tradeOfferAcceptedIds,
 	type TradeOffer,
 } from "@/game/rules/trade-offer"
-import { RESOURCES } from "@/game/types"
+import { emptyHand, RESOURCES, type ResourceHand } from "@/game/types"
 import { useTradeOfferClock } from "@/hooks/use-trade-offer-clock"
 import { cn } from "@/lib/utils"
 
@@ -72,6 +75,8 @@ function OutgoingTradeOfferCard({
 	const acceptedIds = new Set(tradeOfferAcceptedIds(offer))
 	const declinedIds = new Set(offer.declinedBy)
 	const acceptorIds = tradeOfferAcceptedIds(offer)
+	const [confirmTakeFor, setConfirmTakeFor] = useState<string | null>(null)
+	const [confirmTake, setConfirmTake] = useState<ResourceHand>(() => emptyHand())
 
 	return (
 		<div
@@ -124,6 +129,61 @@ function OutgoingTradeOfferCard({
 					)
 				})}
 			</ul>
+			{confirmTakeFor && offer.requestAny && !expired && (
+				<div className="rounded border border-dashed border-black/15 p-2">
+					<p className="mb-2 text-xs text-card-foreground/70">Choose what you take:</p>
+					<BankResourcePicker
+						onPick={resource =>
+							setConfirmTake(prev => ({
+								...prev,
+								[resource]: (prev[resource] ?? 0) + 1,
+							}))
+						}
+					/>
+					<ResourceClickRow
+						counts={confirmTake}
+						onResourceClick={resource => {
+							setConfirmTake(prev => {
+								const cur = prev[resource] ?? 0
+								if (cur > 0) return { ...prev, [resource]: cur - 1 }
+								return prev
+							})
+						}}
+						emptyMessage="Pick resources above"
+						variant="selected"
+					/>
+					<div className="mt-2 flex gap-2">
+						<Button
+							type="button"
+							size="sm"
+							disabled={RESOURCES.every(r => (confirmTake[r] ?? 0) <= 0)}
+							onClick={() => {
+								sendAction({
+									type: "confirm_trade",
+									offerId: offer.id,
+									withPlayerId: confirmTakeFor,
+									take: confirmTake,
+								})
+								setConfirmTakeFor(null)
+								setConfirmTake(emptyHand())
+							}}
+						>
+							Confirm
+						</Button>
+						<Button
+							type="button"
+							size="sm"
+							variant="ghost"
+							onClick={() => {
+								setConfirmTakeFor(null)
+								setConfirmTake(emptyHand())
+							}}
+						>
+							Cancel
+						</Button>
+					</div>
+				</div>
+			)}
 			{acceptorIds.length > 0 && !expired && (
 				<div className="flex flex-wrap gap-2">
 					{acceptorIds.map(acceptorId => {
@@ -134,13 +194,18 @@ function OutgoingTradeOfferCard({
 								key={acceptorId}
 								type="button"
 								size="sm"
-								onClick={() =>
+								onClick={() => {
+									if (offer.requestAny) {
+										setConfirmTakeFor(acceptorId)
+										setConfirmTake(emptyHand())
+										return
+									}
 									sendAction({
 										type: "confirm_trade",
 										offerId: offer.id,
 										withPlayerId: acceptorId,
 									})
-								}
+								}}
 							>
 								Confirm with {name}
 							</Button>

@@ -1124,6 +1124,59 @@ describe("trading", () => {
 		expect(otherAState.hand.brick).toBe(1)
 	})
 
+	it("confirm_trade with requestAny requires take and moves both sides", () => {
+		let state = playingReady()
+		const current = getCurrentPlayer(state)!.userId
+		const other = state.players.find(p => p.userId !== current)!.userId
+		state = {
+			...state,
+			playerStates: state.playerStates.map(p => {
+				if (p.userId === current) return { ...p, hand: addResources(emptyHand(), { wool: 1 }) }
+				if (p.userId === other) return { ...p, hand: addResources(emptyHand(), { brick: 1 }) }
+				return p
+			}),
+		}
+		const offered = applyAction(
+			state,
+			{
+				type: "offer_trade",
+				offer: { ...emptyHand(), wool: 1 },
+				request: emptyHand(),
+				requestAny: true,
+			},
+			current,
+		)
+		expect(Result.isOk(offered)).toBe(true)
+		if (!Result.isOk(offered)) return
+		state = offered.value
+		const offerId = state.activeTradeOffers[0]!.id
+		const accepted = applyAction(state, { type: "accept_trade", offerId }, other)
+		expect(Result.isOk(accepted)).toBe(true)
+		if (!Result.isOk(accepted)) return
+		state = accepted.value
+
+		const missingTake = applyAction(
+			state,
+			{ type: "confirm_trade", offerId, withPlayerId: other },
+			current,
+		)
+		expect(Result.isError(missingTake)).toBe(true)
+
+		const confirmed = applyAction(
+			state,
+			{ type: "confirm_trade", offerId, withPlayerId: other, take: { ...emptyHand(), brick: 1 } },
+			current,
+		)
+		expect(Result.isOk(confirmed)).toBe(true)
+		if (!Result.isOk(confirmed)) return
+		const offerer = confirmed.value.playerStates.find(p => p.userId === current)!
+		const acceptor = confirmed.value.playerStates.find(p => p.userId === other)!
+		expect(offerer.hand.wool).toBe(0)
+		expect(offerer.hand.brick).toBe(1)
+		expect(acceptor.hand.wool).toBe(1)
+		expect(acceptor.hand.brick).toBe(0)
+	})
+
 	it("accept_trade with offerAny requires give payload", () => {
 		let state = playingReady()
 		const current = getCurrentPlayer(state)!.userId

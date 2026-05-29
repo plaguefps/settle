@@ -1,4 +1,3 @@
-import type { TradeOffer } from "../rules/trade-offer"
 import type { AppError } from "@/errors"
 import { Result } from "better-result"
 import {
@@ -17,6 +16,7 @@ import {
 	TRADE_OFFER_TIMEOUT_MS,
 	validateBankTrade,
 } from "../rules/trade"
+import { hasAcceptedTrade, type TradeOffer } from "../rules/trade-offer"
 import {
 	addResources,
 	hasResources,
@@ -68,6 +68,18 @@ function validatePlayerTradeSides(
 	return null
 }
 
+function mergeResourceHands(
+	a: Partial<ResourceHand>,
+	b: Partial<ResourceHand>,
+): Partial<ResourceHand> {
+	const merged: Partial<ResourceHand> = { ...a }
+	for (const r of RESOURCES) {
+		const total = (merged[r] ?? 0) + (b[r] ?? 0)
+		if (total > 0) merged[r] = total
+	}
+	return merged
+}
+
 /** Resolves who gives/gets what and validates both hands can pay at action time. */
 export function resolveTradeExchange(
 	offer: TradeOffer,
@@ -75,6 +87,7 @@ export function resolveTradeExchange(
 	acceptorHand: ResourceHand,
 	acceptorGive: Partial<ResourceHand> | undefined,
 	action: "accept_trade" | "confirm_trade",
+	offererTake?: Partial<ResourceHand>,
 ): Result<TradeExchange, AppError> {
 	if (offer.offerAny) {
 		if (!acceptorGive || sumHand(acceptorGive) <= 0) {
@@ -93,13 +106,52 @@ export function resolveTradeExchange(
 		return Result.err(insufficientResourcesError(offer.offer, offererHand))
 	}
 
-	const acceptorPays = offer.offerAny ? acceptorGive! : offer.request
-	if (!hasResources(acceptorHand, acceptorPays)) {
-		return Result.err(insufficientResourcesError(acceptorPays, acceptorHand))
+	if (offer.requestAny) {
+		if (action === "accept_trade") {
+			return Result.ok({
+				offererPays: offer.offerAny ? offer.request : offer.offer,
+				offererGets: offer.offerAny ? acceptorGive! : {},
+				acceptorPays: offer.offerAny ? acceptorGive! : {},
+				acceptorGets: offer.offer,
+			})
+		}
+		if (!offererTake || sumHand(offererTake) <= 0) {
+			return Result.err(
+				invalidActionError({
+					action,
+					reason: "Must specify resources to take",
+					phase: "playing",
+				}),
+			)
+		}
+		if (!hasResources(acceptorHand, offererTake)) {
+			return Result.err(insufficientResourcesError(offererTake, acceptorHand))
+		}
+	}
+
+	const requestSide =
+		offer.requestAny && action === "confirm_trade"
+			? offererTake!
+			: offer.offerAny
+				? acceptorGive!
+				: offer.request
+
+	const acceptorPays =
+		offer.offerAny && offer.requestAny
+			? mergeResourceHands(acceptorGive!, requestSide)
+			: requestSide
+
+	if (!offer.requestAny || action === "confirm_trade") {
+		if (!hasResources(acceptorHand, acceptorPays)) {
+			return Result.err(insufficientResourcesError(acceptorPays, acceptorHand))
+		}
 	}
 
 	const offererPays = offer.offerAny ? offer.request : offer.offer
-	const offererGets = offer.offerAny ? acceptorGive! : offer.request
+	const offererGets =
+		offer.offerAny && offer.requestAny
+			? mergeResourceHands(acceptorGive!, requestSide)
+			: requestSide
 
 	return Result.ok({
 		offererPays,
@@ -401,6 +453,7 @@ export function handleConfirmTrade(
 	playerId: string,
 	offerId: string,
 	withPlayerId: string,
+	offererTake?: Record<string, number>,
 ): Result<GameState, AppError> {
 	if (state.phase !== "playing") {
 		return Result.err(wrongPhaseError("playing", state.phase))
@@ -425,8 +478,7 @@ export function handleConfirmTrade(
 		)
 	}
 
-	const storedGive = offer.acceptorGiveByPlayerId[withPlayerId]
-	if (!storedGive) {
+	if (!hasAcceptedTrade(offer, withPlayerId)) {
 		return Result.err(
 			invalidActionError({
 				action: "confirm_trade",
@@ -435,6 +487,8 @@ export function handleConfirmTrade(
 			}),
 		)
 	}
+
+	const storedGive = offer.acceptorGiveByPlayerId[withPlayerId]
 
 	const offerer = getPlayerState(state, offer.fromId)
 	const acceptor = getPlayerState(state, withPlayerId)
@@ -454,6 +508,7 @@ export function handleConfirmTrade(
 		acceptor.hand,
 		storedGive,
 		"confirm_trade",
+		offererTake,
 	)
 	if (Result.isError(resolved)) return Result.err(resolved.error)
 

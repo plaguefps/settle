@@ -168,6 +168,7 @@ export const gameActionSchema = z.discriminatedUnion("type", [
 		type: z.literal("confirm_trade"),
 		offerId: z.string(),
 		withPlayerId: z.string(),
+		take: z.record(z.enum(RESOURCES), z.number()).optional(),
 	}),
 	z.object({ type: z.literal("reject_trade"), offerId: z.string() }),
 	z.object({ type: z.literal("cancel_trade"), offerId: z.string() }),

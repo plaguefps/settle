@@ -3,12 +3,24 @@ import { computePortPlacement } from "@/game/board/port-placement"
 import { hexCenter, HEX_COUNT, intersectionPositions } from "@/game/topology/hexes"
 import { PORT_SLOTS } from "@/game/topology/port-slots"
 
-/** Extra pad inside the logical canvas so coast ports and hex corners are not clipped. */
+/** Extra pad inside the logical board bitmap so coast ports are not clipped. */
 export const BOARD_VIEW_PAD_AT_BASE = 56
 
 const PORT_SIGN_AT_BASE = 14
 
-function measureBoardExtents(hexSize: number) {
+export type BoardContentBounds = {
+	minX: number
+	minY: number
+	maxX: number
+	maxY: number
+	width: number
+	height: number
+	/** Maps topology (0,0) to this pixel in the board bitmap (not necessarily the center). */
+	centerX: number
+	centerY: number
+}
+
+function measureBoardContentBounds(hexSize: number): BoardContentBounds {
 	let minX = Infinity
 	let maxX = -Infinity
 	let minY = Infinity
@@ -40,14 +52,33 @@ function measureBoardExtents(hexSize: number) {
 	}
 
 	const pad = boardPx(BOARD_VIEW_PAD_AT_BASE)
+	const width = Math.ceil(maxX - minX + pad * 2)
+	const height = Math.ceil(maxY - minY + pad * 2)
+
 	return {
-		width: Math.ceil(maxX - minX + pad * 2),
-		height: Math.ceil(maxY - minY + pad * 2),
+		minX,
+		minY,
+		maxX,
+		maxY,
+		width,
+		height,
+		centerX: width / 2,
+		centerY: height / 2,
 	}
 }
 
-const defaultExtents = measureBoardExtents(BOARD_HEX_SIZE)
+export const BOARD_CONTENT_BOUNDS = measureBoardContentBounds(BOARD_HEX_SIZE)
 
-/** Logical canvas size fitted to island + ports at {@link BOARD_HEX_SIZE}. */
-export const BOARD_CANVAS_WIDTH = defaultExtents.width
-export const BOARD_CANVAS_HEIGHT = defaultExtents.height
+/** Logical board bitmap size (island + ports + pad). */
+export const BOARD_CANVAS_WIDTH = BOARD_CONTENT_BOUNDS.width
+export const BOARD_CANVAS_HEIGHT = BOARD_CONTENT_BOUNDS.height
+
+const pad = boardPx(BOARD_VIEW_PAD_AT_BASE)
+
+/** Pixel offset so all topology coordinates land inside the board bitmap. */
+export function getBoardDrawOffset(): { offsetX: number; offsetY: number } {
+	return {
+		offsetX: pad - BOARD_CONTENT_BOUNDS.minX,
+		offsetY: pad - BOARD_CONTENT_BOUNDS.minY,
+	}
+}

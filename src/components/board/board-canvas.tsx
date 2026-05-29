@@ -2,7 +2,11 @@ import type { BoardPieceImages, BoardRenderAssets } from "@/components/board/boa
 import type { BoardSnapshot, GamePublicState } from "@/game/protocol/messages"
 import type { Resource, Terrain } from "@/game/types"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { BOARD_CANVAS_HEIGHT, BOARD_CANVAS_WIDTH } from "@/components/board/board-bounds"
+import {
+	BOARD_CANVAS_HEIGHT,
+	BOARD_CANVAS_WIDTH,
+	getBoardDrawOffset,
+} from "@/components/board/board-bounds"
 import { drawBoardPulses, drawBoardStatic } from "@/components/board/board-draw"
 import {
 	BOARD_HEX_SIZE,
@@ -11,16 +15,23 @@ import {
 } from "@/components/board/board-layout"
 import {
 	allIntersectionIds,
-	canvasPointFromClick,
 	pickEdge,
 	pickHex,
 	pickIntersection,
+	viewportPointFromClient,
 } from "@/components/board/board-pick"
 import {
 	cityPieceSvg,
 	roadSegmentSvg,
 	settlementPieceSvg,
 } from "@/components/board/board-piece-svgs"
+import {
+	applyBoardViewTransform,
+	createInitialBoardView,
+	type BoardViewState,
+	viewportToBoard,
+	zoomAboutPoint,
+} from "@/components/board/board-view-state"
 import { usePlacementPop } from "@/components/board/use-placement-pop"
 import { intersectionPositions } from "@/game/topology/hexes"
 import {
@@ -34,6 +45,8 @@ import { svgStringToImage } from "@/lib/svg-to-image"
 
 const ROBBER_TARGET_PULSE_MS = 1200
 const HIGHLIGHT_ROAD_COLOR = "#fde047"
+const WHEEL_ZOOM_FACTOR = 1.08
+const DRAG_CLICK_THRESHOLD_PX = 6
 
 type BoardCanvasProps = {
 	board: BoardSnapshot | null
@@ -48,26 +61,13 @@ type BoardCanvasProps = {
 	selectableHexes?: number[]
 }
 
-function useCanvasDpi(canvasRef: React.RefObject<HTMLCanvasElement | null>) {
-	const [dpr, setDpr] = useState(1)
-
-	useEffect(() => {
-		const canvas = canvasRef.current
-		if (!canvas) return
-
-		const apply = () => {
-			const next = Math.min(window.devicePixelRatio || 1, 2.5)
-			setDpr(next)
-			canvas.width = Math.round(BOARD_CANVAS_WIDTH * next)
-			canvas.height = Math.round(BOARD_CANVAS_HEIGHT * next)
-		}
-
-		apply()
-		window.addEventListener("resize", apply)
-		return () => window.removeEventListener("resize", apply)
-	}, [canvasRef])
-
-	return dpr
+type DragState = {
+	pointerId: number
+	startClientX: number
+	startClientY: number
+	startPanX: number
+	startPanY: number
+	didPan: boolean
 }
 
 export function BoardCanvas({
@@ -82,8 +82,16 @@ export function BoardCanvas({
 	selectableEdges,
 	selectableHexes,
 }: BoardCanvasProps) {
+	const viewportRef = useRef<HTMLDivElement>(null)
 	const canvasRef = useRef<HTMLCanvasElement>(null)
-	const dpr = useCanvasDpi(canvasRef)
+	const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 })
+	const [view, setView] = useState<BoardViewState>({ panX: 0, panY: 0, zoom: 1 })
+	const viewRef = useRef(view)
+	viewRef.current = view
+
+	const dragRef = useRef<DragState | null>(null)
+	const pendingClickRef = useRef<{ clientX: number; clientY: number } | null>(null)
+
 	const terrainImagesRef = useRef<Map<Terrain, HTMLImageElement>>(new Map())
 	const resourceImagesRef = useRef<Map<Resource, HTMLImageElement>>(new Map())
 	const robberImageRef = useRef<HTMLImageElement | null>(null)
@@ -93,6 +101,40 @@ export function BoardCanvas({
 	const highlightRoadRef = useRef<HTMLImageElement | null>(null)
 	const [assetsReady, setAssetsReady] = useState(0)
 	const getPlacementScales = usePlacementPop(gameState)
+
+	const drawOffset = getBoardDrawOffset()
+
+	useEffect(() => {
+		const el = viewportRef.current
+		if (!el) return
+
+		const measure = () => {
+			const { width, height } = el.getBoundingClientRect()
+			const w = Math.max(1, Math.floor(width))
+			const h = Math.max(1, Math.floor(height))
+			setViewportSize(prev =>
+				prev.width === w && prev.height === h ? prev : { width: w, height: h },
+			)
+		}
+
+		measure()
+		const ro = new ResizeObserver(measure)
+		ro.observe(el)
+		return () => ro.disconnect()
+	}, [])
+
+	useEffect(() => {
+		if (viewportSize.width <= 0 || viewportSize.height <= 0) return
+		setView(createInitialBoardView(viewportSize.width, viewportSize.height))
+	}, [viewportSize.width, viewportSize.height])
+
+	useEffect(() => {
+		const canvas = canvasRef.current
+		if (!canvas || viewportSize.width <= 0) return
+		const dpr = Math.min(window.devicePixelRatio || 1, 2.5)
+		canvas.width = Math.round(viewportSize.width * dpr)
+		canvas.height = Math.round(viewportSize.height * dpr)
+	}, [viewportSize])
 
 	useEffect(() => {
 		let cancelled = false
@@ -188,100 +230,132 @@ export function BoardCanvas({
 		}
 	}, [])
 
-	useEffect(() => {
-		const canvas = canvasRef.current
-		if (!canvas || !board) return
-		const ctx = canvas.getContext("2d")
-		if (!ctx) return
-		const assets = buildAssets()
-		if (!assets) return
+	const drawFrame = useCallback(
+		(pulsePhase: number) => {
+			const canvas = canvasRef.current
+			if (!canvas || !board || viewportSize.width <= 0) return
+			const ctx = canvas.getContext("2d")
+			if (!ctx) return
+			const assets = buildAssets()
+			if (!assets) return
 
-		const logicalW = BOARD_CANVAS_WIDTH
-		const logicalH = BOARD_CANVAS_HEIGHT
+			const dpr = canvas.width / viewportSize.width
+			const vpW = viewportSize.width
+			const vpH = viewportSize.height
+			const currentView = viewRef.current
 
-		const renderParams = {
-			hexSize: BOARD_HEX_SIZE,
-			offsetX: logicalW / 2,
-			offsetY: logicalH / 2,
-			board,
-			gameState,
-			highlightIntersections,
-			highlightEdges,
-		}
-		const positions = intersectionPositions(BOARD_HEX_SIZE)
-		const placementScales = getPlacementScales()
+			const renderParams = {
+				hexSize: BOARD_HEX_SIZE,
+				offsetX: drawOffset.offsetX,
+				offsetY: drawOffset.offsetY,
+				board,
+				gameState,
+				highlightIntersections,
+				highlightEdges,
+			}
+			const positions = intersectionPositions(BOARD_HEX_SIZE)
 
-		const offscreen = document.createElement("canvas")
-		offscreen.width = canvas.width
-		offscreen.height = canvas.height
-		const offCtx = offscreen.getContext("2d")
-		if (!offCtx) return
+			const offscreen = document.createElement("canvas")
+			offscreen.width = Math.round(BOARD_CANVAS_WIDTH * dpr)
+			offscreen.height = Math.round(BOARD_CANVAS_HEIGHT * dpr)
+			const offCtx = offscreen.getContext("2d")
+			if (!offCtx) return
 
-		const blitWithPulses = (pulsePhase = 0) => {
+			offCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
+			drawBoardStatic(
+				offCtx,
+				BOARD_CANVAS_WIDTH,
+				BOARD_CANVAS_HEIGHT,
+				renderParams,
+				assets,
+				getPlacementScales(),
+			)
+
 			ctx.setTransform(1, 0, 0, 1, 0, 0)
 			ctx.clearRect(0, 0, canvas.width, canvas.height)
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-			ctx.drawImage(offscreen, 0, 0, logicalW, logicalH)
+
+			ctx.save()
+			applyBoardViewTransform(ctx, vpW, vpH, currentView)
+			ctx.shadowColor = "rgba(0, 0, 0, 0.42)"
+			ctx.shadowBlur = 32
+			ctx.shadowOffsetY = 16
+			ctx.drawImage(offscreen, 0, 0, BOARD_CANVAS_WIDTH, BOARD_CANVAS_HEIGHT)
+			ctx.restore()
+
+			ctx.save()
+			applyBoardViewTransform(ctx, vpW, vpH, currentView)
 			drawBoardPulses(
 				ctx,
 				BOARD_HEX_SIZE,
-				renderParams.offsetX,
-				renderParams.offsetY,
+				drawOffset.offsetX,
+				drawOffset.offsetY,
 				positions,
 				selectableHexes,
 				selectableEdges,
 				pulsePhase,
 			)
-		}
+			ctx.restore()
+		},
+		[
+			board,
+			gameState,
+			highlightIntersections,
+			highlightEdges,
+			selectableHexes,
+			selectableEdges,
+			viewportSize,
+			drawOffset.offsetX,
+			drawOffset.offsetY,
+			buildAssets,
+			getPlacementScales,
+		],
+	)
 
-		offCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
-		drawBoardStatic(offCtx, logicalW, logicalH, renderParams, assets, placementScales)
+	useEffect(() => {
+		const needsPulseLoop = () =>
+			(selectableHexes?.length ?? 0) + (selectableEdges?.length ?? 0) > 0 ||
+			getPlacementScales().size > 0
 
-		const pulseTargets = (selectableHexes?.length ?? 0) + (selectableEdges?.length ?? 0)
-		const needsAnimationLoop = () => pulseTargets > 0 || getPlacementScales().size > 0
-
-		if (!needsAnimationLoop()) {
-			blitWithPulses(0)
+		if (!needsPulseLoop()) {
+			drawFrame(0)
 			return
 		}
 
 		const pulseStart = performance.now()
 		let frameId = 0
 		const loop = (now: number) => {
-			if (!needsAnimationLoop()) {
-				offCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
-				drawBoardStatic(offCtx, logicalW, logicalH, renderParams, assets)
-				blitWithPulses(0)
+			if (!needsPulseLoop()) {
+				drawFrame(0)
 				return
 			}
 			const pulsePhase = ((now - pulseStart) % ROBBER_TARGET_PULSE_MS) / ROBBER_TARGET_PULSE_MS
-			offCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
-			drawBoardStatic(offCtx, logicalW, logicalH, renderParams, assets, getPlacementScales())
-			blitWithPulses(pulsePhase)
+			drawFrame(pulsePhase)
 			frameId = requestAnimationFrame(loop)
 		}
-		blitWithPulses(0)
+		drawFrame(0)
 		frameId = requestAnimationFrame(loop)
 		return () => cancelAnimationFrame(frameId)
-	}, [
-		board,
-		gameState,
-		highlightIntersections,
-		highlightEdges,
-		selectableIntersections,
-		selectableEdges,
-		selectableHexes,
-		assetsReady,
-		buildAssets,
-		getPlacementScales,
-		dpr,
-	])
+	}, [drawFrame, selectableHexes, selectableEdges, assetsReady, getPlacementScales, view])
 
-	const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-		if (!board) return
+	const clientToViewport = (clientX: number, clientY: number) => {
 		const canvas = canvasRef.current
-		if (!canvas) return
-		const { x, y } = canvasPointFromClick(canvas, e.clientX, e.clientY)
+		if (!canvas) return null
+		return viewportPointFromClient(canvas, clientX, clientY, viewportSize.width)
+	}
+
+	const runPickAtClient = (clientX: number, clientY: number) => {
+		if (!board || viewportSize.width <= 0) return
+		const pt = clientToViewport(clientX, clientY)
+		if (!pt) return
+
+		const { x, y } = viewportToBoard(
+			pt.x,
+			pt.y,
+			viewportSize.width,
+			viewportSize.height,
+			viewRef.current,
+		)
 		const positions = intersectionPositions(BOARD_HEX_SIZE)
 
 		if (selectableHexes && selectableHexes.length > 0 && onHexClick) {
@@ -311,18 +385,106 @@ export function BoardCanvas({
 		}
 	}
 
-	const aspect = BOARD_CANVAS_WIDTH / BOARD_CANVAS_HEIGHT
+	const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+		e.preventDefault()
+		const pt = clientToViewport(e.clientX, e.clientY)
+		if (!pt || viewportSize.width <= 0) return
+
+		const delta = e.deltaY < 0 ? WHEEL_ZOOM_FACTOR : 1 / WHEEL_ZOOM_FACTOR
+		setView(prev =>
+			zoomAboutPoint(prev, pt.x, pt.y, viewportSize.width, viewportSize.height, prev.zoom * delta),
+		)
+	}
+
+	const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+		if (e.button !== 0 && e.button !== 1) return
+		const canvas = canvasRef.current
+		if (!canvas) return
+
+		e.preventDefault()
+		canvas.setPointerCapture(e.pointerId)
+		dragRef.current = {
+			pointerId: e.pointerId,
+			startClientX: e.clientX,
+			startClientY: e.clientY,
+			startPanX: viewRef.current.panX,
+			startPanY: viewRef.current.panY,
+			didPan: false,
+		}
+		pendingClickRef.current = e.button === 0 ? { clientX: e.clientX, clientY: e.clientY } : null
+		canvas.style.cursor = "grabbing"
+	}
+
+	const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+		const drag = dragRef.current
+		if (!drag || drag.pointerId !== e.pointerId) return
+
+		const canvas = canvasRef.current
+		if (!canvas) return
+
+		const rect = canvas.getBoundingClientRect()
+		const scale = rect.width > 0 ? canvas.width / rect.width : 1
+		const dpr = viewportSize.width > 0 ? canvas.width / viewportSize.width : 1
+		const dx = ((e.clientX - drag.startClientX) * scale) / dpr
+		const dy = ((e.clientY - drag.startClientY) * scale) / dpr
+
+		if (
+			!drag.didPan &&
+			Math.hypot(e.clientX - drag.startClientX, e.clientY - drag.startClientY) >
+				DRAG_CLICK_THRESHOLD_PX
+		) {
+			drag.didPan = true
+			pendingClickRef.current = null
+		}
+
+		if (!drag.didPan) return
+
+		setView(prev => ({ ...prev, panX: drag.startPanX + dx, panY: drag.startPanY + dy }))
+	}
+
+	const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+		const drag = dragRef.current
+		if (!drag || drag.pointerId !== e.pointerId) return
+
+		const canvas = canvasRef.current
+		if (canvas) {
+			canvas.releasePointerCapture(e.pointerId)
+			canvas.style.cursor = "grab"
+		}
+
+		const pending = pendingClickRef.current
+		dragRef.current = null
+		pendingClickRef.current = null
+
+		if (pending && !drag.didPan) {
+			runPickAtClient(pending.clientX, pending.clientY)
+		}
+	}
+
+	const handlePointerCancel = (e: React.PointerEvent<HTMLCanvasElement>) => {
+		if (dragRef.current?.pointerId !== e.pointerId) return
+		dragRef.current = null
+		pendingClickRef.current = null
+		const canvas = canvasRef.current
+		if (canvas) canvas.style.cursor = "grab"
+	}
+
+	const handleDoubleClick = () => {
+		if (viewportSize.width <= 0) return
+		setView(createInitialBoardView(viewportSize.width, viewportSize.height))
+	}
 
 	return (
-		<div className="@container flex h-full min-h-0 w-full min-w-0 items-center justify-center">
+		<div ref={viewportRef} className="h-full min-h-0 w-full min-w-0 touch-none">
 			<canvas
 				ref={canvasRef}
-				className="block cursor-crosshair drop-shadow-2xl"
-				style={{
-					width: `min(100cqw, calc(100cqh * ${aspect}))`,
-					height: `min(100cqh, calc(100cqw / ${aspect}))`,
-				}}
-				onClick={handleClick}
+				className="block h-full w-full cursor-grab"
+				onWheel={handleWheel}
+				onPointerDown={handlePointerDown}
+				onPointerMove={handlePointerMove}
+				onPointerUp={handlePointerUp}
+				onPointerCancel={handlePointerCancel}
+				onDoubleClick={handleDoubleClick}
 			/>
 		</div>
 	)

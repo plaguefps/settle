@@ -1,12 +1,11 @@
 import { boardPx, BOARD_HEX_SIZE } from "@/components/board/board-layout"
+import { PORT_BOUNDS_SHORE_PAD_FRAC, portBoundsSignRadius } from "@/components/board/port-layout"
 import { computePortPlacement } from "@/game/board/port-placement"
 import { hexCenter, HEX_COUNT, intersectionPositions } from "@/game/topology/hexes"
 import { PORT_SLOTS } from "@/game/topology/port-slots"
 
 /** Extra pad inside the logical board bitmap so coast ports are not clipped. */
 export const BOARD_VIEW_PAD_AT_BASE = 56
-
-const PORT_SIGN_AT_BASE = 14
 
 export type BoardContentBounds = {
 	minX: number
@@ -42,9 +41,9 @@ function measureBoardContentBounds(hexSize: number): BoardContentBounds {
 	for (const slot of PORT_SLOTS) {
 		const p = computePortPlacement(slot.intersectionIds, positions, hexSize)
 		if (!p) continue
-		const signR = boardPx(PORT_SIGN_AT_BASE) * p.scale * 1.35
-		include(p.leftX, p.leftY, signR * 0.4)
-		include(p.rightX, p.rightY, signR * 0.4)
+		const signR = portBoundsSignRadius(p.scale)
+		include(p.leftX, p.leftY, signR * PORT_BOUNDS_SHORE_PAD_FRAC)
+		include(p.rightX, p.rightY, signR * PORT_BOUNDS_SHORE_PAD_FRAC)
 		include(p.boatX, p.boatY, signR)
 		const ix = -Math.cos(p.waterAngleRad)
 		const iy = -Math.sin(p.waterAngleRad)

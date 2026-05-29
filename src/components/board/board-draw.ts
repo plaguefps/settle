@@ -21,8 +21,9 @@ export function drawBoardStatic(
 	params: BoardRenderParams,
 	assets: BoardRenderAssets,
 	placementScales?: PlacementScaleMap,
+	skipPlacementKeys?: ReadonlySet<string>,
 ) {
-	drawBoardStaticLayers(ctx, width, height, params, assets, placementScales)
+	drawBoardStaticLayers(ctx, width, height, params, assets, placementScales, skipPlacementKeys)
 }
 
 export function drawBoardPulses(

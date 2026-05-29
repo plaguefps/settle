@@ -1,6 +1,7 @@
 import type { BoardSnapshot } from "@/game/protocol/messages"
 import type { Resource } from "@/game/types"
 import { boardPx } from "@/components/board/board-layout"
+import { portSignRadius } from "@/components/board/port-layout"
 import { computePortPlacement } from "@/game/board/port-placement"
 
 /** Compact wooden quay between shore vertices (replaces pier planks). */
@@ -88,7 +89,7 @@ function drawTradeMarker(
 	scale: number,
 	resourceImages: Map<Resource, HTMLImageElement>,
 ) {
-	const signR = boardPx(13) * scale
+	const signR = portSignRadius(scale)
 	const wx = Math.cos(waterAngleRad)
 	const wy = Math.sin(waterAngleRad)
 	const ix = -wx

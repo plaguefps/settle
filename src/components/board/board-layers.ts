@@ -23,6 +23,7 @@ export function drawBoardStaticLayers(
 	params: BoardRenderParams,
 	assets: BoardRenderAssets,
 	placementScales?: PlacementScaleMap,
+	skipPlacementKeys?: ReadonlySet<string>,
 ) {
 	const { hexSize, offsetX, offsetY, board, gameState, highlightIntersections, highlightEdges } =
 		params
@@ -48,10 +49,12 @@ export function drawBoardStaticLayers(
 
 	if (gameState) {
 		for (const road of gameState.roads) {
+			const roadKey = `road:${road.edgeId}`
+			if (skipPlacementKeys?.has(roadKey)) continue
 			const color = gameState.players.find(p => p.userId === road.playerId)?.color ?? "#fff"
 			const roadImg = assets.roadImages.get(color)
 			if (!roadImg) continue
-			const scale = placementScales?.get(`road:${road.edgeId}`) ?? 1
+			const scale = placementScales?.get(roadKey) ?? 1
 			drawRoadSegment(ctx, road.edgeId, offsetX, offsetY, positions, roadImg, false, scale)
 		}
 
@@ -63,6 +66,7 @@ export function drawBoardStaticLayers(
 			offsetY,
 			assets.pieceImages,
 			placementScales,
+			skipPlacementKeys,
 		)
 	}
 
@@ -99,4 +103,45 @@ export function drawBoardStaticLayers(
 	for (const id of highlightEdges) {
 		drawRoadSegment(ctx, id, offsetX, offsetY, positions, assets.highlightRoadImage, true)
 	}
+}
+
+/** Roads and buildings that are mid placement-pop (excluded from the static cache). */
+export function drawPlacementPopOverlay(
+	ctx: CanvasRenderingContext2D,
+	params: BoardRenderParams,
+	assets: BoardRenderAssets,
+	placementScales: PlacementScaleMap,
+	animatingKeys: ReadonlySet<string>,
+) {
+	if (!params.gameState || animatingKeys.size === 0) return
+	const { hexSize, offsetX, offsetY, gameState } = params
+	const positions = intersectionPositions(hexSize)
+
+	const onlyAnimating = animatingKeys
+
+	for (const road of gameState.roads) {
+		const roadKey = `road:${road.edgeId}`
+		if (!onlyAnimating.has(roadKey)) continue
+		const color = gameState.players.find(p => p.userId === road.playerId)?.color ?? "#fff"
+		const roadImg = assets.roadImages.get(color)
+		if (!roadImg) continue
+		const scale = placementScales.get(roadKey) ?? 1
+		drawRoadSegment(ctx, road.edgeId, offsetX, offsetY, positions, roadImg, false, scale)
+	}
+
+	const skipNonAnimating = new Set<string>()
+	for (const building of gameState.buildings) {
+		const key = `${building.kind}:${building.intersectionId}`
+		if (!onlyAnimating.has(key)) skipNonAnimating.add(key)
+	}
+	drawBuildingsLayer(
+		ctx,
+		gameState,
+		positions,
+		offsetX,
+		offsetY,
+		assets.pieceImages,
+		placementScales,
+		skipNonAnimating,
+	)
 }

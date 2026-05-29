@@ -22,8 +22,11 @@ export function drawBuildingsLayer(
 	offsetY: number,
 	pieceImages: Map<string, BoardPieceImages>,
 	placementScales: PlacementScale | undefined,
+	skipPlacementKeys?: ReadonlySet<string>,
 ) {
 	for (const building of gameState.buildings) {
+		const key = placementKey(building.kind, building.intersectionId)
+		if (skipPlacementKeys?.has(key)) continue
 		const pos = positions[building.intersectionId]
 		if (!pos) continue
 		const color = gameState.players.find(p => p.userId === building.playerId)?.color ?? "#fff"
@@ -34,7 +37,7 @@ export function drawBuildingsLayer(
 		const py = pos.y + offsetY
 		const isCity = building.kind === "city"
 		const baseSize = isCity ? CITY_ICON_SIZE : SETTLEMENT_ICON_SIZE
-		const scale = placementScales?.get(placementKey(building.kind, building.intersectionId)) ?? 1
+		const scale = placementScales?.get(key) ?? 1
 		const size = baseSize * scale
 
 		const shadowRx = boardPx(BUILDING_SHADOW_RX) * scale

@@ -8,7 +8,7 @@ import {
 } from "./trade-offer"
 
 export const INITIAL_BANK_STOCK_PER_RESOURCE = 19
-export const TRADE_OFFER_TIMEOUT_MS = 10_000
+export const TRADE_OFFER_TIMEOUT_MS = 15_000
 
 export type PortAccess = {
 	special2: Set<Resource>

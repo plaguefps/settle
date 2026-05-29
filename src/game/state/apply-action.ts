@@ -125,7 +125,7 @@ function applyActionInner(
 		case "accept_trade":
 			return handleAcceptTrade(state, playerId, action.offerId, action.give)
 		case "confirm_trade":
-			return handleConfirmTrade(state, playerId, action.offerId, action.withPlayerId)
+			return handleConfirmTrade(state, playerId, action.offerId, action.withPlayerId, action.take)
 		case "reject_trade":
 			return handleRejectTrade(state, playerId, action.offerId)
 		case "cancel_trade":

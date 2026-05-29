@@ -27,11 +27,18 @@ export const NUMBER_TOKEN_PIP_SPACING = 5
 export const NUMBER_TOKEN_STROKE = 1
 
 export const HEX_PICK_RADIUS = boardPx(42)
-export const SETTLEMENT_ICON_SIZE = boardPx(24)
-export const CITY_ICON_SIZE = boardPx(28)
-export const ROAD_STROKE_WIDTH = boardPx(5)
-export const ROAD_HIGHLIGHT_WIDTH = boardPx(4)
-export const ROBBER_ICON_PX = boardPx(32)
+export const SETTLEMENT_ICON_SIZE = boardPx(36)
+export const CITY_ICON_SIZE = boardPx(44)
+export const ROAD_SEGMENT_HEIGHT = boardPx(12)
+export const ROAD_SEGMENT_EXTEND = boardPx(4)
+export const ROAD_HIGHLIGHT_GLOW = 10
+export const HEX_BORDER_WIDTH = 1.5
+export const BUILDING_SHADOW_RX = 14
+export const BUILDING_SHADOW_RY = 5
+export const PORT_SCREEN_WIDTH = 64
+export const PORT_SCREEN_HEIGHT = 76
+export const NUMBER_TOKEN_DISC_PX = boardPx(42)
+export const ROBBER_ICON_PX = boardPx(40)
 export const ROBBER_ICON_Y_OFFSET = 4
 
 export const HIGHLIGHT_INTERSECTION_STROKE = boardPx(3)
@@ -43,5 +50,3 @@ export const INTERSECTION_PICK_DISTANCE = boardPx(20)
 export const PULSE_RADIUS_MIN = boardPx(8)
 export const PULSE_RADIUS_RANGE = boardPx(10)
 export const PULSE_STROKE_WIDTH = boardPx(2.5)
-
-export const DOCK_PLANK_COUNT = 4

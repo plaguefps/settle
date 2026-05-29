@@ -1,4 +1,5 @@
 import {
+	BOARD_CANVAS_WIDTH,
 	EDGE_PICK_DISTANCE,
 	HEX_PICK_RADIUS,
 	INTERSECTION_PICK_DISTANCE,
@@ -19,9 +20,10 @@ export function canvasPointFromClick(
 	const rect = canvas.getBoundingClientRect()
 	const scaleX = canvas.width / rect.width
 	const scaleY = canvas.height / rect.height
+	const dpr = canvas.width / BOARD_CANVAS_WIDTH
 	return {
-		x: (clientX - rect.left) * scaleX - canvas.width / 2,
-		y: (clientY - rect.top) * scaleY - canvas.height / 2,
+		x: ((clientX - rect.left) * scaleX - canvas.width / 2) / dpr,
+		y: ((clientY - rect.top) * scaleY - canvas.height / 2) / dpr,
 	}
 }
 

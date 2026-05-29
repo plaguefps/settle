@@ -13,6 +13,8 @@ export type PortPlacement = {
 	boatX: number
 	boatY: number
 	scale: number
+	/** Radians from coast midpoint toward open water (outward normal). */
+	waterAngleRad: number
 }
 
 /**
@@ -67,5 +69,6 @@ export function computePortPlacement(
 		boatX: mx + ox * offset,
 		boatY: my + oy * offset,
 		scale,
+		waterAngleRad: Math.atan2(oy, ox),
 	}
 }

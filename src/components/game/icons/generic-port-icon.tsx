@@ -3,15 +3,15 @@ import { iconSize, type IconProps } from "./icon-props"
 export function GenericPortIcon({ className, size }: IconProps) {
 	const s = iconSize(size)
 	return (
-		<svg width={s} height={s} viewBox="0 0 80 96" className={className} aria-hidden>
-			<path d="M8 72 L8 58 L40 42 L72 58 L72 72 Z" fill="#8b6914" stroke="#5c4030" />
-			<path d="M40 12 Q58 32 40 50 Q22 32 40 12 Z" fill="#fff" stroke="#c8c0b4" />
-			<text x="40" y="38" textAnchor="middle" fontSize="14" fontWeight="bold" fill="#5c3020">
+		<svg width={s} height={s} viewBox="0 0 32 32" className={className} aria-hidden>
+			<circle cx="16" cy="14" r="10" fill="#fffef8" stroke="#5c4030" strokeWidth="1.2" />
+			<text x="16" y="12" textAnchor="middle" fontSize="8" fontWeight="bold" fill="#5c3020">
 				?
 			</text>
-			<text x="40" y="48" textAnchor="middle" fontSize="10" fontWeight="bold" fill="#5c3020">
+			<text x="16" y="18" textAnchor="middle" fontSize="6" fontWeight="bold" fill="#3d2817">
 				3:1
 			</text>
+			<line x1="16" y1="24" x2="16" y2="28" stroke="#5c4030" strokeWidth="1.5" />
 		</svg>
 	)
 }

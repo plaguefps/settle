@@ -40,15 +40,15 @@ export function cityPieceSvg(color: string): string {
 
 export function roadSegmentSvg(color: string): string {
 	const edge = darken(color, 35)
-	return `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="18" viewBox="0 0 100 18">
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="10" viewBox="0 0 100 10">
   <defs>
     <linearGradient id="rg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="${color}"/>
       <stop offset="100%" stop-color="${edge}"/>
     </linearGradient>
   </defs>
-  <rect x="2" y="4" width="96" height="10" rx="5" fill="rgba(0,0,0,0.2)"/>
-  <rect x="0" y="2" width="100" height="12" rx="6" fill="url(#rg)" stroke="#3d2817" stroke-width="0.8"/>
-  <line x1="8" y1="8" x2="92" y2="8" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>
+  <rect x="1" y="3" width="98" height="5" rx="2.5" fill="rgba(0,0,0,0.18)"/>
+  <rect x="0" y="2" width="100" height="6" rx="3" fill="url(#rg)" stroke="#3d2817" stroke-width="0.6"/>
+  <line x1="6" y1="5" x2="94" y2="5" stroke="rgba(255,255,255,0.22)" stroke-width="0.6"/>
 </svg>`
 }

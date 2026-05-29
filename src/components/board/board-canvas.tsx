@@ -1,6 +1,6 @@
 import type { BoardPieceImages, BoardRenderAssets } from "@/components/board/board-draw-types"
 import type { BoardSnapshot, GamePublicState } from "@/game/protocol/messages"
-import type { Resource, Terrain } from "@/game/types"
+import type { Terrain } from "@/game/types"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { drawBoardPulses, drawBoardStatic } from "@/components/board/board-draw"
 import {
@@ -25,8 +25,6 @@ import {
 import { usePlacementPop } from "@/components/board/use-placement-pop"
 import { intersectionPositions } from "@/game/topology/hexes"
 import {
-	boardPortImageKey,
-	boardPortImageUrl,
 	BOARD_NUMBER_TOKEN_URL,
 	BOARD_ROBBER_URL,
 	TERRAIN_IMAGE_URL,
@@ -91,7 +89,6 @@ export function BoardCanvas({
 	const numberTokenImageRef = useRef<HTMLImageElement | null>(null)
 	const pieceImagesRef = useRef<Map<string, BoardPieceImages>>(new Map())
 	const roadImagesRef = useRef<Map<string, HTMLImageElement>>(new Map())
-	const portImagesRef = useRef<Map<string, HTMLImageElement>>(new Map())
 	const highlightRoadRef = useRef<HTMLImageElement | null>(null)
 	const [assetsReady, setAssetsReady] = useState(0)
 	const getPlacementScales = usePlacementPop(gameState)
@@ -111,7 +108,7 @@ export function BoardCanvas({
 			loadImage(BOARD_NUMBER_TOKEN_URL).then(img => {
 				if (!cancelled) numberTokenImageRef.current = img
 			}),
-			svgStringToImage(roadSegmentSvg(HIGHLIGHT_ROAD_COLOR), 100, 18).then(img => {
+			svgStringToImage(roadSegmentSvg(HIGHLIGHT_ROAD_COLOR), 100, 10).then(img => {
 				if (!cancelled) highlightRoadRef.current = img
 			}),
 		]).then(() => {
@@ -154,7 +151,7 @@ export function BoardCanvas({
 			tasks.push(
 				Promise.all(
 					missingRoads.map(async color => {
-						const img = await svgStringToImage(roadSegmentSvg(color), 200, 36)
+						const img = await svgStringToImage(roadSegmentSvg(color), 200, 20)
 						roadImagesRef.current.set(color, img)
 					}),
 				).then(() => undefined),
@@ -172,37 +169,6 @@ export function BoardCanvas({
 		}
 	}, [gameState])
 
-	useEffect(() => {
-		if (!board) return
-		let cancelled = false
-		const keys = new Set(
-			board.ports.map(p => boardPortImageKey(p.type, p.resource as Resource | null)),
-		)
-		const missing = [...keys].filter(k => !portImagesRef.current.has(k))
-		if (missing.length === 0) return
-
-		void Promise.all(
-			missing.map(async key => {
-				const [type, resourcePart] = key.startsWith("special_2:")
-					? (["special_2", key.slice("special_2:".length)] as const)
-					: (["generic_3", null] as const)
-				const url = boardPortImageUrl(type, resourcePart as Resource | null)
-				const img = await loadImage(url)
-				return { key, img }
-			}),
-		).then(loaded => {
-			if (cancelled) return
-			for (const { key, img } of loaded) {
-				portImagesRef.current.set(key, img)
-			}
-			setAssetsReady(n => n + 1)
-		})
-
-		return () => {
-			cancelled = true
-		}
-	}, [board])
-
 	const buildAssets = useCallback((): BoardRenderAssets | null => {
 		if (!highlightRoadRef.current) return null
 		return {
@@ -211,7 +177,6 @@ export function BoardCanvas({
 			numberTokenImage: numberTokenImageRef.current,
 			pieceImages: pieceImagesRef.current,
 			roadImages: roadImagesRef.current,
-			portImages: portImagesRef.current,
 			highlightRoadImage: highlightRoadRef.current,
 		}
 	}, [])
@@ -339,12 +304,21 @@ export function BoardCanvas({
 		}
 	}
 
+	const aspect = BOARD_CANVAS_WIDTH / BOARD_CANVAS_HEIGHT
+
 	return (
-		<canvas
-			ref={canvasRef}
-			className="aspect-[10/9] w-full max-w-5xl cursor-crosshair drop-shadow-2xl"
-			style={{ aspectRatio: `${BOARD_CANVAS_WIDTH} / ${BOARD_CANVAS_HEIGHT}` }}
-			onClick={handleClick}
-		/>
+		<div className="@container flex h-full min-h-0 w-full min-w-0 items-center justify-center">
+			<canvas
+				ref={canvasRef}
+				className="block max-h-full cursor-crosshair drop-shadow-2xl"
+				style={{
+					aspectRatio: `${BOARD_CANVAS_WIDTH} / ${BOARD_CANVAS_HEIGHT}`,
+					width: `min(100cqw, calc(100cqh * ${aspect}))`,
+					height: "auto",
+					maxHeight: "100%",
+				}}
+				onClick={handleClick}
+			/>
+		</div>
 	)
 }

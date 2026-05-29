@@ -1,6 +1,7 @@
 import {
 	boardPx,
 	ROAD_HIGHLIGHT_GLOW,
+	ROAD_SEGMENT_COVER,
 	ROAD_SEGMENT_EXTEND,
 	ROAD_SEGMENT_HEIGHT,
 } from "@/components/board/board-layout"
@@ -32,7 +33,7 @@ export function drawRoadSegment(
 	const angle = Math.atan2(y2 - y1, x2 - x1)
 	const length = Math.hypot(x2 - x1, y2 - y1)
 	const extend = boardPx(ROAD_SEGMENT_EXTEND)
-	const drawLength = (length + extend * 2) * scale
+	const drawLength = (length * ROAD_SEGMENT_COVER + extend * 2) * scale
 	const height = boardPx(ROAD_SEGMENT_HEIGHT) * scale
 
 	ctx.save()

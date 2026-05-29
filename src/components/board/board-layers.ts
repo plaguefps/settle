@@ -8,7 +8,7 @@ import {
 } from "@/components/board/board-layout"
 import { drawBuildingsLayer } from "@/components/board/draw-buildings"
 import { drawNumberTokenLayer } from "@/components/board/draw-number-token"
-import { drawOceanLayer } from "@/components/board/draw-ocean"
+import { clearBoardCanvas } from "@/components/board/draw-ocean"
 import { drawPortLayer } from "@/components/board/draw-port"
 import { drawRoadSegment } from "@/components/board/draw-road"
 import { drawHexBordersLayer, drawTerrainLayer } from "@/components/board/draw-terrain"
@@ -30,7 +30,7 @@ export function drawBoardStaticLayers(
 
 	ctx.clearRect(0, 0, width, height)
 
-	drawOceanLayer(ctx, width, height)
+	clearBoardCanvas(ctx, width, height)
 	drawTerrainLayer(ctx, board, hexSize, offsetX, offsetY, assets.terrainImages)
 	drawHexBordersLayer(ctx, hexSize, offsetX, offsetY)
 
@@ -44,7 +44,7 @@ export function drawBoardStaticLayers(
 		}
 	}
 
-	drawPortLayer(ctx, board.ports, positions, offsetX, offsetY, hexSize, assets.portImages)
+	drawPortLayer(ctx, board.ports, positions, offsetX, offsetY, hexSize)
 
 	if (gameState) {
 		for (const road of gameState.roads) {

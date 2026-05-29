@@ -22,6 +22,5 @@ export type BoardRenderAssets = {
 	numberTokenImage: HTMLImageElement | null
 	pieceImages: Map<string, BoardPieceImages>
 	roadImages: Map<string, HTMLImageElement>
-	portImages: Map<string, HTMLImageElement>
 	highlightRoadImage: HTMLImageElement
 }

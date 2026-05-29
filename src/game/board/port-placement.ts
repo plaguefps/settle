@@ -1,5 +1,7 @@
-/** Distance from coast midpoint to boat center (pixels at hexSize 50). */
-export const PORT_BOAT_OFFSET = 22
+import { scalePx } from "@/game/board/pixel-scale"
+
+/** Coast midpoint → boat center at {@link BASE_HEX_SIZE} (see pixel-scale). */
+const PORT_BOAT_OFFSET_AT_BASE = 22
 
 export type PortPlacement = {
 	/** Shore vertex on the left when viewed from the water. */
@@ -21,7 +23,7 @@ export function computePortPlacement(
 	intersectionIds: readonly [number, number],
 	positions: readonly { x: number; y: number }[],
 	hexSize: number,
-	boatOffset = PORT_BOAT_OFFSET,
+	boatOffset = scalePx(hexSize, PORT_BOAT_OFFSET_AT_BASE),
 ): PortPlacement | null {
 	let [idA, idB] = intersectionIds
 	let posA = positions[idA]

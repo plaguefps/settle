@@ -2,10 +2,9 @@ import type { BoardPieceImages, BoardRenderAssets } from "@/components/board/boa
 import type { BoardSnapshot, GamePublicState } from "@/game/protocol/messages"
 import type { Resource, Terrain } from "@/game/types"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { BOARD_CANVAS_HEIGHT, BOARD_CANVAS_WIDTH } from "@/components/board/board-bounds"
 import { drawBoardPulses, drawBoardStatic } from "@/components/board/board-draw"
 import {
-	BOARD_CANVAS_HEIGHT,
-	BOARD_CANVAS_WIDTH,
 	BOARD_HEX_SIZE,
 	CITY_ICON_SIZE,
 	SETTLEMENT_ICON_SIZE,

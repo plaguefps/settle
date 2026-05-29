@@ -4,10 +4,6 @@ import { GAME_OCEAN } from "@/lib/game-theme"
 /** Center-to-vertex hex radius on the board canvas (pixels). */
 export const BOARD_HEX_SIZE = 100
 
-/** Internal canvas resolution; sized for {@link BOARD_HEX_SIZE} with coast/port margin. */
-export const BOARD_CANVAS_WIDTH = 1000
-export const BOARD_CANVAS_HEIGHT = 900
-
 export const BOARD_OCEAN = GAME_OCEAN
 
 export function boardPx(valueAtBase: number): number {

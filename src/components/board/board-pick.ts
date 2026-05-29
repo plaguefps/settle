@@ -1,5 +1,5 @@
+import { BOARD_CANVAS_WIDTH } from "@/components/board/board-bounds"
 import {
-	BOARD_CANVAS_WIDTH,
 	EDGE_PICK_DISTANCE,
 	HEX_PICK_RADIUS,
 	INTERSECTION_PICK_DISTANCE,

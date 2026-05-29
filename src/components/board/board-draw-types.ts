@@ -7,6 +7,7 @@ export type BoardRenderParams = {
 	offsetY: number
 	board: BoardSnapshot
 	gameState: GamePublicState | null
+	playerColors: Map<string, string>
 	highlightIntersections: number[]
 	highlightEdges: number[]
 }

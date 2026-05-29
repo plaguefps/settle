@@ -1,7 +1,8 @@
 import type { BoardRenderAssets, BoardRenderParams } from "@/components/board/board-draw-types"
+import type { BoardSnapshot, GamePublicState } from "@/game/protocol/messages"
 import { BOARD_CANVAS_HEIGHT, BOARD_CANVAS_WIDTH } from "@/components/board/board-bounds"
-import { drawBoardStatic } from "@/components/board/board-draw"
-import { drawPlacementPopOverlay } from "@/components/board/board-layers"
+import { drawBoardStaticLayers } from "@/components/board/board-layers"
+import { buildingPlacementKey } from "@/components/board/placement-keys"
 
 export type BoardStaticCache = {
 	canvas: HTMLCanvasElement
@@ -10,19 +11,42 @@ export type BoardStaticCache = {
 	excludeAnimKeys: string
 }
 
+function fingerprintBoard(board: BoardSnapshot): string {
+	const hexes = board.hexes.map(h => `${h.terrain}:${h.number ?? "n"}`).join(";")
+	const ports = board.ports
+		.map(p => `${p.type}:${p.resource ?? ""}:${p.intersectionIds[0]}-${p.intersectionIds[1]}`)
+		.join(";")
+	return `${hexes}|${ports}|${board.robberHexId}`
+}
+
+function fingerprintGameState(gameState: GamePublicState | null): string {
+	if (!gameState) return "none"
+	const roads = gameState.roads
+		.map(r => `${r.edgeId}:${r.playerId}`)
+		.sort()
+		.join(",")
+	const buildings = gameState.buildings
+		.map(b => `${buildingPlacementKey(b.kind, b.intersectionId)}:${b.playerId}`)
+		.sort()
+		.join(",")
+	const colors = gameState.players
+		.map(p => `${p.userId}:${p.color}`)
+		.sort()
+		.join(",")
+	return `${roads}|${buildings}|${colors}`
+}
+
 export function boardStaticContentKey(params: {
-	board: BoardRenderParams["board"]
-	gameState: BoardRenderParams["gameState"]
+	board: BoardSnapshot | null
+	gameState: GamePublicState | null
 	highlightIntersections: number[]
 	highlightEdges: number[]
 	assetsReady: number
 }): string {
+	if (!params.board) return `${params.assetsReady}|empty`
 	const hi = params.highlightIntersections.join(",")
 	const he = params.highlightEdges.join(",")
-	const gs = params.gameState
-		? `${params.gameState.roads.length}:${params.gameState.buildings.length}:${params.gameState.players.map(p => p.color).join(",")}`
-		: "none"
-	return `${params.assetsReady}|${params.board?.robberHexId ?? "x"}|${hi}|${he}|${gs}`
+	return `${params.assetsReady}|${fingerprintBoard(params.board)}|${fingerprintGameState(params.gameState)}|${hi}|${he}`
 }
 
 export function animatingKeysSignature(keys: ReadonlySet<string>): string {
@@ -55,7 +79,7 @@ export function rebuildBoardStaticCache(
 	}
 
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-	drawBoardStatic(
+	drawBoardStaticLayers(
 		ctx,
 		BOARD_CANVAS_WIDTH,
 		BOARD_CANVAS_HEIGHT,
@@ -66,14 +90,4 @@ export function rebuildBoardStaticCache(
 	)
 
 	return { canvas, dpr, contentKey, excludeAnimKeys }
-}
-
-export function drawAnimatingPlacementOverlay(
-	ctx: CanvasRenderingContext2D,
-	params: BoardRenderParams,
-	assets: BoardRenderAssets,
-	placementScales: Map<string, number>,
-	animatingKeys: ReadonlySet<string>,
-) {
-	drawPlacementPopOverlay(ctx, params, assets, placementScales, animatingKeys)
 }

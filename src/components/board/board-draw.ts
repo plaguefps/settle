@@ -1,6 +1,4 @@
-import type { BoardRenderAssets, BoardRenderParams } from "@/components/board/board-draw-types"
-import type { GamePublicState } from "@/game/protocol/messages"
-import { drawBoardStaticLayers, type PlacementScaleMap } from "@/components/board/board-layers"
+import { type PlacementScaleMap } from "@/components/board/board-layers"
 import {
 	PULSE_RADIUS_MIN,
 	PULSE_RADIUS_RANGE,
@@ -13,18 +11,6 @@ export type {
 	BoardRenderAssets,
 	BoardRenderParams,
 } from "@/components/board/board-draw-types"
-
-export function drawBoardStatic(
-	ctx: CanvasRenderingContext2D,
-	width: number,
-	height: number,
-	params: BoardRenderParams,
-	assets: BoardRenderAssets,
-	placementScales?: PlacementScaleMap,
-	skipPlacementKeys?: ReadonlySet<string>,
-) {
-	drawBoardStaticLayers(ctx, width, height, params, assets, placementScales, skipPlacementKeys)
-}
 
 export function drawBoardPulses(
 	ctx: CanvasRenderingContext2D,
@@ -77,14 +63,4 @@ export function placementPopScale(elapsedMs: number, durationMs = 320): number {
 	return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2
 }
 
-export function collectPlacementKeys(gameState: GamePublicState | null): {
-	roads: Set<number>
-	buildings: Set<string>
-} {
-	const roads = new Set<number>()
-	const buildings = new Set<string>()
-	if (!gameState) return { roads, buildings }
-	for (const r of gameState.roads) roads.add(r.edgeId)
-	for (const b of gameState.buildings) buildings.add(`${b.kind}:${b.intersectionId}`)
-	return { roads, buildings }
-}
+export type { PlacementScaleMap }

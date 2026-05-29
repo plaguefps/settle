@@ -11,6 +11,7 @@ import { drawNumberTokenLayer } from "@/components/board/draw-number-token"
 import { clearBoardCanvas } from "@/components/board/draw-ocean"
 import { drawPortLayer } from "@/components/board/draw-port"
 import { drawRoadSegment } from "@/components/board/draw-road"
+import { drawRoadsLayer } from "@/components/board/draw-roads"
 import { drawHexBordersLayer, drawTerrainLayer } from "@/components/board/draw-terrain"
 import { hexCenter, HEX_COUNT, intersectionPositions } from "@/game/topology/hexes"
 
@@ -25,8 +26,16 @@ export function drawBoardStaticLayers(
 	placementScales?: PlacementScaleMap,
 	skipPlacementKeys?: ReadonlySet<string>,
 ) {
-	const { hexSize, offsetX, offsetY, board, gameState, highlightIntersections, highlightEdges } =
-		params
+	const {
+		hexSize,
+		offsetX,
+		offsetY,
+		board,
+		gameState,
+		playerColors,
+		highlightIntersections,
+		highlightEdges,
+	} = params
 	const positions = intersectionPositions(hexSize)
 
 	ctx.clearRect(0, 0, width, height)
@@ -48,15 +57,17 @@ export function drawBoardStaticLayers(
 	drawPortLayer(ctx, board.ports, positions, offsetX, offsetY, hexSize, assets.resourceImages)
 
 	if (gameState) {
-		for (const road of gameState.roads) {
-			const roadKey = `road:${road.edgeId}`
-			if (skipPlacementKeys?.has(roadKey)) continue
-			const color = gameState.players.find(p => p.userId === road.playerId)?.color ?? "#fff"
-			const roadImg = assets.roadImages.get(color)
-			if (!roadImg) continue
-			const scale = placementScales?.get(roadKey) ?? 1
-			drawRoadSegment(ctx, road.edgeId, offsetX, offsetY, positions, roadImg, false, scale)
-		}
+		drawRoadsLayer(
+			ctx,
+			gameState,
+			positions,
+			offsetX,
+			offsetY,
+			assets.roadImages,
+			playerColors,
+			placementScales,
+			skipPlacementKeys ? { skipPlacementKeys } : undefined,
+		)
 
 		drawBuildingsLayer(
 			ctx,
@@ -65,8 +76,9 @@ export function drawBoardStaticLayers(
 			offsetX,
 			offsetY,
 			assets.pieceImages,
+			playerColors,
 			placementScales,
-			skipPlacementKeys,
+			skipPlacementKeys ? { skipPlacementKeys } : undefined,
 		)
 	}
 
@@ -105,7 +117,7 @@ export function drawBoardStaticLayers(
 	}
 }
 
-/** Roads and buildings that are mid placement-pop (excluded from the static cache). */
+/** Roads and buildings mid placement-pop (excluded from the static cache). */
 export function drawPlacementPopOverlay(
 	ctx: CanvasRenderingContext2D,
 	params: BoardRenderParams,
@@ -114,26 +126,22 @@ export function drawPlacementPopOverlay(
 	animatingKeys: ReadonlySet<string>,
 ) {
 	if (!params.gameState || animatingKeys.size === 0) return
-	const { hexSize, offsetX, offsetY, gameState } = params
+	const { hexSize, offsetX, offsetY, gameState, playerColors } = params
 	const positions = intersectionPositions(hexSize)
+	const only = { onlyPlacementKeys: animatingKeys }
 
-	const onlyAnimating = animatingKeys
+	drawRoadsLayer(
+		ctx,
+		gameState,
+		positions,
+		offsetX,
+		offsetY,
+		assets.roadImages,
+		playerColors,
+		placementScales,
+		only,
+	)
 
-	for (const road of gameState.roads) {
-		const roadKey = `road:${road.edgeId}`
-		if (!onlyAnimating.has(roadKey)) continue
-		const color = gameState.players.find(p => p.userId === road.playerId)?.color ?? "#fff"
-		const roadImg = assets.roadImages.get(color)
-		if (!roadImg) continue
-		const scale = placementScales.get(roadKey) ?? 1
-		drawRoadSegment(ctx, road.edgeId, offsetX, offsetY, positions, roadImg, false, scale)
-	}
-
-	const skipNonAnimating = new Set<string>()
-	for (const building of gameState.buildings) {
-		const key = `${building.kind}:${building.intersectionId}`
-		if (!onlyAnimating.has(key)) skipNonAnimating.add(key)
-	}
 	drawBuildingsLayer(
 		ctx,
 		gameState,
@@ -141,7 +149,8 @@ export function drawPlacementPopOverlay(
 		offsetX,
 		offsetY,
 		assets.pieceImages,
+		playerColors,
 		placementScales,
-		skipNonAnimating,
+		only,
 	)
 }

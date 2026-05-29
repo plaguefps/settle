@@ -7,11 +7,21 @@ import {
 	CITY_ICON_SIZE,
 	SETTLEMENT_ICON_SIZE,
 } from "@/components/board/board-layout"
+import { buildingPlacementKey } from "@/components/board/placement-keys"
+import { playerColor } from "@/components/board/player-colors"
 
 export type PlacementScale = Map<string, number>
 
-function placementKey(kind: string, id: number): string {
-	return `${kind}:${id}`
+type PlacementKeyFilter = {
+	skipPlacementKeys?: ReadonlySet<string>
+	onlyPlacementKeys?: ReadonlySet<string>
+}
+
+function matchesPlacementFilter(key: string, filter: PlacementKeyFilter | undefined): boolean {
+	if (!filter) return true
+	if (filter.onlyPlacementKeys) return filter.onlyPlacementKeys.has(key)
+	if (filter.skipPlacementKeys?.has(key)) return false
+	return true
 }
 
 export function drawBuildingsLayer(
@@ -21,15 +31,16 @@ export function drawBuildingsLayer(
 	offsetX: number,
 	offsetY: number,
 	pieceImages: Map<string, BoardPieceImages>,
+	playerColors: Map<string, string>,
 	placementScales: PlacementScale | undefined,
-	skipPlacementKeys?: ReadonlySet<string>,
+	filter?: PlacementKeyFilter,
 ) {
 	for (const building of gameState.buildings) {
-		const key = placementKey(building.kind, building.intersectionId)
-		if (skipPlacementKeys?.has(key)) continue
+		const key = buildingPlacementKey(building.kind, building.intersectionId)
+		if (!matchesPlacementFilter(key, filter)) continue
 		const pos = positions[building.intersectionId]
 		if (!pos) continue
-		const color = gameState.players.find(p => p.userId === building.playerId)?.color ?? "#fff"
+		const color = playerColor(playerColors, building.playerId)
 		const pieces = pieceImages.get(color)
 		if (!pieces) continue
 
@@ -52,5 +63,3 @@ export function drawBuildingsLayer(
 		ctx.drawImage(img, px - half, py - half, size, size)
 	}
 }
-
-export { placementKey as buildingPlacementKey }

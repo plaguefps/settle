@@ -1,7 +1,7 @@
 import type { BoardPieceImages, BoardRenderAssets } from "@/components/board/board-draw-types"
 import type { GamePublicState } from "@/game/protocol/messages"
 import type { Resource, Terrain } from "@/game/types"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { CITY_ICON_SIZE, SETTLEMENT_ICON_SIZE } from "@/components/board/board-layout"
 import {
 	cityPieceSvg,
@@ -61,10 +61,14 @@ export function useBoardAssets(gameState: GamePublicState | null) {
 		}
 	}, [])
 
+	const playerColorsKey = useMemo(() => {
+		if (!gameState) return ""
+		return [...new Set(gameState.players.map(p => p.color))].sort().join("\0")
+	}, [gameState])
+
 	useEffect(() => {
-		if (!gameState) return
-		let cancelled = false
-		const colors = [...new Set(gameState.players.map(p => p.color))]
+		if (!playerColorsKey) return
+		const colors = playerColorsKey.split("\0")
 		const missingPieces = colors.filter(c => !pieceImagesRef.current.has(c))
 		const missingRoads = colors.filter(c => !roadImagesRef.current.has(c))
 
@@ -102,13 +106,11 @@ export function useBoardAssets(gameState: GamePublicState | null) {
 		if (tasks.length === 0) return
 
 		void Promise.all(tasks).then(() => {
-			if (!cancelled) setAssetsReady(n => n + 1)
+			// Always bump so the static cache repaints when async SVG loads finish,
+			// even if a newer gameState tick cancelled this effect run.
+			setAssetsReady(n => n + 1)
 		})
-
-		return () => {
-			cancelled = true
-		}
-	}, [gameState])
+	}, [playerColorsKey])
 
 	const buildAssets = useCallback((): BoardRenderAssets | null => {
 		if (!highlightRoadRef.current) return null

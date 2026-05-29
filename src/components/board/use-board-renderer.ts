@@ -23,6 +23,21 @@ import { buildPlayerColorLookup } from "@/components/board/player-colors"
 import { intersectionPositions } from "@/game/topology/hexes"
 
 const ROBBER_TARGET_PULSE_MS = 1200
+/** Below this scale the placement-pop overlay is effectively invisible. */
+const PLACEMENT_POP_CACHE_EXCLUDE_MIN_SCALE = 0.05
+
+function animatingKeysExcludingStaticCache(
+	animKeys: ReadonlySet<string>,
+	placementScales: Map<string, number>,
+): ReadonlySet<string> {
+	if (animKeys.size === 0) return animKeys
+	const excluded = new Set<string>()
+	for (const key of animKeys) {
+		const scale = placementScales.get(key) ?? 0
+		if (scale >= PLACEMENT_POP_CACHE_EXCLUDE_MIN_SCALE) excluded.add(key)
+	}
+	return excluded
+}
 
 export type UseBoardRendererInput = {
 	canvasRef: RefObject<HTMLCanvasElement | null>
@@ -102,8 +117,9 @@ export function useBoardRenderer({
 
 			const animKeys = placementPop.getAnimatingKeys()
 			const placementScales = placementPop.getPlacementScales()
+			const cacheSkipKeys = animatingKeysExcludingStaticCache(animKeys, placementScales)
 
-			const excludeAnimKeys = animatingKeysSignature(animKeys)
+			const excludeAnimKeys = animatingKeysSignature(cacheSkipKeys)
 
 			staticCacheRef.current = rebuildBoardStaticCache(
 				staticCacheRef.current,
@@ -112,7 +128,7 @@ export function useBoardRenderer({
 				excludeAnimKeys,
 				renderParams,
 				assets,
-				animKeys,
+				cacheSkipKeys,
 			)
 
 			ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -193,5 +209,5 @@ export function useBoardRenderer({
 		if (needsContinuousFrame()) frameId = requestAnimationFrame(loop)
 
 		return () => cancelAnimationFrame(frameId)
-	}, [drawFrame, selectableHexes, selectableEdges, view, placementPop])
+	}, [drawFrame, selectableHexes, selectableEdges, view, contentKey, placementPop])
 }

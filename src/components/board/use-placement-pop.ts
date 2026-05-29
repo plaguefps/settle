@@ -1,5 +1,5 @@
 import type { GamePublicState } from "@/game/protocol/messages"
-import { useEffect, useRef } from "react"
+import { useLayoutEffect, useRef } from "react"
 import { PlacementPopController } from "@/components/board/placement-pop-controller"
 
 export function usePlacementPopController(
@@ -8,7 +8,8 @@ export function usePlacementPopController(
 	const controllerRef = useRef<PlacementPopController | null>(null)
 	if (!controllerRef.current) controllerRef.current = new PlacementPopController()
 
-	useEffect(() => {
+	// Run before paint effects so the renderer sees animating keys on the first frame.
+	useLayoutEffect(() => {
 		controllerRef.current!.syncGameState(gameState)
 	}, [gameState])
 

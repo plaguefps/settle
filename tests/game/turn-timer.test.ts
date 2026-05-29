@@ -7,6 +7,7 @@ import { createInitialGameState } from "@/game/state/types"
 import { initPlayerStates } from "@/game/state/types"
 import {
 	autoTurnAction,
+	canAutoEndTurn,
 	beginDiscardPhase,
 	DICE_ROLL_TIMER_MS,
 	DISCARD_TIMER_MS,
@@ -25,6 +26,24 @@ import {
 	withActionTimer,
 	withRollTimer,
 } from "@/game/turn-timer"
+import { emptyHand } from "@/game/types"
+
+function openOfferFrom(playerId: string) {
+	return {
+		id: "offer-1",
+		fromId: playerId,
+		toId: null,
+		offer: { ...emptyHand(), lumber: 1 },
+		request: { ...emptyHand(), brick: 1 },
+		offerAny: false,
+		requestAny: false,
+		acceptorGiveByPlayerId: {},
+		acceptedPlayerIds: [] as string[],
+		createdAt: Date.now(),
+		expiresAt: Date.now() + 10_000,
+		declinedBy: [] as string[],
+	}
+}
 
 function minimalPlayingState() {
 	const base = createInitialGameState("r1", "Room", "p1", "Host", {
@@ -232,6 +251,74 @@ describe("turn timer helpers", () => {
 	it("auto action rolls when dice not rolled", () => {
 		const state = withRollTimer(minimalPlayingState())
 		expect(autoTurnAction(state)).toEqual({ type: "roll_dice" })
+	})
+
+	it("does not auto-end turn for a bot with an open outgoing offer", () => {
+		const state = {
+			...withActionTimer(
+				{
+					...minimalPlayingState(),
+					hasRolled: true,
+					players: [
+						{
+							userId: "bot:1",
+							displayName: "Bot",
+							isHost: true,
+							ready: true,
+							color: "#e74c3c",
+							isBot: true,
+						},
+						{
+							userId: "p2",
+							displayName: "P2",
+							isHost: false,
+							ready: true,
+							color: "#3498db",
+						},
+					],
+					playerStates: initPlayerStates({
+						...minimalPlayingState(),
+						players: [
+							{
+								userId: "bot:1",
+								displayName: "Bot",
+								isHost: true,
+								ready: true,
+								color: "#e74c3c",
+								isBot: true,
+							},
+							{
+								userId: "p2",
+								displayName: "P2",
+								isHost: false,
+								ready: true,
+								color: "#3498db",
+							},
+						],
+					}),
+					currentPlayerIndex: 0,
+					activeTradeOffers: [openOfferFrom("bot:1")],
+				},
+				Date.now(),
+			),
+		}
+		expect(canAutoEndTurn(state)).toBe(true)
+		expect(autoTurnAction(state)).toBeNull()
+	})
+
+	it("still auto-ends turn for humans with an open outgoing offer", () => {
+		const state = {
+			...withActionTimer(
+				{
+					...minimalPlayingState(),
+					hasRolled: true,
+					activeTradeOffers: [openOfferFrom("p1")],
+				},
+				Date.now(),
+			),
+		}
+		expect(canAutoEndTurn(state)).toBe(true)
+		expect(autoTurnAction(state)).toEqual({ type: "end_turn" })
 	})
 
 	it("auto-moves robber when robber is pending and discards are done", () => {

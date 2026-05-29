@@ -1,8 +1,13 @@
 import type { GameState } from "@/game/state/types"
-import type { Resource, ResourceHand } from "@/game/types"
 import { productionForHex } from "@/game/rules/validators"
 import { INTERSECTION_HEXES } from "@/game/topology/hexes"
-import { BUILD_COSTS, RESOURCES } from "@/game/types"
+import {
+	BUILD_COSTS,
+	RESOURCES,
+	hasResources,
+	type Resource,
+	type ResourceHand,
+} from "@/game/types"
 
 const PORT_ON_NODE_BONUS = 22
 const GENERIC_PORT_BONUS = 14
@@ -50,6 +55,47 @@ export function portBonusAtIntersection(state: GameState, intersectionId: number
 
 export function resourceDiversityBonus(resources: Resource[]): number {
 	return new Set(resources).size * RESOURCE_DIVERSITY_WEIGHT
+}
+
+export function botProducesResource(state: GameState, botId: string, resource: Resource): boolean {
+	for (const b of state.buildings) {
+		if (b.playerId !== botId) continue
+		if (resourcesAtIntersection(state, b.intersectionId).includes(resource)) {
+			return true
+		}
+	}
+	return false
+}
+
+/** True when receiving one more of `resource` would enable a build the bot cannot afford now. */
+export function acquiringResourceUnlocksBuild(hand: ResourceHand, resource: Resource): boolean {
+	const augmented = { ...hand, [resource]: (hand[resource] ?? 0) + 1 }
+	for (const cost of [BUILD_COSTS.road, BUILD_COSTS.settlement, BUILD_COSTS.city] as const) {
+		if (!hasResources(hand, cost) && hasResources(augmented, cost)) {
+			return true
+		}
+	}
+	return false
+}
+
+/**
+ * Whether the bot should try to acquire `resource` via player trade.
+ * Seeks when lacking board production, or when production exists but one card unlocks a build.
+ */
+export function botShouldSeekResource(
+	state: GameState,
+	botId: string,
+	resource: Resource,
+	hand: ResourceHand,
+): boolean {
+	const need = resourceNeedWeight(resource, hand)
+	if (need <= 0.6) return false
+
+	if (!botProducesResource(state, botId, resource)) {
+		return true
+	}
+
+	return acquiringResourceUnlocksBuild(hand, resource)
 }
 
 export function scoreTradeExchange(

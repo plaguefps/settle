@@ -93,6 +93,7 @@ describe("pickNextBotAction", () => {
 					offerAny: false,
 					requestAny: false,
 					acceptorGiveByPlayerId: { human: { brick: 1 } },
+					acceptedPlayerIds: ["human"],
 					createdAt: Date.now(),
 					expiresAt: Date.now() + 10_000,
 					declinedBy: [],

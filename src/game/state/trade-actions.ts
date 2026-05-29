@@ -39,7 +39,7 @@ export type TradeExchange = {
 function newTradeOffer(
 	partial: Omit<
 		TradeOffer,
-		"id" | "createdAt" | "expiresAt" | "declinedBy" | "acceptorGiveByPlayerId"
+		"id" | "createdAt" | "expiresAt" | "declinedBy" | "acceptorGiveByPlayerId" | "acceptedPlayerIds"
 	>,
 ): TradeOffer {
 	const now = Date.now()
@@ -50,6 +50,7 @@ function newTradeOffer(
 		expiresAt: now + TRADE_OFFER_TIMEOUT_MS,
 		declinedBy: [],
 		acceptorGiveByPlayerId: {},
+		acceptedPlayerIds: [],
 		offerAny: partial.offerAny ?? false,
 		requestAny: partial.requestAny ?? false,
 	}
@@ -444,11 +445,14 @@ export function handleAcceptTrade(
 		...offer.acceptorGiveByPlayerId,
 		[playerId]: resolved.value.acceptorPays,
 	}
+	const acceptedPlayerIds = offer.acceptedPlayerIds.includes(playerId)
+		? offer.acceptedPlayerIds
+		: [...offer.acceptedPlayerIds, playerId]
 
 	return Result.ok({
 		...state,
 		activeTradeOffers: state.activeTradeOffers.map(o =>
-			o.id === offerId ? { ...o, acceptorGiveByPlayerId } : o,
+			o.id === offerId ? { ...o, acceptorGiveByPlayerId, acceptedPlayerIds } : o,
 		),
 	})
 }
@@ -548,10 +552,11 @@ export function handleRejectTrade(
 		? offer.declinedBy
 		: [...offer.declinedBy, playerId]
 	const { [playerId]: _removed, ...acceptorGiveByPlayerId } = offer.acceptorGiveByPlayerId
+	const acceptedPlayerIds = offer.acceptedPlayerIds.filter(id => id !== playerId)
 	let next: GameState = {
 		...state,
 		activeTradeOffers: state.activeTradeOffers.map(o =>
-			o.id === offerId ? { ...o, declinedBy, acceptorGiveByPlayerId } : o,
+			o.id === offerId ? { ...o, declinedBy, acceptorGiveByPlayerId, acceptedPlayerIds } : o,
 		),
 	}
 	next = removeFullyDeclinedOffers(next)

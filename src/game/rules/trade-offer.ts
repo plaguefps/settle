@@ -36,6 +36,8 @@ export type TradeOffer = {
 	 * Keys are acceptor user ids (source of truth for who has accepted).
 	 */
 	acceptorGiveByPlayerId: Record<string, Partial<ResourceHand>>
+	/** Accept order (first entry is first-come-first-served for confirm_trade). */
+	acceptedPlayerIds: string[]
 	/** When set, this offer is a counter to the parent open offer. */
 	parentOfferId?: string
 }
@@ -53,6 +55,7 @@ export const tradeOfferSchema: z.ZodType<TradeOffer> = z.object({
 	expiresAt: z.number(),
 	declinedBy: z.array(z.string()),
 	acceptorGiveByPlayerId: z.record(z.string(), partialResourceHandSchema),
+	acceptedPlayerIds: z.array(z.string()).default([]),
 	parentOfferId: z.string().optional(),
 })
 
@@ -65,8 +68,23 @@ export type TradeOfferResponderFields = Pick<
 /** Subset of {@link TradeOffer} used to decide who may confirm after accepts. */
 export type TradeOfferConfirmerFields = Pick<TradeOffer, "fromId" | "toId">
 
-export function tradeOfferAcceptedIds(offer: Pick<TradeOffer, "acceptorGiveByPlayerId">): string[] {
+/** Acceptors in first-come-first-served order (still recorded in {@link acceptorGiveByPlayerId}). */
+export function tradeOfferAcceptedIds(
+	offer: Pick<TradeOffer, "acceptedPlayerIds" | "acceptorGiveByPlayerId">,
+): string[] {
+	const ordered = offer.acceptedPlayerIds ?? []
+	if (ordered.length > 0) {
+		return ordered.filter(id => id in offer.acceptorGiveByPlayerId)
+	}
 	return Object.keys(offer.acceptorGiveByPlayerId)
+}
+
+/** First player to accept who is still on the offer (FCFS for confirm_trade). */
+export function tradeOfferFirstAcceptor(
+	offer: Pick<TradeOffer, "acceptedPlayerIds" | "acceptorGiveByPlayerId">,
+): string | null {
+	const ids = tradeOfferAcceptedIds(offer)
+	return ids[0] ?? null
 }
 
 export function hasAcceptedTrade(

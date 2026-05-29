@@ -49,7 +49,6 @@ export function handleRollDice(
 		lastDice: dice,
 		hasRolled: true,
 		hasBuiltThisTurn: false,
-		devCardPlayedThisTurn: false,
 	}
 
 	next = appendLog(next, { kind: "rolled", userId: playerId, dice })

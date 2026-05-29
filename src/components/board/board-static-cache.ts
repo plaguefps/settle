@@ -1,0 +1,93 @@
+import type { BoardRenderAssets, BoardRenderParams } from "@/components/board/board-draw-types"
+import type { BoardSnapshot, GamePublicState } from "@/game/protocol/messages"
+import { BOARD_CANVAS_HEIGHT, BOARD_CANVAS_WIDTH } from "@/components/board/board-bounds"
+import { drawBoardStaticLayers } from "@/components/board/board-layers"
+import { buildingPlacementKey } from "@/components/board/placement-keys"
+
+export type BoardStaticCache = {
+	canvas: HTMLCanvasElement
+	dpr: number
+	contentKey: string
+	excludeAnimKeys: string
+}
+
+function fingerprintBoard(board: BoardSnapshot): string {
+	const hexes = board.hexes.map(h => `${h.terrain}:${h.number ?? "n"}`).join(";")
+	const ports = board.ports
+		.map(p => `${p.type}:${p.resource ?? ""}:${p.intersectionIds[0]}-${p.intersectionIds[1]}`)
+		.join(";")
+	return `${hexes}|${ports}|${board.robberHexId}`
+}
+
+function fingerprintGameState(gameState: GamePublicState | null): string {
+	if (!gameState) return "none"
+	const roads = gameState.roads
+		.map(r => `${r.edgeId}:${r.playerId}`)
+		.sort()
+		.join(",")
+	const buildings = gameState.buildings
+		.map(b => `${buildingPlacementKey(b.kind, b.intersectionId)}:${b.playerId}`)
+		.sort()
+		.join(",")
+	const colors = gameState.players
+		.map(p => `${p.userId}:${p.color}`)
+		.sort()
+		.join(",")
+	return `${roads}|${buildings}|${colors}`
+}
+
+export function boardStaticContentKey(params: {
+	board: BoardSnapshot | null
+	gameState: GamePublicState | null
+	highlightIntersections: number[]
+	highlightEdges: number[]
+	assetsReady: number
+}): string {
+	if (!params.board) return `${params.assetsReady}|empty`
+	const hi = params.highlightIntersections.join(",")
+	const he = params.highlightEdges.join(",")
+	return `${params.assetsReady}|${fingerprintBoard(params.board)}|${fingerprintGameState(params.gameState)}|${hi}|${he}`
+}
+
+export function animatingKeysSignature(keys: ReadonlySet<string>): string {
+	return [...keys].sort().join("|")
+}
+
+export function rebuildBoardStaticCache(
+	cache: BoardStaticCache | null,
+	dpr: number,
+	contentKey: string,
+	excludeAnimKeys: string,
+	params: BoardRenderParams,
+	assets: BoardRenderAssets,
+	animatingKeys: ReadonlySet<string>,
+): BoardStaticCache {
+	const needsRebuild =
+		!cache ||
+		cache.dpr !== dpr ||
+		cache.contentKey !== contentKey ||
+		cache.excludeAnimKeys !== excludeAnimKeys
+
+	if (!needsRebuild) return cache
+
+	const canvas = cache?.canvas ?? document.createElement("canvas")
+	canvas.width = Math.round(BOARD_CANVAS_WIDTH * dpr)
+	canvas.height = Math.round(BOARD_CANVAS_HEIGHT * dpr)
+	const ctx = canvas.getContext("2d")
+	if (!ctx) {
+		return cache ?? { canvas, dpr, contentKey, excludeAnimKeys }
+	}
+
+	ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+	drawBoardStaticLayers(
+		ctx,
+		BOARD_CANVAS_WIDTH,
+		BOARD_CANVAS_HEIGHT,
+		params,
+		assets,
+		undefined,
+		animatingKeys.size > 0 ? animatingKeys : undefined,
+	)
+
+	return { canvas, dpr, contentKey, excludeAnimKeys }
+}

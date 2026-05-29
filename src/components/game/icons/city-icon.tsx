@@ -7,11 +7,26 @@ export function CityIcon({
 }: IconProps & { color?: string }) {
 	const s = iconSize(size)
 	return (
-		<svg width={s} height={s} viewBox="0 0 24 24" className={className} aria-hidden>
-			<path d="M2 20 L2 11 L7 5 L12 11 L12 20 Z" fill={color} stroke="#333" strokeWidth="1" />
-			<path d="M12 20 L12 11 L17 3 L22 10 L22 20 Z" fill={color} stroke="#333" strokeWidth="1" />
-			<rect x="4" y="14" width="3" height="6" fill="#fff" opacity="0.3" />
-			<rect x="15" y="14" width="3" height="6" fill="#fff" opacity="0.3" />
+		<svg width={s} height={s} viewBox="0 0 72 64" className={className} aria-hidden>
+			<ellipse cx="36" cy="58" rx="20" ry="6" fill="rgba(0,0,0,0.18)" />
+			<path
+				d="M8 52 L8 34 L20 22 L28 34 L28 52 Z"
+				fill={color}
+				stroke="#2a1810"
+				strokeWidth="1.2"
+			/>
+			<path
+				d="M28 52 L28 34 L36 18 L44 34 L44 52 Z"
+				fill={color}
+				stroke="#2a1810"
+				strokeWidth="1.2"
+			/>
+			<path
+				d="M44 52 L44 34 L52 26 L64 36 L64 52 Z"
+				fill={color}
+				stroke="#2a1810"
+				strokeWidth="1.2"
+			/>
 		</svg>
 	)
 }

@@ -1,15 +1,21 @@
 import { iconSize, type IconProps } from "./icon-props"
 
-export const ROBBER_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><circle cx="16" cy="10" r="6" fill="#333"/><rect x="10" y="16" width="12" height="12" rx="2" fill="#444"/><rect x="6" y="18" width="6" height="3" fill="#333"/><rect x="20" y="18" width="6" height="3" fill="#333"/></svg>`
+/** @deprecated Canvas uses {@link BOARD_ROBBER_URL}; kept for tests referencing SVG string. */
+export const ROBBER_ICON_SVG = ""
 
 export function RobberIcon({ className, size }: IconProps) {
 	const s = iconSize(size)
 	return (
-		<svg width={s} height={s} viewBox="0 0 32 32" className={className} aria-hidden>
-			<circle cx="16" cy="10" r="6" fill="#333" />
-			<rect x="10" y="16" width="12" height="12" rx="2" fill="#444" />
-			<rect x="6" y="18" width="6" height="3" fill="#333" />
-			<rect x="20" y="18" width="6" height="3" fill="#333" />
+		<svg width={s} height={s} viewBox="0 0 40 48" className={className} aria-hidden>
+			<path
+				d="M12 42 L12 22 Q20 14 28 22 L28 42 Z"
+				fill="#2a2a2a"
+				stroke="#111"
+				strokeWidth="0.8"
+			/>
+			<circle cx="20" cy="16" r="8" fill="#333" stroke="#111" strokeWidth="0.8" />
+			<path d="M8 24 L4 28 L8 30 Z" fill="#2a2a2a" />
+			<path d="M32 24 L36 28 L32 30 Z" fill="#2a2a2a" />
 		</svg>
 	)
 }

@@ -18,3 +18,9 @@ export const RESOURCE_IMAGE_URL: Record<Resource, string> = {
 	grain: "/resources/ui_resource_grain.webp",
 	ore: "/resources/ui_resource_ore.webp",
 }
+
+/** Wood number disc (shared hot/normal; canvas tints digits). */
+export const BOARD_NUMBER_TOKEN_URL = "/board/number-token.svg"
+
+/** Neutral robber pawn rasterized from SVG. */
+export const BOARD_ROBBER_URL = "/board/robber.svg"

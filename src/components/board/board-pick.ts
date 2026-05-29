@@ -11,18 +11,19 @@ import {
 	isPlayableIntersection,
 } from "@/game/topology/hexes"
 
-export function canvasPointFromClick(
+/** Client coords → viewport canvas pixels (logical, not backing-store). */
+export function viewportPointFromClient(
 	canvas: HTMLCanvasElement,
 	clientX: number,
 	clientY: number,
+	viewportWidth: number,
 ): { x: number; y: number } {
 	const rect = canvas.getBoundingClientRect()
-	const scaleX = canvas.width / rect.width
-	const scaleY = canvas.height / rect.height
-	return {
-		x: (clientX - rect.left) * scaleX - canvas.width / 2,
-		y: (clientY - rect.top) * scaleY - canvas.height / 2,
-	}
+	const scale = canvas.width / rect.width
+	const sx = (clientX - rect.left) * scale
+	const sy = (clientY - rect.top) * scale
+	const dpr = viewportWidth > 0 ? canvas.width / viewportWidth : 1
+	return { x: sx / dpr, y: sy / dpr }
 }
 
 export function pickHex(x: number, y: number, hexSize: number, selectableHexes: number[]): number {

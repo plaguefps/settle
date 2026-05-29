@@ -1,4 +1,4 @@
-import type { Resource, Terrain } from "@/game/types"
+import type { Resource } from "@/game/types"
 
 export const RESOURCE_LABELS: Record<Resource, string> = {
 	lumber: "Wood",
@@ -6,23 +6,6 @@ export const RESOURCE_LABELS: Record<Resource, string> = {
 	wool: "Wool",
 	grain: "Grain",
 	ore: "Ore",
-}
-
-export const TERRAIN_COLORS: Record<Terrain, string> = {
-	forest: "#1a6b3a",
-	hills: "#c45c26",
-	pasture: "#5cb85c",
-	fields: "#e6b422",
-	mountains: "#6b7b8c",
-	desert: "#d4a574",
-}
-
-export const RESOURCE_COLORS: Record<Resource, string> = {
-	lumber: "#1a6b3a",
-	brick: "#c45c26",
-	wool: "#5cb85c",
-	grain: "#e6b422",
-	ore: "#6b7b8c",
 }
 
 export const GAME_OCEAN = "oklch(0.32 0.08 250)"

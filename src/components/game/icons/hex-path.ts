@@ -1,14 +1,3 @@
-/** Pointy-top hex path; viewBox is tight to the shape (no side padding). */
-export const HEX_VIEW_X = 12.5
-export const HEX_VIEW_Y = 0
-export const HEX_VIEW_WIDTH = 75
-export const HEX_VIEW_HEIGHT = 86.6
-export const HEX_VIEW_BOX = `${HEX_VIEW_X} ${HEX_VIEW_Y} ${HEX_VIEW_WIDTH} ${HEX_VIEW_HEIGHT}`
-/** Width ÷ height for a pointy-top hex (= √3 / 2). */
-export const HEX_WIDTH_RATIO = HEX_VIEW_WIDTH / HEX_VIEW_HEIGHT
-
-export const HEX_PATH = "M50 0 L87.5 21.65 L87.5 64.95 L50 86.6 L12.5 64.95 L12.5 21.65 Z"
-
 /** Canvas pixel size for a hex with center-to-vertex radius `hexSize`. */
 export function hexDrawDimensions(hexSize: number) {
 	return {
@@ -17,7 +6,17 @@ export function hexDrawDimensions(hexSize: number) {
 	}
 }
 
-export function hexSvgWrapper(inner: string, bg: string, height = 100) {
-	const width = height * HEX_WIDTH_RATIO
-	return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${HEX_VIEW_BOX}"><path d="${HEX_PATH}" fill="${bg}"/>${inner}</svg>`
+/** Draw an image centered on a hex, scaled uniformly to cover the hex slot (no stretch). */
+export function drawImageInHexSlot(
+	ctx: CanvasRenderingContext2D,
+	img: HTMLImageElement,
+	cx: number,
+	cy: number,
+	hexSize: number,
+) {
+	const { w: hexW, h: hexH } = hexDrawDimensions(hexSize)
+	const scale = Math.max(hexW / img.naturalWidth, hexH / img.naturalHeight)
+	const w = img.naturalWidth * scale
+	const h = img.naturalHeight * scale
+	ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h)
 }

@@ -1,7 +1,7 @@
 import type { BoardSnapshot, GamePublicState } from "@/game/protocol/messages"
 import type { Resource, Terrain } from "@/game/types"
 import { useEffect, useRef, useState } from "react"
-import { hexDrawDimensions } from "@/components/game/icons/hex-path"
+import { drawImageInHexSlot } from "@/components/game/icons/hex-path"
 import { cityIconSvg, settlementIconSvg } from "@/components/game/icons/piece-icon-svgs"
 import {
 	PORT_BOAT_SCREEN_WIDTH,
@@ -11,7 +11,6 @@ import {
 	portSvgKey,
 } from "@/components/game/icons/port-svgs"
 import { ROBBER_ICON_SVG } from "@/components/game/icons/robber-icon"
-import { TERRAIN_HEX_SVGS } from "@/components/game/icons/terrain-hex-svgs"
 import { computePortPlacement } from "@/game/board/port-placement"
 import {
 	hexCenter,
@@ -22,11 +21,12 @@ import {
 	INTERSECTION_HEXES,
 	isPlayableIntersection,
 } from "@/game/topology/hexes"
+import { TERRAIN_IMAGE_URL } from "@/lib/game-image-assets"
 import { NUMBER_PIPS } from "@/lib/game-theme"
+import { loadImage } from "@/lib/load-image"
 import { svgStringToImage } from "@/lib/svg-to-image"
 
 const HEX_PICK_RADIUS = 42
-const HEX_IMG_HEIGHT = 100
 const ROBBER_TARGET_PULSE_MS = 1200
 const SETTLEMENT_ICON_SIZE = 24
 const CITY_ICON_SIZE = 28
@@ -75,11 +75,12 @@ export function BoardCanvas({
 
 	useEffect(() => {
 		let cancelled = false
-		const terrains = Object.keys(TERRAIN_HEX_SVGS) as Terrain[]
+		const terrainsWithImages = Object.keys(TERRAIN_IMAGE_URL) as Terrain[]
 
 		void Promise.all([
-			...terrains.map(async t => {
-				const img = await svgStringToImage(TERRAIN_HEX_SVGS[t], HEX_IMG_HEIGHT, HEX_IMG_HEIGHT)
+			...terrainsWithImages.map(async t => {
+				const url = TERRAIN_IMAGE_URL[t]
+				const img = await loadImage(url)
 				if (!cancelled) terrainImagesRef.current.set(t, img)
 			}),
 			svgStringToImage(ROBBER_ICON_SVG, 32, 32).then(img => {
@@ -175,8 +176,6 @@ export function BoardCanvas({
 			target.fillStyle = "#1a4d7a"
 			target.fillRect(0, 0, canvas.width, canvas.height)
 
-			const { w: hexW, h: hexH } = hexDrawDimensions(hexSize)
-
 			for (let h = 0; h < HEX_COUNT; h++) {
 				const center = hexCenter(h, hexSize)
 				const cx = center.x + offsetX
@@ -184,7 +183,7 @@ export function BoardCanvas({
 				const terrain = (board.hexes[h]?.terrain ?? "desert") as Terrain
 				const img = terrainImagesRef.current.get(terrain)
 				if (img) {
-					target.drawImage(img, cx - hexW / 2, cy - hexH / 2, hexW, hexH)
+					drawImageInHexSlot(target, img, cx, cy, hexSize)
 				} else {
 					drawHex(target, cx, cy, hexSize, "#888")
 				}

@@ -43,9 +43,11 @@ export function enumeratePlayingTurnActions(state: GameState, botId: string): Ga
 	const view = buildBotView(state, botId)
 
 	if (!state.hasRolled) {
-		for (const card of ps.devCards) {
-			if (card.type === "knight" && card.playable && !card.playedThisTurn) {
-				actions.push({ type: "activate_knight", cardId: card.id })
+		if (!state.devCardPlayedThisTurn) {
+			for (const card of ps.devCards) {
+				if (card.type === "knight" && card.playable && !card.playedThisTurn) {
+					actions.push({ type: "activate_knight", cardId: card.id })
+				}
 			}
 		}
 		actions.push({ type: "roll_dice" })

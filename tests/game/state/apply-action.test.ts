@@ -1460,6 +1460,42 @@ describe("dev card play", () => {
 		expect(Result.isError(second)).toBe(true)
 	})
 
+	it("rejects a dev card after rolling when knight was played before the roll", () => {
+		let state = playingWithCard(completeSetup(twoPlayerGame()), {
+			id: "k1",
+			type: "knight",
+		})
+		const current = getCurrentPlayer(state)!.userId
+		const newHex = otherRobberHex(state)
+		const afterKnight = activateAndMoveKnight(state, "k1", current, newHex)
+		expect(Result.isOk(afterKnight)).toBe(true)
+		if (!Result.isOk(afterKnight)) return
+		expect(afterKnight.value.devCardPlayedThisTurn).toBe(true)
+
+		state = {
+			...afterKnight.value,
+			playerStates: afterKnight.value.playerStates.map(p =>
+				p.userId === current
+					? {
+							...p,
+							devCards: [{ id: "m1", type: "monopoly", playable: true }],
+						}
+					: p,
+			),
+		}
+		const rolled = applyAction(state, { type: "roll_dice" }, current)
+		expect(Result.isOk(rolled)).toBe(true)
+		if (!Result.isOk(rolled)) return
+		expect(rolled.value.devCardPlayedThisTurn).toBe(true)
+
+		const monopoly = applyAction(
+			rolled.value,
+			{ type: "play_monopoly", cardId: "m1", resource: "lumber" },
+			current,
+		)
+		expect(Result.isError(monopoly)).toBe(true)
+	})
+
 	it("rejects monopoly while robber move is pending", () => {
 		let state = playingWithCard(completeSetup(twoPlayerGame()), {
 			id: "m1",

@@ -9,6 +9,10 @@ import {
 	settlementPieceSvg,
 } from "@/components/board/board-piece-svgs"
 import {
+	fingerprintPlayerColors,
+	parsePlayerColorFingerprint,
+} from "@/components/board/player-colors"
+import {
 	BOARD_NUMBER_TOKEN_URL,
 	BOARD_ROBBER_URL,
 	RESOURCE_IMAGE_URL,
@@ -61,10 +65,11 @@ export function useBoardAssets(gameState: GamePublicState | null) {
 		}
 	}, [])
 
+	const playerColorsKey = gameState ? fingerprintPlayerColors(gameState.players) : ""
+
 	useEffect(() => {
-		if (!gameState) return
-		let cancelled = false
-		const colors = [...new Set(gameState.players.map(p => p.color))]
+		if (!playerColorsKey) return
+		const colors = parsePlayerColorFingerprint(playerColorsKey)
 		const missingPieces = colors.filter(c => !pieceImagesRef.current.has(c))
 		const missingRoads = colors.filter(c => !roadImagesRef.current.has(c))
 
@@ -102,13 +107,12 @@ export function useBoardAssets(gameState: GamePublicState | null) {
 		if (tasks.length === 0) return
 
 		void Promise.all(tasks).then(() => {
-			if (!cancelled) setAssetsReady(n => n + 1)
+			const paletteReady = colors.every(
+				c => pieceImagesRef.current.has(c) && roadImagesRef.current.has(c),
+			)
+			if (paletteReady) setAssetsReady(n => n + 1)
 		})
-
-		return () => {
-			cancelled = true
-		}
-	}, [gameState])
+	}, [playerColorsKey])
 
 	const buildAssets = useCallback((): BoardRenderAssets | null => {
 		if (!highlightRoadRef.current) return null

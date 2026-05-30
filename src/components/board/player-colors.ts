@@ -1,6 +1,20 @@
 import type { GamePublicState } from "@/game/protocol/messages"
 
 const FALLBACK_COLOR = "#ffffff"
+const COLOR_FINGERPRINT_SEP = "|"
+
+export function sortedUniquePlayerColors(players: GamePublicState["players"]): string[] {
+	return [...new Set(players.map(p => p.color))].sort()
+}
+
+/** Stable cache key for board piece SVG loads (sorted unique hex colors). */
+export function fingerprintPlayerColors(players: GamePublicState["players"]): string {
+	return sortedUniquePlayerColors(players).join(COLOR_FINGERPRINT_SEP)
+}
+
+export function parsePlayerColorFingerprint(fingerprint: string): string[] {
+	return fingerprint ? fingerprint.split(COLOR_FINGERPRINT_SEP) : []
+}
 
 export function buildPlayerColorLookup(gameState: GamePublicState | null): Map<string, string> {
 	const map = new Map<string, string>()

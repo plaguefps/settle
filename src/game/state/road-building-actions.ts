@@ -8,6 +8,7 @@ import { insufficientPiecesForPlayer, pieceStock } from "./piece-stock"
 import { assertRoadBuildingPlacement, buildPlayingRoad } from "./place-road"
 import { updateBonuses } from "./turn-flow"
 
+/** Applies the `place road building` action to game state. */
 export function handlePlaceRoadBuilding(
 	state: GameState,
 	playerId: string,
@@ -29,6 +30,7 @@ export function handlePlaceRoadBuilding(
 	return Result.ok(next)
 }
 
+/** Applies the `play road building` action to game state. */
 export function handlePlayRoadBuilding(
 	state: GameState,
 	playerId: string,

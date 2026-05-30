@@ -153,6 +153,7 @@ function drawTradeMarker(
 	ctx.fillText(ratio, signCx, signCy + signR * 0.42)
 }
 
+/** Draws port layer on the board canvas. */
 export function drawPortLayer(
 	ctx: CanvasRenderingContext2D,
 	ports: BoardSnapshot["ports"],

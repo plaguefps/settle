@@ -7,6 +7,7 @@ type PlayerRailProps = {
 	viewerUserId: string
 }
 
+/** UI for player rail. */
 export function PlayerRail({ publicState, currentPlayerId, viewerUserId }: PlayerRailProps) {
 	return (
 		<div className="space-y-2">

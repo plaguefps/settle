@@ -19,6 +19,7 @@ function shuffle<T>(arr: T[], seed: number): T[] {
 	return copy
 }
 
+/** Applies the `toggle ready` action to game state. */
 export function handleToggleReady(
 	state: GameState,
 	playerId: string,
@@ -38,6 +39,7 @@ export function handleToggleReady(
 	})
 }
 
+/** Applies the `set visibility` action to game state. */
 export function handleSetVisibility(
 	state: GameState,
 	playerId: string,
@@ -49,6 +51,7 @@ export function handleSetVisibility(
 	return Result.ok({ ...state, isPublic })
 }
 
+/** Applies the `update settings` action to game state. */
 export function handleUpdateSettings(
 	state: GameState,
 	playerId: string,
@@ -71,6 +74,7 @@ function withLobbyBan(state: GameState, userId: string): string[] {
 		: [...state.bannedUserIds, userId]
 }
 
+/** Applies the `kick` action to game state. */
 export function handleKick(
 	state: GameState,
 	playerId: string,
@@ -92,6 +96,7 @@ export function handleKick(
 	})
 }
 
+/** Applies the `add bot` action to game state. */
 export function handleAddBot(
 	state: GameState,
 	playerId: string,
@@ -119,6 +124,7 @@ export function handleAddBot(
 	})
 }
 
+/** Applies the `remove bot` action to game state. */
 export function handleRemoveBot(
 	state: GameState,
 	playerId: string,
@@ -149,6 +155,7 @@ export function handleRemoveBot(
 	})
 }
 
+/** Applies the `start game` action to game state. */
 export function handleStartGame(
 	state: GameState,
 	playerId: string,

@@ -26,6 +26,7 @@ import { useRoomSocket } from "@/hooks/use-room-socket"
 import { authClient } from "@/lib/auth-client"
 import { joinRoomFn } from "@/lib/room.functions"
 
+/** Route. */
 export const Route = createFileRoute("/room/$roomId")({
 	component: RoomPage,
 })

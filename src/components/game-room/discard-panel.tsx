@@ -8,6 +8,7 @@ type DiscardPanelProps = {
 	onConfirm: (cards: ResourceHand) => void
 }
 
+/** UI for discard panel. */
 export function DiscardPanel({ required, selected, onConfirm }: DiscardPanelProps) {
 	const selectedTotal = resourceCount(selected)
 

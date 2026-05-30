@@ -15,6 +15,7 @@ type RegistryEntry = {
 	updatedAt: number
 }
 
+/** Lobby registry do. */
 export class LobbyRegistryDO extends DurableObject<Env> {
 	private rooms = new Map<string, RegistryEntry>()
 

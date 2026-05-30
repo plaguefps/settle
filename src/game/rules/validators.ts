@@ -13,10 +13,12 @@ import {
 } from "../topology/hexes"
 import { TERRAIN_TO_RESOURCE } from "../types"
 
+/** True when playable intersection. */
 export function isPlayableIntersection(intersectionId: number): boolean {
 	return isPlayableIntersectionId(intersectionId, INTERSECTION_HEXES)
 }
 
+/** True when build settlement. */
 export function canBuildSettlement(
 	state: SettlementPlacementState,
 	intersectionId: number,
@@ -53,6 +55,7 @@ type SettlementPlacementState = Pick<GameState, "roads" | "buildings">
 
 type RoadPlacementState = Pick<GameState, "roads" | "buildings">
 
+/** List buildable settlement intersections. */
 export function listBuildableSettlementIntersections(
 	state: SettlementPlacementState,
 	playerId: string,
@@ -67,6 +70,7 @@ export function listBuildableSettlementIntersections(
 	return intersections
 }
 
+/** True when build road. */
 export function canBuildRoad(
 	state: RoadPlacementState,
 	edgeId: number,
@@ -107,6 +111,7 @@ export function canBuildRoad(
 	return Result.ok(undefined)
 }
 
+/** List buildable road edges. */
 export function listBuildableRoadEdges(state: RoadPlacementState, playerId: string): number[] {
 	const edges: number[] = []
 	for (let edgeId = 0; edgeId < EDGE_COUNT; edgeId++) {
@@ -153,11 +158,13 @@ function isConnectedToPlayer(
 	return false
 }
 
+/** Production for hex. */
 export function productionForHex(terrain: Terrain): Resource | null {
 	if (terrain === "desert") return null
 	return TERRAIN_TO_RESOURCE[terrain]
 }
 
+/** Intersections for hex. */
 export function intersectionsForHex(hexId: number): number[] {
 	const result: number[] = []
 	for (let i = 0; i < INTERSECTION_HEXES.length; i++) {
@@ -166,8 +173,10 @@ export function intersectionsForHex(hexId: number): number[] {
 	return result
 }
 
+/** Building placement state. */
 export type BuildingPlacementState = Pick<GameState, "buildings">
 
+/** Returns players on hex. */
 export function getPlayersOnHex(
 	state: BuildingPlacementState,
 	hexId: number,

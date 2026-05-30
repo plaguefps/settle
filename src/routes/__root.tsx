@@ -10,6 +10,7 @@ interface MyRouterContext {
 	queryClient: QueryClient
 }
 
+/** Route. */
 export const Route = createRootRouteWithContext<MyRouterContext>()({
 	head: () => ({
 		meta: [

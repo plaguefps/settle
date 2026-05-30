@@ -13,6 +13,7 @@ type PlayingSidePanelProps = {
 	robberPrompt?: string
 }
 
+/** UI for playing side panel. */
 export function PlayingSidePanel({
 	publicState,
 	userId,

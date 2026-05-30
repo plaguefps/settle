@@ -12,6 +12,7 @@ import { isEligibleTradeResponder } from "@/game/rules/trade"
 import { getCurrentSetupPlayerUserId } from "@/game/state/setup-actions"
 import { getCurrentPlayer } from "@/game/state/types"
 
+/** Bot decision. */
 export type BotDecision = {
 	action: GameAction
 	playerId: string
@@ -74,6 +75,7 @@ function pickPlayingTurn(state: GameState): BotDecision | null {
 	return { action, playerId: current.userId }
 }
 
+/** Selects next bot action. */
 export function pickNextBotAction(state: GameState): BotDecision | null {
 	if (state.phase === "finished" || state.phase === "lobby") return null
 

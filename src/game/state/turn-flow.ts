@@ -10,6 +10,7 @@ function playerMeetsVictoryThreshold(state: GameState, userId: string): boolean 
 	return computeTotalVP(state, userId) >= vpTarget
 }
 
+/** Update bonuses. */
 export function updateBonuses(state: GameState): GameState {
 	let longestRoadPlayerId = state.longestRoadPlayerId
 	let largestArmyPlayerId = state.largestArmyPlayerId
@@ -40,6 +41,7 @@ function checkWinner(state: GameState, endedPlayerId: string): GameState {
 	return clearTurnTimers({ ...state, phase: "finished", winnerId: endedPlayerId })
 }
 
+/** Advance turn after player end. */
 export function advanceTurnAfterPlayerEnd(state: GameState, playerId: string): GameState {
 	const nextIndex = (state.currentPlayerIndex + 1) % state.playerStates.length
 	let next: GameState = removeOffersForPlayer(state, playerId)

@@ -6,6 +6,7 @@ import { createEnvelope, parseMessage } from "@/game/protocol/messages"
 
 const publicRoomsPayloadSchema = z.array(publicRoomSchema)
 
+/** React hook for lobby socket. */
 export function useLobbySocket(enabled: boolean) {
 	const [rooms, setRooms] = useState<PublicRoom[]>([])
 	const [connected, setConnected] = useState(false)

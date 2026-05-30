@@ -13,6 +13,7 @@ type SessionAttachment = {
 	displayName: string
 }
 
+/** User session do. */
 export class UserSessionDO extends DurableObject<Env> {
 	private readonly pendingReconnectStorageKey = "pendingReconnectRoom:v1"
 

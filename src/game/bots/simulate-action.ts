@@ -6,14 +6,17 @@ import { scoreActionBonus } from "@/game/bots/action-scoring"
 import { evaluatePosition, scoreAfterSimulatedAction } from "@/game/bots/evaluate-position"
 import { applyAction } from "@/game/state/apply-action"
 
+/** Clone game state. */
 export function cloneGameState(state: GameState): GameState {
 	return structuredClone(state)
 }
 
+/** True when legal bot action. */
 export function isLegalBotAction(state: GameState, action: GameAction, botId: string): boolean {
 	return Result.isOk(applyAction(cloneGameState(state), action, botId))
 }
 
+/** Simulate bot action. */
 export function simulateBotAction(state: GameState, action: GameAction, botId: string) {
 	return applyAction(cloneGameState(state), action, botId)
 }
@@ -36,6 +39,7 @@ export function scoreBotCandidate(
 	)
 }
 
+/** Selects highest scored action. */
 export function chooseHighestScoredAction(
 	state: GameState,
 	view: BotView,

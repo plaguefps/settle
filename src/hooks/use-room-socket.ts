@@ -9,6 +9,7 @@ import {
 	type PendingReconnectRoom,
 } from "@/game/protocol/messages"
 
+/** React hook for room socket. */
 export function useRoomSocket(
 	roomId: string,
 	userId: string,
@@ -94,6 +95,7 @@ export function useRoomSocket(
 	return { publicState, privateState, connected, lastError, sendAction, setPublicState }
 }
 
+/** React hook for user socket. */
 export function useUserSocket(enabled: boolean) {
 	const [pendingRoom, setPendingRoom] = useState<PendingReconnectRoom | null>(null)
 	const wsRef = useRef<WebSocket | null>(null)

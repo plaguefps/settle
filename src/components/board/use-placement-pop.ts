@@ -2,6 +2,7 @@ import type { GamePublicState } from "@/game/protocol/messages"
 import { useLayoutEffect, useRef } from "react"
 import { PlacementPopController } from "@/components/board/placement-pop-controller"
 
+/** React hook for placement pop controller. */
 export function usePlacementPopController(
 	gameState: GamePublicState | null,
 ): PlacementPopController {

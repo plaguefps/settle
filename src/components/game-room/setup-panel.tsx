@@ -9,6 +9,7 @@ type SetupPanelProps = {
 	userId: string
 }
 
+/** UI for setup panel. */
 export function SetupPanel({
 	isMyTurn,
 	setupRound,

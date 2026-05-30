@@ -24,6 +24,7 @@ import { intersectionPositions } from "@/game/topology/hexes"
 
 const ROBBER_TARGET_PULSE_MS = 1200
 
+/** Use board renderer input. */
 export type UseBoardRendererInput = {
 	canvasRef: RefObject<HTMLCanvasElement | null>
 	viewRef: RefObject<BoardViewState>
@@ -40,6 +41,7 @@ export type UseBoardRendererInput = {
 	selectableEdges?: number[]
 }
 
+/** React hook for board renderer. */
 export function useBoardRenderer({
 	canvasRef,
 	viewRef,

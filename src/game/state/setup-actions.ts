@@ -18,6 +18,7 @@ import { appendLog, appendTurnSeparator, toResourceRecord } from "./game-log"
 import { consumePiece, hasPiece, insufficientPiecesForPlayer } from "./piece-stock"
 import { getPlayerState, type GameState } from "./types"
 
+/** Setup order. */
 export function setupOrder(state: GameState): number[] {
 	const n = state.players.length
 	const round1 =
@@ -103,6 +104,7 @@ function dealStartingResources(
 	return next
 }
 
+/** Applies the `setup build settlement` action to game state. */
 export function handleSetupBuildSettlement(
 	state: GameState,
 	playerId: string,
@@ -161,6 +163,7 @@ export function handleSetupBuildSettlement(
 	return Result.ok(next)
 }
 
+/** Applies the `setup build road` action to game state. */
 export function handleSetupBuildRoad(
 	state: GameState,
 	playerId: string,

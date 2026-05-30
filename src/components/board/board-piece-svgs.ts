@@ -8,6 +8,7 @@ function darken(hex: string, amount: number): string {
 	return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`
 }
 
+/** Settlement piece svg. */
 export function settlementPieceSvg(color: string): string {
 	const wall = darken(color, 25)
 	const roofDark = "#7a4a28"
@@ -26,6 +27,7 @@ export function settlementPieceSvg(color: string): string {
 </svg>`
 }
 
+/** City piece svg. */
 export function cityPieceSvg(color: string): string {
 	const wall = darken(color, 25)
 	const roofDark = "#7a4a28"
@@ -48,6 +50,7 @@ export function cityPieceSvg(color: string): string {
 </svg>`
 }
 
+/** Road segment svg. */
 export function roadSegmentSvg(color: string): string {
 	const edge = darken(color, 35)
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="10" viewBox="0 0 100 10">

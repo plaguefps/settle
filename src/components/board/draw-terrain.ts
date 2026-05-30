@@ -17,6 +17,7 @@ const TERRAIN_TINT: Partial<Record<Terrain, string>> = {
 	desert: "rgba(160,130,60,0.08)",
 }
 
+/** Draws terrain layer on the board canvas. */
 export function drawTerrainLayer(
 	ctx: CanvasRenderingContext2D,
 	board: BoardSnapshot,
@@ -49,6 +50,7 @@ export function drawTerrainLayer(
 	}
 }
 
+/** Draws hex borders layer on the board canvas. */
 export function drawHexBordersLayer(
 	ctx: CanvasRenderingContext2D,
 	hexSize: number,

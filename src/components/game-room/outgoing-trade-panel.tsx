@@ -41,6 +41,7 @@ function acceptanceSummary(
 	return <span className="text-xs text-emerald-700">Ready</span>
 }
 
+/** UI for outgoing trade panel. */
 export function OutgoingTradePanel({ publicState, userId, sendAction }: OutgoingTradePanelProps) {
 	const managedOffers = publicState.activeTradeOffers.filter(o => tradeOfferConfirmer(o) === userId)
 

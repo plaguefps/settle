@@ -11,10 +11,12 @@ const joinRoomInputSchema = z.object({
 	redirect: z.boolean().optional(),
 })
 
+/** Create room fn. */
 export const createRoomFn = createServerFn({ method: "POST" })
 	.middleware([authMiddleware])
 	.handler(async ({ context }) => createRoomAction(context.session))
 
+/** Join room fn. */
 export const joinRoomFn = createServerFn({ method: "POST" })
 	.middleware([authMiddleware])
 	.inputValidator(joinRoomInputSchema)

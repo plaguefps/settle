@@ -24,6 +24,7 @@ type PlayerCardProps = {
 	compact?: boolean
 }
 
+/** UI for player card. */
 export function PlayerCard({
 	displayName,
 	color,

@@ -9,6 +9,7 @@ type ResourceIconProps = IconProps & {
 	count?: number
 }
 
+/** UI for resource icon. */
 export function ResourceIcon({ resource, count, className, size }: ResourceIconProps) {
 	const s = iconSize(size)
 	return (

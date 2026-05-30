@@ -10,6 +10,7 @@ import { useUserSocket } from "@/hooks/use-room-socket"
 import { authClient } from "@/lib/auth-client"
 import { createRoomFn, joinRoomFn } from "@/lib/room.functions"
 
+/** Route. */
 export const Route = createFileRoute("/")({
 	component: LobbyPage,
 })

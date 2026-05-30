@@ -25,4 +25,5 @@ export const PORT_SLOTS: readonly { readonly intersectionIds: readonly [number, 
 	{ intersectionIds: [51, 50] },
 ] as const
 
+/** Port slot count. */
 export const PORT_SLOT_COUNT = PORT_SLOTS.length

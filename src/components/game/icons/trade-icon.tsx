@@ -1,5 +1,6 @@
 import { iconSize, type IconProps } from "./icon-props"
 
+/** UI for trade icon. */
 export function TradeIcon({ className, size }: IconProps) {
 	const s = iconSize(size)
 	return (

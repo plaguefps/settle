@@ -22,6 +22,7 @@ function round2StartingResourceBonus(state: GameState, intersectionId: number): 
 	return bonus
 }
 
+/** Selects setup settlement. */
 export function pickSetupSettlement(state: GameState, playerId: string): number | null {
 	let best: number | null = null
 	let bestScore = -Infinity
@@ -41,6 +42,7 @@ export function pickSetupSettlement(state: GameState, playerId: string): number 
 	return best
 }
 
+/** Selects setup road. */
 export function pickSetupRoad(
 	state: GameState,
 	playerId: string,
@@ -103,6 +105,7 @@ export function pickFallbackSetupAction(state: GameState, playerId: string): Gam
 	return null
 }
 
+/** Selects setup action. */
 export function chooseSetupAction(state: GameState, playerId: string): GameAction | null {
 	if (state.setupPendingIntersection !== null) {
 		const road = pickSetupRoad(state, playerId, state.setupPendingIntersection)

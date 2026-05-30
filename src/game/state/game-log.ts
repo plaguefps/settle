@@ -4,6 +4,7 @@ import { RESOURCES, type DevCardType, type Resource } from "../types"
 
 export type { GameLogEntry }
 
+/** Converts to resource record. */
 export function toResourceRecord(
 	resources: Partial<Record<Resource, number>>,
 ): Record<Resource, number> {
@@ -15,6 +16,7 @@ export function toResourceRecord(
 	return out
 }
 
+/** Append log. */
 export function appendLog(state: GameState, entry: GameLogEntry): GameState {
 	return {
 		...state,
@@ -22,10 +24,12 @@ export function appendLog(state: GameState, entry: GameLogEntry): GameState {
 	}
 }
 
+/** Append turn separator. */
 export function appendTurnSeparator(state: GameState): GameState {
 	return appendLog(state, { kind: "turn_separator" })
 }
 
+/** Append activated dev card. */
 export function appendActivatedDevCard(
 	state: GameState,
 	userId: string,
@@ -54,6 +58,7 @@ function redactRobberStoleForViewer(
 	return rest
 }
 
+/** Formats resource list. */
 export function formatResourceList(resources: Partial<Record<Resource, number>>): string {
 	const parts: string[] = []
 	for (const [resource, count] of Object.entries(resources)) {

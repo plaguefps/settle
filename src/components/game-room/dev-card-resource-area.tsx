@@ -14,6 +14,7 @@ type DevCardResourceAreaProps = {
 	onCancel: () => void
 }
 
+/** UI for dev card resource area. */
 export function DevCardResourceArea({
 	mode,
 	publicState,

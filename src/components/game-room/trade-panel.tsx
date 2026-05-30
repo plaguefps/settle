@@ -11,6 +11,7 @@ type TradePanelProps = {
 	counterMode?: boolean
 }
 
+/** UI for trade panel. */
 export function TradePanel({
 	bankEnabled,
 	playersEnabled,

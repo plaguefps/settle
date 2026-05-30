@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { getCfEnv } from "@/cf-env"
 import { requireSession } from "@/lib/session"
 
+/** Route. */
 export const Route = createFileRoute("/api/ws/lobby")({
 	server: {
 		handlers: {

@@ -229,6 +229,7 @@ function IncomingTradeOfferCard({
 	)
 }
 
+/** UI for incoming trade panel. */
 export function IncomingTradePanel({
 	publicState,
 	userId,

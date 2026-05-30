@@ -20,6 +20,7 @@ import {
 } from "./playing-turn"
 import { updateBonuses } from "./turn-flow"
 
+/** Dev card play context. */
 export type DevCardPlayContext = {
 	state: GameState
 	ps: PlayerState
@@ -32,6 +33,7 @@ function devCardActionName(expectedType: DevCardType): string {
 	return expectedType === "knight" ? "activate_knight" : `play_${expectedType}`
 }
 
+/** Throws if can play dev card is not satisfied. */
 export function assertCanPlayDevCard(
 	state: GameState,
 	playerId: string,
@@ -89,6 +91,7 @@ export function assertCanPlayDevCard(
 	return Result.ok({ state, ps, cardIdx })
 }
 
+/** With played dev card. */
 export function withPlayedDevCard(
 	state: GameState,
 	playerId: string,
@@ -114,6 +117,7 @@ export function withPlayedDevCard(
 	})
 }
 
+/** Applies the `buy dev card` action to game state. */
 export function handleBuyDevCard(state: GameState, playerId: string): Result<GameState, AppError> {
 	return withPostRollPlayingTurn(state, playerId, "buy_dev_card", ({ state, ps }) => {
 		if (!hasResources(ps.hand, BUILD_COSTS.devCard)) {
@@ -154,6 +158,7 @@ export function handleBuyDevCard(state: GameState, playerId: string): Result<Gam
 	})
 }
 
+/** Applies the `activate knight` action to game state. */
 export function handleActivateKnight(
 	state: GameState,
 	playerId: string,
@@ -178,6 +183,7 @@ export function handleActivateKnight(
 	})
 }
 
+/** Applies the `play year of plenty` action to game state. */
 export function handlePlayYearOfPlenty(
 	state: GameState,
 	playerId: string,
@@ -228,6 +234,7 @@ export function handlePlayYearOfPlenty(
 	})
 }
 
+/** Applies the `play monopoly` action to game state. */
 export function handlePlayMonopoly(
 	state: GameState,
 	playerId: string,

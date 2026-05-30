@@ -1,5 +1,6 @@
 import { iconSize, type IconProps } from "./icon-props"
 
+/** UI for dice icon. */
 export function DiceIcon({ className, size }: IconProps) {
 	const s = iconSize(size)
 	return (

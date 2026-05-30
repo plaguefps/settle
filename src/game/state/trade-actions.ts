@@ -29,6 +29,7 @@ import { appendLog, toResourceRecord } from "./game-log"
 import { withPostRollPlayingTurn } from "./playing-turn"
 import { getCurrentPlayer, getPlayerState, type GameState } from "./types"
 
+/** Trade exchange. */
 export type TradeExchange = {
 	offererPays: Partial<ResourceHand>
 	offererGets: Partial<ResourceHand>
@@ -209,6 +210,7 @@ function applyTradeExchange(
 	return next
 }
 
+/** Applies the `bank trade` action to game state. */
 export function handleBankTrade(
 	state: GameState,
 	playerId: string,
@@ -256,6 +258,7 @@ export function handleBankTrade(
 	})
 }
 
+/** Applies the `offer trade` action to game state. */
 export function handleOfferTrade(
 	state: GameState,
 	playerId: string,
@@ -306,6 +309,7 @@ export function handleOfferTrade(
 	})
 }
 
+/** Applies the `counter trade` action to game state. */
 export function handleCounterTrade(
 	state: GameState,
 	playerId: string,
@@ -391,6 +395,7 @@ export function handleCounterTrade(
 	return Result.ok(next)
 }
 
+/** Applies the `accept trade` action to game state. */
 export function handleAcceptTrade(
 	state: GameState,
 	playerId: string,
@@ -457,6 +462,7 @@ export function handleAcceptTrade(
 	})
 }
 
+/** Applies the `confirm trade` action to game state. */
 export function handleConfirmTrade(
 	state: GameState,
 	playerId: string,
@@ -524,6 +530,7 @@ export function handleConfirmTrade(
 	return Result.ok(applyTradeExchange(state, offer, withPlayerId, resolved.value))
 }
 
+/** Applies the `reject trade` action to game state. */
 export function handleRejectTrade(
 	state: GameState,
 	playerId: string,
@@ -563,6 +570,7 @@ export function handleRejectTrade(
 	return Result.ok(next)
 }
 
+/** Applies the `cancel trade` action to game state. */
 export function handleCancelTrade(
 	state: GameState,
 	playerId: string,

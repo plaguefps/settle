@@ -12,6 +12,7 @@ export type {
 	BoardRenderParams,
 } from "@/components/board/board-draw-types"
 
+/** Draws board pulses on the board canvas. */
 export function drawBoardPulses(
 	ctx: CanvasRenderingContext2D,
 	hexSize: number,

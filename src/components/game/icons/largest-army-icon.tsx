@@ -1,5 +1,6 @@
 import { iconSize, type IconProps } from "./icon-props"
 
+/** UI for largest army icon. */
 export function LargestArmyIcon({ className, size }: IconProps) {
 	const s = iconSize(size)
 	return (

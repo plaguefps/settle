@@ -2,6 +2,7 @@ import { ChevronDown } from "lucide-react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
 
+/** UI for chat panel. */
 export function ChatPanel() {
 	return (
 		<Collapsible defaultOpen={false} className="shrink-0">

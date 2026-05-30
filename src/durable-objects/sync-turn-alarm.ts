@@ -5,6 +5,7 @@ import { getTurnTimerDeadline } from "@/game/turn-timer"
 /** Room is deleted after this long with no active WebSocket connections. */
 export const ROOM_IDLE_CLEANUP_MS = 60 * 60 * 1000
 
+/** Idle since storage key. */
 export const IDLE_SINCE_STORAGE_KEY = "idleSince:v1"
 
 type RoomAlarmStorage = {
@@ -13,6 +14,7 @@ type RoomAlarmStorage = {
 	get<T>(key: string): Promise<T | undefined>
 }
 
+/** Sync room alarms options. */
 export type SyncRoomAlarmsOptions = {
 	hasActiveConnections: boolean
 }

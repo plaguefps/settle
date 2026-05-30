@@ -5,6 +5,7 @@ const PIP_RADIUS = 1.5
 const PIP_SPACING = 5
 const STACK_DOWN = 2
 
+/** Draws number token layer on the board canvas. */
 export function drawNumberTokenLayer(
 	ctx: CanvasRenderingContext2D,
 	cx: number,

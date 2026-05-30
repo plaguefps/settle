@@ -35,6 +35,7 @@ import {
 import { handleEndTurn, handleRollDice } from "./turn-actions"
 import { tryAutoEndTurnForVictory } from "./turn-flow"
 
+/** Apply action. */
 export function applyAction(
 	state: GameState,
 	action: GameAction,

@@ -1,13 +1,17 @@
 import type { BoardPieceImages, BoardRenderAssets } from "@/components/board/board-draw-types"
 import type { GamePublicState } from "@/game/protocol/messages"
 import type { Resource, Terrain } from "@/game/types"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { CITY_ICON_SIZE, SETTLEMENT_ICON_SIZE } from "@/components/board/board-layout"
 import {
 	cityPieceSvg,
 	roadSegmentSvg,
 	settlementPieceSvg,
 } from "@/components/board/board-piece-svgs"
+import {
+	fingerprintPlayerColors,
+	parsePlayerColorFingerprint,
+} from "@/components/board/player-colors"
 import {
 	BOARD_NUMBER_TOKEN_URL,
 	BOARD_ROBBER_URL,
@@ -61,14 +65,11 @@ export function useBoardAssets(gameState: GamePublicState | null) {
 		}
 	}, [])
 
-	const playerColorsKey = useMemo(() => {
-		if (!gameState) return ""
-		return [...new Set(gameState.players.map(p => p.color))].sort().join("\0")
-	}, [gameState])
+	const playerColorsKey = gameState ? fingerprintPlayerColors(gameState.players) : ""
 
 	useEffect(() => {
 		if (!playerColorsKey) return
-		const colors = playerColorsKey.split("\0")
+		const colors = parsePlayerColorFingerprint(playerColorsKey)
 		const missingPieces = colors.filter(c => !pieceImagesRef.current.has(c))
 		const missingRoads = colors.filter(c => !roadImagesRef.current.has(c))
 
@@ -106,9 +107,10 @@ export function useBoardAssets(gameState: GamePublicState | null) {
 		if (tasks.length === 0) return
 
 		void Promise.all(tasks).then(() => {
-			// Always bump so the static cache repaints when async SVG loads finish,
-			// even if a newer gameState tick cancelled this effect run.
-			setAssetsReady(n => n + 1)
+			const paletteReady = colors.every(
+				c => pieceImagesRef.current.has(c) && roadImagesRef.current.has(c),
+			)
+			if (paletteReady) setAssetsReady(n => n + 1)
 		})
 	}, [playerColorsKey])
 

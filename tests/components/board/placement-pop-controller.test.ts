@@ -1,5 +1,6 @@
 import type { GamePublicState } from "@/game/protocol/messages"
 import { describe, expect, it } from "bun:test"
+import { PLACEMENT_POP_MIN_VISIBLE_SCALE } from "@/components/board/board-draw"
 import { buildingPlacementKey, roadPlacementKey } from "@/components/board/placement-keys"
 import { PlacementPopController } from "@/components/board/placement-pop-controller"
 
@@ -41,6 +42,15 @@ describe("PlacementPopController", () => {
 		const keys = ctrl.getAnimatingKeys()
 		expect(keys.has(roadPlacementKey(2))).toBe(true)
 		expect(keys.has(buildingPlacementKey("settlement", 1))).toBe(true)
+	})
+
+	it("starts placement pop above zero scale", () => {
+		const ctrl = new PlacementPopController()
+		ctrl.syncGameState(gameWith([], []))
+		ctrl.syncGameState(gameWith([], [{ intersectionId: 3, playerId: "p1", kind: "city" }]))
+		const scale = ctrl.getPlacementScales().get(buildingPlacementKey("city", 3))
+		expect(scale).toBeDefined()
+		expect(scale!).toBeGreaterThanOrEqual(PLACEMENT_POP_MIN_VISIBLE_SCALE)
 	})
 
 	it("clears animations after duration elapses", () => {

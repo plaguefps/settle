@@ -61,6 +61,11 @@ export function emptyHand(): ResourceHand {
 	return { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 }
 }
 
+/** Normalizes a partial hand from private state into a full {@link ResourceHand}. */
+export function toResourceHand(partial: Partial<ResourceHand> | null | undefined): ResourceHand {
+	return addResources(emptyHand(), partial ?? {})
+}
+
 /** Returns a new hand with `delta` added per resource (missing keys count as 0). */
 export function addResources(hand: ResourceHand, delta: Partial<ResourceHand>): ResourceHand {
 	const next = { ...hand }

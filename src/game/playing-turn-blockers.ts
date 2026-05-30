@@ -12,6 +12,11 @@ function anyPendingDiscard(publicState: GamePublicState): boolean {
 	return publicState.pendingDiscard.length > 0
 }
 
+/** True when discards or robber move block normal build/roll UI for any player. */
+export function hasTurnBlockingPendingFromPublic(publicState: GamePublicState): boolean {
+	return anyPendingDiscard(publicState) || publicState.pendingRobberMove
+}
+
 function roadBuildingBlocksPlayer(publicState: GamePublicState, userId: string): boolean {
 	return publicState.roadBuildingPending?.userId === userId
 }

@@ -1,6 +1,6 @@
-import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
+import type { GameAction, GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
 import type { DevCardType, Resource } from "@/game/types"
-import { useCallback, useState } from "react"
+import { useCallback, useState, type Dispatch, type SetStateAction } from "react"
 import {
 	canPlayKnightDevCardFromPublic,
 	canPostRollActionFromPublic,
@@ -66,4 +66,94 @@ export function useDevCardFlow() {
 	}, [])
 
 	return { flow, setFlow, resetFlow, startConfirm, confirmPlay }
+}
+
+type DevCardFlowControls = {
+	flow: DevCardFlow
+	setFlow: Dispatch<SetStateAction<DevCardFlow>>
+	resetFlow: () => void
+	confirmPlay: () => void
+}
+
+type UseDevCardActionsParams = DevCardFlowControls & {
+	sendAction: (action: GameAction) => void
+	publicState: GamePublicState | null
+}
+
+/** Send actions and bank picks for an active {@link DevCardFlow}. */
+export function useDevCardActions({
+	flow,
+	setFlow,
+	resetFlow,
+	confirmPlay,
+	sendAction,
+	publicState,
+}: UseDevCardActionsParams) {
+	const handleDevCardBankPick = useCallback(
+		(resource: Resource) => {
+			setFlow(current => {
+				if (current.step === "monopoly") {
+					const next = current.resources[0] === resource ? [] : ([resource] as Resource[])
+					return { ...current, resources: next }
+				}
+				if (current.step === "year_of_plenty") {
+					if (!publicState) return current
+					const picked = current.resources.filter(r => r === resource).length
+					if ((publicState.bankStock[resource] ?? 0) <= picked) return current
+					if (current.resources.length >= 2) return current
+					return { ...current, resources: [...current.resources, resource] }
+				}
+				return current
+			})
+		},
+		[publicState, setFlow],
+	)
+
+	const handleDevCardRemovePick = useCallback(
+		(resource: Resource) => {
+			setFlow(current => {
+				if (current.step !== "monopoly" && current.step !== "year_of_plenty") return current
+				const removeIdx = current.resources.lastIndexOf(resource)
+				if (removeIdx < 0) return current
+				const resources = [...current.resources]
+				resources.splice(removeIdx, 1)
+				return { ...current, resources }
+			})
+		},
+		[setFlow],
+	)
+
+	const handleDevCardResourceConfirm = useCallback(() => {
+		if (flow.step === "monopoly" && flow.resources[0]) {
+			sendAction({
+				type: "play_monopoly",
+				cardId: flow.cardId,
+				resource: flow.resources[0],
+			})
+			resetFlow()
+		} else if (flow.step === "year_of_plenty" && flow.resources.length === 2) {
+			sendAction({
+				type: "play_year_of_plenty",
+				cardId: flow.cardId,
+				resources: [flow.resources[0]!, flow.resources[1]!],
+			})
+			resetFlow()
+		}
+	}, [flow, sendAction, resetFlow])
+
+	const handleDevCardConfirm = useCallback(() => {
+		if (flow.step === "confirm" && flow.cardType === "knight") {
+			sendAction({ type: "activate_knight", cardId: flow.cardId })
+			resetFlow()
+			return
+		}
+		confirmPlay()
+	}, [flow, sendAction, resetFlow, confirmPlay])
+
+	return {
+		handleDevCardBankPick,
+		handleDevCardRemovePick,
+		handleDevCardResourceConfirm,
+		handleDevCardConfirm,
+	}
 }

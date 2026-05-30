@@ -5,6 +5,7 @@ import {
 	canPlayingTurnBaseFromPublic,
 	canPlayingTurnFromPublic,
 	canPostRollActionFromPublic,
+	hasTurnBlockingPendingFromPublic,
 } from "@/game/playing-turn-blockers"
 import { roomSettingsSchema } from "@/game/protocol/messages"
 import { createInitialGameStateForTest, toPublicState } from "@/game/state/types"
@@ -65,5 +66,13 @@ describe("playing-turn-blockers", () => {
 	it("allows post-roll actions when discard phase is clear", () => {
 		const publicState = publicPlayingState()
 		expect(canPostRollActionFromPublic(publicState, "p1")).toBe(true)
+	})
+
+	it("hasTurnBlockingPendingFromPublic is true for pending discard or robber", () => {
+		expect(hasTurnBlockingPendingFromPublic(publicPlayingState(["p2"]))).toBe(true)
+		expect(
+			hasTurnBlockingPendingFromPublic({ ...publicPlayingState(), pendingRobberMove: true }),
+		).toBe(true)
+		expect(hasTurnBlockingPendingFromPublic(publicPlayingState())).toBe(false)
 	})
 })

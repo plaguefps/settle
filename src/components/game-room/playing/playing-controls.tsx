@@ -16,6 +16,7 @@ import { TurnTimerDisplay } from "@/components/game-room/turn-timer-display"
 import {
 	canCompleteTurnFromPublic,
 	canPostRollActionFromPublic,
+	hasTurnBlockingPendingFromPublic,
 } from "@/game/playing-turn-blockers"
 import { sumHand } from "@/game/rules/trade"
 import { resourceCount } from "@/game/state/types"
@@ -126,7 +127,7 @@ export function PlayingActionBar({
 		})
 	}, [])
 
-	const mustResolveRobber = publicState.pendingDiscard.length > 0 || publicState.pendingRobberMove
+	const mustResolveRobber = hasTurnBlockingPendingFromPublic(publicState)
 	const hasRolled = publicState.lastDice !== null
 	const stock = privateState.productionStock
 	const canAffordRoad = hasResources(hand, BUILD_COSTS.road)

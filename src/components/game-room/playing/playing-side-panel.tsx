@@ -1,4 +1,5 @@
 import type { GameAction, GamePublicState } from "@/game/protocol/messages"
+import type { StealTarget } from "@/game/rules/robber"
 import { BankResourceBar } from "@/components/game-room/bank-resource-bar"
 import { Button } from "@/components/ui/button"
 
@@ -7,7 +8,7 @@ type PlayingSidePanelProps = {
 	userId: string
 	canMoveRobber: boolean
 	robberHexPick: number | null
-	stealTargets: { userId: string; displayName: string }[]
+	stealTargets: StealTarget[]
 	onRobberHexPickChange: (hexId: number | null) => void
 	sendAction: (action: GameAction) => void
 	robberPrompt?: string

@@ -86,6 +86,37 @@ function mergeResourceHands(
 	return merged
 }
 
+/** Card count for offerAny/requestAny when the typed side is empty (uses opposite side or 1). */
+export function wildcardResourceCount(
+	offer: Pick<TradeOffer, "offer" | "request" | "offerAny" | "requestAny">,
+	kind: "offer" | "request",
+): number {
+	const fixed = kind === "offer" ? offer.offer : offer.request
+	const fixedSum = sumHand(fixed)
+	if (fixedSum > 0) return fixedSum
+	const opposite = kind === "offer" ? offer.request : offer.offer
+	const oppositeSum = sumHand(opposite)
+	if (oppositeSum > 0) return oppositeSum
+	return 1
+}
+
+function wildcardQuantityMismatch(
+	action: "accept_trade" | "confirm_trade",
+	kind: "offer" | "request",
+	expected: number,
+): Result<never, InvalidActionError> {
+	return Result.err(
+		invalidActionError({
+			action,
+			reason:
+				kind === "offer"
+					? `Must give exactly ${expected} resource(s)`
+					: `Must take exactly ${expected} resource(s)`,
+			phase: "playing",
+		}),
+	)
+}
+
 /** Resolves who gives/gets what and validates both hands can pay at action time. */
 export function resolveTradeExchange(
 	offer: TradeOffer,
@@ -104,6 +135,10 @@ export function resolveTradeExchange(
 					phase: "playing",
 				}),
 			)
+		}
+		const expectedGive = wildcardResourceCount(offer, "offer")
+		if (sumHand(acceptorGive) !== expectedGive) {
+			return wildcardQuantityMismatch(action, "offer", expectedGive)
 		}
 		if (!hasResources(acceptorHand, acceptorGive)) {
 			return Result.err(insufficientResourcesError(acceptorGive, acceptorHand))
@@ -129,6 +164,10 @@ export function resolveTradeExchange(
 					phase: "playing",
 				}),
 			)
+		}
+		const expectedTake = wildcardResourceCount(offer, "request")
+		if (sumHand(offererTake) !== expectedTake) {
+			return wildcardQuantityMismatch(action, "request", expectedTake)
 		}
 		if (!hasResources(acceptorHand, offererTake)) {
 			return Result.err(insufficientResourcesError(offererTake, acceptorHand))

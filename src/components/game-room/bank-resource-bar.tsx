@@ -11,6 +11,7 @@ type BankResourceBarProps = {
 	stock?: ResourceHand
 }
 
+/** UI for bank resource bar. */
 export function BankResourceBar({ stock = PLACEHOLDER_BANK_STOCK }: BankResourceBarProps) {
 	return (
 		<div className="rounded-lg border border-white/20 bg-card px-3 py-2 shadow-sm">

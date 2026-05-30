@@ -26,6 +26,7 @@ export function viewportPointFromClient(
 	return { x: sx / dpr, y: sy / dpr }
 }
 
+/** Selects hex. */
 export function pickHex(x: number, y: number, hexSize: number, selectableHexes: number[]): number {
 	let closestHex = -1
 	let closestDist = HEX_PICK_RADIUS
@@ -40,6 +41,7 @@ export function pickHex(x: number, y: number, hexSize: number, selectableHexes: 
 	return closestHex
 }
 
+/** Selects edge. */
 export function pickEdge(
 	x: number,
 	y: number,
@@ -64,6 +66,7 @@ export function pickEdge(
 	return closestEdge
 }
 
+/** Selects intersection. */
 export function pickIntersection(
 	x: number,
 	y: number,
@@ -85,6 +88,7 @@ export function pickIntersection(
 	return closestInt
 }
 
+/** All intersection ids. */
 export function allIntersectionIds(): number[] {
 	return Array.from({ length: INTERSECTION_COUNT }, (_, intersectionId) => intersectionId)
 }

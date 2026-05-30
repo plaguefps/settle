@@ -15,8 +15,10 @@ import { drawRoadsLayer } from "@/components/board/draw-roads"
 import { drawHexBordersLayer, drawTerrainLayer } from "@/components/board/draw-terrain"
 import { hexCenter, HEX_COUNT, intersectionPositions } from "@/game/topology/hexes"
 
+/** Placement scale map. */
 export type PlacementScaleMap = Map<string, number>
 
+/** Draws board static layers on the board canvas. */
 export function drawBoardStaticLayers(
 	ctx: CanvasRenderingContext2D,
 	width: number,

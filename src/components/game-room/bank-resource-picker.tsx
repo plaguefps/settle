@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button"
 import { RESOURCES, type Resource, type ResourceHand } from "@/game/types"
 import { cn } from "@/lib/utils"
 
+/** Bank resource picker props. */
 export type BankResourcePickerProps = {
 	bankStock?: ResourceHand
 	selectedCounts?: ResourceHand
@@ -14,6 +15,7 @@ export type BankResourcePickerProps = {
 	useGhostButtons?: boolean
 }
 
+/** UI for bank resource picker. */
 export function BankResourcePicker({
 	bankStock,
 	selectedCounts,

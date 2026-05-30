@@ -2,6 +2,7 @@ import { createMiddleware } from "@tanstack/react-start"
 import { getRequest } from "@tanstack/react-start/server"
 import { getSessionForRequest, type AppSession } from "@/lib/session"
 
+/** Auth middleware. */
 export const authMiddleware = createMiddleware({ type: "function" }).server(async ({ next }) => {
 	const session = await getSessionForRequest(getRequest())
 	if (!session?.user) {

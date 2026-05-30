@@ -1,5 +1,6 @@
 import { iconSize, type IconProps } from "./icon-props"
 
+/** UI for dev card icon. */
 export function DevCardIcon({ className, size }: IconProps) {
 	const s = iconSize(size)
 	return (

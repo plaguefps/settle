@@ -3,6 +3,7 @@ import type { GamePublicState } from "@/game/protocol/messages"
 const FALLBACK_COLOR = "#ffffff"
 const COLOR_FINGERPRINT_SEP = "|"
 
+/** Sorted unique player colors. */
 export function sortedUniquePlayerColors(players: GamePublicState["players"]): string[] {
 	return [...new Set(players.map(p => p.color))].sort()
 }
@@ -12,10 +13,12 @@ export function fingerprintPlayerColors(players: GamePublicState["players"]): st
 	return sortedUniquePlayerColors(players).join(COLOR_FINGERPRINT_SEP)
 }
 
+/** Parses player color fingerprint. */
 export function parsePlayerColorFingerprint(fingerprint: string): string[] {
 	return fingerprint ? fingerprint.split(COLOR_FINGERPRINT_SEP) : []
 }
 
+/** Build player color lookup. */
 export function buildPlayerColorLookup(gameState: GamePublicState | null): Map<string, string> {
 	const map = new Map<string, string>()
 	if (!gameState) return map
@@ -25,6 +28,7 @@ export function buildPlayerColorLookup(gameState: GamePublicState | null): Map<s
 	return map
 }
 
+/** Player color. */
 export function playerColor(lookup: Map<string, string>, playerId: string): string {
 	return lookup.get(playerId) ?? FALLBACK_COLOR
 }

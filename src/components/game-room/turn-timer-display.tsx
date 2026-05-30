@@ -10,6 +10,7 @@ function formatCountdown(remainingMs: number): string {
 	return `${totalSeconds}s`
 }
 
+/** UI for turn timer display. */
 export function TurnTimerDisplay({ turnDeadlineMs, isMyTurn }: TurnTimerDisplayProps) {
 	const [now, setNow] = useState(() => Date.now())
 

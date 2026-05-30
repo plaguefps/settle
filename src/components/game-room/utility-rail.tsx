@@ -38,6 +38,7 @@ function RailButton({
 	)
 }
 
+/** UI for utility rail. */
 export function UtilityRail() {
 	function toggleFullscreen() {
 		if (!document.fullscreenElement) {

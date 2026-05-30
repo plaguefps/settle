@@ -4,6 +4,7 @@ import { invalidActionError, type InvalidActionError } from "@/errors/game"
 import { tradeOfferSchema, type TradeOffer } from "../rules/trade-offer"
 import { BUILDING_KINDS, DEV_CARD_TYPES, GAME_PHASES, PIECES, RESOURCES, TERRAINS } from "../types"
 
+/** Wire format for every WebSocket frame (versioned envelope). */
 export const messageEnvelopeSchema = z.object({
 	v: z.literal(1),
 	type: z.enum(["action", "event", "error"]),
@@ -12,15 +13,19 @@ export const messageEnvelopeSchema = z.object({
 	requestId: z.string().optional(),
 })
 
+/** Parsed {@link messageEnvelopeSchema}. */
 export type MessageEnvelope = z.infer<typeof messageEnvelopeSchema>
 
+/** Host-configurable match options validated at room creation. */
 export const roomSettingsSchema = z.object({
 	victoryPoints: z.number().int().min(8).max(14).default(10),
 	turnTimerSeconds: z.number().int().min(0).max(300).default(0),
 })
 
+/** Inferred {@link roomSettingsSchema}. */
 export type RoomSettings = z.infer<typeof roomSettingsSchema>
 
+/** One seated player in lobby or in-game player list broadcasts. */
 export const lobbyPlayerSchema = z.object({
 	userId: z.string(),
 	displayName: z.string(),
@@ -30,6 +35,7 @@ export const lobbyPlayerSchema = z.object({
 	isBot: z.boolean().optional(),
 })
 
+/** Row in the public room browser (no secrets). */
 export const publicRoomSchema = z.object({
 	roomId: z.string(),
 	name: z.string(),
@@ -39,8 +45,10 @@ export const publicRoomSchema = z.object({
 	settings: roomSettingsSchema,
 })
 
+/** Inferred {@link publicRoomSchema}. */
 export type PublicRoom = z.infer<typeof publicRoomSchema>
 
+/** Arguments for creating a new game room Durable Object. */
 export type CreateRoomParams = {
 	roomId: string
 	name: string
@@ -48,11 +56,13 @@ export type CreateRoomParams = {
 	hostName: string
 }
 
+/** POST body when a user joins an existing room. */
 export type JoinRoomBody = {
 	userId: string
 	displayName: string
 }
 
+/** Payload sent to the public room list when a lobby opens. */
 export type RegisterRoomBody = {
 	roomId: string
 	name: string
@@ -62,6 +72,7 @@ export type RegisterRoomBody = {
 	settings: RoomSettings
 }
 
+/** Payload sent to remove a room from the public list. */
 export type UnregisterRoomBody = {
 	roomId: string
 }
@@ -72,13 +83,16 @@ export const pendingReconnectRoomSchema = z.object({
 	roomName: z.string(),
 })
 
+/** Inferred {@link pendingReconnectRoomSchema}. */
 export type PendingReconnectRoom = z.infer<typeof pendingReconnectRoomSchema>
 
+/** User-session notification pushed over the user WebSocket. */
 export type NotifyBody =
 	| { type: "room_disconnected"; payload: PendingReconnectRoom }
 	| { type: "room_reconnected"; payload: { roomId: string } }
 	| { type: "room_kicked"; payload: { roomId: string } }
 
+/** Static board layout broadcast to clients (terrain, ports, robber). */
 export const boardSnapshotSchema = z.object({
 	hexes: z.array(
 		z.object({
@@ -96,13 +110,16 @@ export const boardSnapshotSchema = z.object({
 	robberHexId: z.number(),
 })
 
+/** Inferred {@link boardSnapshotSchema}. */
 export type BoardSnapshot = z.infer<typeof boardSnapshotSchema>
 
+/** Building ownership in log or partial payloads. */
 export const buildingSchema = z.object({
 	playerId: z.string(),
 	kind: z.enum(BUILDING_KINDS),
 })
 
+/** All client-to-server game actions (discriminated on `type`). */
 export const gameActionSchema = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("toggle_ready") }),
 	z.object({ type: z.literal("set_visibility"), public: z.boolean() }),
@@ -176,14 +193,17 @@ export const gameActionSchema = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("reconnect"), token: z.string() }),
 ])
 
+/** Parsed {@link gameActionSchema}. */
 export type GameAction = z.infer<typeof gameActionSchema>
 
+/** Remaining roads, settlements, and cities in a player's supply. */
 export const productionStockSchema = z.object({
 	roads: z.number(),
 	settlements: z.number(),
 	cities: z.number(),
 })
 
+/** Per-viewer secrets sent only to that player's WebSocket. */
 export const playerPrivateStateSchema = z.object({
 	hand: z.record(z.enum(RESOURCES), z.number()),
 	devCards: z.array(
@@ -192,8 +212,10 @@ export const playerPrivateStateSchema = z.object({
 	productionStock: productionStockSchema,
 })
 
+/** Inferred {@link playerPrivateStateSchema}. */
 export type PlayerPrivateState = z.infer<typeof playerPrivateStateSchema>
 
+/** Opponent-visible stats for one seat. */
 export const playerPublicStateSchema = z.object({
 	userId: z.string(),
 	displayName: z.string(),
@@ -207,6 +229,7 @@ export const playerPublicStateSchema = z.object({
 	longestRoad: z.number(),
 })
 
+/** Redactable action-log events streamed in {@link GamePublicState}. */
 export const gameLogEntrySchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("turn_separator") }),
 	z.object({
@@ -291,8 +314,10 @@ export const gameLogEntrySchema = z.discriminatedUnion("kind", [
 	}),
 ])
 
+/** Inferred {@link gameLogEntrySchema}. */
 export type GameLogEntry = z.infer<typeof gameLogEntrySchema>
 
+/** Full room snapshot broadcast to connected clients (secrets redacted). */
 export const gamePublicStateSchema = z.object({
 	phase: z.enum(GAME_PHASES),
 	roomId: z.string(),
@@ -341,6 +366,7 @@ export type GamePublicState = Omit<GamePublicStateInferred, "activeTradeOffers">
 	activeTradeOffers: TradeOffer[]
 }
 
+/** Builds a version-1 {@link MessageEnvelope} for outbound WebSocket frames. */
 export function createEnvelope(
 	type: MessageEnvelope["type"],
 	name: string,
@@ -350,6 +376,7 @@ export function createEnvelope(
 	return { v: 1, type, name, payload, requestId }
 }
 
+/** Validates a client action name and payload against {@link gameActionSchema}. */
 export function parseGameAction(
 	name: string,
 	payload: unknown,
@@ -370,6 +397,7 @@ export function parseGameAction(
 	})
 }
 
+/** Parses and validates a raw WebSocket text frame; returns null on failure. */
 export function parseMessage(data: string): MessageEnvelope | null {
 	const parsed = Result.try(() => JSON.parse(data))
 	if (Result.isError(parsed)) return null

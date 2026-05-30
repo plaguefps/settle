@@ -7,6 +7,7 @@ type TradeOfferSummaryProps = {
 	iconSize?: number
 }
 
+/** UI for trade offer summary. */
 export function TradeOfferSummary({ offer, iconSize = 28 }: TradeOfferSummaryProps) {
 	return (
 		<span className="inline-flex flex-wrap items-center gap-1">

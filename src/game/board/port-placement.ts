@@ -3,6 +3,7 @@ import { scalePx } from "@/game/board/pixel-scale"
 /** Coast midpoint → boat center at {@link BASE_HEX_SIZE} (see pixel-scale). */
 const PORT_BOAT_OFFSET_AT_BASE = 22
 
+/** Port placement. */
 export type PortPlacement = {
 	/** Shore vertex on the left when viewed from the water. */
 	leftX: number

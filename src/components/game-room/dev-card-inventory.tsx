@@ -16,6 +16,7 @@ type DevCardInventoryProps = {
 	onCancelPlay?: () => void
 }
 
+/** UI for dev card inventory. */
 export function DevCardInventory({
 	devCards,
 	iconSize = 40,

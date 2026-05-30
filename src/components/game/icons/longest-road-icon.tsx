@@ -1,5 +1,6 @@
 import { iconSize, type IconProps } from "./icon-props"
 
+/** UI for longest road icon. */
 export function LongestRoadIcon({ className, size }: IconProps) {
 	const s = iconSize(size)
 	return (

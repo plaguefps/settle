@@ -20,6 +20,7 @@ type PlayerListProps = {
 	onRemoveBot: (id: string) => void
 }
 
+/** UI for player list. */
 export function PlayerList({
 	players,
 	disconnectedUserIds,

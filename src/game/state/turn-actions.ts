@@ -15,6 +15,7 @@ import { assertCanCompleteTurn } from "./playing-turn"
 import { advanceTurnAfterPlayerEnd } from "./turn-flow"
 import { getCurrentPlayer, type GameState } from "./types"
 
+/** Applies the `roll dice` action to game state. */
 export function handleRollDice(
 	state: GameState,
 	playerId: string,
@@ -93,6 +94,7 @@ export function handleRollDice(
 	return Result.ok(withActionTimer(next))
 }
 
+/** Applies the `end turn` action to game state. */
 export function handleEndTurn(
 	state: GameState,
 	playerId: string,

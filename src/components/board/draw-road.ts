@@ -7,6 +7,7 @@ import {
 } from "@/components/board/board-layout"
 import { EDGE_INTERSECTIONS } from "@/game/topology/hexes"
 
+/** Draws road segment on the board canvas. */
 export function drawRoadSegment(
 	ctx: CanvasRenderingContext2D,
 	edgeId: number,

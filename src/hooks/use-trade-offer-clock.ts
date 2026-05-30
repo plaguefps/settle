@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { TRADE_OFFER_TIMEOUT_MS } from "@/game/rules/trade"
 
+/** React hook for trade offer clock. */
 export function useTradeOfferClock(
 	active: boolean,
 	offer: Pick<{ createdAt: number; expiresAt: number }, "createdAt" | "expiresAt">,

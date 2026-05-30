@@ -55,6 +55,7 @@ type DieFaceProps = {
 	muted?: boolean
 }
 
+/** UI for die face. */
 export function DieFace({ value, size = 40, className, muted = false }: DieFaceProps) {
 	const pips = value >= 1 && value <= 6 ? (PIP_LAYOUT[value] ?? []) : []
 
@@ -96,6 +97,7 @@ type DiceDisplayProps = {
 	onRollDice?: () => void
 }
 
+/** UI for dice display. */
 export function DiceDisplay({
 	lastDice,
 	bobbing = false,

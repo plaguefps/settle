@@ -15,6 +15,7 @@ function buildTerrainPool(): Terrain[] {
 
 const TERRAIN_POOL = buildTerrainPool()
 
+/** Validate terrain counts. */
 export function validateTerrainCounts(terrains: readonly Terrain[]): boolean {
 	if (terrains.length !== HEX_COUNT) return false
 	for (const terrain of TERRAINS) {
@@ -70,6 +71,7 @@ function assignNumbers(desertHexId: number, rng: () => number): number[] | null 
 	return null
 }
 
+/** Generate board. */
 export function generateBoard(seed: number): Result<BoardSnapshot, BoardGenerationError> {
 	const rng = mulberry32(seed)
 	const terrains = shuffle(TERRAIN_POOL, rng)

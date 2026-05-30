@@ -1,5 +1,6 @@
 import { iconSize, type IconProps } from "./icon-props"
 
+/** UI for generic port icon. */
 export function GenericPortIcon({ className, size }: IconProps) {
 	const s = iconSize(size)
 	return (

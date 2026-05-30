@@ -1,5 +1,6 @@
 import { iconSize, type IconProps } from "./icon-props"
 
+/** UI for mystery card icon. */
 export function MysteryCardIcon({ className, size }: IconProps) {
 	const s = iconSize(size)
 	return (

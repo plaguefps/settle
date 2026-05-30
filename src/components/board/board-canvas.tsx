@@ -25,6 +25,7 @@ type BoardCanvasProps = {
 	selectableHexes?: number[]
 }
 
+/** UI for board canvas. */
 export function BoardCanvas({
 	board,
 	gameState,

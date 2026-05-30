@@ -57,15 +57,19 @@ export function specialPortSvg(resource: Resource): string {
 	return portSvgBody(sail, "2:1")
 }
 
+/** Port svg key. */
 export function portSvgKey(type: "generic_3" | "special_2", resource: Resource | null): string {
 	return type === "generic_3" ? "generic_3" : `special_2:${resource ?? "unknown"}`
 }
 
+/** Port svg for type. */
 export function portSvgForType(type: "generic_3" | "special_2", resource: Resource | null): string {
 	return type === "generic_3" ? genericPortSvg() : specialPortSvg(resource!)
 }
 
+/** Port svg view width. */
 export const PORT_SVG_VIEW_WIDTH = VIEW_W
+/** Port svg view height. */
 export const PORT_SVG_VIEW_HEIGHT = VIEW_H
 
 /** Screen width of the harbor boat at placement scale 1 (px). */

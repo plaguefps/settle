@@ -290,6 +290,7 @@ function formatHexLabel(state: GamePublicState, hexId: number): string {
 	return `${terrain} ${hex.number}`
 }
 
+/** UI for game log. */
 export function GameLog({ state }: GameLogProps) {
 	const entries = state.actionLog ?? []
 	const scrollRootRef = useRef<HTMLDivElement>(null)

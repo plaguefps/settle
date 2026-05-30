@@ -27,6 +27,7 @@ export function planPlayingTurnAction(
 	return chooseHighestScoredAction(state, view, botId, candidates, { minGainToAct: minGain })
 }
 
+/** Plan road building placement. */
 export function planRoadBuildingPlacement(state: GameState, botId: string): GameAction | null {
 	const candidates = enumerateRoadBuildingPlacements(state, botId)
 	if (candidates.length === 0) return null
@@ -37,6 +38,7 @@ export function planRoadBuildingPlacement(state: GameState, botId: string): Game
 	return chooseHighestScoredAction(state, view, botId, candidates)
 }
 
+/** Plan current bot playing action. */
 export function planCurrentBotPlayingAction(state: GameState, botId: string): GameAction | null {
 	const minGain = canAutoEndTurn(state) ? MIN_PLAYING_ACTION_SCORE_GAIN : 0
 	return planPlayingTurnAction(state, botId, { minGainToAct: minGain })

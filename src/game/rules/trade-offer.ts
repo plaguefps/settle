@@ -87,6 +87,7 @@ export function tradeOfferFirstAcceptor(
 	return ids[0] ?? null
 }
 
+/** True when accepted trade. */
 export function hasAcceptedTrade(
 	offer: Pick<TradeOffer, "acceptorGiveByPlayerId">,
 	playerId: string,
@@ -94,6 +95,7 @@ export function hasAcceptedTrade(
 	return playerId in offer.acceptorGiveByPlayerId
 }
 
+/** Trade offer acceptor give. */
 export function tradeOfferAcceptorGive(
 	offer: Pick<TradeOffer, "acceptorGiveByPlayerId" | "request">,
 	playerId: string,

@@ -8,6 +8,7 @@ import type { AppSession } from "@/lib/session"
 import { Result } from "better-result"
 import { getCfEnv } from "@/cf-env"
 
+/** Create room action. */
 export async function createRoomAction(session: AppSession): Promise<string> {
 	const name = `${session.user.name?.trim() || "User"}'s Room`
 	const cfEnv = getCfEnv()
@@ -24,6 +25,7 @@ export async function createRoomAction(session: AppSession): Promise<string> {
 	return roomId
 }
 
+/** Join room action. */
 export async function joinRoomAction(session: AppSession, roomId: string) {
 	const cfEnv = getCfEnv()
 	const room = cfEnv.GAME_ROOM.get(cfEnv.GAME_ROOM.idFromName(roomId))

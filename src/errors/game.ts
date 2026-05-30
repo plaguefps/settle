@@ -41,6 +41,7 @@ export function formatAppError(error: AppError | null): string | null {
 	return error._tag
 }
 
+/** Action is illegal in the current game context. */
 export class InvalidActionError extends TaggedError("InvalidActionError")<{
 	action: string
 	reason: string
@@ -48,39 +49,46 @@ export class InvalidActionError extends TaggedError("InvalidActionError")<{
 	message: string
 }>() {}
 
+/** Action requires a different {@link GamePhase}. */
 export class WrongPhaseError extends TaggedError("WrongPhaseError")<{
 	expected: string
 	actual: string
 	message: string
 }>() {}
 
+/** Another player is the active turn holder. */
 export class NotYourTurnError extends TaggedError("NotYourTurnError")<{
 	playerId: string
 	message: string
 }>() {}
 
+/** Player hand lacks resources for the attempted action. */
 export class InsufficientResourcesError extends TaggedError("InsufficientResourcesError")<{
 	needed: Partial<ResourceHand>
 	have: ResourceHand
 	message: string
 }>() {}
 
+/** Player has no remaining physical pieces of the requested type. */
 export class InsufficientPiecesError extends TaggedError("InsufficientPiecesError")<{
 	piece: Piece
 	available: number
 	message: string
 }>() {}
 
+/** Road, settlement, or city cannot be placed at the chosen location. */
 export class InvalidPlacementError extends TaggedError("InvalidPlacementError")<{
 	reason: string
 	message: string
 }>() {}
 
+/** Board generation failed validation or constraints. */
 export class BoardGenerationError extends TaggedError("BoardGenerationError")<{
 	reason: string
 	message: string
 }>() {}
 
+/** Builds an {@link InvalidActionError} with `message` set to `reason`. */
 export function invalidActionError(params: {
 	action: string
 	reason: string
@@ -89,6 +97,7 @@ export function invalidActionError(params: {
 	return new InvalidActionError({ ...params, message: params.reason })
 }
 
+/** Builds a {@link WrongPhaseError} comparing expected and actual phases. */
 export function wrongPhaseError(expected: string, actual: string): WrongPhaseError {
 	return new WrongPhaseError({
 		expected,
@@ -97,6 +106,7 @@ export function wrongPhaseError(expected: string, actual: string): WrongPhaseErr
 	})
 }
 
+/** Builds a {@link NotYourTurnError} for the requesting player. */
 export function notYourTurnError(playerId: string): NotYourTurnError {
 	return new NotYourTurnError({
 		playerId,
@@ -104,6 +114,7 @@ export function notYourTurnError(playerId: string): NotYourTurnError {
 	})
 }
 
+/** Builds an {@link InsufficientResourcesError} with needed vs. current hand. */
 export function insufficientResourcesError(
 	needed: Partial<ResourceHand>,
 	have: ResourceHand,
@@ -115,6 +126,7 @@ export function insufficientResourcesError(
 	})
 }
 
+/** Builds an {@link InsufficientPiecesError} for an exhausted supply pile. */
 export function insufficientPiecesError(piece: Piece, available: number): InsufficientPiecesError {
 	return new InsufficientPiecesError({
 		piece,
@@ -123,14 +135,17 @@ export function insufficientPiecesError(piece: Piece, available: number): Insuff
 	})
 }
 
+/** Builds an {@link InvalidPlacementError} with the given reason. */
 export function invalidPlacementError(reason: string): InvalidPlacementError {
 	return new InvalidPlacementError({ reason, message: reason })
 }
 
+/** Builds a {@link BoardGenerationError} with the given reason. */
 export function boardGenerationError(reason: string): BoardGenerationError {
 	return new BoardGenerationError({ reason, message: reason })
 }
 
+/** Union of all game-rule and placement errors. */
 export type GameError =
 	| InvalidActionError
 	| WrongPhaseError

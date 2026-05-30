@@ -7,24 +7,30 @@ import {
 	type TradeOfferResponderFields,
 } from "./trade-offer"
 
+/** Initial bank stock per resource. */
 export const INITIAL_BANK_STOCK_PER_RESOURCE = 19
+/** Trade offer timeout ms. */
 export const TRADE_OFFER_TIMEOUT_MS = 15_000
 
+/** Port access. */
 export type PortAccess = {
 	special2: Set<Resource>
 	generic3: boolean
 }
 
+/** Initial bank stock. */
 export function initialBankStock(): ResourceHand {
 	return Object.fromEntries(
 		RESOURCES.map(r => [r, INITIAL_BANK_STOCK_PER_RESOURCE]),
 	) as ResourceHand
 }
 
+/** Sum hand. */
 export function sumHand(hand: Partial<ResourceHand>): number {
 	return RESOURCES.reduce((n, r) => n + (hand[r] ?? 0), 0)
 }
 
+/** Returns player port access. */
 export function getPlayerPortAccess(
 	state: Pick<GameState, "board" | "buildings">,
 	playerId: string,
@@ -44,12 +50,14 @@ export function getPlayerPortAccess(
 	return { special2, generic3 }
 }
 
+/** Returns resource bank rate. */
 export function getResourceBankRate(access: PortAccess, resource: Resource): 2 | 3 | 4 {
 	if (access.special2.has(resource)) return 2
 	if (access.generic3) return 3
 	return 4
 }
 
+/** Bank trade receive credits. */
 export function bankTradeReceiveCredits(
 	give: Partial<ResourceHand>,
 	access: PortAccess,
@@ -70,6 +78,7 @@ export function bankTradeReceiveCredits(
 
 type ValidateBankResult = { ok: true; credits: number } | { ok: false; reason: string }
 
+/** Validate bank trade. */
 export function validateBankTrade(
 	state: GameState,
 	playerId: string,
@@ -107,6 +116,7 @@ export function tradeOfferRespondents(
 	return state.playerStates.map(p => p.userId).filter(id => id !== offerFromId)
 }
 
+/** All respondents declined. */
 export function allRespondentsDeclined(
 	_state: GameState,
 	offer: Pick<TradeOffer, "fromId" | "declinedBy">,
@@ -115,6 +125,7 @@ export function allRespondentsDeclined(
 	return respondents.every(id => offer.declinedBy.includes(id))
 }
 
+/** True when eligible trade responder. */
 export function isEligibleTradeResponder(
 	_state: GameState,
 	offer: TradeOfferResponderFields,
@@ -132,6 +143,7 @@ export function tradeOfferConfirmer(offer: TradeOfferConfirmerFields): string {
 	return offer.toId ?? offer.fromId
 }
 
+/** True when confirm trade. */
 export function canConfirmTrade(offer: TradeOfferConfirmerFields, playerId: string): boolean {
 	return tradeOfferConfirmer(offer) === playerId
 }
@@ -141,11 +153,13 @@ export function canCancelTrade(offer: TradeOfferConfirmerFields, playerId: strin
 	return offer.fromId === playerId || canConfirmTrade(offer, playerId)
 }
 
+/** Min trade offer expiry. */
 export function minTradeOfferExpiry(state: GameState): number | null {
 	if (state.activeTradeOffers.length === 0) return null
 	return Math.min(...state.activeTradeOffers.map(o => o.expiresAt))
 }
 
+/** Process expired trade offers. */
 export function processExpiredTradeOffers(state: GameState, now: number): GameState {
 	let next = state
 	for (const offer of state.activeTradeOffers) {
@@ -164,6 +178,7 @@ export function processExpiredTradeOffers(state: GameState, now: number): GameSt
 	return removeFullyDeclinedOffers(next)
 }
 
+/** Remove fully declined offers. */
 export function removeFullyDeclinedOffers(state: GameState): GameState {
 	return {
 		...state,
@@ -176,6 +191,7 @@ export function hasOutgoingTradeOffer(state: GameState, playerId: string): boole
 	return state.activeTradeOffers.some(o => o.fromId === playerId)
 }
 
+/** Remove offers for player. */
 export function removeOffersForPlayer(state: GameState, playerId: string): GameState {
 	const removedIds = new Set(
 		state.activeTradeOffers.filter(o => o.fromId === playerId).map(o => o.id),

@@ -14,8 +14,10 @@ import {
 import { buildingPlacementKey } from "@/components/board/placement-keys"
 import { playerColor } from "@/components/board/player-colors"
 
+/** Placement scale. */
 export type PlacementScale = Map<string, number>
 
+/** Draws buildings layer on the board canvas. */
 export function drawBuildingsLayer(
 	ctx: CanvasRenderingContext2D,
 	gameState: GamePublicState,

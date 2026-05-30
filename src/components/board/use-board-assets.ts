@@ -23,6 +23,7 @@ import { svgStringToImage } from "@/lib/svg-to-image"
 
 const HIGHLIGHT_ROAD_COLOR = "#fde047"
 
+/** React hook for board assets. */
 export function useBoardAssets(gameState: GamePublicState | null) {
 	const terrainImagesRef = useRef<Map<Terrain, HTMLImageElement>>(new Map())
 	const resourceImagesRef = useRef<Map<Resource, HTMLImageElement>>(new Map())

@@ -3,6 +3,7 @@ import { PORT_SLOT_COUNT, PORT_SLOTS } from "./port-slots"
 /** Standard 19-hex Catan island (3-4-5-4-3 rows). */
 export const HEX_COUNT = 19
 
+/** Hex neighbors. */
 export const HEX_NEIGHBORS: readonly (readonly number[])[] = [
 	[1, 3, 4],
 	[0, 2, 4, 5],
@@ -25,10 +26,12 @@ export const HEX_NEIGHBORS: readonly (readonly number[])[] = [
 	[14, 15, 17],
 ]
 
+/** Standard number sequence. */
 export const STANDARD_NUMBER_SEQUENCE: readonly number[] = [
 	5, 2, 6, 3, 8, 10, 9, 12, 11, 4, 8, 10, 9, 4, 5, 6, 3, 11,
 ]
 
+/** Hex coords. */
 export const HEX_COORDS: readonly { q: number; r: number }[] = [
 	{ q: 0, r: -2 },
 	{ q: 1, r: -2 },
@@ -216,16 +219,26 @@ function buildTopology() {
 
 const topo = buildTopology()
 
+/** Intersection count. */
 export const INTERSECTION_COUNT = topo.intersectionCount
+/** Edge count. */
 export const EDGE_COUNT = topo.edgeCount
 export { PORT_SLOTS, PORT_SLOT_COUNT }
+/** Port count. */
 export const PORT_COUNT = PORT_SLOT_COUNT
+/** Intersection hexes. */
 export const INTERSECTION_HEXES = topo.intersectionHexes
+/** Intersection neighbors. */
 export const INTERSECTION_NEIGHBORS = topo.intersectionNeighbors
+/** Intersection edges. */
 export const INTERSECTION_EDGES = topo.intersectionEdges
+/** Edge intersections. */
 export const EDGE_INTERSECTIONS = topo.edgeIntersections
+/** Coastal intersections. */
 export const COASTAL_INTERSECTIONS = topo.coastalIntersections
+/** Water tip intersections. */
 export const WATER_TIP_INTERSECTIONS = topo.waterTipIntersections
+/** Intersection positions. */
 export const INTERSECTION_POSITIONS = topo.intersectionPositions
 
 /**

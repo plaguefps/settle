@@ -3,16 +3,19 @@ import type { GamePublicState } from "@/game/protocol/messages"
 import { placementPopScale } from "@/components/board/board-draw"
 import { collectPlacementKeys, roadPlacementKey } from "@/components/board/placement-keys"
 
+/** Placement anim ms. */
 export const PLACEMENT_ANIM_MS = 320
 
 const EMPTY_SCALES: PlacementScaleMap = new Map()
 const EMPTY_KEYS = new Set<string>()
 
+/** Placement pop snapshot. */
 export type PlacementPopSnapshot = {
 	placementScales: PlacementScaleMap
 	animatingKeys: ReadonlySet<string>
 }
 
+/** Placement pop controller. */
 export class PlacementPopController {
 	private prev: { roads: Set<number>; buildings: Set<string> } | null = null
 	private animStarts = new Map<string, number>()

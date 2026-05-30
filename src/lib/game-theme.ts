@@ -1,5 +1,6 @@
 import type { Resource } from "@/game/types"
 
+/** Resource labels. */
 export const RESOURCE_LABELS: Record<Resource, string> = {
 	lumber: "Wood",
 	brick: "Brick",
@@ -8,6 +9,7 @@ export const RESOURCE_LABELS: Record<Resource, string> = {
 	ore: "Ore",
 }
 
+/** Game ocean. */
 export const GAME_OCEAN = "oklch(0.32 0.08 250)"
 
 /** Pip count under number tokens (standard Catan distribution). */

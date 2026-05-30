@@ -12,6 +12,7 @@ type RightRailProps = {
 	children?: ReactNode
 }
 
+/** UI for right rail. */
 export function RightRail({
 	publicState,
 	currentPlayerId,

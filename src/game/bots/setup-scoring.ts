@@ -55,6 +55,7 @@ function contestPenalty(state: GameState, intersectionId: number, playerId: stri
 	return penalty
 }
 
+/** Score setup intersection. */
 export function scoreSetupIntersection(
 	state: GameState,
 	intersectionId: number,

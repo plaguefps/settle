@@ -15,6 +15,7 @@ import { withPostRollPlayingTurn } from "./playing-turn"
 import { updateBonuses } from "./turn-flow"
 import { type GameState } from "./types"
 
+/** Applies the `build road` action to game state. */
 export function handleBuildRoad(
 	state: GameState,
 	playerId: string,
@@ -46,6 +47,7 @@ export function handleBuildRoad(
 	})
 }
 
+/** Applies the `build settlement` action to game state. */
 export function handleBuildSettlement(
 	state: GameState,
 	playerId: string,
@@ -85,6 +87,7 @@ export function handleBuildSettlement(
 	})
 }
 
+/** Applies the `build city` action to game state. */
 export function handleBuildCity(
 	state: GameState,
 	playerId: string,

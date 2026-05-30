@@ -2,6 +2,7 @@ import { Result } from "better-result"
 import { z } from "zod"
 import { ValidationError } from "@/errors/validation"
 
+/** Parses request body. */
 export function parseRequestBody<T>(
 	request: Request,
 	schema: z.ZodType<T>,

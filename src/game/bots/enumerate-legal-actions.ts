@@ -149,6 +149,7 @@ function enumerateBankTrades(state: GameState, playerId: string): GameAction[] {
 	})
 }
 
+/** Enumerate discard action. */
 export function enumerateDiscardAction(state: GameState, botId: string): GameAction | null {
 	const cards = pickAutoDiscardCards(state, botId)
 	if (!cards) return null

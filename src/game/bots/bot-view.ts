@@ -2,12 +2,14 @@ import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messag
 import type { GameState } from "@/game/state/types"
 import { toPlayerPrivateState, toPublicState } from "@/game/state/types"
 
+/** Bot view. */
 export type BotView = {
 	public: GamePublicState
 	private: PlayerPrivateState
 	selfId: string
 }
 
+/** Build bot view. */
 export function buildBotView(state: GameState, botId: string): BotView | null {
 	const priv = toPlayerPrivateState(state, botId)
 	if (!priv) return null

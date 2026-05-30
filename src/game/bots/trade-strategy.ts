@@ -23,6 +23,7 @@ function handFromPartial(partial: Partial<ResourceHand>): ResourceHand {
 	return hand
 }
 
+/** Selects trade response. */
 export function pickTradeResponse(
 	state: GameState,
 	botId: string,

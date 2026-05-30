@@ -18,11 +18,13 @@ function selfPublic(view: BotView) {
 	return view.public.playerStates.find(p => p.userId === view.selfId)
 }
 
+/** Self victory points. */
 export function selfVictoryPoints(view: BotView): number {
 	const me = selfPublic(view)
 	return me?.trueVictoryPoints ?? me?.victoryPoints ?? 0
 }
 
+/** Production score at intersection. */
 export function productionScoreAtIntersection(state: GameState, intersectionId: number): number {
 	const board = state.board
 	if (!board) return 0
@@ -112,6 +114,7 @@ export function evaluatePosition(view: BotView, state: GameState): number {
 	return score
 }
 
+/** Score after simulated action. */
 export function scoreAfterSimulatedAction(
 	_viewBefore: BotView,
 	stateAfter: GameState,

@@ -78,6 +78,7 @@ function finalizeRobberMove(
 	return next
 }
 
+/** Applies the `move robber` action to game state. */
 export function handleMoveRobber(
 	state: GameState,
 	playerId: string,
@@ -119,6 +120,7 @@ export function handleMoveRobber(
 	return Result.ok(next)
 }
 
+/** Applies the `discard` action to game state. */
 export function handleDiscard(
 	state: GameState,
 	playerId: string,

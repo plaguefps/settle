@@ -7,6 +7,7 @@ import { PORT_SLOTS } from "@/game/topology/port-slots"
 /** Extra pad inside the logical board bitmap so coast ports are not clipped. */
 export const BOARD_VIEW_PAD_AT_BASE = 56
 
+/** Board content bounds. */
 export type BoardContentBounds = {
 	minX: number
 	minY: number
@@ -66,10 +67,12 @@ function measureBoardContentBounds(hexSize: number): BoardContentBounds {
 	}
 }
 
+/** Board content bounds. */
 export const BOARD_CONTENT_BOUNDS = measureBoardContentBounds(BOARD_HEX_SIZE)
 
 /** Logical board bitmap size (island + ports + pad). */
 export const BOARD_CANVAS_WIDTH = BOARD_CONTENT_BOUNDS.width
+/** Board canvas height. */
 export const BOARD_CANVAS_HEIGHT = BOARD_CONTENT_BOUNDS.height
 
 const pad = boardPx(BOARD_VIEW_PAD_AT_BASE)

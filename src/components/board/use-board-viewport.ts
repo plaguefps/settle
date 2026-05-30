@@ -19,6 +19,7 @@ type DragState = {
 	didPan: boolean
 }
 
+/** React hook for board viewport. */
 export function useBoardViewport() {
 	const viewportRef = useRef<HTMLDivElement>(null)
 	const canvasRef = useRef<HTMLCanvasElement>(null)

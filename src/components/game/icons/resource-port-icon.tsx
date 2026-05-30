@@ -2,6 +2,7 @@ import type { Resource } from "@/game/types"
 import { RESOURCE_IMAGE_URL } from "@/lib/game-image-assets"
 import { iconSize, type IconProps } from "./icon-props"
 
+/** UI for resource port icon. */
 export function ResourcePortIcon({
 	className,
 	size,

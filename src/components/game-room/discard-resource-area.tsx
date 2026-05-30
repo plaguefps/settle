@@ -55,6 +55,7 @@ function ResourceClickRow({
 	)
 }
 
+/** UI for discard resource area. */
 export function DiscardResourceArea({
 	hand,
 	discardPile,

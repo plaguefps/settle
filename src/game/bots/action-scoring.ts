@@ -19,6 +19,7 @@ function settlementsReachable(state: GameState, playerId: string): number[] {
 	return listBuildableSettlementIntersections(state, playerId, false)
 }
 
+/** Score road expansion. */
 export function scoreRoadExpansion(state: GameState, playerId: string, edgeId: number): number {
 	const hypothetical: GameState = {
 		...state,
@@ -44,6 +45,7 @@ function canAffordAnyExpansion(hand: ResourceHand): boolean {
 	)
 }
 
+/** Score action bonus. */
 export function scoreActionBonus(
 	state: GameState,
 	botId: string,
@@ -111,6 +113,7 @@ export function bankTradeEnablesBuild(
 	return false
 }
 
+/** Would benefit from dev card. */
 export function wouldBenefitFromDevCard(view: BotView, state: GameState): boolean {
 	const hand = view.private.hand
 	if (!hasResources(hand, BUILD_COSTS.devCard)) return false

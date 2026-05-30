@@ -1,5 +1,6 @@
 import { iconSize, type IconProps } from "./icon-props"
 
+/** UI for knight icon. */
 export function KnightIcon({ className, size }: IconProps) {
 	const s = iconSize(size)
 	return (

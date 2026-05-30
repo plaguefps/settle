@@ -26,6 +26,7 @@ export function resourceNeedWeight(resource: Resource, hand: ResourceHand): numb
 	return 1.4
 }
 
+/** Resources at intersection. */
 export function resourcesAtIntersection(state: GameState, intersectionId: number): Resource[] {
 	const board = state.board
 	if (!board) return []
@@ -39,6 +40,7 @@ export function resourcesAtIntersection(state: GameState, intersectionId: number
 	return resources
 }
 
+/** Port bonus at intersection. */
 export function portBonusAtIntersection(state: GameState, intersectionId: number): number {
 	const board = state.board
 	if (!board) return 0
@@ -53,10 +55,12 @@ export function portBonusAtIntersection(state: GameState, intersectionId: number
 	return bonus
 }
 
+/** Resource diversity bonus. */
 export function resourceDiversityBonus(resources: Resource[]): number {
 	return new Set(resources).size * RESOURCE_DIVERSITY_WEIGHT
 }
 
+/** Bot produces resource. */
 export function botProducesResource(state: GameState, botId: string, resource: Resource): boolean {
 	for (const b of state.buildings) {
 		if (b.playerId !== botId) continue
@@ -98,6 +102,7 @@ export function botShouldSeekResource(
 	return acquiringResourceUnlocksBuild(hand, resource)
 }
 
+/** Score trade exchange. */
 export function scoreTradeExchange(
 	give: Partial<ResourceHand>,
 	receive: Partial<ResourceHand>,

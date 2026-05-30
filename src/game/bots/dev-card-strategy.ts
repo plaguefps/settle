@@ -8,12 +8,14 @@ import { toPublicState } from "@/game/state/types"
 import { pickAutoRobberHex } from "@/game/turn-timer"
 import { RESOURCES } from "@/game/types"
 
+/** Selects knight action. */
 export function pickKnightAction(state: GameState, botId: string, cardId: string): GameAction {
 	void state
 	void botId
 	return { type: "activate_knight", cardId }
 }
 
+/** Selects robber action. */
 export function pickRobberAction(state: GameState, botId: string): GameAction | null {
 	const hexId = pickAutoRobberHex(state)
 	if (hexId == null) return null
@@ -40,6 +42,7 @@ function pickStealTarget(state: GameState, hexId: number, thiefId: string): stri
 	return bestCount > 0 ? best : opponents[0]!.playerId
 }
 
+/** Selects monopoly action. */
 export function pickMonopolyAction(state: GameState, botId: string, cardId: string): GameAction {
 	const view = buildBotView(state, botId)
 	const resource = view ? pickMonopolyResource(view) : RESOURCES[0]!
@@ -62,6 +65,7 @@ export function enumerateYearOfPlentyActions(state: GameState, cardId: string): 
 	return actions
 }
 
+/** Selects road building action. */
 export function pickRoadBuildingAction(
 	state: GameState,
 	botId: string,

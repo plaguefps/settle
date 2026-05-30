@@ -10,6 +10,7 @@ import {
 } from "@/errors/game"
 import { getCurrentPlayer, getPlayerState, type GameState, type PlayerState } from "./types"
 
+/** Playing turn context. */
 export type PlayingTurnContext = { state: GameState; ps: PlayerState }
 
 function discardBlocksTurnActions(state: GameState): string | null {
@@ -17,6 +18,7 @@ function discardBlocksTurnActions(state: GameState): string | null {
 	return null
 }
 
+/** Robber blocks turn actions. */
 export function robberBlocksTurnActions(state: GameState): string | null {
 	if (state.pendingRobberMove ?? false) return "Must move robber"
 	return null
@@ -42,6 +44,7 @@ export function assertPlayingTurnBase(
 	return Result.ok({ state, ps })
 }
 
+/** Throws if playing turn is not satisfied. */
 export function assertPlayingTurn(
 	state: GameState,
 	playerId: string,
@@ -86,6 +89,7 @@ function assertPostRollGate(
 	return turn
 }
 
+/** Throws if post roll playing turn is not satisfied. */
 export function assertPostRollPlayingTurn(
 	state: GameState,
 	playerId: string,
@@ -94,6 +98,7 @@ export function assertPostRollPlayingTurn(
 	return assertPostRollGate(state, playerId, action, "Must finish Road Building")
 }
 
+/** Throws if can complete turn is not satisfied. */
 export function assertCanCompleteTurn(
 	state: GameState,
 	playerId: string,
@@ -104,10 +109,12 @@ export function assertCanCompleteTurn(
 	return Result.ok(undefined)
 }
 
+/** True when complete turn. */
 export function canCompleteTurn(state: GameState, playerId: string): boolean {
 	return Result.isOk(assertCanCompleteTurn(state, playerId))
 }
 
+/** With playing turn. */
 export function withPlayingTurn(
 	state: GameState,
 	playerId: string,
@@ -119,6 +126,7 @@ export function withPlayingTurn(
 	return fn(played.value)
 }
 
+/** With post roll playing turn. */
 export function withPostRollPlayingTurn(
 	state: GameState,
 	playerId: string,

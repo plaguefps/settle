@@ -2,8 +2,10 @@ import type { GameState } from "../state/types"
 import { addResources, debitBank, RESOURCES, type Resource, type ResourceHand } from "../types"
 import { getPlayersOnHex, productionForHex } from "./validators"
 
+/** Hex producer. */
 export type HexProducer = { playerId: string; amount: number }
 
+/** Player priority user ids. */
 export function playerPriorityUserIds(state: GameState): string[] {
 	const n = state.playerStates.length
 	if (n === 0) return []
@@ -16,6 +18,7 @@ export function playerPriorityUserIds(state: GameState): string[] {
 	return order
 }
 
+/** Sort producers by priority. */
 export function sortProducersByPriority(
 	producers: HexProducer[],
 	priorityIds: string[],
@@ -76,6 +79,7 @@ function mergeGrant(
 	target.set(playerId, existing)
 }
 
+/** Apply dice production. */
 export function applyDiceProduction(
 	state: GameState,
 	diceTotal: number,
@@ -142,6 +146,7 @@ export function applyDiceProduction(
 	}
 }
 
+/** Resource count in record. */
 export function resourceCountInRecord(resources: Partial<ResourceHand>): number {
 	return RESOURCES.reduce((sum, r) => sum + (resources[r] ?? 0), 0)
 }

@@ -58,6 +58,7 @@ function resetTradeState() {
 	}
 }
 
+/** UI for playing action bar. */
 export function PlayingActionBar({
 	publicState,
 	privateState,

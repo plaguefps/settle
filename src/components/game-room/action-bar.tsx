@@ -91,6 +91,7 @@ function ActionButton({
 	)
 }
 
+/** UI for action bar. */
 export function ActionBar({
 	publicState,
 	hand,

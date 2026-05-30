@@ -14,6 +14,7 @@ type LobbyPanelProps = {
 	onStart: () => void
 }
 
+/** UI for lobby panel. */
 export function LobbyPanel({
 	isHost,
 	isPublic,

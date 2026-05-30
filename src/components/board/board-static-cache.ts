@@ -4,6 +4,7 @@ import { BOARD_CANVAS_HEIGHT, BOARD_CANVAS_WIDTH } from "@/components/board/boar
 import { drawBoardStaticLayers } from "@/components/board/board-layers"
 import { buildingPlacementKey } from "@/components/board/placement-keys"
 
+/** Board static cache. */
 export type BoardStaticCache = {
 	canvas: HTMLCanvasElement
 	dpr: number
@@ -36,6 +37,7 @@ function fingerprintGameState(gameState: GamePublicState | null): string {
 	return `${roads}|${buildings}|${colors}`
 }
 
+/** Board static content key. */
 export function boardStaticContentKey(params: {
 	board: BoardSnapshot | null
 	gameState: GamePublicState | null
@@ -49,10 +51,12 @@ export function boardStaticContentKey(params: {
 	return `${params.assetsReady}|${fingerprintBoard(params.board)}|${fingerprintGameState(params.gameState)}|${hi}|${he}`
 }
 
+/** Animating keys signature. */
 export function animatingKeysSignature(keys: ReadonlySet<string>): string {
 	return [...keys].sort().join("|")
 }
 
+/** Rebuild board static cache. */
 export function rebuildBoardStaticCache(
 	cache: BoardStaticCache | null,
 	dpr: number,

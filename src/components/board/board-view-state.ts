@@ -5,16 +5,20 @@ import {
 	getBoardDrawOffset,
 } from "@/components/board/board-bounds"
 
+/** Board zoom min. */
 export const BOARD_ZOOM_MIN = 0.5
+/** Board zoom max. */
 export const BOARD_ZOOM_MAX = 2.25
 const FIT_MARGIN = 0.9
 
+/** Board view state. */
 export type BoardViewState = {
 	panX: number
 	panY: number
 	zoom: number
 }
 
+/** Fit board zoom. */
 export function fitBoardZoom(viewportWidth: number, viewportHeight: number): number {
 	if (viewportWidth <= 0 || viewportHeight <= 0) return 1
 	const scaleX = (viewportWidth / BOARD_CANVAS_WIDTH) * FIT_MARGIN
@@ -22,10 +26,12 @@ export function fitBoardZoom(viewportWidth: number, viewportHeight: number): num
 	return clampZoom(Math.min(scaleX, scaleY))
 }
 
+/** Clamp zoom. */
 export function clampZoom(zoom: number): number {
 	return Math.min(BOARD_ZOOM_MAX, Math.max(BOARD_ZOOM_MIN, zoom))
 }
 
+/** Create initial board view. */
 export function createInitialBoardView(
 	viewportWidth: number,
 	viewportHeight: number,

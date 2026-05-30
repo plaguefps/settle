@@ -1,4 +1,5 @@
 import type {
+	InvalidSettingsError,
 	PlayerBannedFromRoomError,
 	RoomFullError,
 	RoomNotFoundError,
@@ -15,12 +16,16 @@ export async function createRoomAction(session: AppSession): Promise<string> {
 	const roomId = crypto.randomUUID().slice(0, 8)
 	const room = cfEnv.GAME_ROOM.get(cfEnv.GAME_ROOM.idFromName(roomId))
 
-	await room.create({
+	const wire = await room.create({
 		roomId,
 		name,
 		hostId: session.user.id,
 		hostName: session.user.name,
 	})
+	const created = Result.deserialize<void, InvalidSettingsError>(wire)
+	if (Result.isError(created)) {
+		throw new Error(created.error.message)
+	}
 
 	return roomId
 }

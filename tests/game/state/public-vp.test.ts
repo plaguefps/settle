@@ -1,10 +1,16 @@
 import { describe, expect, it } from "bun:test"
 import { roomSettingsSchema } from "@/game/protocol/messages"
-import { createInitialGameState, initPlayerStates, toPublicState } from "@/game/state/types"
+import { createInitialGameStateForTest, initPlayerStates, toPublicState } from "@/game/state/types"
 
 describe("toPublicState victory points", () => {
 	it("hides VP dev cards from other players", () => {
-		const base = createInitialGameState("room1", "Test", "p1", "P1", roomSettingsSchema.parse({}))
+		const base = createInitialGameStateForTest(
+			"room1",
+			"Test",
+			"p1",
+			"P1",
+			roomSettingsSchema.parse({}),
+		)
 		const state = {
 			...base,
 			phase: "playing" as const,
@@ -37,7 +43,13 @@ describe("toPublicState victory points", () => {
 	})
 
 	it("omits trueVictoryPoints when public and total match", () => {
-		const base = createInitialGameState("room1", "Test", "p1", "P1", roomSettingsSchema.parse({}))
+		const base = createInitialGameStateForTest(
+			"room1",
+			"Test",
+			"p1",
+			"P1",
+			roomSettingsSchema.parse({}),
+		)
 		const state = {
 			...base,
 			phase: "playing" as const,

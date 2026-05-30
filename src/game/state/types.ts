@@ -1,11 +1,14 @@
-import type { BoardSnapshot, GamePublicState, RoomSettings } from "../protocol/messages"
 import type { GameLogEntry } from "../protocol/messages"
+import type { BoardSnapshot, GamePublicState, RoomSettings } from "../protocol/messages"
 import type { TradeOffer } from "../rules/trade-offer"
 import type { BuildingKind, DevCardType, GamePhase, ProductionStock, ResourceHand } from "../types"
+import type { InvalidSettingsError } from "@/errors/lobby"
+import { Result } from "better-result"
 import { initialBankStock } from "../rules/trade"
 import { EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "../topology/hexes"
 import { emptyHand, initialProductionStock } from "../types"
 import { redactActionLogForViewer } from "./game-log"
+import { parseRoomSettings } from "./room-settings"
 
 /** One development card in a player's hand. */
 export type DevCard = {
@@ -110,15 +113,17 @@ export function createInitialGameState(
 	name: string,
 	hostId: string,
 	hostName: string,
-	settings: RoomSettings,
-): GameState {
-	return {
+	settings: Partial<RoomSettings> | RoomSettings = {},
+): Result<GameState, InvalidSettingsError> {
+	const parsedSettings = parseRoomSettings(settings)
+	if (Result.isError(parsedSettings)) return Result.err(parsedSettings.error)
+	return Result.ok({
 		phase: "lobby",
 		roomId,
 		name,
 		hostId,
 		isPublic: false,
-		settings,
+		settings: parsedSettings.value,
 		players: [
 			{
 				userId: hostId,
@@ -158,7 +163,22 @@ export function createInitialGameState(
 		turnActionDeadlineMs: null,
 		turnDiscardDeadlineMs: null,
 		turnActionFrozenRemainingMs: null,
+	})
+}
+
+/** Unwraps {@link createInitialGameState} for tests and fixtures with known-valid settings. */
+export function createInitialGameStateForTest(
+	roomId: string,
+	name: string,
+	hostId: string,
+	hostName: string,
+	settings: Partial<RoomSettings> | RoomSettings = {},
+): GameState {
+	const result = createInitialGameState(roomId, name, hostId, hostName, settings)
+	if (Result.isError(result)) {
+		throw new Error(`Invalid room settings: ${result.error.message}`)
 	}
+	return result.value
 }
 
 /** Builds {@link PlayerState} rows from lobby `players` when a match starts. */

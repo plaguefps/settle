@@ -131,6 +131,14 @@ export const MAX_PLAYERS = 4
 export const MIN_PLAYERS = 2
 /** Default victory-point target when settings omit a value. */
 export const DEFAULT_VP_TO_WIN = 10
+/** Allowed range for lobby victory-point target. */
+export const MIN_VP_TO_WIN = 3
+export const MAX_VP_TO_WIN = 14
+/** Default per-turn action timer for lobby settings (seconds). */
+export const DEFAULT_TURN_TIMER_SECONDS = 60
+/** Allowed range for lobby turn timer (seconds). */
+export const MIN_TURN_TIMER_SECONDS = 15
+export const MAX_TURN_TIMER_SECONDS = 120
 
 /** Per-player physical pieces available for building (Catan-style supply). */
 export const PLAYER_PRODUCTION_LIMITS = {

@@ -27,8 +27,10 @@ const DICE_ROLL_WEIGHT: Record<number, number> = {
 /** Time to roll before the server auto-rolls for the active player. */
 export const DICE_ROLL_TIMER_MS = 10_000
 
-/** Time after rolling to build, trade, and resolve robber before auto-ending the turn. */
-export const TURN_ACTION_TIMER_MS = 60_000
+/** Action-phase auto-end duration from lobby `turnTimerSeconds`. */
+export function turnActionTimerMs(state: GameState): number {
+	return state.settings.turnTimerSeconds * 1000
+}
 
 /** Time for all players to discard half their hand after a 7 is rolled. */
 export const DISCARD_TIMER_MS = 30_000
@@ -80,7 +82,7 @@ export function withActionTimer(state: GameState, now = Date.now()): GameState {
 	return {
 		...state,
 		turnRollDeadlineMs: null,
-		turnActionDeadlineMs: now + TURN_ACTION_TIMER_MS,
+		turnActionDeadlineMs: now + turnActionTimerMs(state),
 		turnDiscardDeadlineMs: null,
 		turnActionFrozenRemainingMs: null,
 	}
@@ -105,7 +107,7 @@ export function beginDiscardPhase(state: GameState, now = Date.now()): GameState
 		state.turnActionFrozenRemainingMs ??
 		(state.turnActionDeadlineMs != null
 			? Math.max(0, state.turnActionDeadlineMs - now)
-			: TURN_ACTION_TIMER_MS)
+			: turnActionTimerMs(state))
 
 	return {
 		...state,

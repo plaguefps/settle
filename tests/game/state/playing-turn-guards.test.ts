@@ -8,10 +8,10 @@ import {
 	assertPlayingTurnBase,
 	assertPostRollPlayingTurn,
 } from "@/game/state/playing-turn"
-import { createInitialGameState, getCurrentPlayer } from "@/game/state/types"
+import { createInitialGameStateForTest, getCurrentPlayer } from "@/game/state/types"
 
 function playingState() {
-	const base = createInitialGameState("r1", "Room", "p1", "P1", roomSettingsSchema.parse({}))
+	const base = createInitialGameStateForTest("r1", "Room", "p1", "P1", roomSettingsSchema.parse({}))
 	return {
 		...base,
 		phase: "playing" as const,

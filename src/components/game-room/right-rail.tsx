@@ -8,7 +8,7 @@ type RightRailProps = {
 	publicState: GamePublicState
 	currentPlayerId: string | null
 	viewerUserId: string
-	/** Override default playing layout (e.g. lobby panel). */
+	/** Phase-specific panels below chat (setup / playing). */
 	children?: ReactNode
 }
 

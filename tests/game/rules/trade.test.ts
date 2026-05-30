@@ -9,13 +9,13 @@ import {
 	initialBankStock,
 	validateBankTrade,
 } from "@/game/rules/trade"
-import { createInitialGameState, initPlayerStates, type GameState } from "@/game/state/types"
+import { createInitialGameStateForTest, initPlayerStates, type GameState } from "@/game/state/types"
 import { addResources, emptyHand } from "@/game/types"
 
 function playingState(seed = 42): GameState {
 	const board = generateBoard(seed)
 	if (!Result.isOk(board)) throw board.error
-	const base = createInitialGameState("r", "R", "p1", "P1", roomSettingsSchema.parse({}))
+	const base = createInitialGameStateForTest("r", "R", "p1", "P1", roomSettingsSchema.parse({}))
 	const players = [
 		{ userId: "p1", displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
 		{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },

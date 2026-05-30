@@ -7,7 +7,7 @@ import {
 	distributeHexProduction,
 	sortProducersByPriority,
 } from "@/game/rules/bank-production"
-import { createInitialGameState } from "@/game/state/types"
+import { createInitialGameStateForTest } from "@/game/state/types"
 import { initPlayerStates } from "@/game/state/types"
 
 describe("distributeHexProduction", () => {
@@ -84,7 +84,13 @@ describe("applyDiceProduction", () => {
 		}
 		expect(targetHexId).toBeGreaterThanOrEqual(0)
 
-		const base = createInitialGameState("room1", "Test", "p1", "P1", roomSettingsSchema.parse({}))
+		const base = createInitialGameStateForTest(
+			"room1",
+			"Test",
+			"p1",
+			"P1",
+			roomSettingsSchema.parse({}),
+		)
 		const state = {
 			...base,
 			phase: "playing" as const,

@@ -7,7 +7,7 @@ import {
 	canPostRollActionFromPublic,
 } from "@/game/playing-turn-blockers"
 import { roomSettingsSchema } from "@/game/protocol/messages"
-import { createInitialGameState, toPublicState } from "@/game/state/types"
+import { createInitialGameStateForTest, toPublicState } from "@/game/state/types"
 import { emptyHand, initialProductionStock } from "@/game/types"
 
 function makePlayerState(userId: string, displayName: string, color: string) {
@@ -25,7 +25,7 @@ function makePlayerState(userId: string, displayName: string, color: string) {
 }
 
 function publicPlayingState(pendingDiscard: string[] = []) {
-	const base = createInitialGameState("r1", "Room", "p1", "P1", roomSettingsSchema.parse({}))
+	const base = createInitialGameStateForTest("r1", "Room", "p1", "P1", roomSettingsSchema.parse({}))
 	const state = {
 		...base,
 		phase: "playing" as const,

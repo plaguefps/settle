@@ -5,13 +5,13 @@ import { pickNextBotAction } from "@/game/bots/choose-action"
 import { roomSettingsSchema } from "@/game/protocol/messages"
 import { applyAction } from "@/game/state/apply-action"
 import { setupOrder } from "@/game/state/setup-actions"
-import { createInitialGameState } from "@/game/state/types"
+import { createInitialGameStateForTest } from "@/game/state/types"
 import { INTERSECTION_COUNT, INTERSECTION_EDGES } from "@/game/topology/hexes"
 
 const settings = roomSettingsSchema.parse({})
 
 function fourPlayerHostAndBots(): GameState {
-	let state = createInitialGameState("r1", "Room", "host", "Host", settings)
+	let state = createInitialGameStateForTest("r1", "Room", "host", "Host", settings)
 	for (let i = 0; i < 3; i++) {
 		const added = applyAction(state, { type: "add_bot" }, "host")
 		expect(Result.isOk(added)).toBe(true)

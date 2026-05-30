@@ -4,7 +4,7 @@ import { generateBoard } from "@/game/board/generate"
 import { scoreSetupIntersection } from "@/game/bots/setup-scoring"
 import { roomSettingsSchema } from "@/game/protocol/messages"
 import { canBuildSettlement } from "@/game/rules/validators"
-import { createInitialGameState } from "@/game/state/types"
+import { createInitialGameStateForTest } from "@/game/state/types"
 import { INTERSECTION_COUNT } from "@/game/topology/hexes"
 
 describe("scoreSetupIntersection", () => {
@@ -13,7 +13,13 @@ describe("scoreSetupIntersection", () => {
 		expect(Result.isOk(board)).toBe(true)
 		if (Result.isError(board)) return
 
-		let state = createInitialGameState("r1", "Room", "host", "Host", roomSettingsSchema.parse({}))
+		let state = createInitialGameStateForTest(
+			"r1",
+			"Room",
+			"host",
+			"Host",
+			roomSettingsSchema.parse({}),
+		)
 		state = {
 			...state,
 			phase: "setup",

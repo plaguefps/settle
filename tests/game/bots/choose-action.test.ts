@@ -3,15 +3,14 @@ import { Result } from "better-result"
 import { pickNextBotAction } from "@/game/bots/choose-action"
 import { roomSettingsSchema } from "@/game/protocol/messages"
 import { applyAction } from "@/game/state/apply-action"
-import { createInitialGameState, type GameState } from "@/game/state/types"
+import { createInitialGameStateForTest, type GameState } from "@/game/state/types"
 import { emptyHand } from "@/game/types"
 
-const defaultSettings = { victoryPoints: 10, turnTimerSeconds: 0 }
 const settings = roomSettingsSchema.parse({})
 
 describe("pickNextBotAction", () => {
 	it("returns setup settlement for bot on setup turn", () => {
-		let state = createInitialGameState("r1", "Room", "host", "Host", defaultSettings)
+		let state = createInitialGameStateForTest("r1", "Room", "host", "Host", settings)
 		const withBot = applyAction(state, { type: "add_bot" }, "host")
 		expect(Result.isOk(withBot)).toBe(true)
 		if (Result.isError(withBot)) return
@@ -44,7 +43,7 @@ describe("pickNextBotAction", () => {
 
 	it("prioritizes confirm_trade when the bot must finalize an accepted offer", () => {
 		const state: GameState = {
-			...createInitialGameState("r1", "Room", "bot:1", "Bot 1", settings),
+			...createInitialGameStateForTest("r1", "Room", "bot:1", "Bot 1", settings),
 			phase: "playing",
 			playerStates: [
 				{

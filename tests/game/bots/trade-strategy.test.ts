@@ -16,7 +16,7 @@ import {
 	pickTradeResponse,
 } from "@/game/bots/trade-strategy"
 import { roomSettingsSchema } from "@/game/protocol/messages"
-import { createInitialGameState } from "@/game/state/types"
+import { createInitialGameStateForTest } from "@/game/state/types"
 import { emptyHand } from "@/game/types"
 
 const settings = roomSettingsSchema.parse({})
@@ -39,7 +39,7 @@ describe("trade strategy", () => {
 		expect(Result.isOk(board)).toBe(true)
 		if (Result.isError(board)) return
 
-		const base = createInitialGameState("r1", "Room", "bot:1", "Bot", settings)
+		const base = createInitialGameStateForTest("r1", "Room", "bot:1", "Bot", settings)
 		let woolIntersection = -1
 		for (let i = 0; i < 54; i++) {
 			const resources = resourcesAtIntersection({ ...base, board: board.value, buildings: [] }, i)
@@ -81,7 +81,7 @@ describe("trade strategy", () => {
 		expect(Result.isOk(board)).toBe(true)
 		if (Result.isError(board)) return
 
-		const base = createInitialGameState("r1", "Room", "bot:1", "Bot", settings)
+		const base = createInitialGameStateForTest("r1", "Room", "bot:1", "Bot", settings)
 		let woolIntersection = -1
 		for (let i = 0; i < 54; i++) {
 			const resources = resourcesAtIntersection({ ...base, board: board.value, buildings: [] }, i)
@@ -143,7 +143,7 @@ describe("trade strategy", () => {
 
 	it("accepts a favorable 1:1 trade from a human", () => {
 		const state: GameState = {
-			...createInitialGameState("r1", "Room", "human", "Human", settings),
+			...createInitialGameStateForTest("r1", "Room", "human", "Human", settings),
 			phase: "playing",
 			playerStates: [
 				{
@@ -206,7 +206,7 @@ describe("trade strategy", () => {
 
 	it("confirms an open offer after a human accepts", () => {
 		const state: GameState = {
-			...createInitialGameState("r1", "Room", "bot:1", "Bot 1", settings),
+			...createInitialGameStateForTest("r1", "Room", "bot:1", "Bot 1", settings),
 			phase: "playing",
 			playerStates: [
 				{
@@ -273,7 +273,7 @@ describe("trade strategy", () => {
 
 	it("confirms the first acceptor (first-come-first-served)", () => {
 		const state: GameState = {
-			...createInitialGameState("r1", "Room", "bot:1", "Bot 1", settings),
+			...createInitialGameStateForTest("r1", "Room", "bot:1", "Bot 1", settings),
 			phase: "playing",
 			playerStates: [
 				{
@@ -361,7 +361,7 @@ describe("trade strategy", () => {
 
 	it("rejects unfavorable trades", () => {
 		const state: GameState = {
-			...createInitialGameState("r1", "Room", "human", "Human", settings),
+			...createInitialGameStateForTest("r1", "Room", "human", "Human", settings),
 			phase: "playing",
 			playerStates: [
 				{

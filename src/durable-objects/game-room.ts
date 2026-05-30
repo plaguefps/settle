@@ -15,6 +15,7 @@ import {
 	roomFullError,
 	roomNotFoundError,
 	roomNotJoinableError,
+	type InvalidSettingsError,
 	type PlayerBannedFromRoomError,
 	type RoomFullError,
 	type RoomNotFoundError,
@@ -25,12 +26,7 @@ import { isBotUserId } from "@/game/bots/bot-player"
 import { delayMs } from "@/game/bots/bot-timing"
 import { pickNextBotAction } from "@/game/bots/choose-action"
 import { pickFallbackSetupAction } from "@/game/bots/setup-strategy"
-import {
-	createEnvelope,
-	parseGameAction,
-	parseMessage,
-	roomSettingsSchema,
-} from "@/game/protocol/messages"
+import { createEnvelope, parseGameAction, parseMessage } from "@/game/protocol/messages"
 import { hasOutgoingTradeOffer } from "@/game/rules/trade"
 import {
 	initialBankStock,
@@ -40,8 +36,13 @@ import {
 import { applyAction } from "@/game/state/apply-action"
 import { appendLog } from "@/game/state/game-log"
 import { isLobbyBanned } from "@/game/state/lobby-actions"
-import { createInitialGameState, PLAYER_COLORS } from "@/game/state/types"
-import { getCurrentPlayer, toPlayerPrivateState, toPublicState } from "@/game/state/types"
+import {
+	createInitialGameState,
+	getCurrentPlayer,
+	PLAYER_COLORS,
+	toPlayerPrivateState,
+	toPublicState,
+} from "@/game/state/types"
 import { canAutoEndTurn } from "@/game/turn-timer"
 import { autoTurnAction, autoTurnActionPlayerId, getTurnTimerDeadline } from "@/game/turn-timer"
 import { MAX_PLAYERS } from "@/game/types"
@@ -83,20 +84,22 @@ export class GameRoomDO extends DurableObject<Env> {
 	 * Initializes this room's game state in lobby phase.
 	 * Called via RPC after the stub is opened with `idFromName(params.roomId)`.
 	 */
-	async create(params: CreateRoomParams): Promise<void> {
-		// Prevent double creation
-		if (this.state) return
+	async create(params: CreateRoomParams): Promise<SerializedResult<void, InvalidSettingsError>> {
+		if (this.state) return Result.serialize(Result.ok(undefined))
 
-		this.state = createInitialGameState(
+		const initial = createInitialGameState(
 			params.roomId,
 			params.name,
 			params.hostId,
 			params.hostName,
-			roomSettingsSchema.parse({}),
+			{},
 		)
+		if (Result.isError(initial)) return Result.serialize(Result.err(initial.error))
+		this.state = initial.value
 		await this.persist()
 		await this.syncRegistry()
 		await this.markRoomIdleIfEmpty()
+		return Result.serialize(Result.ok(undefined))
 	}
 
 	/**

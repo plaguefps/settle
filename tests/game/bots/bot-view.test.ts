@@ -3,14 +3,14 @@ import { describe, expect, it } from "bun:test"
 import { Result } from "better-result"
 import { generateBoard } from "@/game/board/generate"
 import { assertBotViewIntegrity, buildBotView } from "@/game/bots/bot-view"
-import { createInitialGameState } from "@/game/state/types"
+import { createInitialGameStateForTest } from "@/game/state/types"
 import { initPlayerStates } from "@/game/state/types"
 import { DEV_CARD_DECK } from "@/game/types"
 
 function stateWithSecrets(): GameState {
-	let state = createInitialGameState("room-1", "Test", "human-1", "Human", {
+	let state = createInitialGameStateForTest("room-1", "Test", "human-1", "Human", {
 		victoryPoints: 10,
-		turnTimerSeconds: 0,
+		turnTimerSeconds: 60,
 	})
 	state = {
 		...state,

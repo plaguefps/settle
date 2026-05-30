@@ -3,7 +3,7 @@ import { Result } from "better-result"
 import { generateBoard } from "@/game/board/generate"
 import { intersectionsForHex } from "@/game/rules/validators"
 import { applyAction } from "@/game/state/apply-action"
-import { createInitialGameState } from "@/game/state/types"
+import { createInitialGameStateForTest } from "@/game/state/types"
 import { initPlayerStates } from "@/game/state/types"
 import {
 	autoTurnAction,
@@ -21,8 +21,8 @@ import {
 	resumeActionTimerAfterDiscard,
 	scoreRobberHexImpact,
 	TURN_ACTION_BONUS_MS,
-	TURN_ACTION_TIMER_MS,
 	TURN_DEV_CARD_BONUS_MS,
+	turnActionTimerMs,
 	withActionTimer,
 	withRollTimer,
 } from "@/game/turn-timer"
@@ -46,9 +46,9 @@ function openOfferFrom(playerId: string) {
 }
 
 function minimalPlayingState() {
-	const base = createInitialGameState("r1", "Room", "p1", "Host", {
+	const base = createInitialGameStateForTest("r1", "Room", "p1", "Host", {
 		victoryPoints: 10,
-		turnTimerSeconds: 0,
+		turnTimerSeconds: 60,
 	})
 	return {
 		...base,
@@ -66,6 +66,27 @@ function minimalPlayingState() {
 }
 
 describe("turn timer helpers", () => {
+	it("uses lobby turnTimerSeconds for the action-phase deadline", () => {
+		const now = 5_000_000
+		const base = createInitialGameStateForTest("r1", "Room", "p1", "Host", {
+			victoryPoints: 10,
+			turnTimerSeconds: 90,
+		})
+		const playing = {
+			...base,
+			phase: "playing" as const,
+			playerStates: initPlayerStates({
+				...base,
+				players: [{ userId: "p1", displayName: "P1", isHost: true, ready: true, color: "#e74c3c" }],
+			}),
+			currentPlayerIndex: 0,
+			hasRolled: false,
+		}
+		const state = withActionTimer(playing, now)
+		expect(turnActionTimerMs(state)).toBe(90_000)
+		expect(state.turnActionDeadlineMs).toBe(now + 90_000)
+	})
+
 	it("starts roll timer at turn begin", () => {
 		const now = 1_000_000
 		const state = withRollTimer(minimalPlayingState(), now)
@@ -89,7 +110,7 @@ describe("turn timer helpers", () => {
 		expect(getTurnTimerKind(state)).toBe("discard")
 		expect(getTurnTimerDeadline(state)).toBe(now + DISCARD_TIMER_MS)
 		expect(state.turnActionDeadlineMs).toBeNull()
-		expect(state.turnActionFrozenRemainingMs).toBe(TURN_ACTION_TIMER_MS)
+		expect(state.turnActionFrozenRemainingMs).toBe(turnActionTimerMs(state))
 	})
 
 	it("resumes the action timer after all discards complete", () => {
@@ -193,13 +214,15 @@ describe("turn timer helpers", () => {
 
 	it("extends action timer by bonus amount", () => {
 		const now = 3_000_000
+		const base = minimalPlayingState()
+		const actionMs = turnActionTimerMs(base)
 		const state = {
-			...minimalPlayingState(),
+			...base,
 			hasRolled: true,
-			turnActionDeadlineMs: now + TURN_ACTION_TIMER_MS,
+			turnActionDeadlineMs: now + actionMs,
 		}
 		const extended = extendActionTimer(state, TURN_ACTION_BONUS_MS)
-		expect(extended.turnActionDeadlineMs).toBe(now + TURN_ACTION_TIMER_MS + TURN_ACTION_BONUS_MS)
+		expect(extended.turnActionDeadlineMs).toBe(now + actionMs + TURN_ACTION_BONUS_MS)
 	})
 
 	it("weights dice numbers by roll probability", () => {
@@ -341,25 +364,26 @@ describe("turn timer helpers", () => {
 
 describe("applyAction turn timers", () => {
 	it("sets action deadline after roll_dice", () => {
-		const state = withRollTimer(minimalPlayingState())
+		const base = minimalPlayingState()
+		const state = withRollTimer(base)
+		const actionMs = turnActionTimerMs(base)
 		const before = Date.now()
 		const result = applyAction(state, { type: "roll_dice" }, "p1")
 		expect(Result.isOk(result)).toBe(true)
 		if (!Result.isOk(result)) return
 		expect(result.value.turnRollDeadlineMs).toBeNull()
 		expect(result.value.hasRolled).toBe(true)
-		expect(result.value.turnActionDeadlineMs).toBeGreaterThanOrEqual(
-			before + TURN_ACTION_TIMER_MS - 50,
-		)
+		expect(result.value.turnActionDeadlineMs).toBeGreaterThanOrEqual(before + actionMs - 50)
 	})
 
 	it("sets roll deadline for next player on end_turn", () => {
 		const now = Date.now()
+		const base = minimalPlayingState()
 		const state = {
-			...minimalPlayingState(),
+			...base,
 			hasRolled: true,
 			lastDice: [3, 4] as [number, number],
-			turnActionDeadlineMs: now + TURN_ACTION_TIMER_MS,
+			turnActionDeadlineMs: now + turnActionTimerMs(base),
 		}
 
 		const before = Date.now()
@@ -373,11 +397,12 @@ describe("applyAction turn timers", () => {
 
 	it("does not extend timer when offering a trade", () => {
 		const now = Date.now()
+		const base = minimalPlayingState()
 		const state = {
-			...minimalPlayingState(),
+			...base,
 			hasRolled: true,
 			lastDice: [3, 4] as [number, number],
-			turnActionDeadlineMs: now + TURN_ACTION_TIMER_MS,
+			turnActionDeadlineMs: now + turnActionTimerMs(base),
 			playerStates: minimalPlayingState().playerStates.map(p =>
 				p.userId === "p1" ? { ...p, hand: { lumber: 2, brick: 0, ore: 0, grain: 0, wool: 0 } } : p,
 			),
@@ -404,12 +429,13 @@ describe("applyAction turn timers", () => {
 		if (!Result.isOk(boardResult)) return
 
 		const now = Date.now()
+		const base = minimalPlayingState()
 		const state = {
-			...minimalPlayingState(),
+			...base,
 			board: boardResult.value,
 			hasRolled: true,
 			lastDice: [3, 4] as [number, number],
-			turnActionDeadlineMs: now + TURN_ACTION_TIMER_MS,
+			turnActionDeadlineMs: now + turnActionTimerMs(base),
 			playerStates: minimalPlayingState().playerStates.map(p =>
 				p.userId === "p1"
 					? {

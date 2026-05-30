@@ -4,14 +4,14 @@ import { chooseSetupAction } from "@/game/bots/setup-strategy"
 import { roomSettingsSchema } from "@/game/protocol/messages"
 import { applyAction } from "@/game/state/apply-action"
 import { getCurrentSetupPlayerUserId } from "@/game/state/setup-actions"
-import { createInitialGameState } from "@/game/state/types"
+import { createInitialGameStateForTest } from "@/game/state/types"
 import { INTERSECTION_EDGES } from "@/game/topology/hexes"
 
 const settings = roomSettingsSchema.parse({})
 
 describe("chooseSetupAction road placement", () => {
 	it("returns a road action when settlement is pending", () => {
-		let state = createInitialGameState("r1", "Room", "host", "Host", settings)
+		let state = createInitialGameStateForTest("r1", "Room", "host", "Host", settings)
 		const added = applyAction(state, { type: "add_bot" }, "host")
 		expect(Result.isOk(added)).toBe(true)
 		if (Result.isError(added)) return

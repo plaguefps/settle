@@ -2,7 +2,20 @@ import { Result } from "better-result"
 import { z } from "zod"
 import { invalidActionError, type InvalidActionError } from "@/errors/game"
 import { tradeOfferSchema, type TradeOffer } from "../rules/trade-offer"
-import { BUILDING_KINDS, DEV_CARD_TYPES, GAME_PHASES, PIECES, RESOURCES, TERRAINS } from "../types"
+import {
+	BUILDING_KINDS,
+	DEFAULT_TURN_TIMER_SECONDS,
+	DEFAULT_VP_TO_WIN,
+	DEV_CARD_TYPES,
+	GAME_PHASES,
+	MAX_TURN_TIMER_SECONDS,
+	MAX_VP_TO_WIN,
+	MIN_TURN_TIMER_SECONDS,
+	MIN_VP_TO_WIN,
+	PIECES,
+	RESOURCES,
+	TERRAINS,
+} from "../types"
 
 /** Wire format for every WebSocket frame (versioned envelope). */
 export const messageEnvelopeSchema = z.object({
@@ -18,8 +31,13 @@ export type MessageEnvelope = z.infer<typeof messageEnvelopeSchema>
 
 /** Host-configurable match options validated at room creation. */
 export const roomSettingsSchema = z.object({
-	victoryPoints: z.number().int().min(8).max(14).default(10),
-	turnTimerSeconds: z.number().int().min(0).max(300).default(0),
+	victoryPoints: z.number().int().min(MIN_VP_TO_WIN).max(MAX_VP_TO_WIN).default(DEFAULT_VP_TO_WIN),
+	turnTimerSeconds: z
+		.number()
+		.int()
+		.min(MIN_TURN_TIMER_SECONDS)
+		.max(MAX_TURN_TIMER_SECONDS)
+		.default(DEFAULT_TURN_TIMER_SECONDS),
 })
 
 /** Inferred {@link roomSettingsSchema}. */

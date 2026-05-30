@@ -1,9 +1,16 @@
 import { Result } from "better-result"
 import { invalidActionError, type InvalidActionError } from "@/errors/game"
-import { minPlayersError, type MinPlayersError, NotHostError, NotReadyError } from "@/errors/lobby"
+import {
+	type InvalidSettingsError,
+	minPlayersError,
+	type MinPlayersError,
+	NotHostError,
+	NotReadyError,
+} from "@/errors/lobby"
 import { generateBoard } from "../board/generate"
 import { canAddBot, createBotPlayer, isBotPlayer } from "../bots/bot-player"
 import { DEV_CARD_DECK, MIN_PLAYERS } from "../types"
+import { parseRoomSettings } from "./room-settings"
 import { initPlayerStates, type GameState } from "./types"
 
 function shuffle<T>(arr: T[], seed: number): T[] {
@@ -56,11 +63,13 @@ export function handleUpdateSettings(
 	state: GameState,
 	playerId: string,
 	settings: Partial<GameState["settings"]>,
-): Result<GameState, NotHostError> {
+): Result<GameState, NotHostError | InvalidSettingsError> {
 	if (playerId !== state.hostId) {
 		return Result.err(new NotHostError({ message: "Only host can change settings" }))
 	}
-	return Result.ok({ ...state, settings: { ...state.settings, ...settings } })
+	const parsed = parseRoomSettings(settings, state.settings)
+	if (Result.isError(parsed)) return Result.err(parsed.error)
+	return Result.ok({ ...state, settings: parsed.value })
 }
 
 /** True when the user was kicked in lobby and must not rejoin via join RPC. */

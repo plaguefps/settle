@@ -4,7 +4,7 @@ import { enumerateYearOfPlentyActions } from "@/game/bots/dev-card-strategy"
 import { enumeratePlayingTurnActions } from "@/game/bots/enumerate-legal-actions"
 import { enumeratePlayerTradeOffers } from "@/game/bots/trade-strategy"
 import { roomSettingsSchema } from "@/game/protocol/messages"
-import { createInitialGameState } from "@/game/state/types"
+import { createInitialGameStateForTest } from "@/game/state/types"
 import { emptyHand } from "@/game/types"
 
 const settings = roomSettingsSchema.parse({})
@@ -12,7 +12,7 @@ const settings = roomSettingsSchema.parse({})
 describe("enumerateYearOfPlentyActions", () => {
 	it("lists bank-available resource pairs without simulating", () => {
 		const state: GameState = {
-			...createInitialGameState("r1", "Room", "host", "Host", settings),
+			...createInitialGameStateForTest("r1", "Room", "host", "Host", settings),
 			bankStock: { ...emptyHand(), lumber: 2, brick: 0, wool: 1, grain: 1, ore: 1 },
 		}
 		const actions = enumerateYearOfPlentyActions(state, "card-yop")
@@ -29,7 +29,7 @@ describe("enumerateYearOfPlentyActions", () => {
 describe("enumeratePlayingTurnActions", () => {
 	it("omits end_turn but allows other actions while an outgoing offer is open", () => {
 		const state: GameState = {
-			...createInitialGameState("r1", "Room", "bot:1", "Bot", settings),
+			...createInitialGameStateForTest("r1", "Room", "bot:1", "Bot", settings),
 			phase: "playing",
 			playerStates: [
 				{
@@ -89,7 +89,7 @@ describe("enumeratePlayingTurnActions", () => {
 describe("enumeratePlayerTradeOffers", () => {
 	it("returns no offers when no other player holds the requested resource", () => {
 		const state: GameState = {
-			...createInitialGameState("r1", "Room", "bot:1", "Bot", settings),
+			...createInitialGameStateForTest("r1", "Room", "bot:1", "Bot", settings),
 			phase: "playing",
 			playerStates: [
 				{
@@ -131,7 +131,7 @@ describe("enumeratePlayerTradeOffers", () => {
 
 	it("does not re-offer the same terms after a declined offer this turn", () => {
 		const state: GameState = {
-			...createInitialGameState("r1", "Room", "bot:1", "Bot", settings),
+			...createInitialGameStateForTest("r1", "Room", "bot:1", "Bot", settings),
 			phase: "playing",
 			playerStates: [
 				{

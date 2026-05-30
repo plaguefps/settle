@@ -1,12 +1,12 @@
 import type { GameState, Road } from "@/game/state/types"
 import { describe, expect, it } from "bun:test"
 import { roomSettingsSchema } from "@/game/protocol/messages"
-import { computeRoadLength, createInitialGameState } from "@/game/state/types"
+import { computeRoadLength, createInitialGameStateForTest } from "@/game/state/types"
 import { EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "@/game/topology/hexes"
 
 function withRoads(roads: Road[]): GameState {
 	return {
-		...createInitialGameState("room1", "Test", "p1", "P1", roomSettingsSchema.parse({})),
+		...createInitialGameStateForTest("room1", "Test", "p1", "P1", roomSettingsSchema.parse({})),
 		roads,
 	}
 }

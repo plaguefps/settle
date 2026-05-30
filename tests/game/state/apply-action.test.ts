@@ -16,7 +16,7 @@ import { applyAction } from "@/game/state/apply-action"
 import { redactActionLogForViewer } from "@/game/state/game-log"
 import { setupOrder } from "@/game/state/setup-actions"
 import {
-	createInitialGameState,
+	createInitialGameStateForTest,
 	getCurrentPlayer,
 	getPlayerState,
 	initPlayerStates,
@@ -37,7 +37,7 @@ import {
 } from "@/game/types"
 
 describe("applyAction lobby kick", () => {
-	const base = createInitialGameState(
+	const base = createInitialGameStateForTest(
 		"room1",
 		"Test Room",
 		"host",
@@ -69,7 +69,7 @@ describe("applyAction lobby kick", () => {
 })
 
 describe("applyAction lobby", () => {
-	const base = createInitialGameState(
+	const base = createInitialGameStateForTest(
 		"room1",
 		"Test Room",
 		"host",
@@ -106,7 +106,13 @@ describe("applyAction lobby", () => {
 })
 
 function twoPlayerGame(): GameState {
-	const base = createInitialGameState("room1", "Test", "p1", "P1", roomSettingsSchema.parse({}))
+	const base = createInitialGameStateForTest(
+		"room1",
+		"Test",
+		"p1",
+		"P1",
+		roomSettingsSchema.parse({}),
+	)
 	const withP2 = {
 		...base,
 		players: [
@@ -120,7 +126,13 @@ function twoPlayerGame(): GameState {
 }
 
 function threePlayerGame(): GameState {
-	const base = createInitialGameState("room1", "Test", "p1", "P1", roomSettingsSchema.parse({}))
+	const base = createInitialGameStateForTest(
+		"room1",
+		"Test",
+		"p1",
+		"P1",
+		roomSettingsSchema.parse({}),
+	)
 	const withPlayers = {
 		...base,
 		players: [

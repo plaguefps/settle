@@ -4,7 +4,7 @@ import {
 	ROOM_IDLE_CLEANUP_MS,
 	syncRoomAlarms,
 } from "@/durable-objects/sync-turn-alarm"
-import { createInitialGameState } from "@/game/state/types"
+import { createInitialGameStateForTest } from "@/game/state/types"
 
 function mockStorage(overrides: { idleSince?: number }) {
 	const store = new Map<string, unknown>()
@@ -22,9 +22,9 @@ describe("syncRoomAlarms", () => {
 	it("schedules idle cleanup when there are no connections", async () => {
 		const idleSince = 5_000_000
 		const storage = mockStorage({ idleSince })
-		const state = createInitialGameState("r1", "Room", "p1", "Host", {
+		const state = createInitialGameStateForTest("r1", "Room", "p1", "Host", {
 			victoryPoints: 10,
-			turnTimerSeconds: 0,
+			turnTimerSeconds: 60,
 		})
 
 		await syncRoomAlarms(storage, state, { hasActiveConnections: false })
@@ -35,9 +35,9 @@ describe("syncRoomAlarms", () => {
 	it("does not schedule idle cleanup while connections are active", async () => {
 		const idleSince = 5_000_000
 		const storage = mockStorage({ idleSince })
-		const state = createInitialGameState("r1", "Room", "p1", "Host", {
+		const state = createInitialGameStateForTest("r1", "Room", "p1", "Host", {
 			victoryPoints: 10,
-			turnTimerSeconds: 0,
+			turnTimerSeconds: 60,
 		})
 
 		await syncRoomAlarms(storage, state, { hasActiveConnections: true })
@@ -51,7 +51,7 @@ describe("syncRoomAlarms", () => {
 		const idleSince = now
 		const storage = mockStorage({ idleSince })
 		const state = {
-			...createInitialGameState("r1", "Room", "p1", "Host", {
+			...createInitialGameStateForTest("r1", "Room", "p1", "Host", {
 				victoryPoints: 10,
 				turnTimerSeconds: 90,
 			}),

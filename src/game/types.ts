@@ -1,15 +1,27 @@
-/** Resource card types produced by terrain hexes. */
-export const RESOURCES = ["lumber", "brick", "wool", "grain", "ore"] as const
+import * as S from "effect/Schema"
+
+export const ResourceSchema = S.Literals(["lumber", "brick", "wool", "grain", "ore"])
 /** A single resource card type. */
-export type Resource = (typeof RESOURCES)[number]
+export type Resource = typeof ResourceSchema.Type
+/** Resource card types produced by terrain hexes. */
+export const RESOURCES: Resource[] = ["lumber", "brick", "wool", "grain", "ore"]
 
-/** Terrain types on the island board. */
-export const TERRAINS = ["forest", "hills", "pasture", "fields", "mountains", "desert"] as const
+export const TerrainSchema = S.Literals([
+	"forest",
+	"hills",
+	"pasture",
+	"fields",
+	"mountains",
+	"desert",
+])
 /** A board terrain label. */
-export type Terrain = (typeof TERRAINS)[number]
+export type Terrain = typeof TerrainSchema.Type
+/** Terrain types on the island board. */
+export const TERRAINS: Terrain[] = ["forest", "hills", "pasture", "fields", "mountains", "desert"]
 
+export const TerrainCountSchema = S.Record(TerrainSchema, S.Int)
 /** Standard Catan island terrain counts (19 hexes). */
-export const STANDARD_TERRAIN_COUNTS: Record<Terrain, number> = {
+export const STANDARD_TERRAIN_COUNTS: Readonly<Record<Terrain, number>> = {
 	forest: 4,
 	hills: 3,
 	pasture: 4,
@@ -19,7 +31,7 @@ export const STANDARD_TERRAIN_COUNTS: Record<Terrain, number> = {
 }
 
 /** Maps each producible terrain to its resource (desert has none). */
-export const TERRAIN_TO_RESOURCE: Record<Exclude<Terrain, "desert">, Resource> = {
+export const TERRAIN_TO_RESOURCE: Readonly<Record<Exclude<Terrain, "desert">, Resource>> = {
 	forest: "lumber",
 	hills: "brick",
 	pasture: "wool",
@@ -27,31 +39,42 @@ export const TERRAIN_TO_RESOURCE: Record<Exclude<Terrain, "desert">, Resource> =
 	mountains: "ore",
 }
 
-/** Development card kinds in the base-game deck. */
-export const DEV_CARD_TYPES = [
+export const DevCardSchema = S.Literals([
 	"knight",
 	"road_building",
 	"year_of_plenty",
 	"monopoly",
 	"victory_point",
-] as const
+])
 /** A development card type. */
-export type DevCardType = (typeof DEV_CARD_TYPES)[number]
+export type DevCardType = typeof DevCardSchema.Type
 
-/** Lifecycle phases of a room or match. */
-export const GAME_PHASES = ["lobby", "setup", "playing", "finished"] as const
+/** Development card kinds in the base-game deck. */
+export const DEV_CARD_TYPES: ReadonlyArray<DevCardType> = [
+	"knight",
+	"road_building",
+	"year_of_plenty",
+	"monopoly",
+	"victory_point",
+]
+
+export const GamePhaseSchema = S.Literals(["lobby", "setup", "playing", "finished"])
 /** Current phase of the match. */
-export type GamePhase = (typeof GAME_PHASES)[number]
+export type GamePhase = typeof GamePhaseSchema.Type
+/** Lifecycle phases of a room or match. */
+export const GAME_PHASES: ReadonlyArray<GamePhase> = ["lobby", "setup", "playing", "finished"]
 
-/** Setup draft round: 1 = forward order, 2 = reverse. */
-export const SETUP_ROUNDS = [1, 2] as const
+export const SetupRoundSchema = S.Literals([1, 2])
 /** Setup draft round number. */
-export type SetupRound = (typeof SETUP_ROUNDS)[number]
+export type SetupRound = typeof SetupRoundSchema.Type
+/** Setup draft round: 1 = forward order, 2 = reverse. */
+export const SETUP_ROUNDS: ReadonlyArray<SetupRound> = [1, 2]
 
-/** Harbor trade ratios (3:1 generic or 2:1 on one resource). */
-export const PORT_TYPES = ["generic_3", "special_2"] as const
+export const PortTypeSchema = S.Literals(["generic_3", "special_2"])
 /** Harbor trade ratio kind. */
-export type PortType = (typeof PORT_TYPES)[number]
+export type PortType = typeof PortTypeSchema.Type
+/** Harbor trade ratios (3:1 generic or 2:1 on one resource). */
+export const PORT_TYPES: ReadonlyArray<PortType> = ["generic_3", "special_2"]
 
 /** Count of each resource in a hand or bank stock. */
 export type ResourceHand = Record<Resource, number>
@@ -103,15 +126,17 @@ export function debitBank(stock: ResourceHand, delta: Partial<ResourceHand>): Re
 	return next
 }
 
-/** Placeable piece types (roads use edges; buildings use intersections). */
-export const PIECES = ["road", "settlement", "city"] as const
+export const PieceSchema = S.Literals(["road", "settlement", "city"])
 /** A road, settlement, or city piece. */
-export type Piece = (typeof PIECES)[number]
+export type Piece = typeof PieceSchema.Type
+/** Placeable piece types (roads use edges; buildings use intersections). */
+export const PIECES: ReadonlyArray<Piece> = ["road", "settlement", "city"]
 
-/** Pieces on intersections; roads are tracked on edges separately. */
-export const BUILDING_KINDS = ["settlement", "city"] as const
+export const BuildingKindSchema = S.Literals(["settlement", "city"])
 /** Settlement or city on an intersection. */
-export type BuildingKind = (typeof BUILDING_KINDS)[number]
+export type BuildingKind = typeof BuildingKindSchema.Type
+/** Pieces on intersections; roads are tracked on edges separately. */
+export const BUILDING_KINDS: ReadonlyArray<BuildingKind> = ["settlement", "city"]
 
 /** Resource costs for building and buying development cards. */
 export const BUILD_COSTS = {

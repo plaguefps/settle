@@ -1,104 +1,72 @@
-import { TaggedError } from "better-result"
+import * as S from "effect/Schema"
+import { GamePhaseSchema } from "@/game/types"
 
-/** Room has reached the player cap and cannot accept joins. */
-export class RoomFullError extends TaggedError("RoomFullError")<{
-	roomId: string
-	maxPlayers: number
-	message: string
-}>() {}
+export const RoomId = S.brand("RoomId")(S.String)
+export type RoomId = typeof RoomId.Type
+export const UserId = S.brand("UserId")(S.String)
+export type UserId = typeof UserId.Type
 
-/** Match has left the lobby phase and no longer accepts new players. */
-export class RoomNotJoinableError extends TaggedError("RoomNotJoinableError")<{
-	roomId: string
-	phase: string
-	message: string
-}>() {}
+/** Represents every way a room can be not joinable. */
+export class RoomNotJoinableError extends S.TaggedErrorClass<RoomNotJoinableError>()(
+	"RoomNotJoinableError",
+	{
+		roomId: RoomId,
+		playerId: UserId,
+		roomName: S.String,
+		phase: GamePhaseSchema,
+		currentPlayers: S.optional(S.Int),
+		maxPlayers: S.optional(S.Int),
+		bannedUserId: S.optional(UserId),
+	},
+) {
+	override get message() {
+		if (this.phase !== "lobby") {
+			return `${this.roomName} (ID: ${this.roomId}) game has already started and cannot be joined in progress.`
+		}
 
-/** Player was kicked and is blocked from rejoining this room. */
-export class PlayerBannedFromRoomError extends TaggedError("PlayerBannedFromRoomError")<{
-	roomId: string
-	message: string
-}>() {}
+		if (this.playerId === this.bannedUserId) {
+			return `You've been banned from ${this.roomName} and cannot rejoin.`
+		}
 
-/** Only the room host may perform this action. */
-export class NotHostError extends TaggedError("NotHostError")<{
-	message: string
-}>() {}
+		return `${this.roomName} (ID: ${this.roomId}) is currently full and cannot be joined.`
+	}
+}
 
-/** Player must mark ready before the host can start. */
-export class NotReadyError extends TaggedError("NotReadyError")<{
-	message: string
-}>() {}
+/** Represents all the ways a game can fail to start. */
+export class StartGameError extends S.TaggedErrorClass<StartGameError>()("StartGameError", {
+	isHost: S.Boolean,
+	currentPlayers: S.Int,
+	requiredPlayers: S.Int,
+}) {
+	override get message() {
+		if (!this.isHost) {
+			return "Only the room host may start the game."
+		}
+
+		if (this.currentPlayers < this.requiredPlayers) {
+			return `Not enough players (${this.currentPlayers}/${this.requiredPlayers}) to start the game.`
+		}
+
+		return "All players need to be ready to start the game."
+	}
+}
 
 /** Room settings field failed validation. */
-export class InvalidSettingsError extends TaggedError("InvalidSettingsError")<{
-	field: string
-	message: string
-}>() {}
+export class InvalidSettingsError extends S.TaggedErrorClass<InvalidSettingsError>()(
+	"InvalidSettingsError",
+	{
+		field: S.String,
+	},
+) {}
 
 /** No room exists with the given id. */
-export class RoomNotFoundError extends TaggedError("RoomNotFoundError")<{
-	roomId: string
-	message: string
-}>() {}
-
-/** Not enough seated players to start the game. */
-export class MinPlayersError extends TaggedError("MinPlayersError")<{
-	current: number
-	minimum: number
-	message: string
-}>() {}
-
-/** Builds a {@link RoomNotFoundError} for `roomId`. */
-export function roomNotFoundError(roomId: string): RoomNotFoundError {
-	return new RoomNotFoundError({
-		roomId,
-		message: `Room ${roomId} was not found`,
-	})
+export class RoomNotFoundError extends S.TaggedErrorClass<RoomNotFoundError>()(
+	"RoomNotFoundError",
+	{
+		roomId: S.String,
+	},
+) {
+	override get message() {
+		return `Room: ${this.roomId} was not found`
+	}
 }
-
-/** Builds a {@link RoomFullError} when the seat cap is reached. */
-export function roomFullError(roomId: string, maxPlayers: number): RoomFullError {
-	return new RoomFullError({
-		roomId,
-		maxPlayers,
-		message: `Room is full (${maxPlayers} players max)`,
-	})
-}
-
-/** Builds a {@link MinPlayersError} when start is attempted too early. */
-export function minPlayersError(current: number, minimum: number): MinPlayersError {
-	return new MinPlayersError({
-		current,
-		minimum,
-		message: `Need at least ${minimum} players to start (currently ${current})`,
-	})
-}
-
-/** Builds a {@link RoomNotJoinableError} for a match already in progress. */
-export function roomNotJoinableError(roomId: string, phase: string): RoomNotJoinableError {
-	return new RoomNotJoinableError({
-		roomId,
-		phase,
-		message: `Cannot join: the game has already started (${phase})`,
-	})
-}
-
-/** Builds a {@link PlayerBannedFromRoomError} after a kick. */
-export function playerBannedFromRoomError(roomId: string): PlayerBannedFromRoomError {
-	return new PlayerBannedFromRoomError({
-		roomId,
-		message: "You were removed from this room and cannot rejoin",
-	})
-}
-
-/** Union of lobby and room-listing errors. */
-export type LobbyError =
-	| RoomFullError
-	| RoomNotJoinableError
-	| PlayerBannedFromRoomError
-	| NotHostError
-	| NotReadyError
-	| InvalidSettingsError
-	| RoomNotFoundError
-	| MinPlayersError

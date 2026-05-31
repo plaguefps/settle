@@ -36,6 +36,30 @@ describe("parseGameAction", () => {
 		expect(result.value).toEqual({ type: "kick_player", playerId: "p2" })
 	})
 
+	it("parses update_settings with partial room settings in lobby", () => {
+		const result = parseGameAction(
+			"update_settings",
+			{ settings: { turnTimerSeconds: 75 } },
+			"lobby",
+		)
+		expect(Result.isOk(result)).toBe(true)
+		if (!Result.isOk(result)) return
+		expect(result.value.type).toBe("update_settings")
+		if (result.value.type !== "update_settings") return
+		expect(result.value.settings.turnTimerSeconds).toBe(75)
+	})
+
+	it("rejects update_settings with out-of-range turn timer", () => {
+		const result = parseGameAction(
+			"update_settings",
+			{ settings: { turnTimerSeconds: 5 } },
+			"lobby",
+		)
+		expect(Result.isError(result)).toBe(true)
+		if (!Result.isError(result)) return
+		expect(result.error._tag).toBe("InvalidActionError")
+	})
+
 	it("returns InvalidActionError for malformed payloads", () => {
 		const result = parseGameAction("build_road", { edgeId: "not-a-number" }, "playing")
 		expect(Result.isError(result)).toBe(true)

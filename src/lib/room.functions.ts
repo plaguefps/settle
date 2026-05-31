@@ -1,14 +1,13 @@
 import { notFound, redirect } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
-import { Result } from "better-result"
-import { z } from "zod"
+import * as S from "effect/Schema"
+import { RoomId } from "@/errors/lobby"
 import { authMiddleware } from "@/lib/auth-middleware"
 import { createRoomAction, joinRoomAction } from "@/lib/room-actions"
 
-const joinRoomInputSchema = z.object({
-	roomId: z.string(),
-	/** When false, join without navigating (e.g. room page refresh). Defaults to true. */
-	redirect: z.boolean().optional(),
+const JoinRoomSchema = S.Struct({
+	roomId: RoomId,
+	redirect: S.Boolean.pipe(S.optionalKey),
 })
 
 /** Create room fn. */
@@ -19,7 +18,7 @@ export const createRoomFn = createServerFn({ method: "POST" })
 /** Join room fn. */
 export const joinRoomFn = createServerFn({ method: "POST" })
 	.middleware([authMiddleware])
-	.inputValidator(joinRoomInputSchema)
+	.inputValidator(S.toStandardSchemaV1(JoinRoomSchema))
 	.handler(async ({ context, data }): Promise<string | undefined> => {
 		const result = await joinRoomAction(context.session, data.roomId)
 		if (Result.isError(result)) {

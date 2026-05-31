@@ -1,9 +1,9 @@
 import * as S from "effect/Schema"
 import { GamePhaseSchema } from "@/game/types"
 
-export const RoomId = S.brand("RoomId")(S.String)
+export const RoomId = S.String.pipe(S.brand("RoomId"))
 export type RoomId = typeof RoomId.Type
-export const UserId = S.brand("UserId")(S.String)
+export const UserId = S.String.pipe(S.brand("UserId"))
 export type UserId = typeof UserId.Type
 
 /** Represents every way a room can be not joinable. */

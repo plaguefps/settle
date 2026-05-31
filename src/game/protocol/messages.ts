@@ -1,70 +1,75 @@
-import { Result } from "better-result"
-import { z } from "zod"
-import { invalidActionError, type InvalidActionError } from "@/errors/game"
-import { tradeOfferSchema, type TradeOffer } from "../rules/trade-offer"
+import { Effect } from "effect"
+import * as S from "effect/Schema"
+import { PartialResourceHandSchema } from "@/errors/game"
+import { RoomId, UserId } from "@/errors/lobby"
+import { TradeOfferSchema } from "@/game/rules/trade-offer"
 import {
-	BUILDING_KINDS,
+	BuildingKindSchema,
 	DEFAULT_TURN_TIMER_SECONDS,
 	DEFAULT_VP_TO_WIN,
-	DEV_CARD_TYPES,
-	GAME_PHASES,
+	DevCardSchema,
+	GamePhaseSchema,
 	MAX_TURN_TIMER_SECONDS,
 	MAX_VP_TO_WIN,
 	MIN_TURN_TIMER_SECONDS,
 	MIN_VP_TO_WIN,
-	PIECES,
-	RESOURCES,
-	TERRAINS,
-} from "../types"
+	PieceSchema,
+	PortTypeSchema,
+	ResourceSchema,
+	TerrainSchema,
+} from "@/game/types"
+
+export const RequestId = S.String.pipe(S.brand("RequestId"))
+export type RequestId = typeof RequestId.Type
 
 /** Wire format for every WebSocket frame (versioned envelope). */
-export const messageEnvelopeSchema = z.object({
-	v: z.literal(1),
-	type: z.enum(["action", "event", "error"]),
-	name: z.string(),
-	payload: z.unknown(),
-	requestId: z.string().optional(),
+export const MessagePayloadSchema = S.Struct({
+	v: S.Literal(1),
+	type: S.Literals(["action", "event", "error"]),
+	name: S.String,
+	payload: S.Unknown,
+	requestId: RequestId.pipe(S.optionalKey),
 })
 
-/** Parsed {@link messageEnvelopeSchema}. */
-export type MessageEnvelope = z.infer<typeof messageEnvelopeSchema>
+/** Parsed {@link MessagePayloadSchema}. */
+export type MessageEnvelope = typeof MessagePayloadSchema.Type
 
 /** Host-configurable match options validated at room creation. */
-export const roomSettingsSchema = z.object({
-	victoryPoints: z.number().int().min(MIN_VP_TO_WIN).max(MAX_VP_TO_WIN).default(DEFAULT_VP_TO_WIN),
-	turnTimerSeconds: z
-		.number()
-		.int()
-		.min(MIN_TURN_TIMER_SECONDS)
-		.max(MAX_TURN_TIMER_SECONDS)
-		.default(DEFAULT_TURN_TIMER_SECONDS),
+export const RoomSettingsSchema = S.Struct({
+	victoryPoints: S.Int.check(
+		S.isGreaterThanOrEqualTo(MIN_VP_TO_WIN),
+		S.isLessThanOrEqualTo(MAX_VP_TO_WIN),
+	).annotate({ default: DEFAULT_VP_TO_WIN }),
+	turnTimerSeconds: S.Int.check(
+		S.isGreaterThanOrEqualTo(MIN_TURN_TIMER_SECONDS),
+		S.isLessThanOrEqualTo(MAX_TURN_TIMER_SECONDS),
+	).annotate({ default: DEFAULT_TURN_TIMER_SECONDS }),
 })
-
-/** Inferred {@link roomSettingsSchema}. */
-export type RoomSettings = z.infer<typeof roomSettingsSchema>
+/** Inferred {@link RoomSettingsSchema}. */
+export type RoomSettings = typeof RoomSettingsSchema.Type
 
 /** One seated player in lobby or in-game player list broadcasts. */
-export const lobbyPlayerSchema = z.object({
-	userId: z.string(),
-	displayName: z.string(),
-	isHost: z.boolean(),
-	ready: z.boolean(),
-	color: z.string(),
-	isBot: z.boolean().optional(),
+export const LobbyPlayerSchema = S.Struct({
+	userId: UserId,
+	displayName: S.String,
+	isHost: S.Boolean,
+	ready: S.Boolean,
+	color: S.String,
+	isBot: S.Boolean.pipe(S.optionalKey),
 })
 
 /** Row in the public room browser (no secrets). */
-export const publicRoomSchema = z.object({
-	roomId: z.string(),
-	name: z.string(),
-	hostName: z.string(),
-	playerCount: z.number(),
-	maxPlayers: z.number(),
-	settings: roomSettingsSchema,
+export const PublicRoomSchema = S.Struct({
+	roomId: RoomId,
+	name: S.String,
+	hostName: S.String,
+	playerCount: S.Int,
+	maxPlayers: S.Int,
+	settings: RoomSettingsSchema,
 })
 
-/** Inferred {@link publicRoomSchema}. */
-export type PublicRoom = z.infer<typeof publicRoomSchema>
+/** Inferred {@link PublicRoomSchema}. */
+export type PublicRoom = typeof PublicRoomSchema.Type
 
 /** Arguments for creating a new game room Durable Object. */
 export type CreateRoomParams = {
@@ -96,13 +101,13 @@ export type UnregisterRoomBody = {
 }
 
 /** Room the user can return to after leaving the game WebSocket. */
-export const pendingReconnectRoomSchema = z.object({
-	roomId: z.string(),
-	roomName: z.string(),
+export const PendingReconnectRoomSchema = S.Struct({
+	roomId: RoomId,
+	roomName: S.String,
 })
 
-/** Inferred {@link pendingReconnectRoomSchema}. */
-export type PendingReconnectRoom = z.infer<typeof pendingReconnectRoomSchema>
+/** Inferred {@link PendingReconnectRoomSchema}. */
+export type PendingReconnectRoom = typeof PendingReconnectRoomSchema.Type
 
 /** User-session notification pushed over the user WebSocket. */
 export type NotifyBody =
@@ -111,314 +116,334 @@ export type NotifyBody =
 	| { type: "room_kicked"; payload: { roomId: string } }
 
 /** Static board layout broadcast to clients (terrain, ports, robber). */
-export const boardSnapshotSchema = z.object({
-	hexes: z.array(
-		z.object({
-			terrain: z.enum(TERRAINS),
-			number: z.number().nullable(),
+export const BoardSnapshotSchema = S.Struct({
+	hexes: S.Array(
+		S.Struct({
+			terrain: TerrainSchema,
+			number: S.NullOr(S.Int),
 		}),
 	),
-	ports: z.array(
-		z.object({
-			type: z.enum(["generic_3", "special_2"]),
-			resource: z.enum(RESOURCES).nullable(),
-			intersectionIds: z.tuple([z.number(), z.number()]),
+	ports: S.Array(
+		S.Struct({
+			type: PortTypeSchema,
+			resource: S.NullOr(ResourceSchema),
+			intersectionIds: S.Tuple([S.Int, S.Int]),
 		}),
 	),
-	robberHexId: z.number(),
+	robberHexId: S.Int,
 })
 
-/** Inferred {@link boardSnapshotSchema}. */
-export type BoardSnapshot = z.infer<typeof boardSnapshotSchema>
+/** Inferred {@link BoardSnapshotSchema}. */
+export type BoardSnapshot = typeof BoardSnapshotSchema.Type
 
 /** Building ownership in log or partial payloads. */
-export const buildingSchema = z.object({
-	playerId: z.string(),
-	kind: z.enum(BUILDING_KINDS),
+export const BuildingSchema = S.Struct({
+	playerId: UserId,
+	kind: BuildingKindSchema,
+})
+
+/** Host settings patch (all fields optional). */
+const PartialRoomSettingsSchema = S.Struct({
+	victoryPoints: S.optionalKey(
+		S.Int.check(S.isGreaterThanOrEqualTo(MIN_VP_TO_WIN), S.isLessThanOrEqualTo(MAX_VP_TO_WIN)),
+	),
+	turnTimerSeconds: S.optionalKey(
+		S.Int.check(
+			S.isGreaterThanOrEqualTo(MIN_TURN_TIMER_SECONDS),
+			S.isLessThanOrEqualTo(MAX_TURN_TIMER_SECONDS),
+		),
+	),
 })
 
 /** All client-to-server game actions (discriminated on `type`). */
-export const gameActionSchema = z.discriminatedUnion("type", [
-	z.object({ type: z.literal("toggle_ready") }),
-	z.object({ type: z.literal("set_visibility"), public: z.boolean() }),
-	z.object({ type: z.literal("update_settings"), settings: roomSettingsSchema.partial() }),
-	z.object({ type: z.literal("kick_player"), playerId: z.string() }),
-	z.object({ type: z.literal("add_bot") }),
-	z.object({ type: z.literal("remove_bot"), playerId: z.string() }),
-	z.object({ type: z.literal("start_game") }),
-	z.object({ type: z.literal("setup_build_settlement"), intersectionId: z.number() }),
-	z.object({ type: z.literal("setup_build_road"), edgeId: z.number() }),
-	z.object({ type: z.literal("roll_dice") }),
-	z.object({ type: z.literal("end_turn") }),
-	z.object({ type: z.literal("build_road"), edgeId: z.number() }),
-	z.object({ type: z.literal("build_settlement"), intersectionId: z.number() }),
-	z.object({ type: z.literal("build_city"), intersectionId: z.number() }),
-	z.object({ type: z.literal("buy_dev_card") }),
-	z.object({ type: z.literal("activate_knight"), cardId: z.string() }),
-	z.object({
-		type: z.literal("play_road_building"),
-		cardId: z.string(),
-		edgeId: z.number(),
+export const GameActionSchema = S.Union([
+	S.Struct({ type: S.Literal("toggle_ready") }),
+	S.Struct({ type: S.Literal("set_visibility"), public: S.Boolean }),
+	S.Struct({ type: S.Literal("update_settings"), settings: PartialRoomSettingsSchema }),
+	S.Struct({ type: S.Literal("kick_player"), playerId: UserId }),
+	S.Struct({ type: S.Literal("add_bot") }),
+	S.Struct({ type: S.Literal("remove_bot"), playerId: UserId }),
+	S.Struct({ type: S.Literal("start_game") }),
+	S.Struct({ type: S.Literal("setup_build_settlement"), intersectionId: S.Int }),
+	S.Struct({ type: S.Literal("setup_build_road"), edgeId: S.Int }),
+	S.Struct({ type: S.Literal("roll_dice") }),
+	S.Struct({ type: S.Literal("end_turn") }),
+	S.Struct({ type: S.Literal("build_road"), edgeId: S.Int }),
+	S.Struct({ type: S.Literal("build_settlement"), intersectionId: S.Int }),
+	S.Struct({ type: S.Literal("build_city"), intersectionId: S.Int }),
+	S.Struct({ type: S.Literal("buy_dev_card") }),
+	S.Struct({ type: S.Literal("activate_knight"), cardId: S.String }),
+	S.Struct({
+		type: S.Literal("play_road_building"),
+		cardId: S.String,
+		edgeId: S.Int,
 	}),
-	z.object({ type: z.literal("place_road_building"), edgeId: z.number() }),
-	z.object({
-		type: z.literal("play_year_of_plenty"),
-		cardId: z.string(),
-		resources: z.tuple([z.enum(RESOURCES), z.enum(RESOURCES)]),
+	S.Struct({ type: S.Literal("place_road_building"), edgeId: S.Int }),
+	S.Struct({
+		type: S.Literal("play_year_of_plenty"),
+		cardId: S.String,
+		resources: S.Tuple([ResourceSchema, ResourceSchema]),
 	}),
-	z.object({
-		type: z.literal("play_monopoly"),
-		cardId: z.string(),
-		resource: z.enum(RESOURCES),
+	S.Struct({
+		type: S.Literal("play_monopoly"),
+		cardId: S.String,
+		resource: ResourceSchema,
 	}),
-	z.object({ type: z.literal("move_robber"), hexId: z.number(), stealFrom: z.string().optional() }),
-	z.object({ type: z.literal("discard"), cards: z.record(z.enum(RESOURCES), z.number()) }),
-	z.object({
-		type: z.literal("bank_trade"),
-		give: z.record(z.enum(RESOURCES), z.number()),
-		receive: z.record(z.enum(RESOURCES), z.number()),
+	S.Struct({
+		type: S.Literal("move_robber"),
+		hexId: S.Int,
+		stealFrom: S.optionalKey(UserId),
 	}),
-	z.object({
-		type: z.literal("offer_trade"),
-		offer: z.record(z.enum(RESOURCES), z.number()),
-		request: z.record(z.enum(RESOURCES), z.number()),
-		offerAny: z.boolean().optional(),
-		requestAny: z.boolean().optional(),
-		targetId: z.string().optional(),
+	S.Struct({ type: S.Literal("discard"), cards: PartialResourceHandSchema }),
+	S.Struct({
+		type: S.Literal("bank_trade"),
+		give: PartialResourceHandSchema,
+		receive: PartialResourceHandSchema,
 	}),
-	z.object({
-		type: z.literal("counter_trade"),
-		parentOfferId: z.string(),
-		offer: z.record(z.enum(RESOURCES), z.number()),
-		request: z.record(z.enum(RESOURCES), z.number()),
-		offerAny: z.boolean().optional(),
-		requestAny: z.boolean().optional(),
+	S.Struct({
+		type: S.Literal("offer_trade"),
+		offer: PartialResourceHandSchema,
+		request: PartialResourceHandSchema,
+		offerAny: S.optionalKey(S.Boolean),
+		requestAny: S.optionalKey(S.Boolean),
+		targetId: S.optionalKey(UserId),
 	}),
-	z.object({
-		type: z.literal("accept_trade"),
-		offerId: z.string(),
-		give: z.record(z.enum(RESOURCES), z.number()).optional(),
+	S.Struct({
+		type: S.Literal("counter_trade"),
+		parentOfferId: S.String,
+		offer: PartialResourceHandSchema,
+		request: PartialResourceHandSchema,
+		offerAny: S.optionalKey(S.Boolean),
+		requestAny: S.optionalKey(S.Boolean),
 	}),
-	z.object({
-		type: z.literal("confirm_trade"),
-		offerId: z.string(),
-		withPlayerId: z.string(),
-		take: z.record(z.enum(RESOURCES), z.number()).optional(),
+	S.Struct({
+		type: S.Literal("accept_trade"),
+		offerId: S.String,
+		give: S.optionalKey(PartialResourceHandSchema),
 	}),
-	z.object({ type: z.literal("reject_trade"), offerId: z.string() }),
-	z.object({ type: z.literal("cancel_trade"), offerId: z.string() }),
-	z.object({ type: z.literal("heartbeat") }),
-	z.object({ type: z.literal("reconnect"), token: z.string() }),
+	S.Struct({
+		type: S.Literal("confirm_trade"),
+		offerId: S.String,
+		withPlayerId: UserId,
+		take: S.optionalKey(PartialResourceHandSchema),
+	}),
+	S.Struct({ type: S.Literal("reject_trade"), offerId: S.String }),
+	S.Struct({ type: S.Literal("cancel_trade"), offerId: S.String }),
+	S.Struct({ type: S.Literal("heartbeat") }),
+	S.Struct({ type: S.Literal("reconnect"), token: S.String }),
 ])
 
-/** Parsed {@link gameActionSchema}. */
-export type GameAction = z.infer<typeof gameActionSchema>
+/** Parsed {@link GameActionSchema}. */
+export type GameAction = typeof GameActionSchema.Type
+
+/** Count of each resource in a hand or bank stock. */
+const ResourceHandSchema = S.Record(ResourceSchema, S.Int)
 
 /** Remaining roads, settlements, and cities in a player's supply. */
-export const productionStockSchema = z.object({
-	roads: z.number(),
-	settlements: z.number(),
-	cities: z.number(),
+export const ProductionStockSchema = S.Struct({
+	roads: S.Int,
+	settlements: S.Int,
+	cities: S.Int,
+})
+
+const DevCardWireSchema = S.Struct({
+	id: S.String,
+	type: DevCardSchema,
+	playable: S.Boolean,
 })
 
 /** Per-viewer secrets sent only to that player's WebSocket. */
-export const playerPrivateStateSchema = z.object({
-	hand: z.record(z.enum(RESOURCES), z.number()),
-	devCards: z.array(
-		z.object({ id: z.string(), type: z.enum(DEV_CARD_TYPES), playable: z.boolean() }),
-	),
-	productionStock: productionStockSchema,
+export const PlayerPrivateStateSchema = S.Struct({
+	hand: ResourceHandSchema,
+	devCards: S.Array(DevCardWireSchema),
+	productionStock: ProductionStockSchema,
 })
 
-/** Inferred {@link playerPrivateStateSchema}. */
-export type PlayerPrivateState = z.infer<typeof playerPrivateStateSchema>
+/** Inferred {@link PlayerPrivateStateSchema}. */
+export type PlayerPrivateState = typeof PlayerPrivateStateSchema.Type
 
 /** Opponent-visible stats for one seat. */
-export const playerPublicStateSchema = z.object({
-	userId: z.string(),
-	displayName: z.string(),
-	color: z.string(),
-	resourceCount: z.number(),
-	devCardCount: z.number(),
-	victoryPoints: z.number(),
+export const PlayerPublicStateSchema = S.Struct({
+	userId: UserId,
+	displayName: S.String,
+	color: S.String,
+	resourceCount: S.Int,
+	devCardCount: S.Int,
+	victoryPoints: S.Int,
 	/** True total including hidden VP dev cards; only sent to that player's client. */
-	trueVictoryPoints: z.number().optional(),
-	knightsPlayed: z.number(),
-	longestRoad: z.number(),
+	trueVictoryPoints: S.optionalKey(S.Int),
+	knightsPlayed: S.Int,
+	longestRoad: S.Int,
 })
 
+/** Inferred {@link PlayerPublicStateSchema}. */
+export type PlayerPublicState = typeof PlayerPublicStateSchema.Type
+
+const ResourceGainSourceSchema = S.Literals(["dice", "setup", "year_of_plenty"])
+const StealSourceSchema = S.Literals(["robber", "monopoly"])
+
 /** Redactable action-log events streamed in {@link GamePublicState}. */
-export const gameLogEntrySchema = z.discriminatedUnion("kind", [
-	z.object({ kind: z.literal("turn_separator") }),
-	z.object({
-		kind: z.literal("built"),
-		userId: z.string(),
-		piece: z.enum(PIECES),
+export const GameLogEntrySchema = S.Union([
+	S.Struct({ kind: S.Literal("turn_separator") }),
+	S.Struct({
+		kind: S.Literal("built"),
+		userId: UserId,
+		piece: PieceSchema,
 	}),
-	z.object({
-		kind: z.literal("rolled"),
-		userId: z.string(),
-		dice: z.tuple([z.number(), z.number()]),
+	S.Struct({
+		kind: S.Literal("rolled"),
+		userId: UserId,
+		dice: S.Tuple([S.Int, S.Int]),
 	}),
-	z.object({
-		kind: z.literal("got_resources"),
-		userId: z.string(),
-		resources: z.record(z.enum(RESOURCES), z.number()),
-		source: z.enum(["dice", "setup", "year_of_plenty"]).optional(),
+	S.Struct({
+		kind: S.Literal("got_resources"),
+		userId: UserId,
+		resources: PartialResourceHandSchema,
+		source: S.optionalKey(ResourceGainSourceSchema),
 	}),
-	z.object({ kind: z.literal("insufficient_stock") }),
-	z.object({
-		kind: z.literal("robber_blocked_production"),
-		hexId: z.number(),
+	S.Struct({ kind: S.Literal("insufficient_stock") }),
+	S.Struct({
+		kind: S.Literal("robber_blocked_production"),
+		hexId: S.Int,
 	}),
-	z.object({
-		kind: z.literal("discarded"),
-		userId: z.string(),
-		resources: z.record(z.enum(RESOURCES), z.number()),
+	S.Struct({
+		kind: S.Literal("discarded"),
+		userId: UserId,
+		resources: PartialResourceHandSchema,
 	}),
-	z.object({
-		kind: z.literal("moved_robber"),
-		userId: z.string(),
-		hexId: z.number(),
-		stealFrom: z.string().optional(),
+	S.Struct({
+		kind: S.Literal("moved_robber"),
+		userId: UserId,
+		hexId: S.Int,
+		stealFrom: S.optionalKey(UserId),
 	}),
-	z.object({
-		kind: z.literal("stole"),
-		source: z.enum(["robber", "monopoly"]),
-		thiefId: z.string(),
-		victimId: z.string().optional(),
-		resource: z.enum(RESOURCES).optional(),
-		amount: z.number().optional(),
+	S.Struct({
+		kind: S.Literal("stole"),
+		source: StealSourceSchema,
+		thiefId: UserId,
+		victimId: S.optionalKey(UserId),
+		resource: S.optionalKey(ResourceSchema),
+		amount: S.optionalKey(S.Int),
 	}),
-	z.object({
-		kind: z.literal("bought_dev_card"),
-		userId: z.string(),
+	S.Struct({
+		kind: S.Literal("bought_dev_card"),
+		userId: UserId,
 	}),
-	z.object({
-		kind: z.literal("activated_dev_card"),
-		userId: z.string(),
-		cardType: z.enum(DEV_CARD_TYPES),
+	S.Struct({
+		kind: S.Literal("activated_dev_card"),
+		userId: UserId,
+		cardType: DevCardSchema,
 	}),
-	z.object({
-		kind: z.literal("bank_traded"),
-		userId: z.string(),
-		gave: z.record(z.enum(RESOURCES), z.number()),
-		took: z.record(z.enum(RESOURCES), z.number()),
+	S.Struct({
+		kind: S.Literal("bank_traded"),
+		userId: UserId,
+		gave: PartialResourceHandSchema,
+		took: PartialResourceHandSchema,
 	}),
-	z.object({
-		kind: z.literal("offered_trade"),
-		userId: z.string(),
-		offer: z.record(z.enum(RESOURCES), z.number()),
-		request: z.record(z.enum(RESOURCES), z.number()),
-		offerAny: z.boolean().optional(),
-		requestAny: z.boolean().optional(),
+	S.Struct({
+		kind: S.Literal("offered_trade"),
+		userId: UserId,
+		offer: PartialResourceHandSchema,
+		request: PartialResourceHandSchema,
+		offerAny: S.optionalKey(S.Boolean),
+		requestAny: S.optionalKey(S.Boolean),
 	}),
-	z.object({
-		kind: z.literal("accepted_trade"),
-		fromUserId: z.string(),
-		toUserId: z.string(),
-		gave: z.record(z.enum(RESOURCES), z.number()),
-		took: z.record(z.enum(RESOURCES), z.number()),
-		offerAny: z.boolean().optional(),
-		requestAny: z.boolean().optional(),
+	S.Struct({
+		kind: S.Literal("accepted_trade"),
+		fromUserId: UserId,
+		toUserId: UserId,
+		gave: PartialResourceHandSchema,
+		took: PartialResourceHandSchema,
+		offerAny: S.optionalKey(S.Boolean),
+		requestAny: S.optionalKey(S.Boolean),
 	}),
-	z.object({
-		kind: z.literal("player_disconnected"),
-		userId: z.string(),
+	S.Struct({
+		kind: S.Literal("player_disconnected"),
+		userId: UserId,
 	}),
-	z.object({
-		kind: z.literal("player_reconnected"),
-		userId: z.string(),
+	S.Struct({
+		kind: S.Literal("player_reconnected"),
+		userId: UserId,
 	}),
 ])
 
-/** Inferred {@link gameLogEntrySchema}. */
-export type GameLogEntry = z.infer<typeof gameLogEntrySchema>
+/** Inferred {@link GameLogEntrySchema}. */
+export type GameLogEntry = typeof GameLogEntrySchema.Type
 
-/** Full room snapshot broadcast to connected clients (secrets redacted). */
-export const gamePublicStateSchema = z.object({
-	phase: z.enum(GAME_PHASES),
-	roomId: z.string(),
-	name: z.string(),
-	hostId: z.string(),
-	isPublic: z.boolean(),
-	settings: roomSettingsSchema,
-	players: z.array(lobbyPlayerSchema),
-	board: boardSnapshotSchema.nullable(),
-	roads: z.array(z.object({ edgeId: z.number(), playerId: z.string() })),
-	buildings: z.array(
-		z.object({ intersectionId: z.number(), playerId: z.string(), kind: z.enum(BUILDING_KINDS) }),
-	),
-	currentPlayerId: z.string().nullable(),
-	setupRound: z.number().nullable(),
-	setupStep: z.number().nullable(),
-	setupTurnOrder: z.array(z.number()).optional(),
-	setupPendingIntersection: z.number().nullable(),
-	lastDice: z.tuple([z.number(), z.number()]).nullable(),
-	longestRoadPlayerId: z.string().nullable(),
-	largestArmyPlayerId: z.string().nullable(),
-	winnerId: z.string().nullable(),
-	pendingDiscard: z.array(z.string()),
-	pendingRobberMove: z.boolean(),
-	roadBuildingPending: z
-		.object({
-			userId: z.string(),
-			buildsRemaining: z.number(),
-		})
-		.nullable()
-		.optional(),
-	devCardPlayedThisTurn: z.boolean().default(false),
-	bankStock: z.record(z.enum(RESOURCES), z.number()),
-	activeTradeOffers: z.array(tradeOfferSchema),
-	playerStates: z.array(playerPublicStateSchema),
-	devCardsRemaining: z.number(),
-	actionLog: z.array(gameLogEntrySchema).default([]),
-	disconnectedUserIds: z.array(z.string()).default([]),
-	turnDeadlineMs: z.number().nullable().optional(),
+const RoadWireSchema = S.Struct({
+	edgeId: S.Int,
+	playerId: UserId,
 })
 
-type GamePublicStateInferred = z.infer<typeof gamePublicStateSchema>
+const BuildingWireSchema = S.Struct({
+	intersectionId: S.Int,
+	playerId: UserId,
+	kind: BuildingKindSchema,
+})
 
-/** Client-visible room snapshot; trade offers use the same {@link TradeOffer} as server state. */
-export type GamePublicState = Omit<GamePublicStateInferred, "activeTradeOffers"> & {
-	activeTradeOffers: TradeOffer[]
-}
+const RoadBuildingPendingSchema = S.Struct({
+	userId: UserId,
+	buildsRemaining: S.Int,
+})
+
+/** Full room snapshot broadcast to connected clients (secrets redacted). */
+export const GamePublicStateSchema = S.Struct({
+	roomId: RoomId,
+	hostId: UserId,
+	phase: GamePhaseSchema.pipe(S.withDecodingDefault(Effect.succeed("lobby"))),
+	name: S.String,
+	isPublic: S.Boolean.pipe(S.withDecodingDefault(Effect.succeed(false))),
+	settings: RoomSettingsSchema,
+	players: S.Array(LobbyPlayerSchema),
+	board: S.NullOr(BoardSnapshotSchema).pipe(S.withDecodingDefault(Effect.succeed(null))),
+	roads: S.Array(RoadWireSchema).pipe(S.withDecodingDefault(Effect.succeed([]))),
+	buildings: S.Array(BuildingWireSchema).pipe(S.withDecodingDefault(Effect.succeed([]))),
+	currentPlayerId: S.NullOr(UserId),
+	setupRound: S.NullOr(S.Int),
+	setupStep: S.NullOr(S.Int),
+	setupTurnOrder: S.optionalKey(S.Array(S.Int)),
+	setupPendingIntersection: S.NullOr(S.Int),
+	lastDice: S.NullOr(S.Tuple([S.Int, S.Int])),
+	longestRoadPlayerId: S.NullOr(UserId),
+	largestArmyPlayerId: S.NullOr(UserId),
+	winnerId: S.NullOr(UserId),
+	pendingDiscard: S.Array(UserId),
+	pendingRobberMove: S.Boolean,
+	roadBuildingPending: S.optionalKey(S.NullOr(RoadBuildingPendingSchema)),
+	devCardPlayedThisTurn: S.Boolean.pipe(S.withDecodingDefaultTypeKey(Effect.succeed(false))),
+	bankStock: ResourceHandSchema,
+	activeTradeOffers: S.Array(TradeOfferSchema),
+	playerStates: S.Array(PlayerPublicStateSchema),
+	devCardsRemaining: S.Int,
+	actionLog: S.Array(GameLogEntrySchema).pipe(S.withDecodingDefaultTypeKey(Effect.succeed([]))),
+	disconnectedUserIds: S.Array(UserId).pipe(S.withDecodingDefaultTypeKey(Effect.succeed([]))),
+	turnDeadlineMs: S.optionalKey(S.NullOr(S.Int)),
+})
+
+/** Client-visible room snapshot broadcast to connected clients. */
+export type GamePublicState = typeof GamePublicStateSchema.Type
 
 /** Builds a version-1 {@link MessageEnvelope} for outbound WebSocket frames. */
 export function createEnvelope(
 	type: MessageEnvelope["type"],
 	name: string,
 	payload: unknown,
-	requestId?: string,
+	requestId?: RequestId,
 ): MessageEnvelope {
-	return { v: 1, type, name, payload, requestId }
+	return {
+		v: 1,
+		type,
+		name,
+		payload,
+		requestId,
+	}
 }
 
-/** Validates a client action name and payload against {@link gameActionSchema}. */
-export function parseGameAction(
-	name: string,
-	payload: unknown,
-	phase: string,
-): Result<GameAction, InvalidActionError> {
-	return Result.try({
-		try: () =>
-			gameActionSchema.parse({
-				type: name,
-				...(typeof payload === "object" && payload !== null ? payload : {}),
-			}),
-		catch: () =>
-			invalidActionError({
-				action: name,
-				reason: "Invalid payload",
-				phase,
-			}),
-	})
-}
+/** Validates a client action name and payload against {@link GameActionSchema}. */
+export const decodeGameAction = S.decodeUnknownExit(GameActionSchema)
 
-/** Parses and validates a raw WebSocket text frame; returns null on failure. */
-export function parseMessage(data: string): MessageEnvelope | null {
-	const parsed = Result.try(() => JSON.parse(data))
-	if (Result.isError(parsed)) return null
-	const result = messageEnvelopeSchema.safeParse(parsed.value)
-	return result.success ? result.data : null
-}
+/** Parses and validates a raw WebSocket text frame */
+export const decodeMessage = S.decodeUnknownExit(MessagePayloadSchema)
+
+/** Validates room settings. */
+export const decodeRoomSettings = S.decodeUnknownExit(RoomSettingsSchema)

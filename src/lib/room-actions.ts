@@ -1,13 +1,11 @@
-import type {
-	InvalidSettingsError,
-	PlayerBannedFromRoomError,
-	RoomFullError,
-	RoomNotFoundError,
-	RoomNotJoinableError,
-} from "@/errors/lobby"
 import type { AppSession } from "@/lib/session"
 import { Result } from "better-result"
 import { getCfEnv } from "@/cf-env"
+import {
+	type InvalidSettingsError,
+	type RoomNotFoundError,
+	type RoomNotJoinableError,
+} from "@/errors/lobby"
 
 /** Create room action. */
 export async function createRoomAction(session: AppSession): Promise<string> {

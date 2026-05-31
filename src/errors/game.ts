@@ -1,6 +1,8 @@
 import * as S from "effect/Schema"
 import { PieceSchema, RESOURCES, ResourceSchema } from "@/game/types"
 
+export const PartialResourceHandSchema = S.Record(ResourceSchema, S.optionalKey(S.Int))
+
 /** Action is illegal in the current game context. */
 export class InvalidActionError extends S.TaggedErrorClass<InvalidActionError>()(
 	"InvalidActionError",

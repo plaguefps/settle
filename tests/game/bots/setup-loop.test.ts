@@ -1,4 +1,4 @@
-import type { GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
 import { describe, expect, it } from "bun:test"
 import { pickNextBotAction } from "@/game/bots/choose-action"
 import { applyAction } from "@/game/state/apply-action"
@@ -6,7 +6,7 @@ import { defaultRoomSettings } from "@/game/state/room-settings"
 import { setupOrder } from "@/game/state/setup-actions"
 import { createInitialGameStateForTest } from "@/game/state/types"
 import { INTERSECTION_COUNT, INTERSECTION_EDGES } from "@/game/topology/hexes"
-import { runResult } from "../../helpers/effect"
+import { runOk, runResult } from "../../helpers/effect"
 
 const settings = defaultRoomSettings()
 
@@ -36,7 +36,7 @@ function currentSetupUserId(state: GameState): string {
 function runBotTurns(state: GameState, maxSteps = 80): GameState {
 	let s = state
 	for (let i = 0; i < maxSteps; i++) {
-		const decision = pickNextBotAction(s)
+		const decision = runOk(pickNextBotAction(s))
 		if (!decision) break
 		const result = runResult(applyAction(s, decision.action, decision.playerId))
 		if (!result.ok) {
@@ -85,7 +85,7 @@ describe("bot setup loop", () => {
 			const nextId = currentSetupUserId(afterHuman)
 			const next = afterHuman.players.find(p => p.userId === nextId)
 			if (next?.isBot) {
-				expect(pickNextBotAction(afterHuman)).not.toBeNull()
+				expect(runOk(pickNextBotAction(afterHuman))).not.toBeNull()
 			}
 			return
 		}

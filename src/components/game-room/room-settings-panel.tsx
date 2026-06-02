@@ -1,4 +1,4 @@
-import type { RoomSettings } from "@/game/protocol/messages"
+import type { RoomSettings } from "@/game/state/game-schemas"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
 import {

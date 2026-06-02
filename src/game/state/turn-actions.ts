@@ -5,7 +5,8 @@ import { applyDiceProduction, resourceCountInRecord } from "@/game/rules/bank-pr
 import { appendLog, toResourceRecord } from "@/game/state/game-log"
 import { assertCanCompleteTurn } from "@/game/state/playing-turn"
 import { advanceTurnAfterPlayerEnd } from "@/game/state/turn-flow"
-import { getCurrentPlayer, type GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
+import { getCurrentPlayer } from "@/game/state/types"
 import { beginDiscardPhase, withActionTimer } from "@/game/turn-timer"
 
 /** Applies the `roll dice` action to game state. */

@@ -3,7 +3,8 @@ import { clearTurnTimers, withRollTimer } from "../turn-timer"
 import { DEFAULT_VP_TO_WIN, LARGEST_ARMY_MIN, LONGEST_ROAD_MIN } from "../types"
 import { appendTurnSeparator } from "./game-log"
 import { canCompleteTurn } from "./playing-turn"
-import { computeRoadLength, computeTotalVP, getCurrentPlayer, type GameState } from "./types"
+import type { GameState } from "./game-schemas"
+import { computeRoadLength, computeTotalVP, getCurrentPlayer } from "./types"
 
 function playerMeetsVictoryThreshold(state: GameState, userId: string): boolean {
 	const vpTarget = state.settings.victoryPoints ?? DEFAULT_VP_TO_WIN

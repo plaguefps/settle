@@ -1,4 +1,4 @@
-import type { GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
 import { describe, expect, it } from "bun:test"
 import { generateBoard } from "@/game/board/generate"
 import { assertBotViewIntegrity, buildBotView } from "@/game/bots/bot-view"

@@ -1,4 +1,4 @@
-import type { GamePublicState } from "@/game/protocol/messages"
+import type { GamePublicState } from "@/game/state/game-schemas"
 import { useLayoutEffect, useRef } from "react"
 import { PlacementPopController } from "@/components/board/placement-pop-controller"
 

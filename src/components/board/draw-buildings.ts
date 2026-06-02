@@ -1,5 +1,5 @@
 import type { BoardPieceImages } from "@/components/board/board-draw-types"
-import type { GamePublicState } from "@/game/protocol/messages"
+import type { GamePublicState } from "@/game/state/game-schemas"
 import {
 	boardPx,
 	BUILDING_SHADOW_RX,

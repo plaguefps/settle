@@ -1,4 +1,5 @@
-import type { GameAction, GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
+import type { GameAction } from "@/game/protocol/messages"
+import type { GamePublicState, PlayerPrivateState } from "@/game/state/game-schemas"
 import type { ReactNode } from "react"
 import { RoomPlayingView } from "@/components/game-room/room-playing-view"
 import { RoomSetupView } from "@/components/game-room/room-setup-view"

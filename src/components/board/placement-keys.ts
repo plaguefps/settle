@@ -1,4 +1,4 @@
-import type { GamePublicState } from "@/game/protocol/messages"
+import type { GamePublicState } from "@/game/state/game-schemas"
 
 /** Road placement key. */
 export function roadPlacementKey(edgeId: number): string {

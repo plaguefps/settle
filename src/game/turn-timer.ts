@@ -1,5 +1,6 @@
 import type { GameAction } from "./protocol/messages"
-import type { GameState, TurnTimerKind } from "./state/types"
+import type { GameState } from "./state/game-schemas"
+import type { TurnTimerKind } from "./state/types"
 import { isBotUserId } from "@/game/bots/bot-player"
 import { hasOutgoingTradeOffer, tradeOfferConfirmer } from "./rules/trade"
 import { getPlayersOnHex, listBuildableRoadEdges } from "./rules/validators"

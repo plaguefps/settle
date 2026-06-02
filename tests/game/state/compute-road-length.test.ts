@@ -1,4 +1,4 @@
-import type { GameState, Road } from "@/game/state/types"
+import type { GameState, Road } from "@/game/state/game-schemas"
 import { describe, expect, it } from "bun:test"
 import { defaultRoomSettings } from "@/game/state/room-settings"
 import { computeRoadLength, createInitialGameStateForTest } from "@/game/state/types"

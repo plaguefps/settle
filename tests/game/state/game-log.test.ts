@@ -1,4 +1,4 @@
-import type { GameLogEntry } from "@/game/protocol/messages"
+import type { GameLogEntry } from "@/game/state/game-schemas"
 import { describe, expect, it } from "bun:test"
 import { redactActionLogForViewer } from "@/game/state/game-log"
 

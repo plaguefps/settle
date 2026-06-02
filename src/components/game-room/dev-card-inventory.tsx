@@ -1,4 +1,4 @@
-import type { PlayerPrivateState } from "@/game/protocol/messages"
+import type { PlayerPrivateState } from "@/game/state/game-schemas"
 import { DevCardConfirmPopover } from "@/components/game-room/dev-card-confirm-popover"
 import { DevCardIcon } from "@/components/game/icons"
 import { Button } from "@/components/ui/button"

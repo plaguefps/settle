@@ -1,6 +1,6 @@
 import type { BotView } from "@/game/bots/bot-view"
 import type { GameAction } from "@/game/protocol/messages"
-import type { GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
 import { productionScoreAtIntersection } from "@/game/bots/evaluate-position"
 import { scoreSetupIntersection } from "@/game/bots/setup-scoring"
 import { listBuildableSettlementIntersections } from "@/game/rules/validators"

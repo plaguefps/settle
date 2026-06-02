@@ -1,4 +1,4 @@
-import type { GameState } from "../state/types"
+import type { GamePublicState, GameState } from "../state/game-schemas"
 import { RESOURCES, type Resource, type ResourceHand } from "../types"
 import {
 	hasAcceptedTrade,
@@ -32,13 +32,7 @@ export function sumHand(hand: Partial<ResourceHand>): number {
 
 /** Returns player port access. */
 export function getPlayerPortAccess(
-	state: {
-		readonly board: GameState["board"]
-		readonly buildings: ReadonlyArray<{
-			readonly intersectionId: number
-			readonly playerId: string
-		}>
-	},
+	state: Pick<GamePublicState, "board" | "buildings">,
 	playerId: string,
 ): PortAccess {
 	const special2 = new Set<Resource>()

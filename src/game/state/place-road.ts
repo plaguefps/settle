@@ -3,7 +3,8 @@ import { InvalidActionError, InsufficientPiecesError, NotYourTurnError } from "@
 import { canBuildRoad } from "@/game/rules/validators"
 import { appendLog } from "@/game/state/game-log"
 import { consumePiece, hasPiece } from "@/game/state/piece-stock"
-import { getPlayerState, type GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
+import { getPlayerState } from "@/game/state/types"
 
 /** Throws if road building placement is not satisfied. */
 export function assertRoadBuildingPlacement(

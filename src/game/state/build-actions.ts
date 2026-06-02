@@ -1,4 +1,4 @@
-import type { GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
 import { Effect } from "effect"
 import {
 	InsufficientPiecesError,

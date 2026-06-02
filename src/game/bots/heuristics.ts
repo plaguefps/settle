@@ -1,4 +1,4 @@
-import type { GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
 import { productionForHex } from "@/game/rules/validators"
 import { INTERSECTION_HEXES } from "@/game/topology/hexes"
 import {

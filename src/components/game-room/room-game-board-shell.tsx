@@ -1,4 +1,4 @@
-import type { GamePublicState } from "@/game/protocol/messages"
+import type { GamePublicState } from "@/game/state/game-schemas"
 import type { RoomBoardCanvasBindings } from "@/hooks/room-game-board-types"
 import type { ReactNode } from "react"
 import { BoardCanvas } from "@/components/board/board-canvas"

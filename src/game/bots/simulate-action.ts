@@ -1,6 +1,6 @@
 import type { BotView } from "@/game/bots/bot-view"
 import type { GameAction } from "@/game/protocol/messages"
-import type { GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
 import { Effect, Exit } from "effect"
 import { scoreActionBonus } from "@/game/bots/action-scoring"
 import { evaluatePosition, scoreAfterSimulatedAction } from "@/game/bots/evaluate-position"

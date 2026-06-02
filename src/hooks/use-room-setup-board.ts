@@ -1,4 +1,5 @@
-import type { GameAction, GamePublicState } from "@/game/protocol/messages"
+import type { GameAction } from "@/game/protocol/messages"
+import type { GamePublicState } from "@/game/state/game-schemas"
 import type { RoomBoardCanvasBindings, RoomSetupBoardState } from "@/hooks/room-game-board-types"
 import { useCallback, useMemo } from "react"
 import { listBuildableSettlementIntersections } from "@/game/rules/validators"

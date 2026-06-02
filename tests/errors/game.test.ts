@@ -84,6 +84,8 @@ describe("BoardGenerationError", () => {
 
 		expect(error._tag).toBe("BoardGenerationError")
 		expect(error.reason).toBe("Generated board has invalid terrain distribution")
-		expect(error.message).toBe("")
+		expect(error.message).toBe(
+			"Board generation failed: Generated board has invalid terrain distribution",
+		)
 	})
 })

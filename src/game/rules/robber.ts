@@ -1,4 +1,4 @@
-import type { GamePublicState } from "@/game/protocol/messages"
+import type { GamePublicState } from "@/game/state/game-schemas"
 import { getPlayersOnHex } from "@/game/rules/validators"
 
 /** Player who can be stolen from after moving the robber to a hex. */

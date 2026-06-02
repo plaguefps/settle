@@ -1,4 +1,4 @@
-import type { BoardSnapshot } from "@/game/protocol/messages"
+import type { ReadonlyBoardSnapshot } from "@/game/state/game-schemas"
 import type { Resource } from "@/game/types"
 import { boardPx } from "@/components/board/board-layout"
 import { portSignRadius } from "@/components/board/port-layout"
@@ -156,7 +156,7 @@ function drawTradeMarker(
 /** Draws port layer on the board canvas. */
 export function drawPortLayer(
 	ctx: CanvasRenderingContext2D,
-	ports: BoardSnapshot["ports"],
+	ports: ReadonlyBoardSnapshot["ports"],
 	positions: { x: number; y: number }[],
 	offsetX: number,
 	offsetY: number,

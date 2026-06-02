@@ -2,9 +2,10 @@ import { describe, expect, it } from "bun:test"
 import { pickNextBotAction } from "@/game/bots/choose-action"
 import { applyAction } from "@/game/state/apply-action"
 import { defaultRoomSettings } from "@/game/state/room-settings"
-import { createInitialGameStateForTest, type GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
+import { createInitialGameStateForTest } from "@/game/state/types"
 import { emptyHand } from "@/game/types"
-import { runResult } from "../../helpers/effect"
+import { runOk, runResult } from "../../helpers/effect"
 
 const settings = defaultRoomSettings()
 
@@ -35,7 +36,7 @@ describe("pickNextBotAction", () => {
 			return
 		}
 
-		const decision = pickNextBotAction(state)
+		const decision = runOk(pickNextBotAction(state))
 		expect(decision).not.toBeNull()
 		expect(decision!.playerId).toBe(bot!.userId)
 		expect(decision!.action.type).toBe("setup_build_settlement")
@@ -100,7 +101,7 @@ describe("pickNextBotAction", () => {
 			],
 		}
 
-		const decision = pickNextBotAction(state)
+		const decision = runOk(pickNextBotAction(state))
 		expect(decision).toEqual({
 			playerId: "bot:1",
 			action: { type: "confirm_trade", offerId: "offer-1", withPlayerId: "human" },

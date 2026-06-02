@@ -1,4 +1,4 @@
-import type { BoardSnapshot, GamePublicState } from "@/game/protocol/messages"
+import type { BoardSnapshot, GamePublicState } from "@/game/state/game-schemas"
 import { describe, expect, it } from "bun:test"
 import { boardStaticContentKey } from "@/components/board/board-static-cache"
 import { buildingPlacementKey } from "@/components/board/placement-keys"

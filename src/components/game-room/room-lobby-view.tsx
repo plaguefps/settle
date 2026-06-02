@@ -1,4 +1,5 @@
-import type { GameAction, GamePublicState } from "@/game/protocol/messages"
+import type { GameAction } from "@/game/protocol/messages"
+import type { GamePublicState } from "@/game/state/game-schemas"
 import { LobbyPanel } from "@/components/game-room/lobby-panel"
 import { PlayerList } from "@/components/game-room/player-list"
 import { RoomSettingsPanel } from "@/components/game-room/room-settings-panel"

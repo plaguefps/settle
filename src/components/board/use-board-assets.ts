@@ -1,5 +1,5 @@
 import type { BoardPieceImages, BoardRenderAssets } from "@/components/board/board-draw-types"
-import type { GamePublicState } from "@/game/protocol/messages"
+import type { GamePublicState } from "@/game/state/game-schemas"
 import type { Resource, Terrain } from "@/game/types"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { CITY_ICON_SIZE, SETTLEMENT_ICON_SIZE } from "@/components/board/board-layout"

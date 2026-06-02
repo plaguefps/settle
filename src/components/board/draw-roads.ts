@@ -1,4 +1,4 @@
-import type { GamePublicState } from "@/game/protocol/messages"
+import type { GamePublicState } from "@/game/state/game-schemas"
 import { drawRoadSegment } from "@/components/board/draw-road"
 import {
 	matchesPlacementFilter,

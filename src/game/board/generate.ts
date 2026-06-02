@@ -1,4 +1,4 @@
-import type { BoardSnapshot } from "../protocol/messages"
+import type { BoardSnapshot } from "../state/game-schemas"
 import { Effect } from "effect"
 import { BoardGenerationError } from "@/errors/game"
 import { HEX_COUNT, HEX_NEIGHBORS, PORT_SLOTS, STANDARD_NUMBER_SEQUENCE } from "../topology/hexes"

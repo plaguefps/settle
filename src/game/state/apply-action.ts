@@ -1,5 +1,5 @@
 import type { GameAction } from "@/game/protocol/messages"
-import type { GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
 import { Effect } from "effect"
 import { InvalidActionError } from "@/errors/game"
 import { handleBuildCity, handleBuildRoad, handleBuildSettlement } from "@/game/state/build-actions"

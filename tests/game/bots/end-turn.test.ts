@@ -5,7 +5,7 @@ import { defaultRoomSettings } from "@/game/state/room-settings"
 import { createInitialGameStateForTest } from "@/game/state/types"
 import { getCurrentPlayer } from "@/game/state/types"
 import { canAutoEndTurn } from "@/game/turn-timer"
-import { runResult } from "../../helpers/effect"
+import { runOk, runResult } from "../../helpers/effect"
 
 const settings = defaultRoomSettings()
 
@@ -39,7 +39,7 @@ describe("bot end turn", () => {
 		expect(getCurrentPlayer(state)?.userId).toBe(bot.userId)
 		expect(canAutoEndTurn(state)).toBe(true)
 
-		const decision = pickNextBotAction(state)
+		const decision = runOk(pickNextBotAction(state))
 		expect(decision?.action.type).toBe("end_turn")
 	})
 })

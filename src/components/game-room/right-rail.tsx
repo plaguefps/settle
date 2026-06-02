@@ -1,4 +1,4 @@
-import type { GamePublicState } from "@/game/protocol/messages"
+import type { GamePublicState } from "@/game/state/game-schemas"
 import type { ReactNode } from "react"
 import { ChatPanel } from "./chat-panel"
 import { GameLog } from "./game-log"

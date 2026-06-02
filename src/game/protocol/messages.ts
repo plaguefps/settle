@@ -12,23 +12,6 @@ import {
 	ResourceSchema,
 } from "@/game/types"
 
-export {
-	BoardSnapshotSchema,
-	GameLogEntrySchema,
-	GamePublicStateSchema,
-	LobbyPlayerSchema,
-	PlayerPrivateStateSchema,
-	PlayerPublicStateSchema,
-	ProductionStockSchema,
-	RoomSettingsSchema,
-	type BoardSnapshot,
-	type GameLogEntry,
-	type GamePublicState,
-	type PlayerPrivateState,
-	type PlayerPublicState,
-	type RoomSettings,
-} from "@/game/state/game-schemas"
-
 export const RequestIdSchema = S.String
 export type RequestId = string
 

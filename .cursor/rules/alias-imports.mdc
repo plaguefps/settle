@@ -13,12 +13,12 @@ Use the `@/*` path alias (`./src/*` in `tsconfig.json`) instead of relative impo
 ```typescript
 // ✅ GOOD
 import { RESOURCES } from "@/game/types"
-import type { GamePublicState } from "@/game/protocol/messages"
+import type { GamePublicState } from "@/game/state/game-schemas"
 import { Button } from "@/components/ui/button"
 
 // ❌ AVOID
 import { RESOURCES } from "../types"
-import type { GamePublicState } from "../../protocol/messages"
+import type { GamePublicState } from "../../state/game-schemas"
 ```
 
 ## Same-directory imports

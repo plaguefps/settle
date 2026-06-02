@@ -1,8 +1,5 @@
-import type { GameLogEntry } from "../protocol/messages"
-import type { GameState } from "./types"
+import type { GameLogEntry, GameState } from "./game-schemas"
 import { RESOURCES, type DevCardType, type Resource } from "../types"
-
-export type { GameLogEntry }
 
 /** Converts to resource record. */
 export function toResourceRecord(

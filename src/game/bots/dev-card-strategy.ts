@@ -1,5 +1,5 @@
 import type { GameAction } from "@/game/protocol/messages"
-import type { GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
 import { buildBotView } from "@/game/bots/bot-view"
 import { pickMonopolyResource } from "@/game/bots/trade-strategy"
 import { getPlayersOnHex } from "@/game/rules/validators"

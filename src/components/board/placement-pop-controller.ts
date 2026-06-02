@@ -1,5 +1,5 @@
 import type { PlacementScaleMap } from "@/components/board/board-layers"
-import type { GamePublicState } from "@/game/protocol/messages"
+import type { GamePublicState } from "@/game/state/game-schemas"
 import { placementPopScale } from "@/components/board/board-draw"
 import { collectPlacementKeys, roadPlacementKey } from "@/components/board/placement-keys"
 

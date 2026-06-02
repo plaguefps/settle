@@ -1,7 +1,7 @@
 import type { BoardRenderAssets } from "@/components/board/board-draw-types"
 import type { BoardViewState } from "@/components/board/board-view-state"
 import type { PlacementPopController } from "@/components/board/placement-pop-controller"
-import type { BoardSnapshot, GamePublicState } from "@/game/protocol/messages"
+import type { GamePublicState, ReadonlyBoardSnapshot } from "@/game/state/game-schemas"
 import type { RefObject } from "react"
 import { useCallback, useEffect, useMemo, useRef } from "react"
 import {
@@ -30,7 +30,7 @@ export type UseBoardRendererInput = {
 	viewRef: RefObject<BoardViewState>
 	view: BoardViewState
 	viewportSize: { width: number; height: number }
-	board: BoardSnapshot | null
+	board: ReadonlyBoardSnapshot | null
 	gameState: GamePublicState | null
 	buildAssets: () => BoardRenderAssets | null
 	assetsReady: number

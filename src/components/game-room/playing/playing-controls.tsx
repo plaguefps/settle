@@ -1,4 +1,5 @@
-import type { GameAction, GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
+import type { GameAction } from "@/game/protocol/messages"
+import type { GamePublicState, PlayerPrivateState } from "@/game/state/game-schemas"
 import type { DevCardFlow } from "@/hooks/use-dev-card-flow"
 import { useCallback, useEffect, useState } from "react"
 import { ActionBar } from "@/components/game-room/action-bar"

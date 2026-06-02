@@ -1,4 +1,4 @@
-import type { BoardSnapshot, GamePublicState } from "@/game/protocol/messages"
+import type { GamePublicState, ReadonlyBoardSnapshot } from "@/game/state/game-schemas"
 import { BOARD_HEX_SIZE } from "@/components/board/board-layout"
 import {
 	allIntersectionIds,
@@ -13,7 +13,7 @@ import { usePlacementPopController } from "@/components/board/use-placement-pop"
 import { intersectionPositions } from "@/game/topology/hexes"
 
 type BoardCanvasProps = {
-	board: BoardSnapshot | null
+	board: ReadonlyBoardSnapshot | null
 	gameState: GamePublicState | null
 	onIntersectionClick?: (id: number) => void
 	onEdgeClick?: (id: number) => void

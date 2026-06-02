@@ -1,4 +1,5 @@
-import type { GameAction, GamePublicState } from "@/game/protocol/messages"
+import type { GameAction } from "@/game/protocol/messages"
+import type { GamePublicState } from "@/game/state/game-schemas"
 import type { ReactNode } from "react"
 import { RoomGameBoardShell } from "@/components/game-room/room-game-board-shell"
 import { SetupPanel } from "@/components/game-room/setup-panel"

@@ -1,4 +1,5 @@
-import type { GameAction, GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
+import type { GameAction } from "@/game/protocol/messages"
+import type { GamePublicState, PlayerPrivateState } from "@/game/state/game-schemas"
 import type { Piece } from "@/game/types"
 import type { RoomBoardCanvasBindings, RoomPlayingBoardState } from "@/hooks/room-game-board-types"
 import { useCallback, useEffect, useMemo, useState } from "react"

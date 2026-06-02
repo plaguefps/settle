@@ -1,4 +1,4 @@
-import type { GameState, PlayerState } from "./types"
+import type { GameState, PlayerState } from "./game-schemas"
 import type { WireTaggedError } from "@/errors/wire"
 import { Effect } from "effect"
 import { InsufficientResourcesError, InvalidActionError } from "@/errors/game"

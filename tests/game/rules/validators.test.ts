@@ -1,4 +1,4 @@
-import type { GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
 import { describe, expect, it } from "bun:test"
 import { canBuildSettlement, listBuildableSettlementIntersections } from "@/game/rules/validators"
 import {

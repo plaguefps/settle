@@ -1,4 +1,4 @@
-import type { GamePublicState } from "@/game/protocol/messages"
+import type { GamePublicState } from "@/game/state/game-schemas"
 
 const FALLBACK_COLOR = "#ffffff"
 const COLOR_FINGERPRINT_SEP = "|"

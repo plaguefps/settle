@@ -1,11 +1,11 @@
-import type { GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
 import { describe, expect, it } from "bun:test"
 import { pickNextBotAction } from "@/game/bots/choose-action"
 import { applyAction } from "@/game/state/apply-action"
 import { defaultRoomSettings } from "@/game/state/room-settings"
 import { createInitialGameStateForTest } from "@/game/state/types"
 import { getCurrentPlayer } from "@/game/state/types"
-import { runResult } from "../../helpers/effect"
+import { runOk, runResult } from "../../helpers/effect"
 
 const settings = defaultRoomSettings()
 
@@ -44,7 +44,7 @@ describe("bot playing turn", () => {
 		const actionTypes: string[] = []
 
 		for (let step = 0; step < 24; step++) {
-			const decision = pickNextBotAction(state)
+			const decision = runOk(pickNextBotAction(state))
 			if (!decision) break
 			expect(decision.playerId).toBe(botId)
 			actionTypes.push(decision.action.type)

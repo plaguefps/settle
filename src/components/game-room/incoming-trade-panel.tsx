@@ -1,4 +1,5 @@
-import type { GameAction, GamePublicState } from "@/game/protocol/messages"
+import type { GameAction } from "@/game/protocol/messages"
+import type { GamePublicState } from "@/game/state/game-schemas"
 import { useState, type Dispatch, type SetStateAction } from "react"
 import { ResourceClickRow } from "@/components/game-room/resource-click-row"
 import { TradeOfferSummary } from "@/components/game-room/trade-offer-summary"

@@ -1,4 +1,5 @@
-import type { GameAction, GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
+import type { GameAction } from "@/game/protocol/messages"
+import type { GamePublicState, PlayerPrivateState } from "@/game/state/game-schemas"
 import type { DevCardType, Resource } from "@/game/types"
 import { useCallback, useState, type Dispatch, type SetStateAction } from "react"
 import {

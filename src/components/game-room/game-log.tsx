@@ -1,4 +1,4 @@
-import type { GameLogEntry, GamePublicState } from "@/game/protocol/messages"
+import type { GameLogEntry, GamePublicState } from "@/game/state/game-schemas"
 import { useEffect, useRef, type ReactNode } from "react"
 import {
 	CityIcon,

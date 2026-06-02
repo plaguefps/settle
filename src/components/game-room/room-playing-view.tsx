@@ -1,4 +1,5 @@
-import type { GameAction, GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
+import type { GameAction } from "@/game/protocol/messages"
+import type { GamePublicState, PlayerPrivateState } from "@/game/state/game-schemas"
 import type { ReactNode } from "react"
 import { PlayingActionBar } from "@/components/game-room/playing/playing-controls"
 import { PlayingSidePanel } from "@/components/game-room/playing/playing-side-panel"

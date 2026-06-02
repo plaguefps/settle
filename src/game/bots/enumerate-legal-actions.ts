@@ -1,5 +1,5 @@
 import type { GameAction } from "@/game/protocol/messages"
-import type { GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
 import { bankTradeEnablesBuild } from "@/game/bots/action-scoring"
 import { buildBotView } from "@/game/bots/bot-view"
 import {

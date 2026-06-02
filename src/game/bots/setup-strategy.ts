@@ -1,5 +1,5 @@
 import type { GameAction } from "@/game/protocol/messages"
-import type { GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
 import { scoreSetupIntersection } from "@/game/bots/setup-scoring"
 import { canBuildRoad, canBuildSettlement, productionForHex } from "@/game/rules/validators"
 import {

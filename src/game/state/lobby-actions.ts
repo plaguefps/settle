@@ -4,7 +4,8 @@ import { MinPlayersError, NotHostError, NotReadyError } from "@/errors/lobby"
 import { generateBoard } from "@/game/board/generate"
 import { canAddBot, createBotPlayer, isBotPlayer } from "@/game/bots/bot-player"
 import { parseRoomSettings } from "@/game/state/room-settings"
-import { initPlayerStates, type GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
+import { initPlayerStates } from "@/game/state/types"
 import { DEV_CARD_DECK, MIN_PLAYERS } from "@/game/types"
 
 function shuffle<T>(arr: T[], seed: number): T[] {

@@ -1,5 +1,5 @@
 import type { BotView } from "@/game/bots/bot-view"
-import type { GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
 import { describe, expect, it } from "bun:test"
 import { generateBoard } from "@/game/board/generate"
 import {
@@ -17,7 +17,7 @@ import {
 import { defaultRoomSettings } from "@/game/state/room-settings"
 import { createInitialGameStateForTest } from "@/game/state/types"
 import { emptyHand } from "@/game/types"
-import { runResult } from "../../helpers/effect"
+import { runOk, runResult } from "../../helpers/effect"
 
 const settings = defaultRoomSettings()
 
@@ -200,7 +200,7 @@ describe("trade strategy", () => {
 			],
 		}
 
-		const response = pickTradeResponse(state, "bot:1", state.activeTradeOffers[0]!)
+		const response = runOk(pickTradeResponse(state, "bot:1", state.activeTradeOffers[0]!))
 		expect(response?.type).toBe("accept_trade")
 	})
 
@@ -263,7 +263,7 @@ describe("trade strategy", () => {
 			],
 		}
 
-		const confirm = pickTradeConfirmation(state, "bot:1")
+		const confirm = runOk(pickTradeConfirmation(state, "bot:1"))
 		expect(confirm).toEqual({
 			type: "confirm_trade",
 			offerId: "offer-1",
@@ -352,7 +352,7 @@ describe("trade strategy", () => {
 			],
 		}
 
-		const confirm = pickTradeConfirmation(state, "bot:1")
+		const confirm = runOk(pickTradeConfirmation(state, "bot:1"))
 		expect(confirm?.type).toBe("confirm_trade")
 		if (confirm?.type === "confirm_trade") {
 			expect(confirm.withPlayerId).toBe("human")
@@ -418,7 +418,7 @@ describe("trade strategy", () => {
 			],
 		}
 
-		expect(pickTradeResponse(state, "bot:1", state.activeTradeOffers[0]!)).toEqual({
+		expect(runOk(pickTradeResponse(state, "bot:1", state.activeTradeOffers[0]!))).toEqual({
 			type: "reject_trade",
 			offerId: "offer-1",
 		})

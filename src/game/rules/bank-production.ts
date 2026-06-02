@@ -1,4 +1,4 @@
-import type { GameState } from "../state/types"
+import type { GameState } from "../state/game-schemas"
 import { addResources, debitBank, RESOURCES, type Resource, type ResourceHand } from "../types"
 import { getPlayersOnHex, productionForHex } from "./validators"
 

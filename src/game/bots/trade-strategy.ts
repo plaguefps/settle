@@ -1,5 +1,6 @@
 import type { GameAction } from "@/game/protocol/messages"
-import type { GameState, TradeOffer } from "@/game/state/types"
+import type { TradeOffer } from "@/game/rules/trade-offer"
+import type { GameState } from "@/game/state/game-schemas"
 import { Effect, Exit } from "effect"
 import { buildBotView, type BotView } from "@/game/bots/bot-view"
 import { evaluatePosition, scoreAfterSimulatedAction } from "@/game/bots/evaluate-position"

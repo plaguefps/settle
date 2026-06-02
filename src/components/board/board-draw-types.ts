@@ -1,4 +1,4 @@
-import type { BoardSnapshot, GamePublicState } from "@/game/protocol/messages"
+import type { GamePublicState, ReadonlyBoardSnapshot } from "@/game/state/game-schemas"
 import type { Resource, Terrain } from "@/game/types"
 
 /** Board render params. */
@@ -6,7 +6,7 @@ export type BoardRenderParams = {
 	hexSize: number
 	offsetX: number
 	offsetY: number
-	board: BoardSnapshot
+	board: ReadonlyBoardSnapshot
 	gameState: GamePublicState | null
 	playerColors: Map<string, string>
 	highlightIntersections: number[]

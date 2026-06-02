@@ -1,5 +1,5 @@
 import type { BoardRenderAssets, BoardRenderParams } from "@/components/board/board-draw-types"
-import type { BoardSnapshot, GamePublicState } from "@/game/protocol/messages"
+import type { GamePublicState, ReadonlyBoardSnapshot } from "@/game/state/game-schemas"
 import { BOARD_CANVAS_HEIGHT, BOARD_CANVAS_WIDTH } from "@/components/board/board-bounds"
 import { drawBoardStaticLayers } from "@/components/board/board-layers"
 import { buildingPlacementKey } from "@/components/board/placement-keys"
@@ -12,7 +12,7 @@ export type BoardStaticCache = {
 	excludeAnimKeys: string
 }
 
-function fingerprintBoard(board: BoardSnapshot): string {
+function fingerprintBoard(board: ReadonlyBoardSnapshot): string {
 	const hexes = board.hexes.map(h => `${h.terrain}:${h.number ?? "n"}`).join(";")
 	const ports = board.ports
 		.map(p => `${p.type}:${p.resource ?? ""}:${p.intersectionIds[0]}-${p.intersectionIds[1]}`)
@@ -39,7 +39,7 @@ function fingerprintGameState(gameState: GamePublicState | null): string {
 
 /** Board static content key. */
 export function boardStaticContentKey(params: {
-	board: BoardSnapshot | null
+	board: ReadonlyBoardSnapshot | null
 	gameState: GamePublicState | null
 	highlightIntersections: number[]
 	highlightEdges: number[]

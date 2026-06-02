@@ -1,4 +1,4 @@
-import type { GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
 import { describe, expect, it } from "bun:test"
 import { enumerateYearOfPlentyActions } from "@/game/bots/dev-card-strategy"
 import { enumeratePlayingTurnActions } from "@/game/bots/enumerate-legal-actions"

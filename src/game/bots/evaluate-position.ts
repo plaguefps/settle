@@ -1,4 +1,4 @@
-import type { GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
 import { buildBotView, type BotView } from "@/game/bots/bot-view"
 import { getPlayerPortAccess } from "@/game/rules/trade"
 import { productionForHex } from "@/game/rules/validators"

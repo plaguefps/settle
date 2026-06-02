@@ -1,4 +1,4 @@
-import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
+import type { GamePublicState, PlayerPrivateState } from "@/game/state/game-schemas"
 import type { Piece, Resource, ResourceHand } from "@/game/types"
 import { SkipForward } from "lucide-react"
 import { CityIcon, DevCardIcon, RoadIcon, SettlementIcon, TradeIcon } from "@/components/game/icons"

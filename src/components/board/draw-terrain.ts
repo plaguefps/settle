@@ -1,4 +1,4 @@
-import type { BoardSnapshot } from "@/game/protocol/messages"
+import type { ReadonlyBoardSnapshot } from "@/game/state/game-schemas"
 import type { Terrain } from "@/game/types"
 import { boardPx, HEX_BORDER_WIDTH } from "@/components/board/board-layout"
 import {
@@ -20,7 +20,7 @@ const TERRAIN_TINT: Partial<Record<Terrain, string>> = {
 /** Draws terrain layer on the board canvas. */
 export function drawTerrainLayer(
 	ctx: CanvasRenderingContext2D,
-	board: BoardSnapshot,
+	board: ReadonlyBoardSnapshot,
 	hexSize: number,
 	offsetX: number,
 	offsetY: number,

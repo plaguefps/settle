@@ -8,7 +8,8 @@ import {
 	validateBankTrade,
 } from "@/game/rules/trade"
 import { defaultRoomSettings } from "@/game/state/room-settings"
-import { createInitialGameStateForTest, initPlayerStates, type GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
+import { createInitialGameStateForTest, initPlayerStates } from "@/game/state/types"
 import { addResources, emptyHand } from "@/game/types"
 import { runResult } from "../../helpers/effect"
 

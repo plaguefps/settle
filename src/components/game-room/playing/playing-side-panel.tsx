@@ -1,4 +1,5 @@
-import type { GameAction, GamePublicState } from "@/game/protocol/messages"
+import type { GameAction } from "@/game/protocol/messages"
+import type { GamePublicState } from "@/game/state/game-schemas"
 import type { StealTarget } from "@/game/rules/robber"
 import { BankResourceBar } from "@/components/game-room/bank-resource-bar"
 import { Button } from "@/components/ui/button"

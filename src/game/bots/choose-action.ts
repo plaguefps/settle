@@ -1,5 +1,5 @@
 import type { GameAction } from "@/game/protocol/messages"
-import type { GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
 import { Effect } from "effect"
 import { isBotPlayer, isBotUserId } from "@/game/bots/bot-player"
 import { enumerateDiscardAction } from "@/game/bots/enumerate-legal-actions"

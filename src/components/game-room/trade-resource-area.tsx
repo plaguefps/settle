@@ -1,4 +1,4 @@
-import type { GamePublicState } from "@/game/protocol/messages"
+import type { GamePublicState } from "@/game/state/game-schemas"
 import { ArrowDown, ArrowUp, Users } from "lucide-react"
 import { BankResourcePicker } from "@/components/game-room/bank-resource-picker"
 import { ResourceClickRow } from "@/components/game-room/resource-click-row"

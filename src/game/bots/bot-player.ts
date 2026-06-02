@@ -1,4 +1,4 @@
-import type { GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
 import { PLAYER_COLORS } from "@/game/state/types"
 import { MAX_PLAYERS } from "@/game/types"
 

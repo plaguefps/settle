@@ -1,4 +1,4 @@
-import type { GamePublicState } from "@/game/protocol/messages"
+import type { GamePublicState } from "@/game/state/game-schemas"
 import { describe, expect, it } from "bun:test"
 import { PLACEMENT_POP_MIN_VISIBLE_SCALE } from "@/components/board/board-draw"
 import { buildingPlacementKey, roadPlacementKey } from "@/components/board/placement-keys"

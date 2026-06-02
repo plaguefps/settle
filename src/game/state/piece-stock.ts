@@ -1,4 +1,4 @@
-import type { PlayerState } from "./types"
+import type { PlayerState } from "./game-schemas"
 import { pieceProductionKey, type Piece } from "../types"
 
 /** True when piece. */

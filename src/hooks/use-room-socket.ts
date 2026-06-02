@@ -1,8 +1,8 @@
 import type { WireDomainError } from "@/errors/wire"
-import { asWireDomainError } from "@/errors/wire"
-import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
 import type { GameAction } from "@/game/protocol/messages"
+import type { GamePublicState, PlayerPrivateState } from "@/game/state/game-schemas"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { asWireDomainError } from "@/errors/wire"
 import {
 	createEnvelope,
 	parseMessage,

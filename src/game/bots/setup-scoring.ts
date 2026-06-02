@@ -1,4 +1,4 @@
-import type { GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
 import type { Resource } from "@/game/types"
 import { productionScoreAtIntersection } from "@/game/bots/evaluate-position"
 import {

@@ -63,7 +63,11 @@ export const BoardSnapshotSchema = S.Struct({
 	),
 	robberHexId: S.Int,
 })
-export type BoardSnapshot = typeof BoardSnapshotSchema.Type
+/** Wire and UI board layout (read-only). */
+export type ReadonlyBoardSnapshot = typeof BoardSnapshotSchema.Type
+
+/** Authoritative board layout stored on {@link GameState}. */
+export type BoardSnapshot = Types.DeepMutable<typeof BoardSnapshotSchema.Type>
 
 const ResourceGainSourceSchema = S.Literals(["dice", "setup", "year_of_plenty"])
 const StealSourceSchema = S.Literals(["robber", "monopoly"])

@@ -1,4 +1,4 @@
-import type { PlayerPrivateState } from "@/game/protocol/messages"
+import type { PlayerPrivateState } from "@/game/state/game-schemas"
 import { DevCardInventory } from "@/components/game-room/dev-card-inventory"
 import { ResourceIcon } from "@/components/game/icons"
 import { RESOURCES, type Resource, type ResourceHand } from "@/game/types"

@@ -1,6 +1,5 @@
 import type { GameState, PlayerState } from "@/game/state/game-schemas"
-import { Effect } from "effect"
-import { isOkSync } from "@/effect/exit"
+import { Effect, Exit } from "effect"
 import { InvalidActionError, NotYourTurnError, WrongPhaseError } from "@/errors/game"
 import { getCurrentPlayer, getPlayerState } from "@/game/state/types"
 
@@ -99,7 +98,7 @@ export function assertCanCompleteTurn(state: GameState, playerId: string, action
 
 /** True when complete turn. */
 export function canCompleteTurn(state: GameState, playerId: string): boolean {
-	return isOkSync(assertCanCompleteTurn(state, playerId))
+	return assertCanCompleteTurn(state, playerId).pipe(Effect.runSyncExit, Exit.isSuccess)
 }
 
 /** Runs `fn` after playing-turn guards pass. */

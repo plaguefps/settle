@@ -1,4 +1,4 @@
-import type { GamePublicState } from "./state/game-schemas"
+import type { GamePublicState } from "@/game/state/game-schemas"
 
 function isActivePlayer(publicState: GamePublicState, userId: string): boolean {
 	return publicState.phase === "playing" && publicState.currentPlayerId === userId

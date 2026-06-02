@@ -1,3 +1,4 @@
+import type { GameState } from "@/game/state/game-schemas"
 import { Effect } from "effect"
 import {
 	InvalidActionError,
@@ -10,7 +11,6 @@ import { initialBankStock } from "@/game/rules/trade"
 import { canBuildRoad, canBuildSettlement, productionForHex } from "@/game/rules/validators"
 import { appendLog, appendTurnSeparator, toResourceRecord } from "@/game/state/game-log"
 import { consumePiece, hasPiece } from "@/game/state/piece-stock"
-import type { GameState } from "@/game/state/game-schemas"
 import { getPlayerState } from "@/game/state/types"
 import { INTERSECTION_HEXES } from "@/game/topology/hexes"
 import { withRollTimer } from "@/game/turn-timer"

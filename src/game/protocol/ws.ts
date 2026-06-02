@@ -16,7 +16,7 @@ class WebSocketCloseError extends Schema.TaggedErrorClass<WebSocketCloseError>()
 ) {}
 
 /** Sends a WebSocket frame without throwing on send failure. */
-export function wsSend(ws: WebSocket, envelope: MessageEnvelope): Effect.Effect<void> {
+export function wsSend(ws: WebSocket, envelope: MessageEnvelope) {
 	return Effect.try({
 		try: () => ws.send(JSON.stringify(envelope)),
 		catch: cause => new WebSocketSendError({ cause }),
@@ -33,7 +33,7 @@ export function wsSendEnvelope(
 	name: string,
 	payload: unknown,
 	requestId?: RequestId,
-): Effect.Effect<void> {
+) {
 	return wsSend(ws, createEnvelope(type, name, payload, requestId))
 }
 
@@ -42,12 +42,12 @@ export function wsSendDomainError(
 	ws: WebSocket,
 	error: { readonly _tag: string; readonly message: string },
 	requestId?: RequestId,
-): Effect.Effect<void> {
+) {
 	return wsSendEnvelope(ws, "error", "domain", error, requestId)
 }
 
 /** Closes a WebSocket without throwing. */
-export function wsClose(ws: WebSocket, code?: number, reason?: string): Effect.Effect<void> {
+export function wsClose(ws: WebSocket, code?: number, reason?: string) {
 	return Effect.try({
 		try: () => ws.close(code, reason),
 		catch: cause => new WebSocketCloseError({ cause }),

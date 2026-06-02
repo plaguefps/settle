@@ -1,3 +1,4 @@
+import type { GameState } from "@/game/state/game-schemas"
 import { describe, expect, it } from "bun:test"
 import { generateBoard } from "@/game/board/generate"
 import {
@@ -8,7 +9,6 @@ import {
 	validateBankTrade,
 } from "@/game/rules/trade"
 import { defaultRoomSettings } from "@/game/state/room-settings"
-import type { GameState } from "@/game/state/game-schemas"
 import { createInitialGameStateForTest, initPlayerStates } from "@/game/state/types"
 import { addResources, emptyHand } from "@/game/types"
 import { runResult } from "../../helpers/effect"

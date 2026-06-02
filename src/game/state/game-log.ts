@@ -1,5 +1,5 @@
 import type { GameLogEntry, GameState } from "./game-schemas"
-import { RESOURCES, type DevCardType, type Resource } from "../types"
+import { RESOURCES, type DevCardType, type Resource } from "@/game/types"
 
 /** Converts to resource record. */
 export function toResourceRecord(

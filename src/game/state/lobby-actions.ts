@@ -1,10 +1,10 @@
+import type { GameState } from "@/game/state/game-schemas"
 import { Effect } from "effect"
 import { InvalidActionError } from "@/errors/game"
 import { MinPlayersError, NotHostError, NotReadyError } from "@/errors/lobby"
 import { generateBoard } from "@/game/board/generate"
 import { canAddBot, createBotPlayer, isBotPlayer } from "@/game/bots/bot-player"
 import { parseRoomSettings } from "@/game/state/room-settings"
-import type { GameState } from "@/game/state/game-schemas"
 import { initPlayerStates } from "@/game/state/types"
 import { DEV_CARD_DECK, MIN_PLAYERS } from "@/game/types"
 

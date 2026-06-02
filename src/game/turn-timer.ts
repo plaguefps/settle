@@ -1,12 +1,12 @@
-import type { GameAction } from "./protocol/messages"
-import type { GameState } from "./state/game-schemas"
-import type { TurnTimerKind } from "./state/types"
+import type { GameAction } from "@/game/protocol/messages"
+import type { GameState } from "@/game/state/game-schemas"
+import type { TurnTimerKind } from "@/game/state/types"
 import { isBotUserId } from "@/game/bots/bot-player"
-import { hasOutgoingTradeOffer, tradeOfferConfirmer } from "./rules/trade"
-import { getPlayersOnHex, listBuildableRoadEdges } from "./rules/validators"
-import { canCompleteTurn } from "./state/playing-turn"
-import { getCurrentPlayer, getPlayerState } from "./state/types"
-import { emptyHand, RESOURCES, type Resource, type ResourceHand } from "./types"
+import { hasOutgoingTradeOffer, tradeOfferConfirmer } from "@/game/rules/trade"
+import { getPlayersOnHex, listBuildableRoadEdges } from "@/game/rules/validators"
+import { canCompleteTurn } from "@/game/state/playing-turn"
+import { getCurrentPlayer, getPlayerState } from "@/game/state/types"
+import { emptyHand, RESOURCES, type Resource, type ResourceHand } from "@/game/types"
 
 export type { TurnTimerKind }
 

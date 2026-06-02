@@ -1,3 +1,4 @@
+import type { GameState } from "@/game/state/game-schemas"
 import { Effect } from "effect"
 import { InvalidActionError, NotYourTurnError, WrongPhaseError } from "@/errors/game"
 import { rollDice } from "@/game/dice"
@@ -5,7 +6,6 @@ import { applyDiceProduction, resourceCountInRecord } from "@/game/rules/bank-pr
 import { appendLog, toResourceRecord } from "@/game/state/game-log"
 import { assertCanCompleteTurn } from "@/game/state/playing-turn"
 import { advanceTurnAfterPlayerEnd } from "@/game/state/turn-flow"
-import type { GameState } from "@/game/state/game-schemas"
 import { getCurrentPlayer } from "@/game/state/types"
 import { beginDiscardPhase, withActionTimer } from "@/game/turn-timer"
 

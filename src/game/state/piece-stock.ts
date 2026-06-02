@@ -1,5 +1,5 @@
 import type { PlayerState } from "./game-schemas"
-import { pieceProductionKey, type Piece } from "../types"
+import { pieceProductionKey, type Piece } from "@/game/types"
 
 /** True when piece. */
 export function hasPiece(ps: PlayerState, piece: Piece): boolean {

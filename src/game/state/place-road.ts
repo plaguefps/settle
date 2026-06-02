@@ -1,9 +1,9 @@
+import type { GameState } from "@/game/state/game-schemas"
 import { Effect } from "effect"
 import { InvalidActionError, InsufficientPiecesError, NotYourTurnError } from "@/errors/game"
 import { canBuildRoad } from "@/game/rules/validators"
 import { appendLog } from "@/game/state/game-log"
 import { consumePiece, hasPiece } from "@/game/state/piece-stock"
-import type { GameState } from "@/game/state/game-schemas"
 import { getPlayerState } from "@/game/state/types"
 
 /** Throws if road building placement is not satisfied. */

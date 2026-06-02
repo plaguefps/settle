@@ -1,5 +1,5 @@
-import type { PlayerPrivateState } from "@/game/state/game-schemas"
 import type { StealTarget } from "@/game/rules/robber"
+import type { PlayerPrivateState } from "@/game/state/game-schemas"
 import type { Piece, Resource, ResourceHand } from "@/game/types"
 import type { DevCardFlow } from "@/hooks/use-dev-card-flow"
 

@@ -3,7 +3,6 @@ import type { GameState } from "@/game/state/game-schemas"
 import { DurableObject, type Env } from "cloudflare:workers"
 import { Effect, Option, Schema as S } from "effect"
 import { shouldAdvertisePublicRoom } from "@/durable-objects/public-room-list"
-import { wsClose, wsSend, wsSendDomainError } from "@/effect/ws"
 import {
 	PlayerBannedFromRoomError,
 	RoomFullError,
@@ -16,6 +15,7 @@ import { BOT_ACTION_DELAY_MS } from "@/game/bots/bot-timing"
 import { pickNextBotAction, type BotDecision } from "@/game/bots/choose-action"
 import { pickFallbackSetupAction } from "@/game/bots/setup-strategy"
 import { createEnvelope, parseGameAction, parseMessage } from "@/game/protocol/messages"
+import { wsClose, wsSend, wsSendDomainError } from "@/game/protocol/ws"
 import {
 	hasOutgoingTradeOffer,
 	minTradeOfferExpiry,

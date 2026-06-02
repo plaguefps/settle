@@ -1,9 +1,9 @@
-import { removeOffersForPlayer } from "../rules/trade"
-import { clearTurnTimers, withRollTimer } from "../turn-timer"
-import { DEFAULT_VP_TO_WIN, LARGEST_ARMY_MIN, LONGEST_ROAD_MIN } from "../types"
+import type { GameState } from "./game-schemas"
+import { removeOffersForPlayer } from "@/game/rules/trade"
+import { clearTurnTimers, withRollTimer } from "@/game/turn-timer"
+import { DEFAULT_VP_TO_WIN, LARGEST_ARMY_MIN, LONGEST_ROAD_MIN } from "@/game/types"
 import { appendTurnSeparator } from "./game-log"
 import { canCompleteTurn } from "./playing-turn"
-import type { GameState } from "./game-schemas"
 import { computeRoadLength, computeTotalVP, getCurrentPlayer } from "./types"
 
 function playerMeetsVictoryThreshold(state: GameState, userId: string): boolean {

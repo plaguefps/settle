@@ -1,8 +1,13 @@
-import type { BoardSnapshot } from "../state/game-schemas"
+import type { BoardSnapshot } from "@/game/state/game-schemas"
 import { Effect } from "effect"
 import { BoardGenerationError } from "@/errors/game"
-import { HEX_COUNT, HEX_NEIGHBORS, PORT_SLOTS, STANDARD_NUMBER_SEQUENCE } from "../topology/hexes"
-import { STANDARD_TERRAIN_COUNTS, TERRAINS, type Resource, type Terrain } from "../types"
+import {
+	HEX_COUNT,
+	HEX_NEIGHBORS,
+	PORT_SLOTS,
+	STANDARD_NUMBER_SEQUENCE,
+} from "@/game/topology/hexes"
+import { STANDARD_TERRAIN_COUNTS, TERRAINS, type Resource, type Terrain } from "@/game/types"
 
 function buildTerrainPool(): Terrain[] {
 	const pool: Terrain[] = []

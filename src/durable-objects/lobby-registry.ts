@@ -4,9 +4,9 @@ import { DurableObject, type Env } from "cloudflare:workers"
 import { Effect, Option } from "effect"
 import * as S from "effect/Schema"
 import { shouldIncludeRegisteredPublicRoom } from "@/durable-objects/public-room-list"
-import { wsSend, wsSendEnvelope } from "@/effect/ws"
 import { RoomIdSchema } from "@/errors/lobby"
 import { createEnvelope, parseMessage } from "@/game/protocol/messages"
+import { wsSend, wsSendEnvelope } from "@/game/protocol/ws"
 import { RoomSettingsSchema } from "@/game/state/game-schemas"
 
 const RegistryEntrySchema = S.Struct({

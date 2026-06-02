@@ -1,5 +1,5 @@
-import type { GameState } from "../state/game-schemas"
-import { addResources, debitBank, RESOURCES, type Resource, type ResourceHand } from "../types"
+import type { GameState } from "@/game/state/game-schemas"
+import { addResources, debitBank, RESOURCES, type Resource, type ResourceHand } from "@/game/types"
 import { getPlayersOnHex, productionForHex } from "./validators"
 
 /** Hex producer. */

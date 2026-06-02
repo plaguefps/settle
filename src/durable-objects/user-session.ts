@@ -1,13 +1,13 @@
 import { DurableObject, type Env } from "cloudflare:workers"
 import { Effect } from "effect"
 import * as S from "effect/Schema"
-import { wsSendEnvelope } from "@/effect/ws"
 import {
 	type NotifyBody,
 	type PendingReconnectRoom,
 	PendingReconnectRoomSchema,
 	parseMessage,
 } from "@/game/protocol/messages"
+import { wsSendEnvelope } from "@/game/protocol/ws"
 
 const decodePendingReconnectRoom = S.decodeUnknownEffect(PendingReconnectRoomSchema)
 

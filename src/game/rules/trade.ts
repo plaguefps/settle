@@ -1,5 +1,5 @@
-import type { GamePublicState, GameState } from "../state/game-schemas"
-import { RESOURCES, type Resource, type ResourceHand } from "../types"
+import type { GamePublicState, GameState } from "@/game/state/game-schemas"
+import { RESOURCES, type Resource, type ResourceHand } from "@/game/types"
 import {
 	hasAcceptedTrade,
 	type TradeOffer,

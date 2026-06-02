@@ -1,3 +1,4 @@
+import type { GameState } from "@/game/state/game-schemas"
 import { Effect } from "effect"
 import {
 	InsufficientResourcesError,
@@ -17,7 +18,6 @@ import {
 import { hasAcceptedTrade, TradeOfferSchema, type TradeOffer } from "@/game/rules/trade-offer"
 import { appendLog, toResourceRecord } from "@/game/state/game-log"
 import { withPostRollPlayingTurn } from "@/game/state/playing-turn"
-import type { GameState } from "@/game/state/game-schemas"
 import { getCurrentPlayer, getPlayerState } from "@/game/state/types"
 import {
 	addResources,

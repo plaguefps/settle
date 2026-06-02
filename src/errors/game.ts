@@ -68,23 +68,20 @@ export class InsufficientPiecesError extends S.TaggedErrorClass<InsufficientPiec
 	}
 }
 
-/** Road, settlement, or city cannot be placed at the chosen location. */
-export class InvalidPlacementError extends S.TaggedErrorClass<InvalidPlacementError>()(
-	"InvalidPlacementError",
-	{
-		piece: PieceSchema,
-		reason: S.String,
-	},
-) {
-	override get message() {
-		return `Cannot place ${this.piece} here: ${this.reason}.`
-	}
-}
-
 /** Board generation failed validation or constraints. */
 export class BoardGenerationError extends S.TaggedErrorClass<BoardGenerationError>()(
 	"BoardGenerationError",
 	{
 		reason: S.String,
 	},
-) {}
+) {
+	override get message() {
+		return `Board generation failed: ${this.reason}`
+	}
+}
+
+/** Formats a wire domain error for UI display. */
+export function formatAppError(error: { message?: string } | null | undefined): string | null {
+	if (!error) return null
+	return error.message ?? "An error occurred"
+}

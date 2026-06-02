@@ -1,5 +1,5 @@
-import type { GameAction } from "@/game/protocol/messages"
 import type { GameState } from "@/game/state/types"
+import { Effect } from "effect"
 import { buildBotView } from "@/game/bots/bot-view"
 import {
 	enumeratePlayingTurnActions,
@@ -12,34 +12,34 @@ import { canAutoEndTurn } from "@/game/turn-timer"
 export const MIN_PLAYING_ACTION_SCORE_GAIN = 3
 
 /** Score enumerated candidates with a single simulate pass per survivor. */
-export function planPlayingTurnAction(
+function planPlayingTurnAction(
 	state: GameState,
 	botId: string,
 	options?: { minGainToAct?: number },
-): GameAction | null {
+) {
 	const candidates = enumeratePlayingTurnActions(state, botId)
-	if (candidates.length === 0) return null
+	if (candidates.length === 0) return Effect.succeed(null)
 
 	const view = buildBotView(state, botId)
-	if (!view) return null
+	if (!view) return Effect.succeed(null)
 
 	const minGain = options?.minGainToAct ?? 0
 	return chooseHighestScoredAction(state, view, botId, candidates, { minGainToAct: minGain })
 }
 
 /** Plan road building placement. */
-export function planRoadBuildingPlacement(state: GameState, botId: string): GameAction | null {
+export function planRoadBuildingPlacement(state: GameState, botId: string) {
 	const candidates = enumerateRoadBuildingPlacements(state, botId)
-	if (candidates.length === 0) return null
+	if (candidates.length === 0) return Effect.succeed(null)
 
 	const view = buildBotView(state, botId)
-	if (!view) return null
+	if (!view) return Effect.succeed(null)
 
 	return chooseHighestScoredAction(state, view, botId, candidates)
 }
 
 /** Plan current bot playing action. */
-export function planCurrentBotPlayingAction(state: GameState, botId: string): GameAction | null {
+export function planCurrentBotPlayingAction(state: GameState, botId: string) {
 	const minGain = canAutoEndTurn(state) ? MIN_PLAYING_ACTION_SCORE_GAIN : 0
 	return planPlayingTurnAction(state, botId, { minGainToAct: minGain })
 }

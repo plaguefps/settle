@@ -1,17 +1,17 @@
 import { describe, expect, it } from "bun:test"
-import { Cause, Exit, Option } from "effect"
+import { Cause, Effect, Exit, Option } from "effect"
 import * as S from "effect/Schema"
-import { UserId } from "@/errors/lobby"
+import { InvalidActionError } from "@/errors/game"
 import {
 	createEnvelope,
 	decodeGameAction,
 	decodeMessage,
-	RequestId,
+	parseGameAction,
 } from "@/game/protocol/messages"
 
 describe("createEnvelope", () => {
 	it("builds a versioned wire envelope", () => {
-		const id = RequestId.make("req-1")
+		const id = "req-1"
 		expect(createEnvelope("action", "toggle_ready", {}, id)).toEqual({
 			v: 1,
 			type: "action",
@@ -38,7 +38,7 @@ describe("decodeGameAction", () => {
 	})
 
 	it("parses kick_player with target id in lobby", () => {
-		const playerId = UserId.make("p2")
+		const playerId = "p2"
 		const exit = decodeGameAction({ type: "kick_player", playerId })
 		expect(Exit.isSuccess(exit)).toBe(true)
 		if (Exit.isFailure(exit)) return
@@ -54,6 +54,27 @@ describe("decodeGameAction", () => {
 		if (Option.isNone(error)) return
 		expect(S.isSchemaError(error.value)).toBe(true)
 		expect(error.value.message).toContain("Expected number")
+	})
+})
+
+describe("parseGameAction", () => {
+	it("merges envelope name and payload into a validated action", async () => {
+		const action = await Effect.runPromise(parseGameAction("build_road", { edgeId: 12 }, "playing"))
+		expect(action).toEqual({ type: "build_road", edgeId: 12 })
+	})
+
+	it("fails with InvalidActionError for malformed payloads", async () => {
+		const exit = await Effect.runPromiseExit(
+			parseGameAction("build_road", { edgeId: "not-a-number" }, "playing"),
+		)
+		expect(Exit.isFailure(exit)).toBe(true)
+		if (Exit.isSuccess(exit)) return
+		const error = Cause.findErrorOption(exit.cause)
+		expect(Option.isSome(error)).toBe(true)
+		if (Option.isNone(error)) return
+		expect(error.value).toBeInstanceOf(InvalidActionError)
+		expect(error.value.action).toBe("build_road")
+		expect(error.value.phase).toBe("playing")
 	})
 })
 

@@ -1,6 +1,6 @@
 import type { GameAction } from "@/game/protocol/messages"
 import type { GameState, TradeOffer } from "@/game/state/types"
-import { Result } from "better-result"
+import { Effect, Exit } from "effect"
 import { buildBotView, type BotView } from "@/game/bots/bot-view"
 import { evaluatePosition, scoreAfterSimulatedAction } from "@/game/bots/evaluate-position"
 import {
@@ -28,65 +28,73 @@ export function pickTradeResponse(
 	state: GameState,
 	botId: string,
 	offer: TradeOffer,
-): GameAction | null {
-	if (!isEligibleTradeResponder(state, offer, botId)) return null
+): Effect.Effect<GameAction | null> {
+	return Effect.gen(function* () {
+		if (!isEligibleTradeResponder(state, offer, botId)) return null
 
-	const view = buildBotView(state, botId)
-	if (!view) return null
+		const view = buildBotView(state, botId)
+		if (!view) return null
 
-	if (offer.offerAny || offer.requestAny) {
-		return { type: "reject_trade", offerId: offer.id }
-	}
-
-	const give = handFromPartial(offer.request)
-	const receive = handFromPartial(offer.offer)
-
-	for (const r of RESOURCES) {
-		if (give[r] > view.private.hand[r]) {
+		if (offer.offerAny || offer.requestAny) {
 			return { type: "reject_trade", offerId: offer.id }
 		}
-	}
 
-	const exchangeScore = scoreTradeExchange(give, receive, view.private.hand)
-	const acceptAction: GameAction = { type: "accept_trade", offerId: offer.id }
-	const sim = simulateBotAction(state, acceptAction, botId)
+		const give = handFromPartial(offer.request)
+		const receive = handFromPartial(offer.offer)
 
-	if (Result.isOk(sim)) {
-		const baseScore = evaluatePosition(view, state)
-		const after = scoreAfterSimulatedAction(view, sim.value, botId)
-		if (exchangeScore >= 0.5 || after >= baseScore - 1) {
+		for (const r of RESOURCES) {
+			if (give[r] > view.private.hand[r]) {
+				return { type: "reject_trade", offerId: offer.id }
+			}
+		}
+
+		const exchangeScore = scoreTradeExchange(give, receive, view.private.hand)
+		const acceptAction: GameAction = { type: "accept_trade", offerId: offer.id }
+		const exit = yield* simulateBotAction(state, acceptAction, botId)
+
+		if (Exit.isSuccess(exit)) {
+			const next = exit.value
+			const baseScore = evaluatePosition(view, state)
+			const after = scoreAfterSimulatedAction(view, next, botId)
+			if (exchangeScore >= 0.5 || after >= baseScore - 1) {
+				return acceptAction
+			}
+		}
+
+		if (exchangeScore >= 1.2) {
 			return acceptAction
 		}
-	}
 
-	if (exchangeScore >= 1.2) {
-		return acceptAction
-	}
-
-	return { type: "reject_trade", offerId: offer.id }
+		return { type: "reject_trade", offerId: offer.id }
+	})
 }
 
 /** Finalize a trade after acceptors are recorded (open offers and counters). */
-export function pickTradeConfirmation(state: GameState, botId: string): GameAction | null {
-	if (state.phase !== "playing") return null
+export function pickTradeConfirmation(
+	state: GameState,
+	botId: string,
+): Effect.Effect<GameAction | null> {
+	return Effect.gen(function* () {
+		if (state.phase !== "playing") return null
 
-	for (const offer of state.activeTradeOffers) {
-		if (!canConfirmTrade(offer, botId)) continue
+		for (const offer of state.activeTradeOffers) {
+			if (!canConfirmTrade(offer, botId)) continue
 
-		const withPlayerId = tradeOfferFirstAcceptor(offer)
-		if (!withPlayerId) continue
-		const action: GameAction = {
-			type: "confirm_trade",
-			offerId: offer.id,
-			withPlayerId,
+			const withPlayerId = tradeOfferFirstAcceptor(offer)
+			if (!withPlayerId) continue
+			const action: GameAction = {
+				type: "confirm_trade",
+				offerId: offer.id,
+				withPlayerId,
+			}
+			const exit = yield* simulateBotAction(state, action, botId)
+			if (Exit.isSuccess(exit)) {
+				return action
+			}
 		}
-		const sim = simulateBotAction(state, action, botId)
-		if (Result.isOk(sim)) {
-			return action
-		}
-	}
 
-	return null
+		return null
+	})
 }
 
 const MIN_PLAYER_TRADE_EXCHANGE_SCORE = 1

@@ -1,6 +1,5 @@
 import type { GameState } from "@/game/state/types"
 import { describe, expect, it } from "bun:test"
-import { Result } from "better-result"
 import { canBuildSettlement, listBuildableSettlementIntersections } from "@/game/rules/validators"
 import {
 	COASTAL_INTERSECTIONS,
@@ -19,7 +18,7 @@ describe("canBuildSettlement", () => {
 		for (const intersectionId of WATER_TIP_INTERSECTIONS) {
 			expect(INTERSECTION_HEXES[intersectionId]).toHaveLength(1)
 			const result = canBuildSettlement(state, intersectionId, "p1", true)
-			expect(Result.isOk(result)).toBe(true)
+			expect(result).toBe(true)
 		}
 	})
 
@@ -28,7 +27,7 @@ describe("canBuildSettlement", () => {
 		for (const intersectionId of COASTAL_INTERSECTIONS) {
 			expect(INTERSECTION_HEXES[intersectionId]).toHaveLength(2)
 			const result = canBuildSettlement(state, intersectionId, "p1", true)
-			expect(Result.isOk(result)).toBe(true)
+			expect(result).toBe(true)
 		}
 	})
 

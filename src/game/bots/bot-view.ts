@@ -1,5 +1,5 @@
 import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
-import type { GameState } from "@/game/state/types"
+import type { GameState } from "@/game/state/game-schemas"
 import { toPlayerPrivateState, toPublicState } from "@/game/state/types"
 
 /** Bot view. */

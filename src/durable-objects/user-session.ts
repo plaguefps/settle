@@ -1,12 +1,15 @@
-import { Result } from "better-result"
 import { DurableObject, type Env } from "cloudflare:workers"
+import { Effect } from "effect"
+import * as S from "effect/Schema"
+import { wsSendEnvelope } from "@/effect/ws"
 import {
-	createEnvelope,
 	type NotifyBody,
 	type PendingReconnectRoom,
+	PendingReconnectRoomSchema,
 	parseMessage,
-	pendingReconnectRoomSchema,
 } from "@/game/protocol/messages"
+
+const decodePendingReconnectRoom = S.decodeUnknownEffect(PendingReconnectRoomSchema)
 
 type SessionAttachment = {
 	userId: string
@@ -17,82 +20,90 @@ type SessionAttachment = {
 export class UserSessionDO extends DurableObject<Env> {
 	private readonly pendingReconnectStorageKey = "pendingReconnectRoom:v1"
 
-	async notify(body: NotifyBody): Promise<void> {
-		switch (body.type) {
-			case "room_disconnected":
-				await this.setPendingReconnectRoom(body.payload)
-				break
-			case "room_reconnected":
-			case "room_kicked":
-				await this.clearPendingReconnectRoom(body.payload.roomId)
-				break
-		}
+	async notify(body: NotifyBody) {
+		return Effect.gen({ self: this }, function* () {
+			switch (body.type) {
+				case "room_disconnected":
+					this.setPendingReconnectRoom(body.payload)
+					break
+				case "room_reconnected":
+				case "room_kicked":
+					yield* this.clearPendingReconnectRoom(body.payload.roomId)
+					break
+			}
 
-		this.broadcastEvent(body.type, body.payload)
+			this.broadcastEvent(body.type, body.payload)
+		}).pipe(Effect.runPromise)
 	}
 
-	async fetch(request: Request): Promise<Response> {
-		if (request.headers.get("Upgrade") !== "websocket") {
-			return new Response("Expected WebSocket", { status: 426 })
-		}
+	override async fetch(request: Request): Promise<Response> {
+		return Effect.gen({ self: this }, function* () {
+			if (request.headers.get("Upgrade") !== "websocket") {
+				return new Response("Expected WebSocket", { status: 426 })
+			}
 
-		const url = new URL(request.url)
-		const userId = url.searchParams.get("userId") ?? ""
-		const displayName = url.searchParams.get("displayName") ?? "Player"
+			const url = new URL(request.url)
+			const userId = url.searchParams.get("userId") ?? ""
+			const displayName = url.searchParams.get("displayName") ?? "Player"
 
-		const pair = new WebSocketPair()
-		const client = pair[0]!
-		const server = pair[1]!
-		this.ctx.acceptWebSocket(server)
-		server.serializeAttachment({ userId, displayName } satisfies SessionAttachment)
+			const pair = new WebSocketPair()
+			const client = pair[0]!
+			const server = pair[1]!
+			this.ctx.acceptWebSocket(server)
+			server.serializeAttachment({ userId, displayName } satisfies SessionAttachment)
 
-		await this.ctx.storage.put("online", true)
-		Result.try(() => server.send(JSON.stringify(createEnvelope("event", "connected", { userId }))))
+			void this.ctx.storage.put("online", true)
+			yield* wsSendEnvelope(server, "event", "connected", { userId })
 
-		const pendingRoom = await this.getPendingReconnectRoom()
-		if (pendingRoom) {
-			Result.try(() =>
-				server.send(JSON.stringify(createEnvelope("event", "pending_room", pendingRoom))),
-			)
-		}
+			const pendingRoom = yield* this.getPendingReconnectRoom()
+			if (pendingRoom) {
+				yield* wsSendEnvelope(server, "event", "pending_room", pendingRoom)
+			}
 
-		return new Response(null, { status: 101, webSocket: client })
+			return new Response(null, { status: 101, webSocket: client })
+		}).pipe(Effect.runPromise)
 	}
 
-	async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-		const text = typeof message === "string" ? message : new TextDecoder().decode(message)
-		const envelope = parseMessage(text)
-		if (!envelope) return
+	override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+		return Effect.gen({ self: this }, function* () {
+			const text = typeof message === "string" ? message : new TextDecoder().decode(message)
+			const envelope = parseMessage(text)
+			if (!envelope) return
 
-		if (envelope.name === "heartbeat") {
-			Result.try(() => ws.send(JSON.stringify(createEnvelope("event", "pong", {}))))
-		}
+			if (envelope.name === "heartbeat") {
+				yield* wsSendEnvelope(ws, "event", "pong", {})
+			}
+		}).pipe(Effect.runPromise)
 	}
 
-	async webSocketClose(_ws: WebSocket): Promise<void> {
-		await this.ctx.storage.put("online", false)
+	override async webSocketClose(_ws: WebSocket): Promise<void> {
+		void this.ctx.storage.put("online", false)
 	}
 
 	private broadcastEvent(type: string, payload: unknown) {
 		for (const ws of this.ctx.getWebSockets()) {
-			Result.try(() => ws.send(JSON.stringify(createEnvelope("event", type, payload))))
+			Effect.runSync(wsSendEnvelope(ws, "event", type, payload))
 		}
 	}
 
-	private async getPendingReconnectRoom(): Promise<PendingReconnectRoom | null> {
-		const raw = await this.ctx.storage.get<unknown>(this.pendingReconnectStorageKey)
-		const parsed = pendingReconnectRoomSchema.safeParse(raw)
-		return parsed.success ? parsed.data : null
+	private getPendingReconnectRoom() {
+		return Effect.gen({ self: this }, function* () {
+			return yield* Effect.promise(() =>
+				this.ctx.storage.get(this.pendingReconnectStorageKey),
+			).pipe(Effect.flatMap(decodePendingReconnectRoom), Effect.option)
+		})
 	}
 
-	private async setPendingReconnectRoom(room: PendingReconnectRoom) {
-		await this.ctx.storage.put(this.pendingReconnectStorageKey, room)
+	private setPendingReconnectRoom(room: PendingReconnectRoom) {
+		void this.ctx.storage.put(this.pendingReconnectStorageKey, room)
 	}
 
-	private async clearPendingReconnectRoom(roomId: string) {
-		const pending = await this.getPendingReconnectRoom()
-		if (pending?.roomId === roomId) {
-			await this.ctx.storage.delete(this.pendingReconnectStorageKey)
-		}
+	private clearPendingReconnectRoom(roomId: string) {
+		return Effect.gen({ self: this }, function* () {
+			const pending = yield* this.getPendingReconnectRoom()
+			if (pending.valueOrUndefined?.roomId === roomId) {
+				void this.ctx.storage.delete(this.pendingReconnectStorageKey)
+			}
+		})
 	}
 }

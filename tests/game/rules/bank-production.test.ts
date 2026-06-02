@@ -1,14 +1,14 @@
 import { describe, expect, it } from "bun:test"
-import { Result } from "better-result"
 import { generateBoard } from "@/game/board/generate"
-import { roomSettingsSchema } from "@/game/protocol/messages"
 import {
 	applyDiceProduction,
 	distributeHexProduction,
 	sortProducersByPriority,
 } from "@/game/rules/bank-production"
+import { defaultRoomSettings } from "@/game/state/room-settings"
 import { createInitialGameStateForTest } from "@/game/state/types"
 import { initPlayerStates } from "@/game/state/types"
+import { runResult } from "../../helpers/effect"
 
 describe("distributeHexProduction", () => {
 	const priority = ["p1", "p2", "p3"]
@@ -70,8 +70,8 @@ describe("sortProducersByPriority", () => {
 
 describe("applyDiceProduction", () => {
 	it("reports hexes blocked by the robber", () => {
-		const board = generateBoard(42)
-		if (!Result.isOk(board)) throw board.error
+		const board = runResult(generateBoard(42))
+		if (!board.ok) throw board.error
 
 		let targetHexId = -1
 		let targetTotal: number | null = null
@@ -84,13 +84,7 @@ describe("applyDiceProduction", () => {
 		}
 		expect(targetHexId).toBeGreaterThanOrEqual(0)
 
-		const base = createInitialGameStateForTest(
-			"room1",
-			"Test",
-			"p1",
-			"P1",
-			roomSettingsSchema.parse({}),
-		)
+		const base = createInitialGameStateForTest("room1", "Test", "p1", "P1", defaultRoomSettings())
 		const state = {
 			...base,
 			phase: "playing" as const,

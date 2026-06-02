@@ -1,11 +1,11 @@
 import type { GameState } from "@/game/state/types"
 import { describe, expect, it } from "bun:test"
-import { Result } from "better-result"
 import { generateBoard } from "@/game/board/generate"
 import { assertBotViewIntegrity, buildBotView } from "@/game/bots/bot-view"
 import { createInitialGameStateForTest } from "@/game/state/types"
 import { initPlayerStates } from "@/game/state/types"
 import { DEV_CARD_DECK } from "@/game/types"
+import { runResult } from "../../helpers/effect"
 
 function stateWithSecrets(): GameState {
 	let state = createInitialGameStateForTest("room-1", "Test", "human-1", "Human", {
@@ -55,8 +55,8 @@ function stateWithSecrets(): GameState {
 			}
 		}),
 	}
-	const board = generateBoard(42)
-	if (Result.isOk(board)) {
+	const board = runResult(generateBoard(42))
+	if (board.ok) {
 		state = { ...state, board: board.value }
 	}
 	state = {

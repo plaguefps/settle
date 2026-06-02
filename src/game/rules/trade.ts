@@ -32,7 +32,13 @@ export function sumHand(hand: Partial<ResourceHand>): number {
 
 /** Returns player port access. */
 export function getPlayerPortAccess(
-	state: Pick<GameState, "board" | "buildings">,
+	state: {
+		readonly board: GameState["board"]
+		readonly buildings: ReadonlyArray<{
+			readonly intersectionId: number
+			readonly playerId: string
+		}>
+	},
 	playerId: string,
 ): PortAccess {
 	const special2 = new Set<Resource>()
@@ -110,7 +116,7 @@ export function validateBankTrade(
 
 /** Players who may respond to an offer (everyone except initiator). */
 export function tradeOfferRespondents(
-	state: { playerStates: { userId: string }[] },
+	state: { readonly playerStates: ReadonlyArray<{ readonly userId: string }> },
 	offerFromId: string,
 ): string[] {
 	return state.playerStates.map(p => p.userId).filter(id => id !== offerFromId)

@@ -1,5 +1,4 @@
 import type { PlayerState } from "./types"
-import { insufficientPiecesError } from "@/errors/game"
 import { pieceProductionKey, type Piece } from "../types"
 
 /** True when piece. */
@@ -19,11 +18,6 @@ export function consumePiece(ps: PlayerState, piece: Piece): PlayerState {
 /** Piece stock. */
 export function pieceStock(ps: PlayerState, piece: Piece): number {
 	return ps.productionStock[pieceProductionKey(piece)]
-}
-
-/** Insufficient pieces for player. */
-export function insufficientPiecesForPlayer(piece: Piece, ps: PlayerState) {
-	return insufficientPiecesError(piece, pieceStock(ps, piece))
 }
 
 /** Return settlement piece. */

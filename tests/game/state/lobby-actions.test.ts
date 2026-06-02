@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test"
-import { Result } from "better-result"
-import { roomSettingsSchema } from "@/game/protocol/messages"
 import { handleKick, handleUpdateSettings, isLobbyBanned } from "@/game/state/lobby-actions"
+import { defaultRoomSettings } from "@/game/state/room-settings"
 import { createInitialGameStateForTest } from "@/game/state/types"
 import { MIN_TURN_TIMER_SECONDS } from "@/game/types"
+import { runResult } from "../../helpers/effect"
 
 function lobbyWithGuest() {
 	const base = createInitialGameStateForTest(
@@ -11,7 +11,7 @@ function lobbyWithGuest() {
 		"Test Room",
 		"host",
 		"Host",
-		roomSettingsSchema.parse({}),
+		defaultRoomSettings(),
 	)
 	return {
 		...base,
@@ -30,7 +30,7 @@ describe("isLobbyBanned", () => {
 			"Test",
 			"host",
 			"Host",
-			roomSettingsSchema.parse({}),
+			defaultRoomSettings(),
 		)
 		expect(isLobbyBanned(state, "stranger")).toBe(false)
 	})
@@ -48,13 +48,15 @@ describe("handleUpdateSettings", () => {
 			"Test",
 			"host",
 			"Host",
-			roomSettingsSchema.parse({}),
+			defaultRoomSettings(),
 		)
-		const result = handleUpdateSettings(state, "host", {
-			turnTimerSeconds: MIN_TURN_TIMER_SECONDS - 1,
-		})
-		expect(Result.isError(result)).toBe(true)
-		if (!Result.isError(result)) throw new Error("expected error")
+		const result = runResult(
+			handleUpdateSettings(state, "host", {
+				turnTimerSeconds: MIN_TURN_TIMER_SECONDS - 1,
+			}),
+		)
+		expect(!result.ok).toBe(true)
+		if (result.ok) throw new Error("expected error")
 		expect(result.error._tag).toBe("InvalidSettingsError")
 	})
 
@@ -64,11 +66,11 @@ describe("handleUpdateSettings", () => {
 			"Test",
 			"host",
 			"Host",
-			roomSettingsSchema.parse({}),
+			defaultRoomSettings(),
 		)
-		const result = handleUpdateSettings(state, "host", { turnTimerSeconds: 90 })
-		expect(Result.isOk(result)).toBe(true)
-		if (!Result.isOk(result)) throw new Error("expected ok")
+		const result = runResult(handleUpdateSettings(state, "host", { turnTimerSeconds: 90 }))
+		expect(result.ok).toBe(true)
+		if (!result.ok) throw new Error("expected ok")
 		expect(result.value.settings.turnTimerSeconds).toBe(90)
 	})
 })
@@ -77,16 +79,16 @@ describe("handleKick", () => {
 	it("rejects kicks after the game has left lobby", () => {
 		const lobby = lobbyWithGuest()
 		const started = { ...lobby, phase: "setup" as const }
-		const result = handleKick(started, "host", "p2")
-		expect(Result.isError(result)).toBe(true)
-		if (!Result.isError(result)) throw new Error("expected error")
+		const result = runResult(handleKick(started, "host", "p2"))
+		expect(!result.ok).toBe(true)
+		if (result.ok) throw new Error("expected error")
 		expect(result.error._tag).toBe("InvalidActionError")
 	})
 
 	it("removes disconnected guests and records a single ban entry", () => {
-		const result = handleKick(lobbyWithGuest(), "host", "p2")
-		expect(Result.isOk(result)).toBe(true)
-		if (!Result.isOk(result)) throw new Error("expected ok")
+		const result = runResult(handleKick(lobbyWithGuest(), "host", "p2"))
+		expect(result.ok).toBe(true)
+		if (!result.ok) throw new Error("expected ok")
 		expect(result.value.players.map(p => p.userId)).toEqual(["host"])
 		expect(result.value.disconnectedUserIds).toEqual([])
 		expect(result.value.bannedUserIds).toEqual(["p2"])
@@ -94,9 +96,9 @@ describe("handleKick", () => {
 
 	it("does not duplicate bannedUserIds when the target is already banned", () => {
 		const alreadyBanned = { ...lobbyWithGuest(), bannedUserIds: ["p2"] }
-		const result = handleKick(alreadyBanned, "host", "p2")
-		expect(Result.isOk(result)).toBe(true)
-		if (!Result.isOk(result)) throw new Error("expected ok")
+		const result = runResult(handleKick(alreadyBanned, "host", "p2"))
+		expect(result.ok).toBe(true)
+		if (!result.ok) throw new Error("expected ok")
 		expect(result.value.bannedUserIds).toEqual(["p2"])
 	})
 })

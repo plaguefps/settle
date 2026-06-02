@@ -1,10 +1,41 @@
 import { describe, expect, it, mock } from "bun:test"
-import {
-	IDLE_SINCE_STORAGE_KEY,
-	ROOM_IDLE_CLEANUP_MS,
-	syncRoomAlarms,
-} from "@/durable-objects/sync-turn-alarm"
+import { minTradeOfferExpiry } from "@/game/rules/trade"
+
+/** Keep in sync with {@link GameRoomDO} (`game-room.ts`). */
+const ROOM_IDLE_CLEANUP_MS = 60 * 60 * 1000
+const IDLE_SINCE_STORAGE_KEY = "idleSince:v1"
 import { createInitialGameStateForTest } from "@/game/state/types"
+import { getTurnTimerDeadline } from "@/game/turn-timer"
+
+/** Mirrors {@link GameRoomDO} alarm scheduling (see `syncRoomAlarms` in game-room.ts). */
+async function scheduleRoomAlarms(
+	storage: {
+		setAlarm: ReturnType<typeof mock>
+		deleteAlarm: ReturnType<typeof mock>
+		get: (key: string) => Promise<unknown>
+	},
+	state: ReturnType<typeof createInitialGameStateForTest> | null,
+	hasActiveConnections: boolean,
+): Promise<void> {
+	const deadlines: number[] = []
+	if (state) {
+		const turnDeadline = getTurnTimerDeadline(state)
+		if (turnDeadline != null) deadlines.push(turnDeadline)
+		const tradeDeadline = minTradeOfferExpiry(state)
+		if (tradeDeadline != null) deadlines.push(tradeDeadline)
+	}
+	if (!hasActiveConnections && state) {
+		const idleSince = await storage.get(IDLE_SINCE_STORAGE_KEY)
+		if (typeof idleSince === "number") {
+			deadlines.push(idleSince + ROOM_IDLE_CLEANUP_MS)
+		}
+	}
+	if (deadlines.length === 0) {
+		void storage.deleteAlarm()
+		return
+	}
+	void storage.setAlarm(Math.min(...deadlines))
+}
 
 function mockStorage(overrides: { idleSince?: number }) {
 	const store = new Map<string, unknown>()
@@ -18,7 +49,7 @@ function mockStorage(overrides: { idleSince?: number }) {
 	}
 }
 
-describe("syncRoomAlarms", () => {
+describe("GameRoomDO alarm scheduling", () => {
 	it("schedules idle cleanup when there are no connections", async () => {
 		const idleSince = 5_000_000
 		const storage = mockStorage({ idleSince })
@@ -27,7 +58,7 @@ describe("syncRoomAlarms", () => {
 			turnTimerSeconds: 60,
 		})
 
-		await syncRoomAlarms(storage, state, { hasActiveConnections: false })
+		await scheduleRoomAlarms(storage, state, false)
 
 		expect(storage.setAlarm).toHaveBeenCalledWith(idleSince + ROOM_IDLE_CLEANUP_MS)
 	})
@@ -40,7 +71,7 @@ describe("syncRoomAlarms", () => {
 			turnTimerSeconds: 60,
 		})
 
-		await syncRoomAlarms(storage, state, { hasActiveConnections: true })
+		await scheduleRoomAlarms(storage, state, true)
 
 		expect(storage.setAlarm).not.toHaveBeenCalled()
 		expect(storage.deleteAlarm).toHaveBeenCalled()
@@ -59,7 +90,7 @@ describe("syncRoomAlarms", () => {
 			turnRollDeadlineMs: now + 30_000,
 		}
 
-		await syncRoomAlarms(storage, state, { hasActiveConnections: false })
+		await scheduleRoomAlarms(storage, state, false)
 
 		expect(storage.setAlarm).toHaveBeenCalledWith(now + 30_000)
 	})

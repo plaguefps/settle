@@ -1,105 +1,17 @@
-import type { GameLogEntry } from "../protocol/messages"
-import type { BoardSnapshot, GamePublicState, RoomSettings } from "../protocol/messages"
-import type { TradeOffer } from "../rules/trade-offer"
-import type { BuildingKind, DevCardType, GamePhase, ProductionStock, ResourceHand } from "../types"
 import type { InvalidSettingsError } from "@/errors/lobby"
-import { Result } from "better-result"
-import { initialBankStock } from "../rules/trade"
-import { EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "../topology/hexes"
-import { emptyHand, initialProductionStock } from "../types"
-import { redactActionLogForViewer } from "./game-log"
-import { parseRoomSettings } from "./room-settings"
-
-/** One development card in a player's hand. */
-export type DevCard = {
-	id: string
-	type: DevCardType
-	playable: boolean
-	playedThisTurn?: boolean
-}
-
-/** Per-player hidden and scoring state for one seat. */
-export type PlayerState = {
-	userId: string
-	displayName: string
-	color: string
-	hand: ResourceHand
-	devCards: DevCard[]
-	knightsPlayed: number
-	freeRoads: number
-	victoryPointCards: number
-	/** Remaining physical pieces this player can place. */
-	productionStock: ProductionStock
-}
-
-/** Road segment on a board edge. */
-export type Road = { edgeId: number; playerId: string }
-/** Settlement or city on an intersection. */
-export type Building = {
-	intersectionId: number
-	playerId: string
-	kind: BuildingKind
-}
-
-export type { TradeOffer } from "../rules/trade-offer"
-
-/** Authoritative in-memory match state for a game room Durable Object. */
-export type GameState = {
-	phase: GamePhase
-	roomId: string
-	name: string
-	hostId: string
-	isPublic: boolean
-	settings: RoomSettings
-	players: {
-		userId: string
-		displayName: string
-		isHost: boolean
-		ready: boolean
-		color: string
-		isBot?: boolean
-	}[]
-	playerStates: PlayerState[]
-	board: BoardSnapshot | null
-	roads: Road[]
-	buildings: Building[]
-	currentPlayerIndex: number
-	setupRound: 1 | 2 | null
-	setupStep: number
-	/** Player indices in randomized round-1 order; round 2 uses the reverse. */
-	setupTurnOrder: number[]
-	/** Intersection awaiting a setup road after settlement placement. */
-	setupPendingIntersection: number | null
-	lastDice: [number, number] | null
-	hasRolled: boolean
-	hasBuiltThisTurn: boolean
-	devCardPlayedThisTurn: boolean
-	longestRoadPlayerId: string | null
-	largestArmyPlayerId: string | null
-	winnerId: string | null
-	pendingDiscard: string[]
-	/** True after a 7 is rolled until the active player moves the robber. */
-	pendingRobberMove: boolean
-	/** After Road Building: free roads left to place this turn. */
-	roadBuildingPending: { userId: string; buildsRemaining: number } | null
-	activeTradeOffers: TradeOffer[]
-	bankStock: ResourceHand
-	devDeck: DevCardType[]
-	seed: number
-	actionLog: GameLogEntry[]
-	/** Players in the room whose WebSocket is not connected (seat retained). */
-	disconnectedUserIds: string[]
-	/** Lobby kicks: blocked from rejoining via join RPC until the room is recreated. */
-	bannedUserIds: string[]
-	/** Unix ms when the active player must roll; cleared after roll. */
-	turnRollDeadlineMs: number | null
-	/** Unix ms when the active turn auto-ends; set when dice are rolled. */
-	turnActionDeadlineMs: number | null
-	/** Unix ms for all players to discard after a 7; action timer is frozen meanwhile. */
-	turnDiscardDeadlineMs: number | null
-	/** Action-phase time left (ms) saved while the discard timer runs. */
-	turnActionFrozenRemainingMs: number | null
-}
+import type {
+	GamePublicState,
+	GameState,
+	PlayerState,
+	RoomSettings,
+} from "@/game/state/game-schemas"
+import type { ResourceHand } from "@/game/types"
+import { Effect } from "effect"
+import { initialBankStock } from "@/game/rules/trade"
+import { redactActionLogForViewer } from "@/game/state/game-log"
+import { parseRoomSettings } from "@/game/state/room-settings"
+import { EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "@/game/topology/hexes"
+import { emptyHand, initialProductionStock } from "@/game/types"
 
 /** Which turn timer is currently driving auto-actions. */
 export type TurnTimerKind = "roll" | "action" | "discard"
@@ -114,56 +26,56 @@ export function createInitialGameState(
 	hostId: string,
 	hostName: string,
 	settings: Partial<RoomSettings> | RoomSettings = {},
-): Result<GameState, InvalidSettingsError> {
-	const parsedSettings = parseRoomSettings(settings)
-	if (Result.isError(parsedSettings)) return Result.err(parsedSettings.error)
-	return Result.ok({
-		phase: "lobby",
-		roomId,
-		name,
-		hostId,
-		isPublic: false,
-		settings: parsedSettings.value,
-		players: [
-			{
-				userId: hostId,
-				displayName: hostName,
-				isHost: true,
-				ready: false,
-				color: PLAYER_COLORS[0]!,
-			},
-		],
-		playerStates: [],
-		board: null,
-		roads: [],
-		buildings: [],
-		currentPlayerIndex: 0,
-		setupRound: null,
-		setupStep: 0,
-		setupTurnOrder: [],
-		setupPendingIntersection: null,
-		lastDice: null,
-		hasRolled: false,
-		hasBuiltThisTurn: false,
-		devCardPlayedThisTurn: false,
-		longestRoadPlayerId: null,
-		largestArmyPlayerId: null,
-		winnerId: null,
-		pendingDiscard: [],
-		pendingRobberMove: false,
-		roadBuildingPending: null,
-		activeTradeOffers: [],
-		bankStock: initialBankStock(),
-		devDeck: [],
-		seed: Date.now(),
-		actionLog: [],
-		disconnectedUserIds: [],
-		bannedUserIds: [],
-		turnRollDeadlineMs: null,
-		turnActionDeadlineMs: null,
-		turnDiscardDeadlineMs: null,
-		turnActionFrozenRemainingMs: null,
-	})
+): Effect.Effect<GameState, InvalidSettingsError> {
+	return parseRoomSettings(settings).pipe(
+		Effect.map(parsedSettings => ({
+			phase: "lobby" as const,
+			roomId,
+			name,
+			hostId,
+			isPublic: false,
+			settings: parsedSettings,
+			players: [
+				{
+					userId: hostId,
+					displayName: hostName,
+					isHost: true,
+					ready: false,
+					color: PLAYER_COLORS[0]!,
+				},
+			],
+			playerStates: [],
+			board: null,
+			roads: [],
+			buildings: [],
+			currentPlayerIndex: 0,
+			setupRound: null,
+			setupStep: 0,
+			setupTurnOrder: [],
+			setupPendingIntersection: null,
+			lastDice: null,
+			hasRolled: false,
+			hasBuiltThisTurn: false,
+			devCardPlayedThisTurn: false,
+			longestRoadPlayerId: null,
+			largestArmyPlayerId: null,
+			winnerId: null,
+			pendingDiscard: [],
+			pendingRobberMove: false,
+			roadBuildingPending: null,
+			activeTradeOffers: [],
+			bankStock: initialBankStock(),
+			devDeck: [],
+			seed: Date.now(),
+			actionLog: [],
+			disconnectedUserIds: [],
+			bannedUserIds: [],
+			turnRollDeadlineMs: null,
+			turnActionDeadlineMs: null,
+			turnDiscardDeadlineMs: null,
+			turnActionFrozenRemainingMs: null,
+		})),
+	)
 }
 
 /** Unwraps {@link createInitialGameState} for tests and fixtures with known-valid settings. */
@@ -174,11 +86,7 @@ export function createInitialGameStateForTest(
 	hostName: string,
 	settings: Partial<RoomSettings> | RoomSettings = {},
 ): GameState {
-	const result = createInitialGameState(roomId, name, hostId, hostName, settings)
-	if (Result.isError(result)) {
-		throw new Error(`Invalid room settings: ${result.error.message}`)
-	}
-	return result.value
+	return Effect.runSync(createInitialGameState(roomId, name, hostId, hostName, settings))
 }
 
 /** Builds {@link PlayerState} rows from lobby `players` when a match starts. */
@@ -266,7 +174,7 @@ export function toPublicState(state: GameState, viewerUserId?: string | null): G
 						? state.turnActionDeadlineMs
 						: state.turnRollDeadlineMs
 				: null,
-	}
+	} satisfies GamePublicState
 }
 
 /** Hand, dev cards, and supply visible only to `userId`. */

@@ -20,7 +20,7 @@ export function toResourceRecord(
 export function appendLog(state: GameState, entry: GameLogEntry): GameState {
 	return {
 		...state,
-		actionLog: [...state.actionLog, entry],
+		actionLog: [...state.actionLog, entry as GameState["actionLog"][number]],
 	}
 }
 

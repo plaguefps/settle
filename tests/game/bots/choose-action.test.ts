@@ -1,28 +1,28 @@
 import { describe, expect, it } from "bun:test"
-import { Result } from "better-result"
 import { pickNextBotAction } from "@/game/bots/choose-action"
-import { roomSettingsSchema } from "@/game/protocol/messages"
 import { applyAction } from "@/game/state/apply-action"
+import { defaultRoomSettings } from "@/game/state/room-settings"
 import { createInitialGameStateForTest, type GameState } from "@/game/state/types"
 import { emptyHand } from "@/game/types"
+import { runResult } from "../../helpers/effect"
 
-const settings = roomSettingsSchema.parse({})
+const settings = defaultRoomSettings()
 
 describe("pickNextBotAction", () => {
 	it("returns setup settlement for bot on setup turn", () => {
 		let state = createInitialGameStateForTest("r1", "Room", "host", "Host", settings)
-		const withBot = applyAction(state, { type: "add_bot" }, "host")
-		expect(Result.isOk(withBot)).toBe(true)
-		if (Result.isError(withBot)) return
+		const withBot = runResult(applyAction(state, { type: "add_bot" }, "host"))
+		expect(withBot.ok).toBe(true)
+		if (!withBot.ok) return
 		state = withBot.value
 
 		state = {
 			...state,
 			players: state.players.map(p => (p.userId === "host" ? { ...p, ready: true } : p)),
 		}
-		const started = applyAction(state, { type: "start_game" }, "host")
-		expect(Result.isOk(started)).toBe(true)
-		if (Result.isError(started)) return
+		const started = runResult(applyAction(state, { type: "start_game" }, "host"))
+		expect(started.ok).toBe(true)
+		if (!started.ok) return
 		state = started.value
 
 		const bot = state.players.find(p => p.isBot)

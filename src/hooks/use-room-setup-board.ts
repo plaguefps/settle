@@ -21,7 +21,7 @@ export function useRoomSetupBoard({ publicState, userId, sendAction }: UseRoomSe
 	const buildableSettlementIntersections = useMemo(() => {
 		if (!publicState || !isMySetupTurn || setupPendingIntersection !== null) return []
 		return listBuildableSettlementIntersections(
-			{ roads: publicState.roads, buildings: publicState.buildings },
+			{ roads: [...publicState.roads], buildings: [...publicState.buildings] },
 			userId,
 			true,
 		)

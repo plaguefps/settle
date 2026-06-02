@@ -1,4 +1,5 @@
-import type { AppError } from "@/errors"
+import type { WireDomainError } from "@/errors/wire"
+import { asWireDomainError } from "@/errors/wire"
 import type { GamePublicState, PlayerPrivateState } from "@/game/protocol/messages"
 import type { GameAction } from "@/game/protocol/messages"
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -19,7 +20,7 @@ export function useRoomSocket(
 	const [publicState, setPublicState] = useState<GamePublicState | null>(null)
 	const [privateState, setPrivateState] = useState<PlayerPrivateState | null>(null)
 	const [connected, setConnected] = useState(false)
-	const [lastError, setLastError] = useState<AppError | null>(null)
+	const [lastError, setLastError] = useState<WireDomainError | null>(null)
 	const wsRef = useRef<WebSocket | null>(null)
 	const reconnectTokenRef = useRef(crypto.randomUUID())
 	const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -32,7 +33,7 @@ export function useRoomSocket(
 			setPrivateState(msg.payload as PlayerPrivateState)
 		}
 		if (msg.type === "error") {
-			setLastError(msg.payload as AppError)
+			setLastError(asWireDomainError(msg.payload))
 		}
 	}, [])
 

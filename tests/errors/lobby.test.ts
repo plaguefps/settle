@@ -1,18 +1,16 @@
 import { describe, expect, it } from "bun:test"
 import {
 	InvalidSettingsError,
-	RoomId,
 	RoomNotFoundError,
 	RoomNotJoinableError,
 	StartGameError,
-	UserId,
 } from "@/errors/lobby"
 
 describe("RoomNotJoinableError", () => {
 	it("reports when the game has already started", () => {
 		const error = new RoomNotJoinableError({
-			roomId: RoomId.make("room-42"),
-			playerId: UserId.make("user-1"),
+			roomId: "room-42",
+			playerId: "user-1",
 			roomName: "Catan Night",
 			phase: "playing",
 		})
@@ -23,9 +21,9 @@ describe("RoomNotJoinableError", () => {
 	})
 
 	it("reports when the player has been banned", () => {
-		const playerId = UserId.make("user-1")
+		const playerId = "user-1"
 		const error = new RoomNotJoinableError({
-			roomId: RoomId.make("room-42"),
+			roomId: "room-42",
 			playerId,
 			roomName: "Catan Night",
 			phase: "lobby",
@@ -37,8 +35,8 @@ describe("RoomNotJoinableError", () => {
 
 	it("reports when the room is full", () => {
 		const error = new RoomNotJoinableError({
-			roomId: RoomId.make("room-42"),
-			playerId: UserId.make("user-1"),
+			roomId: "room-42",
+			playerId: "user-1",
 			roomName: "Catan Night",
 			phase: "lobby",
 			currentPlayers: 4,
@@ -87,7 +85,7 @@ describe("InvalidSettingsError", () => {
 
 		expect(error._tag).toBe("InvalidSettingsError")
 		expect(error.field).toBe("maxPlayers")
-		expect(error.message).toBe("")
+		expect(error.message).toBe("Invalid setting: maxPlayers")
 	})
 })
 

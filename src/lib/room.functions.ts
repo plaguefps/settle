@@ -1,12 +1,12 @@
 import { notFound, redirect } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
 import * as S from "effect/Schema"
-import { RoomId } from "@/errors/lobby"
+import { RoomIdSchema } from "@/errors/lobby"
 import { authMiddleware } from "@/lib/auth-middleware"
 import { createRoomAction, joinRoomAction } from "@/lib/room-actions"
 
 const JoinRoomSchema = S.Struct({
-	roomId: RoomId,
+	roomId: RoomIdSchema,
 	redirect: S.Boolean.pipe(S.optionalKey),
 })
 
@@ -20,18 +20,22 @@ export const joinRoomFn = createServerFn({ method: "POST" })
 	.middleware([authMiddleware])
 	.inputValidator(S.toStandardSchemaV1(JoinRoomSchema))
 	.handler(async ({ context, data }): Promise<string | undefined> => {
-		const result = await joinRoomAction(context.session, data.roomId)
-		if (Result.isError(result)) {
-			switch (result.error._tag) {
-				case "ResultDeserializationError":
-					throw new Error("joinRoom received an undeserializible value.", { cause: result.error })
-				case "RoomNotFoundError":
-					throw notFound()
-				case "RoomFullError":
-				case "RoomNotJoinableError":
-				case "PlayerBannedFromRoomError":
-					return result.error.message
+		try {
+			await joinRoomAction(context.session, data.roomId)
+		} catch (error) {
+			if (typeof error === "object" && error !== null && "_tag" in error) {
+				switch (error._tag) {
+					case "RoomNotFoundError":
+						throw notFound()
+					case "RoomFullError":
+					case "RoomNotJoinableError":
+					case "PlayerBannedFromRoomError":
+						return "message" in error && typeof error.message === "string"
+							? error.message
+							: "Could not join room"
+				}
 			}
+			throw error
 		}
 
 		if (data.redirect !== false) {

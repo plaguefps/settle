@@ -1,7 +1,6 @@
 import type { RoomSettings } from "@/game/protocol/messages"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
-import { clampRoomSettingsPatch } from "@/game/state/room-settings"
 import {
 	MAX_TURN_TIMER_SECONDS,
 	MAX_VP_TO_WIN,
@@ -17,11 +16,6 @@ type RoomSettingsPanelProps = {
 
 /** Host-editable match options shown in the pre-game lobby. */
 export function RoomSettingsPanel({ settings, isHost, onUpdate }: RoomSettingsPanelProps) {
-	const applyPatch = (patch: Partial<RoomSettings>) => {
-		const clamped = clampRoomSettingsPatch(settings, patch)
-		if (Object.keys(clamped).length > 0) onUpdate(clamped)
-	}
-
 	return (
 		<Card className="bg-card">
 			<CardHeader className="py-3">
@@ -39,7 +33,10 @@ export function RoomSettingsPanel({ settings, isHost, onUpdate }: RoomSettingsPa
 							min={MIN_VP_TO_WIN}
 							max={MAX_VP_TO_WIN}
 							value={settings.victoryPoints}
-							onChange={e => applyPatch({ victoryPoints: Number.parseInt(e.target.value, 10) })}
+							onChange={e => {
+								const victoryPoints = Number.parseInt(e.target.value, 10)
+								if (Number.isFinite(victoryPoints)) onUpdate({ victoryPoints })
+							}}
 							className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
 						/>
 					) : (
@@ -58,7 +55,10 @@ export function RoomSettingsPanel({ settings, isHost, onUpdate }: RoomSettingsPa
 							max={MAX_TURN_TIMER_SECONDS}
 							step={15}
 							value={settings.turnTimerSeconds}
-							onChange={e => applyPatch({ turnTimerSeconds: Number.parseInt(e.target.value, 10) })}
+							onChange={e => {
+								const turnTimerSeconds = Number.parseInt(e.target.value, 10)
+								if (Number.isFinite(turnTimerSeconds)) onUpdate({ turnTimerSeconds })
+							}}
 							className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
 						/>
 					) : (

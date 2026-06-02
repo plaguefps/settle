@@ -1,33 +1,28 @@
-import type { GameState, PlayerState } from "./types"
-import type { AppError } from "@/errors"
-import { Result } from "better-result"
-import { invalidActionError } from "@/errors/game"
-import { withPlayedDevCard } from "./dev-card-actions"
-import { appendActivatedDevCard } from "./game-log"
-import { insufficientPiecesForPlayer, pieceStock } from "./piece-stock"
-import { assertRoadBuildingPlacement, buildPlayingRoad } from "./place-road"
-import { updateBonuses } from "./turn-flow"
+import type { GameState, PlayerState } from "@/game/state/game-schemas"
+import { Effect } from "effect"
+import { InsufficientPiecesError, InvalidActionError } from "@/errors/game"
+import { withPlayedDevCard } from "@/game/state/dev-card-actions"
+import { appendActivatedDevCard } from "@/game/state/game-log"
+import { pieceStock } from "@/game/state/piece-stock"
+import { assertRoadBuildingPlacement, buildPlayingRoad } from "@/game/state/place-road"
+import { updateBonuses } from "@/game/state/turn-flow"
 
 /** Applies the `place road building` action to game state. */
-export function handlePlaceRoadBuilding(
-	state: GameState,
-	playerId: string,
-	edgeId: number,
-): Result<GameState, AppError> {
-	const placement = assertRoadBuildingPlacement(state, playerId, "place_road_building")
-	if (Result.isError(placement)) return Result.err(placement.error)
-	const { pending } = placement.value
-
-	const built = buildPlayingRoad(state, playerId, edgeId, "place_road_building")
-	if (Result.isError(built)) return built
-
-	const buildsRemaining = pending.buildsRemaining - 1
-	let next: GameState = {
-		...built.value,
-		roadBuildingPending: buildsRemaining > 0 ? { userId: playerId, buildsRemaining } : null,
-	}
-	next = updateBonuses(next)
-	return Result.ok(next)
+export function handlePlaceRoadBuilding(state: GameState, playerId: string, edgeId: number) {
+	return assertRoadBuildingPlacement(state, playerId, "place_road_building").pipe(
+		Effect.flatMap(({ pending }) =>
+			buildPlayingRoad(state, playerId, edgeId, "place_road_building").pipe(
+				Effect.map(built => {
+					const buildsRemaining = pending.buildsRemaining - 1
+					return {
+						...built,
+						roadBuildingPending: buildsRemaining > 0 ? { userId: playerId, buildsRemaining } : null,
+					}
+				}),
+				Effect.map(state => updateBonuses(state)),
+			),
+		),
+	)
 }
 
 /** Applies the `play road building` action to game state. */
@@ -36,23 +31,32 @@ export function handlePlayRoadBuilding(
 	playerId: string,
 	cardId: string,
 	edgeId: number,
-): Result<GameState, AppError> {
-	if (state.roadBuildingPending) {
-		return Result.err(
-			invalidActionError({
+) {
+	return Effect.gen(function* () {
+		if (state.roadBuildingPending) {
+			return yield* new InvalidActionError({
 				action: "play_road_building",
 				reason:
 					state.roadBuildingPending.userId === playerId
 						? "Use place_road_building for the second road"
 						: "Another player is building roads",
 				phase: state.phase,
-			}),
-		)
-	}
+			})
+		}
 
-	return withPlayedDevCard(state, playerId, cardId, "road_building", ({ state: s, ps }) =>
-		playFirstRoadBuildingRoad(s, playerId, ps, edgeId),
-	)
+		return yield* withPlayedDevCard(state, playerId, cardId, "road_building", ({ state: s, ps }) =>
+			playFirstRoadBuildingRoad(s, playerId, ps, edgeId),
+		).pipe(
+			Effect.mapError(
+				error =>
+					new InvalidActionError({
+						action: "play_road_building",
+						reason: error.message,
+						phase: state.phase,
+					}),
+			),
+		)
+	})
 }
 
 function playFirstRoadBuildingRoad(
@@ -60,22 +64,23 @@ function playFirstRoadBuildingRoad(
 	playerId: string,
 	ps: PlayerState,
 	edgeId: number,
-): Result<GameState, AppError> {
-	if (pieceStock(ps, "road") < 2) {
-		return Result.err(insufficientPiecesForPlayer("road", ps))
-	}
+) {
+	return Effect.gen(function* () {
+		if (pieceStock(ps, "road") < 2) {
+			return yield* new InsufficientPiecesError({ piece: "road" })
+		}
 
-	let next = appendActivatedDevCard(state, playerId, "road_building")
-
-	const built = buildPlayingRoad(next, playerId, edgeId, "play_road_building")
-	if (Result.isError(built)) return built
-	next = built.value
-
-	next = {
-		...next,
-		devCardPlayedThisTurn: true,
-		roadBuildingPending: { userId: playerId, buildsRemaining: 1 },
-	}
-	next = updateBonuses(next)
-	return Result.ok(next)
+		const next = appendActivatedDevCard(state, playerId, "road_building")
+		return yield* buildPlayingRoad(next, playerId, edgeId, "play_road_building").pipe(
+			Effect.map(built => {
+				let updated: GameState = {
+					...built,
+					devCardPlayedThisTurn: true,
+					roadBuildingPending: { userId: playerId, buildsRemaining: 1 },
+				}
+				updated = updateBonuses(updated)
+				return updated
+			}),
+		)
+	})
 }

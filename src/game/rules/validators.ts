@@ -1,7 +1,4 @@
-import type { GameState } from "../state/types"
-import type { Resource, Terrain } from "../types"
-import { Result } from "better-result"
-import { invalidPlacementError, type InvalidPlacementError } from "@/errors/game"
+import type { Resource, Terrain } from "@/game/types"
 import {
 	EDGE_COUNT,
 	EDGE_INTERSECTIONS,
@@ -10,50 +7,57 @@ import {
 	INTERSECTION_HEXES,
 	INTERSECTION_NEIGHBORS,
 	isPlayableIntersection as isPlayableIntersectionId,
-} from "../topology/hexes"
-import { TERRAIN_TO_RESOURCE } from "../types"
+} from "@/game/topology/hexes"
+import { TERRAIN_TO_RESOURCE } from "@/game/types"
 
-/** True when playable intersection. */
+/** Validates that an intersection is playable. */
 export function isPlayableIntersection(intersectionId: number): boolean {
 	return isPlayableIntersectionId(intersectionId, INTERSECTION_HEXES)
 }
 
-/** True when build settlement. */
+/** Validates that a settlement can be built. */
 export function canBuildSettlement(
 	state: SettlementPlacementState,
 	intersectionId: number,
 	playerId: string,
 	setup: boolean,
-): Result<void, InvalidPlacementError> {
+): boolean {
 	if (!isPlayableIntersection(intersectionId)) {
-		return Result.err(invalidPlacementError("Invalid intersection"))
+		return false
 	}
 
 	const existing = state.buildings.find(b => b.intersectionId === intersectionId)
 	if (existing) {
-		return Result.err(invalidPlacementError("Intersection occupied"))
+		return false
 	}
 
 	for (const neighbor of INTERSECTION_NEIGHBORS[intersectionId] ?? []) {
 		if (!isPlayableIntersection(neighbor)) continue
 		if (state.buildings.some(b => b.intersectionId === neighbor)) {
-			return Result.err(invalidPlacementError("Distance rule violated"))
+			return false
 		}
 	}
 
 	if (!setup) {
 		const connected = isConnectedToPlayer(state, intersectionId, playerId)
 		if (!connected) {
-			return Result.err(invalidPlacementError("Must connect to your road network"))
+			return false
 		}
 	}
 
-	return Result.ok(undefined)
+	return true
 }
 
-type SettlementPlacementState = Pick<GameState, "roads" | "buildings">
+type SettlementPlacementState = {
+	readonly roads: ReadonlyArray<{ readonly edgeId: number; readonly playerId: string }>
+	readonly buildings: ReadonlyArray<{
+		readonly intersectionId: number
+		readonly playerId: string
+		readonly kind: "city" | "settlement"
+	}>
+}
 
-type RoadPlacementState = Pick<GameState, "roads" | "buildings">
+type RoadPlacementState = SettlementPlacementState
 
 /** List buildable settlement intersections. */
 export function listBuildableSettlementIntersections(
@@ -63,39 +67,39 @@ export function listBuildableSettlementIntersections(
 ): number[] {
 	const intersections: number[] = []
 	for (let intersectionId = 0; intersectionId < INTERSECTION_COUNT; intersectionId++) {
-		if (Result.isOk(canBuildSettlement(state, intersectionId, playerId, setup))) {
+		if (canBuildSettlement(state, intersectionId, playerId, setup)) {
 			intersections.push(intersectionId)
 		}
 	}
 	return intersections
 }
 
-/** True when build road. */
+/** Validates that a road can be built. */
 export function canBuildRoad(
 	state: RoadPlacementState,
 	edgeId: number,
 	playerId: string,
 	setup: boolean,
 	setupIntersection?: number,
-): Result<void, InvalidPlacementError> {
+): boolean {
 	if (state.roads.some(r => r.edgeId === edgeId)) {
-		return Result.err(invalidPlacementError("Road already exists"))
+		return false
 	}
 
 	const [a, b] = EDGE_INTERSECTIONS[edgeId] ?? [-1, -1]
 	if (a < 0) {
-		return Result.err(invalidPlacementError("Invalid edge"))
+		return false
 	}
 
 	if (!isPlayableIntersection(a) && !isPlayableIntersection(b)) {
-		return Result.err(invalidPlacementError("Invalid edge"))
+		return false
 	}
 
 	if (setup && setupIntersection !== undefined) {
 		if (a !== setupIntersection && b !== setupIntersection) {
-			return Result.err(invalidPlacementError("Road must touch new settlement"))
+			return false
 		}
-		return Result.ok(undefined)
+		return true
 	}
 
 	const touchesPlayer =
@@ -105,17 +109,17 @@ export function canBuildRoad(
 		hasPlayerRoadAtNode(state, b, playerId)
 
 	if (!touchesPlayer) {
-		return Result.err(invalidPlacementError("Road must connect to your network"))
+		return false
 	}
 
-	return Result.ok(undefined)
+	return true
 }
 
-/** List buildable road edges. */
+/** Gets all valid buildable road edges for a player. */
 export function listBuildableRoadEdges(state: RoadPlacementState, playerId: string): number[] {
 	const edges: number[] = []
 	for (let edgeId = 0; edgeId < EDGE_COUNT; edgeId++) {
-		if (Result.isOk(canBuildRoad(state, edgeId, playerId, false))) edges.push(edgeId)
+		if (canBuildRoad(state, edgeId, playerId, false)) edges.push(edgeId)
 	}
 	return edges
 }
@@ -158,13 +162,13 @@ function isConnectedToPlayer(
 	return false
 }
 
-/** Production for hex. */
+/** Maps a given terrain to its corresponding resource. */
 export function productionForHex(terrain: Terrain): Resource | null {
 	if (terrain === "desert") return null
 	return TERRAIN_TO_RESOURCE[terrain]
 }
 
-/** Intersections for hex. */
+/** Gets all the intersections for a given hexId. */
 export function intersectionsForHex(hexId: number): number[] {
 	const result: number[] = []
 	for (let i = 0; i < INTERSECTION_HEXES.length; i++) {
@@ -174,9 +178,9 @@ export function intersectionsForHex(hexId: number): number[] {
 }
 
 /** Building placement state. */
-export type BuildingPlacementState = Pick<GameState, "buildings">
+export type BuildingPlacementState = Pick<SettlementPlacementState, "buildings">
 
-/** Returns players on hex. */
+/** Gets all players on a given hex and their total VP value on that hex. */
 export function getPlayersOnHex(
 	state: BuildingPlacementState,
 	hexId: number,

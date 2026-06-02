@@ -1,14 +1,8 @@
-import type { AppError } from "@/errors"
-import { Result } from "better-result"
-import {
-	invalidActionError,
-	type InvalidActionError,
-	type NotYourTurnError,
-	notYourTurnError,
-	type WrongPhaseError,
-	wrongPhaseError,
-} from "@/errors/game"
-import { getCurrentPlayer, getPlayerState, type GameState, type PlayerState } from "./types"
+import type { GameState, PlayerState } from "@/game/state/game-schemas"
+import { Effect } from "effect"
+import { isOkSync } from "@/effect/exit"
+import { InvalidActionError, NotYourTurnError, WrongPhaseError } from "@/errors/game"
+import { getCurrentPlayer, getPlayerState } from "@/game/state/types"
 
 /** Playing turn context. */
 export type PlayingTurnContext = { state: GameState; ps: PlayerState }
@@ -25,38 +19,33 @@ export function robberBlocksTurnActions(state: GameState): string | null {
 }
 
 /** Phase, turn ownership, and pending discards — no robber gate. */
-export function assertPlayingTurnBase(
-	state: GameState,
-	playerId: string,
-	action: string,
-): Result<PlayingTurnContext, WrongPhaseError | NotYourTurnError | InvalidActionError> {
-	if (state.phase !== "playing") {
-		return Result.err(wrongPhaseError("playing", state.phase))
-	}
-	const ps = getPlayerState(state, playerId)
-	if (!ps || getCurrentPlayer(state)?.userId !== playerId) {
-		return Result.err(notYourTurnError(playerId))
-	}
-	const blocked = discardBlocksTurnActions(state)
-	if (blocked) {
-		return Result.err(invalidActionError({ action, reason: blocked, phase: state.phase }))
-	}
-	return Result.ok({ state, ps })
+export function assertPlayingTurnBase(state: GameState, playerId: string, action: string) {
+	return Effect.gen(function* () {
+		if (state.phase !== "playing") {
+			return yield* new WrongPhaseError({ expected: "playing", actual: state.phase })
+		}
+		const ps = getPlayerState(state, playerId)
+		if (!ps || getCurrentPlayer(state)?.userId !== playerId) {
+			return yield* new NotYourTurnError({ playerId })
+		}
+		const blocked = discardBlocksTurnActions(state)
+		if (blocked) {
+			return yield* new InvalidActionError({ action, reason: blocked, phase: state.phase })
+		}
+		return { state, ps }
+	})
 }
 
-/** Throws if playing turn is not satisfied. */
-export function assertPlayingTurn(
-	state: GameState,
-	playerId: string,
-	action: string,
-): Result<PlayingTurnContext, WrongPhaseError | NotYourTurnError | InvalidActionError> {
-	const base = assertPlayingTurnBase(state, playerId, action)
-	if (Result.isError(base)) return base
-	const blocked = robberBlocksTurnActions(state)
-	if (blocked) {
-		return Result.err(invalidActionError({ action, reason: blocked, phase: state.phase }))
-	}
-	return base
+/** Asserts playing turn including robber gate. */
+export function assertPlayingTurn(state: GameState, playerId: string, action: string) {
+	return Effect.gen(function* () {
+		const ctx = yield* assertPlayingTurnBase(state, playerId, action)
+		const blocked = robberBlocksTurnActions(state)
+		if (blocked) {
+			return yield* new InvalidActionError({ action, reason: blocked, phase: state.phase })
+		}
+		return ctx
+	})
 }
 
 function assertPostRollChecks(
@@ -64,16 +53,23 @@ function assertPostRollChecks(
 	playerId: string,
 	action: string,
 	roadBuildingReason: string,
-): Result<void, InvalidActionError> {
-	if (!state.hasRolled) {
-		return Result.err(invalidActionError({ action, reason: "Must roll first", phase: state.phase }))
-	}
-	if (state.roadBuildingPending?.userId === playerId) {
-		return Result.err(
-			invalidActionError({ action, reason: roadBuildingReason, phase: state.phase }),
-		)
-	}
-	return Result.ok(undefined)
+) {
+	return Effect.gen(function* () {
+		if (!state.hasRolled) {
+			return yield* new InvalidActionError({
+				action,
+				reason: "Must roll first",
+				phase: state.phase,
+			})
+		}
+		if (state.roadBuildingPending?.userId === playerId) {
+			return yield* new InvalidActionError({
+				action,
+				reason: roadBuildingReason,
+				phase: state.phase,
+			})
+		}
+	})
 }
 
 function assertPostRollGate(
@@ -81,59 +77,47 @@ function assertPostRollGate(
 	playerId: string,
 	action: string,
 	roadBuildingReason: string,
-): Result<PlayingTurnContext, WrongPhaseError | NotYourTurnError | InvalidActionError> {
-	const turn = assertPlayingTurn(state, playerId, action)
-	if (Result.isError(turn)) return turn
-	const postRoll = assertPostRollChecks(state, playerId, action, roadBuildingReason)
-	if (Result.isError(postRoll)) return Result.err(postRoll.error)
-	return turn
+) {
+	return Effect.gen(function* () {
+		const ctx = yield* assertPlayingTurn(state, playerId, action)
+		yield* assertPostRollChecks(state, playerId, action, roadBuildingReason)
+		return ctx
+	})
 }
 
-/** Throws if post roll playing turn is not satisfied. */
-export function assertPostRollPlayingTurn(
-	state: GameState,
-	playerId: string,
-	action: string,
-): Result<PlayingTurnContext, WrongPhaseError | NotYourTurnError | InvalidActionError> {
+/** Asserts post-roll playing turn. */
+export function assertPostRollPlayingTurn(state: GameState, playerId: string, action: string) {
 	return assertPostRollGate(state, playerId, action, "Must finish Road Building")
 }
 
-/** Throws if can complete turn is not satisfied. */
-export function assertCanCompleteTurn(
-	state: GameState,
-	playerId: string,
-	action = "end_turn",
-): Result<void, WrongPhaseError | NotYourTurnError | InvalidActionError> {
-	const gate = assertPostRollGate(state, playerId, action, "Must build Road Building roads")
-	if (Result.isError(gate)) return Result.err(gate.error)
-	return Result.ok(undefined)
+/** Asserts the active player may end the turn. */
+export function assertCanCompleteTurn(state: GameState, playerId: string, action = "end_turn") {
+	return assertPostRollGate(state, playerId, action, "Must build Road Building roads").pipe(
+		Effect.asVoid,
+	)
 }
 
 /** True when complete turn. */
 export function canCompleteTurn(state: GameState, playerId: string): boolean {
-	return Result.isOk(assertCanCompleteTurn(state, playerId))
+	return isOkSync(assertCanCompleteTurn(state, playerId))
 }
 
-/** With playing turn. */
-export function withPlayingTurn(
+/** Runs `fn` after playing-turn guards pass. */
+export function withPlayingTurn<E, R>(
 	state: GameState,
 	playerId: string,
 	action: string,
-	fn: (ctx: PlayingTurnContext) => Result<GameState, AppError>,
-): Result<GameState, AppError> {
-	const played = assertPlayingTurn(state, playerId, action)
-	if (Result.isError(played)) return Result.err(played.error)
-	return fn(played.value)
+	fn: (ctx: PlayingTurnContext) => Effect.Effect<GameState, E, R>,
+) {
+	return assertPlayingTurn(state, playerId, action).pipe(Effect.flatMap(fn))
 }
 
-/** With post roll playing turn. */
-export function withPostRollPlayingTurn(
+/** Runs `fn` after post-roll playing-turn guards pass. */
+export function withPostRollPlayingTurn<E, R>(
 	state: GameState,
 	playerId: string,
 	action: string,
-	fn: (ctx: PlayingTurnContext) => Result<GameState, AppError>,
-): Result<GameState, AppError> {
-	const played = assertPostRollPlayingTurn(state, playerId, action)
-	if (Result.isError(played)) return Result.err(played.error)
-	return fn(played.value)
+	fn: (ctx: PlayingTurnContext) => Effect.Effect<GameState, E, R>,
+) {
+	return assertPostRollPlayingTurn(state, playerId, action).pipe(Effect.flatMap(fn))
 }

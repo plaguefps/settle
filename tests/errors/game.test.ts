@@ -5,7 +5,6 @@ import {
 	InsufficientPiecesError,
 	InsufficientResourcesError,
 	InvalidActionError,
-	InvalidPlacementError,
 	NotYourTurnError,
 	WrongPhaseError,
 } from "@/errors/game"
@@ -74,17 +73,6 @@ describe("InsufficientPiecesError", () => {
 		const error = new InsufficientPiecesError({ piece: "road" })
 
 		expect(error.message).toBe("You don't have any road pieces left.")
-	})
-})
-
-describe("InvalidPlacementError", () => {
-	it("includes the piece type and reason in the message", () => {
-		const error = new InvalidPlacementError({
-			piece: "settlement",
-			reason: "must connect to your road network",
-		})
-
-		expect(error.message).toBe("Cannot place settlement here: must connect to your road network.")
 	})
 })
 

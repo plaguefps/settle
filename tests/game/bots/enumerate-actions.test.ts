@@ -3,11 +3,11 @@ import { describe, expect, it } from "bun:test"
 import { enumerateYearOfPlentyActions } from "@/game/bots/dev-card-strategy"
 import { enumeratePlayingTurnActions } from "@/game/bots/enumerate-legal-actions"
 import { enumeratePlayerTradeOffers } from "@/game/bots/trade-strategy"
-import { roomSettingsSchema } from "@/game/protocol/messages"
+import { defaultRoomSettings } from "@/game/state/room-settings"
 import { createInitialGameStateForTest } from "@/game/state/types"
 import { emptyHand } from "@/game/types"
 
-const settings = roomSettingsSchema.parse({})
+const settings = defaultRoomSettings()
 
 describe("enumerateYearOfPlentyActions", () => {
 	it("lists bank-available resource pairs without simulating", () => {

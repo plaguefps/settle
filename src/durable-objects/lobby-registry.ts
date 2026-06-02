@@ -1,19 +1,29 @@
 import type { PublicRoom } from "@/game/protocol/messages"
-import type { RegisterRoomBody, RoomSettings, UnregisterRoomBody } from "@/game/protocol/messages"
-import { Result } from "better-result"
+import type { RegisterRoomBody, UnregisterRoomBody } from "@/game/protocol/messages"
 import { DurableObject, type Env } from "cloudflare:workers"
+import { Effect, Option } from "effect"
+import * as S from "effect/Schema"
 import { shouldIncludeRegisteredPublicRoom } from "@/durable-objects/public-room-list"
+import { wsSend, wsSendEnvelope } from "@/effect/ws"
+import { RoomIdSchema } from "@/errors/lobby"
 import { createEnvelope, parseMessage } from "@/game/protocol/messages"
+import { RoomSettingsSchema } from "@/game/state/game-schemas"
 
-type RegistryEntry = {
-	roomId: string
-	name: string
-	hostName: string
-	playerCount: number
-	maxPlayers: number
-	settings: RoomSettings
-	updatedAt: number
-}
+const RegistryEntrySchema = S.Struct({
+	roomId: RoomIdSchema,
+	name: S.String,
+	hostName: S.String,
+	playerCount: S.Int,
+	maxPlayers: S.Int,
+	settings: RoomSettingsSchema,
+	updatedAt: S.Number,
+})
+
+type RegistryEntry = typeof RegistryEntrySchema.Type
+
+const RegistryRoomsSchema = S.Record(S.String, RegistryEntrySchema)
+
+const decodeRegistryRooms = S.decodeUnknownEffect(RegistryRoomsSchema)
 
 /** Lobby registry do. */
 export class LobbyRegistryDO extends DurableObject<Env> {
@@ -21,9 +31,15 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env)
-		void this.ctx.blockConcurrencyWhile(async () => {
-			const stored = await this.ctx.storage.get<Record<string, RegistryEntry>>("rooms")
-			if (stored) this.rooms = new Map(Object.entries(stored))
+		void ctx.blockConcurrencyWhile(async () => {
+			const stored = await Effect.promise(() => ctx.storage.get("rooms")).pipe(
+				Effect.flatMap(decodeRegistryRooms),
+				Effect.map(stored => new Map(Object.entries(stored))),
+				Effect.option,
+				Effect.runPromise,
+			)
+
+			if (Option.isSome(stored)) this.rooms = stored.value
 		})
 	}
 
@@ -36,17 +52,17 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 				updatedAt: Date.now(),
 			})
 		}
-		await this.ctx.storage.put("rooms", Object.fromEntries(this.rooms))
+		void this.ctx.storage.put("rooms", Object.fromEntries(this.rooms))
 		this.broadcastPublicRooms()
 	}
 
 	async unregister(body: UnregisterRoomBody): Promise<void> {
 		this.rooms.delete(body.roomId)
-		await this.ctx.storage.put("rooms", Object.fromEntries(this.rooms))
+		void this.ctx.storage.put("rooms", Object.fromEntries(this.rooms))
 		this.broadcastPublicRooms()
 	}
 
-	async fetch(request: Request): Promise<Response> {
+	override async fetch(request: Request): Promise<Response> {
 		if (request.headers.get("Upgrade") !== "websocket") {
 			return new Response("Expected WebSocket", { status: 426 })
 		}
@@ -60,13 +76,13 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 		return new Response(null, { status: 101, webSocket: client })
 	}
 
-	async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+	override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
 		const text = typeof message === "string" ? message : new TextDecoder().decode(message)
 		const envelope = parseMessage(text)
 		if (!envelope) return
 
 		if (envelope.name === "heartbeat") {
-			Result.try(() => ws.send(JSON.stringify(createEnvelope("event", "pong", {}))))
+			Effect.runSync(wsSendEnvelope(ws, "event", "pong", {}))
 		}
 	}
 
@@ -83,14 +99,14 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 
 	private sendPublicRooms(ws: WebSocket) {
 		const list = this.buildPublicRoomList()
-		Result.try(() => ws.send(JSON.stringify(createEnvelope("event", "public_rooms", list))))
+		Effect.runSync(wsSendEnvelope(ws, "event", "public_rooms", list))
 	}
 
 	private broadcastPublicRooms() {
 		const list = this.buildPublicRoomList()
-		const message = JSON.stringify(createEnvelope("event", "public_rooms", list))
+		const envelope = createEnvelope("event", "public_rooms", list)
 		for (const ws of this.ctx.getWebSockets()) {
-			Result.try(() => ws.send(message))
+			wsSend(ws, envelope).pipe(Effect.runSync)
 		}
 	}
 }

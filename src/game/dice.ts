@@ -25,6 +25,6 @@ export function rollDie(sides = 6): number {
 }
 
 /** Two independent fair d6 rolls; each face is equally likely. */
-export function rollTwoDice(): [number, number] {
+export function rollDice(): [number, number] {
 	return [rollDie(), rollDie()]
 }

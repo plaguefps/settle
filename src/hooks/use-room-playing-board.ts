@@ -98,13 +98,13 @@ export function useRoomPlayingBoard({
 	const buildableRoadEdges = useMemo(() => {
 		if (!roads || !buildings) return []
 		if (!isRoadBuildingPlacement && buildMode !== "road") return []
-		return listBuildableRoadEdges({ roads, buildings }, userId)
+		return listBuildableRoadEdges({ roads: [...roads], buildings: [...buildings] }, userId)
 	}, [roads, buildings, userId, isRoadBuildingPlacement, buildMode])
 
 	const buildableSettlementIntersections = useMemo(() => {
 		if (!publicState || !canBuild || buildMode !== "settlement") return []
 		return listBuildableSettlementIntersections(
-			{ roads: publicState.roads, buildings: publicState.buildings },
+			{ roads: [...publicState.roads], buildings: [...publicState.buildings] },
 			userId,
 			false,
 		)

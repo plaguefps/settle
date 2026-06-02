@@ -1,10 +1,10 @@
 import type { PublicRoom } from "@/game/protocol/messages"
+import { Exit } from "effect"
+import * as S from "effect/Schema"
 import { useEffect, useRef, useState } from "react"
-import { z } from "zod"
-import { publicRoomSchema } from "@/game/protocol/messages"
-import { createEnvelope, parseMessage } from "@/game/protocol/messages"
+import { createEnvelope, PublicRoomSchema, parseMessage } from "@/game/protocol/messages"
 
-const publicRoomsPayloadSchema = z.array(publicRoomSchema)
+const decodePublicRooms = S.decodeUnknownExit(S.Array(PublicRoomSchema))
 
 /** React hook for lobby socket. */
 export function useLobbySocket(enabled: boolean) {
@@ -44,8 +44,8 @@ export function useLobbySocket(enabled: boolean) {
 			ws.onmessage = ev => {
 				const msg = parseMessage(ev.data as string)
 				if (msg?.type !== "event" || msg.name !== "public_rooms") return
-				const parsed = publicRoomsPayloadSchema.safeParse(msg.payload)
-				if (parsed.success) setRooms(parsed.data)
+				const exit = decodePublicRooms(msg.payload)
+				if (Exit.isSuccess(exit)) setRooms([...exit.value])
 			}
 		}
 

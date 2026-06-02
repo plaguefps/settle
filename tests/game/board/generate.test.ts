@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test"
-import { Result } from "better-result"
 import { generateBoard, validateNumbers, validateTerrainCounts } from "@/game/board/generate"
 import {
 	COASTAL_INTERSECTIONS,
@@ -17,6 +16,7 @@ import {
 	PORT_SLOTS,
 } from "@/game/topology/hexes"
 import { STANDARD_TERRAIN_COUNTS, type Terrain } from "@/game/types"
+import { runResult } from "../../helpers/effect"
 
 function expectStandardTerrainCounts(terrains: Terrain[]) {
 	expect(terrains.filter(t => t === "forest")).toHaveLength(STANDARD_TERRAIN_COUNTS.forest)
@@ -41,9 +41,9 @@ describe("generateBoard", () => {
 	})
 
 	it("generates a valid random board", () => {
-		const result = generateBoard(42)
-		expect(Result.isOk(result)).toBe(true)
-		if (!Result.isOk(result)) return
+		const result = runResult(generateBoard(42))
+		expect(result.ok).toBe(true)
+		if (!result.ok) return
 
 		const board = result.value
 		expect(board.hexes).toHaveLength(HEX_COUNT)
@@ -76,18 +76,18 @@ describe("generateBoard", () => {
 
 	it("generates boards with standard terrain counts for varied seeds", () => {
 		for (const seed of [1, 42, 12345, 999_999]) {
-			const result = generateBoard(seed)
-			expect(Result.isOk(result)).toBe(true)
-			if (!Result.isOk(result)) continue
+			const result = runResult(generateBoard(seed))
+			expect(result.ok).toBe(true)
+			if (!result.ok) continue
 			expectStandardTerrainCounts(result.value.hexes.map(h => h.terrain))
 		}
 	})
 
 	it("never places adjacent hot numbers (6 or 8) for many seeds", () => {
 		for (let seed = 0; seed < 500; seed++) {
-			const result = generateBoard(seed)
-			expect(Result.isOk(result)).toBe(true)
-			if (!Result.isOk(result)) continue
+			const result = runResult(generateBoard(seed))
+			expect(result.ok).toBe(true)
+			if (!result.ok) continue
 			const numbers = result.value.hexes.map(h => h.number)
 			expect(validateNumbers(numbers)).toBe(true)
 		}
@@ -222,9 +222,9 @@ describe("topology", () => {
 			expect([...PORT_SLOTS[i]!.intersectionIds]).toEqual(expectedPairs[i]!)
 		}
 
-		const result = generateBoard(42)
-		expect(Result.isOk(result)).toBe(true)
-		if (!Result.isOk(result)) return
+		const result = runResult(generateBoard(42))
+		expect(result.ok).toBe(true)
+		if (!result.ok) return
 		for (let i = 0; i < 9; i++) {
 			expect([...result.value.ports[i]!.intersectionIds]).toEqual(expectedPairs[i]!)
 		}

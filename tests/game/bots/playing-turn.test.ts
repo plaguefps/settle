@@ -1,26 +1,26 @@
 import type { GameState } from "@/game/state/types"
 import { describe, expect, it } from "bun:test"
-import { Result } from "better-result"
 import { pickNextBotAction } from "@/game/bots/choose-action"
-import { roomSettingsSchema } from "@/game/protocol/messages"
 import { applyAction } from "@/game/state/apply-action"
+import { defaultRoomSettings } from "@/game/state/room-settings"
 import { createInitialGameStateForTest } from "@/game/state/types"
 import { getCurrentPlayer } from "@/game/state/types"
+import { runResult } from "../../helpers/effect"
 
-const settings = roomSettingsSchema.parse({})
+const settings = defaultRoomSettings()
 
 function botPlayingState(): GameState {
 	let state = createInitialGameStateForTest("r1", "Room", "host", "Host", settings)
-	const withBot = applyAction(state, { type: "add_bot" }, "host")
-	expect(Result.isOk(withBot)).toBe(true)
-	if (Result.isError(withBot)) throw withBot.error
+	const withBot = runResult(applyAction(state, { type: "add_bot" }, "host"))
+	expect(withBot.ok).toBe(true)
+	if (!withBot.ok) throw withBot.error
 	state = {
 		...withBot.value,
 		players: withBot.value.players.map(p => (p.userId === "host" ? { ...p, ready: true } : p)),
 	}
-	const started = applyAction(state, { type: "start_game" }, "host")
-	expect(Result.isOk(started)).toBe(true)
-	if (Result.isError(started)) throw started.error
+	const started = runResult(applyAction(state, { type: "start_game" }, "host"))
+	expect(started.ok).toBe(true)
+	if (!started.ok) throw started.error
 
 	const bot = started.value.players.find(p => p.isBot)
 	expect(bot).toBeDefined()
@@ -49,9 +49,9 @@ describe("bot playing turn", () => {
 			expect(decision.playerId).toBe(botId)
 			actionTypes.push(decision.action.type)
 
-			const result = applyAction(state, decision.action, decision.playerId)
-			expect(Result.isOk(result)).toBe(true)
-			if (Result.isError(result)) break
+			const result = runResult(applyAction(state, decision.action, decision.playerId))
+			expect(result.ok).toBe(true)
+			if (!result.ok) break
 			state = result.value
 
 			if (decision.action.type === "end_turn") break

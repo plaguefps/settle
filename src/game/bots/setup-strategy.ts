@@ -1,6 +1,5 @@
 import type { GameAction } from "@/game/protocol/messages"
 import type { GameState } from "@/game/state/types"
-import { Result } from "better-result"
 import { scoreSetupIntersection } from "@/game/bots/setup-scoring"
 import { canBuildRoad, canBuildSettlement, productionForHex } from "@/game/rules/validators"
 import {
@@ -27,7 +26,7 @@ export function pickSetupSettlement(state: GameState, playerId: string): number 
 	let best: number | null = null
 	let bestScore = -Infinity
 	for (let intersectionId = 0; intersectionId < INTERSECTION_COUNT; intersectionId++) {
-		if (Result.isError(canBuildSettlement(state, intersectionId, playerId, true))) continue
+		if (!canBuildSettlement(state, intersectionId, playerId, true)) continue
 		const score = scoreSetupIntersection(
 			state,
 			intersectionId,
@@ -51,7 +50,7 @@ export function pickSetupRoad(
 	const adjacent = INTERSECTION_EDGES[settlementIntersection] ?? []
 	const valid: number[] = []
 	for (const edgeId of adjacent) {
-		if (Result.isOk(canBuildRoad(state, edgeId, playerId, true, settlementIntersection))) {
+		if (canBuildRoad(state, edgeId, playerId, true, settlementIntersection)) {
 			valid.push(edgeId)
 		}
 	}
@@ -79,7 +78,7 @@ function scoreSetupRoad(
 	let score = 0
 	for (const node of [a, b]) {
 		if (node < 0 || node === settlementIntersection) continue
-		if (Result.isOk(canBuildSettlement(state, node, playerId, true))) {
+		if (canBuildSettlement(state, node, playerId, true)) {
 			score += scoreSetupIntersection(state, node, playerId, 0) * 0.35
 		}
 	}
@@ -91,14 +90,14 @@ export function pickFallbackSetupAction(state: GameState, playerId: string): Gam
 	const pending = state.setupPendingIntersection
 	if (pending !== null) {
 		for (const edgeId of INTERSECTION_EDGES[pending] ?? []) {
-			if (Result.isOk(canBuildRoad(state, edgeId, playerId, true, pending))) {
+			if (canBuildRoad(state, edgeId, playerId, true, pending)) {
 				return { type: "setup_build_road", edgeId }
 			}
 		}
 		return null
 	}
 	for (let intersectionId = 0; intersectionId < INTERSECTION_COUNT; intersectionId++) {
-		if (Result.isOk(canBuildSettlement(state, intersectionId, playerId, true))) {
+		if (canBuildSettlement(state, intersectionId, playerId, true)) {
 			return { type: "setup_build_settlement", intersectionId }
 		}
 	}

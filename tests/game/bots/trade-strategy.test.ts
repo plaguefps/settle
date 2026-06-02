@@ -1,7 +1,6 @@
 import type { BotView } from "@/game/bots/bot-view"
 import type { GameState } from "@/game/state/types"
 import { describe, expect, it } from "bun:test"
-import { Result } from "better-result"
 import { generateBoard } from "@/game/board/generate"
 import {
 	botProducesResource,
@@ -15,11 +14,12 @@ import {
 	pickTradeConfirmation,
 	pickTradeResponse,
 } from "@/game/bots/trade-strategy"
-import { roomSettingsSchema } from "@/game/protocol/messages"
+import { defaultRoomSettings } from "@/game/state/room-settings"
 import { createInitialGameStateForTest } from "@/game/state/types"
 import { emptyHand } from "@/game/types"
+import { runResult } from "../../helpers/effect"
 
-const settings = roomSettingsSchema.parse({})
+const settings = defaultRoomSettings()
 
 describe("trade strategy", () => {
 	it("picks monopoly resource the bot needs most from its own hand", () => {
@@ -35,9 +35,9 @@ describe("trade strategy", () => {
 	})
 
 	it("does not seek a produced resource unless one card unlocks a build", () => {
-		const board = generateBoard(42)
-		expect(Result.isOk(board)).toBe(true)
-		if (Result.isError(board)) return
+		const board = runResult(generateBoard(42))
+		expect(board.ok).toBe(true)
+		if (!board.ok) return
 
 		const base = createInitialGameStateForTest("r1", "Room", "bot:1", "Bot", settings)
 		let woolIntersection = -1
@@ -77,9 +77,9 @@ describe("trade strategy", () => {
 	})
 
 	it("omits trade offers for produced resources without a build unlock", () => {
-		const board = generateBoard(42)
-		expect(Result.isOk(board)).toBe(true)
-		if (Result.isError(board)) return
+		const board = runResult(generateBoard(42))
+		expect(board.ok).toBe(true)
+		if (!board.ok) return
 
 		const base = createInitialGameStateForTest("r1", "Room", "bot:1", "Bot", settings)
 		let woolIntersection = -1

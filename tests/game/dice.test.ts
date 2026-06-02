@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test"
-import { rollDie, rollTwoDice } from "@/game/dice"
+import { rollDie, rollDice } from "@/game/dice"
 
 /** Ways to roll each sum on two fair d6 (36 equiprobable outcomes) — used only to spot broken RNG in tests. */
 const FAIR_TWO_D6_SUM_COUNTS: Record<number, number> = {
@@ -27,12 +27,12 @@ describe("rollDie", () => {
 	})
 })
 
-describe("rollTwoDice", () => {
+describe("rollDice", () => {
 	it("does not apply weighting — each face remains equiprobable", () => {
 		const faceCounts = [0, 0, 0, 0, 0, 0]
 		const trials = 12_000
 		for (let i = 0; i < trials; i++) {
-			const [a, b] = rollTwoDice()
+			const [a, b] = rollDice()
 			faceCounts[a - 1]! += 1
 			faceCounts[b - 1]! += 1
 		}
@@ -49,7 +49,7 @@ describe("rollTwoDice", () => {
 
 		const trials = 60_000
 		for (let i = 0; i < trials; i++) {
-			const [a, b] = rollTwoDice()
+			const [a, b] = rollDice()
 			counts[a + b]! += 1
 		}
 

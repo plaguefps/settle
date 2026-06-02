@@ -1,30 +1,30 @@
 import type { GameState } from "@/game/state/types"
 import { describe, expect, it } from "bun:test"
-import { Result } from "better-result"
 import { pickNextBotAction } from "@/game/bots/choose-action"
-import { roomSettingsSchema } from "@/game/protocol/messages"
 import { applyAction } from "@/game/state/apply-action"
+import { defaultRoomSettings } from "@/game/state/room-settings"
 import { setupOrder } from "@/game/state/setup-actions"
 import { createInitialGameStateForTest } from "@/game/state/types"
 import { INTERSECTION_COUNT, INTERSECTION_EDGES } from "@/game/topology/hexes"
+import { runResult } from "../../helpers/effect"
 
-const settings = roomSettingsSchema.parse({})
+const settings = defaultRoomSettings()
 
 function fourPlayerHostAndBots(): GameState {
 	let state = createInitialGameStateForTest("r1", "Room", "host", "Host", settings)
 	for (let i = 0; i < 3; i++) {
-		const added = applyAction(state, { type: "add_bot" }, "host")
-		expect(Result.isOk(added)).toBe(true)
-		if (Result.isError(added)) throw added.error
+		const added = runResult(applyAction(state, { type: "add_bot" }, "host"))
+		expect(added.ok).toBe(true)
+		if (!added.ok) throw added.error
 		state = added.value
 	}
 	state = {
 		...state,
 		players: state.players.map(p => (p.userId === "host" ? { ...p, ready: true } : p)),
 	}
-	const started = applyAction(state, { type: "start_game" }, "host")
-	expect(Result.isOk(started)).toBe(true)
-	if (Result.isError(started)) throw started.error
+	const started = runResult(applyAction(state, { type: "start_game" }, "host"))
+	expect(started.ok).toBe(true)
+	if (!started.ok) throw started.error
 	return started.value
 }
 
@@ -38,8 +38,8 @@ function runBotTurns(state: GameState, maxSteps = 80): GameState {
 	for (let i = 0; i < maxSteps; i++) {
 		const decision = pickNextBotAction(s)
 		if (!decision) break
-		const result = applyAction(s, decision.action, decision.playerId)
-		if (Result.isError(result)) {
+		const result = runResult(applyAction(s, decision.action, decision.playerId))
+		if (!result.ok) {
 			throw new Error(
 				`Bot action failed at step ${i}: ${decision.action.type} for ${decision.playerId}: ${JSON.stringify(result.error)}`,
 			)
@@ -61,20 +61,20 @@ describe("bot setup loop", () => {
 			if (state.setupPendingIntersection !== null) {
 				const edges = INTERSECTION_EDGES[state.setupPendingIntersection] ?? []
 				for (const edgeId of edges) {
-					const road = applyAction(state, { type: "setup_build_road", edgeId }, currentId)
-					if (Result.isOk(road)) {
+					const road = runResult(
+						applyAction(state, { type: "setup_build_road", edgeId }, currentId),
+					)
+					if (road.ok) {
 						state = road.value
 						break
 					}
 				}
 			} else {
 				for (let i = 0; i < INTERSECTION_COUNT; i++) {
-					const settlement = applyAction(
-						state,
-						{ type: "setup_build_settlement", intersectionId: i },
-						currentId,
+					const settlement = runResult(
+						applyAction(state, { type: "setup_build_settlement", intersectionId: i }, currentId),
 					)
-					if (Result.isOk(settlement)) {
+					if (settlement.ok) {
 						state = settlement.value
 						break
 					}
@@ -107,8 +107,10 @@ describe("bot setup loop", () => {
 				const edges = INTERSECTION_EDGES[state.setupPendingIntersection] ?? []
 				let placed = false
 				for (const edgeId of edges) {
-					const road = applyAction(state, { type: "setup_build_road", edgeId }, currentId)
-					if (Result.isOk(road)) {
+					const road = runResult(
+						applyAction(state, { type: "setup_build_road", edgeId }, currentId),
+					)
+					if (road.ok) {
 						state = road.value
 						placed = true
 						break
@@ -118,12 +120,10 @@ describe("bot setup loop", () => {
 			} else {
 				let placed = false
 				for (let i = 0; i < INTERSECTION_COUNT; i++) {
-					const settlement = applyAction(
-						state,
-						{ type: "setup_build_settlement", intersectionId: i },
-						currentId,
+					const settlement = runResult(
+						applyAction(state, { type: "setup_build_settlement", intersectionId: i }, currentId),
 					)
-					if (Result.isOk(settlement)) {
+					if (settlement.ok) {
 						state = settlement.value
 						placed = true
 						break

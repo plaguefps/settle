@@ -1,12 +1,12 @@
 import type { TradeOffer } from "@/game/rules/trade-offer"
 import { describe, expect, it } from "bun:test"
-import { Result } from "better-result"
 import { generateBoard } from "@/game/board/generate"
-import { roomSettingsSchema } from "@/game/protocol/messages"
 import { TRADE_OFFER_TIMEOUT_MS } from "@/game/rules/trade"
+import { defaultRoomSettings } from "@/game/state/room-settings"
 import { handleOfferTrade, resolveTradeExchange } from "@/game/state/trade-actions"
-import { createInitialGameState, initPlayerStates, type GameState } from "@/game/state/types"
+import { createInitialGameStateForTest, initPlayerStates, type GameState } from "@/game/state/types"
 import { addResources, emptyHand } from "@/game/types"
+import { runResult } from "../../helpers/effect"
 
 function baseOffer(overrides: Partial<TradeOffer> = {}): TradeOffer {
 	return {
@@ -27,9 +27,9 @@ function baseOffer(overrides: Partial<TradeOffer> = {}): TradeOffer {
 }
 
 function playingTwoPlayer(seed = 42): GameState {
-	const board = generateBoard(seed)
-	if (!Result.isOk(board)) throw board.error
-	const base = createInitialGameState("r", "R", "p1", "P1", roomSettingsSchema.parse({}))
+	const board = runResult(generateBoard(seed))
+	if (!board.ok) throw board.error
+	const base = createInitialGameStateForTest("r", "R", "p1", "P1", defaultRoomSettings())
 	const players = [
 		{ userId: "p1", displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
 		{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },
@@ -44,6 +44,9 @@ function playingTwoPlayer(seed = 42): GameState {
 		roads: [],
 		currentPlayerIndex: 0,
 		hasRolled: true,
+		lastDice: [3, 4],
+		pendingDiscard: [],
+		pendingRobberMove: false,
 		activeTradeOffers: [],
 	}
 }
@@ -59,24 +62,16 @@ describe("resolveTradeExchange", () => {
 		const acceptorHand = addResources(emptyHand(), { brick: 1 })
 		const acceptorGive = emptyHand()
 
-		const onAccept = resolveTradeExchange(
-			offer,
-			offererHand,
-			acceptorHand,
-			acceptorGive,
-			"accept_trade",
+		const onAccept = runResult(
+			resolveTradeExchange(offer, offererHand, acceptorHand, acceptorGive, "accept_trade"),
 		)
-		expect(Result.isOk(onAccept)).toBe(true)
+		expect(onAccept.ok).toBe(true)
 
-		const missingTake = resolveTradeExchange(
-			offer,
-			offererHand,
-			acceptorHand,
-			acceptorGive,
-			"confirm_trade",
+		const missingTake = runResult(
+			resolveTradeExchange(offer, offererHand, acceptorHand, acceptorGive, "confirm_trade"),
 		)
-		expect(Result.isError(missingTake)).toBe(true)
-		if (Result.isError(missingTake)) {
+		expect(!missingTake.ok).toBe(true)
+		if (!missingTake.ok) {
 			expect(missingTake.error._tag).toBe("InvalidActionError")
 			expect(missingTake.error.message).toContain("Must specify resources to take")
 		}
@@ -93,16 +88,13 @@ describe("resolveTradeExchange", () => {
 		const acceptorHand = addResources(emptyHand(), { wool: 2, brick: 2 })
 		const acceptorGive = { wool: 1 }
 
-		const confirmed = resolveTradeExchange(
-			offer,
-			offererHand,
-			acceptorHand,
-			acceptorGive,
-			"confirm_trade",
-			{ brick: 1 },
+		const confirmed = runResult(
+			resolveTradeExchange(offer, offererHand, acceptorHand, acceptorGive, "confirm_trade", {
+				brick: 1,
+			}),
 		)
-		expect(Result.isOk(confirmed)).toBe(true)
-		if (!Result.isOk(confirmed)) return
+		expect(confirmed.ok).toBe(true)
+		if (!confirmed.ok) return
 
 		expect(confirmed.value.acceptorPays).toEqual({ wool: 1, brick: 1 })
 		expect(confirmed.value.offererGets).toEqual({ wool: 1, brick: 1 })
@@ -119,15 +111,12 @@ describe("resolveTradeExchange", () => {
 		const offererHand = addResources(emptyHand(), { wool: 1 })
 		const acceptorHand = addResources(emptyHand(), { brick: 1 })
 
-		const result = resolveTradeExchange(
-			offer,
-			offererHand,
-			acceptorHand,
-			emptyHand(),
-			"confirm_trade",
-			{ brick: 2 },
+		const result = runResult(
+			resolveTradeExchange(offer, offererHand, acceptorHand, emptyHand(), "confirm_trade", {
+				brick: 2,
+			}),
 		)
-		expect(Result.isError(result)).toBe(true)
+		expect(!result.ok).toBe(true)
 	})
 })
 
@@ -144,9 +133,11 @@ describe("handleOfferTrade expiry", () => {
 					p.userId === "p1" ? { ...p, hand: addResources(emptyHand(), { wool: 1, brick: 1 }) } : p,
 				),
 			}
-			const result = handleOfferTrade(state, "p1", { wool: 1 }, { brick: 1 }, false, false)
-			expect(Result.isOk(result)).toBe(true)
-			if (!Result.isOk(result)) return
+			const result = runResult(
+				handleOfferTrade(state, "p1", { wool: 1 }, { brick: 1 }, false, false),
+			)
+			expect(result.ok).toBe(true)
+			if (!result.ok) return
 			const offer = result.value.activeTradeOffers[0]!
 			expect(offer.createdAt).toBe(now)
 			expect(offer.expiresAt).toBe(now + TRADE_OFFER_TIMEOUT_MS)

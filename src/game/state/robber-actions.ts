@@ -1,14 +1,13 @@
-import { Result } from "better-result"
+import type { GameState } from "@/game/state/game-schemas"
+import { Effect } from "effect"
 import {
-	insufficientResourcesError,
-	invalidActionError,
-	type InsufficientResourcesError,
-	type InvalidActionError,
-	type NotYourTurnError,
-	notYourTurnError,
-	type WrongPhaseError,
-	wrongPhaseError,
+	InsufficientResourcesError,
+	InvalidActionError,
+	NotYourTurnError,
+	WrongPhaseError,
 } from "@/errors/game"
+import { appendLog, toResourceRecord } from "@/game/state/game-log"
+import { getCurrentPlayer, getPlayerState } from "@/game/state/types"
 import {
 	addResources,
 	creditBank,
@@ -16,9 +15,8 @@ import {
 	RESOURCES,
 	subtractResources,
 	type Resource,
-} from "../types"
-import { appendLog, toResourceRecord } from "./game-log"
-import { getCurrentPlayer, getPlayerState, type GameState } from "./types"
+	type ResourceHand,
+} from "@/game/types"
 
 function moveRobber(state: GameState, hexId: number): GameState {
 	if (!state.board) return state
@@ -84,87 +82,87 @@ export function handleMoveRobber(
 	playerId: string,
 	hexId: number,
 	stealFrom?: string,
-): Result<GameState, WrongPhaseError | NotYourTurnError | InvalidActionError> {
-	if (state.phase !== "playing") {
-		return Result.err(wrongPhaseError("playing", state.phase))
-	}
-	if (getCurrentPlayer(state)?.userId !== playerId) {
-		return Result.err(notYourTurnError(playerId))
-	}
-	if (!(state.pendingRobberMove ?? false)) {
-		return Result.err(
-			invalidActionError({
+) {
+	return Effect.gen(function* () {
+		if (state.phase !== "playing") {
+			return yield* new WrongPhaseError({ expected: "playing", actual: state.phase })
+		}
+		if (getCurrentPlayer(state)?.userId !== playerId) {
+			return yield* new NotYourTurnError({ playerId })
+		}
+		if (!(state.pendingRobberMove ?? false)) {
+			return yield* new InvalidActionError({
 				action: "move_robber",
 				reason: "No robber move pending",
 				phase: state.phase,
-			}),
-		)
-	}
-	if (state.pendingDiscard.length > 0) {
-		return Result.err(
-			invalidActionError({
+			})
+		}
+		if (state.pendingDiscard.length > 0) {
+			return yield* new InvalidActionError({
 				action: "move_robber",
 				reason: "Pending discards",
 				phase: state.phase,
-			}),
-		)
-	}
-	if (!state.board || hexId === state.board.robberHexId) {
-		return Result.err(
-			invalidActionError({ action: "move_robber", reason: "Invalid hex", phase: state.phase }),
-		)
-	}
+			})
+		}
+		if (!state.board || hexId === state.board.robberHexId) {
+			return yield* new InvalidActionError({
+				action: "move_robber",
+				reason: "Invalid hex",
+				phase: state.phase,
+			})
+		}
 
-	let next = finalizeRobberMove(state, playerId, hexId, stealFrom)
-	next = { ...next, pendingRobberMove: false }
-	return Result.ok(next)
+		let next = finalizeRobberMove(state, playerId, hexId, stealFrom)
+		next = { ...next, pendingRobberMove: false }
+		return next
+	})
 }
 
 /** Applies the `discard` action to game state. */
-export function handleDiscard(
-	state: GameState,
-	playerId: string,
-	cards: Record<Resource, number>,
-): Result<GameState, WrongPhaseError | InvalidActionError | InsufficientResourcesError> {
-	if (!state.pendingDiscard.includes(playerId)) {
-		return Result.err(
-			invalidActionError({ action: "discard", reason: "Not required", phase: state.phase }),
-		)
-	}
-	const ps = getPlayerState(state, playerId)
-	if (!ps)
-		return Result.err(
-			invalidActionError({ action: "discard", reason: "Player not found", phase: state.phase }),
-		)
+export function handleDiscard(state: GameState, playerId: string, cards: Partial<ResourceHand>) {
+	return Effect.gen(function* () {
+		if (!state.pendingDiscard.includes(playerId)) {
+			return yield* new InvalidActionError({
+				action: "discard",
+				reason: "Not required",
+				phase: state.phase,
+			})
+		}
+		const ps = getPlayerState(state, playerId)
+		if (!ps) {
+			return yield* new InvalidActionError({
+				action: "discard",
+				reason: "Player not found",
+				phase: state.phase,
+			})
+		}
 
-	const total = Object.values(cards).reduce((a, b) => a + b, 0)
-	const handTotal = Object.values(ps.hand).reduce((a, b) => a + b, 0)
-	const required = Math.floor(handTotal / 2)
-	if (total !== required) {
-		return Result.err(
-			invalidActionError({
+		const total = Object.values(cards).reduce((a, b) => a + b, 0)
+		const handTotal = Object.values(ps.hand).reduce((a, b) => a + b, 0)
+		const required = Math.floor(handTotal / 2)
+		if (total !== required) {
+			return yield* new InvalidActionError({
 				action: "discard",
 				reason: `Must discard ${required}`,
 				phase: state.phase,
-			}),
-		)
-	}
-	if (!hasResources(ps.hand, cards)) {
-		return Result.err(insufficientResourcesError(cards, ps.hand))
-	}
+			})
+		}
+		if (!hasResources(ps.hand, cards)) {
+			return yield* new InsufficientResourcesError({ needed: cards, have: ps.hand })
+		}
 
-	const playerStates = state.playerStates.map(p =>
-		p.userId === playerId ? { ...p, hand: subtractResources(p.hand, cards) } : p,
-	)
-	const pendingDiscard = state.pendingDiscard.filter(id => id !== playerId)
-	const next = appendLog(
-		{
-			...state,
-			playerStates,
-			pendingDiscard,
-			bankStock: creditBank(state.bankStock, cards),
-		},
-		{ kind: "discarded", userId: playerId, resources: toResourceRecord(cards) },
-	)
-	return Result.ok(next)
+		const playerStates = state.playerStates.map(p =>
+			p.userId === playerId ? { ...p, hand: subtractResources(p.hand, cards) } : p,
+		)
+		const pendingDiscard = state.pendingDiscard.filter(id => id !== playerId)
+		return appendLog(
+			{
+				...state,
+				playerStates,
+				pendingDiscard,
+				bankStock: creditBank(state.bankStock, cards),
+			},
+			{ kind: "discarded", userId: playerId, resources: toResourceRecord(cards) },
+		)
+	})
 }

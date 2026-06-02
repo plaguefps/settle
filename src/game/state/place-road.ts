@@ -1,28 +1,27 @@
-import type { AppError } from "@/errors"
-import { Result } from "better-result"
-import { invalidActionError, notYourTurnError } from "@/errors/game"
-import { canBuildRoad } from "../rules/validators"
-import { appendLog } from "./game-log"
-import { consumePiece, hasPiece, insufficientPiecesForPlayer } from "./piece-stock"
-import { getPlayerState, type GameState } from "./types"
+import { Effect } from "effect"
+import { InvalidActionError, InsufficientPiecesError, NotYourTurnError } from "@/errors/game"
+import { canBuildRoad } from "@/game/rules/validators"
+import { appendLog } from "@/game/state/game-log"
+import { consumePiece, hasPiece } from "@/game/state/piece-stock"
+import { getPlayerState, type GameState } from "@/game/state/types"
 
 /** Throws if road building placement is not satisfied. */
 export function assertRoadBuildingPlacement(
 	state: GameState,
 	playerId: string,
 	action: "place_road_building",
-): Result<{ pending: { userId: string; buildsRemaining: number } }, AppError> {
-	const pending = state.roadBuildingPending
-	if (!pending || pending.userId !== playerId) {
-		return Result.err(
-			invalidActionError({
+) {
+	return Effect.gen(function* () {
+		const pending = state.roadBuildingPending
+		if (!pending || pending.userId !== playerId) {
+			return yield* new InvalidActionError({
 				action,
 				reason: "No road building in progress",
 				phase: state.phase,
-			}),
-		)
-	}
-	return Result.ok({ pending })
+			})
+		}
+		return { pending }
+	})
 }
 
 /** Build playing road. */
@@ -31,33 +30,32 @@ export function buildPlayingRoad(
 	playerId: string,
 	edgeId: number,
 	errorAction: "build_road" | "play_road_building" | "place_road_building",
-): Result<GameState, AppError> {
-	const ps = getPlayerState(state, playerId)
-	if (!ps) {
-		return Result.err(notYourTurnError(playerId))
-	}
-	if (!hasPiece(ps, "road")) {
-		return Result.err(insufficientPiecesForPlayer("road", ps))
-	}
+) {
+	return Effect.gen(function* () {
+		const ps = getPlayerState(state, playerId)
+		if (!ps) {
+			return yield* new NotYourTurnError({ playerId })
+		}
+		if (!hasPiece(ps, "road")) {
+			return yield* new InsufficientPiecesError({ piece: "road" })
+		}
 
-	const check = canBuildRoad(state, edgeId, playerId, false)
-	if (Result.isError(check)) {
-		return Result.err(
-			invalidActionError({
+		if (!canBuildRoad(state, edgeId, playerId, false)) {
+			return yield* new InvalidActionError({
 				action: errorAction,
-				reason: check.error.reason,
+				reason: "Cannot place road here",
 				phase: state.phase,
-			}),
-		)
-	}
+			})
+		}
 
-	let next: GameState = {
-		...state,
-		roads: [...state.roads, { edgeId, playerId }],
-		playerStates: state.playerStates.map(p =>
-			p.userId === playerId ? consumePiece(p, "road") : p,
-		),
-	}
-	next = appendLog(next, { kind: "built", userId: playerId, piece: "road" })
-	return Result.ok(next)
+		let next: GameState = {
+			...state,
+			roads: [...state.roads, { edgeId, playerId }],
+			playerStates: state.playerStates.map(p =>
+				p.userId === playerId ? consumePiece(p, "road") : p,
+			),
+		}
+		next = appendLog(next, { kind: "built", userId: playerId, piece: "road" })
+		return next
+	})
 }

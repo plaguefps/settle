@@ -1,27 +1,27 @@
 import { describe, expect, it } from "bun:test"
-import { Result } from "better-result"
 import { chooseSetupAction } from "@/game/bots/setup-strategy"
-import { roomSettingsSchema } from "@/game/protocol/messages"
 import { applyAction } from "@/game/state/apply-action"
+import { defaultRoomSettings } from "@/game/state/room-settings"
 import { getCurrentSetupPlayerUserId } from "@/game/state/setup-actions"
 import { createInitialGameStateForTest } from "@/game/state/types"
 import { INTERSECTION_EDGES } from "@/game/topology/hexes"
+import { runResult } from "../../helpers/effect"
 
-const settings = roomSettingsSchema.parse({})
+const settings = defaultRoomSettings()
 
 describe("chooseSetupAction road placement", () => {
 	it("returns a road action when settlement is pending", () => {
 		let state = createInitialGameStateForTest("r1", "Room", "host", "Host", settings)
-		const added = applyAction(state, { type: "add_bot" }, "host")
-		expect(Result.isOk(added)).toBe(true)
-		if (Result.isError(added)) return
+		const added = runResult(applyAction(state, { type: "add_bot" }, "host"))
+		expect(added.ok).toBe(true)
+		if (!added.ok) return
 		state = {
 			...added.value,
 			players: added.value.players.map(p => (p.userId === "host" ? { ...p, ready: true } : p)),
 		}
-		const started = applyAction(state, { type: "start_game" }, "host")
-		expect(Result.isOk(started)).toBe(true)
-		if (Result.isError(started)) return
+		const started = runResult(applyAction(state, { type: "start_game" }, "host"))
+		expect(started.ok).toBe(true)
+		if (!started.ok) return
 		state = started.value
 
 		const botId = getCurrentSetupPlayerUserId(state)
@@ -32,17 +32,17 @@ describe("chooseSetupAction road placement", () => {
 		expect(settlement?.type).toBe("setup_build_settlement")
 		if (!settlement || settlement.type !== "setup_build_settlement") return
 
-		const afterSettlement = applyAction(state, settlement, botId)
-		expect(Result.isOk(afterSettlement)).toBe(true)
-		if (Result.isError(afterSettlement)) return
+		const afterSettlement = runResult(applyAction(state, settlement, botId))
+		expect(afterSettlement.ok).toBe(true)
+		if (!afterSettlement.ok) return
 		state = afterSettlement.value
 		expect(state.setupPendingIntersection).not.toBeNull()
 
 		const road = chooseSetupAction(state, botId)
 		expect(road?.type).toBe("setup_build_road")
 		if (road?.type === "setup_build_road") {
-			const afterRoad = applyAction(state, road, botId)
-			expect(Result.isOk(afterRoad)).toBe(true)
+			const afterRoad = runResult(applyAction(state, road, botId))
+			expect(afterRoad.ok).toBe(true)
 		}
 
 		const pending = state.setupPendingIntersection!

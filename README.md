@@ -6,7 +6,7 @@ Browser-based Settlers of Catan clone built with TanStack Start, Durable Objects
 
 - **Frontend:** TanStack Start, React 19, Tailwind CSS, HTML Canvas board
 - **Backend:** Cloudflare Workers, Durable Objects (UserSession, GameRoom, LobbyRegistry), D1 + Better Auth
-- **Errors:** better-result tagged errors end-to-end
+- **Errors:** Effect Schema tagged errors with inferred error channels per workflow
 
 ## Development
 

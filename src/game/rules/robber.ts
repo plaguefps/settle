@@ -13,16 +13,17 @@ export function listStealTargetsOnHex(
 	hexId: number,
 	thiefId: string,
 ): StealTarget[] {
-	const onHex = getPlayersOnHex({ buildings: publicState.buildings }, hexId)
-	return onHex
-		.filter(g => g.playerId !== thiefId)
-		.filter(g => {
-			const count = publicState.playerStates.find(p => p.userId === g.playerId)?.resourceCount ?? 0
-			return count > 0
-		})
-		.map(g => ({
-			userId: g.playerId,
-			displayName:
-				publicState.players.find(p => p.userId === g.playerId)?.displayName ?? g.playerId,
-		}))
+	const onHex = getPlayersOnHex({ buildings: [...publicState.buildings] }, hexId)
+	return onHex.flatMap(g => {
+		if (g.playerId === thiefId) return []
+		const count = publicState.playerStates.find(p => p.userId === g.playerId)?.resourceCount ?? 0
+		if (count <= 0) return []
+		return [
+			{
+				userId: g.playerId,
+				displayName:
+					publicState.players.find(p => p.userId === g.playerId)?.displayName ?? g.playerId,
+			},
+		]
+	})
 }

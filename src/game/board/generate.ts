@@ -1,6 +1,6 @@
 import type { BoardSnapshot } from "../protocol/messages"
-import { Result } from "better-result"
-import { boardGenerationError, type BoardGenerationError } from "@/errors/game"
+import { Effect } from "effect"
+import { BoardGenerationError } from "@/errors/game"
 import { HEX_COUNT, HEX_NEIGHBORS, PORT_SLOTS, STANDARD_NUMBER_SEQUENCE } from "../topology/hexes"
 import { STANDARD_TERRAIN_COUNTS, TERRAINS, type Resource, type Terrain } from "../types"
 
@@ -72,37 +72,43 @@ function assignNumbers(desertHexId: number, rng: () => number): number[] | null 
 }
 
 /** Generate board. */
-export function generateBoard(seed: number): Result<BoardSnapshot, BoardGenerationError> {
-	const rng = mulberry32(seed)
-	const terrains = shuffle(TERRAIN_POOL, rng)
-	if (!validateTerrainCounts(terrains)) {
-		return Result.err(boardGenerationError("Generated board has invalid terrain distribution"))
-	}
-	const desertHexId = terrains.indexOf("desert")
+export function generateBoard(seed: number): Effect.Effect<BoardSnapshot, BoardGenerationError> {
+	return Effect.gen(function* () {
+		const rng = mulberry32(seed)
+		const terrains = shuffle(TERRAIN_POOL, rng)
+		if (!validateTerrainCounts(terrains)) {
+			return yield* new BoardGenerationError({
+				reason: "Generated board has invalid terrain distribution",
+			})
+		}
+		const desertHexId = terrains.indexOf("desert")
 
-	const numbers = assignNumbers(desertHexId, rng)
+		const numbers = assignNumbers(desertHexId, rng)
 
-	if (!numbers) {
-		return Result.err(boardGenerationError("Failed to assign valid number tokens"))
-	}
+		if (!numbers) {
+			return yield* new BoardGenerationError({
+				reason: "Failed to assign valid number tokens",
+			})
+		}
 
-	const portPool = [
-		...PORT_RESOURCES.map(resource => ({ type: "special_2" as const, resource })),
-		...Array(4).fill({ type: "generic_3" as const, resource: null }),
-	]
-	const shuffledPorts = shuffle(portPool, rng)
+		const portPool = [
+			...PORT_RESOURCES.map(resource => ({ type: "special_2" as const, resource })),
+			...Array(4).fill({ type: "generic_3" as const, resource: null }),
+		]
+		const shuffledPorts = shuffle(portPool, rng)
 
-	return Result.ok({
-		hexes: terrains.map((terrain, i) => ({
-			terrain,
-			number: terrain === "desert" ? null : numbers[i]!,
-		})),
-		ports: shuffledPorts.map((p, i) => ({
-			type: p.type,
-			resource: p.resource,
-			intersectionIds: [...PORT_SLOTS[i]!.intersectionIds],
-		})),
-		robberHexId: desertHexId,
+		return {
+			hexes: terrains.map((terrain, i) => ({
+				terrain,
+				number: terrain === "desert" ? null : numbers[i]!,
+			})),
+			ports: shuffledPorts.map((p, i) => ({
+				type: p.type,
+				resource: p.resource,
+				intersectionIds: [...PORT_SLOTS[i]!.intersectionIds],
+			})),
+			robberHexId: desertHexId,
+		}
 	})
 }
 

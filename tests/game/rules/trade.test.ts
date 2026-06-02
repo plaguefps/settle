@@ -1,7 +1,5 @@
 import { describe, expect, it } from "bun:test"
-import { Result } from "better-result"
 import { generateBoard } from "@/game/board/generate"
-import { roomSettingsSchema } from "@/game/protocol/messages"
 import {
 	bankTradeReceiveCredits,
 	getPlayerPortAccess,
@@ -9,13 +7,15 @@ import {
 	initialBankStock,
 	validateBankTrade,
 } from "@/game/rules/trade"
+import { defaultRoomSettings } from "@/game/state/room-settings"
 import { createInitialGameStateForTest, initPlayerStates, type GameState } from "@/game/state/types"
 import { addResources, emptyHand } from "@/game/types"
+import { runResult } from "../../helpers/effect"
 
 function playingState(seed = 42): GameState {
-	const board = generateBoard(seed)
-	if (!Result.isOk(board)) throw board.error
-	const base = createInitialGameStateForTest("r", "R", "p1", "P1", roomSettingsSchema.parse({}))
+	const board = runResult(generateBoard(seed))
+	if (!board.ok) throw board.error
+	const base = createInitialGameStateForTest("r", "R", "p1", "P1", defaultRoomSettings())
 	const players = [
 		{ userId: "p1", displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
 		{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },

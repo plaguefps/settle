@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test"
-import { Result } from "better-result"
 import { generateBoard } from "@/game/board/generate"
 import { intersectionsForHex } from "@/game/rules/validators"
 import { applyAction } from "@/game/state/apply-action"
@@ -27,6 +26,7 @@ import {
 	withRollTimer,
 } from "@/game/turn-timer"
 import { emptyHand } from "@/game/types"
+import { runResult } from "../helpers/effect"
 
 function openOfferFrom(playerId: string) {
 	return {
@@ -233,9 +233,9 @@ describe("turn timer helpers", () => {
 	})
 
 	it("picks highest-impact hex by roll odds and opponent occupancy", () => {
-		const boardResult = generateBoard(42)
-		expect(Result.isOk(boardResult)).toBe(true)
-		if (!Result.isOk(boardResult)) return
+		const boardResult = runResult(generateBoard(42))
+		expect(boardResult.ok).toBe(true)
+		if (!boardResult.ok) return
 
 		const hex6 = 6
 		const hex8 = 8
@@ -345,9 +345,9 @@ describe("turn timer helpers", () => {
 	})
 
 	it("auto-moves robber when robber is pending and discards are done", () => {
-		const boardResult = generateBoard(42)
-		expect(Result.isOk(boardResult)).toBe(true)
-		if (!Result.isOk(boardResult)) return
+		const boardResult = runResult(generateBoard(42))
+		expect(boardResult.ok).toBe(true)
+		if (!boardResult.ok) return
 		const board = boardResult.value
 
 		const state = {
@@ -368,9 +368,9 @@ describe("applyAction turn timers", () => {
 		const state = withRollTimer(base)
 		const actionMs = turnActionTimerMs(base)
 		const before = Date.now()
-		const result = applyAction(state, { type: "roll_dice" }, "p1")
-		expect(Result.isOk(result)).toBe(true)
-		if (!Result.isOk(result)) return
+		const result = runResult(applyAction(state, { type: "roll_dice" }, "p1"))
+		expect(result.ok).toBe(true)
+		if (!result.ok) return
 		expect(result.value.turnRollDeadlineMs).toBeNull()
 		expect(result.value.hasRolled).toBe(true)
 		expect(result.value.turnActionDeadlineMs).toBeGreaterThanOrEqual(before + actionMs - 50)
@@ -387,9 +387,9 @@ describe("applyAction turn timers", () => {
 		}
 
 		const before = Date.now()
-		const ended = applyAction(state, { type: "end_turn" }, "p1")
-		expect(Result.isOk(ended)).toBe(true)
-		if (!Result.isOk(ended)) return
+		const ended = runResult(applyAction(state, { type: "end_turn" }, "p1"))
+		expect(ended.ok).toBe(true)
+		if (!ended.ok) return
 		expect(ended.value.currentPlayerIndex).toBe(1)
 		expect(ended.value.turnRollDeadlineMs).toBeGreaterThanOrEqual(before + DICE_ROLL_TIMER_MS)
 		expect(ended.value.turnActionDeadlineMs).toBeNull()
@@ -409,24 +409,26 @@ describe("applyAction turn timers", () => {
 		}
 		const deadlineBefore = state.turnActionDeadlineMs
 
-		const offer = applyAction(
-			state,
-			{
-				type: "offer_trade",
-				offer: { lumber: 1, brick: 0, ore: 0, grain: 0, wool: 0 },
-				request: { lumber: 0, brick: 1, ore: 0, grain: 0, wool: 0 },
-			},
-			"p1",
+		const offer = runResult(
+			applyAction(
+				state,
+				{
+					type: "offer_trade",
+					offer: { lumber: 1, brick: 0, ore: 0, grain: 0, wool: 0 },
+					request: { lumber: 0, brick: 1, ore: 0, grain: 0, wool: 0 },
+				},
+				"p1",
+			),
 		)
-		expect(Result.isOk(offer)).toBe(true)
-		if (!Result.isOk(offer)) return
+		expect(offer.ok).toBe(true)
+		if (!offer.ok) return
 		expect(offer.value.turnActionDeadlineMs).toBe(deadlineBefore)
 	})
 
 	it("extends action timer when a dev card is played", () => {
-		const boardResult = generateBoard(42)
-		expect(Result.isOk(boardResult)).toBe(true)
-		if (!Result.isOk(boardResult)) return
+		const boardResult = runResult(generateBoard(42))
+		expect(boardResult.ok).toBe(true)
+		if (!boardResult.ok) return
 
 		const now = Date.now()
 		const base = minimalPlayingState()
@@ -447,13 +449,11 @@ describe("applyAction turn timers", () => {
 		}
 		const deadlineBefore = state.turnActionDeadlineMs
 
-		const played = applyAction(
-			state,
-			{ type: "play_monopoly", cardId: "c1", resource: "ore" },
-			"p1",
+		const played = runResult(
+			applyAction(state, { type: "play_monopoly", cardId: "c1", resource: "ore" }, "p1"),
 		)
-		expect(Result.isOk(played)).toBe(true)
-		if (!Result.isOk(played)) return
+		expect(played.ok).toBe(true)
+		if (!played.ok) return
 		expect(played.value.turnActionDeadlineMs).toBe(deadlineBefore + TURN_DEV_CARD_BONUS_MS)
 	})
 
@@ -477,13 +477,15 @@ describe("applyAction turn timers", () => {
 		)
 
 		const before = Date.now()
-		const discarded = applyAction(
-			state,
-			{ type: "discard", cards: { lumber: 2, brick: 2, wool: 0, grain: 0, ore: 0 } },
-			"p2",
+		const discarded = runResult(
+			applyAction(
+				state,
+				{ type: "discard", cards: { lumber: 2, brick: 2, wool: 0, grain: 0, ore: 0 } },
+				"p2",
+			),
 		)
-		expect(Result.isOk(discarded)).toBe(true)
-		if (!Result.isOk(discarded)) return
+		expect(discarded.ok).toBe(true)
+		if (!discarded.ok) return
 		expect(discarded.value.pendingDiscard).toEqual([])
 		expect(discarded.value.turnDiscardDeadlineMs).toBeNull()
 		expect(discarded.value.turnActionFrozenRemainingMs).toBeNull()

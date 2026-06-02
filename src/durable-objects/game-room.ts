@@ -1,40 +1,29 @@
-import type { AppError } from "@/errors"
-import type { CreateRoomParams, GamePublicState, JoinRoomBody } from "@/game/protocol/messages"
-import type { GameState } from "@/game/state/types"
-import type { SerializedResult } from "better-result"
-import { Result } from "better-result"
+import type { CreateRoomParams, JoinRoomBody } from "@/game/protocol/messages"
+import type { GameState } from "@/game/state/game-schemas"
 import { DurableObject, type Env } from "cloudflare:workers"
+import { Effect, Option, Schema as S } from "effect"
 import { shouldAdvertisePublicRoom } from "@/durable-objects/public-room-list"
+import { wsClose, wsSend, wsSendDomainError } from "@/effect/ws"
 import {
-	IDLE_SINCE_STORAGE_KEY,
-	ROOM_IDLE_CLEANUP_MS,
-	syncRoomAlarms,
-} from "@/durable-objects/sync-turn-alarm"
-import {
-	playerBannedFromRoomError,
-	roomFullError,
-	roomNotFoundError,
-	roomNotJoinableError,
-	type InvalidSettingsError,
-	type PlayerBannedFromRoomError,
-	type RoomFullError,
-	type RoomNotFoundError,
-	type RoomNotJoinableError,
+	PlayerBannedFromRoomError,
+	RoomFullError,
+	RoomNotFoundError,
+	RoomNotJoinableError,
 } from "@/errors/lobby"
-import { RateLimitError } from "@/errors/room"
+import { toWireDomainError, type WireTaggedError } from "@/errors/wire"
 import { isBotUserId } from "@/game/bots/bot-player"
-import { delayMs } from "@/game/bots/bot-timing"
-import { pickNextBotAction } from "@/game/bots/choose-action"
+import { BOT_ACTION_DELAY_MS } from "@/game/bots/bot-timing"
+import { pickNextBotAction, type BotDecision } from "@/game/bots/choose-action"
 import { pickFallbackSetupAction } from "@/game/bots/setup-strategy"
 import { createEnvelope, parseGameAction, parseMessage } from "@/game/protocol/messages"
-import { hasOutgoingTradeOffer } from "@/game/rules/trade"
 import {
-	initialBankStock,
+	hasOutgoingTradeOffer,
+	minTradeOfferExpiry,
 	processExpiredTradeOffers,
-	TRADE_OFFER_TIMEOUT_MS,
 } from "@/game/rules/trade"
 import { applyAction } from "@/game/state/apply-action"
 import { appendLog } from "@/game/state/game-log"
+import { decodeKnownGameState, decodeStoredGameState } from "@/game/state/game-schemas"
 import { isLobbyBanned } from "@/game/state/lobby-actions"
 import {
 	createInitialGameState,
@@ -47,473 +36,533 @@ import { canAutoEndTurn } from "@/game/turn-timer"
 import { autoTurnAction, autoTurnActionPlayerId, getTurnTimerDeadline } from "@/game/turn-timer"
 import { MAX_PLAYERS } from "@/game/types"
 
-type SessionAttachment = {
-	userId: string
-	displayName: string
-	reconnectToken: string
-}
+/** Room is deleted after this long with no active WebSocket connections. */
+export const ROOM_IDLE_CLEANUP_MS = 60 * 60 * 1000
 
-const RATE_LIMIT_MS = 100
+export const IDLE_SINCE_STORAGE_KEY = "idleSince:v1"
+
+const SessionAttachmentSchema = S.Struct({
+	userId: S.String,
+	displayName: S.String,
+	reconnectToken: S.String,
+})
+
+type SessionAttachment = typeof SessionAttachmentSchema.Type
+
+const decodeSessionAttachment = S.decodeUnknownEffect(SessionAttachmentSchema)
 
 /** Authoritative game room: RPC bootstrap, WebSockets, alarms, and lobby registry sync. */
 export class GameRoomDO extends DurableObject<Env> {
 	private state: GameState | null = null
-	private lastActionAt = new Map<string, number>()
 
 	/** Restores persisted state and reconciles alarms before handling requests. */
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env)
-		void this.ctx.blockConcurrencyWhile(async () => {
-			await this.load()
-			await this.syncRoomAlarms()
-			await this.syncRegistry()
-			if (this.state) {
-				const botMoved = await this.runBotTurns()
-				if (botMoved) {
-					await this.persist()
-					if (this.hasActiveConnections()) {
-						this.broadcastState()
-						this.broadcastPrivateStates()
-					}
-				}
-			}
-		})
+		void this.ctx.blockConcurrencyWhile(() => this.initialize().pipe(Effect.runPromise))
 	}
 
 	/**
 	 * Initializes this room's game state in lobby phase.
 	 * Called via RPC after the stub is opened with `idFromName(params.roomId)`.
 	 */
-	async create(params: CreateRoomParams): Promise<SerializedResult<void, InvalidSettingsError>> {
-		if (this.state) return Result.serialize(Result.ok(undefined))
-
-		const initial = createInitialGameState(
-			params.roomId,
-			params.name,
-			params.hostId,
-			params.hostName,
-			{},
-		)
-		if (Result.isError(initial)) return Result.serialize(Result.err(initial.error))
-		this.state = initial.value
-		await this.persist()
-		await this.syncRegistry()
-		await this.markRoomIdleIfEmpty()
-		return Result.serialize(Result.ok(undefined))
+	async create(params: CreateRoomParams) {
+		await this.createRoom(params).pipe(Effect.runPromise)
 	}
 
-	/**
-	 * Adds a player to this room while it is still in lobby phase.
-	 * Returns `SerializedResult` errors when the room does not exist, is full, or has already started.
-	 */
-	async join(
-		params: JoinRoomBody,
-	): Promise<
-		SerializedResult<
-			void,
-			RoomFullError | RoomNotFoundError | RoomNotJoinableError | PlayerBannedFromRoomError
-		>
-	> {
-		const result = this.joinRoom(params.userId, params.displayName)
-		if (Result.isError(result)) return Result.serialize(Result.err(result.error))
-		await this.persist()
-		await this.syncRegistry()
-		return Result.serialize(Result.ok(undefined))
+	/** Adds a player to this room while it is still in lobby phase. */
+	async join(params: JoinRoomBody) {
+		await Effect.gen({ self: this }, function* () {
+			yield* this.joinRoom(params.userId, params.displayName)
+			this.persist()
+			yield* this.syncRegistry()
+		}).pipe(Effect.runPromise)
 	}
 
 	/** WebSocket upgrade for live play. */
-	async fetch(request: Request): Promise<Response> {
-		const url = new URL(request.url)
-
-		if (request.headers.get("Upgrade") !== "websocket") {
-			return new Response("Expected WebSocket", { status: 426 })
-		}
-
-		if (!this.state) {
-			return new Response("Room not found", { status: 404 })
-		}
-
-		const userId = url.searchParams.get("userId") ?? ""
-		const displayName = url.searchParams.get("displayName") ?? "Player"
-		const reconnectToken = url.searchParams.get("token") ?? crypto.randomUUID()
-
-		if (isBotUserId(userId)) {
-			return new Response("Bots cannot connect via WebSocket", { status: 403 })
-		}
-
-		if (!this.state.players.some(p => p.userId === userId)) {
-			return new Response("Not a member of this room", { status: 403 })
-		}
-
-		const { "0": client, "1": server } = new WebSocketPair()
-		this.ctx.acceptWebSocket(server)
-		await this.clearRoomIdle()
-
-		const attachment: SessionAttachment = {
-			userId,
-			displayName,
-			reconnectToken,
-		}
-		server.serializeAttachment(attachment)
-
-		await this.markPlayerConnected(userId)
-		const botMoved = await this.runBotTurns()
-		if (botMoved) {
-			await this.persist()
-			await this.syncRegistry()
-		}
-		this.broadcastState()
-		this.broadcastPrivateStates()
-		this.sendPrivateState(server, userId)
-
-		return new Response(null, { status: 101, webSocket: client })
+	override async fetch(request: Request) {
+		return this.handleFetch(request).pipe(Effect.runPromise)
 	}
 
 	/** Applies client actions, heartbeats, and rate limits; broadcasts resulting state. */
-	async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-		const attachment = ws.deserializeAttachment() as SessionAttachment
-		const text = typeof message === "string" ? message : new TextDecoder().decode(message)
-		const envelope = parseMessage(text)
-		if (!envelope || envelope.type !== "action") return
-
-		const now = Date.now()
-		const last = this.lastActionAt.get(attachment.userId) ?? 0
-		if (now - last < RATE_LIMIT_MS && envelope.name !== "heartbeat") {
-			this.sendError(ws, new RateLimitError({ message: "Too many actions" }), envelope.requestId)
-			return
-		}
-		this.lastActionAt.set(attachment.userId, now)
-
-		if (envelope.name === "heartbeat") {
-			ws.send(JSON.stringify(createEnvelope("event", "pong", {}, envelope.requestId)))
-			return
-		}
-
-		if (!this.state) return
-
-		const parsed = parseGameAction(envelope.name, envelope.payload, this.state.phase)
-		if (Result.isError(parsed)) {
-			this.sendError(ws, parsed.error, envelope.requestId)
-			return
-		}
-
-		const result = applyAction(this.state, parsed.value, attachment.userId)
-		if (Result.isError(result)) {
-			this.sendError(ws, result.error, envelope.requestId)
-			return
-		}
-
-		this.state = this.ensureStateShape(result.value)
-		await this.processTradeExpiries()
-		await this.runBotTurns()
-		await this.persist()
-		await this.syncRoomAlarms()
-		await this.syncRegistry()
-		this.broadcastState()
-		this.broadcastPrivateStates()
-
-		if (parsed.value.type === "kick_player" && this.state) {
-			this.closeSocketsForUser(parsed.value.playerId)
-			await this.notifyUserSession(parsed.value.playerId, "room_kicked", {
-				roomId: this.state.roomId,
-			})
-		}
-
-		ws.send(
-			JSON.stringify(createEnvelope("event", "ack", { action: envelope.name }, envelope.requestId)),
-		)
+	override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
+		return this.handleWebSocketMessage(ws, message).pipe(Effect.runPromise)
 	}
 
 	/**
 	 * Marks a player disconnected when their last socket closes.
 	 * Lobby seats are retained until `kick_player`; starts idle cleanup when the room is empty.
 	 */
-	async webSocketClose(ws: WebSocket): Promise<void> {
-		if (!this.state) return
-
-		const attachment = ws.deserializeAttachment() as SessionAttachment | null
-		const userId = attachment?.userId
-		if (!userId) return
-
-		if (this.isUserConnected(userId, ws)) return
-
-		if (this.state.disconnectedUserIds.includes(userId)) return
-
-		this.state = appendLog(this.state, { kind: "player_disconnected", userId })
-		this.state = {
-			...this.state,
-			disconnectedUserIds: [...this.state.disconnectedUserIds, userId],
-		}
-		await this.persist()
-		this.broadcastState()
-
-		if (this.state.players.some(p => p.userId === userId)) {
-			await this.notifyUserSession(userId, "room_disconnected", {
-				roomId: this.state.roomId,
-				roomName: this.state.name,
-			})
-		}
-
-		await this.markRoomIdleIfEmpty()
+	override async webSocketClose(ws: WebSocket) {
+		return this.handleWebSocketClose(ws).pipe(Effect.runPromise)
 	}
 
 	/** Fires on scheduled deadlines: idle room deletion, trade expiry, and turn-timer auto-actions. */
-	async alarm(): Promise<void> {
-		const now = Date.now()
-		if (await this.maybeCleanupIdleRoom(now)) return
-		if (!this.state) return
-		let changed = false
+	override async alarm() {
+		return this.handleAlarm().pipe(Effect.runPromise)
+	}
 
-		const tradeBefore = this.state.activeTradeOffers.length
-		this.state = processExpiredTradeOffers(this.state, now)
-		if (this.state.activeTradeOffers.length !== tradeBefore) {
-			changed = true
-		}
+	/** Loads storage, syncs alarms/registry, and runs any pending bot turns after restart. */
+	private initialize() {
+		return Effect.gen({ self: this }, function* () {
+			yield* this.load()
+			yield* this.syncRoomAlarms()
+			yield* this.syncRegistry()
+			if (!this.state) return
+			const botMoved = yield* this.runBotTurns()
+			if (!botMoved) return
+			this.persist()
+			if (!this.hasActiveConnections()) return
+			yield* this.broadcastState()
+			yield* this.broadcastPrivateStates()
+		})
+	}
 
-		const turnDeadline = getTurnTimerDeadline(this.state)
-		if (turnDeadline != null && turnDeadline <= now) {
-			for (let step = 0; step < 12; step++) {
-				const deadline = getTurnTimerDeadline(this.state)
-				if (!deadline || deadline > now) break
+	/** Creates lobby state for a new room. */
+	private createRoom(params: CreateRoomParams) {
+		if (this.state) return Effect.void
+		return Effect.gen({ self: this }, function* () {
+			const state = yield* createInitialGameState(
+				params.roomId,
+				params.name,
+				params.hostId,
+				params.hostName,
+			)
+			this.state = state
+			this.persist()
+			yield* this.syncRegistry()
+			yield* this.markRoomIdleIfEmpty()
+		})
+	}
 
-				const action = autoTurnAction(this.state)
-				if (!action) break
+	/** Handles WebSocket upgrade and initial state push. */
+	private handleFetch(request: Request) {
+		return Effect.gen({ self: this }, function* () {
+			const url = new URL(request.url)
 
-				const playerId = autoTurnActionPlayerId(this.state, action)
-				if (!playerId) break
+			if (request.headers.get("Upgrade") !== "websocket") {
+				return new Response("Expected WebSocket", { status: 426 })
+			}
 
-				const result = applyAction(this.state, action, playerId)
-				if (Result.isError(result)) break
+			if (!this.state) {
+				return new Response("Room not found", { status: 404 })
+			}
 
-				this.state = this.ensureStateShape(result.value)
+			const userId = url.searchParams.get("userId") ?? ""
+			const displayName = url.searchParams.get("displayName") ?? "Player"
+			const reconnectToken = url.searchParams.get("token") ?? crypto.randomUUID()
+
+			if (isBotUserId(userId)) {
+				return new Response("Bots cannot connect via WebSocket", { status: 403 })
+			}
+
+			if (!this.state.players.some(p => p.userId === userId)) {
+				return new Response("Not a member of this room", { status: 403 })
+			}
+
+			const { "0": client, "1": server } = new WebSocketPair()
+			this.ctx.acceptWebSocket(server)
+			yield* this.clearRoomIdle()
+
+			server.serializeAttachment({
+				userId,
+				displayName,
+				reconnectToken,
+			} satisfies SessionAttachment)
+
+			yield* this.markPlayerConnected(userId)
+			const botMoved = yield* this.runBotTurns()
+			if (botMoved) {
+				this.persist()
+				yield* this.syncRegistry()
+			}
+			yield* this.broadcastState()
+			yield* this.broadcastPrivateStates()
+			yield* this.sendPrivateState(server, userId)
+
+			return new Response(null, { status: 101, webSocket: client })
+		})
+	}
+
+	/** Applies a client action envelope and broadcasts updated state. */
+	private handleWebSocketMessage(
+		ws: WebSocket,
+		message: string | ArrayBuffer,
+	): Effect.Effect<void> {
+		return Effect.gen({ self: this }, function* () {
+			const attachment = yield* this.sessionAttachment(ws)
+			if (!attachment) return
+
+			const text = typeof message === "string" ? message : new TextDecoder().decode(message)
+			const envelope = parseMessage(text)
+			if (!envelope || envelope.type !== "action") return
+
+			if (envelope.name === "heartbeat") {
+				yield* wsSend(ws, createEnvelope("event", "pong", {}, envelope.requestId))
+				return
+			}
+
+			if (!this.state) return
+
+			const action = yield* parseGameAction(envelope.name, envelope.payload, this.state.phase).pipe(
+				Effect.tapError(error => this.sendWsError(ws, error, envelope.requestId)),
+				Effect.option,
+			)
+			if (Option.isNone(action)) return
+			const parsedAction = action.value
+
+			const nextState = yield* applyAction(this.state, parsedAction, attachment.userId).pipe(
+				Effect.flatMap(decodeKnownGameState),
+				Effect.tapError(error => this.sendWsError(ws, error, envelope.requestId)),
+				Effect.option,
+			)
+			if (Option.isNone(nextState)) return
+
+			this.state = nextState.value
+			yield* this.processTradeExpiries()
+			yield* this.runBotTurns()
+			this.persist()
+			yield* this.syncRoomAlarms()
+			yield* this.syncRegistry()
+			yield* this.broadcastState()
+			yield* this.broadcastPrivateStates()
+
+			if (parsedAction.type === "kick_player" && this.state) {
+				yield* this.closeSocketsForUser(parsedAction.playerId)
+				yield* this.notifyUserSession(parsedAction.playerId, "room_kicked", {
+					roomId: this.state.roomId,
+				})
+			}
+
+			yield* wsSend(
+				ws,
+				createEnvelope("event", "ack", { action: envelope.name }, envelope.requestId),
+			)
+		})
+	}
+
+	/** Records disconnect and notifies the user session when the last socket closes. */
+	private handleWebSocketClose(ws: WebSocket): Effect.Effect<void> {
+		return Effect.gen({ self: this }, function* () {
+			if (!this.state) return
+			let state = this.state
+
+			const attachment = yield* this.sessionAttachment(ws)
+			if (!attachment) return
+
+			const { userId } = attachment
+
+			if (yield* this.isUserConnected(userId, ws)) return
+			if (state.disconnectedUserIds.includes(userId)) return
+
+			state = appendLog(state, { kind: "player_disconnected", userId })
+			state = {
+				...state,
+				disconnectedUserIds: [...state.disconnectedUserIds, userId],
+			}
+
+			this.state = state
+			this.persist()
+			yield* this.broadcastState()
+
+			if (this.state.players.some(p => p.userId === userId)) {
+				yield* this.notifyUserSession(userId, "room_disconnected", {
+					roomId: this.state.roomId,
+					roomName: this.state.name,
+				})
+			}
+
+			yield* this.markRoomIdleIfEmpty()
+		})
+	}
+
+	/** Runs idle cleanup, trade expiry, turn timers, and bot turns on alarm. */
+	private handleAlarm(): Effect.Effect<void> {
+		return Effect.gen({ self: this }, function* () {
+			const now = Date.now()
+			if (yield* this.shouldCleanupRoom(now)) return
+			if (!this.state) return
+
+			let state = this.state
+			let changed = false
+
+			const tradeBefore = state.activeTradeOffers.length
+			state = processExpiredTradeOffers(state, now)
+			if (state.activeTradeOffers.length !== tradeBefore) {
 				changed = true
 			}
-		}
+			this.state = state
 
-		if (changed) {
-			await this.persist()
-			await this.syncRegistry()
-			this.broadcastState()
-			this.broadcastPrivateStates()
-		}
+			const turnDeadline = getTurnTimerDeadline(state)
+			if (turnDeadline != null && turnDeadline <= now) {
+				for (let step = 0; step < 12; step++) {
+					const deadline = getTurnTimerDeadline(state)
+					if (!deadline || deadline > now) break
 
-		const botChanged = await this.runBotTurns()
-		if (botChanged) {
-			await this.persist()
-			await this.syncRegistry()
-			this.broadcastState()
-			this.broadcastPrivateStates()
-		}
+					const action = autoTurnAction(state)
+					if (!action) break
 
-		await this.syncRoomAlarms()
+					const playerId = autoTurnActionPlayerId(state, action)
+					if (!playerId) break
+
+					const applied = yield* applyAction(state, action, playerId).pipe(
+						Effect.flatMap(decodeKnownGameState),
+						Effect.option,
+					)
+					if (Option.isNone(applied)) break
+
+					state = applied.value
+					this.state = state
+					changed = true
+				}
+			}
+
+			if (changed) {
+				this.persist()
+				yield* this.syncRegistry()
+				yield* this.broadcastState()
+				yield* this.broadcastPrivateStates()
+			}
+
+			const botChanged = yield* this.runBotTurns()
+			if (botChanged) {
+				this.persist()
+				yield* this.syncRegistry()
+				yield* this.broadcastState()
+				yield* this.broadcastPrivateStates()
+			}
+
+			yield* this.syncRoomAlarms()
+		})
 	}
 
 	/** Applies one bot decision: mutate state, persist, and broadcast when connected. */
-	private async commitBotStep(
-		decision: NonNullable<ReturnType<typeof pickNextBotAction>>,
-	): Promise<boolean> {
-		if (!this.state) return false
+	private commitBotStep(decision: BotDecision): Effect.Effect<boolean> {
+		return Effect.gen({ self: this }, function* () {
+			if (!this.state) return false
 
-		let result = applyAction(this.state, decision.action, decision.playerId)
-		if (Result.isError(result) && this.state.phase === "setup") {
-			const fallback = pickFallbackSetupAction(this.state, decision.playerId)
-			if (fallback) {
-				result = applyAction(this.state, fallback, decision.playerId)
+			let applied = yield* applyAction(this.state, decision.action, decision.playerId).pipe(
+				Effect.flatMap(decodeKnownGameState),
+				Effect.option,
+			)
+
+			if (Option.isNone(applied) && this.state.phase === "setup") {
+				const fallback = pickFallbackSetupAction(this.state, decision.playerId)
+				if (fallback) {
+					applied = yield* applyAction(this.state, fallback, decision.playerId).pipe(
+						Effect.flatMap(decodeKnownGameState),
+						Effect.option,
+					)
+				}
 			}
-		}
-		if (Result.isError(result)) return false
 
-		this.state = this.ensureStateShape(result.value)
-		await this.processTradeExpiries()
+			if (Option.isNone(applied)) return false
 
-		await this.persist()
-		if (this.hasActiveConnections()) {
-			this.broadcastState()
-			this.broadcastPrivateStates()
-		}
-		return true
+			this.state = applied.value
+			yield* this.processTradeExpiries()
+			this.persist()
+			if (this.hasActiveConnections()) {
+				yield* this.broadcastState()
+				yield* this.broadcastPrivateStates()
+			}
+			return true
+		})
 	}
 
 	/** Applies bot actions until no bot needs to act. */
-	private async runBotTurns(maxSteps = 64): Promise<boolean> {
-		if (!this.state) return false
-		let changed = false
-		let actionsOnCurrentTurn = 0
-		let turnPlayerId: string | null = null
+	private runBotTurns(maxSteps = 64): Effect.Effect<boolean> {
+		return Effect.gen({ self: this }, function* () {
+			if (!this.state) return false
+			let changed = false
+			let actionsOnCurrentTurn = 0
+			let turnPlayerId: string | null = null
 
-		for (let step = 0; step < maxSteps; step++) {
-			if (step > 0) {
-				await delayMs()
-			}
-
-			const decision = pickNextBotAction(this.state)
-			if (!decision) break
-
-			const actingPlayer = getCurrentPlayer(this.state)?.userId ?? decision.playerId
-			if (actingPlayer !== turnPlayerId) {
-				turnPlayerId = actingPlayer
-				actionsOnCurrentTurn = 0
-			}
-			actionsOnCurrentTurn++
-
-			const applied = await this.commitBotStep(decision)
-			if (!applied) break
-			changed = true
-
-			if (this.state.phase === "playing" && decision.action.type === "end_turn") {
-				actionsOnCurrentTurn = 0
-			}
-
-			const stillBotTurn =
-				this.state.phase === "playing" &&
-				isBotUserId(getCurrentPlayer(this.state)?.userId ?? "") &&
-				canAutoEndTurn(this.state)
-
-			if (stillBotTurn && actionsOnCurrentTurn >= 10) {
-				const current = getCurrentPlayer(this.state)!
-				if (!hasOutgoingTradeOffer(this.state, current.userId)) {
-					await this.commitBotStep({ action: { type: "end_turn" }, playerId: current.userId })
+			for (let step = 0; step < maxSteps; step++) {
+				if (step > 0) {
+					yield* Effect.sleep(BOT_ACTION_DELAY_MS)
 				}
-				break
-			}
-		}
 
-		if (changed) {
-			await this.syncRoomAlarms()
-		}
-		return changed
+				const decision = yield* pickNextBotAction(this.state)
+				if (!decision) break
+
+				const actingPlayer = getCurrentPlayer(this.state)?.userId ?? decision.playerId
+				if (actingPlayer !== turnPlayerId) {
+					turnPlayerId = actingPlayer
+					actionsOnCurrentTurn = 0
+				}
+				actionsOnCurrentTurn++
+
+				const applied = yield* this.commitBotStep(decision)
+				if (!applied) break
+				changed = true
+
+				if (this.state.phase === "playing" && decision.action.type === "end_turn") {
+					actionsOnCurrentTurn = 0
+				}
+
+				const stillBotTurn =
+					this.state.phase === "playing" &&
+					isBotUserId(getCurrentPlayer(this.state)?.userId ?? "") &&
+					canAutoEndTurn(this.state)
+
+				if (stillBotTurn && actionsOnCurrentTurn >= 10) {
+					const current = getCurrentPlayer(this.state)!
+					if (!hasOutgoingTradeOffer(this.state, current.userId)) {
+						yield* this.commitBotStep({ action: { type: "end_turn" }, playerId: current.userId })
+					}
+					break
+				}
+			}
+
+			if (changed) {
+				yield* this.syncRoomAlarms()
+			}
+			return changed
+		})
 	}
 
 	/** Returns whether `userId` still has another open socket (optionally ignoring `except`). */
-	private isUserConnected(userId: string, except?: WebSocket): boolean {
-		for (const ws of this.ctx.getWebSockets()) {
-			if (ws === except) continue
-			const attachment = ws.deserializeAttachment() as SessionAttachment | null
-			if (attachment?.userId === userId) return true
-		}
-		return false
+	private isUserConnected(userId: string, except?: WebSocket): Effect.Effect<boolean> {
+		return Effect.gen({ self: this }, function* () {
+			for (const ws of this.ctx.getWebSockets()) {
+				if (ws === except) continue
+				const attachment = yield* this.sessionAttachment(ws)
+				if (attachment?.userId === userId) return true
+			}
+			return false
+		})
+	}
+
+	/** Parses and validates the session stored on a game-room WebSocket. */
+	private sessionAttachment(ws: WebSocket): Effect.Effect<SessionAttachment | null> {
+		return decodeSessionAttachment(ws.deserializeAttachment()).pipe(
+			Effect.option,
+			Effect.map(Option.getOrNull),
+		)
 	}
 
 	/** Clears disconnected status and notifies the user's session DO on reconnect. */
-	private async markPlayerConnected(userId: string): Promise<void> {
-		if (!this.state) return
-		const wasDisconnected = this.state.disconnectedUserIds.includes(userId)
-		if (!wasDisconnected) return
-		this.state = appendLog(this.state, { kind: "player_reconnected", userId })
-		this.state = {
-			...this.state,
-			disconnectedUserIds: this.state.disconnectedUserIds.filter(id => id !== userId),
-		}
-		await this.persist()
-		await this.notifyUserSession(userId, "room_reconnected", { roomId: this.state.roomId })
-	}
+	private markPlayerConnected(userId: string): Effect.Effect<void> {
+		return Effect.gen({ self: this }, function* () {
+			if (!this.state) return
+			let state = this.state
 
-	/** Fills defaults for fields added after older persisted snapshots. */
-	private closeSocketsForUser(userId: string): void {
-		for (const ws of this.ctx.getWebSockets()) {
-			const attachment = ws.deserializeAttachment() as SessionAttachment | null
-			if (attachment?.userId === userId) {
-				Result.try(() => ws.close(1008, "Kicked from room"))
+			const wasDisconnected = state.disconnectedUserIds.includes(userId)
+			if (!wasDisconnected) return
+			state = appendLog(state, { kind: "player_reconnected", userId })
+			state = {
+				...state,
+				disconnectedUserIds: state.disconnectedUserIds.filter(id => id !== userId),
 			}
-		}
+
+			this.state = state
+			this.persist()
+			yield* this.notifyUserSession(userId, "room_reconnected", { roomId: this.state.roomId })
+		})
 	}
 
-	private ensureStateShape(state: GameState): GameState {
-		return {
-			...state,
-			disconnectedUserIds: state.disconnectedUserIds ?? [],
-			bannedUserIds: state.bannedUserIds ?? [],
-			bankStock: state.bankStock ?? initialBankStock(),
-			activeTradeOffers: state.activeTradeOffers.map(o => ({
-				...o,
-				offerAny: o.offerAny ?? false,
-				requestAny: o.requestAny ?? false,
-				createdAt: o.createdAt ?? Date.now(),
-				expiresAt: o.expiresAt ?? Date.now() + TRADE_OFFER_TIMEOUT_MS,
-				declinedBy: o.declinedBy ?? [],
-				acceptorGiveByPlayerId: o.acceptorGiveByPlayerId ?? {},
-				acceptedPlayerIds: o.acceptedPlayerIds ?? Object.keys(o.acceptorGiveByPlayerId ?? {}),
-			})),
-		}
+	/** Closes every socket owned by `userId`. */
+	private closeSocketsForUser(userId: string): Effect.Effect<void> {
+		return Effect.gen({ self: this }, function* () {
+			for (const ws of this.ctx.getWebSockets()) {
+				const attachment = yield* this.sessionAttachment(ws)
+				if (attachment?.userId === userId) {
+					yield* wsClose(ws, 1008, "Kicked from room")
+				}
+			}
+		})
 	}
 
 	/** Removes expired trade offers and reschedules alarms when any were dropped. */
-	private async processTradeExpiries() {
-		if (!this.state) return
-		const before = this.state.activeTradeOffers.length
-		this.state = processExpiredTradeOffers(this.state, Date.now())
-		if (this.state.activeTradeOffers.length !== before) {
-			await this.persist()
-		}
-		await this.syncRoomAlarms()
+	private processTradeExpiries() {
+		return Effect.gen({ self: this }, function* () {
+			if (!this.state) return
+			let state = this.state
+
+			const before = state.activeTradeOffers.length
+			state = processExpiredTradeOffers(state, Date.now())
+
+			this.state = state
+			if (this.state.activeTradeOffers.length !== before) {
+				this.persist()
+			}
+			yield* this.syncRoomAlarms()
+		})
 	}
 
 	/** Adds a player in lobby phase, or no-ops if they are already seated. */
-	private joinRoom(
-		userId: string,
-		displayName: string,
-	): Result<
-		void,
-		RoomFullError | RoomNotFoundError | RoomNotJoinableError | PlayerBannedFromRoomError
-	> {
-		if (!this.state) {
-			return Result.err(roomNotFoundError(this.ctx.id.name ?? "unknown"))
-		}
-		if (isLobbyBanned(this.state, userId)) {
-			return Result.err(playerBannedFromRoomError(this.state.roomId))
-		}
-		if (this.state.players.some(p => p.userId === userId)) {
-			return Result.ok(undefined)
-		}
-		if (this.state.players.length >= MAX_PLAYERS) {
-			return Result.err(roomFullError(this.state.roomId, MAX_PLAYERS))
-		}
-		if (this.state.phase !== "lobby") {
-			return Result.err(roomNotJoinableError(this.state.roomId, this.state.phase))
-		}
-		const color = PLAYER_COLORS[this.state.players.length] ?? "#888"
-		this.state = {
-			...this.state,
-			players: [...this.state.players, { userId, displayName, isHost: false, ready: false, color }],
-		}
-		return Result.ok(undefined)
+	private joinRoom(userId: string, displayName: string) {
+		return Effect.gen({ self: this }, function* () {
+			if (!this.state) {
+				yield* new RoomNotFoundError({ roomId: this.ctx.id.name ?? "unknown" })
+			}
+
+			const state = this.state!
+
+			if (isLobbyBanned(state, userId)) {
+				yield* new PlayerBannedFromRoomError({ roomId: state.roomId })
+			}
+
+			if (state.players.some(p => p.userId === userId)) {
+				return
+			}
+
+			if (state.players.length >= MAX_PLAYERS) {
+				yield* new RoomFullError({ roomId: state.roomId, maxPlayers: MAX_PLAYERS })
+			}
+
+			if (state.phase !== "lobby") {
+				yield* new RoomNotJoinableError({
+					roomId: state.roomId,
+					playerId: userId,
+					roomName: state.name,
+					phase: state.phase,
+				})
+			}
+
+			const color = PLAYER_COLORS[state.players.length] ?? "#888"
+			this.state = {
+				...state,
+				players: [...state.players, { userId, displayName, isHost: false, ready: false, color }],
+			}
+		})
 	}
 
 	/** Pushes a viewer-specific public state envelope to every connected socket. */
 	private broadcastState() {
-		if (!this.state) return
-		for (const ws of this.ctx.getWebSockets()) {
-			const attachment = ws.deserializeAttachment() as SessionAttachment | null
-			const viewerUserId = attachment?.userId
-			const publicState = toPublicState(this.state, viewerUserId)
-			const msg = JSON.stringify(createEnvelope("event", "state", publicState))
-			Result.try(() => ws.send(msg))
-		}
+		return Effect.gen({ self: this }, function* () {
+			if (!this.state) return
+			for (const ws of this.ctx.getWebSockets()) {
+				const attachment = yield* this.sessionAttachment(ws)
+				const viewerUserId = attachment?.userId
+				const publicState = toPublicState(this.state, viewerUserId)
+				yield* wsSend(ws, createEnvelope("event", "state", publicState))
+			}
+		})
 	}
 
 	/** Sends hidden VP and hand data to a single client. */
 	private sendPrivateState(ws: WebSocket, userId: string) {
-		if (!this.state) return
+		if (!this.state) return Effect.void
 		const privateState = toPlayerPrivateState(this.state, userId)
-		if (!privateState) return
-		ws.send(JSON.stringify(createEnvelope("event", "private", privateState)))
+		if (!privateState) return Effect.void
+		return wsSend(ws, createEnvelope("event", "private", privateState))
 	}
 
 	/** Refreshes per-player private state on all open sockets. */
 	private broadcastPrivateStates() {
-		for (const ws of this.ctx.getWebSockets()) {
-			const attachment = ws.deserializeAttachment() as SessionAttachment | null
-			if (attachment?.userId) {
-				this.sendPrivateState(ws, attachment.userId)
+		return Effect.gen({ self: this }, function* () {
+			for (const ws of this.ctx.getWebSockets()) {
+				const attachment = yield* this.sessionAttachment(ws)
+				if (attachment) {
+					yield* this.sendPrivateState(ws, attachment.userId)
+				}
 			}
-		}
+		})
 	}
 
 	/** Sends a domain error envelope tied to the originating action request. */
-	private sendError(ws: WebSocket, error: AppError, requestId?: string) {
-		const wire = Result.serialize(Result.err(error))
-		if (wire.status !== "error") return
-		ws.send(JSON.stringify(createEnvelope("error", "domain", wire.error, requestId)))
+	private sendWsError<E extends WireTaggedError>(ws: WebSocket, error: E, requestId?: string) {
+		return wsSendDomainError(ws, toWireDomainError(error), requestId)
 	}
 
 	/** True when at least one WebSocket is accepted on this object. */
@@ -522,126 +571,166 @@ export class GameRoomDO extends DurableObject<Env> {
 	}
 
 	/** Cancels the idle-since marker when a client connects. */
-	private async clearRoomIdle(): Promise<void> {
-		await this.ctx.storage.delete(IDLE_SINCE_STORAGE_KEY)
-		await this.syncRoomAlarms()
+	private clearRoomIdle() {
+		return Effect.gen({ self: this }, function* () {
+			yield* Effect.promise(() => this.ctx.storage.delete(IDLE_SINCE_STORAGE_KEY))
+			yield* this.syncRoomAlarms()
+		})
 	}
 
 	/** Records when the room became connectionless and schedules idle cleanup. */
-	private async markRoomIdleIfEmpty(): Promise<void> {
-		if (this.hasActiveConnections() || !this.state) return
-		const existing = await this.ctx.storage.get<number>(IDLE_SINCE_STORAGE_KEY)
-		if (existing == null) {
-			await this.ctx.storage.put(IDLE_SINCE_STORAGE_KEY, Date.now())
-		}
-		await this.syncRoomAlarms()
+	private markRoomIdleIfEmpty() {
+		return Effect.gen({ self: this }, function* () {
+			if (this.hasActiveConnections() || !this.state) return
+			const existing = yield* Effect.promise(() =>
+				this.ctx.storage.get<number>(IDLE_SINCE_STORAGE_KEY),
+			)
+			if (existing == null) {
+				yield* Effect.promise(() => this.ctx.storage.put(IDLE_SINCE_STORAGE_KEY, Date.now()))
+			}
+			yield* this.syncRoomAlarms()
+		})
 	}
 
 	/**
 	 * Deletes the room when it has been empty for {@link ROOM_IDLE_CLEANUP_MS}.
-	 * @returns `true` if the object was wiped and alarm handling should stop.
+	 * @returns `true` if cleanup ran and alarm handling should stop.
 	 */
-	private async maybeCleanupIdleRoom(now: number): Promise<boolean> {
-		if (this.hasActiveConnections()) return false
+	private shouldCleanupRoom(now: number) {
+		return Effect.gen({ self: this }, function* () {
+			if (this.hasActiveConnections()) return false
 
-		const idleSince = await this.ctx.storage.get<number>(IDLE_SINCE_STORAGE_KEY)
-		if (idleSince == null) return false
-		if (now < idleSince + ROOM_IDLE_CLEANUP_MS) return false
+			const idleSince = yield* Effect.promise(() =>
+				this.ctx.storage.get<number>(IDLE_SINCE_STORAGE_KEY),
+			)
+			if (idleSince == null) return false
+			if (now < idleSince + ROOM_IDLE_CLEANUP_MS) return false
 
-		await this.cleanupRoom()
-		return true
-	}
-
-	/** Unregisters from the lobby and clears all durable storage via `deleteAll()`. */
-	private async cleanupRoom(): Promise<void> {
-		if (this.state?.roomId && this.env.LOBBY_REGISTRY) {
-			const registryId = this.env.LOBBY_REGISTRY.idFromName("global")
-			const stub = this.env.LOBBY_REGISTRY.get(registryId)
-			await stub.unregister({ roomId: this.state.roomId })
-		}
-
-		await this.ctx.storage.deleteAll()
-	}
-
-	/** Schedules the next alarm for turn timer, trade expiry, or idle deletion. */
-	private async syncRoomAlarms(): Promise<void> {
-		await syncRoomAlarms(this.ctx.storage, this.state, {
-			hasActiveConnections: this.hasActiveConnections(),
+			yield* this.cleanupRoom()
+			return true
 		})
 	}
 
-	/** Writes the in-memory game state to durable storage. */
-	private async persist() {
-		if (this.state) {
-			await this.ctx.storage.put("gameState", this.state)
-		}
+	/** Unregisters from the lobby and clears all durable storage via `deleteAll()`. */
+	private cleanupRoom() {
+		return Effect.gen({ self: this }, function* () {
+			if (this.state?.roomId && this.env.LOBBY_REGISTRY) {
+				const registryId = this.env.LOBBY_REGISTRY.idFromName("global")
+				const stub = this.env.LOBBY_REGISTRY.get(registryId)
+				yield* Effect.promise(() => stub.unregister({ roomId: this.state!.roomId }))
+			}
+
+			void this.ctx.storage.deleteAll()
+		})
 	}
 
-	/** Hydrates game state from storage and normalizes legacy field shapes. */
-	private async load() {
-		const raw = (await this.ctx.storage.get<GameState>("gameState")) ?? null
-		this.state = raw ? this.ensureStateShape(raw) : null
-		if (this.state) await this.syncRoomAlarms()
+	/** Schedules the next alarm for turn timer, trade expiry, or idle deletion. */
+	private syncRoomAlarms() {
+		return Effect.gen({ self: this }, function* () {
+			const deadlines: number[] = []
+			const state = this.state
+			if (state) {
+				const turnDeadline = getTurnTimerDeadline(state)
+				if (turnDeadline != null) deadlines.push(turnDeadline)
+				const tradeDeadline = minTradeOfferExpiry(state)
+				if (tradeDeadline != null) deadlines.push(tradeDeadline)
+			}
+			if (!this.hasActiveConnections() && state) {
+				const idleSince = yield* Effect.promise(() =>
+					this.ctx.storage.get<number>(IDLE_SINCE_STORAGE_KEY),
+				)
+				if (idleSince != null) {
+					deadlines.push(idleSince + ROOM_IDLE_CLEANUP_MS)
+				}
+			}
+			if (deadlines.length === 0) {
+				void this.ctx.storage.deleteAlarm()
+				return
+			}
+			void this.ctx.storage.setAlarm(Math.min(...deadlines))
+		})
+	}
+
+	/** Writes the in-memory game state to durable storage (coalesced; do not await). */
+	private persist() {
+		if (!this.state) return
+		void this.ctx.storage.put("gameState", this.state)
+	}
+
+	/** Hydrates game state from storage via {@link decodeStoredGameState}. */
+	private load() {
+		return Effect.gen({ self: this }, function* () {
+			const raw = yield* Effect.promise(() => this.ctx.storage.get<unknown>("gameState"))
+			this.state = raw ? yield* decodeStoredGameState(raw) : null
+			if (this.state) {
+				yield* this.syncRoomAlarms()
+			}
+		})
 	}
 
 	/** Posts disconnect, reconnect, or kick events to the player's `UserSessionDO`. */
-	private async notifyUserSession(
+	private notifyUserSession(
 		userId: string,
 		type: "room_disconnected" | "room_reconnected" | "room_kicked",
 		payload: { roomId: string; roomName?: string },
 	) {
-		if (isBotUserId(userId)) return
-		if (!this.env.USER_SESSION) return
+		if (isBotUserId(userId)) return Effect.void
+		if (!this.env.USER_SESSION) return Effect.void
+
 		const sessionId = this.env.USER_SESSION.idFromName(userId)
 		const stub = this.env.USER_SESSION.get(sessionId)
-		switch (type) {
-			case "room_disconnected":
-				await stub.notify({
-					type: "room_disconnected",
-					payload: {
-						roomId: payload.roomId,
-						roomName: payload.roomName ?? "",
-					},
-				})
-				break
-			case "room_reconnected":
-				await stub.notify({
-					type: "room_reconnected",
-					payload: { roomId: payload.roomId },
-				})
-				break
-			case "room_kicked":
-				await stub.notify({
-					type: "room_kicked",
-					payload: { roomId: payload.roomId },
-				})
-				break
-		}
+
+		return Effect.promise(() => {
+			switch (type) {
+				case "room_disconnected":
+					return stub.notify({
+						type: "room_disconnected",
+						payload: {
+							roomId: payload.roomId,
+							roomName: payload.roomName ?? "",
+						},
+					})
+				case "room_reconnected":
+					return stub.notify({
+						type: "room_reconnected",
+						payload: { roomId: payload.roomId },
+					})
+				case "room_kicked":
+					return stub.notify({
+						type: "room_kicked",
+						payload: { roomId: payload.roomId },
+					})
+			}
+		})
 	}
 
 	/** Registers or unregisters this room in the global lobby listing. */
-	private async syncRegistry() {
-		if (!this.state || !this.env.LOBBY_REGISTRY) return
-		const registryId = this.env.LOBBY_REGISTRY.idFromName("global")
-		const stub = this.env.LOBBY_REGISTRY.get(registryId)
-		const shouldAdvertise = shouldAdvertisePublicRoom({
-			isPublic: this.state.isPublic,
-			phase: this.state.phase,
-			playerCount: this.state.players.length,
-		})
-		if (shouldAdvertise) {
-			await stub.register({
-				roomId: this.state.roomId,
-				name: this.state.name,
-				hostName: this.state.players.find(p => p.isHost)?.displayName ?? "",
+	private syncRegistry() {
+		return Effect.gen({ self: this }, function* () {
+			if (!this.state || !this.env.LOBBY_REGISTRY) return
+
+			const registryId = this.env.LOBBY_REGISTRY.idFromName("global")
+			const stub = this.env.LOBBY_REGISTRY.get(registryId)
+			const shouldAdvertise = shouldAdvertisePublicRoom({
+				isPublic: this.state.isPublic,
+				phase: this.state.phase,
 				playerCount: this.state.players.length,
-				maxPlayers: MAX_PLAYERS,
-				settings: this.state.settings,
 			})
-		} else {
-			await stub.unregister({ roomId: this.state.roomId })
-		}
+
+			if (shouldAdvertise) {
+				yield* Effect.promise(() =>
+					stub.register({
+						roomId: this.state!.roomId,
+						name: this.state!.name,
+						hostName: this.state!.players.find(p => p.isHost)?.displayName ?? "",
+						playerCount: this.state!.players.length,
+						maxPlayers: MAX_PLAYERS,
+						settings: this.state!.settings,
+					}),
+				)
+			} else {
+				yield* Effect.promise(() => stub.unregister({ roomId: this.state!.roomId }))
+			}
+		})
 	}
 }
-
-export type { GamePublicState }

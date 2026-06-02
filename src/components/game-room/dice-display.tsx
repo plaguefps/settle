@@ -91,7 +91,7 @@ export function DieFace({ value, size = 40, className, muted = false }: DieFaceP
 }
 
 type DiceDisplayProps = {
-	lastDice: [number, number] | null
+	lastDice: readonly [number, number] | null
 	bobbing?: boolean
 	canRoll?: boolean
 	onRollDice?: () => void

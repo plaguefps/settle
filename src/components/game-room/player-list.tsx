@@ -4,15 +4,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 
 type PlayerListProps = {
-	players: {
-		userId: string
-		displayName: string
-		isHost: boolean
-		ready: boolean
-		color: string
-		isBot?: boolean
-	}[]
-	disconnectedUserIds: string[]
+	players: ReadonlyArray<{
+		readonly userId: string
+		readonly displayName: string
+		readonly isHost: boolean
+		readonly ready: boolean
+		readonly color: string
+		readonly isBot?: boolean
+	}>
+	disconnectedUserIds: readonly string[]
 	userId: string
 	isHost: boolean
 	phase: string

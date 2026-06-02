@@ -1,12 +1,5 @@
 import type { AppSession } from "@/lib/session"
-import { Result } from "better-result"
 import { getCfEnv } from "@/cf-env"
-import {
-	type InvalidSettingsError,
-	type RoomNotFoundError,
-	type RoomNotJoinableError,
-} from "@/errors/lobby"
-
 /** Create room action. */
 export async function createRoomAction(session: AppSession): Promise<string> {
 	const name = `${session.user.name?.trim() || "User"}'s Room`
@@ -14,32 +7,23 @@ export async function createRoomAction(session: AppSession): Promise<string> {
 	const roomId = crypto.randomUUID().slice(0, 8)
 	const room = cfEnv.GAME_ROOM.get(cfEnv.GAME_ROOM.idFromName(roomId))
 
-	const wire = await room.create({
+	await room.create({
 		roomId,
 		name,
 		hostId: session.user.id,
 		hostName: session.user.name,
 	})
-	const created = Result.deserialize<void, InvalidSettingsError>(wire)
-	if (Result.isError(created)) {
-		throw new Error(created.error.message)
-	}
 
 	return roomId
 }
 
 /** Join room action. */
-export async function joinRoomAction(session: AppSession, roomId: string) {
+export async function joinRoomAction(session: AppSession, roomId: string): Promise<void> {
 	const cfEnv = getCfEnv()
 	const room = cfEnv.GAME_ROOM.get(cfEnv.GAME_ROOM.idFromName(roomId))
 
-	const wire = await room.join({
+	await room.join({
 		userId: session.user.id,
 		displayName: session.user.name,
 	})
-
-	return Result.deserialize<
-		void,
-		RoomFullError | RoomNotFoundError | RoomNotJoinableError | PlayerBannedFromRoomError
-	>(wire)
 }

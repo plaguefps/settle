@@ -1,27 +1,27 @@
 import { describe, expect, it } from "bun:test"
-import { Result } from "better-result"
 import { pickNextBotAction } from "@/game/bots/choose-action"
-import { roomSettingsSchema } from "@/game/protocol/messages"
 import { applyAction } from "@/game/state/apply-action"
+import { defaultRoomSettings } from "@/game/state/room-settings"
 import { createInitialGameStateForTest } from "@/game/state/types"
 import { getCurrentPlayer } from "@/game/state/types"
 import { canAutoEndTurn } from "@/game/turn-timer"
+import { runResult } from "../../helpers/effect"
 
-const settings = roomSettingsSchema.parse({})
+const settings = defaultRoomSettings()
 
 describe("bot end turn", () => {
 	it("ends turn when no worthwhile actions remain after rolling", () => {
 		let state = createInitialGameStateForTest("r1", "Room", "host", "Host", settings)
-		const withBot = applyAction(state, { type: "add_bot" }, "host")
-		expect(Result.isOk(withBot)).toBe(true)
-		if (Result.isError(withBot)) return
+		const withBot = runResult(applyAction(state, { type: "add_bot" }, "host"))
+		expect(withBot.ok).toBe(true)
+		if (!withBot.ok) return
 		state = {
 			...withBot.value,
 			players: withBot.value.players.map(p => (p.userId === "host" ? { ...p, ready: true } : p)),
 		}
-		const started = applyAction(state, { type: "start_game" }, "host")
-		expect(Result.isOk(started)).toBe(true)
-		if (Result.isError(started)) return
+		const started = runResult(applyAction(state, { type: "start_game" }, "host"))
+		expect(started.ok).toBe(true)
+		if (!started.ok) return
 
 		// Fast-forward to playing with bot as current player (skip full setup in test).
 		const bot = started.value.players.find(p => p.isBot)

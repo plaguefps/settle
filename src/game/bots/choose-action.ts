@@ -1,5 +1,6 @@
 import type { GameAction } from "@/game/protocol/messages"
 import type { GameState } from "@/game/state/types"
+import { Effect } from "effect"
 import { isBotPlayer, isBotUserId } from "@/game/bots/bot-player"
 import { enumerateDiscardAction } from "@/game/bots/enumerate-legal-actions"
 import {
@@ -27,34 +28,40 @@ function pickPendingDiscard(state: GameState): BotDecision | null {
 	return null
 }
 
-function pickPendingRoadBuilding(state: GameState): BotDecision | null {
-	for (const ps of state.playerStates) {
-		if (!isBotUserId(ps.userId)) continue
-		const action = planRoadBuildingPlacement(state, ps.userId)
-		if (action) return { action, playerId: ps.userId }
-	}
-	return null
-}
-
-function pickTradeConfirmations(state: GameState): BotDecision | null {
-	for (const ps of state.playerStates) {
-		if (!isBotUserId(ps.userId)) continue
-		const action = pickTradeConfirmation(state, ps.userId)
-		if (action) return { action, playerId: ps.userId }
-	}
-	return null
-}
-
-function pickTradeResponses(state: GameState): BotDecision | null {
-	for (const offer of state.activeTradeOffers) {
+function pickPendingRoadBuilding(state: GameState) {
+	return Effect.gen(function* () {
 		for (const ps of state.playerStates) {
 			if (!isBotUserId(ps.userId)) continue
-			if (!isEligibleTradeResponder(state, offer, ps.userId)) continue
-			const response = pickTradeResponse(state, ps.userId, offer)
-			if (response) return { action: response, playerId: ps.userId }
+			const action = yield* planRoadBuildingPlacement(state, ps.userId)
+			if (action) return { action, playerId: ps.userId } as BotDecision
 		}
-	}
-	return null
+		return null
+	})
+}
+
+function pickTradeConfirmations(state: GameState): Effect.Effect<BotDecision | null> {
+	return Effect.gen(function* () {
+		for (const ps of state.playerStates) {
+			if (!isBotUserId(ps.userId)) continue
+			const action = yield* pickTradeConfirmation(state, ps.userId)
+			if (action) return { action, playerId: ps.userId }
+		}
+		return null
+	})
+}
+
+function pickTradeResponses(state: GameState): Effect.Effect<BotDecision | null> {
+	return Effect.gen(function* () {
+		for (const offer of state.activeTradeOffers) {
+			for (const ps of state.playerStates) {
+				if (!isBotUserId(ps.userId)) continue
+				if (!isEligibleTradeResponder(state, offer, ps.userId)) continue
+				const response = yield* pickTradeResponse(state, ps.userId, offer)
+				if (response) return { action: response, playerId: ps.userId }
+			}
+		}
+		return null
+	})
 }
 
 function pickSetupTurn(state: GameState): BotDecision | null {
@@ -66,27 +73,31 @@ function pickSetupTurn(state: GameState): BotDecision | null {
 	return { action, playerId: currentId }
 }
 
-function pickPlayingTurn(state: GameState): BotDecision | null {
-	if (state.phase !== "playing") return null
-	const current = getCurrentPlayer(state)
-	if (!current || !isBotUserId(current.userId)) return null
-	const action = planCurrentBotPlayingAction(state, current.userId)
-	if (!action) return null
-	return { action, playerId: current.userId }
+function pickPlayingTurn(state: GameState) {
+	return Effect.gen(function* () {
+		if (state.phase !== "playing") return null
+		const current = getCurrentPlayer(state)
+		if (!current || !isBotUserId(current.userId)) return null
+		const action = yield* planCurrentBotPlayingAction(state, current.userId)
+		if (!action) return null
+		return { action, playerId: current.userId } as BotDecision
+	})
 }
 
 /** Selects next bot action. */
-export function pickNextBotAction(state: GameState): BotDecision | null {
-	if (state.phase === "finished" || state.phase === "lobby") return null
+export function pickNextBotAction(state: GameState) {
+	return Effect.gen(function* () {
+		if (state.phase === "finished" || state.phase === "lobby") return null
 
-	return (
-		pickPendingDiscard(state) ??
-		pickPendingRoadBuilding(state) ??
-		pickTradeConfirmations(state) ??
-		pickTradeResponses(state) ??
-		pickSetupTurn(state) ??
-		pickPlayingTurn(state)
-	)
+		return (
+			pickPendingDiscard(state) ??
+			(yield* pickPendingRoadBuilding(state)) ??
+			(yield* pickTradeConfirmations(state)) ??
+			(yield* pickTradeResponses(state)) ??
+			pickSetupTurn(state) ??
+			(yield* pickPlayingTurn(state))
+		)
+	})
 }
 
 /** Lobby / roster checks that have an `isBot` flag on the player record. */

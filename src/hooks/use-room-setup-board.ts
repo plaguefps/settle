@@ -61,6 +61,8 @@ export function useRoomSetupBoard({ publicState, userId, sendAction }: UseRoomSe
 		onIntersectionClick: handleIntersectionClick,
 		onEdgeClick: handleEdgeClick,
 		highlightEdges: setupRoadEdges,
+		highlightIntersections:
+			buildableSettlementIntersections.length > 0 ? buildableSettlementIntersections : undefined,
 		selectableIntersections:
 			buildableSettlementIntersections.length > 0 ? buildableSettlementIntersections : undefined,
 	}

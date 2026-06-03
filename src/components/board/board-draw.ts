@@ -21,12 +21,21 @@ export function drawBoardPulses(
 	positions: { x: number; y: number }[],
 	selectableHexes: number[] | undefined,
 	selectableEdges: number[] | undefined,
+	selectableIntersections: number[] | undefined,
 	pulsePhase: number,
 ) {
 	if (selectableHexes) {
 		for (const hexId of selectableHexes) {
 			const center = hexCenter(hexId, hexSize)
 			drawTargetPulse(ctx, center.x + offsetX, center.y + offsetY, pulsePhase)
+		}
+	}
+
+	if (selectableIntersections) {
+		for (const intersectionId of selectableIntersections) {
+			const pos = positions[intersectionId]
+			if (!pos) continue
+			drawTargetPulse(ctx, pos.x + offsetX, pos.y + offsetY, pulsePhase)
 		}
 	}
 

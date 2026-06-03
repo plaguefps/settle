@@ -1,10 +1,10 @@
 # Project overview
 
-Settle is a browser-based Settlers of Catan clone running entirely on Cloudflare's edge platform. It is a single full-stack service: a Vite dev server with `@cloudflare/vite-plugin` that runs the Cloudflare Workers runtime (Miniflare) locally, serving both the React frontend and all backend Durable Objects + D1 database.
+`Settle` is a browser-based version of the popular board game `Settlers of Catan` running entirely on Cloudflare's edge platform. It is a single full-stack service: a Vite dev server with `@cloudflare/vite-plugin` that runs the Cloudflare Workers runtime (Miniflare) locally, serving both the React frontend and all backend Durable Objects + D1 database. The backend heavily utilizies `Effect v4 beta`, which you can find the source code for in this repo at `.repos/effect-smol` for any effect related changes.
 
 ## Development stage
 
-This project is an **early-development prototype**. Prefer simple, direct changes over migration layers or compatibility shims. Agents should **not** worry about backwards compatibility or breaking changes unless the user explicitly asks for them.
+This project is an **early-development prototype**. Prefer direct changes over migration layers or compatibility shims. You should **NOT** worry about backwards compatibility or breaking changes unless the user explicitly asks for/cautions them.
 
 ## Verification commands
 
@@ -32,12 +32,6 @@ bun run test        # bun test
 
 Report a brief summary of pass/fail for each command when done.
 
-## Starting the dev server
-
-```bash
-bun run dev         # Vite + Miniflare on http://localhost:3000
-```
-
 The `.dev.vars` file must exist at the project root with:
 
 ```
@@ -59,7 +53,6 @@ This is idempotent (`CREATE TABLE IF NOT EXISTS`). The dev server auto-creates t
 
 ## Gotchas
 
-- The linter (`oxlint`) produces ~18 warnings (mostly conditional expects in tests). These are pre-existing and do not fail the lint step.
 - Type checking uses `tsgo` (the native TypeScript compiler preview from `@typescript/native-preview`), not `tsc`.
 - Formatting uses `oxfmt`, not Prettier.
 - The project uses `bun` as its package manager (`packageManager: bun@1.3.14` in `package.json`). Do not use npm/pnpm/yarn.

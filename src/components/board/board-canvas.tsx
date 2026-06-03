@@ -69,6 +69,7 @@ export function BoardCanvas({
 		highlightEdges,
 		selectableHexes,
 		selectableEdges,
+		selectableIntersections,
 	})
 
 	const runPickAtClient = (clientX: number, clientY: number) => {

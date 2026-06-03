@@ -39,6 +39,7 @@ export type UseBoardRendererInput = {
 	highlightEdges: number[]
 	selectableHexes?: number[]
 	selectableEdges?: number[]
+	selectableIntersections?: number[]
 }
 
 /** React hook for board renderer. */
@@ -56,6 +57,7 @@ export function useBoardRenderer({
 	highlightEdges,
 	selectableHexes,
 	selectableEdges,
+	selectableIntersections,
 }: UseBoardRendererInput) {
 	const staticCacheRef = useRef<BoardStaticCache | null>(null)
 	const drawOffset = getBoardDrawOffset()
@@ -149,6 +151,7 @@ export function useBoardRenderer({
 				positions,
 				selectableHexes,
 				selectableEdges,
+				selectableIntersections,
 				pulsePhase,
 			)
 			ctx.restore()
@@ -160,6 +163,7 @@ export function useBoardRenderer({
 			highlightEdges,
 			selectableHexes,
 			selectableEdges,
+			selectableIntersections,
 			viewportSize,
 			drawOffset.offsetX,
 			drawOffset.offsetY,
@@ -173,8 +177,10 @@ export function useBoardRenderer({
 
 	useEffect(() => {
 		const needsContinuousFrame = () =>
-			(selectableHexes?.length ?? 0) + (selectableEdges?.length ?? 0) > 0 ||
-			placementPop.hasActiveAnimations()
+			(selectableHexes?.length ?? 0) +
+				(selectableEdges?.length ?? 0) +
+				(selectableIntersections?.length ?? 0) >
+				0 || placementPop.hasActiveAnimations()
 
 		const pulseStart = performance.now()
 		let frameId = 0
@@ -195,5 +201,5 @@ export function useBoardRenderer({
 		if (needsContinuousFrame()) frameId = requestAnimationFrame(loop)
 
 		return () => cancelAnimationFrame(frameId)
-	}, [drawFrame, selectableHexes, selectableEdges, view, placementPop])
+	}, [drawFrame, selectableHexes, selectableEdges, selectableIntersections, view, placementPop])
 }

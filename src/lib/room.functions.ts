@@ -3,7 +3,12 @@ import { createServerFn } from "@tanstack/react-start"
 import * as S from "effect/Schema"
 import { RoomIdSchema } from "@/errors/lobby"
 import { authMiddleware } from "@/lib/auth-middleware"
-import { createRoomAction, joinRoomAction } from "@/lib/room-actions"
+import {
+	createRoomAction,
+	getRoomSnapshotAction,
+	joinRoomAction,
+	type RoomSnapshot,
+} from "@/lib/room-actions"
 
 const JoinRoomSchema = S.Struct({
 	roomId: RoomIdSchema,
@@ -43,4 +48,25 @@ export const joinRoomFn = createServerFn({ method: "POST" })
 		}
 
 		return undefined
+	})
+
+const RoomIdOnlySchema = S.Struct({
+	roomId: RoomIdSchema,
+})
+
+/** Loads public/private room state over HTTP (before the room WebSocket syncs). */
+export const getRoomSnapshotFn = createServerFn({ method: "POST" })
+	.middleware([authMiddleware])
+	.inputValidator(S.toStandardSchemaV1(RoomIdOnlySchema))
+	.handler(async ({ context, data }): Promise<RoomSnapshot> => {
+		try {
+			return await getRoomSnapshotAction(context.session, data.roomId)
+		} catch (error) {
+			if (typeof error === "object" && error !== null && "_tag" in error) {
+				if (error._tag === "RoomNotFoundError") {
+					throw notFound()
+				}
+			}
+			throw error
+		}
 	})

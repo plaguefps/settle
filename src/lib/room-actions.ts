@@ -1,5 +1,11 @@
+import type { GamePublicState, PlayerPrivateState } from "@/game/state/game-schemas"
 import type { AppSession } from "@/lib/session"
 import { getCfEnv } from "@/cf-env"
+
+export type RoomSnapshot = {
+	publicState: GamePublicState
+	privateState: PlayerPrivateState | null
+}
 /** Create room action. */
 export async function createRoomAction(session: AppSession): Promise<string> {
 	const name = `${session.user.name?.trim() || "User"}'s Room`
@@ -26,4 +32,15 @@ export async function joinRoomAction(session: AppSession, roomId: string): Promi
 		userId: session.user.id,
 		displayName: session.user.name,
 	})
+}
+
+/** Fetches the current room snapshot for a seated player. */
+export async function getRoomSnapshotAction(
+	session: AppSession,
+	roomId: string,
+): Promise<RoomSnapshot> {
+	const cfEnv = getCfEnv()
+	const room = cfEnv.GAME_ROOM.get(cfEnv.GAME_ROOM.idFromName(roomId))
+	const snapshot = await room.getSnapshot(session.user.id)
+	return JSON.parse(JSON.stringify(snapshot)) as RoomSnapshot
 }

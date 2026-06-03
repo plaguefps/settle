@@ -1,13 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { RoomGameView } from "@/components/game-room/room-game-view"
 import { RoomLobbyLayout } from "@/components/game-room/room-lobby-layout"
 import { RoomLobbyView } from "@/components/game-room/room-lobby-view"
 import { formatAppError } from "@/errors/game"
 import { useRoomSocket } from "@/hooks/use-room-socket"
 import { authClient } from "@/lib/auth-client"
-import { joinRoomFn } from "@/lib/room.functions"
+import { getRoomSnapshotFn, joinRoomFn } from "@/lib/room.functions"
 
 /** Route. */
 export const Route = createFileRoute("/room/$roomId")({
@@ -20,14 +20,22 @@ function RoomPage() {
 	const userId = session?.user.id ?? ""
 	const displayName = session?.user.name ?? "Player"
 	const joinRoom = useServerFn(joinRoomFn)
+	const getRoomSnapshot = useServerFn(getRoomSnapshotFn)
+	const joinRoomRef = useRef(joinRoom)
+	const getRoomSnapshotRef = useRef(getRoomSnapshot)
+	joinRoomRef.current = joinRoom
+	getRoomSnapshotRef.current = getRoomSnapshot
 	const [joinError, setJoinError] = useState<string | null>(null)
 	const [canConnect, setCanConnect] = useState(false)
-	const { publicState, privateState, connected, lastError, sendAction } = useRoomSocket(
-		roomId,
-		userId,
-		displayName,
-		canConnect,
-	)
+	const {
+		publicState,
+		privateState,
+		connected,
+		lastError,
+		sendAction,
+		setPublicState,
+		setPrivateState,
+	} = useRoomSocket(roomId, userId, displayName, canConnect)
 
 	useEffect(() => {
 		if (!userId || !roomId) return
@@ -36,13 +44,25 @@ function RoomPage() {
 		setCanConnect(false)
 
 		void (async () => {
-			const error = await joinRoom({ data: { roomId, redirect: false } })
+			const error = await joinRoomRef.current({ data: { roomId, redirect: false } })
 			if (cancelled) return
 			if (error) {
 				setJoinError(error)
 				setCanConnect(false)
 				return
 			}
+			try {
+				const snapshot = await getRoomSnapshotRef.current({ data: { roomId } })
+				if (cancelled) return
+				setPublicState(snapshot.publicState)
+				setPrivateState(snapshot.privateState)
+			} catch {
+				if (cancelled) return
+				setJoinError("Room not found")
+				setCanConnect(false)
+				return
+			}
+
 			setJoinError(null)
 			setCanConnect(true)
 		})()
@@ -50,7 +70,7 @@ function RoomPage() {
 		return () => {
 			cancelled = true
 		}
-	}, [userId, roomId, joinRoom])
+	}, [userId, roomId, setPublicState, setPrivateState])
 
 	if (!session) {
 		return (
@@ -86,7 +106,12 @@ function RoomPage() {
 	if (inLobby) {
 		return (
 			<RoomLobbyLayout roomName={roomName} connected={connected} errors={errors}>
-				<RoomLobbyView publicState={publicState} userId={userId} sendAction={sendAction} />
+				<RoomLobbyView
+					publicState={publicState}
+					connected={connected}
+					userId={userId}
+					sendAction={sendAction}
+				/>
 			</RoomLobbyLayout>
 		)
 	}

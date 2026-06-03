@@ -211,9 +211,11 @@ export const decodeRoomSettings = S.decodeUnknownExit(RoomSettingsSchema)
 
 /** Parses a raw WebSocket text frame into a validated envelope. */
 export function parseMessage(text: string): MessageEnvelope | null {
-	const exit = decodeJSON(text).pipe(decodeMessage)
-	if (Exit.isFailure(exit)) return null
-	return exit.value
+	const jsonExit = decodeJSON(text)
+	if (Exit.isFailure(jsonExit)) return null
+	const msgExit = decodeMessage(jsonExit.value)
+	if (Exit.isFailure(msgExit)) return null
+	return msgExit.value
 }
 
 /** Validates a client action name and payload for the current game phase. */

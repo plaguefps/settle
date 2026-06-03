@@ -7,14 +7,19 @@ import { isBotPlayer } from "@/game/bots/bot-player"
 
 type RoomLobbyViewProps = {
 	publicState: GamePublicState | null
+	connected: boolean
 	userId: string
 	sendAction: (action: GameAction) => void
 }
 
 /** Pre-game room UI: players, settings, ready up, and start controls. */
-export function RoomLobbyView({ publicState, userId, sendAction }: RoomLobbyViewProps) {
+export function RoomLobbyView({ publicState, connected, userId, sendAction }: RoomLobbyViewProps) {
 	if (!publicState) {
-		return <p className="text-center text-sm text-primary-foreground/70">Connecting to room…</p>
+		return (
+			<p className="text-center text-sm text-primary-foreground/70">
+				{connected ? "Syncing room state…" : "Connecting to room…"}
+			</p>
+		)
 	}
 
 	const isHost = publicState.hostId === userId

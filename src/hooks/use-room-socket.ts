@@ -25,6 +25,12 @@ export function useRoomSocket(
 	const reconnectTokenRef = useRef(crypto.randomUUID())
 	const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+	useEffect(() => {
+		setPublicState(null)
+		setPrivateState(null)
+		setLastError(null)
+	}, [roomId])
+
 	const handleMessage = useCallback((msg: MessageEnvelope) => {
 		if (msg.type === "event" && msg.name === "state") {
 			setPublicState(msg.payload as GamePublicState)
@@ -50,7 +56,9 @@ export function useRoomSocket(
 		const ws = new WebSocket(url)
 		wsRef.current = ws
 
-		ws.onopen = () => setConnected(true)
+		ws.onopen = () => {
+			setConnected(true)
+		}
 		ws.onclose = () => {
 			setConnected(false)
 			if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current)
@@ -93,7 +101,15 @@ export function useRoomSocket(
 		setLastError(null)
 	}, [])
 
-	return { publicState, privateState, connected, lastError, sendAction, setPublicState }
+	return {
+		publicState,
+		privateState,
+		connected,
+		lastError,
+		sendAction,
+		setPublicState,
+		setPrivateState,
+	}
 }
 
 /** React hook for user socket. */

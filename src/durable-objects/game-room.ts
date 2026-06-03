@@ -66,7 +66,10 @@ export class GameRoomDO extends DurableObject<Env> {
 	 * Called via RPC after the stub is opened with `idFromName(params.roomId)`.
 	 */
 	async create(params: CreateRoomParams) {
-		await this.createRoom(params).pipe(Effect.runPromise)
+		await this.createRoom(params).pipe(
+			Effect.tapCause(cause => Effect.logError(cause)),
+			Effect.runPromise,
+		)
 	}
 
 	/** Adds a player to this room while it is still in lobby phase. */
@@ -75,7 +78,32 @@ export class GameRoomDO extends DurableObject<Env> {
 			yield* this.joinRoom(params.userId, params.displayName)
 			this.persist()
 			yield* this.syncRegistry()
-		}).pipe(Effect.runPromise)
+		}).pipe(
+			Effect.tapCause(cause => Effect.logError(cause)),
+			Effect.runPromise,
+		)
+	}
+
+	/** Returns viewer-specific public/private snapshots (HTTP bootstrap before WebSocket sync). */
+	async getSnapshot(viewerUserId: string) {
+		return Effect.gen({ self: this }, function* () {
+			if (!this.state) {
+				yield* new RoomNotFoundError({ roomId: this.ctx.id.name ?? "unknown" })
+			}
+
+			const state = this.state!
+			if (!state.players.some(p => p.userId === viewerUserId)) {
+				yield* new RoomNotFoundError({ roomId: state.roomId })
+			}
+
+			return {
+				publicState: toPublicState(state, viewerUserId),
+				privateState: toPlayerPrivateState(state, viewerUserId),
+			}
+		}).pipe(
+			Effect.tapCause(cause => Effect.logError(cause)),
+			Effect.runPromise,
+		)
 	}
 
 	/** WebSocket upgrade for live play. */
@@ -134,7 +162,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		})
 	}
 
-	/** Handles WebSocket upgrade and initial state push. */
+	/** Handles WebSocket upgrade. */
 	private handleFetch(request: Request) {
 		return Effect.gen({ self: this }, function* () {
 			const url = new URL(request.url)
@@ -175,19 +203,13 @@ export class GameRoomDO extends DurableObject<Env> {
 				this.persist()
 				yield* this.syncRegistry()
 			}
-			yield* this.broadcastState()
-			yield* this.broadcastPrivateStates()
-			yield* this.sendPrivateState(server, userId)
 
 			return new Response(null, { status: 101, webSocket: client })
 		})
 	}
 
 	/** Applies a client action envelope and broadcasts updated state. */
-	private handleWebSocketMessage(
-		ws: WebSocket,
-		message: string | ArrayBuffer,
-	): Effect.Effect<void> {
+	private handleWebSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
 		return Effect.gen({ self: this }, function* () {
 			const attachment = yield* this.sessionAttachment(ws)
 			if (!attachment) return
@@ -198,12 +220,18 @@ export class GameRoomDO extends DurableObject<Env> {
 
 			if (envelope.name === "heartbeat") {
 				yield* wsSend(ws, createEnvelope("event", "pong", {}, envelope.requestId))
+				if (this.state) {
+					const publicState = toPublicState(this.state, attachment.userId)
+					yield* wsSend(ws, createEnvelope("event", "state", publicState))
+					yield* this.sendPrivateState(ws, attachment.userId)
+				}
 				return
 			}
 
 			if (!this.state) return
 
 			const action = yield* parseGameAction(envelope.name, envelope.payload, this.state.phase).pipe(
+				Effect.tapCause(cause => Effect.logError(cause)),
 				Effect.tapError(error => this.sendWsError(ws, error, envelope.requestId)),
 				Effect.option,
 			)
@@ -212,6 +240,7 @@ export class GameRoomDO extends DurableObject<Env> {
 
 			const nextState = yield* applyAction(this.state, parsedAction, attachment.userId).pipe(
 				Effect.flatMap(decodeKnownGameState),
+				Effect.tapCause(cause => Effect.logError(cause)),
 				Effect.tapError(error => this.sendWsError(ws, error, envelope.requestId)),
 				Effect.option,
 			)

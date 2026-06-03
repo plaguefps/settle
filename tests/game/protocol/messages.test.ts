@@ -7,6 +7,7 @@ import {
 	decodeGameAction,
 	decodeMessage,
 	parseGameAction,
+	parseMessage,
 } from "@/game/protocol/messages"
 
 describe("createEnvelope", () => {
@@ -75,6 +76,23 @@ describe("parseGameAction", () => {
 		expect(error.value).toBeInstanceOf(InvalidActionError)
 		expect(error.value.action).toBe("build_road")
 		expect(error.value.phase).toBe("playing")
+	})
+})
+
+describe("parseMessage", () => {
+	it("parses a valid JSON string envelope", () => {
+		const raw = JSON.stringify(createEnvelope("action", "toggle_ready", {}, "req-1"))
+		expect(parseMessage(raw)).toEqual({
+			v: 1,
+			type: "action",
+			name: "toggle_ready",
+			payload: {},
+			requestId: "req-1",
+		})
+	})
+
+	it("returns null for invalid JSON", () => {
+		expect(parseMessage("{not json")).toBeNull()
 	})
 })
 

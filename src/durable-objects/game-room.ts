@@ -12,15 +12,12 @@ import {
 import { toWireDomainError, type WireTaggedError } from "@/errors/wire"
 import { isBotUserId } from "@/game/bots/bot-player"
 import { BOT_ACTION_DELAY_MS } from "@/game/bots/bot-timing"
-import { pickNextBotAction, type BotDecision } from "@/game/bots/choose-action"
+import { botEndTurnDecision, pickNextBotAction, type BotDecision } from "@/game/bots/choose-action"
+import { prepareBotActionState } from "@/game/bots/playing-blockers"
 import { pickFallbackSetupAction } from "@/game/bots/setup-strategy"
 import { createEnvelope, parseGameAction, parseMessage } from "@/game/protocol/messages"
 import { wsClose, wsSend, wsSendDomainError } from "@/game/protocol/ws"
-import {
-	hasOutgoingTradeOffer,
-	minTradeOfferExpiry,
-	processExpiredTradeOffers,
-} from "@/game/rules/trade"
+import { minTradeOfferExpiry, processExpiredTradeOffers } from "@/game/rules/trade"
 import { applyAction } from "@/game/state/apply-action"
 import { appendLog } from "@/game/state/game-log"
 import { decodeKnownGameState, decodeStoredGameState } from "@/game/state/game-schemas"
@@ -405,6 +402,7 @@ export class GameRoomDO extends DurableObject<Env> {
 	private runBotTurns(maxSteps = 64): Effect.Effect<boolean> {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.state) return false
+			this.state = prepareBotActionState(this.state)
 			let changed = false
 			let actionsOnCurrentTurn = 0
 			let turnPlayerId: string | null = null
@@ -414,7 +412,8 @@ export class GameRoomDO extends DurableObject<Env> {
 					yield* Effect.sleep(BOT_ACTION_DELAY_MS)
 				}
 
-				const decision = yield* pickNextBotAction(this.state)
+				let decision = yield* pickNextBotAction(this.state)
+				if (!decision) decision = botEndTurnDecision(this.state)
 				if (!decision) break
 
 				const actingPlayer = getCurrentPlayer(this.state)?.userId ?? decision.playerId
@@ -424,8 +423,12 @@ export class GameRoomDO extends DurableObject<Env> {
 				}
 				actionsOnCurrentTurn++
 
-				const applied = yield* this.commitBotStep(decision)
-				if (!applied) break
+				let applied = yield* this.commitBotStep(decision)
+				if (!applied) {
+					const fallback = botEndTurnDecision(this.state)
+					applied = fallback ? yield* this.commitBotStep(fallback) : false
+					if (!applied) break
+				}
 				changed = true
 
 				if (this.state.phase === "playing" && decision.action.type === "end_turn") {
@@ -438,12 +441,16 @@ export class GameRoomDO extends DurableObject<Env> {
 					canAutoEndTurn(this.state)
 
 				if (stillBotTurn && actionsOnCurrentTurn >= 10) {
-					const current = getCurrentPlayer(this.state)!
-					if (!hasOutgoingTradeOffer(this.state, current.userId)) {
-						yield* this.commitBotStep({ action: { type: "end_turn" }, playerId: current.userId })
-					}
+					const forced = botEndTurnDecision(this.state)
+					if (forced) yield* this.commitBotStep(forced)
 					break
 				}
+			}
+
+			const trailingEnd = botEndTurnDecision(this.state)
+			if (trailingEnd) {
+				const ended = yield* this.commitBotStep(trailingEnd)
+				if (ended) changed = true
 			}
 
 			if (changed) {

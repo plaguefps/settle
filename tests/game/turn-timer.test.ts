@@ -276,7 +276,7 @@ describe("turn timer helpers", () => {
 		expect(autoTurnAction(state)).toEqual({ type: "roll_dice" })
 	})
 
-	it("does not auto-end turn for a bot with an open outgoing offer", () => {
+	it("auto-ends turn for a bot with an open outgoing offer", () => {
 		const state = {
 			...withActionTimer(
 				{
@@ -326,7 +326,7 @@ describe("turn timer helpers", () => {
 			),
 		}
 		expect(canAutoEndTurn(state)).toBe(true)
-		expect(autoTurnAction(state)).toBeNull()
+		expect(autoTurnAction(state)).toEqual({ type: "end_turn" })
 	})
 
 	it("still auto-ends turn for humans with an open outgoing offer", () => {

@@ -6,8 +6,13 @@ import { getCurrentPlayer, getPlayerState } from "@/game/state/types"
 /** Playing turn context. */
 export type PlayingTurnContext = { state: GameState; ps: PlayerState }
 
+/** True while any player still owes a discard (blocks normal turn actions). */
+export function hasPendingDiscards(state: GameState): boolean {
+	return state.pendingDiscard.length > 0
+}
+
 function discardBlocksTurnActions(state: GameState): string | null {
-	if (state.pendingDiscard.length > 0) return "Pending discards"
+	if (hasPendingDiscards(state)) return "Pending discards"
 	return null
 }
 

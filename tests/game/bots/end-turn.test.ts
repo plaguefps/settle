@@ -42,4 +42,50 @@ describe("bot end turn", () => {
 		const decision = runOk(pickNextBotAction(state))
 		expect(decision?.action.type).toBe("end_turn")
 	})
+
+	it("ends turn with an open outgoing trade when no better action remains", () => {
+		let state = createInitialGameStateForTest("r1", "Room", "host", "Host", settings)
+		const withBot = runResult(applyAction(state, { type: "add_bot" }, "host"))
+		expect(withBot.ok).toBe(true)
+		if (!withBot.ok) return
+		state = {
+			...withBot.value,
+			players: withBot.value.players.map(p => (p.userId === "host" ? { ...p, ready: true } : p)),
+		}
+		const started = runResult(applyAction(state, { type: "start_game" }, "host"))
+		expect(started.ok).toBe(true)
+		if (!started.ok) return
+
+		const bot = started.value.players.find(p => p.isBot)
+		expect(bot).toBeDefined()
+		if (!bot) return
+
+		state = {
+			...started.value,
+			phase: "playing",
+			setupRound: null,
+			hasRolled: true,
+			pendingRobberMove: false,
+			currentPlayerIndex: started.value.playerStates.findIndex(p => p.userId === bot.userId),
+			activeTradeOffers: [
+				{
+					id: "offer-1",
+					fromId: bot.userId,
+					toId: null,
+					offer: { lumber: 1 },
+					request: { brick: 1 },
+					offerAny: false,
+					requestAny: false,
+					acceptorGiveByPlayerId: {},
+					acceptedPlayerIds: [],
+					createdAt: Date.now(),
+					expiresAt: Date.now() + 10_000,
+					declinedBy: [],
+				},
+			],
+		}
+
+		const decision = runOk(pickNextBotAction(state))
+		expect(decision?.action.type).toBe("end_turn")
+	})
 })

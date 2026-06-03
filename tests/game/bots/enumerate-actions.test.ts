@@ -27,7 +27,7 @@ describe("enumerateYearOfPlentyActions", () => {
 })
 
 describe("enumeratePlayingTurnActions", () => {
-	it("omits end_turn but allows other actions while an outgoing offer is open", () => {
+	it("includes end_turn while an outgoing offer is open", () => {
 		const state: GameState = {
 			...createInitialGameStateForTest("r1", "Room", "bot:1", "Bot", settings),
 			phase: "playing",
@@ -80,7 +80,7 @@ describe("enumeratePlayingTurnActions", () => {
 		}
 
 		const actions = enumeratePlayingTurnActions(state, "bot:1")
-		expect(actions.some(a => a.type === "end_turn")).toBe(false)
+		expect(actions.some(a => a.type === "end_turn")).toBe(true)
 		expect(actions.some(a => a.type === "offer_trade")).toBe(false)
 		expect(actions.length).toBeGreaterThan(0)
 	})

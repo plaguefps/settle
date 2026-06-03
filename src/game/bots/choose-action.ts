@@ -7,16 +7,26 @@ import {
 	planCurrentBotPlayingAction,
 	planRoadBuildingPlacement,
 } from "@/game/bots/plan-playing-turn"
+import { prepareBotActionState } from "@/game/bots/playing-blockers"
 import { chooseSetupAction } from "@/game/bots/setup-strategy"
 import { pickTradeConfirmation, pickTradeResponse } from "@/game/bots/trade-strategy"
 import { isEligibleTradeResponder } from "@/game/rules/trade"
+import { hasPendingDiscards } from "@/game/state/playing-turn"
 import { getCurrentSetupPlayerUserId } from "@/game/state/setup-actions"
 import { getCurrentPlayer } from "@/game/state/types"
+import { canAutoEndTurn } from "@/game/turn-timer"
 
 /** Bot decision. */
 export type BotDecision = {
 	action: GameAction
 	playerId: string
+}
+
+/** End turn for the current bot when legally allowed; used by the picker and GameRoomDO. */
+export function botEndTurnDecision(state: GameState): BotDecision | null {
+	const current = getCurrentPlayer(state)
+	if (!current || !isBotUserId(current.userId) || !canAutoEndTurn(state)) return null
+	return { action: { type: "end_turn" }, playerId: current.userId }
 }
 
 function pickPendingDiscard(state: GameState): BotDecision | null {
@@ -78,9 +88,11 @@ function pickPlayingTurn(state: GameState) {
 		if (state.phase !== "playing") return null
 		const current = getCurrentPlayer(state)
 		if (!current || !isBotUserId(current.userId)) return null
+		if (hasPendingDiscards(state)) return null
+
 		const action = yield* planCurrentBotPlayingAction(state, current.userId)
-		if (!action) return null
-		return { action, playerId: current.userId } as BotDecision
+		if (action) return { action, playerId: current.userId } as BotDecision
+		return botEndTurnDecision(state)
 	})
 }
 
@@ -89,13 +101,18 @@ export function pickNextBotAction(state: GameState) {
 	return Effect.gen(function* () {
 		if (state.phase === "finished" || state.phase === "lobby") return null
 
+		const prepared = prepareBotActionState(state)
+		const current = getCurrentPlayer(prepared)
+		const currentBotTurn =
+			prepared.phase === "playing" && current != null && isBotUserId(current.userId)
+
 		return (
-			pickPendingDiscard(state) ??
-			(yield* pickPendingRoadBuilding(state)) ??
-			(yield* pickTradeConfirmations(state)) ??
-			(yield* pickTradeResponses(state)) ??
-			pickSetupTurn(state) ??
-			(yield* pickPlayingTurn(state))
+			pickPendingDiscard(prepared) ??
+			(yield* pickPendingRoadBuilding(prepared)) ??
+			(yield* pickTradeConfirmations(prepared)) ??
+			(currentBotTurn ? yield* pickPlayingTurn(prepared) : null) ??
+			(yield* pickTradeResponses(prepared)) ??
+			pickSetupTurn(prepared)
 		)
 	})
 }

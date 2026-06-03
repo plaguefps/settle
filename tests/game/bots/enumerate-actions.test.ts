@@ -171,6 +171,8 @@ describe("enumeratePlayerTradeOffers", () => {
 					userId: "bot:1",
 					offer: { ...emptyHand(), lumber: 1 },
 					request: { ...emptyHand(), ore: 1 },
+					offerAny: false,
+					requestAny: false,
 				},
 			],
 		}

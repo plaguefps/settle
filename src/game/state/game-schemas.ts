@@ -135,8 +135,8 @@ export const GameLogEntrySchema = S.Union([
 		userId: UserIdSchema,
 		offer: PartialResourceHandSchema,
 		request: PartialResourceHandSchema,
-		offerAny: S.optionalKey(S.Boolean),
-		requestAny: S.optionalKey(S.Boolean),
+		offerAny: S.Boolean,
+		requestAny: S.Boolean,
 	}),
 	S.Struct({
 		kind: S.Literal("accepted_trade"),
@@ -144,8 +144,8 @@ export const GameLogEntrySchema = S.Union([
 		toUserId: UserIdSchema,
 		gave: PartialResourceHandSchema,
 		took: PartialResourceHandSchema,
-		offerAny: S.optionalKey(S.Boolean),
-		requestAny: S.optionalKey(S.Boolean),
+		offerAny: S.Boolean,
+		requestAny: S.Boolean,
 	}),
 	S.Struct({
 		kind: S.Literal("player_disconnected"),

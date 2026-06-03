@@ -1,5 +1,5 @@
-import type { GameState } from "@/game/state/game-schemas"
 import { describe, expect, it } from "bun:test"
+import { Effect } from "effect"
 import { generateBoard } from "@/game/board/generate"
 import { applyDiceProduction } from "@/game/rules/bank-production"
 import { getPlayerPortAccess, getResourceBankRate } from "@/game/rules/trade"
@@ -12,6 +12,7 @@ import {
 import { productionForHex } from "@/game/rules/validators"
 import { applyAction } from "@/game/state/apply-action"
 import { redactActionLogForViewer } from "@/game/state/game-log"
+import { decodeKnownGameState, type GameState } from "@/game/state/game-schemas"
 import { defaultRoomSettings } from "@/game/state/room-settings"
 import { setupOrder } from "@/game/state/setup-actions"
 import {
@@ -993,6 +994,23 @@ describe("trading", () => {
 		expect(result.value.bankStock[resource]).toBe(state.bankStock[resource] + rate)
 		expect(result.value.bankStock.grain).toBe(state.bankStock.grain - 1)
 		expect(result.value.actionLog.some(e => e.kind === "bank_traded")).toBe(true)
+	})
+
+	it("offer_trade log re-validates after decodeKnownGameState", () => {
+		const state = playingReady()
+		const current = getCurrentPlayer(state)!.userId
+		const result = runResult(
+			applyAction(
+				state,
+				{
+					type: "offer_trade",
+					offer: { ...emptyHand(), lumber: 1 },
+					request: { ...emptyHand(), grain: 1 },
+				},
+				current,
+			).pipe(Effect.flatMap(decodeKnownGameState)),
+		)
+		expect(result.ok).toBe(true)
 	})
 
 	it("offer_trade requires current turn", () => {

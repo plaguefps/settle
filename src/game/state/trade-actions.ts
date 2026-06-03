@@ -200,8 +200,8 @@ function applyTradeExchange(
 		toUserId: acceptorId,
 		gave: toResourceRecord(exchange.offererPays),
 		took: toResourceRecord(exchange.acceptorPays),
-		offerAny: offer.offerAny || undefined,
-		requestAny: offer.requestAny || undefined,
+		offerAny: offer.offerAny,
+		requestAny: offer.requestAny,
 	})
 	return next
 }
@@ -297,8 +297,8 @@ export function handleOfferTrade(
 				userId: playerId,
 				offer: toResourceRecord(offer),
 				request: toResourceRecord(request),
-				offerAny: offerAny || undefined,
-				requestAny: requestAny || undefined,
+				offerAny: offerAny ?? false,
+				requestAny: requestAny ?? false,
 			})
 			return next
 		}),
@@ -381,8 +381,8 @@ export function handleCounterTrade(
 			userId: playerId,
 			offer: toResourceRecord(offer),
 			request: toResourceRecord(request),
-			offerAny: offerAny || undefined,
-			requestAny: requestAny || undefined,
+			offerAny: offerAny ?? false,
+			requestAny: requestAny ?? false,
 		})
 		return next
 	})

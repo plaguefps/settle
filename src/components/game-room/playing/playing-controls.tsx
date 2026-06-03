@@ -210,16 +210,16 @@ export function PlayingActionBar({
 				parentOfferId: counterParentId,
 				offer: tradeGive,
 				request: tradeReceive,
-				offerAny: offerAny || undefined,
-				requestAny: requestAny || undefined,
+				offerAny,
+				requestAny,
 			})
 		} else {
 			sendAction({
 				type: "offer_trade",
 				offer: tradeGive,
 				request: tradeReceive,
-				offerAny: offerAny || undefined,
-				requestAny: requestAny || undefined,
+				offerAny,
+				requestAny,
 			})
 		}
 		closeTrade()

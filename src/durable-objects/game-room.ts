@@ -202,7 +202,11 @@ export class GameRoomDO extends DurableObject<Env> {
 			if (botMoved) {
 				this.persist()
 				yield* this.syncRegistry()
+				yield* this.broadcastState()
+				yield* this.broadcastPrivateStates()
 			}
+
+			yield* this.sendSessionState(server, userId)
 
 			return new Response(null, { status: 101, webSocket: client })
 		})
@@ -486,6 +490,18 @@ export class GameRoomDO extends DurableObject<Env> {
 			this.state = state
 			this.persist()
 			yield* this.notifyUserSession(userId, "room_reconnected", { roomId: this.state.roomId })
+			yield* this.broadcastState()
+			yield* this.broadcastPrivateStates()
+		})
+	}
+
+	/** Sends viewer-specific public and private state to one socket. */
+	private sendSessionState(ws: WebSocket, userId: string) {
+		return Effect.gen({ self: this }, function* () {
+			if (!this.state) return
+			const publicState = toPublicState(this.state, userId)
+			yield* wsSend(ws, createEnvelope("event", "state", publicState))
+			yield* this.sendPrivateState(ws, userId)
 		})
 	}
 

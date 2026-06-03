@@ -1,5 +1,5 @@
 import { DurableObject, type Env } from "cloudflare:workers"
-import { Effect } from "effect"
+import { Effect, Option } from "effect"
 import * as S from "effect/Schema"
 import {
 	type NotifyBody,
@@ -56,8 +56,8 @@ export class UserSessionDO extends DurableObject<Env> {
 			yield* wsSendEnvelope(server, "event", "connected", { userId })
 
 			const pendingRoom = yield* this.getPendingReconnectRoom()
-			if (pendingRoom) {
-				yield* wsSendEnvelope(server, "event", "pending_room", pendingRoom)
+			if (Option.isSome(pendingRoom)) {
+				yield* wsSendEnvelope(server, "event", "pending_room", pendingRoom.value)
 			}
 
 			return new Response(null, { status: 101, webSocket: client })

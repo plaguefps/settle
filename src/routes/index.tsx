@@ -69,7 +69,7 @@ function LobbyPage() {
 					</div>
 				</header>
 
-				{pendingRoom && (
+				{pendingRoom?.roomId && (
 					<Card className="border-primary/50 bg-primary/10">
 						<CardContent className="flex flex-col gap-3 pt-4 sm:flex-row sm:items-center sm:justify-between">
 							<div>

@@ -6,20 +6,27 @@ alwaysApply: false
 
 # Alias Imports
 
-Use the `@/*` path alias (`./src/*` in `tsconfig.json`) instead of relative imports (`../`, `../../`).
+Use path aliases from `tsconfig.json` instead of relative imports (`../`, `../../`).
 
-## Examples
+## Layer aliases
 
 ```typescript
 // ✅ GOOD
-import { RESOURCES } from "@/game/types"
-import type { GamePublicState } from "@/game/protocol/messages"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/frontend/components/ui/button"
+import { GameRoomDO } from "@/backend/durable-objects/game-room"
+import { RESOURCES } from "@/shared/game/types"
+import type { GamePublicState } from "@/shared/game/protocol/state/game"
+import { getAuthFromEnv } from "@/shared/lib/auth"
 
-// ❌ AVOID
-import { RESOURCES } from "../types"
-import type { GamePublicState } from "../../protocol/messages"
+// ❌ AVOID (old paths)
+import { Button } from "@/components/ui/button"
+import { RESOURCES } from "@/game/types"
 ```
+
+- `@/frontend/*` — UI, hooks, routes
+- `@/backend/*` — Durable Objects, db, worker helpers
+- `@/shared/*` — game engine, lib, errors, env
+- `@/*` — still maps to `./src/*` when needed
 
 ## Same-directory imports
 
@@ -27,9 +34,9 @@ Prefer the alias even for siblings under `src/`:
 
 ```typescript
 // ✅ GOOD
-import { appendLog } from "@/game/state/game-log"
+import { appendLog } from "@/shared/game/core/game-log"
 
-// OK only when both files are in the same folder and the alias adds no clarity
+// OK when both files are in the same folder and the alias adds no clarity
 import { helper } from "./helper"
 ```
 
@@ -39,4 +46,4 @@ import { helper } from "./helper"
 - A tool or config file cannot resolve path aliases
 - The user explicitly asks for a relative import
 
-Do not introduce new `../` chains; refactor existing ones to `@/` when touching those files.
+Do not introduce new `../` chains; refactor existing ones to layer aliases when touching those files.

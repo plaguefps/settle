@@ -26,7 +26,7 @@
 		"newlinesBetween": false
 	},
 	"sortTailwindcss": {
-		"stylesheet": "./src/styles.css",
+		"stylesheet": "./src/frontend/styles.css",
 		"functions": ["cn", "clsx", "twMerge"]
 	}
 }

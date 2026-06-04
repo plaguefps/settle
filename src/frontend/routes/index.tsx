@@ -1,0 +1,212 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { useServerFn } from "@tanstack/react-start"
+import { useState } from "react"
+import { Button } from "@/frontend/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
+import { Input } from "@/frontend/components/ui/input"
+import { Label } from "@/frontend/components/ui/label"
+import { useLobbySocket } from "@/frontend/hooks/use-lobby-socket"
+import { useUserSocket } from "@/frontend/hooks/use-room-socket"
+import { authClient } from "@/shared/lib/auth-client"
+import { createRoomFn, joinRoomFn } from "@/shared/lib/room.functions"
+
+/** Route. */
+export const Route = createFileRoute("/")({
+	component: LobbyPage,
+})
+
+function LobbyPage() {
+	const { data: session } = authClient.useSession()
+	const navigate = useNavigate()
+	const [error, setError] = useState<string | null>(null)
+	const { rooms, connected: lobbyConnected } = useLobbySocket(!!session)
+	const { pendingRoom } = useUserSocket(!!session)
+	const createRoom = useServerFn(createRoomFn)
+	const joinRoom = useServerFn(joinRoomFn)
+
+	const handleCreate = async () => {
+		const roomId = await createRoom()
+		void navigate({
+			to: "/room/$roomId",
+			params: { roomId },
+		})
+	}
+
+	const handleJoin = async (roomId: string) => {
+		const error = await joinRoom({ data: { roomId } })
+		if (error) {
+			setError(error)
+			return
+		}
+	}
+
+	if (!session) {
+		return (
+			<div className="flex min-h-screen items-center justify-center bg-game-ocean text-primary-foreground">
+				<Card className="mx-4 w-full max-w-md">
+					<CardHeader>
+						<CardTitle className="text-3xl text-primary">Settle</CardTitle>
+						<p className="text-sm text-muted-foreground">Settlers of Catan — sign in to play</p>
+					</CardHeader>
+					<CardContent>
+						<AuthForm />
+					</CardContent>
+				</Card>
+			</div>
+		)
+	}
+
+	return (
+		<div className="min-h-screen bg-background p-8">
+			<div className="mx-auto max-w-4xl space-y-8">
+				<header className="flex items-center justify-between">
+					<h1 className="text-3xl font-bold text-primary">Settle Lobby</h1>
+					<div className="flex items-center gap-4">
+						<span className="text-muted-foreground">{session.user.name}</span>
+						<Button type="button" variant="ghost" size="sm" onClick={() => authClient.signOut()}>
+							Sign out
+						</Button>
+					</div>
+				</header>
+
+				{pendingRoom?.roomId && (
+					<Card className="border-primary/50 bg-primary/10">
+						<CardContent className="flex flex-col gap-3 pt-4 sm:flex-row sm:items-center sm:justify-between">
+							<div>
+								<p className="font-medium">Disconnected from {pendingRoom.roomName}</p>
+								<p className="text-sm text-muted-foreground">
+									Your seat is still reserved. Reconnect to continue playing.
+								</p>
+							</div>
+							<Button
+								type="button"
+								onClick={() =>
+									void navigate({
+										to: "/room/$roomId",
+										params: { roomId: pendingRoom.roomId },
+									})
+								}
+							>
+								Reconnect
+							</Button>
+						</CardContent>
+					</Card>
+				)}
+
+				<Card>
+					<CardHeader>
+						<CardTitle>Create Room</CardTitle>
+					</CardHeader>
+					<CardContent className="space-y-4">
+						<Button type="button" onClick={handleCreate}>
+							Create Room
+						</Button>
+						{error && <p className="text-sm text-destructive">{error}</p>}
+					</CardContent>
+				</Card>
+
+				<Card>
+					<CardHeader className="flex flex-row items-center justify-between">
+						<CardTitle>Public Rooms</CardTitle>
+						{!lobbyConnected && (
+							<span className="text-xs text-muted-foreground">Reconnecting…</span>
+						)}
+					</CardHeader>
+					<CardContent>
+						{rooms.length === 0 ? (
+							<p className="text-muted-foreground">
+								{lobbyConnected ? "No public rooms available" : "Loading rooms…"}
+							</p>
+						) : (
+							<ul className="space-y-3">
+								{rooms.map(room => (
+									<li
+										key={room.roomId}
+										className="flex items-center justify-between rounded-lg border p-4"
+									>
+										<div>
+											<p className="font-medium">{room.name}</p>
+											<p className="text-sm text-muted-foreground">
+												Host: {room.hostName} · {room.playerCount}/{room.maxPlayers} players
+											</p>
+										</div>
+										<Button
+											type="button"
+											onClick={() => handleJoin(room.roomId)}
+											disabled={room.playerCount >= room.maxPlayers}
+										>
+											Join
+										</Button>
+									</li>
+								))}
+							</ul>
+						)}
+					</CardContent>
+				</Card>
+			</div>
+		</div>
+	)
+}
+
+function AuthForm() {
+	const [isSignUp, setIsSignUp] = useState(false)
+	const [email, setEmail] = useState("")
+	const [password, setPassword] = useState("")
+	const [name, setName] = useState("")
+	const [error, setError] = useState<string | null>(null)
+
+	const handleSubmit = async (e: React.SubmitEvent) => {
+		e.preventDefault()
+		setError(null)
+		if (isSignUp) {
+			const res = await authClient.signUp.email({ email, password, name })
+			if (res.error) setError(res.error.message ?? "Sign up failed")
+		} else {
+			const res = await authClient.signIn.email({ email, password })
+			if (res.error) setError(res.error.message ?? "Sign in failed")
+		}
+	}
+
+	return (
+		<form onSubmit={handleSubmit} className="space-y-4">
+			{isSignUp && (
+				<div className="space-y-2">
+					<Label htmlFor="name">Name</Label>
+					<Input id="name" value={name} onChange={e => setName(e.target.value)} required />
+				</div>
+			)}
+			<div className="space-y-2">
+				<Label htmlFor="email">Email</Label>
+				<Input
+					id="email"
+					type="email"
+					value={email}
+					onChange={e => setEmail(e.target.value)}
+					required
+				/>
+			</div>
+			<div className="space-y-2">
+				<Label htmlFor="password">Password</Label>
+				<Input
+					id="password"
+					type="password"
+					value={password}
+					onChange={e => setPassword(e.target.value)}
+					required
+				/>
+			</div>
+			{error && <p className="text-sm text-destructive">{error}</p>}
+			<Button type="submit" className="w-full">
+				{isSignUp ? "Sign Up" : "Sign In"}
+			</Button>
+			<Button
+				type="button"
+				variant="ghost"
+				className="w-full"
+				onClick={() => setIsSignUp(!isSignUp)}
+			>
+				{isSignUp ? "Already have an account? Sign in" : "Need an account? Sign up"}
+			</Button>
+		</form>
+	)
+}

@@ -12,7 +12,13 @@ const config = defineConfig({
 		devtools(),
 		cloudflare({ viteEnvironment: { name: "ssr" } }),
 		tailwindcss(),
-		tanstackStart(),
+		tanstackStart({
+			router: {
+				entry: "frontend/router",
+				routesDirectory: "frontend/routes",
+				generatedRouteTree: "frontend/routeTree.gen.ts",
+			},
+		}),
 		viteReact(),
 		babel({ presets: [reactCompilerPreset()] }),
 	],

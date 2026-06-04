@@ -5,7 +5,10 @@
 		"jsx": "react-jsx",
 		"module": "ESNext",
 		"paths": {
-			"@/*": ["./src/*"]
+			"@/*": ["./src/*"],
+			"@/frontend/*": ["./src/frontend/*"],
+			"@/backend/*": ["./src/backend/*"],
+			"@/shared/*": ["./src/shared/*"]
 		},
 		"lib": ["ES2022", "DOM", "DOM.Iterable"],
 		"types": ["vite/client", "node", "bun", "react", "react-dom", "@cloudflare/workers-types"],
@@ -23,6 +26,12 @@
 		"noUnusedParameters": true,
 		"noUncheckedIndexedAccess": true,
 		"noFallthroughCasesInSwitch": true,
-		"noUncheckedSideEffectImports": true
+		"noImplicitOverride": true,
+		"noUncheckedSideEffectImports": true,
+		"plugins": [
+			{
+				"name": "@effect/language-service"
+			}
+		]
 	}
 }

@@ -8,6 +8,7 @@ import {
 	pickRoadBuildingAction,
 	enumerateYearOfPlentyActions,
 } from "@/game/bots/dev-card-strategy"
+import { canBotAutoEndTurn } from "@/game/bots/playing-blockers"
 import { enumeratePlayerTradeOffers } from "@/game/bots/trade-strategy"
 import { getPlayerPortAccess, validateBankTrade } from "@/game/rules/trade"
 import {
@@ -16,7 +17,6 @@ import {
 } from "@/game/rules/validators"
 import { hasPendingDiscards } from "@/game/state/playing-turn"
 import { getCurrentPlayer, getPlayerState } from "@/game/state/types"
-import { canAutoEndTurn } from "@/game/turn-timer"
 import { pickAutoDiscardCards } from "@/game/turn-timer"
 import {
 	BUILD_COSTS,
@@ -104,7 +104,7 @@ export function enumeratePlayingTurnActions(state: GameState, botId: string): Ga
 		actions.push(...enumeratePlayerTradeOffers(state, botId))
 	}
 
-	if (canAutoEndTurn(state)) {
+	if (canBotAutoEndTurn(state, botId)) {
 		actions.push({ type: "end_turn" })
 	}
 

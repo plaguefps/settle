@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import { pickNextBotAction } from "@/game/bots/choose-action"
+import { canBotAutoEndTurn } from "@/game/bots/playing-blockers"
 import { applyAction } from "@/game/state/apply-action"
 import { defaultRoomSettings } from "@/game/state/room-settings"
 import { createInitialGameStateForTest } from "@/game/state/types"
@@ -43,7 +44,7 @@ describe("bot end turn", () => {
 		expect(decision?.action.type).toBe("end_turn")
 	})
 
-	it("ends turn with an open outgoing trade when no better action remains", () => {
+	it("does not end turn while an outgoing trade is open", () => {
 		let state = createInitialGameStateForTest("r1", "Room", "host", "Host", settings)
 		const withBot = runResult(applyAction(state, { type: "add_bot" }, "host"))
 		expect(withBot.ok).toBe(true)
@@ -85,7 +86,9 @@ describe("bot end turn", () => {
 			],
 		}
 
+		expect(canAutoEndTurn(state)).toBe(true)
+		expect(canBotAutoEndTurn(state, bot.userId)).toBe(false)
 		const decision = runOk(pickNextBotAction(state))
-		expect(decision?.action.type).toBe("end_turn")
+		expect(decision).toBeNull()
 	})
 })

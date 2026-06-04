@@ -1,6 +1,8 @@
 import type { GameAction } from "@/game/protocol/messages"
 import type { GameState } from "@/game/state/game-schemas"
 import type { TurnTimerKind } from "@/game/state/types"
+import { isBotUserId } from "@/game/bots/bot-player"
+import { canBotAutoEndTurn } from "@/game/bots/playing-blockers"
 import { tradeOfferConfirmer } from "@/game/rules/trade"
 import { getPlayersOnHex, listBuildableRoadEdges } from "@/game/rules/validators"
 import { canCompleteTurn } from "@/game/state/playing-turn"
@@ -357,6 +359,8 @@ export function autoTurnAction(state: GameState): AutoTurnAction | null {
 	}
 
 	if (canAutoEndTurn(state)) {
+		const playerId = current.userId
+		if (isBotUserId(playerId) && !canBotAutoEndTurn(state, playerId)) return null
 		return { type: "end_turn" }
 	}
 

@@ -8,13 +8,13 @@ import {
 	planRoadBuildingPlacement,
 } from "@/game/bots/plan-playing-turn"
 import { prepareBotActionState } from "@/game/bots/playing-blockers"
+import { canBotAutoEndTurn } from "@/game/bots/playing-blockers"
 import { chooseSetupAction } from "@/game/bots/setup-strategy"
 import { pickTradeConfirmation, pickTradeResponse } from "@/game/bots/trade-strategy"
 import { isEligibleTradeResponder } from "@/game/rules/trade"
 import { hasPendingDiscards } from "@/game/state/playing-turn"
 import { getCurrentSetupPlayerUserId } from "@/game/state/setup-actions"
 import { getCurrentPlayer } from "@/game/state/types"
-import { canAutoEndTurn } from "@/game/turn-timer"
 
 /** Bot decision. */
 export type BotDecision = {
@@ -25,7 +25,9 @@ export type BotDecision = {
 /** End turn for the current bot when legally allowed; used by the picker and GameRoomDO. */
 export function botEndTurnDecision(state: GameState): BotDecision | null {
 	const current = getCurrentPlayer(state)
-	if (!current || !isBotUserId(current.userId) || !canAutoEndTurn(state)) return null
+	if (!current || !isBotUserId(current.userId) || !canBotAutoEndTurn(state, current.userId)) {
+		return null
+	}
 	return { action: { type: "end_turn" }, playerId: current.userId }
 }
 

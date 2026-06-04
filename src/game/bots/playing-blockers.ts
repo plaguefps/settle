@@ -1,5 +1,12 @@
 import type { GameState } from "@/game/state/game-schemas"
+import { hasOutgoingTradeOffer } from "@/game/rules/trade"
 import { listBuildableRoadEdges } from "@/game/rules/validators"
+import { canAutoEndTurn } from "@/game/turn-timer"
+
+/** True when the bot may end turn (waits on open offers they created). */
+export function canBotAutoEndTurn(state: GameState, botId: string): boolean {
+	return canAutoEndTurn(state) && !hasOutgoingTradeOffer(state, botId)
+}
 
 /** Clears road-building when no legal placements remain (avoids a permanent bot stall). */
 export function clearStuckRoadBuilding(state: GameState): GameState {

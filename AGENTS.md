@@ -32,15 +32,6 @@ bun run test        # bun test
 
 Report a brief summary of pass/fail for each command when done.
 
-The `.dev.vars` file must exist at the project root with:
-
-```
-BETTER_AUTH_SECRET=<any-string>
-BETTER_AUTH_URL=http://localhost:3000
-```
-
-If `.dev.vars` is missing, create it before starting the server. Any non-empty string works for `BETTER_AUTH_SECRET` in local dev.
-
 ## Local D1 database
 
 The local D1 database lives in `.wrangler/state/`. If it is empty or missing, seed it:
@@ -50,13 +41,6 @@ bunx wrangler d1 execute settle-db --local --file=./drizzle/0000_init.sql
 ```
 
 This is idempotent (`CREATE TABLE IF NOT EXISTS`). The dev server auto-creates the `.wrangler/` directory on first run, but auth/user features require the schema to be present.
-
-## Gotchas
-
-- Type checking uses `tsgo` (the native TypeScript compiler preview from `@typescript/native-preview`), not `tsc`.
-- Formatting uses `oxfmt`, not Prettier.
-- The project uses `bun` as its package manager (`packageManager: bun@1.3.14` in `package.json`). Do not use npm/pnpm/yarn.
-- `.dev.vars` is the Wrangler convention for local secrets and is **not** committed to git. Regenerate it in each fresh environment.
 
 ## Cursor Cloud specific instructions
 

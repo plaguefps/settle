@@ -1,6 +1,6 @@
 import type { CreateRoomParams, JoinRoomBody } from "@/shared/game/protocol"
 import type { GameState } from "@/shared/game/protocol/state/game"
-import { DurableObject, type Env } from "cloudflare:workers"
+import { DurableObject } from "cloudflare:workers"
 import { Effect, Option, Schema as S } from "effect"
 import { shouldAdvertisePublicRoom } from "@/backend/durable-objects/public-room-list"
 import {
@@ -63,7 +63,7 @@ export class GameRoomDO extends DurableObject<Env> {
 	/** Restores persisted state and reconciles alarms before handling requests. */
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env)
-		void this.ctx.blockConcurrencyWhile(() => this.initialize().pipe(Effect.runPromise))
+		void ctx.blockConcurrencyWhile(() => this.initialize().pipe(Effect.runPromise))
 	}
 
 	/**
@@ -138,7 +138,7 @@ export class GameRoomDO extends DurableObject<Env> {
 	private initialize() {
 		return Effect.gen({ self: this }, function* () {
 			yield* this.load()
-			yield* this.syncRoomAlarms()
+			this.syncRoomAlarms()
 			yield* this.syncRegistry()
 			if (!this.state) return
 			const botMoved = yield* this.runBotTurns()
@@ -163,7 +163,7 @@ export class GameRoomDO extends DurableObject<Env> {
 			this.state = state
 			this.persist()
 			yield* this.syncRegistry()
-			yield* this.markRoomIdleIfEmpty()
+			this.markRoomIdleIfEmpty()
 		})
 	}
 
@@ -194,7 +194,7 @@ export class GameRoomDO extends DurableObject<Env> {
 
 			const { "0": client, "1": server } = new WebSocketPair()
 			this.ctx.acceptWebSocket(server)
-			yield* this.clearRoomIdle()
+			this.clearRoomIdle()
 
 			server.serializeAttachment({
 				userId,
@@ -256,10 +256,10 @@ export class GameRoomDO extends DurableObject<Env> {
 			if (Option.isNone(nextState)) return
 
 			this.state = nextState.value
-			yield* this.processTradeExpiries()
+			this.processTradeExpiries()
 			yield* this.runBotTurns()
 			this.persist()
-			yield* this.syncRoomAlarms()
+			this.syncRoomAlarms()
 			yield* this.syncRegistry()
 			yield* this.broadcastState()
 			yield* this.broadcastPrivateStates()
@@ -309,7 +309,7 @@ export class GameRoomDO extends DurableObject<Env> {
 				})
 			}
 
-			yield* this.markRoomIdleIfEmpty()
+			this.markRoomIdleIfEmpty()
 		})
 	}
 
@@ -369,7 +369,7 @@ export class GameRoomDO extends DurableObject<Env> {
 				yield* this.broadcastPrivateStates()
 			}
 
-			yield* this.syncRoomAlarms()
+			this.syncRoomAlarms()
 		})
 	}
 
@@ -396,7 +396,7 @@ export class GameRoomDO extends DurableObject<Env> {
 			if (Option.isNone(applied)) return false
 
 			this.state = applied.value
-			yield* this.processTradeExpiries()
+			this.processTradeExpiries()
 			this.persist()
 			if (this.hasActiveConnections()) {
 				yield* this.broadcastState()
@@ -462,7 +462,7 @@ export class GameRoomDO extends DurableObject<Env> {
 			}
 
 			if (changed) {
-				yield* this.syncRoomAlarms()
+				this.syncRoomAlarms()
 			}
 			return changed
 		})
@@ -534,19 +534,17 @@ export class GameRoomDO extends DurableObject<Env> {
 
 	/** Removes expired trade offers and reschedules alarms when any were dropped. */
 	private processTradeExpiries() {
-		return Effect.gen({ self: this }, function* () {
-			if (!this.state) return
-			let state = this.state
+		if (!this.state) return
+		let state = this.state
 
-			const before = state.activeTradeOffers.length
-			state = processExpiredTradeOffers(state, Date.now())
+		const before = state.activeTradeOffers.length
+		state = processExpiredTradeOffers(state, Date.now())
 
-			this.state = state
-			if (this.state.activeTradeOffers.length !== before) {
-				this.persist()
-			}
-			yield* this.syncRoomAlarms()
-		})
+		this.state = state
+		if (this.state.activeTradeOffers.length !== before) {
+			this.persist()
+		}
+		this.syncRoomAlarms()
 	}
 
 	/** Adds a player in lobby phase, or no-ops if they are already seated. */
@@ -632,24 +630,18 @@ export class GameRoomDO extends DurableObject<Env> {
 
 	/** Cancels the idle-since marker when a client connects. */
 	private clearRoomIdle() {
-		return Effect.gen({ self: this }, function* () {
-			yield* Effect.promise(() => this.ctx.storage.delete(IDLE_SINCE_STORAGE_KEY))
-			yield* this.syncRoomAlarms()
-		})
+		this.ctx.storage.kv.delete(IDLE_SINCE_STORAGE_KEY)
+		this.syncRoomAlarms()
 	}
 
 	/** Records when the room became connectionless and schedules idle cleanup. */
 	private markRoomIdleIfEmpty() {
-		return Effect.gen({ self: this }, function* () {
-			if (this.hasActiveConnections() || !this.state) return
-			const existing = yield* Effect.promise(() =>
-				this.ctx.storage.get<number>(IDLE_SINCE_STORAGE_KEY),
-			)
-			if (existing == null) {
-				yield* Effect.promise(() => this.ctx.storage.put(IDLE_SINCE_STORAGE_KEY, Date.now()))
-			}
-			yield* this.syncRoomAlarms()
-		})
+		if (this.hasActiveConnections() || !this.state) return
+		const existing = this.ctx.storage.kv.get<number>(IDLE_SINCE_STORAGE_KEY)
+		if (existing == null) {
+			this.ctx.storage.kv.put(IDLE_SINCE_STORAGE_KEY, Date.now())
+		}
+		this.syncRoomAlarms()
 	}
 
 	/**
@@ -660,9 +652,7 @@ export class GameRoomDO extends DurableObject<Env> {
 		return Effect.gen({ self: this }, function* () {
 			if (this.hasActiveConnections()) return false
 
-			const idleSince = yield* Effect.promise(() =>
-				this.ctx.storage.get<number>(IDLE_SINCE_STORAGE_KEY),
-			)
+			const idleSince = this.ctx.storage.kv.get<number>(IDLE_SINCE_STORAGE_KEY)
 			if (idleSince == null) return false
 			if (now < idleSince + ROOM_IDLE_CLEANUP_MS) return false
 
@@ -686,44 +676,40 @@ export class GameRoomDO extends DurableObject<Env> {
 
 	/** Schedules the next alarm for turn timer, trade expiry, or idle deletion. */
 	private syncRoomAlarms() {
-		return Effect.gen({ self: this }, function* () {
-			const deadlines: number[] = []
-			const state = this.state
-			if (state) {
-				const turnDeadline = getTurnTimerDeadline(state)
-				if (turnDeadline != null) deadlines.push(turnDeadline)
-				const tradeDeadline = minTradeOfferExpiry(state)
-				if (tradeDeadline != null) deadlines.push(tradeDeadline)
+		const deadlines: number[] = []
+		const state = this.state
+		if (state) {
+			const turnDeadline = getTurnTimerDeadline(state)
+			if (turnDeadline != null) deadlines.push(turnDeadline)
+			const tradeDeadline = minTradeOfferExpiry(state)
+			if (tradeDeadline != null) deadlines.push(tradeDeadline)
+		}
+		if (!this.hasActiveConnections() && state) {
+			const idleSince = this.ctx.storage.kv.get<number>(IDLE_SINCE_STORAGE_KEY)
+			if (idleSince != null) {
+				deadlines.push(idleSince + ROOM_IDLE_CLEANUP_MS)
 			}
-			if (!this.hasActiveConnections() && state) {
-				const idleSince = yield* Effect.promise(() =>
-					this.ctx.storage.get<number>(IDLE_SINCE_STORAGE_KEY),
-				)
-				if (idleSince != null) {
-					deadlines.push(idleSince + ROOM_IDLE_CLEANUP_MS)
-				}
-			}
-			if (deadlines.length === 0) {
-				void this.ctx.storage.deleteAlarm()
-				return
-			}
-			void this.ctx.storage.setAlarm(Math.min(...deadlines))
-		})
+		}
+		if (deadlines.length === 0) {
+			void this.ctx.storage.deleteAlarm()
+			return
+		}
+		void this.ctx.storage.setAlarm(Math.min(...deadlines))
 	}
 
-	/** Writes the in-memory game state to durable storage (coalesced; do not await). */
+	/** Writes the in-memory game state to durable storage. */
 	private persist() {
 		if (!this.state) return
-		void this.ctx.storage.put("gameState", this.state)
+		this.ctx.storage.kv.put("gameState", this.state)
 	}
 
 	/** Hydrates game state from storage via {@link decodeStoredGameState}. */
 	private load() {
 		return Effect.gen({ self: this }, function* () {
-			const raw = yield* Effect.promise(() => this.ctx.storage.get<unknown>("gameState"))
-			this.state = raw ? yield* decodeStoredGameState(raw) : null
+			const raw = this.ctx.storage.kv.get<unknown>("gameState")
+			this.state = yield* decodeStoredGameState(raw)
 			if (this.state) {
-				yield* this.syncRoomAlarms()
+				this.syncRoomAlarms()
 			}
 		})
 	}

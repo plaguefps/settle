@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
+import { env } from "cloudflare:workers"
 import { Exit } from "effect"
-import { getCfEnv } from "@/backend/cf-env"
 import { AuthRuntime } from "@/backend/services/layers"
 import { getSessionForRequest } from "@/shared/lib/session"
 
@@ -18,7 +18,6 @@ export const Route = createFileRoute("/api/ws/lobby")({
 					return new Response("Unauthorized", { status: 401 })
 				}
 
-				const env = getCfEnv()
 				const registryId = env.LOBBY_REGISTRY.idFromName("global")
 				const stub = env.LOBBY_REGISTRY.get(registryId)
 				return stub.fetch(request)

@@ -1,64 +1,70 @@
 import type { PublicRoom } from "@/shared/game/protocol"
 import type { RegisterRoomBody, UnregisterRoomBody } from "@/shared/game/protocol"
-import { DurableObject, type Env } from "cloudflare:workers"
-import { Effect, Option } from "effect"
-import * as S from "effect/Schema"
+import { DurableObject } from "cloudflare:workers"
+import { eq } from "drizzle-orm"
+import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite"
+import { migrate } from "drizzle-orm/durable-sqlite/migrator"
+import { Effect } from "effect"
+import migrations from "@/backend/db/drizzle/lobby-registry/migrations"
+import {
+	lobbyRegistrySchema,
+	registryRoom,
+	type LobbyRegistrySchema,
+} from "@/backend/db/lobby-registry/schema"
 import { shouldIncludeRegisteredPublicRoom } from "@/backend/durable-objects/public-room-list"
-import { RoomIdSchema } from "@/shared/errors/lobby"
 import { createEnvelope, parseMessage } from "@/shared/game/protocol"
-import { RoomSettingsSchema } from "@/shared/game/protocol/state/settings"
 import { wsSend, wsSendEnvelope } from "@/shared/game/protocol/ws"
-
-const RegistryEntrySchema = S.Struct({
-	roomId: RoomIdSchema,
-	name: S.String,
-	hostName: S.String,
-	playerCount: S.Int,
-	maxPlayers: S.Int,
-	settings: RoomSettingsSchema,
-	updatedAt: S.Number,
-})
-
-type RegistryEntry = typeof RegistryEntrySchema.Type
-
-const RegistryRoomsSchema = S.Record(S.String, RegistryEntrySchema)
-
-const decodeRegistryRooms = S.decodeUnknownEffect(RegistryRoomsSchema)
 
 /** Lobby registry do. */
 export class LobbyRegistryDO extends DurableObject<Env> {
-	private rooms = new Map<string, RegistryEntry>()
+	private readonly db: DrizzleSqliteDODatabase<LobbyRegistrySchema>
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env)
+		this.db = drizzle(ctx.storage, { schema: lobbyRegistrySchema })
 		void ctx.blockConcurrencyWhile(async () => {
-			const stored = await Effect.promise(() => ctx.storage.get("rooms")).pipe(
-				Effect.flatMap(decodeRegistryRooms),
-				Effect.map(stored => new Map(Object.entries(stored))),
-				Effect.option,
-				Effect.runPromise,
-			)
-
-			if (Option.isSome(stored)) this.rooms = stored.value
+			await this.migrateLobbyRegistry()
 		})
 	}
 
-	async register(body: RegisterRoomBody): Promise<void> {
+	private async migrateLobbyRegistry() {
+		await migrate(this.db, migrations)
+	}
+
+	register(body: RegisterRoomBody): void {
 		if (body.playerCount < 1) {
-			this.rooms.delete(body.roomId)
+			this.db.delete(registryRoom).where(eq(registryRoom.roomId, body.roomId)).run()
 		} else {
-			this.rooms.set(body.roomId, {
-				...body,
-				updatedAt: Date.now(),
-			})
+			const updatedAt = Date.now()
+			this.db
+				.insert(registryRoom)
+				.values({
+					roomId: body.roomId,
+					name: body.name,
+					hostName: body.hostName,
+					playerCount: body.playerCount,
+					maxPlayers: body.maxPlayers,
+					settings: body.settings,
+					updatedAt,
+				})
+				.onConflictDoUpdate({
+					target: registryRoom.roomId,
+					set: {
+						name: body.name,
+						hostName: body.hostName,
+						playerCount: body.playerCount,
+						maxPlayers: body.maxPlayers,
+						settings: body.settings,
+						updatedAt,
+					},
+				})
+				.run()
 		}
-		void this.ctx.storage.put("rooms", Object.fromEntries(this.rooms))
 		this.broadcastPublicRooms()
 	}
 
-	async unregister(body: UnregisterRoomBody): Promise<void> {
-		this.rooms.delete(body.roomId)
-		void this.ctx.storage.put("rooms", Object.fromEntries(this.rooms))
+	unregister(body: UnregisterRoomBody): void {
+		this.db.delete(registryRoom).where(eq(registryRoom.roomId, body.roomId)).run()
 		this.broadcastPublicRooms()
 	}
 
@@ -87,14 +93,19 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 	}
 
 	private buildPublicRoomList(): PublicRoom[] {
-		return [...this.rooms.values()].filter(shouldIncludeRegisteredPublicRoom).map(r => ({
-			roomId: r.roomId,
-			name: r.name,
-			hostName: r.hostName,
-			playerCount: r.playerCount,
-			maxPlayers: r.maxPlayers,
-			settings: r.settings,
-		}))
+		return this.db
+			.select()
+			.from(registryRoom)
+			.all()
+			.filter(shouldIncludeRegisteredPublicRoom)
+			.map(row => ({
+				roomId: row.roomId,
+				name: row.name,
+				hostName: row.hostName,
+				playerCount: row.playerCount,
+				maxPlayers: row.maxPlayers,
+				settings: row.settings,
+			}))
 	}
 
 	private sendPublicRooms(ws: WebSocket) {

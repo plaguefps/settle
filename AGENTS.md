@@ -37,7 +37,7 @@ Report a brief summary of pass/fail for each command when done.
 The local D1 database lives in `.wrangler/state/`. If it is empty or missing, seed it:
 
 ```bash
-bunx wrangler d1 execute settle-db --local --file=./drizzle/0000_init.sql
+bunx wrangler d1 execute settle-db --local --file=./src/backend/db/drizzle/0000_init.sql
 ```
 
 This is idempotent (`CREATE TABLE IF NOT EXISTS`). The dev server auto-creates the `.wrangler/` directory on first run, but auth/user features require the schema to be present.
@@ -55,7 +55,7 @@ After `bun install`, two setup steps are required before running the dev server:
    ```
 2. **Seed the D1 database** (idempotent):
    ```bash
-   bunx wrangler d1 execute settle-db --local --file=./drizzle/0000_init.sql
+   bunx wrangler d1 execute settle-db --local --file=./src/backend/db/drizzle/0000_init.sql
    ```
 
 ### Starting the dev server

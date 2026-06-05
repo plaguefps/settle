@@ -5,8 +5,8 @@ import { schema } from "@/backend/db/schema"
 /** Drizzle client backed by Cloudflare D1. */
 export class Database extends Context.Service<Database>()("settle/Database", {
 	make: Effect.gen(function* () {
-		const { getCfEnv } = yield* Effect.promise(() => import("@/backend/cf-env"))
-		return drizzle(getCfEnv().DB, { schema })
+		const { env } = yield* Effect.promise(() => import("cloudflare:workers"))
+		return drizzle(env.DB, { schema })
 	}),
 }) {
 	static readonly layer = Layer.effect(this, this.make)

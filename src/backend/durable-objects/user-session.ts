@@ -17,7 +17,7 @@ type SessionAttachment = {
 }
 
 /** User session do. */
-export class UserSessionDO extends DurableObject<Env> {
+export class UserSession extends DurableObject<Env> {
 	private readonly pendingReconnectStorageKey = "pendingReconnectRoom:v1"
 
 	async notify(body: NotifyBody) {

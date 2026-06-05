@@ -16,7 +16,7 @@ import { createEnvelope, parseMessage } from "@/shared/game/protocol"
 import { wsSend, wsSendEnvelope } from "@/shared/game/protocol/ws"
 
 /** Lobby registry do. */
-export class LobbyRegistryDO extends DurableObject<Env> {
+export class LobbyRegistry extends DurableObject<Env> {
 	private readonly db: DrizzleSqliteDODatabase<LobbyRegistrySchema>
 
 	constructor(ctx: DurableObjectState, env: Env) {

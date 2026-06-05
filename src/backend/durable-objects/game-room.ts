@@ -57,7 +57,7 @@ type SessionAttachment = typeof SessionAttachmentSchema.Type
 const decodeSessionAttachment = S.decodeUnknownEffect(SessionAttachmentSchema)
 
 /** Authoritative game room: RPC bootstrap, WebSockets, alarms, and lobby registry sync. */
-export class GameRoomDO extends DurableObject<Env> {
+export class GameRoom extends DurableObject<Env> {
 	private state: GameState | null = null
 
 	/** Restores persisted state and reconciles alarms before handling requests. */

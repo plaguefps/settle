@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test"
+import { Context, Layer, ManagedRuntime } from "effect"
 import { Auth } from "@/backend/services/auth"
 import { Database } from "@/backend/services/database"
-import { Context, Layer, ManagedRuntime } from "effect"
 
 const mockDb = {} as Context.Service.Shape<typeof Database>
 

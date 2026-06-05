@@ -71,35 +71,10 @@ export const verification = sqliteTable(
 	table => [index("verification_identifier_idx").on(table.identifier)],
 )
 
-/** Friendships. */
-export const friendships = sqliteTable(
-	"friendships",
-	{
-		id: text("id").primaryKey(),
-		userId: text("user_id")
-			.notNull()
-			.references(() => user.id, { onDelete: "cascade" }),
-		friendId: text("friend_id")
-			.notNull()
-			.references(() => user.id, { onDelete: "cascade" }),
-		status: text("status", { enum: ["pending", "accepted"] })
-			.notNull()
-			.default("pending"),
-		createdAt: integer("created_at", { mode: "timestamp_ms" })
-			.notNull()
-			.default(sql`(unixepoch() * 1000)`),
-	},
-	table => [
-		index("friendships_user_id_idx").on(table.userId),
-		index("friendships_friend_id_idx").on(table.friendId),
-	],
-)
-
 /** User relations. */
 export const userRelations = relations(user, ({ many }) => ({
 	sessions: many(session),
 	accounts: many(account),
-	friendships: many(friendships),
 }))
 
 /** Session relations. */
@@ -112,11 +87,5 @@ export const accountRelations = relations(account, ({ one }) => ({
 	user: one(user, { fields: [account.userId], references: [user.id] }),
 }))
 
-/** Friendships relations. */
-export const friendshipsRelations = relations(friendships, ({ one }) => ({
-	user: one(user, { fields: [friendships.userId], references: [user.id] }),
-	friend: one(user, { fields: [friendships.friendId], references: [user.id] }),
-}))
-
 /** Schema. */
-export const schema = { user, session, account, verification, friendships }
+export const schema = { user, session, account, verification }

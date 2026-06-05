@@ -1,18 +1,29 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { getAuthFromEnv } from "@/shared/lib/auth"
+import { Effect } from "effect"
+import { Auth } from "@/backend/services/auth"
+import { AuthRuntime } from "@/backend/services/layers"
 
-/** Route. */
 export const Route = createFileRoute("/api/auth/$")({
 	server: {
 		handlers: {
-			GET: async ({ request }) => {
-				const auth = await getAuthFromEnv()
-				return auth.handler(request)
-			},
-			POST: async ({ request }) => {
-				const auth = await getAuthFromEnv()
-				return auth.handler(request)
-			},
+			GET: ({ request }) =>
+				Effect.gen(function* () {
+					const auth = yield* Auth
+					return yield* Effect.tryPromise(() => auth.handler(request))
+				}).pipe(
+					Effect.tapCause(cause => Effect.logError(cause)),
+					Effect.orDie,
+					AuthRuntime.runPromise,
+				),
+			POST: ({ request }) =>
+				Effect.gen(function* () {
+					const auth = yield* Auth
+					return yield* Effect.tryPromise(() => auth.handler(request))
+				}).pipe(
+					Effect.tapCause(cause => Effect.logError(cause)),
+					Effect.orDie,
+					AuthRuntime.runPromise,
+				),
 		},
 	},
 })

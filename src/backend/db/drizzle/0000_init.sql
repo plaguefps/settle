@@ -48,13 +48,3 @@ CREATE TABLE IF NOT EXISTS `verification` (
 	`updated_at` integer
 );
 CREATE INDEX IF NOT EXISTS `verification_identifier_idx` ON `verification` (`identifier`);
-
-CREATE TABLE IF NOT EXISTS `friendships` (
-	`id` text PRIMARY KEY NOT NULL,
-	`user_id` text NOT NULL REFERENCES user(id) ON DELETE CASCADE,
-	`friend_id` text NOT NULL REFERENCES user(id) ON DELETE CASCADE,
-	`status` text DEFAULT 'pending' NOT NULL,
-	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL
-);
-CREATE INDEX IF NOT EXISTS `friendships_user_id_idx` ON `friendships` (`user_id`);
-CREATE INDEX IF NOT EXISTS `friendships_friend_id_idx` ON `friendships` (`friend_id`);

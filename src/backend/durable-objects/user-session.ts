@@ -32,7 +32,7 @@ export class UserSessionDO extends DurableObject<Env> {
 					break
 			}
 
-			this.broadcastEvent(body.type, body.payload)
+			yield* this.broadcastEvent(body.type, body.payload)
 		}).pipe(Effect.runPromise)
 	}
 
@@ -52,7 +52,7 @@ export class UserSessionDO extends DurableObject<Env> {
 			this.ctx.acceptWebSocket(server)
 			server.serializeAttachment({ userId, displayName } satisfies SessionAttachment)
 
-			void this.ctx.storage.put("online", true)
+			this.ctx.storage.kv.put("online", true)
 			yield* wsSendEnvelope(server, "event", "connected", { userId })
 
 			const pendingRoom = yield* this.getPendingReconnectRoom()
@@ -64,7 +64,7 @@ export class UserSessionDO extends DurableObject<Env> {
 		}).pipe(Effect.runPromise)
 	}
 
-	override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+	override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
 		return Effect.gen({ self: this }, function* () {
 			const text = typeof message === "string" ? message : new TextDecoder().decode(message)
 			const envelope = parseMessage(text)
@@ -76,33 +76,36 @@ export class UserSessionDO extends DurableObject<Env> {
 		}).pipe(Effect.runPromise)
 	}
 
-	override async webSocketClose(_ws: WebSocket): Promise<void> {
-		void this.ctx.storage.put("online", false)
+	override webSocketClose(_ws: WebSocket) {
+		this.ctx.storage.kv.put("online", false)
 	}
 
 	private broadcastEvent(type: string, payload: unknown) {
-		for (const ws of this.ctx.getWebSockets()) {
-			Effect.runSync(wsSendEnvelope(ws, "event", type, payload))
-		}
+		return Effect.gen({ self: this }, function* () {
+			yield* Effect.forEach(
+				this.ctx.getWebSockets(),
+				ws => wsSendEnvelope(ws, "event", type, payload),
+				{ concurrency: "unbounded", discard: true },
+			)
+		})
 	}
 
 	private getPendingReconnectRoom() {
 		return Effect.gen({ self: this }, function* () {
-			return yield* Effect.promise(() =>
-				this.ctx.storage.get(this.pendingReconnectStorageKey),
-			).pipe(Effect.flatMap(decodePendingReconnectRoom), Effect.option)
+			const raw = this.ctx.storage.kv.get(this.pendingReconnectStorageKey)
+			return yield* decodePendingReconnectRoom(raw).pipe(Effect.option)
 		})
 	}
 
 	private setPendingReconnectRoom(room: PendingReconnectRoom) {
-		void this.ctx.storage.put(this.pendingReconnectStorageKey, room)
+		this.ctx.storage.kv.put(this.pendingReconnectStorageKey, room)
 	}
 
 	private clearPendingReconnectRoom(roomId: string) {
 		return Effect.gen({ self: this }, function* () {
 			const pending = yield* this.getPendingReconnectRoom()
 			if (pending.valueOrUndefined?.roomId === roomId) {
-				void this.ctx.storage.delete(this.pendingReconnectStorageKey)
+				this.ctx.storage.kv.delete(this.pendingReconnectStorageKey)
 			}
 		})
 	}

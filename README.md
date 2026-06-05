@@ -21,7 +21,7 @@ bun run deploy       # Deploy to Cloudflare Workers
 ### Local D1 setup
 
 ```bash
-wrangler d1 execute settle-db --local --file=./src/backend/db/drizzle/0000_init.sql
+bun db:seed
 ```
 
 ## Architecture

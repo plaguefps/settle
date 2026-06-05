@@ -1,6 +1,6 @@
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import type { AppSession } from "@/shared/lib/session"
-import { getCfEnv } from "@/backend/cf-env"
+import { env } from "cloudflare:workers"
 
 export type RoomSnapshot = {
 	publicState: GamePublicState
@@ -9,9 +9,8 @@ export type RoomSnapshot = {
 /** Create room action. */
 export async function createRoomAction(session: AppSession): Promise<string> {
 	const name = `${session.user.name?.trim() || "User"}'s Room`
-	const cfEnv = getCfEnv()
 	const roomId = crypto.randomUUID().slice(0, 8)
-	const room = cfEnv.GAME_ROOM.get(cfEnv.GAME_ROOM.idFromName(roomId))
+	const room = env.GAME_ROOM.get(env.GAME_ROOM.idFromName(roomId))
 
 	await room.create({
 		roomId,
@@ -25,8 +24,7 @@ export async function createRoomAction(session: AppSession): Promise<string> {
 
 /** Join room action. */
 export async function joinRoomAction(session: AppSession, roomId: string): Promise<void> {
-	const cfEnv = getCfEnv()
-	const room = cfEnv.GAME_ROOM.get(cfEnv.GAME_ROOM.idFromName(roomId))
+	const room = env.GAME_ROOM.get(env.GAME_ROOM.idFromName(roomId))
 
 	await room.join({
 		userId: session.user.id,
@@ -39,8 +37,7 @@ export async function getRoomSnapshotAction(
 	session: AppSession,
 	roomId: string,
 ): Promise<RoomSnapshot> {
-	const cfEnv = getCfEnv()
-	const room = cfEnv.GAME_ROOM.get(cfEnv.GAME_ROOM.idFromName(roomId))
+	const room = env.GAME_ROOM.get(env.GAME_ROOM.idFromName(roomId))
 	const snapshot = await room.getSnapshot(session.user.id)
 	return JSON.parse(JSON.stringify(snapshot)) as RoomSnapshot
 }

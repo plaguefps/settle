@@ -1,6 +1,6 @@
 import type { PublicRoom } from "@/shared/game/protocol"
 import type { RegisterRoomBody, UnregisterRoomBody } from "@/shared/game/protocol"
-import { DurableObject, type Env } from "cloudflare:workers"
+import { DurableObject } from "cloudflare:workers"
 import { eq } from "drizzle-orm"
 import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite"
 import { migrate } from "drizzle-orm/durable-sqlite/migrator"
@@ -33,7 +33,7 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 
 	register(body: RegisterRoomBody): void {
 		if (body.playerCount < 1) {
-			this.db.delete(registryRoom).where(eq(registryRoom.roomId, body.roomId))
+			this.db.delete(registryRoom).where(eq(registryRoom.roomId, body.roomId)).run()
 		} else {
 			const updatedAt = Date.now()
 			this.db
@@ -58,12 +58,13 @@ export class LobbyRegistryDO extends DurableObject<Env> {
 						updatedAt,
 					},
 				})
+				.run()
 		}
 		this.broadcastPublicRooms()
 	}
 
 	unregister(body: UnregisterRoomBody): void {
-		this.db.delete(registryRoom).where(eq(registryRoom.roomId, body.roomId))
+		this.db.delete(registryRoom).where(eq(registryRoom.roomId, body.roomId)).run()
 		this.broadcastPublicRooms()
 	}
 

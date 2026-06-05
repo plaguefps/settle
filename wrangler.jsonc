@@ -27,5 +27,4 @@
 			"new_sqlite_classes": ["UserSessionDO", "GameRoomDO", "LobbyRegistryDO"],
 		},
 	],
-	"rules": [{ "type": "Text", "globs": ["**/*.sql"], "fallthrough": true }],
 }

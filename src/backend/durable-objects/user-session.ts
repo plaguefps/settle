@@ -1,4 +1,4 @@
-import { DurableObject, type Env } from "cloudflare:workers"
+import { DurableObject } from "cloudflare:workers"
 import { Effect, Option } from "effect"
 import * as S from "effect/Schema"
 import {

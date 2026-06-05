@@ -14,6 +14,7 @@
 		"typecheck": "tsgo --noEmit",
 		"deploy": "bun run build && wrangler deploy",
 		"cf-typegen": "wrangler types",
+		"db:seed": "wrangler d1 execute settle-db --local --file=./src/backend/db/drizzle/0000_init.sql",
 		"db:generate": "drizzle-kit generate",
 		"db:lobby:generate": "drizzle-kit generate --config drizzle-lobby.config.ts",
 		"db:migrate": "drizzle-kit migrate",
@@ -42,7 +43,6 @@
 	},
 	"devDependencies": {
 		"@cloudflare/vite-plugin": "1.37.1",
-		"@cloudflare/workers-types": "^4.20250520.0",
 		"@effect/language-service": "0.86.2",
 		"@effect/platform-bun": "4.0.0-beta.78",
 		"@effect/platform-node": "4.0.0-beta.78",

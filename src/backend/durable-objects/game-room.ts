@@ -1,6 +1,6 @@
 import type { CreateRoomParams, JoinRoomBody } from "@/shared/game/protocol"
 import type { GameState } from "@/shared/game/protocol/state/game"
-import { DurableObject, type Env } from "cloudflare:workers"
+import { DurableObject } from "cloudflare:workers"
 import { Effect, Option, Schema as S } from "effect"
 import { shouldAdvertisePublicRoom } from "@/backend/durable-objects/public-room-list"
 import {

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
+import { env } from "cloudflare:workers"
 import { Exit } from "effect"
-import { getCfEnv } from "@/backend/cf-env"
 import { AuthRuntime } from "@/backend/services/layers"
 import { getSessionForRequest } from "@/shared/lib/session"
 
@@ -19,13 +19,12 @@ export const Route = createFileRoute("/api/ws/room/$roomId")({
 					return new Response("Unauthorized", { status: 401 })
 				}
 
-				const cfEnv = getCfEnv()
 				const url = new URL(request.url)
 				url.searchParams.set("userId", session.value.user.id)
 				url.searchParams.set("displayName", session.value.user.name)
 
-				const id = cfEnv.GAME_ROOM.idFromName(params.roomId)
-				const stub = cfEnv.GAME_ROOM.get(id)
+				const id = env.GAME_ROOM.idFromName(params.roomId)
+				const stub = env.GAME_ROOM.get(id)
 				return stub.fetch(new Request(url, request))
 			},
 		},

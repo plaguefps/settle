@@ -76,7 +76,7 @@ export class GameRoom extends Agent<Env> {
 	}
 
 	/**
-	 * Initializes this room's game state in lobby phase.
+	 * Server Method: Initializes this room's game state in lobby phase.
 	 * Called via RPC after the stub is opened with `idFromName(params.roomId)`.
 	 */
 	async create(params: CreateRoomParams) {
@@ -86,7 +86,7 @@ export class GameRoom extends Agent<Env> {
 		)
 	}
 
-	/** Adds a player to this room while it is still in lobby phase. */
+	/** Server Method: Adds a player to this room while it is still in lobby phase. */
 	async join(params: JoinRoomBody) {
 		await Effect.gen({ self: this }, function* () {
 			yield* this.joinRoom(params.userId, params.displayName)
@@ -98,21 +98,20 @@ export class GameRoom extends Agent<Env> {
 		)
 	}
 
-	/** Returns viewer-specific public/private snapshots (HTTP bootstrap before WebSocket sync). */
+	/** Server Method: Returns viewer-specific public/private snapshots (HTTP bootstrap before WebSocket sync). */
 	async getSnapshot(viewerUserId: string) {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState) {
-				yield* new RoomNotFoundError({ roomId: this.ctx.id.name ?? "unknown" })
+				return yield* new RoomNotFoundError({ roomId: this.ctx.id.name ?? "unknown" })
 			}
 
-			const state = this.gameState!
-			if (!state.players.some(p => p.userId === viewerUserId)) {
-				yield* new RoomNotFoundError({ roomId: state.roomId })
+			if (!this.gameState.players.some(p => p.userId === viewerUserId)) {
+				return yield* new RoomNotFoundError({ roomId: this.gameState.roomId })
 			}
 
 			return {
-				publicState: toPublicState(state, viewerUserId),
-				privateState: toPlayerPrivateState(state, viewerUserId),
+				publicState: toPublicState(this.gameState, viewerUserId),
+				privateState: toPlayerPrivateState(this.gameState, viewerUserId),
 			}
 		}).pipe(
 			Effect.tapCause(cause => Effect.logError(cause)),
@@ -133,6 +132,7 @@ export class GameRoom extends Agent<Env> {
 		await this.handleAlarm().pipe(Effect.runPromise)
 	}
 
+	/** Client Method: Applies an action to the game state. */
 	@callable()
 	playAction(action: GameAction) {
 		return Effect.gen({ self: this }, function* () {

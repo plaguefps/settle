@@ -3,7 +3,6 @@ import type { UserSessionState } from "@/shared/game/protocol/agent-state"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import { useAgent } from "agents/react"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { asWireDomainError } from "@/shared/errors/wire"
 import { parseMessage, type MessageEnvelope, type GameAction } from "@/shared/game/protocol"
 import { authClient } from "@/shared/lib/auth-client"
 
@@ -29,10 +28,6 @@ export function useRoomSocket(roomId: string, ready = true) {
 		}
 		if (msg.type === "event" && msg.name === "private") {
 			setPrivateState(msg.payload as PlayerPrivateState)
-		}
-		if (msg.type === "error") {
-			const wire = asWireDomainError(msg.payload)
-			if (wire) setLastError(wire)
 		}
 	}, [])
 
@@ -83,25 +78,27 @@ export function useRoomSocket(roomId: string, ready = true) {
 }
 
 /** React hook for the per-user session agent. */
-export function useUserSocket() {
+export function useUserSocket(enabled = true) {
 	const { data: session } = authClient.useSession()
 	const userId = session?.user.id
+	const isActive = enabled && !!userId
 
 	const agent = useAgent<UserSessionState>({
 		agent: "UserSession",
-		name: userId,
+		name: userId ?? "pending",
+		startClosed: !isActive,
 	})
 
 	useEffect(() => {
-		if (!userId) {
+		if (isActive) {
+			agent.reconnect()
+		} else {
 			agent.close()
-			return
 		}
-		agent.reconnect()
 		return () => {
 			agent.close()
 		}
-	}, [userId, agent])
+	}, [isActive, userId, agent])
 
-	return { pendingRoom: agent.state?.pendingRoom }
+	return { pendingRoom: isActive ? agent.state?.pendingRoom : null }
 }

@@ -3,12 +3,10 @@ import { useServerFn } from "@tanstack/react-start"
 import { useState } from "react"
 import { Button } from "@/frontend/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
-import { Input } from "@/frontend/components/ui/input"
-import { Label } from "@/frontend/components/ui/label"
 import { useLobbySocket } from "@/frontend/hooks/use-lobby-socket"
+import { usePlayerIdentity } from "@/frontend/hooks/use-player-identity"
 import { useUserSocket } from "@/frontend/hooks/use-room-socket"
-import { authClient } from "@/shared/lib/auth-client"
-import { createRoomFn, joinRoomFn } from "@/shared/lib/room.functions"
+import { createRoomFn, joinRoomFn } from "@/shared/server-functions/room"
 
 /** Route. */
 export const Route = createFileRoute("/")({
@@ -16,15 +14,16 @@ export const Route = createFileRoute("/")({
 })
 
 function LobbyPage() {
-	const { data: session } = authClient.useSession()
+	const { identity, isReady } = usePlayerIdentity()
 	const navigate = useNavigate()
 	const [error, setError] = useState<string | null>(null)
-	const { rooms, connected: lobbyConnected } = useLobbySocket(!!session)
-	const { pendingRoom } = useUserSocket(!!session)
+	const { rooms, connected: lobbyConnected } = useLobbySocket()
+	const { pendingRoom } = useUserSocket()
 	const createRoom = useServerFn(createRoomFn)
 	const joinRoom = useServerFn(joinRoomFn)
 
 	const handleCreate = async () => {
+		if (!identity) return
 		const roomId = await createRoom()
 		void navigate({
 			to: "/room/$roomId",
@@ -33,6 +32,7 @@ function LobbyPage() {
 	}
 
 	const handleJoin = async (roomId: string) => {
+		if (!identity) return
 		const error = await joinRoom({ data: { roomId } })
 		if (error) {
 			setError(error)
@@ -40,33 +40,14 @@ function LobbyPage() {
 		}
 	}
 
-	if (!session) {
-		return (
-			<div className="flex min-h-screen items-center justify-center bg-game-ocean text-primary-foreground">
-				<Card className="mx-4 w-full max-w-md">
-					<CardHeader>
-						<CardTitle className="text-3xl text-primary">Settle</CardTitle>
-						<p className="text-sm text-muted-foreground">Settlers of Catan — sign in to play</p>
-					</CardHeader>
-					<CardContent>
-						<AuthForm />
-					</CardContent>
-				</Card>
-			</div>
-		)
-	}
-
 	return (
 		<div className="min-h-screen bg-background p-8">
 			<div className="mx-auto max-w-4xl space-y-8">
 				<header className="flex items-center justify-between">
 					<h1 className="text-3xl font-bold text-primary">Settle Lobby</h1>
-					<div className="flex items-center gap-4">
-						<span className="text-muted-foreground">{session.user.name}</span>
-						<Button type="button" variant="ghost" size="sm" onClick={() => authClient.signOut()}>
-							Sign out
-						</Button>
-					</div>
+					<span className="text-muted-foreground">
+						{isReady && identity ? identity.displayName : "Loading…"}
+					</span>
 				</header>
 
 				{pendingRoom?.roomId && (
@@ -98,7 +79,7 @@ function LobbyPage() {
 						<CardTitle>Create Room</CardTitle>
 					</CardHeader>
 					<CardContent className="space-y-4">
-						<Button type="button" onClick={handleCreate}>
+						<Button type="button" onClick={handleCreate} disabled={!isReady || !identity}>
 							Create Room
 						</Button>
 						{error && <p className="text-sm text-destructive">{error}</p>}
@@ -133,7 +114,7 @@ function LobbyPage() {
 										<Button
 											type="button"
 											onClick={() => handleJoin(room.roomId)}
-											disabled={room.playerCount >= room.maxPlayers}
+											disabled={!isReady || !identity || room.playerCount >= room.maxPlayers}
 										>
 											Join
 										</Button>
@@ -145,68 +126,5 @@ function LobbyPage() {
 				</Card>
 			</div>
 		</div>
-	)
-}
-
-function AuthForm() {
-	const [isSignUp, setIsSignUp] = useState(false)
-	const [email, setEmail] = useState("")
-	const [password, setPassword] = useState("")
-	const [name, setName] = useState("")
-	const [error, setError] = useState<string | null>(null)
-
-	const handleSubmit = async (e: React.SubmitEvent) => {
-		e.preventDefault()
-		setError(null)
-		if (isSignUp) {
-			const res = await authClient.signUp.email({ email, password, name })
-			if (res.error) setError(res.error.message ?? "Sign up failed")
-		} else {
-			const res = await authClient.signIn.email({ email, password })
-			if (res.error) setError(res.error.message ?? "Sign in failed")
-		}
-	}
-
-	return (
-		<form onSubmit={handleSubmit} className="space-y-4">
-			{isSignUp && (
-				<div className="space-y-2">
-					<Label htmlFor="name">Name</Label>
-					<Input id="name" value={name} onChange={e => setName(e.target.value)} required />
-				</div>
-			)}
-			<div className="space-y-2">
-				<Label htmlFor="email">Email</Label>
-				<Input
-					id="email"
-					type="email"
-					value={email}
-					onChange={e => setEmail(e.target.value)}
-					required
-				/>
-			</div>
-			<div className="space-y-2">
-				<Label htmlFor="password">Password</Label>
-				<Input
-					id="password"
-					type="password"
-					value={password}
-					onChange={e => setPassword(e.target.value)}
-					required
-				/>
-			</div>
-			{error && <p className="text-sm text-destructive">{error}</p>}
-			<Button type="submit" className="w-full">
-				{isSignUp ? "Sign Up" : "Sign In"}
-			</Button>
-			<Button
-				type="button"
-				variant="ghost"
-				className="w-full"
-				onClick={() => setIsSignUp(!isSignUp)}
-			>
-				{isSignUp ? "Already have an account? Sign in" : "Need an account? Sign up"}
-			</Button>
-		</form>
 	)
 }

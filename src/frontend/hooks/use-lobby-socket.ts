@@ -3,26 +3,21 @@ import { useAgent } from "agents/react"
 import { useEffect } from "react"
 
 /** React hook for the lobby registry agent. */
-export function useLobbySocket(enabled = true) {
+export function useLobbySocket() {
 	const agent = useAgent<LobbyRegistryState>({
 		agent: "LobbyRegistry",
 		name: "global",
-		startClosed: !enabled,
 	})
 
 	useEffect(() => {
-		if (enabled) {
-			agent.reconnect()
-		} else {
-			agent.close()
-		}
+		agent.reconnect()
 		return () => {
 			agent.close()
 		}
-	}, [enabled, agent])
+	}, [agent])
 
 	return {
-		rooms: enabled ? (agent.state?.rooms ?? []) : [],
-		connected: enabled && agent.readyState === WebSocket.OPEN,
+		rooms: agent.state?.rooms ?? [],
+		connected: agent.readyState === WebSocket.OPEN,
 	}
 }

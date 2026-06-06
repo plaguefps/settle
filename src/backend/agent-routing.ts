@@ -1,49 +1,39 @@
+import type { PlayerIdentity } from "@/shared/types/player-identity"
 import { routeAgentRequest } from "agents"
-import { Exit } from "effect"
-import { AuthRuntime } from "@/backend/services/layers"
-import { getSessionForRequest, type AppSession } from "@/shared/lib/session"
+import { resolvePlayerIdentity } from "@/shared/server-functions/identity"
+import { getAgentAccessPolicy, getAgentPathParts } from "@/shared/types/agent-access"
 
-/** Rejects cross-user access to `/agents/user-session/{userId}`. */
-export function enforceAgentAccess(url: URL, session: AppSession): Response | null {
-	const parts = url.pathname.split("/").filter(Boolean)
-	if (parts.length < 3 || parts[0] !== "agents") return null
-
-	const agentSegment = parts[1]
-	const instanceId = parts[2]
-	if (!agentSegment || !instanceId) return null
-
-	if (agentSegment === "user-session" && instanceId !== session.user.id) {
-		return new Response("Forbidden", { status: 403 })
-	}
-
-	return null
-}
-
-/** Injects authenticated session fields expected by agent `onConnect` handlers. */
-export function injectSessionQueryParams(request: Request, session: AppSession): Request {
+/** Injects player identity fields expected by agent `onConnect` handlers. */
+export function injectIdentityQueryParams(request: Request, identity: PlayerIdentity): Request {
 	const url = new URL(request.url)
-	url.searchParams.set("userId", session.user.id)
-	url.searchParams.set("displayName", session.user.name ?? "Player")
+	url.searchParams.set("userId", identity.userId)
+	url.searchParams.set("displayName", identity.displayName)
 	return new Request(url, request)
 }
 
-/** Authenticates and routes `/agents/*` requests to the matching DO agent. */
-export async function routeAuthenticatedAgentRequest(
+/** Routes `/agents/*` requests to the matching DO agent. */
+export async function routeAgentRequestWithIdentity(
 	request: Request,
 	env: Env,
 ): Promise<Response | undefined> {
-	const sessionExit = await getSessionForRequest(request).pipe(AuthRuntime.runPromiseExit)
-	if (Exit.isFailure(sessionExit)) {
+	const url = new URL(request.url)
+	const parts = getAgentPathParts(url)
+	if (!parts) return undefined
+
+	const policy = getAgentAccessPolicy(parts.agentSegment)
+	const identity = policy.requiresIdentity ? await resolvePlayerIdentity(request) : null
+
+	if (policy.requiresIdentity && !identity) {
 		return new Response("Unauthorized", { status: 401 })
 	}
 
-	const session = sessionExit.value
-	const denied = enforceAgentAccess(new URL(request.url), session)
-	if (denied) return denied
+	if (identity && policy.enforceInstanceMatch && parts.instanceId !== identity.userId) {
+		return new Response("Forbidden", { status: 403 })
+	}
 
 	return (
 		(await routeAgentRequest(request, env, {
-			onBeforeConnect: req => injectSessionQueryParams(req, session),
+			onBeforeConnect: req => (identity ? injectIdentityQueryParams(req, identity) : req),
 		})) ?? undefined
 	)
 }

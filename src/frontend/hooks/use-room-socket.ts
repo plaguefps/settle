@@ -3,8 +3,8 @@ import type { UserSessionState } from "@/shared/game/protocol/agent-state"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import { useAgent } from "agents/react"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { usePlayerIdentity } from "@/frontend/hooks/use-player-identity"
 import { parseMessage, type MessageEnvelope, type GameAction } from "@/shared/game/protocol"
-import { authClient } from "@/shared/lib/auth-client"
 
 /** React hook for the game room agent. */
 export function useRoomSocket(roomId: string, ready = true) {
@@ -78,14 +78,14 @@ export function useRoomSocket(roomId: string, ready = true) {
 }
 
 /** React hook for the per-user session agent. */
-export function useUserSocket(enabled = true) {
-	const { data: session } = authClient.useSession()
-	const userId = session?.user.id
-	const isActive = enabled && !!userId
+export function useUserSocket() {
+	const { identity, isReady } = usePlayerIdentity()
+	const userId = isReady && identity ? identity.userId : ""
+	const isActive = isReady && !!userId
 
 	const agent = useAgent<UserSessionState>({
 		agent: "UserSession",
-		name: userId ?? "pending",
+		name: userId || "pending",
 		startClosed: !isActive,
 	})
 
@@ -100,5 +100,5 @@ export function useUserSocket(enabled = true) {
 		}
 	}, [isActive, userId, agent])
 
-	return { pendingRoom: isActive ? agent.state?.pendingRoom : null }
+	return { pendingRoom: isActive ? (agent.state?.pendingRoom ?? null) : null }
 }

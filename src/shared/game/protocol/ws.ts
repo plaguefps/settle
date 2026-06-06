@@ -1,9 +1,5 @@
+import type { MessageEnvelope } from "@/shared/game/protocol/envelope"
 import { Effect, Schema } from "effect"
-import {
-	createEnvelope,
-	type MessageEnvelope,
-	type RequestId,
-} from "@/shared/game/protocol/envelope"
 
 class WebSocketSendError extends Schema.TaggedErrorClass<WebSocketSendError>()(
 	"WebSocketSendError",
@@ -19,10 +15,15 @@ class WebSocketCloseError extends Schema.TaggedErrorClass<WebSocketCloseError>()
 	},
 ) {}
 
-/** Sends a WebSocket frame without throwing on send failure. */
-export function wsSend(ws: WebSocket, envelope: MessageEnvelope) {
+type AgentConnection = {
+	send(data: string): void
+	close(code?: number, reason?: string): void
+}
+
+/** Sends an envelope over an Agents SDK connection without throwing. */
+export function connSend(conn: AgentConnection, envelope: MessageEnvelope) {
 	return Effect.try({
-		try: () => ws.send(JSON.stringify(envelope)),
+		try: () => conn.send(JSON.stringify(envelope)),
 		catch: cause => new WebSocketSendError({ cause }),
 	}).pipe(
 		Effect.tapError(cause => Effect.logError(cause)),
@@ -30,30 +31,10 @@ export function wsSend(ws: WebSocket, envelope: MessageEnvelope) {
 	)
 }
 
-/** Sends a typed envelope over a WebSocket. */
-export function wsSendEnvelope(
-	ws: WebSocket,
-	type: MessageEnvelope["type"],
-	name: string,
-	payload: unknown,
-	requestId?: RequestId,
-) {
-	return wsSend(ws, createEnvelope(type, name, payload, requestId))
-}
-
-/** Sends a domain error envelope tied to a client action request. */
-export function wsSendDomainError(
-	ws: WebSocket,
-	error: { readonly _tag: string; readonly message: string },
-	requestId?: RequestId,
-) {
-	return wsSendEnvelope(ws, "error", "domain", error, requestId)
-}
-
-/** Closes a WebSocket without throwing. */
-export function wsClose(ws: WebSocket, code?: number, reason?: string) {
+/** Closes an Agents SDK connection without throwing. */
+export function connClose(conn: AgentConnection, code?: number, reason?: string) {
 	return Effect.try({
-		try: () => ws.close(code, reason),
+		try: () => conn.close(code, reason),
 		catch: cause => new WebSocketCloseError({ cause }),
 	}).pipe(
 		Effect.tapError(cause => Effect.logError(cause)),

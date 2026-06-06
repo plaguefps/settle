@@ -17,8 +17,6 @@ export const Route = createFileRoute("/room/$roomId")({
 function RoomPage() {
 	const { roomId } = Route.useParams()
 	const { data: session } = authClient.useSession()
-	const userId = session?.user.id ?? ""
-	const displayName = session?.user.name ?? "Player"
 	const joinRoom = useServerFn(joinRoomFn)
 	const getRoomSnapshot = useServerFn(getRoomSnapshotFn)
 	const joinRoomRef = useRef(joinRoom)
@@ -35,10 +33,10 @@ function RoomPage() {
 		sendAction,
 		setPublicState,
 		setPrivateState,
-	} = useRoomSocket(roomId, userId, displayName, canConnect)
+	} = useRoomSocket(roomId, canConnect)
 
 	useEffect(() => {
-		if (!userId || !roomId) return
+		if (!roomId) return
 
 		let cancelled = false
 		setCanConnect(false)
@@ -70,7 +68,7 @@ function RoomPage() {
 		return () => {
 			cancelled = true
 		}
-	}, [userId, roomId, setPublicState, setPrivateState])
+	}, [roomId, setPublicState, setPrivateState])
 
 	if (!session) {
 		return (
@@ -82,6 +80,7 @@ function RoomPage() {
 		)
 	}
 
+	const userId = session.user.id
 	const phase = publicState?.phase ?? "lobby"
 	const inLobby = phase === "lobby"
 	const roomName = publicState?.name ?? roomId

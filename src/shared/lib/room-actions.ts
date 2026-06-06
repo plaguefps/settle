@@ -1,16 +1,22 @@
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import type { AppSession } from "@/shared/lib/session"
+import { getAgentByName } from "agents"
 import { env } from "cloudflare:workers"
 
 export type RoomSnapshot = {
 	publicState: GamePublicState
 	privateState: PlayerPrivateState | null
 }
+
+function gameRoom(roomId: string) {
+	return getAgentByName(env.GAME_ROOM, roomId)
+}
+
 /** Create room action. */
 export async function createRoomAction(session: AppSession): Promise<string> {
 	const name = `${session.user.name?.trim() || "User"}'s Room`
 	const roomId = crypto.randomUUID().slice(0, 8)
-	const room = env.GAME_ROOM.get(env.GAME_ROOM.idFromName(roomId))
+	const room = await gameRoom(roomId)
 
 	await room.create({
 		roomId,
@@ -24,7 +30,7 @@ export async function createRoomAction(session: AppSession): Promise<string> {
 
 /** Join room action. */
 export async function joinRoomAction(session: AppSession, roomId: string): Promise<void> {
-	const room = env.GAME_ROOM.get(env.GAME_ROOM.idFromName(roomId))
+	const room = await gameRoom(roomId)
 
 	await room.join({
 		userId: session.user.id,
@@ -37,7 +43,7 @@ export async function getRoomSnapshotAction(
 	session: AppSession,
 	roomId: string,
 ): Promise<RoomSnapshot> {
-	const room = env.GAME_ROOM.get(env.GAME_ROOM.idFromName(roomId))
+	const room = await gameRoom(roomId)
 	const snapshot = await room.getSnapshot(session.user.id)
 	return JSON.parse(JSON.stringify(snapshot)) as RoomSnapshot
 }

@@ -50,8 +50,6 @@ export function applyAction(state: GameState, action: GameAction, playerId: stri
 	return Effect.gen(function* () {
 		const result = yield* applyActionInner(state, action, playerId)
 		if (result.phase !== "playing") return result
-		const timerActions = new Set<GameAction["type"]>(["heartbeat", "reconnect"])
-		if (timerActions.has(action.type)) return result
 		const withTimer = applyTurnTimerAfterAction(result, action, stateBefore)
 		return tryAutoEndTurnForVictory(withTimer)
 	})
@@ -140,9 +138,6 @@ function applyActionInner(state: GameState, action: GameAction, playerId: string
 				return yield* handleRejectTrade(state, playerId, action.offerId)
 			case "cancel_trade":
 				return yield* handleCancelTrade(state, playerId, action.offerId)
-			case "heartbeat":
-			case "reconnect":
-				return state
 			default:
 				return yield* new InvalidActionError({
 					action: (action as { type: string }).type,

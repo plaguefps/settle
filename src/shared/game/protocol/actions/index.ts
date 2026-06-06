@@ -2,7 +2,6 @@ import { Effect, Exit } from "effect"
 import * as S from "effect/Schema"
 import { InvalidActionError } from "@/shared/errors/game"
 import { BuildingActionSchemas } from "@/shared/game/protocol/actions/building"
-import { ConnectionActionSchemas } from "@/shared/game/protocol/actions/connection"
 import { DevCardActionSchemas } from "@/shared/game/protocol/actions/dev-cards"
 import { LobbyActionSchemas } from "@/shared/game/protocol/actions/lobby"
 import { RobberActionSchemas } from "@/shared/game/protocol/actions/robber"
@@ -21,7 +20,6 @@ export const GameActionSchema = S.Union([
 	...DevCardActionSchemas,
 	...RobberActionSchemas,
 	...TradingActionSchemas,
-	...ConnectionActionSchemas,
 ])
 
 /** Parsed {@link GameActionSchema}. */

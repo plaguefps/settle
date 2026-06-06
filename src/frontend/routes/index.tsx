@@ -19,8 +19,8 @@ function LobbyPage() {
 	const { data: session } = authClient.useSession()
 	const navigate = useNavigate()
 	const [error, setError] = useState<string | null>(null)
-	const { rooms, connected: lobbyConnected } = useLobbySocket()
-	const { pendingRoom } = useUserSocket()
+	const { rooms, connected: lobbyConnected } = useLobbySocket(!!session)
+	const { pendingRoom } = useUserSocket(!!session)
 	const createRoom = useServerFn(createRoomFn)
 	const joinRoom = useServerFn(joinRoomFn)
 

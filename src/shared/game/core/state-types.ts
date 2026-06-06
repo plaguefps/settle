@@ -1,10 +1,15 @@
 import type { InvalidSettingsError } from "@/shared/errors/lobby"
-import type { GamePublicState, GameState, PlayerState } from "@/shared/game/protocol/state/game"
 import type { RoomSettings } from "@/shared/game/protocol/state/settings"
 import type { ResourceHand } from "@/shared/game/types"
 import { Effect } from "effect"
 import { redactActionLogForViewer } from "@/shared/game/core/game-log"
 import { parseRoomSettings } from "@/shared/game/core/room-settings"
+import {
+	GamePublicStateSchema,
+	type GamePublicState,
+	type GameState,
+	type PlayerState,
+} from "@/shared/game/protocol/state/game"
 import { EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "@/shared/game/topology/hexes"
 import { initialBankStock } from "@/shared/game/trading/trade"
 import { emptyHand, initialProductionStock } from "@/shared/game/types"
@@ -117,7 +122,7 @@ export function resourceCount(hand: ResourceHand): number {
 
 /** Strips secrets and shapes state for WebSocket broadcast to one viewer. */
 export function toPublicState(state: GameState, viewerUserId?: string | null): GamePublicState {
-	return {
+	return GamePublicStateSchema.make({
 		phase: state.phase,
 		roomId: state.roomId,
 		name: state.name,
@@ -170,7 +175,7 @@ export function toPublicState(state: GameState, viewerUserId?: string | null): G
 						? state.turnActionDeadlineMs
 						: state.turnRollDeadlineMs
 				: null,
-	} satisfies GamePublicState
+	})
 }
 
 /** Hand, dev cards, and supply visible only to `userId`. */

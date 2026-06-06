@@ -20,6 +20,11 @@ const config = defineConfig({
 				routesDirectory: "frontend/routes",
 				generatedRouteTree: "frontend/routeTree.gen.ts",
 			},
+			importProtection: {
+				client: {
+					files: ["**/backend/**"],
+				},
+			},
 		}),
 		viteReact(),
 		babel({ presets: [reactCompilerPreset()] }),

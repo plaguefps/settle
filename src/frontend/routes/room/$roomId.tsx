@@ -1,13 +1,13 @@
-import { createFileRoute, Link } from "@tanstack/react-router"
+import { createFileRoute } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { useEffect, useRef, useState } from "react"
 import { RoomGameView } from "@/frontend/components/game-room/room-game-view"
 import { RoomLobbyLayout } from "@/frontend/components/game-room/room-lobby-layout"
 import { RoomLobbyView } from "@/frontend/components/game-room/room-lobby-view"
+import { usePlayerIdentity } from "@/frontend/hooks/use-player-identity"
 import { useRoomSocket } from "@/frontend/hooks/use-room-socket"
 import { formatAppError } from "@/shared/errors/game"
-import { authClient } from "@/shared/lib/auth-client"
-import { getRoomSnapshotFn, joinRoomFn } from "@/shared/lib/room.functions"
+import { getRoomSnapshotFn, joinRoomFn } from "@/shared/server-functions/room"
 
 /** Route. */
 export const Route = createFileRoute("/room/$roomId")({
@@ -16,7 +16,7 @@ export const Route = createFileRoute("/room/$roomId")({
 
 function RoomPage() {
 	const { roomId } = Route.useParams()
-	const { data: session } = authClient.useSession()
+	const { identity, isReady } = usePlayerIdentity()
 	const joinRoom = useServerFn(joinRoomFn)
 	const getRoomSnapshot = useServerFn(getRoomSnapshotFn)
 	const joinRoomRef = useRef(joinRoom)
@@ -36,7 +36,7 @@ function RoomPage() {
 	} = useRoomSocket(roomId, canConnect)
 
 	useEffect(() => {
-		if (!roomId) return
+		if (!roomId || !isReady || !identity?.userId) return
 
 		let cancelled = false
 		setCanConnect(false)
@@ -68,19 +68,17 @@ function RoomPage() {
 		return () => {
 			cancelled = true
 		}
-	}, [roomId, setPublicState, setPrivateState])
+	}, [roomId, isReady, identity?.userId, setPublicState, setPrivateState])
 
-	if (!session) {
+	if (!isReady || !identity) {
 		return (
 			<div className="flex min-h-screen items-center justify-center bg-game-ocean text-primary-foreground">
-				<Link to="/" className="text-primary hover:underline">
-					Sign in to join
-				</Link>
+				<p className="text-muted-foreground">Loading…</p>
 			</div>
 		)
 	}
 
-	const userId = session.user.id
+	const userId = identity.userId
 	const phase = publicState?.phase ?? "lobby"
 	const inLobby = phase === "lobby"
 	const roomName = publicState?.name ?? roomId

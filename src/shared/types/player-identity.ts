@@ -1,0 +1,46 @@
+import { normalizeDisplayName } from "@/shared/utils/display-name"
+
+/** Identity used to join rooms and connect to game agents. */
+export type PlayerIdentity = {
+	userId: string
+	displayName: string
+}
+
+/** Minimal session shape for building a player identity. */
+export type SessionIdentitySource = {
+	user: {
+		id: string
+		name?: string | null
+	}
+}
+
+/** Builds identity from an authenticated session. */
+export function identityFromSession(session: SessionIdentitySource): PlayerIdentity {
+	return {
+		userId: session.user.id,
+		displayName: normalizeDisplayName(session.user.name),
+	}
+}
+
+/** Builds identity from guest cookie fields, or null when userId is empty. */
+export function identityFromGuest(
+	userId: string,
+	displayName?: string | null,
+): PlayerIdentity | null {
+	const trimmedUserId = userId.trim()
+	if (!trimmedUserId) return null
+	return {
+		userId: trimmedUserId,
+		displayName: displayName?.trim() || "Guest",
+	}
+}
+
+/** Resolves identity with session taking precedence over guest cookies. */
+export function pickPlayerIdentity(
+	session: SessionIdentitySource | null | undefined,
+	guest: PlayerIdentity | null | undefined,
+): PlayerIdentity | null {
+	if (session) return identityFromSession(session)
+	if (guest?.userId.trim()) return guest
+	return null
+}

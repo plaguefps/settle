@@ -1,71 +1,23 @@
-import type { PublicRoom } from "@/shared/game/protocol"
-import { Exit } from "effect"
-import * as S from "effect/Schema"
-import { useEffect, useRef, useState } from "react"
-import { createEnvelope, PublicRoomSchema, parseMessage } from "@/shared/game/protocol"
+import type { LobbyRegistryState } from "@/shared/game/protocol/agent-state"
+import { useAgent } from "agents/react"
+import { useEffect } from "react"
 
-const decodePublicRooms = S.decodeUnknownExit(S.Array(PublicRoomSchema))
-
-/** React hook for lobby socket. */
-export function useLobbySocket(enabled: boolean) {
-	const [rooms, setRooms] = useState<PublicRoom[]>([])
-	const [connected, setConnected] = useState(false)
-	const wsRef = useRef<WebSocket | null>(null)
-	const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+/** React hook for the lobby registry agent. */
+export function useLobbySocket() {
+	const agent = useAgent<LobbyRegistryState>({
+		agent: "LobbyRegistry",
+		name: "global",
+	})
 
 	useEffect(() => {
-		if (!enabled || typeof window === "undefined") {
-			setRooms([])
-			setConnected(false)
-			return
-		}
-
-		const connect = () => {
-			if (reconnectTimerRef.current) {
-				clearTimeout(reconnectTimerRef.current)
-				reconnectTimerRef.current = null
-			}
-
-			if (wsRef.current) {
-				wsRef.current.onclose = null
-				wsRef.current.close()
-			}
-
-			const protocol = window.location.protocol === "https:" ? "wss:" : "ws:"
-			const ws = new WebSocket(`${protocol}//${window.location.host}/api/ws/lobby`)
-			wsRef.current = ws
-
-			ws.onopen = () => setConnected(true)
-			ws.onclose = () => {
-				setConnected(false)
-				setRooms([])
-				reconnectTimerRef.current = setTimeout(connect, 2000)
-			}
-			ws.onmessage = ev => {
-				const msg = parseMessage(ev.data as string)
-				if (msg?.type !== "event" || msg.name !== "public_rooms") return
-				const exit = decodePublicRooms(msg.payload)
-				if (Exit.isSuccess(exit)) setRooms([...exit.value])
-			}
-		}
-
-		connect()
-
-		const interval = setInterval(() => {
-			if (wsRef.current?.readyState === WebSocket.OPEN) {
-				wsRef.current.send(JSON.stringify(createEnvelope("action", "heartbeat", {})))
-			}
-		}, 30000)
-
+		agent.reconnect()
 		return () => {
-			clearInterval(interval)
-			if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current)
-			if (wsRef.current) {
-				wsRef.current.onclose = null
-				wsRef.current.close()
-			}
+			agent.close()
 		}
-	}, [enabled])
+	}, [agent])
 
-	return { rooms, connected }
+	return {
+		rooms: agent.state?.rooms ?? [],
+		connected: agent.readyState === WebSocket.OPEN,
+	}
 }

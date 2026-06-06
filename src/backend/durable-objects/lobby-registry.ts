@@ -1,10 +1,10 @@
 import type { PublicRoom } from "@/shared/game/protocol"
 import type { RegisterRoomBody, UnregisterRoomBody } from "@/shared/game/protocol"
-import { DurableObject } from "cloudflare:workers"
+import type { LobbyRegistryState } from "@/shared/game/protocol/agent-state"
+import { Agent } from "agents"
 import { eq } from "drizzle-orm"
 import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite"
 import { migrate } from "drizzle-orm/durable-sqlite/migrator"
-import { Effect } from "effect"
 import migrations from "@/backend/db/drizzle/lobby-registry/migrations"
 import {
 	lobbyRegistrySchema,
@@ -12,19 +12,21 @@ import {
 	type LobbyRegistrySchema,
 } from "@/backend/db/lobby-registry/schema"
 import { shouldIncludeRegisteredPublicRoom } from "@/backend/durable-objects/public-room-list"
-import { createEnvelope, parseMessage } from "@/shared/game/protocol"
-import { wsSend, wsSendEnvelope } from "@/shared/game/protocol/ws"
 
-/** Lobby registry do. */
-export class LobbyRegistry extends DurableObject<Env> {
+/** Global lobby listing backed by SQLite; state syncs to all connected clients. */
+export class LobbyRegistry extends Agent<Env, LobbyRegistryState> {
+	override initialState: LobbyRegistryState = { rooms: [] }
+
 	private readonly db: DrizzleSqliteDODatabase<LobbyRegistrySchema>
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env)
 		this.db = drizzle(ctx.storage, { schema: lobbyRegistrySchema })
-		void ctx.blockConcurrencyWhile(async () => {
-			await this.migrateLobbyRegistry()
-		})
+	}
+
+	override async onStart() {
+		await this.migrateLobbyRegistry()
+		this.setState({ rooms: this.buildPublicRoomList() })
 	}
 
 	private async migrateLobbyRegistry() {
@@ -60,36 +62,12 @@ export class LobbyRegistry extends DurableObject<Env> {
 				})
 				.run()
 		}
-		this.broadcastPublicRooms()
+		this.setState({ rooms: this.buildPublicRoomList() })
 	}
 
 	unregister(body: UnregisterRoomBody): void {
 		this.db.delete(registryRoom).where(eq(registryRoom.roomId, body.roomId)).run()
-		this.broadcastPublicRooms()
-	}
-
-	override async fetch(request: Request): Promise<Response> {
-		if (request.headers.get("Upgrade") !== "websocket") {
-			return new Response("Expected WebSocket", { status: 426 })
-		}
-
-		const pair = new WebSocketPair()
-		const client = pair[0]!
-		const server = pair[1]!
-		this.ctx.acceptWebSocket(server)
-		this.sendPublicRooms(server)
-
-		return new Response(null, { status: 101, webSocket: client })
-	}
-
-	override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-		const text = typeof message === "string" ? message : new TextDecoder().decode(message)
-		const envelope = parseMessage(text)
-		if (!envelope) return
-
-		if (envelope.name === "heartbeat") {
-			Effect.runSync(wsSendEnvelope(ws, "event", "pong", {}))
-		}
+		this.setState({ rooms: this.buildPublicRoomList() })
 	}
 
 	private buildPublicRoomList(): PublicRoom[] {
@@ -106,18 +84,5 @@ export class LobbyRegistry extends DurableObject<Env> {
 				maxPlayers: row.maxPlayers,
 				settings: row.settings,
 			}))
-	}
-
-	private sendPublicRooms(ws: WebSocket) {
-		const list = this.buildPublicRoomList()
-		Effect.runSync(wsSendEnvelope(ws, "event", "public_rooms", list))
-	}
-
-	private broadcastPublicRooms() {
-		const list = this.buildPublicRoomList()
-		const envelope = createEnvelope("event", "public_rooms", list)
-		for (const ws of this.ctx.getWebSockets()) {
-			wsSend(ws, envelope).pipe(Effect.runSync)
-		}
 	}
 }

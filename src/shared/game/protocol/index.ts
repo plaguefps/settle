@@ -17,6 +17,7 @@ export type {
 export { PublicRoomSchema, RegisterRoomBodySchema } from "@/shared/game/protocol/room-registry"
 export type { NotifyBody, PendingReconnectRoom } from "@/shared/game/protocol/notifications"
 export { PendingReconnectRoomSchema } from "@/shared/game/protocol/notifications"
+export type { LobbyRegistryState, UserSessionState } from "@/shared/game/protocol/agent-state"
 export {
 	decodeGameAction,
 	decodeRoomSettings,

@@ -60,6 +60,7 @@ export function RoomLobbyView({ publicState, connected, userId, sendAction }: Ro
 					meReady={me?.ready ?? false}
 					canStart={canStart}
 					canAddBot={canAddBot}
+					connected={connected}
 					onToggleReady={() => sendAction({ type: "toggle_ready" })}
 					onSetVisibility={pub => sendAction({ type: "set_visibility", public: pub })}
 					onAddBot={() => sendAction({ type: "add_bot" })}

@@ -36,12 +36,32 @@ export function appendActivatedDevCard(
 	return appendLog(state, { kind: "activated_dev_card", userId, cardType })
 }
 
-/** Hide stolen resource from players who were not the thief or victim. */
-export function redactActionLogForViewer(
-	entries: GameLogEntry[],
-	viewerUserId: string | null | undefined,
+/** Broadcast-safe action log: always hides robber steal resources. */
+export function redactPublicActionLog(entries: readonly GameLogEntry[]): GameLogEntry[] {
+	return entries.map(entry => redactRobberStoleForViewer(entry, null))
+}
+
+/** Viewer-specific action log for display (includes robber steals for thief/victim). */
+export function projectViewerActionLog(
+	entries: readonly GameLogEntry[],
+	viewerUserId: string,
 ): GameLogEntry[] {
 	return entries.map(entry => redactRobberStoleForViewer(entry, viewerUserId))
+}
+
+/**
+ * Picks the freshest viewer log when public (Agent) and private (WS) channels
+ * arrive out of order. Prefer the longer log; when equal, prefer private (steal reveals).
+ */
+export function selectViewerActionLog(
+	publicLog: readonly GameLogEntry[],
+	privateLog?: readonly GameLogEntry[] | null,
+): GameLogEntry[] {
+	const pub = publicLog ?? []
+	const priv = privateLog ?? []
+	if (priv.length === 0) return [...pub]
+	if (pub.length > priv.length) return [...pub]
+	return [...priv]
 }
 
 function redactRobberStoleForViewer(

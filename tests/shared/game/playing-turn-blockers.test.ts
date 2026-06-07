@@ -40,7 +40,7 @@ function publicPlayingState(pendingDiscard: string[] = []) {
 		lastDice: [3, 4] as [number, number],
 		pendingDiscard,
 	}
-	return toPublicState(state, "p1")
+	return toPublicState(state)
 }
 
 describe("playing-turn-blockers", () => {

@@ -28,7 +28,7 @@ function pickStealTarget(state: GameState, hexId: number, thiefId: string): stri
 	const opponents = getPlayersOnHex(state, hexId).filter(o => o.playerId !== thiefId)
 	if (opponents.length === 0) return undefined
 
-	const publicPlayers = toPublicState(state, thiefId).playerStates
+	const publicPlayers = toPublicState(state).playerStates
 	let best = opponents[0]!.playerId
 	let bestCount = 0
 	for (const opp of opponents) {

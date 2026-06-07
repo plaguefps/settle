@@ -10,7 +10,6 @@ type RoomGameBoardShellProps = {
 	roomName: string
 	connected: boolean
 	phase: string
-	userId: string
 	publicState: GamePublicState | null
 	board: RoomBoardCanvasBindings
 	footer?: ReactNode
@@ -23,7 +22,6 @@ export function RoomGameBoardShell({
 	roomName,
 	connected,
 	phase,
-	userId,
 	publicState,
 	board,
 	footer,
@@ -60,13 +58,7 @@ export function RoomGameBoardShell({
 			}
 			rightRail={
 				publicState ? (
-					<RightRail
-						publicState={publicState}
-						currentPlayerId={publicState.currentPlayerId}
-						viewerUserId={userId}
-					>
-						{rightRailContent}
-					</RightRail>
+					<RightRail>{rightRailContent}</RightRail>
 				) : (
 					<aside className="w-72 shrink-0 self-stretch bg-game-rail p-3" />
 				)

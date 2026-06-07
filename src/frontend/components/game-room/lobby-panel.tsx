@@ -8,6 +8,7 @@ type LobbyPanelProps = {
 	meReady: boolean
 	canStart: boolean
 	canAddBot: boolean
+	connected: boolean
 	onToggleReady: () => void
 	onSetVisibility: (pub: boolean) => void
 	onAddBot: () => void
@@ -21,6 +22,7 @@ export function LobbyPanel({
 	meReady,
 	canStart,
 	canAddBot,
+	connected,
 	onToggleReady,
 	onSetVisibility,
 	onAddBot,
@@ -37,8 +39,9 @@ export function LobbyPanel({
 					variant={meReady ? "default" : "secondary"}
 					className="w-full"
 					onClick={onToggleReady}
+					disabled={!connected}
 				>
-					{meReady ? "Ready ✓" : "Ready up"}
+					{connected ? (meReady ? "Ready ✓" : "Ready up") : "Connecting…"}
 				</Button>
 				{isHost && (
 					<>

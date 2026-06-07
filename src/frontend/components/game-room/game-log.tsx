@@ -1,6 +1,7 @@
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import type { GameLogEntry } from "@/shared/game/protocol/state/log"
 import { useEffect, useRef, type ReactNode } from "react"
+import { useRoomViewerState } from "@/frontend/components/game-room/room-viewer-state-context"
 import {
 	CityIcon,
 	DevCardIcon,
@@ -14,12 +15,9 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
 import { ScrollArea } from "@/frontend/components/ui/scroll-area"
 import { Separator } from "@/frontend/components/ui/separator"
+import { selectViewerActionLog } from "@/shared/game/core/game-log"
 import { DEV_CARD_INFO } from "@/shared/game/dev-cards"
 import { RESOURCES, type Piece, type Resource } from "@/shared/game/types"
-
-type GameLogProps = {
-	state: GamePublicState
-}
 
 function playerColor(state: GamePublicState, userId: string): string {
 	return state.players.find(p => p.userId === userId)?.color ?? "#64748b"
@@ -292,16 +290,19 @@ function formatHexLabel(state: GamePublicState, hexId: number): string {
 }
 
 /** UI for game log. */
-export function GameLog({ state }: GameLogProps) {
-	const entries = state.actionLog ?? []
+export function GameLog() {
+	const { publicState, privateState } = useRoomViewerState()
 	const scrollRootRef = useRef<HTMLDivElement>(null)
+	const entries = publicState
+		? selectViewerActionLog(publicState.actionLog ?? [], privateState?.actionLog)
+		: []
 
 	useEffect(() => {
 		const viewport = scrollRootRef.current?.querySelector('[data-slot="scroll-area-viewport"]')
 		if (viewport) viewport.scrollTop = viewport.scrollHeight
 	}, [entries.length])
 
-	if (entries.length === 0) {
+	if (!publicState || entries.length === 0) {
 		return null
 	}
 
@@ -324,7 +325,7 @@ export function GameLog({ state }: GameLogProps) {
 
 							return (
 								<li key={`log-${index}`} className="leading-snug text-foreground/90">
-									<LogEntryContent state={state} entry={entry} />
+									<LogEntryContent state={publicState} entry={entry} />
 								</li>
 							)
 						})}

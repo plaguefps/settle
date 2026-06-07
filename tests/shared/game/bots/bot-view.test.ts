@@ -78,8 +78,11 @@ describe("buildBotView", () => {
 		const human = view!.public.playerStates.find(p => p.userId === "human-1")
 		expect(human?.resourceCount).toBe(5)
 		expect(human?.victoryPoints).toBeLessThan(12)
-		expect(human?.trueVictoryPoints).toBeUndefined()
+		expect(human).not.toHaveProperty("trueVictoryPoints")
 		expect(human).not.toHaveProperty("hand")
+		expect(view!.private.totalVictoryPoints).toBeGreaterThanOrEqual(
+			view!.public.playerStates.find(p => p.userId === "bot:cpu-1")!.victoryPoints,
+		)
 
 		const bot = view!.public.playerStates.find(p => p.userId === "bot:cpu-1")
 		expect(bot).toBeDefined()

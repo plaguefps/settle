@@ -20,8 +20,7 @@ function selfPublic(view: BotView) {
 
 /** Self victory points. */
 export function selfVictoryPoints(view: BotView): number {
-	const me = selfPublic(view)
-	return me?.trueVictoryPoints ?? me?.victoryPoints ?? 0
+	return view.private.totalVictoryPoints
 }
 
 /** Production score at intersection. */

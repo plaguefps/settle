@@ -1,9 +1,10 @@
 import type { GameAction } from "@/shared/game/protocol"
-import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
+import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import type { ReactNode } from "react"
 import { PlayingActionBar } from "@/frontend/components/game-room/playing/playing-controls"
 import { PlayingSidePanel } from "@/frontend/components/game-room/playing/playing-side-panel"
 import { RoomGameBoardShell } from "@/frontend/components/game-room/room-game-board-shell"
+import { useRoomViewerState } from "@/frontend/components/game-room/room-viewer-state-context"
 import { canPlayDevCard } from "@/frontend/hooks/use-dev-card-flow"
 import { useRoomPlayingBoard } from "@/frontend/hooks/use-room-playing-board"
 
@@ -12,7 +13,6 @@ type RoomPlayingViewProps = {
 	connected: boolean
 	userId: string
 	publicState: GamePublicState | null
-	privateState: PlayerPrivateState | null
 	sendAction: (action: GameAction) => void
 	errors?: ReactNode
 }
@@ -23,10 +23,10 @@ export function RoomPlayingView({
 	connected,
 	userId,
 	publicState,
-	privateState,
 	sendAction,
 	errors,
 }: RoomPlayingViewProps) {
+	const { privateState } = useRoomViewerState()
 	const { board, playing } = useRoomPlayingBoard({
 		publicState,
 		privateState,
@@ -85,7 +85,6 @@ export function RoomPlayingView({
 			roomName={roomName}
 			connected={connected}
 			phase="playing"
-			userId={userId}
 			publicState={publicState}
 			board={board}
 			footer={actionBar}

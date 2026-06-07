@@ -51,7 +51,6 @@ export function RoomSetupView({
 			roomName={roomName}
 			connected={connected}
 			phase="setup"
-			userId={userId}
 			publicState={publicState}
 			board={board}
 			footer={actionBar}

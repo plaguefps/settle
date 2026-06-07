@@ -1,5 +1,5 @@
 import type { CreateRoomParams, GameAction, JoinRoomBody } from "@/shared/game/protocol"
-import type { GameState } from "@/shared/game/protocol/state/game"
+import type { GamePublicState, GameState } from "@/shared/game/protocol/state/game"
 import {
 	Agent,
 	callable,
@@ -9,6 +9,10 @@ import {
 	type ConnectionContext,
 } from "agents"
 import { Effect, Option, Schema } from "effect"
+import {
+	publishFromAuthoritativeState,
+	syncPrivateStatesForConnections,
+} from "@/backend/durable-objects/game-room-sync"
 import { shouldAdvertisePublicRoom } from "@/backend/durable-objects/public-room-list"
 import { InvalidActionError } from "@/shared/errors/game"
 import {
@@ -37,8 +41,8 @@ import {
 	toPlayerPrivateState,
 	toPublicState,
 } from "@/shared/game/core/state-types"
-import { createEnvelope, parseGameAction } from "@/shared/game/protocol"
-import { connClose, connSend } from "@/shared/game/protocol/ws"
+import { parseGameAction } from "@/shared/game/protocol"
+import { connClose } from "@/shared/game/protocol/ws"
 import { minTradeOfferExpiry, processExpiredTradeOffers } from "@/shared/game/trading/trade"
 import { canAutoEndTurn } from "@/shared/game/turn-timer"
 import {
@@ -60,15 +64,13 @@ type SessionConnectionState = {
 }
 
 /** Authoritative game room agent: RPC bootstrap, WebSockets, alarms, lobby registry sync. */
-export class GameRoom extends Agent<Env> {
+export class GameRoom extends Agent<Env, GamePublicState | null> {
+	override initialState: GamePublicState | null = null
+
 	private gameState: GameState | null = null
 
 	override shouldConnectionBeReadonly(_connection: Connection, _ctx: ConnectionContext) {
 		return true
-	}
-
-	override shouldSendProtocolMessages(_connection: Connection, _ctx: ConnectionContext) {
-		return false
 	}
 
 	override async onStart() {
@@ -90,8 +92,7 @@ export class GameRoom extends Agent<Env> {
 	async join(params: JoinRoomBody) {
 		await Effect.gen({ self: this }, function* () {
 			yield* this.joinRoom(params.userId, params.displayName)
-			this.persist()
-			yield* this.syncRegistry()
+			yield* this.commitAndBroadcast({ registry: true })
 		}).pipe(
 			Effect.tapCause(cause => Effect.logError(cause)),
 			Effect.runPromise,
@@ -110,7 +111,7 @@ export class GameRoom extends Agent<Env> {
 			}
 
 			return {
-				publicState: toPublicState(this.gameState, viewerUserId),
+				publicState: toPublicState(this.gameState),
 				privateState: toPlayerPrivateState(this.gameState, viewerUserId),
 			}
 		}).pipe(
@@ -159,15 +160,15 @@ export class GameRoom extends Agent<Env> {
 	private initialize() {
 		return Effect.gen({ self: this }, function* () {
 			yield* this.load()
+			if (this.gameState) {
+				this.syncPublicState()
+			}
 			this.syncRoomAlarms()
 			yield* this.syncRegistry()
 			if (!this.gameState) return
 			const botMoved = yield* this.runBotTurns()
 			if (!botMoved) return
-			this.persist()
-			if (!this.hasActiveConnections()) return
-			yield* this.broadcastState()
-			yield* this.broadcastPrivateStates()
+			yield* this.commitAndBroadcast({ registry: true })
 		})
 	}
 
@@ -181,8 +182,7 @@ export class GameRoom extends Agent<Env> {
 				params.hostId,
 				params.hostName,
 			)
-			this.persist()
-			yield* this.syncRegistry()
+			yield* this.commitAndBroadcast({ registry: true })
 			this.markRoomIdleIfEmpty()
 		})
 	}
@@ -216,14 +216,8 @@ export class GameRoom extends Agent<Env> {
 
 			yield* this.markPlayerConnected(userId)
 			const botMoved = yield* this.runBotTurns()
-			if (botMoved) {
-				this.persist()
-				yield* this.syncRegistry()
-				yield* this.broadcastState()
-				yield* this.broadcastPrivateStates()
-			}
-
-			yield* this.syncConnectionState(connection, userId)
+			if (botMoved) yield* this.syncRegistry()
+			yield* this.syncClients()
 		})
 	}
 
@@ -250,11 +244,8 @@ export class GameRoom extends Agent<Env> {
 
 			this.processTradeExpiries()
 			yield* this.runBotTurns()
-			this.persist()
 			this.syncRoomAlarms()
-			yield* this.syncRegistry()
-			yield* this.broadcastState()
-			yield* this.broadcastPrivateStates()
+			yield* this.commitAndBroadcast({ registry: true })
 
 			if (parsedAction.type === "kick_player" && this.gameState) {
 				yield* this.closeSocketsForUser(parsedAction.playerId)
@@ -286,8 +277,7 @@ export class GameRoom extends Agent<Env> {
 			}
 
 			this.gameState = state
-			this.persist()
-			yield* this.broadcastState()
+			yield* this.commitAndBroadcast()
 
 			if (this.gameState.players.some(p => p.userId === userId)) {
 				yield* this.notifyUserSession(userId, "room_disconnected", {
@@ -341,19 +331,9 @@ export class GameRoom extends Agent<Env> {
 				}
 			}
 
-			if (changed) {
-				this.persist()
-				yield* this.syncRegistry()
-				yield* this.broadcastState()
-				yield* this.broadcastPrivateStates()
-			}
-
 			const botChanged = yield* this.runBotTurns()
-			if (botChanged) {
-				this.persist()
-				yield* this.syncRegistry()
-				yield* this.broadcastState()
-				yield* this.broadcastPrivateStates()
+			if (changed || botChanged) {
+				yield* this.commitAndBroadcast({ registry: true })
 			}
 
 			this.syncRoomAlarms()
@@ -384,11 +364,7 @@ export class GameRoom extends Agent<Env> {
 
 			this.gameState = applied.value
 			this.processTradeExpiries()
-			this.persist()
-			if (this.hasActiveConnections()) {
-				yield* this.broadcastState()
-				yield* this.broadcastPrivateStates()
-			}
+			yield* this.commitAndBroadcast()
 			return true
 		})
 	}
@@ -483,19 +459,41 @@ export class GameRoom extends Agent<Env> {
 			this.gameState = state
 			this.persist()
 			yield* this.notifyUserSession(userId, "room_reconnected", { roomId: this.gameState.roomId })
-			yield* this.broadcastState()
-			yield* this.broadcastPrivateStates()
 		})
 	}
 
-	/** Sends viewer-specific public and private state to one connection. */
-	private syncConnectionState(connection: Connection, userId: string) {
+	/** Persists authoritative state and publishes to Agent SQL and connected clients. */
+	private commitAndBroadcast(options?: { registry?: boolean }) {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState) return
-			const publicState = toPublicState(this.gameState, userId)
-			yield* connSend(connection, createEnvelope("event", "state", publicState))
-			yield* this.sendPrivateState(connection, userId)
+			this.persist()
+			if (options?.registry) yield* this.syncRegistry()
+			this.syncPublicState()
+			yield* this.syncPrivateStates()
 		})
+	}
+
+	/** Pushes shared public state via Agents sync and refreshes per-player private overlays. */
+	private syncClients() {
+		return Effect.gen({ self: this }, function* () {
+			this.syncPublicState()
+			yield* this.syncPrivateStates()
+		})
+	}
+
+	/** Broadcasts the shared public snapshot to all connected clients. */
+	private syncPublicState() {
+		if (!this.gameState) return
+		publishFromAuthoritativeState(this, this.gameState)
+	}
+
+	/** Refreshes per-player private overlays on all open sockets. */
+	private syncPrivateStates() {
+		if (!this.gameState) return Effect.void
+		return syncPrivateStatesForConnections(
+			() => this.getConnections<SessionConnectionState>(),
+			this.gameState,
+		)
 	}
 
 	/** Closes every socket owned by `userId`. */
@@ -558,39 +556,6 @@ export class GameRoom extends Agent<Env> {
 			this.gameState = {
 				...state,
 				players: [...state.players, { userId, displayName, isHost: false, ready: false, color }],
-			}
-		})
-	}
-
-	/** Pushes a viewer-specific public state envelope to every connected socket. */
-	private broadcastState() {
-		return Effect.gen({ self: this }, function* () {
-			if (!this.gameState) return
-			for (const conn of this.getConnections<SessionConnectionState>()) {
-				const viewerUserId = conn.state?.userId
-				if (!viewerUserId) continue
-				const publicState = toPublicState(this.gameState, viewerUserId)
-				yield* connSend(conn, createEnvelope("event", "state", publicState))
-			}
-		})
-	}
-
-	/** Sends hidden VP and hand data to a single client. */
-	private sendPrivateState(connection: Connection, userId: string) {
-		if (!this.gameState) return Effect.void
-		const privateState = toPlayerPrivateState(this.gameState, userId)
-		if (!privateState) return Effect.void
-		return connSend(connection, createEnvelope("event", "private", privateState))
-	}
-
-	/** Refreshes per-player private state on all open sockets. */
-	private broadcastPrivateStates() {
-		return Effect.gen({ self: this }, function* () {
-			for (const conn of this.getConnections<SessionConnectionState>()) {
-				const userId = conn.state?.userId
-				if (userId) {
-					yield* this.sendPrivateState(conn, userId)
-				}
 			}
 		})
 	}

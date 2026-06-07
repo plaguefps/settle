@@ -1,8 +1,12 @@
 import type { GameLogEntry } from "@/shared/game/protocol/state/log"
 import { describe, expect, it } from "bun:test"
-import { redactActionLogForViewer } from "@/shared/game/core/game-log"
+import {
+	projectViewerActionLog,
+	redactPublicActionLog,
+	selectViewerActionLog,
+} from "@/shared/game/core/game-log"
 
-describe("redactActionLogForViewer", () => {
+describe("action log projection", () => {
 	const stoleEntry: GameLogEntry = {
 		kind: "stole",
 		source: "robber" as const,
@@ -11,20 +15,33 @@ describe("redactActionLogForViewer", () => {
 		resource: "lumber",
 	}
 
-	it("shows resource to thief and victim", () => {
-		expect(redactActionLogForViewer([stoleEntry], "p1")).toEqual([stoleEntry])
-		expect(redactActionLogForViewer([stoleEntry], "p2")).toEqual([stoleEntry])
-	})
-
-	it("hides resource from other players", () => {
-		expect(redactActionLogForViewer([stoleEntry], "p3")).toEqual([
+	it("redactPublicActionLog always hides robber steal resources", () => {
+		expect(redactPublicActionLog([stoleEntry])).toEqual([
 			{ kind: "stole", source: "robber", thiefId: "p1", victimId: "p2" },
 		])
 	})
 
-	it("hides resource when viewer is unknown", () => {
-		expect(redactActionLogForViewer([stoleEntry], null)).toEqual([
+	it("projectViewerActionLog shows resource to thief and victim", () => {
+		expect(projectViewerActionLog([stoleEntry], "p1")).toEqual([stoleEntry])
+		expect(projectViewerActionLog([stoleEntry], "p2")).toEqual([stoleEntry])
+	})
+
+	it("projectViewerActionLog hides resource from other players", () => {
+		expect(projectViewerActionLog([stoleEntry], "p3")).toEqual([
 			{ kind: "stole", source: "robber", thiefId: "p1", victimId: "p2" },
 		])
+	})
+
+	it("selectViewerActionLog prefers the longer log across dual channels", () => {
+		const publicLog = [
+			stoleEntry,
+			{ kind: "turn_separator" as const },
+			{ kind: "rolled" as const, userId: "p1", dice: [3, 4] as [number, number] },
+		]
+		const privateLog = [stoleEntry]
+
+		expect(selectViewerActionLog(publicLog, privateLog)).toEqual(publicLog)
+		expect(selectViewerActionLog(publicLog, publicLog)).toEqual(publicLog)
+		expect(selectViewerActionLog([], privateLog)).toEqual(privateLog)
 	})
 })

@@ -1,10 +1,11 @@
 import type { RoomBoardCanvasBindings } from "@/frontend/hooks/room-game-board-types"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import type { ReactNode } from "react"
-import { BoardCanvas } from "@/frontend/components/board/board-canvas"
-import { BoardArea } from "@/frontend/components/game-room/board-area"
-import { GameRoomLayout } from "@/frontend/components/game-room/game-room-layout"
+import { useRef } from "react"
+import { GameBoardCanvas } from "@/frontend/components/board/game-board-canvas"
+import { PanelAnchorRefsContext } from "@/frontend/components/game-room/panel-anchor-context"
 import { RightRail } from "@/frontend/components/game-room/right-rail"
+import { TableGameLayout } from "@/frontend/components/game-room/table-game-layout"
 
 type RoomGameBoardShellProps = {
 	roomName: string
@@ -17,7 +18,7 @@ type RoomGameBoardShellProps = {
 	errors?: ReactNode
 }
 
-/** Shared in-game layout: header, board canvas, footer action bar, right rail. */
+/** Shared in-game layout: tabletop board, player panels, footer action bar, event rail. */
 export function RoomGameBoardShell({
 	roomName,
 	connected,
@@ -28,18 +29,30 @@ export function RoomGameBoardShell({
 	rightRailContent,
 	errors,
 }: RoomGameBoardShellProps) {
+	const panelRefs = useRef<Map<string, HTMLDivElement | null>>(new Map())
+
 	return (
-		<GameRoomLayout
-			roomName={roomName}
-			connected={connected}
-			phase={phase}
-			errors={errors}
-			board={
-				<BoardArea footer={footer}>
-					{publicState?.board ? (
-						<BoardCanvas
+		<PanelAnchorRefsContext value={panelRefs}>
+			<TableGameLayout
+				roomName={roomName}
+				connected={connected}
+				phase={phase}
+				publicState={publicState}
+				errors={errors}
+				footer={footer}
+				rightRail={
+					publicState ? (
+						<RightRail>{rightRailContent}</RightRail>
+					) : (
+						<aside className="h-full bg-game-table-rail p-3" />
+					)
+				}
+				board={
+					publicState?.board ? (
+						<GameBoardCanvas
 							board={publicState.board}
 							gameState={publicState}
+							panelAnchorRefs={panelRefs}
 							onIntersectionClick={board.onIntersectionClick}
 							onEdgeClick={board.onEdgeClick}
 							onHexClick={board.onHexClick}
@@ -50,19 +63,12 @@ export function RoomGameBoardShell({
 							selectableHexes={board.selectableHexes}
 						/>
 					) : (
-						<div className="flex flex-1 items-center justify-center text-sm text-primary-foreground/60">
+						<div className="flex flex-1 items-center justify-center text-sm text-[oklch(0.85_0.03_75/0.7)]">
 							Loading board…
 						</div>
-					)}
-				</BoardArea>
-			}
-			rightRail={
-				publicState ? (
-					<RightRail>{rightRailContent}</RightRail>
-				) : (
-					<aside className="w-72 shrink-0 self-stretch bg-game-rail p-3" />
-				)
-			}
-		/>
+					)
+				}
+			/>
+		</PanelAnchorRefsContext>
 	)
 }

@@ -67,6 +67,8 @@ body {
 	--color-game-ocean: var(--game-ocean);
 	--color-game-panel: var(--game-panel);
 	--color-game-rail: var(--game-rail);
+	--color-game-table: var(--game-table);
+	--color-game-table-rail: var(--game-table-rail);
 	--radius-sm: calc(var(--radius) * 0.6);
 	--radius-md: calc(var(--radius) * 0.8);
 	--radius-lg: var(--radius);
@@ -88,6 +90,8 @@ body {
 	--game-ocean: oklch(0.32 0.08 250);
 	--game-panel: oklch(0.98 0.005 240);
 	--game-rail: oklch(0.38 0.06 250);
+	--game-table: oklch(0.3 0.05 55);
+	--game-table-rail: oklch(0.36 0.05 60);
 	--secondary: oklch(0.967 0.001 286.375);
 	--secondary-foreground: oklch(0.21 0.006 285.885);
 	--muted: oklch(0.97 0 0);

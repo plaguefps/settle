@@ -2,7 +2,6 @@ import type { ReactNode } from "react"
 import { useRoomViewerState } from "@/frontend/components/game-room/room-viewer-state-context"
 import { ChatPanel } from "./chat-panel"
 import { GameLog } from "./game-log"
-import { PlayerRail } from "./player-rail"
 
 type RightRailProps = {
 	/** Phase-specific panels below chat (setup / playing). */
@@ -15,15 +14,10 @@ export function RightRail({ children }: RightRailProps) {
 	if (!publicState) return null
 
 	return (
-		<aside className="flex min-h-0 w-72 shrink-0 flex-col gap-3 self-stretch overflow-hidden bg-game-rail p-3 lg:w-80">
+		<aside className="flex h-full min-h-0 flex-col gap-2 overflow-hidden bg-game-table-rail p-2 sm:gap-3 sm:p-3">
 			<GameLog />
 			<ChatPanel />
 			{children}
-			{publicState.playerStates.length > 0 && (
-				<div className="min-h-0 flex-1 overflow-y-auto">
-					<PlayerRail />
-				</div>
-			)}
 		</aside>
 	)
 }

@@ -145,7 +145,6 @@ export const PlayerPublicStateSchema = S.Struct({
 	resourceCount: S.Int,
 	devCardCount: S.Int,
 	victoryPoints: S.Int,
-	trueVictoryPoints: S.optionalKey(S.Int),
 	knightsPlayed: S.Int,
 	longestRoad: S.Int,
 })
@@ -157,11 +156,13 @@ const DevCardWireSchema = S.Struct({
 	playable: S.Boolean,
 })
 
-/** Per-viewer secrets sent only to that player's WebSocket. */
+/** Per-viewer secrets and overlays sent only to that player's WebSocket. */
 export const PlayerPrivateStateSchema = S.Struct({
 	hand: ResourceHandSchema,
 	devCards: S.Array(DevCardWireSchema),
 	productionStock: ProductionStockSchema,
+	totalVictoryPoints: S.Int,
+	actionLog: GameStateActionLogField,
 })
 export type PlayerPrivateState = typeof PlayerPrivateStateSchema.Type
 

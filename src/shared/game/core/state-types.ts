@@ -2,7 +2,7 @@ import type { InvalidSettingsError } from "@/shared/errors/lobby"
 import type { RoomSettings } from "@/shared/game/protocol/state/settings"
 import type { ResourceHand } from "@/shared/game/types"
 import { Effect } from "effect"
-import { redactActionLogForViewer } from "@/shared/game/core/game-log"
+import { projectViewerActionLog, redactPublicActionLog } from "@/shared/game/core/game-log"
 import { parseRoomSettings } from "@/shared/game/core/room-settings"
 import {
 	GamePublicStateSchema,
@@ -120,8 +120,8 @@ export function resourceCount(hand: ResourceHand): number {
 	return Object.values(hand).reduce((a, b) => a + b, 0)
 }
 
-/** Strips secrets and shapes state for WebSocket broadcast to one viewer. */
-export function toPublicState(state: GameState, viewerUserId?: string | null): GamePublicState {
+/** Strips secrets and shapes state safe for broadcast to every connected client. */
+export function toPublicState(state: GameState): GamePublicState {
 	return GamePublicStateSchema.make({
 		phase: state.phase,
 		roomId: state.roomId,
@@ -148,24 +148,18 @@ export function toPublicState(state: GameState, viewerUserId?: string | null): G
 		devCardPlayedThisTurn: state.devCardPlayedThisTurn,
 		bankStock: state.bankStock,
 		activeTradeOffers: state.activeTradeOffers,
-		playerStates: state.playerStates.map(p => {
-			const publicVp = computePublicVP(state, p.userId)
-			const totalVp = computeTotalVP(state, p.userId)
-			const showTrueVp = viewerUserId === p.userId && totalVp > publicVp
-			return {
-				userId: p.userId,
-				displayName: p.displayName,
-				color: p.color,
-				resourceCount: resourceCount(p.hand),
-				devCardCount: p.devCards.filter(c => !c.playedThisTurn).length,
-				victoryPoints: publicVp,
-				...(showTrueVp ? { trueVictoryPoints: totalVp } : {}),
-				knightsPlayed: p.knightsPlayed,
-				longestRoad: computeRoadLength(state, p.userId),
-			}
-		}),
+		playerStates: state.playerStates.map(p => ({
+			userId: p.userId,
+			displayName: p.displayName,
+			color: p.color,
+			resourceCount: resourceCount(p.hand),
+			devCardCount: p.devCards.filter(c => !c.playedThisTurn).length,
+			victoryPoints: computePublicVP(state, p.userId),
+			knightsPlayed: p.knightsPlayed,
+			longestRoad: computeRoadLength(state, p.userId),
+		})),
 		devCardsRemaining: state.devDeck.length,
-		actionLog: redactActionLogForViewer(state.actionLog, viewerUserId),
+		actionLog: redactPublicActionLog(state.actionLog),
 		disconnectedUserIds: state.disconnectedUserIds ?? [],
 		turnDeadlineMs:
 			state.phase === "playing"
@@ -178,7 +172,7 @@ export function toPublicState(state: GameState, viewerUserId?: string | null): G
 	})
 }
 
-/** Hand, dev cards, and supply visible only to `userId`. */
+/** Hand, dev cards, supply, and viewer-specific overlays visible only to `userId`. */
 export function toPlayerPrivateState(state: GameState, userId: string) {
 	const p = getPlayerState(state, userId)
 	if (!p) return null
@@ -190,6 +184,8 @@ export function toPlayerPrivateState(state: GameState, userId: string) {
 			playable: c.playable && !c.playedThisTurn,
 		})),
 		productionStock: p.productionStock,
+		totalVictoryPoints: computeTotalVP(state, userId),
+		actionLog: projectViewerActionLog(state.actionLog, userId),
 	}
 }
 

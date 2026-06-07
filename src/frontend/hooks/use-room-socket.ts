@@ -2,9 +2,12 @@ import type { GameRoom } from "@/backend/durable-objects/game-room"
 import type { UserSessionState } from "@/shared/game/protocol/agent-state"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import { useAgent } from "agents/react"
+import { Option } from "effect"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { usePlayerIdentity } from "@/frontend/hooks/use-player-identity"
-import { parseMessage, type MessageEnvelope, type GameAction } from "@/shared/game/protocol"
+import { parseMessage, type GameAction } from "@/shared/game/protocol"
+import { decodePlayerPrivateState } from "@/shared/game/protocol/decode-private-state"
+import { isPlayActionError } from "@/shared/game/protocol/play-action"
 
 /** React hook for the game room agent. */
 export function useRoomSocket(roomId: string, ready = true) {
@@ -22,25 +25,22 @@ export function useRoomSocket(roomId: string, ready = true) {
 		setLastError(null)
 	}, [roomId])
 
-	const handleMessage = useCallback((msg: MessageEnvelope) => {
-		if (msg.type === "event" && msg.name === "state") {
-			setPublicState(msg.payload as GamePublicState)
-		}
-		if (msg.type === "event" && msg.name === "private") {
-			setPrivateState(msg.payload as PlayerPrivateState)
-		}
-	}, [])
-
-	const agent = useAgent<GameRoom, unknown>({
+	const agent = useAgent<GameRoom, GamePublicState | null>({
 		agent: "GameRoom",
 		name: roomId || "pending",
 		query: { token: reconnectTokenRef.current },
 		startClosed: !isActive,
 		onOpen: () => setConnected(true),
 		onClose: () => setConnected(false),
+		onStateUpdate: state => {
+			if (state) setPublicState(state)
+		},
 		onMessage: event => {
 			const msg = parseMessage(event.data as string)
-			if (msg) handleMessage(msg)
+			if (msg?.type === "event" && msg.name === "private") {
+				const decoded = decodePlayerPrivateState(msg.payload)
+				if (Option.isSome(decoded)) setPrivateState(decoded.value)
+			}
 		},
 	})
 
@@ -58,12 +58,25 @@ export function useRoomSocket(roomId: string, ready = true) {
 
 	const sendAction = useCallback(
 		async (action: GameAction) => {
-			if (!isActive || agent.readyState !== WebSocket.OPEN) return
+			if (!isActive) return
+			if (agent.readyState !== WebSocket.OPEN) {
+				setLastError({ message: "Not connected to room" })
+				return
+			}
+
 			setLastError(null)
-			const result = await agent.stub.playAction(action)
-			if (result) setLastError(result)
+			try {
+				const result = await agent.stub.playAction(action)
+				if (result && isPlayActionError(result)) {
+					setLastError(result)
+				}
+			} catch (error) {
+				setLastError({
+					message: error instanceof Error ? error.message : "Action failed",
+				})
+			}
 		},
-		[agent, isActive],
+		[isActive, agent],
 	)
 
 	return {

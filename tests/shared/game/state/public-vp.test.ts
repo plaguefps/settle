@@ -3,11 +3,12 @@ import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import {
 	createInitialGameStateForTest,
 	initPlayerStates,
+	toPlayerPrivateState,
 	toPublicState,
 } from "@/shared/game/core/state-types"
 
 describe("toPublicState victory points", () => {
-	it("hides VP dev cards from other players", () => {
+	it("hides VP dev cards from other players in public state", () => {
 		const base = createInitialGameStateForTest("room1", "Test", "p1", "P1", defaultRoomSettings())
 		const state = {
 			...base,
@@ -31,16 +32,15 @@ describe("toPublicState victory points", () => {
 			],
 		}
 
-		const ownerView = toPublicState(state, "p1").playerStates.find(p => p.userId === "p1")
-		const otherView = toPublicState(state, "p2").playerStates.find(p => p.userId === "p1")
+		const ownerPublic = toPublicState(state).playerStates.find(p => p.userId === "p1")
+		const ownerPrivate = toPlayerPrivateState(state, "p1")
 
-		expect(ownerView?.victoryPoints).toBe(4)
-		expect(ownerView?.trueVictoryPoints).toBe(5)
-		expect(otherView?.victoryPoints).toBe(4)
-		expect(otherView?.trueVictoryPoints).toBeUndefined()
+		expect(ownerPublic?.victoryPoints).toBe(4)
+		expect(ownerPrivate?.totalVictoryPoints).toBe(5)
+		expect(ownerPublic).not.toHaveProperty("trueVictoryPoints")
 	})
 
-	it("omits trueVictoryPoints when public and total match", () => {
+	it("private totalVictoryPoints matches public when no hidden VP", () => {
 		const base = createInitialGameStateForTest("room1", "Test", "p1", "P1", defaultRoomSettings())
 		const state = {
 			...base,
@@ -56,8 +56,10 @@ describe("toPublicState victory points", () => {
 			],
 		}
 
-		const view = toPublicState(state, "p1").playerStates.find(p => p.userId === "p1")
-		expect(view?.victoryPoints).toBe(2)
-		expect(view?.trueVictoryPoints).toBeUndefined()
+		const publicPlayer = toPublicState(state).playerStates.find(p => p.userId === "p1")
+		const privatePlayer = toPlayerPrivateState(state, "p1")
+
+		expect(publicPlayer?.victoryPoints).toBe(2)
+		expect(privatePlayer?.totalVictoryPoints).toBe(2)
 	})
 })

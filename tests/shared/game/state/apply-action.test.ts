@@ -11,13 +11,14 @@ import {
 import { productionForHex } from "@/shared/game/building/validators"
 import { applyAction } from "@/shared/game/core/apply-action"
 import { decodeKnownGameState } from "@/shared/game/core/decode-state"
-import { redactActionLogForViewer } from "@/shared/game/core/game-log"
+import { projectViewerActionLog } from "@/shared/game/core/game-log"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import {
 	createInitialGameStateForTest,
 	getCurrentPlayer,
 	getPlayerState,
 	initPlayerStates,
+	toPlayerPrivateState,
 	toPublicState,
 } from "@/shared/game/core/state-types"
 import { applyDiceProduction } from "@/shared/game/rules/bank-production"
@@ -777,16 +778,26 @@ describe("robber on 7", () => {
 		expect(stole.victimId).toBe(victim)
 		expect(stole.resource).toBeDefined()
 
-		const thiefView = toPublicState(result.value, thief).actionLog.find(e => e.kind === "stole")
-		const victimView = toPublicState(result.value, victim).actionLog.find(e => e.kind === "stole")
-		expect(thiefView?.kind).toBe("stole")
-		expect(victimView?.kind).toBe("stole")
-		if (thiefView?.kind !== "stole") throw new Error("expected thief stole view")
-		expect(thiefView.resource).toBe(stole.resource)
-		if (victimView?.kind !== "stole") throw new Error("expected victim stole view")
-		expect(victimView.resource).toBe(stole.resource)
+		const stoleIndex = result.value.actionLog.findIndex(e => e.kind === "stole")
+		const thiefPrivateState = toPlayerPrivateState(result.value, thief)
+		const victimPrivateState = toPlayerPrivateState(result.value, victim)
+		expect(thiefPrivateState).not.toBeNull()
+		expect(victimPrivateState).not.toBeNull()
+		const thiefPrivate = thiefPrivateState!.actionLog[stoleIndex]
+		const victimPrivate = victimPrivateState!.actionLog[stoleIndex]
+		expect(thiefPrivate?.kind).toBe("stole")
+		expect(victimPrivate?.kind).toBe("stole")
+		if (thiefPrivate?.kind !== "stole") throw new Error("expected thief stole view")
+		expect(thiefPrivate.resource).toBe(stole.resource)
+		if (victimPrivate?.kind !== "stole") throw new Error("expected victim stole view")
+		expect(victimPrivate.resource).toBe(stole.resource)
 
-		const redacted = redactActionLogForViewer(result.value.actionLog, "spectator")
+		const publicStole = toPublicState(result.value).actionLog.find(e => e.kind === "stole")
+		expect(publicStole?.kind).toBe("stole")
+		if (publicStole?.kind !== "stole") throw new Error("expected public stole view")
+		expect(publicStole.resource).toBeUndefined()
+
+		const redacted = projectViewerActionLog(result.value.actionLog, "spectator")
 		const hidden = redacted.find(e => e.kind === "stole")
 		expect(hidden?.kind).toBe("stole")
 		if (hidden?.kind !== "stole") throw new Error("expected redacted stole view")
@@ -871,8 +882,7 @@ describe("game log", () => {
 			kind: "bought_dev_card",
 			userId: current,
 		})
-		const otherId = state.playerStates.find(p => p.userId !== current)!.userId
-		expect(toPublicState(result.value, otherId).actionLog).toContainEqual({
+		expect(toPublicState(result.value).actionLog).toContainEqual({
 			kind: "bought_dev_card",
 			userId: current,
 		})

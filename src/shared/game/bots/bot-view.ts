@@ -14,7 +14,7 @@ export function buildBotView(state: GameState, botId: string): BotView | null {
 	const priv = toPlayerPrivateState(state, botId)
 	if (!priv) return null
 	return {
-		public: toPublicState(state, botId),
+		public: toPublicState(state),
 		private: priv,
 		selfId: botId,
 	}
@@ -37,10 +37,9 @@ export function assertBotViewIntegrity(view: BotView, state: GameState, botId: s
 			throw new Error("devCardCount mismatch (possible type leak)")
 		}
 	}
-	const opponentWithTrueVp = view.public.playerStates.find(
-		p => p.userId !== botId && p.trueVictoryPoints != null,
-	)
-	if (opponentWithTrueVp) {
-		throw new Error("Opponent trueVictoryPoints leaked")
+	for (const pub of view.public.playerStates) {
+		if ("trueVictoryPoints" in pub) {
+			throw new Error("trueVictoryPoints leaked into broadcast-safe public state")
+		}
 	}
 }

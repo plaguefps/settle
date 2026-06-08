@@ -26,7 +26,7 @@ function AnchoredPlayerCard({ userId, ...props }: AnchoredPlayerCardProps) {
 
 	return (
 		<div ref={ref}>
-			<PlayerCard {...props} variant="overlay" />
+			<PlayerCard {...props} variant="overlay" anchorUserId={userId} />
 		</div>
 	)
 }

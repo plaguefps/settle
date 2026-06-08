@@ -18,6 +18,7 @@ type AnchorRegistryContextValue = {
 	unregisterAnchor: (id: AnchorId) => void
 	getAnchor: (id: AnchorId) => HTMLElement | null
 	playerAnchorId: (userId: string) => AnchorId
+	playerResourceCountAnchorId: (userId: string) => AnchorId
 	resourceSlotAnchorId: (userId: string, resource: string) => AnchorId
 	bankAnchorId: () => AnchorId
 }
@@ -46,6 +47,7 @@ export function AnchorRegistryProvider({ children }: { children: ReactNode }) {
 			unregisterAnchor,
 			getAnchor,
 			playerAnchorId: userId => `player:${userId}`,
+			playerResourceCountAnchorId: userId => `player:${userId}:resource-count`,
 			resourceSlotAnchorId: (userId, resource) => `player:${userId}:resource:${resource}`,
 			bankAnchorId: () => "bank",
 		}),

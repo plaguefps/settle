@@ -14,7 +14,7 @@ import {
 import { hexIdToBitmap } from "@/frontend/game-animation/board-projection"
 import { RESOURCE_IMAGE_URL } from "@/shared/lib/game-image-assets"
 
-const RESOURCE_TEX_SIZE = 32
+const RESOURCE_TEX_SIZE = 52
 
 function hexPolygonPoints(cx: number, cy: number, hexSize: number): number[] {
 	const points: number[] = []

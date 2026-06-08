@@ -16,16 +16,33 @@ export type FlyingResource = {
 	toX: number
 	toY: number
 	startedAt: number
+	startDelayMs?: number
 	durationMs: number
 	onComplete?: () => void
 }
 
 export const ROLL_HIGHLIGHT_MS = 500
-export const RESOURCE_FLY_MS = 650
+export const RESOURCE_FLY_MS = 1000
 export const STAGGER_MS = 120
+/** Stagger between resources in a single production batch (e.g. city → 2 ore). */
+export const PRODUCTION_STAGGER_MS = 200
 
 export function flyProgress(now: number, fly: FlyingResource): number {
-	return Math.min(1, (now - fly.startedAt) / fly.durationMs)
+	const elapsed = now - fly.startedAt - (fly.startDelayMs ?? 0)
+	if (elapsed <= 0) return 0
+	return Math.min(1, elapsed / fly.durationMs)
+}
+
+export function flyTotalDurationMs(fly: FlyingResource): number {
+	return (fly.startDelayMs ?? 0) + fly.durationMs
+}
+
+/** Small ring offset so multiple sprites spawned on one hex do not fully overlap. */
+export function productionSpawnOffset(index: number, total: number): { x: number; y: number } {
+	if (total <= 1) return { x: 0, y: 0 }
+	const angle = (index / total) * Math.PI * 2 - Math.PI / 2
+	const radius = 14
+	return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius }
 }
 
 export function flyPosition(fly: FlyingResource, t: number): { x: number; y: number } {

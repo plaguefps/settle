@@ -1,10 +1,14 @@
 import type { BoardViewState } from "@/frontend/components/board/board-view-state"
 import type { ReadonlyBoardSnapshot } from "@/shared/game/protocol/state/board"
 import type { GameLogEntry } from "@/shared/game/protocol/state/log"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { BOARD_CONTENT_BOUNDS } from "@/frontend/components/board/board-bounds"
 import { useAnchorRegistry } from "@/frontend/game-animation/anchor-registry"
 import { AnimationQueue } from "@/frontend/game-animation/animation-queue"
 import {
+	flyTotalDurationMs,
+	PRODUCTION_STAGGER_MS,
+	productionSpawnOffset,
 	RESOURCE_FLY_MS,
 	ROLL_HIGHLIGHT_MS,
 	STAGGER_MS,
@@ -74,58 +78,100 @@ export function useAnimationDirector({
 		})
 	}, [privateHand])
 
+	const tryResolveAnchorBitmap = useCallback(
+		(anchorId: string): { x: number; y: number } | null => {
+			const viewport = boardViewportRef.current
+			if (!viewport) return null
+			const el = anchorRegistry.getAnchor(anchorId)
+			if (!el) return null
+			return anchorElementToBitmap(
+				el,
+				viewport,
+				viewportSizeRef.current.width,
+				viewportSizeRef.current.height,
+				boardViewRef.current,
+			)
+		},
+		[anchorRegistry],
+	)
+
 	const resolveAnchorBitmap = useCallback(
 		(anchorId: string, fallbackHexId?: number) => {
+			const resolved = tryResolveAnchorBitmap(anchorId)
+			if (resolved) return resolved
 			const viewport = boardViewportRef.current
 			if (!viewport) {
 				if (fallbackHexId !== undefined) return hexIdToBitmap(fallbackHexId)
 				return { x: 0, y: 0 }
 			}
-			const el = anchorRegistry.getAnchor(anchorId)
-			if (el) {
-				return anchorElementToBitmap(
-					el,
-					viewport,
-					viewportSizeRef.current.width,
-					viewportSizeRef.current.height,
-					boardViewRef.current,
-				)
-			}
 			if (fallbackHexId !== undefined) return hexIdToBitmap(fallbackHexId)
-			return { x: viewportSizeRef.current.width / 2, y: viewportSizeRef.current.height / 2 }
+			return { x: BOARD_CONTENT_BOUNDS.centerX, y: BOARD_CONTENT_BOUNDS.centerY }
 		},
-		[anchorRegistry],
+		[tryResolveAnchorBitmap],
 	)
 
-	const spawnFly = useCallback(
-		(
-			resource: Resource,
-			from: { x: number; y: number },
-			to: { x: number; y: number },
-			onComplete?: () => void,
-		): Promise<void> => {
-			const id = `fly-${flyIdRef.current++}`
-			const fly: FlyingResource = {
-				id,
-				resource,
-				fromX: from.x,
-				fromY: from.y,
-				toX: to.x,
-				toY: to.y,
-				startedAt: performance.now(),
-				durationMs: RESOURCE_FLY_MS,
-				onComplete,
+	const resolveProductionFlyTarget = useCallback(
+		(userId: string, resource: Resource) => {
+			const playerId = anchorRegistry.playerAnchorId(userId)
+			const resourceCountId = anchorRegistry.playerResourceCountAnchorId(userId)
+			if (viewerUserId === userId) {
+				return (
+					tryResolveAnchorBitmap(anchorRegistry.resourceSlotAnchorId(userId, resource)) ??
+					tryResolveAnchorBitmap(resourceCountId) ??
+					tryResolveAnchorBitmap(playerId)
+				)
 			}
-			setFlyingResources(prev => [...prev, fly])
-			return new Promise(resolve => {
-				setTimeout(() => {
-					setFlyingResources(prev => prev.filter(f => f.id !== id))
-					onComplete?.()
-					resolve()
-				}, RESOURCE_FLY_MS)
-			})
+			return tryResolveAnchorBitmap(resourceCountId) ?? tryResolveAnchorBitmap(playerId)
 		},
-		[],
+		[anchorRegistry, tryResolveAnchorBitmap, viewerUserId],
+	)
+
+	type FlySpec = {
+		resource: Resource
+		from: { x: number; y: number }
+		to: { x: number; y: number }
+		startDelayMs?: number
+		onComplete?: () => void
+	}
+
+	const spawnFlyBatch = useCallback((specs: FlySpec[]): Promise<void> => {
+		if (specs.length === 0) return Promise.resolve()
+		const startedAt = performance.now()
+		const batch: FlyingResource[] = specs.map(spec => {
+			const id = `fly-${flyIdRef.current++}`
+			return {
+				id,
+				resource: spec.resource,
+				fromX: spec.from.x,
+				fromY: spec.from.y,
+				toX: spec.to.x,
+				toY: spec.to.y,
+				startedAt,
+				startDelayMs: spec.startDelayMs,
+				durationMs: RESOURCE_FLY_MS,
+				onComplete: spec.onComplete,
+			}
+		})
+		const idSet = new Set(batch.map(f => f.id))
+		const totalMs = Math.max(...batch.map(flyTotalDurationMs))
+		setFlyingResources(prev => [...prev, ...batch])
+		return new Promise(resolve => {
+			for (const fly of batch) {
+				if (!fly.onComplete) continue
+				setTimeout(fly.onComplete, flyTotalDurationMs(fly))
+			}
+			setTimeout(() => {
+				setFlyingResources(prev => prev.filter(f => !idSet.has(f.id)))
+				resolve()
+			}, totalMs)
+		})
+	}, [])
+
+	const spawnFly = useCallback(
+		(resource: Resource, from: FlySpec["from"], to: FlySpec["to"]): Promise<void> => {
+			return spawnFlyBatch([{ resource, from, to }])
+		},
+		[spawnFlyBatch],
 	)
 
 	const highlightHexes = useCallback((hexIds: number[]) => {
@@ -147,40 +193,63 @@ export function useAnimationDirector({
 		)
 	}, [])
 
-	const flyResourceGrants = useCallback(
-		(hexId: number, grants: { userId: string; resource: Resource; amount: number }[]) => {
-			const from = hexIdToBitmap(hexId)
-			for (const grant of grants) {
-				for (let i = 0; i < grant.amount; i++) {
-					const resource = grant.resource
-					const userId = grant.userId
-					const slotId = anchorRegistry.resourceSlotAnchorId(userId, resource)
-					const playerId = anchorRegistry.playerAnchorId(userId)
-					const to = resolveAnchorBitmap(slotId, undefined) ?? resolveAnchorBitmap(playerId)
+	const flyProductionBatch = useCallback(
+		(
+			entries: ReadonlyArray<{
+				hexId: number
+				grants: readonly { userId: string; resource: Resource; amount: number }[]
+			}>,
+		) => {
+			const viewerDefer: Partial<ResourceHand> = {}
 
-					if (viewerUserId === userId) {
-						setDisplayHand(prev => {
-							if (!prev) return prev
-							return deferIncoming(prev, { [resource]: 1 })
-						})
+			for (const { grants } of entries) {
+				for (const grant of grants) {
+					if (viewerUserId === grant.userId) {
+						viewerDefer[grant.resource] = (viewerDefer[grant.resource] ?? 0) + grant.amount
 					}
-
-					const stagger = i * STAGGER_MS
-					queueRef.current.enqueue(async () => {
-						if (stagger > 0) await delay(stagger)
-						await spawnFly(resource, from, to, () => {
-							if (viewerUserId === userId) {
-								setDisplayHand(prev => {
-									if (!prev) return prev
-									return commitIncoming(prev, resource, 1)
-								})
-							}
-						})
-					})
 				}
 			}
+
+			if (Object.values(viewerDefer).some(c => (c ?? 0) > 0)) {
+				setDisplayHand(prev => (prev ? deferIncoming(prev, viewerDefer) : prev))
+			}
+
+			queueRef.current.enqueue(async () => {
+				const specs: FlySpec[] = []
+				let staggerIndex = 0
+
+				for (const { hexId, grants } of entries) {
+					const baseFrom = hexIdToBitmap(hexId)
+					for (const grant of grants) {
+						const to =
+							resolveProductionFlyTarget(grant.userId, grant.resource) ??
+							resolveAnchorBitmap(anchorRegistry.playerAnchorId(grant.userId))
+						for (let i = 0; i < grant.amount; i++) {
+							const offset = productionSpawnOffset(i, grant.amount)
+							specs.push({
+								resource: grant.resource,
+								from: { x: baseFrom.x + offset.x, y: baseFrom.y + offset.y },
+								to,
+								startDelayMs: staggerIndex * PRODUCTION_STAGGER_MS,
+								onComplete:
+									viewerUserId === grant.userId
+										? () => {
+												setDisplayHand(prev =>
+													prev ? commitIncoming(prev, grant.resource, 1) : prev,
+												)
+											}
+										: undefined,
+							})
+							staggerIndex++
+						}
+					}
+				}
+
+				if (specs.length === 0) return
+				await spawnFlyBatch(specs)
+			})
 		},
-		[spawnFly, anchorRegistry, resolveAnchorBitmap, viewerUserId],
+		[spawnFlyBatch, resolveProductionFlyTarget, resolveAnchorBitmap, anchorRegistry, viewerUserId],
 	)
 
 	const flyBetweenPlayers = useCallback(
@@ -213,11 +282,6 @@ export function useAnimationDirector({
 				return
 			}
 
-			if (entry.kind === "hex_produced") {
-				flyResourceGrants(entry.hexId, [...entry.grants])
-				return
-			}
-
 			if (entry.kind === "accepted_trade") {
 				flyBetweenPlayers(entry.fromUserId, entry.toUserId, entry.gave)
 				flyBetweenPlayers(entry.toUserId, entry.fromUserId, entry.took)
@@ -237,18 +301,10 @@ export function useAnimationDirector({
 				return
 			}
 		},
-		[
-			board,
-			highlightHexes,
-			flyResourceGrants,
-			flyBetweenPlayers,
-			resolveAnchorBitmap,
-			anchorRegistry,
-			spawnFly,
-		],
+		[board, highlightHexes, flyBetweenPlayers, resolveAnchorBitmap, anchorRegistry, spawnFly],
 	)
 
-	useEffect(() => {
+	useLayoutEffect(() => {
 		if (actionLog.length < lastIndexRef.current) {
 			lastIndexRef.current = 0
 			queueRef.current.clear()
@@ -260,7 +316,17 @@ export function useAnimationDirector({
 		const skipAnimations = newEntries.length >= CATCH_UP_THRESHOLD
 
 		if (!skipAnimations) {
-			for (const entry of newEntries) {
+			for (let i = 0; i < newEntries.length; i++) {
+				const entry = newEntries[i]!
+				if (entry.kind === "hex_produced") {
+					const batch = [entry]
+					while (i + 1 < newEntries.length && newEntries[i + 1]?.kind === "hex_produced") {
+						i++
+						batch.push(newEntries[i] as (typeof batch)[number])
+					}
+					flyProductionBatch(batch)
+					continue
+				}
 				processEntry(entry)
 			}
 		} else {
@@ -270,7 +336,7 @@ export function useAnimationDirector({
 		}
 
 		lastIndexRef.current = actionLog.length
-	}, [actionLog, processEntry])
+	}, [actionLog, processEntry, flyProductionBatch])
 
 	return {
 		hexHighlights,

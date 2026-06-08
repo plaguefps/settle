@@ -32,7 +32,7 @@ export function useRoomSetupBoard({ publicState, userId, sendAction }: UseRoomSe
 	}, [publicState, isMySetupTurn, setupPendingIntersection, userId])
 
 	const setupRoadEdges =
-		setupPendingIntersection !== null
+		isMySetupTurn && setupPendingIntersection !== null
 			? (INTERSECTION_EDGES[setupPendingIntersection] ?? []).filter(
 					edgeId => !publicState?.roads.some(r => r.edgeId === edgeId),
 				)

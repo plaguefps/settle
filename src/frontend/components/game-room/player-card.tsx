@@ -1,6 +1,8 @@
+import { useRef } from "react"
 import { DevCardIcon, LargestArmyIcon, LongestRoadIcon } from "@/frontend/components/game/icons"
 import { Badge } from "@/frontend/components/ui/badge"
 import { Card, CardContent } from "@/frontend/components/ui/card"
+import { useAnimationAnchor, useAnchorRegistry } from "@/frontend/game-animation/anchor-registry"
 import { LARGEST_ARMY_MIN, LONGEST_ROAD_MIN } from "@/shared/game/types"
 import { cn } from "@/shared/lib/utils"
 
@@ -24,6 +26,28 @@ type PlayerCardProps = {
 	disconnected?: boolean
 	compact?: boolean
 	variant?: "default" | "overlay"
+	/** When set on overlay chips, registers a fly-animation anchor on the card count. */
+	anchorUserId?: string
+}
+
+function AnchoredResourceCountLabel({
+	userId,
+	resourceCount,
+	mutedText,
+}: {
+	userId: string
+	resourceCount: number
+	mutedText: string
+}) {
+	const ref = useRef<HTMLSpanElement>(null)
+	const { playerResourceCountAnchorId } = useAnchorRegistry()
+	useAnimationAnchor(playerResourceCountAnchorId(userId), ref)
+
+	return (
+		<span ref={ref} title="Resource cards" className={mutedText}>
+			{resourceCount} cards
+		</span>
+	)
 }
 
 /** UI for player card. */
@@ -42,6 +66,7 @@ export function PlayerCard({
 	disconnected = false,
 	compact = false,
 	variant = "default",
+	anchorUserId,
 }: PlayerCardProps) {
 	const initial = displayName.charAt(0).toUpperCase()
 	const vpLabel = formatVictoryPoints(victoryPoints, trueVictoryPoints)
@@ -88,7 +113,15 @@ export function PlayerCard({
 					)}
 				</div>
 				<div className={cn("mt-0.5 flex items-center gap-2 text-[10px]", mutedText)}>
-					<span title="Resource cards">{resourceCount} cards</span>
+					{anchorUserId ? (
+						<AnchoredResourceCountLabel
+							userId={anchorUserId}
+							resourceCount={resourceCount}
+							mutedText={mutedText}
+						/>
+					) : (
+						<span title="Resource cards">{resourceCount} cards</span>
+					)}
 					{devCardCount > 0 && (
 						<span className="flex items-center gap-0.5" title="Development cards">
 							<DevCardIcon size={12} />

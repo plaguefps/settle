@@ -1,7 +1,7 @@
 import type { DevCardFlow } from "@/frontend/hooks/use-dev-card-flow"
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { BuildActionButtons } from "@/frontend/components/game-room/build-action-buttons"
 import { DevCardResourceArea } from "@/frontend/components/game-room/dev-card-resource-area"
 import { DiceDisplay } from "@/frontend/components/game-room/dice-display"
@@ -19,6 +19,10 @@ import {
 import { TurnTimerDisplay } from "@/frontend/components/game-room/turn-timer-display"
 import { ResourceDock } from "@/frontend/components/game-shell/resource-dock"
 import { canPlayDevCard } from "@/frontend/hooks/use-dev-card-flow"
+import {
+	listBuildableRoadEdges,
+	listBuildableSettlementIntersections,
+} from "@/shared/game/building/validators"
 import { resourceCount } from "@/shared/game/core/state-types"
 import {
 	canCompleteTurnFromPublic,
@@ -147,6 +151,20 @@ export function PlayingActionBar({
 	const hasSettlementToUpgrade = publicState.buildings.some(
 		b => b.playerId === userId && b.kind === "settlement",
 	)
+
+	const placementState = useMemo(
+		() => ({ roads: publicState.roads, buildings: publicState.buildings }),
+		[publicState.roads, publicState.buildings],
+	)
+	const hasValidRoadPlacement = useMemo(
+		() => listBuildableRoadEdges(placementState, userId).length > 0,
+		[placementState, userId],
+	)
+	const hasValidSettlementPlacement = useMemo(
+		() => listBuildableSettlementIntersections(placementState, userId, false).length > 0,
+		[placementState, userId],
+	)
+
 	const canBuyDevCard =
 		hasResources(hand, BUILD_COSTS.devCard) &&
 		devCardsInBank > 0 &&
@@ -345,8 +363,10 @@ export function PlayingActionBar({
 									buildMode={buildMode}
 									onBuildModeChange={onBuildModeChange}
 									stock={stock}
-									showRoad={canAffordRoad && hasRoadPieces}
-									showSettlement={canAffordSettlement && hasSettlementPieces}
+									showRoad={canAffordRoad && hasRoadPieces && hasValidRoadPlacement}
+									showSettlement={
+										canAffordSettlement && hasSettlementPieces && hasValidSettlementPlacement
+									}
 									showCity={canAffordCity && hasSettlementToUpgrade && hasCityPieces}
 									showDevCard={hasResources(hand, BUILD_COSTS.devCard) && devCardsInBank > 0}
 									canBuildRoad={canBuildRoad}

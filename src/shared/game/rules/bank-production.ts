@@ -85,6 +85,19 @@ function mergeGrant(
 	target.set(playerId, existing)
 }
 
+/** Per-hex production grant (animation telemetry). */
+export type HexProductionGrant = {
+	userId: string
+	resource: Resource
+	amount: number
+}
+
+/** Per-hex production event (animation telemetry). */
+export type HexProductionEvent = {
+	hexId: number
+	grants: HexProductionGrant[]
+}
+
 /** Apply dice production. */
 export function applyDiceProduction(
 	state: GameState,
@@ -94,10 +107,12 @@ export function applyDiceProduction(
 	grants: Map<string, Partial<ResourceHand>>
 	hadShortfall: boolean
 	robberBlockedHexIds: number[]
+	hexProductions: HexProductionEvent[]
 } {
 	const grants = new Map<string, Partial<ResourceHand>>()
+	const hexProductions: HexProductionEvent[] = []
 	if (!state.board) {
-		return { state, grants, hadShortfall: false, robberBlockedHexIds: [] }
+		return { state, grants, hadShortfall: false, robberBlockedHexIds: [], hexProductions }
 	}
 
 	let bankStock = { ...state.bankStock }
@@ -128,14 +143,23 @@ export function applyDiceProduction(
 
 		if (distributed > 0) {
 			bankStock = debitBank(bankStock, { [resource]: distributed })
+			const hexGrantList: HexProductionGrant[] = []
 			for (const [playerId, count] of hexGrants) {
 				mergeGrant(grants, playerId, resource, count)
+				hexGrantList.push({ userId: playerId, resource, amount: count })
 			}
+			hexProductions.push({ hexId, grants: hexGrantList })
 		}
 	}
 
 	if (grants.size === 0) {
-		return { state: { ...state, bankStock }, grants, hadShortfall, robberBlockedHexIds }
+		return {
+			state: { ...state, bankStock },
+			grants,
+			hadShortfall,
+			robberBlockedHexIds,
+			hexProductions,
+		}
 	}
 
 	const playerStates = state.playerStates.map(p => {
@@ -149,6 +173,7 @@ export function applyDiceProduction(
 		grants,
 		hadShortfall,
 		robberBlockedHexIds,
+		hexProductions,
 	}
 }
 

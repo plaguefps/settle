@@ -67,6 +67,7 @@ body {
 	--color-game-ocean: var(--game-ocean);
 	--color-game-panel: var(--game-panel);
 	--color-game-rail: var(--game-rail);
+	--color-game-panel-foreground: var(--foreground);
 	--radius-sm: calc(var(--radius) * 0.6);
 	--radius-md: calc(var(--radius) * 0.8);
 	--radius-lg: var(--radius);

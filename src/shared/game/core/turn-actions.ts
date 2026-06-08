@@ -65,10 +65,14 @@ export function handleRollDice(state: GameState, playerId: string) {
 			grants,
 			hadShortfall,
 			robberBlockedHexIds,
+			hexProductions,
 		} = applyDiceProduction(next, total)
 		next = afterProd
 		for (const hexId of robberBlockedHexIds) {
 			next = appendLog(next, { kind: "robber_blocked_production", hexId })
+		}
+		for (const { hexId, grants: hexGrants } of hexProductions) {
+			next = appendLog(next, { kind: "hex_produced", hexId, grants: hexGrants })
 		}
 		if (hadShortfall) {
 			next = appendLog(next, { kind: "insufficient_stock" })

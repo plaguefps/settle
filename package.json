@@ -25,6 +25,7 @@
 	"dependencies": {
 		"@base-ui/react": "^1.5.0",
 		"@fontsource-variable/geist": "5.2.9",
+		"@pixi/react": "^8",
 		"@tanstack/react-query": "5.100.11",
 		"@tanstack/react-router": "1.170.4",
 		"@tanstack/react-start": "1.168.6",
@@ -36,6 +37,8 @@
 		"drizzle-orm": "0.45.2",
 		"effect": "4.0.0-beta.78",
 		"lucide-react": "1.16.0",
+		"motion": "12.40.0",
+		"pixi.js": "^8.2.6",
 		"react": "19.2.6",
 		"react-dom": "19.2.6",
 		"shadcn": "4.7.0",

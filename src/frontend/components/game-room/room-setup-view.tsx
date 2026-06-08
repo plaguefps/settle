@@ -7,8 +7,6 @@ import { TurnPrompt } from "@/frontend/components/game-room/turn-prompt"
 import { useRoomSetupBoard } from "@/frontend/hooks/use-room-setup-board"
 
 type RoomSetupViewProps = {
-	roomName: string
-	connected: boolean
 	userId: string
 	publicState: GamePublicState | null
 	sendAction: (action: GameAction) => void
@@ -16,46 +14,34 @@ type RoomSetupViewProps = {
 }
 
 /** Initial placement phase: board picks and setup rail. */
-export function RoomSetupView({
-	roomName,
-	connected,
-	userId,
-	publicState,
-	sendAction,
-	errors,
-}: RoomSetupViewProps) {
+export function RoomSetupView({ userId, publicState, sendAction, errors }: RoomSetupViewProps) {
 	const { board, setup } = useRoomSetupBoard({ publicState, userId, sendAction })
 	const { isMySetupTurn, setupPendingIntersection, setupCurrentPlayerName } = setup
 
-	const actionBar = (
-		<div className="flex shrink-0 items-stretch gap-3 border-t border-white/10 px-4 py-3">
-			<div className="flex flex-1 items-center justify-center rounded-lg border border-white/20 bg-card shadow-sm">
-				<TurnPrompt
-					phase="setup"
-					isMyTurn={isMySetupTurn}
-					buildMode={null}
-					pendingDiscard={false}
-					canMoveRobber={false}
-					hasRolled={false}
-					setupPendingRoad={setupPendingIntersection !== null}
-					setupIsMyTurn={isMySetupTurn}
-					userId={userId}
-					currentPlayerName={setupCurrentPlayerName}
-				/>
-			</div>
+	const bottomDock = (
+		<div className="mx-auto flex w-full max-w-3xl items-center justify-center px-1 py-1">
+			<TurnPrompt
+				phase="setup"
+				isMyTurn={isMySetupTurn}
+				buildMode={null}
+				pendingDiscard={false}
+				canMoveRobber={false}
+				hasRolled={false}
+				setupPendingRoad={setupPendingIntersection !== null}
+				setupIsMyTurn={isMySetupTurn}
+				userId={userId}
+				currentPlayerName={setupCurrentPlayerName}
+			/>
 		</div>
 	)
 
 	return (
 		<RoomGameBoardShell
-			roomName={roomName}
-			connected={connected}
-			phase="setup"
 			publicState={publicState}
 			board={board}
-			footer={actionBar}
+			bottomDock={bottomDock}
 			errors={errors}
-			rightRailContent={
+			sidePanel={
 				<SetupPanel
 					isMyTurn={isMySetupTurn}
 					setupRound={publicState?.setupRound ?? null}

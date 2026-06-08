@@ -9,7 +9,11 @@ import {
 export const BOARD_ZOOM_MIN = 0.5
 /** Board zoom max. */
 export const BOARD_ZOOM_MAX = 2.25
-const FIT_MARGIN = 0.9
+const FIT_MARGIN = 0.98
+/** Safe zone below floating player chips (full-screen board). */
+const TOP_UI_MARGIN = 96
+/** Safe zone above the floating bottom dock (resources, build actions, trade). */
+const BOTTOM_MARGIN = 200
 
 /** Board view state. */
 export type BoardViewState = {
@@ -31,12 +35,25 @@ export function clampZoom(zoom: number): number {
 	return Math.min(BOARD_ZOOM_MAX, Math.max(BOARD_ZOOM_MIN, zoom))
 }
 
-/** Create initial board view. */
+function clampFitZoom(zoom: number): number {
+	return Math.min(BOARD_ZOOM_MAX, zoom)
+}
+
+/** Create initial board view fitted inside floating UI safe zones. */
 export function createInitialBoardView(
 	viewportWidth: number,
 	viewportHeight: number,
 ): BoardViewState {
-	return { panX: 0, panY: 0, zoom: fitBoardZoom(viewportWidth, viewportHeight) }
+	const safeHeight = Math.max(1, viewportHeight - TOP_UI_MARGIN - BOTTOM_MARGIN)
+	const heightZoom = clampFitZoom((safeHeight / BOARD_CANVAS_HEIGHT) * FIT_MARGIN)
+	const widthZoom = clampFitZoom((viewportWidth / BOARD_CANVAS_WIDTH) * FIT_MARGIN)
+	const zoom = Math.min(heightZoom, widthZoom)
+
+	const cy = viewportHeight / 2
+	const safeMidY = (TOP_UI_MARGIN + viewportHeight - BOTTOM_MARGIN) / 2
+	const panY = safeMidY - cy
+
+	return { panX: 0, panY, zoom }
 }
 
 /** Apply viewport pan/zoom; board bitmap center is the transform anchor. */

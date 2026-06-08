@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test"
-import { BOARD_CONTENT_BOUNDS, getBoardDrawOffset } from "@/frontend/components/board/board-bounds"
+import {
+	BOARD_CANVAS_HEIGHT,
+	BOARD_CONTENT_BOUNDS,
+	getBoardDrawOffset,
+} from "@/frontend/components/board/board-bounds"
 import {
 	clampZoom,
 	createInitialBoardView,
@@ -20,9 +24,18 @@ describe("board view state", () => {
 	it("fits the board inside the viewport on initial view", () => {
 		const view = createInitialBoardView(vpW, vpH)
 		expect(view.panX).toBe(0)
-		expect(view.panY).toBe(0)
-		expect(view.zoom).toBeGreaterThanOrEqual(0.5)
+		expect(view.zoom).toBeGreaterThan(0)
 		expect(view.zoom).toBeLessThanOrEqual(2.25)
+	})
+
+	it("keeps the full board inside top and bottom UI safe zones", () => {
+		const view = createInitialBoardView(vpW, vpH)
+		const cy = vpH / 2
+		const boardCy = BOARD_CONTENT_BOUNDS.centerY
+		const top = cy + view.panY - view.zoom * boardCy
+		const bottom = cy + view.panY + view.zoom * (BOARD_CANVAS_HEIGHT - boardCy)
+		expect(top).toBeGreaterThanOrEqual(96)
+		expect(bottom).toBeLessThanOrEqual(vpH - 200)
 	})
 
 	it("round-trips viewport coordinates through zoom and pan", () => {

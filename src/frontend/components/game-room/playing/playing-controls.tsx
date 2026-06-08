@@ -2,11 +2,14 @@ import type { DevCardFlow } from "@/frontend/hooks/use-dev-card-flow"
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import { useCallback, useEffect, useState } from "react"
-import { ActionBar } from "@/frontend/components/game-room/action-bar"
+import { BuildActionButtons } from "@/frontend/components/game-room/build-action-buttons"
 import { DevCardResourceArea } from "@/frontend/components/game-room/dev-card-resource-area"
+import { DiceDisplay } from "@/frontend/components/game-room/dice-display"
 import { DiscardPanel } from "@/frontend/components/game-room/discard-panel"
+import { DockContextPanel } from "@/frontend/components/game-room/dock-context-panel"
 import { IncomingTradePanel } from "@/frontend/components/game-room/incoming-trade-panel"
 import { OutgoingTradePanel } from "@/frontend/components/game-room/outgoing-trade-panel"
+import { PersistentTurnActions } from "@/frontend/components/game-room/persistent-turn-actions"
 import { TradePanel } from "@/frontend/components/game-room/trade-panel"
 import {
 	computeBankTradeValidity,
@@ -14,11 +17,12 @@ import {
 	TradeResourceArea,
 } from "@/frontend/components/game-room/trade-resource-area"
 import { TurnTimerDisplay } from "@/frontend/components/game-room/turn-timer-display"
+import { ResourceDock } from "@/frontend/components/game-shell/resource-dock"
+import { canPlayDevCard } from "@/frontend/hooks/use-dev-card-flow"
 import { resourceCount } from "@/shared/game/core/state-types"
 import {
 	canCompleteTurnFromPublic,
 	canPostRollActionFromPublic,
-	hasTurnBlockingPendingFromPublic,
 } from "@/shared/game/playing-turn-blockers"
 import { sumHand } from "@/shared/game/trading/trade"
 import {
@@ -29,10 +33,12 @@ import {
 	type Resource,
 	type ResourceHand,
 } from "@/shared/game/types"
+
 type PlayingActionBarProps = {
 	publicState: GamePublicState
 	privateState: Pick<PlayerPrivateState, "productionStock" | "devCards">
 	userId: string
+	displayHand: ResourceHand
 	canBuild: boolean
 	buildMode: Piece | null
 	onBuildModeChange: (mode: Piece | null) => void
@@ -40,7 +46,6 @@ type PlayingActionBarProps = {
 	sendAction: (action: GameAction) => void
 	devCardFlow: DevCardFlow
 	devCardFlowActive: boolean
-	canPlayDevCard: (card: PlayerPrivateState["devCards"][number]) => boolean
 	confirmDevCardId: string | null
 	onDevCardClick: (card: PlayerPrivateState["devCards"][number]) => void
 	onDevCardConfirm: () => void
@@ -60,11 +65,12 @@ function resetTradeState() {
 	}
 }
 
-/** UI for playing action bar. */
+/** Playing-phase dock: timer, dice, resources, contextual panels, and actions. */
 export function PlayingActionBar({
 	publicState,
 	privateState,
 	userId,
+	displayHand,
 	canBuild,
 	buildMode,
 	onBuildModeChange,
@@ -72,7 +78,6 @@ export function PlayingActionBar({
 	sendAction,
 	devCardFlow,
 	devCardFlowActive,
-	canPlayDevCard,
 	confirmDevCardId,
 	onDevCardClick,
 	onDevCardConfirm,
@@ -128,8 +133,9 @@ export function PlayingActionBar({
 		})
 	}, [])
 
-	const mustResolveRobber = hasTurnBlockingPendingFromPublic(publicState)
 	const hasRolled = publicState.lastDice !== null
+	const mustResolveRobber = publicState.pendingRobberMove && isMyTurn
+	const canRoll = isMyTurn && !pendingDiscard && !mustResolveRobber && !hasRolled
 	const stock = privateState.productionStock
 	const canAffordRoad = hasResources(hand, BUILD_COSTS.road)
 	const canAffordSettlement = hasResources(hand, BUILD_COSTS.settlement)
@@ -149,6 +155,11 @@ export function PlayingActionBar({
 	const canTrade =
 		(canPostRollActionFromPublic(publicState, userId) || counterParentId !== null) &&
 		!devCardFlowActive
+
+	const canBuildRoad = canBuild && hasRolled && canAffordRoad && hasRoadPieces
+	const canBuildSettlement = canBuild && hasRolled && canAffordSettlement && hasSettlementPieces
+	const canBuildCity =
+		canBuild && hasRolled && canAffordCity && hasSettlementToUpgrade && hasCityPieces
 
 	const onReceiveClick = (resource: Resource) => {
 		if (requestAny) return
@@ -256,6 +267,35 @@ export function PlayingActionBar({
 		})
 	}
 
+	const devCardArea =
+		devCardFlow.step === "monopoly" || devCardFlow.step === "year_of_plenty" ? (
+			<DevCardResourceArea
+				mode={devCardFlow.step}
+				publicState={publicState}
+				selected={devCardFlow.resources}
+				onBankPick={onDevCardBankPick}
+				onRemovePick={onDevCardRemovePick}
+				onConfirm={onDevCardResourceConfirm}
+				onCancel={onDevCardCancel}
+			/>
+		) : undefined
+
+	const tradeArea = tradeOpen ? (
+		<TradeResourceArea
+			hand={hand}
+			give={tradeGive}
+			receive={tradeReceive}
+			offerAny={offerAny}
+			requestAny={requestAny}
+			onReceiveClick={onReceiveClick}
+			onHandGiveClick={onHandGiveClick}
+			onMysteryGive={handleMysteryGive}
+			onMysteryRequest={handleMysteryRequest}
+			onRemoveFromGive={handleRemoveFromGive}
+			onRemoveFromReceive={handleRemoveFromReceive}
+		/>
+	) : undefined
+
 	return (
 		<>
 			<OutgoingTradePanel publicState={publicState} userId={userId} sendAction={sendAction} />
@@ -267,14 +307,11 @@ export function PlayingActionBar({
 				onCounter={handleCounter}
 			/>
 			{pendingDiscard && (
-				<div className="flex flex-col gap-2">
-					<TurnTimerDisplay turnDeadlineMs={publicState.turnDeadlineMs} isMyTurn />
-					<DiscardPanel
-						required={discardRequired}
-						selected={discardSelection}
-						onConfirm={cards => sendAction({ type: "discard", cards })}
-					/>
-				</div>
+				<DiscardPanel
+					required={discardRequired}
+					selected={discardSelection}
+					onConfirm={cards => sendAction({ type: "discard", cards })}
+				/>
 			)}
 			{tradeOpen && (
 				<TradePanel
@@ -287,73 +324,76 @@ export function PlayingActionBar({
 					onCancel={closeTrade}
 				/>
 			)}
-			<ActionBar
-				publicState={publicState}
-				hand={hand}
-				devCards={privateState.devCards}
-				hasRolled={hasRolled}
-				canRoll={isMyTurn && !pendingDiscard && !mustResolveRobber && !hasRolled}
-				canEndTurn={canCompleteTurnFromPublic(publicState, userId)}
-				isMyTurn={isMyTurn}
-				canBuild={canBuild}
-				buildMode={buildMode}
-				onBuildModeChange={onBuildModeChange}
-				stock={stock}
-				canAffordRoad={canAffordRoad}
-				canAffordSettlement={canAffordSettlement}
-				canAffordCity={canAffordCity && hasSettlementToUpgrade}
-				hasRoadPieces={hasRoadPieces}
-				hasSettlementPieces={hasSettlementPieces}
-				hasCityPieces={hasCityPieces}
-				canBuyDevCard={canBuyDevCard}
-				devCardsInBank={devCardsInBank}
-				onRollDice={() => sendAction({ type: "roll_dice" })}
-				onBuyDevCard={() => sendAction({ type: "buy_dev_card" })}
-				onEndTurn={handleEndTurn}
-				onTradeClick={toggleTrade}
-				tradeActive={tradeOpen}
-				canTrade={canTrade && !pendingDiscard}
-				devCardFlowActive={devCardFlowActive}
-				canPlayDevCard={canPlayDevCard}
-				confirmDevCardId={confirmDevCardId}
-				onDevCardClick={onDevCardClick}
-				onDevCardConfirm={onDevCardConfirm}
-				onDevCardCancel={onDevCardCancel}
-				devCardArea={
-					devCardFlow.step === "monopoly" || devCardFlow.step === "year_of_plenty" ? (
-						<DevCardResourceArea
-							mode={devCardFlow.step}
-							publicState={publicState}
-							selected={devCardFlow.resources}
-							onBankPick={onDevCardBankPick}
-							onRemovePick={onDevCardRemovePick}
-							onConfirm={onDevCardResourceConfirm}
-							onCancel={onDevCardCancel}
+
+			<div className="flex w-full flex-col gap-2">
+				<DockContextPanel
+					hand={hand}
+					devCards={privateState.devCards}
+					tradeArea={tradeArea}
+					devCardArea={devCardArea}
+					discardPile={pendingDiscard ? discardSelection : undefined}
+					onMoveToDiscard={pendingDiscard ? moveToDiscard : undefined}
+					onMoveToHand={pendingDiscard ? moveToHand : undefined}
+					canAddToDiscard={discardSelectedTotal < discardRequired}
+				/>
+
+				<div className="relative min-h-14 w-full">
+					<div className="absolute bottom-0 left-1/2 z-10 -translate-x-1/2">
+						<div className="relative">
+							<div className="flex flex-col items-center gap-1">
+								<BuildActionButtons
+									buildMode={buildMode}
+									onBuildModeChange={onBuildModeChange}
+									stock={stock}
+									showRoad={canAffordRoad && hasRoadPieces}
+									showSettlement={canAffordSettlement && hasSettlementPieces}
+									showCity={canAffordCity && hasSettlementToUpgrade && hasCityPieces}
+									showDevCard={hasResources(hand, BUILD_COSTS.devCard) && devCardsInBank > 0}
+									canBuildRoad={canBuildRoad}
+									canBuildSettlement={canBuildSettlement}
+									canBuildCity={canBuildCity}
+									canBuyDevCard={canBuyDevCard}
+									devCardsInBank={devCardsInBank}
+									devCardFlowActive={devCardFlowActive}
+									onBuyDevCard={() => sendAction({ type: "buy_dev_card" })}
+								/>
+								<ResourceDock
+									hand={displayHand}
+									viewerUserId={userId}
+									devCards={privateState.devCards}
+									canPlayDevCard={card =>
+										canPlayDevCard(publicState, userId, card, devCardFlowActive)
+									}
+									confirmDevCardId={confirmDevCardId}
+									onDevCardClick={onDevCardClick}
+									onDevCardConfirm={onDevCardConfirm}
+									onDevCardCancel={onDevCardCancel}
+								/>
+							</div>
+							<div className="absolute bottom-0 left-full ml-2">
+								<PersistentTurnActions
+									tradeActive={tradeOpen}
+									canTrade={canTrade && !pendingDiscard}
+									canEndTurn={canCompleteTurnFromPublic(publicState, userId)}
+									devCardFlowActive={devCardFlowActive}
+									onTradeClick={toggleTrade}
+									onEndTurn={handleEndTurn}
+								/>
+							</div>
+						</div>
+					</div>
+
+					<div className="absolute right-0 bottom-0 flex items-center gap-2">
+						<TurnTimerDisplay turnDeadlineMs={publicState.turnDeadlineMs} isMyTurn={isMyTurn} />
+						<DiceDisplay
+							lastDice={publicState.lastDice}
+							bobbing={canRoll}
+							canRoll={canRoll}
+							onRollDice={() => sendAction({ type: "roll_dice" })}
 						/>
-					) : undefined
-				}
-				tradeArea={
-					tradeOpen ? (
-						<TradeResourceArea
-							hand={hand}
-							give={tradeGive}
-							receive={tradeReceive}
-							offerAny={offerAny}
-							requestAny={requestAny}
-							onReceiveClick={onReceiveClick}
-							onHandGiveClick={onHandGiveClick}
-							onMysteryGive={handleMysteryGive}
-							onMysteryRequest={handleMysteryRequest}
-							onRemoveFromGive={handleRemoveFromGive}
-							onRemoveFromReceive={handleRemoveFromReceive}
-						/>
-					) : undefined
-				}
-				discardPile={pendingDiscard ? discardSelection : undefined}
-				onMoveToDiscard={pendingDiscard ? moveToDiscard : undefined}
-				onMoveToHand={pendingDiscard ? moveToHand : undefined}
-				canAddToDiscard={discardSelectedTotal < discardRequired}
-			/>
+					</div>
+				</div>
+			</div>
 		</>
 	)
 }

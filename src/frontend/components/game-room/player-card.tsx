@@ -1,6 +1,7 @@
 import { DevCardIcon, LargestArmyIcon, LongestRoadIcon } from "@/frontend/components/game/icons"
 import { Badge } from "@/frontend/components/ui/badge"
 import { Card, CardContent } from "@/frontend/components/ui/card"
+import { LARGEST_ARMY_MIN, LONGEST_ROAD_MIN } from "@/shared/game/types"
 import { cn } from "@/shared/lib/utils"
 
 function formatVictoryPoints(publicVp: number, trueVp?: number): string {
@@ -22,6 +23,7 @@ type PlayerCardProps = {
 	isActive?: boolean
 	disconnected?: boolean
 	compact?: boolean
+	variant?: "default" | "overlay"
 }
 
 /** UI for player card. */
@@ -39,9 +41,101 @@ export function PlayerCard({
 	isActive = false,
 	disconnected = false,
 	compact = false,
+	variant = "default",
 }: PlayerCardProps) {
 	const initial = displayName.charAt(0).toUpperCase()
 	const vpLabel = formatVictoryPoints(victoryPoints, trueVictoryPoints)
+	const isOverlay = variant === "overlay"
+	const mutedText = "text-muted-foreground"
+	const activeText = "text-foreground"
+
+	const cardBody = (
+		<>
+			<div className="relative shrink-0">
+				<div
+					className={cn(
+						"flex size-9 items-center justify-center rounded-full text-sm font-bold text-white",
+						disconnected && "grayscale",
+					)}
+					style={{ backgroundColor: color }}
+				>
+					{initial}
+				</div>
+				<Badge
+					className={cn(
+						"absolute -bottom-1 left-1/2 h-5 min-w-5 -translate-x-1/2 px-1 text-[10px]",
+						isOverlay ? "bg-primary text-primary-foreground" : "bg-primary",
+					)}
+				>
+					{vpLabel}
+				</Badge>
+			</div>
+			<div className="min-w-0 flex-1">
+				<div className="flex items-center gap-2">
+					<p className="truncate text-xs font-semibold" style={{ color }}>
+						{displayName}
+					</p>
+					{disconnected && (
+						<Badge
+							variant="outline"
+							className={cn(
+								"shrink-0 text-[10px]",
+								isOverlay && "border-border text-muted-foreground",
+							)}
+						>
+							Off
+						</Badge>
+					)}
+				</div>
+				<div className={cn("mt-0.5 flex items-center gap-2 text-[10px]", mutedText)}>
+					<span title="Resource cards">{resourceCount} cards</span>
+					{devCardCount > 0 && (
+						<span className="flex items-center gap-0.5" title="Development cards">
+							<DevCardIcon size={12} />
+							{devCardCount}
+						</span>
+					)}
+					{!isOverlay && <span title="Victory points">{vpLabel} VP</span>}
+				</div>
+			</div>
+			<div className="flex shrink-0 flex-col gap-0.5">
+				<div
+					className={cn(
+						"flex items-center gap-1 text-[10px]",
+						hasLongestRoad ? cn("font-semibold", activeText) : mutedText,
+					)}
+					title={`Longest road (${LONGEST_ROAD_MIN}+ to claim)`}
+				>
+					<LongestRoadIcon size={12} />
+					{longestRoad}
+				</div>
+				<div
+					className={cn(
+						"flex items-center gap-1 text-[10px]",
+						hasLargestArmy ? cn("font-semibold", activeText) : mutedText,
+					)}
+					title={`Largest army (${LARGEST_ARMY_MIN}+ knights)`}
+				>
+					<LargestArmyIcon size={12} />
+					{knightsPlayed}
+				</div>
+			</div>
+		</>
+	)
+
+	if (isOverlay) {
+		return (
+			<div
+				className={cn(
+					"flex items-center gap-2 rounded-lg border border-border/60 bg-game-panel/95 px-2.5 py-2 text-foreground shadow-md backdrop-blur-sm",
+					isActive && "border-amber-400/60 ring-2 ring-amber-400/30",
+					disconnected && "opacity-50",
+				)}
+			>
+				{cardBody}
+			</div>
+		)
+	}
 
 	if (compact) {
 		return (
@@ -81,74 +175,7 @@ export function PlayerCard({
 				disconnected && "opacity-60",
 			)}
 		>
-			<CardContent className="flex items-center gap-3 p-3">
-				<div className="relative shrink-0">
-					<div
-						className={cn(
-							"flex size-10 items-center justify-center rounded-full font-bold text-white",
-							disconnected && "grayscale",
-						)}
-						style={{ backgroundColor: color }}
-					>
-						{initial}
-					</div>
-					<Badge className="absolute -bottom-1 left-1/2 h-5 min-w-5 -translate-x-1/2 bg-primary px-1 text-[10px]">
-						{vpLabel}
-					</Badge>
-				</div>
-				<div className="min-w-0 flex-1">
-					<div className="flex items-center gap-2">
-						<p className="truncate text-sm font-semibold" style={{ color }}>
-							{displayName}
-						</p>
-						{disconnected && (
-							<Badge variant="outline" className="shrink-0 text-[10px] text-muted-foreground">
-								Disconnected
-							</Badge>
-						)}
-					</div>
-					<div className="mt-1 flex items-center gap-2">
-						<div
-							className="flex items-center gap-1 text-xs text-muted-foreground"
-							title="Resource cards"
-						>
-							<span className="flex h-6 w-5 items-center justify-center rounded-sm bg-sky-200 text-[10px] font-bold text-sky-800">
-								?
-							</span>
-							{resourceCount}
-						</div>
-						<div
-							className="flex items-center gap-1 text-xs text-muted-foreground"
-							title="Development cards"
-						>
-							<DevCardIcon size={16} />
-							{devCardCount}
-						</div>
-					</div>
-				</div>
-				<div className="flex shrink-0 flex-col gap-1">
-					<div
-						className={cn(
-							"flex items-center gap-1 text-xs",
-							hasLongestRoad ? "font-medium text-foreground" : "text-muted-foreground/60",
-						)}
-						title="Longest road"
-					>
-						<LongestRoadIcon size={14} />
-						{longestRoad}
-					</div>
-					<div
-						className={cn(
-							"flex items-center gap-1 text-xs",
-							hasLargestArmy ? "font-medium text-foreground" : "text-muted-foreground/60",
-						)}
-						title="Largest army"
-					>
-						<LargestArmyIcon size={14} />
-						{knightsPlayed}
-					</div>
-				</div>
-			</CardContent>
+			<CardContent className="flex items-center gap-3 p-3">{cardBody}</CardContent>
 		</Card>
 	)
 }

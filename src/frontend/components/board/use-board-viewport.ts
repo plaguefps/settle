@@ -28,7 +28,7 @@ export function useBoardViewport() {
 	const viewRef = useRef(view)
 	viewRef.current = view
 
-	const hasFittedViewRef = useRef(false)
+	const userAdjustedViewRef = useRef(false)
 	const dragRef = useRef<DragState | null>(null)
 	const pendingClickRef = useRef<{ clientX: number; clientY: number } | null>(null)
 
@@ -53,9 +53,8 @@ export function useBoardViewport() {
 
 	useEffect(() => {
 		if (viewportSize.width <= 0 || viewportSize.height <= 0) return
-		if (!hasFittedViewRef.current) {
+		if (!userAdjustedViewRef.current) {
 			setView(createInitialBoardView(viewportSize.width, viewportSize.height))
-			hasFittedViewRef.current = true
 		}
 	}, [viewportSize.width, viewportSize.height])
 
@@ -78,6 +77,7 @@ export function useBoardViewport() {
 
 	const resetView = useCallback(() => {
 		if (viewportSize.width <= 0) return
+		userAdjustedViewRef.current = false
 		setView(createInitialBoardView(viewportSize.width, viewportSize.height))
 	}, [viewportSize.width, viewportSize.height])
 
@@ -88,6 +88,7 @@ export function useBoardViewport() {
 			if (!pt || viewportSize.width <= 0) return
 
 			const delta = e.deltaY < 0 ? WHEEL_ZOOM_FACTOR : 1 / WHEEL_ZOOM_FACTOR
+			userAdjustedViewRef.current = true
 			setView(prev =>
 				zoomAboutPoint(
 					prev,
@@ -146,6 +147,7 @@ export function useBoardViewport() {
 
 			if (!drag.didPan) return
 
+			userAdjustedViewRef.current = true
 			setView(prev => ({ ...prev, panX: drag.startPanX + dx, panY: drag.startPanY + dy }))
 		},
 		[viewportSize.width],

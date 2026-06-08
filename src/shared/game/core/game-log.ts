@@ -53,15 +53,22 @@ export function projectViewerActionLog(
  * Picks the freshest viewer log when public (Agent) and private (WS) channels
  * arrive out of order. Prefer the longer log; when equal, prefer private (steal reveals).
  */
+/** Log kinds used only for client animations (never shown in Game Log UI). */
+const ANIMATION_ONLY_LOG_KINDS = new Set<GameLogEntry["kind"]>(["hex_produced"])
+
+function filterDisplayLog(entries: readonly GameLogEntry[]): GameLogEntry[] {
+	return entries.filter(entry => !ANIMATION_ONLY_LOG_KINDS.has(entry.kind))
+}
+
 export function selectViewerActionLog(
 	publicLog: readonly GameLogEntry[],
 	privateLog?: readonly GameLogEntry[] | null,
 ): GameLogEntry[] {
-	const pub = publicLog ?? []
-	const priv = privateLog ?? []
-	if (priv.length === 0) return [...pub]
-	if (pub.length > priv.length) return [...pub]
-	return [...priv]
+	const pub = filterDisplayLog(publicLog ?? [])
+	const priv = filterDisplayLog(privateLog ?? [])
+	if (priv.length === 0) return pub
+	if (pub.length > priv.length) return pub
+	return priv
 }
 
 function redactRobberStoleForViewer(

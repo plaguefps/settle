@@ -25,6 +25,18 @@ export const GameLogEntrySchema = S.Union([
 		resources: PartialResourceHandSchema,
 		source: S.optionalKey(ResourceGainSourceSchema),
 	}),
+	/** Animation-only: per-hex dice production (hidden from Game Log UI). */
+	S.Struct({
+		kind: S.Literal("hex_produced"),
+		hexId: S.Int,
+		grants: S.Array(
+			S.Struct({
+				userId: UserIdSchema,
+				resource: ResourceSchema,
+				amount: S.Int,
+			}),
+		),
+	}),
 	S.Struct({ kind: S.Literal("insufficient_stock") }),
 	S.Struct({
 		kind: S.Literal("robber_blocked_production"),

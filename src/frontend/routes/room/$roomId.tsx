@@ -115,8 +115,6 @@ function RoomPage() {
 
 	return (
 		<RoomGameView
-			roomName={roomName}
-			connected={connected}
 			userId={userId}
 			publicState={publicState}
 			privateState={privateState}

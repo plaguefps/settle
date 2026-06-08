@@ -11,6 +11,16 @@ import {
 	isPlayableIntersection,
 } from "@/shared/game/topology/hexes"
 
+/** Client coords → viewport element pixels (CSS layout space). */
+export function viewportPointFromElement(
+	element: HTMLElement,
+	clientX: number,
+	clientY: number,
+): { x: number; y: number } {
+	const rect = element.getBoundingClientRect()
+	return { x: clientX - rect.left, y: clientY - rect.top }
+}
+
 /** Client coords → viewport canvas pixels (logical, not backing-store). */
 export function viewportPointFromClient(
 	canvas: HTMLCanvasElement,

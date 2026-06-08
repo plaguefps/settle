@@ -3,11 +3,12 @@ import type { FlyingResource, HexHighlight } from "@/frontend/game-animation/ani
 import type { ReadonlyBoardSnapshot } from "@/shared/game/protocol/state/board"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import type { Container } from "pixi.js"
-import { lazy, Suspense, useEffect, type RefObject } from "react"
+import { lazy, Suspense, useCallback, useEffect, type RefObject } from "react"
 import { useBoardPixiViewport } from "@/frontend/components/board-pixi/use-board-pixi-viewport"
 import { BOARD_HEX_SIZE } from "@/frontend/components/board/board-layout"
 import {
 	allIntersectionIds,
+	isOverPlacementTarget,
 	pickEdge,
 	pickHex,
 	pickIntersection,
@@ -119,20 +120,66 @@ export function BoardPixi({
 		}
 	}
 
+	const updatePlacementCursor = useCallback(
+		(clientX: number, clientY: number) => {
+			const el = viewportRef.current
+			if (!el || !board || el.style.cursor === "grabbing") return
+
+			const pt = boardPointFromClient(clientX, clientY)
+			if (!pt) {
+				el.style.cursor = "grab"
+				return
+			}
+
+			const positions = intersectionPositions(BOARD_HEX_SIZE)
+			el.style.cursor = isOverPlacementTarget(
+				pt.x,
+				pt.y,
+				BOARD_HEX_SIZE,
+				positions,
+				selectableHexes,
+				selectableEdges,
+				selectableIntersections,
+			)
+				? "pointer"
+				: "grab"
+		},
+		[
+			board,
+			boardPointFromClient,
+			selectableHexes,
+			selectableEdges,
+			selectableIntersections,
+			viewportRef,
+		],
+	)
+
+	const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+		handlePointerMove(e)
+		updatePlacementCursor(e.clientX, e.clientY)
+	}
+
 	const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
 		const pending = handlePointerUp(e)
+		updatePlacementCursor(e.clientX, e.clientY)
 		if (pending) runPickAtClient(pending.clientX, pending.clientY)
+	}
+
+	const onPointerLeave = () => {
+		const el = viewportRef.current
+		if (el && el.style.cursor !== "grabbing") el.style.cursor = "grab"
 	}
 
 	return (
 		<div
 			ref={viewportRef}
-			className="relative h-full min-h-0 w-full min-w-0 touch-none"
+			className="relative h-full min-h-0 w-full min-w-0 cursor-grab touch-none"
 			onWheel={handleWheel}
 			onPointerDown={handlePointerDown}
-			onPointerMove={handlePointerMove}
+			onPointerMove={onPointerMove}
 			onPointerUp={onPointerUp}
 			onPointerCancel={handlePointerCancel}
+			onPointerLeave={onPointerLeave}
 			onDoubleClick={resetView}
 		>
 			{board && (

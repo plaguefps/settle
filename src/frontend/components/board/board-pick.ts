@@ -103,6 +103,27 @@ export function allIntersectionIds(): number[] {
 	return Array.from({ length: INTERSECTION_COUNT }, (_, intersectionId) => intersectionId)
 }
 
+/** True when the board point is over a selectable placement target (pulse highlight). */
+export function isOverPlacementTarget(
+	x: number,
+	y: number,
+	hexSize: number,
+	positions: { x: number; y: number }[],
+	selectableHexes: number[] | undefined,
+	selectableEdges: number[] | undefined,
+	selectableIntersections: number[] | undefined,
+): boolean {
+	if (selectableHexes?.length && pickHex(x, y, hexSize, selectableHexes) >= 0) return true
+	if (selectableEdges?.length && pickEdge(x, y, positions, selectableEdges) >= 0) return true
+	if (
+		selectableIntersections?.length &&
+		pickIntersection(x, y, positions, selectableIntersections) >= 0
+	) {
+		return true
+	}
+	return false
+}
+
 function distanceToSegment(
 	px: number,
 	py: number,

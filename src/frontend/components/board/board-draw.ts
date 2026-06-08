@@ -57,8 +57,8 @@ export function drawBoardPulses(
 function drawTargetPulse(ctx: CanvasRenderingContext2D, cx: number, cy: number, phase: number) {
 	const t = 0.5 + 0.5 * Math.sin(phase * Math.PI * 2)
 	const radius = PULSE_RADIUS_MIN + t * PULSE_RADIUS_RANGE
-	const alpha = 0.35 + t * 0.55
-	ctx.strokeStyle = `rgba(251, 191, 36, ${alpha})`
+	const alpha = 0.7 + t * 0.25
+	ctx.strokeStyle = `rgba(190, 190, 190, ${alpha})`
 	ctx.lineWidth = PULSE_STROKE_WIDTH
 	ctx.beginPath()
 	ctx.arc(cx, cy, radius, 0, Math.PI * 2)

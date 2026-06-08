@@ -2,8 +2,8 @@ import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import type { ReactNode } from "react"
 import { RoomGameBoardShell } from "@/frontend/components/game-room/room-game-board-shell"
-import { SetupPanel } from "@/frontend/components/game-room/setup-panel"
-import { TurnPrompt } from "@/frontend/components/game-room/turn-prompt"
+import { useRoomViewerState } from "@/frontend/components/game-room/room-viewer-state-context"
+import { SetupBottomDock } from "@/frontend/components/game-room/setup/setup-bottom-dock"
 import { useRoomSetupBoard } from "@/frontend/hooks/use-room-setup-board"
 
 type RoomSetupViewProps = {
@@ -15,25 +15,19 @@ type RoomSetupViewProps = {
 
 /** Initial placement phase: board picks and setup rail. */
 export function RoomSetupView({ userId, publicState, sendAction, errors }: RoomSetupViewProps) {
+	const { privateState } = useRoomViewerState()
 	const { board, setup } = useRoomSetupBoard({ publicState, userId, sendAction })
-	const { isMySetupTurn, setupPendingIntersection, setupCurrentPlayerName } = setup
+	const { isMySetupTurn, setupPendingIntersection } = setup
 
-	const bottomDock = (
-		<div className="mx-auto flex w-full max-w-3xl items-center justify-center px-1 py-1">
-			<TurnPrompt
-				phase="setup"
-				isMyTurn={isMySetupTurn}
-				buildMode={null}
-				pendingDiscard={false}
-				canMoveRobber={false}
-				hasRolled={false}
-				setupPendingRoad={setupPendingIntersection !== null}
-				setupIsMyTurn={isMySetupTurn}
-				userId={userId}
-				currentPlayerName={setupCurrentPlayerName}
-			/>
-		</div>
-	)
+	const bottomDock = privateState ? (
+		<SetupBottomDock
+			userId={userId}
+			hand={privateState.hand}
+			productionStock={privateState.productionStock}
+			isMyTurn={isMySetupTurn}
+			pendingRoad={setupPendingIntersection !== null}
+		/>
+	) : null
 
 	return (
 		<RoomGameBoardShell
@@ -41,15 +35,6 @@ export function RoomSetupView({ userId, publicState, sendAction, errors }: RoomS
 			board={board}
 			bottomDock={bottomDock}
 			errors={errors}
-			sidePanel={
-				<SetupPanel
-					isMyTurn={isMySetupTurn}
-					setupRound={publicState?.setupRound ?? null}
-					pendingRoad={setupPendingIntersection !== null}
-					currentPlayerName={setupCurrentPlayerName}
-					userId={userId}
-				/>
-			}
 		/>
 	)
 }

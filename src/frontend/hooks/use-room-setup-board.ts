@@ -63,9 +63,7 @@ export function useRoomSetupBoard({ publicState, userId, sendAction }: UseRoomSe
 	const board: RoomBoardCanvasBindings = {
 		onIntersectionClick: handleIntersectionClick,
 		onEdgeClick: handleEdgeClick,
-		highlightEdges: setupRoadEdges,
-		highlightIntersections:
-			buildableSettlementIntersections.length > 0 ? buildableSettlementIntersections : undefined,
+		selectableEdges: setupRoadEdges.length > 0 ? setupRoadEdges : undefined,
 		selectableIntersections:
 			buildableSettlementIntersections.length > 0 ? buildableSettlementIntersections : undefined,
 	}

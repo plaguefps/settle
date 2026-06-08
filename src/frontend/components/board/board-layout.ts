@@ -67,8 +67,8 @@ export const EDGE_PICK_DISTANCE = boardPx(12)
 export const INTERSECTION_PICK_DISTANCE = boardPx(20)
 
 /** Pulse radius min. */
-export const PULSE_RADIUS_MIN = boardPx(8)
+export const PULSE_RADIUS_MIN = boardPx(5)
 /** Pulse radius range. */
-export const PULSE_RADIUS_RANGE = boardPx(10)
+export const PULSE_RADIUS_RANGE = boardPx(3)
 /** Pulse stroke width. */
-export const PULSE_STROKE_WIDTH = boardPx(2.5)
+export const PULSE_STROKE_WIDTH = boardPx(2)

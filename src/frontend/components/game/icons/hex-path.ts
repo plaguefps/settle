@@ -6,6 +6,18 @@ export function hexDrawDimensions(hexSize: number) {
 	}
 }
 
+/** SVG path `d` for a pointy-top hex (same geometry as {@link appendPointyTopHexPath}). */
+export function pointyTopHexPathD(cx: number, cy: number, hexSize: number): string {
+	let d = ""
+	for (let i = 0; i < 6; i++) {
+		const angle = ((60 * i - 30) * Math.PI) / 180
+		const px = cx + hexSize * Math.cos(angle)
+		const py = cy + hexSize * Math.sin(angle)
+		d += `${i === 0 ? "M" : "L"} ${px.toFixed(2)} ${py.toFixed(2)} `
+	}
+	return `${d}Z`
+}
+
 /** Overscale terrain art inside the clip so asset margins do not leave ocean gaps. */
 const HEX_TEXTURE_BLEED = 1.2
 

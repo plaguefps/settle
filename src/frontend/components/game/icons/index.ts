@@ -1,3 +1,4 @@
+export { LogHexTile } from "./log-hex-tile"
 export { CityIcon } from "./city-icon"
 export { DevCardIcon } from "./dev-card-icon"
 export { DiceIcon } from "./dice-icon"

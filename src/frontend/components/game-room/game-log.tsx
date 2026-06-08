@@ -6,6 +6,7 @@ import {
 	CityIcon,
 	DevCardIcon,
 	DiceIcon,
+	LogHexTile,
 	MysteryCardIcon,
 	ResourceIcon,
 	RoadIcon,
@@ -18,6 +19,7 @@ import { Separator } from "@/frontend/components/ui/separator"
 import { selectViewerActionLog } from "@/shared/game/core/game-log"
 import { DEV_CARD_INFO } from "@/shared/game/dev-cards"
 import { RESOURCES, type Piece, type Resource } from "@/shared/game/types"
+
 function playerColor(state: GamePublicState, userId: string): string {
 	return state.players.find(p => p.userId === userId)?.color ?? "#64748b"
 }
@@ -44,6 +46,7 @@ function PieceLabel({ piece, color }: { piece: Piece; color: string }) {
 }
 
 const PIECE_LOG_ICON_SIZE = 18
+const LOG_HEX_TILE_SIZE = 32
 
 const PIECE_LOG_ICONS: Record<Piece, (color: string) => ReactNode> = {
 	settlement: color => <SettlementIcon size={PIECE_LOG_ICON_SIZE} color={color} />,
@@ -118,7 +121,7 @@ function LogEntryContent({
 						Robber
 						<RobberIcon size={PIECE_LOG_ICON_SIZE} />
 					</span>{" "}
-					to {formatHexLabel(state, entry.hexId)}
+					to <LogHexFromId state={state} hexId={entry.hexId} />
 				</>
 			)
 		case "stole":
@@ -156,7 +159,10 @@ function LogEntryContent({
 			return <>Insufficient stock to distribute resources</>
 		case "robber_blocked_production":
 			return (
-				<>{formatHexLabel(state, entry.hexId)} is blocked by the Robber. No resources produced.</>
+				<>
+					<LogHexFromId state={state} hexId={entry.hexId} />
+					{" is blocked by the Robber. No resources produced."}
+				</>
 			)
 		case "got_resources":
 			if (entry.source === "year_of_plenty") {
@@ -257,12 +263,10 @@ function VpGainedLabel({ piece }: { piece: Piece }) {
 	return <span className="text-muted-foreground"> (+{vp} VP)</span>
 }
 
-function formatHexLabel(state: GamePublicState, hexId: number): string {
+function LogHexFromId({ state, hexId }: { state: GamePublicState; hexId: number }) {
 	const hex = state.board?.hexes[hexId]
-	if (!hex) return `hex ${hexId}`
-	const terrain = capitalize(hex.terrain)
-	if (hex.number === null) return terrain
-	return `${terrain} ${hex.number}`
+	if (!hex) return <>hex {hexId}</>
+	return <LogHexTile terrain={hex.terrain} number={hex.number} size={LOG_HEX_TILE_SIZE} />
 }
 
 type GameLogProps = {

@@ -17,14 +17,24 @@ function emptyHand(): ResourceHand {
 	return Object.fromEntries(RESOURCES.map(r => [r, 0])) as ResourceHand
 }
 
-/** Sync display hand when server hand changes outside animations. */
+/** Visible hand = server hand minus resources still flying in. */
+export function computeDisplayHand(serverHand: ResourceHand, pending: ResourceHand): ResourceHand {
+	const displayHand = { ...serverHand }
+	for (const r of RESOURCES) {
+		const deferred = pending[r] ?? 0
+		if (deferred > 0) {
+			displayHand[r] = Math.max(0, (displayHand[r] ?? 0) - deferred)
+		}
+	}
+	return displayHand
+}
+
+/** Sync display hand when server hand changes (recompute even while animations are pending). */
 export function syncDisplayHand(
 	state: DisplayHandState,
 	serverHand: ResourceHand,
 ): DisplayHandState {
-	const pendingTotal = RESOURCES.reduce((s, r) => s + (state.pending[r] ?? 0), 0)
-	if (pendingTotal > 0) return state
-	return { displayHand: { ...serverHand }, pending: emptyHand() }
+	return { displayHand: computeDisplayHand(serverHand, state.pending), pending: state.pending }
 }
 
 /** Reserve resources arriving via animation (decrement visible count until fly completes). */

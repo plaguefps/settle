@@ -46,6 +46,8 @@ export function useAnimationDirector({
 	const queueRef = useRef(new AnimationQueue())
 	const lastIndexRef = useRef(0)
 	const flyIdRef = useRef(0)
+	const privateHandRef = useRef(privateHand)
+	privateHandRef.current = privateHand
 
 	const [hexHighlights, setHexHighlights] = useState<HexHighlight[]>([])
 	const [flyingResources, setFlyingResources] = useState<FlyingResource[]>([])
@@ -310,6 +312,8 @@ export function useAnimationDirector({
 			queueRef.current.clear()
 			setHexHighlights([])
 			setFlyingResources([])
+			const hand = privateHandRef.current
+			if (hand) setDisplayHand(createDisplayHand(hand))
 		}
 
 		const newEntries = actionLog.slice(lastIndexRef.current)
@@ -333,6 +337,8 @@ export function useAnimationDirector({
 			queueRef.current.clear()
 			setHexHighlights([])
 			setFlyingResources([])
+			const hand = privateHandRef.current
+			if (hand) setDisplayHand(createDisplayHand(hand))
 		}
 
 		lastIndexRef.current = actionLog.length

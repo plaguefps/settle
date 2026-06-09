@@ -92,6 +92,27 @@ export function viewportToBoard(
 	return { x: bitmapX - offsetX, y: bitmapY - offsetY }
 }
 
+/** Topology coordinates → viewport-local pixel position. */
+export function boardToViewport(
+	boardX: number,
+	boardY: number,
+	viewportWidth: number,
+	viewportHeight: number,
+	view: BoardViewState,
+): { x: number; y: number } {
+	const { offsetX, offsetY } = getBoardDrawOffset()
+	const bitmapX = boardX + offsetX
+	const bitmapY = boardY + offsetY
+	const cx = viewportWidth / 2
+	const cy = viewportHeight / 2
+	const boardCx = BOARD_CONTENT_BOUNDS.centerX
+	const boardCy = BOARD_CONTENT_BOUNDS.centerY
+	return {
+		x: cx + view.panX + view.zoom * (bitmapX - boardCx),
+		y: cy + view.panY + view.zoom * (bitmapY - boardCy),
+	}
+}
+
 /** Zoom about a screen point (e.g. cursor). */
 export function zoomAboutPoint(
 	view: BoardViewState,

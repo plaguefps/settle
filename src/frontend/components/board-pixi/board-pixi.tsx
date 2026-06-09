@@ -1,5 +1,6 @@
 import type { BoardViewState } from "@/frontend/components/board/board-view-state"
 import type { FlyingResource, HexHighlight } from "@/frontend/game-animation/animation-state"
+import type { PendingBuildConfirm } from "@/frontend/hooks/room-game-board-types"
 import type { ReadonlyBoardSnapshot } from "@/shared/game/protocol/state/board"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import type { Container } from "pixi.js"
@@ -9,10 +10,10 @@ import { BOARD_HEX_SIZE } from "@/frontend/components/board/board-layout"
 import {
 	allIntersectionIds,
 	isOverPlacementTarget,
-	pickEdge,
-	pickHex,
 	pickIntersection,
+	pickPlacementTarget,
 } from "@/frontend/components/board/board-pick"
+import { PlacementConfirmTooltip } from "@/frontend/components/board/placement-confirm-tooltip"
 import { intersectionPositions } from "@/shared/game/topology/hexes"
 
 const BoardPixiApp = lazy(() =>
@@ -39,6 +40,9 @@ type BoardPixiProps = {
 	onViewportReady?: (el: HTMLElement | null) => void
 	onViewChange?: (view: BoardViewState) => void
 	onViewportSizeChange?: (size: { width: number; height: number }) => void
+	pendingBuildConfirm?: PendingBuildConfirm | null
+	onConfirmBuild?: () => void
+	playerColor?: string
 }
 
 /** PixiJS board with pan/zoom and hit testing (replaces BoardCanvas). */
@@ -60,6 +64,9 @@ export function BoardPixi({
 	onViewportReady,
 	onViewChange,
 	onViewportSizeChange,
+	pendingBuildConfirm,
+	onConfirmBuild,
+	playerColor = "currentColor",
 }: BoardPixiProps) {
 	const {
 		viewportRef,
@@ -93,29 +100,35 @@ export function BoardPixi({
 		const { x, y } = pt
 		const positions = intersectionPositions(BOARD_HEX_SIZE)
 
-		if (selectableHexes && selectableHexes.length > 0 && onHexClick) {
-			const hexId = pickHex(x, y, BOARD_HEX_SIZE, selectableHexes)
-			if (hexId >= 0) {
-				onHexClick(hexId)
-				return
-			}
+		const edgePickList = selectableEdges ?? (highlightEdges.length > 0 ? highlightEdges : undefined)
+		const intPickList =
+			selectableIntersections ??
+			(highlightIntersections.length > 0 ? highlightIntersections : undefined)
+
+		const placementPick = pickPlacementTarget(
+			x,
+			y,
+			BOARD_HEX_SIZE,
+			positions,
+			selectableHexes,
+			edgePickList,
+			intPickList,
+		)
+		if (placementPick?.kind === "hex" && onHexClick) {
+			onHexClick(placementPick.id)
+			return
+		}
+		if (placementPick?.kind === "edge" && onEdgeClick) {
+			onEdgeClick(placementPick.id)
+			return
+		}
+		if (placementPick?.kind === "intersection" && onIntersectionClick) {
+			onIntersectionClick(placementPick.id)
+			return
 		}
 
-		const edgePickList = selectableEdges ?? (highlightEdges.length > 0 ? highlightEdges : null)
-		if (edgePickList && edgePickList.length > 0 && onEdgeClick) {
-			const edgeId = pickEdge(x, y, positions, edgePickList)
-			if (edgeId >= 0) {
-				onEdgeClick(edgeId)
-				return
-			}
-		}
-
-		if (onIntersectionClick) {
-			const intPickList =
-				selectableIntersections ??
-				(highlightIntersections.length > 0 ? highlightIntersections : null)
-			const candidates = intPickList ?? allIntersectionIds()
-			const intersectionId = pickIntersection(x, y, positions, candidates)
+		if (onIntersectionClick && !intPickList) {
+			const intersectionId = pickIntersection(x, y, positions, allIntersectionIds())
 			if (intersectionId >= 0) onIntersectionClick(intersectionId)
 		}
 	}
@@ -182,6 +195,21 @@ export function BoardPixi({
 			onPointerLeave={onPointerLeave}
 			onDoubleClick={resetView}
 		>
+			{pendingBuildConfirm && onConfirmBuild ? (
+				<PlacementConfirmTooltip
+					piece={pendingBuildConfirm.piece}
+					target={
+						pendingBuildConfirm.edgeId !== undefined
+							? { kind: "edge", edgeId: pendingBuildConfirm.edgeId }
+							: { kind: "intersection", intersectionId: pendingBuildConfirm.intersectionId! }
+					}
+					view={view}
+					viewportWidth={viewportSize.width}
+					viewportHeight={viewportSize.height}
+					playerColor={playerColor}
+					onConfirm={onConfirmBuild}
+				/>
+			) : null}
 			{board && (
 				<Suspense fallback={null}>
 					<BoardPixiApp

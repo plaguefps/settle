@@ -65,6 +65,9 @@ export function RoomGameBoardShell({
 								selectableIntersections={board.selectableIntersections}
 								selectableEdges={board.selectableEdges}
 								selectableHexes={board.selectableHexes}
+								pendingBuildConfirm={board.pendingBuildConfirm}
+								onConfirmBuild={board.onConfirmBuild}
+								playerColor={board.playerColor}
 								overlayContainerRef={overlayContainerRef}
 								hexHighlights={hexHighlights}
 								flyingResources={flyingResources}

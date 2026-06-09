@@ -5,6 +5,7 @@ import {
 	getBoardDrawOffset,
 } from "@/frontend/components/board/board-bounds"
 import {
+	boardToViewport,
 	clampZoom,
 	createInitialBoardView,
 	viewportToBoard,
@@ -67,6 +68,16 @@ describe("board view state", () => {
 		const after = viewportToBoard(focalX, focalY, vpW, vpH, next)
 		expect(after.x).toBeCloseTo(before.x, 5)
 		expect(after.y).toBeCloseTo(before.y, 5)
+	})
+
+	it("round-trips topology coordinates through boardToViewport", () => {
+		const view = { panX: 40, panY: -25, zoom: 1.15 }
+		const boardX = 120
+		const boardY = 200
+		const screen = boardToViewport(boardX, boardY, vpW, vpH, view)
+		const back = viewportToBoard(screen.x, screen.y, vpW, vpH, view)
+		expect(back.x).toBeCloseTo(boardX, 5)
+		expect(back.y).toBeCloseTo(boardY, 5)
 	})
 
 	it("maps topology points to screen space consistently with viewportToBoard", () => {

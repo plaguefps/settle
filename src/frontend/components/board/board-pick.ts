@@ -1,5 +1,6 @@
 import {
 	EDGE_PICK_DISTANCE,
+	EDGE_PICK_ENDPOINT_MARGIN,
 	HEX_PICK_RADIUS,
 	INTERSECTION_PICK_DISTANCE,
 } from "@/frontend/components/board/board-layout"
@@ -36,6 +37,72 @@ export function viewportPointFromClient(
 	return { x: sx / dpr, y: sy / dpr }
 }
 
+/** A resolved board placement hit target. */
+export type PlacementPick =
+	| { kind: "hex"; id: number }
+	| { kind: "edge"; id: number }
+	| { kind: "intersection"; id: number }
+
+const PICK_TIE_EPSILON = 0.5
+
+/** Picks the closest selectable placement target; intersections win ties over edges. */
+export function pickPlacementTarget(
+	x: number,
+	y: number,
+	hexSize: number,
+	positions: { x: number; y: number }[],
+	selectableHexes: number[] | undefined,
+	selectableEdges: number[] | undefined,
+	selectableIntersections: number[] | undefined,
+): PlacementPick | null {
+	let bestPick: PlacementPick | null = null
+	let bestDistance = Number.POSITIVE_INFINITY
+
+	const consider = (pick: PlacementPick, distance: number, maxDistance: number) => {
+		if (distance > maxDistance) return
+		if (
+			!bestPick ||
+			distance < bestDistance - PICK_TIE_EPSILON ||
+			(pick.kind === "intersection" &&
+				bestPick.kind === "edge" &&
+				distance <= bestDistance + PICK_TIE_EPSILON)
+		) {
+			bestPick = pick
+			bestDistance = distance
+		}
+	}
+
+	if (selectableHexes?.length) {
+		for (const hexId of selectableHexes) {
+			const center = hexCenter(hexId, hexSize)
+			consider({ kind: "hex", id: hexId }, Math.hypot(center.x - x, center.y - y), HEX_PICK_RADIUS)
+		}
+	}
+
+	if (selectableEdges?.length) {
+		for (const edgeId of selectableEdges) {
+			const distance = distanceToPickableEdge(x, y, positions, edgeId)
+			if (distance === null) continue
+			consider({ kind: "edge", id: edgeId }, distance, EDGE_PICK_DISTANCE)
+		}
+	}
+
+	if (selectableIntersections?.length) {
+		for (const intersectionId of selectableIntersections) {
+			if (!isPlayableIntersection(intersectionId, INTERSECTION_HEXES)) continue
+			const pos = positions[intersectionId]
+			if (!pos) continue
+			consider(
+				{ kind: "intersection", id: intersectionId },
+				Math.hypot(pos.x - x, pos.y - y),
+				INTERSECTION_PICK_DISTANCE,
+			)
+		}
+	}
+
+	return bestPick
+}
+
 /** Selects hex. */
 export function pickHex(x: number, y: number, hexSize: number, selectableHexes: number[]): number {
 	let closestHex = -1
@@ -61,17 +128,10 @@ export function pickEdge(
 	let closestEdge = -1
 	let closestDist = EDGE_PICK_DISTANCE
 	for (const edgeId of edgeIds) {
-		const ends = EDGE_INTERSECTIONS[edgeId]
-		if (!ends) continue
-		const [a, b] = ends
-		const pa = positions[a]
-		const pb = positions[b]
-		if (!pa || !pb) continue
-		const d = distanceToSegment(x, y, pa.x, pa.y, pb.x, pb.y)
-		if (d < closestDist) {
-			closestDist = d
-			closestEdge = edgeId
-		}
+		const distance = distanceToPickableEdge(x, y, positions, edgeId)
+		if (distance === null || distance >= closestDist) continue
+		closestDist = distance
+		closestEdge = edgeId
 	}
 	return closestEdge
 }
@@ -113,31 +173,43 @@ export function isOverPlacementTarget(
 	selectableEdges: number[] | undefined,
 	selectableIntersections: number[] | undefined,
 ): boolean {
-	if (selectableHexes?.length && pickHex(x, y, hexSize, selectableHexes) >= 0) return true
-	if (selectableEdges?.length && pickEdge(x, y, positions, selectableEdges) >= 0) return true
-	if (
-		selectableIntersections?.length &&
-		pickIntersection(x, y, positions, selectableIntersections) >= 0
-	) {
-		return true
-	}
-	return false
+	return (
+		pickPlacementTarget(
+			x,
+			y,
+			hexSize,
+			positions,
+			selectableHexes,
+			selectableEdges,
+			selectableIntersections,
+		) !== null
+	)
 }
 
-function distanceToSegment(
-	px: number,
-	py: number,
-	x1: number,
-	y1: number,
-	x2: number,
-	y2: number,
-): number {
-	const dx = x2 - x1
-	const dy = y2 - y1
+function distanceToPickableEdge(
+	x: number,
+	y: number,
+	positions: { x: number; y: number }[],
+	edgeId: number,
+): number | null {
+	const ends = EDGE_INTERSECTIONS[edgeId]
+	if (!ends) return null
+	const [a, b] = ends
+	const pa = positions[a]
+	const pb = positions[b]
+	if (!pa || !pb) return null
+
+	const dx = pb.x - pa.x
+	const dy = pb.y - pa.y
 	const lenSq = dx * dx + dy * dy
-	if (lenSq === 0) return Math.hypot(px - x1, py - y1)
-	const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq))
-	const projX = x1 + t * dx
-	const projY = y1 + t * dy
-	return Math.hypot(px - projX, py - projY)
+	if (lenSq === 0) return null
+
+	const along = ((x - pa.x) * dx + (y - pa.y) * dy) / lenSq
+	if (along < EDGE_PICK_ENDPOINT_MARGIN || along > 1 - EDGE_PICK_ENDPOINT_MARGIN) {
+		return null
+	}
+
+	const projX = pa.x + along * dx
+	const projY = pa.y + along * dy
+	return Math.hypot(x - projX, y - projY)
 }

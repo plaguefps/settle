@@ -1,4 +1,5 @@
 import type {
+	PendingBuildConfirm,
 	RoomBoardCanvasBindings,
 	RoomPlayingBoardState,
 } from "@/frontend/hooks/room-game-board-types"
@@ -15,11 +16,12 @@ import {
 import {
 	listBuildableRoadEdges,
 	listBuildableSettlementIntersections,
+	listUpgradeableCityIntersections,
 } from "@/shared/game/building/validators"
 import { hasTurnBlockingPendingFromPublic } from "@/shared/game/playing-turn-blockers"
 import { listStealTargetsOnHex } from "@/shared/game/rules/robber"
 import { HEX_COUNT } from "@/shared/game/topology/hexes"
-import { toResourceHand } from "@/shared/game/types"
+import { BUILD_COSTS, hasResources, toResourceHand } from "@/shared/game/types"
 
 type UseRoomPlayingBoardParams = {
 	publicState: GamePublicState | null
@@ -39,6 +41,7 @@ export function useRoomPlayingBoard({
 	playing: RoomPlayingBoardState
 } {
 	const [buildMode, setBuildMode] = useState<Piece | null>(null)
+	const [pendingBuildConfirm, setPendingBuildConfirm] = useState<PendingBuildConfirm | null>(null)
 	const [robberHexPick, setRobberHexPick] = useState<number | null>(null)
 	const {
 		flow: devCardFlow,
@@ -73,7 +76,10 @@ export function useRoomPlayingBoard({
 	}, [canMoveRobber, publicState?.board])
 
 	useEffect(() => {
-		if (!canBuild || devCardFlowActive) setBuildMode(null)
+		if (!canBuild || devCardFlowActive) {
+			setBuildMode(null)
+			setPendingBuildConfirm(null)
+		}
 	}, [canBuild, devCardFlowActive])
 
 	useEffect(() => {
@@ -83,7 +89,20 @@ export function useRoomPlayingBoard({
 	useEffect(() => {
 		resetFlow()
 		setBuildMode(null)
+		setPendingBuildConfirm(null)
 	}, [publicState?.currentPlayerId, resetFlow])
+
+	useEffect(() => {
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key === "Escape") setPendingBuildConfirm(null)
+		}
+		window.addEventListener("keydown", onKeyDown)
+		return () => window.removeEventListener("keydown", onKeyDown)
+	}, [])
+
+	useEffect(() => {
+		setPendingBuildConfirm(null)
+	}, [buildMode])
 
 	useEffect(() => {
 		if (devCardFlow.step !== "road_building") return
@@ -97,22 +116,66 @@ export function useRoomPlayingBoard({
 		resetFlow,
 	])
 
+	const hasRolled = publicState?.lastDice !== null
+	const hand = toResourceHand(privateState?.hand)
+	const stock = privateState?.productionStock
+	const canAffordRoad = hasResources(hand, BUILD_COSTS.road)
+	const canAffordSettlement = hasResources(hand, BUILD_COSTS.settlement)
+	const canAffordCity = hasResources(hand, BUILD_COSTS.city)
+	const hasRoadPieces = (stock?.roads ?? 0) > 0
+	const hasSettlementPieces = (stock?.settlements ?? 0) > 0
+	const hasCityPieces = (stock?.cities ?? 0) > 0
+	const canBuildRoadNow = canBuild && hasRolled && canAffordRoad && hasRoadPieces
+	const canBuildSettlementNow = canBuild && hasRolled && canAffordSettlement && hasSettlementPieces
+	const canBuildCityNow = canBuild && hasRolled && canAffordCity && hasCityPieces
+
 	const roads = publicState?.roads
 	const buildings = publicState?.buildings
+	const placementState = useMemo(
+		() => (roads && buildings ? { roads: [...roads], buildings: [...buildings] } : null),
+		[roads, buildings],
+	)
+
 	const buildableRoadEdges = useMemo(() => {
-		if (!roads || !buildings) return []
-		if (!isRoadBuildingPlacement && buildMode !== "road") return []
-		return listBuildableRoadEdges({ roads: [...roads], buildings: [...buildings] }, userId)
-	}, [roads, buildings, userId, isRoadBuildingPlacement, buildMode])
+		if (!placementState) return []
+		return listBuildableRoadEdges(placementState, userId)
+	}, [placementState, userId])
 
 	const buildableSettlementIntersections = useMemo(() => {
-		if (!publicState || !canBuild || buildMode !== "settlement") return []
-		return listBuildableSettlementIntersections(
-			{ roads: [...publicState.roads], buildings: [...publicState.buildings] },
-			userId,
-			false,
-		)
-	}, [publicState, canBuild, buildMode, userId])
+		if (!placementState) return []
+		return listBuildableSettlementIntersections(placementState, userId, false)
+	}, [placementState, userId])
+
+	const upgradeableCityIntersections = useMemo(() => {
+		if (!placementState) return []
+		return listUpgradeableCityIntersections(placementState, userId)
+	}, [placementState, userId])
+
+	const showRoadPlacements =
+		isRoadBuildingPlacement ||
+		(canBuildRoadNow &&
+			buildableRoadEdges.length > 0 &&
+			(buildMode === null || buildMode === "road"))
+	const showSettlementPlacements =
+		canBuildSettlementNow &&
+		buildableSettlementIntersections.length > 0 &&
+		(buildMode === null || buildMode === "settlement")
+	const showCityPlacements =
+		canBuildCityNow &&
+		upgradeableCityIntersections.length > 0 &&
+		(buildMode === null || buildMode === "city")
+
+	const selectableBuildIntersections = useMemo(() => {
+		const ids: number[] = []
+		if (showSettlementPlacements) ids.push(...buildableSettlementIntersections)
+		if (showCityPlacements) ids.push(...upgradeableCityIntersections)
+		return ids
+	}, [
+		showSettlementPlacements,
+		showCityPlacements,
+		buildableSettlementIntersections,
+		upgradeableCityIntersections,
+	])
 
 	const confirmDevCardId = devCardFlow.step === "confirm" ? devCardFlow.cardId : null
 
@@ -138,15 +201,12 @@ export function useRoomPlayingBoard({
 		[publicState, userId, devCardFlowActive, startConfirm],
 	)
 
-	const hand = toResourceHand(privateState?.hand)
-
 	const stealTargets =
 		robberHexPick !== null && publicState
 			? listStealTargetsOnHex(publicState, robberHexPick, userId)
 			: []
 
-	const selectableEdges =
-		isRoadBuildingPlacement || buildMode === "road" ? buildableRoadEdges : undefined
+	const selectableEdges = showRoadPlacements ? buildableRoadEdges : undefined
 
 	const completeRobberMove = useCallback(
 		(hexId: number, stealFrom?: string) => {
@@ -156,16 +216,66 @@ export function useRoomPlayingBoard({
 		[sendAction],
 	)
 
+	const submitBuild = useCallback(
+		(piece: Piece, intersectionId?: number, edgeId?: number) => {
+			if (piece === "road" && edgeId !== undefined) {
+				sendAction({ type: "build_road", edgeId })
+			} else if (piece === "settlement" && intersectionId !== undefined) {
+				sendAction({ type: "build_settlement", intersectionId })
+			} else if (piece === "city" && intersectionId !== undefined) {
+				sendAction({ type: "build_city", intersectionId })
+			}
+			setPendingBuildConfirm(null)
+			setBuildMode(null)
+		},
+		[sendAction],
+	)
+
+	const confirmPendingBuild = useCallback(() => {
+		if (!pendingBuildConfirm) return
+		const { piece, intersectionId, edgeId } = pendingBuildConfirm
+		submitBuild(piece, intersectionId, edgeId)
+	}, [pendingBuildConfirm, submitBuild])
+
+	const placeBuild = useCallback(
+		(piece: Piece, intersectionId?: number, edgeId?: number) => {
+			if (buildMode === piece) {
+				submitBuild(piece, intersectionId, edgeId)
+				return
+			}
+			setPendingBuildConfirm({ piece, intersectionId, edgeId })
+		},
+		[buildMode, submitBuild],
+	)
+
 	const handleIntersectionClick = useCallback(
 		(id: number) => {
 			if (!canBuild) return
-			if (buildMode === "settlement") {
-				sendAction({ type: "build_settlement", intersectionId: id })
-			} else if (buildMode === "city") {
-				sendAction({ type: "build_city", intersectionId: id })
+			const cityAllowed =
+				(buildMode === "city" || buildMode === null) &&
+				canBuildCityNow &&
+				upgradeableCityIntersections.includes(id)
+			if (cityAllowed) {
+				placeBuild("city", id)
+				return
+			}
+			const settlementAllowed =
+				(buildMode === "settlement" || buildMode === null) &&
+				canBuildSettlementNow &&
+				buildableSettlementIntersections.includes(id)
+			if (settlementAllowed) {
+				placeBuild("settlement", id)
 			}
 		},
-		[canBuild, buildMode, sendAction],
+		[
+			canBuild,
+			buildMode,
+			canBuildCityNow,
+			canBuildSettlementNow,
+			upgradeableCityIntersections,
+			buildableSettlementIntersections,
+			placeBuild,
+		],
 	)
 
 	const handleHexClick = useCallback(
@@ -192,22 +302,41 @@ export function useRoomPlayingBoard({
 					edgeId,
 				})
 				resetFlow()
-			} else if (canBuild && buildMode === "road") {
-				sendAction({ type: "build_road", edgeId })
-				setBuildMode(null)
+			} else if (
+				canBuild &&
+				canBuildRoadNow &&
+				buildableRoadEdges.includes(edgeId) &&
+				(buildMode === "road" || buildMode === null)
+			) {
+				placeBuild("road", undefined, edgeId)
 			}
 		},
-		[isBuildingRoads, devCardFlow, canBuild, buildMode, sendAction, resetFlow],
+		[
+			isBuildingRoads,
+			devCardFlow,
+			canBuild,
+			canBuildRoadNow,
+			buildableRoadEdges,
+			buildMode,
+			sendAction,
+			resetFlow,
+			placeBuild,
+		],
 	)
+
+	const playerColor = publicState?.players.find(p => p.userId === userId)?.color ?? "currentColor"
 
 	const board: RoomBoardCanvasBindings = {
 		onIntersectionClick: handleIntersectionClick,
 		onEdgeClick: handleEdgeClick,
 		onHexClick: canMoveRobber ? handleHexClick : undefined,
 		selectableIntersections:
-			buildableSettlementIntersections.length > 0 ? buildableSettlementIntersections : undefined,
+			selectableBuildIntersections.length > 0 ? selectableBuildIntersections : undefined,
 		selectableEdges,
 		selectableHexes: canMoveRobber ? selectableRobberHexes : undefined,
+		pendingBuildConfirm,
+		onConfirmBuild: confirmPendingBuild,
+		playerColor,
 	}
 
 	return {

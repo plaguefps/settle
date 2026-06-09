@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test"
 import {
 	canBuildSettlement,
 	listBuildableSettlementIntersections,
+	listUpgradeableCityIntersections,
 } from "@/shared/game/building/validators"
 import {
 	COASTAL_INTERSECTIONS,
@@ -39,5 +40,19 @@ describe("canBuildSettlement", () => {
 		const placeable = listBuildableSettlementIntersections(state, "p1", true)
 		expect(placeable).toHaveLength(INTERSECTION_COUNT)
 		expect(placeable).toEqual(expect.arrayContaining(WATER_TIP_INTERSECTIONS.slice(0, 3)))
+	})
+})
+
+describe("listUpgradeableCityIntersections", () => {
+	it("returns only the player's settlements", () => {
+		const state = {
+			roads: [],
+			buildings: [
+				{ intersectionId: 3, playerId: "p1", kind: "settlement" as const },
+				{ intersectionId: 7, playerId: "p2", kind: "settlement" as const },
+				{ intersectionId: 11, playerId: "p1", kind: "city" as const },
+			],
+		}
+		expect(listUpgradeableCityIntersections(state, "p1")).toEqual([3])
 	})
 })

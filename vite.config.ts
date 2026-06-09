@@ -7,8 +7,11 @@ import viteReact, { reactCompilerPreset } from "@vitejs/plugin-react"
 import agents from "agents/vite"
 import { defineConfig } from "vite"
 
-const config = defineConfig({
+export default defineConfig({
 	resolve: { tsconfigPaths: true },
+	preview: {
+		allowedHosts: [".trycloudflare.com"],
+	},
 	plugins: [
 		agents(),
 		devtools(),
@@ -25,5 +28,3 @@ const config = defineConfig({
 		babel({ presets: [reactCompilerPreset()] }),
 	],
 })
-
-export default config

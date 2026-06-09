@@ -3,6 +3,7 @@ import type { Resource } from "@/shared/game/types"
 import { Container, Graphics, Sprite, Text } from "pixi.js"
 import { boardPx } from "@/frontend/components/board/board-layout"
 import { portSignRadius } from "@/frontend/components/board/port-layout"
+import { APP_FONT_FAMILY } from "@/frontend/lib/app-font-family"
 import { computePortPlacement } from "@/shared/game/board/port-placement"
 
 function addHarborQuay(
@@ -113,7 +114,7 @@ function addTradeMarker(
 		const question = new Text({
 			text: "?",
 			style: {
-				fontFamily: "Georgia, serif",
+				fontFamily: APP_FONT_FAMILY,
 				fontSize: boardPx(10) * scale,
 				fontWeight: "bold",
 				fill: 0x5c3020,
@@ -127,7 +128,7 @@ function addTradeMarker(
 	const ratioText = new Text({
 		text: ratio,
 		style: {
-			fontFamily: "system-ui, sans-serif",
+			fontFamily: APP_FONT_FAMILY,
 			fontSize: boardPx(8) * scale,
 			fontWeight: "bold",
 			fill: 0x3d2817,

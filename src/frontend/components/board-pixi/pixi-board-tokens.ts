@@ -4,6 +4,7 @@ import {
 	NUMBER_TOKEN_LIFT,
 	NUMBER_TOKEN_STYLE,
 } from "@/frontend/components/board/board-layout"
+import { APP_FONT_FAMILY } from "@/frontend/lib/app-font-family"
 import { NUMBER_PIPS } from "@/shared/lib/game-theme"
 
 const PIP_RADIUS = 1.5
@@ -48,7 +49,7 @@ export function addNumberToken(
 	const numberText = new Text({
 		text: String(num),
 		style: {
-			fontFamily: "Georgia, serif",
+			fontFamily: APP_FONT_FAMILY,
 			fontSize: boardPx(style.font),
 			fontWeight: "bold",
 			fill: isHot ? 0xb91c1c : 0x1a1a1a,

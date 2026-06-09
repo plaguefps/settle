@@ -25,7 +25,6 @@ export function RoomPlayingView({ userId, publicState, sendAction, errors }: Roo
 	})
 
 	const {
-		canBuild,
 		canMoveRobber,
 		buildMode,
 		setBuildMode,
@@ -35,7 +34,7 @@ export function RoomPlayingView({ userId, publicState, sendAction, errors }: Roo
 		devCardFlow,
 		devCardFlowActive,
 		confirmDevCardId,
-		hand,
+		placementPolicy,
 		handleDevCardClick,
 		handleDevCardConfirm,
 		handleDevCardBankPick,
@@ -50,10 +49,9 @@ export function RoomPlayingView({ userId, publicState, sendAction, errors }: Roo
 				publicState={publicState}
 				privateState={privateState}
 				userId={userId}
-				canBuild={canBuild}
 				buildMode={buildMode}
 				onBuildModeChange={setBuildMode}
-				serverHand={hand}
+				placementPolicy={placementPolicy}
 				sendAction={sendAction}
 				devCardFlow={devCardFlow}
 				devCardFlowActive={devCardFlowActive}

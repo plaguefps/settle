@@ -41,8 +41,6 @@ export const ROAD_SEGMENT_COVER = 0.72
 export const ROAD_SEGMENT_HEIGHT = boardPx(4)
 /** Road segment extend. */
 export const ROAD_SEGMENT_EXTEND = boardPx(1.5)
-/** Road highlight glow. */
-export const ROAD_HIGHLIGHT_GLOW = 10
 /** Hex border width. */
 export const HEX_BORDER_WIDTH = 1.5
 /** Building shadow rx. */
@@ -55,11 +53,6 @@ export const NUMBER_TOKEN_DISC_PX = boardPx(42)
 export const ROBBER_ICON_PX = boardPx(40)
 /** Robber icon y offset. */
 export const ROBBER_ICON_Y_OFFSET = 4
-
-/** Highlight intersection stroke. */
-export const HIGHLIGHT_INTERSECTION_STROKE = boardPx(3)
-/** Highlight intersection radius. */
-export const HIGHLIGHT_INTERSECTION_RADIUS = boardPx(14)
 
 /** Max distance from a trimmed road segment to register an edge click. */
 export const EDGE_PICK_DISTANCE = boardPx(8)

@@ -22,7 +22,6 @@ export function RoomSetupView({ userId, publicState, sendAction, errors }: RoomS
 	const bottomDock = privateState ? (
 		<SetupBottomDock
 			userId={userId}
-			hand={privateState.hand}
 			productionStock={privateState.productionStock}
 			isMyTurn={isMySetupTurn}
 			pendingRoad={setupPendingIntersection !== null}

@@ -22,21 +22,6 @@ export function viewportPointFromElement(
 	return { x: clientX - rect.left, y: clientY - rect.top }
 }
 
-/** Client coords → viewport canvas pixels (logical, not backing-store). */
-export function viewportPointFromClient(
-	canvas: HTMLCanvasElement,
-	clientX: number,
-	clientY: number,
-	viewportWidth: number,
-): { x: number; y: number } {
-	const rect = canvas.getBoundingClientRect()
-	const scale = canvas.width / rect.width
-	const sx = (clientX - rect.left) * scale
-	const sy = (clientY - rect.top) * scale
-	const dpr = viewportWidth > 0 ? canvas.width / viewportWidth : 1
-	return { x: sx / dpr, y: sy / dpr }
-}
-
 /** A resolved board placement hit target. */
 export type PlacementPick =
 	| { kind: "hex"; id: number }
@@ -101,39 +86,6 @@ export function pickPlacementTarget(
 	}
 
 	return bestPick
-}
-
-/** Selects hex. */
-export function pickHex(x: number, y: number, hexSize: number, selectableHexes: number[]): number {
-	let closestHex = -1
-	let closestDist = HEX_PICK_RADIUS
-	for (const hexId of selectableHexes) {
-		const center = hexCenter(hexId, hexSize)
-		const d = Math.hypot(center.x - x, center.y - y)
-		if (d < closestDist) {
-			closestDist = d
-			closestHex = hexId
-		}
-	}
-	return closestHex
-}
-
-/** Selects edge. */
-export function pickEdge(
-	x: number,
-	y: number,
-	positions: { x: number; y: number }[],
-	edgeIds: number[],
-): number {
-	let closestEdge = -1
-	let closestDist = EDGE_PICK_DISTANCE
-	for (const edgeId of edgeIds) {
-		const distance = distanceToPickableEdge(x, y, positions, edgeId)
-		if (distance === null || distance >= closestDist) continue
-		closestDist = distance
-		closestEdge = edgeId
-	}
-	return closestEdge
 }
 
 /** Selects intersection. */

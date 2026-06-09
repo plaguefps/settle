@@ -1,9 +1,4 @@
-import type { BoardViewState } from "@/frontend/components/board/board-view-state"
-import type { FlyingResource, HexHighlight } from "@/frontend/game-animation/animation-state"
-import type { ReadonlyBoardSnapshot } from "@/shared/game/protocol/state/board"
-import type { GamePublicState } from "@/shared/game/protocol/state/game"
-import type { Container } from "pixi.js"
-import type { RefObject } from "react"
+import type { BoardPixiAppProps } from "@/frontend/components/board-pixi/board-pixi-props"
 import { Application } from "@pixi/react"
 import { BoardPixiScene } from "@/frontend/components/board-pixi/board-pixi-scene"
 import { ensurePixiExtended } from "@/frontend/components/board-pixi/pixi-extend"
@@ -13,24 +8,6 @@ import { AnimationOverlay } from "@/frontend/game-animation/animation-overlay"
 
 ensurePixiExtended()
 
-type BoardPixiAppProps = {
-	viewportRef: RefObject<HTMLDivElement | null>
-	viewportWidth: number
-	viewportHeight: number
-	view: BoardViewState
-	board: ReadonlyBoardSnapshot
-	gameState: GamePublicState | null
-	highlightIntersections: number[]
-	highlightEdges: number[]
-	selectableHexes?: number[]
-	selectableEdges?: number[]
-	selectableIntersections?: number[]
-	onStageRef?: (stage: Container | null) => void
-	overlayContainerRef?: RefObject<Container | null>
-	hexHighlights?: HexHighlight[]
-	flyingResources?: FlyingResource[]
-}
-
 /** Pixi Application subtree (must be client-only). */
 export function BoardPixiApp({
 	viewportRef,
@@ -39,11 +16,7 @@ export function BoardPixiApp({
 	view,
 	board,
 	gameState,
-	highlightIntersections,
-	highlightEdges,
-	selectableHexes,
-	selectableEdges,
-	selectableIntersections,
+	selectable,
 	onStageRef,
 	overlayContainerRef,
 	hexHighlights = [],
@@ -71,11 +44,7 @@ export function BoardPixiApp({
 				buildAssets={buildAssets}
 				assetsReady={assetsReady}
 				placementPop={placementPop}
-				highlightIntersections={highlightIntersections}
-				highlightEdges={highlightEdges}
-				selectableHexes={selectableHexes}
-				selectableEdges={selectableEdges}
-				selectableIntersections={selectableIntersections}
+				selectable={selectable}
 				onStageRef={onStageRef}
 				overlayContainerRef={overlayContainerRef}
 			/>

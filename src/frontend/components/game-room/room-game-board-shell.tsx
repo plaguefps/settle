@@ -1,9 +1,10 @@
-import type { RoomBoardCanvasBindings } from "@/frontend/hooks/room-game-board-types"
+import type { RoomBoardBindings } from "@/frontend/hooks/room-game-board-types"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import type { Container } from "pixi.js"
 import type { ReactNode } from "react"
-import { useRef } from "react"
+import { useMemo, useRef } from "react"
 import { BoardPixi } from "@/frontend/components/board-pixi/board-pixi"
+import { roomBoardBindingsToPixiProps } from "@/frontend/components/board-pixi/board-pixi-props"
 import { BoardArea } from "@/frontend/components/game-room/board-area"
 import { useRoomViewerState } from "@/frontend/components/game-room/room-viewer-state-context"
 import { GameShell } from "@/frontend/components/game-shell/game-shell"
@@ -13,7 +14,7 @@ import { emptyHand } from "@/shared/game/types"
 
 type RoomGameBoardShellProps = {
 	publicState: GamePublicState | null
-	board: RoomBoardCanvasBindings
+	board: RoomBoardBindings
 	bottomDock: ReactNode
 	sidePanel?: ReactNode
 	errors?: ReactNode
@@ -44,10 +45,12 @@ export function RoomGameBoardShell({
 		viewerUserId,
 	})
 
-	const effectiveHand = displayHand?.displayHand ?? privateState?.hand ?? emptyHand()
+	const serverHand = privateState?.hand ?? emptyHand()
+	const effectiveHand = displayHand?.displayHand ?? serverHand
+	const boardPixiInteraction = useMemo(() => roomBoardBindingsToPixiProps(board), [board])
 
 	return (
-		<DisplayHandProvider hand={effectiveHand}>
+		<DisplayHandProvider value={{ displayHand: effectiveHand, serverHand }}>
 			<GameShell
 				errors={errors}
 				sidePanel={sidePanel}
@@ -57,17 +60,7 @@ export function RoomGameBoardShell({
 							<BoardPixi
 								board={publicState.board}
 								gameState={publicState}
-								onIntersectionClick={board.onIntersectionClick}
-								onEdgeClick={board.onEdgeClick}
-								onHexClick={board.onHexClick}
-								highlightEdges={board.highlightEdges}
-								highlightIntersections={board.highlightIntersections}
-								selectableIntersections={board.selectableIntersections}
-								selectableEdges={board.selectableEdges}
-								selectableHexes={board.selectableHexes}
-								pendingBuildConfirm={board.pendingBuildConfirm}
-								onConfirmBuild={board.onConfirmBuild}
-								playerColor={board.playerColor}
+								{...boardPixiInteraction}
 								overlayContainerRef={overlayContainerRef}
 								hexHighlights={hexHighlights}
 								flyingResources={flyingResources}

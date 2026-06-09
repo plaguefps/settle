@@ -1,19 +1,25 @@
 import type { ResourceHand } from "@/shared/game/types"
 import { createContext, useContext, type ReactNode } from "react"
 
-const DisplayHandContext = createContext<ResourceHand | null>(null)
-
-export function DisplayHandProvider({
-	hand,
-	children,
-}: {
-	hand: ResourceHand | null
-	children: ReactNode
-}) {
-	return <DisplayHandContext.Provider value={hand}>{children}</DisplayHandContext.Provider>
+export type DisplayHandValue = {
+	displayHand: ResourceHand
+	serverHand: ResourceHand
 }
 
-export function useDisplayHand(fallback: ResourceHand): ResourceHand {
+const DisplayHandContext = createContext<DisplayHandValue | null>(null)
+
+export function DisplayHandProvider({
+	value,
+	children,
+}: {
+	value: DisplayHandValue
+	children: ReactNode
+}) {
+	return <DisplayHandContext.Provider value={value}>{children}</DisplayHandContext.Provider>
+}
+
+export function useDisplayHandContext(): DisplayHandValue {
 	const ctx = useContext(DisplayHandContext)
-	return ctx ?? fallback
+	if (!ctx) throw new Error("useDisplayHandContext must be used within DisplayHandProvider")
+	return ctx
 }

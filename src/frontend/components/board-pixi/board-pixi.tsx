@@ -1,10 +1,5 @@
-import type { BoardViewState } from "@/frontend/components/board/board-view-state"
-import type { FlyingResource, HexHighlight } from "@/frontend/game-animation/animation-state"
-import type { PendingBuildConfirm } from "@/frontend/hooks/room-game-board-types"
-import type { ReadonlyBoardSnapshot } from "@/shared/game/protocol/state/board"
-import type { GamePublicState } from "@/shared/game/protocol/state/game"
-import type { Container } from "pixi.js"
-import { lazy, Suspense, useCallback, useEffect, type RefObject } from "react"
+import type { BoardPixiProps } from "@/frontend/components/board-pixi/board-pixi-props"
+import { lazy, Suspense, useCallback, useEffect } from "react"
 import { useBoardPixiViewport } from "@/frontend/components/board-pixi/use-board-pixi-viewport"
 import { BOARD_HEX_SIZE } from "@/frontend/components/board/board-layout"
 import {
@@ -22,29 +17,6 @@ const BoardPixiApp = lazy(() =>
 	})),
 )
 
-type BoardPixiProps = {
-	board: ReadonlyBoardSnapshot | null
-	gameState: GamePublicState | null
-	onIntersectionClick?: (id: number) => void
-	onEdgeClick?: (id: number) => void
-	onHexClick?: (hexId: number) => void
-	highlightIntersections?: number[]
-	highlightEdges?: number[]
-	selectableIntersections?: number[]
-	selectableEdges?: number[]
-	selectableHexes?: number[]
-	onStageRef?: (stage: Container | null) => void
-	overlayContainerRef?: RefObject<Container | null>
-	hexHighlights?: HexHighlight[]
-	flyingResources?: FlyingResource[]
-	onViewportReady?: (el: HTMLElement | null) => void
-	onViewChange?: (view: BoardViewState) => void
-	onViewportSizeChange?: (size: { width: number; height: number }) => void
-	pendingBuildConfirm?: PendingBuildConfirm | null
-	onConfirmBuild?: () => void
-	playerColor?: string
-}
-
 /** PixiJS board with pan/zoom and hit testing (replaces BoardCanvas). */
 export function BoardPixi({
 	board,
@@ -52,8 +24,6 @@ export function BoardPixi({
 	onIntersectionClick,
 	onEdgeClick,
 	onHexClick,
-	highlightIntersections = [],
-	highlightEdges = [],
 	selectableIntersections,
 	selectableEdges,
 	selectableHexes,
@@ -100,10 +70,8 @@ export function BoardPixi({
 		const { x, y } = pt
 		const positions = intersectionPositions(BOARD_HEX_SIZE)
 
-		const edgePickList = selectableEdges ?? (highlightEdges.length > 0 ? highlightEdges : undefined)
-		const intPickList =
-			selectableIntersections ??
-			(highlightIntersections.length > 0 ? highlightIntersections : undefined)
+		const edgePickList = selectableEdges
+		const intPickList = selectableIntersections
 
 		const placementPick = pickPlacementTarget(
 			x,
@@ -219,11 +187,11 @@ export function BoardPixi({
 						view={view}
 						board={board}
 						gameState={gameState}
-						highlightIntersections={highlightIntersections}
-						highlightEdges={highlightEdges}
-						selectableHexes={selectableHexes}
-						selectableEdges={selectableEdges}
-						selectableIntersections={selectableIntersections}
+						selectable={{
+							selectableHexes,
+							selectableEdges,
+							selectableIntersections,
+						}}
 						onStageRef={onStageRef}
 						overlayContainerRef={overlayContainerRef}
 						hexHighlights={hexHighlights}

@@ -1,7 +1,7 @@
-import type { PlacementScaleMap } from "@/frontend/components/board/board-layers"
+import type { PlacementScaleMap } from "@/frontend/components/board/board-draw-types"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
-import { placementPopScale } from "@/frontend/components/board/board-draw"
 import { collectPlacementKeys, roadPlacementKey } from "@/frontend/components/board/placement-keys"
+import { placementPopScale } from "@/frontend/components/board/placement-pop-scale"
 
 /** Placement anim ms. */
 export const PLACEMENT_ANIM_MS = 320

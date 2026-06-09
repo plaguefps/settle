@@ -1,6 +1,10 @@
 import type { ReadonlyBoardSnapshot } from "@/shared/game/protocol/state/board"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import type { Resource, Terrain } from "@/shared/game/types"
+import type { Texture } from "pixi.js"
+
+/** Placement scale keyed by placement key. */
+export type PlacementScaleMap = Map<string, number>
 
 /** Board render params. */
 export type BoardRenderParams = {
@@ -10,23 +14,20 @@ export type BoardRenderParams = {
 	board: ReadonlyBoardSnapshot
 	gameState: GamePublicState | null
 	playerColors: Map<string, string>
-	highlightIntersections: number[]
-	highlightEdges: number[]
 }
 
-/** Board piece images. */
+/** Board piece textures. */
 export type BoardPieceImages = {
-	settlement: HTMLImageElement
-	city: HTMLImageElement
+	settlement: Texture
+	city: Texture
 }
 
-/** Board render assets. */
+/** Pixi textures for board rendering. */
 export type BoardRenderAssets = {
-	terrainImages: Map<Terrain, HTMLImageElement>
-	resourceImages: Map<Resource, HTMLImageElement>
-	robberImage: HTMLImageElement | null
-	numberTokenImage: HTMLImageElement | null
+	terrainTextures: Map<Terrain, Texture>
+	resourceTextures: Map<Resource, Texture>
+	robberTexture: Texture | null
+	numberTokenTexture: Texture | null
 	pieceImages: Map<string, BoardPieceImages>
-	roadImages: Map<string, HTMLImageElement>
-	highlightRoadImage: HTMLImageElement
+	roadTextures: Map<string, Texture>
 }

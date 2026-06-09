@@ -1,12 +1,11 @@
 import type { PlayerPrivateState } from "@/shared/game/protocol/state/game"
-import type { Piece, ResourceHand } from "@/shared/game/types"
+import type { Piece } from "@/shared/game/types"
 import { BuildActionButtons } from "@/frontend/components/game-room/build-action-buttons"
 import { ResourceDock } from "@/frontend/components/game-shell/resource-dock"
-import { useDisplayHand } from "@/frontend/game-animation/display-hand-context"
+import { useDisplayHandContext } from "@/frontend/game-animation/display-hand-context"
 
 type SetupBottomDockProps = {
 	userId: string
-	hand: ResourceHand
 	productionStock: PlayerPrivateState["productionStock"]
 	isMyTurn: boolean
 	pendingRoad: boolean
@@ -15,12 +14,11 @@ type SetupBottomDockProps = {
 /** Setup-phase dock: piece stock and resource hand, with the current placement step highlighted. */
 export function SetupBottomDock({
 	userId,
-	hand,
 	productionStock,
 	isMyTurn,
 	pendingRoad,
 }: SetupBottomDockProps) {
-	const displayHand = useDisplayHand(hand)
+	const { displayHand } = useDisplayHandContext()
 	const buildMode: Piece | null = isMyTurn ? (pendingRoad ? "road" : "settlement") : null
 
 	return (

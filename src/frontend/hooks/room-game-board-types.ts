@@ -1,3 +1,4 @@
+import type { BuildPlacementPolicy } from "@/frontend/components/board/build-placement-policy"
 import type { DevCardFlow } from "@/frontend/hooks/use-dev-card-flow"
 import type { PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import type { StealTarget } from "@/shared/game/rules/robber"
@@ -11,12 +12,10 @@ export type PendingBuildConfirm = {
 }
 
 /** Props wired from room hooks into {@link BoardPixi}. */
-export type RoomBoardCanvasBindings = {
+export type RoomBoardBindings = {
 	onIntersectionClick: (id: number) => void
 	onEdgeClick: (edgeId: number) => void
 	onHexClick?: (hexId: number) => void
-	highlightEdges?: number[]
-	highlightIntersections?: number[]
 	selectableIntersections?: number[]
 	selectableEdges?: number[]
 	selectableHexes?: number[]
@@ -24,6 +23,9 @@ export type RoomBoardCanvasBindings = {
 	onConfirmBuild?: () => void
 	playerColor?: string
 }
+
+/** @deprecated Use {@link RoomBoardBindings}. */
+export type RoomBoardCanvasBindings = RoomBoardBindings
 
 /** Setup-phase board hook return (rail + turn prompt). */
 export type RoomSetupBoardState = {
@@ -45,6 +47,7 @@ export type RoomPlayingBoardState = {
 	devCardFlowActive: boolean
 	confirmDevCardId: string | null
 	hand: ResourceHand
+	placementPolicy: BuildPlacementPolicy
 	handleDevCardClick: (card: PlayerPrivateState["devCards"][number]) => void
 	handleDevCardConfirm: () => void
 	handleDevCardBankPick: (resource: Resource) => void

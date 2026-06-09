@@ -4,6 +4,7 @@ import type {
 } from "@/frontend/components/board/board-draw-types"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import type { Resource, Terrain } from "@/shared/game/types"
+import { Assets, Texture } from "pixi.js"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { CITY_ICON_SIZE, SETTLEMENT_ICON_SIZE } from "@/frontend/components/board/board-layout"
 import {
@@ -21,20 +22,26 @@ import {
 	RESOURCE_IMAGE_URL,
 	TERRAIN_IMAGE_URL,
 } from "@/shared/lib/game-image-assets"
-import { loadImage } from "@/shared/lib/load-image"
 import { svgStringToImage } from "@/shared/lib/svg-to-image"
 
-const HIGHLIGHT_ROAD_COLOR = "#fde047"
+function imageToTexture(img: HTMLImageElement): Texture {
+	const texture = Texture.from(img)
+	texture.source.update()
+	return texture
+}
 
-/** React hook for board assets. */
+async function loadUrlTexture(url: string): Promise<Texture> {
+	return Assets.load(url)
+}
+
+/** React hook for Pixi board textures. */
 export function useBoardAssets(gameState: GamePublicState | null) {
-	const terrainImagesRef = useRef<Map<Terrain, HTMLImageElement>>(new Map())
-	const resourceImagesRef = useRef<Map<Resource, HTMLImageElement>>(new Map())
-	const robberImageRef = useRef<HTMLImageElement | null>(null)
-	const numberTokenImageRef = useRef<HTMLImageElement | null>(null)
+	const terrainTexturesRef = useRef<Map<Terrain, Texture>>(new Map())
+	const resourceTexturesRef = useRef<Map<Resource, Texture>>(new Map())
+	const robberTextureRef = useRef<Texture | null>(null)
+	const numberTokenTextureRef = useRef<Texture | null>(null)
 	const pieceImagesRef = useRef<Map<string, BoardPieceImages>>(new Map())
-	const roadImagesRef = useRef<Map<string, HTMLImageElement>>(new Map())
-	const highlightRoadRef = useRef<HTMLImageElement | null>(null)
+	const roadTexturesRef = useRef<Map<string, Texture>>(new Map())
 	const [assetsReady, setAssetsReady] = useState(0)
 
 	useEffect(() => {
@@ -44,21 +51,18 @@ export function useBoardAssets(gameState: GamePublicState | null) {
 
 		void Promise.all([
 			...terrainsWithImages.map(async t => {
-				const img = await loadImage(TERRAIN_IMAGE_URL[t])
-				if (!cancelled) terrainImagesRef.current.set(t, img)
+				const tex = await loadUrlTexture(TERRAIN_IMAGE_URL[t])
+				if (!cancelled) terrainTexturesRef.current.set(t, tex)
 			}),
 			...resourcesWithImages.map(async r => {
-				const img = await loadImage(RESOURCE_IMAGE_URL[r])
-				if (!cancelled) resourceImagesRef.current.set(r, img)
+				const tex = await loadUrlTexture(RESOURCE_IMAGE_URL[r])
+				if (!cancelled) resourceTexturesRef.current.set(r, tex)
 			}),
-			loadImage(BOARD_ROBBER_URL).then(img => {
-				if (!cancelled) robberImageRef.current = img
+			loadUrlTexture(BOARD_ROBBER_URL).then(tex => {
+				if (!cancelled) robberTextureRef.current = tex
 			}),
-			loadImage(BOARD_NUMBER_TOKEN_URL).then(img => {
-				if (!cancelled) numberTokenImageRef.current = img
-			}),
-			svgStringToImage(roadSegmentSvg(HIGHLIGHT_ROAD_COLOR), 100, 10).then(img => {
-				if (!cancelled) highlightRoadRef.current = img
+			loadUrlTexture(BOARD_NUMBER_TOKEN_URL).then(tex => {
+				if (!cancelled) numberTokenTextureRef.current = tex
 			}),
 		]).then(() => {
 			if (!cancelled) setAssetsReady(n => n + 1)
@@ -75,7 +79,7 @@ export function useBoardAssets(gameState: GamePublicState | null) {
 		if (!playerColorsKey) return
 		const colors = parsePlayerColorFingerprint(playerColorsKey)
 		const missingPieces = colors.filter(c => !pieceImagesRef.current.has(c))
-		const missingRoads = colors.filter(c => !roadImagesRef.current.has(c))
+		const missingRoads = colors.filter(c => !roadTexturesRef.current.has(c))
 
 		const tasks: Promise<void>[] = []
 
@@ -91,7 +95,10 @@ export function useBoardAssets(gameState: GamePublicState | null) {
 							),
 							svgStringToImage(cityPieceSvg(color), CITY_ICON_SIZE * 2, CITY_ICON_SIZE * 2),
 						])
-						pieceImagesRef.current.set(color, { settlement, city })
+						pieceImagesRef.current.set(color, {
+							settlement: imageToTexture(settlement),
+							city: imageToTexture(city),
+						})
 					}),
 				).then(() => undefined),
 			)
@@ -102,7 +109,7 @@ export function useBoardAssets(gameState: GamePublicState | null) {
 				Promise.all(
 					missingRoads.map(async color => {
 						const img = await svgStringToImage(roadSegmentSvg(color), 200, 20)
-						roadImagesRef.current.set(color, img)
+						roadTexturesRef.current.set(color, imageToTexture(img))
 					}),
 				).then(() => undefined),
 			)
@@ -112,22 +119,21 @@ export function useBoardAssets(gameState: GamePublicState | null) {
 
 		void Promise.all(tasks).then(() => {
 			const paletteReady = colors.every(
-				c => pieceImagesRef.current.has(c) && roadImagesRef.current.has(c),
+				c => pieceImagesRef.current.has(c) && roadTexturesRef.current.has(c),
 			)
 			if (paletteReady) setAssetsReady(n => n + 1)
 		})
 	}, [playerColorsKey])
 
 	const buildAssets = useCallback((): BoardRenderAssets | null => {
-		if (!highlightRoadRef.current) return null
+		if (!numberTokenTextureRef.current) return null
 		return {
-			terrainImages: terrainImagesRef.current,
-			resourceImages: resourceImagesRef.current,
-			robberImage: robberImageRef.current,
-			numberTokenImage: numberTokenImageRef.current,
+			terrainTextures: terrainTexturesRef.current,
+			resourceTextures: resourceTexturesRef.current,
+			robberTexture: robberTextureRef.current,
+			numberTokenTexture: numberTokenTextureRef.current,
 			pieceImages: pieceImagesRef.current,
-			roadImages: roadImagesRef.current,
-			highlightRoadImage: highlightRoadRef.current,
+			roadTextures: roadTexturesRef.current,
 		}
 	}, [])
 

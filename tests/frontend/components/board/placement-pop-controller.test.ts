@@ -1,8 +1,8 @@
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import { describe, expect, it } from "bun:test"
-import { PLACEMENT_POP_MIN_VISIBLE_SCALE } from "@/frontend/components/board/board-draw"
 import { buildingPlacementKey, roadPlacementKey } from "@/frontend/components/board/placement-keys"
 import { PlacementPopController } from "@/frontend/components/board/placement-pop-controller"
+import { PLACEMENT_POP_MIN_VISIBLE_SCALE } from "@/frontend/components/board/placement-pop-scale"
 
 function gameWith(
 	roads: GamePublicState["roads"],

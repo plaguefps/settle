@@ -1,16 +1,13 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import type { ReactNode } from "react"
-import { PlayingActionBar } from "@/frontend/components/game-room/playing/playing-controls"
+import { PlayingBottomDock } from "@/frontend/components/game-room/playing/playing-bottom-dock"
 import { PlayingSidePanel } from "@/frontend/components/game-room/playing/playing-side-panel"
 import { RoomGameBoardShell } from "@/frontend/components/game-room/room-game-board-shell"
 import { useRoomViewerState } from "@/frontend/components/game-room/room-viewer-state-context"
-import { canPlayDevCard } from "@/frontend/hooks/use-dev-card-flow"
 import { useRoomPlayingBoard } from "@/frontend/hooks/use-room-playing-board"
 
 type RoomPlayingViewProps = {
-	roomName: string
-	connected: boolean
 	userId: string
 	publicState: GamePublicState | null
 	sendAction: (action: GameAction) => void
@@ -18,14 +15,7 @@ type RoomPlayingViewProps = {
 }
 
 /** Main game phase: build modes, dev cards, robber, and playing controls. */
-export function RoomPlayingView({
-	roomName,
-	connected,
-	userId,
-	publicState,
-	sendAction,
-	errors,
-}: RoomPlayingViewProps) {
+export function RoomPlayingView({ userId, publicState, sendAction, errors }: RoomPlayingViewProps) {
 	const { privateState } = useRoomViewerState()
 	const { board, playing } = useRoomPlayingBoard({
 		publicState,
@@ -35,7 +25,6 @@ export function RoomPlayingView({
 	})
 
 	const {
-		canBuild,
 		canMoveRobber,
 		buildMode,
 		setBuildMode,
@@ -45,7 +34,7 @@ export function RoomPlayingView({
 		devCardFlow,
 		devCardFlowActive,
 		confirmDevCardId,
-		hand,
+		placementPolicy,
 		handleDevCardClick,
 		handleDevCardConfirm,
 		handleDevCardBankPick,
@@ -54,22 +43,18 @@ export function RoomPlayingView({
 		resetDevCardFlow,
 	} = playing
 
-	const actionBar =
+	const bottomDock =
 		privateState && publicState ? (
-			<PlayingActionBar
+			<PlayingBottomDock
 				publicState={publicState}
 				privateState={privateState}
 				userId={userId}
-				canBuild={canBuild}
 				buildMode={buildMode}
 				onBuildModeChange={setBuildMode}
-				hand={hand}
+				placementPolicy={placementPolicy}
 				sendAction={sendAction}
 				devCardFlow={devCardFlow}
 				devCardFlowActive={devCardFlowActive}
-				canPlayDevCard={card =>
-					publicState ? canPlayDevCard(publicState, userId, card, devCardFlowActive) : false
-				}
 				confirmDevCardId={confirmDevCardId}
 				onDevCardClick={handleDevCardClick}
 				onDevCardConfirm={handleDevCardConfirm}
@@ -78,18 +63,15 @@ export function RoomPlayingView({
 				onDevCardRemovePick={handleDevCardRemovePick}
 				onDevCardResourceConfirm={handleDevCardResourceConfirm}
 			/>
-		) : undefined
+		) : null
 
 	return (
 		<RoomGameBoardShell
-			roomName={roomName}
-			connected={connected}
-			phase="playing"
 			publicState={publicState}
 			board={board}
-			footer={actionBar}
+			bottomDock={bottomDock}
 			errors={errors}
-			rightRailContent={
+			sidePanel={
 				publicState ? (
 					<PlayingSidePanel
 						publicState={publicState}

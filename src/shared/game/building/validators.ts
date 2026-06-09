@@ -124,6 +124,16 @@ export function listBuildableRoadEdges(state: RoadPlacementState, playerId: stri
 	return edges
 }
 
+/** Intersections where the player can upgrade a settlement to a city. */
+export function listUpgradeableCityIntersections(
+	state: SettlementPlacementState,
+	playerId: string,
+): number[] {
+	return state.buildings
+		.filter(b => b.playerId === playerId && b.kind === "settlement")
+		.map(b => b.intersectionId)
+}
+
 function hasPlayerBuilding(state: RoadPlacementState, node: number, playerId: string): boolean {
 	return state.buildings.some(b => b.intersectionId === node && b.playerId === playerId)
 }

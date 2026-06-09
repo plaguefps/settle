@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test"
 import {
 	PLACEMENT_POP_MIN_VISIBLE_SCALE,
 	placementPopScale,
-} from "@/frontend/components/board/board-draw"
+} from "@/frontend/components/board/placement-pop-scale"
 
 describe("placementPopScale", () => {
 	it("never returns zero at the start of the animation", () => {

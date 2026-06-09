@@ -70,8 +70,8 @@ function TradeOfferCard({
 	return (
 		<div
 			className={cn(
-				"space-y-2 rounded-lg border bg-card p-3 text-card-foreground transition-opacity",
-				expired ? "border-amber-500/40 opacity-60" : "border-white/20",
+				"space-y-2 rounded-lg p-3 text-primary-foreground transition-opacity",
+				expired && "opacity-60",
 			)}
 		>
 			<div className="space-y-1">
@@ -251,8 +251,8 @@ export function IncomingTradePanel({
 	if (visible.length === 0) return null
 
 	return (
-		<div className="flex max-h-48 shrink-0 flex-col gap-2 overflow-y-auto border-t border-white/10 bg-card/95 px-4 py-2 text-card-foreground">
-			<p className="text-xs font-medium text-card-foreground/70">Trade offers</p>
+		<div className="flex max-h-48 shrink-0 flex-col gap-2 overflow-y-auto px-1 py-1 text-primary-foreground">
+			<p className="text-xs font-medium text-primary-foreground/80 drop-shadow-sm">Trade offers</p>
 			{pendingOffers.map(offer => (
 				<IncomingTradeOfferCard
 					key={offer.id}

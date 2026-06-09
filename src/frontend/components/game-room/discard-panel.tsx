@@ -13,8 +13,8 @@ export function DiscardPanel({ required, selected, onConfirm }: DiscardPanelProp
 	const selectedTotal = resourceCount(selected)
 
 	return (
-		<div className="flex shrink-0 items-center justify-between gap-4 border-t border-destructive/40 bg-destructive/10 px-4 py-2">
-			<p className="text-sm font-medium text-destructive">
+		<div className="flex shrink-0 items-center justify-between gap-4 px-1 py-1">
+			<p className="text-sm font-medium text-red-300 drop-shadow-sm">
 				Discard {required} cards — move cards from your hand into the pile below ({selectedTotal}/
 				{required})
 			</p>

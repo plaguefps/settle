@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { viewportPointFromClient } from "@/frontend/components/board/board-pick"
+import { viewportPointFromElement } from "@/frontend/components/board/board-pick"
 import {
 	createInitialBoardView,
 	type BoardViewState,
@@ -19,16 +19,15 @@ type DragState = {
 	didPan: boolean
 }
 
-/** React hook for board viewport. */
-export function useBoardViewport() {
+/** Pan/zoom input for the Pixi board viewport div. */
+export function useBoardPixiViewport() {
 	const viewportRef = useRef<HTMLDivElement>(null)
-	const canvasRef = useRef<HTMLCanvasElement>(null)
 	const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 })
 	const [view, setView] = useState<BoardViewState>({ panX: 0, panY: 0, zoom: 1 })
 	const viewRef = useRef(view)
 	viewRef.current = view
 
-	const hasFittedViewRef = useRef(false)
+	const userAdjustedViewRef = useRef(false)
 	const dragRef = useRef<DragState | null>(null)
 	const pendingClickRef = useRef<{ clientX: number; clientY: number } | null>(null)
 
@@ -53,41 +52,31 @@ export function useBoardViewport() {
 
 	useEffect(() => {
 		if (viewportSize.width <= 0 || viewportSize.height <= 0) return
-		if (!hasFittedViewRef.current) {
+		if (!userAdjustedViewRef.current) {
 			setView(createInitialBoardView(viewportSize.width, viewportSize.height))
-			hasFittedViewRef.current = true
 		}
 	}, [viewportSize.width, viewportSize.height])
 
-	useEffect(() => {
-		const canvas = canvasRef.current
-		if (!canvas || viewportSize.width <= 0) return
-		const dpr = Math.min(window.devicePixelRatio || 1, 2.5)
-		canvas.width = Math.round(viewportSize.width * dpr)
-		canvas.height = Math.round(viewportSize.height * dpr)
-	}, [viewportSize])
-
-	const clientToViewport = useCallback(
-		(clientX: number, clientY: number) => {
-			const canvas = canvasRef.current
-			if (!canvas) return null
-			return viewportPointFromClient(canvas, clientX, clientY, viewportSize.width)
-		},
-		[viewportSize.width],
-	)
+	const clientToViewport = useCallback((clientX: number, clientY: number) => {
+		const el = viewportRef.current
+		if (!el) return null
+		return viewportPointFromElement(el, clientX, clientY)
+	}, [])
 
 	const resetView = useCallback(() => {
 		if (viewportSize.width <= 0) return
+		userAdjustedViewRef.current = false
 		setView(createInitialBoardView(viewportSize.width, viewportSize.height))
 	}, [viewportSize.width, viewportSize.height])
 
 	const handleWheel = useCallback(
-		(e: React.WheelEvent<HTMLCanvasElement>) => {
+		(e: React.WheelEvent<HTMLDivElement>) => {
 			e.preventDefault()
 			const pt = clientToViewport(e.clientX, e.clientY)
 			if (!pt || viewportSize.width <= 0) return
 
 			const delta = e.deltaY < 0 ? WHEEL_ZOOM_FACTOR : 1 / WHEEL_ZOOM_FACTOR
+			userAdjustedViewRef.current = true
 			setView(prev =>
 				zoomAboutPoint(
 					prev,
@@ -102,13 +91,13 @@ export function useBoardViewport() {
 		[clientToViewport, viewportSize.width, viewportSize.height],
 	)
 
-	const handlePointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+	const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
 		if (e.button !== 0 && e.button !== 1) return
-		const canvas = canvasRef.current
-		if (!canvas) return
+		const el = viewportRef.current
+		if (!el) return
 
 		e.preventDefault()
-		canvas.setPointerCapture(e.pointerId)
+		el.setPointerCapture(e.pointerId)
 		dragRef.current = {
 			pointerId: e.pointerId,
 			startClientX: e.clientX,
@@ -118,47 +107,35 @@ export function useBoardViewport() {
 			didPan: false,
 		}
 		pendingClickRef.current = e.button === 0 ? { clientX: e.clientX, clientY: e.clientY } : null
-		canvas.style.cursor = "grabbing"
+		el.style.cursor = "grabbing"
 	}, [])
 
-	const handlePointerMove = useCallback(
-		(e: React.PointerEvent<HTMLCanvasElement>) => {
-			const drag = dragRef.current
-			if (!drag || drag.pointerId !== e.pointerId) return
+	const handlePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+		const drag = dragRef.current
+		if (!drag || drag.pointerId !== e.pointerId) return
 
-			const canvas = canvasRef.current
-			if (!canvas) return
+		const dx = e.clientX - drag.startClientX
+		const dy = e.clientY - drag.startClientY
 
-			const rect = canvas.getBoundingClientRect()
-			const scale = rect.width > 0 ? canvas.width / rect.width : 1
-			const dpr = viewportSize.width > 0 ? canvas.width / viewportSize.width : 1
-			const dx = ((e.clientX - drag.startClientX) * scale) / dpr
-			const dy = ((e.clientY - drag.startClientY) * scale) / dpr
+		if (!drag.didPan && Math.hypot(dx, dy) > DRAG_CLICK_THRESHOLD_PX) {
+			drag.didPan = true
+			pendingClickRef.current = null
+		}
 
-			if (
-				!drag.didPan &&
-				Math.hypot(e.clientX - drag.startClientX, e.clientY - drag.startClientY) >
-					DRAG_CLICK_THRESHOLD_PX
-			) {
-				drag.didPan = true
-				pendingClickRef.current = null
-			}
+		if (!drag.didPan) return
 
-			if (!drag.didPan) return
-
-			setView(prev => ({ ...prev, panX: drag.startPanX + dx, panY: drag.startPanY + dy }))
-		},
-		[viewportSize.width],
-	)
+		userAdjustedViewRef.current = true
+		setView(prev => ({ ...prev, panX: drag.startPanX + dx, panY: drag.startPanY + dy }))
+	}, [])
 
 	const endDrag = useCallback((pointerId: number) => {
 		const drag = dragRef.current
 		if (!drag || drag.pointerId !== pointerId) return null
 
-		const canvas = canvasRef.current
-		if (canvas) {
-			canvas.releasePointerCapture(pointerId)
-			canvas.style.cursor = "grab"
+		const el = viewportRef.current
+		if (el) {
+			el.releasePointerCapture(pointerId)
+			el.style.cursor = "grab"
 		}
 
 		const pending = pendingClickRef.current
@@ -168,16 +145,16 @@ export function useBoardViewport() {
 	}, [])
 
 	const handlePointerUp = useCallback(
-		(e: React.PointerEvent<HTMLCanvasElement>) => endDrag(e.pointerId),
+		(e: React.PointerEvent<HTMLDivElement>) => endDrag(e.pointerId),
 		[endDrag],
 	)
 
-	const handlePointerCancel = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+	const handlePointerCancel = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
 		if (dragRef.current?.pointerId !== e.pointerId) return
 		dragRef.current = null
 		pendingClickRef.current = null
-		const canvas = canvasRef.current
-		if (canvas) canvas.style.cursor = "grab"
+		const el = viewportRef.current
+		if (el) el.style.cursor = "grab"
 	}, [])
 
 	const boardPointFromClient = useCallback(
@@ -191,7 +168,6 @@ export function useBoardViewport() {
 
 	return {
 		viewportRef,
-		canvasRef,
 		viewportSize,
 		view,
 		viewRef,

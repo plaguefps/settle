@@ -41,8 +41,6 @@ export const ROAD_SEGMENT_COVER = 0.72
 export const ROAD_SEGMENT_HEIGHT = boardPx(4)
 /** Road segment extend. */
 export const ROAD_SEGMENT_EXTEND = boardPx(1.5)
-/** Road highlight glow. */
-export const ROAD_HIGHLIGHT_GLOW = 10
 /** Hex border width. */
 export const HEX_BORDER_WIDTH = 1.5
 /** Building shadow rx. */
@@ -56,19 +54,16 @@ export const ROBBER_ICON_PX = boardPx(40)
 /** Robber icon y offset. */
 export const ROBBER_ICON_Y_OFFSET = 4
 
-/** Highlight intersection stroke. */
-export const HIGHLIGHT_INTERSECTION_STROKE = boardPx(3)
-/** Highlight intersection radius. */
-export const HIGHLIGHT_INTERSECTION_RADIUS = boardPx(14)
-
-/** Edge pick distance. */
-export const EDGE_PICK_DISTANCE = boardPx(12)
-/** Intersection pick distance. */
-export const INTERSECTION_PICK_DISTANCE = boardPx(20)
+/** Max distance from a trimmed road segment to register an edge click. */
+export const EDGE_PICK_DISTANCE = boardPx(8)
+/** Max distance from an intersection vertex to register a settlement/city click. */
+export const INTERSECTION_PICK_DISTANCE = boardPx(14)
+/** Fraction of each edge end excluded from road hit testing (matches road sprite inset). */
+export const EDGE_PICK_ENDPOINT_MARGIN = (1 - ROAD_SEGMENT_COVER) / 2
 
 /** Pulse radius min. */
-export const PULSE_RADIUS_MIN = boardPx(8)
+export const PULSE_RADIUS_MIN = boardPx(5)
 /** Pulse radius range. */
-export const PULSE_RADIUS_RANGE = boardPx(10)
+export const PULSE_RADIUS_RANGE = boardPx(3)
 /** Pulse stroke width. */
-export const PULSE_STROKE_WIDTH = boardPx(2.5)
+export const PULSE_STROKE_WIDTH = boardPx(2)

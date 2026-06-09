@@ -1,68 +1,82 @@
-import type { RoomBoardCanvasBindings } from "@/frontend/hooks/room-game-board-types"
+import type { RoomBoardBindings } from "@/frontend/hooks/room-game-board-types"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
+import type { Container } from "pixi.js"
 import type { ReactNode } from "react"
-import { BoardCanvas } from "@/frontend/components/board/board-canvas"
+import { useMemo, useRef } from "react"
+import { BoardPixi } from "@/frontend/components/board-pixi/board-pixi"
+import { roomBoardBindingsToPixiProps } from "@/frontend/components/board-pixi/board-pixi-props"
 import { BoardArea } from "@/frontend/components/game-room/board-area"
-import { GameRoomLayout } from "@/frontend/components/game-room/game-room-layout"
-import { RightRail } from "@/frontend/components/game-room/right-rail"
+import { useRoomViewerState } from "@/frontend/components/game-room/room-viewer-state-context"
+import { GameShell } from "@/frontend/components/game-shell/game-shell"
+import { DisplayHandProvider } from "@/frontend/game-animation/display-hand-context"
+import { useAnimationDirector } from "@/frontend/game-animation/use-animation-director"
+import { emptyHand } from "@/shared/game/types"
 
 type RoomGameBoardShellProps = {
-	roomName: string
-	connected: boolean
-	phase: string
 	publicState: GamePublicState | null
-	board: RoomBoardCanvasBindings
-	footer?: ReactNode
-	rightRailContent: ReactNode
+	board: RoomBoardBindings
+	bottomDock: ReactNode
+	sidePanel?: ReactNode
 	errors?: ReactNode
 }
 
-/** Shared in-game layout: header, board canvas, footer action bar, right rail. */
+/** Shared in-game layout: immersive shell, Pixi board, bottom dock. */
 export function RoomGameBoardShell({
-	roomName,
-	connected,
-	phase,
 	publicState,
 	board,
-	footer,
-	rightRailContent,
+	bottomDock,
+	sidePanel,
 	errors,
 }: RoomGameBoardShellProps) {
+	const { privateState, viewerUserId } = useRoomViewerState()
+	const overlayContainerRef = useRef<Container | null>(null)
+
+	const {
+		hexHighlights,
+		flyingResources,
+		displayHand,
+		setBoardViewport,
+		setBoardView,
+		setViewportSize,
+	} = useAnimationDirector({
+		actionLog: publicState?.actionLog ?? [],
+		board: publicState?.board ?? null,
+		privateHand: privateState?.hand ?? null,
+		viewerUserId,
+	})
+
+	const serverHand = privateState?.hand ?? emptyHand()
+	const effectiveHand = displayHand?.displayHand ?? serverHand
+	const boardPixiInteraction = useMemo(() => roomBoardBindingsToPixiProps(board), [board])
+
 	return (
-		<GameRoomLayout
-			roomName={roomName}
-			connected={connected}
-			phase={phase}
-			errors={errors}
-			board={
-				<BoardArea footer={footer}>
-					{publicState?.board ? (
-						<BoardCanvas
-							board={publicState.board}
-							gameState={publicState}
-							onIntersectionClick={board.onIntersectionClick}
-							onEdgeClick={board.onEdgeClick}
-							onHexClick={board.onHexClick}
-							highlightEdges={board.highlightEdges}
-							highlightIntersections={board.highlightIntersections}
-							selectableIntersections={board.selectableIntersections}
-							selectableEdges={board.selectableEdges}
-							selectableHexes={board.selectableHexes}
-						/>
-					) : (
-						<div className="flex flex-1 items-center justify-center text-sm text-primary-foreground/60">
-							Loading board…
-						</div>
-					)}
-				</BoardArea>
-			}
-			rightRail={
-				publicState ? (
-					<RightRail>{rightRailContent}</RightRail>
-				) : (
-					<aside className="w-72 shrink-0 self-stretch bg-game-rail p-3" />
-				)
-			}
-		/>
+		<DisplayHandProvider value={{ displayHand: effectiveHand, serverHand }}>
+			<GameShell
+				errors={errors}
+				sidePanel={sidePanel}
+				board={
+					<BoardArea>
+						{publicState?.board ? (
+							<BoardPixi
+								board={publicState.board}
+								gameState={publicState}
+								{...boardPixiInteraction}
+								overlayContainerRef={overlayContainerRef}
+								hexHighlights={hexHighlights}
+								flyingResources={flyingResources}
+								onViewportReady={setBoardViewport}
+								onViewChange={setBoardView}
+								onViewportSizeChange={setViewportSize}
+							/>
+						) : (
+							<div className="flex flex-1 items-center justify-center text-sm text-primary-foreground/60">
+								Loading board…
+							</div>
+						)}
+					</BoardArea>
+				}
+				bottomDock={bottomDock}
+			/>
+		</DisplayHandProvider>
 	)
 }

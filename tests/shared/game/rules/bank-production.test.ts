@@ -99,8 +99,9 @@ describe("applyDiceProduction", () => {
 			currentPlayerIndex: 0,
 		}
 
-		const { grants, robberBlockedHexIds } = applyDiceProduction(state, targetTotal!)
+		const { grants, robberBlockedHexIds, hexProductions } = applyDiceProduction(state, targetTotal!)
 		expect(robberBlockedHexIds).toEqual([targetHexId])
 		expect(grants.size).toBe(0)
+		expect(hexProductions).toEqual([])
 	})
 })

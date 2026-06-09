@@ -6,6 +6,7 @@ import {
 	CityIcon,
 	DevCardIcon,
 	DiceIcon,
+	LogHexTile,
 	MysteryCardIcon,
 	ResourceIcon,
 	RoadIcon,
@@ -27,33 +28,10 @@ function playerName(state: GamePublicState, userId: string): string {
 	return state.players.find(p => p.userId === userId)?.displayName ?? "Unknown"
 }
 
-const PLAYER_LOG_ICON_SIZE = 16
-
-function PlayerLogIcon({ state, userId }: { state: GamePublicState; userId: string }) {
-	const color = playerColor(state, userId)
-	const initial = playerName(state, userId).charAt(0).toUpperCase()
-	return (
-		<span
-			className="inline-flex shrink-0 items-center justify-center rounded-full align-middle font-bold text-white"
-			style={{
-				backgroundColor: color,
-				width: PLAYER_LOG_ICON_SIZE,
-				height: PLAYER_LOG_ICON_SIZE,
-				fontSize: 10,
-			}}
-		>
-			{initial}
-		</span>
-	)
-}
-
 function PlayerName({ state, userId }: { state: GamePublicState; userId: string }) {
 	return (
-		<span className="inline-flex items-center gap-1 align-middle">
-			<PlayerLogIcon state={state} userId={userId} />
-			<span className="font-semibold" style={{ color: playerColor(state, userId) }}>
-				{playerName(state, userId)}
-			</span>
+		<span className="font-semibold" style={{ color: playerColor(state, userId) }}>
+			{playerName(state, userId)}
 		</span>
 	)
 }
@@ -68,6 +46,7 @@ function PieceLabel({ piece, color }: { piece: Piece; color: string }) {
 }
 
 const PIECE_LOG_ICON_SIZE = 18
+const LOG_HEX_TILE_SIZE = 32
 
 const PIECE_LOG_ICONS: Record<Piece, (color: string) => ReactNode> = {
 	settlement: color => <SettlementIcon size={PIECE_LOG_ICON_SIZE} color={color} />,
@@ -142,7 +121,7 @@ function LogEntryContent({
 						Robber
 						<RobberIcon size={PIECE_LOG_ICON_SIZE} />
 					</span>{" "}
-					to {formatHexLabel(state, entry.hexId)}
+					to <LogHexFromId state={state} hexId={entry.hexId} />
 				</>
 			)
 		case "stole":
@@ -180,7 +159,10 @@ function LogEntryContent({
 			return <>Insufficient stock to distribute resources</>
 		case "robber_blocked_production":
 			return (
-				<>{formatHexLabel(state, entry.hexId)} is blocked by the Robber. No resources produced.</>
+				<>
+					<LogHexFromId state={state} hexId={entry.hexId} />
+					{" is blocked by the Robber. No resources produced."}
+				</>
 			)
 		case "got_resources":
 			if (entry.source === "year_of_plenty") {
@@ -281,16 +263,18 @@ function VpGainedLabel({ piece }: { piece: Piece }) {
 	return <span className="text-muted-foreground"> (+{vp} VP)</span>
 }
 
-function formatHexLabel(state: GamePublicState, hexId: number): string {
+function LogHexFromId({ state, hexId }: { state: GamePublicState; hexId: number }) {
 	const hex = state.board?.hexes[hexId]
-	if (!hex) return `hex ${hexId}`
-	const terrain = capitalize(hex.terrain)
-	if (hex.number === null) return terrain
-	return `${terrain} ${hex.number}`
+	if (!hex) return <>hex {hexId}</>
+	return <LogHexTile terrain={hex.terrain} number={hex.number} size={LOG_HEX_TILE_SIZE} />
+}
+
+type GameLogProps = {
+	variant?: "card" | "overlay"
 }
 
 /** UI for game log. */
-export function GameLog() {
+export function GameLog({ variant = "card" }: GameLogProps) {
 	const { publicState, privateState } = useRoomViewerState()
 	const scrollRootRef = useRef<HTMLDivElement>(null)
 	const entries = publicState
@@ -298,12 +282,58 @@ export function GameLog() {
 		: []
 
 	useEffect(() => {
-		const viewport = scrollRootRef.current?.querySelector('[data-slot="scroll-area-viewport"]')
+		const el = scrollRootRef.current
+		if (!el) return
+		if (variant === "overlay") {
+			el.scrollTop = el.scrollHeight
+			return
+		}
+		const viewport = el.querySelector('[data-slot="scroll-area-viewport"]')
 		if (viewport) viewport.scrollTop = viewport.scrollHeight
-	}, [entries.length])
+	}, [entries.length, variant])
 
 	if (!publicState || entries.length === 0) {
 		return null
+	}
+
+	const logList = (
+		<ul className="space-y-2 text-sm">
+			{entries.map((entry, index) => {
+				if (entry.kind === "turn_separator") {
+					return (
+						<li key={`sep-${index}`} className="py-1">
+							<Separator
+								className={variant === "overlay" ? "bg-primary-foreground/20" : undefined}
+							/>
+						</li>
+					)
+				}
+
+				return (
+					<li
+						key={`log-${index}`}
+						className={
+							variant === "overlay"
+								? "leading-snug text-primary-foreground/90 drop-shadow-sm"
+								: "leading-snug text-foreground/90"
+						}
+					>
+						<LogEntryContent state={publicState} entry={entry} />
+					</li>
+				)
+			})}
+		</ul>
+	)
+
+	if (variant === "overlay") {
+		return (
+			<div
+				ref={scrollRootRef}
+				className="max-h-[45vh] [scrollbar-width:none] overflow-y-auto px-1 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+			>
+				{logList}
+			</div>
+		)
 	}
 
 	return (
@@ -312,25 +342,7 @@ export function GameLog() {
 				<CardTitle className="text-sm font-semibold text-muted-foreground">Game Log</CardTitle>
 			</CardHeader>
 			<CardContent className="flex min-h-0 flex-1 flex-col p-0" ref={scrollRootRef}>
-				<ScrollArea className="min-h-0 flex-1 px-4 pb-4">
-					<ul className="space-y-2 text-sm">
-						{entries.map((entry, index) => {
-							if (entry.kind === "turn_separator") {
-								return (
-									<li key={`sep-${index}`} className="py-1">
-										<Separator />
-									</li>
-								)
-							}
-
-							return (
-								<li key={`log-${index}`} className="leading-snug text-foreground/90">
-									<LogEntryContent state={publicState} entry={entry} />
-								</li>
-							)
-						})}
-					</ul>
-				</ScrollArea>
+				<ScrollArea className="min-h-0 flex-1 px-4 pb-4">{logList}</ScrollArea>
 			</CardContent>
 		</Card>
 	)

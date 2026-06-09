@@ -1,7 +1,4 @@
-import type {
-	RoomBoardCanvasBindings,
-	RoomSetupBoardState,
-} from "@/frontend/hooks/room-game-board-types"
+import type { RoomBoardBindings, RoomSetupBoardState } from "@/frontend/hooks/room-game-board-types"
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import { useCallback, useMemo } from "react"
@@ -16,7 +13,7 @@ type UseRoomSetupBoardParams = {
 
 /** Setup-phase board highlights and placement click handlers. */
 export function useRoomSetupBoard({ publicState, userId, sendAction }: UseRoomSetupBoardParams): {
-	board: RoomBoardCanvasBindings
+	board: RoomBoardBindings
 	setup: RoomSetupBoardState
 } {
 	const isMySetupTurn = publicState?.phase === "setup" && publicState.currentPlayerId === userId
@@ -32,7 +29,7 @@ export function useRoomSetupBoard({ publicState, userId, sendAction }: UseRoomSe
 	}, [publicState, isMySetupTurn, setupPendingIntersection, userId])
 
 	const setupRoadEdges =
-		setupPendingIntersection !== null
+		isMySetupTurn && setupPendingIntersection !== null
 			? (INTERSECTION_EDGES[setupPendingIntersection] ?? []).filter(
 					edgeId => !publicState?.roads.some(r => r.edgeId === edgeId),
 				)
@@ -60,12 +57,10 @@ export function useRoomSetupBoard({ publicState, userId, sendAction }: UseRoomSe
 		p => p.userId === publicState.currentPlayerId,
 	)?.displayName
 
-	const board: RoomBoardCanvasBindings = {
+	const board: RoomBoardBindings = {
 		onIntersectionClick: handleIntersectionClick,
 		onEdgeClick: handleEdgeClick,
-		highlightEdges: setupRoadEdges,
-		highlightIntersections:
-			buildableSettlementIntersections.length > 0 ? buildableSettlementIntersections : undefined,
+		selectableEdges: setupRoadEdges.length > 0 ? setupRoadEdges : undefined,
 		selectableIntersections:
 			buildableSettlementIntersections.length > 0 ? buildableSettlementIntersections : undefined,
 	}

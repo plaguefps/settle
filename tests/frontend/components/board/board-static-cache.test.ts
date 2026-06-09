@@ -1,7 +1,7 @@
 import type { BoardSnapshot } from "@/shared/game/protocol/state/board"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import { describe, expect, it } from "bun:test"
-import { boardStaticContentKey } from "@/frontend/components/board/board-static-cache"
+import { boardStaticContentKey } from "@/frontend/components/board/board-content-key"
 import { buildingPlacementKey } from "@/frontend/components/board/placement-keys"
 
 function minimalBoard(robberHexId = 0): BoardSnapshot {
@@ -45,8 +45,6 @@ describe("boardStaticContentKey", () => {
 		const board = minimalBoard()
 		const base = {
 			board,
-			highlightIntersections: [] as number[],
-			highlightEdges: [] as number[],
 			assetsReady: 1,
 		}
 		const settlement = minimalGameState({
@@ -66,8 +64,6 @@ describe("boardStaticContentKey", () => {
 		const board = minimalBoard()
 		const base = {
 			board,
-			highlightIntersections: [],
-			highlightEdges: [],
 			assetsReady: 1,
 		}
 		const roadA = minimalGameState({ roads: [{ edgeId: 1, playerId: "p1" }] })
@@ -88,16 +84,12 @@ describe("boardStaticContentKey", () => {
 			boardStaticContentKey({
 				board: boardB,
 				gameState: gs,
-				highlightIntersections: [],
-				highlightEdges: [],
 				assetsReady: 1,
 			}),
 		).not.toBe(
 			boardStaticContentKey({
 				board: boardA,
 				gameState: gs,
-				highlightIntersections: [],
-				highlightEdges: [],
 				assetsReady: 1,
 			}),
 		)

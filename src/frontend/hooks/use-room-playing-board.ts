@@ -1,5 +1,6 @@
 import type {
-	RoomBoardCanvasBindings,
+	PendingBuildConfirm,
+	RoomBoardBindings,
 	RoomPlayingBoardState,
 } from "@/frontend/hooks/room-game-board-types"
 import type { GameAction } from "@/shared/game/protocol"
@@ -7,15 +8,15 @@ import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol
 import type { Piece } from "@/shared/game/types"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
+	computeBuildPlacementPolicy,
+	isRoadBuildingPlacementFlow,
+} from "@/frontend/components/board/build-placement-policy"
+import {
 	canPlayDevCard,
 	isDevCardFlowActive,
 	useDevCardActions,
 	useDevCardFlow,
 } from "@/frontend/hooks/use-dev-card-flow"
-import {
-	listBuildableRoadEdges,
-	listBuildableSettlementIntersections,
-} from "@/shared/game/building/validators"
 import { hasTurnBlockingPendingFromPublic } from "@/shared/game/playing-turn-blockers"
 import { listStealTargetsOnHex } from "@/shared/game/rules/robber"
 import { HEX_COUNT } from "@/shared/game/topology/hexes"
@@ -35,10 +36,11 @@ export function useRoomPlayingBoard({
 	userId,
 	sendAction,
 }: UseRoomPlayingBoardParams): {
-	board: RoomBoardCanvasBindings
+	board: RoomBoardBindings
 	playing: RoomPlayingBoardState
 } {
 	const [buildMode, setBuildMode] = useState<Piece | null>(null)
+	const [pendingBuildConfirm, setPendingBuildConfirm] = useState<PendingBuildConfirm | null>(null)
 	const [robberHexPick, setRobberHexPick] = useState<number | null>(null)
 	const {
 		flow: devCardFlow,
@@ -49,7 +51,7 @@ export function useRoomPlayingBoard({
 	} = useDevCardFlow()
 
 	const isBuildingRoads = publicState?.roadBuildingPending?.userId === userId
-	const isRoadBuildingPlacement = isBuildingRoads || devCardFlow.step === "road_building"
+	const isRoadBuildingPlacement = isRoadBuildingPlacementFlow(devCardFlow, publicState, userId)
 	const devCardFlowActive =
 		isDevCardFlowActive(devCardFlow) || publicState?.roadBuildingPending?.userId === userId
 
@@ -73,7 +75,10 @@ export function useRoomPlayingBoard({
 	}, [canMoveRobber, publicState?.board])
 
 	useEffect(() => {
-		if (!canBuild || devCardFlowActive) setBuildMode(null)
+		if (!canBuild || devCardFlowActive) {
+			setBuildMode(null)
+			setPendingBuildConfirm(null)
+		}
 	}, [canBuild, devCardFlowActive])
 
 	useEffect(() => {
@@ -83,7 +88,20 @@ export function useRoomPlayingBoard({
 	useEffect(() => {
 		resetFlow()
 		setBuildMode(null)
+		setPendingBuildConfirm(null)
 	}, [publicState?.currentPlayerId, resetFlow])
+
+	useEffect(() => {
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key === "Escape") setPendingBuildConfirm(null)
+		}
+		window.addEventListener("keydown", onKeyDown)
+		return () => window.removeEventListener("keydown", onKeyDown)
+	}, [])
+
+	useEffect(() => {
+		setPendingBuildConfirm(null)
+	}, [buildMode])
 
 	useEffect(() => {
 		if (devCardFlow.step !== "road_building") return
@@ -97,22 +115,32 @@ export function useRoomPlayingBoard({
 		resetFlow,
 	])
 
-	const roads = publicState?.roads
-	const buildings = publicState?.buildings
-	const buildableRoadEdges = useMemo(() => {
-		if (!roads || !buildings) return []
-		if (!isRoadBuildingPlacement && buildMode !== "road") return []
-		return listBuildableRoadEdges({ roads: [...roads], buildings: [...buildings] }, userId)
-	}, [roads, buildings, userId, isRoadBuildingPlacement, buildMode])
+	const hasRolled = publicState?.lastDice !== null
+	const hand = toResourceHand(privateState?.hand)
 
-	const buildableSettlementIntersections = useMemo(() => {
-		if (!publicState || !canBuild || buildMode !== "settlement") return []
-		return listBuildableSettlementIntersections(
-			{ roads: [...publicState.roads], buildings: [...publicState.buildings] },
+	const placementPolicy = useMemo(
+		() =>
+			computeBuildPlacementPolicy({
+				publicState,
+				hand,
+				stock: privateState?.productionStock,
+				userId,
+				canBuild,
+				hasRolled,
+				buildMode,
+				isRoadBuildingPlacement,
+			}),
+		[
+			publicState,
+			hand,
+			privateState?.productionStock,
 			userId,
-			false,
-		)
-	}, [publicState, canBuild, buildMode, userId])
+			canBuild,
+			hasRolled,
+			buildMode,
+			isRoadBuildingPlacement,
+		],
+	)
 
 	const confirmDevCardId = devCardFlow.step === "confirm" ? devCardFlow.cardId : null
 
@@ -138,15 +166,10 @@ export function useRoomPlayingBoard({
 		[publicState, userId, devCardFlowActive, startConfirm],
 	)
 
-	const hand = toResourceHand(privateState?.hand)
-
 	const stealTargets =
 		robberHexPick !== null && publicState
 			? listStealTargetsOnHex(publicState, robberHexPick, userId)
 			: []
-
-	const selectableEdges =
-		isRoadBuildingPlacement || buildMode === "road" ? buildableRoadEdges : undefined
 
 	const completeRobberMove = useCallback(
 		(hexId: number, stealFrom?: string) => {
@@ -156,16 +179,58 @@ export function useRoomPlayingBoard({
 		[sendAction],
 	)
 
+	const submitBuild = useCallback(
+		(piece: Piece, intersectionId?: number, edgeId?: number) => {
+			if (piece === "road" && edgeId !== undefined) {
+				sendAction({ type: "build_road", edgeId })
+			} else if (piece === "settlement" && intersectionId !== undefined) {
+				sendAction({ type: "build_settlement", intersectionId })
+			} else if (piece === "city" && intersectionId !== undefined) {
+				sendAction({ type: "build_city", intersectionId })
+			}
+			setPendingBuildConfirm(null)
+			setBuildMode(null)
+		},
+		[sendAction],
+	)
+
+	const confirmPendingBuild = useCallback(() => {
+		if (!pendingBuildConfirm) return
+		const { piece, intersectionId, edgeId } = pendingBuildConfirm
+		submitBuild(piece, intersectionId, edgeId)
+	}, [pendingBuildConfirm, submitBuild])
+
+	const placeBuild = useCallback(
+		(piece: Piece, intersectionId?: number, edgeId?: number) => {
+			if (buildMode === piece) {
+				submitBuild(piece, intersectionId, edgeId)
+				return
+			}
+			setPendingBuildConfirm({ piece, intersectionId, edgeId })
+		},
+		[buildMode, submitBuild],
+	)
+
 	const handleIntersectionClick = useCallback(
 		(id: number) => {
 			if (!canBuild) return
-			if (buildMode === "settlement") {
-				sendAction({ type: "build_settlement", intersectionId: id })
-			} else if (buildMode === "city") {
-				sendAction({ type: "build_city", intersectionId: id })
+			const cityAllowed =
+				(buildMode === "city" || buildMode === null) &&
+				placementPolicy.canBuildCityNow &&
+				placementPolicy.upgradeableCityIntersections.includes(id)
+			if (cityAllowed) {
+				placeBuild("city", id)
+				return
+			}
+			const settlementAllowed =
+				(buildMode === "settlement" || buildMode === null) &&
+				placementPolicy.canBuildSettlementNow &&
+				placementPolicy.buildableSettlementIntersections.includes(id)
+			if (settlementAllowed) {
+				placeBuild("settlement", id)
 			}
 		},
-		[canBuild, buildMode, sendAction],
+		[canBuild, buildMode, placementPolicy, placeBuild],
 	)
 
 	const handleHexClick = useCallback(
@@ -192,22 +257,42 @@ export function useRoomPlayingBoard({
 					edgeId,
 				})
 				resetFlow()
-			} else if (canBuild && buildMode === "road") {
-				sendAction({ type: "build_road", edgeId })
-				setBuildMode(null)
+			} else if (
+				canBuild &&
+				placementPolicy.canBuildRoadNow &&
+				placementPolicy.buildableRoadEdges.includes(edgeId) &&
+				(buildMode === "road" || buildMode === null)
+			) {
+				placeBuild("road", undefined, edgeId)
 			}
 		},
-		[isBuildingRoads, devCardFlow, canBuild, buildMode, sendAction, resetFlow],
+		[
+			isBuildingRoads,
+			devCardFlow,
+			canBuild,
+			placementPolicy,
+			buildMode,
+			sendAction,
+			resetFlow,
+			placeBuild,
+		],
 	)
 
-	const board: RoomBoardCanvasBindings = {
+	const playerColor = publicState?.players.find(p => p.userId === userId)?.color ?? "currentColor"
+
+	const board: RoomBoardBindings = {
 		onIntersectionClick: handleIntersectionClick,
 		onEdgeClick: handleEdgeClick,
 		onHexClick: canMoveRobber ? handleHexClick : undefined,
 		selectableIntersections:
-			buildableSettlementIntersections.length > 0 ? buildableSettlementIntersections : undefined,
-		selectableEdges,
+			placementPolicy.board.selectableIntersections.length > 0
+				? placementPolicy.board.selectableIntersections
+				: undefined,
+		selectableEdges: placementPolicy.board.selectableEdges,
 		selectableHexes: canMoveRobber ? selectableRobberHexes : undefined,
+		pendingBuildConfirm,
+		onConfirmBuild: confirmPendingBuild,
+		playerColor,
 	}
 
 	return {
@@ -224,6 +309,7 @@ export function useRoomPlayingBoard({
 			devCardFlowActive,
 			confirmDevCardId,
 			hand,
+			placementPolicy,
 			handleDevCardClick,
 			handleDevCardConfirm,
 			handleDevCardBankPick,

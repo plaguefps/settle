@@ -1,11 +1,6 @@
+import type { FlySpec } from "@/frontend/game-animation/fly-runner"
 import type { ReadonlyBoardSnapshot } from "@/shared/game/protocol/state/board"
 import type { GameLogEntry } from "@/shared/game/protocol/state/log"
-type AnimationAnchorRegistry = {
-	getAnchor: (id: string) => HTMLElement | null
-	playerAnchorId: (userId: string) => string
-	resourceSlotAnchorId: (userId: string, resource: string) => string
-}
-import type { FlySpec } from "@/frontend/game-animation/fly-runner"
 import {
 	PRODUCTION_STAGGER_MS,
 	productionSpawnOffset,
@@ -13,6 +8,12 @@ import {
 } from "@/frontend/game-animation/animation-state"
 import { hexIdToBitmap } from "@/frontend/game-animation/board-projection"
 import { RESOURCES, type Resource, type ResourceHand } from "@/shared/game/types"
+
+type AnimationAnchorRegistry = {
+	getAnchor: (id: string) => HTMLElement | null
+	playerAnchorId: (userId: string) => string
+	resourceSlotAnchorId: (userId: string, resource: string) => string
+}
 
 /** Skip fly animations when catching up after reconnect (many log entries at once). */
 export const ANIMATION_CATCH_UP_THRESHOLD = 6

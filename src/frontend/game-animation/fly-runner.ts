@@ -23,11 +23,14 @@ export class FlyRunner {
 	private generation = 0
 	private timers = new Set<ReturnType<typeof setTimeout>>()
 	private flyId = 0
+	private activeBatchFinish: (() => void) | null = null
 
 	clear(): void {
 		this.generation++
 		for (const timer of this.timers) clearTimeout(timer)
 		this.timers.clear()
+		this.activeBatchFinish?.()
+		this.activeBatchFinish = null
 	}
 
 	spawnBatch(specs: FlySpec[], callbacks: FlyRunnerCallbacks): Promise<void> {
@@ -52,6 +55,15 @@ export class FlyRunner {
 		callbacks.onSpawn(batch)
 
 		return new Promise(resolve => {
+			let settled = false
+			const finish = () => {
+				if (settled) return
+				settled = true
+				if (this.activeBatchFinish === finish) this.activeBatchFinish = null
+				resolve()
+			}
+			this.activeBatchFinish = finish
+
 			for (const fly of batch) {
 				if (!fly.onComplete) continue
 				const timer = setTimeout(() => {
@@ -61,13 +73,13 @@ export class FlyRunner {
 				this.timers.add(timer)
 			}
 			const timer = setTimeout(() => {
+				this.timers.delete(timer)
 				if (gen !== this.generation) {
-					resolve()
+					finish()
 					return
 				}
 				callbacks.onRemove(idSet)
-				this.timers.delete(timer)
-				resolve()
+				finish()
 			}, totalMs)
 			this.timers.add(timer)
 		})

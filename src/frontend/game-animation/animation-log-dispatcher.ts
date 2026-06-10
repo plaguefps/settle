@@ -34,6 +34,42 @@ export type AnimationLogDispatcherDeps = {
 	commitViewerResource: (resource: Resource) => void
 }
 
+function buildProductionFlySpecs(
+	entries: ReadonlyArray<{
+		hexId: number
+		grants: readonly { userId: string; resource: Resource; amount: number }[]
+	}>,
+	deps: AnimationLogDispatcherDeps,
+): FlySpec[] {
+	const specs: FlySpec[] = []
+	let staggerIndex = 0
+
+	for (const { hexId, grants } of entries) {
+		const baseFrom = hexIdToBitmap(hexId)
+		for (const grant of grants) {
+			const to =
+				deps.resolveProductionFlyTarget(grant.userId, grant.resource) ??
+				deps.resolveAnchorBitmap(deps.anchorRegistry.playerAnchorId(grant.userId))
+			for (let i = 0; i < grant.amount; i++) {
+				const offset = productionSpawnOffset(i, grant.amount)
+				specs.push({
+					resource: grant.resource,
+					from: { x: baseFrom.x + offset.x, y: baseFrom.y + offset.y },
+					to,
+					startDelayMs: staggerIndex * PRODUCTION_STAGGER_MS,
+					onComplete:
+						deps.viewerUserId === grant.userId
+							? () => deps.commitViewerResource(grant.resource)
+							: undefined,
+				})
+				staggerIndex++
+			}
+		}
+	}
+
+	return specs
+}
+
 function scheduleProductionBatch(
 	entries: ReadonlyArray<{
 		hexId: number
@@ -41,14 +77,13 @@ function scheduleProductionBatch(
 	}>,
 	deps: AnimationLogDispatcherDeps,
 ) {
-	const viewerDefer: Partial<ResourceHand> = {}
+	const specs = buildProductionFlySpecs(entries, deps)
+	if (specs.length === 0) return
 
-	for (const { grants } of entries) {
-		for (const grant of grants) {
-			if (deps.viewerUserId === grant.userId) {
-				viewerDefer[grant.resource] = (viewerDefer[grant.resource] ?? 0) + grant.amount
-			}
-		}
+	const viewerDefer: Partial<ResourceHand> = {}
+	for (const spec of specs) {
+		if (!spec.onComplete) continue
+		viewerDefer[spec.resource] = (viewerDefer[spec.resource] ?? 0) + 1
 	}
 
 	if (Object.values(viewerDefer).some(c => (c ?? 0) > 0)) {
@@ -56,33 +91,6 @@ function scheduleProductionBatch(
 	}
 
 	deps.enqueue(async () => {
-		const specs: FlySpec[] = []
-		let staggerIndex = 0
-
-		for (const { hexId, grants } of entries) {
-			const baseFrom = hexIdToBitmap(hexId)
-			for (const grant of grants) {
-				const to =
-					deps.resolveProductionFlyTarget(grant.userId, grant.resource) ??
-					deps.resolveAnchorBitmap(deps.anchorRegistry.playerAnchorId(grant.userId))
-				for (let i = 0; i < grant.amount; i++) {
-					const offset = productionSpawnOffset(i, grant.amount)
-					specs.push({
-						resource: grant.resource,
-						from: { x: baseFrom.x + offset.x, y: baseFrom.y + offset.y },
-						to,
-						startDelayMs: staggerIndex * PRODUCTION_STAGGER_MS,
-						onComplete:
-							deps.viewerUserId === grant.userId
-								? () => deps.commitViewerResource(grant.resource)
-								: undefined,
-					})
-					staggerIndex++
-				}
-			}
-		}
-
-		if (specs.length === 0) return
 		await deps.spawnFlyBatch(specs)
 	})
 }

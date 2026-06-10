@@ -10,6 +10,7 @@ import { useRoomViewerState } from "@/frontend/components/game-room/room-viewer-
 import { GameShell } from "@/frontend/components/game-shell/game-shell"
 import { DisplayHandProvider } from "@/frontend/game-animation/display-hand-context"
 import { useAnimationDirector } from "@/frontend/game-animation/use-animation-director"
+import { selectAnimationActionLog } from "@/shared/game/core/game-log"
 import { emptyHand } from "@/shared/game/types"
 
 type RoomGameBoardShellProps = {
@@ -39,7 +40,7 @@ export function RoomGameBoardShell({
 		setBoardView,
 		setViewportSize,
 	} = useAnimationDirector({
-		actionLog: publicState?.actionLog ?? [],
+		actionLog: selectAnimationActionLog(publicState?.actionLog ?? [], privateState?.actionLog),
 		board: publicState?.board ?? null,
 		privateHand: privateState?.hand ?? null,
 		viewerUserId,

@@ -226,6 +226,14 @@ export function BoardPixiScene({
 	}, [paintStaticLayers])
 
 	useEffect(() => {
+		if (hasSelectableTargets) return
+		const layers = layersRef.current
+		if (!layers) return
+		layers.pulseGfx.clear()
+		layers.pulseGfx.visible = false
+	}, [hasSelectableTargets])
+
+	useEffect(() => {
 		applyStageTransform()
 	}, [applyStageTransform])
 

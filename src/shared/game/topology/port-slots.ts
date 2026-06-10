@@ -11,8 +11,8 @@ export const PORT_SLOTS: readonly { readonly intersectionIds: readonly [number, 
 	{ intersectionIds: [9, 6] },
 	// 3. Right of top-row right hex: shared corner with row 2 + row-2 right top tip
 	{ intersectionIds: [11, 22] },
-	// 4. Left of row-2 left hex: top-left tip + shared corner with row 3
-	{ intersectionIds: [17, 3] },
+	// 4. Left of row-2 left hex: west coast (shared corner with row 3 + SW water tip)
+	{ intersectionIds: [16, 17] },
 	// 5. Row 3, right of right hex: top-right + bottom-right tips
 	{ intersectionIds: [35, 36] },
 	// 6. Row 4, left of left hex: shared corner rows 3–4 + bottom-left tip

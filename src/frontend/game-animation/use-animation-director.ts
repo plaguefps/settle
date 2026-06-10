@@ -2,7 +2,7 @@ import type { BoardViewState } from "@/frontend/components/board/board-view-stat
 import type { ReadonlyBoardSnapshot } from "@/shared/game/protocol/state/board"
 import type { GameLogEntry } from "@/shared/game/protocol/state/log"
 import type { Resource, ResourceHand } from "@/shared/game/types"
-import { useCallback, useLayoutEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { BOARD_CONTENT_BOUNDS } from "@/frontend/components/board/board-bounds"
 import { useAnchorRegistry } from "@/frontend/game-animation/anchor-registry"
 import {
@@ -20,6 +20,8 @@ import {
 	commitIncoming,
 	createDisplayHand,
 	deferIncoming,
+	isDisplayHandOutOfSync,
+	settlePendingWithServer,
 	syncDisplayHand,
 	type DisplayHandState,
 } from "@/frontend/game-animation/display-state"
@@ -48,7 +50,10 @@ export function useAnimationDirector({
 
 	const [hexHighlights, setHexHighlights] = useState<HexHighlight[]>([])
 	const [flyingResources, setFlyingResources] = useState<FlyingResource[]>([])
+	const flyingResourcesRef = useRef<FlyingResource[]>([])
+	flyingResourcesRef.current = flyingResources
 	const [displayHand, setDisplayHand] = useState<DisplayHandState | null>(null)
+	const [queueIdleTick, setQueueIdleTick] = useState(0)
 
 	const boardViewportRef = useRef<HTMLElement | null>(null)
 	const boardViewRef = useRef<BoardViewState>({ panX: 0, panY: 0, zoom: 1 })
@@ -66,22 +71,50 @@ export function useAnimationDirector({
 		viewportSizeRef.current = size
 	}, [])
 
+	const animationsAreIdle = useCallback(() => {
+		return (
+			flyingResourcesRef.current.length === 0 &&
+			!queueRef.current.isRunning &&
+			queueRef.current.pendingCount === 0
+		)
+	}, [])
+
+	const trySettleDisplayHand = useCallback(() => {
+		const hand = privateHandRef.current
+		if (!hand || !animationsAreIdle()) return
+		setDisplayHand(prev => {
+			if (!prev || !isDisplayHandOutOfSync(prev, hand)) return prev
+			return settlePendingWithServer(hand)
+		})
+	}, [animationsAreIdle])
+
 	useLayoutEffect(() => {
 		if (!privateHand) {
 			setDisplayHand(null)
 			return
 		}
 		setDisplayHand(prev => {
-			if (!prev) return createDisplayHand(privateHand)
-			return syncDisplayHand(prev, privateHand)
+			const synced = !prev ? createDisplayHand(privateHand) : syncDisplayHand(prev, privateHand)
+			if (!animationsAreIdle() || !isDisplayHandOutOfSync(synced, privateHand)) return synced
+			return settlePendingWithServer(privateHand)
 		})
-	}, [privateHand])
+	}, [privateHand, animationsAreIdle])
+
+	useEffect(() => queueRef.current.onIdle(() => setQueueIdleTick(tick => tick + 1)), [])
+
+	useLayoutEffect(() => {
+		trySettleDisplayHand()
+	}, [privateHand, flyingResources, queueIdleTick, trySettleDisplayHand])
 
 	const clearAnimations = useCallback(() => {
 		queueRef.current.clear()
 		flyRunnerRef.current.clear()
 		setHexHighlights([])
 		setFlyingResources([])
+		const hand = privateHandRef.current
+		if (hand) {
+			setDisplayHand(prev => (prev ? settlePendingWithServer(hand) : createDisplayHand(hand)))
+		}
 	}, [])
 
 	const tryResolveAnchorBitmap = useCallback(
@@ -188,10 +221,19 @@ export function useAnimationDirector({
 				enqueue: task => queueRef.current.enqueue(task),
 				spawnFlyBatch,
 				highlightHexes,
-				deferViewerProduction: amounts =>
-					setDisplayHand(prev => (prev ? deferIncoming(prev, amounts) : prev)),
-				commitViewerResource: resource =>
-					setDisplayHand(prev => (prev ? commitIncoming(prev, resource, 1) : prev)),
+				deferViewerProduction: amounts => {
+					const hand = privateHandRef.current
+					if (!hand) return
+					setDisplayHand(prev => {
+						const base = prev ?? createDisplayHand(hand)
+						return deferIncoming(base, hand, amounts)
+					})
+				},
+				commitViewerResource: resource => {
+					const hand = privateHandRef.current
+					if (!hand) return
+					setDisplayHand(prev => (prev ? commitIncoming(prev, hand, resource, 1) : prev))
+				},
 			})
 		} else if (skipAnimations) {
 			clearAnimations()

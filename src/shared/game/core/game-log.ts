@@ -71,6 +71,17 @@ export function selectViewerActionLog(
 	return priv
 }
 
+/** Longest raw log for animation dispatch (keeps hex_produced entries). */
+export function selectAnimationActionLog(
+	publicLog: readonly GameLogEntry[],
+	privateLog?: readonly GameLogEntry[] | null,
+): readonly GameLogEntry[] {
+	const pub = publicLog ?? []
+	const priv = privateLog ?? []
+	if (priv.length > pub.length) return priv
+	return pub
+}
+
 function redactRobberStoleForViewer(
 	entry: GameLogEntry,
 	viewerUserId: string | null | undefined,

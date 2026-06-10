@@ -60,15 +60,25 @@ function filterDisplayLog(entries: readonly GameLogEntry[]): GameLogEntry[] {
 	return entries.filter(entry => !ANIMATION_ONLY_LOG_KINDS.has(entry.kind))
 }
 
+/** Prefer the longer log; on equal length prefer private when `preferPrivateOnTie`. */
+function pickLongerLog(
+	publicLog: readonly GameLogEntry[],
+	privateLog: readonly GameLogEntry[],
+	preferPrivateOnTie = false,
+): readonly GameLogEntry[] {
+	if (privateLog.length === 0) return publicLog
+	if (publicLog.length > privateLog.length) return publicLog
+	if (privateLog.length > publicLog.length) return privateLog
+	return preferPrivateOnTie ? privateLog : publicLog
+}
+
 export function selectViewerActionLog(
 	publicLog: readonly GameLogEntry[],
 	privateLog?: readonly GameLogEntry[] | null,
 ): GameLogEntry[] {
 	const pub = filterDisplayLog(publicLog ?? [])
 	const priv = filterDisplayLog(privateLog ?? [])
-	if (priv.length === 0) return pub
-	if (pub.length > priv.length) return pub
-	return priv
+	return [...pickLongerLog(pub, priv, true)]
 }
 
 /** Longest raw log for animation dispatch (keeps hex_produced entries). */
@@ -76,10 +86,7 @@ export function selectAnimationActionLog(
 	publicLog: readonly GameLogEntry[],
 	privateLog?: readonly GameLogEntry[] | null,
 ): readonly GameLogEntry[] {
-	const pub = publicLog ?? []
-	const priv = privateLog ?? []
-	if (priv.length > pub.length) return priv
-	return pub
+	return pickLongerLog(publicLog ?? [], privateLog ?? [])
 }
 
 function redactRobberStoleForViewer(

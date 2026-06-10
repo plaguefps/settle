@@ -5,6 +5,7 @@ import {
 	deferIncoming,
 	hasPendingResources,
 	isDisplayHandOutOfSync,
+	reconcileDisplayHand,
 	reconcilePending,
 	settlePendingWithServer,
 	syncDisplayHand,
@@ -52,7 +53,7 @@ describe("display-state", () => {
 		expect(reconciled.lumber).toBe(1)
 	})
 
-	test("isDisplayHandOutOfSync detects pending deferrals and total mismatch", () => {
+	test("isDisplayHandOutOfSync detects pending deferrals and per-resource mismatch", () => {
 		const serverHand = { ...emptyHand(), grain: 8 }
 		let state = createDisplayHand(serverHand)
 		state = deferIncoming(state, serverHand, { grain: 5 })
@@ -60,6 +61,40 @@ describe("display-state", () => {
 
 		state = settlePendingWithServer(serverHand)
 		expect(isDisplayHandOutOfSync(state, serverHand)).toBe(false)
+
+		const drifted = createDisplayHand({ ...emptyHand(), lumber: 3 })
+		const server = { ...emptyHand(), brick: 3 }
+		expect(isDisplayHandOutOfSync(drifted, server)).toBe(true)
+	})
+
+	test("reconcileDisplayHand syncs without settling while animations run", () => {
+		const serverHand = { ...emptyHand(), lumber: 3 }
+		let state = createDisplayHand(serverHand)
+		state = deferIncoming(state, serverHand, { lumber: 2 })
+
+		const synced = reconcileDisplayHand(state, serverHand, { settleWhenIdle: false })
+		expect(synced.pending.lumber).toBe(2)
+		expect(synced.displayHand.lumber).toBe(1)
+	})
+
+	test("reconcileDisplayHand settles when idle and out of sync", () => {
+		const serverHand = { ...emptyHand(), grain: 8 }
+		let state = createDisplayHand(serverHand)
+		state = deferIncoming(state, serverHand, { grain: 5 })
+
+		const settled = reconcileDisplayHand(state, serverHand, { settleWhenIdle: true })
+		expect(settled.displayHand).toEqual(serverHand)
+		expect(hasPendingResources(settled.pending)).toBe(false)
+	})
+
+	test("reconcileDisplayHand forceSettle clears pending immediately", () => {
+		const serverHand = { ...emptyHand(), wool: 4 }
+		let state = createDisplayHand(serverHand)
+		state = deferIncoming(state, serverHand, { wool: 2 })
+
+		const settled = reconcileDisplayHand(state, serverHand, { forceSettle: true })
+		expect(settled.displayHand).toEqual(serverHand)
+		expect(hasPendingResources(settled.pending)).toBe(false)
 	})
 
 	test("settlePendingWithServer clears pending and matches server", () => {

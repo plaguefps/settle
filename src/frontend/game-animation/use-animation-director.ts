@@ -20,9 +20,7 @@ import {
 	commitIncoming,
 	createDisplayHand,
 	deferIncoming,
-	isDisplayHandOutOfSync,
-	settlePendingWithServer,
-	syncDisplayHand,
+	reconcileDisplayHand,
 	type DisplayHandState,
 } from "@/frontend/game-animation/display-state"
 import { FlyRunner, type FlySpec } from "@/frontend/game-animation/fly-runner"
@@ -50,8 +48,6 @@ export function useAnimationDirector({
 
 	const [hexHighlights, setHexHighlights] = useState<HexHighlight[]>([])
 	const [flyingResources, setFlyingResources] = useState<FlyingResource[]>([])
-	const flyingResourcesRef = useRef<FlyingResource[]>([])
-	flyingResourcesRef.current = flyingResources
 	const [displayHand, setDisplayHand] = useState<DisplayHandState | null>(null)
 	const [queueIdleTick, setQueueIdleTick] = useState(0)
 
@@ -71,40 +67,19 @@ export function useAnimationDirector({
 		viewportSizeRef.current = size
 	}, [])
 
-	const animationsAreIdle = useCallback(() => {
-		return (
-			flyingResourcesRef.current.length === 0 &&
-			!queueRef.current.isRunning &&
-			queueRef.current.pendingCount === 0
-		)
-	}, [])
-
-	const trySettleDisplayHand = useCallback(() => {
-		const hand = privateHandRef.current
-		if (!hand || !animationsAreIdle()) return
-		setDisplayHand(prev => {
-			if (!prev || !isDisplayHandOutOfSync(prev, hand)) return prev
-			return settlePendingWithServer(hand)
-		})
-	}, [animationsAreIdle])
+	useEffect(() => queueRef.current.onIdle(() => setQueueIdleTick(tick => tick + 1)), [])
 
 	useLayoutEffect(() => {
 		if (!privateHand) {
 			setDisplayHand(null)
 			return
 		}
-		setDisplayHand(prev => {
-			const synced = !prev ? createDisplayHand(privateHand) : syncDisplayHand(prev, privateHand)
-			if (!animationsAreIdle() || !isDisplayHandOutOfSync(synced, privateHand)) return synced
-			return settlePendingWithServer(privateHand)
-		})
-	}, [privateHand, animationsAreIdle])
-
-	useEffect(() => queueRef.current.onIdle(() => setQueueIdleTick(tick => tick + 1)), [])
-
-	useLayoutEffect(() => {
-		trySettleDisplayHand()
-	}, [privateHand, flyingResources, queueIdleTick, trySettleDisplayHand])
+		const settleWhenIdle =
+			flyingResources.length === 0 &&
+			!queueRef.current.isRunning &&
+			queueRef.current.pendingCount === 0
+		setDisplayHand(prev => reconcileDisplayHand(prev, privateHand, { settleWhenIdle }))
+	}, [privateHand, flyingResources, queueIdleTick])
 
 	const clearAnimations = useCallback(() => {
 		queueRef.current.clear()
@@ -113,7 +88,7 @@ export function useAnimationDirector({
 		setFlyingResources([])
 		const hand = privateHandRef.current
 		if (hand) {
-			setDisplayHand(prev => (prev ? settlePendingWithServer(hand) : createDisplayHand(hand)))
+			setDisplayHand(prev => reconcileDisplayHand(prev, hand, { forceSettle: true }))
 		}
 	}, [])
 
@@ -204,8 +179,6 @@ export function useAnimationDirector({
 		if (actionLog.length < lastIndexRef.current) {
 			lastIndexRef.current = 0
 			clearAnimations()
-			const hand = privateHandRef.current
-			if (hand) setDisplayHand(createDisplayHand(hand))
 		}
 
 		const newEntries = actionLog.slice(lastIndexRef.current)
@@ -237,8 +210,6 @@ export function useAnimationDirector({
 			})
 		} else if (skipAnimations) {
 			clearAnimations()
-			const hand = privateHandRef.current
-			if (hand) setDisplayHand(createDisplayHand(hand))
 		}
 
 		lastIndexRef.current = actionLog.length

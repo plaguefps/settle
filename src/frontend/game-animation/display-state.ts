@@ -1,5 +1,4 @@
 import type { ResourceHand } from "@/shared/game/types"
-import { resourceCount } from "@/shared/game/core/state-types"
 import { RESOURCES } from "@/shared/game/types"
 
 /** Deferred hand counts for the viewer (hold until fly animation completes). */
@@ -47,10 +46,24 @@ export function hasPendingResources(pending: ResourceHand): boolean {
 
 /** True when the visible hand no longer matches the authoritative server hand. */
 export function isDisplayHandOutOfSync(state: DisplayHandState, serverHand: ResourceHand): boolean {
-	return (
-		hasPendingResources(state.pending) ||
-		resourceCount(state.displayHand) !== resourceCount(serverHand)
-	)
+	if (hasPendingResources(state.pending)) return true
+	return RESOURCES.some(r => (state.displayHand[r] ?? 0) !== (serverHand[r] ?? 0))
+}
+
+export type ReconcileDisplayHandOptions = { settleWhenIdle: boolean } | { forceSettle: true }
+
+/** Sync display hand to server; optionally settle when animations are idle or forced. */
+export function reconcileDisplayHand(
+	prev: DisplayHandState | null,
+	serverHand: ResourceHand,
+	options: ReconcileDisplayHandOptions,
+): DisplayHandState {
+	if ("forceSettle" in options) return settlePendingWithServer(serverHand)
+	const synced = !prev ? createDisplayHand(serverHand) : syncDisplayHand(prev, serverHand)
+	if (options.settleWhenIdle && isDisplayHandOutOfSync(synced, serverHand)) {
+		return settlePendingWithServer(serverHand)
+	}
+	return synced
 }
 
 /** Force display hand to match server (e.g. after animations finish or are cancelled). */

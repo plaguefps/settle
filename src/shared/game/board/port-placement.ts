@@ -1,4 +1,5 @@
 import { scalePx } from "@/shared/game/board/pixel-scale"
+import { PORT_SCALE_MAX, PORT_SCALE_MIN } from "@/shared/game/board/port-scale"
 
 /** Coast midpoint → boat center at {@link BASE_HEX_SIZE} (see pixel-scale). */
 const PORT_BOAT_OFFSET_AT_BASE = 22
@@ -59,7 +60,7 @@ export function computePortPlacement(
 		dy = posB.y - posA.y
 	}
 
-	const scale = Math.min(1.15, Math.max(0.85, span / (hexSize * 1.05)))
+	const scale = Math.min(PORT_SCALE_MAX, Math.max(PORT_SCALE_MIN, span / (hexSize * 1.05)))
 	const offset = boatOffset * scale
 
 	return {

@@ -2,7 +2,11 @@ import type { ReadonlyBoardSnapshot } from "@/shared/game/protocol/state/board"
 import type { Resource } from "@/shared/game/types"
 import { Container, Graphics, Sprite, Text } from "pixi.js"
 import { boardPx } from "@/frontend/components/board/board-layout"
-import { portSignRadius } from "@/frontend/components/board/port-layout"
+import {
+	portGenericIconSize,
+	portResourceIconSize,
+	portSignRadius,
+} from "@/frontend/components/board/port-layout"
 import { APP_FONT_FAMILY } from "@/frontend/lib/app-font-family"
 import { computePortPlacement } from "@/shared/game/board/port-placement"
 
@@ -98,16 +102,16 @@ function addTradeMarker(
 	sign.stroke({ color: 0x5c4030, width: boardPx(1.5) * scale })
 	parent.addChild(sign)
 
-	const iconSize = signR * (resource ? 1.55 : 1.05)
+	const iconSize = resource ? portResourceIconSize(signR) : portGenericIconSize(signR)
 	if (resource) {
 		const tex = resourceTextures.get(resource)
 		if (tex) {
-			const iconY = signCy - signR * 0.42
+			const iconY = Math.round(signCy - signR * 0.42)
 			const sprite = new Sprite(tex)
 			sprite.anchor.set(0.5)
-			sprite.position.set(signCx, iconY)
-			sprite.width = iconSize
-			sprite.height = iconSize
+			sprite.roundPixels = true
+			sprite.scale.set(iconSize / tex.width)
+			sprite.position.set(Math.round(signCx), iconY)
 			parent.addChild(sprite)
 		}
 	} else {

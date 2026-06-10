@@ -913,6 +913,33 @@ describe("game log", () => {
 		expect(separators.length).toBeGreaterThan(0)
 	})
 
+	it("keeps lastDice across end_turn for display until the next roll", () => {
+		let state = completeSetup(twoPlayerGame())
+		const current = getCurrentPlayer(state)!.userId
+		const rolled = runResult(applyAction(state, { type: "roll_dice" }, current))
+		expect(rolled.ok).toBe(true)
+		if (!rolled.ok) return
+
+		let afterRoll = rolled.value
+		const rolledDice = afterRoll.lastDice
+		expect(rolledDice).not.toBeNull()
+
+		if (afterRoll.pendingRobberMove && afterRoll.board) {
+			const newHex = afterRoll.board.robberHexId === 0 ? 1 : 0
+			const moved = runResult(
+				applyAction(afterRoll, { type: "move_robber", hexId: newHex }, current),
+			)
+			if (!moved.ok) throw new Error("expected ok move_robber")
+			afterRoll = moved.value
+		}
+
+		const ended = runResult(applyAction(afterRoll, { type: "end_turn" }, current))
+		expect(ended.ok).toBe(true)
+		if (!ended.ok) return
+		expect(ended.value.lastDice).toEqual(rolledDice)
+		expect(ended.value.hasRolled).toBe(false)
+	})
+
 	it("logs when the robber blocks a rolled hex", () => {
 		const board = runResult(generateBoard(42))
 		if (!board.ok) throw board.error

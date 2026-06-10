@@ -52,7 +52,6 @@ export function advanceTurnAfterPlayerEnd(state: GameState, playerId: string): G
 		hasRolled: false,
 		hasBuiltThisTurn: false,
 		devCardPlayedThisTurn: false,
-		lastDice: null,
 		pendingRobberMove: false,
 		roadBuildingPending: null,
 		playerStates: next.playerStates.map(p => ({

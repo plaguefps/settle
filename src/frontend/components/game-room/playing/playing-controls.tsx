@@ -4,7 +4,7 @@ import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import { BuildActionButtons } from "@/frontend/components/game-room/build-action-buttons"
 import { DevCardResourceArea } from "@/frontend/components/game-room/dev-card-resource-area"
-import { DiceDisplay } from "@/frontend/components/game-room/dice-display"
+import { DiceDisplay, idleDiceForRoom } from "@/frontend/components/game-room/dice-display"
 import { DiscardPanel } from "@/frontend/components/game-room/discard-panel"
 import { DockContextPanel } from "@/frontend/components/game-room/dock-context-panel"
 import { IncomingTradePanel } from "@/frontend/components/game-room/incoming-trade-panel"
@@ -79,7 +79,7 @@ export function PlayingActionBar({
 		discardRequired,
 	)
 
-	const hasRolled = publicState.lastDice !== null
+	const hasRolled = publicState.hasRolled
 	const mustResolveRobber = publicState.pendingRobberMove && isMyTurn
 	const canRoll = isMyTurn && !pendingDiscard && !mustResolveRobber && !hasRolled
 	const stock = privateState.productionStock
@@ -265,7 +265,8 @@ export function PlayingActionBar({
 					<div className="absolute right-0 bottom-0 flex items-center gap-2">
 						<TurnTimerDisplay turnDeadlineMs={publicState.turnDeadlineMs} isMyTurn={isMyTurn} />
 						<DiceDisplay
-							lastDice={publicState.lastDice}
+							displayDice={publicState.lastDice ?? idleDiceForRoom(publicState.roomId)}
+							isBeforeFirstRoll={publicState.lastDice === null}
 							bobbing={canRoll}
 							canRoll={canRoll}
 							onRollDice={() => sendAction({ type: "roll_dice" })}

@@ -139,6 +139,7 @@ export function toPublicState(state: GameState): GamePublicState {
 		setupTurnOrder: state.setupTurnOrder ?? [],
 		setupPendingIntersection: state.setupPendingIntersection ?? null,
 		lastDice: state.lastDice,
+		hasRolled: state.hasRolled,
 		longestRoadPlayerId: state.longestRoadPlayerId,
 		largestArmyPlayerId: state.largestArmyPlayerId,
 		winnerId: state.winnerId,

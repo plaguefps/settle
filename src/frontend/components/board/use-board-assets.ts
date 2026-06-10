@@ -6,6 +6,11 @@ import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import type { Resource, Terrain } from "@/shared/game/types"
 import { Assets, Texture } from "pixi.js"
 import { useCallback, useEffect, useRef, useState } from "react"
+import {
+	configureBoardTexture,
+	maxPortIconTexturePx,
+	rasterizeImageToBoardTexture,
+} from "@/frontend/components/board-pixi/pixi-board-texture"
 import { CITY_ICON_SIZE, SETTLEMENT_ICON_SIZE } from "@/frontend/components/board/board-layout"
 import {
 	cityPieceSvg,
@@ -22,16 +27,20 @@ import {
 	RESOURCE_IMAGE_URL,
 	TERRAIN_IMAGE_URL,
 } from "@/shared/lib/game-image-assets"
+import { loadImage } from "@/shared/lib/load-image"
 import { svgStringToImage } from "@/shared/lib/svg-to-image"
 
 function imageToTexture(img: HTMLImageElement): Texture {
 	const texture = Texture.from(img)
 	texture.source.update()
+	configureBoardTexture(texture)
 	return texture
 }
 
 async function loadUrlTexture(url: string): Promise<Texture> {
-	return Assets.load(url)
+	const texture = await Assets.load(url)
+	configureBoardTexture(texture)
+	return texture
 }
 
 /** React hook for Pixi board textures. */
@@ -55,7 +64,8 @@ export function useBoardAssets(gameState: GamePublicState | null) {
 				if (!cancelled) terrainTexturesRef.current.set(t, tex)
 			}),
 			...resourcesWithImages.map(async r => {
-				const tex = await loadUrlTexture(RESOURCE_IMAGE_URL[r])
+				const img = await loadImage(RESOURCE_IMAGE_URL[r])
+				const tex = rasterizeImageToBoardTexture(img, maxPortIconTexturePx())
 				if (!cancelled) resourceTexturesRef.current.set(r, tex)
 			}),
 			loadUrlTexture(BOARD_ROBBER_URL).then(tex => {

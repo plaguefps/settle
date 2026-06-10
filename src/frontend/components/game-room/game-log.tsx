@@ -5,7 +5,6 @@ import { useRoomViewerState } from "@/frontend/components/game-room/room-viewer-
 import {
 	CityIcon,
 	DevCardIcon,
-	DiceIcon,
 	LogHexTile,
 	MysteryCardIcon,
 	ResourceIcon,
@@ -105,11 +104,7 @@ function LogEntryContent({
 			}
 			return (
 				<>
-					<PlayerName state={state} userId={entry.userId} /> rolled{" "}
-					<span className="inline-flex items-center gap-1 align-middle">
-						{total}
-						<DiceIcon size={PIECE_LOG_ICON_SIZE} />
-					</span>
+					<PlayerName state={state} userId={entry.userId} /> rolled {total}
 				</>
 			)
 		}

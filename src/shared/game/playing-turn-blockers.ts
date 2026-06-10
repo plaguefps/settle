@@ -5,7 +5,7 @@ function isActivePlayer(publicState: GamePublicState, userId: string): boolean {
 }
 
 function hasRolledThisTurn(publicState: GamePublicState): boolean {
-	return publicState.lastDice !== null
+	return publicState.hasRolled
 }
 
 function anyPendingDiscard(publicState: GamePublicState): boolean {

@@ -115,7 +115,7 @@ export function useRoomPlayingBoard({
 		resetFlow,
 	])
 
-	const hasRolled = publicState?.lastDice !== null
+	const hasRolled = publicState?.hasRolled ?? false
 	const hand = toResourceHand(privateState?.hand)
 
 	const placementPolicy = useMemo(

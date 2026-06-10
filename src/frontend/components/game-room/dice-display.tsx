@@ -1,9 +1,5 @@
-import { useEffect, useState } from "react"
 import { Button } from "@/frontend/components/ui/button"
 import { cn } from "@/shared/lib/utils"
-
-/** How long rolled values stay vivid before muting for all players. */
-const ROLL_HIGHLIGHT_MS = 2_000
 
 /** Pip centers in 24×24 viewBox (x, y). */
 const PIP_LAYOUT: Record<number, ReadonlyArray<readonly [number, number]>> = {
@@ -40,12 +36,35 @@ const PIP_LAYOUT: Record<number, ReadonlyArray<readonly [number, number]>> = {
 	],
 }
 
-const PLACEHOLDER_DICE: [number, number] = [1, 1]
-
 /** Tailwind size class so Button's default `[&_svg]:size-4` does not shrink dice. */
 const DIE_PIXEL_SIZE_CLASS: Record<number, string> = {
 	40: "size-10",
 	44: "size-11",
+}
+
+/** Idle faces shown before the first roll of a match (1+1 or 6+6). */
+export function idleDiceForRoom(roomId: string): [number, number] {
+	let hash = 0
+	for (let i = 0; i < roomId.length; i++) {
+		hash = (hash * 31 + roomId.charCodeAt(i)) | 0
+	}
+	return hash % 2 === 0 ? [1, 1] : [6, 6]
+}
+
+/** Visual state for dice faces (testable without DOM). */
+export function diceVisualState({
+	canRoll,
+	bobbing,
+	isBeforeFirstRoll,
+}: {
+	canRoll: boolean
+	bobbing: boolean
+	isBeforeFirstRoll: boolean
+}) {
+	return {
+		bobbingActive: bobbing && isBeforeFirstRoll,
+		muted: !canRoll,
+	}
 }
 
 type DieFaceProps = {
@@ -71,7 +90,7 @@ export function DieFace({ value, size = 40, className, muted = false }: DieFaceP
 				className,
 			)}
 			role="img"
-			aria-label={muted ? "Die not rolled" : `Die showing ${value}`}
+			aria-label={`Die showing ${value}`}
 		>
 			<rect
 				x="1"
@@ -91,7 +110,8 @@ export function DieFace({ value, size = 40, className, muted = false }: DieFaceP
 }
 
 type DiceDisplayProps = {
-	lastDice: readonly [number, number] | null
+	displayDice: readonly [number, number]
+	isBeforeFirstRoll: boolean
 	bobbing?: boolean
 	canRoll?: boolean
 	onRollDice?: () => void
@@ -99,27 +119,14 @@ type DiceDisplayProps = {
 
 /** UI for dice display. */
 export function DiceDisplay({
-	lastDice,
+	displayDice,
+	isBeforeFirstRoll,
 	bobbing = false,
 	canRoll = false,
 	onRollDice,
 }: DiceDisplayProps) {
-	const [rollHighlight, setRollHighlight] = useState(false)
-	const displayDice = lastDice ?? PLACEHOLDER_DICE
 	const interactive = canRoll && onRollDice !== undefined
-
-	useEffect(() => {
-		if (lastDice === null) {
-			setRollHighlight(false)
-			return
-		}
-		setRollHighlight(true)
-		const timer = setTimeout(() => setRollHighlight(false), ROLL_HIGHLIGHT_MS)
-		return () => clearTimeout(timer)
-	}, [lastDice])
-
-	// Vivid when you can roll, or for 2s after a roll; muted while waiting or after highlight fades.
-	const muted = lastDice === null ? !canRoll : !rollHighlight
+	const { bobbingActive, muted } = diceVisualState({ canRoll, bobbing, isBeforeFirstRoll })
 
 	const dice = (
 		<>
@@ -127,13 +134,13 @@ export function DiceDisplay({
 				value={displayDice[0]}
 				size={44}
 				muted={muted}
-				className={cn(bobbing && "animate-dice-bob")}
+				className={cn(bobbingActive && "animate-dice-bob")}
 			/>
 			<DieFace
 				value={displayDice[1]}
 				size={44}
 				muted={muted}
-				className={cn(bobbing && "animate-dice-bob [animation-delay:350ms]")}
+				className={cn(bobbingActive && "animate-dice-bob [animation-delay:350ms]")}
 			/>
 		</>
 	)

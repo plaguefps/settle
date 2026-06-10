@@ -80,6 +80,7 @@ export const GameStateSetupRoundField = S.NullOr(SetupRoundSchema)
 export const GameStateSetupStepField = S.Int
 export const GameStateSetupTurnOrderField = S.Array(S.Int)
 export const GameStateSetupPendingIntersectionField = S.NullOr(S.Int)
+/** Last roll shown in UI; persists across turns. Use `hasRolled` for turn-scoped roll state. */
 export const GameStateLastDiceField = S.NullOr(S.Tuple([S.Int, S.Int]))
 export const GameStateLongestRoadPlayerIdField = S.NullOr(UserIdSchema)
 export const GameStateLargestArmyPlayerIdField = S.NullOr(UserIdSchema)
@@ -170,7 +171,6 @@ export type PlayerPrivateState = typeof PlayerPrivateStateSchema.Type
 const GAME_STATE_KEYS_NOT_IN_PUBLIC = [
 	"playerStates",
 	"currentPlayerIndex",
-	"hasRolled",
 	"hasBuiltThisTurn",
 	"devDeck",
 	"seed",

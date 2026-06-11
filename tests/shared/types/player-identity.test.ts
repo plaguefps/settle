@@ -14,6 +14,19 @@ describe("identityFromSession", () => {
 		).toEqual({
 			userId: "user-1",
 			displayName: "Alice",
+			image: null,
+		})
+	})
+
+	it("carries the session profile image when present", () => {
+		expect(
+			identityFromSession({
+				user: { id: "user-1", name: "Alice", image: "https://example.com/avatar.png" },
+			}),
+		).toEqual({
+			userId: "user-1",
+			displayName: "Alice",
+			image: "https://example.com/avatar.png",
 		})
 	})
 
@@ -25,6 +38,7 @@ describe("identityFromSession", () => {
 		).toEqual({
 			userId: "user-1",
 			displayName: "Player",
+			image: null,
 		})
 	})
 })
@@ -34,6 +48,7 @@ describe("identityFromGuest", () => {
 		expect(identityFromGuest("guest-abc", "Guest1234")).toEqual({
 			userId: "guest-abc",
 			displayName: "Guest1234",
+			image: null,
 		})
 	})
 
@@ -46,6 +61,7 @@ describe("identityFromGuest", () => {
 		expect(identityFromGuest("guest-abc", "")).toEqual({
 			userId: "guest-abc",
 			displayName: "Guest",
+			image: null,
 		})
 	})
 })
@@ -55,23 +71,29 @@ describe("pickPlayerIdentity", () => {
 		expect(
 			pickPlayerIdentity(
 				{ user: { id: "user-1", name: "Alice" } },
-				{ userId: "guest-abc", displayName: "Guest1234" },
+				{ userId: "guest-abc", displayName: "Guest1234", image: null },
 			),
 		).toEqual({
 			userId: "user-1",
 			displayName: "Alice",
+			image: null,
 		})
 	})
 
 	it("returns guest identity when no session exists", () => {
-		expect(pickPlayerIdentity(null, { userId: "guest-abc", displayName: "Guest1234" })).toEqual({
+		expect(
+			pickPlayerIdentity(null, { userId: "guest-abc", displayName: "Guest1234", image: null }),
+		).toEqual({
 			userId: "guest-abc",
 			displayName: "Guest1234",
+			image: null,
 		})
 	})
 
 	it("returns null when neither session nor guest identity is available", () => {
 		expect(pickPlayerIdentity(null, null)).toBeNull()
-		expect(pickPlayerIdentity(undefined, { userId: "   ", displayName: "Guest" })).toBeNull()
+		expect(
+			pickPlayerIdentity(undefined, { userId: "   ", displayName: "Guest", image: null }),
+		).toBeNull()
 	})
 })

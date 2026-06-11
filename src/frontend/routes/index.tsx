@@ -2,11 +2,12 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
+import { LobbyHeader } from "@/frontend/components/lobby/lobby-header"
 import { Button } from "@/frontend/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
 import { useLobbySocket } from "@/frontend/hooks/use-lobby-socket"
+import { usePendingRoomReconnectToast } from "@/frontend/hooks/use-pending-room-reconnect-toast"
 import { usePlayerIdentity } from "@/frontend/hooks/use-player-identity"
-import { useUserSocket } from "@/frontend/hooks/use-room-socket"
 import { createRoomFn, joinRoomFn } from "@/shared/server-functions/room"
 
 /** Route. */
@@ -15,13 +16,15 @@ export const Route = createFileRoute("/")({
 })
 
 function LobbyPage() {
-	const { identity, isReady } = usePlayerIdentity()
+	const identityState = usePlayerIdentity()
+	const { identity, isReady } = identityState
 	const navigate = useNavigate()
 	const [error, setError] = useState<string | null>(null)
 	const { rooms, connected: lobbyConnected } = useLobbySocket()
-	const { pendingRoom } = useUserSocket()
 	const createRoom = useServerFn(createRoomFn)
 	const joinRoom = useServerFn(joinRoomFn)
+
+	usePendingRoomReconnectToast()
 
 	const handleCreate = async () => {
 		if (!identity) return
@@ -46,39 +49,10 @@ function LobbyPage() {
 	}
 
 	return (
-		<div className="min-h-screen bg-background p-8">
-			<div className="mx-auto max-w-4xl space-y-8">
-				<header className="flex items-center justify-between">
-					<h1 className="text-3xl font-bold text-primary">Settle Lobby</h1>
-					<span className="text-muted-foreground">
-						{isReady && identity ? identity.displayName : "Loading…"}
-					</span>
-				</header>
+		<div className="min-h-screen bg-background">
+			<LobbyHeader identityState={identityState} />
 
-				{pendingRoom?.roomId && (
-					<Card className="border-primary/50 bg-primary/10">
-						<CardContent className="flex flex-col gap-3 pt-4 sm:flex-row sm:items-center sm:justify-between">
-							<div>
-								<p className="font-medium">Disconnected from {pendingRoom.roomName}</p>
-								<p className="text-sm text-muted-foreground">
-									Your seat is still reserved. Reconnect to continue playing.
-								</p>
-							</div>
-							<Button
-								type="button"
-								onClick={() =>
-									void navigate({
-										to: "/room/$roomId",
-										params: { roomId: pendingRoom.roomId },
-									})
-								}
-							>
-								Reconnect
-							</Button>
-						</CardContent>
-					</Card>
-				)}
-
+			<div className="mx-auto max-w-4xl space-y-8 px-4 py-6 sm:px-8">
 				<Card>
 					<CardHeader>
 						<CardTitle>Create Room</CardTitle>

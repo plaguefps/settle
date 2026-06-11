@@ -12,6 +12,7 @@ describe("getGuestIdentityFromRequest", () => {
 		expect(getGuestIdentityFromRequest(request)).toEqual({
 			userId: "guest-abc",
 			displayName: "Guest1234",
+			image: null,
 		})
 	})
 
@@ -45,6 +46,7 @@ describe("getGuestIdentityFromRequest", () => {
 		expect(getGuestIdentityFromRequest(request)).toEqual({
 			userId: "guest-abc",
 			displayName: "Guest",
+			image: null,
 		})
 	})
 })

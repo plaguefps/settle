@@ -4,6 +4,7 @@ import { normalizeDisplayName } from "@/shared/utils/display-name"
 export type PlayerIdentity = {
 	userId: string
 	displayName: string
+	image: string | null
 }
 
 /** Minimal session shape for building a player identity. */
@@ -11,6 +12,7 @@ export type SessionIdentitySource = {
 	user: {
 		id: string
 		name?: string | null
+		image?: string | null
 	}
 }
 
@@ -19,6 +21,7 @@ export function identityFromSession(session: SessionIdentitySource): PlayerIdent
 	return {
 		userId: session.user.id,
 		displayName: normalizeDisplayName(session.user.name),
+		image: session.user.image ?? null,
 	}
 }
 
@@ -32,6 +35,7 @@ export function identityFromGuest(
 	return {
 		userId: trimmedUserId,
 		displayName: displayName?.trim() || "Guest",
+		image: null,
 	}
 }
 

@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query"
 import { createRouter as createTanStackRouter } from "@tanstack/react-router"
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query"
+import { Toaster } from "./components/ui/sonner"
 import { TooltipProvider } from "./components/ui/tooltip"
 import { routeTree } from "./routeTree.gen"
 
@@ -13,7 +14,12 @@ export function getRouter() {
 		scrollRestoration: true,
 		defaultPreload: "intent",
 		defaultPreloadStaleTime: 0,
-		Wrap: ({ children }) => <TooltipProvider>{children}</TooltipProvider>,
+		Wrap: ({ children }) => (
+			<TooltipProvider>
+				{children}
+				<Toaster richColors closeButton position="top-center" />
+			</TooltipProvider>
+		),
 	})
 
 	setupRouterSsrQueryIntegration({ router, queryClient, wrapQueryClient: true })

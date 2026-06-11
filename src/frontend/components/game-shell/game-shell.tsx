@@ -3,19 +3,16 @@ import { GameLogOverlay } from "@/frontend/components/game-shell/game-log-overla
 import { PlayerChips } from "@/frontend/components/game-shell/player-chips"
 
 type GameShellProps = {
-	errors?: ReactNode
 	board: ReactNode
 	bottomDock: ReactNode
 	sidePanel?: ReactNode
 }
 
 /** Immersive in-game layout: full-screen board with all chrome floating above it. */
-export function GameShell({ errors, board, bottomDock, sidePanel }: GameShellProps) {
+export function GameShell({ board, bottomDock, sidePanel }: GameShellProps) {
 	return (
 		<div className="relative h-svh w-full overflow-hidden bg-game-ocean text-primary-foreground">
 			<div className="absolute inset-0 z-0">{board}</div>
-
-			{errors && <div className="absolute inset-x-0 top-2 z-30 space-y-2 px-4">{errors}</div>}
 
 			<PlayerChips />
 			<GameLogOverlay />

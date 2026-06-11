@@ -7,6 +7,7 @@ import { TradeOfferSummary } from "@/frontend/components/game-room/trade-offer-s
 import { TradeOfferTimerBar } from "@/frontend/components/game-room/trade-offer-timer"
 import { ResourceIcon } from "@/frontend/components/game/icons"
 import { Button } from "@/frontend/components/ui/button"
+import { ScrollArea } from "@/frontend/components/ui/scroll-area"
 import { useTradeOfferClock } from "@/frontend/hooks/use-trade-offer-clock"
 import { tradeOfferConfirmer, tradeOfferRespondents } from "@/shared/game/trading/trade"
 import {
@@ -49,19 +50,21 @@ export function OutgoingTradePanel({ publicState, userId, sendAction }: Outgoing
 	if (managedOffers.length === 0) return null
 
 	return (
-		<div className="flex max-h-48 shrink-0 flex-col gap-2 overflow-y-auto px-1 py-1 text-primary-foreground">
-			<p className="text-xs font-medium text-primary-foreground/80 drop-shadow-sm">
-				Your trade offers
-			</p>
-			{managedOffers.map(offer => (
-				<OutgoingTradeOfferCard
-					key={offer.id}
-					offer={offer}
-					publicState={publicState}
-					sendAction={sendAction}
-				/>
-			))}
-		</div>
+		<ScrollArea className="max-h-48 shrink-0 px-1 py-1 text-primary-foreground">
+			<div className="flex flex-col gap-2">
+				<p className="text-xs font-medium text-primary-foreground/80 drop-shadow-sm">
+					Your trade offers
+				</p>
+				{managedOffers.map(offer => (
+					<OutgoingTradeOfferCard
+						key={offer.id}
+						offer={offer}
+						publicState={publicState}
+						sendAction={sendAction}
+					/>
+				))}
+			</div>
+		</ScrollArea>
 	)
 }
 

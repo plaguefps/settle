@@ -1,7 +1,9 @@
-import { useRef } from "react"
+import { useRef, type ReactNode } from "react"
 import { DevCardIcon, LargestArmyIcon, LongestRoadIcon } from "@/frontend/components/game/icons"
+import { Avatar, AvatarFallback } from "@/frontend/components/ui/avatar"
 import { Badge } from "@/frontend/components/ui/badge"
 import { Card, CardContent } from "@/frontend/components/ui/card"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/frontend/components/ui/tooltip"
 import { useAnimationAnchor, useAnchorRegistry } from "@/frontend/game-animation/anchor-registry"
 import { LARGEST_ARMY_MIN, LONGEST_ROAD_MIN } from "@/shared/game/types"
 import { cn } from "@/shared/lib/utils"
@@ -30,6 +32,40 @@ type PlayerCardProps = {
 	anchorUserId?: string
 }
 
+function StatTooltip({ label, children }: { label: string; children: ReactNode }) {
+	return (
+		<Tooltip>
+			<TooltipTrigger render={<span className="inline-flex items-center gap-0.5" />}>
+				{children}
+			</TooltipTrigger>
+			<TooltipContent>{label}</TooltipContent>
+		</Tooltip>
+	)
+}
+
+function PlayerAvatar({
+	initial,
+	color,
+	disconnected,
+	size = "default",
+}: {
+	initial: string
+	color: string
+	disconnected?: boolean
+	size?: "default" | "lg"
+}) {
+	return (
+		<Avatar
+			size={size === "lg" ? "lg" : "default"}
+			className={cn("size-9", size === "lg" && "size-12", disconnected && "grayscale")}
+		>
+			<AvatarFallback className="text-sm font-bold text-white" style={{ backgroundColor: color }}>
+				{initial}
+			</AvatarFallback>
+		</Avatar>
+	)
+}
+
 function AnchoredResourceCountLabel({
 	userId,
 	resourceCount,
@@ -44,9 +80,11 @@ function AnchoredResourceCountLabel({
 	useAnimationAnchor(playerResourceCountAnchorId(userId), ref)
 
 	return (
-		<span ref={ref} title="Resource cards" className={mutedText}>
-			{resourceCount} cards
-		</span>
+		<StatTooltip label="Resource cards">
+			<span ref={ref} className={mutedText}>
+				{resourceCount} cards
+			</span>
+		</StatTooltip>
 	)
 }
 
@@ -77,15 +115,7 @@ export function PlayerCard({
 	const cardBody = (
 		<>
 			<div className="relative shrink-0">
-				<div
-					className={cn(
-						"flex size-9 items-center justify-center rounded-full text-sm font-bold text-white",
-						disconnected && "grayscale",
-					)}
-					style={{ backgroundColor: color }}
-				>
-					{initial}
-				</div>
+				<PlayerAvatar initial={initial} color={color} disconnected={disconnected} />
 				<Badge
 					className={cn(
 						"absolute -bottom-1 left-1/2 h-5 min-w-5 -translate-x-1/2 px-1 text-[10px]",
@@ -120,38 +150,48 @@ export function PlayerCard({
 							mutedText={mutedText}
 						/>
 					) : (
-						<span title="Resource cards">{resourceCount} cards</span>
+						<StatTooltip label="Resource cards">
+							<span>{resourceCount} cards</span>
+						</StatTooltip>
 					)}
 					{devCardCount > 0 && (
-						<span className="flex items-center gap-0.5" title="Development cards">
-							<DevCardIcon size={12} />
-							{devCardCount}
-						</span>
+						<StatTooltip label="Development cards">
+							<span className="flex items-center gap-0.5">
+								<DevCardIcon size={12} />
+								{devCardCount}
+							</span>
+						</StatTooltip>
 					)}
-					{!isOverlay && <span title="Victory points">{vpLabel} VP</span>}
+					{!isOverlay && (
+						<StatTooltip label="Victory points">
+							<span>{vpLabel} VP</span>
+						</StatTooltip>
+					)}
 				</div>
 			</div>
 			<div className="flex shrink-0 flex-col gap-0.5">
-				<div
-					className={cn(
-						"flex items-center gap-1 text-[10px]",
-						hasLongestRoad ? cn("font-semibold", activeText) : mutedText,
-					)}
-					title={`Longest road (${LONGEST_ROAD_MIN}+ to claim)`}
-				>
-					<LongestRoadIcon size={12} />
-					{longestRoad}
-				</div>
-				<div
-					className={cn(
-						"flex items-center gap-1 text-[10px]",
-						hasLargestArmy ? cn("font-semibold", activeText) : mutedText,
-					)}
-					title={`Largest army (${LARGEST_ARMY_MIN}+ knights)`}
-				>
-					<LargestArmyIcon size={12} />
-					{knightsPlayed}
-				</div>
+				<StatTooltip label={`Longest road (${LONGEST_ROAD_MIN}+ to claim)`}>
+					<div
+						className={cn(
+							"flex items-center gap-1 text-[10px]",
+							hasLongestRoad ? cn("font-semibold", activeText) : mutedText,
+						)}
+					>
+						<LongestRoadIcon size={12} />
+						{longestRoad}
+					</div>
+				</StatTooltip>
+				<StatTooltip label={`Largest army (${LARGEST_ARMY_MIN}+ knights)`}>
+					<div
+						className={cn(
+							"flex items-center gap-1 text-[10px]",
+							hasLargestArmy ? cn("font-semibold", activeText) : mutedText,
+						)}
+					>
+						<LargestArmyIcon size={12} />
+						{knightsPlayed}
+					</div>
+				</StatTooltip>
 			</div>
 		</>
 	)
@@ -179,21 +219,20 @@ export function PlayerCard({
 				)}
 			>
 				<CardContent className="flex items-center gap-3 p-3">
-					<div
-						className="flex size-12 shrink-0 items-center justify-center rounded-full text-lg font-bold text-white"
-						style={{ backgroundColor: color }}
-					>
-						{initial}
-					</div>
+					<PlayerAvatar initial={initial} color={color} size="lg" />
 					<div>
 						<p className="text-sm font-semibold">{displayName}</p>
 						<p className="text-xs text-muted-foreground">{vpLabel} VP</p>
 					</div>
 					<div className="ml-auto flex gap-2 text-xs text-muted-foreground">
-						<span title="Resource cards">? {resourceCount}</span>
-						<span title="Dev cards">
-							<DevCardIcon size={14} className="inline" /> {devCardCount}
-						</span>
+						<StatTooltip label="Resource cards">
+							<span>? {resourceCount}</span>
+						</StatTooltip>
+						<StatTooltip label="Dev cards">
+							<span className="inline-flex items-center gap-0.5">
+								<DevCardIcon size={14} className="inline" /> {devCardCount}
+							</span>
+						</StatTooltip>
 					</div>
 				</CardContent>
 			</Card>

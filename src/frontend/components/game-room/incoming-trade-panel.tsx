@@ -4,8 +4,8 @@ import { useState, type Dispatch, type SetStateAction } from "react"
 import { ResourceClickRow } from "@/frontend/components/game-room/resource-click-row"
 import { TradeOfferSummary } from "@/frontend/components/game-room/trade-offer-summary"
 import { TradeOfferTimerBar } from "@/frontend/components/game-room/trade-offer-timer"
-import { ResourceIcon } from "@/frontend/components/game/icons"
 import { Button } from "@/frontend/components/ui/button"
+import { ScrollArea } from "@/frontend/components/ui/scroll-area"
 import { useTradeOfferClock } from "@/frontend/hooks/use-trade-offer-clock"
 import { hasAcceptedTrade, type TradeOffer } from "@/shared/game/trading/trade-offer"
 import { RESOURCES, type Resource, type ResourceHand } from "@/shared/game/types"
@@ -97,22 +97,15 @@ function TradeOfferCard({
 						emptyMessage="Click your hand resources below"
 						variant="selected"
 					/>
-					<div className="mt-2 flex flex-wrap gap-1">
-						{RESOURCES.filter(r => (hand[r] ?? 0) - (acceptGive[r] ?? 0) > 0).map(r => (
-							<button
-								key={r}
-								type="button"
-								className="rounded p-0.5 hover:bg-white/10"
-								onClick={() => onAddAcceptGive(r)}
-							>
-								<ResourceIcon
-									resource={r}
-									count={(hand[r] ?? 0) - (acceptGive[r] ?? 0)}
-									size={32}
-								/>
-							</button>
-						))}
-					</div>
+					<ResourceClickRow
+						counts={
+							Object.fromEntries(
+								RESOURCES.map(r => [r, (hand[r] ?? 0) - (acceptGive[r] ?? 0)]),
+							) as ResourceHand
+						}
+						onResourceClick={onAddAcceptGive}
+						variant="hand"
+					/>
 					<div className="mt-2 flex gap-2">
 						<Button type="button" size="sm" onClick={onConfirmOpenAccept}>
 							Confirm
@@ -251,43 +244,47 @@ export function IncomingTradePanel({
 	if (visible.length === 0) return null
 
 	return (
-		<div className="flex max-h-48 shrink-0 flex-col gap-2 overflow-y-auto px-1 py-1 text-primary-foreground">
-			<p className="text-xs font-medium text-primary-foreground/80 drop-shadow-sm">Trade offers</p>
-			{pendingOffers.map(offer => (
-				<IncomingTradeOfferCard
-					key={offer.id}
-					offer={offer}
-					publicState={publicState}
-					hand={hand}
-					sendAction={sendAction}
-					onCounter={onCounter}
-					waiting={false}
-					openAcceptId={openAcceptId}
-					setOpenAcceptId={setOpenAcceptId}
-					acceptGive={acceptGive}
-					setAcceptGive={setAcceptGive}
-				/>
-			))}
-			{waitingOffers.length > 0 && (
-				<>
-					<p className="text-xs text-card-foreground/60">Awaiting confirmation</p>
-					{waitingOffers.map(offer => (
-						<IncomingTradeOfferCard
-							key={offer.id}
-							offer={offer}
-							publicState={publicState}
-							hand={hand}
-							sendAction={sendAction}
-							onCounter={onCounter}
-							waiting
-							openAcceptId={openAcceptId}
-							setOpenAcceptId={setOpenAcceptId}
-							acceptGive={acceptGive}
-							setAcceptGive={setAcceptGive}
-						/>
-					))}
-				</>
-			)}
-		</div>
+		<ScrollArea className="max-h-48 shrink-0 px-1 py-1 text-primary-foreground">
+			<div className="flex flex-col gap-2">
+				<p className="text-xs font-medium text-primary-foreground/80 drop-shadow-sm">
+					Trade offers
+				</p>
+				{pendingOffers.map(offer => (
+					<IncomingTradeOfferCard
+						key={offer.id}
+						offer={offer}
+						publicState={publicState}
+						hand={hand}
+						sendAction={sendAction}
+						onCounter={onCounter}
+						waiting={false}
+						openAcceptId={openAcceptId}
+						setOpenAcceptId={setOpenAcceptId}
+						acceptGive={acceptGive}
+						setAcceptGive={setAcceptGive}
+					/>
+				))}
+				{waitingOffers.length > 0 && (
+					<>
+						<p className="text-xs text-card-foreground/60">Awaiting confirmation</p>
+						{waitingOffers.map(offer => (
+							<IncomingTradeOfferCard
+								key={offer.id}
+								offer={offer}
+								publicState={publicState}
+								hand={hand}
+								sendAction={sendAction}
+								onCounter={onCounter}
+								waiting
+								openAcceptId={openAcceptId}
+								setOpenAcceptId={setOpenAcceptId}
+								acceptGive={acceptGive}
+								setAcceptGive={setAcceptGive}
+							/>
+						))}
+					</>
+				)}
+			</div>
+		</ScrollArea>
 	)
 }

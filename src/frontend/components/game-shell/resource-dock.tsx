@@ -1,5 +1,4 @@
 import type { PlayerPrivateState } from "@/shared/game/protocol/state/game"
-import { motion } from "motion/react"
 import { useRef } from "react"
 import { DevCardInventory } from "@/frontend/components/game-room/dev-card-inventory"
 import { ResourceIcon } from "@/frontend/components/game/icons"
@@ -31,15 +30,13 @@ function ResourceSlot({
 	useAnimationAnchor(resourceSlotAnchorId(userId, resource), ref)
 
 	return (
-		<motion.div
+		<div
 			ref={ref}
 			key={`${resource}-${count}`}
-			initial={{ scale: 0.85, opacity: 0.6 }}
-			animate={{ scale: 1, opacity: 1 }}
-			transition={{ type: "spring", stiffness: 400, damping: 24 }}
+			className="animate-in duration-200 zoom-in-95 fade-in"
 		>
 			<ResourceIcon resource={resource} count={count} size={44} />
-		</motion.div>
+		</div>
 	)
 }
 

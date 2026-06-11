@@ -3,6 +3,9 @@ import { ArrowDown, ArrowUp, Users } from "lucide-react"
 import { BankResourcePicker } from "@/frontend/components/game-room/bank-resource-picker"
 import { ResourceClickRow } from "@/frontend/components/game-room/resource-click-row"
 import { MysteryCardIcon } from "@/frontend/components/game/icons"
+import { Button } from "@/frontend/components/ui/button"
+import { Separator } from "@/frontend/components/ui/separator"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/frontend/components/ui/tooltip"
 import { bankTradeReceiveCredits, getPlayerPortAccess, sumHand } from "@/shared/game/trading/trade"
 import { RESOURCES, emptyHand, type Resource, type ResourceHand } from "@/shared/game/types"
 import { cn } from "@/shared/lib/utils"
@@ -60,20 +63,29 @@ export function TradeResourceArea({
 
 	return (
 		<div className="flex min-w-0 flex-1 flex-col gap-2">
-			<div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-2">
+			<div className="flex flex-wrap items-center gap-2 pb-2">
 				<BankResourcePicker onPick={onReceiveClick} disabled={() => requestAny} />
-				<button
-					type="button"
-					className={cn(
-						"rounded-lg border border-dashed p-1 transition-colors",
-						requestAny ? "border-primary bg-primary/20" : "border-white/20 hover:bg-white/10",
-					)}
-					onClick={onMysteryRequest}
-					title="Request anything"
-				>
-					<MysteryCardIcon size={36} />
-				</button>
+				<Tooltip>
+					<TooltipTrigger
+						render={
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon"
+								className={cn(
+									"size-auto rounded-lg border border-dashed p-1",
+									requestAny ? "border-primary bg-primary/20" : "border-white/20 hover:bg-white/10",
+								)}
+								onClick={onMysteryRequest}
+							/>
+						}
+					>
+						<MysteryCardIcon size={36} />
+					</TooltipTrigger>
+					<TooltipContent>Request anything</TooltipContent>
+				</Tooltip>
 			</div>
+			<Separator className="bg-white/10" />
 
 			<div className="flex min-h-12 flex-wrap items-center gap-3 rounded-md border border-emerald-500/50 bg-emerald-500/10 px-2 py-2">
 				<Users className="size-5 shrink-0 text-emerald-400" />
@@ -102,17 +114,25 @@ export function TradeResourceArea({
 				) : (
 					<ResourceClickRow counts={give} onResourceClick={onRemoveFromGive} variant="selected" />
 				)}
-				<button
-					type="button"
-					className={cn(
-						"rounded-lg border border-dashed p-1 transition-colors",
-						offerAny ? "border-primary bg-primary/20" : "border-white/20 hover:bg-white/10",
-					)}
-					onClick={onMysteryGive}
-					title="Offer anything"
-				>
-					<MysteryCardIcon size={36} />
-				</button>
+				<Tooltip>
+					<TooltipTrigger
+						render={
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon"
+								className={cn(
+									"size-auto rounded-lg border border-dashed p-1",
+									offerAny ? "border-primary bg-primary/20" : "border-white/20 hover:bg-white/10",
+								)}
+								onClick={onMysteryGive}
+							/>
+						}
+					>
+						<MysteryCardIcon size={36} />
+					</TooltipTrigger>
+					<TooltipContent>Offer anything</TooltipContent>
+				</Tooltip>
 			</div>
 
 			<div className="flex min-h-12 flex-wrap items-center gap-3">

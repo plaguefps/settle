@@ -1,4 +1,5 @@
 import { ResourceIcon } from "@/frontend/components/game/icons"
+import { Button } from "@/frontend/components/ui/button"
 import { RESOURCES, type Resource, type ResourceHand } from "@/shared/game/types"
 import { cn } from "@/shared/lib/utils"
 
@@ -6,7 +7,7 @@ type ResourceClickRowProps = {
 	counts: ResourceHand
 	onResourceClick: (resource: Resource) => void
 	emptyMessage?: string
-	variant: "hand" | "selected"
+	variant: "hand" | "selected" | "discard"
 	addDisabled?: boolean
 }
 
@@ -29,19 +30,28 @@ export function ResourceClickRow({
 	return (
 		<>
 			{visible.map(r => (
-				<button
+				<Button
 					key={r}
 					type="button"
+					variant="ghost"
+					size="icon"
 					disabled={variant === "hand" && addDisabled}
 					className={cn(
-						"rounded-lg p-1 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50",
+						"size-auto rounded-lg p-1 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50",
 						variant === "selected" && "hover:bg-emerald-500/20",
+						variant === "discard" && "hover:bg-destructive/20",
 					)}
 					onClick={() => onResourceClick(r)}
-					aria-label={variant === "hand" ? `Add one ${r}` : `Remove one ${r}`}
+					aria-label={
+						variant === "hand"
+							? `Add one ${r}`
+							: variant === "discard"
+								? `Return one ${r} to hand`
+								: `Remove one ${r}`
+					}
 				>
 					<ResourceIcon resource={r} count={counts[r] ?? 0} size={40} />
-				</button>
+				</Button>
 			))}
 		</>
 	)

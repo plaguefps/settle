@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
+import { Badge } from "@/frontend/components/ui/badge"
 import { cn } from "@/shared/lib/utils"
 import { UtilityRail } from "./utility-rail"
 
@@ -9,7 +10,6 @@ type GameRoomLayoutProps = {
 	phase: string
 	board: ReactNode
 	rightRail: ReactNode
-	errors?: ReactNode
 }
 
 /** UI for game room layout. */
@@ -19,7 +19,6 @@ export function GameRoomLayout({
 	phase,
 	board,
 	rightRail,
-	errors,
 }: GameRoomLayoutProps) {
 	return (
 		<div className="flex h-screen flex-col overflow-hidden bg-game-ocean text-primary-foreground">
@@ -29,19 +28,19 @@ export function GameRoomLayout({
 						← Lobby
 					</Link>
 					<h1 className="truncate text-lg font-bold">{roomName}</h1>
-					<span
+					<Badge
 						className={cn(
-							"shrink-0 rounded-full px-2 py-0.5 text-xs",
-							connected ? "bg-green-600/80" : "bg-red-600/80",
+							"shrink-0 border-transparent",
+							connected
+								? "bg-green-600/80 hover:bg-green-600/80"
+								: "bg-red-600/80 hover:bg-red-600/80",
 						)}
 					>
 						{connected ? "Connected" : "Reconnecting…"}
-					</span>
+					</Badge>
 				</div>
 				<span className="shrink-0 text-sm text-primary-foreground/70 capitalize">{phase}</span>
 			</header>
-
-			{errors && <div className="shrink-0 space-y-2 px-4 pt-2">{errors}</div>}
 
 			<div className="flex min-h-0 flex-1 items-stretch">
 				<UtilityRail />

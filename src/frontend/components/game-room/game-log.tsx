@@ -279,10 +279,6 @@ export function GameLog({ variant = "card" }: GameLogProps) {
 	useEffect(() => {
 		const el = scrollRootRef.current
 		if (!el) return
-		if (variant === "overlay") {
-			el.scrollTop = el.scrollHeight
-			return
-		}
 		const viewport = el.querySelector('[data-slot="scroll-area-viewport"]')
 		if (viewport) viewport.scrollTop = viewport.scrollHeight
 	}, [entries.length, variant])
@@ -322,11 +318,8 @@ export function GameLog({ variant = "card" }: GameLogProps) {
 
 	if (variant === "overlay") {
 		return (
-			<div
-				ref={scrollRootRef}
-				className="max-h-[45vh] [scrollbar-width:none] overflow-y-auto px-1 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
-			>
-				{logList}
+			<div ref={scrollRootRef} className="max-h-[45vh] min-h-0">
+				<ScrollArea className="h-full px-1">{logList}</ScrollArea>
 			</div>
 		)
 	}

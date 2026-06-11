@@ -1,3 +1,4 @@
+import { Avatar, AvatarFallback } from "@/frontend/components/ui/avatar"
 import { Badge } from "@/frontend/components/ui/badge"
 import { Button } from "@/frontend/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
@@ -47,10 +48,14 @@ export function PlayerList({
 							)}
 						>
 							<div className="flex min-w-0 items-center gap-2">
-								<span
-									className={cn("h-3 w-3 shrink-0 rounded-full", disconnected && "grayscale")}
-									style={{ backgroundColor: p.color }}
-								/>
+								<Avatar size="sm" className={cn(disconnected && "grayscale")}>
+									<AvatarFallback
+										className="text-[10px] font-semibold text-white"
+										style={{ backgroundColor: p.color }}
+									>
+										{p.displayName.charAt(0).toUpperCase()}
+									</AvatarFallback>
+								</Avatar>
 								<span className="truncate text-sm">{p.displayName}</span>
 								{p.isBot && (
 									<Badge variant="outline" className="shrink-0 text-[10px]">

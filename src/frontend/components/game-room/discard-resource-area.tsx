@@ -1,8 +1,7 @@
 import type { PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import { DevCardInventory } from "@/frontend/components/game-room/dev-card-inventory"
-import { ResourceIcon } from "@/frontend/components/game/icons"
+import { ResourceClickRow } from "@/frontend/components/game-room/resource-click-row"
 import { RESOURCES, type Resource, type ResourceHand } from "@/shared/game/types"
-import { cn } from "@/shared/lib/utils"
 
 type DiscardResourceAreaProps = {
 	hand: ResourceHand
@@ -11,48 +10,6 @@ type DiscardResourceAreaProps = {
 	onMoveToDiscard: (resource: Resource) => void
 	onMoveToHand: (resource: Resource) => void
 	canAddMore: boolean
-}
-
-function ResourceClickRow({
-	counts,
-	onResourceClick,
-	emptyMessage,
-	variant,
-	addDisabled,
-}: {
-	counts: ResourceHand
-	onResourceClick: (resource: Resource) => void
-	emptyMessage: string
-	variant: "hand" | "discard"
-	addDisabled?: boolean
-}) {
-	const visible = RESOURCES.filter(r => (counts[r] ?? 0) > 0)
-
-	if (visible.length === 0) {
-		return <span className="text-sm text-muted-foreground">{emptyMessage}</span>
-	}
-
-	return (
-		<>
-			{visible.map(r => (
-				<button
-					key={r}
-					type="button"
-					disabled={variant === "hand" && addDisabled}
-					className={cn(
-						"rounded-lg p-1 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50",
-						variant === "discard" && "hover:bg-destructive/20",
-					)}
-					onClick={() => onResourceClick(r)}
-					aria-label={
-						variant === "hand" ? `Move one ${r} to discard pile` : `Return one ${r} to hand`
-					}
-				>
-					<ResourceIcon resource={r} count={counts[r] ?? 0} size={40} />
-				</button>
-			))}
-		</>
-	)
 }
 
 /** UI for discard resource area. */

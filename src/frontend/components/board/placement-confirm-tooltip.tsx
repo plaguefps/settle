@@ -4,6 +4,7 @@ import type { Piece } from "@/shared/game/types"
 import { boardToViewport } from "@/frontend/components/board/board-view-state"
 import { boardPointForPlacement } from "@/frontend/components/board/placement-board-point"
 import { CityIcon, RoadIcon, SettlementIcon } from "@/frontend/components/game/icons"
+import { Button } from "@/frontend/components/ui/button"
 
 const PIECE_LABEL: Record<Piece, string> = {
 	road: "Build road",
@@ -40,9 +41,11 @@ export function PlacementConfirmTooltip({
 	const offsetY = Math.max(20, buttonSize + 6)
 
 	return (
-		<button
+		<Button
 			type="button"
-			className="absolute z-20 flex -translate-x-1/2 items-center justify-center rounded-full border border-white/25 bg-card p-1 shadow-md ring-1 ring-primary/50"
+			variant="outline"
+			size="icon"
+			className="absolute z-20 -translate-x-1/2 rounded-full border-white/25 bg-card p-1 shadow-md ring-1 ring-primary/50"
 			style={{ left: screen.x, top: screen.y - offsetY, width: buttonSize, height: buttonSize }}
 			aria-label={PIECE_LABEL[piece]}
 			onPointerDown={e => e.stopPropagation()}
@@ -58,6 +61,6 @@ export function PlacementConfirmTooltip({
 			) : (
 				<CityIcon size={iconSize} color={playerColor} />
 			)}
-		</button>
+		</Button>
 	)
 }

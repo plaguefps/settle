@@ -3,10 +3,51 @@ import { authClient } from "@/shared/lib/auth-client"
 import { getOrCreateGuestIdentity } from "@/shared/lib/guest-identity"
 import { identityFromSession, type PlayerIdentity } from "@/shared/types/player-identity"
 
-/** Result of resolving the active player identity on the client. */
-export type UsePlayerIdentityResult = {
-	identity: PlayerIdentity | null
-	isReady: boolean
+/** Client auth + play identity resolution. */
+export type UsePlayerIdentityResult =
+	| {
+			phase: "loading"
+			identity: null
+			isReady: false
+			isAuthenticated: false
+			isGuest: false
+	  }
+	| {
+			phase: "ready"
+			kind: "authenticated"
+			identity: PlayerIdentity
+			isReady: true
+			isAuthenticated: true
+			isGuest: false
+	  }
+	| {
+			phase: "ready"
+			kind: "guest"
+			identity: PlayerIdentity
+			isReady: true
+			isAuthenticated: false
+			isGuest: true
+	  }
+
+/** Ready state for a signed-in player. */
+export type AuthenticatedPlayerIdentity = Extract<
+	UsePlayerIdentityResult,
+	{ kind: "authenticated" }
+>
+
+/** Narrows identity state to a signed-in player. */
+export function isAuthenticatedIdentity(
+	state: UsePlayerIdentityResult,
+): state is AuthenticatedPlayerIdentity {
+	return state.phase === "ready" && state.kind === "authenticated"
+}
+
+const loadingState: UsePlayerIdentityResult = {
+	phase: "loading",
+	identity: null,
+	isReady: false,
+	isAuthenticated: false,
+	isGuest: false,
 }
 
 /** Returns the signed-in user or a stable guest identity for anonymous play. */
@@ -23,22 +64,30 @@ export function usePlayerIdentity(): UsePlayerIdentityResult {
 	}, [isPending, session])
 
 	if (isPending) {
-		return { identity: null, isReady: false }
+		return loadingState
 	}
 
 	if (session) {
 		return {
+			phase: "ready",
+			kind: "authenticated",
 			identity: identityFromSession(session),
 			isReady: true,
+			isAuthenticated: true,
+			isGuest: false,
 		}
 	}
 
 	if (!guestIdentity) {
-		return { identity: null, isReady: false }
+		return loadingState
 	}
 
 	return {
+		phase: "ready",
+		kind: "guest",
 		identity: guestIdentity,
 		isReady: true,
+		isAuthenticated: false,
+		isGuest: true,
 	}
 }

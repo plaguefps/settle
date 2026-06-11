@@ -17,7 +17,7 @@ export function getRouter() {
 		Wrap: ({ children }) => (
 			<TooltipProvider>
 				{children}
-				<Toaster richColors closeButton position="top-center" />
+				<Toaster closeButton position="top-center" />
 			</TooltipProvider>
 		),
 	})

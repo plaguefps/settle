@@ -1,5 +1,6 @@
 import { Button } from "@/frontend/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
+import { Checkbox } from "@/frontend/components/ui/checkbox"
 import { Label } from "@/frontend/components/ui/label"
 
 type LobbyPanelProps = {
@@ -45,15 +46,16 @@ export function LobbyPanel({
 				</Button>
 				{isHost && (
 					<>
-						<Label className="flex cursor-pointer items-center gap-2 text-sm">
-							<input
-								type="checkbox"
+						<div className="flex items-center gap-2">
+							<Checkbox
+								id="public-room"
 								checked={isPublic}
-								onChange={e => onSetVisibility(e.target.checked)}
-								className="rounded"
+								onCheckedChange={checked => onSetVisibility(checked === true)}
 							/>
-							Public room
-						</Label>
+							<Label htmlFor="public-room" className="cursor-pointer text-sm">
+								Public room
+							</Label>
+						</div>
 						<Button
 							type="button"
 							variant="secondary"

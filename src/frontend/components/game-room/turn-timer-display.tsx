@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { Badge } from "@/frontend/components/ui/badge"
 
 type TurnTimerDisplayProps = {
 	turnDeadlineMs: number | null | undefined
@@ -28,21 +29,15 @@ export function TurnTimerDisplay({ turnDeadlineMs, isMyTurn }: TurnTimerDisplayP
 	if (!turnDeadlineMs || !isMyTurn) return null
 
 	const remainingMs = turnDeadlineMs - now
-	if (remainingMs <= 0) {
-		return (
-			<span className="shrink-0 rounded-md bg-amber-600/90 px-2 py-0.5 text-xs font-semibold text-white tabular-nums">
-				0s
-			</span>
-		)
-	}
+	const label = remainingMs <= 0 ? "0s" : formatCountdown(remainingMs)
 
 	return (
-		<span
-			className="shrink-0 rounded-md bg-amber-600/90 px-2 py-0.5 text-xs font-semibold text-white tabular-nums"
+		<Badge
+			className="shrink-0 border-transparent bg-amber-600/90 px-2 py-0.5 text-xs font-semibold text-white tabular-nums hover:bg-amber-600/90"
 			aria-live="polite"
-			aria-label={`${formatCountdown(remainingMs)} remaining`}
+			aria-label={`${label} remaining`}
 		>
-			{formatCountdown(remainingMs)}
-		</span>
+			{label}
+		</Badge>
 	)
 }

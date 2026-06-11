@@ -1,16 +1,14 @@
 import type { QueryClient } from "@tanstack/react-query"
 import { TanStackDevtools } from "@tanstack/react-devtools"
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools"
-import { HeadContent, Scripts, createRootRouteWithContext } from "@tanstack/react-router"
+import { HeadContent, Outlet, Scripts, createRootRouteWithContext } from "@tanstack/react-router"
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools"
-import { TooltipProvider } from "@/frontend/components/ui/tooltip"
 import appCss from "@/frontend/styles.css?url"
 
 interface MyRouterContext {
 	queryClient: QueryClient
 }
 
-/** Route. */
 export const Route = createRootRouteWithContext<MyRouterContext>()({
 	head: () => ({
 		meta: [
@@ -35,14 +33,14 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 	shellComponent: RootDocument,
 })
 
-function RootDocument({ children }: { children: React.ReactNode }) {
+function RootDocument() {
 	return (
 		<html lang="en">
 			<head>
 				<HeadContent />
 			</head>
 			<body>
-				<TooltipProvider>{children}</TooltipProvider>
+				<Outlet />
 				<TanStackDevtools
 					config={{
 						position: "bottom-left",

@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { useEffect, useRef, useState } from "react"
+import { toast } from "sonner"
 import { RoomGameView } from "@/frontend/components/game-room/room-game-view"
 import { RoomLobbyLayout } from "@/frontend/components/game-room/room-lobby-layout"
 import { RoomLobbyView } from "@/frontend/components/game-room/room-lobby-view"
@@ -70,6 +71,16 @@ function RoomPage() {
 		}
 	}, [roomId, isReady, identity?.userId, setPublicState, setPrivateState])
 
+	useEffect(() => {
+		if (joinError) toast.error(joinError)
+	}, [joinError])
+
+	const errorMessage = formatAppError(lastError)
+
+	useEffect(() => {
+		if (errorMessage) toast.error(errorMessage)
+	}, [errorMessage])
+
 	if (!isReady || !identity) {
 		return (
 			<div className="flex min-h-screen items-center justify-center bg-game-ocean text-primary-foreground">
@@ -82,27 +93,10 @@ function RoomPage() {
 	const phase = publicState?.phase ?? "lobby"
 	const inLobby = phase === "lobby"
 	const roomName = publicState?.name ?? roomId
-	const errorMessage = formatAppError(lastError)
-
-	const errors =
-		joinError || errorMessage ? (
-			<>
-				{joinError && (
-					<div className="text-destructive-foreground rounded-lg border border-destructive bg-destructive/20 p-3 text-sm">
-						{joinError}
-					</div>
-				)}
-				{errorMessage && (
-					<div className="text-destructive-foreground rounded-lg border border-destructive bg-destructive/20 p-3 text-sm">
-						{errorMessage}
-					</div>
-				)}
-			</>
-		) : undefined
 
 	if (inLobby) {
 		return (
-			<RoomLobbyLayout roomName={roomName} connected={connected} errors={errors}>
+			<RoomLobbyLayout roomName={roomName} connected={connected}>
 				<RoomLobbyView
 					publicState={publicState}
 					connected={connected}
@@ -119,7 +113,6 @@ function RoomPage() {
 			publicState={publicState}
 			privateState={privateState}
 			sendAction={sendAction}
-			errors={errors}
 		/>
 	)
 }

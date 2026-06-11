@@ -1,6 +1,5 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
-import type { ReactNode } from "react"
 import { PlayingBottomDock } from "@/frontend/components/game-room/playing/playing-bottom-dock"
 import { PlayingSidePanel } from "@/frontend/components/game-room/playing/playing-side-panel"
 import { RoomGameBoardShell } from "@/frontend/components/game-room/room-game-board-shell"
@@ -11,11 +10,10 @@ type RoomPlayingViewProps = {
 	userId: string
 	publicState: GamePublicState | null
 	sendAction: (action: GameAction) => void
-	errors?: ReactNode
 }
 
 /** Main game phase: build modes, dev cards, robber, and playing controls. */
-export function RoomPlayingView({ userId, publicState, sendAction, errors }: RoomPlayingViewProps) {
+export function RoomPlayingView({ userId, publicState, sendAction }: RoomPlayingViewProps) {
 	const { privateState } = useRoomViewerState()
 	const { board, playing } = useRoomPlayingBoard({
 		publicState,
@@ -70,7 +68,6 @@ export function RoomPlayingView({ userId, publicState, sendAction, errors }: Roo
 			publicState={publicState}
 			board={board}
 			bottomDock={bottomDock}
-			errors={errors}
 			sidePanel={
 				publicState ? (
 					<PlayingSidePanel

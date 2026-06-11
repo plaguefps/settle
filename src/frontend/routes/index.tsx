@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { toast } from "sonner"
 import { Button } from "@/frontend/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
 import { useLobbySocket } from "@/frontend/hooks/use-lobby-socket"
@@ -30,6 +31,10 @@ function LobbyPage() {
 			params: { roomId },
 		})
 	}
+
+	useEffect(() => {
+		if (error) toast.error(error)
+	}, [error])
 
 	const handleJoin = async (roomId: string) => {
 		if (!identity) return
@@ -82,7 +87,6 @@ function LobbyPage() {
 						<Button type="button" onClick={handleCreate} disabled={!isReady || !identity}>
 							Create Room
 						</Button>
-						{error && <p className="text-sm text-destructive">{error}</p>}
 					</CardContent>
 				</Card>
 

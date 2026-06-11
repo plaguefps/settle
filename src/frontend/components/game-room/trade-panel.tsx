@@ -1,5 +1,6 @@
 import { Landmark, Users, X } from "lucide-react"
 import { Button } from "@/frontend/components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/frontend/components/ui/tooltip"
 
 type TradePanelProps = {
 	bankEnabled: boolean
@@ -30,32 +31,49 @@ export function TradePanel({
 			</p>
 			<div className="flex items-center gap-2">
 				{showBank && (
-					<Button
-						type="button"
-						size="icon"
-						variant="secondary"
-						className="size-11"
-						disabled={!bankEnabled}
-						onClick={onBank}
-						title="Trade with bank"
-					>
-						<Landmark className="size-6" />
-					</Button>
+					<Tooltip>
+						<TooltipTrigger
+							render={
+								<Button
+									type="button"
+									size="icon"
+									variant="secondary"
+									className="size-11"
+									disabled={!bankEnabled}
+									onClick={onBank}
+								/>
+							}
+						>
+							<Landmark className="size-6" />
+						</TooltipTrigger>
+						<TooltipContent>Trade with bank</TooltipContent>
+					</Tooltip>
 				)}
-				<Button
-					type="button"
-					size="icon"
-					variant="secondary"
-					className="size-11"
-					disabled={!playersEnabled}
-					onClick={onPlayers}
-					title="Offer to players"
-				>
-					<Users className="size-6" />
-				</Button>
-				<Button type="button" size="icon" variant="ghost" onClick={onCancel} title="Cancel trade">
-					<X className="size-5" />
-				</Button>
+				<Tooltip>
+					<TooltipTrigger
+						render={
+							<Button
+								type="button"
+								size="icon"
+								variant="secondary"
+								className="size-11"
+								disabled={!playersEnabled}
+								onClick={onPlayers}
+							/>
+						}
+					>
+						<Users className="size-6" />
+					</TooltipTrigger>
+					<TooltipContent>Offer to players</TooltipContent>
+				</Tooltip>
+				<Tooltip>
+					<TooltipTrigger
+						render={<Button type="button" size="icon" variant="ghost" onClick={onCancel} />}
+					>
+						<X className="size-5" />
+					</TooltipTrigger>
+					<TooltipContent>Cancel trade</TooltipContent>
+				</Tooltip>
 			</div>
 		</div>
 	)

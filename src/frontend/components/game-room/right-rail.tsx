@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 import { useRoomViewerState } from "@/frontend/components/game-room/room-viewer-state-context"
+import { ScrollArea } from "@/frontend/components/ui/scroll-area"
 import { ChatPanel } from "./chat-panel"
 import { GameLog } from "./game-log"
 import { PlayerRail } from "./player-rail"
@@ -20,9 +21,9 @@ export function RightRail({ children }: RightRailProps) {
 			<ChatPanel />
 			{children}
 			{publicState.playerStates.length > 0 && (
-				<div className="min-h-0 flex-1 overflow-y-auto">
+				<ScrollArea className="min-h-0 flex-1">
 					<PlayerRail />
-				</div>
+				</ScrollArea>
 			)}
 		</aside>
 	)

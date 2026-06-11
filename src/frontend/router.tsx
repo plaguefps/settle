@@ -1,9 +1,9 @@
 import { QueryClient } from "@tanstack/react-query"
 import { createRouter as createTanStackRouter } from "@tanstack/react-router"
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query"
+import { TooltipProvider } from "./components/ui/tooltip"
 import { routeTree } from "./routeTree.gen"
 
-/** Returns router. */
 export function getRouter() {
 	const queryClient = new QueryClient()
 
@@ -13,9 +13,10 @@ export function getRouter() {
 		scrollRestoration: true,
 		defaultPreload: "intent",
 		defaultPreloadStaleTime: 0,
+		Wrap: ({ children }) => <TooltipProvider>{children}</TooltipProvider>,
 	})
 
-	setupRouterSsrQueryIntegration({ router, queryClient })
+	setupRouterSsrQueryIntegration({ router, queryClient, wrapQueryClient: true })
 
 	return router
 }

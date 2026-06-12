@@ -1,6 +1,6 @@
 # Project overview
 
-`Settle` is a browser-based version of the popular board game `Settlers of Catan` running entirely on Cloudflare's edge platform. It is a single full-stack service: a Vite dev server with `@cloudflare/vite-plugin` that runs the Cloudflare Workers runtime (Miniflare) locally, serving both the React frontend and all backend Durable Objects + D1 database. The backend heavily utilizies `Effect v4 beta`, which you can find the source code for in this repo at `.repos/effect-smol` for any effect related changes.
+`Settle` is a browser-based version of the popular board game `Settlers of Catan` running entirely on Cloudflare.
 
 ## Development stage
 
@@ -31,16 +31,6 @@ bun run test        # bun test
 - Docs-only changes with no TypeScript/test impact (still run checks if TS or tests were touched)
 
 Report a brief summary of pass/fail for each command when done.
-
-## Local D1 database
-
-The local D1 database lives in `.wrangler/state/`. If it is empty or missing, seed it:
-
-```bash
-bunx wrangler d1 execute settle-db --local --file=./src/backend/db/drizzle/0000_init.sql
-```
-
-This is idempotent (`CREATE TABLE IF NOT EXISTS`). The dev server auto-creates the `.wrangler/` directory on first run, but auth/user features require the schema to be present.
 
 ## Cursor Cloud specific instructions
 

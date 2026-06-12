@@ -10,6 +10,7 @@ import { DockContextPanel } from "@/frontend/components/game-room/dock-context-p
 import { IncomingTradePanel } from "@/frontend/components/game-room/incoming-trade-panel"
 import { OutgoingTradePanel } from "@/frontend/components/game-room/outgoing-trade-panel"
 import { PersistentTurnActions } from "@/frontend/components/game-room/persistent-turn-actions"
+import { PlayingDevCardRail } from "@/frontend/components/game-room/playing/playing-dev-card-rail"
 import { useDiscardSelection } from "@/frontend/components/game-room/playing/use-discard-selection"
 import { useTradeDockState } from "@/frontend/components/game-room/playing/use-trade-dock-state"
 import { TradePanel } from "@/frontend/components/game-room/trade-panel"
@@ -20,7 +21,6 @@ import {
 import { TurnTimerDisplay } from "@/frontend/components/game-room/turn-timer-display"
 import { ResourceDock } from "@/frontend/components/game-shell/resource-dock"
 import { useDisplayHandContext } from "@/frontend/game-animation/display-hand-context"
-import { canPlayDevCard } from "@/frontend/hooks/use-dev-card-flow"
 import { resourceCount } from "@/shared/game/core/state-types"
 import {
 	canCompleteTurnFromPublic,
@@ -217,6 +217,16 @@ export function PlayingActionBar({
 				/>
 
 				<div className="relative min-h-14 w-full">
+					<PlayingDevCardRail
+						devCards={privateState.devCards}
+						publicState={publicState}
+						userId={userId}
+						devCardFlowActive={devCardFlowActive}
+						confirmDevCardId={confirmDevCardId}
+						onDevCardClick={onDevCardClick}
+						onDevCardConfirm={onDevCardConfirm}
+						onDevCardCancel={onDevCardCancel}
+					/>
 					<div className="absolute bottom-0 left-1/2 z-10 -translate-x-1/2">
 						<div className="relative">
 							<div className="flex flex-col items-center gap-1">
@@ -236,18 +246,7 @@ export function PlayingActionBar({
 									devCardFlowActive={devCardFlowActive}
 									onBuyDevCard={() => sendAction({ type: "buy_dev_card" })}
 								/>
-								<ResourceDock
-									hand={displayHand}
-									viewerUserId={userId}
-									devCards={privateState.devCards}
-									canPlayDevCard={card =>
-										canPlayDevCard(publicState, userId, card, devCardFlowActive)
-									}
-									confirmDevCardId={confirmDevCardId}
-									onDevCardClick={onDevCardClick}
-									onDevCardConfirm={onDevCardConfirm}
-									onDevCardCancel={onDevCardCancel}
-								/>
+								<ResourceDock hand={displayHand} viewerUserId={userId} />
 							</div>
 							<div className="absolute bottom-0 left-full ml-2">
 								<PersistentTurnActions

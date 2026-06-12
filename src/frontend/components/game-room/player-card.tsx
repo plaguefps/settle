@@ -230,7 +230,7 @@ export function PlayerCard({
 						</StatTooltip>
 						<StatTooltip label="Dev cards">
 							<span className="inline-flex items-center gap-0.5">
-								<DevCardIcon size={14} className="inline" /> {devCardCount}
+								<DevCardIcon size={14} /> {devCardCount}
 							</span>
 						</StatTooltip>
 					</div>

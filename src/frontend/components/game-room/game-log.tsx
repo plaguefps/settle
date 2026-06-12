@@ -192,7 +192,11 @@ function LogEntryContent({
 			return (
 				<>
 					<PlayerName state={state} userId={entry.userId} /> played{" "}
-					<DevCardIcon size={PIECE_LOG_ICON_SIZE} className="inline align-middle" />{" "}
+					<DevCardIcon
+						type={entry.cardType}
+						size={PIECE_LOG_ICON_SIZE}
+						className="inline align-middle"
+					/>{" "}
 					{DEV_CARD_INFO[entry.cardType].name}
 				</>
 			)
@@ -293,9 +297,7 @@ export function GameLog({ variant = "card" }: GameLogProps) {
 				if (entry.kind === "turn_separator") {
 					return (
 						<li key={`sep-${index}`} className="py-1">
-							<Separator
-								className={variant === "overlay" ? "bg-primary-foreground/20" : undefined}
-							/>
+							<Separator className={variant === "overlay" ? "bg-white/30" : undefined} />
 						</li>
 					)
 				}
@@ -318,7 +320,7 @@ export function GameLog({ variant = "card" }: GameLogProps) {
 
 	if (variant === "overlay") {
 		return (
-			<div ref={scrollRootRef} className="max-h-[45vh] min-h-0">
+			<div ref={scrollRootRef} className="h-[30vh] min-h-0 overflow-hidden">
 				<ScrollArea className="h-full px-1">{logList}</ScrollArea>
 			</div>
 		)

@@ -1,5 +1,4 @@
-import { SkipForward } from "lucide-react"
-import { TradeIcon } from "@/frontend/components/game/icons"
+import { Handshake, SkipForward } from "lucide-react"
 import { Button } from "@/frontend/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/frontend/components/ui/tooltip"
 import { cn } from "@/shared/lib/utils"
@@ -69,7 +68,7 @@ export function PersistentTurnActions({
 				disabled={devCardFlowActive || (!canTrade && !tradeActive)}
 				active={tradeActive}
 			>
-				<TradeIcon size={20} />
+				<Handshake className="size-5" />
 			</CoupledActionButton>
 			<CoupledActionButton
 				label="End turn"

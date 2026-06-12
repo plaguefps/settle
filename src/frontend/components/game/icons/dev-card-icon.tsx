@@ -94,11 +94,17 @@ export function DevCardIcon({ className, size, type }: DevCardIconProps) {
 
 	return (
 		<span
-			className={cn("relative inline-flex shrink-0", className)}
-			style={{ width: s, height: s }}
+			className={cn("relative shrink-0", className)}
+			style={{ width: s, height: s, display: "inline-block", verticalAlign: "middle" }}
 			aria-hidden
 		>
-			<svg width={s} height={s} viewBox="0 0 24 24" className="size-full">
+			<svg
+				width={s}
+				height={s}
+				viewBox="0 0 24 24"
+				className="size-full"
+				style={{ width: s, height: s }}
+			>
 				<DevCardFrame>{symbol}</DevCardFrame>
 			</svg>
 			{overlay && (

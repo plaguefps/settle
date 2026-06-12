@@ -185,18 +185,14 @@ function LogEntryContent({
 			return (
 				<>
 					<PlayerName state={state} userId={entry.userId} /> purchased a{" "}
-					<DevCardIcon size={PIECE_LOG_ICON_SIZE} className="inline align-middle" />
+					<DevCardIcon size={PIECE_LOG_ICON_SIZE} />
 				</>
 			)
 		case "activated_dev_card":
 			return (
 				<>
 					<PlayerName state={state} userId={entry.userId} /> played{" "}
-					<DevCardIcon
-						type={entry.cardType}
-						size={PIECE_LOG_ICON_SIZE}
-						className="inline align-middle"
-					/>{" "}
+					<DevCardIcon type={entry.cardType} size={PIECE_LOG_ICON_SIZE} />{" "}
 					{DEV_CARD_INFO[entry.cardType].name}
 				</>
 			)

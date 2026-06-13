@@ -15,9 +15,6 @@ type AnimationAnchorRegistry = {
 	resourceSlotAnchorId: (userId: string, resource: string) => string
 }
 
-/** Skip fly animations when catching up after reconnect (many log entries at once). */
-export const ANIMATION_CATCH_UP_THRESHOLD = 6
-
 export type AnimationLogDispatcherDeps = {
 	board: ReadonlyBoardSnapshot | null
 	viewerUserId: string | null

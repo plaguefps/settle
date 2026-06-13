@@ -5,10 +5,7 @@ import type { Resource, ResourceHand } from "@/shared/game/types"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { BOARD_CONTENT_BOUNDS } from "@/frontend/components/board/board-bounds"
 import { useAnchorRegistry } from "@/frontend/game-animation/anchor-registry"
-import {
-	ANIMATION_CATCH_UP_THRESHOLD,
-	dispatchAnimationLogEntries,
-} from "@/frontend/game-animation/animation-log-dispatcher"
+import { dispatchAnimationLogEntries } from "@/frontend/game-animation/animation-log-dispatcher"
 import { AnimationQueue } from "@/frontend/game-animation/animation-queue"
 import {
 	ROLL_HIGHLIGHT_MS,
@@ -24,6 +21,7 @@ import {
 	type DisplayHandState,
 } from "@/frontend/game-animation/display-state"
 import { FlyRunner, type FlySpec } from "@/frontend/game-animation/fly-runner"
+import { computeActionLogDelta } from "@/frontend/lib/action-log-delta"
 
 type UseAnimationDirectorInput = {
 	actionLog: readonly GameLogEntry[]
@@ -176,16 +174,14 @@ export function useAnimationDirector({
 	}, [])
 
 	useLayoutEffect(() => {
-		if (actionLog.length < lastIndexRef.current) {
-			lastIndexRef.current = 0
+		const { delta, nextIndex, logShrunk } = computeActionLogDelta(actionLog, lastIndexRef.current)
+		if (logShrunk) {
 			clearAnimations()
 		}
+		lastIndexRef.current = nextIndex
 
-		const newEntries = actionLog.slice(lastIndexRef.current)
-		const skipAnimations = newEntries.length >= ANIMATION_CATCH_UP_THRESHOLD
-
-		if (!skipAnimations && newEntries.length > 0) {
-			dispatchAnimationLogEntries(newEntries, {
+		if (!delta.skipCatchUp && delta.newEntries.length > 0) {
+			dispatchAnimationLogEntries(delta.newEntries, {
 				board,
 				viewerUserId,
 				anchorRegistry,
@@ -208,11 +204,9 @@ export function useAnimationDirector({
 					setDisplayHand(prev => (prev ? commitIncoming(prev, hand, resource, 1) : prev))
 				},
 			})
-		} else if (skipAnimations) {
+		} else if (delta.skipCatchUp) {
 			clearAnimations()
 		}
-
-		lastIndexRef.current = actionLog.length
 	}, [
 		actionLog,
 		board,

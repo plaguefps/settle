@@ -6,15 +6,21 @@ type GameShellProps = {
 	board: ReactNode
 	bottomDock: ReactNode
 	sidePanel?: ReactNode
+	topLeftChrome?: ReactNode
 }
 
 /** Immersive in-game layout: full-screen board with all chrome floating above it. */
-export function GameShell({ board, bottomDock, sidePanel }: GameShellProps) {
+export function GameShell({ board, bottomDock, sidePanel, topLeftChrome }: GameShellProps) {
 	return (
 		<div className="relative h-svh w-full overflow-hidden bg-game-ocean text-primary-foreground">
 			<div className="absolute inset-0 z-0">{board}</div>
 
 			<PlayerChips />
+			{topLeftChrome ? (
+				<div className="pointer-events-none absolute top-2 left-2 z-20 [&>*]:pointer-events-auto">
+					{topLeftChrome}
+				</div>
+			) : null}
 			<GameLogOverlay />
 
 			{sidePanel && (

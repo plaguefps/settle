@@ -1,6 +1,5 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
-import { AudioProvider } from "@/frontend/audio/audio-provider"
 import { PlayingBottomDock } from "@/frontend/components/game-room/playing/playing-bottom-dock"
 import { PlayingSidePanel } from "@/frontend/components/game-room/playing/playing-side-panel"
 import { RoomGameBoardShell } from "@/frontend/components/game-room/room-game-board-shell"
@@ -66,26 +65,24 @@ export function RoomPlayingView({ userId, publicState, sendAction }: RoomPlaying
 		) : null
 
 	return (
-		<AudioProvider>
-			<RoomGameBoardShell
-				publicState={publicState}
-				board={board}
-				topLeftChrome={<AudioMuteButton />}
-				bottomDock={bottomDock}
-				sidePanel={
-					publicState ? (
-						<PlayingSidePanel
-							publicState={publicState}
-							userId={userId}
-							canMoveRobber={canMoveRobber}
-							robberHexPick={robberHexPick}
-							stealTargets={stealTargets}
-							onRobberHexPickChange={setRobberHexPick}
-							sendAction={sendAction}
-						/>
-					) : null
-				}
-			/>
-		</AudioProvider>
+		<RoomGameBoardShell
+			publicState={publicState}
+			board={board}
+			topLeftChrome={<AudioMuteButton />}
+			bottomDock={bottomDock}
+			sidePanel={
+				publicState ? (
+					<PlayingSidePanel
+						publicState={publicState}
+						userId={userId}
+						canMoveRobber={canMoveRobber}
+						robberHexPick={robberHexPick}
+						stealTargets={stealTargets}
+						onRobberHexPickChange={setRobberHexPick}
+						sendAction={sendAction}
+					/>
+				) : null
+			}
+		/>
 	)
 }

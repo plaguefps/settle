@@ -1,5 +1,6 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
+import { AudioProvider } from "@/frontend/audio/audio-provider"
 import { RoomPlayingView } from "@/frontend/components/game-room/room-playing-view"
 import { RoomSetupView } from "@/frontend/components/game-room/room-setup-view"
 import { RoomViewerStateProvider } from "@/frontend/components/game-room/room-viewer-state-context"
@@ -24,7 +25,9 @@ export function RoomGameView({ userId, publicState, privateState, sendAction }: 
 				privateState={privateState}
 				viewerUserId={userId}
 			>
-				{phase === "setup" ? <RoomSetupView {...shared} /> : <RoomPlayingView {...shared} />}
+				<AudioProvider>
+					{phase === "setup" ? <RoomSetupView {...shared} /> : <RoomPlayingView {...shared} />}
+				</AudioProvider>
 			</RoomViewerStateProvider>
 		</AnchorRegistryProvider>
 	)

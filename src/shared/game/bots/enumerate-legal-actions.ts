@@ -46,6 +46,11 @@ export function enumeratePlayingTurnActions(state: GameState, botId: string): Ga
 	const view = buildBotView(state, botId)
 
 	if (!state.hasRolled) {
+		if (state.pendingRobberMove) {
+			const robber = pickRobberAction(state, botId)
+			if (robber) actions.push(robber)
+			return actions
+		}
 		if (!state.devCardPlayedThisTurn) {
 			for (const card of ps.devCards) {
 				if (card.type === "knight" && card.playable && !card.playedThisTurn) {

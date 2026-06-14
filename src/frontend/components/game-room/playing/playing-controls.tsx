@@ -25,6 +25,7 @@ import { resourceCount } from "@/shared/game/core/state-types"
 import {
 	canCompleteTurnFromPublic,
 	canPostRollActionFromPublic,
+	canRollDiceFromPublic,
 } from "@/shared/game/playing-turn-blockers"
 import { sumHand } from "@/shared/game/trading/trade"
 import { BUILD_COSTS, hasResources, type Piece } from "@/shared/game/types"
@@ -79,9 +80,7 @@ export function PlayingActionBar({
 		discardRequired,
 	)
 
-	const hasRolled = publicState.hasRolled
-	const mustResolveRobber = publicState.pendingRobberMove && isMyTurn
-	const canRoll = isMyTurn && !pendingDiscard && !mustResolveRobber && !hasRolled
+	const canRoll = canRollDiceFromPublic(publicState, userId) && !pendingDiscard
 	const stock = privateState.productionStock
 	const devCardsInBank = publicState.devCardsRemaining ?? 0
 

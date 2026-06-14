@@ -276,6 +276,23 @@ describe("turn timer helpers", () => {
 		expect(autoTurnAction(state)).toEqual({ type: "roll_dice" })
 	})
 
+	it("auto-moves robber before rolling when knight was played pre-roll", () => {
+		const boardResult = runResult(generateBoard(42))
+		expect(boardResult.ok).toBe(true)
+		if (!boardResult.ok) return
+		const board = boardResult.value
+
+		const state = {
+			...withRollTimer(minimalPlayingState()),
+			board,
+			hasRolled: false,
+			pendingRobberMove: true,
+			pendingDiscard: [],
+		}
+		const action = autoTurnAction(state)
+		expect(action?.type).toBe("move_robber")
+	})
+
 	it("does not auto-end turn for a bot with an open outgoing offer", () => {
 		const state = {
 			...withActionTimer(

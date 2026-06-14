@@ -2,7 +2,7 @@ import type { GameState } from "@/shared/game/protocol/state/game"
 import { Effect } from "effect"
 import { InvalidActionError, NotYourTurnError, WrongPhaseError } from "@/shared/errors/game"
 import { appendLog, toResourceRecord } from "@/shared/game/core/game-log"
-import { assertCanCompleteTurn } from "@/shared/game/core/playing-turn"
+import { assertCanCompleteTurn, robberBlocksTurnActions } from "@/shared/game/core/playing-turn"
 import { getCurrentPlayer } from "@/shared/game/core/state-types"
 import { advanceTurnAfterPlayerEnd } from "@/shared/game/core/turn-flow"
 import { rollDice } from "@/shared/game/dice"
@@ -30,6 +30,14 @@ export function handleRollDice(state: GameState, playerId: string) {
 			return yield* new InvalidActionError({
 				action: "roll_dice",
 				reason: "Pending discards",
+				phase: state.phase,
+			})
+		}
+		const robberBlocked = robberBlocksTurnActions(state)
+		if (robberBlocked) {
+			return yield* new InvalidActionError({
+				action: "roll_dice",
+				reason: robberBlocked,
 				phase: state.phase,
 			})
 		}

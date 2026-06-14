@@ -7,6 +7,7 @@ import {
 	canPlayingTurnBaseFromPublic,
 	canPlayingTurnFromPublic,
 	canPostRollActionFromPublic,
+	canRollDiceFromPublic,
 	hasTurnBlockingPendingFromPublic,
 } from "@/shared/game/playing-turn-blockers"
 import { emptyHand, initialProductionStock } from "@/shared/game/types"
@@ -74,5 +75,25 @@ describe("playing-turn-blockers", () => {
 			hasTurnBlockingPendingFromPublic({ ...publicPlayingState(), pendingRobberMove: true }),
 		).toBe(true)
 		expect(hasTurnBlockingPendingFromPublic(publicPlayingState())).toBe(false)
+	})
+
+	it("blocks roll dice while robber must move before rolling", () => {
+		const publicState = {
+			...publicPlayingState(),
+			hasRolled: false,
+			lastDice: null,
+			pendingRobberMove: true,
+		}
+		expect(canRollDiceFromPublic(publicState, "p1")).toBe(false)
+	})
+
+	it("allows roll dice at turn start when robber is not pending", () => {
+		const publicState = {
+			...publicPlayingState(),
+			hasRolled: false,
+			lastDice: null,
+			pendingRobberMove: false,
+		}
+		expect(canRollDiceFromPublic(publicState, "p1")).toBe(true)
 	})
 })

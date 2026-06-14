@@ -348,14 +348,14 @@ export function autoTurnAction(state: GameState): AutoTurnAction | null {
 	const roadAction = pickAutoRoadBuildingAction(state)
 	if (roadAction) return roadAction
 
-	if (!state.hasRolled) {
-		return { type: "roll_dice" }
-	}
-
 	if (state.pendingRobberMove) {
 		const hexId = pickAutoRobberHex(state)
 		if (hexId == null) return null
 		return { type: "move_robber", hexId }
+	}
+
+	if (!state.hasRolled) {
+		return { type: "roll_dice" }
 	}
 
 	if (canAutoEndTurn(state)) {

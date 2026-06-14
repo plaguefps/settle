@@ -18,6 +18,7 @@ type RoomGameBoardShellProps = {
 	board: RoomBoardBindings
 	bottomDock: ReactNode
 	sidePanel?: ReactNode
+	topLeftChrome?: ReactNode
 }
 
 /** Shared in-game layout: immersive shell, Pixi board, bottom dock. */
@@ -26,6 +27,7 @@ export function RoomGameBoardShell({
 	board,
 	bottomDock,
 	sidePanel,
+	topLeftChrome,
 }: RoomGameBoardShellProps) {
 	const { privateState, viewerUserId } = useRoomViewerState()
 	const overlayContainerRef = useRef<Container | null>(null)
@@ -51,6 +53,7 @@ export function RoomGameBoardShell({
 	return (
 		<DisplayHandProvider value={{ displayHand: effectiveHand, serverHand }}>
 			<GameShell
+				topLeftChrome={topLeftChrome}
 				sidePanel={sidePanel}
 				board={
 					<BoardArea>

@@ -3,6 +3,7 @@ import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import { RoomGameBoardShell } from "@/frontend/components/game-room/room-game-board-shell"
 import { useRoomViewerState } from "@/frontend/components/game-room/room-viewer-state-context"
 import { SetupBottomDock } from "@/frontend/components/game-room/setup/setup-bottom-dock"
+import { AudioMuteButton } from "@/frontend/components/game-shell/audio-mute-button"
 import { useRoomSetupBoard } from "@/frontend/hooks/use-room-setup-board"
 
 type RoomSetupViewProps = {
@@ -26,5 +27,12 @@ export function RoomSetupView({ userId, publicState, sendAction }: RoomSetupView
 		/>
 	) : null
 
-	return <RoomGameBoardShell publicState={publicState} board={board} bottomDock={bottomDock} />
+	return (
+		<RoomGameBoardShell
+			publicState={publicState}
+			board={board}
+			topLeftChrome={<AudioMuteButton />}
+			bottomDock={bottomDock}
+		/>
+	)
 }

@@ -51,6 +51,13 @@ export function canCompleteTurnFromPublic(publicState: GamePublicState, userId: 
 	return canPostRollActionFromPublic(publicState, userId)
 }
 
+/** Mirrors server `handleRollDice` turn gates. */
+export function canRollDiceFromPublic(publicState: GamePublicState, userId: string): boolean {
+	if (!canPlayingTurnFromPublic(publicState, userId)) return false
+	if (hasRolledThisTurn(publicState)) return false
+	return true
+}
+
 /** Knight dev cards: base turn gate only, robber allowed mid-turn. */
 export function canPlayKnightDevCardFromPublic(
 	publicState: GamePublicState,

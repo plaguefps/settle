@@ -106,6 +106,26 @@ export function canCompleteTurn(state: GameState, playerId: string): boolean {
 	return assertCanCompleteTurn(state, playerId).pipe(Effect.runSyncExit, Exit.isSuccess)
 }
 
+/** Asserts the active player may roll dice this turn. */
+export function assertCanRollDice(state: GameState, playerId: string) {
+	return Effect.gen(function* () {
+		const ctx = yield* assertPlayingTurn(state, playerId, "roll_dice")
+		if (state.hasRolled) {
+			return yield* new InvalidActionError({
+				action: "roll_dice",
+				reason: "Already rolled",
+				phase: state.phase,
+			})
+		}
+		return ctx
+	})
+}
+
+/** True when the active player may roll dice this turn. */
+export function canRollDice(state: GameState, playerId: string): boolean {
+	return assertCanRollDice(state, playerId).pipe(Effect.runSyncExit, Exit.isSuccess)
+}
+
 /** Runs `fn` after playing-turn guards pass. */
 export function withPlayingTurn<E, R>(
 	state: GameState,

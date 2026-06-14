@@ -1,11 +1,13 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
 import { describe, expect, it } from "bun:test"
+import { generateBoard } from "@/shared/game/board/generate"
 import { enumerateYearOfPlentyActions } from "@/shared/game/bots/dev-card-strategy"
 import { enumeratePlayingTurnActions } from "@/shared/game/bots/enumerate-legal-actions"
 import { enumeratePlayerTradeOffers } from "@/shared/game/bots/trade-strategy"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { emptyHand } from "@/shared/game/types"
+import { runResult } from "../../../helpers/effect"
 
 const settings = defaultRoomSettings()
 
@@ -83,6 +85,42 @@ describe("enumeratePlayingTurnActions", () => {
 		expect(actions.some(a => a.type === "end_turn")).toBe(false)
 		expect(actions.some(a => a.type === "offer_trade")).toBe(false)
 		expect(actions.length).toBeGreaterThan(0)
+	})
+
+	it("offers move_robber instead of roll_dice after pre-roll knight", () => {
+		const boardResult = runResult(generateBoard(42))
+		expect(boardResult.ok).toBe(true)
+		if (!boardResult.ok) return
+
+		const state: GameState = {
+			...createInitialGameStateForTest("r1", "Room", "bot:1", "Bot", settings),
+			phase: "playing",
+			board: boardResult.value,
+			playerStates: [
+				{
+					userId: "bot:1",
+					displayName: "Bot",
+					color: "#3498db",
+					hand: emptyHand(),
+					devCards: [],
+					knightsPlayed: 0,
+					freeRoads: 0,
+					victoryPointCards: 0,
+					productionStock: { roads: 15, settlements: 5, cities: 4 },
+				},
+			],
+			players: [
+				{ userId: "bot:1", displayName: "Bot", isHost: true, ready: true, color: "#3498db" },
+			],
+			currentPlayerIndex: 0,
+			hasRolled: false,
+			pendingRobberMove: true,
+			devCardPlayedThisTurn: true,
+		}
+
+		const actions = enumeratePlayingTurnActions(state, "bot:1")
+		expect(actions.some(a => a.type === "roll_dice")).toBe(false)
+		expect(actions.some(a => a.type === "move_robber")).toBe(true)
 	})
 })
 

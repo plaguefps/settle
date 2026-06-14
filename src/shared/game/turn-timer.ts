@@ -4,7 +4,7 @@ import type { GameState } from "@/shared/game/protocol/state/game"
 import { isBotUserId } from "@/shared/game/bots/bot-player"
 import { canBotAutoEndTurn } from "@/shared/game/bots/playing-blockers"
 import { getPlayersOnHex, listBuildableRoadEdges } from "@/shared/game/building/validators"
-import { canCompleteTurn } from "@/shared/game/core/playing-turn"
+import { canCompleteTurn, canRollDice } from "@/shared/game/core/playing-turn"
 import { getCurrentPlayer, getPlayerState } from "@/shared/game/core/state-types"
 import { tradeOfferConfirmer } from "@/shared/game/trading/trade"
 import { emptyHand, RESOURCES, type Resource, type ResourceHand } from "@/shared/game/types"
@@ -182,18 +182,43 @@ export function extendActionTimer(state: GameState, bonusMs: number): GameState 
 	}
 }
 
+/** Aligns roll/action timers with pre-roll vs post-roll turn phase. */
+export function syncTurnPhaseTimer(state: GameState, now = Date.now()): GameState {
+	if (state.phase !== "playing" || state.hasRolled || state.pendingDiscard.length > 0) {
+		return state
+	}
+
+	if (state.pendingRobberMove) {
+		if (state.turnActionDeadlineMs != null) {
+			return { ...state, turnRollDeadlineMs: null }
+		}
+		return withActionTimer(state, now)
+	}
+
+	if (state.turnRollDeadlineMs != null) {
+		return { ...state, turnActionDeadlineMs: null }
+	}
+	return withRollTimer(state, now)
+}
+
 /** Applies action bonuses and syncs discard phase after a player action. */
 export function applyTurnTimerAfterAction(
 	stateAfter: GameState,
 	action: GameAction,
 	stateBefore: GameState,
 ): GameState {
-	let next = stateAfter
+	let next = syncTurnPhaseTimer(stateAfter)
 	const bonusMs = turnTimerBonusMs(action, stateBefore)
 	if (bonusMs != null) {
-		next = extendActionTimer(next, bonusMs)
+		if (!stateAfter.hasRolled && stateAfter.pendingRobberMove) {
+			if (next.turnActionDeadlineMs != null) {
+				next = { ...next, turnActionDeadlineMs: next.turnActionDeadlineMs + bonusMs }
+			}
+		} else {
+			next = extendActionTimer(next, bonusMs)
+		}
 	}
-	return syncDiscardPhase(next)
+	return syncTurnPhaseTimer(syncDiscardPhase(next))
 }
 
 /** Returns which timer the client should display, if any. */
@@ -202,7 +227,10 @@ export function getTurnTimerKind(state: GameState): TurnTimerKind | null {
 	if (state.pendingDiscard.length > 0 && state.turnDiscardDeadlineMs != null) {
 		return "discard"
 	}
-	if (!state.hasRolled) return "roll"
+	if (!state.hasRolled) {
+		if (state.pendingRobberMove && state.turnActionDeadlineMs != null) return "action"
+		return "roll"
+	}
 	if (state.turnActionDeadlineMs != null) return "action"
 	return null
 }
@@ -348,14 +376,14 @@ export function autoTurnAction(state: GameState): AutoTurnAction | null {
 	const roadAction = pickAutoRoadBuildingAction(state)
 	if (roadAction) return roadAction
 
-	if (!state.hasRolled) {
-		return { type: "roll_dice" }
-	}
-
 	if (state.pendingRobberMove) {
 		const hexId = pickAutoRobberHex(state)
 		if (hexId == null) return null
 		return { type: "move_robber", hexId }
+	}
+
+	if (canRollDice(state, current.userId)) {
+		return { type: "roll_dice" }
 	}
 
 	if (canAutoEndTurn(state)) {

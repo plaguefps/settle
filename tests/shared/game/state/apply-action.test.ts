@@ -1493,6 +1493,24 @@ describe("dev card play", () => {
 		})
 	})
 
+	it("rejects roll_dice while robber must move after pre-roll knight", () => {
+		let state = playingWithCard(completeSetup(twoPlayerGame()), {
+			id: "k1",
+			type: "knight",
+		})
+		const current = getCurrentPlayer(state)!.userId
+		const afterKnight = runResult(
+			applyAction(state, { type: "activate_knight", cardId: "k1" }, current),
+		)
+		expect(afterKnight.ok).toBe(true)
+		if (!afterKnight.ok) return
+		const rolled = runResult(applyAction(afterKnight.value, { type: "roll_dice" }, current))
+		expect(!rolled.ok).toBe(true)
+		if (rolled.ok) throw new Error("expected error")
+		if (rolled.error._tag !== "InvalidActionError") throw new Error("expected InvalidActionError")
+		expect(rolled.error.reason).toBe("Must move robber")
+	})
+
 	it("awards largest army on knight activation before the robber is moved", () => {
 		let state = playingWithCard(completeSetup(twoPlayerGame()), {
 			id: "k1",

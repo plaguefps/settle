@@ -14,7 +14,7 @@ import {
 	listBuildableRoadEdges,
 	listBuildableSettlementIntersections,
 } from "@/shared/game/building/validators"
-import { hasPendingDiscards } from "@/shared/game/core/playing-turn"
+import { canRollDice, hasPendingDiscards } from "@/shared/game/core/playing-turn"
 import { getCurrentPlayer, getPlayerState } from "@/shared/game/core/state-types"
 import { getPlayerPortAccess, validateBankTrade } from "@/shared/game/trading/trade"
 import { pickAutoDiscardCards } from "@/shared/game/turn-timer"
@@ -45,12 +45,13 @@ export function enumeratePlayingTurnActions(state: GameState, botId: string): Ga
 
 	const view = buildBotView(state, botId)
 
+	if (state.pendingRobberMove) {
+		const robber = pickRobberAction(state, botId)
+		if (robber) actions.push(robber)
+		return actions
+	}
+
 	if (!state.hasRolled) {
-		if (state.pendingRobberMove) {
-			const robber = pickRobberAction(state, botId)
-			if (robber) actions.push(robber)
-			return actions
-		}
 		if (!state.devCardPlayedThisTurn) {
 			for (const card of ps.devCards) {
 				if (card.type === "knight" && card.playable && !card.playedThisTurn) {
@@ -58,13 +59,9 @@ export function enumeratePlayingTurnActions(state: GameState, botId: string): Ga
 				}
 			}
 		}
-		actions.push({ type: "roll_dice" })
-		return actions
-	}
-
-	if (state.pendingRobberMove) {
-		const robber = pickRobberAction(state, botId)
-		if (robber) actions.push(robber)
+		if (canRollDice(state, botId)) {
+			actions.push({ type: "roll_dice" })
+		}
 		return actions
 	}
 

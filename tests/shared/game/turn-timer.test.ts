@@ -19,6 +19,7 @@ import {
 	pickNextBalancedDiscardResource,
 	resumeActionTimerAfterDiscard,
 	scoreRobberHexImpact,
+	syncTurnPhaseTimer,
 	TURN_ACTION_BONUS_MS,
 	TURN_DEV_CARD_BONUS_MS,
 	turnActionTimerMs,
@@ -291,6 +292,35 @@ describe("turn timer helpers", () => {
 		}
 		const action = autoTurnAction(state)
 		expect(action?.type).toBe("move_robber")
+	})
+
+	it("shows action timer while robber must move before rolling", () => {
+		const now = 4_000_000
+		const state = syncTurnPhaseTimer(
+			{
+				...minimalPlayingState(),
+				pendingRobberMove: true,
+			},
+			now,
+		)
+		expect(getTurnTimerKind(state)).toBe("action")
+		expect(state.turnRollDeadlineMs).toBeNull()
+		expect(state.turnActionDeadlineMs).toBe(now + turnActionTimerMs(state))
+	})
+
+	it("restores roll timer after pre-roll robber is resolved", () => {
+		const now = 5_000_000
+		const state = syncTurnPhaseTimer(
+			{
+				...minimalPlayingState(),
+				pendingRobberMove: false,
+				turnActionDeadlineMs: now + turnActionTimerMs(minimalPlayingState()),
+			},
+			now,
+		)
+		expect(getTurnTimerKind(state)).toBe("roll")
+		expect(state.turnActionDeadlineMs).toBeNull()
+		expect(state.turnRollDeadlineMs).toBe(now + DICE_ROLL_TIMER_MS)
 	})
 
 	it("does not auto-end turn for a bot with an open outgoing offer", () => {

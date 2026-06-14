@@ -2,9 +2,11 @@ import { describe, expect, it } from "bun:test"
 import { assertCanPlayDevCard } from "@/shared/game/core/dev-card-actions"
 import {
 	assertCanCompleteTurn,
+	assertCanRollDice,
 	assertPlayingTurn,
 	assertPlayingTurnBase,
 	assertPostRollPlayingTurn,
+	canRollDice,
 } from "@/shared/game/core/playing-turn"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest, getCurrentPlayer } from "@/shared/game/core/state-types"
@@ -150,6 +152,47 @@ describe("assertCanPlayDevCard", () => {
 		expect(!result.ok).toBe(true)
 		if (result.ok) throw new Error("expected error")
 		expect(result.error._tag).toBe("NotYourTurnError")
+	})
+})
+
+describe("assertCanRollDice", () => {
+	it("allows roll at turn start", () => {
+		const state = { ...playingState(), hasRolled: false, lastDice: null }
+		expect(isOk(assertCanRollDice(state, "p1"))).toBe(true)
+		expect(canRollDice(state, "p1")).toBe(true)
+	})
+
+	it("blocks when robber must move before rolling", () => {
+		const state = {
+			...playingState(),
+			hasRolled: false,
+			lastDice: null,
+			pendingRobberMove: true,
+		}
+		const result = runResult(assertCanRollDice(state, "p1"))
+		expect(!result.ok).toBe(true)
+		if (result.ok) throw new Error("expected error")
+		if (result.error._tag !== "InvalidActionError") throw new Error("expected InvalidActionError")
+		expect(result.error.reason).toBe("Must move robber")
+		expect(canRollDice(state, "p1")).toBe(false)
+	})
+
+	it("blocks when already rolled", () => {
+		const result = runResult(assertCanRollDice(playingState(), "p1"))
+		expect(!result.ok).toBe(true)
+		if (result.ok) throw new Error("expected error")
+		if (result.error._tag !== "InvalidActionError") throw new Error("expected InvalidActionError")
+		expect(result.error.reason).toBe("Already rolled")
+	})
+
+	it("blocks while any player must discard", () => {
+		const state = {
+			...playingState(),
+			hasRolled: false,
+			lastDice: null,
+			pendingDiscard: ["p2"],
+		}
+		expect(isErr(assertCanRollDice(state, "p1"))).toBe(true)
 	})
 })
 

@@ -80,7 +80,7 @@ export function PlayingActionBar({
 		discardRequired,
 	)
 
-	const canRoll = canRollDiceFromPublic(publicState, userId) && !pendingDiscard
+	const canRoll = canRollDiceFromPublic(publicState, userId)
 	const stock = privateState.productionStock
 	const devCardsInBank = publicState.devCardsRemaining ?? 0
 

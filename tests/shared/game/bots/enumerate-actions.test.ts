@@ -1,11 +1,11 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
 import { describe, expect, it } from "bun:test"
+import { generateBoard } from "@/shared/game/board/generate"
 import { enumerateYearOfPlentyActions } from "@/shared/game/bots/dev-card-strategy"
 import { enumeratePlayingTurnActions } from "@/shared/game/bots/enumerate-legal-actions"
 import { enumeratePlayerTradeOffers } from "@/shared/game/bots/trade-strategy"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
-import { generateBoard } from "@/shared/game/board/generate-board"
 import { emptyHand } from "@/shared/game/types"
 import { runResult } from "../../../helpers/effect"
 

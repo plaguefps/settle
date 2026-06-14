@@ -92,6 +92,17 @@ function scheduleProductionBatch(
 	})
 }
 
+function resolvePlayerFlyTarget(
+	userId: string,
+	resource: Resource,
+	deps: AnimationLogDispatcherDeps,
+): { x: number; y: number } {
+	return (
+		deps.resolveProductionFlyTarget(userId, resource) ??
+		deps.resolveAnchorBitmap(deps.anchorRegistry.playerAnchorId(userId))
+	)
+}
+
 function scheduleFlyBetweenPlayers(
 	fromUserId: string,
 	toUserId: string,
@@ -106,8 +117,8 @@ function scheduleFlyBetweenPlayers(
 			for (let i = 0; i < count; i++) {
 				specs.push({
 					resource: r,
-					from: deps.resolveAnchorBitmap(deps.anchorRegistry.resourceSlotAnchorId(fromUserId, r)),
-					to: deps.resolveAnchorBitmap(deps.anchorRegistry.resourceSlotAnchorId(toUserId, r)),
+					from: resolvePlayerFlyTarget(fromUserId, r, deps),
+					to: resolvePlayerFlyTarget(toUserId, r, deps),
 					startDelayMs: staggerIndex * STAGGER_MS,
 				})
 				staggerIndex++

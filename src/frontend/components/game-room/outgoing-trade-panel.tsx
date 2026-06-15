@@ -8,7 +8,7 @@ import { TradeOfferTimerBar } from "@/frontend/components/game-room/trade-offer-
 import { ResourceIcon } from "@/frontend/components/game/icons"
 import { Button } from "@/frontend/components/ui/button"
 import { ScrollArea } from "@/frontend/components/ui/scroll-area"
-import { useTradeOfferClock } from "@/frontend/hooks/use-trade-offer-clock"
+import { tradeOfferClockState } from "@/frontend/hooks/use-trade-offer-clock"
 import { tradeOfferConfirmer, tradeOfferRespondents } from "@/shared/game/trading/trade"
 import {
 	hasAcceptedTrade,
@@ -23,6 +23,7 @@ type OutgoingTradePanelProps = {
 	publicState: GamePublicState
 	userId: string
 	sendAction: (action: GameAction) => void
+	offerNow: number
 }
 
 function acceptanceSummary(
@@ -44,7 +45,12 @@ function acceptanceSummary(
 }
 
 /** UI for outgoing trade panel. */
-export function OutgoingTradePanel({ publicState, userId, sendAction }: OutgoingTradePanelProps) {
+export function OutgoingTradePanel({
+	publicState,
+	userId,
+	sendAction,
+	offerNow,
+}: OutgoingTradePanelProps) {
 	const managedOffers = publicState.activeTradeOffers.filter(o => tradeOfferConfirmer(o) === userId)
 
 	if (managedOffers.length === 0) return null
@@ -61,6 +67,7 @@ export function OutgoingTradePanel({ publicState, userId, sendAction }: Outgoing
 						offer={offer}
 						publicState={publicState}
 						sendAction={sendAction}
+						offerNow={offerNow}
 					/>
 				))}
 			</div>
@@ -72,12 +79,14 @@ function OutgoingTradeOfferCard({
 	offer,
 	publicState,
 	sendAction,
+	offerNow,
 }: {
 	offer: TradeOffer
 	publicState: GamePublicState
 	sendAction: (action: GameAction) => void
+	offerNow: number
 }) {
-	const { expired, secondsLeft, timeProgress } = useTradeOfferClock(true, offer)
+	const { expired, secondsLeft, timeProgress } = tradeOfferClockState(offerNow, offer)
 	const respondents = tradeOfferRespondents(publicState, offer.fromId)
 	const acceptedIds = new Set(tradeOfferAcceptedIds(offer))
 	const declinedIds = new Set(offer.declinedBy)

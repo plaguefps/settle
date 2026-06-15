@@ -1,13 +1,19 @@
 import type { BuildPlacementPolicy } from "@/frontend/components/board/build-placement-policy"
+import type { PendingBuildConfirm } from "@/frontend/hooks/room-game-board-types"
 import type { DevCardFlow } from "@/frontend/hooks/use-dev-card-flow"
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
+import { useHotkeys } from "@tanstack/react-hotkeys"
+import { useMemo, useState } from "react"
 import { BuildActionButtons } from "@/frontend/components/game-room/build-action-buttons"
 import { DevCardResourceArea } from "@/frontend/components/game-room/dev-card-resource-area"
 import { DiceDisplay, idleDiceForRoom } from "@/frontend/components/game-room/dice-display"
 import { DiscardPanel } from "@/frontend/components/game-room/discard-panel"
 import { DockContextPanel } from "@/frontend/components/game-room/dock-context-panel"
-import { IncomingTradePanel } from "@/frontend/components/game-room/incoming-trade-panel"
+import {
+	IncomingTradePanel,
+	listVisibleIncomingOffers,
+} from "@/frontend/components/game-room/incoming-trade-panel"
 import { OutgoingTradePanel } from "@/frontend/components/game-room/outgoing-trade-panel"
 import { PersistentTurnActions } from "@/frontend/components/game-room/persistent-turn-actions"
 import { PlayingDevCardRail } from "@/frontend/components/game-room/playing/playing-dev-card-rail"
@@ -21,14 +27,16 @@ import {
 import { TurnTimerDisplay } from "@/frontend/components/game-room/turn-timer-display"
 import { ResourceDock } from "@/frontend/components/game-shell/resource-dock"
 import { useDisplayHandContext } from "@/frontend/game-animation/display-hand-context"
+import { useTradeOfferNow } from "@/frontend/hooks/use-trade-offer-clock"
 import { resourceCount } from "@/shared/game/core/state-types"
 import {
 	canCompleteTurnFromPublic,
 	canPostRollActionFromPublic,
 	canRollDiceFromPublic,
 } from "@/shared/game/playing-turn-blockers"
-import { sumHand } from "@/shared/game/trading/trade"
-import { BUILD_COSTS, hasResources, type Piece } from "@/shared/game/types"
+import { sumHand, tradeOfferConfirmer } from "@/shared/game/trading/trade"
+import { hasAcceptedTrade } from "@/shared/game/trading/trade-offer"
+import { BUILD_COSTS, emptyHand, hasResources, type Piece } from "@/shared/game/types"
 
 type PlayingActionBarProps = {
 	publicState: GamePublicState
@@ -47,6 +55,8 @@ type PlayingActionBarProps = {
 	onDevCardBankPick: (resource: import("@/shared/game/types").Resource) => void
 	onDevCardRemovePick: (resource: import("@/shared/game/types").Resource) => void
 	onDevCardResourceConfirm: () => void
+	pendingBuildConfirm: PendingBuildConfirm | null
+	clearPendingBuildConfirm: () => void
 }
 
 /** Playing-phase dock: timer, dice, resources, contextual panels, and actions. */
@@ -67,9 +77,13 @@ export function PlayingActionBar({
 	onDevCardBankPick,
 	onDevCardRemovePick,
 	onDevCardResourceConfirm,
+	pendingBuildConfirm,
+	clearPendingBuildConfirm,
 }: PlayingActionBarProps) {
 	const { displayHand, serverHand: hand } = useDisplayHandContext()
 	const trade = useTradeDockState()
+	const [openAcceptId, setOpenAcceptId] = useState<string | null>(null)
+	const [acceptGive, setAcceptGive] = useState(() => emptyHand())
 
 	const isMyTurn = publicState.currentPlayerId === userId
 	const pendingDiscard = publicState.pendingDiscard.includes(userId)
@@ -145,6 +159,59 @@ export function PlayingActionBar({
 		sendAction({ type: "end_turn" })
 	}
 
+	const canEndTurn = canCompleteTurnFromPublic(publicState, userId)
+	const tradeEligible = (canTrade && !pendingDiscard) || trade.tradeOpen
+	const tradeEnabled = !devCardFlowActive && tradeEligible
+	const endTurnEnabled = !devCardFlowActive && canEndTurn
+	const spaceEnabled = !devCardFlowActive && (canRoll || canEndTurn)
+
+	const visibleIncomingOffers = useMemo(
+		() => listVisibleIncomingOffers(publicState, userId),
+		[publicState, userId],
+	)
+	const pendingIncomingOffers = useMemo(
+		() => visibleIncomingOffers.filter(o => !hasAcceptedTrade(o, userId)),
+		[visibleIncomingOffers, userId],
+	)
+	const managedOutgoingOffers = useMemo(
+		() => publicState.activeTradeOffers.filter(o => tradeOfferConfirmer(o) === userId),
+		[publicState.activeTradeOffers, userId],
+	)
+	const offerClockActive =
+		pendingIncomingOffers.length > 0 || managedOutgoingOffers.length > 0 || openAcceptId !== null
+	const offerNow = useTradeOfferNow(offerClockActive)
+	const declineableOffer = pendingIncomingOffers.find(
+		o => openAcceptId !== o.id && o.expiresAt > offerNow,
+	)
+
+	const escapeEnabled =
+		openAcceptId !== null || pendingBuildConfirm !== null || declineableOffer !== undefined
+
+	const handleEscape = () => {
+		if (openAcceptId !== null) {
+			setOpenAcceptId(null)
+			setAcceptGive(emptyHand())
+			return
+		}
+		if (pendingBuildConfirm !== null) {
+			clearPendingBuildConfirm()
+			return
+		}
+		if (declineableOffer) {
+			sendAction({ type: "reject_trade", offerId: declineableOffer.id })
+		}
+	}
+
+	useHotkeys([
+		{ hotkey: "T", callback: toggleTrade, options: { enabled: tradeEnabled } },
+		{
+			hotkey: "Space",
+			callback: () => (canRoll ? sendAction({ type: "roll_dice" }) : handleEndTurn()),
+			options: { enabled: spaceEnabled },
+		},
+		{ hotkey: "Escape", callback: handleEscape, options: { enabled: escapeEnabled } },
+	])
+
 	const devCardArea =
 		devCardFlow.step === "monopoly" || devCardFlow.step === "year_of_plenty" ? (
 			<DevCardResourceArea
@@ -176,13 +243,23 @@ export function PlayingActionBar({
 
 	return (
 		<>
-			<OutgoingTradePanel publicState={publicState} userId={userId} sendAction={sendAction} />
+			<OutgoingTradePanel
+				publicState={publicState}
+				userId={userId}
+				sendAction={sendAction}
+				offerNow={offerNow}
+			/>
 			<IncomingTradePanel
 				publicState={publicState}
 				userId={userId}
 				hand={hand}
 				sendAction={sendAction}
 				onCounter={trade.handleCounter}
+				offerNow={offerNow}
+				openAcceptId={openAcceptId}
+				setOpenAcceptId={setOpenAcceptId}
+				acceptGive={acceptGive}
+				setAcceptGive={setAcceptGive}
 			/>
 			{pendingDiscard && (
 				<DiscardPanel
@@ -250,9 +327,8 @@ export function PlayingActionBar({
 							<div className="absolute bottom-0 left-full ml-2">
 								<PersistentTurnActions
 									tradeActive={trade.tradeOpen}
-									canTrade={canTrade && !pendingDiscard}
-									canEndTurn={canCompleteTurnFromPublic(publicState, userId)}
-									devCardFlowActive={devCardFlowActive}
+									tradeEnabled={tradeEnabled}
+									endTurnEnabled={endTurnEnabled}
 									onTradeClick={toggleTrade}
 									onEndTurn={handleEndTurn}
 								/>

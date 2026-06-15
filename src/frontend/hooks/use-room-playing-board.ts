@@ -92,14 +92,6 @@ export function useRoomPlayingBoard({
 	}, [publicState?.currentPlayerId, resetFlow])
 
 	useEffect(() => {
-		const onKeyDown = (e: KeyboardEvent) => {
-			if (e.key === "Escape") setPendingBuildConfirm(null)
-		}
-		window.addEventListener("keydown", onKeyDown)
-		return () => window.removeEventListener("keydown", onKeyDown)
-	}, [])
-
-	useEffect(() => {
 		setPendingBuildConfirm(null)
 	}, [buildMode])
 
@@ -199,6 +191,10 @@ export function useRoomPlayingBoard({
 		const { piece, intersectionId, edgeId } = pendingBuildConfirm
 		submitBuild(piece, intersectionId, edgeId)
 	}, [pendingBuildConfirm, submitBuild])
+
+	const clearPendingBuildConfirm = useCallback(() => {
+		setPendingBuildConfirm(null)
+	}, [])
 
 	const placeBuild = useCallback(
 		(piece: Piece, intersectionId?: number, edgeId?: number) => {
@@ -302,6 +298,8 @@ export function useRoomPlayingBoard({
 			canMoveRobber,
 			buildMode,
 			setBuildMode,
+			pendingBuildConfirm,
+			clearPendingBuildConfirm,
 			robberHexPick,
 			setRobberHexPick,
 			stealTargets,

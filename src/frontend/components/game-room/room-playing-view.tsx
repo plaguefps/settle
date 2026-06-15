@@ -27,6 +27,8 @@ export function RoomPlayingView({ userId, publicState, sendAction }: RoomPlaying
 		canMoveRobber,
 		buildMode,
 		setBuildMode,
+		pendingBuildConfirm,
+		clearPendingBuildConfirm,
 		robberHexPick,
 		setRobberHexPick,
 		stealTargets,
@@ -61,6 +63,8 @@ export function RoomPlayingView({ userId, publicState, sendAction }: RoomPlaying
 				onDevCardBankPick={handleDevCardBankPick}
 				onDevCardRemovePick={handleDevCardRemovePick}
 				onDevCardResourceConfirm={handleDevCardResourceConfirm}
+				pendingBuildConfirm={pendingBuildConfirm}
+				clearPendingBuildConfirm={clearPendingBuildConfirm}
 			/>
 		) : null
 

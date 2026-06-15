@@ -1,3 +1,4 @@
+import { HotkeysProvider } from "@tanstack/react-hotkeys"
 import { QueryClient } from "@tanstack/react-query"
 import { createRouter as createTanStackRouter } from "@tanstack/react-router"
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query"
@@ -15,10 +16,12 @@ export function getRouter() {
 		defaultPreload: "intent",
 		defaultPreloadStaleTime: 0,
 		Wrap: ({ children }) => (
-			<TooltipProvider>
-				{children}
-				<Toaster closeButton position="top-center" />
-			</TooltipProvider>
+			<HotkeysProvider>
+				<TooltipProvider>
+					{children}
+					<Toaster closeButton position="top-center" />
+				</TooltipProvider>
+			</HotkeysProvider>
 		),
 	})
 

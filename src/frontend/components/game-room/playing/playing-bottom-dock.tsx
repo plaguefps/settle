@@ -1,4 +1,5 @@
 import type { BuildPlacementPolicy } from "@/frontend/components/board/build-placement-policy"
+import type { PendingBuildConfirm } from "@/frontend/hooks/room-game-board-types"
 import type { DevCardFlow } from "@/frontend/hooks/use-dev-card-flow"
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
@@ -22,6 +23,8 @@ type PlayingBottomDockProps = {
 	onDevCardBankPick: (resource: import("@/shared/game/types").Resource) => void
 	onDevCardRemovePick: (resource: import("@/shared/game/types").Resource) => void
 	onDevCardResourceConfirm: () => void
+	pendingBuildConfirm: PendingBuildConfirm | null
+	clearPendingBuildConfirm: () => void
 }
 
 /** Bottom dock entry point for the playing phase. */

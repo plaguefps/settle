@@ -1,16 +1,26 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
-import { useState, type Dispatch, type SetStateAction } from "react"
+import type { Dispatch, SetStateAction } from "react"
 import { ResourceClickRow } from "@/frontend/components/game-room/resource-click-row"
 import { TradeOfferSummary } from "@/frontend/components/game-room/trade-offer-summary"
 import { TradeOfferTimerBar } from "@/frontend/components/game-room/trade-offer-timer"
 import { Button } from "@/frontend/components/ui/button"
 import { ScrollArea } from "@/frontend/components/ui/scroll-area"
-import { useTradeOfferClock } from "@/frontend/hooks/use-trade-offer-clock"
+import { tradeOfferClockState } from "@/frontend/hooks/use-trade-offer-clock"
 import { hasAcceptedTrade, type TradeOffer } from "@/shared/game/trading/trade-offer"
 import { RESOURCES, type Resource, type ResourceHand } from "@/shared/game/types"
 import { emptyHand } from "@/shared/game/types"
 import { cn } from "@/shared/lib/utils"
+
+/** Incoming offers visible to the viewer (not sent by them, not declined, targeted correctly). */
+export function listVisibleIncomingOffers(
+	publicState: GamePublicState,
+	userId: string,
+): TradeOffer[] {
+	return publicState.activeTradeOffers.filter(
+		o => o.fromId !== userId && !o.declinedBy.includes(userId) && (!o.toId || o.toId === userId),
+	)
+}
 
 type IncomingTradePanelProps = {
 	publicState: GamePublicState
@@ -18,6 +28,11 @@ type IncomingTradePanelProps = {
 	hand: ResourceHand
 	sendAction: (action: GameAction) => void
 	onCounter: (parentOfferId: string) => void
+	offerNow: number
+	openAcceptId: string | null
+	setOpenAcceptId: (id: string | null) => void
+	acceptGive: ResourceHand
+	setAcceptGive: Dispatch<SetStateAction<ResourceHand>>
 }
 
 type TradeOfferCardProps = {
@@ -149,6 +164,7 @@ function IncomingTradeOfferCard({
 	sendAction,
 	onCounter,
 	waiting,
+	offerNow,
 	openAcceptId,
 	setOpenAcceptId,
 	acceptGive,
@@ -160,13 +176,14 @@ function IncomingTradeOfferCard({
 	sendAction: (action: GameAction) => void
 	onCounter: (parentOfferId: string) => void
 	waiting: boolean
+	offerNow: number
 	openAcceptId: string | null
 	setOpenAcceptId: (id: string | null) => void
 	acceptGive: ResourceHand
 	setAcceptGive: Dispatch<SetStateAction<ResourceHand>>
 }) {
 	const fromName = publicState.players.find(p => p.userId === offer.fromId)?.displayName ?? "Player"
-	const { expired, secondsLeft, timeProgress } = useTradeOfferClock(true, offer)
+	const { expired, secondsLeft, timeProgress } = tradeOfferClockState(offerNow, offer)
 
 	function handleAccept() {
 		if (offer.offerAny) {
@@ -230,13 +247,13 @@ export function IncomingTradePanel({
 	hand,
 	sendAction,
 	onCounter,
+	offerNow,
+	openAcceptId,
+	setOpenAcceptId,
+	acceptGive,
+	setAcceptGive,
 }: IncomingTradePanelProps) {
-	const [openAcceptId, setOpenAcceptId] = useState<string | null>(null)
-	const [acceptGive, setAcceptGive] = useState<ResourceHand>(() => emptyHand())
-
-	const visible = publicState.activeTradeOffers.filter(
-		o => o.fromId !== userId && !o.declinedBy.includes(userId) && (!o.toId || o.toId === userId),
-	)
+	const visible = listVisibleIncomingOffers(publicState, userId)
 
 	const pendingOffers = visible.filter(o => !hasAcceptedTrade(o, userId))
 	const waitingOffers = visible.filter(o => hasAcceptedTrade(o, userId))
@@ -258,6 +275,7 @@ export function IncomingTradePanel({
 						sendAction={sendAction}
 						onCounter={onCounter}
 						waiting={false}
+						offerNow={offerNow}
 						openAcceptId={openAcceptId}
 						setOpenAcceptId={setOpenAcceptId}
 						acceptGive={acceptGive}
@@ -276,6 +294,7 @@ export function IncomingTradePanel({
 								sendAction={sendAction}
 								onCounter={onCounter}
 								waiting
+								offerNow={offerNow}
 								openAcceptId={openAcceptId}
 								setOpenAcceptId={setOpenAcceptId}
 								acceptGive={acceptGive}

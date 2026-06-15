@@ -5,9 +5,8 @@ import { cn } from "@/shared/lib/utils"
 
 type PersistentTurnActionsProps = {
 	tradeActive: boolean
-	canTrade: boolean
-	canEndTurn: boolean
-	devCardFlowActive: boolean
+	tradeEnabled: boolean
+	endTurnEnabled: boolean
 	onTradeClick: () => void
 	onEndTurn: () => void
 }
@@ -54,9 +53,8 @@ function CoupledActionButton({
 /** Always-visible trade and end-turn controls, grouped as a persistent pair. */
 export function PersistentTurnActions({
 	tradeActive,
-	canTrade,
-	canEndTurn,
-	devCardFlowActive,
+	tradeEnabled,
+	endTurnEnabled,
 	onTradeClick,
 	onEndTurn,
 }: PersistentTurnActionsProps) {
@@ -65,7 +63,7 @@ export function PersistentTurnActions({
 			<CoupledActionButton
 				label={tradeActive ? "Close trade" : "Trade"}
 				onClick={onTradeClick}
-				disabled={devCardFlowActive || (!canTrade && !tradeActive)}
+				disabled={!tradeEnabled}
 				active={tradeActive}
 			>
 				<Handshake className="size-5" />
@@ -73,7 +71,7 @@ export function PersistentTurnActions({
 			<CoupledActionButton
 				label="End turn"
 				onClick={onEndTurn}
-				disabled={!canEndTurn || devCardFlowActive}
+				disabled={!endTurnEnabled}
 				className="border-l border-white/20"
 			>
 				<SkipForward className="size-4" />

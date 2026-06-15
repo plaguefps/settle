@@ -54,4 +54,6 @@ export type RoomPlayingBoardState = {
 	handleDevCardRemovePick: (resource: Resource) => void
 	handleDevCardResourceConfirm: () => void
 	resetDevCardFlow: () => void
+	pendingBuildConfirm: PendingBuildConfirm | null
+	clearPendingBuildConfirm: () => void
 }

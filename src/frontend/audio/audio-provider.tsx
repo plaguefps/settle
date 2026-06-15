@@ -1,3 +1,4 @@
+import { useHotkey } from "@tanstack/react-hotkeys"
 import { useCallback, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react"
 import { AudioContext, type AudioContextValue } from "@/frontend/audio/audio-context"
 import { audioManager } from "@/frontend/audio/audio-manager"
@@ -49,6 +50,8 @@ export function AudioProvider({ children }: { children: ReactNode }) {
 		audioManager.unlock()
 		audioManager.setMasterMuted(muted)
 	}, [])
+
+	useHotkey("M", () => setMasterMuted(!preferences.masterMuted))
 
 	const setMasterVolume = useCallback((volume: number) => {
 		audioManager.setMasterVolume(volume)

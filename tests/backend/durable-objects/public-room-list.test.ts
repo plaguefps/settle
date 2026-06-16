@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import {
+	registryRowsToPublicRooms,
 	shouldAdvertisePublicRoom,
 	shouldIncludeRegisteredPublicRoom,
 } from "@/backend/durable-objects/public-room-list"
@@ -39,5 +40,40 @@ describe("shouldIncludeRegisteredPublicRoom", () => {
 	it("excludes empty and full rooms", () => {
 		expect(shouldIncludeRegisteredPublicRoom({ playerCount: 0, maxPlayers: 4 })).toBe(false)
 		expect(shouldIncludeRegisteredPublicRoom({ playerCount: 4, maxPlayers: 4 })).toBe(false)
+	})
+})
+
+describe("registryRowsToPublicRooms", () => {
+	const defaultSettings = { victoryPoints: 10, turnTimerSeconds: 60 }
+
+	it("matches LobbyRegistry.listRooms joinable-room filtering", () => {
+		const rows = [
+			{
+				roomId: "open-room",
+				name: "Open",
+				hostName: "Host",
+				playerCount: 2,
+				maxPlayers: 4,
+				settings: defaultSettings,
+			},
+			{
+				roomId: "full-room",
+				name: "Full",
+				hostName: "Host",
+				playerCount: 4,
+				maxPlayers: 4,
+				settings: defaultSettings,
+			},
+			{
+				roomId: "empty-room",
+				name: "Empty",
+				hostName: "Host",
+				playerCount: 0,
+				maxPlayers: 4,
+				settings: defaultSettings,
+			},
+		]
+
+		expect(registryRowsToPublicRooms(rows)).toEqual([rows[0]!])
 	})
 })

@@ -11,7 +11,7 @@ import {
 	registryRoom,
 	type LobbyRegistrySchema,
 } from "@/backend/db/lobby-registry/schema"
-import { shouldIncludeRegisteredPublicRoom } from "@/backend/durable-objects/public-room-list"
+import { registryRowsToPublicRooms } from "@/backend/durable-objects/public-room-list"
 
 /** Global lobby listing backed by SQLite; state syncs to all connected clients. */
 export class LobbyRegistry extends Agent<Env, LobbyRegistryState> {
@@ -70,19 +70,12 @@ export class LobbyRegistry extends Agent<Env, LobbyRegistryState> {
 		this.setState({ rooms: this.buildPublicRoomList() })
 	}
 
+	/** Server Method: Returns the current joinable public room list (HTTP bootstrap). */
+	listRooms(): PublicRoom[] {
+		return this.buildPublicRoomList()
+	}
+
 	private buildPublicRoomList(): PublicRoom[] {
-		return this.db
-			.select()
-			.from(registryRoom)
-			.all()
-			.filter(shouldIncludeRegisteredPublicRoom)
-			.map(row => ({
-				roomId: row.roomId,
-				name: row.name,
-				hostName: row.hostName,
-				playerCount: row.playerCount,
-				maxPlayers: row.maxPlayers,
-				settings: row.settings,
-			}))
+		return registryRowsToPublicRooms(this.db.select().from(registryRoom).all())
 	}
 }

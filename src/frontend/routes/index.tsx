@@ -1,51 +1,40 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useServerFn } from "@tanstack/react-start"
-import { useEffect, useState } from "react"
-import { toast } from "sonner"
 import { LobbyHeader } from "@/frontend/components/lobby/lobby-header"
 import { Button } from "@/frontend/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
-import { useLobbySocket } from "@/frontend/hooks/use-lobby-socket"
 import { usePendingRoomReconnectToast } from "@/frontend/hooks/use-pending-room-reconnect-toast"
 import { usePlayerIdentity } from "@/frontend/hooks/use-player-identity"
-import { createRoomFn, joinRoomFn } from "@/shared/server-functions/room"
+import { usePublicRooms } from "@/frontend/hooks/use-public-rooms"
+import { useCreateRoomMutation } from "@/frontend/mutations/room"
+import { listPublicRoomsFn } from "@/shared/server-functions/room"
 
 /** Route. */
 export const Route = createFileRoute("/")({
+	loader: async () => {
+		const rooms = await listPublicRoomsFn()
+		return { rooms }
+	},
 	component: LobbyPage,
 })
 
 function LobbyPage() {
+	const { rooms: loaderRooms } = Route.useLoaderData()
 	const identityState = usePlayerIdentity()
 	const { identity, isReady } = identityState
 	const navigate = useNavigate()
-	const [error, setError] = useState<string | null>(null)
-	const { rooms, connected: lobbyConnected } = useLobbySocket()
-	const createRoom = useServerFn(createRoomFn)
-	const joinRoom = useServerFn(joinRoomFn)
+	const { rooms, connected: lobbyConnected } = usePublicRooms(loaderRooms)
+	const createRoomMutation = useCreateRoomMutation()
 
 	usePendingRoomReconnectToast()
 
-	const handleCreate = async () => {
+	const handleCreate = () => {
 		if (!identity) return
-		const roomId = await createRoom()
-		void navigate({
-			to: "/room/$roomId",
-			params: { roomId },
-		})
+		createRoomMutation.mutate()
 	}
 
-	useEffect(() => {
-		if (error) toast.error(error)
-	}, [error])
-
-	const handleJoin = async (roomId: string) => {
+	const handleJoin = (roomId: string) => {
 		if (!identity) return
-		const error = await joinRoom({ data: { roomId } })
-		if (error) {
-			setError(error)
-			return
-		}
+		void navigate({ to: "/room/$roomId", params: { roomId } })
 	}
 
 	return (
@@ -58,7 +47,11 @@ function LobbyPage() {
 						<CardTitle>Create Room</CardTitle>
 					</CardHeader>
 					<CardContent className="space-y-4">
-						<Button type="button" onClick={handleCreate} disabled={!isReady || !identity}>
+						<Button
+							type="button"
+							onClick={handleCreate}
+							disabled={!isReady || !identity || createRoomMutation.isPending}
+						>
 							Create Room
 						</Button>
 					</CardContent>
@@ -73,9 +66,7 @@ function LobbyPage() {
 					</CardHeader>
 					<CardContent>
 						{rooms.length === 0 ? (
-							<p className="text-muted-foreground">
-								{lobbyConnected ? "No public rooms available" : "Loading rooms…"}
-							</p>
+							<p className="text-muted-foreground">No public rooms available</p>
 						) : (
 							<ul className="space-y-3">
 								{rooms.map(room => (

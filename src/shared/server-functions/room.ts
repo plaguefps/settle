@@ -1,10 +1,37 @@
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
-import { redirect } from "@tanstack/react-router"
+import type { PlayerIdentity } from "@/shared/types/player-identity"
 import { createServerFn } from "@tanstack/react-start"
 import { getAgentByName } from "agents"
 import * as S from "effect/Schema"
-import { identityMiddleware } from "@/backend/middlewares"
+import { cloudflareMiddleware, identityMiddleware } from "@/backend/middlewares"
 import { RoomIdSchema } from "@/shared/errors/lobby"
+
+async function joinGameRoom(env: Env, roomId: string, identity: PlayerIdentity) {
+	const room = await getAgentByName(env.GAME_ROOM, roomId)
+	await room.join({
+		displayName: identity.displayName,
+		userId: identity.userId,
+	})
+	return room
+}
+
+function toViewerSnapshot(snapshot: { publicState: unknown; privateState: unknown }): {
+	publicState: GamePublicState
+	privateState: PlayerPrivateState
+} {
+	return {
+		publicState: snapshot.publicState as GamePublicState,
+		privateState: snapshot.privateState as PlayerPrivateState,
+	}
+}
+
+/** Loads the public room browser list over HTTP (before the lobby WebSocket syncs). */
+export const listPublicRoomsFn = createServerFn({ method: "GET" })
+	.middleware([cloudflareMiddleware])
+	.handler(async ({ context }) => {
+		const registry = await getAgentByName(context.env.LOBBY_REGISTRY, "global")
+		return registry.listRooms()
+	})
 
 export const createRoomFn = createServerFn({ method: "POST" })
 	.middleware([identityMiddleware])
@@ -23,30 +50,8 @@ export const createRoomFn = createServerFn({ method: "POST" })
 		return roomId
 	})
 
-export const joinRoomFn = createServerFn({ method: "POST" })
-	.inputValidator(
-		S.Struct({
-			roomId: RoomIdSchema,
-			redirect: S.Boolean.pipe(S.optionalKey),
-		}).pipe(S.toStandardSchemaV1),
-	)
-	.middleware([identityMiddleware])
-	.handler(async ({ context, data }): Promise<string | undefined> => {
-		const room = await getAgentByName(context.env.GAME_ROOM, data.roomId)
-		await room.join({
-			displayName: context.identity.displayName,
-			userId: context.identity.userId,
-		})
-
-		if (data.redirect !== false) {
-			throw redirect({ to: "/room/$roomId", params: { roomId: data.roomId } })
-		}
-
-		return undefined
-	})
-
-/** Loads public/private room state over HTTP (before the room WebSocket syncs). */
-export const getRoomSnapshotFn = createServerFn({ method: "POST" })
+/** Joins a room and returns the viewer snapshot in one HTTP round trip. */
+export const joinRoomBootstrapFn = createServerFn({ method: "POST" })
 	.inputValidator(
 		S.Struct({
 			roomId: RoomIdSchema,
@@ -54,11 +59,7 @@ export const getRoomSnapshotFn = createServerFn({ method: "POST" })
 	)
 	.middleware([identityMiddleware])
 	.handler(async ({ context, data }) => {
-		const room = await getAgentByName(context.env.GAME_ROOM, data.roomId)
+		const room = await joinGameRoom(context.env, data.roomId, context.identity)
 		const snapshot = await room.getSnapshot(context.identity.userId)
-
-		return {
-			publicState: snapshot.publicState as GamePublicState,
-			privateState: snapshot.privateState as PlayerPrivateState,
-		}
+		return toViewerSnapshot(snapshot)
 	})

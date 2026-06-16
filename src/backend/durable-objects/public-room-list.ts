@@ -1,3 +1,5 @@
+import type { PublicRoom } from "@/shared/game/protocol"
+import type { RoomSettings } from "@/shared/game/protocol/state/settings"
 import type { GamePhase } from "@/shared/game/types"
 
 /** Whether GameRoomDO should POST /register to LobbyRegistryDO. */
@@ -15,4 +17,26 @@ export function shouldIncludeRegisteredPublicRoom(entry: {
 	maxPlayers: number
 }): boolean {
 	return entry.playerCount > 0 && entry.playerCount < entry.maxPlayers
+}
+
+/** SQLite registry row shape used when building the public room browser list. */
+export type RegistryRoomRow = {
+	roomId: string
+	name: string
+	hostName: string
+	playerCount: number
+	maxPlayers: number
+	settings: RoomSettings
+}
+
+/** Maps stored registry rows to joinable {@link PublicRoom} entries (used by LobbyRegistry.listRooms). */
+export function registryRowsToPublicRooms(rows: RegistryRoomRow[]): PublicRoom[] {
+	return rows.filter(shouldIncludeRegisteredPublicRoom).map(row => ({
+		roomId: row.roomId,
+		name: row.name,
+		hostName: row.hostName,
+		playerCount: row.playerCount,
+		maxPlayers: row.maxPlayers,
+		settings: row.settings,
+	}))
 }

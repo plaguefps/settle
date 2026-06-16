@@ -9,10 +9,23 @@ import { parseMessage, type GameAction } from "@/shared/game/protocol"
 import { decodePlayerPrivateState } from "@/shared/game/protocol/decode-private-state"
 import { isPlayActionError } from "@/shared/game/protocol/play-action"
 
+export type RoomBootstrapSnapshot = {
+	publicState: GamePublicState
+	privateState: PlayerPrivateState
+}
+
 /** React hook for the game room agent. */
-export function useRoomSocket(roomId: string, ready = true) {
-	const [publicState, setPublicState] = useState<GamePublicState | null>(null)
-	const [privateState, setPrivateState] = useState<PlayerPrivateState | null>(null)
+export function useRoomSocket(
+	roomId: string,
+	ready = true,
+	bootstrapSnapshot?: RoomBootstrapSnapshot,
+) {
+	const [publicState, setPublicState] = useState<GamePublicState | null>(
+		() => bootstrapSnapshot?.publicState ?? null,
+	)
+	const [privateState, setPrivateState] = useState<PlayerPrivateState | null>(
+		() => bootstrapSnapshot?.privateState ?? null,
+	)
 	const [connected, setConnected] = useState(false)
 	const [lastError, setLastError] = useState<{ message?: string } | null>(null)
 	const reconnectTokenRef = useRef(crypto.randomUUID())
@@ -20,10 +33,10 @@ export function useRoomSocket(roomId: string, ready = true) {
 	const isActive = ready && !!roomId
 
 	useEffect(() => {
-		setPublicState(null)
-		setPrivateState(null)
+		setPublicState(bootstrapSnapshot?.publicState ?? null)
+		setPrivateState(bootstrapSnapshot?.privateState ?? null)
 		setLastError(null)
-	}, [roomId])
+	}, [roomId, bootstrapSnapshot])
 
 	const agent = useAgent<GameRoom, GamePublicState | null>({
 		agent: "GameRoom",
@@ -85,8 +98,6 @@ export function useRoomSocket(roomId: string, ready = true) {
 		connected: isActive && connected,
 		lastError,
 		sendAction,
-		setPublicState,
-		setPrivateState,
 	}
 }
 

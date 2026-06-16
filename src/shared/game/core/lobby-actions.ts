@@ -68,6 +68,29 @@ export function isLobbyBanned(state: GameState, userId: string): boolean {
 	return state.bannedUserIds.includes(userId)
 }
 
+/**
+ * Removes a player who left the lobby before the game started.
+ * Returns `null` when the user is not seated or the room is no longer in lobby phase.
+ */
+export function handleLobbyLeave(state: GameState, userId: string): GameState | null {
+	if (state.phase !== "lobby") return null
+	if (!state.players.some(p => p.userId === userId)) return null
+
+	const remaining = state.players.filter(p => p.userId !== userId)
+	const wasHost = state.hostId === userId
+	const nextHostId = wasHost && remaining.length > 0 ? remaining[0]!.userId : state.hostId
+
+	return {
+		...state,
+		hostId: nextHostId,
+		players: remaining.map(p => ({
+			...p,
+			isHost: wasHost && remaining.length > 0 ? p.userId === nextHostId : p.isHost,
+		})),
+		disconnectedUserIds: state.disconnectedUserIds.filter(id => id !== userId),
+	}
+}
+
 function withLobbyBan(state: GameState, userId: string): string[] {
 	return state.bannedUserIds.includes(userId)
 		? state.bannedUserIds

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test"
-import { handleKick, handleUpdateSettings, isLobbyBanned } from "@/shared/game/core/lobby-actions"
+import {
+	handleKick,
+	handleLobbyLeave,
+	handleUpdateSettings,
+	isLobbyBanned,
+} from "@/shared/game/core/lobby-actions"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { MIN_TURN_TIMER_SECONDS } from "@/shared/game/types"
@@ -72,6 +77,32 @@ describe("handleUpdateSettings", () => {
 		expect(result.ok).toBe(true)
 		if (!result.ok) throw new Error("expected ok")
 		expect(result.value.settings.turnTimerSeconds).toBe(90)
+	})
+})
+
+describe("handleLobbyLeave", () => {
+	it("removes a guest and clears disconnected status", () => {
+		const next = handleLobbyLeave(lobbyWithGuest(), "p2")
+		expect(next?.players.map(p => p.userId)).toEqual(["host"])
+		expect(next?.disconnectedUserIds).toEqual([])
+	})
+
+	it("transfers host to the next seated player", () => {
+		const lobby = lobbyWithGuest()
+		const next = handleLobbyLeave(lobby, "host")
+		expect(next?.hostId).toBe("p2")
+		expect(next?.players).toEqual([
+			{ userId: "p2", displayName: "Player 2", isHost: true, ready: false, color: "#3498db" },
+		])
+	})
+
+	it("returns null when the user is not seated", () => {
+		expect(handleLobbyLeave(lobbyWithGuest(), "stranger")).toBeNull()
+	})
+
+	it("returns null after the game has started", () => {
+		const started = { ...lobbyWithGuest(), phase: "setup" as const }
+		expect(handleLobbyLeave(started, "p2")).toBeNull()
 	})
 })
 

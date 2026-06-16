@@ -33,7 +33,7 @@ import { pickFallbackSetupAction } from "@/shared/game/bots/setup-strategy"
 import { applyAction } from "@/shared/game/core/apply-action"
 import { decodeKnownGameState, decodeStoredGameState } from "@/shared/game/core/decode-state"
 import { appendLog } from "@/shared/game/core/game-log"
-import { isLobbyBanned } from "@/shared/game/core/lobby-actions"
+import { handleLobbyLeave, isLobbyBanned } from "@/shared/game/core/lobby-actions"
 import {
 	createInitialGameState,
 	getCurrentPlayer,
@@ -256,7 +256,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 		})
 	}
 
-	/** Records disconnect and notifies the user session when the last socket closes. */
+	/** Records lobby leave or in-game disconnect when the last socket for a user closes. */
 	private handleClose(connection: Connection<SessionConnectionState>): Effect.Effect<void> {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState) return
@@ -267,16 +267,24 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			const { userId } = session
 			if (yield* this.isUserConnected(userId, connection)) return
 
-			let state = this.gameState
-			if (state.disconnectedUserIds.includes(userId)) return
+			const state = this.gameState
 
-			state = appendLog(state, { kind: "player_disconnected", userId })
-			state = {
-				...state,
-				disconnectedUserIds: [...state.disconnectedUserIds, userId],
+			if (state.phase === "lobby") {
+				const nextState = handleLobbyLeave(state, userId)
+				if (!nextState) return
+
+				this.gameState = nextState
+				yield* this.commitAndBroadcast({ registry: true })
+				this.markRoomIdleIfEmpty()
+				return
 			}
 
-			this.gameState = state
+			if (state.disconnectedUserIds.includes(userId)) return
+
+			this.gameState = {
+				...appendLog(state, { kind: "player_disconnected", userId }),
+				disconnectedUserIds: [...state.disconnectedUserIds, userId],
+			}
 			yield* this.commitAndBroadcast()
 
 			if (this.gameState.players.some(p => p.userId === userId)) {

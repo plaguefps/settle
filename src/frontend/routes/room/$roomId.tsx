@@ -1,14 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { useServerFn } from "@tanstack/react-start"
-import { useEffect, useRef, useState } from "react"
+import { useEffect } from "react"
 import { toast } from "sonner"
 import { RoomGameView } from "@/frontend/components/game-room/room-game-view"
 import { RoomLobbyLayout } from "@/frontend/components/game-room/room-lobby-layout"
 import { RoomLobbyView } from "@/frontend/components/game-room/room-lobby-view"
 import { usePlayerIdentity } from "@/frontend/hooks/use-player-identity"
+import { useRoomBootstrap } from "@/frontend/hooks/use-room-bootstrap"
 import { useRoomSocket } from "@/frontend/hooks/use-room-socket"
 import { formatAppError } from "@/shared/errors/game"
-import { getRoomSnapshotFn, joinRoomFn } from "@/shared/server-functions/room"
 
 /** Route. */
 export const Route = createFileRoute("/room/$roomId")({
@@ -18,62 +17,14 @@ export const Route = createFileRoute("/room/$roomId")({
 function RoomPage() {
 	const { roomId } = Route.useParams()
 	const { identity, isReady } = usePlayerIdentity()
-	const joinRoom = useServerFn(joinRoomFn)
-	const getRoomSnapshot = useServerFn(getRoomSnapshotFn)
-	const joinRoomRef = useRef(joinRoom)
-	const getRoomSnapshotRef = useRef(getRoomSnapshot)
-	joinRoomRef.current = joinRoom
-	getRoomSnapshotRef.current = getRoomSnapshot
-	const [joinError, setJoinError] = useState<string | null>(null)
-	const [canConnect, setCanConnect] = useState(false)
-	const {
-		publicState,
-		privateState,
-		connected,
-		lastError,
-		sendAction,
-		setPublicState,
-		setPrivateState,
-	} = useRoomSocket(roomId, canConnect)
-
-	useEffect(() => {
-		if (!roomId || !isReady || !identity?.userId) return
-
-		let cancelled = false
-		setCanConnect(false)
-
-		void (async () => {
-			const error = await joinRoomRef.current({ data: { roomId, redirect: false } })
-			if (cancelled) return
-			if (error) {
-				setJoinError(error)
-				setCanConnect(false)
-				return
-			}
-			try {
-				const snapshot = await getRoomSnapshotRef.current({ data: { roomId } })
-				if (cancelled) return
-				setPublicState(snapshot.publicState)
-				setPrivateState(snapshot.privateState)
-			} catch {
-				if (cancelled) return
-				setJoinError("Room not found")
-				setCanConnect(false)
-				return
-			}
-
-			setJoinError(null)
-			setCanConnect(true)
-		})()
-
-		return () => {
-			cancelled = true
-		}
-	}, [roomId, isReady, identity?.userId, setPublicState, setPrivateState])
-
-	useEffect(() => {
-		if (joinError) toast.error(joinError)
-	}, [joinError])
+	const bootstrapReady = isReady && !!identity?.userId
+	const bootstrapQuery = useRoomBootstrap(roomId, bootstrapReady)
+	const canConnect = bootstrapQuery.isSuccess
+	const { publicState, privateState, connected, lastError, sendAction } = useRoomSocket(
+		roomId,
+		canConnect,
+		bootstrapQuery.data,
+	)
 
 	const errorMessage = formatAppError(lastError)
 

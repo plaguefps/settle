@@ -11,6 +11,8 @@ import {
 export const INITIAL_BANK_STOCK_PER_RESOURCE = 19
 /** Trade offer timeout ms. */
 export const TRADE_OFFER_TIMEOUT_MS = 15_000
+/** Rejection reason when give and receive share a resource type. */
+export const TRADE_SELF_OVERLAP_REASON = "Cannot trade a resource for itself"
 
 /** Port access. */
 export type PortAccess = {
@@ -28,6 +30,22 @@ export function initialBankStock(): ResourceHand {
 /** Sum hand. */
 export function sumHand(hand: Partial<ResourceHand>): number {
 	return RESOURCES.reduce((n, r) => n + (hand[r] ?? 0), 0)
+}
+
+/** True when the same resource appears on both sides with a positive count. */
+export function tradeSidesOverlap(a: Partial<ResourceHand>, b: Partial<ResourceHand>): boolean {
+	return RESOURCES.some(r => (a[r] ?? 0) > 0 && (b[r] ?? 0) > 0)
+}
+
+/** True when concrete (non-mystery) player trade sides do not overlap. */
+export function concretePlayerTradeSidesValid(
+	give: Partial<ResourceHand>,
+	receive: Partial<ResourceHand>,
+	offerAny: boolean,
+	requestAny: boolean,
+): boolean {
+	if (offerAny || requestAny) return true
+	return !tradeSidesOverlap(give, receive)
 }
 
 /** Returns player port access. */
@@ -89,6 +107,9 @@ export function validateBankTrade(
 	const receiveTotal = sumHand(receive)
 	if (giveTotal <= 0 || receiveTotal <= 0) {
 		return { ok: false, reason: "Give and receive must be non-empty" }
+	}
+	if (tradeSidesOverlap(give, receive)) {
+		return { ok: false, reason: TRADE_SELF_OVERLAP_REASON }
 	}
 
 	const access = getPlayerPortAccess(state, playerId)

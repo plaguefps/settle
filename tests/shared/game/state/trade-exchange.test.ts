@@ -119,9 +119,48 @@ describe("resolveTradeExchange", () => {
 		)
 		expect(!result.ok).toBe(true)
 	})
+
+	it("rejects trading a resource for itself on confirm", () => {
+		const offer = baseOffer({
+			offer: { wool: 1 },
+			request: {},
+			requestAny: true,
+		})
+		const offererHand = addResources(emptyHand(), { wool: 1 })
+		const acceptorHand = addResources(emptyHand(), { wool: 2 })
+
+		const result = runResult(
+			resolveTradeExchange(offer, offererHand, acceptorHand, emptyHand(), "confirm_trade", {
+				wool: 1,
+			}),
+		)
+		expect(!result.ok).toBe(true)
+		if (!result.ok) {
+			expect(result.error._tag).toBe("InvalidActionError")
+			expect(result.error.message).toContain("itself")
+		}
+	})
 })
 
 describe("handleOfferTrade expiry", () => {
+	it("rejects offer when giving and requesting the same resource", () => {
+		let state = playingTwoPlayer()
+		state = {
+			...state,
+			playerStates: state.playerStates.map(p =>
+				p.userId === "p1" ? { ...p, hand: addResources(emptyHand(), { lumber: 2, brick: 1 }) } : p,
+			),
+		}
+		const result = runResult(
+			handleOfferTrade(state, "p1", { lumber: 1 }, { lumber: 1 }, false, false),
+		)
+		expect(!result.ok).toBe(true)
+		if (!result.ok) {
+			expect(result.error._tag).toBe("InvalidActionError")
+			expect(result.error.message).toContain("itself")
+		}
+	})
+
 	it("sets expiresAt using TRADE_OFFER_TIMEOUT_MS", () => {
 		const now = 5_000_000
 		const original = Date.now

@@ -8,6 +8,7 @@ import {
 	getPlayerPortAccess,
 	getResourceBankRate,
 	initialBankStock,
+	tradeSidesOverlap,
 	validateBankTrade,
 } from "@/shared/game/trading/trade"
 import { addResources, emptyHand } from "@/shared/game/types"
@@ -84,6 +85,26 @@ describe("validateBankTrade", () => {
 		}
 		const result = validateBankTrade(withHand, "p1", { brick: 4 }, { ore: 2 })
 		expect(result.ok).toBe(false)
+	})
+
+	it("rejects trading a resource for itself", () => {
+		const state = playingState()
+		const withHand = {
+			...state,
+			playerStates: state.playerStates.map(p =>
+				p.userId === "p1" ? { ...p, hand: addResources(emptyHand(), { lumber: 4 }) } : p,
+			),
+		}
+		const result = validateBankTrade(withHand, "p1", { lumber: 4 }, { lumber: 1 })
+		expect(result.ok).toBe(false)
+		if (!result.ok) expect(result.reason).toContain("itself")
+	})
+})
+
+describe("tradeSidesOverlap", () => {
+	it("detects overlapping resources", () => {
+		expect(tradeSidesOverlap({ lumber: 4 }, { lumber: 1 })).toBe(true)
+		expect(tradeSidesOverlap({ lumber: 4, brick: 2 }, { ore: 1 })).toBe(false)
 	})
 })
 

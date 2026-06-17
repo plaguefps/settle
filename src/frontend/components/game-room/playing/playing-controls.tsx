@@ -34,7 +34,11 @@ import {
 	canPostRollActionFromPublic,
 	canRollDiceFromPublic,
 } from "@/shared/game/playing-turn-blockers"
-import { sumHand, tradeOfferConfirmer } from "@/shared/game/trading/trade"
+import {
+	sumHand,
+	tradeOfferConfirmer,
+	concretePlayerTradeSidesValid,
+} from "@/shared/game/trading/trade"
 import { hasAcceptedTrade } from "@/shared/game/trading/trade-offer"
 import { BUILD_COSTS, emptyHand, hasResources, type Piece } from "@/shared/game/types"
 
@@ -116,7 +120,13 @@ export function PlayingActionBar({
 		(isMyTurn || trade.counterParentId !== null) &&
 		(trade.offerAny || sumHand(trade.tradeGive) > 0) &&
 		(trade.requestAny || sumHand(trade.tradeReceive) > 0) &&
-		(!trade.offerAny ? hasResources(hand, trade.tradeGive) : true)
+		(!trade.offerAny ? hasResources(hand, trade.tradeGive) : true) &&
+		concretePlayerTradeSidesValid(
+			trade.tradeGive,
+			trade.tradeReceive,
+			trade.offerAny,
+			trade.requestAny,
+		)
 
 	const toggleTrade = () => {
 		if (trade.tradeOpen) trade.closeTrade()

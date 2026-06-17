@@ -16,6 +16,8 @@ import {
 	removeFullyDeclinedOffers,
 	sumHand,
 	TRADE_OFFER_TIMEOUT_MS,
+	TRADE_SELF_OVERLAP_REASON,
+	tradeSidesOverlap,
 	validateBankTrade,
 } from "@/shared/game/trading/trade"
 import {
@@ -69,6 +71,9 @@ function validatePlayerTradeSides(
 	const ra = requestAny ?? false
 	if (!oa && sumHand(offer) <= 0) return "Offer must include resources"
 	if (!ra && sumHand(request) <= 0) return "Request must include resources"
+	if (!oa && !ra && tradeSidesOverlap(offer, request)) {
+		return TRADE_SELF_OVERLAP_REASON
+	}
 	return null
 }
 
@@ -87,6 +92,25 @@ function mergeResourceHands(
 		if (total > 0) merged[r] = total
 	}
 	return merged
+}
+
+function assertTradeExchangeNoOverlap(
+	exchange: TradeExchange,
+	action: "accept_trade" | "confirm_trade",
+) {
+	if (
+		tradeSidesOverlap(exchange.offererPays, exchange.offererGets) ||
+		tradeSidesOverlap(exchange.acceptorPays, exchange.acceptorGets)
+	) {
+		return Effect.fail(
+			new InvalidActionError({
+				action,
+				reason: TRADE_SELF_OVERLAP_REASON,
+				phase: "playing",
+			}),
+		)
+	}
+	return Effect.void
 }
 
 /** Resolves who gives/gets what and validates both hands can pay at action time. */
@@ -116,12 +140,14 @@ export function resolveTradeExchange(
 
 		if (offer.requestAny) {
 			if (action === "accept_trade") {
-				return {
+				const exchange = {
 					offererPays: offer.offerAny ? offer.request : offer.offer,
 					offererGets: offer.offerAny ? acceptorGive! : {},
 					acceptorPays: offer.offerAny ? acceptorGive! : {},
 					acceptorGets: offer.offer,
 				}
+				yield* assertTradeExchangeNoOverlap(exchange, action)
+				return exchange
 			}
 			if (!offererTake || sumHand(offererTake) <= 0) {
 				return yield* new InvalidActionError({
@@ -158,13 +184,15 @@ export function resolveTradeExchange(
 			offer.offerAny && offer.requestAny
 				? mergeResourceHands(acceptorGive!, requestSide)
 				: requestSide
-
-		return {
+		const exchange = {
 			offererPays,
 			offererGets,
 			acceptorPays,
 			acceptorGets: offer.offer,
 		}
+
+		yield* assertTradeExchangeNoOverlap(exchange, action)
+		return exchange
 	})
 }
 

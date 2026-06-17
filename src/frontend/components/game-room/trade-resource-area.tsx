@@ -6,7 +6,12 @@ import { MysteryCardIcon } from "@/frontend/components/game/icons"
 import { Button } from "@/frontend/components/ui/button"
 import { Separator } from "@/frontend/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/frontend/components/ui/tooltip"
-import { bankTradeReceiveCredits, getPlayerPortAccess, sumHand } from "@/shared/game/trading/trade"
+import {
+	bankTradeReceiveCredits,
+	getPlayerPortAccess,
+	sumHand,
+	tradeSidesOverlap,
+} from "@/shared/game/trading/trade"
 import { RESOURCES, emptyHand, type Resource, type ResourceHand } from "@/shared/game/types"
 import { cn } from "@/shared/lib/utils"
 
@@ -33,6 +38,7 @@ export function computeBankTradeValidity(
 	receive: ResourceHand,
 ): boolean {
 	if (sumHand(give) <= 0 || sumHand(receive) <= 0) return false
+	if (tradeSidesOverlap(give, receive)) return false
 	const access = getPlayerPortAccess(publicState, userId)
 	const credits = bankTradeReceiveCredits(give, access)
 	if (!credits.ok || credits.credits !== sumHand(receive)) return false

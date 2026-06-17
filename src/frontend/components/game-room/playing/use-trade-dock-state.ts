@@ -34,12 +34,15 @@ export function useTradeDockState() {
 	const onReceiveClick = useCallback(
 		(resource: Resource) => {
 			if (requestAny) return
-			setTradeReceive(prev => ({
-				...prev,
-				[resource]: (prev[resource] ?? 0) + 1,
-			}))
+			setTradeReceive(prev => {
+				if ((tradeGive[resource] ?? 0) > 0) return prev
+				return {
+					...prev,
+					[resource]: (prev[resource] ?? 0) + 1,
+				}
+			})
 		},
-		[requestAny],
+		[requestAny, tradeGive],
 	)
 
 	const onHandGiveClick = useCallback(
@@ -47,12 +50,13 @@ export function useTradeDockState() {
 			if (offerAny) return
 			const inHand = (hand[resource] ?? 0) - (tradeGive[resource] ?? 0)
 			if (inHand <= 0) return
+			if ((tradeReceive[resource] ?? 0) > 0) return
 			setTradeGive(prev => ({
 				...prev,
 				[resource]: (prev[resource] ?? 0) + 1,
 			}))
 		},
-		[offerAny, tradeGive],
+		[offerAny, tradeGive, tradeReceive],
 	)
 
 	const handleMysteryGive = useCallback(() => {

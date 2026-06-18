@@ -51,6 +51,16 @@ import {
 	getTurnTimerDeadline,
 } from "@/shared/game/turn-timer"
 import { MAX_PLAYERS } from "@/shared/game/types"
+import {
+	LobbyRpcErrorSchema,
+	NoActiveSessionError,
+	PlayActionErrorSchema,
+	runAgentRpcPromise,
+	ViewerSnapshotSchema,
+	type LobbyVoidRpcWire,
+	type PlayActionRpcWire,
+	type ViewerSnapshotRpcWire,
+} from "@/shared/rpc"
 
 /** Room is deleted after this long with no active WebSocket connections. */
 export const ROOM_IDLE_CLEANUP_MS = 60 * 60 * 1000
@@ -81,42 +91,45 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 	 * Server Method: Initializes this room's game state in lobby phase.
 	 * Called via RPC after the stub is opened with `idFromName(params.roomId)`.
 	 */
-	async create(params: CreateRoomParams) {
-		await this.createRoom(params).pipe(
-			Effect.tapCause(cause => Effect.logError(cause)),
-			Effect.runPromise,
+	async create(params: CreateRoomParams): Promise<LobbyVoidRpcWire> {
+		return runAgentRpcPromise(
+			Schema.Void,
+			LobbyRpcErrorSchema,
+			this.createRoom(params).pipe(Effect.tapCause(cause => Effect.logError(cause))),
 		)
 	}
 
 	/** Server Method: Adds a player to this room while it is still in lobby phase. */
-	async join(params: JoinRoomBody) {
-		await Effect.gen({ self: this }, function* () {
-			yield* this.joinRoom(params.userId, params.displayName)
-			yield* this.commitAndBroadcast({ registry: true })
-		}).pipe(
-			Effect.tapCause(cause => Effect.logError(cause)),
-			Effect.runPromise,
+	async join(params: JoinRoomBody): Promise<LobbyVoidRpcWire> {
+		return runAgentRpcPromise(
+			Schema.Void,
+			LobbyRpcErrorSchema,
+			Effect.gen({ self: this }, function* () {
+				yield* this.joinRoom(params.userId, params.displayName)
+				yield* this.commitAndBroadcast({ registry: true })
+			}).pipe(Effect.tapCause(cause => Effect.logError(cause))),
 		)
 	}
 
 	/** Server Method: Returns viewer-specific public/private snapshots (HTTP bootstrap before WebSocket sync). */
-	async getSnapshot(viewerUserId: string) {
-		return Effect.gen({ self: this }, function* () {
-			if (!this.gameState) {
-				return yield* new RoomNotFoundError({ roomId: this.ctx.id.name ?? "unknown" })
-			}
+	async getSnapshot(viewerUserId: string): Promise<ViewerSnapshotRpcWire> {
+		return runAgentRpcPromise(
+			ViewerSnapshotSchema,
+			LobbyRpcErrorSchema,
+			Effect.gen({ self: this }, function* () {
+				if (!this.gameState) {
+					return yield* new RoomNotFoundError({ roomId: this.ctx.id.name ?? "unknown" })
+				}
 
-			if (!this.gameState.players.some(p => p.userId === viewerUserId)) {
-				return yield* new RoomNotFoundError({ roomId: this.gameState.roomId })
-			}
+				if (!this.gameState.players.some(p => p.userId === viewerUserId)) {
+					return yield* new RoomNotFoundError({ roomId: this.gameState.roomId })
+				}
 
-			return {
-				publicState: toPublicState(this.gameState),
-				privateState: toPlayerPrivateState(this.gameState, viewerUserId),
-			}
-		}).pipe(
-			Effect.tapCause(cause => Effect.logError(cause)),
-			Effect.runPromise,
+				return {
+					publicState: toPublicState(this.gameState),
+					privateState: toPlayerPrivateState(this.gameState, viewerUserId),
+				}
+			}).pipe(Effect.tapCause(cause => Effect.logError(cause))),
 		)
 	}
 
@@ -135,24 +148,25 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 
 	/** Client Method: Applies an action to the game state. */
 	@callable()
-	playAction(action: GameAction) {
-		return Effect.gen({ self: this }, function* () {
-			const { connection } = getCurrentAgent()
-			const session = connection?.state as SessionConnectionState | null
-			if (!connection || !session?.userId) {
-				return yield* new InvalidActionError({
-					action: action.type,
-					phase: this.gameState?.phase ?? "lobby",
-					reason: "No active session",
-				})
-			}
+	playAction(action: GameAction): Promise<PlayActionRpcWire> {
+		return runAgentRpcPromise(
+			Schema.Void,
+			PlayActionErrorSchema,
+			Effect.gen({ self: this }, function* () {
+				const { connection } = getCurrentAgent()
+				const session = connection?.state as SessionConnectionState | null
+				if (!connection || !session?.userId) {
+					return yield* new NoActiveSessionError({
+						action: action.type,
+						phase: this.gameState?.phase ?? "lobby",
+					})
+				}
 
-			yield* this.applyPlayAction(action, session.userId)
-		}).pipe(
-			Effect.withLogSpan("GameRoom.playAction"),
-			Effect.tapCause(cause => Effect.logError(cause)),
-			Effect.catch(error => Effect.succeed({ message: error.message })),
-			Effect.runPromise,
+				yield* this.applyPlayAction(action, session.userId)
+			}).pipe(
+				Effect.withLogSpan("GameRoom.playAction"),
+				Effect.tapCause(cause => Effect.logError(cause)),
+			),
 		)
 	}
 

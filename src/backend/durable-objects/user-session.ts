@@ -38,6 +38,7 @@ export class UserSession extends Agent<Env, UserSessionState> {
 					break
 				case "room_reconnected":
 				case "room_kicked":
+				case "room_closed":
 					yield* this.clearPendingReconnectRoom(body.payload.roomId)
 					this.setState({ pendingRoom: null })
 					break

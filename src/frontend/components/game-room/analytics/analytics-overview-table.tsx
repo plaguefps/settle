@@ -17,10 +17,10 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/frontend/components/ui/tooltip"
 
 const PIECE_ICON_SIZE = 20
-const NEUTRAL_PIECE_COLOR = "#64748b"
 
 type AnalyticsOverviewTableProps = {
 	publicState: GamePublicState
+	viewerUserId: string
 	rows: PlayerOverviewRow[]
 }
 
@@ -35,17 +35,14 @@ function IconHead({ label, children }: { label: string; children: ReactNode }) {
 	)
 }
 
-function StatCell({ icon, value }: { icon: ReactNode; value: ReactNode }) {
-	return (
-		<span className="inline-flex items-center justify-end gap-1.5 tabular-nums">
-			{icon}
-			{value}
-		</span>
-	)
-}
-
 /** Tab 1: per-player building and dev card stats. */
-export function AnalyticsOverviewTable({ publicState, rows }: AnalyticsOverviewTableProps) {
+export function AnalyticsOverviewTable({
+	publicState,
+	viewerUserId,
+	rows,
+}: AnalyticsOverviewTableProps) {
+	const viewerColor = playerColor(publicState, viewerUserId)
+
 	return (
 		<Table>
 			<TableHeader>
@@ -53,17 +50,17 @@ export function AnalyticsOverviewTable({ publicState, rows }: AnalyticsOverviewT
 					<TableHead>Name</TableHead>
 					<TableHead className="text-right">
 						<IconHead label="Roads">
-							<RoadIcon size={PIECE_ICON_SIZE} color={NEUTRAL_PIECE_COLOR} />
+							<RoadIcon size={PIECE_ICON_SIZE} color={viewerColor} />
 						</IconHead>
 					</TableHead>
 					<TableHead className="text-right">
 						<IconHead label="Settlements">
-							<SettlementIcon size={PIECE_ICON_SIZE} color={NEUTRAL_PIECE_COLOR} />
+							<SettlementIcon size={PIECE_ICON_SIZE} color={viewerColor} />
 						</IconHead>
 					</TableHead>
 					<TableHead className="text-right">
 						<IconHead label="Cities">
-							<CityIcon size={PIECE_ICON_SIZE} color={NEUTRAL_PIECE_COLOR} />
+							<CityIcon size={PIECE_ICON_SIZE} color={viewerColor} />
 						</IconHead>
 					</TableHead>
 					<TableHead className="text-right">
@@ -79,55 +76,24 @@ export function AnalyticsOverviewTable({ publicState, rows }: AnalyticsOverviewT
 				</TableRow>
 			</TableHeader>
 			<TableBody>
-				{rows.map(row => {
-					const color = playerColor(publicState, row.userId)
-
-					return (
-						<TableRow key={row.userId}>
-							<TableCell>
-								<AnalyticsPlayerName
-									publicState={publicState}
-									userId={row.userId}
-									displayName={row.displayName}
-								/>
-							</TableCell>
-							<TableCell className="text-right">
-								<StatCell
-									icon={<RoadIcon size={PIECE_ICON_SIZE} color={color} />}
-									value={row.roadsBuilt}
-								/>
-							</TableCell>
-							<TableCell className="text-right">
-								<StatCell
-									icon={<SettlementIcon size={PIECE_ICON_SIZE} color={color} />}
-									value={row.settlementsBuilt}
-								/>
-							</TableCell>
-							<TableCell className="text-right">
-								<StatCell
-									icon={<CityIcon size={PIECE_ICON_SIZE} color={color} />}
-									value={row.citiesBuilt}
-								/>
-							</TableCell>
-							<TableCell className="text-right">
-								{row.victoryPointCards == null ? (
-									"—"
-								) : (
-									<StatCell
-										icon={<DevCardIcon type="victory_point" size={PIECE_ICON_SIZE} />}
-										value={row.victoryPointCards}
-									/>
-								)}
-							</TableCell>
-							<TableCell className="text-right">
-								<StatCell
-									icon={<DevCardIcon type="knight" size={PIECE_ICON_SIZE} />}
-									value={row.knightsPlayed}
-								/>
-							</TableCell>
-						</TableRow>
-					)
-				})}
+				{rows.map(row => (
+					<TableRow key={row.userId}>
+						<TableCell>
+							<AnalyticsPlayerName
+								publicState={publicState}
+								userId={row.userId}
+								displayName={row.displayName}
+							/>
+						</TableCell>
+						<TableCell className="text-right tabular-nums">{row.roadsBuilt}</TableCell>
+						<TableCell className="text-right tabular-nums">{row.settlementsBuilt}</TableCell>
+						<TableCell className="text-right tabular-nums">{row.citiesBuilt}</TableCell>
+						<TableCell className="text-right tabular-nums">
+							{row.victoryPointCards == null ? "—" : row.victoryPointCards}
+						</TableCell>
+						<TableCell className="text-right tabular-nums">{row.knightsPlayed}</TableCell>
+					</TableRow>
+				))}
 			</TableBody>
 		</Table>
 	)

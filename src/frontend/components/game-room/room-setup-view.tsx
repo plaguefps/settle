@@ -40,7 +40,9 @@ export function RoomSetupView({ userId, publicState, sendAction }: RoomSetupView
 		<RoomGameBoardShell
 			publicState={publicState}
 			board={board}
-			topLeftChrome={<GameTopLeftChrome publicState={publicState} analytics={analytics} />}
+			topLeftChrome={
+				<GameTopLeftChrome publicState={publicState} viewerUserId={userId} analytics={analytics} />
+			}
 			bottomDock={
 				<>
 					<ActionHint

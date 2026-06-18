@@ -64,7 +64,11 @@ export function EndGameModal({ publicState, userId, analytics, sendAction }: End
 				</DialogHeader>
 
 				{analytics ? (
-					<GameAnalyticsContent publicState={publicState} analytics={analytics} />
+					<GameAnalyticsContent
+						publicState={publicState}
+						viewerUserId={userId}
+						analytics={analytics}
+					/>
 				) : null}
 
 				<DialogFooter className="flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

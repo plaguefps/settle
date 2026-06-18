@@ -82,7 +82,13 @@ export function RoomPlayingView({ userId, publicState, sendAction }: RoomPlaying
 			<RoomGameBoardShell
 				publicState={publicState}
 				board={board}
-				topLeftChrome={<GameTopLeftChrome publicState={publicState} analytics={analytics} />}
+				topLeftChrome={
+					<GameTopLeftChrome
+						publicState={publicState}
+						viewerUserId={userId}
+						analytics={analytics}
+					/>
+				}
 				bottomDock={bottomDock}
 				sidePanel={
 					publicState && !isFinished ? (

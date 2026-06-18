@@ -9,6 +9,7 @@ type AnalyticsTabId = "overview" | "dice" | "resources" | "sources"
 
 type GameAnalyticsContentProps = {
 	publicState: GamePublicState
+	viewerUserId: string
 	analytics: GameAnalytics
 	defaultTab?: AnalyticsTabId
 }
@@ -16,6 +17,7 @@ type GameAnalyticsContentProps = {
 /** Shared four-tab analytics body for mid-game and end-game modals. */
 export function GameAnalyticsContent({
 	publicState,
+	viewerUserId,
 	analytics,
 	defaultTab = "overview",
 }: GameAnalyticsContentProps) {
@@ -29,7 +31,11 @@ export function GameAnalyticsContent({
 			</TabsList>
 
 			<TabsContent value="overview" className="min-h-0 flex-1 overflow-auto">
-				<AnalyticsOverviewTable publicState={publicState} rows={analytics.overview} />
+				<AnalyticsOverviewTable
+					publicState={publicState}
+					viewerUserId={viewerUserId}
+					rows={analytics.overview}
+				/>
 			</TabsContent>
 			<TabsContent value="dice" className="min-h-0 flex-1 overflow-auto">
 				<AnalyticsBarChart

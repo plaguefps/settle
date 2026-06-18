@@ -10,11 +10,16 @@ import { cn } from "@/shared/lib/utils"
 
 type GameTopLeftChromeProps = {
 	publicState: GamePublicState | null
+	viewerUserId: string
 	analytics: GameAnalytics | null
 }
 
 /** Top-left overlay controls: audio mute and analytics. */
-export function GameTopLeftChrome({ publicState, analytics }: GameTopLeftChromeProps) {
+export function GameTopLeftChrome({
+	publicState,
+	viewerUserId,
+	analytics,
+}: GameTopLeftChromeProps) {
 	const [analyticsOpen, setAnalyticsOpen] = useState(false)
 
 	return (
@@ -40,7 +45,11 @@ export function GameTopLeftChrome({ publicState, analytics }: GameTopLeftChromeP
 						<DialogTitle>Game analytics</DialogTitle>
 					</DialogHeader>
 					{analytics && publicState ? (
-						<GameAnalyticsContent publicState={publicState} analytics={analytics} />
+						<GameAnalyticsContent
+							publicState={publicState}
+							viewerUserId={viewerUserId}
+							analytics={analytics}
+						/>
 					) : null}
 				</DialogContent>
 			</Dialog>

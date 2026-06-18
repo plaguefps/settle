@@ -38,8 +38,8 @@ export function EndGameModal({ publicState, userId, analytics, sendAction }: End
 				className="flex max-h-[90vh] max-w-3xl flex-col gap-4 overflow-hidden border-border/60 bg-card/80 backdrop-blur-md sm:max-w-3xl"
 				overlayClassName="bg-black/30 supports-backdrop-filter:backdrop-blur-[2px]"
 			>
-				<DialogHeader>
-					<DialogTitle className="text-xl text-amber-300">
+				<DialogHeader className="text-center">
+					<DialogTitle className="text-xl text-amber-700 dark:text-amber-400">
 						{winnerId == null ? (
 							"Game over"
 						) : winnerId === userId ? (

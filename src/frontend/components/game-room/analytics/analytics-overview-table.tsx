@@ -1,7 +1,10 @@
 import type { PlayerOverviewRow } from "@/shared/game/analytics/compute-game-analytics"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import type { ReactNode } from "react"
-import { AnalyticsPlayerName } from "@/frontend/components/game-room/analytics/analytics-player-name"
+import {
+	AnalyticsPlayerName,
+	playerColor,
+} from "@/frontend/components/game-room/analytics/analytics-player-name"
 import { CityIcon, DevCardIcon, RoadIcon, SettlementIcon } from "@/frontend/components/game/icons"
 import {
 	Table,
@@ -11,6 +14,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/frontend/components/ui/table"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/frontend/components/ui/tooltip"
 
 const PIECE_ICON_SIZE = 20
 const NEUTRAL_PIECE_COLOR = "#64748b"
@@ -22,8 +26,20 @@ type AnalyticsOverviewTableProps = {
 
 function IconHead({ label, children }: { label: string; children: ReactNode }) {
 	return (
-		<span className="inline-flex justify-end" title={label} aria-label={label}>
-			{children}
+		<Tooltip>
+			<TooltipTrigger render={<span className="inline-flex justify-end" aria-label={label} />}>
+				{children}
+			</TooltipTrigger>
+			<TooltipContent>{label}</TooltipContent>
+		</Tooltip>
+	)
+}
+
+function StatCell({ icon, value }: { icon: ReactNode; value: ReactNode }) {
+	return (
+		<span className="inline-flex items-center justify-end gap-1.5 tabular-nums">
+			{icon}
+			{value}
 		</span>
 	)
 }
@@ -63,24 +79,55 @@ export function AnalyticsOverviewTable({ publicState, rows }: AnalyticsOverviewT
 				</TableRow>
 			</TableHeader>
 			<TableBody>
-				{rows.map(row => (
-					<TableRow key={row.userId}>
-						<TableCell>
-							<AnalyticsPlayerName
-								publicState={publicState}
-								userId={row.userId}
-								displayName={row.displayName}
-							/>
-						</TableCell>
-						<TableCell className="text-right tabular-nums">{row.roadsBuilt}</TableCell>
-						<TableCell className="text-right tabular-nums">{row.settlementsBuilt}</TableCell>
-						<TableCell className="text-right tabular-nums">{row.citiesBuilt}</TableCell>
-						<TableCell className="text-right tabular-nums">
-							{row.victoryPointCards == null ? "—" : row.victoryPointCards}
-						</TableCell>
-						<TableCell className="text-right tabular-nums">{row.knightsPlayed}</TableCell>
-					</TableRow>
-				))}
+				{rows.map(row => {
+					const color = playerColor(publicState, row.userId)
+
+					return (
+						<TableRow key={row.userId}>
+							<TableCell>
+								<AnalyticsPlayerName
+									publicState={publicState}
+									userId={row.userId}
+									displayName={row.displayName}
+								/>
+							</TableCell>
+							<TableCell className="text-right">
+								<StatCell
+									icon={<RoadIcon size={PIECE_ICON_SIZE} color={color} />}
+									value={row.roadsBuilt}
+								/>
+							</TableCell>
+							<TableCell className="text-right">
+								<StatCell
+									icon={<SettlementIcon size={PIECE_ICON_SIZE} color={color} />}
+									value={row.settlementsBuilt}
+								/>
+							</TableCell>
+							<TableCell className="text-right">
+								<StatCell
+									icon={<CityIcon size={PIECE_ICON_SIZE} color={color} />}
+									value={row.citiesBuilt}
+								/>
+							</TableCell>
+							<TableCell className="text-right">
+								{row.victoryPointCards == null ? (
+									"—"
+								) : (
+									<StatCell
+										icon={<DevCardIcon type="victory_point" size={PIECE_ICON_SIZE} />}
+										value={row.victoryPointCards}
+									/>
+								)}
+							</TableCell>
+							<TableCell className="text-right">
+								<StatCell
+									icon={<DevCardIcon type="knight" size={PIECE_ICON_SIZE} />}
+									value={row.knightsPlayed}
+								/>
+							</TableCell>
+						</TableRow>
+					)
+				})}
 			</TableBody>
 		</Table>
 	)

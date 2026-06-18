@@ -1,3 +1,4 @@
+import type { UserId } from "@/shared/types/ids"
 import { useRef, type ReactNode } from "react"
 import { DevCardIcon, LargestArmyIcon, LongestRoadIcon } from "@/frontend/components/game/icons"
 import { Avatar, AvatarFallback } from "@/frontend/components/ui/avatar"
@@ -29,7 +30,7 @@ type PlayerCardProps = {
 	compact?: boolean
 	variant?: "default" | "overlay"
 	/** When set on overlay chips, registers a fly-animation anchor on the card count. */
-	anchorUserId?: string
+	anchorUserId?: UserId
 }
 
 function StatTooltip({ label, children }: { label: string; children: ReactNode }) {
@@ -71,7 +72,7 @@ function AnchoredResourceCountLabel({
 	resourceCount,
 	mutedText,
 }: {
-	userId: string
+	userId: UserId
 	resourceCount: number
 	mutedText: string
 }) {

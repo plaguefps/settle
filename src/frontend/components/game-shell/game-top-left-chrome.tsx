@@ -1,5 +1,6 @@
 import type { GameAnalytics } from "@/shared/game/analytics/compute-game-analytics"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { BarChart3 } from "lucide-react"
 import { useState } from "react"
 import { AnalyticsDialog } from "@/frontend/components/game-room/analytics/analytics-dialog"
@@ -10,7 +11,7 @@ import { cn } from "@/shared/lib/utils"
 
 type GameTopLeftChromeProps = {
 	publicState: GamePublicState | null
-	viewerUserId: string
+	viewerUserId: UserId
 	analytics: GameAnalytics | null
 }
 

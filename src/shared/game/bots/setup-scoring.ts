@@ -1,5 +1,6 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
 import type { Resource } from "@/shared/game/types"
+import type { UserId } from "@/shared/types/ids"
 import { productionScoreAtIntersection } from "@/shared/game/bots/evaluate-position"
 import {
 	portBonusAtIntersection,
@@ -7,18 +8,20 @@ import {
 	resourcesAtIntersection,
 } from "@/shared/game/bots/heuristics"
 import { INTERSECTION_HEXES, INTERSECTION_NEIGHBORS } from "@/shared/game/topology/hexes"
+import { userIdToPlayerId } from "@/shared/types/ids"
 
 const OPPONENT_ADJACENT_PENALTY = 35
 const OPPONENT_NEAR_PENALTY = 12
 const CONTESTED_HEX_PENALTY = 18
 
 /** Penalize spots crowded by other players or hotly contested production. */
-function contestPenalty(state: GameState, intersectionId: number, playerId: string): number {
+function contestPenalty(state: GameState, intersectionId: number, playerId: UserId): number {
+	const boardPlayerId = userIdToPlayerId(playerId)
 	let penalty = 0
 	const myResources = new Set<Resource>()
 
 	for (const b of state.buildings) {
-		if (b.playerId === playerId) {
+		if (b.playerId === boardPlayerId) {
 			for (const r of resourcesAtIntersection(state, b.intersectionId)) {
 				myResources.add(r)
 			}
@@ -26,7 +29,7 @@ function contestPenalty(state: GameState, intersectionId: number, playerId: stri
 	}
 
 	for (const b of state.buildings) {
-		if (b.playerId === playerId) continue
+		if (b.playerId === boardPlayerId) continue
 		const neighbors = INTERSECTION_NEIGHBORS[b.intersectionId] ?? []
 		if (neighbors.includes(intersectionId)) {
 			penalty += OPPONENT_ADJACENT_PENALTY
@@ -59,7 +62,7 @@ function contestPenalty(state: GameState, intersectionId: number, playerId: stri
 export function scoreSetupIntersection(
 	state: GameState,
 	intersectionId: number,
-	playerId: string,
+	playerId: UserId,
 	round2ResourceBonus: number,
 ): number {
 	const resources = resourcesAtIntersection(state, intersectionId)

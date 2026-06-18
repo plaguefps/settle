@@ -1,5 +1,6 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { EndGameModal } from "@/frontend/components/game-room/analytics/end-game-modal"
 import { PlayingBottomDock } from "@/frontend/components/game-room/playing/playing-bottom-dock"
 import { PlayingSidePanel } from "@/frontend/components/game-room/playing/playing-side-panel"
@@ -10,7 +11,7 @@ import { useGameAnalytics } from "@/frontend/hooks/use-game-analytics"
 import { useRoomPlayingBoard } from "@/frontend/hooks/use-room-playing-board"
 
 type RoomPlayingViewProps = {
-	userId: string
+	userId: UserId
 	publicState: GamePublicState | null
 	sendAction: (action: GameAction) => void
 }

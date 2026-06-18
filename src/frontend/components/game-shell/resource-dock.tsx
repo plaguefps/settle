@@ -1,3 +1,4 @@
+import type { UserId } from "@/shared/types/ids"
 import { useRef } from "react"
 import { ResourceIcon } from "@/frontend/components/game/icons"
 import { useAnimationAnchor, useAnchorRegistry } from "@/frontend/game-animation/anchor-registry"
@@ -5,7 +6,7 @@ import { RESOURCES, type Resource, type ResourceHand } from "@/shared/game/types
 
 type ResourceDockProps = {
 	hand: ResourceHand
-	viewerUserId: string
+	viewerUserId: UserId
 }
 
 function ResourceSlot({
@@ -13,7 +14,7 @@ function ResourceSlot({
 	resource,
 	count,
 }: {
-	userId: string
+	userId: UserId
 	resource: Resource
 	count: number
 }) {

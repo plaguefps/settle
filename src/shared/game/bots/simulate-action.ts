@@ -1,6 +1,7 @@
 import type { BotView } from "@/shared/game/bots/bot-view"
 import type { GameAction } from "@/shared/game/protocol"
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { Effect, Exit } from "effect"
 import { scoreActionBonus } from "@/shared/game/bots/action-scoring"
 import { evaluatePosition, scoreAfterSimulatedAction } from "@/shared/game/bots/evaluate-position"
@@ -12,7 +13,7 @@ export function cloneGameState(state: GameState): GameState {
 }
 
 /** Simulate bot action. */
-export function simulateBotAction(state: GameState, action: GameAction, botId: string) {
+export function simulateBotAction(state: GameState, action: GameAction, botId: UserId) {
 	return applyAction(cloneGameState(state), action, botId).pipe(Effect.exit)
 }
 
@@ -20,7 +21,7 @@ export function simulateBotAction(state: GameState, action: GameAction, botId: s
 function scoreBotCandidate(
 	state: GameState,
 	view: BotView,
-	botId: string,
+	botId: UserId,
 	action: GameAction,
 	baseScore: number,
 ) {
@@ -43,7 +44,7 @@ function scoreBotCandidate(
 export function chooseHighestScoredAction(
 	state: GameState,
 	view: BotView,
-	botId: string,
+	botId: UserId,
 	candidates: GameAction[],
 	options?: { minGainToAct?: number },
 ) {

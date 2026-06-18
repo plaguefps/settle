@@ -1,3 +1,4 @@
+import type { UserId } from "@/shared/types/ids"
 import { Avatar, AvatarFallback } from "@/frontend/components/ui/avatar"
 import { Badge } from "@/frontend/components/ui/badge"
 import { Button } from "@/frontend/components/ui/button"
@@ -6,19 +7,19 @@ import { cn } from "@/shared/lib/utils"
 
 type PlayerListProps = {
 	players: ReadonlyArray<{
-		readonly userId: string
+		readonly userId: UserId
 		readonly displayName: string
 		readonly isHost: boolean
 		readonly ready: boolean
 		readonly color: string
 		readonly isBot?: boolean
 	}>
-	disconnectedUserIds: readonly string[]
-	userId: string
+	disconnectedUserIds: readonly UserId[]
+	userId: UserId
 	isHost: boolean
 	phase: string
-	onKick: (id: string) => void
-	onRemoveBot: (id: string) => void
+	onKick: (id: UserId) => void
+	onRemoveBot: (id: UserId) => void
 }
 
 /** UI for player list. */

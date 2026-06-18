@@ -13,14 +13,15 @@ import {
 } from "@/shared/game/trading/trade"
 import { addResources, emptyHand } from "@/shared/game/types"
 import { runResult } from "../../../helpers/effect"
+import { asPlayerId, asUserId } from "../../../helpers/test-ids"
 
 function playingState(seed = 42): GameState {
 	const board = runResult(generateBoard(seed))
 	if (!board.ok) throw board.error
 	const base = createInitialGameStateForTest("r", "R", "p1", "P1", defaultRoomSettings())
 	const players = [
-		{ userId: "p1", displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
-		{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },
+		{ userId: asUserId("p1"), displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
+		{ userId: asUserId("p2"), displayName: "P2", isHost: false, ready: true, color: "#3498db" },
 	]
 	return {
 		...base,
@@ -64,13 +65,17 @@ describe("validateBankTrade", () => {
 		state = {
 			...state,
 			buildings: [
-				{ intersectionId: lumberPort.intersectionIds[0], playerId: "p1", kind: "settlement" },
+				{
+					intersectionId: lumberPort.intersectionIds[0],
+					playerId: asPlayerId("p1"),
+					kind: "settlement",
+				},
 			],
 			playerStates: state.playerStates.map(p =>
 				p.userId === "p1" ? { ...p, hand: addResources(emptyHand(), { lumber: 2, brick: 4 }) } : p,
 			),
 		}
-		const result = validateBankTrade(state, "p1", { lumber: 2, brick: 4 }, { grain: 2 })
+		const result = validateBankTrade(state, asUserId("p1"), { lumber: 2, brick: 4 }, { grain: 2 })
 		expect(result.ok).toBe(true)
 	})
 
@@ -83,7 +88,7 @@ describe("validateBankTrade", () => {
 				p.userId === "p1" ? { ...p, hand: addResources(emptyHand(), { brick: 4 }) } : p,
 			),
 		}
-		const result = validateBankTrade(withHand, "p1", { brick: 4 }, { ore: 2 })
+		const result = validateBankTrade(withHand, asUserId("p1"), { brick: 4 }, { ore: 2 })
 		expect(result.ok).toBe(false)
 	})
 
@@ -95,7 +100,7 @@ describe("validateBankTrade", () => {
 				p.userId === "p1" ? { ...p, hand: addResources(emptyHand(), { lumber: 4 }) } : p,
 			),
 		}
-		const result = validateBankTrade(withHand, "p1", { lumber: 4 }, { lumber: 1 })
+		const result = validateBankTrade(withHand, asUserId("p1"), { lumber: 4 }, { lumber: 1 })
 		expect(result.ok).toBe(false)
 		if (!result.ok) expect(result.reason).toContain("itself")
 	})
@@ -114,9 +119,11 @@ describe("getResourceBankRate", () => {
 		const port = state.board!.ports.find(p => p.type === "special_2" && p.resource === "wool")!
 		state = {
 			...state,
-			buildings: [{ intersectionId: port.intersectionIds[0], playerId: "p1", kind: "settlement" }],
+			buildings: [
+				{ intersectionId: port.intersectionIds[0], playerId: asPlayerId("p1"), kind: "settlement" },
+			],
 		}
-		const access = getPlayerPortAccess(state, "p1")
+		const access = getPlayerPortAccess(state, asUserId("p1"))
 		expect(getResourceBankRate(access, "wool")).toBe(2)
 		expect(getResourceBankRate(access, "brick")).toBe(4)
 	})

@@ -4,9 +4,10 @@ import {
 	groupDevCardsByType,
 	syncDevCardStackOrder,
 } from "@/frontend/components/game-room/dev-card-stack-order"
+import { asDevCardId } from "@/shared/types/ids"
 
 function card(id: string, type: DevCardType) {
-	return { id, type, playable: true }
+	return { id: asDevCardId(id), type, playable: true }
 }
 
 describe("syncDevCardStackOrder", () => {

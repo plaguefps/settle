@@ -6,20 +6,21 @@ import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { INTERSECTION_EDGES } from "@/shared/game/topology/hexes"
 import { runResult } from "../../../helpers/effect"
+import { asUserId } from "../../../helpers/test-ids"
 
 const settings = defaultRoomSettings()
 
 describe("chooseSetupAction road placement", () => {
 	it("returns a road action when settlement is pending", () => {
 		let state = createInitialGameStateForTest("r1", "Room", "host", "Host", settings)
-		const added = runResult(applyAction(state, { type: "add_bot" }, "host"))
+		const added = runResult(applyAction(state, { type: "add_bot" }, asUserId("host")))
 		expect(added.ok).toBe(true)
 		if (!added.ok) return
 		state = {
 			...added.value,
 			players: added.value.players.map(p => (p.userId === "host" ? { ...p, ready: true } : p)),
 		}
-		const started = runResult(applyAction(state, { type: "start_game" }, "host"))
+		const started = runResult(applyAction(state, { type: "start_game" }, asUserId("host")))
 		expect(started.ok).toBe(true)
 		if (!started.ok) return
 		state = started.value

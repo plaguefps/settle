@@ -1,19 +1,20 @@
 import type { GameLogEntry } from "@/shared/game/protocol/state/log"
 import { describe, expect, it } from "bun:test"
 import { selectAnimationActionLog, selectViewerActionLog } from "@/shared/game/core/game-log"
+import { asUserId } from "../../../helpers/test-ids"
 
 describe("selectViewerActionLog", () => {
 	it("filters animation-only hex_produced entries from display log", () => {
 		const log: GameLogEntry[] = [
-			{ kind: "rolled", userId: "p1", dice: [3, 4] },
+			{ kind: "rolled", userId: asUserId("p1"), dice: [3, 4] },
 			{
 				kind: "hex_produced",
 				hexId: 2,
-				grants: [{ userId: "p1", resource: "lumber", amount: 1 }],
+				grants: [{ userId: asUserId("p1"), resource: "lumber", amount: 1 }],
 			},
 			{
 				kind: "got_resources",
-				userId: "p1",
+				userId: asUserId("p1"),
 				resources: { lumber: 1 },
 				source: "dice",
 			},
@@ -27,11 +28,11 @@ describe("selectViewerActionLog", () => {
 
 	it("keeps hex_produced in the animation log", () => {
 		const log: GameLogEntry[] = [
-			{ kind: "rolled", userId: "p1", dice: [3, 4] },
+			{ kind: "rolled", userId: asUserId("p1"), dice: [3, 4] },
 			{
 				kind: "hex_produced",
 				hexId: 2,
-				grants: [{ userId: "p1", resource: "lumber", amount: 1 }],
+				grants: [{ userId: asUserId("p1"), resource: "lumber", amount: 1 }],
 			},
 		]
 

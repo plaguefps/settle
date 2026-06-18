@@ -1,5 +1,6 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { useState } from "react"
 import { BankResourcePicker } from "@/frontend/components/game-room/bank-resource-picker"
 import { ResourceClickRow } from "@/frontend/components/game-room/resource-click-row"
@@ -21,14 +22,14 @@ import { cn } from "@/shared/lib/utils"
 
 type OutgoingTradePanelProps = {
 	publicState: GamePublicState
-	userId: string
+	userId: UserId
 	sendAction: (action: GameAction) => void
 	offerNow: number
 }
 
 function acceptanceSummary(
 	offer: Pick<TradeOffer, "offerAny" | "acceptorGiveByPlayerId" | "request">,
-	playerId: string,
+	playerId: UserId,
 ) {
 	if (!hasAcceptedTrade(offer, playerId)) return null
 	const give = tradeOfferAcceptorGive(offer, playerId)
@@ -91,10 +92,10 @@ function OutgoingTradeOfferCard({
 	const acceptedIds = new Set(tradeOfferAcceptedIds(offer))
 	const declinedIds = new Set(offer.declinedBy)
 	const acceptorIds = tradeOfferAcceptedIds(offer)
-	const [confirmTakeFor, setConfirmTakeFor] = useState<string | null>(null)
+	const [confirmTakeFor, setConfirmTakeFor] = useState<UserId | null>(null)
 	const [confirmTake, setConfirmTake] = useState<ResourceHand>(() => emptyHand())
 
-	function handleConfirmTrade(acceptorId: string) {
+	function handleConfirmTrade(acceptorId: UserId) {
 		if (offer.requestAny) {
 			setConfirmTakeFor(acceptorId)
 			setConfirmTake(emptyHand())

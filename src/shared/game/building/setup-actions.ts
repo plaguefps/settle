@@ -1,4 +1,5 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { Effect } from "effect"
 import {
 	InvalidActionError,
@@ -19,6 +20,7 @@ import { INTERSECTION_HEXES } from "@/shared/game/topology/hexes"
 import { initialBankStock } from "@/shared/game/trading/trade"
 import { withRollTimer } from "@/shared/game/turn-timer"
 import { addResources, debitBank, type ResourceHand } from "@/shared/game/types"
+import { userIdToPlayerId } from "@/shared/types/ids"
 
 /** Setup order. */
 export function setupOrder(state: GameState): number[] {
@@ -38,19 +40,19 @@ function currentSetupPlayerIndex(state: GameState): number {
 }
 
 /** Active setup player (matches {@link toPublicState} `currentPlayerId` when indices stay in sync). */
-export function getCurrentSetupPlayerUserId(state: GameState): string | null {
+export function getCurrentSetupPlayerUserId(state: GameState): UserId | null {
 	if (state.phase !== "setup") return null
 	return state.playerStates[currentSetupPlayerIndex(state)]?.userId ?? null
 }
 
-function assertSetupTurn(state: GameState, playerId: string) {
+function assertSetupTurn(state: GameState, playerId: UserId) {
 	return Effect.gen(function* () {
 		if (state.phase !== "setup") {
 			return yield* new WrongPhaseError({ expected: "setup", actual: state.phase })
 		}
 		const currentIdx = currentSetupPlayerIndex(state)
 		if (state.playerStates[currentIdx]?.userId !== playerId) {
-			return yield* new NotYourTurnError({ playerId })
+			return yield* new NotYourTurnError({ playerId: userIdToPlayerId(playerId) })
 		}
 		return { order: setupOrder(state), currentIdx }
 	})
@@ -58,7 +60,7 @@ function assertSetupTurn(state: GameState, playerId: string) {
 
 function dealStartingResources(
 	state: GameState,
-	playerId: string,
+	playerId: UserId,
 	intersectionId: number,
 ): GameState {
 	if (state.setupRound !== 2) return state
@@ -108,7 +110,7 @@ function dealStartingResources(
 /** Applies the `setup build settlement` action to game state. */
 export function handleSetupBuildSettlement(
 	state: GameState,
-	playerId: string,
+	playerId: UserId,
 	intersectionId: number,
 ) {
 	return Effect.gen(function* () {
@@ -123,7 +125,7 @@ export function handleSetupBuildSettlement(
 
 		const ps = getPlayerState(state, playerId)
 		if (!ps) {
-			return yield* new NotYourTurnError({ playerId })
+			return yield* new NotYourTurnError({ playerId: userIdToPlayerId(playerId) })
 		}
 		if (!hasPiece(ps, "settlement")) {
 			return yield* new InsufficientPiecesError({ piece: "settlement" })
@@ -139,7 +141,10 @@ export function handleSetupBuildSettlement(
 
 		let next: GameState = {
 			...state,
-			buildings: [...state.buildings, { intersectionId, playerId, kind: "settlement" as const }],
+			buildings: [
+				...state.buildings,
+				{ intersectionId, playerId: userIdToPlayerId(playerId), kind: "settlement" as const },
+			],
 			setupPendingIntersection: intersectionId,
 			currentPlayerIndex: turn.currentIdx,
 			playerStates: state.playerStates.map(p =>
@@ -157,7 +162,7 @@ export function handleSetupBuildSettlement(
 }
 
 /** Applies the `setup build road` action to game state. */
-export function handleSetupBuildRoad(state: GameState, playerId: string, edgeId: number) {
+export function handleSetupBuildRoad(state: GameState, playerId: UserId, edgeId: number) {
 	return Effect.gen(function* () {
 		yield* assertSetupTurn(state, playerId)
 		const intersectionId = state.setupPendingIntersection
@@ -171,7 +176,7 @@ export function handleSetupBuildRoad(state: GameState, playerId: string, edgeId:
 
 		const ps = getPlayerState(state, playerId)
 		if (!ps) {
-			return yield* new NotYourTurnError({ playerId })
+			return yield* new NotYourTurnError({ playerId: userIdToPlayerId(playerId) })
 		}
 		if (!hasPiece(ps, "road")) {
 			return yield* new InsufficientPiecesError({ piece: "road" })
@@ -187,7 +192,7 @@ export function handleSetupBuildRoad(state: GameState, playerId: string, edgeId:
 
 		let next: GameState = {
 			...state,
-			roads: [...state.roads, { edgeId, playerId }],
+			roads: [...state.roads, { edgeId, playerId: userIdToPlayerId(playerId) }],
 			setupPendingIntersection: null,
 			playerStates: state.playerStates.map(p =>
 				p.userId === playerId ? consumePiece(p, "road") : p,

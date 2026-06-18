@@ -8,11 +8,12 @@ import { TRADE_OFFER_TIMEOUT_MS } from "@/shared/game/trading/trade"
 import { handleOfferTrade, resolveTradeExchange } from "@/shared/game/trading/trade-actions"
 import { addResources, emptyHand } from "@/shared/game/types"
 import { runResult } from "../../../helpers/effect"
+import { asTradeOfferId, asUserId } from "../../../helpers/test-ids"
 
 function baseOffer(overrides: Partial<TradeOffer> = {}): TradeOffer {
 	return {
-		id: "offer-1",
-		fromId: "p1",
+		id: asTradeOfferId("offer-1"),
+		fromId: asUserId("p1"),
 		toId: null,
 		offer: {},
 		request: {},
@@ -32,8 +33,8 @@ function playingTwoPlayer(seed = 42): GameState {
 	if (!board.ok) throw board.error
 	const base = createInitialGameStateForTest("r", "R", "p1", "P1", defaultRoomSettings())
 	const players = [
-		{ userId: "p1", displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
-		{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },
+		{ userId: asUserId("p1"), displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
+		{ userId: asUserId("p2"), displayName: "P2", isHost: false, ready: true, color: "#3498db" },
 	]
 	return {
 		...base,
@@ -152,7 +153,7 @@ describe("handleOfferTrade expiry", () => {
 			),
 		}
 		const result = runResult(
-			handleOfferTrade(state, "p1", { lumber: 1 }, { lumber: 1 }, false, false),
+			handleOfferTrade(state, asUserId("p1"), { lumber: 1 }, { lumber: 1 }, false, false),
 		)
 		expect(!result.ok).toBe(true)
 		if (!result.ok) {
@@ -174,7 +175,7 @@ describe("handleOfferTrade expiry", () => {
 				),
 			}
 			const result = runResult(
-				handleOfferTrade(state, "p1", { wool: 1 }, { brick: 1 }, false, false),
+				handleOfferTrade(state, asUserId("p1"), { wool: 1 }, { brick: 1 }, false, false),
 			)
 			expect(result.ok).toBe(true)
 			if (!result.ok) return

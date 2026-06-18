@@ -1,18 +1,19 @@
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 
 export const DEFAULT_PLAYER_SEAT_COLOR = "#64748b"
 
-export function getPlayerSeatColor(state: GamePublicState, userId: string): string {
+export function getPlayerSeatColor(state: GamePublicState, userId: UserId): string {
 	return state.players.find(p => p.userId === userId)?.color ?? DEFAULT_PLAYER_SEAT_COLOR
 }
 
-export function getPlayerDisplayName(state: GamePublicState, userId: string): string {
+export function getPlayerDisplayName(state: GamePublicState, userId: UserId): string {
 	return state.players.find(p => p.userId === userId)?.displayName ?? "Unknown"
 }
 
 type PlayerNameProps = {
 	state: GamePublicState
-	userId: string
+	userId: UserId
 	displayName?: string
 }
 

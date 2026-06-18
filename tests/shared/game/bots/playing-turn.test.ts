@@ -6,19 +6,20 @@ import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { getCurrentPlayer } from "@/shared/game/core/state-types"
 import { runOk, runResult } from "../../../helpers/effect"
+import { asUserId } from "../../../helpers/test-ids"
 
 const settings = defaultRoomSettings()
 
 function botPlayingState(): GameState {
 	let state = createInitialGameStateForTest("r1", "Room", "host", "Host", settings)
-	const withBot = runResult(applyAction(state, { type: "add_bot" }, "host"))
+	const withBot = runResult(applyAction(state, { type: "add_bot" }, asUserId("host")))
 	expect(withBot.ok).toBe(true)
 	if (!withBot.ok) throw withBot.error
 	state = {
 		...withBot.value,
 		players: withBot.value.players.map(p => (p.userId === "host" ? { ...p, ready: true } : p)),
 	}
-	const started = runResult(applyAction(state, { type: "start_game" }, "host"))
+	const started = runResult(applyAction(state, { type: "start_game" }, asUserId("host")))
 	expect(started.ok).toBe(true)
 	if (!started.ok) throw started.error
 

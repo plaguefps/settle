@@ -1,8 +1,9 @@
+import { asUserId, type UserId } from "@/shared/types/ids"
 import { normalizeDisplayName } from "@/shared/utils/display-name"
 
 /** Identity used to join rooms and connect to game agents. */
 export type PlayerIdentity = {
-	userId: string
+	userId: UserId
 	displayName: string
 	image: string | null
 }
@@ -19,7 +20,7 @@ export type SessionIdentitySource = {
 /** Builds identity from an authenticated session. */
 export function identityFromSession(session: SessionIdentitySource): PlayerIdentity {
 	return {
-		userId: session.user.id,
+		userId: asUserId(session.user.id),
 		displayName: normalizeDisplayName(session.user.name),
 		image: session.user.image ?? null,
 	}
@@ -33,7 +34,7 @@ export function identityFromGuest(
 	const trimmedUserId = userId.trim()
 	if (!trimmedUserId) return null
 	return {
-		userId: trimmedUserId,
+		userId: asUserId(trimmedUserId),
 		displayName: displayName?.trim() || "Guest",
 		image: null,
 	}

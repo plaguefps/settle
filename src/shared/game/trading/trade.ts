@@ -1,5 +1,7 @@
 import type { GamePublicState, GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { RESOURCES, type Resource, type ResourceHand } from "@/shared/game/types"
+import { userIdToPlayerId } from "@/shared/types/ids"
 import {
 	hasAcceptedTrade,
 	type TradeOffer,
@@ -51,15 +53,16 @@ export function concretePlayerTradeSidesValid(
 /** Returns player port access. */
 export function getPlayerPortAccess(
 	state: Pick<GamePublicState, "board" | "buildings">,
-	playerId: string,
+	playerId: UserId,
 ): PortAccess {
+	const boardPlayerId = userIdToPlayerId(playerId)
 	const special2 = new Set<Resource>()
 	let generic3 = false
 	if (!state.board) return { special2, generic3 }
 
 	for (const port of state.board.ports) {
 		const onPort = port.intersectionIds.some(id =>
-			state.buildings.some(b => b.intersectionId === id && b.playerId === playerId),
+			state.buildings.some(b => b.intersectionId === id && b.playerId === boardPlayerId),
 		)
 		if (!onPort) continue
 		if (port.type === "generic_3") generic3 = true
@@ -99,7 +102,7 @@ type ValidateBankResult = { ok: true; credits: number } | { ok: false; reason: s
 /** Validate bank trade. */
 export function validateBankTrade(
 	state: GameState,
-	playerId: string,
+	playerId: UserId,
 	give: Partial<ResourceHand>,
 	receive: Partial<ResourceHand>,
 ): ValidateBankResult {
@@ -131,9 +134,9 @@ export function validateBankTrade(
 
 /** Players who may respond to an offer (everyone except initiator). */
 export function tradeOfferRespondents(
-	state: { readonly playerStates: ReadonlyArray<{ readonly userId: string }> },
-	offerFromId: string,
-): string[] {
+	state: { readonly playerStates: ReadonlyArray<{ readonly userId: UserId }> },
+	offerFromId: UserId,
+): UserId[] {
 	return state.playerStates.map(p => p.userId).filter(id => id !== offerFromId)
 }
 
@@ -150,7 +153,7 @@ export function allRespondentsDeclined(
 export function isEligibleTradeResponder(
 	_state: GameState,
 	offer: TradeOfferResponderFields,
-	playerId: string,
+	playerId: UserId,
 ): boolean {
 	if (playerId === offer.fromId) return false
 	if (offer.declinedBy.includes(playerId)) return false
@@ -160,17 +163,17 @@ export function isEligibleTradeResponder(
 }
 
 /** Player who may finalize a trade after someone accepts. */
-export function tradeOfferConfirmer(offer: TradeOfferConfirmerFields): string {
+export function tradeOfferConfirmer(offer: TradeOfferConfirmerFields): UserId {
 	return offer.toId ?? offer.fromId
 }
 
 /** True when confirm trade. */
-export function canConfirmTrade(offer: TradeOfferConfirmerFields, playerId: string): boolean {
+export function canConfirmTrade(offer: TradeOfferConfirmerFields, playerId: UserId): boolean {
 	return tradeOfferConfirmer(offer) === playerId
 }
 
 /** Offer creator or confirmer may cancel (withdraw) an offer. */
-export function canCancelTrade(offer: TradeOfferConfirmerFields, playerId: string): boolean {
+export function canCancelTrade(offer: TradeOfferConfirmerFields, playerId: UserId): boolean {
 	return offer.fromId === playerId || canConfirmTrade(offer, playerId)
 }
 
@@ -208,12 +211,12 @@ export function removeFullyDeclinedOffers(state: GameState): GameState {
 }
 
 /** True when `playerId` has an active trade offer they created (awaiting responses or confirm). */
-export function hasOutgoingTradeOffer(state: GameState, playerId: string): boolean {
+export function hasOutgoingTradeOffer(state: GameState, playerId: UserId): boolean {
 	return state.activeTradeOffers.some(o => o.fromId === playerId)
 }
 
 /** Remove offers for player. */
-export function removeOffersForPlayer(state: GameState, playerId: string): GameState {
+export function removeOffersForPlayer(state: GameState, playerId: UserId): GameState {
 	const removedIds = new Set(
 		state.activeTradeOffers.filter(o => o.fromId === playerId).map(o => o.id),
 	)

@@ -1,4 +1,5 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { Effect } from "effect"
 import { InvalidActionError } from "@/shared/errors/game"
 import { NotHostError } from "@/shared/errors/lobby"
@@ -11,7 +12,7 @@ import { clearTurnTimers } from "@/shared/game/turn-timer"
 import { DEV_CARD_DECK } from "@/shared/game/types"
 
 /** Transitions a playing match into finished phase with rematch-ready bots. */
-export function enterFinishedState(state: GameState, winnerId: string): GameState {
+export function enterFinishedState(state: GameState, winnerId: UserId): GameState {
 	return {
 		...clearTurnTimers({ ...state, phase: "finished", winnerId }),
 		players: state.players.map(player => ({
@@ -31,7 +32,7 @@ export function returnToLobbyState(state: GameState): GameState {
 }
 
 /** Host-only return from finished phase back to the lobby. */
-export function handleReturnToLobby(state: GameState, playerId: string) {
+export function handleReturnToLobby(state: GameState, playerId: UserId) {
 	return Effect.gen(function* () {
 		if (playerId !== state.hostId) {
 			return yield* new NotHostError({ message: "Only host can return to lobby" })

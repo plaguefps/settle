@@ -1,5 +1,6 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { Effect } from "effect"
 import { InvalidActionError } from "@/shared/errors/game"
 import {
@@ -46,7 +47,7 @@ import {
 import { applyTurnTimerAfterAction } from "@/shared/game/turn-timer"
 
 /** Applies an action to the game state, returning the updated state. */
-export function applyAction(state: GameState, action: GameAction, playerId: string) {
+export function applyAction(state: GameState, action: GameAction, playerId: UserId) {
 	const stateBefore = state
 	return Effect.gen(function* () {
 		const result = yield* applyActionInner(state, action, playerId)
@@ -56,7 +57,7 @@ export function applyAction(state: GameState, action: GameAction, playerId: stri
 	})
 }
 
-function applyActionInner(state: GameState, action: GameAction, playerId: string) {
+function applyActionInner(state: GameState, action: GameAction, playerId: UserId) {
 	return Effect.gen(function* () {
 		switch (action.type) {
 			case "toggle_ready":

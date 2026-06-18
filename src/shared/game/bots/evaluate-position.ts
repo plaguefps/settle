@@ -1,10 +1,12 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { buildBotView, type BotView } from "@/shared/game/bots/bot-view"
 import { productionForHex } from "@/shared/game/building/validators"
 import { intersectionsForHex } from "@/shared/game/building/validators"
 import { getPlayerPortAccess } from "@/shared/game/trading/trade"
 import { diceRollWeight } from "@/shared/game/turn-timer"
 import { BUILD_COSTS, RESOURCES, type Resource, type ResourceHand } from "@/shared/game/types"
+import { userIdToPlayerId } from "@/shared/types/ids"
 
 const VP_WEIGHT = 100
 const PRODUCTION_WEIGHT = 8
@@ -93,8 +95,9 @@ export function evaluatePosition(view: BotView, state: GameState): number {
 	score += ports.special2.size * PORT_WEIGHT
 	if (ports.generic3) score += PORT_WEIGHT
 
+	const selfBoardId = userIdToPlayerId(view.selfId)
 	for (const b of state.buildings) {
-		if (b.playerId !== view.selfId) continue
+		if (b.playerId !== selfBoardId) continue
 		score += productionScoreAtIntersection(state, b.intersectionId) * PRODUCTION_WEIGHT
 	}
 
@@ -117,7 +120,7 @@ export function evaluatePosition(view: BotView, state: GameState): number {
 export function scoreAfterSimulatedAction(
 	_viewBefore: BotView,
 	stateAfter: GameState,
-	botId: string,
+	botId: UserId,
 ): number {
 	const viewAfter = buildBotView(stateAfter, botId)
 	if (!viewAfter) return -Infinity

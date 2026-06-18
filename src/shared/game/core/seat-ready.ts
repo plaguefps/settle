@@ -1,7 +1,8 @@
+import type { UserId } from "@/shared/types/ids"
 import { isBotPlayer } from "@/shared/game/bots/bot-player"
 
 type SeatReadyPlayer = {
-	userId: string
+	userId: UserId
 	ready: boolean
 	isBot?: boolean
 }

@@ -1,6 +1,7 @@
 import type { InvalidSettingsError } from "@/shared/errors/lobby"
 import type { RoomSettings } from "@/shared/game/protocol/state/settings"
 import type { ResourceHand } from "@/shared/game/types"
+import type { RoomId, UserId } from "@/shared/types/ids"
 import { Effect } from "effect"
 import { projectViewerActionLog, redactPublicActionLog } from "@/shared/game/core/game-log"
 import { clearedMatchFields } from "@/shared/game/core/match-baseline"
@@ -13,6 +14,7 @@ import {
 } from "@/shared/game/protocol/state/game"
 import { EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "@/shared/game/topology/hexes"
 import { emptyHand, initialProductionStock } from "@/shared/game/types"
+import { asRoomId, asUserId, userIdToPlayerId } from "@/shared/types/ids"
 
 /** Which turn timer is currently driving auto-actions. */
 export type TurnTimerKind = "roll" | "action" | "discard"
@@ -22,9 +24,9 @@ export const PLAYER_COLORS = ["#e74c3c", "#3498db", "#2ecc71", "#f39c12"]
 
 /** Creates a new lobby-phase room with the host as the only player. */
 export function createInitialGameState(
-	roomId: string,
+	roomId: RoomId,
 	name: string,
-	hostId: string,
+	hostId: UserId,
 	hostName: string,
 	settings: Partial<RoomSettings> | RoomSettings = {},
 ): Effect.Effect<GameState, InvalidSettingsError> {
@@ -61,7 +63,9 @@ export function createInitialGameStateForTest(
 	hostName: string,
 	settings: Partial<RoomSettings> | RoomSettings = {},
 ): GameState {
-	return Effect.runSync(createInitialGameState(roomId, name, hostId, hostName, settings))
+	return Effect.runSync(
+		createInitialGameState(asRoomId(roomId), name, asUserId(hostId), hostName, settings),
+	)
 }
 
 /** Builds {@link PlayerState} rows from lobby `players` when a match starts. */
@@ -85,7 +89,7 @@ export function getCurrentPlayer(state: GameState): PlayerState | undefined {
 }
 
 /** Looks up a seat by user id. */
-export function getPlayerState(state: GameState, userId: string): PlayerState | undefined {
+export function getPlayerState(state: GameState, userId: UserId): PlayerState | undefined {
 	return state.playerStates.find(p => p.userId === userId)
 }
 
@@ -149,7 +153,7 @@ export function toPublicState(state: GameState): GamePublicState {
 }
 
 /** Hand, dev cards, supply, and viewer-specific overlays visible only to `userId`. */
-export function toPlayerPrivateState(state: GameState, userId: string) {
+export function toPlayerPrivateState(state: GameState, userId: UserId) {
 	const p = getPlayerState(state, userId)
 	if (!p) return null
 	return {
@@ -166,10 +170,11 @@ export function toPlayerPrivateState(state: GameState, userId: string) {
 }
 
 /** Victory points visible to other players (excludes hidden VP dev cards). */
-function computePublicVP(state: GameState, userId: string): number {
+function computePublicVP(state: GameState, userId: UserId): number {
+	const boardPlayerId = userIdToPlayerId(userId)
 	let vp = 0
 	for (const b of state.buildings) {
-		if (b.playerId !== userId) continue
+		if (b.playerId !== boardPlayerId) continue
 		vp += b.kind === "settlement" ? 1 : 2
 	}
 	if (state.longestRoadPlayerId === userId) vp += 2
@@ -181,14 +186,16 @@ function getEdgeEnds(_state: GameState, edgeId: number): [number, number] {
 	return EDGE_INTERSECTIONS[edgeId] as [number, number]
 }
 
-function getNodeEdges(state: GameState, node: number, userId: string): number[] {
+function getNodeEdges(state: GameState, node: number, userId: UserId): number[] {
+	const boardPlayerId = userIdToPlayerId(userId)
 	const edgeIds = INTERSECTION_EDGES[node] ?? []
-	return edgeIds.filter(e => state.roads.some(r => r.edgeId === e && r.playerId === userId))
+	return edgeIds.filter(e => state.roads.some(r => r.edgeId === e && r.playerId === boardPlayerId))
 }
 
 /** Longest continuous road network length for `userId` (for longest-road bonus). */
-export function computeRoadLength(state: GameState, userId: string): number {
-	const playerRoads = state.roads.filter(r => r.playerId === userId).map(r => r.edgeId)
+export function computeRoadLength(state: GameState, userId: UserId): number {
+	const boardPlayerId = userIdToPlayerId(userId)
+	const playerRoads = state.roads.filter(r => r.playerId === boardPlayerId).map(r => r.edgeId)
 	if (playerRoads.length === 0) return 0
 
 	let maxLen = 0
@@ -226,7 +233,7 @@ export function computeRoadLength(state: GameState, userId: string): number {
 }
 
 /** Public VP plus hidden victory-point development cards. */
-export function computeTotalVP(state: GameState, userId: string): number {
+export function computeTotalVP(state: GameState, userId: UserId): number {
 	const ps = getPlayerState(state, userId)
 	return computePublicVP(state, userId) + (ps?.victoryPointCards ?? 0)
 }

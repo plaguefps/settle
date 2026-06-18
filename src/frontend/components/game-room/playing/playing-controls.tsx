@@ -3,6 +3,7 @@ import type { PendingBuildConfirm } from "@/frontend/hooks/room-game-board-types
 import type { DevCardFlow } from "@/frontend/hooks/use-dev-card-flow"
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { useHotkeys } from "@tanstack/react-hotkeys"
 import { useMemo, useState } from "react"
 import { ActionHint } from "@/frontend/components/game-room/action-hint"
@@ -47,7 +48,7 @@ import { BUILD_COSTS, emptyHand, hasResources, type Piece } from "@/shared/game/
 type PlayingActionBarProps = {
 	publicState: GamePublicState
 	privateState: Pick<PlayerPrivateState, "productionStock" | "devCards">
-	userId: string
+	userId: UserId
 	buildMode: Piece | null
 	onBuildModeChange: (mode: Piece | null) => void
 	placementPolicy: BuildPlacementPolicy

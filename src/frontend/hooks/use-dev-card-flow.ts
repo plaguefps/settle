@@ -1,6 +1,7 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import type { DevCardType, Resource } from "@/shared/game/types"
+import type { DevCardId, UserId } from "@/shared/types/ids"
 import { useCallback, useState, type Dispatch, type SetStateAction } from "react"
 import {
 	canPlayKnightDevCardFromPublic,
@@ -10,10 +11,10 @@ import {
 /** Dev card flow. */
 export type DevCardFlow =
 	| { step: "idle" }
-	| { step: "confirm"; cardId: string; cardType: DevCardType }
-	| { step: "road_building"; cardId: string }
-	| { step: "monopoly"; cardId: string; resources: Resource[] }
-	| { step: "year_of_plenty"; cardId: string; resources: Resource[] }
+	| { step: "confirm"; cardId: DevCardId; cardType: DevCardType }
+	| { step: "road_building"; cardId: DevCardId }
+	| { step: "monopoly"; cardId: DevCardId; resources: Resource[] }
+	| { step: "year_of_plenty"; cardId: DevCardId; resources: Resource[] }
 
 /** True when dev card flow active. */
 export function isDevCardFlowActive(flow: DevCardFlow): boolean {
@@ -23,7 +24,7 @@ export function isDevCardFlowActive(flow: DevCardFlow): boolean {
 /** True when play dev card. */
 export function canPlayDevCard(
 	publicState: GamePublicState,
-	userId: string,
+	userId: UserId,
 	card: PlayerPrivateState["devCards"][number],
 	inFlow: boolean,
 ): boolean {
@@ -45,7 +46,7 @@ export function useDevCardFlow() {
 
 	const resetFlow = useCallback(() => setFlow({ step: "idle" }), [])
 
-	const startConfirm = useCallback((cardId: string, cardType: DevCardType) => {
+	const startConfirm = useCallback((cardId: DevCardId, cardType: DevCardType) => {
 		setFlow({ step: "confirm", cardId, cardType })
 	}, [])
 

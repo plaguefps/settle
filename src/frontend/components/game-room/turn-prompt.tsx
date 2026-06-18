@@ -1,4 +1,5 @@
 import type { Piece } from "@/shared/game/types"
+import type { UserId } from "@/shared/types/ids"
 
 /** Turn prompt props. */
 export type TurnPromptProps = {
@@ -12,7 +13,7 @@ export type TurnPromptProps = {
 	setupPendingRoad?: boolean
 	setupIsMyTurn?: boolean
 	winnerId?: string | null
-	userId: string
+	userId: UserId
 	currentPlayerName?: string
 }
 

@@ -1,7 +1,9 @@
 import type { GameState, PlayerState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { Effect, Exit } from "effect"
 import { InvalidActionError, NotYourTurnError, WrongPhaseError } from "@/shared/errors/game"
 import { getCurrentPlayer, getPlayerState } from "@/shared/game/core/state-types"
+import { userIdToPlayerId } from "@/shared/types/ids"
 
 /** Playing turn context. */
 export type PlayingTurnContext = { state: GameState; ps: PlayerState }
@@ -23,14 +25,14 @@ export function robberBlocksTurnActions(state: GameState): string | null {
 }
 
 /** Phase, turn ownership, and pending discards — no robber gate. */
-export function assertPlayingTurnBase(state: GameState, playerId: string, action: string) {
+export function assertPlayingTurnBase(state: GameState, playerId: UserId, action: string) {
 	return Effect.gen(function* () {
 		if (state.phase !== "playing") {
 			return yield* new WrongPhaseError({ expected: "playing", actual: state.phase })
 		}
 		const ps = getPlayerState(state, playerId)
 		if (!ps || getCurrentPlayer(state)?.userId !== playerId) {
-			return yield* new NotYourTurnError({ playerId })
+			return yield* new NotYourTurnError({ playerId: userIdToPlayerId(playerId) })
 		}
 		const blocked = discardBlocksTurnActions(state)
 		if (blocked) {
@@ -41,7 +43,7 @@ export function assertPlayingTurnBase(state: GameState, playerId: string, action
 }
 
 /** Asserts playing turn including robber gate. */
-export function assertPlayingTurn(state: GameState, playerId: string, action: string) {
+export function assertPlayingTurn(state: GameState, playerId: UserId, action: string) {
 	return Effect.gen(function* () {
 		const ctx = yield* assertPlayingTurnBase(state, playerId, action)
 		const blocked = robberBlocksTurnActions(state)
@@ -54,7 +56,7 @@ export function assertPlayingTurn(state: GameState, playerId: string, action: st
 
 function assertPostRollChecks(
 	state: GameState,
-	playerId: string,
+	playerId: UserId,
 	action: string,
 	roadBuildingReason: string,
 ) {
@@ -78,7 +80,7 @@ function assertPostRollChecks(
 
 function assertPostRollGate(
 	state: GameState,
-	playerId: string,
+	playerId: UserId,
 	action: string,
 	roadBuildingReason: string,
 ) {
@@ -90,24 +92,24 @@ function assertPostRollGate(
 }
 
 /** Asserts post-roll playing turn. */
-export function assertPostRollPlayingTurn(state: GameState, playerId: string, action: string) {
+export function assertPostRollPlayingTurn(state: GameState, playerId: UserId, action: string) {
 	return assertPostRollGate(state, playerId, action, "Must finish Road Building")
 }
 
 /** Asserts the active player may end the turn. */
-export function assertCanCompleteTurn(state: GameState, playerId: string, action = "end_turn") {
+export function assertCanCompleteTurn(state: GameState, playerId: UserId, action = "end_turn") {
 	return assertPostRollGate(state, playerId, action, "Must build Road Building roads").pipe(
 		Effect.asVoid,
 	)
 }
 
 /** True when complete turn. */
-export function canCompleteTurn(state: GameState, playerId: string): boolean {
+export function canCompleteTurn(state: GameState, playerId: UserId): boolean {
 	return assertCanCompleteTurn(state, playerId).pipe(Effect.runSyncExit, Exit.isSuccess)
 }
 
 /** Asserts the active player may roll dice this turn. */
-export function assertCanRollDice(state: GameState, playerId: string) {
+export function assertCanRollDice(state: GameState, playerId: UserId) {
 	return Effect.gen(function* () {
 		const ctx = yield* assertPlayingTurn(state, playerId, "roll_dice")
 		if (state.hasRolled) {
@@ -122,14 +124,14 @@ export function assertCanRollDice(state: GameState, playerId: string) {
 }
 
 /** True when the active player may roll dice this turn. */
-export function canRollDice(state: GameState, playerId: string): boolean {
+export function canRollDice(state: GameState, playerId: UserId): boolean {
 	return assertCanRollDice(state, playerId).pipe(Effect.runSyncExit, Exit.isSuccess)
 }
 
 /** Runs `fn` after playing-turn guards pass. */
 export function withPlayingTurn<E, R>(
 	state: GameState,
-	playerId: string,
+	playerId: UserId,
 	action: string,
 	fn: (ctx: PlayingTurnContext) => Effect.Effect<GameState, E, R>,
 ) {
@@ -139,7 +141,7 @@ export function withPlayingTurn<E, R>(
 /** Runs `fn` after post-roll playing-turn guards pass. */
 export function withPostRollPlayingTurn<E, R>(
 	state: GameState,
-	playerId: string,
+	playerId: UserId,
 	action: string,
 	fn: (ctx: PlayingTurnContext) => Effect.Effect<GameState, E, R>,
 ) {

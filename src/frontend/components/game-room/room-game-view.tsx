@@ -1,5 +1,6 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { AudioProvider } from "@/frontend/audio/audio-provider"
 import { RoomPlayingView } from "@/frontend/components/game-room/room-playing-view"
 import { RoomSetupView } from "@/frontend/components/game-room/room-setup-view"
@@ -7,7 +8,7 @@ import { RoomViewerStateProvider } from "@/frontend/components/game-room/room-vi
 import { AnchorRegistryProvider } from "@/frontend/game-animation/anchor-registry"
 
 type RoomGameViewProps = {
-	userId: string
+	userId: UserId
 	publicState: GamePublicState | null
 	privateState: PlayerPrivateState | null
 	sendAction: (action: GameAction) => void

@@ -1,3 +1,4 @@
+import type { UserId } from "@/shared/types/ids"
 import {
 	createContext,
 	useCallback,
@@ -17,9 +18,9 @@ type AnchorRegistryContextValue = {
 	registerAnchor: (id: AnchorId, getter: AnchorGetter) => void
 	unregisterAnchor: (id: AnchorId) => void
 	getAnchor: (id: AnchorId) => HTMLElement | null
-	playerAnchorId: (userId: string) => AnchorId
-	playerResourceCountAnchorId: (userId: string) => AnchorId
-	resourceSlotAnchorId: (userId: string, resource: string) => AnchorId
+	playerAnchorId: (userId: UserId) => AnchorId
+	playerResourceCountAnchorId: (userId: UserId) => AnchorId
+	resourceSlotAnchorId: (userId: UserId, resource: string) => AnchorId
 	bankAnchorId: () => AnchorId
 }
 

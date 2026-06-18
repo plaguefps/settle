@@ -6,9 +6,10 @@ import { canAddBot, createBotPlayer, isBotPlayer } from "@/shared/game/bots/bot-
 import { assertCanBeginMatch, seatsCanBeginMatch } from "@/shared/game/core/can-begin-match"
 import { beginMatch } from "@/shared/game/core/match-lifecycle"
 import { parseRoomSettings } from "@/shared/game/core/room-settings"
+import { asUserId, type UserId } from "@/shared/types/ids"
 
 /** Applies the `toggle ready` action to game state. */
-export function handleToggleReady(state: GameState, playerId: string) {
+export function handleToggleReady(state: GameState, playerId: UserId) {
 	return Effect.gen(function* () {
 		if (state.phase !== "lobby" && state.phase !== "finished") {
 			return yield* new InvalidActionError({
@@ -30,7 +31,7 @@ export function handleToggleReady(state: GameState, playerId: string) {
 }
 
 /** Applies the `set visibility` action to game state. */
-export function handleSetVisibility(state: GameState, playerId: string, isPublic: boolean) {
+export function handleSetVisibility(state: GameState, playerId: UserId, isPublic: boolean) {
 	return Effect.gen(function* () {
 		if (playerId !== state.hostId) {
 			return yield* new NotHostError({ message: "Only host can change visibility" })
@@ -42,7 +43,7 @@ export function handleSetVisibility(state: GameState, playerId: string, isPublic
 /** Applies the `update settings` action to game state. */
 export function handleUpdateSettings(
 	state: GameState,
-	playerId: string,
+	playerId: UserId,
 	settings: Partial<GameState["settings"]>,
 ) {
 	return Effect.gen(function* () {
@@ -55,7 +56,7 @@ export function handleUpdateSettings(
 }
 
 /** True when the user was kicked in lobby and must not rejoin via join RPC. */
-export function isLobbyBanned(state: GameState, userId: string): boolean {
+export function isLobbyBanned(state: GameState, userId: UserId): boolean {
 	return state.bannedUserIds.includes(userId)
 }
 
@@ -63,7 +64,7 @@ export function isLobbyBanned(state: GameState, userId: string): boolean {
  * Removes a player who left the lobby before the game started.
  * Returns `null` when the user is not seated or the room is no longer in lobby phase.
  */
-export function handleLobbyLeave(state: GameState, userId: string): GameState | null {
+export function handleLobbyLeave(state: GameState, userId: UserId): GameState | null {
 	if (state.phase !== "lobby") return null
 	if (!state.players.some(p => p.userId === userId)) return null
 
@@ -82,14 +83,14 @@ export function handleLobbyLeave(state: GameState, userId: string): GameState | 
 	}
 }
 
-function withLobbyBan(state: GameState, userId: string): string[] {
+function withLobbyBan(state: GameState, userId: UserId): UserId[] {
 	return state.bannedUserIds.includes(userId)
 		? state.bannedUserIds
-		: [...state.bannedUserIds, userId]
+		: [...state.bannedUserIds, asUserId(userId)]
 }
 
 /** Applies the `kick` action to game state. */
-export function handleKick(state: GameState, playerId: string, targetId: string) {
+export function handleKick(state: GameState, playerId: UserId, targetId: UserId) {
 	return Effect.gen(function* () {
 		if (playerId !== state.hostId) {
 			return yield* new NotHostError({ message: "Only host can kick" })
@@ -111,7 +112,7 @@ export function handleKick(state: GameState, playerId: string, targetId: string)
 }
 
 /** Applies the `add bot` action to game state. */
-export function handleAddBot(state: GameState, playerId: string) {
+export function handleAddBot(state: GameState, playerId: UserId) {
 	return Effect.gen(function* () {
 		if (playerId !== state.hostId) {
 			return yield* new NotHostError({ message: "Only host can add bots" })
@@ -138,7 +139,7 @@ export function handleAddBot(state: GameState, playerId: string) {
 }
 
 /** Applies the `remove bot` action to game state. */
-export function handleRemoveBot(state: GameState, playerId: string, targetId: string) {
+export function handleRemoveBot(state: GameState, playerId: UserId, targetId: UserId) {
 	return Effect.gen(function* () {
 		if (playerId !== state.hostId) {
 			return yield* new NotHostError({ message: "Only host can remove bots" })
@@ -167,7 +168,7 @@ export function handleRemoveBot(state: GameState, playerId: string, targetId: st
 }
 
 /** Applies the `start game` action to game state. */
-export function handleStartGame(state: GameState, playerId: string) {
+export function handleStartGame(state: GameState, playerId: UserId) {
 	return Effect.gen(function* () {
 		if (playerId !== state.hostId) {
 			return yield* new NotHostError({ message: "Only host can start" })

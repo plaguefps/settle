@@ -38,6 +38,7 @@ import {
 	PLAYER_PRODUCTION_LIMITS,
 } from "@/shared/game/types"
 import { runResult } from "../../../helpers/effect"
+import { asDevCardId, asPlayerId, asUserId } from "../../../helpers/test-ids"
 
 describe("applyAction lobby kick", () => {
 	const base = createInitialGameStateForTest(
@@ -51,23 +52,29 @@ describe("applyAction lobby kick", () => {
 		...base,
 		players: [
 			...base.players,
-			{ userId: "p2", displayName: "Player 2", isHost: false, ready: false, color: "#3498db" },
+			{
+				userId: asUserId("p2"),
+				displayName: "Player 2",
+				isHost: false,
+				ready: false,
+				color: "#3498db",
+			},
 		],
 	}
 
 	it("removes the player and records a lobby ban", () => {
 		const result = runResult(
-			applyAction(withGuest, { type: "kick_player", playerId: "p2" }, "host"),
+			applyAction(withGuest, { type: "kick_player", playerId: asUserId("p2") }, asUserId("host")),
 		)
 		expect(result.ok).toBe(true)
 		if (!result.ok) throw new Error("expected ok")
-		expect(result.value.players.map(p => p.userId)).toEqual(["host"])
-		expect(result.value.bannedUserIds).toContain("p2")
+		expect(result.value.players.map(p => p.userId)).toEqual([asUserId("host")])
+		expect(result.value.bannedUserIds).toContain(asUserId("p2"))
 	})
 
 	it("rejects kick from non-host", () => {
 		const result = runResult(
-			applyAction(withGuest, { type: "kick_player", playerId: "host" }, "p2"),
+			applyAction(withGuest, { type: "kick_player", playerId: asUserId("host") }, asUserId("p2")),
 		)
 		expect(!result.ok).toBe(true)
 		if (result.ok) throw new Error("expected error")
@@ -89,7 +96,7 @@ describe("applyAction lobby", () => {
 			...base,
 			players: base.players.map(p => ({ ...p, ready: true })),
 		}
-		const result = runResult(applyAction(ready, { type: "start_game" }, "host"))
+		const result = runResult(applyAction(ready, { type: "start_game" }, asUserId("host")))
 		expect(!result.ok).toBe(true)
 		if (result.ok) throw new Error("expected error")
 		expect(result.error._tag).toBe("MinPlayersError")
@@ -100,10 +107,16 @@ describe("applyAction lobby", () => {
 			...base,
 			players: [
 				...base.players.map(p => ({ ...p, ready: true })),
-				{ userId: "p2", displayName: "Player 2", isHost: false, ready: true, color: "#3498db" },
+				{
+					userId: asUserId("p2"),
+					displayName: "Player 2",
+					isHost: false,
+					ready: true,
+					color: "#3498db",
+				},
 			],
 		}
-		const result = runResult(applyAction(twoPlayers, { type: "start_game" }, "host"))
+		const result = runResult(applyAction(twoPlayers, { type: "start_game" }, asUserId("host")))
 		expect(result.ok).toBe(true)
 		if (!result.ok) throw new Error("expected ok")
 		expect(result.value.phase).toBe("setup")
@@ -118,10 +131,10 @@ function twoPlayerGame(): GameState {
 		...base,
 		players: [
 			...base.players.map(p => ({ ...p, ready: true })),
-			{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },
+			{ userId: asUserId("p2"), displayName: "P2", isHost: false, ready: true, color: "#3498db" },
 		],
 	}
-	const started = runResult(applyAction(withP2, { type: "start_game" }, "p1"))
+	const started = runResult(applyAction(withP2, { type: "start_game" }, asUserId("p1")))
 	if (!started.ok) throw started.error
 	return started.value
 }
@@ -132,16 +145,16 @@ function threePlayerGame(): GameState {
 		...base,
 		players: [
 			...base.players.map(p => ({ ...p, ready: true })),
-			{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },
-			{ userId: "p3", displayName: "P3", isHost: false, ready: true, color: "#2ecc71" },
+			{ userId: asUserId("p2"), displayName: "P2", isHost: false, ready: true, color: "#3498db" },
+			{ userId: asUserId("p3"), displayName: "P3", isHost: false, ready: true, color: "#2ecc71" },
 		],
 	}
-	const started = runResult(applyAction(withPlayers, { type: "start_game" }, "p1"))
+	const started = runResult(applyAction(withPlayers, { type: "start_game" }, asUserId("p1")))
 	if (!started.ok) throw started.error
 	return started.value
 }
 
-function currentPlayerId(state: GameState): string {
+function currentPlayerId(state: GameState): ReturnType<typeof asUserId> {
 	const idx = setupOrder(state)[state.setupStep]
 	return state.playerStates[idx!]!.userId
 }
@@ -222,7 +235,7 @@ describe("setup placement", () => {
 		if (!result.ok) return
 		expect(result.value.buildings).toContainEqual({
 			intersectionId,
-			playerId: currentPlayerId(state),
+			playerId: asPlayerId(currentPlayerId(state)),
 			kind: "settlement",
 		})
 	})
@@ -242,7 +255,7 @@ describe("setup placement", () => {
 			const road = tryPlaceRoad(state, edgeId)
 			expect(road.ok).toBe(true)
 			if (!road.ok) continue
-			expect(road.value.roads).toEqual([{ edgeId, playerId: currentPlayerId(state) }])
+			expect(road.value.roads).toEqual([{ edgeId, playerId: asPlayerId(currentPlayerId(state)) }])
 		}
 	})
 
@@ -261,7 +274,7 @@ describe("setup placement", () => {
 			const road = tryPlaceRoad(state, edgeId)
 			expect(road.ok).toBe(true)
 			if (!road.ok) continue
-			expect(road.value.roads).toEqual([{ edgeId, playerId: currentPlayerId(state) }])
+			expect(road.value.roads).toEqual([{ edgeId, playerId: asPlayerId(currentPlayerId(state)) }])
 		}
 	})
 
@@ -372,7 +385,7 @@ describe("setup placement", () => {
 
 		placeRound2SettlementWithResources(otherPlayer)
 		for (const player of state.players) {
-			const buildings = state.buildings.filter(b => b.playerId === player.userId)
+			const buildings = state.buildings.filter(b => b.playerId === asPlayerId(player.userId))
 			const round2Settlement = buildings[buildings.length - 1]!
 			expect(handTotal(player.userId)).toBe(expectedResourcesAt(round2Settlement.intersectionId))
 		}
@@ -391,13 +404,25 @@ describe("dice production", () => {
 			setupStep: 0,
 			setupPendingIntersection: null,
 			board: board.value,
-			buildings: [{ intersectionId: 10, playerId: "p1", kind: "settlement" }],
+			buildings: [{ intersectionId: 10, playerId: asPlayerId("p1"), kind: "settlement" }],
 			roads: [],
 			playerStates: initPlayerStates({
 				...twoPlayerGame(),
 				players: [
-					{ userId: "p1", displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
-					{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },
+					{
+						userId: asUserId("p1"),
+						displayName: "P1",
+						isHost: true,
+						ready: true,
+						color: "#e74c3c",
+					},
+					{
+						userId: asUserId("p2"),
+						displayName: "P2",
+						isHost: false,
+						ready: true,
+						color: "#3498db",
+					},
 				],
 			}),
 			currentPlayerIndex: 0,
@@ -418,7 +443,11 @@ describe("dice production", () => {
 		let rolled: GameState | null = null
 		for (let i = 0; i < 500; i++) {
 			const res = runResult(
-				applyAction({ ...state, hasRolled: false, lastDice: null }, { type: "roll_dice" }, "p1"),
+				applyAction(
+					{ ...state, hasRolled: false, lastDice: null },
+					{ type: "roll_dice" },
+					asUserId("p1"),
+				),
 			)
 			if (!res.ok) continue
 			const total = res.value.lastDice![0] + res.value.lastDice![1]
@@ -469,15 +498,27 @@ describe("dice production", () => {
 			setupPendingIntersection: null,
 			board: board.value,
 			buildings: [
-				{ intersectionId: intersections[0]!, playerId: "p1", kind: "city" },
-				{ intersectionId: intersections[1]!, playerId: "p2", kind: "city" },
+				{ intersectionId: intersections[0]!, playerId: asPlayerId("p1"), kind: "city" },
+				{ intersectionId: intersections[1]!, playerId: asPlayerId("p2"), kind: "city" },
 			],
 			roads: [],
 			playerStates: initPlayerStates({
 				...twoPlayerGame(),
 				players: [
-					{ userId: "p1", displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
-					{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },
+					{
+						userId: asUserId("p1"),
+						displayName: "P1",
+						isHost: true,
+						ready: true,
+						color: "#e74c3c",
+					},
+					{
+						userId: asUserId("p2"),
+						displayName: "P2",
+						isHost: false,
+						ready: true,
+						color: "#3498db",
+					},
 				],
 			}),
 			currentPlayerIndex: 0,
@@ -487,8 +528,8 @@ describe("dice production", () => {
 
 		const { state: produced, grants, hadShortfall } = applyDiceProduction(state, targetTotal!)
 		expect(hadShortfall).toBe(true)
-		expect(grants.get("p1")?.[resource]).toBe(2)
-		expect(grants.get("p2")?.[resource] ?? 0).toBe(1)
+		expect(grants.get(asUserId("p1"))?.[resource]).toBe(2)
+		expect(grants.get(asUserId("p2"))?.[resource] ?? 0).toBe(1)
 		expect(produced.bankStock[resource]).toBe(0)
 	})
 })
@@ -562,7 +603,7 @@ describe("production stock", () => {
 		let state = completeSetup(twoPlayerGame())
 		const current = getCurrentPlayer(state)!
 		const settlement = state.buildings.find(
-			b => b.playerId === current.userId && b.kind === "settlement",
+			b => b.playerId === asPlayerId(current.userId) && b.kind === "settlement",
 		)!
 		state = {
 			...state,
@@ -671,9 +712,11 @@ describe("building", () => {
 		)
 		expect(result.ok).toBe(true)
 		if (!result.ok) return
-		expect(result.value.roads.some(r => r.edgeId === edgeId && r.playerId === current.userId)).toBe(
-			true,
-		)
+		expect(
+			result.value.roads.some(
+				r => r.edgeId === edgeId && r.playerId === asPlayerId(current.userId),
+			),
+		).toBe(true)
 		const p1 = result.value.playerStates.find(p => p.userId === current.userId)!
 		expect(p1.hand.lumber).toBe(0)
 		expect(p1.hand.brick).toBe(0)
@@ -797,7 +840,7 @@ describe("robber on 7", () => {
 		if (publicStole?.kind !== "stole") throw new Error("expected public stole view")
 		expect(publicStole.resource).toBeUndefined()
 
-		const redacted = projectViewerActionLog(result.value.actionLog, "spectator")
+		const redacted = projectViewerActionLog(result.value.actionLog, asUserId("spectator"))
 		const hidden = redacted.find(e => e.kind === "stole")
 		expect(hidden?.kind).toBe("stole")
 		if (hidden?.kind !== "stole") throw new Error("expected redacted stole view")
@@ -811,7 +854,7 @@ describe("robber on 7", () => {
 			hasRolled: true,
 			lastDice: [3, 4],
 			pendingRobberMove: true,
-			pendingDiscard: ["p1"],
+			pendingDiscard: [asUserId("p1")],
 			playerStates: state.playerStates.map(p =>
 				p.userId === "p1"
 					? {
@@ -825,7 +868,7 @@ describe("robber on 7", () => {
 			applyAction(
 				state,
 				{ type: "discard", cards: { lumber: 1, brick: 0, wool: 0, grain: 0, ore: 0 } },
-				"p1",
+				asUserId("p1"),
 			),
 		)
 		expect(!bad.ok).toBe(true)
@@ -833,7 +876,7 @@ describe("robber on 7", () => {
 			applyAction(
 				state,
 				{ type: "discard", cards: { lumber: 3, brick: 2, wool: 0, grain: 0, ore: 0 } },
-				"p1",
+				asUserId("p1"),
 			),
 		)
 		expect(good.ok).toBe(true)
@@ -1233,7 +1276,12 @@ describe("trading", () => {
 		const confirmed = runResult(
 			applyAction(
 				state,
-				{ type: "confirm_trade", offerId, withPlayerId: other, take: { ...emptyHand(), brick: 1 } },
+				{
+					type: "confirm_trade",
+					offerId,
+					withPlayerId: other,
+					[asUserId("take")]: { ...emptyHand(), brick: 1 },
+				},
 				current,
 			),
 		)
@@ -1437,8 +1485,8 @@ describe("dev card play", () => {
 
 	function activateAndMoveKnight(
 		state: GameState,
-		cardId: string,
-		playerId: string,
+		cardId: ReturnType<typeof asDevCardId>,
+		playerId: ReturnType<typeof asUserId>,
 		hexId?: number,
 	) {
 		const activated = runResult(applyAction(state, { type: "activate_knight", cardId }, playerId))
@@ -1454,7 +1502,10 @@ describe("dev card play", () => {
 
 	function playingWithCard(
 		state: GameState,
-		card: { id: string; type: "knight" | "road_building" | "year_of_plenty" | "monopoly" },
+		card: {
+			id: ReturnType<typeof asDevCardId>
+			type: "knight" | "road_building" | "year_of_plenty" | "monopoly"
+		},
 	): GameState {
 		const current = getCurrentPlayer(state)!.userId
 		return {
@@ -1474,11 +1525,13 @@ describe("dev card play", () => {
 
 	it("plays knight before rolling using cardId", () => {
 		let state = playingWithCard(completeSetup(twoPlayerGame()), {
-			id: "k1",
+			id: asDevCardId("k1"),
 			type: "knight",
 		})
 		const current = getCurrentPlayer(state)!.userId
-		const result = runResult(applyAction(state, { type: "activate_knight", cardId: "k1" }, current))
+		const result = runResult(
+			applyAction(state, { type: "activate_knight", cardId: asDevCardId("k1") }, current),
+		)
 		expect(result.ok).toBe(true)
 		if (!result.ok) return
 		expect(result.value.hasRolled).toBe(false)
@@ -1495,12 +1548,12 @@ describe("dev card play", () => {
 
 	it("rejects roll_dice while robber must move after pre-roll knight", () => {
 		let state = playingWithCard(completeSetup(twoPlayerGame()), {
-			id: "k1",
+			id: asDevCardId("k1"),
 			type: "knight",
 		})
 		const current = getCurrentPlayer(state)!.userId
 		const afterKnight = runResult(
-			applyAction(state, { type: "activate_knight", cardId: "k1" }, current),
+			applyAction(state, { type: "activate_knight", cardId: asDevCardId("k1") }, current),
 		)
 		expect(afterKnight.ok).toBe(true)
 		if (!afterKnight.ok) return
@@ -1513,7 +1566,7 @@ describe("dev card play", () => {
 
 	it("awards largest army on knight activation before the robber is moved", () => {
 		let state = playingWithCard(completeSetup(twoPlayerGame()), {
-			id: "k1",
+			id: asDevCardId("k1"),
 			type: "knight",
 		})
 		const current = getCurrentPlayer(state)!.userId
@@ -1523,7 +1576,9 @@ describe("dev card play", () => {
 				p.userId === current ? { ...p, knightsPlayed: 2 } : p,
 			),
 		}
-		const result = runResult(applyAction(state, { type: "activate_knight", cardId: "k1" }, current))
+		const result = runResult(
+			applyAction(state, { type: "activate_knight", cardId: asDevCardId("k1") }, current),
+		)
 		expect(result.ok).toBe(true)
 		if (!result.ok) return
 		expect(result.value.largestArmyPlayerId).toBe(current)
@@ -1533,12 +1588,12 @@ describe("dev card play", () => {
 
 	it("rejects a second dev card in the same turn", () => {
 		let state = playingWithCard(completeSetup(twoPlayerGame()), {
-			id: "k1",
+			id: asDevCardId("k1"),
 			type: "knight",
 		})
 		const current = getCurrentPlayer(state)!.userId
 		const newHex = otherRobberHex(state)
-		const first = activateAndMoveKnight(state, "k1", current, newHex)
+		const first = activateAndMoveKnight(state, asDevCardId("k1"), current, newHex)
 		expect(first.ok).toBe(true)
 		if (!first.ok) return
 		state = {
@@ -1547,23 +1602,23 @@ describe("dev card play", () => {
 				p.userId === current
 					? {
 							...p,
-							devCards: [{ id: "k2", type: "knight", playable: true }],
+							devCards: [{ id: asDevCardId("k2"), type: "knight", playable: true }],
 						}
 					: p,
 			),
 		}
-		const second = activateAndMoveKnight(state, "k2", current, newHex === 0 ? 1 : 0)
+		const second = activateAndMoveKnight(state, asDevCardId("k2"), current, newHex === 0 ? 1 : 0)
 		expect(!second.ok).toBe(true)
 	})
 
 	it("rejects a dev card after rolling when knight was played before the roll", () => {
 		let state = playingWithCard(completeSetup(twoPlayerGame()), {
-			id: "k1",
+			id: asDevCardId("k1"),
 			type: "knight",
 		})
 		const current = getCurrentPlayer(state)!.userId
 		const newHex = otherRobberHex(state)
-		const afterKnight = activateAndMoveKnight(state, "k1", current, newHex)
+		const afterKnight = activateAndMoveKnight(state, asDevCardId("k1"), current, newHex)
 		expect(afterKnight.ok).toBe(true)
 		if (!afterKnight.ok) return
 		expect(afterKnight.value.devCardPlayedThisTurn).toBe(true)
@@ -1574,7 +1629,7 @@ describe("dev card play", () => {
 				p.userId === current
 					? {
 							...p,
-							devCards: [{ id: "m1", type: "monopoly", playable: true }],
+							devCards: [{ id: asDevCardId("m1"), type: "monopoly", playable: true }],
 						}
 					: p,
 			),
@@ -1587,7 +1642,7 @@ describe("dev card play", () => {
 		const monopoly = runResult(
 			applyAction(
 				rolled.value,
-				{ type: "play_monopoly", cardId: "m1", resource: "lumber" },
+				{ type: "play_monopoly", cardId: asDevCardId("m1"), resource: "lumber" },
 				current,
 			),
 		)
@@ -1596,25 +1651,29 @@ describe("dev card play", () => {
 
 	it("rejects monopoly while robber move is pending", () => {
 		let state = playingWithCard(completeSetup(twoPlayerGame()), {
-			id: "m1",
+			id: asDevCardId("m1"),
 			type: "monopoly",
 		})
 		state = { ...state, pendingRobberMove: true, hasRolled: true, lastDice: [3, 4] }
 		const current = getCurrentPlayer(state)!.userId
 		const result = runResult(
-			applyAction(state, { type: "play_monopoly", cardId: "m1", resource: "lumber" }, current),
+			applyAction(
+				state,
+				{ type: "play_monopoly", cardId: asDevCardId("m1"), resource: "lumber" },
+				current,
+			),
 		)
 		expect(!result.ok).toBe(true)
 	})
 
 	it("knight during pending robber move clears the flag", () => {
 		let state = playingWithCard(completeSetup(twoPlayerGame()), {
-			id: "k1",
+			id: asDevCardId("k1"),
 			type: "knight",
 		})
 		state = { ...state, pendingRobberMove: true, hasRolled: true, lastDice: [3, 4] }
 		const current = getCurrentPlayer(state)!.userId
-		const result = activateAndMoveKnight(state, "k1", current)
+		const result = activateAndMoveKnight(state, asDevCardId("k1"), current)
 		expect(result.ok).toBe(true)
 		if (!result.ok) return
 		expect(result.value.pendingRobberMove).toBe(false)
@@ -1622,17 +1681,21 @@ describe("dev card play", () => {
 
 	it("rejects non-knight dev cards before rolling", () => {
 		let state = playingWithCard(completeSetup(twoPlayerGame()), {
-			id: "m1",
+			id: asDevCardId("m1"),
 			type: "monopoly",
 		})
 		const current = getCurrentPlayer(state)!.userId
 		const monopoly = runResult(
-			applyAction(state, { type: "play_monopoly", cardId: "m1", resource: "lumber" }, current),
+			applyAction(
+				state,
+				{ type: "play_monopoly", cardId: asDevCardId("m1"), resource: "lumber" },
+				current,
+			),
 		)
 		expect(!monopoly.ok).toBe(true)
 
 		state = playingWithCard(completeSetup(twoPlayerGame()), {
-			id: "y1",
+			id: asDevCardId("y1"),
 			type: "year_of_plenty",
 		})
 		const yearOfPlenty = runResult(
@@ -1640,7 +1703,7 @@ describe("dev card play", () => {
 				state,
 				{
 					type: "play_year_of_plenty",
-					cardId: "y1",
+					cardId: asDevCardId("y1"),
 					resources: ["lumber", "grain"],
 				},
 				current,
@@ -1649,12 +1712,16 @@ describe("dev card play", () => {
 		expect(!yearOfPlenty.ok).toBe(true)
 
 		state = playingWithCard(completeSetup(twoPlayerGame()), {
-			id: "r1",
+			id: asDevCardId("r1"),
 			type: "road_building",
 		})
 		const edges = listBuildableRoadEdges(state, current)
 		const roadBuilding = runResult(
-			applyAction(state, { type: "play_road_building", cardId: "r1", edgeId: edges[0]! }, current),
+			applyAction(
+				state,
+				{ type: "play_road_building", cardId: asDevCardId("r1"), edgeId: edges[0]! },
+				current,
+			),
 		)
 		expect(!roadBuilding.ok).toBe(true)
 	})
@@ -1662,7 +1729,7 @@ describe("dev card play", () => {
 	it("year of plenty debits the bank and logs took", () => {
 		let state: GameState = {
 			...playingWithCard(completeSetup(twoPlayerGame()), {
-				id: "y1",
+				id: asDevCardId("y1"),
 				type: "year_of_plenty",
 			}),
 			hasRolled: true,
@@ -1675,7 +1742,7 @@ describe("dev card play", () => {
 				state,
 				{
 					type: "play_year_of_plenty",
-					cardId: "y1",
+					cardId: asDevCardId("y1"),
 					resources: ["lumber", "grain"],
 				},
 				current,
@@ -1697,7 +1764,7 @@ describe("dev card play", () => {
 	it("road building builds and logs each road separately", () => {
 		let state: GameState = {
 			...playingWithCard(completeSetup(twoPlayerGame()), {
-				id: "r1",
+				id: asDevCardId("r1"),
 				type: "road_building",
 			}),
 			hasRolled: true,
@@ -1708,7 +1775,11 @@ describe("dev card play", () => {
 		expect(edges.length).toBeGreaterThanOrEqual(2)
 
 		const first = runResult(
-			applyAction(state, { type: "play_road_building", cardId: "r1", edgeId: edges[0]! }, current),
+			applyAction(
+				state,
+				{ type: "play_road_building", cardId: asDevCardId("r1"), edgeId: edges[0]! },
+				current,
+			),
 		)
 		expect(first.ok).toBe(true)
 		if (!first.ok) return
@@ -1745,23 +1816,26 @@ describe("dev card play", () => {
 
 	it("rejects unknown cardId", () => {
 		const state = playingWithCard(completeSetup(twoPlayerGame()), {
-			id: "k1",
+			id: asDevCardId("k1"),
 			type: "knight",
 		})
 		const current = getCurrentPlayer(state)!.userId
 		const result = runResult(
-			applyAction(state, { type: "activate_knight", cardId: "missing" }, current),
+			applyAction(state, { type: "activate_knight", cardId: asDevCardId("missing") }, current),
 		)
 		expect(!result.ok).toBe(true)
 	})
 })
 
 describe("victory threshold", () => {
-	function playingNearVictory(totalVpBeforeBuy: number): { state: GameState; currentId: string } {
+	function playingNearVictory(totalVpBeforeBuy: number): {
+		state: GameState
+		currentId: ReturnType<typeof asUserId>
+	} {
 		let state = completeSetup(twoPlayerGame())
 		const current = getCurrentPlayer(state)!
 		const publicVp = state.buildings
-			.filter(b => b.playerId === current.userId)
+			.filter(b => b.playerId === asPlayerId(current.userId))
 			.reduce((sum, b) => sum + (b.kind === "settlement" ? 1 : 2), 0)
 		const hiddenVp = Math.max(0, totalVpBeforeBuy - publicVp)
 		state = {

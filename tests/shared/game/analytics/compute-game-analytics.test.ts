@@ -3,22 +3,29 @@ import type { GameLogEntry } from "@/shared/game/protocol/state/log"
 import { describe, expect, it } from "bun:test"
 import { computeGameAnalytics } from "@/shared/game/analytics/compute-game-analytics"
 import { toPublicState } from "@/shared/game/core/state-types"
+import { asPlayerId, asRoomId, asUserId } from "../../../helpers/test-ids"
 
 function finishedState(): GameState {
 	return {
 		phase: "finished",
-		roomId: "room-1",
+		roomId: asRoomId("room-1"),
 		name: "Test",
-		hostId: "p1",
+		hostId: asUserId("p1"),
 		isPublic: false,
 		settings: { victoryPoints: 10, turnTimerSeconds: 60 },
 		players: [
-			{ userId: "p1", displayName: "Alice", isHost: true, ready: false, color: "#e74c3c" },
-			{ userId: "p2", displayName: "Bob", isHost: false, ready: false, color: "#3498db" },
+			{
+				userId: asUserId("p1"),
+				displayName: "Alice",
+				isHost: true,
+				ready: false,
+				color: "#e74c3c",
+			},
+			{ userId: asUserId("p2"), displayName: "Bob", isHost: false, ready: false, color: "#3498db" },
 		],
 		playerStates: [
 			{
-				userId: "p1",
+				userId: asUserId("p1"),
 				displayName: "Alice",
 				color: "#e74c3c",
 				hand: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 },
@@ -29,7 +36,7 @@ function finishedState(): GameState {
 				productionStock: { roads: 12, settlements: 3, cities: 4 },
 			},
 			{
-				userId: "p2",
+				userId: asUserId("p2"),
 				displayName: "Bob",
 				color: "#3498db",
 				hand: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 },
@@ -42,12 +49,12 @@ function finishedState(): GameState {
 		],
 		board: null,
 		roads: [
-			{ edgeId: 0, playerId: "p1" },
-			{ edgeId: 1, playerId: "p1" },
+			{ edgeId: 0, playerId: asPlayerId("p1") },
+			{ edgeId: 1, playerId: asPlayerId("p1") },
 		],
 		buildings: [
-			{ intersectionId: 0, playerId: "p1", kind: "settlement" },
-			{ intersectionId: 1, playerId: "p2", kind: "city" },
+			{ intersectionId: 0, playerId: asPlayerId("p1"), kind: "settlement" },
+			{ intersectionId: 1, playerId: asPlayerId("p2"), kind: "city" },
 		],
 		currentPlayerIndex: 0,
 		setupRound: null,
@@ -60,7 +67,7 @@ function finishedState(): GameState {
 		devCardPlayedThisTurn: false,
 		longestRoadPlayerId: null,
 		largestArmyPlayerId: null,
-		winnerId: "p1",
+		winnerId: asUserId("p1"),
 		pendingDiscard: [],
 		pendingRobberMove: false,
 		roadBuildingPending: null,
@@ -69,30 +76,30 @@ function finishedState(): GameState {
 		devDeck: [],
 		seed: 1,
 		actionLog: [
-			{ kind: "rolled", userId: "p1", dice: [3, 4] },
-			{ kind: "rolled", userId: "p2", dice: [2, 2] },
+			{ kind: "rolled", userId: asUserId("p1"), dice: [3, 4] },
+			{ kind: "rolled", userId: asUserId("p2"), dice: [2, 2] },
 			{
 				kind: "got_resources",
-				userId: "p1",
+				userId: asUserId("p1"),
 				resources: { lumber: 2, brick: 1 },
 				source: "dice",
 			},
 			{
 				kind: "got_resources",
-				userId: "p1",
+				userId: asUserId("p1"),
 				resources: { wool: 2 },
 				source: "year_of_plenty",
 			},
 			{
 				kind: "bank_traded",
-				userId: "p2",
+				userId: asUserId("p2"),
 				gave: { ore: 4 },
 				took: { grain: 1 },
 			},
 			{
 				kind: "accepted_trade",
-				fromUserId: "p1",
-				toUserId: "p2",
+				fromUserId: asUserId("p1"),
+				toUserId: asUserId("p2"),
 				gave: { lumber: 1 },
 				took: { wool: 1 },
 				offerAny: false,
@@ -101,8 +108,8 @@ function finishedState(): GameState {
 			{
 				kind: "stole",
 				source: "monopoly",
-				thiefId: "p1",
-				victimId: "p2",
+				thiefId: asUserId("p1"),
+				victimId: asUserId("p2"),
 				resource: "grain",
 				amount: 3,
 			},
@@ -123,7 +130,7 @@ describe("computeGameAnalytics", () => {
 		const analytics = computeGameAnalytics({
 			publicState,
 			actionLog: state.actionLog,
-			viewerUserId: "p1",
+			viewerUserId: asUserId("p1"),
 		})
 
 		expect(analytics.overview).toEqual([
@@ -168,7 +175,7 @@ describe("computeGameAnalytics", () => {
 		const analytics = computeGameAnalytics({
 			publicState,
 			actionLog: state.actionLog,
-			viewerUserId: "p2",
+			viewerUserId: asUserId("p2"),
 			viewerTotalVictoryPoints: 2,
 		})
 

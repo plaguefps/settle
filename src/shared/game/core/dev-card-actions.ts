@@ -1,5 +1,6 @@
 import type { GameState, PlayerState } from "@/shared/game/protocol/state/game"
 import type { RpcDomainError } from "@/shared/rpc/errors"
+import type { UserId } from "@/shared/types/ids"
 import { Effect } from "effect"
 import { InsufficientResourcesError, InvalidActionError } from "@/shared/errors/game"
 import { appendActivatedDevCard, appendLog, toResourceRecord } from "@/shared/game/core/game-log"
@@ -19,6 +20,7 @@ import {
 	subtractResources,
 	type Resource,
 } from "@/shared/game/types"
+import { createDevCardId } from "@/shared/types/ids"
 
 /** Dev card play context. */
 export type DevCardPlayContext = {
@@ -39,7 +41,7 @@ function devCardActionName(expectedType: DevCardType): string {
 /** Fails if can play dev card is not satisfied. */
 export function assertCanPlayDevCard(
 	state: GameState,
-	playerId: string,
+	playerId: UserId,
 	cardId: string,
 	expectedType: DevCardType,
 ) {
@@ -93,7 +95,7 @@ export function assertCanPlayDevCard(
 /** With played dev card. */
 export function withPlayedDevCard<E extends RpcDomainError>(
 	state: GameState,
-	playerId: string,
+	playerId: UserId,
 	cardId: string,
 	expectedType: DevCardType,
 	play: DevCardPlayFn<E>,
@@ -117,7 +119,7 @@ export function withPlayedDevCard<E extends RpcDomainError>(
 }
 
 /** Applies the `buy dev card` action to game state. */
-export function handleBuyDevCard(state: GameState, playerId: string) {
+export function handleBuyDevCard(state: GameState, playerId: UserId) {
 	return withPostRollPlayingTurn(state, playerId, "buy_dev_card", ({ state, ps }) =>
 		Effect.gen(function* () {
 			if (!hasResources(ps.hand, BUILD_COSTS.devCard)) {
@@ -137,7 +139,7 @@ export function handleBuyDevCard(state: GameState, playerId: string) {
 
 			const [card, ...rest] = state.devDeck
 			const newCard = {
-				id: crypto.randomUUID(),
+				id: createDevCardId(),
 				type: card!,
 				playable: false,
 			}
@@ -166,7 +168,7 @@ export function handleBuyDevCard(state: GameState, playerId: string) {
 }
 
 /** Applies the `activate knight` action to game state. */
-export function handleActivateKnight(state: GameState, playerId: string, cardId: string) {
+export function handleActivateKnight(state: GameState, playerId: UserId, cardId: string) {
 	return withPlayedDevCard(state, playerId, cardId, "knight", ({ state: s }) =>
 		Effect.gen(function* () {
 			if (!s.board) {
@@ -193,7 +195,7 @@ export function handleActivateKnight(state: GameState, playerId: string, cardId:
 /** Applies the `play year of plenty` action to game state. */
 export function handlePlayYearOfPlenty(
 	state: GameState,
-	playerId: string,
+	playerId: UserId,
 	cardId: string,
 	resources: [Resource, Resource],
 ) {
@@ -243,7 +245,7 @@ export function handlePlayYearOfPlenty(
 /** Applies the `play monopoly` action to game state. */
 export function handlePlayMonopoly(
 	state: GameState,
-	playerId: string,
+	playerId: UserId,
 	cardId: string,
 	resource: Resource,
 ) {

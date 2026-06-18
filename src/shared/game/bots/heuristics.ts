@@ -1,4 +1,5 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { productionForHex } from "@/shared/game/building/validators"
 import { INTERSECTION_HEXES } from "@/shared/game/topology/hexes"
 import {
@@ -8,6 +9,7 @@ import {
 	type Resource,
 	type ResourceHand,
 } from "@/shared/game/types"
+import { userIdToPlayerId } from "@/shared/types/ids"
 
 const PORT_ON_NODE_BONUS = 22
 const GENERIC_PORT_BONUS = 14
@@ -61,9 +63,10 @@ export function resourceDiversityBonus(resources: Resource[]): number {
 }
 
 /** Bot produces resource. */
-export function botProducesResource(state: GameState, botId: string, resource: Resource): boolean {
+export function botProducesResource(state: GameState, botId: UserId, resource: Resource): boolean {
+	const boardPlayerId = userIdToPlayerId(botId)
 	for (const b of state.buildings) {
-		if (b.playerId !== botId) continue
+		if (b.playerId !== boardPlayerId) continue
 		if (resourcesAtIntersection(state, b.intersectionId).includes(resource)) {
 			return true
 		}
@@ -88,7 +91,7 @@ export function acquiringResourceUnlocksBuild(hand: ResourceHand, resource: Reso
  */
 export function botShouldSeekResource(
 	state: GameState,
-	botId: string,
+	botId: UserId,
 	resource: Resource,
 	hand: ResourceHand,
 ): boolean {

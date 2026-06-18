@@ -1,4 +1,5 @@
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { ArrowDown, ArrowUp, Users } from "lucide-react"
 import { BankResourcePicker } from "@/frontend/components/game-room/bank-resource-picker"
 import { ResourceClickRow } from "@/frontend/components/game-room/resource-click-row"
@@ -32,7 +33,7 @@ type TradeResourceAreaProps = {
 /** Computes bank trade validity. */
 export function computeBankTradeValidity(
 	publicState: GamePublicState,
-	userId: string,
+	userId: UserId,
 	hand: ResourceHand,
 	give: ResourceHand,
 	receive: ResourceHand,

@@ -1,4 +1,5 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { Effect } from "effect"
 import {
 	InsufficientResourcesError,
@@ -17,6 +18,7 @@ import {
 	type Resource,
 	type ResourceHand,
 } from "@/shared/game/types"
+import { userIdToPlayerId } from "@/shared/types/ids"
 
 function moveRobber(state: GameState, hexId: number): GameState {
 	if (!state.board) return state
@@ -28,8 +30,8 @@ function moveRobber(state: GameState, hexId: number): GameState {
 
 function stealFromPlayer(
 	state: GameState,
-	thiefId: string,
-	victimId?: string,
+	thiefId: UserId,
+	victimId?: UserId,
 ): { state: GameState; stolen?: Resource } {
 	if (!victimId || victimId === thiefId) return { state }
 	const victim = getPlayerState(state, victimId)
@@ -57,9 +59,9 @@ function stealFromPlayer(
 
 function finalizeRobberMove(
 	state: GameState,
-	thiefId: string,
+	thiefId: UserId,
 	hexId: number,
-	stealFrom?: string,
+	stealFrom?: UserId,
 ): GameState {
 	let next = moveRobber(state, hexId)
 	const { state: afterSteal, stolen } = stealFromPlayer(next, thiefId, stealFrom)
@@ -79,16 +81,16 @@ function finalizeRobberMove(
 /** Applies the `move robber` action to game state. */
 export function handleMoveRobber(
 	state: GameState,
-	playerId: string,
+	playerId: UserId,
 	hexId: number,
-	stealFrom?: string,
+	stealFrom?: UserId,
 ) {
 	return Effect.gen(function* () {
 		if (state.phase !== "playing") {
 			return yield* new WrongPhaseError({ expected: "playing", actual: state.phase })
 		}
 		if (getCurrentPlayer(state)?.userId !== playerId) {
-			return yield* new NotYourTurnError({ playerId })
+			return yield* new NotYourTurnError({ playerId: userIdToPlayerId(playerId) })
 		}
 		if (!(state.pendingRobberMove ?? false)) {
 			return yield* new InvalidActionError({
@@ -119,7 +121,7 @@ export function handleMoveRobber(
 }
 
 /** Applies the `discard` action to game state. */
-export function handleDiscard(state: GameState, playerId: string, cards: Partial<ResourceHand>) {
+export function handleDiscard(state: GameState, playerId: UserId, cards: Partial<ResourceHand>) {
 	return Effect.gen(function* () {
 		if (!state.pendingDiscard.includes(playerId)) {
 			return yield* new InvalidActionError({

@@ -1,4 +1,5 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { Effect } from "effect"
 import { buildBotView } from "@/shared/game/bots/bot-view"
 import {
@@ -14,7 +15,7 @@ export const MIN_PLAYING_ACTION_SCORE_GAIN = 3
 /** Score enumerated candidates with a single simulate pass per survivor. */
 function planPlayingTurnAction(
 	state: GameState,
-	botId: string,
+	botId: UserId,
 	options?: { minGainToAct?: number },
 ) {
 	const candidates = enumeratePlayingTurnActions(state, botId)
@@ -28,7 +29,7 @@ function planPlayingTurnAction(
 }
 
 /** Plan road building placement. */
-export function planRoadBuildingPlacement(state: GameState, botId: string) {
+export function planRoadBuildingPlacement(state: GameState, botId: UserId) {
 	const candidates = enumerateRoadBuildingPlacements(state, botId)
 	if (candidates.length === 0) return Effect.succeed(null)
 
@@ -39,7 +40,7 @@ export function planRoadBuildingPlacement(state: GameState, botId: string) {
 }
 
 /** Plan current bot playing action. */
-export function planCurrentBotPlayingAction(state: GameState, botId: string) {
+export function planCurrentBotPlayingAction(state: GameState, botId: UserId) {
 	const minGain = canAutoEndTurn(state) ? MIN_PLAYING_ACTION_SCORE_GAIN : 0
 	return planPlayingTurnAction(state, botId, { minGainToAct: minGain })
 }

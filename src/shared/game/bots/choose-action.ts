@@ -1,5 +1,6 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { Effect } from "effect"
 import { isBotPlayer, isBotUserId } from "@/shared/game/bots/bot-player"
 import { enumerateDiscardAction } from "@/shared/game/bots/enumerate-legal-actions"
@@ -19,7 +20,7 @@ import { isEligibleTradeResponder } from "@/shared/game/trading/trade"
 /** Bot decision. */
 export type BotDecision = {
 	action: GameAction
-	playerId: string
+	playerId: UserId
 }
 
 /** End turn for the current bot when legally allowed; used by the picker and GameRoomDO. */

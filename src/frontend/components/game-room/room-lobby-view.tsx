@@ -1,5 +1,6 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { LobbyPanel } from "@/frontend/components/game-room/lobby-panel"
 import { PlayerList } from "@/frontend/components/game-room/player-list"
 import { RoomSettingsPanel } from "@/frontend/components/game-room/room-settings-panel"
@@ -8,7 +9,7 @@ import { seatsCanBeginMatch } from "@/shared/game/core/can-begin-match"
 type RoomLobbyViewProps = {
 	publicState: GamePublicState | null
 	connected: boolean
-	userId: string
+	userId: UserId
 	sendAction: (action: GameAction) => void
 }
 

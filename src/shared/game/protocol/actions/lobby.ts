@@ -1,6 +1,6 @@
 import * as S from "effect/Schema"
-import { UserIdSchema } from "@/shared/errors/lobby"
 import { PartialRoomSettingsSchema } from "@/shared/game/protocol/state/settings"
+import { UserIdSchema } from "@/shared/types/ids"
 
 export const LobbyActionSchemas = [
 	S.Struct({ type: S.Literal("toggle_ready") }),

@@ -1,6 +1,7 @@
 import type { TurnTimerKind } from "@/shared/game/core/state-types"
 import type { GameAction } from "@/shared/game/protocol"
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { isBotUserId } from "@/shared/game/bots/bot-player"
 import { canBotAutoEndTurn } from "@/shared/game/bots/playing-blockers"
 import { getPlayersOnHex, listBuildableRoadEdges } from "@/shared/game/building/validators"
@@ -8,6 +9,7 @@ import { canCompleteTurn, canRollDice } from "@/shared/game/core/playing-turn"
 import { getCurrentPlayer, getPlayerState } from "@/shared/game/core/state-types"
 import { tradeOfferConfirmer } from "@/shared/game/trading/trade"
 import { emptyHand, RESOURCES, type Resource, type ResourceHand } from "@/shared/game/types"
+import { userIdToPlayerId } from "@/shared/types/ids"
 
 export type { TurnTimerKind }
 
@@ -65,8 +67,8 @@ export type AutoTurnAction =
 	| { type: "roll_dice" }
 	| { type: "end_turn" }
 	| { type: "move_robber"; hexId: number }
-	| { type: "discard"; playerId: string; cards: ResourceHand }
-	| { type: "place_road_building"; playerId: string; edgeId: number }
+	| { type: "discard"; playerId: UserId; cards: ResourceHand }
+	| { type: "place_road_building"; playerId: UserId; edgeId: number }
 
 /** Starts the dice-roll deadline for the active player. */
 export function withRollTimer(state: GameState, now = Date.now()): GameState {
@@ -245,7 +247,7 @@ export function getTurnTimerDeadline(state: GameState): number | null {
 }
 
 /** Player id affected by an auto action (active player except discard/road building). */
-export function autoTurnActionPlayerId(state: GameState, action: AutoTurnAction): string | null {
+export function autoTurnActionPlayerId(state: GameState, action: AutoTurnAction): UserId | null {
 	if (action.type === "discard" || action.type === "place_road_building") {
 		return action.playerId
 	}
@@ -267,7 +269,7 @@ export function pickNextBalancedDiscardResource(remaining: ResourceHand): Resour
 }
 
 /** Discard half (rounded down), trimming the largest stacks and using RESOURCES order on ties. */
-export function pickAutoDiscardCards(state: GameState, playerId: string): ResourceHand | null {
+export function pickAutoDiscardCards(state: GameState, playerId: UserId): ResourceHand | null {
 	if (!state.pendingDiscard.includes(playerId)) return null
 	const ps = getPlayerState(state, playerId)
 	if (!ps) return null
@@ -315,7 +317,7 @@ export function diceRollWeight(number: number | null): number {
 export function scoreRobberHexImpact(
 	state: GameState,
 	hexId: number,
-	thiefId: string,
+	thiefId: UserId,
 ): number | null {
 	const board = state.board
 	if (!board || hexId === board.robberHexId) return null
@@ -323,7 +325,8 @@ export function scoreRobberHexImpact(
 	const weight = diceRollWeight(board.hexes[hexId]?.number ?? null)
 	if (weight === 0) return null
 
-	const opponents = getPlayersOnHex(state, hexId).filter(o => o.playerId !== thiefId)
+	const thiefBoardId = userIdToPlayerId(thiefId)
+	const opponents = getPlayersOnHex(state, hexId).filter(o => o.playerId !== thiefBoardId)
 	if (opponents.length === 0) return null
 
 	const production = opponents.reduce((sum, o) => sum + o.amount, 0)

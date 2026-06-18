@@ -66,6 +66,14 @@ import {
 	type PlayActionRpcWire,
 	type ViewerSnapshotRpcWire,
 } from "@/shared/rpc"
+import {
+	asPlayerId,
+	asReconnectToken,
+	asRoomId,
+	asUserId,
+	type ReconnectToken,
+	type UserId,
+} from "@/shared/types/ids"
 
 /** Room is deleted after this long with no active WebSocket connections. */
 export const ROOM_IDLE_CLEANUP_MS = 60 * 60 * 1000
@@ -73,9 +81,9 @@ export const ROOM_IDLE_CLEANUP_MS = 60 * 60 * 1000
 export const IDLE_SINCE_STORAGE_KEY = "idleSince:v1"
 
 type SessionConnectionState = {
-	userId: string
+	userId: UserId
 	displayName: string
-	reconnectToken: string
+	reconnectToken: ReconnectToken
 }
 
 /** Authoritative game room agent: RPC bootstrap, WebSockets, alarms, lobby registry sync. */
@@ -120,21 +128,22 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 
 	/** Server Method: Returns viewer-specific public/private snapshots (HTTP bootstrap before WebSocket sync). */
 	async getSnapshot(viewerUserId: string): Promise<ViewerSnapshotRpcWire> {
+		const viewerId = asUserId(viewerUserId)
 		return runAgentRpcPromise(
 			ViewerSnapshotSchema,
 			LobbyRpcErrorSchema,
 			Effect.gen({ self: this }, function* () {
 				if (!this.gameState) {
-					return yield* new RoomNotFoundError({ roomId: this.ctx.id.name ?? "unknown" })
+					return yield* new RoomNotFoundError({ roomId: asRoomId(this.ctx.id.name ?? "unknown") })
 				}
 
-				if (!this.gameState.players.some(p => p.userId === viewerUserId)) {
+				if (!this.gameState.players.some(p => p.userId === viewerId)) {
 					return yield* new RoomNotFoundError({ roomId: this.gameState.roomId })
 				}
 
 				return {
 					publicState: toPublicState(this.gameState),
-					privateState: toPlayerPrivateState(this.gameState, viewerUserId),
+					privateState: toPlayerPrivateState(this.gameState, viewerId),
 				}
 			}).pipe(Effect.tapCause(cause => Effect.logError(cause))),
 		)
@@ -218,9 +227,9 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 				return
 			}
 
-			const userId = url.searchParams.get("userId") ?? ""
+			const userId = asUserId(url.searchParams.get("userId") ?? "")
 			const displayName = url.searchParams.get("displayName") ?? "Player"
-			const reconnectToken = url.searchParams.get("token") ?? crypto.randomUUID()
+			const reconnectToken = asReconnectToken(url.searchParams.get("token") ?? crypto.randomUUID())
 
 			if (isBotUserId(userId)) {
 				connection.close(1008, "Bots cannot connect via WebSocket")
@@ -243,7 +252,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 	}
 
 	/** Applies a client action and broadcasts updated state. */
-	private applyPlayAction(action: GameAction, userId: string) {
+	private applyPlayAction(action: GameAction, userId: UserId) {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState) return
 
@@ -468,7 +477,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 	}
 
 	/** Returns whether `userId` still has another open socket (optionally ignoring `except`). */
-	private isUserConnected(userId: string, except?: Connection): Effect.Effect<boolean> {
+	private isUserConnected(userId: UserId, except?: Connection): Effect.Effect<boolean> {
 		return Effect.sync(() => {
 			for (const conn of this.getConnections<SessionConnectionState>()) {
 				if (conn === except) continue
@@ -479,7 +488,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 	}
 
 	/** Clears disconnected status and notifies the user's session DO on reconnect. */
-	private markPlayerConnected(userId: string): Effect.Effect<void> {
+	private markPlayerConnected(userId: UserId): Effect.Effect<void> {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState) return
 			let state = this.gameState
@@ -543,7 +552,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 	}
 
 	/** Closes every socket owned by `userId`. */
-	private closeSocketsForUser(userId: string): Effect.Effect<void> {
+	private closeSocketsForUser(userId: UserId): Effect.Effect<void> {
 		return Effect.gen({ self: this }, function* () {
 			for (const conn of this.getConnections<SessionConnectionState>()) {
 				if (conn.state?.userId === userId) {
@@ -569,10 +578,10 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 	}
 
 	/** Adds a player in lobby phase, or no-ops if they are already seated. */
-	private joinRoom(userId: string, displayName: string) {
+	private joinRoom(userId: UserId, displayName: string) {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState) {
-				yield* new RoomNotFoundError({ roomId: this.ctx.id.name ?? "unknown" })
+				yield* new RoomNotFoundError({ roomId: asRoomId(this.ctx.id.name ?? "unknown") })
 			}
 
 			const state = this.gameState!
@@ -592,7 +601,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			if (state.phase !== "lobby") {
 				yield* new RoomNotJoinableError({
 					roomId: state.roomId,
-					playerId: userId,
+					playerId: asPlayerId(userId),
 					roomName: state.name,
 					phase: state.phase,
 				})
@@ -713,7 +722,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 	}
 
 	/** Posts a session notification to the player's `UserSession` agent. */
-	private notifyUserSession(userId: string, body: NotifyBody) {
+	private notifyUserSession(userId: UserId, body: NotifyBody) {
 		if (isBotUserId(userId)) return Effect.void
 		if (!this.env.USER_SESSION) return Effect.void
 
@@ -724,7 +733,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 	}
 
 	/** Clears pending reconnect for the given seated players. */
-	private clearPendingReconnectForUserIds(userIds: readonly string[]) {
+	private clearPendingReconnectForUserIds(userIds: readonly UserId[]) {
 		if (!this.gameState) return Effect.void
 		const { roomId } = this.gameState
 		return Effect.forEach(userIds, userId =>

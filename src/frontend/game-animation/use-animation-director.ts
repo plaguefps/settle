@@ -2,6 +2,7 @@ import type { BoardViewState } from "@/frontend/components/board/board-view-stat
 import type { ReadonlyBoardSnapshot } from "@/shared/game/protocol/state/board"
 import type { GameLogEntry } from "@/shared/game/protocol/state/log"
 import type { Resource, ResourceHand } from "@/shared/game/types"
+import type { UserId } from "@/shared/types/ids"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { BOARD_CONTENT_BOUNDS } from "@/frontend/components/board/board-bounds"
 import { useAnchorRegistry } from "@/frontend/game-animation/anchor-registry"
@@ -27,7 +28,7 @@ type UseAnimationDirectorInput = {
 	actionLog: readonly GameLogEntry[]
 	board: ReadonlyBoardSnapshot | null
 	privateHand: ResourceHand | null
-	viewerUserId: string | null
+	viewerUserId: UserId | null
 }
 
 /** Drives board/UI animations from raw action log entries. */
@@ -123,7 +124,7 @@ export function useAnimationDirector({
 	)
 
 	const resolveProductionFlyTarget = useCallback(
-		(userId: string, resource: Resource) => {
+		(userId: UserId, resource: Resource) => {
 			const playerId = anchorRegistry.playerAnchorId(userId)
 			const resourceCountId = anchorRegistry.playerResourceCountAnchorId(userId)
 			if (viewerUserId === userId) {

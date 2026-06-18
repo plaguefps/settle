@@ -1,4 +1,5 @@
 import type { Resource, ResourceHand } from "@/shared/game/types"
+import type { TradeOfferId } from "@/shared/types/ids"
 import { useCallback, useState } from "react"
 import { emptyTradeHand } from "@/frontend/components/game-room/trade-resource-area"
 
@@ -8,7 +9,7 @@ function resetTradeState() {
 		receive: emptyTradeHand(),
 		offerAny: false,
 		requestAny: false,
-		counterParentId: null as string | null,
+		counterParentId: null as TradeOfferId | null,
 	}
 }
 
@@ -19,7 +20,7 @@ export function useTradeDockState() {
 	const [tradeReceive, setTradeReceive] = useState<ResourceHand>(() => emptyTradeHand())
 	const [offerAny, setOfferAny] = useState(false)
 	const [requestAny, setRequestAny] = useState(false)
-	const [counterParentId, setCounterParentId] = useState<string | null>(null)
+	const [counterParentId, setCounterParentId] = useState<TradeOfferId | null>(null)
 
 	const closeTrade = useCallback(() => {
 		setTradeOpen(false)
@@ -89,7 +90,7 @@ export function useTradeDockState() {
 		})
 	}, [])
 
-	const handleCounter = useCallback((parentId: string | null) => {
+	const handleCounter = useCallback((parentId: TradeOfferId | null) => {
 		setCounterParentId(parentId)
 		const reset = resetTradeState()
 		setTradeGive(reset.give)

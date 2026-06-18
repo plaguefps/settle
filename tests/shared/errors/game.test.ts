@@ -8,6 +8,7 @@ import {
 	NotYourTurnError,
 	WrongPhaseError,
 } from "@/shared/errors/game"
+import { asPlayerId } from "../../helpers/test-ids"
 
 const emptyHand = (): ResourceHand => ({
 	lumber: 0,
@@ -42,7 +43,7 @@ describe("WrongPhaseError", () => {
 
 describe("NotYourTurnError", () => {
 	it("returns a fixed user-facing message", () => {
-		const error = new NotYourTurnError({ playerId: "player-1" })
+		const error = new NotYourTurnError({ playerId: asPlayerId("player-1") })
 
 		expect(error.message).toBe("Not Your Turn.")
 	})

@@ -1,6 +1,7 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GameState } from "@/shared/game/protocol/state/game"
 import type { TradeOffer } from "@/shared/game/trading/trade-offer"
+import type { UserId } from "@/shared/types/ids"
 import { Effect, Exit } from "effect"
 import { buildBotView, type BotView } from "@/shared/game/bots/bot-view"
 import { evaluatePosition, scoreAfterSimulatedAction } from "@/shared/game/bots/evaluate-position"
@@ -27,7 +28,7 @@ function handFromPartial(partial: Partial<ResourceHand>): ResourceHand {
 /** Selects trade response. */
 export function pickTradeResponse(
 	state: GameState,
-	botId: string,
+	botId: UserId,
 	offer: TradeOffer,
 ): Effect.Effect<GameAction | null> {
 	return Effect.gen(function* () {
@@ -73,7 +74,7 @@ export function pickTradeResponse(
 /** Finalize a trade after acceptors are recorded (open offers and counters). */
 export function pickTradeConfirmation(
 	state: GameState,
-	botId: string,
+	botId: UserId,
 ): Effect.Effect<GameAction | null> {
 	return Effect.gen(function* () {
 		if (state.phase !== "playing") return null
@@ -122,7 +123,7 @@ export function playerTradeTermsKey(
 }
 
 /** Trade terms this bot already offered since the latest turn separator. */
-export function botPlayerTradeTermsOfferedThisTurn(state: GameState, botId: string): Set<string> {
+export function botPlayerTradeTermsOfferedThisTurn(state: GameState, botId: UserId): Set<string> {
 	const keys = new Set<string>()
 	for (let i = state.actionLog.length - 1; i >= 0; i--) {
 		const entry = state.actionLog[i]!
@@ -137,7 +138,7 @@ export function botPlayerTradeTermsOfferedThisTurn(state: GameState, botId: stri
 /** True when some other seated player holds at least `count` of the resource. */
 export function someOtherPlayerHasResource(
 	state: GameState,
-	botId: string,
+	botId: UserId,
 	resource: Resource,
 	count = 1,
 ): boolean {
@@ -149,7 +150,7 @@ export function someOtherPlayerHasResource(
 }
 
 /** Cheap need-based filter only; each survivor is scored once in planning. */
-export function enumeratePlayerTradeOffers(state: GameState, botId: string): GameAction[] {
+export function enumeratePlayerTradeOffers(state: GameState, botId: UserId): GameAction[] {
 	const view = buildBotView(state, botId)
 	if (!view) return []
 	if (state.activeTradeOffers.some(o => o.fromId === botId)) return []

@@ -1,4 +1,5 @@
 import type { GamePublicState, GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { getCurrentAgent, type Connection } from "agents"
 import { Effect } from "effect"
 import { toPlayerPrivateState, toPublicState } from "@/shared/game/core/state-types"
@@ -40,14 +41,14 @@ export function publishFromAuthoritativeState(
 export function sendPrivateStateToConnection(
 	connection: Connection,
 	gameState: GameState,
-	userId: string,
+	userId: UserId,
 ) {
 	const privateState = toPlayerPrivateState(gameState, userId)
 	if (!privateState) return Effect.void
 	return connSend(connection, createEnvelope("event", "private", privateState))
 }
 
-export function syncPrivateStatesForConnections<T extends { userId?: string }>(
+export function syncPrivateStatesForConnections<T extends { userId?: UserId }>(
 	getConnections: () => Iterable<Connection<T>>,
 	gameState: GameState,
 ) {

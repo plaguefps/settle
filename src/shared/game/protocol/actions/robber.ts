@@ -1,6 +1,6 @@
 import * as S from "effect/Schema"
 import { PartialResourceHandSchema } from "@/shared/errors/game"
-import { UserIdSchema } from "@/shared/errors/lobby"
+import { UserIdSchema } from "@/shared/types/ids"
 
 export const RobberActionSchemas = [
 	S.Struct({

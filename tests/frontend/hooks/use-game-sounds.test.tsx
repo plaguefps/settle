@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test"
+import { asUserId } from "../../helpers/test-ids"
 
 const playSound = mock(() => {})
 const playNextDiceRoll = mock(() => {})
@@ -62,7 +63,7 @@ function TestTree({
 	viewerUserId,
 }: {
 	publicState: GamePublicState
-	viewerUserId: string
+	viewerUserId: ReturnType<typeof asUserId>
 }) {
 	return (
 		<RoomViewerStateProvider
@@ -84,14 +85,14 @@ beforeEach(() => {
 
 describe("useGameSounds", () => {
 	test("re-baselines state sounds on log shrink without spurious your_turn", () => {
-		const viewerUserId = "viewer-1"
+		const viewerUserId = asUserId("viewer-1")
 		const longLog = makeTurnSeparatorLog(5)
 
 		const { rerender } = render(
 			<TestTree
 				viewerUserId={viewerUserId}
 				publicState={makePublicState({
-					currentPlayerId: "other-1",
+					currentPlayerId: asUserId("other-1"),
 					actionLog: longLog,
 				})}
 			/>,

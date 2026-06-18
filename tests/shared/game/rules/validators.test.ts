@@ -11,6 +11,7 @@ import {
 	INTERSECTION_HEXES,
 	WATER_TIP_INTERSECTIONS,
 } from "@/shared/game/topology/hexes"
+import { asPlayerId, asUserId } from "../../../helpers/test-ids"
 
 function emptyPlacementState(): Pick<GameState, "buildings" | "roads"> {
 	return { buildings: [], roads: [] }
@@ -21,7 +22,7 @@ describe("canBuildSettlement", () => {
 		const state = emptyPlacementState()
 		for (const intersectionId of WATER_TIP_INTERSECTIONS) {
 			expect(INTERSECTION_HEXES[intersectionId]).toHaveLength(1)
-			const result = canBuildSettlement(state, intersectionId, "p1", true)
+			const result = canBuildSettlement(state, intersectionId, asUserId("p1"), true)
 			expect(result).toBe(true)
 		}
 	})
@@ -30,14 +31,14 @@ describe("canBuildSettlement", () => {
 		const state = emptyPlacementState()
 		for (const intersectionId of COASTAL_INTERSECTIONS) {
 			expect(INTERSECTION_HEXES[intersectionId]).toHaveLength(2)
-			const result = canBuildSettlement(state, intersectionId, "p1", true)
+			const result = canBuildSettlement(state, intersectionId, asUserId("p1"), true)
 			expect(result).toBe(true)
 		}
 	})
 
 	it("lists every land hex corner for setup", () => {
 		const state = emptyPlacementState()
-		const placeable = listBuildableSettlementIntersections(state, "p1", true)
+		const placeable = listBuildableSettlementIntersections(state, asUserId("p1"), true)
 		expect(placeable).toHaveLength(INTERSECTION_COUNT)
 		expect(placeable).toEqual(expect.arrayContaining(WATER_TIP_INTERSECTIONS.slice(0, 3)))
 	})
@@ -48,11 +49,11 @@ describe("listUpgradeableCityIntersections", () => {
 		const state = {
 			roads: [],
 			buildings: [
-				{ intersectionId: 3, playerId: "p1", kind: "settlement" as const },
-				{ intersectionId: 7, playerId: "p2", kind: "settlement" as const },
-				{ intersectionId: 11, playerId: "p1", kind: "city" as const },
+				{ intersectionId: 3, playerId: asPlayerId("p1"), kind: "settlement" as const },
+				{ intersectionId: 7, playerId: asPlayerId("p2"), kind: "settlement" as const },
+				{ intersectionId: 11, playerId: asPlayerId("p1"), kind: "city" as const },
 			],
 		}
-		expect(listUpgradeableCityIntersections(state, "p1")).toEqual([3])
+		expect(listUpgradeableCityIntersections(state, asUserId("p1"))).toEqual([3])
 	})
 })

@@ -7,13 +7,14 @@ import {
 	toPlayerPrivateState,
 	toPublicState,
 } from "@/shared/game/core/state-types"
+import { asPlayerId, asUserId } from "../../../helpers/test-ids"
 
 describe("projection isolation", () => {
 	it("opponent public state never contains another player's hand resources", () => {
 		const base = createInitialGameStateForTest("room1", "Test", "p1", "P1", defaultRoomSettings())
 		const players = [
-			{ userId: "p1", displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
-			{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },
+			{ userId: asUserId("p1"), displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
+			{ userId: asUserId("p2"), displayName: "P2", isHost: false, ready: true, color: "#3498db" },
 		]
 		const state = {
 			...base,
@@ -29,7 +30,7 @@ describe("projection isolation", () => {
 			),
 		}
 
-		const p1Private = toPlayerPrivateState(state, "p1")
+		const p1Private = toPlayerPrivateState(state, asUserId("p1"))
 		const publicState = toPublicState(state)
 
 		expect(p1Private?.hand.lumber).toBe(3)
@@ -44,21 +45,33 @@ describe("projection isolation", () => {
 			...base,
 			phase: "playing" as const,
 			players: [
-				{ userId: "p1", displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
-				{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },
+				{ userId: asUserId("p1"), displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
+				{ userId: asUserId("p2"), displayName: "P2", isHost: false, ready: true, color: "#3498db" },
 			],
 			playerStates: initPlayerStates({
 				...base,
 				players: [
-					{ userId: "p1", displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
-					{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },
+					{
+						userId: asUserId("p1"),
+						displayName: "P1",
+						isHost: true,
+						ready: true,
+						color: "#e74c3c",
+					},
+					{
+						userId: asUserId("p2"),
+						displayName: "P2",
+						isHost: false,
+						ready: true,
+						color: "#3498db",
+					},
 				],
 			}).map((p, i) => (i === 0 ? { ...p, victoryPointCards: 1 } : p)),
 			buildings: [
-				{ intersectionId: 0, playerId: "p1", kind: "settlement" as const },
-				{ intersectionId: 1, playerId: "p1", kind: "settlement" as const },
-				{ intersectionId: 2, playerId: "p1", kind: "settlement" as const },
-				{ intersectionId: 3, playerId: "p1", kind: "settlement" as const },
+				{ intersectionId: 0, playerId: asPlayerId("p1"), kind: "settlement" as const },
+				{ intersectionId: 1, playerId: asPlayerId("p1"), kind: "settlement" as const },
+				{ intersectionId: 2, playerId: asPlayerId("p1"), kind: "settlement" as const },
+				{ intersectionId: 3, playerId: asPlayerId("p1"), kind: "settlement" as const },
 			],
 		}
 
@@ -67,16 +80,16 @@ describe("projection isolation", () => {
 			"trueVictoryPoints",
 		)
 
-		const ownerPrivate = toPlayerPrivateState(state, "p1")
+		const ownerPrivate = toPlayerPrivateState(state, asUserId("p1"))
 		expect(ownerPrivate?.totalVictoryPoints).toBe(5)
-		expect(toPlayerPrivateState(state, "p2")?.totalVictoryPoints).toBe(0)
+		expect(toPlayerPrivateState(state, asUserId("p2"))?.totalVictoryPoints).toBe(0)
 	})
 
 	it("private actionLog is the single viewer-specific display log", () => {
 		const base = createInitialGameStateForTest("room1", "Test", "p1", "P1", defaultRoomSettings())
 		const players = [
-			{ userId: "p1", displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
-			{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },
+			{ userId: asUserId("p1"), displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
+			{ userId: asUserId("p2"), displayName: "P2", isHost: false, ready: true, color: "#3498db" },
 		]
 		const state = {
 			...base,
@@ -87,23 +100,23 @@ describe("projection isolation", () => {
 				{
 					kind: "stole" as const,
 					source: "robber" as const,
-					thiefId: "p1",
-					victimId: "p2",
+					thiefId: asUserId("p1"),
+					victimId: asUserId("p2"),
 					resource: "grain" as const,
 				},
 			],
 		}
 
 		const publicLog = redactPublicActionLog(state.actionLog)
-		const thiefPrivate = toPlayerPrivateState(state, "p1")
+		const thiefPrivate = toPlayerPrivateState(state, asUserId("p1"))
 
 		expect(publicLog[0]?.kind).toBe("stole")
 		if (publicLog[0]?.kind === "stole") expect(publicLog[0].resource).toBeUndefined()
 
-		expect(thiefPrivate?.actionLog).toEqual(projectViewerActionLog(state.actionLog, "p1"))
-		expect(toPlayerPrivateState(state, "p2")?.actionLog).toEqual(
-			projectViewerActionLog(state.actionLog, "p2"),
+		expect(thiefPrivate?.actionLog).toEqual(projectViewerActionLog(state.actionLog, asUserId("p1")))
+		expect(toPlayerPrivateState(state, asUserId("p2"))?.actionLog).toEqual(
+			projectViewerActionLog(state.actionLog, asUserId("p2")),
 		)
-		expect(projectViewerActionLog(state.actionLog, "p3")).toEqual(publicLog)
+		expect(projectViewerActionLog(state.actionLog, asUserId("p3"))).toEqual(publicLog)
 	})
 })

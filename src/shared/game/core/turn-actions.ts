@@ -1,4 +1,5 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { Effect } from "effect"
 import { appendLog, toResourceRecord } from "@/shared/game/core/game-log"
 import { assertCanCompleteTurn, assertCanRollDice } from "@/shared/game/core/playing-turn"
@@ -7,7 +8,7 @@ import { rollDice } from "@/shared/game/dice"
 import { applyDiceProduction, resourceCountInRecord } from "@/shared/game/rules/bank-production"
 import { beginDiscardPhase, withActionTimer } from "@/shared/game/turn-timer"
 
-function applyRollDice(state: GameState, playerId: string): GameState {
+function applyRollDice(state: GameState, playerId: UserId): GameState {
 	const dice = rollDice()
 	const total = dice[0] + dice[1]
 
@@ -21,7 +22,7 @@ function applyRollDice(state: GameState, playerId: string): GameState {
 	next = appendLog(next, { kind: "rolled", userId: playerId, dice })
 
 	if (total === 7) {
-		const toDiscard: string[] = []
+		const toDiscard: UserId[] = []
 		for (const p of next.playerStates) {
 			const count = Object.values(p.hand).reduce((a, b) => a + b, 0)
 			if (count > 7) toDiscard.push(p.userId)
@@ -65,12 +66,12 @@ function applyRollDice(state: GameState, playerId: string): GameState {
 }
 
 /** Applies the `roll dice` action to game state. */
-export function handleRollDice(state: GameState, playerId: string) {
+export function handleRollDice(state: GameState, playerId: UserId) {
 	return assertCanRollDice(state, playerId).pipe(Effect.map(() => applyRollDice(state, playerId)))
 }
 
 /** Applies the `end turn` action to game state. */
-export function handleEndTurn(state: GameState, playerId: string) {
+export function handleEndTurn(state: GameState, playerId: UserId) {
 	return assertCanCompleteTurn(state, playerId, "end_turn").pipe(
 		Effect.as(advanceTurnAfterPlayerEnd(state, playerId)),
 	)

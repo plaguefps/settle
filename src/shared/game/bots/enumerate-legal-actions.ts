@@ -1,5 +1,6 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { bankTradeEnablesBuild } from "@/shared/game/bots/action-scoring"
 import { buildBotView } from "@/shared/game/bots/bot-view"
 import {
@@ -25,10 +26,12 @@ import {
 	type Resource,
 	type ResourceHand,
 } from "@/shared/game/types"
+import { userIdToPlayerId } from "@/shared/types/ids"
 
-function listUpgradeableCities(state: GameState, playerId: string): number[] {
+function listUpgradeableCities(state: GameState, playerId: UserId): number[] {
+	const boardPlayerId = userIdToPlayerId(playerId)
 	return state.buildings
-		.filter(b => b.playerId === playerId && b.kind === "settlement")
+		.filter(b => b.playerId === boardPlayerId && b.kind === "settlement")
 		.map(b => b.intersectionId)
 }
 
@@ -36,7 +39,7 @@ function listUpgradeableCities(state: GameState, playerId: string): number[] {
  * Lists playing-turn candidates using validators and cheap checks only.
  * Legality for edge cases is confirmed once during scoring via `simulateBotAction`.
  */
-export function enumeratePlayingTurnActions(state: GameState, botId: string): GameAction[] {
+export function enumeratePlayingTurnActions(state: GameState, botId: UserId): GameAction[] {
 	const actions: GameAction[] = []
 	const ps = getPlayerState(state, botId)
 	if (!ps || getCurrentPlayer(state)?.userId !== botId) return actions
@@ -114,7 +117,7 @@ export function enumeratePlayingTurnActions(state: GameState, botId: string): Ga
 }
 
 /** Road-building dev card placements (may be off-turn). Validators only; scored separately. */
-export function enumerateRoadBuildingPlacements(state: GameState, botId: string): GameAction[] {
+export function enumerateRoadBuildingPlacements(state: GameState, botId: UserId): GameAction[] {
 	const pending = state.roadBuildingPending
 	if (!pending || pending.userId !== botId) return []
 	return listBuildableRoadEdges(state, botId).map(edgeId => ({
@@ -123,7 +126,7 @@ export function enumerateRoadBuildingPlacements(state: GameState, botId: string)
 	}))
 }
 
-function enumerateBankTrades(state: GameState, playerId: string): GameAction[] {
+function enumerateBankTrades(state: GameState, playerId: UserId): GameAction[] {
 	const ps = getPlayerState(state, playerId)
 	if (!ps) return []
 
@@ -155,7 +158,7 @@ function enumerateBankTrades(state: GameState, playerId: string): GameAction[] {
 }
 
 /** Enumerate discard action. */
-export function enumerateDiscardAction(state: GameState, botId: string): GameAction | null {
+export function enumerateDiscardAction(state: GameState, botId: UserId): GameAction | null {
 	const cards = pickAutoDiscardCards(state, botId)
 	if (!cards) return null
 	return { type: "discard", cards }

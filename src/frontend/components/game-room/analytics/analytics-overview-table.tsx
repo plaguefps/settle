@@ -47,7 +47,7 @@ export function AnalyticsOverviewTable({
 		<Table>
 			<TableHeader>
 				<TableRow>
-					<TableHead>Name</TableHead>
+					<TableHead>Player</TableHead>
 					<TableHead className="text-right">
 						<IconHead label="Roads">
 							<RoadIcon size={PIECE_ICON_SIZE} color={viewerColor} />

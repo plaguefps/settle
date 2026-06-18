@@ -40,7 +40,7 @@ export function GameTopLeftChrome({
 				</Button>
 			</div>
 			<Dialog open={analyticsOpen} onOpenChange={setAnalyticsOpen}>
-				<DialogContent className="flex max-h-[85vh] max-w-3xl flex-col gap-4 overflow-hidden sm:max-w-3xl">
+				<DialogContent className="flex max-h-[90vh] max-w-3xl flex-col gap-4 overflow-hidden sm:max-w-3xl">
 					<DialogHeader>
 						<DialogTitle>Game analytics</DialogTitle>
 					</DialogHeader>

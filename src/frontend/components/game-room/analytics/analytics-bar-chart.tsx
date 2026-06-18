@@ -64,7 +64,7 @@ export function AnalyticsBarChart(props: AnalyticsBarChartProps) {
 	} satisfies ChartConfig
 
 	return (
-		<ChartContainer config={chartConfig} className="min-h-[220px] w-full">
+		<ChartContainer config={chartConfig} className="aspect-auto h-full min-h-0 w-full">
 			<BarChart accessibilityLayer data={[...props.data]}>
 				<CartesianGrid vertical={false} />
 				{props.variant === "resource" ? (

@@ -39,7 +39,12 @@ export function EndGameModal({ publicState, userId, analytics, sendAction }: End
 				overlayClassName="bg-black/30 supports-backdrop-filter:backdrop-blur-[2px]"
 			>
 				<DialogHeader className="text-center">
-					<DialogTitle className="text-xl text-amber-700 dark:text-amber-400">
+					<DialogTitle
+						className={cn(
+							"text-xl font-bold",
+							winnerId == null ? "text-foreground" : "text-green-600 dark:text-green-400",
+						)}
+					>
 						{winnerId == null ? (
 							"Game over"
 						) : winnerId === userId ? (

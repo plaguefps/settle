@@ -6,21 +6,9 @@ import { generateBoard } from "@/shared/game/board/generate"
 import { isBotPlayer } from "@/shared/game/bots/bot-player"
 import { withClearedMatchState } from "@/shared/game/core/match-baseline"
 import { initPlayerStates } from "@/shared/game/core/state-types"
+import { createRng, shuffle } from "@/shared/game/random"
 import { clearTurnTimers } from "@/shared/game/turn-timer"
 import { DEV_CARD_DECK } from "@/shared/game/types"
-
-function shuffle<T>(arr: T[], seed: number): T[] {
-	const rng = () => {
-		seed = (seed * 1103515245 + 12345) & 0x7fffffff
-		return seed / 0x7fffffff
-	}
-	const copy = [...arr]
-	for (let i = copy.length - 1; i > 0; i--) {
-		const j = Math.floor(rng() * (i + 1))
-		;[copy[i], copy[j]] = [copy[j]!, copy[i]!]
-	}
-	return copy
-}
 
 /** Transitions a playing match into finished phase with rematch-ready bots. */
 export function enterFinishedState(state: GameState, winnerId: string): GameState {
@@ -74,10 +62,10 @@ export function beginMatch(state: GameState, action: "start_game" | "toggle_read
 			),
 		)
 		const playerStates = initPlayerStates(state)
-		const shuffledDeck = shuffle([...DEV_CARD_DECK], seed)
+		const shuffledDeck = shuffle(DEV_CARD_DECK, createRng(seed))
 		const setupTurnOrder = shuffle(
 			Array.from({ length: state.players.length }, (_, i) => i),
-			seed + 1,
+			createRng(seed + 1),
 		)
 		return {
 			...withClearedMatchState(state),

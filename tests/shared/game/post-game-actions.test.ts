@@ -139,6 +139,22 @@ describe("post-game actions", () => {
 		expect(hostAttempt.value.players.every(p => !p.ready)).toBe(true)
 	})
 
+	it("does not rematch when fewer than MIN_PLAYERS remain seated", () => {
+		let state: GameState = {
+			...finishedGameState(),
+			players: [{ ...finishedGameState().players[0]!, ready: false }],
+			playerStates: initPlayerStates({
+				...finishedGameState(),
+				players: [{ ...finishedGameState().players[0]!, ready: false }],
+			}),
+		}
+
+		const hostReady = runResult(handleToggleReady(state, "host"))
+		expect(hostReady.ok).toBe(true)
+		if (!hostReady.ok) throw new Error("expected ok")
+		expect(hostReady.value.phase).toBe("finished")
+	})
+
 	it("wires return_to_lobby through applyAction", () => {
 		const state = finishedGameState()
 		const result = runResult(applyAction(state, { type: "return_to_lobby" }, "host"))

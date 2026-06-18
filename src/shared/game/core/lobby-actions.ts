@@ -1,12 +1,11 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
 import { Effect } from "effect"
 import { InvalidActionError } from "@/shared/errors/game"
-import { MinPlayersError, NotHostError, NotReadyError } from "@/shared/errors/lobby"
+import { NotHostError } from "@/shared/errors/lobby"
 import { canAddBot, createBotPlayer, isBotPlayer } from "@/shared/game/bots/bot-player"
+import { assertCanBeginMatch, canBeginMatch } from "@/shared/game/core/can-begin-match"
 import { beginMatch } from "@/shared/game/core/match-lifecycle"
 import { parseRoomSettings } from "@/shared/game/core/room-settings"
-import { allSeatsReady } from "@/shared/game/core/seat-ready"
-import { MIN_PLAYERS } from "@/shared/game/types"
 
 /** Applies the `toggle ready` action to game state. */
 export function handleToggleReady(state: GameState, playerId: string) {
@@ -22,7 +21,7 @@ export function handleToggleReady(state: GameState, playerId: string) {
 			...state,
 			players: state.players.map(p => (p.userId === playerId ? { ...p, ready: !p.ready } : p)),
 		}
-		if (state.phase === "finished" && allSeatsReady(next.players)) {
+		if (state.phase === "finished" && canBeginMatch(next)) {
 			return yield* beginMatch(next, "toggle_ready")
 		}
 		return next
@@ -179,15 +178,7 @@ export function handleStartGame(state: GameState, playerId: string) {
 				phase: state.phase,
 			})
 		}
-		if (state.players.length < MIN_PLAYERS) {
-			return yield* new MinPlayersError({
-				current: state.players.length,
-				required: MIN_PLAYERS,
-			})
-		}
-		if (!allSeatsReady(state.players)) {
-			return yield* new NotReadyError({ message: "All players must be ready" })
-		}
+		yield* assertCanBeginMatch(state)
 
 		return yield* beginMatch(state, "start_game")
 	})

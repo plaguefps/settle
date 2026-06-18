@@ -58,7 +58,7 @@ export function EndGameModal({ publicState, userId, analytics, sendAction }: End
 							</>
 						)}
 					</DialogTitle>
-					<DialogDescription>
+					<DialogDescription className="text-center">
 						Review the match stats, then rematch or return to the lobby.
 					</DialogDescription>
 				</DialogHeader>

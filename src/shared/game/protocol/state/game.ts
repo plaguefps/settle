@@ -146,6 +146,7 @@ export const PlayerPublicStateSchema = S.Struct({
 	resourceCount: S.Int,
 	devCardCount: S.Int,
 	victoryPoints: S.Int,
+	victoryPointCards: S.optionalKey(S.Int),
 	knightsPlayed: S.Int,
 	longestRoad: S.Int,
 })

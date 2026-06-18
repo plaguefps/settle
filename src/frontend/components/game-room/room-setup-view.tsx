@@ -5,7 +5,8 @@ import { useRoomActionFeedback } from "@/frontend/components/game-room/room-acti
 import { RoomGameBoardShell } from "@/frontend/components/game-room/room-game-board-shell"
 import { useRoomViewerState } from "@/frontend/components/game-room/room-viewer-state-context"
 import { SetupBottomDock } from "@/frontend/components/game-room/setup/setup-bottom-dock"
-import { AudioMuteButton } from "@/frontend/components/game-shell/audio-mute-button"
+import { GameTopLeftChrome } from "@/frontend/components/game-shell/game-top-left-chrome"
+import { useGameAnalytics } from "@/frontend/hooks/use-game-analytics"
 import { useRoomSetupBoard } from "@/frontend/hooks/use-room-setup-board"
 
 type RoomSetupViewProps = {
@@ -18,6 +19,11 @@ type RoomSetupViewProps = {
 export function RoomSetupView({ userId, publicState, sendAction }: RoomSetupViewProps) {
 	const { actionHint } = useRoomActionFeedback()
 	const { privateState } = useRoomViewerState()
+	const analytics = useGameAnalytics({
+		publicState,
+		privateState,
+		viewerUserId: userId,
+	})
 	const { board, setup } = useRoomSetupBoard({ publicState, userId, sendAction })
 	const { isMySetupTurn, setupPendingIntersection } = setup
 
@@ -34,7 +40,7 @@ export function RoomSetupView({ userId, publicState, sendAction }: RoomSetupView
 		<RoomGameBoardShell
 			publicState={publicState}
 			board={board}
-			topLeftChrome={<AudioMuteButton />}
+			topLeftChrome={<GameTopLeftChrome analytics={analytics} />}
 			bottomDock={
 				<>
 					<ActionHint

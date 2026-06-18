@@ -1,10 +1,12 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
+import { EndGameModal } from "@/frontend/components/game-room/analytics/end-game-modal"
 import { PlayingBottomDock } from "@/frontend/components/game-room/playing/playing-bottom-dock"
 import { PlayingSidePanel } from "@/frontend/components/game-room/playing/playing-side-panel"
 import { RoomGameBoardShell } from "@/frontend/components/game-room/room-game-board-shell"
 import { useRoomViewerState } from "@/frontend/components/game-room/room-viewer-state-context"
-import { AudioMuteButton } from "@/frontend/components/game-shell/audio-mute-button"
+import { GameTopLeftChrome } from "@/frontend/components/game-shell/game-top-left-chrome"
+import { useGameAnalytics } from "@/frontend/hooks/use-game-analytics"
 import { useRoomPlayingBoard } from "@/frontend/hooks/use-room-playing-board"
 
 type RoomPlayingViewProps = {
@@ -16,6 +18,11 @@ type RoomPlayingViewProps = {
 /** Main game phase: build modes, dev cards, robber, and playing controls. */
 export function RoomPlayingView({ userId, publicState, sendAction }: RoomPlayingViewProps) {
 	const { privateState } = useRoomViewerState()
+	const analytics = useGameAnalytics({
+		publicState,
+		privateState,
+		viewerUserId: userId,
+	})
 	const { board, playing } = useRoomPlayingBoard({
 		publicState,
 		privateState,
@@ -44,8 +51,10 @@ export function RoomPlayingView({ userId, publicState, sendAction }: RoomPlaying
 		resetDevCardFlow,
 	} = playing
 
+	const isFinished = publicState?.phase === "finished"
+
 	const bottomDock =
-		privateState && publicState ? (
+		privateState && publicState && !isFinished ? (
 			<PlayingBottomDock
 				publicState={publicState}
 				privateState={privateState}
@@ -69,24 +78,34 @@ export function RoomPlayingView({ userId, publicState, sendAction }: RoomPlaying
 		) : null
 
 	return (
-		<RoomGameBoardShell
-			publicState={publicState}
-			board={board}
-			topLeftChrome={<AudioMuteButton />}
-			bottomDock={bottomDock}
-			sidePanel={
-				publicState ? (
-					<PlayingSidePanel
-						publicState={publicState}
-						userId={userId}
-						canMoveRobber={canMoveRobber}
-						robberHexPick={robberHexPick}
-						stealTargets={stealTargets}
-						onRobberHexPickChange={setRobberHexPick}
-						sendAction={sendAction}
-					/>
-				) : null
-			}
-		/>
+		<>
+			<RoomGameBoardShell
+				publicState={publicState}
+				board={board}
+				topLeftChrome={<GameTopLeftChrome analytics={analytics} />}
+				bottomDock={bottomDock}
+				sidePanel={
+					publicState && !isFinished ? (
+						<PlayingSidePanel
+							publicState={publicState}
+							userId={userId}
+							canMoveRobber={canMoveRobber}
+							robberHexPick={robberHexPick}
+							stealTargets={stealTargets}
+							onRobberHexPickChange={setRobberHexPick}
+							sendAction={sendAction}
+						/>
+					) : null
+				}
+			/>
+			{publicState && isFinished ? (
+				<EndGameModal
+					publicState={publicState}
+					userId={userId}
+					analytics={analytics}
+					sendAction={sendAction}
+				/>
+			) : null}
+		</>
 	)
 }

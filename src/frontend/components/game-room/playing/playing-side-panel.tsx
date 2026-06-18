@@ -41,9 +41,8 @@ export function PlayingSidePanel({
 	const showRobberPrompt = canMoveRobber && robberHexPick === null
 	const showDiscardWait =
 		isMyTurn && publicState.pendingRobberMove && publicState.pendingDiscard.length > 0
-	const showWinner = Boolean(publicState.winnerId)
 
-	if (!showStealTargets && !showRobberPrompt && !showDiscardWait && !showWinner) {
+	if (!showStealTargets && !showRobberPrompt && !showDiscardWait) {
 		return null
 	}
 
@@ -85,12 +84,6 @@ export function PlayingSidePanel({
 			{showDiscardWait && (
 				<p className="rounded-lg bg-card/90 px-3 py-2 text-xs text-amber-200 shadow-sm">
 					Waiting for players to discard before moving the robber…
-				</p>
-			)}
-
-			{showWinner && (
-				<p className="rounded-lg bg-card/90 px-3 py-2 text-center font-bold text-amber-300 shadow-sm">
-					{publicState.winnerId === userId ? "You win!" : "Game over"}
 				</p>
 			)}
 		</>

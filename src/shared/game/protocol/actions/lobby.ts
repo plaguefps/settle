@@ -10,4 +10,5 @@ export const LobbyActionSchemas = [
 	S.Struct({ type: S.Literal("add_bot") }),
 	S.Struct({ type: S.Literal("remove_bot"), playerId: UserIdSchema }),
 	S.Struct({ type: S.Literal("start_game") }),
+	S.Struct({ type: S.Literal("return_to_lobby") }),
 ] as const

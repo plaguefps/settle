@@ -1,5 +1,6 @@
 import type { CreateRoomParams, GameAction, JoinRoomBody } from "@/shared/game/protocol"
 import type { GamePublicState, GameState } from "@/shared/game/protocol/state/game"
+import type { GamePhase } from "@/shared/game/types"
 import {
 	Agent,
 	callable,
@@ -13,6 +14,10 @@ import {
 	publishFromAuthoritativeState,
 	syncPrivateStatesForConnections,
 } from "@/backend/durable-objects/game-room-sync"
+import {
+	shouldClearPendingReconnectOnPhaseCommit,
+	shouldOfferPendingReconnectOnDisconnect,
+} from "@/backend/durable-objects/pending-reconnect"
 import { shouldAdvertisePublicRoom } from "@/backend/durable-objects/public-room-list"
 import { InvalidActionError } from "@/shared/errors/game"
 import {
@@ -41,7 +46,7 @@ import {
 	toPlayerPrivateState,
 	toPublicState,
 } from "@/shared/game/core/state-types"
-import { parseGameAction } from "@/shared/game/protocol"
+import { type NotifyBody, parseGameAction } from "@/shared/game/protocol"
 import { connClose } from "@/shared/game/protocol/ws"
 import { minTradeOfferExpiry, processExpiredTradeOffers } from "@/shared/game/trading/trade"
 import { canAutoEndTurn } from "@/shared/game/turn-timer"
@@ -78,6 +83,8 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 	override initialState: GamePublicState | null = null
 
 	private gameState: GameState | null = null
+
+	private lastCommittedPhase: GamePhase | undefined = undefined
 
 	override shouldConnectionBeReadonly(_connection: Connection, _ctx: ConnectionContext) {
 		return true
@@ -263,8 +270,9 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 
 			if (parsedAction.type === "kick_player" && this.gameState) {
 				yield* this.closeSocketsForUser(parsedAction.playerId)
-				yield* this.notifyUserSession(parsedAction.playerId, "room_kicked", {
-					roomId: this.gameState.roomId,
+				yield* this.notifyUserSession(parsedAction.playerId, {
+					type: "room_kicked",
+					payload: { roomId: this.gameState.roomId },
 				})
 			}
 		})
@@ -301,10 +309,16 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			}
 			yield* this.commitAndBroadcast()
 
-			if (this.gameState.players.some(p => p.userId === userId)) {
-				yield* this.notifyUserSession(userId, "room_disconnected", {
-					roomId: this.gameState.roomId,
-					roomName: this.gameState.name,
+			if (
+				shouldOfferPendingReconnectOnDisconnect(this.gameState.phase) &&
+				this.gameState.players.some(p => p.userId === userId)
+			) {
+				yield* this.notifyUserSession(userId, {
+					type: "room_disconnected",
+					payload: {
+						roomId: this.gameState.roomId,
+						roomName: this.gameState.name,
+					},
 				})
 			}
 
@@ -480,7 +494,10 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 
 			this.gameState = state
 			this.persist()
-			yield* this.notifyUserSession(userId, "room_reconnected", { roomId: this.gameState.roomId })
+			yield* this.notifyUserSession(userId, {
+				type: "room_reconnected",
+				payload: { roomId: this.gameState.roomId },
+			})
 		})
 	}
 
@@ -488,10 +505,17 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 	private commitAndBroadcast(options?: { registry?: boolean }) {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState) return
+
+			const previousPhase = this.lastCommittedPhase
 			this.persist()
 			if (options?.registry) yield* this.syncRegistry()
 			this.syncPublicState()
 			yield* this.syncPrivateStates()
+
+			if (shouldClearPendingReconnectOnPhaseCommit(previousPhase, this.gameState.phase)) {
+				yield* this.clearPendingReconnectForUserIds(this.gameState.disconnectedUserIds)
+			}
+			this.lastCommittedPhase = this.gameState.phase
 		})
 	}
 
@@ -629,6 +653,12 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 				yield* Effect.promise(() => stub.unregister({ roomId: this.gameState!.roomId }))
 			}
 
+			if (this.gameState) {
+				yield* this.clearPendingReconnectForUserIds(
+					this.gameState.players.map(player => player.userId),
+				)
+			}
+
 			void this.ctx.storage.deleteAll()
 		})
 	}
@@ -676,43 +706,30 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			const raw = this.ctx.storage.kv.get<unknown>("gameState")
 			this.gameState = yield* decodeStoredGameState(raw)
 			if (this.gameState) {
+				this.lastCommittedPhase = this.gameState.phase
 				this.syncRoomAlarms()
 			}
 		})
 	}
 
-	/** Posts disconnect, reconnect, or kick events to the player's `UserSession` agent. */
-	private notifyUserSession(
-		userId: string,
-		type: "room_disconnected" | "room_reconnected" | "room_kicked",
-		payload: { roomId: string; roomName?: string },
-	) {
+	/** Posts a session notification to the player's `UserSession` agent. */
+	private notifyUserSession(userId: string, body: NotifyBody) {
 		if (isBotUserId(userId)) return Effect.void
 		if (!this.env.USER_SESSION) return Effect.void
 
 		return Effect.promise(async () => {
 			const stub = await getAgentByName(this.env.USER_SESSION, userId)
-			switch (type) {
-				case "room_disconnected":
-					return stub.notify({
-						type: "room_disconnected",
-						payload: {
-							roomId: payload.roomId,
-							roomName: payload.roomName ?? "",
-						},
-					})
-				case "room_reconnected":
-					return stub.notify({
-						type: "room_reconnected",
-						payload: { roomId: payload.roomId },
-					})
-				case "room_kicked":
-					return stub.notify({
-						type: "room_kicked",
-						payload: { roomId: payload.roomId },
-					})
-			}
+			return stub.notify(body)
 		})
+	}
+
+	/** Clears pending reconnect for the given seated players. */
+	private clearPendingReconnectForUserIds(userIds: readonly string[]) {
+		if (!this.gameState) return Effect.void
+		const { roomId } = this.gameState
+		return Effect.forEach(userIds, userId =>
+			this.notifyUserSession(userId, { type: "room_closed", payload: { roomId } }),
+		)
 	}
 
 	/** Registers or unregisters this room in the global lobby listing. */

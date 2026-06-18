@@ -15,3 +15,4 @@ export type NotifyBody =
 	| { type: "room_disconnected"; payload: PendingReconnectRoom }
 	| { type: "room_reconnected"; payload: { roomId: string } }
 	| { type: "room_kicked"; payload: { roomId: string } }
+	| { type: "room_closed"; payload: { roomId: string } }

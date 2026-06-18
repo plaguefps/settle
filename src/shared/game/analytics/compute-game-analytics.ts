@@ -22,7 +22,6 @@ export type DiceRollBucket = {
 
 export type ResourceProducedBucket = {
 	resource: Resource
-	label: string
 	count: number
 }
 
@@ -53,10 +52,6 @@ type BuildingCounts = {
 	roads: number
 	settlements: number
 	cities: number
-}
-
-function resourceLabel(resource: Resource): string {
-	return resource.charAt(0).toUpperCase() + resource.slice(1)
 }
 
 function sumPartialHand(resources: Partial<Record<Resource, number>>): number {
@@ -226,7 +221,6 @@ export function computeGameAnalytics(input: ComputeGameAnalyticsInput): GameAnal
 
 	const resourcesProduced: ResourceProducedBucket[] = RESOURCES.map(resource => ({
 		resource,
-		label: resourceLabel(resource),
 		count: producedByResource[resource],
 	}))
 

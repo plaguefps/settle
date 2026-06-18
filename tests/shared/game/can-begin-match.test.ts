@@ -1,9 +1,5 @@
 import { describe, expect, it } from "bun:test"
-import {
-	assertCanBeginMatch,
-	canBeginMatch,
-	seatsCanBeginMatch,
-} from "@/shared/game/core/can-begin-match"
+import { assertCanBeginMatch, seatsCanBeginMatch } from "@/shared/game/core/can-begin-match"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { runResult } from "../../helpers/effect"
@@ -17,13 +13,13 @@ describe("can-begin-match", () => {
 			"Host",
 			defaultRoomSettings(),
 		)
-		expect(canBeginMatch(state)).toBe(false)
+		expect(seatsCanBeginMatch(state.players)).toBe(false)
 
 		const ready = {
 			...state,
 			players: [{ ...state.players[0]!, ready: true }],
 		}
-		expect(canBeginMatch(ready)).toBe(false)
+		expect(seatsCanBeginMatch(ready.players)).toBe(false)
 
 		const twoReady = {
 			...state,
@@ -38,7 +34,6 @@ describe("can-begin-match", () => {
 				},
 			],
 		}
-		expect(canBeginMatch(twoReady)).toBe(true)
 		expect(seatsCanBeginMatch(twoReady.players)).toBe(true)
 	})
 

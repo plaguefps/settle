@@ -3,7 +3,7 @@ import { Effect } from "effect"
 import { InvalidActionError } from "@/shared/errors/game"
 import { NotHostError } from "@/shared/errors/lobby"
 import { canAddBot, createBotPlayer, isBotPlayer } from "@/shared/game/bots/bot-player"
-import { assertCanBeginMatch, canBeginMatch } from "@/shared/game/core/can-begin-match"
+import { assertCanBeginMatch, seatsCanBeginMatch } from "@/shared/game/core/can-begin-match"
 import { beginMatch } from "@/shared/game/core/match-lifecycle"
 import { parseRoomSettings } from "@/shared/game/core/room-settings"
 
@@ -21,7 +21,8 @@ export function handleToggleReady(state: GameState, playerId: string) {
 			...state,
 			players: state.players.map(p => (p.userId === playerId ? { ...p, ready: !p.ready } : p)),
 		}
-		if (state.phase === "finished" && canBeginMatch(next)) {
+		// Finished-phase rematch auto-starts when all seats are ready; lobby start still requires host `start_game`.
+		if (state.phase === "finished" && seatsCanBeginMatch(next.players)) {
 			return yield* beginMatch(next, "toggle_ready")
 		}
 		return next

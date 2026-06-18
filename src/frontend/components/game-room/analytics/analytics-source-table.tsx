@@ -1,6 +1,6 @@
 import type { PlayerResourceSourceRow } from "@/shared/game/analytics/compute-game-analytics"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
-import { AnalyticsPlayerName } from "@/frontend/components/game-room/analytics/analytics-player-name"
+import { PlayerName } from "@/frontend/components/game-room/player-name"
 import {
 	Table,
 	TableBody,
@@ -36,11 +36,7 @@ export function AnalyticsSourceTable({ publicState, rows }: AnalyticsSourceTable
 				{rows.map(row => (
 					<TableRow key={row.userId}>
 						<TableCell>
-							<AnalyticsPlayerName
-								publicState={publicState}
-								userId={row.userId}
-								displayName={row.displayName}
-							/>
+							<PlayerName state={publicState} userId={row.userId} displayName={row.displayName} />
 						</TableCell>
 						<TableCell
 							className={cn(

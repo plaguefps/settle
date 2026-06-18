@@ -2,10 +2,10 @@ import type { GameAnalytics } from "@/shared/game/analytics/compute-game-analyti
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import { BarChart3 } from "lucide-react"
 import { useState } from "react"
+import { AnalyticsDialog } from "@/frontend/components/game-room/analytics/analytics-dialog"
 import { GameAnalyticsContent } from "@/frontend/components/game-room/analytics/game-analytics-content"
 import { AudioMuteButton } from "@/frontend/components/game-shell/audio-mute-button"
 import { Button } from "@/frontend/components/ui/button"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/frontend/components/ui/dialog"
 import { cn } from "@/shared/lib/utils"
 
 type GameTopLeftChromeProps = {
@@ -39,20 +39,15 @@ export function GameTopLeftChrome({
 					<BarChart3 className="size-4" />
 				</Button>
 			</div>
-			<Dialog open={analyticsOpen} onOpenChange={setAnalyticsOpen}>
-				<DialogContent className="flex max-h-[90vh] max-w-3xl flex-col gap-4 overflow-hidden sm:max-w-3xl">
-					<DialogHeader>
-						<DialogTitle>Game analytics</DialogTitle>
-					</DialogHeader>
-					{analytics && publicState ? (
-						<GameAnalyticsContent
-							publicState={publicState}
-							viewerUserId={viewerUserId}
-							analytics={analytics}
-						/>
-					) : null}
-				</DialogContent>
-			</Dialog>
+			<AnalyticsDialog open={analyticsOpen} onOpenChange={setAnalyticsOpen} title="Game analytics">
+				{analytics && publicState ? (
+					<GameAnalyticsContent
+						publicState={publicState}
+						viewerUserId={viewerUserId}
+						analytics={analytics}
+					/>
+				) : null}
+			</AnalyticsDialog>
 		</>
 	)
 }

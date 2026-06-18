@@ -23,6 +23,7 @@ export function RoomSetupView({ userId, publicState, sendAction }: RoomSetupView
 		publicState,
 		privateState,
 		viewerUserId: userId,
+		enabled: (publicState?.actionLog.length ?? 0) > 0,
 	})
 	const { board, setup } = useRoomSetupBoard({ publicState, userId, sendAction })
 	const { isMySetupTurn, setupPendingIntersection } = setup

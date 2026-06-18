@@ -10,6 +10,7 @@ type UseGameAnalyticsInput = {
 	publicState: GamePublicState | null
 	privateState: PlayerPrivateState | null
 	viewerUserId: string
+	enabled?: boolean
 }
 
 /** Memoized analytics snapshot for the current viewer. */
@@ -17,9 +18,10 @@ export function useGameAnalytics({
 	publicState,
 	privateState,
 	viewerUserId,
+	enabled = true,
 }: UseGameAnalyticsInput): GameAnalytics | null {
 	return useMemo(() => {
-		if (!publicState) return null
+		if (!enabled || !publicState) return null
 		const actionLog = selectViewerActionLog(publicState.actionLog, privateState?.actionLog ?? null)
 		return computeGameAnalytics({
 			publicState,
@@ -27,5 +29,5 @@ export function useGameAnalytics({
 			viewerUserId,
 			viewerTotalVictoryPoints: privateState?.totalVictoryPoints,
 		})
-	}, [publicState, privateState, viewerUserId])
+	}, [enabled, publicState, privateState, viewerUserId])
 }

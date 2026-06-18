@@ -1,10 +1,7 @@
 import type { PlayerOverviewRow } from "@/shared/game/analytics/compute-game-analytics"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import type { ReactNode } from "react"
-import {
-	AnalyticsPlayerName,
-	playerColor,
-} from "@/frontend/components/game-room/analytics/analytics-player-name"
+import { getPlayerSeatColor, PlayerName } from "@/frontend/components/game-room/player-name"
 import { CityIcon, DevCardIcon, RoadIcon, SettlementIcon } from "@/frontend/components/game/icons"
 import {
 	Table,
@@ -41,7 +38,7 @@ export function AnalyticsOverviewTable({
 	viewerUserId,
 	rows,
 }: AnalyticsOverviewTableProps) {
-	const viewerColor = playerColor(publicState, viewerUserId)
+	const viewerColor = getPlayerSeatColor(publicState, viewerUserId)
 
 	return (
 		<Table>
@@ -79,11 +76,7 @@ export function AnalyticsOverviewTable({
 				{rows.map(row => (
 					<TableRow key={row.userId}>
 						<TableCell>
-							<AnalyticsPlayerName
-								publicState={publicState}
-								userId={row.userId}
-								displayName={row.displayName}
-							/>
+							<PlayerName state={publicState} userId={row.userId} displayName={row.displayName} />
 						</TableCell>
 						<TableCell className="text-right tabular-nums">{row.roadsBuilt}</TableCell>
 						<TableCell className="text-right tabular-nums">{row.settlementsBuilt}</TableCell>

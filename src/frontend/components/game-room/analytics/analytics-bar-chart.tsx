@@ -1,4 +1,5 @@
 import type { Resource } from "@/shared/game/types"
+import type { ReactNode } from "react"
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
 import { ResourceIcon } from "@/frontend/components/game/icons"
 import {
@@ -54,6 +55,27 @@ function ResourceAxisTick({ x = 0, y = 0, payload }: ResourceAxisTickProps) {
 	)
 }
 
+function AnalyticsBarChartFrame({
+	chartConfig,
+	data,
+	xAxis,
+}: {
+	chartConfig: ChartConfig
+	data: ReadonlyArray<DiceBarDatum | ResourceBarDatum>
+	xAxis: ReactNode
+}) {
+	return (
+		<ChartContainer config={chartConfig} className="aspect-auto h-full min-h-0 w-full">
+			<BarChart accessibilityLayer data={data}>
+				<CartesianGrid vertical={false} />
+				{xAxis}
+				<ChartTooltip content={<ChartTooltipContent />} />
+				<Bar dataKey="count" fill="var(--color-count)" radius={4} />
+			</BarChart>
+		</ChartContainer>
+	)
+}
+
 /** Shared bar chart for analytics tabs. */
 export function AnalyticsBarChart(props: AnalyticsBarChartProps) {
 	const chartConfig = {
@@ -63,24 +85,29 @@ export function AnalyticsBarChart(props: AnalyticsBarChartProps) {
 		},
 	} satisfies ChartConfig
 
+	if (props.variant === "dice") {
+		return (
+			<AnalyticsBarChartFrame
+				chartConfig={chartConfig}
+				data={props.data}
+				xAxis={<XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} />}
+			/>
+		)
+	}
+
 	return (
-		<ChartContainer config={chartConfig} className="aspect-auto h-full min-h-0 w-full">
-			<BarChart accessibilityLayer data={[...props.data]}>
-				<CartesianGrid vertical={false} />
-				{props.variant === "resource" ? (
-					<XAxis
-						dataKey="resource"
-						tickLine={false}
-						axisLine={false}
-						height={40}
-						tick={ResourceAxisTick}
-					/>
-				) : (
-					<XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} />
-				)}
-				<ChartTooltip content={<ChartTooltipContent />} />
-				<Bar dataKey="count" fill="var(--color-count)" radius={4} />
-			</BarChart>
-		</ChartContainer>
+		<AnalyticsBarChartFrame
+			chartConfig={chartConfig}
+			data={props.data}
+			xAxis={
+				<XAxis
+					dataKey="resource"
+					tickLine={false}
+					axisLine={false}
+					height={40}
+					tick={ResourceAxisTick}
+				/>
+			}
+		/>
 	)
 }

@@ -79,9 +79,3 @@ export class BoardGenerationError extends S.TaggedErrorClass<BoardGenerationErro
 		return `Board generation failed: ${this.reason}`
 	}
 }
-
-/** Formats a wire domain error for UI display. */
-export function formatAppError(error: { message?: string } | null | undefined): string | null {
-	if (!error) return null
-	return error.message ?? "An error occurred"
-}

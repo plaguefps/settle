@@ -1,5 +1,5 @@
-import type { WireTaggedError } from "@/shared/errors/wire"
 import type { GameState, PlayerState } from "@/shared/game/protocol/state/game"
+import type { RpcDomainError } from "@/shared/rpc/errors"
 import { Effect } from "effect"
 import { InsufficientResourcesError, InvalidActionError } from "@/shared/errors/game"
 import { appendActivatedDevCard, appendLog, toResourceRecord } from "@/shared/game/core/game-log"
@@ -27,7 +27,7 @@ export type DevCardPlayContext = {
 	cardIdx: number
 }
 
-type DevCardPlayFn<E extends WireTaggedError = never> = (ctx: {
+type DevCardPlayFn<E extends RpcDomainError = never> = (ctx: {
 	state: GameState
 	ps: PlayerState
 }) => Effect.Effect<GameState, E>
@@ -91,7 +91,7 @@ export function assertCanPlayDevCard(
 }
 
 /** With played dev card. */
-export function withPlayedDevCard<E extends WireTaggedError>(
+export function withPlayedDevCard<E extends RpcDomainError>(
 	state: GameState,
 	playerId: string,
 	cardId: string,

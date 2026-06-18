@@ -18,8 +18,6 @@ export { PublicRoomSchema, RegisterRoomBodySchema } from "@/shared/game/protocol
 export type { NotifyBody, PendingReconnectRoom } from "@/shared/game/protocol/notifications"
 export { PendingReconnectRoomSchema } from "@/shared/game/protocol/notifications"
 export type { LobbyRegistryState, UserSessionState } from "@/shared/game/protocol/agent-state"
-export { PlayActionErrorSchema, isPlayActionError } from "@/shared/game/protocol/play-action"
-export type { PlayActionError } from "@/shared/game/protocol/play-action"
 export { decodePlayerPrivateState } from "@/shared/game/protocol/decode-private-state"
 export {
 	decodeGameAction,

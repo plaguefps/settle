@@ -5,6 +5,7 @@ import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import { useHotkeys } from "@tanstack/react-hotkeys"
 import { useMemo, useState } from "react"
+import { ActionHint } from "@/frontend/components/game-room/action-hint"
 import { BuildActionButtons } from "@/frontend/components/game-room/build-action-buttons"
 import { DevCardResourceArea } from "@/frontend/components/game-room/dev-card-resource-area"
 import { DiceDisplay, idleDiceForRoom } from "@/frontend/components/game-room/dice-display"
@@ -19,6 +20,7 @@ import { PersistentTurnActions } from "@/frontend/components/game-room/persisten
 import { PlayingDevCardRail } from "@/frontend/components/game-room/playing/playing-dev-card-rail"
 import { useDiscardSelection } from "@/frontend/components/game-room/playing/use-discard-selection"
 import { useTradeDockState } from "@/frontend/components/game-room/playing/use-trade-dock-state"
+import { useRoomActionFeedback } from "@/frontend/components/game-room/room-action-feedback-context"
 import { TradePanel } from "@/frontend/components/game-room/trade-panel"
 import {
 	computeBankTradeValidity,
@@ -84,6 +86,7 @@ export function PlayingActionBar({
 	pendingBuildConfirm,
 	clearPendingBuildConfirm,
 }: PlayingActionBarProps) {
+	const { actionHint } = useRoomActionFeedback()
 	const { displayHand, serverHand: hand } = useDisplayHandContext()
 	const trade = useTradeDockState()
 	const [openAcceptId, setOpenAcceptId] = useState<string | null>(null)
@@ -252,7 +255,11 @@ export function PlayingActionBar({
 	) : undefined
 
 	return (
-		<>
+		<div className="relative">
+			<ActionHint
+				message={actionHint}
+				className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 w-full max-w-xs -translate-x-1/2 text-center text-xs text-amber-200/80"
+			/>
 			<OutgoingTradePanel
 				publicState={publicState}
 				userId={userId}
@@ -358,6 +365,6 @@ export function PlayingActionBar({
 					</div>
 				</div>
 			</div>
-		</>
+		</div>
 	)
 }

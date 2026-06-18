@@ -1,3 +1,5 @@
+import { ActionHint } from "@/frontend/components/game-room/action-hint"
+import { useRoomActionFeedback } from "@/frontend/components/game-room/room-action-feedback-context"
 import { Button } from "@/frontend/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
 import { Checkbox } from "@/frontend/components/ui/checkbox"
@@ -29,6 +31,8 @@ export function LobbyPanel({
 	onAddBot,
 	onStart,
 }: LobbyPanelProps) {
+	const { actionHint } = useRoomActionFeedback()
+
 	return (
 		<Card className="bg-card">
 			<CardHeader className="py-3">
@@ -75,6 +79,7 @@ export function LobbyPanel({
 						)}
 					</>
 				)}
+				<ActionHint message={actionHint} />
 			</CardContent>
 		</Card>
 	)

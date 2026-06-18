@@ -1,13 +1,18 @@
 import type { GameRoom } from "@/backend/durable-objects/game-room"
+import type { SendActionResult } from "@/frontend/hooks/send-action-result"
 import type { UserSessionState } from "@/shared/game/protocol/agent-state"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import { useAgent } from "agents/react"
 import { Option } from "effect"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { failRpcSystem, presentPlayActionError } from "@/frontend/hooks/present-play-action-error"
 import { usePlayerIdentity } from "@/frontend/hooks/use-player-identity"
 import { parseMessage, type GameAction } from "@/shared/game/protocol"
 import { decodePlayerPrivateState } from "@/shared/game/protocol/decode-private-state"
-import { isPlayActionError } from "@/shared/game/protocol/play-action"
+import { decodePlayActionResult } from "@/shared/rpc"
+import { isRpcOk } from "@/shared/rpc/result"
+
+const ACTION_HINT_MS = 2500
 
 export type RoomBootstrapSnapshot = {
 	publicState: GamePublicState
@@ -27,16 +32,41 @@ export function useRoomSocket(
 		() => bootstrapSnapshot?.privateState ?? null,
 	)
 	const [connected, setConnected] = useState(false)
-	const [lastError, setLastError] = useState<{ message?: string } | null>(null)
+	const [actionHint, setActionHint] = useState<string | null>(null)
+	const [lastError, setLastError] = useState<string | null>(null)
+	const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 	const reconnectTokenRef = useRef(crypto.randomUUID())
 
 	const isActive = ready && !!roomId
 
+	const clearActionHintTimer = useCallback(() => {
+		if (hintTimerRef.current) {
+			clearTimeout(hintTimerRef.current)
+			hintTimerRef.current = null
+		}
+	}, [])
+
+	const showActionHint = useCallback(
+		(message: string) => {
+			clearActionHintTimer()
+			setActionHint(message)
+			hintTimerRef.current = setTimeout(() => {
+				setActionHint(null)
+				hintTimerRef.current = null
+			}, ACTION_HINT_MS)
+		},
+		[clearActionHintTimer],
+	)
+
 	useEffect(() => {
 		setPublicState(bootstrapSnapshot?.publicState ?? null)
 		setPrivateState(bootstrapSnapshot?.privateState ?? null)
+		setActionHint(null)
 		setLastError(null)
-	}, [roomId, bootstrapSnapshot])
+		clearActionHintTimer()
+	}, [roomId, bootstrapSnapshot, clearActionHintTimer])
+
+	useEffect(() => () => clearActionHintTimer(), [clearActionHintTimer])
 
 	const agent = useAgent<GameRoom, GamePublicState | null>({
 		agent: "GameRoom",
@@ -70,32 +100,36 @@ export function useRoomSocket(
 	}, [isActive, roomId, agent])
 
 	const sendAction = useCallback(
-		async (action: GameAction) => {
-			if (!isActive) return
+		async (action: GameAction): Promise<SendActionResult> => {
+			const feedback = { setLastError, showActionHint }
+
+			if (!isActive) return { ok: true }
 			if (agent.readyState !== WebSocket.OPEN) {
-				setLastError({ message: "Not connected to room" })
-				return
+				return failRpcSystem("Not connected to room", feedback)
 			}
 
 			setLastError(null)
-			try {
-				const result = await agent.stub.playAction(action)
-				if (result && isPlayActionError(result)) {
-					setLastError(result)
-				}
-			} catch (error) {
-				setLastError({
-					message: error instanceof Error ? error.message : "Action failed",
-				})
+			const result = await agent.stub.playAction(action)
+			const decoded = decodePlayActionResult(result)
+			if (!decoded) {
+				return failRpcSystem("Action failed", feedback)
 			}
+
+			if (isRpcOk(decoded)) {
+				setActionHint(null)
+				return { ok: true }
+			}
+
+			return presentPlayActionError(decoded.error, feedback)
 		},
-		[isActive, agent],
+		[isActive, agent, showActionHint],
 	)
 
 	return {
 		publicState,
 		privateState,
 		connected: isActive && connected,
+		actionHint,
 		lastError,
 		sendAction,
 	}

@@ -1,40 +1,31 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
 import { Effect } from "effect"
 import { InvalidActionError } from "@/shared/errors/game"
-import { MinPlayersError, NotHostError, NotReadyError } from "@/shared/errors/lobby"
-import { generateBoard } from "@/shared/game/board/generate"
+import { NotHostError } from "@/shared/errors/lobby"
 import { canAddBot, createBotPlayer, isBotPlayer } from "@/shared/game/bots/bot-player"
+import { assertCanBeginMatch, seatsCanBeginMatch } from "@/shared/game/core/can-begin-match"
+import { beginMatch } from "@/shared/game/core/match-lifecycle"
 import { parseRoomSettings } from "@/shared/game/core/room-settings"
-import { initPlayerStates } from "@/shared/game/core/state-types"
-import { DEV_CARD_DECK, MIN_PLAYERS } from "@/shared/game/types"
-
-function shuffle<T>(arr: T[], seed: number): T[] {
-	const rng = () => {
-		seed = (seed * 1103515245 + 12345) & 0x7fffffff
-		return seed / 0x7fffffff
-	}
-	const copy = [...arr]
-	for (let i = copy.length - 1; i > 0; i--) {
-		const j = Math.floor(rng() * (i + 1))
-		;[copy[i], copy[j]] = [copy[j]!, copy[i]!]
-	}
-	return copy
-}
 
 /** Applies the `toggle ready` action to game state. */
 export function handleToggleReady(state: GameState, playerId: string) {
 	return Effect.gen(function* () {
-		if (state.phase !== "lobby") {
+		if (state.phase !== "lobby" && state.phase !== "finished") {
 			return yield* new InvalidActionError({
 				action: "toggle_ready",
-				reason: "Not in lobby",
+				reason: "Not in lobby or finished phase",
 				phase: state.phase,
 			})
 		}
-		return {
+		const next = {
 			...state,
 			players: state.players.map(p => (p.userId === playerId ? { ...p, ready: !p.ready } : p)),
 		}
+		// Finished-phase rematch auto-starts when all seats are ready; lobby start still requires host `start_game`.
+		if (state.phase === "finished" && seatsCanBeginMatch(next.players)) {
+			return yield* beginMatch(next, "toggle_ready")
+		}
+		return next
 	})
 }
 
@@ -188,46 +179,8 @@ export function handleStartGame(state: GameState, playerId: string) {
 				phase: state.phase,
 			})
 		}
-		if (state.players.length < MIN_PLAYERS) {
-			return yield* new MinPlayersError({
-				current: state.players.length,
-				required: MIN_PLAYERS,
-			})
-		}
-		if (!state.players.every(p => isBotPlayer(p) || p.ready)) {
-			return yield* new NotReadyError({ message: "All players must be ready" })
-		}
+		yield* assertCanBeginMatch(state)
 
-		const seed = Date.now()
-		const board = yield* generateBoard(seed).pipe(
-			Effect.mapError(
-				error =>
-					new InvalidActionError({
-						action: "start_game",
-						reason: error.reason,
-						phase: state.phase,
-					}),
-			),
-		)
-		const playerStates = initPlayerStates(state)
-		const shuffledDeck = shuffle([...DEV_CARD_DECK], seed)
-		const setupTurnOrder = shuffle(
-			Array.from({ length: state.players.length }, (_, i) => i),
-			seed + 1,
-		)
-		return {
-			...state,
-			phase: "setup" as const,
-			playerStates,
-			board,
-			setupRound: 1 as const,
-			setupStep: 0,
-			setupTurnOrder,
-			setupPendingIntersection: null,
-			currentPlayerIndex: setupTurnOrder[0] ?? 0,
-			devDeck: shuffledDeck,
-			seed,
-			hasRolled: false,
-		}
+		return yield* beginMatch(state, "start_game")
 	})
 }

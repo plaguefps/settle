@@ -1,4 +1,5 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
+import { enterFinishedState } from "@/shared/game/core/match-lifecycle"
 import { computeRoadLength, computeTotalVP, getCurrentPlayer } from "@/shared/game/core/state-types"
 import { removeOffersForPlayer } from "@/shared/game/trading/trade"
 import { clearTurnTimers, withRollTimer } from "@/shared/game/turn-timer"
@@ -39,7 +40,7 @@ export function updateBonuses(state: GameState): GameState {
 /** Only the player who just ended their turn can win; VP is not earned on others' turns. */
 function checkWinner(state: GameState, endedPlayerId: string): GameState {
 	if (!playerMeetsVictoryThreshold(state, endedPlayerId)) return state
-	return clearTurnTimers({ ...state, phase: "finished", winnerId: endedPlayerId })
+	return enterFinishedState(state, endedPlayerId)
 }
 
 /** Advance turn after player end. */

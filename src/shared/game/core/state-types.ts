@@ -3,6 +3,7 @@ import type { RoomSettings } from "@/shared/game/protocol/state/settings"
 import type { ResourceHand } from "@/shared/game/types"
 import { Effect } from "effect"
 import { projectViewerActionLog, redactPublicActionLog } from "@/shared/game/core/game-log"
+import { clearedMatchFields } from "@/shared/game/core/match-baseline"
 import { parseRoomSettings } from "@/shared/game/core/room-settings"
 import {
 	GamePublicStateSchema,
@@ -11,7 +12,6 @@ import {
 	type PlayerState,
 } from "@/shared/game/protocol/state/game"
 import { EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "@/shared/game/topology/hexes"
-import { initialBankStock } from "@/shared/game/trading/trade"
 import { emptyHand, initialProductionStock } from "@/shared/game/types"
 
 /** Which turn timer is currently driving auto-actions. */
@@ -45,36 +45,10 @@ export function createInitialGameState(
 					color: PLAYER_COLORS[0]!,
 				},
 			],
-			playerStates: [],
-			board: null,
-			roads: [],
-			buildings: [],
-			currentPlayerIndex: 0,
-			setupRound: null,
-			setupStep: 0,
-			setupTurnOrder: [],
-			setupPendingIntersection: null,
-			lastDice: null,
-			hasRolled: false,
-			hasBuiltThisTurn: false,
-			devCardPlayedThisTurn: false,
-			longestRoadPlayerId: null,
-			largestArmyPlayerId: null,
-			winnerId: null,
-			pendingDiscard: [],
-			pendingRobberMove: false,
-			roadBuildingPending: null,
-			activeTradeOffers: [],
-			bankStock: initialBankStock(),
-			devDeck: [],
+			...clearedMatchFields(),
 			seed: Date.now(),
-			actionLog: [],
 			disconnectedUserIds: [],
 			bannedUserIds: [],
-			turnRollDeadlineMs: null,
-			turnActionDeadlineMs: null,
-			turnDiscardDeadlineMs: null,
-			turnActionFrozenRemainingMs: null,
 		})),
 	)
 }
@@ -156,6 +130,7 @@ export function toPublicState(state: GameState): GamePublicState {
 			resourceCount: resourceCount(p.hand),
 			devCardCount: p.devCards.filter(c => !c.playedThisTurn).length,
 			victoryPoints: computePublicVP(state, p.userId),
+			...(state.phase === "finished" ? { victoryPointCards: p.victoryPointCards } : {}),
 			knightsPlayed: p.knightsPlayed,
 			longestRoad: computeRoadLength(state, p.userId),
 		})),

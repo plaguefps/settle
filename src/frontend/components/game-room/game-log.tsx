@@ -1,6 +1,7 @@
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import type { GameLogEntry } from "@/shared/game/protocol/state/log"
 import { useEffect, useRef, type ReactNode } from "react"
+import { getPlayerSeatColor, PlayerName } from "@/frontend/components/game-room/player-name"
 import { useRoomViewerState } from "@/frontend/components/game-room/room-viewer-state-context"
 import {
 	CityIcon,
@@ -18,22 +19,6 @@ import { Separator } from "@/frontend/components/ui/separator"
 import { selectViewerActionLog } from "@/shared/game/core/game-log"
 import { DEV_CARD_INFO } from "@/shared/game/dev-cards"
 import { RESOURCES, type Piece, type Resource } from "@/shared/game/types"
-
-function playerColor(state: GamePublicState, userId: string): string {
-	return state.players.find(p => p.userId === userId)?.color ?? "#64748b"
-}
-
-function playerName(state: GamePublicState, userId: string): string {
-	return state.players.find(p => p.userId === userId)?.displayName ?? "Unknown"
-}
-
-function PlayerName({ state, userId }: { state: GamePublicState; userId: string }) {
-	return (
-		<span className="font-semibold" style={{ color: playerColor(state, userId) }}>
-			{playerName(state, userId)}
-		</span>
-	)
-}
 
 function PieceLabel({ piece, color }: { piece: Piece; color: string }) {
 	return (
@@ -85,7 +70,7 @@ function LogEntryContent({
 			return (
 				<>
 					<PlayerName state={state} userId={entry.userId} /> built a{" "}
-					<PieceLabel piece={entry.piece} color={playerColor(state, entry.userId)} />
+					<PieceLabel piece={entry.piece} color={getPlayerSeatColor(state, entry.userId)} />
 					<VpGainedLabel piece={entry.piece} />
 				</>
 			)

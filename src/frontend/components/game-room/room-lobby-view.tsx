@@ -3,7 +3,7 @@ import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import { LobbyPanel } from "@/frontend/components/game-room/lobby-panel"
 import { PlayerList } from "@/frontend/components/game-room/player-list"
 import { RoomSettingsPanel } from "@/frontend/components/game-room/room-settings-panel"
-import { isBotPlayer } from "@/shared/game/bots/bot-player"
+import { seatsCanBeginMatch } from "@/shared/game/core/can-begin-match"
 
 type RoomLobbyViewProps = {
 	publicState: GamePublicState | null
@@ -24,8 +24,7 @@ export function RoomLobbyView({ publicState, connected, userId, sendAction }: Ro
 
 	const isHost = publicState.hostId === userId
 	const me = publicState.players.find(p => p.userId === userId)
-	const allHumansReady = publicState.players.every(p => isBotPlayer(p) || p.ready)
-	const canStart = isHost && allHumansReady && publicState.players.length >= 2
+	const canStart = isHost && seatsCanBeginMatch(publicState.players)
 	const canAddBot = isHost && publicState.players.length < 4
 
 	return (

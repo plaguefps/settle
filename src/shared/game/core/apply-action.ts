@@ -30,6 +30,7 @@ import {
 	handleToggleReady,
 	handleUpdateSettings,
 } from "@/shared/game/core/lobby-actions"
+import { handleReturnToLobby } from "@/shared/game/core/match-lifecycle"
 import { handleDiscard, handleMoveRobber } from "@/shared/game/core/robber-actions"
 import { handleEndTurn, handleRollDice } from "@/shared/game/core/turn-actions"
 import { tryAutoEndTurnForVictory } from "@/shared/game/core/turn-flow"
@@ -72,6 +73,8 @@ function applyActionInner(state: GameState, action: GameAction, playerId: string
 				return yield* handleRemoveBot(state, playerId, action.playerId)
 			case "start_game":
 				return yield* handleStartGame(state, playerId)
+			case "return_to_lobby":
+				return yield* handleReturnToLobby(state, playerId)
 			case "setup_build_settlement":
 				return yield* handleSetupBuildSettlement(state, playerId, action.intersectionId)
 			case "setup_build_road":

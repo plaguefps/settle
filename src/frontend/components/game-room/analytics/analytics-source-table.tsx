@@ -1,4 +1,6 @@
 import type { PlayerResourceSourceRow } from "@/shared/game/analytics/compute-game-analytics"
+import type { GamePublicState } from "@/shared/game/protocol/state/game"
+import { AnalyticsPlayerName } from "@/frontend/components/game-room/analytics/analytics-player-name"
 import {
 	Table,
 	TableBody,
@@ -10,6 +12,7 @@ import {
 import { cn } from "@/shared/lib/utils"
 
 type AnalyticsSourceTableProps = {
+	publicState: GamePublicState
 	rows: PlayerResourceSourceRow[]
 }
 
@@ -18,7 +21,7 @@ function highlightClass(isTop: boolean): string {
 }
 
 /** Tab 4: where each player got the most resources. */
-export function AnalyticsSourceTable({ rows }: AnalyticsSourceTableProps) {
+export function AnalyticsSourceTable({ publicState, rows }: AnalyticsSourceTableProps) {
 	return (
 		<Table>
 			<TableHeader>
@@ -32,7 +35,13 @@ export function AnalyticsSourceTable({ rows }: AnalyticsSourceTableProps) {
 			<TableBody>
 				{rows.map(row => (
 					<TableRow key={row.userId}>
-						<TableCell className="font-medium">{row.displayName}</TableCell>
+						<TableCell>
+							<AnalyticsPlayerName
+								publicState={publicState}
+								userId={row.userId}
+								displayName={row.displayName}
+							/>
+						</TableCell>
 						<TableCell
 							className={cn(
 								"text-right tabular-nums",

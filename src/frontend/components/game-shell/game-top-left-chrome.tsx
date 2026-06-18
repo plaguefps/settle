@@ -1,4 +1,5 @@
 import type { GameAnalytics } from "@/shared/game/analytics/compute-game-analytics"
+import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import { BarChart3 } from "lucide-react"
 import { useState } from "react"
 import { GameAnalyticsContent } from "@/frontend/components/game-room/analytics/game-analytics-content"
@@ -8,11 +9,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/frontend/com
 import { cn } from "@/shared/lib/utils"
 
 type GameTopLeftChromeProps = {
+	publicState: GamePublicState | null
 	analytics: GameAnalytics | null
 }
 
 /** Top-left overlay controls: audio mute and analytics. */
-export function GameTopLeftChrome({ analytics }: GameTopLeftChromeProps) {
+export function GameTopLeftChrome({ publicState, analytics }: GameTopLeftChromeProps) {
 	const [analyticsOpen, setAnalyticsOpen] = useState(false)
 
 	return (
@@ -37,7 +39,9 @@ export function GameTopLeftChrome({ analytics }: GameTopLeftChromeProps) {
 					<DialogHeader>
 						<DialogTitle>Game analytics</DialogTitle>
 					</DialogHeader>
-					{analytics ? <GameAnalyticsContent analytics={analytics} /> : null}
+					{analytics && publicState ? (
+						<GameAnalyticsContent publicState={publicState} analytics={analytics} />
+					) : null}
 				</DialogContent>
 			</Dialog>
 		</>

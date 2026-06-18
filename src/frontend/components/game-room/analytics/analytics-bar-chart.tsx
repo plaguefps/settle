@@ -1,4 +1,6 @@
+import type { Resource } from "@/shared/game/types"
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
+import { ResourceIcon } from "@/frontend/components/game/icons"
 import {
 	ChartContainer,
 	ChartTooltip,
@@ -6,26 +8,76 @@ import {
 	type ChartConfig,
 } from "@/frontend/components/ui/chart"
 
-type AnalyticsBarChartProps = {
-	data: ReadonlyArray<{ label: string; count: number }>
-	valueLabel: string
-	color: string
+const CHART_TICK_ICON_SIZE = 24
+
+type DiceBarDatum = { label: string; count: number }
+type ResourceBarDatum = { resource: Resource; count: number }
+
+type AnalyticsBarChartProps =
+	| {
+			variant: "dice"
+			data: ReadonlyArray<DiceBarDatum>
+			valueLabel: string
+	  }
+	| {
+			variant: "resource"
+			data: ReadonlyArray<ResourceBarDatum>
+			valueLabel: string
+	  }
+
+type ResourceAxisTickProps = {
+	x?: string | number
+	y?: string | number
+	payload?: { value: Resource }
+}
+
+function ResourceAxisTick({ x = 0, y = 0, payload }: ResourceAxisTickProps) {
+	const resource = payload?.value
+	if (!resource) return null
+
+	const xPos = typeof x === "number" ? x : Number(x)
+	const yPos = typeof y === "number" ? y : Number(y)
+
+	return (
+		<g transform={`translate(${xPos},${yPos})`}>
+			<foreignObject
+				x={-CHART_TICK_ICON_SIZE / 2}
+				y={4}
+				width={CHART_TICK_ICON_SIZE}
+				height={CHART_TICK_ICON_SIZE}
+			>
+				<div className="flex items-center justify-center">
+					<ResourceIcon resource={resource} size={CHART_TICK_ICON_SIZE} />
+				</div>
+			</foreignObject>
+		</g>
+	)
 }
 
 /** Shared bar chart for analytics tabs. */
-export function AnalyticsBarChart({ data, valueLabel, color }: AnalyticsBarChartProps) {
+export function AnalyticsBarChart(props: AnalyticsBarChartProps) {
 	const chartConfig = {
 		count: {
-			label: valueLabel,
-			color,
+			label: props.valueLabel,
+			color: "var(--color-primary)",
 		},
 	} satisfies ChartConfig
 
 	return (
 		<ChartContainer config={chartConfig} className="min-h-[220px] w-full">
-			<BarChart accessibilityLayer data={data}>
+			<BarChart accessibilityLayer data={[...props.data]}>
 				<CartesianGrid vertical={false} />
-				<XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} />
+				{props.variant === "resource" ? (
+					<XAxis
+						dataKey="resource"
+						tickLine={false}
+						axisLine={false}
+						height={40}
+						tick={ResourceAxisTick}
+					/>
+				) : (
+					<XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} />
+				)}
 				<ChartTooltip content={<ChartTooltipContent />} />
 				<Bar dataKey="count" fill="var(--color-count)" radius={4} />
 			</BarChart>

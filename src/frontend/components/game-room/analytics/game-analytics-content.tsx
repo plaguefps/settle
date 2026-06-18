@@ -1,4 +1,5 @@
 import type { GameAnalytics } from "@/shared/game/analytics/compute-game-analytics"
+import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import { AnalyticsBarChart } from "@/frontend/components/game-room/analytics/analytics-bar-chart"
 import { AnalyticsOverviewTable } from "@/frontend/components/game-room/analytics/analytics-overview-table"
 import { AnalyticsSourceTable } from "@/frontend/components/game-room/analytics/analytics-source-table"
@@ -7,12 +8,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/frontend/components/
 type AnalyticsTabId = "overview" | "dice" | "resources" | "sources"
 
 type GameAnalyticsContentProps = {
+	publicState: GamePublicState
 	analytics: GameAnalytics
 	defaultTab?: AnalyticsTabId
 }
 
 /** Shared four-tab analytics body for mid-game and end-game modals. */
 export function GameAnalyticsContent({
+	publicState,
 	analytics,
 	defaultTab = "overview",
 }: GameAnalyticsContentProps) {
@@ -26,30 +29,30 @@ export function GameAnalyticsContent({
 			</TabsList>
 
 			<TabsContent value="overview" className="min-h-0 flex-1 overflow-auto">
-				<AnalyticsOverviewTable rows={analytics.overview} />
+				<AnalyticsOverviewTable publicState={publicState} rows={analytics.overview} />
 			</TabsContent>
 			<TabsContent value="dice" className="min-h-0 flex-1 overflow-auto">
 				<AnalyticsBarChart
+					variant="dice"
 					data={analytics.diceRolls.map(bucket => ({
 						label: String(bucket.total),
 						count: bucket.count,
 					}))}
 					valueLabel="Rolls"
-					color="var(--chart-1)"
 				/>
 			</TabsContent>
 			<TabsContent value="resources" className="min-h-0 flex-1 overflow-auto">
 				<AnalyticsBarChart
+					variant="resource"
 					data={analytics.resourcesProduced.map(bucket => ({
-						label: bucket.label,
+						resource: bucket.resource,
 						count: bucket.count,
 					}))}
 					valueLabel="Cards"
-					color="var(--chart-2)"
 				/>
 			</TabsContent>
 			<TabsContent value="sources" className="min-h-0 flex-1 overflow-auto">
-				<AnalyticsSourceTable rows={analytics.resourceSources} />
+				<AnalyticsSourceTable publicState={publicState} rows={analytics.resourceSources} />
 			</TabsContent>
 		</Tabs>
 	)

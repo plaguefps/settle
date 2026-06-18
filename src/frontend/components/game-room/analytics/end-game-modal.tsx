@@ -1,6 +1,7 @@
 import type { GameAnalytics } from "@/shared/game/analytics/compute-game-analytics"
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
+import { AnalyticsPlayerName } from "@/frontend/components/game-room/analytics/analytics-player-name"
 import { GameAnalyticsContent } from "@/frontend/components/game-room/analytics/game-analytics-content"
 import { Button } from "@/frontend/components/ui/button"
 import {
@@ -12,6 +13,7 @@ import {
 	DialogTitle,
 } from "@/frontend/components/ui/dialog"
 import { countSeatsReady } from "@/shared/game/core/seat-ready"
+import { cn } from "@/shared/lib/utils"
 
 type EndGameModalProps = {
 	publicState: GamePublicState
@@ -24,13 +26,7 @@ type EndGameModalProps = {
 export function EndGameModal({ publicState, userId, analytics, sendAction }: EndGameModalProps) {
 	const isHost = publicState.hostId === userId
 	const me = publicState.players.find(p => p.userId === userId)
-	const winner = publicState.playerStates.find(p => p.userId === publicState.winnerId)
-	const winnerMessage =
-		publicState.winnerId === userId
-			? "You win!"
-			: winner
-				? `${winner.displayName} wins!`
-				: "Game over"
+	const winnerId = publicState.winnerId
 
 	const readyCount = countSeatsReady(publicState.players)
 	const totalPlayers = publicState.players.length
@@ -43,13 +39,33 @@ export function EndGameModal({ publicState, userId, analytics, sendAction }: End
 				overlayClassName="bg-black/30 supports-backdrop-filter:backdrop-blur-[2px]"
 			>
 				<DialogHeader>
-					<DialogTitle className="text-xl text-amber-300">{winnerMessage}</DialogTitle>
+					<DialogTitle className="text-xl text-amber-300">
+						{winnerId == null ? (
+							"Game over"
+						) : winnerId === userId ? (
+							"You win!"
+						) : (
+							<>
+								<AnalyticsPlayerName
+									publicState={publicState}
+									userId={winnerId}
+									displayName={
+										publicState.playerStates.find(p => p.userId === winnerId)?.displayName ??
+										"Unknown"
+									}
+								/>{" "}
+								wins!
+							</>
+						)}
+					</DialogTitle>
 					<DialogDescription>
 						Review the match stats, then rematch or return to the lobby.
 					</DialogDescription>
 				</DialogHeader>
 
-				{analytics ? <GameAnalyticsContent analytics={analytics} /> : null}
+				{analytics ? (
+					<GameAnalyticsContent publicState={publicState} analytics={analytics} />
+				) : null}
 
 				<DialogFooter className="flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 					<p className="text-sm text-muted-foreground">
@@ -58,7 +74,10 @@ export function EndGameModal({ publicState, userId, analytics, sendAction }: End
 					<div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
 						<Button
 							type="button"
-							variant={me?.ready ? "default" : "secondary"}
+							className={cn(
+								"bg-green-600 text-white hover:bg-green-600/90",
+								me?.ready && "ring-2 ring-green-400/80",
+							)}
 							onClick={() => sendAction({ type: "toggle_ready" })}
 						>
 							{me?.ready ? "Rematch ✓" : "Rematch"}
@@ -66,7 +85,7 @@ export function EndGameModal({ publicState, userId, analytics, sendAction }: End
 						{isHost ? (
 							<Button
 								type="button"
-								variant="outline"
+								variant="destructive"
 								onClick={() => sendAction({ type: "return_to_lobby" })}
 							>
 								Return to Lobby

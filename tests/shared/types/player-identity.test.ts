@@ -4,7 +4,7 @@ import {
 	identityFromSession,
 	pickPlayerIdentity,
 } from "@/shared/types/player-identity"
-import { asUserId } from "../../helpers/test-ids"
+import { uid } from "../../helpers/test-ids"
 
 describe("identityFromSession", () => {
 	it("uses the session user id and normalized display name", () => {
@@ -13,7 +13,7 @@ describe("identityFromSession", () => {
 				user: { id: "user-1", name: "  Alice  " },
 			}),
 		).toEqual({
-			userId: asUserId("user-1"),
+			userId: uid("user-1"),
 			displayName: "Alice",
 			image: null,
 		})
@@ -25,7 +25,7 @@ describe("identityFromSession", () => {
 				user: { id: "user-1", name: "Alice", image: "https://example.com/avatar.png" },
 			}),
 		).toEqual({
-			userId: asUserId("user-1"),
+			userId: uid("user-1"),
 			displayName: "Alice",
 			image: "https://example.com/avatar.png",
 		})
@@ -37,7 +37,7 @@ describe("identityFromSession", () => {
 				user: { id: "user-1", name: "   " },
 			}),
 		).toEqual({
-			userId: asUserId("user-1"),
+			userId: uid("user-1"),
 			displayName: "Player",
 			image: null,
 		})
@@ -47,7 +47,7 @@ describe("identityFromSession", () => {
 describe("identityFromGuest", () => {
 	it("builds guest identity from cookie fields", () => {
 		expect(identityFromGuest("guest-abc", "Guest1234")).toEqual({
-			userId: asUserId("guest-abc"),
+			userId: uid("guest-abc"),
 			displayName: "Guest1234",
 			image: null,
 		})
@@ -60,7 +60,7 @@ describe("identityFromGuest", () => {
 
 	it("defaults the display name to Guest", () => {
 		expect(identityFromGuest("guest-abc", "")).toEqual({
-			userId: asUserId("guest-abc"),
+			userId: uid("guest-abc"),
 			displayName: "Guest",
 			image: null,
 		})
@@ -72,10 +72,10 @@ describe("pickPlayerIdentity", () => {
 		expect(
 			pickPlayerIdentity(
 				{ user: { id: "user-1", name: "Alice" } },
-				{ userId: asUserId("guest-abc"), displayName: "Guest1234", image: null },
+				{ userId: uid("guest-abc"), displayName: "Guest1234", image: null },
 			),
 		).toEqual({
-			userId: asUserId("user-1"),
+			userId: uid("user-1"),
 			displayName: "Alice",
 			image: null,
 		})
@@ -84,12 +84,12 @@ describe("pickPlayerIdentity", () => {
 	it("returns guest identity when no session exists", () => {
 		expect(
 			pickPlayerIdentity(null, {
-				userId: asUserId("guest-abc"),
+				userId: uid("guest-abc"),
 				displayName: "Guest1234",
 				image: null,
 			}),
 		).toEqual({
-			userId: asUserId("guest-abc"),
+			userId: uid("guest-abc"),
 			displayName: "Guest1234",
 			image: null,
 		})
@@ -98,7 +98,7 @@ describe("pickPlayerIdentity", () => {
 	it("returns null when neither session nor guest identity is available", () => {
 		expect(pickPlayerIdentity(null, null)).toBeNull()
 		expect(
-			pickPlayerIdentity(undefined, { userId: asUserId("   "), displayName: "Guest", image: null }),
+			pickPlayerIdentity(undefined, { userId: uid("   "), displayName: "Guest", image: null }),
 		).toBeNull()
 	})
 })

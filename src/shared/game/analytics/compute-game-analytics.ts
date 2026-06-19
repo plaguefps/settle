@@ -3,7 +3,6 @@ import type { GameLogEntry } from "@/shared/game/protocol/state/log"
 import type { UserId } from "@/shared/types/ids"
 import { resourceCountInRecord } from "@/shared/game/rules/bank-production"
 import { RESOURCES, type Resource } from "@/shared/game/types"
-import { playerIdToUserId } from "@/shared/types/ids"
 
 const PRODUCED_SOURCES = new Set(["dice", "setup", "year_of_plenty"])
 
@@ -86,11 +85,11 @@ function indexBuildingCounts(publicState: GamePublicState): Map<UserId, Building
 		counts.set(player.userId, { roads: 0, settlements: 0, cities: 0 })
 	}
 	for (const road of publicState.roads) {
-		const entry = counts.get(playerIdToUserId(road.playerId))
+		const entry = counts.get(road.playerId)
 		if (entry) entry.roads += 1
 	}
 	for (const building of publicState.buildings) {
-		const entry = counts.get(playerIdToUserId(building.playerId))
+		const entry = counts.get(building.playerId)
 		if (!entry) continue
 		if (building.kind === "settlement") entry.settlements += 1
 		else entry.cities += 1

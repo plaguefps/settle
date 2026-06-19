@@ -26,12 +26,10 @@ import {
 	type Resource,
 	type ResourceHand,
 } from "@/shared/game/types"
-import { userIdToPlayerId } from "@/shared/types/ids"
 
 function listUpgradeableCities(state: GameState, playerId: UserId): number[] {
-	const boardPlayerId = userIdToPlayerId(playerId)
 	return state.buildings
-		.filter(b => b.playerId === boardPlayerId && b.kind === "settlement")
+		.filter(b => b.playerId === playerId && b.kind === "settlement")
 		.map(b => b.intersectionId)
 }
 

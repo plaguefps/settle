@@ -34,7 +34,7 @@ import {
 	type Resource,
 	type ResourceHand,
 } from "@/shared/game/types"
-import { createTradeOfferId, userIdToPlayerId } from "@/shared/types/ids"
+import { createTradeOfferId } from "@/shared/types/ids"
 
 export type TradeExchange = {
 	offererPays: Partial<ResourceHand>
@@ -379,7 +379,7 @@ export function handleCounterTrade(
 
 		const ps = getPlayerState(state, playerId)
 		if (!ps) {
-			return yield* new NotYourTurnError({ playerId: userIdToPlayerId(playerId) })
+			return yield* new NotYourTurnError({ playerId: playerId })
 		}
 		const sideErr = validatePlayerTradeSides(offer, request, offerAny, requestAny)
 		if (sideErr) {

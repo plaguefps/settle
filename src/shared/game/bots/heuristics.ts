@@ -9,7 +9,6 @@ import {
 	type Resource,
 	type ResourceHand,
 } from "@/shared/game/types"
-import { userIdToPlayerId } from "@/shared/types/ids"
 
 const PORT_ON_NODE_BONUS = 22
 const GENERIC_PORT_BONUS = 14
@@ -64,9 +63,8 @@ export function resourceDiversityBonus(resources: Resource[]): number {
 
 /** Bot produces resource. */
 export function botProducesResource(state: GameState, botId: UserId, resource: Resource): boolean {
-	const boardPlayerId = userIdToPlayerId(botId)
 	for (const b of state.buildings) {
-		if (b.playerId !== boardPlayerId) continue
+		if (b.playerId !== botId) continue
 		if (resourcesAtIntersection(state, b.intersectionId).includes(resource)) {
 			return true
 		}

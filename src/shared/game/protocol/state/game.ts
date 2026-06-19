@@ -11,7 +11,7 @@ import {
 	GamePhaseSchema,
 	SetupRoundSchema,
 } from "@/shared/game/types"
-import { RoomIdSchema, UserIdSchema, PlayerIdSchema, DevCardIdSchema } from "@/shared/types/ids"
+import { RoomIdSchema, UserIdSchema, DevCardIdSchema } from "@/shared/types/ids"
 
 /** Remaining roads, settlements, and cities in a player's supply. */
 export const ProductionStockSchema = S.Struct({
@@ -47,14 +47,14 @@ export type PlayerState = Types.DeepMutable<typeof PlayerStateSchema.Type>
 /** Road segment on a board edge. */
 export const RoadSchema = S.Struct({
 	edgeId: S.Int,
-	playerId: PlayerIdSchema,
+	playerId: UserIdSchema,
 })
 export type Road = Types.DeepMutable<typeof RoadSchema.Type>
 
 /** Settlement or city on an intersection. */
 export const BoardBuildingSchema = S.Struct({
 	intersectionId: S.Int,
-	playerId: PlayerIdSchema,
+	playerId: UserIdSchema,
 	kind: BuildingKindSchema,
 })
 export type Building = Types.DeepMutable<typeof BoardBuildingSchema.Type>

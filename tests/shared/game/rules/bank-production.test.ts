@@ -9,45 +9,45 @@ import {
 	sortProducersByPriority,
 } from "@/shared/game/rules/bank-production"
 import { runResult } from "../../../helpers/effect"
-import { asPlayerId, asUserId } from "../../../helpers/test-ids"
+import { uid } from "../../../helpers/test-ids"
 
 describe("distributeHexProduction", () => {
-	const priority = [asUserId("p1"), asUserId("p2"), asUserId("p3")]
+	const priority = [uid("p1"), uid("p2"), uid("p3")]
 
 	it("grants full demand when bank has enough", () => {
 		const { grants, distributed, shortfall } = distributeHexProduction(
 			5,
 			[
-				{ playerId: asPlayerId("p1"), amount: 2 },
-				{ playerId: asPlayerId("p2"), amount: 1 },
+				{ playerId: uid("p1"), amount: 2 },
+				{ playerId: uid("p2"), amount: 1 },
 			],
 			priority,
 		)
 		expect(shortfall).toBe(false)
 		expect(distributed).toBe(3)
-		expect(grants.get(asUserId("p1"))).toBe(2)
-		expect(grants.get(asUserId("p2"))).toBe(1)
+		expect(grants.get(uid("p1"))).toBe(2)
+		expect(grants.get(uid("p2"))).toBe(1)
 	})
 
 	it("prioritizes active player in round-robin when stock is partial", () => {
 		const { grants, distributed, shortfall } = distributeHexProduction(
 			3,
 			[
-				{ playerId: asPlayerId("p2"), amount: 2 },
-				{ playerId: asPlayerId("p1"), amount: 2 },
+				{ playerId: uid("p2"), amount: 2 },
+				{ playerId: uid("p1"), amount: 2 },
 			],
 			priority,
 		)
 		expect(shortfall).toBe(true)
 		expect(distributed).toBe(3)
-		expect(grants.get(asUserId("p1"))).toBe(2)
-		expect(grants.get(asUserId("p2"))).toBe(1)
+		expect(grants.get(uid("p1"))).toBe(2)
+		expect(grants.get(uid("p2"))).toBe(1)
 	})
 
 	it("reports shortfall when stock is zero", () => {
 		const { grants, distributed, shortfall } = distributeHexProduction(
 			0,
-			[{ playerId: asPlayerId("p1"), amount: 1 }],
+			[{ playerId: uid("p1"), amount: 1 }],
 			priority,
 		)
 		expect(shortfall).toBe(true)
@@ -60,12 +60,12 @@ describe("sortProducersByPriority", () => {
 	it("orders producers by priority list", () => {
 		const sorted = sortProducersByPriority(
 			[
-				{ playerId: asPlayerId("p3"), amount: 1 },
-				{ playerId: asPlayerId("p1"), amount: 1 },
+				{ playerId: uid("p3"), amount: 1 },
+				{ playerId: uid("p1"), amount: 1 },
 			],
-			[asUserId("p1"), asUserId("p2"), asUserId("p3")],
+			[uid("p1"), uid("p2"), uid("p3")],
 		)
-		expect(sorted.map(p => p.playerId)).toEqual([asPlayerId("p1"), asPlayerId("p3")])
+		expect(sorted.map(p => p.playerId)).toEqual([uid("p1"), uid("p3")])
 	})
 })
 
@@ -94,14 +94,14 @@ describe("applyDiceProduction", () => {
 				...base,
 				players: [
 					{
-						userId: asUserId("p1"),
+						userId: uid("p1"),
 						displayName: "P1",
 						isHost: true,
 						ready: true,
 						color: "#e74c3c",
 					},
 					{
-						userId: asUserId("p2"),
+						userId: uid("p2"),
 						displayName: "P2",
 						isHost: false,
 						ready: true,

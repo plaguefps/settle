@@ -3,29 +3,29 @@ import type { GameLogEntry } from "@/shared/game/protocol/state/log"
 import { describe, expect, it } from "bun:test"
 import { computeGameAnalytics } from "@/shared/game/analytics/compute-game-analytics"
 import { toPublicState } from "@/shared/game/core/state-types"
-import { asPlayerId, asRoomId, asUserId } from "../../../helpers/test-ids"
+import { rid, uid } from "../../../helpers/test-ids"
 
 function finishedState(): GameState {
 	return {
 		phase: "finished",
-		roomId: asRoomId("room-1"),
+		roomId: rid("room-1"),
 		name: "Test",
-		hostId: asUserId("p1"),
+		hostId: uid("p1"),
 		isPublic: false,
 		settings: { victoryPoints: 10, turnTimerSeconds: 60 },
 		players: [
 			{
-				userId: asUserId("p1"),
+				userId: uid("p1"),
 				displayName: "Alice",
 				isHost: true,
 				ready: false,
 				color: "#e74c3c",
 			},
-			{ userId: asUserId("p2"), displayName: "Bob", isHost: false, ready: false, color: "#3498db" },
+			{ userId: uid("p2"), displayName: "Bob", isHost: false, ready: false, color: "#3498db" },
 		],
 		playerStates: [
 			{
-				userId: asUserId("p1"),
+				userId: uid("p1"),
 				displayName: "Alice",
 				color: "#e74c3c",
 				hand: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 },
@@ -36,7 +36,7 @@ function finishedState(): GameState {
 				productionStock: { roads: 12, settlements: 3, cities: 4 },
 			},
 			{
-				userId: asUserId("p2"),
+				userId: uid("p2"),
 				displayName: "Bob",
 				color: "#3498db",
 				hand: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 },
@@ -49,12 +49,12 @@ function finishedState(): GameState {
 		],
 		board: null,
 		roads: [
-			{ edgeId: 0, playerId: asPlayerId("p1") },
-			{ edgeId: 1, playerId: asPlayerId("p1") },
+			{ edgeId: 0, playerId: uid("p1") },
+			{ edgeId: 1, playerId: uid("p1") },
 		],
 		buildings: [
-			{ intersectionId: 0, playerId: asPlayerId("p1"), kind: "settlement" },
-			{ intersectionId: 1, playerId: asPlayerId("p2"), kind: "city" },
+			{ intersectionId: 0, playerId: uid("p1"), kind: "settlement" },
+			{ intersectionId: 1, playerId: uid("p2"), kind: "city" },
 		],
 		currentPlayerIndex: 0,
 		setupRound: null,
@@ -67,7 +67,7 @@ function finishedState(): GameState {
 		devCardPlayedThisTurn: false,
 		longestRoadPlayerId: null,
 		largestArmyPlayerId: null,
-		winnerId: asUserId("p1"),
+		winnerId: uid("p1"),
 		pendingDiscard: [],
 		pendingRobberMove: false,
 		roadBuildingPending: null,
@@ -76,30 +76,30 @@ function finishedState(): GameState {
 		devDeck: [],
 		seed: 1,
 		actionLog: [
-			{ kind: "rolled", userId: asUserId("p1"), dice: [3, 4] },
-			{ kind: "rolled", userId: asUserId("p2"), dice: [2, 2] },
+			{ kind: "rolled", userId: uid("p1"), dice: [3, 4] },
+			{ kind: "rolled", userId: uid("p2"), dice: [2, 2] },
 			{
 				kind: "got_resources",
-				userId: asUserId("p1"),
+				userId: uid("p1"),
 				resources: { lumber: 2, brick: 1 },
 				source: "dice",
 			},
 			{
 				kind: "got_resources",
-				userId: asUserId("p1"),
+				userId: uid("p1"),
 				resources: { wool: 2 },
 				source: "year_of_plenty",
 			},
 			{
 				kind: "bank_traded",
-				userId: asUserId("p2"),
+				userId: uid("p2"),
 				gave: { ore: 4 },
 				took: { grain: 1 },
 			},
 			{
 				kind: "accepted_trade",
-				fromUserId: asUserId("p1"),
-				toUserId: asUserId("p2"),
+				fromUserId: uid("p1"),
+				toUserId: uid("p2"),
 				gave: { lumber: 1 },
 				took: { wool: 1 },
 				offerAny: false,
@@ -108,8 +108,8 @@ function finishedState(): GameState {
 			{
 				kind: "stole",
 				source: "monopoly",
-				thiefId: asUserId("p1"),
-				victimId: asUserId("p2"),
+				thiefId: uid("p1"),
+				victimId: uid("p2"),
 				resource: "grain",
 				amount: 3,
 			},
@@ -130,7 +130,7 @@ describe("computeGameAnalytics", () => {
 		const analytics = computeGameAnalytics({
 			publicState,
 			actionLog: state.actionLog,
-			viewerUserId: asUserId("p1"),
+			viewerUserId: uid("p1"),
 		})
 
 		expect(analytics.overview).toEqual([
@@ -175,7 +175,7 @@ describe("computeGameAnalytics", () => {
 		const analytics = computeGameAnalytics({
 			publicState,
 			actionLog: state.actionLog,
-			viewerUserId: asUserId("p2"),
+			viewerUserId: uid("p2"),
 			viewerTotalVictoryPoints: 2,
 		})
 

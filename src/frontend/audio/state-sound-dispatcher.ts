@@ -2,9 +2,9 @@ import type { SoundId } from "@/shared/lib/game-sound-assets"
 import type { UserId } from "@/shared/types/ids"
 
 export type StateSoundSnapshot = {
-	currentPlayerId: string | null
-	longestRoadPlayerId: string | null
-	largestArmyPlayerId: string | null
+	currentPlayerId: UserId | null
+	longestRoadPlayerId: UserId | null
+	largestArmyPlayerId: UserId | null
 }
 
 export type StateSoundPublicFields = StateSoundSnapshot

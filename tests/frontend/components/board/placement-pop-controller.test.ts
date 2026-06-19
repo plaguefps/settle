@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test"
 import { buildingPlacementKey, roadPlacementKey } from "@/frontend/components/board/placement-keys"
 import { PlacementPopController } from "@/frontend/components/board/placement-pop-controller"
 import { PLACEMENT_POP_MIN_VISIBLE_SCALE } from "@/frontend/components/board/placement-pop-scale"
-import { asPlayerId, asUserId } from "../../../helpers/test-ids"
+import { uid } from "../../../helpers/test-ids"
 
 function gameWith(
 	roads: GamePublicState["roads"],
@@ -11,10 +11,10 @@ function gameWith(
 ): GamePublicState {
 	return {
 		phase: "playing",
-		players: [{ userId: asUserId("p1"), color: "#c00", name: "A", publicVp: 0 }],
+		players: [{ userId: uid("p1"), color: "#c00", name: "A", publicVp: 0 }],
 		roads,
 		buildings,
-		currentPlayerId: asUserId("p1"),
+		currentPlayerId: uid("p1"),
 		setupRound: null,
 		setupStep: null,
 		lastDice: null,
@@ -36,8 +36,8 @@ describe("PlacementPopController", () => {
 		ctrl.syncGameState(gameWith([], []))
 		ctrl.syncGameState(
 			gameWith(
-				[{ edgeId: 2, playerId: asPlayerId("p1") }],
-				[{ intersectionId: 1, playerId: asPlayerId("p1"), kind: "settlement" }],
+				[{ edgeId: 2, playerId: uid("p1") }],
+				[{ intersectionId: 1, playerId: uid("p1"), kind: "settlement" }],
 			),
 		)
 		const keys = ctrl.getAnimatingKeys()
@@ -48,9 +48,7 @@ describe("PlacementPopController", () => {
 	it("starts placement pop above zero scale", () => {
 		const ctrl = new PlacementPopController()
 		ctrl.syncGameState(gameWith([], []))
-		ctrl.syncGameState(
-			gameWith([], [{ intersectionId: 3, playerId: asPlayerId("p1"), kind: "city" }]),
-		)
+		ctrl.syncGameState(gameWith([], [{ intersectionId: 3, playerId: uid("p1"), kind: "city" }]))
 		const scale = ctrl.getPlacementScales().get(buildingPlacementKey("city", 3))
 		expect(scale).toBeDefined()
 		expect(scale!).toBeGreaterThanOrEqual(PLACEMENT_POP_MIN_VISIBLE_SCALE)
@@ -59,7 +57,7 @@ describe("PlacementPopController", () => {
 	it("clears animations after duration elapses", () => {
 		const ctrl = new PlacementPopController()
 		ctrl.syncGameState(gameWith([], []))
-		ctrl.syncGameState(gameWith([{ edgeId: 1, playerId: asPlayerId("p1") }], []))
+		ctrl.syncGameState(gameWith([{ edgeId: 1, playerId: uid("p1") }], []))
 		ctrl.tick(performance.now() + 400)
 		expect(ctrl.hasActiveAnimations()).toBe(false)
 	})

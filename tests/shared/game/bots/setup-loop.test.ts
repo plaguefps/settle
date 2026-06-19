@@ -7,14 +7,14 @@ import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { INTERSECTION_COUNT, INTERSECTION_EDGES } from "@/shared/game/topology/hexes"
 import { runOk, runResult } from "../../../helpers/effect"
-import { asUserId } from "../../../helpers/test-ids"
+import { uid } from "../../../helpers/test-ids"
 
 const settings = defaultRoomSettings()
 
 function fourPlayerHostAndBots(): GameState {
 	let state = createInitialGameStateForTest("r1", "Room", "host", "Host", settings)
 	for (let i = 0; i < 3; i++) {
-		const added = runResult(applyAction(state, { type: "add_bot" }, asUserId("host")))
+		const added = runResult(applyAction(state, { type: "add_bot" }, uid("host")))
 		expect(added.ok).toBe(true)
 		if (!added.ok) throw added.error
 		state = added.value
@@ -23,13 +23,13 @@ function fourPlayerHostAndBots(): GameState {
 		...state,
 		players: state.players.map(p => (p.userId === "host" ? { ...p, ready: true } : p)),
 	}
-	const started = runResult(applyAction(state, { type: "start_game" }, asUserId("host")))
+	const started = runResult(applyAction(state, { type: "start_game" }, uid("host")))
 	expect(started.ok).toBe(true)
 	if (!started.ok) throw started.error
 	return started.value
 }
 
-function currentSetupUserId(state: GameState): ReturnType<typeof asUserId> {
+function currentSetupUserId(state: GameState): ReturnType<typeof uid> {
 	const idx = setupOrder(state)[state.setupStep] ?? 0
 	return state.playerStates[idx]!.userId
 }

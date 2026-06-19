@@ -13,7 +13,6 @@ import { consumePiece, hasPiece, returnSettlementPiece } from "@/shared/game/cor
 import { withPostRollPlayingTurn } from "@/shared/game/core/playing-turn"
 import { updateBonuses } from "@/shared/game/core/turn-flow"
 import { BUILD_COSTS, creditBank, hasResources, subtractResources } from "@/shared/game/types"
-import { userIdToPlayerId } from "@/shared/types/ids"
 
 /** Applies the `build road` action to game state. */
 export function handleBuildRoad(state: GameState, playerId: UserId, edgeId: number) {
@@ -71,10 +70,7 @@ export function handleBuildSettlement(state: GameState, playerId: UserId, inters
 
 			let next: GameState = {
 				...state,
-				buildings: [
-					...state.buildings,
-					{ intersectionId, playerId: userIdToPlayerId(playerId), kind: "settlement" },
-				],
+				buildings: [...state.buildings, { intersectionId, playerId: playerId, kind: "settlement" }],
 				bankStock: creditBank(state.bankStock, BUILD_COSTS.settlement),
 				playerStates: state.playerStates.map(p => {
 					if (p.userId !== playerId) return p
@@ -93,9 +89,8 @@ export function handleBuildSettlement(state: GameState, playerId: UserId, inters
 export function handleBuildCity(state: GameState, playerId: UserId, intersectionId: number) {
 	return withPostRollPlayingTurn(state, playerId, "build_city", ({ state, ps }) =>
 		Effect.gen(function* () {
-			const boardPlayerId = userIdToPlayerId(playerId)
 			const building = state.buildings.find(
-				b => b.intersectionId === intersectionId && b.playerId === boardPlayerId,
+				b => b.intersectionId === intersectionId && b.playerId === playerId,
 			)
 			if (!building || building.kind !== "settlement") {
 				return yield* new InvalidActionError({
@@ -117,7 +112,7 @@ export function handleBuildCity(state: GameState, playerId: UserId, intersection
 			let next: GameState = {
 				...state,
 				buildings: state.buildings.map(b =>
-					b.intersectionId === intersectionId && b.playerId === boardPlayerId
+					b.intersectionId === intersectionId && b.playerId === playerId
 						? { ...b, kind: "city" as const }
 						: b,
 				),

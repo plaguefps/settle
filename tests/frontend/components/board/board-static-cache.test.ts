@@ -3,7 +3,7 @@ import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import { describe, expect, it } from "bun:test"
 import { boardStaticContentKey } from "@/frontend/components/board/board-content-key"
 import { buildingPlacementKey } from "@/frontend/components/board/placement-keys"
-import { asPlayerId, asUserId } from "../../../helpers/test-ids"
+import { uid } from "../../../helpers/test-ids"
 
 function minimalBoard(robberHexId = 0): BoardSnapshot {
 	return {
@@ -22,12 +22,10 @@ function minimalGameState(
 ): GamePublicState {
 	return {
 		phase: "playing",
-		players: overrides.players ?? [
-			{ userId: asUserId("p1"), color: "#c00", name: "A", publicVp: 0 },
-		],
+		players: overrides.players ?? [{ userId: uid("p1"), color: "#c00", name: "A", publicVp: 0 }],
 		roads: overrides.roads ?? [],
 		buildings: overrides.buildings ?? [],
-		currentPlayerId: asUserId("p1"),
+		currentPlayerId: uid("p1"),
 		setupRound: null,
 		setupStep: null,
 		lastDice: null,
@@ -51,10 +49,10 @@ describe("boardStaticContentKey", () => {
 			assetsReady: 1,
 		}
 		const settlement = minimalGameState({
-			buildings: [{ intersectionId: 3, playerId: asPlayerId("p1"), kind: "settlement" }],
+			buildings: [{ intersectionId: 3, playerId: uid("p1"), kind: "settlement" }],
 		})
 		const city = minimalGameState({
-			buildings: [{ intersectionId: 3, playerId: asPlayerId("p1"), kind: "city" }],
+			buildings: [{ intersectionId: 3, playerId: uid("p1"), kind: "city" }],
 		})
 		const keySettlement = boardStaticContentKey({ ...base, gameState: settlement })
 		const keyCity = boardStaticContentKey({ ...base, gameState: city })
@@ -69,8 +67,8 @@ describe("boardStaticContentKey", () => {
 			board,
 			assetsReady: 1,
 		}
-		const roadA = minimalGameState({ roads: [{ edgeId: 1, playerId: asPlayerId("p1") }] })
-		const roadB = minimalGameState({ roads: [{ edgeId: 9, playerId: asPlayerId("p1") }] })
+		const roadA = minimalGameState({ roads: [{ edgeId: 1, playerId: uid("p1") }] })
+		const roadB = minimalGameState({ roads: [{ edgeId: 9, playerId: uid("p1") }] })
 		expect(boardStaticContentKey({ ...base, gameState: roadB })).not.toBe(
 			boardStaticContentKey({ ...base, gameState: roadA }),
 		)

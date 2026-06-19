@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test"
 import { clearedMatchFields, withClearedMatchState } from "@/shared/game/core/match-baseline"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
-import { asPlayerId, asRoomId, asUserId } from "../../helpers/test-ids"
+import { rid, uid } from "../../helpers/test-ids"
 
 describe("match-baseline", () => {
 	it("createInitialGameState uses the same cleared match fields", () => {
@@ -31,8 +31,8 @@ describe("match-baseline", () => {
 		const playing = {
 			...state,
 			phase: "playing" as const,
-			winnerId: asUserId("host"),
-			roads: [{ edgeId: 0, playerId: asPlayerId("host") }],
+			winnerId: uid("host"),
+			roads: [{ edgeId: 0, playerId: uid("host") }],
 			actionLog: [{ kind: "turn_separator" as const }],
 		}
 
@@ -44,7 +44,7 @@ describe("match-baseline", () => {
 		}
 
 		expect(cleared.phase).toBe("playing")
-		expect(cleared.roomId).toBe(asRoomId("room-1"))
+		expect(cleared.roomId).toBe(rid("room-1"))
 		expect(cleared.players).toEqual(playing.players)
 	})
 })

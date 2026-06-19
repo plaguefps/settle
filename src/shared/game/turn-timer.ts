@@ -9,7 +9,6 @@ import { canCompleteTurn, canRollDice } from "@/shared/game/core/playing-turn"
 import { getCurrentPlayer, getPlayerState } from "@/shared/game/core/state-types"
 import { tradeOfferConfirmer } from "@/shared/game/trading/trade"
 import { emptyHand, RESOURCES, type Resource, type ResourceHand } from "@/shared/game/types"
-import { userIdToPlayerId } from "@/shared/types/ids"
 
 export type { TurnTimerKind }
 
@@ -325,8 +324,7 @@ export function scoreRobberHexImpact(
 	const weight = diceRollWeight(board.hexes[hexId]?.number ?? null)
 	if (weight === 0) return null
 
-	const thiefBoardId = userIdToPlayerId(thiefId)
-	const opponents = getPlayersOnHex(state, hexId).filter(o => o.playerId !== thiefBoardId)
+	const opponents = getPlayersOnHex(state, hexId).filter(o => o.playerId !== thiefId)
 	if (opponents.length === 0) return null
 
 	const production = opponents.reduce((sum, o) => sum + o.amount, 0)

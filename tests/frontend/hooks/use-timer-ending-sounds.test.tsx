@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test"
-import { asUserId } from "../../helpers/test-ids"
+import { uid } from "../../helpers/test-ids"
 
 const playTimerEnding = mock(() => {})
 const stopTimerEnding = mock(() => {})
@@ -60,7 +60,7 @@ function TestTree({ publicState }: { publicState: GamePublicState }) {
 		<RoomViewerStateProvider
 			publicState={publicState}
 			privateState={null}
-			viewerUserId={asUserId("viewer-1")}
+			viewerUserId={uid("viewer-1")}
 		>
 			<AudioProvider>
 				<div />

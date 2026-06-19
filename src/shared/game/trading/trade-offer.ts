@@ -1,7 +1,6 @@
 import type { TradeOffer } from "@/shared/game/protocol/state/trading"
 import type { ResourceHand } from "@/shared/game/types"
 import type { UserId } from "@/shared/types/ids"
-import { asUserId } from "@/shared/types/ids"
 
 export type { TradeOffer } from "@/shared/game/protocol/state/trading"
 export { TradeOfferSchema } from "@/shared/game/protocol/state/trading"
@@ -23,7 +22,7 @@ export function tradeOfferAcceptedIds(
 	if (ordered.length > 0) {
 		return ordered.filter(id => id in offer.acceptorGiveByPlayerId)
 	}
-	return Object.keys(offer.acceptorGiveByPlayerId).map(asUserId)
+	return Object.keys(offer.acceptorGiveByPlayerId) as UserId[]
 }
 
 /** First player to accept who is still on the offer (FCFS for confirm_trade). */

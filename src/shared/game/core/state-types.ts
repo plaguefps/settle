@@ -14,7 +14,7 @@ import {
 } from "@/shared/game/protocol/state/game"
 import { EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "@/shared/game/topology/hexes"
 import { emptyHand, initialProductionStock } from "@/shared/game/types"
-import { asRoomId, asUserId, userIdToPlayerId } from "@/shared/types/ids"
+import { asRoomId, asUserId } from "@/shared/types/ids"
 
 /** Which turn timer is currently driving auto-actions. */
 export type TurnTimerKind = "roll" | "action" | "discard"
@@ -171,10 +171,9 @@ export function toPlayerPrivateState(state: GameState, userId: UserId) {
 
 /** Victory points visible to other players (excludes hidden VP dev cards). */
 function computePublicVP(state: GameState, userId: UserId): number {
-	const boardPlayerId = userIdToPlayerId(userId)
 	let vp = 0
 	for (const b of state.buildings) {
-		if (b.playerId !== boardPlayerId) continue
+		if (b.playerId !== userId) continue
 		vp += b.kind === "settlement" ? 1 : 2
 	}
 	if (state.longestRoadPlayerId === userId) vp += 2
@@ -187,15 +186,13 @@ function getEdgeEnds(_state: GameState, edgeId: number): [number, number] {
 }
 
 function getNodeEdges(state: GameState, node: number, userId: UserId): number[] {
-	const boardPlayerId = userIdToPlayerId(userId)
 	const edgeIds = INTERSECTION_EDGES[node] ?? []
-	return edgeIds.filter(e => state.roads.some(r => r.edgeId === e && r.playerId === boardPlayerId))
+	return edgeIds.filter(e => state.roads.some(r => r.edgeId === e && r.playerId === userId))
 }
 
 /** Longest continuous road network length for `userId` (for longest-road bonus). */
 export function computeRoadLength(state: GameState, userId: UserId): number {
-	const boardPlayerId = userIdToPlayerId(userId)
-	const playerRoads = state.roads.filter(r => r.playerId === boardPlayerId).map(r => r.edgeId)
+	const playerRoads = state.roads.filter(r => r.playerId === userId).map(r => r.edgeId)
 	if (playerRoads.length === 0) return 0
 
 	let maxLen = 0

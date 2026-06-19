@@ -1,7 +1,6 @@
 import type { GamePublicState, GameState } from "@/shared/game/protocol/state/game"
 import type { UserId } from "@/shared/types/ids"
 import { RESOURCES, type Resource, type ResourceHand } from "@/shared/game/types"
-import { userIdToPlayerId } from "@/shared/types/ids"
 import {
 	hasAcceptedTrade,
 	type TradeOffer,
@@ -55,14 +54,13 @@ export function getPlayerPortAccess(
 	state: Pick<GamePublicState, "board" | "buildings">,
 	playerId: UserId,
 ): PortAccess {
-	const boardPlayerId = userIdToPlayerId(playerId)
 	const special2 = new Set<Resource>()
 	let generic3 = false
 	if (!state.board) return { special2, generic3 }
 
 	for (const port of state.board.ports) {
 		const onPort = port.intersectionIds.some(id =>
-			state.buildings.some(b => b.intersectionId === id && b.playerId === boardPlayerId),
+			state.buildings.some(b => b.intersectionId === id && b.playerId === playerId),
 		)
 		if (!onPort) continue
 		if (port.type === "generic_3") generic3 = true

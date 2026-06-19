@@ -1,3 +1,4 @@
+import { Exit } from "effect"
 import * as S from "effect/Schema"
 
 /** Room identifier (Durable Object name and game container). */
@@ -7,10 +8,6 @@ export type RoomId = typeof RoomIdSchema.Type
 /** Authenticated, guest, or bot seat identity. */
 export const UserIdSchema = S.String.pipe(S.brand("UserId"))
 export type UserId = typeof UserIdSchema.Type
-
-/** In-game player reference (same runtime value as {@link UserId}). */
-export const PlayerIdSchema = S.String.pipe(S.brand("PlayerId"))
-export type PlayerId = typeof PlayerIdSchema.Type
 
 /** WebSocket RPC correlation id. */
 export const RequestIdSchema = S.String.pipe(S.brand("RequestId"))
@@ -28,6 +25,20 @@ export type DevCardId = typeof DevCardIdSchema.Type
 export const ReconnectTokenSchema = S.String.pipe(S.brand("ReconnectToken"))
 export type ReconnectToken = typeof ReconnectTokenSchema.Type
 
+export const decodeUserId = S.decodeUnknownExit(UserIdSchema)
+export const decodeRoomId = S.decodeUnknownExit(RoomIdSchema)
+export const decodeReconnectToken = S.decodeUnknownExit(ReconnectTokenSchema)
+
+export function decodeUserIdOrNull(value: string): UserId | null {
+	const exit = decodeUserId(value)
+	return Exit.isSuccess(exit) ? exit.value : null
+}
+
+export function decodeReconnectTokenOrNull(value: string): ReconnectToken | null {
+	const exit = decodeReconnectToken(value)
+	return Exit.isSuccess(exit) ? exit.value : null
+}
+
 /** Trusted boundary: value already validated or minted locally. */
 export function asRoomId(value: string): RoomId {
 	return value as RoomId
@@ -36,11 +47,6 @@ export function asRoomId(value: string): RoomId {
 /** Trusted boundary: value already validated or minted locally. */
 export function asUserId(value: string): UserId {
 	return value as UserId
-}
-
-/** Trusted boundary: value already validated or minted locally. */
-export function asPlayerId(value: string | UserId): PlayerId {
-	return value as PlayerId
 }
 
 /** Trusted boundary: value already validated or minted locally. */
@@ -86,14 +92,4 @@ export function createReconnectToken(): ReconnectToken {
 /** Mints a new WebSocket request correlation id. */
 export function createRequestId(): RequestId {
 	return asRequestId(crypto.randomUUID())
-}
-
-/** Converts a seat identity to an in-game player reference. */
-export function userIdToPlayerId(userId: UserId): PlayerId {
-	return asPlayerId(userId)
-}
-
-/** Converts an in-game player reference back to seat identity. */
-export function playerIdToUserId(playerId: PlayerId): UserId {
-	return asUserId(playerId)
 }

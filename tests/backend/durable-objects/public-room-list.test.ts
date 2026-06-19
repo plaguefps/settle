@@ -4,7 +4,7 @@ import {
 	shouldAdvertisePublicRoom,
 	shouldIncludeRegisteredPublicRoom,
 } from "@/backend/durable-objects/public-room-list"
-import { asRoomId } from "../../helpers/test-ids"
+import { rid } from "../../helpers/test-ids"
 
 describe("shouldAdvertisePublicRoom", () => {
 	it("requires public lobby rooms with at least one player", () => {
@@ -50,7 +50,7 @@ describe("registryRowsToPublicRooms", () => {
 	it("matches LobbyRegistry.listRooms joinable-room filtering", () => {
 		const rows = [
 			{
-				roomId: asRoomId("open-room"),
+				roomId: rid("open-room"),
 				name: "Open",
 				hostName: "Host",
 				playerCount: 2,
@@ -58,7 +58,7 @@ describe("registryRowsToPublicRooms", () => {
 				settings: defaultSettings,
 			},
 			{
-				roomId: asRoomId("full-room"),
+				roomId: rid("full-room"),
 				name: "Full",
 				hostName: "Host",
 				playerCount: 4,
@@ -66,7 +66,7 @@ describe("registryRowsToPublicRooms", () => {
 				settings: defaultSettings,
 			},
 			{
-				roomId: asRoomId("empty-room"),
+				roomId: rid("empty-room"),
 				name: "Empty",
 				hostName: "Host",
 				playerCount: 0,

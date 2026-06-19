@@ -3,13 +3,13 @@ import {
 	ACTION_LOG_CATCH_UP_THRESHOLD,
 	computeActionLogDelta,
 } from "@/frontend/lib/action-log-delta"
-import { asUserId } from "../../helpers/test-ids"
+import { uid } from "../../helpers/test-ids"
 
 describe("computeActionLogDelta", () => {
 	test("slices new entries and advances the index", () => {
 		const log = [
-			{ kind: "rolled" as const, userId: asUserId("u1"), dice: [2, 3] as [number, number] },
-			{ kind: "built" as const, userId: asUserId("u1"), piece: "road" as const },
+			{ kind: "rolled" as const, userId: uid("u1"), dice: [2, 3] as [number, number] },
+			{ kind: "built" as const, userId: uid("u1"), piece: "road" as const },
 		]
 
 		const first = computeActionLogDelta(log, 0)
@@ -26,7 +26,7 @@ describe("computeActionLogDelta", () => {
 	test("flags catch-up when too many entries arrive at once", () => {
 		const log = Array.from({ length: ACTION_LOG_CATCH_UP_THRESHOLD }, (_, index) => ({
 			kind: "rolled" as const,
-			userId: asUserId(`u${index}`),
+			userId: uid(`u${index}`),
 			dice: [1, 1] as [number, number],
 		}))
 
@@ -35,9 +35,7 @@ describe("computeActionLogDelta", () => {
 	})
 
 	test("syncs the cursor without replay when the log shrinks", () => {
-		const log = [
-			{ kind: "rolled" as const, userId: asUserId("u1"), dice: [2, 2] as [number, number] },
-		]
+		const log = [{ kind: "rolled" as const, userId: uid("u1"), dice: [2, 2] as [number, number] }]
 		const result = computeActionLogDelta(log, 10)
 
 		expect(result.logShrunk).toBe(true)

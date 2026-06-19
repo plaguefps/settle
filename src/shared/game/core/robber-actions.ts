@@ -18,7 +18,6 @@ import {
 	type Resource,
 	type ResourceHand,
 } from "@/shared/game/types"
-import { userIdToPlayerId } from "@/shared/types/ids"
 
 function moveRobber(state: GameState, hexId: number): GameState {
 	if (!state.board) return state
@@ -90,7 +89,7 @@ export function handleMoveRobber(
 			return yield* new WrongPhaseError({ expected: "playing", actual: state.phase })
 		}
 		if (getCurrentPlayer(state)?.userId !== playerId) {
-			return yield* new NotYourTurnError({ playerId: userIdToPlayerId(playerId) })
+			return yield* new NotYourTurnError({ playerId: playerId })
 		}
 		if (!(state.pendingRobberMove ?? false)) {
 			return yield* new InvalidActionError({

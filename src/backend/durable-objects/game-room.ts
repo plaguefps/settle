@@ -67,10 +67,10 @@ import {
 	type ViewerSnapshotRpcWire,
 } from "@/shared/rpc"
 import {
-	asPlayerId,
-	asReconnectToken,
+	decodeReconnectTokenOrNull,
+	decodeUserIdOrNull,
 	asRoomId,
-	asUserId,
+	createReconnectToken,
 	type ReconnectToken,
 	type UserId,
 } from "@/shared/types/ids"
@@ -127,8 +127,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 	}
 
 	/** Server Method: Returns viewer-specific public/private snapshots (HTTP bootstrap before WebSocket sync). */
-	async getSnapshot(viewerUserId: string): Promise<ViewerSnapshotRpcWire> {
-		const viewerId = asUserId(viewerUserId)
+	async getSnapshot(viewerUserId: UserId): Promise<ViewerSnapshotRpcWire> {
 		return runAgentRpcPromise(
 			ViewerSnapshotSchema,
 			LobbyRpcErrorSchema,
@@ -137,13 +136,13 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 					return yield* new RoomNotFoundError({ roomId: asRoomId(this.ctx.id.name ?? "unknown") })
 				}
 
-				if (!this.gameState.players.some(p => p.userId === viewerId)) {
+				if (!this.gameState.players.some(p => p.userId === viewerUserId)) {
 					return yield* new RoomNotFoundError({ roomId: this.gameState.roomId })
 				}
 
 				return {
 					publicState: toPublicState(this.gameState),
-					privateState: toPlayerPrivateState(this.gameState, viewerId),
+					privateState: toPlayerPrivateState(this.gameState, viewerUserId),
 				}
 			}).pipe(Effect.tapCause(cause => Effect.logError(cause))),
 		)
@@ -227,9 +226,17 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 				return
 			}
 
-			const userId = asUserId(url.searchParams.get("userId") ?? "")
+			const userIdParam = url.searchParams.get("userId")
+			const userId = userIdParam ? decodeUserIdOrNull(userIdParam) : null
+			if (!userId) {
+				connection.close(1008, "Invalid or missing userId")
+				return
+			}
+
 			const displayName = url.searchParams.get("displayName") ?? "Player"
-			const reconnectToken = asReconnectToken(url.searchParams.get("token") ?? crypto.randomUUID())
+			const tokenParam = url.searchParams.get("token")
+			const reconnectToken =
+				(tokenParam ? decodeReconnectTokenOrNull(tokenParam) : null) ?? createReconnectToken()
 
 			if (isBotUserId(userId)) {
 				connection.close(1008, "Bots cannot connect via WebSocket")
@@ -601,7 +608,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			if (state.phase !== "lobby") {
 				yield* new RoomNotJoinableError({
 					roomId: state.roomId,
-					playerId: asPlayerId(userId),
+					playerId: userId,
 					roomName: state.name,
 					phase: state.phase,
 				})

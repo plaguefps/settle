@@ -5,7 +5,7 @@ import { getAgentByName } from "agents"
 import * as S from "effect/Schema"
 import { cloudflareMiddleware, identityMiddleware } from "@/backend/middlewares"
 import { LobbyRpcErrorSchema, unwrapRpc, ViewerSnapshotSchema } from "@/shared/rpc"
-import { RoomIdSchema, createRoomId } from "@/shared/types/ids"
+import { RoomIdSchema, createRoomId, type RoomId } from "@/shared/types/ids"
 
 function toViewerSnapshot(snapshot: { publicState: unknown; privateState: unknown }): {
 	publicState: GamePublicState
@@ -17,7 +17,7 @@ function toViewerSnapshot(snapshot: { publicState: unknown; privateState: unknow
 	}
 }
 
-async function joinGameRoom(env: Env, roomId: string, identity: PlayerIdentity) {
+async function joinGameRoom(env: Env, roomId: RoomId, identity: PlayerIdentity) {
 	const room = await getAgentByName(env.GAME_ROOM, roomId)
 	await unwrapRpc(
 		room.join({

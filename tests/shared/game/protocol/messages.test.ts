@@ -9,7 +9,8 @@ import {
 	parseGameAction,
 	parseMessage,
 } from "@/shared/game/protocol"
-import { asRequestId, asUserId } from "../../../helpers/test-ids"
+import { asRequestId } from "@/shared/types/ids"
+import { uid } from "../../../helpers/test-ids"
 
 describe("createEnvelope", () => {
 	it("builds a versioned wire envelope", () => {
@@ -40,7 +41,7 @@ describe("decodeGameAction", () => {
 	})
 
 	it("parses kick_player with target id in lobby", () => {
-		const playerId = asUserId("p2")
+		const playerId = uid("p2")
 		const exit = decodeGameAction({ type: "kick_player", playerId })
 		expect(Exit.isSuccess(exit)).toBe(true)
 		if (Exit.isFailure(exit)) return
@@ -118,7 +119,7 @@ describe("decodeMessage", () => {
 	})
 
 	it("fails when envelope schema does not match", () => {
-		const exit = decodeMessage({ v: 2, type: "action", name: "x", [asUserId("payload")]: {} })
+		const exit = decodeMessage({ v: 2, type: "action", name: "x", [uid("payload")]: {} })
 		expect(Exit.isFailure(exit)).toBe(true)
 		if (Exit.isSuccess(exit)) return
 		const error = Cause.findErrorOption(exit.cause)

@@ -8,7 +8,6 @@ import { listBuildableRoadEdges } from "@/shared/game/building/validators"
 import { toPublicState } from "@/shared/game/core/state-types"
 import { pickAutoRobberHex } from "@/shared/game/turn-timer"
 import { RESOURCES } from "@/shared/game/types"
-import { playerIdToUserId, userIdToPlayerId } from "@/shared/types/ids"
 
 /** Selects knight action. */
 export function pickKnightAction(state: GameState, botId: UserId, cardId: DevCardId): GameAction {
@@ -27,23 +26,21 @@ export function pickRobberAction(state: GameState, botId: UserId): GameAction | 
 
 /** Uses public resource counts only (fair). */
 function pickStealTarget(state: GameState, hexId: number, thiefId: UserId): UserId | undefined {
-	const thiefBoardId = userIdToPlayerId(thiefId)
-	const opponents = getPlayersOnHex(state, hexId).filter(o => o.playerId !== thiefBoardId)
+	const opponents = getPlayersOnHex(state, hexId).filter(o => o.playerId !== thiefId)
 	if (opponents.length === 0) return undefined
 
 	const publicPlayers = toPublicState(state).playerStates
 	let best = opponents[0]!.playerId
 	let bestCount = 0
 	for (const opp of opponents) {
-		const userId = playerIdToUserId(opp.playerId)
-		const pub = publicPlayers.find(p => p.userId === userId)
+		const pub = publicPlayers.find(p => p.userId === opp.playerId)
 		const count = pub?.resourceCount ?? 0
 		if (count > bestCount) {
 			bestCount = count
 			best = opp.playerId
 		}
 	}
-	return bestCount > 0 ? playerIdToUserId(best) : playerIdToUserId(opponents[0]!.playerId)
+	return bestCount > 0 ? best : opponents[0]!.playerId
 }
 
 /** Selects monopoly action. */

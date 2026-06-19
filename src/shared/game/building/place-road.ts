@@ -6,7 +6,6 @@ import { canBuildRoad } from "@/shared/game/building/validators"
 import { appendLog } from "@/shared/game/core/game-log"
 import { consumePiece, hasPiece } from "@/shared/game/core/piece-stock"
 import { getPlayerState } from "@/shared/game/core/state-types"
-import { userIdToPlayerId } from "@/shared/types/ids"
 
 /** Throws if road building placement is not satisfied. */
 export function assertRoadBuildingPlacement(
@@ -37,7 +36,7 @@ export function buildPlayingRoad(
 	return Effect.gen(function* () {
 		const ps = getPlayerState(state, playerId)
 		if (!ps) {
-			return yield* new NotYourTurnError({ playerId: userIdToPlayerId(playerId) })
+			return yield* new NotYourTurnError({ playerId: playerId })
 		}
 		if (!hasPiece(ps, "road")) {
 			return yield* new InsufficientPiecesError({ piece: "road" })
@@ -53,7 +52,7 @@ export function buildPlayingRoad(
 
 		let next: GameState = {
 			...state,
-			roads: [...state.roads, { edgeId, playerId: userIdToPlayerId(playerId) }],
+			roads: [...state.roads, { edgeId, playerId: playerId }],
 			playerStates: state.playerStates.map(p =>
 				p.userId === playerId ? consumePiece(p, "road") : p,
 			),

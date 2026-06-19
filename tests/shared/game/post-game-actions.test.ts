@@ -11,7 +11,7 @@ import {
 	toPublicState,
 } from "@/shared/game/core/state-types"
 import { runResult } from "../../helpers/effect"
-import { asPlayerId, asUserId } from "../../helpers/test-ids"
+import { uid } from "../../helpers/test-ids"
 
 function finishedGameState(): GameState {
 	const base = createInitialGameStateForTest(
@@ -24,11 +24,11 @@ function finishedGameState(): GameState {
 	return {
 		...base,
 		phase: "finished" as const,
-		winnerId: asUserId("host"),
+		winnerId: uid("host"),
 		players: [
 			{ ...base.players[0]!, ready: false },
 			{
-				userId: asUserId("p2"),
+				userId: uid("p2"),
 				displayName: "Guest",
 				isHost: false,
 				ready: false,
@@ -40,7 +40,7 @@ function finishedGameState(): GameState {
 			players: [
 				base.players[0]!,
 				{
-					userId: asUserId("p2"),
+					userId: uid("p2"),
 					displayName: "Guest",
 					isHost: false,
 					ready: false,
@@ -52,8 +52,8 @@ function finishedGameState(): GameState {
 			victoryPointCards: index,
 		})),
 		board: { hexes: [], ports: [], robberHexId: 0 },
-		roads: [{ edgeId: 0, playerId: asPlayerId("host") }],
-		buildings: [{ intersectionId: 0, playerId: asPlayerId("host"), kind: "settlement" as const }],
+		roads: [{ edgeId: 0, playerId: uid("host") }],
+		buildings: [{ intersectionId: 0, playerId: uid("host"), kind: "settlement" as const }],
 		actionLog: [{ kind: "turn_separator" as const }],
 	}
 }
@@ -80,20 +80,20 @@ describe("post-game actions", () => {
 			winnerId: null,
 			players: [base.players[0]!, bot],
 		}
-		const finished = enterFinishedState(playing, asUserId("host"))
+		const finished = enterFinishedState(playing, uid("host"))
 		expect(finished.players.find(p => isBotPlayer(p))?.ready).toBe(true)
 		expect(finished.players.find(p => !isBotPlayer(p))?.ready).toBe(false)
 	})
 
 	it("auto-starts rematch when all players ready in finished phase", () => {
 		let state: GameState = finishedGameState()
-		const hostReady = runResult(handleToggleReady(state, asUserId("host")))
+		const hostReady = runResult(handleToggleReady(state, uid("host")))
 		expect(hostReady.ok).toBe(true)
 		if (!hostReady.ok) throw new Error("expected ok")
 		state = hostReady.value
 		expect(state.phase).toBe("finished")
 
-		const guestReady = runResult(handleToggleReady(state, asUserId("p2")))
+		const guestReady = runResult(handleToggleReady(state, uid("p2")))
 		expect(guestReady.ok).toBe(true)
 		if (!guestReady.ok) throw new Error("expected ok")
 		expect(guestReady.value.phase).toBe("setup")
@@ -118,9 +118,9 @@ describe("post-game actions", () => {
 				players: [base.players[0]!, bot],
 			}),
 		}
-		state = enterFinishedState({ ...state, phase: "playing", winnerId: null }, asUserId("host"))
+		state = enterFinishedState({ ...state, phase: "playing", winnerId: null }, uid("host"))
 
-		const hostReady = runResult(handleToggleReady(state, asUserId("host")))
+		const hostReady = runResult(handleToggleReady(state, uid("host")))
 		expect(hostReady.ok).toBe(true)
 		if (!hostReady.ok) throw new Error("expected ok")
 		expect(hostReady.value.phase).toBe("setup")
@@ -128,10 +128,10 @@ describe("post-game actions", () => {
 
 	it("returns to lobby for host only", () => {
 		const state = finishedGameState()
-		const guestAttempt = runResult(handleReturnToLobby(state, asUserId("p2")))
+		const guestAttempt = runResult(handleReturnToLobby(state, uid("p2")))
 		expect(!guestAttempt.ok).toBe(true)
 
-		const hostAttempt = runResult(handleReturnToLobby(state, asUserId("host")))
+		const hostAttempt = runResult(handleReturnToLobby(state, uid("host")))
 		expect(hostAttempt.ok).toBe(true)
 		if (!hostAttempt.ok) throw new Error("expected ok")
 		expect(hostAttempt.value.phase).toBe("lobby")
@@ -150,7 +150,7 @@ describe("post-game actions", () => {
 			}),
 		}
 
-		const hostReady = runResult(handleToggleReady(state, asUserId("host")))
+		const hostReady = runResult(handleToggleReady(state, uid("host")))
 		expect(hostReady.ok).toBe(true)
 		if (!hostReady.ok) throw new Error("expected ok")
 		expect(hostReady.value.phase).toBe("finished")
@@ -158,7 +158,7 @@ describe("post-game actions", () => {
 
 	it("wires return_to_lobby through applyAction", () => {
 		const state = finishedGameState()
-		const result = runResult(applyAction(state, { type: "return_to_lobby" }, asUserId("host")))
+		const result = runResult(applyAction(state, { type: "return_to_lobby" }, uid("host")))
 		expect(result.ok).toBe(true)
 		if (!result.ok) throw new Error("expected ok")
 		expect(result.value.phase).toBe("lobby")

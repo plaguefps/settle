@@ -6,7 +6,6 @@ import { intersectionsForHex } from "@/shared/game/building/validators"
 import { getPlayerPortAccess } from "@/shared/game/trading/trade"
 import { diceRollWeight } from "@/shared/game/turn-timer"
 import { BUILD_COSTS, RESOURCES, type Resource, type ResourceHand } from "@/shared/game/types"
-import { userIdToPlayerId } from "@/shared/types/ids"
 
 const VP_WEIGHT = 100
 const PRODUCTION_WEIGHT = 8
@@ -95,9 +94,8 @@ export function evaluatePosition(view: BotView, state: GameState): number {
 	score += ports.special2.size * PORT_WEIGHT
 	if (ports.generic3) score += PORT_WEIGHT
 
-	const selfBoardId = userIdToPlayerId(view.selfId)
 	for (const b of state.buildings) {
-		if (b.playerId !== selfBoardId) continue
+		if (b.playerId !== view.selfId) continue
 		score += productionScoreAtIntersection(state, b.intersectionId) * PRODUCTION_WEIGHT
 	}
 

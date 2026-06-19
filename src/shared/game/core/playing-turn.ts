@@ -3,7 +3,6 @@ import type { UserId } from "@/shared/types/ids"
 import { Effect, Exit } from "effect"
 import { InvalidActionError, NotYourTurnError, WrongPhaseError } from "@/shared/errors/game"
 import { getCurrentPlayer, getPlayerState } from "@/shared/game/core/state-types"
-import { userIdToPlayerId } from "@/shared/types/ids"
 
 /** Playing turn context. */
 export type PlayingTurnContext = { state: GameState; ps: PlayerState }
@@ -32,7 +31,7 @@ export function assertPlayingTurnBase(state: GameState, playerId: UserId, action
 		}
 		const ps = getPlayerState(state, playerId)
 		if (!ps || getCurrentPlayer(state)?.userId !== playerId) {
-			return yield* new NotYourTurnError({ playerId: userIdToPlayerId(playerId) })
+			return yield* new NotYourTurnError({ playerId: playerId })
 		}
 		const blocked = discardBlocksTurnActions(state)
 		if (blocked) {

@@ -5,7 +5,7 @@ import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { getCurrentPlayer } from "@/shared/game/core/state-types"
 import { runResult } from "../../../helpers/effect"
-import { asUserId } from "../../../helpers/test-ids"
+import { uid } from "../../../helpers/test-ids"
 import { applyBotDecision } from "./bot-turn-harness"
 
 const settings = defaultRoomSettings()
@@ -13,7 +13,7 @@ const settings = defaultRoomSettings()
 function fourBotPlayingState() {
 	let state = createInitialGameStateForTest("r1", "Room", "host", "Host", settings)
 	for (let i = 0; i < 3; i++) {
-		const added = runResult(applyAction(state, { type: "add_bot" }, asUserId("host")))
+		const added = runResult(applyAction(state, { type: "add_bot" }, uid("host")))
 		expect(added.ok).toBe(true)
 		if (!added.ok) throw added.error
 		state = added.value
@@ -22,7 +22,7 @@ function fourBotPlayingState() {
 		...state,
 		players: state.players.map(p => ({ ...p, ready: true })),
 	}
-	const started = runResult(applyAction(state, { type: "start_game" }, asUserId("host")))
+	const started = runResult(applyAction(state, { type: "start_game" }, uid("host")))
 	expect(started.ok).toBe(true)
 	if (!started.ok) throw started.error
 	return {

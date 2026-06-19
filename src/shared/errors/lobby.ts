@@ -1,16 +1,13 @@
 import * as S from "effect/Schema"
 import { GamePhaseSchema } from "@/shared/game/types"
-import { PlayerIdSchema, RoomIdSchema, UserIdSchema, asPlayerId } from "@/shared/types/ids"
-
-export type { RoomId, UserId } from "@/shared/types/ids"
-export { RoomIdSchema, UserIdSchema } from "@/shared/types/ids"
+import { RoomIdSchema, UserIdSchema } from "@/shared/types/ids"
 
 /** Represents every way a room can be not joinable. */
 export class RoomNotJoinableError extends S.TaggedErrorClass<RoomNotJoinableError>()(
 	"RoomNotJoinableError",
 	{
 		roomId: RoomIdSchema,
-		playerId: PlayerIdSchema,
+		playerId: UserIdSchema,
 		roomName: S.String,
 		phase: GamePhaseSchema,
 		currentPlayers: S.optional(S.Int),
@@ -23,7 +20,7 @@ export class RoomNotJoinableError extends S.TaggedErrorClass<RoomNotJoinableErro
 			return `${this.roomName} (ID: ${this.roomId}) game has already started and cannot be joined in progress.`
 		}
 
-		if (this.bannedUserId !== undefined && this.playerId === asPlayerId(this.bannedUserId)) {
+		if (this.bannedUserId !== undefined && this.playerId === this.bannedUserId) {
 			return `You've been banned from ${this.roomName} and cannot rejoin.`
 		}
 

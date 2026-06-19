@@ -4,17 +4,17 @@ import {
 	groupDevCardsByType,
 	syncDevCardStackOrder,
 } from "@/frontend/components/game-room/dev-card-stack-order"
-import { asDevCardId } from "@/shared/types/ids"
+import { card } from "../../../helpers/test-ids"
 
-function card(id: string, type: DevCardType) {
-	return { id: asDevCardId(id), type, playable: true }
+function makeDevCard(id: string, type: DevCardType) {
+	return { id: card(id), type, playable: true }
 }
 
 describe("syncDevCardStackOrder", () => {
 	test("preserves type order when one card of a stack is played", () => {
 		const order = syncDevCardStackOrder(
 			["knight", "victory_point"],
-			[card("vp-1", "victory_point"), card("knight-2", "knight")],
+			[makeDevCard("vp-1", "victory_point"), makeDevCard("knight-2", "knight")],
 		)
 
 		expect(order).toEqual(["knight", "victory_point"])
@@ -23,7 +23,7 @@ describe("syncDevCardStackOrder", () => {
 	test("removes a type only after the last card is gone", () => {
 		const order = syncDevCardStackOrder(
 			["knight", "victory_point"],
-			[card("vp-1", "victory_point")],
+			[makeDevCard("vp-1", "victory_point")],
 		)
 
 		expect(order).toEqual(["victory_point"])
@@ -32,7 +32,7 @@ describe("syncDevCardStackOrder", () => {
 	test("appends newly acquired types to the end", () => {
 		const order = syncDevCardStackOrder(
 			["victory_point"],
-			[card("vp-1", "victory_point"), card("knight-1", "knight")],
+			[makeDevCard("vp-1", "victory_point"), makeDevCard("knight-1", "knight")],
 		)
 
 		expect(order).toEqual(["victory_point", "knight"])
@@ -42,7 +42,11 @@ describe("syncDevCardStackOrder", () => {
 describe("groupDevCardsByType", () => {
 	test("groups cards using the stable stack order", () => {
 		const stacks = groupDevCardsByType(
-			[card("vp-1", "victory_point"), card("knight-1", "knight"), card("knight-2", "knight")],
+			[
+				makeDevCard("vp-1", "victory_point"),
+				makeDevCard("knight-1", "knight"),
+				makeDevCard("knight-2", "knight"),
+			],
 			["knight", "victory_point"],
 		)
 

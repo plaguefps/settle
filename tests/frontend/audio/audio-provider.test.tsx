@@ -1,4 +1,5 @@
 import { describe, expect, mock, test } from "bun:test"
+import { uid } from "../../helpers/test-ids"
 
 void mock.module("@/frontend/audio/sfx-manager", () => ({
 	preloadAllSfx: () => {},
@@ -29,7 +30,6 @@ void mock.module("howler", () => ({
 import { render } from "@testing-library/react"
 import { AudioProvider } from "@/frontend/audio/audio-provider"
 import { RoomViewerStateProvider } from "@/frontend/components/game-room/room-viewer-state-context"
-import { asUserId } from "../../helpers/test-ids"
 import { setupJsdomGlobals } from "../helpers/jsdom-globals"
 
 setupJsdomGlobals()
@@ -41,7 +41,7 @@ describe("AudioProvider", () => {
 				<RoomViewerStateProvider
 					publicState={null}
 					privateState={null}
-					viewerUserId={asUserId("viewer-1")}
+					viewerUserId={uid("viewer-1")}
 				>
 					<AudioProvider>
 						<div data-testid="child" />

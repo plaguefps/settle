@@ -1,5 +1,5 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
-import type { PlayerId, UserId } from "@/shared/types/ids"
+import type { UserId } from "@/shared/types/ids"
 import { getPlayersOnHex, productionForHex } from "@/shared/game/building/validators"
 import {
 	addResources,
@@ -8,10 +8,9 @@ import {
 	type Resource,
 	type ResourceHand,
 } from "@/shared/game/types"
-import { playerIdToUserId } from "@/shared/types/ids"
 
 /** Hex producer. */
-export type HexProducer = { playerId: PlayerId; amount: number }
+export type HexProducer = { playerId: UserId; amount: number }
 
 /** Player priority user ids. */
 export function playerPriorityUserIds(state: GameState): UserId[] {
@@ -33,8 +32,8 @@ export function sortProducersByPriority(
 ): HexProducer[] {
 	const rank = new Map(priorityIds.map((id, i) => [id, i]))
 	return [...producers].sort((a, b) => {
-		const ra = rank.get(playerIdToUserId(a.playerId)) ?? priorityIds.length
-		const rb = rank.get(playerIdToUserId(b.playerId)) ?? priorityIds.length
+		const ra = rank.get(a.playerId) ?? priorityIds.length
+		const rb = rank.get(b.playerId) ?? priorityIds.length
 		return ra - rb
 	})
 }
@@ -62,8 +61,7 @@ export function distributeHexProduction(
 			const need = remaining.get(playerId) ?? 0
 			if (need <= 0) continue
 			remaining.set(playerId, need - 1)
-			const grantUserId = playerIdToUserId(playerId)
-			grants.set(grantUserId, (grants.get(grantUserId) ?? 0) + 1)
+			grants.set(playerId, (grants.get(playerId) ?? 0) + 1)
 			left -= 1
 			gave = true
 			if (left === 0) break

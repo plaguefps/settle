@@ -18,19 +18,19 @@ import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { emptyHand } from "@/shared/game/types"
 import { runOk, runResult } from "../../../helpers/effect"
-import { asPlayerId, asTradeOfferId, asUserId } from "../../../helpers/test-ids"
+import { offer, uid } from "../../../helpers/test-ids"
 
 const settings = defaultRoomSettings()
 
 describe("trade strategy", () => {
 	it("picks monopoly resource the bot needs most from its own hand", () => {
 		const view = {
-			selfId: asUserId("bot:1"),
+			selfId: uid("bot:1"),
 			private: {
 				hand: { ...emptyHand(), ore: 0, grain: 2, lumber: 1, brick: 1, wool: 1 },
 				devCards: [],
 			},
-			public: { playerStates: [], settings, hostId: asUserId("host") },
+			public: { playerStates: [], settings, hostId: uid("host") },
 		} as unknown as BotView
 		expect(pickMonopolyResource(view)).toBe("ore")
 	})
@@ -56,12 +56,10 @@ describe("trade strategy", () => {
 			...base,
 			phase: "playing",
 			board: board.value,
-			buildings: [
-				{ intersectionId: woolIntersection, playerId: asPlayerId("bot:1"), kind: "settlement" },
-			],
+			buildings: [{ intersectionId: woolIntersection, playerId: uid("bot:1"), kind: "settlement" }],
 			playerStates: [
 				{
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					displayName: "Bot",
 					color: "#3498db",
 					hand,
@@ -74,9 +72,9 @@ describe("trade strategy", () => {
 			],
 		}
 
-		expect(botProducesResource(state, asUserId("bot:1"), "wool")).toBe(true)
-		expect(botShouldSeekResource(state, asUserId("bot:1"), "wool", hand)).toBe(false)
-		expect(botShouldSeekResource(state, asUserId("bot:1"), "brick", hand)).toBe(true)
+		expect(botProducesResource(state, uid("bot:1"), "wool")).toBe(true)
+		expect(botShouldSeekResource(state, uid("bot:1"), "wool", hand)).toBe(false)
+		expect(botShouldSeekResource(state, uid("bot:1"), "brick", hand)).toBe(true)
 	})
 
 	it("omits trade offers for produced resources without a build unlock", () => {
@@ -99,12 +97,10 @@ describe("trade strategy", () => {
 			...base,
 			phase: "playing",
 			board: board.value,
-			buildings: [
-				{ intersectionId: woolIntersection, playerId: asPlayerId("bot:1"), kind: "settlement" },
-			],
+			buildings: [{ intersectionId: woolIntersection, playerId: uid("bot:1"), kind: "settlement" }],
 			playerStates: [
 				{
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					displayName: "Bot",
 					color: "#3498db",
 					hand: { ...emptyHand(), lumber: 3, brick: 0, wool: 0, grain: 1, ore: 0 },
@@ -115,7 +111,7 @@ describe("trade strategy", () => {
 					productionStock: { roads: 15, settlements: 5, cities: 4 },
 				},
 				{
-					userId: asUserId("human"),
+					userId: uid("human"),
 					displayName: "Human",
 					color: "#e74c3c",
 					hand: { ...emptyHand(), lumber: 0, brick: 1, wool: 2, grain: 1, ore: 1 },
@@ -128,14 +124,14 @@ describe("trade strategy", () => {
 			],
 			players: [
 				{
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					displayName: "Bot",
 					isHost: true,
 					ready: true,
 					color: "#3498db",
 				},
 				{
-					userId: asUserId("human"),
+					userId: uid("human"),
 					displayName: "Human",
 					isHost: false,
 					ready: true,
@@ -147,7 +143,7 @@ describe("trade strategy", () => {
 			activeTradeOffers: [],
 		}
 
-		const offers = enumeratePlayerTradeOffers(state, asUserId("bot:1"))
+		const offers = enumeratePlayerTradeOffers(state, uid("bot:1"))
 		expect(offers.some(a => a.type === "offer_trade" && a.request.wool === 1)).toBe(false)
 		expect(offers.some(a => a.type === "offer_trade" && a.request.brick === 1)).toBe(true)
 	})
@@ -164,7 +160,7 @@ describe("trade strategy", () => {
 			phase: "playing",
 			playerStates: [
 				{
-					userId: asUserId("human"),
+					userId: uid("human"),
 					displayName: "Human",
 					color: "#e74c3c",
 					hand: emptyHand(),
@@ -175,7 +171,7 @@ describe("trade strategy", () => {
 					productionStock: { roads: 15, settlements: 5, cities: 4 },
 				},
 				{
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					displayName: "Bot 1",
 					color: "#3498db",
 					hand: { ...emptyHand(), lumber: 3, brick: 0, wool: 1, grain: 1, ore: 0 },
@@ -188,14 +184,14 @@ describe("trade strategy", () => {
 			],
 			players: [
 				{
-					userId: asUserId("human"),
+					userId: uid("human"),
 					displayName: "Human",
 					isHost: true,
 					ready: true,
 					color: "#e74c3c",
 				},
 				{
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					displayName: "Bot 1",
 					isHost: false,
 					ready: true,
@@ -207,8 +203,8 @@ describe("trade strategy", () => {
 			hasRolled: true,
 			activeTradeOffers: [
 				{
-					id: asTradeOfferId("offer-1"),
-					fromId: asUserId("human"),
+					id: offer("offer-1"),
+					fromId: uid("human"),
 					toId: null,
 					offer: { brick: 1 },
 					request: { lumber: 1 },
@@ -223,7 +219,7 @@ describe("trade strategy", () => {
 			],
 		}
 
-		const response = runOk(pickTradeResponse(state, asUserId("bot:1"), state.activeTradeOffers[0]!))
+		const response = runOk(pickTradeResponse(state, uid("bot:1"), state.activeTradeOffers[0]!))
 		expect(response?.type).toBe("accept_trade")
 	})
 
@@ -233,7 +229,7 @@ describe("trade strategy", () => {
 			phase: "playing",
 			playerStates: [
 				{
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					displayName: "Bot 1",
 					color: "#3498db",
 					hand: { ...emptyHand(), lumber: 2, brick: 0, wool: 1, grain: 1, ore: 1 },
@@ -244,7 +240,7 @@ describe("trade strategy", () => {
 					productionStock: { roads: 15, settlements: 5, cities: 4 },
 				},
 				{
-					userId: asUserId("human"),
+					userId: uid("human"),
 					displayName: "Human",
 					color: "#e74c3c",
 					hand: { ...emptyHand(), lumber: 0, brick: 2, wool: 1, grain: 1, ore: 1 },
@@ -257,7 +253,7 @@ describe("trade strategy", () => {
 			],
 			players: [
 				{
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					displayName: "Bot 1",
 					isHost: true,
 					ready: true,
@@ -265,7 +261,7 @@ describe("trade strategy", () => {
 					isBot: true,
 				},
 				{
-					userId: asUserId("human"),
+					userId: uid("human"),
 					displayName: "Human",
 					isHost: false,
 					ready: true,
@@ -276,15 +272,15 @@ describe("trade strategy", () => {
 			hasRolled: true,
 			activeTradeOffers: [
 				{
-					id: asTradeOfferId("offer-1"),
-					fromId: asUserId("bot:1"),
+					id: offer("offer-1"),
+					fromId: uid("bot:1"),
 					toId: null,
 					offer: { lumber: 1 },
 					request: { brick: 1 },
 					offerAny: false,
 					requestAny: false,
-					acceptorGiveByPlayerId: { [asUserId("human")]: { brick: 1 } },
-					acceptedPlayerIds: [asUserId("human")],
+					acceptorGiveByPlayerId: { [uid("human")]: { brick: 1 } },
+					acceptedPlayerIds: [uid("human")],
 					createdAt: Date.now(),
 					expiresAt: Date.now() + 10_000,
 					declinedBy: [],
@@ -292,11 +288,11 @@ describe("trade strategy", () => {
 			],
 		}
 
-		const confirm = runOk(pickTradeConfirmation(state, asUserId("bot:1")))
+		const confirm = runOk(pickTradeConfirmation(state, uid("bot:1")))
 		expect(confirm).toEqual({
 			type: "confirm_trade",
-			offerId: asTradeOfferId("offer-1"),
-			withPlayerId: asUserId("human"),
+			offerId: offer("offer-1"),
+			withPlayerId: uid("human"),
 		})
 	})
 
@@ -306,7 +302,7 @@ describe("trade strategy", () => {
 			phase: "playing",
 			playerStates: [
 				{
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					displayName: "Bot 1",
 					color: "#3498db",
 					hand: { ...emptyHand(), lumber: 2, brick: 0, wool: 1, grain: 1, ore: 1 },
@@ -317,7 +313,7 @@ describe("trade strategy", () => {
 					productionStock: { roads: 15, settlements: 5, cities: 4 },
 				},
 				{
-					userId: asUserId("human"),
+					userId: uid("human"),
 					displayName: "Human",
 					color: "#e74c3c",
 					hand: { ...emptyHand(), lumber: 0, brick: 2, wool: 1, grain: 1, ore: 1 },
@@ -328,7 +324,7 @@ describe("trade strategy", () => {
 					productionStock: { roads: 15, settlements: 5, cities: 4 },
 				},
 				{
-					userId: asUserId("bot:2"),
+					userId: uid("bot:2"),
 					displayName: "Bot 2",
 					color: "#2ecc71",
 					hand: { ...emptyHand(), lumber: 0, brick: 3, wool: 1, grain: 1, ore: 1 },
@@ -341,7 +337,7 @@ describe("trade strategy", () => {
 			],
 			players: [
 				{
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					displayName: "Bot 1",
 					isHost: true,
 					ready: true,
@@ -349,14 +345,14 @@ describe("trade strategy", () => {
 					isBot: true,
 				},
 				{
-					userId: asUserId("human"),
+					userId: uid("human"),
 					displayName: "Human",
 					isHost: false,
 					ready: true,
 					color: "#e74c3c",
 				},
 				{
-					userId: asUserId("bot:2"),
+					userId: uid("bot:2"),
 					displayName: "Bot 2",
 					isHost: false,
 					ready: true,
@@ -368,18 +364,18 @@ describe("trade strategy", () => {
 			hasRolled: true,
 			activeTradeOffers: [
 				{
-					id: asTradeOfferId("offer-1"),
-					fromId: asUserId("bot:1"),
+					id: offer("offer-1"),
+					fromId: uid("bot:1"),
 					toId: null,
 					offer: { lumber: 1 },
 					request: { brick: 1 },
 					offerAny: false,
 					requestAny: false,
 					acceptorGiveByPlayerId: {
-						[asUserId("bot:2")]: { brick: 1 },
-						[asUserId("human")]: { brick: 1 },
+						[uid("bot:2")]: { brick: 1 },
+						[uid("human")]: { brick: 1 },
 					},
-					acceptedPlayerIds: [asUserId("human"), asUserId("bot:2")],
+					acceptedPlayerIds: [uid("human"), uid("bot:2")],
 					createdAt: Date.now(),
 					expiresAt: Date.now() + 10_000,
 					declinedBy: [],
@@ -387,10 +383,10 @@ describe("trade strategy", () => {
 			],
 		}
 
-		const confirm = runOk(pickTradeConfirmation(state, asUserId("bot:1")))
+		const confirm = runOk(pickTradeConfirmation(state, uid("bot:1")))
 		expect(confirm?.type).toBe("confirm_trade")
 		if (confirm?.type === "confirm_trade") {
-			expect(confirm.withPlayerId).toBe(asUserId("human"))
+			expect(confirm.withPlayerId).toBe(uid("human"))
 		}
 	})
 
@@ -400,7 +396,7 @@ describe("trade strategy", () => {
 			phase: "playing",
 			playerStates: [
 				{
-					userId: asUserId("human"),
+					userId: uid("human"),
 					displayName: "Human",
 					color: "#e74c3c",
 					hand: { ...emptyHand(), lumber: 1, brick: 0, wool: 1, grain: 1, ore: 1 },
@@ -411,7 +407,7 @@ describe("trade strategy", () => {
 					productionStock: { roads: 15, settlements: 5, cities: 4 },
 				},
 				{
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					displayName: "Bot 1",
 					color: "#3498db",
 					hand: { ...emptyHand(), lumber: 0, brick: 3, wool: 1, grain: 1, ore: 1 },
@@ -424,14 +420,14 @@ describe("trade strategy", () => {
 			],
 			players: [
 				{
-					userId: asUserId("human"),
+					userId: uid("human"),
 					displayName: "Human",
 					isHost: true,
 					ready: true,
 					color: "#e74c3c",
 				},
 				{
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					displayName: "Bot 1",
 					isHost: false,
 					ready: true,
@@ -443,8 +439,8 @@ describe("trade strategy", () => {
 			hasRolled: true,
 			activeTradeOffers: [
 				{
-					id: asTradeOfferId("offer-1"),
-					fromId: asUserId("human"),
+					id: offer("offer-1"),
+					fromId: uid("human"),
 					toId: null,
 					offer: { lumber: 1 },
 					request: { ore: 2 },
@@ -459,11 +455,9 @@ describe("trade strategy", () => {
 			],
 		}
 
-		expect(runOk(pickTradeResponse(state, asUserId("bot:1"), state.activeTradeOffers[0]!))).toEqual(
-			{
-				type: "reject_trade",
-				offerId: asTradeOfferId("offer-1"),
-			},
-		)
+		expect(runOk(pickTradeResponse(state, uid("bot:1"), state.activeTradeOffers[0]!))).toEqual({
+			type: "reject_trade",
+			offerId: offer("offer-1"),
+		})
 	})
 })

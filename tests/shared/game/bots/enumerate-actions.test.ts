@@ -8,7 +8,7 @@ import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { emptyHand } from "@/shared/game/types"
 import { runResult } from "../../../helpers/effect"
-import { asDevCardId, asTradeOfferId, asUserId } from "../../../helpers/test-ids"
+import { card, offer, uid } from "../../../helpers/test-ids"
 
 const settings = defaultRoomSettings()
 
@@ -18,10 +18,10 @@ describe("enumerateYearOfPlentyActions", () => {
 			...createInitialGameStateForTest("r1", "Room", "host", "Host", settings),
 			bankStock: { ...emptyHand(), lumber: 2, brick: 0, wool: 1, grain: 1, ore: 1 },
 		}
-		const actions = enumerateYearOfPlentyActions(state, asDevCardId("card-yop"))
+		const actions = enumerateYearOfPlentyActions(state, card("card-yop"))
 		expect(actions.length).toBeGreaterThan(0)
 		expect(
-			actions.every(a => a.type === "play_year_of_plenty" && a.cardId === asDevCardId("card-yop")),
+			actions.every(a => a.type === "play_year_of_plenty" && a.cardId === card("card-yop")),
 		).toBe(true)
 		expect(actions.some(a => a.type === "play_year_of_plenty" && a.resources[0] === "brick")).toBe(
 			false,
@@ -36,7 +36,7 @@ describe("enumeratePlayingTurnActions", () => {
 			phase: "playing",
 			playerStates: [
 				{
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					displayName: "Bot",
 					color: "#3498db",
 					hand: { ...emptyHand(), lumber: 3, brick: 1, wool: 1, grain: 1, ore: 1 },
@@ -47,7 +47,7 @@ describe("enumeratePlayingTurnActions", () => {
 					productionStock: { roads: 15, settlements: 5, cities: 4 },
 				},
 				{
-					userId: asUserId("human"),
+					userId: uid("human"),
 					displayName: "Human",
 					color: "#e74c3c",
 					hand: emptyHand(),
@@ -60,14 +60,14 @@ describe("enumeratePlayingTurnActions", () => {
 			],
 			players: [
 				{
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					displayName: "Bot",
 					isHost: true,
 					ready: true,
 					color: "#3498db",
 				},
 				{
-					userId: asUserId("human"),
+					userId: uid("human"),
 					displayName: "Human",
 					isHost: false,
 					ready: true,
@@ -78,8 +78,8 @@ describe("enumeratePlayingTurnActions", () => {
 			hasRolled: true,
 			activeTradeOffers: [
 				{
-					id: asTradeOfferId("offer-1"),
-					fromId: asUserId("bot:1"),
+					id: offer("offer-1"),
+					fromId: uid("bot:1"),
 					toId: null,
 					offer: { ...emptyHand(), lumber: 1 },
 					request: { ...emptyHand(), brick: 1 },
@@ -94,7 +94,7 @@ describe("enumeratePlayingTurnActions", () => {
 			],
 		}
 
-		const actions = enumeratePlayingTurnActions(state, asUserId("bot:1"))
+		const actions = enumeratePlayingTurnActions(state, uid("bot:1"))
 		expect(actions.some(a => a.type === "end_turn")).toBe(false)
 		expect(actions.some(a => a.type === "offer_trade")).toBe(false)
 		expect(actions.length).toBeGreaterThan(0)
@@ -111,7 +111,7 @@ describe("enumeratePlayingTurnActions", () => {
 			board: boardResult.value,
 			playerStates: [
 				{
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					displayName: "Bot",
 					color: "#3498db",
 					hand: emptyHand(),
@@ -124,7 +124,7 @@ describe("enumeratePlayingTurnActions", () => {
 			],
 			players: [
 				{
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					displayName: "Bot",
 					isHost: true,
 					ready: true,
@@ -137,7 +137,7 @@ describe("enumeratePlayingTurnActions", () => {
 			devCardPlayedThisTurn: true,
 		}
 
-		const actions = enumeratePlayingTurnActions(state, asUserId("bot:1"))
+		const actions = enumeratePlayingTurnActions(state, uid("bot:1"))
 		expect(actions.some(a => a.type === "roll_dice")).toBe(false)
 		expect(actions.some(a => a.type === "move_robber")).toBe(true)
 	})
@@ -150,7 +150,7 @@ describe("enumeratePlayerTradeOffers", () => {
 			phase: "playing",
 			playerStates: [
 				{
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					displayName: "Bot",
 					color: "#3498db",
 					hand: { ...emptyHand(), lumber: 3, brick: 0, wool: 1, grain: 1, ore: 0 },
@@ -161,7 +161,7 @@ describe("enumeratePlayerTradeOffers", () => {
 					productionStock: { roads: 15, settlements: 5, cities: 4 },
 				},
 				{
-					userId: asUserId("human"),
+					userId: uid("human"),
 					displayName: "Human",
 					color: "#e74c3c",
 					hand: { ...emptyHand(), lumber: 0, brick: 0, wool: 2, grain: 1, ore: 1 },
@@ -174,14 +174,14 @@ describe("enumeratePlayerTradeOffers", () => {
 			],
 			players: [
 				{
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					displayName: "Bot",
 					isHost: true,
 					ready: true,
 					color: "#3498db",
 				},
 				{
-					userId: asUserId("human"),
+					userId: uid("human"),
 					displayName: "Human",
 					isHost: false,
 					ready: true,
@@ -193,7 +193,7 @@ describe("enumeratePlayerTradeOffers", () => {
 			activeTradeOffers: [],
 		}
 
-		const offers = enumeratePlayerTradeOffers(state, asUserId("bot:1"))
+		const offers = enumeratePlayerTradeOffers(state, uid("bot:1"))
 		expect(offers.some(a => a.type === "offer_trade" && a.request.brick === 1)).toBe(false)
 		expect(offers.some(a => a.type === "offer_trade" && a.request.ore === 1)).toBe(true)
 	})
@@ -204,7 +204,7 @@ describe("enumeratePlayerTradeOffers", () => {
 			phase: "playing",
 			playerStates: [
 				{
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					displayName: "Bot",
 					color: "#3498db",
 					hand: { ...emptyHand(), lumber: 3, brick: 0, wool: 1, grain: 1, ore: 0 },
@@ -215,7 +215,7 @@ describe("enumeratePlayerTradeOffers", () => {
 					productionStock: { roads: 15, settlements: 5, cities: 4 },
 				},
 				{
-					userId: asUserId("human"),
+					userId: uid("human"),
 					displayName: "Human",
 					color: "#e74c3c",
 					hand: { ...emptyHand(), lumber: 0, brick: 1, wool: 2, grain: 1, ore: 1 },
@@ -228,14 +228,14 @@ describe("enumeratePlayerTradeOffers", () => {
 			],
 			players: [
 				{
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					displayName: "Bot",
 					isHost: true,
 					ready: true,
 					color: "#3498db",
 				},
 				{
-					userId: asUserId("human"),
+					userId: uid("human"),
 					displayName: "Human",
 					isHost: false,
 					ready: true,
@@ -249,7 +249,7 @@ describe("enumeratePlayerTradeOffers", () => {
 				{ kind: "turn_separator" },
 				{
 					kind: "offered_trade",
-					userId: asUserId("bot:1"),
+					userId: uid("bot:1"),
 					offer: { ...emptyHand(), lumber: 1 },
 					request: { ...emptyHand(), ore: 1 },
 					offerAny: false,
@@ -258,7 +258,7 @@ describe("enumeratePlayerTradeOffers", () => {
 			],
 		}
 
-		const offers = enumeratePlayerTradeOffers(state, asUserId("bot:1"))
+		const offers = enumeratePlayerTradeOffers(state, uid("bot:1"))
 		expect(
 			offers.some(a => a.type === "offer_trade" && a.offer.lumber === 1 && a.request.ore === 1),
 		).toBe(false)

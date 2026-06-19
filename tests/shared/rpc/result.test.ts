@@ -26,7 +26,7 @@ import {
 	serializeRpcResult,
 	unwrapRpc,
 } from "@/shared/rpc/result"
-import { asPlayerId, asRoomId } from "../../helpers/test-ids"
+import { rid, uid } from "../../helpers/test-ids"
 
 describe("RpcResult encode/decode", () => {
 	it("round-trips a successful void result", () => {
@@ -40,7 +40,7 @@ describe("RpcResult encode/decode", () => {
 	it("round-trips tagged domain errors", () => {
 		const errors = [
 			new InvalidActionError({ action: "roll_dice", phase: "playing", reason: "Already rolled" }),
-			new NotYourTurnError({ playerId: asPlayerId("p1") }),
+			new NotYourTurnError({ playerId: uid("p1") }),
 			new StartGameError({ isHost: false, currentPlayers: 2, requiredPlayers: 2 }),
 			new RpcSystemError({ message: "boom" }),
 		]
@@ -58,7 +58,7 @@ describe("RpcResult encode/decode", () => {
 	})
 
 	it("round-trips lobby errors with the lobby schema", () => {
-		const error = new RoomNotFoundError({ roomId: asRoomId("room-1") })
+		const error = new RoomNotFoundError({ roomId: rid("room-1") })
 		const encoded = serializeRpcResult(S.Void, LobbyRpcErrorSchema, { _tag: "Err", error })
 		const decoded = decodeRpcResult(S.Void, LobbyRpcErrorSchema, encoded)
 		expect(isRpcErr(decoded!)).toBe(true)
@@ -70,7 +70,7 @@ describe("RpcResult encode/decode", () => {
 	it("decodes playAction results from wire payloads", () => {
 		const encoded = serializeRpcResult(S.Void, PlayActionErrorSchema, {
 			_tag: "Err",
-			error: new NotYourTurnError({ playerId: asPlayerId("u1") }),
+			error: new NotYourTurnError({ playerId: uid("u1") }),
 		})
 		const decoded = decodePlayActionResult(encoded)
 		expect(isRpcErr(decoded!)).toBe(true)
@@ -108,7 +108,7 @@ describe("runAgentRpc", () => {
 			S.Void,
 			LobbyRpcErrorSchema,
 			Effect.gen(function* () {
-				return yield* new RoomNotFoundError({ roomId: asRoomId("room-1") })
+				return yield* new RoomNotFoundError({ roomId: rid("room-1") })
 			}),
 		).pipe(Effect.runPromise)
 
@@ -126,7 +126,7 @@ describe("unwrapRpc", () => {
 	})
 
 	it("throws domain errors", () => {
-		const error = new RoomNotFoundError({ roomId: asRoomId("room-1") })
+		const error = new RoomNotFoundError({ roomId: rid("room-1") })
 		const wire = serializeRpcResult(S.Void, LobbyRpcErrorSchema, { _tag: "Err", error })
 		return expect(unwrapRpc(wire, S.Void, LobbyRpcErrorSchema, "failed")).rejects.toThrow(error)
 	})
@@ -174,7 +174,7 @@ describe("presentation", () => {
 		expect(isUserActionError(sessionError)).toBe(false)
 		expect(getErrorPresentation(sessionError)).toBe("toast")
 		expect(getErrorPresentation(new RpcSystemError({ message: "x" }))).toBe("toast")
-		expect(formatRpcError(new RoomNotFoundError({ roomId: asRoomId("x") }))).toContain("Room")
+		expect(formatRpcError(new RoomNotFoundError({ roomId: rid("x") }))).toContain("Room")
 	})
 })
 

@@ -20,7 +20,6 @@ import { INTERSECTION_HEXES } from "@/shared/game/topology/hexes"
 import { initialBankStock } from "@/shared/game/trading/trade"
 import { withRollTimer } from "@/shared/game/turn-timer"
 import { addResources, debitBank, type ResourceHand } from "@/shared/game/types"
-import { userIdToPlayerId } from "@/shared/types/ids"
 
 /** Setup order. */
 export function setupOrder(state: GameState): number[] {
@@ -52,7 +51,7 @@ function assertSetupTurn(state: GameState, playerId: UserId) {
 		}
 		const currentIdx = currentSetupPlayerIndex(state)
 		if (state.playerStates[currentIdx]?.userId !== playerId) {
-			return yield* new NotYourTurnError({ playerId: userIdToPlayerId(playerId) })
+			return yield* new NotYourTurnError({ playerId: playerId })
 		}
 		return { order: setupOrder(state), currentIdx }
 	})
@@ -125,7 +124,7 @@ export function handleSetupBuildSettlement(
 
 		const ps = getPlayerState(state, playerId)
 		if (!ps) {
-			return yield* new NotYourTurnError({ playerId: userIdToPlayerId(playerId) })
+			return yield* new NotYourTurnError({ playerId: playerId })
 		}
 		if (!hasPiece(ps, "settlement")) {
 			return yield* new InsufficientPiecesError({ piece: "settlement" })
@@ -143,7 +142,7 @@ export function handleSetupBuildSettlement(
 			...state,
 			buildings: [
 				...state.buildings,
-				{ intersectionId, playerId: userIdToPlayerId(playerId), kind: "settlement" as const },
+				{ intersectionId, playerId: playerId, kind: "settlement" as const },
 			],
 			setupPendingIntersection: intersectionId,
 			currentPlayerIndex: turn.currentIdx,
@@ -176,7 +175,7 @@ export function handleSetupBuildRoad(state: GameState, playerId: UserId, edgeId:
 
 		const ps = getPlayerState(state, playerId)
 		if (!ps) {
-			return yield* new NotYourTurnError({ playerId: userIdToPlayerId(playerId) })
+			return yield* new NotYourTurnError({ playerId: playerId })
 		}
 		if (!hasPiece(ps, "road")) {
 			return yield* new InsufficientPiecesError({ piece: "road" })
@@ -192,7 +191,7 @@ export function handleSetupBuildRoad(state: GameState, playerId: UserId, edgeId:
 
 		let next: GameState = {
 			...state,
-			roads: [...state.roads, { edgeId, playerId: userIdToPlayerId(playerId) }],
+			roads: [...state.roads, { edgeId, playerId: playerId }],
 			setupPendingIntersection: null,
 			playerStates: state.playerStates.map(p =>
 				p.userId === playerId ? consumePiece(p, "road") : p,

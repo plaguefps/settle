@@ -8,7 +8,6 @@ import {
 	resourcesAtIntersection,
 } from "@/shared/game/bots/heuristics"
 import { INTERSECTION_HEXES, INTERSECTION_NEIGHBORS } from "@/shared/game/topology/hexes"
-import { userIdToPlayerId } from "@/shared/types/ids"
 
 const OPPONENT_ADJACENT_PENALTY = 35
 const OPPONENT_NEAR_PENALTY = 12
@@ -16,12 +15,11 @@ const CONTESTED_HEX_PENALTY = 18
 
 /** Penalize spots crowded by other players or hotly contested production. */
 function contestPenalty(state: GameState, intersectionId: number, playerId: UserId): number {
-	const boardPlayerId = userIdToPlayerId(playerId)
 	let penalty = 0
 	const myResources = new Set<Resource>()
 
 	for (const b of state.buildings) {
-		if (b.playerId === boardPlayerId) {
+		if (b.playerId === playerId) {
 			for (const r of resourcesAtIntersection(state, b.intersectionId)) {
 				myResources.add(r)
 			}
@@ -29,7 +27,7 @@ function contestPenalty(state: GameState, intersectionId: number, playerId: User
 	}
 
 	for (const b of state.buildings) {
-		if (b.playerId === boardPlayerId) continue
+		if (b.playerId === playerId) continue
 		const neighbors = INTERSECTION_NEIGHBORS[b.intersectionId] ?? []
 		if (neighbors.includes(intersectionId)) {
 			penalty += OPPONENT_ADJACENT_PENALTY

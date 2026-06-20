@@ -1,7 +1,3 @@
-# Project overview
-
-`Settle` is a browser-based version of the popular board game `Settlers of Catan` running entirely on Cloudflare.
-
 ## Development stage
 
 This project is an **early-development prototype**. Prefer direct changes over migration layers or compatibility shims. You should **NOT** worry about backwards compatibility or breaking changes unless the user explicitly asks for/cautions them.
@@ -40,7 +36,7 @@ After `bun install`, two setup steps are required before running the dev server:
 
 1. **Create `.dev.vars`** at the project root (not committed). Copy from `.dev.vars.example` and replace dummy OAuth values with real credentials when available:
 
-   ```
+   ```bash
    BETTER_AUTH_SECRET=local-dev-secret-settle
    BETTER_AUTH_URL=http://localhost:3000
    GOOGLE_CLIENT_ID=dummy-google-client-id
@@ -48,10 +44,6 @@ After `bun install`, two setup steps are required before running the dev server:
    DISCORD_CLIENT_ID=dummy-discord-client-id
    DISCORD_CLIENT_SECRET=dummy-discord-client-secret
    ```
-
-   Register these OAuth redirect URIs in each provider's developer console:
-   - Google: `http://localhost:3000/api/auth/callback/google`
-   - Discord: `http://localhost:3000/api/auth/callback/discord`
 
 2. **Seed the D1 database** (idempotent):
 

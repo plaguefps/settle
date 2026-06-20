@@ -39,34 +39,34 @@ export function decodeReconnectTokenOrNull(value: string): ReconnectToken | null
 	return Exit.isSuccess(exit) ? exit.value : null
 }
 
-/** Trusted boundary: value already validated or minted locally. */
+/** Constructs a branded room id from a string via schema validation. */
 export function asRoomId(value: string): RoomId {
-	return value as RoomId
+	return RoomIdSchema.make(value)
 }
 
-/** Trusted boundary: value already validated or minted locally. */
+/** Constructs a branded user id from a string via schema validation. */
 export function asUserId(value: string): UserId {
-	return value as UserId
+	return UserIdSchema.make(value)
 }
 
-/** Trusted boundary: value already validated or minted locally. */
+/** Constructs a branded request id from a string via schema validation. */
 export function asRequestId(value: string): RequestId {
-	return value as RequestId
+	return RequestIdSchema.make(value)
 }
 
-/** Trusted boundary: value already validated or minted locally. */
+/** Constructs a branded trade offer id from a string via schema validation. */
 export function asTradeOfferId(value: string): TradeOfferId {
-	return value as TradeOfferId
+	return TradeOfferIdSchema.make(value)
 }
 
-/** Trusted boundary: value already validated or minted locally. */
+/** Constructs a branded development card id from a string via schema validation. */
 export function asDevCardId(value: string): DevCardId {
-	return value as DevCardId
+	return DevCardIdSchema.make(value)
 }
 
-/** Trusted boundary: value already validated or minted locally. */
+/** Constructs a branded reconnect token from a string via schema validation. */
 export function asReconnectToken(value: string): ReconnectToken {
-	return value as ReconnectToken
+	return ReconnectTokenSchema.make(value)
 }
 
 /** Mints a new short room id for a Durable Object instance. */

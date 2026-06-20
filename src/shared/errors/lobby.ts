@@ -1,25 +1,18 @@
 import * as S from "effect/Schema"
 import { GamePhaseSchema } from "@/shared/game/types"
-
-/** Room identifier (plain string in domain code; validated on the wire). */
-export type RoomId = string
-/** Player/user identifier (plain string in domain code; validated on the wire). */
-export type UserId = string
-
-export const RoomIdSchema = S.String
-export const UserIdSchema = S.String
+import { RoomIdSchema, UserIdSchema } from "@/shared/types/ids"
 
 /** Represents every way a room can be not joinable. */
 export class RoomNotJoinableError extends S.TaggedErrorClass<RoomNotJoinableError>()(
 	"RoomNotJoinableError",
 	{
-		roomId: S.String,
-		playerId: S.String,
+		roomId: RoomIdSchema,
+		playerId: UserIdSchema,
 		roomName: S.String,
 		phase: GamePhaseSchema,
 		currentPlayers: S.optional(S.Int),
 		maxPlayers: S.optional(S.Int),
-		bannedUserId: S.optional(S.String),
+		bannedUserId: S.optional(UserIdSchema),
 	},
 ) {
 	override get message() {
@@ -27,7 +20,7 @@ export class RoomNotJoinableError extends S.TaggedErrorClass<RoomNotJoinableErro
 			return `${this.roomName} (ID: ${this.roomId}) game has already started and cannot be joined in progress.`
 		}
 
-		if (this.playerId === this.bannedUserId) {
+		if (this.bannedUserId !== undefined && this.playerId === this.bannedUserId) {
 			return `You've been banned from ${this.roomName} and cannot rejoin.`
 		}
 
@@ -70,7 +63,7 @@ export class InvalidSettingsError extends S.TaggedErrorClass<InvalidSettingsErro
 export class RoomNotFoundError extends S.TaggedErrorClass<RoomNotFoundError>()(
 	"RoomNotFoundError",
 	{
-		roomId: S.String,
+		roomId: RoomIdSchema,
 	},
 ) {
 	override get message() {
@@ -80,7 +73,7 @@ export class RoomNotFoundError extends S.TaggedErrorClass<RoomNotFoundError>()(
 
 /** Room has reached its player capacity. */
 export class RoomFullError extends S.TaggedErrorClass<RoomFullError>()("RoomFullError", {
-	roomId: S.String,
+	roomId: RoomIdSchema,
 	maxPlayers: S.Int,
 }) {
 	override get message() {
@@ -92,7 +85,7 @@ export class RoomFullError extends S.TaggedErrorClass<RoomFullError>()("RoomFull
 export class PlayerBannedFromRoomError extends S.TaggedErrorClass<PlayerBannedFromRoomError>()(
 	"PlayerBannedFromRoomError",
 	{
-		roomId: S.String,
+		roomId: RoomIdSchema,
 	},
 ) {
 	override get message() {

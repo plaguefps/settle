@@ -1,4 +1,5 @@
 import type { GameState, PlayerState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { Effect } from "effect"
 import { InsufficientPiecesError, InvalidActionError } from "@/shared/errors/game"
 import { assertRoadBuildingPlacement, buildPlayingRoad } from "@/shared/game/building/place-road"
@@ -8,7 +9,7 @@ import { pieceStock } from "@/shared/game/core/piece-stock"
 import { updateBonuses } from "@/shared/game/core/turn-flow"
 
 /** Applies the `place road building` action to game state. */
-export function handlePlaceRoadBuilding(state: GameState, playerId: string, edgeId: number) {
+export function handlePlaceRoadBuilding(state: GameState, playerId: UserId, edgeId: number) {
 	return assertRoadBuildingPlacement(state, playerId, "place_road_building").pipe(
 		Effect.flatMap(({ pending }) =>
 			buildPlayingRoad(state, playerId, edgeId, "place_road_building").pipe(
@@ -28,7 +29,7 @@ export function handlePlaceRoadBuilding(state: GameState, playerId: string, edge
 /** Applies the `play road building` action to game state. */
 export function handlePlayRoadBuilding(
 	state: GameState,
-	playerId: string,
+	playerId: UserId,
 	cardId: string,
 	edgeId: number,
 ) {
@@ -61,7 +62,7 @@ export function handlePlayRoadBuilding(
 
 function playFirstRoadBuildingRoad(
 	state: GameState,
-	playerId: string,
+	playerId: UserId,
 	ps: PlayerState,
 	edgeId: number,
 ) {

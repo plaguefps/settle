@@ -1,12 +1,13 @@
 import type { PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { DevCardInventory } from "@/frontend/components/game-room/dev-card-inventory"
 import { canPlayDevCard } from "@/frontend/hooks/use-dev-card-flow"
 
 type PlayingDevCardRailProps = {
 	devCards: PlayerPrivateState["devCards"]
 	publicState: GamePublicState
-	userId: string
+	userId: UserId
 	devCardFlowActive: boolean
 	confirmDevCardId: string | null
 	onDevCardClick: (card: PlayerPrivateState["devCards"][number]) => void

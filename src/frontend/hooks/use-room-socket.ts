@@ -11,6 +11,7 @@ import { parseMessage, type GameAction } from "@/shared/game/protocol"
 import { decodePlayerPrivateState } from "@/shared/game/protocol/decode-private-state"
 import { decodePlayActionResult } from "@/shared/rpc"
 import { isRpcOk } from "@/shared/rpc/result"
+import { createReconnectToken } from "@/shared/types/ids"
 
 const ACTION_HINT_MS = 2500
 
@@ -35,7 +36,7 @@ export function useRoomSocket(
 	const [actionHint, setActionHint] = useState<string | null>(null)
 	const [lastError, setLastError] = useState<string | null>(null)
 	const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-	const reconnectTokenRef = useRef(crypto.randomUUID())
+	const reconnectTokenRef = useRef(createReconnectToken())
 
 	const isActive = ready && !!roomId
 

@@ -1,4 +1,5 @@
 import type { Resource, Terrain } from "@/shared/game/types"
+import type { UserId } from "@/shared/types/ids"
 import {
 	EDGE_COUNT,
 	EDGE_INTERSECTIONS,
@@ -19,7 +20,7 @@ export function isPlayableIntersection(intersectionId: number): boolean {
 export function canBuildSettlement(
 	state: SettlementPlacementState,
 	intersectionId: number,
-	playerId: string,
+	playerId: UserId,
 	setup: boolean,
 ): boolean {
 	if (!isPlayableIntersection(intersectionId)) {
@@ -49,10 +50,10 @@ export function canBuildSettlement(
 }
 
 type SettlementPlacementState = {
-	readonly roads: ReadonlyArray<{ readonly edgeId: number; readonly playerId: string }>
+	readonly roads: ReadonlyArray<{ readonly edgeId: number; readonly playerId: UserId }>
 	readonly buildings: ReadonlyArray<{
 		readonly intersectionId: number
-		readonly playerId: string
+		readonly playerId: UserId
 		readonly kind: "city" | "settlement"
 	}>
 }
@@ -62,7 +63,7 @@ type RoadPlacementState = SettlementPlacementState
 /** List buildable settlement intersections. */
 export function listBuildableSettlementIntersections(
 	state: SettlementPlacementState,
-	playerId: string,
+	playerId: UserId,
 	setup: boolean,
 ): number[] {
 	const intersections: number[] = []
@@ -78,7 +79,7 @@ export function listBuildableSettlementIntersections(
 export function canBuildRoad(
 	state: RoadPlacementState,
 	edgeId: number,
-	playerId: string,
+	playerId: UserId,
 	setup: boolean,
 	setupIntersection?: number,
 ): boolean {
@@ -116,7 +117,7 @@ export function canBuildRoad(
 }
 
 /** Gets all valid buildable road edges for a player. */
-export function listBuildableRoadEdges(state: RoadPlacementState, playerId: string): number[] {
+export function listBuildableRoadEdges(state: RoadPlacementState, playerId: UserId): number[] {
 	const edges: number[] = []
 	for (let edgeId = 0; edgeId < EDGE_COUNT; edgeId++) {
 		if (canBuildRoad(state, edgeId, playerId, false)) edges.push(edgeId)
@@ -127,18 +128,18 @@ export function listBuildableRoadEdges(state: RoadPlacementState, playerId: stri
 /** Intersections where the player can upgrade a settlement to a city. */
 export function listUpgradeableCityIntersections(
 	state: SettlementPlacementState,
-	playerId: string,
+	playerId: UserId,
 ): number[] {
 	return state.buildings
 		.filter(b => b.playerId === playerId && b.kind === "settlement")
 		.map(b => b.intersectionId)
 }
 
-function hasPlayerBuilding(state: RoadPlacementState, node: number, playerId: string): boolean {
+function hasPlayerBuilding(state: RoadPlacementState, node: number, playerId: UserId): boolean {
 	return state.buildings.some(b => b.intersectionId === node && b.playerId === playerId)
 }
 
-function hasPlayerRoadAtNode(state: RoadPlacementState, node: number, playerId: string): boolean {
+function hasPlayerRoadAtNode(state: RoadPlacementState, node: number, playerId: UserId): boolean {
 	for (const e of INTERSECTION_EDGES[node] ?? []) {
 		if (state.roads.some(r => r.edgeId === e && r.playerId === playerId)) return true
 	}
@@ -148,7 +149,7 @@ function hasPlayerRoadAtNode(state: RoadPlacementState, node: number, playerId: 
 function isConnectedToPlayer(
 	state: RoadPlacementState,
 	intersectionId: number,
-	playerId: string,
+	playerId: UserId,
 ): boolean {
 	if (state.buildings.length === 0) return true
 	const visited = new Set<number>()
@@ -194,9 +195,9 @@ export type BuildingPlacementState = Pick<SettlementPlacementState, "buildings">
 export function getPlayersOnHex(
 	state: BuildingPlacementState,
 	hexId: number,
-): { playerId: string; amount: number }[] {
+): { playerId: UserId; amount: number }[] {
 	const intersections = intersectionsForHex(hexId)
-	const grants: { playerId: string; amount: number }[] = []
+	const grants: { playerId: UserId; amount: number }[] = []
 
 	for (const intId of intersections) {
 		const building = state.buildings.find(b => b.intersectionId === intId)

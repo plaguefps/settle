@@ -1,6 +1,6 @@
 import * as S from "effect/Schema"
 import { PartialResourceHandSchema } from "@/shared/errors/game"
-import { UserIdSchema } from "@/shared/errors/lobby"
+import { UserIdSchema, TradeOfferIdSchema } from "@/shared/types/ids"
 
 export const TradingActionSchemas = [
 	S.Struct({
@@ -18,7 +18,7 @@ export const TradingActionSchemas = [
 	}),
 	S.Struct({
 		type: S.Literal("counter_trade"),
-		parentOfferId: S.String,
+		parentOfferId: TradeOfferIdSchema,
 		offer: PartialResourceHandSchema,
 		request: PartialResourceHandSchema,
 		offerAny: S.optionalKey(S.Boolean),
@@ -26,15 +26,15 @@ export const TradingActionSchemas = [
 	}),
 	S.Struct({
 		type: S.Literal("accept_trade"),
-		offerId: S.String,
+		offerId: TradeOfferIdSchema,
 		give: S.optionalKey(PartialResourceHandSchema),
 	}),
 	S.Struct({
 		type: S.Literal("confirm_trade"),
-		offerId: S.String,
+		offerId: TradeOfferIdSchema,
 		withPlayerId: UserIdSchema,
 		take: S.optionalKey(PartialResourceHandSchema),
 	}),
-	S.Struct({ type: S.Literal("reject_trade"), offerId: S.String }),
-	S.Struct({ type: S.Literal("cancel_trade"), offerId: S.String }),
+	S.Struct({ type: S.Literal("reject_trade"), offerId: TradeOfferIdSchema }),
+	S.Struct({ type: S.Literal("cancel_trade"), offerId: TradeOfferIdSchema }),
 ] as const

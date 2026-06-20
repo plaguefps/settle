@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import { getGuestIdentityFromRequest } from "@/shared/lib/guest-identity"
+import { uid } from "../../helpers/test-ids"
 
 describe("getGuestIdentityFromRequest", () => {
 	it("reads guest identity from request cookies", () => {
@@ -10,7 +11,7 @@ describe("getGuestIdentityFromRequest", () => {
 		})
 
 		expect(getGuestIdentityFromRequest(request)).toEqual({
-			userId: "guest-abc",
+			userId: uid("guest-abc"),
 			displayName: "Guest1234",
 			image: null,
 		})
@@ -44,7 +45,7 @@ describe("getGuestIdentityFromRequest", () => {
 		})
 
 		expect(getGuestIdentityFromRequest(request)).toEqual({
-			userId: "guest-abc",
+			userId: uid("guest-abc"),
 			displayName: "Guest",
 			image: null,
 		})

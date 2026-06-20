@@ -1,5 +1,6 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
 import type { Resource } from "@/shared/game/types"
+import type { UserId } from "@/shared/types/ids"
 import { productionScoreAtIntersection } from "@/shared/game/bots/evaluate-position"
 import {
 	portBonusAtIntersection,
@@ -13,7 +14,7 @@ const OPPONENT_NEAR_PENALTY = 12
 const CONTESTED_HEX_PENALTY = 18
 
 /** Penalize spots crowded by other players or hotly contested production. */
-function contestPenalty(state: GameState, intersectionId: number, playerId: string): number {
+function contestPenalty(state: GameState, intersectionId: number, playerId: UserId): number {
 	let penalty = 0
 	const myResources = new Set<Resource>()
 
@@ -59,7 +60,7 @@ function contestPenalty(state: GameState, intersectionId: number, playerId: stri
 export function scoreSetupIntersection(
 	state: GameState,
 	intersectionId: number,
-	playerId: string,
+	playerId: UserId,
 	round2ResourceBonus: number,
 ): number {
 	const resources = resourcesAtIntersection(state, intersectionId)

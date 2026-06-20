@@ -1,5 +1,6 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { scoreSetupIntersection } from "@/shared/game/bots/setup-scoring"
 import {
 	canBuildRoad,
@@ -26,7 +27,7 @@ function round2StartingResourceBonus(state: GameState, intersectionId: number): 
 }
 
 /** Selects setup settlement. */
-export function pickSetupSettlement(state: GameState, playerId: string): number | null {
+export function pickSetupSettlement(state: GameState, playerId: UserId): number | null {
 	let best: number | null = null
 	let bestScore = -Infinity
 	for (let intersectionId = 0; intersectionId < INTERSECTION_COUNT; intersectionId++) {
@@ -48,7 +49,7 @@ export function pickSetupSettlement(state: GameState, playerId: string): number 
 /** Selects setup road. */
 export function pickSetupRoad(
 	state: GameState,
-	playerId: string,
+	playerId: UserId,
 	settlementIntersection: number,
 ): number | null {
 	const adjacent = INTERSECTION_EDGES[settlementIntersection] ?? []
@@ -75,7 +76,7 @@ export function pickSetupRoad(
 function scoreSetupRoad(
 	state: GameState,
 	edgeId: number,
-	playerId: string,
+	playerId: UserId,
 	settlementIntersection: number,
 ): number {
 	const [a, b] = EDGE_INTERSECTIONS[edgeId] ?? [-1, -1]
@@ -90,7 +91,7 @@ function scoreSetupRoad(
 }
 
 /** First legal setup action when heuristic picker returns null. */
-export function pickFallbackSetupAction(state: GameState, playerId: string): GameAction | null {
+export function pickFallbackSetupAction(state: GameState, playerId: UserId): GameAction | null {
 	const pending = state.setupPendingIntersection
 	if (pending !== null) {
 		for (const edgeId of INTERSECTION_EDGES[pending] ?? []) {
@@ -109,7 +110,7 @@ export function pickFallbackSetupAction(state: GameState, playerId: string): Gam
 }
 
 /** Selects setup action. */
-export function chooseSetupAction(state: GameState, playerId: string): GameAction | null {
+export function chooseSetupAction(state: GameState, playerId: UserId): GameAction | null {
 	if (state.setupPendingIntersection !== null) {
 		const road = pickSetupRoad(state, playerId, state.setupPendingIntersection)
 		if (road != null) return { type: "setup_build_road", edgeId: road }

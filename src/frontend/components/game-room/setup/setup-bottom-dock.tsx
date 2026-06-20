@@ -1,11 +1,12 @@
 import type { PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import type { Piece } from "@/shared/game/types"
+import type { UserId } from "@/shared/types/ids"
 import { BuildActionButtons } from "@/frontend/components/game-room/build-action-buttons"
 import { ResourceDock } from "@/frontend/components/game-shell/resource-dock"
 import { useDisplayHandContext } from "@/frontend/game-animation/display-hand-context"
 
 type SetupBottomDockProps = {
-	userId: string
+	userId: UserId
 	productionStock: PlayerPrivateState["productionStock"]
 	isMyTurn: boolean
 	pendingRoad: boolean

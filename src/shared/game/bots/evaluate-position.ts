@@ -1,4 +1,5 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { buildBotView, type BotView } from "@/shared/game/bots/bot-view"
 import { productionForHex } from "@/shared/game/building/validators"
 import { intersectionsForHex } from "@/shared/game/building/validators"
@@ -117,7 +118,7 @@ export function evaluatePosition(view: BotView, state: GameState): number {
 export function scoreAfterSimulatedAction(
 	_viewBefore: BotView,
 	stateAfter: GameState,
-	botId: string,
+	botId: UserId,
 ): number {
 	const viewAfter = buildBotView(stateAfter, botId)
 	if (!viewAfter) return -Infinity

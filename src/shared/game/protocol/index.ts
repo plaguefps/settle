@@ -5,8 +5,8 @@ export {
 	MessagePayloadSchema,
 	parseMessage,
 	type MessageEnvelope,
-	type RequestId,
 } from "@/shared/game/protocol/envelope"
+export type { RequestId } from "@/shared/types/ids"
 export type {
 	CreateRoomParams,
 	JoinRoomBody,

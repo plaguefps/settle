@@ -1,4 +1,5 @@
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { useMemo } from "react"
 import {
 	computeGameAnalytics,
@@ -9,7 +10,7 @@ import { selectViewerActionLog } from "@/shared/game/core/game-log"
 type UseGameAnalyticsInput = {
 	publicState: GamePublicState | null
 	privateState: PlayerPrivateState | null
-	viewerUserId: string
+	viewerUserId: UserId
 	enabled?: boolean
 }
 

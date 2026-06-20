@@ -1,5 +1,6 @@
 import * as S from "effect/Schema"
 import { PieceSchema, RESOURCES, ResourceSchema } from "@/shared/game/types"
+import { UserIdSchema } from "@/shared/types/ids"
 
 export const PartialResourceHandSchema = S.Record(ResourceSchema, S.optionalKey(S.Int))
 
@@ -29,7 +30,7 @@ export class WrongPhaseError extends S.TaggedErrorClass<WrongPhaseError>()("Wron
 
 /** Another player is the active turn holder. */
 export class NotYourTurnError extends S.TaggedErrorClass<NotYourTurnError>()("NotYourTurnError", {
-	playerId: S.String,
+	playerId: UserIdSchema,
 }) {
 	override get message() {
 		return "Not Your Turn."

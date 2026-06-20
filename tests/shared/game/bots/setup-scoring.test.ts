@@ -6,6 +6,7 @@ import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { INTERSECTION_COUNT } from "@/shared/game/topology/hexes"
 import { runResult } from "../../../helpers/effect"
+import { uid } from "../../../helpers/test-ids"
 
 describe("scoreSetupIntersection", () => {
 	it("prefers an empty high-production port spot over an opponent-adjacent hotspot", () => {
@@ -19,10 +20,10 @@ describe("scoreSetupIntersection", () => {
 			phase: "setup",
 			setupRound: 1,
 			board: board.value,
-			buildings: [{ intersectionId: 10, playerId: "other", kind: "settlement" }],
+			buildings: [{ intersectionId: 10, playerId: uid("other"), kind: "settlement" }],
 		}
 
-		const botId = "bot:1"
+		const botId = uid("bot:1")
 		let bestAway = -Infinity
 		let bestContested = -Infinity
 

@@ -3,6 +3,7 @@ import { assertCanBeginMatch, seatsCanBeginMatch } from "@/shared/game/core/can-
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { runResult } from "../../helpers/effect"
+import { uid } from "../../helpers/test-ids"
 
 describe("can-begin-match", () => {
 	it("requires at least two players and all seats ready", () => {
@@ -26,7 +27,7 @@ describe("can-begin-match", () => {
 			players: [
 				{ ...state.players[0]!, ready: true },
 				{
-					userId: "p2",
+					userId: uid("p2"),
 					displayName: "Guest",
 					isHost: false,
 					ready: true,

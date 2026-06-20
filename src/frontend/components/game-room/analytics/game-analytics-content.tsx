@@ -1,5 +1,6 @@
 import type { GameAnalytics } from "@/shared/game/analytics/compute-game-analytics"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { AnalyticsBarChart } from "@/frontend/components/game-room/analytics/analytics-bar-chart"
 import { AnalyticsOverviewTable } from "@/frontend/components/game-room/analytics/analytics-overview-table"
 import { AnalyticsSourceTable } from "@/frontend/components/game-room/analytics/analytics-source-table"
@@ -22,7 +23,7 @@ const TAB_PANEL_HEIGHT = "h-[360px]"
 
 type GameAnalyticsContentProps = {
 	publicState: GamePublicState
-	viewerUserId: string
+	viewerUserId: UserId
 	analytics: GameAnalytics
 	defaultTab?: AnalyticsTabId
 }

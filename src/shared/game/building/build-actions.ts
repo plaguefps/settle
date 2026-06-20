@@ -1,4 +1,5 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { Effect } from "effect"
 import {
 	InsufficientPiecesError,
@@ -14,7 +15,7 @@ import { updateBonuses } from "@/shared/game/core/turn-flow"
 import { BUILD_COSTS, creditBank, hasResources, subtractResources } from "@/shared/game/types"
 
 /** Applies the `build road` action to game state. */
-export function handleBuildRoad(state: GameState, playerId: string, edgeId: number) {
+export function handleBuildRoad(state: GameState, playerId: UserId, edgeId: number) {
 	return withPostRollPlayingTurn(state, playerId, "build_road", ({ state, ps }) =>
 		Effect.gen(function* () {
 			const free = ps.freeRoads > 0
@@ -47,7 +48,7 @@ export function handleBuildRoad(state: GameState, playerId: string, edgeId: numb
 }
 
 /** Applies the `build settlement` action to game state. */
-export function handleBuildSettlement(state: GameState, playerId: string, intersectionId: number) {
+export function handleBuildSettlement(state: GameState, playerId: UserId, intersectionId: number) {
 	return withPostRollPlayingTurn(state, playerId, "build_settlement", ({ state, ps }) =>
 		Effect.gen(function* () {
 			if (!hasResources(ps.hand, BUILD_COSTS.settlement)) {
@@ -69,7 +70,7 @@ export function handleBuildSettlement(state: GameState, playerId: string, inters
 
 			let next: GameState = {
 				...state,
-				buildings: [...state.buildings, { intersectionId, playerId, kind: "settlement" }],
+				buildings: [...state.buildings, { intersectionId, playerId: playerId, kind: "settlement" }],
 				bankStock: creditBank(state.bankStock, BUILD_COSTS.settlement),
 				playerStates: state.playerStates.map(p => {
 					if (p.userId !== playerId) return p
@@ -85,7 +86,7 @@ export function handleBuildSettlement(state: GameState, playerId: string, inters
 }
 
 /** Applies the `build city` action to game state. */
-export function handleBuildCity(state: GameState, playerId: string, intersectionId: number) {
+export function handleBuildCity(state: GameState, playerId: UserId, intersectionId: number) {
 	return withPostRollPlayingTurn(state, playerId, "build_city", ({ state, ps }) =>
 		Effect.gen(function* () {
 			const building = state.buildings.find(

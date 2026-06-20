@@ -1,11 +1,12 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import type { StealTarget } from "@/shared/game/rules/robber"
+import type { UserId } from "@/shared/types/ids"
 import { Button } from "@/frontend/components/ui/button"
 
 type PlayingSidePanelProps = {
 	publicState: GamePublicState
-	userId: string
+	userId: UserId
 	canMoveRobber: boolean
 	robberHexPick: number | null
 	stealTargets: StealTarget[]
@@ -27,7 +28,7 @@ export function PlayingSidePanel({
 }: PlayingSidePanelProps) {
 	const isMyTurn = publicState.currentPlayerId === userId
 
-	const handleClick = (stealFrom: string) => {
+	const handleClick = (stealFrom: UserId) => {
 		if (robberHexPick === null) return
 		sendAction({
 			type: "move_robber",

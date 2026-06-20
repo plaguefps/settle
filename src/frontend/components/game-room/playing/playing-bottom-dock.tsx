@@ -4,12 +4,13 @@ import type { DevCardFlow } from "@/frontend/hooks/use-dev-card-flow"
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import type { Piece } from "@/shared/game/types"
+import type { UserId } from "@/shared/types/ids"
 import { PlayingActionBar } from "@/frontend/components/game-room/playing/playing-controls"
 
 type PlayingBottomDockProps = {
 	publicState: GamePublicState
 	privateState: PlayerPrivateState
-	userId: string
+	userId: UserId
 	buildMode: Piece | null
 	onBuildModeChange: (mode: Piece | null) => void
 	placementPolicy: BuildPlacementPolicy

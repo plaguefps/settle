@@ -1,6 +1,7 @@
 import type { FlySpec } from "@/frontend/game-animation/fly-runner"
 import type { ReadonlyBoardSnapshot } from "@/shared/game/protocol/state/board"
 import type { GameLogEntry } from "@/shared/game/protocol/state/log"
+import type { UserId } from "@/shared/types/ids"
 import {
 	PRODUCTION_STAGGER_MS,
 	productionSpawnOffset,
@@ -11,17 +12,17 @@ import { RESOURCES, type Resource, type ResourceHand } from "@/shared/game/types
 
 type AnimationAnchorRegistry = {
 	getAnchor: (id: string) => HTMLElement | null
-	playerAnchorId: (userId: string) => string
-	resourceSlotAnchorId: (userId: string, resource: string) => string
+	playerAnchorId: (userId: UserId) => string
+	resourceSlotAnchorId: (userId: UserId, resource: string) => string
 }
 
 export type AnimationLogDispatcherDeps = {
 	board: ReadonlyBoardSnapshot | null
-	viewerUserId: string | null
+	viewerUserId: UserId | null
 	anchorRegistry: AnimationAnchorRegistry
 	resolveAnchorBitmap: (anchorId: string, fallbackHexId?: number) => { x: number; y: number }
 	resolveProductionFlyTarget: (
-		userId: string,
+		userId: UserId,
 		resource: Resource,
 	) => { x: number; y: number } | null
 	enqueue: (task: () => Promise<void>) => void
@@ -34,7 +35,7 @@ export type AnimationLogDispatcherDeps = {
 function buildProductionFlySpecs(
 	entries: ReadonlyArray<{
 		hexId: number
-		grants: readonly { userId: string; resource: Resource; amount: number }[]
+		grants: readonly { userId: UserId; resource: Resource; amount: number }[]
 	}>,
 	deps: AnimationLogDispatcherDeps,
 ): FlySpec[] {
@@ -70,7 +71,7 @@ function buildProductionFlySpecs(
 function scheduleProductionBatch(
 	entries: ReadonlyArray<{
 		hexId: number
-		grants: readonly { userId: string; resource: Resource; amount: number }[]
+		grants: readonly { userId: UserId; resource: Resource; amount: number }[]
 	}>,
 	deps: AnimationLogDispatcherDeps,
 ) {
@@ -93,7 +94,7 @@ function scheduleProductionBatch(
 }
 
 function resolvePlayerFlyTarget(
-	userId: string,
+	userId: UserId,
 	resource: Resource,
 	deps: AnimationLogDispatcherDeps,
 ): { x: number; y: number } {
@@ -104,8 +105,8 @@ function resolvePlayerFlyTarget(
 }
 
 function scheduleFlyBetweenPlayers(
-	fromUserId: string,
-	toUserId: string,
+	fromUserId: UserId,
+	toUserId: UserId,
 	resources: Partial<ResourceHand>,
 	deps: AnimationLogDispatcherDeps,
 ) {

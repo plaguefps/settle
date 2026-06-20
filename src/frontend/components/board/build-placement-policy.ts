@@ -1,6 +1,7 @@
 import type { DevCardFlow } from "@/frontend/hooks/use-dev-card-flow"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import type { Piece, ResourceHand } from "@/shared/game/types"
+import type { UserId } from "@/shared/types/ids"
 import {
 	listBuildableRoadEdges,
 	listBuildableSettlementIntersections,
@@ -39,7 +40,7 @@ type ComputeBuildPlacementPolicyParams = {
 	publicState: GamePublicState | null
 	hand: ResourceHand
 	stock: PlayerPrivateState["productionStock"] | undefined
-	userId: string
+	userId: UserId
 	canBuild: boolean
 	hasRolled: boolean
 	buildMode: Piece | null
@@ -123,7 +124,7 @@ export function computeBuildPlacementPolicy({
 export function isRoadBuildingPlacementFlow(
 	devCardFlow: DevCardFlow,
 	publicState: GamePublicState | null,
-	userId: string,
+	userId: UserId,
 ): boolean {
 	return publicState?.roadBuildingPending?.userId === userId || devCardFlow.step === "road_building"
 }

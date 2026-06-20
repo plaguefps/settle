@@ -1,6 +1,7 @@
 import type { BotView } from "@/shared/game/bots/bot-view"
 import type { GameAction } from "@/shared/game/protocol"
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { productionScoreAtIntersection } from "@/shared/game/bots/evaluate-position"
 import { scoreSetupIntersection } from "@/shared/game/bots/setup-scoring"
 import { listBuildableSettlementIntersections } from "@/shared/game/building/validators"
@@ -15,15 +16,15 @@ const DEV_CARD_STRATEGIC_BONUS = 26
 const BANK_TRADE_PENALTY = 6
 const PRE_ROLL_KNIGHT_BONUS = 24
 
-function settlementsReachable(state: GameState, playerId: string): number[] {
+function settlementsReachable(state: GameState, playerId: UserId): number[] {
 	return listBuildableSettlementIntersections(state, playerId, false)
 }
 
 /** Score road expansion. */
-export function scoreRoadExpansion(state: GameState, playerId: string, edgeId: number): number {
+export function scoreRoadExpansion(state: GameState, playerId: UserId, edgeId: number): number {
 	const hypothetical: GameState = {
 		...state,
-		roads: [...state.roads, { edgeId, playerId }],
+		roads: [...state.roads, { edgeId, playerId: playerId }],
 	}
 	const before = new Set(settlementsReachable(state, playerId))
 	const after = settlementsReachable(hypothetical, playerId)
@@ -48,7 +49,7 @@ function canAffordAnyExpansion(hand: ResourceHand): boolean {
 /** Score action bonus. */
 export function scoreActionBonus(
 	state: GameState,
-	botId: string,
+	botId: UserId,
 	action: GameAction,
 	view: BotView,
 ): number {
@@ -90,7 +91,7 @@ export function scoreActionBonus(
 /** True when this bank trade puts the bot within one resource of settlement or city. */
 export function bankTradeEnablesBuild(
 	state: GameState,
-	playerId: string,
+	playerId: UserId,
 	give: Partial<ResourceHand>,
 	receive: Partial<ResourceHand>,
 ): boolean {

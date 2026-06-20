@@ -1,4 +1,5 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { TradeOfferId, UserId } from "@/shared/types/ids"
 import { Effect } from "effect"
 import {
 	InsufficientResourcesError,
@@ -33,6 +34,7 @@ import {
 	type Resource,
 	type ResourceHand,
 } from "@/shared/game/types"
+import { createTradeOfferId } from "@/shared/types/ids"
 
 export type TradeExchange = {
 	offererPays: Partial<ResourceHand>
@@ -50,7 +52,7 @@ function newTradeOffer(
 	const now = Date.now()
 	return TradeOfferSchema.make({
 		...partial,
-		id: crypto.randomUUID(),
+		id: createTradeOfferId(),
 		createdAt: now,
 		expiresAt: now + TRADE_OFFER_TIMEOUT_MS,
 		declinedBy: [],
@@ -199,7 +201,7 @@ export function resolveTradeExchange(
 function applyTradeExchange(
 	state: GameState,
 	offer: TradeOffer,
-	acceptorId: string,
+	acceptorId: UserId,
 	exchange: TradeExchange,
 ): GameState {
 	const playerStates = state.playerStates.map(p => {
@@ -241,7 +243,7 @@ function applyTradeExchange(
 /** Applies the `bank trade` action to game state. */
 export function handleBankTrade(
 	state: GameState,
-	playerId: string,
+	playerId: UserId,
 	give: Record<string, number>,
 	receive: Record<string, number>,
 ) {
@@ -289,12 +291,12 @@ export function handleBankTrade(
 /** Applies the `offer trade` action to game state. */
 export function handleOfferTrade(
 	state: GameState,
-	playerId: string,
+	playerId: UserId,
 	offer: Record<string, number>,
 	request: Record<string, number>,
 	offerAny?: boolean,
 	requestAny?: boolean,
-	targetId?: string,
+	targetId?: UserId,
 ) {
 	return withPostRollPlayingTurn(state, playerId, "offer_trade", ({ state, ps }) =>
 		Effect.gen(function* () {
@@ -340,8 +342,8 @@ export function handleOfferTrade(
 /** Applies the `counter trade` action to game state. */
 export function handleCounterTrade(
 	state: GameState,
-	playerId: string,
-	parentOfferId: string,
+	playerId: UserId,
+	parentOfferId: TradeOfferId,
 	offer: Record<string, number>,
 	request: Record<string, number>,
 	offerAny?: boolean,
@@ -377,7 +379,7 @@ export function handleCounterTrade(
 
 		const ps = getPlayerState(state, playerId)
 		if (!ps) {
-			return yield* new NotYourTurnError({ playerId })
+			return yield* new NotYourTurnError({ playerId: playerId })
 		}
 		const sideErr = validatePlayerTradeSides(offer, request, offerAny, requestAny)
 		if (sideErr) {
@@ -423,8 +425,8 @@ export function handleCounterTrade(
 /** Applies the `accept trade` action to game state. */
 export function handleAcceptTrade(
 	state: GameState,
-	playerId: string,
-	offerId: string,
+	playerId: UserId,
+	offerId: TradeOfferId,
 	acceptorGive?: Record<string, number>,
 ) {
 	return Effect.gen(function* () {
@@ -485,9 +487,9 @@ export function handleAcceptTrade(
 /** Applies the `confirm trade` action to game state. */
 export function handleConfirmTrade(
 	state: GameState,
-	playerId: string,
-	offerId: string,
-	withPlayerId: string,
+	playerId: UserId,
+	offerId: TradeOfferId,
+	withPlayerId: UserId,
 	offererTake?: Record<string, number>,
 ) {
 	return Effect.gen(function* () {
@@ -543,7 +545,7 @@ export function handleConfirmTrade(
 }
 
 /** Applies the `reject trade` action to game state. */
-export function handleRejectTrade(state: GameState, playerId: string, offerId: string) {
+export function handleRejectTrade(state: GameState, playerId: UserId, offerId: TradeOfferId) {
 	return Effect.gen(function* () {
 		const offer = state.activeTradeOffers.find(o => o.id === offerId)
 		if (!offer) {
@@ -577,7 +579,7 @@ export function handleRejectTrade(state: GameState, playerId: string, offerId: s
 }
 
 /** Applies the `cancel trade` action to game state. */
-export function handleCancelTrade(state: GameState, playerId: string, offerId: string) {
+export function handleCancelTrade(state: GameState, playerId: UserId, offerId: TradeOfferId) {
 	return Effect.gen(function* () {
 		const offer = state.activeTradeOffers.find(o => o.id === offerId)
 		if (!offer || !canCancelTrade(offer, playerId)) {

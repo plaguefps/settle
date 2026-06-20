@@ -1,6 +1,7 @@
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 
-function isActivePlayer(publicState: GamePublicState, userId: string): boolean {
+function isActivePlayer(publicState: GamePublicState, userId: UserId): boolean {
 	return publicState.phase === "playing" && publicState.currentPlayerId === userId
 }
 
@@ -17,14 +18,14 @@ export function hasTurnBlockingPendingFromPublic(publicState: GamePublicState): 
 	return anyPendingDiscard(publicState) || publicState.pendingRobberMove
 }
 
-function roadBuildingBlocksPlayer(publicState: GamePublicState, userId: string): boolean {
+function roadBuildingBlocksPlayer(publicState: GamePublicState, userId: UserId): boolean {
 	return publicState.roadBuildingPending?.userId === userId
 }
 
 /** Mirrors server `assertPlayingTurnBase`. */
 export function canPlayingTurnBaseFromPublic(
 	publicState: GamePublicState,
-	userId: string,
+	userId: UserId,
 ): boolean {
 	if (!isActivePlayer(publicState, userId)) return false
 	if (anyPendingDiscard(publicState)) return false
@@ -32,14 +33,14 @@ export function canPlayingTurnBaseFromPublic(
 }
 
 /** Mirrors server `assertPlayingTurn`. */
-export function canPlayingTurnFromPublic(publicState: GamePublicState, userId: string): boolean {
+export function canPlayingTurnFromPublic(publicState: GamePublicState, userId: UserId): boolean {
 	if (!canPlayingTurnBaseFromPublic(publicState, userId)) return false
 	if (publicState.pendingRobberMove) return false
 	return true
 }
 
 /** Mirrors server `assertPostRollPlayingTurn`. */
-export function canPostRollActionFromPublic(publicState: GamePublicState, userId: string): boolean {
+export function canPostRollActionFromPublic(publicState: GamePublicState, userId: UserId): boolean {
 	if (!canPlayingTurnFromPublic(publicState, userId)) return false
 	if (!hasRolledThisTurn(publicState)) return false
 	if (roadBuildingBlocksPlayer(publicState, userId)) return false
@@ -47,12 +48,12 @@ export function canPostRollActionFromPublic(publicState: GamePublicState, userId
 }
 
 /** Mirrors server `assertCanCompleteTurn`. */
-export function canCompleteTurnFromPublic(publicState: GamePublicState, userId: string): boolean {
+export function canCompleteTurnFromPublic(publicState: GamePublicState, userId: UserId): boolean {
 	return canPostRollActionFromPublic(publicState, userId)
 }
 
 /** Mirrors server `handleRollDice` turn gates. */
-export function canRollDiceFromPublic(publicState: GamePublicState, userId: string): boolean {
+export function canRollDiceFromPublic(publicState: GamePublicState, userId: UserId): boolean {
 	if (!canPlayingTurnFromPublic(publicState, userId)) return false
 	if (hasRolledThisTurn(publicState)) return false
 	return true
@@ -61,7 +62,7 @@ export function canRollDiceFromPublic(publicState: GamePublicState, userId: stri
 /** Knight dev cards: base turn gate only, robber allowed mid-turn. */
 export function canPlayKnightDevCardFromPublic(
 	publicState: GamePublicState,
-	userId: string,
+	userId: UserId,
 ): boolean {
 	if (!canPlayingTurnBaseFromPublic(publicState, userId)) return false
 	if (roadBuildingBlocksPlayer(publicState, userId)) return false

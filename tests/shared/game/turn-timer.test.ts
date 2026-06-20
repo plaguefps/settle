@@ -28,10 +28,11 @@ import {
 } from "@/shared/game/turn-timer"
 import { emptyHand } from "@/shared/game/types"
 import { runResult } from "../../helpers/effect"
+import { card, offer, uid } from "../../helpers/test-ids"
 
-function openOfferFrom(playerId: string) {
+function openOfferFrom(playerId: ReturnType<typeof uid>) {
 	return {
-		id: "offer-1",
+		id: offer("offer-1"),
 		fromId: playerId,
 		toId: null,
 		offer: { ...emptyHand(), lumber: 1 },
@@ -39,10 +40,10 @@ function openOfferFrom(playerId: string) {
 		offerAny: false,
 		requestAny: false,
 		acceptorGiveByPlayerId: {},
-		acceptedPlayerIds: [] as string[],
+		acceptedPlayerIds: [] as ReturnType<typeof uid>[],
 		createdAt: Date.now(),
 		expiresAt: Date.now() + 10_000,
-		declinedBy: [] as string[],
+		declinedBy: [] as ReturnType<typeof uid>[],
 	}
 }
 
@@ -57,8 +58,8 @@ function minimalPlayingState() {
 		playerStates: initPlayerStates({
 			...base,
 			players: [
-				{ userId: "p1", displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
-				{ userId: "p2", displayName: "P2", isHost: false, ready: true, color: "#3498db" },
+				{ userId: uid("p1"), displayName: "P1", isHost: true, ready: true, color: "#e74c3c" },
+				{ userId: uid("p2"), displayName: "P2", isHost: false, ready: true, color: "#3498db" },
 			],
 		}),
 		currentPlayerIndex: 0,
@@ -78,7 +79,15 @@ describe("turn timer helpers", () => {
 			phase: "playing" as const,
 			playerStates: initPlayerStates({
 				...base,
-				players: [{ userId: "p1", displayName: "P1", isHost: true, ready: true, color: "#e74c3c" }],
+				players: [
+					{
+						userId: uid("p1"),
+						displayName: "P1",
+						isHost: true,
+						ready: true,
+						color: "#e74c3c",
+					},
+				],
 			}),
 			currentPlayerIndex: 0,
 			hasRolled: false,
@@ -103,7 +112,7 @@ describe("turn timer helpers", () => {
 		state = {
 			...state,
 			hasRolled: true,
-			pendingDiscard: ["p2"],
+			pendingDiscard: [uid("p2")],
 			pendingRobberMove: true,
 		}
 		state = beginDiscardPhase(state, now)
@@ -121,7 +130,7 @@ describe("turn timer helpers", () => {
 			{
 				...minimalPlayingState(),
 				hasRolled: true,
-				pendingDiscard: ["p2"],
+				pendingDiscard: [uid("p2")],
 				turnActionDeadlineMs: now + frozenMs,
 			},
 			now,
@@ -140,18 +149,18 @@ describe("turn timer helpers", () => {
 		const state = {
 			...minimalPlayingState(),
 			hasRolled: true,
-			pendingDiscard: ["p2"],
+			pendingDiscard: [uid("p2")],
 			playerStates: minimalPlayingState().playerStates.map(p =>
 				p.userId === "p2" ? { ...p, hand: { lumber: 2, brick: 2, wool: 2, grain: 2, ore: 0 } } : p,
 			),
 		}
-		const cards = pickAutoDiscardCards(state, "p2")
+		const cards = pickAutoDiscardCards(state, uid("p2"))
 		expect(cards).toEqual({ lumber: 1, brick: 1, wool: 1, grain: 1, ore: 0 })
 
 		const action = autoTurnAction(state)
 		expect(action).toEqual({
 			type: "discard",
-			playerId: "p2",
+			playerId: uid("p2"),
 			cards: { lumber: 1, brick: 1, wool: 1, grain: 1, ore: 0 },
 		})
 	})
@@ -160,12 +169,12 @@ describe("turn timer helpers", () => {
 		const state = {
 			...minimalPlayingState(),
 			hasRolled: true,
-			pendingDiscard: ["p2"],
+			pendingDiscard: [uid("p2")],
 			playerStates: minimalPlayingState().playerStates.map(p =>
 				p.userId === "p2" ? { ...p, hand: { lumber: 6, brick: 1, wool: 1, grain: 0, ore: 0 } } : p,
 			),
 		}
-		expect(pickAutoDiscardCards(state, "p2")).toEqual({
+		expect(pickAutoDiscardCards(state, uid("p2"))).toEqual({
 			lumber: 4,
 			brick: 0,
 			wool: 0,
@@ -178,12 +187,12 @@ describe("turn timer helpers", () => {
 		const state = {
 			...minimalPlayingState(),
 			hasRolled: true,
-			pendingDiscard: ["p2"],
+			pendingDiscard: [uid("p2")],
 			playerStates: minimalPlayingState().playerStates.map(p =>
 				p.userId === "p2" ? { ...p, hand: { lumber: 4, brick: 4, wool: 0, grain: 0, ore: 0 } } : p,
 			),
 		}
-		expect(pickAutoDiscardCards(state, "p2")).toEqual({
+		expect(pickAutoDiscardCards(state, uid("p2"))).toEqual({
 			lumber: 2,
 			brick: 2,
 			wool: 0,
@@ -259,16 +268,16 @@ describe("turn timer helpers", () => {
 			...minimalPlayingState(),
 			board,
 			buildings: [
-				{ intersectionId: corner6, playerId: "p2", kind: "settlement" as const },
-				{ intersectionId: corner8a, playerId: "p2", kind: "settlement" as const },
-				{ intersectionId: corner8b, playerId: "p2", kind: "city" as const },
+				{ intersectionId: corner6, playerId: uid("p2"), kind: "settlement" as const },
+				{ intersectionId: corner8a, playerId: uid("p2"), kind: "settlement" as const },
+				{ intersectionId: corner8b, playerId: uid("p2"), kind: "city" as const },
 			],
 			pendingRobberMove: true,
 			hasRolled: true,
 		}
 
-		expect(scoreRobberHexImpact(state, hex6, "p1")).toBe(5 * 1 * 1)
-		expect(scoreRobberHexImpact(state, hex8, "p1")).toBe(5 * 1 * 3)
+		expect(scoreRobberHexImpact(state, hex6, uid("p1"))).toBe(5 * 1 * 1)
+		expect(scoreRobberHexImpact(state, hex8, uid("p1"))).toBe(5 * 1 * 3)
 		expect(pickAutoRobberHex(state)).toBe(hex8)
 	})
 
@@ -331,7 +340,7 @@ describe("turn timer helpers", () => {
 					hasRolled: true,
 					players: [
 						{
-							userId: "bot:1",
+							userId: uid("bot:1"),
 							displayName: "Bot",
 							isHost: true,
 							ready: true,
@@ -339,7 +348,7 @@ describe("turn timer helpers", () => {
 							isBot: true,
 						},
 						{
-							userId: "p2",
+							userId: uid("p2"),
 							displayName: "P2",
 							isHost: false,
 							ready: true,
@@ -350,7 +359,7 @@ describe("turn timer helpers", () => {
 						...minimalPlayingState(),
 						players: [
 							{
-								userId: "bot:1",
+								userId: uid("bot:1"),
 								displayName: "Bot",
 								isHost: true,
 								ready: true,
@@ -358,7 +367,7 @@ describe("turn timer helpers", () => {
 								isBot: true,
 							},
 							{
-								userId: "p2",
+								userId: uid("p2"),
 								displayName: "P2",
 								isHost: false,
 								ready: true,
@@ -367,7 +376,7 @@ describe("turn timer helpers", () => {
 						],
 					}),
 					currentPlayerIndex: 0,
-					activeTradeOffers: [openOfferFrom("bot:1")],
+					activeTradeOffers: [openOfferFrom(uid("bot:1"))],
 				},
 				Date.now(),
 			),
@@ -382,7 +391,7 @@ describe("turn timer helpers", () => {
 				{
 					...minimalPlayingState(),
 					hasRolled: true,
-					activeTradeOffers: [openOfferFrom("p1")],
+					activeTradeOffers: [openOfferFrom(uid("p1"))],
 				},
 				Date.now(),
 			),
@@ -415,7 +424,7 @@ describe("applyAction turn timers", () => {
 		const state = withRollTimer(base)
 		const actionMs = turnActionTimerMs(base)
 		const before = Date.now()
-		const result = runResult(applyAction(state, { type: "roll_dice" }, "p1"))
+		const result = runResult(applyAction(state, { type: "roll_dice" }, uid("p1")))
 		expect(result.ok).toBe(true)
 		if (!result.ok) return
 		expect(result.value.turnRollDeadlineMs).toBeNull()
@@ -434,7 +443,7 @@ describe("applyAction turn timers", () => {
 		}
 
 		const before = Date.now()
-		const ended = runResult(applyAction(state, { type: "end_turn" }, "p1"))
+		const ended = runResult(applyAction(state, { type: "end_turn" }, uid("p1")))
 		expect(ended.ok).toBe(true)
 		if (!ended.ok) return
 		expect(ended.value.currentPlayerIndex).toBe(1)
@@ -464,7 +473,7 @@ describe("applyAction turn timers", () => {
 					offer: { lumber: 1, brick: 0, ore: 0, grain: 0, wool: 0 },
 					request: { lumber: 0, brick: 1, ore: 0, grain: 0, wool: 0 },
 				},
-				"p1",
+				uid("p1"),
 			),
 		)
 		expect(offer.ok).toBe(true)
@@ -489,7 +498,7 @@ describe("applyAction turn timers", () => {
 				p.userId === "p1"
 					? {
 							...p,
-							devCards: [{ id: "c1", type: "monopoly" as const, playable: true }],
+							devCards: [{ id: card("c1"), type: "monopoly" as const, playable: true }],
 						}
 					: p,
 			),
@@ -497,7 +506,7 @@ describe("applyAction turn timers", () => {
 		const deadlineBefore = state.turnActionDeadlineMs
 
 		const played = runResult(
-			applyAction(state, { type: "play_monopoly", cardId: "c1", resource: "ore" }, "p1"),
+			applyAction(state, { type: "play_monopoly", cardId: card("c1"), resource: "ore" }, uid("p1")),
 		)
 		expect(played.ok).toBe(true)
 		if (!played.ok) return
@@ -511,7 +520,7 @@ describe("applyAction turn timers", () => {
 			{
 				...minimalPlayingState(),
 				hasRolled: true,
-				pendingDiscard: ["p2"],
+				pendingDiscard: [uid("p2")],
 				pendingRobberMove: true,
 				turnActionDeadlineMs: now + frozenMs,
 				playerStates: minimalPlayingState().playerStates.map(p =>
@@ -528,7 +537,7 @@ describe("applyAction turn timers", () => {
 			applyAction(
 				state,
 				{ type: "discard", cards: { lumber: 2, brick: 2, wool: 0, grain: 0, ore: 0 } },
-				"p2",
+				uid("p2"),
 			),
 		)
 		expect(discarded.ok).toBe(true)

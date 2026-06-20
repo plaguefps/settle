@@ -5,10 +5,11 @@ import {
 	rebaselineStateSoundOnLogShrink,
 	stateSoundSnapshotFrom,
 } from "@/frontend/audio/state-sound-dispatcher"
+import { uid } from "../../helpers/test-ids"
 
 describe("collectStateSoundIntents", () => {
-	const viewer = "viewer-1"
-	const other = "other-1"
+	const viewer = uid("viewer-1")
+	const other = uid("other-1")
 
 	test("skips sounds on first snapshot", () => {
 		expect(
@@ -62,8 +63,8 @@ describe("collectStateSoundIntents", () => {
 describe("rebaselineStateSoundOnLogShrink", () => {
 	test("captures the current public snapshot", () => {
 		const publicState = {
-			currentPlayerId: "viewer-1",
-			longestRoadPlayerId: "other-1",
+			currentPlayerId: uid("viewer-1"),
+			longestRoadPlayerId: uid("other-1"),
 			largestArmyPlayerId: null,
 		}
 
@@ -78,11 +79,11 @@ describe("rebaselineStateSoundOnLogShrink", () => {
 
 	test("does not fire your_turn when compared against itself after rebaseline", () => {
 		const snapshot = rebaselineStateSoundOnLogShrink({
-			currentPlayerId: "viewer-1",
+			currentPlayerId: uid("viewer-1"),
 			longestRoadPlayerId: null,
 			largestArmyPlayerId: null,
 		})
 
-		expect(collectStateSoundIntents(snapshot, snapshot, "viewer-1")).toEqual([])
+		expect(collectStateSoundIntents(snapshot, snapshot, uid("viewer-1"))).toEqual([])
 	})
 })

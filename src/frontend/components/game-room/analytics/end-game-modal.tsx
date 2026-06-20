@@ -1,6 +1,7 @@
 import type { GameAnalytics } from "@/shared/game/analytics/compute-game-analytics"
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { AnalyticsDialog } from "@/frontend/components/game-room/analytics/analytics-dialog"
 import { GameAnalyticsContent } from "@/frontend/components/game-room/analytics/game-analytics-content"
 import { PlayerName } from "@/frontend/components/game-room/player-name"
@@ -11,7 +12,7 @@ import { cn } from "@/shared/lib/utils"
 
 type EndGameModalProps = {
 	publicState: GamePublicState
-	userId: string
+	userId: UserId
 	analytics: GameAnalytics | null
 	sendAction: (action: GameAction) => void
 }

@@ -1,6 +1,6 @@
 import * as S from "effect/Schema"
-import { RoomIdSchema } from "@/shared/errors/lobby"
 import { RoomSettingsSchema } from "@/shared/game/protocol/state/settings"
+import { RoomIdSchema, type RoomId, type UserId } from "@/shared/types/ids"
 
 /** Row in the public room browser (no secrets). */
 export const PublicRoomSchema = S.Struct({
@@ -17,15 +17,15 @@ export type PublicRoom = typeof PublicRoomSchema.Type
 
 /** Arguments for creating a new game room Durable Object. */
 export type CreateRoomParams = {
-	roomId: string
+	roomId: RoomId
 	name: string
-	hostId: string
+	hostId: UserId
 	hostName: string
 }
 
 /** POST body when a user joins an existing room. */
 export type JoinRoomBody = {
-	userId: string
+	userId: UserId
 	displayName: string
 }
 
@@ -44,5 +44,5 @@ export type RegisterRoomBody = typeof RegisterRoomBodySchema.Type
 
 /** Payload sent to remove a room from the public list. */
 export type UnregisterRoomBody = {
-	roomId: string
+	roomId: RoomId
 }

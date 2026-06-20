@@ -6,6 +6,7 @@ import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { canAutoEndTurn } from "@/shared/game/turn-timer"
 import { runOk } from "../../../helpers/effect"
+import { uid } from "../../../helpers/test-ids"
 
 const settings = defaultRoomSettings()
 
@@ -16,18 +17,24 @@ describe("playing blockers", () => {
 			phase: "playing",
 			players: [
 				{
-					userId: "bot:1",
+					userId: uid("bot:1"),
 					displayName: "Bot",
 					isHost: true,
 					ready: true,
 					color: "#3498db",
 					isBot: true,
 				},
-				{ userId: "human", displayName: "Human", isHost: false, ready: true, color: "#e74c3c" },
+				{
+					userId: uid("human"),
+					displayName: "Human",
+					isHost: false,
+					ready: true,
+					color: "#e74c3c",
+				},
 			],
 			playerStates: [
 				{
-					userId: "bot:1",
+					userId: uid("bot:1"),
 					displayName: "Bot",
 					color: "#3498db",
 					hand: { lumber: 1, brick: 1, wool: 1, grain: 1, ore: 1 },
@@ -38,7 +45,7 @@ describe("playing blockers", () => {
 					productionStock: { roads: 15, settlements: 5, cities: 4 },
 				},
 				{
-					userId: "human",
+					userId: uid("human"),
 					displayName: "Human",
 					color: "#e74c3c",
 					hand: { lumber: 4, brick: 4, wool: 4, grain: 4, ore: 4 },
@@ -52,7 +59,7 @@ describe("playing blockers", () => {
 			currentPlayerIndex: 0,
 			hasRolled: false,
 			pendingRobberMove: false,
-			pendingDiscard: ["human"],
+			pendingDiscard: [uid("human")],
 		}
 
 		expect(runOk(pickNextBotAction(state))).toBeNull()
@@ -64,7 +71,7 @@ describe("playing blockers", () => {
 			phase: "playing",
 			players: [
 				{
-					userId: "bot:1",
+					userId: uid("bot:1"),
 					displayName: "Bot",
 					isHost: true,
 					ready: true,
@@ -74,7 +81,7 @@ describe("playing blockers", () => {
 			],
 			playerStates: [
 				{
-					userId: "bot:1",
+					userId: uid("bot:1"),
 					displayName: "Bot",
 					color: "#3498db",
 					hand: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 },
@@ -88,7 +95,7 @@ describe("playing blockers", () => {
 			currentPlayerIndex: 0,
 			hasRolled: true,
 			pendingRobberMove: false,
-			roadBuildingPending: { userId: "bot:1", buildsRemaining: 1 },
+			roadBuildingPending: { userId: uid("bot:1"), buildsRemaining: 1 },
 			roads: [],
 			buildings: [],
 		}

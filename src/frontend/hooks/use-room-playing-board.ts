@@ -6,6 +6,7 @@ import type {
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import type { Piece } from "@/shared/game/types"
+import type { UserId } from "@/shared/types/ids"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
 	computeBuildPlacementPolicy,
@@ -25,7 +26,7 @@ import { toResourceHand } from "@/shared/game/types"
 type UseRoomPlayingBoardParams = {
 	publicState: GamePublicState | null
 	privateState: PlayerPrivateState | null
-	userId: string
+	userId: UserId
 	sendAction: (action: GameAction) => void
 }
 
@@ -164,7 +165,7 @@ export function useRoomPlayingBoard({
 			: []
 
 	const completeRobberMove = useCallback(
-		(hexId: number, stealFrom?: string) => {
+		(hexId: number, stealFrom?: UserId) => {
 			sendAction({ type: "move_robber", hexId, stealFrom })
 			setRobberHexPick(null)
 		},

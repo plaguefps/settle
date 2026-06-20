@@ -1,13 +1,14 @@
 import type { RoomBoardBindings, RoomSetupBoardState } from "@/frontend/hooks/room-game-board-types"
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { useCallback, useMemo } from "react"
 import { listBuildableSettlementIntersections } from "@/shared/game/building/validators"
 import { INTERSECTION_EDGES } from "@/shared/game/topology/hexes"
 
 type UseRoomSetupBoardParams = {
 	publicState: GamePublicState | null
-	userId: string
+	userId: UserId
 	sendAction: (action: GameAction) => void
 }
 

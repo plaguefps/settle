@@ -1,6 +1,7 @@
 import type { PublicRoom } from "@/shared/game/protocol"
 import type { RoomSettings } from "@/shared/game/protocol/state/settings"
 import type { GamePhase } from "@/shared/game/types"
+import { asRoomId } from "@/shared/types/ids"
 
 /** Whether GameRoomDO should POST /register to LobbyRegistryDO. */
 export function shouldAdvertisePublicRoom(params: {
@@ -32,7 +33,7 @@ export type RegistryRoomRow = {
 /** Maps stored registry rows to joinable {@link PublicRoom} entries (used by LobbyRegistry.listRooms). */
 export function registryRowsToPublicRooms(rows: RegistryRoomRow[]): PublicRoom[] {
 	return rows.filter(shouldIncludeRegisteredPublicRoom).map(row => ({
-		roomId: row.roomId,
+		roomId: asRoomId(row.roomId),
 		name: row.name,
 		hostName: row.hostName,
 		playerCount: row.playerCount,

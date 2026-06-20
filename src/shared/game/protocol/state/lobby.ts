@@ -1,6 +1,6 @@
 import type { Types } from "effect"
 import * as S from "effect/Schema"
-import { UserIdSchema } from "@/shared/errors/lobby"
+import { UserIdSchema } from "@/shared/types/ids"
 
 /** One seated player in lobby or in-game player list broadcasts. */
 export const LobbyPlayerSchema = S.Struct({

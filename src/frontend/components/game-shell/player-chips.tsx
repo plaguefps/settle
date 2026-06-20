@@ -1,10 +1,11 @@
+import type { UserId } from "@/shared/types/ids"
 import { useRef } from "react"
 import { PlayerCard } from "@/frontend/components/game-room/player-card"
 import { useRoomViewerState } from "@/frontend/components/game-room/room-viewer-state-context"
 import { useAnimationAnchor, useAnchorRegistry } from "@/frontend/game-animation/anchor-registry"
 
 type AnchoredPlayerCardProps = {
-	userId: string
+	userId: UserId
 	displayName: string
 	color: string
 	victoryPoints: number

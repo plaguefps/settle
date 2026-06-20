@@ -1,5 +1,6 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
+import type { TradeOfferId, UserId } from "@/shared/types/ids"
 import type { Dispatch, SetStateAction } from "react"
 import { ResourceClickRow } from "@/frontend/components/game-room/resource-click-row"
 import { TradeOfferSummary } from "@/frontend/components/game-room/trade-offer-summary"
@@ -15,7 +16,7 @@ import { cn } from "@/shared/lib/utils"
 /** Incoming offers visible to the viewer (not sent by them, not declined, targeted correctly). */
 export function listVisibleIncomingOffers(
 	publicState: GamePublicState,
-	userId: string,
+	userId: UserId,
 ): TradeOffer[] {
 	return publicState.activeTradeOffers.filter(
 		o => o.fromId !== userId && !o.declinedBy.includes(userId) && (!o.toId || o.toId === userId),
@@ -24,10 +25,10 @@ export function listVisibleIncomingOffers(
 
 type IncomingTradePanelProps = {
 	publicState: GamePublicState
-	userId: string
+	userId: UserId
 	hand: ResourceHand
 	sendAction: (action: GameAction) => void
-	onCounter: (parentOfferId: string) => void
+	onCounter: (parentOfferId: TradeOfferId) => void
 	offerNow: number
 	openAcceptId: string | null
 	setOpenAcceptId: (id: string | null) => void
@@ -174,7 +175,7 @@ function IncomingTradeOfferCard({
 	publicState: GamePublicState
 	hand: ResourceHand
 	sendAction: (action: GameAction) => void
-	onCounter: (parentOfferId: string) => void
+	onCounter: (parentOfferId: TradeOfferId) => void
 	waiting: boolean
 	offerNow: number
 	openAcceptId: string | null

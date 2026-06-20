@@ -1,4 +1,5 @@
 import { describe, expect, mock, test } from "bun:test"
+import { uid } from "../../helpers/test-ids"
 
 void mock.module("@/frontend/audio/sfx-manager", () => ({
 	preloadAllSfx: () => {},
@@ -37,7 +38,11 @@ describe("AudioProvider", () => {
 	test("mounts with room audio drivers inside the context provider", () => {
 		expect(() =>
 			render(
-				<RoomViewerStateProvider publicState={null} privateState={null} viewerUserId="viewer-1">
+				<RoomViewerStateProvider
+					publicState={null}
+					privateState={null}
+					viewerUserId={uid("viewer-1")}
+				>
 					<AudioProvider>
 						<div data-testid="child" />
 					</AudioProvider>

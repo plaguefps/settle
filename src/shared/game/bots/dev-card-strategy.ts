@@ -1,5 +1,6 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { DevCardId, UserId } from "@/shared/types/ids"
 import { buildBotView } from "@/shared/game/bots/bot-view"
 import { pickMonopolyResource } from "@/shared/game/bots/trade-strategy"
 import { getPlayersOnHex } from "@/shared/game/building/validators"
@@ -9,14 +10,14 @@ import { pickAutoRobberHex } from "@/shared/game/turn-timer"
 import { RESOURCES } from "@/shared/game/types"
 
 /** Selects knight action. */
-export function pickKnightAction(state: GameState, botId: string, cardId: string): GameAction {
+export function pickKnightAction(state: GameState, botId: UserId, cardId: DevCardId): GameAction {
 	void state
 	void botId
 	return { type: "activate_knight", cardId }
 }
 
 /** Selects robber action. */
-export function pickRobberAction(state: GameState, botId: string): GameAction | null {
+export function pickRobberAction(state: GameState, botId: UserId): GameAction | null {
 	const hexId = pickAutoRobberHex(state)
 	if (hexId == null) return null
 	const stealFrom = pickStealTarget(state, hexId, botId)
@@ -24,7 +25,7 @@ export function pickRobberAction(state: GameState, botId: string): GameAction | 
 }
 
 /** Uses public resource counts only (fair). */
-function pickStealTarget(state: GameState, hexId: number, thiefId: string): string | undefined {
+function pickStealTarget(state: GameState, hexId: number, thiefId: UserId): UserId | undefined {
 	const opponents = getPlayersOnHex(state, hexId).filter(o => o.playerId !== thiefId)
 	if (opponents.length === 0) return undefined
 
@@ -43,14 +44,14 @@ function pickStealTarget(state: GameState, hexId: number, thiefId: string): stri
 }
 
 /** Selects monopoly action. */
-export function pickMonopolyAction(state: GameState, botId: string, cardId: string): GameAction {
+export function pickMonopolyAction(state: GameState, botId: UserId, cardId: DevCardId): GameAction {
 	const view = buildBotView(state, botId)
 	const resource = view ? pickMonopolyResource(view) : RESOURCES[0]!
 	return { type: "play_monopoly", cardId, resource }
 }
 
 /** Bank-stock filter only; scored once in `chooseHighestScoredAction`. */
-export function enumerateYearOfPlentyActions(state: GameState, cardId: string): GameAction[] {
+export function enumerateYearOfPlentyActions(state: GameState, cardId: DevCardId): GameAction[] {
 	const actions: GameAction[] = []
 	for (const r1 of RESOURCES) {
 		for (const r2 of RESOURCES) {
@@ -68,8 +69,8 @@ export function enumerateYearOfPlentyActions(state: GameState, cardId: string): 
 /** Selects road building action. */
 export function pickRoadBuildingAction(
 	state: GameState,
-	botId: string,
-	cardId: string,
+	botId: UserId,
+	cardId: DevCardId,
 ): GameAction | null {
 	const edges = listBuildableRoadEdges(state, botId)
 	if (edges.length === 0) return null

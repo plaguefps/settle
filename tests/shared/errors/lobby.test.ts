@@ -5,12 +5,13 @@ import {
 	RoomNotJoinableError,
 	StartGameError,
 } from "@/shared/errors/lobby"
+import { rid, uid } from "../../helpers/test-ids"
 
 describe("RoomNotJoinableError", () => {
 	it("reports when the game has already started", () => {
 		const error = new RoomNotJoinableError({
-			roomId: "room-42",
-			playerId: "user-1",
+			roomId: rid("room-42"),
+			playerId: uid("user-1"),
 			roomName: "Catan Night",
 			phase: "playing",
 		})
@@ -21,13 +22,13 @@ describe("RoomNotJoinableError", () => {
 	})
 
 	it("reports when the player has been banned", () => {
-		const playerId = "user-1"
+		const playerId = uid("user-1")
 		const error = new RoomNotJoinableError({
-			roomId: "room-42",
+			roomId: rid("room-42"),
 			playerId,
 			roomName: "Catan Night",
 			phase: "lobby",
-			bannedUserId: playerId,
+			bannedUserId: uid("user-1"),
 		})
 
 		expect(error.message).toBe("You've been banned from Catan Night and cannot rejoin.")
@@ -35,8 +36,8 @@ describe("RoomNotJoinableError", () => {
 
 	it("reports when the room is full", () => {
 		const error = new RoomNotJoinableError({
-			roomId: "room-42",
-			playerId: "user-1",
+			roomId: rid("room-42"),
+			playerId: uid("user-1"),
 			roomName: "Catan Night",
 			phase: "lobby",
 			currentPlayers: 4,
@@ -91,7 +92,7 @@ describe("InvalidSettingsError", () => {
 
 describe("RoomNotFoundError", () => {
 	it("includes the room id in the message", () => {
-		const error = new RoomNotFoundError({ roomId: "missing-room" })
+		const error = new RoomNotFoundError({ roomId: rid("missing-room") })
 
 		expect(error.message).toBe("Room: missing-room was not found")
 	})

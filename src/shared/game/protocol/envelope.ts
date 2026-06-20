@@ -1,8 +1,6 @@
 import { Exit } from "effect"
 import * as S from "effect/Schema"
-
-export const RequestIdSchema = S.String
-export type RequestId = string
+import { RequestIdSchema, type RequestId } from "@/shared/types/ids"
 
 /** Wire format for every WebSocket frame (versioned envelope). */
 export const MessagePayloadSchema = S.Struct({

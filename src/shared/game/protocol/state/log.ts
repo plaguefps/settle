@@ -1,7 +1,7 @@
 import * as S from "effect/Schema"
 import { PartialResourceHandSchema } from "@/shared/errors/game"
-import { UserIdSchema } from "@/shared/errors/lobby"
 import { DevCardSchema, PieceSchema, ResourceSchema } from "@/shared/game/types"
+import { UserIdSchema } from "@/shared/types/ids"
 
 const ResourceGainSourceSchema = S.Literals(["dice", "setup", "year_of_plenty"])
 const StealSourceSchema = S.Literals(["robber", "monopoly"])

@@ -1,5 +1,6 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
 import type { GameLogEntry } from "@/shared/game/protocol/state/log"
+import type { UserId } from "@/shared/types/ids"
 import { RESOURCES, type DevCardType, type Resource } from "@/shared/game/types"
 
 /** Converts to resource record. */
@@ -30,7 +31,7 @@ export function appendTurnSeparator(state: GameState): GameState {
 /** Append activated dev card. */
 export function appendActivatedDevCard(
 	state: GameState,
-	userId: string,
+	userId: UserId,
 	cardType: DevCardType,
 ): GameState {
 	return appendLog(state, { kind: "activated_dev_card", userId, cardType })

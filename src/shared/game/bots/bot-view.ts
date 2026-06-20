@@ -1,16 +1,17 @@
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { toPlayerPrivateState, toPublicState } from "@/shared/game/core/state-types"
 
 /** Bot view. */
 export type BotView = {
 	public: GamePublicState
 	private: PlayerPrivateState
-	selfId: string
+	selfId: UserId
 }
 
 /** Build bot view. */
-export function buildBotView(state: GameState, botId: string): BotView | null {
+export function buildBotView(state: GameState, botId: UserId): BotView | null {
 	const priv = toPlayerPrivateState(state, botId)
 	if (!priv) return null
 	return {
@@ -21,7 +22,7 @@ export function buildBotView(state: GameState, botId: string): BotView | null {
 }
 
 /** Ensures BotView does not expose opponent hidden hand or dev card types. */
-export function assertBotViewIntegrity(view: BotView, state: GameState, botId: string): void {
+export function assertBotViewIntegrity(view: BotView, state: GameState, botId: UserId): void {
 	if (view.selfId !== botId) {
 		throw new Error("BotView selfId mismatch")
 	}

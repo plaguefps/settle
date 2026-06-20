@@ -6,6 +6,7 @@ import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { initPlayerStates } from "@/shared/game/core/state-types"
 import { DEV_CARD_DECK } from "@/shared/game/types"
 import { runResult } from "../../../helpers/effect"
+import { card, uid } from "../../../helpers/test-ids"
 
 function stateWithSecrets(): GameState {
 	let state = createInitialGameStateForTest("room-1", "Test", "human-1", "Human", {
@@ -15,9 +16,15 @@ function stateWithSecrets(): GameState {
 	state = {
 		...state,
 		players: [
-			{ userId: "human-1", displayName: "Human", isHost: true, ready: true, color: "#e74c3c" },
 			{
-				userId: "bot:cpu-1",
+				userId: uid("human-1"),
+				displayName: "Human",
+				isHost: true,
+				ready: true,
+				color: "#e74c3c",
+			},
+			{
+				userId: uid("bot:cpu-1"),
 				displayName: "Bot 1",
 				isHost: false,
 				ready: true,
@@ -29,9 +36,15 @@ function stateWithSecrets(): GameState {
 		playerStates: initPlayerStates({
 			...state,
 			players: [
-				{ userId: "human-1", displayName: "Human", isHost: true, ready: true, color: "#e74c3c" },
 				{
-					userId: "bot:cpu-1",
+					userId: uid("human-1"),
+					displayName: "Human",
+					isHost: true,
+					ready: true,
+					color: "#e74c3c",
+				},
+				{
+					userId: uid("bot:cpu-1"),
 					displayName: "Bot 1",
 					isHost: false,
 					ready: true,
@@ -44,14 +57,14 @@ function stateWithSecrets(): GameState {
 				return {
 					...p,
 					hand: { lumber: 5, brick: 0, wool: 0, grain: 0, ore: 0 },
-					devCards: [{ id: "secret", type: "victory_point" as const, playable: false }],
+					devCards: [{ id: card("secret"), type: "victory_point" as const, playable: false }],
 					victoryPointCards: 2,
 				}
 			}
 			return {
 				...p,
 				hand: { lumber: 1, brick: 1, wool: 1, grain: 1, ore: 1 },
-				devCards: [{ id: "bot-card", type: "knight" as const, playable: true }],
+				devCards: [{ id: card("bot-card"), type: "knight" as const, playable: true }],
 			}
 		}),
 	}
@@ -71,9 +84,9 @@ function stateWithSecrets(): GameState {
 describe("buildBotView", () => {
 	it("does not expose opponent hand or dev card types", () => {
 		const state = stateWithSecrets()
-		const view = buildBotView(state, "bot:cpu-1")
+		const view = buildBotView(state, uid("bot:cpu-1"))
 		expect(view).not.toBeNull()
-		assertBotViewIntegrity(view!, state, "bot:cpu-1")
+		assertBotViewIntegrity(view!, state, uid("bot:cpu-1"))
 
 		const human = view!.public.playerStates.find(p => p.userId === "human-1")
 		expect(human?.resourceCount).toBe(5)

@@ -1,5 +1,6 @@
 import type { PlayerOverviewRow } from "@/shared/game/analytics/compute-game-analytics"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import type { ReactNode } from "react"
 import { getPlayerSeatColor, PlayerName } from "@/frontend/components/game-room/player-name"
 import { CityIcon, DevCardIcon, RoadIcon, SettlementIcon } from "@/frontend/components/game/icons"
@@ -17,7 +18,7 @@ const PIECE_ICON_SIZE = 20
 
 type AnalyticsOverviewTableProps = {
 	publicState: GamePublicState
-	viewerUserId: string
+	viewerUserId: UserId
 	rows: PlayerOverviewRow[]
 }
 

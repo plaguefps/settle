@@ -1,5 +1,6 @@
 import type { GameAction } from "@/shared/game/protocol"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { ActionHint } from "@/frontend/components/game-room/action-hint"
 import { useRoomActionFeedback } from "@/frontend/components/game-room/room-action-feedback-context"
 import { RoomGameBoardShell } from "@/frontend/components/game-room/room-game-board-shell"
@@ -10,7 +11,7 @@ import { useGameAnalytics } from "@/frontend/hooks/use-game-analytics"
 import { useRoomSetupBoard } from "@/frontend/hooks/use-room-setup-board"
 
 type RoomSetupViewProps = {
-	userId: string
+	userId: UserId
 	publicState: GamePublicState | null
 	sendAction: (action: GameAction) => void
 }

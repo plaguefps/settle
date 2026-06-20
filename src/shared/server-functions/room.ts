@@ -4,8 +4,8 @@ import { createServerFn } from "@tanstack/react-start"
 import { getAgentByName } from "agents"
 import * as S from "effect/Schema"
 import { cloudflareMiddleware, identityMiddleware } from "@/backend/middlewares"
-import { RoomIdSchema } from "@/shared/errors/lobby"
 import { LobbyRpcErrorSchema, unwrapRpc, ViewerSnapshotSchema } from "@/shared/rpc"
+import { RoomIdSchema, createRoomId, type RoomId } from "@/shared/types/ids"
 
 function toViewerSnapshot(snapshot: { publicState: unknown; privateState: unknown }): {
 	publicState: GamePublicState
@@ -17,7 +17,7 @@ function toViewerSnapshot(snapshot: { publicState: unknown; privateState: unknow
 	}
 }
 
-async function joinGameRoom(env: Env, roomId: string, identity: PlayerIdentity) {
+async function joinGameRoom(env: Env, roomId: RoomId, identity: PlayerIdentity) {
 	const room = await getAgentByName(env.GAME_ROOM, roomId)
 	await unwrapRpc(
 		room.join({
@@ -43,7 +43,7 @@ export const createRoomFn = createServerFn({ method: "POST" })
 	.middleware([identityMiddleware])
 	.handler(async ({ context }) => {
 		const name = `${context.identity.displayName}'s Room`
-		const roomId = crypto.randomUUID().slice(0, 8)
+		const roomId = createRoomId()
 		const room = await getAgentByName(context.env.GAME_ROOM, roomId)
 
 		await unwrapRpc(

@@ -1,4 +1,5 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { enterFinishedState } from "@/shared/game/core/match-lifecycle"
 import { computeRoadLength, computeTotalVP, getCurrentPlayer } from "@/shared/game/core/state-types"
 import { removeOffersForPlayer } from "@/shared/game/trading/trade"
@@ -7,7 +8,7 @@ import { DEFAULT_VP_TO_WIN, LARGEST_ARMY_MIN, LONGEST_ROAD_MIN } from "@/shared/
 import { appendTurnSeparator } from "./game-log"
 import { canCompleteTurn } from "./playing-turn"
 
-function playerMeetsVictoryThreshold(state: GameState, userId: string): boolean {
+function playerMeetsVictoryThreshold(state: GameState, userId: UserId): boolean {
 	const vpTarget = state.settings.victoryPoints ?? DEFAULT_VP_TO_WIN
 	return computeTotalVP(state, userId) >= vpTarget
 }
@@ -38,13 +39,13 @@ export function updateBonuses(state: GameState): GameState {
 }
 
 /** Only the player who just ended their turn can win; VP is not earned on others' turns. */
-function checkWinner(state: GameState, endedPlayerId: string): GameState {
+function checkWinner(state: GameState, endedPlayerId: UserId): GameState {
 	if (!playerMeetsVictoryThreshold(state, endedPlayerId)) return state
 	return enterFinishedState(state, endedPlayerId)
 }
 
 /** Advance turn after player end. */
-export function advanceTurnAfterPlayerEnd(state: GameState, playerId: string): GameState {
+export function advanceTurnAfterPlayerEnd(state: GameState, playerId: UserId): GameState {
 	const nextIndex = (state.currentPlayerIndex + 1) % state.playerStates.length
 	let next: GameState = removeOffersForPlayer(state, playerId)
 	next = {

@@ -1,4 +1,5 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
+import type { UserId } from "@/shared/types/ids"
 import { getPlayersOnHex, productionForHex } from "@/shared/game/building/validators"
 import {
 	addResources,
@@ -9,13 +10,13 @@ import {
 } from "@/shared/game/types"
 
 /** Hex producer. */
-export type HexProducer = { playerId: string; amount: number }
+export type HexProducer = { playerId: UserId; amount: number }
 
 /** Player priority user ids. */
-export function playerPriorityUserIds(state: GameState): string[] {
+export function playerPriorityUserIds(state: GameState): UserId[] {
 	const n = state.playerStates.length
 	if (n === 0) return []
-	const order: string[] = []
+	const order: UserId[] = []
 	for (let i = 0; i < n; i++) {
 		const idx = (state.currentPlayerIndex + i) % n
 		const id = state.playerStates[idx]?.userId
@@ -27,7 +28,7 @@ export function playerPriorityUserIds(state: GameState): string[] {
 /** Sort producers by priority. */
 export function sortProducersByPriority(
 	producers: HexProducer[],
-	priorityIds: string[],
+	priorityIds: UserId[],
 ): HexProducer[] {
 	const rank = new Map(priorityIds.map((id, i) => [id, i]))
 	return [...producers].sort((a, b) => {
@@ -41,11 +42,11 @@ export function sortProducersByPriority(
 export function distributeHexProduction(
 	stock: number,
 	producers: HexProducer[],
-	priorityIds: string[],
-): { grants: Map<string, number>; distributed: number; shortfall: boolean } {
+	priorityIds: UserId[],
+): { grants: Map<UserId, number>; distributed: number; shortfall: boolean } {
 	const sorted = sortProducersByPriority(producers, priorityIds)
 	const demand = sorted.reduce((sum, p) => sum + p.amount, 0)
-	const grants = new Map<string, number>()
+	const grants = new Map<UserId, number>()
 	if (demand === 0 || stock === 0) {
 		return { grants, distributed: 0, shortfall: demand > 0 && stock < demand }
 	}
@@ -75,8 +76,8 @@ export function distributeHexProduction(
 }
 
 function mergeGrant(
-	target: Map<string, Partial<ResourceHand>>,
-	playerId: string,
+	target: Map<UserId, Partial<ResourceHand>>,
+	playerId: UserId,
 	resource: Resource,
 	count: number,
 ): void {
@@ -87,7 +88,7 @@ function mergeGrant(
 
 /** Per-hex production grant (animation telemetry). */
 export type HexProductionGrant = {
-	userId: string
+	userId: UserId
 	resource: Resource
 	amount: number
 }
@@ -104,12 +105,12 @@ export function applyDiceProduction(
 	diceTotal: number,
 ): {
 	state: GameState
-	grants: Map<string, Partial<ResourceHand>>
+	grants: Map<UserId, Partial<ResourceHand>>
 	hadShortfall: boolean
 	robberBlockedHexIds: number[]
 	hexProductions: HexProductionEvent[]
 } {
-	const grants = new Map<string, Partial<ResourceHand>>()
+	const grants = new Map<UserId, Partial<ResourceHand>>()
 	const hexProductions: HexProductionEvent[] = []
 	if (!state.board) {
 		return { state, grants, hadShortfall: false, robberBlockedHexIds: [], hexProductions }
@@ -144,9 +145,9 @@ export function applyDiceProduction(
 		if (distributed > 0) {
 			bankStock = debitBank(bankStock, { [resource]: distributed })
 			const hexGrantList: HexProductionGrant[] = []
-			for (const [playerId, count] of hexGrants) {
-				mergeGrant(grants, playerId, resource, count)
-				hexGrantList.push({ userId: playerId, resource, amount: count })
+			for (const [userId, count] of hexGrants) {
+				mergeGrant(grants, userId, resource, count)
+				hexGrantList.push({ userId, resource, amount: count })
 			}
 			hexProductions.push({ hexId, grants: hexGrantList })
 		}

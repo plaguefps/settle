@@ -6,13 +6,14 @@ import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { emptyHand } from "@/shared/game/types"
 import { runOk, runResult } from "../../../helpers/effect"
+import { offer, uid } from "../../../helpers/test-ids"
 
 const settings = defaultRoomSettings()
 
 describe("pickNextBotAction", () => {
 	it("returns setup settlement for bot on setup turn", () => {
 		let state = createInitialGameStateForTest("r1", "Room", "host", "Host", settings)
-		const withBot = runResult(applyAction(state, { type: "add_bot" }, "host"))
+		const withBot = runResult(applyAction(state, { type: "add_bot" }, uid("host")))
 		expect(withBot.ok).toBe(true)
 		if (!withBot.ok) return
 		state = withBot.value
@@ -21,7 +22,7 @@ describe("pickNextBotAction", () => {
 			...state,
 			players: state.players.map(p => (p.userId === "host" ? { ...p, ready: true } : p)),
 		}
-		const started = runResult(applyAction(state, { type: "start_game" }, "host"))
+		const started = runResult(applyAction(state, { type: "start_game" }, uid("host")))
 		expect(started.ok).toBe(true)
 		if (!started.ok) return
 		state = started.value
@@ -48,7 +49,7 @@ describe("pickNextBotAction", () => {
 			phase: "playing",
 			playerStates: [
 				{
-					userId: "bot:1",
+					userId: uid("bot:1"),
 					displayName: "Bot 1",
 					color: "#3498db",
 					hand: { ...emptyHand(), lumber: 2, brick: 0, wool: 1, grain: 1, ore: 1 },
@@ -59,7 +60,7 @@ describe("pickNextBotAction", () => {
 					productionStock: { roads: 15, settlements: 5, cities: 4 },
 				},
 				{
-					userId: "human",
+					userId: uid("human"),
 					displayName: "Human",
 					color: "#e74c3c",
 					hand: { ...emptyHand(), lumber: 0, brick: 2, wool: 1, grain: 1, ore: 1 },
@@ -72,28 +73,34 @@ describe("pickNextBotAction", () => {
 			],
 			players: [
 				{
-					userId: "bot:1",
+					userId: uid("bot:1"),
 					displayName: "Bot 1",
 					isHost: true,
 					ready: true,
 					color: "#3498db",
 					isBot: true,
 				},
-				{ userId: "human", displayName: "Human", isHost: false, ready: true, color: "#e74c3c" },
+				{
+					userId: uid("human"),
+					displayName: "Human",
+					isHost: false,
+					ready: true,
+					color: "#e74c3c",
+				},
 			],
 			currentPlayerIndex: 0,
 			hasRolled: true,
 			activeTradeOffers: [
 				{
-					id: "offer-1",
-					fromId: "bot:1",
+					id: offer("offer-1"),
+					fromId: uid("bot:1"),
 					toId: null,
 					offer: { lumber: 1 },
 					request: { brick: 1 },
 					offerAny: false,
 					requestAny: false,
-					acceptorGiveByPlayerId: { human: { brick: 1 } },
-					acceptedPlayerIds: ["human"],
+					acceptorGiveByPlayerId: { [uid("human")]: { brick: 1 } },
+					acceptedPlayerIds: [uid("human")],
 					createdAt: Date.now(),
 					expiresAt: Date.now() + 10_000,
 					declinedBy: [],
@@ -103,8 +110,12 @@ describe("pickNextBotAction", () => {
 
 		const decision = runOk(pickNextBotAction(state))
 		expect(decision).toEqual({
-			playerId: "bot:1",
-			action: { type: "confirm_trade", offerId: "offer-1", withPlayerId: "human" },
+			playerId: uid("bot:1"),
+			action: {
+				type: "confirm_trade",
+				offerId: offer("offer-1"),
+				withPlayerId: uid("human"),
+			},
 		})
 	})
 })

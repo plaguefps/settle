@@ -1,12 +1,13 @@
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import type { GameLogEntry } from "@/shared/game/protocol/state/log"
+import type { UserId } from "@/shared/types/ids"
 import { resourceCountInRecord } from "@/shared/game/rules/bank-production"
 import { RESOURCES, type Resource } from "@/shared/game/types"
 
 const PRODUCED_SOURCES = new Set(["dice", "setup", "year_of_plenty"])
 
 export type PlayerOverviewRow = {
-	userId: string
+	userId: UserId
 	displayName: string
 	roadsBuilt: number
 	settlementsBuilt: number
@@ -26,7 +27,7 @@ export type ResourceProducedBucket = {
 }
 
 export type PlayerResourceSourceRow = {
-	userId: string
+	userId: UserId
 	displayName: string
 	produced: number
 	trading: number
@@ -44,7 +45,7 @@ export type GameAnalytics = {
 type ComputeGameAnalyticsInput = {
 	publicState: GamePublicState
 	actionLog: readonly GameLogEntry[]
-	viewerUserId: string
+	viewerUserId: UserId
 	viewerTotalVictoryPoints?: number
 }
 
@@ -60,8 +61,8 @@ function sumPartialHand(resources: Partial<Record<Resource, number>>): number {
 
 function resolveVictoryPointCards(
 	publicState: GamePublicState,
-	userId: string,
-	viewerUserId: string,
+	userId: UserId,
+	viewerUserId: UserId,
 	viewerTotalVictoryPoints: number | undefined,
 ): number | null {
 	const publicPlayer = publicState.playerStates.find(p => p.userId === userId)
@@ -78,8 +79,8 @@ function resolveVictoryPointCards(
 	return null
 }
 
-function indexBuildingCounts(publicState: GamePublicState): Map<string, BuildingCounts> {
-	const counts = new Map<string, BuildingCounts>()
+function indexBuildingCounts(publicState: GamePublicState): Map<UserId, BuildingCounts> {
+	const counts = new Map<UserId, BuildingCounts>()
 	for (const player of publicState.playerStates) {
 		counts.set(player.userId, { roads: 0, settlements: 0, cities: 0 })
 	}
@@ -99,9 +100,9 @@ function indexBuildingCounts(publicState: GamePublicState): Map<string, Building
 function accumulateResourceLogEntry(
 	entry: GameLogEntry,
 	producedByResource: Record<Resource, number>,
-	producedByPlayer: Map<string, number>,
-	tradingByPlayer: Map<string, number>,
-	stolenByPlayer: Map<string, number>,
+	producedByPlayer: Map<UserId, number>,
+	tradingByPlayer: Map<UserId, number>,
+	stolenByPlayer: Map<UserId, number>,
 ): void {
 	switch (entry.kind) {
 		case "got_resources": {
@@ -199,9 +200,9 @@ export function computeGameAnalytics(input: ComputeGameAnalyticsInput): GameAnal
 		Resource,
 		number
 	>
-	const producedByPlayer = new Map<string, number>()
-	const tradingByPlayer = new Map<string, number>()
-	const stolenByPlayer = new Map<string, number>()
+	const producedByPlayer = new Map<UserId, number>()
+	const tradingByPlayer = new Map<UserId, number>()
+	const stolenByPlayer = new Map<UserId, number>()
 
 	for (const player of publicState.playerStates) {
 		producedByPlayer.set(player.userId, 0)

@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router"
 import { useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import { Badge } from "@/frontend/components/ui/badge"
@@ -87,6 +88,15 @@ export function AuthForm() {
 								</Button>
 							)
 						})}
+
+						<p className="text-center">
+							<Link
+								to="/"
+								className="text-sm text-muted-foreground hover:text-foreground hover:underline"
+							>
+								Continue as Guest
+							</Link>
+						</p>
 					</CardContent>
 				</Card>
 			</div>

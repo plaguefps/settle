@@ -27,7 +27,10 @@ export function LobbyHeader({ identityState }: LobbyHeaderProps) {
 
 function AuthenticatedUserMenu({ identity }: { identity: PlayerIdentity }) {
 	return (
-		<div className="flex items-center gap-2">
+		<Link
+			to="/profile"
+			className="flex items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-muted"
+		>
 			<Avatar size="sm">
 				{identity.image ? <AvatarImage src={identity.image} alt={identity.displayName} /> : null}
 				<AvatarFallback className="text-xs font-semibold">
@@ -35,7 +38,7 @@ function AuthenticatedUserMenu({ identity }: { identity: PlayerIdentity }) {
 				</AvatarFallback>
 			</Avatar>
 			<span className="text-sm font-medium">{identity.displayName}</span>
-		</div>
+		</Link>
 	)
 }
 

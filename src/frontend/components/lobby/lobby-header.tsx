@@ -44,12 +44,7 @@ function GuestAuthPrompt({ identity }: { identity: PlayerIdentity }) {
 		<div className="flex items-center gap-3">
 			<span className="text-sm text-muted-foreground">{identity.displayName}</span>
 			<Link to="/login">
-				<Button type="button" variant="outline">
-					Log in
-				</Button>
-			</Link>
-			<Link to="/signup">
-				<Button type="button">Sign up</Button>
+				<Button type="button">Log in</Button>
 			</Link>
 		</div>
 	)

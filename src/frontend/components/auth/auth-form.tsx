@@ -1,220 +1,92 @@
-import type { ReactNode } from "react"
-import { useForm } from "@tanstack/react-form"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { useState, type ReactNode } from "react"
 import { toast } from "sonner"
+import { Badge } from "@/frontend/components/ui/badge"
 import { Button } from "@/frontend/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/frontend/components/ui/field"
-import { Input } from "@/frontend/components/ui/input"
-import { LoginAuthFormSchema, SignupAuthFormSchema } from "@/shared/auth/auth-form-schema"
+import { useLastAuthProvider } from "@/frontend/hooks/use-last-auth-provider"
 import { authClient } from "@/shared/lib/auth-client"
+import { type AuthProvider, setLastAuthProvider } from "@/shared/lib/last-auth-provider"
 
-type AuthFormMode = "login" | "signup"
-
-type LoginFormValues = {
-	email: string
-	password: string
+type ProviderConfig = {
+	id: AuthProvider
+	label: string
+	className: string
+	icon: ReactNode
 }
 
-type SignupFormValues = {
-	name: string
-	email: string
-	password: string
-}
+const providers = [
+	{
+		id: "discord",
+		label: "Continue with Discord",
+		className: "bg-[#5865F2] text-white hover:bg-[#4752C4]",
+		icon: <DiscordIcon />,
+	},
+	{
+		id: "google",
+		label: "Continue with Google",
+		className: "bg-white text-gray-900 border border-border hover:bg-gray-50",
+		icon: <GoogleIcon />,
+	},
+] satisfies ReadonlyArray<ProviderConfig>
 
-type AuthFormProps = {
-	mode: AuthFormMode
-}
+/** Social-only sign-in for Discord and Google. */
+export function AuthForm() {
+	const lastUsedProvider = useLastAuthProvider()
+	const [pendingProvider, setPendingProvider] = useState<AuthProvider | null>(null)
 
-/** Shared email/password auth form for login and signup routes. */
-export function AuthForm({ mode }: AuthFormProps) {
-	if (mode === "login") {
-		return <LoginAuthForm />
+	async function handleSignIn(provider: AuthProvider) {
+		setPendingProvider(provider)
+		setLastAuthProvider(provider)
+
+		const { error } = await authClient.signIn.social({
+			provider,
+			callbackURL: "/",
+		})
+
+		if (error) {
+			setPendingProvider(null)
+			toast.error(error.message)
+		}
 	}
-
-	return <SignupAuthForm />
-}
-
-function LoginAuthForm() {
-	const navigate = useNavigate()
-
-	const form = useForm({
-		defaultValues: { email: "", password: "" } satisfies LoginFormValues,
-		validators: {
-			onSubmit: LoginAuthFormSchema,
-		},
-		onSubmit: async ({ value }) => {
-			const { error } = await authClient.signIn.email({
-				email: value.email,
-				password: value.password,
-			})
-
-			if (error) {
-				toast.error(error.message)
-				return
-			}
-
-			void navigate({ to: "/" })
-		},
-	})
-
-	return (
-		<AuthFormShell mode="login">
-			<form
-				className="space-y-4"
-				onSubmit={event => {
-					event.preventDefault()
-					void form.handleSubmit()
-				}}
-			>
-				<FieldGroup>
-					<form.Field name="email">
-						{field => (
-							<AuthFormField
-								field={field}
-								id="login-email"
-								label="Email"
-								type="email"
-								autoComplete="email"
-							/>
-						)}
-					</form.Field>
-
-					<form.Field name="password">
-						{field => (
-							<AuthFormField
-								field={field}
-								id="login-password"
-								label="Password"
-								type="password"
-								autoComplete="current-password"
-							/>
-						)}
-					</form.Field>
-				</FieldGroup>
-
-				<Button type="submit" className="w-full" disabled={form.state.isSubmitting}>
-					{form.state.isSubmitting ? "Signing in…" : "Log in"}
-				</Button>
-			</form>
-		</AuthFormShell>
-	)
-}
-
-function SignupAuthForm() {
-	const navigate = useNavigate()
-
-	const form = useForm({
-		defaultValues: { name: "", email: "", password: "" } satisfies SignupFormValues,
-		validators: {
-			onSubmit: SignupAuthFormSchema,
-		},
-		onSubmit: async ({ value }) => {
-			const { error } = await authClient.signUp.email({
-				name: value.name,
-				email: value.email,
-				password: value.password,
-			})
-
-			if (error) {
-				toast.error(error.message)
-				return
-			}
-
-			void navigate({ to: "/" })
-		},
-	})
-
-	return (
-		<AuthFormShell mode="signup">
-			<form
-				className="space-y-4"
-				onSubmit={event => {
-					event.preventDefault()
-					void form.handleSubmit()
-				}}
-			>
-				<FieldGroup>
-					<form.Field name="name">
-						{field => (
-							<AuthFormField
-								field={field}
-								id="signup-name"
-								label="Name"
-								type="text"
-								autoComplete="name"
-							/>
-						)}
-					</form.Field>
-
-					<form.Field name="email">
-						{field => (
-							<AuthFormField
-								field={field}
-								id="signup-email"
-								label="Email"
-								type="email"
-								autoComplete="email"
-							/>
-						)}
-					</form.Field>
-
-					<form.Field name="password">
-						{field => (
-							<AuthFormField
-								field={field}
-								id="signup-password"
-								label="Password"
-								type="password"
-								autoComplete="new-password"
-							/>
-						)}
-					</form.Field>
-				</FieldGroup>
-
-				<Button type="submit" className="w-full" disabled={form.state.isSubmitting}>
-					{form.state.isSubmitting ? "Creating account…" : "Sign up"}
-				</Button>
-			</form>
-		</AuthFormShell>
-	)
-}
-
-type AuthFormShellProps = {
-	mode: AuthFormMode
-	children: ReactNode
-}
-
-function AuthFormShell({ mode, children }: AuthFormShellProps) {
-	const isLogin = mode === "login"
 
 	return (
 		<div className="min-h-screen bg-background px-4 py-8">
 			<div className="mx-auto w-full max-w-md">
 				<Card>
 					<CardHeader>
-						<CardTitle>{isLogin ? "Log in" : "Sign up"}</CardTitle>
+						<CardTitle>Log in</CardTitle>
 					</CardHeader>
-					<CardContent>
-						{children}
-
-						<p className="mt-4 text-center text-sm text-muted-foreground">
-							{isLogin ? (
-								<>
-									No account?{" "}
-									<Link to="/signup" className="text-primary hover:underline">
-										Sign up
-									</Link>
-								</>
-							) : (
-								<>
-									Already have an account?{" "}
-									<Link to="/login" className="text-primary hover:underline">
-										Log in
-									</Link>
-								</>
-							)}
+					<CardContent className="space-y-3">
+						<p className="text-sm text-muted-foreground">
+							Sign in with a social account to save your progress across sessions.
 						</p>
+
+						{providers.map(provider => {
+							const isLastUsed = lastUsedProvider === provider.id
+							const isPending = pendingProvider === provider.id
+
+							return (
+								<Button
+									key={provider.id}
+									type="button"
+									variant="outline"
+									className={`relative h-11 w-full justify-center gap-2 ${provider.className}`}
+									disabled={pendingProvider !== null}
+									onClick={() => void handleSignIn(provider.id)}
+								>
+									{provider.icon}
+									<span>{isPending ? "Redirecting…" : provider.label}</span>
+									{isLastUsed ? (
+										<Badge
+											variant="secondary"
+											className="absolute top-1/2 right-2 -translate-y-1/2"
+										>
+											Last used
+										</Badge>
+									) : null}
+								</Button>
+							)
+						})}
 					</CardContent>
 				</Card>
 			</div>
@@ -222,51 +94,33 @@ function AuthFormShell({ mode, children }: AuthFormShellProps) {
 	)
 }
 
-type AuthFormFieldProps = {
-	id: string
-	label: string
-	type: "text" | "email" | "password"
-	autoComplete: string
-	field: {
-		name: string
-		state: {
-			value: string
-			meta: {
-				errors: ReadonlyArray<unknown>
-				isTouched: boolean
-				isValid: boolean
-			}
-		}
-		handleChange: (value: string) => void
-		handleBlur: () => void
-	}
+function DiscordIcon() {
+	return (
+		<svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="currentColor">
+			<path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
+		</svg>
+	)
 }
 
-function AuthFormField({ id, label, type, autoComplete, field }: AuthFormFieldProps) {
-	const isInvalid =
-		(field.state.meta.isTouched || field.state.meta.errors.length > 0) && !field.state.meta.isValid
-
+function GoogleIcon() {
 	return (
-		<Field data-invalid={isInvalid}>
-			<FieldLabel htmlFor={id}>{label}</FieldLabel>
-			<Input
-				id={id}
-				name={field.name}
-				type={type}
-				autoComplete={autoComplete}
-				required
-				value={field.state.value}
-				onBlur={field.handleBlur}
-				onChange={event => field.handleChange(event.target.value)}
-				aria-invalid={isInvalid}
+		<svg aria-hidden="true" className="size-5" viewBox="0 0 24 24">
+			<path
+				fill="#4285F4"
+				d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"
 			/>
-			{isInvalid ? (
-				<FieldError
-					errors={
-						field.state.meta.errors as ReadonlyArray<{ message?: string } | string | undefined>
-					}
-				/>
-			) : null}
-		</Field>
+			<path
+				fill="#34A853"
+				d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+			/>
+			<path
+				fill="#FBBC05"
+				d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+			/>
+			<path
+				fill="#EA4335"
+				d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+			/>
+		</svg>
 	)
 }

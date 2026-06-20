@@ -22,5 +22,5 @@ function LoginPage() {
 		return null
 	}
 
-	return <AuthForm mode="login" />
+	return <AuthForm />
 }

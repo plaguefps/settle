@@ -38,14 +38,31 @@ Report a brief summary of pass/fail for each command when done.
 
 After `bun install`, two setup steps are required before running the dev server:
 
-1. **Create `.dev.vars`** at the project root (not committed):
+1. **Create `.dev.vars`** at the project root (not committed). Copy from `.dev.vars.example` and replace dummy OAuth values with real credentials when available:
+
    ```
    BETTER_AUTH_SECRET=local-dev-secret-settle
    BETTER_AUTH_URL=http://localhost:3000
+   GOOGLE_CLIENT_ID=dummy-google-client-id
+   GOOGLE_CLIENT_SECRET=dummy-google-client-secret
+   DISCORD_CLIENT_ID=dummy-discord-client-id
+   DISCORD_CLIENT_SECRET=dummy-discord-client-secret
    ```
+
+   Register these OAuth redirect URIs in each provider's developer console:
+   - Google: `http://localhost:3000/api/auth/callback/google`
+   - Discord: `http://localhost:3000/api/auth/callback/discord`
+
 2. **Seed the D1 database** (idempotent):
+
    ```bash
-   bunx wrangler d1 execute settle-db --local --file=./src/backend/db/drizzle/0000_init.sql
+   bun run db:seed
+   ```
+
+   To wipe local D1 state and regenerate auth migrations from the Drizzle schema:
+
+   ```bash
+   bun run db:reset
    ```
 
 ### Starting the dev server

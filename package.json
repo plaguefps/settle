@@ -15,6 +15,7 @@
 		"deploy": "bun run build && wrangler deploy",
 		"cf-typegen": "wrangler types",
 		"db:seed": "wrangler d1 execute settle-main --local --file=./src/backend/db/drizzle/0000_init.sql",
+		"db:reset": "rm -rf .wrangler/state && rm -f src/backend/db/drizzle/*.sql && bun run db:generate && mv src/backend/db/drizzle/0000_*.sql src/backend/db/drizzle/0000_init.sql && bun run db:seed",
 		"db:generate": "drizzle-kit generate",
 		"db:lobby:generate": "drizzle-kit generate --config drizzle-lobby.config.ts",
 		"db:migrate": "drizzle-kit migrate",

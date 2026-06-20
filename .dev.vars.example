@@ -1,0 +1,6 @@
+BETTER_AUTH_SECRET=local-dev-secret-settle
+BETTER_AUTH_URL=http://localhost:3000
+GOOGLE_CLIENT_ID=dummy-google-client-id
+GOOGLE_CLIENT_SECRET=dummy-google-client-secret
+DISCORD_CLIENT_ID=dummy-discord-client-id
+DISCORD_CLIENT_SECRET=dummy-discord-client-secret

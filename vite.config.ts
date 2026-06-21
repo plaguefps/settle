@@ -9,9 +9,6 @@ import { defineConfig } from "vite"
 
 export default defineConfig({
 	resolve: { tsconfigPaths: true },
-	preview: {
-		allowedHosts: [".trycloudflare.com"],
-	},
 	plugins: [
 		agents(),
 		devtools(),

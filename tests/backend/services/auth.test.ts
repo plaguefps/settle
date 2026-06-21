@@ -41,13 +41,7 @@ describe("Auth service", () => {
 		expect("emailAndPassword" in options).toBe(false)
 		expect(Object.keys(options.socialProviders)).toEqual([...SOCIAL_AUTH_PROVIDERS])
 		expect(options.baseURL).toEqual({
-			allowedHosts: [
-				"localhost:*",
-				"127.0.0.1:*",
-				"*.trycloudflare.com",
-				"localhost:3000",
-				"localhost",
-			],
+			allowedHosts: ["localhost:3000", "localhost"],
 			protocol: "http",
 			fallback: "http://localhost:3000",
 		})

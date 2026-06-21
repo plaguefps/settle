@@ -7,20 +7,14 @@ type AuthDynamicBaseURL = {
 	fallback: string
 }
 
-/** Better Auth dynamic baseURL config derived from the canonical auth URL env. */
+/** Better Auth dynamic baseURL config derived from BETTER_AUTH_URL. */
 export function authDynamicBaseURL(configuredURL: string): AuthDynamicBaseURL {
 	const fallback = configuredURL.replace(/\/$/, "")
 	const url = new URL(fallback)
-	const allowedHosts = new Set<string>(["localhost:*", "127.0.0.1:*", "*.trycloudflare.com"])
-
-	if (url.port) {
-		allowedHosts.add(`${url.hostname}:${url.port}`)
-	}
-
-	allowedHosts.add(url.hostname)
+	const allowedHosts = url.port ? [`${url.hostname}:${url.port}`, url.hostname] : [url.hostname]
 
 	return {
-		allowedHosts: [...allowedHosts],
+		allowedHosts,
 		protocol: url.protocol === "https:" ? "https" : "http",
 		fallback,
 	}

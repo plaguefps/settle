@@ -12,3 +12,4 @@ dist-ssr
 __unconfig*
 .repos
 worker-configuration.d.ts
+env.d.ts

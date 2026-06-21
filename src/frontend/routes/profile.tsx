@@ -1,10 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
 import { Avatar, AvatarFallback, AvatarImage } from "@/frontend/components/ui/avatar"
 import { Button } from "@/frontend/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
-import { isAuthenticatedIdentity, usePlayerIdentity } from "@/frontend/hooks/use-player-identity"
+import { useRequireAuthenticated } from "@/frontend/hooks/use-auth-route-guard"
 import { authClient } from "@/shared/lib/auth-client"
 import { cn } from "@/shared/lib/utils"
 
@@ -14,22 +14,16 @@ export const Route = createFileRoute("/profile")({
 
 function ProfilePage() {
 	const navigate = useNavigate()
-	const identityState = usePlayerIdentity()
+	const identity = useRequireAuthenticated()
 	const { data: session } = authClient.useSession()
 	const [isSigningOut, setIsSigningOut] = useState(false)
 	const [isEmailRevealed, setIsEmailRevealed] = useState(false)
 
-	useEffect(() => {
-		if (identityState.phase === "ready" && identityState.kind === "guest") {
-			void navigate({ to: "/" })
-		}
-	}, [identityState, navigate])
-
-	if (!isAuthenticatedIdentity(identityState)) {
+	if (!identity) {
 		return null
 	}
 
-	const { identity } = identityState
+	const email = session?.user.email ?? null
 
 	async function handleSignOut() {
 		setIsSigningOut(true)
@@ -71,11 +65,11 @@ function ProfilePage() {
 							</Avatar>
 							<div className="min-w-0">
 								<p className="truncate font-medium">{identity.displayName}</p>
-								{session?.user.email ? (
+								{email ? (
 									<button
 										type="button"
 										disabled={isEmailRevealed}
-										aria-label={isEmailRevealed ? session.user.email : "Reveal email address"}
+										aria-label={isEmailRevealed ? email : "Reveal email address"}
 										className={cn(
 											"truncate text-left text-sm text-muted-foreground",
 											isEmailRevealed
@@ -84,17 +78,10 @@ function ProfilePage() {
 										)}
 										onClick={() => setIsEmailRevealed(true)}
 									>
-										{session.user.email}
+										{email}
 									</button>
 								) : null}
 							</div>
-						</div>
-
-						<div className="space-y-2">
-							<h2 className="text-sm font-medium">Preferences</h2>
-							<p className="text-sm text-muted-foreground">
-								Account settings will appear here in a future update.
-							</p>
 						</div>
 
 						<Button

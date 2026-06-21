@@ -4,6 +4,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/frontend/components/ui/av
 import { Button } from "@/frontend/components/ui/button"
 import {
 	isAuthenticatedIdentity,
+	isGuestIdentity,
 	type UsePlayerIdentityResult,
 } from "@/frontend/hooks/use-player-identity"
 
@@ -18,7 +19,7 @@ export function LobbyHeader({ identityState }: LobbyHeaderProps) {
 			<h1 className="text-3xl leading-none font-bold text-primary">Settle</h1>
 			{isAuthenticatedIdentity(identityState) ? (
 				<AuthenticatedUserMenu identity={identityState.identity} />
-			) : identityState.phase === "ready" && identityState.kind === "guest" ? (
+			) : isGuestIdentity(identityState) ? (
 				<GuestAuthPrompt identity={identityState.identity} />
 			) : null}
 		</header>

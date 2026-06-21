@@ -4,28 +4,36 @@ import { tanstackStartCookies } from "better-auth/tanstack-start"
 import { Context, Effect, Layer } from "effect"
 import * as schema from "@/backend/db/schema"
 import { Database } from "@/backend/services/database"
+import { authDynamicBaseURL } from "@/shared/auth/auth-origin"
+import { SOCIAL_AUTH_PROVIDERS, type AuthProvider } from "@/shared/auth/social-providers"
+
+const socialProviderCredentials = (
+	env: Env,
+): Record<AuthProvider, { clientId: string; clientSecret: string }> => ({
+	google: {
+		clientId: env.GOOGLE_CLIENT_ID,
+		clientSecret: env.GOOGLE_CLIENT_SECRET,
+	},
+	discord: {
+		clientId: env.DISCORD_CLIENT_ID,
+		clientSecret: env.DISCORD_CLIENT_SECRET,
+	},
+})
 
 /** Better Auth instance wired to D1 via Drizzle with social-only sign-in. */
 export class Auth extends Context.Service<Auth>()("settle/Auth", {
 	make: Effect.gen(function* () {
 		const db = yield* Database
 		const { env } = yield* Effect.promise(() => import("cloudflare:workers"))
+		const credentials = socialProviderCredentials(env)
 
 		return betterAuth({
 			secret: env.BETTER_AUTH_SECRET,
-			baseURL: env.BETTER_AUTH_URL,
-			trustedOrigins: [env.BETTER_AUTH_URL],
+			baseURL: authDynamicBaseURL(env.BETTER_AUTH_URL),
 			database: drizzleAdapter(db, { provider: "sqlite", schema }),
-			socialProviders: {
-				google: {
-					clientId: env.GOOGLE_CLIENT_ID,
-					clientSecret: env.GOOGLE_CLIENT_SECRET,
-				},
-				discord: {
-					clientId: env.DISCORD_CLIENT_ID,
-					clientSecret: env.DISCORD_CLIENT_SECRET,
-				},
-			},
+			socialProviders: Object.fromEntries(
+				SOCIAL_AUTH_PROVIDERS.map(provider => [provider, credentials[provider]]),
+			),
 			plugins: [tanstackStartCookies()],
 		})
 	}),

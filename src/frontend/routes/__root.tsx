@@ -3,6 +3,7 @@ import { TanStackDevtools } from "@tanstack/react-devtools"
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools"
 import { HeadContent, Outlet, Scripts, createRootRouteWithContext } from "@tanstack/react-router"
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools"
+import { useAuthUxSideEffects } from "@/frontend/hooks/use-auth-ux-side-effects"
 import appCss from "@/frontend/styles.css?url"
 
 interface MyRouterContext {
@@ -34,6 +35,8 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 })
 
 function RootDocument() {
+	useAuthUxSideEffects()
+
 	return (
 		<html lang="en">
 			<head>

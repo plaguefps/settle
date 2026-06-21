@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, mock, test } from "bun:test"
 import { Context, Layer, ManagedRuntime } from "effect"
 import { Database } from "@/backend/services/database"
+import { SOCIAL_AUTH_PROVIDERS } from "@/shared/auth/social-providers"
 
 const mockDb = {} as Context.Service.Shape<typeof Database>
 
@@ -31,5 +32,24 @@ describe("Auth service", () => {
 		const auth = await testRuntime.runPromise(Auth)
 		expect(auth.api).toBeDefined()
 		expect(typeof auth.handler).toBe("function")
+	})
+
+	test("configures social-only sign-in without email and password", async () => {
+		const auth = await testRuntime.runPromise(Auth)
+		const { options } = auth
+
+		expect("emailAndPassword" in options).toBe(false)
+		expect(Object.keys(options.socialProviders)).toEqual([...SOCIAL_AUTH_PROVIDERS])
+		expect(options.baseURL).toEqual({
+			allowedHosts: [
+				"localhost:*",
+				"127.0.0.1:*",
+				"*.trycloudflare.com",
+				"localhost:3000",
+				"localhost",
+			],
+			protocol: "http",
+			fallback: "http://localhost:3000",
+		})
 	})
 })

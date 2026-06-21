@@ -5,8 +5,12 @@ import { Badge } from "@/frontend/components/ui/badge"
 import { Button } from "@/frontend/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
 import { useLastAuthProvider } from "@/frontend/hooks/use-last-auth-provider"
+import { SOCIAL_AUTH_PROVIDERS, type AuthProvider } from "@/shared/auth/social-providers"
 import { authClient } from "@/shared/lib/auth-client"
-import { type AuthProvider, setLastAuthProvider } from "@/shared/lib/last-auth-provider"
+import {
+	clearPendingAuthProvider,
+	setPendingAuthProvider,
+} from "@/shared/lib/auth-provider-storage"
 
 type ProviderConfig = {
 	id: AuthProvider
@@ -15,20 +19,23 @@ type ProviderConfig = {
 	icon: ReactNode
 }
 
-const providers = [
-	{
-		id: "discord",
+const providerUi: Record<AuthProvider, Omit<ProviderConfig, "id">> = {
+	discord: {
 		label: "Continue with Discord",
 		className: "bg-[#5865F2] text-white hover:bg-[#4752C4]",
 		icon: <DiscordIcon />,
 	},
-	{
-		id: "google",
+	google: {
 		label: "Continue with Google",
 		className: "bg-white text-gray-900 border border-border hover:bg-gray-50",
 		icon: <GoogleIcon />,
 	},
-] satisfies ReadonlyArray<ProviderConfig>
+}
+
+const providers = SOCIAL_AUTH_PROVIDERS.map(id => ({
+	id,
+	...providerUi[id],
+}))
 
 /** Social-only sign-in for Discord and Google. */
 export function AuthForm() {
@@ -37,7 +44,7 @@ export function AuthForm() {
 
 	async function handleSignIn(provider: AuthProvider) {
 		setPendingProvider(provider)
-		setLastAuthProvider(provider)
+		setPendingAuthProvider(provider)
 
 		const { error } = await authClient.signIn.social({
 			provider,
@@ -45,6 +52,7 @@ export function AuthForm() {
 		})
 
 		if (error) {
+			clearPendingAuthProvider()
 			setPendingProvider(null)
 			toast.error(error.message)
 		}

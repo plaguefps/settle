@@ -1,16 +1,22 @@
-import { useSyncExternalStore } from "react"
-import { getLastAuthProvider, type AuthProvider } from "@/shared/lib/last-auth-provider"
+import type { AuthProvider } from "@/shared/auth/social-providers"
+import { useEffect, useState } from "react"
+import {
+	getLastAuthProvider,
+	LAST_AUTH_PROVIDER_CHANGED_EVENT,
+} from "@/shared/lib/auth-provider-storage"
 
-function subscribe(onStoreChange: () => void) {
-	window.addEventListener("storage", onStoreChange)
-	return () => window.removeEventListener("storage", onStoreChange)
-}
-
-function getSnapshot(): AuthProvider | null {
-	return getLastAuthProvider()
-}
-
-/** Reactive last-used social auth provider for login button badges. */
+/** Reactively tracks the last social provider the user signed in with. */
 export function useLastAuthProvider(): AuthProvider | null {
-	return useSyncExternalStore(subscribe, getSnapshot, () => null)
+	const [lastUsedProvider, setLastUsedProvider] = useState(() => getLastAuthProvider())
+
+	useEffect(() => {
+		function syncLastUsedProvider() {
+			setLastUsedProvider(getLastAuthProvider())
+		}
+
+		window.addEventListener(LAST_AUTH_PROVIDER_CHANGED_EVENT, syncLastUsedProvider)
+		return () => window.removeEventListener(LAST_AUTH_PROVIDER_CHANGED_EVENT, syncLastUsedProvider)
+	}, [])
+
+	return lastUsedProvider
 }

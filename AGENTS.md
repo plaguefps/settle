@@ -1,7 +1,3 @@
-# Project overview
-
-`Settle` is a browser-based version of the popular board game `Settlers of Catan` running entirely on Cloudflare.
-
 ## Development stage
 
 This project is an **early-development prototype**. Prefer direct changes over migration layers or compatibility shims. You should **NOT** worry about backwards compatibility or breaking changes unless the user explicitly asks for/cautions them.
@@ -38,14 +34,27 @@ Report a brief summary of pass/fail for each command when done.
 
 After `bun install`, two setup steps are required before running the dev server:
 
-1. **Create `.dev.vars`** at the project root (not committed):
-   ```
+1. **Create `.dev.vars`** at the project root (not committed). Copy from `.dev.vars.example` and replace dummy OAuth values with real credentials when available:
+
+   ```bash
    BETTER_AUTH_SECRET=local-dev-secret-settle
    BETTER_AUTH_URL=http://localhost:3000
+   GOOGLE_CLIENT_ID=dummy-google-client-id
+   GOOGLE_CLIENT_SECRET=dummy-google-client-secret
+   DISCORD_CLIENT_ID=dummy-discord-client-id
+   DISCORD_CLIENT_SECRET=dummy-discord-client-secret
    ```
+
 2. **Seed the D1 database** (idempotent):
+
    ```bash
-   bunx wrangler d1 execute settle-db --local --file=./src/backend/db/drizzle/0000_init.sql
+   bun run db:seed
+   ```
+
+   To wipe local D1 state and regenerate auth migrations from the Drizzle schema:
+
+   ```bash
+   bun run db:reset
    ```
 
 ### Starting the dev server

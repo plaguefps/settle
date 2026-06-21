@@ -1,7 +1,8 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { createFileRoute } from "@tanstack/react-router"
 import { useEffect } from "react"
 import { AuthForm } from "@/frontend/components/auth/auth-form"
-import { isAuthenticatedIdentity, usePlayerIdentity } from "@/frontend/hooks/use-player-identity"
+import { useRedirectIfAuthenticated } from "@/frontend/hooks/use-auth-route-guard"
+import { clearOAuthAttempt } from "@/shared/lib/auth-provider-storage"
 
 /** Route. */
 export const Route = createFileRoute("/login")({
@@ -9,18 +10,19 @@ export const Route = createFileRoute("/login")({
 })
 
 function LoginPage() {
-	const navigate = useNavigate()
-	const identityState = usePlayerIdentity()
+	const showLogin = useRedirectIfAuthenticated()
 
 	useEffect(() => {
-		if (isAuthenticatedIdentity(identityState)) {
-			void navigate({ to: "/" })
+		if (!showLogin) {
+			return
 		}
-	}, [identityState, navigate])
 
-	if (isAuthenticatedIdentity(identityState)) {
+		clearOAuthAttempt()
+	}, [showLogin])
+
+	if (!showLogin) {
 		return null
 	}
 
-	return <AuthForm mode="login" />
+	return <AuthForm />
 }

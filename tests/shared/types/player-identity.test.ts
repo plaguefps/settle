@@ -98,7 +98,11 @@ describe("pickPlayerIdentity", () => {
 	it("returns null when neither session nor guest identity is available", () => {
 		expect(pickPlayerIdentity(null, null)).toBeNull()
 		expect(
-			pickPlayerIdentity(undefined, { userId: uid("   "), displayName: "Guest", image: null }),
+			pickPlayerIdentity(undefined, {
+				userId: uid("   "),
+				displayName: "Guest",
+				image: null,
+			}),
 		).toBeNull()
 	})
 })

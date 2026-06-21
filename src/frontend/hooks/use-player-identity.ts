@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react"
 import { authClient } from "@/shared/lib/auth-client"
 import { getOrCreateGuestIdentity } from "@/shared/lib/guest-identity"
-import { identityFromSession, type PlayerIdentity } from "@/shared/types/player-identity"
+import {
+	identityFromSession,
+	type PlayerIdentity,
+	type SessionIdentitySource,
+} from "@/shared/types/player-identity"
 
 /** Client auth + play identity resolution. */
 export type UsePlayerIdentityResult =
@@ -42,6 +46,27 @@ export function isAuthenticatedIdentity(
 	return state.phase === "ready" && state.kind === "authenticated"
 }
 
+function authenticatedIdentityFromSession(
+	session: SessionIdentitySource,
+): AuthenticatedPlayerIdentity {
+	return {
+		phase: "ready",
+		kind: "authenticated",
+		identity: identityFromSession(session),
+		isReady: true,
+		isAuthenticated: true,
+		isGuest: false,
+	}
+}
+
+/** Ready state for a guest player. */
+export type GuestPlayerIdentity = Extract<UsePlayerIdentityResult, { kind: "guest" }>
+
+/** Narrows identity state to a guest player. */
+export function isGuestIdentity(state: UsePlayerIdentityResult): state is GuestPlayerIdentity {
+	return state.phase === "ready" && state.kind === "guest"
+}
+
 const loadingState: UsePlayerIdentityResult = {
 	phase: "loading",
 	identity: null,
@@ -68,14 +93,7 @@ export function usePlayerIdentity(): UsePlayerIdentityResult {
 	}
 
 	if (session) {
-		return {
-			phase: "ready",
-			kind: "authenticated",
-			identity: identityFromSession(session),
-			isReady: true,
-			isAuthenticated: true,
-			isGuest: false,
-		}
+		return authenticatedIdentityFromSession(session)
 	}
 
 	if (!guestIdentity) {

@@ -4,6 +4,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/frontend/components/ui/av
 import { Button } from "@/frontend/components/ui/button"
 import {
 	isAuthenticatedIdentity,
+	isGuestIdentity,
 	type UsePlayerIdentityResult,
 } from "@/frontend/hooks/use-player-identity"
 
@@ -18,7 +19,7 @@ export function LobbyHeader({ identityState }: LobbyHeaderProps) {
 			<h1 className="text-3xl leading-none font-bold text-primary">Settle</h1>
 			{isAuthenticatedIdentity(identityState) ? (
 				<AuthenticatedUserMenu identity={identityState.identity} />
-			) : identityState.phase === "ready" && identityState.kind === "guest" ? (
+			) : isGuestIdentity(identityState) ? (
 				<GuestAuthPrompt identity={identityState.identity} />
 			) : null}
 		</header>
@@ -27,7 +28,10 @@ export function LobbyHeader({ identityState }: LobbyHeaderProps) {
 
 function AuthenticatedUserMenu({ identity }: { identity: PlayerIdentity }) {
 	return (
-		<div className="flex items-center gap-2">
+		<Link
+			to="/profile"
+			className="flex items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-muted"
+		>
 			<Avatar size="sm">
 				{identity.image ? <AvatarImage src={identity.image} alt={identity.displayName} /> : null}
 				<AvatarFallback className="text-xs font-semibold">
@@ -35,7 +39,7 @@ function AuthenticatedUserMenu({ identity }: { identity: PlayerIdentity }) {
 				</AvatarFallback>
 			</Avatar>
 			<span className="text-sm font-medium">{identity.displayName}</span>
-		</div>
+		</Link>
 	)
 }
 
@@ -44,12 +48,7 @@ function GuestAuthPrompt({ identity }: { identity: PlayerIdentity }) {
 		<div className="flex items-center gap-3">
 			<span className="text-sm text-muted-foreground">{identity.displayName}</span>
 			<Link to="/login">
-				<Button type="button" variant="outline">
-					Log in
-				</Button>
-			</Link>
-			<Link to="/signup">
-				<Button type="button">Sign up</Button>
+				<Button type="button">Log in</Button>
 			</Link>
 		</div>
 	)

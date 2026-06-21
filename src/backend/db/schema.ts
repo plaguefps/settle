@@ -50,7 +50,6 @@ export const account = sqliteTable(
 		accessTokenExpiresAt: integer("access_token_expires_at", { mode: "timestamp_ms" }),
 		refreshTokenExpiresAt: integer("refresh_token_expires_at", { mode: "timestamp_ms" }),
 		scope: text("scope"),
-		password: text("password"),
 		createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 		updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 	},

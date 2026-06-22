@@ -6,6 +6,7 @@ import { useAgent } from "agents/react"
 import { Option } from "effect"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { failRpcSystem, presentPlayActionError } from "@/frontend/hooks/present-play-action-error"
+import { useOnChange } from "@/frontend/hooks/use-on-change"
 import { usePlayerIdentity } from "@/frontend/hooks/use-player-identity"
 import { parseMessage, type GameAction } from "@/shared/game/protocol"
 import { decodePlayerPrivateState } from "@/shared/game/protocol/decode-private-state"
@@ -32,11 +33,11 @@ export function useRoomSocket(
 	const [privateState, setPrivateState] = useState<PlayerPrivateState | null>(
 		() => bootstrapSnapshot?.privateState ?? null,
 	)
-	const [connected, setConnected] = useState(false)
+	const [socketConnected, setSocketConnected] = useState(false)
 	const [actionHint, setActionHint] = useState<string | null>(null)
 	const [lastError, setLastError] = useState<string | null>(null)
 	const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-	const reconnectTokenRef = useRef(createReconnectToken())
+	const [reconnectToken] = useState(() => createReconnectToken())
 
 	const isActive = ready && !!roomId
 
@@ -59,11 +60,17 @@ export function useRoomSocket(
 		[clearActionHintTimer],
 	)
 
-	useEffect(() => {
-		setPublicState(bootstrapSnapshot?.publicState ?? null)
-		setPrivateState(bootstrapSnapshot?.privateState ?? null)
+	const resetFromBootstrap = useCallback((snapshot: RoomBootstrapSnapshot | undefined) => {
+		setPublicState(snapshot?.publicState ?? null)
+		setPrivateState(snapshot?.privateState ?? null)
 		setActionHint(null)
 		setLastError(null)
+	}, [])
+
+	useOnChange(roomId, () => resetFromBootstrap(bootstrapSnapshot))
+	useOnChange(bootstrapSnapshot, () => resetFromBootstrap(bootstrapSnapshot))
+
+	useEffect(() => {
 		clearActionHintTimer()
 	}, [roomId, bootstrapSnapshot, clearActionHintTimer])
 
@@ -72,10 +79,10 @@ export function useRoomSocket(
 	const agent = useAgent<GameRoom, GamePublicState | null>({
 		agent: "GameRoom",
 		name: roomId || "pending",
-		query: { token: reconnectTokenRef.current },
+		query: { token: reconnectToken },
 		startClosed: !isActive,
-		onOpen: () => setConnected(true),
-		onClose: () => setConnected(false),
+		onOpen: () => setSocketConnected(true),
+		onClose: () => setSocketConnected(false),
 		onStateUpdate: state => {
 			if (state) setPublicState(state)
 		},
@@ -93,7 +100,6 @@ export function useRoomSocket(
 			agent.reconnect()
 		} else {
 			agent.close()
-			setConnected(false)
 		}
 		return () => {
 			agent.close()
@@ -129,7 +135,7 @@ export function useRoomSocket(
 	return {
 		publicState,
 		privateState,
-		connected: isActive && connected,
+		connected: isActive && socketConnected,
 		actionHint,
 		lastError,
 		sendAction,

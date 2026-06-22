@@ -64,9 +64,13 @@ export function BoardPixiScene({
 	const { app } = useApplication()
 	const layersRef = useRef<LayerContainers | null>(null)
 	const staticStateRef = useRef<PixiStaticLayerState | null>(null)
-	const pulseStartRef = useRef(performance.now())
+	const pulseStartRef = useRef(0)
 	const wasAnimatingRef = useRef(false)
 	const drawOffset = getBoardDrawOffset()
+
+	useEffect(() => {
+		pulseStartRef.current = performance.now()
+	}, [])
 
 	const { selectableHexes, selectableEdges, selectableIntersections } = selectable
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useSyncExternalStore } from "react"
 import { authClient } from "@/shared/lib/auth-client"
 import { getOrCreateGuestIdentity } from "@/shared/lib/guest-identity"
 import {
@@ -75,18 +75,25 @@ const loadingState: UsePlayerIdentityResult = {
 	isGuest: false,
 }
 
+let cachedGuestIdentity: PlayerIdentity | null = null
+
+function subscribeGuestIdentity(_onStoreChange: () => void): () => void {
+	return () => {}
+}
+
+function getGuestIdentitySnapshot(): PlayerIdentity | null {
+	cachedGuestIdentity ??= getOrCreateGuestIdentity()
+	return cachedGuestIdentity
+}
+
 /** Returns the signed-in user or a stable guest identity for anonymous play. */
 export function usePlayerIdentity(): UsePlayerIdentityResult {
 	const { data: session, isPending } = authClient.useSession()
-	const [guestIdentity, setGuestIdentity] = useState<PlayerIdentity | null>(null)
-
-	useEffect(() => {
-		if (isPending || session) {
-			setGuestIdentity(null)
-			return
-		}
-		setGuestIdentity(getOrCreateGuestIdentity())
-	}, [isPending, session])
+	const guestIdentity = useSyncExternalStore(
+		subscribeGuestIdentity,
+		() => (isPending || session ? null : getGuestIdentitySnapshot()),
+		() => null,
+	)
 
 	if (isPending) {
 		return loadingState

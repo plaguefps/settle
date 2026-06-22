@@ -7,6 +7,7 @@
 		"react/exhaustive-deps": "warn",
 		"react/no-children-prop": "error",
 		"react/rules-of-hooks": "error",
+		"react/react-compiler": "error",
 		"no-unused-vars": [
 			"warn",
 			{

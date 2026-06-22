@@ -3,6 +3,7 @@ import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol
 import type { DevCardType, Resource } from "@/shared/game/types"
 import type { DevCardId, UserId } from "@/shared/types/ids"
 import { useCallback, useState, type Dispatch, type SetStateAction } from "react"
+import { useOnChange, useWhenBecomesTrue } from "@/frontend/hooks/use-on-change"
 import {
 	canPlayKnightDevCardFromPublic,
 	canPostRollActionFromPublic,
@@ -40,11 +41,23 @@ export function canPlayDevCard(
 	return canPostRollActionFromPublic(publicState, userId)
 }
 
+type DevCardFlowScope = {
+	/** Resets local flow when the active player changes. */
+	turnKey?: string | undefined
+	/** True when road-building UI should abort (server finished/cancelled the card). */
+	roadBuildingStale?: boolean
+}
+
 /** React hook for dev card flow. */
-export function useDevCardFlow() {
+export function useDevCardFlow(scope: DevCardFlowScope = {}) {
 	const [flow, setFlow] = useState<DevCardFlow>({ step: "idle" })
 
 	const resetFlow = useCallback(() => setFlow({ step: "idle" }), [])
+
+	useOnChange(scope.turnKey, resetFlow)
+	useWhenBecomesTrue(scope.roadBuildingStale ?? false, () => {
+		setFlow(current => (current.step === "road_building" ? { step: "idle" } : current))
+	})
 
 	const startConfirm = useCallback((cardId: DevCardId, cardType: DevCardType) => {
 		setFlow({ step: "confirm", cardId, cardType })

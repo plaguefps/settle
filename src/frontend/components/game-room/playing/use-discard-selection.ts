@@ -1,5 +1,6 @@
 import type { Resource, ResourceHand } from "@/shared/game/types"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useState } from "react"
+import { useWhenBecomesTrue } from "@/frontend/hooks/use-on-change"
 import { resourceCount } from "@/shared/game/core/state-types"
 import { emptyHand } from "@/shared/game/types"
 
@@ -12,9 +13,7 @@ export function useDiscardSelection(
 	const [discardSelection, setDiscardSelection] = useState<ResourceHand>(() => emptyHand())
 	const discardSelectedTotal = resourceCount(discardSelection)
 
-	useEffect(() => {
-		if (pendingDiscard) setDiscardSelection(emptyHand())
-	}, [pendingDiscard])
+	useWhenBecomesTrue(pendingDiscard, () => setDiscardSelection(emptyHand()))
 
 	const moveToDiscard = useCallback(
 		(resource: Resource) => {

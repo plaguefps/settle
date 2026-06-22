@@ -19,7 +19,9 @@ export function useTimerEndingSounds(): void {
 	const firedRef = useRef(new Set<string>())
 	const wasInWarningZoneRef = useRef(false)
 
-	publicStateRef.current = publicState
+	useEffect(() => {
+		publicStateRef.current = publicState
+	}, [publicState])
 
 	useEffect(() => {
 		const check = () => {

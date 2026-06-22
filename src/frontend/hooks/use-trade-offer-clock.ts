@@ -7,9 +7,12 @@ export function useTradeOfferNow(active: boolean): number {
 
 	useEffect(() => {
 		if (!active) return
-		setNow(Date.now())
-		const id = setInterval(() => setNow(Date.now()), 250)
-		return () => clearInterval(id)
+		const timeoutId = setTimeout(() => setNow(Date.now()), 0)
+		const intervalId = setInterval(() => setNow(Date.now()), 250)
+		return () => {
+			clearTimeout(timeoutId)
+			clearInterval(intervalId)
+		}
 	}, [active])
 
 	return now

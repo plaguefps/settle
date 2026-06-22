@@ -3,7 +3,7 @@ import type { ReadonlyBoardSnapshot } from "@/shared/game/protocol/state/board"
 import type { GameLogEntry } from "@/shared/game/protocol/state/log"
 import type { Resource, ResourceHand } from "@/shared/game/types"
 import type { UserId } from "@/shared/types/ids"
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { BOARD_CONTENT_BOUNDS } from "@/frontend/components/board/board-bounds"
 import { useAnchorRegistry } from "@/frontend/game-animation/anchor-registry"
 import { dispatchAnimationLogEntries } from "@/frontend/game-animation/animation-log-dispatcher"
@@ -18,10 +18,13 @@ import {
 	commitIncoming,
 	createDisplayHand,
 	deferIncoming,
-	reconcileDisplayHand,
+	isDisplayHandOutOfSync,
+	settlePendingWithServer,
+	syncDisplayHand,
 	type DisplayHandState,
 } from "@/frontend/game-animation/display-state"
 import { FlyRunner, type FlySpec } from "@/frontend/game-animation/fly-runner"
+import { useOnChange } from "@/frontend/hooks/use-on-change"
 import { computeActionLogDelta } from "@/frontend/lib/action-log-delta"
 
 type UseAnimationDirectorInput = {
@@ -43,16 +46,49 @@ export function useAnimationDirector({
 	const flyRunnerRef = useRef(new FlyRunner())
 	const lastIndexRef = useRef(0)
 	const privateHandRef = useRef(privateHand)
-	privateHandRef.current = privateHand
-
-	const [hexHighlights, setHexHighlights] = useState<HexHighlight[]>([])
-	const [flyingResources, setFlyingResources] = useState<FlyingResource[]>([])
-	const [displayHand, setDisplayHand] = useState<DisplayHandState | null>(null)
-	const [queueIdleTick, setQueueIdleTick] = useState(0)
-
 	const boardViewportRef = useRef<HTMLElement | null>(null)
 	const boardViewRef = useRef<BoardViewState>({ panX: 0, panY: 0, zoom: 1 })
 	const viewportSizeRef = useRef({ width: 0, height: 0 })
+
+	const [hexHighlights, setHexHighlights] = useState<HexHighlight[]>([])
+	const [flyingResources, setFlyingResources] = useState<FlyingResource[]>([])
+	const [deferralState, setDeferralState] = useState<DisplayHandState | null>(null)
+	const [queueIdle, setQueueIdle] = useState(true)
+
+	useEffect(() => {
+		privateHandRef.current = privateHand
+	}, [privateHand])
+
+	useOnChange(privateHand, (_prev, next) => {
+		if (!next) setDeferralState(null)
+	})
+
+	const enqueueAnimation = useCallback((task: () => Promise<void>) => {
+		setQueueIdle(false)
+		queueRef.current.enqueue(task)
+	}, [])
+
+	useEffect(() => queueRef.current.onIdle(() => setQueueIdle(true)), [])
+
+	const animationsIdle = flyingResources.length === 0 && queueIdle
+
+	useOnChange(animationsIdle, (wasIdle, isIdle) => {
+		if (wasIdle || !isIdle || !privateHand) return
+		const base = deferralState ?? createDisplayHand(privateHand)
+		if (isDisplayHandOutOfSync(syncDisplayHand(base, privateHand), privateHand)) {
+			setDeferralState(null)
+		}
+	})
+
+	const displayHand = useMemo((): DisplayHandState | null => {
+		if (!privateHand) return null
+		const base = deferralState ?? createDisplayHand(privateHand)
+		const synced = syncDisplayHand(base, privateHand)
+		if (animationsIdle && isDisplayHandOutOfSync(synced, privateHand)) {
+			return settlePendingWithServer(privateHand)
+		}
+		return synced
+	}, [privateHand, deferralState, animationsIdle])
 
 	const setBoardViewport = useCallback((el: HTMLElement | null) => {
 		boardViewportRef.current = el
@@ -66,29 +102,13 @@ export function useAnimationDirector({
 		viewportSizeRef.current = size
 	}, [])
 
-	useEffect(() => queueRef.current.onIdle(() => setQueueIdleTick(tick => tick + 1)), [])
-
-	useLayoutEffect(() => {
-		if (!privateHand) {
-			setDisplayHand(null)
-			return
-		}
-		const settleWhenIdle =
-			flyingResources.length === 0 &&
-			!queueRef.current.isRunning &&
-			queueRef.current.pendingCount === 0
-		setDisplayHand(prev => reconcileDisplayHand(prev, privateHand, { settleWhenIdle }))
-	}, [privateHand, flyingResources, queueIdleTick])
-
 	const clearAnimations = useCallback(() => {
 		queueRef.current.clear()
 		flyRunnerRef.current.clear()
+		setQueueIdle(true)
 		setHexHighlights([])
 		setFlyingResources([])
-		const hand = privateHandRef.current
-		if (hand) {
-			setDisplayHand(prev => reconcileDisplayHand(prev, hand, { forceSettle: true }))
-		}
+		setDeferralState(null)
 	}, [])
 
 	const tryResolveAnchorBitmap = useCallback(
@@ -155,24 +175,27 @@ export function useAnimationDirector({
 		[flyCallbacks],
 	)
 
-	const highlightHexes = useCallback((hexIds: number[]) => {
-		const now = performance.now()
-		const highlights: HexHighlight[] = hexIds.map(hexId => ({
-			hexId,
-			startedAt: now,
-			durationMs: ROLL_HIGHLIGHT_MS,
-		}))
-		setHexHighlights(highlights)
-		queueRef.current.enqueue(
-			() =>
-				new Promise(resolve => {
-					setTimeout(() => {
-						setHexHighlights([])
-						resolve()
-					}, ROLL_HIGHLIGHT_MS)
-				}),
-		)
-	}, [])
+	const highlightHexes = useCallback(
+		(hexIds: number[]) => {
+			const now = performance.now()
+			const highlights: HexHighlight[] = hexIds.map(hexId => ({
+				hexId,
+				startedAt: now,
+				durationMs: ROLL_HIGHLIGHT_MS,
+			}))
+			setHexHighlights(highlights)
+			enqueueAnimation(
+				() =>
+					new Promise(resolve => {
+						setTimeout(() => {
+							setHexHighlights([])
+							resolve()
+						}, ROLL_HIGHLIGHT_MS)
+					}),
+			)
+		},
+		[enqueueAnimation],
+	)
 
 	useLayoutEffect(() => {
 		const { delta, nextIndex, logShrunk } = computeActionLogDelta(actionLog, lastIndexRef.current)
@@ -188,13 +211,13 @@ export function useAnimationDirector({
 				anchorRegistry,
 				resolveAnchorBitmap,
 				resolveProductionFlyTarget,
-				enqueue: task => queueRef.current.enqueue(task),
+				enqueue: enqueueAnimation,
 				spawnFlyBatch,
 				highlightHexes,
 				deferViewerProduction: amounts => {
 					const hand = privateHandRef.current
 					if (!hand) return
-					setDisplayHand(prev => {
+					setDeferralState(prev => {
 						const base = prev ?? createDisplayHand(hand)
 						return deferIncoming(base, hand, amounts)
 					})
@@ -202,7 +225,7 @@ export function useAnimationDirector({
 				commitViewerResource: resource => {
 					const hand = privateHandRef.current
 					if (!hand) return
-					setDisplayHand(prev => (prev ? commitIncoming(prev, hand, resource, 1) : prev))
+					setDeferralState(prev => (prev ? commitIncoming(prev, hand, resource, 1) : prev))
 				},
 			})
 		} else if (delta.skipCatchUp) {
@@ -215,6 +238,7 @@ export function useAnimationDirector({
 		anchorRegistry,
 		resolveAnchorBitmap,
 		resolveProductionFlyTarget,
+		enqueueAnimation,
 		spawnFlyBatch,
 		highlightHexes,
 		clearAnimations,

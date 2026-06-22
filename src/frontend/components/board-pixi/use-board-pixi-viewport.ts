@@ -25,7 +25,10 @@ export function useBoardPixiViewport() {
 	const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 })
 	const [view, setView] = useState<BoardViewState>({ panX: 0, panY: 0, zoom: 1 })
 	const viewRef = useRef(view)
-	viewRef.current = view
+
+	useEffect(() => {
+		viewRef.current = view
+	}, [view])
 
 	const userAdjustedViewRef = useRef(false)
 	const dragRef = useRef<DragState | null>(null)

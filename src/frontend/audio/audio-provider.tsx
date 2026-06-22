@@ -1,11 +1,8 @@
+import type { AudioPreferences } from "@/frontend/audio/audio-preferences"
 import { useHotkey } from "@tanstack/react-hotkeys"
-import { useCallback, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react"
+import { useEffect, useMemo, type ReactNode } from "react"
 import { AudioContext, type AudioContextValue } from "@/frontend/audio/audio-context"
 import { audioManager } from "@/frontend/audio/audio-manager"
-import {
-	DEFAULT_AUDIO_PREFERENCES,
-	type AudioPreferences,
-} from "@/frontend/audio/audio-preferences"
 import {
 	playNextDiceRoll,
 	playSound,
@@ -14,6 +11,7 @@ import {
 	resetSfxSession,
 	stopTimerEnding,
 } from "@/frontend/audio/sfx-manager"
+import { useAudioPreferences } from "@/frontend/audio/use-audio-preferences"
 import { useRoomAudioDrivers } from "@/frontend/hooks/use-room-audio-drivers"
 
 function RoomAudioDrivers(): null {
@@ -22,11 +20,8 @@ function RoomAudioDrivers(): null {
 }
 
 export function AudioProvider({ children }: { children: ReactNode }) {
-	const preferences = useSyncExternalStore(
-		listener => audioManager.subscribe(listener),
-		() => audioManager.getPreferences(),
-		() => DEFAULT_AUDIO_PREFERENCES,
-	)
+	const { preferences, setMasterMuted, setMasterVolume, setSfxVolume, setMusicVolume } =
+		useAudioPreferences()
 
 	useEffect(() => {
 		preloadAllSfx()
@@ -46,24 +41,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
 		}
 	}, [])
 
-	const setMasterMuted = useCallback((muted: boolean) => {
-		audioManager.unlock()
-		audioManager.setMasterMuted(muted)
-	}, [])
-
 	useHotkey("M", () => setMasterMuted(!preferences.masterMuted))
-
-	const setMasterVolume = useCallback((volume: number) => {
-		audioManager.setMasterVolume(volume)
-	}, [])
-
-	const setSfxVolume = useCallback((volume: number) => {
-		audioManager.setSfxVolume(volume)
-	}, [])
-
-	const setMusicVolume = useCallback((volume: number) => {
-		audioManager.setMusicVolume(volume)
-	}, [])
 
 	const preferencesSnapshot = useMemo(
 		() => ({ ...preferences }) satisfies Readonly<AudioPreferences>,

@@ -31,10 +31,35 @@ export type AudioPreferencesPatch = {
 
 export const DEFAULT_AUDIO_PREFERENCES: AudioPreferences = AudioPreferencesSchema.make({
 	masterVolume: 1,
-	sfxVolume: 1,
+	sfxVolume: 0.8,
 	musicVolume: 0.5,
 	masterMuted: false,
 })
+
+export function isAudioPreferenceAtDefault<K extends keyof AudioPreferences>(
+	preferences: AudioPreferences,
+	key: K,
+): boolean {
+	return preferences[key] === DEFAULT_AUDIO_PREFERENCES[key]
+}
+
+/** True when volumes exposed in the room menu dialog match defaults. */
+export function areDialogAudioPreferencesAtDefault(preferences: AudioPreferences): boolean {
+	return (
+		isAudioPreferenceAtDefault(preferences, "masterVolume") &&
+		isAudioPreferenceAtDefault(preferences, "sfxVolume")
+	)
+}
+
+export function volumeToPercent(volume: number): number {
+	return Math.round(volume * 100)
+}
+
+export function volumeFromSlider(value: number | readonly number[] | undefined): number {
+	const raw = Array.isArray(value) ? value[0] : value
+	if (raw === undefined) return 0
+	return raw / 100
+}
 
 function clampVolume(volume: number): number {
 	return Math.min(1, Math.max(0, volume))

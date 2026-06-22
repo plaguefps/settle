@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test"
 import { Option } from "effect"
 import * as S from "effect/Schema"
 import {
+	areDialogAudioPreferencesAtDefault,
 	AudioPreferencesSchema,
 	DEFAULT_AUDIO_PREFERENCES,
 	decodeAudioPreferencesFromJsonString,
 	normalizeAudioPreferences,
 	saveAudioPreferences,
+	volumeFromSlider,
 } from "@/frontend/audio/audio-preferences"
 
 describe("AudioPreferencesSchema", () => {
@@ -29,11 +31,11 @@ describe("AudioPreferencesSchema", () => {
 	})
 
 	test("fills missing fields from defaults", () => {
-		const decoded = decodeAudioPreferencesFromJsonString(JSON.stringify({ sfxVolume: 0.8 }))
+		const decoded = decodeAudioPreferencesFromJsonString(JSON.stringify({ sfxVolume: 0.6 }))
 
 		expect(Option.getOrNull(decoded)).toEqual({
 			masterVolume: DEFAULT_AUDIO_PREFERENCES.masterVolume,
-			sfxVolume: 0.8,
+			sfxVolume: 0.6,
 			musicVolume: DEFAULT_AUDIO_PREFERENCES.musicVolume,
 			masterMuted: DEFAULT_AUDIO_PREFERENCES.masterMuted,
 		})
@@ -84,6 +86,31 @@ describe("AudioPreferencesSchema", () => {
 			musicVolume: 0.4,
 			masterMuted: false,
 		})
+	})
+
+	test("areDialogAudioPreferencesAtDefault only checks dialog-visible volumes", () => {
+		expect(
+			areDialogAudioPreferencesAtDefault({
+				masterVolume: 1,
+				sfxVolume: 0.8,
+				musicVolume: 0.2,
+				masterMuted: true,
+			}),
+		).toBe(true)
+		expect(
+			areDialogAudioPreferencesAtDefault({
+				masterVolume: 0.5,
+				sfxVolume: 0.8,
+				musicVolume: 0.5,
+				masterMuted: false,
+			}),
+		).toBe(false)
+	})
+
+	test("volumeFromSlider converts slider values to 0-1 volumes", () => {
+		expect(volumeFromSlider(50)).toBe(0.5)
+		expect(volumeFromSlider([75])).toBe(0.75)
+		expect(volumeFromSlider(undefined)).toBe(0)
 	})
 
 	test("saveAudioPreferences persists normalized preferences", () => {

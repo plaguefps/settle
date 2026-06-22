@@ -62,6 +62,27 @@ export class AudioManager {
 		this.commitPreferences({ masterMuted: muted }, { refreshMaster: true })
 	}
 
+	resetMasterVolume(): void {
+		this.commitPreferences(
+			{ masterVolume: DEFAULT_AUDIO_PREFERENCES.masterVolume },
+			{ refreshMaster: true },
+		)
+	}
+
+	resetSfxVolume(): void {
+		this.commitPreferences({ sfxVolume: DEFAULT_AUDIO_PREFERENCES.sfxVolume })
+	}
+
+	resetDialogAudioPreferences(): void {
+		this.commitPreferences(
+			{
+				masterVolume: DEFAULT_AUDIO_PREFERENCES.masterVolume,
+				sfxVolume: DEFAULT_AUDIO_PREFERENCES.sfxVolume,
+			},
+			{ refreshMaster: true },
+		)
+	}
+
 	getEffectiveMasterVolume(): number {
 		if (this.preferences.masterMuted) return 0
 		return this.preferences.masterVolume

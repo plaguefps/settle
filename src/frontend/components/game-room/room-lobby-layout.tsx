@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
+import { RoomMenuButton } from "@/frontend/components/game-room/room-menu-button"
 import { Badge } from "@/frontend/components/ui/badge"
 import { cn } from "@/shared/lib/utils"
 
@@ -30,7 +31,10 @@ export function RoomLobbyLayout({ roomName, connected, children }: RoomLobbyLayo
 						{connected ? "Connected" : "Reconnecting…"}
 					</Badge>
 				</div>
-				<span className="shrink-0 text-sm text-primary-foreground/70">Waiting room</span>
+				<div className="flex shrink-0 items-center gap-2">
+					<span className="text-sm text-primary-foreground/70">Waiting room</span>
+					<RoomMenuButton className="text-primary-foreground/90 hover:bg-white/10 hover:text-white" />
+				</div>
 			</header>
 
 			<main className="flex min-h-0 flex-1 items-start justify-center overflow-y-auto p-6">

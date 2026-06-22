@@ -93,4 +93,30 @@ describe("AudioManager", () => {
 			restore()
 		}
 	})
+
+	test("resetDialogAudioPreferences restores only dialog-visible volumes", () => {
+		const { storage, restore } = mockLocalStorage()
+		try {
+			const manager = new AudioManager()
+			manager.setMasterVolume(0.4)
+			manager.setSfxVolume(0.2)
+			manager.setMusicVolume(0.1)
+			manager.setMasterMuted(true)
+
+			manager.resetDialogAudioPreferences()
+
+			expect(manager.getPreferences()).toEqual({
+				masterVolume: 1,
+				sfxVolume: 0.8,
+				musicVolume: 0.1,
+				masterMuted: true,
+			})
+
+			const decoded = decodeAudioPreferencesFromJsonString(storage.get("settle:audio-preferences")!)
+			expect(Option.getOrNull(decoded)?.sfxVolume).toBe(0.8)
+			expect(Option.getOrNull(decoded)?.musicVolume).toBe(0.1)
+		} finally {
+			restore()
+		}
+	})
 })

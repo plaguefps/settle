@@ -1,4 +1,5 @@
-import { BookOpen, Expand, Info, Settings } from "lucide-react"
+import { BookOpen, Expand, Info } from "lucide-react"
+import { RoomMenuButton } from "@/frontend/components/game-room/room-menu-button"
 import { Button } from "@/frontend/components/ui/button"
 import {
 	Dialog,
@@ -50,21 +51,17 @@ export function UtilityRail() {
 
 	return (
 		<aside className="flex w-12 shrink-0 flex-col items-center gap-2 self-stretch border-r border-white/10 bg-game-rail py-4">
-			<Dialog>
-				<DialogTrigger
+			<Tooltip>
+				<TooltipTrigger
 					render={
-						<RailButton label="Settings">
-							<Settings className="size-5" />
-						</RailButton>
+						<RoomMenuButton
+							size="icon"
+							className="size-10 text-primary-foreground/90 hover:bg-white/10 hover:text-white [&_svg]:size-5"
+						/>
 					}
 				/>
-				<DialogContent>
-					<DialogHeader>
-						<DialogTitle>Settings</DialogTitle>
-					</DialogHeader>
-					<p className="text-sm text-muted-foreground">Game settings coming soon.</p>
-				</DialogContent>
-			</Dialog>
+				<TooltipContent side="right">Settings (Shift+?)</TooltipContent>
+			</Tooltip>
 
 			<Dialog>
 				<DialogTrigger

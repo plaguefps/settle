@@ -5,18 +5,22 @@ import { RoomActionFeedbackProvider } from "@/frontend/components/game-room/room
 import { RoomGameView } from "@/frontend/components/game-room/room-game-view"
 import { RoomLobbyLayout } from "@/frontend/components/game-room/room-lobby-layout"
 import { RoomLobbyView } from "@/frontend/components/game-room/room-lobby-view"
+import { RoomMenuProvider, useRoomMenu } from "@/frontend/components/game-room/room-menu-context"
 import { usePlayerIdentity } from "@/frontend/hooks/use-player-identity"
 import { useRoomBootstrap } from "@/frontend/hooks/use-room-bootstrap"
 import { useRoomSocket } from "@/frontend/hooks/use-room-socket"
+import { useRoomVolumeHotkeys } from "@/frontend/hooks/use-room-volume-hotkeys"
 
 /** Route. */
 export const Route = createFileRoute("/room/$roomId")({
 	component: RoomPage,
 })
 
-function RoomPage() {
+function RoomPageContent() {
 	const { roomId } = Route.useParams()
 	const { identity, isReady } = usePlayerIdentity()
+	const { open: menuOpen } = useRoomMenu()
+	useRoomVolumeHotkeys({ enabled: !menuOpen })
 	const bootstrapReady = isReady && !!identity?.userId
 	const bootstrapQuery = useRoomBootstrap(roomId, bootstrapReady)
 	const canConnect = bootstrapQuery.isSuccess
@@ -63,5 +67,13 @@ function RoomPage() {
 				/>
 			)}
 		</RoomActionFeedbackProvider>
+	)
+}
+
+function RoomPage() {
+	return (
+		<RoomMenuProvider>
+			<RoomPageContent />
+		</RoomMenuProvider>
 	)
 }

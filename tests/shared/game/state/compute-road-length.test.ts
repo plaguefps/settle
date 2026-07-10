@@ -38,6 +38,12 @@ function extendEdge(edgeId: number, count: number, visited: Set<number>): Road[]
 }
 
 describe("computeRoadLength", () => {
+	it("counts a closed loop as its full edge count", () => {
+		const loop = [0, 1, 2, 3, 4, 5].map(edgeId => ({ edgeId, playerId: uid("p1") }))
+		const state = withRoads(loop)
+		expect(computeRoadLength(state, uid("p1"))).toBe(6)
+	})
+
 	it("counts a straight line of roads", () => {
 		const visited = new Set<number>()
 		const line = extendEdge(18, 8, visited)

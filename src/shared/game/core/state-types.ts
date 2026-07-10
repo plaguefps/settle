@@ -195,36 +195,29 @@ export function computeRoadLength(state: GameState, userId: UserId): number {
 	const playerRoads = state.roads.filter(r => r.playerId === userId).map(r => r.edgeId)
 	if (playerRoads.length === 0) return 0
 
-	let maxLen = 0
+	const nodes = new Set<number>()
+	for (const edgeId of playerRoads) {
+		const [a, b] = getEdgeEnds(state, edgeId)
+		nodes.add(a)
+		nodes.add(b)
+	}
 
-	const extendFrom = (
-		node: number,
-		fromEdge: number,
-		visitedNodes: Set<number>,
-		visitedEdges: Set<number>,
-	): number => {
+	const extendFrom = (node: number, visitedEdges: Set<number>): number => {
 		let best = 0
 		for (const e of getNodeEdges(state, node, userId)) {
-			if (e === fromEdge || visitedEdges.has(e)) continue
+			if (visitedEdges.has(e)) continue
 			const [a, b] = getEdgeEnds(state, e)
 			const nextNode = a === node ? b : a
-			if (visitedNodes.has(nextNode)) continue
 			visitedEdges.add(e)
-			visitedNodes.add(nextNode)
-			best = Math.max(best, 1 + extendFrom(nextNode, e, visitedNodes, visitedEdges))
-			visitedNodes.delete(nextNode)
+			best = Math.max(best, 1 + extendFrom(nextNode, visitedEdges))
 			visitedEdges.delete(e)
 		}
 		return best
 	}
 
-	for (const edgeId of playerRoads) {
-		const [a, b] = getEdgeEnds(state, edgeId)
-		const visitedEdges = new Set([edgeId])
-		const visitedNodes = new Set([a, b])
-		const lenFromA = extendFrom(a, edgeId, visitedNodes, visitedEdges)
-		const lenFromB = extendFrom(b, edgeId, visitedNodes, visitedEdges)
-		maxLen = Math.max(maxLen, lenFromA + 1 + lenFromB)
+	let maxLen = 0
+	for (const node of nodes) {
+		maxLen = Math.max(maxLen, extendFrom(node, new Set()))
 	}
 	return maxLen
 }

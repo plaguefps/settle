@@ -13,32 +13,35 @@ type RoomLobbyLayoutProps = {
 /** Full-screen layout for the pre-game room lobby (no board or game rails). */
 export function RoomLobbyLayout({ roomName, connected, children }: RoomLobbyLayoutProps) {
 	return (
-		<div className="flex h-screen flex-col overflow-hidden bg-game-ocean text-primary-foreground">
-			<header className="flex shrink-0 items-center justify-between border-b border-white/10 bg-game-rail px-4 py-2">
+		<div className="page-atmosphere flex h-screen flex-col overflow-hidden">
+			<header className="flex shrink-0 items-center justify-between gap-3 border-b border-border/70 bg-background/75 px-4 py-3 backdrop-blur-xl sm:px-6">
 				<div className="flex min-w-0 items-center gap-3">
-					<Link to="/" className="shrink-0 text-sm text-primary-foreground/80 hover:text-white">
+					<Link
+						to="/"
+						className="shrink-0 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+					>
 						← Lobby
 					</Link>
-					<h1 className="truncate text-lg font-bold">{roomName}</h1>
+					<div className="hidden h-4 w-px bg-border sm:block" />
+					<h1 className="truncate text-lg font-bold tracking-tight">{roomName}</h1>
 					<Badge
+						variant="outline"
 						className={cn(
-							"shrink-0 border-transparent",
-							connected
-								? "bg-green-600/80 hover:bg-green-600/80"
-								: "bg-red-600/80 hover:bg-red-600/80",
+							"shrink-0 border-transparent font-medium",
+							connected ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive",
 						)}
 					>
 						{connected ? "Connected" : "Reconnecting…"}
 					</Badge>
 				</div>
-				<div className="flex shrink-0 items-center gap-2">
-					<span className="text-sm text-primary-foreground/70">Waiting room</span>
-					<RoomMenuButton className="text-primary-foreground/90 hover:bg-white/10 hover:text-white" />
+				<div className="flex shrink-0 items-center gap-1.5">
+					<span className="mr-1 hidden text-sm text-muted-foreground sm:inline">Waiting room</span>
+					<RoomMenuButton />
 				</div>
 			</header>
 
-			<main className="flex min-h-0 flex-1 items-start justify-center overflow-y-auto p-6">
-				<div className="w-full max-w-3xl">{children}</div>
+			<main className="flex min-h-0 flex-1 animate-page-enter overflow-y-auto p-4 sm:p-6 lg:p-8">
+				<div className="mx-auto w-full max-w-6xl">{children}</div>
 			</main>
 		</div>
 	)

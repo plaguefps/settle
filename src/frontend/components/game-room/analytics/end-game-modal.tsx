@@ -35,7 +35,7 @@ export function EndGameModal({ publicState, userId, analytics, sendAction }: End
 			headerClassName="text-center"
 			titleClassName={cn(
 				"text-xl font-bold",
-				winnerId == null ? "text-foreground" : "text-green-600 dark:text-green-400",
+				winnerId == null ? "text-foreground" : "text-success",
 			)}
 			title={
 				winnerId == null ? (
@@ -69,8 +69,8 @@ export function EndGameModal({ publicState, userId, analytics, sendAction }: End
 						<Button
 							type="button"
 							className={cn(
-								"bg-green-600 text-white hover:bg-green-600/90",
-								me?.ready && "ring-2 ring-green-400/80",
+								"bg-success text-success-foreground hover:bg-success/90",
+								me?.ready && "ring-2 ring-success/60",
 							)}
 							onClick={() => sendAction({ type: "toggle_ready" })}
 						>

@@ -13,11 +13,11 @@ type RoomLobbyViewProps = {
 	sendAction: (action: GameAction) => void
 }
 
-/** Pre-game room UI: players, settings, ready up, and start controls. */
+/** Pre-game room UI: players on the left, settings and start controls on the right. */
 export function RoomLobbyView({ publicState, connected, userId, sendAction }: RoomLobbyViewProps) {
 	if (!publicState) {
 		return (
-			<p className="text-center text-sm text-primary-foreground/70">
+			<p className="text-center text-sm text-muted-foreground">
 				{connected ? "Syncing room state…" : "Connecting to room…"}
 			</p>
 		)
@@ -30,42 +30,44 @@ export function RoomLobbyView({ publicState, connected, userId, sendAction }: Ro
 
 	return (
 		<div className="space-y-6">
-			<div className="text-center">
-				<h2 className="text-xl font-semibold">Get ready to play</h2>
-				<p className="mt-1 text-sm text-primary-foreground/70">
-					Ready up when you are set. The host can add bots and start the game.
+			<div className="max-w-xl">
+				<p className="text-sm font-medium tracking-wide text-primary uppercase">Room lobby</p>
+				<h2 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Get ready to play</h2>
+				<p className="mt-2 text-sm text-muted-foreground">
+					Ready up when you are set. The host can tune the match and start once everyone is ready.
 				</p>
 			</div>
 
-			<div className="grid gap-6 md:grid-cols-2">
-				<div className="space-y-4">
-					<PlayerList
-						players={publicState.players}
-						disconnectedUserIds={publicState.disconnectedUserIds}
-						userId={userId}
-						isHost={isHost}
-						phase="lobby"
-						onKick={id => sendAction({ type: "kick_player", playerId: id })}
-						onRemoveBot={id => sendAction({ type: "remove_bot", playerId: id })}
-					/>
+			<div className="grid items-start gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+				<PlayerList
+					players={publicState.players}
+					disconnectedUserIds={publicState.disconnectedUserIds}
+					userId={userId}
+					isHost={isHost}
+					phase="lobby"
+					onKick={id => sendAction({ type: "kick_player", playerId: id })}
+					onRemoveBot={id => sendAction({ type: "remove_bot", playerId: id })}
+				/>
+
+				<div className="space-y-6">
 					<RoomSettingsPanel
 						settings={publicState.settings}
 						isHost={isHost}
 						onUpdate={settings => sendAction({ type: "update_settings", settings })}
 					/>
+					<LobbyPanel
+						isHost={isHost}
+						isPublic={publicState.isPublic}
+						meReady={me?.ready ?? false}
+						canStart={canStart}
+						canAddBot={canAddBot}
+						connected={connected}
+						onToggleReady={() => sendAction({ type: "toggle_ready" })}
+						onSetVisibility={pub => sendAction({ type: "set_visibility", public: pub })}
+						onAddBot={() => sendAction({ type: "add_bot" })}
+						onStart={() => sendAction({ type: "start_game" })}
+					/>
 				</div>
-				<LobbyPanel
-					isHost={isHost}
-					isPublic={publicState.isPublic}
-					meReady={me?.ready ?? false}
-					canStart={canStart}
-					canAddBot={canAddBot}
-					connected={connected}
-					onToggleReady={() => sendAction({ type: "toggle_ready" })}
-					onSetVisibility={pub => sendAction({ type: "set_visibility", public: pub })}
-					onAddBot={() => sendAction({ type: "add_bot" })}
-					onStart={() => sendAction({ type: "start_game" })}
-				/>
 			</div>
 		</div>
 	)

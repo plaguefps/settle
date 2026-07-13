@@ -49,7 +49,7 @@ export function RoomSetupView({ userId, publicState, sendAction }: RoomSetupView
 				<>
 					<ActionHint
 						message={actionHint}
-						className="pointer-events-none mb-2 text-center text-xs text-amber-200/80"
+						className="pointer-events-none mb-2 text-center text-xs text-warning"
 					/>
 					{bottomDock}
 				</>

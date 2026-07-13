@@ -12,7 +12,7 @@ export function BoardArea({ children, footer }: BoardAreaProps) {
 			className="relative h-full w-full overflow-hidden"
 			style={{
 				background:
-					"radial-gradient(ellipse 85% 75% at 50% 45%, oklch(0.42 0.1 235) 0%, oklch(0.32 0.08 250) 52%, oklch(0.22 0.06 250) 100%)",
+					"radial-gradient(ellipse 85% 75% at 50% 45%, color-mix(in oklch, var(--game-ocean) 70%, oklch(0.5 0.1 235)) 0%, var(--game-ocean) 52%, color-mix(in oklch, var(--game-ocean) 75%, black) 100%)",
 			}}
 		>
 			<div className="h-full w-full overflow-hidden">{children}</div>

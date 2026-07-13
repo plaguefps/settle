@@ -15,13 +15,21 @@ type LobbyHeaderProps = {
 /** Top app bar for the lobby with branding and auth affordances. */
 export function LobbyHeader({ identityState }: LobbyHeaderProps) {
 	return (
-		<header className="flex min-h-14 items-center justify-between px-4 sm:px-6">
-			<h1 className="text-3xl leading-none font-bold text-primary">Settle</h1>
-			{isAuthenticatedIdentity(identityState) ? (
-				<AuthenticatedUserMenu identity={identityState.identity} />
-			) : isGuestIdentity(identityState) ? (
-				<GuestAuthPrompt identity={identityState.identity} />
-			) : null}
+		<header className="sticky top-0 z-40 border-b border-border/70 bg-background/75 backdrop-blur-xl">
+			<div className="mx-auto flex min-h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
+				<Link to="/" className="group flex items-baseline gap-2 no-underline">
+					<span className="text-3xl leading-none font-bold tracking-tight text-primary transition-colors group-hover:text-primary/90">
+						Settle
+					</span>
+				</Link>
+				<div className="flex items-center gap-2 sm:gap-3">
+					{isAuthenticatedIdentity(identityState) ? (
+						<AuthenticatedUserMenu identity={identityState.identity} />
+					) : isGuestIdentity(identityState) ? (
+						<GuestAuthPrompt identity={identityState.identity} />
+					) : null}
+				</div>
+			</div>
 		</header>
 	)
 }
@@ -30,25 +38,27 @@ function AuthenticatedUserMenu({ identity }: { identity: PlayerIdentity }) {
 	return (
 		<Link
 			to="/profile"
-			className="flex items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-muted"
+			className="flex items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 transition-colors hover:border-border hover:bg-muted/60"
 		>
 			<Avatar size="sm">
 				{identity.image ? <AvatarImage src={identity.image} alt={identity.displayName} /> : null}
-				<AvatarFallback className="text-xs font-semibold">
+				<AvatarFallback className="bg-primary/15 text-xs font-semibold text-primary">
 					{identity.displayName.charAt(0).toUpperCase()}
 				</AvatarFallback>
 			</Avatar>
-			<span className="text-sm font-medium">{identity.displayName}</span>
+			<span className="hidden text-sm font-medium sm:inline">{identity.displayName}</span>
 		</Link>
 	)
 }
 
 function GuestAuthPrompt({ identity }: { identity: PlayerIdentity }) {
 	return (
-		<div className="flex items-center gap-3">
-			<span className="text-sm text-muted-foreground">{identity.displayName}</span>
+		<div className="flex items-center gap-2 sm:gap-3">
+			<span className="hidden text-sm text-muted-foreground sm:inline">{identity.displayName}</span>
 			<Link to="/login">
-				<Button type="button">Log in</Button>
+				<Button type="button" size="sm">
+					Log in
+				</Button>
 			</Link>
 		</div>
 	)

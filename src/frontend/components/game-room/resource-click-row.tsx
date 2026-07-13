@@ -37,8 +37,8 @@ export function ResourceClickRow({
 					size="icon"
 					disabled={variant === "hand" && addDisabled}
 					className={cn(
-						"size-auto rounded-lg p-1 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50",
-						variant === "selected" && "hover:bg-emerald-500/20",
+						"size-auto rounded-lg p-1 hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50",
+						variant === "selected" && "hover:bg-success/20",
 						variant === "discard" && "hover:bg-destructive/20",
 					)}
 					onClick={() => onResourceClick(r)}

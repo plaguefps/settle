@@ -72,7 +72,7 @@ export function PersistentTurnActions({
 				label="End turn"
 				onClick={onEndTurn}
 				disabled={!endTurnEnabled}
-				className="border-l border-white/20"
+				className="border-l border-primary-foreground/25"
 			>
 				<SkipForward className="size-4" />
 			</CoupledActionButton>

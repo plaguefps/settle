@@ -1,7 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { LobbyHeader } from "@/frontend/components/lobby/lobby-header"
-import { Button } from "@/frontend/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
+import { PublicRoomsTable } from "@/frontend/components/lobby/public-rooms-table"
 import { usePendingRoomReconnectToast } from "@/frontend/hooks/use-pending-room-reconnect-toast"
 import { usePlayerIdentity } from "@/frontend/hooks/use-player-identity"
 import { usePublicRooms } from "@/frontend/hooks/use-public-rooms"
@@ -27,6 +26,8 @@ function LobbyPage() {
 
 	usePendingRoomReconnectToast()
 
+	const canInteract = isReady && !!identity
+
 	const handleCreate = () => {
 		if (!identity) return
 		createRoomMutation.mutate()
@@ -38,62 +39,27 @@ function LobbyPage() {
 	}
 
 	return (
-		<div className="min-h-screen bg-background">
+		<div className="page-atmosphere min-h-screen">
 			<LobbyHeader identityState={identityState} />
 
-			<div className="mx-auto max-w-4xl space-y-8 px-4 py-6 sm:px-8">
-				<Card>
-					<CardHeader>
-						<CardTitle>Create Room</CardTitle>
-					</CardHeader>
-					<CardContent className="space-y-4">
-						<Button
-							type="button"
-							onClick={handleCreate}
-							disabled={!isReady || !identity || createRoomMutation.isPending}
-						>
-							Create Room
-						</Button>
-					</CardContent>
-				</Card>
+			<main className="mx-auto max-w-5xl animate-page-enter px-4 py-8 sm:px-6 sm:py-10">
+				<div className="mb-8 max-w-2xl">
+					<p className="text-sm font-medium tracking-wide text-primary uppercase">Lobby</p>
+					<h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">Find a game</h1>
+					<p className="mt-2 text-muted-foreground">
+						Browse open rooms, create a match, or join with a room code.
+					</p>
+				</div>
 
-				<Card>
-					<CardHeader className="flex flex-row items-center justify-between">
-						<CardTitle>Public Rooms</CardTitle>
-						{!lobbyConnected && (
-							<span className="text-xs text-muted-foreground">Reconnecting…</span>
-						)}
-					</CardHeader>
-					<CardContent>
-						{rooms.length === 0 ? (
-							<p className="text-muted-foreground">No public rooms available</p>
-						) : (
-							<ul className="space-y-3">
-								{rooms.map(room => (
-									<li
-										key={room.roomId}
-										className="flex items-center justify-between rounded-lg border p-4"
-									>
-										<div>
-											<p className="font-medium">{room.name}</p>
-											<p className="text-sm text-muted-foreground">
-												Host: {room.hostName} · {room.playerCount}/{room.maxPlayers} players
-											</p>
-										</div>
-										<Button
-											type="button"
-											onClick={() => handleJoin(room.roomId)}
-											disabled={!isReady || !identity || room.playerCount >= room.maxPlayers}
-										>
-											Join
-										</Button>
-									</li>
-								))}
-							</ul>
-						)}
-					</CardContent>
-				</Card>
-			</div>
+				<PublicRoomsTable
+					rooms={rooms}
+					connected={lobbyConnected}
+					canInteract={canInteract}
+					creating={createRoomMutation.isPending}
+					onCreate={handleCreate}
+					onJoin={handleJoin}
+				/>
+			</main>
 		</div>
 	)
 }

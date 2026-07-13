@@ -34,8 +34,8 @@ export function BankResourcePicker({
 				const isDisabled = disabled?.(resource) ?? false
 				const className = cn(
 					useGhostButtons
-						? "relative h-auto w-auto p-1 hover:bg-white/10 disabled:opacity-40"
-						: "rounded-lg p-1 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40",
+						? "relative h-auto w-auto p-1 hover:bg-muted disabled:opacity-40"
+						: "rounded-lg p-1 transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40",
 					picked > 0 && "ring-2 ring-primary",
 					buttonClassName,
 				)
@@ -54,7 +54,7 @@ export function BankResourcePicker({
 						>
 							<ResourceIcon resource={resource} size={iconSize} />
 							{showBankCounts && (
-								<span className="absolute -right-0.5 -bottom-0.5 rounded bg-black/70 px-1 text-[10px] text-white">
+								<span className="absolute -right-0.5 -bottom-0.5 rounded bg-foreground/80 px-1 text-[10px] text-background">
 									{bankCount}
 								</span>
 							)}
@@ -75,7 +75,7 @@ export function BankResourcePicker({
 					>
 						<ResourceIcon resource={resource} size={iconSize} />
 						{showBankCounts && bankStock && (
-							<span className="absolute -right-0.5 -bottom-0.5 rounded bg-black/70 px-1 text-[10px] text-white">
+							<span className="absolute -right-0.5 -bottom-0.5 rounded bg-foreground/80 px-1 text-[10px] text-background">
 								{bankCount}
 							</span>
 						)}

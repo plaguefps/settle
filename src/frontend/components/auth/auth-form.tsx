@@ -11,6 +11,7 @@ import {
 	clearPendingAuthProvider,
 	setPendingAuthProvider,
 } from "@/shared/lib/auth-provider-storage"
+import { cn } from "@/shared/lib/utils"
 
 type ProviderConfig = {
 	id: AuthProvider
@@ -22,12 +23,13 @@ type ProviderConfig = {
 const providerUi: Record<AuthProvider, Omit<ProviderConfig, "id">> = {
 	discord: {
 		label: "Continue with Discord",
-		className: "bg-[#5865F2] text-white hover:bg-[#4752C4]",
+		className:
+			"border-transparent bg-[#5865F2] text-white hover:bg-[#4752C4] hover:text-white dark:border-transparent dark:bg-[#5865F2] dark:text-white dark:hover:bg-[#4752C4] dark:hover:text-white",
 		icon: <DiscordIcon />,
 	},
 	google: {
 		label: "Continue with Google",
-		className: "bg-white text-gray-900 border border-border hover:bg-gray-50",
+		className: "border-border bg-card text-foreground hover:bg-muted",
 		icon: <GoogleIcon />,
 	},
 }
@@ -59,17 +61,22 @@ export function AuthForm() {
 	}
 
 	return (
-		<div className="min-h-screen bg-background px-4 py-8">
-			<div className="mx-auto w-full max-w-md">
-				<Card>
-					<CardHeader>
-						<CardTitle>Log in</CardTitle>
-					</CardHeader>
-					<CardContent className="space-y-3">
+		<div className="page-atmosphere flex min-h-screen flex-col">
+			<header className="flex items-center justify-between px-4 py-4 sm:px-6">
+				<Link to="/" className="text-2xl font-bold tracking-tight text-primary no-underline">
+					Settle
+				</Link>
+			</header>
+
+			<main className="flex flex-1 animate-page-enter items-center justify-center px-4 pb-12">
+				<Card className="surface-glass w-full max-w-md shadow-none">
+					<CardHeader className="space-y-2 pb-2 text-center">
+						<CardTitle className="text-2xl tracking-tight">Log in</CardTitle>
 						<p className="text-sm text-muted-foreground">
 							Sign in with a social account to save your progress across sessions.
 						</p>
-
+					</CardHeader>
+					<CardContent className="space-y-3 pt-4">
 						{providers.map(provider => {
 							const isLastUsed = lastUsedProvider === provider.id
 							const isPending = pendingProvider === provider.id
@@ -78,8 +85,8 @@ export function AuthForm() {
 								<Button
 									key={provider.id}
 									type="button"
-									variant="outline"
-									className={`relative h-11 w-full justify-center gap-2 ${provider.className}`}
+									variant={provider.id === "discord" ? "default" : "outline"}
+									className={cn("relative h-11 w-full justify-center gap-2", provider.className)}
 									disabled={pendingProvider !== null}
 									onClick={() => void handleSignIn(provider.id)}
 								>
@@ -97,17 +104,17 @@ export function AuthForm() {
 							)
 						})}
 
-						<p className="text-center">
+						<p className="pt-2 text-center">
 							<Link
 								to="/"
-								className="text-sm text-muted-foreground hover:text-foreground hover:underline"
+								className="text-sm text-muted-foreground transition-colors hover:text-foreground hover:underline"
 							>
 								Continue as Guest
 							</Link>
 						</p>
 					</CardContent>
 				</Card>
-			</div>
+			</main>
 		</div>
 	)
 }

@@ -17,7 +17,7 @@ type AnalyticsSourceTableProps = {
 }
 
 function highlightClass(isTop: boolean): string {
-	return cn(isTop && "font-semibold text-amber-700 dark:text-amber-300")
+	return cn(isTop && "font-semibold text-warning")
 }
 
 /** Tab 4: where each player got the most resources. */

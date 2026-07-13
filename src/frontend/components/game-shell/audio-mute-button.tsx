@@ -3,6 +3,9 @@ import { useAudio } from "@/frontend/audio/audio-context"
 import { Button } from "@/frontend/components/ui/button"
 import { cn } from "@/shared/lib/utils"
 
+const gameChromeButtonClass =
+	"game-chrome-surface text-game-chrome-foreground hover:bg-game-chrome hover:brightness-110"
+
 /** Master mute toggle for in-game audio chrome. */
 export function AudioMuteButton({ className }: { className?: string }) {
 	const { preferences, setMasterMuted } = useAudio()
@@ -13,10 +16,7 @@ export function AudioMuteButton({ className }: { className?: string }) {
 			type="button"
 			variant="ghost"
 			size="icon-sm"
-			className={cn(
-				"border border-white/15 bg-black/35 text-primary-foreground hover:bg-black/50 hover:text-primary-foreground",
-				className,
-			)}
+			className={cn(gameChromeButtonClass, className)}
 			aria-label={masterMuted ? "Unmute audio" : "Mute audio"}
 			aria-pressed={masterMuted}
 			onClick={() => setMasterMuted(!masterMuted)}

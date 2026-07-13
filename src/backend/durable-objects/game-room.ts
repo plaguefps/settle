@@ -120,7 +120,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			Schema.Void,
 			LobbyRpcErrorSchema,
 			Effect.gen({ self: this }, function* () {
-				yield* this.joinRoom(params.userId, params.displayName)
+				yield* this.joinRoom(params.userId, params.displayName, params.image ?? null)
 				yield* this.commitAndBroadcast({ registry: true })
 			}).pipe(Effect.tapCause(cause => Effect.logError(cause))),
 		)
@@ -210,6 +210,8 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 				params.name,
 				params.hostId,
 				params.hostName,
+				{},
+				params.hostImage ?? null,
 			)
 			yield* this.commitAndBroadcast({ registry: true })
 			this.markRoomIdleIfEmpty()
@@ -584,8 +586,8 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 		this.syncRoomAlarms()
 	}
 
-	/** Adds a player in lobby phase, or no-ops if they are already seated. */
-	private joinRoom(userId: UserId, displayName: string) {
+	/** Adds a player in lobby phase, or refreshes identity if they are already seated. */
+	private joinRoom(userId: UserId, displayName: string, image: string | null = null) {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState) {
 				yield* new RoomNotFoundError({ roomId: asRoomId(this.ctx.id.name ?? "unknown") })
@@ -598,6 +600,26 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			}
 
 			if (state.players.some(p => p.userId === userId)) {
+				this.gameState = {
+					...state,
+					players: state.players.map(p =>
+						p.userId === userId
+							? {
+									...p,
+									displayName,
+									image,
+								}
+							: p,
+					),
+					playerStates: state.playerStates.map(p =>
+						p.userId === userId
+							? {
+									...p,
+									displayName,
+								}
+							: p,
+					),
+				}
 				return
 			}
 
@@ -617,7 +639,17 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			const color = PLAYER_COLORS[state.players.length] ?? "#888"
 			this.gameState = {
 				...state,
-				players: [...state.players, { userId, displayName, isHost: false, ready: false, color }],
+				players: [
+					...state.players,
+					{
+						userId,
+						displayName,
+						isHost: false,
+						ready: false,
+						color,
+						...(image ? { image } : {}),
+					},
+				],
 			}
 		})
 	}

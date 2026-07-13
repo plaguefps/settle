@@ -12,7 +12,7 @@ type GameShellProps = {
 /** Immersive in-game layout: full-screen board with all chrome floating above it. */
 export function GameShell({ board, bottomDock, sidePanel, topLeftChrome }: GameShellProps) {
 	return (
-		<div className="relative h-svh w-full overflow-hidden bg-game-ocean text-primary-foreground">
+		<div className="relative h-svh w-full overflow-hidden bg-game-ocean text-game-panel-foreground">
 			<div className="absolute inset-0 z-0">{board}</div>
 
 			<PlayerChips />

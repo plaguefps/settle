@@ -17,14 +17,15 @@ export function MysteryCardIcon({ className, size }: IconProps) {
 			/>
 			<text
 				x="12"
-				y="14"
+				y="12"
 				textAnchor="middle"
+				dominantBaseline="central"
 				fontSize="10"
 				fontWeight="700"
 				fill="#e2e8f0"
 				fontFamily="system-ui, sans-serif"
 			>
-				?
+				{"?"}
 			</text>
 		</svg>
 	)

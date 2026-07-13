@@ -10,6 +10,9 @@ import { AudioMuteButton } from "@/frontend/components/game-shell/audio-mute-but
 import { Button } from "@/frontend/components/ui/button"
 import { cn } from "@/shared/lib/utils"
 
+const gameChromeButtonClass =
+	"game-chrome-surface text-game-chrome-foreground hover:bg-game-chrome hover:brightness-110"
+
 type GameTopLeftChromeProps = {
 	publicState: GamePublicState | null
 	viewerUserId: UserId
@@ -28,18 +31,12 @@ export function GameTopLeftChrome({
 		<>
 			<div className="flex flex-col gap-2">
 				<AudioMuteButton />
-				<RoomMenuButton
-					className={cn(
-						"border border-white/15 bg-black/35 text-primary-foreground hover:bg-black/50 hover:text-primary-foreground",
-					)}
-				/>
+				<RoomMenuButton className={cn(gameChromeButtonClass)} />
 				<Button
 					type="button"
 					variant="ghost"
 					size="icon-sm"
-					className={cn(
-						"border border-white/15 bg-black/35 text-primary-foreground hover:bg-black/50 hover:text-primary-foreground",
-					)}
+					className={cn(gameChromeButtonClass)}
 					aria-label="Open game analytics"
 					onClick={() => setAnalyticsOpen(true)}
 				>

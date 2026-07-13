@@ -21,12 +21,14 @@ export type CreateRoomParams = {
 	name: string
 	hostId: UserId
 	hostName: string
+	hostImage?: string | null
 }
 
 /** POST body when a user joins an existing room. */
 export type JoinRoomBody = {
 	userId: UserId
 	displayName: string
+	image?: string | null
 }
 
 /** Payload sent to the public room list when a lobby opens. */

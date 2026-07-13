@@ -278,7 +278,7 @@ export function GameLog({ variant = "card" }: GameLogProps) {
 				if (entry.kind === "turn_separator") {
 					return (
 						<li key={`sep-${index}`} className="py-1">
-							<Separator className={variant === "overlay" ? "bg-white/30" : undefined} />
+							<Separator className={variant === "overlay" ? "bg-border" : undefined} />
 						</li>
 					)
 				}
@@ -288,7 +288,7 @@ export function GameLog({ variant = "card" }: GameLogProps) {
 						key={`log-${index}`}
 						className={
 							variant === "overlay"
-								? "leading-snug text-primary-foreground/90 drop-shadow-sm"
+								? "leading-snug text-game-panel-foreground/90"
 								: "leading-snug text-foreground/90"
 						}
 					>
@@ -301,7 +301,10 @@ export function GameLog({ variant = "card" }: GameLogProps) {
 
 	if (variant === "overlay") {
 		return (
-			<div ref={scrollRootRef} className="h-[30vh] min-h-0 overflow-hidden">
+			<div
+				ref={scrollRootRef}
+				className="game-chrome-surface h-[30vh] min-h-0 overflow-hidden rounded-xl p-1"
+			>
 				<ScrollArea className="h-full px-1">{logList}</ScrollArea>
 			</div>
 		)

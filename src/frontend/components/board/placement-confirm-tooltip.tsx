@@ -45,7 +45,7 @@ export function PlacementConfirmTooltip({
 			type="button"
 			variant="outline"
 			size="icon"
-			className="absolute z-20 -translate-x-1/2 rounded-full border-white/25 bg-card p-1 shadow-md ring-1 ring-primary/50"
+			className="absolute z-20 -translate-x-1/2 rounded-full border-border bg-card p-1 shadow-md ring-1 ring-primary/50"
 			style={{ left: screen.x, top: screen.y - offsetY, width: buttonSize, height: buttonSize }}
 			aria-label={PIECE_LABEL[piece]}
 			onPointerDown={e => e.stopPropagation()}

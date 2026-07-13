@@ -73,7 +73,7 @@ export function BuildActionButtons({
 					active={buildMode === "settlement"}
 					count={stock.settlements}
 				>
-					<SettlementIcon size={20} color="currentColor" />
+					<SettlementIcon size={26} color="currentColor" />
 				</ActionButton>
 			)}
 			{showCity && (

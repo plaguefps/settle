@@ -2,9 +2,7 @@
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "settle",
 	"compatibility_date": "2026-05-22",
-	"compatibility_flags": [
-		"nodejs_compat"
-	],
+	"compatibility_flags": ["nodejs_compat"],
 	"main": "src/backend/server.ts",
 	"observability": {
 		"enabled": true,
@@ -34,26 +32,22 @@
 		"bindings": [
 			{
 				"name": "USER_SESSION",
-				"class_name": "UserSession"
+				"class_name": "UserSession",
 			},
 			{
 				"name": "GAME_ROOM",
-				"class_name": "GameRoom"
+				"class_name": "GameRoom",
 			},
 			{
 				"name": "LOBBY_REGISTRY",
-				"class_name": "LobbyRegistry"
+				"class_name": "LobbyRegistry",
 			},
 		],
 	},
 	"migrations": [
 		{
 			"tag": "v1",
-			"new_sqlite_classes": [
-				"UserSession",
-				"GameRoom",
-				"LobbyRegistry"
-			],
+			"new_sqlite_classes": ["UserSession", "GameRoom", "LobbyRegistry"],
 		},
 	],
 }

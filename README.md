@@ -55,15 +55,15 @@ bun run db:reset
    bun run db:migrate:remote
    ```
 
-4. **Deploy** with the public origin (used for both the Vite client bake-in and the Worker var):
+4. **Set Worker vars** in the dashboard (or Wrangler): `BETTER_AUTH_URL=https://your.domain`, and optionally `BETTER_AUTH_ALLOWED_HOSTS` (comma-separated; supports wildcards like `*-settle.plague.workers.dev`).
+
+5. **Deploy** (build needs `BETTER_AUTH_URL` for the client bake-in; Wrangler fails if `secrets.required` are missing):
 
    ```bash
    BETTER_AUTH_URL=https://your.domain bun run deploy
    ```
 
-5. Optional: set `BETTER_AUTH_ALLOWED_HOSTS` (comma-separated, supports wildcards like `*.workers.dev`) in the Cloudflare dashboard or via `--var` for preview hostnames.
-
-6. Register OAuth redirect URIs for `https://your.domain/api/auth/callback/google` and `.../discord` (plus preview hosts if you use them).
+6. Register OAuth redirect URIs for `https://your.domain/api/auth/callback/google` and `.../discord`.
 
 ## Architecture
 

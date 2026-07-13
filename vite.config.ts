@@ -13,26 +13,34 @@ if (existsSync(".dev.vars")) {
 	dotenv.config({ path: ".dev.vars" })
 }
 
-const betterAuthURL = (process.env.BETTER_AUTH_URL ?? "http://localhost:3000").replace(/\/$/, "")
+export default defineConfig(({ command }) => {
+	const betterAuthURL = process.env.BETTER_AUTH_URL?.replace(/\/$/, "")
 
-export default defineConfig({
-	define: {
-		"import.meta.env.BETTER_AUTH_URL": JSON.stringify(betterAuthURL),
-	},
-	resolve: { tsconfigPaths: true },
-	plugins: [
-		agents(),
-		devtools(),
-		cloudflare({ viteEnvironment: { name: "ssr" } }),
-		tailwindcss(),
-		tanstackStart({
-			router: {
-				entry: "frontend/router",
-				routesDirectory: "frontend/routes",
-				generatedRouteTree: "frontend/routeTree.gen.ts",
-			},
-		}),
-		viteReact(),
-		babel({ presets: [reactCompilerPreset()] }),
-	],
+	if (command === "build" && !betterAuthURL) {
+		throw new Error(
+			"BETTER_AUTH_URL must be set for production builds (e.g. BETTER_AUTH_URL=https://your.domain bun run build).",
+		)
+	}
+
+	return {
+		define: {
+			"import.meta.env.BETTER_AUTH_URL": JSON.stringify(betterAuthURL ?? "http://localhost:3000"),
+		},
+		resolve: { tsconfigPaths: true },
+		plugins: [
+			agents(),
+			devtools(),
+			cloudflare({ viteEnvironment: { name: "ssr" } }),
+			tailwindcss(),
+			tanstackStart({
+				router: {
+					entry: "frontend/router",
+					routesDirectory: "frontend/routes",
+					generatedRouteTree: "frontend/routeTree.gen.ts",
+				},
+			}),
+			viteReact(),
+			babel({ presets: [reactCompilerPreset()] }),
+		],
+	}
 })

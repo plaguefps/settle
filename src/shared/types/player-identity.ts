@@ -27,13 +27,13 @@ export function identityFromSession(session: SessionIdentitySource): PlayerIdent
 	}
 }
 
-/** Builds identity from guest cookie fields, or null when userId is empty. */
+/** Builds identity from guest fields, or null when the id is empty or not guest-prefixed. */
 export function identityFromGuest(
 	userId: string,
 	displayName?: string | null,
 ): PlayerIdentity | null {
 	const trimmedUserId = userId.trim()
-	if (!trimmedUserId) return null
+	if (!trimmedUserId.startsWith("guest-")) return null
 	return {
 		userId: asUserId(trimmedUserId),
 		displayName: displayName?.trim() || "Guest",

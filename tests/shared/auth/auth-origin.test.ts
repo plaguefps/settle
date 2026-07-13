@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { authDynamicBaseURL } from "@/shared/auth/auth-origin"
+import { authDynamicBaseURL, parseAllowedHosts } from "@/shared/auth/auth-origin"
 
 describe("authDynamicBaseURL", () => {
 	test("derives allowed hosts from the configured local URL", () => {
@@ -16,5 +16,29 @@ describe("authDynamicBaseURL", () => {
 			protocol: "https",
 			fallback: "https://settle.example.com",
 		})
+	})
+
+	test("merges extra allowed hosts for preview deployments", () => {
+		expect(
+			authDynamicBaseURL("https://settle.example.com", ["*.workers.dev", "settle.example.com"]),
+		).toEqual({
+			allowedHosts: ["*.workers.dev", "settle.example.com"],
+			protocol: "https",
+			fallback: "https://settle.example.com",
+		})
+	})
+})
+
+describe("parseAllowedHosts", () => {
+	test("splits and trims a comma-separated list", () => {
+		expect(parseAllowedHosts(" *.workers.dev , settle.example.com ")).toEqual([
+			"*.workers.dev",
+			"settle.example.com",
+		])
+	})
+
+	test("returns an empty list for missing values", () => {
+		expect(parseAllowedHosts(undefined)).toEqual([])
+		expect(parseAllowedHosts("")).toEqual([])
 	})
 })

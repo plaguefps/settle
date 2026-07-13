@@ -53,9 +53,10 @@ describe("identityFromGuest", () => {
 		})
 	})
 
-	it("rejects empty user ids", () => {
+	it("rejects empty or non-guest user ids", () => {
 		expect(identityFromGuest("", "Guest")).toBeNull()
 		expect(identityFromGuest("   ", "Guest")).toBeNull()
+		expect(identityFromGuest("user-1", "Alice")).toBeNull()
 	})
 
 	it("defaults the display name to Guest", () => {

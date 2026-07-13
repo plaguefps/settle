@@ -38,17 +38,18 @@ After `bun install`, two setup steps are required before running the dev server:
 
    ```bash
    BETTER_AUTH_SECRET=local-dev-secret-settle
-   BETTER_AUTH_URL=http://localhost:3000
    GOOGLE_CLIENT_ID=dummy-google-client-id
    GOOGLE_CLIENT_SECRET=dummy-google-client-secret
    DISCORD_CLIENT_ID=dummy-discord-client-id
    DISCORD_CLIENT_SECRET=dummy-discord-client-secret
+   # Vite client bake-in (Worker uses wrangler.jsonc vars.BETTER_AUTH_URL)
+   BETTER_AUTH_URL=http://localhost:3000
    ```
 
-2. **Seed the D1 database** (idempotent):
+2. **Seed the D1 database** (idempotent via Wrangler migrations):
 
    ```bash
-   bun run db:seed
+   bun run db:migrate:local
    ```
 
    To wipe local D1 state and regenerate auth migrations from the Drizzle schema:

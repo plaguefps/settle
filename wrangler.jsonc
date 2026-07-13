@@ -2,30 +2,58 @@
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "settle",
 	"compatibility_date": "2026-05-22",
-	"compatibility_flags": ["nodejs_compat"],
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
 	"main": "src/backend/server.ts",
 	"observability": {
 		"enabled": true,
+	},
+	"vars": {
+		"BETTER_AUTH_URL": "http://localhost:3000",
+		"BETTER_AUTH_ALLOWED_HOSTS": "localhost:3000,localhost",
+	},
+	"secrets": {
+		"required": [
+			"BETTER_AUTH_SECRET",
+			"GOOGLE_CLIENT_ID",
+			"GOOGLE_CLIENT_SECRET",
+			"DISCORD_CLIENT_ID",
+			"DISCORD_CLIENT_SECRET",
+		],
 	},
 	"d1_databases": [
 		{
 			"binding": "DB",
 			"database_name": "settle-main",
-			"database_id": "production-settle-db",
-			"preview_database_id": "local-settle-db",
+			"database_id": "a5777898-4f16-4116-8d46-73e10c448ae0",
+			"migrations_dir": "src/backend/db/drizzle",
 		},
 	],
 	"durable_objects": {
 		"bindings": [
-			{ "name": "USER_SESSION", "class_name": "UserSession" },
-			{ "name": "GAME_ROOM", "class_name": "GameRoom" },
-			{ "name": "LOBBY_REGISTRY", "class_name": "LobbyRegistry" },
+			{
+				"name": "USER_SESSION",
+				"class_name": "UserSession"
+			},
+			{
+				"name": "GAME_ROOM",
+				"class_name": "GameRoom"
+			},
+			{
+				"name": "LOBBY_REGISTRY",
+				"class_name": "LobbyRegistry"
+			},
 		],
 	},
 	"migrations": [
 		{
 			"tag": "v1",
-			"new_sqlite_classes": ["UserSession", "GameRoom", "LobbyRegistry"],
+			"new_sqlite_classes": [
+				"UserSession",
+				"GameRoom",
+				"LobbyRegistry"
+			],
 		},
 	],
 }

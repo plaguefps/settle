@@ -9,6 +9,7 @@ void mock.module("cloudflare:workers", () => ({
 	env: {
 		BETTER_AUTH_SECRET: "test-secret",
 		BETTER_AUTH_URL: "http://localhost:3000",
+		BETTER_AUTH_ALLOWED_HOSTS: "",
 		GOOGLE_CLIENT_ID: "test-google-client-id",
 		GOOGLE_CLIENT_SECRET: "test-google-client-secret",
 		DISCORD_CLIENT_ID: "test-discord-client-id",
@@ -44,6 +45,12 @@ describe("Auth service", () => {
 			allowedHosts: ["localhost:3000", "localhost"],
 			protocol: "http",
 			fallback: "http://localhost:3000",
+		})
+		expect(options.advanced?.useSecureCookies).toBe(false)
+		expect(options.advanced?.defaultCookieAttributes).toEqual({
+			sameSite: "lax",
+			secure: false,
+			httpOnly: true,
 		})
 	})
 })

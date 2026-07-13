@@ -1,6 +1,6 @@
-import { useSyncExternalStore } from "react"
+import { useEffect, useState } from "react"
 import { authClient } from "@/shared/lib/auth-client"
-import { getOrCreateGuestIdentity } from "@/shared/lib/guest-identity"
+import { ensureGuestIdentityFn } from "@/shared/server-functions/ensure-guest-identity"
 import {
 	identityFromSession,
 	type PlayerIdentity,
@@ -75,25 +75,29 @@ const loadingState: UsePlayerIdentityResult = {
 	isGuest: false,
 }
 
-let cachedGuestIdentity: PlayerIdentity | null = null
-
-function subscribeGuestIdentity(_onStoreChange: () => void): () => void {
-	return () => {}
-}
-
-function getGuestIdentitySnapshot(): PlayerIdentity | null {
-	cachedGuestIdentity ??= getOrCreateGuestIdentity()
-	return cachedGuestIdentity
-}
-
-/** Returns the signed-in user or a stable guest identity for anonymous play. */
+/** Returns the signed-in user or a stable server-minted guest identity for anonymous play. */
 export function usePlayerIdentity(): UsePlayerIdentityResult {
 	const { data: session, isPending } = authClient.useSession()
-	const guestIdentity = useSyncExternalStore(
-		subscribeGuestIdentity,
-		() => (isPending || session ? null : getGuestIdentitySnapshot()),
-		() => null,
-	)
+	const [guestIdentity, setGuestIdentity] = useState<PlayerIdentity | null>(null)
+
+	useEffect(() => {
+		if (isPending || session) {
+			return
+		}
+
+		let cancelled = false
+		void ensureGuestIdentityFn()
+			.then(identity => {
+				if (!cancelled) setGuestIdentity(identity)
+			})
+			.catch(() => {
+				if (!cancelled) setGuestIdentity(null)
+			})
+
+		return () => {
+			cancelled = true
+		}
+	}, [isPending, session])
 
 	if (isPending) {
 		return loadingState

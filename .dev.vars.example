@@ -1,6 +1,11 @@
+# Secrets only (loaded by Wrangler when secrets.required is set).
+# Generate a strong secret: `openssl rand -base64 32`
 BETTER_AUTH_SECRET=local-dev-secret-settle
-BETTER_AUTH_URL=http://localhost:3000
 GOOGLE_CLIENT_ID=dummy-google-client-id
 GOOGLE_CLIENT_SECRET=dummy-google-client-secret
 DISCORD_CLIENT_ID=dummy-discord-client-id
 DISCORD_CLIENT_SECRET=dummy-discord-client-secret
+
+# Used by Vite for the client auth base URL (not a Worker secret).
+# Must match wrangler.jsonc vars.BETTER_AUTH_URL for local: http://localhost:3000
+BETTER_AUTH_URL=http://localhost:3000

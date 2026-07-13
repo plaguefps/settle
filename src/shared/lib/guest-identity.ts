@@ -1,13 +1,17 @@
 /**
- * Guest identity is client-minted and stored in unsigned cookies (`settle-guest-id`,
- * `settle-guest-name`). The server trusts those values as-is — no signature, expiry
- * validation beyond max-age, or `guest-` prefix check. Acceptable for anonymous
- * prototype play; authenticated sessions take precedence when present.
+ * Guest identity is server-minted and stored in a signed httpOnly cookie (`settle-guest`).
+ * The HMAC uses `BETTER_AUTH_SECRET`. Unsigned legacy cookies are ignored.
  */
-import { identityFromGuest, type PlayerIdentity } from "@/shared/types/player-identity"
+import type { PlayerIdentity } from "@/shared/types/player-identity"
+import { verifyGuestToken } from "@/shared/lib/guest-token"
 
-const GUEST_ID_KEY = "settle-guest-id"
-const GUEST_NAME_KEY = "settle-guest-name"
+export const GUEST_TOKEN_COOKIE = "settle-guest"
+/** @deprecated Cleared on mint; no longer trusted. */
+export const LEGACY_GUEST_ID_COOKIE = "settle-guest-id"
+/** @deprecated Cleared on mint; no longer trusted. */
+export const LEGACY_GUEST_NAME_COOKIE = "settle-guest-name"
+
+export const GUEST_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365
 
 function parseCookies(cookieHeader: string | null): Record<string, string> {
 	if (!cookieHeader) return {}
@@ -24,37 +28,11 @@ function parseCookies(cookieHeader: string | null): Record<string, string> {
 	return cookies
 }
 
-function guestIdentityFromCookies(cookieHeader: string | null): PlayerIdentity | null {
-	const cookies = parseCookies(cookieHeader)
-	return identityFromGuest(cookies[GUEST_ID_KEY] ?? "", cookies[GUEST_NAME_KEY])
-}
-
-/** Reads guest identity from request cookies when no auth session is present. */
-export function getGuestIdentityFromRequest(request: Request): PlayerIdentity | null {
-	return guestIdentityFromCookies(request.headers.get("cookie"))
-}
-
-/** Creates or loads guest identity and mirrors it to cookies for server calls. */
-export function getOrCreateGuestIdentity(): PlayerIdentity {
-	let userId = localStorage.getItem(GUEST_ID_KEY)
-	if (!userId) {
-		userId = `guest-${crypto.randomUUID()}`
-		localStorage.setItem(GUEST_ID_KEY, userId)
-	}
-
-	let displayName = localStorage.getItem(GUEST_NAME_KEY)
-	if (!displayName) {
-		displayName = `Guest${userId.slice(-4)}`
-		localStorage.setItem(GUEST_NAME_KEY, displayName)
-	}
-
-	const identity = identityFromGuest(userId, displayName)
-	if (!identity) {
-		throw new Error("Failed to create guest identity")
-	}
-
-	const maxAge = 60 * 60 * 24 * 365
-	document.cookie = `${GUEST_ID_KEY}=${identity.userId}; path=/; max-age=${maxAge}; SameSite=Lax`
-	document.cookie = `${GUEST_NAME_KEY}=${encodeURIComponent(identity.displayName)}; path=/; max-age=${maxAge}; SameSite=Lax`
-	return identity
+/** Reads and verifies the signed guest identity cookie from a request. */
+export async function getGuestIdentityFromRequest(
+	request: Request,
+	secret: string,
+): Promise<PlayerIdentity | null> {
+	const cookies = parseCookies(request.headers.get("cookie"))
+	return verifyGuestToken(cookies[GUEST_TOKEN_COOKIE], secret)
 }

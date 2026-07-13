@@ -12,17 +12,58 @@ Browser-based Settlers of Catan clone built with TanStack Start, Durable Objects
 
 ```bash
 bun install
-bun run dev          # http://localhost:3000
-bun run test         # bun:test (board generation + game rules)
-bun run build        # Production build
-bun run deploy       # Deploy to Cloudflare Workers
+cp .dev.vars.example .dev.vars   # fill in OAuth credentials when available
+bun run db:migrate:local         # apply auth schema to local D1
+bun run dev                      # http://localhost:3000
+bun run test
+bun run build                    # requires BETTER_AUTH_URL
 ```
 
 ### Local D1 setup
 
 ```bash
-bun db:seed
+bun run db:migrate:local
 ```
+
+To wipe local D1 state and regenerate the auth migration from the Drizzle schema:
+
+```bash
+bun run db:reset
+```
+
+## Production deploy
+
+1. **Create D1** and put the UUID in `wrangler.jsonc` → `d1_databases[0].database_id`:
+
+   ```bash
+   bunx wrangler d1 create settle-main
+   ```
+
+2. **Set Worker secrets** (required — deploy fails if missing):
+
+   ```bash
+   bunx wrangler secret put BETTER_AUTH_SECRET    # openssl rand -base64 32
+   bunx wrangler secret put GOOGLE_CLIENT_ID
+   bunx wrangler secret put GOOGLE_CLIENT_SECRET
+   bunx wrangler secret put DISCORD_CLIENT_ID
+   bunx wrangler secret put DISCORD_CLIENT_SECRET
+   ```
+
+3. **Apply remote D1 migrations**:
+
+   ```bash
+   bun run db:migrate:remote
+   ```
+
+4. **Set Worker vars** in the dashboard (or Wrangler): `BETTER_AUTH_URL=https://your.domain`, and optionally `BETTER_AUTH_ALLOWED_HOSTS` (comma-separated; supports wildcards like `*-settle.plague.workers.dev`).
+
+5. **Deploy** (build needs `BETTER_AUTH_URL` for the client bake-in; Wrangler fails if `secrets.required` are missing):
+
+   ```bash
+   BETTER_AUTH_URL=https://your.domain bun run deploy
+   ```
+
+6. Register OAuth redirect URIs for `https://your.domain/api/auth/callback/google` and `.../discord`.
 
 ## Architecture
 

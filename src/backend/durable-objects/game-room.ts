@@ -607,7 +607,15 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 							? {
 									...p,
 									displayName,
-									...(image != null ? { image } : {}),
+									image,
+								}
+							: p,
+					),
+					playerStates: state.playerStates.map(p =>
+						p.userId === userId
+							? {
+									...p,
+									displayName,
 								}
 							: p,
 					),

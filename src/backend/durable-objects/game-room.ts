@@ -18,7 +18,10 @@ import {
 	shouldClearPendingReconnectOnPhaseCommit,
 	shouldOfferPendingReconnectOnDisconnect,
 } from "@/backend/durable-objects/pending-reconnect"
-import { shouldAdvertisePublicRoom } from "@/backend/durable-objects/public-room-list"
+import {
+	lobbyRegistryAdvertisementKey,
+	shouldAdvertisePublicRoom,
+} from "@/backend/durable-objects/public-room-list"
 import { InvalidActionError } from "@/shared/errors/game"
 import {
 	PlayerBannedFromRoomError,
@@ -93,6 +96,9 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 	private gameState: GameState | null = null
 
 	private lastCommittedPhase: GamePhase | undefined = undefined
+
+	/** Last LobbyRegistry advertisement fingerprint successfully synced from this isolate. */
+	private lastLobbyRegistryKey: string | null = null
 
 	override shouldConnectionBeReadonly(_connection: Connection, _ctx: ConnectionContext) {
 		return true
@@ -197,7 +203,8 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			if (!this.gameState) return
 			const botMoved = yield* this.runBotTurns()
 			if (!botMoved) return
-			yield* this.commitAndBroadcast({ registry: true })
+			// Bot turns never change lobby-list fields; skip LobbyRegistry RPC.
+			yield* this.commitAndBroadcast()
 		})
 	}
 
@@ -255,8 +262,8 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 
 			yield* this.markPlayerConnected(userId)
 			const botMoved = yield* this.runBotTurns()
-			if (botMoved) yield* this.syncRegistry()
-			yield* this.syncClients()
+			// Bot steps already commitAndBroadcast; only refresh clients when nothing else ran.
+			if (!botMoved) yield* this.syncClients()
 		})
 	}
 
@@ -265,6 +272,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState) return
 
+			const previousRegistryKey = this.lobbyRegistryKey(this.gameState)
 			const parsedAction = yield* parseGameAction(action.type, action, this.gameState.phase)
 			const phase = this.gameState.phase
 
@@ -284,7 +292,12 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			this.processTradeExpiries()
 			yield* this.runBotTurns()
 			this.syncRoomAlarms()
-			yield* this.commitAndBroadcast({ registry: true })
+			if (!this.gameState) return
+			// Only hit LobbyRegistry when lobby-list fields changed (join/leave/kick/start/
+			// visibility/player count/settings) — not on every in-game play action.
+			yield* this.commitAndBroadcast({
+				registry: previousRegistryKey !== this.lobbyRegistryKey(this.gameState),
+			})
 
 			if (parsedAction.type === "kick_player" && this.gameState) {
 				yield* this.closeSocketsForUser(parsedAction.playerId)
@@ -387,7 +400,8 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 
 			const botChanged = yield* this.runBotTurns()
 			if (changed || botChanged) {
-				yield* this.commitAndBroadcast({ registry: true })
+				// Turn timers / trade expiry / bots do not affect the public lobby listing.
+				yield* this.commitAndBroadcast()
 			}
 
 			this.syncRoomAlarms()
@@ -780,10 +794,27 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 		)
 	}
 
+	/** Fingerprint of LobbyRegistry listing fields for the given state. */
+	private lobbyRegistryKey(state: GameState): string {
+		return lobbyRegistryAdvertisementKey({
+			roomId: state.roomId,
+			name: state.name,
+			hostName: state.players.find(p => p.isHost)?.displayName ?? "",
+			isPublic: state.isPublic,
+			phase: state.phase,
+			playerCount: state.players.length,
+			maxPlayers: MAX_PLAYERS,
+			settings: state.settings,
+		})
+	}
+
 	/** Registers or unregisters this room in the global lobby listing. */
 	private syncRegistry() {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState || !this.env.LOBBY_REGISTRY) return
+
+			const key = this.lobbyRegistryKey(this.gameState)
+			if (key === this.lastLobbyRegistryKey) return
 
 			const stub = yield* Effect.promise(() => this.lobbyRegistry())
 			const shouldAdvertise = shouldAdvertisePublicRoom({
@@ -806,6 +837,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			} else {
 				yield* Effect.promise(() => stub.unregister({ roomId: this.gameState!.roomId }))
 			}
+			this.lastLobbyRegistryKey = key
 		})
 	}
 }

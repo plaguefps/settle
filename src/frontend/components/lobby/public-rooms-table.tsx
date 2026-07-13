@@ -1,5 +1,6 @@
 import { DoorOpen, Loader2, Plus, Users } from "lucide-react"
 import { useState } from "react"
+import { Badge } from "@/frontend/components/ui/badge"
 import { Button } from "@/frontend/components/ui/button"
 import {
 	Dialog,
@@ -67,9 +68,12 @@ export function PublicRoomsTable({
 						<p className="text-sm text-muted-foreground">Join an open lobby or start your own.</p>
 					</div>
 					{!connected && (
-						<span className="rounded-full bg-warning/15 px-2.5 py-1 text-xs font-medium text-warning-foreground">
+						<Badge
+							variant="outline"
+							className="shrink-0 border-transparent bg-warning/20 font-medium text-warning"
+						>
 							Reconnecting…
-						</span>
+						</Badge>
 					)}
 				</div>
 

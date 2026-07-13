@@ -12,6 +12,41 @@ export function shouldAdvertisePublicRoom(params: {
 	return params.isPublic && params.phase === "lobby" && params.playerCount > 0
 }
 
+/**
+ * Stable fingerprint of lobby-list fields that LobbyRegistry cares about.
+ * Used so GameRoom only register/unregister when the public listing would change
+ * (visibility, phase, player count, name, host, settings) — not on every play action.
+ */
+export function lobbyRegistryAdvertisementKey(params: {
+	roomId: string
+	name: string
+	hostName: string
+	isPublic: boolean
+	phase: GamePhase
+	playerCount: number
+	maxPlayers: number
+	settings: RoomSettings
+}): string {
+	if (
+		!shouldAdvertisePublicRoom({
+			isPublic: params.isPublic,
+			phase: params.phase,
+			playerCount: params.playerCount,
+		})
+	) {
+		return `unlisted:${params.roomId}`
+	}
+
+	return JSON.stringify({
+		roomId: params.roomId,
+		name: params.name,
+		hostName: params.hostName,
+		playerCount: params.playerCount,
+		maxPlayers: params.maxPlayers,
+		settings: params.settings,
+	})
+}
+
 /** Whether a stored registry row should appear in lobby listings. */
 export function shouldIncludeRegisteredPublicRoom(entry: {
 	playerCount: number

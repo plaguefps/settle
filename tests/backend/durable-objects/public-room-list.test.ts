@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import {
+	lobbyRegistryAdvertisementKey,
 	registryRowsToPublicRooms,
 	shouldAdvertisePublicRoom,
 	shouldIncludeRegisteredPublicRoom,
@@ -30,6 +31,59 @@ describe("shouldAdvertisePublicRoom", () => {
 		expect(shouldAdvertisePublicRoom({ isPublic: true, phase: "lobby", playerCount: 0 })).toBe(
 			false,
 		)
+	})
+})
+
+describe("lobbyRegistryAdvertisementKey", () => {
+	const base = {
+		roomId: rid("room-1"),
+		name: "Table",
+		hostName: "Host",
+		isPublic: true,
+		phase: "lobby" as const,
+		playerCount: 2,
+		maxPlayers: 4,
+		settings: { victoryPoints: 10, turnTimerSeconds: 60 },
+	}
+
+	it("is stable for identical lobby listing fields", () => {
+		expect(lobbyRegistryAdvertisementKey(base)).toBe(lobbyRegistryAdvertisementKey({ ...base }))
+	})
+
+	it("changes when player count, visibility, or settings change", () => {
+		const listed = lobbyRegistryAdvertisementKey(base)
+		expect(lobbyRegistryAdvertisementKey({ ...base, playerCount: 3 })).not.toBe(listed)
+		expect(lobbyRegistryAdvertisementKey({ ...base, isPublic: false })).not.toBe(listed)
+		expect(
+			lobbyRegistryAdvertisementKey({
+				...base,
+				settings: { victoryPoints: 12, turnTimerSeconds: 60 },
+			}),
+		).not.toBe(listed)
+	})
+
+	it("collapses all non-advertised states to the same unlisted key", () => {
+		const unlisted = lobbyRegistryAdvertisementKey({ ...base, phase: "playing" })
+		expect(unlisted).toBe(`unlisted:${base.roomId}`)
+		expect(lobbyRegistryAdvertisementKey({ ...base, phase: "setup" })).toBe(unlisted)
+		expect(lobbyRegistryAdvertisementKey({ ...base, isPublic: false })).toBe(unlisted)
+		expect(lobbyRegistryAdvertisementKey({ ...base, playerCount: 0 })).toBe(unlisted)
+		// In-game field noise must not create a new registry write.
+		expect(
+			lobbyRegistryAdvertisementKey({
+				...base,
+				phase: "playing",
+				playerCount: 3,
+				name: "Other",
+				hostName: "Someone",
+				settings: { victoryPoints: 15, turnTimerSeconds: 30 },
+			}),
+		).toBe(unlisted)
+	})
+
+	it("changes when leaving lobby for a started match", () => {
+		const lobbyKey = lobbyRegistryAdvertisementKey(base)
+		expect(lobbyRegistryAdvertisementKey({ ...base, phase: "setup" })).not.toBe(lobbyKey)
 	})
 })
 

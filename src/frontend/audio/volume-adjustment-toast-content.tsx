@@ -22,7 +22,7 @@ export function VolumeAdjustmentToastContent({
 			aria-live="polite"
 			aria-label={`Master volume: ${muted ? "muted" : `${percent} percent`}`}
 			className={cn(
-				"flex w-[min(100vw-2rem,280px)] flex-col gap-2 overflow-hidden rounded-xl border border-border/60 bg-game-panel/95 p-3 text-foreground shadow-md backdrop-blur-sm",
+				"game-chrome-surface flex w-[min(100vw-2rem,280px)] flex-col gap-2 overflow-hidden rounded-xl p-3 text-game-chrome-foreground",
 				className,
 			)}
 		>

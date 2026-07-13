@@ -81,7 +81,7 @@ export function TradeResourceArea({
 								size="icon"
 								className={cn(
 									"size-auto rounded-lg border border-dashed p-1",
-									requestAny ? "border-primary bg-primary/20" : "border-white/20 hover:bg-white/10",
+									requestAny ? "border-primary bg-primary/20" : "border-border hover:bg-muted",
 								)}
 								onClick={onMysteryRequest}
 							/>
@@ -92,11 +92,11 @@ export function TradeResourceArea({
 					<TooltipContent>Request anything</TooltipContent>
 				</Tooltip>
 			</div>
-			<Separator className="bg-white/10" />
+			<Separator className="bg-border" />
 
-			<div className="flex min-h-12 flex-wrap items-center gap-3 rounded-md border border-emerald-500/50 bg-emerald-500/10 px-2 py-2">
-				<Users className="size-5 shrink-0 text-emerald-400" />
-				<ArrowDown className="size-6 shrink-0 text-emerald-500" strokeWidth={3} />
+			<div className="flex min-h-12 flex-wrap items-center gap-3 rounded-md border border-success/40 bg-success/10 px-2 py-2">
+				<Users className="size-5 shrink-0 text-success" />
+				<ArrowDown className="size-6 shrink-0 text-success" strokeWidth={3} />
 				{requestAny ? (
 					<MysteryCardIcon size={40} />
 				) : (
@@ -108,14 +108,14 @@ export function TradeResourceArea({
 				)}
 			</div>
 
-			<div className="flex min-h-12 flex-wrap items-center gap-3 rounded-md border border-red-500/50 bg-red-500/10 px-2 py-2">
+			<div className="flex min-h-12 flex-wrap items-center gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-2">
 				<span
 					className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground"
 					aria-hidden
 				>
 					You
 				</span>
-				<ArrowUp className="size-6 shrink-0 text-red-500" strokeWidth={3} />
+				<ArrowUp className="size-6 shrink-0 text-destructive" strokeWidth={3} />
 				{offerAny ? (
 					<MysteryCardIcon size={40} />
 				) : (
@@ -130,7 +130,7 @@ export function TradeResourceArea({
 								size="icon"
 								className={cn(
 									"size-auto rounded-lg border border-dashed p-1",
-									offerAny ? "border-primary bg-primary/20" : "border-white/20 hover:bg-white/10",
+									offerAny ? "border-primary bg-primary/20" : "border-border hover:bg-muted",
 								)}
 								onClick={onMysteryGive}
 							/>

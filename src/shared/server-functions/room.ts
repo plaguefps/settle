@@ -23,6 +23,7 @@ async function joinGameRoom(env: Env, roomId: RoomId, identity: PlayerIdentity) 
 		room.join({
 			displayName: identity.displayName,
 			userId: identity.userId,
+			image: identity.image,
 		}),
 		S.Void,
 		LobbyRpcErrorSchema,
@@ -52,6 +53,7 @@ export const createRoomFn = createServerFn({ method: "POST" })
 				name,
 				hostId: context.identity.userId,
 				hostName: context.identity.displayName,
+				hostImage: context.identity.image,
 			}),
 			S.Void,
 			LobbyRpcErrorSchema,

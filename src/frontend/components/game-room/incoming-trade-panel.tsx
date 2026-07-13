@@ -86,7 +86,7 @@ function TradeOfferCard({
 	return (
 		<div
 			className={cn(
-				"space-y-2 rounded-lg p-3 text-primary-foreground transition-opacity",
+				"game-chrome-surface space-y-2 rounded-xl p-3 text-game-chrome-foreground transition-opacity",
 				expired && "opacity-60",
 			)}
 		>
@@ -94,7 +94,7 @@ function TradeOfferCard({
 				<p
 					className={cn(
 						"text-sm font-medium",
-						expired ? "text-amber-700" : secondsLeft <= 3 ? "text-amber-600" : undefined,
+						expired || secondsLeft <= 3 ? "text-warning" : "text-game-chrome-foreground",
 					)}
 				>
 					{fromName} — {expired ? "Expired" : `${secondsLeft}s`}
@@ -105,8 +105,8 @@ function TradeOfferCard({
 				<TradeOfferSummary offer={offer} />
 			</div>
 			{acceptingOpen && offer.offerAny && (
-				<div className="rounded border border-dashed border-black/15 p-2">
-					<p className="mb-2 text-xs text-card-foreground/70">Choose what you give:</p>
+				<div className="rounded-lg border border-dashed border-border p-2">
+					<p className="mb-2 text-xs text-muted-foreground">Choose what you give:</p>
 					<ResourceClickRow
 						counts={acceptGive}
 						onResourceClick={onPickAcceptGive}
@@ -133,7 +133,7 @@ function TradeOfferCard({
 				</div>
 			)}
 			{waitingForConfirmation && !expired && (
-				<p className="text-xs text-emerald-700">Accepted — waiting for them to confirm</p>
+				<p className="text-xs text-success">Accepted — waiting for them to confirm</p>
 			)}
 			{!acceptingOpen && !expired && !waitingForConfirmation && (
 				<div className="flex flex-wrap gap-2">
@@ -262,11 +262,9 @@ export function IncomingTradePanel({
 	if (visible.length === 0) return null
 
 	return (
-		<ScrollArea className="max-h-48 shrink-0 px-1 py-1 text-primary-foreground">
+		<ScrollArea className="max-h-48 shrink-0 px-1 py-1 text-game-panel-foreground">
 			<div className="flex flex-col gap-2">
-				<p className="text-xs font-medium text-primary-foreground/80 drop-shadow-sm">
-					Trade offers
-				</p>
+				<p className="text-xs font-medium text-game-panel-foreground/80">Trade offers</p>
 				{pendingOffers.map(offer => (
 					<IncomingTradeOfferCard
 						key={offer.id}
@@ -285,7 +283,7 @@ export function IncomingTradePanel({
 				))}
 				{waitingOffers.length > 0 && (
 					<>
-						<p className="text-xs text-card-foreground/60">Awaiting confirmation</p>
+						<p className="text-xs text-muted-foreground">Awaiting confirmation</p>
 						{waitingOffers.map(offer => (
 							<IncomingTradeOfferCard
 								key={offer.id}

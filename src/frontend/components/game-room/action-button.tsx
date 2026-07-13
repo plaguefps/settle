@@ -35,7 +35,7 @@ export function ActionButton({
 			>
 				{children}
 				{count !== undefined && (
-					<span className="absolute -top-1 -right-1 min-w-3.5 rounded bg-white px-1 text-[10px] font-bold text-primary">
+					<span className="absolute -top-1 -right-1 min-w-3.5 rounded bg-background px-1 text-[10px] font-bold text-primary ring-1 ring-border">
 						{count}
 					</span>
 				)}

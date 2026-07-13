@@ -151,7 +151,7 @@ export function DiceDisplay({
 				type="button"
 				variant="ghost"
 				onClick={onRollDice}
-				className="h-auto gap-2 px-1 py-1 hover:bg-white/10"
+				className="h-auto gap-2 px-1 py-1 hover:bg-muted"
 				aria-label="Roll dice"
 			>
 				{dice}

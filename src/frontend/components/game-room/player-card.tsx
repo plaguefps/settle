@@ -1,7 +1,7 @@
 import type { UserId } from "@/shared/types/ids"
 import { useRef, type ReactNode } from "react"
 import { DevCardIcon, LargestArmyIcon, LongestRoadIcon } from "@/frontend/components/game/icons"
-import { Avatar, AvatarFallback } from "@/frontend/components/ui/avatar"
+import { Avatar, AvatarFallback, AvatarImage } from "@/frontend/components/ui/avatar"
 import { Badge } from "@/frontend/components/ui/badge"
 import { Card, CardContent } from "@/frontend/components/ui/card"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/frontend/components/ui/tooltip"
@@ -17,6 +17,7 @@ function formatVictoryPoints(publicVp: number, trueVp?: number): string {
 type PlayerCardProps = {
 	displayName: string
 	color: string
+	image?: string | null
 	victoryPoints: number
 	trueVictoryPoints?: number
 	resourceCount: number
@@ -47,11 +48,13 @@ function StatTooltip({ label, children }: { label: string; children: ReactNode }
 function PlayerAvatar({
 	initial,
 	color,
+	image,
 	disconnected,
 	size = "default",
 }: {
 	initial: string
 	color: string
+	image?: string | null
 	disconnected?: boolean
 	size?: "default" | "lg"
 }) {
@@ -60,6 +63,7 @@ function PlayerAvatar({
 			size={size === "lg" ? "lg" : "default"}
 			className={cn("size-9", size === "lg" && "size-12", disconnected && "grayscale")}
 		>
+			{image ? <AvatarImage src={image} alt="" /> : null}
 			<AvatarFallback className="text-sm font-bold text-white" style={{ backgroundColor: color }}>
 				{initial}
 			</AvatarFallback>
@@ -93,6 +97,7 @@ function AnchoredResourceCountLabel({
 export function PlayerCard({
 	displayName,
 	color,
+	image,
 	victoryPoints,
 	trueVictoryPoints,
 	resourceCount,
@@ -116,7 +121,7 @@ export function PlayerCard({
 	const cardBody = (
 		<>
 			<div className="relative shrink-0">
-				<PlayerAvatar initial={initial} color={color} disconnected={disconnected} />
+				<PlayerAvatar initial={initial} color={color} image={image} disconnected={disconnected} />
 				<Badge
 					className={cn(
 						"absolute -bottom-1 left-1/2 h-5 min-w-5 -translate-x-1/2 px-1 text-[10px]",
@@ -155,14 +160,12 @@ export function PlayerCard({
 							<span>{resourceCount} cards</span>
 						</StatTooltip>
 					)}
-					{devCardCount > 0 && (
-						<StatTooltip label="Development cards">
-							<span className="flex items-center gap-0.5">
-								<DevCardIcon size={12} />
-								{devCardCount}
-							</span>
-						</StatTooltip>
-					)}
+					<StatTooltip label="Development cards">
+						<span className="flex items-center gap-0.5">
+							<DevCardIcon size={12} />
+							{devCardCount}
+						</span>
+					</StatTooltip>
 					{!isOverlay && (
 						<StatTooltip label="Victory points">
 							<span>{vpLabel} VP</span>
@@ -201,8 +204,8 @@ export function PlayerCard({
 		return (
 			<div
 				className={cn(
-					"flex items-center gap-2 rounded-lg border border-border/60 bg-game-panel/95 px-2.5 py-2 text-foreground shadow-md backdrop-blur-sm",
-					isActive && "border-amber-400/60 ring-2 ring-amber-400/30",
+					"flex items-center gap-2 rounded-lg border border-game-chrome-border bg-game-panel px-2.5 py-2 text-game-panel-foreground shadow-md backdrop-blur-sm",
+					isActive && "border-warning/70 ring-2 ring-warning/35",
 					disconnected && "opacity-50",
 				)}
 			>
@@ -220,7 +223,7 @@ export function PlayerCard({
 				)}
 			>
 				<CardContent className="flex items-center gap-3 p-3">
-					<PlayerAvatar initial={initial} color={color} size="lg" />
+					<PlayerAvatar initial={initial} color={color} image={image} size="lg" />
 					<div>
 						<p className="text-sm font-semibold">{displayName}</p>
 						<p className="text-xs text-muted-foreground">{vpLabel} VP</p>

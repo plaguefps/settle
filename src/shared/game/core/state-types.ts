@@ -29,6 +29,7 @@ export function createInitialGameState(
 	hostId: UserId,
 	hostName: string,
 	settings: Partial<RoomSettings> | RoomSettings = {},
+	hostImage: string | null = null,
 ): Effect.Effect<GameState, InvalidSettingsError> {
 	return parseRoomSettings(settings).pipe(
 		Effect.map(parsedSettings => ({
@@ -45,6 +46,7 @@ export function createInitialGameState(
 					isHost: true,
 					ready: false,
 					color: PLAYER_COLORS[0]!,
+					...(hostImage ? { image: hostImage } : {}),
 				},
 			],
 			...clearedMatchFields(),

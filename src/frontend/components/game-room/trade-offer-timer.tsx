@@ -13,11 +13,11 @@ export function TradeOfferTimerBar({ expired, timeProgress }: TradeOfferTimerPro
 			value={(expired ? 0 : timeProgress) * 100}
 			className={cn(
 				"gap-0",
-				"[&_[data-slot=progress-track]]:h-1 [&_[data-slot=progress-track]]:bg-black/10",
+				"[&_[data-slot=progress-track]]:h-1 [&_[data-slot=progress-track]]:bg-muted",
 				"[&_[data-slot=progress-indicator]]:transition-[width] [&_[data-slot=progress-indicator]]:duration-300 [&_[data-slot=progress-indicator]]:ease-linear",
 				expired
-					? "[&_[data-slot=progress-indicator]]:bg-amber-500/70"
-					: "[&_[data-slot=progress-indicator]]:bg-emerald-500/80",
+					? "[&_[data-slot=progress-indicator]]:bg-warning"
+					: "[&_[data-slot=progress-indicator]]:bg-success",
 			)}
 		/>
 	)

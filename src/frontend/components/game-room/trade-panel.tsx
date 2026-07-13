@@ -23,8 +23,8 @@ export function TradePanel({
 	counterMode,
 }: TradePanelProps) {
 	return (
-		<div className="flex shrink-0 items-center justify-between gap-4 px-1 py-1">
-			<p className="text-sm font-medium text-primary-foreground drop-shadow-sm">
+		<div className="game-chrome-surface flex shrink-0 items-center justify-between gap-4 rounded-xl px-3 py-2">
+			<p className="text-sm font-medium text-game-chrome-foreground">
 				{counterMode
 					? "Counter-offer — send to active player"
 					: "Build your trade, then choose bank or players"}

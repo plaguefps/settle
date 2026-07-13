@@ -34,7 +34,7 @@ export function DockContextPanel({
 	return (
 		<div
 			className={cn(
-				"flex w-full px-1 py-1",
+				"game-chrome-surface flex w-full rounded-xl px-2 py-2",
 				inTradeMode || inDevCardMode ? "min-h-36 flex-col items-stretch" : "min-h-14 items-center",
 				inDiscardMode && !inTradeMode && !inDevCardMode && "min-h-28 items-center",
 			)}

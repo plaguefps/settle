@@ -40,18 +40,17 @@ function ProfilePage() {
 	}
 
 	return (
-		<div className="min-h-screen bg-background px-4 py-8">
-			<div className="mx-auto w-full max-w-md space-y-4">
-				<Link
-					to="/"
-					className="text-sm text-muted-foreground hover:text-foreground hover:underline"
-				>
+		<div className="page-atmosphere min-h-screen">
+			<header className="flex items-center justify-between px-4 py-4 sm:px-6">
+				<Link to="/" className="text-sm font-medium text-muted-foreground hover:text-foreground">
 					← Back to lobby
 				</Link>
+			</header>
 
-				<Card>
+			<main className="mx-auto w-full max-w-md animate-page-enter px-4 pb-12">
+				<Card className="surface-glass shadow-none">
 					<CardHeader>
-						<CardTitle>Profile</CardTitle>
+						<CardTitle className="text-2xl tracking-tight">Profile</CardTitle>
 					</CardHeader>
 					<CardContent className="space-y-6">
 						<div className="flex items-center gap-3">
@@ -59,7 +58,7 @@ function ProfilePage() {
 								{identity.image ? (
 									<AvatarImage src={identity.image} alt={identity.displayName} />
 								) : null}
-								<AvatarFallback className="text-lg font-semibold">
+								<AvatarFallback className="bg-primary/15 text-lg font-semibold text-primary">
 									{identity.displayName.charAt(0).toUpperCase()}
 								</AvatarFallback>
 							</Avatar>
@@ -86,7 +85,7 @@ function ProfilePage() {
 
 						<Button
 							type="button"
-							variant="outline"
+							variant="destructive"
 							className="w-full"
 							disabled={isSigningOut}
 							onClick={() => void handleSignOut()}
@@ -95,7 +94,7 @@ function ProfilePage() {
 						</Button>
 					</CardContent>
 				</Card>
-			</div>
+			</main>
 		</div>
 	)
 }

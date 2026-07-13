@@ -18,17 +18,23 @@ type RoomSettingsPanelProps = {
 /** Host-editable match options shown in the pre-game lobby. */
 export function RoomSettingsPanel({ settings, isHost, onUpdate }: RoomSettingsPanelProps) {
 	return (
-		<Card className="bg-card">
-			<CardHeader className="py-3">
-				<CardTitle className="text-sm">Game settings</CardTitle>
+		<Card className="surface-glass shadow-none">
+			<CardHeader className="border-b border-border/60 py-4">
+				<CardTitle className="text-base">Game settings</CardTitle>
+				{!isHost && (
+					<p className="text-sm text-muted-foreground">Only the host can change these options.</p>
+				)}
 			</CardHeader>
-			<CardContent className="space-y-4 pt-0">
-				<div className="space-y-2">
+			<CardContent className="space-y-6 pt-5">
+				<div className="space-y-3">
 					<div className="flex items-center justify-between gap-2">
 						<Label htmlFor="vp-target" className="text-sm">
 							Victory points to win
 						</Label>
-						<span id="vp-target" className="text-sm font-medium tabular-nums">
+						<span
+							id="vp-target"
+							className="rounded-md bg-primary/10 px-2 py-0.5 text-sm font-semibold text-primary tabular-nums"
+						>
 							{settings.victoryPoints}
 						</span>
 					</div>
@@ -45,32 +51,40 @@ export function RoomSettingsPanel({ settings, isHost, onUpdate }: RoomSettingsPa
 							}}
 						/>
 					) : (
-						<p className="text-sm text-muted-foreground">{settings.victoryPoints}</p>
+						<p className="text-sm text-muted-foreground">{settings.victoryPoints} points</p>
 					)}
 				</div>
-				<div className="space-y-2">
+				<div className="space-y-3">
 					<div className="flex items-center justify-between gap-2">
 						<Label htmlFor="turn-timer" className="text-sm">
-							Turn timer ({MIN_TURN_TIMER_SECONDS}–{MAX_TURN_TIMER_SECONDS} seconds)
+							Turn timer
 						</Label>
-						<span id="turn-timer" className="text-sm font-medium tabular-nums">
+						<span
+							id="turn-timer"
+							className="rounded-md bg-muted px-2 py-0.5 text-sm font-semibold tabular-nums"
+						>
 							{settings.turnTimerSeconds}s
 						</span>
 					</div>
 					{isHost ? (
-						<Slider
-							aria-labelledby="turn-timer"
-							min={MIN_TURN_TIMER_SECONDS}
-							max={MAX_TURN_TIMER_SECONDS}
-							step={15}
-							value={[settings.turnTimerSeconds]}
-							onValueChange={value => {
-								const turnTimerSeconds = Array.isArray(value) ? value[0] : value
-								if (turnTimerSeconds !== undefined) onUpdate({ turnTimerSeconds })
-							}}
-						/>
+						<>
+							<Slider
+								aria-labelledby="turn-timer"
+								min={MIN_TURN_TIMER_SECONDS}
+								max={MAX_TURN_TIMER_SECONDS}
+								step={15}
+								value={[settings.turnTimerSeconds]}
+								onValueChange={value => {
+									const turnTimerSeconds = Array.isArray(value) ? value[0] : value
+									if (turnTimerSeconds !== undefined) onUpdate({ turnTimerSeconds })
+								}}
+							/>
+							<p className="text-xs text-muted-foreground">
+								{MIN_TURN_TIMER_SECONDS}–{MAX_TURN_TIMER_SECONDS} seconds per turn
+							</p>
+						</>
 					) : (
-						<p className="text-sm text-muted-foreground">{settings.turnTimerSeconds}s</p>
+						<p className="text-sm text-muted-foreground">{settings.turnTimerSeconds}s per turn</p>
 					)}
 				</div>
 			</CardContent>

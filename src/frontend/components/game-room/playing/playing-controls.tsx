@@ -259,7 +259,7 @@ export function PlayingActionBar({
 		<div className="relative">
 			<ActionHint
 				message={actionHint}
-				className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 w-full max-w-xs -translate-x-1/2 text-center text-xs text-amber-200/80"
+				className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 w-full max-w-xs -translate-x-1/2 text-center text-xs text-warning"
 			/>
 			<OutgoingTradePanel
 				publicState={publicState}

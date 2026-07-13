@@ -36,7 +36,7 @@ function RoomPageContent() {
 
 	if (!isReady || !identity) {
 		return (
-			<div className="flex min-h-screen items-center justify-center bg-game-ocean text-primary-foreground">
+			<div className="page-atmosphere flex min-h-screen items-center justify-center">
 				<p className="text-muted-foreground">Loading…</p>
 			</div>
 		)

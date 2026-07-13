@@ -8,6 +8,7 @@ type AnchoredPlayerCardProps = {
 	userId: UserId
 	displayName: string
 	color: string
+	image?: string | null
 	victoryPoints: number
 	trueVictoryPoints?: number
 	resourceCount: number
@@ -53,6 +54,7 @@ export function PlayerChips() {
 						userId={ps.userId}
 						displayName={ps.displayName}
 						color={lobby?.color ?? ps.color}
+						image={lobby?.image}
 						victoryPoints={ps.victoryPoints}
 						trueVictoryPoints={showTrueVp ? privateState.totalVictoryPoints : undefined}
 						resourceCount={ps.resourceCount}

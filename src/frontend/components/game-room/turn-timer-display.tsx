@@ -33,7 +33,7 @@ export function TurnTimerDisplay({ turnDeadlineMs, isMyTurn }: TurnTimerDisplayP
 
 	return (
 		<Badge
-			className="shrink-0 border-transparent bg-amber-600/90 px-2 py-0.5 text-xs font-semibold text-white tabular-nums hover:bg-amber-600/90"
+			className="shrink-0 border-transparent bg-warning px-2 py-0.5 text-xs font-semibold text-warning-foreground tabular-nums hover:bg-warning"
 			aria-live="polite"
 			aria-label={`${label} remaining`}
 		>

@@ -50,7 +50,7 @@ export function PlayingSidePanel({
 	return (
 		<>
 			{showStealTargets && (
-				<div className="space-y-2 rounded-lg bg-card p-3">
+				<div className="game-chrome-surface space-y-2 rounded-xl p-3">
 					<p className="text-xs font-medium text-muted-foreground">Steal from:</p>
 					{stealTargets.map(target => (
 						<Button
@@ -77,13 +77,13 @@ export function PlayingSidePanel({
 			)}
 
 			{showRobberPrompt && (
-				<p className="rounded-lg bg-card/90 px-3 py-2 text-xs text-amber-200 shadow-sm">
+				<p className="game-chrome-surface rounded-xl px-3 py-2 text-xs text-warning">
 					{robberPrompt}
 				</p>
 			)}
 
 			{showDiscardWait && (
-				<p className="rounded-lg bg-card/90 px-3 py-2 text-xs text-amber-200 shadow-sm">
+				<p className="game-chrome-surface rounded-xl px-3 py-2 text-xs text-warning">
 					Waiting for players to discard before moving the robber…
 				</p>
 			)}

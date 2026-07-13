@@ -21,6 +21,10 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 				content: "width=device-width, initial-scale=1",
 			},
 			{
+				name: "color-scheme",
+				content: "dark",
+			},
+			{
 				title: "Settle — Catan on Cloudflare",
 			},
 		],
@@ -38,7 +42,7 @@ function RootDocument() {
 	useAuthUxSideEffects()
 
 	return (
-		<html lang="en">
+		<html lang="en" className="dark">
 			<head>
 				<HeadContent />
 			</head>

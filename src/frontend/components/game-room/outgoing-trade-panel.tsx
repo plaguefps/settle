@@ -42,7 +42,7 @@ function acceptanceSummary(
 			</span>
 		)
 	}
-	return <span className="text-xs text-emerald-700">Ready</span>
+	return <span className="text-xs text-success">Ready</span>
 }
 
 /** UI for outgoing trade panel. */
@@ -57,11 +57,9 @@ export function OutgoingTradePanel({
 	if (managedOffers.length === 0) return null
 
 	return (
-		<ScrollArea className="max-h-48 shrink-0 px-1 py-1 text-primary-foreground">
+		<ScrollArea className="max-h-48 shrink-0 px-1 py-1 text-game-panel-foreground">
 			<div className="flex flex-col gap-2">
-				<p className="text-xs font-medium text-primary-foreground/80 drop-shadow-sm">
-					Your trade offers
-				</p>
+				<p className="text-xs font-medium text-game-panel-foreground/80">Your trade offers</p>
 				{managedOffers.map(offer => (
 					<OutgoingTradeOfferCard
 						key={offer.id}
@@ -110,13 +108,20 @@ function OutgoingTradeOfferCard({
 
 	return (
 		<div
-			className={cn("space-y-2 rounded-lg p-3 text-primary-foreground", expired && "opacity-60")}
+			className={cn(
+				"game-chrome-surface space-y-2 rounded-xl p-3 text-game-chrome-foreground",
+				expired && "opacity-60",
+			)}
 		>
 			<div className="space-y-1">
 				<p
 					className={cn(
 						"text-sm font-medium",
-						expired ? "text-amber-700" : secondsLeft <= 3 ? "text-amber-600" : undefined,
+						expired
+							? "text-warning"
+							: secondsLeft <= 3
+								? "text-warning"
+								: "text-game-chrome-foreground",
 					)}
 				>
 					{offer.toId ? "Counter-offer" : "Open offer"} — {expired ? "Expired" : `${secondsLeft}s`}
@@ -136,16 +141,16 @@ function OutgoingTradeOfferCard({
 					return (
 						<li
 							key={respondentId}
-							className="flex flex-wrap items-center justify-between gap-2 rounded bg-black/5 px-2 py-1"
+							className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/50 px-2 py-1"
 						>
 							<span>
 								<span className="font-medium">{name}</span>
 								<span
 									className={cn(
 										"ml-2",
-										declined && "text-red-600",
-										accepted && "text-emerald-700",
-										!declined && !accepted && "text-card-foreground/60",
+										declined && "text-destructive",
+										accepted && "text-success",
+										!declined && !accepted && "text-muted-foreground",
 									)}
 								>
 									{status}
@@ -157,8 +162,8 @@ function OutgoingTradeOfferCard({
 				})}
 			</ul>
 			{confirmTakeFor && offer.requestAny && !expired && (
-				<div className="rounded border border-dashed border-black/15 p-2">
-					<p className="mb-2 text-xs text-card-foreground/70">Choose what you take:</p>
+				<div className="rounded-lg border border-dashed border-border p-2">
+					<p className="mb-2 text-xs text-muted-foreground">Choose what you take:</p>
 					<BankResourcePicker
 						onPick={resource =>
 							setConfirmTake(prev => ({

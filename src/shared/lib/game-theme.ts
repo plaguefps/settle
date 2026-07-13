@@ -9,7 +9,7 @@ export const RESOURCE_LABELS: Record<Resource, string> = {
 	ore: "Ore",
 }
 
-/** Game ocean. */
+/** Game ocean fallback for non-CSS contexts (prefer `var(--game-ocean)` / `bg-game-ocean`). */
 export const GAME_OCEAN = "oklch(0.32 0.08 250)"
 
 /** Pip count under number tokens (standard Catan distribution). */

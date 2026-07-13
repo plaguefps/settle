@@ -1,6 +1,11 @@
 import type { UserId } from "@/shared/types/ids"
-import { useRef, type ReactNode } from "react"
-import { DevCardIcon, LargestArmyIcon, LongestRoadIcon } from "@/frontend/components/game/icons"
+import { useRef, type ReactNode, type Ref } from "react"
+import {
+	DevCardIcon,
+	LongestRoadIcon,
+	MysteryCardIcon,
+	RobberIcon,
+} from "@/frontend/components/game/icons"
 import { Avatar, AvatarFallback, AvatarImage } from "@/frontend/components/ui/avatar"
 import { Badge } from "@/frontend/components/ui/badge"
 import { Card, CardContent } from "@/frontend/components/ui/card"
@@ -56,15 +61,23 @@ function PlayerAvatar({
 	color: string
 	image?: string | null
 	disconnected?: boolean
-	size?: "default" | "lg"
+	size?: "default" | "lg" | "xl"
 }) {
 	return (
 		<Avatar
-			size={size === "lg" ? "lg" : "default"}
-			className={cn("size-9", size === "lg" && "size-12", disconnected && "grayscale")}
+			size={size === "default" ? "default" : "lg"}
+			className={cn(
+				"size-9",
+				size === "lg" && "size-12",
+				size === "xl" && "size-14",
+				disconnected && "grayscale",
+			)}
 		>
 			{image ? <AvatarImage src={image} alt="" /> : null}
-			<AvatarFallback className="text-sm font-bold text-white" style={{ backgroundColor: color }}>
+			<AvatarFallback
+				className={cn("font-bold text-white", size === "xl" ? "text-base" : "text-sm")}
+				style={{ backgroundColor: color }}
+			>
 				{initial}
 			</AvatarFallback>
 		</Avatar>
@@ -93,6 +106,86 @@ function AnchoredResourceCountLabel({
 	)
 }
 
+function OverlayCountTile({
+	icon,
+	count,
+	label,
+	countRef,
+}: {
+	icon: ReactNode
+	count: number
+	label: string
+	countRef?: Ref<HTMLSpanElement>
+}) {
+	return (
+		<StatTooltip label={label}>
+			<span className="relative inline-flex shrink-0 drop-shadow-sm">
+				{icon}
+				<span
+					ref={countRef}
+					className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-sm bg-primary px-0.5 text-[10px] font-bold text-primary-foreground tabular-nums"
+				>
+					{count}
+				</span>
+			</span>
+		</StatTooltip>
+	)
+}
+
+function OverlayStatStack({
+	icon,
+	value,
+	emphasized,
+	label,
+}: {
+	icon: ReactNode
+	value: number
+	emphasized: boolean
+	label: string
+}) {
+	return (
+		<StatTooltip label={label}>
+			<span
+				className={cn(
+					"inline-flex min-w-7 flex-col items-center gap-0.5",
+					emphasized ? "text-foreground" : "text-muted-foreground",
+				)}
+			>
+				{icon}
+				<span
+					className={cn(
+						"text-sm leading-none font-bold tabular-nums",
+						emphasized && "text-foreground",
+					)}
+				>
+					{value}
+				</span>
+			</span>
+		</StatTooltip>
+	)
+}
+
+function OverlayResourceCountTile({
+	userId,
+	resourceCount,
+}: {
+	userId: UserId
+	resourceCount: number
+}) {
+	const ref = useRef<HTMLSpanElement>(null)
+	const { playerResourceCountAnchorId } = useAnchorRegistry()
+	useAnimationAnchor(playerResourceCountAnchorId(userId), ref)
+
+	return (
+		<OverlayCountTile
+			icon={<MysteryCardIcon size={40} />}
+			count={resourceCount}
+			label="Resource cards"
+			countRef={ref}
+		/>
+	)
+}
+
 /** UI for player card. */
 export function PlayerCard({
 	displayName,
@@ -118,16 +211,84 @@ export function PlayerCard({
 	const mutedText = "text-muted-foreground"
 	const activeText = "text-foreground"
 
+	if (isOverlay) {
+		return (
+			<div
+				className={cn(
+					"flex flex-col items-center gap-1 rounded-xl border border-game-chrome-border bg-game-panel px-3 pt-1.5 pb-2 text-game-panel-foreground shadow-md backdrop-blur-sm",
+					isActive && "border-primary ring-2 ring-primary/40",
+					disconnected && "opacity-50",
+				)}
+			>
+				<div className="flex max-w-full items-center justify-center gap-1.5 px-1">
+					<p className="truncate text-xs font-semibold tracking-tight" style={{ color }}>
+						{displayName}
+					</p>
+					{disconnected && (
+						<Badge
+							variant="outline"
+							className="shrink-0 border-border text-[10px] text-muted-foreground"
+						>
+							Off
+						</Badge>
+					)}
+				</div>
+
+				<div className="flex items-end gap-2.5">
+					<div className="relative shrink-0 pb-1">
+						<PlayerAvatar
+							initial={initial}
+							color={color}
+							image={image}
+							disconnected={disconnected}
+							size="xl"
+						/>
+						<span className="absolute -bottom-0.5 left-1/2 z-10 -translate-x-1/2 rounded-sm bg-secondary px-1.5 py-0.5 text-[11px] leading-none font-bold text-secondary-foreground tabular-nums shadow-sm">
+							{vpLabel}
+						</span>
+					</div>
+
+					<div className="flex items-end gap-1.5 pb-0.5">
+						{anchorUserId ? (
+							<OverlayResourceCountTile userId={anchorUserId} resourceCount={resourceCount} />
+						) : (
+							<OverlayCountTile
+								icon={<MysteryCardIcon size={40} />}
+								count={resourceCount}
+								label="Resource cards"
+							/>
+						)}
+						<OverlayCountTile
+							icon={<DevCardIcon size={40} />}
+							count={devCardCount}
+							label="Development cards"
+						/>
+					</div>
+
+					<div className="flex items-end gap-2.5 pb-0.5">
+						<OverlayStatStack
+							icon={<LongestRoadIcon size={22} color={color} />}
+							value={longestRoad}
+							emphasized={hasLongestRoad}
+							label={`Longest road (${LONGEST_ROAD_MIN}+ to claim)`}
+						/>
+						<OverlayStatStack
+							icon={<RobberIcon size={22} color={color} />}
+							value={knightsPlayed}
+							emphasized={hasLargestArmy}
+							label={`Largest army (${LARGEST_ARMY_MIN}+ knights)`}
+						/>
+					</div>
+				</div>
+			</div>
+		)
+	}
+
 	const cardBody = (
 		<>
 			<div className="relative shrink-0">
 				<PlayerAvatar initial={initial} color={color} image={image} disconnected={disconnected} />
-				<Badge
-					className={cn(
-						"absolute -bottom-1 left-1/2 h-5 min-w-5 -translate-x-1/2 px-1 text-[10px]",
-						isOverlay ? "bg-primary text-primary-foreground" : "bg-primary",
-					)}
-				>
+				<Badge className="absolute -bottom-1 left-1/2 h-5 min-w-5 -translate-x-1/2 bg-primary px-1 text-[10px]">
 					{vpLabel}
 				</Badge>
 			</div>
@@ -137,13 +298,7 @@ export function PlayerCard({
 						{displayName}
 					</p>
 					{disconnected && (
-						<Badge
-							variant="outline"
-							className={cn(
-								"shrink-0 text-[10px]",
-								isOverlay && "border-border text-muted-foreground",
-							)}
-						>
+						<Badge variant="outline" className="shrink-0 text-[10px]">
 							Off
 						</Badge>
 					)}
@@ -166,11 +321,9 @@ export function PlayerCard({
 							{devCardCount}
 						</span>
 					</StatTooltip>
-					{!isOverlay && (
-						<StatTooltip label="Victory points">
-							<span>{vpLabel} VP</span>
-						</StatTooltip>
-					)}
+					<StatTooltip label="Victory points">
+						<span>{vpLabel} VP</span>
+					</StatTooltip>
 				</div>
 			</div>
 			<div className="flex shrink-0 flex-col gap-0.5">
@@ -181,7 +334,7 @@ export function PlayerCard({
 							hasLongestRoad ? cn("font-semibold", activeText) : mutedText,
 						)}
 					>
-						<LongestRoadIcon size={12} />
+						<LongestRoadIcon size={12} color={color} />
 						{longestRoad}
 					</div>
 				</StatTooltip>
@@ -192,27 +345,13 @@ export function PlayerCard({
 							hasLargestArmy ? cn("font-semibold", activeText) : mutedText,
 						)}
 					>
-						<LargestArmyIcon size={12} />
+						<RobberIcon size={12} color={color} />
 						{knightsPlayed}
 					</div>
 				</StatTooltip>
 			</div>
 		</>
 	)
-
-	if (isOverlay) {
-		return (
-			<div
-				className={cn(
-					"flex items-center gap-2 rounded-lg border border-game-chrome-border bg-game-panel px-2.5 py-2 text-game-panel-foreground shadow-md backdrop-blur-sm",
-					isActive && "border-warning/70 ring-2 ring-warning/35",
-					disconnected && "opacity-50",
-				)}
-			>
-				{cardBody}
-			</div>
-		)
-	}
 
 	if (compact) {
 		return (

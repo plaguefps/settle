@@ -8,6 +8,7 @@ import {
 	WrongPhaseError,
 } from "@/shared/errors/game"
 import {
+	AlreadyInAnotherRoomError,
 	InvalidSettingsError,
 	MinPlayersError,
 	NotHostError,
@@ -58,6 +59,7 @@ const lobbyRpcErrorMembers = [
 	RoomFullError,
 	RoomNotJoinableError,
 	PlayerBannedFromRoomError,
+	AlreadyInAnotherRoomError,
 	RpcSystemError,
 ] as const
 

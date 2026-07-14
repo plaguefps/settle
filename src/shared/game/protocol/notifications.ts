@@ -1,14 +1,23 @@
 import * as S from "effect/Schema"
 import { RoomIdSchema, type RoomId } from "@/shared/types/ids"
 
-/** Room the user can return to after leaving the game WebSocket. */
-export const PendingReconnectRoomSchema = S.Struct({
+/** Shared room identity used for active membership and reconnect offers. */
+export const RoomRefSchema = S.Struct({
 	roomId: RoomIdSchema,
 	roomName: S.String,
 })
 
-/** Inferred {@link PendingReconnectRoomSchema}. */
-export type PendingReconnectRoom = typeof PendingReconnectRoomSchema.Type
+/** Inferred {@link RoomRefSchema}. */
+export type RoomRef = typeof RoomRefSchema.Type
+
+/**
+ * Room offered for reconnect after soft-disconnect.
+ * Same shape as {@link RoomRef}; prefer `RoomRef` for active membership.
+ */
+export type PendingReconnectRoom = RoomRef
+
+/** @see RoomRefSchema */
+export const PendingReconnectRoomSchema = RoomRefSchema
 
 /** User-session notification pushed over the user WebSocket. */
 export type NotifyBody =

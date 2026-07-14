@@ -1,10 +1,12 @@
+import type { ClaimMode } from "@/shared/game/protocol"
 import { joinRoomBootstrapFn } from "@/shared/server-functions/room"
 
-export const roomBootstrapQueryKey = (roomId: string) => ["room-bootstrap", roomId] as const
+export const roomBootstrapQueryKey = (roomId: string, mode: ClaimMode = "exclusive") =>
+	["room-bootstrap", roomId, mode] as const
 
-export const roomBootstrapQueryOptions = (roomId: string) => ({
-	queryKey: roomBootstrapQueryKey(roomId),
-	queryFn: () => joinRoomBootstrapFn({ data: { roomId } }),
+export const roomBootstrapQueryOptions = (roomId: string, mode: ClaimMode = "exclusive") => ({
+	queryKey: roomBootstrapQueryKey(roomId, mode),
+	queryFn: () => joinRoomBootstrapFn({ data: { roomId, mode } }),
 	staleTime: Number.POSITIVE_INFINITY,
 	retry: false,
 })

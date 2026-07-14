@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test"
 import {
+	disconnectMembershipAction,
 	shouldClearPendingReconnectOnPhaseCommit,
-	shouldOfferPendingReconnectOnDisconnect,
 } from "@/backend/durable-objects/pending-reconnect"
 
 describe("shouldClearPendingReconnectOnPhaseCommit", () => {
@@ -17,14 +17,14 @@ describe("shouldClearPendingReconnectOnPhaseCommit", () => {
 	})
 })
 
-describe("shouldOfferPendingReconnectOnDisconnect", () => {
-	it("offers reconnect during setup and playing", () => {
-		expect(shouldOfferPendingReconnectOnDisconnect("setup")).toBe(true)
-		expect(shouldOfferPendingReconnectOnDisconnect("playing")).toBe(true)
+describe("disconnectMembershipAction", () => {
+	it("releases active membership in lobby or finished", () => {
+		expect(disconnectMembershipAction("lobby")).toBe("release")
+		expect(disconnectMembershipAction("finished")).toBe("release")
 	})
 
-	it("does not offer reconnect in lobby or after the match ends", () => {
-		expect(shouldOfferPendingReconnectOnDisconnect("lobby")).toBe(false)
-		expect(shouldOfferPendingReconnectOnDisconnect("finished")).toBe(false)
+	it("offers pending reconnect during an in-progress match", () => {
+		expect(disconnectMembershipAction("setup")).toBe("pending-reconnect")
+		expect(disconnectMembershipAction("playing")).toBe("pending-reconnect")
 	})
 })

@@ -2,7 +2,7 @@ import type { TurnTimerKind } from "@/shared/game/core/state-types"
 import type { GameAction } from "@/shared/game/protocol"
 import type { GameState } from "@/shared/game/protocol/state/game"
 import type { UserId } from "@/shared/types/ids"
-import { isBotUserId } from "@/shared/game/bots/bot-player"
+import { isAutomatedSeat, isBotUserId } from "@/shared/game/bots/bot-player"
 import { canBotAutoEndTurn } from "@/shared/game/bots/playing-blockers"
 import { getPlayersOnHex, listBuildableRoadEdges } from "@/shared/game/building/validators"
 import { canCompleteTurn, canRollDice } from "@/shared/game/core/playing-turn"
@@ -369,10 +369,14 @@ export function autoTurnAction(state: GameState): AutoTurnAction | null {
 
 	if (state.pendingDiscard.length > 0) {
 		const playerId = state.pendingDiscard[0]!
+		// Handed-off / native bot seats are driven by runBotTurns, not the turn timer.
+		if (isAutomatedSeat(state, playerId)) return null
 		const cards = pickAutoDiscardCards(state, playerId)
 		if (!cards) return null
 		return { type: "discard", playerId, cards }
 	}
+
+	if (isAutomatedSeat(state, current.userId)) return null
 
 	const roadAction = pickAutoRoadBuildingAction(state)
 	if (roadAction) return roadAction

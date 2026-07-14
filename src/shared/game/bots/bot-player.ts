@@ -18,6 +18,19 @@ export function isBotPlayer(player: BotIdentifiable): boolean {
 	return player.isBot === true || isBotUserId(player.userId)
 }
 
+/**
+ * True when this seat is bot-controlled — native `bot:` id or a human seat
+ * handed off via force-override (`players[].isBot`).
+ */
+export function isAutomatedSeat(
+	state: Pick<GameState, "players">,
+	userId: UserId | string,
+): boolean {
+	if (isBotUserId(userId)) return true
+	const player = state.players.find(p => p.userId === userId)
+	return player?.isBot === true
+}
+
 /** Next bot display name. */
 export function nextBotDisplayName(players: BotIdentifiable[]): string {
 	const botCount = players.filter(p => isBotPlayer(p)).length

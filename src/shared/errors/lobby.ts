@@ -112,3 +112,16 @@ export class MinPlayersError extends S.TaggedErrorClass<MinPlayersError>()("MinP
 		return `Not enough players (${this.current}/${this.required}) to start the game.`
 	}
 }
+
+/** User is already seated in a different room. */
+export class AlreadyInAnotherRoomError extends S.TaggedErrorClass<AlreadyInAnotherRoomError>()(
+	"AlreadyInAnotherRoomError",
+	{
+		roomId: RoomIdSchema,
+		roomName: S.String,
+	},
+) {
+	override get message() {
+		return `You are already in ${this.roomName}. Leave or override to join another room.`
+	}
+}

@@ -1,8 +1,14 @@
 import type { PlayActionError, RpcDomainError } from "@/shared/rpc/errors"
+import type { RoomId } from "@/shared/types/ids"
+import { Exit } from "effect"
+import * as S from "effect/Schema"
+import { AlreadyInAnotherRoomError } from "@/shared/errors/lobby"
 import { isPlayActionHintError, RpcSystemError } from "@/shared/rpc/errors"
 
 /** How a decoded RPC error should be presented in the UI. */
 export type RpcErrorPresentation = "hint" | "toast"
+
+const decodeAlreadyInAnotherRoomError = S.decodeUnknownExit(AlreadyInAnotherRoomError)
 
 /** Whether a play-action RPC error reflects an expected invalid player action. */
 export function isUserActionError(error: PlayActionError): boolean {
@@ -41,4 +47,13 @@ export function formatThrownError(error: unknown): string {
 		return error.message
 	}
 	return "An error occurred"
+}
+
+/** Narrows a thrown value to {@link AlreadyInAnotherRoomError} fields when present. */
+export function getAlreadyInAnotherRoomError(
+	error: unknown,
+): { roomId: RoomId; roomName: string } | null {
+	const exit = decodeAlreadyInAnotherRoomError(error)
+	if (!Exit.isSuccess(exit)) return null
+	return { roomId: exit.value.roomId, roomName: exit.value.roomName }
 }

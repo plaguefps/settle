@@ -30,7 +30,7 @@ function LobbyPage() {
 
 	const handleCreate = () => {
 		if (!identity) return
-		createRoomMutation.mutate()
+		createRoomMutation.mutate({})
 	}
 
 	const handleJoin = (roomId: string) => {

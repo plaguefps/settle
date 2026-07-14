@@ -7,6 +7,8 @@ export {
 	type MessageEnvelope,
 } from "@/shared/game/protocol/envelope"
 export type { RequestId } from "@/shared/types/ids"
+export type { ClaimMode } from "@/shared/game/protocol/claim-mode"
+export { ClaimModeSchema } from "@/shared/game/protocol/claim-mode"
 export type {
 	CreateRoomParams,
 	JoinRoomBody,
@@ -15,8 +17,19 @@ export type {
 	UnregisterRoomBody,
 } from "@/shared/game/protocol/room-registry"
 export { PublicRoomSchema, RegisterRoomBodySchema } from "@/shared/game/protocol/room-registry"
-export type { NotifyBody, PendingReconnectRoom } from "@/shared/game/protocol/notifications"
-export { PendingReconnectRoomSchema } from "@/shared/game/protocol/notifications"
+export type {
+	NotifyBody,
+	PendingReconnectRoom,
+	RoomRef,
+} from "@/shared/game/protocol/notifications"
+export { PendingReconnectRoomSchema, RoomRefSchema } from "@/shared/game/protocol/notifications"
+export {
+	decodeReconnectTokenPayload,
+	RECONNECT_SUPERSEDED_CLOSE_CODE,
+	RECONNECT_SUPERSEDED_REASON,
+	ReconnectTokenPayloadSchema,
+	type ReconnectTokenPayload,
+} from "@/shared/game/protocol/reconnect"
 export type { LobbyRegistryState, UserSessionState } from "@/shared/game/protocol/agent-state"
 export { decodePlayerPrivateState } from "@/shared/game/protocol/decode-private-state"
 export {

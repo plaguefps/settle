@@ -23,10 +23,3 @@ export function clearRoomReconnectToken(roomId: string): void {
 	if (!roomId || typeof sessionStorage === "undefined") return
 	sessionStorage.removeItem(storageKey(roomId))
 }
-
-/** Decodes a `reconnect_token` event payload. */
-export function decodeReconnectTokenPayload(payload: unknown): ReconnectToken | null {
-	if (payload === null || typeof payload !== "object") return null
-	if (!("token" in payload) || typeof payload.token !== "string") return null
-	return decodeReconnectTokenOrNull(payload.token)
-}

@@ -1,12 +1,11 @@
+import {
+	RECONNECT_SUPERSEDED_CLOSE_CODE,
+	RECONNECT_SUPERSEDED_REASON,
+} from "@/shared/game/protocol/reconnect"
 import { createReconnectToken, type ReconnectToken } from "@/shared/types/ids"
 
-/** WebSocket close code when a reconnect token was superseded by another session. */
-export const RECONNECT_SUPERSEDED_CLOSE_CODE = 4000
-
-export const RECONNECT_SUPERSEDED_REASON = "Superseded"
-
 export type ReconnectSessionDecision =
-	| { action: "accept"; reconnectToken: ReconnectToken; closeOthers: true }
+	| { action: "accept"; reconnectToken: ReconnectToken }
 	| {
 			action: "reject"
 			code: typeof RECONNECT_SUPERSEDED_CLOSE_CODE
@@ -29,19 +28,16 @@ export function resolveReconnectSession(
 ): ReconnectSessionDecision {
 	const { presentedToken, activeToken, hasOtherConnections } = input
 
-	if (hasOtherConnections && activeToken) {
+	if (hasOtherConnections && activeToken && presentedToken !== null) {
 		if (presentedToken === activeToken) {
-			return { action: "accept", reconnectToken: activeToken, closeOthers: true }
+			return { action: "accept", reconnectToken: activeToken }
 		}
-		if (presentedToken !== null) {
-			return {
-				action: "reject",
-				code: RECONNECT_SUPERSEDED_CLOSE_CODE,
-				reason: RECONNECT_SUPERSEDED_REASON,
-			}
+		return {
+			action: "reject",
+			code: RECONNECT_SUPERSEDED_CLOSE_CODE,
+			reason: RECONNECT_SUPERSEDED_REASON,
 		}
-		return { action: "accept", reconnectToken: createReconnectToken(), closeOthers: true }
 	}
 
-	return { action: "accept", reconnectToken: createReconnectToken(), closeOthers: true }
+	return { action: "accept", reconnectToken: createReconnectToken() }
 }

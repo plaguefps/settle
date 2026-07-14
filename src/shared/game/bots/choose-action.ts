@@ -2,7 +2,7 @@ import type { GameAction } from "@/shared/game/protocol"
 import type { GameState } from "@/shared/game/protocol/state/game"
 import type { UserId } from "@/shared/types/ids"
 import { Effect } from "effect"
-import { isBotPlayer, isBotUserId } from "@/shared/game/bots/bot-player"
+import { isAutomatedSeat, isBotPlayer } from "@/shared/game/bots/bot-player"
 import { enumerateDiscardAction } from "@/shared/game/bots/enumerate-legal-actions"
 import {
 	planCurrentBotPlayingAction,
@@ -26,7 +26,11 @@ export type BotDecision = {
 /** End turn for the current bot when legally allowed; used by the picker and GameRoomDO. */
 export function botEndTurnDecision(state: GameState): BotDecision | null {
 	const current = getCurrentPlayer(state)
-	if (!current || !isBotUserId(current.userId) || !canBotAutoEndTurn(state, current.userId)) {
+	if (
+		!current ||
+		!isAutomatedSeat(state, current.userId) ||
+		!canBotAutoEndTurn(state, current.userId)
+	) {
 		return null
 	}
 	return { action: { type: "end_turn" }, playerId: current.userId }
@@ -34,7 +38,7 @@ export function botEndTurnDecision(state: GameState): BotDecision | null {
 
 function pickPendingDiscard(state: GameState): BotDecision | null {
 	for (const botId of state.pendingDiscard) {
-		if (!isBotUserId(botId)) continue
+		if (!isAutomatedSeat(state, botId)) continue
 		const discard = enumerateDiscardAction(state, botId)
 		if (discard) return { action: discard, playerId: botId }
 	}
@@ -44,7 +48,7 @@ function pickPendingDiscard(state: GameState): BotDecision | null {
 function pickPendingRoadBuilding(state: GameState) {
 	return Effect.gen(function* () {
 		for (const ps of state.playerStates) {
-			if (!isBotUserId(ps.userId)) continue
+			if (!isAutomatedSeat(state, ps.userId)) continue
 			const action = yield* planRoadBuildingPlacement(state, ps.userId)
 			if (action) return { action, playerId: ps.userId } as BotDecision
 		}
@@ -55,7 +59,7 @@ function pickPendingRoadBuilding(state: GameState) {
 function pickTradeConfirmations(state: GameState): Effect.Effect<BotDecision | null> {
 	return Effect.gen(function* () {
 		for (const ps of state.playerStates) {
-			if (!isBotUserId(ps.userId)) continue
+			if (!isAutomatedSeat(state, ps.userId)) continue
 			const action = yield* pickTradeConfirmation(state, ps.userId)
 			if (action) return { action, playerId: ps.userId }
 		}
@@ -67,7 +71,7 @@ function pickTradeResponses(state: GameState): Effect.Effect<BotDecision | null>
 	return Effect.gen(function* () {
 		for (const offer of state.activeTradeOffers) {
 			for (const ps of state.playerStates) {
-				if (!isBotUserId(ps.userId)) continue
+				if (!isAutomatedSeat(state, ps.userId)) continue
 				if (!isEligibleTradeResponder(state, offer, ps.userId)) continue
 				const response = yield* pickTradeResponse(state, ps.userId, offer)
 				if (response) return { action: response, playerId: ps.userId }
@@ -80,7 +84,7 @@ function pickTradeResponses(state: GameState): Effect.Effect<BotDecision | null>
 function pickSetupTurn(state: GameState): BotDecision | null {
 	if (state.phase !== "setup") return null
 	const currentId = getCurrentSetupPlayerUserId(state)
-	if (!currentId || !isBotUserId(currentId)) return null
+	if (!currentId || !isAutomatedSeat(state, currentId)) return null
 	const action = chooseSetupAction(state, currentId)
 	if (!action) return null
 	return { action, playerId: currentId }
@@ -90,7 +94,7 @@ function pickPlayingTurn(state: GameState) {
 	return Effect.gen(function* () {
 		if (state.phase !== "playing") return null
 		const current = getCurrentPlayer(state)
-		if (!current || !isBotUserId(current.userId)) return null
+		if (!current || !isAutomatedSeat(state, current.userId)) return null
 		if (hasPendingDiscards(state)) return null
 
 		const action = yield* planCurrentBotPlayingAction(state, current.userId)
@@ -107,7 +111,7 @@ export function pickNextBotAction(state: GameState) {
 		const prepared = prepareBotActionState(state)
 		const current = getCurrentPlayer(prepared)
 		const currentBotTurn =
-			prepared.phase === "playing" && current != null && isBotUserId(current.userId)
+			prepared.phase === "playing" && current != null && isAutomatedSeat(prepared, current.userId)
 
 		return (
 			pickPendingDiscard(prepared) ??

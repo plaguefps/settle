@@ -1,4 +1,4 @@
-import type { CreateRoomParams, GameAction, JoinRoomBody } from "@/shared/game/protocol"
+import type { ClaimMode, CreateRoomParams, GameAction, JoinRoomBody } from "@/shared/game/protocol"
 import type { GamePublicState, GameState } from "@/shared/game/protocol/state/game"
 import type { GamePhase } from "@/shared/game/types"
 import {
@@ -10,20 +10,26 @@ import {
 	type ConnectionContext,
 } from "agents"
 import { Effect, Option, Schema } from "effect"
-import { decodeGameRoomConnectQuery } from "@/backend/durable-objects/game-room-connect-query"
+import {
+	claimUserRoom,
+	dissolveReconnectMembership,
+	releaseUserRoom,
+} from "@/backend/durable-objects/game-room-membership"
+import {
+	detachGameRoomUser,
+	handleGameRoomConnect,
+	type GameRoomSessionHost,
+	type SessionConnectionState,
+} from "@/backend/durable-objects/game-room-session"
 import {
 	publishFromAuthoritativeState,
 	syncPrivateStatesForConnections,
 } from "@/backend/durable-objects/game-room-sync"
-import {
-	shouldClearPendingReconnectOnPhaseCommit,
-	shouldOfferPendingReconnectOnDisconnect,
-} from "@/backend/durable-objects/pending-reconnect"
+import { shouldClearPendingReconnectOnPhaseCommit } from "@/backend/durable-objects/pending-reconnect"
 import {
 	lobbyRegistryAdvertisementKey,
 	shouldAdvertisePublicRoom,
 } from "@/backend/durable-objects/public-room-list"
-import { resolveReconnectSession } from "@/backend/durable-objects/reconnect-session"
 import { InvalidActionError } from "@/shared/errors/game"
 import {
 	PlayerBannedFromRoomError,
@@ -31,7 +37,7 @@ import {
 	RoomNotFoundError,
 	RoomNotJoinableError,
 } from "@/shared/errors/lobby"
-import { isBotUserId } from "@/shared/game/bots/bot-player"
+import { isAutomatedSeat, isBotPlayer } from "@/shared/game/bots/bot-player"
 import { BOT_ACTION_DELAY_MS } from "@/shared/game/bots/bot-timing"
 import {
 	botEndTurnDecision,
@@ -42,8 +48,7 @@ import { prepareBotActionState } from "@/shared/game/bots/playing-blockers"
 import { pickFallbackSetupAction } from "@/shared/game/bots/setup-strategy"
 import { applyAction } from "@/shared/game/core/apply-action"
 import { decodeKnownGameState, decodeStoredGameState } from "@/shared/game/core/decode-state"
-import { appendLog } from "@/shared/game/core/game-log"
-import { handleLobbyLeave, isLobbyBanned } from "@/shared/game/core/lobby-actions"
+import { isLobbyBanned } from "@/shared/game/core/lobby-actions"
 import {
 	createInitialGameState,
 	getCurrentPlayer,
@@ -51,8 +56,7 @@ import {
 	toPlayerPrivateState,
 	toPublicState,
 } from "@/shared/game/core/state-types"
-import { createEnvelope, type NotifyBody, parseGameAction } from "@/shared/game/protocol"
-import { connClose, connSend } from "@/shared/game/protocol/ws"
+import { parseGameAction } from "@/shared/game/protocol"
 import { minTradeOfferExpiry, processExpiredTradeOffers } from "@/shared/game/trading/trade"
 import { canAutoEndTurn } from "@/shared/game/turn-timer"
 import {
@@ -71,18 +75,12 @@ import {
 	type PlayActionRpcWire,
 	type ViewerSnapshotRpcWire,
 } from "@/shared/rpc"
-import { asRoomId, type ReconnectToken, type UserId } from "@/shared/types/ids"
+import { asRoomId, type UserId } from "@/shared/types/ids"
 
 /** Room is deleted after this long with no active WebSocket connections. */
 export const ROOM_IDLE_CLEANUP_MS = 60 * 60 * 1000
 
 export const IDLE_SINCE_STORAGE_KEY = "idleSince:v1"
-
-type SessionConnectionState = {
-	userId: UserId
-	displayName: string
-	reconnectToken: ReconnectToken
-}
 
 /** Authoritative game room agent: RPC bootstrap, WebSockets, alarms, lobby registry sync. */
 export class GameRoom extends Agent<Env, GamePublicState | null> {
@@ -121,9 +119,23 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			Schema.Void,
 			LobbyRpcErrorSchema,
 			Effect.gen({ self: this }, function* () {
-				yield* this.joinRoom(params.userId, params.displayName, params.image ?? null)
+				yield* this.joinRoom(params.userId, params.displayName, params.image ?? null, params.mode)
 				yield* this.commitAndBroadcast({ registry: true })
 			}).pipe(Effect.tapCause(cause => Effect.logError(cause))),
+		)
+	}
+
+	/**
+	 * Server Method: Force-leaves a user (session override).
+	 * Lobby removes the seat; in-game hands the seat to bot AI, closes sockets, and releases membership.
+	 */
+	async forceLeave(userId: UserId): Promise<LobbyVoidRpcWire> {
+		return runAgentRpcPromise(
+			Schema.Void,
+			LobbyRpcErrorSchema,
+			detachGameRoomUser(this.sessionHost(), userId, "force-override").pipe(
+				Effect.tapCause(cause => Effect.logError(cause)),
+			),
 		)
 	}
 
@@ -150,16 +162,30 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 	}
 
 	override async onConnect(connection: Connection<SessionConnectionState>, ctx: ConnectionContext) {
-		await this.handleConnect(connection, ctx).pipe(Effect.runPromise)
+		await handleGameRoomConnect(this.sessionHost(), connection, ctx).pipe(Effect.runPromise)
 	}
 
 	override async onClose(connection: Connection<SessionConnectionState>) {
-		await this.handleClose(connection).pipe(Effect.runPromise)
+		await Effect.gen({ self: this }, function* () {
+			const session = connection.state
+			if (!session?.userId) return
+			yield* detachGameRoomUser(this.sessionHost(), session.userId, "socket-close", {
+				except: connection,
+			})
+		}).pipe(
+			Effect.tapError(error => Effect.logError(error)),
+			Effect.catch(() => Effect.void),
+			Effect.runPromise,
+		)
 	}
 
 	override async alarm() {
 		await super.alarm()
-		await this.handleAlarm().pipe(Effect.runPromise)
+		await this.handleAlarm().pipe(
+			Effect.tapError(error => Effect.logError(error)),
+			Effect.catch(() => Effect.void),
+			Effect.runPromise,
+		)
 	}
 
 	/** Client Method: Applies an action to the game state. */
@@ -172,6 +198,14 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 				const { connection } = getCurrentAgent()
 				const session = connection?.state as SessionConnectionState | null
 				if (!connection || !session?.userId) {
+					return yield* new NoActiveSessionError({
+						action: action.type,
+						phase: this.gameState?.phase ?? "lobby",
+					})
+				}
+
+				const seated = this.gameState?.players.find(p => p.userId === session.userId)
+				if (!seated || isBotPlayer(seated)) {
 					return yield* new NoActiveSessionError({
 						action: action.type,
 						phase: this.gameState?.phase ?? "lobby",
@@ -207,6 +241,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 	private createRoom(params: CreateRoomParams) {
 		if (this.gameState) return Effect.void
 		return Effect.gen({ self: this }, function* () {
+			yield* claimUserRoom(this.env, params.hostId, params.roomId, params.name, params.mode)
 			this.gameState = yield* createInitialGameState(
 				params.roomId,
 				params.name,
@@ -217,73 +252,23 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			)
 			yield* this.commitAndBroadcast({ registry: true })
 			this.markRoomIdleIfEmpty()
-		})
-	}
-
-	/** Handles a new WebSocket connection. */
-	private handleConnect(connection: Connection<SessionConnectionState>, ctx: ConnectionContext) {
-		return Effect.gen({ self: this }, function* () {
-			const url = new URL(ctx.request.url)
-
-			if (!this.gameState) {
-				connection.close(1008, "Room not found")
-				return
-			}
-
-			const query = decodeGameRoomConnectQuery(url.searchParams)
-			if (!query) {
-				connection.close(1008, "Invalid or missing userId")
-				return
-			}
-			const { userId, displayName, token: presentedToken } = query
-
-			if (isBotUserId(userId)) {
-				connection.close(1008, "Bots cannot connect via WebSocket")
-				return
-			}
-
-			if (!this.gameState.players.some(p => p.userId === userId)) {
-				connection.close(1008, "Not a member of this room")
-				return
-			}
-
-			const { hasOtherConnections, activeToken } = this.findOtherUserSession(userId, connection)
-			const decision = resolveReconnectSession({
-				presentedToken,
-				activeToken,
-				hasOtherConnections,
-			})
-			switch (decision.action) {
-				case "reject":
-					connection.close(decision.code, decision.reason)
-					return
-				case "accept":
-					break
-				default: {
-					const _exhaustive: never = decision
-					return _exhaustive
-				}
-			}
-
-			this.clearRoomIdle()
-			connection.setState({
-				userId,
-				displayName,
-				reconnectToken: decision.reconnectToken,
-			})
-			if (decision.closeOthers) {
-				yield* this.closeOtherSocketsForUser(userId, connection)
-			}
-			yield* connSend(
-				connection,
-				createEnvelope("event", "reconnect_token", { token: decision.reconnectToken }),
-			)
-
-			yield* this.markPlayerConnected(userId)
-			const botMoved = yield* this.runBotTurns()
-			// Bot steps already commitAndBroadcast; only refresh clients when nothing else ran.
-			if (!botMoved) yield* this.syncClients()
-		})
+		}).pipe(
+			Effect.tapError(() =>
+				Effect.gen({ self: this }, function* () {
+					yield* releaseUserRoom(this.env, params.hostId, params.roomId)
+					// Roll back a partial create so retries are not stuck on a ghost room + claim.
+					if (this.gameState?.roomId !== params.roomId) return
+					if (this.env.LOBBY_REGISTRY) {
+						const stub = yield* Effect.promise(() => this.lobbyRegistry())
+						yield* Effect.promise(() => stub.unregister({ roomId: params.roomId })).pipe(
+							Effect.catch(() => Effect.void),
+						)
+					}
+					this.gameState = null
+					this.ctx.storage.kv.delete("gameState")
+				}),
+			),
+		)
 	}
 
 	/** Applies a client action and broadcasts updated state. */
@@ -318,66 +303,14 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 				registry: previousRegistryKey !== this.lobbyRegistryKey(this.gameState),
 			})
 
-			if (parsedAction.type === "kick_player" && this.gameState) {
-				yield* this.closeSocketsForUser(parsedAction.playerId)
-				yield* this.notifyUserSession(parsedAction.playerId, {
-					type: "room_kicked",
-					payload: { roomId: this.gameState.roomId },
-				})
+			if (parsedAction.type === "kick_player") {
+				yield* detachGameRoomUser(this.sessionHost(), parsedAction.playerId, "kick")
 			}
-		})
-	}
-
-	/** Records lobby leave or in-game disconnect when the last socket for a user closes. */
-	private handleClose(connection: Connection<SessionConnectionState>): Effect.Effect<void> {
-		return Effect.gen({ self: this }, function* () {
-			if (!this.gameState) return
-
-			const session = connection.state
-			if (!session?.userId) return
-
-			const { userId } = session
-			if (yield* this.isUserConnected(userId, connection)) return
-
-			const state = this.gameState
-
-			if (state.phase === "lobby") {
-				const nextState = handleLobbyLeave(state, userId)
-				if (!nextState) return
-
-				this.gameState = nextState
-				yield* this.commitAndBroadcast({ registry: true })
-				this.markRoomIdleIfEmpty()
-				return
-			}
-
-			if (state.disconnectedUserIds.includes(userId)) return
-
-			this.gameState = {
-				...appendLog(state, { kind: "player_disconnected", userId }),
-				disconnectedUserIds: [...state.disconnectedUserIds, userId],
-			}
-			yield* this.commitAndBroadcast()
-
-			if (
-				shouldOfferPendingReconnectOnDisconnect(this.gameState.phase) &&
-				this.gameState.players.some(p => p.userId === userId)
-			) {
-				yield* this.notifyUserSession(userId, {
-					type: "room_disconnected",
-					payload: {
-						roomId: this.gameState.roomId,
-						roomName: this.gameState.name,
-					},
-				})
-			}
-
-			this.markRoomIdleIfEmpty()
 		})
 	}
 
 	/** Runs idle cleanup, trade expiry, turn timers, and bot turns on alarm. */
-	private handleAlarm(): Effect.Effect<void> {
+	private handleAlarm() {
 		return Effect.gen({ self: this }, function* () {
 			const now = Date.now()
 			if (yield* this.shouldCleanupRoom(now)) return
@@ -428,7 +361,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 	}
 
 	/** Applies one bot decision: mutate state, persist, and broadcast when connected. */
-	private commitBotStep(decision: BotDecision): Effect.Effect<boolean> {
+	private commitBotStep(decision: BotDecision) {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState) return false
 
@@ -457,7 +390,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 	}
 
 	/** Applies bot actions until no bot needs to act. */
-	private runBotTurns(maxSteps = 64): Effect.Effect<boolean> {
+	private runBotTurns(maxSteps = 64) {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState) return false
 			this.gameState = prepareBotActionState(this.gameState)
@@ -495,7 +428,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 
 				const stillBotTurn =
 					this.gameState.phase === "playing" &&
-					isBotUserId(getCurrentPlayer(this.gameState)?.userId ?? "") &&
+					isAutomatedSeat(this.gameState, getCurrentPlayer(this.gameState)?.userId ?? "") &&
 					canAutoEndTurn(this.gameState)
 
 				if (stillBotTurn && actionsOnCurrentTurn >= 10) {
@@ -518,40 +451,6 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 		})
 	}
 
-	/** Returns whether `userId` still has another open socket (optionally ignoring `except`). */
-	private isUserConnected(userId: UserId, except?: Connection): Effect.Effect<boolean> {
-		return Effect.sync(() => {
-			for (const conn of this.getConnections<SessionConnectionState>()) {
-				if (conn === except) continue
-				if (conn.state?.userId === userId) return true
-			}
-			return false
-		})
-	}
-
-	/** Clears disconnected status and notifies the user's session DO on reconnect. */
-	private markPlayerConnected(userId: UserId): Effect.Effect<void> {
-		return Effect.gen({ self: this }, function* () {
-			if (!this.gameState) return
-			let state = this.gameState
-
-			const wasDisconnected = state.disconnectedUserIds.includes(userId)
-			if (!wasDisconnected) return
-			state = appendLog(state, { kind: "player_reconnected", userId })
-			state = {
-				...state,
-				disconnectedUserIds: state.disconnectedUserIds.filter(id => id !== userId),
-			}
-
-			this.gameState = state
-			this.persist()
-			yield* this.notifyUserSession(userId, {
-				type: "room_reconnected",
-				payload: { roomId: this.gameState.roomId },
-			})
-		})
-	}
-
 	/** Persists authoritative state and publishes to Agent SQL and connected clients. */
 	private commitAndBroadcast(options?: { registry?: boolean }) {
 		return Effect.gen({ self: this }, function* () {
@@ -564,7 +463,11 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			yield* this.syncPrivateStates()
 
 			if (shouldClearPendingReconnectOnPhaseCommit(previousPhase, this.gameState.phase)) {
-				yield* this.clearPendingReconnectForUserIds(this.gameState.disconnectedUserIds)
+				yield* dissolveReconnectMembership(
+					this.env,
+					this.gameState.roomId,
+					this.gameState.disconnectedUserIds,
+				)
 			}
 			this.lastCommittedPhase = this.gameState.phase
 		})
@@ -593,45 +496,6 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 		)
 	}
 
-	/** Finds other live sockets for `userId` and their active reconnect token. */
-	private findOtherUserSession(
-		userId: UserId,
-		except: Connection,
-	): { hasOtherConnections: boolean; activeToken: ReconnectToken | null } {
-		let hasOtherConnections = false
-		let activeToken: ReconnectToken | null = null
-		for (const conn of this.getConnections<SessionConnectionState>()) {
-			if (conn === except) continue
-			if (conn.state?.userId !== userId) continue
-			hasOtherConnections = true
-			activeToken ??= conn.state.reconnectToken
-		}
-		return { hasOtherConnections, activeToken }
-	}
-
-	/** Closes other sockets for `userId`, leaving `except` open (session takeover / dedup). */
-	private closeOtherSocketsForUser(userId: UserId, except: Connection): Effect.Effect<void> {
-		return Effect.gen({ self: this }, function* () {
-			for (const conn of this.getConnections<SessionConnectionState>()) {
-				if (conn === except) continue
-				if (conn.state?.userId === userId) {
-					yield* connClose(conn, 1008, "Replaced by new session")
-				}
-			}
-		})
-	}
-
-	/** Closes every socket owned by `userId`. */
-	private closeSocketsForUser(userId: UserId): Effect.Effect<void> {
-		return Effect.gen({ self: this }, function* () {
-			for (const conn of this.getConnections<SessionConnectionState>()) {
-				if (conn.state?.userId === userId) {
-					yield* connClose(conn, 1008, "Kicked from room")
-				}
-			}
-		})
-	}
-
 	/** Removes expired trade offers and reschedules alarms when any were dropped. */
 	private processTradeExpiries() {
 		if (!this.gameState) return
@@ -648,7 +512,12 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 	}
 
 	/** Adds a player in lobby phase, or refreshes identity if they are already seated. */
-	private joinRoom(userId: UserId, displayName: string, image: string | null = null) {
+	private joinRoom(
+		userId: UserId,
+		displayName: string,
+		image: string | null = null,
+		mode: ClaimMode = "exclusive",
+	) {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState) {
 				yield* new RoomNotFoundError({ roomId: asRoomId(this.ctx.id.name ?? "unknown") })
@@ -660,7 +529,21 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 				yield* new PlayerBannedFromRoomError({ roomId: state.roomId })
 			}
 
-			if (state.players.some(p => p.userId === userId)) {
+			const seated = state.players.find(p => p.userId === userId)
+			if (seated) {
+				// Force-override hands the seat to AI (`isBot`); abandonment is not reclaimable
+				// and must not fall through to a duplicate lobby seat for the same userId.
+				if (isBotPlayer(seated)) {
+					yield* new RoomNotJoinableError({
+						roomId: state.roomId,
+						playerId: userId,
+						roomName: state.name,
+						phase: state.phase,
+					})
+				}
+
+				// Reclaim: refresh identity and re-assert this room as active.
+				yield* claimUserRoom(this.env, userId, state.roomId, state.name, mode)
 				this.gameState = {
 					...state,
 					players: state.players.map(p =>
@@ -696,6 +579,8 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 					phase: state.phase,
 				})
 			}
+
+			yield* claimUserRoom(this.env, userId, state.roomId, state.name, mode)
 
 			const color = PLAYER_COLORS[state.players.length] ?? "#888"
 			this.gameState = {
@@ -763,9 +648,9 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			}
 
 			if (this.gameState) {
-				yield* this.clearPendingReconnectForUserIds(
-					this.gameState.players.map(player => player.userId),
-				)
+				const { roomId } = this.gameState
+				const userIds = this.gameState.players.map(player => player.userId)
+				yield* dissolveReconnectMembership(this.env, roomId, userIds)
 			}
 
 			void this.ctx.storage.deleteAll()
@@ -821,26 +706,6 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 		})
 	}
 
-	/** Posts a session notification to the player's `UserSession` agent. */
-	private notifyUserSession(userId: UserId, body: NotifyBody) {
-		if (isBotUserId(userId)) return Effect.void
-		if (!this.env.USER_SESSION) return Effect.void
-
-		return Effect.promise(async () => {
-			const stub = await getAgentByName(this.env.USER_SESSION, userId)
-			return stub.notify(body)
-		})
-	}
-
-	/** Clears pending reconnect for the given seated players. */
-	private clearPendingReconnectForUserIds(userIds: readonly UserId[]) {
-		if (!this.gameState) return Effect.void
-		const { roomId } = this.gameState
-		return Effect.forEach(userIds, userId =>
-			this.notifyUserSession(userId, { type: "room_closed", payload: { roomId } }),
-		)
-	}
-
 	/** Fingerprint of LobbyRegistry listing fields for the given state. */
 	private lobbyRegistryKey(state: GameState): string {
 		return lobbyRegistryAdvertisementKey({
@@ -886,5 +751,23 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			}
 			this.lastLobbyRegistryKey = key
 		})
+	}
+
+	/** Binds GameRoom instance state to session connect/detach helpers. */
+	private sessionHost(): GameRoomSessionHost {
+		return {
+			env: this.env,
+			getGameState: () => this.gameState,
+			setGameState: state => {
+				this.gameState = state
+			},
+			getConnections: () => this.getConnections<SessionConnectionState>(),
+			clearRoomIdle: () => this.clearRoomIdle(),
+			markRoomIdleIfEmpty: () => this.markRoomIdleIfEmpty(),
+			persist: () => this.persist(),
+			commitAndBroadcast: options => this.commitAndBroadcast(options),
+			syncClients: () => this.syncClients(),
+			runBotTurns: () => this.runBotTurns(),
+		}
 	}
 }

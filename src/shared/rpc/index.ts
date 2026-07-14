@@ -17,6 +17,7 @@ export {
 	type ViewerSnapshotRpcWire,
 } from "@/shared/rpc/methods"
 export {
+	asLobbyRpcError,
 	decodeRpcResult,
 	encodeRpcFailure,
 	isRpcErr,
@@ -36,6 +37,7 @@ export {
 export {
 	formatRpcError,
 	formatThrownError,
+	getAlreadyInAnotherRoomError,
 	getErrorPresentation,
 	isUserActionError,
 	type RpcErrorPresentation,

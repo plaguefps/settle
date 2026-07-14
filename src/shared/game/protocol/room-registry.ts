@@ -1,3 +1,4 @@
+import type { ClaimMode } from "@/shared/game/protocol/claim-mode"
 import * as S from "effect/Schema"
 import { RoomSettingsSchema } from "@/shared/game/protocol/state/settings"
 import { RoomIdSchema, type RoomId, type UserId } from "@/shared/types/ids"
@@ -22,6 +23,8 @@ export type CreateRoomParams = {
 	hostId: UserId
 	hostName: string
 	hostImage?: string | null
+	/** Leave any other claimed room before creating this one. */
+	mode: ClaimMode
 }
 
 /** POST body when a user joins an existing room. */
@@ -29,6 +32,8 @@ export type JoinRoomBody = {
 	userId: UserId
 	displayName: string
 	image?: string | null
+	/** Leave any other claimed room before joining this one. */
+	mode: ClaimMode
 }
 
 /** Payload sent to the public room list when a lobby opens. */

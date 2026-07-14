@@ -1,8 +1,6 @@
 import { describe, expect, it } from "bun:test"
-import {
-	RECONNECT_SUPERSEDED_CLOSE_CODE,
-	resolveReconnectSession,
-} from "@/backend/durable-objects/reconnect-session"
+import { resolveReconnectSession } from "@/backend/durable-objects/reconnect-session"
+import { RECONNECT_SUPERSEDED_CLOSE_CODE } from "@/shared/game/protocol/reconnect"
 import { asReconnectToken } from "@/shared/types/ids"
 
 const tokenA = asReconnectToken("11111111-1111-1111-1111-111111111111")
@@ -17,7 +15,6 @@ describe("resolveReconnectSession", () => {
 		})
 		expect(decision.action).toBe("accept")
 		if (decision.action !== "accept") return
-		expect(decision.closeOthers).toBe(true)
 		expect(decision.reconnectToken).toBeTruthy()
 		expect(decision.reconnectToken).not.toBe(tokenA)
 	})
@@ -31,7 +28,6 @@ describe("resolveReconnectSession", () => {
 		expect(decision).toEqual({
 			action: "accept",
 			reconnectToken: tokenA,
-			closeOthers: true,
 		})
 	})
 
@@ -43,7 +39,6 @@ describe("resolveReconnectSession", () => {
 		})
 		expect(decision.action).toBe("accept")
 		if (decision.action !== "accept") return
-		expect(decision.closeOthers).toBe(true)
 		expect(decision.reconnectToken).not.toBe(tokenA)
 	})
 
@@ -68,7 +63,6 @@ describe("resolveReconnectSession", () => {
 		})
 		expect(decision.action).toBe("accept")
 		if (decision.action !== "accept") return
-		expect(decision.closeOthers).toBe(true)
 		expect(decision.reconnectToken).not.toBe(tokenA)
 	})
 })

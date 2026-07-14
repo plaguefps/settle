@@ -1,6 +1,11 @@
 import { Cause, Effect, Exit, Option } from "effect"
 import * as S from "effect/Schema"
-import { RpcSystemError, type RpcDomainError } from "@/shared/rpc/errors"
+import {
+	LobbyRpcErrorSchema,
+	RpcSystemError,
+	type LobbyRpcError,
+	type RpcDomainError,
+} from "@/shared/rpc/errors"
 
 const rpcOkTag = "Ok" as const
 const rpcErrTag = "Err" as const
@@ -69,6 +74,11 @@ function encodeDomainError<E extends S.Top>(
 
 	const message = raw instanceof Error ? raw.message : "An unexpected error occurred"
 	return new RpcSystemError({ message })
+}
+
+/** Maps an unknown throw into a typed lobby RPC error (domain decode or {@link RpcSystemError}). */
+export function asLobbyRpcError(error: unknown): LobbyRpcError {
+	return encodeDomainError(LobbyRpcErrorSchema, error) as LobbyRpcError
 }
 
 function defectMessage(cause: Cause.Cause<unknown>): string {

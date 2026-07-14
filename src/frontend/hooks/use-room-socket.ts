@@ -2,21 +2,23 @@ import type { GameRoom } from "@/backend/durable-objects/game-room"
 import type { SendActionResult } from "@/frontend/hooks/send-action-result"
 import type { UserSessionState } from "@/shared/game/protocol/agent-state"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
-import type { ReconnectToken } from "@/shared/types/ids"
 import { useAgent } from "agents/react"
 import { Option } from "effect"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { RECONNECT_SUPERSEDED_CLOSE_CODE } from "@/backend/durable-objects/reconnect-session"
 import { failRpcSystem, presentPlayActionError } from "@/frontend/hooks/present-play-action-error"
 import { useOnChange } from "@/frontend/hooks/use-on-change"
 import { usePlayerIdentity } from "@/frontend/hooks/use-player-identity"
 import {
 	clearRoomReconnectToken,
-	decodeReconnectTokenPayload,
 	loadRoomReconnectToken,
 	saveRoomReconnectToken,
 } from "@/frontend/lib/room-reconnect-token"
-import { parseMessage, type GameAction } from "@/shared/game/protocol"
+import {
+	decodeReconnectTokenPayload,
+	parseMessage,
+	RECONNECT_SUPERSEDED_CLOSE_CODE,
+	type GameAction,
+} from "@/shared/game/protocol"
 import { decodePlayerPrivateState } from "@/shared/game/protocol/decode-private-state"
 import { decodePlayActionResult } from "@/shared/rpc"
 import { isRpcOk } from "@/shared/rpc/result"
@@ -44,9 +46,6 @@ export function useRoomSocket(
 	const [actionHint, setActionHint] = useState<string | null>(null)
 	const [lastError, setLastError] = useState<string | null>(null)
 	const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-	const [reconnectToken, setReconnectToken] = useState<ReconnectToken | null>(() =>
-		loadRoomReconnectToken(roomId),
-	)
 
 	const isActive = ready && !!roomId
 
@@ -78,7 +77,6 @@ export function useRoomSocket(
 
 	useOnChange(roomId, () => {
 		resetFromBootstrap(bootstrapSnapshot)
-		setReconnectToken(loadRoomReconnectToken(roomId))
 	})
 	useOnChange(bootstrapSnapshot, () => resetFromBootstrap(bootstrapSnapshot))
 
@@ -91,15 +89,20 @@ export function useRoomSocket(
 	const agent = useAgent<GameRoom, GamePublicState | null>({
 		agent: "GameRoom",
 		name: roomId || "pending",
-		query: reconnectToken ? { token: reconnectToken } : {},
-		queryDeps: [reconnectToken],
+		// Re-read sessionStorage on each connect/reconnect (agents invalidates this cache on close).
+		query: async () => {
+			const token = loadRoomReconnectToken(roomId)
+			if (!token) return {} as Record<string, string | null>
+			return { token }
+		},
+		queryDeps: [roomId],
+		cacheTtl: 0,
 		startClosed: !isActive,
 		onOpen: () => setSocketConnected(true),
 		onClose: () => setSocketConnected(false),
 		shouldReconnectOnClose: event => {
 			if (event.code === RECONNECT_SUPERSEDED_CLOSE_CODE) {
 				clearRoomReconnectToken(roomId)
-				setReconnectToken(null)
 				return false
 			}
 			return true
@@ -120,7 +123,6 @@ export function useRoomSocket(
 					const token = decodeReconnectTokenPayload(msg.payload)
 					if (!token) break
 					saveRoomReconnectToken(roomId, token)
-					setReconnectToken(token)
 					break
 				}
 				default:
@@ -199,5 +201,7 @@ export function useUserSocket() {
 		}
 	}, [isActive, userId, agent])
 
-	return { pendingRoom: isActive ? (agent.state?.pendingRoom ?? null) : null }
+	return {
+		pendingRoom: isActive ? (agent.state?.pendingRoom ?? null) : null,
+	}
 }

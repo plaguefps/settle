@@ -4,6 +4,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { getAgentByName } from "agents"
 import * as S from "effect/Schema"
 import { cloudflareMiddleware, identityMiddleware } from "@/backend/middlewares"
+import { ClaimModeSchema, type ClaimMode } from "@/shared/game/protocol/claim-mode"
 import { LobbyRpcErrorSchema, unwrapRpc, ViewerSnapshotSchema } from "@/shared/rpc"
 import { RoomIdSchema, createRoomId, type RoomId } from "@/shared/types/ids"
 
@@ -17,13 +18,14 @@ function toViewerSnapshot(snapshot: { publicState: unknown; privateState: unknow
 	}
 }
 
-async function joinGameRoom(env: Env, roomId: RoomId, identity: PlayerIdentity) {
+async function joinGameRoom(env: Env, roomId: RoomId, identity: PlayerIdentity, mode: ClaimMode) {
 	const room = await getAgentByName(env.GAME_ROOM, roomId)
 	await unwrapRpc(
 		room.join({
 			displayName: identity.displayName,
 			userId: identity.userId,
 			image: identity.image,
+			mode,
 		}),
 		S.Void,
 		LobbyRpcErrorSchema,
@@ -41,11 +43,17 @@ export const listPublicRoomsFn = createServerFn({ method: "GET" })
 	})
 
 export const createRoomFn = createServerFn({ method: "POST" })
+	.inputValidator(
+		S.Struct({
+			mode: S.optionalKey(ClaimModeSchema),
+		}).pipe(S.toStandardSchemaV1),
+	)
 	.middleware([identityMiddleware])
-	.handler(async ({ context }) => {
+	.handler(async ({ context, data }) => {
 		const name = `${context.identity.displayName}'s Room`
 		const roomId = createRoomId()
 		const room = await getAgentByName(context.env.GAME_ROOM, roomId)
+		const mode = data.mode ?? "exclusive"
 
 		await unwrapRpc(
 			room.create({
@@ -54,6 +62,7 @@ export const createRoomFn = createServerFn({ method: "POST" })
 				hostId: context.identity.userId,
 				hostName: context.identity.displayName,
 				hostImage: context.identity.image,
+				mode,
 			}),
 			S.Void,
 			LobbyRpcErrorSchema,
@@ -68,11 +77,13 @@ export const joinRoomBootstrapFn = createServerFn({ method: "POST" })
 	.inputValidator(
 		S.Struct({
 			roomId: RoomIdSchema,
+			mode: S.optionalKey(ClaimModeSchema),
 		}).pipe(S.toStandardSchemaV1),
 	)
 	.middleware([identityMiddleware])
 	.handler(async ({ context, data }) => {
-		const room = await joinGameRoom(context.env, data.roomId, context.identity)
+		const mode = data.mode ?? "exclusive"
+		const room = await joinGameRoom(context.env, data.roomId, context.identity, mode)
 		const snapshot = await unwrapRpc(
 			room.getSnapshot(context.identity.userId),
 			ViewerSnapshotSchema,

@@ -10,6 +10,7 @@ import {
 	type ConnectionContext,
 } from "agents"
 import { Effect, Option, Schema } from "effect"
+import { decodeGameRoomConnectQuery } from "@/backend/durable-objects/game-room-connect-query"
 import {
 	publishFromAuthoritativeState,
 	syncPrivateStatesForConnections,
@@ -22,6 +23,7 @@ import {
 	lobbyRegistryAdvertisementKey,
 	shouldAdvertisePublicRoom,
 } from "@/backend/durable-objects/public-room-list"
+import { resolveReconnectSession } from "@/backend/durable-objects/reconnect-session"
 import { InvalidActionError } from "@/shared/errors/game"
 import {
 	PlayerBannedFromRoomError,
@@ -49,8 +51,8 @@ import {
 	toPlayerPrivateState,
 	toPublicState,
 } from "@/shared/game/core/state-types"
-import { type NotifyBody, parseGameAction } from "@/shared/game/protocol"
-import { connClose } from "@/shared/game/protocol/ws"
+import { createEnvelope, type NotifyBody, parseGameAction } from "@/shared/game/protocol"
+import { connClose, connSend } from "@/shared/game/protocol/ws"
 import { minTradeOfferExpiry, processExpiredTradeOffers } from "@/shared/game/trading/trade"
 import { canAutoEndTurn } from "@/shared/game/turn-timer"
 import {
@@ -69,14 +71,7 @@ import {
 	type PlayActionRpcWire,
 	type ViewerSnapshotRpcWire,
 } from "@/shared/rpc"
-import {
-	decodeReconnectTokenOrNull,
-	decodeUserIdOrNull,
-	asRoomId,
-	createReconnectToken,
-	type ReconnectToken,
-	type UserId,
-} from "@/shared/types/ids"
+import { asRoomId, type ReconnectToken, type UserId } from "@/shared/types/ids"
 
 /** Room is deleted after this long with no active WebSocket connections. */
 export const ROOM_IDLE_CLEANUP_MS = 60 * 60 * 1000
@@ -235,17 +230,12 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 				return
 			}
 
-			const userIdParam = url.searchParams.get("userId")
-			const userId = userIdParam ? decodeUserIdOrNull(userIdParam) : null
-			if (!userId) {
+			const query = decodeGameRoomConnectQuery(url.searchParams)
+			if (!query) {
 				connection.close(1008, "Invalid or missing userId")
 				return
 			}
-
-			const displayName = url.searchParams.get("displayName") ?? "Player"
-			const tokenParam = url.searchParams.get("token")
-			const reconnectToken =
-				(tokenParam ? decodeReconnectTokenOrNull(tokenParam) : null) ?? createReconnectToken()
+			const { userId, displayName, token: presentedToken } = query
 
 			if (isBotUserId(userId)) {
 				connection.close(1008, "Bots cannot connect via WebSocket")
@@ -257,8 +247,37 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 				return
 			}
 
+			const { hasOtherConnections, activeToken } = this.findOtherUserSession(userId, connection)
+			const decision = resolveReconnectSession({
+				presentedToken,
+				activeToken,
+				hasOtherConnections,
+			})
+			switch (decision.action) {
+				case "reject":
+					connection.close(decision.code, decision.reason)
+					return
+				case "accept":
+					break
+				default: {
+					const _exhaustive: never = decision
+					return _exhaustive
+				}
+			}
+
 			this.clearRoomIdle()
-			connection.setState({ userId, displayName, reconnectToken })
+			connection.setState({
+				userId,
+				displayName,
+				reconnectToken: decision.reconnectToken,
+			})
+			if (decision.closeOthers) {
+				yield* this.closeOtherSocketsForUser(userId, connection)
+			}
+			yield* connSend(
+				connection,
+				createEnvelope("event", "reconnect_token", { token: decision.reconnectToken }),
+			)
 
 			yield* this.markPlayerConnected(userId)
 			const botMoved = yield* this.runBotTurns()
@@ -572,6 +591,34 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			() => this.getConnections<SessionConnectionState>(),
 			this.gameState,
 		)
+	}
+
+	/** Finds other live sockets for `userId` and their active reconnect token. */
+	private findOtherUserSession(
+		userId: UserId,
+		except: Connection,
+	): { hasOtherConnections: boolean; activeToken: ReconnectToken | null } {
+		let hasOtherConnections = false
+		let activeToken: ReconnectToken | null = null
+		for (const conn of this.getConnections<SessionConnectionState>()) {
+			if (conn === except) continue
+			if (conn.state?.userId !== userId) continue
+			hasOtherConnections = true
+			activeToken ??= conn.state.reconnectToken
+		}
+		return { hasOtherConnections, activeToken }
+	}
+
+	/** Closes other sockets for `userId`, leaving `except` open (session takeover / dedup). */
+	private closeOtherSocketsForUser(userId: UserId, except: Connection): Effect.Effect<void> {
+		return Effect.gen({ self: this }, function* () {
+			for (const conn of this.getConnections<SessionConnectionState>()) {
+				if (conn === except) continue
+				if (conn.state?.userId === userId) {
+					yield* connClose(conn, 1008, "Replaced by new session")
+				}
+			}
+		})
 	}
 
 	/** Closes every socket owned by `userId`. */

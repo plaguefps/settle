@@ -21,7 +21,7 @@ export type TradeOfferId = typeof TradeOfferIdSchema.Type
 export const DevCardIdSchema = S.String.pipe(S.brand("DevCardId"))
 export type DevCardId = typeof DevCardIdSchema.Type
 
-/** WebSocket reconnect deduplication token. */
+/** Server-minted WebSocket reconnect session token. */
 export const ReconnectTokenSchema = S.String.pipe(S.brand("ReconnectToken"))
 export type ReconnectToken = typeof ReconnectTokenSchema.Type
 
@@ -84,7 +84,7 @@ export function createDevCardId(): DevCardId {
 	return asDevCardId(crypto.randomUUID())
 }
 
-/** Mints a new WebSocket reconnect token. */
+/** Mints a new server-issued WebSocket reconnect token. */
 export function createReconnectToken(): ReconnectToken {
 	return asReconnectToken(crypto.randomUUID())
 }

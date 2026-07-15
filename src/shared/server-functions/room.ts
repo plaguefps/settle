@@ -65,7 +65,7 @@ export const createRoomFn = createServerFn({ method: "POST" })
 
 /** Joins a room and returns the viewer snapshot in one HTTP round trip. */
 export const joinRoomBootstrapFn = createServerFn({ method: "POST" })
-	.inputValidator(
+	.validator(
 		S.Struct({
 			roomId: RoomIdSchema,
 		}).pipe(S.toStandardSchemaV1),

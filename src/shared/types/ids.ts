@@ -1,5 +1,11 @@
 import { Exit } from "effect"
 import * as S from "effect/Schema"
+import { v7 as uuidv7 } from "uuid"
+
+/** Mints a new UUIDv7 string. */
+export function createUuid(): string {
+	return uuidv7()
+}
 
 /** Room identifier (Durable Object name and game container). */
 export const RoomIdSchema = S.String.pipe(S.brand("RoomId"))
@@ -71,25 +77,25 @@ export function asReconnectToken(value: string): ReconnectToken {
 
 /** Mints a new short room id for a Durable Object instance. */
 export function createRoomId(): RoomId {
-	return asRoomId(crypto.randomUUID().slice(0, 8))
+	return asRoomId(createUuid().slice(0, 8))
 }
 
 /** Mints a new trade offer id. */
 export function createTradeOfferId(): TradeOfferId {
-	return asTradeOfferId(crypto.randomUUID())
+	return asTradeOfferId(createUuid())
 }
 
 /** Mints a new development card instance id. */
 export function createDevCardId(): DevCardId {
-	return asDevCardId(crypto.randomUUID())
+	return asDevCardId(createUuid())
 }
 
 /** Mints a new WebSocket reconnect token. */
 export function createReconnectToken(): ReconnectToken {
-	return asReconnectToken(crypto.randomUUID())
+	return asReconnectToken(createUuid())
 }
 
 /** Mints a new WebSocket request correlation id. */
 export function createRequestId(): RequestId {
-	return asRequestId(crypto.randomUUID())
+	return asRequestId(createUuid())
 }

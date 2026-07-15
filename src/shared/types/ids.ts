@@ -75,10 +75,9 @@ export function asReconnectToken(value: string): ReconnectToken {
 	return ReconnectTokenSchema.make(value)
 }
 
-/** Mints a new short room id for a Durable Object instance. */
+/** Mints a new room id for a Durable Object instance. */
 export function createRoomId(): RoomId {
-	// UUIDv7's leading hex is timestamp-only; use the random suffix so rapid creates don't collide.
-	return asRoomId(createUuid().replaceAll("-", "").slice(-8))
+	return asRoomId(createUuid())
 }
 
 /** Mints a new trade offer id. */

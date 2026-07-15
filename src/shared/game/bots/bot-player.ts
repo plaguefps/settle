@@ -1,7 +1,7 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
 import { PLAYER_COLORS } from "@/shared/game/core/state-types"
 import { MAX_PLAYERS } from "@/shared/game/types"
-import { asUserId, type UserId } from "@/shared/types/ids"
+import { asUserId, createUuid, type UserId } from "@/shared/types/ids"
 
 /** Bot user id prefix. */
 export const BOT_USER_ID_PREFIX = "bot:"
@@ -26,7 +26,7 @@ export function nextBotDisplayName(players: BotIdentifiable[]): string {
 
 /** Create bot player. */
 export function createBotPlayer(players: BotIdentifiable[]): GameState["players"][number] {
-	const userId = asUserId(`${BOT_USER_ID_PREFIX}${crypto.randomUUID()}`)
+	const userId = asUserId(`${BOT_USER_ID_PREFIX}${createUuid()}`)
 	const color = PLAYER_COLORS[players.length % PLAYER_COLORS.length] ?? "#888"
 	return {
 		userId,

@@ -1,5 +1,5 @@
-import type { PlayerIdentity } from "@/shared/types/player-identity"
-import { identityFromGuest } from "@/shared/types/player-identity"
+import { createUuid } from "@/shared/types/ids"
+import { identityFromGuest, type PlayerIdentity } from "@/shared/types/player-identity"
 
 const GUEST_ID_PREFIX = "guest-"
 const TOKEN_VERSION = "v1"
@@ -68,7 +68,7 @@ async function verifyPayload(payload: string, signature: string, secret: string)
 
 /** Creates a new guest player identity with a stable guest-prefixed user id. */
 export function mintGuestIdentity(): PlayerIdentity {
-	const userId = `${GUEST_ID_PREFIX}${crypto.randomUUID()}`
+	const userId = `${GUEST_ID_PREFIX}${createUuid()}`
 	const identity = identityFromGuest(userId, `Guest${userId.slice(-4)}`)
 	if (!identity) {
 		throw new Error("Failed to mint guest identity")

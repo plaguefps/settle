@@ -21,10 +21,11 @@
 			"head_sampling_rate": 1,
 		},
 	},
-	// Local defaults. `bun run deploy` overrides these for production via --var.
+	// Production defaults for `wrangler deploy`. Local `vite dev` overrides matching
+	// keys from `.dev.vars` (see `.dev.vars.example`).
 	"vars": {
-		"BETTER_AUTH_URL": "http://localhost:3000",
-		"BETTER_AUTH_ALLOWED_HOSTS": "localhost:3000,localhost",
+		"BETTER_AUTH_URL": "https://settle.plague.workers.dev",
+		"BETTER_AUTH_ALLOWED_HOSTS": "settle.plague.workers.dev,*.plague.workers.dev",
 	},
 	"secrets": {
 		"required": [

@@ -10,15 +10,15 @@ describe("guest tokens", () => {
 		expect(identity.userId.startsWith("guest-")).toBe(true)
 
 		const token = await signGuestToken(identity, SECRET)
-		await expect(verifyGuestToken(token, SECRET)).resolves.toEqual(identity)
+		expect(await verifyGuestToken(token, SECRET)).toEqual(identity)
 	})
 
 	it("rejects forged tokens", async () => {
 		const identity = mintGuestIdentity()
 		const token = await signGuestToken(identity, SECRET)
 		const forged = `${token.slice(0, -4)}aaaa`
-		await expect(verifyGuestToken(forged, SECRET)).resolves.toBeNull()
-		await expect(verifyGuestToken(token, "other-secret")).resolves.toBeNull()
+		expect(await verifyGuestToken(forged, SECRET)).toBeNull()
+		expect(await verifyGuestToken(token, "other-secret")).toBeNull()
 	})
 })
 
@@ -32,7 +32,7 @@ describe("getGuestIdentityFromRequest", () => {
 			},
 		})
 
-		await expect(getGuestIdentityFromRequest(request, SECRET)).resolves.toEqual(identity)
+		expect(await getGuestIdentityFromRequest(request, SECRET)).toEqual(identity)
 	})
 
 	it("ignores unsigned legacy guest cookies", async () => {
@@ -42,11 +42,11 @@ describe("getGuestIdentityFromRequest", () => {
 			},
 		})
 
-		await expect(getGuestIdentityFromRequest(request, SECRET)).resolves.toBeNull()
+		expect(await getGuestIdentityFromRequest(request, SECRET)).toBeNull()
 	})
 
 	it("returns null when the guest cookie is missing", async () => {
 		const request = new Request("https://example.com/")
-		await expect(getGuestIdentityFromRequest(request, SECRET)).resolves.toBeNull()
+		expect(await getGuestIdentityFromRequest(request, SECRET)).toBeNull()
 	})
 })

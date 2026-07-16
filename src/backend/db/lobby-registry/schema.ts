@@ -11,9 +11,3 @@ export const registryRoom = sqliteTable("registry_room", {
 	settings: text("settings", { mode: "json" }).$type<RoomSettings>().notNull(),
 	updatedAt: integer("updated_at").notNull(),
 })
-
-export const lobbyRegistrySchema = {
-	registryRoom,
-}
-
-export type LobbyRegistrySchema = typeof lobbyRegistrySchema

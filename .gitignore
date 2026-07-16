@@ -12,3 +12,6 @@ dist-ssr
 __unconfig*
 .repos
 worker-configuration.d.ts
+local.db
+local.db-*
+data.sqld/

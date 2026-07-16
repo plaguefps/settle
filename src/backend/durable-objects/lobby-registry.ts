@@ -5,32 +5,28 @@ import { Agent } from "agents"
 import { eq } from "drizzle-orm"
 import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite"
 import { migrate } from "drizzle-orm/durable-sqlite/migrator"
-import migrations from "@/backend/db/drizzle/lobby-registry/migrations"
-import {
-	lobbyRegistrySchema,
-	registryRoom,
-	type LobbyRegistrySchema,
-} from "@/backend/db/lobby-registry/schema"
+import migrations from "@/backend/db/lobby-registry/drizzle/migrations"
+import { registryRoom } from "@/backend/db/lobby-registry/schema"
 import { registryRowsToPublicRooms } from "@/backend/durable-objects/public-room-list"
 
 /** Global lobby listing backed by SQLite; state syncs to all connected clients. */
 export class LobbyRegistry extends Agent<Env, LobbyRegistryState> {
 	override initialState: LobbyRegistryState = { rooms: [] }
 
-	private readonly db: DrizzleSqliteDODatabase<LobbyRegistrySchema>
+	private readonly db: DrizzleSqliteDODatabase
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env)
-		this.db = drizzle(ctx.storage, { schema: lobbyRegistrySchema })
+		this.db = drizzle(ctx.storage)
 	}
 
-	override async onStart() {
-		await this.migrateLobbyRegistry()
+	override onStart() {
+		this.migrateLobbyRegistry()
 		this.setState({ rooms: this.buildPublicRoomList() })
 	}
 
-	private async migrateLobbyRegistry() {
-		await migrate(this.db, migrations)
+	private migrateLobbyRegistry() {
+		migrate(this.db, migrations)
 	}
 
 	register(body: RegisterRoomBody): void {

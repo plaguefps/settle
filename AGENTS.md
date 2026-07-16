@@ -1,6 +1,4 @@
-## Development stage
-
-This project is an **early-development prototype**. Prefer direct changes over migration layers or compatibility shims. You should **NOT** worry about backwards compatibility or breaking changes unless the user explicitly asks for/cautions them.
+# Settle Instructions
 
 ## Verification commands
 
@@ -32,7 +30,7 @@ Report a brief summary of pass/fail for each command when done.
 
 ### Environment prerequisites
 
-After `bun install`, two setup steps are required before running the dev server:
+After `bun install`, setup steps required before running the dev server:
 
 1. **Create `.dev.vars`** at the project root (not committed). Copy from `.dev.vars.example` and replace dummy OAuth values with real credentials when available:
 
@@ -44,27 +42,54 @@ After `bun install`, two setup steps are required before running the dev server:
    DISCORD_CLIENT_SECRET=dummy-discord-client-secret
    # Vite client bake-in (Worker uses wrangler.jsonc vars.BETTER_AUTH_URL)
    BETTER_AUTH_URL=http://localhost:3000
+   # Local libSQL (`turso dev --db-file local.db`)
+   TURSO_DATABASE_URL=http://127.0.0.1:8080
+   TURSO_DATABASE_TOKEN=local-dev-turso-token
    ```
 
-2. **Seed the D1 database** (idempotent via Wrangler migrations):
+2. **Install the Turso CLI** (if not already installed):
 
    ```bash
-   bun run db:migrate:local
+   curl -sSfL https://get.tur.so/install.sh | bash
    ```
 
-   To wipe local D1 state and regenerate auth migrations from the Drizzle schema:
+3. **Login to Turso** (if not already logged in):
 
    ```bash
-   bun run db:reset
+   turso auth login --headless
+   ```
+
+4. **Start local libSQL** (persists to `local.db`):
+
+   ```bash
+   bun run db:start
+   ```
+
+5. **Apply auth migrations** (against `http://127.0.0.1:8080`):
+
+   ```bash
+   bun run db:migrate
+   ```
+
+   To wipe local auth DB **and** Miniflare DO state (lobby registry SQLite), stop `turso dev`, then:
+
+   ```bash
+   bun run db:reset          # deletes local.db* and .wrangler/state
+   turso dev --db-file local.db
+   bun run db:migrate
    ```
 
 ### Starting the dev server
 
 ```bash
+# Terminal 1
+bun run db:start
+
+# Terminal 2
 bun run dev   # Vite + Miniflare on http://localhost:3000
 ```
 
-The server takes ~4 seconds for initial startup. Authentication and room creation work immediately after seeding.
+The server takes ~4 seconds for initial startup. Authentication and room creation work immediately after migrations.
 
 ### Compatibility date caveat
 

@@ -1,5 +1,5 @@
 CREATE TABLE `registry_room` (
-	`room_id` text PRIMARY KEY NOT NULL,
+	`room_id` text PRIMARY KEY,
 	`name` text NOT NULL,
 	`host_name` text NOT NULL,
 	`player_count` integer NOT NULL,

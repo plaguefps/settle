@@ -1,4 +1,4 @@
-import { relations, sql } from "drizzle-orm"
+import { sql } from "drizzle-orm"
 import { sqliteTable, text, integer, index } from "drizzle-orm/sqlite-core"
 
 /** User. */
@@ -70,21 +70,5 @@ export const verification = sqliteTable(
 	table => [index("verification_identifier_idx").on(table.identifier)],
 )
 
-/** User relations. */
-export const userRelations = relations(user, ({ many }) => ({
-	sessions: many(session),
-	accounts: many(account),
-}))
-
-/** Session relations. */
-export const sessionRelations = relations(session, ({ one }) => ({
-	user: one(user, { fields: [session.userId], references: [user.id] }),
-}))
-
-/** Account relations. */
-export const accountRelations = relations(account, ({ one }) => ({
-	user: one(user, { fields: [account.userId], references: [user.id] }),
-}))
-
-/** Schema. */
+/** Auth tables for Better Auth adapter / drizzle-kit. */
 export const schema = { user, session, account, verification }

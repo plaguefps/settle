@@ -12,7 +12,7 @@
 		"fmt": "oxfmt",
 		"fmt:check": "oxfmt --check",
 		"typecheck": "tsc --noEmit",
-		"deploy": "bun run build && bunx wrangler deploy",
+		"deploy": "BETTER_AUTH_URL=https://settle.plague.workers.dev bun run build && bunx wrangler deploy --var BETTER_AUTH_URL:https://settle.plague.workers.dev --var BETTER_AUTH_ALLOWED_HOSTS:settle.plague.workers.dev,*.plague.workers.dev",
 		"cf-typegen": "bunx wrangler types",
 		"db:start": "turso dev --db-file local.db",
 		"db:reset": "rm -f local.db local.db-wal local.db-shm && rm -rf .wrangler/state",

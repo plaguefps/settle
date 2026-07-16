@@ -21,6 +21,7 @@
 			"head_sampling_rate": 1,
 		},
 	},
+	// Local defaults. `bun run deploy` overrides these for production via --var.
 	"vars": {
 		"BETTER_AUTH_URL": "http://localhost:3000",
 		"BETTER_AUTH_ALLOWED_HOSTS": "localhost:3000,localhost",

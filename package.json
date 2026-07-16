@@ -14,6 +14,7 @@
 		"typecheck": "tsc --noEmit",
 		"deploy": "bun run build && bunx wrangler deploy",
 		"cf-typegen": "bunx wrangler types",
+		"db:start": "turso dev --db-file local.db",
 		"db:reset": "rm -f local.db local.db-wal local.db-shm && rm -rf .wrangler/state",
 		"db:generate": "drizzle-kit generate",
 		"db:lobby:generate": "drizzle-kit generate --config drizzle-lobby.config.ts",

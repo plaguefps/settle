@@ -1,6 +1,4 @@
-## Development stage
-
-This project is an **early-development prototype**. Prefer direct changes over migration layers or compatibility shims. You should **NOT** worry about backwards compatibility or breaking changes unless the user explicitly asks for/cautions them.
+# Settle Instructions
 
 ## Verification commands
 
@@ -30,10 +28,6 @@ Report a brief summary of pass/fail for each command when done.
 
 ## Cursor Cloud specific instructions
 
-### Auth database cutover (D1 → Turso)
-
-Auth storage is **Turso/libSQL**, not Cloudflare D1. This is a **destructive prototype reset**: there is no D1→Turso data migration. Existing D1 users/sessions are discarded. Local LobbyRegistry Durable Object SQLite is also reset when you wipe Miniflare state (see `db:reset` below)—do not expect old DO migration history to carry forward.
-
 ### Environment prerequisites
 
 After `bun install`, setup steps required before running the dev server:
@@ -53,13 +47,25 @@ After `bun install`, setup steps required before running the dev server:
    TURSO_DATABASE_TOKEN=local-dev-turso-token
    ```
 
-2. **Start local libSQL** (persists to `local.db`):
+2. **Install the Turso CLI** (if not already installed):
 
    ```bash
-   turso dev --db-file local.db
+   curl -sSfL https://get.tur.so/install.sh | bash
    ```
 
-3. **Apply auth migrations** (against `http://127.0.0.1:8080`):
+3. **Login to Turso** (if not already logged in):
+
+   ```bash
+   turso auth login --headless
+   ```
+
+4. **Start local libSQL** (persists to `local.db`):
+
+   ```bash
+   bun run db:start
+   ```
+
+5. **Apply auth migrations** (against `http://127.0.0.1:8080`):
 
    ```bash
    bun run db:migrate
@@ -77,7 +83,7 @@ After `bun install`, setup steps required before running the dev server:
 
 ```bash
 # Terminal 1
-turso dev --db-file local.db
+bun run db:start
 
 # Terminal 2
 bun run dev   # Vite + Miniflare on http://localhost:3000

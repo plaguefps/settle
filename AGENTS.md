@@ -30,9 +30,13 @@ Report a brief summary of pass/fail for each command when done.
 
 ## Cursor Cloud specific instructions
 
+### Auth database cutover (D1 → Turso)
+
+Auth storage is **Turso/libSQL**, not Cloudflare D1. This is a **destructive prototype reset**: there is no D1→Turso data migration. Existing D1 users/sessions are discarded. Local LobbyRegistry Durable Object SQLite is also reset when you wipe Miniflare state (see `db:reset` below)—do not expect old DO migration history to carry forward.
+
 ### Environment prerequisites
 
-After `bun install`, two setup steps are required before running the dev server:
+After `bun install`, setup steps required before running the dev server:
 
 1. **Create `.dev.vars`** at the project root (not committed). Copy from `.dev.vars.example` and replace dummy OAuth values with real credentials when available:
 
@@ -44,27 +48,42 @@ After `bun install`, two setup steps are required before running the dev server:
    DISCORD_CLIENT_SECRET=dummy-discord-client-secret
    # Vite client bake-in (Worker uses wrangler.jsonc vars.BETTER_AUTH_URL)
    BETTER_AUTH_URL=http://localhost:3000
+   # Local libSQL (`turso dev --db-file local.db`)
+   TURSO_DATABASE_URL=http://127.0.0.1:8080
+   TURSO_DATABASE_TOKEN=local-dev-turso-token
    ```
 
-2. **Seed the D1 database** (idempotent via Wrangler migrations):
+2. **Start local libSQL** (persists to `local.db`):
 
    ```bash
-   bun run db:migrate:local
+   turso dev --db-file local.db
    ```
 
-   To wipe local D1 state and regenerate auth migrations from the Drizzle schema:
+3. **Apply auth migrations** (against `http://127.0.0.1:8080`):
 
    ```bash
-   bun run db:reset
+   bun run db:migrate
+   ```
+
+   To wipe local auth DB **and** Miniflare DO state (lobby registry SQLite), stop `turso dev`, then:
+
+   ```bash
+   bun run db:reset          # deletes local.db* and .wrangler/state
+   turso dev --db-file local.db
+   bun run db:migrate
    ```
 
 ### Starting the dev server
 
 ```bash
+# Terminal 1
+turso dev --db-file local.db
+
+# Terminal 2
 bun run dev   # Vite + Miniflare on http://localhost:3000
 ```
 
-The server takes ~4 seconds for initial startup. Authentication and room creation work immediately after seeding.
+The server takes ~4 seconds for initial startup. Authentication and room creation work immediately after migrations.
 
 ### Compatibility date caveat
 

@@ -18,16 +18,10 @@
 			"GOOGLE_CLIENT_SECRET",
 			"DISCORD_CLIENT_ID",
 			"DISCORD_CLIENT_SECRET",
+			"TURSO_DATABASE_URL",
+			"TURSO_DATABASE_TOKEN",
 		],
 	},
-	"d1_databases": [
-		{
-			"binding": "DB",
-			"database_name": "settle-main",
-			"database_id": "a5777898-4f16-4116-8d46-73e10c448ae0",
-			"migrations_dir": "src/backend/db/drizzle",
-		},
-	],
 	"durable_objects": {
 		"bindings": [
 			{

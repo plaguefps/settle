@@ -9,3 +9,8 @@ DISCORD_CLIENT_SECRET=dummy-discord-client-secret
 # Used by Vite for the client auth base URL (not a Worker secret).
 # Must match wrangler.jsonc vars.BETTER_AUTH_URL for local: http://localhost:3000
 BETTER_AUTH_URL=http://localhost:3000
+
+# Local libSQL via `turso dev --db-file local.db` (http://127.0.0.1:8080).
+# Token may be any non-empty string for local turso dev.
+TURSO_DATABASE_URL=http://127.0.0.1:8080
+TURSO_DATABASE_TOKEN=local-dev-turso-token

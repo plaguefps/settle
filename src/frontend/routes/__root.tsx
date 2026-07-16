@@ -48,23 +48,21 @@ function RootDocument() {
 			</head>
 			<body>
 				<Outlet />
-				{import.meta.env.DEV ? (
-					<TanStackDevtools
-						config={{
-							position: "bottom-left",
-						}}
-						plugins={[
-							{
-								name: "TanStack Router",
-								render: <TanStackRouterDevtoolsPanel />,
-							},
-							{
-								name: "TanStack Query",
-								render: <ReactQueryDevtools />,
-							},
-						]}
-					/>
-				) : null}
+				<TanStackDevtools
+					config={{
+						position: "bottom-left",
+					}}
+					plugins={[
+						{
+							name: "TanStack Router",
+							render: <TanStackRouterDevtoolsPanel />,
+						},
+						{
+							name: "TanStack Query",
+							render: <ReactQueryDevtools />,
+						},
+					]}
+				/>
 				<Scripts />
 			</body>
 		</html>

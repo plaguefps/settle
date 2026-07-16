@@ -6,9 +6,10 @@ GOOGLE_CLIENT_SECRET=dummy-google-client-secret
 DISCORD_CLIENT_ID=dummy-discord-client-id
 DISCORD_CLIENT_SECRET=dummy-discord-client-secret
 
-# Used by Vite for the client auth base URL (not a Worker secret).
-# Must match wrangler.jsonc vars.BETTER_AUTH_URL for local: http://localhost:3000
+# Local auth origin overrides (also used by Vite for the client bake-in).
+# These override matching wrangler.jsonc vars during `vite dev`.
 BETTER_AUTH_URL=http://localhost:3000
+BETTER_AUTH_ALLOWED_HOSTS=localhost:3000,localhost
 
 # Local libSQL via `turso dev --db-file local.db` (http://127.0.0.1:8080).
 # Token may be any non-empty string for local turso dev.

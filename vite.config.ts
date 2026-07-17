@@ -8,17 +8,27 @@ import viteReact, { reactCompilerPreset } from "@vitejs/plugin-react"
 import agents from "agents/vite"
 import dotenv from "dotenv"
 import { defineConfig } from "vite"
+import { unstable_readConfig } from "wrangler"
 
-if (existsSync(".dev.vars")) {
-	dotenv.config({ path: ".dev.vars" })
+function betterAuthURLFromWrangler(): string | undefined {
+	const url = unstable_readConfig({}).vars?.BETTER_AUTH_URL
+	return typeof url === "string" ? url.replace(/\/$/, "") : undefined
 }
 
 export default defineConfig(({ command }) => {
-	const betterAuthURL = process.env.BETTER_AUTH_URL?.replace(/\/$/, "")
+	// Local client bake-in from `.dev.vars`. Skipped on build so wrangler.jsonc vars win.
+	if (command !== "build" && existsSync(".dev.vars")) {
+		dotenv.config({ path: ".dev.vars" })
+	}
+
+	const betterAuthURL =
+		command === "build"
+			? betterAuthURLFromWrangler()
+			: process.env.BETTER_AUTH_URL?.replace(/\/$/, "")
 
 	if (command === "build" && !betterAuthURL) {
 		throw new Error(
-			"BETTER_AUTH_URL must be set for production builds (e.g. BETTER_AUTH_URL=https://your.domain bun run build).",
+			"BETTER_AUTH_URL must be set for production builds (wrangler.jsonc vars.BETTER_AUTH_URL).",
 		)
 	}
 

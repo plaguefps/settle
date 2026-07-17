@@ -40,8 +40,9 @@ After `bun install`, setup steps required before running the dev server:
    GOOGLE_CLIENT_SECRET=dummy-google-client-secret
    DISCORD_CLIENT_ID=dummy-discord-client-id
    DISCORD_CLIENT_SECRET=dummy-discord-client-secret
-   # Vite client bake-in (Worker uses wrangler.jsonc vars.BETTER_AUTH_URL)
+   # Local auth overrides (wrangler.jsonc vars are production; these win in vite dev)
    BETTER_AUTH_URL=http://localhost:3000
+   BETTER_AUTH_ALLOWED_HOSTS=localhost:3000,localhost
    # Local libSQL (`turso dev --db-file local.db`)
    TURSO_DATABASE_URL=http://127.0.0.1:8080
    TURSO_DATABASE_TOKEN=local-dev-turso-token

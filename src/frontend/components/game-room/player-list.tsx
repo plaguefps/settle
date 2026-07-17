@@ -1,8 +1,9 @@
 import type { UserId } from "@/shared/types/ids"
+import { LobbyCardHeader } from "@/frontend/components/game-room/lobby-card-header"
 import { Avatar, AvatarFallback, AvatarImage } from "@/frontend/components/ui/avatar"
 import { Badge } from "@/frontend/components/ui/badge"
 import { Button } from "@/frontend/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
+import { Card, CardContent, CardTitle } from "@/frontend/components/ui/card"
 import { cn } from "@/shared/lib/utils"
 
 type PlayerListProps = {
@@ -35,14 +36,14 @@ export function PlayerList({
 }: PlayerListProps) {
 	return (
 		<Card className="surface-glass shrink-0 shadow-none">
-			<CardHeader className="border-b border-border/60 py-4">
+			<LobbyCardHeader>
 				<div className="flex items-center justify-between gap-2">
-					<CardTitle className="text-base">Players</CardTitle>
+					<CardTitle className="text-lg">Players</CardTitle>
 					<span className="text-xs font-medium text-muted-foreground tabular-nums">
 						{players.length}/4
 					</span>
 				</div>
-			</CardHeader>
+			</LobbyCardHeader>
 			<CardContent className="space-y-2 pt-4">
 				{players.map(p => {
 					const disconnected = disconnectedUserIds.includes(p.userId)
@@ -67,14 +68,7 @@ export function PlayerList({
 									</AvatarFallback>
 								</Avatar>
 								<div className="min-w-0">
-									<div className="flex min-w-0 flex-wrap items-center gap-1.5">
-										<span className="truncate text-sm font-medium">{p.displayName}</span>
-										{isYou && (
-											<Badge variant="secondary" className="shrink-0 text-[10px]">
-												you
-											</Badge>
-										)}
-									</div>
+									<span className="block truncate text-sm font-medium">{p.displayName}</span>
 									<div className="mt-0.5 flex flex-wrap gap-1">
 										{p.isBot && (
 											<Badge variant="outline" className="shrink-0 text-[10px]">

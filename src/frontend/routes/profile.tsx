@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
+import { createFileRoute, useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router"
 import { useState } from "react"
 import { toast } from "sonner"
 import { Avatar, AvatarFallback, AvatarImage } from "@/frontend/components/ui/avatar"
@@ -13,7 +13,9 @@ export const Route = createFileRoute("/profile")({
 })
 
 function ProfilePage() {
+	const router = useRouter()
 	const navigate = useNavigate()
+	const canGoBack = useCanGoBack()
 	const identity = useRequireAuthenticated()
 	const { data: session } = authClient.useSession()
 	const [isSigningOut, setIsSigningOut] = useState(false)
@@ -24,6 +26,14 @@ function ProfilePage() {
 	}
 
 	const email = session?.user.email ?? null
+
+	function handleBack() {
+		if (canGoBack) {
+			router.history.back()
+			return
+		}
+		void navigate({ to: "/" })
+	}
 
 	async function handleSignOut() {
 		setIsSigningOut(true)
@@ -42,9 +52,13 @@ function ProfilePage() {
 	return (
 		<div className="page-atmosphere min-h-screen">
 			<header className="flex items-center justify-between px-4 py-4 sm:px-6">
-				<Link to="/" className="text-sm font-medium text-muted-foreground hover:text-foreground">
-					← Back to lobby
-				</Link>
+				<button
+					type="button"
+					onClick={handleBack}
+					className="text-sm font-medium text-muted-foreground hover:text-foreground"
+				>
+					← Back
+				</button>
 			</header>
 
 			<main className="mx-auto w-full max-w-md animate-page-enter px-4 pb-12">

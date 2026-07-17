@@ -6,6 +6,7 @@ import { RoomGameView } from "@/frontend/components/game-room/room-game-view"
 import { RoomLobbyLayout } from "@/frontend/components/game-room/room-lobby-layout"
 import { RoomLobbyView } from "@/frontend/components/game-room/room-lobby-view"
 import { RoomMenuProvider, useRoomMenu } from "@/frontend/components/game-room/room-menu-context"
+import { RoomRoutePending } from "@/frontend/components/game-room/room-route-pending"
 import { usePlayerIdentity } from "@/frontend/hooks/use-player-identity"
 import { useRoomBootstrap } from "@/frontend/hooks/use-room-bootstrap"
 import { useRoomSocket } from "@/frontend/hooks/use-room-socket"
@@ -13,8 +14,16 @@ import { useRoomVolumeHotkeys } from "@/frontend/hooks/use-room-volume-hotkeys"
 
 /** Route. */
 export const Route = createFileRoute("/room/$roomId")({
+	pendingMs: 0,
+	pendingMinMs: 0,
+	pendingComponent: RoomRoutePendingPage,
 	component: RoomPage,
 })
+
+function RoomRoutePendingPage() {
+	const { roomId } = Route.useParams()
+	return <RoomRoutePending roomName={roomId} />
+}
 
 function RoomPageContent() {
 	const { roomId } = Route.useParams()
@@ -35,11 +44,7 @@ function RoomPageContent() {
 	}, [lastError])
 
 	if (!isReady || !identity) {
-		return (
-			<div className="page-atmosphere flex min-h-screen items-center justify-center">
-				<p className="text-muted-foreground">Loading…</p>
-			</div>
-		)
+		return <RoomRoutePending roomName={roomId} />
 	}
 
 	const userId = identity.userId

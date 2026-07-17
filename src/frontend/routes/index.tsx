@@ -18,8 +18,7 @@ export const Route = createFileRoute("/")({
 
 function LobbyPage() {
 	const { rooms: loaderRooms } = Route.useLoaderData()
-	const identityState = usePlayerIdentity()
-	const { identity, isReady } = identityState
+	const { identity, isReady } = usePlayerIdentity()
 	const navigate = useNavigate()
 	const { rooms, connected: lobbyConnected } = usePublicRooms(loaderRooms)
 	const createRoomMutation = useCreateRoomMutation()
@@ -40,7 +39,7 @@ function LobbyPage() {
 
 	return (
 		<div className="page-atmosphere min-h-screen">
-			<LobbyHeader identityState={identityState} />
+			<LobbyHeader />
 
 			<main className="mx-auto max-w-5xl animate-page-enter px-4 py-8 sm:px-6 sm:py-10">
 				<div className="mb-8 max-w-2xl">

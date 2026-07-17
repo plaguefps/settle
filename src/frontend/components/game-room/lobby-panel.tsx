@@ -1,7 +1,8 @@
 import { ActionHint } from "@/frontend/components/game-room/action-hint"
+import { LobbyCardHeader } from "@/frontend/components/game-room/lobby-card-header"
 import { useRoomActionFeedback } from "@/frontend/components/game-room/room-action-feedback-context"
 import { Button } from "@/frontend/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
+import { Card, CardContent, CardTitle } from "@/frontend/components/ui/card"
 import { Checkbox } from "@/frontend/components/ui/checkbox"
 import { Label } from "@/frontend/components/ui/label"
 
@@ -35,9 +36,9 @@ export function LobbyPanel({
 
 	return (
 		<Card className="surface-glass shadow-none">
-			<CardHeader className="border-b border-border/60 py-4">
-				<CardTitle className="text-base">Match controls</CardTitle>
-			</CardHeader>
+			<LobbyCardHeader centered>
+				<CardTitle className="text-lg">Match controls</CardTitle>
+			</LobbyCardHeader>
 			<CardContent className="space-y-4 pt-5">
 				<Button
 					type="button"

@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
+import { guestIdentityQueryOptions } from "@/frontend/queries/guest-identity"
 import { authClient } from "@/shared/lib/auth-client"
-import { ensureGuestIdentityFn } from "@/shared/server-functions/ensure-guest-identity"
 import {
 	identityFromSession,
 	type PlayerIdentity,
@@ -78,26 +78,10 @@ const loadingState: UsePlayerIdentityResult = {
 /** Returns the signed-in user or a stable server-minted guest identity for anonymous play. */
 export function usePlayerIdentity(): UsePlayerIdentityResult {
 	const { data: session, isPending } = authClient.useSession()
-	const [guestIdentity, setGuestIdentity] = useState<PlayerIdentity | null>(null)
-
-	useEffect(() => {
-		if (isPending || session) {
-			return
-		}
-
-		let cancelled = false
-		void ensureGuestIdentityFn()
-			.then(identity => {
-				if (!cancelled) setGuestIdentity(identity)
-			})
-			.catch(() => {
-				if (!cancelled) setGuestIdentity(null)
-			})
-
-		return () => {
-			cancelled = true
-		}
-	}, [isPending, session])
+	const guestQuery = useQuery({
+		...guestIdentityQueryOptions(),
+		enabled: !isPending && !session,
+	})
 
 	if (isPending) {
 		return loadingState
@@ -107,14 +91,14 @@ export function usePlayerIdentity(): UsePlayerIdentityResult {
 		return authenticatedIdentityFromSession(session)
 	}
 
-	if (!guestIdentity) {
+	if (!guestQuery.data) {
 		return loadingState
 	}
 
 	return {
 		phase: "ready",
 		kind: "guest",
-		identity: guestIdentity,
+		identity: guestQuery.data,
 		isReady: true,
 		isAuthenticated: false,
 		isGuest: true,

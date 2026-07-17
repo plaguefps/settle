@@ -1,5 +1,6 @@
 import type { RoomSettings } from "@/shared/game/protocol/state/settings"
-import { Card, CardContent, CardHeader, CardTitle } from "@/frontend/components/ui/card"
+import { LobbyCardHeader } from "@/frontend/components/game-room/lobby-card-header"
+import { Card, CardContent, CardTitle } from "@/frontend/components/ui/card"
 import { Label } from "@/frontend/components/ui/label"
 import { Slider } from "@/frontend/components/ui/slider"
 import {
@@ -19,12 +20,12 @@ type RoomSettingsPanelProps = {
 export function RoomSettingsPanel({ settings, isHost, onUpdate }: RoomSettingsPanelProps) {
 	return (
 		<Card className="surface-glass shadow-none">
-			<CardHeader className="border-b border-border/60 py-4">
-				<CardTitle className="text-base">Game settings</CardTitle>
+			<LobbyCardHeader centered>
+				<CardTitle className="text-lg">Game settings</CardTitle>
 				{!isHost && (
 					<p className="text-sm text-muted-foreground">Only the host can change these options.</p>
 				)}
-			</CardHeader>
+			</LobbyCardHeader>
 			<CardContent className="space-y-6 pt-5">
 				<div className="space-y-3">
 					<div className="flex items-center justify-between gap-2">

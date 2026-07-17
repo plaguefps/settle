@@ -1,6 +1,6 @@
 import type { PlayerIdentity } from "@/shared/types/player-identity"
 import { Link } from "@tanstack/react-router"
-import { Avatar, AvatarFallback, AvatarImage } from "@/frontend/components/ui/avatar"
+import { ProfileDialog } from "@/frontend/components/profile/profile-dialog"
 import { Button, buttonVariants } from "@/frontend/components/ui/button"
 import {
 	isAuthenticatedIdentity,
@@ -18,7 +18,7 @@ export function HeaderUserMenu() {
 			return <GuestAuthPromptSkeleton />
 		case "ready":
 			if (isAuthenticatedIdentity(identityState)) {
-				return <AuthenticatedUserMenu identity={identityState.identity} />
+				return <ProfileDialog identity={identityState.identity} />
 			}
 			if (isGuestIdentity(identityState)) {
 				return <GuestAuthPrompt identity={identityState.identity} />
@@ -32,23 +32,6 @@ export function HeaderUserMenu() {
 			return _exhaustive
 		}
 	}
-}
-
-function AuthenticatedUserMenu({ identity }: { identity: PlayerIdentity }) {
-	return (
-		<Link
-			to="/profile"
-			className="flex items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 transition-colors hover:border-border hover:bg-muted/60"
-		>
-			<Avatar size="sm">
-				{identity.image ? <AvatarImage src={identity.image} alt={identity.displayName} /> : null}
-				<AvatarFallback className="bg-primary/15 text-xs font-semibold text-primary">
-					{identity.displayName.charAt(0).toUpperCase()}
-				</AvatarFallback>
-			</Avatar>
-			<span className="hidden text-sm font-medium sm:inline">{identity.displayName}</span>
-		</Link>
-	)
 }
 
 function GuestAuthPromptSkeleton() {

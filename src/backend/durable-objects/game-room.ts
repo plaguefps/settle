@@ -42,6 +42,7 @@ import { applyAction } from "@/shared/game/core/apply-action"
 import { decodeKnownGameState, decodeStoredGameState } from "@/shared/game/core/decode-state"
 import { appendLog } from "@/shared/game/core/game-log"
 import { handleLobbyLeave, isLobbyBanned } from "@/shared/game/core/lobby-actions"
+import { resolveHostIdOnJoin } from "@/shared/game/core/lobby-host"
 import {
 	createInitialGameState,
 	getCurrentPlayer,
@@ -651,14 +652,16 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			}
 
 			const color = PLAYER_COLORS[state.players.length] ?? "#888"
+			const hostId = resolveHostIdOnJoin(state, userId)
 			this.gameState = {
 				...state,
+				hostId,
 				players: [
 					...state.players,
 					{
 						userId,
 						displayName,
-						isHost: false,
+						isHost: userId === hostId,
 						ready: false,
 						color,
 						...(image ? { image } : {}),
@@ -799,7 +802,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 		return lobbyRegistryAdvertisementKey({
 			roomId: state.roomId,
 			name: state.name,
-			hostName: state.players.find(p => p.isHost)?.displayName ?? "",
+			hostName: state.players.find(p => p.userId === state.hostId)?.displayName ?? "",
 			isPublic: state.isPublic,
 			phase: state.phase,
 			playerCount: state.players.length,
@@ -828,7 +831,9 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 					stub.register({
 						roomId: this.gameState!.roomId,
 						name: this.gameState!.name,
-						hostName: this.gameState!.players.find(p => p.isHost)?.displayName ?? "",
+						hostName:
+							this.gameState!.players.find(p => p.userId === this.gameState!.hostId)?.displayName ??
+							"",
 						playerCount: this.gameState!.players.length,
 						maxPlayers: MAX_PLAYERS,
 						settings: this.gameState!.settings,

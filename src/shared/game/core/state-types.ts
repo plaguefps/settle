@@ -4,6 +4,7 @@ import type { ResourceHand } from "@/shared/game/types"
 import type { RoomId, UserId } from "@/shared/types/ids"
 import { Effect } from "effect"
 import { projectViewerActionLog, redactPublicActionLog } from "@/shared/game/core/game-log"
+import { withProjectedPlayerHostFlags } from "@/shared/game/core/lobby-host"
 import { clearedMatchFields } from "@/shared/game/core/match-baseline"
 import { parseRoomSettings } from "@/shared/game/core/room-settings"
 import {
@@ -109,7 +110,7 @@ export function toPublicState(state: GameState): GamePublicState {
 		hostId: state.hostId,
 		isPublic: state.isPublic,
 		settings: state.settings,
-		players: state.players,
+		players: withProjectedPlayerHostFlags(state.players, state.hostId),
 		board: state.board,
 		roads: state.roads,
 		buildings: state.buildings,

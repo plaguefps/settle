@@ -10,14 +10,12 @@ import {
 	type ConnectionContext,
 } from "agents"
 import { Effect, Option, Schema } from "effect"
+import { LobbyPresence } from "@/backend/durable-objects/game-room-lobby-presence"
 import {
 	publishFromAuthoritativeState,
 	syncPrivateStatesForConnections,
 } from "@/backend/durable-objects/game-room-sync"
-import {
-	shouldClearPendingReconnectOnPhaseCommit,
-	shouldOfferPendingReconnectOnDisconnect,
-} from "@/backend/durable-objects/pending-reconnect"
+import { shouldClearPendingReconnectOnPhaseCommit } from "@/backend/durable-objects/pending-reconnect"
 import {
 	lobbyRegistryAdvertisementKey,
 	shouldAdvertisePublicRoom,
@@ -41,7 +39,8 @@ import { pickFallbackSetupAction } from "@/shared/game/bots/setup-strategy"
 import { applyAction } from "@/shared/game/core/apply-action"
 import { decodeKnownGameState, decodeStoredGameState } from "@/shared/game/core/decode-state"
 import { appendLog } from "@/shared/game/core/game-log"
-import { handleLobbyLeave, isLobbyBanned } from "@/shared/game/core/lobby-actions"
+import { isLobbyBanned } from "@/shared/game/core/lobby-actions"
+import { resolveHostIdOnJoin } from "@/shared/game/core/lobby-host"
 import {
 	createInitialGameState,
 	getCurrentPlayer,
@@ -99,6 +98,30 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 
 	/** Last LobbyRegistry advertisement fingerprint successfully synced from this isolate. */
 	private lastLobbyRegistryKey: string | null = null
+
+	/** Lobby leave-grace + socket presence policy (extracted to keep this DO under 1k lines). */
+	private readonly lobbyPresence = new LobbyPresence({
+		getState: () => this.gameState,
+		setState: state => {
+			this.gameState = state
+		},
+		isUserConnected: userId => this.isUserConnected(userId),
+		commitAndBroadcast: options => this.commitAndBroadcast(options),
+		notifyRoomDisconnected: (userId, room) =>
+			this.notifyUserSession(userId, {
+				type: "room_disconnected",
+				payload: { roomId: room.roomId, roomName: room.name },
+			}),
+		markRoomIdleIfEmpty: () => this.markRoomIdleIfEmpty(),
+		waitUntil: promise => this.ctx.waitUntil(promise),
+		ensureLobbySeat: (userId, displayName) =>
+			Effect.gen({ self: this }, function* () {
+				const seated = yield* this.joinRoom(userId, displayName, null).pipe(Effect.option)
+				return (
+					Option.isSome(seated) && (this.gameState?.players.some(p => p.userId === userId) ?? false)
+				)
+			}),
+	})
 
 	override shouldConnectionBeReadonly(_connection: Connection, _ctx: ConnectionContext) {
 		return true
@@ -252,7 +275,8 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 				return
 			}
 
-			if (!this.gameState.players.some(p => p.userId === userId)) {
+			const allowed = yield* this.lobbyPresence.onSocketOpened(userId, displayName)
+			if (!allowed) {
 				connection.close(1008, "Not a member of this room")
 				return
 			}
@@ -293,6 +317,11 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			yield* this.runBotTurns()
 			this.syncRoomAlarms()
 			if (!this.gameState) return
+
+			if (phase === "lobby" && this.gameState.phase !== "lobby") {
+				yield* this.lobbyPresence.onLeftLobbyPhase()
+			}
+
 			// Only hit LobbyRegistry when lobby-list fields changed (join/leave/kick/start/
 			// visibility/player count/settings) — not on every in-game play action.
 			yield* this.commitAndBroadcast({
@@ -320,40 +349,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			const { userId } = session
 			if (yield* this.isUserConnected(userId, connection)) return
 
-			const state = this.gameState
-
-			if (state.phase === "lobby") {
-				const nextState = handleLobbyLeave(state, userId)
-				if (!nextState) return
-
-				this.gameState = nextState
-				yield* this.commitAndBroadcast({ registry: true })
-				this.markRoomIdleIfEmpty()
-				return
-			}
-
-			if (state.disconnectedUserIds.includes(userId)) return
-
-			this.gameState = {
-				...appendLog(state, { kind: "player_disconnected", userId }),
-				disconnectedUserIds: [...state.disconnectedUserIds, userId],
-			}
-			yield* this.commitAndBroadcast()
-
-			if (
-				shouldOfferPendingReconnectOnDisconnect(this.gameState.phase) &&
-				this.gameState.players.some(p => p.userId === userId)
-			) {
-				yield* this.notifyUserSession(userId, {
-					type: "room_disconnected",
-					payload: {
-						roomId: this.gameState.roomId,
-						roomName: this.gameState.name,
-					},
-				})
-			}
-
-			this.markRoomIdleIfEmpty()
+			yield* this.lobbyPresence.onSocketClosed(userId)
 		})
 	}
 
@@ -651,14 +647,16 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			}
 
 			const color = PLAYER_COLORS[state.players.length] ?? "#888"
+			const hostId = resolveHostIdOnJoin(state, userId)
 			this.gameState = {
 				...state,
+				hostId,
 				players: [
 					...state.players,
 					{
 						userId,
 						displayName,
-						isHost: false,
+						isHost: userId === hostId,
 						ready: false,
 						color,
 						...(image ? { image } : {}),
@@ -799,7 +797,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 		return lobbyRegistryAdvertisementKey({
 			roomId: state.roomId,
 			name: state.name,
-			hostName: state.players.find(p => p.isHost)?.displayName ?? "",
+			hostName: state.players.find(p => p.userId === state.hostId)?.displayName ?? "",
 			isPublic: state.isPublic,
 			phase: state.phase,
 			playerCount: state.players.length,
@@ -828,7 +826,9 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 					stub.register({
 						roomId: this.gameState!.roomId,
 						name: this.gameState!.name,
-						hostName: this.gameState!.players.find(p => p.isHost)?.displayName ?? "",
+						hostName:
+							this.gameState!.players.find(p => p.userId === this.gameState!.hostId)?.displayName ??
+							"",
 						playerCount: this.gameState!.players.length,
 						maxPlayers: MAX_PLAYERS,
 						settings: this.gameState!.settings,

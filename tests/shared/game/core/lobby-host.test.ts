@@ -122,7 +122,7 @@ describe("handleLobbyLeave then reclaim", () => {
 		expect(resolveHostIdOnJoin(afterLeave!, uid("guest-host"))).toBe(uid("guest-host"))
 	})
 
-	it("should transfer hostId without rewriting remaining seat isHost flags", () => {
+	it("should transfer hostId and sync remaining seat isHost flags", () => {
 		// Arrange
 		const base = createInitialGameStateForTest(
 			"room-1",
@@ -148,13 +148,13 @@ describe("handleLobbyLeave then reclaim", () => {
 		// Act
 		const afterLeave = handleLobbyLeave(lobby, uid("host"))
 
-		// Assert — hostId moves; seat flags stay as stored (clients get projection via toPublicState)
+		// Assert
 		expect(afterLeave?.hostId).toBe(uid("p2"))
 		expect(afterLeave?.players).toEqual([
 			{
 				userId: uid("p2"),
 				displayName: "Player 2",
-				isHost: false,
+				isHost: true,
 				ready: false,
 				color: "#3498db",
 			},

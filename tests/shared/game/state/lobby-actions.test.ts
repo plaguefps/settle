@@ -98,12 +98,11 @@ describe("handleLobbyLeave", () => {
 		const lobby = lobbyWithGuest()
 		const next = handleLobbyLeave(lobby, uid("host"))
 		expect(next?.hostId).toBe(uid("p2"))
-		// Seat isHost is denormalized; clients see the flag via toPublicState projection.
 		expect(next?.players).toEqual([
 			{
 				userId: uid("p2"),
 				displayName: "Player 2",
-				isHost: false,
+				isHost: true,
 				ready: false,
 				color: "#3498db",
 			},

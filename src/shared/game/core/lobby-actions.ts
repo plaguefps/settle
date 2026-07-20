@@ -75,7 +75,10 @@ export function handleLobbyLeave(state: GameState, userId: UserId): GameState | 
 	return {
 		...state,
 		hostId: nextHostId,
-		players: remaining,
+		players: remaining.map(p => ({
+			...p,
+			isHost: p.userId === nextHostId,
+		})),
 		disconnectedUserIds: state.disconnectedUserIds.filter(id => id !== userId),
 	}
 }

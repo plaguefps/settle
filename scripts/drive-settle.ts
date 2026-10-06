@@ -44,23 +44,37 @@ async function driveGuestSetup(page: Page, baseUrl: string): Promise<string> {
 }
 
 async function placeSetupSettlement(page: Page): Promise<void> {
-	await page.getByText("Build Settlement", { exact: true }).waitFor()
+	await page.getByRole("heading", { name: "Get ready to play" }).waitFor({ state: "detached" })
+	await page.waitForFunction(() =>
+		[...document.querySelectorAll("button")].some(
+			button => button.textContent?.trim() === "5" && !button.disabled,
+		),
+	)
+	const before = await settlementLogCount(page)
 	const named = page.getByRole("button", { name: /settlement|vertex/i })
 	if ((await named.count()) > 0) {
 		await named.first().click()
 	} else {
-		await clickSetupVertex(page)
+		await clickSetupVertex(page, before)
 	}
-	await page.getByText("Build Road", { exact: true }).waitFor()
+	await page.waitForFunction(
+		previous => document.body.innerText.split("built a Settlement").length - 1 > previous,
+		before,
+	)
 }
 
-async function clickSetupVertex(page: Page): Promise<void> {
+async function settlementLogCount(page: Page): Promise<number> {
+	const text = await page.locator("body").innerText()
+	return text.split("built a Settlement").length - 1
+}
+
+async function clickSetupVertex(page: Page, settlementsBefore: number): Promise<void> {
 	const shot = readEnv("SHOT")
 	const viewport = page.locator("div.cursor-grab")
 	await viewport.locator("canvas").waitFor()
-	const before = beforeShotPath(shot)
-	mkdirSync(dirname(before), { recursive: true })
-	await page.screenshot({ path: before })
+	const beforeShot = beforeShotPath(shot)
+	mkdirSync(dirname(beforeShot), { recursive: true })
+	await page.screenshot({ path: beforeShot })
 
 	const positions = intersectionPositions(BOARD_HEX_SIZE)
 	const ids = listBuildableSettlementIntersections(
@@ -68,7 +82,6 @@ async function clickSetupVertex(page: Page): Promise<void> {
 		asUserId("guest-drive"),
 		true,
 	)
-	const road = page.getByText("Build Road", { exact: true })
 
 	for (let pass = 0; pass < 2; pass++) {
 		for (const id of ids) {
@@ -81,16 +94,19 @@ async function clickSetupVertex(page: Page): Promise<void> {
 			} catch {
 				continue
 			}
-			try {
-				await road.waitFor({ timeout: 400 })
-				return
-			} catch {
-				continue
-			}
+			const placed = await page
+				.waitForFunction(
+					previous => document.body.innerText.split("built a Settlement").length - 1 > previous,
+					settlementsBefore,
+					{ timeout: 700 },
+				)
+				.then(() => true)
+				.catch(() => false)
+			if (placed) return
 		}
 	}
 
-	throw new Error("setup settlement click did not leave Build Settlement")
+	throw new Error("setup settlement click did not add a settlement to the log")
 }
 
 async function viewportPoint(

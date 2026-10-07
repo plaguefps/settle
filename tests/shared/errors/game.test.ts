@@ -1,5 +1,5 @@
 import type { ResourceHand } from "@/shared/game/types"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import {
 	BoardGenerationError,
 	InsufficientPiecesError,
@@ -8,6 +8,7 @@ import {
 	NotYourTurnError,
 	WrongPhaseError,
 } from "@/shared/errors/game"
+import { it } from "../../alchemy-test"
 import { uid } from "../../helpers/test-ids"
 
 const emptyHand = (): ResourceHand => ({

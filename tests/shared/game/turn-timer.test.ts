@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { generateBoard } from "@/shared/game/board/generate"
 import { intersectionsForHex } from "@/shared/game/building/validators"
 import { applyAction } from "@/shared/game/core/apply-action"
@@ -27,6 +27,7 @@ import {
 	withRollTimer,
 } from "@/shared/game/turn-timer"
 import { emptyHand } from "@/shared/game/types"
+import { it } from "../../alchemy-test"
 import { runResult } from "../../helpers/effect"
 import { card, offer, uid } from "../../helpers/test-ids"
 

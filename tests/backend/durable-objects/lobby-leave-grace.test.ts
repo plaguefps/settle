@@ -1,8 +1,9 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import {
 	nextLobbyLeaveGeneration,
 	resolveLobbyLeaveFinalize,
 } from "@/backend/durable-objects/lobby-leave-grace"
+import { it } from "../../alchemy-test"
 
 describe("nextLobbyLeaveGeneration", () => {
 	it("should start at 1 when no generation exists", () => {

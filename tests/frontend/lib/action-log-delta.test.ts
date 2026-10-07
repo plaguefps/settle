@@ -1,8 +1,9 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect } from "bun:test"
 import {
 	ACTION_LOG_CATCH_UP_THRESHOLD,
 	computeActionLogDelta,
 } from "@/frontend/lib/action-log-delta"
+import { test } from "../../alchemy-test"
 import { uid } from "../../helpers/test-ids"
 
 describe("computeActionLogDelta", () => {

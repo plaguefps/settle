@@ -1,10 +1,11 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect } from "bun:test"
 import {
 	collectStateSoundIntents,
 	emptyStateSoundSnapshot,
 	rebaselineStateSoundOnLogShrink,
 	stateSoundSnapshotFrom,
 } from "@/frontend/audio/state-sound-dispatcher"
+import { test } from "../../alchemy-test"
 import { uid } from "../../helpers/test-ids"
 
 describe("collectStateSoundIntents", () => {

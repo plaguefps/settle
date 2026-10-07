@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest, toPublicState } from "@/shared/game/core/state-types"
 import {
@@ -11,6 +11,7 @@ import {
 	hasTurnBlockingPendingFromPublic,
 } from "@/shared/game/playing-turn-blockers"
 import { emptyHand, initialProductionStock } from "@/shared/game/types"
+import { it } from "../../alchemy-test"
 import { uid } from "../../helpers/test-ids"
 
 function makePlayerState(userId: ReturnType<typeof uid>, displayName: string, color: string) {

@@ -1,7 +1,8 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { BOARD_HEX_SIZE } from "@/frontend/components/board/board-layout"
 import { pickPlacementTarget } from "@/frontend/components/board/board-pick"
 import { EDGE_INTERSECTIONS, intersectionPositions } from "@/shared/game/topology/hexes"
+import { it } from "../../../alchemy-test"
 
 describe("pickPlacementTarget", () => {
 	const positions = intersectionPositions(BOARD_HEX_SIZE)

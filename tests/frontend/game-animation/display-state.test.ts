@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect } from "bun:test"
 import {
 	commitIncoming,
 	createDisplayHand,
@@ -11,6 +11,7 @@ import {
 	syncDisplayHand,
 } from "@/frontend/game-animation/display-state"
 import { emptyHand } from "@/shared/game/types"
+import { test } from "../../alchemy-test"
 
 describe("display-state", () => {
 	test("syncDisplayHand recomputes from server hand while production is pending", () => {

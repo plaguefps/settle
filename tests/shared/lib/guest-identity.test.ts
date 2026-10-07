@@ -1,6 +1,7 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { GUEST_TOKEN_COOKIE, getGuestIdentityFromRequest } from "@/shared/lib/guest-identity"
 import { mintGuestIdentity, signGuestToken, verifyGuestToken } from "@/shared/lib/guest-token"
+import { it } from "../../alchemy-test"
 
 const SECRET = "test-guest-secret"
 

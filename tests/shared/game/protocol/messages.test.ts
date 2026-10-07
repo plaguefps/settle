@@ -1,7 +1,6 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { Cause, Effect, Exit, Option } from "effect"
 import * as S from "effect/Schema"
-import { InvalidActionError } from "@/shared/errors/game"
 import {
 	createEnvelope,
 	decodeGameAction,
@@ -10,6 +9,7 @@ import {
 	parseMessage,
 } from "@/shared/game/protocol"
 import { asRequestId } from "@/shared/types/ids"
+import { it } from "../../../alchemy-test"
 import { uid } from "../../../helpers/test-ids"
 
 describe("createEnvelope", () => {
@@ -75,7 +75,7 @@ describe("parseGameAction", () => {
 		const error = Cause.findErrorOption(exit.cause)
 		expect(Option.isSome(error)).toBe(true)
 		if (Option.isNone(error)) return
-		expect(error.value).toBeInstanceOf(InvalidActionError)
+		expect(error.value._tag).toBe("InvalidActionError")
 		expect(error.value.action).toBe("build_road")
 		expect(error.value.phase).toBe("playing")
 	})

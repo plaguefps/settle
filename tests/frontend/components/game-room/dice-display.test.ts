@@ -1,5 +1,6 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { diceVisualState, idleDiceForRoom } from "@/frontend/components/game-room/dice-display"
+import { it } from "../../../alchemy-test"
 
 describe("idleDiceForRoom", () => {
 	it("returns 1,1 or 6,6 deterministically per room", () => {

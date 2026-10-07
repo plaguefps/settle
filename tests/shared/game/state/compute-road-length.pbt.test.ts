@@ -1,9 +1,10 @@
 import type { GameState, Road } from "@/shared/game/protocol/state/game"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import fc from "fast-check"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { computeRoadLength, createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { EDGE_COUNT, EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "@/shared/game/topology/hexes"
+import { it } from "../../../alchemy-test"
 import { uid } from "../../../helpers/test-ids"
 
 function withRoads(roads: Road[]): GameState {

@@ -1,5 +1,6 @@
-import { describe, expect, it, mock } from "bun:test"
+import { describe, expect, mock } from "bun:test"
 import { minTradeOfferExpiry } from "@/shared/game/trading/trade"
+import { it } from "../../alchemy-test"
 
 /** Keep in sync with {@link GameRoomDO} (`game-room.ts`). */
 const ROOM_IDLE_CLEANUP_MS = 60 * 60 * 1000

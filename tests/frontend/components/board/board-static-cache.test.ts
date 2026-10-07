@@ -1,8 +1,9 @@
 import type { BoardSnapshot } from "@/shared/game/protocol/state/board"
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { boardStaticContentKey } from "@/frontend/components/board/board-content-key"
 import { buildingPlacementKey } from "@/frontend/components/board/placement-keys"
+import { it } from "../../../alchemy-test"
 import { uid } from "../../../helpers/test-ids"
 
 function minimalBoard(robberHexId = 0): BoardSnapshot {

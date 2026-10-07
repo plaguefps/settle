@@ -1,10 +1,11 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import {
 	InvalidSettingsError,
 	RoomNotFoundError,
 	RoomNotJoinableError,
 	StartGameError,
 } from "@/shared/errors/lobby"
+import { it } from "../../alchemy-test"
 import { rid, uid } from "../../helpers/test-ids"
 
 describe("RoomNotJoinableError", () => {

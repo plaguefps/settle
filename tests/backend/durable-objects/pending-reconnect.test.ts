@@ -1,8 +1,9 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import {
 	shouldClearPendingReconnectOnPhaseCommit,
 	shouldOfferPendingReconnectOnDisconnect,
 } from "@/backend/durable-objects/pending-reconnect"
+import { it } from "../../alchemy-test"
 
 describe("shouldClearPendingReconnectOnPhaseCommit", () => {
 	it("clears when a match first enters finished phase", () => {

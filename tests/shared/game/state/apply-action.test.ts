@@ -1,6 +1,6 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
 import type { DevCardId } from "@/shared/types/ids"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { Effect } from "effect"
 import { generateBoard } from "@/shared/game/board/generate"
 import { setupOrder } from "@/shared/game/building/setup-actions"
@@ -38,6 +38,7 @@ import {
 	emptyHand,
 	PLAYER_PRODUCTION_LIMITS,
 } from "@/shared/game/types"
+import { it } from "../../../alchemy-test"
 import { runResult } from "../../../helpers/effect"
 import { card, uid } from "../../../helpers/test-ids"
 
@@ -460,8 +461,8 @@ describe("dice production", () => {
 
 		const p1 = rolled!.playerStates.find(p => p.userId === "p1")!
 		const p2 = rolled!.playerStates.find(p => p.userId === "p2")!
-		expect(Object.values(p1.hand).reduce((a, b) => a + b, 0)).toBeGreaterThan(0)
-		expect(Object.values(p2.hand).reduce((a, b) => a + b, 0)).toBe(0)
+		expect(p1.hand).toEqual({ lumber: 0, brick: 0, wool: 0, grain: 1, ore: 0 })
+		expect(p2.hand).toEqual({ lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 })
 
 		const granted = Object.values(p1.hand).reduce((a, b) => a + b, 0)
 		const startStock = initialBankStock()
@@ -547,7 +548,7 @@ describe("bank stock mutations", () => {
 			),
 		}
 		const edge = listBuildableRoadEdges(withResources, current)[0]
-		expect(edge).toBeDefined()
+		expect(edge).toBe(5)
 		const before = withResources.bankStock.lumber
 		const result = runResult(
 			applyAction(withResources, { type: "build_road", edgeId: edge! }, current),
@@ -696,7 +697,7 @@ describe("building", () => {
 		const state = completeSetup(twoPlayerGame())
 		const current = getCurrentPlayer(state)!
 		const edgeId = listBuildableRoadEdges(state, current.userId)[0]!
-		expect(edgeId).toBeDefined()
+		expect(edgeId).toBe(5)
 
 		const withResources: GameState = {
 			...state,
@@ -818,7 +819,7 @@ describe("robber on 7", () => {
 		if (stole?.kind !== "stole") return
 		expect(stole.thiefId).toBe(thief)
 		expect(stole.victimId).toBe(victim)
-		expect(stole.resource).toBeDefined()
+		expect(stole.resource).toBe("lumber")
 
 		const stoleIndex = result.value.actionLog.findIndex(e => e.kind === "stole")
 		const thiefPrivateState = toPlayerPrivateState(result.value, thief)
@@ -951,8 +952,8 @@ describe("game log", () => {
 		const ended = runResult(applyAction(afterRoll, { type: "end_turn" }, current))
 		expect(ended.ok).toBe(true)
 		if (!ended.ok) return
-		const separators = ended.value.actionLog.filter(e => e.kind === "turn_separator")
-		expect(separators.length).toBeGreaterThan(0)
+		expect(ended.value.actionLog.filter(e => e.kind === "turn_separator")).toHaveLength(5)
+		expect(ended.value.actionLog.at(-1)).toEqual({ kind: "turn_separator" })
 	})
 
 	it("keeps lastDice across end_turn for display until the next roll", () => {
@@ -1164,11 +1165,15 @@ describe("trading", () => {
 		expect(offerer.hand.brick).toBe(1)
 		expect(acceptor.hand.wool).toBe(1)
 		expect(acceptor.hand.brick).toBe(0)
-		const log = confirmed.value.actionLog.find(e => e.kind === "accepted_trade")
-		expect(log).toBeDefined()
-		if (!log || log.kind !== "accepted_trade") return
-		expect(log.gave).toEqual(expect.objectContaining({ wool: 1 }))
-		expect(log.took).toEqual(expect.objectContaining({ brick: 1 }))
+		expect(confirmed.value.actionLog.find(e => e.kind === "accepted_trade")).toEqual({
+			kind: "accepted_trade",
+			fromUserId: current,
+			toUserId: other,
+			gave: { wool: 1 },
+			took: { brick: 1 },
+			offerAny: false,
+			requestAny: false,
+		})
 	})
 
 	it("confirm_trade lets initiator choose among multiple acceptors", () => {
@@ -1422,7 +1427,13 @@ describe("trading", () => {
 		const offerId = state.activeTradeOffers[0]!.id
 		const accepted = runResult(applyAction(state, { type: "accept_trade", offerId }, other))
 		if (!accepted.ok) throw accepted.error
-		expect(accepted.value.activeTradeOffers[0]?.acceptorGiveByPlayerId[other]).toBeDefined()
+		expect(accepted.value.activeTradeOffers[0]?.acceptorGiveByPlayerId[other]).toEqual({
+			lumber: 0,
+			brick: 1,
+			wool: 0,
+			grain: 0,
+			ore: 0,
+		})
 
 		const rejected = runResult(applyAction(state, { type: "reject_trade", offerId }, other))
 		expect(rejected.ok).toBe(true)

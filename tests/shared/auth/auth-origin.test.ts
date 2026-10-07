@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect } from "bun:test"
 import { authDynamicBaseURL, parseAllowedHosts } from "@/shared/auth/auth-origin"
+import { test } from "../../alchemy-test"
 
 describe("authDynamicBaseURL", () => {
 	test("derives allowed hosts from the configured local URL", () => {

@@ -1,5 +1,5 @@
 import type { RuntimeContext } from "alchemy/RuntimeContext"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { createClient } from "@libsql/client"
@@ -7,6 +7,7 @@ import { drizzle } from "drizzle-orm/libsql"
 import { Effect } from "effect"
 import { makeSettleAuth } from "@/backend/services/auth"
 import { authRuntimeContext } from "@/backend/services/layers"
+import { it } from "../../alchemy-test"
 
 type SettleAuth = Effect.Success<ReturnType<typeof makeSettleAuth>>
 

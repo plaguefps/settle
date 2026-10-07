@@ -1,9 +1,10 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { createClient, type Client, type Config } from "@libsql/client"
 import { Effect } from "effect"
 import { makeSettleAuth } from "@/backend/services/auth"
 import { openLibsqlDatabase } from "@/backend/services/database"
 import { authRuntimeContext } from "@/backend/services/layers"
+import { it } from "../../alchemy-test"
 
 describe("libSQL Drizzle client", () => {
 	it("opens with the given url and token, returns the row, and closes", async () => {

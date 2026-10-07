@@ -1,8 +1,8 @@
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { buildingPlacementKey, roadPlacementKey } from "@/frontend/components/board/placement-keys"
 import { PlacementPopController } from "@/frontend/components/board/placement-pop-controller"
-import { PLACEMENT_POP_MIN_VISIBLE_SCALE } from "@/frontend/components/board/placement-pop-scale"
+import { it } from "../../../alchemy-test"
 import { uid } from "../../../helpers/test-ids"
 
 function gameWith(
@@ -49,9 +49,7 @@ describe("PlacementPopController", () => {
 		const ctrl = new PlacementPopController()
 		ctrl.syncGameState(gameWith([], []))
 		ctrl.syncGameState(gameWith([], [{ intersectionId: 3, playerId: uid("p1"), kind: "city" }]))
-		const scale = ctrl.getPlacementScales().get(buildingPlacementKey("city", 3))
-		expect(scale).toBeDefined()
-		expect(scale!).toBeGreaterThanOrEqual(PLACEMENT_POP_MIN_VISIBLE_SCALE)
+		expect(ctrl.getPlacementScales().get(buildingPlacementKey("city", 3))).toBe(0.12)
 	})
 
 	it("clears animations after duration elapses", () => {

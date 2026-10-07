@@ -1,6 +1,6 @@
 import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import type { GameLogEntry } from "@/shared/game/protocol/state/log"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import fc from "fast-check"
 import { computeGameAnalytics } from "@/shared/game/analytics/compute-game-analytics"
 import { generateBoard } from "@/shared/game/board/generate"
@@ -11,6 +11,7 @@ import {
 	toPublicState,
 } from "@/shared/game/core/state-types"
 import { RESOURCES, type Resource } from "@/shared/game/types"
+import { it } from "../../../alchemy-test"
 import { resourceArb } from "../../../helpers/arbitraries"
 import { runResult } from "../../../helpers/effect"
 import { uid } from "../../../helpers/test-ids"

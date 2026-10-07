@@ -1,8 +1,9 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import fc from "fast-check"
 import { generateBoard, validateTerrainCounts } from "@/shared/game/board/generate"
 import { HEX_COUNT, HEX_NEIGHBORS, PORT_SLOTS } from "@/shared/game/topology/hexes"
 import { STANDARD_TERRAIN_COUNTS } from "@/shared/game/types"
+import { it } from "../../../alchemy-test"
 import { runResult } from "../../../helpers/effect"
 
 describe("generateBoard", () => {

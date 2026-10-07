@@ -1,5 +1,5 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { generateBoard } from "@/shared/game/board/generate"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest, initPlayerStates } from "@/shared/game/core/state-types"
@@ -12,6 +12,7 @@ import {
 	validateBankTrade,
 } from "@/shared/game/trading/trade"
 import { addResources, emptyHand } from "@/shared/game/types"
+import { it } from "../../../alchemy-test"
 import { runResult } from "../../../helpers/effect"
 import { uid } from "../../../helpers/test-ids"
 

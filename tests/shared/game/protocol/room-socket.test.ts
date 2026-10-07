@@ -1,10 +1,11 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { Option } from "effect"
 import * as S from "effect/Schema"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest, toPublicState } from "@/shared/game/core/state-types"
 import { createEnvelope, parseMessage } from "@/shared/game/protocol"
 import { GamePublicStateSchema } from "@/shared/game/protocol/state/game"
+import { it } from "../../../alchemy-test"
 
 const decodePublicState = S.decodeUnknownOption(GamePublicStateSchema)
 

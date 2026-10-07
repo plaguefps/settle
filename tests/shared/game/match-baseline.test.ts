@@ -1,7 +1,8 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { clearedMatchFields, withClearedMatchState } from "@/shared/game/core/match-baseline"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
+import { it } from "../../alchemy-test"
 import { rid, uid } from "../../helpers/test-ids"
 
 describe("match-baseline", () => {

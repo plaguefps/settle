@@ -1,10 +1,11 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import {
 	lobbyRegistryAdvertisementKey,
 	registryRowsToPublicRooms,
 	shouldAdvertisePublicRoom,
 	shouldIncludeRegisteredPublicRoom,
 } from "@/backend/durable-objects/public-room-list"
+import { it } from "../../alchemy-test"
 import { rid } from "../../helpers/test-ids"
 
 describe("shouldAdvertisePublicRoom", () => {

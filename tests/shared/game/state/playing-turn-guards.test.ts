@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { assertCanPlayDevCard } from "@/shared/game/core/dev-card-actions"
 import {
 	assertCanCompleteTurn,
@@ -10,6 +10,7 @@ import {
 } from "@/shared/game/core/playing-turn"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest, getCurrentPlayer } from "@/shared/game/core/state-types"
+import { it } from "../../../alchemy-test"
 import { isErr, isOk, runResult } from "../../../helpers/effect"
 import { card, uid } from "../../../helpers/test-ids"
 

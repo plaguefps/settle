@@ -1,5 +1,6 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { matchesPlacementFilter } from "@/frontend/components/board/placement-filter"
+import { it } from "../../../alchemy-test"
 
 describe("matchesPlacementFilter", () => {
 	it("allows all keys when filter is undefined", () => {

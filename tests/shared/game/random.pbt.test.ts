@@ -1,6 +1,7 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import fc from "fast-check"
 import { createRng, shuffle } from "@/shared/game/random"
+import { it } from "../../alchemy-test"
 
 describe("createRng", () => {
 	it("should always produce floats in [0, 1)", () => {

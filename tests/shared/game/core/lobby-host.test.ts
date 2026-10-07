@@ -1,8 +1,9 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { handleLobbyLeave } from "@/shared/game/core/lobby-actions"
 import { resolveHostIdOnJoin, withProjectedPlayerHostFlags } from "@/shared/game/core/lobby-host"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest, toPublicState } from "@/shared/game/core/state-types"
+import { it } from "../../../alchemy-test"
 import { uid } from "../../../helpers/test-ids"
 
 describe("resolveHostIdOnJoin", () => {

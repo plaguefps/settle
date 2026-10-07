@@ -1,5 +1,5 @@
 import type { UserId } from "@/shared/types/ids"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import fc from "fast-check"
 import {
 	canBuildRoad,
@@ -19,6 +19,7 @@ import {
 	INTERSECTION_NEIGHBORS,
 } from "@/shared/game/topology/hexes"
 import { TERRAINS } from "@/shared/game/types"
+import { it } from "../../../alchemy-test"
 import { uid } from "../../../helpers/test-ids"
 
 type PlacementState = {

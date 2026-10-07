@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import {
 	BOARD_CANVAS_HEIGHT,
 	BOARD_CONTENT_BOUNDS,
@@ -11,6 +11,7 @@ import {
 	viewportToBoard,
 	zoomAboutPoint,
 } from "@/frontend/components/board/board-view-state"
+import { it } from "../../../alchemy-test"
 
 describe("board view state", () => {
 	const vpW = 800
@@ -23,10 +24,11 @@ describe("board view state", () => {
 	})
 
 	it("fits the board inside the viewport on initial view", () => {
-		const view = createInitialBoardView(vpW, vpH)
-		expect(view.panX).toBe(0)
-		expect(view.zoom).toBeGreaterThan(0)
-		expect(view.zoom).toBeLessThanOrEqual(2.25)
+		expect(createInitialBoardView(vpW, vpH)).toEqual({
+			panX: 0,
+			panY: -52,
+			zoom: 0.26743267504488333,
+		})
 	})
 
 	it("keeps the full board inside top and bottom UI safe zones", () => {

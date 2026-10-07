@@ -1,10 +1,11 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { generateBoard } from "@/shared/game/board/generate"
 import { assertBotViewIntegrity, buildBotView } from "@/shared/game/bots/bot-view"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { initPlayerStates } from "@/shared/game/core/state-types"
 import { DEV_CARD_DECK } from "@/shared/game/types"
+import { it } from "../../../alchemy-test"
 import { runResult } from "../../../helpers/effect"
 import { card, uid } from "../../../helpers/test-ids"
 
@@ -98,7 +99,7 @@ describe("buildBotView", () => {
 		)
 
 		const bot = view!.public.playerStates.find(p => p.userId === "bot:cpu-1")
-		expect(bot).toBeDefined()
+		expect(bot?.userId).toBe(uid("bot:cpu-1"))
 		expect(view!.private.devCards[0]?.type).toBe("knight")
 		expect(view!.private.hand.lumber).toBe(1)
 	})

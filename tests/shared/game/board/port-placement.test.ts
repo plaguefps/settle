@@ -1,7 +1,8 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { computePortPlacement } from "@/shared/game/board/port-placement"
 import { intersectionPositions } from "@/shared/game/topology/hexes"
 import { PORT_SLOTS } from "@/shared/game/topology/port-slots"
+import { it } from "../../../alchemy-test"
 
 const hexSize = 50
 
@@ -35,7 +36,7 @@ describe("computePortPlacement", () => {
 			const my = (p.leftY + p.rightY) / 2
 			const coastLen = Math.hypot(p.rightX - p.leftX, p.rightY - p.leftY)
 			const boatDist = Math.hypot(p.boatX - mx, p.boatY - my)
-			expect(boatDist).toBeGreaterThan(0)
+			expect(boatDist).toBeCloseTo(20.95238095238096, 10)
 			expect(boatDist).toBeLessThan(coastLen * 0.8)
 
 			const leftToBoat = { x: p.boatX - p.leftX, y: p.boatY - p.leftY }

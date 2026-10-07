@@ -1,7 +1,8 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { assertCanBeginMatch, seatsCanBeginMatch } from "@/shared/game/core/can-begin-match"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
+import { it } from "../../alchemy-test"
 import { runResult } from "../../helpers/effect"
 import { uid } from "../../helpers/test-ids"
 

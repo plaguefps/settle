@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import {
 	flyProgress,
 	flyTotalDurationMs,
@@ -7,6 +7,7 @@ import {
 	RESOURCE_FLY_MS,
 	type FlyingResource,
 } from "@/frontend/game-animation/animation-state"
+import { it } from "../../alchemy-test"
 
 describe("production fly animation", () => {
 	it("staggers fly progress by startDelayMs", () => {
@@ -27,10 +28,8 @@ describe("production fly animation", () => {
 	})
 
 	it("offsets multiple spawns on the same hex", () => {
-		const a = productionSpawnOffset(0, 2)
-		const b = productionSpawnOffset(1, 2)
-		const distance = Math.hypot(a.x - b.x, a.y - b.y)
-		expect(distance).toBeGreaterThan(0)
+		expect(productionSpawnOffset(0, 2)).toEqual({ x: 8.572527594031472e-16, y: -14 })
+		expect(productionSpawnOffset(1, 2)).toEqual({ x: 8.572527594031472e-16, y: 14 })
 	})
 
 	it("totals duration includes stagger delay", () => {

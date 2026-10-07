@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect } from "bun:test"
 import { shouldRedirectAuthSessionGate } from "@/shared/auth/auth-session-gate"
+import { test } from "../../alchemy-test"
 
 describe("shouldRedirectAuthSessionGate", () => {
 	test("does not redirect while the session is pending", () => {

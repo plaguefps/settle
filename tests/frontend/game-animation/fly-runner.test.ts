@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect } from "bun:test"
 import { FlyRunner } from "@/frontend/game-animation/fly-runner"
+import { test } from "../../alchemy-test"
 
 describe("FlyRunner", () => {
 	test("clear() resolves an in-flight spawnBatch promise", async () => {

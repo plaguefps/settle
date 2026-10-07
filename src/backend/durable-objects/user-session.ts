@@ -1,83 +1,104 @@
-import type { UserSessionState } from "@/shared/game/protocol/agent-state"
-import type { Connection, ConnectionContext } from "agents"
-import { Agent } from "agents"
-import { Effect, Option } from "effect"
+import type { UserSessionRpc } from "./user-session-rpc-types"
+import * as Cloudflare from "alchemy/Cloudflare"
+import { Option } from "effect"
+import * as Effect from "effect/Effect"
 import * as S from "effect/Schema"
 import {
+	PendingReconnectRoomSchema,
 	type NotifyBody,
 	type PendingReconnectRoom,
-	PendingReconnectRoomSchema,
-} from "@/shared/game/protocol"
+} from "../../shared/game/protocol/notifications"
+import { encodeUserSessionSocketMessage } from "../../shared/game/protocol/session-socket"
 
-const decodePendingReconnectRoom = S.decodeUnknownEffect(PendingReconnectRoomSchema)
+const decodePendingReconnectRoom = S.decodeUnknownOption(PendingReconnectRoomSchema)
 
-type SessionConnectionState = {
-	userId: string
-	displayName: string
-}
+const PENDING_RECONNECT_KEY = "pendingReconnectRoom:v1"
 
-/** Per-user session agent for reconnect notifications across tabs. */
-export class UserSession extends Agent<Env, UserSessionState> {
-	override initialState: UserSessionState = { pendingRoom: null }
+type UserSessionShape = UserSessionRpc & Cloudflare.DurableObjectShape
 
-	private readonly pendingReconnectStorageKey = "pendingReconnectRoom:v1"
+/**
+ * Per-user reconnect session. Hosted by the Effect worker.
+ * `transferredFrom: "Website"` moves the namespace off the Vite worker.
+ */
+export class UserSession extends Cloudflare.DurableObject<UserSession, UserSessionShape>()(
+	"UserSession",
+	{ transferredFrom: "Website" },
+) {}
 
-	override async onStart() {
-		const pending = await Effect.runPromise(this.getPendingReconnectRoom())
-		if (Option.isSome(pending)) {
-			this.setState({ pendingRoom: pending.value })
+const userSessionImpl = Effect.gen(function* () {
+	const state = yield* Cloudflare.DurableObjectState
+
+	return Effect.sync(() => {
+		const kv = state.storage.kv
+
+		const readPending = () =>
+			Effect.sync(() => {
+				const decoded = decodePendingReconnectRoom(kv.get(PENDING_RECONNECT_KEY))
+				return Option.isSome(decoded) ? decoded.value : null
+			})
+
+		const writePending = (room: PendingReconnectRoom | null) =>
+			Effect.sync(() => {
+				if (room === null) kv.delete(PENDING_RECONNECT_KEY)
+				else kv.put(PENDING_RECONNECT_KEY, room)
+			})
+
+		const publish = (pendingRoom: PendingReconnectRoom | null) =>
+			Effect.gen(function* () {
+				const payload = encodeUserSessionSocketMessage({ pendingRoom })
+				for (const socket of yield* state.getWebSockets()) {
+					yield* socket.send(payload)
+				}
+			})
+
+		const clearIfRoom = (roomId: string) =>
+			Effect.gen(function* () {
+				const pending = yield* readPending()
+				if (pending?.roomId === roomId) yield* writePending(null)
+			})
+
+		return {
+			notify: (body: NotifyBody) =>
+				Effect.gen(function* () {
+					switch (body.type) {
+						case "room_disconnected": {
+							yield* writePending(body.payload)
+							yield* publish(body.payload)
+							break
+						}
+						case "room_reconnected":
+						case "room_kicked":
+						case "room_closed": {
+							yield* clearIfRoom(body.payload.roomId)
+							yield* publish(null)
+							break
+						}
+						default: {
+							const unreachable: never = body
+							return unreachable
+						}
+					}
+				}).pipe(Effect.asVoid),
+			fetch: Effect.gen(function* () {
+				const [response, socket] = yield* Cloudflare.upgrade()
+				kv.put("online", true)
+				yield* socket.send(encodeUserSessionSocketMessage({ pendingRoom: yield* readPending() }))
+				return response
+			}),
+			webSocketMessage: () => Effect.void,
+			webSocketClose: (
+				socket: Cloudflare.WebSocket,
+				_code: number,
+				_reason: string,
+				_wasClean: boolean,
+			) =>
+				Effect.sync(() => {
+					const others = state.raw.getWebSockets().filter(open => open !== socket.ws)
+					if (others.length === 0) kv.put("online", false)
+				}),
+			webSocketError: () => Effect.void,
 		}
-	}
+	})
+})
 
-	async notify(body: NotifyBody) {
-		await Effect.gen({ self: this }, function* () {
-			switch (body.type) {
-				case "room_disconnected":
-					this.setPendingReconnectRoom(body.payload)
-					this.setState({ pendingRoom: body.payload })
-					break
-				case "room_reconnected":
-				case "room_kicked":
-				case "room_closed":
-					yield* this.clearPendingReconnectRoom(body.payload.roomId)
-					this.setState({ pendingRoom: null })
-					break
-			}
-		}).pipe(Effect.runPromise)
-	}
-
-	override onConnect(connection: Connection<SessionConnectionState>, ctx: ConnectionContext) {
-		const url = new URL(ctx.request.url)
-		const userId = url.searchParams.get("userId") ?? ""
-		const displayName = url.searchParams.get("displayName") ?? "Player"
-
-		connection.setState({ userId, displayName })
-		this.ctx.storage.kv.put("online", true)
-	}
-
-	override onClose(_connection: Connection) {
-		if ([...this.getConnections()].length === 0) {
-			this.ctx.storage.kv.put("online", false)
-		}
-	}
-
-	private getPendingReconnectRoom() {
-		return Effect.gen({ self: this }, function* () {
-			const raw = this.ctx.storage.kv.get(this.pendingReconnectStorageKey)
-			return yield* decodePendingReconnectRoom(raw).pipe(Effect.option)
-		})
-	}
-
-	private setPendingReconnectRoom(room: PendingReconnectRoom) {
-		this.ctx.storage.kv.put(this.pendingReconnectStorageKey, room)
-	}
-
-	private clearPendingReconnectRoom(roomId: string) {
-		return Effect.gen({ self: this }, function* () {
-			const pending = yield* this.getPendingReconnectRoom()
-			if (pending.valueOrUndefined?.roomId === roomId) {
-				this.ctx.storage.kv.delete(this.pendingReconnectStorageKey)
-			}
-		})
-	}
-}
+export const UserSessionLive = UserSession.make(userSessionImpl)

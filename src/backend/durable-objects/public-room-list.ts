@@ -1,7 +1,7 @@
-import type { PublicRoom } from "@/shared/game/protocol"
-import type { RoomSettings } from "@/shared/game/protocol/state/settings"
-import type { GamePhase } from "@/shared/game/types"
-import { asRoomId } from "@/shared/types/ids"
+import type { PublicRoom } from "../../shared/game/protocol/room-registry"
+import type { RoomSettings } from "../../shared/game/protocol/state/settings"
+import type { GamePhase } from "../../shared/game/types"
+import { asRoomId } from "../../shared/types/ids"
 
 /** Whether GameRoomDO should POST /register to LobbyRegistryDO. */
 export function shouldAdvertisePublicRoom(params: {

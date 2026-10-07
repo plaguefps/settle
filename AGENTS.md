@@ -5,7 +5,7 @@
 Run in this order after any code change (see `package.json` scripts):
 
 ```bash
-bun run typecheck   # tsgo --noEmit
+bun run typecheck   # tsc --noEmit
 bun run lint        # oxlint (warnings are expected; 0 errors = pass)
 bun run fmt         # oxfmt (auto-formats in place)
 bun run test        # bun test
@@ -40,7 +40,7 @@ After `bun install`, setup steps required before running the dev server:
    GOOGLE_CLIENT_SECRET=dummy-google-client-secret
    DISCORD_CLIENT_ID=dummy-discord-client-id
    DISCORD_CLIENT_SECRET=dummy-discord-client-secret
-   # Local auth overrides (wrangler.jsonc vars are production; these win in vite dev)
+   # Local auth overrides. `bun run dev` (Alchemy) loads this file on dev stages.
    BETTER_AUTH_URL=http://localhost:3000
    BETTER_AUTH_ALLOWED_HOSTS=localhost:3000,localhost
    # Local libSQL (`turso dev --db-file local.db`)
@@ -87,10 +87,10 @@ After `bun install`, setup steps required before running the dev server:
 bun run db:start
 
 # Terminal 2
-bun run dev   # Vite + Miniflare on http://localhost:3000
+bun run dev   # Alchemy (`alchemy dev`): Vite + workerd on http://localhost:3000
 ```
 
-The server takes ~4 seconds for initial startup. Authentication and room creation work immediately after migrations.
+`bun run dev` prints the local URL. The lobby is that origin. Authentication and room creation work immediately after migrations.
 
 ### Compatibility date caveat
 

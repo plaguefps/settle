@@ -3,7 +3,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "vite dev --port 3000",
+		"dev": "alchemy dev",
 		"build": "vite build",
 		"preview": "vite preview",
 		"test": "bun test",
@@ -51,7 +51,6 @@
 		"uuid": "14.0.2"
 	},
 	"devDependencies": {
-		"@cloudflare/vite-plugin": "1.63.0",
 		"@effect/language-service": "0.87.4",
 		"@effect/platform-bun": "4.0.1",
 		"@effect/platform-node": "4.0.1",

@@ -1,19 +1,13 @@
 import type { MessageEnvelope } from "@/shared/game/protocol/envelope"
 import { Effect, Schema } from "effect"
 
-class WebSocketSendError extends Schema.TaggedErrorClass<WebSocketSendError>()(
-	"WebSocketSendError",
-	{
-		cause: Schema.Unknown,
-	},
-) {}
+class WebSocketSendError extends Schema.TaggedError<WebSocketSendError>()("WebSocketSendError", {
+	cause: Schema.Unknown,
+}) {}
 
-class WebSocketCloseError extends Schema.TaggedErrorClass<WebSocketCloseError>()(
-	"WebSocketCloseError",
-	{
-		cause: Schema.Unknown,
-	},
-) {}
+class WebSocketCloseError extends Schema.TaggedError<WebSocketCloseError>()("WebSocketCloseError", {
+	cause: Schema.Unknown,
+}) {}
 
 type AgentConnection = {
 	send(data: string): void

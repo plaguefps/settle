@@ -85,9 +85,7 @@ const StoredAudioPreferencesSchema = S.Struct({
 	masterMuted: S.optionalKey(S.Boolean),
 })
 
-const StoredAudioPreferencesFromJsonStringSchema = S.UnknownFromJsonString.pipe(
-	S.decodeTo(StoredAudioPreferencesSchema),
-)
+const StoredAudioPreferencesFromJsonStringSchema = S.fromJsonString(StoredAudioPreferencesSchema)
 
 const AudioPreferencesFromJsonStringSchema = S.fromJsonString(AudioPreferencesSchema)
 

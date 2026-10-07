@@ -118,11 +118,12 @@ const stack = Alchemy.Stack(
 		state: Cloudflare.state(),
 		secrets: process.env.CI
 			? []
-			: [
-					Alchemy.Secrets.DotEnv(({ stage }) => ({
-						path: [".env", `.env.${stage}`],
-					})),
-				],
+			: ({ stage }) =>
+					stage === "dev"
+						? Alchemy.Secrets.DotEnv({ path: [".env", ".env.dev"] })
+						: stage === "prod"
+							? Alchemy.Secrets.DotEnv({ path: [".env", ".env.prod"] })
+							: [],
 	},
 	Effect.gen(function* () {
 		const website = yield* Website

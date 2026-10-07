@@ -23,11 +23,6 @@ const isPullRequestStage = (stage: string) => /^pr-\d+$/.test(stage)
 const previewAuthUrl = (stage: string) =>
 	`https://${stage}-${SCRIPT_NAME}.${WORKERS_DEV_SUBDOMAIN}.workers.dev`
 
-const durableObjectEnv = {
-	USER_SESSION: Cloudflare.DurableObject("UserSession"),
-	GAME_ROOM: Cloudflare.DurableObject("GameRoom"),
-}
-
 const secretEnv = {
 	BETTER_AUTH_SECRET: Config.Redacted("BETTER_AUTH_SECRET"),
 	GOOGLE_CLIENT_ID: Config.Redacted("GOOGLE_CLIENT_ID"),
@@ -104,7 +99,12 @@ export const Website = Effect.gen(function* () {
 			strictPort: true,
 		},
 		env: {
-			...durableObjectEnv,
+			GAME_ROOM: Cloudflare.DurableObject("GameRoom", {
+				scriptName: gameHost.workerName,
+			}),
+			USER_SESSION: Cloudflare.DurableObject("UserSession", {
+				scriptName: gameHost.workerName,
+			}),
 			LOBBY_REGISTRY: Cloudflare.DurableObject("LobbyRegistry", {
 				scriptName: gameHost.workerName,
 			}),

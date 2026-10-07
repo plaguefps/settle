@@ -1,20 +1,24 @@
-import type { GameRoom } from "@/backend/durable-objects/game-room"
 import type { SendActionResult } from "@/frontend/hooks/send-action-result"
-import type { UserSessionState } from "@/shared/game/protocol/agent-state"
+import type { PendingReconnectRoom } from "@/shared/game/protocol/notifications"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
-import { useAgent } from "agents/react"
 import { Option } from "effect"
+import * as S from "effect/Schema"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { failRpcSystem, presentPlayActionError } from "@/frontend/hooks/present-play-action-error"
 import { useOnChange } from "@/frontend/hooks/use-on-change"
 import { usePlayerIdentity } from "@/frontend/hooks/use-player-identity"
 import { parseMessage, type GameAction } from "@/shared/game/protocol"
 import { decodePlayerPrivateState } from "@/shared/game/protocol/decode-private-state"
+import { decodeUserSessionSocketMessage } from "@/shared/game/protocol/session-socket"
+import { GamePublicStateSchema } from "@/shared/game/protocol/state/game"
 import { decodePlayActionResult } from "@/shared/rpc"
 import { isRpcOk } from "@/shared/rpc/result"
+import { playActionFn } from "@/shared/server-functions/room"
 import { createReconnectToken } from "@/shared/types/ids"
 
 const ACTION_HINT_MS = 2500
+
+const decodePublicState = S.decodeUnknownOption(GamePublicStateSchema)
 
 export type RoomBootstrapSnapshot = {
 	publicState: GamePublicState
@@ -76,47 +80,48 @@ export function useRoomSocket(
 
 	useEffect(() => () => clearActionHintTimer(), [clearActionHintTimer])
 
-	const agent = useAgent<GameRoom, GamePublicState | null>({
-		agent: "GameRoom",
-		name: roomId || "pending",
-		query: { token: reconnectToken },
-		startClosed: !isActive,
-		onOpen: () => setSocketConnected(true),
-		onClose: () => setSocketConnected(false),
-		onStateUpdate: state => {
-			if (state) setPublicState(state)
-		},
-		onMessage: event => {
-			const msg = parseMessage(event.data as string)
-			if (msg?.type === "event" && msg.name === "private") {
+	const socketRef = useRef<WebSocket | null>(null)
+
+	useEffect(() => {
+		if (!isActive) return
+		const protocol = window.location.protocol === "https:" ? "wss:" : "ws:"
+		const params = new URLSearchParams({ roomId, token: reconnectToken })
+		const socket = new WebSocket(`${protocol}//${window.location.host}/ws/room?${params}`)
+		socketRef.current = socket
+		socket.addEventListener("open", () => setSocketConnected(true))
+		socket.addEventListener("close", () => setSocketConnected(false))
+		socket.addEventListener("message", event => {
+			if (typeof event.data !== "string") return
+			const msg = parseMessage(event.data)
+			if (msg?.type !== "event") return
+			if (msg.name === "public") {
+				const decoded = decodePublicState(msg.payload)
+				if (Option.isSome(decoded)) setPublicState(decoded.value)
+				return
+			}
+			if (msg.name === "private") {
 				const decoded = decodePlayerPrivateState(msg.payload)
 				if (Option.isSome(decoded)) setPrivateState(decoded.value)
 			}
-		},
-	})
-
-	useEffect(() => {
-		if (isActive) {
-			agent.reconnect()
-		} else {
-			agent.close()
-		}
+		})
 		return () => {
-			agent.close()
+			socket.close()
+			if (socketRef.current === socket) socketRef.current = null
+			setSocketConnected(false)
 		}
-	}, [isActive, roomId, agent])
+	}, [isActive, roomId, reconnectToken])
 
 	const sendAction = useCallback(
 		async (action: GameAction): Promise<SendActionResult> => {
 			const feedback = { setLastError, showActionHint }
 
 			if (!isActive) return { ok: true }
-			if (agent.readyState !== WebSocket.OPEN) {
+			if (socketRef.current?.readyState !== WebSocket.OPEN) {
 				return failRpcSystem("Not connected to room", feedback)
 			}
 
 			setLastError(null)
-			const result = await agent.stub.playAction(action)
+			const result = JSON.parse(await playActionFn({ data: { roomId, action } }))
 			const decoded = decodePlayActionResult(result)
 			if (!decoded) {
 				return failRpcSystem("Action failed", feedback)
@@ -129,7 +134,7 @@ export function useRoomSocket(
 
 			return presentPlayActionError(decoded.error, feedback)
 		},
-		[isActive, agent, showActionHint],
+		[isActive, roomId, showActionHint],
 	)
 
 	return {
@@ -142,28 +147,27 @@ export function useRoomSocket(
 	}
 }
 
-/** React hook for the per-user session agent. */
+/** React hook for the per-user session WebSocket. */
 export function useUserSocket() {
 	const { identity, isReady } = usePlayerIdentity()
 	const userId = isReady && identity ? identity.userId : ""
 	const isActive = isReady && !!userId
-
-	const agent = useAgent<UserSessionState>({
-		agent: "UserSession",
-		name: userId || "pending",
-		startClosed: !isActive,
-	})
+	const [pendingRoom, setPendingRoom] = useState<PendingReconnectRoom | null>(null)
 
 	useEffect(() => {
-		if (isActive) {
-			agent.reconnect()
-		} else {
-			agent.close()
-		}
+		if (!isActive) return
+		const protocol = window.location.protocol === "https:" ? "wss:" : "ws:"
+		const socket = new WebSocket(`${protocol}//${window.location.host}/ws/session`)
+		socket.addEventListener("message", event => {
+			if (typeof event.data !== "string") return
+			const decoded = decodeUserSessionSocketMessage(event.data)
+			if (Option.isSome(decoded)) setPendingRoom(decoded.value.pendingRoom)
+		})
 		return () => {
-			agent.close()
+			socket.close()
+			setPendingRoom(null)
 		}
-	}, [isActive, userId, agent])
+	}, [isActive, userId])
 
-	return { pendingRoom: isActive ? (agent.state?.pendingRoom ?? null) : null }
+	return { pendingRoom: isActive ? pendingRoom : null }
 }

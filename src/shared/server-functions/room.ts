@@ -3,6 +3,7 @@ import type { PlayerIdentity } from "@/shared/types/player-identity"
 import { createServerFn } from "@tanstack/react-start"
 import { getAgentByName } from "agents"
 import * as S from "effect/Schema"
+import { lobbyRegistryRpc } from "@/backend/durable-objects/lobby-registry-rpc"
 import { cloudflareMiddleware, identityMiddleware } from "@/backend/middlewares"
 import { LobbyRpcErrorSchema, unwrapRpc, ViewerSnapshotSchema } from "@/shared/rpc"
 import { RoomIdSchema, createRoomId, type RoomId } from "@/shared/types/ids"
@@ -36,8 +37,7 @@ async function joinGameRoom(env: Env, roomId: RoomId, identity: PlayerIdentity) 
 export const listPublicRoomsFn = createServerFn({ method: "GET" })
 	.middleware([cloudflareMiddleware])
 	.handler(async ({ context }) => {
-		const registry = await getAgentByName(context.env.LOBBY_REGISTRY, "global")
-		return registry.listRooms()
+		return lobbyRegistryRpc(context.env.LOBBY_REGISTRY).listRooms()
 	})
 
 export const createRoomFn = createServerFn({ method: "POST" })

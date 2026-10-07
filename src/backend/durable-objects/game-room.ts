@@ -15,6 +15,7 @@ import {
 	publishFromAuthoritativeState,
 	syncPrivateStatesForConnections,
 } from "@/backend/durable-objects/game-room-sync"
+import { lobbyRegistryRpc } from "@/backend/durable-objects/lobby-registry-rpc"
 import { shouldClearPendingReconnectOnPhaseCommit } from "@/backend/durable-objects/pending-reconnect"
 import {
 	lobbyRegistryAdvertisementKey,
@@ -709,7 +710,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 	private cleanupRoom() {
 		return Effect.gen({ self: this }, function* () {
 			if (this.gameState?.roomId && this.env.LOBBY_REGISTRY) {
-				const stub = yield* Effect.promise(() => this.lobbyRegistry())
+				const stub = this.lobbyRegistry()
 				yield* Effect.promise(() => stub.unregister({ roomId: this.gameState!.roomId }))
 			}
 
@@ -723,12 +724,12 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 		})
 	}
 
-	/** Resolves the lobby registry stub after `onStart` (migrations) via Agents SDK routing. */
+	/** Resolves the lobby registry stub. Alchemy schemaless RPC, not the Agents SDK. */
 	private lobbyRegistry() {
 		if (!this.env.LOBBY_REGISTRY) {
 			throw new Error("LOBBY_REGISTRY binding is not configured")
 		}
-		return getAgentByName(this.env.LOBBY_REGISTRY, "global")
+		return lobbyRegistryRpc(this.env.LOBBY_REGISTRY)
 	}
 
 	/** Schedules the next alarm for turn timer, trade expiry, or idle deletion. */
@@ -814,7 +815,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 			const key = this.lobbyRegistryKey(this.gameState)
 			if (key === this.lastLobbyRegistryKey) return
 
-			const stub = yield* Effect.promise(() => this.lobbyRegistry())
+			const stub = this.lobbyRegistry()
 			const shouldAdvertise = shouldAdvertisePublicRoom({
 				isPublic: this.gameState.isPublic,
 				phase: this.gameState.phase,

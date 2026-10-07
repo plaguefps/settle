@@ -11,9 +11,7 @@ declare namespace Cloudflare {
 			import("@/backend/durable-objects/user-session").UserSession
 		>
 		GAME_ROOM: DurableObjectNamespace<import("@/backend/durable-objects/game-room").GameRoom>
-		LOBBY_REGISTRY: DurableObjectNamespace<
-			import("@/backend/durable-objects/lobby-registry").LobbyRegistry
-		>
+		LOBBY_REGISTRY: DurableObjectNamespace
 		BETTER_AUTH_URL: string
 		BETTER_AUTH_ALLOWED_HOSTS: string
 		BETTER_AUTH_SECRET: string

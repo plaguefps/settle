@@ -7,6 +7,7 @@ import * as Output from "alchemy/Output"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
+import GameHost from "./src/backend/game-host.ts"
 
 const SCRIPT_NAME = "settle"
 const WORKERS_DEV_SUBDOMAIN = "plague"
@@ -25,7 +26,6 @@ const previewAuthUrl = (stage: string) =>
 const durableObjectEnv = {
 	USER_SESSION: Cloudflare.DurableObject("UserSession"),
 	GAME_ROOM: Cloudflare.DurableObject("GameRoom"),
-	LOBBY_REGISTRY: Cloudflare.DurableObject("LobbyRegistry"),
 }
 
 const secretEnv = {
@@ -39,6 +39,7 @@ const secretEnv = {
 }
 
 export const Website = Effect.gen(function* () {
+	const gameHost = yield* GameHost
 	const stage = yield* Stage
 	const pullRequest = isPullRequestStage(stage)
 	const previewUrl = previewAuthUrl(stage)
@@ -104,6 +105,9 @@ export const Website = Effect.gen(function* () {
 		},
 		env: {
 			...durableObjectEnv,
+			LOBBY_REGISTRY: Cloudflare.DurableObject("LobbyRegistry", {
+				scriptName: gameHost.workerName,
+			}),
 			BETTER_AUTH_URL: authUrl,
 			BETTER_AUTH_ALLOWED_HOSTS: authHosts,
 			...secretEnv,

@@ -5,21 +5,18 @@ import { UserIdSchema } from "@/shared/types/ids"
 export const PartialResourceHandSchema = S.Record(ResourceSchema, S.optionalKey(S.Int))
 
 /** Action is illegal in the current game context. */
-export class InvalidActionError extends S.TaggedErrorClass<InvalidActionError>()(
-	"InvalidActionError",
-	{
-		action: S.String,
-		phase: S.String,
-		reason: S.String,
-	},
-) {
+export class InvalidActionError extends S.TaggedError<InvalidActionError>()("InvalidActionError", {
+	action: S.String,
+	phase: S.String,
+	reason: S.String,
+}) {
 	override get message() {
 		return `Invalid action: ${this.action}. ${this.reason}`
 	}
 }
 
 /** Action requires a different {@link GamePhase}. */
-export class WrongPhaseError extends S.TaggedErrorClass<WrongPhaseError>()("WrongPhaseError", {
+export class WrongPhaseError extends S.TaggedError<WrongPhaseError>()("WrongPhaseError", {
 	expected: S.String,
 	actual: S.String,
 }) {
@@ -29,7 +26,7 @@ export class WrongPhaseError extends S.TaggedErrorClass<WrongPhaseError>()("Wron
 }
 
 /** Another player is the active turn holder. */
-export class NotYourTurnError extends S.TaggedErrorClass<NotYourTurnError>()("NotYourTurnError", {
+export class NotYourTurnError extends S.TaggedError<NotYourTurnError>()("NotYourTurnError", {
 	playerId: UserIdSchema,
 }) {
 	override get message() {
@@ -38,7 +35,7 @@ export class NotYourTurnError extends S.TaggedErrorClass<NotYourTurnError>()("No
 }
 
 /** Player hand lacks resources for the attempted action. */
-export class InsufficientResourcesError extends S.TaggedErrorClass<InsufficientResourcesError>()(
+export class InsufficientResourcesError extends S.TaggedError<InsufficientResourcesError>()(
 	"InsufficientResourcesError",
 	{
 		needed: S.Record(ResourceSchema, S.optionalKey(S.Int)),
@@ -58,7 +55,7 @@ export class InsufficientResourcesError extends S.TaggedErrorClass<InsufficientR
 }
 
 /** Player has no remaining physical pieces of the requested type. */
-export class InsufficientPiecesError extends S.TaggedErrorClass<InsufficientPiecesError>()(
+export class InsufficientPiecesError extends S.TaggedError<InsufficientPiecesError>()(
 	"InsufficientPiecesError",
 	{
 		piece: PieceSchema,
@@ -70,7 +67,7 @@ export class InsufficientPiecesError extends S.TaggedErrorClass<InsufficientPiec
 }
 
 /** Board generation failed validation or constraints. */
-export class BoardGenerationError extends S.TaggedErrorClass<BoardGenerationError>()(
+export class BoardGenerationError extends S.TaggedError<BoardGenerationError>()(
 	"BoardGenerationError",
 	{
 		reason: S.String,

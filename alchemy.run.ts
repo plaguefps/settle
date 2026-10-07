@@ -10,10 +10,7 @@ import * as Layer from "effect/Layer"
 
 const SCRIPT_NAME = "settle"
 const WORKERS_DEV_SUBDOMAIN = "plague"
-const PUBLIC_AUTH_URL = `https://${SCRIPT_NAME}.${WORKERS_DEV_SUBDOMAIN}.workers.dev`
 const PUBLIC_AUTH_HOSTS = `${SCRIPT_NAME}.${WORKERS_DEV_SUBDOMAIN}.workers.dev,*.${WORKERS_DEV_SUBDOMAIN}.workers.dev`
-
-const isDevStage = (stage: string) => stage === "dev" || stage.startsWith("dev_")
 
 /** CI preview stages (`pr-42`). These must not publish the production script. */
 const isPullRequestStage = (stage: string) => /^pr-\d+$/.test(stage)
@@ -43,19 +40,22 @@ const secretEnv = {
 
 export const Website = Effect.gen(function* () {
 	const stage = yield* Stage
-	const dev = isDevStage(stage)
 	const pullRequest = isPullRequestStage(stage)
-	// Vite bakes `import.meta.env.BETTER_AUTH_URL` from the process at build time.
-	// Pull-request Previews must not inherit the production origin.
-	if (pullRequest) {
-		process.env.BETTER_AUTH_URL = previewAuthUrl(stage)
-	} else if (!dev && process.env.BETTER_AUTH_URL === undefined) {
-		process.env.BETTER_AUTH_URL = PUBLIC_AUTH_URL
+	const previewUrl = previewAuthUrl(stage)
+	const configuredAuthUrl = Config.String("BETTER_AUTH_URL")
+	const configuredAuthHosts = Config.String("BETTER_AUTH_ALLOWED_HOSTS")
+	const authUrl = yield* pullRequest
+		? configuredAuthUrl.pipe(Config.withDefault(previewUrl))
+		: configuredAuthUrl
+	const authHosts = yield* pullRequest
+		? configuredAuthHosts.pipe(
+				Config.withDefault(`${new URL(previewUrl).host},${PUBLIC_AUTH_HOSTS}`),
+			)
+		: configuredAuthHosts
+	// Vite bakes the client URL from the process. Dotenv stays in Config.
+	if (process.env.BETTER_AUTH_URL === undefined) {
+		process.env.BETTER_AUTH_URL = authUrl
 	}
-	const authUrl = pullRequest ? previewAuthUrl(stage) : PUBLIC_AUTH_URL
-	const authHosts = pullRequest
-		? `${new URL(authUrl).host},${PUBLIC_AUTH_HOSTS}`
-		: PUBLIC_AUTH_HOSTS
 	return yield* Cloudflare.Website.Vite("Website", {
 		// `name` and `workersDev` belong to the parent script. A Preview of
 		// `settle` gets its own workers.dev host and Durable Object storage.
@@ -104,8 +104,8 @@ export const Website = Effect.gen(function* () {
 		},
 		env: {
 			...durableObjectEnv,
-			BETTER_AUTH_URL: dev ? Config.String("BETTER_AUTH_URL") : authUrl,
-			BETTER_AUTH_ALLOWED_HOSTS: dev ? Config.String("BETTER_AUTH_ALLOWED_HOSTS") : authHosts,
+			BETTER_AUTH_URL: authUrl,
+			BETTER_AUTH_ALLOWED_HOSTS: authHosts,
 			...secretEnv,
 		},
 	})
@@ -116,10 +116,13 @@ const stack = Alchemy.Stack(
 	{
 		providers: Layer.mergeAll(Cloudflare.providers(), GitHub.providers()),
 		state: Cloudflare.state(),
-		secrets: ({ stage }) =>
-			stage === "dev" || stage.startsWith("dev_")
-				? Alchemy.Secrets.DotEnv({ path: ".dev.vars" })
-				: [],
+		secrets: process.env.CI
+			? []
+			: [
+					Alchemy.Secrets.DotEnv(({ stage }) => ({
+						path: [".env", `.env.${stage}`],
+					})),
+				],
 	},
 	Effect.gen(function* () {
 		const website = yield* Website

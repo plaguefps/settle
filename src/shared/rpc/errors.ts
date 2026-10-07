@@ -20,12 +20,12 @@ import {
 } from "@/shared/errors/lobby"
 
 /** Fallback when a defect or unrecognized failure crosses the RPC boundary. */
-export class RpcSystemError extends S.TaggedErrorClass<RpcSystemError>()("RpcSystemError", {
+export class RpcSystemError extends S.TaggedError<RpcSystemError>()("RpcSystemError", {
 	message: S.String,
 }) {}
 
 /** WebSocket session is missing or disconnected during a client RPC call. */
-export class NoActiveSessionError extends S.TaggedErrorClass<NoActiveSessionError>()(
+export class NoActiveSessionError extends S.TaggedError<NoActiveSessionError>()(
 	"NoActiveSessionError",
 	{
 		action: S.String,

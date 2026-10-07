@@ -31,7 +31,7 @@ export function createEnvelope(
 }
 
 /** Validates a raw JSON string into a valid JSON object. */
-export const decodeJSON = S.decodeUnknownExit(S.UnknownFromJsonString)
+export const decodeJSON = S.decodeUnknownExit(S.fromJsonString(S.Unknown))
 
 /** Parses and validates a raw WebSocket text frame */
 export const decodeMessage = S.decodeUnknownExit(MessagePayloadSchema)

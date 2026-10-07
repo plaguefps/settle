@@ -5,7 +5,7 @@ config({ path: ".env" })
 
 const tursoUrl = process.env.TURSO_DATABASE_URL
 if (!tursoUrl) {
-	throw new Error("TURSO_DATABASE_URL is required (set it in .dev.vars)")
+	throw new Error("TURSO_DATABASE_URL is required (set it in .env)")
 }
 
 export default defineConfig({

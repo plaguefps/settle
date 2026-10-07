@@ -1,7 +1,7 @@
 import { config } from "dotenv"
 import { defineConfig } from "drizzle-kit"
 
-config({ path: ".dev.vars" })
+config({ path: ".env" })
 
 const tursoUrl = process.env.TURSO_DATABASE_URL
 if (!tursoUrl) {

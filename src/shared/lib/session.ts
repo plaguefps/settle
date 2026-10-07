@@ -5,10 +5,9 @@ import { NotAuthenticatedError } from "@/shared/errors/auth"
 /** Returns session for request. */
 export const getSessionForRequest = Effect.fnUntraced(function* (request: Request) {
 	const auth = yield* Auth
-	const session = yield* Effect.tryPromise({
-		try: () => auth.api.getSession({ headers: request.headers }),
-		catch: cause => new NotAuthenticatedError({ cause }),
-	})
+	const session = yield* auth.api
+		.getSession({ headers: request.headers })
+		.pipe(Effect.mapError(cause => new NotAuthenticatedError({ cause })))
 
 	if (!session) return yield* new NotAuthenticatedError({ cause: "No session exists for request" })
 

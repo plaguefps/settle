@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { AuthRuntime } from "@/backend/services/layers"
+import { runAuth } from "@/backend/services/layers"
 import { NotAuthenticatedError } from "@/shared/errors/auth"
 import { getGuestIdentityFromRequest } from "@/shared/lib/guest-identity"
 import { getSessionForRequest } from "@/shared/lib/session"
@@ -25,6 +25,6 @@ export async function resolvePlayerIdentity(request: Request): Promise<PlayerIde
 	const { env } = await import("cloudflare:workers")
 	return getPlayerIdentityFromRequest(request, env.BETTER_AUTH_SECRET).pipe(
 		Effect.catchTag("NotAuthenticatedError", () => Effect.succeed(null)),
-		AuthRuntime.runPromise,
+		runAuth,
 	)
 }

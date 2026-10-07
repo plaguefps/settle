@@ -1,14 +1,7 @@
 import type { CreateRoomParams, GameAction, JoinRoomBody } from "@/shared/game/protocol"
 import type { GamePublicState, GameState } from "@/shared/game/protocol/state/game"
 import type { GamePhase } from "@/shared/game/types"
-import {
-	Agent,
-	callable,
-	getAgentByName,
-	getCurrentAgent,
-	type Connection,
-	type ConnectionContext,
-} from "agents"
+import { Agent, callable, getCurrentAgent, type Connection, type ConnectionContext } from "agents"
 import { Effect, Option, Schema } from "effect"
 import { LobbyPresence } from "@/backend/durable-objects/game-room-lobby-presence"
 import {
@@ -21,6 +14,7 @@ import {
 	lobbyRegistryAdvertisementKey,
 	shouldAdvertisePublicRoom,
 } from "@/backend/durable-objects/public-room-list"
+import { userSessionRpc } from "@/backend/durable-objects/user-session-rpc"
 import { InvalidActionError } from "@/shared/errors/game"
 import {
 	PlayerBannedFromRoomError,
@@ -778,10 +772,7 @@ export class GameRoom extends Agent<Env, GamePublicState | null> {
 		if (isBotUserId(userId)) return Effect.void
 		if (!this.env.USER_SESSION) return Effect.void
 
-		return Effect.promise(async () => {
-			const stub = await getAgentByName(this.env.USER_SESSION, userId)
-			return stub.notify(body)
-		})
+		return Effect.promise(() => userSessionRpc(this.env.USER_SESSION, userId).notify(body))
 	}
 
 	/** Clears pending reconnect for the given seated players. */

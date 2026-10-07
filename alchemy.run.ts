@@ -24,7 +24,6 @@ const previewAuthUrl = (stage: string) =>
 	`https://${stage}-${SCRIPT_NAME}.${WORKERS_DEV_SUBDOMAIN}.workers.dev`
 
 const durableObjectEnv = {
-	USER_SESSION: Cloudflare.DurableObject("UserSession"),
 	GAME_ROOM: Cloudflare.DurableObject("GameRoom"),
 }
 
@@ -105,6 +104,9 @@ export const Website = Effect.gen(function* () {
 		},
 		env: {
 			...durableObjectEnv,
+			USER_SESSION: Cloudflare.DurableObject("UserSession", {
+				scriptName: gameHost.workerName,
+			}),
 			LOBBY_REGISTRY: Cloudflare.DurableObject("LobbyRegistry", {
 				scriptName: gameHost.workerName,
 			}),

@@ -1,5 +1,5 @@
 import * as S from "effect/Schema"
-import { RoomIdSchema, type RoomId } from "@/shared/types/ids"
+import { RoomIdSchema, type RoomId } from "../../types/ids"
 
 /** Room the user can return to after leaving the game WebSocket. */
 export const PendingReconnectRoomSchema = S.Struct({

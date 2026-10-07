@@ -7,9 +7,7 @@ interface ImportMetaEnv {
 
 declare namespace Cloudflare {
 	interface Env {
-		USER_SESSION: DurableObjectNamespace<
-			import("@/backend/durable-objects/user-session").UserSession
-		>
+		USER_SESSION: DurableObjectNamespace
 		GAME_ROOM: DurableObjectNamespace<import("@/backend/durable-objects/game-room").GameRoom>
 		LOBBY_REGISTRY: DurableObjectNamespace
 		BETTER_AUTH_URL: string

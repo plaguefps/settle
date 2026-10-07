@@ -1,6 +1,6 @@
 import type { GameRoom } from "@/backend/durable-objects/game-room"
 import type { SendActionResult } from "@/frontend/hooks/send-action-result"
-import type { UserSessionState } from "@/shared/game/protocol/agent-state"
+import type { PendingReconnectRoom } from "@/shared/game/protocol/notifications"
 import type { GamePublicState, PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import { useAgent } from "agents/react"
 import { Option } from "effect"
@@ -10,6 +10,7 @@ import { useOnChange } from "@/frontend/hooks/use-on-change"
 import { usePlayerIdentity } from "@/frontend/hooks/use-player-identity"
 import { parseMessage, type GameAction } from "@/shared/game/protocol"
 import { decodePlayerPrivateState } from "@/shared/game/protocol/decode-private-state"
+import { decodeUserSessionSocketMessage } from "@/shared/game/protocol/session-socket"
 import { decodePlayActionResult } from "@/shared/rpc"
 import { isRpcOk } from "@/shared/rpc/result"
 import { createReconnectToken } from "@/shared/types/ids"
@@ -142,28 +143,27 @@ export function useRoomSocket(
 	}
 }
 
-/** React hook for the per-user session agent. */
+/** React hook for the per-user session WebSocket. */
 export function useUserSocket() {
 	const { identity, isReady } = usePlayerIdentity()
 	const userId = isReady && identity ? identity.userId : ""
 	const isActive = isReady && !!userId
-
-	const agent = useAgent<UserSessionState>({
-		agent: "UserSession",
-		name: userId || "pending",
-		startClosed: !isActive,
-	})
+	const [pendingRoom, setPendingRoom] = useState<PendingReconnectRoom | null>(null)
 
 	useEffect(() => {
-		if (isActive) {
-			agent.reconnect()
-		} else {
-			agent.close()
-		}
+		if (!isActive) return
+		const protocol = window.location.protocol === "https:" ? "wss:" : "ws:"
+		const socket = new WebSocket(`${protocol}//${window.location.host}/ws/session`)
+		socket.addEventListener("message", event => {
+			if (typeof event.data !== "string") return
+			const decoded = decodeUserSessionSocketMessage(event.data)
+			if (Option.isSome(decoded)) setPendingRoom(decoded.value.pendingRoom)
+		})
 		return () => {
-			agent.close()
+			socket.close()
+			setPendingRoom(null)
 		}
-	}, [isActive, userId, agent])
+	}, [isActive, userId])
 
-	return { pendingRoom: isActive ? (agent.state?.pendingRoom ?? null) : null }
+	return { pendingRoom: isActive ? pendingRoom : null }
 }

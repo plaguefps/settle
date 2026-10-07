@@ -1,19 +1,12 @@
-import { existsSync } from "node:fs"
 import babel from "@rolldown/plugin-babel"
 import tailwindcss from "@tailwindcss/vite"
 import { devtools } from "@tanstack/devtools-vite"
 import { tanstackStart } from "@tanstack/react-start/plugin/vite"
 import viteReact, { reactCompilerPreset } from "@vitejs/plugin-react"
 import agents from "agents/vite"
-import dotenv from "dotenv"
 import { defineConfig } from "vite"
 
 export default defineConfig(({ command }) => {
-	// Local client bake-in from `.dev.vars`. Builds read `BETTER_AUTH_URL` from the process.
-	if (command !== "build" && existsSync(".dev.vars")) {
-		dotenv.config({ path: ".dev.vars" })
-	}
-
 	const betterAuthURL = process.env.BETTER_AUTH_URL?.replace(/\/$/, "")
 
 	if (command === "build" && !betterAuthURL) {

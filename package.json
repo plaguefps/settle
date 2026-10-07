@@ -3,7 +3,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "alchemy dev",
+		"dev": "alchemy dev --stage dev",
 		"build": "vite build",
 		"preview": "vite preview",
 		"test": "bun test",
@@ -14,7 +14,7 @@
 		"fmt": "oxfmt",
 		"fmt:check": "oxfmt --check",
 		"typecheck": "tsc --noEmit",
-		"deploy": "bun alchemy deploy",
+		"deploy": "alchemy deploy --stage prod",
 		"db:start": "turso dev --db-file local.db",
 		"db:reset": "rm -f local.db local.db-wal local.db-shm && rm -rf .wrangler/state",
 		"db:generate": "drizzle-kit generate",

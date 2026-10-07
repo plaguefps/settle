@@ -1,12 +1,16 @@
-import type { LobbyRegistryRpc } from "@/backend/durable-objects/lobby-registry-rpc-types"
-import type { PublicRoom, RegisterRoomBody, UnregisterRoomBody } from "@/shared/game/protocol"
+import type {
+	PublicRoom,
+	RegisterRoomBody,
+	UnregisterRoomBody,
+} from "../../shared/game/protocol/room-registry"
+import type { LobbyRegistryRpc } from "./lobby-registry-rpc-types"
 import * as Cloudflare from "alchemy/Cloudflare"
 import { eq } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/durable-sqlite"
 import * as Effect from "effect/Effect"
-import { registryRoom } from "@/backend/db/lobby-registry/schema"
-import { registryRowsToPublicRooms } from "@/backend/durable-objects/public-room-list"
-import { encodeLobbySocketMessage } from "@/shared/game/protocol/lobby-socket"
+import { encodeLobbySocketMessage } from "../../shared/game/protocol/lobby-socket"
+import { registryRoom } from "../db/lobby-registry/schema"
+import { registryRowsToPublicRooms } from "./public-room-list"
 
 type LobbyRegistryShape = LobbyRegistryRpc & Cloudflare.DurableObjectShape
 

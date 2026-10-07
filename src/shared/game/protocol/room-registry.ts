@@ -1,6 +1,6 @@
 import * as S from "effect/Schema"
-import { RoomSettingsSchema } from "@/shared/game/protocol/state/settings"
-import { RoomIdSchema, type RoomId, type UserId } from "@/shared/types/ids"
+import { RoomIdSchema, type RoomId, type UserId } from "../../types/ids"
+import { RoomSettingsSchema } from "./state/settings"
 
 /** Row in the public room browser (no secrets). */
 export const PublicRoomSchema = S.Struct({

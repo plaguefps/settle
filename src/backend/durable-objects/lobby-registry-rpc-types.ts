@@ -1,4 +1,8 @@
-import type { PublicRoom, RegisterRoomBody, UnregisterRoomBody } from "@/shared/game/protocol"
+import type {
+	PublicRoom,
+	RegisterRoomBody,
+	UnregisterRoomBody,
+} from "../../shared/game/protocol/room-registry"
 import type { RuntimeContext } from "alchemy/RuntimeContext"
 import type * as Effect from "effect/Effect"
 

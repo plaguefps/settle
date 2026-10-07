@@ -6,7 +6,7 @@ import {
 	MAX_VP_TO_WIN,
 	MIN_TURN_TIMER_SECONDS,
 	MIN_VP_TO_WIN,
-} from "@/shared/game/types"
+} from "../../types"
 
 /** Host-configurable match options validated at room creation. */
 export const RoomSettingsSchema = S.Struct({

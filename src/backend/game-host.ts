@@ -2,7 +2,9 @@ import { Stage } from "alchemy"
 import * as Cloudflare from "alchemy/Cloudflare"
 import * as Effect from "effect/Effect"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import { LobbyRegistry, LobbyRegistryLive } from "@/backend/durable-objects/lobby-registry"
+// Relative imports: `alchemy dev` loads this module with Bun's tsconfig override,
+// which does not apply the project's `@/` paths.
+import { LobbyRegistry, LobbyRegistryLive } from "./durable-objects/lobby-registry"
 
 const isPullRequestStage = (stage: string) => /^pr-\d+$/.test(stage)
 

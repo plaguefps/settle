@@ -1,5 +1,5 @@
 import * as S from "effect/Schema"
-import { PublicRoomSchema } from "@/shared/game/protocol/room-registry"
+import { PublicRoomSchema } from "./room-registry"
 
 /** WebSocket payload the lobby registry pushes to every browser. */
 export const LobbySocketMessageSchema = S.Struct({

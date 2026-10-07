@@ -94,4 +94,6 @@ bun run dev   # Alchemy (`alchemy dev`): Vite + workerd on http://localhost:3000
 
 ### Compatibility date caveat
 
-The `compatibility_date` in `wrangler.jsonc` must not exceed the date supported by the installed `wrangler` binary. If the dev server fails with `ERR_RUNTIME_FAILURE` mentioning "newest date supported by this server binary is …", lower `compatibility_date` in `wrangler.jsonc` to match that date and retry.
+The `compatibility.date` in `alchemy.run.ts` must not exceed the date supported by the installed workerd binary. If the dev server fails with `ERR_RUNTIME_FAILURE` mentioning "newest date supported by this server binary is …", lower `compatibility.date` in `alchemy.run.ts` to match that date and retry.
+
+Production deploy is `bun run deploy` (`bun alchemy deploy`). It keeps the Worker name `settle` and the host `https://settle.plague.workers.dev`. Dev stages read bindings from `.dev.vars`. Other stages bind that public host as plain text and read the required secrets from the environment.

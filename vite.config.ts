@@ -25,6 +25,13 @@ export default defineConfig(({ command }) => {
 			"import.meta.env.BETTER_AUTH_URL": JSON.stringify(betterAuthURL ?? "http://localhost:3000"),
 		},
 		resolve: { tsconfigPaths: true },
+		server: {
+			// Alchemy's local Durable Object sqlite lives under `.alchemy`. Watching
+			// those files reloads the page on every lobby write.
+			watch: {
+				ignored: ["**/.alchemy/**"],
+			},
+		},
 		plugins: [
 			agents(),
 			devtools(),

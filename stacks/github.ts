@@ -12,6 +12,8 @@ const repository = "settle"
 /** Worker secrets CI must receive. Values come from the admin deploy shell, never from this file. */
 const appSecretNames = [
 	"BETTER_AUTH_SECRET",
+	"BETTER_AUTH_URL",
+	"BETTER_AUTH_ALLOWED_HOSTS",
 	"GOOGLE_CLIENT_ID",
 	"GOOGLE_CLIENT_SECRET",
 	"DISCORD_CLIENT_ID",

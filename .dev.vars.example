@@ -7,7 +7,7 @@ DISCORD_CLIENT_ID=dummy-discord-client-id
 DISCORD_CLIENT_SECRET=dummy-discord-client-secret
 
 # Local auth origin overrides (also used by Vite for the client bake-in).
-# These override matching wrangler.jsonc vars during `vite dev`.
+# `bun run dev` loads this file through Alchemy on dev stages.
 BETTER_AUTH_URL=http://localhost:3000
 BETTER_AUTH_ALLOWED_HOSTS=localhost:3000,localhost
 

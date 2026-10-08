@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect } from "bun:test"
 import { collectSoundIntentsFromLogEntries } from "@/frontend/audio/sound-log-dispatcher"
+import { test } from "../../alchemy-test"
 import { uid } from "../../helpers/test-ids"
 
 describe("collectSoundIntentsFromLogEntries", () => {

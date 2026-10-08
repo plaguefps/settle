@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { generateBoard, validateNumbers, validateTerrainCounts } from "@/shared/game/board/generate"
 import {
 	COASTAL_INTERSECTIONS,
@@ -16,6 +16,7 @@ import {
 	PORT_SLOTS,
 } from "@/shared/game/topology/hexes"
 import { STANDARD_TERRAIN_COUNTS, type Terrain } from "@/shared/game/types"
+import { it } from "../../../alchemy-test"
 import { runResult } from "../../../helpers/effect"
 
 function expectStandardTerrainCounts(terrains: Terrain[]) {
@@ -125,7 +126,7 @@ describe("topology", () => {
 
 	it("has consistent intersection and edge graph", () => {
 		expect(INTERSECTION_COUNT).toBe(54)
-		expect(EDGE_COUNT).toBeGreaterThan(0)
+		expect(EDGE_COUNT).toBe(72)
 	})
 
 	it("has no duplicate intersection positions", () => {

@@ -1,5 +1,6 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { createRng, shuffle } from "@/shared/game/random"
+import { it } from "../../alchemy-test"
 
 describe("random", () => {
 	it("createRng is deterministic for the same seed", () => {

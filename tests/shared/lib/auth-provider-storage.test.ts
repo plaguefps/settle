@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { describe, expect } from "bun:test"
 import { JSDOM } from "jsdom"
 import {
 	clearPendingAuthProvider,
@@ -10,6 +10,7 @@ import {
 	setPendingAuthProvider,
 	shouldCommitPendingProviderAfterSessionSettled,
 } from "@/shared/lib/auth-provider-storage"
+import { afterEach, beforeEach, test } from "../../alchemy-test"
 
 describe("auth-provider-storage", () => {
 	let dom: JSDOM

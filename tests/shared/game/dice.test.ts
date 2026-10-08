@@ -1,5 +1,6 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { rollDie, rollDice } from "@/shared/game/dice"
+import { it } from "../../alchemy-test"
 
 /** Ways to roll each sum on two fair d6 (36 equiprobable outcomes) — used only to spot broken RNG in tests. */
 const FAIR_TWO_D6_SUM_COUNTS: Record<number, number> = {

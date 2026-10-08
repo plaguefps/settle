@@ -1,9 +1,10 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { Option } from "effect"
 import {
 	decodeLobbySocketMessage,
 	encodeLobbySocketMessage,
 } from "@/shared/game/protocol/lobby-socket"
+import { it } from "../../../alchemy-test"
 import { rid } from "../../../helpers/test-ids"
 
 const table = {

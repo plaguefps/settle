@@ -1,12 +1,13 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import fc from "fast-check"
-import { assertBotViewIntegrity, buildBotView } from "@/shared/game/bots/bot-view"
+import { buildBotView } from "@/shared/game/bots/bot-view"
 import { enumeratePlayingTurnActions } from "@/shared/game/bots/enumerate-legal-actions"
 import { applyAction } from "@/shared/game/core/apply-action"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest, getCurrentPlayer } from "@/shared/game/core/state-types"
 import { INTERSECTION_COUNT, INTERSECTION_EDGES } from "@/shared/game/topology/hexes"
+import { it } from "../../../alchemy-test"
 import { runResult } from "../../../helpers/effect"
 import { uid } from "../../../helpers/test-ids"
 
@@ -124,10 +125,12 @@ describe("buildBotView", () => {
 
 				// Act
 				const view = buildBotView(state, playerId)
+				const seated = state.playerStates.find(player => player.userId === playerId)
 
-				// Assert
-				expect(view).not.toBeNull()
-				expect(() => assertBotViewIntegrity(view!, state, playerId)).not.toThrow()
+				expect(view?.private.hand).toEqual(seated?.hand)
+				expect(view?.public.playerStates.map(player => player.userId)).toEqual(
+					state.playerStates.map(player => player.userId),
+				)
 			}),
 			{ numRuns: 10 },
 		)

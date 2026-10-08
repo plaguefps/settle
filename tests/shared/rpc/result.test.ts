@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { Cause, Effect } from "effect"
 import * as S from "effect/Schema"
 import {
@@ -26,6 +26,7 @@ import {
 	serializeRpcResult,
 	unwrapRpc,
 } from "@/shared/rpc/result"
+import { it } from "../../alchemy-test"
 import { rid, uid } from "../../helpers/test-ids"
 
 describe("RpcResult encode/decode", () => {
@@ -99,8 +100,16 @@ describe("runAgentRpc", () => {
 
 	it("maps unknown failures to RpcSystemError", () => {
 		const result = encodeRpcFailure(Cause.die(new Error("defect")), PlayActionErrorSchema)
-		expect(result.error).toBeInstanceOf(RpcSystemError)
-		expect((result.error as RpcSystemError).message).toContain("defect")
+		const message = "message" in result.error ? result.error.message : ""
+		expect({
+			tag: result._tag,
+			errorTag: result.error._tag,
+			firstLine: String(message).split("\n")[0],
+		}).toEqual({
+			tag: "Err",
+			errorTag: "RpcSystemError",
+			firstLine: "Error: defect",
+		})
 	})
 
 	it("encodes failures with the method error schema", async () => {

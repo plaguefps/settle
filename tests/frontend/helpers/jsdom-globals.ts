@@ -1,5 +1,5 @@
-import { afterAll, beforeAll } from "bun:test"
 import { JSDOM } from "jsdom"
+import { afterAll, beforeAll } from "../../alchemy-test"
 
 let dom: JSDOM | null = null
 

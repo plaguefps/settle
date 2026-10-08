@@ -1,9 +1,10 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import {
 	fingerprintPlayerColors,
 	parsePlayerColorFingerprint,
 	sortedUniquePlayerColors,
 } from "@/frontend/components/board/player-colors"
+import { it } from "../../../alchemy-test"
 import { uid } from "../../../helpers/test-ids"
 
 describe("player color fingerprint", () => {

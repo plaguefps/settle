@@ -1,11 +1,12 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { pickNextBotAction } from "@/shared/game/bots/choose-action"
 import { setupOrder } from "@/shared/game/building/setup-actions"
 import { applyAction } from "@/shared/game/core/apply-action"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { INTERSECTION_COUNT, INTERSECTION_EDGES } from "@/shared/game/topology/hexes"
+import { it } from "../../../alchemy-test"
 import { runOk, runResult } from "../../../helpers/effect"
 import { uid } from "../../../helpers/test-ids"
 

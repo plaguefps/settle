@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect } from "bun:test"
 import { Option } from "effect"
 import * as S from "effect/Schema"
 import {
@@ -10,6 +10,7 @@ import {
 	saveAudioPreferences,
 	volumeFromSlider,
 } from "@/frontend/audio/audio-preferences"
+import { test } from "../../alchemy-test"
 
 describe("AudioPreferencesSchema", () => {
 	test("decodes a full stored JSON string", () => {

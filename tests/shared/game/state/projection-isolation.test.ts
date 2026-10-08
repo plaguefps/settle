@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { projectViewerActionLog, redactPublicActionLog } from "@/shared/game/core/game-log"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import {
@@ -7,6 +7,7 @@ import {
 	toPlayerPrivateState,
 	toPublicState,
 } from "@/shared/game/core/state-types"
+import { it } from "../../../alchemy-test"
 import { uid } from "../../../helpers/test-ids"
 
 describe("projection isolation", () => {

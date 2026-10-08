@@ -1,8 +1,9 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
 import type { GameLogEntry } from "@/shared/game/protocol/state/log"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { computeGameAnalytics } from "@/shared/game/analytics/compute-game-analytics"
 import { toPublicState } from "@/shared/game/core/state-types"
+import { it } from "../../../alchemy-test"
 import { rid, uid } from "../../../helpers/test-ids"
 
 function finishedState(): GameState {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import {
 	BOARD_CANVAS_HEIGHT,
 	BOARD_CANVAS_WIDTH,
@@ -10,6 +10,7 @@ import { portBoundsSignRadius } from "@/frontend/components/board/port-layout"
 import { computePortPlacement } from "@/shared/game/board/port-placement"
 import { hexCenter, HEX_COUNT, intersectionPositions } from "@/shared/game/topology/hexes"
 import { PORT_SLOTS } from "@/shared/game/topology/port-slots"
+import { it } from "../../../alchemy-test"
 
 describe("board bounds", () => {
 	it("places every hex and port inside the logical canvas", () => {
@@ -45,9 +46,9 @@ describe("board bounds", () => {
 	})
 
 	it("uses a stable center within the measured bitmap", () => {
-		expect(BOARD_CONTENT_BOUNDS.centerX).toBe(BOARD_CANVAS_WIDTH / 2)
-		expect(BOARD_CONTENT_BOUNDS.centerY).toBe(BOARD_CANVAS_HEIGHT / 2)
-		expect(BOARD_CANVAS_WIDTH).toBeGreaterThan(0)
-		expect(BOARD_CANVAS_HEIGHT).toBeGreaterThan(0)
+		expect(BOARD_CANVAS_WIDTH).toBe(1181)
+		expect(BOARD_CANVAS_HEIGHT).toBe(1114)
+		expect(BOARD_CONTENT_BOUNDS.centerX).toBe(590.5)
+		expect(BOARD_CONTENT_BOUNDS.centerY).toBe(557)
 	})
 })

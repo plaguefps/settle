@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import fc from "fast-check"
 import {
 	distributeHexProduction,
@@ -8,6 +8,7 @@ import {
 } from "@/shared/game/rules/bank-production"
 import { INITIAL_BANK_STOCK_PER_RESOURCE } from "@/shared/game/trading/trade"
 import { RESOURCES, type ResourceHand } from "@/shared/game/types"
+import { it } from "../../../alchemy-test"
 import { distinctUserIdsArb, partialHandArb } from "../../../helpers/arbitraries"
 
 describe("sortProducersByPriority", () => {

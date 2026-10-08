@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import fc from "fast-check"
 import {
 	addResources,
@@ -11,6 +11,7 @@ import {
 	toResourceHand,
 	type ResourceHand,
 } from "@/shared/game/types"
+import { it } from "../../alchemy-test"
 import { partialHandArb, resourceHandArb } from "../../helpers/arbitraries"
 
 describe("emptyHand", () => {

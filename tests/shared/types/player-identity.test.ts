@@ -1,9 +1,10 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import {
 	identityFromGuest,
 	identityFromSession,
 	pickPlayerIdentity,
 } from "@/shared/types/player-identity"
+import { it } from "../../alchemy-test"
 import { uid } from "../../helpers/test-ids"
 
 describe("identityFromSession", () => {

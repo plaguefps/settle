@@ -1,10 +1,11 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { pickNextBotAction } from "@/shared/game/bots/choose-action"
 import { clearStuckRoadBuilding } from "@/shared/game/bots/playing-blockers"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { canAutoEndTurn } from "@/shared/game/turn-timer"
+import { it } from "../../../alchemy-test"
 import { runOk } from "../../../helpers/effect"
 import { uid } from "../../../helpers/test-ids"
 

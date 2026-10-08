@@ -1,5 +1,5 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import {
 	canBuildSettlement,
 	listBuildableSettlementIntersections,
@@ -11,6 +11,7 @@ import {
 	INTERSECTION_HEXES,
 	WATER_TIP_INTERSECTIONS,
 } from "@/shared/game/topology/hexes"
+import { it } from "../../../alchemy-test"
 import { uid } from "../../../helpers/test-ids"
 
 function emptyPlacementState(): Pick<GameState, "buildings" | "roads"> {

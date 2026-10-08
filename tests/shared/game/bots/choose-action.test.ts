@@ -1,10 +1,11 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { pickNextBotAction } from "@/shared/game/bots/choose-action"
 import { applyAction } from "@/shared/game/core/apply-action"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { emptyHand } from "@/shared/game/types"
+import { it } from "../../../alchemy-test"
 import { runOk, runResult } from "../../../helpers/effect"
 import { offer, uid } from "../../../helpers/test-ids"
 
@@ -28,7 +29,7 @@ describe("pickNextBotAction", () => {
 		state = started.value
 
 		const bot = state.players.find(p => p.isBot)
-		expect(bot).toBeDefined()
+		expect([bot?.isBot, bot?.displayName, bot?.ready]).toEqual([true, "Bot 1", false])
 
 		const order = state.setupTurnOrder
 		const firstIdx = order[0] ?? 0

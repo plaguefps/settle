@@ -1,10 +1,11 @@
 import type { GameLogEntry } from "@/shared/game/protocol/state/log"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import {
 	projectViewerActionLog,
 	redactPublicActionLog,
 	selectViewerActionLog,
 } from "@/shared/game/core/game-log"
+import { it } from "../../../alchemy-test"
 import { uid } from "../../../helpers/test-ids"
 
 describe("action log projection", () => {

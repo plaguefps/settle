@@ -1,5 +1,5 @@
 import type { TradeOffer } from "@/shared/game/trading/trade-offer"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import fc from "fast-check"
 import { TRADE_OFFER_TIMEOUT_MS } from "@/shared/game/trading/trade"
 import {
@@ -7,6 +7,7 @@ import {
 	tradeOfferAcceptedIds,
 	tradeOfferFirstAcceptor,
 } from "@/shared/game/trading/trade-offer"
+import { it } from "../../../alchemy-test"
 import { partialHandArb } from "../../../helpers/arbitraries"
 import { offer, uid } from "../../../helpers/test-ids"
 

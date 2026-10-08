@@ -1,4 +1,5 @@
-import { describe, expect, mock, test } from "bun:test"
+import { describe, expect, mock } from "bun:test"
+import { test } from "../../alchemy-test"
 import { uid } from "../../helpers/test-ids"
 
 void mock.module("@/frontend/audio/sfx-manager", () => ({
@@ -36,18 +37,17 @@ setupJsdomGlobals()
 
 describe("AudioProvider", () => {
 	test("mounts with room audio drivers inside the context provider", () => {
-		expect(() =>
-			render(
-				<RoomViewerStateProvider
-					publicState={null}
-					privateState={null}
-					viewerUserId={uid("viewer-1")}
-				>
-					<AudioProvider>
-						<div data-testid="child" />
-					</AudioProvider>
-				</RoomViewerStateProvider>,
-			),
-		).not.toThrow()
+		const view = render(
+			<RoomViewerStateProvider
+				publicState={null}
+				privateState={null}
+				viewerUserId={uid("viewer-1")}
+			>
+				<AudioProvider>
+					<div data-testid="child" />
+				</AudioProvider>
+			</RoomViewerStateProvider>,
+		)
+		expect(view.getByTestId("child").tagName).toBe("DIV")
 	})
 })

@@ -1,5 +1,5 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { createBotPlayer, isBotPlayer } from "@/shared/game/bots/bot-player"
 import { applyAction } from "@/shared/game/core/apply-action"
 import { handleToggleReady } from "@/shared/game/core/lobby-actions"
@@ -10,6 +10,7 @@ import {
 	initPlayerStates,
 	toPublicState,
 } from "@/shared/game/core/state-types"
+import { it } from "../../alchemy-test"
 import { runResult } from "../../helpers/effect"
 import { uid } from "../../helpers/test-ids"
 

@@ -1,10 +1,11 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { generateBoard } from "@/shared/game/board/generate"
 import { scoreSetupIntersection } from "@/shared/game/bots/setup-scoring"
 import { canBuildSettlement } from "@/shared/game/building/validators"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { INTERSECTION_COUNT } from "@/shared/game/topology/hexes"
+import { it } from "../../../alchemy-test"
 import { runResult } from "../../../helpers/effect"
 import { uid } from "../../../helpers/test-ids"
 

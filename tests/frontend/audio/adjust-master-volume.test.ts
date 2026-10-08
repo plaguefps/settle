@@ -1,8 +1,9 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect } from "bun:test"
 import {
 	computeMasterVolumeAdjustment,
 	MASTER_VOLUME_HOTKEY_STEP,
 } from "@/frontend/audio/adjust-master-volume"
+import { test } from "../../alchemy-test"
 
 describe("computeMasterVolumeAdjustment", () => {
 	test("raises master volume by the hotkey step", () => {

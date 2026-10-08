@@ -1,9 +1,10 @@
 import type { DevCardType } from "@/shared/game/types"
-import { describe, expect, test } from "bun:test"
+import { describe, expect } from "bun:test"
 import {
 	groupDevCardsByType,
 	syncDevCardStackOrder,
 } from "@/frontend/components/game-room/dev-card-stack-order"
+import { test } from "../../../alchemy-test"
 import { card } from "../../../helpers/test-ids"
 
 function makeDevCard(id: string, type: DevCardType) {

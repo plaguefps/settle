@@ -1,5 +1,5 @@
 import type { PlayerState } from "@/shared/game/protocol/state/game"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import fc from "fast-check"
 import {
 	consumePiece,
@@ -8,6 +8,7 @@ import {
 	returnSettlementPiece,
 } from "@/shared/game/core/piece-stock"
 import { PIECES, type Piece, type ProductionStock } from "@/shared/game/types"
+import { it } from "../../../alchemy-test"
 import { uid } from "../../../helpers/test-ids"
 
 const productionStockArb: fc.Arbitrary<ProductionStock> = fc.record({

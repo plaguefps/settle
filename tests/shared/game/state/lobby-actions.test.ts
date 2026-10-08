@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import {
 	handleKick,
 	handleLobbyLeave,
@@ -8,6 +8,7 @@ import {
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { MIN_TURN_TIMER_SECONDS } from "@/shared/game/types"
+import { it } from "../../../alchemy-test"
 import { runResult } from "../../../helpers/effect"
 import { uid } from "../../../helpers/test-ids"
 

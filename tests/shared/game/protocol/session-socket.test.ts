@@ -1,9 +1,10 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { Option } from "effect"
 import {
 	decodeUserSessionSocketMessage,
 	encodeUserSessionSocketMessage,
 } from "@/shared/game/protocol/session-socket"
+import { it } from "../../../alchemy-test"
 import { rid } from "../../../helpers/test-ids"
 
 const pending = { roomId: rid("room-1"), roomName: "Table" }

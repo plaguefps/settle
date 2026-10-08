@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect } from "bun:test"
 import {
 	collectDeadlineSnapshots,
 	collectTimerWarningFiredKeys,
@@ -7,6 +7,7 @@ import {
 	pruneInactiveDeadlineKeys,
 	TIMER_ENDING_WARNING_MS,
 } from "@/frontend/audio/timer-ending-sound-logic"
+import { test } from "../../alchemy-test"
 
 describe("timer-ending-sound-logic", () => {
 	const now = 1_000_000

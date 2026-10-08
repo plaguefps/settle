@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { pickNextBotAction } from "@/shared/game/bots/choose-action"
 import { canBotAutoEndTurn } from "@/shared/game/bots/playing-blockers"
 import { applyAction } from "@/shared/game/core/apply-action"
@@ -6,6 +6,7 @@ import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { getCurrentPlayer } from "@/shared/game/core/state-types"
 import { canAutoEndTurn } from "@/shared/game/turn-timer"
+import { it } from "../../../alchemy-test"
 import { runOk, runResult } from "../../../helpers/effect"
 import { offer, uid } from "../../../helpers/test-ids"
 
@@ -27,7 +28,7 @@ describe("bot end turn", () => {
 
 		// Fast-forward to playing with bot as current player (skip full setup in test).
 		const bot = started.value.players.find(p => p.isBot)
-		expect(bot).toBeDefined()
+		expect([bot?.isBot, bot?.displayName, bot?.ready]).toEqual([true, "Bot 1", false])
 		if (!bot) return
 
 		state = {
@@ -59,7 +60,7 @@ describe("bot end turn", () => {
 		if (!started.ok) return
 
 		const bot = started.value.players.find(p => p.isBot)
-		expect(bot).toBeDefined()
+		expect([bot?.isBot, bot?.displayName, bot?.ready]).toEqual([true, "Bot 1", false])
 		if (!bot) return
 
 		state = {

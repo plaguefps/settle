@@ -1,6 +1,7 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { tradeOfferAcceptedIds, tradeOfferFirstAcceptor } from "@/shared/game/trading/trade-offer"
 import { emptyHand } from "@/shared/game/types"
+import { it } from "../../../alchemy-test"
 import { uid } from "../../../helpers/test-ids"
 
 describe("tradeOfferFirstAcceptor", () => {

@@ -1,8 +1,9 @@
 import type { GameState, Road } from "@/shared/game/protocol/state/game"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { computeRoadLength, createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "@/shared/game/topology/hexes"
+import { it } from "../../../alchemy-test"
 import { uid } from "../../../helpers/test-ids"
 
 function withRoads(roads: Road[]): GameState {
@@ -72,7 +73,7 @@ describe("computeRoadLength", () => {
 					: null
 		expect(hub).not.toBeNull()
 		const branchEdge = INTERSECTION_EDGES[hub!]!.find(e => !visited.has(e))
-		expect(branchEdge).toBeDefined()
+		expect(branchEdge).toBe(2)
 		const branch = extendEdge(branchEdge!, 2, new Set(visited))
 		const state = withRoads([...main, ...branch])
 		expect(computeRoadLength(state, uid("p1"))).toBe(main.length)

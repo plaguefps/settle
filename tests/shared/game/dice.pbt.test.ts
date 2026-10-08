@@ -1,6 +1,7 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import fc from "fast-check"
 import { rollDice, rollDie } from "@/shared/game/dice"
+import { it } from "../../alchemy-test"
 
 describe("rollDie", () => {
 	it("should always return an integer in [1, sides]", () => {

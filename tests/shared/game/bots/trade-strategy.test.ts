@@ -1,6 +1,6 @@
 import type { BotView } from "@/shared/game/bots/bot-view"
 import type { GameState } from "@/shared/game/protocol/state/game"
-import { describe, expect, it } from "bun:test"
+import { describe, expect } from "bun:test"
 import { generateBoard } from "@/shared/game/board/generate"
 import {
 	botProducesResource,
@@ -17,6 +17,7 @@ import {
 import { defaultRoomSettings } from "@/shared/game/core/room-settings"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { emptyHand } from "@/shared/game/types"
+import { it } from "../../../alchemy-test"
 import { runOk, runResult } from "../../../helpers/effect"
 import { offer, uid } from "../../../helpers/test-ids"
 
@@ -150,8 +151,7 @@ describe("trade strategy", () => {
 
 	it("scores receiving needed resources higher than giving surplus", () => {
 		const hand = { ...emptyHand(), lumber: 4, brick: 0 }
-		const score = scoreTradeExchange({ lumber: 1 }, { brick: 1 }, hand)
-		expect(score).toBeGreaterThan(0)
+		expect(scoreTradeExchange({ lumber: 1 }, { brick: 1 }, hand)).toBe(1.4)
 	})
 
 	it("accepts a favorable 1:1 trade from a human", () => {

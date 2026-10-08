@@ -25,6 +25,7 @@
 		"db:studio": "drizzle-kit studio"
 	},
 	"dependencies": {
+		"@alchemy.run/better-auth": "2.0.0-beta.81",
 		"@base-ui/react": "1.8.0",
 		"@better-auth/drizzle-adapter": "1.7.7",
 		"@libsql/client": "0.18.0",
@@ -40,6 +41,7 @@
 		"drizzle-orm": "1.0.0-rc.4",
 		"effect": "4.0.1",
 		"howler": "2.2.4",
+		"kysely": "0.29.6",
 		"lucide-react": "1.52.0",
 		"pixi.js": "8.22.0",
 		"react": "19.3.0",

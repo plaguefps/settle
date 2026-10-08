@@ -1,5 +1,7 @@
+import type * as Scope from "effect/Scope"
 import { BetterAuth } from "@alchemy.run/better-auth"
 import { Drizzle } from "@alchemy.run/better-auth/Drizzle"
+import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2"
 import { tanstackStartCookies } from "better-auth/tanstack-start"
 import { Context, Effect, Layer, Redacted } from "effect"
 import { schema } from "@/backend/db/schema"
@@ -7,7 +9,7 @@ import { Database } from "@/backend/services/database"
 import { authDynamicBaseURL, parseAllowedHosts } from "@/shared/auth/auth-origin"
 import { SOCIAL_AUTH_PROVIDERS, type AuthProvider } from "@/shared/auth/social-providers"
 
-type AuthDrizzle = Parameters<typeof Drizzle>[0]
+type AdapterDatabase = Parameters<typeof drizzleAdapter>[0]
 
 /**
  * Alchemy's `SQLite()` layer opens a `bun:sqlite` file. Its own source says a
@@ -61,7 +63,7 @@ let runtimeFlagDepth = 0
 let runtimeFlagPrevious: boolean | undefined
 
 /** The adapter's database type is an index signature; drizzle's class is not. */
-const authDrizzle = (db: Database["Service"]): AuthDrizzle => db as AuthDrizzle
+const asAdapterDatabase = (db: Database["Service"]): AdapterDatabase => db as AdapterDatabase
 
 /**
  * The Vite worker is not the Effect-worker bundle that defines
@@ -85,10 +87,21 @@ const withoutDeployMigrator = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 	})
 
 /** Builds the Alchemy Better Auth instance for the existing Promise Drizzle client. */
-export const makeSettleAuth = (env: Env, db: Database["Service"]) =>
+export const makeSettleAuth = (
+	env: Env,
+	db: Database["Service"] | Effect.Effect<Database["Service"], never, Scope.Scope>,
+) =>
 	withoutDeployMigrator(
 		BetterAuth(settleAuthOptions(env)).pipe(
-			Effect.provide(Drizzle(authDrizzle(db), { provider: "sqlite", schema })),
+			Effect.provide(
+				Drizzle(
+					Effect.isEffect(db) ? db.pipe(Effect.map(asAdapterDatabase)) : asAdapterDatabase(db),
+					{
+						provider: "sqlite",
+						schema,
+					},
+				),
+			),
 		),
 	)
 
@@ -99,9 +112,10 @@ export class Auth extends Context.Service<
 >()("settle/Auth", {
 	make: Effect.gen(function* () {
 		const { env } = yield* Effect.promise(() => import("cloudflare:workers"))
-		const db = yield* Database
-		return yield* makeSettleAuth(env, db)
+		// Passed through, not yielded here. Better Auth builds the client
+		// inside the request scope and closes it when that scope ends.
+		return yield* makeSettleAuth(env, Database.make)
 	}),
 }) {
-	static readonly layer = Layer.provide(Layer.effect(this, this.make), Database.layer)
+	static readonly layer = Layer.effect(this, this.make)
 }

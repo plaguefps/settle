@@ -15,7 +15,6 @@ type PlayingSidePanelProps = {
 	robberPrompt?: string
 }
 
-/** Floating robber prompts and steal targets during play. */
 export function PlayingSidePanel({
 	publicState,
 	userId,

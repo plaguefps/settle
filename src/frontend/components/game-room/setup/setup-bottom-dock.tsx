@@ -12,7 +12,6 @@ type SetupBottomDockProps = {
 	pendingRoad: boolean
 }
 
-/** Setup-phase dock: piece stock and resource hand, with the current placement step highlighted. */
 export function SetupBottomDock({
 	userId,
 	productionStock,

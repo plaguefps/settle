@@ -1,6 +1,5 @@
 import { iconSize, type IconProps } from "./icon-props"
 
-/** UI for road icon. */
 export function RoadIcon({
 	className,
 	size,

@@ -16,7 +16,6 @@ type ProfileDialogProps = {
 	identity: PlayerIdentity
 }
 
-/** Header avatar trigger that opens a compact profile dialog. */
 export function ProfileDialog({ identity }: ProfileDialogProps) {
 	const { data: session } = authClient.useSession()
 	const email = session?.user.email ?? null

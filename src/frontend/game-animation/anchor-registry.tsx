@@ -26,7 +26,6 @@ type AnchorRegistryContextValue = {
 
 const AnchorRegistryContext = createContext<AnchorRegistryContextValue | null>(null)
 
-/** Provides DOM anchor lookup for resource fly animations. */
 export function AnchorRegistryProvider({ children }: { children: ReactNode }) {
 	const anchorsRef = useRef(new Map<AnchorId, AnchorGetter>())
 
@@ -64,7 +63,6 @@ export function useAnchorRegistry(): AnchorRegistryContextValue {
 	return ctx
 }
 
-/** Register a DOM element as an animation anchor. */
 export function useAnimationAnchor(id: AnchorId, ref: RefObject<HTMLElement | null>): void {
 	const { registerAnchor, unregisterAnchor } = useAnchorRegistry()
 

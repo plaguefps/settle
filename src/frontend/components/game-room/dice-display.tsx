@@ -1,7 +1,6 @@
 import { Button } from "@/frontend/components/ui/button"
 import { cn } from "@/shared/lib/utils"
 
-/** Pip centers in 24×24 viewBox (x, y). */
 const PIP_LAYOUT: Record<number, ReadonlyArray<readonly [number, number]>> = {
 	1: [[12, 12]],
 	2: [
@@ -36,13 +35,11 @@ const PIP_LAYOUT: Record<number, ReadonlyArray<readonly [number, number]>> = {
 	],
 }
 
-/** Tailwind size class so Button's default `[&_svg]:size-4` does not shrink dice. */
 const DIE_PIXEL_SIZE_CLASS: Record<number, string> = {
 	40: "size-10",
 	44: "size-11",
 }
 
-/** Idle faces shown before the first roll of a match (1+1 or 6+6). */
 export function idleDiceForRoom(roomId: string): [number, number] {
 	let hash = 0
 	for (let i = 0; i < roomId.length; i++) {
@@ -51,7 +48,6 @@ export function idleDiceForRoom(roomId: string): [number, number] {
 	return hash % 2 === 0 ? [1, 1] : [6, 6]
 }
 
-/** Visual state for dice faces (testable without DOM). */
 export function diceVisualState({
 	canRoll,
 	bobbing,
@@ -74,7 +70,6 @@ type DieFaceProps = {
 	muted?: boolean
 }
 
-/** UI for die face. */
 export function DieFace({ value, size = 40, className, muted = false }: DieFaceProps) {
 	const pips = value >= 1 && value <= 6 ? (PIP_LAYOUT[value] ?? []) : []
 
@@ -117,7 +112,6 @@ type DiceDisplayProps = {
 	onRollDice?: () => void
 }
 
-/** UI for dice display. */
 export function DiceDisplay({
 	displayDice,
 	isBeforeFirstRoll,

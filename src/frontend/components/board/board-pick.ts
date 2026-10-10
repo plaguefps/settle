@@ -12,7 +12,6 @@ import {
 	isPlayableIntersection,
 } from "@/shared/game/topology/hexes"
 
-/** Client coords → viewport element pixels (CSS layout space). */
 export function viewportPointFromElement(
 	element: HTMLElement,
 	clientX: number,
@@ -22,7 +21,6 @@ export function viewportPointFromElement(
 	return { x: clientX - rect.left, y: clientY - rect.top }
 }
 
-/** A resolved board placement hit target. */
 export type PlacementPick =
 	| { kind: "hex"; id: number }
 	| { kind: "edge"; id: number }
@@ -30,7 +28,6 @@ export type PlacementPick =
 
 const PICK_TIE_EPSILON = 0.5
 
-/** Picks the closest selectable placement target; intersections win ties over edges. */
 export function pickPlacementTarget(
 	x: number,
 	y: number,
@@ -88,7 +85,6 @@ export function pickPlacementTarget(
 	return bestPick
 }
 
-/** Selects intersection. */
 export function pickIntersection(
 	x: number,
 	y: number,
@@ -110,12 +106,10 @@ export function pickIntersection(
 	return closestInt
 }
 
-/** All intersection ids. */
 export function allIntersectionIds(): number[] {
 	return Array.from({ length: INTERSECTION_COUNT }, (_, intersectionId) => intersectionId)
 }
 
-/** True when the board point is over a selectable placement target (pulse highlight). */
 export function isOverPlacementTarget(
 	x: number,
 	y: number,

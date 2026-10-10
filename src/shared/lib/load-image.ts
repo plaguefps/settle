@@ -1,4 +1,3 @@
-/** Load a URL (e.g. from `public/`) as an HTMLImageElement for canvas or layout. */
 export function loadImage(src: string): Promise<HTMLImageElement> {
 	return new Promise((resolve, reject) => {
 		const img = new Image()

@@ -1,7 +1,6 @@
 import { useId } from "react"
 import { RobberFigure } from "./robber-figure"
 
-/** Wood road segment used by Road Building dev card icon. */
 function WoodRoadSegment({
 	x,
 	y,
@@ -58,7 +57,6 @@ function WoodRoadSegment({
 	)
 }
 
-/** Knight dev card symbol (shared robber silhouette). */
 export function KnightDevCardSymbol() {
 	return (
 		<g transform="translate(2 0) scale(0.5)">
@@ -67,7 +65,6 @@ export function KnightDevCardSymbol() {
 	)
 }
 
-/** Road Building dev card symbol (two free roads). */
 export function RoadBuildingDevCardSymbol() {
 	const woodGradientId = useId()
 
@@ -101,7 +98,6 @@ export function RoadBuildingDevCardSymbol() {
 	)
 }
 
-/** Year of Plenty dev card symbol (take two from the bank). */
 export function YearOfPlentyDevCardSymbol() {
 	return (
 		<>

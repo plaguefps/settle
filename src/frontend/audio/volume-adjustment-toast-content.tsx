@@ -8,7 +8,6 @@ type VolumeAdjustmentToastContentProps = {
 	className?: string
 }
 
-/** Styled master volume readout for the room hotkey toast. */
 export function VolumeAdjustmentToastContent({
 	volume,
 	muted = false,

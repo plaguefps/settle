@@ -1,4 +1,3 @@
-/** One-shot SFX in `public/sounds/` (dice uses a separate sprite-backed Howl). */
 export const SOUND_URL = {
 	road_built: "/sounds/road_built.mp3",
 	building_built: "/sounds/building_built.mp3",
@@ -15,7 +14,6 @@ export const SOUND_URL = {
 
 export type SoundId = keyof typeof SOUND_URL
 
-/** Loaded on first play; not preloaded at session start. */
 export const RESERVED_SOUND_IDS = [
 	"achievement_earned",
 	"chat_message",
@@ -27,9 +25,8 @@ export function isReservedSoundId(id: SoundId): boolean {
 	return reservedSoundIdSet.has(id)
 }
 
-/** Per-asset volume (0–1) applied on top of the SFX bus. */
 export const SOUND_ASSET_VOLUME: Record<SoundId, number> = {
-	road_built: 1, // Quiet audio file, so we need to boost it
+	road_built: 1,
 	building_built: 0.8,
 	robber: 0.7,
 	move_robber: 0.35,
@@ -42,7 +39,6 @@ export const SOUND_ASSET_VOLUME: Record<SoundId, number> = {
 	chat_message: 0.8,
 }
 
-/** Dice sprite volume (not a SoundId — separate Howl). */
 export const DICE_ROLL_ASSET_VOLUME = 0.5
 
 export function getSoundAssetVolume(id: SoundId): number {

@@ -17,7 +17,6 @@ const BoardPixiApp = lazy(() =>
 	})),
 )
 
-/** PixiJS board with pan/zoom and hit testing (replaces BoardCanvas). */
 export function BoardPixi({
 	board,
 	gameState,

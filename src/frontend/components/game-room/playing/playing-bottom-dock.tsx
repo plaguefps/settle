@@ -28,7 +28,6 @@ type PlayingBottomDockProps = {
 	clearPendingBuildConfirm: () => void
 }
 
-/** Bottom dock entry point for the playing phase. */
 export function PlayingBottomDock(props: PlayingBottomDockProps) {
 	return <PlayingActionBar {...props} />
 }

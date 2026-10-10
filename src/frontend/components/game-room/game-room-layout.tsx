@@ -12,7 +12,6 @@ type GameRoomLayoutProps = {
 	rightRail: ReactNode
 }
 
-/** UI for game room layout. */
 export function GameRoomLayout({
 	roomName,
 	connected,

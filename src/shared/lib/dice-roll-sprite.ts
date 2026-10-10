@@ -2,7 +2,6 @@ export const DICE_ROLL_URL = "/sounds/dice_rolls.mp3"
 
 export const DICE_ROLL_COUNT = 9
 
-/** Howler sprite map: [startMs, durationMs] per segment. */
 export const DICE_ROLL_SPRITE = {
 	roll_1: [167, 833],
 	roll_2: [1542, 625],

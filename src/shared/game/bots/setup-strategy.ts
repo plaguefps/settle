@@ -26,7 +26,6 @@ function round2StartingResourceBonus(state: GameState, intersectionId: number): 
 	return bonus
 }
 
-/** Selects setup settlement. */
 export function pickSetupSettlement(state: GameState, playerId: UserId): number | null {
 	let best: number | null = null
 	let bestScore = -Infinity
@@ -46,7 +45,6 @@ export function pickSetupSettlement(state: GameState, playerId: UserId): number 
 	return best
 }
 
-/** Selects setup road. */
 export function pickSetupRoad(
 	state: GameState,
 	playerId: UserId,
@@ -90,7 +88,6 @@ function scoreSetupRoad(
 	return score
 }
 
-/** First legal setup action when heuristic picker returns null. */
 export function pickFallbackSetupAction(state: GameState, playerId: UserId): GameAction | null {
 	const pending = state.setupPendingIntersection
 	if (pending !== null) {
@@ -109,7 +106,6 @@ export function pickFallbackSetupAction(state: GameState, playerId: UserId): Gam
 	return null
 }
 
-/** Selects setup action. */
 export function chooseSetupAction(state: GameState, playerId: UserId): GameAction | null {
 	if (state.setupPendingIntersection !== null) {
 		const road = pickSetupRoad(state, playerId, state.setupPendingIntersection)

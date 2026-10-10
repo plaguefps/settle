@@ -4,7 +4,6 @@ import { useEffect, useState } from "react"
 import { useOnChange } from "@/frontend/hooks/use-on-change"
 import { decodeLobbySocketMessage } from "@/shared/game/protocol/lobby-socket"
 
-/** Live public room list seeded from the route loader, updated by the lobby WebSocket. */
 export function usePublicRooms(initialRooms: PublicRoom[]) {
 	const [rooms, setRooms] = useState(initialRooms)
 	const [connected, setConnected] = useState(false)

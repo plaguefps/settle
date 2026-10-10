@@ -7,7 +7,6 @@ export type MasterVolumeAdjustment = {
 	unmute: boolean
 }
 
-/** Computes the next master volume after a hotkey step. */
 export function computeMasterVolumeAdjustment(
 	preferences: Pick<AudioPreferences, "masterVolume" | "masterMuted">,
 	delta: number,

@@ -2,7 +2,6 @@ import { useCallback, useSyncExternalStore } from "react"
 import { audioManager } from "@/frontend/audio/audio-manager"
 import { DEFAULT_AUDIO_PREFERENCES } from "@/frontend/audio/audio-preferences"
 
-/** Subscribes to persisted audio preferences via the shared audio manager. */
 export function useAudioPreferences() {
 	const preferences = useSyncExternalStore(
 		listener => audioManager.subscribe(listener),

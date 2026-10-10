@@ -14,7 +14,6 @@ function drawTargetPulse(gfx: Graphics, cx: number, cy: number, phase: number) {
 	gfx.stroke({ color: 0xbebebe, alpha, width: PULSE_STROKE_WIDTH })
 }
 
-/** Draw selectable-target pulses into a Graphics object (cleared by caller). */
 export function drawPixiBoardPulses(
 	gfx: Graphics,
 	hexSize: number,

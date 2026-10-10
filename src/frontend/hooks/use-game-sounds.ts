@@ -12,7 +12,6 @@ import { useRoomViewerState } from "@/frontend/components/game-room/room-viewer-
 import { computeActionLogDelta } from "@/frontend/lib/action-log-delta"
 import { selectAnimationActionLog } from "@/shared/game/core/game-log"
 
-/** Drives SFX from action log diffs and bonus/your-turn state transitions. */
 export function useGameSounds(): void {
 	const { publicState, privateState, viewerUserId } = useRoomViewerState()
 	const { playSound, playNextDiceRoll } = useAudio()

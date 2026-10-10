@@ -9,7 +9,6 @@ import {
 	canPostRollActionFromPublic,
 } from "@/shared/game/playing-turn-blockers"
 
-/** Dev card flow. */
 export type DevCardFlow =
 	| { step: "idle" }
 	| { step: "confirm"; cardId: DevCardId; cardType: DevCardType }
@@ -17,12 +16,10 @@ export type DevCardFlow =
 	| { step: "monopoly"; cardId: DevCardId; resources: Resource[] }
 	| { step: "year_of_plenty"; cardId: DevCardId; resources: Resource[] }
 
-/** True when dev card flow active. */
 export function isDevCardFlowActive(flow: DevCardFlow): boolean {
 	return flow.step !== "idle"
 }
 
-/** True when play dev card. */
 export function canPlayDevCard(
 	publicState: GamePublicState,
 	userId: UserId,
@@ -42,13 +39,10 @@ export function canPlayDevCard(
 }
 
 type DevCardFlowScope = {
-	/** Resets local flow when the active player changes. */
 	turnKey?: string | undefined
-	/** True when road-building UI should abort (server finished/cancelled the card). */
 	roadBuildingStale?: boolean
 }
 
-/** React hook for dev card flow. */
 export function useDevCardFlow(scope: DevCardFlowScope = {}) {
 	const [flow, setFlow] = useState<DevCardFlow>({ step: "idle" })
 
@@ -95,7 +89,6 @@ type UseDevCardActionsParams = DevCardFlowControls & {
 	publicState: GamePublicState | null
 }
 
-/** Send actions and bank picks for an active {@link DevCardFlow}. */
 export function useDevCardActions({
 	flow,
 	setFlow,

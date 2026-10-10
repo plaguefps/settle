@@ -17,13 +17,11 @@ import { hasPendingDiscards } from "@/shared/game/core/playing-turn"
 import { getCurrentPlayer } from "@/shared/game/core/state-types"
 import { isEligibleTradeResponder } from "@/shared/game/trading/trade"
 
-/** Bot decision. */
 export type BotDecision = {
 	action: GameAction
 	playerId: UserId
 }
 
-/** End turn for the current bot when legally allowed; used by the picker and GameRoomDO. */
 export function botEndTurnDecision(state: GameState): BotDecision | null {
 	const current = getCurrentPlayer(state)
 	if (!current || !isBotUserId(current.userId) || !canBotAutoEndTurn(state, current.userId)) {
@@ -99,7 +97,6 @@ function pickPlayingTurn(state: GameState) {
 	})
 }
 
-/** Selects next bot action. */
 export function pickNextBotAction(state: GameState) {
 	return Effect.gen(function* () {
 		if (state.phase === "finished" || state.phase === "lobby") return null
@@ -120,5 +117,4 @@ export function pickNextBotAction(state: GameState) {
 	})
 }
 
-/** Lobby / roster checks that have an `isBot` flag on the player record. */
 export { isBotPlayer }

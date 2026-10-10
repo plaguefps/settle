@@ -21,7 +21,6 @@ export type PixiStaticLayerState = {
 	excludeAnimKeys: string
 }
 
-/** Rebuild static board children when content or animating keys change. */
 export function syncPixiBoardStatic(
 	container: Container,
 	state: PixiStaticLayerState | null,

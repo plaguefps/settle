@@ -7,7 +7,6 @@ import {
 	type SessionIdentitySource,
 } from "@/shared/types/player-identity"
 
-/** Client auth + play identity resolution. */
 export type UsePlayerIdentityResult =
 	| {
 			phase: "loading"
@@ -33,13 +32,11 @@ export type UsePlayerIdentityResult =
 			isGuest: true
 	  }
 
-/** Ready state for a signed-in player. */
 export type AuthenticatedPlayerIdentity = Extract<
 	UsePlayerIdentityResult,
 	{ kind: "authenticated" }
 >
 
-/** Narrows identity state to a signed-in player. */
 export function isAuthenticatedIdentity(
 	state: UsePlayerIdentityResult,
 ): state is AuthenticatedPlayerIdentity {
@@ -59,10 +56,8 @@ function authenticatedIdentityFromSession(
 	}
 }
 
-/** Ready state for a guest player. */
 export type GuestPlayerIdentity = Extract<UsePlayerIdentityResult, { kind: "guest" }>
 
-/** Narrows identity state to a guest player. */
 export function isGuestIdentity(state: UsePlayerIdentityResult): state is GuestPlayerIdentity {
 	return state.phase === "ready" && state.kind === "guest"
 }
@@ -75,7 +70,6 @@ const loadingState: UsePlayerIdentityResult = {
 	isGuest: false,
 }
 
-/** Returns the signed-in user or a stable server-minted guest identity for anonymous play. */
 export function usePlayerIdentity(): UsePlayerIdentityResult {
 	const { data: session, isPending } = authClient.useSession()
 	const guestQuery = useQuery({

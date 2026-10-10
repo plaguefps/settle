@@ -19,7 +19,6 @@ type GameTopLeftChromeProps = {
 	analytics: GameAnalytics | null
 }
 
-/** Top-left overlay controls: audio mute and analytics. */
 export function GameTopLeftChrome({
 	publicState,
 	viewerUserId,

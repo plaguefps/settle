@@ -1,18 +1,10 @@
 import { isAuthProvider, type AuthProvider } from "@/shared/auth/social-providers"
 
-/**
- * OAuth provider persistence for the "Last used" badge.
- *
- * Lifecycle: login click → setPendingAuthProvider (pending + started) → redirect →
- * root useAuthUxSideEffects commits on session settle → localStorage last-used;
- * guest login mount or failed sign-in → clearOAuthAttempt.
- */
 const LAST_PROVIDER_KEY = "settle-last-auth-provider"
 const PENDING_PROVIDER_KEY = "settle-pending-auth-provider"
 const OAUTH_STARTED_KEY = "settle-oauth-started"
 const PENDING_PROVIDER_TTL_MS = 15 * 60 * 1000
 
-/** Dispatched when {@link setLastAuthProvider} updates the stored provider. */
 export const LAST_AUTH_PROVIDER_CHANGED_EVENT = "settle:last-auth-provider-changed"
 
 type PendingAuthProviderPayload = {
@@ -53,7 +45,6 @@ function readPendingAuthProvider(): AuthProvider | null {
 	}
 }
 
-/** Returns the last social provider the user signed in with, if any. */
 export function getLastAuthProvider(): AuthProvider | null {
 	if (typeof localStorage === "undefined") {
 		return null
@@ -67,7 +58,6 @@ export function getLastAuthProvider(): AuthProvider | null {
 	return stored
 }
 
-/** Persists the social provider after a successful sign-in. */
 export function setLastAuthProvider(provider: AuthProvider): void {
 	if (typeof localStorage === "undefined") {
 		return
@@ -80,7 +70,6 @@ export function setLastAuthProvider(provider: AuthProvider): void {
 	}
 }
 
-/** Remembers which provider started the current OAuth attempt. */
 export function setPendingAuthProvider(provider: AuthProvider): void {
 	if (typeof sessionStorage === "undefined") {
 		return
@@ -94,7 +83,6 @@ export function setPendingAuthProvider(provider: AuthProvider): void {
 	markOAuthAttemptStarted()
 }
 
-/** Clears a pending OAuth attempt and its in-flight marker. */
 export function clearOAuthAttempt(): void {
 	if (typeof sessionStorage === "undefined") {
 		return
@@ -120,7 +108,6 @@ function hasOAuthAttemptStarted(): boolean {
 	return sessionStorage.getItem(OAUTH_STARTED_KEY) === "1"
 }
 
-/** Clears a pending provider when OAuth fails before redirect. */
 export function clearPendingAuthProvider(): void {
 	if (typeof sessionStorage === "undefined") {
 		return
@@ -130,7 +117,6 @@ export function clearPendingAuthProvider(): void {
 	sessionStorage.removeItem(OAUTH_STARTED_KEY)
 }
 
-/** Promotes a pending provider to last-used after OAuth succeeds. */
 export function commitPendingAuthProvider(): void {
 	const pending = readPendingAuthProvider()
 	clearPendingAuthProvider()
@@ -142,7 +128,6 @@ export function commitPendingAuthProvider(): void {
 	setLastAuthProvider(pending)
 }
 
-/** Whether to commit after session hydration settles. */
 export function shouldCommitPendingProviderAfterSessionSettled(
 	previousSession: unknown,
 	nextSession: unknown,

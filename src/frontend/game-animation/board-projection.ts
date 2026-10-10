@@ -3,14 +3,12 @@ import { BOARD_CONTENT_BOUNDS, getBoardDrawOffset } from "@/frontend/components/
 import { BOARD_HEX_SIZE } from "@/frontend/components/board/board-layout"
 import { hexCenter } from "@/shared/game/topology/hexes"
 
-/** Topology hex center → board bitmap coordinates. */
 export function hexIdToBitmap(hexId: number): { x: number; y: number } {
 	const center = hexCenter(hexId, BOARD_HEX_SIZE)
 	const { offsetX, offsetY } = getBoardDrawOffset()
 	return { x: center.x + offsetX, y: center.y + offsetY }
 }
 
-/** Board bitmap coordinates → viewport screen pixels. */
 export function bitmapToScreen(
 	bitmapX: number,
 	bitmapY: number,
@@ -28,7 +26,6 @@ export function bitmapToScreen(
 	}
 }
 
-/** Viewport screen pixels → board bitmap coordinates. */
 export function screenToBitmap(
 	screenX: number,
 	screenY: number,
@@ -46,7 +43,6 @@ export function screenToBitmap(
 	}
 }
 
-/** DOM element center → board bitmap coordinates (relative to board viewport). */
 export function anchorElementToBitmap(
 	element: HTMLElement,
 	boardViewport: HTMLElement,

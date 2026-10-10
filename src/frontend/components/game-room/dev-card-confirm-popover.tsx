@@ -11,7 +11,6 @@ type DevCardConfirmPopoverProps = {
 	children: ReactElement
 }
 
-/** UI for dev card confirm popover. */
 export function DevCardConfirmPopover({
 	cardType,
 	onConfirm,

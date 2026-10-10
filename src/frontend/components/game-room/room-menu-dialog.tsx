@@ -58,7 +58,6 @@ function SettingResetButton({ label, disabled, onReset }: SettingResetButtonProp
 	)
 }
 
-/** Room menu modal: audio volumes and leave-room action. */
 export function RoomMenuDialog({ open, onOpenChange }: RoomMenuDialogProps) {
 	const navigate = useNavigate()
 	const {

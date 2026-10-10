@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import { rollDie, rollDice } from "@/shared/game/dice"
 
-/** Ways to roll each sum on two fair d6 (36 equiprobable outcomes) — used only to spot broken RNG in tests. */
 const FAIR_TWO_D6_SUM_COUNTS: Record<number, number> = {
 	2: 1,
 	3: 2,
@@ -63,7 +62,6 @@ describe("rollDice", () => {
 			expect(observed).toBeLessThan(expected * 1.2)
 		}
 
-		// Inverted-bug signature from the original report: 10 should not lose to 2.
 		expect(counts[10]!).toBeGreaterThan(counts[2]!)
 	})
 })

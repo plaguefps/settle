@@ -7,17 +7,14 @@ import { scoreActionBonus } from "@/shared/game/bots/action-scoring"
 import { evaluatePosition, scoreAfterSimulatedAction } from "@/shared/game/bots/evaluate-position"
 import { applyAction } from "@/shared/game/core/apply-action"
 
-/** Clone game state. */
 export function cloneGameState(state: GameState): GameState {
 	return structuredClone(state)
 }
 
-/** Simulate bot action. */
 export function simulateBotAction(state: GameState, action: GameAction, botId: UserId) {
 	return applyAction(cloneGameState(state), action, botId).pipe(Effect.exit)
 }
 
-/** Total heuristic score for a candidate action (position delta + action bonuses). */
 function scoreBotCandidate(
 	state: GameState,
 	view: BotView,
@@ -40,7 +37,6 @@ function scoreBotCandidate(
 	})
 }
 
-/** Selects highest scored action. */
 export function chooseHighestScoredAction(
 	state: GameState,
 	view: BotView,

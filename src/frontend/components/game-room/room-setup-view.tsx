@@ -16,7 +16,6 @@ type RoomSetupViewProps = {
 	sendAction: (action: GameAction) => void
 }
 
-/** Initial placement phase: board picks and setup rail. */
 export function RoomSetupView({ userId, publicState, sendAction }: RoomSetupViewProps) {
 	const { actionHint } = useRoomActionFeedback()
 	const { privateState } = useRoomViewerState()

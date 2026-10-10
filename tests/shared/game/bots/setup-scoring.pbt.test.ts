@@ -47,13 +47,10 @@ describe("scoreSetupIntersection", () => {
 				fc.constantFrom(...PLAYABLE_IDS),
 				fc.nat({ max: 20 }),
 				(seed, intersectionId, round2Bonus) => {
-					// Arrange
 					const state = setupState(seed)
 
-					// Act
 					const score = scoreSetupIntersection(state, intersectionId, uid("p1"), round2Bonus)
 
-					// Assert
 					expect(Number.isFinite(score)).toBe(true)
 				},
 			),
@@ -67,14 +64,11 @@ describe("scoreSetupIntersection", () => {
 				fc.constantFrom(...PLAYABLE_IDS),
 				fc.nat({ max: 10 }),
 				(seed, intersectionId, bonus) => {
-					// Arrange
 					const state = setupState(seed)
 
-					// Act
 					const low = scoreSetupIntersection(state, intersectionId, uid("p1"), bonus)
 					const high = scoreSetupIntersection(state, intersectionId, uid("p1"), bonus + 1)
 
-					// Assert
 					expect(high).toBe(low + 1)
 				},
 			),

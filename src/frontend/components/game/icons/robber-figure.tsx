@@ -14,7 +14,6 @@ const ROBBER_PALETTES = {
 		head: "#333",
 		highlight: "#555",
 	},
-	/** Lighter gray silhouette for dark chrome when no seat color is available. */
 	gray: {
 		shadow: "rgba(0,0,0,0.25)",
 		body: "#94a3b8",
@@ -38,11 +37,9 @@ function paletteFromColor(color: string): RobberFigurePalette {
 
 type RobberFigureProps = {
 	variant?: RobberFigureVariant
-	/** When set, tints the silhouette to this seat color (overrides variant). */
 	color?: string
 }
 
-/** Shared robber silhouette used by {@link RobberIcon} and the Knight dev card. */
 export function RobberFigure({ variant = "default", color }: RobberFigureProps = {}) {
 	const palette = color ? paletteFromColor(color) : ROBBER_PALETTES[variant]
 

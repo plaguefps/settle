@@ -4,7 +4,6 @@ import { toast } from "sonner"
 import { formatThrownError } from "@/shared/rpc/presentation"
 import { createRoomFn } from "@/shared/server-functions/room"
 
-/** Creates a room and navigates to it on success. */
 export function useCreateRoomMutation() {
 	const navigate = useNavigate()
 

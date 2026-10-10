@@ -4,7 +4,6 @@ type AuthDynamicBaseURL = {
 	fallback: string
 }
 
-/** Parses a comma-separated host allowlist (supports Better Auth wildcards). */
 export function parseAllowedHosts(value: string | undefined): string[] {
 	if (!value?.trim()) return []
 	return value
@@ -13,7 +12,6 @@ export function parseAllowedHosts(value: string | undefined): string[] {
 		.filter(Boolean)
 }
 
-/** Better Auth dynamic baseURL config derived from BETTER_AUTH_URL (+ optional extra hosts). */
 export function authDynamicBaseURL(
 	configuredURL: string,
 	extraHosts: readonly string[] = [],

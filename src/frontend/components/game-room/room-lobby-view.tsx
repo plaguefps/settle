@@ -13,7 +13,6 @@ type RoomLobbyViewProps = {
 	sendAction: (action: GameAction) => void
 }
 
-/** Pre-game room UI: players on the left, settings and start controls on the right. */
 export function RoomLobbyView({ publicState, connected, userId, sendAction }: RoomLobbyViewProps) {
 	if (!publicState) {
 		return (

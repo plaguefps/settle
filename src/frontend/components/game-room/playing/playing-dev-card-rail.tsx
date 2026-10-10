@@ -15,7 +15,6 @@ type PlayingDevCardRailProps = {
 	onDevCardCancel: () => void
 }
 
-/** Left-column dev card inventory during the playing phase. */
 export function PlayingDevCardRail({
 	devCards,
 	publicState,

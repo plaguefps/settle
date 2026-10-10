@@ -5,21 +5,18 @@ import { RpcSystemError, type RpcDomainError } from "@/shared/rpc/errors"
 const rpcOkTag = "Ok" as const
 const rpcErrTag = "Err" as const
 
-/** Successful RPC branch. */
 export const RpcOkSchema = <A extends S.Top>(valueSchema: A) =>
 	S.Struct({
 		_tag: S.Literal(rpcOkTag),
 		value: valueSchema,
 	})
 
-/** Failed RPC branch. */
 export const RpcErrSchema = <E extends S.Top>(errorSchema: E) =>
 	S.Struct({
 		_tag: S.Literal(rpcErrTag),
 		error: errorSchema,
 	})
 
-/** Discriminated union for DO RPC method results. */
 export const RpcResultSchema = <A extends S.Top, E extends S.Top>(valueSchema: A, errorSchema: E) =>
 	S.Union([RpcOkSchema(valueSchema), RpcErrSchema(errorSchema)])
 
@@ -35,7 +32,6 @@ export type RpcErr<E extends RpcTaggedError = RpcDomainError> = Extract<
 	{ _tag: typeof rpcErrTag }
 >
 
-/** JSON-safe RPC payload crossing a DO or HTTP transport boundary. */
 export type RpcWirePayload<_A extends S.Top = S.Top, _E extends S.Top = S.Top> =
 	| { readonly _tag: typeof rpcOkTag; readonly value: unknown }
 	| {
@@ -81,7 +77,6 @@ function defectMessage(cause: Cause.Cause<unknown>): string {
 	return Cause.pretty(cause)
 }
 
-/** Maps an Effect failure into an {@link RpcErr}. */
 export function encodeRpcFailure<E extends S.Top>(
 	cause: Cause.Cause<unknown>,
 	errorSchema: E,
@@ -100,7 +95,6 @@ export function encodeRpcFailure<E extends S.Top>(
 	}
 }
 
-/** Serializes a decoded RPC result to a JSON-safe wire payload. */
 export function serializeRpcResult<A extends S.Top, E extends S.Top>(
 	valueSchema: A,
 	errorSchema: E,
@@ -112,7 +106,6 @@ export function serializeRpcResult<A extends S.Top, E extends S.Top>(
 	)
 }
 
-/** Runs an Effect and returns a serializable RPC wire payload (never throws). */
 export function runAgentRpc<A extends S.Top, E extends S.Top, R>(
 	valueSchema: A,
 	errorSchema: E,
@@ -129,7 +122,6 @@ export function runAgentRpc<A extends S.Top, E extends S.Top, R>(
 	)
 }
 
-/** Runs an Effect inside a DO method and returns a serializable RPC wire payload. */
 export async function runAgentRpcPromise<A extends S.Top, E extends S.Top, R>(
 	valueSchema: A,
 	errorSchema: E,
@@ -161,7 +153,6 @@ export function decodeRpcResult<A extends S.Top, E extends S.Top>(
 	return exit.value
 }
 
-/** Decodes a wire RPC payload (or Promise of one) or throws the domain error. */
 export async function unwrapRpc<A extends S.Top, E extends S.Top>(
 	wire: unknown,
 	valueSchema: A,

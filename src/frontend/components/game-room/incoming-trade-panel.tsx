@@ -13,7 +13,6 @@ import { RESOURCES, type Resource, type ResourceHand } from "@/shared/game/types
 import { emptyHand } from "@/shared/game/types"
 import { cn } from "@/shared/lib/utils"
 
-/** Incoming offers visible to the viewer (not sent by them, not declined, targeted correctly). */
 export function listVisibleIncomingOffers(
 	publicState: GamePublicState,
 	userId: UserId,
@@ -241,7 +240,6 @@ function IncomingTradeOfferCard({
 	)
 }
 
-/** UI for incoming trade panel. */
 export function IncomingTradePanel({
 	publicState,
 	userId,

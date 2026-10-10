@@ -45,7 +45,6 @@ function acceptanceSummary(
 	return <span className="text-xs text-success">Ready</span>
 }
 
-/** UI for outgoing trade panel. */
 export function OutgoingTradePanel({
 	publicState,
 	userId,

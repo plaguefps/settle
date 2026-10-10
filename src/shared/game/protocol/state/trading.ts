@@ -2,7 +2,6 @@ import * as S from "effect/Schema"
 import { PartialResourceHandSchema } from "@/shared/errors/game"
 import { TradeOfferIdSchema, UserIdSchema } from "@/shared/types/ids"
 
-/** Validates trade offers on the wire and in persisted game snapshots. */
 export const TradeOfferSchema = S.Struct({
 	id: TradeOfferIdSchema.annotate({
 		description: "Stable id used in accept, reject, confirm, and cancel actions.",
@@ -41,5 +40,4 @@ export const TradeOfferSchema = S.Struct({
 	}),
 })
 
-/** A player-to-player trade proposal (or counter-offer) awaiting responses. */
 export type TradeOffer = typeof TradeOfferSchema.Type

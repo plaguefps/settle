@@ -1,7 +1,5 @@
-/** Ease-out-back overshoots past 1; never return 0 or the pop overlay is invisible. */
 export const PLACEMENT_POP_MIN_VISIBLE_SCALE = 0.12
 
-/** Ease-out-back for placement pop (0→1). */
 export function placementPopScale(elapsedMs: number, durationMs = 320): number {
 	const t = Math.min(1, elapsedMs / durationMs)
 	const c1 = 1.70158

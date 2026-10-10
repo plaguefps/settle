@@ -14,7 +14,6 @@ type RoomGameViewProps = {
 	sendAction: (action: GameAction) => void
 }
 
-/** In-game room UI: routes setup vs playing; each phase owns its board hook. */
 export function RoomGameView({ userId, publicState, privateState, sendAction }: RoomGameViewProps) {
 	const phase = publicState?.phase ?? "setup"
 	const shared = { userId, publicState, sendAction }

@@ -68,7 +68,6 @@ describe("lobbyRegistryAdvertisementKey", () => {
 		expect(lobbyRegistryAdvertisementKey({ ...base, phase: "setup" })).toBe(unlisted)
 		expect(lobbyRegistryAdvertisementKey({ ...base, isPublic: false })).toBe(unlisted)
 		expect(lobbyRegistryAdvertisementKey({ ...base, playerCount: 0 })).toBe(unlisted)
-		// In-game field noise must not create a new registry write.
 		expect(
 			lobbyRegistryAdvertisementKey({
 				...base,

@@ -14,7 +14,6 @@ import { withPostRollPlayingTurn } from "@/shared/game/core/playing-turn"
 import { updateBonuses } from "@/shared/game/core/turn-flow"
 import { BUILD_COSTS, creditBank, hasResources, subtractResources } from "@/shared/game/types"
 
-/** Applies the `build road` action to game state. */
 export function handleBuildRoad(state: GameState, playerId: UserId, edgeId: number) {
 	return withPostRollPlayingTurn(state, playerId, "build_road", ({ state, ps }) =>
 		Effect.gen(function* () {
@@ -47,7 +46,6 @@ export function handleBuildRoad(state: GameState, playerId: UserId, edgeId: numb
 	)
 }
 
-/** Applies the `build settlement` action to game state. */
 export function handleBuildSettlement(state: GameState, playerId: UserId, intersectionId: number) {
 	return withPostRollPlayingTurn(state, playerId, "build_settlement", ({ state, ps }) =>
 		Effect.gen(function* () {
@@ -85,7 +83,6 @@ export function handleBuildSettlement(state: GameState, playerId: UserId, inters
 	)
 }
 
-/** Applies the `build city` action to game state. */
 export function handleBuildCity(state: GameState, playerId: UserId, intersectionId: number) {
 	return withPostRollPlayingTurn(state, playerId, "build_city", ({ state, ps }) =>
 		Effect.gen(function* () {

@@ -18,7 +18,6 @@ const TAB_PANEL_BASE = cn(
 const TABLE_TAB_PANEL_CLASS = cn(TAB_PANEL_BASE, "overflow-auto")
 const CHART_TAB_PANEL_CLASS = cn(TAB_PANEL_BASE, "overflow-hidden")
 
-/** Fixed-height panel region sized to the tallest tab (charts) so tab switches do not resize the modal. */
 const TAB_PANEL_HEIGHT = "h-[360px]"
 
 type GameAnalyticsContentProps = {
@@ -28,7 +27,6 @@ type GameAnalyticsContentProps = {
 	defaultTab?: AnalyticsTabId
 }
 
-/** Shared four-tab analytics body for mid-game and end-game modals. */
 export function GameAnalyticsContent({
 	publicState,
 	viewerUserId,

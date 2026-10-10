@@ -38,7 +38,6 @@ describe("evaluatePosition", () => {
 	it("should always return a finite number for a valid bot view", () => {
 		fc.assert(
 			fc.property(fc.nat({ max: 5 }), vpCards => {
-				// Arrange
 				const state = playingState()
 				state.playerStates = state.playerStates.map(p =>
 					p.userId === uid("p1") ? { ...p, victoryPointCards: vpCards } : p,
@@ -46,10 +45,8 @@ describe("evaluatePosition", () => {
 				const view = buildBotView(state, uid("p1"))
 				expect(view).not.toBeNull()
 
-				// Act
 				const score = evaluatePosition(view!, state)
 
-				// Assert
 				expect(Number.isFinite(score)).toBe(true)
 			}),
 		)
@@ -58,7 +55,6 @@ describe("evaluatePosition", () => {
 	it("should never decrease when the bot gains a victory point card", () => {
 		fc.assert(
 			fc.property(fc.nat({ max: 4 }), vpCards => {
-				// Arrange
 				const state = playingState()
 				state.playerStates = state.playerStates.map(p =>
 					p.userId === uid("p1") ? { ...p, victoryPointCards: vpCards } : p,
@@ -74,10 +70,8 @@ describe("evaluatePosition", () => {
 				}
 				const richerView = buildBotView(richer, uid("p1"))!
 
-				// Act
 				const after = evaluatePosition(richerView, richer)
 
-				// Assert
 				expect(after).toBeGreaterThanOrEqual(before)
 				expect(selfVictoryPoints(richerView)).toBe(selfVictoryPoints(view) + 1)
 			}),
@@ -89,14 +83,12 @@ describe("selfVictoryPoints", () => {
 	it("should equal the private totalVictoryPoints field", () => {
 		fc.assert(
 			fc.property(fc.nat({ max: 8 }), vpCards => {
-				// Arrange
 				const state = playingState()
 				state.playerStates = state.playerStates.map(p =>
 					p.userId === uid("p1") ? { ...p, victoryPointCards: vpCards } : p,
 				)
 				const view = buildBotView(state, uid("p1"))!
 
-				// Act / Assert
 				expect(selfVictoryPoints(view)).toBe(view.private.totalVictoryPoints)
 			}),
 		)

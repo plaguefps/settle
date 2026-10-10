@@ -34,7 +34,6 @@ type UseAnimationDirectorInput = {
 	viewerUserId: UserId | null
 }
 
-/** Drives board/UI animations from raw action log entries. */
 export function useAnimationDirector({
 	actionLog,
 	board,

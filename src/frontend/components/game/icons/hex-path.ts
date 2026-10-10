@@ -1,4 +1,3 @@
-/** Pointy-top hex: center-to-vertex radius. */
 export function hexDrawDimensions(hexSize: number) {
 	return {
 		w: hexSize * Math.sqrt(3),
@@ -6,7 +5,6 @@ export function hexDrawDimensions(hexSize: number) {
 	}
 }
 
-/** SVG path `d` for a pointy-top hex (same geometry as {@link appendPointyTopHexPath}). */
 export function pointyTopHexPathD(cx: number, cy: number, hexSize: number): string {
 	let d = ""
 	for (let i = 0; i < 6; i++) {
@@ -18,10 +16,8 @@ export function pointyTopHexPathD(cx: number, cy: number, hexSize: number): stri
 	return `${d}Z`
 }
 
-/** Overscale terrain art inside the clip so asset margins do not leave ocean gaps. */
 const HEX_TEXTURE_BLEED = 1.2
 
-/** Append a closed pointy-top hex (vertex at top); does not stroke or fill. */
 export function appendPointyTopHexPath(
 	ctx: CanvasRenderingContext2D,
 	cx: number,
@@ -39,7 +35,6 @@ export function appendPointyTopHexPath(
 	ctx.closePath()
 }
 
-/** Draw an image clipped to the hex, scaled to cover with bleed past the edges. */
 export function drawImageInHexSlot(
 	ctx: CanvasRenderingContext2D,
 	img: HTMLImageElement,
@@ -59,7 +54,6 @@ export function drawImageInHexSlot(
 	ctx.restore()
 }
 
-/** Solid fill for a pointy-top hex (e.g. terrain placeholder). */
 export function fillHex(
 	ctx: CanvasRenderingContext2D,
 	cx: number,

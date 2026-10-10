@@ -47,7 +47,6 @@ type LayerContainers = {
 	overlayContainer: Container
 }
 
-/** Imperative native Pixi board layers inside @pixi/react Application. */
 export function BoardPixiScene({
 	view,
 	viewportWidth,

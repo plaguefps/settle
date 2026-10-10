@@ -17,7 +17,6 @@ type PlayerNameProps = {
 	displayName?: string
 }
 
-/** Player display name tinted with their seat color (matches game log and player chips). */
 export function PlayerName({ state, userId, displayName }: PlayerNameProps) {
 	const name = displayName ?? getPlayerDisplayName(state, userId)
 	return (

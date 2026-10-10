@@ -14,13 +14,6 @@ import { registryRowsToPublicRooms } from "./public-room-list"
 
 type LobbyRegistryShape = LobbyRegistryRpc & Cloudflare.DurableObjectShape
 
-/**
- * Global lobby listing. Hosted by the Effect worker so Alchemy can inject the
- * Durable Object bridge. The TanStack Start worker binds this class cross-script.
- *
- * `transferredFrom: "Website"` moves the SQLite namespace off the Vite worker
- * that used to export the Agents `LobbyRegistry` class.
- */
 export class LobbyRegistry extends Cloudflare.DurableObject<LobbyRegistry, LobbyRegistryShape>()(
 	"LobbyRegistry",
 	{

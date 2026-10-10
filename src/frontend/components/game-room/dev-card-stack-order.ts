@@ -8,7 +8,6 @@ export type DevCardStack = {
 	cards: DevCardItem[]
 }
 
-/** Keep stack order stable; drop types only when the hand has none left. */
 export function syncDevCardStackOrder(
 	prevOrder: readonly DevCardType[],
 	devCards: readonly DevCardItem[],

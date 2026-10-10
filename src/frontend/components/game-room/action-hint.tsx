@@ -3,7 +3,6 @@ type ActionHintProps = {
 	className?: string
 }
 
-/** Subtle inline feedback for expected invalid player actions. */
 export function ActionHint({ message, className }: ActionHintProps) {
 	if (!message) return null
 

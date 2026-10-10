@@ -33,7 +33,6 @@ function AnchoredPlayerCard({ userId, ...props }: AnchoredPlayerCardProps) {
 	)
 }
 
-/** Floating player cards for animation anchors and turn awareness. */
 export function PlayerChips() {
 	const { publicState, privateState, viewerUserId } = useRoomViewerState()
 	if (!publicState) return null

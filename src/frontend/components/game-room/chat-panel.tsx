@@ -6,7 +6,6 @@ import {
 } from "@/frontend/components/ui/collapsible"
 import { Input } from "@/frontend/components/ui/input"
 
-/** UI for chat panel. */
 export function ChatPanel() {
 	return (
 		<Collapsible defaultOpen={false} className="shrink-0">

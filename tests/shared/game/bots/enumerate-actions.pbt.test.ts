@@ -64,7 +64,6 @@ describe("enumeratePlayingTurnActions", () => {
 	it("should only enumerate actions for the current player and never throw on apply", () => {
 		fc.assert(
 			fc.property(fc.integer({ min: 0, max: 3 }), steps => {
-				// Arrange
 				let state = completeSetup(twoPlayerGame())
 
 				for (let i = 0; i < steps; i++) {
@@ -72,7 +71,6 @@ describe("enumeratePlayingTurnActions", () => {
 					if (!current || state.phase !== "playing") break
 					const actions = enumeratePlayingTurnActions(state, current.userId)
 
-					// Assert — enumeration is optimistic; successful applies conserve turn identity
 					for (const action of actions) {
 						const result = runResult(applyAction(state, action, current.userId))
 						if (result.ok) {
@@ -103,12 +101,10 @@ describe("enumeratePlayingTurnActions", () => {
 	it("should return no actions for a non-current player", () => {
 		fc.assert(
 			fc.property(fc.constant(null), () => {
-				// Arrange
 				const state = completeSetup(twoPlayerGame())
 				const current = getCurrentPlayer(state)!
 				const other = state.playerStates.find(p => p.userId !== current.userId)!.userId
 
-				// Act / Assert
 				expect(enumeratePlayingTurnActions(state, other)).toEqual([])
 			}),
 		)
@@ -119,13 +115,10 @@ describe("buildBotView", () => {
 	it("should always pass integrity checks for a seated player", () => {
 		fc.assert(
 			fc.property(fc.constantFrom(uid("p1"), uid("p2")), playerId => {
-				// Arrange
 				const state = completeSetup(twoPlayerGame())
 
-				// Act
 				const view = buildBotView(state, playerId)
 
-				// Assert
 				expect(view).not.toBeNull()
 				expect(() => assertBotViewIntegrity(view!, state, playerId)).not.toThrow()
 			}),

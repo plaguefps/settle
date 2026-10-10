@@ -9,7 +9,6 @@ import {
 } from "@/frontend/hooks/use-player-identity"
 import { cn } from "@/shared/lib/utils"
 
-/** Account control for app headers (profile link or guest login prompt). */
 export function HeaderUserMenu() {
 	const identityState = usePlayerIdentity()
 

@@ -7,5 +7,4 @@ export const authClient = createAuthClient({
 	baseURL: BETTER_AUTH_URL,
 })
 
-/** Session. */
 export type Session = AuthClient["$Infer"]["Session"]

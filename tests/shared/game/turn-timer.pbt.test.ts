@@ -62,7 +62,6 @@ describe("diceRollWeight", () => {
 	it("should match two-dice combinatorics for totals 2 through 12", () => {
 		fc.assert(
 			fc.property(fc.integer({ min: 2, max: 12 }), total => {
-				// Arrange / Act / Assert
 				expect(diceRollWeight(total)).toBe(TWO_D6_WEIGHT[total]!)
 			}),
 		)
@@ -73,7 +72,6 @@ describe("diceRollWeight", () => {
 			fc.property(
 				fc.oneof(fc.constant(null), fc.integer({ max: 1 }), fc.integer({ min: 13 })),
 				value => {
-					// Arrange / Act / Assert
 					expect(diceRollWeight(value)).toBe(0)
 				},
 			),
@@ -85,7 +83,6 @@ describe("pickAutoDiscardCards", () => {
 	it("should discard floor(handTotal/2) cards that are a subset of the hand", () => {
 		fc.assert(
 			fc.property(boundedResourceHandArb, hand => {
-				// Arrange
 				const state = playingState()
 				state.playerStates = state.playerStates.map(p =>
 					p.userId === uid("p1") ? { ...p, hand } : p,
@@ -93,10 +90,8 @@ describe("pickAutoDiscardCards", () => {
 				const total = RESOURCES.reduce((sum, r) => sum + hand[r], 0)
 				const required = Math.floor(total / 2)
 
-				// Act
 				const cards = pickAutoDiscardCards(state, uid("p1"))
 
-				// Assert
 				expect(cards).not.toBeNull()
 				const discarded = cards as ResourceHand
 				expect(RESOURCES.reduce((sum, r) => sum + discarded[r], 0)).toBe(required)
@@ -111,13 +106,11 @@ describe("pickAutoDiscardCards", () => {
 	it("should return null when the player is not pending discard", () => {
 		fc.assert(
 			fc.property(boundedResourceHandArb, hand => {
-				// Arrange
 				const state = playingState({ pendingDiscard: [] })
 				state.playerStates = state.playerStates.map(p =>
 					p.userId === uid("p1") ? { ...p, hand } : p,
 				)
 
-				// Act / Assert
 				expect(pickAutoDiscardCards(state, uid("p1"))).toBeNull()
 			}),
 		)
@@ -126,7 +119,6 @@ describe("pickAutoDiscardCards", () => {
 	it("should return an empty hand when fewer than 2 cards are held", () => {
 		fc.assert(
 			fc.property(fc.constantFrom(0, 1), total => {
-				// Arrange
 				const hand = emptyHand()
 				if (total === 1) hand.lumber = 1
 				const state = playingState()
@@ -134,10 +126,8 @@ describe("pickAutoDiscardCards", () => {
 					p.userId === uid("p1") ? { ...p, hand } : p,
 				)
 
-				// Act
 				const cards = pickAutoDiscardCards(state, uid("p1"))
 
-				// Assert
 				expect(cards).toEqual(emptyHand())
 			}),
 		)
@@ -148,12 +138,10 @@ describe("scoreRobberHexImpact", () => {
 	it("should return null for the hex already occupied by the robber", () => {
 		fc.assert(
 			fc.property(fc.integer(), _seed => {
-				// Arrange
 				const state = playingState()
 				const robberHexId = state.board!.robberHexId
 				const thiefId = getCurrentPlayer(state)!.userId
 
-				// Act / Assert
 				expect(scoreRobberHexImpact(state, robberHexId, thiefId)).toBeNull()
 			}),
 		)
@@ -162,15 +150,11 @@ describe("scoreRobberHexImpact", () => {
 	it("should return null when only the thief occupies the hex", () => {
 		fc.assert(
 			fc.property(fc.integer({ min: 0, max: HEX_COUNT - 1 }), hexId => {
-				// Arrange
 				const state = playingState()
 				const thiefId = uid("p1")
-				// no buildings → no opponents on any hex
 
-				// Act
 				const score = scoreRobberHexImpact(state, hexId, thiefId)
 
-				// Assert
 				if (hexId === state.board!.robberHexId) expect(score).toBeNull()
 				else expect(score).toBeNull()
 			}),

@@ -1,6 +1,5 @@
 import { iconSize, type IconProps } from "./icon-props"
 
-/** UI for city icon. */
 export function CityIcon({
 	className,
 	size,

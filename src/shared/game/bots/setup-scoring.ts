@@ -13,7 +13,6 @@ const OPPONENT_ADJACENT_PENALTY = 35
 const OPPONENT_NEAR_PENALTY = 12
 const CONTESTED_HEX_PENALTY = 18
 
-/** Penalize spots crowded by other players or hotly contested production. */
 function contestPenalty(state: GameState, intersectionId: number, playerId: UserId): number {
 	let penalty = 0
 	const myResources = new Set<Resource>()
@@ -56,7 +55,6 @@ function contestPenalty(state: GameState, intersectionId: number, playerId: User
 	return penalty
 }
 
-/** Score setup intersection. */
 export function scoreSetupIntersection(
 	state: GameState,
 	intersectionId: number,

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react"
 import { TRADE_OFFER_TIMEOUT_MS } from "@/shared/game/trading/trade"
 
-/** Ticking clock for trade-offer expiry; shared by panel hotkeys and per-offer UI. */
 export function useTradeOfferNow(active: boolean): number {
 	const [now, setNow] = useState(() => Date.now())
 
@@ -20,7 +19,6 @@ export function useTradeOfferNow(active: boolean): number {
 
 type TradeOfferTiming = Pick<{ createdAt: number; expiresAt: number }, "createdAt" | "expiresAt">
 
-/** Derives timer display state from a shared `now` snapshot (no interval). */
 export function tradeOfferClockState(now: number, offer: TradeOfferTiming) {
 	const expired = offer.expiresAt <= now
 	const secondsLeft = Math.max(0, Math.ceil((offer.expiresAt - now) / 1000))

@@ -76,7 +76,6 @@ function AnalyticsBarChartFrame({
 	)
 }
 
-/** Shared bar chart for analytics tabs. */
 export function AnalyticsBarChart(props: AnalyticsBarChartProps) {
 	const chartConfig = {
 		count: {

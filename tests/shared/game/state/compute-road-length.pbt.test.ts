@@ -23,14 +23,11 @@ describe("computeRoadLength", () => {
 	it("should always be between 0 and the player's road count", () => {
 		fc.assert(
 			fc.property(playerRoadSetArb, edgeIds => {
-				// Arrange
 				const roads = edgeIds.map(edgeId => ({ edgeId, playerId: uid("p1") }))
 				const state = withRoads(roads)
 
-				// Act
 				const length = computeRoadLength(state, uid("p1"))
 
-				// Assert
 				expect(length).toBeGreaterThanOrEqual(0)
 				expect(length).toBeLessThanOrEqual(edgeIds.length)
 			}),
@@ -40,14 +37,12 @@ describe("computeRoadLength", () => {
 	it("should ignore opponent roads when scoring a player", () => {
 		fc.assert(
 			fc.property(playerRoadSetArb, playerRoadSetArb, (mine, theirs) => {
-				// Arrange
 				const roads: Road[] = [
 					...mine.map(edgeId => ({ edgeId, playerId: uid("p1") })),
 					...theirs.map(edgeId => ({ edgeId, playerId: uid("p2") })),
 				]
 				const state = withRoads(roads)
 
-				// Act / Assert
 				expect(computeRoadLength(state, uid("p1"))).toBe(
 					computeRoadLength(
 						withRoads(mine.map(edgeId => ({ edgeId, playerId: uid("p1") }))),
@@ -61,7 +56,6 @@ describe("computeRoadLength", () => {
 	it("should never decrease when an extra player road is added", () => {
 		fc.assert(
 			fc.property(playerRoadSetArb, edgeIdArb, (edgeIds, extra) => {
-				// Arrange
 				const beforeRoads = edgeIds.map(edgeId => ({ edgeId, playerId: uid("p1") }))
 				const before = computeRoadLength(withRoads(beforeRoads), uid("p1"))
 				if (edgeIds.includes(extra)) {
@@ -70,10 +64,8 @@ describe("computeRoadLength", () => {
 				}
 				const afterRoads = [...beforeRoads, { edgeId: extra, playerId: uid("p1") }]
 
-				// Act
 				const after = computeRoadLength(withRoads(afterRoads), uid("p1"))
 
-				// Assert
 				expect(after).toBeGreaterThanOrEqual(before)
 			}),
 		)
@@ -82,7 +74,6 @@ describe("computeRoadLength", () => {
 	it("should equal the length of any simple path of player roads", () => {
 		fc.assert(
 			fc.property(edgeIdArb, fc.integer({ min: 1, max: 8 }), (start, targetLen) => {
-				// Arrange — walk a simple path, always extending from the frontier node
 				const visited = new Set<number>([start])
 				const path: number[] = [start]
 				let [, frontier] = EDGE_INTERSECTIONS[start] ?? [-1, -1]
@@ -103,10 +94,8 @@ describe("computeRoadLength", () => {
 				}
 				const roads = path.map(edgeId => ({ edgeId, playerId: uid("p1") }))
 
-				// Act
 				const length = computeRoadLength(withRoads(roads), uid("p1"))
 
-				// Assert
 				expect(length).toBe(path.length)
 				expect(length).toBeLessThanOrEqual(path.length)
 			}),

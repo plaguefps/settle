@@ -77,7 +77,6 @@ function finalizeRobberMove(
 	return next
 }
 
-/** Applies the `move robber` action to game state. */
 export function handleMoveRobber(
 	state: GameState,
 	playerId: UserId,
@@ -119,7 +118,6 @@ export function handleMoveRobber(
 	})
 }
 
-/** Applies the `discard` action to game state. */
 export function handleDiscard(state: GameState, playerId: UserId, cards: Partial<ResourceHand>) {
 	return Effect.gen(function* () {
 		if (!state.pendingDiscard.includes(playerId)) {

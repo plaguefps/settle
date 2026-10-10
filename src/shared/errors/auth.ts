@@ -1,6 +1,5 @@
 import * as S from "effect/Schema"
 
-/** Request lacks a valid authenticated session. */
 export class NotAuthenticatedError extends S.TaggedError<NotAuthenticatedError>()(
 	"NotAuthenticatedError",
 	{
@@ -12,7 +11,6 @@ export class NotAuthenticatedError extends S.TaggedError<NotAuthenticatedError>(
 	}
 }
 
-/** Authenticated user is not allowed to perform this action. */
 export class ForbiddenError extends S.TaggedError<ForbiddenError>()("ForbiddenError", {
 	cause: S.optional(S.Unknown),
 }) {

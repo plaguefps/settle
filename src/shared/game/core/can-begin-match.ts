@@ -6,12 +6,10 @@ import { MIN_PLAYERS } from "@/shared/game/types"
 
 type SeatPlayer = Parameters<typeof allSeatsReady>[0][number]
 
-/** True when seated player count and ready flags allow starting or rematching. */
 export function seatsCanBeginMatch(players: ReadonlyArray<SeatPlayer>): boolean {
 	return players.length >= MIN_PLAYERS && allSeatsReady(players)
 }
 
-/** Validates player count and ready flags before lobby start or finished-phase rematch. */
 export function assertCanBeginMatch(state: GameState) {
 	return Effect.gen(function* () {
 		if (seatsCanBeginMatch(state.players)) {

@@ -7,13 +7,11 @@ type PlayActionFeedback = {
 	readonly showActionHint: (message: string) => void
 }
 
-/** Records a transport/system failure and returns a failed send result. */
 export function failRpcSystem(message: string, feedback: PlayActionFeedback): SendActionResult {
 	feedback.setLastError(message)
 	return { ok: false, error: new RpcSystemError({ message }) }
 }
 
-/** Presents a decoded play-action domain error as hint or toast. */
 export function presentPlayActionError(
 	error: PlayActionError,
 	feedback: PlayActionFeedback,

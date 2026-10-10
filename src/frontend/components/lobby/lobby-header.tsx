@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router"
 import { HeaderUserMenu } from "@/frontend/components/auth/header-user-menu"
 
-/** Top app bar for the lobby with branding and auth affordances. */
 export function LobbyHeader() {
 	return (
 		<header className="sticky top-0 z-40 border-b border-border/70 bg-background/75 backdrop-blur-xl">

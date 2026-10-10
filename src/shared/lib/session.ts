@@ -2,7 +2,6 @@ import { Effect } from "effect"
 import { Auth } from "@/backend/services/auth"
 import { NotAuthenticatedError } from "@/shared/errors/auth"
 
-/** Returns session for request. */
 export const getSessionForRequest = Effect.fnUntraced(function* (request: Request) {
 	const auth = yield* Auth
 	const session = yield* auth.api
@@ -14,5 +13,4 @@ export const getSessionForRequest = Effect.fnUntraced(function* (request: Reques
 	return session
 })
 
-/** App session. */
 export type AppSession = Effect.Success<ReturnType<typeof getSessionForRequest>>

@@ -5,7 +5,6 @@ type BoardAreaProps = {
 	footer?: ReactNode
 }
 
-/** Full-screen ocean backdrop for the board canvas layer. */
 export function BoardArea({ children, footer }: BoardAreaProps) {
 	return (
 		<div

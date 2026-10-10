@@ -8,7 +8,6 @@ import { AnimationOverlay } from "@/frontend/game-animation/animation-overlay"
 
 ensurePixiExtended()
 
-/** Pixi Application subtree (must be client-only). */
 export function BoardPixiApp({
 	viewportRef,
 	viewportWidth,

@@ -2,7 +2,6 @@ import { hexDrawDimensions } from "@/frontend/components/game/icons/hex-path"
 
 const HEX_TEXTURE_BLEED = 1.2
 
-/** Closed pointy-top hex polygon for Pixi `Graphics.poly` / masks. */
 export function hexPolygonPoints(cx: number, cy: number, hexSize: number): number[] {
 	const points: number[] = []
 	for (let i = 0; i < 6; i++) {
@@ -12,7 +11,6 @@ export function hexPolygonPoints(cx: number, cy: number, hexSize: number): numbe
 	return points
 }
 
-/** Scale terrain texture to cover a hex slot (matches canvas bleed). */
 export function hexTextureCoverSize(
 	naturalWidth: number,
 	naturalHeight: number,

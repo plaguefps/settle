@@ -1,27 +1,17 @@
 import { Option } from "effect"
 import * as S from "effect/Schema"
 
-/**
- * Audio preference persistence.
- *
- * Load path is strict: invalid or out-of-range stored JSON is rejected and defaults apply.
- * Write path clamps user input via {@link normalizeAudioPreferences} before save.
- */
-
 const VolumeSchema = S.Number.check(S.isGreaterThanOrEqualTo(0), S.isLessThanOrEqualTo(1))
 
-/** Persisted audio volume and mute settings. */
 export const AudioPreferencesSchema = S.Struct({
 	masterVolume: VolumeSchema,
 	sfxVolume: VolumeSchema,
-	/** Reserved for future background music; no music playback is wired yet. */
 	musicVolume: VolumeSchema,
 	masterMuted: S.Boolean,
 })
 
 export type AudioPreferences = typeof AudioPreferencesSchema.Type
 
-/** Partial preference update; volume fields accept any number and are clamped on normalize. */
 export type AudioPreferencesPatch = {
 	masterVolume?: number
 	sfxVolume?: number
@@ -43,7 +33,6 @@ export function isAudioPreferenceAtDefault<K extends keyof AudioPreferences>(
 	return preferences[key] === DEFAULT_AUDIO_PREFERENCES[key]
 }
 
-/** True when volumes exposed in the room menu dialog match defaults. */
 export function areDialogAudioPreferencesAtDefault(preferences: AudioPreferences): boolean {
 	return (
 		isAudioPreferenceAtDefault(preferences, "masterVolume") &&
@@ -65,7 +54,6 @@ function clampVolume(volume: number): number {
 	return Math.min(1, Math.max(0, volume))
 }
 
-/** Clamp volumes and validate a preference patch applied to a base snapshot. */
 export function normalizeAudioPreferences(
 	base: AudioPreferences,
 	patch: AudioPreferencesPatch = {},
@@ -105,7 +93,6 @@ function audioPreferencesFromStorage(
 	})
 }
 
-/** Decode a localStorage JSON string into validated preferences. */
 export function decodeAudioPreferencesFromJsonString(
 	json: string,
 ): Option.Option<AudioPreferences> {
@@ -128,7 +115,6 @@ export function loadAudioPreferences(): AudioPreferences {
 	)
 }
 
-/** Persists normalized preferences; callers must pass output from {@link normalizeAudioPreferences}. */
 export function saveAudioPreferences(prefs: AudioPreferences): void {
 	if (typeof localStorage === "undefined") return
 	localStorage.setItem(STORAGE_KEY, encodeAudioPreferencesJsonString(prefs))

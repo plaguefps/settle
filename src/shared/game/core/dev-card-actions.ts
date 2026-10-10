@@ -22,7 +22,6 @@ import {
 } from "@/shared/game/types"
 import { createDevCardId } from "@/shared/types/ids"
 
-/** Dev card play context. */
 export type DevCardPlayContext = {
 	state: GameState
 	ps: PlayerState
@@ -38,7 +37,6 @@ function devCardActionName(expectedType: DevCardType): string {
 	return expectedType === "knight" ? "activate_knight" : `play_${expectedType}`
 }
 
-/** Fails if can play dev card is not satisfied. */
 export function assertCanPlayDevCard(
 	state: GameState,
 	playerId: UserId,
@@ -92,7 +90,6 @@ export function assertCanPlayDevCard(
 	)
 }
 
-/** With played dev card. */
 export function withPlayedDevCard<E extends RpcDomainError>(
 	state: GameState,
 	playerId: UserId,
@@ -118,7 +115,6 @@ export function withPlayedDevCard<E extends RpcDomainError>(
 	)
 }
 
-/** Applies the `buy dev card` action to game state. */
 export function handleBuyDevCard(state: GameState, playerId: UserId) {
 	return withPostRollPlayingTurn(state, playerId, "buy_dev_card", ({ state, ps }) =>
 		Effect.gen(function* () {
@@ -167,7 +163,6 @@ export function handleBuyDevCard(state: GameState, playerId: UserId) {
 	)
 }
 
-/** Applies the `activate knight` action to game state. */
 export function handleActivateKnight(state: GameState, playerId: UserId, cardId: string) {
 	return withPlayedDevCard(state, playerId, cardId, "knight", ({ state: s }) =>
 		Effect.gen(function* () {
@@ -192,7 +187,6 @@ export function handleActivateKnight(state: GameState, playerId: UserId, cardId:
 	)
 }
 
-/** Applies the `play year of plenty` action to game state. */
 export function handlePlayYearOfPlenty(
 	state: GameState,
 	playerId: UserId,
@@ -242,7 +236,6 @@ export function handlePlayYearOfPlenty(
 	)
 }
 
-/** Applies the `play monopoly` action to game state. */
 export function handlePlayMonopoly(
 	state: GameState,
 	playerId: UserId,

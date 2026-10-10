@@ -3,12 +3,10 @@ import { botEndTurnDecision, pickNextBotAction } from "@/shared/game/bots/choose
 import { applyAction } from "@/shared/game/core/apply-action"
 import { runOk, runResult } from "../../../helpers/effect"
 
-/** Picks the next bot action, matching GameRoomDO fallback when the bot can end. */
 export function pickBotDecision(state: GameState) {
 	return runOk(pickNextBotAction(state)) ?? botEndTurnDecision(state)
 }
 
-/** Applies one bot step (picker + optional end_turn fallback). */
 export function applyBotDecision(state: GameState) {
 	const decision = pickBotDecision(state)
 	if (!decision) return { ok: false as const, state }

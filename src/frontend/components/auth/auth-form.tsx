@@ -39,7 +39,6 @@ const providers = SOCIAL_AUTH_PROVIDERS.map(id => ({
 	...providerUi[id],
 }))
 
-/** Social-only sign-in for Discord and Google. */
 export function AuthForm() {
 	const lastUsedProvider = useLastAuthProvider()
 	const [pendingProvider, setPendingProvider] = useState<AuthProvider | null>(null)

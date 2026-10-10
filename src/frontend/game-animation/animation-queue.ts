@@ -1,4 +1,3 @@
-/** Sequential async animation queue. */
 export class AnimationQueue {
 	private queue: Array<() => Promise<void>> = []
 	private running = false
@@ -9,7 +8,6 @@ export class AnimationQueue {
 		void this.drain()
 	}
 
-	/** Drop pending tasks (e.g. on reconnect fast-forward). */
 	clear(): void {
 		this.queue = []
 	}

@@ -16,7 +16,6 @@ type RoomSettingsPanelProps = {
 	onUpdate: (settings: Partial<RoomSettings>) => void
 }
 
-/** Host-editable match options shown in the pre-game lobby. */
 export function RoomSettingsPanel({ settings, isHost, onUpdate }: RoomSettingsPanelProps) {
 	return (
 		<Card className="surface-glass shadow-none">

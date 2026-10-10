@@ -91,12 +91,10 @@ describe("applyAction", () => {
 	it("should conserve total resources across hands and bank for successful playing actions", () => {
 		fc.assert(
 			fc.property(fc.integer({ min: 0, max: 8 }), steps => {
-				// Arrange
 				let state = completeSetup(twoPlayerGame())
 				expect(state.phase).toBe("playing")
 				const initialTotal = totalResources(state)
 
-				// Act — apply a short random walk of enumerated legal actions
 				for (let i = 0; i < steps; i++) {
 					const current = getCurrentPlayer(state)
 					if (!current || state.phase !== "playing") break
@@ -112,7 +110,6 @@ describe("applyAction", () => {
 					state = result.value
 				}
 
-				// Assert
 				expect(totalResources(state)).toBe(initialTotal)
 				expect(handsNonNegative(state)).toBe(true)
 				expect(bankNonNegative(state)).toBe(true)
@@ -124,18 +121,15 @@ describe("applyAction", () => {
 	it("should leave state unchanged when an invalid action fails", () => {
 		fc.assert(
 			fc.property(fc.integer({ min: 0, max: INTERSECTION_COUNT - 1 }), intersectionId => {
-				// Arrange
 				const state = completeSetup(twoPlayerGame())
 				const snapshot = structuredClone(state)
 				const current = getCurrentPlayer(state)
 				if (!current) throw new Error("missing current player")
 
-				// Act — build settlement without resources / connectivity typically fails
 				const result = runResult(
 					applyAction(state, { type: "build_settlement", intersectionId }, current.userId),
 				)
 
-				// Assert
 				if (!result.ok) {
 					expect(state).toEqual(snapshot)
 				}
@@ -147,10 +141,8 @@ describe("applyAction", () => {
 	it("should never produce negative hands or bank stock after a successful action", () => {
 		fc.assert(
 			fc.property(fc.integer({ min: 0, max: 5 }), steps => {
-				// Arrange
 				let state = completeSetup(twoPlayerGame())
 
-				// Act
 				for (let i = 0; i < steps; i++) {
 					const current = getCurrentPlayer(state)
 					if (!current || state.phase !== "playing") break
@@ -163,7 +155,6 @@ describe("applyAction", () => {
 					if (!result.ok) continue
 					state = result.value
 
-					// Assert
 					expect(handsNonNegative(state)).toBe(true)
 					expect(bankNonNegative(state)).toBe(true)
 					for (const p of state.playerStates) {
@@ -180,14 +171,11 @@ describe("applyAction", () => {
 	it("should reject actions from a player who is not in the room", () => {
 		fc.assert(
 			fc.property(fc.integer(), _seed => {
-				// Arrange
 				const state = completeSetup(twoPlayerGame())
 				const stranger = uid("stranger")
 
-				// Act
 				const result = runResult(applyAction(state, { type: "end_turn" }, stranger))
 
-				// Assert
 				expect(result.ok).toBe(false)
 			}),
 		)
@@ -198,14 +186,11 @@ describe("applyAction setup conservation", () => {
 	it("should conserve resources through setup completion", () => {
 		fc.assert(
 			fc.property(fc.constant(null), () => {
-				// Arrange
 				const started = twoPlayerGame()
 				const before = totalResources(started)
 
-				// Act
 				const playing = completeSetup(started)
 
-				// Assert
 				expect(playing.phase).toBe("playing")
 				expect(totalResources(playing)).toBe(before)
 			}),

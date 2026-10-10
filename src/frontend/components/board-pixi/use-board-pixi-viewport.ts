@@ -19,7 +19,6 @@ type DragState = {
 	didPan: boolean
 }
 
-/** Pan/zoom input for the Pixi board viewport div. */
 export function useBoardPixiViewport() {
 	const viewportRef = useRef<HTMLDivElement>(null)
 	const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 })

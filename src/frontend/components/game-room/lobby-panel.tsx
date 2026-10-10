@@ -19,7 +19,6 @@ type LobbyPanelProps = {
 	onStart: () => void
 }
 
-/** Ready-up, visibility, bots, and start controls for the room lobby. */
 export function LobbyPanel({
 	isHost,
 	isPublic,

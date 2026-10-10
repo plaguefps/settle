@@ -27,7 +27,6 @@ function fingerprintGameState(gameState: GamePublicState | null): string {
 	return `${roads}|${buildings}|${colors}`
 }
 
-/** Fingerprint for when the static Pixi board layer must rebuild. */
 export function boardStaticContentKey(params: {
 	board: ReadonlyBoardSnapshot | null
 	gameState: GamePublicState | null
@@ -37,7 +36,6 @@ export function boardStaticContentKey(params: {
 	return `${params.assetsReady}|${fingerprintBoard(params.board)}|${fingerprintGameState(params.gameState)}`
 }
 
-/** Signature for placement-pop keys excluded from the static layer. */
 export function animatingKeysSignature(keys: ReadonlySet<string>): string {
 	return [...keys].sort().join("|")
 }

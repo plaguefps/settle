@@ -17,13 +17,10 @@ import { EDGE_INTERSECTIONS, INTERSECTION_EDGES } from "@/shared/game/topology/h
 import { emptyHand, initialProductionStock } from "@/shared/game/types"
 import { asRoomId, asUserId } from "@/shared/types/ids"
 
-/** Which turn timer is currently driving auto-actions. */
 export type TurnTimerKind = "roll" | "action" | "discard"
 
-/** Default seat colors assigned in join order. */
 export const PLAYER_COLORS = ["#e74c3c", "#3498db", "#2ecc71", "#f39c12"]
 
-/** Creates a new lobby-phase room with the host as the only player. */
 export function createInitialGameState(
 	roomId: RoomId,
 	name: string,
@@ -58,7 +55,6 @@ export function createInitialGameState(
 	)
 }
 
-/** Unwraps {@link createInitialGameState} for tests and fixtures with known-valid settings. */
 export function createInitialGameStateForTest(
 	roomId: string,
 	name: string,
@@ -71,7 +67,6 @@ export function createInitialGameStateForTest(
 	)
 }
 
-/** Builds {@link PlayerState} rows from lobby `players` when a match starts. */
 export function initPlayerStates(state: GameState): PlayerState[] {
 	return state.players.map((p, i) => ({
 		userId: p.userId,
@@ -86,22 +81,18 @@ export function initPlayerStates(state: GameState): PlayerState[] {
 	}))
 }
 
-/** Player state for whoever holds the current turn index. */
 export function getCurrentPlayer(state: GameState): PlayerState | undefined {
 	return state.playerStates[state.currentPlayerIndex]
 }
 
-/** Looks up a seat by user id. */
 export function getPlayerState(state: GameState, userId: UserId): PlayerState | undefined {
 	return state.playerStates.find(p => p.userId === userId)
 }
 
-/** Total cards in a resource hand. */
 export function resourceCount(hand: ResourceHand): number {
 	return Object.values(hand).reduce((a, b) => a + b, 0)
 }
 
-/** Strips secrets and shapes state safe for broadcast to every connected client. */
 export function toPublicState(state: GameState): GamePublicState {
 	return GamePublicStateSchema.make({
 		phase: state.phase,
@@ -155,7 +146,6 @@ export function toPublicState(state: GameState): GamePublicState {
 	})
 }
 
-/** Hand, dev cards, supply, and viewer-specific overlays visible only to `userId`. */
 export function toPlayerPrivateState(state: GameState, userId: UserId) {
 	const p = getPlayerState(state, userId)
 	if (!p) return null
@@ -172,7 +162,6 @@ export function toPlayerPrivateState(state: GameState, userId: UserId) {
 	}
 }
 
-/** Victory points visible to other players (excludes hidden VP dev cards). */
 function computePublicVP(state: GameState, userId: UserId): number {
 	let vp = 0
 	for (const b of state.buildings) {
@@ -193,7 +182,6 @@ function getNodeEdges(state: GameState, node: number, userId: UserId): number[] 
 	return edgeIds.filter(e => state.roads.some(r => r.edgeId === e && r.playerId === userId))
 }
 
-/** Longest continuous road network length for `userId` (for longest-road bonus). */
 export function computeRoadLength(state: GameState, userId: UserId): number {
 	const playerRoads = state.roads.filter(r => r.playerId === userId).map(r => r.edgeId)
 	if (playerRoads.length === 0) return 0
@@ -225,7 +213,6 @@ export function computeRoadLength(state: GameState, userId: UserId): number {
 	return maxLen
 }
 
-/** Public VP plus hidden victory-point development cards. */
 export function computeTotalVP(state: GameState, userId: UserId): number {
 	const ps = getPlayerState(state, userId)
 	return computePublicVP(state, userId) + (ps?.victoryPointCards ?? 0)

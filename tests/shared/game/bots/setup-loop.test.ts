@@ -53,7 +53,6 @@ function runBotTurns(state: GameState, maxSteps = 80): GameState {
 describe("bot setup loop", () => {
 	it("runs consecutive bot turns after a human setup action (like GameRoomDO.runBotTurns)", () => {
 		let state = fourPlayerHostAndBots()
-		// Advance until a human's turn, then let them place once.
 		for (let guard = 0; guard < 20 && state.phase === "setup"; guard++) {
 			state = runBotTurns(state)
 			const currentId = currentSetupUserId(state)
@@ -81,7 +80,6 @@ describe("bot setup loop", () => {
 					}
 				}
 			}
-			// Human just finished; now run bot loop like the server does.
 			const afterHuman = runBotTurns(state, 64)
 			const nextId = currentSetupUserId(afterHuman)
 			const next = afterHuman.players.find(p => p.userId === nextId)

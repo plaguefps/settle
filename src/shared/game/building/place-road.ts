@@ -7,7 +7,6 @@ import { appendLog } from "@/shared/game/core/game-log"
 import { consumePiece, hasPiece } from "@/shared/game/core/piece-stock"
 import { getPlayerState } from "@/shared/game/core/state-types"
 
-/** Throws if road building placement is not satisfied. */
 export function assertRoadBuildingPlacement(
 	state: GameState,
 	playerId: UserId,
@@ -26,7 +25,6 @@ export function assertRoadBuildingPlacement(
 	})
 }
 
-/** Build playing road. */
 export function buildPlayingRoad(
 	state: GameState,
 	playerId: UserId,

@@ -9,11 +9,9 @@ describe("generateBoard", () => {
 	it("should be deterministic for the same seed", () => {
 		fc.assert(
 			fc.property(fc.integer(), seed => {
-				// Arrange / Act
 				const a = runResult(generateBoard(seed))
 				const b = runResult(generateBoard(seed))
 
-				// Assert
 				expect(a.ok).toBe(true)
 				expect(b.ok).toBe(true)
 				if (!a.ok || !b.ok) return
@@ -25,10 +23,8 @@ describe("generateBoard", () => {
 	it("should always produce a board that passes terrain validation", () => {
 		fc.assert(
 			fc.property(fc.integer(), seed => {
-				// Arrange / Act
 				const result = runResult(generateBoard(seed))
 
-				// Assert
 				expect(result.ok).toBe(true)
 				if (!result.ok) return
 				const terrains = result.value.hexes.map(h => h.terrain)
@@ -41,10 +37,8 @@ describe("generateBoard", () => {
 	it("should place the robber on the desert and leave desert without a number", () => {
 		fc.assert(
 			fc.property(fc.integer(), seed => {
-				// Arrange / Act
 				const result = runResult(generateBoard(seed))
 
-				// Assert
 				expect(result.ok).toBe(true)
 				if (!result.ok) return
 				const { hexes, robberHexId, ports } = result.value
@@ -63,7 +57,6 @@ describe("generateBoard", () => {
 	it("should never place adjacent hot numbers 6 and 8", () => {
 		fc.assert(
 			fc.property(fc.integer(), seed => {
-				// Arrange / Act
 				const result = runResult(generateBoard(seed))
 				expect(result.ok).toBe(true)
 				if (!result.ok) return
@@ -71,7 +64,6 @@ describe("generateBoard", () => {
 				const { hexes } = result.value
 				const isHot = (n: number | null) => n === 6 || n === 8
 
-				// Assert
 				for (let i = 0; i < hexes.length; i++) {
 					const a = hexes[i]?.number ?? null
 					if (!isHot(a)) continue
@@ -90,12 +82,10 @@ describe("validateTerrainCounts", () => {
 	it("should accept only the standard multiset at HEX_COUNT length", () => {
 		fc.assert(
 			fc.property(fc.integer(), seed => {
-				// Arrange
 				const result = runResult(generateBoard(seed))
 				if (!result.ok) return
 				const terrains = result.value.hexes.map(h => h.terrain)
 
-				// Act / Assert
 				expect(validateTerrainCounts(terrains)).toBe(true)
 				expect(validateTerrainCounts(terrains.slice(1))).toBe(false)
 			}),

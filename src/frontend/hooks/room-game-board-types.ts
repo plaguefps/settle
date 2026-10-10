@@ -4,14 +4,12 @@ import type { PlayerPrivateState } from "@/shared/game/protocol/state/game"
 import type { StealTarget } from "@/shared/game/rules/robber"
 import type { Piece, Resource, ResourceHand } from "@/shared/game/types"
 
-/** Pending build awaiting board confirmation. */
 export type PendingBuildConfirm = {
 	piece: Piece
 	intersectionId?: number
 	edgeId?: number
 }
 
-/** Props wired from room hooks into {@link BoardPixi}. */
 export type RoomBoardBindings = {
 	onIntersectionClick: (id: number) => void
 	onEdgeClick: (edgeId: number) => void
@@ -24,17 +22,12 @@ export type RoomBoardBindings = {
 	playerColor?: string
 }
 
-/** @deprecated Use {@link RoomBoardBindings}. */
-export type RoomBoardCanvasBindings = RoomBoardBindings
-
-/** Setup-phase board hook return (rail + turn prompt). */
 export type RoomSetupBoardState = {
 	isMySetupTurn: boolean
 	setupPendingIntersection: number | null
 	setupCurrentPlayerName: string | undefined
 }
 
-/** Playing-phase board hook return (controls + robber + dev cards). */
 export type RoomPlayingBoardState = {
 	canBuild: boolean
 	canMoveRobber: boolean

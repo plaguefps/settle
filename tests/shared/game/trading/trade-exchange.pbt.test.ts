@@ -30,19 +30,16 @@ describe("resolveTradeExchange", () => {
 	it("should conserve total cards across both players on a concrete exchange", () => {
 		fc.assert(
 			fc.property(resourceHandArb, resourceHandArb, (extraOfferer, extraAcceptor) => {
-				// Arrange — both sides can pay a fixed 1:1 lumber/brick trade
 				const offerSide = { lumber: 1 }
 				const requestSide = { brick: 1 }
 				const offererHand = addResources(addResources(emptyHand(), offerSide), extraOfferer)
 				const acceptorHand = addResources(addResources(emptyHand(), requestSide), extraAcceptor)
 				const trade = baseOffer({ offer: offerSide, request: requestSide })
 
-				// Act
 				const result = runResult(
 					resolveTradeExchange(trade, offererHand, acceptorHand, undefined, "confirm_trade"),
 				)
 
-				// Assert
 				expect(result.ok).toBe(true)
 				if (!result.ok) return
 				const { offererPays, offererGets, acceptorPays, acceptorGets } = result.value
@@ -58,7 +55,6 @@ describe("resolveTradeExchange", () => {
 	it("should fail when the offerer cannot pay a concrete offer", () => {
 		fc.assert(
 			fc.property(partialHandArb, shortfall => {
-				// Arrange — offerer lacks the required lumber
 				const trade = baseOffer({ offer: { lumber: 2 }, request: { brick: 1 } })
 				const offererHand: ResourceHand = {
 					...emptyHand(),
@@ -67,12 +63,10 @@ describe("resolveTradeExchange", () => {
 				}
 				const acceptorHand = addResources(emptyHand(), { brick: 1 })
 
-				// Act
 				const result = runResult(
 					resolveTradeExchange(trade, offererHand, acceptorHand, undefined, "confirm_trade"),
 				)
 
-				// Assert
 				expect(result.ok).toBe(false)
 			}),
 		)

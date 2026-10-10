@@ -12,7 +12,6 @@ function sendEnvelope(socket: Cloudflare.WebSocket, envelope: ReturnType<typeof 
 	)
 }
 
-/** Pushes the shared public snapshot to every open room socket. */
 export function broadcastPublicState(
 	sockets: Iterable<Cloudflare.WebSocket>,
 	gameState: GameState,
@@ -25,7 +24,6 @@ export function broadcastPublicState(
 	})
 }
 
-/** Pushes one player's private overlay to that player's sockets. */
 export function syncPrivateStatesForSockets(
 	sockets: Iterable<{ socket: Cloudflare.WebSocket; userId: UserId }>,
 	gameState: GameState,

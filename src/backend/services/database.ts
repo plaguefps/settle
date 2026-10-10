@@ -3,7 +3,6 @@ import { drizzle } from "drizzle-orm/libsql/web"
 import { Context, Effect, Layer } from "effect"
 
 /**
- * Promise Drizzle client backed by Turso/libSQL.
  * Better Auth's adapter requires the Promise query API (not Effect Drizzle).
  */
 export class Database extends Context.Service<Database>()("settle/Database", {

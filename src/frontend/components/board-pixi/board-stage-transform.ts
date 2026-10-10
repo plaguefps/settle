@@ -5,7 +5,6 @@ import {
 	BOARD_CONTENT_BOUNDS,
 } from "@/frontend/components/board/board-bounds"
 
-/** Apply pan/zoom to a Pixi board stage container (matches canvas transform). */
 export function applyBoardStageTransform(
 	container: {
 		position: { set: (x: number, y: number) => void }

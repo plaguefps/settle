@@ -86,7 +86,6 @@ function GenericDevCardSymbol() {
 	)
 }
 
-/** UI for dev card icon. Pass `type` to show a card-specific symbol. */
 export function DevCardIcon({ className, size, type }: DevCardIconProps) {
 	const s = iconSize(size)
 	const overlay = type ? DEV_CARD_LUCIDE_OVERLAYS[type] : undefined

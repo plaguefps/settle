@@ -2,7 +2,6 @@ import * as S from "effect/Schema"
 import { GamePhaseSchema } from "@/shared/game/types"
 import { RoomIdSchema, UserIdSchema } from "@/shared/types/ids"
 
-/** Represents every way a room can be not joinable. */
 export class RoomNotJoinableError extends S.TaggedError<RoomNotJoinableError>()(
 	"RoomNotJoinableError",
 	{
@@ -28,7 +27,6 @@ export class RoomNotJoinableError extends S.TaggedError<RoomNotJoinableError>()(
 	}
 }
 
-/** Represents all the ways a game can fail to start. */
 export class StartGameError extends S.TaggedError<StartGameError>()("StartGameError", {
 	isHost: S.Boolean,
 	currentPlayers: S.Int,
@@ -47,7 +45,6 @@ export class StartGameError extends S.TaggedError<StartGameError>()("StartGameEr
 	}
 }
 
-/** Room settings field failed validation. */
 export class InvalidSettingsError extends S.TaggedError<InvalidSettingsError>()(
 	"InvalidSettingsError",
 	{
@@ -59,7 +56,6 @@ export class InvalidSettingsError extends S.TaggedError<InvalidSettingsError>()(
 	}
 }
 
-/** No room exists with the given id. */
 export class RoomNotFoundError extends S.TaggedError<RoomNotFoundError>()("RoomNotFoundError", {
 	roomId: RoomIdSchema,
 }) {
@@ -68,7 +64,6 @@ export class RoomNotFoundError extends S.TaggedError<RoomNotFoundError>()("RoomN
 	}
 }
 
-/** Room has reached its player capacity. */
 export class RoomFullError extends S.TaggedError<RoomFullError>()("RoomFullError", {
 	roomId: RoomIdSchema,
 	maxPlayers: S.Int,
@@ -78,7 +73,6 @@ export class RoomFullError extends S.TaggedError<RoomFullError>()("RoomFullError
 	}
 }
 
-/** Player was banned from the room lobby. */
 export class PlayerBannedFromRoomError extends S.TaggedError<PlayerBannedFromRoomError>()(
 	"PlayerBannedFromRoomError",
 	{
@@ -90,17 +84,14 @@ export class PlayerBannedFromRoomError extends S.TaggedError<PlayerBannedFromRoo
 	}
 }
 
-/** Only the room host may perform this action. */
 export class NotHostError extends S.TaggedError<NotHostError>()("NotHostError", {
 	message: S.String,
 }) {}
 
-/** Not all players are ready to start. */
 export class NotReadyError extends S.TaggedError<NotReadyError>()("NotReadyError", {
 	message: S.String,
 }) {}
 
-/** Too few players to start the game. */
 export class MinPlayersError extends S.TaggedError<MinPlayersError>()("MinPlayersError", {
 	current: S.Int,
 	required: S.Int,

@@ -3,7 +3,6 @@ import type { Resource } from "@/shared/game/types"
 const SAIL_TEXT = "#5c3020"
 const SAIL_STROKE = "#c8c0b4"
 
-/** Sail-focused viewBox; docks are drawn on the canvas. */
 const VIEW_W = 56
 const VIEW_H = 68
 const CX = VIEW_W / 2
@@ -45,32 +44,25 @@ function portSvgBody(sailMarkup: string, ratio: string): string {
 </svg>`
 }
 
-/** Harbor graphic for a 3:1 port (question mark on the sail). */
 export function genericPortSvg(): string {
 	const sail = `<text x="${CX}" y="36" text-anchor="middle" font-size="18" font-weight="bold" fill="${SAIL_TEXT}" font-family="Georgia, serif">?</text>`
 	return portSvgBody(sail, "3:1")
 }
 
-/** Harbor graphic for a 2:1 resource port. */
 export function specialPortSvg(resource: Resource): string {
 	const sail = sailResourceIcon(resource)
 	return portSvgBody(sail, "2:1")
 }
 
-/** Port svg key. */
 export function portSvgKey(type: "generic_3" | "special_2", resource: Resource | null): string {
 	return type === "generic_3" ? "generic_3" : `special_2:${resource ?? "unknown"}`
 }
 
-/** Port svg for type. */
 export function portSvgForType(type: "generic_3" | "special_2", resource: Resource | null): string {
 	return type === "generic_3" ? genericPortSvg() : specialPortSvg(resource!)
 }
 
-/** Port svg view width. */
 export const PORT_SVG_VIEW_WIDTH = VIEW_W
-/** Port svg view height. */
 export const PORT_SVG_VIEW_HEIGHT = VIEW_H
 
-/** Screen width of the harbor boat at placement scale 1 (px). */
 export const PORT_BOAT_SCREEN_WIDTH = 44

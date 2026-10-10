@@ -30,7 +30,6 @@ const TERRAIN_LABEL: Record<Terrain, string> = {
 	desert: "Desert",
 }
 
-/** Compact hex tile with number token for inline log display. */
 export function LogHexTile({ terrain, number, size = 24, className }: LogHexTileProps) {
 	const clipId = useId()
 	const hexSize = size / 2

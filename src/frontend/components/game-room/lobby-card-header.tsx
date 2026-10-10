@@ -6,7 +6,6 @@ type LobbyCardHeaderProps = ComponentProps<typeof CardHeader> & {
 	centered?: boolean
 }
 
-/** Compact bordered card header used by lobby panels (overrides CardHeader border padding). */
 export function LobbyCardHeader({ className, centered = false, ...props }: LobbyCardHeaderProps) {
 	return (
 		<CardHeader

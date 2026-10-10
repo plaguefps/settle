@@ -16,7 +16,6 @@ type RoomPlayingViewProps = {
 	sendAction: (action: GameAction) => void
 }
 
-/** Main game phase: build modes, dev cards, robber, and playing controls. */
 export function RoomPlayingView({ userId, publicState, sendAction }: RoomPlayingViewProps) {
 	const { privateState } = useRoomViewerState()
 	const analytics = useGameAnalytics({

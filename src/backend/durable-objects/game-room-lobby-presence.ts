@@ -14,7 +14,6 @@ import {
 	withPlayersDisconnected,
 } from "@/shared/game/core/player-disconnect"
 
-/** Narrow room surface used by lobby presence / disconnect grace. */
 export type LobbyPresenceRoom = {
 	getState: () => GameState | null
 	setState: (state: GameState) => void
@@ -26,28 +25,18 @@ export type LobbyPresenceRoom = {
 	) => Effect.Effect<void>
 	markRoomIdleIfEmpty: () => void
 	waitUntil: (promise: Promise<unknown>) => void
-	/** Re-seat after a leave/reconnect race; `true` when the user is seated afterward. */
 	ensureLobbySeat: (userId: UserId, displayName: string) => Effect.Effect<boolean>
 }
 
-/**
- * Owns lobby leave-grace generations and the connect/close/match-start presence policy
- * so {@link GameRoom} stays orchestration-only.
- */
 export class LobbyPresence {
 	private readonly generations = new Map<UserId, number>()
 
 	constructor(private readonly room: LobbyPresenceRoom) {}
 
-	/** Invalidates any in-flight delayed lobby leave for `userId`. */
 	cancelQueuedLeave(userId: UserId) {
 		this.generations.set(userId, nextLobbyLeaveGeneration(this.generations.get(userId)))
 	}
 
-	/**
-	 * Cancel pending leave, then re-seat in lobby when the seat was removed during a remount race.
-	 * Returns `false` when the socket should be rejected.
-	 */
 	onSocketOpened(userId: UserId, displayName: string): Effect.Effect<boolean> {
 		return Effect.gen({ self: this }, function* () {
 			this.cancelQueuedLeave(userId)
@@ -64,7 +53,6 @@ export class LobbyPresence {
 		})
 	}
 
-	/** Queue delayed lobby leave, or mark disconnected once the match has started. */
 	onSocketClosed(userId: UserId): Effect.Effect<void> {
 		return Effect.gen({ self: this }, function* () {
 			const state = this.room.getState()
@@ -79,10 +67,6 @@ export class LobbyPresence {
 		})
 	}
 
-	/**
-	 * After lobby → match: cancel grace timers and mark socketless humans disconnected.
-	 * Mutates room state only; the caller commits and broadcasts.
-	 */
 	onLeftLobbyPhase(): Effect.Effect<void> {
 		return Effect.gen({ self: this }, function* () {
 			const state = this.room.getState()

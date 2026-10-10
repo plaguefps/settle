@@ -1,7 +1,6 @@
 import type { RoomSettings } from "@/shared/game/protocol/state/settings"
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
 
-/** One advertised public lobby room in the global registry DO. */
 export const registryRoom = sqliteTable("registry_room", {
 	roomId: text("room_id").primaryKey(),
 	name: text("name").notNull(),

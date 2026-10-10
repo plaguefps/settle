@@ -22,7 +22,6 @@ type PlacementConfirmTooltipProps = {
 	onConfirm: () => void
 }
 
-/** Clickable piece preview shown above a pending build location. */
 export function PlacementConfirmTooltip({
 	piece,
 	target,

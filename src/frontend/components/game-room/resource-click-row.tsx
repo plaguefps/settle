@@ -11,7 +11,6 @@ type ResourceClickRowProps = {
 	addDisabled?: boolean
 }
 
-/** UI for resource click row. */
 export function ResourceClickRow({
 	counts,
 	onResourceClick,

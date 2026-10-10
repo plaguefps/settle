@@ -14,7 +14,6 @@ type UseGameAnalyticsInput = {
 	enabled?: boolean
 }
 
-/** Memoized analytics snapshot for the current viewer. */
 export function useGameAnalytics({
 	publicState,
 	privateState,

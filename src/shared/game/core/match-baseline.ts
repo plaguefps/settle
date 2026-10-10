@@ -1,7 +1,6 @@
 import type { GameState } from "@/shared/game/protocol/state/game"
 import { initialBankStock } from "@/shared/game/trading/trade"
 
-/** Match fields shared by new rooms and cleared match state after lobby/rematch transitions. */
 export type ClearedMatchFields = Pick<
 	GameState,
 	| "winnerId"
@@ -33,7 +32,6 @@ export type ClearedMatchFields = Pick<
 	| "turnActionFrozenRemainingMs"
 >
 
-/** Canonical empty-match snapshot used when creating or resetting a room's active match. */
 export function clearedMatchFields(): ClearedMatchFields {
 	return {
 		winnerId: null,
@@ -66,7 +64,6 @@ export function clearedMatchFields(): ClearedMatchFields {
 	}
 }
 
-/** Clears in-match fields back to the lobby baseline while preserving room metadata. */
 export function withClearedMatchState(state: GameState): GameState {
 	return {
 		...state,

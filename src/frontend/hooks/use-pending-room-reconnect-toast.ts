@@ -5,7 +5,6 @@ import { useUserSocket } from "@/frontend/hooks/use-room-socket"
 
 const RECONNECT_TOAST_ID = "pending-room-reconnect"
 
-/** Shows a persistent reconnect toast while the user has a reserved pending room. */
 export function usePendingRoomReconnectToast() {
 	const navigate = useNavigate()
 	const { pendingRoom } = useUserSocket()

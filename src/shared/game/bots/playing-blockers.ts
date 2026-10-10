@@ -4,12 +4,10 @@ import { listBuildableRoadEdges } from "@/shared/game/building/validators"
 import { hasOutgoingTradeOffer } from "@/shared/game/trading/trade"
 import { canAutoEndTurn } from "@/shared/game/turn-timer"
 
-/** True when the bot may end turn (waits on open offers they created). */
 export function canBotAutoEndTurn(state: GameState, botId: UserId): boolean {
 	return canAutoEndTurn(state) && !hasOutgoingTradeOffer(state, botId)
 }
 
-/** Clears road-building when no legal placements remain (avoids a permanent bot stall). */
 export function clearStuckRoadBuilding(state: GameState): GameState {
 	const pending = state.roadBuildingPending
 	if (!pending) return state
@@ -17,7 +15,6 @@ export function clearStuckRoadBuilding(state: GameState): GameState {
 	return { ...state, roadBuildingPending: null }
 }
 
-/** Prepare state before bot action selection (mutates nothing on the caller's object). */
 export function prepareBotActionState(state: GameState): GameState {
 	return clearStuckRoadBuilding(state)
 }

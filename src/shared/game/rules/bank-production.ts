@@ -9,10 +9,8 @@ import {
 	type ResourceHand,
 } from "@/shared/game/types"
 
-/** Hex producer. */
 export type HexProducer = { playerId: UserId; amount: number }
 
-/** Player priority user ids. */
 export function playerPriorityUserIds(state: GameState): UserId[] {
 	const n = state.playerStates.length
 	if (n === 0) return []
@@ -25,7 +23,6 @@ export function playerPriorityUserIds(state: GameState): UserId[] {
 	return order
 }
 
-/** Sort producers by priority. */
 export function sortProducersByPriority(
 	producers: HexProducer[],
 	priorityIds: UserId[],
@@ -38,7 +35,6 @@ export function sortProducersByPriority(
 	})
 }
 
-/** Distribute up to `stock` cards of one resource across producers (round-robin by priority). */
 export function distributeHexProduction(
 	stock: number,
 	producers: HexProducer[],
@@ -86,20 +82,17 @@ function mergeGrant(
 	target.set(playerId, existing)
 }
 
-/** Per-hex production grant (animation telemetry). */
 export type HexProductionGrant = {
 	userId: UserId
 	resource: Resource
 	amount: number
 }
 
-/** Per-hex production event (animation telemetry). */
 export type HexProductionEvent = {
 	hexId: number
 	grants: HexProductionGrant[]
 }
 
-/** Apply dice production. */
 export function applyDiceProduction(
 	state: GameState,
 	diceTotal: number,
@@ -178,7 +171,6 @@ export function applyDiceProduction(
 	}
 }
 
-/** Resource count in record. */
 export function resourceCountInRecord(resources: Partial<ResourceHand>): number {
 	return RESOURCES.reduce((sum, r) => sum + (resources[r] ?? 0), 0)
 }

@@ -12,7 +12,6 @@ import { useRoomBootstrap } from "@/frontend/hooks/use-room-bootstrap"
 import { useRoomSocket } from "@/frontend/hooks/use-room-socket"
 import { useRoomVolumeHotkeys } from "@/frontend/hooks/use-room-volume-hotkeys"
 
-/** Route. */
 export const Route = createFileRoute("/room/$roomId")({
 	pendingMs: 0,
 	pendingMinMs: 0,

@@ -33,7 +33,6 @@ function pickCardFromStack(
 	return cards[0]!
 }
 
-/** `card.playable` is server state; `canPlay` is current game-rule eligibility. */
 function stackVisualState(
 	stack: DevCardStack,
 	activeCard: DevCardItem,
@@ -51,7 +50,6 @@ function stackTooltipHint(activeCard: DevCardItem, rulePlayable: boolean): strin
 	return null
 }
 
-/** UI for dev card inventory. */
 export function DevCardInventory({
 	devCards,
 	iconSize = 40,

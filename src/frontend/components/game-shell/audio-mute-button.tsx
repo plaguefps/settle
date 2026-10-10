@@ -6,7 +6,6 @@ import { cn } from "@/shared/lib/utils"
 const gameChromeButtonClass =
 	"game-chrome-surface text-game-chrome-foreground hover:bg-game-chrome hover:brightness-110"
 
-/** Master mute toggle for in-game audio chrome. */
 export function AudioMuteButton({ className }: { className?: string }) {
 	const { preferences, setMasterMuted } = useAudio()
 	const masterMuted = preferences.masterMuted

@@ -11,7 +11,6 @@ import { createRng, shuffle } from "@/shared/game/random"
 import { clearTurnTimers } from "@/shared/game/turn-timer"
 import { DEV_CARD_DECK } from "@/shared/game/types"
 
-/** Transitions a playing match into finished phase with rematch-ready bots. */
 export function enterFinishedState(state: GameState, winnerId: UserId): GameState {
 	return {
 		...clearTurnTimers({ ...state, phase: "finished", winnerId }),
@@ -22,7 +21,6 @@ export function enterFinishedState(state: GameState, winnerId: UserId): GameStat
 	}
 }
 
-/** Returns the room to lobby after a finished match. */
 export function returnToLobbyState(state: GameState): GameState {
 	return {
 		...withClearedMatchState(state),
@@ -31,7 +29,6 @@ export function returnToLobbyState(state: GameState): GameState {
 	}
 }
 
-/** Host-only return from finished phase back to the lobby. */
 export function handleReturnToLobby(state: GameState, playerId: UserId) {
 	return Effect.gen(function* () {
 		if (playerId !== state.hostId) {
@@ -48,7 +45,6 @@ export function handleReturnToLobby(state: GameState, playerId: UserId) {
 	})
 }
 
-/** Starts setup for a new match from lobby or finished rematch. */
 export function beginMatch(state: GameState, action: "start_game" | "toggle_ready") {
 	return Effect.gen(function* () {
 		const seed = Date.now()

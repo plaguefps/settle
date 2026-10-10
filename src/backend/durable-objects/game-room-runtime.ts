@@ -72,7 +72,6 @@ import {
 	type UserId,
 } from "@/shared/types/ids"
 
-/** Room is deleted after this long with no active WebSocket connections. */
 export const ROOM_IDLE_CLEANUP_MS = 60 * 60 * 1000
 
 export const IDLE_SINCE_STORAGE_KEY = "idleSince:v1"
@@ -98,16 +97,13 @@ function readSession(socket: Cloudflare.WebSocket): SessionConnectionState | nul
 	}
 }
 
-/** Authoritative game room: RPC bootstrap, WebSockets, alarms, lobby registry sync. */
 export class GameRoomRuntime {
 	private gameState: GameState | null = null
 
 	private lastCommittedPhase: GamePhase | undefined = undefined
 
-	/** Last LobbyRegistry advertisement fingerprint successfully synced from this isolate. */
 	private lastLobbyRegistryKey: string | null = null
 
-	/** Lobby leave-grace + socket presence policy (extracted to keep this DO under 1k lines). */
 	private readonly lobbyPresence = new LobbyPresence({
 		getState: () => this.gameState,
 		setState: state => {
@@ -152,7 +148,6 @@ export class GameRoomRuntime {
 		return this.sockets().some(conn => conn.state?.userId === userId)
 	}
 
-	/** Effect handlers the Alchemy Durable Object publishes. */
 	handlers() {
 		return {
 			create: (params: CreateRoomParams): Effect.Effect<LobbyVoidRpcWire> =>
@@ -218,7 +213,6 @@ export class GameRoomRuntime {
 		}
 	}
 
-	/** Loads storage, syncs alarms/registry, and runs any pending bot turns after restart. */
 	start() {
 		return Effect.gen({ self: this }, function* () {
 			yield* this.load()
@@ -230,12 +224,10 @@ export class GameRoomRuntime {
 			if (!this.gameState) return
 			const botMoved = yield* this.runBotTurns()
 			if (!botMoved) return
-			// Bot turns never change lobby-list fields; skip LobbyRegistry RPC.
 			yield* this.commitAndBroadcast()
 		})
 	}
 
-	/** Creates lobby state for a new room. */
 	private createRoom(params: CreateRoomParams) {
 		if (this.gameState) return Effect.void
 		return Effect.gen({ self: this }, function* () {
@@ -252,7 +244,6 @@ export class GameRoomRuntime {
 		})
 	}
 
-	/** Handles a new WebSocket connection. */
 	private handleConnect(socket: Cloudflare.WebSocket, url: URL) {
 		return Effect.gen({ self: this }, function* () {
 			const reject = (reason: string) => socket.close(1008, reason).pipe(Effect.ignore)
@@ -290,12 +281,10 @@ export class GameRoomRuntime {
 
 			yield* this.markPlayerConnected(userId)
 			const botMoved = yield* this.runBotTurns()
-			// Bot steps already commitAndBroadcast; only refresh clients when nothing else ran.
 			if (!botMoved) yield* this.syncClients()
 		})
 	}
 
-	/** Applies a client action and broadcasts updated state. */
 	private applyPlayAction(action: GameAction, userId: UserId) {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState) return
@@ -326,8 +315,6 @@ export class GameRoomRuntime {
 				yield* this.lobbyPresence.onLeftLobbyPhase()
 			}
 
-			// Only hit LobbyRegistry when lobby-list fields changed (join/leave/kick/start/
-			// visibility/player count/settings) — not on every in-game play action.
 			yield* this.commitAndBroadcast({
 				registry: previousRegistryKey !== this.lobbyRegistryKey(this.gameState),
 			})
@@ -342,7 +329,6 @@ export class GameRoomRuntime {
 		})
 	}
 
-	/** Records lobby leave or in-game disconnect when the last socket for a user closes. */
 	private handleClose(socket: Cloudflare.WebSocket): Effect.Effect<void> {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState) return
@@ -357,7 +343,6 @@ export class GameRoomRuntime {
 		})
 	}
 
-	/** Runs idle cleanup, trade expiry, turn timers, and bot turns on alarm. */
 	private handleAlarm(): Effect.Effect<void> {
 		return Effect.gen({ self: this }, function* () {
 			const now = Date.now()
@@ -400,7 +385,6 @@ export class GameRoomRuntime {
 
 			const botChanged = yield* this.runBotTurns()
 			if (changed || botChanged) {
-				// Turn timers / trade expiry / bots do not affect the public lobby listing.
 				yield* this.commitAndBroadcast()
 			}
 
@@ -408,7 +392,6 @@ export class GameRoomRuntime {
 		})
 	}
 
-	/** Applies one bot decision: mutate state, persist, and broadcast when connected. */
 	private commitBotStep(decision: BotDecision): Effect.Effect<boolean> {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState) return false
@@ -437,7 +420,6 @@ export class GameRoomRuntime {
 		})
 	}
 
-	/** Applies bot actions until no bot needs to act. */
 	private runBotTurns(maxSteps = 64): Effect.Effect<boolean> {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState) return false
@@ -499,7 +481,6 @@ export class GameRoomRuntime {
 		})
 	}
 
-	/** Returns whether `userId` still has another open socket (optionally ignoring `except`). */
 	private isUserConnected(userId: UserId, except?: Cloudflare.WebSocket): Effect.Effect<boolean> {
 		return Effect.sync(() => {
 			for (const conn of this.sockets()) {
@@ -510,7 +491,6 @@ export class GameRoomRuntime {
 		})
 	}
 
-	/** Clears disconnected status and notifies the user's session DO on reconnect. */
 	private markPlayerConnected(userId: UserId): Effect.Effect<void> {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState) return
@@ -533,7 +513,6 @@ export class GameRoomRuntime {
 		})
 	}
 
-	/** Persists authoritative state and publishes to Agent SQL and connected clients. */
 	private commitAndBroadcast(options?: { registry?: boolean }) {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState) return
@@ -551,7 +530,6 @@ export class GameRoomRuntime {
 		})
 	}
 
-	/** Pushes shared public state via Agents sync and refreshes per-player private overlays. */
 	private syncClients() {
 		return Effect.gen({ self: this }, function* () {
 			yield* this.syncPublicState()
@@ -559,7 +537,6 @@ export class GameRoomRuntime {
 		})
 	}
 
-	/** Broadcasts the shared public snapshot to all connected clients. */
 	private syncPublicState() {
 		if (!this.gameState) return Effect.void
 		const gameState = this.gameState
@@ -569,7 +546,6 @@ export class GameRoomRuntime {
 		)
 	}
 
-	/** Refreshes per-player private overlays on all open sockets. */
 	private syncPrivateStates() {
 		if (!this.gameState) return Effect.void
 		return syncPrivateStatesForSockets(
@@ -580,7 +556,6 @@ export class GameRoomRuntime {
 		)
 	}
 
-	/** Closes every socket owned by `userId`. */
 	private closeSocketsForUser(userId: UserId): Effect.Effect<void> {
 		return Effect.gen({ self: this }, function* () {
 			for (const conn of this.sockets()) {
@@ -591,7 +566,6 @@ export class GameRoomRuntime {
 		})
 	}
 
-	/** Removes expired trade offers and reschedules alarms when any were dropped. */
 	private processTradeExpiries() {
 		if (!this.gameState) return
 		let state = this.gameState
@@ -606,7 +580,6 @@ export class GameRoomRuntime {
 		this.syncRoomAlarms()
 	}
 
-	/** Adds a player in lobby phase, or refreshes identity if they are already seated. */
 	private joinRoom(userId: UserId, displayName: string, image: string | null = null) {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState) {
@@ -676,18 +649,15 @@ export class GameRoomRuntime {
 		})
 	}
 
-	/** True when at least one WebSocket is connected. */
 	private hasActiveConnections(): boolean {
 		return this.state.raw.getWebSockets().length > 0
 	}
 
-	/** Cancels the idle-since marker when a client connects. */
 	private clearRoomIdle() {
 		this.kv.delete(IDLE_SINCE_STORAGE_KEY)
 		this.syncRoomAlarms()
 	}
 
-	/** Records when the room became connectionless and schedules idle cleanup. */
 	private markRoomIdleIfEmpty() {
 		if (this.hasActiveConnections() || !this.gameState) return
 		const existing = this.kv.get<number>(IDLE_SINCE_STORAGE_KEY)
@@ -697,10 +667,6 @@ export class GameRoomRuntime {
 		this.syncRoomAlarms()
 	}
 
-	/**
-	 * Deletes the room when it has been empty for {@link ROOM_IDLE_CLEANUP_MS}.
-	 * @returns `true` if cleanup ran and alarm handling should stop.
-	 */
 	private shouldCleanupRoom(now: number) {
 		return Effect.gen({ self: this }, function* () {
 			if (this.hasActiveConnections()) return false
@@ -714,7 +680,6 @@ export class GameRoomRuntime {
 		})
 	}
 
-	/** Unregisters from the lobby and clears all durable storage via `deleteAll()`. */
 	private cleanupRoom() {
 		return Effect.gen({ self: this }, function* () {
 			if (this.gameState?.roomId && this.env.LOBBY_REGISTRY) {
@@ -732,7 +697,6 @@ export class GameRoomRuntime {
 		})
 	}
 
-	/** Resolves the lobby registry stub. Alchemy schemaless RPC, not the Agents SDK. */
 	private lobbyRegistry() {
 		if (!this.env.LOBBY_REGISTRY) {
 			throw new Error("LOBBY_REGISTRY binding is not configured")
@@ -740,7 +704,6 @@ export class GameRoomRuntime {
 		return lobbyRegistryRpc(this.env.LOBBY_REGISTRY)
 	}
 
-	/** Schedules the next alarm for turn timer, trade expiry, or idle deletion. */
 	private syncRoomAlarms() {
 		const deadlines: number[] = []
 		const state = this.gameState
@@ -763,13 +726,11 @@ export class GameRoomRuntime {
 		void this.state.raw.storage.setAlarm(Math.min(...deadlines))
 	}
 
-	/** Writes the in-memory game state to durable storage. */
 	private persist() {
 		if (!this.gameState) return
 		this.kv.put("gameState", this.gameState)
 	}
 
-	/** Hydrates game state from storage via {@link decodeStoredGameState}. */
 	private load() {
 		return Effect.gen({ self: this }, function* () {
 			const raw = this.kv.get<unknown>("gameState")
@@ -781,7 +742,6 @@ export class GameRoomRuntime {
 		})
 	}
 
-	/** Posts a session notification to the player's `UserSession` agent. */
 	private notifyUserSession(userId: UserId, body: NotifyBody) {
 		if (isBotUserId(userId)) return Effect.void
 		if (!this.env.USER_SESSION) return Effect.void
@@ -789,7 +749,6 @@ export class GameRoomRuntime {
 		return Effect.promise(() => userSessionRpc(this.env.USER_SESSION, userId).notify(body))
 	}
 
-	/** Clears pending reconnect for the given seated players. */
 	private clearPendingReconnectForUserIds(userIds: readonly UserId[]) {
 		if (!this.gameState) return Effect.void
 		const { roomId } = this.gameState
@@ -798,7 +757,6 @@ export class GameRoomRuntime {
 		)
 	}
 
-	/** Fingerprint of LobbyRegistry listing fields for the given state. */
 	private lobbyRegistryKey(state: GameState): string {
 		return lobbyRegistryAdvertisementKey({
 			roomId: state.roomId,
@@ -812,7 +770,6 @@ export class GameRoomRuntime {
 		})
 	}
 
-	/** Registers or unregisters this room in the global lobby listing. */
 	private syncRegistry() {
 		return Effect.gen({ self: this }, function* () {
 			if (!this.gameState || !this.env.LOBBY_REGISTRY) return

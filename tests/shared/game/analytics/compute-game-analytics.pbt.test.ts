@@ -64,17 +64,14 @@ describe("computeGameAnalytics", () => {
 	it("should match building counts on the public board", () => {
 		fc.assert(
 			fc.property(fc.constant(null), () => {
-				// Arrange
 				const publicState = publicPlayingState()
 
-				// Act
 				const analytics = computeGameAnalytics({
 					publicState,
 					actionLog: [],
 					viewerUserId: uid("p1"),
 				})
 
-				// Assert
 				const p1 = analytics.overview.find(r => r.userId === uid("p1"))!
 				const p2 = analytics.overview.find(r => r.userId === uid("p2"))!
 				expect(p1.roadsBuilt).toBe(2)
@@ -90,7 +87,6 @@ describe("computeGameAnalytics", () => {
 	it("should sum produced resource buckets from got_resources log entries", () => {
 		fc.assert(
 			fc.property(fc.array(gotResourcesArb, { minLength: 0, maxLength: 20 }), entries => {
-				// Arrange
 				const publicState = publicPlayingState()
 				const expected: Record<Resource, number> = {
 					lumber: 0,
@@ -106,14 +102,12 @@ describe("computeGameAnalytics", () => {
 					}
 				}
 
-				// Act
 				const analytics = computeGameAnalytics({
 					publicState,
 					actionLog: entries,
 					viewerUserId: uid("p1"),
 				})
 
-				// Assert
 				for (const bucket of analytics.resourcesProduced) {
 					expect(bucket.count).toBe(expected[bucket.resource])
 				}
@@ -128,17 +122,14 @@ describe("computeGameAnalytics", () => {
 	it("should keep overview rows aligned with public player seats", () => {
 		fc.assert(
 			fc.property(resourceArb, _r => {
-				// Arrange
 				const publicState = publicPlayingState()
 
-				// Act
 				const analytics = computeGameAnalytics({
 					publicState,
 					actionLog: [],
 					viewerUserId: uid("p2"),
 				})
 
-				// Assert
 				expect(analytics.overview.map(r => r.userId)).toEqual(
 					publicState.playerStates.map(p => p.userId),
 				)

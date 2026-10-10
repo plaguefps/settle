@@ -13,7 +13,6 @@ function resetTradeState() {
 	}
 }
 
-/** Trade panel state for the playing-phase dock. */
 export function useTradeDockState() {
 	const [tradeOpen, setTradeOpen] = useState(false)
 	const [tradeGive, setTradeGive] = useState<ResourceHand>(() => emptyTradeHand())

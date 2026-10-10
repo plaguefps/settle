@@ -8,7 +8,6 @@ import { beginMatch } from "@/shared/game/core/match-lifecycle"
 import { parseRoomSettings } from "@/shared/game/core/room-settings"
 import { asUserId, type UserId } from "@/shared/types/ids"
 
-/** Applies the `toggle ready` action to game state. */
 export function handleToggleReady(state: GameState, playerId: UserId) {
 	return Effect.gen(function* () {
 		if (state.phase !== "lobby" && state.phase !== "finished") {
@@ -22,7 +21,6 @@ export function handleToggleReady(state: GameState, playerId: UserId) {
 			...state,
 			players: state.players.map(p => (p.userId === playerId ? { ...p, ready: !p.ready } : p)),
 		}
-		// Finished-phase rematch auto-starts when all seats are ready; lobby start still requires host `start_game`.
 		if (state.phase === "finished" && seatsCanBeginMatch(next.players)) {
 			return yield* beginMatch(next, "toggle_ready")
 		}
@@ -30,7 +28,6 @@ export function handleToggleReady(state: GameState, playerId: UserId) {
 	})
 }
 
-/** Applies the `set visibility` action to game state. */
 export function handleSetVisibility(state: GameState, playerId: UserId, isPublic: boolean) {
 	return Effect.gen(function* () {
 		if (playerId !== state.hostId) {
@@ -40,7 +37,6 @@ export function handleSetVisibility(state: GameState, playerId: UserId, isPublic
 	})
 }
 
-/** Applies the `update settings` action to game state. */
 export function handleUpdateSettings(
 	state: GameState,
 	playerId: UserId,
@@ -55,15 +51,10 @@ export function handleUpdateSettings(
 	})
 }
 
-/** True when the user was kicked in lobby and must not rejoin via join RPC. */
 export function isLobbyBanned(state: GameState, userId: UserId): boolean {
 	return state.bannedUserIds.includes(userId)
 }
 
-/**
- * Removes a player who left the lobby before the game started.
- * Returns `null` when the user is not seated or the room is no longer in lobby phase.
- */
 export function handleLobbyLeave(state: GameState, userId: UserId): GameState | null {
 	if (state.phase !== "lobby") return null
 	if (!state.players.some(p => p.userId === userId)) return null
@@ -89,7 +80,6 @@ function withLobbyBan(state: GameState, userId: UserId): UserId[] {
 		: [...state.bannedUserIds, asUserId(userId)]
 }
 
-/** Applies the `kick` action to game state. */
 export function handleKick(state: GameState, playerId: UserId, targetId: UserId) {
 	return Effect.gen(function* () {
 		if (playerId !== state.hostId) {
@@ -111,7 +101,6 @@ export function handleKick(state: GameState, playerId: UserId, targetId: UserId)
 	})
 }
 
-/** Applies the `add bot` action to game state. */
 export function handleAddBot(state: GameState, playerId: UserId) {
 	return Effect.gen(function* () {
 		if (playerId !== state.hostId) {
@@ -138,7 +127,6 @@ export function handleAddBot(state: GameState, playerId: UserId) {
 	})
 }
 
-/** Applies the `remove bot` action to game state. */
 export function handleRemoveBot(state: GameState, playerId: UserId, targetId: UserId) {
 	return Effect.gen(function* () {
 		if (playerId !== state.hostId) {
@@ -167,7 +155,6 @@ export function handleRemoveBot(state: GameState, playerId: UserId, targetId: Us
 	})
 }
 
-/** Applies the `start game` action to game state. */
 export function handleStartGame(state: GameState, playerId: UserId) {
 	return Effect.gen(function* () {
 		if (playerId !== state.hostId) {

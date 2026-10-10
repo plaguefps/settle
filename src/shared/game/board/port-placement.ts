@@ -1,28 +1,19 @@
 import { scalePx } from "@/shared/game/board/pixel-scale"
 import { PORT_SCALE_MAX, PORT_SCALE_MIN } from "@/shared/game/board/port-scale"
 
-/** Coast midpoint → boat center at {@link BASE_HEX_SIZE} (see pixel-scale). */
 const PORT_BOAT_OFFSET_AT_BASE = 22
 
-/** Port placement. */
 export type PortPlacement = {
-	/** Shore vertex on the left when viewed from the water. */
 	leftX: number
 	leftY: number
-	/** Shore vertex on the right when viewed from the water (SVG +x dock). */
 	rightX: number
 	rightY: number
 	boatX: number
 	boatY: number
 	scale: number
-	/** Radians from coast midpoint toward open water (outward normal). */
 	waterAngleRad: number
 }
 
-/**
- * Harbor orientation: +x runs left→right along the shore, +y points inland.
- * Docks run from each vertex into the water toward the boat.
- */
 export function computePortPlacement(
 	intersectionIds: readonly [number, number],
 	positions: readonly { x: number; y: number }[],

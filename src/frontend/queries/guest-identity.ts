@@ -2,7 +2,6 @@ import { ensureGuestIdentityFn } from "@/shared/server-functions/ensure-guest-id
 
 export const guestIdentityQueryKey = ["guest-identity"] as const
 
-/** Shared guest mint/resolve so concurrent subscribers share one in-flight request. */
 export const guestIdentityQueryOptions = () => ({
 	queryKey: guestIdentityQueryKey,
 	queryFn: () => ensureGuestIdentityFn(),

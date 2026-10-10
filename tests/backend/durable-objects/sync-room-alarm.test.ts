@@ -1,13 +1,11 @@
 import { describe, expect, it, mock } from "bun:test"
 import { minTradeOfferExpiry } from "@/shared/game/trading/trade"
 
-/** Keep in sync with {@link GameRoomDO} (`game-room.ts`). */
 const ROOM_IDLE_CLEANUP_MS = 60 * 60 * 1000
 const IDLE_SINCE_STORAGE_KEY = "idleSince:v1"
 import { createInitialGameStateForTest } from "@/shared/game/core/state-types"
 import { getTurnTimerDeadline } from "@/shared/game/turn-timer"
 
-/** Mirrors {@link GameRoomDO} alarm scheduling (see `syncRoomAlarms` in game-room.ts). */
 function scheduleRoomAlarms(
 	storage: {
 		setAlarm: ReturnType<typeof mock>

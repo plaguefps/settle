@@ -40,10 +40,8 @@ describe("isPlayableIntersection", () => {
 	it("should only accept ids in range", () => {
 		fc.assert(
 			fc.property(fc.integer(), id => {
-				// Arrange / Act
 				const playable = isPlayableIntersection(id)
 
-				// Assert
 				if (id < 0 || id >= INTERSECTION_COUNT) expect(playable).toBe(false)
 			}),
 		)
@@ -54,17 +52,14 @@ describe("canBuildSettlement", () => {
 	it("should enforce the distance rule on an empty board in setup", () => {
 		fc.assert(
 			fc.property(playableIntersectionArb, playableIntersectionArb, (first, second) => {
-				// Arrange
 				const state: PlacementState = {
 					roads: [],
 					buildings: [{ intersectionId: first, playerId: uid("p1"), kind: "settlement" }],
 				}
 				const neighbors = new Set(INTERSECTION_NEIGHBORS[first] ?? [])
 
-				// Act
 				const allowed = canBuildSettlement(state, second, uid("p2"), true)
 
-				// Assert
 				if (second === first || neighbors.has(second)) expect(allowed).toBe(false)
 				else expect(allowed).toBe(true)
 			}),
@@ -77,7 +72,6 @@ describe("canBuildSettlement", () => {
 				fc.uniqueArray(playableIntersectionArb, { minLength: 0, maxLength: 6 }),
 				fc.boolean(),
 				(picked, setup) => {
-					// Arrange — place settlements with distance rule greedily
 					const buildings: PlacementState["buildings"] = []
 					for (const intersectionId of picked) {
 						const candidate = {
@@ -95,10 +89,8 @@ describe("canBuildSettlement", () => {
 					const state: PlacementState = { roads: [], buildings }
 					const playerId = uid("p1")
 
-					// Act
 					const listed = listBuildableSettlementIntersections(state, playerId, setup)
 
-					// Assert
 					for (let id = 0; id < INTERSECTION_COUNT; id++) {
 						const can = canBuildSettlement(state, id, playerId, setup)
 						expect(listed.includes(id)).toBe(can)
@@ -119,7 +111,6 @@ describe("canBuildRoad", () => {
 					maxLength: 10,
 				}),
 				(settlements, edgeIds) => {
-					// Arrange
 					const playerId = uid("p1")
 					const buildings = settlements.map(intersectionId => ({
 						intersectionId,
@@ -129,10 +120,8 @@ describe("canBuildRoad", () => {
 					const roads = edgeIds.map(edgeId => ({ edgeId, playerId }))
 					const state: PlacementState = { roads, buildings }
 
-					// Act
 					const listed = listBuildableRoadEdges(state, playerId)
 
-					// Assert
 					for (let edgeId = 0; edgeId < EDGE_COUNT; edgeId++) {
 						expect(listed.includes(edgeId)).toBe(canBuildRoad(state, edgeId, playerId, false))
 					}
@@ -144,13 +133,11 @@ describe("canBuildRoad", () => {
 	it("should reject an already occupied edge", () => {
 		fc.assert(
 			fc.property(fc.integer({ min: 0, max: EDGE_COUNT - 1 }), edgeId => {
-				// Arrange
 				const state: PlacementState = {
 					roads: [{ edgeId, playerId: uid("p1") }],
 					buildings: [],
 				}
 
-				// Act / Assert
 				expect(canBuildRoad(state, edgeId, uid("p2"), false)).toBe(false)
 			}),
 		)
@@ -164,7 +151,6 @@ describe("listUpgradeableCityIntersections", () => {
 				fc.uniqueArray(playableIntersectionArb, { minLength: 0, maxLength: 5 }),
 				fc.uniqueArray(playableIntersectionArb, { minLength: 0, maxLength: 3 }),
 				(mine, theirs) => {
-					// Arrange
 					const buildings = [
 						...mine.map(intersectionId => ({
 							intersectionId,
@@ -181,10 +167,8 @@ describe("listUpgradeableCityIntersections", () => {
 					]
 					const state: PlacementState = { roads: [], buildings }
 
-					// Act
 					const listed = listUpgradeableCityIntersections(state, uid("p1"))
 
-					// Assert
 					expect([...listed].sort((a, b) => a - b)).toEqual([...mine].sort((a, b) => a - b))
 				},
 			),
@@ -202,7 +186,6 @@ describe("getPlayersOnHex", () => {
 					maxLength: 6,
 				}),
 				(hexId, kinds) => {
-					// Arrange
 					const ints = intersectionsForHex(hexId)
 					const buildings = kinds.slice(0, ints.length).map((kind, i) => ({
 						intersectionId: ints[i]!,
@@ -211,11 +194,9 @@ describe("getPlayersOnHex", () => {
 					}))
 					const expected = buildings.reduce((sum, b) => sum + (b.kind === "settlement" ? 1 : 2), 0)
 
-					// Act
 					const grants = getPlayersOnHex({ buildings }, hexId)
 					const total = grants.reduce((sum, g) => sum + g.amount, 0)
 
-					// Assert
 					expect(total).toBe(expected)
 				},
 			),
@@ -227,10 +208,8 @@ describe("productionForHex", () => {
 	it("should return null only for desert", () => {
 		fc.assert(
 			fc.property(fc.constantFrom(...TERRAINS), terrain => {
-				// Arrange / Act
 				const resource = productionForHex(terrain)
 
-				// Assert
 				if (terrain === "desert") expect(resource).toBeNull()
 				else expect(resource).not.toBeNull()
 			}),
@@ -240,13 +219,10 @@ describe("productionForHex", () => {
 
 describe("list helpers on empty board", () => {
 	it("should list every playable intersection for setup settlements", () => {
-		// Arrange
 		const state = emptyState()
 
-		// Act
 		const listed = listBuildableSettlementIntersections(state, uid("p1"), true)
 
-		// Assert
 		for (const id of listed) {
 			expect(isPlayableIntersection(id)).toBe(true)
 			expect(canBuildSettlement(state, id, uid("p1"), true)).toBe(true)

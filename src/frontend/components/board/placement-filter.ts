@@ -1,10 +1,8 @@
-/** Placement key filter. */
 export type PlacementKeyFilter = {
 	skipPlacementKeys?: ReadonlySet<string>
 	onlyPlacementKeys?: ReadonlySet<string>
 }
 
-/** Matches placement filter. */
 export function matchesPlacementFilter(
 	key: string,
 	filter: PlacementKeyFilter | undefined,

@@ -1,6 +1,5 @@
 export type AuthSessionGateMode = "require-session" | "require-guest"
 
-/** Whether an auth route should redirect away from the current page. */
 export function shouldRedirectAuthSessionGate(
 	isPending: boolean,
 	hasSession: boolean,

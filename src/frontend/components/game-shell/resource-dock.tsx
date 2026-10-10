@@ -33,7 +33,6 @@ function ResourceSlot({
 	)
 }
 
-/** Bottom-dock resource hand with animation anchor slots. */
 export function ResourceDock({ hand, viewerUserId }: ResourceDockProps) {
 	return (
 		<div className="flex min-h-14 flex-wrap items-center justify-center gap-3 px-1 py-1">

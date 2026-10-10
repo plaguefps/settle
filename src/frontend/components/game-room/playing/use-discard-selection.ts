@@ -4,7 +4,6 @@ import { useWhenBecomesTrue } from "@/frontend/hooks/use-on-change"
 import { resourceCount } from "@/shared/game/core/state-types"
 import { emptyHand } from "@/shared/game/types"
 
-/** Discard pile selection for the robber/discard phase. */
 export function useDiscardSelection(
 	pendingDiscard: boolean,
 	hand: ResourceHand,

@@ -14,7 +14,6 @@ const PORT_ON_NODE_BONUS = 22
 const GENERIC_PORT_BONUS = 14
 const RESOURCE_DIVERSITY_WEIGHT = 6
 
-/** How much the bot values gaining or spending a resource given build goals. */
 export function resourceNeedWeight(resource: Resource, hand: ResourceHand): number {
 	let need = 0
 	for (const cost of [BUILD_COSTS.road, BUILD_COSTS.settlement, BUILD_COSTS.city] as const) {
@@ -27,7 +26,6 @@ export function resourceNeedWeight(resource: Resource, hand: ResourceHand): numb
 	return 1.4
 }
 
-/** Resources at intersection. */
 export function resourcesAtIntersection(state: GameState, intersectionId: number): Resource[] {
 	const board = state.board
 	if (!board) return []
@@ -41,7 +39,6 @@ export function resourcesAtIntersection(state: GameState, intersectionId: number
 	return resources
 }
 
-/** Port bonus at intersection. */
 export function portBonusAtIntersection(state: GameState, intersectionId: number): number {
 	const board = state.board
 	if (!board) return 0
@@ -56,12 +53,10 @@ export function portBonusAtIntersection(state: GameState, intersectionId: number
 	return bonus
 }
 
-/** Resource diversity bonus. */
 export function resourceDiversityBonus(resources: Resource[]): number {
 	return new Set(resources).size * RESOURCE_DIVERSITY_WEIGHT
 }
 
-/** Bot produces resource. */
 export function botProducesResource(state: GameState, botId: UserId, resource: Resource): boolean {
 	for (const b of state.buildings) {
 		if (b.playerId !== botId) continue
@@ -72,7 +67,6 @@ export function botProducesResource(state: GameState, botId: UserId, resource: R
 	return false
 }
 
-/** True when receiving one more of `resource` would enable a build the bot cannot afford now. */
 export function acquiringResourceUnlocksBuild(hand: ResourceHand, resource: Resource): boolean {
 	const augmented = { ...hand, [resource]: (hand[resource] ?? 0) + 1 }
 	for (const cost of [BUILD_COSTS.road, BUILD_COSTS.settlement, BUILD_COSTS.city] as const) {
@@ -83,10 +77,6 @@ export function acquiringResourceUnlocksBuild(hand: ResourceHand, resource: Reso
 	return false
 }
 
-/**
- * Whether the bot should try to acquire `resource` via player trade.
- * Seeks when lacking board production, or when production exists but one card unlocks a build.
- */
 export function botShouldSeekResource(
 	state: GameState,
 	botId: UserId,
@@ -103,7 +93,6 @@ export function botShouldSeekResource(
 	return acquiringResourceUnlocksBuild(hand, resource)
 }
 
-/** Score trade exchange. */
 export function scoreTradeExchange(
 	give: Partial<ResourceHand>,
 	receive: Partial<ResourceHand>,

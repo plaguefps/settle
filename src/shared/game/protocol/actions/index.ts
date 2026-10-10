@@ -11,7 +11,6 @@ import { TurnActionSchemas } from "@/shared/game/protocol/actions/turn"
 import { RoomSettingsSchema } from "@/shared/game/protocol/state/settings"
 import { GamePhaseSchema } from "@/shared/game/types"
 
-/** All client-to-server game actions (discriminated on `type`). */
 export const GameActionSchema = S.Union([
 	...LobbyActionSchemas,
 	...SetupActionSchemas,
@@ -22,16 +21,12 @@ export const GameActionSchema = S.Union([
 	...TradingActionSchemas,
 ])
 
-/** Parsed {@link GameActionSchema}. */
 export type GameAction = typeof GameActionSchema.Type
 
-/** Validates a client action name and payload against {@link GameActionSchema}. */
 export const decodeGameAction = S.decodeUnknownExit(GameActionSchema)
 
-/** Validates room settings. */
 export const decodeRoomSettings = S.decodeUnknownExit(RoomSettingsSchema)
 
-/** Validates a client action name and payload for the current game phase. */
 export function parseGameAction(
 	name: string,
 	payload: unknown,

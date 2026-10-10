@@ -43,7 +43,6 @@ function intentsForEntry(entry: GameLogEntry): SoundIntent[] {
 	}
 }
 
-/** Map new action-log entries to sound intents (global SFX for all clients). */
 export function collectSoundIntentsFromLogEntries(entries: readonly GameLogEntry[]): SoundIntent[] {
 	const intents: SoundIntent[] = []
 	for (const entry of entries) {

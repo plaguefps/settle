@@ -9,7 +9,6 @@ type RoomMenuButtonProps = {
 	variant?: "ghost" | "outline" | "default"
 }
 
-/** Opens the room menu modal. */
 export function RoomMenuButton({
 	className,
 	size = "icon-sm",

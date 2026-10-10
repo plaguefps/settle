@@ -34,17 +34,14 @@ describe("tradeOfferAcceptedIds", () => {
 			fc.property(
 				fc.uniqueArray(fc.integer({ min: 1, max: 20 }), { minLength: 1, maxLength: 5 }),
 				ids => {
-					// Arrange
 					const acceptedPlayerIds = ids.map(n => uid(`a${n}`))
 					const acceptorGiveByPlayerId = Object.fromEntries(
 						acceptedPlayerIds.map(id => [id, { lumber: 1 }]),
 					)
 					const trade = baseOffer({ acceptedPlayerIds, acceptorGiveByPlayerId })
 
-					// Act
 					const ordered = tradeOfferAcceptedIds(trade)
 
-					// Assert
 					expect(ordered).toEqual(acceptedPlayerIds)
 					expect(tradeOfferFirstAcceptor(trade)).toBe(acceptedPlayerIds[0]!)
 				},
@@ -57,7 +54,6 @@ describe("tradeOfferAcceptedIds", () => {
 			fc.property(
 				fc.uniqueArray(fc.integer({ min: 1, max: 20 }), { minLength: 1, maxLength: 4 }),
 				ids => {
-					// Arrange
 					const acceptorGiveByPlayerId = Object.fromEntries(
 						ids.map(n => [uid(`a${n}`), { brick: 1 }]),
 					)
@@ -66,10 +62,8 @@ describe("tradeOfferAcceptedIds", () => {
 						acceptorGiveByPlayerId,
 					})
 
-					// Act
 					const ordered = tradeOfferAcceptedIds(trade)
 
-					// Assert
 					const expectedIds = ids.map(n => uid(`a${n}`))
 					expect(ordered).toEqual(expectedIds)
 					expect(tradeOfferFirstAcceptor(trade)).toBe(ordered[0] ?? null)
@@ -83,13 +77,11 @@ describe("hasAcceptedTrade", () => {
 	it("should be true iff the player is in acceptorGiveByPlayerId", () => {
 		fc.assert(
 			fc.property(partialHandArb, fc.boolean(), (give, include) => {
-				// Arrange
 				const playerId = uid("acceptor")
 				const trade = baseOffer({
 					acceptorGiveByPlayerId: include ? { [playerId]: give } : {},
 				})
 
-				// Act / Assert
 				expect(hasAcceptedTrade(trade, playerId)).toBe(include)
 			}),
 		)
@@ -98,10 +90,8 @@ describe("hasAcceptedTrade", () => {
 
 describe("tradeOfferFirstAcceptor", () => {
 	it("should return null when nobody has accepted", () => {
-		// Arrange
 		const trade = baseOffer()
 
-		// Act / Assert
 		expect(tradeOfferFirstAcceptor(trade)).toBeNull()
 	})
 })

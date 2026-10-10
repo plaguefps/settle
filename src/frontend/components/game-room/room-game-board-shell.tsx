@@ -21,7 +21,6 @@ type RoomGameBoardShellProps = {
 	topLeftChrome?: ReactNode
 }
 
-/** Shared in-game layout: immersive shell, Pixi board, bottom dock. */
 export function RoomGameBoardShell({
 	publicState,
 	board,

@@ -43,7 +43,6 @@ async function loadUrlTexture(url: string): Promise<Texture> {
 	return texture
 }
 
-/** React hook for Pixi board textures. */
 export function useBoardAssets(gameState: GamePublicState | null) {
 	const terrainTexturesRef = useRef<Map<Terrain, Texture>>(new Map())
 	const resourceTexturesRef = useRef<Map<Resource, Texture>>(new Map())

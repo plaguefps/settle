@@ -12,7 +12,6 @@ type UseRoomVolumeHotkeysOptions = {
 	enabled?: boolean
 }
 
-/** Arrow up/down adjusts master volume and shows a transient slider toast. */
 export function useRoomVolumeHotkeys({ enabled = true }: UseRoomVolumeHotkeysOptions = {}): void {
 	const { setMasterMuted, setMasterVolume } = useAudioPreferences()
 

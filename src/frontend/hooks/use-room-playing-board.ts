@@ -30,7 +30,6 @@ type UseRoomPlayingBoardParams = {
 	sendAction: (action: GameAction) => void
 }
 
-/** Playing-phase board modes, robber/dev-card flows, and click handlers. */
 export function useRoomPlayingBoard({
 	publicState,
 	privateState,

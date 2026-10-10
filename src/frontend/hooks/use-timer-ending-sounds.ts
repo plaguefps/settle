@@ -11,7 +11,6 @@ import { useRoomViewerState } from "@/frontend/components/game-room/room-viewer-
 
 const POLL_MS = 250
 
-/** Plays timer_ending once when any active deadline enters its last 5 seconds. */
 export function useTimerEndingSounds(): void {
 	const { publicState } = useRoomViewerState()
 	const { playTimerEnding, stopTimerEnding } = useAudio()

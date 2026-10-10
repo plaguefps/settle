@@ -26,7 +26,6 @@ function clearLegacyGuestCookies(secure: boolean) {
 	deleteCookie(LEGACY_GUEST_NAME_COOKIE, options)
 }
 
-/** Ensures a signed guest cookie exists and returns the guest identity (for anonymous play). */
 export const ensureGuestIdentityFn = createServerFn({ method: "POST" })
 	.middleware([cloudflareMiddleware])
 	.handler(async ({ context }) => {

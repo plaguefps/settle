@@ -2,7 +2,6 @@ import { Exit } from "effect"
 import * as S from "effect/Schema"
 import { RequestIdSchema, type RequestId } from "@/shared/types/ids"
 
-/** Wire format for every WebSocket frame (versioned envelope). */
 export const MessagePayloadSchema = S.Struct({
 	v: S.Literal(1),
 	type: S.Literals(["action", "event", "error"]),
@@ -11,10 +10,8 @@ export const MessagePayloadSchema = S.Struct({
 	requestId: RequestIdSchema.pipe(S.optionalKey),
 })
 
-/** Parsed {@link MessagePayloadSchema}. */
 export type MessageEnvelope = typeof MessagePayloadSchema.Type
 
-/** Builds a version-1 {@link MessageEnvelope} for outbound WebSocket frames. */
 export function createEnvelope(
 	type: MessageEnvelope["type"],
 	name: string,
@@ -30,13 +27,10 @@ export function createEnvelope(
 	}
 }
 
-/** Validates a raw JSON string into a valid JSON object. */
 export const decodeJSON = S.decodeUnknownExit(S.fromJsonString(S.Unknown))
 
-/** Parses and validates a raw WebSocket text frame */
 export const decodeMessage = S.decodeUnknownExit(MessagePayloadSchema)
 
-/** Parses a raw WebSocket text frame into a validated envelope. */
 export function parseMessage(text: string): MessageEnvelope | null {
 	const jsonExit = decodeJSON(text)
 	if (Exit.isFailure(jsonExit)) return null

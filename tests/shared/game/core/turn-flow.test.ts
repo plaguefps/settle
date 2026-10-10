@@ -53,16 +53,13 @@ describe("updateBonuses", () => {
 					maxLength: 12,
 				}),
 				edgeIds => {
-					// Arrange
 					const state = playingState({
 						roads: edgeIds.map(edgeId => ({ edgeId, playerId: uid("p1") })),
 					})
 
-					// Act
 					const next = updateBonuses(state)
 					const length = computeRoadLength(next, uid("p1"))
 
-					// Assert
 					if (length >= LONGEST_ROAD_MIN) {
 						expect(next.longestRoadPlayerId).toBe(uid("p1"))
 					}
@@ -74,16 +71,13 @@ describe("updateBonuses", () => {
 	it("should award largest army only at or above the minimum knights", () => {
 		fc.assert(
 			fc.property(fc.nat({ max: 10 }), fc.nat({ max: 10 }), (k1, k2) => {
-				// Arrange
 				const state = playingState()
 				state.playerStates = state.playerStates.map(p =>
 					p.userId === uid("p1") ? { ...p, knightsPlayed: k1 } : { ...p, knightsPlayed: k2 },
 				)
 
-				// Act
 				const next = updateBonuses(state)
 
-				// Assert
 				const max = Math.max(k1, k2)
 				if (max < LARGEST_ARMY_MIN) {
 					expect(next.largestArmyPlayerId).toBe(state.largestArmyPlayerId)
@@ -101,14 +95,11 @@ describe("advanceTurnAfterPlayerEnd", () => {
 	it("should advance the current player index modulo seat count", () => {
 		fc.assert(
 			fc.property(fc.integer({ min: 0, max: 1 }), startIndex => {
-				// Arrange
 				const state = playingState({ currentPlayerIndex: startIndex, hasRolled: true })
 				const playerId = state.playerStates[startIndex]!.userId
 
-				// Act
 				const next = advanceTurnAfterPlayerEnd(state, playerId)
 
-				// Assert
 				if (next.phase === "playing") {
 					expect(next.currentPlayerIndex).toBe((startIndex + 1) % state.playerStates.length)
 					expect(next.hasRolled).toBe(false)
@@ -126,13 +117,10 @@ describe("tryAutoEndTurnForVictory", () => {
 	it("should leave non-playing phases unchanged", () => {
 		fc.assert(
 			fc.property(fc.constantFrom("lobby", "setup", "finished"), phase => {
-				// Arrange
 				const state = playingState({ phase })
 
-				// Act
 				const next = tryAutoEndTurnForVictory(state)
 
-				// Assert
 				expect(next).toBe(state)
 			}),
 		)

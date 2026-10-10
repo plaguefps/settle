@@ -9,7 +9,6 @@ type RoomLobbyLayoutProps = {
 	children: ReactNode
 }
 
-/** Full-screen layout for the pre-game room lobby (no board or game rails). */
 export function RoomLobbyLayout({ roomName, connected, children }: RoomLobbyLayoutProps) {
 	return (
 		<RoomLobbyShell

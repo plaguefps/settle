@@ -9,7 +9,6 @@ type GameShellProps = {
 	topLeftChrome?: ReactNode
 }
 
-/** Immersive in-game layout: full-screen board with all chrome floating above it. */
 export function GameShell({ board, bottomDock, sidePanel, topLeftChrome }: GameShellProps) {
 	return (
 		<div className="relative h-svh w-full overflow-hidden bg-game-ocean text-game-panel-foreground">

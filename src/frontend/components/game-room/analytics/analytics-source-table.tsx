@@ -20,7 +20,6 @@ function highlightClass(isTop: boolean): string {
 	return cn(isTop && "font-semibold text-warning")
 }
 
-/** Tab 4: where each player got the most resources. */
 export function AnalyticsSourceTable({ publicState, rows }: AnalyticsSourceTableProps) {
 	return (
 		<Table>

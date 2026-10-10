@@ -13,7 +13,6 @@ function playerMeetsVictoryThreshold(state: GameState, userId: UserId): boolean 
 	return computeTotalVP(state, userId) >= vpTarget
 }
 
-/** Update bonuses. */
 export function updateBonuses(state: GameState): GameState {
 	let longestRoadPlayerId = state.longestRoadPlayerId
 	let largestArmyPlayerId = state.largestArmyPlayerId
@@ -38,13 +37,11 @@ export function updateBonuses(state: GameState): GameState {
 	return { ...state, longestRoadPlayerId, largestArmyPlayerId }
 }
 
-/** Only the player who just ended their turn can win; VP is not earned on others' turns. */
 function checkWinner(state: GameState, endedPlayerId: UserId): GameState {
 	if (!playerMeetsVictoryThreshold(state, endedPlayerId)) return state
 	return enterFinishedState(state, endedPlayerId)
 }
 
-/** Advance turn after player end. */
 export function advanceTurnAfterPlayerEnd(state: GameState, playerId: UserId): GameState {
 	const nextIndex = (state.currentPlayerIndex + 1) % state.playerStates.length
 	let next: GameState = removeOffersForPlayer(state, playerId)
@@ -77,7 +74,6 @@ export function advanceTurnAfterPlayerEnd(state: GameState, playerId: UserId): G
 	return next
 }
 
-/** End the active player's turn when they reach the VP target mid-turn. */
 export function tryAutoEndTurnForVictory(state: GameState): GameState {
 	if (state.phase !== "playing") return state
 	const current = getCurrentPlayer(state)

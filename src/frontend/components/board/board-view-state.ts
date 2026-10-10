@@ -5,24 +5,18 @@ import {
 	getBoardDrawOffset,
 } from "@/frontend/components/board/board-bounds"
 
-/** Board zoom min. */
 export const BOARD_ZOOM_MIN = 0.5
-/** Board zoom max. */
 export const BOARD_ZOOM_MAX = 2.25
 const FIT_MARGIN = 0.98
-/** Safe zone below floating player chips (full-screen board). */
 const TOP_UI_MARGIN = 96
-/** Safe zone above the floating bottom dock (resources, build actions, trade). */
 const BOTTOM_MARGIN = 200
 
-/** Board view state. */
 export type BoardViewState = {
 	panX: number
 	panY: number
 	zoom: number
 }
 
-/** Fit board zoom. */
 export function fitBoardZoom(viewportWidth: number, viewportHeight: number): number {
 	if (viewportWidth <= 0 || viewportHeight <= 0) return 1
 	const scaleX = (viewportWidth / BOARD_CANVAS_WIDTH) * FIT_MARGIN
@@ -30,7 +24,6 @@ export function fitBoardZoom(viewportWidth: number, viewportHeight: number): num
 	return clampZoom(Math.min(scaleX, scaleY))
 }
 
-/** Clamp zoom. */
 export function clampZoom(zoom: number): number {
 	return Math.min(BOARD_ZOOM_MAX, Math.max(BOARD_ZOOM_MIN, zoom))
 }
@@ -39,7 +32,6 @@ function clampFitZoom(zoom: number): number {
 	return Math.min(BOARD_ZOOM_MAX, zoom)
 }
 
-/** Create initial board view fitted inside floating UI safe zones. */
 export function createInitialBoardView(
 	viewportWidth: number,
 	viewportHeight: number,
@@ -56,7 +48,6 @@ export function createInitialBoardView(
 	return { panX: 0, panY, zoom }
 }
 
-/** Apply viewport pan/zoom; board bitmap center is the transform anchor. */
 export function applyBoardViewTransform(
 	ctx: CanvasRenderingContext2D,
 	viewportWidth: number,
@@ -73,7 +64,6 @@ export function applyBoardViewTransform(
 	ctx.translate(-boardCx, -boardCy)
 }
 
-/** Viewport canvas pixel → topology coordinates. */
 export function viewportToBoard(
 	screenX: number,
 	screenY: number,
@@ -92,7 +82,6 @@ export function viewportToBoard(
 	return { x: bitmapX - offsetX, y: bitmapY - offsetY }
 }
 
-/** Topology coordinates → viewport-local pixel position. */
 export function boardToViewport(
 	boardX: number,
 	boardY: number,
@@ -113,7 +102,6 @@ export function boardToViewport(
 	}
 }
 
-/** Zoom about a screen point (e.g. cursor). */
 export function zoomAboutPoint(
 	view: BoardViewState,
 	screenX: number,

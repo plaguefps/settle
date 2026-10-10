@@ -5,10 +5,6 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 
 type GameRoomShape = GameRoomRpc & Cloudflare.DurableObjectShape
 
-/**
- * Authoritative game room. Hosted by the Effect worker.
- * `transferredFrom: "Website"` moves the namespace off the Vite worker.
- */
 export class GameRoom extends Cloudflare.DurableObject<GameRoom, GameRoomShape>()("GameRoom", {
 	transferredFrom: "Website",
 }) {}
@@ -17,8 +13,6 @@ const gameRoomImpl = Effect.gen(function* () {
 	const state = yield* Cloudflare.DurableObjectState
 
 	return Effect.gen(function* () {
-		// Loaded here, not at module scope: Alchemy evaluates this file with a tsconfig
-		// that does not apply `@/` paths. The worker bundle resolves those paths.
 		const { GameRoomRuntime } = yield* Effect.promise(() => import("./game-room-runtime.ts"))
 		const room = new GameRoomRuntime(state)
 		yield* room.start()

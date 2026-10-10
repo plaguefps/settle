@@ -12,7 +12,6 @@ import { emptyHand, RESOURCES, type Resource, type ResourceHand } from "@/shared
 
 export type { TurnTimerKind }
 
-/** Ways to roll each production number on two dice (out of 36). */
 const DICE_ROLL_WEIGHT: Record<number, number> = {
 	2: 1,
 	3: 2,
@@ -27,21 +26,16 @@ const DICE_ROLL_WEIGHT: Record<number, number> = {
 	12: 1,
 }
 
-/** Time to roll before the server auto-rolls for the active player. */
 export const DICE_ROLL_TIMER_MS = 10_000
 
-/** Action-phase auto-end duration from lobby `turnTimerSeconds`. */
 export function turnActionTimerMs(state: GameState): number {
 	return state.settings.turnTimerSeconds * 1000
 }
 
-/** Time for all players to discard half their hand after a 7 is rolled. */
 export const DISCARD_TIMER_MS = 30_000
 
-/** Extra time granted after most actions during the action phase. */
 export const TURN_ACTION_BONUS_MS = 10_000
 
-/** Extra time granted when a development card is played. */
 export const TURN_DEV_CARD_BONUS_MS = 30_000
 
 const DEV_CARD_PLAY_ACTIONS = new Set<GameAction["type"]>([
@@ -61,7 +55,6 @@ const TURN_TIMER_EXTEND_ACTIONS = new Set<GameAction["type"]>([
 	"move_robber",
 ])
 
-/** Server-initiated action when a turn timer expires. */
 export type AutoTurnAction =
 	| { type: "roll_dice" }
 	| { type: "end_turn" }
@@ -69,7 +62,6 @@ export type AutoTurnAction =
 	| { type: "discard"; playerId: UserId; cards: ResourceHand }
 	| { type: "place_road_building"; playerId: UserId; edgeId: number }
 
-/** Starts the dice-roll deadline for the active player. */
 export function withRollTimer(state: GameState, now = Date.now()): GameState {
 	return {
 		...state,
@@ -80,7 +72,6 @@ export function withRollTimer(state: GameState, now = Date.now()): GameState {
 	}
 }
 
-/** Starts the post-roll action-phase deadline. */
 export function withActionTimer(state: GameState, now = Date.now()): GameState {
 	return {
 		...state,
@@ -91,7 +82,6 @@ export function withActionTimer(state: GameState, now = Date.now()): GameState {
 	}
 }
 
-/** Clears all turn timer deadline fields. */
 export function clearTurnTimers(state: GameState): GameState {
 	return {
 		...state,
@@ -102,7 +92,6 @@ export function clearTurnTimers(state: GameState): GameState {
 	}
 }
 
-/** Freeze the action timer and start the shared discard countdown after a 7. */
 export function beginDiscardPhase(state: GameState, now = Date.now()): GameState {
 	if (state.pendingDiscard.length === 0) return state
 
@@ -120,7 +109,6 @@ export function beginDiscardPhase(state: GameState, now = Date.now()): GameState
 	}
 }
 
-/** Restore the action timer once every required discard is complete. */
 export function resumeActionTimerAfterDiscard(state: GameState, now = Date.now()): GameState {
 	if (state.pendingDiscard.length > 0) return state
 	if (state.turnActionFrozenRemainingMs == null) {
@@ -135,7 +123,6 @@ export function resumeActionTimerAfterDiscard(state: GameState, now = Date.now()
 	}
 }
 
-/** Ensures discard countdown is running, or resumes the action timer when done. */
 export function syncDiscardPhase(state: GameState, now = Date.now()): GameState {
 	if (state.pendingDiscard.length > 0) {
 		if (state.turnDiscardDeadlineMs == null) {
@@ -165,7 +152,6 @@ function turnTimerBonusMs(action: GameAction, stateBefore: GameState): number | 
 	return null
 }
 
-/** Adds `bonusMs` to the frozen or active action timer. */
 export function extendActionTimer(state: GameState, bonusMs: number): GameState {
 	if (state.phase !== "playing" || !state.hasRolled) return state
 
@@ -183,7 +169,6 @@ export function extendActionTimer(state: GameState, bonusMs: number): GameState 
 	}
 }
 
-/** Aligns roll/action timers with pre-roll vs post-roll turn phase. */
 export function syncTurnPhaseTimer(state: GameState, now = Date.now()): GameState {
 	if (state.phase !== "playing" || state.hasRolled || state.pendingDiscard.length > 0) {
 		return state
@@ -202,7 +187,6 @@ export function syncTurnPhaseTimer(state: GameState, now = Date.now()): GameStat
 	return withRollTimer(state, now)
 }
 
-/** Applies action bonuses and syncs discard phase after a player action. */
 export function applyTurnTimerAfterAction(
 	stateAfter: GameState,
 	action: GameAction,
@@ -222,7 +206,6 @@ export function applyTurnTimerAfterAction(
 	return syncTurnPhaseTimer(syncDiscardPhase(next))
 }
 
-/** Returns which timer the client should display, if any. */
 export function getTurnTimerKind(state: GameState): TurnTimerKind | null {
 	if (state.phase !== "playing") return null
 	if (state.pendingDiscard.length > 0 && state.turnDiscardDeadlineMs != null) {
@@ -236,7 +219,6 @@ export function getTurnTimerKind(state: GameState): TurnTimerKind | null {
 	return null
 }
 
-/** Unix ms deadline for the active turn timer kind. */
 export function getTurnTimerDeadline(state: GameState): number | null {
 	const kind = getTurnTimerKind(state)
 	if (!kind) return null
@@ -245,7 +227,6 @@ export function getTurnTimerDeadline(state: GameState): number | null {
 	return state.turnActionDeadlineMs
 }
 
-/** Player id affected by an auto action (active player except discard/road building). */
 export function autoTurnActionPlayerId(state: GameState, action: AutoTurnAction): UserId | null {
 	if (action.type === "discard" || action.type === "place_road_building") {
 		return action.playerId
@@ -253,7 +234,6 @@ export function autoTurnActionPlayerId(state: GameState, action: AutoTurnAction)
 	return getCurrentPlayer(state)?.userId ?? null
 }
 
-/** Pick the next resource to discard: largest stack first, then RESOURCES order on ties. */
 export function pickNextBalancedDiscardResource(remaining: ResourceHand): Resource | null {
 	let best: Resource | null = null
 	let bestCount = 0
@@ -267,7 +247,6 @@ export function pickNextBalancedDiscardResource(remaining: ResourceHand): Resour
 	return best
 }
 
-/** Discard half (rounded down), trimming the largest stacks and using RESOURCES order on ties. */
 export function pickAutoDiscardCards(state: GameState, playerId: UserId): ResourceHand | null {
 	if (!state.pendingDiscard.includes(playerId)) return null
 	const ps = getPlayerState(state, playerId)
@@ -288,7 +267,6 @@ export function pickAutoDiscardCards(state: GameState, playerId: UserId): Resour
 	return cards
 }
 
-/** First legal free road placement for an active Road Building card. */
 export function pickAutoRoadBuildingAction(state: GameState): AutoTurnAction | null {
 	const pending = state.roadBuildingPending
 	if (!pending) return null
@@ -303,16 +281,11 @@ export function pickAutoRoadBuildingAction(state: GameState): AutoTurnAction | n
 	}
 }
 
-/** Number of two-dice outcomes (out of 36) that sum to `number`. */
 export function diceRollWeight(number: number | null): number {
 	if (number == null) return 0
 	return DICE_ROLL_WEIGHT[number] ?? 0
 }
 
-/**
- * Higher = better robber target: likely roll × opponent count × their production value.
- * Returns null when the hex is illegal or only the active player occupies it.
- */
 export function scoreRobberHexImpact(
 	state: GameState,
 	hexId: number,
@@ -331,7 +304,6 @@ export function scoreRobberHexImpact(
 	return weight * opponents.length * production
 }
 
-/** Best hex to block: high roll odds, multiple opponents, excluding the active player. */
 export function pickAutoRobberHex(state: GameState): number | null {
 	const thiefId = getCurrentPlayer(state)?.userId
 	const board = state.board
@@ -355,14 +327,12 @@ export function pickAutoRobberHex(state: GameState): number | null {
 	return null
 }
 
-/** True when the active player may legally end the turn right now. */
 export function canAutoEndTurn(state: GameState): boolean {
 	const current = getCurrentPlayer(state)
 	if (!current) return false
 	return canCompleteTurn(state, current.userId)
 }
 
-/** Next server-driven action when a turn timer fires, or null if waiting on the player. */
 export function autoTurnAction(state: GameState): AutoTurnAction | null {
 	const current = getCurrentPlayer(state)
 	if (!current || state.phase !== "playing") return null

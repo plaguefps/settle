@@ -6,7 +6,6 @@ type TradeOfferTimerProps = {
 	timeProgress: number
 }
 
-/** Countdown progress bar for an active trade offer. */
 export function TradeOfferTimerBar({ expired, timeProgress }: TradeOfferTimerProps) {
 	return (
 		<Progress

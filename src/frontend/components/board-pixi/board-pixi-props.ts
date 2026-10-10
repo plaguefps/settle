@@ -7,14 +7,12 @@ import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import type { Container } from "pixi.js"
 import type { RefObject } from "react"
 
-/** Pulsed placement targets on the Pixi board (roads, settlements, robber hexes). */
 export type BoardPixiSelectableProps = {
 	selectableIntersections?: number[]
 	selectableEdges?: number[]
 	selectableHexes?: number[]
 }
 
-/** DOM hit-testing and placement confirmation (viewport wrapper only). */
 export type BoardPixiInteractionProps = BoardPixiSelectableProps & {
 	onIntersectionClick?: (id: number) => void
 	onEdgeClick?: (id: number) => void
@@ -24,14 +22,12 @@ export type BoardPixiInteractionProps = BoardPixiSelectableProps & {
 	playerColor?: string
 }
 
-/** Animation overlay sprites parented to the Pixi stage. */
 export type BoardPixiOverlayProps = {
 	overlayContainerRef?: RefObject<Container | null>
 	hexHighlights?: HexHighlight[]
 	flyingResources?: FlyingResource[]
 }
 
-/** Viewport / stage wiring for animation projection. */
 export type BoardPixiViewportCallbacks = {
 	onViewportReady?: (el: HTMLElement | null) => void
 	onViewChange?: (view: BoardViewState) => void
@@ -60,7 +56,6 @@ export type BoardPixiAppProps = {
 } & Pick<BoardPixiViewportCallbacks, "onStageRef"> &
 	BoardPixiOverlayProps
 
-/** Map room board bindings into Pixi interaction + selectable props. */
 export function roomBoardBindingsToPixiProps(
 	bindings: RoomBoardBindings,
 ): BoardPixiInteractionProps {

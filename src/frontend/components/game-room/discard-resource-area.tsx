@@ -12,7 +12,6 @@ type DiscardResourceAreaProps = {
 	canAddMore: boolean
 }
 
-/** UI for discard resource area. */
 export function DiscardResourceArea({
 	hand,
 	discardPile,

@@ -18,7 +18,6 @@ type FlyRunnerCallbacks = {
 	onRemove: (ids: ReadonlySet<string>) => void
 }
 
-/** Spawns flying resource sprites with cancellable generation tokens. */
 export class FlyRunner {
 	private generation = 0
 	private timers = new Set<ReturnType<typeof setTimeout>>()

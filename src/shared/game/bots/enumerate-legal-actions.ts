@@ -33,10 +33,6 @@ function listUpgradeableCities(state: GameState, playerId: UserId): number[] {
 		.map(b => b.intersectionId)
 }
 
-/**
- * Lists playing-turn candidates using validators and cheap checks only.
- * Legality for edge cases is confirmed once during scoring via `simulateBotAction`.
- */
 export function enumeratePlayingTurnActions(state: GameState, botId: UserId): GameAction[] {
 	const actions: GameAction[] = []
 	const ps = getPlayerState(state, botId)
@@ -114,7 +110,6 @@ export function enumeratePlayingTurnActions(state: GameState, botId: UserId): Ga
 	return actions
 }
 
-/** Road-building dev card placements (may be off-turn). Validators only; scored separately. */
 export function enumerateRoadBuildingPlacements(state: GameState, botId: UserId): GameAction[] {
 	const pending = state.roadBuildingPending
 	if (!pending || pending.userId !== botId) return []
@@ -155,7 +150,6 @@ function enumerateBankTrades(state: GameState, playerId: UserId): GameAction[] {
 	})
 }
 
-/** Enumerate discard action. */
 export function enumerateDiscardAction(state: GameState, botId: UserId): GameAction | null {
 	const cards = pickAutoDiscardCards(state, botId)
 	if (!cards) return null

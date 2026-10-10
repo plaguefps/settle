@@ -10,7 +10,6 @@ type ActionButtonProps = {
 	count?: number
 }
 
-/** Square icon button with optional stock badge for game actions. */
 export function ActionButton({
 	label,
 	onClick,

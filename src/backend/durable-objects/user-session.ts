@@ -16,10 +16,6 @@ const PENDING_RECONNECT_KEY = "pendingReconnectRoom:v1"
 
 type UserSessionShape = UserSessionRpc & Cloudflare.DurableObjectShape
 
-/**
- * Per-user reconnect session. Hosted by the Effect worker.
- * `transferredFrom: "Website"` moves the namespace off the Vite worker.
- */
 export class UserSession extends Cloudflare.DurableObject<UserSession, UserSessionShape>()(
 	"UserSession",
 	{ transferredFrom: "Website" },

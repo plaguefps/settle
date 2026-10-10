@@ -1,14 +1,8 @@
-/**
- * Guest identity is server-minted and stored in a signed httpOnly cookie (`settle-guest`).
- * The HMAC uses `BETTER_AUTH_SECRET`. Unsigned legacy cookies are ignored.
- */
 import type { PlayerIdentity } from "@/shared/types/player-identity"
 import { verifyGuestToken } from "@/shared/lib/guest-token"
 
 export const GUEST_TOKEN_COOKIE = "settle-guest"
-/** @deprecated Cleared on mint; no longer trusted. */
 export const LEGACY_GUEST_ID_COOKIE = "settle-guest-id"
-/** @deprecated Cleared on mint; no longer trusted. */
 export const LEGACY_GUEST_NAME_COOKIE = "settle-guest-name"
 
 export const GUEST_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365
@@ -28,7 +22,6 @@ function parseCookies(cookieHeader: string | null): Record<string, string> {
 	return cookies
 }
 
-/** Reads and verifies the signed guest identity cookie from a request. */
 export async function getGuestIdentityFromRequest(
 	request: Request,
 	secret: string,

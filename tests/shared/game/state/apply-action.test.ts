@@ -371,7 +371,6 @@ describe("setup placement", () => {
 			throw new Error("could not find resource-producing intersection")
 		}
 
-		// Round 1: both players place without receiving starting resources.
 		state = finishSettlementAndRoad(state)
 		state = finishSettlementAndRoad(state)
 		expect(state.setupRound).toBe(2)

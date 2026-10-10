@@ -1,7 +1,6 @@
 import type { Piece } from "@/shared/game/types"
 import type { UserId } from "@/shared/types/ids"
 
-/** Turn prompt props. */
 export type TurnPromptProps = {
 	phase: string
 	isMyTurn: boolean
@@ -17,7 +16,6 @@ export type TurnPromptProps = {
 	currentPlayerName?: string
 }
 
-/** Returns turn prompt text. */
 export function getTurnPromptText(props: TurnPromptProps): string {
 	const {
 		phase,
@@ -57,7 +55,6 @@ export function getTurnPromptText(props: TurnPromptProps): string {
 	return "Your turn"
 }
 
-/** UI for turn prompt. */
 export function TurnPrompt(props: TurnPromptProps) {
 	return (
 		<div className="flex min-w-0 flex-1 items-center justify-center">

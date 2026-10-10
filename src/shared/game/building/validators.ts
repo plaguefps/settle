@@ -11,12 +11,10 @@ import {
 } from "@/shared/game/topology/hexes"
 import { TERRAIN_TO_RESOURCE } from "@/shared/game/types"
 
-/** Validates that an intersection is playable. */
 export function isPlayableIntersection(intersectionId: number): boolean {
 	return isPlayableIntersectionId(intersectionId, INTERSECTION_HEXES)
 }
 
-/** Validates that a settlement can be built. */
 export function canBuildSettlement(
 	state: SettlementPlacementState,
 	intersectionId: number,
@@ -60,7 +58,6 @@ type SettlementPlacementState = {
 
 type RoadPlacementState = SettlementPlacementState
 
-/** List buildable settlement intersections. */
 export function listBuildableSettlementIntersections(
 	state: SettlementPlacementState,
 	playerId: UserId,
@@ -75,7 +72,6 @@ export function listBuildableSettlementIntersections(
 	return intersections
 }
 
-/** Validates that a road can be built. */
 export function canBuildRoad(
 	state: RoadPlacementState,
 	edgeId: number,
@@ -116,7 +112,6 @@ export function canBuildRoad(
 	return true
 }
 
-/** Gets all valid buildable road edges for a player. */
 export function listBuildableRoadEdges(state: RoadPlacementState, playerId: UserId): number[] {
 	const edges: number[] = []
 	for (let edgeId = 0; edgeId < EDGE_COUNT; edgeId++) {
@@ -125,7 +120,6 @@ export function listBuildableRoadEdges(state: RoadPlacementState, playerId: User
 	return edges
 }
 
-/** Intersections where the player can upgrade a settlement to a city. */
 export function listUpgradeableCityIntersections(
 	state: SettlementPlacementState,
 	playerId: UserId,
@@ -173,13 +167,11 @@ function isConnectedToPlayer(
 	return false
 }
 
-/** Maps a given terrain to its corresponding resource. */
 export function productionForHex(terrain: Terrain): Resource | null {
 	if (terrain === "desert") return null
 	return TERRAIN_TO_RESOURCE[terrain]
 }
 
-/** Gets all the intersections for a given hexId. */
 export function intersectionsForHex(hexId: number): number[] {
 	const result: number[] = []
 	for (let i = 0; i < INTERSECTION_HEXES.length; i++) {
@@ -188,10 +180,8 @@ export function intersectionsForHex(hexId: number): number[] {
 	return result
 }
 
-/** Building placement state. */
 export type BuildingPlacementState = Pick<SettlementPlacementState, "buildings">
 
-/** Gets all players on a given hex and their total VP value on that hex. */
 export function getPlayersOnHex(
 	state: BuildingPlacementState,
 	hexId: number,

@@ -79,11 +79,6 @@ function validatePlayerTradeSides(
 	return null
 }
 
-/**
- * Sums per-resource counts from two partial hands into one partial hand.
- * Used when both `offerAny` and `requestAny` are set: the acceptor pays their
- * chosen give plus the offerer's chosen take at confirm time.
- */
 function mergeResourceHands(
 	a: Partial<ResourceHand>,
 	b: Partial<ResourceHand>,
@@ -115,7 +110,6 @@ function assertTradeExchangeNoOverlap(
 	return Effect.void
 }
 
-/** Resolves who gives/gets what and validates both hands can pay at action time. */
 export function resolveTradeExchange(
 	offer: TradeOffer,
 	offererHand: ResourceHand,
@@ -240,7 +234,6 @@ function applyTradeExchange(
 	return next
 }
 
-/** Applies the `bank trade` action to game state. */
 export function handleBankTrade(
 	state: GameState,
 	playerId: UserId,
@@ -288,7 +281,6 @@ export function handleBankTrade(
 	)
 }
 
-/** Applies the `offer trade` action to game state. */
 export function handleOfferTrade(
 	state: GameState,
 	playerId: UserId,
@@ -339,7 +331,6 @@ export function handleOfferTrade(
 	)
 }
 
-/** Applies the `counter trade` action to game state. */
 export function handleCounterTrade(
 	state: GameState,
 	playerId: UserId,
@@ -422,7 +413,6 @@ export function handleCounterTrade(
 	})
 }
 
-/** Applies the `accept trade` action to game state. */
 export function handleAcceptTrade(
 	state: GameState,
 	playerId: UserId,
@@ -484,7 +474,6 @@ export function handleAcceptTrade(
 	})
 }
 
-/** Applies the `confirm trade` action to game state. */
 export function handleConfirmTrade(
 	state: GameState,
 	playerId: UserId,
@@ -544,7 +533,6 @@ export function handleConfirmTrade(
 	})
 }
 
-/** Applies the `reject trade` action to game state. */
 export function handleRejectTrade(state: GameState, playerId: UserId, offerId: TradeOfferId) {
 	return Effect.gen(function* () {
 		const offer = state.activeTradeOffers.find(o => o.id === offerId)
@@ -578,7 +566,6 @@ export function handleRejectTrade(state: GameState, playerId: UserId, offerId: T
 	})
 }
 
-/** Applies the `cancel trade` action to game state. */
 export function handleCancelTrade(state: GameState, playerId: UserId, offerId: TradeOfferId) {
 	return Effect.gen(function* () {
 		const offer = state.activeTradeOffers.find(o => o.id === offerId)

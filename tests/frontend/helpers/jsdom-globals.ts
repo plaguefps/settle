@@ -14,7 +14,6 @@ const savedGlobals = {
 	MutationObserver: globalThis.MutationObserver,
 }
 
-/** Install shared jsdom globals for frontend hook/component tests. */
 export function setupJsdomGlobals(): void {
 	beforeAll(() => {
 		dom = new JSDOM("<!DOCTYPE html><html><body></body></html>", {

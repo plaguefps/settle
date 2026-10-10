@@ -27,7 +27,6 @@ function useAuthSessionGate({ mode, redirectTo = "/" }: AuthSessionGateOptions) 
 	return { session, isPending, shouldRedirect }
 }
 
-/** Redirects authenticated users away from guest-only routes such as login. */
 export function useRedirectIfAuthenticated(redirectTo = "/"): boolean {
 	const { isPending, shouldRedirect } = useAuthSessionGate({
 		mode: "require-guest",
@@ -37,7 +36,6 @@ export function useRedirectIfAuthenticated(redirectTo = "/"): boolean {
 	return !isPending && !shouldRedirect
 }
 
-/** Redirects unauthenticated users away from session-only routes such as profile. */
 export function useRequireAuthenticated(redirectTo = "/"): PlayerIdentity | null {
 	const { session, isPending, shouldRedirect } = useAuthSessionGate({
 		mode: "require-session",

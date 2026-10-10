@@ -13,7 +13,6 @@ import {
 } from "@/shared/game/types"
 import { RoomIdSchema, UserIdSchema, DevCardIdSchema } from "@/shared/types/ids"
 
-/** Remaining roads, settlements, and cities in a player's supply. */
 export const ProductionStockSchema = S.Struct({
 	roads: S.Int,
 	settlements: S.Int,
@@ -21,7 +20,6 @@ export const ProductionStockSchema = S.Struct({
 })
 export type ProductionStock = Types.DeepMutable<typeof ProductionStockSchema.Type>
 
-/** One development card in a player's hand. */
 export const DevCardStateSchema = S.Struct({
 	id: DevCardIdSchema,
 	type: DevCardSchema,
@@ -30,7 +28,6 @@ export const DevCardStateSchema = S.Struct({
 })
 export type DevCard = Types.DeepMutable<typeof DevCardStateSchema.Type>
 
-/** Per-player hidden and scoring state for one seat. */
 export const PlayerStateSchema = S.Struct({
 	userId: UserIdSchema,
 	displayName: S.String,
@@ -44,14 +41,12 @@ export const PlayerStateSchema = S.Struct({
 })
 export type PlayerState = Types.DeepMutable<typeof PlayerStateSchema.Type>
 
-/** Road segment on a board edge. */
 export const RoadSchema = S.Struct({
 	edgeId: S.Int,
 	playerId: UserIdSchema,
 })
 export type Road = Types.DeepMutable<typeof RoadSchema.Type>
 
-/** Settlement or city on an intersection. */
 export const BoardBuildingSchema = S.Struct({
 	intersectionId: S.Int,
 	playerId: UserIdSchema,
@@ -65,7 +60,6 @@ export const RoadBuildingPendingSchema = S.Struct({
 })
 export type RoadBuildingPending = Types.DeepMutable<typeof RoadBuildingPendingSchema.Type>
 
-/** Shared field schemas between authoritative state and client-visible snapshots. */
 export const GameStatePhaseField = GamePhaseSchema
 export const GameStateRoomIdField = RoomIdSchema
 export const GameStateNameField = S.String
@@ -80,7 +74,6 @@ export const GameStateSetupRoundField = S.NullOr(SetupRoundSchema)
 export const GameStateSetupStepField = S.Int
 export const GameStateSetupTurnOrderField = S.Array(S.Int)
 export const GameStateSetupPendingIntersectionField = S.NullOr(S.Int)
-/** Last roll shown in UI; persists across turns. Use `hasRolled` for turn-scoped roll state. */
 export const GameStateLastDiceField = S.NullOr(S.Tuple([S.Int, S.Int]))
 export const GameStateLongestRoadPlayerIdField = S.NullOr(UserIdSchema)
 export const GameStateLargestArmyPlayerIdField = S.NullOr(UserIdSchema)
@@ -94,7 +87,6 @@ export const GameStateActionLogField = S.Array(GameLogEntrySchema)
 export const GameStateDisconnectedUserIdsField = S.Array(UserIdSchema)
 export const GameStateActiveTradeOffersField = S.Array(TradeOfferSchema)
 
-/** Authoritative in-memory and persisted room state (source of truth). */
 export const GameStateSchema = S.Struct({
 	phase: GameStatePhaseField,
 	roomId: GameStateRoomIdField,
@@ -135,10 +127,8 @@ export const GameStateSchema = S.Struct({
 	turnActionFrozenRemainingMs: S.NullOr(S.Int),
 })
 
-/** Authoritative in-memory match state for a game room Durable Object. */
 export type GameState = Types.DeepMutable<typeof GameStateSchema.Type>
 
-/** Opponent-visible stats for one seat (derived from {@link PlayerStateSchema}). */
 export const PlayerPublicStateSchema = S.Struct({
 	userId: UserIdSchema,
 	displayName: S.String,
@@ -158,7 +148,6 @@ const DevCardWireSchema = S.Struct({
 	playable: S.Boolean,
 })
 
-/** Per-viewer secrets and overlays sent only to that player's WebSocket. */
 export const PlayerPrivateStateSchema = S.Struct({
 	hand: ResourceHandSchema,
 	devCards: S.Array(DevCardWireSchema),
@@ -168,7 +157,6 @@ export const PlayerPrivateStateSchema = S.Struct({
 })
 export type PlayerPrivateState = typeof PlayerPrivateStateSchema.Type
 
-/** Authoritative-only or renamed keys stripped from {@link GamePublicStateSchema}. */
 const GAME_STATE_KEYS_NOT_IN_PUBLIC = [
 	"playerStates",
 	"currentPlayerIndex",
@@ -184,10 +172,6 @@ const GAME_STATE_KEYS_NOT_IN_PUBLIC = [
 	"roadBuildingPending",
 ] as const satisfies ReadonlyArray<keyof typeof GameStateSchema.Type>
 
-/**
- * Client-visible room snapshot. Shared fields reuse {@link GameStateSchema};
- * projections and renames are applied in {@link toPublicState}.
- */
 export const GamePublicStateSchema = GameStateSchema.mapFields(fields =>
 	Struct.assign(Struct.omit(fields, GAME_STATE_KEYS_NOT_IN_PUBLIC), {
 		currentPlayerId: S.NullOr(UserIdSchema),

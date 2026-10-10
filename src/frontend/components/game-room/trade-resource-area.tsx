@@ -30,7 +30,6 @@ type TradeResourceAreaProps = {
 	onRemoveFromReceive: (resource: Resource) => void
 }
 
-/** Computes bank trade validity. */
 export function computeBankTradeValidity(
 	publicState: GamePublicState,
 	userId: UserId,
@@ -50,7 +49,6 @@ export function computeBankTradeValidity(
 	return RESOURCES.every(r => (give[r] ?? 0) <= (hand[r] ?? 0))
 }
 
-/** UI for trade resource area. */
 export function TradeResourceArea({
 	hand,
 	give,
@@ -154,7 +152,6 @@ export function TradeResourceArea({
 	)
 }
 
-/** Empty trade hand. */
 export function emptyTradeHand(): ResourceHand {
 	return emptyHand()
 }

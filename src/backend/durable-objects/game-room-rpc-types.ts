@@ -4,7 +4,6 @@ import type { UserId } from "../../shared/types/ids"
 import type { RuntimeContext } from "alchemy/RuntimeContext"
 import type * as Effect from "effect/Effect"
 
-/** Schemaless RPC surface of {@link GameRoom}. */
 export type GameRoomRpc = {
 	create: (params: CreateRoomParams) => Effect.Effect<LobbyVoidRpcWire, never, RuntimeContext>
 	join: (params: JoinRoomBody) => Effect.Effect<LobbyVoidRpcWire, never, RuntimeContext>

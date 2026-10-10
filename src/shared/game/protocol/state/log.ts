@@ -6,7 +6,6 @@ import { UserIdSchema } from "@/shared/types/ids"
 const ResourceGainSourceSchema = S.Literals(["dice", "setup", "year_of_plenty"])
 const StealSourceSchema = S.Literals(["robber", "monopoly"])
 
-/** Redactable action-log events streamed to clients. */
 export const GameLogEntrySchema = S.Union([
 	S.Struct({ kind: S.Literal("turn_separator") }),
 	S.Struct({
@@ -25,7 +24,6 @@ export const GameLogEntrySchema = S.Union([
 		resources: PartialResourceHandSchema,
 		source: S.optionalKey(ResourceGainSourceSchema),
 	}),
-	/** Animation-only: per-hex dice production (hidden from Game Log UI). */
 	S.Struct({
 		kind: S.Literal("hex_produced"),
 		hexId: S.Int,

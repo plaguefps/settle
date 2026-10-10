@@ -25,7 +25,6 @@ type AnalyticsDialogProps = {
 	children?: ReactNode
 }
 
-/** Shared dialog shell for mid-game and end-game analytics. */
 export function AnalyticsDialog({
 	open,
 	onOpenChange,

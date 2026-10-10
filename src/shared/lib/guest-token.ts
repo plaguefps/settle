@@ -66,7 +66,6 @@ async function verifyPayload(payload: string, signature: string, secret: string)
 	return crypto.subtle.verify("HMAC", key, signatureBuffer, new TextEncoder().encode(payload))
 }
 
-/** Creates a new guest player identity with a stable guest-prefixed user id. */
 export function mintGuestIdentity(): PlayerIdentity {
 	const userId = `${GUEST_ID_PREFIX}${createUuid()}`
 	const identity = identityFromGuest(userId, `Guest${userId.slice(-4)}`)
@@ -76,7 +75,6 @@ export function mintGuestIdentity(): PlayerIdentity {
 	return identity
 }
 
-/** Signs a guest identity into a tamper-evident cookie token. */
 export async function signGuestToken(identity: PlayerIdentity, secret: string): Promise<string> {
 	if (!identity.userId.startsWith(GUEST_ID_PREFIX)) {
 		throw new Error("Guest token user id must use the guest- prefix")
@@ -86,7 +84,6 @@ export async function signGuestToken(identity: PlayerIdentity, secret: string): 
 	return `${TOKEN_VERSION}.${payload}.${signature}`
 }
 
-/** Verifies a signed guest token and returns the identity, or null when invalid. */
 export async function verifyGuestToken(
 	token: string | undefined,
 	secret: string,

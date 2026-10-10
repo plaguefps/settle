@@ -35,7 +35,6 @@ type PlayerCardProps = {
 	disconnected?: boolean
 	compact?: boolean
 	variant?: "default" | "overlay"
-	/** When set on overlay chips, registers a fly-animation anchor on the card count. */
 	anchorUserId?: UserId
 }
 
@@ -186,7 +185,6 @@ function OverlayResourceCountTile({
 	)
 }
 
-/** UI for player card. */
 export function PlayerCard({
 	displayName,
 	color,

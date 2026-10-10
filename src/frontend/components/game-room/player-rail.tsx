@@ -1,7 +1,6 @@
 import { useRoomViewerState } from "@/frontend/components/game-room/room-viewer-state-context"
 import { PlayerCard } from "./player-card"
 
-/** UI for player rail. */
 export function PlayerRail() {
 	const { publicState, privateState, viewerUserId } = useRoomViewerState()
 	if (!publicState) return null

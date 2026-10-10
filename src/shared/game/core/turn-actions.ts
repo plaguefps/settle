@@ -65,12 +65,10 @@ function applyRollDice(state: GameState, playerId: UserId): GameState {
 	return withActionTimer(next)
 }
 
-/** Applies the `roll dice` action to game state. */
 export function handleRollDice(state: GameState, playerId: UserId) {
 	return assertCanRollDice(state, playerId).pipe(Effect.map(() => applyRollDice(state, playerId)))
 }
 
-/** Applies the `end turn` action to game state. */
 export function handleEndTurn(state: GameState, playerId: UserId) {
 	return assertCanCompleteTurn(state, playerId, "end_turn").pipe(
 		Effect.as(advanceTurnAfterPlayerEnd(state, playerId)),

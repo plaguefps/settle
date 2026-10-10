@@ -4,7 +4,6 @@ import { useAnimationAnchor, useAnchorRegistry } from "@/frontend/game-animation
 import { INITIAL_BANK_STOCK_PER_RESOURCE } from "@/shared/game/trading/trade"
 import { RESOURCES, type Resource, type ResourceHand } from "@/shared/game/types"
 
-/** Default bank supply per resource when state is unavailable. */
 export const PLACEHOLDER_BANK_STOCK: ResourceHand = Object.fromEntries(
 	RESOURCES.map(r => [r, INITIAL_BANK_STOCK_PER_RESOURCE]),
 ) as ResourceHand
@@ -13,7 +12,6 @@ type BankResourceBarProps = {
 	stock?: ResourceHand
 }
 
-/** UI for bank resource bar. */
 export function BankResourceBar({ stock = PLACEHOLDER_BANK_STOCK }: BankResourceBarProps) {
 	const ref = useRef<HTMLDivElement>(null)
 	const { bankAnchorId } = useAnchorRegistry()

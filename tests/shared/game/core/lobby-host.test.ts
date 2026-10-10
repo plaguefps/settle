@@ -7,7 +7,6 @@ import { uid } from "../../../helpers/test-ids"
 
 describe("resolveHostIdOnJoin", () => {
 	it("should keep hostId when the joiner matches it", () => {
-		// Arrange
 		const state = createInitialGameStateForTest(
 			"room-1",
 			"Test",
@@ -17,12 +16,10 @@ describe("resolveHostIdOnJoin", () => {
 		)
 		const emptyAfterHostLeft = { ...state, players: [] }
 
-		// Act / Assert
 		expect(resolveHostIdOnJoin(emptyAfterHostLeft, uid("host"))).toBe(uid("host"))
 	})
 
 	it("should claim host when no seated player holds hostId", () => {
-		// Arrange
 		const state = createInitialGameStateForTest(
 			"room-1",
 			"Test",
@@ -32,12 +29,10 @@ describe("resolveHostIdOnJoin", () => {
 		)
 		const emptyAfterHostLeft = { ...state, players: [] }
 
-		// Act / Assert
 		expect(resolveHostIdOnJoin(emptyAfterHostLeft, uid("other"))).toBe(uid("other"))
 	})
 
 	it("should keep the existing host when that seat is still present", () => {
-		// Arrange
 		const state = createInitialGameStateForTest(
 			"room-1",
 			"Test",
@@ -46,23 +41,19 @@ describe("resolveHostIdOnJoin", () => {
 			defaultRoomSettings(),
 		)
 
-		// Act / Assert
 		expect(resolveHostIdOnJoin(state, uid("other"))).toBe(uid("host"))
 	})
 })
 
 describe("withProjectedPlayerHostFlags", () => {
 	it("should mark only the hostId seat as host", () => {
-		// Arrange
 		const players = [
 			{ userId: uid("a"), isHost: false },
 			{ userId: uid("b"), isHost: true },
 		]
 
-		// Act
 		const projected = withProjectedPlayerHostFlags(players, uid("a"))
 
-		// Assert
 		expect(projected).toEqual([
 			{ userId: uid("a"), isHost: true },
 			{ userId: uid("b"), isHost: false },
@@ -72,7 +63,6 @@ describe("withProjectedPlayerHostFlags", () => {
 
 describe("toPublicState host flags", () => {
 	it("should expose isHost true for the hostId seat even when authoritative flags drifted", () => {
-		// Arrange — sole host left lobby (hostId retained) then rejoined with isHost: false
 		const base = createInitialGameStateForTest(
 			"room-1",
 			"Test",
@@ -93,10 +83,8 @@ describe("toPublicState host flags", () => {
 			],
 		}
 
-		// Act
 		const pub = toPublicState(drifted)
 
-		// Assert
 		expect(pub.hostId).toBe(uid("guest-host"))
 		expect(pub.players[0]?.isHost).toBe(true)
 	})
@@ -104,7 +92,6 @@ describe("toPublicState host flags", () => {
 
 describe("handleLobbyLeave then reclaim", () => {
 	it("should leave hostId on the departed sole host so they reclaim on rejoin", () => {
-		// Arrange
 		const state = createInitialGameStateForTest(
 			"room-1",
 			"Test",
@@ -113,17 +100,14 @@ describe("handleLobbyLeave then reclaim", () => {
 			defaultRoomSettings(),
 		)
 
-		// Act
 		const afterLeave = handleLobbyLeave(state, uid("guest-host"))
 
-		// Assert
 		expect(afterLeave?.players).toEqual([])
 		expect(afterLeave?.hostId).toBe(uid("guest-host"))
 		expect(resolveHostIdOnJoin(afterLeave!, uid("guest-host"))).toBe(uid("guest-host"))
 	})
 
 	it("should transfer hostId and sync remaining seat isHost flags", () => {
-		// Arrange
 		const base = createInitialGameStateForTest(
 			"room-1",
 			"Test",
@@ -145,10 +129,8 @@ describe("handleLobbyLeave then reclaim", () => {
 			],
 		}
 
-		// Act
 		const afterLeave = handleLobbyLeave(lobby, uid("host"))
 
-		// Assert
 		expect(afterLeave?.hostId).toBe(uid("p2"))
 		expect(afterLeave?.players).toEqual([
 			{

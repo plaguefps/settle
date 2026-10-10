@@ -2,7 +2,6 @@ import * as S from "effect/Schema"
 import { RoomIdSchema, type RoomId, type UserId } from "../../types/ids"
 import { RoomSettingsSchema } from "./state/settings"
 
-/** Row in the public room browser (no secrets). */
 export const PublicRoomSchema = S.Struct({
 	roomId: RoomIdSchema,
 	name: S.String,
@@ -12,10 +11,8 @@ export const PublicRoomSchema = S.Struct({
 	settings: RoomSettingsSchema,
 })
 
-/** Inferred {@link PublicRoomSchema}. */
 export type PublicRoom = typeof PublicRoomSchema.Type
 
-/** Arguments for creating a new game room Durable Object. */
 export type CreateRoomParams = {
 	roomId: RoomId
 	name: string
@@ -24,14 +21,12 @@ export type CreateRoomParams = {
 	hostImage?: string | null
 }
 
-/** POST body when a user joins an existing room. */
 export type JoinRoomBody = {
 	userId: UserId
 	displayName: string
 	image?: string | null
 }
 
-/** Payload sent to the public room list when a lobby opens. */
 export const RegisterRoomBodySchema = S.Struct({
 	roomId: RoomIdSchema,
 	name: S.String,
@@ -41,10 +36,8 @@ export const RegisterRoomBodySchema = S.Struct({
 	settings: RoomSettingsSchema,
 })
 
-/** Inferred {@link RegisterRoomBodySchema}. */
 export type RegisterRoomBody = typeof RegisterRoomBodySchema.Type
 
-/** Payload sent to remove a room from the public list. */
 export type UnregisterRoomBody = {
 	roomId: RoomId
 }

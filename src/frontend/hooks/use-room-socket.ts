@@ -25,7 +25,6 @@ export type RoomBootstrapSnapshot = {
 	privateState: PlayerPrivateState
 }
 
-/** React hook for the game room agent. */
 export function useRoomSocket(
 	roomId: string,
 	ready = true,
@@ -147,7 +146,6 @@ export function useRoomSocket(
 	}
 }
 
-/** React hook for the per-user session WebSocket. */
 export function useUserSocket() {
 	const { identity, isReady } = usePlayerIdentity()
 	const userId = isReady && identity ? identity.userId : ""

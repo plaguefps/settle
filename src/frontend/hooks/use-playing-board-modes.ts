@@ -3,7 +3,6 @@ import type { Piece } from "@/shared/game/types"
 import { useCallback, useState } from "react"
 import { useOnChange, useResetWhenFalse } from "@/frontend/hooks/use-on-change"
 
-/** Build/robber pick modes for the playing-phase board; resets when permissions change. */
 export function usePlayingBoardModes(
 	canBuild: boolean,
 	canMoveRobber: boolean,

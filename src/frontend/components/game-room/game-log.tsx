@@ -253,7 +253,6 @@ type GameLogProps = {
 	variant?: "card" | "overlay"
 }
 
-/** UI for game log. */
 export function GameLog({ variant = "card" }: GameLogProps) {
 	const { publicState, privateState } = useRoomViewerState()
 	const scrollRootRef = useRef<HTMLDivElement>(null)

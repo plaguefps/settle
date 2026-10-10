@@ -31,7 +31,6 @@ type AnimationOverlayProps = {
 	flyingResources: FlyingResource[]
 }
 
-/** Imperative Pixi overlay for hex glow + flying resource sprites. */
 export function AnimationOverlay({
 	overlayContainerRef,
 	hexHighlights,

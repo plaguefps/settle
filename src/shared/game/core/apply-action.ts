@@ -46,7 +46,6 @@ import {
 } from "@/shared/game/trading/trade-actions"
 import { applyTurnTimerAfterAction } from "@/shared/game/turn-timer"
 
-/** Applies an action to the game state, returning the updated state. */
 export function applyAction(state: GameState, action: GameAction, playerId: UserId) {
 	const stateBefore = state
 	return Effect.gen(function* () {

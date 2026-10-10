@@ -37,7 +37,6 @@ export function isAnyDeadlineInTimerWarningZone(
 	return deadlines.some(deadline => isDeadlineInTimerWarningZone(deadline.expiresAt, now))
 }
 
-/** Keys for deadlines that have entered the warning zone and should not re-fire until reset. */
 export function collectTimerWarningFiredKeys(
 	deadlines: readonly DeadlineSnapshot[],
 	now: number,
@@ -52,7 +51,6 @@ export function collectTimerWarningFiredKeys(
 	return fired
 }
 
-/** Active deadline keys still tracked after pruning expired or removed timers. */
 export function pruneInactiveDeadlineKeys(
 	deadlines: readonly DeadlineSnapshot[],
 	alreadyFired: ReadonlySet<string>,

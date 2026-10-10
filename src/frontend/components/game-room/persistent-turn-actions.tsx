@@ -50,7 +50,6 @@ function CoupledActionButton({
 	)
 }
 
-/** Always-visible trade and end-turn controls, grouped as a persistent pair. */
 export function PersistentTurnActions({
 	tradeActive,
 	tradeEnabled,

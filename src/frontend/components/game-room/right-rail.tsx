@@ -6,11 +6,9 @@ import { GameLog } from "./game-log"
 import { PlayerRail } from "./player-rail"
 
 type RightRailProps = {
-	/** Phase-specific panels below chat (setup / playing). */
 	children?: ReactNode
 }
 
-/** UI for right rail. */
 export function RightRail({ children }: RightRailProps) {
 	const { publicState } = useRoomViewerState()
 	if (!publicState) return null

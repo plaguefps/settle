@@ -8,7 +8,6 @@ import { appendActivatedDevCard } from "@/shared/game/core/game-log"
 import { pieceStock } from "@/shared/game/core/piece-stock"
 import { updateBonuses } from "@/shared/game/core/turn-flow"
 
-/** Applies the `place road building` action to game state. */
 export function handlePlaceRoadBuilding(state: GameState, playerId: UserId, edgeId: number) {
 	return assertRoadBuildingPlacement(state, playerId, "place_road_building").pipe(
 		Effect.flatMap(({ pending }) =>
@@ -26,7 +25,6 @@ export function handlePlaceRoadBuilding(state: GameState, playerId: UserId, edge
 	)
 }
 
-/** Applies the `play road building` action to game state. */
 export function handlePlayRoadBuilding(
 	state: GameState,
 	playerId: UserId,

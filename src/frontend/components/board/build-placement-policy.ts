@@ -47,7 +47,6 @@ type ComputeBuildPlacementPolicyParams = {
 	isRoadBuildingPlacement: boolean
 }
 
-/** Single source of truth for build eligibility on board highlights and dock buttons. */
 export function computeBuildPlacementPolicy({
 	publicState,
 	hand,
@@ -120,7 +119,6 @@ export function computeBuildPlacementPolicy({
 	}
 }
 
-/** Whether road-building dev card flow is active for placement highlights. */
 export function isRoadBuildingPlacementFlow(
 	devCardFlow: DevCardFlow,
 	publicState: GamePublicState | null,

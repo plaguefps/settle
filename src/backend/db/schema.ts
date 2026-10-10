@@ -1,7 +1,6 @@
 import { sql } from "drizzle-orm"
 import { sqliteTable, text, integer, index } from "drizzle-orm/sqlite-core"
 
-/** User. */
 export const user = sqliteTable("user", {
 	id: text("id").primaryKey(),
 	name: text("name").notNull(),
@@ -16,7 +15,6 @@ export const user = sqliteTable("user", {
 		.default(sql`(unixepoch() * 1000)`),
 })
 
-/** Session. */
 export const session = sqliteTable(
 	"session",
 	{
@@ -34,7 +32,6 @@ export const session = sqliteTable(
 	table => [index("session_user_id_idx").on(table.userId)],
 )
 
-/** Account. */
 export const account = sqliteTable(
 	"account",
 	{
@@ -57,7 +54,6 @@ export const account = sqliteTable(
 	table => [index("account_user_id_idx").on(table.userId)],
 )
 
-/** Verification. */
 export const verification = sqliteTable(
 	"verification",
 	{
@@ -71,5 +67,4 @@ export const verification = sqliteTable(
 	table => [index("verification_identifier_idx").on(table.identifier)],
 )
 
-/** Auth tables for Better Auth adapter / drizzle-kit. */
 export const schema = { user, session, account, verification }

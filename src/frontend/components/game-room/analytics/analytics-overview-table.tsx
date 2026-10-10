@@ -33,7 +33,6 @@ function IconHead({ label, children }: { label: string; children: ReactNode }) {
 	)
 }
 
-/** Tab 1: per-player building and dev card stats. */
 export function AnalyticsOverviewTable({
 	publicState,
 	viewerUserId,

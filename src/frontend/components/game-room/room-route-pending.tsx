@@ -84,7 +84,6 @@ function MatchControlsCardSkeleton() {
 	)
 }
 
-/** Lobby chrome + body skeleton matching {@link RoomLobbyView} while the room route loads. */
 export function RoomRoutePending({ roomName }: { roomName: string }) {
 	return (
 		<RoomLobbyShell

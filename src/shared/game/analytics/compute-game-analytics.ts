@@ -159,7 +159,6 @@ function accumulateResourceLogEntry(
 	}
 }
 
-/** Aggregates mid-game and end-game analytics from board state and the viewer action log. */
 export function computeGameAnalytics(input: ComputeGameAnalyticsInput): GameAnalytics {
 	const { publicState, actionLog, viewerUserId, viewerTotalVictoryPoints } = input
 	const buildingCounts = indexBuildingCounts(publicState)
@@ -229,7 +228,6 @@ export function computeGameAnalytics(input: ComputeGameAnalyticsInput): GameAnal
 		const produced = producedByPlayer.get(player.userId) ?? 0
 		const trading = tradingByPlayer.get(player.userId) ?? 0
 		const stolen = stolenByPlayer.get(player.userId) ?? 0
-		// Ties keep the first source in list order (produced > trading > stolen).
 		const topSource = (
 			[
 				["produced", produced],

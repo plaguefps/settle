@@ -3,7 +3,6 @@ import type { GameLogEntry } from "@/shared/game/protocol/state/log"
 import type { UserId } from "@/shared/types/ids"
 import { RESOURCES, type DevCardType, type Resource } from "@/shared/game/types"
 
-/** Converts to resource record. */
 export function toResourceRecord(
 	resources: Partial<Record<Resource, number>>,
 ): Record<Resource, number> {
@@ -15,7 +14,6 @@ export function toResourceRecord(
 	return out
 }
 
-/** Append log. */
 export function appendLog(state: GameState, entry: GameLogEntry): GameState {
 	return {
 		...state,
@@ -23,12 +21,10 @@ export function appendLog(state: GameState, entry: GameLogEntry): GameState {
 	}
 }
 
-/** Append turn separator. */
 export function appendTurnSeparator(state: GameState): GameState {
 	return appendLog(state, { kind: "turn_separator" })
 }
 
-/** Append activated dev card. */
 export function appendActivatedDevCard(
 	state: GameState,
 	userId: UserId,
@@ -37,12 +33,10 @@ export function appendActivatedDevCard(
 	return appendLog(state, { kind: "activated_dev_card", userId, cardType })
 }
 
-/** Broadcast-safe action log: always hides robber steal resources. */
 export function redactPublicActionLog(entries: readonly GameLogEntry[]): GameLogEntry[] {
 	return entries.map(entry => redactRobberStoleForViewer(entry, null))
 }
 
-/** Viewer-specific action log for display (includes robber steals for thief/victim). */
 export function projectViewerActionLog(
 	entries: readonly GameLogEntry[],
 	viewerUserId: string,
@@ -50,18 +44,12 @@ export function projectViewerActionLog(
 	return entries.map(entry => redactRobberStoleForViewer(entry, viewerUserId))
 }
 
-/**
- * Picks the freshest viewer log when public (Agent) and private (WS) channels
- * arrive out of order. Prefer the longer log; when equal, prefer private (steal reveals).
- */
-/** Log kinds used only for client animations (never shown in Game Log UI). */
 const ANIMATION_ONLY_LOG_KINDS = new Set<GameLogEntry["kind"]>(["hex_produced"])
 
 function filterDisplayLog(entries: readonly GameLogEntry[]): GameLogEntry[] {
 	return entries.filter(entry => !ANIMATION_ONLY_LOG_KINDS.has(entry.kind))
 }
 
-/** Prefer the longer log; on equal length prefer private when `preferPrivateOnTie`. */
 function pickLongerLog(
 	publicLog: readonly GameLogEntry[],
 	privateLog: readonly GameLogEntry[],
@@ -82,7 +70,6 @@ export function selectViewerActionLog(
 	return [...pickLongerLog(pub, priv, true)]
 }
 
-/** Longest raw log for animation dispatch (keeps hex_produced entries). */
 export function selectAnimationActionLog(
 	publicLog: readonly GameLogEntry[],
 	privateLog?: readonly GameLogEntry[] | null,
@@ -102,7 +89,6 @@ function redactRobberStoleForViewer(
 	return rest
 }
 
-/** Formats resource list. */
 export function formatResourceList(resources: Partial<Record<Resource, number>>): string {
 	const parts: string[] = []
 	for (const [resource, count] of Object.entries(resources)) {

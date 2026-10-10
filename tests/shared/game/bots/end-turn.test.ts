@@ -25,7 +25,6 @@ describe("bot end turn", () => {
 		expect(started.ok).toBe(true)
 		if (!started.ok) return
 
-		// Fast-forward to playing with bot as current player (skip full setup in test).
 		const bot = started.value.players.find(p => p.isBot)
 		expect(bot).toBeDefined()
 		if (!bot) return

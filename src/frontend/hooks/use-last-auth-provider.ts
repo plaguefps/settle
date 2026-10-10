@@ -5,7 +5,6 @@ import {
 	LAST_AUTH_PROVIDER_CHANGED_EVENT,
 } from "@/shared/lib/auth-provider-storage"
 
-/** Reactively tracks the last social provider the user signed in with. */
 export function useLastAuthProvider(): AuthProvider | null {
 	const [lastUsedProvider, setLastUsedProvider] = useState(() => getLastAuthProvider())
 

@@ -34,7 +34,6 @@ async function joinGameRoom(env: Env, roomId: RoomId, identity: PlayerIdentity) 
 	return room
 }
 
-/** Loads the public room browser list over HTTP (before the lobby WebSocket syncs). */
 export const listPublicRoomsFn = createServerFn({ method: "GET" })
 	.middleware([cloudflareMiddleware])
 	.handler(async ({ context }) => {
@@ -64,7 +63,6 @@ export const createRoomFn = createServerFn({ method: "POST" })
 		return roomId
 	})
 
-/** Joins a room and returns the viewer snapshot in one HTTP round trip. */
 export const joinRoomBootstrapFn = createServerFn({ method: "POST" })
 	.validator(
 		S.Struct({
@@ -83,7 +81,6 @@ export const joinRoomBootstrapFn = createServerFn({ method: "POST" })
 		return toViewerSnapshot(snapshot)
 	})
 
-/** Applies one seated player's action. The room rejects it when that player has no open socket. */
 export const playActionFn = createServerFn({ method: "POST" })
 	.validator(
 		S.Struct({

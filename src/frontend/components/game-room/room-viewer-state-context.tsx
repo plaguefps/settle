@@ -14,7 +14,6 @@ type RoomViewerStateProviderProps = RoomViewerState & {
 	children: ReactNode
 }
 
-/** Supplies viewer-specific public/private snapshots to in-game UI subtrees. */
 export function RoomViewerStateProvider({
 	publicState,
 	privateState,
@@ -28,7 +27,6 @@ export function RoomViewerStateProvider({
 	)
 }
 
-/** Reads the current viewer's public/private game snapshots from context. */
 export function useRoomViewerState(): RoomViewerState {
 	const value = useContext(RoomViewerStateContext)
 	if (!value) {

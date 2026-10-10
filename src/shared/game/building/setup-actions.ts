@@ -21,7 +21,6 @@ import { initialBankStock } from "@/shared/game/trading/trade"
 import { withRollTimer } from "@/shared/game/turn-timer"
 import { addResources, debitBank, type ResourceHand } from "@/shared/game/types"
 
-/** Setup order. */
 export function setupOrder(state: GameState): number[] {
 	const n = state.players.length
 	const round1 =
@@ -38,7 +37,6 @@ function currentSetupPlayerIndex(state: GameState): number {
 	return setupOrder(state)[state.setupStep] ?? 0
 }
 
-/** Active setup player (matches {@link toPublicState} `currentPlayerId` when indices stay in sync). */
 export function getCurrentSetupPlayerUserId(state: GameState): UserId | null {
 	if (state.phase !== "setup") return null
 	return state.playerStates[currentSetupPlayerIndex(state)]?.userId ?? null
@@ -106,7 +104,6 @@ function dealStartingResources(
 	return next
 }
 
-/** Applies the `setup build settlement` action to game state. */
 export function handleSetupBuildSettlement(
 	state: GameState,
 	playerId: UserId,
@@ -160,7 +157,6 @@ export function handleSetupBuildSettlement(
 	})
 }
 
-/** Applies the `setup build road` action to game state. */
 export function handleSetupBuildRoad(state: GameState, playerId: UserId, edgeId: number) {
 	return Effect.gen(function* () {
 		yield* assertSetupTurn(state, playerId)

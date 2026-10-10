@@ -17,7 +17,6 @@ type EndGameModalProps = {
 	sendAction: (action: GameAction) => void
 }
 
-/** Transparent end-game modal with analytics and rematch controls. */
 export function EndGameModal({ publicState, userId, analytics, sendAction }: EndGameModalProps) {
 	const isHost = publicState.hostId === userId
 	const me = publicState.players.find(p => p.userId === userId)

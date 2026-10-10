@@ -12,7 +12,6 @@ type UseRoomSetupBoardParams = {
 	sendAction: (action: GameAction) => void
 }
 
-/** Setup-phase board highlights and placement click handlers. */
 export function useRoomSetupBoard({ publicState, userId, sendAction }: UseRoomSetupBoardParams): {
 	board: RoomBoardBindings
 	setup: RoomSetupBoardState

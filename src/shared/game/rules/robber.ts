@@ -2,13 +2,11 @@ import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import type { UserId } from "@/shared/types/ids"
 import { getPlayersOnHex } from "@/shared/game/building/validators"
 
-/** Player who can be stolen from after moving the robber to a hex. */
 export type StealTarget = {
 	userId: UserId
 	displayName: string
 }
 
-/** Opponents on `hexId` with at least one resource card (eligible steal targets). */
 export function listStealTargetsOnHex(
 	publicState: GamePublicState,
 	hexId: number,

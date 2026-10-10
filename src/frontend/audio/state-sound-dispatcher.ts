@@ -25,14 +25,12 @@ export function stateSoundSnapshotFrom(publicState: StateSoundPublicFields): Sta
 	}
 }
 
-/** Re-baseline state-sound cursor after action-log shrink (reconnect / new game). */
 export function rebaselineStateSoundOnLogShrink(
 	publicState: StateSoundPublicFields | null,
 ): StateSoundSnapshot {
 	return publicState ? stateSoundSnapshotFrom(publicState) : emptyStateSoundSnapshot()
 }
 
-/** Viewer-specific and bonus sounds driven by public-state transitions. */
 export function collectStateSoundIntents(
 	previous: StateSoundSnapshot | null,
 	next: StateSoundSnapshot,

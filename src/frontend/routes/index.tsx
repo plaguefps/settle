@@ -7,7 +7,6 @@ import { usePublicRooms } from "@/frontend/hooks/use-public-rooms"
 import { useCreateRoomMutation } from "@/frontend/mutations/room"
 import { listPublicRoomsFn } from "@/shared/server-functions/room"
 
-/** Route. */
 export const Route = createFileRoute("/")({
 	loader: async () => {
 		const rooms = await listPublicRoomsFn()

@@ -14,7 +14,6 @@ type DockContextPanelProps = {
 	devCardArea?: React.ReactNode
 }
 
-/** Expanded panel for trade, discard, or dev-card resource picking. */
 export function DockContextPanel({
 	hand,
 	devCards = [],

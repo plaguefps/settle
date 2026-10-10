@@ -9,15 +9,6 @@ import { SOCIAL_AUTH_PROVIDERS, type AuthProvider } from "@/shared/auth/social-p
 
 type AuthDrizzle = Parameters<typeof Drizzle>[0]
 
-/**
- * Alchemy's `SQLite()` layer opens a `bun:sqlite` file. Its own source says a
- * deployed Worker cannot open that file, and the SQLite guide tells Workers
- * (including `alchemy dev`) to use D1 plus `getMigrations()`. Either path
- * would replace this app's Turso database and the drizzle-kit tables in
- * `src/backend/db`. The Drizzle layer with `provider: "sqlite"` is the
- * Better Auth database that keeps those tables. `migrate: false` opts out of
- * deploy-time schema changes; drizzle-kit still owns the migrations.
- */
 const socialCredentials = (env: Env) => {
 	const credentials = {
 		google: {
@@ -60,15 +51,8 @@ const runtimeFlag = globalThis as { __ALCHEMY_RUNTIME__?: boolean }
 let runtimeFlagDepth = 0
 let runtimeFlagPrevious: boolean | undefined
 
-/** The adapter's database type is an index signature; drizzle's class is not. */
 const authDrizzle = (db: Database["Service"]): AuthDrizzle => db as AuthDrizzle
 
-/**
- * The Vite worker is not the Effect-worker bundle that defines
- * `__ALCHEMY_RUNTIME__`. Without that flag, `BetterAuth` imports its
- * deploy-time migrator on this request path. The flag is set only for the
- * constructor and then restored. `migrate: false` already skips that migrator.
- */
 const withoutDeployMigrator = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 	Effect.gen(function* () {
 		if (runtimeFlagDepth === 0) runtimeFlagPrevious = runtimeFlag.__ALCHEMY_RUNTIME__
@@ -84,7 +68,6 @@ const withoutDeployMigrator = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 		)
 	})
 
-/** Builds the Alchemy Better Auth instance for the existing Promise Drizzle client. */
 export const makeSettleAuth = (env: Env, db: Database["Service"]) =>
 	withoutDeployMigrator(
 		BetterAuth(settleAuthOptions(env)).pipe(
@@ -92,7 +75,6 @@ export const makeSettleAuth = (env: Env, db: Database["Service"]) =>
 		),
 	)
 
-/** Better Auth instance wired to Turso/libSQL via Promise Drizzle. Google and Discord only. */
 export class Auth extends Context.Service<
 	Auth,
 	Effect.Success<ReturnType<typeof makeSettleAuth>>

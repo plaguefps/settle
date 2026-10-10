@@ -1,12 +1,10 @@
 import type { DevCardType } from "./types"
 
-/** Dev card info. */
 export type DevCardInfo = {
 	name: string
 	description: string
 }
 
-/** Dev card info. */
 export const DEV_CARD_INFO: Record<DevCardType, DevCardInfo> = {
 	knight: {
 		name: "Knight",
@@ -31,7 +29,6 @@ export const DEV_CARD_INFO: Record<DevCardType, DevCardInfo> = {
 	},
 }
 
-/** Dev card tooltip. */
 export function devCardTooltip(type: DevCardType): string {
 	const { name, description } = DEV_CARD_INFO[type]
 	return `${name}. ${description}`

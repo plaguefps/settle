@@ -168,7 +168,6 @@ function dispatchLogEntry(entry: GameLogEntry, deps: AnimationLogDispatcherDeps)
 	}
 }
 
-/** Dispatch animation intents for new log entries (batches consecutive hex_produced). */
 export function dispatchAnimationLogEntries(
 	newEntries: readonly GameLogEntry[],
 	deps: AnimationLogDispatcherDeps,

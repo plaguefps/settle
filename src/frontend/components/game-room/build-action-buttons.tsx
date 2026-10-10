@@ -19,7 +19,6 @@ type BuildActionButtonsProps = {
 	onBuyDevCard: () => void
 }
 
-/** Build and dev-card actions shown only when affordable and a legal placement exists. */
 export function BuildActionButtons({
 	buildMode,
 	onBuildModeChange,

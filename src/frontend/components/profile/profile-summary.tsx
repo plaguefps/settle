@@ -10,11 +10,9 @@ import { cn } from "@/shared/lib/utils"
 type ProfileSummaryProps = {
 	identity: PlayerIdentity
 	email: string | null
-	/** Extra actions rendered above the log-out button (e.g. View Full Profile). */
 	actions?: ReactNode
 }
 
-/** Avatar, display name, blur-to-reveal email, and log out. */
 export function ProfileSummary({ identity, email, actions }: ProfileSummaryProps) {
 	const navigate = useNavigate()
 	const [isSigningOut, setIsSigningOut] = useState(false)

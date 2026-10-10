@@ -5,13 +5,11 @@ import { cn } from "@/shared/lib/utils"
 
 type RoomLobbyShellProps = {
 	roomName: string
-	/** When omitted, the connection badge is hidden (e.g. route pending). */
 	connected?: boolean
 	headerActions: ReactNode
 	children: ReactNode
 }
 
-/** Shared full-screen chrome for the pre-game room lobby and its pending shell. */
 export function RoomLobbyShell({
 	roomName,
 	connected,

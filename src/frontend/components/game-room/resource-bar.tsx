@@ -14,7 +14,6 @@ type ResourceBarProps = {
 	onDevCardCancel?: () => void
 }
 
-/** UI for resource bar. */
 export function ResourceBar({
 	hand,
 	devCards = [],

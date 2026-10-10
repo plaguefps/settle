@@ -39,7 +39,6 @@ type PublicRoomsTableProps = {
 	onJoin: (roomId: string) => void
 }
 
-/** Public rooms list with create/join actions beneath the table. */
 export function PublicRoomsTable({
 	rooms,
 	connected,

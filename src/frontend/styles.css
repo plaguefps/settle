@@ -148,7 +148,6 @@ body {
 	--radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* Single dark game theme — blue primary with white button text */
 :root {
 	color-scheme: dark;
 	accent-color: var(--primary);

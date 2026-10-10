@@ -5,16 +5,13 @@ import type { UserId } from "@/shared/types/ids"
 export type { TradeOffer } from "@/shared/game/protocol/state/trading"
 export { TradeOfferSchema } from "@/shared/game/protocol/state/trading"
 
-/** Subset used to decide who may respond to an offer. */
 export type TradeOfferResponderFields = Pick<
 	TradeOffer,
 	"fromId" | "toId" | "declinedBy" | "acceptorGiveByPlayerId"
 >
 
-/** Subset used to decide who may confirm after accepts. */
 export type TradeOfferConfirmerFields = Pick<TradeOffer, "fromId" | "toId">
 
-/** Acceptors in first-come-first-served order (still recorded in acceptorGiveByPlayerId). */
 export function tradeOfferAcceptedIds(
 	offer: Pick<TradeOffer, "acceptedPlayerIds" | "acceptorGiveByPlayerId">,
 ): UserId[] {
@@ -25,7 +22,6 @@ export function tradeOfferAcceptedIds(
 	return Object.keys(offer.acceptorGiveByPlayerId) as UserId[]
 }
 
-/** First player to accept who is still on the offer (FCFS for confirm_trade). */
 export function tradeOfferFirstAcceptor(
 	offer: Pick<TradeOffer, "acceptedPlayerIds" | "acceptorGiveByPlayerId">,
 ): UserId | null {
@@ -33,7 +29,6 @@ export function tradeOfferFirstAcceptor(
 	return ids[0] ?? null
 }
 
-/** True when the player has accepted this trade. */
 export function hasAcceptedTrade(
 	offer: Pick<TradeOffer, "acceptorGiveByPlayerId">,
 	playerId: UserId,
@@ -41,7 +36,6 @@ export function hasAcceptedTrade(
 	return playerId in offer.acceptorGiveByPlayerId
 }
 
-/** Resources the acceptor committed to give. */
 export function tradeOfferAcceptorGive(
 	offer: Pick<TradeOffer, "acceptorGiveByPlayerId" | "request">,
 	playerId: UserId,

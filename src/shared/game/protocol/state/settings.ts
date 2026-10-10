@@ -8,7 +8,6 @@ import {
 	MIN_VP_TO_WIN,
 } from "../../types"
 
-/** Host-configurable match options validated at room creation. */
 export const RoomSettingsSchema = S.Struct({
 	victoryPoints: S.Int.check(
 		S.isGreaterThanOrEqualTo(MIN_VP_TO_WIN),
@@ -21,7 +20,6 @@ export const RoomSettingsSchema = S.Struct({
 })
 export type RoomSettings = typeof RoomSettingsSchema.Type
 
-/** Host settings patch (all fields optional). */
 export const PartialRoomSettingsSchema = S.Struct({
 	victoryPoints: S.optionalKey(
 		S.Int.check(S.isGreaterThanOrEqualTo(MIN_VP_TO_WIN), S.isLessThanOrEqualTo(MAX_VP_TO_WIN)),

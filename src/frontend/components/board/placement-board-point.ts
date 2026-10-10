@@ -1,12 +1,10 @@
 import { BOARD_HEX_SIZE } from "@/frontend/components/board/board-layout"
 import { EDGE_INTERSECTIONS, intersectionPositions } from "@/shared/game/topology/hexes"
 
-/** A build target on the board topology. */
 export type PlacementBoardTarget =
 	| { kind: "intersection"; intersectionId: number }
 	| { kind: "edge"; edgeId: number }
 
-/** Board-space coordinates for a placement target (intersection or edge midpoint). */
 export function boardPointForPlacement(
 	target: PlacementBoardTarget,
 ): { x: number; y: number } | null {

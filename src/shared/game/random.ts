@@ -1,4 +1,3 @@
-/** Mulberry32 PRNG — deterministic [0, 1) floats from a numeric seed. */
 export function createRng(seed: number): () => number {
 	return () => {
 		seed |= 0
@@ -9,7 +8,6 @@ export function createRng(seed: number): () => number {
 	}
 }
 
-/** Fisher–Yates shuffle using the supplied RNG (does not mutate the input). */
 export function shuffle<T>(arr: readonly T[], rng: () => number): T[] {
 	const copy = [...arr]
 	for (let i = copy.length - 1; i > 0; i--) {

@@ -10,7 +10,6 @@ import {
 } from "@/frontend/components/board-pixi/pixi-board-pieces"
 import { intersectionPositions } from "@/shared/game/topology/hexes"
 
-/** Roads/buildings mid placement-pop (excluded from the static layer). */
 export function syncPixiPlacementPop(
 	container: Container,
 	params: BoardRenderParams,

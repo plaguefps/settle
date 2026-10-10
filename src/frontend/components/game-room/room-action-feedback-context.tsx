@@ -10,7 +10,6 @@ type RoomActionFeedbackProviderProps = RoomActionFeedback & {
 	children: ReactNode
 }
 
-/** Supplies ephemeral inline feedback for invalid player actions. */
 export function RoomActionFeedbackProvider({
 	actionHint,
 	children,
@@ -22,7 +21,6 @@ export function RoomActionFeedbackProvider({
 	)
 }
 
-/** Reads the current room action hint from context. */
 export function useRoomActionFeedback(): RoomActionFeedback {
 	const value = useContext(RoomActionFeedbackContext)
 	if (!value) {

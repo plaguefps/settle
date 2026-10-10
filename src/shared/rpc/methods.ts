@@ -15,7 +15,6 @@ export type ViewerSnapshotRpcWire = RpcWirePayload<
 	typeof LobbyRpcErrorSchema
 >
 
-/** Decodes a {@link GameRoom.playAction} RPC payload. */
 export function decodePlayActionResult(wire: unknown): RpcResult<void, PlayActionError> | null {
 	return decodeRpcResult(S.Void, PlayActionErrorSchema, wire) as RpcResult<
 		void,

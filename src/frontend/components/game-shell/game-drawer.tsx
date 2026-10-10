@@ -12,7 +12,6 @@ type GameDrawerProps = {
 	chatContent: ReactNode
 }
 
-/** Slide-over panel for game log and chat. */
 export function GameDrawer({ openTab, onClose, logContent, chatContent }: GameDrawerProps) {
 	return (
 		<Sheet open={openTab !== null} onOpenChange={open => !open && onClose()}>

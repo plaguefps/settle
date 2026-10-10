@@ -8,7 +8,6 @@ import {
 	type AudioPreferencesPatch,
 } from "@/frontend/audio/audio-preferences"
 
-/** SFX bus is active; `music` is reserved for future background music (no Howls yet). */
 export type AudioBus = "sfx" | "music"
 
 type RegisteredHowl = {
@@ -53,7 +52,6 @@ export class AudioManager {
 		this.commitPreferences({ sfxVolume: volume })
 	}
 
-	/** Reserved for future background music; persisted but no music Howls consume it yet. */
 	setMusicVolume(volume: number): void {
 		this.commitPreferences({ musicVolume: volume })
 	}

@@ -1,6 +1,5 @@
 import { iconSize, type IconProps } from "./icon-props"
 
-/** UI for settlement icon. */
 export function SettlementIcon({
 	className,
 	size,

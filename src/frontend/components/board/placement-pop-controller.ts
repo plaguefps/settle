@@ -3,19 +3,16 @@ import type { GamePublicState } from "@/shared/game/protocol/state/game"
 import { collectPlacementKeys, roadPlacementKey } from "@/frontend/components/board/placement-keys"
 import { placementPopScale } from "@/frontend/components/board/placement-pop-scale"
 
-/** Placement anim ms. */
 export const PLACEMENT_ANIM_MS = 320
 
 const EMPTY_SCALES: PlacementScaleMap = new Map()
 const EMPTY_KEYS = new Set<string>()
 
-/** Placement pop snapshot. */
 export type PlacementPopSnapshot = {
 	placementScales: PlacementScaleMap
 	animatingKeys: ReadonlySet<string>
 }
 
-/** Placement pop controller. */
 export class PlacementPopController {
 	private prev: { roads: Set<number>; buildings: Set<string> } | null = null
 	private animStarts = new Map<string, number>()
@@ -47,7 +44,6 @@ export class PlacementPopController {
 		this.rebuildSnapshot(performance.now())
 	}
 
-	/** Advance animation clock; call once per render frame. */
 	tick(now: number): void {
 		if (this.animStarts.size === 0) return
 		this.rebuildSnapshot(now)

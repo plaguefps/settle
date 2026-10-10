@@ -9,7 +9,6 @@ function devCardOrderEqual(a: readonly DevCardType[], b: readonly DevCardType[])
 	return a.length === b.length && a.every((type, index) => type === b[index])
 }
 
-/** Stable dev card type order across draws and plays. */
 export function useStableDevCardStackOrder(devCards: readonly DevCardItem[]) {
 	return useSyncedDerivedState(
 		order => syncDevCardStackOrder(order, devCards),

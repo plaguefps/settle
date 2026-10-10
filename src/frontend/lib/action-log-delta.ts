@@ -1,6 +1,5 @@
 import type { GameLogEntry } from "@/shared/game/protocol/state/log"
 
-/** Skip log-driven SFX/animations when catching up after reconnect (many entries at once). */
 export const ACTION_LOG_CATCH_UP_THRESHOLD = 6
 
 export type ActionLogDelta = {
@@ -11,11 +10,9 @@ export type ActionLogDelta = {
 export type ActionLogDeltaResult = {
 	delta: ActionLogDelta
 	nextIndex: number
-	/** Log length dropped below the cursor (new game / reconnect); do not replay entries. */
 	logShrunk: boolean
 }
 
-/** Slice new action-log entries since `lastIndex`, with reconnect catch-up and shrink handling. */
 export function computeActionLogDelta(
 	actionLog: readonly GameLogEntry[],
 	lastIndex: number,

@@ -10,9 +10,7 @@ export type AudioContextValue = {
 	setMasterMuted: (muted: boolean) => void
 	setMasterVolume: (volume: number) => void
 	setSfxVolume: (volume: number) => void
-	/** Reserved for future background music; no music Howls are registered yet. */
 	setMusicVolume: (volume: number) => void
-	/** Read-only snapshot; use setters to update. */
 	preferences: Readonly<AudioPreferences>
 }
 

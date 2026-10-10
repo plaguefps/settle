@@ -66,7 +66,6 @@ type PlayingActionBarProps = {
 	clearPendingBuildConfirm: () => void
 }
 
-/** Playing-phase dock: timer, dice, resources, contextual panels, and actions. */
 export function PlayingActionBar({
 	publicState,
 	privateState,

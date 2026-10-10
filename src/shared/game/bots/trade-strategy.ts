@@ -25,7 +25,6 @@ function handFromPartial(partial: Partial<ResourceHand>): ResourceHand {
 	return hand
 }
 
-/** Selects trade response. */
 export function pickTradeResponse(
 	state: GameState,
 	botId: UserId,
@@ -71,7 +70,6 @@ export function pickTradeResponse(
 	})
 }
 
-/** Finalize a trade after acceptors are recorded (open offers and counters). */
 export function pickTradeConfirmation(
 	state: GameState,
 	botId: UserId,
@@ -107,7 +105,6 @@ function stableResourceBundleKey(bundle: Record<Resource, number>): string {
 		.join(",")
 }
 
-/** Canonical key for offer/request sides (used to dedupe per-turn bot offers). */
 export function playerTradeTermsKey(
 	offer: Partial<ResourceHand>,
 	request: Partial<ResourceHand>,
@@ -122,7 +119,6 @@ export function playerTradeTermsKey(
 	].join("|")
 }
 
-/** Trade terms this bot already offered since the latest turn separator. */
 export function botPlayerTradeTermsOfferedThisTurn(state: GameState, botId: UserId): Set<string> {
 	const keys = new Set<string>()
 	for (let i = state.actionLog.length - 1; i >= 0; i--) {
@@ -135,7 +131,6 @@ export function botPlayerTradeTermsOfferedThisTurn(state: GameState, botId: User
 	return keys
 }
 
-/** True when some other seated player holds at least `count` of the resource. */
 export function someOtherPlayerHasResource(
 	state: GameState,
 	botId: UserId,
@@ -149,7 +144,6 @@ export function someOtherPlayerHasResource(
 	return false
 }
 
-/** Cheap need-based filter only; each survivor is scored once in planning. */
 export function enumeratePlayerTradeOffers(state: GameState, botId: UserId): GameAction[] {
 	const view = buildBotView(state, botId)
 	if (!view) return []
@@ -182,7 +176,6 @@ export function enumeratePlayerTradeOffers(state: GameState, botId: UserId): Gam
 	return offers
 }
 
-/** Pick the resource this bot needs most (private hand only — fair vs hidden opponent hands). */
 export function pickMonopolyResource(view: BotView): Resource {
 	let best: Resource = RESOURCES[0]!
 	let bestWeight = -Infinity

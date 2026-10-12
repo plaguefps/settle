@@ -7,7 +7,11 @@ import {
 	createInitialBoardView,
 } from "@/frontend/components/board/board-view-state"
 import { listBuildableSettlementIntersections } from "@/shared/game/building/validators"
-import { intersectionPositions } from "@/shared/game/topology/hexes"
+import {
+	EDGE_INTERSECTIONS,
+	INTERSECTION_EDGES,
+	intersectionPositions,
+} from "@/shared/game/topology/hexes"
 import { asUserId } from "@/shared/types/ids"
 
 const ROOM_PATH = /^\/room\/[^/]+$/
@@ -37,13 +41,17 @@ async function driveGuestSetup(page: Page, baseUrl: string): Promise<string> {
 	await page.getByRole("button", { name: "Ready up" }).click()
 	await page.getByRole("button", { name: "Ready ✓" }).waitFor()
 	await page.getByRole("button", { name: "Start Game" }).click()
-	await placeSetupSettlement(page)
+
+	const intersectionId = await placeSetupSettlement(page)
+	await placeSetupRoad(page, intersectionId)
+	await waitForBotSetupTurns(page)
+
 	const roomPath = new URL(page.url()).pathname
 	if (!isRoomPath(roomPath)) throw new Error(`expected a room path, got ${roomPath}`)
 	return roomPath
 }
 
-async function placeSetupSettlement(page: Page): Promise<void> {
+async function placeSetupSettlement(page: Page): Promise<number | undefined> {
 	await page.getByRole("heading", { name: "Get ready to play" }).waitFor({ state: "detached" })
 	await page.waitForFunction(() =>
 		[...document.querySelectorAll("button")].some(
@@ -54,13 +62,14 @@ async function placeSetupSettlement(page: Page): Promise<void> {
 	const named = page.getByRole("button", { name: /settlement|vertex/i })
 	if ((await named.count()) > 0) {
 		await named.first().click()
+		await page.waitForFunction(
+			previous => document.body.innerText.split("built a Settlement").length - 1 > previous,
+			before,
+		)
+		return undefined
 	} else {
-		await clickSetupVertex(page, before)
+		return await clickSetupVertex(page, before)
 	}
-	await page.waitForFunction(
-		previous => document.body.innerText.split("built a Settlement").length - 1 > previous,
-		before,
-	)
 }
 
 async function settlementLogCount(page: Page): Promise<number> {
@@ -68,7 +77,12 @@ async function settlementLogCount(page: Page): Promise<number> {
 	return text.split("built a Settlement").length - 1
 }
 
-async function clickSetupVertex(page: Page, settlementsBefore: number): Promise<void> {
+async function roadLogCount(page: Page): Promise<number> {
+	const text = await page.locator("body").innerText()
+	return text.split("built a Road").length - 1
+}
+
+async function clickSetupVertex(page: Page, settlementsBefore: number): Promise<number> {
 	const shot = readEnv("SHOT")
 	const viewport = page.locator("div.cursor-grab")
 	await viewport.locator("canvas").waitFor()
@@ -102,11 +116,64 @@ async function clickSetupVertex(page: Page, settlementsBefore: number): Promise<
 				)
 				.then(() => true)
 				.catch(() => false)
-			if (placed) return
+			if (placed) return id
 		}
 	}
 
 	throw new Error("setup settlement click did not add a settlement to the log")
+}
+
+async function placeSetupRoad(page: Page, intersectionId?: number): Promise<void> {
+	const before = await roadLogCount(page)
+	const viewport = page.locator("div.cursor-grab")
+	await viewport.locator("canvas").waitFor()
+	const positions = intersectionPositions(BOARD_HEX_SIZE)
+
+	const candidateEdges =
+		intersectionId != null
+			? (INTERSECTION_EDGES[intersectionId] ?? [])
+			: Object.keys(EDGE_INTERSECTIONS).map(Number)
+
+	for (const edgeId of candidateEdges) {
+		const ends = EDGE_INTERSECTIONS[edgeId]
+		if (!ends) continue
+		const [a, b] = ends
+		const pa = positions[a]
+		const pb = positions[b]
+		if (!pa || !pb) continue
+		const point = await viewportPoint(viewport, (pa.x + pb.x) / 2, (pa.y + pb.y) / 2)
+		if (!point) continue
+		try {
+			await viewport.click({ position: point, timeout: 1000 })
+		} catch {
+			continue
+		}
+		const placed = await page
+			.waitForFunction(
+				previous => document.body.innerText.split("built a Road").length - 1 > previous,
+				before,
+				{ timeout: 1000 },
+			)
+			.then(() => true)
+			.catch(() => false)
+		if (placed) return
+	}
+
+	throw new Error("setup road click did not add a road to the log")
+}
+
+async function waitForBotSetupTurns(page: Page): Promise<void> {
+	// In a 2-player match with a bot, after human places settlement + road,
+	// the CPU bot takes its setup turn (settlement + road).
+	await page.waitForFunction(
+		() => {
+			const text = document.body.innerText
+			const settlements = text.split("built a Settlement").length - 1
+			const roads = text.split("built a Road").length - 1
+			return settlements >= 2 && roads >= 2
+		},
+		{ timeout: 10_000 },
+	)
 }
 
 async function viewportPoint(

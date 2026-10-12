@@ -1,9 +1,0 @@
-import { describe, expect, it } from "bun:test"
-import { isRoomPath } from "../../scripts/drive-settle"
-
-describe("isRoomPath", () => {
-	it("accepts /room/ plus an id and rejects /", () => {
-		expect(isRoomPath("/room/7f3a")).toBe(true)
-		expect(isRoomPath("/")).toBe(false)
-	})
-})

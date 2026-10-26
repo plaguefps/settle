@@ -1,0 +1,14 @@
+{
+  "name": "web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "echo \"web: build not configured yet\"",
+    "check-types": "echo \"web: check-types not configured yet\"",
+    "dev": "echo \"web: dev not configured yet\""
+  },
+  "devDependencies": {
+    "@settle/tsconfig": "workspace:*"
+  }
+}

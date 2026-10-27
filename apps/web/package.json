@@ -1,12 +1,12 @@
 {
-  "name": "web",
+  "name": "@settle/web",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "scripts": {
-    "build": "echo \"web: build not configured yet\"",
-    "check-types": "echo \"web: check-types not configured yet\"",
-    "dev": "echo \"web: dev not configured yet\""
+  "description": "Browser application: Foldkit UI, Pixi rendering, audio, and connections.",
+  "dependencies": {
+    "@settle/game-model": "workspace:*",
+    "@settle/protocol": "workspace:*"
   },
   "devDependencies": {
     "@settle/tsconfig": "workspace:*"

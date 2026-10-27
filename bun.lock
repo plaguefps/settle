@@ -9,9 +9,64 @@
         "typescript": "^7.0.2",
       },
     },
-    "apps/web": {
-      "name": "web",
+    "apps/server": {
+      "name": "@settle/server",
       "version": "0.0.0",
+      "dependencies": {
+        "@settle/bots": "workspace:*",
+        "@settle/game-engine": "workspace:*",
+        "@settle/game-model": "workspace:*",
+        "@settle/protocol": "workspace:*",
+      },
+      "devDependencies": {
+        "@settle/tsconfig": "workspace:*",
+      },
+    },
+    "apps/web": {
+      "name": "@settle/web",
+      "version": "0.0.0",
+      "dependencies": {
+        "@settle/game-model": "workspace:*",
+        "@settle/protocol": "workspace:*",
+      },
+      "devDependencies": {
+        "@settle/tsconfig": "workspace:*",
+      },
+    },
+    "packages/bots": {
+      "name": "@settle/bots",
+      "version": "0.0.0",
+      "dependencies": {
+        "@settle/game-engine": "workspace:*",
+        "@settle/game-model": "workspace:*",
+      },
+      "devDependencies": {
+        "@settle/tsconfig": "workspace:*",
+      },
+    },
+    "packages/game-engine": {
+      "name": "@settle/game-engine",
+      "version": "0.0.0",
+      "dependencies": {
+        "@settle/game-model": "workspace:*",
+      },
+      "devDependencies": {
+        "@settle/tsconfig": "workspace:*",
+      },
+    },
+    "packages/game-model": {
+      "name": "@settle/game-model",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@settle/tsconfig": "workspace:*",
+      },
+    },
+    "packages/protocol": {
+      "name": "@settle/protocol",
+      "version": "0.0.0",
+      "dependencies": {
+        "@settle/game-model": "workspace:*",
+      },
       "devDependencies": {
         "@settle/tsconfig": "workspace:*",
       },
@@ -22,7 +77,19 @@
     },
   },
   "packages": {
+    "@settle/bots": ["@settle/bots@workspace:packages/bots"],
+
+    "@settle/game-engine": ["@settle/game-engine@workspace:packages/game-engine"],
+
+    "@settle/game-model": ["@settle/game-model@workspace:packages/game-model"],
+
+    "@settle/protocol": ["@settle/protocol@workspace:packages/protocol"],
+
+    "@settle/server": ["@settle/server@workspace:apps/server"],
+
     "@settle/tsconfig": ["@settle/tsconfig@workspace:packages/tsconfig"],
+
+    "@settle/web": ["@settle/web@workspace:apps/web"],
 
     "@turbo/darwin-64": ["@turbo/darwin-64@2.11.10", "", { "os": "darwin", "cpu": "x64" }, "sha512-By4idRap5+nLnMuRzLB4qkOPRlvNdyY1ne4VJYDyUoUB11H94k7uif9mbe3JT8JSNXs1D68uMcBj6hJ/jMQRvA=="],
 
@@ -79,7 +146,5 @@
     "turbo": ["turbo@2.11.10", "", { "optionalDependencies": { "@turbo/darwin-64": "2.11.10", "@turbo/darwin-arm64": "2.11.10", "@turbo/linux-64": "2.11.10", "@turbo/linux-arm64": "2.11.10", "@turbo/windows-64": "2.11.10", "@turbo/windows-arm64": "2.11.10" }, "bin": { "turbo": "bin/turbo" } }, "sha512-3GJYwig8ygEI89oaOZdduJX8/aw6O9eRPYHoIt6T3FZl9hkKjiyIspufJoVgqXihPoJu8M5CSV0DlZvzfohBCw=="],
 
     "typescript": ["typescript@7.0.2", "", { "optionalDependencies": { "@typescript/typescript-aix-ppc64": "7.0.2", "@typescript/typescript-darwin-arm64": "7.0.2", "@typescript/typescript-darwin-x64": "7.0.2", "@typescript/typescript-freebsd-arm64": "7.0.2", "@typescript/typescript-freebsd-x64": "7.0.2", "@typescript/typescript-linux-arm": "7.0.2", "@typescript/typescript-linux-arm64": "7.0.2", "@typescript/typescript-linux-loong64": "7.0.2", "@typescript/typescript-linux-mips64el": "7.0.2", "@typescript/typescript-linux-ppc64": "7.0.2", "@typescript/typescript-linux-riscv64": "7.0.2", "@typescript/typescript-linux-s390x": "7.0.2", "@typescript/typescript-linux-x64": "7.0.2", "@typescript/typescript-netbsd-arm64": "7.0.2", "@typescript/typescript-netbsd-x64": "7.0.2", "@typescript/typescript-openbsd-arm64": "7.0.2", "@typescript/typescript-openbsd-x64": "7.0.2", "@typescript/typescript-sunos-x64": "7.0.2", "@typescript/typescript-win32-arm64": "7.0.2", "@typescript/typescript-win32-x64": "7.0.2" }, "bin": { "tsc": "bin/tsc" } }, "sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA=="],
-
-    "web": ["web@workspace:apps/web"],
   }
 }

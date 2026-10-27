@@ -1,0 +1,10 @@
+{
+  "name": "@settle/game-model",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared game vocabulary, commands, board topology, and viewer-state schemas.",
+  "devDependencies": {
+    "@settle/tsconfig": "workspace:*"
+  }
+}

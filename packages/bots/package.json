@@ -1,0 +1,14 @@
+{
+  "name": "@settle/bots",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bot planning and heuristics that produce validated game commands.",
+  "dependencies": {
+    "@settle/game-model": "workspace:*",
+    "@settle/game-engine": "workspace:*"
+  },
+  "devDependencies": {
+    "@settle/tsconfig": "workspace:*"
+  }
+}

@@ -57,4 +57,8 @@ Run these commands from the repository root after `bun install`:
 
 The root typecheck covers TypeScript configuration files, infrastructure, scripts, and end-to-end tests. The JSON-only `@settle/tsconfig` workspace is validated through its consumers.
 
+`@effect/tsgo` patches tsrs, Oxlint, and oxlint-tsgolint through the root `prepare` script on each `bun install`. The patch explicitly disables the native TypeScript integration and keeps tsrs as the typechecker. The integration versions are pinned together because the patches target specific binaries.
+
+The shared TypeScript config enables the Effect language-service plugin. Effect diagnostics run through Oxlint's recommended type-aware preset; plugin diagnostics are disabled to avoid duplicate reports during typechecking.
+
 `oxlint.config.ts` and `oxfmt.config.ts` configure repository-wide linting and formatting. Vendored skills, public assets, dependencies, and generated output are excluded. Runtime-specific types and build entrypoints are added with their applications.

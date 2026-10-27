@@ -15,11 +15,14 @@
 		"lint:fix": "oxlint --fix --deny-warnings .",
 		"format": "oxfmt --write .",
 		"format:check": "oxfmt --check .",
-		"check": "bun run typecheck && bun run lint && bun run format:check"
+		"check": "bun run typecheck && bun run lint && bun run format:check",
+		"prepare": "effect-tsgo patch --no-typescript --tsrs --oxlint"
 	},
 	"devDependencies": {
+		"@effect/tsgo": "0.59.0",
 		"oxfmt": "0.74.0",
 		"oxlint": "1.89.0",
+		"oxlint-tsgolint": "7.0.2005",
 		"tsrs": "0.20.0-ts7.1.0-beta",
 		"turbo": "^2.11.10"
 	},

@@ -1,5 +1,5 @@
 {
-	"$schema": "https://json.schemastore.org/tsconfig",
+	"$schema": "./node_modules/@effect/tsgo/schema.json",
 	"extends": "./packages/tsconfig/base.json",
 	"include": ["*.ts", "*.mts", "*.cts", "infra", "scripts", "tests"]
 }

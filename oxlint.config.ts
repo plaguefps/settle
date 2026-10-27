@@ -1,7 +1,9 @@
+import { recommended } from "@effect/tsgo/oxlint-presets"
 import { defineConfig } from "oxlint"
 
 export default defineConfig({
-	plugins: ["typescript", "unicorn", "oxc"],
+	extends: [recommended],
+	plugins: ["typescript", "unicorn", "oxc", "effecttsgo"],
 	categories: {
 		correctness: "error",
 	},

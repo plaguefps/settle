@@ -5,7 +5,7 @@
 	"description": "Browser application: Foldkit UI, Pixi rendering, audio, and connections.",
 	"type": "module",
 	"scripts": {
-		"check-types": "tsrs --noEmit -p tsconfig.json"
+		"typecheck": "tsrs --noEmit -p tsconfig.json"
 	},
 	"dependencies": {
 		"@settle/game-model": "workspace:*",

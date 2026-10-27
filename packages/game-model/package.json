@@ -8,7 +8,7 @@
 		".": "./src/index.ts"
 	},
 	"scripts": {
-		"check-types": "tsrs --noEmit -p tsconfig.json"
+		"typecheck": "tsrs --noEmit -p tsconfig.json"
 	},
 	"devDependencies": {
 		"@settle/tsconfig": "workspace:*"

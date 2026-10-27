@@ -5,7 +5,7 @@
 	"description": "Cloudflare Worker and Durable Objects: authentication, room hosting, and persistence.",
 	"type": "module",
 	"scripts": {
-		"check-types": "tsrs --noEmit -p tsconfig.json"
+		"typecheck": "tsrs --noEmit -p tsconfig.json"
 	},
 	"dependencies": {
 		"@settle/bots": "workspace:*",

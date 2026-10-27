@@ -44,16 +44,16 @@ Empty feature directories contain `.gitkeep` files so Git preserves the structur
 
 Run these commands from the repository root after `bun install`:
 
-| Command               | Purpose                                                  |
-| --------------------- | -------------------------------------------------------- |
-| `bun run check-types` | Check root tooling and all source workspaces with tsrs   |
-| `bun run lint`        | Lint the monorepo with Oxlint; warnings fail the command |
-| `bun run lint:fix`    | Apply automatic lint fixes                               |
-| `bun run fmt`         | Format the monorepo with Oxfmt                           |
-| `bun run fmt:check`   | Check formatting without writing files                   |
-| `bun run check`       | Run typechecking, linting, and formatting checks         |
+| Command                | Purpose                                                  |
+| ---------------------- | -------------------------------------------------------- |
+| `bun run typecheck`    | Check root tooling and all source workspaces with tsrs   |
+| `bun run lint`         | Lint the monorepo with Oxlint; warnings fail the command |
+| `bun run lint:fix`     | Apply automatic lint fixes                               |
+| `bun run format`       | Format the monorepo with Oxfmt                           |
+| `bun run format:check` | Check formatting without writing files                   |
+| `bun run check`        | Run typechecking, linting, and formatting checks         |
 
-`tsrs` is pinned to `0.20.0-ts7.1.0-beta` and replaces `tsc`. Each source workspace has a `check-types` script and a `tsconfig.json` extending `@settle/tsconfig`. The browser configuration adds DOM libraries; the base configuration has no ambient runtime types.
+`tsrs` is pinned to `0.20.0-ts7.1.0-beta` and replaces `tsc`. Each source workspace has a `typecheck` script and a `tsconfig.json` extending `@settle/tsconfig`. The browser configuration adds DOM libraries; the base configuration has no ambient runtime types.
 
 The root typecheck covers TypeScript configuration files, infrastructure, scripts, and end-to-end tests. The JSON-only `@settle/tsconfig` workspace is validated through its consumers.
 

@@ -8,14 +8,14 @@
 	"type": "module",
 	"scripts": {
 		"build": "turbo build",
-		"check-types": "bun run check-types:tooling && turbo run check-types",
+		"typecheck": "bun run typecheck:tooling && turbo run typecheck",
 		"dev": "turbo dev",
-		"check-types:tooling": "tsrs --noEmit -p tsconfig.json",
+		"typecheck:tooling": "tsrs --noEmit -p tsconfig.json",
 		"lint": "oxlint --deny-warnings .",
 		"lint:fix": "oxlint --fix --deny-warnings .",
-		"fmt": "oxfmt --write .",
-		"fmt:check": "oxfmt --check .",
-		"check": "bun run check-types && bun run lint && bun run fmt:check"
+		"format": "oxfmt --write .",
+		"format:check": "oxfmt --check .",
+		"check": "bun run typecheck && bun run lint && bun run format:check"
 	},
 	"devDependencies": {
 		"oxfmt": "0.74.0",

@@ -9,6 +9,18 @@ export default defineConfig({
 	semi: false,
 	arrowParens: "avoid",
 	endOfLine: "lf",
+	sortImports: {
+		groups: [
+			"type",
+			"builtin",
+			"external",
+			["internal", "subpath"],
+			["parent", "sibling", "index"],
+			"style",
+			"unknown",
+		],
+		newlinesBetween: false,
+	},
 	ignorePatterns: [
 		".agent/**",
 		".claude/**",

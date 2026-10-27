@@ -1,13 +1,19 @@
 {
-  "name": "@settle/protocol",
-  "version": "0.0.0",
-  "private": true,
-  "type": "module",
-  "description": "Versioned HTTP and WebSocket contracts for lobby, session, and room communication.",
-  "dependencies": {
-    "@settle/game-model": "workspace:*"
-  },
-  "devDependencies": {
-    "@settle/tsconfig": "workspace:*"
-  }
+	"name": "@settle/protocol",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Versioned HTTP and WebSocket contracts for lobby, session, and room communication.",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"check-types": "tsrs --noEmit -p tsconfig.json"
+	},
+	"dependencies": {
+		"@settle/game-model": "workspace:*"
+	},
+	"devDependencies": {
+		"@settle/tsconfig": "workspace:*"
+	}
 }

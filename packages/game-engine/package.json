@@ -1,13 +1,19 @@
 {
-  "name": "@settle/game-engine",
-  "version": "0.0.0",
-  "private": true,
-  "type": "module",
-  "description": "Headless Ritmo simulation, game rules, viewer projections, and snapshot codecs.",
-  "dependencies": {
-    "@settle/game-model": "workspace:*"
-  },
-  "devDependencies": {
-    "@settle/tsconfig": "workspace:*"
-  }
+	"name": "@settle/game-engine",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Headless Ritmo simulation, game rules, viewer projections, and snapshot codecs.",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"check-types": "tsrs --noEmit -p tsconfig.json"
+	},
+	"dependencies": {
+		"@settle/game-model": "workspace:*"
+	},
+	"devDependencies": {
+		"@settle/tsconfig": "workspace:*"
+	}
 }

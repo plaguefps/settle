@@ -1,18 +1,27 @@
 {
-  "name": "settle",
-  "private": true,
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ],
-  "scripts": {
-    "build": "turbo build",
-    "check-types": "turbo check-types",
-    "dev": "turbo dev"
-  },
-  "devDependencies": {
-    "turbo": "^2.11.10",
-    "typescript": "^7.0.2"
-  },
-  "packageManager": "bun@1.4.4"
+	"name": "settle",
+	"private": true,
+	"workspaces": [
+		"apps/*",
+		"packages/*"
+	],
+	"type": "module",
+	"scripts": {
+		"build": "turbo build",
+		"check-types": "bun run check-types:tooling && turbo run check-types",
+		"dev": "turbo dev",
+		"check-types:tooling": "tsrs --noEmit -p tsconfig.json",
+		"lint": "oxlint --deny-warnings .",
+		"lint:fix": "oxlint --fix --deny-warnings .",
+		"fmt": "oxfmt --write .",
+		"fmt:check": "oxfmt --check .",
+		"check": "bun run check-types && bun run lint && bun run fmt:check"
+	},
+	"devDependencies": {
+		"oxfmt": "0.74.0",
+		"oxlint": "1.89.0",
+		"tsrs": "0.20.0-ts7.1.0-beta",
+		"turbo": "^2.11.10"
+	},
+	"packageManager": "bun@1.4.4"
 }

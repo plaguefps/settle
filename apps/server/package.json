@@ -1,16 +1,19 @@
 {
-  "name": "@settle/server",
-  "version": "0.0.0",
-  "private": true,
-  "type": "module",
-  "description": "Cloudflare Worker and Durable Objects: authentication, room hosting, and persistence.",
-  "dependencies": {
-    "@settle/game-model": "workspace:*",
-    "@settle/protocol": "workspace:*",
-    "@settle/game-engine": "workspace:*",
-    "@settle/bots": "workspace:*"
-  },
-  "devDependencies": {
-    "@settle/tsconfig": "workspace:*"
-  }
+	"name": "@settle/server",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Cloudflare Worker and Durable Objects: authentication, room hosting, and persistence.",
+	"type": "module",
+	"scripts": {
+		"check-types": "tsrs --noEmit -p tsconfig.json"
+	},
+	"dependencies": {
+		"@settle/bots": "workspace:*",
+		"@settle/game-engine": "workspace:*",
+		"@settle/game-model": "workspace:*",
+		"@settle/protocol": "workspace:*"
+	},
+	"devDependencies": {
+		"@settle/tsconfig": "workspace:*"
+	}
 }

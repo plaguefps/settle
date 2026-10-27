@@ -1,14 +1,17 @@
 {
-  "name": "@settle/web",
-  "version": "0.0.0",
-  "private": true,
-  "type": "module",
-  "description": "Browser application: Foldkit UI, Pixi rendering, audio, and connections.",
-  "dependencies": {
-    "@settle/game-model": "workspace:*",
-    "@settle/protocol": "workspace:*"
-  },
-  "devDependencies": {
-    "@settle/tsconfig": "workspace:*"
-  }
+	"name": "@settle/web",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Browser application: Foldkit UI, Pixi rendering, audio, and connections.",
+	"type": "module",
+	"scripts": {
+		"check-types": "tsrs --noEmit -p tsconfig.json"
+	},
+	"dependencies": {
+		"@settle/game-model": "workspace:*",
+		"@settle/protocol": "workspace:*"
+	},
+	"devDependencies": {
+		"@settle/tsconfig": "workspace:*"
+	}
 }

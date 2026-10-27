@@ -1,14 +1,20 @@
 {
-  "name": "@settle/bots",
-  "version": "0.0.0",
-  "private": true,
-  "type": "module",
-  "description": "Bot planning and heuristics that produce validated game commands.",
-  "dependencies": {
-    "@settle/game-model": "workspace:*",
-    "@settle/game-engine": "workspace:*"
-  },
-  "devDependencies": {
-    "@settle/tsconfig": "workspace:*"
-  }
+	"name": "@settle/bots",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Bot planning and heuristics that produce validated game commands.",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"check-types": "tsrs --noEmit -p tsconfig.json"
+	},
+	"dependencies": {
+		"@settle/game-engine": "workspace:*",
+		"@settle/game-model": "workspace:*"
+	},
+	"devDependencies": {
+		"@settle/tsconfig": "workspace:*"
+	}
 }

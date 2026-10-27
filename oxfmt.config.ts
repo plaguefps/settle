@@ -10,6 +10,18 @@ export default defineConfig({
 	arrowParens: "avoid",
 	endOfLine: "lf",
 	ignorePatterns: [
+		".agent/**",
+		".claude/**",
+		".codex/**",
+		".continue/**",
+		".cursor/**",
+		".gemini/**",
+		".opencode/**",
+		".pi/**",
+		".roo/**",
+		".windsurf/**",
+		"tools/oxlint/anti-slop/**",
+
 		".agents/**",
 		"public/**",
 		"bun.lock",

@@ -62,3 +62,11 @@ The root typecheck covers TypeScript configuration files, infrastructure, script
 The shared TypeScript config enables the Effect language-service plugin. Effect diagnostics run through Oxlint's recommended type-aware preset; plugin diagnostics are disabled to avoid duplicate reports during typechecking.
 
 `oxlint.config.ts` and `oxfmt.config.ts` configure repository-wide linting and formatting. Vendored skills, public assets, dependencies, and generated output are excluded. Runtime-specific types and build entrypoints are added with their applications.
+
+## Anti-slop rules
+
+The generic anti-slop Oxlint plugin is vendored in `tools/oxlint/anti-slop`. Its 18 rules and native `oxc/no-accumulating-spread` rule run at error severity through `bun run lint`. `@oxlint/plugins` is pinned to the same version as Oxlint; upgrade them together and check `@effect/tsgo` compatibility.
+
+Agent tooling directories and the vendored plugin are excluded from linting and formatting. The optional anti-slop Effect plugin is bundled but remains disabled until a workspace directly depends on `effect` or its rules are explicitly requested. The existing Effect-tsgo preset remains enabled.
+
+[Plugin provenance and known limitations](tools/oxlint/anti-slop/UPSTREAM.md) record the exact source revision and the additional standalone vendor typecheck finding.

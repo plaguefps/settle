@@ -8,9 +8,14 @@
 		".": "./src/index.ts"
 	},
 	"scripts": {
-		"typecheck": "vp check --no-fmt --no-lint"
+		"typecheck": "vp check --no-fmt --no-lint",
+		"test": "vp test run"
+	},
+	"dependencies": {
+		"effect": "~4.1.2"
 	},
 	"devDependencies": {
-		"@settle/tsconfig": "workspace:*"
+		"@settle/tsconfig": "workspace:*",
+		"vite-plus": "1.5.1"
 	}
 }

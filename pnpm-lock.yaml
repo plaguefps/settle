@@ -78,10 +78,17 @@ importers:
         version: link:../tsconfig
 
   packages/game-model:
+    dependencies:
+      effect:
+        specifier: ~4.1.2
+        version: 4.1.2
     devDependencies:
       '@settle/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
+      vite-plus:
+        specifier: 1.5.1
+        version: 1.5.1(@vitest/ui@5.1.0(vitest@5.1.0))
 
   packages/protocol:
     dependencies:
@@ -731,6 +738,9 @@ packages:
 
   dom-accessibility-api@0.5.16:
     resolution: {integrity: sha512-X7BJ2yElsnOJ30pZF4uIIDfBEVgF4XEBxL9Bxhy6dnrm5hkzqmsWHGTiHqRiITNhMyFLyAiWndIJP7Z1NTteDg==}
+
+  effect@4.1.2:
+    resolution: {integrity: sha512-d3Oah1WyKxFLFh19yWheS5IXIVaITzxZ71JkE1rkUozq/6EcJSU5nPk5bF2QrSygZ3SQoiNQB8TsxFriyMeMaQ==}
 
   es-module-lexer@2.3.2:
     resolution: {integrity: sha512-poHGpORABojJJucnV9KbOavETW8lBVnphkW77ER5/BQ5Fz7oXSoCNek7IH3vR5nRjdsEz926ibFYX8KtLQmdyw==}
@@ -1421,6 +1431,8 @@ snapshots:
   detect-libc@2.1.2: {}
 
   dom-accessibility-api@0.5.16: {}
+
+  effect@4.1.2: {}
 
   es-module-lexer@2.3.2: {}
 

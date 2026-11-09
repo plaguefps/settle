@@ -1,0 +1,256 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`seeded base setup > is repeatable, serializable, and versioned 1`] = `
+{
+  "faces": [
+    {
+      "number": 12,
+      "terrain": "pasture",
+    },
+    {
+      "number": 9,
+      "terrain": "fields",
+    },
+    {
+      "number": 10,
+      "terrain": "fields",
+    },
+    {
+      "number": 11,
+      "terrain": "pasture",
+    },
+    {
+      "number": 6,
+      "terrain": "mountains",
+    },
+    {
+      "number": 5,
+      "terrain": "fields",
+    },
+    {
+      "number": 8,
+      "terrain": "mountains",
+    },
+    {
+      "number": 4,
+      "terrain": "hills",
+    },
+    {
+      "number": 3,
+      "terrain": "hills",
+    },
+    {
+      "number": 11,
+      "terrain": "pasture",
+    },
+    {
+      "number": 4,
+      "terrain": "hills",
+    },
+    {
+      "number": 3,
+      "terrain": "forest",
+    },
+    {
+      "number": 8,
+      "terrain": "mountains",
+    },
+    {
+      "number": 10,
+      "terrain": "forest",
+    },
+    {
+      "number": 9,
+      "terrain": "pasture",
+    },
+    {
+      "terrain": "desert",
+    },
+    {
+      "number": 5,
+      "terrain": "forest",
+    },
+    {
+      "number": 2,
+      "terrain": "forest",
+    },
+    {
+      "number": 6,
+      "terrain": "fields",
+    },
+  ],
+  "frames": [
+    {
+      "coast": [
+        "e:v:-3:-7|v:-2:-8",
+        "e:v:-2:-8|v:-1:-7",
+        "e:v:-1:-7|v:0:-8",
+        "e:v:0:-8|v:1:-7",
+        "e:v:1:-7|v:2:-8",
+      ],
+      "id": 5,
+      "ports": [
+        "p:5:0",
+        "p:5:3",
+      ],
+    },
+    {
+      "coast": [
+        "e:v:2:-8|v:3:-7",
+        "e:v:3:-7|v:3:-5",
+        "e:v:3:-5|v:4:-4",
+        "e:v:4:-4|v:4:-2",
+        "e:v:4:-2|v:5:-1",
+      ],
+      "id": 6,
+      "ports": [
+        "p:6:2",
+      ],
+    },
+    {
+      "coast": [
+        "e:v:5:-1|v:5:1",
+        "e:v:4:2|v:5:1",
+        "e:v:4:2|v:4:4",
+        "e:v:3:5|v:4:4",
+        "e:v:3:5|v:3:7",
+      ],
+      "id": 2,
+      "ports": [
+        "p:2:2",
+      ],
+    },
+    {
+      "coast": [
+        "e:v:2:8|v:3:7",
+        "e:v:1:7|v:2:8",
+        "e:v:0:8|v:1:7",
+        "e:v:-1:7|v:0:8",
+        "e:v:-2:8|v:-1:7",
+      ],
+      "id": 3,
+      "ports": [
+        "p:3:0",
+        "p:3:3",
+      ],
+    },
+    {
+      "coast": [
+        "e:v:-3:7|v:-2:8",
+        "e:v:-3:5|v:-3:7",
+        "e:v:-4:4|v:-3:5",
+        "e:v:-4:2|v:-4:4",
+        "e:v:-5:1|v:-4:2",
+      ],
+      "id": 1,
+      "ports": [
+        "p:1:0",
+        "p:1:3",
+      ],
+    },
+    {
+      "coast": [
+        "e:v:-5:-1|v:-5:1",
+        "e:v:-5:-1|v:-4:-2",
+        "e:v:-4:-4|v:-4:-2",
+        "e:v:-4:-4|v:-3:-5",
+        "e:v:-3:-7|v:-3:-5",
+      ],
+      "id": 4,
+      "ports": [
+        "p:4:2",
+      ],
+    },
+  ],
+  "ports": [
+    {
+      "edge": "e:v:-3:-7|v:-2:-8",
+      "frame": 5,
+      "id": "p:5:0",
+      "trade": {
+        "kind": "generic",
+        "ratio": 3,
+      },
+    },
+    {
+      "edge": "e:v:0:-8|v:1:-7",
+      "frame": 5,
+      "id": "p:5:3",
+      "trade": {
+        "kind": "resource",
+        "ratio": 2,
+        "resource": "grain",
+      },
+    },
+    {
+      "edge": "e:v:3:-5|v:4:-4",
+      "frame": 6,
+      "id": "p:6:2",
+      "trade": {
+        "kind": "resource",
+        "ratio": 2,
+        "resource": "ore",
+      },
+    },
+    {
+      "edge": "e:v:4:2|v:4:4",
+      "frame": 2,
+      "id": "p:2:2",
+      "trade": {
+        "kind": "generic",
+        "ratio": 3,
+      },
+    },
+    {
+      "edge": "e:v:2:8|v:3:7",
+      "frame": 3,
+      "id": "p:3:0",
+      "trade": {
+        "kind": "generic",
+        "ratio": 3,
+      },
+    },
+    {
+      "edge": "e:v:-1:7|v:0:8",
+      "frame": 3,
+      "id": "p:3:3",
+      "trade": {
+        "kind": "resource",
+        "ratio": 2,
+        "resource": "brick",
+      },
+    },
+    {
+      "edge": "e:v:-3:7|v:-2:8",
+      "frame": 1,
+      "id": "p:1:0",
+      "trade": {
+        "kind": "generic",
+        "ratio": 3,
+      },
+    },
+    {
+      "edge": "e:v:-4:2|v:-4:4",
+      "frame": 1,
+      "id": "p:1:3",
+      "trade": {
+        "kind": "resource",
+        "ratio": 2,
+        "resource": "wool",
+      },
+    },
+    {
+      "edge": "e:v:-4:-4|v:-4:-2",
+      "frame": 4,
+      "id": "p:4:2",
+      "trade": {
+        "kind": "resource",
+        "ratio": 2,
+        "resource": "lumber",
+      },
+    },
+  ],
+  "rotation": 4,
+  "version": "base-2025-v1",
+}
+`;

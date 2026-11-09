@@ -38,7 +38,7 @@ const sides = (axial: Axial) => {
 	})
 }
 
-export const createTopology = () => {
+export const baseTopology = Effect.gen(function* () {
 	const cells: Axial[] = []
 
 	for (let r = -2; r <= 2; r++) {
@@ -50,17 +50,15 @@ export const createTopology = () => {
 	const allSides = Array.flatMap(cells, sides)
 	const uniqueSides = Array.dedupeWith(allSides, (a, b) => a.id === b.id)
 
-	const edges: readonly Edge[] = Array.map(uniqueSides, edge =>
-		Effect.runSync(
-			Schema.decodeUnknownEffect(Edge)({
-				...edge,
-				adjacentHexes: Array.map(
-					Array.filter(cells, cell => Array.some(sides(cell), side => side.id === edge.id)),
-					hexId,
-				),
-			}),
-		),
-	)
+	const edges: readonly Edge[] = yield* Effect.forEach(uniqueSides, edge =>
+		Schema.decodeUnknownEffect(Edge)({
+			...edge,
+			adjacentHexes: Array.map(
+				Array.filter(cells, cell => Array.some(sides(cell), side => side.id === edge.id)),
+				hexId,
+			),
+		}),
+	).pipe(Effect.orDie)
 
 	const allPoints = Array.flatMap(cells, corners)
 	const uniquePoints = Array.dedupeWith(allPoints, (a, b) => vertexId(a) === vertexId(b))
@@ -101,21 +99,22 @@ export const createTopology = () => {
 	let current = vertexId({ x: -3, y: -7 })
 
 	for (const _ of coastal) {
-		const next = Option.getOrUndefined(
-			Array.findFirst(
-				coastal,
-				edge =>
-					!coast.includes(edge.id) &&
-					edge.vertices.includes(current) &&
-					(coast.length !== 0 || edge.vertices.includes(vertexId({ x: -2, y: -8 }))),
-			),
+		const next = Array.findFirst(
+			coastal,
+			edge =>
+				!coast.includes(edge.id) &&
+				edge.vertices.includes(current) &&
+				(coast.length !== 0 || edge.vertices.includes(vertexId({ x: -2, y: -8 }))),
 		)
 
-		if (next === undefined) throw new Error("Base coast is disconnected")
-		coast.push(next.id)
-		const [a, b] = next.vertices
+		if (Option.isNone(next)) {
+			return yield* Effect.die("Base coast is disconnected")
+		}
+
+		coast.push(next.value.id)
+		const [a, b] = next.value.vertices
 		current = a === current ? b : a
 	}
 
 	return { hexes, vertices, edges, coast }
-}
+})

@@ -1,27 +1,38 @@
-import { Array, Effect, Schema } from "effect"
+import { Effect, HashMap, Schema } from "effect"
 import { Board, Rotation, Seed } from "./schema"
 import { createSeaFrames } from "./sea-frames"
 import { createFaces } from "./setup"
-import { createTopology } from "./topology"
+import { baseTopology } from "./topology"
 
-const topology = createTopology()
+const topology = Effect.runSync(baseTopology)
 
-const Input = Schema.Struct({ seed: Seed, rotation: Schema.optionalKey(Rotation) })
+const Input = Schema.Struct({ seed: Seed, rotation: Schema.OptionFromOptionalKey(Rotation) })
 
-export const createBaseBoard = (input: {
-	readonly seed: number
-	readonly rotation?: Rotation
-}): Board => {
-	const { seed, rotation } = Effect.runSync(Schema.decodeEffect(Input)(input))
-	const setup = createFaces({ seed, rotation })
+export const createBaseBoard = (input: typeof Input.Encoded): Board => {
+	const { seed, rotation } = Schema.decodeSync(Input)(input)
 
-	return {
-		version: "base-2025-v1",
-		seed,
-		rotation: setup.rotation,
-		...topology,
-		...createSeaFrames({ seed, coast: topology.coast }),
-		hexes: Array.map(topology.hexes, hex => ({ ...hex, face: setup.faceAt(hex.axial) })),
-		robber: setup.robber,
-	}
+	return Effect.runSync(
+		Effect.gen(function* () {
+			const setup = yield* createFaces({ seed, rotation })
+			const sea = yield* createSeaFrames({ seed, coast: topology.coast })
+
+			const hexes = yield* Effect.forEach(topology.hexes, hex =>
+				HashMap.get(setup.faces, hex.id).pipe(
+					Effect.fromOption,
+					Effect.orDie,
+					Effect.map(face => ({ ...hex, face })),
+				),
+			)
+
+			return {
+				version: "base-2025-v2",
+				seed,
+				rotation: setup.rotation,
+				...topology,
+				...sea,
+				hexes,
+				robber: setup.robber,
+			}
+		}),
+	)
 }

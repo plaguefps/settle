@@ -1,5 +1,5 @@
 import type { Rotation } from "./index"
-import { Array, Effect, Option, Schema } from "effect"
+import { Array, Effect, Option, Random, Schema } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import { Board, createBaseBoard } from "./index"
 
@@ -31,14 +31,6 @@ const numbers = [5, 2, 6, 3, 8, 10, 9, 12, 11, 4, 8, 10, 9, 4, 5, 6, 3, 11]
 
 const board = createBaseBoard({ seed: 2025 })
 
-const requireValue = <A>(value: A | undefined): A => {
-	expect(value).toBeDefined()
-
-	if (value === undefined) throw new Error("Missing test fixture")
-
-	return value
-}
-
 describe("base board topology", () => {
 	it("has shared integer identities and exact base counts", () => {
 		expect(board.hexes).toHaveLength(19)
@@ -62,20 +54,17 @@ describe("base board topology", () => {
 
 			for (const id of hex.vertices)
 				expect(
-					requireValue(Option.getOrUndefined(Array.findFirst(board.vertices, v => v.id === id)))
-						.hexes,
+					Option.getOrThrow(Array.findFirst(board.vertices, v => v.id === id)).hexes,
 				).toContain(hex.id)
 
 			for (const id of hex.edges)
 				expect(
-					requireValue(Option.getOrUndefined(Array.findFirst(board.edges, e => e.id === id)))
-						.adjacentHexes,
+					Option.getOrThrow(Array.findFirst(board.edges, e => e.id === id)).adjacentHexes,
 				).toContain(hex.id)
 
 			for (const id of hex.neighbors)
 				expect(
-					requireValue(Option.getOrUndefined(Array.findFirst(board.hexes, h => h.id === id)))
-						.neighbors,
+					Option.getOrThrow(Array.findFirst(board.hexes, h => h.id === id)).neighbors,
 				).toContain(hex.id)
 		}
 
@@ -84,14 +73,11 @@ describe("base board topology", () => {
 
 			for (const id of edge.vertices)
 				expect(
-					requireValue(Option.getOrUndefined(Array.findFirst(board.vertices, v => v.id === id)))
-						.edges,
+					Option.getOrThrow(Array.findFirst(board.vertices, v => v.id === id)).edges,
 				).toContain(edge.id)
 
 			for (const id of edge.adjacentHexes) {
-				const hex = requireValue(
-					Option.getOrUndefined(Array.findFirst(board.hexes, h => h.id === id)),
-				)
+				const hex = Option.getOrThrow(Array.findFirst(board.hexes, h => h.id === id))
 
 				expect(hex.edges).toContain(edge.id)
 
@@ -102,19 +88,17 @@ describe("base board topology", () => {
 		for (const vertex of board.vertices) {
 			for (const id of vertex.edges)
 				expect(
-					requireValue(Option.getOrUndefined(Array.findFirst(board.edges, e => e.id === id)))
-						.vertices,
+					Option.getOrThrow(Array.findFirst(board.edges, e => e.id === id)).vertices,
 				).toContain(vertex.id)
 
 			for (const id of vertex.hexes)
 				expect(
-					requireValue(Option.getOrUndefined(Array.findFirst(board.hexes, h => h.id === id)))
-						.vertices,
+					Option.getOrThrow(Array.findFirst(board.hexes, h => h.id === id)).vertices,
 				).toContain(vertex.id)
 		}
 	})
 	it("forms a connected graph and one clockwise coast cycle", () => {
-		const reached = new Set([requireValue(board.hexes[0]).id])
+		const reached = new Set([Option.getOrThrow(Array.get(board.hexes, 0)).id])
 
 		for (const _ of board.hexes)
 			for (const hex of board.hexes) {
@@ -125,7 +109,7 @@ describe("base board topology", () => {
 		expect(new Set(board.coast).size).toBe(30)
 
 		const cycle = Array.map(board.coast, id =>
-			requireValue(Option.getOrUndefined(Array.findFirst(board.edges, e => e.id === id))),
+			Option.getOrThrow(Array.findFirst(board.edges, e => e.id === id)),
 		)
 
 		const points = Array.map(Array.zip(cycle, Array.rotate(cycle, -1)), ([a, b]) => {
@@ -133,9 +117,7 @@ describe("base board topology", () => {
 			const common = Array.filter(a.vertices, id => b.vertices.includes(id))
 			expect(common).toHaveLength(1)
 
-			return requireValue(
-				Option.getOrUndefined(Array.findFirst(board.vertices, v => v.id === common[0])),
-			).point
+			return Option.getOrThrow(Array.findFirst(board.vertices, v => v.id === common[0])).point
 		})
 
 		expect(new Set(Array.map(points, p => `${p.x}:${p.y}`)).size).toBe(30)
@@ -154,10 +136,8 @@ describe("seeded base setup", () => {
 	it("is repeatable, serializable, and versioned", () => {
 		expect(createBaseBoard({ seed: 2025 })).toEqual(board)
 		expect(
-			Effect.runSync(
-				Schema.decodeEffect(Schema.fromJsonString(Board))(
-					Effect.runSync(Schema.encodeEffect(Schema.fromJsonString(Board))(board)),
-				),
+			Schema.decodeSync(Schema.fromJsonString(Board))(
+				Schema.encodeSync(Schema.fromJsonString(Board))(board),
 			),
 		).toEqual(board)
 		expect({
@@ -170,6 +150,31 @@ describe("seeded base setup", () => {
 		expect(Array.map(createBaseBoard({ seed: 2026 }).hexes, h => h.face)).not.toEqual(
 			Array.map(board.hexes, h => h.face),
 		)
+	})
+	it("replays independently of ambient randomness, prior boards, and disc rotation", () => {
+		const input = { seed: 2025, rotation: 3 } satisfies Parameters<typeof createBaseBoard>[0]
+		const expected = createBaseBoard(input)
+
+		const replay = Effect.gen(function* () {
+			yield* Random.shuffle([1, 2, 3, 4, 5])
+			createBaseBoard({ seed: 9000 })
+			yield* Random.next
+
+			return createBaseBoard(input)
+		})
+
+		for (const ambientSeed of [0, 1, "unrelated"])
+			expect(Effect.runSync(replay.pipe(Random.withSeed(ambientSeed)))).toEqual(expected)
+
+		for (const rotation of rotations) {
+			const rotated = createBaseBoard({ seed: input.seed, rotation })
+
+			expect(Array.map(rotated.hexes, hex => hex.face.terrain)).toEqual(
+				Array.map(expected.hexes, hex => hex.face.terrain),
+			)
+			expect(rotated.frames).toEqual(expected.frames)
+			expect(rotated.ports).toEqual(expected.ports)
+		}
 	})
 	it("validates seed and rotation at the constructor boundary", () => {
 		for (const seed of [-1, 0x100000000, 1.5, NaN, Infinity])
@@ -193,8 +198,8 @@ describe("seeded base setup", () => {
 				counts("desert"),
 			]).toEqual([4, 4, 4, 3, 3, 1])
 
-			const desert = requireValue(
-				Option.getOrUndefined(Array.findFirst(result.hexes, h => h.face.terrain === "desert")),
+			const desert = Option.getOrThrow(
+				Array.findFirst(result.hexes, h => h.face.terrain === "desert"),
 			)
 
 			expect(desert.id).toBe(result.robber)
@@ -213,15 +218,13 @@ describe("seeded base setup", () => {
 				desertPositions.add(result.robber)
 
 				const ordered = Array.map(expectedPath, pair => {
-					let q = requireValue(pair[0])
-					let r = requireValue(pair[1])
+					let q = Option.getOrThrow(Array.get(pair, 0))
+					let r = Option.getOrThrow(Array.get(pair, 1))
 
 					for (let turn = 0; turn < rotation; turn++) [q, r] = [-r, q + r]
 
-					return requireValue(
-						Option.getOrUndefined(
-							Array.findFirst(result.hexes, h => h.axial.q === q && h.axial.r === r),
-						),
+					return Option.getOrThrow(
+						Array.findFirst(result.hexes, h => h.axial.q === q && h.axial.r === r),
 					)
 				})
 
@@ -257,8 +260,8 @@ describe("physical sea frames", () => {
 	]
 
 	it("anchors the clockwise coast at the documented upper-left seam", () => {
-		const first = requireValue(
-			Option.getOrUndefined(Array.findFirst(board.edges, edge => edge.id === board.coast[0])),
+		const first = Option.getOrThrow(
+			Array.findFirst(board.edges, edge => edge.id === board.coast[0]),
 		)
 
 		expect(first.vertices).toEqual(["v:-3:-7", "v:-2:-8"])
@@ -282,9 +285,7 @@ describe("physical sea frames", () => {
 			const vertices = Array.flatMap(
 				result.ports,
 				port =>
-					requireValue(
-						Option.getOrUndefined(Array.findFirst(result.edges, edge => edge.id === port.edge)),
-					).vertices,
+					Option.getOrThrow(Array.findFirst(result.edges, edge => edge.id === port.edge)).vertices,
 			)
 
 			expect(new Set(vertices).size).toBe(18)
@@ -299,9 +300,7 @@ describe("physical sea frames", () => {
 				expect(frame.coast).toEqual(result.coast.slice(slot * 5, slot * 5 + 5))
 
 				const ports = Array.map(frame.ports, id =>
-					requireValue(
-						Option.getOrUndefined(Array.findFirst(result.ports, port => port.id === id)),
-					),
+					Option.getOrThrow(Array.findFirst(result.ports, port => port.id === id)),
 				)
 
 				expect(
@@ -315,9 +314,8 @@ describe("physical sea frames", () => {
 					expect(port.frame).toBe(frame.id)
 					expect(result.coast).toContain(port.edge)
 					expect(
-						requireValue(
-							Option.getOrUndefined(Array.findFirst(result.edges, edge => edge.id === port.edge)),
-						).adjacentHexes,
+						Option.getOrThrow(Array.findFirst(result.edges, edge => edge.id === port.edge))
+							.adjacentHexes,
 					).toHaveLength(1)
 					expect(port.trade.ratio).toBe(port.trade.kind === "generic" ? 3 : 2)
 				}

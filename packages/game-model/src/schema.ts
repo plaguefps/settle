@@ -112,7 +112,7 @@ export const SeaFrame = Schema.Struct({
 export type SeaFrame = typeof SeaFrame.Type
 
 export const Board = Schema.Struct({
-	version: Schema.Literal("base-2025-v1"),
+	version: Schema.Literal("base-2025-v2"),
 	seed: Seed,
 	rotation: Rotation,
 	hexes: Schema.Array(Hex).check(Schema.isBetweenLength(19, 19)),

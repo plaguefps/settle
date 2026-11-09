@@ -1,10 +1,10 @@
-import { recommended } from "@effect/tsgo/oxlint-presets"
+import { effectNative, recommended, style } from "@effect/tsgo/oxlint-presets"
 import { defineConfig } from "vite-plus"
 
 export default defineConfig({
 	lint: {
 		options: { typeAware: true, typeCheck: true },
-		extends: [recommended],
+		extends: [recommended, effectNative, style],
 		plugins: ["typescript", "unicorn", "oxc", "effecttsgo"],
 		jsPlugins: [{ name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" }],
 		categories: {

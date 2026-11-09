@@ -11,7 +11,8 @@
 		"format": "vp fmt --write .",
 		"format:check": "vp fmt --check .",
 		"check": "vp check --deny-warnings",
-		"prepare": "effect-tsgo patch --no-typescript --oxlint"
+		"prepare": "effect-tsgo patch --no-typescript --oxlint",
+		"test": "vp run -r test"
 	},
 	"devDependencies": {
 		"@effect/tsgo": "0.67.5",

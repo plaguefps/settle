@@ -1,0 +1,58 @@
+import { Board, createBaseBoard } from "@settle/game-model"
+import { Effect, Schema } from "effect"
+import { Command, given, message, model, story } from "foldkit/story"
+import { describe, expect, it } from "vite-plus/test"
+import { Message, type Model, init, update } from "./main"
+
+const initial: Model = init().model
+
+describe("island controls", () => {
+	it("starts with a valid generated base board and a quiet topology overlay", () => {
+		expect(initial.seed).toBe(2025)
+		expect(initial.board).toEqual(createBaseBoard({ seed: 2025 }))
+		expect(initial.topology).toBe(false)
+		expect(Effect.runSync(Schema.decodeEffect(Board)(initial.board))).toEqual(initial.board)
+	})
+
+	it("shows topology, generates consecutive boards, and hides topology without changing the board", () => {
+		story(
+			update,
+			given(initial),
+			message(Message.ToggledTopology({ isChecked: true })),
+			model(current => {
+				expect(current.topology).toBe(true)
+				expect(current.board).toEqual(initial.board)
+			}),
+			message(Message.ClickedNewBoard()),
+			model(current => {
+				expect(current.seed).toBe(2026)
+				expect(current.board).toEqual(createBaseBoard({ seed: 2026 }))
+				expect(current.board.hexes).not.toEqual(initial.board.hexes)
+				expect(current.topology).toBe(true)
+				expect(current.board.vertices).toHaveLength(54)
+				expect(current.board.edges).toHaveLength(72)
+			}),
+			message(Message.ClickedNewBoard()),
+			message(Message.ToggledTopology({ isChecked: false })),
+			model(current => {
+				expect(current.seed).toBe(2027)
+				expect(current.board).toEqual(createBaseBoard({ seed: 2027 }))
+				expect(current.topology).toBe(false)
+			}),
+			Command.expectNone(),
+		)
+	})
+
+	it("wraps the maximum seed to zero and produces a valid board", () => {
+		story(
+			update,
+			given({ seed: 0xffffffff, board: createBaseBoard({ seed: 0xffffffff }), topology: false }),
+			message(Message.ClickedNewBoard()),
+			model(current => {
+				expect(current.seed).toBe(0)
+				expect(current.board).toEqual(createBaseBoard({ seed: 0 }))
+			}),
+			Command.expectNone(),
+		)
+	})
+})

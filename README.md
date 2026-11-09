@@ -1,6 +1,6 @@
 # Settle
 
-Settle's rewrite uses pnpm workspaces and Vite+. The workspace directories and dependencies are scaffolded; application code follows separately.
+Settle's rewrite uses pnpm workspaces and Vite+. The web index previews a deterministic CATAN base board and a terrain and building-piece gallery.
 
 ## Workspaces
 
@@ -36,9 +36,9 @@ The browser receives viewer projections. The server owns authoritative room stat
 
 `infra` holds deployment composition. `tests/e2e` holds cross-application scenarios; package tests live with their package.
 
-`public` retains the existing game assets. The web build's asset configuration is deferred to application setup.
+`public` retains the existing game assets. The web app serves these assets through its Vite `publicDir` configuration.
 
-Empty feature directories contain `.gitkeep` files so Git preserves the structure. Each source workspace has an empty module entrypoint so its typecheck runs before application code exists. Internal packages export that entrypoint as TypeScript source.
+Empty feature directories contain `.gitkeep` files so Git preserves the structure. Scaffold-only workspaces retain an empty module entrypoint so their typecheck runs before application code exists. Internal packages export TypeScript source.
 
 ## Tooling commands
 
@@ -65,7 +65,7 @@ The shared TypeScript config enables the Effect language-service plugin. Effect 
 
 The `lint` and `fmt` blocks in `vite.config.ts` configure repository-wide linting and formatting. Vendored skills, public assets, dependencies, and generated output are excluded. Runtime-specific types and build entrypoints are added with their applications.
 
-Vite+ owns linting, formatting, and workspace task execution. `pnpm exec vp` exposes the local CLI without a global installation. `pnpm build` and `pnpm dev` run workspace tasks when applications define them; there are no build or dev entrypoints in the scaffold yet. Future Vite and Vitest dependencies resolve to the versions bundled by Vite+ through workspace overrides.
+Vite+ owns linting, formatting, and workspace task execution. `pnpm exec vp` exposes the local CLI without a global installation. `pnpm build` builds the web app and `pnpm dev` starts its development server. `pnpm test` runs package tests. Future Vite and Vitest dependencies resolve to the versions bundled by Vite+ through workspace overrides.
 
 `lint.options.typeAware` and `lint.options.typeCheck` enable the integrated type checker. `pnpm typecheck` runs that path with formatting and lint rules disabled; `pnpm check` runs all three checks together.
 
@@ -76,3 +76,11 @@ The generic anti-slop Oxlint plugin is vendored in `tools/oxlint/anti-slop`. Its
 Agent tooling directories and the vendored plugin are excluded from linting and formatting. The optional anti-slop Effect plugin is bundled but remains disabled until a workspace directly depends on `effect` or its rules are explicitly requested. The existing Effect-tsgo preset remains enabled.
 
 [Plugin provenance and known limitations](tools/oxlint/anti-slop/UPSTREAM.md) record the exact source revision and the additional standalone vendor typecheck finding.
+
+## Board preview
+
+Run `pnpm dev` and open `http://localhost:5173`. The index starts at seed 2025. **New board** advances to the next seed, wrapping the unsigned 32-bit maximum to zero. **Show topology** overlays the domain board's 54 shared vertices and 72 shared edges. The board includes the generated terrain, 18 number tokens, nine ports, six sea-frame sections, and the robber on its desert. The gallery shows all six terrain types and each building in four player colors. No pieces can be placed and no gameplay runs yet.
+
+The web app uses Foldkit's synchronous application runtime and stateless Button and Checkbox helpers. SVG coordinates project the game model's integer lattice without rebuilding topology. Terrain WebP images are aligned by their visible hex bounds and clipped at shared vertices.
+
+Run `pnpm --filter @settle/web build` for a production build, then `pnpm --filter @settle/web preview` to serve it on port 5173. `pnpm --filter @settle/web test` runs the controls' Story specifications.

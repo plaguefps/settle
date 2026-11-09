@@ -26,7 +26,7 @@ export const piece = ({
 }) => {
 	const outline = [h.Stroke("#17313d"), h.StrokeWidth("1.5"), h.StrokeLinejoin("round")]
 
-	if (kind === "road")
+	if (kind === "road") {
 		return h.g(
 			[],
 			[
@@ -39,11 +39,15 @@ export const piece = ({
 				h.path([h.Stroke("#fff"), h.StrokeOpacity(".25"), h.D("M-17 2 H22")], []),
 			],
 		)
+	}
 
 	const front =
 		kind === "settlement"
 			? "M-21 4 L-21 -12 L-7 -26 L7 -12 L7 13 L-21 13 Z"
 			: "M-26 13 L-26 -11 L-13 -24 L0 -11 L0 -1 L10 -1 L10 -24 L22 -34 L34 -24 L34 13 Z"
+
+	const side =
+		kind === "settlement" ? "M7 -12 L19 -18 L19 6 L7 13 Z" : "M34 -24 L43 -29 L43 6 L34 13 Z"
 
 	return h.g(
 		[],
@@ -61,18 +65,8 @@ export const piece = ({
 				],
 				[],
 			),
-			h.path(
-				[
-					h.Fill("#000"),
-					h.Opacity(".2"),
-					h.D(
-						kind === "settlement"
-							? "M7 -12 L19 -18 L19 6 L7 13 Z"
-							: "M34 -24 L43 -29 L43 6 L34 13 Z",
-					),
-				],
-				[],
-			),
+			h.path([...outline, h.Fill("currentColor"), h.D(side)], []),
+			h.path([h.Fill("#000"), h.Opacity(".2"), h.D(side)], []),
 			h.path(
 				[
 					...outline,

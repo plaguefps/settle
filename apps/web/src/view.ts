@@ -7,7 +7,7 @@ import { Message, type Model } from "./main"
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Foldkit owns this callback signature.
 export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
-	title: `Settle · Island ${model.seed}`,
+	title: `Settle · Island ${model.board.seed}`,
 	body: h.div(
 		[h.Class("table")],
 		[
@@ -18,7 +18,7 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
 						[h.Href("/"), h.Class("wordmark")],
 						[h.span([h.Class("mark"), h.AriaHidden(true)], ["⬡"]), "Settle"],
 					),
-					h.span([h.Class("edition")], ["THE ISLAND TABLE / BASE EDITION"]),
+					h.span([h.Class("edition")], ["Base CATAN board"]),
 				],
 			),
 			h.main(
@@ -32,15 +32,12 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
 								[
 									h.div(
 										[],
-										[
-											h.p([h.Class("eyebrow")], ["A NEW SHORE, EVERY TIME"]),
-											h.h1([], ["Your island awaits."]),
-										],
+										[h.p([h.Class("eyebrow")], ["Base game"]), h.h1([], ["Board preview"])],
 									),
 									h.div(
 										[h.Class("controls")],
 										[
-											h.span([h.Class("seed"), h.AriaLive("polite")], [`SEED ${model.seed}`]),
+											h.span([h.Class("seed"), h.AriaLive("polite")], [`Seed ${model.board.seed}`]),
 											Button.view(
 												{
 													onClick: Message.ClickedNewBoard(),
@@ -59,11 +56,11 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
 							h.div(
 								[h.Class("board-table")],
 								[
-									boardView({ board: model.board, topology: model.topology, h }),
+									boardView({ board: model.board, topology: model.isTopologyVisible, h }),
 									h.div(
 										[h.Class("board-caption")],
 										[
-											h.span([], ["19 hexes · 9 harbors · endless possibilities"]),
+											h.span([], ["19 hexes · 18 number discs · 9 ports"]),
 											h.span([h.Class("compass"), h.AriaHidden(true)], ["N ↑"]),
 										],
 									),
@@ -75,7 +72,7 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
 									Checkbox.view(
 										{
 											id: "topology",
-											isChecked: model.topology,
+											isChecked: model.isTopologyVisible,
 											onToggle: isChecked => Message.ToggledTopology({ isChecked }),
 											toView: attributes =>
 												h.div(
@@ -83,7 +80,7 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
 													[
 														h.button(
 															[...attributes.checkbox, h.Class("check")],
-															[model.topology ? "✓" : ""],
+															[model.isTopologyVisible ? "✓" : ""],
 														),
 														h.span([...attributes.label], ["Show topology"]),
 													],
@@ -94,9 +91,9 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
 									h.p(
 										[h.Class("topology-note"), h.AriaLive("polite")],
 										[
-											model.topology
+											model.isTopologyVisible
 												? "54 shared vertices · 72 shared edges"
-												: "A fresh base board. Ready to explore.",
+												: "Robber starts on the desert.",
 										],
 									),
 								],
@@ -108,10 +105,7 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
 			),
 			h.footer(
 				[h.Class("page-footer")],
-				[
-					h.span([], ["SETTLE / BUILT FOR THE TABLE"]),
-					h.span([], ["Board preview · No game in progress"]),
-				],
+				[h.span([], ["Settle"]), h.span([], ["Board preview · No game in progress"])],
 			),
 		],
 	),
@@ -126,12 +120,9 @@ const gallery = (h: HtmlBuilder<Message>) =>
 				[
 					h.div(
 						[],
-						[
-							h.p([h.Class("eyebrow")], ["KNOW YOUR ISLAND"]),
-							h.h2([], ["The pieces of possibility."]),
-						],
+						[h.p([h.Class("eyebrow")], ["Terrain and artwork"]), h.h2([], ["Tiles and pieces"])],
 					),
-					h.p([], ["Six landscapes. Four colors. A world to build."]),
+					h.p([], ["Base game terrain and four player colors."]),
 				],
 			),
 			h.div(
@@ -158,13 +149,10 @@ const gallery = (h: HtmlBuilder<Message>) =>
 					h.div(
 						[h.Class("kit-intro")],
 						[
-							h.p([h.Class("eyebrow")], ["THE BUILDING KIT"]),
-							h.h3([], ["Small pieces.\nGrand plans."]),
-							h.p([], ["Roads connect. Settlements begin. Cities grow."]),
-							h.p(
-								[h.Class("specimen-note")],
-								["Display specimens only. Nothing is placed on the board."],
-							),
+							h.p([h.Class("eyebrow")], ["Player supply"]),
+							h.h3([], ["Player pieces"]),
+							h.p([], ["15 roads, 5 settlements, and 4 cities per color."]),
+							h.p([h.Class("specimen-note")], ["Display specimens for future board placement."]),
 						],
 					),
 					h.div(
@@ -173,10 +161,10 @@ const gallery = (h: HtmlBuilder<Message>) =>
 							h.div(
 								[h.Class("piece-row column-headings")],
 								[
-									h.span([], ["COLOR"]),
-									h.span([], ["ROAD"]),
-									h.span([], ["SETTLEMENT"]),
-									h.span([], ["CITY"]),
+									h.span([], ["Color"]),
+									h.span([], ["Road"]),
+									h.span([], ["Settlement"]),
+									h.span([], ["City"]),
 								],
 							),
 							...Array.map(colors, color =>
@@ -214,7 +202,7 @@ const gallery = (h: HtmlBuilder<Message>) =>
 								[robber(h)],
 							),
 							h.h3([], ["The robber"]),
-							h.p([], ["At home in the desert.\nFor now."]),
+							h.p([], ["Starts on the desert."]),
 						],
 					),
 				],

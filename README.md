@@ -6,7 +6,7 @@ Settle's rewrite uses pnpm workspaces and Vite+. The web index previews a determ
 
 | Directory              | Package               | Responsibility                                                      |
 | ---------------------- | --------------------- | ------------------------------------------------------------------- |
-| `apps/web`             | `@settle/web`         | Foldkit UI, Pixi canvas, browser connections, and audio             |
+| `apps/web`             | `@settle/web`         | Foldkit UI, SVG board rendering, browser connections, and audio     |
 | `apps/server`          | `@settle/server`      | Cloudflare Worker, authentication, Durable Objects, and persistence |
 | `packages/game-model`  | `@settle/game-model`  | Shared IDs, commands, topology, and viewer-state schemas            |
 | `packages/protocol`    | `@settle/protocol`    | Versioned HTTP and WebSocket contracts                              |

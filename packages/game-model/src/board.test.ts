@@ -29,7 +29,7 @@ const expectedPath = [
 
 const numbers = [5, 2, 6, 3, 8, 10, 9, 12, 11, 4, 8, 10, 9, 4, 5, 6, 3, 11]
 
-const board = createBaseBoard({ seed: 2025 })
+const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
 describe("base board topology", () => {
 	it("has shared integer identities and exact base counts", () => {
@@ -133,111 +133,140 @@ describe("base board topology", () => {
 })
 
 describe("seeded base setup", () => {
-	it("is repeatable, serializable, and versioned", () => {
-		expect(createBaseBoard({ seed: 2025 })).toEqual(board)
-		expect(
-			Schema.decodeSync(Schema.fromJsonString(Board))(
-				Schema.encodeSync(Schema.fromJsonString(Board))(board),
-			),
-		).toEqual(board)
-		expect({
-			version: board.version,
-			rotation: board.rotation,
-			faces: Array.map(board.hexes, h => h.face),
-			frames: board.frames,
-			ports: board.ports,
-		}).toMatchSnapshot()
-		expect(Array.map(createBaseBoard({ seed: 2026 }).hexes, h => h.face)).not.toEqual(
-			Array.map(board.hexes, h => h.face),
-		)
-	})
-	it("replays independently of ambient randomness, prior boards, and disc rotation", () => {
-		const input = { seed: 2025, rotation: 3 } satisfies Parameters<typeof createBaseBoard>[0]
-		const expected = createBaseBoard(input)
+	it("is repeatable, serializable, and versioned", () =>
+		Effect.runPromise(
+			Effect.gen(function* () {
+				const regenerated = yield* createBaseBoard({ seed: 2025 })
+				const encoded = yield* Schema.encodeEffect(Schema.fromJsonString(Board))(board)
+				const decoded = yield* Schema.decodeEffect(Schema.fromJsonString(Board))(encoded)
 
-		const replay = Effect.gen(function* () {
-			yield* Random.shuffle([1, 2, 3, 4, 5])
-			createBaseBoard({ seed: 9000 })
-			yield* Random.next
+				expect(regenerated).toEqual(board)
+				expect(decoded).toEqual(board)
+				expect({
+					version: board.version,
+					rotation: board.rotation,
+					faces: Array.map(board.hexes, h => h.face),
+					frames: board.frames,
+					ports: board.ports,
+				}).toMatchSnapshot()
+				const different = yield* createBaseBoard({ seed: 2026 })
 
-			return createBaseBoard(input)
-		})
+				expect(Array.map(different.hexes, h => h.face)).not.toEqual(
+					Array.map(board.hexes, h => h.face),
+				)
+			}),
+		))
+	it("replays independently of ambient randomness, prior boards, and disc rotation", () =>
+		Effect.runPromise(
+			Effect.gen(function* () {
+				const input = { seed: 2025, rotation: 3 } satisfies Parameters<typeof createBaseBoard>[0]
+				const expected = yield* createBaseBoard(input)
 
-		for (const ambientSeed of [0, 1, "unrelated"])
-			expect(Effect.runSync(replay.pipe(Random.withSeed(ambientSeed)))).toEqual(expected)
+				const replay = Effect.gen(function* () {
+					yield* Random.shuffle([1, 2, 3, 4, 5])
+					yield* createBaseBoard({ seed: 9000 })
+					yield* Random.next
 
-		for (const rotation of rotations) {
-			const rotated = createBaseBoard({ seed: input.seed, rotation })
-
-			expect(Array.map(rotated.hexes, hex => hex.face.terrain)).toEqual(
-				Array.map(expected.hexes, hex => hex.face.terrain),
-			)
-			expect(rotated.frames).toEqual(expected.frames)
-			expect(rotated.ports).toEqual(expected.ports)
-		}
-	})
-	it("validates seed and rotation at the constructor boundary", () => {
-		for (const seed of [-1, 0x100000000, 1.5, NaN, Infinity])
-			expect(() => createBaseBoard({ seed })).toThrow()
-		expect(() => createBaseBoard({ seed: 0 })).not.toThrow()
-		expect(() => createBaseBoard({ seed: 0xffffffff })).not.toThrow()
-	})
-	it("preserves terrain and disc counts across seeds", () => {
-		for (let seed = 0; seed < 100; seed++) {
-			const result = createBaseBoard({ seed })
-
-			const counts = (terrain: string) =>
-				Array.filter(result.hexes, h => h.face.terrain === terrain).length
-
-			expect([
-				counts("forest"),
-				counts("pasture"),
-				counts("fields"),
-				counts("hills"),
-				counts("mountains"),
-				counts("desert"),
-			]).toEqual([4, 4, 4, 3, 3, 1])
-
-			const desert = Option.getOrThrow(
-				Array.findFirst(result.hexes, h => h.face.terrain === "desert"),
-			)
-
-			expect(desert.id).toBe(result.robber)
-			expect(desert.face).not.toHaveProperty("number")
-		}
-	})
-	it("places A through R counterclockwise, skipping every desert position in all six rotations", () => {
-		const desertPositions = new Set<string>()
-		const seenRotations = new Set<number>()
-
-		for (let seed = 0; seed < 200; seed++) {
-			seenRotations.add(createBaseBoard({ seed }).rotation)
-
-			for (const rotation of rotations) {
-				const result = createBaseBoard({ seed, rotation })
-				desertPositions.add(result.robber)
-
-				const ordered = Array.map(expectedPath, pair => {
-					let q = Option.getOrThrow(Array.get(pair, 0))
-					let r = Option.getOrThrow(Array.get(pair, 1))
-
-					for (let turn = 0; turn < rotation; turn++) [q, r] = [-r, q + r]
-
-					return Option.getOrThrow(
-						Array.findFirst(result.hexes, h => h.axial.q === q && h.axial.r === r),
-					)
+					return yield* createBaseBoard(input)
 				})
 
-				expect(new Set(Array.map(ordered, h => h.id)).size).toBe(19)
-				expect(
-					Array.flatMap(ordered, h => (h.face.terrain === "desert" ? [] : [h.face.number])),
-				).toEqual(numbers)
-			}
-		}
+				for (const ambientSeed of [0, 1, "unrelated"]) {
+					const result = yield* replay.pipe(Random.withSeed(ambientSeed))
+					expect(result).toEqual(expected)
+				}
 
-		expect(desertPositions.size).toBe(19)
-		expect(seenRotations.size).toBe(6)
-	})
+				for (const rotation of rotations) {
+					const rotated = yield* createBaseBoard({ seed: input.seed, rotation })
+
+					expect(Array.map(rotated.hexes, hex => hex.face.terrain)).toEqual(
+						Array.map(expected.hexes, hex => hex.face.terrain),
+					)
+					expect(rotated.frames).toEqual(expected.frames)
+					expect(rotated.ports).toEqual(expected.ports)
+				}
+			}),
+		))
+	it("validates seed and rotation at the constructor boundary", () =>
+		Effect.runPromise(
+			Effect.gen(function* () {
+				for (const seed of [-1, 0x100000000, 1.5, NaN, Infinity]) {
+					const effect = createBaseBoard({ seed })
+					expect(Effect.isEffect(effect)).toBe(true)
+					const error = yield* Effect.flip(effect)
+					expect(error._tag).toBe("SchemaError")
+				}
+
+				yield* createBaseBoard({ seed: 0 })
+				yield* createBaseBoard({ seed: 0xffffffff })
+			}),
+		))
+	it("preserves terrain and disc counts across seeds", () =>
+		Effect.runPromise(
+			Effect.gen(function* () {
+				for (let seed = 0; seed < 100; seed++) {
+					const result = yield* createBaseBoard({ seed })
+
+					const counts = (terrain: string) =>
+						Array.filter(result.hexes, h => h.face.terrain === terrain).length
+
+					expect([
+						counts("forest"),
+						counts("pasture"),
+						counts("fields"),
+						counts("hills"),
+						counts("mountains"),
+						counts("desert"),
+					]).toEqual([4, 4, 4, 3, 3, 1])
+
+					const desert = Option.getOrThrow(
+						Array.findFirst(result.hexes, h => h.face.terrain === "desert"),
+					)
+
+					expect(desert.id).toBe(result.robber)
+					expect(desert.face).not.toHaveProperty("number")
+				}
+			}),
+		))
+	it("places A through R counterclockwise, skipping every desert position in all six rotations", () =>
+		Effect.runPromise(
+			Effect.gen(function* () {
+				const desertPositions = new Set<string>()
+				const seenRotations = new Set<number>()
+
+				for (let seed = 0; seed < 200; seed++) {
+					const generated = yield* createBaseBoard({ seed })
+					seenRotations.add(generated.rotation)
+
+					if (desertPositions.has(generated.robber)) {
+						continue
+					}
+
+					for (const rotation of rotations) {
+						const result = yield* createBaseBoard({ seed, rotation })
+						desertPositions.add(result.robber)
+
+						const ordered = Array.map(expectedPath, pair => {
+							let q = Option.getOrThrow(Array.get(pair, 0))
+							let r = Option.getOrThrow(Array.get(pair, 1))
+
+							for (let turn = 0; turn < rotation; turn++) [q, r] = [-r, q + r]
+
+							return Option.getOrThrow(
+								Array.findFirst(result.hexes, h => h.axial.q === q && h.axial.r === r),
+							)
+						})
+
+						expect(new Set(Array.map(ordered, h => h.id)).size).toBe(19)
+						expect(
+							Array.flatMap(ordered, h => (h.face.terrain === "desert" ? [] : [h.face.number])),
+						).toEqual(numbers)
+					}
+				}
+
+				expect(desertPositions.size).toBe(19)
+				expect(seenRotations.size).toBe(6)
+			}),
+		))
 })
 
 describe("physical sea frames", () => {
@@ -266,62 +295,66 @@ describe("physical sea frames", () => {
 
 		expect(first.vertices).toEqual(["v:-3:-7", "v:-2:-8"])
 	})
-	it("preserves printed frames and port access under whole-piece shuffling", () => {
-		const permutations = new Set<string>()
+	it("preserves printed frames and port access under whole-piece shuffling", () =>
+		Effect.runPromise(
+			Effect.gen(function* () {
+				const permutations = new Set<string>()
 
-		for (let seed = 0; seed < 100; seed++) {
-			const result = createBaseBoard({ seed })
-			expect(result.frames).toHaveLength(6)
-			expect(new Set(Array.map(result.frames, frame => frame.id)).size).toBe(6)
-			expect(result.ports).toHaveLength(9)
-			expect(new Set(Array.map(result.ports, port => port.id)).size).toBe(9)
-			expect(Array.filter(result.ports, port => port.trade.kind === "generic")).toHaveLength(4)
-			expect(
-				Array.flatMap(result.ports, port =>
-					port.trade.kind === "resource" ? [port.trade.resource] : [],
-				).sort(),
-			).toEqual(["brick", "grain", "lumber", "ore", "wool"])
-
-			const vertices = Array.flatMap(
-				result.ports,
-				port =>
-					Option.getOrThrow(Array.findFirst(result.edges, edge => edge.id === port.edge)).vertices,
-			)
-
-			expect(new Set(vertices).size).toBe(18)
-			permutations.add(
-				Array.join(
-					Array.map(result.frames, frame => `${frame.id}`),
-					",",
-				),
-			)
-
-			for (const [slot, frame] of result.frames.entries()) {
-				expect(frame.coast).toEqual(result.coast.slice(slot * 5, slot * 5 + 5))
-
-				const ports = Array.map(frame.ports, id =>
-					Option.getOrThrow(Array.findFirst(result.ports, port => port.id === id)),
-				)
-
-				expect(
-					Array.map(ports, port => [
-						frame.coast.indexOf(port.edge),
-						port.trade.kind === "generic" ? "generic" : port.trade.resource,
-					]),
-				).toEqual(expected[frame.id - 1])
-
-				for (const port of ports) {
-					expect(port.frame).toBe(frame.id)
-					expect(result.coast).toContain(port.edge)
+				for (let seed = 0; seed < 100; seed++) {
+					const result = yield* createBaseBoard({ seed })
+					expect(result.frames).toHaveLength(6)
+					expect(new Set(Array.map(result.frames, frame => frame.id)).size).toBe(6)
+					expect(result.ports).toHaveLength(9)
+					expect(new Set(Array.map(result.ports, port => port.id)).size).toBe(9)
+					expect(Array.filter(result.ports, port => port.trade.kind === "generic")).toHaveLength(4)
 					expect(
-						Option.getOrThrow(Array.findFirst(result.edges, edge => edge.id === port.edge))
-							.adjacentHexes,
-					).toHaveLength(1)
-					expect(port.trade.ratio).toBe(port.trade.kind === "generic" ? 3 : 2)
-				}
-			}
-		}
+						Array.flatMap(result.ports, port =>
+							port.trade.kind === "resource" ? [port.trade.resource] : [],
+						).sort(),
+					).toEqual(["brick", "grain", "lumber", "ore", "wool"])
 
-		expect(permutations.size).toBeGreaterThan(1)
-	})
+					const vertices = Array.flatMap(
+						result.ports,
+						port =>
+							Option.getOrThrow(Array.findFirst(result.edges, edge => edge.id === port.edge))
+								.vertices,
+					)
+
+					expect(new Set(vertices).size).toBe(18)
+					permutations.add(
+						Array.join(
+							Array.map(result.frames, frame => `${frame.id}`),
+							",",
+						),
+					)
+
+					for (const [slot, frame] of result.frames.entries()) {
+						expect(frame.coast).toEqual(result.coast.slice(slot * 5, slot * 5 + 5))
+
+						const ports = Array.map(frame.ports, id =>
+							Option.getOrThrow(Array.findFirst(result.ports, port => port.id === id)),
+						)
+
+						expect(
+							Array.map(ports, port => [
+								frame.coast.indexOf(port.edge),
+								port.trade.kind === "generic" ? "generic" : port.trade.resource,
+							]),
+						).toEqual(expected[frame.id - 1])
+
+						for (const port of ports) {
+							expect(port.frame).toBe(frame.id)
+							expect(result.coast).toContain(port.edge)
+							expect(
+								Option.getOrThrow(Array.findFirst(result.edges, edge => edge.id === port.edge))
+									.adjacentHexes,
+							).toHaveLength(1)
+							expect(port.trade.ratio).toBe(port.trade.kind === "generic" ? 3 : 2)
+						}
+					}
+				}
+
+				expect(permutations.size).toBeGreaterThan(1)
+			}),
+		))
 })

@@ -1,6 +1,6 @@
-import { Board, createBaseBoard } from "@settle/game-model"
-import { Schema } from "effect"
-import { type Runtime, type Update } from "foldkit"
+import { Board, Seed, createBaseBoard } from "@settle/game-model"
+import { Effect, Schema } from "effect"
+import { Command, type Runtime, type Update } from "foldkit"
 import { defineMessageUnion } from "foldkit/message"
 import { modifyFields } from "foldkit/struct"
 
@@ -10,25 +10,36 @@ export type Model = typeof Model.Type
 
 export const Message = defineMessageUnion({
 	ClickedNewBoard: {},
+	CompletedGenerateBoard: { board: Board },
 	ToggledTopology: { isChecked: Schema.Boolean },
 })
 
 export type Message = typeof Message.Type
 
-export const init: Runtime.ApplicationInit<Model, Message> = () => ({
-	model: { board: createBaseBoard({ seed: 2025 }), isTopologyVisible: false },
+export const GenerateBoard = Command.define("GenerateBoard", {
+	args: { seed: Seed },
+	messages: [Message.CompletedGenerateBoard],
+	execute: ({ seed }) =>
+		createBaseBoard({ seed }).pipe(
+			Effect.orDie,
+			Effect.map(board => Message.CompletedGenerateBoard({ board })),
+		),
+})
+
+export const init: Runtime.ApplicationInit<Model, Message, Board> = board => ({
+	model: { board, isTopologyVisible: false },
 })
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Foldkit owns this callback signature.
 export const update = (model: Model, message: Message) =>
 	Message.match<Update.Return<Model, Message>>(message, {
-		ClickedNewBoard: () => {
-			const seed = (model.board.seed + 1) % 0x100000000
-
-			return {
-				model: modifyFields(model, { board: () => createBaseBoard({ seed }) }),
-			}
-		},
+		ClickedNewBoard: () => ({
+			model,
+			commands: [GenerateBoard({ seed: (model.board.seed + 1) % 0x100000000 })],
+		}),
+		CompletedGenerateBoard: ({ board }) => ({
+			model: modifyFields(model, { board: () => board }),
+		}),
 		ToggledTopology: ({ isChecked }) => ({
 			model: modifyFields(model, { isTopologyVisible: () => isChecked }),
 		}),

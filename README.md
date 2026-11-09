@@ -73,6 +73,6 @@ Vite+ owns linting, formatting, and workspace task execution. `pnpm exec vp` exp
 
 The generic anti-slop Oxlint plugin is vendored in `tools/oxlint/anti-slop`. Its 18 rules and native `oxc/no-accumulating-spread` rule run at error severity through `pnpm lint`. `@oxlint/plugins` is retained as the plugin authoring API and pinned to the version bundled by Vite+. Upgrade it with Vite+ and check `@effect/tsgo` compatibility.
 
-Agent tooling directories and the vendored plugin are excluded from linting and formatting. The optional anti-slop Effect plugin is bundled but remains disabled until a workspace directly depends on `effect` or its rules are explicitly requested. The existing Effect-tsgo preset remains enabled.
+Agent tooling directories and the vendored plugin are excluded from linting and formatting. The anti-slop Effect plugin enforces synchronous Schema codec and Option absence rules. The other bundled Effect rules remain disabled. `pnpm test:lint` runs executable rule regressions, and `pnpm test` runs those checks with workspace tests. The existing Effect-tsgo preset remains enabled except for its conflicting synchronous Schema preference.
 
 [Plugin provenance and known limitations](tools/oxlint/anti-slop/UPSTREAM.md) record the exact source revision and the additional standalone vendor typecheck finding.

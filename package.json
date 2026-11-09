@@ -11,7 +11,9 @@
 		"format": "vp fmt --write .",
 		"format:check": "vp fmt --check .",
 		"check": "vp check --deny-warnings",
-		"prepare": "effect-tsgo patch --no-typescript --oxlint"
+		"prepare": "effect-tsgo patch --no-typescript --oxlint",
+		"test:lint": "node --test tools/oxlint/anti-slop/effect/tests/rules.test.mjs",
+		"test": "pnpm test:lint && vp run --filter '@settle/*' test"
 	},
 	"devDependencies": {
 		"@effect/tsgo": "0.67.5",

@@ -2,16 +2,25 @@
 	"name": "@settle/web",
 	"version": "0.0.0",
 	"private": true,
-	"description": "Browser application: Foldkit UI, Pixi rendering, audio, and connections.",
+	"description": "Foldkit base-board preview and tabletop piece gallery.",
 	"type": "module",
 	"scripts": {
-		"typecheck": "vp check --no-fmt --no-lint"
+		"typecheck": "vp check --no-fmt --no-lint",
+		"dev": "vp dev",
+		"build": "vp build",
+		"preview": "vp preview",
+		"test": "vp test run"
 	},
 	"dependencies": {
+		"@effect/platform-browser": "~4.1.2",
+		"@foldkit/ui": "0.170.0",
 		"@settle/game-model": "workspace:*",
-		"@settle/protocol": "workspace:*"
+		"@settle/protocol": "workspace:*",
+		"effect": "~4.1.2",
+		"foldkit": "0.170.0"
 	},
 	"devDependencies": {
-		"@settle/tsconfig": "workspace:*"
+		"@settle/tsconfig": "workspace:*",
+		"vite-plus": "1.5.1"
 	}
 }

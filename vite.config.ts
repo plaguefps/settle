@@ -6,12 +6,18 @@ export default defineConfig({
 		options: { typeAware: true, typeCheck: true },
 		extends: [recommended, effectNative, style],
 		plugins: ["typescript", "unicorn", "oxc", "effecttsgo"],
-		jsPlugins: [{ name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" }],
+		jsPlugins: [
+			{ name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
+			{ name: "anti-slop-effect", specifier: "./tools/oxlint/anti-slop/effect/index.ts" },
+		],
 		categories: {
 			correctness: "error",
 		},
 		rules: {
 			"oxc/no-accumulating-spread": "error",
+			"effecttsgo/schema-sync": "off",
+			"anti-slop-effect/no-run-sync-schema": "error",
+			"anti-slop-effect/no-nullish-absence": "error",
 			"anti-slop/no-array-filter-map": "error",
 			"anti-slop/no-reduce-accumulator-copy": "error",
 			"anti-slop/no-chained-type-assertions": "error",

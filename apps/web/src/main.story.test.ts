@@ -1,5 +1,5 @@
 import { Board, createBaseBoard } from "@settle/game-model"
-import { Effect, Schema } from "effect"
+import { Schema } from "effect"
 import { Command, given, message, model, story } from "foldkit/story"
 import { describe, expect, it } from "vite-plus/test"
 import { Message, type Model, init, update } from "./main"
@@ -11,7 +11,7 @@ describe("island controls", () => {
 		expect(initial.board.seed).toBe(2025)
 		expect(initial.board).toEqual(createBaseBoard({ seed: 2025 }))
 		expect(initial.isTopologyVisible).toBe(false)
-		expect(Effect.runSync(Schema.decodeEffect(Board)(initial.board))).toEqual(initial.board)
+		expect(Schema.decodeSync(Board)(initial.board)).toEqual(initial.board)
 	})
 
 	it("shows topology, generates consecutive boards, and hides topology without changing the board", () => {

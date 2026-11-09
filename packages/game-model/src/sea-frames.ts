@@ -1,7 +1,6 @@
 import type { EdgeId, Port, PortTrade, SeaFrame } from "./schema"
-import { Array } from "effect"
+import { Array, Effect, Random } from "effect"
 import { FrameId, PortId } from "./schema"
-import { seededShuffle } from "./setup"
 
 type PrintedPort = { readonly offset: number; readonly trade: PortTrade }
 
@@ -49,28 +48,38 @@ export const createSeaFrames = ({
 }: {
 	readonly seed: number
 	readonly coast: readonly EdgeId[]
-}) => {
-	const ports: Port[] = []
-	const frames: SeaFrame[] = []
-	const shuffled = seededShuffle({ seed: seed ^ 0xad90777d, values: catalogue })
+}) =>
+	Effect.gen(function* () {
+		const ports: Port[] = []
+		const frames: SeaFrame[] = []
+		const shuffled = yield* Random.shuffle(catalogue).pipe(Random.withSeed(`${seed}:frames`))
 
-	for (const [slot, definition] of shuffled.entries()) {
-		const frameCoast = coast.slice(slot * 5, slot * 5 + 5)
+		for (const [slot, definition] of shuffled.entries()) {
+			const frameCoast = coast.slice(slot * 5, slot * 5 + 5)
 
-		const framePorts = Array.map(definition.ports, printed => ({
-			id: PortId.make(`p:${definition.id}:${printed.offset}`),
-			frame: definition.id,
-			edge: Array.getUnsafe(frameCoast, printed.offset),
-			trade: printed.trade,
-		}))
+			const framePorts = yield* Effect.forEach(definition.ports, printed =>
+				Effect.gen(function* () {
+					const edge = yield* Array.get(frameCoast, printed.offset).pipe(
+						Effect.fromOption,
+						Effect.orDie,
+					)
 
-		ports.push(...framePorts)
-		frames.push({
-			id: definition.id,
-			coast: frameCoast,
-			ports: Array.map(framePorts, port => port.id),
-		})
-	}
+					return {
+						id: PortId.make(`p:${definition.id}:${printed.offset}`),
+						frame: definition.id,
+						edge,
+						trade: printed.trade,
+					}
+				}),
+			)
 
-	return { frames, ports }
-}
+			ports.push(...framePorts)
+			frames.push({
+				id: definition.id,
+				coast: frameCoast,
+				ports: Array.map(framePorts, port => port.id),
+			})
+		}
+
+		return { frames, ports }
+	})

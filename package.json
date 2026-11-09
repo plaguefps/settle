@@ -1,31 +1,25 @@
 {
 	"name": "settle",
 	"private": true,
-	"workspaces": [
-		"apps/*",
-		"packages/*"
-	],
 	"type": "module",
 	"scripts": {
-		"build": "turbo build",
-		"typecheck": "bun run typecheck:tooling && turbo run typecheck",
-		"dev": "turbo dev",
-		"typecheck:tooling": "tsrs --noEmit -p tsconfig.json",
-		"lint": "oxlint --deny-warnings .",
-		"lint:fix": "oxlint --fix --deny-warnings .",
-		"format": "oxfmt --write .",
-		"format:check": "oxfmt --check .",
-		"check": "bun run typecheck && bun run lint && bun run format:check",
-		"prepare": "effect-tsgo patch --no-typescript --tsrs --oxlint"
+		"build": "vp run -r build",
+		"typecheck": "vp check --no-fmt --no-lint",
+		"dev": "vp run -r --parallel dev",
+		"lint": "vp lint --deny-warnings .",
+		"lint:fix": "vp lint --fix --deny-warnings .",
+		"format": "vp fmt --write .",
+		"format:check": "vp fmt --check .",
+		"check": "vp check --deny-warnings",
+		"prepare": "effect-tsgo patch --no-typescript --oxlint"
 	},
 	"devDependencies": {
-		"@effect/tsgo": "0.59.0",
-		"@oxlint/plugins": "1.89.0",
-		"oxfmt": "0.74.0",
-		"oxlint": "1.89.0",
-		"oxlint-tsgolint": "7.0.2005",
-		"tsrs": "0.20.0-ts7.1.0-beta",
-		"turbo": "^2.11.10"
+		"@effect/tsgo": "0.67.5",
+		"@oxlint/plugins": "1.91.0",
+		"vite-plus": "1.5.1"
 	},
-	"packageManager": "bun@1.4.4"
+	"engines": {
+		"node": ">=22.18.0"
+	},
+	"packageManager": "pnpm@10.34.9"
 }

@@ -1,6 +1,6 @@
 # Settle
 
-Settle's rewrite uses Bun workspaces and Turborepo. The workspace directories and dependencies are scaffolded; application code follows separately.
+Settle's rewrite uses pnpm workspaces and Vite+. The workspace directories and dependencies are scaffolded; application code follows separately.
 
 ## Workspaces
 
@@ -42,30 +42,36 @@ Empty feature directories contain `.gitkeep` files so Git preserves the structur
 
 ## Tooling commands
 
-Run these commands from the repository root after `bun install`:
+Use Node.js 24.15.0 from `.node-version` and pnpm 10.34.9 from `packageManager`. With the global Vite+ CLI, `vp env install` installs the pinned environment and `vp install` delegates dependency installation to pnpm. You can also use pnpm directly.
 
-| Command                | Purpose                                                  |
-| ---------------------- | -------------------------------------------------------- |
-| `bun run typecheck`    | Check root tooling and all source workspaces with tsrs   |
-| `bun run lint`         | Lint the monorepo with Oxlint; warnings fail the command |
-| `bun run lint:fix`     | Apply automatic lint fixes                               |
-| `bun run format`       | Format the monorepo with Oxfmt                           |
-| `bun run format:check` | Check formatting without writing files                   |
-| `bun run check`        | Run typechecking, linting, and formatting checks         |
+Run these commands from the repository root after `pnpm install`:
 
-`tsrs` is pinned to `0.20.0-ts7.1.0-beta` and replaces `tsc`. Each source workspace has a `typecheck` script and a `tsconfig.json` extending `@settle/tsconfig`. The browser configuration adds DOM libraries; the base configuration has no ambient runtime types.
+| Command             | Purpose                                                  |
+| ------------------- | -------------------------------------------------------- |
+| `pnpm typecheck`    | Check root tooling and all source workspaces with Vite+  |
+| `pnpm lint`         | Lint the monorepo with Oxlint; warnings fail the command |
+| `pnpm lint:fix`     | Apply automatic lint fixes                               |
+| `pnpm format`       | Format the monorepo with Oxfmt                           |
+| `pnpm format:check` | Check formatting without writing files                   |
+| `pnpm check`        | Run integrated formatting, linting, and type checks      |
+
+Vite+ runs TypeScript checks through its bundled oxlint-tsgolint. Each source workspace has a `typecheck` script and a `tsconfig.json` extending `@settle/tsconfig`. The browser configuration adds DOM libraries; the base configuration has no ambient runtime types.
 
 The root typecheck covers TypeScript configuration files, infrastructure, scripts, and end-to-end tests. The JSON-only `@settle/tsconfig` workspace is validated through its consumers.
 
-`@effect/tsgo` patches tsrs, Oxlint, and oxlint-tsgolint through the root `prepare` script on each `bun install`. The patch explicitly disables the native TypeScript integration and keeps tsrs as the typechecker. The integration versions are pinned together because the patches target specific binaries.
+`@effect/tsgo` patches the Oxlint and oxlint-tsgolint binaries bundled by Vite+ through the root `prepare` script on each `pnpm install`. The patch explicitly disables the native TypeScript integration and uses Vite+ for typechecking. The integration versions are pinned together because the patches target specific binaries.
 
 The shared TypeScript config enables the Effect language-service plugin. Effect diagnostics run through Oxlint's recommended type-aware preset; plugin diagnostics are disabled to avoid duplicate reports during typechecking.
 
-`oxlint.config.ts` and `oxfmt.config.ts` configure repository-wide linting and formatting. Vendored skills, public assets, dependencies, and generated output are excluded. Runtime-specific types and build entrypoints are added with their applications.
+The `lint` and `fmt` blocks in `vite.config.ts` configure repository-wide linting and formatting. Vendored skills, public assets, dependencies, and generated output are excluded. Runtime-specific types and build entrypoints are added with their applications.
+
+Vite+ owns linting, formatting, and workspace task execution. `pnpm exec vp` exposes the local CLI without a global installation. `pnpm build` and `pnpm dev` run workspace tasks when applications define them; there are no build or dev entrypoints in the scaffold yet. Future Vite and Vitest dependencies resolve to the versions bundled by Vite+ through workspace overrides.
+
+`lint.options.typeAware` and `lint.options.typeCheck` enable the integrated type checker. `pnpm typecheck` runs that path with formatting and lint rules disabled; `pnpm check` runs all three checks together.
 
 ## Anti-slop rules
 
-The generic anti-slop Oxlint plugin is vendored in `tools/oxlint/anti-slop`. Its 18 rules and native `oxc/no-accumulating-spread` rule run at error severity through `bun run lint`. `@oxlint/plugins` is pinned to the same version as Oxlint; upgrade them together and check `@effect/tsgo` compatibility.
+The generic anti-slop Oxlint plugin is vendored in `tools/oxlint/anti-slop`. Its 18 rules and native `oxc/no-accumulating-spread` rule run at error severity through `pnpm lint`. `@oxlint/plugins` is retained as the plugin authoring API and pinned to the version bundled by Vite+. Upgrade it with Vite+ and check `@effect/tsgo` compatibility.
 
 Agent tooling directories and the vendored plugin are excluded from linting and formatting. The optional anti-slop Effect plugin is bundled but remains disabled until a workspace directly depends on `effect` or its rules are explicitly requested. The existing Effect-tsgo preset remains enabled.
 

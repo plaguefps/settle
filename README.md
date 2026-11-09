@@ -42,7 +42,7 @@ Empty feature directories contain `.gitkeep` files so Git preserves the structur
 
 ## Tooling commands
 
-Use Node.js 24.15.0 from `.node-version` and pnpm 10.34.9 from `packageManager`. With the global Vite+ CLI, `vp env install` installs the pinned environment and `vp install` delegates dependency installation to pnpm. You can also use pnpm directly.
+Select a Node.js version matching `engines.node` in `package.json` with your runtime manager. Vite+ supports Node.js 22.18.0 or later in the 22.x series, 24.11.0 or later in the 24.x series, or any version from 26.0.0 onward. The repository does not pin an exact Node.js version. Use pnpm 10.34.9 from `packageManager`. With the global Vite+ CLI, `vp install` delegates dependency installation to pnpm. You can also use pnpm directly.
 
 Run these commands from the repository root after `pnpm install`:
 

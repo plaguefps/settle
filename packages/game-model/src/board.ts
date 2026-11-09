@@ -8,7 +8,7 @@ const Input = Schema.Struct({ seed: Seed, rotation: Schema.OptionFromOptionalKey
 
 export const createBaseBoard = Effect.fn("createBaseBoard")(function* (
 	input: typeof Input.Encoded,
-) {
+): Effect.fn.Return<Board, Schema.SchemaError> {
 	const { seed, rotation } = yield* Schema.decodeEffect(Input)(input)
 	const topology = yield* baseTopology
 	const setup = yield* createFaces({ seed, rotation })
@@ -30,5 +30,5 @@ export const createBaseBoard = Effect.fn("createBaseBoard")(function* (
 		...sea,
 		hexes,
 		robber: setup.robber,
-	} satisfies Board
+	}
 })

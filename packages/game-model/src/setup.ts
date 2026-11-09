@@ -108,7 +108,6 @@ export const createFaces = ({
 
 	const terrains = seededShuffle({ seed: seed ^ 0xc8013ea4, values: terrainBag })
 
-	// Terrain uses row order so changing the disc start never moves the desert.
 	const cells = Array.sort(
 		spiral(0),
 		Order.combine(

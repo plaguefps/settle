@@ -59,6 +59,8 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
 								[
 									boardView({
 										board: model.board,
+										animations: model.boardAnimations,
+										onAnimationFinished: Message.FinishedBoardAnimation,
 										topology: model.isTopologyVisible,
 										h,
 										onFailure: Message.FailedBoardRendering,

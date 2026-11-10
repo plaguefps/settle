@@ -34,8 +34,8 @@ describe("retained board scene", () => {
 		const topology = Array.getUnsafe(scene.root.children, 3).children[0]
 		scene.present(structuredClone(board), true)
 		expect(Option.getOrThrow(MutableHashMap.get(scene.tiles, hex.id))).toBe(tile)
-		expect(Array.head(tile.numbers.children)).toEqual(number)
-		expect(Array.head(portNode.children)).toEqual(artwork)
+		expect(Option.getOrThrow(Array.head(tile.numbers.children))).toBe(Option.getOrThrow(number))
+		expect(Option.getOrThrow(Array.head(portNode.children))).toBe(Option.getOrThrow(artwork))
 		expect(Array.getUnsafe(scene.root.children, 3).children[0]).toBe(topology)
 
 		const next = {
@@ -56,6 +56,28 @@ describe("retained board scene", () => {
 		expect(tile.node.destroyed).toBe(true)
 		scene.root.destroy({ children: true })
 	})
+	it("upserts changed ports and board faces without replacing retained containers", () => {
+		const scene = makeScene()
+		scene.present(board, false)
+		const port = Array.getUnsafe(board.ports, 0)
+		const node = Option.getOrThrow(MutableHashMap.get(scene.ports, port.id)).node
+		const artwork = Array.getUnsafe(node.children, 0)
+
+		const changedTrade =
+			port.trade.kind === "generic"
+				? { kind: "resource" as const, ratio: 2 as const, resource: "ore" as const }
+				: { kind: "generic" as const, ratio: 3 as const }
+
+		const changedPort = { ...port, trade: changedTrade }
+		scene.present({ ...board, ports: [changedPort] }, false)
+		expect(Option.getOrThrow(MutableHashMap.get(scene.ports, port.id)).node).toBe(node)
+		expect(artwork.destroyed).toBe(true)
+		scene.present(board, false)
+		expect(MutableHashMap.size(scene.ports)).toBe(board.ports.length)
+		expect(Option.getOrThrow(MutableHashMap.get(scene.ports, port.id)).node).toBe(node)
+		scene.root.destroy({ children: true })
+	})
+
 	const ready = Deferred.makeUnsafe<boolean>()
 	const started = Deferred.makeUnsafe<boolean>()
 

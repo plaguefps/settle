@@ -1,7 +1,12 @@
 import { Deferred, Effect, Option } from "effect"
 import { Application, Texture } from "pixi.js"
 import { robberSvg } from "./art"
-import { BoardRenderError, type BoardProjection } from "./board-renderer"
+import { makeBoardAnimations } from "./board-animation"
+import {
+	BoardRenderError,
+	type BoardProjection,
+	type BoardAnimationFinished,
+} from "./board-renderer"
 import { makeBoardScene } from "./board-scene"
 import { terrainSvg } from "./terrain"
 
@@ -48,9 +53,10 @@ export const acquireInitialized = <A>({ create, initialize, destroy }: Initializ
 interface RendererHost {
 	readonly host: HTMLElement
 	readonly isConnected: () => boolean
+	readonly finished: (event: BoardAnimationFinished) => void
 }
 
-export const makeBoardRenderer = ({ host, isConnected }: RendererHost) =>
+export const makeBoardRenderer = ({ host, isConnected, finished }: RendererHost) =>
 	Effect.gen(function* () {
 		const failure = yield* Deferred.make<never, BoardRenderError>()
 
@@ -98,6 +104,33 @@ export const makeBoardRenderer = ({ host, isConnected }: RendererHost) =>
 
 		if (isConnected()) host.appendChild(app.canvas)
 
+		const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
+
+		const animations = yield* Effect.acquireRelease(
+			Effect.sync(() =>
+				makeBoardAnimations({
+					scene,
+					frames: {
+						now: () => performance.now(),
+						request: callback => requestAnimationFrame(callback),
+						cancel: id => cancelAnimationFrame(id),
+						reduced: () => motion.matches,
+					},
+					render: () => app.render(),
+					finished,
+					failed: report,
+				}),
+			),
+			value => Effect.sync(() => value.destroy()),
+		)
+
+		yield* Effect.acquireRelease(
+			Effect.sync(() => {
+				motion.addEventListener("change", animations.motionChanged)
+			}),
+			() => Effect.sync(() => motion.removeEventListener("change", animations.motionChanged)),
+		)
+
 		const resize = () => {
 			const { width, height } = host.getBoundingClientRect()
 
@@ -129,6 +162,7 @@ export const makeBoardRenderer = ({ host, isConnected }: RendererHost) =>
 			Effect.try({
 				try: () => {
 					scene.present(projection.board, projection.isTopologyVisible)
+					animations.present(projection.animations)
 					app.render()
 				},
 				catch: failed,

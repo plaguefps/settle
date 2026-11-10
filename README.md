@@ -1,6 +1,6 @@
 # Settle
 
-Settle's rewrite uses pnpm workspaces and Vite+. The web index previews a deterministic CATAN base board and a terrain and building-piece gallery.
+Settle's rewrite uses pnpm workspaces and Vite+. The web index supports native initial placement on a deterministic CATAN base board and retains the terrain and building-piece gallery.
 
 ## Workspaces
 
@@ -17,7 +17,7 @@ Settle's rewrite uses pnpm workspaces and Vite+. The web index previews a determ
 ## Dependency direction
 
 ```text
-web         -> game-model, protocol
+web         -> game-model, game-engine, protocol
 server      -> game-model, protocol, game-engine, bots
 protocol    -> game-model
 bots        -> game-model, game-engine
@@ -26,9 +26,9 @@ game-engine -> game-model
 
 Applications compose internal packages. Internal packages do not depend on applications. All application and domain workspaces reference `@settle/tsconfig` as a development dependency.
 
-The browser receives viewer projections. The server owns authoritative room state, deadlines, and randomness. Bot commands follow the same validation path as player commands.
+Local initial placement runs the engine in the browser. Network play will use viewer projections, with the server owning authoritative room state, deadlines, and randomness. Bot commands will follow the same validation path as player commands.
 
-The game engine is game-specific and headless. Turn resolution belongs in `packages/game-engine`; rendering and animation belong in the browser. The engine package is currently a scaffold. ECS is deferred until it clearly simplifies the rules.
+The game engine is game-specific and headless. Turn resolution belongs in `packages/game-engine`; rendering and animation belong in the browser. The engine owns local initial-placement rules and complete setup projections. ECS is deferred until it clearly simplifies the rules.
 
 ## Application directories
 
@@ -86,3 +86,5 @@ Run `pnpm dev` and open `http://localhost:5173`. The index starts at seed 2025. 
 The web app uses Foldkit's synchronous application runtime and stateless Button and Checkbox helpers. PixiJS draws the board from the game model's integer lattice without rebuilding topology. Foldkit sends board projections through a typed custom element to a scoped Effect renderer. Pixi objects stay inside the browser adapter. The board and gallery share the Woodland atlas artwork. Terrain SVG becomes a texture for each terrain type, while each board hex remains a separate sprite. The gallery retains SVG artwork. The adapter retains scene identities and accepts acknowledged highlight batches. See [the presentation contract and browser proof](docs/board-rendering.md#retained-presentation-requests).
 
 Run `pnpm --filter @settle/web build` for a production build, then `pnpm --filter @settle/web preview` to serve it on port 5173. `pnpm --filter @settle/web test` runs the controls' Story specifications.
+
+The browser Model owns one engine `Setup`. Native canvas attempts carry the presented generation, step, seat, and target into a synchronous engine transition. The current app defaults to three seats. Seat selection, keyboard placement, hands and supply panels, and the finished setup interface follow in the next slice.

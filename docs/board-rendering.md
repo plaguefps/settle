@@ -10,7 +10,7 @@ The board and gallery share the Woodland atlas artwork. Terrain uses centered, r
 
 Pixi was selected for planned piece-placement effects, resource flights, and tile highlights. This is an architectural choice, with no measured performance claim. The current preview renders on board changes and resize, with no idle animation loop. Game rules and resource ownership do not depend on animation completion.
 
-Ritmo and ECS are deferred. The game-specific headless engine will own accepted commands, turn resolution, viewer projections, and saved state. Its package remains a scaffold until gameplay is implemented.
+Ritmo and ECS are deferred. The game-specific headless engine will own accepted commands, turn resolution, viewer projections, and saved state. Its initial-placement API now owns local setup transitions and projections.
 
 ## Exact topology
 
@@ -55,7 +55,7 @@ The element coalesces projections, so each new snapshot must include every unack
 
 Unmount cancels local work without acknowledgement. A remount replays retained requests until the owner acknowledges them. Route or game ownership must clear obsolete batches or change generation. Native completion dispatch runs in a microtask and checks connection identity, latest generation and retained membership before delivery. This prevents reentrant Foldkit updates and stale callbacks from disconnected renderers.
 
-Highlights last 900 milliseconds and own separate overlays. A private scheduler requests one frame only while work is active, uses elapsed time after hidden tabs resume, and settles immediately when reduced motion becomes enabled. Persistent base transforms remain separate from transient artwork. Add concrete request variants with their first caller and domain projection. Piece models, hand layout, resource-flight destinations, coordinate APIs and generic tween configuration remain deferred.
+Highlights last 900 milliseconds and own separate overlays. A private scheduler requests one frame only while work is active, uses elapsed time after hidden tabs resume, and settles immediately when reduced motion becomes enabled. Persistent base transforms remain separate from transient artwork. Add concrete request variants with their first caller and domain projection. Hand layout, resource-flight destinations, coordinate APIs and generic tween configuration remain deferred.
 
 ## Browser verification
 
@@ -75,4 +75,12 @@ The artwork origin maps to normalized texture anchor `(40/92, 46/76)`.
 The road extends from x=-27 to 29 and y=-5 to 9 before its stroke, so its
 bounding-box center is `(1, 2)`, not the artwork origin. An adapter centering
 that footprint on an edge uses anchor `(41/92, 48/76)` before rotation.
-These coordinates do not define placement rules or change the board renderer.
+These coordinates place artwork. The engine determines legal placement.
+
+## Native initial placement
+
+Foldkit owns exactly one engine `Setup` and derives the complete `SetupView` for each board projection. The scene reconciles roads and settlements by edge and vertex ID, including removals on same-board reset. Skipped projections cannot lose occupancy. Semantic seat colors map once to the gallery palette, and each connection acquires scoped road and settlement textures for all four colors.
+
+Legal targets use generous Pixi hit areas under the same transformed root as the board. Pointerdown captures the full presented `SetupAttempt`. Pointerup on that target delivers the captured value. A changed stage, generation, geometry, resize, pointer cancellation, or disconnect cancels the gesture. Structurally equal clones retain targets. The element delivers attempts in a microtask gated by connection identity and never replaces their tokens. The engine remains the final authority for stale input.
+
+The current application defaults to three seats and provides a placement status label. Accessible placement controls, seat selection, hands, supplies, and completion polish belong to the next PR. The deterministic browser fixture covers native three- and four-seat sequences, device scale 2, resize, coalesced reset during a gesture, disconnect suppression, and reconnect. Evidence is written under `/tmp/settle-board-input-evidence` by the verifier.

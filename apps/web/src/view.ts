@@ -1,5 +1,6 @@
 import type { Document, HtmlBuilder } from "foldkit/html"
 import { Button, Checkbox } from "@foldkit/ui"
+import { projectSetup } from "@settle/game-engine"
 import { Array, Option } from "effect"
 import { colors, piece, robber, terrains } from "./art"
 import { boardView } from "./board"
@@ -7,122 +8,142 @@ import { Message, type Model } from "./main"
 import { terrainView } from "./terrain"
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Foldkit owns this callback signature.
-export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
-	title: `Settle · Island ${model.board.seed}`,
-	body: h.div(
-		[h.Class("table")],
-		[
-			h.header(
-				[h.Class("masthead")],
-				[
-					h.a(
-						[h.Href("/"), h.Class("wordmark")],
-						[h.span([h.Class("mark"), h.AriaHidden(true)], ["⬡"]), "Settle"],
-					),
-					h.span([h.Class("edition")], ["Base CATAN board"]),
-				],
-			),
-			h.main(
-				[],
-				[
-					h.section(
-						[h.Class("board-section"), h.AriaLabel("Generated board preview")],
-						[
-							h.div(
-								[h.Class("board-heading")],
-								[
-									h.div(
-										[],
-										[h.p([h.Class("eyebrow")], ["Base game"]), h.h1([], ["Board preview"])],
-									),
-									h.div(
-										[h.Class("controls")],
-										[
-											h.span([h.Class("seed"), h.AriaLive("polite")], [`Seed ${model.board.seed}`]),
-											Button.view(
-												{
-													onClick: Message.ClickedNewBoard(),
-													toView: attributes =>
-														h.button(
-															[...attributes.button, h.Class("new-board")],
-															["New board", h.span([h.AriaHidden(true)], ["↻"])],
-														),
-												},
-												h,
-											),
-										],
-									),
-								],
-							),
-							h.div(
-								[h.Class("board-table")],
-								[
-									boardView({
-										board: model.board,
-										animations: model.boardAnimations,
-										onAnimationFinished: Message.FinishedBoardAnimation,
-										topology: model.isTopologyVisible,
-										h,
-										onFailure: Message.FailedBoardRendering,
-									}),
-									...Option.toArray(
-										Option.map(model.renderError, error =>
-											h.p([h.Role("alert"), h.Class("board-error")], [error]),
+export const view = (model: Model, h: HtmlBuilder<Message>): Document => {
+	const setup = projectSetup(model.setup)
+
+	return {
+		title: `Settle · Island ${model.setup.board.seed}`,
+		body: h.div(
+			[h.Class("table")],
+			[
+				h.header(
+					[h.Class("masthead")],
+					[
+						h.a(
+							[h.Href("/"), h.Class("wordmark")],
+							[h.span([h.Class("mark"), h.AriaHidden(true)], ["⬡"]), "Settle"],
+						),
+						h.span([h.Class("edition")], ["Base CATAN board"]),
+					],
+				),
+				h.main(
+					[],
+					[
+						h.section(
+							[h.Class("board-section"), h.AriaLabel("Generated board preview")],
+							[
+								h.div(
+									[h.Class("board-heading")],
+									[
+										h.div(
+											[],
+											[h.p([h.Class("eyebrow")], ["Base game"]), h.h1([], ["Board preview"])],
 										),
-									),
-									h.div(
-										[h.Class("board-caption")],
-										[
-											h.span([], ["19 hexes · 18 number discs · 9 ports"]),
-											h.span([h.Class("compass"), h.AriaHidden(true)], ["N ↑"]),
-										],
-									),
-								],
-							),
-							h.div(
-								[h.Class("board-footer")],
-								[
-									Checkbox.view(
-										{
-											id: "topology",
-											isChecked: model.isTopologyVisible,
-											onToggle: isChecked => Message.ToggledTopology({ isChecked }),
-											toView: attributes =>
-												h.div(
-													[h.Class("topology-control")],
-													[
-														h.button(
-															[...attributes.checkbox, h.Class("check")],
-															[model.isTopologyVisible ? "✓" : ""],
-														),
-														h.span([...attributes.label], ["Show topology"]),
-													],
+										h.div(
+											[h.Class("controls")],
+											[
+												h.span(
+													[h.Class("seed"), h.AriaLive("polite")],
+													[`Seed ${model.setup.board.seed}`],
 												),
-										},
-										h,
-									),
-									h.p(
-										[h.Class("topology-note"), h.AriaLive("polite")],
-										[
-											model.isTopologyVisible
-												? "54 shared vertices · 72 shared edges"
-												: "Robber starts on the desert.",
-										],
-									),
-								],
-							),
-						],
-					),
-					gallery(h),
-				],
-			),
-			h.footer(
-				[h.Class("page-footer")],
-				[h.span([], ["Settle"]), h.span([], ["Board preview · No game in progress"])],
-			),
-		],
-	),
-})
+												Button.view(
+													{
+														onClick: Message.ClickedNewBoard(),
+														toView: attributes =>
+															h.button(
+																[...attributes.button, h.Class("new-board")],
+																["New board", h.span([h.AriaHidden(true)], ["↻"])],
+															),
+													},
+													h,
+												),
+											],
+										),
+									],
+								),
+								h.p(
+									[h.AriaLive("polite")],
+									[
+										setup.progress.kind === "complete"
+											? "Setup complete"
+											: `Seat ${setup.progress.seat}: place a ${setup.progress.kind}`,
+									],
+								),
+								h.div(
+									[h.Class("board-table")],
+									[
+										boardView({
+											board: model.setup.board,
+											animations: {
+												generation: model.setup.generation,
+												requests: model.animationRequests,
+											},
+											setup,
+											onAttempt: attempt => Message.AttemptedPlacement({ attempt }),
+											onAnimationFinished: Message.FinishedBoardAnimation,
+											topology: model.isTopologyVisible,
+											h,
+											onFailure: Message.FailedBoardRendering,
+										}),
+										...Option.toArray(
+											Option.map(model.renderError, error =>
+												h.p([h.Role("alert"), h.Class("board-error")], [error]),
+											),
+										),
+										h.div(
+											[h.Class("board-caption")],
+											[
+												h.span([], ["19 hexes · 18 number discs · 9 ports"]),
+												h.span([h.Class("compass"), h.AriaHidden(true)], ["N ↑"]),
+											],
+										),
+									],
+								),
+								h.div(
+									[h.Class("board-footer")],
+									[
+										Checkbox.view(
+											{
+												id: "topology",
+												isChecked: model.isTopologyVisible,
+												onToggle: isChecked => Message.ToggledTopology({ isChecked }),
+												toView: attributes =>
+													h.div(
+														[h.Class("topology-control")],
+														[
+															h.button(
+																[...attributes.checkbox, h.Class("check")],
+																[model.isTopologyVisible ? "✓" : ""],
+															),
+															h.span([...attributes.label], ["Show topology"]),
+														],
+													),
+											},
+											h,
+										),
+										h.p(
+											[h.Class("topology-note"), h.AriaLive("polite")],
+											[
+												model.isTopologyVisible
+													? "54 shared vertices · 72 shared edges"
+													: "Robber starts on the desert.",
+											],
+										),
+									],
+								),
+							],
+						),
+						gallery(h),
+					],
+				),
+				h.footer(
+					[h.Class("page-footer")],
+					[h.span([], ["Settle"]), h.span([], ["Board preview · No game in progress"])],
+				),
+			],
+		),
+	}
+}
 
 const gallery = (h: HtmlBuilder<Message>) =>
 	h.section(

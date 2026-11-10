@@ -1,7 +1,9 @@
+import type { SetupAttempt, SetupView } from "@settle/game-engine"
 import type { TextStyleOptions } from "pixi.js"
 import { Board, LatticePoint, VertexId, EdgeId, HexId, PortId } from "@settle/game-model"
 import { Array, MutableHashMap, Option, Schema } from "effect"
 import { Container, Graphics, Sprite, Text, Texture } from "pixi.js"
+import { makeSetupScene, type PieceTextures } from "./setup-scene"
 
 const verticesEqual = Schema.toEquivalence(Board.fields.vertices)
 
@@ -102,10 +104,17 @@ const topology = (board: Board) => {
 
 interface SceneTextures {
 	readonly tileTextures: Record<Board["hexes"][number]["face"]["terrain"], Texture>
+	readonly pieceTextures: PieceTextures
+	readonly attempted: (attempt: SetupAttempt) => void
 	readonly robberTexture: Texture
 }
 
-export const makeBoardScene = ({ tileTextures, robberTexture }: SceneTextures) => {
+export const makeBoardScene = ({
+	tileTextures,
+	robberTexture,
+	pieceTextures,
+	attempted,
+}: SceneTextures) => {
 	const root = new Container()
 	const frame = root.addChild(new Container())
 	const tileLayer = root.addChild(new Container())
@@ -133,9 +142,12 @@ export const makeBoardScene = ({ tileTextures, robberTexture }: SceneTextures) =
 		{ readonly node: Container; readonly port: Board["ports"][number] }
 	>()
 
+	const pieces = makeSetupScene({ textures: pieceTextures, attempted })
+	root.addChild(pieces.root)
+
 	let previous: Option.Option<Board> = Option.none()
 
-	const present = (board: Board, isTopologyVisible: boolean) => {
+	const present = (board: Board, isTopologyVisible: boolean, setup: SetupView) => {
 		const geometryChanged =
 			Option.isNone(previous) ||
 			!verticesEqual(previous.value.vertices, board.vertices) ||
@@ -283,8 +295,9 @@ export const makeBoardScene = ({ tileTextures, robberTexture }: SceneTextures) =
 		}
 
 		topologyLayer.visible = isTopologyVisible
+		pieces.present(board, setup, id => vertex(board, id), geometryChanged)
 		previous = Option.some(board)
 	}
 
-	return { root, tiles, ports, robber, effects, present }
+	return { root, tiles, ports, robber, effects, pieces, present }
 }

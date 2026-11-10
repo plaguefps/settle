@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 
 const require = createRequire(import.meta.url)
 
@@ -19,7 +19,12 @@ const verify = Effect.acquireUseRelease(
 	browser =>
 		Effect.gen(function* () {
 			const page = yield* Effect.promise(() =>
-				browser.newPage({ viewport: { width: 1000, height: 900 } }),
+				browser.newPage({
+					viewport: { width: 1000, height: 900 },
+					deviceScaleFactor: 2,
+					hasTouch: true,
+					recordVideo: { dir: "/tmp/settle-board-input-evidence" },
+				}),
 			)
 
 			const errors = []
@@ -56,8 +61,142 @@ const verify = Effect.acquireUseRelease(
 			const result = yield* Effect.promise(() => page.locator("#result").textContent())
 			assert.equal(result, "passed")
 			assert.deepEqual(errors, [])
+			yield* Effect.promise(() => page.locator("#input-board canvas").waitFor())
+
+			const state = () =>
+				Effect.promise(() => page.locator("#input-state").textContent()).pipe(
+					Effect.map(Schema.decodeSync(Schema.fromJsonString(Schema.Unknown))),
+				)
+
+			const initialTarget = (yield* state()).targets[0]
+
+			const position = () =>
+				Effect.gen(function* () {
+					const current = yield* state()
+					const target = current.targets[0]
+
+					const bounds = yield* Effect.promise(() =>
+						page.locator("#input-board canvas").boundingBox(),
+					)
+
+					const scale = Math.min(bounds.width / 720, bounds.height / 660)
+
+					return {
+						x: bounds.x + bounds.width / 2 + target.x * scale,
+						y: bounds.y + bounds.height / 2 + target.y * scale,
+					}
+				})
+
+			const settle = () => Effect.sleep("120 millis")
+
+			const clickTarget = () =>
+				Effect.gen(function* () {
+					yield* Effect.promise(() => page.locator("#input-board").scrollIntoViewIfNeeded())
+					yield* settle()
+					const p = yield* position()
+					yield* Effect.promise(() => page.mouse.click(p.x, p.y))
+					yield* settle()
+				})
+
+			for (const seats of [3, 4]) {
+				yield* Effect.promise(() =>
+					page.getByRole("button", { name: `Reset ${seats}`, exact: true }).click(),
+				)
+
+				for (let step = 0; step < 4 * seats; step++) {
+					if (step === 4) {
+						yield* Effect.promise(() =>
+							page.getByRole("button", { name: "Resize board", exact: true }).click(),
+						)
+						yield* settle()
+					}
+
+					if (step === 1) {
+						const before = (yield* state()).delivered
+
+						const bounds = yield* Effect.promise(() =>
+							page.locator("#input-board canvas").boundingBox(),
+						)
+
+						yield* Effect.promise(() =>
+							page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2),
+						)
+						yield* settle()
+						assert.equal((yield* state()).delivered, before, "nonlegal center does not dispatch")
+					}
+
+					if (step === 2) {
+						const p = yield* position()
+						yield* Effect.promise(() => page.touchscreen.tap(p.x, p.y))
+						yield* settle()
+					} else yield* clickTarget()
+					assert.equal((yield* state()).step, step + 1, `native ${seats}-seat step ${step}`)
+				}
+
+				assert.equal((yield* state()).settlements, seats * 2)
+				assert.equal((yield* state()).roads, seats * 2)
+				yield* Effect.promise(() =>
+					page.screenshot({ path: `/tmp/settle-board-input-evidence/complete-${seats}.png` }),
+				)
+			}
+
+			yield* Effect.promise(() =>
+				page.getByRole("button", { name: "Reset 4", exact: true }).click(),
+			)
+			yield* Effect.promise(() => page.locator("#input-board").scrollIntoViewIfNeeded())
+			yield* settle()
+			let p = yield* position()
+			yield* Effect.promise(() => page.mouse.move(p.x, p.y))
+			yield* Effect.promise(() => page.mouse.down())
+			yield* Effect.promise(() =>
+				page
+					.getByRole("button", { name: "Coalesced reset", exact: true })
+					.evaluate(button => button.click()),
+			)
+			yield* settle()
+			yield* Effect.promise(() => page.mouse.up())
+			yield* settle()
+			assert.equal((yield* state()).step, 0, "reset midgesture cannot place with a new token")
+			yield* clickTarget()
+			assert.equal((yield* state()).step, 1)
+			const delivered = (yield* state()).delivered
+			p = yield* position()
+			yield* Effect.promise(() => page.mouse.move(p.x, p.y))
+			yield* Effect.promise(() => page.mouse.down())
+			yield* Effect.promise(() =>
+				page
+					.getByRole("button", { name: "Disconnect board", exact: true })
+					.evaluate(button => button.click()),
+			)
+			yield* Effect.promise(() => page.mouse.up())
+			yield* settle()
+			assert.equal((yield* state()).delivered, delivered, "no disconnected attempt")
+			yield* Effect.promise(() =>
+				page.getByRole("button", { name: "Reconnect board", exact: true }).click(),
+			)
+			yield* Effect.promise(() => page.locator("#input-board canvas").waitFor())
+			yield* clickTarget()
+			assert.equal((yield* state()).step, 2)
+			yield* Effect.promise(() =>
+				page.screenshot({ path: "/tmp/settle-board-input-evidence/reconnected.png" }),
+			)
 			yield* Effect.promise(() => page.goto(origin))
 			yield* Effect.promise(() => page.locator("settle-board canvas").waitFor())
+			yield* Effect.promise(() => page.locator("settle-board canvas").scrollIntoViewIfNeeded())
+			yield* settle()
+
+			const productionBounds = yield* Effect.promise(() =>
+				page.locator("settle-board canvas").boundingBox(),
+			)
+
+			const productionScale = Math.min(productionBounds.width / 720, productionBounds.height / 660)
+			yield* Effect.promise(() =>
+				page.mouse.click(
+					productionBounds.x + productionBounds.width / 2 + initialTarget.x * productionScale,
+					productionBounds.y + productionBounds.height / 2 + initialTarget.y * productionScale,
+				),
+			)
+			yield* Effect.promise(() => page.getByText("Seat A: place a road", { exact: true }).waitFor())
 			yield* Effect.promise(() => page.getByRole("checkbox", { name: "Show topology" }).click())
 			yield* Effect.promise(() => page.getByRole("button", { name: "New board" }).click())
 			yield* Effect.promise(() => page.getByText("Seed 2026", { exact: true }).waitFor())
@@ -65,7 +204,7 @@ const verify = Effect.acquireUseRelease(
 			assert.equal(canvases, 1)
 			assert.deepEqual(errors, [])
 			process.stdout.write(
-				"PASS 12 building textures, adapter browser proof and preview controls\n",
+				"PASS 12 building textures, adapter lifecycle, native 3/4 setup, reset gestures, resize, reconnect and preview controls\n",
 			)
 		}),
 	browser => Effect.promise(() => browser.close()),

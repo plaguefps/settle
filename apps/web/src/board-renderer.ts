@@ -1,3 +1,4 @@
+import { SetupView } from "@settle/game-engine"
 import { Board, HexId } from "@settle/game-model"
 import { Schema } from "effect"
 
@@ -26,6 +27,7 @@ export type BoardAnimationFinished = typeof BoardAnimationFinished.Type
 
 export const BoardProjection = Schema.Struct({
 	board: Board,
+	setup: SetupView,
 	isTopologyVisible: Schema.Boolean,
 	animations: BoardAnimations,
 })

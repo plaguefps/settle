@@ -1,3 +1,4 @@
+import { createSetup, projectSetup } from "@settle/game-engine"
 import { HexId, createBaseBoard } from "@settle/game-model"
 import { Array, Effect, MutableHashMap } from "effect"
 import { Texture } from "pixi.js"
@@ -27,9 +28,16 @@ const setup = () => {
 			desert: Texture.WHITE,
 		},
 		robberTexture: Texture.WHITE,
+		pieceTextures: {
+			red: { road: Texture.WHITE, settlement: Texture.WHITE },
+			blue: { road: Texture.WHITE, settlement: Texture.WHITE },
+			orange: { road: Texture.WHITE, settlement: Texture.WHITE },
+			white: { road: Texture.WHITE, settlement: Texture.WHITE },
+		},
+		attempted: () => {},
 	})
 
-	scene.present(board, false)
+	scene.present(board, false, projectSetup(createSetup({ board, seatCount: 3, generation: 0 })))
 	const callbacks = MutableHashMap.empty<number, () => void>()
 	const finished: BoardAnimationFinished[] = []
 	const errors: unknown[] = []
@@ -140,10 +148,14 @@ describe("retained highlights", () => {
 			generation: 0,
 			requests: [{ ...request("empty"), hexes: [HexId.make("missing")] }, request("removed")],
 		})
-		h.scene.present({ ...board, hexes: board.hexes.slice(1) }, false)
+		h.scene.present(
+			{ ...board, hexes: board.hexes.slice(1) },
+			false,
+			projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+		)
 		h.step(100)
 		expect(h.finished).toHaveLength(2)
-		h.scene.present(board, false)
+		h.scene.present(board, false, projectSetup(createSetup({ board, seatCount: 3, generation: 0 })))
 		h.animations.present({ generation: 0, requests: [request("motion")] })
 		h.reduce()
 		expect(h.finished).toHaveLength(3)

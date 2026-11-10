@@ -33,6 +33,11 @@ export const registerBoardElement = () => {
 			const consume = Effect.gen({ self: this }, function* () {
 				const renderer = yield* makeBoardRenderer({
 					host: container,
+					attempted: detail =>
+						queueMicrotask(() => {
+							if (Option.isSome(this.connection) && this.connection.value.container === container)
+								this.dispatchEvent(new CustomEvent("placement-attempted", { detail }))
+						}),
 					finished: detail =>
 						queueMicrotask(() => {
 							if (

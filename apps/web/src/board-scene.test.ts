@@ -247,6 +247,15 @@ it("captures the presented token, keeps clone targets, and cancels replaced gest
 	const target = Array.getUnsafe(scene.pieces.targets.children, 0)
 	const event = new FederatedPointerEvent(new EventBoundary(scene.root))
 	event.pointerId = 7
+
+	for (const button of [1, 2]) {
+		event.button = button
+		target.emit("pointerdown", event)
+		target.emit("pointerup", event)
+	}
+
+	expect(attempts).toHaveLength(0)
+	event.button = 0
 	target.emit("pointerdown", event)
 	scene.present(structuredClone(board), true, structuredClone(view))
 	expect(Array.getUnsafe(scene.pieces.targets.children, 0)).toBe(target)

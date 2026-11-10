@@ -154,9 +154,11 @@ export const makeSetupScene = ({
 			target.eventMode = "static"
 			target.cursor = "pointer"
 			target.on("pointerdown", event => {
+				if (event.button !== 0) return
 				gesture = Option.some({ pointer: event.pointerId, target, attempt })
 			})
 			target.on("pointerup", event => {
+				if (event.button !== 0) return
 				const captured = gesture
 				cancel()
 

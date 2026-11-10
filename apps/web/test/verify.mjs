@@ -104,6 +104,21 @@ const verify = Effect.acquireUseRelease(
 				)
 
 				for (let step = 0; step < 4 * seats; step++) {
+					if (step < 2) {
+						yield* Effect.promise(() => page.locator("#input-board").scrollIntoViewIfNeeded())
+						yield* settle()
+
+						for (const button of ["right", "middle"]) {
+							const before = yield* state()
+							const p = yield* position()
+							yield* Effect.promise(() => page.mouse.click(p.x, p.y, { button }))
+							yield* settle()
+							const after = yield* state()
+							assert.equal(after.step, before.step, `${button} click does not place a piece`)
+							assert.equal(after.delivered, before.delivered, `${button} click does not dispatch`)
+						}
+					}
+
 					if (step === 4) {
 						yield* Effect.promise(() =>
 							page.getByRole("button", { name: "Resize board", exact: true }).click(),

@@ -1,6 +1,6 @@
 import type { Document, HtmlBuilder } from "foldkit/html"
 import { Button, Checkbox } from "@foldkit/ui"
-import { Array } from "effect"
+import { Array, Option } from "effect"
 import { colors, piece, robber, terrains } from "./art"
 import { boardView } from "./board"
 import { Message, type Model } from "./main"
@@ -57,7 +57,17 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
 							h.div(
 								[h.Class("board-table")],
 								[
-									boardView({ board: model.board, topology: model.isTopologyVisible, h }),
+									boardView({
+										board: model.board,
+										topology: model.isTopologyVisible,
+										h,
+										onFailure: Message.FailedBoardRendering,
+									}),
+									...Option.toArray(
+										Option.map(model.renderError, error =>
+											h.p([h.Role("alert"), h.Class("board-error")], [error]),
+										),
+									),
 									h.div(
 										[h.Class("board-caption")],
 										[

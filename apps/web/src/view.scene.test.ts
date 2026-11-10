@@ -1,7 +1,19 @@
 import { createBaseBoard } from "@settle/game-model"
 import { Effect } from "effect"
-import { Command, all, click, expect, expectAll, given, role, scene, text } from "foldkit/scene"
+import {
+	Command,
+	CustomElement,
+	all,
+	click,
+	expect,
+	expectAll,
+	given,
+	role,
+	scene,
+	text,
+} from "foldkit/scene"
 import { describe, it } from "vite-plus/test"
+import { BoardElement } from "./board"
 import { GenerateBoard, Message, init, update } from "./main"
 import { view } from "./view"
 
@@ -13,17 +25,28 @@ const boards = await Effect.runPromise(
 )
 
 describe("board preview", () => {
-	it("renders vector terrain in every hex and gallery card without raster images", () => {
+	it("renders the board adapter and shared vector gallery artwork", () => {
 		scene(
 			{ update, view },
 			given(init(boards.initial).model),
-			expectAll(all.selector(".island [data-terrain]")).toHaveCount(19),
+			expectAll(all.selector("settle-board.island")).toHaveCount(1),
+			expectAll(all.selector(".island svg")).toBeEmpty(),
 			expectAll(all.selector(".terrain-card svg")).toHaveCount(6),
 			expectAll(all.selector(".terrain-card [data-layer='scenery']")).toHaveCount(6),
-			expectAll(all.selector(".island [data-number-token]")).toHaveCount(18),
-			expectAll(all.selector(".island [data-port]")).toHaveCount(9),
 			expectAll(all.selector("image")).toBeEmpty(),
 			expectAll(all.selector(".terrain-card img")).toBeEmpty(),
+		)
+	})
+
+	it("reports renderer failures through the typed element event", () => {
+		scene(
+			{ update, view },
+			given(init(boards.initial).model),
+			CustomElement.emit(BoardElement, "settle-board", "render-failed", {
+				message: "The board could not be rendered.",
+			}),
+			expect(role("alert")).toHaveText("The board could not be rendered."),
+			expect(text("Seed 2025")).toExist(),
 		)
 	})
 

@@ -1,14 +1,16 @@
 # Board rendering and generation
 
-The shared game model owns integer geometry and seeded setup. The browser projects that geometry into SVG coordinates. Rendering never creates a second adjacency graph.
+The shared game model owns integer geometry and seeded setup. The browser projects that geometry into board coordinates. Rendering never creates a second adjacency graph.
 
 ## Rendering choice
 
-The board and gallery use the shared Woodland atlas renderer in `apps/web/src/terrain.ts`. All six terrain types are native SVG paths and ellipses. Each tile uses centered, radius-58 hex coordinates and a unique clip path. The board translates tiles to projected hex centers. The gallery wraps the same artwork in its own SVG viewBox.
+PixiJS owns board rendering. Foldkit owns the application Model, controls, and gallery. A typed custom element passes a board projection to an Effect service. The concrete adapter owns the Pixi application, textures, canvas, and resize observer. Its public operations accept game data and expose no Pixi types.
 
-Scenery placement is deterministic and independent of board generation. Named ground, contour, scenery, and rim groups allow future animation to target the artwork. Number discs, ports, and player pieces also use SVG. The renderer has no idle animation loop.
+The board and gallery share the Woodland atlas artwork. Terrain uses centered, radius-58 hex coordinates. The browser decodes the authored SVG into reusable terrain textures, preserving fractional coordinates and hex clipping. Each board hex has its own sprite. Number discs, ports, the robber, and topology remain separate scene objects. The gallery retains SVG.
 
-Canvas remains an option if future animation or scene complexity warrants it. This choice is architectural. No benchmark establishes a performance improvement over the former WebP terrain or a canvas implementation.
+Pixi was selected for planned piece-placement effects, resource flights, and tile highlights. This is an architectural choice, with no measured performance claim. The current preview renders on board changes and resize, with no idle animation loop. Game rules and resource ownership do not depend on animation completion.
+
+Ritmo and ECS are deferred. The game-specific headless engine will own accepted commands, turn resolution, viewer projections, and saved state. Its package remains a scaffold until gameplay is implemented.
 
 ## Exact topology
 

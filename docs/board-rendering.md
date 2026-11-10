@@ -62,3 +62,17 @@ Highlights last 900 milliseconds and own separate overlays. A private scheduler 
 The test-only Vite entry `apps/web/test/board.html` uses real SVG decoding and Pixi WebGL. It checks retained delivery during initialization, reconnect replay, generation replacement, resize, highlight pixels, terminal render failure and late initialization cleanup. It exposes no production controls or global handles. Headless tests exercise real Pixi objects and deterministic frame scheduling.
 
 Start `pnpm --filter @settle/web dev --port 5183`, then run `node apps/web/test/verify.mjs` with Playwright available. `PLAYWRIGHT_MODULE` can name an existing absolute Playwright installation and `CHROMIUM_PATH` can select its Chromium executable. `BOARD_TEST_ORIGIN` defaults to `http://127.0.0.1:5183`. The runner also checks the normal preview controls. Test entries are excluded from the production build by the normal Vite entry graph.
+
+## Building artwork coordinates
+
+`pieceSvg({ kind, color })` shares the gallery's building geometry through
+`pieceArtwork` and the existing `Artwork` adapters. It supplies the body fill
+explicitly. The gallery keeps inheriting `currentColor`.
+
+Texture SVGs use the gallery viewbox `-40 -46 92 76`, at 184 by 152 pixels.
+This leaves room around the 1.5-unit outlines, including the city roof.
+The artwork origin maps to normalized texture anchor `(40/92, 46/76)`.
+The road extends from x=-27 to 29 and y=-5 to 9 before its stroke, so its
+bounding-box center is `(1, 2)`, not the artwork origin. An adapter centering
+that footprint on an edge uses anchor `(41/92, 48/76)` before rotation.
+These coordinates do not define placement rules or change the board renderer.

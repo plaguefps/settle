@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>Building artwork verification</title>
+		<style>
+			body {
+				display: grid;
+				grid-template-columns: repeat(4, 184px);
+				gap: 16px;
+			}
+			output {
+				grid-column: 1 / -1;
+			}
+			figure {
+				margin: 0;
+			}
+		</style>
+	</head>
+	<body>
+		<output id="result">running</output>
+		<script type="module" src="./pieces.ts"></script>
+	</body>
+</html>

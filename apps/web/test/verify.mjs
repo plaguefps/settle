@@ -36,6 +36,15 @@ const verify = Effect.acquireUseRelease(
 					})
 				}),
 			)
+			yield* Effect.promise(() => page.goto(`${origin}/test/pieces.html`))
+			yield* Effect.promise(() =>
+				page.waitForFunction(() => document.querySelector("#result").textContent !== "running"),
+			)
+			const piecesResult = yield* Effect.promise(() => page.locator("#result").textContent())
+			const piecesCount = yield* Effect.promise(() => page.locator("canvas").count())
+			assert.equal(piecesResult, "passed")
+			assert.equal(piecesCount, 12)
+			assert.deepEqual(errors, [])
 			yield* Effect.promise(() => page.goto(`${origin}/test/board.html`))
 			yield* Effect.promise(() =>
 				page.waitForFunction(
@@ -55,7 +64,9 @@ const verify = Effect.acquireUseRelease(
 			const canvases = yield* Effect.promise(() => page.locator("settle-board canvas").count())
 			assert.equal(canvases, 1)
 			assert.deepEqual(errors, [])
-			process.stdout.write("PASS adapter browser proof and preview controls\n")
+			process.stdout.write(
+				"PASS 12 building textures, adapter browser proof and preview controls\n",
+			)
 		}),
 	browser => Effect.promise(() => browser.close()),
 )

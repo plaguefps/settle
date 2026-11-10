@@ -46,3 +46,19 @@ The same seed and rotation reproduce the same layout regardless of ambient rando
 `createBaseBoard` is a lazy `Effect.fn`. It decodes input and yields topology, terrain, and frame generation when executed. Its optional encoded rotation becomes an `Option` through `Schema.OptionFromOptionalKey`. Internal lookups remain Options and impossible graph failures become Effect defects. Invalid input remains a typed Schema error for the caller to handle.
 
 The adapter retains hex and port containers by domain ID and moves one robber sprite. Schema-derived structural equality preserves static artwork across cloned projections. Topology visibility alone changes visibility. Connection scopes own initialization, observer and scene cleanup. Non-cancellable Pixi initialization finishes under acquisition ownership before interruption releases it. Scene destruction precedes texture release.
+
+## Retained presentation requests
+
+`BoardProjection.animations` is one batch `{ generation, requests }`. Each request is `{ id: AnimationId, kind: "HighlightTiles", hexes: ReadonlyArray<HexId> }`. Allocate a distinct ID for each occurrence and keep its content immutable. Retain requests in Foldkit Model until `animation-finished` acknowledges their generation and ID. The preview supplies an empty batch. Regeneration increments generation and clears requests atomically, including when the seed stays the same.
+
+The element coalesces projections, so each new snapshot must include every unacknowledged request. Active and completed retained IDs deduplicate within a connection. Removing a request cancels it and prunes its completion tombstone. Generation replacement cancels all old effects. Natural completion, no remaining targets and reduced motion acknowledge terminally. Cancellation never acknowledges. Completion is a presentation fact and must not advance game rules.
+
+Unmount cancels local work without acknowledgement. A remount replays retained requests until the owner acknowledges them. Route or game ownership must clear obsolete batches or change generation. Native completion dispatch runs in a microtask and checks connection identity, latest generation and retained membership before delivery. This prevents reentrant Foldkit updates and stale callbacks from disconnected renderers.
+
+Highlights last 900 milliseconds and own separate overlays. A private scheduler requests one frame only while work is active, uses elapsed time after hidden tabs resume, and settles immediately when reduced motion becomes enabled. Persistent base transforms remain separate from transient artwork. Add concrete request variants with their first caller and domain projection. Piece models, hand layout, resource-flight destinations, coordinate APIs and generic tween configuration remain deferred.
+
+## Browser verification
+
+The test-only Vite entry `apps/web/test/board.html` uses real SVG decoding and Pixi WebGL. It checks retained delivery during initialization, reconnect replay, generation replacement, resize, highlight pixels, terminal render failure and late initialization cleanup. It exposes no production controls or global handles. Headless tests exercise real Pixi objects and deterministic frame scheduling.
+
+Start `pnpm --filter @settle/web dev --port 5183`, then run `node apps/web/test/verify.mjs` with Playwright available. `PLAYWRIGHT_MODULE` can name an existing absolute Playwright installation and `CHROMIUM_PATH` can select its Chromium executable. `BOARD_TEST_ORIGIN` defaults to `http://127.0.0.1:5183`. The runner also checks the normal preview controls. Test entries are excluded from the production build by the normal Vite entry graph.

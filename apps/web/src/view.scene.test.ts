@@ -14,6 +14,7 @@ import {
 } from "foldkit/scene"
 import { describe, it } from "vite-plus/test"
 import { BoardElement } from "./board"
+import { AnimationId } from "./board-renderer"
 import { GenerateBoard, Message, init, update } from "./main"
 import { view } from "./view"
 
@@ -47,6 +48,41 @@ describe("board preview", () => {
 			}),
 			expect(role("alert")).toHaveText("The board could not be rendered."),
 			expect(text("Seed 2025")).toExist(),
+		)
+	})
+
+	it("acknowledges only the matching generation through the typed element event", () => {
+		const requests = [
+			{ id: AnimationId.make("a"), kind: "HighlightTiles" as const, hexes: [] },
+			{ id: AnimationId.make("b"), kind: "HighlightTiles" as const, hexes: [] },
+		]
+
+		scene(
+			{
+				update,
+				view: (model, h) =>
+					h.div(
+						[],
+						[
+							view(model, h).body,
+							h.p([], [model.boardAnimations.requests.length.toString() + " pending"]),
+						],
+					),
+			},
+			given({ ...init(boards.initial).model, boardAnimations: { generation: 1, requests } }),
+			CustomElement.emit(BoardElement, "settle-board", "animation-finished", {
+				generation: 0,
+				id: AnimationId.make("a"),
+			}),
+			expect(text("2 pending")).toExist(),
+			CustomElement.emit(BoardElement, "settle-board", "animation-finished", {
+				generation: 1,
+				id: AnimationId.make("a"),
+			}),
+			expect(text("1 pending")).toExist(),
+			click(role("button", { name: "New board" })),
+			Command.resolve(GenerateBoard, Message.CompletedGenerateBoard({ board: boards.initial })),
+			expect(text("0 pending")).toExist(),
 		)
 	})
 

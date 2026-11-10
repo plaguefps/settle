@@ -1,4 +1,4 @@
-import { Cause, Effect, Fiber, Option, Queue } from "effect"
+import { Array, Cause, Effect, Fiber, Option, Queue } from "effect"
 import { type BoardProjection } from "./board-renderer"
 import { makeBoardRenderer } from "./pixi-board"
 
@@ -33,6 +33,21 @@ export const registerBoardElement = () => {
 			const consume = Effect.gen({ self: this }, function* () {
 				const renderer = yield* makeBoardRenderer({
 					host: container,
+					finished: detail =>
+						queueMicrotask(() => {
+							if (
+								Option.isSome(this.connection) &&
+								this.connection.value.container === container &&
+								Option.isSome(this.latest) &&
+								this.latest.value.animations.generation === detail.generation &&
+								Array.some(
+									this.latest.value.animations.requests,
+									request => request.id === detail.id,
+								)
+							)
+								this.dispatchEvent(new CustomEvent("animation-finished", { detail }))
+						}),
+
 					isConnected: () =>
 						Option.isSome(this.connection) && this.connection.value.container === container,
 				})

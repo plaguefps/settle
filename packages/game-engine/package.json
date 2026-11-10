@@ -2,7 +2,7 @@
 	"name": "@settle/game-engine",
 	"version": "0.0.0",
 	"private": true,
-	"description": "Headless Ritmo simulation, game rules, viewer projections, and snapshot codecs.",
+	"description": "Headless game runtime, game rules, viewer projections, and snapshot codecs.",
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts"

@@ -10,7 +10,7 @@ Settle's rewrite uses pnpm workspaces and Vite+. The web index previews a determ
 | `apps/server`          | `@settle/server`      | Cloudflare Worker, authentication, Durable Objects, and persistence |
 | `packages/game-model`  | `@settle/game-model`  | Shared IDs, commands, topology, and viewer-state schemas            |
 | `packages/protocol`    | `@settle/protocol`    | Versioned HTTP and WebSocket contracts                              |
-| `packages/game-engine` | `@settle/game-engine` | Headless Ritmo runtime, rules, projections, and snapshots           |
+| `packages/game-engine` | `@settle/game-engine` | Headless game runtime, rules, projections, and snapshots            |
 | `packages/bots`        | `@settle/bots`        | Bot planning and heuristics                                         |
 | `packages/tsconfig`    | `@settle/tsconfig`    | Shared TypeScript configuration                                     |
 
@@ -27,6 +27,8 @@ game-engine -> game-model
 Applications compose internal packages. Internal packages do not depend on applications. All application and domain workspaces reference `@settle/tsconfig` as a development dependency.
 
 The browser receives viewer projections. The server owns authoritative room state, deadlines, and randomness. Bot commands follow the same validation path as player commands.
+
+The game engine is game-specific and headless. Turn resolution belongs in `packages/game-engine`; rendering and animation belong in the browser. The engine package is currently a scaffold. ECS is deferred until it clearly simplifies the rules.
 
 ## Application directories
 

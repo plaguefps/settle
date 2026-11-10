@@ -1,9 +1,12 @@
 import { Board, createBaseBoard } from "@settle/game-model"
 import { Effect } from "effect"
 import { Runtime } from "foldkit"
+import { registerBoardElement } from "./board-element"
 import { Message, Model, init, update } from "./main"
 import { view } from "./view"
 import "./style.css"
+
+registerBoardElement()
 
 Runtime.run(
 	Runtime.makeApplication({

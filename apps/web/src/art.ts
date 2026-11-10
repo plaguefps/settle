@@ -1,5 +1,6 @@
 import type { Message } from "./main"
 import type { HtmlBuilder } from "foldkit/html"
+import { artwork, artworkSvg, artworkView } from "./terrain-art"
 
 export const terrains = [
 	{ name: "forest", label: "Forest", resource: "Lumber", color: "#396a38" },
@@ -95,8 +96,10 @@ export const piece = ({
 	)
 }
 
-export const robber = (h: HtmlBuilder<Message>) =>
-	h.g(
+const robberArtwork = () => {
+	const h = artwork
+
+	return h.g(
 		[],
 		[
 			h.ellipse(
@@ -126,3 +129,9 @@ export const robber = (h: HtmlBuilder<Message>) =>
 			),
 		],
 	)
+}
+
+export const robber = (h: HtmlBuilder<Message>) => artworkView({ art: robberArtwork(), h })
+
+export const robberSvg = () =>
+	`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="-30 -30 60 60">${artworkSvg(robberArtwork())}</svg>`

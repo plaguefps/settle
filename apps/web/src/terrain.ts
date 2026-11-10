@@ -1,7 +1,8 @@
 import type { Message } from "./main"
 import type { HexFace } from "@settle/game-model"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import type { HtmlBuilder } from "foldkit/html"
 import { Array } from "effect"
+import { artwork, artworkSvg, artworkView, type Artwork } from "./terrain-art"
 
 type Terrain = HexFace["terrain"]
 
@@ -88,15 +89,14 @@ const mountainPositions = [
 	[-18, 49, 0.9],
 ] as const
 
-export const terrainView = ({
+const terrainArtwork = ({
 	terrain,
 	clipId,
-	h,
 }: {
 	readonly terrain: Terrain
 	readonly clipId: string
-	readonly h: HtmlBuilder<Message>
 }) => {
+	const h = artwork
 	const art = palettes[terrain]
 	const path = (d: string, fill: string) => h.path([h.D(d), h.Fill(fill)], [])
 
@@ -119,7 +119,7 @@ export const terrainView = ({
 			[],
 		)
 
-	const at = (x: number, y: number, scale: number, children: readonly Html[]) =>
+	const at = (x: number, y: number, scale: number, children: readonly Artwork[]) =>
 		h.g([h.Transform(`translate(${x} ${y}) scale(${scale})`)], children)
 
 	const scenery = {
@@ -217,7 +217,7 @@ export const terrainView = ({
 			]),
 			...Array.map(sand, p => ellipse(p.x, p.y, 1.2, 0.65, "#b89867")),
 		],
-	} satisfies Record<Terrain, () => readonly Html[]>
+	} satisfies Record<Terrain, () => readonly Artwork[]>
 
 	return h.g(
 		[h.DataAttribute("terrain", terrain)],
@@ -254,3 +254,16 @@ export const terrainView = ({
 		],
 	)
 }
+
+export const terrainView = ({
+	terrain,
+	clipId,
+	h,
+}: {
+	readonly terrain: Terrain
+	readonly clipId: string
+	readonly h: HtmlBuilder<Message>
+}) => artworkView({ art: terrainArtwork({ terrain, clipId }), h })
+
+export const terrainSvg = (terrain: Terrain) =>
+	`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="-60 -60 120 120">${artworkSvg(terrainArtwork({ terrain, clipId: `texture-${terrain}` }))}</svg>`

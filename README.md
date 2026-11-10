@@ -6,7 +6,7 @@ Settle's rewrite uses pnpm workspaces and Vite+. The web index previews a determ
 
 | Directory              | Package               | Responsibility                                                      |
 | ---------------------- | --------------------- | ------------------------------------------------------------------- |
-| `apps/web`             | `@settle/web`         | Foldkit UI, SVG board rendering, browser connections, and audio     |
+| `apps/web`             | `@settle/web`         | Foldkit UI, PixiJS board rendering, browser connections, and audio  |
 | `apps/server`          | `@settle/server`      | Cloudflare Worker, authentication, Durable Objects, and persistence |
 | `packages/game-model`  | `@settle/game-model`  | Shared IDs, commands, topology, and viewer-state schemas            |
 | `packages/protocol`    | `@settle/protocol`    | Versioned HTTP and WebSocket contracts                              |
@@ -83,6 +83,6 @@ Agent tooling directories and the vendored plugin are excluded from linting and 
 
 Run `pnpm dev` and open `http://localhost:5173`. The index starts at seed 2025. **New board** advances to the next seed, wrapping the unsigned 32-bit maximum to zero. **Show topology** overlays the domain board's 54 shared vertices and 72 shared edges. The board includes the generated terrain, 18 number tokens, nine ports, six sea-frame sections, and the robber on its desert. The gallery shows all six terrain types and each building in four player colors. No pieces can be placed and no gameplay runs yet.
 
-The web app uses Foldkit's synchronous application runtime and stateless Button and Checkbox helpers. SVG coordinates project the game model's integer lattice without rebuilding topology. The board and gallery share the Woodland atlas terrain renderer in `apps/web/src/terrain.ts`. Native SVG paths and ellipses draw all six terrain types, with deterministic scenery clipped to each hex. Named ground, contour, scenery, and rim groups support future animation.
+The web app uses Foldkit's synchronous application runtime and stateless Button and Checkbox helpers. PixiJS draws the board from the game model's integer lattice without rebuilding topology. Foldkit sends board projections through a typed custom element to a scoped Effect rendering service. Pixi objects stay inside the browser adapter. The board and gallery share the Woodland atlas artwork. Terrain SVG becomes a texture for each terrain type, while each board hex remains a separate sprite. The gallery retains SVG artwork.
 
 Run `pnpm --filter @settle/web build` for a production build, then `pnpm --filter @settle/web preview` to serve it on port 5173. `pnpm --filter @settle/web test` runs the controls' Story specifications.

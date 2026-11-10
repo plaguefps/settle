@@ -81,6 +81,6 @@ Agent tooling directories and the vendored plugin are excluded from linting and 
 
 Run `pnpm dev` and open `http://localhost:5173`. The index starts at seed 2025. **New board** advances to the next seed, wrapping the unsigned 32-bit maximum to zero. **Show topology** overlays the domain board's 54 shared vertices and 72 shared edges. The board includes the generated terrain, 18 number tokens, nine ports, six sea-frame sections, and the robber on its desert. The gallery shows all six terrain types and each building in four player colors. No pieces can be placed and no gameplay runs yet.
 
-The web app uses Foldkit's synchronous application runtime and stateless Button and Checkbox helpers. SVG coordinates project the game model's integer lattice without rebuilding topology. Terrain WebP images are aligned by their visible hex bounds and clipped at shared vertices.
+The web app uses Foldkit's synchronous application runtime and stateless Button and Checkbox helpers. SVG coordinates project the game model's integer lattice without rebuilding topology. The board and gallery share the Woodland atlas terrain renderer in `apps/web/src/terrain.ts`. Native SVG paths and ellipses draw all six terrain types, with deterministic scenery clipped to each hex. Named ground, contour, scenery, and rim groups support future animation.
 
 Run `pnpm --filter @settle/web build` for a production build, then `pnpm --filter @settle/web preview` to serve it on port 5173. `pnpm --filter @settle/web test` runs the controls' Story specifications.

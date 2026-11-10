@@ -4,6 +4,7 @@ import { Array } from "effect"
 import { colors, piece, robber, terrains } from "./art"
 import { boardView } from "./board"
 import { Message, type Model } from "./main"
+import { terrainView } from "./terrain"
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Foldkit owns this callback signature.
 export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
@@ -131,12 +132,14 @@ const gallery = (h: HtmlBuilder<Message>) =>
 					h.article(
 						[h.Class("terrain-card")],
 						[
-							h.img([
-								h.Src(`/terrains/ui_terrain_${t.name}.webp`),
-								h.Alt(`${t.label} terrain tile`),
-								h.Width("512"),
-								h.Height("416"),
-							]),
+							h.svg(
+								[
+									h.ViewBox("-72 -59 144 118"),
+									h.Role("img"),
+									h.AriaLabel(`${t.label} terrain tile`),
+								],
+								[terrainView({ terrain: t.name, clipId: `gallery-${t.name}`, h })],
+							),
 							h.h3([], [t.label]),
 							h.p([], [t.resource]),
 						],

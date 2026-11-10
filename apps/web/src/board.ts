@@ -3,6 +3,7 @@ import type { Board, EdgeId, LatticePoint, VertexId } from "@settle/game-model"
 import type { HtmlBuilder } from "foldkit/html"
 import { Array, Option } from "effect"
 import { robber } from "./art"
+import { terrainView } from "./terrain"
 
 const radius = 58
 
@@ -51,20 +52,6 @@ export const boardView = ({
 		],
 		[
 			h.title([], ["The island · base board"]),
-			h.defs(
-				[],
-				Array.map(board.hexes, hex =>
-					h.clipPath(
-						[h.Id(`tile-${hex.id}`)],
-						[
-							h.polygon(
-								[h.Points(coordinates(Array.map(hex.vertices, id => vertex(board, id))))],
-								[],
-							),
-						],
-					),
-				),
-			),
 			h.polygon(
 				[
 					h.Points(coordinates(coast)),
@@ -112,18 +99,9 @@ export const boardView = ({
 								`${hex.face.terrain}${"number" in hex.face ? ` · ${hex.face.number}` : " · robber"}`,
 							],
 						),
-						h.polygon([h.Points(points), h.Fill("#c3ae7c")], []),
-						h.image(
-							[
-								h.Attribute("href", `/terrains/ui_terrain_${hex.face.terrain}.webp`),
-								h.X(String(p.x - (256 * Math.sqrt(3) * radius) / 360)),
-								h.Y(String(p.y - (208 * 2 * radius) / 400)),
-								h.Width(String((512 * Math.sqrt(3) * radius) / 360)),
-								h.Height(String((416 * 2 * radius) / 400)),
-								h.PreserveAspectRatio("none"),
-								h.ClipPath(`url(#tile-${hex.id})`),
-							],
-							[],
+						h.g(
+							[h.Transform(`translate(${p.x} ${p.y})`)],
+							[terrainView({ terrain: hex.face.terrain, clipId: `tile-${hex.id}`, h })],
 						),
 						h.polygon(
 							[

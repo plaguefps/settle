@@ -1,13 +1,21 @@
+import { attemptPlacement, createSetup, projectSetup, type SetupAttempt } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { Array, Deferred, Effect, Fiber, MutableHashMap, Option } from "effect"
-import { Texture } from "pixi.js"
+import { Texture, Graphics, FederatedPointerEvent, EventBoundary } from "pixi.js"
 import { describe, expect, it } from "vite-plus/test"
 import { makeBoardScene } from "./board-scene"
 import { acquireInitialized } from "./pixi-board"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
-const makeScene = () =>
+const pieceTextures = {
+	red: { road: new Texture(), settlement: new Texture() },
+	blue: { road: new Texture(), settlement: new Texture() },
+	orange: { road: new Texture(), settlement: new Texture() },
+	white: { road: new Texture(), settlement: new Texture() },
+}
+
+const makeScene = (attempted: (attempt: SetupAttempt) => void = () => {}) =>
 	makeBoardScene({
 		tileTextures: {
 			forest: Texture.WHITE,
@@ -18,12 +26,14 @@ const makeScene = () =>
 			desert: Texture.WHITE,
 		},
 		robberTexture: Texture.WHITE,
+		pieceTextures,
+		attempted,
 	})
 
 describe("retained board scene", () => {
 	it("retains cloned artwork and changes only affected nodes", () => {
 		const scene = makeScene()
-		scene.present(board, false)
+		scene.present(board, false, projectSetup(createSetup({ board, seatCount: 3, generation: 0 })))
 		const hex = Array.getUnsafe(board.hexes, 0)
 		const tile = Option.getOrThrow(MutableHashMap.get(scene.tiles, hex.id))
 		const number = Array.head(tile.numbers.children)
@@ -32,7 +42,11 @@ describe("retained board scene", () => {
 		const artwork = Array.head(portNode.children)
 		const robber = scene.robber
 		const topology = Array.getUnsafe(scene.root.children, 3).children[0]
-		scene.present(structuredClone(board), true)
+		scene.present(
+			structuredClone(board),
+			true,
+			projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+		)
 		expect(Option.getOrThrow(MutableHashMap.get(scene.tiles, hex.id))).toBe(tile)
 		expect(Option.getOrThrow(Array.head(tile.numbers.children))).toBe(Option.getOrThrow(number))
 		expect(Option.getOrThrow(Array.head(portNode.children))).toBe(Option.getOrThrow(artwork))
@@ -47,18 +61,22 @@ describe("retained board scene", () => {
 			),
 		}
 
-		scene.present(next, true)
+		scene.present(next, true, projectSetup(createSetup({ board, seatCount: 3, generation: 0 })))
 		expect(scene.robber).toBe(robber)
 		expect(robber.position.x).toBe(tile.node.position.x)
 		expect(tile.numbers.children).toHaveLength(0)
 		expect(portNode.destroyed).toBe(true)
-		scene.present({ ...next, hexes: next.hexes.slice(1) }, false)
+		scene.present(
+			{ ...next, hexes: next.hexes.slice(1) },
+			false,
+			projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+		)
 		expect(tile.node.destroyed).toBe(true)
 		scene.root.destroy({ children: true })
 	})
 	it("upserts changed ports and board faces without replacing retained containers", () => {
 		const scene = makeScene()
-		scene.present(board, false)
+		scene.present(board, false, projectSetup(createSetup({ board, seatCount: 3, generation: 0 })))
 		const port = Array.getUnsafe(board.ports, 0)
 		const node = Option.getOrThrow(MutableHashMap.get(scene.ports, port.id)).node
 		const artwork = Array.getUnsafe(node.children, 0)
@@ -69,10 +87,14 @@ describe("retained board scene", () => {
 				: { kind: "generic" as const, ratio: 3 as const }
 
 		const changedPort = { ...port, trade: changedTrade }
-		scene.present({ ...board, ports: [changedPort] }, false)
+		scene.present(
+			{ ...board, ports: [changedPort] },
+			false,
+			projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+		)
 		expect(Option.getOrThrow(MutableHashMap.get(scene.ports, port.id)).node).toBe(node)
 		expect(artwork.destroyed).toBe(true)
-		scene.present(board, false)
+		scene.present(board, false, projectSetup(createSetup({ board, seatCount: 3, generation: 0 })))
 		expect(MutableHashMap.size(scene.ports)).toBe(board.ports.length)
 		expect(Option.getOrThrow(MutableHashMap.get(scene.ports, port.id)).node).toBe(node)
 		scene.root.destroy({ children: true })
@@ -121,4 +143,135 @@ describe("retained board scene", () => {
 				expect(destroyed).toEqual(["app", "failed"])
 			}),
 		))
+})
+
+for (const seatCount of [3, 4] as const) {
+	it(`retains complete ${seatCount}-seat occupancy and ownership across cloned and skipped projections`, () => {
+		const scene = makeScene()
+		let setup = createSetup({ board, seatCount, generation: 0 })
+
+		for (let step = 0; step < 4 * seatCount; step++) {
+			const progress = projectSetup(setup).progress
+
+			if (progress.kind === "complete") throw new Error("Early completion")
+
+			const placement =
+				progress.kind === "settlement"
+					? { kind: "settlement" as const, vertex: Array.getUnsafe(progress.legalVertices, 0) }
+					: { kind: "road" as const, edge: Array.getUnsafe(progress.legalEdges, 0) }
+
+			const result = attemptPlacement({
+				setup,
+				attempt: { expected: progress.expected, seat: progress.seat, placement },
+			})
+
+			if (result.kind !== "accepted") throw new Error(result.reason.kind)
+			setup = result.setup
+		}
+
+		const view = projectSetup(setup)
+		scene.present(board, false, view)
+		expect(scene.pieces.settlements.children).toHaveLength(2 * seatCount)
+		expect(scene.pieces.roads.children).toHaveLength(2 * seatCount)
+		expect(scene.pieces.targets.children).toHaveLength(0)
+
+		for (const owned of view.settlements) {
+			const color = Option.getOrThrow(
+				Array.findFirst(view.seats, seat => seat.id === owned.seat),
+			).color
+
+			const sprite = Option.getOrThrow(
+				Array.findFirst(scene.pieces.settlements.children, sprite => sprite.label === owned.vertex),
+			)
+
+			expect(sprite.texture).toBe(pieceTextures[color].settlement)
+			expect(sprite.anchor.x).toBeCloseTo(40 / 92)
+			expect(sprite.anchor.y).toBeCloseTo(46 / 76)
+		}
+
+		for (const owned of view.roads) {
+			const color = Option.getOrThrow(
+				Array.findFirst(view.seats, seat => seat.id === owned.seat),
+			).color
+
+			expect(
+				Option.getOrThrow(
+					Array.findFirst(scene.pieces.roads.children, sprite => sprite.label === owned.edge),
+				).texture,
+			).toBe(pieceTextures[color].road)
+		}
+
+		const sprites = [...scene.pieces.roads.children, ...scene.pieces.settlements.children]
+		scene.present(structuredClone(board), false, structuredClone(view))
+
+		for (const [index, sprite] of [
+			...scene.pieces.roads.children,
+			...scene.pieces.settlements.children,
+		].entries())
+			expect(sprite).toBe(sprites[index])
+
+		for (const sprite of scene.pieces.roads.children) {
+			const edge = Option.getOrThrow(Array.findFirst(board.edges, edge => edge.id === sprite.label))
+
+			const a = Option.getOrThrow(
+				Array.findFirst(board.vertices, v => v.id === edge.vertices[0]),
+			).point
+
+			const b = Option.getOrThrow(
+				Array.findFirst(board.vertices, v => v.id === edge.vertices[1]),
+			).point
+
+			expect(sprite.x).toBeCloseTo(((((a.x + b.x) / 2) * Math.sqrt(3)) / 2) * 58)
+			expect(sprite.y).toBeCloseTo(((a.y + b.y) / 2) * 29)
+			expect(sprite.rotation).toBeCloseTo(
+				Math.atan2((b.y - a.y) * 29, (((b.x - a.x) * Math.sqrt(3)) / 2) * 58),
+			)
+			expect(sprite.anchor.x).toBeCloseTo(41 / 92)
+			expect(sprite.anchor.y).toBeCloseTo(48 / 76)
+		}
+
+		scene.present(board, false, projectSetup(createSetup({ board, seatCount, generation: 1 })))
+		expect(scene.pieces.roads.children).toHaveLength(0)
+		expect(scene.pieces.settlements.children).toHaveLength(0)
+		expect(Array.every(sprites, sprite => sprite.destroyed)).toBe(true)
+		scene.root.destroy({ children: true })
+	})
+}
+
+it("captures the presented token, keeps clone targets, and cancels replaced gestures", () => {
+	const attempts: SetupAttempt[] = []
+	const scene = makeScene(attempt => attempts.push(attempt))
+	const setup = createSetup({ board, seatCount: 4, generation: 0 })
+	const view = projectSetup(setup)
+	scene.present(board, false, view)
+	const target = Array.getUnsafe(scene.pieces.targets.children, 0)
+	const event = new FederatedPointerEvent(new EventBoundary(scene.root))
+	event.pointerId = 7
+
+	for (const button of [1, 2]) {
+		event.button = button
+		target.emit("pointerdown", event)
+		target.emit("pointerup", event)
+	}
+
+	expect(attempts).toHaveLength(0)
+	event.button = 0
+	target.emit("pointerdown", event)
+	scene.present(structuredClone(board), true, structuredClone(view))
+	expect(Array.getUnsafe(scene.pieces.targets.children, 0)).toBe(target)
+	target.emit("pointerup", event)
+	expect(attempts).toHaveLength(1)
+	expect(attempts[0]?.expected).toEqual({ generation: 0, step: 0 })
+	target.emit("pointerdown", event)
+	scene.present(board, false, projectSetup(createSetup({ board, seatCount: 4, generation: 1 })))
+	Array.getUnsafe(scene.pieces.targets.children, 0).emit("pointerup", event)
+	expect(attempts).toHaveLength(1)
+	const next = Array.getUnsafe(scene.pieces.targets.children, 0)
+	next.emit("pointerdown", event)
+	scene.pieces.cancel()
+	next.emit("pointerup", event)
+	expect(attempts).toHaveLength(1)
+	expect(next).toBeInstanceOf(Graphics)
+	scene.root.destroy({ children: true })
+	expect(next.listenerCount("pointerdown")).toBe(0)
 })

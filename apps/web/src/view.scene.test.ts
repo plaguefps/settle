@@ -65,11 +65,15 @@ describe("board preview", () => {
 						[],
 						[
 							view(model, h).body,
-							h.p([], [model.boardAnimations.requests.length.toString() + " pending"]),
+							h.p([], [model.animationRequests.length.toString() + " pending"]),
 						],
 					),
 			},
-			given({ ...init(boards.initial).model, boardAnimations: { generation: 1, requests } }),
+			given({
+				...init(boards.initial).model,
+				setup: { ...init(boards.initial).model.setup, generation: 1 },
+				animationRequests: requests,
+			}),
 			CustomElement.emit(BoardElement, "settle-board", "animation-finished", {
 				generation: 0,
 				id: AnimationId.make("a"),

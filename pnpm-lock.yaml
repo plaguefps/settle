@@ -49,6 +49,9 @@ importers:
       '@foldkit/ui':
         specifier: 0.170.0
         version: 0.170.0(effect@4.1.2)(foldkit@0.170.0(@effect/platform-browser@4.1.2(effect@4.1.2))(effect@4.1.2))
+      '@settle/game-engine':
+        specifier: workspace:*
+        version: link:../../packages/game-engine
       '@settle/game-model':
         specifier: workspace:*
         version: link:../../packages/game-model

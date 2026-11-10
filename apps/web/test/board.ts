@@ -1,3 +1,4 @@
+import { attemptPlacement, createSetup, projectSetup, SetupAttempt } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { Array, Deferred, Duration, Effect, Fiber, Option, Schema } from "effect"
 import { Application } from "pixi.js"
@@ -81,6 +82,7 @@ const run = Effect.gen(function* () {
 	Object.assign(element, {
 		projection: {
 			board,
+			setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
 			isTopologyVisible: false,
 			animations: { generation: 0, requests: [request("first")] },
 		},
@@ -96,6 +98,7 @@ const run = Effect.gen(function* () {
 	Object.assign(element, {
 		projection: {
 			board: structuredClone(board),
+			setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
 			isTopologyVisible: true,
 			animations: { generation: 0, requests: [request("first"), request("second")] },
 		},
@@ -115,6 +118,7 @@ const run = Effect.gen(function* () {
 	Object.assign(element, {
 		projection: {
 			board,
+			setup: projectSetup(createSetup({ board, seatCount: 3, generation: 1 })),
 			isTopologyVisible: false,
 			animations: { generation: 1, requests: [request("replay")] },
 		},
@@ -133,6 +137,7 @@ const run = Effect.gen(function* () {
 	Object.assign(element, {
 		projection: {
 			board,
+			setup: projectSetup(createSetup({ board, seatCount: 3, generation: 2 })),
 			isTopologyVisible: false,
 			animations: { generation: 2, requests: [request("stale")] },
 		},
@@ -140,6 +145,7 @@ const run = Effect.gen(function* () {
 	Object.assign(element, {
 		projection: {
 			board,
+			setup: projectSetup(createSetup({ board, seatCount: 3, generation: 3 })),
 			isTopologyVisible: false,
 			animations: { generation: 3, requests: [request("current")] },
 		},
@@ -159,6 +165,7 @@ const run = Effect.gen(function* () {
 	Object.assign(element, {
 		projection: {
 			board: { ...board, vertices: [] },
+			setup: projectSetup(createSetup({ board, seatCount: 3, generation: 4 })),
 			isTopologyVisible: false,
 			animations: { generation: 4, requests: [] },
 		},
@@ -179,10 +186,12 @@ const run = Effect.gen(function* () {
 				host,
 				isConnected: () => true,
 				finished: () => {},
+				attempted: () => {},
 			})
 
 			yield* renderer.present({
 				board,
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
 				isTopologyVisible: false,
 				animations: { generation: 0, requests: [] },
 			})
@@ -192,24 +201,28 @@ const run = Effect.gen(function* () {
 
 			yield* renderer.present({
 				board,
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
 				isTopologyVisible: false,
 				animations: { generation: 0, requests: [request("pixels")] },
 			})
 			yield* Effect.sleep("450 millis")
 			yield* renderer.present({
 				board,
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
 				isTopologyVisible: false,
 				animations: { generation: 0, requests: [request("pixels")] },
 			})
 			assert(snapshot() !== base, "highlight changes real rasterized pixels")
 			yield* renderer.present({
 				board: { ...board, robber: Array.getUnsafe(hexes, 0) },
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
 				isTopologyVisible: true,
 				animations: { generation: 0, requests: [request("pixels")] },
 			})
 			yield* Effect.sleep("600 millis")
 			yield* renderer.present({
 				board: { ...board, robber: Array.getUnsafe(hexes, 0) },
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
 				isTopologyVisible: true,
 				animations: { generation: 0, requests: [request("pixels")] },
 			})
@@ -221,8 +234,103 @@ const run = Effect.gen(function* () {
 	Option.getOrThrow(Option.fromNullishOr(document.querySelector("#result"))).textContent = "passed"
 })
 
-Effect.runPromise(run).catch(error => {
+const inputFixture = Effect.gen(function* () {
+	const board = yield* createBaseBoard({ seed: 2025 })
+	let setup = createSetup({ board, seatCount: 3, generation: 20 })
+	let delivered = 0
+	const element = document.createElement("settle-board")
+	const status = document.createElement("pre")
+	status.id = "input-state"
+	element.id = "input-board"
+	element.style.cssText = "display:block;width:720px;height:660px"
+
+	const point = (id: string) => {
+		const vertex = Option.getOrThrow(Array.findFirst(board.vertices, vertex => vertex.id === id))
+
+		return { x: (Math.sqrt(3) / 2) * 58 * vertex.point.x, y: 29 * vertex.point.y }
+	}
+
+	const present = () => {
+		const view = projectSetup(setup)
+		Object.assign(element, {
+			projection: {
+				board: structuredClone(board),
+				setup: view,
+				isTopologyVisible: false,
+				animations: { generation: setup.generation, requests: [] },
+			},
+		})
+		const progress = view.progress
+
+		const targets =
+			progress.kind === "complete"
+				? []
+				: progress.kind === "settlement"
+					? Array.map(progress.legalVertices, id => ({ id, ...point(id) }))
+					: Array.map(progress.legalEdges, id => {
+							const edge = Option.getOrThrow(Array.findFirst(board.edges, edge => edge.id === id))
+							const a = point(edge.vertices[0])
+							const b = point(edge.vertices[1])
+
+							return { id, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+						})
+
+		status.textContent = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))({
+			step: setup.placements.length,
+			generation: setup.generation,
+			seatCount: setup.seatCount,
+			delivered,
+			targets,
+			settlements: view.settlements.length,
+			roads: view.roads.length,
+		})
+	}
+
+	element.addEventListener("placement-attempted", event => {
+		if (!(event instanceof CustomEvent) || !Schema.is(SetupAttempt)(event.detail))
+			throw new Error("Invalid native attempt")
+		delivered++
+		const result = attemptPlacement({ setup, attempt: event.detail })
+
+		if (result.kind !== "accepted") throw new Error(`Native rejection ${result.reason.kind}`)
+		setup = result.setup
+		present()
+	})
+
+	const control = (name: string, action: () => void) => {
+		const button = document.createElement("button")
+		button.textContent = name
+		button.onclick = action
+		document.body.append(button)
+	}
+
+	control("Reset 3", () => {
+		setup = createSetup({ board, seatCount: 3, generation: setup.generation + 1 })
+		present()
+	})
+	control("Reset 4", () => {
+		setup = createSetup({ board, seatCount: 4, generation: setup.generation + 1 })
+		present()
+	})
+	control("Clone projection", present)
+	control("Coalesced reset", () => {
+		for (let i = 0; i < 5; i++) {
+			setup = createSetup({ board, seatCount: setup.seatCount, generation: setup.generation + 1 })
+			present()
+		}
+	})
+	control("Resize board", () => {
+		element.style.width = "390px"
+		element.style.height = "500px"
+	})
+	control("Disconnect board", () => element.remove())
+	control("Reconnect board", () => document.body.append(element))
+	document.body.append(status, element)
+	present()
+})
+
+Effect.runPromise(run.pipe(Effect.andThen(inputFixture))).catch(error => {
 	Option.getOrThrow(Option.fromNullishOr(document.querySelector("#result"))).textContent =
-		error.stack
+		String(error)
 	throw error
 })

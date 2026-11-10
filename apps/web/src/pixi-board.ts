@@ -1,6 +1,7 @@
+import type { SetupAttempt } from "@settle/game-engine"
 import { Deferred, Effect, Option } from "effect"
 import { Application, Texture } from "pixi.js"
-import { robberSvg } from "./art"
+import { colors, robberSvg } from "./art"
 import { makeBoardAnimations } from "./board-animation"
 import {
 	BoardRenderError,
@@ -8,6 +9,7 @@ import {
 	type BoardAnimationFinished,
 } from "./board-renderer"
 import { makeBoardScene } from "./board-scene"
+import { pieceSvg } from "./piece-art"
 import { terrainSvg } from "./terrain"
 
 const failed = (cause: unknown) =>
@@ -51,12 +53,13 @@ export const acquireInitialized = <A>({ create, initialize, destroy }: Initializ
 	)
 
 interface RendererHost {
+	readonly attempted: (attempt: SetupAttempt) => void
 	readonly host: HTMLElement
 	readonly isConnected: () => boolean
 	readonly finished: (event: BoardAnimationFinished) => void
 }
 
-export const makeBoardRenderer = ({ host, isConnected, finished }: RendererHost) =>
+export const makeBoardRenderer = ({ host, isConnected, finished, attempted }: RendererHost) =>
 	Effect.gen(function* () {
 		const failure = yield* Deferred.make<never, BoardRenderError>()
 
@@ -71,6 +74,19 @@ export const makeBoardRenderer = ({ host, isConnected, finished }: RendererHost)
 			hills: texture(terrainSvg("hills")),
 			mountains: texture(terrainSvg("mountains")),
 			desert: texture(terrainSvg("desert")),
+		})
+
+		const pieces = (color: string) =>
+			Effect.all({
+				road: texture(pieceSvg({ kind: "road", color })),
+				settlement: texture(pieceSvg({ kind: "settlement", color })),
+			})
+
+		const pieceTextures = yield* Effect.all({
+			red: pieces(colors[0].value),
+			blue: pieces(colors[1].value),
+			orange: pieces(colors[2].value),
+			white: pieces(colors[3].value),
 		})
 
 		const robberTexture = yield* texture(robberSvg())
@@ -95,7 +111,7 @@ export const makeBoardRenderer = ({ host, isConnected, finished }: RendererHost)
 		})
 
 		const scene = yield* Effect.acquireRelease(
-			Effect.sync(() => makeBoardScene({ tileTextures, robberTexture })),
+			Effect.sync(() => makeBoardScene({ tileTextures, robberTexture, pieceTextures, attempted })),
 			value => Effect.sync(() => value.root.destroy({ children: true })),
 		)
 
@@ -135,6 +151,7 @@ export const makeBoardRenderer = ({ host, isConnected, finished }: RendererHost)
 			const { width, height } = host.getBoundingClientRect()
 
 			if (width <= 0 || height <= 0) return
+			scene.pieces.cancel()
 			app.renderer.resize(width, height)
 			scene.root.scale.set(Math.min(width / 720, height / 660))
 			scene.root.position.set(width / 2, height / 2)
@@ -161,7 +178,7 @@ export const makeBoardRenderer = ({ host, isConnected, finished }: RendererHost)
 		const present = Effect.fn("BoardRenderer.present")((projection: BoardProjection) =>
 			Effect.try({
 				try: () => {
-					scene.present(projection.board, projection.isTopologyVisible)
+					scene.present(projection.board, projection.isTopologyVisible, projection.setup)
 					animations.present(projection.animations)
 					app.render()
 				},

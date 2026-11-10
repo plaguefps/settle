@@ -1,6 +1,6 @@
-import { Cause, Effect, Fiber, ManagedRuntime, Option, Queue } from "effect"
-import { BoardRenderer, type BoardProjection } from "./board-renderer"
-import { layer } from "./pixi-board"
+import { Cause, Effect, Fiber, Option, Queue } from "effect"
+import { type BoardProjection } from "./board-renderer"
+import { makeBoardRenderer } from "./pixi-board"
 
 interface Connection {
 	readonly container: HTMLElement
@@ -28,27 +28,30 @@ export const registerBoardElement = () => {
 			container.className = "board-canvas"
 			this.appendChild(container)
 
-			const runtime = ManagedRuntime.make(layer(container))
 			const updates = Effect.runSync(Queue.sliding<boolean>(1))
 
 			const consume = Effect.gen({ self: this }, function* () {
-				const renderer = yield* BoardRenderer
+				const renderer = yield* makeBoardRenderer({
+					host: container,
+					isConnected: () =>
+						Option.isSome(this.connection) && this.connection.value.container === container,
+				})
 
-				while (true) {
-					yield* Queue.take(updates)
+				const updatesLoop = Effect.gen({ self: this }, function* () {
+					while (true) {
+						yield* Queue.take(updates)
 
-					const latest = this.latest
+						const latest = this.latest
 
-					if (Option.isSome(latest)) yield* renderer.present(latest.value)
-				}
+						if (Option.isSome(latest)) yield* renderer.present(latest.value)
+					}
+				})
+
+				return yield* Effect.raceFirst(updatesLoop, renderer.failure)
 			})
 
 			const work = Effect.runFork(
-				Effect.gen(function* () {
-					const context = yield* runtime.contextEffect
-
-					return yield* consume.pipe(Effect.provide(context))
-				}).pipe(
+				Effect.scoped(consume).pipe(
 					Effect.catchCause(cause => {
 						if (
 							Cause.hasInterruptsOnly(cause) ||
@@ -71,7 +74,6 @@ export const registerBoardElement = () => {
 							),
 						)
 					}),
-					Effect.ensuring(runtime.disposeEffect),
 				),
 			)
 

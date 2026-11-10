@@ -24,6 +24,18 @@ const verify = Effect.acquireUseRelease(
 
 			const errors = []
 			page.on("pageerror", error => errors.push(error.message))
+			yield* Effect.promise(() =>
+				page.exposeFunction("reportBoardWindowError", message => {
+					errors.push(message)
+				}),
+			)
+			yield* Effect.promise(() =>
+				page.addInitScript(() => {
+					window.addEventListener("error", event => {
+						window.reportBoardWindowError(event.message)
+					})
+				}),
+			)
 			yield* Effect.promise(() => page.goto(`${origin}/test/board.html`))
 			yield* Effect.promise(() =>
 				page.waitForFunction(

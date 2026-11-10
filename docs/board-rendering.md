@@ -4,11 +4,11 @@ The shared game model owns integer geometry and seeded setup. The browser projec
 
 ## Rendering choice
 
-Use the existing WebP terrain images inside an SVG scene, with vector number discs, ports, and player pieces. The six terrain assets already contain detailed art. SVG keeps the board in one coordinate system and integrates with Foldkit's declarative view.
+The board and gallery use the shared Woodland atlas renderer in `apps/web/src/terrain.ts`. All six terrain types are native SVG paths and ellipses. Each tile uses centered, radius-58 hex coordinates and a unique clip path. The board translates tiles to projected hex centers. The gallery wraps the same artwork in its own SVG viewBox.
 
-Fully vector terrain would require new art and could add many paths. Canvas remains an option if future animation or scene complexity warrants it. This choice is architectural, not a measured claim that SVG outperforms every canvas implementation.
+Scenery placement is deterministic and independent of board generation. Named ground, contour, scenery, and rim groups allow future animation to target the artwork. Number discs, ports, and player pieces also use SVG. The renderer has no idle animation loop.
 
-Two independent design candidates agreed on the hybrid approach. The exact integer graph proposal was selected over floating-point corner deduplication. The renderer has no idle animation loop.
+Canvas remains an option if future animation or scene complexity warrants it. This choice is architectural. No benchmark establishes a performance improvement over the former WebP terrain or a canvas implementation.
 
 ## Exact topology
 

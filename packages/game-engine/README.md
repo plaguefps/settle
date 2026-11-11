@@ -76,7 +76,7 @@ end-turn attempts. A pending roll supplies its request. Seven supplies its curre
 no ordinary actions. `unavailable` reports revision exhaustion without changing
 the canonical phase. Roll attempts reserve N+8 increments. Builds require two and end turn one. Acceptance and projection share the same private build predicate.
 
-Trading, cards, awards, victory, networking, and persistence
+Player trades, development cards, awards, victory, networking, and persistence
 controls belong to later work. Run `vpr @settle/game-engine#test` for the headless
 tests. Scarcity and exhausted-piece tests use validated deterministic snapshots;
 they do not demonstrate public browser play.

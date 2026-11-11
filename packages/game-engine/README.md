@@ -1,4 +1,4 @@
-# Initial placement engine
+# Game engine
 
 `createSetup({ board, seatCount, generation })` starts local base Catan setup for
 three or four fixed seats. `attemptPlacement({ setup, attempt })` returns an
@@ -20,5 +20,38 @@ assumes valid board geometry from `@settle/game-model`. The engine does not repa
 arbitrary topology. Callers decode external input with Effect Schema before
 calling the typed synchronous functions.
 
-Browser integration, normal turns, networking, and persistence controls belong
-to later work. Run `vpr @settle/game-engine#test` for the headless tests.
+## Normal turns
+
+`startGame({ setup })` transfers a complete setup to a validated `Game` at
+revision zero. Hands and occupancy become canonical. The snapshot retains no
+setup prefix, bank balance, supply counters, or history.
+
+`attemptTurn({ game, attempt })` accepts a `RollAttempt` in `awaiting-roll` or an
+`EndTurnAttempt` in `actions`. Capture the attempt's `TurnToken` from the displayed
+generation, revision, and active seat. Acceptance returns `{ kind: "accepted",
+game }`. Rejection returns `{ kind: "rejected", reason }` without a replacement
+game. Reasons are `stale-token`, `wrong-seat`, `wrong-phase`, or
+`revision-exhausted`. Token checks precede phase and capacity checks.
+
+An accepted roll increments revision and enters `roll-pending`. Store that game
+before requesting external dice, and carry its `phase.request` unchanged.
+`resolveRoll({ game, request, dice })` accepts deterministic `Dice`.
+`failRoll({ game, request })` returns the same seat to `awaiting-roll`.
+Both completion paths require the matching pending request and increment revision
+again. A retry needs a fresh captured token. Roll initiation reserves two safe
+revision increments so either completion path can finish.
+
+Non-seven production aggregates all settlements and cities per seat and resource.
+Cities produce two cards. The bank is nineteen minus all hands for that resource.
+If supply covers demand, everyone receives their claim. Otherwise multiple
+entitled seats receive nothing, while a sole entitled seat receives the remaining
+cards up to its claim. Each resource pays independently from pre-roll hands.
+Roads and desert produce nothing. Seven grants nothing and enters `seven-paused`,
+which blocks rolls and end turn. Failure recovery cannot undo an accepted seven.
+The robber remains on the desert.
+
+End turn rotates A, B, C, optionally D, then A. It increments revision and enters
+`awaiting-roll` without dice. The engine owns no randomness. Construction,
+projections, browser normal-turn integration, seven resolution, networking, and
+persistence controls belong to later work. Run `vpr @settle/game-engine#test` for
+the headless tests.

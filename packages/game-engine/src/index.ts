@@ -26,4 +26,12 @@ export {
 	Game,
 	StartRejection,
 	startGame,
+	RollAttempt,
+	EndTurnAttempt,
+	TurnAttempt,
+	TurnRejection,
+	TurnResult,
+	attemptTurn,
+	resolveRoll,
+	failRoll,
 } from "./game"

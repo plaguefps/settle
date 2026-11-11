@@ -1,5 +1,5 @@
 import type { HtmlBuilder } from "foldkit/html"
-import { BuildingCosts, projectGame, projectSetup } from "@settle/game-engine"
+import { MaritimeAttempt, BuildingCosts, projectGame, projectSetup } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Option, Result, Schema } from "effect"
 import { BoardAttempt } from "./board-renderer"
@@ -64,7 +64,7 @@ export const turnControls = ({
 												? `Resource draw failed. Victim seat ${phase.victim} remains committed.`
 												: phase.kind === "roll-pending"
 													? `Seat ${phase.request.expected.seat} is rolling.`
-													: `Seat ${phase.seat}. ${phase.kind === "awaiting-roll" ? "Roll the dice." : "Build or end turn."}`,
+													: `Seat ${phase.seat}. ${phase.kind === "awaiting-roll" ? "Roll the dice." : "Build, trade or end turn."}`,
 					}),
 			})
 
@@ -156,6 +156,94 @@ export const turnControls = ({
 			...Option.toArray(
 				Option.map(game, game => {
 					const turn = game.turn
+
+					if (turn.kind === "actions") {
+						const selected = Option.filter(model.selectedMaritime, selected =>
+							Array.some(turn.maritime, attempt =>
+								Schema.toEquivalence(MaritimeAttempt)(attempt, selected),
+							),
+						)
+
+						const key = (give: Resource, receive: Resource) => `${give}:${receive}`
+
+						const hand = Option.getOrThrow(
+							Array.findFirst(game.seats, seat => seat.id === turn.endTurn.expected.seat),
+						).hand
+
+						return h.div(
+							[],
+							[
+								h.label([h.For("maritime-pair")], ["Bank or owned-port exchange"]),
+								h.select(
+									[
+										h.Id("maritime-pair"),
+										h.Disabled(busy),
+										h.Value(
+											Option.match(selected, {
+												onNone: () => "",
+												onSome: attempt => key(attempt.give, attempt.receive),
+											}),
+										),
+										h.OnChange(value =>
+											Message.SelectedMaritime({
+												attempt: Array.findFirst(
+													turn.maritime,
+													attempt => key(attempt.give, attempt.receive) === value,
+												),
+											}),
+										),
+									],
+									[
+										h.option([h.Value("")], ["Choose an exchange"]),
+										...Array.flatMap(Resource.literals, give =>
+											Array.map(
+												Array.filter(Resource.literals, receive => receive !== give),
+												receive => {
+													const available = Array.some(
+														turn.maritime,
+														attempt => attempt.give === give && attempt.receive === receive,
+													)
+
+													const reason =
+														hand[give] < turn.rates[give]
+															? "insufficient cards"
+															: game.bank[receive] === 0
+																? "bank empty"
+																: "turn capacity exhausted"
+
+													return h.option(
+														[h.Value(key(give, receive)), h.Disabled(!available)],
+														[
+															`Give ${turn.rates[give]} ${give} for 1 ${receive}${available ? "" : ` (${reason})`}`,
+														],
+													)
+												},
+											),
+										),
+									],
+								),
+								h.p(
+									[h.AriaLive("polite")],
+									[
+										Option.match(selected, {
+											onNone: () =>
+												"Choose an available exchange. Rates use your owned port buildings.",
+											onSome: attempt =>
+												`Pay ${turn.rates[attempt.give]} ${attempt.give}. Receive 1 ${attempt.receive}.`,
+										}),
+									],
+								),
+								...Option.toArray(
+									Option.map(selected, attempt =>
+										h.button(
+											[h.Disabled(busy), h.OnClick(Message.AttemptedTurn({ attempt }))],
+											["Exchange cards"],
+										),
+									),
+								),
+							],
+						)
+					}
 
 					if (turn.kind === "discarding") {
 						const fields = Option.isSome(model.discardDraft)

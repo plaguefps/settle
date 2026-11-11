@@ -18,7 +18,8 @@ export {
 } from "./setup"
 
 export {
-	DiscardCards,
+	CardVector,
+	MaritimeAttempt,
 	DiscardAttempt,
 	MoveRobberAttempt,
 	ChooseVictimAttempt,

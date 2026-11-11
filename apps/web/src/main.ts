@@ -1,5 +1,6 @@
 import {
-	DiscardCards,
+	CardVector,
+	MaritimeAttempt,
 	TurnToken,
 	TheftRequest,
 	TheftIndex,
@@ -54,7 +55,7 @@ const tokensEqual = Schema.toEquivalence(TurnToken)
 const blankFields = { brick: "0", lumber: "0", wool: "0", grain: "0", ore: "0" }
 
 export const parseDiscard = (fields: DiscardDraft["fields"]) =>
-	Schema.decodeUnknownResult(DiscardCards)(
+	Schema.decodeUnknownResult(CardVector)(
 		Record.fromEntries(
 			Array.map(Resource.literals, resource => [
 				resource,
@@ -64,6 +65,7 @@ export const parseDiscard = (fields: DiscardDraft["fields"]) =>
 	)
 
 export const Model = Schema.Struct({
+	selectedMaritime: Schema.Option(MaritimeAttempt),
 	discardDraft: Schema.Option(DiscardDraft),
 	session: Session,
 	pendingBoard: Schema.Option(BoardRequest),
@@ -79,6 +81,7 @@ export const Model = Schema.Struct({
 export type Model = typeof Model.Type
 
 export const Message = defineMessageUnion({
+	SelectedMaritime: { attempt: Schema.Option(MaritimeAttempt) },
 	EditedDiscard: { expected: TurnToken, resource: Resource, value: Schema.String },
 	SubmittedDiscard: { draft: DiscardDraft },
 	CompletedTheft: { request: TheftRequest, cardIndex: TheftIndex },
@@ -153,6 +156,7 @@ export const FocusPlacement = Command.define("FocusPlacement", {
 export const init: Runtime.ApplicationInit<Model, Message, Board> = board => ({
 	model: {
 		discardDraft: Option.none(),
+		selectedMaritime: Option.none(),
 		session: { kind: "placing", setup: createSetup({ board, seatCount: 3, generation: 0 }) },
 		pendingBoard: Option.none(),
 		animationRequests: [],
@@ -176,6 +180,8 @@ const focusFor = (session: Session): string => {
 	const turn = projectGame({ game: session.game }).turn
 
 	switch (turn.kind) {
+		case "actions":
+			return "#maritime-pair"
 		case "awaiting-roll":
 			return "#roll"
 		case "discarding":
@@ -206,6 +212,7 @@ const accepted = (model: Model, session: Session, text: string): Update.Return<M
 					})
 				: Option.none(),
 		session,
+		selectedMaritime: Option.none(),
 		selectedAttempt: Option.none(),
 		placementError: Option.none(),
 		log: append(model, text),
@@ -230,6 +237,7 @@ const reset = (model: Model, seatCount: SeatCount): Model => {
 		},
 		pendingBoard: Option.none(),
 		discardDraft: Option.none(),
+		selectedMaritime: Option.none(),
 		selectedAttempt: Option.none(),
 		animationRequests: [],
 		log: [],
@@ -269,6 +277,7 @@ const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message>
 				...model,
 				session: { kind: "playing", game: result.game },
 				discardDraft: Option.none(),
+				selectedMaritime: Option.none(),
 				selectedAttempt: Option.none(),
 				placementError: Option.none(),
 			},
@@ -281,17 +290,34 @@ const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message>
 	return accepted(
 		model,
 		{ kind: "playing", game: result.game },
-		attempt.kind === "build"
-			? `Seat ${attempt.expected.seat} bought ${attempt.target.kind}. Payment returned to bank.`
-			: attempt.kind === "end-turn"
-				? `Seat ${attempt.expected.seat} ended turn.`
-				: `Seat ${attempt.expected.seat} completed ${attempt.kind}.`,
+		attempt.kind === "maritime"
+			? `Seat ${attempt.expected.seat} traded ${Option.getOrThrow(Array.findFirst(model.session.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give] - Option.getOrThrow(Array.findFirst(result.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give]} ${attempt.give} for 1 ${attempt.receive}.`
+			: attempt.kind === "build"
+				? `Seat ${attempt.expected.seat} bought ${attempt.target.kind}. Payment returned to bank.`
+				: attempt.kind === "end-turn"
+					? `Seat ${attempt.expected.seat} ended turn.`
+					: `Seat ${attempt.expected.seat} completed ${attempt.kind}.`,
 	)
 }
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Foldkit owns this callback signature.
 export const update = (model: Model, message: Message) =>
 	Message.match<Update.Return<Model, Message>>(message, {
+		SelectedMaritime: ({ attempt }) => {
+			if (Option.isSome(model.pendingBoard) || model.session.kind !== "playing") return { model }
+			const projected = projectGame({ game: model.session.game }).turn
+
+			const selected = Option.filter(
+				attempt,
+				attempt =>
+					projected.kind === "actions" &&
+					Array.some(projected.maritime, offered =>
+						Schema.toEquivalence(MaritimeAttempt)(attempt, offered),
+					),
+			)
+
+			return { model: { ...model, selectedMaritime: selected } }
+		},
 		EditedDiscard: ({ expected, resource, value }) => {
 			if (Option.isSome(model.pendingBoard) || model.session.kind !== "playing") return { model }
 			const turn = projectGame({ game: model.session.game }).turn

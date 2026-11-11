@@ -5,7 +5,7 @@ import {
 	attemptPlacement,
 	attemptTurn,
 	createSetup,
-	DiscardCards,
+	CardVector,
 	failTheft,
 	Game,
 	GamePhase,
@@ -167,7 +167,7 @@ describe("seven resolution", () => {
 			{ ...empty, ore: 0.5 },
 			{ ...empty, ore: 20 },
 		])
-			expect(Result.isFailure(Schema.decodeUnknownResult(DiscardCards)(cards))).toBe(true)
+			expect(Result.isFailure(Schema.decodeUnknownResult(CardVector)(cards))).toBe(true)
 	})
 	it("locks victim across failure, retry and delayed effects; conserves bank", () => {
 		const pending = pendingTheft()

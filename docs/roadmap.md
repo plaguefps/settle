@@ -73,7 +73,7 @@ Players can trade with the bank at the standard rate, use ports they own at the 
 
 ### Current progress
 
-Not started. The board has port locations and trade ratios, but no port ownership effects, resource exchanges, or trade interface.
+Partially implemented. Local bank and owned-port exchanges are available during actions, including after seven resolution. The engine derives 4:1, 3:1, and matching outgoing-resource 2:1 rates from owned endpoint settlements or cities. Exchanges are atomic and use captured attempts. Player proposals, responses, counters, and cancellation remain unimplemented.
 
 ## 5. Complete base-game rules
 

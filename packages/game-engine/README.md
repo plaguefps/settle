@@ -27,7 +27,7 @@ revision zero. Hands and occupancy become canonical. The snapshot retains no
 setup prefix, bank balance, supply counters, or history.
 
 `attemptTurn({ game, attempt })` accepts a `RollAttempt` in `awaiting-roll` or an
-`EndTurnAttempt` or `BuildAttempt` in `actions`. Capture the attempt's `TurnToken` from the displayed
+`EndTurnAttempt`, `BuildAttempt`, or `MaritimeAttempt` in `actions`. Capture the attempt's `TurnToken` from the displayed
 generation, revision, and active seat. Acceptance returns `{ kind: "accepted",
 game }`. Rejection returns `{ kind: "rejected", reason }` without a replacement
 game. Token checks precede phase and revision-capacity checks. `TurnRejection`
@@ -81,4 +81,14 @@ controls belong to later work. Run `vpr @settle/game-engine#test` for the headle
 tests. Scarcity and exhausted-piece tests use validated deterministic snapshots;
 they do not demonstrate public browser play.
 
-Roll acceptance and projection share an N+8 revision reserve. Build acceptance needs two increments and end turn one. Pending theft needs two; a fresh retry needs three. Finite entropy failures can exhaust retries, in which case projection requires restart. DiscardCards reuses the exact Hand codec; TheftRequest counts whole hands up to 95 and TheftIndex spans 0..94 with a request-relative bound. All completion fields must match the canonical request.
+Roll acceptance and projection share an N+8 revision reserve. Build acceptance needs two increments and end turn one. Pending theft needs two; a fresh retry needs three. Finite entropy failures can exhaust retries, in which case projection requires restart. CardVector reuses the exact Hand codec; TheftRequest counts whole hands up to 95 and TheftIndex spans 0..94 with a request-relative bound. All completion fields must match the canonical request.
+
+## Maritime exchanges
+
+`MaritimeAttempt` contains `{ kind: "maritime", expected: TurnToken, give: Resource, receive: Resource }`. Only the active seat in `actions` can exchange distinct resources. `projectGame` exposes per-resource `turn.rates` and at most twenty captured executable `turn.maritime` attempts. Preserve the complete attempt until delivery.
+
+Rates derive privately from current buildings at either endpoint of each `port.edge`. Settlements and cities qualify. Generic ports give 3:1; matching outgoing-resource ports give 2:1; the default is 4:1. The lowest rate wins. Roads, proximity, incoming-resource matches, and robber position have no effect.
+
+Acceptance pays the exact derived rate and receives one card. Insufficient holdings return `unaffordable`; an empty requested bank returns `bank-shortage`; identical resources return `same-resource`. Rejection changes nothing. Acceptance changes only the active hand and revision. The bank remains nineteen minus all hands. Maritime commands reserve two revision increments so end turn remains executable.
+
+`CardVector` is the exported exact five-resource integer codec, with each count between zero and nineteen. It retains unknown keys until the exact-key check, then decodes to the hand fields. Discards and game hands use this same codec.

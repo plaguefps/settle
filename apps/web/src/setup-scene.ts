@@ -1,7 +1,7 @@
 import type { Board, EdgeId, VertexId } from "@settle/game-model"
 import { SetupView, type SetupAttempt } from "@settle/game-engine"
 import { Array, Option, Schema } from "effect"
-import { Circle, Container, Graphics, Rectangle, Sprite, type Texture } from "pixi.js"
+import { Circle, Container, Graphics, Rectangle, Sprite, Text, type Texture } from "pixi.js"
 
 const progressEqual = Schema.toEquivalence(SetupView.fields.progress)
 
@@ -119,7 +119,7 @@ export const makeSetupScene = ({
 		if (!geometryChanged && sameStage) return
 		cancel()
 
-		for (const child of targets.removeChildren()) child.destroy()
+		for (const child of targets.removeChildren()) child.destroy({ children: true })
 		previous = Option.some(setup)
 
 		if (progress.kind === "complete") return
@@ -151,6 +151,30 @@ export const makeSetupScene = ({
 				target.hitArea = new Rectangle(-22, -12, 44, 24)
 			}
 
+			const placement = attempt.placement
+
+			const marker =
+				placement.kind === "settlement"
+					? `V${Option.getOrThrow(Array.findFirstIndex(board.vertices, item => item.id === placement.vertex)) + 1}`
+					: `E${Option.getOrThrow(Array.findFirstIndex(board.edges, item => item.id === placement.edge)) + 1}`
+
+			const label = target.addChild(
+				new Text({
+					text: marker,
+					style: {
+						fontFamily: "system-ui",
+						fontSize: 8,
+						fontWeight: "bold",
+						fill: 0x17313d,
+						stroke: { color: 0xfff8dc, width: 2 },
+					},
+				}),
+			)
+
+			label.anchor.set(0.5, 1)
+			label.y = -7
+			label.rotation = -position.angle
+			label.eventMode = "none"
 			target.eventMode = "static"
 			target.cursor = "pointer"
 			target.on("pointerdown", event => {

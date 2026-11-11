@@ -211,7 +211,13 @@ const verify = Effect.acquireUseRelease(
 					productionBounds.y + productionBounds.height / 2 + initialTarget.y * productionScale,
 				),
 			)
-			yield* Effect.promise(() => page.getByText("Seat A: place a road", { exact: true }).waitFor())
+			yield* Effect.promise(() =>
+				page
+					.getByText("Seat A (red), round 1 of 2. Place a road touching your new settlement.", {
+						exact: true,
+					})
+					.waitFor(),
+			)
 			yield* Effect.promise(() => page.getByRole("checkbox", { name: "Show topology" }).click())
 			yield* Effect.promise(() => page.getByRole("button", { name: "New board" }).click())
 			yield* Effect.promise(() => page.getByText("Seed 2026", { exact: true }).waitFor())

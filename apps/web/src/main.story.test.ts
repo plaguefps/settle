@@ -1,9 +1,11 @@
+import { projectSetup } from "@settle/game-engine"
 import { Board, createBaseBoard } from "@settle/game-model"
-import { Effect, Option, Schema } from "effect"
+import { Array, Effect, Option, Schema } from "effect"
 import { Command, given, message, model, story } from "foldkit/story"
 import { describe, expect, it } from "vite-plus/test"
 import { AnimationId } from "./board-renderer"
-import { GenerateBoard, Message, type Model, init, update } from "./main"
+import { FocusPlacement, GenerateBoard, Message, type Model, init, update } from "./main"
+import { placementChoices } from "./setup-view"
 
 const boards = await Effect.runPromise(
 	Effect.all({
@@ -93,13 +95,16 @@ it("accepts captured attempts once, resets atomically, and refuses generation ex
 		update,
 		given(initial),
 		message(Message.AttemptedPlacement({ attempt })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
 		model(current => {
 			expect(current.setup.placements).toEqual([attempt.placement])
 		}),
 		message(Message.AttemptedPlacement({ attempt })),
 		model(current => {
 			expect(current.setup.placements).toEqual([attempt.placement])
-			expect(current.placementError).toEqual(Option.some("stale"))
+			expect(current.placementError).toEqual(
+				Option.some("The board has moved on. Choose a target for the current placement."),
+			)
 		}),
 		message(Message.FinishedBoardAnimation({ generation: 0, id: AnimationId.make("absent") })),
 		model(current => {
@@ -134,3 +139,65 @@ it("accepts captured attempts once, resets atomically, and refuses generation ex
 		Command.expectNone(),
 	)
 })
+
+for (const reset of [
+	Message.ClickedRestart(),
+	Message.SelectedSeatCount({ seatCount: 4 }),
+	Message.CompletedGenerateBoard({ board: boards.next }),
+]) {
+	it(`clears selection and retained presentation on ${reset._tag}, rejecting queued attempts`, () => {
+		const attempt = Option.getOrThrow(
+			Array.head(
+				placementChoices({ board: initial.setup.board, setup: projectSetup(initial.setup) }),
+			),
+		).attempt
+
+		story(
+			update,
+			given({
+				...initial,
+				animationRequests: [
+					{ id: AnimationId.make("pending"), kind: "HighlightTiles" as const, hexes: [] },
+				],
+				renderError: Option.some("failed"),
+				placementError: Option.some("old"),
+			}),
+			message(Message.SelectedTarget({ attempt: Option.some(attempt) })),
+			message(reset),
+			model(current => {
+				expect(current.setup.generation).toBe(1)
+				expect(current.setup.placements).toEqual([])
+				expect(current.setup.board).toEqual(
+					reset._tag === "CompletedGenerateBoard" ? boards.next : boards.initial,
+				)
+				expect(current.setup.seatCount).toBe(reset._tag === "SelectedSeatCount" ? 4 : 3)
+				expect(current.selectedAttempt).toEqual(Option.none())
+				expect(current.animationRequests).toEqual([])
+				expect(current.placementError).toEqual(Option.none())
+				expect(current.renderError).toEqual(Option.some("failed"))
+			}),
+			message(Message.SelectedTarget({ attempt: Option.some(attempt) })),
+			message(Message.AttemptedPlacement({ attempt })),
+			model(current => {
+				expect(current.setup.placements).toEqual([])
+				expect(current.placementError).toEqual(
+					Option.some("The board has moved on. Choose a target for the current placement."),
+				)
+			}),
+			Command.expectNone(),
+		)
+
+		const maximum = { ...initial, setup: { ...initial.setup, generation: Number.MAX_SAFE_INTEGER } }
+
+		story(
+			update,
+			given(maximum),
+			message(reset),
+			model(current => {
+				expect(current.setup).toBe(maximum.setup)
+				expect(Option.isSome(current.placementError)).toBe(true)
+			}),
+			Command.expectNone(),
+		)
+	})
+}

@@ -1,11 +1,11 @@
 ---
 name: verify-settle
-description: Drive Settle's browser initial placement, board controls, and gallery with real input and capture verification evidence.
+description: Drive Settle's browser initial placement, normal turns, board controls, and gallery with real input and capture verification evidence.
 ---
 
 # Verify Settle
 
-Verify milestone 1 at `/`. Three or four fixed local seats place initial pieces. Completion is terminal. There is no backend, login, persistence, or later turn play. Reload starts fresh at seed 2025 and three seats.
+Verify local setup and normal turns at `/`. Three or four fixed local seats place initial pieces, then A rolls. Seven pauses for milestone-three discard and robber resolution. There is no backend, login, or persistence. Reload starts fresh at seed 2025 and three seats.
 
 ## Launch
 
@@ -34,7 +34,7 @@ Finish doctor with `preview_snapshot({tabId,save:true})`. Require title `Settle 
 
 ## Drive
 
-Use [initial placement](features/initial-placement.md), [board and reset controls](features/board-controls.md), or [topology and gallery](features/topology-gallery.md). Each lists its entry points and proof. Mark each attempted path passed, failed, or skipped. A skipped path does not pass because another worked.
+Use [initial placement](features/initial-placement.md), [board and reset controls](features/board-controls.md), or [topology and gallery](features/topology-gallery.md), or [normal turns](features/normal-turns.md). Each lists its entry points and proof. Mark each attempted path passed, failed, or skipped. A skipped path does not pass because another worked.
 
 Use `preview_act` for input. Examples are `{action:"select",selector:"#seat-count",values:["4"],tabId}`, `{action:"press",key:"Tab",tabId}`, and `{action:"click",locator:"aria-ref=REF",tabId}`. Get refs from the latest snapshot. A new snapshot, navigation, or handoff invalidates old refs. Prefer current refs or stable selectors to coordinates. If a snapshot returns no accessibility tree, use stable selectors confirmed through read-only DOM inspection. Native canvas markers need the read-only geometry recipe in the placement map. Do not call imaginary `preview_click` tools.
 

@@ -92,3 +92,11 @@ through WebGL, checks explicit seat fills and full outlines against padded SVG
 artwork, and checks texture and source destruction on scope closure after success,
 SVG decode failure, and initialization failure. City acquisition prepares artwork
 only. Initial placement remains terminal and renders roads and settlements.
+
+## Session and normal pieces
+
+`BoardProjection.pieces` carries complete roads, buildings with settlement or city kind, generation, seat colors, and typed captured targets. It contains no hands or GameView. The adapter projects model topology without another adjacency graph. Targets carry distinct setup and build envelopes.
+
+Roads retain identity by edge. Buildings retain identity by vertex. A city replaces the existing sprite texture, anchor, and scale. Cloned or skipped snapshots converge directly. Generation changes remove old pieces. Changed attempts, geometry, resize, or reconnect cancel pointer gestures. Equal cloned targets preserve a valid gesture. Animation acknowledgements only remove presentation requests.
+
+The Session owns Setup or Game. Board generation reserves a generation before its command runs, empties targets, and accepts only matching pending results. Dice requests preserve captured identities. No renderer acknowledgement advances rules.

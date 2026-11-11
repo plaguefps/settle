@@ -1,3 +1,4 @@
+import { attemptTurn } from "@settle/game-engine"
 import {
 	GameRevision,
 	Game,
@@ -10,6 +11,7 @@ import { createBaseBoard } from "@settle/game-model"
 import { Array, Effect, Option, Result, Schema } from "effect"
 import { Command, given, message, model, story } from "foldkit/story"
 import { describe, expect, it } from "vite-plus/test"
+import { purchaseGame } from "../test/game-fixture"
 import { completedSetup } from "../test/game-fixture"
 import { FocusPlacement, GenerateBoard, RollDice, Message, init, update, type Model } from "./main"
 
@@ -231,6 +233,81 @@ it("seven pauses without actions or resources", () => {
 			expect(current.session.game.phase.kind).toBe("seven-paused")
 			expect(current.session.game.seats).toEqual(ready.session.game.seats)
 			expect(projectGame({ game: current.session.game }).turn.kind).toBe("seven-paused")
+		}),
+	)
+})
+
+for (const kind of ["road", "settlement"] as const) {
+	it(`purchases a projected ${kind} through the board boundary`, () => {
+		const seek = (game: Game, depth: number): Game => {
+			const view = projectGame({ game })
+
+			if (view.turn.kind !== "actions") throw new Error("Expected actions")
+
+			if (Array.some(view.turn.builds, attempt => attempt.target.kind === kind)) return game
+
+			if (depth === 0) throw new Error("No fixture target")
+
+			const road = Option.getOrThrow(
+				Array.findFirst(view.turn.builds, attempt => attempt.target.kind === "road"),
+			)
+
+			const result = attemptTurn({ game, attempt: road })
+
+			if (result.kind !== "accepted") throw new Error("Fixture road rejected")
+
+			return seek(result.game, depth - 1)
+		}
+
+		const game = seek(purchaseGame(), 5)
+		const query = projectGame({ game })
+
+		if (query.turn.kind !== "actions") throw new Error("Expected actions")
+
+		const build = Option.getOrThrow(
+			Array.findFirst(query.turn.builds, attempt => attempt.target.kind === kind),
+		)
+
+		const expected = attemptTurn({ game, attempt: build })
+
+		if (expected.kind !== "accepted") throw new Error("Expected build")
+		story(
+			update,
+			given({ ...init(board).model, session: { kind: "playing", game } }),
+			message(Message.AttemptedPlacement({ attempt: { kind: "build", attempt: build } })),
+			Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+			model(current => {
+				expect(current.session).toEqual({ kind: "playing", game: expected.game })
+				expect(current.log.at(-1)).toContain(`bought ${kind}`)
+			}),
+		)
+	})
+}
+
+it("delivers doubled city production through the dice command result", () => {
+	const source = purchaseGame()
+
+	const game = Schema.decodeSync(Game)({
+		...source,
+		phase: { kind: "awaiting-roll", seat: "A" },
+		buildings: Array.map(source.buildings, (piece, index) =>
+			index === 0 ? { ...piece, kind: "city" } : piece,
+		),
+	})
+
+	const view = projectGame({ game })
+
+	if (view.turn.kind !== "awaiting-roll") throw new Error("Expected roll")
+	const request = { expected: { ...view.turn.roll.expected, revision: GameRevision.make(1) } }
+	story(
+		update,
+		given({ ...init(board).model, session: { kind: "playing", game } }),
+		message(Message.AttemptedTurn({ attempt: view.turn.roll })),
+		Command.resolve(RollDice, Message.CompletedRoll({ request, dice: [5, 6] })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		model(current => {
+			if (current.session.kind !== "playing") throw new Error("Expected game")
+			expect(current.session.game.seats[0]!.hand.wool).toBe(game.seats[0]!.hand.wool + 2)
 		}),
 	)
 })

@@ -18,7 +18,7 @@ Preconditions:
 
 - Doctor passed and the board is rendered. Capture the initial canvas.
 
-- Snapshot and click the `Show topology` checkbox ref using `preview_act`. Require checked state, visible vertex/edge overlay, and `54 shared vertices · 72 shared edges`. Screenshot the board. Toggle off and require unchecked state and `Robber starts on the desert.`
+- Snapshot and click the `Show topology` checkbox ref using `preview_act`. Require checked state, visible vertex/edge overlay, and `54 shared vertices · 72 shared edges`. Screenshot the board. Toggle off and require unchecked state and `Robber on hex <HexId>.` Require `<HexId>` to match the robber's current hex, including after movement.
 - Tab to the same checkbox and press Space. Require the same checked overlay. Press Space again to restore it. Record both input paths.
 - Scroll with `preview_act` to the gallery. Snapshot its accessible image names and capture screenshots of all terrain tiles, roads, settlements, cities in red/blue/orange/white, and `Robber piece`. Require visible artwork without broken images. Inspect enough screenshots to cover content outside the viewport.
 - Confirm the board still has terrain, number tokens, ports, sea frame and desert robber after toggling. An accessible gallery label without rendered artwork is insufficient.

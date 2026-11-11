@@ -1,5 +1,6 @@
 import { projectGame, attemptTurn } from "@settle/game-engine"
 import { attemptPlacement, createSetup, projectSetup } from "@settle/game-engine"
+import { Game } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { Array, Deferred, Duration, Effect, Fiber, Option, Schema } from "effect"
 import { Application } from "pixi.js"
@@ -87,7 +88,10 @@ const run = Effect.gen(function* () {
 	Object.assign(element, {
 		projection: {
 			board,
-			pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
+			pieces: setupPieces({
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+				robber: board.robber,
+			}),
 			isTopologyVisible: false,
 			animations: { generation: 0, requests: [request("first")] },
 		},
@@ -103,7 +107,10 @@ const run = Effect.gen(function* () {
 	Object.assign(element, {
 		projection: {
 			board: structuredClone(board),
-			pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
+			pieces: setupPieces({
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+				robber: board.robber,
+			}),
 			isTopologyVisible: true,
 			animations: { generation: 0, requests: [request("first"), request("second")] },
 		},
@@ -123,7 +130,10 @@ const run = Effect.gen(function* () {
 	Object.assign(element, {
 		projection: {
 			board,
-			pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 1 }))),
+			pieces: setupPieces({
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 1 })),
+				robber: board.robber,
+			}),
 			isTopologyVisible: false,
 			animations: { generation: 1, requests: [request("replay")] },
 		},
@@ -142,7 +152,10 @@ const run = Effect.gen(function* () {
 	Object.assign(element, {
 		projection: {
 			board,
-			pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 2 }))),
+			pieces: setupPieces({
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 2 })),
+				robber: board.robber,
+			}),
 			isTopologyVisible: false,
 			animations: { generation: 2, requests: [request("stale")] },
 		},
@@ -150,7 +163,10 @@ const run = Effect.gen(function* () {
 	Object.assign(element, {
 		projection: {
 			board,
-			pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 3 }))),
+			pieces: setupPieces({
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 3 })),
+				robber: board.robber,
+			}),
 			isTopologyVisible: false,
 			animations: { generation: 3, requests: [request("current")] },
 		},
@@ -170,7 +186,10 @@ const run = Effect.gen(function* () {
 	Object.assign(element, {
 		projection: {
 			board: { ...board, vertices: [] },
-			pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 4 }))),
+			pieces: setupPieces({
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 4 })),
+				robber: board.robber,
+			}),
 			isTopologyVisible: false,
 			animations: { generation: 4, requests: [] },
 		},
@@ -196,7 +215,10 @@ const run = Effect.gen(function* () {
 
 			yield* renderer.present({
 				board,
-				pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
+				pieces: setupPieces({
+					setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+					robber: board.robber,
+				}),
 				isTopologyVisible: false,
 				animations: { generation: 0, requests: [] },
 			})
@@ -206,28 +228,40 @@ const run = Effect.gen(function* () {
 
 			yield* renderer.present({
 				board,
-				pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
+				pieces: setupPieces({
+					setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+					robber: board.robber,
+				}),
 				isTopologyVisible: false,
 				animations: { generation: 0, requests: [request("pixels")] },
 			})
 			yield* Effect.sleep("450 millis")
 			yield* renderer.present({
 				board,
-				pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
+				pieces: setupPieces({
+					setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+					robber: board.robber,
+				}),
 				isTopologyVisible: false,
 				animations: { generation: 0, requests: [request("pixels")] },
 			})
 			assert(snapshot() !== base, "highlight changes real rasterized pixels")
 			yield* renderer.present({
-				board: { ...board, robber: Array.getUnsafe(hexes, 0) },
-				pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
+				board,
+				pieces: setupPieces({
+					setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+					robber: Array.getUnsafe(hexes, 0),
+				}),
 				isTopologyVisible: true,
 				animations: { generation: 0, requests: [request("pixels")] },
 			})
 			yield* Effect.sleep("600 millis")
 			yield* renderer.present({
-				board: { ...board, robber: Array.getUnsafe(hexes, 0) },
-				pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
+				board,
+				pieces: setupPieces({
+					setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+					robber: Array.getUnsafe(hexes, 0),
+				}),
 				isTopologyVisible: true,
 				animations: { generation: 0, requests: [request("pixels")] },
 			})
@@ -260,7 +294,7 @@ const inputFixture = Effect.gen(function* () {
 		Object.assign(element, {
 			projection: {
 				board: structuredClone(board),
-				pieces: setupPieces(view),
+				pieces: setupPieces({ setup: view, robber: board.robber }),
 				isTopologyVisible: false,
 				animations: { generation: setup.generation, requests: [] },
 			},
@@ -408,6 +442,34 @@ const normalFixture = () => {
 
 		document.body.append(button)
 	}
+
+	const fixtureControl = (name: string, action: () => void) => {
+		const button = document.createElement("button")
+		button.textContent = name
+		button.onclick = () => {
+			action()
+			present()
+		}
+
+		document.body.append(button)
+	}
+
+	fixtureControl("Fixture live robber", () => {
+		game = Game.make({
+			...game,
+			robber: Array.getUnsafe(
+				Array.filter(game.board.hexes, hex => hex.id !== game.board.robber),
+				0,
+			).id,
+		})
+	})
+	fixtureControl("Fixture reset robber", () => {
+		game = Game.make({ ...game, robber: game.board.robber })
+	})
+	fixtureControl("Fixture resize", () => {
+		element.style.width = "390px"
+		element.style.height = "500px"
+	})
 
 	present()
 }

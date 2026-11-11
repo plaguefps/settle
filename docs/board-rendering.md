@@ -45,7 +45,7 @@ The same seed and rotation reproduce the same layout regardless of ambient rando
 
 `createBaseBoard` is a lazy `Effect.fn`. It decodes input and yields topology, terrain, and frame generation when executed. Its optional encoded rotation becomes an `Option` through `Schema.OptionFromOptionalKey`. Internal lookups remain Options and impossible graph failures become Effect defects. Invalid input remains a typed Schema error for the caller to handle.
 
-The adapter retains hex and port containers by domain ID and moves one robber sprite. Schema-derived structural equality preserves static artwork across cloned projections. Topology visibility alone changes visibility. Connection scopes own initialization, observer and scene cleanup. Non-cancellable Pixi initialization finishes under acquisition ownership before interruption releases it. Scene destruction precedes texture release.
+The adapter retains hex and port containers by domain ID and moves one robber sprite from the mandatory Pieces.robber projection on every presentation. Setup supplies Board.robber explicitly; play supplies GameView.robber. The generated Board remains unchanged when the live position changes. Schema-derived structural equality preserves static artwork across cloned projections. Topology visibility alone changes visibility. Connection scopes own initialization, observer and scene cleanup. Non-cancellable Pixi initialization finishes under acquisition ownership before interruption releases it. Scene destruction precedes texture release.
 
 ## Retained presentation requests
 

@@ -65,3 +65,24 @@ it("seven exposes restart and explanation without turn actions", () => {
 		expect(role("button", { name: "Restart setup" })).toExist(),
 	)
 })
+
+it("describes the projected live robber without changing the generated board", () => {
+	const initial = purchaseGame()
+
+	const robber = Option.getOrThrow(
+		Array.findFirst(initial.board.hexes, hex => hex.id !== initial.board.robber),
+	).id
+
+	const game = Game.make({ ...initial, robber })
+
+	scene(
+		{ update, view },
+		given({ ...init(board).model, session: { kind: "playing", game } }),
+		expect(
+			role("img", {
+				name: `Generated base board, seed 2025. 19 terrain hexes, 18 number tokens, 9 ports. Robber on hex ${robber}.`,
+			}),
+		).toExist(),
+		expect(text(`Robber on hex ${robber}.`)).toExist(),
+	)
+})

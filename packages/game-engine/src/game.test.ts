@@ -1,4 +1,4 @@
-import { createBaseBoard, EdgeId, Resource, VertexId } from "@settle/game-model"
+import { createBaseBoard, EdgeId, HexId, Resource, VertexId } from "@settle/game-model"
 import { Array, Effect, Option, Result, Schema } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import {
@@ -6,6 +6,8 @@ import {
 	createSetup,
 	Game,
 	GameRevision,
+	GameView,
+	projectGame,
 	projectSetup,
 	Setup,
 	startGame,
@@ -384,5 +386,34 @@ describe("validated normal-game snapshots", () => {
 	it("make enforces semantic validation as well as decoding", () => {
 		expect(() => Game.make({ ...game, roads: [...game.roads, road] })).toThrow()
 		expect(() => Game.make({ ...game, phase: { kind: "awaiting-roll", seat: "D" } })).toThrow()
+	})
+})
+
+describe("live robber snapshots", () => {
+	for (const count of [3, 4] as const) {
+		it(`initializes and round-trips live location from real ${count}-seat handoff`, () => {
+			const initial = Result.getOrThrow(startGame({ setup: complete(count) }))
+			expect(initial.robber).toBe(initial.board.robber)
+			const moved = Game.make({ ...initial, robber: first(initial.board.hexes).id })
+			expect(moved.board).toEqual(initial.board)
+			expect(moved.board.robber).toBe(initial.robber)
+			roundTrip(moved)
+			const view = projectGame({ game: moved })
+			expect(view.robber).toBe(moved.robber)
+			expect(Schema.decodeSync(GameView)(Schema.encodeSync(GameView)(view))).toEqual(view)
+		})
+	}
+
+	it("requires a known live hex on make and unknown decode", () => {
+		const robber = HexId.make("h:99:99")
+		expect(() => Game.make({ ...game, robber })).toThrow()
+		reject({ ...game, robber })
+		const { robber: omitted, ...missing } = game
+		expect(omitted).toBe(board.robber)
+		reject(missing)
+		const { robber: projected, ...missingView } = projectGame({ game })
+
+		expect(projected).toBe(game.robber)
+		expect(Result.isFailure(Schema.decodeUnknownResult(GameView)(missingView))).toBe(true)
 	})
 })

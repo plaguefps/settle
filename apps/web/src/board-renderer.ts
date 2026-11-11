@@ -33,6 +33,7 @@ export const BoardAttempt = Schema.Union([
 export type BoardAttempt = typeof BoardAttempt.Type
 
 export const Pieces = Schema.Struct({
+	robber: HexId,
 	generation: SetupGeneration,
 	roads: Schema.Array(GameView.fields.roads.value),
 	buildings: Schema.Array(GameView.fields.buildings.value),

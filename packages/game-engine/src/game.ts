@@ -1,4 +1,4 @@
-import { Board, EdgeId, Resource, VertexId } from "@settle/game-model"
+import { Board, EdgeId, HexId, Resource, VertexId } from "@settle/game-model"
 import { Array, Match, Option, pipe, Record, Result, Schema } from "effect"
 import { SeatColor, seats } from "./roster"
 import { SeatCount, SeatId, Setup, SetupGeneration, projectSetup } from "./setup"
@@ -56,6 +56,7 @@ const Hand = Schema.StructWithRest(HandFields, [Schema.Record(Schema.String, Sch
 
 const Snapshot = Schema.Struct({
 	board: Board,
+	robber: HexId,
 	seatCount: SeatCount,
 	generation: SetupGeneration,
 	revision: GameRevision,
@@ -79,6 +80,8 @@ type Snapshot = typeof Snapshot.Type
 
 function isValidGame(snapshot: Snapshot): boolean {
 	const { board, seats, roads, buildings, phase } = snapshot
+
+	if (!Array.some(board.hexes, hex => hex.id === snapshot.robber)) return false
 	const roster = SeatId.literals.slice(0, snapshot.seatCount)
 
 	if (
@@ -195,6 +198,7 @@ export const startGame = ({
 	return Result.succeed(
 		Game.make({
 			board: setup.board,
+			robber: setup.board.robber,
 			seatCount: setup.seatCount,
 			generation: setup.generation,
 			revision: GameRevision.make(0),
@@ -497,7 +501,12 @@ function produce(game: Game, dice: Dice): Game["seats"] {
 		const hand = { lumber: 0, wool: 0, grain: 0, brick: 0, ore: 0 }
 
 		for (const hex of game.board.hexes) {
-			if (hex.face.terrain === "desert" || hex.face.number !== dice[0] + dice[1]) continue
+			if (
+				hex.id === game.robber ||
+				hex.face.terrain === "desert" ||
+				hex.face.number !== dice[0] + dice[1]
+			)
+				continue
 
 			for (const building of game.buildings) {
 				if (building.seat === seat.id && hex.vertices.includes(building.vertex))
@@ -597,6 +606,7 @@ const AvailableTurn = Schema.Union([
 ])
 
 export const GameView = Schema.Struct({
+	robber: HexId,
 	generation: SetupGeneration,
 	revision: GameRevision,
 	phase: GamePhase,
@@ -690,6 +700,7 @@ export const projectGame = ({ game }: { readonly game: Game }): GameView => {
 		for (const resource of Resource.literals) bank[resource] -= seat.hand[resource]
 
 	return GameView.make({
+		robber: game.robber,
 		generation: game.generation,
 		revision: game.revision,
 		phase,

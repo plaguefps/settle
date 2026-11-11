@@ -234,10 +234,10 @@ export const makeBoardScene = ({
 
 			tile.hex = hex
 
-			if (hex.id === board.robber) robber.position.copyFrom(tile.node.position)
+			if (hex.id === presentation.robber) robber.position.copyFrom(tile.node.position)
 		}
 
-		robber.visible = MutableHashMap.has(tiles, board.robber)
+		robber.visible = MutableHashMap.has(tiles, presentation.robber)
 
 		for (const [id, port] of ports)
 			if (!Array.some(board.ports, item => item.id === id)) {

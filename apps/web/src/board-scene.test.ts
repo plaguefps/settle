@@ -41,7 +41,10 @@ describe("retained board scene", () => {
 		scene.present(
 			board,
 			false,
-			setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
+			setupPieces({
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+				robber: board.robber,
+			}),
 		)
 		const hex = Array.getUnsafe(board.hexes, 0)
 		const tile = Option.getOrThrow(MutableHashMap.get(scene.tiles, hex.id))
@@ -54,7 +57,10 @@ describe("retained board scene", () => {
 		scene.present(
 			structuredClone(board),
 			true,
-			setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
+			setupPieces({
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+				robber: board.robber,
+			}),
 		)
 		expect(Option.getOrThrow(MutableHashMap.get(scene.tiles, hex.id))).toBe(tile)
 		expect(Option.getOrThrow(Array.head(tile.numbers.children))).toBe(Option.getOrThrow(number))
@@ -63,7 +69,6 @@ describe("retained board scene", () => {
 
 		const next = {
 			...board,
-			robber: hex.id,
 			ports: board.ports.slice(1),
 			hexes: Array.map(board.hexes, item =>
 				item.id === hex.id ? { ...item, face: { terrain: "desert" as const } } : item,
@@ -73,7 +78,10 @@ describe("retained board scene", () => {
 		scene.present(
 			next,
 			true,
-			setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
+			setupPieces({
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+				robber: hex.id,
+			}),
 		)
 		expect(scene.robber).toBe(robber)
 		expect(robber.position.x).toBe(tile.node.position.x)
@@ -82,7 +90,10 @@ describe("retained board scene", () => {
 		scene.present(
 			{ ...next, hexes: next.hexes.slice(1) },
 			false,
-			setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
+			setupPieces({
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+				robber: board.robber,
+			}),
 		)
 		expect(tile.node.destroyed).toBe(true)
 		scene.root.destroy({ children: true })
@@ -92,7 +103,10 @@ describe("retained board scene", () => {
 		scene.present(
 			board,
 			false,
-			setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
+			setupPieces({
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+				robber: board.robber,
+			}),
 		)
 		const port = Array.getUnsafe(board.ports, 0)
 		const node = Option.getOrThrow(MutableHashMap.get(scene.ports, port.id)).node
@@ -107,14 +121,20 @@ describe("retained board scene", () => {
 		scene.present(
 			{ ...board, ports: [changedPort] },
 			false,
-			setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
+			setupPieces({
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+				robber: board.robber,
+			}),
 		)
 		expect(Option.getOrThrow(MutableHashMap.get(scene.ports, port.id)).node).toBe(node)
 		expect(artwork.destroyed).toBe(true)
 		scene.present(
 			board,
 			false,
-			setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
+			setupPieces({
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+				robber: board.robber,
+			}),
 		)
 		expect(MutableHashMap.size(scene.ports)).toBe(board.ports.length)
 		expect(Option.getOrThrow(MutableHashMap.get(scene.ports, port.id)).node).toBe(node)
@@ -191,7 +211,7 @@ for (const seatCount of [3, 4] as const) {
 		}
 
 		const view = projectSetup(setup)
-		scene.present(board, false, setupPieces(view))
+		scene.present(board, false, setupPieces({ setup: view, robber: board.robber }))
 		expect(scene.pieces.buildings.children).toHaveLength(2 * seatCount)
 		expect(scene.pieces.roads.children).toHaveLength(2 * seatCount)
 		expect(scene.pieces.targets.children).toHaveLength(0)
@@ -223,7 +243,11 @@ for (const seatCount of [3, 4] as const) {
 		}
 
 		const sprites = [...scene.pieces.roads.children, ...scene.pieces.buildings.children]
-		scene.present(structuredClone(board), false, setupPieces(structuredClone(view)))
+		scene.present(
+			structuredClone(board),
+			false,
+			setupPieces({ setup: structuredClone(view), robber: board.robber }),
+		)
 
 		for (const [index, sprite] of [
 			...scene.pieces.roads.children,
@@ -254,7 +278,10 @@ for (const seatCount of [3, 4] as const) {
 		scene.present(
 			board,
 			false,
-			setupPieces(projectSetup(createSetup({ board, seatCount, generation: 1 }))),
+			setupPieces({
+				setup: projectSetup(createSetup({ board, seatCount, generation: 1 })),
+				robber: board.robber,
+			}),
 		)
 		expect(scene.pieces.roads.children).toHaveLength(0)
 		expect(scene.pieces.buildings.children).toHaveLength(0)
@@ -268,7 +295,7 @@ it("captures the presented token, keeps clone targets, and cancels replaced gest
 	const scene = makeScene(attempt => attempts.push(attempt))
 	const setup = createSetup({ board, seatCount: 4, generation: 0 })
 	const view = projectSetup(setup)
-	scene.present(board, false, setupPieces(view))
+	scene.present(board, false, setupPieces({ setup: view, robber: board.robber }))
 	const target = Array.getUnsafe(scene.pieces.targets.children, 0)
 	const event = new FederatedPointerEvent(new EventBoundary(scene.root))
 	event.pointerId = 7
@@ -282,7 +309,11 @@ it("captures the presented token, keeps clone targets, and cancels replaced gest
 	expect(attempts).toHaveLength(0)
 	event.button = 0
 	target.emit("pointerdown", event)
-	scene.present(structuredClone(board), true, setupPieces(structuredClone(view)))
+	scene.present(
+		structuredClone(board),
+		true,
+		setupPieces({ setup: structuredClone(view), robber: board.robber }),
+	)
 	expect(Array.getUnsafe(scene.pieces.targets.children, 0)).toBe(target)
 	target.emit("pointerup", event)
 	expect(attempts).toHaveLength(1)
@@ -291,7 +322,10 @@ it("captures the presented token, keeps clone targets, and cancels replaced gest
 	scene.present(
 		board,
 		false,
-		setupPieces(projectSetup(createSetup({ board, seatCount: 4, generation: 1 }))),
+		setupPieces({
+			setup: projectSetup(createSetup({ board, seatCount: 4, generation: 1 })),
+			robber: board.robber,
+		}),
 	)
 	Array.getUnsafe(scene.pieces.targets.children, 0).emit("pointerup", event)
 	expect(attempts).toHaveLength(1)
@@ -331,4 +365,59 @@ it("upgrades a retained vertex sprite to city and converges from skipped and clo
 	expect(skipped.pieces.buildings.children[0]!.texture).toBe(pieceTextures.red.city)
 	scene.root.destroy({ children: true })
 	skipped.root.destroy({ children: true })
+})
+
+it("retains the live robber across equal, cloned, skipped, resized and reset presentations", () => {
+	const scene = makeScene()
+	const game = Result.getOrThrow(startGame({ setup: completedSetup(3) }))
+	const initial = gamePieces({ game: projectGame({ game }), kind: "road" })
+	scene.present(game.board, false, initial)
+	const sprite = scene.robber
+	const hex = Array.getUnsafe(game.board.hexes, 0)
+	const tile = Option.getOrThrow(MutableHashMap.get(scene.tiles, hex.id)).node
+
+	const port = Option.getOrThrow(
+		MutableHashMap.get(scene.ports, Array.getUnsafe(game.board.ports, 0).id),
+	).node
+
+	const moved = gamePieces({
+		game: projectGame({ game: Game.make({ ...game, robber: hex.id }) }),
+		kind: "road",
+	})
+
+	for (const topology of [false, true]) {
+		scene.root.scale.set(0.6)
+		scene.present(game.board, topology, moved)
+		scene.present(structuredClone(game.board), topology, structuredClone(moved))
+		expect(scene.robber).toBe(sprite)
+		expect(sprite.visible).toBe(true)
+		expect(sprite.position.x).toBe(tile.position.x)
+		expect(sprite.position.y).toBe(tile.position.y)
+		expect(Option.getOrThrow(MutableHashMap.get(scene.tiles, hex.id)).node).toBe(tile)
+		expect(
+			Option.getOrThrow(MutableHashMap.get(scene.ports, Array.getUnsafe(game.board.ports, 0).id))
+				.node,
+		).toBe(port)
+	}
+
+	const reset = setupPieces({
+		setup: projectSetup(
+			createSetup({ board: game.board, seatCount: 4, generation: game.generation + 2 }),
+		),
+		robber: game.board.robber,
+	})
+
+	scene.present(game.board, false, reset)
+	const desert = Option.getOrThrow(MutableHashMap.get(scene.tiles, game.board.robber)).node
+	expect(scene.robber).toBe(sprite)
+	expect(sprite.position.x).toBe(desert.position.x)
+	expect(sprite.position.y).toBe(desert.position.y)
+	scene.present({ ...game.board, hexes: [] }, false, reset)
+	expect(sprite.visible).toBe(false)
+	scene.present(game.board, false, moved)
+	expect(sprite.visible).toBe(true)
+	expect(sprite.position.x).toBe(
+		Option.getOrThrow(MutableHashMap.get(scene.tiles, hex.id)).node.position.x,
+	)
+	scene.root.destroy({ children: true })
 })

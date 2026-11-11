@@ -1,9 +1,16 @@
 import type { Pieces, BoardAttempt } from "./board-renderer"
 import type { Model } from "./main"
+import type { HexId } from "@settle/game-model"
 import { projectSetup, projectGame, type SetupView, type GameView } from "@settle/game-engine"
 import { Array, Option } from "effect"
 
-export const setupPieces = (setup: SetupView): Pieces => {
+export const setupPieces = ({
+	setup,
+	robber,
+}: {
+	readonly setup: SetupView
+	readonly robber: HexId
+}): Pieces => {
 	const progress = setup.progress
 
 	const targets: readonly BoardAttempt[] =
@@ -21,6 +28,7 @@ export const setupPieces = (setup: SetupView): Pieces => {
 
 	return {
 		generation: setup.generation,
+		robber,
 		roads: setup.roads,
 		buildings: Array.map(setup.settlements, piece => ({ ...piece, kind: "settlement" })),
 		seats: Array.map(setup.seats, seat => ({ id: seat.id, color: seat.color })),
@@ -36,6 +44,7 @@ export const gamePieces = ({
 	readonly kind: Model["buildKind"]
 }): Pieces => ({
 	generation: game.generation,
+	robber: game.robber,
 	roads: game.roads,
 	buildings: game.buildings,
 	seats: Array.map(game.seats, seat => ({ id: seat.id, color: seat.color })),
@@ -51,7 +60,10 @@ export const gamePieces = ({
 export const sessionPieces = (model: Model): Pieces => {
 	const pieces =
 		model.session.kind === "placing"
-			? setupPieces(projectSetup(model.session.setup))
+			? setupPieces({
+					setup: projectSetup(model.session.setup),
+					robber: model.session.setup.board.robber,
+				})
 			: gamePieces({ game: projectGame({ game: model.session.game }), kind: model.buildKind })
 
 	return Option.isSome(model.pendingBoard) ? { ...pieces, targets: [] } : pieces

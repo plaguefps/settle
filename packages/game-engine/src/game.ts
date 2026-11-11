@@ -259,10 +259,9 @@ export const attemptTurn = ({
 
 	if (game.phase.kind !== requiredPhase)
 		return { kind: "rejected", reason: { kind: "wrong-phase" } }
-	// A pending roll must leave capacity for either completion path.
-	const capacity = attempt.kind === "roll" ? 2 : 1
+	const requiredRevisionIncrements = attempt.kind === "roll" ? 2 : 1
 
-	if (game.revision > Number.MAX_SAFE_INTEGER - capacity)
+	if (game.revision > Number.MAX_SAFE_INTEGER - requiredRevisionIncrements)
 		return { kind: "rejected", reason: { kind: "revision-exhausted" } }
 	const revision = GameRevision.make(game.revision + 1)
 

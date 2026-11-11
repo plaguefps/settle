@@ -88,7 +88,6 @@ const reject = (snapshot: Game, run: () => TurnResult, kind: string) => {
 	expect(snapshot).toEqual(before)
 }
 
-// Valid deterministic snapshots isolate scarcity and cities from public random play.
 const fixture = (hexes: Board["hexes"], cities = false): Game =>
 	Game.make({
 		...game,

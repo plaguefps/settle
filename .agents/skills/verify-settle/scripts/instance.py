@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,23 @@ def git(*args):
     return subprocess.check_output(['git', '-C', str(ROOT), *args], text=True).strip()
 
 
+def source_fingerprint():
+    names = subprocess.check_output(
+        ['git', '-C', str(ROOT), 'ls-files', '--cached', '--others', '--exclude-standard', '-z']
+    )
+    digest = hashlib.sha256()
+    for name in sorted(set(names.split(b'\0')) - {b''}):
+        path = ROOT / os.fsdecode(name)
+        digest.update(name + b'\0')
+        if path.is_symlink():
+            digest.update(b'link\0' + os.fsencode(os.readlink(path)))
+        elif path.is_file():
+            digest.update(b'file\0' + hashlib.sha256(path.read_bytes()).digest())
+        else:
+            digest.update(b'absent\0')
+    return digest.hexdigest()
+
+
 def owned(record):
     pid = record['pid']
     if identity(pid) != record['start']:
@@ -44,7 +62,8 @@ if command == 'launch':
         with (run / 'server.log').open('wb') as log:
             process = subprocess.Popen(argv, cwd=ROOT, stdout=log, stderr=log, start_new_session=True)
         record = dict(pid=process.pid, start=identity(process.pid), cwd=str(ROOT), port=port,
-                      head=git('rev-parse', 'HEAD'), dirty=git('status', '--porcelain'), command=argv)
+                      head=git('rev-parse', 'HEAD'), dirty=git('status', '--porcelain'),
+                      source=source_fingerprint(), command=argv)
         json.dump(record, record_file, indent=2)
     print(json.dumps(record, indent=2))
     print('Wait for VITE ready in server.log, then run doctor. Strict port prevents collision fallback.')
@@ -54,6 +73,7 @@ else:
         owned(record)
         assert git('rev-parse', 'HEAD') == record['head'], 'Git head changed since launch'
         assert git('status', '--porcelain') == record['dirty'], 'Working tree changed since launch'
+        assert source_fingerprint() == record['source'], 'Source contents changed since launch'
         port = record['port']
         inodes = set()
         for table in ['tcp', 'tcp6']:

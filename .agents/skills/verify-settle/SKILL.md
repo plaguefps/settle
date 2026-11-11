@@ -28,7 +28,7 @@ Discover live tool schemas through `ALL_TOOLS` for `preview_status`, `preview_op
 .agents/skills/verify-settle/scripts/instance.py doctor "$RUN" > "$RUN/doctor.json.txt"
 ```
 
-This read-only check verifies process identity and cwd, owning process group of the listening socket, unchanged git HEAD and dirty state, Node/pnpm versions, and Settle HTML. Run it again whenever the instance looks wrong. Source edits after launch require a fresh launch record.
+This read-only check verifies process identity and cwd, owning process group of the listening socket, unchanged git HEAD, dirty state and tracked/untracked file contents, Node/pnpm versions, and Settle HTML. Run it again whenever the instance looks wrong. Source edits after launch require a fresh launch record.
 
 Finish doctor with `preview_snapshot({tabId,save:true})`. Require title `Settle · Island 2025`, heading `Initial placement`, seed 2025, three seat panels, `Seats (changing restarts setup)`, `Settlement target for seat A`, `Restart setup`, `New board`, and a visible rendered board with legal V markers. Read-only `preview_evaluate` may inspect `document.title`, DOM text, canvas dimensions, and public option labels. HTTP success alone does not pass doctor. Record browser errors or missing textures as failures.
 

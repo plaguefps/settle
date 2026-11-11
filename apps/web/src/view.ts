@@ -1,19 +1,26 @@
 import type { Document, HtmlBuilder } from "foldkit/html"
 import { Button, Checkbox } from "@foldkit/ui"
-import { projectSetup } from "@settle/game-engine"
+import { projectSetup, projectGame } from "@settle/game-engine"
 import { Array, Option } from "effect"
 import { colors, piece, robber, terrains } from "./art"
 import { boardView } from "./board"
-import { Message, type Model } from "./main"
-import { setupControls, seatSummaries } from "./setup-view"
+import { Message, current, type Model } from "./main"
+import { sessionPieces } from "./session-view"
+import { seatSummaries } from "./setup-view"
 import { terrainView } from "./terrain"
+import { turnControls } from "./turn-view"
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Foldkit owns this callback signature.
 export const view = (model: Model, h: HtmlBuilder<Message>): Document => {
-	const setup = projectSetup(model.setup)
+	const state = current(model.session)
+
+	const setup =
+		model.session.kind === "placing"
+			? projectSetup(model.session.setup)
+			: projectGame({ game: model.session.game })
 
 	return {
-		title: `Settle · Island ${model.setup.board.seed}`,
+		title: `Settle · Island ${state.board.seed}`,
 		body: h.div(
 			[h.Class("table")],
 			[
@@ -38,14 +45,20 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => {
 									[
 										h.div(
 											[],
-											[h.p([h.Class("eyebrow")], ["Base game"]), h.h1([], ["Initial placement"])],
+											[
+												h.p([h.Class("eyebrow")], ["Base game"]),
+												h.h1(
+													[],
+													[model.session.kind === "placing" ? "Initial placement" : "Local turns"],
+												),
+											],
 										),
 										h.div(
 											[h.Class("controls")],
 											[
 												h.span(
 													[h.Class("seed"), h.AriaLive("polite")],
-													[`Seed ${model.setup.board.seed}`],
+													[`Seed ${state.board.seed}`],
 												),
 												Button.view(
 													{
@@ -65,17 +78,17 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => {
 								h.div(
 									[h.Class("setup-layout")],
 									[
-										setupControls({ model, setup, h }),
+										turnControls({ model, h }),
 										h.div(
 											[h.Class("board-table")],
 											[
 												boardView({
-													board: model.setup.board,
+													board: state.board,
 													animations: {
-														generation: model.setup.generation,
+														generation: state.generation,
 														requests: model.animationRequests,
 													},
-													setup,
+													pieces: sessionPieces(model),
 													onAttempt: attempt => Message.AttemptedPlacement({ attempt }),
 													onAnimationFinished: Message.FinishedBoardAnimation,
 													topology: model.isTopologyVisible,
@@ -138,7 +151,7 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => {
 				),
 				h.footer(
 					[h.Class("page-footer")],
-					[h.span([], ["Settle"]), h.span([], ["Initial placement demo"])],
+					[h.span([], ["Settle"]), h.span([], ["Local base CATAN"])],
 				),
 			],
 		),

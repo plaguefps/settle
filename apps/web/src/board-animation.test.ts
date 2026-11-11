@@ -6,6 +6,7 @@ import { describe, expect, it } from "vite-plus/test"
 import { makeBoardAnimations } from "./board-animation"
 import { AnimationId, type BoardAnimation, type BoardAnimationFinished } from "./board-renderer"
 import { makeBoardScene } from "./board-scene"
+import { setupPieces } from "./session-view"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
@@ -37,7 +38,11 @@ const setup = () => {
 		attempted: () => {},
 	})
 
-	scene.present(board, false, projectSetup(createSetup({ board, seatCount: 3, generation: 0 })))
+	scene.present(
+		board,
+		false,
+		setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
+	)
 	const callbacks = MutableHashMap.empty<number, () => void>()
 	const finished: BoardAnimationFinished[] = []
 	const errors: unknown[] = []
@@ -151,11 +156,15 @@ describe("retained highlights", () => {
 		h.scene.present(
 			{ ...board, hexes: board.hexes.slice(1) },
 			false,
-			projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+			setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
 		)
 		h.step(100)
 		expect(h.finished).toHaveLength(2)
-		h.scene.present(board, false, projectSetup(createSetup({ board, seatCount: 3, generation: 0 })))
+		h.scene.present(
+			board,
+			false,
+			setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
+		)
 		h.animations.present({ generation: 0, requests: [request("motion")] })
 		h.reduce()
 		expect(h.finished).toHaveLength(3)

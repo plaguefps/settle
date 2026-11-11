@@ -1,9 +1,9 @@
 import type { Message } from "./main"
 import type { Board } from "@settle/game-model"
 import type { HtmlBuilder } from "foldkit/html"
-import { SetupAttempt, type SetupView } from "@settle/game-engine"
 import { Schema } from "effect"
 import { CustomElement } from "foldkit"
+import { BoardAttempt, type Pieces } from "./board-renderer"
 import { BoardProjection, BoardAnimations, BoardAnimationFinished } from "./board-renderer"
 
 export const BoardElement = CustomElement.define({
@@ -12,13 +12,13 @@ export const BoardElement = CustomElement.define({
 	events: {
 		"render-failed": Schema.Struct({ message: Schema.String }),
 		"animation-finished": BoardAnimationFinished,
-		"placement-attempted": SetupAttempt,
+		"placement-attempted": BoardAttempt,
 	},
 })
 
 export const boardView = ({
 	board,
-	setup,
+	pieces,
 	onAttempt,
 	topology,
 	animations,
@@ -26,8 +26,8 @@ export const boardView = ({
 	h,
 	onFailure,
 }: {
-	readonly setup: SetupView
-	readonly onAttempt: (attempt: SetupAttempt) => Message
+	readonly pieces: Pieces
+	readonly onAttempt: (attempt: BoardAttempt) => Message
 	readonly board: Board
 	readonly topology: boolean
 	readonly animations: BoardAnimations
@@ -38,7 +38,7 @@ export const boardView = ({
 	const element = BoardElement.withMessage(h)
 
 	return element([
-		element.Projection({ board, setup, isTopologyVisible: topology, animations }),
+		element.Projection({ board, pieces, isTopologyVisible: topology, animations }),
 		element.OnRenderFailed(onFailure),
 		element.OnAnimationFinished(onAnimationFinished),
 		element.OnPlacementAttempted(onAttempt),

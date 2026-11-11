@@ -1,4 +1,4 @@
-import type { PieceTextures } from "../src/setup-scene"
+import type { PieceTextures } from "../src/piece-scene"
 import { Array, Effect, Exit, Option, Record, Scope, String as Str } from "effect"
 import { Application, Sprite, Texture } from "pixi.js"
 import { colors } from "../src/art"

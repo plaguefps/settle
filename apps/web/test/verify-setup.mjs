@@ -32,7 +32,10 @@ const verify = Effect.gen(function* () {
 
 		const errors = []
 		page.on("pageerror", error => errors.push(error.message))
-		const status = () => Effect.promise(() => page.locator("#setup-status").textContent())
+
+		const status = () =>
+			Effect.promise(() => page.locator("#setup-status, #turn-status").textContent())
+
 		const focusId = () => Effect.promise(() => page.evaluate(() => document.activeElement.id))
 		const press = key => Effect.promise(() => page.keyboard.press(key))
 
@@ -157,14 +160,14 @@ const verify = Effect.gen(function* () {
 
 				yield* Effect.promise(() =>
 					page.waitForFunction(
-						before => document.querySelector("#setup-status").textContent !== before,
+						before => document.querySelector("#setup-status, #turn-status").textContent !== before,
 						before,
 					),
 				)
 				yield* Effect.promise(() =>
 					page.waitForFunction(
 						id => document.activeElement.id === id,
-						step === count * 4 - 1 ? "setup-status" : "placement-target",
+						step === count * 4 - 1 ? "roll" : "placement-target",
 					),
 				)
 
@@ -176,7 +179,9 @@ const verify = Effect.gen(function* () {
 							.locator("settle-board")
 							.evaluate(
 								(board, attempt) =>
-									board.dispatchEvent(new CustomEvent("placement-attempted", { detail: attempt })),
+									board.dispatchEvent(
+										new CustomEvent("placement-attempted", { detail: { kind: "setup", attempt } }),
+									),
 								{
 									expected: { generation: 2, step },
 									seat: "C",
@@ -184,7 +189,7 @@ const verify = Effect.gen(function* () {
 								},
 							),
 					)
-					yield* Effect.promise(() => page.getByText(/The board has moved on/).waitFor())
+					yield* Effect.promise(() => page.getByText(/Placement rejected: stale/).waitFor())
 				}
 
 				const actual = yield* hands()
@@ -197,7 +202,7 @@ const verify = Effect.gen(function* () {
 			}
 
 			const complete = yield* status()
-			assert.match(complete, /Setup complete\. This demo stops after initial placement\./)
+			assert.match(complete, /Seat A. Roll the dice./)
 			const controls = yield* Effect.promise(() => page.locator("#placement-target").count())
 			assert.equal(controls, 0)
 
@@ -205,7 +210,7 @@ const verify = Effect.gen(function* () {
 				page.getByRole("button", { name: /^(Roll|Build|Trade|End turn|Place)/ }).count(),
 			)
 
-			assert.equal(laterActions, 0)
+			assert.equal(laterActions, 1)
 			const supplies = yield* Effect.promise(() => page.locator(".supply").allTextContents())
 
 			for (const supply of supplies)
@@ -258,11 +263,13 @@ const verify = Effect.gen(function* () {
 					.locator("settle-board")
 					.evaluate(
 						(board, attempt) =>
-							board.dispatchEvent(new CustomEvent("placement-attempted", { detail: attempt })),
+							board.dispatchEvent(
+								new CustomEvent("placement-attempted", { detail: { kind: "setup", attempt } }),
+							),
 						captured,
 					),
 			)
-			yield* Effect.promise(() => page.getByText(/The board has moved on/).waitFor())
+			yield* Effect.promise(() => page.getByText(/Placement rejected: stale/).waitFor())
 			const pieces = yield* Effect.promise(() => page.locator(".owned-pieces").allTextContents())
 			assert.ok(Array.every(pieces, text => text === "Settlements: none. Roads: none."))
 			const actual = yield* hands()
@@ -281,7 +288,10 @@ const verify = Effect.gen(function* () {
 		)
 		yield* Effect.promise(() =>
 			page.waitForFunction(
-				() => /moved on/.test(document.querySelector("#setup-status").textContent) === false,
+				() =>
+					/Placement rejected/.test(
+						document.querySelector("#setup-status, #turn-status").textContent,
+					) === false,
 			),
 		)
 		yield* Effect.promise(() => page.locator("#placement-target").selectOption({ index: 1 }))
@@ -296,7 +306,7 @@ const verify = Effect.gen(function* () {
 				button.click()
 			}),
 		)
-		yield* Effect.promise(() => page.getByText(/The board has moved on/).waitFor())
+		yield* Effect.promise(() => page.getByText(/Placement rejected: stale/).waitFor())
 		const supplies = yield* Effect.promise(() => page.locator(".supply").allTextContents())
 		assert.equal(supplies[0], "Supply remaining: 4 settlements, 15 roads, 4 cities.")
 		yield* Effect.promise(() => page.setViewportSize({ width: 360, height: 740 }))
@@ -343,7 +353,7 @@ const verify = Effect.gen(function* () {
 		assert.deepEqual(errors, [])
 		yield* Effect.promise(() => page.close())
 		process.stdout.write(
-			"PASS public app: four seats keyboard-only with focus, three seats mouse/touch, exact immediate grants and final supplies, reset/count/stale input/new-board, 360px layout, no later actions\n",
+			"PASS public app: four seats keyboard-only with focus, three seats mouse/touch, exact immediate grants and final supplies, reset/count/stale input/new-board, 360px layout, setup handoff offers Roll dice\n",
 		)
 	} finally {
 		yield* Effect.promise(() => browser.close())

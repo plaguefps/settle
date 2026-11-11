@@ -1,12 +1,12 @@
 import type { Board, EdgeId, VertexId } from "@settle/game-model"
-import { SetupView, type SetupAttempt } from "@settle/game-engine"
 import { Array, Option, Schema } from "effect"
 import { Circle, Container, Graphics, Rectangle, Sprite, Text, type Texture } from "pixi.js"
+import { Pieces, type BoardAttempt } from "./board-renderer"
 
-const progressEqual = Schema.toEquivalence(SetupView.fields.progress)
+const targetsEqual = Schema.toEquivalence(Pieces.fields.targets)
 
 export type PieceTextures = Record<
-	SetupView["seats"][number]["color"],
+	Pieces["seats"][number]["color"],
 	{
 		readonly settlement: Texture
 		readonly road: Texture
@@ -14,23 +14,23 @@ export type PieceTextures = Record<
 	}
 >
 
-export const makeSetupScene = ({
+export const makePieceScene = ({
 	textures,
 	attempted,
 }: {
 	readonly textures: PieceTextures
-	readonly attempted: (attempt: SetupAttempt) => void
+	readonly attempted: (attempt: BoardAttempt) => void
 }) => {
-	const root = new Container({ label: "setup" })
+	const root = new Container({ label: "pieces" })
 	const roads = root.addChild(new Container<Sprite>({ label: "roads" }))
-	const settlements = root.addChild(new Container<Sprite>({ label: "settlements" }))
+	const buildings = root.addChild(new Container<Sprite>({ label: "buildings" }))
 	const targets = root.addChild(new Container({ label: "legal-targets" }))
-	let previous: Option.Option<SetupView> = Option.none()
+	let previous: Option.Option<Pieces> = Option.none()
 
 	let gesture: Option.Option<{
 		readonly pointer: number
 		readonly target: Graphics
-		readonly attempt: SetupAttempt
+		readonly attempt: BoardAttempt
 	}> = Option.none()
 
 	const cancel = () => {
@@ -39,12 +39,18 @@ export const makeSetupScene = ({
 
 	const present = (
 		board: Board,
-		setup: SetupView,
+		pieces: Pieces,
 		point: (id: VertexId) => { x: number; y: number },
 		geometryChanged: boolean,
 	) => {
-		const color = (seat: SetupAttempt["seat"]) =>
-			Option.getOrThrow(Array.findFirst(setup.seats, item => item.id === seat)).color
+		if (Option.isSome(previous) && previous.value.generation !== pieces.generation) {
+			for (const child of roads.removeChildren()) child.destroy()
+
+			for (const child of buildings.removeChildren()) child.destroy()
+		}
+
+		const color = (seat: Pieces["seats"][number]["id"]) =>
+			Option.getOrThrow(Array.findFirst(pieces.seats, item => item.id === seat)).color
 
 		const sync = (
 			layer: Container<Sprite>,
@@ -54,8 +60,8 @@ export const makeSetupScene = ({
 				readonly x: number
 				readonly y: number
 				readonly angle: number
+				readonly kind: "road" | "settlement" | "city"
 			}>,
-			kind: "road" | "settlement",
 		) => {
 			for (const sprite of Array.copy(layer.children))
 				if (!Array.some(pieces, piece => piece.id === sprite.label)) sprite.destroy()
@@ -65,15 +71,16 @@ export const makeSetupScene = ({
 					Array.findFirst(layer.children, child => child.label === piece.id),
 					() => {
 						const value = layer.addChild(new Sprite({ texture: piece.texture, label: piece.id }))
-						value.anchor.set(
-							kind === "road" ? 41 / 92 : 40 / 92,
-							kind === "road" ? 48 / 76 : 46 / 76,
-						)
-						value.scale.set(kind === "road" ? 0.36 : 0.33)
 
 						return value
 					},
 				)
+
+				sprite.anchor.set(
+					piece.kind === "road" ? 41 / 92 : 40 / 92,
+					piece.kind === "road" ? 48 / 76 : 46 / 76,
+				)
+				sprite.scale.set(piece.kind === "road" ? 0.36 : piece.kind === "city" ? 0.3 : 0.33)
 
 				if (sprite.texture !== piece.texture) sprite.texture = piece.texture
 
@@ -93,52 +100,50 @@ export const makeSetupScene = ({
 
 		sync(
 			roads,
-			Array.map(setup.roads, piece => ({
+			Array.map(pieces.roads, piece => ({
 				id: piece.edge,
+				kind: "road",
 				texture: textures[color(piece.seat)].road,
 				...edgePoints(piece.edge),
 			})),
-			"road",
 		)
 		sync(
-			settlements,
-			Array.map(setup.settlements, piece => ({
+			buildings,
+			Array.map(pieces.buildings, piece => ({
 				id: piece.vertex,
-				texture: textures[color(piece.seat)].settlement,
+				kind: piece.kind,
+				texture: textures[color(piece.seat)][piece.kind],
 				...point(piece.vertex),
 				angle: 0,
 			})),
-			"settlement",
 		)
-		const progress = setup.progress
+		const targetsSnapshot = pieces.targets
 
 		const sameStage =
 			Option.isSome(previous) &&
-			previous.value.generation === setup.generation &&
-			progressEqual(previous.value.progress, progress)
+			previous.value.generation === pieces.generation &&
+			targetsEqual(previous.value.targets, targetsSnapshot)
 
 		if (!geometryChanged && sameStage) return
 		cancel()
 
 		for (const child of targets.removeChildren()) child.destroy({ children: true })
-		previous = Option.some(setup)
+		previous = Option.some(pieces)
 
-		if (progress.kind === "complete") return
+		const add = (attempt: BoardAttempt, position: { x: number; y: number; angle: number }) => {
+			const placement =
+				attempt.kind === "setup" ? attempt.attempt.placement : attempt.attempt.target
 
-		const add = (attempt: SetupAttempt, position: { x: number; y: number; angle: number }) => {
 			const target = targets.addChild(
 				new Graphics({
-					label:
-						attempt.placement.kind === "settlement"
-							? attempt.placement.vertex
-							: attempt.placement.edge,
+					label: placement.kind !== "road" ? placement.vertex : placement.edge,
 				}),
 			)
 
 			target.position.set(position.x, position.y)
 			target.rotation = position.angle
 
-			if (attempt.placement.kind === "settlement") {
+			if (placement.kind !== "road") {
 				target
 					.circle(0, 0, 6)
 					.fill({ color: 0xfff8dc, alpha: 0.8 })
@@ -152,10 +157,8 @@ export const makeSetupScene = ({
 				target.hitArea = new Rectangle(-22, -12, 44, 24)
 			}
 
-			const placement = attempt.placement
-
 			const marker =
-				placement.kind === "settlement"
+				placement.kind !== "road"
 					? `V${Option.getOrThrow(Array.findFirstIndex(board.vertices, item => item.id === placement.vertex)) + 1}`
 					: `E${Option.getOrThrow(Array.findFirstIndex(board.edges, item => item.id === placement.edge)) + 1}`
 
@@ -198,27 +201,14 @@ export const makeSetupScene = ({
 			target.on("pointercancel", cancel)
 		}
 
-		if (progress.kind === "settlement")
-			for (const id of progress.legalVertices)
-				add(
-					{
-						expected: progress.expected,
-						seat: progress.seat,
-						placement: { kind: "settlement", vertex: id },
-					},
-					{ ...point(id), angle: 0 },
-				)
-		else
-			for (const id of progress.legalEdges)
-				add(
-					{
-						expected: progress.expected,
-						seat: progress.seat,
-						placement: { kind: "road", edge: id },
-					},
-					edgePoints(id),
-				)
+		for (const attempt of pieces.targets) {
+			const target = attempt.kind === "setup" ? attempt.attempt.placement : attempt.attempt.target
+			add(
+				attempt,
+				target.kind === "road" ? edgePoints(target.edge) : { ...point(target.vertex), angle: 0 },
+			)
+		}
 	}
 
-	return { root, roads, settlements, targets, present, cancel }
+	return { root, roads, buildings, targets, present, cancel }
 }

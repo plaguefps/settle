@@ -1,9 +1,9 @@
-import type { SetupAttempt, SetupView } from "@settle/game-engine"
+import type { BoardAttempt, Pieces } from "./board-renderer"
 import type { TextStyleOptions } from "pixi.js"
 import { Board, LatticePoint, VertexId, EdgeId, HexId, PortId } from "@settle/game-model"
 import { Array, MutableHashMap, Option, Schema } from "effect"
 import { Container, Graphics, Sprite, Text, Texture } from "pixi.js"
-import { makeSetupScene, type PieceTextures } from "./setup-scene"
+import { makePieceScene, type PieceTextures } from "./piece-scene"
 
 const verticesEqual = Schema.toEquivalence(Board.fields.vertices)
 
@@ -105,7 +105,7 @@ const topology = (board: Board) => {
 interface SceneTextures {
 	readonly tileTextures: Record<Board["hexes"][number]["face"]["terrain"], Texture>
 	readonly pieceTextures: PieceTextures
-	readonly attempted: (attempt: SetupAttempt) => void
+	readonly attempted: (attempt: BoardAttempt) => void
 	readonly robberTexture: Texture
 }
 
@@ -142,12 +142,12 @@ export const makeBoardScene = ({
 		{ readonly node: Container; readonly port: Board["ports"][number] }
 	>()
 
-	const pieces = makeSetupScene({ textures: pieceTextures, attempted })
+	const pieces = makePieceScene({ textures: pieceTextures, attempted })
 	root.addChild(pieces.root)
 
 	let previous: Option.Option<Board> = Option.none()
 
-	const present = (board: Board, isTopologyVisible: boolean, setup: SetupView) => {
+	const present = (board: Board, isTopologyVisible: boolean, presentation: Pieces) => {
 		const geometryChanged =
 			Option.isNone(previous) ||
 			!verticesEqual(previous.value.vertices, board.vertices) ||
@@ -295,7 +295,7 @@ export const makeBoardScene = ({
 		}
 
 		topologyLayer.visible = isTopologyVisible
-		pieces.present(board, setup, id => vertex(board, id), geometryChanged)
+		pieces.present(board, presentation, id => vertex(board, id), geometryChanged)
 		previous = Option.some(board)
 	}
 

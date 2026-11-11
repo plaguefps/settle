@@ -1,203 +1,236 @@
-import { projectSetup } from "@settle/game-engine"
-import { Board, createBaseBoard } from "@settle/game-model"
-import { Array, Effect, Option, Schema } from "effect"
+import {
+	GameRevision,
+	Game,
+	projectGame,
+	projectSetup,
+	startGame,
+	type SeatCount,
+} from "@settle/game-engine"
+import { createBaseBoard } from "@settle/game-model"
+import { Array, Effect, Option, Result, Schema } from "effect"
 import { Command, given, message, model, story } from "foldkit/story"
 import { describe, expect, it } from "vite-plus/test"
-import { AnimationId } from "./board-renderer"
-import { FocusPlacement, GenerateBoard, Message, type Model, init, update } from "./main"
-import { placementChoices } from "./setup-view"
+import { completedSetup } from "../test/game-fixture"
+import { FocusPlacement, GenerateBoard, RollDice, Message, init, update, type Model } from "./main"
 
-const boards = await Effect.runPromise(
-	Effect.all({
-		initial: createBaseBoard({ seed: 2025 }),
-		next: createBaseBoard({ seed: 2026 }),
-		following: createBaseBoard({ seed: 2027 }),
-		maximum: createBaseBoard({ seed: 0xffffffff }),
-		zero: createBaseBoard({ seed: 0 }),
-	}),
-)
+const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
-const initial: Model = init(boards.initial).model
+const complete = (seatCount: SeatCount): Model => ({
+	...init(board).model,
+	session: {
+		kind: "playing",
+		game: Result.getOrThrow(startGame({ setup: completedSetup(seatCount) })),
+	},
+})
 
-describe("island controls", () => {
-	it("executes board generation and reports the generated board", () =>
-		Effect.runPromise(
-			GenerateBoard({ seed: 2026 }).effect.pipe(
-				Effect.map(message =>
-					expect(message).toEqual(Message.CompletedGenerateBoard({ board: boards.next })),
+describe("Session", () => {
+	for (const count of [3, 4] as const)
+		it(`hands off ${count} seats atomically`, () => {
+			const full = completedSetup(count)
+			const setup = { ...full, placements: full.placements.slice(0, -1) }
+			const progress = projectSetup(setup).progress
+
+			if (progress.kind !== "road") throw new Error("Expected final road")
+			story(
+				update,
+				given({ ...init(board).model, session: { kind: "placing", setup } }),
+				message(
+					Message.AttemptedPlacement({
+						attempt: {
+							kind: "setup",
+							attempt: {
+								expected: progress.expected,
+								seat: progress.seat,
+								placement: full.placements.at(-1)!,
+							},
+						},
+					}),
 				),
-			),
-		))
+				Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+				model(current => {
+					expect(current.session.kind).toBe("playing")
 
-	it("starts with a valid generated base board and a quiet topology overlay", () => {
-		expect(initial.setup.board.seed).toBe(2025)
-		expect(initial.setup.board).toEqual(boards.initial)
-		expect(initial.isTopologyVisible).toBe(false)
-		expect(Schema.decodeSync(Board)(initial.setup.board)).toEqual(initial.setup.board)
-	})
+					if (current.session.kind !== "playing") throw new Error("Expected game")
+					expect(current.session.game).toEqual(Result.getOrThrow(startGame({ setup: full })))
+				}),
+			)
+			const final = complete(count)
+			expect(final.session.kind).toBe("playing")
 
-	it("shows topology, generates consecutive boards, and hides topology without changing the board", () => {
+			if (final.session.kind !== "playing") throw new Error("Expected game")
+			expect(final.session.game.phase).toEqual({ kind: "awaiting-roll", seat: "A" })
+			expect(final.session.game.revision).toBe(0)
+			expect(final.session.game.buildings).toHaveLength(count * 2)
+			expect(final.log).toHaveLength(0)
+		})
+	it("stores pending before dice, rejects duplicate, resolves production and rotates", () => {
+		const ready = complete(3)
+
+		if (ready.session.kind !== "playing") throw new Error("Expected game")
+		const query = projectGame({ game: ready.session.game })
+
+		if (query.turn.kind !== "awaiting-roll") throw new Error("Expected roll")
+		const pending = update(ready, Message.AttemptedTurn({ attempt: query.turn.roll })).model
+
+		if (pending.session.kind !== "playing" || pending.session.game.phase.kind !== "roll-pending")
+			throw new Error("Expected pending")
+		const request = pending.session.game.phase.request
 		story(
 			update,
-			given(initial),
-			message(Message.ToggledTopology({ isChecked: true })),
+			given(ready),
+			message(Message.AttemptedTurn({ attempt: query.turn.roll })),
+			Command.expectExact(RollDice({ request })),
+			message(Message.AttemptedTurn({ attempt: query.turn.roll })),
+			Command.resolve(RollDice, Message.CompletedRoll({ request, dice: [1, 1] })),
+			Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
 			model(current => {
-				expect(current.isTopologyVisible).toBe(true)
-				expect(current.setup.board).toEqual(initial.setup.board)
+				expect(current.session.kind).toBe("playing")
+				expect(current.log.at(-1)).toContain("1 + 1 = 2")
 			}),
-			message(Message.ClickedNewBoard()),
-			Command.expectExact(GenerateBoard({ seed: 2026 })),
+			message(
+				Message.AttemptedTurn({
+					attempt: {
+						kind: "end-turn",
+						expected: { generation: 0, revision: Schema.decodeSync(GameRevision)(2), seat: "A" },
+					},
+				}),
+			),
+			Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
 			model(current => {
-				expect(current.setup.board).toEqual(boards.initial)
+				expect(current.session.kind === "playing" && current.session.game.phase).toEqual({
+					kind: "awaiting-roll",
+					seat: "B",
+				})
 			}),
-			Command.resolve(GenerateBoard, Message.CompletedGenerateBoard({ board: boards.next })),
-			model(current => {
-				expect(current.setup.board).toEqual(boards.next)
-				expect(current.setup.board.hexes).not.toEqual(initial.setup.board.hexes)
-				expect(current.isTopologyVisible).toBe(true)
-				expect(current.setup.board.vertices).toHaveLength(54)
-				expect(current.setup.board.edges).toHaveLength(72)
-			}),
-			message(Message.ClickedNewBoard()),
-			Command.resolve(GenerateBoard, Message.CompletedGenerateBoard({ board: boards.following })),
-			message(Message.ToggledTopology({ isChecked: false })),
-			model(current => {
-				expect(current.setup.board).toEqual(boards.following)
-				expect(current.isTopologyVisible).toBe(false)
-			}),
-			Command.expectNone(),
 		)
 	})
+	it("handles failure with a fresh retry and ignores delayed dice after reset", () => {
+		const ready = complete(3)
 
-	it("wraps the maximum seed to zero and produces a valid board", () => {
+		if (ready.session.kind !== "playing") throw new Error("Expected game")
+		const turn = projectGame({ game: ready.session.game }).turn
+
+		if (turn.kind !== "awaiting-roll") throw new Error("Expected roll")
+		const pending = update(ready, Message.AttemptedTurn({ attempt: turn.roll })).model
+
+		if (pending.session.kind !== "playing" || pending.session.game.phase.kind !== "roll-pending")
+			throw new Error("Expected pending")
+		const request = pending.session.game.phase.request
 		story(
 			update,
-			given(init(boards.maximum).model),
-			message(Message.ClickedNewBoard()),
-			Command.expectExact(GenerateBoard({ seed: 0 })),
-			Command.resolve(GenerateBoard, Message.CompletedGenerateBoard({ board: boards.zero })),
+			given(ready),
+			message(Message.AttemptedTurn({ attempt: turn.roll })),
+			Command.resolve(RollDice, Message.FailedRoll({ request })),
+			model(current =>
+				expect(current.placementError).toEqual(Option.some("Dice failed. Roll again to retry.")),
+			),
+			message(Message.ClickedRestart()),
+			message(Message.CompletedRoll({ request, dice: [6, 6] })),
 			model(current => {
-				expect(current.setup.board).toEqual(boards.zero)
+				expect(current.session.kind).toBe("placing")
+				expect(current.log).toEqual([])
 			}),
-			Command.expectNone(),
+		)
+	})
+	it("reserves new-board tokens, drops out-of-order results and preserves renderer failure", () => {
+		const one = { generation: 1, seed: 2026 },
+			two = { generation: 2, seed: 2027 }
+
+		story(
+			update,
+			given(init(board).model),
+			message(Message.FailedBoardRendering({ message: "dead renderer" })),
+			message(Message.ClickedNewBoard()),
+			Command.expectExact(GenerateBoard({ request: one })),
+			message(Message.ClickedNewBoard()),
+			Command.expectExact(GenerateBoard({ request: one }), GenerateBoard({ request: two })),
+			Command.resolve(
+				GenerateBoard({ request: two }),
+				Message.CompletedGenerateBoard({ request: two, board }),
+			),
+			Command.resolve(
+				GenerateBoard({ request: one }),
+				Message.CompletedGenerateBoard({ request: one, board }),
+			),
+			model(current => {
+				expect(current.pendingBoard).toEqual(Option.none())
+				expect(current.session.kind === "placing" && current.session.setup.generation).toBe(2)
+				expect(current.renderError).toEqual(Option.some("dead renderer"))
+			}),
+			message(Message.ClickedRestart()),
+			model(current => expect(current.renderError).toEqual(Option.some("dead renderer"))),
 		)
 	})
 })
 
-it("accepts captured attempts once, resets atomically, and refuses generation exhaustion", () => {
-	const attempt = {
-		expected: { generation: 0, step: 0 },
-		seat: "A" as const,
-		placement: { kind: "settlement" as const, vertex: boards.initial.vertices[0]!.id },
-	}
+it("purchases an engine-projected city and rejects stale DOM envelopes without restamping", () => {
+	const ready = complete(3)
+
+	if (ready.session.kind !== "playing") throw new Error("Expected game")
+
+	const game = Schema.decodeSync(Game)({
+		...ready.session.game,
+		phase: { kind: "actions", seat: "A", dice: [1, 1] },
+		seats: Array.map(ready.session.game.seats, seat =>
+			seat.id === "A"
+				? { ...seat, hand: { lumber: 4, brick: 4, wool: 4, grain: 4, ore: 4 } }
+				: seat,
+		),
+	})
+
+	const query = projectGame({ game })
+
+	if (query.turn.kind !== "actions") throw new Error("Expected actions")
+
+	const build = Option.getOrThrow(
+		Array.findFirst(query.turn.builds, attempt => attempt.target.kind === "city"),
+	)
 
 	story(
 		update,
-		given(initial),
-		message(Message.AttemptedPlacement({ attempt })),
+		given({
+			...ready,
+			session: { kind: "playing", game },
+			selectedAttempt: Option.some({ kind: "build", attempt: build }),
+		}),
+		message(Message.AttemptedPlacement({ attempt: { kind: "build", attempt: build } })),
 		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
 		model(current => {
-			expect(current.setup.placements).toEqual([attempt.placement])
+			expect(current.selectedAttempt).toEqual(Option.none())
+
+			if (current.session.kind !== "playing") throw new Error("Expected game")
+			expect(Array.some(current.session.game.buildings, piece => piece.kind === "city")).toBe(true)
+			expect(current.session.game.seats[0]!.hand.ore).toBe(1)
 		}),
-		message(Message.AttemptedPlacement({ attempt })),
-		model(current => {
-			expect(current.setup.placements).toEqual([attempt.placement])
+		message(Message.AttemptedPlacement({ attempt: { kind: "build", attempt: build } })),
+		model(current =>
 			expect(current.placementError).toEqual(
-				Option.some("The board has moved on. Choose a target for the current placement."),
-			)
-		}),
-		message(Message.FinishedBoardAnimation({ generation: 0, id: AnimationId.make("absent") })),
-		model(current => {
-			expect(current.setup.placements).toHaveLength(1)
-		}),
-		message(Message.CompletedGenerateBoard({ board: boards.initial })),
-		model(current => {
-			expect(current.setup.generation).toBe(1)
-			expect(current.setup.placements).toEqual([])
-			expect(current.animationRequests).toEqual([])
-		}),
-		message(Message.AttemptedPlacement({ attempt })),
-		model(current => {
-			expect(current.setup.placements).toEqual([])
-		}),
-		Command.expectNone(),
-	)
-
-	const maximum = {
-		...initial,
-		setup: { ...initial.setup, generation: Number.MAX_SAFE_INTEGER, seatCount: 4 as const },
-	}
-
-	story(
-		update,
-		given(maximum),
-		message(Message.CompletedGenerateBoard({ board: boards.next })),
-		model(current => {
-			expect(current.setup).toBe(maximum.setup)
-			expect(Option.isSome(current.placementError)).toBe(true)
-		}),
-		Command.expectNone(),
+				Option.some("Action rejected: stale-token. Choose a current legal action."),
+			),
+		),
 	)
 })
 
-for (const reset of [
-	Message.ClickedRestart(),
-	Message.SelectedSeatCount({ seatCount: 4 }),
-	Message.CompletedGenerateBoard({ board: boards.next }),
-]) {
-	it(`clears selection and retained presentation on ${reset._tag}, rejecting queued attempts`, () => {
-		const attempt = Option.getOrThrow(
-			Array.head(
-				placementChoices({ board: initial.setup.board, setup: projectSetup(initial.setup) }),
-			),
-		).attempt
+it("seven pauses without actions or resources", () => {
+	const ready = complete(4)
 
-		story(
-			update,
-			given({
-				...initial,
-				animationRequests: [
-					{ id: AnimationId.make("pending"), kind: "HighlightTiles" as const, hexes: [] },
-				],
-				renderError: Option.some("failed"),
-				placementError: Option.some("old"),
-			}),
-			message(Message.SelectedTarget({ attempt: Option.some(attempt) })),
-			message(reset),
-			model(current => {
-				expect(current.setup.generation).toBe(1)
-				expect(current.setup.placements).toEqual([])
-				expect(current.setup.board).toEqual(
-					reset._tag === "CompletedGenerateBoard" ? boards.next : boards.initial,
-				)
-				expect(current.setup.seatCount).toBe(reset._tag === "SelectedSeatCount" ? 4 : 3)
-				expect(current.selectedAttempt).toEqual(Option.none())
-				expect(current.animationRequests).toEqual([])
-				expect(current.placementError).toEqual(Option.none())
-				expect(current.renderError).toEqual(Option.some("failed"))
-			}),
-			message(Message.SelectedTarget({ attempt: Option.some(attempt) })),
-			message(Message.AttemptedPlacement({ attempt })),
-			model(current => {
-				expect(current.setup.placements).toEqual([])
-				expect(current.placementError).toEqual(
-					Option.some("The board has moved on. Choose a target for the current placement."),
-				)
-			}),
-			Command.expectNone(),
-		)
+	if (ready.session.kind !== "playing") throw new Error("Expected game")
+	const query = projectGame({ game: ready.session.game })
 
-		const maximum = { ...initial, setup: { ...initial.setup, generation: Number.MAX_SAFE_INTEGER } }
-
-		story(
-			update,
-			given(maximum),
-			message(reset),
-			model(current => {
-				expect(current.setup).toBe(maximum.setup)
-				expect(Option.isSome(current.placementError)).toBe(true)
-			}),
-			Command.expectNone(),
-		)
-	})
-}
+	if (query.turn.kind !== "awaiting-roll") throw new Error("Expected roll")
+	const request = { expected: { ...query.turn.roll.expected, revision: GameRevision.make(1) } }
+	story(
+		update,
+		given(ready),
+		message(Message.AttemptedTurn({ attempt: query.turn.roll })),
+		Command.resolve(RollDice, Message.CompletedRoll({ request, dice: [3, 4] })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		model(current => {
+			if (current.session.kind !== "playing" || ready.session.kind !== "playing")
+				throw new Error("Expected game")
+			expect(current.session.game.phase.kind).toBe("seven-paused")
+			expect(current.session.game.seats).toEqual(ready.session.game.seats)
+			expect(projectGame({ game: current.session.game }).turn.kind).toBe("seven-paused")
+		}),
+	)
+})

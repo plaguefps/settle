@@ -195,6 +195,43 @@ const verify = Effect.acquireUseRelease(
 			yield* Effect.promise(() =>
 				page.screenshot({ path: "/tmp/settle-board-input-evidence/reconnected.png" }),
 			)
+
+			yield* Effect.promise(() => page.locator("#normal-board canvas").waitFor())
+
+			const normalState = () =>
+				Effect.promise(() => page.locator("#normal-state").textContent()).pipe(
+					Effect.map(Schema.decodeSync(Schema.fromJsonString(Schema.Unknown))),
+				)
+
+			const fixture = yield* normalState()
+			assert.equal(fixture.fixture, true)
+			const city = fixture.targets[0].attempt.target.vertex
+			yield* Effect.promise(() => page.locator("#normal-board").scrollIntoViewIfNeeded())
+
+			const normalBounds = yield* Effect.promise(() =>
+				page.locator("#normal-board canvas").boundingBox(),
+			)
+
+			const coordinates = city.split(":").slice(1).map(Number)
+			const normalScale = Math.min(normalBounds.width / 720, normalBounds.height / 660)
+			yield* Effect.promise(() =>
+				page.mouse.click(
+					normalBounds.x +
+						normalBounds.width / 2 +
+						((coordinates[0] * Math.sqrt(3)) / 2) * 58 * normalScale,
+					normalBounds.y + normalBounds.height / 2 + coordinates[1] * 29 * normalScale,
+				),
+			)
+			yield* Effect.promise(() =>
+				page.waitForFunction(() => document.querySelector("#normal-state").dataset.cities === "1"),
+			)
+
+			const purchased = yield* normalState()
+			assert.equal(purchased.game.seats[0].hand.ore, 2)
+			assert.equal(purchased.view.seats[0].supply.settlements, 4)
+			yield* Effect.promise(() =>
+				page.screenshot({ path: "/tmp/settle-board-input-evidence/fixture-city.png" }),
+			)
 			yield* Effect.promise(() => page.goto(origin))
 			yield* Effect.promise(() => page.locator("settle-board canvas").waitFor())
 			yield* Effect.promise(() => page.locator("settle-board canvas").scrollIntoViewIfNeeded())
@@ -225,7 +262,7 @@ const verify = Effect.acquireUseRelease(
 			assert.equal(canvases, 1)
 			assert.deepEqual(errors, [])
 			process.stdout.write(
-				"PASS 12 acquired Pixi building textures, scope/failure cleanup, adapter lifecycle, native 3/4 setup, reset gestures, resize, reconnect and preview controls\n",
+				"PASS 12 acquired Pixi building textures, scope/failure cleanup, adapter lifecycle, validated-fixture native city purchase, native 3/4 setup, reset gestures, resize, reconnect and preview controls\n",
 			)
 		}),
 	browser => Effect.promise(() => browser.close()),

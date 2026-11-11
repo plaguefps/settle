@@ -142,7 +142,6 @@ const resetSetup = (model: Model, board: Board, seatCount: SeatCount): Model =>
 				...model,
 				setup: createSetup({ board, seatCount, generation: model.setup.generation + 1 }),
 				animationRequests: [],
-				renderError: Option.none(),
 				placementError: Option.none(),
 				selectedAttempt: Option.none(),
 			}

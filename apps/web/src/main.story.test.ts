@@ -174,7 +174,7 @@ for (const reset of [
 				expect(current.selectedAttempt).toEqual(Option.none())
 				expect(current.animationRequests).toEqual([])
 				expect(current.placementError).toEqual(Option.none())
-				expect(current.renderError).toEqual(Option.none())
+				expect(current.renderError).toEqual(Option.some("failed"))
 			}),
 			message(Message.SelectedTarget({ attempt: Option.some(attempt) })),
 			message(Message.AttemptedPlacement({ attempt })),

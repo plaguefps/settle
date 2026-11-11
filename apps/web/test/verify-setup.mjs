@@ -310,6 +310,36 @@ const verify = Effect.gen(function* () {
 		const bounds = yield* Effect.promise(() => page.locator("#placement-target").boundingBox())
 		assert.ok(bounds.width > 250 && bounds.x >= 0 && bounds.x + bounds.width <= 360)
 		yield* Effect.promise(() => page.screenshot({ path: `${evidence}/mobile.png`, fullPage: true }))
+		yield* Effect.promise(() =>
+			page.locator("settle-board").evaluate(board =>
+				board.dispatchEvent(
+					new CustomEvent("render-failed", {
+						detail: { message: "The board could not be rendered. Try reloading the page." },
+					}),
+				),
+			),
+		)
+
+		for (const reset of ["restart", "count", "new-board"]) {
+			if (reset === "restart")
+				yield* Effect.promise(() =>
+					page.getByRole("button", { name: "Restart setup", exact: true }).click(),
+				)
+
+			if (reset === "count")
+				yield* Effect.promise(() => page.locator("#seat-count").selectOption("3"))
+
+			if (reset === "new-board") {
+				yield* Effect.promise(() =>
+					page.getByRole("button", { name: "New board", exact: true }).click(),
+				)
+				yield* Effect.promise(() => page.getByText("Seed 2027", { exact: true }).waitFor())
+			}
+
+			const error = yield* Effect.promise(() => page.getByRole("alert").textContent())
+			assert.equal(error, "The board could not be rendered. Try reloading the page.")
+		}
+
 		assert.deepEqual(errors, [])
 		yield* Effect.promise(() => page.close())
 		process.stdout.write(

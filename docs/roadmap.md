@@ -2,7 +2,7 @@
 
 The goal is a browser version of base Catan for three or four players. These eight milestones are in implementation order.
 
-Progress describes the rewrite on `effect-rewrite`. Milestones one and two are complete and independently verified within their stated scope. Milestone three is implemented and awaiting independent verification.
+Progress describes the rewrite on `effect-rewrite`. Milestones one through three are complete and independently verified within their stated scope. Trading and the remaining base-game rules are not implemented.
 
 ## Progress at a glance
 
@@ -10,7 +10,7 @@ Progress describes the rewrite on `effect-rewrite`. Milestones one and two are c
 | ----- | ------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | 1     | Initial placement         | Three or four local seats complete both rounds of legal starting placement.                  | Complete and verified.                                                                 |
 | 2     | Normal turn loop          | Players roll, collect resources, build, upgrade cities, and end turns.                       | Complete and verified.                                                                 |
-| 3     | Seven and robber          | Discards, robber movement, blocked production, and stealing work.                            | Implemented, awaiting independent verification.                                        |
+| 3     | Seven and robber          | Discards, robber movement, blocked production, and stealing work.                            | Complete and verified.                                                                 |
 | 4     | Trading                   | Bank, port, and player trades work through usable controls.                                  | Not started. Ports are generated and displayed.                                        |
 | 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.         | Not started.                                                                           |
 | 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                      | Scaffold only. Server and protocol packages have no implementation.                    |
@@ -59,7 +59,11 @@ A roll of seven collects required discards, then lets the active player move the
 
 ### Current progress
 
-Implemented, awaiting independent verification. Local play resolves ordered discards, live movement, explicit adjacent victims, empty hands, weighted theft, and bounded failure retries. Browser controls share captured engine attempts with native canvas targets.
+Complete. Local play resolves ordered discards, live movement, explicit adjacent victims, empty hands, weighted theft, and bounded failure retries. Browser controls share captured engine attempts with native canvas targets. Resolution returns to building and end turn with the original seven, without another roll.
+
+[PR 202](https://github.com/PlagueFPS/settle/pull/202) adds live robber position and blocked production. [PR 203](https://github.com/PlagueFPS/settle/pull/203) completes seven resolution and updates the [control skill](../.agents/skills/verify-settle/features/normal-turns.md).
+
+Independent engine and browser verification passed. Recorded public play exercised a natural seven, robber movement, victim choice, one-card theft, and the next turn. The author also recorded a required discard through public inputs. Deterministic tests separately verify empty victims, no opponents, multiple discard obligations, weighted draw indices, entropy failures, retry limits, and stale requests. Subsequent blocked production was not observed in the public seven journeys and has separate engine and renderer fixture proof.
 
 ## 4. Trading
 

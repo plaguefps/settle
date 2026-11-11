@@ -61,7 +61,7 @@ Highlights last 900 milliseconds and own separate overlays. A private scheduler 
 
 The test-only Vite entry `apps/web/test/board.html` uses real SVG decoding and Pixi WebGL. It checks retained delivery during initialization, reconnect replay, generation replacement, resize, highlight pixels, terminal render failure and late initialization cleanup. It exposes no production controls or global handles. Headless tests exercise real Pixi objects and deterministic frame scheduling.
 
-Start `pnpm --filter @settle/web dev --port 5183`, then run `node apps/web/test/verify.mjs` with Playwright available. `PLAYWRIGHT_MODULE` can name an existing absolute Playwright installation and `CHROMIUM_PATH` can select its Chromium executable. `BOARD_TEST_ORIGIN` defaults to `http://127.0.0.1:5183`. The runner also checks the normal preview controls. Test entries are excluded from the production build by the normal Vite entry graph.
+Start `vpr @settle/web#dev --port 5183`, then run `node apps/web/test/verify.mjs` with Playwright available. `PLAYWRIGHT_MODULE` can name an existing absolute Playwright installation and `CHROMIUM_PATH` can select its Chromium executable. `BOARD_TEST_ORIGIN` defaults to `http://127.0.0.1:5183`. The runner also checks the normal preview controls. Test entries are excluded from the production build by the normal Vite entry graph.
 
 ## Building artwork coordinates
 

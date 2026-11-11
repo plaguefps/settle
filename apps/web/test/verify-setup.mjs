@@ -227,7 +227,7 @@ const verify = Effect.gen(function* () {
 				)
 				yield* Effect.promise(() =>
 					page.waitForFunction(() =>
-						/Build or end turn|rolled seven/.test(
+						/Build, trade or end turn|rolled seven/.test(
 							document.querySelector("#turn-status").textContent,
 						),
 					),
@@ -302,7 +302,7 @@ const verify = Effect.gen(function* () {
 
 					yield* Effect.promise(() =>
 						page.waitForFunction(() =>
-							/choose an adjacent victim|Build or end turn/.test(
+							/choose an adjacent victim|Build, trade or end turn/.test(
 								document.querySelector("#turn-status").textContent,
 							),
 						),

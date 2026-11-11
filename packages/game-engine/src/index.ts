@@ -16,3 +16,14 @@ export {
 	attemptPlacement,
 	projectSetup,
 } from "./setup"
+
+export {
+	GameRevision,
+	Dice,
+	TurnToken,
+	RollRequest,
+	GamePhase,
+	Game,
+	StartRejection,
+	startGame,
+} from "./game"

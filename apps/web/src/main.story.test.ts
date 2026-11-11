@@ -1,4 +1,4 @@
-import { attemptTurn } from "@settle/game-engine"
+import { failTheft, TheftIndex, attemptTurn } from "@settle/game-engine"
 import {
 	GameRevision,
 	Game,
@@ -13,7 +13,16 @@ import { Command, given, message, model, story } from "foldkit/story"
 import { describe, expect, it } from "vite-plus/test"
 import { purchaseGame } from "../test/game-fixture"
 import { completedSetup } from "../test/game-fixture"
-import { FocusPlacement, GenerateBoard, RollDice, Message, init, update, type Model } from "./main"
+import {
+	DrawTheft,
+	FocusPlacement,
+	GenerateBoard,
+	RollDice,
+	Message,
+	init,
+	update,
+	type Model,
+} from "./main"
 import { sessionPieces } from "./session-view"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
@@ -231,9 +240,9 @@ it("seven pauses without actions or resources", () => {
 		model(current => {
 			if (current.session.kind !== "playing" || ready.session.kind !== "playing")
 				throw new Error("Expected game")
-			expect(current.session.game.phase.kind).toBe("seven-paused")
+			expect(current.session.game.phase.kind).toBe("moving-robber")
 			expect(current.session.game.seats).toEqual(ready.session.game.seats)
-			expect(projectGame({ game: current.session.game }).turn.kind).toBe("seven-paused")
+			expect(projectGame({ game: current.session.game }).turn.kind).toBe("moving-robber")
 		}),
 	)
 })
@@ -383,5 +392,104 @@ it("retries failed entropy with a fresh token and ignores the old completion", (
 		model(current =>
 			expect(current.session.kind === "playing" && current.session.game.phase.kind).toBe("actions"),
 		),
+	)
+})
+
+it("commits pending theft before command and ignores old completion after retry and reset", () => {
+	const base = purchaseGame()
+
+	const robber = Option.getOrThrow(
+		Array.findFirst(base.board.hexes, hex =>
+			Array.some(base.buildings, b => b.seat === "A" && hex.vertices.includes(b.vertex)),
+		),
+	).id
+
+	const game = Game.make({
+		...base,
+		robber,
+		phase: { kind: "choosing-victim", seat: "C", dice: [3, 4] },
+	})
+
+	const choices = projectGame({ game }).turn
+
+	if (choices.kind !== "choosing-victim") throw new Error("victims")
+	const attempt = Option.getOrThrow(Array.findFirst(choices.choices, a => a.victim === "A"))
+	const pending = attemptTurn({ game, attempt })
+
+	if (pending.kind !== "accepted" || pending.game.phase.kind !== "theft-pending")
+		throw new Error("pending")
+	const request = pending.game.phase.request
+	const failed = failTheft({ game: pending.game, request })
+
+	if (failed.kind !== "accepted") throw new Error("failed")
+	const recovery = projectGame({ game: failed.game }).turn
+
+	if (recovery.kind !== "theft-failed" || recovery.recovery.kind !== "retry")
+		throw new Error("retry")
+	const retry = attemptTurn({ game: failed.game, attempt: recovery.recovery.attempt })
+
+	if (retry.kind !== "accepted" || retry.game.phase.kind !== "theft-pending")
+		throw new Error("pending retry")
+	const fresh = retry.game.phase.request
+	story(
+		update,
+		given({ ...init(board).model, session: { kind: "playing", game } }),
+		message(Message.AttemptedTurn({ attempt })),
+		model(current => expect(current.session).toEqual({ kind: "playing", game: pending.game })),
+		Command.expectExact(DrawTheft({ request }), FocusPlacement({ selector: "#turn-status" })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		Command.resolve(DrawTheft, Message.FailedTheft({ request })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		message(Message.AttemptedTurn({ attempt: recovery.recovery.attempt })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		message(Message.CompletedTheft({ request, cardIndex: TheftIndex.make(0) })),
+		model(current => expect(current.session).toEqual({ kind: "playing", game: retry.game })),
+		message(Message.ClickedRestart()),
+		Command.resolve(
+			DrawTheft,
+			Message.CompletedTheft({ request: fresh, cardIndex: TheftIndex.make(0) }),
+		),
+		model(current => {
+			expect(current.session.kind).toBe("placing")
+			expect(current.log).toEqual([])
+		}),
+	)
+})
+
+it("ignores stale discard edits and clears the accepted actor draft", () => {
+	const base = purchaseGame()
+
+	const game = Game.make({
+		...base,
+		phase: { kind: "discarding", seat: "C", dice: [3, 4], queue: { actor: "A", remaining: [] } },
+	})
+
+	const turn = projectGame({ game }).turn
+
+	if (turn.kind !== "discarding") throw new Error("discard")
+	const expected = turn.expected
+	const draft = { expected, fields: { brick: "5", lumber: "5", wool: "2", grain: "0", ore: "0" } }
+	story(
+		update,
+		given({ ...init(board).model, session: { kind: "playing", game } }),
+		message(
+			Message.EditedDiscard({
+				expected: { ...expected, seat: "B" },
+				resource: "brick",
+				value: "3",
+			}),
+		),
+		model(current => expect(Option.isNone(current.discardDraft)).toBe(true)),
+		message(Message.EditedDiscard({ expected, resource: "brick", value: "5" })),
+		model(current => expect(Option.getOrThrow(current.discardDraft).fields.brick).toBe("5")),
+		message(Message.SubmittedDiscard({ draft })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		message(Message.EditedDiscard({ expected, resource: "brick", value: "4" })),
+		model(current => {
+			expect(Option.isNone(current.discardDraft)).toBe(true)
+			expect(current.session.kind === "playing" && current.session.game.phase.kind).toBe(
+				"moving-robber",
+			)
+		}),
 	)
 })

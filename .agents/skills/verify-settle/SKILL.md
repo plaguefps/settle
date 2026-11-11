@@ -5,7 +5,7 @@ description: Drive Settle's browser initial placement, normal turns, board contr
 
 # Verify Settle
 
-Verify local setup and normal turns at `/`. Three or four fixed local seats place initial pieces, then A rolls. Seven pauses for milestone-three discard and robber resolution. There is no backend, login, or persistence. Reload starts fresh at seed 2025 and three seats.
+Verify local setup and normal turns at `/`. Three or four fixed local seats place initial pieces, then A rolls. Seven resolves through ordered discards, a different hex, explicit victim choice, and one weighted resource draw. There is no backend, login, or persistence. Reload starts fresh at seed 2025 and three seats.
 
 ## Launch
 

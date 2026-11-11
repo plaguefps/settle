@@ -40,17 +40,15 @@ before requesting external dice, and carry its `phase.request` unchanged.
 `resolveRoll({ game, request, dice })` accepts deterministic `Dice`.
 `failRoll({ game, request })` returns the same seat to `awaiting-roll`.
 Both completion paths require the matching pending request and increment revision
-again. A retry needs a fresh captured token. Roll initiation reserves two safe
-revision increments so either completion path can finish.
+again. A retry needs a fresh captured token. Roll initiation reserves N+8 safe revision increments, where N is the seat count, so seven resolution can finish with one failed draw and retry.
 
 Non-seven production aggregates all settlements and cities per seat and resource.
 Cities produce two cards. The bank is nineteen minus all hands for that resource.
 If supply covers demand, everyone receives their claim. Otherwise multiple
 entitled seats receive nothing, while a sole entitled seat receives the remaining
 cards up to its claim. Each resource pays independently from pre-roll hands.
-Roads and desert produce nothing. Seven grants nothing and enters `seven-paused`,
-which blocks rolls, builds, and end turn. Failure recovery cannot undo an accepted seven.
-Game.robber owns the live hex location and starts at Board.robber on setup handoff. Production excludes that hex before resource claims and finite-bank shortages are calculated. Board.robber remains the generated starting location. Seven still pauses play in this increment.
+Roads and desert produce nothing. Seven grants nothing and enters `discarding` or `moving-robber`. Outstanding seats discard once in roster order. Each exact five-resource vector must equal half the actor hand, rounded down. Movement changes only Game.robber. Adjacent opposing building owners, including empty hands, become explicit victim choices. Nonempty choices commit a TheftRequest before entropy. resolveTheft maps a bounded card index cumulatively in Resource.literals order and transfers one card; failTheft consumes the request into theft-failed. Retry preserves the victim with fresh identity. Completion returns actions with the original seven.
+Game.robber owns the live hex location and starts at Board.robber on setup handoff. Production excludes that hex before resource claims and finite-bank shortages are calculated. Board.robber remains the generated starting location.
 
 End turn rotates A, B, C, optionally D, then A. It increments revision and enters
 `awaiting-roll` without dice. The engine owns no randomness.
@@ -74,12 +72,13 @@ cost.
 `projectGame({ game })` returns a schema-backed `GameView` with complete roads and
 buildings, generation, revision, canonical phase, seat colors and hands, derived
 supplies, and bank. Its `turn` supplies captured roll, legal affordable build, and
-end-turn attempts. A pending roll supplies its request. Seven supplies dice and
+end-turn attempts. A pending roll supplies its request. Seven supplies its current decision and
 no ordinary actions. `unavailable` reports revision exhaustion without changing
-the canonical phase. Roll attempts reserve two increments. Builds and end turn
-require one. Acceptance and projection share the same private build predicate.
+the canonical phase. Roll attempts reserve N+8 increments. Builds require two and end turn one. Acceptance and projection share the same private build predicate.
 
-Browser normal-turn integration, seven resolution, networking, and persistence
+Trading, cards, awards, victory, networking, and persistence
 controls belong to later work. Run `vpr @settle/game-engine#test` for the headless
 tests. Scarcity and exhausted-piece tests use validated deterministic snapshots;
 they do not demonstrate public browser play.
+
+Roll acceptance and projection share an N+8 revision reserve. Build acceptance needs two increments and end turn one. Pending theft needs two; a fresh retry needs three. Finite entropy failures can exhaust retries, in which case projection requires restart. DiscardCards reuses the exact Hand codec; TheftRequest counts whole hands up to 95 and TheftIndex spans 0..94 with a request-relative bound. All completion fields must match the canonical request.

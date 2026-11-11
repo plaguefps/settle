@@ -99,3 +99,5 @@ SVG decode failure, and initialization failure. The normal-purchase fixture uses
 Roads retain identity by edge. Buildings retain identity by vertex. A city replaces the existing sprite texture, anchor, and scale. Cloned or skipped snapshots converge directly. Generation changes remove old pieces. Changed attempts, geometry, resize, or reconnect cancel pointer gestures. Equal cloned targets preserve a valid gesture. Animation acknowledgements only remove presentation requests.
 
 The Session owns Setup or Game. Board generation reserves a generation before its command runs, empties targets, and accepts only matching pending results. Dice requests preserve captured identities. No renderer acknowledgement advances rules.
+
+Robber movement uses tagged `robber` BoardAttempt envelopes carrying engine MoveRobberAttempts. DOM options and native H markers share those captured values. Hex markers use the board integer centers `(2q+r, 3r)`. Revision, generation, target, geometry, resize and reconnect changes cancel captured gestures. Every projection includes the live robber position, so coalescing can skip intermediate moves without retaining a stale sprite.

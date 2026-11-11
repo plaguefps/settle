@@ -3,7 +3,7 @@
 Start with the parent skill's launch and doctor in a private tab and server. All journeys use `/`. The fresh baseline is seed 2025, three seats, empty ownership and resource hands, and supplies of 5 settlements, 15 roads and 4 cities per seat.
 
 - [Initial placement](initial-placement.md) covers native markers, keyboard selection, confirmation, snake order, immediate resources, ownership, and completion for three and four seats.
-- [Normal turns](normal-turns.md) covers real dice, production, purchases, city upgrades, end turn, and the seven boundary.
+- [Normal turns](normal-turns.md) covers real dice, production, purchases, city upgrades, end turn, and complete seven resolution.
 - [Board and reset controls](board-controls.md) covers seat count, restart, new board, and reload.
 - [Topology and gallery](topology-gallery.md) covers the public overlay and artwork inspection.
 

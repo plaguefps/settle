@@ -419,9 +419,9 @@ const normalFixture = () => {
 		if (
 			!(event instanceof CustomEvent) ||
 			!Schema.is(BoardAttempt)(event.detail) ||
-			event.detail.kind !== "build"
+			(event.detail.kind !== "build" && event.detail.kind !== "robber")
 		)
-			throw new Error("Expected fixture build envelope")
+			throw new Error("Expected fixture build or robber envelope")
 		const result = attemptTurn({ game, attempt: event.detail.attempt })
 
 		if (result.kind !== "accepted") throw new Error(result.reason.kind)
@@ -454,6 +454,9 @@ const normalFixture = () => {
 		document.body.append(button)
 	}
 
+	fixtureControl("Fixture move robber", () => {
+		game = Game.make({ ...game, phase: { kind: "moving-robber", seat: "A", dice: [3, 4] } })
+	})
 	fixtureControl("Fixture live robber", () => {
 		game = Game.make({
 			...game,

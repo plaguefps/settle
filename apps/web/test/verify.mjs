@@ -232,6 +232,46 @@ const verify = Effect.acquireUseRelease(
 			yield* Effect.promise(() =>
 				page.screenshot({ path: "/tmp/settle-board-input-evidence/fixture-city.png" }),
 			)
+			yield* Effect.promise(() =>
+				page.getByRole("button", { name: "Fixture move robber", exact: true }).click(),
+			)
+			yield* settle()
+
+			const robberFixture = yield* Effect.promise(() =>
+				page.locator("#normal-state").textContent(),
+			).pipe(Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))))
+
+			const move = robberFixture.targets[0]
+			assert.equal(move.kind, "robber")
+			const hex = robberFixture.game.board.hexes.find(hex => hex.id === move.attempt.target.hex)
+			yield* Effect.promise(() => page.locator("#normal-board").scrollIntoViewIfNeeded())
+
+			const hexBounds = yield* Effect.promise(() =>
+				page.locator("#normal-board canvas").boundingBox(),
+			)
+
+			const hexScale = Math.min(hexBounds.width / 720, hexBounds.height / 660)
+			yield* Effect.promise(() =>
+				page.mouse.click(
+					hexBounds.x +
+						hexBounds.width / 2 +
+						(Math.sqrt(3) / 2) * 58 * (2 * hex.axial.q + hex.axial.r) * hexScale,
+					hexBounds.y + hexBounds.height / 2 + 29 * 3 * hex.axial.r * hexScale,
+				),
+			)
+			yield* settle()
+
+			const movedFixture = yield* Effect.promise(() =>
+				page.locator("#normal-state").textContent(),
+			).pipe(Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))))
+
+			assert.equal(movedFixture.game.robber, hex.id, "native hex fixture moves live robber")
+			assert.deepEqual(
+				movedFixture.game.board,
+				robberFixture.game.board,
+				"native hex fixture keeps generated board",
+			)
+
 			yield* Effect.promise(() => page.goto(origin))
 			yield* Effect.promise(() => page.locator("settle-board canvas").waitFor())
 			yield* Effect.promise(() => page.locator("settle-board canvas").scrollIntoViewIfNeeded())

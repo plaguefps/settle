@@ -1,5 +1,5 @@
 import type { BoardAttempt } from "./board-renderer"
-import { Game, startGame, projectGame } from "@settle/game-engine"
+import { Game, GameRevision, startGame, projectGame } from "@settle/game-engine"
 import { attemptPlacement, createSetup, projectSetup } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { Schema, Result, Array, Deferred, Effect, Fiber, MutableHashMap, Option } from "effect"
@@ -419,5 +419,35 @@ it("retains the live robber across equal, cloned, skipped, resized and reset pre
 	expect(sprite.position.x).toBe(
 		Option.getOrThrow(MutableHashMap.get(scene.tiles, hex.id)).node.position.x,
 	)
+	scene.root.destroy({ children: true })
+})
+
+it("captures native hex attempts across equal clones and cancels on revision changes", () => {
+	const attempts: BoardAttempt[] = []
+	const scene = makeScene(attempt => attempts.push(attempt))
+	const base = Result.getOrThrow(startGame({ setup: completedSetup(3) }))
+	const game = Game.make({ ...base, phase: { kind: "moving-robber", seat: "C", dice: [3, 4] } })
+	const pieces = gamePieces({ game: projectGame({ game }), kind: "road" })
+	scene.present(board, false, pieces)
+	const target = Array.getUnsafe(scene.pieces.targets.children, 0)
+	const event = new FederatedPointerEvent(new EventBoundary())
+	event.button = 0
+	event.pointerId = 1
+	target.emit("pointerdown", event)
+	scene.present(structuredClone(board), true, structuredClone(pieces))
+	target.emit("pointerup", event)
+	expect(attempts).toEqual([pieces.targets[0]])
+	const hex = Array.getUnsafe(board.hexes, 0)
+	expect(target.position.x).toBeCloseTo((Math.sqrt(3) / 2) * 58 * (2 * hex.axial.q + hex.axial.r))
+	target.emit("pointerdown", event)
+
+	const next = gamePieces({
+		game: projectGame({ game: Game.make({ ...game, revision: GameRevision.make(1) }) }),
+		kind: "city",
+	})
+
+	scene.present(board, false, next)
+	Array.getUnsafe(scene.pieces.targets.children, 0).emit("pointerup", event)
+	expect(attempts).toHaveLength(1)
 	scene.root.destroy({ children: true })
 })

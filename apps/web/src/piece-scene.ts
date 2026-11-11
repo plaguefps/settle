@@ -1,6 +1,7 @@
 import type { Board, EdgeId, VertexId } from "@settle/game-model"
 import { Array, Option, Schema } from "effect"
 import { Circle, Container, Graphics, Rectangle, Sprite, Text, type Texture } from "pixi.js"
+import { hexCenter } from "./board-geometry"
 import { Pieces, type BoardAttempt } from "./board-renderer"
 
 const targetsEqual = Schema.toEquivalence(Pieces.fields.targets)
@@ -136,7 +137,12 @@ export const makePieceScene = ({
 
 			const target = targets.addChild(
 				new Graphics({
-					label: placement.kind !== "road" ? placement.vertex : placement.edge,
+					label:
+						placement.kind === "hex"
+							? placement.hex
+							: placement.kind !== "road"
+								? placement.vertex
+								: placement.edge,
 				}),
 			)
 
@@ -158,9 +164,11 @@ export const makePieceScene = ({
 			}
 
 			const marker =
-				placement.kind !== "road"
-					? `V${Option.getOrThrow(Array.findFirstIndex(board.vertices, item => item.id === placement.vertex)) + 1}`
-					: `E${Option.getOrThrow(Array.findFirstIndex(board.edges, item => item.id === placement.edge)) + 1}`
+				placement.kind === "hex"
+					? `H${Option.getOrThrow(Array.findFirstIndex(board.hexes, hex => hex.id === placement.hex)) + 1}`
+					: placement.kind !== "road"
+						? `V${Option.getOrThrow(Array.findFirstIndex(board.vertices, item => item.id === placement.vertex)) + 1}`
+						: `E${Option.getOrThrow(Array.findFirstIndex(board.edges, item => item.id === placement.edge)) + 1}`
 
 			const label = target.addChild(
 				new Text({
@@ -205,7 +213,20 @@ export const makePieceScene = ({
 			const target = attempt.kind === "setup" ? attempt.attempt.placement : attempt.attempt.target
 			add(
 				attempt,
-				target.kind === "road" ? edgePoints(target.edge) : { ...point(target.vertex), angle: 0 },
+				target.kind === "road"
+					? edgePoints(target.edge)
+					: target.kind === "hex"
+						? (() => {
+								const hex = Option.getOrThrow(
+									Array.findFirst(board.hexes, hex => hex.id === target.hex),
+								)
+
+								return {
+									...hexCenter(hex),
+									angle: 0,
+								}
+							})()
+						: { ...point(target.vertex), angle: 0 },
 			)
 		}
 	}

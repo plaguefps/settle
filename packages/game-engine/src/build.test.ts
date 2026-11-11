@@ -411,7 +411,7 @@ describe("deterministic construction and scarcity fixtures", () => {
 		for (const phase of [
 			{ kind: "awaiting-roll", seat: "A" },
 			{ kind: "roll-pending", request: { expected: token(game) } },
-			{ kind: "seven-paused", seat: "A", dice: [3, 4] },
+			{ kind: "moving-robber", seat: "A", dice: [3, 4] },
 		] satisfies Game["phase"][]) {
 			const snapshot = Game.make({ ...game, phase })
 			reject(snapshot, buy(snapshot, attempt.target), "wrong-phase")
@@ -706,6 +706,6 @@ describe("shared legality query", () => {
 			}
 
 		const seven = roll(base, [3, 4])
-		expect(projectGame({ game: seven }).turn).toEqual({ kind: "seven-paused", dice: [3, 4] })
+		expect(projectGame({ game: seven }).turn.kind).toBe("moving-robber")
 	})
 })

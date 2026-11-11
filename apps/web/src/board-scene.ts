@@ -1,9 +1,12 @@
 import type { BoardAttempt, Pieces } from "./board-renderer"
 import type { TextStyleOptions } from "pixi.js"
-import { Board, LatticePoint, VertexId, EdgeId, HexId, PortId } from "@settle/game-model"
+import { Board, VertexId, EdgeId, HexId, PortId } from "@settle/game-model"
 import { Array, MutableHashMap, Option, Schema } from "effect"
 import { Container, Graphics, Sprite, Text, Texture } from "pixi.js"
+import { hexCenter, projectLattice as project } from "./board-geometry"
 import { makePieceScene, type PieceTextures } from "./piece-scene"
+
+const hexesEqual = Schema.toEquivalence(Board.fields.hexes)
 
 const verticesEqual = Schema.toEquivalence(Board.fields.vertices)
 
@@ -14,13 +17,6 @@ const coastEqual = Schema.toEquivalence(Board.fields.coast)
 const framesEqual = Schema.toEquivalence(Board.fields.frames)
 
 const portsEqual = Schema.toEquivalence(Board.fields.ports.value)
-
-const radius = 58
-
-const project = (point: LatticePoint) => ({
-	x: (Math.sqrt(3) / 2) * radius * point.x,
-	y: (radius / 2) * point.y,
-})
 
 const vertex = (board: Board, id: VertexId) =>
 	project(Option.getOrThrow(Array.findFirst(board.vertices, item => item.id === id)).point)
@@ -151,7 +147,8 @@ export const makeBoardScene = ({
 		const geometryChanged =
 			Option.isNone(previous) ||
 			!verticesEqual(previous.value.vertices, board.vertices) ||
-			!edgesEqual(previous.value.edges, board.edges)
+			!edgesEqual(previous.value.edges, board.edges) ||
+			!hexesEqual(previous.value.hexes, board.hexes)
 
 		if (
 			geometryChanged ||
@@ -218,7 +215,7 @@ export const makeBoardScene = ({
 			}
 
 			const tile = Option.getOrThrow(entry)
-			const position = project({ x: 2 * hex.axial.q + hex.axial.r, y: 3 * hex.axial.r })
+			const position = hexCenter(hex)
 			tile.node.position.set(position.x, position.y)
 
 			if (tile.hex.face.terrain !== hex.face.terrain)

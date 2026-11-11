@@ -218,6 +218,124 @@ const verify = Effect.gen(function* () {
 			yield* Effect.promise(() =>
 				page.screenshot({ path: `${evidence}/complete-${count}.png`, fullPage: true }),
 			)
+			let observedSeven = false
+
+			for (let turns = 0; turns < 80; turns++) {
+				const beforeHands = yield* hands()
+				yield* Effect.promise(() =>
+					page.getByRole("button", { name: "Roll dice", exact: true }).click(),
+				)
+				yield* Effect.promise(() =>
+					page.waitForFunction(() =>
+						/Build or end turn|rolled seven/.test(
+							document.querySelector("#turn-status").textContent,
+						),
+					),
+				)
+				const rolled = yield* status()
+
+				if (/rolled seven/.test(rolled)) {
+					observedSeven = true
+					const sevenHands = yield* hands()
+					assert.deepEqual(sevenHands, beforeHands, "seven has no production")
+
+					for (;;) {
+						const discardStatus = yield* status()
+
+						if (!/must discard/.test(discardStatus)) break
+
+						const inputs = yield* Effect.promise(() =>
+							page
+								.locator('input[id^="discard-"]')
+								.evaluateAll(inputs =>
+									inputs.map(input => ({ id: input.id, max: Number(input.max) })),
+								),
+						)
+
+						let remaining = Math.floor(inputs.reduce((sum, input) => sum + input.max, 0) / 2)
+
+						for (const input of inputs) {
+							const amount = Math.min(input.max, remaining)
+							remaining -= amount
+							yield* Effect.promise(() => page.locator(`#${input.id}`).fill(String(amount)))
+						}
+
+						yield* Effect.promise(() =>
+							page.getByRole("button", { name: "Discard cards", exact: true }).click(),
+						)
+						yield* Effect.promise(() =>
+							page.waitForFunction(
+								before => document.querySelector("#turn-status").textContent !== before,
+								discardStatus,
+							),
+						)
+					}
+
+					yield* Effect.promise(() => page.locator("#placement-target").selectOption({ index: 1 }))
+					yield* Effect.promise(() =>
+						page.locator(".placement-controls button:not([disabled])").waitFor(),
+					)
+					const target = yield* Effect.promise(() => page.locator("#placement-target").inputValue())
+
+					if (count === 3) {
+						const [q, r] = target.slice(2).split(":").map(Number)
+						yield* Effect.promise(() =>
+							page.locator("settle-board canvas").scrollIntoViewIfNeeded(),
+						)
+
+						const bounds = yield* Effect.promise(() =>
+							page.locator("settle-board canvas").boundingBox(),
+						)
+
+						const scale = Math.min(bounds.width / 720, bounds.height / 660)
+						yield* Effect.promise(() =>
+							page.mouse.click(
+								bounds.x + bounds.width / 2 + (Math.sqrt(3) / 2) * 58 * (2 * q + r) * scale,
+								bounds.y + bounds.height / 2 + 29 * 3 * r * scale,
+							),
+						)
+					} else {
+						yield* Effect.promise(() => page.locator("#placement-target").focus())
+						yield* press("Tab")
+						yield* press("Enter")
+					}
+
+					yield* Effect.promise(() =>
+						page.waitForFunction(() =>
+							/choose an adjacent victim|Build or end turn/.test(
+								document.querySelector("#turn-status").textContent,
+							),
+						),
+					)
+					const victim = page.getByRole("button", { name: /^Steal from seat/ }).first()
+
+					const victimCount = yield* Effect.promise(() => victim.count())
+
+					if (victimCount > 0) yield* Effect.promise(() => victim.click())
+					yield* Effect.promise(() =>
+						page.getByRole("button", { name: "End turn", exact: true }).waitFor(),
+					)
+					const rollCount = yield* Effect.promise(() => page.locator("#roll").count())
+					assert.equal(rollCount, 0, "seven resolves without reroll")
+					yield* Effect.promise(() =>
+						page.screenshot({ path: `${evidence}/seven-${count}.png`, fullPage: true }),
+					)
+					yield* Effect.promise(() =>
+						page.getByRole("button", { name: "End turn", exact: true }).click(),
+					)
+					yield* Effect.promise(() => page.locator("#roll").waitFor())
+					process.stdout.write(
+						`PASS public ${count}-seat seven, ${count === 3 ? "canvas" : "keyboard DOM"} move, actions and next roll\n`,
+					)
+					break
+				}
+
+				yield* Effect.promise(() =>
+					page.getByRole("button", { name: "End turn", exact: true }).click(),
+				)
+			}
+
+			assert.ok(observedSeven, "real random seven observed within 80 rolls")
 		}
 
 		for (const reset of ["restart", "count", "new-board"]) {

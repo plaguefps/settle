@@ -54,7 +54,9 @@ export const gamePieces = ({
 					Array.filter(game.turn.builds, attempt => attempt.target.kind === kind),
 					attempt => ({ kind: "build", attempt }),
 				)
-			: [],
+			: game.turn.kind === "moving-robber"
+				? Array.map(game.turn.moves, attempt => ({ kind: "robber", attempt }))
+				: [],
 })
 
 export const sessionPieces = (model: Model): Pieces => {
@@ -75,5 +77,5 @@ export const targetOf = (attempt: BoardAttempt) =>
 export const targetId = (attempt: BoardAttempt) => {
 	const target = targetOf(attempt)
 
-	return target.kind === "road" ? target.edge : target.vertex
+	return target.kind === "road" ? target.edge : target.kind === "hex" ? target.hex : target.vertex
 }

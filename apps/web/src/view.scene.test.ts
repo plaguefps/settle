@@ -2,7 +2,7 @@ import { Game, projectGame } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { Array, Option, Schema } from "effect"
 import { Effect } from "effect"
-import { change, selector, text, Command } from "foldkit/scene"
+import { type as typeInput, change, selector, text, Command } from "foldkit/scene"
 import { given, scene, expect, expectAll, all, role, click, CustomElement } from "foldkit/scene"
 import { it } from "vite-plus/test"
 import { purchaseGame } from "../test/game-fixture"
@@ -54,13 +54,13 @@ it("selects and purchases a city through captured DOM controls", () => {
 it("seven exposes restart and explanation without turn actions", () => {
 	const game = Schema.decodeSync(Game)({
 		...purchaseGame(),
-		phase: { kind: "seven-paused", seat: "A", dice: [3, 4] },
+		phase: { kind: "moving-robber", seat: "A", dice: [3, 4] },
 	})
 
 	scene(
 		{ update, view },
 		given({ ...init(board).model, session: { kind: "playing", game } }),
-		expect(text(/Discard and robber resolution arrive/)).toExist(),
+		expect(text(/Move the robber to a different hex/)).toExist(),
 		expectAll(all.role("button", { name: /^(Roll dice|Build piece|End turn)$/ })).toHaveCount(0),
 		expect(role("button", { name: "Restart setup" })).toExist(),
 	)
@@ -84,5 +84,30 @@ it("describes the projected live robber without changing the generated board", (
 			}),
 		).toExist(),
 		expect(text(`Robber on hex ${robber}.`)).toExist(),
+	)
+})
+
+it("edits five token-owned discard fields and advances to the robber selector", () => {
+	const base = purchaseGame()
+
+	const game = Game.make({
+		...base,
+		phase: { kind: "discarding", seat: "C", dice: [3, 4], queue: { actor: "A", remaining: [] } },
+	})
+
+	scene(
+		{ update, view },
+		given({ ...init(board).model, session: { kind: "playing", game } }),
+		expect(text("Seat C rolled seven. Seat A must discard.")).toExist(),
+		typeInput(selector("#discard-brick"), "5"),
+		typeInput(selector("#discard-lumber"), "5"),
+		typeInput(selector("#discard-wool"), "2"),
+		typeInput(selector("#discard-grain"), "0"),
+		typeInput(selector("#discard-ore"), "0"),
+		click(role("button", { name: "Discard cards" })),
+		Command.expectExact(FocusPlacement({ selector: "#placement-target" })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		expect(text("Seat C rolled seven. Move the robber to a different hex.")).toExist(),
+		expect(selector("#placement-target")).toExist(),
 	)
 })

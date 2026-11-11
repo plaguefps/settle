@@ -139,7 +139,7 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => {
 											[
 												model.isTopologyVisible
 													? "54 shared vertices · 72 shared edges"
-													: "Robber starts on the desert.",
+													: `Robber on hex ${sessionPieces(model).robber}.`,
 											],
 										),
 									],

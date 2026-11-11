@@ -50,7 +50,7 @@ entitled seats receive nothing, while a sole entitled seat receives the remainin
 cards up to its claim. Each resource pays independently from pre-roll hands.
 Roads and desert produce nothing. Seven grants nothing and enters `seven-paused`,
 which blocks rolls, builds, and end turn. Failure recovery cannot undo an accepted seven.
-The robber remains on the desert.
+Game.robber owns the live hex location and starts at Board.robber on setup handoff. Production excludes that hex before resource claims and finite-bank shortages are calculated. Board.robber remains the generated starting location. Seven still pauses play in this increment.
 
 End turn rotates A, B, C, optionally D, then A. It increments revision and enters
 `awaiting-roll` without dice. The engine owns no randomness.

@@ -44,7 +44,7 @@ export const boardView = ({
 		element.OnPlacementAttempted(onAttempt),
 		h.Role("img"),
 		h.AriaLabel(
-			`Generated base board, seed ${board.seed}. 19 terrain hexes, 18 number tokens, 9 ports. Robber on desert.${topology ? " Topology shows 54 vertices and 72 edges." : ""}`,
+			`Generated base board, seed ${board.seed}. 19 terrain hexes, 18 number tokens, 9 ports. Robber on hex ${pieces.robber}.${topology ? " Topology shows 54 vertices and 72 edges." : ""}`,
 		),
 		h.Class("island"),
 	])

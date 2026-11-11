@@ -41,7 +41,10 @@ const setup = () => {
 	scene.present(
 		board,
 		false,
-		setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
+		setupPieces({
+			setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+			robber: board.robber,
+		}),
 	)
 	const callbacks = MutableHashMap.empty<number, () => void>()
 	const finished: BoardAnimationFinished[] = []
@@ -156,14 +159,20 @@ describe("retained highlights", () => {
 		h.scene.present(
 			{ ...board, hexes: board.hexes.slice(1) },
 			false,
-			setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
+			setupPieces({
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+				robber: board.robber,
+			}),
 		)
 		h.step(100)
 		expect(h.finished).toHaveLength(2)
 		h.scene.present(
 			board,
 			false,
-			setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
+			setupPieces({
+				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+				robber: board.robber,
+			}),
 		)
 		h.animations.present({ generation: 0, requests: [request("motion")] })
 		h.reduce()

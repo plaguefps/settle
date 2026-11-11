@@ -10,6 +10,7 @@ import {
 	Game,
 	GameRevision,
 	projectSetup,
+	projectGame,
 	resolveRoll,
 	RollRequest,
 	SeatId,
@@ -519,5 +520,124 @@ describe("resource production", () => {
 
 			roundTrip(after)
 		}
+	})
+})
+
+describe("moved-live robber fixture production", () => {
+	for (const cities of [false, true]) {
+		it(`blocks ${cities ? "cities" : "settlements"} only on its live hex and conserves every resource`, () => {
+			const initial = forestFixture(cities)
+
+			const blocked = first(
+				Array.filter(
+					initial.board.hexes,
+					hex =>
+						hex.face.terrain !== "desert" &&
+						Array.some(
+							initial.buildings,
+							piece =>
+								hex.vertices.includes(piece.vertex) &&
+								Array.some(
+									initial.board.hexes,
+									other =>
+										other.id !== hex.id &&
+										other.face.terrain !== "desert" &&
+										other.vertices.includes(piece.vertex),
+								),
+						),
+				),
+			)
+
+			const snapshot = Game.make({ ...initial, robber: blocked.id })
+			const before = Schema.encodeSync(Game)(snapshot)
+			const after = roll(snapshot, [3, 3])
+			const unblocked = roll(initial, [3, 3])
+
+			for (const seat of snapshot.seats) {
+				const lost =
+					Array.filter(
+						snapshot.buildings,
+						piece => piece.seat === seat.id && blocked.vertices.includes(piece.vertex),
+					).length * (cities ? 2 : 1)
+
+				const paid = first(Array.filter(after.seats, player => player.id === seat.id))
+				expect(paid.hand.lumber).toBe(
+					first(Array.filter(unblocked.seats, player => player.id === seat.id)).hand.lumber - lost,
+				)
+			}
+
+			expect(
+				Array.some(
+					snapshot.buildings,
+					piece =>
+						blocked.vertices.includes(piece.vertex) &&
+						Array.some(
+							snapshot.board.hexes,
+							hex =>
+								hex.id !== blocked.id &&
+								hex.face.terrain !== "desert" &&
+								hex.vertices.includes(piece.vertex),
+						),
+				),
+			).toBe(true)
+
+			for (const resource of Resource.literals)
+				expect(
+					projectGame({ game: after }).bank[resource] +
+						Array.reduce(after.seats, 0, (sum, seat) => sum + seat.hand[resource]),
+				).toBe(19)
+			expect(snapshot).toEqual(before)
+			expect(after.board).toEqual(snapshot.board)
+			expect(after.board.robber).toBe(board.robber)
+			expect(after.robber).toBe(blocked.id)
+		})
+	}
+
+	it("removes blocked claimants before multi-owner shortage becomes sole-owner partial payment", () => {
+		const soleHexes = Array.filter(
+			board.hexes,
+			hex =>
+				hex.face.terrain !== "desert" &&
+				Array.filter(game.buildings, piece => hex.vertices.includes(piece.vertex)).length === 1,
+		)
+
+		const one = first(soleHexes)
+
+		const owner = first(
+			Array.filter(game.buildings, piece => one.vertices.includes(piece.vertex)),
+		).seat
+
+		const two = first(
+			Array.filter(
+				soleHexes,
+				hex =>
+					first(Array.filter(game.buildings, piece => hex.vertices.includes(piece.vertex))).seat !==
+					owner,
+			),
+		)
+
+		const initial = scarce(
+			fixture(
+				Array.map(board.hexes, hex => {
+					if (hex.id === one.id || hex.id === two.id)
+						return { ...hex, face: { terrain: "forest", number: 6 } }
+
+					return hex.face.terrain === "desert" ? hex : { ...hex, face: { ...hex.face, number: 2 } }
+				}),
+				true,
+			),
+			1,
+		)
+
+		expect(roll(initial, [3, 3]).seats).toEqual(initial.seats)
+		const moved = Game.make({ ...initial, robber: two.id })
+		const after = roll(moved, [3, 3])
+
+		for (const seat of initial.seats)
+			expect(first(Array.filter(after.seats, player => player.id === seat.id)).hand.lumber).toBe(
+				seat.hand.lumber + (seat.id === owner ? 1 : 0),
+			)
+		expect(projectGame({ game: after }).bank.lumber).toBe(0)
+		expect(after.board).toEqual(initial.board)
 	})
 })

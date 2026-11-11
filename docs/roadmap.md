@@ -2,7 +2,7 @@
 
 The goal is a browser version of base Catan for three or four players. These eight milestones are in implementation order.
 
-Progress describes the rewrite on `effect-rewrite`. Milestones one through three are complete and independently verified within their stated scope. Bank, port, and bilateral player trades are implemented. Independent verification of player trades is pending. The remaining base-game rules are not implemented.
+Progress describes the rewrite on `effect-rewrite`. Milestones one through four are complete and independently verified within their stated local scope. The remaining base-game rules are not implemented.
 
 ## Progress at a glance
 
@@ -11,7 +11,7 @@ Progress describes the rewrite on `effect-rewrite`. Milestones one through three
 | 1     | Initial placement         | Three or four local seats complete both rounds of legal starting placement.                  | Complete and verified.                                                                 |
 | 2     | Normal turn loop          | Players roll, collect resources, build, upgrade cities, and end turns.                       | Complete and verified.                                                                 |
 | 3     | Seven and robber          | Discards, robber movement, blocked production, and stealing work.                            | Complete and verified.                                                                 |
-| 4     | Trading                   | Bank, port, and player trades work through usable controls.                                  | Implemented locally. Player-trade independent verification pending.                    |
+| 4     | Trading                   | Bank, port, and player trades work through usable controls.                                  | Complete and verified for local play.                                                  |
 | 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.         | Not started.                                                                           |
 | 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                      | Scaffold only. Server and protocol packages have no implementation.                    |
 | 7     | Reliability and usability | Games survive refreshes and reconnects, and required actions are clear on supported devices. | Setup has input safety and accessibility groundwork. Game recovery is not implemented. |
@@ -73,7 +73,9 @@ Players can trade with the bank at the standard rate, use ports they own at the 
 
 ### Current progress
 
-Implemented locally. Local bank and owned-port exchanges are available during actions, including after seven resolution. The engine derives 4:1, 3:1, and matching outgoing-resource 2:1 rates from owned endpoint settlements or cities. Exchanges are atomic and use captured attempts. Player proposals, counters, explicit acceptance, decline, and cancellation use native controls. Only acceptance transfers cards. Negotiation suppresses ordinary actions until acceptance or close. Captured tokens reject stale responses. Independent verification is pending.
+Complete and independently verified for local play. Local bank and owned-port exchanges are available during actions, including after seven resolution. The engine derives 4:1, 3:1, and matching outgoing-resource 2:1 rates from owned endpoint settlements or cities. Exchanges are atomic and use captured attempts. Player proposals, counters, explicit acceptance, decline, and cancellation use native controls. Only acceptance transfers cards. Negotiation suppresses ordinary actions until acceptance or close. Captured tokens reject stale responses.
+
+[PR 205](https://github.com/PlagueFPS/settle/pull/205) implements bank and port exchanges. [PR 206](https://github.com/PlagueFPS/settle/pull/206) adds bilateral negotiation. Independent public browser verification recorded all three maritime rates, repeated exchanges, and three-seat and four-seat negotiation. It verified counter replacement, exact transfers with an unchanged bank, keyboard decline, cancellation, reset during an offer, mobile layout, and subsequent construction. Engine, Story, and Scene fixtures separately cover scarcity, malformed terms, stale responses, and revision limits. A public maritime payment after negotiation was not observed because the recorded hands lacked sufficient matching cards. Maritime execution has separate public proof and engine and Scene coverage.
 
 ## 5. Complete base-game rules
 

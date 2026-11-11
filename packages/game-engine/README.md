@@ -21,4 +21,4 @@ arbitrary topology. Callers decode external input with Effect Schema before
 calling the typed synchronous functions.
 
 Browser integration, normal turns, networking, and persistence controls belong
-to later work. Run `pnpm --filter @settle/game-engine test` for the headless tests.
+to later work. Run `vpr @settle/game-engine#test` for the headless tests.

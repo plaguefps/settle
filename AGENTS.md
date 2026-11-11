@@ -1,0 +1,67 @@
+# Project context
+
+Settle is a Vite+ workspace monorepo for browser-based base Catan. The rewrite currently supports local initial placement for three or four seats. Normal turns and online play are not implemented. [The roadmap](docs/roadmap.md) records milestone progress.
+
+## Package responsibilities
+
+| Path                   | Responsibility                                                                                                          |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`             | Foldkit application state and UI, PixiJS board rendering, browser adapters, and future audio and connections.           |
+| `apps/server`          | Scaffold for Cloudflare Workers, authentication, Durable Objects, and persistence.                                      |
+| `packages/game-model`  | Shared board IDs, schemas, integer topology, and deterministic board generation.                                        |
+| `packages/game-engine` | Headless rules and projections. Currently owns initial-placement state, validation, legal targets, and resource grants. |
+| `packages/protocol`    | Scaffold for versioned HTTP and WebSocket contracts.                                                                    |
+| `packages/bots`        | Scaffold for bot planning and heuristics.                                                                               |
+| `packages/tsconfig`    | Shared TypeScript configuration used by all source workspaces.                                                          |
+
+`infra/` owns infrastructure and deployment composition. The future Alchemy entrypoint belongs at `infra/alchemy.run.ts`, alongside supporting infrastructure modules. This directory is currently a scaffold.
+
+Applications compose internal packages. Internal packages do not depend on applications. The dependency direction is:
+
+```text
+web         -> game-model, game-engine, protocol
+server      -> game-model, protocol, game-engine, bots
+protocol    -> game-model
+bots        -> game-model, game-engine
+game-engine -> game-model
+```
+
+Internal packages export TypeScript source. Package tests live beside their code. `tests/e2e` is reserved for cross-application scenarios, `infra` for deployment composition, and `public` for shared game assets served by Vite.
+
+## State and rendering
+
+- The engine owns game rules. Local setup runs the engine synchronously in the browser. Future network play assigns authoritative room state, deadlines, and randomness to the server and exposes viewer projections to clients.
+- `Setup` is the canonical local game state. Its accepted placement prefix determines progress, ownership, supplies, hands, and legal targets. UI controls and Pixi input use the same engine validation path.
+- Placement attempts retain the generation, step, seat, and target captured from the displayed state. Restarts advance generation. Do not replace captured context with newer state when delivering an attempt.
+- Foldkit owns application state and effects. A typed custom element sends complete projections to a scoped Effect renderer. Pixi objects stay in the browser adapter.
+- The model owns board topology. Rendering projects its integer lattice without creating another adjacency graph. The board and gallery share SVG artwork definitions.
+- Renderer projections may coalesce. Retained pieces and presentation requests must tolerate skipped intermediate updates. Animation acknowledgements never advance game rules.
+
+The [board documentation](docs/board-rendering.md) defines geometry, renderer lifetime, presentation requests, and browser verification. The [setup engine reference](packages/game-engine/README.md) describes its public API.
+
+## Toolchain and checks
+
+Use `vp` for dependency management, workspace tasks, builds, linting, formatting, type checks, and tests. Vite+ delegates package management to the pnpm version pinned in `package.json`. The same manifest owns the supported Node range. Workspace overrides supply Vite and Vitest through Vite+.
+
+`vpr <task>` is the shorthand for `vp run <task>`. Use `vpr test` for the repository test task, which includes lint regressions and workspace tests. `vp test` invokes the test runner directly.
+
+| Command                           | Purpose                                                  |
+| --------------------------------- | -------------------------------------------------------- |
+| `vp install --frozen-lockfile`    | Install pinned dependencies and run the toolchain patch. |
+| `vpr dev`                         | Start the web development server.                        |
+| `vp check --deny-warnings`        | Check formatting, lint rules, and types.                 |
+| `vpr test`                        | Run lint regressions and workspace tests.                |
+| `vpr build`                       | Build the web application.                               |
+| `vp check --no-fmt --no-lint`     | Run type checks without formatting or lint rules.        |
+| `vp lint --fix --deny-warnings .` | Apply automatic lint fixes.                              |
+| `vp fmt --write .`                | Format the repository.                                   |
+
+The root `prepare` script patches Vite+'s bundled Oxlint and oxlint-tsgolint with `@effect/tsgo`. Keep their versions compatible. Root `vite.config.ts` owns lint and formatting configuration. The vendored anti-slop plugins enforce synchronous Schema codec and Option absence rules. [Plugin provenance](tools/oxlint/anti-slop/UPSTREAM.md) records their constraints.
+
+## Framework and browser verification
+
+Use the project [Foldkit skill](.agents/skills/foldkit/SKILL.md) for application work. Installed Foldkit 0.170.0 declarations take precedence over newer skill examples. Check the installed version before applying API guidance.
+
+Use the [verify-settle control skill](.agents/skills/verify-settle/SKILL.md) to launch an isolated instance, drive public UI journeys, capture evidence, and clean up owned processes. Browser proof supplements Story, Scene, and engine tests.
+
+`apps/web/test/verify-setup.mjs` exercises the public setup interface. `apps/web/test/verify.mjs` covers textures, native input, and renderer fixtures. Both accept `BOARD_TEST_ORIGIN`, `PLAYWRIGHT_MODULE`, and `CHROMIUM_PATH`. The setup runner also accepts `SETUP_EVIDENCE`. These test entries do not belong in the production build.

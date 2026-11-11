@@ -9,7 +9,7 @@ Verify milestone 1 at `/`. Three or four fixed local seats place initial pieces.
 
 ## Launch
 
-From the checkout root, use Node matching `package.json` engines and pnpm 10.34.9. Run `pnpm install --frozen-lockfile` on a cold checkout. Read [the feature index](features/README.md) and choose the requested journey.
+From the checkout root, use Node matching `package.json` engines and the Vite+ `vp` CLI. Run `vp install --frozen-lockfile` on a cold checkout. Read [the feature index](features/README.md) and choose the requested journey.
 
 Choose an unused evidence directory outside the checkout. For this run use `RUN=/tmp/settle-control-skill-evidence` only if absent, otherwise choose a unique suffix. Run:
 
@@ -28,7 +28,7 @@ Discover live tool schemas through `ALL_TOOLS` for `preview_status`, `preview_op
 .agents/skills/verify-settle/scripts/instance.py doctor "$RUN" > "$RUN/doctor.json.txt"
 ```
 
-This read-only check verifies process identity and cwd, owning process group of the listening socket, unchanged git HEAD, dirty state and tracked/untracked file contents, Node/pnpm versions, and Settle HTML. Run it again whenever the instance looks wrong. Source edits after launch require a fresh launch record.
+This read-only check verifies process identity and cwd, owning process group of the listening socket, unchanged git HEAD, dirty state and tracked/untracked file contents, Node and Vite+ versions, and Settle HTML. Run it again whenever the instance looks wrong. Source edits after launch require a fresh launch record.
 
 Finish doctor with `preview_snapshot({tabId,save:true})`. Require title `Settle · Island 2025`, heading `Initial placement`, seed 2025, three seat panels, `Seats (changing restarts setup)`, `Settlement target for seat A`, `Restart setup`, `New board`, and a visible rendered board with legal V markers. Read-only `preview_evaluate` may inspect `document.title`, DOM text, canvas dimensions, and public option labels. HTTP success alone does not pass doctor. Record browser errors or missing textures as failures.
 
@@ -61,6 +61,6 @@ The helper verifies PID start identity, cwd and process group before signaling i
 
 ## Helpers
 
-`scripts/instance.py` supplies only launch, process doctor, and cleanup. It needs Linux `/proc`, Python 3, git, Node and pnpm on PATH. All three invocations appear above. Browser tools remain the driver. A host without these tools can use the existing external Playwright verifier, but must report the missing preview proof.
+`scripts/instance.py` supplies only launch, process doctor, and cleanup. It needs Linux `/proc`, Python 3, git, Node and `vp` on PATH. All three invocations appear above. Browser tools remain the driver. A host without these tools can use the existing external Playwright verifier, but must report the missing preview proof.
 
 Maintain the map when controls change. `/maintain-verification-skill`, when available, supports that audit. This skill grants no external publishing or messaging authority.

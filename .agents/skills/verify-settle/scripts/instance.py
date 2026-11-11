@@ -58,7 +58,7 @@ if command == 'launch':
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
             port = sock.getsockname()[1]
-        argv = ['pnpm', '--filter', '@settle/web', 'dev', '--host', '127.0.0.1', '--port', str(port), '--strictPort']
+        argv = ['vp', 'run', '@settle/web#dev', '--host', '127.0.0.1', '--port', str(port), '--strictPort']
         with (run / 'server.log').open('wb') as log:
             process = subprocess.Popen(argv, cwd=ROOT, stdout=log, stderr=log, start_new_session=True)
         record = dict(pid=process.pid, start=identity(process.pid), cwd=str(ROOT), port=port,
@@ -93,7 +93,7 @@ else:
         assert listeners and all(os.getpgid(pid) == record['pid'] for pid in listeners), 'Port is not owned by this run'
         with urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=5) as response:
             assert 'Settle' in response.read().decode(), 'Wrong app HTML'
-        print(json.dumps(dict(record, listeners=listeners, node=subprocess.check_output(['node', '--version'], text=True).strip(), pnpm=subprocess.check_output(['pnpm', '--version'], text=True).strip()), indent=2))
+        print(json.dumps(dict(record, listeners=listeners, node=subprocess.check_output(['node', '--version'], text=True).strip(), vp=subprocess.check_output(['vp', '--version'], text=True).strip()), indent=2))
         print('Process checks passed. Browser doctor in SKILL.md is still required.')
     elif command == 'cleanup':
         owned(record)

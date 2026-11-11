@@ -1,0 +1,9 @@
+# Settle verification map
+
+Start with the parent skill's launch and doctor in a private tab and server. All journeys use `/`. The fresh baseline is seed 2025, three seats, empty ownership and resource hands, and supplies of 5 settlements, 15 roads and 4 cities per seat.
+
+- [Initial placement](initial-placement.md) covers native markers, keyboard selection, confirmation, snake order, immediate resources, ownership, and completion for three and four seats.
+- [Board and reset controls](board-controls.md) covers seat count, restart, new board, and reload.
+- [Topology and gallery](topology-gallery.md) covers the public overlay and artwork inspection.
+
+Read the matching map before acting. Record every entry point as passed, failed, or skipped. A single full setup proves only the count and input paths it used. Full placement coverage requires both counts, keyboard, mouse, and touch. Capture status and resource observations after every piece. Do not infer a touch pass from a mouse click.

@@ -27,11 +27,13 @@ revision zero. Hands and occupancy become canonical. The snapshot retains no
 setup prefix, bank balance, supply counters, or history.
 
 `attemptTurn({ game, attempt })` accepts a `RollAttempt` in `awaiting-roll` or an
-`EndTurnAttempt` in `actions`. Capture the attempt's `TurnToken` from the displayed
+`EndTurnAttempt` or `BuildAttempt` in `actions`. Capture the attempt's `TurnToken` from the displayed
 generation, revision, and active seat. Acceptance returns `{ kind: "accepted",
 game }`. Rejection returns `{ kind: "rejected", reason }` without a replacement
-game. Reasons are `stale-token`, `wrong-seat`, `wrong-phase`, or
-`revision-exhausted`. Token checks precede phase and capacity checks.
+game. Token checks precede phase and revision-capacity checks. `TurnRejection`
+distinguishes stale tokens, wrong seats, wrong phases, exhausted revisions, unknown
+or occupied targets, distance, disconnection, invalid city upgrades, insufficient
+resources, and exhausted piece supplies.
 
 An accepted roll increments revision and enters `roll-pending`. Store that game
 before requesting external dice, and carry its `phase.request` unchanged.
@@ -47,11 +49,37 @@ If supply covers demand, everyone receives their claim. Otherwise multiple
 entitled seats receive nothing, while a sole entitled seat receives the remaining
 cards up to its claim. Each resource pays independently from pre-roll hands.
 Roads and desert produce nothing. Seven grants nothing and enters `seven-paused`,
-which blocks rolls and end turn. Failure recovery cannot undo an accepted seven.
+which blocks rolls, builds, and end turn. Failure recovery cannot undo an accepted seven.
 The robber remains on the desert.
 
 End turn rotates A, B, C, optionally D, then A. It increments revision and enters
-`awaiting-roll` without dice. The engine owns no randomness. Construction,
-projections, browser normal-turn integration, seven resolution, networking, and
-persistence controls belong to later work. Run `vpr @settle/game-engine#test` for
-the headless tests.
+`awaiting-roll` without dice. The engine owns no randomness.
+
+## Construction and projection
+
+`BuildAttempt` carries a captured `TurnToken` and a `BuildTarget` for a road edge,
+settlement vertex, or city vertex. Acceptance spends `BuildingCosts`, changes
+occupancy, and increments revision once. It preserves the current dice and action
+phase, so a seat can build repeatedly before ending its turn. Canonical hands
+return spent cards to the derived bank. A city replaces an owned settlement at
+the same vertex and returns that settlement to the derived supply.
+
+Roads connect at an owned building or through an empty endpoint with an owned
+incident road. An opponent building blocks that endpoint. Roads beyond a cut can
+extend from their other empty endpoints. Settlements require an owned incident
+road and at least two edges from every building. Cities require an owned
+settlement. Every purchase requires an available piece and the exact resource
+cost.
+
+`projectGame({ game })` returns a schema-backed `GameView` with complete roads and
+buildings, generation, revision, canonical phase, seat colors and hands, derived
+supplies, and bank. Its `turn` supplies captured roll, legal affordable build, and
+end-turn attempts. A pending roll supplies its request. Seven supplies dice and
+no ordinary actions. `unavailable` reports revision exhaustion without changing
+the canonical phase. Roll attempts reserve two increments. Builds and end turn
+require one. Acceptance and projection share the same private build predicate.
+
+Browser normal-turn integration, seven resolution, networking, and persistence
+controls belong to later work. Run `vpr @settle/game-engine#test` for the headless
+tests. Scarcity and exhausted-piece tests use validated deterministic snapshots;
+they do not demonstrate public browser play.

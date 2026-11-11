@@ -1,5 +1,6 @@
 import { Board, EdgeId, Resource, VertexId } from "@settle/game-model"
-import { Array, Option, Record, Result, Schema } from "effect"
+import { Array, Match, Option, pipe, Record, Result, Schema } from "effect"
+import { SeatColor, seats } from "./roster"
 import { SeatCount, SeatId, Setup, SetupGeneration, projectSetup } from "./setup"
 
 export const GameRevision = Schema.Int.check(
@@ -216,12 +217,48 @@ export const EndTurnAttempt = Schema.Struct({
 
 export type EndTurnAttempt = typeof EndTurnAttempt.Type
 
-export const TurnAttempt = Schema.Union([RollAttempt, EndTurnAttempt])
+export const BuildTarget = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("road"), edge: EdgeId }),
+	Schema.Struct({ kind: Schema.Literal("settlement"), vertex: VertexId }),
+	Schema.Struct({ kind: Schema.Literal("city"), vertex: VertexId }),
+])
+
+export type BuildTarget = typeof BuildTarget.Type
+
+export const BuildAttempt = Schema.Struct({
+	kind: Schema.Literal("build"),
+	expected: TurnToken,
+	target: BuildTarget,
+})
+
+export type BuildAttempt = typeof BuildAttempt.Type
+
+export const BuildingCosts = {
+	road: { brick: 1, lumber: 1, wool: 0, grain: 0, ore: 0 },
+	settlement: { brick: 1, lumber: 1, wool: 1, grain: 1, ore: 0 },
+	city: { brick: 0, lumber: 0, wool: 0, grain: 2, ore: 3 },
+} as const satisfies globalThis.Record<BuildTarget["kind"], typeof HandFields.Type>
+
+export const TurnAttempt = Schema.Union([RollAttempt, EndTurnAttempt, BuildAttempt])
 
 export type TurnAttempt = typeof TurnAttempt.Type
 
 export const TurnRejection = Schema.Struct({
-	kind: Schema.Literals(["stale-token", "wrong-seat", "wrong-phase", "revision-exhausted"]),
+	kind: Schema.Literals([
+		"stale-token",
+		"wrong-seat",
+		"wrong-phase",
+		"revision-exhausted",
+		"unknown-edge",
+		"unknown-vertex",
+		"occupied-edge",
+		"occupied-vertex",
+		"distance",
+		"disconnected",
+		"not-owned-settlement",
+		"unaffordable",
+		"piece-supply",
+	]),
 })
 
 export type TurnRejection = typeof TurnRejection.Type
@@ -245,6 +282,147 @@ function rejectToken(game: Game, expected: TurnToken): Result.Result<true, TurnR
 	return Result.succeed(true)
 }
 
+function rejectBuild(game: Game, seat: SeatId, target: BuildTarget): Option.Option<TurnRejection> {
+	const geometry = Match.value(target).pipe(
+		Match.when({ kind: "road" }, target => {
+			const edge = Array.findFirst(game.board.edges, edge => edge.id === target.edge)
+
+			if (Option.isNone(edge)) return Option.some<TurnRejection>({ kind: "unknown-edge" })
+
+			if (Array.some(game.roads, road => road.edge === target.edge))
+				return Option.some<TurnRejection>({ kind: "occupied-edge" })
+
+			const connected = Array.some(edge.value.vertices, vertex => {
+				const building = Array.findFirst(game.buildings, building => building.vertex === vertex)
+
+				if (Option.isSome(building)) return building.value.seat === seat
+
+				return Array.some(
+					game.roads,
+					road =>
+						road.seat === seat &&
+						Array.some(
+							game.board.edges,
+							incident => incident.id === road.edge && incident.vertices.includes(vertex),
+						),
+				)
+			})
+
+			return connected
+				? Option.none<TurnRejection>()
+				: Option.some<TurnRejection>({ kind: "disconnected" })
+		}),
+		Match.when({ kind: "settlement" }, target => {
+			if (!Array.some(game.board.vertices, vertex => vertex.id === target.vertex))
+				return Option.some<TurnRejection>({ kind: "unknown-vertex" })
+
+			if (Array.some(game.buildings, building => building.vertex === target.vertex))
+				return Option.some<TurnRejection>({ kind: "occupied-vertex" })
+
+			if (
+				Array.some(
+					game.board.edges,
+					edge =>
+						edge.vertices.includes(target.vertex) &&
+						Array.some(game.buildings, building => edge.vertices.includes(building.vertex)),
+				)
+			)
+				return Option.some<TurnRejection>({ kind: "distance" })
+
+			if (
+				!Array.some(
+					game.roads,
+					road =>
+						road.seat === seat &&
+						Array.some(
+							game.board.edges,
+							edge => edge.id === road.edge && edge.vertices.includes(target.vertex),
+						),
+				)
+			)
+				return Option.some<TurnRejection>({ kind: "disconnected" })
+
+			return Option.none<TurnRejection>()
+		}),
+		Match.when({ kind: "city" }, target => {
+			if (!Array.some(game.board.vertices, vertex => vertex.id === target.vertex))
+				return Option.some<TurnRejection>({ kind: "unknown-vertex" })
+
+			return Array.some(
+				game.buildings,
+				building =>
+					building.vertex === target.vertex &&
+					building.seat === seat &&
+					building.kind === "settlement",
+			)
+				? Option.none<TurnRejection>()
+				: Option.some<TurnRejection>({ kind: "not-owned-settlement" })
+		}),
+		Match.exhaustive,
+	)
+
+	if (Option.isSome(geometry)) return geometry
+
+	const used =
+		target.kind === "road"
+			? Array.filter(game.roads, road => road.seat === seat).length
+			: Array.filter(
+					game.buildings,
+					building => building.seat === seat && building.kind === target.kind,
+				).length
+
+	const limit = { road: 15, settlement: 5, city: 4 }[target.kind]
+
+	if (used >= limit) return Option.some({ kind: "piece-supply" })
+	const player = Option.getOrThrow(Array.findFirst(game.seats, player => player.id === seat))
+
+	if (
+		Array.some(
+			Resource.literals,
+			resource => player.hand[resource] < BuildingCosts[target.kind][resource],
+		)
+	)
+		return Option.some({ kind: "unaffordable" })
+
+	return Option.none()
+}
+
+function build(game: Game, attempt: BuildAttempt, revision: GameRevision): Game {
+	const { target } = attempt
+
+	const seats = Array.map(game.seats, seat => {
+		if (seat.id !== attempt.expected.seat) return seat
+		const hand = { ...seat.hand }
+
+		for (const resource of Resource.literals) hand[resource] -= BuildingCosts[target.kind][resource]
+
+		return { ...seat, hand }
+	})
+
+	const occupancy = Match.value(target).pipe(
+		Match.when({ kind: "road" }, target => ({
+			roads: [...game.roads, { edge: target.edge, seat: attempt.expected.seat }],
+			buildings: game.buildings,
+		})),
+		Match.when({ kind: "settlement" }, target => ({
+			roads: game.roads,
+			buildings: [
+				...game.buildings,
+				{ vertex: target.vertex, seat: attempt.expected.seat, kind: target.kind },
+			],
+		})),
+		Match.when({ kind: "city" }, target => ({
+			roads: game.roads,
+			buildings: Array.map(game.buildings, building =>
+				building.vertex === target.vertex ? { ...building, kind: target.kind } : building,
+			),
+		})),
+		Match.exhaustive,
+	)
+
+	return Game.make({ ...game, ...occupancy, seats, revision })
+}
+
 export const attemptTurn = ({
 	game,
 	attempt,
@@ -265,13 +443,27 @@ export const attemptTurn = ({
 		return { kind: "rejected", reason: { kind: "revision-exhausted" } }
 	const revision = GameRevision.make(game.revision + 1)
 
-	const phase: GamePhase =
-		attempt.kind === "roll"
-			? {
+	if (attempt.kind === "build") {
+		const rejection = rejectBuild(game, attempt.expected.seat, attempt.target)
+
+		if (Option.isSome(rejection)) return { kind: "rejected", reason: rejection.value }
+
+		return { kind: "accepted", game: build(game, attempt, revision) }
+	}
+
+	const phase: GamePhase = Match.value(attempt).pipe(
+		Match.when(
+			{ kind: "roll" },
+			attempt =>
+				({
 					kind: "roll-pending",
 					request: { expected: { ...attempt.expected, revision } },
-				}
-			: {
+				}) satisfies GamePhase,
+		),
+		Match.when(
+			{ kind: "end-turn" },
+			attempt =>
+				({
 					kind: "awaiting-roll",
 					seat: (
 						{
@@ -281,7 +473,10 @@ export const attemptTurn = ({
 							D: "A",
 						} satisfies globalThis.Record<SeatId, SeatId>
 					)[attempt.expected.seat],
-				}
+				}) satisfies GamePhase,
+		),
+		Match.exhaustive,
+	)
 
 	return { kind: "accepted", game: Game.make({ ...game, revision, phase }) }
 }
@@ -385,3 +580,141 @@ export const failRoll = ({
 	readonly game: Game
 	readonly request: RollRequest
 }): TurnResult => completeRoll(game, request, Option.none())
+
+const AvailableTurn = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("awaiting-roll"), roll: RollAttempt }),
+	Schema.Struct({ kind: Schema.Literal("roll-pending"), request: RollRequest }),
+	Schema.Struct({
+		kind: Schema.Literal("actions"),
+		builds: Schema.Array(BuildAttempt),
+		endTurn: EndTurnAttempt,
+	}),
+	Schema.Struct({ kind: Schema.Literal("seven-paused"), dice: Dice }),
+	Schema.Struct({
+		kind: Schema.Literal("unavailable"),
+		reason: Schema.Literal("revision-exhausted"),
+	}),
+])
+
+export const GameView = Schema.Struct({
+	generation: SetupGeneration,
+	revision: GameRevision,
+	phase: GamePhase,
+	turn: AvailableTurn,
+	roads: Snapshot.fields.roads,
+	buildings: Snapshot.fields.buildings,
+	bank: Hand,
+	seats: Schema.Array(
+		Schema.Struct({
+			id: SeatId,
+			color: SeatColor,
+			hand: Hand,
+			supply: Schema.Struct({
+				settlements: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 5 })),
+				roads: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 15 })),
+				cities: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 4 })),
+			}),
+		}),
+	).check(Schema.isBetweenLength(3, 4)),
+})
+
+export type GameView = typeof GameView.Type
+
+export const projectGame = ({ game }: { readonly game: Game }): GameView => {
+	const { phase } = game
+
+	const turn = Match.value(phase).pipe(
+		Match.when(
+			{ kind: "roll-pending" },
+			phase => ({ kind: phase.kind, request: phase.request }) satisfies GameView["turn"],
+		),
+		Match.when(
+			{ kind: "seven-paused" },
+			phase => ({ kind: phase.kind, dice: phase.dice }) satisfies GameView["turn"],
+		),
+		Match.when({ kind: "awaiting-roll" }, phase => {
+			if (game.revision > Number.MAX_SAFE_INTEGER - 2)
+				return { kind: "unavailable", reason: "revision-exhausted" } satisfies GameView["turn"]
+
+			return {
+				kind: phase.kind,
+				roll: {
+					kind: "roll",
+					expected: { generation: game.generation, revision: game.revision, seat: phase.seat },
+				},
+			} satisfies GameView["turn"]
+		}),
+		Match.when({ kind: "actions" }, phase => {
+			if (game.revision === Number.MAX_SAFE_INTEGER)
+				return { kind: "unavailable", reason: "revision-exhausted" } satisfies GameView["turn"]
+
+			const expected: TurnToken = {
+				generation: game.generation,
+				revision: game.revision,
+				seat: phase.seat,
+			}
+
+			const targets: readonly BuildTarget[] = [
+				...Array.map(
+					game.board.edges,
+					edge => ({ kind: "road", edge: edge.id }) satisfies BuildTarget,
+				),
+				...Array.flatMap(
+					game.board.vertices,
+					vertex =>
+						[
+							{ kind: "settlement", vertex: vertex.id },
+							{ kind: "city", vertex: vertex.id },
+						] satisfies BuildTarget[],
+				),
+			]
+
+			const builds = pipe(
+				targets,
+				Array.filter(target => Option.isNone(rejectBuild(game, phase.seat, target))),
+				Array.map(target => ({ kind: "build", expected, target }) satisfies BuildAttempt),
+			)
+
+			return {
+				kind: phase.kind,
+				builds,
+				endTurn: { kind: "end-turn", expected },
+			} satisfies GameView["turn"]
+		}),
+		Match.exhaustive,
+	)
+
+	const bank = { lumber: 19, wool: 19, grain: 19, brick: 19, ore: 19 }
+
+	for (const seat of game.seats)
+		for (const resource of Resource.literals) bank[resource] -= seat.hand[resource]
+
+	return GameView.make({
+		generation: game.generation,
+		revision: game.revision,
+		phase,
+		turn,
+		bank,
+		roads: game.roads,
+		buildings: game.buildings,
+		seats: Array.map(game.seats, seat => ({
+			...seat,
+			color: Option.getOrThrow(Array.findFirst(seats, player => player.id === seat.id)).color,
+			supply: {
+				roads: 15 - Array.filter(game.roads, road => road.seat === seat.id).length,
+				settlements:
+					5 -
+					Array.filter(
+						game.buildings,
+						building => building.seat === seat.id && building.kind === "settlement",
+					).length,
+				cities:
+					4 -
+					Array.filter(
+						game.buildings,
+						building => building.seat === seat.id && building.kind === "city",
+					).length,
+			},
+		})),
+	})
+}

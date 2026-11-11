@@ -1,5 +1,6 @@
 import { Board, EdgeId, Resource, VertexId } from "@settle/game-model"
 import { Array, Option, Result, Schema } from "effect"
+import { SeatColor, seats } from "./roster"
 
 export const SeatCount = Schema.Literals([3, 4])
 
@@ -109,7 +110,7 @@ export const SetupView = Schema.Struct({
 	seats: Schema.Array(
 		Schema.Struct({
 			id: SeatId,
-			color: Schema.Literals(["red", "blue", "orange", "white"]),
+			color: SeatColor,
 			supply: Schema.Struct({
 				settlements: Schema.Int.check(Schema.isBetween({ minimum: 3, maximum: 5 })),
 				roads: Schema.Int.check(Schema.isBetween({ minimum: 13, maximum: 15 })),
@@ -127,13 +128,6 @@ export const SetupView = Schema.Struct({
 })
 
 export type SetupView = typeof SetupView.Type
-
-const seats = [
-	{ id: "A", color: "red" },
-	{ id: "B", color: "blue" },
-	{ id: "C", color: "orange" },
-	{ id: "D", color: "white" },
-] satisfies ReadonlyArray<Pick<SetupView["seats"][number], "id" | "color">>
 
 const owner = (seatCount: SeatCount, step: number): SeatId => {
 	const pair = Math.floor(step / 2)

@@ -193,7 +193,7 @@ describe("seven resolution", () => {
 		)
 
 		expect(projectGame({ game: done }).bank).toEqual(projectGame({ game: pending }).bank)
-		expect(done.phase).toEqual({ kind: "actions", seat: "C", dice: [3, 4] })
+		expect(done.phase).toEqual({ kind: "actions", offer: Option.none(), seat: "C", dice: [3, 4] })
 		expect(done.board).toEqual(pending.board)
 		roundTrip(done)
 	})
@@ -418,7 +418,12 @@ it("projects deduplicated owners including cities and empty victims, and permits
 			expect(Array.map(choices.choices, a => a.victim)).toEqual(Array.map(owners, s => s.id))
 
 			for (const choice of choices.choices)
-				expect(submit(moved, choice).phase).toEqual({ kind: "actions", seat: "C", dice: [3, 4] })
+				expect(submit(moved, choice).phase).toEqual({
+					kind: "actions",
+					offer: Option.none(),
+					seat: "C",
+					dice: [3, 4],
+				})
 		}
 	}
 
@@ -490,7 +495,7 @@ it("rejects a captured affordable build at MAX-1 while still admitting end turn"
 
 	const rich = Game.make({
 		...base,
-		phase: { kind: "actions", seat: "A", dice: [3, 4] },
+		phase: { kind: "actions", offer: Option.none(), seat: "A", dice: [3, 4] },
 		seats: Array.map(base.seats, s => ({
 			...s,
 			hand: s.id === "A" ? { brick: 5, lumber: 5, wool: 5, grain: 5, ore: 5 } : empty,

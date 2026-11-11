@@ -600,3 +600,20 @@ button:disabled {
 		padding: 16px;
 	}
 }
+
+.trade-controls {
+	display: grid;
+	gap: 0.5rem;
+}
+
+.trade-controls:empty {
+	display: none;
+}
+
+.trade-controls button,
+.trade-controls input {
+	width: 100%;
+	min-width: 0;
+	padding: 0.5rem;
+	font: inherit;
+}

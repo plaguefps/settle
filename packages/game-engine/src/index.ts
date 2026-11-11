@@ -51,3 +51,13 @@ export {
 	resolveRoll,
 	failRoll,
 } from "./game"
+
+export {
+	TradeTerms,
+	TradeOffer,
+	ProposalContext,
+	ProposeTradeAttempt,
+	CounterTradeAttempt,
+	AcceptTradeAttempt,
+	CloseTradeAttempt,
+} from "./game"

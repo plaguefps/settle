@@ -1,6 +1,7 @@
 import { Game, startGame } from "@settle/game-engine"
 import { createSetup, projectSetup, attemptPlacement, type SeatCount } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
+import { Option } from "effect"
 import { Array, Result, Schema } from "effect"
 import { Effect } from "effect"
 
@@ -36,7 +37,7 @@ export const purchaseGame = () => {
 
 	return Schema.decodeSync(Game)({
 		...game,
-		phase: { kind: "actions", seat: "A", dice: [1, 1] },
+		phase: { kind: "actions", offer: Option.none(), seat: "A", dice: [1, 1] },
 		seats: Array.map(game.seats, seat =>
 			seat.id === "A"
 				? { ...seat, hand: { lumber: 5, brick: 5, wool: 5, grain: 5, ore: 5 } }

@@ -136,7 +136,7 @@ describe("guarded turn lifecycle", () => {
 					resolveRoll({ game: pending, request: requestFor(pending), dice: [1, 1] }),
 				)
 
-				expect(actions.phase).toEqual({ kind: "actions", seat, dice: [1, 1] })
+				expect(actions.phase).toEqual({ kind: "actions", offer: Option.none(), seat, dice: [1, 1] })
 				roundTrip(actions)
 				snapshot = accepted(
 					attemptTurn({
@@ -360,7 +360,13 @@ describe("resource production", () => {
 						() => failRoll({ game: after, request: { expected: token(after) } }),
 						"wrong-phase",
 					)
-				} else expect(after.phase).toEqual({ kind: "actions", seat: "A", dice: [one, two] })
+				} else
+					expect(after.phase).toEqual({
+						kind: "actions",
+						offer: Option.none(),
+						seat: "A",
+						dice: [one, two],
+					})
 			}
 	})
 	it("aggregates repeated resources across hexes and owners, with double city yields", () => {

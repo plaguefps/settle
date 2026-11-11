@@ -1,0 +1,7 @@
+# Player negotiation
+
+At `/`, complete legal setup and roll real dice. Resolve seven before trading. Choose a labeled Propose participant pair with one active seat. Record each participant's five resource counts and the bank. Enter Give and Request counts through the native number inputs and Send offer. The recipient can Counter, Accept when affordable, or Decline. The proposer can Cancel. Every label identifies the local submitting seat.
+
+Prove both active-to-opponent and opponent-to-active proposals. Counter with reversed roles and submit explicitly. Verify only the new recipient can accept. Record both hands and bank before and after acceptance, including arithmetic for every resource. No cards move before acceptance or on either close path. During the offer, ordinary build, maritime, and end-turn controls are absent; the board stays inspectable. After close or acceptance, ordinary controls return. End turn and verify the next seat.
+
+Use keyboard-only input for one negotiation and pointer input for another. Include a four-seat response. If reachable, request more cards than the recipient holds and verify the explanation and safe close. Report unobserved public cases. Deterministic capacity, rare holdings, and stale replay checks are separate fixture proof, never public play. Record focus at first editor input, response control after submission, and ordinary controls after close. Reset, seat-count change, and new board clear the editor. Keep the launch, doctor, recording, screenshots, transcript, and cleanup required by the parent skill.

@@ -182,7 +182,7 @@ it("purchases an engine-projected city and rejects stale DOM envelopes without r
 
 	const game = Schema.decodeSync(Game)({
 		...ready.session.game,
-		phase: { kind: "actions", seat: "A", dice: [1, 1] },
+		phase: { kind: "actions", offer: Option.none(), seat: "A", dice: [1, 1] },
 		seats: Array.map(ready.session.game.seats, seat =>
 			seat.id === "A"
 				? { ...seat, hand: { lumber: 4, brick: 4, wool: 4, grain: 4, ore: 4 } }
@@ -231,6 +231,7 @@ it("seven pauses without actions or resources", () => {
 
 	if (query.turn.kind !== "awaiting-roll") throw new Error("Expected roll")
 	const request = { expected: { ...query.turn.roll.expected, revision: GameRevision.make(1) } }
+
 	story(
 		update,
 		given(ready),
@@ -309,6 +310,7 @@ it("delivers doubled city production through the dice command result", () => {
 
 	if (view.turn.kind !== "awaiting-roll") throw new Error("Expected roll")
 	const request = { expected: { ...view.turn.roll.expected, revision: GameRevision.make(1) } }
+
 	story(
 		update,
 		given({ ...init(board).model, session: { kind: "playing", game } }),
@@ -330,6 +332,7 @@ it("drops pending dice and board results after restart and clears busy targets",
 
 	if (turn.kind !== "awaiting-roll") throw new Error("Expected roll")
 	const request = { expected: { ...turn.roll.expected, revision: GameRevision.make(1) } }
+
 	story(
 		update,
 		given(ready),
@@ -375,6 +378,7 @@ it("retries failed entropy with a fresh token and ignores the old completion", (
 	}
 
 	const fresh = { expected: { ...request.expected, revision: GameRevision.make(3) } }
+
 	story(
 		update,
 		given(ready),
@@ -431,6 +435,7 @@ it("commits pending theft before command and ignores old completion after retry 
 	if (retry.kind !== "accepted" || retry.game.phase.kind !== "theft-pending")
 		throw new Error("pending retry")
 	const fresh = retry.game.phase.request
+
 	story(
 		update,
 		given({ ...init(board).model, session: { kind: "playing", game } }),
@@ -469,6 +474,7 @@ it("ignores stale discard edits and clears the accepted actor draft", () => {
 	if (turn.kind !== "discarding") throw new Error("discard")
 	const expected = turn.expected
 	const draft = { expected, fields: { brick: "5", lumber: "5", wool: "2", grain: "0", ore: "0" } }
+
 	story(
 		update,
 		given({ ...init(board).model, session: { kind: "playing", game } }),
@@ -542,6 +548,7 @@ it("keeps captured maritime identity, bounded logs and renderer errors across re
 			}),
 		)
 	const request = { generation: 1, seed: 2026 }
+
 	story(
 		update,
 		given({ ...initial, selectedMaritime: Option.some(attempt) }),
@@ -554,5 +561,79 @@ it("keeps captured maritime identity, bounded logs and renderer errors across re
 			expect(current.session.kind).toBe("placing")
 		}),
 		Command.resolve(GenerateBoard, Message.FailedGenerateBoard({ request })),
+	)
+})
+
+it("keeps edits tied to captured participant context and drops them across transitions and resets", () => {
+	const game = purchaseGame()
+	const expected = { generation: game.generation, revision: game.revision, seat: "A" as const }
+	const context = { kind: "proposal" as const, expected, to: "B" as const }
+	const other = { ...context, to: "C" as const }
+	const fields = { brick: "0", lumber: "0", wool: "0", grain: "0", ore: "0" }
+	const draft = { context, give: { ...fields, brick: "1" }, receive: { ...fields, ore: "1" } }
+
+	const initial: Model = {
+		...init(board).model,
+		session: { kind: "playing", game },
+		renderError: Option.some("renderer unavailable"),
+	}
+
+	story(
+		update,
+		given(initial),
+		message(Message.OpenedTrade({ context })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		message(Message.EditedTrade({ context, side: "give", resource: "brick", value: "1" })),
+		message(Message.OpenedTrade({ context: other })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		message(Message.EditedTrade({ context, side: "give", resource: "brick", value: "9" })),
+		message(Message.SubmittedTrade({ draft })),
+		model(current => {
+			expect(Option.getOrThrow(current.tradeDraft).give).toEqual(fields)
+			expect(current.log).toEqual([])
+		}),
+		message(Message.OpenedTrade({ context })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		message(Message.SubmittedTrade({ draft })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		model(current => {
+			expect(current.tradeDraft).toEqual(Option.none())
+			expect(current.log.at(-1)).toContain("No cards moved")
+		}),
+		message(Message.EditedTrade({ context, side: "give", resource: "brick", value: "9" })),
+		message(Message.SubmittedTrade({ draft })),
+		model(current => {
+			expect(current.tradeDraft).toEqual(Option.none())
+			expect(current.log).toHaveLength(1)
+		}),
+		message(Message.ClickedRestart()),
+		message(Message.SubmittedTrade({ draft })),
+		model(current => {
+			expect(current.session.kind).toBe("placing")
+			expect(current.renderError).toEqual(initial.renderError)
+		}),
+	)
+
+	for (const reset of [Message.ClickedRestart(), Message.SelectedSeatCount({ seatCount: 4 })])
+		story(
+			update,
+			given({ ...initial, tradeDraft: Option.some(draft) }),
+			message(reset),
+			model(current => expect(current.tradeDraft).toEqual(Option.none())),
+		)
+
+	story(
+		update,
+		given({ ...initial, tradeDraft: Option.some(draft) }),
+		message(Message.ClickedNewBoard()),
+		message(Message.OpenedTrade({ context })),
+		message(Message.EditedTrade({ context, side: "give", resource: "brick", value: "9" })),
+		message(Message.SubmittedTrade({ draft })),
+		model(current => expect(current.tradeDraft).toEqual(Option.none())),
+		Command.resolve(
+			GenerateBoard,
+			Message.CompletedGenerateBoard({ request: { generation: 1, seed: 2026 }, board }),
+		),
+		model(current => expect(current.session.kind).toBe("placing")),
 	)
 })

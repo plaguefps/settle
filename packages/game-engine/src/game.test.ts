@@ -183,7 +183,7 @@ describe("validated normal-game snapshots", () => {
 				kind: "roll-pending",
 				request: { expected: { generation: game.generation, revision: game.revision, seat: "C" } },
 			},
-			{ kind: "actions", seat: "A", dice: [6, 6] },
+			{ kind: "actions", offer: Option.none(), seat: "A", dice: [6, 6] },
 			{ kind: "moving-robber", seat: "B", dice: [3, 4] },
 		] satisfies readonly Game["phase"][])
 			roundTrip(Game.make({ ...game, phase }))
@@ -361,10 +361,10 @@ describe("validated normal-game snapshots", () => {
 	it("rejects dice inconsistent with the phase and dice outside d6", () => {
 		for (const phase of [
 			{ kind: "moving-robber", seat: "A", dice: [1, 1] },
-			{ kind: "actions", seat: "A", dice: [0, 3] },
-			{ kind: "actions", seat: "A", dice: [1.5, 3] },
-			{ kind: "actions", seat: "A", dice: [1, 8] },
-			{ kind: "actions", seat: "A", dice: [1] },
+			{ kind: "actions", offer: Option.none(), seat: "A", dice: [0, 3] },
+			{ kind: "actions", offer: Option.none(), seat: "A", dice: [1.5, 3] },
+			{ kind: "actions", offer: Option.none(), seat: "A", dice: [1, 8] },
+			{ kind: "actions", offer: Option.none(), seat: "A", dice: [1] },
 		])
 			reject({ ...game, phase })
 	})

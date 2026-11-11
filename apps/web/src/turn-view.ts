@@ -6,6 +6,7 @@ import { BoardAttempt } from "./board-renderer"
 import { Message, current, parseDiscard, type Model } from "./main"
 import { sessionPieces, targetId, targetOf } from "./session-view"
 import { placementChoices } from "./setup-view"
+import { tradeControls } from "./trade-view"
 
 const equal = Schema.toEquivalence(BoardAttempt)
 
@@ -64,7 +65,9 @@ export const turnControls = ({
 												? `Resource draw failed. Victim seat ${phase.victim} remains committed.`
 												: phase.kind === "roll-pending"
 													? `Seat ${phase.request.expected.seat} is rolling.`
-													: `Seat ${phase.seat}. ${phase.kind === "awaiting-roll" ? "Roll the dice." : "Build, trade or end turn."}`,
+													: phase.kind === "actions" && Option.isSome(phase.offer)
+														? `Seat ${phase.seat}. Trade offered by seat ${phase.offer.value.from} to seat ${phase.offer.value.to}. Respond or close to resume the turn.`
+														: `Seat ${phase.seat}. ${phase.kind === "awaiting-roll" ? "Roll the dice." : "Build, trade or end turn."}`,
 					}),
 			})
 
@@ -82,6 +85,7 @@ export const turnControls = ({
 				],
 				[instruction, ...Option.toArray(model.placementError)],
 			),
+			tradeControls({ model, h }),
 			h.label([h.For("seat-count")], ["Seats (changing restarts setup)"]),
 			h.select(
 				[

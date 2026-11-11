@@ -1,6 +1,6 @@
 # Project context
 
-Settle is a Vite+ workspace monorepo for browser-based base Catan. The rewrite supports local initial placement and normal turns for three or four seats. Seven pauses for milestone-three discard and robber work. Online play is not implemented. [The roadmap](docs/roadmap.md) records milestone progress.
+Settle is a Vite+ workspace monorepo for browser-based base Catan. The rewrite supports local initial placement and normal turns for three or four seats. Local seven resolution supports ordered discards, live robber movement, explicit victim choice, and weighted theft. Online play is not implemented. [The roadmap](docs/roadmap.md) records milestone progress.
 
 ## Package responsibilities
 
@@ -33,8 +33,8 @@ Internal packages export TypeScript source. Package tests live beside their code
 - The engine owns game rules. Local setup runs the engine synchronously in the browser. Future network play assigns authoritative room state, deadlines, and randomness to the server and exposes viewer projections to clients.
 - A schema-backed `Session` is either placing with `Setup` or playing with `Game`. The final setup road atomically calls `startGame` and replaces the session. No live Setup remains beside Game. UI hands, bank, supplies, and legal targets come from `projectSetup` or `projectGame`.
 - DOM and Pixi deliver distinct setup/build envelopes containing full captured attempts. Roll and end-turn buttons capture engine TurnAttempts. Dice commands draw two independent d6 through installed Effect Random and preserve RollRequest identity on success or failure.
-- New board reserves a generation immediately and stores a pending request with generation and seed. Inputs are disabled and targets empty until its matching result. Restart and seat-count changes invalidate pending board and dice results. Renderer errors persist across reset until reconnect.
-- The app owns a bounded ten-entry log. The engine owns rules and accounting. Seven pauses with no roll, build, or end-turn action.
+- New board reserves a generation immediately and stores a pending request with generation and seed. Inputs are disabled and targets empty until its matching result. Restart and seat-count changes invalidate pending board, dice, theft, and discard draft tokens. Renderer errors persist across reset until reconnect.
+- The app owns a bounded ten-entry log. The engine owns rules and accounting. Seven decisions suppress ordinary actions until resolution. Discard queue membership is frozen at seven; token.seat is the actor and phase.seat is the roller. Theft stores its canonical request before DrawTheft. Failed draws consume identity; retries lock the victim and use a fresh revision.
 - Placement attempts retain the generation, step, seat, and target captured from the displayed state. Restarts advance generation. Do not replace captured context with newer state when delivering an attempt.
 - Foldkit owns application state and effects. A typed custom element sends complete projections to a scoped Effect renderer. Pixi objects stay in the browser adapter.
 - The model owns board topology. Rendering projects its integer lattice without creating another adjacency graph. The board and gallery share SVG artwork definitions.
@@ -68,3 +68,5 @@ Use the project [Foldkit skill](.agents/skills/foldkit/SKILL.md) for application
 Use the [verify-settle control skill](.agents/skills/verify-settle/SKILL.md) to launch an isolated instance, drive public UI journeys, capture evidence, and clean up owned processes. Browser proof supplements Story, Scene, and engine tests.
 
 `apps/web/test/verify-setup.mjs` exercises the public setup interface. `apps/web/test/verify.mjs` covers textures, native input, and renderer fixtures. Both accept `BOARD_TEST_ORIGIN`, `PLAYWRIGHT_MODULE`, and `CHROMIUM_PATH`. The setup runner also accepts `SETUP_EVIDENCE`. These test entries do not belong in the production build.
+
+Roll acceptance reserves N+8 revisions. Builds reserve two and end turn one. Seven phase floors preserve successful completion capacity. Further theft retries need three increments; exhausted failures project restart-required. Hands and occupancy remain canonical; bank and supplies are derived.

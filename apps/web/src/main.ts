@@ -1,4 +1,11 @@
 import {
+	DiscardCards,
+	TurnToken,
+	TheftRequest,
+	TheftIndex,
+	resolveTheft,
+	failTheft,
+	projectGame,
 	SeatCount,
 	Setup,
 	SetupGeneration,
@@ -14,8 +21,8 @@ import {
 	resolveRoll,
 	failRoll,
 } from "@settle/game-engine"
-import { Board, Seed, createBaseBoard } from "@settle/game-model"
-import { Array, Effect, Option, Random, Result, Schema } from "effect"
+import { Resource, Board, Seed, createBaseBoard } from "@settle/game-model"
+import { Array, Effect, Option, Record, Random, Result, Schema } from "effect"
 import { Command, type Runtime, type Update } from "foldkit"
 import * as Dom from "foldkit/dom"
 import { defineMessageUnion } from "foldkit/message"
@@ -35,7 +42,29 @@ export const BoardRequest = Schema.Struct({ generation: SetupGeneration, seed: S
 
 export type BoardRequest = typeof BoardRequest.Type
 
+export const DiscardDraft = Schema.Struct({
+	expected: TurnToken,
+	fields: Schema.Record(Resource, Schema.String),
+})
+
+export type DiscardDraft = typeof DiscardDraft.Type
+
+const tokensEqual = Schema.toEquivalence(TurnToken)
+
+const blankFields = { brick: "0", lumber: "0", wool: "0", grain: "0", ore: "0" }
+
+export const parseDiscard = (fields: DiscardDraft["fields"]) =>
+	Schema.decodeUnknownResult(DiscardCards)(
+		Record.fromEntries(
+			Array.map(Resource.literals, resource => [
+				resource,
+				/^(0|[1-9][0-9]*)$/.test(fields[resource]) ? Number(fields[resource]) : NaN,
+			]),
+		),
+	)
+
 export const Model = Schema.Struct({
+	discardDraft: Schema.Option(DiscardDraft),
 	session: Session,
 	pendingBoard: Schema.Option(BoardRequest),
 	animationRequests: Schema.Array(BoardAnimation),
@@ -50,6 +79,10 @@ export const Model = Schema.Struct({
 export type Model = typeof Model.Type
 
 export const Message = defineMessageUnion({
+	EditedDiscard: { expected: TurnToken, resource: Resource, value: Schema.String },
+	SubmittedDiscard: { draft: DiscardDraft },
+	CompletedTheft: { request: TheftRequest, cardIndex: TheftIndex },
+	FailedTheft: { request: TheftRequest },
 	ClickedNewBoard: {},
 	ClickedRestart: {},
 	SelectedSeatCount: { seatCount: SeatCount },
@@ -94,6 +127,19 @@ export const RollDice = Command.define("RollDice", {
 		}).pipe(Effect.catchCause(() => Effect.succeed(Message.FailedRoll({ request })))),
 })
 
+export const DrawTheft = Command.define("DrawTheft", {
+	interrupt: true,
+	args: { request: TheftRequest },
+	messages: [Message.CompletedTheft, Message.FailedTheft],
+	execute: ({ request }) =>
+		Effect.gen(function* () {
+			const index = yield* Random.nextIntBetween(0, request.cardCount - 1)
+			const cardIndex = yield* Schema.decodeEffect(TheftIndex)(index)
+
+			return Message.CompletedTheft({ request, cardIndex })
+		}).pipe(Effect.catchCause(() => Effect.succeed(Message.FailedTheft({ request })))),
+})
+
 export const FocusPlacement = Command.define("FocusPlacement", {
 	args: { selector: Schema.String },
 	messages: [Message.CompletedPlacementFocus],
@@ -106,6 +152,7 @@ export const FocusPlacement = Command.define("FocusPlacement", {
 
 export const init: Runtime.ApplicationInit<Model, Message, Board> = board => ({
 	model: {
+		discardDraft: Option.none(),
 		session: { kind: "placing", setup: createSetup({ board, seatCount: 3, generation: 0 }) },
 		pendingBoard: Option.none(),
 		animationRequests: [],
@@ -124,24 +171,46 @@ const error = (model: Model, text: string) => ({
 
 const append = (model: Model, text: string) => [...model.log, text].slice(-10)
 
+const focusFor = (session: Session): string => {
+	if (session.kind === "placing") return "#placement-target"
+	const turn = projectGame({ game: session.game }).turn
+
+	switch (turn.kind) {
+		case "awaiting-roll":
+			return "#roll"
+		case "discarding":
+			return "#discard-brick"
+		case "moving-robber":
+			return "#placement-target"
+		case "choosing-victim":
+			return "#victim-0"
+		case "theft-failed":
+			return turn.recovery.kind === "retry" ? "#retry-theft" : "#turn-status"
+		default:
+			return "#turn-status"
+	}
+}
+
 const accepted = (model: Model, session: Session, text: string): Update.Return<Model, Message> => ({
 	model: {
 		...model,
+		discardDraft:
+			session.kind === "playing" && session.game.phase.kind === "discarding"
+				? Option.some({
+						expected: {
+							generation: session.game.generation,
+							revision: session.game.revision,
+							seat: session.game.phase.queue.actor,
+						},
+						fields: blankFields,
+					})
+				: Option.none(),
 		session,
 		selectedAttempt: Option.none(),
 		placementError: Option.none(),
 		log: append(model, text),
 	},
-	commands: [
-		FocusPlacement({
-			selector:
-				session.kind === "placing"
-					? "#placement-target"
-					: session.game.phase.kind === "awaiting-roll"
-						? "#roll"
-						: "#turn-status",
-		}),
-	],
+	commands: [FocusPlacement({ selector: focusFor(session) })],
 })
 
 const reset = (model: Model, seatCount: SeatCount): Model => {
@@ -160,6 +229,7 @@ const reset = (model: Model, seatCount: SeatCount): Model => {
 			setup: createSetup({ board: state.board, seatCount, generation: state.generation + 1 }),
 		},
 		pendingBoard: Option.none(),
+		discardDraft: Option.none(),
 		selectedAttempt: Option.none(),
 		animationRequests: [],
 		log: [],
@@ -193,18 +263,85 @@ const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message>
 			commands: [RollDice({ request: result.game.phase.request })],
 		}
 
+	if (result.game.phase.kind === "theft-pending")
+		return {
+			model: {
+				...model,
+				session: { kind: "playing", game: result.game },
+				discardDraft: Option.none(),
+				selectedAttempt: Option.none(),
+				placementError: Option.none(),
+			},
+			commands: [
+				DrawTheft({ request: result.game.phase.request }),
+				FocusPlacement({ selector: "#turn-status" }),
+			],
+		}
+
 	return accepted(
 		model,
 		{ kind: "playing", game: result.game },
 		attempt.kind === "build"
 			? `Seat ${attempt.expected.seat} bought ${attempt.target.kind}. Payment returned to bank.`
-			: `Seat ${attempt.expected.seat} ended turn.`,
+			: attempt.kind === "end-turn"
+				? `Seat ${attempt.expected.seat} ended turn.`
+				: `Seat ${attempt.expected.seat} completed ${attempt.kind}.`,
 	)
 }
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Foldkit owns this callback signature.
 export const update = (model: Model, message: Message) =>
 	Message.match<Update.Return<Model, Message>>(message, {
+		EditedDiscard: ({ expected, resource, value }) => {
+			if (Option.isSome(model.pendingBoard) || model.session.kind !== "playing") return { model }
+			const turn = projectGame({ game: model.session.game }).turn
+
+			if (turn.kind !== "discarding" || !tokensEqual(turn.expected, expected)) return { model }
+
+			const fields =
+				Option.isSome(model.discardDraft) &&
+				tokensEqual(model.discardDraft.value.expected, expected)
+					? model.discardDraft.value.fields
+					: blankFields
+
+			return {
+				model: {
+					...model,
+					discardDraft: Option.some({ expected, fields: { ...fields, [resource]: value } }),
+				},
+			}
+		},
+		SubmittedDiscard: ({ draft }) => {
+			const parsed = parseDiscard(draft.fields)
+
+			return Result.isFailure(parsed)
+				? error(model, "Enter a whole number for every resource.")
+				: turn(model, { kind: "discard", expected: draft.expected, cards: parsed.success })
+		},
+		CompletedTheft: ({ request, cardIndex }) => {
+			if (model.session.kind !== "playing" || Option.isSome(model.pendingBoard)) return { model }
+			const result = resolveTheft({ game: model.session.game, request, cardIndex })
+
+			return result.kind === "rejected"
+				? { model }
+				: accepted(
+						model,
+						{ kind: "playing", game: result.game },
+						`Seat ${request.expected.seat} stole 1 resource from seat ${request.victim}.`,
+					)
+		},
+		FailedTheft: ({ request }) => {
+			if (model.session.kind !== "playing" || Option.isSome(model.pendingBoard)) return { model }
+			const result = failTheft({ game: model.session.game, request })
+
+			return result.kind === "rejected"
+				? { model }
+				: accepted(
+						model,
+						{ kind: "playing", game: result.game },
+						"Resource draw failed. Retry the committed victim or restart.",
+					)
+		},
 		ClickedRestart: () => ({ model: reset(model, current(model.session).seatCount) }),
 		SelectedSeatCount: ({ seatCount }) => ({ model: reset(model, seatCount) }),
 		ClickedNewBoard: () => {
@@ -261,7 +398,7 @@ export const update = (model: Model, message: Message) =>
 			if (Option.isSome(model.pendingBoard))
 				return error(model, "Board generation is pending. Wait or restart.")
 
-			if (attempt.kind === "build") return turn(model, attempt.attempt)
+			if (attempt.kind === "build" || attempt.kind === "robber") return turn(model, attempt.attempt)
 
 			if (model.session.kind !== "placing")
 				return error(model, "Initial placement has ended. Choose a current turn action.")
@@ -296,11 +433,11 @@ export const update = (model: Model, message: Message) =>
 			return accepted(
 				model,
 				{ kind: "playing", game: result.game },
-				`Seat ${request.expected.seat} rolled ${dice[0]} + ${dice[1]} = ${dice[0] + dice[1]}. ${dice[0] + dice[1] === 7 ? "No resources. Discard and robber resolution arrive in milestone three." : "Production applied to hands and bank."}`,
+				`Seat ${request.expected.seat} rolled ${dice[0]} + ${dice[1]} = ${dice[0] + dice[1]}. ${dice[0] + dice[1] === 7 ? "No resources. Resolve discards and move the robber." : "Production applied to hands and bank."}`,
 			)
 		},
 		FailedRoll: ({ request }) => {
-			if (model.session.kind !== "playing") return { model }
+			if (model.session.kind !== "playing" || Option.isSome(model.pendingBoard)) return { model }
 			const result = failRoll({ game: model.session.game, request })
 
 			return result.kind === "rejected"

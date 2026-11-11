@@ -1,4 +1,10 @@
-import { SetupAttempt, BuildAttempt, GameView, SetupGeneration } from "@settle/game-engine"
+import {
+	SetupAttempt,
+	MoveRobberAttempt,
+	BuildAttempt,
+	GameView,
+	SetupGeneration,
+} from "@settle/game-engine"
 import { Board, HexId } from "@settle/game-model"
 import { Schema } from "effect"
 
@@ -26,6 +32,7 @@ export const BoardAnimationFinished = Schema.Struct({ generation: Schema.Int, id
 export type BoardAnimationFinished = typeof BoardAnimationFinished.Type
 
 export const BoardAttempt = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("robber"), attempt: MoveRobberAttempt }),
 	Schema.Struct({ kind: Schema.Literal("setup"), attempt: SetupAttempt }),
 	Schema.Struct({ kind: Schema.Literal("build"), attempt: BuildAttempt }),
 ])

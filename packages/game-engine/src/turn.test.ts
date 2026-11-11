@@ -251,7 +251,7 @@ describe("guarded turn lifecycle", () => {
 		}
 
 		const pending = begin(
-			Game.make({ ...game, revision: GameRevision.make(Number.MAX_SAFE_INTEGER - 2) }),
+			Game.make({ ...game, revision: GameRevision.make(Number.MAX_SAFE_INTEGER - 11) }),
 		)
 
 		for (const result of [
@@ -259,7 +259,7 @@ describe("guarded turn lifecycle", () => {
 			resolveRoll({ game: pending, request: requestFor(pending), dice: [1, 1] }),
 		]) {
 			const finished = accepted(result)
-			expect(finished.revision).toBe(Number.MAX_SAFE_INTEGER)
+			expect(finished.revision).toBe(Number.MAX_SAFE_INTEGER - 9)
 			roundTrip(finished)
 		}
 
@@ -346,7 +346,7 @@ describe("resource production", () => {
 				roundTrip(after)
 
 				if (one + two === 7) {
-					expect(after.phase.kind).toBe("seven-paused")
+					expect(after.phase.kind).toBe("moving-robber")
 					expect(after.seats).toEqual(game.seats)
 
 					for (const kind of ["roll", "end-turn"] as const)

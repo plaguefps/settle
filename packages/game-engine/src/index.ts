@@ -18,6 +18,16 @@ export {
 } from "./setup"
 
 export {
+	DiscardCards,
+	DiscardAttempt,
+	MoveRobberAttempt,
+	ChooseVictimAttempt,
+	RetryTheftAttempt,
+	TheftRequest,
+	TheftIndex,
+	CardCount,
+	resolveTheft,
+	failTheft,
 	GameRevision,
 	Dice,
 	TurnToken,

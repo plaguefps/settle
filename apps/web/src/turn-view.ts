@@ -1,9 +1,9 @@
 import type { HtmlBuilder } from "foldkit/html"
 import { BuildingCosts, projectGame, projectSetup } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { Array, Option, Schema } from "effect"
+import { Array, Option, Result, Schema } from "effect"
 import { BoardAttempt } from "./board-renderer"
-import { Message, current, type Model } from "./main"
+import { Message, current, parseDiscard, type Model } from "./main"
 import { sessionPieces, targetId, targetOf } from "./session-view"
 import { placementChoices } from "./setup-view"
 
@@ -52,11 +52,19 @@ export const turnControls = ({
 					Option.match(phase, {
 						onNone: () => "",
 						onSome: phase =>
-							phase.kind === "seven-paused"
-								? `Seat ${phase.seat} rolled seven. No resources. Discard and robber resolution arrive in milestone three. Restart to play again.`
-								: phase.kind === "roll-pending"
-									? `Seat ${phase.request.expected.seat} is rolling.`
-									: `Seat ${phase.seat}. ${phase.kind === "awaiting-roll" ? "Roll the dice." : "Build or end turn."}`,
+							phase.kind === "discarding"
+								? `Seat ${phase.seat} rolled seven. Seat ${phase.queue.actor} must discard.`
+								: phase.kind === "moving-robber"
+									? `Seat ${phase.seat} rolled seven. Move the robber to a different hex.`
+									: phase.kind === "choosing-victim"
+										? `Seat ${phase.seat}, choose an adjacent victim, including empty hands.`
+										: phase.kind === "theft-pending"
+											? `Seat ${phase.seat} is drawing one resource from seat ${phase.request.victim}.`
+											: phase.kind === "theft-failed"
+												? `Resource draw failed. Victim seat ${phase.victim} remains committed.`
+												: phase.kind === "roll-pending"
+													? `Seat ${phase.request.expected.seat} is rolling.`
+													: `Seat ${phase.seat}. ${phase.kind === "awaiting-roll" ? "Roll the dice." : "Build or end turn."}`,
 					}),
 			})
 
@@ -145,7 +153,108 @@ export const turnControls = ({
 					),
 				),
 			),
-			...(Option.isSome(setup) || (Option.isSome(turn) && turn.value.kind === "actions")
+			...Option.toArray(
+				Option.map(game, game => {
+					const turn = game.turn
+
+					if (turn.kind === "discarding") {
+						const fields = Option.isSome(model.discardDraft)
+							? model.discardDraft.value.fields
+							: { brick: "0", lumber: "0", wool: "0", grain: "0", ore: "0" }
+
+						const draft = { expected: turn.expected, fields }
+						const parsed = parseDiscard(fields)
+
+						const sum = Result.isSuccess(parsed)
+							? Array.reduce(Resource.literals, 0, (sum, r) => sum + parsed.success[r])
+							: 0
+
+						const valid =
+							Result.isSuccess(parsed) &&
+							sum === turn.required &&
+							Array.every(Resource.literals, r => parsed.success[r] <= turn.hand[r])
+
+						return h.div(
+							[],
+							[
+								...Array.flatMap(Resource.literals, resource => [
+									h.label(
+										[h.For(`discard-${resource}`)],
+										[
+											`Seat ${turn.expected.seat} ${resource} to discard (holding ${turn.hand[resource]})`,
+										],
+									),
+									h.input([
+										h.Id(`discard-${resource}`),
+										h.Type("number"),
+										h.Min("0"),
+										h.Max(String(turn.hand[resource])),
+										h.Step("1"),
+										h.Value(fields[resource]),
+										h.Disabled(busy),
+										h.OnInput(value =>
+											Message.EditedDiscard({ expected: turn.expected, resource, value }),
+										),
+									]),
+								]),
+								h.p(
+									[h.AriaLive("polite")],
+									[
+										`Selected ${sum} of ${turn.required} required. ${valid ? "Ready to discard." : "Choose exact whole card counts within your hand."}`,
+									],
+								),
+								h.button(
+									[h.Disabled(busy || !valid), h.OnClick(Message.SubmittedDiscard({ draft }))],
+									["Discard cards"],
+								),
+							],
+						)
+					}
+
+					if (turn.kind === "choosing-victim")
+						return h.div(
+							[],
+							Array.map(turn.choices, (attempt, index) =>
+								h.button(
+									[
+										h.Id(`victim-${index}`),
+										h.Disabled(busy),
+										h.OnClick(Message.AttemptedTurn({ attempt })),
+									],
+									[
+										`Steal from seat ${attempt.victim} (${Array.reduce(Resource.literals, 0, (sum, r) => sum + Option.getOrThrow(Array.findFirst(game.seats, s => s.id === attempt.victim)).hand[r])} cards)`,
+									],
+								),
+							),
+						)
+
+					if (turn.kind === "theft-failed")
+						return turn.recovery.kind === "retry"
+							? h.button(
+									[
+										h.Id("retry-theft"),
+										h.Disabled(busy),
+										h.OnClick(Message.AttemptedTurn({ attempt: turn.recovery.attempt })),
+									],
+									["Retry resource draw"],
+								)
+							: h.p(
+									[],
+									[
+										"Resource draw capacity exhausted. Restart setup or choose New board to recover.",
+									],
+								)
+
+					if (turn.kind === "unavailable")
+						return h.p([], ["Turn capacity exhausted. Restart setup or choose New board."])
+
+					return h.div([], [])
+				}),
+			),
+
+			...(Option.isSome(setup) ||
+			(Option.isSome(turn) &&
+				(turn.value.kind === "actions" || turn.value.kind === "moving-robber"))
 				? [
 						h.div(
 							[h.Class("placement-controls")],
@@ -155,7 +264,9 @@ export const turnControls = ({
 									[
 										Option.isSome(setup) && setup.value.progress.kind !== "complete"
 											? `${setup.value.progress.kind === "road" ? "Road" : "Settlement"} target for seat ${setup.value.progress.seat}`
-											: `${model.buildKind} target`,
+											: Option.isSome(turn) && turn.value.kind === "moving-robber"
+												? "Robber hex target"
+												: `${model.buildKind} target`,
 									],
 								),
 								h.select(
@@ -179,16 +290,20 @@ export const turnControls = ({
 											const target = targetOf(attempt)
 
 											const index =
-												target.kind === "road"
+												target.kind === "hex"
 													? Option.getOrThrow(
-															Array.findFirstIndex(state.board.edges, edge => edge.id === id),
+															Array.findFirstIndex(state.board.hexes, hex => hex.id === id),
 														)
-													: Option.getOrThrow(
-															Array.findFirstIndex(
-																state.board.vertices,
-																vertex => vertex.id === id,
-															),
-														)
+													: target.kind === "road"
+														? Option.getOrThrow(
+																Array.findFirstIndex(state.board.edges, edge => edge.id === id),
+															)
+														: Option.getOrThrow(
+																Array.findFirstIndex(
+																	state.board.vertices,
+																	vertex => vertex.id === id,
+																),
+															)
 
 											const label = Option.map(
 												Array.findFirst(choices, choice => choice.id === id),
@@ -198,10 +313,17 @@ export const turnControls = ({
 											return h.option(
 												[h.Value(id)],
 												[
-													Option.getOrElse(
-														label,
-														() => `${target.kind === "road" ? "E" : "V"}${index + 1} (${id})`,
-													),
+													Option.getOrElse(label, () => {
+														if (target.kind === "hex") {
+															const hex = Option.getOrThrow(
+																Array.findFirst(state.board.hexes, hex => hex.id === target.hex),
+															)
+
+															return `H${index + 1} · ${hex.face.terrain}${"number" in hex.face ? ` ${hex.face.number}` : ""} (${id})`
+														}
+
+														return `${target.kind === "road" ? "E" : "V"}${index + 1} (${id})`
+													}),
 												],
 											)
 										}),
@@ -211,13 +333,21 @@ export const turnControls = ({
 									onNone: () => [
 										h.button(
 											[h.Disabled(true)],
-											[Option.isSome(setup) ? "Place piece" : "Build piece"],
+											[
+												Option.isSome(setup)
+													? "Place piece"
+													: Option.isSome(turn) && turn.value.kind === "moving-robber"
+														? "Move robber"
+														: "Build piece",
+											],
 										),
 									],
 									onSome: attempt => [
 										h.button(
 											[h.OnClick(Message.AttemptedPlacement({ attempt }))],
-											[`${attempt.kind === "setup" ? "Place" : "Build"} ${targetOf(attempt).kind}`],
+											[
+												`${attempt.kind === "robber" ? "Move robber to" : attempt.kind === "setup" ? "Place" : "Build"} ${targetOf(attempt).kind}`,
+											],
 										),
 									],
 								}),
@@ -233,7 +363,7 @@ export const turnControls = ({
 							h.p(
 								[],
 								[
-									game.phase.kind === "actions" || game.phase.kind === "seven-paused"
+									"dice" in game.phase
 										? `Dice ${game.phase.dice[0]} + ${game.phase.dice[1]} = ${game.phase.dice[0] + game.phase.dice[1]}`
 										: "",
 								],

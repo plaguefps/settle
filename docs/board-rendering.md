@@ -79,8 +79,16 @@ These coordinates place artwork. The engine determines legal placement.
 
 ## Native initial placement
 
-Foldkit owns exactly one engine `Setup` and derives the complete `SetupView` for each board projection. The scene reconciles roads and settlements by edge and vertex ID, including removals on same-board reset. Skipped projections cannot lose occupancy. Semantic seat colors map once to the gallery palette, and each connection acquires scoped road and settlement textures for all four colors.
+Foldkit owns exactly one engine `Setup` and derives the complete `SetupView` for each board projection. The scene reconciles roads and settlements by edge and vertex ID, including removals on same-board reset. Skipped projections cannot lose occupancy. Semantic seat colors map once to the gallery palette, and each connection acquires scoped road, settlement, and city textures for all four colors.
 
 Legal targets use generous Pixi hit areas under the same transformed root as the board. Pointerdown captures the full presented `SetupAttempt`. Pointerup on that target delivers the captured value. A changed stage, generation, geometry, resize, pointer cancellation, or disconnect cancels the gesture. Structurally equal clones retain targets. The element delivers attempts in a microtask gated by connection identity and never replaces their tokens. The engine remains the final authority for stale input.
 
 The current application defaults to three seats and provides a placement status label. Accessible placement controls, seat selection, hands, supplies, and completion polish belong to the next PR. The deterministic browser fixture covers native three- and four-seat sequences, device scale 2, resize, coalesced reset during a gesture, disconnect suppression, and reconnect. Evidence is written under `/tmp/settle-board-input-evidence` by the verifier.
+
+`board-textures.ts` owns SVG decoding, Pixi texture creation, and scoped source
+release for terrain, robber, and pieces. The isolated `test/pieces.html` fixture
+uses the same piece acquisition as the renderer. It renders all twelve textures
+through WebGL, checks explicit seat fills and full outlines against padded SVG
+artwork, and checks texture and source destruction on scope closure after success,
+SVG decode failure, and initialization failure. City acquisition prepares artwork
+only. Initial placement remains terminal and renders roads and settlements.

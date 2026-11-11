@@ -1,7 +1,7 @@
 import type { SetupAttempt } from "@settle/game-engine"
 import { Deferred, Effect, Option } from "effect"
-import { Application, Texture } from "pixi.js"
-import { colors, robberSvg } from "./art"
+import { Application } from "pixi.js"
+import { robberSvg } from "./art"
 import { makeBoardAnimations } from "./board-animation"
 import {
 	BoardRenderError,
@@ -9,7 +9,7 @@ import {
 	type BoardAnimationFinished,
 } from "./board-renderer"
 import { makeBoardScene } from "./board-scene"
-import { pieceSvg } from "./piece-art"
+import { acquireTexture as texture, acquirePieceTextures } from "./board-textures"
 import { terrainSvg } from "./terrain"
 
 const failed = (cause: unknown) =>
@@ -17,19 +17,6 @@ const failed = (cause: unknown) =>
 		message: "The board could not be rendered. Try reloading the page.",
 		cause,
 	})
-
-const texture = (svg: string) =>
-	Effect.acquireRelease(
-		Effect.gen(function* () {
-			const image = new Image()
-			image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
-
-			yield* Effect.tryPromise({ try: () => image.decode(), catch: failed })
-
-			return yield* Effect.try({ try: () => Texture.from(image), catch: failed })
-		}),
-		value => Effect.sync(() => value.destroy(true)),
-	)
 
 interface Initialization<A> {
 	readonly create: () => A
@@ -76,18 +63,7 @@ export const makeBoardRenderer = ({ host, isConnected, finished, attempted }: Re
 			desert: texture(terrainSvg("desert")),
 		})
 
-		const pieces = (color: string) =>
-			Effect.all({
-				road: texture(pieceSvg({ kind: "road", color })),
-				settlement: texture(pieceSvg({ kind: "settlement", color })),
-			})
-
-		const pieceTextures = yield* Effect.all({
-			red: pieces(colors[0].value),
-			blue: pieces(colors[1].value),
-			orange: pieces(colors[2].value),
-			white: pieces(colors[3].value),
-		})
+		const pieceTextures = yield* acquirePieceTextures
 
 		const robberTexture = yield* texture(robberSvg())
 

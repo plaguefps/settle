@@ -10,6 +10,7 @@ export type PieceTextures = Record<
 	{
 		readonly settlement: Texture
 		readonly road: Texture
+		readonly city: Texture
 	}
 >
 

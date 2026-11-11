@@ -14,6 +14,7 @@ import { describe, expect, it } from "vite-plus/test"
 import { purchaseGame } from "../test/game-fixture"
 import { completedSetup } from "../test/game-fixture"
 import { FocusPlacement, GenerateBoard, RollDice, Message, init, update, type Model } from "./main"
+import { sessionPieces } from "./session-view"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
@@ -309,5 +310,78 @@ it("delivers doubled city production through the dice command result", () => {
 			if (current.session.kind !== "playing") throw new Error("Expected game")
 			expect(current.session.game.seats[0]!.hand.wool).toBe(game.seats[0]!.hand.wool + 2)
 		}),
+	)
+})
+
+it("drops pending dice and board results after restart and clears busy targets", () => {
+	const ready = complete(3)
+
+	if (ready.session.kind !== "playing") throw new Error("Expected game")
+	const turn = projectGame({ game: ready.session.game }).turn
+
+	if (turn.kind !== "awaiting-roll") throw new Error("Expected roll")
+	const request = { expected: { ...turn.roll.expected, revision: GameRevision.make(1) } }
+	story(
+		update,
+		given(ready),
+		message(Message.AttemptedTurn({ attempt: turn.roll })),
+		message(Message.ClickedRestart()),
+		Command.resolve(RollDice, Message.CompletedRoll({ request, dice: [6, 6] })),
+		model(current => {
+			expect(current.session.kind).toBe("placing")
+			expect(current.log).toEqual([])
+		}),
+		message(Message.ClickedNewBoard()),
+		model(current => expect(sessionPieces(current).targets).toEqual([])),
+		message(Message.AttemptedTurn({ attempt: turn.roll })),
+		model(current =>
+			expect(current.placementError).toEqual(
+				Option.some("Board generation is pending. Wait or restart."),
+			),
+		),
+		message(Message.ClickedRestart()),
+		Command.resolve(
+			GenerateBoard,
+			Message.CompletedGenerateBoard({ request: { generation: 2, seed: 2026 }, board }),
+		),
+		model(current => {
+			expect(current.pendingBoard).toEqual(Option.none())
+			expect(current.session.kind === "placing" && current.session.setup.generation).toBe(3)
+		}),
+	)
+})
+
+it("retries failed entropy with a fresh token and ignores the old completion", () => {
+	const ready = complete(3)
+
+	if (ready.session.kind !== "playing") throw new Error("Expected game")
+	const view = projectGame({ game: ready.session.game })
+
+	if (view.turn.kind !== "awaiting-roll") throw new Error("Expected roll")
+	const request = { expected: { ...view.turn.roll.expected, revision: GameRevision.make(1) } }
+
+	const retry = {
+		kind: "roll" as const,
+		expected: { ...request.expected, revision: GameRevision.make(2) },
+	}
+
+	const fresh = { expected: { ...request.expected, revision: GameRevision.make(3) } }
+	story(
+		update,
+		given(ready),
+		message(Message.AttemptedTurn({ attempt: view.turn.roll })),
+		Command.resolve(RollDice, Message.FailedRoll({ request })),
+		message(Message.AttemptedTurn({ attempt: retry })),
+		message(Message.CompletedRoll({ request, dice: [6, 6] })),
+		model(current =>
+			expect(current.session.kind === "playing" && current.session.game.phase.kind).toBe(
+				"roll-pending",
+			),
+		),
+		Command.resolve(RollDice, Message.CompletedRoll({ request: fresh, dice: [1, 1] })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		model(current =>
+			expect(current.session.kind === "playing" && current.session.game.phase.kind).toBe("actions"),
+		),
 	)
 })

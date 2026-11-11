@@ -5,6 +5,7 @@ import { Array, Option } from "effect"
 import { colors, piece, robber, terrains } from "./art"
 import { boardView } from "./board"
 import { Message, type Model } from "./main"
+import { setupControls, seatSummaries } from "./setup-view"
 import { terrainView } from "./terrain"
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Foldkit owns this callback signature.
@@ -30,14 +31,14 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => {
 					[],
 					[
 						h.section(
-							[h.Class("board-section"), h.AriaLabel("Generated board preview")],
+							[h.Class("board-section"), h.AriaLabel("Initial placement board")],
 							[
 								h.div(
 									[h.Class("board-heading")],
 									[
 										h.div(
 											[],
-											[h.p([h.Class("eyebrow")], ["Base game"]), h.h1([], ["Board preview"])],
+											[h.p([h.Class("eyebrow")], ["Base game"]), h.h1([], ["Initial placement"])],
 										),
 										h.div(
 											[h.Class("controls")],
@@ -61,44 +62,43 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => {
 										),
 									],
 								),
-								h.p(
-									[h.AriaLive("polite")],
-									[
-										setup.progress.kind === "complete"
-											? "Setup complete"
-											: `Seat ${setup.progress.seat}: place a ${setup.progress.kind}`,
-									],
-								),
 								h.div(
-									[h.Class("board-table")],
+									[h.Class("setup-layout")],
 									[
-										boardView({
-											board: model.setup.board,
-											animations: {
-												generation: model.setup.generation,
-												requests: model.animationRequests,
-											},
-											setup,
-											onAttempt: attempt => Message.AttemptedPlacement({ attempt }),
-											onAnimationFinished: Message.FinishedBoardAnimation,
-											topology: model.isTopologyVisible,
-											h,
-											onFailure: Message.FailedBoardRendering,
-										}),
-										...Option.toArray(
-											Option.map(model.renderError, error =>
-												h.p([h.Role("alert"), h.Class("board-error")], [error]),
-											),
-										),
+										setupControls({ model, setup, h }),
 										h.div(
-											[h.Class("board-caption")],
+											[h.Class("board-table")],
 											[
-												h.span([], ["19 hexes · 18 number discs · 9 ports"]),
-												h.span([h.Class("compass"), h.AriaHidden(true)], ["N ↑"]),
+												boardView({
+													board: model.setup.board,
+													animations: {
+														generation: model.setup.generation,
+														requests: model.animationRequests,
+													},
+													setup,
+													onAttempt: attempt => Message.AttemptedPlacement({ attempt }),
+													onAnimationFinished: Message.FinishedBoardAnimation,
+													topology: model.isTopologyVisible,
+													h,
+													onFailure: Message.FailedBoardRendering,
+												}),
+												...Option.toArray(
+													Option.map(model.renderError, error =>
+														h.p([h.Role("alert"), h.Class("board-error")], [error]),
+													),
+												),
+												h.div(
+													[h.Class("board-caption")],
+													[
+														h.span([], ["19 hexes · 18 number discs · 9 ports"]),
+														h.span([h.Class("compass"), h.AriaHidden(true)], ["N ↑"]),
+													],
+												),
 											],
 										),
 									],
 								),
+								seatSummaries({ setup, h }),
 								h.div(
 									[h.Class("board-footer")],
 									[
@@ -138,7 +138,7 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => {
 				),
 				h.footer(
 					[h.Class("page-footer")],
-					[h.span([], ["Settle"]), h.span([], ["Board preview · No game in progress"])],
+					[h.span([], ["Settle"]), h.span([], ["Initial placement demo"])],
 				),
 			],
 		),

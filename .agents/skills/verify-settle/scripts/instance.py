@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Own one Linux development server without sharing ports or process records."""
 import json
 import os
 from pathlib import Path

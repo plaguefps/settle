@@ -1,6 +1,6 @@
 # Initial placement
 
-Fixed seats place two settlements and two touching roads each. The second settlement grants resources immediately, then the demo stops.
+Fixed seats place two settlements and two touching roads each. The second settlement grants resources immediately, then setup hands off to normal turns.
 
 ## Sub-features
 

@@ -36,6 +36,11 @@ export const turnControls = ({
 
 	const phase = Option.map(game, game => game.phase)
 
+	const choices = Option.match(setup, {
+		onNone: () => [],
+		onSome: setup => placementChoices({ board: state.board, setup }),
+	})
+
 	const instruction = busy
 		? "Generating board. Wait or restart."
 		: Option.match(setup, {
@@ -185,15 +190,10 @@ export const turnControls = ({
 															),
 														)
 
-											const label = Option.isSome(setup)
-												? Option.map(
-														Array.findFirst(
-															placementChoices({ board: state.board, setup: setup.value }),
-															choice => choice.id === id,
-														),
-														choice => choice.label,
-													)
-												: Option.none()
+											const label = Option.map(
+												Array.findFirst(choices, choice => choice.id === id),
+												choice => choice.label,
+											)
 
 											return h.option(
 												[h.Value(id)],

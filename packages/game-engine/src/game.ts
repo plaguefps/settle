@@ -1,5 +1,5 @@
 import { Board, EdgeId, Resource, VertexId } from "@settle/game-model"
-import { Array, Record, Result, Schema } from "effect"
+import { Array, Option, Record, Result, Schema } from "effect"
 import { SeatCount, SeatId, Setup, SetupGeneration, projectSetup } from "./setup"
 
 export const GameRevision = Schema.Int.check(
@@ -204,3 +204,184 @@ export const startGame = ({
 		}),
 	)
 }
+
+export const RollAttempt = Schema.Struct({ kind: Schema.Literal("roll"), expected: TurnToken })
+
+export type RollAttempt = typeof RollAttempt.Type
+
+export const EndTurnAttempt = Schema.Struct({
+	kind: Schema.Literal("end-turn"),
+	expected: TurnToken,
+})
+
+export type EndTurnAttempt = typeof EndTurnAttempt.Type
+
+export const TurnAttempt = Schema.Union([RollAttempt, EndTurnAttempt])
+
+export type TurnAttempt = typeof TurnAttempt.Type
+
+export const TurnRejection = Schema.Struct({
+	kind: Schema.Literals(["stale-token", "wrong-seat", "wrong-phase", "revision-exhausted"]),
+})
+
+export type TurnRejection = typeof TurnRejection.Type
+
+export const TurnResult = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("accepted"), game: Game }),
+	Schema.Struct({ kind: Schema.Literal("rejected"), reason: TurnRejection }),
+])
+
+export type TurnResult = typeof TurnResult.Type
+
+function rejectToken(game: Game, expected: TurnToken): Result.Result<true, TurnRejection> {
+	if (expected.generation !== game.generation || expected.revision !== game.revision)
+		return Result.fail({ kind: "stale-token" })
+
+	const seat =
+		game.phase.kind === "roll-pending" ? game.phase.request.expected.seat : game.phase.seat
+
+	if (expected.seat !== seat) return Result.fail({ kind: "wrong-seat" })
+
+	return Result.succeed(true)
+}
+
+export const attemptTurn = ({
+	game,
+	attempt,
+}: {
+	readonly game: Game
+	readonly attempt: TurnAttempt
+}): TurnResult => {
+	const token = rejectToken(game, attempt.expected)
+
+	if (Result.isFailure(token)) return { kind: "rejected", reason: token.failure }
+	const requiredPhase = attempt.kind === "roll" ? "awaiting-roll" : "actions"
+
+	if (game.phase.kind !== requiredPhase)
+		return { kind: "rejected", reason: { kind: "wrong-phase" } }
+	const requiredRevisionIncrements = attempt.kind === "roll" ? 2 : 1
+
+	if (game.revision > Number.MAX_SAFE_INTEGER - requiredRevisionIncrements)
+		return { kind: "rejected", reason: { kind: "revision-exhausted" } }
+	const revision = GameRevision.make(game.revision + 1)
+
+	const phase: GamePhase =
+		attempt.kind === "roll"
+			? {
+					kind: "roll-pending",
+					request: { expected: { ...attempt.expected, revision } },
+				}
+			: {
+					kind: "awaiting-roll",
+					seat: (
+						{
+							A: "B",
+							B: "C",
+							C: game.seatCount === 4 ? "D" : "A",
+							D: "A",
+						} satisfies globalThis.Record<SeatId, SeatId>
+					)[attempt.expected.seat],
+				}
+
+	return { kind: "accepted", game: Game.make({ ...game, revision, phase }) }
+}
+
+const terrainResource = {
+	forest: "lumber",
+	pasture: "wool",
+	fields: "grain",
+	hills: "brick",
+	mountains: "ore",
+} satisfies globalThis.Record<
+	Exclude<Board["hexes"][number]["face"]["terrain"], "desert">,
+	Resource
+>
+
+function produce(game: Game, dice: Dice): Game["seats"] {
+	const claims = Array.map(game.seats, seat => {
+		const hand = { lumber: 0, wool: 0, grain: 0, brick: 0, ore: 0 }
+
+		for (const hex of game.board.hexes) {
+			if (hex.face.terrain === "desert" || hex.face.number !== dice[0] + dice[1]) continue
+
+			for (const building of game.buildings) {
+				if (building.seat === seat.id && hex.vertices.includes(building.vertex))
+					hand[terrainResource[hex.face.terrain]] += building.kind === "city" ? 2 : 1
+			}
+		}
+
+		return { id: seat.id, hand }
+	})
+
+	return Array.map(game.seats, seat => {
+		const hand = { ...seat.hand }
+
+		for (const resource of Resource.literals) {
+			const entitled = Array.filter(claims, claim => claim.hand[resource] > 0)
+			const demand = Array.reduce(entitled, 0, (sum, claim) => sum + claim.hand[resource])
+
+			const remaining =
+				19 - Array.reduce(game.seats, 0, (sum, player) => sum + player.hand[resource])
+
+			const own = Array.reduce(
+				entitled,
+				0,
+				(sum, claim) => sum + (claim.id === seat.id ? claim.hand[resource] : 0),
+			)
+
+			if (remaining >= demand || entitled.length === 1) hand[resource] += Math.min(remaining, own)
+		}
+
+		return { ...seat, hand }
+	})
+}
+
+function completeRoll(game: Game, request: RollRequest, dice: Option.Option<Dice>): TurnResult {
+	const token = rejectToken(game, request.expected)
+
+	if (Result.isFailure(token)) return { kind: "rejected", reason: token.failure }
+
+	if (game.phase.kind !== "roll-pending")
+		return { kind: "rejected", reason: { kind: "wrong-phase" } }
+
+	if (game.revision === Number.MAX_SAFE_INTEGER)
+		return { kind: "rejected", reason: { kind: "revision-exhausted" } }
+	const seat = request.expected.seat
+
+	const phase: GamePhase = Option.match(dice, {
+		onNone: () => ({ kind: "awaiting-roll", seat }),
+		onSome: rolled => ({
+			kind: rolled[0] + rolled[1] === 7 ? "seven-paused" : "actions",
+			seat,
+			dice: rolled,
+		}),
+	})
+
+	const seats = Option.match(dice, {
+		onNone: () => game.seats,
+		onSome: rolled => (rolled[0] + rolled[1] === 7 ? game.seats : produce(game, rolled)),
+	})
+
+	return {
+		kind: "accepted",
+		game: Game.make({ ...game, revision: GameRevision.make(game.revision + 1), phase, seats }),
+	}
+}
+
+export const resolveRoll = ({
+	game,
+	request,
+	dice,
+}: {
+	readonly game: Game
+	readonly request: RollRequest
+	readonly dice: Dice
+}): TurnResult => completeRoll(game, request, Option.some(dice))
+
+export const failRoll = ({
+	game,
+	request,
+}: {
+	readonly game: Game
+	readonly request: RollRequest
+}): TurnResult => completeRoll(game, request, Option.none())

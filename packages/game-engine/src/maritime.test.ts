@@ -71,7 +71,7 @@ const fixture = (endpoint: Option.Option<VertexId> = Option.none(), count: 3 | 4
 
 	return Game.make({
 		...game,
-		phase: { kind: "actions", seat: "A", dice: [1, 1] },
+		phase: { kind: "actions", offer: Option.none(), seat: "A", dice: [1, 1] },
 		seats: Array.map(game.seats, seat => ({
 			...seat,
 			hand: {
@@ -352,7 +352,11 @@ describe("maritime exchanges", () => {
 			reject(other, trade(other), "wrong-phase")
 		}
 
-		const seven = Game.make({ ...game, phase: { kind: "actions", seat: "A", dice: [3, 4] } })
+		const seven = Game.make({
+			...game,
+			phase: { kind: "actions", offer: Option.none(), seat: "A", dice: [3, 4] },
+		})
+
 		expect(attemptTurn({ game: seven, attempt: trade(seven) }).kind).toBe("accepted")
 	})
 	it("reserves end-turn capacity and does not weaken the exact card codec", () => {

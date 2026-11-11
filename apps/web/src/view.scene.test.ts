@@ -36,6 +36,7 @@ it("selects and purchases a city through captured DOM controls", () => {
 	)
 
 	if (city.target.kind !== "city") throw new Error("Expected city")
+
 	scene(
 		{ update, view },
 		given({ ...init(board).model, session: { kind: "playing", game } }),
@@ -118,6 +119,7 @@ it("selects a captured maritime exchange, clears it after payment, and ends turn
 
 	if (turn.kind !== "actions") throw new Error("Expected actions")
 	const attempt = Option.getOrThrow(Array.head(turn.maritime))
+
 	scene(
 		{ update, view },
 		given({ ...init(board).model, session: { kind: "playing", game } }),
@@ -136,4 +138,61 @@ it("selects a captured maritime exchange, clears it after payment, and ends turn
 		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
 		expect(role("button", { name: "Roll dice" })).toExist(),
 	)
+})
+
+it("offers, counters with reversed roles, accepts explicitly and restores ordinary controls", () => {
+	const base = purchaseGame()
+
+	const game = Game.make({
+		...base,
+		seats: Array.map(base.seats, seat => ({
+			...seat,
+			hand: { brick: 3, lumber: 3, wool: 3, grain: 3, ore: 3 },
+		})),
+	})
+
+	scene(
+		{ update, view },
+		given({ ...init(board).model, session: { kind: "playing", game } }),
+		click(role("button", { name: "Propose as seat B to seat A" })),
+		Command.expectExact(FocusPlacement({ selector: "#trade-give-lumber" })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		typeInput(selector("#trade-give-brick"), "1"),
+		typeInput(selector("#trade-receive-ore"), "1"),
+		click(role("button", { name: "Send offer" })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		expectAll(all.role("button", { name: "End turn" })).toHaveCount(0),
+		expectAll(all.selector("#trade-give-brick")).toHaveCount(0),
+		click(role("button", { name: "Counter as seat A" })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		typeInput(selector("#trade-give-ore"), "2"),
+		typeInput(selector("#trade-receive-brick"), "1"),
+		click(role("button", { name: "Send counteroffer" })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		expect(role("button", { name: "Accept as seat B" })).toExist(),
+		click(role("button", { name: "Accept as seat B" })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		expect(text(/Both payments transferred. Bank unchanged./)).toExist(),
+		expect(role("button", { name: "End turn" })).toExist(),
+		expect(selector("#maritime-pair")).toExist(),
+	)
+})
+
+it("shows unaffordable acceptance and keeps decline and cancel usable", () => {
+	for (const close of ["Decline as seat B", "Cancel as seat A"])
+		scene(
+			{ update, view },
+			given({ ...init(board).model, session: { kind: "playing", game: purchaseGame() } }),
+			click(role("button", { name: "Propose as seat A to seat B" })),
+			Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+			typeInput(selector("#trade-give-brick"), "1"),
+			typeInput(selector("#trade-receive-ore"), "19"),
+			click(role("button", { name: "Send offer" })),
+			Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+			expect(text(/cannot afford the requested cards/)).toExist(),
+			expectAll(all.role("button", { name: "Accept as seat B" })).toHaveCount(0),
+			click(role("button", { name: close })),
+			Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+			expect(role("button", { name: "End turn" })).toExist(),
+		)
 })

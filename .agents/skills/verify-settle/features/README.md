@@ -5,6 +5,7 @@ Start with the parent skill's launch and doctor in a private tab and server. All
 - [Initial placement](initial-placement.md) covers native markers, keyboard selection, confirmation, snake order, immediate resources, ownership, and completion for three and four seats.
 - [Normal turns](normal-turns.md) covers real dice, production, purchases, city upgrades, end turn, and complete seven resolution.
 - [Bank and port exchanges](maritime.md) covers captured single-card exchanges and owned-port rates.
+- [Player negotiation](negotiation.md) covers proposal, counter, acceptance, decline, cancellation, and captured drafts.
 - [Board and reset controls](board-controls.md) covers seat count, restart, new board, and reload.
 - [Topology and gallery](topology-gallery.md) covers the public overlay and artwork inspection.
 

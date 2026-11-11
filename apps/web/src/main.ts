@@ -1,5 +1,8 @@
 import {
 	CardVector,
+	TradeTerms,
+	ProposalContext,
+	SeatId,
 	MaritimeAttempt,
 	TurnToken,
 	TheftRequest,
@@ -50,6 +53,58 @@ export const DiscardDraft = Schema.Struct({
 
 export type DiscardDraft = typeof DiscardDraft.Type
 
+export const TradeContext = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("proposal"), ...ProposalContext.fields }),
+	Schema.Struct({ kind: Schema.Literal("counter"), expected: TurnToken, to: SeatId }),
+])
+
+export type TradeContext = typeof TradeContext.Type
+
+export const TradeDraft = Schema.Struct({
+	context: TradeContext,
+	give: Schema.Record(Resource, Schema.String),
+	receive: Schema.Record(Resource, Schema.String),
+})
+
+export type TradeDraft = typeof TradeDraft.Type
+
+export const parseTrade = (draft: TradeDraft) =>
+	Result.flatMap(parseDiscard(draft.give), give =>
+		Result.flatMap(parseDiscard(draft.receive), receive =>
+			Schema.decodeResult(TradeTerms)({ give, receive }),
+		),
+	)
+
+export const tradeAttempt = ({
+	draft,
+	terms,
+}: {
+	readonly draft: TradeDraft
+	readonly terms: TradeTerms
+}): TurnAttempt =>
+	draft.context.kind === "proposal"
+		? { kind: "propose-trade", expected: draft.context.expected, to: draft.context.to, terms }
+		: { kind: "counter-trade", expected: draft.context.expected, terms }
+
+const contextEqual = Schema.toEquivalence(TradeContext)
+
+const currentTradeContext = (model: Model, context: TradeContext) => {
+	if (Option.isSome(model.pendingBoard) || model.session.kind !== "playing") return false
+	const turn = projectGame({ game: model.session.game }).turn
+
+	return context.kind === "proposal"
+		? turn.kind === "actions" &&
+				Array.some(
+					turn.proposals,
+					proposed =>
+						tokensEqual(proposed.expected, context.expected) && proposed.to === context.to,
+				)
+		: turn.kind === "trade-offered" &&
+				Option.isSome(turn.counter) &&
+				tokensEqual(turn.counter.value, context.expected) &&
+				turn.offer.from === context.to
+}
+
 const tokensEqual = Schema.toEquivalence(TurnToken)
 
 const blankFields = { brick: "0", lumber: "0", wool: "0", grain: "0", ore: "0" }
@@ -65,6 +120,7 @@ export const parseDiscard = (fields: DiscardDraft["fields"]) =>
 	)
 
 export const Model = Schema.Struct({
+	tradeDraft: Schema.Option(TradeDraft),
 	selectedMaritime: Schema.Option(MaritimeAttempt),
 	discardDraft: Schema.Option(DiscardDraft),
 	session: Session,
@@ -81,6 +137,14 @@ export const Model = Schema.Struct({
 export type Model = typeof Model.Type
 
 export const Message = defineMessageUnion({
+	OpenedTrade: { context: TradeContext },
+	EditedTrade: {
+		context: TradeContext,
+		side: Schema.Literals(["give", "receive"]),
+		resource: Resource,
+		value: Schema.String,
+	},
+	SubmittedTrade: { draft: TradeDraft },
 	SelectedMaritime: { attempt: Schema.Option(MaritimeAttempt) },
 	EditedDiscard: { expected: TurnToken, resource: Resource, value: Schema.String },
 	SubmittedDiscard: { draft: DiscardDraft },
@@ -156,6 +220,7 @@ export const FocusPlacement = Command.define("FocusPlacement", {
 export const init: Runtime.ApplicationInit<Model, Message, Board> = board => ({
 	model: {
 		discardDraft: Option.none(),
+		tradeDraft: Option.none(),
 		selectedMaritime: Option.none(),
 		session: { kind: "placing", setup: createSetup({ board, seatCount: 3, generation: 0 }) },
 		pendingBoard: Option.none(),
@@ -182,6 +247,8 @@ const focusFor = (session: Session): string => {
 	switch (turn.kind) {
 		case "actions":
 			return "#maritime-pair"
+		case "trade-offered":
+			return "#trade-close-recipient"
 		case "awaiting-roll":
 			return "#roll"
 		case "discarding":
@@ -200,6 +267,7 @@ const focusFor = (session: Session): string => {
 const accepted = (model: Model, session: Session, text: string): Update.Return<Model, Message> => ({
 	model: {
 		...model,
+		tradeDraft: Option.none(),
 		discardDraft:
 			session.kind === "playing" && session.game.phase.kind === "discarding"
 				? Option.some({
@@ -237,6 +305,7 @@ const reset = (model: Model, seatCount: SeatCount): Model => {
 		},
 		pendingBoard: Option.none(),
 		discardDraft: Option.none(),
+		tradeDraft: Option.none(),
 		selectedMaritime: Option.none(),
 		selectedAttempt: Option.none(),
 		animationRequests: [],
@@ -249,6 +318,18 @@ const requestsEqual = Schema.toEquivalence(BoardRequest)
 
 const pendingMatches = (model: Model, request: BoardRequest) =>
 	Option.isSome(model.pendingBoard) && requestsEqual(model.pendingBoard.value, request)
+
+export const formatTerms = (terms: TradeTerms) =>
+	`give ${formatCards(terms.give)}; request ${formatCards(terms.receive)}`
+
+const formatCards = (cards: CardVector) =>
+	Array.join(
+		Array.map(
+			Array.filter(Resource.literals, resource => cards[resource] > 0),
+			resource => `${cards[resource]} ${resource}`,
+		),
+		", ",
+	)
 
 const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message> => {
 	if (Option.isSome(model.pendingBoard))
@@ -277,6 +358,7 @@ const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message>
 				...model,
 				session: { kind: "playing", game: result.game },
 				discardDraft: Option.none(),
+				tradeDraft: Option.none(),
 				selectedMaritime: Option.none(),
 				selectedAttempt: Option.none(),
 				placementError: Option.none(),
@@ -290,19 +372,64 @@ const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message>
 	return accepted(
 		model,
 		{ kind: "playing", game: result.game },
-		attempt.kind === "maritime"
-			? `Seat ${attempt.expected.seat} traded ${Option.getOrThrow(Array.findFirst(model.session.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give] - Option.getOrThrow(Array.findFirst(result.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give]} ${attempt.give} for 1 ${attempt.receive}.`
-			: attempt.kind === "build"
-				? `Seat ${attempt.expected.seat} bought ${attempt.target.kind}. Payment returned to bank.`
-				: attempt.kind === "end-turn"
-					? `Seat ${attempt.expected.seat} ended turn.`
-					: `Seat ${attempt.expected.seat} completed ${attempt.kind}.`,
+		attempt.kind === "propose-trade" || attempt.kind === "counter-trade"
+			? `Seat ${attempt.expected.seat} offered seat ${result.game.phase.kind === "actions" && Option.isSome(result.game.phase.offer) ? result.game.phase.offer.value.to : ""} ${formatTerms(attempt.terms)}. No cards moved.`
+			: attempt.kind === "accept-trade" || attempt.kind === "close-trade"
+				? `Seat ${attempt.expected.seat} ${attempt.kind === "accept-trade" ? "accepted" : "closed"} ${model.session.game.phase.kind === "actions" && Option.isSome(model.session.game.phase.offer) ? `seat ${model.session.game.phase.offer.value.from} to seat ${model.session.game.phase.offer.value.to}: ${formatTerms(model.session.game.phase.offer.value.terms)}` : "trade"}. ${attempt.kind === "accept-trade" ? "Both payments transferred. Bank unchanged." : "No cards moved."}`
+				: attempt.kind === "maritime"
+					? `Seat ${attempt.expected.seat} traded ${Option.getOrThrow(Array.findFirst(model.session.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give] - Option.getOrThrow(Array.findFirst(result.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give]} ${attempt.give} for 1 ${attempt.receive}.`
+					: attempt.kind === "build"
+						? `Seat ${attempt.expected.seat} bought ${attempt.target.kind}. Payment returned to bank.`
+						: attempt.kind === "end-turn"
+							? `Seat ${attempt.expected.seat} ended turn.`
+							: `Seat ${attempt.expected.seat} completed ${attempt.kind}.`,
 	)
 }
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Foldkit owns this callback signature.
 export const update = (model: Model, message: Message) =>
 	Message.match<Update.Return<Model, Message>>(message, {
+		OpenedTrade: ({ context }) => {
+			if (!currentTradeContext(model, context)) return { model }
+
+			return {
+				model: {
+					...model,
+					tradeDraft: Option.some({ context, give: blankFields, receive: blankFields }),
+				},
+				commands: [FocusPlacement({ selector: "#trade-give-lumber" })],
+			}
+		},
+		EditedTrade: ({ context, side, resource, value }) => {
+			if (
+				!currentTradeContext(model, context) ||
+				Option.isNone(model.tradeDraft) ||
+				!contextEqual(model.tradeDraft.value.context, context)
+			)
+				return { model }
+			const draft = model.tradeDraft.value
+
+			return {
+				model: {
+					...model,
+					tradeDraft: Option.some({ ...draft, [side]: { ...draft[side], [resource]: value } }),
+				},
+			}
+		},
+		SubmittedTrade: ({ draft }) => {
+			if (
+				Option.isNone(model.tradeDraft) ||
+				!contextEqual(model.tradeDraft.value.context, draft.context) ||
+				!currentTradeContext(model, draft.context)
+			)
+				return { model }
+
+			const parsed = parseTrade(draft)
+
+			return Result.isFailure(parsed)
+				? error(model, "Enter whole card counts from 0 to 19 for every resource.")
+				: turn(model, tradeAttempt({ draft, terms: parsed.success }))
+		},
 		SelectedMaritime: ({ attempt }) => {
 			if (Option.isSome(model.pendingBoard) || model.session.kind !== "playing") return { model }
 			const projected = projectGame({ game: model.session.game }).turn

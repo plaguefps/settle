@@ -260,7 +260,12 @@ describe("construction after real setup handoff", () => {
 		if (turn.kind !== "actions") throw new Error("expected actions")
 		const next = accepted(attemptTurn({ game, attempt: turn.endTurn }))
 		expect(next.phase).toEqual({ kind: "awaiting-roll", seat: "B" })
-		expect(roll(next).phase).toEqual({ kind: "actions", seat: "B", dice: [1, 1] })
+		expect(roll(next).phase).toEqual({
+			kind: "actions",
+			offer: Option.none(),
+			seat: "B",
+			dice: [1, 1],
+		})
 	})
 	it("upgrading a settlement doubles its subsequent production", () => {
 		const game = funded()

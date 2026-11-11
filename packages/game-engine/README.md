@@ -76,7 +76,7 @@ end-turn attempts. A pending roll supplies its request. Seven supplies its curre
 no ordinary actions. `unavailable` reports revision exhaustion without changing
 the canonical phase. Roll attempts reserve N+8 increments. Builds require two and end turn one. Acceptance and projection share the same private build predicate.
 
-Player trades, development cards, awards, victory, networking, and persistence
+Development cards, awards, victory, networking, and persistence
 controls belong to later work. Run `vpr @settle/game-engine#test` for the headless
 tests. Scarcity and exhausted-piece tests use validated deterministic snapshots;
 they do not demonstrate public browser play.
@@ -92,3 +92,13 @@ Rates derive privately from current buildings at either endpoint of each `port.e
 Acceptance pays the exact derived rate and receives one card. Insufficient holdings return `unaffordable`; an empty requested bank returns `bank-shortage`; identical resources return `same-resource`. Rejection changes nothing. Acceptance changes only the active hand and revision. The bank remains nineteen minus all hands. Maritime commands reserve two revision increments so end turn remains executable.
 
 `CardVector` is the exported exact five-resource integer codec, with each count between zero and nineteen. It retains unknown keys until the exact-key check, then decodes to the hand fields. Discards and game hands use this same codec.
+
+## Bilateral negotiation
+
+`actions` requires `offer: Option<TradeOffer>`. `TradeTerms` contains strict `CardVector` give and receive bundles. Both must be positive with disjoint resource support. `TradeOffer` contains from, to, and terms. One participant must be the active seat.
+
+`ProposeTradeAttempt` captures expected, to, and terms. `CounterTradeAttempt` captures expected and terms; the recipient becomes the new proposer. `AcceptTradeAttempt` and `CloseTradeAttempt` carry only expected. All use the existing pure `attemptTurn`. The recipient alone accepts or counters. Either participant closes. No cards move on proposal, counter, or close. Acceptance rechecks both hands, transfers both bundles atomically, and clears the offer. The bank is unchanged.
+
+`projectGame` exposes proposal editing contexts in ordinary actions. An open offer projects a distinct `trade-offered` turn with canonical terms, executable accept or its rejection, optional counter context, and close attempts for both participants. It omits ordinary capabilities. The engine also rejects direct build, maritime, roll, and end-turn attempts while an offer is open. Requests may exceed recipient holdings; safe close remains available.
+
+Every accepted transition advances global revision. Proposal and counter reserve three increments; acceptance and close reserve two. Offered snapshots require two remaining increments. Closing preserves the original active seat and dice and leaves capacity to end turn. Captured stale responses cannot affect a replacement offer.

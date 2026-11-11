@@ -50,10 +50,40 @@ export const TheftRequest = Schema.Struct({
 
 export type TheftRequest = typeof TheftRequest.Type
 
+const HandFields = Schema.Record(
+	Resource,
+	Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 19 })),
+)
+
+export const CardVector = Schema.StructWithRest(HandFields, [
+	Schema.Record(Schema.String, Schema.Unknown),
+])
+	.check(Schema.makeFilter(hand => Record.keys(hand).length === Resource.literals.length))
+	.pipe(Schema.decodeTo(HandFields))
+
+export type CardVector = typeof CardVector.Type
+
+export const TradeTerms = Schema.Struct({ give: CardVector, receive: CardVector })
+
+export type TradeTerms = typeof TradeTerms.Type
+
+export const TradeOffer = Schema.Struct({ from: SeatId, to: SeatId, terms: TradeTerms })
+
+export type TradeOffer = typeof TradeOffer.Type
+
+export const ProposalContext = Schema.Struct({ expected: TurnToken, to: SeatId })
+
+export type ProposalContext = typeof ProposalContext.Type
+
 export const GamePhase = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("awaiting-roll"), seat: SeatId }),
 	Schema.Struct({ kind: Schema.Literal("roll-pending"), request: RollRequest }),
-	Schema.Struct({ kind: Schema.Literal("actions"), seat: SeatId, dice: Dice }),
+	Schema.Struct({
+		kind: Schema.Literal("actions"),
+		seat: SeatId,
+		dice: Dice,
+		offer: Schema.Option(TradeOffer),
+	}),
 	Schema.Struct({
 		kind: Schema.Literal("discarding"),
 		...SevenContext.fields,
@@ -73,19 +103,6 @@ export const GamePhase = Schema.Union([
 ])
 
 export type GamePhase = typeof GamePhase.Type
-
-const HandFields = Schema.Record(
-	Resource,
-	Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 19 })),
-)
-
-export const CardVector = Schema.StructWithRest(HandFields, [
-	Schema.Record(Schema.String, Schema.Unknown),
-])
-	.check(Schema.makeFilter(hand => Record.keys(hand).length === Resource.literals.length))
-	.pipe(Schema.decodeTo(HandFields))
-
-export type CardVector = typeof CardVector.Type
 
 const Hand = CardVector
 
@@ -134,11 +151,13 @@ const rollReserve = (game: Snapshot) => game.seatCount + 8
 const incrementsFor = (game: Snapshot, kind: TurnAttempt["kind"]) =>
 	kind === "roll"
 		? rollReserve(game)
-		: kind === "build" || kind === "maritime"
-			? 2
-			: kind === "retry-theft"
-				? 3
-				: 1
+		: kind === "propose-trade" || kind === "counter-trade"
+			? 3
+			: kind === "build" || kind === "maritime" || kind === "accept-trade" || kind === "close-trade"
+				? 2
+				: kind === "retry-theft"
+					? 3
+					: 1
 
 const victims = (game: Snapshot, roller: SeatId) => {
 	const hex = Array.findFirst(game.board.hexes, hex => hex.id === game.robber)
@@ -159,6 +178,8 @@ function phaseFloor(game: Snapshot): number {
 	const phase = game.phase
 
 	switch (phase.kind) {
+		case "actions":
+			return Option.isSome(phase.offer) ? 2 : 0
 		case "roll-pending":
 			return rollReserve(game) - 1
 		case "discarding":
@@ -205,6 +226,20 @@ function isValidGame(snapshot: Snapshot): boolean {
 	} else if (!active(phase.seat)) return false
 
 	if (!capacity(snapshot, phaseFloor(snapshot))) return false
+
+	if (phase.kind === "actions" && Option.isSome(phase.offer)) {
+		const offer = phase.offer.value
+
+		if (
+			!active(offer.from) ||
+			!active(offer.to) ||
+			offer.from === offer.to ||
+			(phase.seat !== offer.from && phase.seat !== offer.to) ||
+			!validTerms(offer.terms) ||
+			!holds(player(snapshot, offer.from).hand, offer.terms.give)
+		)
+			return false
+	}
 
 	if (phase.kind === "discarding") {
 		const queue = [phase.queue.actor, ...phase.queue.remaining]
@@ -359,6 +394,36 @@ export const MaritimeAttempt = Schema.Struct({
 
 export type MaritimeAttempt = typeof MaritimeAttempt.Type
 
+export const ProposeTradeAttempt = Schema.Struct({
+	kind: Schema.Literal("propose-trade"),
+	...ProposalContext.fields,
+	terms: TradeTerms,
+})
+
+export type ProposeTradeAttempt = typeof ProposeTradeAttempt.Type
+
+export const CounterTradeAttempt = Schema.Struct({
+	kind: Schema.Literal("counter-trade"),
+	expected: TurnToken,
+	terms: TradeTerms,
+})
+
+export type CounterTradeAttempt = typeof CounterTradeAttempt.Type
+
+export const AcceptTradeAttempt = Schema.Struct({
+	kind: Schema.Literal("accept-trade"),
+	expected: TurnToken,
+})
+
+export type AcceptTradeAttempt = typeof AcceptTradeAttempt.Type
+
+export const CloseTradeAttempt = Schema.Struct({
+	kind: Schema.Literal("close-trade"),
+	expected: TurnToken,
+})
+
+export type CloseTradeAttempt = typeof CloseTradeAttempt.Type
+
 export const EndTurnAttempt = Schema.Struct({
 	kind: Schema.Literal("end-turn"),
 	expected: TurnToken,
@@ -421,6 +486,10 @@ export type RetryTheftAttempt = typeof RetryTheftAttempt.Type
 
 export const TurnAttempt = Schema.Union([
 	RollAttempt,
+	ProposeTradeAttempt,
+	CounterTradeAttempt,
+	AcceptTradeAttempt,
+	CloseTradeAttempt,
 	MaritimeAttempt,
 	EndTurnAttempt,
 	BuildAttempt,
@@ -434,6 +503,10 @@ export type TurnAttempt = typeof TurnAttempt.Type
 
 export const TurnRejection = Schema.Struct({
 	kind: Schema.Literals([
+		"invalid-trade",
+		"invalid-participant",
+		"negotiation-busy",
+		"no-active-negotiation",
 		"same-resource",
 		"bank-shortage",
 		"invalid-discard",
@@ -669,6 +742,16 @@ export const attemptTurn = ({
 	readonly game: Game
 	readonly attempt: TurnAttempt
 }): TurnResult => {
+	const bilateral =
+		attempt.kind === "propose-trade" ||
+		attempt.kind === "counter-trade" ||
+		attempt.kind === "accept-trade" ||
+		attempt.kind === "close-trade"
+
+	if (bilateral) return trade(game, attempt)
+
+	if (game.phase.kind === "actions" && Option.isSome(game.phase.offer))
+		return { kind: "rejected", reason: { kind: "negotiation-busy" } }
 	const token = rejectToken(game, attempt.expected)
 
 	if (Result.isFailure(token)) return { kind: "rejected", reason: token.failure }
@@ -831,7 +914,8 @@ function completeRoll(game: Game, request: RollRequest, dice: Option.Option<Dice
 	const phase: GamePhase = Option.match(dice, {
 		onNone: () => ({ kind: "awaiting-roll", seat }),
 		onSome: rolled => {
-			if (rolled[0] + rolled[1] !== 7) return { kind: "actions", seat, dice: rolled }
+			if (rolled[0] + rolled[1] !== 7)
+				return { kind: "actions", seat, dice: rolled, offer: Option.none() }
 			const dice = SevenDice.make(rolled)
 
 			const outstanding = Array.map(
@@ -884,10 +968,19 @@ const AvailableTurn = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("roll-pending"), request: RollRequest }),
 	Schema.Struct({
 		kind: Schema.Literal("actions"),
+		proposals: Schema.Array(ProposalContext),
 		builds: Schema.Array(BuildAttempt),
 		rates: Schema.Record(Resource, Schema.Literals([2, 3, 4])),
 		maritime: Schema.Array(MaritimeAttempt).check(Schema.isMaxLength(20)),
 		endTurn: EndTurnAttempt,
+	}),
+	Schema.Struct({
+		kind: Schema.Literal("trade-offered"),
+		offer: TradeOffer,
+		accept: Schema.Option(AcceptTradeAttempt),
+		rejection: Schema.Option(TurnRejection),
+		counter: Schema.Option(TurnToken),
+		closes: Schema.Array(CloseTradeAttempt),
 	}),
 	Schema.Struct({
 		kind: Schema.Literal("discarding"),
@@ -1020,6 +1113,29 @@ export const projectGame = ({ game }: { readonly game: Game }): GameView => {
 				seat: phase.seat,
 			}
 
+			if (Option.isSome(phase.offer)) {
+				const offer = phase.offer.value
+
+				const accept: AcceptTradeAttempt = {
+					kind: "accept-trade",
+					expected: { ...expected, seat: offer.to },
+				}
+
+				const result = trade(game, accept)
+
+				return {
+					kind: "trade-offered",
+					offer,
+					accept: result.kind === "accepted" ? Option.some(accept) : Option.none(),
+					rejection: result.kind === "rejected" ? Option.some(result.reason) : Option.none(),
+					counter: capacity(game, 3) ? Option.some(accept.expected) : Option.none(),
+					closes: Array.map([offer.from, offer.to], seat => ({
+						kind: "close-trade",
+						expected: { ...expected, seat },
+					})),
+				} satisfies GameView["turn"]
+			}
+
 			const targets: readonly BuildTarget[] = [
 				...Array.map(
 					game.board.edges,
@@ -1047,6 +1163,17 @@ export const projectGame = ({ game }: { readonly game: Game }): GameView => {
 
 			return {
 				kind: phase.kind,
+				proposals: capacity(game, 3)
+					? Array.flatMap(game.seats, from =>
+							Array.map(
+								Array.filter(
+									game.seats,
+									to => to.id !== from.id && (from.id === phase.seat || to.id === phase.seat),
+								),
+								to => ({ expected: { ...expected, seat: from.id }, to: to.id }),
+							),
+						)
+					: [],
 				builds,
 				rates: bestRates(game, phase.seat),
 				maritime: Array.filter(
@@ -1118,7 +1245,7 @@ function sevenAttempt(
 
 	if (!("dice" in phase)) return reject("wrong-phase")
 	const context = { seat: phase.seat, dice: SevenDice.make(phase.dice) }
-	const actions = { kind: "actions", ...context } satisfies GamePhase
+	const actions = { kind: "actions", ...context, offer: Option.none() } satisfies GamePhase
 
 	if (attempt.kind === "discard" && phase.kind === "discarding") {
 		const decoded = Schema.decodeResult(CardVector)(attempt.cards)
@@ -1258,7 +1385,7 @@ function completeTheft(
 			seats,
 			revision: GameRevision.make(game.revision + 1),
 			phase: Option.isSome(cardIndex)
-				? { kind: "actions", ...context }
+				? { kind: "actions", ...context, offer: Option.none() }
 				: { kind: "theft-failed", ...context, victim: request.victim },
 		}),
 	}
@@ -1281,3 +1408,99 @@ export const failTheft = ({
 	readonly game: Game
 	readonly request: TheftRequest
 }): TurnResult => completeTheft(game, request, Option.none())
+
+const validTerms = (terms: TradeTerms) =>
+	total(terms.give) > 0 &&
+	total(terms.receive) > 0 &&
+	Array.every(
+		Resource.literals,
+		resource => terms.give[resource] === 0 || terms.receive[resource] === 0,
+	)
+
+const holds = (hand: CardVector, cards: CardVector) =>
+	Array.every(Resource.literals, resource => hand[resource] >= cards[resource])
+
+function trade(
+	game: Game,
+	attempt: ProposeTradeAttempt | CounterTradeAttempt | AcceptTradeAttempt | CloseTradeAttempt,
+): TurnResult {
+	const reject = (kind: TurnRejection["kind"]): TurnResult => ({
+		kind: "rejected",
+		reason: { kind },
+	})
+
+	const { expected } = attempt
+
+	if (expected.generation !== game.generation || expected.revision !== game.revision)
+		return reject("stale-token")
+	const phase = game.phase
+
+	if (phase.kind !== "actions") return reject("wrong-phase")
+
+	if (!Array.some(game.seats, seat => seat.id === expected.seat)) return reject("wrong-seat")
+	let offer: TradeOffer
+
+	if (attempt.kind === "propose-trade") {
+		if (Option.isSome(phase.offer)) return reject("negotiation-busy")
+
+		if (
+			attempt.to === expected.seat ||
+			!Array.some(game.seats, seat => seat.id === attempt.to) ||
+			(phase.seat !== expected.seat && phase.seat !== attempt.to)
+		)
+			return reject("invalid-participant")
+		offer = { from: expected.seat, to: attempt.to, terms: attempt.terms }
+	} else {
+		if (Option.isNone(phase.offer)) return reject("no-active-negotiation")
+		offer = phase.offer.value
+
+		if (
+			attempt.kind === "close-trade"
+				? expected.seat !== offer.from && expected.seat !== offer.to
+				: expected.seat !== offer.to
+		)
+			return reject("wrong-seat")
+
+		if (attempt.kind === "counter-trade")
+			offer = { from: offer.to, to: offer.from, terms: attempt.terms }
+	}
+
+	if (!capacity(game, incrementsFor(game, attempt.kind))) return reject("revision-exhausted")
+
+	if (!Schema.is(TradeTerms)(offer.terms) || !validTerms(offer.terms))
+		return reject("invalid-trade")
+
+	if (!holds(player(game, offer.from).hand, offer.terms.give)) return reject("unaffordable")
+	let seats = game.seats
+
+	if (attempt.kind === "accept-trade") {
+		if (!holds(player(game, offer.to).hand, offer.terms.receive)) return reject("unaffordable")
+		seats = Array.map(game.seats, seat => {
+			if (seat.id !== offer.from && seat.id !== offer.to) return seat
+			const hand = { ...seat.hand }
+
+			for (const resource of Resource.literals)
+				hand[resource] +=
+					(seat.id === offer.from ? -1 : 1) *
+					(offer.terms.give[resource] - offer.terms.receive[resource])
+
+			return { ...seat, hand }
+		})
+	}
+
+	return {
+		kind: "accepted",
+		game: Game.make({
+			...game,
+			seats,
+			revision: GameRevision.make(game.revision + 1),
+			phase: {
+				...phase,
+				offer:
+					attempt.kind === "accept-trade" || attempt.kind === "close-trade"
+						? Option.none()
+						: Option.some(offer),
+			},
+		}),
+	}
+}

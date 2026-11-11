@@ -29,10 +29,10 @@ const setup = () => {
 		},
 		robberTexture: Texture.WHITE,
 		pieceTextures: {
-			red: { road: Texture.WHITE, settlement: Texture.WHITE },
-			blue: { road: Texture.WHITE, settlement: Texture.WHITE },
-			orange: { road: Texture.WHITE, settlement: Texture.WHITE },
-			white: { road: Texture.WHITE, settlement: Texture.WHITE },
+			red: { road: Texture.WHITE, settlement: Texture.WHITE, city: Texture.WHITE },
+			blue: { road: Texture.WHITE, settlement: Texture.WHITE, city: Texture.WHITE },
+			orange: { road: Texture.WHITE, settlement: Texture.WHITE, city: Texture.WHITE },
+			white: { road: Texture.WHITE, settlement: Texture.WHITE, city: Texture.WHITE },
 		},
 		attempted: () => {},
 	})

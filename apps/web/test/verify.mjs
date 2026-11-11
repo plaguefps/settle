@@ -225,7 +225,7 @@ const verify = Effect.acquireUseRelease(
 			assert.equal(canvases, 1)
 			assert.deepEqual(errors, [])
 			process.stdout.write(
-				"PASS 12 building textures, adapter lifecycle, native 3/4 setup, reset gestures, resize, reconnect and preview controls\n",
+				"PASS 12 acquired Pixi building textures, scope/failure cleanup, adapter lifecycle, native 3/4 setup, reset gestures, resize, reconnect and preview controls\n",
 			)
 		}),
 	browser => Effect.promise(() => browser.close()),

@@ -9,10 +9,10 @@ import { acquireInitialized } from "./pixi-board"
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
 const pieceTextures = {
-	red: { road: new Texture(), settlement: new Texture() },
-	blue: { road: new Texture(), settlement: new Texture() },
-	orange: { road: new Texture(), settlement: new Texture() },
-	white: { road: new Texture(), settlement: new Texture() },
+	red: { road: new Texture(), settlement: new Texture(), city: new Texture() },
+	blue: { road: new Texture(), settlement: new Texture(), city: new Texture() },
+	orange: { road: new Texture(), settlement: new Texture(), city: new Texture() },
+	white: { road: new Texture(), settlement: new Texture(), city: new Texture() },
 }
 
 const makeScene = (attempted: (attempt: SetupAttempt) => void = () => {}) =>

@@ -2,14 +2,14 @@
 
 The goal is a browser version of base Catan for three or four players. These eight milestones are in implementation order.
 
-Progress describes the rewrite on `effect-rewrite`. Milestone two is implemented and awaits independent forward verification. It is not yet marked complete.
+Progress describes the rewrite on `effect-rewrite`. Milestones one and two are complete and independently verified within their stated scope. A seven pauses play until milestone three adds discard and robber resolution.
 
 ## Progress at a glance
 
 | Order | Milestone                 | Finish line                                                                                  | Current progress                                                                       |
 | ----- | ------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | 1     | Initial placement         | Three or four local seats complete both rounds of legal starting placement.                  | Complete and verified.                                                                 |
-| 2     | Normal turn loop          | Players roll, collect resources, build, upgrade cities, and end turns.                       | Implemented, awaiting independent verification. Seven pauses for milestone three.      |
+| 2     | Normal turn loop          | Players roll, collect resources, build, upgrade cities, and end turns.                       | Complete and verified. Seven pauses for milestone three.                               |
 | 3     | Seven and robber          | Discards, robber movement, blocked production, and stealing work.                            | Not started. The robber is rendered on the desert.                                     |
 | 4     | Trading                   | Bank, port, and player trades work through usable controls.                                  | Not started. Ports are generated and displayed.                                        |
 | 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.         | Not started.                                                                           |
@@ -45,7 +45,11 @@ After setup, players can roll dice, receive production, spend resources on legal
 
 ### Current progress
 
-Implemented, awaiting independent forward verification. Local play supports dice, production, legal purchases, city upgrades, bank and supplies, and end turn. A seven grants no resources and pauses until restart. Discard and robber resolution remain milestone three.
+Complete within this milestone's scope. Local play supports dice, production, legal purchases, city upgrades, bank and supplies, and end turn. A seven grants no resources and pauses until restart. Discard and robber resolution remain milestone three, so uninterrupted games are not yet supported.
+
+The implementation is split across [PR 197](https://github.com/PlagueFPS/settle/pull/197), [PR 198](https://github.com/PlagueFPS/settle/pull/198), [PR 199](https://github.com/PlagueFPS/settle/pull/199), [PR 200](https://github.com/PlagueFPS/settle/pull/200), and [PR 201](https://github.com/PlagueFPS/settle/pull/201). The [control skill](../.agents/skills/verify-settle/features/normal-turns.md) covers normal turns and the seven boundary.
+
+Independent public browser verification exercised setup handoff, production, turn rotation, road purchases, a city upgrade with a returned settlement, seven, and restart. Deterministic engine, Story, Scene, and renderer fixtures also verify settlement purchases, doubled city production, shortages, retained city sprites, and stale input. A public settlement purchase was not observed before seven interrupted that journey.
 
 ## 3. Seven and robber
 

@@ -10,7 +10,7 @@ The board and gallery share the Woodland atlas artwork. Terrain uses centered, r
 
 Pixi was selected for planned piece-placement effects, resource flights, and tile highlights. This is an architectural choice, with no measured performance claim. The current preview renders on board changes and resize, with no idle animation loop. Game rules and resource ownership do not depend on animation completion.
 
-Ritmo and ECS are deferred. The game-specific headless engine will own accepted commands, turn resolution, viewer projections, and saved state. Its initial-placement API now owns local setup transitions and projections.
+Ritmo and ECS are deferred. The headless engine owns setup, normal turns, production, construction, and projections. Saved state is future work.
 
 ## Exact topology
 
@@ -79,16 +79,23 @@ These coordinates place artwork. The engine determines legal placement.
 
 ## Native initial placement
 
-Foldkit owns exactly one engine `Setup` and derives the complete `SetupView` for each board projection. The scene reconciles roads and settlements by edge and vertex ID, including removals on same-board reset. Skipped projections cannot lose occupancy. Semantic seat colors map once to the gallery palette, and each connection acquires scoped road, settlement, and city textures for all four colors.
+Foldkit owns one `Session` containing either `Setup` or `Game` and derives minimal complete pieces for each board projection. The scene reconciles roads and buildings by edge and vertex ID, including removals on same-board reset. Skipped projections cannot lose occupancy. Semantic seat colors map once to the gallery palette, and each connection acquires scoped road, settlement, and city textures for all four colors.
 
-Legal targets use generous Pixi hit areas under the same transformed root as the board. Pointerdown captures the full presented `SetupAttempt`. Pointerup on that target delivers the captured value. A changed stage, generation, geometry, resize, pointer cancellation, or disconnect cancels the gesture. Structurally equal clones retain targets. The element delivers attempts in a microtask gated by connection identity and never replaces their tokens. The engine remains the final authority for stale input.
+Legal targets use generous Pixi hit areas under the same transformed root as the board. Pointerdown captures the full presented `BoardAttempt`. Pointerup on that target delivers the captured value. A changed stage, revision, build kind, generation, geometry, resize, pointer cancellation, or disconnect cancels the gesture. Structurally equal clones retain targets. The element delivers attempts in a microtask gated by connection identity and never replaces their tokens. The engine remains the final authority for stale input.
 
-The current application defaults to three seats and provides a placement status label. Accessible placement controls, seat selection, hands, supplies, and completion polish belong to the next PR. The deterministic browser fixture covers native three- and four-seat sequences, device scale 2, resize, coalesced reset during a gesture, disconnect suppression, and reconnect. Evidence is written under `/tmp/settle-board-input-evidence` by the verifier.
+The current application defaults to three seats and provides a placement status label. Accessible controls show placement or turn status, seat selection, hands, bank, supplies, and ownership. The deterministic browser fixture covers native three- and four-seat sequences, device scale 2, resize, coalesced reset during a gesture, disconnect suppression, and reconnect. Evidence is written under `/tmp/settle-board-input-evidence` by the verifier.
 
 `board-textures.ts` owns SVG decoding, Pixi texture creation, and scoped source
 release for terrain, robber, and pieces. The isolated `test/pieces.html` fixture
 uses the same piece acquisition as the renderer. It renders all twelve textures
 through WebGL, checks explicit seat fills and full outlines against padded SVG
 artwork, and checks texture and source destruction on scope closure after success,
-SVG decode failure, and initialization failure. City acquisition prepares artwork
-only. Initial placement remains terminal and renders roads and settlements.
+SVG decode failure, and initialization failure. The normal-purchase fixture uses a validated Game and engine attempts to prove native city purchase separately from public random play.
+
+## Session and normal pieces
+
+`BoardProjection.pieces` carries complete roads, buildings with settlement or city kind, generation, seat colors, and typed captured targets. It contains no hands or GameView. The adapter projects model topology without another adjacency graph. Targets carry distinct setup and build envelopes.
+
+Roads retain identity by edge. Buildings retain identity by vertex. A city replaces the existing sprite texture, anchor, and scale. Cloned or skipped snapshots converge directly. Generation changes remove old pieces. Changed attempts, geometry, resize, or reconnect cancel pointer gestures. Equal cloned targets preserve a valid gesture. Animation acknowledgements only remove presentation requests.
+
+The Session owns Setup or Game. Board generation reserves a generation before its command runs, empties targets, and accepts only matching pending results. Dice requests preserve captured identities. No renderer acknowledgement advances rules.

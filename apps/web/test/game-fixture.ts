@@ -1,0 +1,46 @@
+import { Game, startGame } from "@settle/game-engine"
+import { createSetup, projectSetup, attemptPlacement, type SeatCount } from "@settle/game-engine"
+import { createBaseBoard } from "@settle/game-model"
+import { Array, Result, Schema } from "effect"
+import { Effect } from "effect"
+
+const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
+
+export const completedSetup = (seatCount: SeatCount) => {
+	let setup = createSetup({ board, seatCount, generation: 0 })
+
+	for (let index = 0; index < seatCount * 4; index++) {
+		const progress = projectSetup(setup).progress
+
+		if (progress.kind === "complete") throw new Error("Early completion")
+
+		const placement =
+			progress.kind === "road"
+				? { kind: "road" as const, edge: progress.legalEdges[0]! }
+				: { kind: "settlement" as const, vertex: progress.legalVertices[0]! }
+
+		const result = attemptPlacement({
+			setup,
+			attempt: { expected: progress.expected, seat: progress.seat, placement },
+		})
+
+		if (result.kind !== "accepted") throw new Error("Invalid fixture")
+		setup = result.setup
+	}
+
+	return setup
+}
+
+export const purchaseGame = () => {
+	const game = Result.getOrThrow(startGame({ setup: completedSetup(3) }))
+
+	return Schema.decodeSync(Game)({
+		...game,
+		phase: { kind: "actions", seat: "A", dice: [1, 1] },
+		seats: Array.map(game.seats, seat =>
+			seat.id === "A"
+				? { ...seat, hand: { lumber: 5, brick: 5, wool: 5, grain: 5, ore: 5 } }
+				: seat,
+		),
+	})
+}

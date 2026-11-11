@@ -1,4 +1,4 @@
-import type { SetupAttempt } from "@settle/game-engine"
+import type { BoardAttempt } from "./board-renderer"
 import { Deferred, Effect, Option } from "effect"
 import { Application } from "pixi.js"
 import { robberSvg } from "./art"
@@ -40,7 +40,7 @@ export const acquireInitialized = <A>({ create, initialize, destroy }: Initializ
 	)
 
 interface RendererHost {
-	readonly attempted: (attempt: SetupAttempt) => void
+	readonly attempted: (attempt: BoardAttempt) => void
 	readonly host: HTMLElement
 	readonly isConnected: () => boolean
 	readonly finished: (event: BoardAnimationFinished) => void
@@ -154,7 +154,7 @@ export const makeBoardRenderer = ({ host, isConnected, finished, attempted }: Re
 		const present = Effect.fn("BoardRenderer.present")((projection: BoardProjection) =>
 			Effect.try({
 				try: () => {
-					scene.present(projection.board, projection.isTopologyVisible, projection.setup)
+					scene.present(projection.board, projection.isTopologyVisible, projection.pieces)
 					animations.present(projection.animations)
 					app.render()
 				},

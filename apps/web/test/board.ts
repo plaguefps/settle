@@ -1,10 +1,15 @@
-import { attemptPlacement, createSetup, projectSetup, SetupAttempt } from "@settle/game-engine"
+import { projectGame, attemptTurn } from "@settle/game-engine"
+import { attemptPlacement, createSetup, projectSetup } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { Array, Deferred, Duration, Effect, Fiber, Option, Schema } from "effect"
 import { Application } from "pixi.js"
 import { registerBoardElement } from "../src/board-element.ts"
+import { BoardAttempt } from "../src/board-renderer"
 import { AnimationId, BoardAnimationFinished } from "../src/board-renderer.ts"
 import { acquireInitialized, makeBoardRenderer } from "../src/pixi-board.ts"
+import { gamePieces } from "../src/session-view"
+import { setupPieces } from "../src/session-view"
+import { purchaseGame } from "./game-fixture"
 
 const assert = (condition: boolean, message: string) => {
 	if (condition === false) throw new Error(message)
@@ -82,7 +87,7 @@ const run = Effect.gen(function* () {
 	Object.assign(element, {
 		projection: {
 			board,
-			setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+			pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
 			isTopologyVisible: false,
 			animations: { generation: 0, requests: [request("first")] },
 		},
@@ -98,7 +103,7 @@ const run = Effect.gen(function* () {
 	Object.assign(element, {
 		projection: {
 			board: structuredClone(board),
-			setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+			pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
 			isTopologyVisible: true,
 			animations: { generation: 0, requests: [request("first"), request("second")] },
 		},
@@ -118,7 +123,7 @@ const run = Effect.gen(function* () {
 	Object.assign(element, {
 		projection: {
 			board,
-			setup: projectSetup(createSetup({ board, seatCount: 3, generation: 1 })),
+			pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 1 }))),
 			isTopologyVisible: false,
 			animations: { generation: 1, requests: [request("replay")] },
 		},
@@ -137,7 +142,7 @@ const run = Effect.gen(function* () {
 	Object.assign(element, {
 		projection: {
 			board,
-			setup: projectSetup(createSetup({ board, seatCount: 3, generation: 2 })),
+			pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 2 }))),
 			isTopologyVisible: false,
 			animations: { generation: 2, requests: [request("stale")] },
 		},
@@ -145,7 +150,7 @@ const run = Effect.gen(function* () {
 	Object.assign(element, {
 		projection: {
 			board,
-			setup: projectSetup(createSetup({ board, seatCount: 3, generation: 3 })),
+			pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 3 }))),
 			isTopologyVisible: false,
 			animations: { generation: 3, requests: [request("current")] },
 		},
@@ -165,7 +170,7 @@ const run = Effect.gen(function* () {
 	Object.assign(element, {
 		projection: {
 			board: { ...board, vertices: [] },
-			setup: projectSetup(createSetup({ board, seatCount: 3, generation: 4 })),
+			pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 4 }))),
 			isTopologyVisible: false,
 			animations: { generation: 4, requests: [] },
 		},
@@ -191,7 +196,7 @@ const run = Effect.gen(function* () {
 
 			yield* renderer.present({
 				board,
-				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+				pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
 				isTopologyVisible: false,
 				animations: { generation: 0, requests: [] },
 			})
@@ -201,28 +206,28 @@ const run = Effect.gen(function* () {
 
 			yield* renderer.present({
 				board,
-				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+				pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
 				isTopologyVisible: false,
 				animations: { generation: 0, requests: [request("pixels")] },
 			})
 			yield* Effect.sleep("450 millis")
 			yield* renderer.present({
 				board,
-				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+				pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
 				isTopologyVisible: false,
 				animations: { generation: 0, requests: [request("pixels")] },
 			})
 			assert(snapshot() !== base, "highlight changes real rasterized pixels")
 			yield* renderer.present({
 				board: { ...board, robber: Array.getUnsafe(hexes, 0) },
-				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+				pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
 				isTopologyVisible: true,
 				animations: { generation: 0, requests: [request("pixels")] },
 			})
 			yield* Effect.sleep("600 millis")
 			yield* renderer.present({
 				board: { ...board, robber: Array.getUnsafe(hexes, 0) },
-				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
+				pieces: setupPieces(projectSetup(createSetup({ board, seatCount: 3, generation: 0 }))),
 				isTopologyVisible: true,
 				animations: { generation: 0, requests: [request("pixels")] },
 			})
@@ -255,7 +260,7 @@ const inputFixture = Effect.gen(function* () {
 		Object.assign(element, {
 			projection: {
 				board: structuredClone(board),
-				setup: view,
+				pieces: setupPieces(view),
 				isTopologyVisible: false,
 				animations: { generation: setup.generation, requests: [] },
 			},
@@ -287,10 +292,14 @@ const inputFixture = Effect.gen(function* () {
 	}
 
 	element.addEventListener("placement-attempted", event => {
-		if (!(event instanceof CustomEvent) || !Schema.is(SetupAttempt)(event.detail))
+		if (
+			!(event instanceof CustomEvent) ||
+			!Schema.is(BoardAttempt)(event.detail) ||
+			event.detail.kind !== "setup"
+		)
 			throw new Error("Invalid native attempt")
 		delivered++
-		const result = attemptPlacement({ setup, attempt: event.detail })
+		const result = attemptPlacement({ setup, attempt: event.detail.attempt })
 
 		if (result.kind !== "accepted") throw new Error(`Native rejection ${result.reason.kind}`)
 		setup = result.setup
@@ -329,8 +338,76 @@ const inputFixture = Effect.gen(function* () {
 	present()
 })
 
-Effect.runPromise(run.pipe(Effect.andThen(inputFixture))).catch(error => {
+Effect.runPromise(
+	run.pipe(
+		Effect.andThen(inputFixture),
+		Effect.andThen(() => Effect.sync(normalFixture)),
+	),
+).catch(error => {
 	Option.getOrThrow(Option.fromNullishOr(document.querySelector("#result"))).textContent =
 		String(error)
 	throw error
 })
+
+const normalFixture = () => {
+	let game = purchaseGame()
+	let kind: "road" | "settlement" | "city" = "city"
+	const element = document.createElement("settle-board")
+	element.id = "normal-board"
+	element.style.cssText = "display:block;width:720px;height:660px"
+	const status = document.createElement("pre")
+	status.id = "normal-state"
+
+	const present = () => {
+		const view = projectGame({ game })
+		const pieces = gamePieces({ game: view, kind })
+		Object.assign(element, {
+			projection: {
+				board: game.board,
+				pieces,
+				isTopologyVisible: false,
+				animations: { generation: game.generation, requests: [] },
+			},
+		})
+		status.dataset.cities = String(
+			Array.filter(game.buildings, piece => piece.kind === "city").length,
+		)
+
+		status.textContent = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))({
+			fixture: true,
+			game,
+			view,
+			targets: pieces.targets,
+		})
+	}
+
+	element.addEventListener("placement-attempted", event => {
+		if (
+			!(event instanceof CustomEvent) ||
+			!Schema.is(BoardAttempt)(event.detail) ||
+			event.detail.kind !== "build"
+		)
+			throw new Error("Expected fixture build envelope")
+		const result = attemptTurn({ game, attempt: event.detail.attempt })
+
+		if (result.kind !== "accepted") throw new Error(result.reason.kind)
+		game = result.game
+		present()
+	})
+	const heading = document.createElement("h2")
+	heading.textContent = "Validated normal-purchase fixture. Not public play."
+	document.body.append(heading, status, element)
+
+	for (const value of ["road", "settlement", "city"] as const) {
+		const button = document.createElement("button")
+		button.textContent = `Fixture ${value}`
+		button.onclick = () => {
+			kind = value
+			present()
+		}
+
+		document.body.append(button)
+	}
+
+	present()
+}

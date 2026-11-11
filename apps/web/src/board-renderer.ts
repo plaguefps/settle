@@ -1,4 +1,4 @@
-import { SetupView } from "@settle/game-engine"
+import { SetupAttempt, BuildAttempt, GameView, SetupGeneration } from "@settle/game-engine"
 import { Board, HexId } from "@settle/game-model"
 import { Schema } from "effect"
 
@@ -25,9 +25,31 @@ export const BoardAnimationFinished = Schema.Struct({ generation: Schema.Int, id
 
 export type BoardAnimationFinished = typeof BoardAnimationFinished.Type
 
+export const BoardAttempt = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("setup"), attempt: SetupAttempt }),
+	Schema.Struct({ kind: Schema.Literal("build"), attempt: BuildAttempt }),
+])
+
+export type BoardAttempt = typeof BoardAttempt.Type
+
+export const Pieces = Schema.Struct({
+	generation: SetupGeneration,
+	roads: Schema.Array(GameView.fields.roads.value),
+	buildings: Schema.Array(GameView.fields.buildings.value),
+	seats: Schema.Array(
+		Schema.Struct({
+			id: GameView.fields.seats.value.fields.id,
+			color: GameView.fields.seats.value.fields.color,
+		}),
+	),
+	targets: Schema.Array(BoardAttempt),
+})
+
+export type Pieces = typeof Pieces.Type
+
 export const BoardProjection = Schema.Struct({
 	board: Board,
-	setup: SetupView,
+	pieces: Pieces,
 	isTopologyVisible: Schema.Boolean,
 	animations: BoardAnimations,
 })

@@ -1,6 +1,6 @@
 # Settle
 
-Settle is a browser-based adaptation of base Catan for three or four players. It currently supports local initial placement. A complete game and online play are still in development.
+Settle is a browser-based adaptation of base Catan for three or four players. It supports local initial placement and normal turns. A complete game and online play are still in development.
 
 ## Run locally
 
@@ -21,7 +21,9 @@ For keyboard play, Tab to the target selector, use arrows to choose a target, th
 
 Seats place in forward order, then reverse order. Each seat places two settlements and two roads. The second settlement grants resources from adjacent productive hexes immediately. Seat panels show resources, remaining pieces, and owned locations.
 
-The demo ends at **Setup complete**. There are no normal turns, trading, or online rooms yet. Reloading starts a fresh setup.
+After the final road, seat A can **Roll dice**. Non-seven rolls produce resources from matching hexes. Choose **Build piece** to show legal road, settlement, or city targets. Select a target and confirm, or click its board marker. Costs, bank, hands, and remaining pieces update after each purchase. **End turn** passes play to the next seat.
+
+A seven grants no resources and pauses play. Discards and robber resolution belong to milestone three. Restart to play again. Trading, cards, awards, victory, online rooms, and persistence are not implemented. Reloading starts fresh.
 
 ## Board controls
 

@@ -1,18 +1,18 @@
 # Project context
 
-Settle is a Vite+ workspace monorepo for browser-based base Catan. The rewrite currently supports local initial placement for three or four seats. Normal turns and online play are not implemented. [The roadmap](docs/roadmap.md) records milestone progress.
+Settle is a Vite+ workspace monorepo for browser-based base Catan. The rewrite supports local initial placement and normal turns for three or four seats. Seven pauses for milestone-three discard and robber work. Online play is not implemented. [The roadmap](docs/roadmap.md) records milestone progress.
 
 ## Package responsibilities
 
-| Path                   | Responsibility                                                                                                          |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `apps/web`             | Foldkit application state and UI, PixiJS board rendering, browser adapters, and future audio and connections.           |
-| `apps/server`          | Scaffold for Cloudflare Workers, authentication, Durable Objects, and persistence.                                      |
-| `packages/game-model`  | Shared board IDs, schemas, integer topology, and deterministic board generation.                                        |
-| `packages/game-engine` | Headless rules and projections. Currently owns initial-placement state, validation, legal targets, and resource grants. |
-| `packages/protocol`    | Scaffold for versioned HTTP and WebSocket contracts.                                                                    |
-| `packages/bots`        | Scaffold for bot planning and heuristics.                                                                               |
-| `packages/tsconfig`    | Shared TypeScript configuration used by all source workspaces.                                                          |
+| Path                   | Responsibility                                                                                                                         |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`             | Foldkit application state and UI, PixiJS board rendering, browser adapters, and future audio and connections.                          |
+| `apps/server`          | Scaffold for Cloudflare Workers, authentication, Durable Objects, and persistence.                                                     |
+| `packages/game-model`  | Shared board IDs, schemas, integer topology, and deterministic board generation.                                                       |
+| `packages/game-engine` | Headless rules and projections. Owns Setup and Game snapshots, validation, legal targets, production, purchases, and turn transitions. |
+| `packages/protocol`    | Scaffold for versioned HTTP and WebSocket contracts.                                                                                   |
+| `packages/bots`        | Scaffold for bot planning and heuristics.                                                                                              |
+| `packages/tsconfig`    | Shared TypeScript configuration used by all source workspaces.                                                                         |
 
 `infra/` owns infrastructure and deployment composition. The future Alchemy entrypoint belongs at `infra/alchemy.run.ts`, alongside supporting infrastructure modules. This directory is currently a scaffold.
 
@@ -31,7 +31,10 @@ Internal packages export TypeScript source. Package tests live beside their code
 ## State and rendering
 
 - The engine owns game rules. Local setup runs the engine synchronously in the browser. Future network play assigns authoritative room state, deadlines, and randomness to the server and exposes viewer projections to clients.
-- `Setup` is the canonical local game state. Its accepted placement prefix determines progress, ownership, supplies, hands, and legal targets. UI controls and Pixi input use the same engine validation path.
+- A schema-backed `Session` is either placing with `Setup` or playing with `Game`. The final setup road atomically calls `startGame` and replaces the session. No live Setup remains beside Game. UI hands, bank, supplies, and legal targets come from `projectSetup` or `projectGame`.
+- DOM and Pixi deliver distinct setup/build envelopes containing full captured attempts. Roll and end-turn buttons capture engine TurnAttempts. Dice commands draw two independent d6 through installed Effect Random and preserve RollRequest identity on success or failure.
+- New board reserves a generation immediately and stores a pending request with generation and seed. Inputs are disabled and targets empty until its matching result. Restart and seat-count changes invalidate pending board and dice results. Renderer errors persist across reset until reconnect.
+- The app owns a bounded ten-entry log. The engine owns rules and accounting. Seven pauses with no roll, build, or end-turn action.
 - Placement attempts retain the generation, step, seat, and target captured from the displayed state. Restarts advance generation. Do not replace captured context with newer state when delivering an attempt.
 - Foldkit owns application state and effects. A typed custom element sends complete projections to a scoped Effect renderer. Pixi objects stay in the browser adapter.
 - The model owns board topology. Rendering projects its integer lattice without creating another adjacency graph. The board and gallery share SVG artwork definitions.

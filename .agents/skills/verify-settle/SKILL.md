@@ -1,0 +1,66 @@
+---
+name: verify-settle
+description: Drive Settle's browser initial placement, board controls, and gallery with real input and capture verification evidence.
+---
+
+# Verify Settle
+
+Verify milestone 1 at `/`. Three or four fixed local seats place initial pieces. Completion is terminal. There is no backend, login, persistence, or later turn play. Reload starts fresh at seed 2025 and three seats.
+
+## Launch
+
+From the checkout root, use Node matching `package.json` engines and pnpm 10.34.9. Run `pnpm install --frozen-lockfile` on a cold checkout. Read [the feature index](features/README.md) and choose the requested journey.
+
+Choose an unused evidence directory outside the checkout. For this run use `RUN=/tmp/settle-control-skill-evidence` only if absent, otherwise choose a unique suffix. Run:
+
+```sh
+.agents/skills/verify-settle/scripts/instance.py launch "$RUN"
+cat "$RUN/server.log"
+```
+
+The Linux helper launches the repo's web dev command on a free loopback port with `--strictPort`. It records the command, PID identity, cwd, port, tested HEAD, and dirty state in `instance.json`. Wait for Vite's ready message. A collision is a launch failure. Clean up this run and retry in a new directory. Do not reuse another server. No auth or data seeding is needed.
+
+Discover live tool schemas through `ALL_TOOLS` for `preview_status`, `preview_open`, `preview_snapshot`, `preview_act`, `preview_evaluate`, `preview_recording_start`, `preview_recording_stop`, and `t3_preview_close`. Call `preview_status` first. Open your own tab with `preview_open({target:{kind:"environment-port",port:PORT},reuseExistingTab:false})`. Retain its returned `tabId` for every call. Never drive another tab.
+
+## Doctor
+
+```sh
+.agents/skills/verify-settle/scripts/instance.py doctor "$RUN" > "$RUN/doctor.json.txt"
+```
+
+This read-only check verifies process identity and cwd, owning process group of the listening socket, unchanged git HEAD, dirty state and tracked/untracked file contents, Node/pnpm versions, and Settle HTML. Run it again whenever the instance looks wrong. Source edits after launch require a fresh launch record.
+
+Finish doctor with `preview_snapshot({tabId,save:true})`. Require title `Settle · Island 2025`, heading `Initial placement`, seed 2025, three seat panels, `Seats (changing restarts setup)`, `Settlement target for seat A`, `Restart setup`, `New board`, and a visible rendered board with legal V markers. Read-only `preview_evaluate` may inspect `document.title`, DOM text, canvas dimensions, and public option labels. HTTP success alone does not pass doctor. Record browser errors or missing textures as failures.
+
+## Drive
+
+Use [initial placement](features/initial-placement.md), [board and reset controls](features/board-controls.md), or [topology and gallery](features/topology-gallery.md). Each lists its entry points and proof. Mark each attempted path passed, failed, or skipped. A skipped path does not pass because another worked.
+
+Use `preview_act` for input. Examples are `{action:"select",selector:"#seat-count",values:["4"],tabId}`, `{action:"press",key:"Tab",tabId}`, and `{action:"click",locator:"aria-ref=REF",tabId}`. Get refs from the latest snapshot. A new snapshot, navigation, or handoff invalidates old refs. Prefer current refs or stable selectors to coordinates. If a snapshot returns no accessibility tree, use stable selectors confirmed through read-only DOM inspection. Native canvas markers need the read-only geometry recipe in the placement map. Do not call imaginary `preview_click` tools.
+
+Acceptance requires native browser input through the public app. Do not mutate model/engine state, custom-element projections, dispatch events, or call test-only endpoints. Read-only diagnostics are allowed. A proven app defect gets a precise repro and evidence, not an expanded implementation scope.
+
+## Evidence
+
+Start `preview_recording_start({tabId})` before actions. Keep a transcript with feature/path, input, before/after status, target label, seat ownership, supplies, and resource counts. Record exact HEAD, port, command, runtime versions, browser doctor, failures, and skips in `$RUN/report.md`. Save snapshots at launch, first second-settlement grant, and completion using `preview_snapshot({tabId,save:true})`. Copy returned PNG paths and snapshot text into `$RUN`.
+
+Stop with `preview_recording_stop({tabId})` and copy its returned local video path into `$RUN`. Capture actions and intermediate outcomes as well as the final screen. Evidence belongs outside the checkout and survives cleanup.
+
+Existing optional regression scripts are `apps/web/test/verify-setup.mjs` and `verify.mjs`. Supply `BOARD_TEST_ORIGIN` for your port and `SETUP_EVIDENCE` for setup artifacts. Resolve Playwright from the environment or an external test-tools install through `PLAYWRIGHT_MODULE`; use `CHROMIUM_PATH` if needed. Do not add a runtime dependency. `verify.mjs` proves adapter fixtures and textures, not public UI acceptance. `verify-setup.mjs` includes real keyboard, mouse and touch play, plus synthetic event replay and render-failure injection. Label synthetic boundary checks separately. They are not normal UI play or proof that a user can cause those failures.
+
+## Cleanup
+
+Stop recording and copy evidence before closing your tab with `t3_preview_close({tabId})`. Then run:
+
+```sh
+.agents/skills/verify-settle/scripts/instance.py cleanup "$RUN"
+ls -l "$RUN"
+```
+
+The helper verifies PID start identity, cwd and process group before signaling its group, then checks the port is closed. It refuses stale or reused PIDs. Never kill by process name. If the owner already exited, inspect its log and port and record that fact without signaling a stale PID. Confirm screenshots, video, transcript, and `cleanup.txt` remain. Clean up failed runs too.
+
+## Helpers
+
+`scripts/instance.py` supplies only launch, process doctor, and cleanup. It needs Linux `/proc`, Python 3, git, Node and pnpm on PATH. All three invocations appear above. Browser tools remain the driver. A host without these tools can use the existing external Playwright verifier, but must report the missing preview proof.
+
+Maintain the map when controls change. `/maintain-verification-skill`, when available, supports that audit. This skill grants no external publishing or messaging authority.

@@ -493,3 +493,66 @@ it("ignores stale discard edits and clears the accepted actor draft", () => {
 		}),
 	)
 })
+
+it("keeps captured maritime identity, bounded logs and renderer errors across resets", () => {
+	const game = purchaseGame()
+	const turn = projectGame({ game }).turn
+
+	if (turn.kind !== "actions") throw new Error("Expected actions")
+	const attempt = Option.getOrThrow(Array.head(turn.maritime))
+
+	const initial: Model = {
+		...init(board).model,
+		session: { kind: "playing", game },
+		log: Array.makeBy(10, i => String(i)),
+		renderError: Option.some("renderer unavailable"),
+	}
+
+	story(
+		update,
+		given(initial),
+		message(Message.SelectedMaritime({ attempt: Option.some(attempt) })),
+		model(current => expect(current.selectedMaritime).toEqual(Option.some(attempt))),
+		message(Message.AttemptedTurn({ attempt })),
+		Command.expectExact(FocusPlacement({ selector: "#maritime-pair" })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		model(current => {
+			expect(current.selectedMaritime).toEqual(Option.none())
+			expect(current.log).toHaveLength(10)
+		}),
+		message(Message.SelectedMaritime({ attempt: Option.some(attempt) })),
+		model(current => expect(current.selectedMaritime).toEqual(Option.none())),
+		message(Message.AttemptedTurn({ attempt })),
+		model(current => {
+			expect(current.placementError).toEqual(
+				Option.some("Action rejected: stale-token. Choose a current legal action."),
+			)
+			expect(current.log).toHaveLength(10)
+		}),
+	)
+
+	for (const reset of [Message.ClickedRestart(), Message.SelectedSeatCount({ seatCount: 4 })])
+		story(
+			update,
+			given({ ...initial, selectedMaritime: Option.some(attempt) }),
+			message(reset),
+			model(current => {
+				expect(current.selectedMaritime).toEqual(Option.none())
+				expect(current.renderError).toEqual(initial.renderError)
+			}),
+		)
+	const request = { generation: 1, seed: 2026 }
+	story(
+		update,
+		given({ ...initial, selectedMaritime: Option.some(attempt) }),
+		message(Message.ClickedNewBoard()),
+		Command.expectExact(GenerateBoard({ request })),
+		message(Message.SelectedMaritime({ attempt: Option.some(attempt) })),
+		message(Message.AttemptedTurn({ attempt })),
+		model(current => {
+			expect(current.selectedMaritime).toEqual(Option.none())
+			expect(current.session.kind).toBe("placing")
+		}),
+		Command.resolve(GenerateBoard, Message.FailedGenerateBoard({ request })),
+	)
+})

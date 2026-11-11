@@ -79,15 +79,15 @@ const HandFields = Schema.Record(
 	Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 19 })),
 )
 
-export const DiscardCards = Schema.StructWithRest(HandFields, [
+export const CardVector = Schema.StructWithRest(HandFields, [
 	Schema.Record(Schema.String, Schema.Unknown),
 ])
 	.check(Schema.makeFilter(hand => Record.keys(hand).length === Resource.literals.length))
 	.pipe(Schema.decodeTo(HandFields))
 
-export type DiscardCards = typeof DiscardCards.Type
+export type CardVector = typeof CardVector.Type
 
-const Hand = DiscardCards
+const Hand = CardVector
 
 const Snapshot = Schema.Struct({
 	board: Board,
@@ -113,7 +113,7 @@ const Snapshot = Schema.Struct({
 
 type Snapshot = typeof Snapshot.Type
 
-const total = (hand: DiscardCards) =>
+const total = (hand: CardVector) =>
 	Array.reduce(Resource.literals, 0, (sum, resource) => sum + hand[resource])
 
 const player = (game: Snapshot, id: SeatId) =>
@@ -132,7 +132,13 @@ const capacity = (game: Snapshot, increments: number) =>
 const rollReserve = (game: Snapshot) => game.seatCount + 8
 
 const incrementsFor = (game: Snapshot, kind: TurnAttempt["kind"]) =>
-	kind === "roll" ? rollReserve(game) : kind === "build" ? 2 : kind === "retry-theft" ? 3 : 1
+	kind === "roll"
+		? rollReserve(game)
+		: kind === "build" || kind === "maritime"
+			? 2
+			: kind === "retry-theft"
+				? 3
+				: 1
 
 const victims = (game: Snapshot, roller: SeatId) => {
 	const hex = Array.findFirst(game.board.hexes, hex => hex.id === game.robber)
@@ -344,6 +350,15 @@ export const RollAttempt = Schema.Struct({ kind: Schema.Literal("roll"), expecte
 
 export type RollAttempt = typeof RollAttempt.Type
 
+export const MaritimeAttempt = Schema.Struct({
+	kind: Schema.Literal("maritime"),
+	expected: TurnToken,
+	give: Resource,
+	receive: Resource,
+})
+
+export type MaritimeAttempt = typeof MaritimeAttempt.Type
+
 export const EndTurnAttempt = Schema.Struct({
 	kind: Schema.Literal("end-turn"),
 	expected: TurnToken,
@@ -376,7 +391,7 @@ export const BuildingCosts = {
 export const DiscardAttempt = Schema.Struct({
 	kind: Schema.Literal("discard"),
 	expected: TurnToken,
-	cards: DiscardCards,
+	cards: CardVector,
 })
 
 export type DiscardAttempt = typeof DiscardAttempt.Type
@@ -406,6 +421,7 @@ export type RetryTheftAttempt = typeof RetryTheftAttempt.Type
 
 export const TurnAttempt = Schema.Union([
 	RollAttempt,
+	MaritimeAttempt,
 	EndTurnAttempt,
 	BuildAttempt,
 	DiscardAttempt,
@@ -418,6 +434,8 @@ export type TurnAttempt = typeof TurnAttempt.Type
 
 export const TurnRejection = Schema.Struct({
 	kind: Schema.Literals([
+		"same-resource",
+		"bank-shortage",
 		"invalid-discard",
 		"invalid-hex",
 		"invalid-victim",
@@ -600,6 +618,50 @@ function build(game: Game, attempt: BuildAttempt, revision: GameRevision): Game 
 	return Game.make({ ...game, ...occupancy, seats, revision })
 }
 
+function bestRates(game: Game, seat: SeatId): globalThis.Record<Resource, 2 | 3 | 4> {
+	const rates: globalThis.Record<Resource, 2 | 3 | 4> = {
+		lumber: 4,
+		wool: 4,
+		grain: 4,
+		brick: 4,
+		ore: 4,
+	}
+
+	for (const port of game.board.ports) {
+		const edge = Option.getOrThrow(Array.findFirst(game.board.edges, edge => edge.id === port.edge))
+
+		if (
+			!Array.some(
+				game.buildings,
+				building => building.seat === seat && edge.vertices.includes(building.vertex),
+			)
+		)
+			continue
+
+		for (const resource of Resource.literals) {
+			if (port.trade.kind === "generic") rates[resource] = rates[resource] === 2 ? 2 : 3
+			else if (port.trade.resource === resource) rates[resource] = 2
+		}
+	}
+
+	return rates
+}
+
+function rejectMaritime(game: Game, attempt: MaritimeAttempt): Option.Option<TurnRejection> {
+	if (attempt.give === attempt.receive) return Option.some({ kind: "same-resource" })
+
+	if (
+		player(game, attempt.expected.seat).hand[attempt.give] <
+		bestRates(game, attempt.expected.seat)[attempt.give]
+	)
+		return Option.some({ kind: "unaffordable" })
+
+	if (Array.reduce(game.seats, 0, (sum, seat) => sum + seat.hand[attempt.receive]) >= 19)
+		return Option.some({ kind: "bank-shortage" })
+
+	return Option.none()
+}
+
 export const attemptTurn = ({
 	game,
 	attempt,
@@ -614,6 +676,7 @@ export const attemptTurn = ({
 	const requiredPhase = {
 		roll: "awaiting-roll",
 		build: "actions",
+		maritime: "actions",
 		"end-turn": "actions",
 		discard: "discarding",
 		"move-robber": "moving-robber",
@@ -644,6 +707,28 @@ export const attemptTurn = ({
 		if (Option.isSome(rejection)) return { kind: "rejected", reason: rejection.value }
 
 		return { kind: "accepted", game: build(game, attempt, revision) }
+	}
+
+	if (attempt.kind === "maritime") {
+		const rejection = rejectMaritime(game, attempt)
+
+		if (Option.isSome(rejection)) return { kind: "rejected", reason: rejection.value }
+		const rate = bestRates(game, attempt.expected.seat)[attempt.give]
+
+		const seats = Array.map(game.seats, seat =>
+			seat.id !== attempt.expected.seat
+				? seat
+				: {
+						...seat,
+						hand: {
+							...seat.hand,
+							[attempt.give]: seat.hand[attempt.give] - rate,
+							[attempt.receive]: seat.hand[attempt.receive] + 1,
+						},
+					},
+		)
+
+		return { kind: "accepted", game: Game.make({ ...game, seats, revision }) }
 	}
 
 	const phase: GamePhase = Match.value(attempt).pipe(
@@ -800,6 +885,8 @@ const AvailableTurn = Schema.Union([
 	Schema.Struct({
 		kind: Schema.Literal("actions"),
 		builds: Schema.Array(BuildAttempt),
+		rates: Schema.Record(Resource, Schema.Literals([2, 3, 4])),
+		maritime: Schema.Array(MaritimeAttempt).check(Schema.isMaxLength(20)),
 		endTurn: EndTurnAttempt,
 	}),
 	Schema.Struct({
@@ -961,6 +1048,16 @@ export const projectGame = ({ game }: { readonly game: Game }): GameView => {
 			return {
 				kind: phase.kind,
 				builds,
+				rates: bestRates(game, phase.seat),
+				maritime: Array.filter(
+					Array.flatMap(Resource.literals, give =>
+						Array.map(
+							Resource.literals,
+							receive => ({ kind: "maritime", expected, give, receive }) satisfies MaritimeAttempt,
+						),
+					),
+					attempt => capacity(game, 2) && Option.isNone(rejectMaritime(game, attempt)),
+				),
 				endTurn: { kind: "end-turn", expected },
 			} satisfies GameView["turn"]
 		}),
@@ -1024,7 +1121,7 @@ function sevenAttempt(
 	const actions = { kind: "actions", ...context } satisfies GamePhase
 
 	if (attempt.kind === "discard" && phase.kind === "discarding") {
-		const decoded = Schema.decodeResult(DiscardCards)(attempt.cards)
+		const decoded = Schema.decodeResult(CardVector)(attempt.cards)
 		const hand = player(game, phase.queue.actor).hand
 
 		if (

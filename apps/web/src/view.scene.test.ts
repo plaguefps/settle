@@ -111,3 +111,29 @@ it("edits five token-owned discard fields and advances to the robber selector", 
 		expect(selector("#placement-target")).toExist(),
 	)
 })
+
+it("selects a captured maritime exchange, clears it after payment, and ends turn", () => {
+	const game = purchaseGame()
+	const turn = projectGame({ game }).turn
+
+	if (turn.kind !== "actions") throw new Error("Expected actions")
+	const attempt = Option.getOrThrow(Array.head(turn.maritime))
+	scene(
+		{ update, view },
+		given({ ...init(board).model, session: { kind: "playing", game } }),
+		change(selector("#maritime-pair"), `${attempt.give}:${attempt.receive}`),
+		expect(
+			text(`Pay ${turn.rates[attempt.give]} ${attempt.give}. Receive 1 ${attempt.receive}.`),
+		).toExist(),
+		click(role("button", { name: "Exchange cards" })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		expect(
+			text(`Seat A traded ${turn.rates[attempt.give]} ${attempt.give} for 1 ${attempt.receive}.`),
+		).toExist(),
+		expectAll(all.role("button", { name: "Exchange cards" })).toHaveCount(0),
+		expect(selector("#maritime-pair")).toExist(),
+		click(role("button", { name: "End turn" })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		expect(role("button", { name: "Roll dice" })).toExist(),
+	)
+})

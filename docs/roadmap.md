@@ -2,7 +2,7 @@
 
 The goal is a browser version of base Catan for three or four players. These eight milestones are in implementation order.
 
-Progress describes the rewrite on `effect-rewrite`. Milestones one through three are complete and independently verified within their stated scope. Trading and the remaining base-game rules are not implemented.
+Progress describes the rewrite on `effect-rewrite`. Milestones one through three are complete and independently verified within their stated scope. Bank and port exchanges are implemented. Player trades and the remaining base-game rules are not implemented.
 
 ## Progress at a glance
 
@@ -11,7 +11,7 @@ Progress describes the rewrite on `effect-rewrite`. Milestones one through three
 | 1     | Initial placement         | Three or four local seats complete both rounds of legal starting placement.                  | Complete and verified.                                                                 |
 | 2     | Normal turn loop          | Players roll, collect resources, build, upgrade cities, and end turns.                       | Complete and verified.                                                                 |
 | 3     | Seven and robber          | Discards, robber movement, blocked production, and stealing work.                            | Complete and verified.                                                                 |
-| 4     | Trading                   | Bank, port, and player trades work through usable controls.                                  | Not started. Ports are generated and displayed.                                        |
+| 4     | Trading                   | Bank, port, and player trades work through usable controls.                                  | Partially implemented. Bank and port exchanges work. Player trades are unfinished.     |
 | 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.         | Not started.                                                                           |
 | 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                      | Scaffold only. Server and protocol packages have no implementation.                    |
 | 7     | Reliability and usability | Games survive refreshes and reconnects, and required actions are clear on supported devices. | Setup has input safety and accessibility groundwork. Game recovery is not implemented. |
@@ -73,7 +73,7 @@ Players can trade with the bank at the standard rate, use ports they own at the 
 
 ### Current progress
 
-Not started. The board has port locations and trade ratios, but no port ownership effects, resource exchanges, or trade interface.
+Partially implemented. Local bank and owned-port exchanges are available during actions, including after seven resolution. The engine derives 4:1, 3:1, and matching outgoing-resource 2:1 rates from owned endpoint settlements or cities. Exchanges are atomic and use captured attempts. Player proposals, responses, counters, and cancellation remain unimplemented.
 
 ## 5. Complete base-game rules
 

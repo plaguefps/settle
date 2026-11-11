@@ -35,3 +35,5 @@ Preconditions:
 - Synthetic stale-input checks in the existing verifier do not prove a user can submit stale input.
 
 Restart is available during every turn phase, including seven and pending dice. New board immediately disables inputs and empties targets while keeping the displayed board. Repeated requests advance the latest requested seed. Late results cannot overwrite newer play. Renderer failure alerts persist across all reset controls.
+
+Maritime exchange selection also clears on restart, seat-count change, and New board. No exchange can submit while board generation is pending. Renderer errors persist.

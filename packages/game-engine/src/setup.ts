@@ -132,6 +132,7 @@ export type SetupView = typeof SetupView.Type
 const owner = (seatCount: SeatCount, step: number): SeatId => {
 	const pair = Math.floor(step / 2)
 
+	// The validated placement prefix keeps the snake-order index within the roster.
 	return Option.getOrThrow(Array.get(seats, pair < seatCount ? pair : 2 * seatCount - 1 - pair)).id
 }
 
@@ -144,8 +145,10 @@ const progressAt = (setup: Snapshot): SetupProgress => {
 	const expected = { generation: setup.generation, step }
 
 	if (step % 2 === 0) return { kind: "settlement", seat, round, expected, legalVertices: [] }
+	// An odd placement count has a preceding placement.
 	const previous = Option.getOrThrow(Array.last(setup.placements))
 
+	// Prefix validation alternates settlements and roads; a road here is an engine defect.
 	if (previous.kind !== "settlement") throw new Error("Invalid setup prefix")
 
 	return { kind: "road", seat, round, expected, settlement: previous.vertex, legalEdges: [] }

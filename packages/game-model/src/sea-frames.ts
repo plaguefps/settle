@@ -61,6 +61,7 @@ export const createSeaFrames = ({
 				Effect.gen(function* () {
 					const edge = yield* Array.get(frameCoast, printed.offset).pipe(
 						Effect.fromOption,
+						// The base coast has six five-edge frames; every printed port offset is within its frame.
 						Effect.orDie,
 					)
 

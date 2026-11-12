@@ -52,6 +52,7 @@ export const makePieceScene = ({
 		}
 
 		const color = (seat: Pieces["seats"][number]["id"]) =>
+			// Engine projections include every piece owner; absence means a mismatched projection.
 			Option.getOrThrow(Array.findFirst(pieces.seats, item => item.id === seat)).color
 
 		const sync = (
@@ -93,6 +94,7 @@ export const makePieceScene = ({
 		}
 
 		const edgePoints = (id: EdgeId) => {
+			// Engine road targets and owned roads reference this board; absence means corrupt topology.
 			const edge = Option.getOrThrow(Array.findFirst(board.edges, edge => edge.id === id))
 			const a = point(edge.vertices[0])
 			const b = point(edge.vertices[1])
@@ -163,6 +165,7 @@ export const makePieceScene = ({
 				target.hitArea = new Rectangle(-22, -12, 44, 24)
 			}
 
+			// Engine targets belong to this board; a missing marker ID means mismatched projections.
 			const marker =
 				placement.kind === "hex"
 					? `H${Option.getOrThrow(Array.findFirstIndex(board.hexes, hex => hex.id === placement.hex)) + 1}`
@@ -217,6 +220,7 @@ export const makePieceScene = ({
 					? edgePoints(target.edge)
 					: target.kind === "hex"
 						? (() => {
+								// Engine robber targets reference this board; absence means mismatched projections.
 								const hex = Option.getOrThrow(
 									Array.findFirst(board.hexes, hex => hex.id === target.hex),
 								)

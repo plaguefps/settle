@@ -25,9 +25,11 @@ import {
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
+// Abort the test if a fixture has no candidate to select.
 const first = <T>(items: readonly T[]): T => Option.getOrThrow(Array.head(items))
 
 const accepted = (result: TurnResult): Game => {
+	// A rejected fixture action must abort the test.
 	if (result.kind === "rejected") throw new Error(result.reason.kind)
 
 	return result.game
@@ -40,6 +42,7 @@ const handoff = (seatCount: 3 | 4): Game => {
 		const progress = projectSetup(setup).progress
 
 		if (progress.kind === "complete")
+			// Abort the fixture if completed setup cannot start a game.
 			return initializeFixtureDeck(Result.getOrThrow(startGame({ setup })))
 
 		const placement =
@@ -52,6 +55,7 @@ const handoff = (seatCount: 3 | 4): Game => {
 			attempt: { expected: progress.expected, seat: progress.seat, placement },
 		})
 
+		// A rejected fixture action must abort the test.
 		if (result.kind === "rejected") throw new Error(result.reason.kind)
 		setup = result.setup
 	}
@@ -77,10 +81,12 @@ const apply = (game: Game, target: BuildTarget) =>
 const roll = (game: Game, dice: typeof import("./index").Dice.Type = [1, 1]): Game => {
 	const view = projectGame({ game })
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (view.turn.kind !== "awaiting-roll") throw new Error("expected roll")
 	const pending = accepted(attemptTurn({ game, attempt: view.turn.roll }))
 
 	if (pending.progress.kind !== "running" || pending.progress.activity.kind !== "roll-pending")
+		// Abort the test when the fixture does not reach the required state.
 		throw new Error("expected pending")
 	expect(projectGame({ game: pending }).turn).toEqual({
 		kind: "roll-pending",
@@ -108,6 +114,7 @@ const funded = (game: Game = roll(base)): Game =>
 const builds = (game: Game) => {
 	const turn = projectGame({ game }).turn
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "actions") throw new Error("expected actions")
 
 	return turn.builds
@@ -261,6 +268,7 @@ describe("construction after real setup handoff", () => {
 		for (const kind of ["road", "city", "road"] as const) game = apply(game, targetOf(game, kind))
 		const turn = projectGame({ game }).turn
 
+		// An unexpected turn phase invalidates the fixture and must fail the test.
 		if (turn.kind !== "actions") throw new Error("expected actions")
 		const next = accepted(attemptTurn({ game, attempt: turn.endTurn }))
 		expect(projectGame({ game: next }).phase).toEqual({ kind: "awaiting-roll", seat: "B" })
@@ -275,6 +283,7 @@ describe("construction after real setup handoff", () => {
 		const game = funded()
 		const target = targetOf(game, "city")
 
+		// Abort the test when the fixture does not reach the required state.
 		if (target.kind !== "city") throw new Error("expected city")
 
 		const hex = first(

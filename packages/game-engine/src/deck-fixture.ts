@@ -10,6 +10,7 @@ import {
 } from "./setup"
 
 export function initializeFixtureDeck(game: Game): Game {
+	// An unexpected game phase invalidates the fixture and must fail the test.
 	if (game.progress.kind !== "deck-pending") throw new Error("Fixture must start with pending deck")
 
 	const result = resolveDevelopmentDeck({
@@ -18,6 +19,7 @@ export function initializeFixtureDeck(game: Game): Game {
 		deck: standardDeck(),
 	})
 
+	// A rejected fixture action must abort the test.
 	if (result.kind !== "accepted") throw new Error("Fixture deck rejected")
 
 	return result.game
@@ -38,21 +40,25 @@ export function createInitializedFixtureGame({
 		const progress = projectSetup(setup).progress
 
 		if (progress.kind === "complete")
+			// Abort the fixture if completed setup cannot start a game.
 			return initializeFixtureDeck(Result.getOrThrow(startGame({ setup })))
 
 		const placement =
 			progress.kind === "settlement"
 				? {
 						kind: "settlement" as const,
+						// Abort the test if the fixture has no required candidate.
 						vertex: Option.getOrThrow(Array.head(progress.legalVertices)),
 					}
-				: { kind: "road" as const, edge: Option.getOrThrow(Array.head(progress.legalEdges)) }
+				: // Abort the test if the fixture has no required candidate.
+					{ kind: "road" as const, edge: Option.getOrThrow(Array.head(progress.legalEdges)) }
 
 		const result = attemptPlacement({
 			setup,
 			attempt: { expected: progress.expected, seat: progress.seat, placement },
 		})
 
+		// A rejected fixture action must abort the test.
 		if (result.kind !== "accepted") throw new Error(result.reason.kind)
 		setup = result.setup
 	}

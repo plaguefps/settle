@@ -489,6 +489,7 @@ const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message>
 			Match.when(
 				{ kind: "maritime" },
 				attempt =>
+					// Accepted maritime attempts retain the validated actor in both game snapshots.
 					`Seat ${attempt.expected.seat} traded ${Option.getOrThrow(Array.findFirst(game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give] - Option.getOrThrow(Array.findFirst(result.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give]} ${attempt.give} for 1 ${attempt.receive}.`,
 			),
 			Match.when(
@@ -753,6 +754,7 @@ export const update = (model: Model, message: Message) =>
 				)
 
 			if (projectSetup(result.setup).progress.kind === "complete") {
+				// The completed setup check above excludes startGame's only rejection, incomplete-setup.
 				const game = Result.getOrThrow(startGame({ setup: result.setup }))
 
 				if (game.progress.kind !== "deck-pending")

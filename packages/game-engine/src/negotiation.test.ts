@@ -26,6 +26,7 @@ const zero = { brick: 0, lumber: 0, wool: 0, grain: 0, ore: 0 }
 const terms = { give: { ...zero, brick: 2, wool: 1 }, receive: { ...zero, ore: 2, grain: 1 } }
 
 const accepted = (result: TurnResult) => {
+	// A rejected fixture action must abort the test.
 	if (result.kind !== "accepted") throw new Error(result.reason.kind)
 
 	return result.game
@@ -51,10 +52,12 @@ const fixture = (count: 3 | 4 = 3) => {
 			},
 		})
 
+		// A rejected fixture action must abort the test.
 		if (result.kind === "rejected") throw new Error(result.reason.kind)
 		setup = result.setup
 	}
 
+	// Abort the fixture if completed setup cannot start a game.
 	const base = initializeFixtureDeck(Result.getOrThrow(startGame({ setup })))
 
 	return Game.make({
@@ -88,6 +91,7 @@ const proposal = (game: Game, from: SeatId = "A", to: SeatId = "B"): TurnAttempt
 const offered = (game: Game) => {
 	const turn = projectGame({ game }).turn
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "trade-offered") throw new Error("Expected offer")
 
 	return turn
@@ -117,6 +121,7 @@ describe("bilateral negotiation", () => {
 
 				for (const close of turn.closes)
 					expect(accepted(attemptTurn({ game: open, attempt: close })).seats).toEqual(game.seats)
+				// Abort the test if the fixture offer lacks the required response.
 				const attempt = Option.getOrThrow(turn.accept)
 				const paid = accepted(attemptTurn({ game: open, attempt }))
 				expect(projectGame({ game: paid }).bank).toEqual(view.bank)
@@ -155,6 +160,7 @@ describe("bilateral negotiation", () => {
 		reject(open, { kind: "accept-trade", expected: token(open) }, "wrong-seat")
 		const ordinary = projectGame({ game }).turn
 
+		// Abort the test when the fixture does not reach the required state.
 		if (ordinary.kind !== "actions") throw new Error("actions")
 
 		for (const attempt of [ordinary.endTurn, ...ordinary.maritime, ...ordinary.builds])
@@ -206,6 +212,7 @@ describe("bilateral negotiation", () => {
 
 		const counter: TurnAttempt = {
 			kind: "counter-trade",
+			// Abort the test if the fixture offer lacks the required response.
 			expected: Option.getOrThrow(old.counter),
 			terms: { give: terms.receive, receive: terms.give },
 		}
@@ -218,6 +225,7 @@ describe("bilateral negotiation", () => {
 		})
 		expect(replaced.seats).toEqual(base.seats)
 
+		// Abort the test if the fixture offer lacks the required response.
 		for (const attempt of [Option.getOrThrow(old.accept), ...old.closes, counter])
 			reject(replaced, attempt, "stale-token")
 		reject(replaced, { kind: "accept-trade", expected: token(replaced, "B") }, "wrong-seat")
@@ -226,6 +234,7 @@ describe("bilateral negotiation", () => {
 			{ kind: "accept-trade", expected: { ...token(replaced), generation: 1 } },
 			"stale-token",
 		)
+		// Abort the test if the fixture offer lacks the required response.
 		accepted(attemptTurn({ game: replaced, attempt: Option.getOrThrow(offered(replaced).accept) }))
 	})
 	it("reserves close and end capacity at the revision boundary and rejects corrupt snapshots", () => {
@@ -235,10 +244,12 @@ describe("bilateral negotiation", () => {
 		expect(offered(open).counter).toEqual(Option.none())
 		reject(open, { kind: "counter-trade", expected: token(open, "B"), terms }, "revision-exhausted")
 
+		// Abort the test if the fixture offer lacks the required response.
 		for (const attempt of [...offered(open).closes, Option.getOrThrow(offered(open).accept)]) {
 			const closed = accepted(attemptTurn({ game: open, attempt }))
 			const turn = projectGame({ game: closed }).turn
 
+			// An unexpected turn phase invalidates the fixture and must fail the test.
 			if (turn.kind !== "actions") throw new Error("actions")
 			expect(accepted(attemptTurn({ game: closed, attempt: turn.endTurn })).revision).toBe(
 				Number.MAX_SAFE_INTEGER,
@@ -252,6 +263,7 @@ describe("bilateral negotiation", () => {
 				game: first,
 				attempt: {
 					kind: "counter-trade",
+					// Abort the test if the fixture offer lacks the required response.
 					expected: Option.getOrThrow(offered(first).counter),
 					terms,
 				},

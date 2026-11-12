@@ -16,8 +16,10 @@ const boards = await Effect.runPromise(
 	Effect.forEach([0, 1, 42, 2025, 0xffffffff], seed => createBaseBoard({ seed })),
 )
 
+// Abort the test if a fixture has no candidate to select.
 const board = Option.getOrThrow(Array.head(boards))
 
+// Abort the test if a fixture has no candidate to select.
 const first = <T>(items: readonly T[]): T => Option.getOrThrow(Array.head(items))
 
 const initial = () => createSetup({ board, seatCount: 3, generation: 7 })
@@ -25,6 +27,7 @@ const initial = () => createSetup({ board, seatCount: 3, generation: 7 })
 const capture = (setup: Setup, placement: SetupPlacement): SetupAttempt => {
 	const progress = projectSetup(setup).progress
 
+	// Abort the test when the fixture does not reach the required state.
 	if (progress.kind === "complete") throw new Error("No active seat")
 
 	return { expected: progress.expected, seat: progress.seat, placement }
@@ -39,6 +42,7 @@ const nextAttempt = (setup: Setup): SetupAttempt => {
 		case "road":
 			return capture(setup, { kind: "road", edge: first(progress.legalEdges) })
 		case "complete":
+			// Abort the test when the fixture does not reach the required state.
 			throw new Error("Setup complete")
 	}
 }
@@ -46,6 +50,7 @@ const nextAttempt = (setup: Setup): SetupAttempt => {
 const accept = (setup: Setup, attempt = nextAttempt(setup)): Setup => {
 	const result = attemptPlacement({ setup, attempt })
 
+	// A rejected fixture action must abort the test.
 	if (result.kind === "rejected") throw new Error(result.reason.kind)
 
 	return result.setup
@@ -146,6 +151,7 @@ describe("initial placement", () => {
 							verifyProjection(setup)
 							const progress = projectSetup(setup).progress
 
+							// Abort the test when the fixture does not reach the required state.
 							if (progress.kind !== "settlement") throw new Error("Expected settlement")
 							expect(progress.seat).toBe(seat)
 							expect(progress.round).toBe(pair < seatCount ? 1 : 2)
@@ -251,6 +257,7 @@ describe("initial placement", () => {
 		const road = first(projectSetup(setup).roads).edge
 		reject(setup, capture(setup, { kind: "settlement", vertex: settlement }), "occupied-vertex")
 
+		// Missing referenced board geometry must fail the test.
 		const edge = Option.getOrThrow(
 			Array.findFirst(board.edges, edge => edge.vertices.includes(settlement)),
 		)
@@ -260,6 +267,7 @@ describe("initial placement", () => {
 		const pending = accept(setup)
 		reject(pending, capture(pending, { kind: "road", edge: road }), "occupied-edge")
 
+		// Missing referenced board geometry must fail the test.
 		const oldRoad = Option.getOrThrow(
 			Array.findFirst(board.edges, edge => edge.vertices.includes(settlement) && edge.id !== road),
 		)
@@ -282,6 +290,7 @@ describe("initial placement", () => {
 
 		setup = accept(setup)
 
+		// Missing referenced board geometry must fail the test.
 		const spare = Option.getOrThrow(
 			Array.findFirst(
 				board.edges,
@@ -316,12 +325,14 @@ describe("setup serialization", () => {
 
 				const neighbor = first(
 					Array.filter(
+						// Missing referenced board geometry must fail the test.
 						Option.getOrThrow(Array.findFirst(board.edges, edge => edge.vertices.includes(vertex)))
 							.vertices,
 						id => id !== vertex,
 					),
 				)
 
+				// Missing referenced board geometry must fail the test.
 				const unrelated = Option.getOrThrow(
 					Array.findFirst(board.edges, edge => !edge.vertices.includes(vertex)),
 				).id

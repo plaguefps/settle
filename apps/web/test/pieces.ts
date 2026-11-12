@@ -7,6 +7,7 @@ import { pieceSvg } from "../src/piece-art"
 import { acquireInitialized } from "../src/pixi-board"
 
 const assert = (condition: boolean, message: string) => {
+	// A failed browser assertion must abort verification.
 	if (condition === false) throw new Error(message)
 }
 
@@ -15,8 +16,10 @@ const pixels = (texture: Texture, app: Application) => {
 	const rendered = app.renderer.extract.canvas(sprite)
 	sprite.destroy()
 
+	// A non-canvas renderer result must fail browser texture verification.
 	if (!(rendered instanceof HTMLCanvasElement)) throw new Error("Expected browser canvas")
 
+	// A missing pixel context must fail browser texture verification.
 	const context = Option.getOrThrow(Option.fromNullishOr(rendered.getContext("2d")))
 
 	return { canvas: rendered, context }
@@ -129,6 +132,7 @@ const run = Effect.gen(function* () {
 						create: () => failedApp,
 						initialize: application =>
 							application.init({ autoStart: false, preference: "webgl" }).then(() => {
+								// Deliberately reject initialization to verify texture cleanup.
 								throw new Error("Fixture initialization failure")
 							}),
 						destroy: application => application.destroy(true, { children: true }),
@@ -147,10 +151,12 @@ const run = Effect.gen(function* () {
 		}
 	}
 
+	// The verification page requires its result element to report failures.
 	Option.getOrThrow(Option.fromNullishOr(document.querySelector("#result"))).textContent = "passed"
 })
 
 Effect.runPromise(run).catch(error => {
+	// The verification page requires its result element to report failures.
 	Option.getOrThrow(Option.fromNullishOr(document.querySelector("#result"))).textContent =
 		String(error)
 })

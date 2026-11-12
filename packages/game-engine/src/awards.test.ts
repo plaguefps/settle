@@ -24,11 +24,13 @@ const board = await Effect.runPromise(
 	}),
 )
 
+// Abort the test if a fixture has no candidate to select.
 const first = <T>(items: readonly T[]) => Option.getOrThrow(Array.head(items))
 
 const edgeAt = (id: EdgeId) => first(Array.filter(board.edges, edge => edge.id === id))
 
 const accepted = (result: TurnResult) => {
+	// A rejected fixture action must abort the test.
 	if (result.kind === "rejected") throw new Error(result.reason.kind)
 
 	return result.game
@@ -68,6 +70,7 @@ const path = (length: number, excluded: readonly EdgeId[] = []): readonly EdgeId
 		if (Option.isSome(found)) return found.value
 	}
 
+	// Abort the test when the fixture does not reach the required state.
 	throw new Error("No path")
 }
 
@@ -223,6 +226,7 @@ const fixture = (
 		generation: SetupGeneration.make(0),
 	})
 
+	// Abort the test when the fixture does not reach the required state.
 	if (initialized.progress.kind !== "running") throw new Error("Expected initialized fixture")
 
 	return Game.make({
@@ -537,6 +541,7 @@ describe("own-turn victory and terminal freeze", () => {
 			game: base,
 		}).turn
 
+		// An unexpected turn phase invalidates the fixture and must fail the test.
 		if (turn.kind !== "actions") throw new Error("Expected actions")
 
 		const expected = {
@@ -769,6 +774,7 @@ describe("own-turn victory and terminal freeze", () => {
 			game,
 		}).turn
 
+		// An unexpected turn phase invalidates the fixture and must fail the test.
 		if (turn.kind !== "actions") throw new Error("Expected actions")
 
 		const next = accepted(
@@ -873,6 +879,7 @@ it("a settlement cut leaves tied challengers unheld, then a road reacquires the 
 		game: actions,
 	}).turn
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "actions") throw new Error("Expected actions")
 
 	const attempt = first(
@@ -991,11 +998,14 @@ it("defers a cut-induced off-turn award victory and a trade responder until turn
 
 	const turn = projectGame({ game: offered }).turn
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "trade-offered") throw new Error("Expected offer")
+	// Abort the test if the fixture offer lacks the required response.
 	const traded = accepted(attemptTurn({ game: offered, attempt: Option.getOrThrow(turn.accept) }))
 	expect(projectGame({ game: traded }).phase.kind).toBe("actions")
 	const actions = projectGame({ game: traded }).turn
 
+	// Abort the test when the fixture does not reach the required state.
 	if (actions.kind !== "actions") throw new Error("Expected actions")
 	const ended = accepted(attemptTurn({ game: traded, attempt: actions.endTurn }))
 	expect(projectGame({ game: ended }).phase).toEqual({ kind: "terminal", winner: "B" })
@@ -1019,6 +1029,7 @@ it("ends a winning first free road without requiring its second placement", () =
 		}),
 	)
 
+	// An unexpected game phase invalidates the fixture and must fail the test.
 	if (base.progress.kind !== "running") throw new Error("Expected running")
 	const remaining = [...base.progress.remaining]
 	remaining.splice(remaining.indexOf("road-building"), 1)

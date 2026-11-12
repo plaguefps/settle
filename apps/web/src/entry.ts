@@ -18,5 +18,6 @@ Runtime.run(
 		container: document.getElementById("root"),
 		devTools: { Message },
 	}),
+	// Startup uses a fixed valid seed; board generation failure is a fatal initialization defect.
 	{ flags: createBaseBoard({ seed: 2025 }).pipe(Effect.orDie) },
 )

@@ -49,7 +49,8 @@ export const turnControls = ({
 				onSome: setup =>
 					setup.progress.kind === "complete"
 						? "Starting turns."
-						: `Seat ${setup.progress.seat} (${Option.getOrThrow(Array.findFirst(setup.seats, seat => setup.progress.kind !== "complete" && seat.id === setup.progress.seat)).color}), round ${setup.progress.round} of 2. Place a ${setup.progress.kind}${setup.progress.kind === "road" ? " touching your new settlement" : " at a marked vertex"}.`,
+						: // Setup progress names a seat in its projected roster; absence means an engine defect.
+							`Seat ${setup.progress.seat} (${Option.getOrThrow(Array.findFirst(setup.seats, seat => setup.progress.kind !== "complete" && seat.id === setup.progress.seat)).color}), round ${setup.progress.round} of 2. Place a ${setup.progress.kind}${setup.progress.kind === "road" ? " touching your new settlement" : " at a marked vertex"}.`,
 				onNone: () =>
 					Option.match(phase, {
 						onNone: () => "",
@@ -191,6 +192,7 @@ export const turnControls = ({
 
 						const key = (give: Resource, receive: Resource) => `${give}:${receive}`
 
+						// The engine projects end-turn attempts for the active seat in this same roster.
 						const hand = Option.getOrThrow(
 							Array.findFirst(game.seats, seat => seat.id === turn.endTurn.expected.seat),
 						).hand
@@ -335,6 +337,7 @@ export const turnControls = ({
 										h.OnClick(Message.AttemptedTurn({ attempt })),
 									],
 									[
+										// The engine projects victim choices only for seats in this same roster.
 										`Steal from seat ${attempt.victim} (${Array.reduce(Resource.literals, 0, (sum, r) => sum + Option.getOrThrow(Array.findFirst(game.seats, s => s.id === attempt.victim)).hand[r])} cards)`,
 									],
 								),
@@ -420,6 +423,7 @@ export const turnControls = ({
 											const id = targetId(attempt)
 											const target = targetOf(attempt)
 
+											// Engine targets reference this board; a missing ID means mismatched projections.
 											const index =
 												target.kind === "hex"
 													? Option.getOrThrow(
@@ -446,6 +450,7 @@ export const turnControls = ({
 												[
 													Option.getOrElse(label, () => {
 														if (target.kind === "hex") {
+															// Engine robber targets reference this board; absence means mismatched projections.
 															const hex = Option.getOrThrow(
 																Array.findFirst(state.board.hexes, hex => hex.id === target.hex),
 															)

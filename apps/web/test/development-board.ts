@@ -8,13 +8,17 @@ import { developmentGame } from "./development-fixture"
 
 export const verifyFreeRoadGestures = () => {
 	const game = developmentGame({ card: "road-building", beforeRoll: true })
+	// Abort the test if the fixture seat has no development hand.
 	const local = Option.getOrThrow(projectLocalDevelopment({ game, seat: "A" }))
+	// Abort the test if the fixture has no required candidate.
 	const play = Option.getOrThrow(Array.head(local.plays))
 	const committed = attemptTurn({ game, attempt: play })
 
+	// A rejected fixture action must abort the test.
 	if (committed.kind !== "accepted") throw new Error("Expected Road Building")
 	const first = gamePieces({ game: projectGame({ game: committed.game }), kind: "road" })
 
+	// Abort the fixture if its required board target is unavailable.
 	const captured = Option.getOrThrow(
 		Array.findFirst(first.targets, candidate => {
 			if (candidate.kind !== "free-road") return false
@@ -36,9 +40,11 @@ export const verifyFreeRoadGestures = () => {
 		}),
 	)
 
+	// Abort the test when the fixture does not reach the required state.
 	if (captured.kind !== "free-road") throw new Error("Expected free road")
 	const placed = attemptTurn({ game: committed.game, attempt: captured.attempt })
 
+	// A rejected fixture action must abort the test.
 	if (placed.kind !== "accepted") throw new Error("Expected first road")
 	const second = gamePieces({ game: projectGame({ game: placed.game }), kind: "road" })
 	const pieces = { road: Texture.WHITE, settlement: Texture.WHITE, city: Texture.WHITE }
@@ -64,6 +70,7 @@ export const verifyFreeRoadGestures = () => {
 	const receipts: string[] = []
 
 	const check = (condition: boolean, receipt: string) => {
+		// A failed browser assertion must abort verification.
 		if (!condition) throw new Error(receipt)
 		receipts.push(receipt)
 	}
@@ -71,6 +78,7 @@ export const verifyFreeRoadGestures = () => {
 	try {
 		scene.present(game.board, false, first)
 
+		// Abort the fixture if its required board target is unavailable.
 		const target = Option.getOrThrow(
 			Array.findFirst(
 				scene.pieces.targets.children,

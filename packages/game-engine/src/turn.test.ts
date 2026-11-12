@@ -24,9 +24,11 @@ import {
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
+// Abort the test if a fixture has no candidate to select.
 const first = <T>(items: readonly T[]): T => Option.getOrThrow(Array.head(items))
 
 const accepted = (result: TurnResult): Game => {
+	// A rejected fixture action must abort the test.
 	if (result.kind === "rejected") throw new Error(result.reason.kind)
 
 	return result.game
@@ -39,6 +41,7 @@ const handoff = (seatCount: 3 | 4): Game => {
 		const progress = projectSetup(setup).progress
 
 		if (progress.kind === "complete")
+			// Abort the fixture if completed setup cannot start a game.
 			return initializeFixtureDeck(Result.getOrThrow(startGame({ setup })))
 
 		const placement =
@@ -51,6 +54,7 @@ const handoff = (seatCount: 3 | 4): Game => {
 			attempt: { expected: progress.expected, seat: progress.seat, placement },
 		})
 
+		// A rejected fixture action must abort the test.
 		if (result.kind === "rejected") throw new Error(result.reason.kind)
 		setup = result.setup
 	}
@@ -71,6 +75,7 @@ const begin = (snapshot: Game, seat: SeatId = "A") =>
 
 const requestFor = (snapshot: Game): RollRequest => {
 	if (snapshot.progress.kind !== "running" || snapshot.progress.activity.kind !== "roll-pending")
+		// Abort the test when the fixture does not reach the required state.
 		throw new Error("expected pending roll")
 
 	return snapshot.progress.activity.request

@@ -19,9 +19,11 @@ const framesEqual = Schema.toEquivalence(Board.fields.frames)
 const portsEqual = Schema.toEquivalence(Board.fields.ports.value)
 
 const vertex = (board: Board, id: VertexId) =>
+	// Generated edge endpoints reference board vertices; a missing vertex means corrupt topology.
 	project(Option.getOrThrow(Array.findFirst(board.vertices, item => item.id === id)).point)
 
 const edge = (board: Board, id: EdgeId) =>
+	// Generated coast and port IDs reference board edges; missing edges mean corrupt topology.
 	Option.getOrThrow(Array.findFirst(board.edges, item => item.id === id))
 
 const label = ({
@@ -182,6 +184,7 @@ export const makeBoardScene = ({
 				.stroke({ color: "#6995a2", alpha: 0.4, width: 1.5, join: "round" })
 
 			for (const frame of board.frames) {
+				// Generated frames contain coast edges from this board; missing IDs mean corrupt topology.
 				const p = Array.getUnsafe(coast, board.coast.indexOf(Array.getUnsafe(frame.coast, 0)))
 				sea
 					.moveTo(p.x * 0.93, p.y * 0.93)
@@ -199,9 +202,7 @@ export const makeBoardScene = ({
 			}
 
 		for (const hex of board.hexes) {
-			let entry = MutableHashMap.get(tiles, hex.id)
-
-			if (Option.isNone(entry)) {
+			const tile = Option.getOrElse(MutableHashMap.get(tiles, hex.id), () => {
 				const node = tileLayer.addChild(new Container({ label: hex.id }))
 				const sprite = node.addChild(new Sprite(tileTextures[hex.face.terrain]))
 				sprite.anchor.set(0.5)
@@ -210,11 +211,12 @@ export const makeBoardScene = ({
 				const numbers = node.addChild(new Container())
 
 				if ("number" in hex.face) numbers.addChild(numberToken(hex.face.number))
-				entry = Option.some({ node, sprite, numbers, hex })
-				MutableHashMap.set(tiles, hex.id, Option.getOrThrow(entry))
-			}
+				const created = { node, sprite, numbers, hex }
+				MutableHashMap.set(tiles, hex.id, created)
 
-			const tile = Option.getOrThrow(entry)
+				return created
+			})
+
 			const position = hexCenter(hex)
 			tile.node.position.set(position.x, position.y)
 

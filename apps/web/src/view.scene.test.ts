@@ -40,12 +40,15 @@ it("selects and purchases a city through captured DOM controls", () => {
 	const game = purchaseGame()
 	const turn = projectGame({ game }).turn
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "actions") throw new Error("Expected actions")
 
+	// Abort the fixture if its required build is unavailable.
 	const city = Option.getOrThrow(
 		Array.findFirst(turn.builds, attempt => attempt.target.kind === "city"),
 	)
 
+	// Abort the test when the fixture does not reach the required state.
 	if (city.target.kind !== "city") throw new Error("Expected city")
 
 	scene(
@@ -86,6 +89,7 @@ it("seven exposes restart and explanation without turn actions", () => {
 it("describes the projected live robber without changing the generated board", () => {
 	const initial = purchaseGame()
 
+	// Missing referenced board geometry must fail the test.
 	const robber = Option.getOrThrow(
 		Array.findFirst(initial.board.hexes, hex => hex.id !== initial.board.robber),
 	).id
@@ -138,7 +142,9 @@ it("selects a captured maritime exchange, clears it after payment, and ends turn
 	const game = purchaseGame()
 	const turn = projectGame({ game }).turn
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "actions") throw new Error("Expected actions")
+	// Abort the test if the fixture has no required candidate.
 	const attempt = Option.getOrThrow(Array.head(turn.maritime))
 
 	scene(
@@ -240,6 +246,7 @@ it("announces the terminal winner, keeps inspection and reset, and clears contro
 it("a winning road purchase focuses the winner and removes controls and board targets", () => {
 	const { game, attempt } = winningRoadPurchase()
 
+	// Abort the test when the fixture does not reach the required state.
 	if (attempt.target.kind !== "road") throw new Error("Expected a road")
 
 	scene(
@@ -262,6 +269,7 @@ it("a winning road purchase focuses the winner and removes controls and board ta
 			}),
 		).toHaveCount(0),
 		(simulation: SceneSimulation<Model, Message>) => {
+			// A missing board element must fail the scene assertion.
 			const board = Option.getOrThrow(find(simulation.html, "settle-board"))
 			const projection = Schema.decodeSync(BoardProjection)(board.data?.props?.projection)
 

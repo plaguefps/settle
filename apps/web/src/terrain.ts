@@ -42,6 +42,7 @@ const scattered = ({
 		previous => (previous * 1664525 + 1013904223) >>> 0,
 	)
 
+	// Each of the count points consumes three samples from the count * 3 generated values.
 	const sample = (index: number) => Array.getUnsafe(values, index + 1) / 4294967296
 
 	return Array.makeBy(count, i => ({
@@ -129,6 +130,7 @@ const terrainArtwork = ({
 					ellipse(1, 5, 8.8, 5.5, "#234c3b"),
 					path(
 						"M-9 0Q-13 -6 -7 -10Q-8 -17 -1 -17Q5 -22 9 -14Q17 -11 11 -5Q16 1 9 4Q1 8 -9 0Z",
+						// The nonnegative array index modulo three stays inside this three-color palette.
 						Array.getUnsafe(["#376844", "#477c48", "#608c4b"], i % 3),
 					),
 					h.g(

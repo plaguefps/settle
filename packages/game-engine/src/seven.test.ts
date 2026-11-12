@@ -25,9 +25,11 @@ import {
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
+// Abort the test if a fixture has no candidate to select.
 const first = <T>(items: readonly T[]) => Option.getOrThrow(Array.head(items))
 
 const accept = (result: TurnResult) => {
+	// A rejected fixture action must abort the test.
 	if (result.kind === "rejected") throw new Error(result.reason.kind)
 
 	return result.game
@@ -39,6 +41,7 @@ const initial = (seatCount: 3 | 4) => {
 	for (;;) {
 		const p = projectSetup(setup).progress
 
+		// Abort the fixture if completed setup cannot start a game.
 		if (p.kind === "complete") return initializeFixtureDeck(Result.getOrThrow(startGame({ setup })))
 
 		const result = attemptPlacement({
@@ -53,6 +56,7 @@ const initial = (seatCount: 3 | 4) => {
 			},
 		})
 
+		// A rejected fixture action must abort the test.
 		if (result.kind === "rejected") throw new Error(result.reason.kind)
 		setup = result.setup
 	}
@@ -65,10 +69,12 @@ const submit = (game: Game, attempt: TurnAttempt) => accept(attemptTurn({ game, 
 const seven = (game: Game) => {
 	const turn = projectGame({ game }).turn
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "awaiting-roll") throw new Error("roll")
 	const pending = submit(game, turn.roll)
 
 	if (pending.progress.kind !== "running" || pending.progress.activity.kind !== "roll-pending")
+		// Abort the test when the fixture does not reach the required state.
 		throw new Error("pending")
 
 	return accept(
@@ -101,6 +107,7 @@ const pendingTheft = (count = 25) => {
 
 	const turn = projectGame({ game }).turn
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "moving-robber") throw new Error("move")
 
 	const move = first(
@@ -119,6 +126,7 @@ const pendingTheft = (count = 25) => {
 	const moved = submit(game, move)
 	const choices = projectGame({ game: moved }).turn
 
+	// Abort the test when the fixture does not reach the required state.
 	if (choices.kind !== "choosing-victim") throw new Error("victim")
 
 	return submit(moved, first(Array.filter(choices.choices, a => a.victim === "A")))
@@ -150,6 +158,7 @@ describe("seven resolution", () => {
 				roundTrip(next)
 				const turn = projectGame({ game: next }).turn
 
+				// An unexpected turn phase invalidates the fixture and must fail the test.
 				if (turn.kind !== "discarding") throw new Error("discard")
 				expect(turn.expected.seat).toBe(id)
 				expect(projectGame({ game: next }).phase).toMatchObject({ seat: "C" })
@@ -188,6 +197,7 @@ describe("seven resolution", () => {
 		const pending = pendingTheft()
 
 		if (pending.progress.kind !== "running" || pending.progress.activity.kind !== "theft-pending")
+			// Abort the test when the fixture does not reach the required state.
 			throw new Error("pending")
 		const request = pending.progress.activity.request
 		const failed = accept(failTheft({ game: pending, request }))
@@ -195,10 +205,12 @@ describe("seven resolution", () => {
 		roundTrip(failed)
 		const turn = projectGame({ game: failed }).turn
 
+		// An unexpected turn phase invalidates the fixture and must fail the test.
 		if (turn.kind !== "theft-failed" || turn.recovery.kind !== "retry") throw new Error("retry")
 		const retry = submit(failed, turn.recovery.attempt)
 
 		if (retry.progress.kind !== "running" || retry.progress.activity.kind !== "theft-pending")
+			// Abort the test when the fixture does not reach the required state.
 			throw new Error("pending")
 		expect(retry.progress.activity.request.victim).toBe(request.victim)
 		expect(resolveTheft({ game: retry, request, cardIndex: TheftIndex.make(0) }).kind).toBe(
@@ -229,6 +241,7 @@ describe("seven resolution", () => {
 		const start = pendingTheft(38)
 
 		if (start.progress.kind !== "running" || start.progress.activity.kind !== "theft-pending")
+			// Abort the test when the fixture does not reach the required state.
 			throw new Error("pending")
 		const request = start.progress.activity.request
 		const hand = first(Array.filter(start.seats, s => s.id === request.victim)).hand
@@ -288,6 +301,7 @@ describe("seven resolution", () => {
 		const pending = pendingTheft()
 
 		if (pending.progress.kind !== "running" || pending.progress.activity.kind !== "theft-pending")
+			// Abort the test when the fixture does not reach the required state.
 			throw new Error("pending")
 
 		const near = Game.make({
@@ -309,6 +323,7 @@ describe("seven resolution", () => {
 		})
 
 		if (near.progress.kind !== "running" || near.progress.activity.kind !== "theft-pending")
+			// Abort the test when the fixture does not reach the required state.
 			throw new Error("pending")
 		const failed = accept(failTheft({ game: near, request: near.progress.activity.request }))
 		expect(projectGame({ game: failed }).turn).toEqual({
@@ -343,6 +358,7 @@ it("finishes the exact N+8 longest path with all obligations and one failed draw
 		for (const seat of base.seats) {
 			const turn = projectGame({ game }).turn
 
+			// An unexpected turn phase invalidates the fixture and must fail the test.
 			if (turn.kind !== "discarding") throw new Error("discard")
 			expect(turn.expected.seat).toBe(seat.id)
 
@@ -372,6 +388,7 @@ it("finishes the exact N+8 longest path with all obligations and one failed draw
 
 		const moves = projectGame({ game }).turn
 
+		// Abort the test when the fixture does not reach the required state.
 		if (moves.kind !== "moving-robber") throw new Error("moves")
 		expect(moves.moves).toHaveLength(18)
 		expect(
@@ -397,19 +414,23 @@ it("finishes the exact N+8 longest path with all obligations and one failed draw
 		game = submit(game, move)
 		const victims = projectGame({ game }).turn
 
+		// An unexpected game phase invalidates the fixture and must fail the test.
 		if (victims.kind !== "choosing-victim") throw new Error("victims")
 		game = submit(game, first(Array.filter(victims.choices, a => a.victim === "A")))
 
 		if (game.progress.kind !== "running" || game.progress.activity.kind !== "theft-pending")
+			// Abort the test when the fixture does not reach the required state.
 			throw new Error("pending")
 		game = accept(failTheft({ game, request: game.progress.activity.request }))
 		const recovery = projectGame({ game }).turn
 
 		if (recovery.kind !== "theft-failed" || recovery.recovery.kind !== "retry")
+			// An unexpected game phase invalidates the fixture and must fail the test.
 			throw new Error("retry")
 		game = submit(game, recovery.recovery.attempt)
 
 		if (game.progress.kind !== "running" || game.progress.activity.kind !== "theft-pending")
+			// Abort the test when the fixture does not reach the required state.
 			throw new Error("pending")
 		const request = game.progress.activity.request
 		const failed = accept(failTheft({ game, request }))
@@ -421,6 +442,7 @@ it("finishes the exact N+8 longest path with all obligations and one failed draw
 		game = accept(resolveTheft({ game, request, cardIndex: TheftIndex.make(0) }))
 		const actions = projectGame({ game }).turn
 
+		// Abort the test when the fixture does not reach the required state.
 		if (actions.kind !== "actions") throw new Error("actions")
 		expect(actions.builds).toEqual([])
 		game = submit(game, actions.endTurn)
@@ -446,6 +468,7 @@ it("projects deduplicated owners including cities and empty victims, and permits
 
 	const turn = projectGame({ game }).turn
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "moving-robber") throw new Error("moves")
 
 	for (const move of turn.moves) {
@@ -464,6 +487,7 @@ it("projects deduplicated owners including cities and empty victims, and permits
 
 		if (owners.length === 0) expect(choices.kind).toBe("actions")
 		else {
+			// Abort the test when the fixture does not reach the required state.
 			if (choices.kind !== "choosing-victim") throw new Error("victims")
 			expect(Array.map(choices.choices, a => a.victim)).toEqual(Array.map(owners, s => s.id))
 
@@ -492,6 +516,7 @@ it("projects deduplicated owners including cities and empty victims, and permits
 
 	const desert = projectGame({ game: desertGame }).turn
 
+	// Abort the test when the fixture does not reach the required state.
 	if (desert.kind !== "moving-robber") throw new Error("moves")
 	expect(Array.some(desert.moves, m => m.target.hex === board.robber)).toBe(true)
 })
@@ -583,11 +608,13 @@ it("rejects a captured affordable build at MAX-1 while still admitting end turn"
 
 	const available = projectGame({ game: rich }).turn
 
+	// Abort the test when the fixture does not reach the required state.
 	if (available.kind !== "actions") throw new Error("actions")
 	const build = first(available.builds)
 	const game = Game.make({ ...rich, revision: GameRevision.make(Number.MAX_SAFE_INTEGER - 1) })
 	const boundary = projectGame({ game }).turn
 
+	// Abort the test when the fixture does not reach the required state.
 	if (boundary.kind !== "actions") throw new Error("boundary")
 	expect(boundary.builds).toEqual([])
 	expect(

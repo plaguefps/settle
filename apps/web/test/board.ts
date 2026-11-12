@@ -455,7 +455,14 @@ const normalFixture = () => {
 	}
 
 	fixtureControl("Fixture move robber", () => {
-		game = Game.make({ ...game, phase: { kind: "moving-robber", seat: "A", dice: [3, 4] } })
+		game = Game.make({
+			...game,
+			progress: {
+				kind: "running",
+				turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+				activity: { kind: "moving-robber", cause: "seven" },
+			},
+		})
 	})
 	fixtureControl("Fixture live robber", () => {
 		game = Game.make({

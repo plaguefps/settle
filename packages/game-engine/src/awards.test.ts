@@ -236,11 +236,10 @@ const fixture = (
 				ore: id === "A" ? 10 : 0,
 			},
 		})),
-		phase: {
-			kind: "actions",
-			seat: "A",
-			dice: [1, 1],
-			offer: Option.none(),
+		progress: {
+			kind: "running",
+			turn: { seat: "A", timing: { kind: "after-roll", dice: [1, 1] }, actionCardUsed: false },
+			activity: { kind: "ready", offer: Option.none() },
 		},
 	})
 }
@@ -492,7 +491,8 @@ describe("own-turn victory and terminal freeze", () => {
 		expect(summary(base).points).toBe(8)
 		const winning = buildRoad(base, first(edges.slice(4)))
 		expect(winning.revision).toBe(base.revision + 1)
-		expect(winning.phase).toEqual({
+		expect(winning.progress).toEqual({ kind: "finished", winner: "A", turn: base.progress.turn })
+		expect(projectGame({ game: winning }).phase).toEqual({
 			kind: "terminal",
 			winner: "A",
 		})
@@ -657,9 +657,10 @@ describe("own-turn victory and terminal freeze", () => {
 		expect(() =>
 			Game.make({
 				...game,
-				phase: {
-					kind: "terminal",
+				progress: {
+					kind: "finished",
 					winner: "B",
+					turn: { seat: "A", timing: { kind: "before-roll" }, actionCardUsed: false },
 				},
 			}),
 		).toThrow()
@@ -712,7 +713,7 @@ describe("own-turn victory and terminal freeze", () => {
 			}),
 		)
 
-		expect(next.phase).toEqual({
+		expect(projectGame({ game: next }).phase).toEqual({
 			kind: "terminal",
 			winner: "A",
 		})
@@ -735,11 +736,10 @@ describe("own-turn victory and terminal freeze", () => {
 		const game = Game.make({
 			...base,
 			revision: GameRevision.make(Number.MAX_SAFE_INTEGER - 1),
-			phase: {
-				kind: "actions",
-				seat: "C",
-				dice: [1, 1],
-				offer: Option.none(),
+			progress: {
+				kind: "running",
+				turn: { seat: "C", timing: { kind: "after-roll", dice: [1, 1] }, actionCardUsed: false },
+				activity: { kind: "ready", offer: Option.none() },
 			},
 		})
 
@@ -756,7 +756,7 @@ describe("own-turn victory and terminal freeze", () => {
 			}),
 		)
 
-		expect(next.phase).toEqual({
+		expect(projectGame({ game: next }).phase).toEqual({
 			kind: "terminal",
 			winner: "A",
 		})
@@ -831,11 +831,10 @@ it("a settlement cut leaves tied challengers unheld, then a road reacquires the 
 
 	const actions = Game.make({
 		...cut,
-		phase: {
-			kind: "actions",
-			seat: "C",
-			dice: [1, 1],
-			offer: Option.none(),
+		progress: {
+			kind: "running",
+			turn: { seat: "C", timing: { kind: "after-roll", dice: [1, 1] }, actionCardUsed: false },
+			activity: { kind: "ready", offer: Option.none() },
 		},
 		seats: Array.map(cut.seats, seat => ({
 			...seat,
@@ -930,7 +929,7 @@ it("defers a cut-induced off-turn award victory and a trade responder until turn
 
 	expect(cut.awards.longestRoad).toEqual(Option.some("B"))
 	expect(summary(cut, "B").points).toBe(10)
-	expect(cut.phase.kind).toBe("actions")
+	expect(projectGame({ game: cut }).phase.kind).toBe("actions")
 
 	const funded = Game.make({
 		...cut,
@@ -971,11 +970,16 @@ it("defers a cut-induced off-turn award victory and a trade responder until turn
 
 	if (turn.kind !== "trade-offered") throw new Error("Expected offer")
 	const traded = accepted(attemptTurn({ game: offered, attempt: Option.getOrThrow(turn.accept) }))
-	expect(traded.phase.kind).toBe("actions")
+	expect(projectGame({ game: traded }).phase.kind).toBe("actions")
 	const actions = projectGame({ game: traded }).turn
 
 	if (actions.kind !== "actions") throw new Error("Expected actions")
 	const ended = accepted(attemptTurn({ game: traded, attempt: actions.endTurn }))
-	expect(ended.phase).toEqual({ kind: "terminal", winner: "B" })
+	expect(projectGame({ game: ended }).phase).toEqual({ kind: "terminal", winner: "B" })
+	expect(ended.progress).toEqual({
+		kind: "finished",
+		winner: "B",
+		turn: { seat: "B", timing: { kind: "before-roll" }, actionCardUsed: false },
+	})
 	roundTrip(ended)
 })

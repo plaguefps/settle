@@ -65,7 +65,11 @@ it("selects and purchases a city through captured DOM controls", () => {
 it("seven exposes restart and explanation without turn actions", () => {
 	const game = Schema.decodeSync(Game)({
 		...purchaseGame(),
-		phase: { kind: "moving-robber", seat: "A", dice: [3, 4] },
+		progress: {
+			kind: "running",
+			turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+			activity: { kind: "moving-robber", cause: "seven" },
+		},
 	})
 
 	scene(
@@ -103,7 +107,11 @@ it("edits five token-owned discard fields and advances to the robber selector", 
 
 	const game = Game.make({
 		...base,
-		phase: { kind: "discarding", seat: "C", dice: [3, 4], queue: { actor: "A", remaining: [] } },
+		progress: {
+			kind: "running",
+			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+			activity: { kind: "discarding", queue: { actor: "A", remaining: [] } },
+		},
 	})
 
 	scene(

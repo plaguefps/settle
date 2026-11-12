@@ -118,7 +118,7 @@ describe("normal-game setup handoff", () => {
 			expect(started.generation).toBe(finished.generation)
 			expect(started.seatCount).toBe(seatCount)
 			expect(started.revision).toBe(0)
-			expect(started.phase).toEqual({ kind: "awaiting-roll", seat: "A" })
+			expect(projectGame({ game: started }).phase).toEqual({ kind: "awaiting-roll", seat: "A" })
 			expect(started.seats).toEqual(
 				Array.map(view.seats, seat => ({ id: seat.id, hand: seat.hand })),
 			)
@@ -177,16 +177,34 @@ describe("normal-game setup handoff", () => {
 
 describe("validated normal-game snapshots", () => {
 	it("round-trips every phase, cities, empty hands and a resource shortage", () => {
-		for (const phase of [
-			{ kind: "awaiting-roll", seat: "B" },
+		for (const progress of [
 			{
-				kind: "roll-pending",
-				request: { expected: { generation: game.generation, revision: game.revision, seat: "C" } },
+				kind: "running",
+				turn: { seat: "B", timing: { kind: "before-roll" }, actionCardUsed: false },
+				activity: { kind: "ready", offer: Option.none() },
 			},
-			{ kind: "actions", offer: Option.none(), seat: "A", dice: [6, 6] },
-			{ kind: "moving-robber", seat: "B", dice: [3, 4] },
-		] satisfies readonly Game["phase"][])
-			roundTrip(Game.make({ ...game, phase }))
+			{
+				kind: "running",
+				turn: { seat: "C", timing: { kind: "before-roll" }, actionCardUsed: false },
+				activity: {
+					kind: "roll-pending",
+					request: {
+						expected: { generation: game.generation, revision: game.revision, seat: "C" },
+					},
+				},
+			},
+			{
+				kind: "running",
+				turn: { seat: "A", timing: { kind: "after-roll", dice: [6, 6] }, actionCardUsed: false },
+				activity: { kind: "ready", offer: Option.none() },
+			},
+			{
+				kind: "running",
+				turn: { seat: "B", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+				activity: { kind: "moving-robber", cause: "seven" },
+			},
+		] satisfies readonly Game["progress"][])
+			roundTrip(Game.make({ ...game, progress }))
 		roundTrip(
 			Game.make({
 				...game,
@@ -235,8 +253,22 @@ describe("validated normal-game snapshots", () => {
 	it("rejects inactive owners and phase seats", () => {
 		reject({ ...game, buildings: Array.map(game.buildings, piece => ({ ...piece, seat: "D" })) })
 		reject({ ...game, roads: Array.map(game.roads, piece => ({ ...piece, seat: "D" })) })
-		reject({ ...game, phase: { kind: "awaiting-roll", seat: "D" } })
-		reject({ ...game, phase: { kind: "awaiting-roll", seat: "unknown" } })
+		reject({
+			...game,
+			progress: {
+				kind: "running",
+				turn: { seat: "D", timing: { kind: "before-roll" }, actionCardUsed: false },
+				activity: { kind: "ready", offer: Option.none() },
+			},
+		})
+		reject({
+			...game,
+			progress: {
+				kind: "running",
+				turn: { seat: "unknown", timing: { kind: "before-roll" }, actionCardUsed: false },
+				activity: { kind: "ready", offer: Option.none() },
+			},
+		})
 	})
 	it("rejects IDs absent from this board and duplicate occupancy", () => {
 		reject({
@@ -362,17 +394,48 @@ describe("validated normal-game snapshots", () => {
 			{ generation: 7, revision: 1, seat: "A" },
 			{ generation: 7, revision: 0, seat: "D" },
 		])
-			reject({ ...game, phase: { kind: "roll-pending", request: { expected } } })
+			reject({
+				...game,
+				progress: {
+					kind: "running",
+					turn: {
+						seat: { expected }.expected.seat,
+						timing: { kind: "before-roll" },
+						actionCardUsed: false,
+					},
+					activity: { kind: "roll-pending", request: { expected } },
+				},
+			})
 	})
 	it("rejects dice inconsistent with the phase and dice outside d6", () => {
-		for (const phase of [
-			{ kind: "moving-robber", seat: "A", dice: [1, 1] },
-			{ kind: "actions", offer: Option.none(), seat: "A", dice: [0, 3] },
-			{ kind: "actions", offer: Option.none(), seat: "A", dice: [1.5, 3] },
-			{ kind: "actions", offer: Option.none(), seat: "A", dice: [1, 8] },
-			{ kind: "actions", offer: Option.none(), seat: "A", dice: [1] },
+		for (const progress of [
+			{
+				kind: "running",
+				turn: { seat: "A", timing: { kind: "after-roll", dice: [1, 1] }, actionCardUsed: false },
+				activity: { kind: "moving-robber", cause: "seven" },
+			},
+			{
+				kind: "running",
+				turn: { seat: "A", timing: { kind: "after-roll", dice: [0, 3] }, actionCardUsed: false },
+				activity: { kind: "ready", offer: Option.none() },
+			},
+			{
+				kind: "running",
+				turn: { seat: "A", timing: { kind: "after-roll", dice: [1.5, 3] }, actionCardUsed: false },
+				activity: { kind: "ready", offer: Option.none() },
+			},
+			{
+				kind: "running",
+				turn: { seat: "A", timing: { kind: "after-roll", dice: [1, 8] }, actionCardUsed: false },
+				activity: { kind: "ready", offer: Option.none() },
+			},
+			{
+				kind: "running",
+				turn: { seat: "A", timing: { kind: "after-roll", dice: [1] }, actionCardUsed: false },
+				activity: { kind: "ready", offer: Option.none() },
+			},
 		])
-			reject({ ...game, phase })
+			reject({ ...game, progress })
 	})
 	it("rejects negative, fractional and unsafe revision or generation values", () => {
 		for (const value of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
@@ -390,7 +453,16 @@ describe("validated normal-game snapshots", () => {
 	})
 	it("make enforces semantic validation as well as decoding", () => {
 		expect(() => Game.make({ ...game, roads: [...game.roads, road] })).toThrow()
-		expect(() => Game.make({ ...game, phase: { kind: "awaiting-roll", seat: "D" } })).toThrow()
+		expect(() =>
+			Game.make({
+				...game,
+				progress: {
+					kind: "running",
+					turn: { seat: "D", timing: { kind: "before-roll" }, actionCardUsed: false },
+					activity: { kind: "ready", offer: Option.none() },
+				},
+			}),
+		).toThrow()
 	})
 })
 

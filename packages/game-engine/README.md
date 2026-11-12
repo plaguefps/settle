@@ -26,8 +26,8 @@ calling the typed synchronous functions.
 revision zero. Hands and occupancy become canonical. The snapshot retains no
 setup prefix, bank balance, supply counters, or history.
 
-`attemptTurn({ game, attempt })` accepts a `RollAttempt` in `awaiting-roll` or an
-`EndTurnAttempt`, `BuildAttempt`, or `MaritimeAttempt` in `actions`. Capture the attempt's `TurnToken` from the displayed
+`attemptTurn({ game, attempt })` accepts a `RollAttempt` in before-roll ready or an
+`EndTurnAttempt`, `BuildAttempt`, or `MaritimeAttempt` in after-roll ready. Capture the attempt's `TurnToken` from the displayed
 generation, revision, and active seat. Acceptance returns `{ kind: "accepted",
 game }`. Rejection returns `{ kind: "rejected", reason }` without a replacement
 game. Token checks precede phase and revision-capacity checks. `TurnRejection`
@@ -36,9 +36,9 @@ or occupied targets, distance, disconnection, invalid city upgrades, insufficien
 resources, and exhausted piece supplies.
 
 An accepted roll increments revision and enters `roll-pending`. Store that game
-before requesting external dice, and carry its `phase.request` unchanged.
+before requesting external dice, and carry its `progress.activity.request` unchanged.
 `resolveRoll({ game, request, dice })` accepts deterministic `Dice`.
-`failRoll({ game, request })` returns the same seat to `awaiting-roll`.
+`failRoll({ game, request })` returns the same turn frame to before-roll ready.
 Both completion paths require the matching pending request and increment revision
 again. A retry needs a fresh captured token. Roll initiation reserves N+8 safe revision increments, where N is the seat count, so seven resolution can finish with one failed draw and retry.
 
@@ -70,14 +70,13 @@ settlement. Every purchase requires an available piece and the exact resource
 cost.
 
 `projectGame({ game })` returns a schema-backed `GameView` with complete roads and
-buildings, generation, revision, canonical phase, seat colors and hands, derived
+buildings, generation, revision, derived UI status, seat colors and hands, derived
 supplies, and bank. Its `turn` supplies captured roll, legal affordable build, and
 end-turn attempts. A pending roll supplies its request. Seven supplies its current decision and
 no ordinary actions. `unavailable` reports revision exhaustion without changing
-the canonical phase. Roll attempts reserve N+8 increments. Builds require two and end turn one. Acceptance and projection share the same private build predicate.
+the derived UI status. Roll attempts reserve N+8 increments. Builds require two and end turn one. Acceptance and projection share the same private build predicate.
 
-Development cards, awards, victory, networking, and persistence
-controls belong to later work. Run `vpr @settle/game-engine#test` for the headless
+Development cards, networking, and persistence controls belong to later work. Run `vpr @settle/game-engine#test` for the headless
 tests. Scarcity and exhausted-piece tests use validated deterministic snapshots;
 they do not demonstrate public browser play.
 
@@ -110,3 +109,22 @@ Every accepted transition advances global revision. Proposal and counter reserve
 A unique leader at five or more takes Longest Road. A qualified incumbent retains a maximum tie. Tied new leaders leave it unheld. Roads and settlements reconcile ownership within their accepted revision. Settlements give one point, cities two, and Longest Road two.
 
 At ten points on the active seat's turn, construction enters `terminal` immediately. End turn checks the incoming seat before rolling. Off-turn players may have ten points. Terminal projections contain only the winner, no executable actions. Attempts and delayed entropy completions reject without changing the snapshot. Restart remains an application action.
+
+## Turn ownership
+
+`Game.progress` is running with one `turn` and one `activity`, or finished with
+its winner and retained `turn`. `TurnFrame` owns the active seat, timing, and
+`actionCardUsed`. Timing is before-roll or after-roll with the actual dice.
+Activities never copy that seat or dice. The discard queue actor can differ
+from the frame owner. Entropy requests retain their captured tokens.
+
+Ready owns the sole optional trade offer. An offer requires after-roll timing.
+Seven activities require real after-roll dice totaling seven. Roll failure
+preserves the before-roll frame. Robber and theft completion preserve the
+after-roll frame. End turn creates an incoming before-roll frame with an unused
+action-card allowance. Finished retains winning timing and has no activity.
+
+`GameView.phase` is derived status for the UI. It is not accepted as canonical
+Game state. Revision capacity uses the existing activity floors. Before-roll
+ready has no static roll reserve floor, so an exhausted incoming turn remains
+valid and projects unavailable. Development cards are not implemented here.

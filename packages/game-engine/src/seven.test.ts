@@ -8,7 +8,7 @@ import {
 	CardVector,
 	failTheft,
 	Game,
-	GamePhase,
+	GameProgress,
 	GameRevision,
 	GameView,
 	projectGame,
@@ -66,9 +66,12 @@ const seven = (game: Game) => {
 	if (turn.kind !== "awaiting-roll") throw new Error("roll")
 	const pending = submit(game, turn.roll)
 
-	if (pending.phase.kind !== "roll-pending") throw new Error("pending")
+	if (pending.progress.kind !== "running" || pending.progress.activity.kind !== "roll-pending")
+		throw new Error("pending")
 
-	return accept(resolveRoll({ game: pending, request: pending.phase.request, dice: [3, 4] }))
+	return accept(
+		resolveRoll({ game: pending, request: pending.progress.activity.request, dice: [3, 4] }),
+	)
 }
 
 const roundTrip = (game: Game) => {
@@ -82,7 +85,11 @@ const pendingTheft = (count = 25) => {
 
 	const game = Game.make({
 		...base,
-		phase: { kind: "moving-robber", seat: "C", dice: [3, 4] },
+		progress: {
+			kind: "running",
+			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+			activity: { kind: "moving-robber", cause: "seven" },
+		},
 		seats: Array.map(base.seats, s => ({
 			...s,
 			hand: s.id === "A" ? { ...empty, brick: 19, lumber: count - 19 } : empty,
@@ -122,7 +129,11 @@ describe("seven resolution", () => {
 
 			const game = Game.make({
 				...base,
-				phase: { kind: "awaiting-roll", seat: "C" },
+				progress: {
+					kind: "running",
+					turn: { seat: "C", timing: { kind: "before-roll" }, actionCardUsed: false },
+					activity: { kind: "ready", offer: Option.none() },
+				},
 				seats: Array.map(base.seats, (s, i) => ({
 					...s,
 					hand: { ...empty, [Resource.literals[i]!]: totals[i]! },
@@ -137,7 +148,7 @@ describe("seven resolution", () => {
 
 				if (turn.kind !== "discarding") throw new Error("discard")
 				expect(turn.expected.seat).toBe(id)
-				expect(next.phase).toMatchObject({ seat: "C" })
+				expect(projectGame({ game: next }).phase).toMatchObject({ seat: "C" })
 				const resource = first(Array.filter(Resource.literals, r => turn.hand[r] > 0))
 
 				const attempt: TurnAttempt = {
@@ -156,7 +167,7 @@ describe("seven resolution", () => {
 				)
 			}
 
-			expect(next.phase.kind).toBe("moving-robber")
+			expect(projectGame({ game: next }).phase.kind).toBe("moving-robber")
 			expect(next.seats[0]!.hand[Resource.literals[0]!]).toBe(10)
 		})
 	it("rejects malformed vectors at the exact schema boundary", () => {
@@ -172,36 +183,50 @@ describe("seven resolution", () => {
 	it("locks victim across failure, retry and delayed effects; conserves bank", () => {
 		const pending = pendingTheft()
 
-		if (pending.phase.kind !== "theft-pending") throw new Error("pending")
-		const request = pending.phase.request
+		if (pending.progress.kind !== "running" || pending.progress.activity.kind !== "theft-pending")
+			throw new Error("pending")
+		const request = pending.progress.activity.request
 		const failed = accept(failTheft({ game: pending, request }))
+		expect(failed.progress.turn).toEqual(pending.progress.turn)
 		roundTrip(failed)
 		const turn = projectGame({ game: failed }).turn
 
 		if (turn.kind !== "theft-failed" || turn.recovery.kind !== "retry") throw new Error("retry")
 		const retry = submit(failed, turn.recovery.attempt)
 
-		if (retry.phase.kind !== "theft-pending") throw new Error("pending")
-		expect(retry.phase.request.victim).toBe(request.victim)
+		if (retry.progress.kind !== "running" || retry.progress.activity.kind !== "theft-pending")
+			throw new Error("pending")
+		expect(retry.progress.activity.request.victim).toBe(request.victim)
 		expect(resolveTheft({ game: retry, request, cardIndex: TheftIndex.make(0) }).kind).toBe(
 			"rejected",
 		)
 		expect(failTheft({ game: retry, request }).kind).toBe("rejected")
 
 		const done = accept(
-			resolveTheft({ game: retry, request: retry.phase.request, cardIndex: TheftIndex.make(0) }),
+			resolveTheft({
+				game: retry,
+				request: retry.progress.activity.request,
+				cardIndex: TheftIndex.make(0),
+			}),
 		)
 
 		expect(projectGame({ game: done }).bank).toEqual(projectGame({ game: pending }).bank)
-		expect(done.phase).toEqual({ kind: "actions", offer: Option.none(), seat: "C", dice: [3, 4] })
+		expect(projectGame({ game: done }).phase).toEqual({
+			kind: "actions",
+			offer: Option.none(),
+			seat: "C",
+			dice: [3, 4],
+		})
+		expect(done.progress.turn).toEqual(pending.progress.turn)
 		expect(done.board).toEqual(pending.board)
 		roundTrip(done)
 	})
 	it("maps every card index by Resource order and rejects changed request fields", () => {
 		const start = pendingTheft(38)
 
-		if (start.phase.kind !== "theft-pending") throw new Error("pending")
-		const request = start.phase.request
+		if (start.progress.kind !== "running" || start.progress.activity.kind !== "theft-pending")
+			throw new Error("pending")
+		const request = start.progress.activity.request
 		const hand = first(Array.filter(start.seats, s => s.id === request.victim)).hand
 
 		const cards = Array.flatMap(Resource.literals, r =>
@@ -245,34 +270,43 @@ describe("seven resolution", () => {
 				"rejected",
 			)
 			expect(
-				seven(
-					Game.make({ ...base, revision: GameRevision.make(Number.MAX_SAFE_INTEGER - count - 8) }),
-				).phase.kind,
+				projectGame({
+					game: seven(
+						Game.make({
+							...base,
+							revision: GameRevision.make(Number.MAX_SAFE_INTEGER - count - 8),
+						}),
+					),
+				}).phase.kind,
 			).toBe("moving-robber")
 		}
 
 		const pending = pendingTheft()
 
+		if (pending.progress.kind !== "running" || pending.progress.activity.kind !== "theft-pending")
+			throw new Error("pending")
+
 		const near = Game.make({
 			...pending,
 			revision: GameRevision.make(Number.MAX_SAFE_INTEGER - 2),
-			phase:
-				pending.phase.kind === "theft-pending"
-					? {
-							...pending.phase,
-							request: {
-								...pending.phase.request,
-								expected: {
-									...pending.phase.request.expected,
-									revision: GameRevision.make(Number.MAX_SAFE_INTEGER - 2),
-								},
-							},
-						}
-					: pending.phase,
+			progress: {
+				...pending.progress,
+				activity: {
+					...pending.progress.activity,
+					request: {
+						...pending.progress.activity.request,
+						expected: {
+							...pending.progress.activity.request.expected,
+							revision: GameRevision.make(Number.MAX_SAFE_INTEGER - 2),
+						},
+					},
+				},
+			},
 		})
 
-		if (near.phase.kind !== "theft-pending") throw new Error("pending")
-		const failed = accept(failTheft({ game: near, request: near.phase.request }))
+		if (near.progress.kind !== "running" || near.progress.activity.kind !== "theft-pending")
+			throw new Error("pending")
+		const failed = accept(failTheft({ game: near, request: near.progress.activity.request }))
 		expect(projectGame({ game: failed }).turn).toEqual({
 			kind: "theft-failed",
 			recovery: { kind: "restart-required" },
@@ -288,7 +322,11 @@ it("finishes the exact N+8 longest path with all obligations and one failed draw
 		let game = Game.make({
 			...base,
 			revision: GameRevision.make(Number.MAX_SAFE_INTEGER - count - 8),
-			phase: { kind: "awaiting-roll", seat: "C" },
+			progress: {
+				kind: "running",
+				turn: { seat: "C", timing: { kind: "before-roll" }, actionCardUsed: false },
+				activity: { kind: "ready", offer: Option.none() },
+			},
 			seats: Array.map(base.seats, (s, i) => ({
 				...s,
 				hand: { ...empty, [Resource.literals[i]!]: 8 },
@@ -357,16 +395,18 @@ it("finishes the exact N+8 longest path with all obligations and one failed draw
 		if (victims.kind !== "choosing-victim") throw new Error("victims")
 		game = submit(game, first(Array.filter(victims.choices, a => a.victim === "A")))
 
-		if (game.phase.kind !== "theft-pending") throw new Error("pending")
-		game = accept(failTheft({ game, request: game.phase.request }))
+		if (game.progress.kind !== "running" || game.progress.activity.kind !== "theft-pending")
+			throw new Error("pending")
+		game = accept(failTheft({ game, request: game.progress.activity.request }))
 		const recovery = projectGame({ game }).turn
 
 		if (recovery.kind !== "theft-failed" || recovery.recovery.kind !== "retry")
 			throw new Error("retry")
 		game = submit(game, recovery.recovery.attempt)
 
-		if (game.phase.kind !== "theft-pending") throw new Error("pending")
-		const request = game.phase.request
+		if (game.progress.kind !== "running" || game.progress.activity.kind !== "theft-pending")
+			throw new Error("pending")
+		const request = game.progress.activity.request
 		const failed = accept(failTheft({ game, request }))
 		expect(projectGame({ game: failed }).turn).toEqual({
 			kind: "theft-failed",
@@ -389,7 +429,11 @@ it("projects deduplicated owners including cities and empty victims, and permits
 
 	const game = Game.make({
 		...base,
-		phase: { kind: "moving-robber", seat: "C", dice: [3, 4] },
+		progress: {
+			kind: "running",
+			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+			activity: { kind: "moving-robber", cause: "seven" },
+		},
 		buildings: Array.map(base.buildings, b => ({ ...b, kind: "city" })),
 		seats: Array.map(base.seats, s => ({ ...s, hand: empty })),
 	})
@@ -418,7 +462,7 @@ it("projects deduplicated owners including cities and empty victims, and permits
 			expect(Array.map(choices.choices, a => a.victim)).toEqual(Array.map(owners, s => s.id))
 
 			for (const choice of choices.choices)
-				expect(submit(moved, choice).phase).toEqual({
+				expect(projectGame({ game: submit(moved, choice) }).phase).toEqual({
 					kind: "actions",
 					offer: Option.none(),
 					seat: "C",
@@ -432,7 +476,11 @@ it("projects deduplicated owners including cities and empty victims, and permits
 
 	const desertGame = Game.make({
 		...away,
-		phase: { kind: "moving-robber", seat: "C", dice: [3, 4] },
+		progress: {
+			kind: "running",
+			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+			activity: { kind: "moving-robber", cause: "seven" },
+		},
 	})
 
 	const desert = projectGame({ game: desertGame }).turn
@@ -452,22 +500,37 @@ it("rejects corrupt seven snapshots equally through make and decode", () => {
 		})),
 	})
 
-	for (const phase of [
-		{ kind: "discarding", seat: "C", dice: [3, 4], queue: { actor: "B", remaining: ["A"] } },
-		{ kind: "discarding", seat: "C", dice: [3, 4], queue: { actor: "A", remaining: ["A"] } },
-		{ kind: "discarding", seat: "C", dice: [3, 3], queue: { actor: "A", remaining: [] } },
+	for (const progress of [
 		{
-			kind: "theft-pending",
-			seat: "C",
-			dice: [3, 4],
-			request: { expected: { generation: 4, revision: 0, seat: "A" }, victim: "B", cardCount: 8 },
+			kind: "running",
+			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+			activity: { kind: "discarding", queue: { actor: "B", remaining: ["A"] } },
+		},
+		{
+			kind: "running",
+			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+			activity: { kind: "discarding", queue: { actor: "A", remaining: ["A"] } },
+		},
+		{
+			kind: "running",
+			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 3] }, actionCardUsed: false },
+			activity: { kind: "discarding", queue: { actor: "A", remaining: [] } },
+		},
+		{
+			kind: "running",
+			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+			activity: {
+				kind: "theft-pending",
+				request: { expected: { generation: 4, revision: 0, seat: "A" }, victim: "B", cardCount: 8 },
+				cause: "seven",
+			},
 		},
 	]) {
-		expect(Result.isFailure(Schema.decodeUnknownResult(Game)({ ...rich, phase }))).toBe(true)
-		const decodedPhase = Schema.decodeUnknownResult(GamePhase)(phase)
+		expect(Result.isFailure(Schema.decodeUnknownResult(Game)({ ...rich, progress }))).toBe(true)
+		const decodedPhase = Schema.decodeUnknownResult(GameProgress)(progress)
 
 		if (Result.isSuccess(decodedPhase))
-			expect(() => Game.make({ ...rich, phase: decodedPhase.success })).toThrow()
+			expect(() => Game.make({ ...rich, progress: decodedPhase.success })).toThrow()
 	}
 
 	const emptyGame = Game.make({
@@ -479,11 +542,10 @@ it("rejects corrupt seven snapshots equally through make and decode", () => {
 		Result.isFailure(
 			Schema.decodeResult(Game)({
 				...emptyGame,
-				phase: {
-					kind: "discarding",
-					seat: "C",
-					dice: [3, 4],
-					queue: { actor: "A", remaining: [] },
+				progress: {
+					kind: "running",
+					turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+					activity: { kind: "discarding", queue: { actor: "A", remaining: [] } },
 				},
 			}),
 		),
@@ -495,7 +557,11 @@ it("rejects a captured affordable build at MAX-1 while still admitting end turn"
 
 	const rich = Game.make({
 		...base,
-		phase: { kind: "actions", offer: Option.none(), seat: "A", dice: [3, 4] },
+		progress: {
+			kind: "running",
+			turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+			activity: { kind: "ready", offer: Option.none() },
+		},
 		seats: Array.map(base.seats, s => ({
 			...s,
 			hand: s.id === "A" ? { brick: 5, lumber: 5, wool: 5, grain: 5, ore: 5 } : empty,

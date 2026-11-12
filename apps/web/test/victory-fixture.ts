@@ -53,7 +53,7 @@ export const winningRoadPurchase = () => {
 		),
 	})
 
-	while (game.phase.kind !== "terminal") {
+	while (projectGame({ game: game }).phase.kind !== "terminal") {
 		game = Game.make({
 			...game,
 			seats: Array.map(game.seats, seat => ({
@@ -80,7 +80,7 @@ export const winningRoadPurchase = () => {
 
 		const winning = Array.findFirst(
 			candidates,
-			candidate => candidate.game.phase.kind === "terminal",
+			candidate => projectGame({ game: candidate.game }).phase.kind === "terminal",
 		)
 
 		if (Option.isSome(winning)) return { game, attempt: winning.value.attempt }

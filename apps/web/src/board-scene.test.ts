@@ -426,7 +426,16 @@ it("captures native hex attempts across equal clones and cancels on revision cha
 	const attempts: BoardAttempt[] = []
 	const scene = makeScene(attempt => attempts.push(attempt))
 	const base = Result.getOrThrow(startGame({ setup: completedSetup(3) }))
-	const game = Game.make({ ...base, phase: { kind: "moving-robber", seat: "C", dice: [3, 4] } })
+
+	const game = Game.make({
+		...base,
+		progress: {
+			kind: "running",
+			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+			activity: { kind: "moving-robber", cause: "seven" },
+		},
+	})
+
 	const pieces = gamePieces({ game: projectGame({ game }), kind: "road" })
 	scene.present(board, false, pieces)
 	const target = Array.getUnsafe(scene.pieces.targets.children, 0)

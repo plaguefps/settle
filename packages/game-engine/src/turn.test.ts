@@ -67,9 +67,10 @@ const begin = (snapshot: Game, seat: SeatId = "A") =>
 	)
 
 const requestFor = (snapshot: Game): RollRequest => {
-	if (snapshot.phase.kind !== "roll-pending") throw new Error("expected pending roll")
+	if (snapshot.progress.kind !== "running" || snapshot.progress.activity.kind !== "roll-pending")
+		throw new Error("expected pending roll")
 
-	return snapshot.phase.request
+	return snapshot.progress.activity.request
 }
 
 const roll = (snapshot: Game, dice: Dice, seat: SeatId = "A") => {
@@ -126,7 +127,7 @@ describe("guarded turn lifecycle", () => {
 			let snapshot = handoff(count)
 
 			for (const seat of SeatId.literals.slice(0, count)) {
-				expect(snapshot.phase).toEqual({ kind: "awaiting-roll", seat })
+				expect(projectGame({ game: snapshot }).phase).toEqual({ kind: "awaiting-roll", seat })
 				const pending = begin(snapshot, seat)
 				expect(pending.revision).toBe(snapshot.revision + 1)
 				expect(requestFor(pending).expected).toEqual(token(pending, seat))
@@ -136,7 +137,12 @@ describe("guarded turn lifecycle", () => {
 					resolveRoll({ game: pending, request: requestFor(pending), dice: [1, 1] }),
 				)
 
-				expect(actions.phase).toEqual({ kind: "actions", offer: Option.none(), seat, dice: [1, 1] })
+				expect(projectGame({ game: actions }).phase).toEqual({
+					kind: "actions",
+					offer: Option.none(),
+					seat,
+					dice: [1, 1],
+				})
 				roundTrip(actions)
 				snapshot = accepted(
 					attemptTurn({
@@ -156,7 +162,7 @@ describe("guarded turn lifecycle", () => {
 				roundTrip(snapshot)
 			}
 
-			expect(snapshot.phase).toEqual({ kind: "awaiting-roll", seat: "A" })
+			expect(projectGame({ game: snapshot }).phase).toEqual({ kind: "awaiting-roll", seat: "A" })
 			expect(snapshot.revision).toBe(count * 3)
 		})
 	}
@@ -211,7 +217,18 @@ describe("guarded turn lifecycle", () => {
 		const restarted = Game.make({
 			...pending,
 			generation: 8,
-			phase: { kind: "roll-pending", request: { expected: { ...token(pending), generation: 8 } } },
+			progress: {
+				kind: "running",
+				turn: {
+					seat: { expected: { ...token(pending), generation: 8 } }.expected.seat,
+					timing: { kind: "before-roll" },
+					actionCardUsed: false,
+				},
+				activity: {
+					kind: "roll-pending",
+					request: { expected: { ...token(pending), generation: 8 } },
+				},
+			},
 		})
 
 		reject(restarted, () => resolveRoll({ game: restarted, request, dice: [1, 1] }), "stale-token")
@@ -225,7 +242,7 @@ describe("guarded turn lifecycle", () => {
 		const pending = begin(game)
 		const request = requestFor(pending)
 		const failed = accepted(failRoll({ game: pending, request }))
-		expect(failed.phase).toEqual({ kind: "awaiting-roll", seat: "A" })
+		expect(projectGame({ game: failed }).phase).toEqual({ kind: "awaiting-roll", seat: "A" })
 		expect(failed.revision).toBe(2)
 		expect(failed.seats).toEqual(game.seats)
 		reject(failed, () => failRoll({ game: failed, request }), "stale-token")
@@ -346,7 +363,7 @@ describe("resource production", () => {
 				roundTrip(after)
 
 				if (one + two === 7) {
-					expect(after.phase.kind).toBe("moving-robber")
+					expect(projectGame({ game: after }).phase.kind).toBe("moving-robber")
 					expect(after.seats).toEqual(game.seats)
 
 					for (const kind of ["roll", "end-turn"] as const)
@@ -361,7 +378,7 @@ describe("resource production", () => {
 						"wrong-phase",
 					)
 				} else
-					expect(after.phase).toEqual({
+					expect(projectGame({ game: after }).phase).toEqual({
 						kind: "actions",
 						offer: Option.none(),
 						seat: "A",
@@ -650,4 +667,88 @@ describe("moved-live robber fixture production", () => {
 		expect(projectGame({ game: after }).bank.lumber).toBe(0)
 		expect(after.board).toEqual(initial.board)
 	})
+})
+
+it("preserves turn facts through roll failure and success and resets the incoming turn", () => {
+	const source = Game.make({
+		...game,
+		progress: {
+			kind: "running",
+			turn: { ...game.progress.turn, actionCardUsed: true },
+			activity: { kind: "ready", offer: Option.none() },
+		},
+	})
+
+	const pending = begin(source)
+	const failed = accepted(failRoll({ game: pending, request: requestFor(pending) }))
+	expect(failed.progress).toEqual(source.progress)
+	const retried = begin(failed)
+	const done = accepted(resolveRoll({ game: retried, request: requestFor(retried), dice: [2, 3] }))
+	expect(done.progress).toEqual({
+		kind: "running",
+		turn: { seat: "A", timing: { kind: "after-roll", dice: [2, 3] }, actionCardUsed: true },
+		activity: { kind: "ready", offer: Option.none() },
+	})
+
+	const ended = accepted(
+		attemptTurn({ game: done, attempt: { kind: "end-turn", expected: token(done) } }),
+	)
+
+	expect(ended.progress).toEqual({
+		kind: "running",
+		turn: { seat: "B", timing: { kind: "before-roll" }, actionCardUsed: false },
+		activity: { kind: "ready", offer: Option.none() },
+	})
+})
+
+it("rejects invalid timing, seven context, offers and request ownership at the Game boundary", () => {
+	const before = { seat: "A", timing: { kind: "before-roll" }, actionCardUsed: false } as const
+	const after = { ...before, timing: { kind: "after-roll", dice: [2, 3] } } as const
+	const pending = begin(game)
+	const request = requestFor(pending)
+
+	const offer = {
+		from: "A",
+		to: "B",
+		terms: {
+			give: { lumber: 1, wool: 0, grain: 0, brick: 0, ore: 0 },
+			receive: { lumber: 0, wool: 1, grain: 0, brick: 0, ore: 0 },
+		},
+	}
+
+	for (const progress of [
+		{ kind: "running", turn: after, activity: { kind: "roll-pending", request } },
+		{
+			kind: "running",
+			turn: { ...before, seat: "B" },
+			activity: { kind: "roll-pending", request },
+		},
+		{ kind: "running", turn: before, activity: { kind: "moving-robber", cause: "seven" } },
+		{ kind: "running", turn: after, activity: { kind: "moving-robber", cause: "seven" } },
+		{ kind: "running", turn: before, activity: { kind: "ready", offer: Option.some(offer) } },
+	])
+		expect(Result.isFailure(Schema.decodeUnknownResult(Game)({ ...pending, progress }))).toBe(true)
+})
+
+it("allows an exhausted incoming before-roll frame without imposing a roll reserve", () => {
+	const source = Game.make({
+		...roll(game, [2, 3]),
+		revision: GameRevision.make(Number.MAX_SAFE_INTEGER - 1),
+	})
+
+	const ended = accepted(
+		attemptTurn({ game: source, attempt: { kind: "end-turn", expected: token(source) } }),
+	)
+
+	expect(ended.revision).toBe(Number.MAX_SAFE_INTEGER)
+	expect(ended.progress.turn).toEqual({
+		seat: "B",
+		timing: { kind: "before-roll" },
+		actionCardUsed: false,
+	})
+	expect(projectGame({ game: ended }).turn).toEqual({
+		kind: "unavailable",
+		reason: "revision-exhausted",
+	})
+	roundTrip(ended)
 })

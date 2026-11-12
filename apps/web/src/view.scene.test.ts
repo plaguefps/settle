@@ -2,12 +2,22 @@ import { Game, projectGame } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { Array, Option, Schema } from "effect"
 import { Effect } from "effect"
-import { type as typeInput, change, selector, text, Command } from "foldkit/scene"
+import {
+	type SceneSimulation,
+	type as typeInput,
+	change,
+	selector,
+	text,
+	Command,
+	find,
+} from "foldkit/scene"
 import { given, scene, expect, expectAll, all, role, click, CustomElement } from "foldkit/scene"
-import { it } from "vite-plus/test"
+import { expect as assert, it } from "vite-plus/test"
 import { purchaseGame } from "../test/game-fixture"
+import { victoryGame, winningRoadPurchase } from "../test/victory-fixture"
 import { BoardElement } from "./board"
-import { FocusPlacement, Message } from "./main"
+import { BoardProjection } from "./board-renderer"
+import { FocusPlacement, Message, type Model } from "./main"
 import { init, update } from "./main"
 import { view } from "./view"
 
@@ -195,4 +205,54 @@ it("shows unaffordable acceptance and keeps decline and cancel usable", () => {
 			Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
 			expect(role("button", { name: "End turn" })).toExist(),
 		)
+})
+
+it("announces the terminal winner, keeps inspection and reset, and clears controls", () => {
+	const game = victoryGame()
+	scene(
+		{ update, view },
+		given({ ...init(board).model, session: { kind: "playing", game } }),
+		expect(text("Seat A wins with ten or more points. Game over.")).toExist(),
+		expectAll(
+			all.role("button", {
+				name: /^(Roll dice|End turn|Build road|Build settlement|Build city|Propose trade)$/,
+			}),
+		).toHaveCount(0),
+		expect(role("button", { name: "Restart setup" })).toExist(),
+		click(role("button", { name: "Restart setup" })),
+		expect(role("heading", { name: "Initial placement" })).toExist(),
+	)
+})
+
+it("a winning road purchase focuses the winner and removes controls and board targets", () => {
+	const { game, attempt } = winningRoadPurchase()
+
+	if (attempt.target.kind !== "road") throw new Error("Expected a road")
+
+	scene(
+		{ update, view },
+		given({ ...init(board).model, session: { kind: "playing", game } }),
+		expect(role("button", { name: "End turn" })).toExist(),
+		change(selector("#placement-target"), attempt.target.edge),
+		click(role("button", { name: "Build road" })),
+		Command.expectExact(FocusPlacement({ selector: "#turn-status" })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		expect(text("Seat A wins with ten or more points. Game over.")).toExist(),
+		expectAll(all.selector("#placement-target")).toHaveCount(0),
+		expectAll(all.selector("#build-kind")).toHaveCount(0),
+		expectAll(all.selector("#maritime-pair")).toHaveCount(0),
+		expectAll(
+			all.role("button", {
+				name: /^(Roll dice|End turn|Build road|Build settlement|Build city|Propose as seat)/,
+			}),
+		).toHaveCount(0),
+		(simulation: SceneSimulation<Model, Message>) => {
+			const board = Option.getOrThrow(find(simulation.html, "settle-board"))
+			const projection = Schema.decodeSync(BoardProjection)(board.data?.props?.projection)
+
+			assert(projection.pieces.targets).toEqual([])
+
+			return simulation
+		},
+	)
 })

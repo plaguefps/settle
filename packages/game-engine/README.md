@@ -120,14 +120,13 @@ from the frame owner. Entropy requests retain their captured tokens.
 
 Ready owns the sole optional trade offer. An offer requires after-roll timing.
 Seven activities require real after-roll dice totaling seven. Roll failure
-preserves the before-roll frame. Robber and theft completion preserve the
-after-roll frame. End turn creates an incoming before-roll frame with an unused
+preserves the before-roll frame. Robber and theft completion preserve the original timing frame, including a before-roll Knight. End turn creates an incoming before-roll frame with an unused
 action-card allowance. Finished retains winning timing and has no activity.
 
 `GameView.phase` is derived status for the UI. It is not accepted as canonical
 Game state. Revision capacity uses the existing activity floors. Before-roll
 ready has no static roll reserve floor, so an exhausted incoming turn remains
-valid and projects unavailable. Development cards are not implemented here.
+valid and projects unavailable.
 
 ## Development cards and initialization
 
@@ -174,8 +173,7 @@ hidden points, or deck order during play. `projectLocalDevelopment({ game, seat 
 deliberately exposes the active local seat's ready/new cards and executable
 captured buy/play attempts. It is shared-screen presentation, not online
 authorization. The terminal winner projection includes exact total and hidden
-contribution. Browser buy/play editors, hand reveal, and free-road input are
-the next unit and are not exposed in this unit.
+contribution. Browser buy/play controls, deliberate hand reveal, and free-road input consume these captured attempts.
 
 Continuation reserve is N+8 before roll and 1 after roll. Knight requires 4+C,
 Road Building 3+C, and atomic plays 1+C. Moving, choosing, pending theft, and
@@ -183,3 +181,5 @@ retry require 3+C, 2+C, 1+C, and 2+C respectively. Free roads require remaining
 placements+C. Automatic completion and victory add no revision. Deck pending
 requires one increment, retry two, and failed zero. Ready does not impose a
 future-card floor.
+
+`LocalDevelopmentView.remaining` exposes the public deck count and `cost` exposes the purchase cost. The projection still contains private ready/new kinds and must only be requested for deliberate local active-seat presentation.

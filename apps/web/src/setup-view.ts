@@ -76,7 +76,7 @@ export const seatSummaries = ({
 								h.p(
 									[h.Class("score")],
 									[
-										`${seat.points} points · Road length ${seat.roadLength}${seat.longestRoad ? " · Longest Road (+2 points)" : ""}`,
+										`${seat.points} public points · ${seat.playedKnights} played Knights${seat.largestArmy ? " · Largest Army (+2 points)" : ""} · Road length ${seat.roadLength}${seat.longestRoad ? " · Longest Road (+2 points)" : ""}`,
 									],
 								),
 							]

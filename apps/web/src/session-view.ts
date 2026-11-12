@@ -54,9 +54,11 @@ export const gamePieces = ({
 					Array.filter(game.turn.builds, attempt => attempt.target.kind === kind),
 					attempt => ({ kind: "build", attempt }),
 				)
-			: game.turn.kind === "moving-robber"
-				? Array.map(game.turn.moves, attempt => ({ kind: "robber", attempt }))
-				: [],
+			: game.turn.kind === "free-roads"
+				? Array.map(game.turn.roads, attempt => ({ kind: "free-road", attempt }))
+				: game.turn.kind === "moving-robber"
+					? Array.map(game.turn.moves, attempt => ({ kind: "robber", attempt }))
+					: [],
 })
 
 export const sessionPieces = (model: Model): Pieces => {
@@ -72,7 +74,11 @@ export const sessionPieces = (model: Model): Pieces => {
 }
 
 export const targetOf = (attempt: BoardAttempt) =>
-	attempt.kind === "setup" ? attempt.attempt.placement : attempt.attempt.target
+	attempt.kind === "setup"
+		? attempt.attempt.placement
+		: attempt.kind === "free-road"
+			? { kind: "road" as const, edge: attempt.attempt.edge }
+			: attempt.attempt.target
 
 export const targetId = (attempt: BoardAttempt) => {
 	const target = targetOf(attempt)

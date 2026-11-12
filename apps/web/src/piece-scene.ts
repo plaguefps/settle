@@ -3,6 +3,7 @@ import { Array, Option, Schema } from "effect"
 import { Circle, Container, Graphics, Rectangle, Sprite, Text, type Texture } from "pixi.js"
 import { hexCenter } from "./board-geometry"
 import { Pieces, type BoardAttempt } from "./board-renderer"
+import { targetOf } from "./session-view"
 
 const targetsEqual = Schema.toEquivalence(Pieces.fields.targets)
 
@@ -132,8 +133,7 @@ export const makePieceScene = ({
 		previous = Option.some(pieces)
 
 		const add = (attempt: BoardAttempt, position: { x: number; y: number; angle: number }) => {
-			const placement =
-				attempt.kind === "setup" ? attempt.attempt.placement : attempt.attempt.target
+			const placement = targetOf(attempt)
 
 			const target = targets.addChild(
 				new Graphics({
@@ -210,7 +210,7 @@ export const makePieceScene = ({
 		}
 
 		for (const attempt of pieces.targets) {
-			const target = attempt.kind === "setup" ? attempt.attempt.placement : attempt.attempt.target
+			const target = targetOf(attempt)
 			add(
 				attempt,
 				target.kind === "road"

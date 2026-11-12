@@ -1,6 +1,6 @@
 # Project context
 
-Settle is a Vite+ workspace monorepo for browser-based base Catan. The rewrite supports local initial placement and normal turns for three or four seats. The engine implements all development-card effects, Largest Army, hidden-point scoring, and immediate own-turn victory. Browser startup shuffles the deck once; buy/play and private-hand controls are still pending. Local seven resolution supports ordered discards, live robber movement, explicit victim choice, and weighted theft. Online play is not implemented. [The roadmap](docs/roadmap.md) records milestone progress.
+Settle is a Vite+ workspace monorepo for browser-based base Catan. The rewrite supports local initial placement and normal turns for three or four seats. The engine implements all development-card effects, Largest Army, hidden-point scoring, and immediate own-turn victory. Browser startup shuffles the deck once; buy/play controls and deliberate active-seat hand reveal are available. Local seven resolution supports ordered discards, live robber movement, explicit victim choice, and weighted theft. Online play is not implemented. [The roadmap](docs/roadmap.md) records milestone progress.
 
 ## Package responsibilities
 
@@ -72,3 +72,5 @@ Use the [verify-settle control skill](.agents/skills/verify-settle/SKILL.md) to 
 `apps/web/test/verify-setup.mjs` exercises the public setup interface. `apps/web/test/verify.mjs` covers textures, native input, and renderer fixtures. Both accept `BOARD_TEST_ORIGIN`, `PLAYWRIGHT_MODULE`, and `CHROMIUM_PATH`. The setup runner also accepts `SETUP_EVIDENCE`. These test entries do not belong in the production build.
 
 Roll acceptance reserves N+8 revisions. Builds reserve two and end turn one. Seven activity floors preserve successful completion capacity. Further theft retries need three increments; exhausted failures project restart-required. Hands and occupancy remain canonical; bank and supplies are derived.
+
+DevelopmentHandUI stores a captured turn token, local editor identity, and optional projected play. Accepted transitions conceal it. Free roads have their own BoardAttempt envelope containing FreeRoadAttempt. Resource choices select engine-projected attempts without reconstructing rules.

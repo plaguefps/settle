@@ -1,4 +1,6 @@
 import {
+	PlayDevelopmentAttempt,
+	projectLocalDevelopment,
 	DeckRequest,
 	DevelopmentDeck,
 	standardDeck,
@@ -33,7 +35,7 @@ import {
 	failRoll,
 } from "@settle/game-engine"
 import { Resource, Board, Seed, createBaseBoard } from "@settle/game-model"
-import { Array, Effect, Option, Record, Random, Result, Schema } from "effect"
+import { Array, Effect, Option, Record, Random, Result, Schema, String } from "effect"
 import { Command, type Runtime, type Update } from "foldkit"
 import * as Dom from "foldkit/dom"
 import { defineMessageUnion } from "foldkit/message"
@@ -112,6 +114,20 @@ const currentTradeContext = (model: Model, context: TradeContext) => {
 				turn.offer.from === context.to
 }
 
+const developmentContext = (model: Model, expected: TurnToken) =>
+	Option.isNone(model.pendingBoard) &&
+	model.session.kind === "playing" &&
+	model.session.game.progress.kind === "running" &&
+	tokensEqual(
+		{
+			generation: model.session.game.generation,
+			revision: model.session.game.revision,
+			seat: model.session.game.progress.turn.seat,
+		},
+		expected,
+	) &&
+	Option.isSome(projectLocalDevelopment({ game: model.session.game, seat: expected.seat }))
+
 const tokensEqual = Schema.toEquivalence(TurnToken)
 
 const blankFields = { brick: "0", lumber: "0", wool: "0", grain: "0", ore: "0" }
@@ -126,7 +142,17 @@ export const parseDiscard = (fields: DiscardDraft["fields"]) =>
 		),
 	)
 
+export const DevelopmentHandUI = Schema.Struct({
+	id: Schema.Int,
+	expected: TurnToken,
+	choice: Schema.Option(PlayDevelopmentAttempt),
+})
+
+export type DevelopmentHandUI = typeof DevelopmentHandUI.Type
+
 export const Model = Schema.Struct({
+	developmentEpoch: Schema.Int,
+	developmentHand: Schema.Option(DevelopmentHandUI),
 	tradeDraft: Schema.Option(TradeDraft),
 	selectedMaritime: Schema.Option(MaritimeAttempt),
 	discardDraft: Schema.Option(DiscardDraft),
@@ -144,6 +170,15 @@ export const Model = Schema.Struct({
 export type Model = typeof Model.Type
 
 export const Message = defineMessageUnion({
+	RevealedDevelopment: { expected: TurnToken },
+	ConcealedDevelopment: { expected: TurnToken },
+	ChoseDevelopment: {
+		id: Schema.Int,
+		expected: TurnToken,
+		choice: Schema.Option(PlayDevelopmentAttempt),
+	},
+	CancelledDevelopment: { id: Schema.Int, expected: TurnToken },
+	SubmittedDevelopment: { draft: DevelopmentHandUI },
 	OpenedTrade: { context: TradeContext },
 	EditedTrade: {
 		context: TradeContext,
@@ -239,6 +274,8 @@ export const FocusPlacement = Command.define("FocusPlacement", {
 
 export const init: Runtime.ApplicationInit<Model, Message, Board> = board => ({
 	model: {
+		developmentEpoch: 0,
+		developmentHand: Option.none(),
 		discardDraft: Option.none(),
 		tradeDraft: Option.none(),
 		selectedMaritime: Option.none(),
@@ -273,6 +310,7 @@ const focusFor = (session: Session): string => {
 			return "#roll"
 		case "discarding":
 			return "#discard-brick"
+		case "free-roads":
 		case "moving-robber":
 			return "#placement-target"
 		case "choosing-victim":
@@ -287,6 +325,7 @@ const focusFor = (session: Session): string => {
 const accepted = (model: Model, session: Session, text: string): Update.Return<Model, Message> => ({
 	model: {
 		...model,
+		developmentHand: Option.none(),
 		tradeDraft: Option.none(),
 		discardDraft:
 			session.kind === "playing" &&
@@ -326,6 +365,7 @@ const reset = (model: Model, seatCount: SeatCount): Model => {
 			setup: createSetup({ board: state.board, seatCount, generation: state.generation + 1 }),
 		},
 		pendingBoard: Option.none(),
+		developmentHand: Option.none(),
 		discardDraft: Option.none(),
 		tradeDraft: Option.none(),
 		selectedMaritime: Option.none(),
@@ -368,6 +408,7 @@ const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message>
 			model: {
 				...model,
 				session: { kind: "playing", game: result.game },
+				developmentHand: Option.none(),
 				placementError: Option.none(),
 			},
 			commands: [
@@ -384,6 +425,7 @@ const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message>
 			model: {
 				...model,
 				session: { kind: "playing", game: result.game },
+				developmentHand: Option.none(),
 				selectedAttempt: Option.none(),
 				placementError: Option.none(),
 			},
@@ -398,6 +440,7 @@ const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message>
 			model: {
 				...model,
 				session: { kind: "playing", game: result.game },
+				developmentHand: Option.none(),
 				discardDraft: Option.none(),
 				tradeDraft: Option.none(),
 				selectedMaritime: Option.none(),
@@ -413,23 +456,103 @@ const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message>
 	return accepted(
 		model,
 		{ kind: "playing", game: result.game },
-		attempt.kind === "propose-trade" || attempt.kind === "counter-trade"
-			? `Seat ${attempt.expected.seat} offered seat ${result.game.progress.kind === "running" && result.game.progress.activity.kind === "ready" && Option.isSome(result.game.progress.activity.offer) ? result.game.progress.activity.offer.value.to : ""} ${formatTerms(attempt.terms)}. No cards moved.`
-			: attempt.kind === "accept-trade" || attempt.kind === "close-trade"
-				? `Seat ${attempt.expected.seat} ${attempt.kind === "accept-trade" ? "accepted" : "closed"} ${model.session.game.progress.kind === "running" && model.session.game.progress.activity.kind === "ready" && Option.isSome(model.session.game.progress.activity.offer) ? `seat ${model.session.game.progress.activity.offer.value.from} to seat ${model.session.game.progress.activity.offer.value.to}: ${formatTerms(model.session.game.progress.activity.offer.value.terms)}` : "trade"}. ${attempt.kind === "accept-trade" ? "Both payments transferred. Bank unchanged." : "No cards moved."}`
-				: attempt.kind === "maritime"
-					? `Seat ${attempt.expected.seat} traded ${Option.getOrThrow(Array.findFirst(model.session.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give] - Option.getOrThrow(Array.findFirst(result.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give]} ${attempt.give} for 1 ${attempt.receive}.`
-					: attempt.kind === "build"
-						? `Seat ${attempt.expected.seat} bought ${attempt.target.kind}. Payment returned to bank.`
-						: attempt.kind === "end-turn"
-							? `Seat ${attempt.expected.seat} ended turn.`
-							: `Seat ${attempt.expected.seat} completed ${attempt.kind}.`,
+		attempt.kind === "buy-development"
+			? `Seat ${attempt.expected.seat} bought a development card. Reveal your hand to inspect it.`
+			: attempt.kind === "free-road"
+				? `Seat ${attempt.expected.seat} placed a free road.`
+				: attempt.kind === "play-knight" ||
+					  attempt.kind === "play-road-building" ||
+					  attempt.kind === "play-monopoly" ||
+					  attempt.kind === "play-year-of-plenty"
+					? `Seat ${attempt.expected.seat} played ${String.slice(5)(attempt.kind)}.`
+					: attempt.kind === "propose-trade" || attempt.kind === "counter-trade"
+						? `Seat ${attempt.expected.seat} offered seat ${result.game.progress.kind === "running" && result.game.progress.activity.kind === "ready" && Option.isSome(result.game.progress.activity.offer) ? result.game.progress.activity.offer.value.to : ""} ${formatTerms(attempt.terms)}. No cards moved.`
+						: attempt.kind === "accept-trade" || attempt.kind === "close-trade"
+							? `Seat ${attempt.expected.seat} ${attempt.kind === "accept-trade" ? "accepted" : "closed"} ${model.session.game.progress.kind === "running" && model.session.game.progress.activity.kind === "ready" && Option.isSome(model.session.game.progress.activity.offer) ? `seat ${model.session.game.progress.activity.offer.value.from} to seat ${model.session.game.progress.activity.offer.value.to}: ${formatTerms(model.session.game.progress.activity.offer.value.terms)}` : "trade"}. ${attempt.kind === "accept-trade" ? "Both payments transferred. Bank unchanged." : "No cards moved."}`
+							: attempt.kind === "maritime"
+								? `Seat ${attempt.expected.seat} traded ${Option.getOrThrow(Array.findFirst(model.session.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give] - Option.getOrThrow(Array.findFirst(result.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give]} ${attempt.give} for 1 ${attempt.receive}.`
+								: attempt.kind === "build"
+									? `Seat ${attempt.expected.seat} bought ${attempt.target.kind}. Payment returned to bank.`
+									: attempt.kind === "end-turn"
+										? `Seat ${attempt.expected.seat} ended turn.`
+										: `Seat ${attempt.expected.seat} completed ${attempt.kind}.`,
 	)
 }
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Foldkit owns this callback signature.
 export const update = (model: Model, message: Message) =>
 	Message.match<Update.Return<Model, Message>>(message, {
+		RevealedDevelopment: ({ expected }) => {
+			if (!developmentContext(model, expected)) return { model }
+
+			return {
+				model: {
+					...model,
+					developmentEpoch: model.developmentEpoch + 1,
+					developmentHand: Option.some({
+						id: model.developmentEpoch + 1,
+						expected,
+						choice: Option.none(),
+					}),
+				},
+			}
+		},
+		ConcealedDevelopment: ({ expected }) =>
+			!developmentContext(model, expected)
+				? { model }
+				: { model: { ...model, developmentHand: Option.none() } },
+		ChoseDevelopment: ({ id, expected, choice }) => {
+			if (
+				!developmentContext(model, expected) ||
+				Option.isNone(model.developmentHand) ||
+				model.developmentHand.value.id !== id ||
+				!tokensEqual(model.developmentHand.value.expected, expected)
+			)
+				return { model }
+
+			return {
+				model: { ...model, developmentHand: Option.some({ id, expected, choice }) },
+				commands: Option.isNone(model.developmentHand.value.choice)
+					? [FocusPlacement({ selector: "#development-choice" })]
+					: [],
+			}
+		},
+		CancelledDevelopment: ({ id, expected }) => {
+			if (
+				!developmentContext(model, expected) ||
+				Option.isNone(model.developmentHand) ||
+				model.developmentHand.value.id !== id
+			)
+				return { model }
+
+			return {
+				model: {
+					...model,
+					developmentEpoch: model.developmentEpoch + 1,
+					developmentHand: Option.some({
+						id: model.developmentEpoch + 1,
+						expected,
+						choice: Option.none(),
+					}),
+				},
+				commands: [
+					FocusPlacement({
+						selector: `#development-open-${Option.isSome(model.developmentHand.value.choice) ? model.developmentHand.value.choice.value.kind : "play-monopoly"}`,
+					}),
+				],
+			}
+		},
+		SubmittedDevelopment: ({ draft }) => {
+			if (
+				!developmentContext(model, draft.expected) ||
+				Option.isNone(model.developmentHand) ||
+				!Schema.toEquivalence(DevelopmentHandUI)(model.developmentHand.value, draft) ||
+				Option.isNone(draft.choice)
+			)
+				return { model }
+
+			return turn(model, draft.choice.value)
+		},
 		OpenedTrade: ({ context }) => {
 			if (!currentTradeContext(model, context)) return { model }
 
@@ -592,7 +715,7 @@ export const update = (model: Model, message: Message) =>
 			if (Option.isSome(model.pendingBoard))
 				return error(model, "Board generation is pending. Wait or restart.")
 
-			if (attempt.kind === "build" || attempt.kind === "robber") return turn(model, attempt.attempt)
+			if (attempt.kind !== "setup") return turn(model, attempt.attempt)
 
 			if (model.session.kind !== "placing")
 				return error(model, "Initial placement has ended. Choose a current turn action.")

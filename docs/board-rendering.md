@@ -101,3 +101,9 @@ Roads retain identity by edge. Buildings retain identity by vertex. A city repla
 The Session owns Setup or Game. Board generation reserves a generation before its command runs, empties targets, and accepts only matching pending results. Dice requests preserve captured identities. No renderer acknowledgement advances rules.
 
 Robber movement uses tagged `robber` BoardAttempt envelopes carrying engine MoveRobberAttempts. DOM options and native H markers share those captured values. Hex markers use the board integer centers `(2q+r, 3r)`. Revision, generation, target, geometry, resize and reconnect changes cancel captured gestures. Every projection includes the live robber position, so coalescing can skip intermediate moves without retaining a stale sprite.
+
+## Development-card targets
+
+The free-road board envelope contains the complete engine `FreeRoadAttempt`, including its captured token and edge. DOM options and Pixi markers deliver this envelope unchanged. `targetOf` adapts it to road geometry only. A changed target projection cancels pending pointer gestures. Equal cloned projections retain markers; a skipped intermediate presentation reconstructs the latest targets. Free-road input remains available while the private hand is concealed.
+
+The labeled `/test/development.html` entry runs real application controls on deterministic full-card fixtures. Query `card` selects knight, road-building, year-of-plenty, monopoly, victory-point, winning-vp, winning-knight, winning-road, scarce-plenty, empty-plenty, last-road, or no-roads. `timing=after` selects after-roll fixtures. These entries are excluded from the production build and are not natural-game evidence.

@@ -223,7 +223,9 @@ it("announces the terminal winner, keeps inspection and reset, and clears contro
 	scene(
 		{ update, view },
 		given({ ...init(board).model, session: { kind: "playing", game } }),
-		expect(text("Seat A wins with ten or more points. Game over.")).toExist(),
+		expect(
+			text("Seat A wins with 10 points, including 0 hidden victory points. Game over."),
+		).toExist(),
 		expectAll(
 			all.role("button", {
 				name: /^(Roll dice|End turn|Build road|Build settlement|Build city|Propose trade)$/,
@@ -248,7 +250,9 @@ it("a winning road purchase focuses the winner and removes controls and board ta
 		click(role("button", { name: "Build road" })),
 		Command.expectExact(FocusPlacement({ selector: "#turn-status" })),
 		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
-		expect(text("Seat A wins with ten or more points. Game over.")).toExist(),
+		expect(
+			text("Seat A wins with 10 points, including 0 hidden victory points. Game over."),
+		).toExist(),
 		expectAll(all.selector("#placement-target")).toHaveCount(0),
 		expectAll(all.selector("#build-kind")).toHaveCount(0),
 		expectAll(all.selector("#maritime-pair")).toHaveCount(0),

@@ -3,6 +3,7 @@
 Start with the parent skill's launch and doctor in a private tab and server. All journeys use `/`. The fresh baseline is seed 2025, three seats, empty ownership and resource hands, and supplies of 5 settlements, 15 roads and 4 cities per seat.
 
 - [Initial placement](initial-placement.md) covers native markers, keyboard selection, confirmation, snake order, immediate resources, ownership, and completion for three and four seats.
+- [Development cards](development.md) covers private hand reveal, purchases, all card controls, free-road input, awards and exact terminal totals.
 - [Normal turns](normal-turns.md) covers real dice, production, purchases, city upgrades, end turn, and complete seven resolution.
 - [Bank and port exchanges](maritime.md) covers captured single-card exchanges and owned-port rates.
 - [Player negotiation](negotiation.md) covers proposal, counter, acceptance, decline, cancellation, and captured drafts.

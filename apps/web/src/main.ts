@@ -35,7 +35,7 @@ import {
 	failRoll,
 } from "@settle/game-engine"
 import { Resource, Board, Seed, createBaseBoard } from "@settle/game-model"
-import { Array, Effect, Option, Record, Random, Result, Schema, String } from "effect"
+import { Array, Effect, Match, Option, Record, Random, Result, Schema, String } from "effect"
 import { Command, type Runtime, type Update } from "foldkit"
 import * as Dom from "foldkit/dom"
 import { defineMessageUnion } from "foldkit/message"
@@ -398,7 +398,8 @@ const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message>
 		return error(model, "Board generation is pending. Wait or restart.")
 
 	if (model.session.kind !== "playing") return error(model, "Finish initial placement first.")
-	const result = attemptTurn({ game: model.session.game, attempt })
+	const game = model.session.game
+	const result = attemptTurn({ game, attempt })
 
 	if (result.kind === "rejected")
 		return error(model, `Action rejected: ${result.reason.kind}. Choose a current legal action.`)
@@ -456,26 +457,48 @@ const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message>
 	return accepted(
 		model,
 		{ kind: "playing", game: result.game },
-		attempt.kind === "buy-development"
-			? `Seat ${attempt.expected.seat} bought a development card. Reveal your hand to inspect it.`
-			: attempt.kind === "free-road"
-				? `Seat ${attempt.expected.seat} placed a free road.`
-				: attempt.kind === "play-knight" ||
-					  attempt.kind === "play-road-building" ||
-					  attempt.kind === "play-monopoly" ||
-					  attempt.kind === "play-year-of-plenty"
-					? `Seat ${attempt.expected.seat} played ${String.slice(5)(attempt.kind)}.`
-					: attempt.kind === "propose-trade" || attempt.kind === "counter-trade"
-						? `Seat ${attempt.expected.seat} offered seat ${result.game.progress.kind === "running" && result.game.progress.activity.kind === "ready" && Option.isSome(result.game.progress.activity.offer) ? result.game.progress.activity.offer.value.to : ""} ${formatTerms(attempt.terms)}. No cards moved.`
-						: attempt.kind === "accept-trade" || attempt.kind === "close-trade"
-							? `Seat ${attempt.expected.seat} ${attempt.kind === "accept-trade" ? "accepted" : "closed"} ${model.session.game.progress.kind === "running" && model.session.game.progress.activity.kind === "ready" && Option.isSome(model.session.game.progress.activity.offer) ? `seat ${model.session.game.progress.activity.offer.value.from} to seat ${model.session.game.progress.activity.offer.value.to}: ${formatTerms(model.session.game.progress.activity.offer.value.terms)}` : "trade"}. ${attempt.kind === "accept-trade" ? "Both payments transferred. Bank unchanged." : "No cards moved."}`
-							: attempt.kind === "maritime"
-								? `Seat ${attempt.expected.seat} traded ${Option.getOrThrow(Array.findFirst(model.session.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give] - Option.getOrThrow(Array.findFirst(result.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give]} ${attempt.give} for 1 ${attempt.receive}.`
-								: attempt.kind === "build"
-									? `Seat ${attempt.expected.seat} bought ${attempt.target.kind}. Payment returned to bank.`
-									: attempt.kind === "end-turn"
-										? `Seat ${attempt.expected.seat} ended turn.`
-										: `Seat ${attempt.expected.seat} completed ${attempt.kind}.`,
+		Match.value(attempt).pipe(
+			Match.when(
+				{ kind: "buy-development" },
+				attempt =>
+					`Seat ${attempt.expected.seat} bought a development card. Reveal your hand to inspect it.`,
+			),
+			Match.when(
+				{ kind: "free-road" },
+				attempt => `Seat ${attempt.expected.seat} placed a free road.`,
+			),
+			Match.whenOr(
+				{ kind: "play-knight" },
+				{ kind: "play-road-building" },
+				{ kind: "play-monopoly" },
+				{ kind: "play-year-of-plenty" },
+				attempt => `Seat ${attempt.expected.seat} played ${String.slice(5)(attempt.kind)}.`,
+			),
+			Match.whenOr(
+				{ kind: "propose-trade" },
+				{ kind: "counter-trade" },
+				attempt =>
+					`Seat ${attempt.expected.seat} offered seat ${result.game.progress.kind === "running" && result.game.progress.activity.kind === "ready" && Option.isSome(result.game.progress.activity.offer) ? result.game.progress.activity.offer.value.to : ""} ${formatTerms(attempt.terms)}. No cards moved.`,
+			),
+			Match.whenOr(
+				{ kind: "accept-trade" },
+				{ kind: "close-trade" },
+				attempt =>
+					`Seat ${attempt.expected.seat} ${attempt.kind === "accept-trade" ? "accepted" : "closed"} ${game.progress.kind === "running" && game.progress.activity.kind === "ready" && Option.isSome(game.progress.activity.offer) ? `seat ${game.progress.activity.offer.value.from} to seat ${game.progress.activity.offer.value.to}: ${formatTerms(game.progress.activity.offer.value.terms)}` : "trade"}. ${attempt.kind === "accept-trade" ? "Both payments transferred. Bank unchanged." : "No cards moved."}`,
+			),
+			Match.when(
+				{ kind: "maritime" },
+				attempt =>
+					`Seat ${attempt.expected.seat} traded ${Option.getOrThrow(Array.findFirst(game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give] - Option.getOrThrow(Array.findFirst(result.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give]} ${attempt.give} for 1 ${attempt.receive}.`,
+			),
+			Match.when(
+				{ kind: "build" },
+				attempt =>
+					`Seat ${attempt.expected.seat} bought ${attempt.target.kind}. Payment returned to bank.`,
+			),
+			Match.when({ kind: "end-turn" }, attempt => `Seat ${attempt.expected.seat} ended turn.`),
+			Match.orElse(attempt => `Seat ${attempt.expected.seat} completed ${attempt.kind}.`),
+		),
 	)
 }
 
@@ -590,9 +613,10 @@ export const update = (model: Model, message: Message) =>
 
 			const parsed = parseTrade(draft)
 
-			return Result.isFailure(parsed)
-				? error(model, "Enter whole card counts from 0 to 19 for every resource.")
-				: turn(model, tradeAttempt({ draft, terms: parsed.success }))
+			return Result.match(parsed, {
+				onFailure: () => error(model, "Enter whole card counts from 0 to 19 for every resource."),
+				onSuccess: terms => turn(model, tradeAttempt({ draft, terms })),
+			})
 		},
 		SelectedMaritime: ({ attempt }) => {
 			if (Option.isSome(model.pendingBoard) || model.session.kind !== "playing") return { model }
@@ -631,9 +655,10 @@ export const update = (model: Model, message: Message) =>
 		SubmittedDiscard: ({ draft }) => {
 			const parsed = parseDiscard(draft.fields)
 
-			return Result.isFailure(parsed)
-				? error(model, "Enter a whole number for every resource.")
-				: turn(model, { kind: "discard", expected: draft.expected, cards: parsed.success })
+			return Result.match(parsed, {
+				onFailure: () => error(model, "Enter a whole number for every resource."),
+				onSuccess: cards => turn(model, { kind: "discard", expected: draft.expected, cards }),
+			})
 		},
 		CompletedTheft: ({ request, cardIndex }) => {
 			if (model.session.kind !== "playing" || Option.isSome(model.pendingBoard)) return { model }

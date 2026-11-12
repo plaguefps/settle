@@ -1,7 +1,7 @@
 import type { HtmlBuilder } from "foldkit/html"
 import { MaritimeAttempt, BuildingCosts, projectGame, projectSetup } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { Array, Option, Result, Schema } from "effect"
+import { Array, Match, Option, Result, Schema } from "effect"
 import { BoardAttempt } from "./board-renderer"
 import { developmentControls } from "./development-view"
 import { Message, current, parseDiscard, type Model } from "./main"
@@ -54,36 +54,40 @@ export const turnControls = ({
 					Option.match(phase, {
 						onNone: () => "",
 						onSome: phase =>
-							phase.kind === "deck-pending"
-								? "Preparing development deck. Wait or restart."
-								: phase.kind === "deck-failed"
-									? "Development deck preparation failed. Retry or restart."
-									: phase.kind === "free-roads"
-										? "Place free roads to continue."
-										: phase.kind === "terminal"
-											? Option.match(
-													Option.flatMap(game, game => game.winner),
-													{
-														onNone: () => "Game over.",
-														onSome: winner =>
-															`Seat ${winner.seat} wins with ${winner.total} points, including ${winner.hidden} hidden victory points. Game over.`,
-													},
-												)
-											: phase.kind === "discarding"
-												? `Seat ${phase.seat} rolled seven. Seat ${phase.queue.actor} must discard.`
-												: phase.kind === "moving-robber"
-													? `Seat ${phase.seat} ${phase.cause === "knight" ? "played a Knight" : "rolled seven"}. Move the robber to a different hex.`
-													: phase.kind === "choosing-victim"
-														? `Seat ${phase.seat}, choose an adjacent victim, including empty hands.`
-														: phase.kind === "theft-pending"
-															? `Seat ${phase.seat} is drawing one resource from seat ${phase.request.victim}.`
-															: phase.kind === "theft-failed"
-																? `Resource draw failed. Victim seat ${phase.victim} remains committed.`
-																: phase.kind === "roll-pending"
-																	? `Seat ${phase.request.expected.seat} is rolling.`
-																	: phase.kind === "actions" && Option.isSome(phase.offer)
-																		? `Seat ${phase.seat}. Trade offered by seat ${phase.offer.value.from} to seat ${phase.offer.value.to}. Respond or close to resume the turn.`
-																		: `Seat ${phase.seat}. ${phase.kind === "awaiting-roll" ? "Roll the dice." : "Build, trade or end turn."}`,
+							Match.value(phase).pipe(
+								Match.discriminatorsExhaustive("kind")({
+									"deck-pending": () => "Preparing development deck. Wait or restart.",
+									"deck-failed": () => "Development deck preparation failed. Retry or restart.",
+									"free-roads": () => "Place free roads to continue.",
+									terminal: () =>
+										Option.match(
+											Option.flatMap(game, game => game.winner),
+											{
+												onNone: () => "Game over.",
+												onSome: winner =>
+													`Seat ${winner.seat} wins with ${winner.total} points, including ${winner.hidden} hidden victory points. Game over.`,
+											},
+										),
+									discarding: phase =>
+										`Seat ${phase.seat} rolled seven. Seat ${phase.queue.actor} must discard.`,
+									"moving-robber": phase =>
+										`Seat ${phase.seat} ${phase.cause === "knight" ? "played a Knight" : "rolled seven"}. Move the robber to a different hex.`,
+									"choosing-victim": phase =>
+										`Seat ${phase.seat}, choose an adjacent victim, including empty hands.`,
+									"theft-pending": phase =>
+										`Seat ${phase.seat} is drawing one resource from seat ${phase.request.victim}.`,
+									"theft-failed": phase =>
+										`Resource draw failed. Victim seat ${phase.victim} remains committed.`,
+									"roll-pending": phase => `Seat ${phase.request.expected.seat} is rolling.`,
+									"awaiting-roll": phase => `Seat ${phase.seat}. Roll the dice.`,
+									actions: phase =>
+										Option.match(phase.offer, {
+											onNone: () => `Seat ${phase.seat}. Build, trade or end turn.`,
+											onSome: offer =>
+												`Seat ${phase.seat}. Trade offered by seat ${offer.from} to seat ${offer.to}. Respond or close to resume the turn.`,
+										}),
+								}),
+							),
 					}),
 			})
 

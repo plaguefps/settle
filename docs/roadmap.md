@@ -2,7 +2,7 @@
 
 The goal is a browser version of base Catan for three or four players. These eight milestones are in implementation order.
 
-Progress describes the rewrite on `effect-rewrite`. Milestones one through four are complete and independently verified within their stated local scope. The remaining base-game rules are not implemented.
+Progress describes the rewrite on `effect-rewrite`. Milestones one through five are complete and independently verified for local play within their stated scope. Online play, persistence, and release work remain unfinished.
 
 ## Progress at a glance
 
@@ -12,7 +12,7 @@ Progress describes the rewrite on `effect-rewrite`. Milestones one through four 
 | 2     | Normal turn loop          | Players roll, collect resources, build, upgrade cities, and end turns.                       | Complete and verified.                                                                 |
 | 3     | Seven and robber          | Discards, robber movement, blocked production, and stealing work.                            | Complete and verified.                                                                 |
 | 4     | Trading                   | Bank, port, and player trades work through usable controls.                                  | Complete and verified for local play.                                                  |
-| 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.         | In progress.                                                                           |
+| 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.         | Complete and independently verified for local play.                                    |
 | 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                      | Scaffold only. Server and protocol packages have no implementation.                    |
 | 7     | Reliability and usability | Games survive refreshes and reconnects, and required actions are clear on supported devices. | Setup has input safety and accessibility groundwork. Game recovery is not implemented. |
 | 8     | Release polish            | Onboarding, presentation, and deployment meet the release quality bar.                       | Board artwork and rendering exist. Release work is not complete.                       |
@@ -85,7 +85,11 @@ A local game includes the development deck, all card effects and timing restrict
 
 ### Current progress
 
-Local construction scoring is in progress. The engine now derives continuous road lengths and building points, reconciles Longest Road with incumbent ties, and ends the game at ten points on the winner's own turn. The engine implements the complete development deck, card effects, Largest Army, and hidden-point victory. The browser shuffles once after setup and supports startup recovery. Buy/play controls, deliberate hand reveal, and native free roads remain in the next unit. Full public-game acceptance remains outstanding.
+Complete and independently verified for local play. The once-shuffled development deck supports purchases, deliberate active-seat hand reveal, Knight, Road Building, Year of Plenty, Monopoly, and hidden victory-point cards. Bought action cards wait until a later turn, and only one action card can be played per turn. Effects preserve before-roll or actual after-roll timing. Longest Road and Largest Army contribute public points alongside buildings. Hidden points count toward immediate victory at ten or more on the winner's own turn. Terminal state focuses the winner announcement and removes game actions while preserving board inspection and setup reset controls.
+
+[PR 207](https://github.com/PlagueFPS/settle/pull/207) implements construction scoring, Longest Road, and victory. [PR 208](https://github.com/PlagueFPS/settle/pull/208) preserves turn ownership across effects. [PR 209](https://github.com/PlagueFPS/settle/pull/209) completes the development engine and guarded deck startup. [PR 210](https://github.com/PlagueFPS/settle/pull/210) adds browser card controls and native free-road input.
+
+An independently audited, uninterrupted three-seat public game at `011f41f777d2e31cc688f3c008212f63fa21fdf1` reached Seat A's own-turn victory on turn 64. Three cities, one settlement, Longest Road, and one hidden victory point totaled ten. The [full-game acceptance map](../.agents/skills/verify-settle/features/full-game.md) records the evidence boundaries and a rerunnable setup-to-ten journey. Earlier public journeys also observed both Road Building stages, four-seat purchases, and all maritime rates. Deterministic suites separately cover Year of Plenty, Monopoly, Largest Army, award ties and road cuts, rare timing, shortages, entropy failures, and revision bounds. This acceptance does not establish formal correctness or exhaustive browser, device, or accessibility coverage.
 
 ## 6. Private online games
 

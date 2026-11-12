@@ -1,10 +1,12 @@
 import type { BoardAttempt } from "./board-renderer"
+import { standardDeck } from "@settle/game-engine"
 import { Game, GameRevision, startGame, projectGame } from "@settle/game-engine"
 import { attemptPlacement, createSetup, projectSetup } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { Schema, Result, Array, Deferred, Effect, Fiber, MutableHashMap, Option } from "effect"
 import { Texture, Graphics, FederatedPointerEvent, EventBoundary } from "pixi.js"
 import { describe, expect, it } from "vite-plus/test"
+import { initializeFixtureDeck } from "../../../packages/game-engine/src/deck-fixture"
 import { completedSetup } from "../test/game-fixture"
 import { makeBoardScene } from "./board-scene"
 import { acquireInitialized } from "./pixi-board"
@@ -340,7 +342,7 @@ it("captures the presented token, keeps clone targets, and cancels replaced gest
 })
 
 it("upgrades a retained vertex sprite to city and converges from skipped and cloned snapshots", () => {
-	const game = Result.getOrThrow(startGame({ setup: completedSetup(3) }))
+	const game = initializeFixtureDeck(Result.getOrThrow(startGame({ setup: completedSetup(3) })))
 	const before = gamePieces({ game: projectGame({ game }), kind: "city" })
 	const scene = makeScene()
 	scene.present(board, false, before)
@@ -369,7 +371,7 @@ it("upgrades a retained vertex sprite to city and converges from skipped and clo
 
 it("retains the live robber across equal, cloned, skipped, resized and reset presentations", () => {
 	const scene = makeScene()
-	const game = Result.getOrThrow(startGame({ setup: completedSetup(3) }))
+	const game = initializeFixtureDeck(Result.getOrThrow(startGame({ setup: completedSetup(3) })))
 	const initial = gamePieces({ game: projectGame({ game }), kind: "road" })
 	scene.present(game.board, false, initial)
 	const sprite = scene.robber
@@ -425,12 +427,13 @@ it("retains the live robber across equal, cloned, skipped, resized and reset pre
 it("captures native hex attempts across equal clones and cancels on revision changes", () => {
 	const attempts: BoardAttempt[] = []
 	const scene = makeScene(attempt => attempts.push(attempt))
-	const base = Result.getOrThrow(startGame({ setup: completedSetup(3) }))
+	const base = initializeFixtureDeck(Result.getOrThrow(startGame({ setup: completedSetup(3) })))
 
 	const game = Game.make({
 		...base,
 		progress: {
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 			activity: { kind: "moving-robber", cause: "seven" },
 		},
@@ -451,7 +454,9 @@ it("captures native hex attempts across equal clones and cancels on revision cha
 	target.emit("pointerdown", event)
 
 	const next = gamePieces({
-		game: projectGame({ game: Game.make({ ...game, revision: GameRevision.make(1) }) }),
+		game: projectGame({
+			game: Game.make({ ...game, revision: GameRevision.make(game.revision + 1) }),
+		}),
 		kind: "city",
 	})
 

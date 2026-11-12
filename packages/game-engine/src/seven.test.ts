@@ -1,6 +1,8 @@
 import { createBaseBoard, Resource } from "@settle/game-model"
 import { Array, Effect, Option, Result, Schema } from "effect"
 import { describe, expect, it } from "vite-plus/test"
+import { initializeFixtureDeck } from "./deck-fixture"
+import { standardDeck } from "./game"
 import {
 	attemptPlacement,
 	attemptTurn,
@@ -37,7 +39,7 @@ const initial = (seatCount: 3 | 4) => {
 	for (;;) {
 		const p = projectSetup(setup).progress
 
-		if (p.kind === "complete") return Result.getOrThrow(startGame({ setup }))
+		if (p.kind === "complete") return initializeFixtureDeck(Result.getOrThrow(startGame({ setup })))
 
 		const result = attemptPlacement({
 			setup,
@@ -87,6 +89,7 @@ const pendingTheft = (count = 25) => {
 		...base,
 		progress: {
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 			activity: { kind: "moving-robber", cause: "seven" },
 		},
@@ -131,6 +134,7 @@ describe("seven resolution", () => {
 				...base,
 				progress: {
 					kind: "running",
+					remaining: standardDeck(),
 					turn: { seat: "C", timing: { kind: "before-roll" }, actionCardUsed: false },
 					activity: { kind: "ready", offer: Option.none() },
 				},
@@ -324,6 +328,7 @@ it("finishes the exact N+8 longest path with all obligations and one failed draw
 			revision: GameRevision.make(Number.MAX_SAFE_INTEGER - count - 8),
 			progress: {
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "C", timing: { kind: "before-roll" }, actionCardUsed: false },
 				activity: { kind: "ready", offer: Option.none() },
 			},
@@ -431,6 +436,7 @@ it("projects deduplicated owners including cities and empty victims, and permits
 		...base,
 		progress: {
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 			activity: { kind: "moving-robber", cause: "seven" },
 		},
@@ -478,6 +484,7 @@ it("projects deduplicated owners including cities and empty victims, and permits
 		...away,
 		progress: {
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 			activity: { kind: "moving-robber", cause: "seven" },
 		},
@@ -503,21 +510,25 @@ it("rejects corrupt seven snapshots equally through make and decode", () => {
 	for (const progress of [
 		{
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 			activity: { kind: "discarding", queue: { actor: "B", remaining: ["A"] } },
 		},
 		{
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 			activity: { kind: "discarding", queue: { actor: "A", remaining: ["A"] } },
 		},
 		{
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 3] }, actionCardUsed: false },
 			activity: { kind: "discarding", queue: { actor: "A", remaining: [] } },
 		},
 		{
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 			activity: {
 				kind: "theft-pending",
@@ -544,6 +555,7 @@ it("rejects corrupt seven snapshots equally through make and decode", () => {
 				...emptyGame,
 				progress: {
 					kind: "running",
+					remaining: standardDeck(),
 					turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 					activity: { kind: "discarding", queue: { actor: "A", remaining: [] } },
 				},
@@ -559,6 +571,7 @@ it("rejects a captured affordable build at MAX-1 while still admitting end turn"
 		...base,
 		progress: {
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 			activity: { kind: "ready", offer: Option.none() },
 		},

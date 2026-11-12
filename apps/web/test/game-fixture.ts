@@ -1,9 +1,11 @@
+import { standardDeck } from "@settle/game-engine"
 import { Game, startGame } from "@settle/game-engine"
 import { createSetup, projectSetup, attemptPlacement, type SeatCount } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { Option } from "effect"
 import { Array, Result, Schema } from "effect"
 import { Effect } from "effect"
+import { initializeFixtureDeck } from "../../../packages/game-engine/src/deck-fixture"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
@@ -33,12 +35,13 @@ export const completedSetup = (seatCount: SeatCount) => {
 }
 
 export const purchaseGame = () => {
-	const game = Result.getOrThrow(startGame({ setup: completedSetup(3) }))
+	const game = initializeFixtureDeck(Result.getOrThrow(startGame({ setup: completedSetup(3) })))
 
 	return Schema.decodeSync(Game)({
 		...game,
 		progress: {
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { seat: "A", timing: { kind: "after-roll", dice: [1, 1] }, actionCardUsed: false },
 			activity: { kind: "ready", offer: Option.none() },
 		},

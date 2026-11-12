@@ -1,5 +1,13 @@
 import { Board, EdgeId, HexId, Resource, VertexId } from "@settle/game-model"
 import { Array, Match, Option, pipe, Record, Result, Schema } from "effect"
+import {
+	ActionCard,
+	CardCollection,
+	DevelopmentCard,
+	DevelopmentDeck,
+	DevelopmentHand,
+	completeDeck,
+} from "./development"
 import { SeatColor, seats } from "./roster"
 import { SeatCount, SeatId, Setup, SetupGeneration, projectSetup } from "./setup"
 
@@ -23,6 +31,12 @@ export const TurnToken = Schema.Struct({
 })
 
 export type TurnToken = typeof TurnToken.Type
+
+export { DevelopmentCard, DevelopmentDeck, standardDeck } from "./development"
+
+export const DeckRequest = Schema.Struct({ expected: TurnToken })
+
+export type DeckRequest = typeof DeckRequest.Type
 
 export const RollRequest = Schema.Struct({ expected: TurnToken })
 
@@ -94,19 +108,26 @@ export const DiscardQueue = Schema.Struct({
 export type DiscardQueue = typeof DiscardQueue.Type
 
 export const Activity = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("free-roads"), remaining: Schema.Literals([1, 2]) }),
 	Schema.Struct({ kind: Schema.Literal("ready"), offer: Schema.Option(TradeOffer) }),
 	Schema.Struct({ kind: Schema.Literal("roll-pending"), request: RollRequest }),
 	Schema.Struct({ kind: Schema.Literal("discarding"), queue: DiscardQueue }),
-	Schema.Struct({ kind: Schema.Literal("moving-robber"), cause: Schema.Literal("seven") }),
-	Schema.Struct({ kind: Schema.Literal("choosing-victim"), cause: Schema.Literal("seven") }),
+	Schema.Struct({
+		kind: Schema.Literal("moving-robber"),
+		cause: Schema.Literals(["seven", "knight"]),
+	}),
+	Schema.Struct({
+		kind: Schema.Literal("choosing-victim"),
+		cause: Schema.Literals(["seven", "knight"]),
+	}),
 	Schema.Struct({
 		kind: Schema.Literal("theft-pending"),
-		cause: Schema.Literal("seven"),
+		cause: Schema.Literals(["seven", "knight"]),
 		request: TheftRequest,
 	}),
 	Schema.Struct({
 		kind: Schema.Literal("theft-failed"),
-		cause: Schema.Literal("seven"),
+		cause: Schema.Literals(["seven", "knight"]),
 		victim: SeatId,
 	}),
 ])
@@ -114,13 +135,28 @@ export const Activity = Schema.Union([
 export type Activity = typeof Activity.Type
 
 export const GameProgress = Schema.Union([
-	Schema.Struct({ kind: Schema.Literal("running"), turn: TurnFrame, activity: Activity }),
-	Schema.Struct({ kind: Schema.Literal("finished"), winner: SeatId, turn: TurnFrame }),
+	Schema.Struct({ kind: Schema.Literal("deck-pending"), turn: TurnFrame, request: DeckRequest }),
+	Schema.Struct({ kind: Schema.Literal("deck-failed"), turn: TurnFrame }),
+	Schema.Struct({
+		kind: Schema.Literal("running"),
+		turn: TurnFrame,
+		remaining: CardCollection,
+		activity: Activity,
+	}),
+	Schema.Struct({
+		kind: Schema.Literal("finished"),
+		winner: SeatId,
+		turn: TurnFrame,
+		remaining: CardCollection,
+	}),
 ])
 
 export type GameProgress = typeof GameProgress.Type
 
 export const GameStatus = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("deck-pending"), request: DeckRequest }),
+	Schema.Struct({ kind: Schema.Literal("deck-failed") }),
+	Schema.Struct({ kind: Schema.Literal("free-roads"), seat: SeatId }),
 	Schema.Struct({ kind: Schema.Literal("terminal"), winner: SeatId }),
 	Schema.Struct({ kind: Schema.Literal("awaiting-roll"), seat: SeatId }),
 	Schema.Struct({ kind: Schema.Literal("roll-pending"), request: RollRequest }),
@@ -136,15 +172,32 @@ export const GameStatus = Schema.Union([
 		dice: Dice,
 		queue: DiscardQueue,
 	}),
-	Schema.Struct({ kind: Schema.Literal("moving-robber"), seat: SeatId, dice: Dice }),
-	Schema.Struct({ kind: Schema.Literal("choosing-victim"), seat: SeatId, dice: Dice }),
+	Schema.Struct({
+		kind: Schema.Literal("moving-robber"),
+		seat: SeatId,
+		timing: TurnTiming,
+		cause: Schema.Literals(["seven", "knight"]),
+	}),
+	Schema.Struct({
+		kind: Schema.Literal("choosing-victim"),
+		seat: SeatId,
+		timing: TurnTiming,
+		cause: Schema.Literals(["seven", "knight"]),
+	}),
 	Schema.Struct({
 		kind: Schema.Literal("theft-pending"),
 		seat: SeatId,
-		dice: Dice,
+		timing: TurnTiming,
+		cause: Schema.Literals(["seven", "knight"]),
 		request: TheftRequest,
 	}),
-	Schema.Struct({ kind: Schema.Literal("theft-failed"), seat: SeatId, dice: Dice, victim: SeatId }),
+	Schema.Struct({
+		kind: Schema.Literal("theft-failed"),
+		seat: SeatId,
+		timing: TurnTiming,
+		cause: Schema.Literals(["seven", "knight"]),
+		victim: SeatId,
+	}),
 ])
 
 export type GameStatus = typeof GameStatus.Type
@@ -157,9 +210,9 @@ const Snapshot = Schema.Struct({
 	seatCount: SeatCount,
 	generation: SetupGeneration,
 	revision: GameRevision,
-	seats: Schema.Array(Schema.Struct({ id: SeatId, hand: Hand })).check(
-		Schema.isBetweenLength(3, 4),
-	),
+	seats: Schema.Array(
+		Schema.Struct({ id: SeatId, hand: Hand, development: DevelopmentHand }),
+	).check(Schema.isBetweenLength(3, 4)),
 	roads: Schema.Array(Schema.Struct({ edge: EdgeId, seat: SeatId })).check(
 		Schema.isBetweenLength(6, 60),
 	),
@@ -170,7 +223,7 @@ const Snapshot = Schema.Struct({
 			kind: Schema.Literals(["settlement", "city"]),
 		}),
 	).check(Schema.isBetweenLength(6, 36)),
-	awards: Schema.Struct({ longestRoad: Schema.Option(SeatId) }),
+	awards: Schema.Struct({ longestRoad: Schema.Option(SeatId), largestArmy: Schema.Option(SeatId) }),
 	progress: GameProgress,
 })
 
@@ -211,6 +264,7 @@ function resolveRoadHolder(game: Snapshot): Option.Option<SeatId> {
 	}))
 
 	const maximum = Math.max(5, ...Array.map(lengths, item => item.length))
+
 	const leaders = Array.filter(lengths, item => item.length === maximum)
 	const incumbent = game.awards.longestRoad
 
@@ -228,18 +282,47 @@ const buildingPoints = (game: Snapshot, seat: SeatId) =>
 	)
 
 const points = (game: Snapshot, seat: SeatId) =>
-	buildingPoints(game, seat) + (Option.contains(game.awards.longestRoad, seat) ? 2 : 0)
+	buildingPoints(game, seat) +
+	(Option.contains(game.awards.longestRoad, seat) ? 2 : 0) +
+	(Option.contains(game.awards.largestArmy, seat) ? 2 : 0)
+
+const hiddenPoints = (game: Snapshot, seat: SeatId) =>
+	Array.filter(
+		[...player(game, seat).development.ready, ...player(game, seat).development.new],
+		card => card === "victory-point",
+	).length
+
+function resolveArmyHolder(game: Snapshot): Option.Option<SeatId> {
+	const armies = Array.map(game.seats, seat => ({
+		seat: seat.id,
+		size: Array.filter(seat.development.played, card => card === "knight").length,
+	}))
+
+	const maximum = Math.max(3, ...Array.map(armies, army => army.size))
+
+	const leaders = Array.filter(armies, army => army.size === maximum)
+	const incumbent = game.awards.largestArmy
+
+	if (Option.isSome(incumbent) && Array.some(leaders, army => army.seat === incumbent.value))
+		return incumbent
+
+	return leaders.length === 1 ? Option.map(Array.head(leaders), army => army.seat) : Option.none()
+}
 
 function checkVictory(game: Snapshot): Snapshot {
 	const { turn } = game.progress
 
-	return points(game, turn.seat) >= 10
-		? { ...game, progress: { kind: "finished", winner: turn.seat, turn } }
+	return (game.progress.kind === "running" || game.progress.kind === "finished") &&
+		points(game, turn.seat) + hiddenPoints(game, turn.seat) >= 10
+		? {
+				...game,
+				progress: { kind: "finished", winner: turn.seat, turn, remaining: game.progress.remaining },
+			}
 		: game
 }
 
-function settleConstruction(game: Snapshot): Game {
-	const awards = { longestRoad: resolveRoadHolder(game) }
+function settleTransition(game: Snapshot): Game {
+	const awards = { longestRoad: resolveRoadHolder(game), largestArmy: resolveArmyHolder(game) }
 
 	return Game.make(checkVictory({ ...game, awards }))
 }
@@ -258,6 +341,9 @@ const actor = (progress: GameProgress): SeatId =>
 const capacity = (game: Snapshot, increments: number) =>
 	game.revision <= Number.MAX_SAFE_INTEGER - increments
 
+const continuation = (game: Snapshot) =>
+	game.progress.turn.timing.kind === "before-roll" ? game.seatCount + 8 : 1
+
 const rollReserve = (game: Snapshot) => game.seatCount + 8
 
 const incrementsFor = (game: Snapshot, kind: TurnAttempt["kind"]) =>
@@ -268,7 +354,7 @@ const incrementsFor = (game: Snapshot, kind: TurnAttempt["kind"]) =>
 			: kind === "build" || kind === "maritime" || kind === "accept-trade" || kind === "close-trade"
 				? 2
 				: kind === "retry-theft"
-					? 3
+					? 2 + continuation(game)
 					: 1
 
 const victims = (game: Snapshot, roller: SeatId) => {
@@ -290,6 +376,10 @@ function activityFloor(game: Snapshot): number {
 	const phase = game.progress.kind === "running" ? game.progress.activity : game.progress
 
 	switch (phase.kind) {
+		case "deck-pending":
+			return 1
+		case "free-roads":
+			return phase.remaining + continuation(game)
 		case "ready":
 			return Option.isSome(phase.offer) ? 2 : 0
 		case "roll-pending":
@@ -297,11 +387,11 @@ function activityFloor(game: Snapshot): number {
 		case "discarding":
 			return phase.queue.remaining.length + 5
 		case "moving-robber":
-			return 4
+			return 3 + continuation(game)
 		case "choosing-victim":
-			return 3
+			return 2 + continuation(game)
 		case "theft-pending":
-			return 2
+			return 1 + continuation(game)
 		default:
 			return 0
 	}
@@ -311,6 +401,47 @@ function isValidGame(snapshot: Snapshot): boolean {
 	const { board, seats, roads, buildings, progress } = snapshot
 	const phase = progress.kind === "running" ? progress.activity : progress
 	const { turn } = progress
+
+	if (progress.kind === "running" || progress.kind === "finished") {
+		if (
+			!completeDeck([
+				...progress.remaining,
+				...Array.flatMap(seats, seat => [
+					...seat.development.ready,
+					...seat.development.new,
+					...seat.development.played,
+				]),
+			])
+		)
+			return false
+
+		if (Array.some(seats, seat => seat.id !== turn.seat && seat.development.new.length > 0))
+			return false
+	} else {
+		if (
+			Array.some(
+				seats,
+				seat =>
+					seat.development.ready.length +
+						seat.development.new.length +
+						seat.development.played.length >
+					0,
+			)
+		)
+			return false
+
+		if (turn.seat !== "A" || turn.timing.kind !== "before-roll" || turn.actionCardUsed) return false
+
+		if (
+			progress.kind === "deck-pending" &&
+			!Schema.toEquivalence(TurnToken)(progress.request.expected, {
+				generation: snapshot.generation,
+				revision: snapshot.revision,
+				seat: "A",
+			})
+		)
+			return false
+	}
 
 	if (!Array.some(board.hexes, hex => hex.id === snapshot.robber)) return false
 	const roster = SeatId.literals.slice(0, snapshot.seatCount)
@@ -346,12 +477,35 @@ function isValidGame(snapshot: Snapshot): boolean {
 	if (progress.kind === "running") {
 		const activity = progress.activity
 
+		if (activity.kind === "free-roads" || ("cause" in activity && activity.cause === "knight")) {
+			const played = player(snapshot, turn.seat).development.played
+
+			if (
+				!turn.actionCardUsed ||
+				!Option.contains(
+					Array.last(played),
+					activity.kind === "free-roads" ? "road-building" : "knight",
+				)
+			)
+				return false
+		}
+
+		if (
+			activity.kind === "free-roads" &&
+			!Array.some(board.edges, edge =>
+				Option.isNone(rejectBuild(snapshot, turn.seat, { kind: "road", edge: edge.id }, true)),
+			)
+		)
+			return false
+
 		if (activity.kind === "roll-pending" && turn.timing.kind !== "before-roll") return false
 
 		if (activity.kind === "ready") {
 			if (Option.isSome(activity.offer) && turn.timing.kind !== "after-roll") return false
 		} else if (
 			activity.kind !== "roll-pending" &&
+			activity.kind !== "free-roads" &&
+			(activity.kind === "discarding" || activity.cause === "seven") &&
 			(turn.timing.kind !== "after-roll" || turn.timing.dice[0] + turn.timing.dice[1] !== 7)
 		)
 			return false
@@ -472,7 +626,19 @@ function isValidGame(snapshot: Snapshot): boolean {
 	if (!Option.makeEquivalence<SeatId>((a, b) => a === b)(holder, resolveRoadHolder(snapshot)))
 		return false
 
-	if (phase.kind === "finished" && points(snapshot, phase.winner) < 10) return false
+	if (
+		!Option.makeEquivalence<SeatId>((a, b) => a === b)(
+			snapshot.awards.largestArmy,
+			resolveArmyHolder(snapshot),
+		)
+	)
+		return false
+
+	if (
+		phase.kind === "finished" &&
+		points(snapshot, phase.winner) + hiddenPoints(snapshot, phase.winner) < 10
+	)
+		return false
 
 	return Array.every(seats, seat => {
 		const owned = Array.filter(buildings, building => building.seat === seat.id)
@@ -516,14 +682,20 @@ export const startGame = ({
 			seatCount: setup.seatCount,
 			generation: setup.generation,
 			revision: GameRevision.make(0),
-			seats: Array.map(view.seats, seat => ({ id: seat.id, hand: seat.hand })),
+			seats: Array.map(view.seats, seat => ({
+				id: seat.id,
+				hand: seat.hand,
+				development: { ready: [], new: [], played: [] },
+			})),
 			roads: view.roads,
 			buildings: Array.map(view.settlements, building => ({ ...building, kind: "settlement" })),
-			awards: { longestRoad: Option.none() },
+			awards: { longestRoad: Option.none(), largestArmy: Option.none() },
 			progress: {
-				kind: "running",
+				kind: "deck-pending",
+				request: {
+					expected: { generation: setup.generation, revision: GameRevision.make(0), seat: "A" },
+				},
 				turn: { seat: "A", timing: { kind: "before-roll" }, actionCardUsed: false },
-				activity: { kind: "ready", offer: Option.none() },
 			},
 		}),
 	)
@@ -632,7 +804,42 @@ export const RetryTheftAttempt = Schema.Struct({
 
 export type RetryTheftAttempt = typeof RetryTheftAttempt.Type
 
+export const RetryDeckAttempt = Schema.Struct({
+	kind: Schema.Literal("retry-deck"),
+	expected: TurnToken,
+})
+
+export const BuyDevelopmentAttempt = Schema.Struct({
+	kind: Schema.Literal("buy-development"),
+	expected: TurnToken,
+})
+
+export const PlayDevelopmentAttempt = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("play-knight"), expected: TurnToken }),
+	Schema.Struct({ kind: Schema.Literal("play-road-building"), expected: TurnToken }),
+	Schema.Struct({
+		kind: Schema.Literal("play-year-of-plenty"),
+		expected: TurnToken,
+		cards: CardVector,
+	}),
+	Schema.Struct({ kind: Schema.Literal("play-monopoly"), expected: TurnToken, resource: Resource }),
+])
+
+export type PlayDevelopmentAttempt = typeof PlayDevelopmentAttempt.Type
+
+export const FreeRoadAttempt = Schema.Struct({
+	kind: Schema.Literal("free-road"),
+	expected: TurnToken,
+	edge: EdgeId,
+})
+
+export type FreeRoadAttempt = typeof FreeRoadAttempt.Type
+
 export const TurnAttempt = Schema.Union([
+	RetryDeckAttempt,
+	BuyDevelopmentAttempt,
+	PlayDevelopmentAttempt,
+	FreeRoadAttempt,
 	RollAttempt,
 	ProposeTradeAttempt,
 	CounterTradeAttempt,
@@ -651,6 +858,8 @@ export type TurnAttempt = typeof TurnAttempt.Type
 
 export const TurnRejection = Schema.Struct({
 	kind: Schema.Literals([
+		"invalid-development",
+		"deck-empty",
 		"invalid-trade",
 		"invalid-participant",
 		"negotiation-busy",
@@ -698,7 +907,12 @@ function rejectToken(game: Game, expected: TurnToken): Result.Result<true, TurnR
 	return Result.succeed(true)
 }
 
-function rejectBuild(game: Game, seat: SeatId, target: BuildTarget): Option.Option<TurnRejection> {
+function rejectBuild(
+	game: Snapshot,
+	seat: SeatId,
+	target: BuildTarget,
+	free = false,
+): Option.Option<TurnRejection> {
 	const geometry = Match.value(target).pipe(
 		Match.when({ kind: "road" }, target => {
 			const edge = Array.findFirst(game.board.edges, edge => edge.id === target.edge)
@@ -790,6 +1004,8 @@ function rejectBuild(game: Game, seat: SeatId, target: BuildTarget): Option.Opti
 	const limit = { road: 15, settlement: 5, city: 4 }[target.kind]
 
 	if (used >= limit) return Option.some({ kind: "piece-supply" })
+
+	if (free) return Option.none()
 	const player = Option.getOrThrow(Array.findFirst(game.seats, player => player.id === seat))
 
 	if (
@@ -836,7 +1052,7 @@ function build(game: Game, attempt: BuildAttempt, revision: GameRevision): Game 
 		Match.exhaustive,
 	)
 
-	return settleConstruction({ ...game, ...occupancy, seats, revision })
+	return settleTransition({ ...game, ...occupancy, seats, revision })
 }
 
 function bestRates(game: Game, seat: SeatId): globalThis.Record<Resource, 2 | 3 | 4> {
@@ -890,8 +1106,42 @@ export const attemptTurn = ({
 	readonly game: Game
 	readonly attempt: TurnAttempt
 }): TurnResult => {
-	if (game.progress.kind === "finished")
-		return { kind: "rejected", reason: { kind: "wrong-phase" } }
+	if (attempt.kind === "retry-deck") {
+		const token = rejectToken(game, attempt.expected)
+
+		if (Result.isFailure(token)) return { kind: "rejected", reason: token.failure }
+
+		if (game.progress.kind !== "deck-failed")
+			return { kind: "rejected", reason: { kind: "wrong-phase" } }
+
+		if (!capacity(game, 2)) return { kind: "rejected", reason: { kind: "revision-exhausted" } }
+		const revision = GameRevision.make(game.revision + 1)
+
+		return {
+			kind: "accepted",
+			game: Game.make({
+				...game,
+				revision,
+				progress: {
+					kind: "deck-pending",
+					turn: game.progress.turn,
+					request: { expected: { ...attempt.expected, revision } },
+				},
+			}),
+		}
+	}
+
+	if (game.progress.kind !== "running") return { kind: "rejected", reason: { kind: "wrong-phase" } }
+
+	if (
+		attempt.kind === "buy-development" ||
+		attempt.kind === "play-knight" ||
+		attempt.kind === "play-road-building" ||
+		attempt.kind === "play-year-of-plenty" ||
+		attempt.kind === "play-monopoly" ||
+		attempt.kind === "free-road"
+	)
+		return developmentAttempt(game, attempt)
 
 	const bilateral =
 		attempt.kind === "propose-trade" ||
@@ -982,6 +1232,7 @@ export const attemptTurn = ({
 				}
 			: {
 					kind: "running",
+					remaining: game.progress.remaining,
 					turn: {
 						seat: (
 							{
@@ -997,7 +1248,23 @@ export const attemptTurn = ({
 					activity: { kind: "ready", offer: Option.none() },
 				}
 
-	return { kind: "accepted", game: Game.make(checkVictory({ ...game, revision, progress })) }
+	const seats =
+		attempt.kind === "end-turn"
+			? Array.map(game.seats, seat =>
+					seat.id === turn.seat
+						? {
+								...seat,
+								development: {
+									...seat.development,
+									ready: [...seat.development.ready, ...seat.development.new],
+									new: [],
+								},
+							}
+						: seat,
+				)
+			: game.seats
+
+	return { kind: "accepted", game: settleTransition({ ...game, seats, revision, progress }) }
 }
 
 const terrainResource = {
@@ -1101,7 +1368,7 @@ function completeRoll(game: Game, request: RollRequest, dice: Option.Option<Dice
 		game: Game.make({
 			...game,
 			revision: GameRevision.make(game.revision + 1),
-			progress: { kind: "running", turn, activity },
+			progress: { kind: "running", remaining: game.progress.remaining, turn, activity },
 			seats,
 		}),
 	}
@@ -1126,6 +1393,9 @@ export const failRoll = ({
 }): TurnResult => completeRoll(game, request, Option.none())
 
 const AvailableTurn = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("deck-pending"), request: DeckRequest }),
+	Schema.Struct({ kind: Schema.Literal("deck-failed"), retry: Schema.Option(RetryDeckAttempt) }),
+	Schema.Struct({ kind: Schema.Literal("free-roads"), roads: Schema.Array(FreeRoadAttempt) }),
 	Schema.Struct({ kind: Schema.Literal("terminal"), winner: SeatId }),
 	Schema.Struct({ kind: Schema.Literal("awaiting-roll"), roll: RollAttempt }),
 	Schema.Struct({ kind: Schema.Literal("roll-pending"), request: RollRequest }),
@@ -1179,6 +1449,7 @@ export const GameView = Schema.Struct({
 	roads: Snapshot.fields.roads,
 	buildings: Snapshot.fields.buildings,
 	bank: Hand,
+	winner: Schema.Option(Schema.Struct({ seat: SeatId, total: Schema.Int, hidden: Schema.Int })),
 	seats: Schema.Array(
 		Schema.Struct({
 			id: SeatId,
@@ -1187,6 +1458,9 @@ export const GameView = Schema.Struct({
 			roadLength: Schema.Int,
 			buildingPoints: Schema.Int,
 			longestRoad: Schema.Boolean,
+			largestArmy: Schema.Boolean,
+			playedKnights: Schema.Int,
+			developmentCount: Schema.Int,
 			points: Schema.Int,
 			supply: Schema.Struct({
 				settlements: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 5 })),
@@ -1201,10 +1475,13 @@ export type GameView = typeof GameView.Type
 
 function statusOf(game: Snapshot): GameStatus {
 	const { progress } = game
-	const { turn } = progress
+
+	if (progress.kind === "deck-pending") return { kind: "deck-pending", request: progress.request }
+
+	if (progress.kind === "deck-failed") return { kind: "deck-failed" }
 
 	if (progress.kind === "finished") return { kind: "terminal", winner: progress.winner }
-	const activity = progress.activity
+	const { turn, activity } = progress
 
 	if (activity.kind === "ready")
 		return turn.timing.kind === "before-roll"
@@ -1213,36 +1490,39 @@ function statusOf(game: Snapshot): GameStatus {
 
 	if (activity.kind === "roll-pending") return activity
 
-	if (turn.timing.kind !== "after-roll") throw new Error("Invalid seven timing")
+	if (activity.kind === "free-roads") return { kind: "free-roads", seat: turn.seat }
 
-	const context = { seat: turn.seat, dice: turn.timing.dice }
+	if (activity.kind === "discarding") {
+		if (turn.timing.kind !== "after-roll") throw new Error("Invalid discard timing")
 
-	return Match.value(activity).pipe(
-		Match.when({ kind: "discarding" }, activity => ({
-			kind: activity.kind,
-			...context,
-			queue: activity.queue,
-		})),
-		Match.when({ kind: "moving-robber" }, activity => ({ kind: activity.kind, ...context })),
-		Match.when({ kind: "choosing-victim" }, activity => ({ kind: activity.kind, ...context })),
-		Match.when({ kind: "theft-pending" }, activity => ({
-			kind: activity.kind,
-			...context,
-			request: activity.request,
-		})),
-		Match.when({ kind: "theft-failed" }, activity => ({
-			kind: activity.kind,
-			...context,
-			victim: activity.victim,
-		})),
-		Match.exhaustive,
-	)
+		return { kind: "discarding", seat: turn.seat, dice: turn.timing.dice, queue: activity.queue }
+	}
+
+	return { ...activity, seat: turn.seat, timing: turn.timing }
 }
 
 export const projectGame = ({ game }: { readonly game: Game }): GameView => {
 	const phase = statusOf(game)
 
 	const turn = Match.value(phase).pipe(
+		Match.when({ kind: "deck-pending" }, phase => phase),
+		Match.when(
+			{ kind: "deck-failed" },
+			() =>
+				({
+					kind: "deck-failed",
+					retry: capacity(game, 2)
+						? Option.some({
+								kind: "retry-deck",
+								expected: tokenFor(game),
+							} satisfies typeof RetryDeckAttempt.Type)
+						: Option.none(),
+				}) satisfies GameView["turn"],
+		),
+		Match.when(
+			{ kind: "free-roads" },
+			() => ({ kind: "free-roads", roads: freeRoads(game) }) satisfies GameView["turn"],
+		),
 		Match.when(
 			{ kind: "terminal" },
 			phase => ({ kind: "terminal", winner: phase.winner }) satisfies GameView["turn"],
@@ -1414,13 +1694,25 @@ export const projectGame = ({ game }: { readonly game: Game }): GameView => {
 		phase,
 		turn,
 		bank,
+		winner:
+			game.progress.kind === "finished"
+				? Option.some({
+						seat: game.progress.winner,
+						total: points(game, game.progress.winner) + hiddenPoints(game, game.progress.winner),
+						hidden: hiddenPoints(game, game.progress.winner),
+					})
+				: Option.none(),
 		roads: game.roads,
 		buildings: game.buildings,
 		seats: Array.map(game.seats, seat => ({
-			...seat,
+			id: seat.id,
+			hand: seat.hand,
 			roadLength: roadLength(game, seat.id),
 			buildingPoints: buildingPoints(game, seat.id),
 			longestRoad: Option.contains(game.awards.longestRoad, seat.id),
+			largestArmy: Option.contains(game.awards.largestArmy, seat.id),
+			playedKnights: Array.filter(seat.development.played, card => card === "knight").length,
+			developmentCount: seat.development.ready.length + seat.development.new.length,
 			points: points(game, seat.id),
 			color: Option.getOrThrow(Array.findFirst(seats, player => player.id === seat.id)).color,
 			supply: {
@@ -1460,7 +1752,11 @@ function sevenAttempt(
 	})
 
 	if (game.progress.kind !== "running") return reject("wrong-phase")
-	const context = { cause: "seven" } satisfies { cause: "seven" }
+
+	const context = { cause: "cause" in phase ? phase.cause : "seven" } satisfies {
+		cause: "seven" | "knight"
+	}
+
 	const actions = { kind: "ready", offer: Option.none() } satisfies Activity
 
 	if (attempt.kind === "discard" && phase.kind === "discarding") {
@@ -1492,7 +1788,7 @@ function sevenAttempt(
 			game: Game.make({
 				...game,
 				revision,
-				progress: { kind: "running", turn, activity: next },
+				progress: { kind: "running", remaining: game.progress.remaining, turn, activity: next },
 				seats: Array.map(game.seats, seat =>
 					seat.id === phase.queue.actor ? { ...seat, hand: nextHand } : seat,
 				),
@@ -1515,6 +1811,7 @@ function sevenAttempt(
 				revision,
 				progress: {
 					kind: "running",
+					remaining: game.progress.remaining,
 					turn,
 					activity:
 						victims(moved, turn.seat).length > 0
@@ -1552,7 +1849,11 @@ function sevenAttempt(
 
 		return {
 			kind: "accepted",
-			game: Game.make({ ...game, revision, progress: { kind: "running", turn, activity: next } }),
+			game: Game.make({
+				...game,
+				revision,
+				progress: { kind: "running", remaining: game.progress.remaining, turn, activity: next },
+			}),
 		}
 	}
 
@@ -1614,10 +1915,11 @@ function completeTheft(
 			revision: GameRevision.make(game.revision + 1),
 			progress: {
 				kind: "running",
+				remaining: game.progress.remaining,
 				turn,
 				activity: Option.isSome(cardIndex)
 					? { kind: "ready", offer: Option.none() }
-					: { kind: "theft-failed", cause: "seven", victim: request.victim },
+					: { kind: "theft-failed", cause: game.progress.activity.cause, victim: request.victim },
 			},
 		}),
 	}
@@ -1669,7 +1971,12 @@ function trade(
 
 	const { turn } = game.progress
 
-	if (phase.kind !== "ready" || turn.timing.kind !== "after-roll") return reject("wrong-phase")
+	if (
+		game.progress.kind !== "running" ||
+		phase.kind !== "ready" ||
+		turn.timing.kind !== "after-roll"
+	)
+		return reject("wrong-phase")
 
 	if (!Array.some(game.seats, seat => seat.id === expected.seat)) return reject("wrong-seat")
 	let offer: TradeOffer
@@ -1730,6 +2037,7 @@ function trade(
 			revision: GameRevision.make(game.revision + 1),
 			progress: {
 				kind: "running",
+				remaining: game.progress.remaining,
 				turn,
 				activity: {
 					...phase,
@@ -1741,4 +2049,327 @@ function trade(
 			},
 		}),
 	}
+}
+
+const deckEqual = Schema.toEquivalence(DeckRequest)
+
+function completeDevelopmentDeck(
+	game: Game,
+	request: DeckRequest,
+	deck: Option.Option<readonly DevelopmentCard[]>,
+): TurnResult {
+	if (game.progress.kind !== "deck-pending" || !deckEqual(game.progress.request, request))
+		return { kind: "rejected", reason: { kind: "invalid-request" } }
+
+	if (Option.isSome(deck) && !Schema.is(DevelopmentDeck)(deck.value))
+		return { kind: "rejected", reason: { kind: "invalid-development" } }
+
+	if (!capacity(game, 1)) return { kind: "rejected", reason: { kind: "revision-exhausted" } }
+	const turn = game.progress.turn
+
+	const progress: GameProgress = Option.isSome(deck)
+		? {
+				kind: "running",
+				turn,
+				remaining: deck.value,
+				activity: { kind: "ready", offer: Option.none() },
+			}
+		: { kind: "deck-failed", turn }
+
+	return {
+		kind: "accepted",
+		game: Game.make({ ...game, revision: GameRevision.make(game.revision + 1), progress }),
+	}
+}
+
+export const resolveDevelopmentDeck = ({
+	game,
+	request,
+	deck,
+}: {
+	readonly game: Game
+	readonly request: DeckRequest
+	readonly deck: readonly DevelopmentCard[]
+}): TurnResult => completeDevelopmentDeck(game, request, Option.some(deck))
+
+export const failDevelopmentDeck = ({
+	game,
+	request,
+}: {
+	readonly game: Game
+	readonly request: DeckRequest
+}): TurnResult => completeDevelopmentDeck(game, request, Option.none())
+
+function freeRoads(game: Game): readonly FreeRoadAttempt[] {
+	return Array.map(
+		Array.filter(game.board.edges, edge =>
+			Option.isNone(
+				rejectBuild(game, game.progress.turn.seat, { kind: "road", edge: edge.id }, true),
+			),
+		),
+		edge => ({ kind: "free-road", expected: tokenFor(game), edge: edge.id }),
+	)
+}
+
+function developmentAttempt(
+	game: Game,
+	attempt: typeof BuyDevelopmentAttempt.Type | PlayDevelopmentAttempt | FreeRoadAttempt,
+): TurnResult {
+	const reject = (kind: TurnRejection["kind"]): TurnResult => ({
+		kind: "rejected",
+		reason: { kind },
+	})
+
+	const token = rejectToken(game, attempt.expected)
+
+	if (Result.isFailure(token)) return { kind: "rejected", reason: token.failure }
+
+	if (game.progress.kind !== "running") return reject("wrong-phase")
+	const { turn, activity } = game.progress
+	const revision = () => GameRevision.make(game.revision + 1)
+
+	if (attempt.kind === "free-road") {
+		if (activity.kind !== "free-roads") return reject("wrong-phase")
+
+		if (!capacity(game, activity.remaining + continuation(game)))
+			return reject("revision-exhausted")
+		const invalid = rejectBuild(game, turn.seat, { kind: "road", edge: attempt.edge }, true)
+
+		if (Option.isSome(invalid)) return { kind: "rejected", reason: invalid.value }
+		const roads = [...game.roads, { edge: attempt.edge, seat: turn.seat }]
+		const next = { ...game, roads }
+
+		const more =
+			activity.remaining === 2 &&
+			Array.some(game.board.edges, edge =>
+				Option.isNone(rejectBuild(next, turn.seat, { kind: "road", edge: edge.id }, true)),
+			)
+
+		return {
+			kind: "accepted",
+			game: settleTransition({
+				...next,
+				revision: revision(),
+				progress: {
+					...game.progress,
+					activity: more
+						? { kind: "free-roads", remaining: 1 }
+						: { kind: "ready", offer: Option.none() },
+				},
+			}),
+		}
+	}
+
+	if (activity.kind !== "ready" || Option.isSome(activity.offer)) return reject("wrong-phase")
+	const own = player(game, turn.seat)
+
+	if (attempt.kind === "buy-development") {
+		if (turn.timing.kind !== "after-roll") return reject("wrong-phase")
+
+		if (!capacity(game, 2)) return reject("revision-exhausted")
+		const card = Array.head(game.progress.remaining)
+
+		if (Option.isNone(card)) return reject("deck-empty")
+
+		if (own.hand.ore < 1 || own.hand.wool < 1 || own.hand.grain < 1) return reject("unaffordable")
+
+		const seats = Array.map(game.seats, seat =>
+			seat.id === turn.seat
+				? {
+						...seat,
+						hand: {
+							...seat.hand,
+							ore: seat.hand.ore - 1,
+							wool: seat.hand.wool - 1,
+							grain: seat.hand.grain - 1,
+						},
+						development: { ...seat.development, new: [...seat.development.new, card.value] },
+					}
+				: seat,
+		)
+
+		return {
+			kind: "accepted",
+			game: settleTransition({
+				...game,
+				seats,
+				revision: revision(),
+				progress: { ...game.progress, remaining: game.progress.remaining.slice(1) },
+			}),
+		}
+	}
+
+	const kind = (
+		{
+			"play-knight": "knight",
+			"play-road-building": "road-building",
+			"play-year-of-plenty": "year-of-plenty",
+			"play-monopoly": "monopoly",
+		} satisfies globalThis.Record<PlayDevelopmentAttempt["kind"], typeof ActionCard.Type>
+	)[attempt.kind]
+
+	if (turn.actionCardUsed || !own.development.ready.includes(kind))
+		return reject("invalid-development")
+	const required = (kind === "knight" ? 4 : kind === "road-building" ? 3 : 1) + continuation(game)
+
+	if (!capacity(game, required)) return reject("revision-exhausted")
+	let seats = game.seats
+	let nextActivity: Activity = { kind: "ready", offer: Option.none() }
+
+	if (attempt.kind === "play-knight") nextActivity = { kind: "moving-robber", cause: "knight" }
+
+	if (attempt.kind === "play-road-building") {
+		if (freeRoads(game).length === 0) return reject("invalid-development")
+		nextActivity = { kind: "free-roads", remaining: 2 }
+	}
+
+	if (attempt.kind === "play-year-of-plenty") {
+		if (Result.isFailure(Schema.decodeResult(CardVector)(attempt.cards)))
+			return reject("invalid-development")
+
+		const bank = Record.map(
+			{ brick: 19, lumber: 19, wool: 19, grain: 19, ore: 19 },
+			(count, resource) =>
+				count - Array.reduce(game.seats, 0, (sum, seat) => sum + seat.hand[resource]),
+		)
+
+		const available = Array.reduce(Resource.literals, 0, (sum, resource) => sum + bank[resource])
+
+		if (
+			available === 0 ||
+			total(attempt.cards) !== Math.min(2, available) ||
+			Array.some(Resource.literals, resource => attempt.cards[resource] > bank[resource])
+		)
+			return reject("bank-shortage")
+		seats = Array.map(seats, seat => {
+			if (seat.id !== turn.seat) return seat
+			const hand = { ...seat.hand }
+
+			for (const resource of Resource.literals) hand[resource] += attempt.cards[resource]
+
+			return { ...seat, hand }
+		})
+	}
+
+	if (attempt.kind === "play-monopoly") {
+		if (!Schema.is(Resource)(attempt.resource)) return reject("invalid-development")
+
+		const quantity = Array.reduce(
+			Array.filter(seats, seat => seat.id !== turn.seat),
+			0,
+			(sum, seat) => sum + seat.hand[attempt.resource],
+		)
+
+		seats = Array.map(seats, seat => ({
+			...seat,
+			hand: {
+				...seat.hand,
+				[attempt.resource]: seat.id === turn.seat ? seat.hand[attempt.resource] + quantity : 0,
+			},
+		}))
+	}
+
+	const index = own.development.ready.indexOf(kind)
+	seats = Array.map(seats, seat =>
+		seat.id === turn.seat
+			? {
+					...seat,
+					development: {
+						...seat.development,
+						ready: Array.filter(own.development.ready, (_, i) => i !== index),
+						played: [...seat.development.played, kind],
+					},
+				}
+			: seat,
+	)
+
+	return {
+		kind: "accepted",
+		game: settleTransition({
+			...game,
+			seats,
+			revision: revision(),
+			progress: {
+				...game.progress,
+				turn: { ...turn, actionCardUsed: true },
+				activity: nextActivity,
+			},
+		}),
+	}
+}
+
+export const LocalDevelopmentView = Schema.Struct({
+	seat: SeatId,
+	ready: CardCollection,
+	new: CardCollection,
+	buy: Schema.Option(BuyDevelopmentAttempt),
+	plays: Schema.Array(PlayDevelopmentAttempt),
+})
+
+export type LocalDevelopmentView = typeof LocalDevelopmentView.Type
+
+export const projectLocalDevelopment = ({
+	game,
+	seat,
+}: {
+	readonly game: Game
+	readonly seat: SeatId
+}): Option.Option<LocalDevelopmentView> => {
+	if (game.progress.kind !== "running" || game.progress.turn.seat !== seat) return Option.none()
+	const own = player(game, seat)
+	const expected = tokenFor(game)
+
+	const candidates: PlayDevelopmentAttempt[] = [
+		{ kind: "play-knight", expected },
+		{ kind: "play-road-building", expected },
+		...Array.map(
+			Resource.literals,
+			resource => ({ kind: "play-monopoly", expected, resource }) satisfies PlayDevelopmentAttempt,
+		),
+	]
+
+	const bank = projectGame({ game }).bank
+	const quantity = Math.min(2, total(bank))
+
+	if (quantity > 0) {
+		for (const first of Resource.literals) {
+			if (quantity === 1)
+				candidates.push({
+					kind: "play-year-of-plenty",
+					expected,
+					cards: { brick: 0, lumber: 0, ore: 0, wool: 0, grain: 0, [first]: 1 },
+				})
+			else
+				for (const second of Resource.literals) {
+					const cards = { brick: 0, lumber: 0, ore: 0, wool: 0, grain: 0 }
+					cards[first]++
+					cards[second]++
+
+					if (
+						!Array.some(
+							candidates,
+							candidate =>
+								candidate.kind === "play-year-of-plenty" &&
+								Schema.toEquivalence(CardVector)(candidate.cards, cards),
+						)
+					)
+						candidates.push({ kind: "play-year-of-plenty", expected, cards })
+				}
+		}
+	}
+
+	const buy = { kind: "buy-development", expected } satisfies typeof BuyDevelopmentAttempt.Type
+
+	return Option.some(
+		LocalDevelopmentView.make({
+			seat,
+			ready: own.development.ready,
+			new: own.development.new,
+			buy: developmentAttempt(game, buy).kind === "accepted" ? Option.some(buy) : Option.none(),
+			plays: Array.filter(
+				candidates,
+				attempt => developmentAttempt(game, attempt).kind === "accepted",
+			),
+		}),
+	)
 }

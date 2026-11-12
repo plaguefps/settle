@@ -1,6 +1,8 @@
 import { createBaseBoard, Resource, type VertexId } from "@settle/game-model"
 import { Array, Effect, Option, Record, Result, Schema } from "effect"
 import { describe, expect, it } from "vite-plus/test"
+import { initializeFixtureDeck } from "./deck-fixture"
+import { standardDeck } from "./game"
 import {
 	attemptPlacement,
 	createSetup,
@@ -67,12 +69,13 @@ const fixture = (endpoint: Option.Option<VertexId> = Option.none(), count: 3 | 4
 		setup = result.setup
 	}
 
-	const game = Result.getOrThrow(startGame({ setup }))
+	const game = initializeFixtureDeck(Result.getOrThrow(startGame({ setup })))
 
 	return Game.make({
 		...game,
 		progress: {
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { seat: "A", timing: { kind: "after-roll", dice: [1, 1] }, actionCardUsed: false },
 			activity: { kind: "ready", offer: Option.none() },
 		},
@@ -316,7 +319,10 @@ describe("maritime exchanges", () => {
 		reject(game, { ...attempt, expected: { ...attempt.expected, generation: 1 } }, "stale-token")
 		reject(
 			game,
-			{ ...attempt, expected: { ...attempt.expected, revision: GameRevision.make(1) } },
+			{
+				...attempt,
+				expected: { ...attempt.expected, revision: GameRevision.make(game.revision + 1) },
+			},
 			"stale-token",
 		)
 		reject(game, { ...attempt, expected: { ...attempt.expected, seat: "B" } }, "wrong-seat")
@@ -324,11 +330,13 @@ describe("maritime exchanges", () => {
 		for (const progress of [
 			{
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "A", timing: { kind: "before-roll" }, actionCardUsed: false },
 				activity: { kind: "ready", offer: Option.none() },
 			},
 			{
 				kind: "running",
+				remaining: standardDeck(),
 				turn: {
 					seat: { expected: attempt.expected }.expected.seat,
 					timing: { kind: "before-roll" },
@@ -338,11 +346,13 @@ describe("maritime exchanges", () => {
 			},
 			{
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 				activity: { kind: "moving-robber", cause: "seven" },
 			},
 			{
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "B", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 				activity: { kind: "discarding", queue: { actor: "A", remaining: [] } },
 			},
@@ -365,11 +375,13 @@ describe("maritime exchanges", () => {
 		for (const progress of [
 			{
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 				activity: { kind: "choosing-victim", cause: "seven" },
 			},
 			{
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 				activity: {
 					kind: "theft-pending",
@@ -379,6 +391,7 @@ describe("maritime exchanges", () => {
 			},
 			{
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 				activity: { kind: "theft-failed", victim: "B", cause: "seven" },
 			},
@@ -391,6 +404,7 @@ describe("maritime exchanges", () => {
 			...game,
 			progress: {
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 				activity: { kind: "ready", offer: Option.none() },
 			},

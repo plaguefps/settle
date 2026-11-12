@@ -2,7 +2,7 @@ import { Game, attemptTurn, projectGame } from "@settle/game-engine"
 import { Array, Option } from "effect"
 import { purchaseGame } from "./game-fixture"
 
-export const victoryGame = (): Game => {
+export const winningRoadPurchase = () => {
 	let game = purchaseGame()
 	const board = game.board
 
@@ -75,22 +75,37 @@ export const victoryGame = (): Game => {
 			if (attempt.target.kind !== "road") return []
 			const result = attemptTurn({ game, attempt })
 
-			return result.kind === "accepted" ? [result.game] : []
+			return result.kind === "accepted" ? [{ game: result.game, attempt }] : []
 		})
+
+		const winning = Array.findFirst(
+			candidates,
+			candidate => candidate.game.phase.kind === "terminal",
+		)
+
+		if (Option.isSome(winning)) return { game, attempt: winning.value.attempt }
 
 		game = Option.getOrThrow(
 			Array.head(
-				Array.sort(candidates, (a: Game, b: Game) => {
+				Array.sort(candidates, (a: (typeof candidates)[number], b: (typeof candidates)[number]) => {
 					const length = (value: Game) =>
 						Option.getOrThrow(
 							Array.findFirst(projectGame({ game: value }).seats, seat => seat.id === "A"),
 						).roadLength
 
-					return length(b) > length(a) ? 1 : length(b) < length(a) ? -1 : 0
+					return length(b.game) > length(a.game) ? 1 : length(b.game) < length(a.game) ? -1 : 0
 				}),
 			),
-		)
+		).game
 	}
 
-	return game
+	throw new Error("Expected a winning road purchase")
+}
+
+export const victoryGame = (): Game => {
+	const result = attemptTurn(winningRoadPurchase())
+
+	if (result.kind === "rejected") throw new Error(result.reason.kind)
+
+	return result.game
 }

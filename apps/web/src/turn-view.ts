@@ -3,6 +3,7 @@ import { MaritimeAttempt, BuildingCosts, projectGame, projectSetup } from "@sett
 import { Resource } from "@settle/game-model"
 import { Array, Option, Result, Schema } from "effect"
 import { BoardAttempt } from "./board-renderer"
+import { developmentControls } from "./development-view"
 import { Message, current, parseDiscard, type Model } from "./main"
 import { sessionPieces, targetId, targetOf } from "./session-view"
 import { placementChoices } from "./setup-view"
@@ -60,7 +61,14 @@ export const turnControls = ({
 									: phase.kind === "free-roads"
 										? "Place free roads to continue."
 										: phase.kind === "terminal"
-											? `Seat ${phase.winner} wins with ten or more points. Game over.`
+											? Option.match(
+													Option.flatMap(game, game => game.winner),
+													{
+														onNone: () => "Game over.",
+														onSome: winner =>
+															`Seat ${winner.seat} wins with ${winner.total} points, including ${winner.hidden} hidden victory points. Game over.`,
+													},
+												)
 											: phase.kind === "discarding"
 												? `Seat ${phase.seat} rolled seven. Seat ${phase.queue.actor} must discard.`
 												: phase.kind === "moving-robber"
@@ -93,6 +101,7 @@ export const turnControls = ({
 				],
 				[instruction, ...Option.toArray(model.placementError)],
 			),
+			developmentControls({ model, h }),
 			tradeControls({ model, h }),
 			h.label([h.For("seat-count")], ["Seats (changing restarts setup)"]),
 			h.select(
@@ -368,7 +377,9 @@ export const turnControls = ({
 
 			...(Option.isSome(setup) ||
 			(Option.isSome(turn) &&
-				(turn.value.kind === "actions" || turn.value.kind === "moving-robber"))
+				(turn.value.kind === "actions" ||
+					turn.value.kind === "free-roads" ||
+					turn.value.kind === "moving-robber"))
 				? [
 						h.div(
 							[h.Class("placement-controls")],
@@ -380,7 +391,9 @@ export const turnControls = ({
 											? `${setup.value.progress.kind === "road" ? "Road" : "Settlement"} target for seat ${setup.value.progress.seat}`
 											: Option.isSome(turn) && turn.value.kind === "moving-robber"
 												? "Robber hex target"
-												: `${model.buildKind} target`,
+												: Option.isSome(turn) && turn.value.kind === "free-roads"
+													? "Free road target"
+													: `${model.buildKind} target`,
 									],
 								),
 								h.select(
@@ -452,7 +465,9 @@ export const turnControls = ({
 													? "Place piece"
 													: Option.isSome(turn) && turn.value.kind === "moving-robber"
 														? "Move robber"
-														: "Build piece",
+														: Option.isSome(turn) && turn.value.kind === "free-roads"
+															? "Place free road"
+															: "Build piece",
 											],
 										),
 									],
@@ -460,7 +475,9 @@ export const turnControls = ({
 										h.button(
 											[h.OnClick(Message.AttemptedPlacement({ attempt }))],
 											[
-												`${attempt.kind === "robber" ? "Move robber to" : attempt.kind === "setup" ? "Place" : "Build"} ${targetOf(attempt).kind}`,
+												attempt.kind === "free-road"
+													? "Place free road"
+													: `${attempt.kind === "robber" ? "Move robber to" : attempt.kind === "setup" ? "Place" : "Build"} ${targetOf(attempt).kind}`,
 											],
 										),
 									],

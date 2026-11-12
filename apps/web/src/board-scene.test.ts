@@ -1,4 +1,5 @@
 import type { BoardAttempt } from "./board-renderer"
+import { projectLocalDevelopment, attemptTurn } from "@settle/game-engine"
 import { standardDeck } from "@settle/game-engine"
 import { Game, GameRevision, startGame, projectGame } from "@settle/game-engine"
 import { attemptPlacement, createSetup, projectSetup } from "@settle/game-engine"
@@ -7,6 +8,7 @@ import { Schema, Result, Array, Deferred, Effect, Fiber, MutableHashMap, Option 
 import { Texture, Graphics, FederatedPointerEvent, EventBoundary } from "pixi.js"
 import { describe, expect, it } from "vite-plus/test"
 import { initializeFixtureDeck } from "../../../packages/game-engine/src/deck-fixture"
+import { developmentGame } from "../test/development-fixture"
 import { completedSetup } from "../test/game-fixture"
 import { makeBoardScene } from "./board-scene"
 import { acquireInitialized } from "./pixi-board"
@@ -464,4 +466,53 @@ it("captures native hex attempts across equal clones and cancels on revision cha
 	Array.getUnsafe(scene.pieces.targets.children, 0).emit("pointerup", event)
 	expect(attempts).toHaveLength(1)
 	scene.root.destroy({ children: true })
+})
+
+it("captures free roads across clones and cancels first-road, skipped, resize and reset gestures", () => {
+	const game = developmentGame({ card: "road-building", beforeRoll: true })
+
+	const play = Option.getOrThrow(
+		Array.head(Option.getOrThrow(projectLocalDevelopment({ game, seat: "A" })).plays),
+	)
+
+	const committed = attemptTurn({ game, attempt: play })
+
+	if (committed.kind !== "accepted") throw new Error("Expected card commitment")
+	const first = gamePieces({ game: projectGame({ game: committed.game }), kind: "road" })
+	const captured = Array.getUnsafe(first.targets, 0)
+
+	if (captured.kind !== "free-road") throw new Error("Expected free road envelope")
+	const result = attemptTurn({ game: committed.game, attempt: captured.attempt })
+
+	if (result.kind !== "accepted") throw new Error("Expected first road")
+	const second = gamePieces({ game: projectGame({ game: result.game }), kind: "road" })
+	const attempts: BoardAttempt[] = []
+	const scene = makeScene(attempt => attempts.push(attempt))
+	scene.present(board, false, first)
+	const target = Array.getUnsafe(scene.pieces.targets.children, 0)
+	const event = new FederatedPointerEvent(new EventBoundary(scene.root))
+	event.pointerId = 11
+	event.button = 0
+	target.emit("pointerdown", event)
+	scene.present(structuredClone(board), false, structuredClone(first))
+	target.emit("pointerup", event)
+	expect(attempts).toEqual([captured])
+	target.emit("pointerdown", event)
+	scene.present(board, false, second)
+	Array.getUnsafe(scene.pieces.targets.children, 0).emit("pointerup", event)
+	expect(attempts).toEqual([captured])
+	const next = Array.getUnsafe(scene.pieces.targets.children, 0)
+	next.emit("pointerdown", event)
+	scene.pieces.cancel()
+	next.emit("pointerup", event)
+	expect(attempts).toEqual([captured])
+	const skipped = makeScene()
+	skipped.present(structuredClone(board), false, structuredClone(second))
+	expect(skipped.pieces.targets.children.length).toBe(second.targets.length)
+	next.emit("pointerdown", event)
+	scene.present(board, false, { ...second, generation: second.generation + 1, targets: [] })
+	next.emit("pointerup", event)
+	expect(attempts).toEqual([captured])
+	scene.root.destroy({ children: true })
+	skipped.root.destroy({ children: true })
 })

@@ -1,5 +1,6 @@
 import {
 	SetupAttempt,
+	FreeRoadAttempt,
 	MoveRobberAttempt,
 	BuildAttempt,
 	GameView,
@@ -32,6 +33,7 @@ export const BoardAnimationFinished = Schema.Struct({ generation: Schema.Int, id
 export type BoardAnimationFinished = typeof BoardAnimationFinished.Type
 
 export const BoardAttempt = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("free-road"), attempt: FreeRoadAttempt }),
 	Schema.Struct({ kind: Schema.Literal("robber"), attempt: MoveRobberAttempt }),
 	Schema.Struct({ kind: Schema.Literal("setup"), attempt: SetupAttempt }),
 	Schema.Struct({ kind: Schema.Literal("build"), attempt: BuildAttempt }),

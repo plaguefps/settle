@@ -23,7 +23,7 @@ Seats place in forward order, then reverse order. Each seat places two settlemen
 
 After the final road, seat A can **Roll dice**. Non-seven rolls produce resources from matching hexes. Choose **Build piece** to show legal road, settlement, or city targets. Select a target and confirm, or click its board marker. Costs, bank, hands, and remaining pieces update after each purchase. **End turn** passes play to the next seat.
 
-A seven grants no resources. Seats holding more than seven cards discard half, rounded down, in seat order. Enter all five resource counts and confirm **Discard cards**. The roller then selects a different **Robber hex target** or clicks an H marker. Choose an adjacent opponent explicitly, including an empty hand. A nonempty hand yields one random card. **Retry resource draw** keeps the same victim after a failed draw. Play returns to building and ending the turn without another roll. Development cards, awards, victory, online rooms, and persistence are not implemented. Reloading starts fresh.
+A seven grants no resources. Seats holding more than seven cards discard half, rounded down, in seat order. Enter all five resource counts and confirm **Discard cards**. The roller then selects a different **Robber hex target** or clicks an H marker. Choose an adjacent opponent explicitly, including an empty hand. A nonempty hand yields one random card. **Retry resource draw** keeps the same victim after a failed draw. Play returns to building and ending the turn without another roll. Development cards, both awards, and immediate own-turn victory are implemented. Online rooms and persistence are not implemented. Reloading starts fresh.
 
 ## Bank and port exchanges
 
@@ -54,3 +54,9 @@ Open the local URL printed by the preview command.
 ## Project status
 
 The [roadmap](docs/roadmap.md) lists the eight milestones, their finish lines, and current progress. [AGENTS.md](AGENTS.md) contains package responsibilities, architecture, and development checks.
+
+### Development cards
+
+Buy a development card during actions for one ore, wool, and grain. The purchase log conceals its kind. Select **Reveal seat A development hand** for the active seat to see ready and bought-this-turn cards. Accepted actions conceal the hand again. New action cards wait until your next turn; victory points count immediately and cannot be played.
+
+Play one ready action card before or after rolling. Knight requires robber movement and victim choice. Road Building requires each projected free road through **Free road target** or a canvas marker. Year of Plenty and Monopoly open native resource selectors. **Cancel card choice** spends nothing. The terminal status reports exact total points and the hidden contribution. Shared-screen concealment is a local presentation choice.

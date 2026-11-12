@@ -2299,6 +2299,8 @@ function developmentAttempt(
 }
 
 export const LocalDevelopmentView = Schema.Struct({
+	remaining: Schema.Int,
+	cost: CardVector,
 	seat: SeatId,
 	ready: CardCollection,
 	new: CardCollection,
@@ -2362,6 +2364,8 @@ export const projectLocalDevelopment = ({
 
 	return Option.some(
 		LocalDevelopmentView.make({
+			remaining: game.progress.remaining.length,
+			cost: { brick: 0, lumber: 0, wool: 1, grain: 1, ore: 1 },
 			seat,
 			ready: own.development.ready,
 			new: own.development.new,

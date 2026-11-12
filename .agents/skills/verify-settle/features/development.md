@@ -1,0 +1,23 @@
+# Development-card controls
+
+Use the parent launch, doctor, native input, recording and cleanup procedures. Public play starts at `/` with three or four seats and a randomized deck. Plan initial settlements for ore, wool and grain. Accumulate actual resources through real dice, public trades and maritime exchanges. Never force dice or inspect private engine state.
+
+## Purchase and hand
+
+During actions, `#buy-development` is the **Buy development card** button. Its availability, cost and deck count come from the engine. Record the before/after resource hands and deck count. The log says only that a card was purchased. Default seat summaries and the board must not contain held kinds.
+
+`#reveal-development` reveals the active seat's ready and bought-this-turn kinds. Select it again to hide them. Bought action cards have no Play control. Victory points are informational. Accepted actions, handoff, restart, count changes and new board conceal the hand and invalidate choices.
+
+## Effects
+
+- **Play knight** commits a ready Knight. Focus moves to `#placement-target`, labeled **Robber hex target**. Follow the normal-turn robber and theft journey. Before-roll play resumes at `#roll`; after-roll play retains the real dice and resumes at `#maritime-pair`. Knight does not require discards.
+- **Play road-building** conceals the hand and focuses `#placement-target`, labeled **Free road target**. Select an edge and confirm **Place free road**, or click its real canvas marker. Record the newly projected second targets. A second legal road is mandatory. Ordinary roll, build-kind, trade and end-turn controls are absent. Completion focuses Roll or the actions selector according to retained timing.
+- **Choose year-of-plenty** and **Choose monopoly** open `#development-choice`, an accessible native selector containing executable engine choices. Opening focuses it. Edits retain focus. **Play selected card** submits the captured choice. **Cancel card choice** spends no card or revision and returns focus to the opener. Old edits/submissions after cancel or reset must not change current state.
+
+The summaries show played Knights, Largest Army, road length, Longest Road and public points. On victory `#turn-status` receives focus and announces exact total and hidden VP contribution. No robber, second-road or random continuation may follow a winning intermediate step.
+
+## Evidence boundaries
+
+Record every public card effect as observed or unobserved. A random deck does not guarantee coverage. The visibly labeled `/test/development.html` page supplies deterministic full-card app fixtures and separate winning VP, Knight and road entries. Fixture controls use the production app and engine but do not count as public purchases or natural victory. Scene tests cover these same controls. The test-only `apps/web/test/development-board.ts` exports `verifyFreeRoadGestures` for the labeled browser fixture. It emits synthetic Pixi pointer events only on isolated test scene objects and returns assertion receipts for clones, newly legal second edges, skipped snapshots, resize cancellation and reset. These are fixture boundary checks, not native public input. Real Pixi scene tests also cover captured free roads, equal clones, first-road target replacement, skipped projections, gesture cancellation and reset. Existing renderer runner covers adapter resize and native pointer behavior.
+
+A complete uninterrupted public setup-to-ten recording and final independent audit remain milestone gates. A fixture victory never closes them.

@@ -66,3 +66,18 @@ export {
 	AcceptTradeAttempt,
 	CloseTradeAttempt,
 } from "./game"
+
+export {
+	DevelopmentCard,
+	DevelopmentDeck,
+	standardDeck,
+	DeckRequest,
+	RetryDeckAttempt,
+	BuyDevelopmentAttempt,
+	PlayDevelopmentAttempt,
+	FreeRoadAttempt,
+	resolveDevelopmentDeck,
+	failDevelopmentDeck,
+} from "./game"
+
+export { LocalDevelopmentView, projectLocalDevelopment } from "./game"

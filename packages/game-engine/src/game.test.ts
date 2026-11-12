@@ -1,6 +1,8 @@
 import { createBaseBoard, EdgeId, HexId, Resource, VertexId } from "@settle/game-model"
 import { Array, Effect, Option, Result, Schema } from "effect"
 import { describe, expect, it } from "vite-plus/test"
+import { initializeFixtureDeck } from "./deck-fixture"
+import { standardDeck } from "./game"
 import {
 	attemptPlacement,
 	createSetup,
@@ -48,7 +50,7 @@ const complete = (seatCount: 3 | 4): Setup => {
 
 const setup = complete(3)
 
-const game = Result.getOrThrow(startGame({ setup }))
+const game = initializeFixtureDeck(Result.getOrThrow(startGame({ setup })))
 
 const decode = Schema.decodeUnknownResult(Game)
 
@@ -113,14 +115,18 @@ describe("normal-game setup handoff", () => {
 			const finished = complete(seatCount)
 			const before = Schema.encodeSync(Setup)(finished)
 			const view = projectSetup(finished)
-			const started = Result.getOrThrow(startGame({ setup: finished }))
+			const started = initializeFixtureDeck(Result.getOrThrow(startGame({ setup: finished })))
 			expect(started.board).toEqual(finished.board)
 			expect(started.generation).toBe(finished.generation)
 			expect(started.seatCount).toBe(seatCount)
-			expect(started.revision).toBe(0)
+			expect(started.revision).toBe(1)
 			expect(projectGame({ game: started }).phase).toEqual({ kind: "awaiting-roll", seat: "A" })
 			expect(started.seats).toEqual(
-				Array.map(view.seats, seat => ({ id: seat.id, hand: seat.hand })),
+				Array.map(view.seats, seat => ({
+					id: seat.id,
+					hand: seat.hand,
+					development: { ready: [], new: [], played: [] },
+				})),
 			)
 			expect(started.roads).toEqual(view.roads)
 			expect(started.buildings).toEqual(
@@ -180,11 +186,13 @@ describe("validated normal-game snapshots", () => {
 		for (const progress of [
 			{
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "B", timing: { kind: "before-roll" }, actionCardUsed: false },
 				activity: { kind: "ready", offer: Option.none() },
 			},
 			{
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "C", timing: { kind: "before-roll" }, actionCardUsed: false },
 				activity: {
 					kind: "roll-pending",
@@ -195,11 +203,13 @@ describe("validated normal-game snapshots", () => {
 			},
 			{
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "A", timing: { kind: "after-roll", dice: [6, 6] }, actionCardUsed: false },
 				activity: { kind: "ready", offer: Option.none() },
 			},
 			{
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "B", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 				activity: { kind: "moving-robber", cause: "seven" },
 			},
@@ -257,6 +267,7 @@ describe("validated normal-game snapshots", () => {
 			...game,
 			progress: {
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "D", timing: { kind: "before-roll" }, actionCardUsed: false },
 				activity: { kind: "ready", offer: Option.none() },
 			},
@@ -265,6 +276,7 @@ describe("validated normal-game snapshots", () => {
 			...game,
 			progress: {
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "unknown", timing: { kind: "before-roll" }, actionCardUsed: false },
 				activity: { kind: "ready", offer: Option.none() },
 			},
@@ -382,7 +394,7 @@ describe("validated normal-game snapshots", () => {
 		roundTrip(
 			Game.make({
 				...game,
-				awards: { longestRoad: Option.some("A") },
+				awards: { longestRoad: Option.some("A"), largestArmy: Option.none() },
 				roads: [...game.roads, ...extras.slice(0, 13)],
 			}),
 		)
@@ -391,13 +403,14 @@ describe("validated normal-game snapshots", () => {
 	it("rejects pending tokens with mismatched generation, revision or inactive seat", () => {
 		for (const expected of [
 			{ generation: 8, revision: 0, seat: "A" },
-			{ generation: 7, revision: 1, seat: "A" },
+			{ generation: 7, revision: 0, seat: "A" },
 			{ generation: 7, revision: 0, seat: "D" },
 		])
 			reject({
 				...game,
 				progress: {
 					kind: "running",
+					remaining: standardDeck(),
 					turn: {
 						seat: { expected }.expected.seat,
 						timing: { kind: "before-roll" },
@@ -411,26 +424,31 @@ describe("validated normal-game snapshots", () => {
 		for (const progress of [
 			{
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "A", timing: { kind: "after-roll", dice: [1, 1] }, actionCardUsed: false },
 				activity: { kind: "moving-robber", cause: "seven" },
 			},
 			{
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "A", timing: { kind: "after-roll", dice: [0, 3] }, actionCardUsed: false },
 				activity: { kind: "ready", offer: Option.none() },
 			},
 			{
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "A", timing: { kind: "after-roll", dice: [1.5, 3] }, actionCardUsed: false },
 				activity: { kind: "ready", offer: Option.none() },
 			},
 			{
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "A", timing: { kind: "after-roll", dice: [1, 8] }, actionCardUsed: false },
 				activity: { kind: "ready", offer: Option.none() },
 			},
 			{
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "A", timing: { kind: "after-roll", dice: [1] }, actionCardUsed: false },
 				activity: { kind: "ready", offer: Option.none() },
 			},
@@ -458,6 +476,7 @@ describe("validated normal-game snapshots", () => {
 				...game,
 				progress: {
 					kind: "running",
+					remaining: standardDeck(),
 					turn: { seat: "D", timing: { kind: "before-roll" }, actionCardUsed: false },
 					activity: { kind: "ready", offer: Option.none() },
 				},
@@ -469,7 +488,10 @@ describe("validated normal-game snapshots", () => {
 describe("live robber snapshots", () => {
 	for (const count of [3, 4] as const) {
 		it(`initializes and round-trips live location from real ${count}-seat handoff`, () => {
-			const initial = Result.getOrThrow(startGame({ setup: complete(count) }))
+			const initial = initializeFixtureDeck(
+				Result.getOrThrow(startGame({ setup: complete(count) })),
+			)
+
 			expect(initial.robber).toBe(initial.board.robber)
 			const moved = Game.make({ ...initial, robber: first(initial.board.hexes).id })
 			expect(moved.board).toEqual(initial.board)

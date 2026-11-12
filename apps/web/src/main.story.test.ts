@@ -1,3 +1,4 @@
+import { standardDeck } from "@settle/game-engine"
 import { failTheft, TheftIndex, attemptTurn } from "@settle/game-engine"
 import {
 	GameRevision,
@@ -11,9 +12,11 @@ import { createBaseBoard } from "@settle/game-model"
 import { Array, Effect, Option, Result, Schema } from "effect"
 import { Command, given, message, model, story } from "foldkit/story"
 import { describe, expect, it } from "vite-plus/test"
+import { initializeFixtureDeck } from "../../../packages/game-engine/src/deck-fixture"
 import { purchaseGame } from "../test/game-fixture"
 import { completedSetup } from "../test/game-fixture"
 import {
+	ShuffleDeck,
 	DrawTheft,
 	FocusPlacement,
 	GenerateBoard,
@@ -31,7 +34,7 @@ const complete = (seatCount: SeatCount): Model => ({
 	...init(board).model,
 	session: {
 		kind: "playing",
-		game: Result.getOrThrow(startGame({ setup: completedSetup(seatCount) })),
+		game: initializeFixtureDeck(Result.getOrThrow(startGame({ setup: completedSetup(seatCount) }))),
 	},
 })
 
@@ -58,12 +61,35 @@ describe("Session", () => {
 						},
 					}),
 				),
+				model(current => {
+					if (
+						current.session.kind !== "playing" ||
+						current.session.game.progress.kind !== "deck-pending"
+					)
+						throw new Error("Expected pending deck before shuffle")
+					expect(current.session.game).toEqual(Result.getOrThrow(startGame({ setup: full })))
+				}),
+				Command.resolve(
+					FocusPlacement({ selector: "#turn-status" }),
+					Message.CompletedPlacementFocus(),
+				),
+				Command.resolve(
+					ShuffleDeck,
+					Message.CompletedDeck({
+						request: {
+							expected: { generation: full.generation, revision: GameRevision.make(0), seat: "A" },
+						},
+						deck: standardDeck(),
+					}),
+				),
 				Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
 				model(current => {
 					expect(current.session.kind).toBe("playing")
 
 					if (current.session.kind !== "playing") throw new Error("Expected game")
-					expect(current.session.game).toEqual(Result.getOrThrow(startGame({ setup: full })))
+					expect(current.session.game).toEqual(
+						initializeFixtureDeck(Result.getOrThrow(startGame({ setup: full }))),
+					)
 				}),
 			)
 			const final = complete(count)
@@ -74,7 +100,7 @@ describe("Session", () => {
 				kind: "awaiting-roll",
 				seat: "A",
 			})
-			expect(final.session.game.revision).toBe(0)
+			expect(final.session.game.revision).toBe(1)
 			expect(final.session.game.buildings).toHaveLength(count * 2)
 			expect(final.log).toHaveLength(0)
 		})
@@ -110,7 +136,7 @@ describe("Session", () => {
 				Message.AttemptedTurn({
 					attempt: {
 						kind: "end-turn",
-						expected: { generation: 0, revision: Schema.decodeSync(GameRevision)(2), seat: "A" },
+						expected: { generation: 0, revision: Schema.decodeSync(GameRevision)(3), seat: "A" },
 					},
 				}),
 			),
@@ -197,6 +223,7 @@ it("purchases an engine-projected city and rejects stale DOM envelopes without r
 		...ready.session.game,
 		progress: {
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { seat: "A", timing: { kind: "after-roll", dice: [1, 1] }, actionCardUsed: false },
 			activity: { kind: "ready", offer: Option.none() },
 		},
@@ -247,7 +274,7 @@ it("seven pauses without actions or resources", () => {
 	const query = projectGame({ game: ready.session.game })
 
 	if (query.turn.kind !== "awaiting-roll") throw new Error("Expected roll")
-	const request = { expected: { ...query.turn.roll.expected, revision: GameRevision.make(1) } }
+	const request = { expected: { ...query.turn.roll.expected, revision: GameRevision.make(2) } }
 
 	story(
 		update,
@@ -319,6 +346,7 @@ it("delivers doubled city production through the dice command result", () => {
 		...source,
 		progress: {
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { seat: "A", timing: { kind: "before-roll" }, actionCardUsed: false },
 			activity: { kind: "ready", offer: Option.none() },
 		},
@@ -330,7 +358,7 @@ it("delivers doubled city production through the dice command result", () => {
 	const view = projectGame({ game })
 
 	if (view.turn.kind !== "awaiting-roll") throw new Error("Expected roll")
-	const request = { expected: { ...view.turn.roll.expected, revision: GameRevision.make(1) } }
+	const request = { expected: { ...view.turn.roll.expected, revision: GameRevision.make(2) } }
 
 	story(
 		update,
@@ -352,7 +380,7 @@ it("drops pending dice and board results after restart and clears busy targets",
 	const turn = projectGame({ game: ready.session.game }).turn
 
 	if (turn.kind !== "awaiting-roll") throw new Error("Expected roll")
-	const request = { expected: { ...turn.roll.expected, revision: GameRevision.make(1) } }
+	const request = { expected: { ...turn.roll.expected, revision: GameRevision.make(2) } }
 
 	story(
 		update,
@@ -391,14 +419,14 @@ it("retries failed entropy with a fresh token and ignores the old completion", (
 	const view = projectGame({ game: ready.session.game })
 
 	if (view.turn.kind !== "awaiting-roll") throw new Error("Expected roll")
-	const request = { expected: { ...view.turn.roll.expected, revision: GameRevision.make(1) } }
+	const request = { expected: { ...view.turn.roll.expected, revision: GameRevision.make(2) } }
 
 	const retry = {
 		kind: "roll" as const,
-		expected: { ...request.expected, revision: GameRevision.make(2) },
+		expected: { ...request.expected, revision: GameRevision.make(3) },
 	}
 
-	const fresh = { expected: { ...request.expected, revision: GameRevision.make(3) } }
+	const fresh = { expected: { ...request.expected, revision: GameRevision.make(4) } }
 
 	story(
 		update,
@@ -438,6 +466,7 @@ it("commits pending theft before command and ignores old completion after retry 
 		robber,
 		progress: {
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 			activity: { kind: "choosing-victim", cause: "seven" },
 		},
@@ -505,6 +534,7 @@ it("ignores stale discard edits and clears the accepted actor draft", () => {
 		...base,
 		progress: {
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 			activity: { kind: "discarding", queue: { actor: "A", remaining: [] } },
 		},
@@ -678,4 +708,53 @@ it("keeps edits tied to captured participant context and drops them across trans
 		),
 		model(current => expect(current.session.kind).toBe("placing")),
 	)
+})
+
+it("stores deck failure, retries freshly and rejects delayed completion after every reset route", () => {
+	const pending = Result.getOrThrow(startGame({ setup: completedSetup(3) }))
+
+	if (pending.progress.kind !== "deck-pending") throw new Error("Expected pending deck")
+	const request = pending.progress.request
+	const ready: Model = { ...init(board).model, session: { kind: "playing", game: pending } }
+	const failed = update(ready, Message.FailedDeck({ request })).model
+
+	if (failed.session.kind !== "playing") throw new Error("Expected failed deck")
+	const turn = projectGame({ game: failed.session.game }).turn
+
+	if (turn.kind !== "deck-failed") throw new Error("Expected failure recovery")
+	const attempt = Option.getOrThrow(turn.retry)
+	const retry = update(failed, Message.AttemptedTurn({ attempt })).model
+
+	if (retry.session.kind !== "playing" || retry.session.game.progress.kind !== "deck-pending")
+		throw new Error("Expected retry request")
+	const fresh = retry.session.game.progress.request
+	expect(fresh).not.toEqual(request)
+	story(
+		update,
+		given(failed),
+		message(Message.AttemptedTurn({ attempt })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		Command.expectExact(ShuffleDeck({ request: fresh })),
+		message(Message.CompletedDeck({ request, deck: standardDeck() })),
+		model(current => expect(current).toEqual(retry)),
+		Command.resolve(ShuffleDeck, Message.CompletedDeck({ request: fresh, deck: standardDeck() })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		model(current => {
+			expect(current.session.kind === "playing" && current.session.game.progress.kind).toBe(
+				"running",
+			)
+		}),
+	)
+
+	for (const reset of [
+		Message.ClickedRestart(),
+		Message.SelectedSeatCount({ seatCount: 4 }),
+		Message.ClickedNewBoard(),
+	]) {
+		const resetModel = update(ready, reset).model
+		expect(
+			update(resetModel, Message.CompletedDeck({ request, deck: standardDeck() })).model,
+		).toEqual(resetModel)
+		expect(update(resetModel, Message.FailedDeck({ request })).model).toEqual(resetModel)
+	}
 })

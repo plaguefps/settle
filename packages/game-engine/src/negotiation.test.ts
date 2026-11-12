@@ -1,6 +1,8 @@
 import { Resource, createBaseBoard } from "@settle/game-model"
 import { Array, Effect, Option, Result, Schema } from "effect"
 import { describe, expect, it } from "vite-plus/test"
+import { initializeFixtureDeck } from "./deck-fixture"
+import { standardDeck } from "./game"
 import {
 	attemptPlacement,
 	createSetup,
@@ -53,12 +55,13 @@ const fixture = (count: 3 | 4 = 3) => {
 		setup = result.setup
 	}
 
-	const base = Result.getOrThrow(startGame({ setup }))
+	const base = initializeFixtureDeck(Result.getOrThrow(startGame({ setup })))
 
 	return Game.make({
 		...base,
 		progress: {
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 			activity: { kind: "ready", offer: Option.none() },
 		},
@@ -266,6 +269,7 @@ describe("bilateral negotiation", () => {
 						...base,
 						progress: {
 							kind: "running",
+							remaining: standardDeck(),
 							turn: game.progress.turn,
 							activity: { kind: "ready", offer: Option.some(offer) },
 						},

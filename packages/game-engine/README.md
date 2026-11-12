@@ -23,7 +23,7 @@ calling the typed synchronous functions.
 ## Normal turns
 
 `startGame({ setup })` transfers a complete setup to a validated `Game` at
-revision zero. Hands and occupancy become canonical. The snapshot retains no
+revision zero in deck-pending. Hands and occupancy become canonical. The snapshot retains no
 setup prefix, bank balance, supply counters, or history.
 
 `attemptTurn({ game, attempt })` accepts a `RollAttempt` in before-roll ready or an
@@ -128,3 +128,58 @@ action-card allowance. Finished retains winning timing and has no activity.
 Game state. Revision capacity uses the existing activity floors. Before-roll
 ready has no static roll reserve floor, so an exhausted incoming turn remains
 valid and projects unavailable. Development cards are not implemented here.
+
+## Development cards and initialization
+
+The browser stores the pending Game before shuffling `standardDeck()` with Effect
+Random.shuffle. `resolveDevelopmentDeck({ game, request, deck })` validates the
+exact 25-card multiset and pending request. `failDevelopmentDeck` consumes that
+request. A captured `retry-deck` attempt reserves a fresh request. Both outcomes
+advance revision once. Running and finished progress own `remaining`; pending
+and failed progress have no deck.
+
+Each seat owns development `ready`, `new`, and `played` arrays. The Game schema
+checks the complete per-kind partition. Played cards exclude VP. End turn
+promotes the outgoing seat's new cards into ready. An action card must be ready,
+and the persistent frame allows only one action card across pre-roll and
+post-roll play.
+
+`buy-development` atomically pays one ore, wool, and grain and takes the first
+remaining card. An empty deck rejects without payment. All effects use captured
+TurnTokens through attemptTurn.
+
+- `play-knight` spends the card and allowance before entering robber movement.
+  It creates no discards and preserves real turn timing. Failed theft locks the
+  victim; retry does not restore the card.
+- `play-road-building` starts up to two `free-road` attempts. Geometry and
+  supplies match paid roads, without resource payment. Each placement recomputes
+  legal continuations.
+- `play-year-of-plenty` takes a strict resource CardVector atomically from the bank.
+- `play-monopoly` takes every opponent's selected resource, including zero yield.
+
+Policy inferences selected for this implementation require a second free road
+when possible, forbid Road Building with no first placement, and finish it
+automatically when supply or geometry prevents continuation. Plenty takes exactly
+min(2, total bank cards) and is unavailable at bank zero. A winning committed
+step ends remaining effect work immediately.
+
+Largest Army derives from played Knights. Three qualify; the incumbent retains
+maximum ties and a unique higher army takes the award. The accepted scoring
+boundary combines public building/award points with ready and new VP cards.
+Only the active frame owner can win. Finished progress retains the frame and
+physical deck facts and rejects attempts and entropy.
+
+`projectGame` exposes public card counts and played Knights without held kinds,
+hidden points, or deck order during play. `projectLocalDevelopment({ game, seat })`
+deliberately exposes the active local seat's ready/new cards and executable
+captured buy/play attempts. It is shared-screen presentation, not online
+authorization. The terminal winner projection includes exact total and hidden
+contribution. Browser buy/play editors, hand reveal, and free-road input are
+the next unit and are not exposed in this unit.
+
+Continuation reserve is N+8 before roll and 1 after roll. Knight requires 4+C,
+Road Building 3+C, and atomic plays 1+C. Moving, choosing, pending theft, and
+retry require 3+C, 2+C, 1+C, and 2+C respectively. Free roads require remaining
+placements+C. Automatic completion and victory add no revision. Deck pending
+requires one increment, retry two, and failed zero. Ready does not impose a
+future-card floor.

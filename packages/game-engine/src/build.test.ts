@@ -1,6 +1,8 @@
 import { Board, createBaseBoard, EdgeId, Resource, VertexId } from "@settle/game-model"
 import { Array, Effect, Equal, Option, Result, Schema } from "effect"
 import { describe, expect, it } from "vite-plus/test"
+import { initializeFixtureDeck } from "./deck-fixture"
+import { standardDeck } from "./game"
 import {
 	attemptPlacement,
 	attemptTurn,
@@ -37,7 +39,8 @@ const handoff = (seatCount: 3 | 4): Game => {
 	for (;;) {
 		const progress = projectSetup(setup).progress
 
-		if (progress.kind === "complete") return Result.getOrThrow(startGame({ setup }))
+		if (progress.kind === "complete")
+			return initializeFixtureDeck(Result.getOrThrow(startGame({ setup })))
 
 		const placement =
 			progress.kind === "settlement"
@@ -302,6 +305,7 @@ describe("construction after real setup handoff", () => {
 				...snapshot,
 				progress: {
 					kind: "running",
+					remaining: standardDeck(),
 					turn: { seat: "A", timing: { kind: "before-roll" }, actionCardUsed: false },
 					activity: { kind: "ready", offer: Option.none() },
 				},
@@ -421,11 +425,13 @@ describe("deterministic construction and scarcity fixtures", () => {
 		for (const progress of [
 			{
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "A", timing: { kind: "before-roll" }, actionCardUsed: false },
 				activity: { kind: "ready", offer: Option.none() },
 			},
 			{
 				kind: "running",
+				remaining: standardDeck(),
 				turn: {
 					seat: { expected: token(game) }.expected.seat,
 					timing: { kind: "before-roll" },
@@ -435,6 +441,7 @@ describe("deterministic construction and scarcity fixtures", () => {
 			},
 			{
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 				activity: { kind: "moving-robber", cause: "seven" },
 			},
@@ -685,7 +692,7 @@ describe("shared legality query", () => {
 
 		const game = Game.make({
 			...rich,
-			awards: { longestRoad: Option.some("A") },
+			awards: { longestRoad: Option.some("A"), largestArmy: Option.none() },
 			roads: [
 				...rich.roads,
 				...Array.map(

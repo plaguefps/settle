@@ -12,7 +12,7 @@ Progress describes the rewrite on `effect-rewrite`. Milestones one through four 
 | 2     | Normal turn loop          | Players roll, collect resources, build, upgrade cities, and end turns.                       | Complete and verified.                                                                 |
 | 3     | Seven and robber          | Discards, robber movement, blocked production, and stealing work.                            | Complete and verified.                                                                 |
 | 4     | Trading                   | Bank, port, and player trades work through usable controls.                                  | Complete and verified for local play.                                                  |
-| 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.         | Not started.                                                                           |
+| 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.         | In progress.                                                                           |
 | 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                      | Scaffold only. Server and protocol packages have no implementation.                    |
 | 7     | Reliability and usability | Games survive refreshes and reconnects, and required actions are clear on supported devices. | Setup has input safety and accessibility groundwork. Game recovery is not implemented. |
 | 8     | Release polish            | Onboarding, presentation, and deployment meet the release quality bar.                       | Board artwork and rendering exist. Release work is not complete.                       |
@@ -85,7 +85,7 @@ A local game includes the development deck, all card effects and timing restrict
 
 ### Current progress
 
-Local construction scoring is in progress. The engine now derives continuous road lengths and building points, reconciles Longest Road with incumbent ties, and ends the game at ten points on the winner's own turn. Development cards and Largest Army remain unfinished. Full public-game acceptance remains outstanding.
+Local construction scoring is in progress. The engine now derives continuous road lengths and building points, reconciles Longest Road with incumbent ties, and ends the game at ten points on the winner's own turn. The engine implements the complete development deck, card effects, Largest Army, and hidden-point victory. The browser shuffles once after setup and supports startup recovery. Buy/play controls, deliberate hand reveal, and native free roads remain in the next unit. Full public-game acceptance remains outstanding.
 
 ## 6. Private online games
 

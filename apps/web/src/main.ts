@@ -1,4 +1,11 @@
 import {
+	DeckRequest,
+	DevelopmentDeck,
+	standardDeck,
+	resolveDevelopmentDeck,
+	failDevelopmentDeck,
+} from "@settle/game-engine"
+import {
 	CardVector,
 	TradeTerms,
 	ProposalContext,
@@ -158,6 +165,8 @@ export const Message = defineMessageUnion({
 	CompletedPlacementFocus: {},
 	AttemptedPlacement: { attempt: BoardAttempt },
 	AttemptedTurn: { attempt: TurnAttempt },
+	CompletedDeck: { request: DeckRequest, deck: DevelopmentDeck },
+	FailedDeck: { request: DeckRequest },
 	CompletedRoll: { request: RollRequest, dice: Dice },
 	FailedRoll: { request: RollRequest },
 	CompletedGenerateBoard: { request: BoardRequest, board: Board },
@@ -177,6 +186,17 @@ export const GenerateBoard = Command.define("GenerateBoard", {
 		createBaseBoard({ seed: request.seed }).pipe(
 			Effect.map(board => Message.CompletedGenerateBoard({ request, board })),
 			Effect.catchCause(() => Effect.succeed(Message.FailedGenerateBoard({ request }))),
+		),
+})
+
+export const ShuffleDeck = Command.define("ShuffleDeck", {
+	interrupt: true,
+	args: { request: DeckRequest },
+	messages: [Message.CompletedDeck, Message.FailedDeck],
+	execute: ({ request }) =>
+		Random.shuffle(standardDeck()).pipe(
+			Effect.map(deck => Message.CompletedDeck({ request, deck })),
+			Effect.catchCause(() => Effect.succeed(Message.FailedDeck({ request }))),
 		),
 })
 
@@ -342,6 +362,19 @@ const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message>
 
 	if (result.kind === "rejected")
 		return error(model, `Action rejected: ${result.reason.kind}. Choose a current legal action.`)
+
+	if (result.game.progress.kind === "deck-pending")
+		return {
+			model: {
+				...model,
+				session: { kind: "playing", game: result.game },
+				placementError: Option.none(),
+			},
+			commands: [
+				ShuffleDeck({ request: result.game.progress.request }),
+				FocusPlacement({ selector: "#turn-status" }),
+			],
+		}
 
 	if (
 		result.game.progress.kind === "running" &&
@@ -571,12 +604,23 @@ export const update = (model: Model, message: Message) =>
 					`Placement rejected: ${result.reason.kind}. Choose a current marked target.`,
 				)
 
-			if (projectSetup(result.setup).progress.kind === "complete")
-				return accepted(
+			if (projectSetup(result.setup).progress.kind === "complete") {
+				const game = Result.getOrThrow(startGame({ setup: result.setup }))
+
+				if (game.progress.kind !== "deck-pending")
+					return error(model, "Could not prepare development deck.")
+
+				const next = accepted(
 					model,
-					{ kind: "playing", game: Result.getOrThrow(startGame({ setup: result.setup })) },
-					"Initial placement complete. Seat A rolls first.",
+					{ kind: "playing", game },
+					"Initial placement complete. Preparing development deck.",
 				)
+
+				return {
+					...next,
+					commands: [...(next.commands ?? []), ShuffleDeck({ request: game.progress.request })],
+				}
+			}
 
 			return accepted(
 				model,
@@ -585,6 +629,30 @@ export const update = (model: Model, message: Message) =>
 			)
 		},
 		AttemptedTurn: ({ attempt }) => turn(model, attempt),
+		CompletedDeck: ({ request, deck }) => {
+			if (model.session.kind !== "playing" || Option.isSome(model.pendingBoard)) return { model }
+			const result = resolveDevelopmentDeck({ game: model.session.game, request, deck })
+
+			if (result.kind === "rejected") return { model }
+
+			return accepted(
+				model,
+				{ kind: "playing", game: result.game },
+				"Development deck prepared. Seat A rolls first.",
+			)
+		},
+		FailedDeck: ({ request }) => {
+			if (model.session.kind !== "playing" || Option.isSome(model.pendingBoard)) return { model }
+			const result = failDevelopmentDeck({ game: model.session.game, request })
+
+			if (result.kind === "rejected") return { model }
+
+			return accepted(
+				model,
+				{ kind: "playing", game: result.game },
+				"Development deck preparation failed. Retry or restart.",
+			)
+		},
 		CompletedRoll: ({ request, dice }) => {
 			if (model.session.kind !== "playing" || Option.isSome(model.pendingBoard)) return { model }
 			const result = resolveRoll({ game: model.session.game, request, dice })

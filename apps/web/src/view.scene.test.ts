@@ -1,3 +1,4 @@
+import { standardDeck } from "@settle/game-engine"
 import { Game, projectGame } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { Array, Option, Schema } from "effect"
@@ -67,6 +68,7 @@ it("seven exposes restart and explanation without turn actions", () => {
 		...purchaseGame(),
 		progress: {
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 			activity: { kind: "moving-robber", cause: "seven" },
 		},
@@ -109,6 +111,7 @@ it("edits five token-owned discard fields and advances to the robber selector", 
 		...base,
 		progress: {
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 			activity: { kind: "discarding", queue: { actor: "A", remaining: [] } },
 		},

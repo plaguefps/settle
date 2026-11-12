@@ -53,23 +53,29 @@ export const turnControls = ({
 					Option.match(phase, {
 						onNone: () => "",
 						onSome: phase =>
-							phase.kind === "terminal"
-								? `Seat ${phase.winner} wins with ten or more points. Game over.`
-								: phase.kind === "discarding"
-									? `Seat ${phase.seat} rolled seven. Seat ${phase.queue.actor} must discard.`
-									: phase.kind === "moving-robber"
-										? `Seat ${phase.seat} rolled seven. Move the robber to a different hex.`
-										: phase.kind === "choosing-victim"
-											? `Seat ${phase.seat}, choose an adjacent victim, including empty hands.`
-											: phase.kind === "theft-pending"
-												? `Seat ${phase.seat} is drawing one resource from seat ${phase.request.victim}.`
-												: phase.kind === "theft-failed"
-													? `Resource draw failed. Victim seat ${phase.victim} remains committed.`
-													: phase.kind === "roll-pending"
-														? `Seat ${phase.request.expected.seat} is rolling.`
-														: phase.kind === "actions" && Option.isSome(phase.offer)
-															? `Seat ${phase.seat}. Trade offered by seat ${phase.offer.value.from} to seat ${phase.offer.value.to}. Respond or close to resume the turn.`
-															: `Seat ${phase.seat}. ${phase.kind === "awaiting-roll" ? "Roll the dice." : "Build, trade or end turn."}`,
+							phase.kind === "deck-pending"
+								? "Preparing development deck. Wait or restart."
+								: phase.kind === "deck-failed"
+									? "Development deck preparation failed. Retry or restart."
+									: phase.kind === "free-roads"
+										? "Place free roads to continue."
+										: phase.kind === "terminal"
+											? `Seat ${phase.winner} wins with ten or more points. Game over.`
+											: phase.kind === "discarding"
+												? `Seat ${phase.seat} rolled seven. Seat ${phase.queue.actor} must discard.`
+												: phase.kind === "moving-robber"
+													? `Seat ${phase.seat} ${phase.cause === "knight" ? "played a Knight" : "rolled seven"}. Move the robber to a different hex.`
+													: phase.kind === "choosing-victim"
+														? `Seat ${phase.seat}, choose an adjacent victim, including empty hands.`
+														: phase.kind === "theft-pending"
+															? `Seat ${phase.seat} is drawing one resource from seat ${phase.request.victim}.`
+															: phase.kind === "theft-failed"
+																? `Resource draw failed. Victim seat ${phase.victim} remains committed.`
+																: phase.kind === "roll-pending"
+																	? `Seat ${phase.request.expected.seat} is rolling.`
+																	: phase.kind === "actions" && Option.isSome(phase.offer)
+																		? `Seat ${phase.seat}. Trade offered by seat ${phase.offer.value.from} to seat ${phase.offer.value.to}. Respond or close to resume the turn.`
+																		: `Seat ${phase.seat}. ${phase.kind === "awaiting-roll" ? "Roll the dice." : "Build, trade or end turn."}`,
 					}),
 			})
 
@@ -339,6 +345,20 @@ export const turnControls = ({
 									],
 								)
 
+					if (turn.kind === "deck-failed")
+						return Option.match(turn.retry, {
+							onNone: () => h.p([], ["Deck preparation capacity exhausted. Restart setup."]),
+							onSome: attempt =>
+								h.button(
+									[
+										h.Id("retry-deck"),
+										h.Disabled(busy),
+										h.OnClick(Message.AttemptedTurn({ attempt })),
+									],
+									["Retry deck preparation"],
+								),
+						})
+
 					if (turn.kind === "unavailable")
 						return h.p([], ["Turn capacity exhausted. Restart setup or choose New board."])
 
@@ -459,7 +479,11 @@ export const turnControls = ({
 								[
 									"dice" in game.phase
 										? `Dice ${game.phase.dice[0]} + ${game.phase.dice[1]} = ${game.phase.dice[0] + game.phase.dice[1]}`
-										: "",
+										: "timing" in game.phase
+											? game.phase.timing.kind === "before-roll"
+												? "Before rolling."
+												: `Dice ${game.phase.timing.dice[0]} + ${game.phase.timing.dice[1]} = ${game.phase.timing.dice[0] + game.phase.timing.dice[1]}`
+											: "",
 								],
 							),
 							h.p(

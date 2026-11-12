@@ -1,3 +1,4 @@
+import { standardDeck } from "@settle/game-engine"
 import { projectGame, attemptTurn } from "@settle/game-engine"
 import { attemptPlacement, createSetup, projectSetup } from "@settle/game-engine"
 import { Game } from "@settle/game-engine"
@@ -459,6 +460,7 @@ const normalFixture = () => {
 			...game,
 			progress: {
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
 				activity: { kind: "moving-robber", cause: "seven" },
 			},

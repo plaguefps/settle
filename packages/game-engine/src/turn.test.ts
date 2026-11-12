@@ -1,6 +1,8 @@
 import { Board, createBaseBoard, Resource } from "@settle/game-model"
 import { Array, Effect, Option, Result, Schema } from "effect"
 import { describe, expect, it } from "vite-plus/test"
+import { initializeFixtureDeck } from "./deck-fixture"
+import { standardDeck } from "./game"
 import {
 	attemptPlacement,
 	attemptTurn,
@@ -36,7 +38,8 @@ const handoff = (seatCount: 3 | 4): Game => {
 	for (;;) {
 		const progress = projectSetup(setup).progress
 
-		if (progress.kind === "complete") return Result.getOrThrow(startGame({ setup }))
+		if (progress.kind === "complete")
+			return initializeFixtureDeck(Result.getOrThrow(startGame({ setup })))
 
 		const placement =
 			progress.kind === "settlement"
@@ -163,7 +166,7 @@ describe("guarded turn lifecycle", () => {
 			}
 
 			expect(projectGame({ game: snapshot }).phase).toEqual({ kind: "awaiting-roll", seat: "A" })
-			expect(snapshot.revision).toBe(count * 3)
+			expect(snapshot.revision).toBe(game.revision + count * 3)
 		})
 	}
 
@@ -219,6 +222,7 @@ describe("guarded turn lifecycle", () => {
 			generation: 8,
 			progress: {
 				kind: "running",
+				remaining: standardDeck(),
 				turn: {
 					seat: { expected: { ...token(pending), generation: 8 } }.expected.seat,
 					timing: { kind: "before-roll" },
@@ -243,7 +247,7 @@ describe("guarded turn lifecycle", () => {
 		const request = requestFor(pending)
 		const failed = accepted(failRoll({ game: pending, request }))
 		expect(projectGame({ game: failed }).phase).toEqual({ kind: "awaiting-roll", seat: "A" })
-		expect(failed.revision).toBe(2)
+		expect(failed.revision).toBe(game.revision + 2)
 		expect(failed.seats).toEqual(game.seats)
 		reject(failed, () => failRoll({ game: failed, request }), "stale-token")
 		reject(
@@ -255,7 +259,7 @@ describe("guarded turn lifecycle", () => {
 		reject(retry, () => resolveRoll({ game: retry, request, dice: [1, 1] }), "stale-token")
 		expect(
 			accepted(resolveRoll({ game: retry, request: requestFor(retry), dice: [1, 1] })).revision,
-		).toBe(4)
+		).toBe(game.revision + 4)
 	})
 	it("reserves completion capacity and rejects exhausted revisions atomically", () => {
 		for (const revision of [Number.MAX_SAFE_INTEGER - 1, Number.MAX_SAFE_INTEGER]) {
@@ -487,7 +491,7 @@ describe("resource production", () => {
 
 		const snapshot = Game.make({
 			...forestFixture(),
-			awards: { longestRoad: Option.some("A") },
+			awards: { longestRoad: Option.some("A"), largestArmy: Option.none() },
 			roads: [...game.roads, ...extras],
 		})
 
@@ -674,6 +678,7 @@ it("preserves turn facts through roll failure and success and resets the incomin
 		...game,
 		progress: {
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { ...game.progress.turn, actionCardUsed: true },
 			activity: { kind: "ready", offer: Option.none() },
 		},
@@ -686,6 +691,7 @@ it("preserves turn facts through roll failure and success and resets the incomin
 	const done = accepted(resolveRoll({ game: retried, request: requestFor(retried), dice: [2, 3] }))
 	expect(done.progress).toEqual({
 		kind: "running",
+		remaining: standardDeck(),
 		turn: { seat: "A", timing: { kind: "after-roll", dice: [2, 3] }, actionCardUsed: true },
 		activity: { kind: "ready", offer: Option.none() },
 	})
@@ -696,6 +702,7 @@ it("preserves turn facts through roll failure and success and resets the incomin
 
 	expect(ended.progress).toEqual({
 		kind: "running",
+		remaining: standardDeck(),
 		turn: { seat: "B", timing: { kind: "before-roll" }, actionCardUsed: false },
 		activity: { kind: "ready", offer: Option.none() },
 	})
@@ -717,15 +724,36 @@ it("rejects invalid timing, seven context, offers and request ownership at the G
 	}
 
 	for (const progress of [
-		{ kind: "running", turn: after, activity: { kind: "roll-pending", request } },
 		{
 			kind: "running",
+			remaining: standardDeck(),
+			turn: after,
+			activity: { kind: "roll-pending", request },
+		},
+		{
+			kind: "running",
+			remaining: standardDeck(),
 			turn: { ...before, seat: "B" },
 			activity: { kind: "roll-pending", request },
 		},
-		{ kind: "running", turn: before, activity: { kind: "moving-robber", cause: "seven" } },
-		{ kind: "running", turn: after, activity: { kind: "moving-robber", cause: "seven" } },
-		{ kind: "running", turn: before, activity: { kind: "ready", offer: Option.some(offer) } },
+		{
+			kind: "running",
+			remaining: standardDeck(),
+			turn: before,
+			activity: { kind: "moving-robber", cause: "seven" },
+		},
+		{
+			kind: "running",
+			remaining: standardDeck(),
+			turn: after,
+			activity: { kind: "moving-robber", cause: "seven" },
+		},
+		{
+			kind: "running",
+			remaining: standardDeck(),
+			turn: before,
+			activity: { kind: "ready", offer: Option.some(offer) },
+		},
 	])
 		expect(Result.isFailure(Schema.decodeUnknownResult(Game)({ ...pending, progress }))).toBe(true)
 })

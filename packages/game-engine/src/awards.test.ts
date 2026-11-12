@@ -1,6 +1,8 @@
 import { EdgeId, VertexId, createBaseBoard } from "@settle/game-model"
 import { Array, Effect, Option, Schema } from "effect"
 import { describe, expect, it } from "vite-plus/test"
+import { createInitializedFixtureGame } from "./deck-fixture"
+import { standardDeck } from "./game"
 import {
 	Game,
 	GameRevision,
@@ -215,6 +217,14 @@ const fixture = (
 		}
 	}
 
+	const initialized = createInitializedFixtureGame({
+		board,
+		seatCount: count,
+		generation: SetupGeneration.make(0),
+	})
+
+	if (initialized.progress.kind !== "running") throw new Error("Expected initialized fixture")
+
 	return Game.make({
 		board,
 		robber: board.robber,
@@ -222,12 +232,14 @@ const fixture = (
 		revision: GameRevision.make(0),
 		seatCount: count,
 		awards: {
+			largestArmy: Option.none(),
 			longestRoad: holder,
 		},
 		roads,
 		buildings: occupied,
 		seats: Array.map(SeatId.literals.slice(0, count), id => ({
 			id,
+			development: { ready: [], new: [], played: [] },
 			hand: {
 				lumber: id === "A" ? 10 : 0,
 				brick: id === "A" ? 10 : 0,
@@ -238,6 +250,7 @@ const fixture = (
 		})),
 		progress: {
 			kind: "running",
+			remaining: initialized.progress.remaining,
 			turn: { seat: "A", timing: { kind: "after-roll", dice: [1, 1] }, actionCardUsed: false },
 			activity: { kind: "ready", offer: Option.none() },
 		},
@@ -420,6 +433,7 @@ describe("derived roads and scores", () => {
 			Game.make({
 				...next,
 				awards: {
+					largestArmy: Option.none(),
 					longestRoad: Option.none(),
 				},
 			}),
@@ -428,6 +442,7 @@ describe("derived roads and scores", () => {
 			Game.make({
 				...next,
 				awards: {
+					largestArmy: Option.none(),
 					longestRoad: Option.some("D"),
 				},
 			}),
@@ -491,7 +506,12 @@ describe("own-turn victory and terminal freeze", () => {
 		expect(summary(base).points).toBe(8)
 		const winning = buildRoad(base, first(edges.slice(4)))
 		expect(winning.revision).toBe(base.revision + 1)
-		expect(winning.progress).toEqual({ kind: "finished", winner: "A", turn: base.progress.turn })
+		expect(winning.progress).toEqual({
+			kind: "finished",
+			remaining: standardDeck(),
+			winner: "A",
+			turn: base.progress.turn,
+		})
 		expect(projectGame({ game: winning }).phase).toEqual({
 			kind: "terminal",
 			winner: "A",
@@ -659,6 +679,7 @@ describe("own-turn victory and terminal freeze", () => {
 				...game,
 				progress: {
 					kind: "finished",
+					remaining: standardDeck(),
 					winner: "B",
 					turn: { seat: "A", timing: { kind: "before-roll" }, actionCardUsed: false },
 				},
@@ -738,6 +759,7 @@ describe("own-turn victory and terminal freeze", () => {
 			revision: GameRevision.make(Number.MAX_SAFE_INTEGER - 1),
 			progress: {
 				kind: "running",
+				remaining: standardDeck(),
 				turn: { seat: "C", timing: { kind: "after-roll", dice: [1, 1] }, actionCardUsed: false },
 				activity: { kind: "ready", offer: Option.none() },
 			},
@@ -833,6 +855,7 @@ it("a settlement cut leaves tied challengers unheld, then a road reacquires the 
 		...cut,
 		progress: {
 			kind: "running",
+			remaining: standardDeck(),
 			turn: { seat: "C", timing: { kind: "after-roll", dice: [1, 1] }, actionCardUsed: false },
 			activity: { kind: "ready", offer: Option.none() },
 		},
@@ -978,8 +1001,60 @@ it("defers a cut-induced off-turn award victory and a trade responder until turn
 	expect(projectGame({ game: ended }).phase).toEqual({ kind: "terminal", winner: "B" })
 	expect(ended.progress).toEqual({
 		kind: "finished",
+		remaining: standardDeck(),
 		winner: "B",
 		turn: { seat: "B", timing: { kind: "before-roll" }, actionCardUsed: false },
 	})
 	roundTrip(ended)
+})
+
+it("ends a winning first free road without requiring its second placement", () => {
+	const edges = path(5)
+
+	const base = cities(
+		fixture({
+			networks: [{ seat: "A", edges: edges.slice(0, 4) }],
+			reserved: edges,
+			aBuildings: 4,
+		}),
+	)
+
+	if (base.progress.kind !== "running") throw new Error("Expected running")
+	const remaining = [...base.progress.remaining]
+	remaining.splice(remaining.indexOf("road-building"), 1)
+
+	const game = Game.make({
+		...base,
+		seats: Array.map(base.seats, seat =>
+			seat.id === "A"
+				? { ...seat, development: { ...seat.development, ready: ["road-building"] } }
+				: seat,
+		),
+		progress: { ...base.progress, remaining },
+	})
+
+	const playing = accepted(
+		attemptTurn({
+			game,
+			attempt: {
+				kind: "play-road-building",
+				expected: { generation: game.generation, revision: game.revision, seat: "A" },
+			},
+		}),
+	)
+
+	const winner = accepted(
+		attemptTurn({
+			game: playing,
+			attempt: {
+				kind: "free-road",
+				expected: { generation: playing.generation, revision: playing.revision, seat: "A" },
+				edge: first(edges.slice(4)),
+			},
+		}),
+	)
+
+	expect(winner.progress.kind).toBe("finished")
+	expect(winner.revision).toBe(game.revision + 2)
+	expect(winner.roads).toHaveLength(game.roads.length + 1)
 })

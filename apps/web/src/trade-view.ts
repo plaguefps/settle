@@ -1,7 +1,7 @@
 import type { HtmlBuilder } from "foldkit/html"
 import { attemptTurn, projectGame } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { Array, Option, Result } from "effect"
+import { Array, Match, Option, Result } from "effect"
 import { Message, formatTerms, parseTrade, tradeAttempt, type Model } from "./main"
 
 export const tradeControls = ({
@@ -98,9 +98,10 @@ export const tradeControls = ({
 	const draft = model.tradeDraft.value
 	const parsed = parseTrade(draft)
 
-	const preview = Result.isSuccess(parsed)
-		? Option.some(attemptTurn({ game, attempt: tradeAttempt({ draft, terms: parsed.success }) }))
-		: Option.none()
+	const preview = Result.match(parsed, {
+		onFailure: () => Option.none(),
+		onSuccess: terms => Option.some(attemptTurn({ game, attempt: tradeAttempt({ draft, terms }) })),
+	})
 
 	const ready = Option.isSome(preview) && preview.value.kind === "accepted"
 
@@ -143,11 +144,17 @@ export const tradeControls = ({
 			h.p(
 				[h.AriaLive("polite")],
 				[
-					ready
-						? "Ready to offer. Both bundles must be positive and use different resources."
-						: Option.isSome(preview) && preview.value.kind === "rejected"
-							? `Offer unavailable: ${preview.value.reason.kind}.`
-							: "Enter whole card counts from 0 to 19.",
+					Option.match(preview, {
+						onNone: () => "Enter whole card counts from 0 to 19.",
+						onSome: preview =>
+							Match.value(preview).pipe(
+								Match.discriminatorsExhaustive("kind")({
+									accepted: () =>
+										"Ready to offer. Both bundles must be positive and use different resources.",
+									rejected: ({ reason }) => `Offer unavailable: ${reason.kind}.`,
+								}),
+							),
+					}),
 				],
 			),
 			h.button(

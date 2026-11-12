@@ -85,7 +85,7 @@ A local game includes the development deck, all card effects and timing restrict
 
 ### Current progress
 
-Not started. There is no development deck, award calculation, scoring, or winner detection. Seven resolution does not implement game victory.
+Local construction scoring is in progress. The engine now derives continuous road lengths and building points, reconciles Longest Road with incumbent ties, and ends the game at ten points on the winner's own turn. Development cards and Largest Army remain unfinished. Full public-game acceptance remains outstanding.
 
 ## 6. Private online games
 

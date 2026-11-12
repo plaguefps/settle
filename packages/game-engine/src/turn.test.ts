@@ -468,7 +468,11 @@ describe("resource production", () => {
 			edge => ({ edge: edge.id, seat: "A" }) satisfies Game["roads"][number],
 		)
 
-		const snapshot = Game.make({ ...forestFixture(), roads: [...game.roads, ...extras] })
+		const snapshot = Game.make({
+			...forestFixture(),
+			awards: { longestRoad: Option.some("A") },
+			roads: [...game.roads, ...extras],
+		})
 
 		expect(roll(snapshot, [3, 3]).seats).toEqual(roll(forestFixture(), [3, 3]).seats)
 	})

@@ -102,3 +102,11 @@ Acceptance pays the exact derived rate and receives one card. Insufficient holdi
 `projectGame` exposes proposal editing contexts in ordinary actions. An open offer projects a distinct `trade-offered` turn with canonical terms, executable accept or its rejection, optional counter context, and close attempts for both participants. It omits ordinary capabilities. The engine also rejects direct build, maritime, roll, and end-turn attempts while an offer is open. Requests may exceed recipient holdings; safe close remains available.
 
 Every accepted transition advances global revision. Proposal and counter reserve three increments; acceptance and close reserve two. Offered snapshots require two remaining increments. Closing preserves the original active seat and dice and leaves capacity to end turn. Captured stale responses cannot affect a replacement offer.
+
+### Longest Road and victory
+
+`Game.awards.longestRoad` stores historical ownership. `projectGame` derives each seat's `roadLength`, `buildingPoints`, `longestRoad`, and `points`. Road length is the exact longest edge-simple trail, including disconnected networks below five pieces. Vertices may repeat. Opponent buildings terminate continuation; owned buildings do not. The exhaustive search has at most fifteen owned edges.
+
+A unique leader at five or more takes Longest Road. A qualified incumbent retains a maximum tie. Tied new leaders leave it unheld. Roads and settlements reconcile ownership within their accepted revision. Settlements give one point, cities two, and Longest Road two.
+
+At ten points on the active seat's turn, construction enters `terminal` immediately. End turn checks the incoming seat before rolling. Off-turn players may have ten points. Terminal projections contain only the winner, no executable actions. Attempts and delayed entropy completions reject without changing the snapshot. Restart remains an application action.

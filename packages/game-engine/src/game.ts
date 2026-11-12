@@ -76,6 +76,7 @@ export const ProposalContext = Schema.Struct({ expected: TurnToken, to: SeatId }
 export type ProposalContext = typeof ProposalContext.Type
 
 export const GamePhase = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("terminal"), winner: SeatId }),
 	Schema.Struct({ kind: Schema.Literal("awaiting-roll"), seat: SeatId }),
 	Schema.Struct({ kind: Schema.Literal("roll-pending"), request: RollRequest }),
 	Schema.Struct({
@@ -125,10 +126,77 @@ const Snapshot = Schema.Struct({
 			kind: Schema.Literals(["settlement", "city"]),
 		}),
 	).check(Schema.isBetweenLength(6, 36)),
+	awards: Schema.Struct({ longestRoad: Schema.Option(SeatId) }),
 	phase: GamePhase,
 })
 
 type Snapshot = typeof Snapshot.Type
+
+function roadLength(game: Snapshot, seat: SeatId): number {
+	const edges = Array.filter(game.board.edges, edge =>
+		Array.some(game.roads, road => road.seat === seat && road.edge === edge.id),
+	)
+
+	const blocked = (vertex: VertexId) =>
+		Array.some(game.buildings, building => building.vertex === vertex && building.seat !== seat)
+
+	const walk = (vertex: VertexId, used: number, length: number): number => {
+		if (length > 0 && blocked(vertex)) return length
+		let best = length
+
+		for (const [index, edge] of edges.entries()) {
+			const bit = 1 << index
+
+			if ((used & bit) !== 0 || !edge.vertices.includes(vertex)) continue
+			const next = edge.vertices[0] === vertex ? edge.vertices[1] : edge.vertices[0]
+			best = Math.max(best, walk(next, used | bit, length + 1))
+		}
+
+		return best
+	}
+
+	return Array.reduce(edges, 0, (best, edge) =>
+		Math.max(best, walk(edge.vertices[0], 0, 0), walk(edge.vertices[1], 0, 0)),
+	)
+}
+
+function resolveRoadHolder(game: Snapshot): Option.Option<SeatId> {
+	const lengths = Array.map(game.seats, seat => ({
+		seat: seat.id,
+		length: roadLength(game, seat.id),
+	}))
+
+	const maximum = Math.max(5, ...Array.map(lengths, item => item.length))
+	const leaders = Array.filter(lengths, item => item.length === maximum)
+	const incumbent = game.awards.longestRoad
+
+	if (Option.isSome(incumbent) && Array.some(leaders, item => item.seat === incumbent.value))
+		return incumbent
+
+	return leaders.length === 1 ? Option.map(Array.head(leaders), item => item.seat) : Option.none()
+}
+
+const buildingPoints = (game: Snapshot, seat: SeatId) =>
+	Array.reduce(
+		game.buildings,
+		0,
+		(sum, building) => sum + (building.seat === seat ? (building.kind === "city" ? 2 : 1) : 0),
+	)
+
+const points = (game: Snapshot, seat: SeatId) =>
+	buildingPoints(game, seat) + (Option.contains(game.awards.longestRoad, seat) ? 2 : 0)
+
+function checkVictory(game: Snapshot): Snapshot {
+	const seat = actor(game.phase)
+
+	return points(game, seat) >= 10 ? { ...game, phase: { kind: "terminal", winner: seat } } : game
+}
+
+function settleConstruction(game: Snapshot): Game {
+	const awards = { longestRoad: resolveRoadHolder(game) }
+
+	return Game.make(checkVictory({ ...game, awards }))
+}
 
 const total = (hand: CardVector) =>
 	Array.reduce(Resource.literals, 0, (sum, resource) => sum + hand[resource])
@@ -141,7 +209,9 @@ const actor = (phase: GamePhase): SeatId =>
 		? phase.queue.actor
 		: phase.kind === "roll-pending"
 			? phase.request.expected.seat
-			: phase.seat
+			: phase.kind === "terminal"
+				? phase.winner
+				: phase.seat
 
 const capacity = (game: Snapshot, increments: number) =>
 	game.revision <= Number.MAX_SAFE_INTEGER - increments
@@ -223,7 +293,7 @@ function isValidGame(snapshot: Snapshot): boolean {
 			token.revision !== snapshot.revision
 		)
 			return false
-	} else if (!active(phase.seat)) return false
+	} else if (!active(phase.kind === "terminal" ? phase.winner : phase.seat)) return false
 
 	if (!capacity(snapshot, phaseFloor(snapshot))) return false
 
@@ -331,6 +401,17 @@ function isValidGame(snapshot: Snapshot): boolean {
 	)
 		return false
 
+	if (Array.some(seats, seat => Array.filter(roads, road => road.seat === seat.id).length > 15))
+		return false
+	const holder = snapshot.awards.longestRoad
+
+	if (Option.isSome(holder) && !active(holder.value)) return false
+
+	if (!Option.makeEquivalence<SeatId>((a, b) => a === b)(holder, resolveRoadHolder(snapshot)))
+		return false
+
+	if (phase.kind === "terminal" && points(snapshot, phase.winner) < 10) return false
+
 	return Array.every(seats, seat => {
 		const owned = Array.filter(buildings, building => building.seat === seat.id)
 		const roadCount = Array.filter(roads, road => road.seat === seat.id).length
@@ -376,6 +457,7 @@ export const startGame = ({
 			seats: Array.map(view.seats, seat => ({ id: seat.id, hand: seat.hand })),
 			roads: view.roads,
 			buildings: Array.map(view.settlements, building => ({ ...building, kind: "settlement" })),
+			awards: { longestRoad: Option.none() },
 			phase: { kind: "awaiting-roll", seat: "A" },
 		}),
 	)
@@ -688,7 +770,7 @@ function build(game: Game, attempt: BuildAttempt, revision: GameRevision): Game 
 		Match.exhaustive,
 	)
 
-	return Game.make({ ...game, ...occupancy, seats, revision })
+	return settleConstruction({ ...game, ...occupancy, seats, revision })
 }
 
 function bestRates(game: Game, seat: SeatId): globalThis.Record<Resource, 2 | 3 | 4> {
@@ -742,6 +824,8 @@ export const attemptTurn = ({
 	readonly game: Game
 	readonly attempt: TurnAttempt
 }): TurnResult => {
+	if (game.phase.kind === "terminal") return { kind: "rejected", reason: { kind: "wrong-phase" } }
+
 	const bilateral =
 		attempt.kind === "propose-trade" ||
 		attempt.kind === "counter-trade" ||
@@ -841,7 +925,7 @@ export const attemptTurn = ({
 		Match.exhaustive,
 	)
 
-	return { kind: "accepted", game: Game.make({ ...game, revision, phase }) }
+	return { kind: "accepted", game: Game.make(checkVictory({ ...game, revision, phase })) }
 }
 
 const terrainResource = {
@@ -964,6 +1048,7 @@ export const failRoll = ({
 }): TurnResult => completeRoll(game, request, Option.none())
 
 const AvailableTurn = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("terminal"), winner: SeatId }),
 	Schema.Struct({ kind: Schema.Literal("awaiting-roll"), roll: RollAttempt }),
 	Schema.Struct({ kind: Schema.Literal("roll-pending"), request: RollRequest }),
 	Schema.Struct({
@@ -1021,6 +1106,10 @@ export const GameView = Schema.Struct({
 			id: SeatId,
 			color: SeatColor,
 			hand: Hand,
+			roadLength: Schema.Int,
+			buildingPoints: Schema.Int,
+			longestRoad: Schema.Boolean,
+			points: Schema.Int,
 			supply: Schema.Struct({
 				settlements: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 5 })),
 				roads: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 15 })),
@@ -1036,6 +1125,10 @@ export const projectGame = ({ game }: { readonly game: Game }): GameView => {
 	const { phase } = game
 
 	const turn = Match.value(phase).pipe(
+		Match.when(
+			{ kind: "terminal" },
+			phase => ({ kind: "terminal", winner: phase.winner }) satisfies GameView["turn"],
+		),
 		Match.when(
 			{ kind: "roll-pending" },
 			phase => ({ kind: phase.kind, request: phase.request }) satisfies GameView["turn"],
@@ -1207,6 +1300,10 @@ export const projectGame = ({ game }: { readonly game: Game }): GameView => {
 		buildings: game.buildings,
 		seats: Array.map(game.seats, seat => ({
 			...seat,
+			roadLength: roadLength(game, seat.id),
+			buildingPoints: buildingPoints(game, seat.id),
+			longestRoad: Option.contains(game.awards.longestRoad, seat.id),
+			points: points(game, seat.id),
 			color: Option.getOrThrow(Array.findFirst(seats, player => player.id === seat.id)).color,
 			supply: {
 				roads: 15 - Array.filter(game.roads, road => road.seat === seat.id).length,

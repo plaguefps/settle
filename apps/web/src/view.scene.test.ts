@@ -6,6 +6,7 @@ import { type as typeInput, change, selector, text, Command } from "foldkit/scen
 import { given, scene, expect, expectAll, all, role, click, CustomElement } from "foldkit/scene"
 import { it } from "vite-plus/test"
 import { purchaseGame } from "../test/game-fixture"
+import { victoryGame } from "../test/victory-fixture"
 import { BoardElement } from "./board"
 import { FocusPlacement, Message } from "./main"
 import { init, update } from "./main"
@@ -195,4 +196,21 @@ it("shows unaffordable acceptance and keeps decline and cancel usable", () => {
 			Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
 			expect(role("button", { name: "End turn" })).toExist(),
 		)
+})
+
+it("announces the terminal winner, keeps inspection and reset, and clears controls", () => {
+	const game = victoryGame()
+	scene(
+		{ update, view },
+		given({ ...init(board).model, session: { kind: "playing", game } }),
+		expect(text("Seat A wins with ten or more points. Game over.")).toExist(),
+		expectAll(
+			all.role("button", {
+				name: /^(Roll dice|End turn|Build road|Build settlement|Build city|Propose trade)$/,
+			}),
+		).toHaveCount(0),
+		expect(role("button", { name: "Restart setup" })).toExist(),
+		click(role("button", { name: "Restart setup" })),
+		expect(role("heading", { name: "Initial placement" })).toExist(),
+	)
 })

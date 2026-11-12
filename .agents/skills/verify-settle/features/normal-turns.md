@@ -14,3 +14,9 @@ Enter through a completed three-seat or four-seat setup at `/`. Read `#turn-stat
 Public purchases depend on random resources before seven. Report each road, settlement, city, and doubled-production path as observed or blocked. A seven pass does not pass an unobserved purchase.
 
 Story and Scene tests resolve deterministic dice commands and use validated Game fixtures. Renderer fixtures at `/test/board.html` and `/test/pieces.html` prove adapter input, cities, and textures. These are labeled fixtures, separate from public play. Production has no forced-dice or model-mutation control.
+
+## Construction victory
+
+Read each seat's points, continuous road length, and Longest Road badge after construction. At five connected roads require the two-point award. Extend a challenger to tie and verify the incumbent retains it. A settlement can cut a road and change ownership. At ten points on the active seat's turn require the winner announcement, focus on `#turn-status`, no trade/build/turn controls, and no board targets. Inspect the final board, then restart. Off-turn ten points wait until turn entry.
+
+`/test/victory.html` is a separately labeled validated terminal fixture for winner rendering, focus, empty controls, final-board inspection, and reset. It does not prove a natural game. Record the precise endpoint of public play separately.

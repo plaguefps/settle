@@ -347,7 +347,13 @@ describe("validated normal-game snapshots", () => {
 			edge => ({ edge: edge.id, seat: "A" }) satisfies Game["roads"][number],
 		)
 
-		roundTrip(Game.make({ ...game, roads: [...game.roads, ...extras.slice(0, 13)] }))
+		roundTrip(
+			Game.make({
+				...game,
+				awards: { longestRoad: Option.some("A") },
+				roads: [...game.roads, ...extras.slice(0, 13)],
+			}),
+		)
 		reject({ ...game, roads: [...game.roads, ...extras] })
 	})
 	it("rejects pending tokens with mismatched generation, revision or inactive seat", () => {

@@ -71,6 +71,16 @@ export const seatSummaries = ({
 							`Supply remaining: ${seat.supply.settlements} settlements, ${seat.supply.roads} roads, ${seat.supply.cities} cities.`,
 						],
 					),
+					...("points" in seat
+						? [
+								h.p(
+									[h.Class("score")],
+									[
+										`${seat.points} points · Road length ${seat.roadLength}${seat.longestRoad ? " · Longest Road (+2 points)" : ""}`,
+									],
+								),
+							]
+						: []),
 					h.h3([], ["Resources"]),
 					h.dl(
 						[],

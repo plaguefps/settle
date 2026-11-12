@@ -53,21 +53,23 @@ export const turnControls = ({
 					Option.match(phase, {
 						onNone: () => "",
 						onSome: phase =>
-							phase.kind === "discarding"
-								? `Seat ${phase.seat} rolled seven. Seat ${phase.queue.actor} must discard.`
-								: phase.kind === "moving-robber"
-									? `Seat ${phase.seat} rolled seven. Move the robber to a different hex.`
-									: phase.kind === "choosing-victim"
-										? `Seat ${phase.seat}, choose an adjacent victim, including empty hands.`
-										: phase.kind === "theft-pending"
-											? `Seat ${phase.seat} is drawing one resource from seat ${phase.request.victim}.`
-											: phase.kind === "theft-failed"
-												? `Resource draw failed. Victim seat ${phase.victim} remains committed.`
-												: phase.kind === "roll-pending"
-													? `Seat ${phase.request.expected.seat} is rolling.`
-													: phase.kind === "actions" && Option.isSome(phase.offer)
-														? `Seat ${phase.seat}. Trade offered by seat ${phase.offer.value.from} to seat ${phase.offer.value.to}. Respond or close to resume the turn.`
-														: `Seat ${phase.seat}. ${phase.kind === "awaiting-roll" ? "Roll the dice." : "Build, trade or end turn."}`,
+							phase.kind === "terminal"
+								? `Seat ${phase.winner} wins with ten or more points. Game over.`
+								: phase.kind === "discarding"
+									? `Seat ${phase.seat} rolled seven. Seat ${phase.queue.actor} must discard.`
+									: phase.kind === "moving-robber"
+										? `Seat ${phase.seat} rolled seven. Move the robber to a different hex.`
+										: phase.kind === "choosing-victim"
+											? `Seat ${phase.seat}, choose an adjacent victim, including empty hands.`
+											: phase.kind === "theft-pending"
+												? `Seat ${phase.seat} is drawing one resource from seat ${phase.request.victim}.`
+												: phase.kind === "theft-failed"
+													? `Resource draw failed. Victim seat ${phase.victim} remains committed.`
+													: phase.kind === "roll-pending"
+														? `Seat ${phase.request.expected.seat} is rolling.`
+														: phase.kind === "actions" && Option.isSome(phase.offer)
+															? `Seat ${phase.seat}. Trade offered by seat ${phase.offer.value.from} to seat ${phase.offer.value.to}. Respond or close to resume the turn.`
+															: `Seat ${phase.seat}. ${phase.kind === "awaiting-roll" ? "Roll the dice." : "Build, trade or end turn."}`,
 					}),
 			})
 

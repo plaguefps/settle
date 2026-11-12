@@ -59,7 +59,12 @@ const base = handoff(3)
 const token = (game: Game): TurnToken => ({
 	generation: game.generation,
 	revision: game.revision,
-	seat: game.phase.kind === "roll-pending" ? game.phase.request.expected.seat : game.phase.seat,
+	seat:
+		game.phase.kind === "roll-pending"
+			? game.phase.request.expected.seat
+			: game.phase.kind === "terminal"
+				? game.phase.winner
+				: game.phase.seat,
 })
 
 const buy = (game: Game, target: BuildTarget): BuildAttempt => ({
@@ -664,6 +669,7 @@ describe("shared legality query", () => {
 
 		const game = Game.make({
 			...rich,
+			awards: { longestRoad: Option.some("A") },
 			roads: [
 				...rich.roads,
 				...Array.map(

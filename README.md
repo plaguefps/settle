@@ -1,6 +1,6 @@
 # Settle
 
-Settle is a browser-based adaptation of base Catan for three or four players. It supports local initial placement and normal turns. A complete game and online play are still in development.
+Settle is a browser-based adaptation of base Catan for three or four players. It supports complete local games from initial placement through own-turn victory, including development cards, both awards, and public and hidden scoring. Online play and persistence are not implemented. Reloading starts fresh.
 
 ## Run locally
 

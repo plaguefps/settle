@@ -54,16 +54,19 @@ describe("base board topology", () => {
 
 			for (const id of hex.vertices)
 				expect(
+					// Missing referenced board geometry must fail the test.
 					Option.getOrThrow(Array.findFirst(board.vertices, v => v.id === id)).hexes,
 				).toContain(hex.id)
 
 			for (const id of hex.edges)
 				expect(
+					// Missing referenced board geometry must fail the test.
 					Option.getOrThrow(Array.findFirst(board.edges, e => e.id === id)).adjacentHexes,
 				).toContain(hex.id)
 
 			for (const id of hex.neighbors)
 				expect(
+					// Missing referenced board geometry must fail the test.
 					Option.getOrThrow(Array.findFirst(board.hexes, h => h.id === id)).neighbors,
 				).toContain(hex.id)
 		}
@@ -73,10 +76,12 @@ describe("base board topology", () => {
 
 			for (const id of edge.vertices)
 				expect(
+					// Missing referenced board geometry must fail the test.
 					Option.getOrThrow(Array.findFirst(board.vertices, v => v.id === id)).edges,
 				).toContain(edge.id)
 
 			for (const id of edge.adjacentHexes) {
+				// Missing referenced board geometry must fail the test.
 				const hex = Option.getOrThrow(Array.findFirst(board.hexes, h => h.id === id))
 
 				expect(hex.edges).toContain(edge.id)
@@ -88,16 +93,19 @@ describe("base board topology", () => {
 		for (const vertex of board.vertices) {
 			for (const id of vertex.edges)
 				expect(
+					// Missing referenced board geometry must fail the test.
 					Option.getOrThrow(Array.findFirst(board.edges, e => e.id === id)).vertices,
 				).toContain(vertex.id)
 
 			for (const id of vertex.hexes)
 				expect(
+					// Missing referenced board geometry must fail the test.
 					Option.getOrThrow(Array.findFirst(board.hexes, h => h.id === id)).vertices,
 				).toContain(vertex.id)
 		}
 	})
 	it("forms a connected graph and one clockwise coast cycle", () => {
+		// Missing referenced board geometry must fail the test.
 		const reached = new Set([Option.getOrThrow(Array.get(board.hexes, 0)).id])
 
 		for (const _ of board.hexes)
@@ -109,6 +117,7 @@ describe("base board topology", () => {
 		expect(new Set(board.coast).size).toBe(30)
 
 		const cycle = Array.map(board.coast, id =>
+			// Missing referenced board geometry must fail the test.
 			Option.getOrThrow(Array.findFirst(board.edges, e => e.id === id)),
 		)
 
@@ -117,6 +126,7 @@ describe("base board topology", () => {
 			const common = Array.filter(a.vertices, id => b.vertices.includes(id))
 			expect(common).toHaveLength(1)
 
+			// Missing referenced board geometry must fail the test.
 			return Option.getOrThrow(Array.findFirst(board.vertices, v => v.id === common[0])).point
 		})
 
@@ -218,6 +228,7 @@ describe("seeded base setup", () => {
 						counts("desert"),
 					]).toEqual([4, 4, 4, 3, 3, 1])
 
+					// Absence here invalidates the fixture and must fail the test.
 					const desert = Option.getOrThrow(
 						Array.findFirst(result.hexes, h => h.face.terrain === "desert"),
 					)
@@ -246,11 +257,14 @@ describe("seeded base setup", () => {
 						desertPositions.add(result.robber)
 
 						const ordered = Array.map(expectedPath, pair => {
+							// An incomplete coordinate pair must fail this geometry test.
 							let q = Option.getOrThrow(Array.get(pair, 0))
+							// An incomplete coordinate pair must fail this geometry test.
 							let r = Option.getOrThrow(Array.get(pair, 1))
 
 							for (let turn = 0; turn < rotation; turn++) [q, r] = [-r, q + r]
 
+							// Absence here invalidates the fixture and must fail the test.
 							return Option.getOrThrow(
 								Array.findFirst(result.hexes, h => h.axial.q === q && h.axial.r === r),
 							)
@@ -289,6 +303,7 @@ describe("physical sea frames", () => {
 	]
 
 	it("anchors the clockwise coast at the documented upper-left seam", () => {
+		// Missing referenced board geometry must fail the test.
 		const first = Option.getOrThrow(
 			Array.findFirst(board.edges, edge => edge.id === board.coast[0]),
 		)
@@ -316,6 +331,7 @@ describe("physical sea frames", () => {
 					const vertices = Array.flatMap(
 						result.ports,
 						port =>
+							// Missing referenced board geometry must fail the test.
 							Option.getOrThrow(Array.findFirst(result.edges, edge => edge.id === port.edge))
 								.vertices,
 					)
@@ -332,6 +348,7 @@ describe("physical sea frames", () => {
 						expect(frame.coast).toEqual(result.coast.slice(slot * 5, slot * 5 + 5))
 
 						const ports = Array.map(frame.ports, id =>
+							// Missing referenced board geometry must fail the test.
 							Option.getOrThrow(Array.findFirst(result.ports, port => port.id === id)),
 						)
 
@@ -346,6 +363,7 @@ describe("physical sea frames", () => {
 							expect(port.frame).toBe(frame.id)
 							expect(result.coast).toContain(port.edge)
 							expect(
+								// Missing referenced board geometry must fail the test.
 								Option.getOrThrow(Array.findFirst(result.edges, edge => edge.id === port.edge))
 									.adjacentHexes,
 							).toHaveLength(1)

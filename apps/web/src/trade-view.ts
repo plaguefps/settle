@@ -105,6 +105,7 @@ export const tradeControls = ({
 	const ready = Option.isSome(preview) && preview.value.kind === "accepted"
 
 	const hand = (id: typeof draft.context.to) =>
+		// Trade editors open with validated participants and are cleared when their game context changes.
 		Option.getOrThrow(Array.findFirst(view.seats, seat => seat.id === id)).hand
 
 	return h.div(

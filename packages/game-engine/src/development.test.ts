@@ -26,6 +26,7 @@ import {
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
+// Abort the test if a fixture has no candidate to select.
 const first = <T>(items: readonly T[]) => Option.getOrThrow(Array.head(items))
 
 const token = (game: Game): TurnToken => ({
@@ -35,6 +36,7 @@ const token = (game: Game): TurnToken => ({
 })
 
 const accepted = (result: TurnResult): Game => {
+	// A rejected fixture action must abort the test.
 	if (result.kind !== "accepted") throw new Error(result.reason.kind)
 	const game = result.game
 	expect(Schema.is(Game)(game)).toBe(true)
@@ -72,6 +74,7 @@ const pendingFixture = (count: 3 | 4): Game => {
 	for (;;) {
 		const p = projectSetup(setup).progress
 
+		// Abort the fixture if completed setup cannot start a game.
 		if (p.kind === "complete") return Result.getOrThrow(startGame({ setup }))
 
 		const result = attemptPlacement({
@@ -86,12 +89,14 @@ const pendingFixture = (count: 3 | 4): Game => {
 			},
 		})
 
+		// A rejected fixture action must abort the test.
 		if (result.kind !== "accepted") throw new Error(result.reason.kind)
 		setup = result.setup
 	}
 }
 
 const initialize = (game: Game, deck = standardDeck()) => {
+	// An unexpected game phase invalidates the fixture and must fail the test.
 	if (game.progress.kind !== "deck-pending") throw new Error("Expected pending")
 
 	return accepted(resolveDevelopmentDeck({ game, request: game.progress.request, deck }))
@@ -105,12 +110,14 @@ const fixture = (
 ) => {
 	const game = initialize(pendingFixture(count))
 
+	// An unexpected game phase invalidates the fixture and must fail the test.
 	if (game.progress.kind !== "running") throw new Error("Expected running")
 	const remaining = [...game.progress.remaining]
 
 	for (const card of [...ready, ...played]) {
 		const index = remaining.indexOf(card)
 
+		// Abort the test when the fixture does not reach the required state.
 		if (index < 0) throw new Error("Fixture exhausted")
 		remaining.splice(index, 1)
 	}
@@ -169,6 +176,7 @@ for (const count of [3, 4] as const)
 		it("guards full deck identity, invalid data, failures, fresh retry and duplicate delivery", () => {
 			const pending = pendingFixture(count)
 
+			// An unexpected turn phase invalidates the fixture and must fail the test.
 			if (pending.progress.kind !== "deck-pending") throw new Error("Expected pending")
 			const request = pending.progress.request
 			expect(projectGame({ game: pending }).turn.kind).toBe("deck-pending")
@@ -188,6 +196,7 @@ for (const count of [3, 4] as const)
 			)
 			const retry = apply(failed, { kind: "retry-deck", expected: token(failed) })
 
+			// Abort the test when the fixture does not reach the required state.
 			if (retry.progress.kind !== "deck-pending") throw new Error("Expected retry")
 			expect(retry.progress.request).not.toEqual(request)
 			const ready = initialize(retry)
@@ -266,6 +275,7 @@ for (const count of [3, 4] as const)
 			for (let i = 0; i < 2; i++) {
 				const turn = projectGame({ game }).turn
 
+				// An unexpected turn phase invalidates the fixture and must fail the test.
 				if (turn.kind !== "free-roads") throw new Error("Expected free road")
 				const road = first(turn.roads)
 				rejected(game, {
@@ -317,6 +327,7 @@ for (const count of [3, 4] as const)
 				})),
 			})
 
+			// Abort the test if the fixture seat has no development hand.
 			const local = Option.getOrThrow(projectLocalDevelopment({ game, seat: "A" }))
 			expect(local.ready).toEqual(["monopoly", "victory-point"])
 
@@ -341,6 +352,7 @@ for (const count of [3, 4] as const)
 					buy ? ["knight", "knight", "knight"] : ["knight", "knight"],
 				)
 
+				// An unexpected game phase invalidates the fixture and must fail the test.
 				if (base.progress.kind !== "running") throw new Error("Expected running")
 				const remaining = [...base.progress.remaining]
 
@@ -367,6 +379,7 @@ for (const count of [3, 4] as const)
 
 				expect(result.progress.kind).toBe("finished")
 				expect(result.progress.turn.timing).toEqual(game.progress.turn.timing)
+				// A missing winner must fail this victory assertion.
 				expect(Option.getOrThrow(projectGame({ game: result }).winner).total).toBe(10)
 				rejected(result, { kind: "end-turn", expected: token(result) })
 			}
@@ -395,6 +408,7 @@ for (const count of [3, 4] as const)
 				).toBe(offset === 1)
 			}
 
+			// Abort the test when the fixture does not reach the required state.
 			if (source.progress.kind !== "deck-pending") throw new Error("Expected pending")
 
 			const failed = accepted(
@@ -429,6 +443,7 @@ it("exhausts the physical deck without per-purchase entropy or partial payments"
 
 	expect(game.seats[0]?.development.new).toHaveLength(25)
 	rejected(game, { kind: "buy-development", expected: token(game) })
+	// Abort the test if the fixture seat has no development hand.
 	expect(Option.isNone(Option.getOrThrow(projectLocalDevelopment({ game, seat: "A" })).buy)).toBe(
 		true,
 	)
@@ -451,6 +466,7 @@ it("keeps old and newly bought same-kind cards separate and carries allowance th
 	const pending = apply(played, { kind: "roll", expected: token(played) })
 
 	if (pending.progress.kind !== "running" || pending.progress.activity.kind !== "roll-pending")
+		// Abort the test when the fixture does not reach the required state.
 		throw new Error("Expected roll")
 
 	const rolled = accepted(
@@ -501,6 +517,7 @@ it("takes the last bank card with Plenty and rejects zero bank or oversized aggr
 		),
 	})
 
+	// Abort the test if the fixture seat has no development hand.
 	expect(Option.getOrThrow(projectLocalDevelopment({ game: empty, seat: "A" })).plays).toEqual([])
 })
 
@@ -533,6 +550,7 @@ for (const after of [false, true])
 		game = apply(game, { kind: "choose-victim", expected: token(game), victim: "B" })
 
 		if (game.progress.kind !== "running" || game.progress.activity.kind !== "theft-pending")
+			// Abort the test when the fixture does not reach the required state.
 			throw new Error("Expected theft")
 		const request = game.progress.activity.request
 		const failed = accepted(failTheft({ game, request }))
@@ -543,6 +561,7 @@ for (const after of [false, true])
 		const retry = apply(failed, { kind: "retry-theft", expected: token(failed) })
 
 		if (retry.progress.kind !== "running" || retry.progress.activity.kind !== "theft-pending")
+			// Abort the test when the fixture does not reach the required state.
 			throw new Error("Expected retry")
 		expect(retry.progress.activity.request.victim).toBe("B")
 		expect(retry.progress.activity.request).not.toEqual(request)
@@ -592,6 +611,7 @@ it("rejects altered inventories, played VP, and inactive newly purchased cards",
 it("retains the Largest Army incumbent on a tie and transfers only on a higher army", () => {
 	const base = fixture(3, [], true, ["knight", "knight", "knight"])
 
+	// An unexpected game phase invalidates the fixture and must fail the test.
 	if (base.progress.kind !== "running") throw new Error("Expected running")
 	const remaining = [...base.progress.remaining]
 
@@ -619,6 +639,7 @@ it("retains the Largest Army incumbent on a tie and transfers only on a higher a
 		const pending = apply(game, { kind: "roll", expected: token(game) })
 
 		if (pending.progress.kind !== "running" || pending.progress.activity.kind !== "roll-pending")
+			// Abort the test when the fixture does not reach the required state.
 			throw new Error("Expected roll")
 		game = accepted(
 			resolveRoll({ game: pending, request: pending.progress.activity.request, dice: [1, 1] }),
@@ -650,6 +671,7 @@ it("automatically ends Road Building with one piece left and forbids starting at
 	let game = apply(candidate, { kind: "play-road-building", expected: token(candidate) })
 	const turn = projectGame({ game }).turn
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "free-roads") throw new Error("Expected free roads")
 	game = apply(game, first(turn.roads))
 	expect(Array.filter(game.roads, road => road.seat === "A")).toHaveLength(15)
@@ -681,6 +703,7 @@ for (const count of [3, 4] as const)
 				after,
 			)
 
+			// Abort the test if the fixture seat has no development hand.
 			const local = Option.getOrThrow(projectLocalDevelopment({ game: source, seat: "A" }))
 
 			for (const attempt of local.plays) accepted(attemptTurn({ game: source, attempt }))
@@ -713,6 +736,7 @@ for (const count of [3, 4] as const)
 			game = apply(game, { kind: "choose-victim", expected: token(game), victim: "B" })
 
 			if (game.progress.kind !== "running" || game.progress.activity.kind !== "theft-pending")
+				// Abort the test when the fixture does not reach the required state.
 				throw new Error("Expected pending theft")
 			const failed = accepted(failTheft({ game, request: game.progress.activity.request }))
 			const needed = 2 + (after ? 1 : count + 8)
@@ -725,6 +749,7 @@ for (const count of [3, 4] as const)
 
 				const available = projectGame({ game: snapshot }).turn
 
+				// Abort the test when the fixture does not reach the required state.
 				if (available.kind !== "theft-failed") throw new Error("Expected failed theft")
 				expect(available.recovery.kind).toBe(offset === needed ? "retry" : "restart-required")
 
@@ -742,6 +767,7 @@ for (const count of [3, 4] as const)
 						pending.progress.kind !== "running" ||
 						pending.progress.activity.kind !== "theft-pending"
 					)
+						// Abort the test when the fixture does not reach the required state.
 						throw new Error("Expected retry")
 					accepted(
 						resolveTheft({

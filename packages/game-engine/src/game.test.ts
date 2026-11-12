@@ -17,6 +17,7 @@ import {
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
+// Abort the test if a fixture has no candidate to select.
 const first = <T>(items: readonly T[]): T => Option.getOrThrow(Array.head(items))
 
 const complete = (seatCount: 3 | 4): Setup => {
@@ -43,6 +44,7 @@ const complete = (seatCount: 3 | 4): Setup => {
 			attempt: { expected: progress.expected, seat: progress.seat, placement },
 		})
 
+		// A rejected fixture action must abort the test.
 		if (result.kind === "rejected") throw new Error(result.reason.kind)
 		setup = result.setup
 	}
@@ -50,6 +52,7 @@ const complete = (seatCount: 3 | 4): Setup => {
 
 const setup = complete(3)
 
+// Abort the fixture if completed setup cannot start a game.
 const game = initializeFixtureDeck(Result.getOrThrow(startGame({ setup })))
 
 const decode = Schema.decodeUnknownResult(Game)
@@ -115,6 +118,7 @@ describe("normal-game setup handoff", () => {
 			const finished = complete(seatCount)
 			const before = Schema.encodeSync(Setup)(finished)
 			const view = projectSetup(finished)
+			// Abort the fixture if completed setup cannot start a game.
 			const started = initializeFixtureDeck(Result.getOrThrow(startGame({ setup: finished })))
 			expect(started.board).toEqual(finished.board)
 			expect(started.generation).toBe(finished.generation)
@@ -489,6 +493,7 @@ describe("live robber snapshots", () => {
 	for (const count of [3, 4] as const) {
 		it(`initializes and round-trips live location from real ${count}-seat handoff`, () => {
 			const initial = initializeFixtureDeck(
+				// Abort the fixture if completed setup cannot start a game.
 				Result.getOrThrow(startGame({ setup: complete(count) })),
 			)
 

@@ -7,7 +7,9 @@ import { init, update, Message, FocusPlacement } from "./main"
 
 it("cancelled, concealed and reset card drafts cannot submit or restamp stale choices", () => {
 	const game = developmentGame({ card: "monopoly", beforeRoll: false })
+	// Abort the test if the fixture seat has no development hand.
 	const hand = Option.getOrThrow(projectLocalDevelopment({ game, seat: "A" }))
+	// Abort the test if the fixture has no required candidate.
 	const choice = Option.getOrThrow(Array.head(hand.plays))
 	const expected = choice.expected
 	const draft = { id: 1, expected, choice: Option.some(choice) }
@@ -24,6 +26,7 @@ it("cancelled, concealed and reset card drafts cannot submit or restamp stale ch
 		message(Message.SubmittedDevelopment({ draft })),
 		model(current => {
 			expect(current.session).toEqual({ kind: "playing", game })
+			// A concealed development hand must fail this story assertion.
 			expect(Option.getOrThrow(current.developmentHand).choice).toEqual(Option.none())
 		}),
 		message(Message.ConcealedDevelopment({ expected })),

@@ -71,6 +71,7 @@ const setup = () => {
 			},
 		},
 		render: () => {
+			// Deliberately crash the renderer to verify failure handling.
 			if (fail) throw new Error("render")
 			renders++
 		},

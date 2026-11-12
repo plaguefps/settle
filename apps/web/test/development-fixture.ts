@@ -18,6 +18,7 @@ export const developmentGame = ({
 }) => {
 	const base = purchaseGame()
 
+	// An unexpected game phase invalidates the fixture and must fail the test.
 	if (base.progress.kind !== "running") throw new Error("Expected running fixture")
 
 	return Schema.decodeSync(Game)({
@@ -26,6 +27,7 @@ export const developmentGame = ({
 			...base.progress,
 			remaining: Array.remove(
 				standardDeck(),
+				// Abort the fixture if its required card is missing from the deck.
 				Option.getOrThrow(Array.findFirstIndex(standardDeck(), kind => kind === card)),
 			),
 			turn: {
@@ -42,6 +44,7 @@ export const developmentGame = ({
 export const winningDevelopmentPurchase = () => {
 	const base = winningRoadPurchase().game
 
+	// An unexpected game phase invalidates the fixture and must fail the test.
 	if (base.progress.kind !== "running") throw new Error("Expected running fixture")
 	const remaining = Array.filter(standardDeck(), card => card !== "victory-point")
 
@@ -66,6 +69,7 @@ export const winningDevelopmentPurchase = () => {
 export const winningDevelopmentAction = (card: "knight" | "road-building") => {
 	const base = winningRoadPurchase().game
 
+	// An unexpected game phase invalidates the fixture and must fail the test.
 	if (base.progress.kind !== "running") throw new Error("Expected running fixture")
 	const played = card === "knight" ? (["knight", "knight"] as const) : []
 	let remaining = standardDeck()
@@ -73,6 +77,7 @@ export const winningDevelopmentAction = (card: "knight" | "road-building") => {
 	for (const held of [card, ...played])
 		remaining = Array.remove(
 			remaining,
+			// Abort the fixture if its required card is missing from the deck.
 			Option.getOrThrow(Array.findFirstIndex(remaining, candidate => candidate === held)),
 		)
 
@@ -120,14 +125,17 @@ export const limitedRoadGame = (roads: 14 | 15) => {
 		})
 		const turn = projectGame({ game }).turn
 
+		// An unexpected turn phase invalidates the fixture and must fail the test.
 		if (turn.kind !== "actions") throw new Error("Expected actions")
 
+		// Abort the fixture if its required build is unavailable.
 		const attempt = Option.getOrThrow(
 			Array.findFirst(turn.builds, attempt => attempt.target.kind === "road"),
 		)
 
 		const result = attemptTurn({ game, attempt })
 
+		// A rejected fixture action must abort the test.
 		if (result.kind !== "accepted") throw new Error("Expected road purchase")
 		game = result.game
 	}

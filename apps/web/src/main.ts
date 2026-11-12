@@ -470,7 +470,8 @@ const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message>
 						: attempt.kind === "accept-trade" || attempt.kind === "close-trade"
 							? `Seat ${attempt.expected.seat} ${attempt.kind === "accept-trade" ? "accepted" : "closed"} ${model.session.game.progress.kind === "running" && model.session.game.progress.activity.kind === "ready" && Option.isSome(model.session.game.progress.activity.offer) ? `seat ${model.session.game.progress.activity.offer.value.from} to seat ${model.session.game.progress.activity.offer.value.to}: ${formatTerms(model.session.game.progress.activity.offer.value.terms)}` : "trade"}. ${attempt.kind === "accept-trade" ? "Both payments transferred. Bank unchanged." : "No cards moved."}`
 							: attempt.kind === "maritime"
-								? `Seat ${attempt.expected.seat} traded ${Option.getOrThrow(Array.findFirst(model.session.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give] - Option.getOrThrow(Array.findFirst(result.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give]} ${attempt.give} for 1 ${attempt.receive}.`
+								? // Accepted maritime attempts retain the validated actor in both game snapshots.
+									`Seat ${attempt.expected.seat} traded ${Option.getOrThrow(Array.findFirst(model.session.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give] - Option.getOrThrow(Array.findFirst(result.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give]} ${attempt.give} for 1 ${attempt.receive}.`
 								: attempt.kind === "build"
 									? `Seat ${attempt.expected.seat} bought ${attempt.target.kind}. Payment returned to bank.`
 									: attempt.kind === "end-turn"
@@ -728,6 +729,7 @@ export const update = (model: Model, message: Message) =>
 				)
 
 			if (projectSetup(result.setup).progress.kind === "complete") {
+				// The completed setup check above excludes startGame's only rejection, incomplete-setup.
 				const game = Result.getOrThrow(startGame({ setup: result.setup }))
 
 				if (game.progress.kind !== "deck-pending")

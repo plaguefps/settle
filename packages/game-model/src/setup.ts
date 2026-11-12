@@ -111,4 +111,5 @@ export const createFaces = ({
 			robber: hexId(desert[0]),
 			faces: HashMap.fromIterable<HexId, HexFace>(faces),
 		}
+		// The spiral covers all 19 cells and consumes exactly the 18 non-desert number tokens.
 	}).pipe(Effect.orDie)

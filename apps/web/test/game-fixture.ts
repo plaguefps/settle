@@ -15,6 +15,7 @@ export const completedSetup = (seatCount: SeatCount) => {
 	for (let index = 0; index < seatCount * 4; index++) {
 		const progress = projectSetup(setup).progress
 
+		// Abort the test when the fixture does not reach the required state.
 		if (progress.kind === "complete") throw new Error("Early completion")
 
 		const placement =
@@ -27,6 +28,7 @@ export const completedSetup = (seatCount: SeatCount) => {
 			attempt: { expected: progress.expected, seat: progress.seat, placement },
 		})
 
+		// A rejected fixture action must abort the test.
 		if (result.kind !== "accepted") throw new Error("Invalid fixture")
 		setup = result.setup
 	}
@@ -35,6 +37,7 @@ export const completedSetup = (seatCount: SeatCount) => {
 }
 
 export const purchaseGame = () => {
+	// Abort the fixture if completed setup cannot start a game.
 	const game = initializeFixtureDeck(Result.getOrThrow(startGame({ setup: completedSetup(3) })))
 
 	return Schema.decodeSync(Game)({

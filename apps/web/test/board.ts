@@ -14,6 +14,7 @@ import { setupPieces } from "../src/session-view"
 import { purchaseGame } from "./game-fixture"
 
 const assert = (condition: boolean, message: string) => {
+	// A failed browser assertion must abort verification.
 	if (condition === false) throw new Error(message)
 }
 
@@ -26,6 +27,7 @@ const until = (predicate: () => boolean) =>
 			yield* delay(25)
 		}
 
+		// A lifecycle timeout must fail browser verification.
 		throw new Error("Timed out waiting for board lifecycle")
 	})
 
@@ -119,6 +121,7 @@ const run = Effect.gen(function* () {
 	yield* until(() => Option.isSome(Option.fromNullishOr(element.querySelector("canvas"))))
 	yield* delay(450)
 
+	// A missing board canvas must fail browser verification.
 	const firstCanvas = Option.getOrThrow(Option.fromNullishOr(element.querySelector("canvas")))
 	const gl = firstCanvas.getContext("webgl2") || firstCanvas.getContext("webgl")
 
@@ -177,6 +180,7 @@ const run = Effect.gen(function* () {
 	element.style.width = "390px"
 	yield* delay(100)
 	assert(
+		// A missing board canvas must fail browser verification.
 		Option.getOrThrow(Option.fromNullishOr(element.querySelector("canvas"))).clientWidth === 390,
 		"resize observer updates renderer",
 	)
@@ -223,6 +227,7 @@ const run = Effect.gen(function* () {
 				isTopologyVisible: false,
 				animations: { generation: 0, requests: [] },
 			})
+			// A missing board canvas must fail browser verification.
 			const canvas = Option.getOrThrow(Option.fromNullishOr(host.querySelector("canvas")))
 			const snapshot = () => canvas.toDataURL()
 			const base = snapshot()
@@ -271,6 +276,7 @@ const run = Effect.gen(function* () {
 	)
 	assert(host.querySelectorAll("canvas").length === 0, "scope removes canvas")
 	host.remove()
+	// The verification page requires its result element to report failures.
 	Option.getOrThrow(Option.fromNullishOr(document.querySelector("#result"))).textContent = "passed"
 })
 
@@ -285,6 +291,7 @@ const inputFixture = Effect.gen(function* () {
 	element.style.cssText = "display:block;width:720px;height:660px"
 
 	const point = (id: string) => {
+		// Missing referenced board geometry must fail the test.
 		const vertex = Option.getOrThrow(Array.findFirst(board.vertices, vertex => vertex.id === id))
 
 		return { x: (Math.sqrt(3) / 2) * 58 * vertex.point.x, y: 29 * vertex.point.y }
@@ -308,6 +315,7 @@ const inputFixture = Effect.gen(function* () {
 				: progress.kind === "settlement"
 					? Array.map(progress.legalVertices, id => ({ id, ...point(id) }))
 					: Array.map(progress.legalEdges, id => {
+							// Missing referenced board geometry must fail the test.
 							const edge = Option.getOrThrow(Array.findFirst(board.edges, edge => edge.id === id))
 							const a = point(edge.vertices[0])
 							const b = point(edge.vertices[1])
@@ -332,10 +340,12 @@ const inputFixture = Effect.gen(function* () {
 			!Schema.is(BoardAttempt)(event.detail) ||
 			event.detail.kind !== "setup"
 		)
+			// Abort the test when the fixture does not reach the required state.
 			throw new Error("Invalid native attempt")
 		delivered++
 		const result = attemptPlacement({ setup, attempt: event.detail.attempt })
 
+		// A rejected fixture action must abort the test.
 		if (result.kind !== "accepted") throw new Error(`Native rejection ${result.reason.kind}`)
 		setup = result.setup
 		present()
@@ -379,8 +389,10 @@ Effect.runPromise(
 		Effect.andThen(() => Effect.sync(normalFixture)),
 	),
 ).catch(error => {
+	// The verification page requires its result element to report failures.
 	Option.getOrThrow(Option.fromNullishOr(document.querySelector("#result"))).textContent =
 		String(error)
+	// Rethrow so browser verification records the original test failure.
 	throw error
 })
 
@@ -422,9 +434,11 @@ const normalFixture = () => {
 			!Schema.is(BoardAttempt)(event.detail) ||
 			(event.detail.kind !== "build" && event.detail.kind !== "robber")
 		)
+			// Abort the test when the fixture does not reach the required state.
 			throw new Error("Expected fixture build or robber envelope")
 		const result = attemptTurn({ game, attempt: event.detail.attempt })
 
+		// A rejected fixture action must abort the test.
 		if (result.kind !== "accepted") throw new Error(result.reason.kind)
 		game = result.game
 		present()

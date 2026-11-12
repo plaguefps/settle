@@ -331,6 +331,7 @@ const total = (hand: CardVector) =>
 	Array.reduce(Resource.literals, 0, (sum, resource) => sum + hand[resource])
 
 const player = (game: Snapshot, id: SeatId) =>
+	// Game validation checks roster membership before this internal lookup.
 	Option.getOrThrow(Array.findFirst(game.seats, seat => seat.id === id))
 
 const actor = (progress: GameProgress): SeatId =>
@@ -536,6 +537,7 @@ function isValidGame(snapshot: Snapshot): boolean {
 				(id, index) =>
 					active(id) &&
 					total(player(snapshot, id).hand) > 7 &&
+					// Short-circuiting excludes index zero before reading the preceding queue member.
 					(index === 0 || roster.indexOf(id) > roster.indexOf(Array.getUnsafe(queue, index - 1))),
 			)
 		)
@@ -1006,6 +1008,7 @@ function rejectBuild(
 	if (used >= limit) return Option.some({ kind: "piece-supply" })
 
 	if (free) return Option.none()
+	// Build attempts reach this lookup only after active-seat validation.
 	const player = Option.getOrThrow(Array.findFirst(game.seats, player => player.id === seat))
 
 	if (
@@ -1065,6 +1068,7 @@ function bestRates(game: Game, seat: SeatId): globalThis.Record<Resource, 2 | 3 
 	}
 
 	for (const port of game.board.ports) {
+		// Generated ports reference board edges; a missing edge means corrupt board topology.
 		const edge = Option.getOrThrow(Array.findFirst(game.board.edges, edge => edge.id === port.edge))
 
 		if (
@@ -1493,6 +1497,7 @@ function statusOf(game: Snapshot): GameStatus {
 	if (activity.kind === "free-roads") return { kind: "free-roads", seat: turn.seat }
 
 	if (activity.kind === "discarding") {
+		// Game validation requires discarding to follow a seven roll; other timing is an engine defect.
 		if (turn.timing.kind !== "after-roll") throw new Error("Invalid discard timing")
 
 		return { kind: "discarding", seat: turn.seat, dice: turn.timing.dice, queue: activity.queue }
@@ -1714,6 +1719,7 @@ export const projectGame = ({ game }: { readonly game: Game }): GameView => {
 			playedKnights: Array.filter(seat.development.played, card => card === "knight").length,
 			developmentCount: seat.development.ready.length + seat.development.new.length,
 			points: points(game, seat.id),
+			// Game validation restricts seat IDs to the fixed roster.
 			color: Option.getOrThrow(Array.findFirst(seats, player => player.id === seat.id)).color,
 			supply: {
 				roads: 15 - Array.filter(game.roads, road => road.seat === seat.id).length,
@@ -1889,6 +1895,7 @@ function completeTheft(
 		let index: number = cardIndex.value
 		const hand = player(game, request.victim).hand
 
+		// Game validation fixes cardCount to the victim hand total, and the index was checked above.
 		const resource = Option.getOrThrow(
 			Array.findFirst(Resource.literals, resource => {
 				if (index < hand[resource]) return true

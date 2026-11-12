@@ -24,6 +24,7 @@ export const placementChoices = ({
 		const settlement = placement.kind === "settlement"
 		const id = settlement ? placement.vertex : placement.edge
 
+		// Legal placement targets come from this board; a missing ID means mismatched projections.
 		const marker = settlement
 			? `V${Option.getOrThrow(Array.findFirstIndex(board.vertices, item => item.id === id)) + 1}`
 			: `E${Option.getOrThrow(Array.findFirstIndex(board.edges, item => item.id === id)) + 1}`

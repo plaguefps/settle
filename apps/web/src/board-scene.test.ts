@@ -51,9 +51,11 @@ describe("retained board scene", () => {
 			}),
 		)
 		const hex = Array.getUnsafe(board.hexes, 0)
+		// Missing rendered tiles must fail the scene test.
 		const tile = Option.getOrThrow(MutableHashMap.get(scene.tiles, hex.id))
 		const number = Array.head(tile.numbers.children)
 		const port = Array.getUnsafe(board.ports, 0)
+		// Missing rendered ports must fail the scene test.
 		const portNode = Option.getOrThrow(MutableHashMap.get(scene.ports, port.id)).node
 		const artwork = Array.head(portNode.children)
 		const robber = scene.robber
@@ -66,8 +68,11 @@ describe("retained board scene", () => {
 				robber: board.robber,
 			}),
 		)
+		// Missing rendered tiles must fail the scene test.
 		expect(Option.getOrThrow(MutableHashMap.get(scene.tiles, hex.id))).toBe(tile)
+		// Abort the test if the fixture has no required candidate.
 		expect(Option.getOrThrow(Array.head(tile.numbers.children))).toBe(Option.getOrThrow(number))
+		// Abort the test if the fixture has no required candidate.
 		expect(Option.getOrThrow(Array.head(portNode.children))).toBe(Option.getOrThrow(artwork))
 		expect(Array.getUnsafe(scene.root.children, 3).children[0]).toBe(topology)
 
@@ -113,6 +118,7 @@ describe("retained board scene", () => {
 			}),
 		)
 		const port = Array.getUnsafe(board.ports, 0)
+		// Missing rendered ports must fail the scene test.
 		const node = Option.getOrThrow(MutableHashMap.get(scene.ports, port.id)).node
 		const artwork = Array.getUnsafe(node.children, 0)
 
@@ -130,6 +136,7 @@ describe("retained board scene", () => {
 				robber: board.robber,
 			}),
 		)
+		// Missing rendered ports must fail the scene test.
 		expect(Option.getOrThrow(MutableHashMap.get(scene.ports, port.id)).node).toBe(node)
 		expect(artwork.destroyed).toBe(true)
 		scene.present(
@@ -141,6 +148,7 @@ describe("retained board scene", () => {
 			}),
 		)
 		expect(MutableHashMap.size(scene.ports)).toBe(board.ports.length)
+		// Missing rendered ports must fail the scene test.
 		expect(Option.getOrThrow(MutableHashMap.get(scene.ports, port.id)).node).toBe(node)
 		scene.root.destroy({ children: true })
 	})
@@ -198,6 +206,7 @@ for (const seatCount of [3, 4] as const) {
 		for (let step = 0; step < 4 * seatCount; step++) {
 			const progress = projectSetup(setup).progress
 
+			// Abort the test when the fixture does not reach the required state.
 			if (progress.kind === "complete") throw new Error("Early completion")
 
 			const placement =
@@ -210,6 +219,7 @@ for (const seatCount of [3, 4] as const) {
 				attempt: { expected: progress.expected, seat: progress.seat, placement },
 			})
 
+			// A rejected fixture action must abort the test.
 			if (result.kind !== "accepted") throw new Error(result.reason.kind)
 			setup = result.setup
 		}
@@ -221,10 +231,12 @@ for (const seatCount of [3, 4] as const) {
 		expect(scene.pieces.targets.children).toHaveLength(0)
 
 		for (const owned of view.settlements) {
+			// A missing fixture seat must fail the test.
 			const color = Option.getOrThrow(
 				Array.findFirst(view.seats, seat => seat.id === owned.seat),
 			).color
 
+			// A missing piece sprite must fail this rendering assertion.
 			const sprite = Option.getOrThrow(
 				Array.findFirst(scene.pieces.buildings.children, sprite => sprite.label === owned.vertex),
 			)
@@ -235,11 +247,13 @@ for (const seatCount of [3, 4] as const) {
 		}
 
 		for (const owned of view.roads) {
+			// A missing fixture seat must fail the test.
 			const color = Option.getOrThrow(
 				Array.findFirst(view.seats, seat => seat.id === owned.seat),
 			).color
 
 			expect(
+				// A missing piece sprite must fail this rendering assertion.
 				Option.getOrThrow(
 					Array.findFirst(scene.pieces.roads.children, sprite => sprite.label === owned.edge),
 				).texture,
@@ -260,12 +274,15 @@ for (const seatCount of [3, 4] as const) {
 			expect(sprite).toBe(sprites[index])
 
 		for (const sprite of scene.pieces.roads.children) {
+			// Missing referenced board geometry must fail the test.
 			const edge = Option.getOrThrow(Array.findFirst(board.edges, edge => edge.id === sprite.label))
 
+			// Missing referenced board geometry must fail the test.
 			const a = Option.getOrThrow(
 				Array.findFirst(board.vertices, v => v.id === edge.vertices[0]),
 			).point
 
+			// Missing referenced board geometry must fail the test.
 			const b = Option.getOrThrow(
 				Array.findFirst(board.vertices, v => v.id === edge.vertices[1]),
 			).point
@@ -344,6 +361,7 @@ it("captures the presented token, keeps clone targets, and cancels replaced gest
 })
 
 it("upgrades a retained vertex sprite to city and converges from skipped and cloned snapshots", () => {
+	// Abort the fixture if completed setup cannot start a game.
 	const game = initializeFixtureDeck(Result.getOrThrow(startGame({ setup: completedSetup(3) })))
 	const before = gamePieces({ game: projectGame({ game }), kind: "city" })
 	const scene = makeScene()
@@ -373,13 +391,16 @@ it("upgrades a retained vertex sprite to city and converges from skipped and clo
 
 it("retains the live robber across equal, cloned, skipped, resized and reset presentations", () => {
 	const scene = makeScene()
+	// Abort the fixture if completed setup cannot start a game.
 	const game = initializeFixtureDeck(Result.getOrThrow(startGame({ setup: completedSetup(3) })))
 	const initial = gamePieces({ game: projectGame({ game }), kind: "road" })
 	scene.present(game.board, false, initial)
 	const sprite = scene.robber
 	const hex = Array.getUnsafe(game.board.hexes, 0)
+	// Missing rendered tiles must fail the scene test.
 	const tile = Option.getOrThrow(MutableHashMap.get(scene.tiles, hex.id)).node
 
+	// Missing rendered ports must fail the scene test.
 	const port = Option.getOrThrow(
 		MutableHashMap.get(scene.ports, Array.getUnsafe(game.board.ports, 0).id),
 	).node
@@ -397,8 +418,10 @@ it("retains the live robber across equal, cloned, skipped, resized and reset pre
 		expect(sprite.visible).toBe(true)
 		expect(sprite.position.x).toBe(tile.position.x)
 		expect(sprite.position.y).toBe(tile.position.y)
+		// Missing rendered tiles must fail the scene test.
 		expect(Option.getOrThrow(MutableHashMap.get(scene.tiles, hex.id)).node).toBe(tile)
 		expect(
+			// Missing rendered ports must fail the scene test.
 			Option.getOrThrow(MutableHashMap.get(scene.ports, Array.getUnsafe(game.board.ports, 0).id))
 				.node,
 		).toBe(port)
@@ -412,6 +435,7 @@ it("retains the live robber across equal, cloned, skipped, resized and reset pre
 	})
 
 	scene.present(game.board, false, reset)
+	// Missing rendered tiles must fail the scene test.
 	const desert = Option.getOrThrow(MutableHashMap.get(scene.tiles, game.board.robber)).node
 	expect(scene.robber).toBe(sprite)
 	expect(sprite.position.x).toBe(desert.position.x)
@@ -421,6 +445,7 @@ it("retains the live robber across equal, cloned, skipped, resized and reset pre
 	scene.present(game.board, false, moved)
 	expect(sprite.visible).toBe(true)
 	expect(sprite.position.x).toBe(
+		// Missing rendered tiles must fail the scene test.
 		Option.getOrThrow(MutableHashMap.get(scene.tiles, hex.id)).node.position.x,
 	)
 	scene.root.destroy({ children: true })
@@ -429,6 +454,7 @@ it("retains the live robber across equal, cloned, skipped, resized and reset pre
 it("captures native hex attempts across equal clones and cancels on revision changes", () => {
 	const attempts: BoardAttempt[] = []
 	const scene = makeScene(attempt => attempts.push(attempt))
+	// Abort the fixture if completed setup cannot start a game.
 	const base = initializeFixtureDeck(Result.getOrThrow(startGame({ setup: completedSetup(3) })))
 
 	const game = Game.make({
@@ -471,19 +497,24 @@ it("captures native hex attempts across equal clones and cancels on revision cha
 it("captures free roads across clones and cancels first-road, skipped, resize and reset gestures", () => {
 	const game = developmentGame({ card: "road-building", beforeRoll: true })
 
+	// Abort the fixture if its required playable card is unavailable.
 	const play = Option.getOrThrow(
+		// Abort the test if the fixture seat has no development hand.
 		Array.head(Option.getOrThrow(projectLocalDevelopment({ game, seat: "A" })).plays),
 	)
 
 	const committed = attemptTurn({ game, attempt: play })
 
+	// A rejected fixture action must abort the test.
 	if (committed.kind !== "accepted") throw new Error("Expected card commitment")
 	const first = gamePieces({ game: projectGame({ game: committed.game }), kind: "road" })
 	const captured = Array.getUnsafe(first.targets, 0)
 
+	// Abort the test when the fixture does not reach the required state.
 	if (captured.kind !== "free-road") throw new Error("Expected free road envelope")
 	const result = attemptTurn({ game: committed.game, attempt: captured.attempt })
 
+	// A rejected fixture action must abort the test.
 	if (result.kind !== "accepted") throw new Error("Expected first road")
 	const second = gamePieces({ game: projectGame({ game: result.game }), kind: "road" })
 	const attempts: BoardAttempt[] = []

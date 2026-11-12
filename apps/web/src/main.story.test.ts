@@ -34,6 +34,7 @@ const complete = (seatCount: SeatCount): Model => ({
 	...init(board).model,
 	session: {
 		kind: "playing",
+		// Abort the fixture if completed setup cannot start a game.
 		game: initializeFixtureDeck(Result.getOrThrow(startGame({ setup: completedSetup(seatCount) }))),
 	},
 })
@@ -45,6 +46,7 @@ describe("Session", () => {
 			const setup = { ...full, placements: full.placements.slice(0, -1) }
 			const progress = projectSetup(setup).progress
 
+			// Abort the test when the fixture does not reach the required state.
 			if (progress.kind !== "road") throw new Error("Expected final road")
 			story(
 				update,
@@ -66,7 +68,9 @@ describe("Session", () => {
 						current.session.kind !== "playing" ||
 						current.session.game.progress.kind !== "deck-pending"
 					)
+						// Abort the test when the fixture does not reach the required state.
 						throw new Error("Expected pending deck before shuffle")
+					// Abort the fixture if completed setup cannot start a game.
 					expect(current.session.game).toEqual(Result.getOrThrow(startGame({ setup: full })))
 				}),
 				Command.resolve(
@@ -86,8 +90,10 @@ describe("Session", () => {
 				model(current => {
 					expect(current.session.kind).toBe("playing")
 
+					// An unexpected session phase must fail the story assertion.
 					if (current.session.kind !== "playing") throw new Error("Expected game")
 					expect(current.session.game).toEqual(
+						// Abort the fixture if completed setup cannot start a game.
 						initializeFixtureDeck(Result.getOrThrow(startGame({ setup: full }))),
 					)
 				}),
@@ -95,6 +101,7 @@ describe("Session", () => {
 			const final = complete(count)
 			expect(final.session.kind).toBe("playing")
 
+			// An unexpected session phase must fail the story assertion.
 			if (final.session.kind !== "playing") throw new Error("Expected game")
 			expect(projectGame({ game: final.session.game }).phase).toEqual({
 				kind: "awaiting-roll",
@@ -107,9 +114,11 @@ describe("Session", () => {
 	it("stores pending before dice, rejects duplicate, resolves production and rotates", () => {
 		const ready = complete(3)
 
+		// An unexpected session phase must fail the story assertion.
 		if (ready.session.kind !== "playing") throw new Error("Expected game")
 		const query = projectGame({ game: ready.session.game })
 
+		// An unexpected turn phase invalidates the fixture and must fail the test.
 		if (query.turn.kind !== "awaiting-roll") throw new Error("Expected roll")
 		const pending = update(ready, Message.AttemptedTurn({ attempt: query.turn.roll })).model
 
@@ -118,6 +127,7 @@ describe("Session", () => {
 			pending.session.game.progress.kind !== "running" ||
 			pending.session.game.progress.activity.kind !== "roll-pending"
 		)
+			// Abort the test when the fixture does not reach the required state.
 			throw new Error("Expected pending")
 		const request = pending.session.game.progress.activity.request
 		story(
@@ -154,9 +164,11 @@ describe("Session", () => {
 	it("handles failure with a fresh retry and ignores delayed dice after reset", () => {
 		const ready = complete(3)
 
+		// An unexpected session phase must fail the story assertion.
 		if (ready.session.kind !== "playing") throw new Error("Expected game")
 		const turn = projectGame({ game: ready.session.game }).turn
 
+		// An unexpected turn phase invalidates the fixture and must fail the test.
 		if (turn.kind !== "awaiting-roll") throw new Error("Expected roll")
 		const pending = update(ready, Message.AttemptedTurn({ attempt: turn.roll })).model
 
@@ -165,6 +177,7 @@ describe("Session", () => {
 			pending.session.game.progress.kind !== "running" ||
 			pending.session.game.progress.activity.kind !== "roll-pending"
 		)
+			// Abort the test when the fixture does not reach the required state.
 			throw new Error("Expected pending")
 		const request = pending.session.game.progress.activity.request
 		story(
@@ -217,6 +230,7 @@ describe("Session", () => {
 it("purchases an engine-projected city and rejects stale DOM envelopes without restamping", () => {
 	const ready = complete(3)
 
+	// An unexpected session phase must fail the story assertion.
 	if (ready.session.kind !== "playing") throw new Error("Expected game")
 
 	const game = Schema.decodeSync(Game)({
@@ -236,8 +250,10 @@ it("purchases an engine-projected city and rejects stale DOM envelopes without r
 
 	const query = projectGame({ game })
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (query.turn.kind !== "actions") throw new Error("Expected actions")
 
+	// Abort the fixture if its required build is unavailable.
 	const build = Option.getOrThrow(
 		Array.findFirst(query.turn.builds, attempt => attempt.target.kind === "city"),
 	)
@@ -254,6 +270,7 @@ it("purchases an engine-projected city and rejects stale DOM envelopes without r
 		model(current => {
 			expect(current.selectedAttempt).toEqual(Option.none())
 
+			// An unexpected session phase must fail the story assertion.
 			if (current.session.kind !== "playing") throw new Error("Expected game")
 			expect(Array.some(current.session.game.buildings, piece => piece.kind === "city")).toBe(true)
 			expect(current.session.game.seats[0]!.hand.ore).toBe(1)
@@ -270,9 +287,11 @@ it("purchases an engine-projected city and rejects stale DOM envelopes without r
 it("seven pauses without actions or resources", () => {
 	const ready = complete(4)
 
+	// An unexpected session phase must fail the story assertion.
 	if (ready.session.kind !== "playing") throw new Error("Expected game")
 	const query = projectGame({ game: ready.session.game })
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (query.turn.kind !== "awaiting-roll") throw new Error("Expected roll")
 	const request = { expected: { ...query.turn.roll.expected, revision: GameRevision.make(2) } }
 
@@ -284,6 +303,7 @@ it("seven pauses without actions or resources", () => {
 		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
 		model(current => {
 			if (current.session.kind !== "playing" || ready.session.kind !== "playing")
+				// An unexpected turn phase invalidates the fixture and must fail the test.
 				throw new Error("Expected game")
 			expect(projectGame({ game: current.session.game }).phase.kind).toBe("moving-robber")
 			expect(current.session.game.seats).toEqual(ready.session.game.seats)
@@ -297,18 +317,22 @@ for (const kind of ["road", "settlement"] as const) {
 		const seek = (game: Game, depth: number): Game => {
 			const view = projectGame({ game })
 
+			// An unexpected turn phase invalidates the fixture and must fail the test.
 			if (view.turn.kind !== "actions") throw new Error("Expected actions")
 
 			if (Array.some(view.turn.builds, attempt => attempt.target.kind === kind)) return game
 
+			// Abort the test when the fixture does not reach the required state.
 			if (depth === 0) throw new Error("No fixture target")
 
+			// Abort the fixture if its required build is unavailable.
 			const road = Option.getOrThrow(
 				Array.findFirst(view.turn.builds, attempt => attempt.target.kind === "road"),
 			)
 
 			const result = attemptTurn({ game, attempt: road })
 
+			// A rejected fixture action must abort the test.
 			if (result.kind !== "accepted") throw new Error("Fixture road rejected")
 
 			return seek(result.game, depth - 1)
@@ -317,14 +341,17 @@ for (const kind of ["road", "settlement"] as const) {
 		const game = seek(purchaseGame(), 5)
 		const query = projectGame({ game })
 
+		// An unexpected turn phase invalidates the fixture and must fail the test.
 		if (query.turn.kind !== "actions") throw new Error("Expected actions")
 
+		// Abort the fixture if its required build is unavailable.
 		const build = Option.getOrThrow(
 			Array.findFirst(query.turn.builds, attempt => attempt.target.kind === kind),
 		)
 
 		const expected = attemptTurn({ game, attempt: build })
 
+		// Abort the test when the fixture does not reach the required state.
 		if (expected.kind !== "accepted") throw new Error("Expected build")
 		story(
 			update,
@@ -357,6 +384,7 @@ it("delivers doubled city production through the dice command result", () => {
 
 	const view = projectGame({ game })
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (view.turn.kind !== "awaiting-roll") throw new Error("Expected roll")
 	const request = { expected: { ...view.turn.roll.expected, revision: GameRevision.make(2) } }
 
@@ -367,6 +395,7 @@ it("delivers doubled city production through the dice command result", () => {
 		Command.resolve(RollDice, Message.CompletedRoll({ request, dice: [5, 6] })),
 		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
 		model(current => {
+			// An unexpected session phase must fail the story assertion.
 			if (current.session.kind !== "playing") throw new Error("Expected game")
 			expect(current.session.game.seats[0]!.hand.wool).toBe(game.seats[0]!.hand.wool + 2)
 		}),
@@ -376,9 +405,11 @@ it("delivers doubled city production through the dice command result", () => {
 it("drops pending dice and board results after restart and clears busy targets", () => {
 	const ready = complete(3)
 
+	// An unexpected session phase must fail the story assertion.
 	if (ready.session.kind !== "playing") throw new Error("Expected game")
 	const turn = projectGame({ game: ready.session.game }).turn
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "awaiting-roll") throw new Error("Expected roll")
 	const request = { expected: { ...turn.roll.expected, revision: GameRevision.make(2) } }
 
@@ -415,9 +446,11 @@ it("drops pending dice and board results after restart and clears busy targets",
 it("retries failed entropy with a fresh token and ignores the old completion", () => {
 	const ready = complete(3)
 
+	// An unexpected session phase must fail the story assertion.
 	if (ready.session.kind !== "playing") throw new Error("Expected game")
 	const view = projectGame({ game: ready.session.game })
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (view.turn.kind !== "awaiting-roll") throw new Error("Expected roll")
 	const request = { expected: { ...view.turn.roll.expected, revision: GameRevision.make(2) } }
 
@@ -455,6 +488,7 @@ it("retries failed entropy with a fresh token and ignores the old completion", (
 it("commits pending theft before command and ignores old completion after retry and reset", () => {
 	const base = purchaseGame()
 
+	// Missing referenced board geometry must fail the test.
 	const robber = Option.getOrThrow(
 		Array.findFirst(base.board.hexes, hex =>
 			Array.some(base.buildings, b => b.seat === "A" && hex.vertices.includes(b.vertex)),
@@ -474,7 +508,9 @@ it("commits pending theft before command and ignores old completion after retry 
 
 	const choices = projectGame({ game }).turn
 
+	// Abort the test when the fixture does not reach the required state.
 	if (choices.kind !== "choosing-victim") throw new Error("victims")
+	// Abort the fixture if seat A is not an eligible victim.
 	const attempt = Option.getOrThrow(Array.findFirst(choices.choices, a => a.victim === "A"))
 	const pending = attemptTurn({ game, attempt })
 
@@ -483,14 +519,17 @@ it("commits pending theft before command and ignores old completion after retry 
 		pending.game.progress.kind !== "running" ||
 		pending.game.progress.activity.kind !== "theft-pending"
 	)
+		// Abort the test when the fixture does not reach the required state.
 		throw new Error("pending")
 	const request = pending.game.progress.activity.request
 	const failed = failTheft({ game: pending.game, request })
 
+	// Abort the test when the fixture does not reach the required state.
 	if (failed.kind !== "accepted") throw new Error("failed")
 	const recovery = projectGame({ game: failed.game }).turn
 
 	if (recovery.kind !== "theft-failed" || recovery.recovery.kind !== "retry")
+		// Abort the test when the fixture does not reach the required state.
 		throw new Error("retry")
 	const retry = attemptTurn({ game: failed.game, attempt: recovery.recovery.attempt })
 
@@ -499,6 +538,7 @@ it("commits pending theft before command and ignores old completion after retry 
 		retry.game.progress.kind !== "running" ||
 		retry.game.progress.activity.kind !== "theft-pending"
 	)
+		// Abort the test when the fixture does not reach the required state.
 		throw new Error("pending retry")
 	const fresh = retry.game.progress.activity.request
 
@@ -542,6 +582,7 @@ it("ignores stale discard edits and clears the accepted actor draft", () => {
 
 	const turn = projectGame({ game }).turn
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "discarding") throw new Error("discard")
 	const expected = turn.expected
 	const draft = { expected, fields: { brick: "5", lumber: "5", wool: "2", grain: "0", ore: "0" } }
@@ -558,6 +599,7 @@ it("ignores stale discard edits and clears the accepted actor draft", () => {
 		),
 		model(current => expect(Option.isNone(current.discardDraft)).toBe(true)),
 		message(Message.EditedDiscard({ expected, resource: "brick", value: "5" })),
+		// A missing discard editor must fail this story assertion.
 		model(current => expect(Option.getOrThrow(current.discardDraft).fields.brick).toBe("5")),
 		message(Message.SubmittedDiscard({ draft })),
 		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
@@ -576,7 +618,9 @@ it("keeps captured maritime identity, bounded logs and renderer errors across re
 	const game = purchaseGame()
 	const turn = projectGame({ game }).turn
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "actions") throw new Error("Expected actions")
+	// Abort the test if the fixture has no required candidate.
 	const attempt = Option.getOrThrow(Array.head(turn.maritime))
 
 	const initial: Model = {
@@ -661,6 +705,7 @@ it("keeps edits tied to captured participant context and drops them across trans
 		message(Message.EditedTrade({ context, side: "give", resource: "brick", value: "9" })),
 		message(Message.SubmittedTrade({ draft })),
 		model(current => {
+			// A missing trade editor must fail this story assertion.
 			expect(Option.getOrThrow(current.tradeDraft).give).toEqual(fields)
 			expect(current.log).toEqual([])
 		}),
@@ -711,21 +756,27 @@ it("keeps edits tied to captured participant context and drops them across trans
 })
 
 it("stores deck failure, retries freshly and rejects delayed completion after every reset route", () => {
+	// Abort the fixture if completed setup cannot start a game.
 	const pending = Result.getOrThrow(startGame({ setup: completedSetup(3) }))
 
+	// Abort the test when the fixture does not reach the required state.
 	if (pending.progress.kind !== "deck-pending") throw new Error("Expected pending deck")
 	const request = pending.progress.request
 	const ready: Model = { ...init(board).model, session: { kind: "playing", game: pending } }
 	const failed = update(ready, Message.FailedDeck({ request })).model
 
+	// An unexpected session phase must fail the story assertion.
 	if (failed.session.kind !== "playing") throw new Error("Expected failed deck")
 	const turn = projectGame({ game: failed.session.game }).turn
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "deck-failed") throw new Error("Expected failure recovery")
+	// A missing retry must fail this recovery assertion.
 	const attempt = Option.getOrThrow(turn.retry)
 	const retry = update(failed, Message.AttemptedTurn({ attempt })).model
 
 	if (retry.session.kind !== "playing" || retry.session.game.progress.kind !== "deck-pending")
+		// Abort the test when the fixture does not reach the required state.
 		throw new Error("Expected retry request")
 	const fresh = retry.session.game.progress.request
 	expect(fresh).not.toEqual(request)

@@ -21,6 +21,7 @@ import {
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
+// Abort the test if a fixture has no candidate to select.
 const first = <T>(items: readonly T[]): T => Option.getOrThrow(Array.head(items))
 
 const endpoints = (port: (typeof board.ports)[number]) =>
@@ -29,6 +30,7 @@ const endpoints = (port: (typeof board.ports)[number]) =>
 const portVertices = Array.flatMap(board.ports, endpoints)
 
 const accepted = (result: TurnResult) => {
+	// A rejected fixture action must abort the test.
 	if (result.kind === "rejected") throw new Error(result.reason.kind)
 
 	return result.game
@@ -65,10 +67,12 @@ const fixture = (endpoint: Option.Option<VertexId> = Option.none(), count: 3 | 4
 			},
 		})
 
+		// A rejected fixture action must abort the test.
 		if (result.kind === "rejected") throw new Error(result.reason.kind)
 		setup = result.setup
 	}
 
+	// Abort the fixture if completed setup cannot start a game.
 	const game = initializeFixtureDeck(Result.getOrThrow(startGame({ setup })))
 
 	return Game.make({
@@ -95,6 +99,7 @@ const fixture = (endpoint: Option.Option<VertexId> = Option.none(), count: 3 | 4
 const actions = (game: Game) => {
 	const turn = projectGame({ game }).turn
 
+	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "actions") throw new Error("Expected actions")
 
 	return turn
@@ -264,6 +269,7 @@ describe("maritime exchanges", () => {
 
 		const acquired = accepted(attemptTurn({ game: connected, attempt: settlement }))
 
+		// Abort the test when the fixture does not reach the required state.
 		if (port.trade.kind !== "resource") throw new Error("Expected specific port")
 
 		for (const resource of Resource.literals)

@@ -7,6 +7,7 @@ export const winningRoadPurchase = () => {
 	const board = game.board
 
 	while (Array.filter(game.buildings, building => building.seat === "A").length < 4) {
+		// Missing referenced board geometry must fail the test.
 		const vertex = Option.getOrThrow(
 			Array.findFirst(
 				board.vertices,
@@ -30,6 +31,7 @@ export const winningRoadPurchase = () => {
 			),
 		)
 
+		// Missing referenced board geometry must fail the test.
 		const edge = Option.getOrThrow(
 			Array.findFirst(
 				board.edges,
@@ -69,6 +71,7 @@ export const winningRoadPurchase = () => {
 		})
 		const turn = projectGame({ game }).turn
 
+		// An unexpected turn phase invalidates the fixture and must fail the test.
 		if (turn.kind !== "actions") throw new Error("Expected fixture actions")
 
 		const candidates = Array.flatMap(turn.builds, attempt => {
@@ -85,10 +88,12 @@ export const winningRoadPurchase = () => {
 
 		if (Option.isSome(winning)) return { game, attempt: winning.value.attempt }
 
+		// Abort the test if the fixture has no required candidate.
 		game = Option.getOrThrow(
 			Array.head(
 				Array.sort(candidates, (a: (typeof candidates)[number], b: (typeof candidates)[number]) => {
 					const length = (value: Game) =>
+						// A missing fixture seat must fail the test.
 						Option.getOrThrow(
 							Array.findFirst(projectGame({ game: value }).seats, seat => seat.id === "A"),
 						).roadLength
@@ -99,12 +104,14 @@ export const winningRoadPurchase = () => {
 		).game
 	}
 
+	// Abort the test when the fixture does not reach the required state.
 	throw new Error("Expected a winning road purchase")
 }
 
 export const victoryGame = (): Game => {
 	const result = attemptTurn(winningRoadPurchase())
 
+	// A rejected fixture action must abort the test.
 	if (result.kind === "rejected") throw new Error(result.reason.kind)
 
 	return result.game

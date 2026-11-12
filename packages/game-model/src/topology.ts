@@ -50,6 +50,7 @@ export const baseTopology = Effect.gen(function* () {
 	const allSides = Array.flatMap(cells, sides)
 	const uniqueSides = Array.dedupeWith(allSides, (a, b) => a.id === b.id)
 
+	// The fixed radius-two lattice gives each generated edge one or two adjacent hexes.
 	const edges: readonly Edge[] = yield* Effect.forEach(uniqueSides, edge =>
 		Schema.decodeUnknownEffect(Edge)({
 			...edge,

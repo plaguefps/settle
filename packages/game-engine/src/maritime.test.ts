@@ -71,7 +71,11 @@ const fixture = (endpoint: Option.Option<VertexId> = Option.none(), count: 3 | 4
 
 	return Game.make({
 		...game,
-		phase: { kind: "actions", offer: Option.none(), seat: "A", dice: [1, 1] },
+		progress: {
+			kind: "running",
+			turn: { seat: "A", timing: { kind: "after-roll", dice: [1, 1] }, actionCardUsed: false },
+			activity: { kind: "ready", offer: Option.none() },
+		},
 		seats: Array.map(game.seats, seat => ({
 			...seat,
 			hand: {
@@ -135,7 +139,7 @@ describe("maritime exchanges", () => {
 				const before = projectGame({ game })
 				const after = projectGame({ game: next })
 				expect(next.revision).toBe(game.revision + 1)
-				expect(next.phase).toEqual(game.phase)
+				expect(projectGame({ game: next }).phase).toEqual(projectGame({ game: game }).phase)
 				expect(next.robber).toBe(game.robber)
 				expect(next.roads).toEqual(game.roads)
 				expect(next.buildings).toEqual(game.buildings)
@@ -317,13 +321,33 @@ describe("maritime exchanges", () => {
 		)
 		reject(game, { ...attempt, expected: { ...attempt.expected, seat: "B" } }, "wrong-seat")
 
-		for (const phase of [
-			{ kind: "awaiting-roll", seat: "A" },
-			{ kind: "roll-pending", request: { expected: attempt.expected } },
-			{ kind: "moving-robber", seat: "A", dice: [3, 4] },
-			{ kind: "discarding", seat: "B", dice: [3, 4], queue: { actor: "A", remaining: [] } },
-		] satisfies Game["phase"][]) {
-			const other = Game.make({ ...game, phase })
+		for (const progress of [
+			{
+				kind: "running",
+				turn: { seat: "A", timing: { kind: "before-roll" }, actionCardUsed: false },
+				activity: { kind: "ready", offer: Option.none() },
+			},
+			{
+				kind: "running",
+				turn: {
+					seat: { expected: attempt.expected }.expected.seat,
+					timing: { kind: "before-roll" },
+					actionCardUsed: false,
+				},
+				activity: { kind: "roll-pending", request: { expected: attempt.expected } },
+			},
+			{
+				kind: "running",
+				turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+				activity: { kind: "moving-robber", cause: "seven" },
+			},
+			{
+				kind: "running",
+				turn: { seat: "B", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+				activity: { kind: "discarding", queue: { actor: "A", remaining: [] } },
+			},
+		] satisfies Game["progress"][]) {
+			const other = Game.make({ ...game, progress })
 			reject(other, trade(other), "wrong-phase")
 		}
 
@@ -338,23 +362,38 @@ describe("maritime exchanges", () => {
 			),
 		})
 
-		for (const phase of [
-			{ kind: "choosing-victim", seat: "A", dice: [3, 4] },
+		for (const progress of [
 			{
-				kind: "theft-pending",
-				seat: "A",
-				dice: [3, 4],
-				request: { expected: attempt.expected, victim: "B", cardCount: 1 },
+				kind: "running",
+				turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+				activity: { kind: "choosing-victim", cause: "seven" },
 			},
-			{ kind: "theft-failed", seat: "A", dice: [3, 4], victim: "B" },
-		] satisfies Game["phase"][]) {
-			const other = Game.make({ ...fundedVictim, phase })
+			{
+				kind: "running",
+				turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+				activity: {
+					kind: "theft-pending",
+					request: { expected: attempt.expected, victim: "B", cardCount: 1 },
+					cause: "seven",
+				},
+			},
+			{
+				kind: "running",
+				turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+				activity: { kind: "theft-failed", victim: "B", cause: "seven" },
+			},
+		] satisfies Game["progress"][]) {
+			const other = Game.make({ ...fundedVictim, progress })
 			reject(other, trade(other), "wrong-phase")
 		}
 
 		const seven = Game.make({
 			...game,
-			phase: { kind: "actions", offer: Option.none(), seat: "A", dice: [3, 4] },
+			progress: {
+				kind: "running",
+				turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+				activity: { kind: "ready", offer: Option.none() },
+			},
 		})
 
 		expect(attemptTurn({ game: seven, attempt: trade(seven) }).kind).toBe("accepted")

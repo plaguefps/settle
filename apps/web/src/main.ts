@@ -269,12 +269,14 @@ const accepted = (model: Model, session: Session, text: string): Update.Return<M
 		...model,
 		tradeDraft: Option.none(),
 		discardDraft:
-			session.kind === "playing" && session.game.phase.kind === "discarding"
+			session.kind === "playing" &&
+			session.game.progress.kind === "running" &&
+			session.game.progress.activity.kind === "discarding"
 				? Option.some({
 						expected: {
 							generation: session.game.generation,
 							revision: session.game.revision,
-							seat: session.game.phase.queue.actor,
+							seat: session.game.progress.activity.queue.actor,
 						},
 						fields: blankFields,
 					})
@@ -341,7 +343,10 @@ const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message>
 	if (result.kind === "rejected")
 		return error(model, `Action rejected: ${result.reason.kind}. Choose a current legal action.`)
 
-	if (result.game.phase.kind === "roll-pending")
+	if (
+		result.game.progress.kind === "running" &&
+		result.game.progress.activity.kind === "roll-pending"
+	)
 		return {
 			model: {
 				...model,
@@ -349,10 +354,13 @@ const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message>
 				selectedAttempt: Option.none(),
 				placementError: Option.none(),
 			},
-			commands: [RollDice({ request: result.game.phase.request })],
+			commands: [RollDice({ request: result.game.progress.activity.request })],
 		}
 
-	if (result.game.phase.kind === "theft-pending")
+	if (
+		result.game.progress.kind === "running" &&
+		result.game.progress.activity.kind === "theft-pending"
+	)
 		return {
 			model: {
 				...model,
@@ -364,7 +372,7 @@ const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message>
 				placementError: Option.none(),
 			},
 			commands: [
-				DrawTheft({ request: result.game.phase.request }),
+				DrawTheft({ request: result.game.progress.activity.request }),
 				FocusPlacement({ selector: "#turn-status" }),
 			],
 		}
@@ -373,9 +381,9 @@ const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message>
 		model,
 		{ kind: "playing", game: result.game },
 		attempt.kind === "propose-trade" || attempt.kind === "counter-trade"
-			? `Seat ${attempt.expected.seat} offered seat ${result.game.phase.kind === "actions" && Option.isSome(result.game.phase.offer) ? result.game.phase.offer.value.to : ""} ${formatTerms(attempt.terms)}. No cards moved.`
+			? `Seat ${attempt.expected.seat} offered seat ${result.game.progress.kind === "running" && result.game.progress.activity.kind === "ready" && Option.isSome(result.game.progress.activity.offer) ? result.game.progress.activity.offer.value.to : ""} ${formatTerms(attempt.terms)}. No cards moved.`
 			: attempt.kind === "accept-trade" || attempt.kind === "close-trade"
-				? `Seat ${attempt.expected.seat} ${attempt.kind === "accept-trade" ? "accepted" : "closed"} ${model.session.game.phase.kind === "actions" && Option.isSome(model.session.game.phase.offer) ? `seat ${model.session.game.phase.offer.value.from} to seat ${model.session.game.phase.offer.value.to}: ${formatTerms(model.session.game.phase.offer.value.terms)}` : "trade"}. ${attempt.kind === "accept-trade" ? "Both payments transferred. Bank unchanged." : "No cards moved."}`
+				? `Seat ${attempt.expected.seat} ${attempt.kind === "accept-trade" ? "accepted" : "closed"} ${model.session.game.progress.kind === "running" && model.session.game.progress.activity.kind === "ready" && Option.isSome(model.session.game.progress.activity.offer) ? `seat ${model.session.game.progress.activity.offer.value.from} to seat ${model.session.game.progress.activity.offer.value.to}: ${formatTerms(model.session.game.progress.activity.offer.value.terms)}` : "trade"}. ${attempt.kind === "accept-trade" ? "Both payments transferred. Bank unchanged." : "No cards moved."}`
 				: attempt.kind === "maritime"
 					? `Seat ${attempt.expected.seat} traded ${Option.getOrThrow(Array.findFirst(model.session.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give] - Option.getOrThrow(Array.findFirst(result.game.seats, seat => seat.id === attempt.expected.seat)).hand[attempt.give]} ${attempt.give} for 1 ${attempt.receive}.`
 					: attempt.kind === "build"

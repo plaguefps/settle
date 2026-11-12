@@ -37,7 +37,11 @@ export const purchaseGame = () => {
 
 	return Schema.decodeSync(Game)({
 		...game,
-		phase: { kind: "actions", offer: Option.none(), seat: "A", dice: [1, 1] },
+		progress: {
+			kind: "running",
+			turn: { seat: "A", timing: { kind: "after-roll", dice: [1, 1] }, actionCardUsed: false },
+			activity: { kind: "ready", offer: Option.none() },
+		},
 		seats: Array.map(game.seats, seat =>
 			seat.id === "A"
 				? { ...seat, hand: { lumber: 5, brick: 5, wool: 5, grain: 5, ore: 5 } }

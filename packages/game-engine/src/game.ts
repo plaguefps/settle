@@ -28,10 +28,6 @@ export const RollRequest = Schema.Struct({ expected: TurnToken })
 
 export type RollRequest = typeof RollRequest.Type
 
-const SevenDice = Dice.check(Schema.makeFilter(dice => dice[0] + dice[1] === 7))
-
-const SevenContext = Schema.Struct({ seat: SeatId, dice: SevenDice })
-
 export const CardCount = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 95 }))
 
 export type CardCount = typeof CardCount.Type
@@ -75,7 +71,56 @@ export const ProposalContext = Schema.Struct({ expected: TurnToken, to: SeatId }
 
 export type ProposalContext = typeof ProposalContext.Type
 
-export const GamePhase = Schema.Union([
+export const TurnTiming = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("before-roll") }),
+	Schema.Struct({ kind: Schema.Literal("after-roll"), dice: Dice }),
+])
+
+export type TurnTiming = typeof TurnTiming.Type
+
+export const TurnFrame = Schema.Struct({
+	seat: SeatId,
+	timing: TurnTiming,
+	actionCardUsed: Schema.Boolean,
+})
+
+export type TurnFrame = typeof TurnFrame.Type
+
+export const DiscardQueue = Schema.Struct({
+	actor: SeatId,
+	remaining: Schema.Array(SeatId).check(Schema.isBetweenLength(0, 3)),
+})
+
+export type DiscardQueue = typeof DiscardQueue.Type
+
+export const Activity = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("ready"), offer: Schema.Option(TradeOffer) }),
+	Schema.Struct({ kind: Schema.Literal("roll-pending"), request: RollRequest }),
+	Schema.Struct({ kind: Schema.Literal("discarding"), queue: DiscardQueue }),
+	Schema.Struct({ kind: Schema.Literal("moving-robber"), cause: Schema.Literal("seven") }),
+	Schema.Struct({ kind: Schema.Literal("choosing-victim"), cause: Schema.Literal("seven") }),
+	Schema.Struct({
+		kind: Schema.Literal("theft-pending"),
+		cause: Schema.Literal("seven"),
+		request: TheftRequest,
+	}),
+	Schema.Struct({
+		kind: Schema.Literal("theft-failed"),
+		cause: Schema.Literal("seven"),
+		victim: SeatId,
+	}),
+])
+
+export type Activity = typeof Activity.Type
+
+export const GameProgress = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("running"), turn: TurnFrame, activity: Activity }),
+	Schema.Struct({ kind: Schema.Literal("finished"), winner: SeatId, turn: TurnFrame }),
+])
+
+export type GameProgress = typeof GameProgress.Type
+
+export const GameStatus = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("terminal"), winner: SeatId }),
 	Schema.Struct({ kind: Schema.Literal("awaiting-roll"), seat: SeatId }),
 	Schema.Struct({ kind: Schema.Literal("roll-pending"), request: RollRequest }),
@@ -87,23 +132,22 @@ export const GamePhase = Schema.Union([
 	}),
 	Schema.Struct({
 		kind: Schema.Literal("discarding"),
-		...SevenContext.fields,
-		queue: Schema.Struct({
-			actor: SeatId,
-			remaining: Schema.Array(SeatId).check(Schema.isBetweenLength(0, 3)),
-		}),
+		seat: SeatId,
+		dice: Dice,
+		queue: DiscardQueue,
 	}),
-	Schema.Struct({ kind: Schema.Literal("moving-robber"), ...SevenContext.fields }),
-	Schema.Struct({ kind: Schema.Literal("choosing-victim"), ...SevenContext.fields }),
+	Schema.Struct({ kind: Schema.Literal("moving-robber"), seat: SeatId, dice: Dice }),
+	Schema.Struct({ kind: Schema.Literal("choosing-victim"), seat: SeatId, dice: Dice }),
 	Schema.Struct({
 		kind: Schema.Literal("theft-pending"),
-		...SevenContext.fields,
+		seat: SeatId,
+		dice: Dice,
 		request: TheftRequest,
 	}),
-	Schema.Struct({ kind: Schema.Literal("theft-failed"), ...SevenContext.fields, victim: SeatId }),
+	Schema.Struct({ kind: Schema.Literal("theft-failed"), seat: SeatId, dice: Dice, victim: SeatId }),
 ])
 
-export type GamePhase = typeof GamePhase.Type
+export type GameStatus = typeof GameStatus.Type
 
 const Hand = CardVector
 
@@ -127,7 +171,7 @@ const Snapshot = Schema.Struct({
 		}),
 	).check(Schema.isBetweenLength(6, 36)),
 	awards: Schema.Struct({ longestRoad: Schema.Option(SeatId) }),
-	phase: GamePhase,
+	progress: GameProgress,
 })
 
 type Snapshot = typeof Snapshot.Type
@@ -187,9 +231,11 @@ const points = (game: Snapshot, seat: SeatId) =>
 	buildingPoints(game, seat) + (Option.contains(game.awards.longestRoad, seat) ? 2 : 0)
 
 function checkVictory(game: Snapshot): Snapshot {
-	const seat = actor(game.phase)
+	const { turn } = game.progress
 
-	return points(game, seat) >= 10 ? { ...game, phase: { kind: "terminal", winner: seat } } : game
+	return points(game, turn.seat) >= 10
+		? { ...game, progress: { kind: "finished", winner: turn.seat, turn } }
+		: game
 }
 
 function settleConstruction(game: Snapshot): Game {
@@ -204,14 +250,10 @@ const total = (hand: CardVector) =>
 const player = (game: Snapshot, id: SeatId) =>
 	Option.getOrThrow(Array.findFirst(game.seats, seat => seat.id === id))
 
-const actor = (phase: GamePhase): SeatId =>
-	phase.kind === "discarding"
-		? phase.queue.actor
-		: phase.kind === "roll-pending"
-			? phase.request.expected.seat
-			: phase.kind === "terminal"
-				? phase.winner
-				: phase.seat
+const actor = (progress: GameProgress): SeatId =>
+	progress.kind === "running" && progress.activity.kind === "discarding"
+		? progress.activity.queue.actor
+		: progress.turn.seat
 
 const capacity = (game: Snapshot, increments: number) =>
 	game.revision <= Number.MAX_SAFE_INTEGER - increments
@@ -244,11 +286,11 @@ const victims = (game: Snapshot, roller: SeatId) => {
 	)
 }
 
-function phaseFloor(game: Snapshot): number {
-	const phase = game.phase
+function activityFloor(game: Snapshot): number {
+	const phase = game.progress.kind === "running" ? game.progress.activity : game.progress
 
 	switch (phase.kind) {
-		case "actions":
+		case "ready":
 			return Option.isSome(phase.offer) ? 2 : 0
 		case "roll-pending":
 			return rollReserve(game) - 1
@@ -266,7 +308,9 @@ function phaseFloor(game: Snapshot): number {
 }
 
 function isValidGame(snapshot: Snapshot): boolean {
-	const { board, seats, roads, buildings, phase } = snapshot
+	const { board, seats, roads, buildings, progress } = snapshot
+	const phase = progress.kind === "running" ? progress.activity : progress
+	const { turn } = progress
 
 	if (!Array.some(board.hexes, hex => hex.id === snapshot.robber)) return false
 	const roster = SeatId.literals.slice(0, snapshot.seatCount)
@@ -288,23 +332,41 @@ function isValidGame(snapshot: Snapshot): boolean {
 		const token = phase.request.expected
 
 		if (
-			!active(token.seat) ||
+			token.seat !== turn.seat ||
 			token.generation !== snapshot.generation ||
 			token.revision !== snapshot.revision
 		)
 			return false
-	} else if (!active(phase.kind === "terminal" ? phase.winner : phase.seat)) return false
+	}
 
-	if (!capacity(snapshot, phaseFloor(snapshot))) return false
+	if (!active(turn.seat)) return false
 
-	if (phase.kind === "actions" && Option.isSome(phase.offer)) {
+	if (progress.kind === "finished" && progress.winner !== turn.seat) return false
+
+	if (progress.kind === "running") {
+		const activity = progress.activity
+
+		if (activity.kind === "roll-pending" && turn.timing.kind !== "before-roll") return false
+
+		if (activity.kind === "ready") {
+			if (Option.isSome(activity.offer) && turn.timing.kind !== "after-roll") return false
+		} else if (
+			activity.kind !== "roll-pending" &&
+			(turn.timing.kind !== "after-roll" || turn.timing.dice[0] + turn.timing.dice[1] !== 7)
+		)
+			return false
+	}
+
+	if (!capacity(snapshot, activityFloor(snapshot))) return false
+
+	if (phase.kind === "ready" && Option.isSome(phase.offer)) {
 		const offer = phase.offer.value
 
 		if (
 			!active(offer.from) ||
 			!active(offer.to) ||
 			offer.from === offer.to ||
-			(phase.seat !== offer.from && phase.seat !== offer.to) ||
+			(turn.seat !== offer.from && turn.seat !== offer.to) ||
 			!validTerms(offer.terms) ||
 			!holds(player(snapshot, offer.from).hand, offer.terms.give)
 		)
@@ -326,13 +388,13 @@ function isValidGame(snapshot: Snapshot): boolean {
 			return false
 	}
 
-	if (phase.kind === "choosing-victim" && victims(snapshot, phase.seat).length === 0) return false
+	if (phase.kind === "choosing-victim" && victims(snapshot, turn.seat).length === 0) return false
 
 	if (phase.kind === "theft-pending" || phase.kind === "theft-failed") {
 		const victim = phase.kind === "theft-pending" ? phase.request.victim : phase.victim
 
 		if (
-			!Array.some(victims(snapshot, phase.seat), seat => seat.id === victim && total(seat.hand) > 0)
+			!Array.some(victims(snapshot, turn.seat), seat => seat.id === victim && total(seat.hand) > 0)
 		)
 			return false
 
@@ -342,7 +404,7 @@ function isValidGame(snapshot: Snapshot): boolean {
 			if (
 				request.expected.generation !== snapshot.generation ||
 				request.expected.revision !== snapshot.revision ||
-				request.expected.seat !== phase.seat ||
+				request.expected.seat !== turn.seat ||
 				request.cardCount !== total(player(snapshot, victim).hand)
 			)
 				return false
@@ -410,7 +472,7 @@ function isValidGame(snapshot: Snapshot): boolean {
 	if (!Option.makeEquivalence<SeatId>((a, b) => a === b)(holder, resolveRoadHolder(snapshot)))
 		return false
 
-	if (phase.kind === "terminal" && points(snapshot, phase.winner) < 10) return false
+	if (phase.kind === "finished" && points(snapshot, phase.winner) < 10) return false
 
 	return Array.every(seats, seat => {
 		const owned = Array.filter(buildings, building => building.seat === seat.id)
@@ -458,7 +520,11 @@ export const startGame = ({
 			roads: view.roads,
 			buildings: Array.map(view.settlements, building => ({ ...building, kind: "settlement" })),
 			awards: { longestRoad: Option.none() },
-			phase: { kind: "awaiting-roll", seat: "A" },
+			progress: {
+				kind: "running",
+				turn: { seat: "A", timing: { kind: "before-roll" }, actionCardUsed: false },
+				activity: { kind: "ready", offer: Option.none() },
+			},
 		}),
 	)
 }
@@ -625,7 +691,7 @@ function rejectToken(game: Game, expected: TurnToken): Result.Result<true, TurnR
 	if (expected.generation !== game.generation || expected.revision !== game.revision)
 		return Result.fail({ kind: "stale-token" })
 
-	const seat = actor(game.phase)
+	const seat = actor(game.progress)
 
 	if (expected.seat !== seat) return Result.fail({ kind: "wrong-seat" })
 
@@ -824,7 +890,8 @@ export const attemptTurn = ({
 	readonly game: Game
 	readonly attempt: TurnAttempt
 }): TurnResult => {
-	if (game.phase.kind === "terminal") return { kind: "rejected", reason: { kind: "wrong-phase" } }
+	if (game.progress.kind === "finished")
+		return { kind: "rejected", reason: { kind: "wrong-phase" } }
 
 	const bilateral =
 		attempt.kind === "propose-trade" ||
@@ -834,24 +901,30 @@ export const attemptTurn = ({
 
 	if (bilateral) return trade(game, attempt)
 
-	if (game.phase.kind === "actions" && Option.isSome(game.phase.offer))
+	const { turn, activity } = game.progress
+
+	if (activity.kind === "ready" && Option.isSome(activity.offer))
 		return { kind: "rejected", reason: { kind: "negotiation-busy" } }
 	const token = rejectToken(game, attempt.expected)
 
 	if (Result.isFailure(token)) return { kind: "rejected", reason: token.failure }
 
-	const requiredPhase = {
-		roll: "awaiting-roll",
-		build: "actions",
-		maritime: "actions",
-		"end-turn": "actions",
+	const requiredActivity = {
+		roll: "ready",
+		build: "ready",
+		maritime: "ready",
+		"end-turn": "ready",
 		discard: "discarding",
 		"move-robber": "moving-robber",
 		"choose-victim": "choosing-victim",
 		"retry-theft": "theft-failed",
 	}[attempt.kind]
 
-	if (game.phase.kind !== requiredPhase)
+	if (
+		activity.kind !== requiredActivity ||
+		(activity.kind === "ready" &&
+			turn.timing.kind !== (attempt.kind === "roll" ? "before-roll" : "after-roll"))
+	)
 		return { kind: "rejected", reason: { kind: "wrong-phase" } }
 
 	const requiredRevisionIncrements = incrementsFor(game, attempt.kind)
@@ -898,34 +971,33 @@ export const attemptTurn = ({
 		return { kind: "accepted", game: Game.make({ ...game, seats, revision }) }
 	}
 
-	const phase: GamePhase = Match.value(attempt).pipe(
-		Match.when(
-			{ kind: "roll" },
-			attempt =>
-				({
-					kind: "roll-pending",
-					request: { expected: { ...attempt.expected, revision } },
-				}) satisfies GamePhase,
-		),
-		Match.when(
-			{ kind: "end-turn" },
-			attempt =>
-				({
-					kind: "awaiting-roll",
-					seat: (
-						{
-							A: "B",
-							B: "C",
-							C: game.seatCount === 4 ? "D" : "A",
-							D: "A",
-						} satisfies globalThis.Record<SeatId, SeatId>
-					)[attempt.expected.seat],
-				}) satisfies GamePhase,
-		),
-		Match.exhaustive,
-	)
+	const progress: GameProgress =
+		attempt.kind === "roll"
+			? {
+					...game.progress,
+					activity: {
+						kind: "roll-pending",
+						request: { expected: { ...attempt.expected, revision } },
+					},
+				}
+			: {
+					kind: "running",
+					turn: {
+						seat: (
+							{
+								A: "B",
+								B: "C",
+								C: game.seatCount === 4 ? "D" : "A",
+								D: "A",
+							} satisfies globalThis.Record<SeatId, SeatId>
+						)[turn.seat],
+						timing: { kind: "before-roll" },
+						actionCardUsed: false,
+					},
+					activity: { kind: "ready", offer: Option.none() },
+				}
 
-	return { kind: "accepted", game: Game.make(checkVictory({ ...game, revision, phase })) }
+	return { kind: "accepted", game: Game.make(checkVictory({ ...game, revision, progress })) }
 }
 
 const terrainResource = {
@@ -988,19 +1060,25 @@ function completeRoll(game: Game, request: RollRequest, dice: Option.Option<Dice
 
 	if (Result.isFailure(token)) return { kind: "rejected", reason: token.failure }
 
-	if (game.phase.kind !== "roll-pending")
+	if (
+		game.progress.kind !== "running" ||
+		game.progress.activity.kind !== "roll-pending" ||
+		!Schema.toEquivalence(RollRequest)(game.progress.activity.request, request)
+	)
 		return { kind: "rejected", reason: { kind: "wrong-phase" } }
 
 	if (game.revision === Number.MAX_SAFE_INTEGER)
 		return { kind: "rejected", reason: { kind: "revision-exhausted" } }
-	const seat = request.expected.seat
 
-	const phase: GamePhase = Option.match(dice, {
-		onNone: () => ({ kind: "awaiting-roll", seat }),
+	const turn: TurnFrame = Option.match(dice, {
+		onNone: () => game.progress.turn,
+		onSome: dice => ({ ...game.progress.turn, timing: { kind: "after-roll", dice } }),
+	})
+
+	const activity: Activity = Option.match(dice, {
+		onNone: () => ({ kind: "ready", offer: Option.none() }),
 		onSome: rolled => {
-			if (rolled[0] + rolled[1] !== 7)
-				return { kind: "actions", seat, dice: rolled, offer: Option.none() }
-			const dice = SevenDice.make(rolled)
+			if (rolled[0] + rolled[1] !== 7) return { kind: "ready", offer: Option.none() }
 
 			const outstanding = Array.map(
 				Array.filter(game.seats, seat => total(seat.hand) > 7),
@@ -1008,13 +1086,8 @@ function completeRoll(game: Game, request: RollRequest, dice: Option.Option<Dice
 			)
 
 			return Array.isArrayNonEmpty(outstanding)
-				? {
-						kind: "discarding",
-						seat,
-						dice,
-						queue: { actor: outstanding[0], remaining: outstanding.slice(1) },
-					}
-				: { kind: "moving-robber", seat, dice }
+				? { kind: "discarding", queue: { actor: outstanding[0], remaining: outstanding.slice(1) } }
+				: { kind: "moving-robber", cause: "seven" }
 		},
 	})
 
@@ -1025,7 +1098,12 @@ function completeRoll(game: Game, request: RollRequest, dice: Option.Option<Dice
 
 	return {
 		kind: "accepted",
-		game: Game.make({ ...game, revision: GameRevision.make(game.revision + 1), phase, seats }),
+		game: Game.make({
+			...game,
+			revision: GameRevision.make(game.revision + 1),
+			progress: { kind: "running", turn, activity },
+			seats,
+		}),
 	}
 }
 
@@ -1096,7 +1174,7 @@ export const GameView = Schema.Struct({
 	robber: HexId,
 	generation: SetupGeneration,
 	revision: GameRevision,
-	phase: GamePhase,
+	phase: GameStatus,
 	turn: AvailableTurn,
 	roads: Snapshot.fields.roads,
 	buildings: Snapshot.fields.buildings,
@@ -1121,8 +1199,48 @@ export const GameView = Schema.Struct({
 
 export type GameView = typeof GameView.Type
 
+function statusOf(game: Snapshot): GameStatus {
+	const { progress } = game
+	const { turn } = progress
+
+	if (progress.kind === "finished") return { kind: "terminal", winner: progress.winner }
+	const activity = progress.activity
+
+	if (activity.kind === "ready")
+		return turn.timing.kind === "before-roll"
+			? { kind: "awaiting-roll", seat: turn.seat }
+			: { kind: "actions", seat: turn.seat, dice: turn.timing.dice, offer: activity.offer }
+
+	if (activity.kind === "roll-pending") return activity
+
+	if (turn.timing.kind !== "after-roll") throw new Error("Invalid seven timing")
+
+	const context = { seat: turn.seat, dice: turn.timing.dice }
+
+	return Match.value(activity).pipe(
+		Match.when({ kind: "discarding" }, activity => ({
+			kind: activity.kind,
+			...context,
+			queue: activity.queue,
+		})),
+		Match.when({ kind: "moving-robber" }, activity => ({ kind: activity.kind, ...context })),
+		Match.when({ kind: "choosing-victim" }, activity => ({ kind: activity.kind, ...context })),
+		Match.when({ kind: "theft-pending" }, activity => ({
+			kind: activity.kind,
+			...context,
+			request: activity.request,
+		})),
+		Match.when({ kind: "theft-failed" }, activity => ({
+			kind: activity.kind,
+			...context,
+			victim: activity.victim,
+		})),
+		Match.exhaustive,
+	)
+}
+
 export const projectGame = ({ game }: { readonly game: Game }): GameView => {
-	const { phase } = game
+	const phase = statusOf(game)
 
 	const turn = Match.value(phase).pipe(
 		Match.when(
@@ -1325,7 +1443,7 @@ export const projectGame = ({ game }: { readonly game: Game }): GameView => {
 }
 
 function tokenFor(game: Game): TurnToken {
-	return { generation: game.generation, revision: game.revision, seat: actor(game.phase) }
+	return { generation: game.generation, revision: game.revision, seat: actor(game.progress) }
 }
 
 function sevenAttempt(
@@ -1333,16 +1451,17 @@ function sevenAttempt(
 	attempt: DiscardAttempt | MoveRobberAttempt | ChooseVictimAttempt | RetryTheftAttempt,
 	revision: GameRevision,
 ): TurnResult {
-	const phase = game.phase
+	const phase = game.progress.kind === "running" ? game.progress.activity : game.progress
+	const { turn } = game.progress
 
 	const reject = (kind: TurnRejection["kind"]): TurnResult => ({
 		kind: "rejected",
 		reason: { kind },
 	})
 
-	if (!("dice" in phase)) return reject("wrong-phase")
-	const context = { seat: phase.seat, dice: SevenDice.make(phase.dice) }
-	const actions = { kind: "actions", ...context, offer: Option.none() } satisfies GamePhase
+	if (game.progress.kind !== "running") return reject("wrong-phase")
+	const context = { cause: "seven" } satisfies { cause: "seven" }
+	const actions = { kind: "ready", offer: Option.none() } satisfies Activity
 
 	if (attempt.kind === "discard" && phase.kind === "discarding") {
 		const decoded = Schema.decodeResult(CardVector)(attempt.cards)
@@ -1361,10 +1480,9 @@ function sevenAttempt(
 		})
 		const remaining = phase.queue.remaining
 
-		const next: GamePhase = Array.isReadonlyArrayNonEmpty(remaining)
+		const next: Activity = Array.isReadonlyArrayNonEmpty(remaining)
 			? {
 					kind: "discarding",
-					...context,
 					queue: { actor: remaining[0], remaining: remaining.slice(1) },
 				}
 			: { kind: "moving-robber", ...context }
@@ -1374,7 +1492,7 @@ function sevenAttempt(
 			game: Game.make({
 				...game,
 				revision,
-				phase: next,
+				progress: { kind: "running", turn, activity: next },
 				seats: Array.map(game.seats, seat =>
 					seat.id === phase.queue.actor ? { ...seat, hand: nextHand } : seat,
 				),
@@ -1395,8 +1513,14 @@ function sevenAttempt(
 			game: Game.make({
 				...moved,
 				revision,
-				phase:
-					victims(moved, phase.seat).length > 0 ? { kind: "choosing-victim", ...context } : actions,
+				progress: {
+					kind: "running",
+					turn,
+					activity:
+						victims(moved, turn.seat).length > 0
+							? { kind: "choosing-victim", ...context }
+							: actions,
+				},
 			}),
 		}
 	}
@@ -1407,13 +1531,13 @@ function sevenAttempt(
 				? attempt.victim
 				: phase.kind === "theft-failed"
 					? phase.victim
-					: phase.seat
+					: turn.seat
 
-		if (!Array.some(victims(game, phase.seat), seat => seat.id === victim))
+		if (!Array.some(victims(game, turn.seat), seat => seat.id === victim))
 			return reject("invalid-victim")
 		const count = total(player(game, victim).hand)
 
-		const next: GamePhase =
+		const next: Activity =
 			count === 0
 				? actions
 				: {
@@ -1426,7 +1550,10 @@ function sevenAttempt(
 						},
 					}
 
-		return { kind: "accepted", game: Game.make({ ...game, revision, phase: next }) }
+		return {
+			kind: "accepted",
+			game: Game.make({ ...game, revision, progress: { kind: "running", turn, activity: next } }),
+		}
 	}
 
 	return reject("wrong-phase")
@@ -1439,10 +1566,14 @@ function completeTheft(
 	request: TheftRequest,
 	cardIndex: Option.Option<TheftIndex>,
 ): TurnResult {
-	if (game.phase.kind !== "theft-pending" || !theftEqual(game.phase.request, request))
+	if (
+		game.progress.kind !== "running" ||
+		game.progress.activity.kind !== "theft-pending" ||
+		!theftEqual(game.progress.activity.request, request)
+	)
 		return { kind: "rejected", reason: { kind: "invalid-request" } }
-	const phase = game.phase
-	const context = { seat: phase.seat, dice: phase.dice }
+
+	const { turn } = game.progress
 
 	if (
 		Option.isSome(cardIndex) &&
@@ -1469,7 +1600,7 @@ function completeTheft(
 		seats = Array.map(seats, seat =>
 			seat.id === request.victim
 				? { ...seat, hand: { ...seat.hand, [resource]: seat.hand[resource] - 1 } }
-				: seat.id === phase.seat
+				: seat.id === turn.seat
 					? { ...seat, hand: { ...seat.hand, [resource]: seat.hand[resource] + 1 } }
 					: seat,
 		)
@@ -1481,9 +1612,13 @@ function completeTheft(
 			...game,
 			seats,
 			revision: GameRevision.make(game.revision + 1),
-			phase: Option.isSome(cardIndex)
-				? { kind: "actions", ...context, offer: Option.none() }
-				: { kind: "theft-failed", ...context, victim: request.victim },
+			progress: {
+				kind: "running",
+				turn,
+				activity: Option.isSome(cardIndex)
+					? { kind: "ready", offer: Option.none() }
+					: { kind: "theft-failed", cause: "seven", victim: request.victim },
+			},
 		}),
 	}
 }
@@ -1530,9 +1665,11 @@ function trade(
 
 	if (expected.generation !== game.generation || expected.revision !== game.revision)
 		return reject("stale-token")
-	const phase = game.phase
+	const phase = game.progress.kind === "running" ? game.progress.activity : game.progress
 
-	if (phase.kind !== "actions") return reject("wrong-phase")
+	const { turn } = game.progress
+
+	if (phase.kind !== "ready" || turn.timing.kind !== "after-roll") return reject("wrong-phase")
 
 	if (!Array.some(game.seats, seat => seat.id === expected.seat)) return reject("wrong-seat")
 	let offer: TradeOffer
@@ -1543,7 +1680,7 @@ function trade(
 		if (
 			attempt.to === expected.seat ||
 			!Array.some(game.seats, seat => seat.id === attempt.to) ||
-			(phase.seat !== expected.seat && phase.seat !== attempt.to)
+			(turn.seat !== expected.seat && turn.seat !== attempt.to)
 		)
 			return reject("invalid-participant")
 		offer = { from: expected.seat, to: attempt.to, terms: attempt.terms }
@@ -1591,12 +1728,16 @@ function trade(
 			...game,
 			seats,
 			revision: GameRevision.make(game.revision + 1),
-			phase: {
-				...phase,
-				offer:
-					attempt.kind === "accept-trade" || attempt.kind === "close-trade"
-						? Option.none()
-						: Option.some(offer),
+			progress: {
+				kind: "running",
+				turn,
+				activity: {
+					...phase,
+					offer:
+						attempt.kind === "accept-trade" || attempt.kind === "close-trade"
+							? Option.none()
+							: Option.some(offer),
+				},
 			},
 		}),
 	}

@@ -70,7 +70,10 @@ describe("Session", () => {
 			expect(final.session.kind).toBe("playing")
 
 			if (final.session.kind !== "playing") throw new Error("Expected game")
-			expect(final.session.game.phase).toEqual({ kind: "awaiting-roll", seat: "A" })
+			expect(projectGame({ game: final.session.game }).phase).toEqual({
+				kind: "awaiting-roll",
+				seat: "A",
+			})
 			expect(final.session.game.revision).toBe(0)
 			expect(final.session.game.buildings).toHaveLength(count * 2)
 			expect(final.log).toHaveLength(0)
@@ -84,9 +87,13 @@ describe("Session", () => {
 		if (query.turn.kind !== "awaiting-roll") throw new Error("Expected roll")
 		const pending = update(ready, Message.AttemptedTurn({ attempt: query.turn.roll })).model
 
-		if (pending.session.kind !== "playing" || pending.session.game.phase.kind !== "roll-pending")
+		if (
+			pending.session.kind !== "playing" ||
+			pending.session.game.progress.kind !== "running" ||
+			pending.session.game.progress.activity.kind !== "roll-pending"
+		)
 			throw new Error("Expected pending")
-		const request = pending.session.game.phase.request
+		const request = pending.session.game.progress.activity.request
 		story(
 			update,
 			given(ready),
@@ -109,7 +116,9 @@ describe("Session", () => {
 			),
 			Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
 			model(current => {
-				expect(current.session.kind === "playing" && current.session.game.phase).toEqual({
+				expect(
+					current.session.kind === "playing" && projectGame({ game: current.session.game }).phase,
+				).toEqual({
 					kind: "awaiting-roll",
 					seat: "B",
 				})
@@ -125,9 +134,13 @@ describe("Session", () => {
 		if (turn.kind !== "awaiting-roll") throw new Error("Expected roll")
 		const pending = update(ready, Message.AttemptedTurn({ attempt: turn.roll })).model
 
-		if (pending.session.kind !== "playing" || pending.session.game.phase.kind !== "roll-pending")
+		if (
+			pending.session.kind !== "playing" ||
+			pending.session.game.progress.kind !== "running" ||
+			pending.session.game.progress.activity.kind !== "roll-pending"
+		)
 			throw new Error("Expected pending")
-		const request = pending.session.game.phase.request
+		const request = pending.session.game.progress.activity.request
 		story(
 			update,
 			given(ready),
@@ -182,7 +195,11 @@ it("purchases an engine-projected city and rejects stale DOM envelopes without r
 
 	const game = Schema.decodeSync(Game)({
 		...ready.session.game,
-		phase: { kind: "actions", offer: Option.none(), seat: "A", dice: [1, 1] },
+		progress: {
+			kind: "running",
+			turn: { seat: "A", timing: { kind: "after-roll", dice: [1, 1] }, actionCardUsed: false },
+			activity: { kind: "ready", offer: Option.none() },
+		},
 		seats: Array.map(ready.session.game.seats, seat =>
 			seat.id === "A"
 				? { ...seat, hand: { lumber: 4, brick: 4, wool: 4, grain: 4, ore: 4 } }
@@ -241,7 +258,7 @@ it("seven pauses without actions or resources", () => {
 		model(current => {
 			if (current.session.kind !== "playing" || ready.session.kind !== "playing")
 				throw new Error("Expected game")
-			expect(current.session.game.phase.kind).toBe("moving-robber")
+			expect(projectGame({ game: current.session.game }).phase.kind).toBe("moving-robber")
 			expect(current.session.game.seats).toEqual(ready.session.game.seats)
 			expect(projectGame({ game: current.session.game }).turn.kind).toBe("moving-robber")
 		}),
@@ -300,7 +317,11 @@ it("delivers doubled city production through the dice command result", () => {
 
 	const game = Schema.decodeSync(Game)({
 		...source,
-		phase: { kind: "awaiting-roll", seat: "A" },
+		progress: {
+			kind: "running",
+			turn: { seat: "A", timing: { kind: "before-roll" }, actionCardUsed: false },
+			activity: { kind: "ready", offer: Option.none() },
+		},
 		buildings: Array.map(source.buildings, (piece, index) =>
 			index === 0 ? { ...piece, kind: "city" } : piece,
 		),
@@ -387,14 +408,18 @@ it("retries failed entropy with a fresh token and ignores the old completion", (
 		message(Message.AttemptedTurn({ attempt: retry })),
 		message(Message.CompletedRoll({ request, dice: [6, 6] })),
 		model(current =>
-			expect(current.session.kind === "playing" && current.session.game.phase.kind).toBe(
-				"roll-pending",
-			),
+			expect(
+				current.session.kind === "playing" &&
+					projectGame({ game: current.session.game }).phase.kind,
+			).toBe("roll-pending"),
 		),
 		Command.resolve(RollDice, Message.CompletedRoll({ request: fresh, dice: [1, 1] })),
 		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
 		model(current =>
-			expect(current.session.kind === "playing" && current.session.game.phase.kind).toBe("actions"),
+			expect(
+				current.session.kind === "playing" &&
+					projectGame({ game: current.session.game }).phase.kind,
+			).toBe("actions"),
 		),
 	)
 })
@@ -411,7 +436,11 @@ it("commits pending theft before command and ignores old completion after retry 
 	const game = Game.make({
 		...base,
 		robber,
-		phase: { kind: "choosing-victim", seat: "C", dice: [3, 4] },
+		progress: {
+			kind: "running",
+			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+			activity: { kind: "choosing-victim", cause: "seven" },
+		},
 	})
 
 	const choices = projectGame({ game }).turn
@@ -420,9 +449,13 @@ it("commits pending theft before command and ignores old completion after retry 
 	const attempt = Option.getOrThrow(Array.findFirst(choices.choices, a => a.victim === "A"))
 	const pending = attemptTurn({ game, attempt })
 
-	if (pending.kind !== "accepted" || pending.game.phase.kind !== "theft-pending")
+	if (
+		pending.kind !== "accepted" ||
+		pending.game.progress.kind !== "running" ||
+		pending.game.progress.activity.kind !== "theft-pending"
+	)
 		throw new Error("pending")
-	const request = pending.game.phase.request
+	const request = pending.game.progress.activity.request
 	const failed = failTheft({ game: pending.game, request })
 
 	if (failed.kind !== "accepted") throw new Error("failed")
@@ -432,9 +465,13 @@ it("commits pending theft before command and ignores old completion after retry 
 		throw new Error("retry")
 	const retry = attemptTurn({ game: failed.game, attempt: recovery.recovery.attempt })
 
-	if (retry.kind !== "accepted" || retry.game.phase.kind !== "theft-pending")
+	if (
+		retry.kind !== "accepted" ||
+		retry.game.progress.kind !== "running" ||
+		retry.game.progress.activity.kind !== "theft-pending"
+	)
 		throw new Error("pending retry")
-	const fresh = retry.game.phase.request
+	const fresh = retry.game.progress.activity.request
 
 	story(
 		update,
@@ -466,7 +503,11 @@ it("ignores stale discard edits and clears the accepted actor draft", () => {
 
 	const game = Game.make({
 		...base,
-		phase: { kind: "discarding", seat: "C", dice: [3, 4], queue: { actor: "A", remaining: [] } },
+		progress: {
+			kind: "running",
+			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+			activity: { kind: "discarding", queue: { actor: "A", remaining: [] } },
+		},
 	})
 
 	const turn = projectGame({ game }).turn
@@ -493,9 +534,10 @@ it("ignores stale discard edits and clears the accepted actor draft", () => {
 		message(Message.EditedDiscard({ expected, resource: "brick", value: "4" })),
 		model(current => {
 			expect(Option.isNone(current.discardDraft)).toBe(true)
-			expect(current.session.kind === "playing" && current.session.game.phase.kind).toBe(
-				"moving-robber",
-			)
+			expect(
+				current.session.kind === "playing" &&
+					projectGame({ game: current.session.game }).phase.kind,
+			).toBe("moving-robber")
 		}),
 	)
 })

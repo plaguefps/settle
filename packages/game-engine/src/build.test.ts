@@ -59,12 +59,7 @@ const base = handoff(3)
 const token = (game: Game): TurnToken => ({
 	generation: game.generation,
 	revision: game.revision,
-	seat:
-		game.phase.kind === "roll-pending"
-			? game.phase.request.expected.seat
-			: game.phase.kind === "terminal"
-				? game.phase.winner
-				: game.phase.seat,
+	seat: game.progress.turn.seat,
 })
 
 const buy = (game: Game, target: BuildTarget): BuildAttempt => ({
@@ -82,13 +77,14 @@ const roll = (game: Game, dice: typeof import("./index").Dice.Type = [1, 1]): Ga
 	if (view.turn.kind !== "awaiting-roll") throw new Error("expected roll")
 	const pending = accepted(attemptTurn({ game, attempt: view.turn.roll }))
 
-	if (pending.phase.kind !== "roll-pending") throw new Error("expected pending")
+	if (pending.progress.kind !== "running" || pending.progress.activity.kind !== "roll-pending")
+		throw new Error("expected pending")
 	expect(projectGame({ game: pending }).turn).toEqual({
 		kind: "roll-pending",
-		request: pending.phase.request,
+		request: pending.progress.activity.request,
 	})
 
-	return accepted(resolveRoll({ game: pending, request: pending.phase.request, dice }))
+	return accepted(resolveRoll({ game: pending, request: pending.progress.activity.request, dice }))
 }
 
 const funded = (game: Game = roll(base)): Game =>
@@ -219,7 +215,7 @@ describe("construction after real setup handoff", () => {
 			const before = projectGame({ game })
 			const after = apply(game, target)
 			expect(after.revision).toBe(game.revision + 1)
-			expect(after.phase).toEqual(game.phase)
+			expect(projectGame({ game: after }).phase).toEqual(projectGame({ game: game }).phase)
 
 			for (const resource of Resource.literals) {
 				expect(aView(after).hand[resource]).toBe(
@@ -264,8 +260,8 @@ describe("construction after real setup handoff", () => {
 
 		if (turn.kind !== "actions") throw new Error("expected actions")
 		const next = accepted(attemptTurn({ game, attempt: turn.endTurn }))
-		expect(next.phase).toEqual({ kind: "awaiting-roll", seat: "B" })
-		expect(roll(next).phase).toEqual({
+		expect(projectGame({ game: next }).phase).toEqual({ kind: "awaiting-roll", seat: "B" })
+		expect(projectGame({ game: roll(next) }).phase).toEqual({
 			kind: "actions",
 			offer: Option.none(),
 			seat: "B",
@@ -304,7 +300,11 @@ describe("construction after real setup handoff", () => {
 		] as const) {
 			const waiting = Game.make({
 				...snapshot,
-				phase: { kind: "awaiting-roll", seat: "A" },
+				progress: {
+					kind: "running",
+					turn: { seat: "A", timing: { kind: "before-roll" }, actionCardUsed: false },
+					activity: { kind: "ready", offer: Option.none() },
+				},
 				seats: Array.map(snapshot.seats, seat => ({
 					...seat,
 					hand: { lumber: 0, wool: 0, grain: 0, brick: 0, ore: 0 },
@@ -418,12 +418,28 @@ describe("deterministic construction and scarcity fixtures", () => {
 			reject(game, { ...attempt, expected }, "stale-token")
 		reject(game, { ...attempt, expected: { ...attempt.expected, seat: "B" } }, "wrong-seat")
 
-		for (const phase of [
-			{ kind: "awaiting-roll", seat: "A" },
-			{ kind: "roll-pending", request: { expected: token(game) } },
-			{ kind: "moving-robber", seat: "A", dice: [3, 4] },
-		] satisfies Game["phase"][]) {
-			const snapshot = Game.make({ ...game, phase })
+		for (const progress of [
+			{
+				kind: "running",
+				turn: { seat: "A", timing: { kind: "before-roll" }, actionCardUsed: false },
+				activity: { kind: "ready", offer: Option.none() },
+			},
+			{
+				kind: "running",
+				turn: {
+					seat: { expected: token(game) }.expected.seat,
+					timing: { kind: "before-roll" },
+					actionCardUsed: false,
+				},
+				activity: { kind: "roll-pending", request: { expected: token(game) } },
+			},
+			{
+				kind: "running",
+				turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+				activity: { kind: "moving-robber", cause: "seven" },
+			},
+		] satisfies Game["progress"][]) {
+			const snapshot = Game.make({ ...game, progress })
 			reject(snapshot, buy(snapshot, attempt.target), "wrong-phase")
 		}
 
@@ -705,7 +721,18 @@ describe("shared legality query", () => {
 			]) {
 				const game = Game.make({ ...initial, revision: GameRevision.make(revision) })
 				const view = projectGame({ game })
-				expect(view.phase).toEqual(game.phase)
+				expect(
+					game.progress.turn.timing.kind === "after-roll" ? view.phase : view.phase.kind,
+				).toEqual(
+					game.progress.turn.timing.kind === "after-roll"
+						? {
+								kind: "actions",
+								seat: game.progress.turn.seat,
+								dice: game.progress.turn.timing.dice,
+								offer: Option.none(),
+							}
+						: "awaiting-roll",
+				)
 
 				if (view.turn.kind === "awaiting-roll")
 					expect(attemptTurn({ game, attempt: view.turn.roll }).kind).toBe("accepted")

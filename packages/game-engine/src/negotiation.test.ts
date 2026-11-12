@@ -57,7 +57,11 @@ const fixture = (count: 3 | 4 = 3) => {
 
 	return Game.make({
 		...base,
-		phase: { kind: "actions", seat: "A", dice: [3, 4], offer: Option.none() },
+		progress: {
+			kind: "running",
+			turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+			activity: { kind: "ready", offer: Option.none() },
+		},
 		seats: Array.map(base.seats, seat => ({
 			...seat,
 			hand: { brick: 3, lumber: 3, wool: 3, grain: 3, ore: 3 },
@@ -126,7 +130,7 @@ describe("bilateral negotiation", () => {
 						expect(seat.hand[resource]).toBe(3 + delta)
 					}
 
-				expect(paid.phase).toEqual(game.phase)
+				expect(projectGame({ game: paid }).phase).toEqual(projectGame({ game: game }).phase)
 				reject(paid, attempt, "stale-token")
 			}
 	})
@@ -260,7 +264,11 @@ describe("bilateral negotiation", () => {
 				Result.isFailure(
 					Schema.decodeUnknownResult(Game)({
 						...base,
-						phase: { ...game.phase, offer: Option.some(offer) },
+						progress: {
+							kind: "running",
+							turn: game.progress.turn,
+							activity: { kind: "ready", offer: Option.some(offer) },
+						},
 					}),
 				),
 			).toBe(true)

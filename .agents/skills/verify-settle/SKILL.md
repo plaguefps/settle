@@ -5,7 +5,7 @@ description: Drive Settle's local browser game from placement through victory, p
 
 # Verify Settle
 
-Verify complete local games or focused journeys at `/`. Three or four fixed local seats place initial pieces, then A rolls. Seven resolves through ordered discards, a different hex, explicit victim choice, and one weighted resource draw. There is no backend, login, or persistence. Reload starts fresh at seed 2025 and three seats.
+Verify complete local games or focused journeys at `/`. Three or four fixed local seats place initial pieces, then A rolls. After setup, each panel shows five resource counts only for the seat that must act: the active seat, the discard actor, or the recipient of an open offer. Every other panel shows `N cards in hand`. Seven resolves through ordered discards, a different hex, explicit victim choice, and one weighted resource draw. There is no backend, login, or persistence. Reload starts fresh at seed 2025 and three seats.
 
 ## Launch
 

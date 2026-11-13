@@ -1,0 +1,13 @@
+---
+title: "Request recovery"
+---
+stateDiagram-v2
+  s0: Ready for an action
+  s1: Waiting for a result
+  s2: Result failed
+  [*] --> s0
+  s0 --> s1: you request an action
+  s1 --> s2: the action fails
+  s1 --> s0: the matching result arrives or you restart
+  s2 --> s0: you restart
+  s2 --> s1: you retry with a fresh request

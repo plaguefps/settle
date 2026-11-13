@@ -1,0 +1,22 @@
+---
+title: "From placement to normal turns"
+---
+stateDiagram-v2
+  s0: Place settlements and roads
+  s1: Shuffle the deck
+  s2: Your turn before rolling
+  s3: Shuffle failed
+  s4: Game won
+  s5: Roll the dice
+  s6: Build, buy, or trade
+  [*] --> s0
+  s0 --> s1: you place the next piece
+  s1 --> s2: the deck is ready
+  s1 --> s3: the shuffle fails
+  s2 --> s4: your score reaches victory
+  s2 --> s5: you roll the dice
+  s3 --> s1: you retry the shuffle
+  s5 --> s2: the dice draw fails
+  s5 --> s6: the dice arrive [ordinary roll]
+  s6 --> s2: you end your turn
+  s6 --> s4: your score reaches victory

@@ -4,6 +4,7 @@ import {
 	TurnToken,
 	type PlayerView,
 	type SetupAttempt,
+	TradeOffer,
 	type TurnAttempt,
 } from "@settle/game-engine"
 import {
@@ -381,6 +382,21 @@ const playView = (view: Option.Option<RoomView>) =>
 const playerOf = (view: Option.Option<RoomView>) =>
 	Option.flatMap(view, view => (view.kind === "playing" ? Option.some(view.view) : Option.none()))
 
+const offerOf = (view: PlayerView) =>
+	view.phase.kind === "actions" ? view.phase.offer : Option.none<TradeOffer>()
+
+const offerEqual = Schema.toEquivalence(TradeOffer)
+
+/** Offers are public: a new or changed offer is logged with its terms, and a closed one as closed. */
+const offerLines = (old: Option.Option<TradeOffer>, next: Option.Option<TradeOffer>) =>
+	Option.match(next, {
+		onNone: () => (Option.isSome(old) ? ["The trade offer closed."] : []),
+		onSome: offer =>
+			Option.exists(old, previous => offerEqual(previous, offer))
+				? []
+				: [`Seat ${offer.from} offered seat ${offer.to} ${formatTerms(offer.terms)}.`],
+	})
+
 const turnLines = (old: PlayerView, next: PlayerView) => [
 	...Option.toArray(
 		Option.flatMap(
@@ -392,13 +408,7 @@ const turnLines = (old: PlayerView, next: PlayerView) => [
 				),
 		),
 	),
-	...(next.phase.kind === "actions" &&
-	Option.isSome(next.phase.offer) &&
-	!(old.phase.kind === "actions" && Option.isSome(old.phase.offer))
-		? [
-				`Seat ${next.phase.offer.value.from} offered seat ${next.phase.offer.value.to} ${formatTerms(next.phase.offer.value.terms)}.`,
-			]
-		: []),
+	...offerLines(offerOf(old), offerOf(next)),
 	...(old.robber !== next.robber ? [`The robber moved to ${next.robber}.`] : []),
 	...(old.phase.kind !== "awaiting-roll" &&
 	old.phase.kind !== "terminal" &&
@@ -441,9 +451,6 @@ export const describeChange = ({
 
 	return [
 		...(wasLobby ? ["The game started. Initial placement begins with seat A."] : []),
-		...(Option.exists(before, view => view.kind === "placing") && after.kind === "playing"
-			? ["Initial placement complete."]
-			: []),
 		...Array.map(
 			Array.filter(
 				now.buildings,
@@ -456,6 +463,9 @@ export const describeChange = ({
 			Array.filter(now.roads, piece => !Array.some(was.roads, old => old.edge === piece.edge)),
 			piece => `Seat ${piece.seat} placed a road at ${piece.edge}.`,
 		),
+		...(Option.exists(before, view => view.kind === "placing") && after.kind === "playing"
+			? ["Initial placement complete."]
+			: []),
 		...Option.match(Option.all([playerOf(before), playerOf(Option.some(after))]), {
 			onNone: () => [],
 			onSome: ([old, next]) => turnLines(old, next),

@@ -19,11 +19,18 @@ import {
 	type RoomView,
 } from "@settle/protocol"
 import { Array, Duration, Effect, Match, Option, Result, Schema } from "effect"
+// oxlint-disable effecttsgo/unstable-api-usage -- Foldkit's Http layer provides effect/http's HttpClient.
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import { Command, Dom, Http, ManagedResource, Navigation, type Update } from "foldkit"
-import { isNewer, RoomSocket, sendMessage, socketUrl, type ConnectionRequest } from "./connections/room"
+import {
+	isNewer,
+	RoomSocket,
+	sendMessage,
+	socketUrl,
+	type ConnectionRequest,
+} from "./connections/room"
 import {
 	DevelopmentHandUI,
 	formatTerms,
@@ -59,7 +66,7 @@ export type Connection = typeof Connection.Type
 export const RoomRequest = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("none") }),
 	Schema.Struct({ kind: Schema.Literal("creating") }),
-	Schema.Struct({ kind: Schema.Literal("claiming"), seat: SeatId }),
+	Schema.Struct({ kind: Schema.Literal("claiming") }),
 ])
 
 export type RoomRequest = typeof RoomRequest.Type
@@ -133,15 +140,6 @@ export const heldPlayer = (model: OnlineModel): Option.Option<PlayerView> =>
 	Option.flatMap(model.held, frame =>
 		frame.view.kind === "playing" ? Option.some(frame.view.view) : Option.none(),
 	)
-
-const nextSeat = (seat: SeatId): Option.Option<SeatId> =>
-	seat === "A"
-		? Option.some("B")
-		: seat === "B"
-			? Option.some("C")
-			: seat === "C"
-				? Option.some("D")
-				: Option.none()
 
 const reconnectDelay = (attempt: number) =>
 	Duration.millis(Math.min(500 * 2 ** (attempt - 1), 8000))
@@ -367,6 +365,55 @@ const diceOf = (view: PlayerView) =>
 			? Option.some(view.phase.timing.dice)
 			: Option.none()
 
+type PlayView = Exclude<RoomView, { kind: "lobby" }>
+
+const piecesOf = (view: PlayView) =>
+	view.kind === "placing"
+		? {
+				roads: view.view.roads,
+				buildings: Array.map(view.view.settlements, piece => ({ ...piece, kind: "settlement" })),
+			}
+		: { roads: view.view.roads, buildings: view.view.buildings }
+
+const playView = (view: Option.Option<RoomView>) =>
+	Option.filter(view, (view): view is PlayView => view.kind !== "lobby")
+
+const playerOf = (view: Option.Option<RoomView>) =>
+	Option.flatMap(view, view => (view.kind === "playing" ? Option.some(view.view) : Option.none()))
+
+const turnLines = (old: PlayerView, next: PlayerView) => [
+	...Option.toArray(
+		Option.flatMap(
+			old.phase.kind === "awaiting-roll" ? Option.some(old.phase.seat) : Option.none(),
+			seat =>
+				Option.map(
+					diceOf(next),
+					dice => `Seat ${seat} rolled ${dice[0]} + ${dice[1]} = ${dice[0] + dice[1]}.`,
+				),
+		),
+	),
+	...(next.phase.kind === "actions" &&
+	Option.isSome(next.phase.offer) &&
+	!(old.phase.kind === "actions" && Option.isSome(old.phase.offer))
+		? [
+				`Seat ${next.phase.offer.value.from} offered seat ${next.phase.offer.value.to} ${formatTerms(next.phase.offer.value.terms)}.`,
+			]
+		: []),
+	...(old.robber !== next.robber ? [`The robber moved to ${next.robber}.`] : []),
+	...(old.phase.kind !== "awaiting-roll" &&
+	old.phase.kind !== "terminal" &&
+	next.phase.kind === "awaiting-roll" &&
+	old.phase.seat !== next.phase.seat
+		? [`Seat ${old.phase.seat} ended turn. Seat ${next.phase.seat} to roll.`]
+		: []),
+	...Option.toArray(
+		Option.map(
+			Option.filter(next.winner, () => Option.isNone(old.winner)),
+			winner => `Seat ${winner.seat} wins with ${winner.total} points.`,
+		),
+	),
+]
+
 /** Public log lines for the change between two views of the same room. */
 export const describeChange = ({
 	before,
@@ -375,32 +422,26 @@ export const describeChange = ({
 	readonly before: Option.Option<RoomView>
 	readonly after: RoomView
 }): ReadonlyArray<string> => {
-	const previous = Option.getOrUndefined(before)
+	const wasLobby = Option.exists(before, view => view.kind === "lobby")
 
 	if (after.kind === "lobby")
-		return previous?.kind === "lobby" && seatList(previous.seats) === seatList(after.seats)
+		return Option.exists(
+			before,
+			view => view.kind === "lobby" && seatList(view.seats) === seatList(after.seats),
+		)
 			? []
 			: [`Seats claimed: ${seatList(after.seats)}.`]
 
-	const pieces = (view: Exclude<RoomView, { kind: "lobby" }>) =>
-		view.kind === "placing"
-			? {
-					roads: view.view.roads,
-					buildings: Array.map(view.view.settlements, piece => ({ ...piece, kind: "settlement" })),
-				}
-			: { roads: view.view.roads, buildings: view.view.buildings }
+	const was = Option.match(playView(before), {
+		onNone: () => ({ roads: [], buildings: [] }),
+		onSome: piecesOf,
+	})
 
-	const was =
-		previous === undefined || previous.kind === "lobby"
-			? { roads: [], buildings: [] }
-			: pieces(previous)
-	const now = pieces(after)
+	const now = piecesOf(after)
 
-	const lines = [
-		...(previous?.kind === "lobby" || (previous === undefined && after.kind === "placing")
-			? ["The game started. Initial placement begins with seat A."]
-			: []),
-		...(previous?.kind === "placing" && after.kind === "playing"
+	return [
+		...(wasLobby ? ["The game started. Initial placement begins with seat A."] : []),
+		...(Option.exists(before, view => view.kind === "placing") && after.kind === "playing"
 			? ["Initial placement complete."]
 			: []),
 		...Array.map(
@@ -415,41 +456,10 @@ export const describeChange = ({
 			Array.filter(now.roads, piece => !Array.some(was.roads, old => old.edge === piece.edge)),
 			piece => `Seat ${piece.seat} placed a road at ${piece.edge}.`,
 		),
-	]
-
-	if (after.kind !== "playing" || previous?.kind !== "playing") return lines
-	const [old, next] = [previous.view, after.view]
-	const rolled = old.phase.kind === "awaiting-roll" ? diceOf(next) : Option.none()
-
-	return [
-		...lines,
-		...Option.toArray(
-			Option.map(
-				rolled,
-				dice =>
-					`Seat ${old.phase.kind === "awaiting-roll" ? old.phase.seat : ""} rolled ${dice[0]} + ${dice[1]} = ${dice[0] + dice[1]}.`,
-			),
-		),
-		...(next.phase.kind === "actions" &&
-		Option.isSome(next.phase.offer) &&
-		!(old.phase.kind === "actions" && Option.isSome(old.phase.offer))
-			? [
-					`Seat ${next.phase.offer.value.from} offered seat ${next.phase.offer.value.to} ${formatTerms(next.phase.offer.value.terms)}.`,
-				]
-			: []),
-		...(old.robber !== next.robber ? [`The robber moved to ${next.robber}.`] : []),
-		...(old.phase.kind !== "awaiting-roll" &&
-		next.phase.kind === "awaiting-roll" &&
-		old.phase.kind !== "terminal" &&
-		old.phase.seat !== next.phase.seat
-			? [`Seat ${old.phase.seat} ended turn. Seat ${next.phase.seat} to roll.`]
-			: []),
-		...Option.toArray(
-			Option.map(
-				Option.filter(next.winner, () => Option.isNone(old.winner)),
-				winner => `Seat ${winner.seat} wins with ${winner.total} points.`,
-			),
-		),
+		...Option.match(Option.all([playerOf(before), playerOf(Option.some(after))]), {
+			onNone: () => [],
+			onSome: ([old, next]) => turnLines(old, next),
+		}),
 	]
 }
 
@@ -537,33 +547,23 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 			Option.isNone(model.code) || model.request.kind !== "none" || model.connection.kind !== "idle"
 				? { model }
 				: {
-						model: { ...model, request: { kind: "claiming", seat: "B" }, notice: Option.none() },
+						model: { ...model, request: { kind: "claiming" }, notice: Option.none() },
 						commands: [ClaimSeat({ origin: model.origin, code: model.code.value, seat: "B" })],
 					},
 		ClaimedSeat: () =>
 			model.request.kind !== "claiming"
 				? { model }
 				: { model: connect({ ...model, request: { kind: "none" } }, 0) },
-		RefusedClaim: ({ seat, reason }) => {
-			if (
-				model.request.kind !== "claiming" ||
-				model.request.seat !== seat ||
-				Option.isNone(model.code)
-			)
-				return { model }
-			const next = nextSeat(seat)
-
-			// Seats are tried one at a time, lowest free first, so a joiner never leaves a gap.
-			if (reason === "seat-taken" && Option.isSome(next))
-				return {
-					model: { ...model, request: { kind: "claiming", seat: next.value } },
-					commands: [ClaimSeat({ origin: model.origin, code: model.code.value, seat: next.value })],
-				}
-
-			return {
-				model: { ...model, request: { kind: "none" }, notice: Option.some(refusalText(reason)) },
-			}
-		},
+		RefusedClaim: ({ reason }) =>
+			model.request.kind !== "claiming"
+				? { model }
+				: {
+						model: {
+							...model,
+							request: { kind: "none" },
+							notice: Option.some(refusalText(reason)),
+						},
+					},
 		ClickedStart: () => {
 			if (
 				Option.isSome(model.pending) ||
@@ -671,19 +671,21 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 								),
 							}
 				case "rejected": {
-					const settled = reply(model, message.id) ? { ...model, pending: Option.none() } : model
+					const settled: OnlineModel = {
+						...model,
+						pending: reply(model, message.id) ? Option.none() : model.pending,
+						placementError: Option.some(rejectionText(message.reason)),
+					}
 
 					return {
-						model: {
-							...settled,
-							placementError: Option.some(rejectionText(message.reason)),
-							...(message.reason.kind === "room-unavailable"
+						model:
+							message.reason.kind === "room-unavailable"
 								? {
-										connection: { kind: "unavailable" as const },
+										...settled,
+										connection: { kind: "unavailable" },
 										notice: Option.some(refusalText("room-unavailable")),
 									}
-								: {}),
-						},
+								: settled,
 					}
 				}
 			}

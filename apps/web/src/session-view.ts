@@ -46,7 +46,8 @@ export type Table =
 			readonly preview: (
 				attempt: TurnAttempt,
 			) => Option.Option<
-				{ readonly kind: "accepted" } | { readonly kind: "rejected"; readonly reason: TurnRejection }
+				| { readonly kind: "accepted" }
+				| { readonly kind: "rejected"; readonly reason: TurnRejection }
 			>
 	  }
 

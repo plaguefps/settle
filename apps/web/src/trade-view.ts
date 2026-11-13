@@ -133,6 +133,7 @@ export const tradeControls = ({
 
 	const ready =
 		Result.isSuccess(parsed) && !Option.exists(preview, verdict => verdict.kind === "rejected")
+
 	const hand = Option.map(seatView(draft.context.expected.seat), view => view.own.hand)
 
 	return h.div(

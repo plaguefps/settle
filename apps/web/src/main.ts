@@ -36,12 +36,12 @@ import {
 	failRoll,
 } from "@settle/game-engine"
 import { Resource, Board, Seed, createBaseBoard } from "@settle/game-model"
-import { Array, Effect, Match, Option, Record, Random, Result, Schema, String } from "effect"
 import { MessageId, RoomCode, ServerMessage } from "@settle/protocol"
+import { Array, Effect, Match, Option, Record, Random, Result, Schema, String } from "effect"
 import { Command, Url, type Runtime, type Update } from "foldkit"
-import { UrlRequest } from "foldkit/navigation"
 import * as Dom from "foldkit/dom"
 import { defineMessageUnion } from "foldkit/message"
+import { UrlRequest } from "foldkit/navigation"
 import { BoardAnimation, BoardAnimationFinished, BoardAttempt } from "./board-renderer"
 
 export const Session = Schema.Union([

@@ -617,3 +617,97 @@ button:disabled {
 	padding: 0.5rem;
 	font: inherit;
 }
+.play-online {
+	font-size: 13px;
+	font-weight: 600;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	white-space: nowrap;
+}
+.online-status {
+	margin-top: 18px;
+	padding: 12px 16px;
+	border: 1px solid #cbd5da;
+	border-left: 4px solid #3f7a52;
+	border-radius: 6px;
+	background: #f2f5f5;
+	display: grid;
+	gap: 6px;
+	font-size: 14px;
+}
+.online-status .connection {
+	font-weight: 600;
+}
+.online-connecting,
+.online-waiting {
+	border-left-color: #af752b;
+}
+.online-unavailable,
+.online-idle {
+	border-left-color: #a2432f;
+}
+.online-status button,
+.lobby-panel button,
+.invite button {
+	justify-self: start;
+	padding: 10px 14px;
+	border: 1px solid #173f50;
+	border-radius: 4px;
+	color: #173f50;
+	background: transparent;
+}
+.lobby-panel button.primary {
+	color: #f7f4e9;
+	background: #173f50;
+	font-weight: 600;
+}
+.lobby-panel,
+.invite {
+	display: grid;
+	gap: 12px;
+	margin-top: 24px;
+	max-width: 560px;
+	font-size: 15px;
+	line-height: 1.5;
+}
+.lobby-seats {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 6px;
+}
+.lobby-seats li {
+	padding: 10px 12px;
+	border: 1px solid #cbd5da;
+	border-radius: 4px;
+	background: #fff;
+}
+.lobby-seats li.open {
+	color: #627680;
+	border-style: dashed;
+}
+.invite label {
+	font-weight: 600;
+}
+.invite-row {
+	display: flex;
+	gap: 8px;
+	min-width: 0;
+}
+.invite-row input {
+	flex: 1;
+	min-width: 0;
+	font: inherit;
+	font-size: 13px;
+	padding: 10px 8px;
+	border: 1px solid #8b9da5;
+	border-radius: 4px;
+}
+.invite .hint {
+	font-size: 13px;
+	color: #5e7480;
+}
+.seat-badge {
+	color: #17313d;
+}

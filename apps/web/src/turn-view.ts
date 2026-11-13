@@ -131,9 +131,7 @@ export const turnControls = ({
 						[
 							h.Id("seat-count"),
 							h.Value(String(seatCount)),
-							h.OnChange(value =>
-								Message.SelectedSeatCount({ seatCount: value === "4" ? 4 : 3 }),
-							),
+							h.OnChange(value => Message.SelectedSeatCount({ seatCount: value === "4" ? 4 : 3 })),
 						],
 						[h.option([h.Value("3")], ["3 seats"]), h.option([h.Value("4")], ["4 seats"])],
 					),
@@ -431,11 +429,11 @@ export const turnControls = ({
 											? `Waiting for seat ${setup.value.progress.seat}`
 											: Option.isSome(setup) && setup.value.progress.kind !== "complete"
 												? `${setup.value.progress.kind === "road" ? "Road" : "Settlement"} target for seat ${setup.value.progress.seat}`
-											: Option.isSome(turn) && turn.value.kind === "moving-robber"
-												? "Robber hex target"
-												: Option.isSome(turn) && turn.value.kind === "free-roads"
-													? "Free road target"
-													: `${ui.buildKind} target`,
+												: Option.isSome(turn) && turn.value.kind === "moving-robber"
+													? "Robber hex target"
+													: Option.isSome(turn) && turn.value.kind === "free-roads"
+														? "Free road target"
+														: `${ui.buildKind} target`,
 									],
 								),
 								h.select(
@@ -469,10 +467,7 @@ export const turnControls = ({
 																Array.findFirstIndex(board.edges, edge => edge.id === id),
 															)
 														: Option.getOrThrow(
-																Array.findFirstIndex(
-																	board.vertices,
-																	vertex => vertex.id === id,
-																),
+																Array.findFirstIndex(board.vertices, vertex => vertex.id === id),
 															)
 
 											const label = Option.map(

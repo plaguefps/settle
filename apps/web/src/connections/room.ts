@@ -8,7 +8,6 @@ import {
 } from "@settle/protocol"
 import {
 	type Cause,
-	Data,
 	Effect,
 	Option,
 	Order,
@@ -36,7 +35,12 @@ export type RoomChannel = {
 export const RoomSocket = ManagedResource.tag<RoomChannel>()("RoomSocket")
 
 /** The browser refused or lost the upgrade before it opened. It reports no HTTP status. */
-export class SocketRefused extends Data.TaggedError("SocketRefused")<{ readonly epoch: number }> {}
+export class SocketRefused extends Schema.TaggedError<
+	SocketRefused,
+	{ readonly brand: unique symbol }
+>()("SocketRefused", {
+	epoch: Schema.Int,
+}) {}
 
 /** What the model asks of the connection: a socket for `epoch`, and whether it is open yet. */
 export const ConnectionRequest = Schema.Struct({
@@ -72,7 +76,7 @@ const open = ({ url, epoch }: { readonly url: string; readonly epoch: number }) 
 				Queue.offerUnsafe(inbox, { kind: "closed", code: event.code, reason: event.reason })
 				Queue.endUnsafe(inbox)
 				// Ignored once the socket has opened; the subscription reports that close instead.
-				resume(Effect.fail(new SocketRefused({ epoch })))
+				resume(Effect.fail(SocketRefused.make({ epoch })))
 			})
 
 			socket.addEventListener("open", () => resume(Effect.succeed(socket)))
@@ -165,7 +169,7 @@ export const sendMessage = (message: ClientMessage) =>
 		const frame = yield* Schema.encodeEffect(ClientFrame)(message)
 
 		if (channel.socket.readyState !== WebSocket.OPEN)
-			return yield* new SocketRefused({ epoch: channel.epoch })
+			return yield* SocketRefused.make({ epoch: channel.epoch })
 
 		yield* Effect.try(() => channel.socket.send(frame))
 	})

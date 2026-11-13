@@ -1,20 +1,33 @@
 import { Board, createBaseBoard } from "@settle/game-model"
 import { Effect } from "effect"
 import { Runtime } from "foldkit"
+import {
+	AppModel,
+	initApp,
+	managedResources,
+	subscriptions,
+	updateApp,
+	viewApp,
+} from "./application"
 import { registerBoardElement } from "./board-element"
-import { Message, Model, init, update } from "./main"
-import { view } from "./view"
+import { Message } from "./main"
 import "./style.css"
 
 registerBoardElement()
 
 Runtime.run(
 	Runtime.makeApplication({
-		Model,
+		Model: AppModel,
 		Flags: Board,
-		init,
-		update,
-		view,
+		init: initApp,
+		update: updateApp,
+		view: viewApp,
+		routing: {
+			onUrlRequest: request => Message.RequestedUrl({ request }),
+			onUrlChange: url => Message.ChangedUrl({ url }),
+		},
+		managedResources,
+		subscriptions,
 		container: document.getElementById("root"),
 		devTools: { Message },
 	}),

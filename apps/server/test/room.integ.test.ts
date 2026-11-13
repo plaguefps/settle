@@ -50,6 +50,7 @@ const post = <A, I>(
 	path: string,
 	schema: Schema.Codec<A, I>,
 	body: ClaimSeat | Record<string, never>,
+	cookie = "",
 ) =>
 	Effect.gen(function* () {
 		const client = yield* HttpClient.HttpClient
@@ -57,6 +58,7 @@ const post = <A, I>(
 		const response = yield* client.execute(
 			HttpClientRequest.post(`${origin}${path}`).pipe(
 				HttpClientRequest.setHeader("Origin", origin),
+				HttpClientRequest.setHeader("Cookie", cookie),
 				HttpClientRequest.bodyJsonUnsafe(body),
 			),
 		)
@@ -205,6 +207,57 @@ test(
 			if (frame.message.kind === "view") expect(frame.message.view.viewer).toBe("B")
 
 		for (const seat of seats) seat.socket.close(1000, "done")
+
+		// Reconnect after every socket closed: the room serves B's current view from its record.
+		const before = latest(seatB)
+		yield* Effect.sleep("500 millis")
+		const again = yield* connect(origin, code, "B", b.cookie)
+		yield* settled([again], [0])
+		const first = latest(again)
+		expect(first.version).toBe(before.version)
+		expect(first.view.viewer).toBe("B")
+
+		if (first.view.kind === "playing" && before.view.kind === "playing")
+			expect(first.view.view.revision).toBe(before.view.view.revision)
+		else expect.unreachable("Expected a playing view after reconnect")
+		again.socket.close(1000, "done")
 	}),
 	180_000,
+)
+
+test(
+	"a browser that already holds a seat keeps it when it claims again",
+	Effect.gen(function* () {
+		const { url } = yield* stack
+		const origin = Option.getOrThrow(Option.fromNullishOr(url))
+		const created = yield* post(origin, roomPaths.create, CreatedRoom, {})
+		const { code } = created.body
+
+		// The host opens the invite link in the same browser and picks seat B.
+		const again = yield* post(
+			origin,
+			roomPaths.seats(code),
+			ClaimedSeat,
+			{ seat: "B" },
+			created.cookie,
+		)
+
+		expect(again.body.seat).toBe("A")
+		expect(again.cookie).toBe("")
+
+		// The host's cookie still opens seat A, and seat B is still free for someone else.
+		const host = yield* connect(origin, code, "A", created.cookie)
+		yield* settled([host], [0])
+		const lobby = latest(host).view
+		expect(lobby.viewer).toBe("A")
+
+		if (lobby.kind === "lobby")
+			expect(Array.map(lobby.seats, seat => seat.claimed)).toEqual([true, false, false, false])
+		else expect.unreachable("Expected the lobby")
+		const b = yield* post(origin, roomPaths.seats(code), ClaimedSeat, { seat: "B" })
+		expect(b.body.seat).toBe("B")
+		expect(b.cookie).not.toBe("")
+		host.socket.close(1000, "done")
+	}),
+	60_000,
 )

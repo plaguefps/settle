@@ -1,6 +1,12 @@
 #!/usr/bin/env node
-// oxlint-disable -- Node diagnostic driver for live lanes, outside the product build. It speaks raw
-// sockets and HTTP so it can observe refusals, close codes, and timing that Effect wrappers hide.
+// The probe is a plain Node driver for live lanes, outside the product build. It uses raw
+// sockets, HTTP, timers, and console output so refusals, close codes, and timing stay
+// observable, and it reads untyped JSON frames. Only the rules that style conflicts with:
+/* oxlint-disable effecttsgo/strict-boolean-expressions, effecttsgo/prefer-effect-array,
+   effecttsgo/async-function, anti-slop-effect/no-nullish-absence, effecttsgo/global-json,
+   effecttsgo/global-console, effecttsgo/prefer-effect-string, effecttsgo/prefer-effect-record,
+   effecttsgo/node-builtin-import, effecttsgo/new-promise, effecttsgo/global-timers,
+   effecttsgo/global-fetch, anti-slop/no-runtime-typeof, effecttsgo/global-date */
 // Drives real sockets against a running `alchemy dev` stack and writes one JSON
 // transcript per lane. Usage:
 //
@@ -285,15 +291,22 @@ const send = async (log, client, clients, message, label = message.kind) => {
 	)
 
 	let views = []
+	const opened = clients.filter(isOpen)
 
 	if (reply.raw.kind === "accepted")
 		views = await Promise.all(
-			clients
-				.filter(isOpen)
-				.map(each => waitFrame(each, frame => frame.kind === "view", marks.get(each))),
+			opened.map(each => waitFrame(each, frame => frame.kind === "view", marks.get(each))),
 		)
 
-	const elapsed = Math.max(reply.t, ...views.map(view => view.t)) - started
+	// The plan's metric: submit to the last socket's View. A rejection has no Views, so it times the reply.
+	const elapsed = (views.length > 0 ? Math.max(...views.map(view => view.t)) : reply.t) - started
+	const own = views[opened.indexOf(client)]
+
+	const timing = {
+		acceptedMs: reply.t - started,
+		senderViewMs: own ? own.t - started : null,
+		otherViewsMs: views.filter(view => view !== own).map(view => view.t - started),
+	}
 
 	record(log, {
 		send: label,
@@ -304,7 +317,7 @@ const send = async (log, client, clients, message, label = message.kind) => {
 		elapsedMs: Number(elapsed.toFixed(3)),
 	})
 
-	return { reply: reply.raw, elapsed }
+	return { reply: reply.raw, elapsed, timing }
 }
 
 const submit = (log, client, clients, attempt, label) =>
@@ -652,6 +665,28 @@ const lanes = {
 			"claiming in a room that does not exist is refused",
 			missing.status === 404 && missing.body.kind === "no-room",
 		)
+		const held = await claimSeat(log, created.code, "D", { Origin: origin, Cookie: created.cookie })
+		check(
+			log,
+			"a second claim from a browser holding seat A returns A and sets no cookie",
+			held.status === 200 && held.body.seat === "A" && !held.setCookie,
+			{ status: held.status, body: held.body, setCookie: held.setCookie },
+		)
+
+		const stale = await claimSeat(log, created.code, "D", {
+			Origin: origin,
+			Cookie: `settle-seat=${randomBytes(32).toString("hex")}`,
+		})
+
+		check(
+			log,
+			"a stale seat cookie still allows a fresh claim",
+			stale.status === 200 && stale.body.seat === "D" && Boolean(stale.setCookie),
+			{ status: stale.status, body: stale.body },
+		)
+
+		const hostSocket = await rawUpgrade(created.code, { Origin: origin, Cookie: created.cookie })
+		check(log, "the host's original cookie still opens a socket", hostSocket.upgraded, hostSocket)
 		const crossSite = await claimSeat(log, created.code, "D", { Origin: "https://evil.example" })
 		check(log, "a cross-site claim is refused", crossSite.status === 403 && !crossSite.setCookie)
 	},
@@ -1077,17 +1112,19 @@ const lanes = {
 
 		for (let run = 0; run < runs; run++) {
 			const warm = []
+			const timings = []
 
 			for (let index = 0; index < perRun; index++) {
 				const client = actor(clients)
-				const { elapsed } = await submit(log, client, clients, chooseAttempt(client.latest))
+				const { elapsed, timing } = await submit(log, client, clients, chooseAttempt(client.latest))
 				warm.push(elapsed)
+				timings.push(timing)
 			}
 
 			await sleep(idleSeconds * 1000)
 			const client = actor(clients)
 			const { elapsed: wake } = await submit(log, client, clients, chooseAttempt(client.latest))
-			log.bench.runs.push({ run, warm, wake })
+			log.bench.runs.push({ run, warm, wake, timings })
 			console.log(
 				`run ${run}: warm median ${median(warm).toFixed(2)} ms, wake ${wake.toFixed(2)} ms`,
 			)
@@ -1105,6 +1142,17 @@ const lanes = {
 			warmP90Ms: quantile(warmAll, 0.9),
 			wakeMedianMs: median(wakeAll),
 			wakeSpreadMs: [Math.min(...wakeAll), Math.max(...wakeAll)],
+			// Where the time goes: the caller's Accepted, the caller's own View, and the other sockets' Views.
+			breakdownMedianMs: {
+				accepted: median(kept.flatMap(run => run.timings.map(each => each.acceptedMs))),
+				senderView: median(kept.flatMap(run => run.timings.map(each => each.senderViewMs))),
+				otherViews: median(kept.flatMap(run => run.timings.flatMap(each => each.otherViewsMs))),
+			},
+			senderViewOver35Ms: kept.flatMap(run => run.timings).filter(each => each.senderViewMs >= 35)
+				.length,
+			otherViewsOver35Ms: kept
+				.flatMap(run => run.timings.flatMap(each => each.otherViewsMs))
+				.filter(ms => ms >= 35).length,
 		}
 		check(
 			log,

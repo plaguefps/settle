@@ -12,6 +12,7 @@ import { Array, Effect, Layer, Option, Result, Schema, String as Str } from "eff
 import { describe, expect, it } from "vite-plus/test"
 import {
 	claimSeat,
+	heldSeat,
 	createRoom,
 	Entropy,
 	readStored,
@@ -65,10 +66,10 @@ const lobby = (seats: readonly SeatId[]) =>
 	Array.reduce(
 		Array.filter(seats, seat => seat !== "A"),
 		createRoom({ board, hash: hashOf("A") }),
-		(room, seat) => unwrap(claimSeat({ room, seat, hash: hashOf(seat), held: Option.none() })).room,
+		(room, seat) => unwrap(claimSeat({ room, seat, hash: hashOf(seat), held: [] })).room,
 	)
 
-const claim = (room: RoomState, seat: SeatId, hash: string, held = Option.none<string>()) =>
+const claim = (room: RoomState, seat: SeatId, hash: string, held: ReadonlyArray<string> = []) =>
 	claimSeat({ room, seat, hash, held })
 
 let nextId = 1
@@ -466,7 +467,7 @@ describe("room lobby", () => {
 
 		// Before the fix, this claim issued a new secret for seat B. The browser's
 		// cookie was overwritten, seat A became unreachable, and start was impossible.
-		const again = unwrap(claim(room, "B", hashOf("B"), Option.some(hashOf("A"))))
+		const again = unwrap(claim(room, "B", hashOf("B"), [hashOf("A")]))
 		expect(again).toEqual({ room, seat: "A", fresh: false })
 		expect(seatOf({ room: again.room, hash: hashOf("A") })).toEqual(Option.some("A"))
 
@@ -484,9 +485,27 @@ describe("room lobby", () => {
 
 	it("treats a stale or foreign cookie as no seat and allows a fresh claim", () => {
 		const room = lobby(["A", "B"])
-		const fresh = unwrap(claim(room, "C", hashOf("C"), Option.some(hashOf("D"))))
+		const fresh = unwrap(claim(room, "C", hashOf("C"), [hashOf("D")]))
 		expect(fresh.fresh).toBe(true)
 		expect(fresh.seat).toBe("C")
+	})
+
+	it("returns the held seat when any of several carried cookies is valid", () => {
+		const room = lobby(["A", "B"])
+		const foreign = Str.padStart(64, "f")("")
+
+		for (const held of [
+			[foreign, hashOf("B")],
+			[hashOf("B"), foreign],
+			[foreign, foreign, hashOf("B")],
+		])
+			expect(claim(room, "C", hashOf("C"), held)).toEqual(
+				Result.succeed({ room, seat: "B", fresh: false }),
+			)
+
+		expect(heldSeat({ room, held: [foreign, hashOf("A")] })).toEqual(Option.some("A"))
+		expect(heldSeat({ room, held: [foreign] })).toEqual(Option.none())
+		expect(unwrap(claim(room, "C", hashOf("C"), [foreign, foreign])).fresh).toBe(true)
 	})
 
 	it("returns a held seat after the game starts", () => {
@@ -494,7 +513,7 @@ describe("room lobby", () => {
 			step({ room: lobby(["A", "B", "C"]), seat: "A", message: { kind: "start", id: 3 } }),
 		)
 
-		expect(claim(started, "D", hashOf("D"), Option.some(hashOf("B")))).toEqual(
+		expect(claim(started, "D", hashOf("D"), [hashOf("B")])).toEqual(
 			Result.succeed({ room: started, seat: "B", fresh: false }),
 		)
 		expect(claim(started, "D", hashOf("D"))).toEqual(Result.fail({ kind: "started" }))

@@ -6,23 +6,32 @@ import {
 	ClientFrame,
 	maxClientFrame,
 	type RoomRefusal,
-	seatCookie,
-	SeatSecret,
 	ServerFrame,
 	type ServerMessage,
 } from "@settle/protocol"
-import { Effect, Layer, Option, Predicate, Result, Scheduler, Schema, String as Str } from "effect"
+import {
+	Array,
+	Effect,
+	Layer,
+	Option,
+	Predicate,
+	Result,
+	Scheduler,
+	Schema,
+	String as Str,
+} from "effect"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import { type Crypto, cryptoLayer, hashSecret, requestOrigin, uniformBelow } from "../../secrets"
+import { heldHashes } from "../../seat-cookies"
+import { type Crypto, cryptoLayer, requestOrigin, uniformBelow } from "../../secrets"
 import {
 	claimSeat,
 	createRoom,
 	Entropy,
+	heldSeat,
 	readStored,
 	type RoomState,
 	SecretHash,
-	seatOf,
 	settle,
 	step,
 	type StoredRead,
@@ -149,8 +158,8 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 							}),
 						),
 
-					/** `held` is the hash of a seat cookie the request already carried, or empty. */
-					claim: (seat: string, hash: string, held: string) =>
+					/** `held` holds the hash of every seat cookie the request already carried. */
+					claim: (seat: string, hash: string, held: ReadonlyArray<string>) =>
 						atomic(
 							Effect.gen(function* () {
 								const decoded = Schema.decodeUnknownOption(
@@ -168,7 +177,9 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 								const claimed = claimSeat({
 									room: read.room,
 									...decoded.value,
-									held: Schema.decodeOption(SecretHash)(held),
+									held: Array.getSomes(
+										Array.map(held, candidate => Schema.decodeOption(SecretHash)(candidate)),
+									),
 								})
 
 								if (Result.isFailure(claimed)) return claimed.failure satisfies ClaimOutcome
@@ -198,10 +209,9 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 							)
 						)
 							return refuse(426, "malformed")
-						const secret = Schema.decodeUnknownOption(SeatSecret)(request.cookies[seatCookie])
+						const held = yield* heldHashes(request.headers)
 
-						if (Option.isNone(secret)) return refuse(401, "no-seat")
-						const hash = yield* hashSecret(secret.value)
+						if (!Array.isArrayNonEmpty(held)) return refuse(401, "no-seat")
 
 						return yield* atomic(
 							Effect.gen(function* () {
@@ -210,7 +220,7 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 								if (read.kind === "missing") return refuse(404, "no-room")
 
 								if (read.kind === "unavailable") return refuse(503, "room-unavailable")
-								const seat = seatOf({ room: read.room, hash })
+								const seat = heldSeat({ room: read.room, held })
 
 								if (Option.isNone(seat)) return refuse(401, "no-seat")
 

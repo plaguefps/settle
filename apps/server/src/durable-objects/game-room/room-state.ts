@@ -126,9 +126,9 @@ export const createRoom = ({
 
 /**
  * Claims `seat` for a new secret, unless the caller already holds a seat in
- * this room. One browser holds one seat per room: a request carrying a valid
- * seat cookie gets that seat back and no new secret. A stale or foreign
- * cookie does not count as held.
+ * this room. One browser holds one seat per room: a request carrying any valid
+ * seat cookie gets that seat back and no new secret. Stale or foreign cookies
+ * do not count as held.
  */
 export const claimSeat = ({
 	room,
@@ -139,12 +139,12 @@ export const claimSeat = ({
 	readonly room: RoomState
 	readonly seat: SeatId
 	readonly hash: SecretHash
-	readonly held: Option.Option<SecretHash>
+	readonly held: ReadonlyArray<SecretHash>
 }): Result.Result<
 	{ readonly room: RoomState; readonly seat: SeatId; readonly fresh: boolean },
 	RoomRefusal
 > => {
-	const holding = Option.flatMap(held, existing => seatOf({ room, hash: existing }))
+	const holding = heldSeat({ room, held })
 
 	if (Option.isSome(holding)) return Result.succeed({ room, seat: holding.value, fresh: false })
 
@@ -171,6 +171,15 @@ export const seatOf = ({
 		Array.findFirst(room.seats, claimed => sameHash(claimed.hash, hash)),
 		claimed => claimed.seat,
 	)
+
+/** The first seat in this room that any of `held` belongs to. A request may carry several seat cookies. */
+export const heldSeat = ({
+	room,
+	held,
+}: {
+	readonly room: RoomState
+	readonly held: ReadonlyArray<SecretHash>
+}): Option.Option<SeatId> => Array.findFirst(held, hash => seatOf({ room, hash }))
 
 const isSetupAttempt = Schema.is(SetupAttempt)
 

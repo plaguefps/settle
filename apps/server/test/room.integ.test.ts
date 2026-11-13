@@ -245,6 +245,23 @@ test(
 		expect(again.body.seat).toBe("A")
 		expect(again.cookie).toBe("")
 
+		// A stale seat cookie sent before the valid one does not hide the held seat.
+		const stale = `settle-seat=${Str.repeat(64)("0")}`
+		const shadowed = yield* post(
+			origin,
+			roomPaths.seats(code),
+			ClaimedSeat,
+			{ seat: "B" },
+			`${stale}; ${created.cookie}`,
+		)
+
+		expect(shadowed.body.seat).toBe("A")
+		expect(shadowed.cookie).toBe("")
+		const both = yield* connect(origin, code, "A", `${stale}; ${created.cookie}`)
+		yield* settled([both], [0])
+		expect(latest(both).view.viewer).toBe("A")
+		both.socket.close(1000, "done")
+
 		// The host's cookie still opens seat A, and seat B is still free for someone else.
 		const host = yield* connect(origin, code, "A", created.cookie)
 		yield* settled([host], [0])

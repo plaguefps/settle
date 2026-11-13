@@ -15,6 +15,9 @@ export {
 	createSetup,
 	attemptPlacement,
 	projectSetup,
+	PlacementProgress,
+	PlacementView,
+	projectPlacement,
 } from "./setup"
 
 export {

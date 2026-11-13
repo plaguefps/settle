@@ -89,13 +89,23 @@ Acceptance and projection share the same private build predicate.
 
 Pending and failed random draws are never part of `PlayerView`. They project as
 the public status that preceded the draw, with no attempts. `projectDraw({ game })`
-returns the pending deck, roll, or theft request, or the failed draw's recovery,
-for a local runner that owns randomness. `actingSeat({ game })` names the seat
+is local-only. It returns the pending deck, roll, or theft request, or the failed
+draw's recovery, for a runner that owns randomness in the same process. A
+networked room resolves every draw itself and never sends a `DrawView`. `actingSeat({ game })` names the seat
 whose input the game awaits: the discard actor, the offer recipient, or the
 active seat.
 
-`projectSetup` needs no per-seat form. Every setup field derives from public
-placements on the public board, including granted hands.
+`projectSetup` derives the whole setup for local play. `projectPlacement({ setup,
+viewer })` returns a schema-backed `PlacementView` for one seated viewer. Only
+`own` holds a resource hand; every seat shows a card count. Only the seat that
+must place receives the captured token and legal targets; every other viewer
+gets `waiting`. Networked rooms send `PlacementView`, never `SetupView`.
+
+The player-view suite states the privacy guarantee as a property: a view reveals
+nothing beyond what public play reveals. Games that differ only in other seats'
+hands, held development cards, and deck order encode to the same view. The
+property covers generated play, free roads, pending and failed draws, and a
+finished game.
 
 Development cards, networking, and persistence controls belong to later work. Run `vpr @settle/game-engine#test` for the headless
 tests. Scarcity and exhausted-piece tests use validated deterministic snapshots;

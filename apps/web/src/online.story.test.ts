@@ -1,6 +1,6 @@
 import { projectFor, startGame, type SeatId } from "@settle/game-engine"
 import { RoomCode, type View } from "@settle/protocol"
-import { Option, Result } from "effect"
+import { Option, Record, Result } from "effect"
 import {
 	all,
 	expect as expectScene,
@@ -62,7 +62,7 @@ describe("online room", () => {
 		const fresh = initOnline({ origin, code: Option.some(code) })
 		expect(fresh.connection).toEqual({ kind: "connecting", epoch: 1, attempt: 0, seated: false })
 		expect(fresh.held).toEqual(Option.none())
-		expect(Object.keys(fresh)).not.toContain("session")
+		expect(Record.keys(fresh)).not.toContain("session")
 	})
 
 	it("replaces the held view with a pushed newer view", () => {

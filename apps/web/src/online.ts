@@ -397,7 +397,49 @@ const offerLines = (old: Option.Option<TradeOffer>, next: Option.Option<TradeOff
 				: [`Seat ${offer.from} offered seat ${offer.to} ${formatTerms(offer.terms)}.`],
 	})
 
+const handCounts = (view: PlayerView) =>
+	Array.map(view.seats, seat => ({ id: seat.id, count: seat.handCount }))
+
+/** Discards and thefts are public as counts: who lost cards, how many, and who stole. */
+const countLines = (old: PlayerView, next: PlayerView) => {
+	const before = handCounts(old)
+
+	const changes = Array.filterMap(handCounts(next), seat =>
+		Option.match(
+			Array.findFirst(before, previous => previous.id === seat.id),
+			{
+				onNone: () => Result.failVoid,
+				onSome: previous =>
+					previous.count === seat.count
+						? Result.failVoid
+						: Result.succeed({ id: seat.id, delta: seat.count - previous.count }),
+			},
+		),
+	)
+
+	if (old.phase.kind === "discarding")
+		return Array.map(
+			Array.filter(changes, change => change.delta < 0),
+			change => `Seat ${change.id} discarded ${-change.delta} cards.`,
+		)
+
+	if (old.phase.kind === "choosing-victim" && next.phase.kind !== "choosing-victim") {
+		const thief = old.phase.seat
+
+		return Option.match(
+			Array.findFirst(changes, change => change.delta === -1),
+			{
+				onNone: () => [`Seat ${thief} stole nothing.`],
+				onSome: victim => [`Seat ${thief} stole 1 card from seat ${victim.id}.`],
+			},
+		)
+	}
+
+	return []
+}
+
 const turnLines = (old: PlayerView, next: PlayerView) => [
+	...countLines(old, next),
 	...Option.toArray(
 		Option.flatMap(
 			old.phase.kind === "awaiting-roll" ? Option.some(old.phase.seat) : Option.none(),

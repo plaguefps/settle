@@ -1,7 +1,7 @@
 import type { BoardAttempt } from "./board-renderer"
-import { projectLocalDevelopment, attemptTurn } from "@settle/game-engine"
+import { attemptTurn, projectFor } from "@settle/game-engine"
 import { standardDeck } from "@settle/game-engine"
-import { Game, GameRevision, startGame, projectGame } from "@settle/game-engine"
+import { Game, GameRevision, startGame } from "@settle/game-engine"
 import { attemptPlacement, createSetup, projectSetup } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { Schema, Result, Array, Deferred, Effect, Fiber, MutableHashMap, Option } from "effect"
@@ -11,6 +11,8 @@ import { initializeFixtureDeck } from "../../../packages/game-engine/src/deck-fi
 import { developmentGame } from "../test/development-fixture"
 import { completedSetup } from "../test/game-fixture"
 import { makeBoardScene } from "./board-scene"
+import { developmentAttempts } from "./development-view"
+import { localView } from "./main"
 import { acquireInitialized } from "./pixi-board"
 import { gamePieces } from "./session-view"
 import { setupPieces } from "./session-view"
@@ -363,7 +365,7 @@ it("captures the presented token, keeps clone targets, and cancels replaced gest
 it("upgrades a retained vertex sprite to city and converges from skipped and cloned snapshots", () => {
 	// Abort the fixture if completed setup cannot start a game.
 	const game = initializeFixtureDeck(Result.getOrThrow(startGame({ setup: completedSetup(3) })))
-	const before = gamePieces({ game: projectGame({ game }), kind: "city" })
+	const before = gamePieces({ game: localView(game), kind: "city" })
 	const scene = makeScene()
 	scene.present(board, false, before)
 	const original = scene.pieces.buildings.children[0]!
@@ -375,7 +377,7 @@ it("upgrades a retained vertex sprite to city and converges from skipped and clo
 		),
 	})
 
-	const after = gamePieces({ game: projectGame({ game: upgraded }), kind: "city" })
+	const after = gamePieces({ game: localView(upgraded), kind: "city" })
 	scene.present(board, false, after)
 	expect(scene.pieces.buildings.children[0]).toBe(original)
 	expect(original.texture).toBe(pieceTextures.red.city)
@@ -393,7 +395,7 @@ it("retains the live robber across equal, cloned, skipped, resized and reset pre
 	const scene = makeScene()
 	// Abort the fixture if completed setup cannot start a game.
 	const game = initializeFixtureDeck(Result.getOrThrow(startGame({ setup: completedSetup(3) })))
-	const initial = gamePieces({ game: projectGame({ game }), kind: "road" })
+	const initial = gamePieces({ game: localView(game), kind: "road" })
 	scene.present(game.board, false, initial)
 	const sprite = scene.robber
 	const hex = Array.getUnsafe(game.board.hexes, 0)
@@ -406,7 +408,7 @@ it("retains the live robber across equal, cloned, skipped, resized and reset pre
 	).node
 
 	const moved = gamePieces({
-		game: projectGame({ game: Game.make({ ...game, robber: hex.id }) }),
+		game: localView(Game.make({ ...game, robber: hex.id })),
 		kind: "road",
 	})
 
@@ -467,7 +469,7 @@ it("captures native hex attempts across equal clones and cancels on revision cha
 		},
 	})
 
-	const pieces = gamePieces({ game: projectGame({ game }), kind: "road" })
+	const pieces = gamePieces({ game: localView(game), kind: "road" })
 	scene.present(board, false, pieces)
 	const target = Array.getUnsafe(scene.pieces.targets.children, 0)
 	const event = new FederatedPointerEvent(new EventBoundary())
@@ -482,9 +484,7 @@ it("captures native hex attempts across equal clones and cancels on revision cha
 	target.emit("pointerdown", event)
 
 	const next = gamePieces({
-		game: projectGame({
-			game: Game.make({ ...game, revision: GameRevision.make(game.revision + 1) }),
-		}),
+		game: localView(Game.make({ ...game, revision: GameRevision.make(game.revision + 1) })),
 		kind: "city",
 	})
 
@@ -499,15 +499,14 @@ it("captures free roads across clones and cancels first-road, skipped, resize an
 
 	// Abort the fixture if its required playable card is unavailable.
 	const play = Option.getOrThrow(
-		// Abort the test if the fixture seat has no development hand.
-		Array.head(Option.getOrThrow(projectLocalDevelopment({ game, seat: "A" })).plays),
+		Array.head(developmentAttempts(projectFor({ game, viewer: "A" })).plays),
 	)
 
 	const committed = attemptTurn({ game, attempt: play })
 
 	// A rejected fixture action must abort the test.
 	if (committed.kind !== "accepted") throw new Error("Expected card commitment")
-	const first = gamePieces({ game: projectGame({ game: committed.game }), kind: "road" })
+	const first = gamePieces({ game: localView(committed.game), kind: "road" })
 	const captured = Array.getUnsafe(first.targets, 0)
 
 	// Abort the test when the fixture does not reach the required state.
@@ -516,7 +515,7 @@ it("captures free roads across clones and cancels first-road, skipped, resize an
 
 	// A rejected fixture action must abort the test.
 	if (result.kind !== "accepted") throw new Error("Expected first road")
-	const second = gamePieces({ game: projectGame({ game: result.game }), kind: "road" })
+	const second = gamePieces({ game: localView(result.game), kind: "road" })
 	const attempts: BoardAttempt[] = []
 	const scene = makeScene(attempt => attempts.push(attempt))
 	scene.present(board, false, first)

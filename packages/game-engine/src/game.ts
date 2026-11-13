@@ -154,12 +154,9 @@ export const GameProgress = Schema.Union([
 export type GameProgress = typeof GameProgress.Type
 
 export const GameStatus = Schema.Union([
-	Schema.Struct({ kind: Schema.Literal("deck-pending"), request: DeckRequest }),
-	Schema.Struct({ kind: Schema.Literal("deck-failed") }),
 	Schema.Struct({ kind: Schema.Literal("free-roads"), seat: SeatId }),
 	Schema.Struct({ kind: Schema.Literal("terminal"), winner: SeatId }),
 	Schema.Struct({ kind: Schema.Literal("awaiting-roll"), seat: SeatId }),
-	Schema.Struct({ kind: Schema.Literal("roll-pending"), request: RollRequest }),
 	Schema.Struct({
 		kind: Schema.Literal("actions"),
 		seat: SeatId,
@@ -171,6 +168,7 @@ export const GameStatus = Schema.Union([
 		seat: SeatId,
 		dice: Dice,
 		queue: DiscardQueue,
+		required: Schema.Int,
 	}),
 	Schema.Struct({
 		kind: Schema.Literal("moving-robber"),
@@ -183,20 +181,6 @@ export const GameStatus = Schema.Union([
 		seat: SeatId,
 		timing: TurnTiming,
 		cause: Schema.Literals(["seven", "knight"]),
-	}),
-	Schema.Struct({
-		kind: Schema.Literal("theft-pending"),
-		seat: SeatId,
-		timing: TurnTiming,
-		cause: Schema.Literals(["seven", "knight"]),
-		request: TheftRequest,
-	}),
-	Schema.Struct({
-		kind: Schema.Literal("theft-failed"),
-		seat: SeatId,
-		timing: TurnTiming,
-		cause: Schema.Literals(["seven", "knight"]),
-		victim: SeatId,
 	}),
 ])
 
@@ -1396,13 +1380,18 @@ export const failRoll = ({
 	readonly request: RollRequest
 }): TurnResult => completeRoll(game, request, Option.none())
 
-const AvailableTurn = Schema.Union([
-	Schema.Struct({ kind: Schema.Literal("deck-pending"), request: DeckRequest }),
-	Schema.Struct({ kind: Schema.Literal("deck-failed"), retry: Schema.Option(RetryDeckAttempt) }),
+export const PlayerTurn = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("none") }),
+	Schema.Struct({
+		kind: Schema.Literal("unavailable"),
+		reason: Schema.Literal("revision-exhausted"),
+	}),
 	Schema.Struct({ kind: Schema.Literal("free-roads"), roads: Schema.Array(FreeRoadAttempt) }),
-	Schema.Struct({ kind: Schema.Literal("terminal"), winner: SeatId }),
-	Schema.Struct({ kind: Schema.Literal("awaiting-roll"), roll: RollAttempt }),
-	Schema.Struct({ kind: Schema.Literal("roll-pending"), request: RollRequest }),
+	Schema.Struct({
+		kind: Schema.Literal("awaiting-roll"),
+		roll: RollAttempt,
+		plays: Schema.Array(PlayDevelopmentAttempt),
+	}),
 	Schema.Struct({
 		kind: Schema.Literal("actions"),
 		proposals: Schema.Array(ProposalContext),
@@ -1410,295 +1399,362 @@ const AvailableTurn = Schema.Union([
 		rates: Schema.Record(Resource, Schema.Literals([2, 3, 4])),
 		maritime: Schema.Array(MaritimeAttempt).check(Schema.isMaxLength(20)),
 		endTurn: EndTurnAttempt,
+		buy: Schema.Option(BuyDevelopmentAttempt),
+		plays: Schema.Array(PlayDevelopmentAttempt),
 	}),
+	Schema.Struct({ kind: Schema.Literal("proposing"), proposals: Schema.Array(ProposalContext) }),
 	Schema.Struct({
-		kind: Schema.Literal("trade-offered"),
-		offer: TradeOffer,
+		kind: Schema.Literal("responding"),
 		accept: Schema.Option(AcceptTradeAttempt),
 		rejection: Schema.Option(TurnRejection),
 		counter: Schema.Option(TurnToken),
-		closes: Schema.Array(CloseTradeAttempt),
+		close: CloseTradeAttempt,
 	}),
-	Schema.Struct({
-		kind: Schema.Literal("discarding"),
-		expected: TurnToken,
-		hand: Hand,
-		required: Schema.Int,
-	}),
+	Schema.Struct({ kind: Schema.Literal("offering"), close: CloseTradeAttempt }),
+	Schema.Struct({ kind: Schema.Literal("discarding"), expected: TurnToken, required: Schema.Int }),
 	Schema.Struct({ kind: Schema.Literal("moving-robber"), moves: Schema.Array(MoveRobberAttempt) }),
 	Schema.Struct({
 		kind: Schema.Literal("choosing-victim"),
 		choices: Schema.Array(ChooseVictimAttempt),
 	}),
-	Schema.Struct({ kind: Schema.Literal("theft-pending"), request: TheftRequest }),
-	Schema.Struct({
-		kind: Schema.Literal("theft-failed"),
-		recovery: Schema.Union([
-			Schema.Struct({ kind: Schema.Literal("retry"), attempt: RetryTheftAttempt }),
-			Schema.Struct({ kind: Schema.Literal("restart-required") }),
-		]),
-	}),
-	Schema.Struct({
-		kind: Schema.Literal("unavailable"),
-		reason: Schema.Literal("revision-exhausted"),
-	}),
 ])
 
-export const GameView = Schema.Struct({
+export type PlayerTurn = typeof PlayerTurn.Type
+
+export const PublicSeat = Schema.Struct({
+	id: SeatId,
+	color: SeatColor,
+	handCount: Schema.Int,
+	developmentCount: Schema.Int,
+	roadLength: Schema.Int,
+	buildingPoints: Schema.Int,
+	longestRoad: Schema.Boolean,
+	largestArmy: Schema.Boolean,
+	playedKnights: Schema.Int,
+	points: Schema.Int,
+	supply: Schema.Struct({
+		settlements: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 5 })),
+		roads: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 15 })),
+		cities: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 4 })),
+	}),
+})
+
+export type PublicSeat = typeof PublicSeat.Type
+
+export const OwnSeat = Schema.Struct({
+	id: SeatId,
+	hand: Hand,
+	development: Schema.Struct({ ready: CardCollection, new: CardCollection }),
+})
+
+export type OwnSeat = typeof OwnSeat.Type
+
+export const PlayerView = Schema.Struct({
+	own: OwnSeat,
 	robber: HexId,
 	generation: SetupGeneration,
 	revision: GameRevision,
 	phase: GameStatus,
-	turn: AvailableTurn,
+	turn: PlayerTurn,
 	roads: Snapshot.fields.roads,
 	buildings: Snapshot.fields.buildings,
 	bank: Hand,
+	deck: Schema.Int,
 	winner: Schema.Option(Schema.Struct({ seat: SeatId, total: Schema.Int, hidden: Schema.Int })),
-	seats: Schema.Array(
-		Schema.Struct({
-			id: SeatId,
-			color: SeatColor,
-			hand: Hand,
-			roadLength: Schema.Int,
-			buildingPoints: Schema.Int,
-			longestRoad: Schema.Boolean,
-			largestArmy: Schema.Boolean,
-			playedKnights: Schema.Int,
-			developmentCount: Schema.Int,
-			points: Schema.Int,
-			supply: Schema.Struct({
-				settlements: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 5 })),
-				roads: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 15 })),
-				cities: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 4 })),
-			}),
-		}),
-	).check(Schema.isBetweenLength(3, 4)),
+	seats: Schema.Array(PublicSeat).check(Schema.isBetweenLength(3, 4)),
 })
 
-export type GameView = typeof GameView.Type
+export type PlayerView = typeof PlayerView.Type
 
-function statusOf(game: Snapshot): GameStatus {
-	const { progress } = game
+export const DevelopmentCost = {
+	brick: 0,
+	lumber: 0,
+	wool: 1,
+	grain: 1,
+	ore: 1,
+} as const satisfies typeof HandFields.Type
 
-	if (progress.kind === "deck-pending") return { kind: "deck-pending", request: progress.request }
-
-	if (progress.kind === "deck-failed") return { kind: "deck-failed" }
-
-	if (progress.kind === "finished") return { kind: "terminal", winner: progress.winner }
-	const { turn, activity } = progress
-
-	if (activity.kind === "ready")
-		return turn.timing.kind === "before-roll"
-			? { kind: "awaiting-roll", seat: turn.seat }
-			: { kind: "actions", seat: turn.seat, dice: turn.timing.dice, offer: activity.offer }
-
-	if (activity.kind === "roll-pending") return activity
-
-	if (activity.kind === "free-roads") return { kind: "free-roads", seat: turn.seat }
-
-	if (activity.kind === "discarding") {
-		// Game validation requires discarding to follow a seven roll; other timing is an engine defect.
-		if (turn.timing.kind !== "after-roll") throw new Error("Invalid discard timing")
-
-		return { kind: "discarding", seat: turn.seat, dice: turn.timing.dice, queue: activity.queue }
-	}
-
-	return { ...activity, seat: turn.seat, timing: turn.timing }
-}
-
-export const projectGame = ({ game }: { readonly game: Game }): GameView => {
-	const phase = statusOf(game)
-
-	const turn = Match.value(phase).pipe(
-		Match.when({ kind: "deck-pending" }, phase => phase),
-		Match.when(
-			{ kind: "deck-failed" },
-			() =>
-				({
-					kind: "deck-failed",
-					retry: capacity(game, 2)
-						? Option.some({
-								kind: "retry-deck",
-								expected: tokenFor(game),
-							} satisfies typeof RetryDeckAttempt.Type)
-						: Option.none(),
-				}) satisfies GameView["turn"],
-		),
-		Match.when(
-			{ kind: "free-roads" },
-			() => ({ kind: "free-roads", roads: freeRoads(game) }) satisfies GameView["turn"],
-		),
-		Match.when(
-			{ kind: "terminal" },
-			phase => ({ kind: "terminal", winner: phase.winner }) satisfies GameView["turn"],
-		),
-		Match.when(
-			{ kind: "roll-pending" },
-			phase => ({ kind: phase.kind, request: phase.request }) satisfies GameView["turn"],
-		),
-		Match.when(
-			{ kind: "discarding" },
-			phase =>
-				({
-					kind: phase.kind,
-					expected: tokenFor(game),
-					hand: player(game, phase.queue.actor).hand,
-					required: Math.floor(total(player(game, phase.queue.actor).hand) / 2),
-				}) satisfies GameView["turn"],
-		),
-		Match.when(
-			{ kind: "moving-robber" },
-			phase =>
-				({
-					kind: phase.kind,
-					moves: Array.map(
-						Array.filter(game.board.hexes, hex => hex.id !== game.robber),
-						hex => ({
-							kind: "move-robber",
-							expected: tokenFor(game),
-							target: { kind: "hex", hex: hex.id },
-						}),
-					),
-				}) satisfies GameView["turn"],
-		),
-		Match.when(
-			{ kind: "choosing-victim" },
-			phase =>
-				({
-					kind: phase.kind,
-					choices: Array.map(victims(game, phase.seat), seat => ({
-						kind: "choose-victim",
-						expected: tokenFor(game),
-						victim: seat.id,
-					})),
-				}) satisfies GameView["turn"],
-		),
-		Match.when(
-			{ kind: "theft-pending" },
-			phase => ({ kind: phase.kind, request: phase.request }) satisfies GameView["turn"],
-		),
-		Match.when(
-			{ kind: "theft-failed" },
-			phase =>
-				({
-					kind: phase.kind,
-					recovery: capacity(game, incrementsFor(game, "retry-theft"))
-						? { kind: "retry", attempt: { kind: "retry-theft", expected: tokenFor(game) } }
-						: { kind: "restart-required" },
-				}) satisfies GameView["turn"],
-		),
-		Match.when({ kind: "awaiting-roll" }, phase => {
-			if (!capacity(game, incrementsFor(game, "roll")))
-				return { kind: "unavailable", reason: "revision-exhausted" } satisfies GameView["turn"]
-
-			return {
-				kind: phase.kind,
-				roll: {
-					kind: "roll",
-					expected: { generation: game.generation, revision: game.revision, seat: phase.seat },
-				},
-			} satisfies GameView["turn"]
-		}),
-		Match.when({ kind: "actions" }, phase => {
-			if (game.revision === Number.MAX_SAFE_INTEGER)
-				return { kind: "unavailable", reason: "revision-exhausted" } satisfies GameView["turn"]
-
-			const expected: TurnToken = {
-				generation: game.generation,
-				revision: game.revision,
-				seat: phase.seat,
-			}
-
-			if (Option.isSome(phase.offer)) {
-				const offer = phase.offer.value
-
-				const accept: AcceptTradeAttempt = {
-					kind: "accept-trade",
-					expected: { ...expected, seat: offer.to },
-				}
-
-				const result = trade(game, accept)
-
-				return {
-					kind: "trade-offered",
-					offer,
-					accept: result.kind === "accepted" ? Option.some(accept) : Option.none(),
-					rejection: result.kind === "rejected" ? Option.some(result.reason) : Option.none(),
-					counter: capacity(game, 3) ? Option.some(accept.expected) : Option.none(),
-					closes: Array.map([offer.from, offer.to], seat => ({
-						kind: "close-trade",
-						expected: { ...expected, seat },
-					})),
-				} satisfies GameView["turn"]
-			}
-
-			const targets: readonly BuildTarget[] = [
-				...Array.map(
-					game.board.edges,
-					edge => ({ kind: "road", edge: edge.id }) satisfies BuildTarget,
-				),
-				...Array.flatMap(
-					game.board.vertices,
-					vertex =>
-						[
-							{ kind: "settlement", vertex: vertex.id },
-							{ kind: "city", vertex: vertex.id },
-						] satisfies BuildTarget[],
-				),
-			]
-
-			const builds = pipe(
-				targets,
-				Array.filter(
-					target =>
-						capacity(game, incrementsFor(game, "build")) &&
-						Option.isNone(rejectBuild(game, phase.seat, target)),
-				),
-				Array.map(target => ({ kind: "build", expected, target }) satisfies BuildAttempt),
-			)
-
-			return {
-				kind: phase.kind,
-				proposals: capacity(game, 3)
-					? Array.flatMap(game.seats, from =>
-							Array.map(
-								Array.filter(
-									game.seats,
-									to => to.id !== from.id && (from.id === phase.seat || to.id === phase.seat),
-								),
-								to => ({ expected: { ...expected, seat: from.id }, to: to.id }),
-							),
-						)
-					: [],
-				builds,
-				rates: bestRates(game, phase.seat),
-				maritime: Array.filter(
-					Array.flatMap(Resource.literals, give =>
-						Array.map(
-							Resource.literals,
-							receive => ({ kind: "maritime", expected, give, receive }) satisfies MaritimeAttempt,
-						),
-					),
-					attempt => capacity(game, 2) && Option.isNone(rejectMaritime(game, attempt)),
-				),
-				endTurn: { kind: "end-turn", expected },
-			} satisfies GameView["turn"]
-		}),
-		Match.exhaustive,
+const bankOf = (game: Snapshot) =>
+	Record.map(
+		{ brick: 19, lumber: 19, wool: 19, grain: 19, ore: 19 },
+		(count, resource) =>
+			count - Array.reduce(game.seats, 0, (sum, seat) => sum + seat.hand[resource]),
 	)
 
-	const bank = { lumber: 19, wool: 19, grain: 19, brick: 19, ore: 19 }
+function statusOf(game: Game): GameStatus {
+	const { progress } = game
+	const { turn } = progress
 
-	for (const seat of game.seats)
-		for (const resource of Resource.literals) bank[resource] -= seat.hand[resource]
+	if (progress.kind === "finished") return { kind: "terminal", winner: progress.winner }
 
-	return GameView.make({
+	if (progress.kind !== "running") return { kind: "awaiting-roll", seat: turn.seat }
+
+	return Match.value(progress.activity).pipe(
+		Match.discriminatorsExhaustive("kind")({
+			ready: activity =>
+				turn.timing.kind === "before-roll"
+					? ({ kind: "awaiting-roll", seat: turn.seat } satisfies GameStatus)
+					: ({
+							kind: "actions",
+							seat: turn.seat,
+							dice: turn.timing.dice,
+							offer: activity.offer,
+						} satisfies GameStatus),
+			"roll-pending": () => ({ kind: "awaiting-roll", seat: turn.seat }) satisfies GameStatus,
+			"free-roads": () => ({ kind: "free-roads", seat: turn.seat }) satisfies GameStatus,
+			discarding: activity => {
+				// Game validation requires discarding to follow a seven roll; other timing is an engine defect.
+				if (turn.timing.kind !== "after-roll") throw new Error("Invalid discard timing")
+
+				return {
+					kind: "discarding",
+					seat: turn.seat,
+					dice: turn.timing.dice,
+					queue: activity.queue,
+					required: Math.floor(total(player(game, activity.queue.actor).hand) / 2),
+				} satisfies GameStatus
+			},
+			"moving-robber": activity =>
+				({
+					kind: "moving-robber",
+					seat: turn.seat,
+					timing: turn.timing,
+					cause: activity.cause,
+				}) satisfies GameStatus,
+			"choosing-victim": activity => victimStatus(turn, activity.cause),
+			"theft-pending": activity => victimStatus(turn, activity.cause),
+			"theft-failed": activity => victimStatus(turn, activity.cause),
+		}),
+	)
+}
+
+const victimStatus = (turn: TurnFrame, cause: "seven" | "knight") =>
+	({ kind: "choosing-victim", seat: turn.seat, timing: turn.timing, cause }) satisfies GameStatus
+
+function developmentPlays(game: Game): readonly PlayDevelopmentAttempt[] {
+	const expected = tokenFor(game)
+
+	const candidates: PlayDevelopmentAttempt[] = [
+		{ kind: "play-knight", expected },
+		{ kind: "play-road-building", expected },
+		...Array.map(
+			Resource.literals,
+			resource => ({ kind: "play-monopoly", expected, resource }) satisfies PlayDevelopmentAttempt,
+		),
+	]
+
+	const quantity = Math.min(2, total(bankOf(game)))
+
+	if (quantity > 0) {
+		for (const first of Resource.literals) {
+			if (quantity === 1)
+				candidates.push({
+					kind: "play-year-of-plenty",
+					expected,
+					cards: { brick: 0, lumber: 0, ore: 0, wool: 0, grain: 0, [first]: 1 },
+				})
+			else
+				for (const second of Resource.literals) {
+					const cards = { brick: 0, lumber: 0, ore: 0, wool: 0, grain: 0 }
+					cards[first]++
+					cards[second]++
+
+					if (
+						!Array.some(
+							candidates,
+							candidate =>
+								candidate.kind === "play-year-of-plenty" &&
+								Schema.toEquivalence(CardVector)(candidate.cards, cards),
+						)
+					)
+						candidates.push({ kind: "play-year-of-plenty", expected, cards })
+				}
+		}
+	}
+
+	return Array.filter(candidates, attempt => developmentAttempt(game, attempt).kind === "accepted")
+}
+
+function readyTurn(
+	game: Game,
+	viewer: SeatId,
+	turn: TurnFrame,
+	offer: Option.Option<TradeOffer>,
+): PlayerTurn {
+	const expected: TurnToken = { generation: game.generation, revision: game.revision, seat: viewer }
+
+	if (turn.timing.kind === "before-roll") {
+		if (viewer !== turn.seat) return { kind: "none" }
+
+		if (!capacity(game, incrementsFor(game, "roll")))
+			return { kind: "unavailable", reason: "revision-exhausted" }
+
+		return {
+			kind: "awaiting-roll",
+			roll: { kind: "roll", expected },
+			plays: developmentPlays(game),
+		}
+	}
+
+	if (Option.isSome(offer)) {
+		if (viewer !== offer.value.from && viewer !== offer.value.to) return { kind: "none" }
+
+		if (game.revision === Number.MAX_SAFE_INTEGER)
+			return { kind: "unavailable", reason: "revision-exhausted" }
+		const close: CloseTradeAttempt = { kind: "close-trade", expected }
+
+		if (viewer === offer.value.from) return { kind: "offering", close }
+		const accept: AcceptTradeAttempt = { kind: "accept-trade", expected }
+		const result = trade(game, accept)
+
+		return {
+			kind: "responding",
+			accept: result.kind === "accepted" ? Option.some(accept) : Option.none(),
+			rejection: result.kind === "rejected" ? Option.some(result.reason) : Option.none(),
+			counter: capacity(game, 3) ? Option.some(expected) : Option.none(),
+			close,
+		}
+	}
+
+	if (viewer !== turn.seat)
+		return capacity(game, 3)
+			? { kind: "proposing", proposals: [{ expected, to: turn.seat }] }
+			: { kind: "none" }
+
+	if (game.revision === Number.MAX_SAFE_INTEGER)
+		return { kind: "unavailable", reason: "revision-exhausted" }
+
+	const targets: readonly BuildTarget[] = [
+		...Array.map(game.board.edges, edge => ({ kind: "road", edge: edge.id }) satisfies BuildTarget),
+		...Array.flatMap(
+			game.board.vertices,
+			vertex =>
+				[
+					{ kind: "settlement", vertex: vertex.id },
+					{ kind: "city", vertex: vertex.id },
+				] satisfies BuildTarget[],
+		),
+	]
+
+	const builds = pipe(
+		targets,
+		Array.filter(
+			target =>
+				capacity(game, incrementsFor(game, "build")) &&
+				Option.isNone(rejectBuild(game, viewer, target)),
+		),
+		Array.map(target => ({ kind: "build", expected, target }) satisfies BuildAttempt),
+	)
+
+	const buy = { kind: "buy-development", expected } satisfies typeof BuyDevelopmentAttempt.Type
+
+	return {
+		kind: "actions",
+		proposals: capacity(game, 3)
+			? Array.map(
+					Array.filter(game.seats, seat => seat.id !== viewer),
+					seat => ({ expected, to: seat.id }),
+				)
+			: [],
+		builds,
+		rates: bestRates(game, viewer),
+		maritime: Array.filter(
+			Array.flatMap(Resource.literals, give =>
+				Array.map(
+					Resource.literals,
+					receive => ({ kind: "maritime", expected, give, receive }) satisfies MaritimeAttempt,
+				),
+			),
+			attempt => capacity(game, 2) && Option.isNone(rejectMaritime(game, attempt)),
+		),
+		endTurn: { kind: "end-turn", expected },
+		buy: developmentAttempt(game, buy).kind === "accepted" ? Option.some(buy) : Option.none(),
+		plays: developmentPlays(game),
+	}
+}
+
+function turnFor(game: Game, viewer: SeatId): PlayerTurn {
+	if (game.progress.kind !== "running") return { kind: "none" }
+	const { turn, activity } = game.progress
+	const active = viewer === turn.seat
+	const expected: TurnToken = { generation: game.generation, revision: game.revision, seat: viewer }
+
+	return Match.value(activity).pipe(
+		Match.discriminatorsExhaustive("kind")({
+			ready: activity => readyTurn(game, viewer, turn, activity.offer),
+			"roll-pending": (): PlayerTurn => ({ kind: "none" }),
+			"theft-pending": (): PlayerTurn => ({ kind: "none" }),
+			"theft-failed": (): PlayerTurn => ({ kind: "none" }),
+			"free-roads": (): PlayerTurn =>
+				active ? { kind: "free-roads", roads: freeRoads(game) } : { kind: "none" },
+			discarding: (activity): PlayerTurn =>
+				viewer === activity.queue.actor
+					? {
+							kind: "discarding",
+							expected,
+							required: Math.floor(total(player(game, viewer).hand) / 2),
+						}
+					: { kind: "none" },
+			"moving-robber": (): PlayerTurn =>
+				active
+					? {
+							kind: "moving-robber",
+							moves: Array.map(
+								Array.filter(game.board.hexes, hex => hex.id !== game.robber),
+								hex => ({ kind: "move-robber", expected, target: { kind: "hex", hex: hex.id } }),
+							),
+						}
+					: { kind: "none" },
+			"choosing-victim": (): PlayerTurn =>
+				active
+					? {
+							kind: "choosing-victim",
+							choices: Array.map(victims(game, viewer), seat => ({
+								kind: "choose-victim",
+								expected,
+								victim: seat.id,
+							})),
+						}
+					: { kind: "none" },
+		}),
+	)
+}
+
+export const actingSeat = ({ game }: { readonly game: Game }): SeatId =>
+	game.progress.kind === "running" &&
+	game.progress.activity.kind === "ready" &&
+	Option.isSome(game.progress.activity.offer)
+		? game.progress.activity.offer.value.to
+		: actor(game.progress)
+
+export const projectFor = ({
+	game,
+	viewer,
+}: {
+	readonly game: Game
+	readonly viewer: SeatId
+}): PlayerView => {
+	const own = Array.findFirst(game.seats, seat => seat.id === viewer)
+
+	// Callers authorize the viewer against the seated roster before projecting.
+	if (Option.isNone(own)) throw new Error(`Seat ${viewer} is not seated`)
+
+	return PlayerView.make({
+		own: {
+			id: viewer,
+			hand: own.value.hand,
+			development: { ready: own.value.development.ready, new: own.value.development.new },
+		},
 		robber: game.robber,
 		generation: game.generation,
 		revision: game.revision,
-		phase,
-		turn,
-		bank,
+		phase: statusOf(game),
+		turn: turnFor(game, viewer),
+		bank: bankOf(game),
+		deck:
+			game.progress.kind === "running" || game.progress.kind === "finished"
+				? game.progress.remaining.length
+				: 0,
 		winner:
 			game.progress.kind === "finished"
 				? Option.some({
@@ -1711,13 +1767,13 @@ export const projectGame = ({ game }: { readonly game: Game }): GameView => {
 		buildings: game.buildings,
 		seats: Array.map(game.seats, seat => ({
 			id: seat.id,
-			hand: seat.hand,
+			handCount: total(seat.hand),
+			developmentCount: seat.development.ready.length + seat.development.new.length,
 			roadLength: roadLength(game, seat.id),
 			buildingPoints: buildingPoints(game, seat.id),
 			longestRoad: Option.contains(game.awards.longestRoad, seat.id),
 			largestArmy: Option.contains(game.awards.largestArmy, seat.id),
 			playedKnights: Array.filter(seat.development.played, card => card === "knight").length,
-			developmentCount: seat.development.ready.length + seat.development.new.length,
 			points: points(game, seat.id),
 			// Game validation restricts seat IDs to the fixed roster.
 			color: Option.getOrThrow(Array.findFirst(seats, player => player.id === seat.id)).color,
@@ -1738,6 +1794,58 @@ export const projectGame = ({ game }: { readonly game: Game }): GameView => {
 			},
 		})),
 	})
+}
+
+export const DrawView = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("deck-pending"), request: DeckRequest }),
+	Schema.Struct({ kind: Schema.Literal("deck-failed"), retry: Schema.Option(RetryDeckAttempt) }),
+	Schema.Struct({ kind: Schema.Literal("roll-pending"), request: RollRequest }),
+	Schema.Struct({ kind: Schema.Literal("theft-pending"), request: TheftRequest }),
+	Schema.Struct({
+		kind: Schema.Literal("theft-failed"),
+		victim: SeatId,
+		recovery: Schema.Union([
+			Schema.Struct({ kind: Schema.Literal("retry"), attempt: RetryTheftAttempt }),
+			Schema.Struct({ kind: Schema.Literal("restart-required") }),
+		]),
+	}),
+])
+
+export type DrawView = typeof DrawView.Type
+
+export const projectDraw = ({ game }: { readonly game: Game }): Option.Option<DrawView> => {
+	const { progress } = game
+
+	if (progress.kind === "deck-pending")
+		return Option.some({ kind: "deck-pending", request: progress.request })
+
+	if (progress.kind === "deck-failed")
+		return Option.some({
+			kind: "deck-failed",
+			retry: capacity(game, 2)
+				? Option.some({ kind: "retry-deck", expected: tokenFor(game) })
+				: Option.none(),
+		})
+
+	if (progress.kind === "finished") return Option.none()
+	const { activity } = progress
+
+	if (activity.kind === "roll-pending")
+		return Option.some({ kind: "roll-pending", request: activity.request })
+
+	if (activity.kind === "theft-pending")
+		return Option.some({ kind: "theft-pending", request: activity.request })
+
+	if (activity.kind === "theft-failed")
+		return Option.some({
+			kind: "theft-failed",
+			victim: activity.victim,
+			recovery: capacity(game, incrementsFor(game, "retry-theft"))
+				? { kind: "retry", attempt: { kind: "retry-theft", expected: tokenFor(game) } }
+				: { kind: "restart-required" },
+		})
+
+	return Option.none()
 }
 
 function tokenFor(game: Game): TurnToken {
@@ -2303,84 +2411,4 @@ function developmentAttempt(
 			},
 		}),
 	}
-}
-
-export const LocalDevelopmentView = Schema.Struct({
-	remaining: Schema.Int,
-	cost: CardVector,
-	seat: SeatId,
-	ready: CardCollection,
-	new: CardCollection,
-	buy: Schema.Option(BuyDevelopmentAttempt),
-	plays: Schema.Array(PlayDevelopmentAttempt),
-})
-
-export type LocalDevelopmentView = typeof LocalDevelopmentView.Type
-
-export const projectLocalDevelopment = ({
-	game,
-	seat,
-}: {
-	readonly game: Game
-	readonly seat: SeatId
-}): Option.Option<LocalDevelopmentView> => {
-	if (game.progress.kind !== "running" || game.progress.turn.seat !== seat) return Option.none()
-	const own = player(game, seat)
-	const expected = tokenFor(game)
-
-	const candidates: PlayDevelopmentAttempt[] = [
-		{ kind: "play-knight", expected },
-		{ kind: "play-road-building", expected },
-		...Array.map(
-			Resource.literals,
-			resource => ({ kind: "play-monopoly", expected, resource }) satisfies PlayDevelopmentAttempt,
-		),
-	]
-
-	const bank = projectGame({ game }).bank
-	const quantity = Math.min(2, total(bank))
-
-	if (quantity > 0) {
-		for (const first of Resource.literals) {
-			if (quantity === 1)
-				candidates.push({
-					kind: "play-year-of-plenty",
-					expected,
-					cards: { brick: 0, lumber: 0, ore: 0, wool: 0, grain: 0, [first]: 1 },
-				})
-			else
-				for (const second of Resource.literals) {
-					const cards = { brick: 0, lumber: 0, ore: 0, wool: 0, grain: 0 }
-					cards[first]++
-					cards[second]++
-
-					if (
-						!Array.some(
-							candidates,
-							candidate =>
-								candidate.kind === "play-year-of-plenty" &&
-								Schema.toEquivalence(CardVector)(candidate.cards, cards),
-						)
-					)
-						candidates.push({ kind: "play-year-of-plenty", expected, cards })
-				}
-		}
-	}
-
-	const buy = { kind: "buy-development", expected } satisfies typeof BuyDevelopmentAttempt.Type
-
-	return Option.some(
-		LocalDevelopmentView.make({
-			remaining: game.progress.remaining.length,
-			cost: { brick: 0, lumber: 0, wool: 1, grain: 1, ore: 1 },
-			seat,
-			ready: own.development.ready,
-			new: own.development.new,
-			buy: developmentAttempt(game, buy).kind === "accepted" ? Option.some(buy) : Option.none(),
-			plays: Array.filter(
-				candidates,
-				attempt => developmentAttempt(game, attempt).kind === "accepted",
-			),
-		}),
-	)
 }

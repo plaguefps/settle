@@ -47,8 +47,14 @@ export {
 	BuildTarget,
 	BuildAttempt,
 	BuildingCosts,
-	GameView,
-	projectGame,
+	PlayerTurn,
+	PublicSeat,
+	OwnSeat,
+	PlayerView,
+	projectFor,
+	actingSeat,
+	DrawView,
+	projectDraw,
 	TurnAttempt,
 	TurnRejection,
 	TurnResult,
@@ -76,8 +82,7 @@ export {
 	BuyDevelopmentAttempt,
 	PlayDevelopmentAttempt,
 	FreeRoadAttempt,
+	DevelopmentCost,
 	resolveDevelopmentDeck,
 	failDevelopmentDeck,
 } from "./game"
-
-export { LocalDevelopmentView, projectLocalDevelopment } from "./game"

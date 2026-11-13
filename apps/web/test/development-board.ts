@@ -1,22 +1,23 @@
 import type { BoardAttempt } from "../src/board-renderer"
-import { attemptTurn, projectGame, projectLocalDevelopment } from "@settle/game-engine"
+import { attemptTurn, projectFor } from "@settle/game-engine"
 import { Array, Option } from "effect"
 import { EventBoundary, FederatedPointerEvent, Texture } from "pixi.js"
 import { makeBoardScene } from "../src/board-scene"
+import { developmentAttempts } from "../src/development-view"
+import { localView } from "../src/main"
 import { gamePieces } from "../src/session-view"
 import { developmentGame } from "./development-fixture"
 
 export const verifyFreeRoadGestures = () => {
 	const game = developmentGame({ card: "road-building", beforeRoll: true })
-	// Abort the test if the fixture seat has no development hand.
-	const local = Option.getOrThrow(projectLocalDevelopment({ game, seat: "A" }))
+	const local = developmentAttempts(projectFor({ game, viewer: "A" }))
 	// Abort the test if the fixture has no required candidate.
 	const play = Option.getOrThrow(Array.head(local.plays))
 	const committed = attemptTurn({ game, attempt: play })
 
 	// A rejected fixture action must abort the test.
 	if (committed.kind !== "accepted") throw new Error("Expected Road Building")
-	const first = gamePieces({ game: projectGame({ game: committed.game }), kind: "road" })
+	const first = gamePieces({ game: localView(committed.game), kind: "road" })
 
 	// Abort the fixture if its required board target is unavailable.
 	const captured = Option.getOrThrow(
@@ -25,7 +26,7 @@ export const verifyFreeRoadGestures = () => {
 			const result = attemptTurn({ game: committed.game, attempt: candidate.attempt })
 
 			if (result.kind !== "accepted") return false
-			const targets = gamePieces({ game: projectGame({ game: result.game }), kind: "road" }).targets
+			const targets = gamePieces({ game: localView(result.game), kind: "road" }).targets
 
 			return Array.some(
 				targets,
@@ -46,7 +47,7 @@ export const verifyFreeRoadGestures = () => {
 
 	// A rejected fixture action must abort the test.
 	if (placed.kind !== "accepted") throw new Error("Expected first road")
-	const second = gamePieces({ game: projectGame({ game: placed.game }), kind: "road" })
+	const second = gamePieces({ game: localView(placed.game), kind: "road" })
 	const pieces = { road: Texture.WHITE, settlement: Texture.WHITE, city: Texture.WHITE }
 	const attempts: BoardAttempt[] = []
 

@@ -1,15 +1,60 @@
 import type { HtmlBuilder } from "foldkit/html"
-import { MaritimeAttempt, BuildingCosts, projectGame, projectSetup } from "@settle/game-engine"
+import {
+	MaritimeAttempt,
+	BuildingCosts,
+	projectDraw,
+	projectSetup,
+	type DrawView,
+	type PlayerView,
+} from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Match, Option, Result, Schema } from "effect"
 import { BoardAttempt } from "./board-renderer"
 import { developmentControls } from "./development-view"
-import { Message, current, parseDiscard, type Model } from "./main"
+import { Message, current, localView, parseDiscard, type Model } from "./main"
 import { sessionPieces, targetId, targetOf } from "./session-view"
 import { placementChoices } from "./setup-view"
 import { tradeControls } from "./trade-view"
 
 const equal = Schema.toEquivalence(BoardAttempt)
+
+const drawText = (draw: DrawView) =>
+	Match.value(draw).pipe(
+		Match.discriminatorsExhaustive("kind")({
+			"deck-pending": () => "Preparing development deck. Wait or restart.",
+			"deck-failed": () => "Development deck preparation failed. Retry or restart.",
+			"roll-pending": draw => `Seat ${draw.request.expected.seat} is rolling.`,
+			"theft-pending": draw =>
+				`Seat ${draw.request.expected.seat} is drawing one resource from seat ${draw.request.victim}.`,
+			"theft-failed": draw => `Resource draw failed. Victim seat ${draw.victim} remains committed.`,
+		}),
+	)
+
+const phaseText = (view: PlayerView) =>
+	Match.value(view.phase).pipe(
+		Match.discriminatorsExhaustive("kind")({
+			"free-roads": () => "Place free roads to continue.",
+			terminal: () =>
+				Option.match(view.winner, {
+					onNone: () => "Game over.",
+					onSome: winner =>
+						`Seat ${winner.seat} wins with ${winner.total} points, including ${winner.hidden} hidden victory points. Game over.`,
+				}),
+			discarding: phase =>
+				`Seat ${phase.seat} rolled seven. Seat ${phase.queue.actor} must discard.`,
+			"moving-robber": phase =>
+				`Seat ${phase.seat} ${phase.cause === "knight" ? "played a Knight" : "rolled seven"}. Move the robber to a different hex.`,
+			"choosing-victim": phase =>
+				`Seat ${phase.seat}, choose an adjacent victim, including empty hands.`,
+			"awaiting-roll": phase => `Seat ${phase.seat}. Roll the dice.`,
+			actions: phase =>
+				Option.match(phase.offer, {
+					onNone: () => `Seat ${phase.seat}. Build, trade or end turn.`,
+					onSome: offer =>
+						`Seat ${phase.seat}. Trade offered by seat ${offer.from} to seat ${offer.to}. Respond or close to resume the turn.`,
+				}),
+		}),
+	)
 
 export const turnControls = ({
 	model,
@@ -32,11 +77,10 @@ export const turnControls = ({
 			: Option.none()
 
 	const game =
-		model.session.kind === "playing"
-			? Option.some(projectGame({ game: model.session.game }))
-			: Option.none()
+		model.session.kind === "playing" ? Option.some(localView(model.session.game)) : Option.none()
 
-	const phase = Option.map(game, game => game.phase)
+	const draw =
+		model.session.kind === "playing" ? projectDraw({ game: model.session.game }) : Option.none()
 
 	const choices = Option.match(setup, {
 		onNone: () => [],
@@ -52,44 +96,10 @@ export const turnControls = ({
 						: // Setup progress names a seat in its projected roster; absence means an engine defect.
 							`Seat ${setup.progress.seat} (${Option.getOrThrow(Array.findFirst(setup.seats, seat => setup.progress.kind !== "complete" && seat.id === setup.progress.seat)).color}), round ${setup.progress.round} of 2. Place a ${setup.progress.kind}${setup.progress.kind === "road" ? " touching your new settlement" : " at a marked vertex"}.`,
 				onNone: () =>
-					Option.match(phase, {
-						onNone: () => "",
-						onSome: phase =>
-							Match.value(phase).pipe(
-								Match.discriminatorsExhaustive("kind")({
-									"deck-pending": () => "Preparing development deck. Wait or restart.",
-									"deck-failed": () => "Development deck preparation failed. Retry or restart.",
-									"free-roads": () => "Place free roads to continue.",
-									terminal: () =>
-										Option.match(
-											Option.flatMap(game, game => game.winner),
-											{
-												onNone: () => "Game over.",
-												onSome: winner =>
-													`Seat ${winner.seat} wins with ${winner.total} points, including ${winner.hidden} hidden victory points. Game over.`,
-											},
-										),
-									discarding: phase =>
-										`Seat ${phase.seat} rolled seven. Seat ${phase.queue.actor} must discard.`,
-									"moving-robber": phase =>
-										`Seat ${phase.seat} ${phase.cause === "knight" ? "played a Knight" : "rolled seven"}. Move the robber to a different hex.`,
-									"choosing-victim": phase =>
-										`Seat ${phase.seat}, choose an adjacent victim, including empty hands.`,
-									"theft-pending": phase =>
-										`Seat ${phase.seat} is drawing one resource from seat ${phase.request.victim}.`,
-									"theft-failed": phase =>
-										`Resource draw failed. Victim seat ${phase.victim} remains committed.`,
-									"roll-pending": phase => `Seat ${phase.request.expected.seat} is rolling.`,
-									"awaiting-roll": phase => `Seat ${phase.seat}. Roll the dice.`,
-									actions: phase =>
-										Option.match(phase.offer, {
-											onNone: () => `Seat ${phase.seat}. Build, trade or end turn.`,
-											onSome: offer =>
-												`Seat ${phase.seat}. Trade offered by seat ${offer.from} to seat ${offer.to}. Respond or close to resume the turn.`,
-										}),
-								}),
-							),
-					}),
+					Option.getOrElse(
+						Option.orElse(Option.map(draw, drawText), () => Option.map(game, phaseText)),
+						() => "",
+					),
 			})
 
 	const turn = Option.map(game, game => game.turn)
@@ -192,10 +202,7 @@ export const turnControls = ({
 
 						const key = (give: Resource, receive: Resource) => `${give}:${receive}`
 
-						// The engine projects end-turn attempts for the active seat in this same roster.
-						const hand = Option.getOrThrow(
-							Array.findFirst(game.seats, seat => seat.id === turn.endTurn.expected.seat),
-						).hand
+						const hand = game.own.hand
 
 						return h.div(
 							[],
@@ -287,7 +294,7 @@ export const turnControls = ({
 						const valid =
 							Result.isSuccess(parsed) &&
 							sum === turn.required &&
-							Array.every(Resource.literals, r => parsed.success[r] <= turn.hand[r])
+							Array.every(Resource.literals, r => parsed.success[r] <= game.own.hand[r])
 
 						return h.div(
 							[],
@@ -296,14 +303,14 @@ export const turnControls = ({
 									h.label(
 										[h.For(`discard-${resource}`)],
 										[
-											`Seat ${turn.expected.seat} ${resource} to discard (holding ${turn.hand[resource]})`,
+											`Seat ${turn.expected.seat} ${resource} to discard (holding ${game.own.hand[resource]})`,
 										],
 									),
 									h.input([
 										h.Id(`discard-${resource}`),
 										h.Type("number"),
 										h.Min("0"),
-										h.Max(String(turn.hand[resource])),
+										h.Max(String(game.own.hand[resource])),
 										h.Step("1"),
 										h.Value(fields[resource]),
 										h.Disabled(busy),
@@ -338,42 +345,11 @@ export const turnControls = ({
 									],
 									[
 										// The engine projects victim choices only for seats in this same roster.
-										`Steal from seat ${attempt.victim} (${Array.reduce(Resource.literals, 0, (sum, r) => sum + Option.getOrThrow(Array.findFirst(game.seats, s => s.id === attempt.victim)).hand[r])} cards)`,
+										`Steal from seat ${attempt.victim} (${Option.getOrThrow(Array.findFirst(game.seats, s => s.id === attempt.victim)).handCount} cards)`,
 									],
 								),
 							),
 						)
-
-					if (turn.kind === "theft-failed")
-						return turn.recovery.kind === "retry"
-							? h.button(
-									[
-										h.Id("retry-theft"),
-										h.Disabled(busy),
-										h.OnClick(Message.AttemptedTurn({ attempt: turn.recovery.attempt })),
-									],
-									["Retry resource draw"],
-								)
-							: h.p(
-									[],
-									[
-										"Resource draw capacity exhausted. Restart setup or choose New board to recover.",
-									],
-								)
-
-					if (turn.kind === "deck-failed")
-						return Option.match(turn.retry, {
-							onNone: () => h.p([], ["Deck preparation capacity exhausted. Restart setup."]),
-							onSome: attempt =>
-								h.button(
-									[
-										h.Id("retry-deck"),
-										h.Disabled(busy),
-										h.OnClick(Message.AttemptedTurn({ attempt })),
-									],
-									["Retry deck preparation"],
-								),
-						})
 
 					if (turn.kind === "unavailable")
 						return h.p([], ["Turn capacity exhausted. Restart setup or choose New board."])
@@ -382,6 +358,44 @@ export const turnControls = ({
 				}),
 			),
 
+			...Option.toArray(
+				Option.flatMap(draw, draw =>
+					draw.kind === "theft-failed"
+						? Option.some(
+								draw.recovery.kind === "retry"
+									? h.button(
+											[
+												h.Id("retry-theft"),
+												h.Disabled(busy),
+												h.OnClick(Message.AttemptedTurn({ attempt: draw.recovery.attempt })),
+											],
+											["Retry resource draw"],
+										)
+									: h.p(
+											[],
+											[
+												"Resource draw capacity exhausted. Restart setup or choose New board to recover.",
+											],
+										),
+							)
+						: draw.kind === "deck-failed"
+							? Option.some(
+									Option.match(draw.retry, {
+										onNone: () => h.p([], ["Deck preparation capacity exhausted. Restart setup."]),
+										onSome: attempt =>
+											h.button(
+												[
+													h.Id("retry-deck"),
+													h.Disabled(busy),
+													h.OnClick(Message.AttemptedTurn({ attempt })),
+												],
+												["Retry deck preparation"],
+											),
+									}),
+								)
+							: Option.none(),
+				),
+			),
 			...(Option.isSome(setup) ||
 			(Option.isSome(turn) &&
 				(turn.value.kind === "actions" ||

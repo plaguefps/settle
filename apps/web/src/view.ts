@@ -1,10 +1,10 @@
 import type { Document, HtmlBuilder } from "foldkit/html"
 import { Button, Checkbox } from "@foldkit/ui"
-import { projectSetup, projectGame } from "@settle/game-engine"
+import { projectSetup } from "@settle/game-engine"
 import { Array, Option } from "effect"
 import { colors, piece, robber, terrains } from "./art"
 import { boardView } from "./board"
-import { Message, current, type Model } from "./main"
+import { Message, current, localView, type Model } from "./main"
 import { sessionPieces } from "./session-view"
 import { seatSummaries } from "./setup-view"
 import { terrainView } from "./terrain"
@@ -17,7 +17,7 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => {
 	const setup =
 		model.session.kind === "placing"
 			? projectSetup(model.session.setup)
-			: projectGame({ game: model.session.game })
+			: localView(model.session.game)
 
 	return {
 		title: `Settle · Island ${state.board.seed}`,

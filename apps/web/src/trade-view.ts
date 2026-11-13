@@ -1,8 +1,8 @@
 import type { HtmlBuilder } from "foldkit/html"
-import { attemptTurn, projectGame } from "@settle/game-engine"
+import { attemptTurn, projectFor, type SeatId, type TradeOffer } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Match, Option, Result } from "effect"
-import { Message, formatTerms, parseTrade, tradeAttempt, type Model } from "./main"
+import { Message, formatTerms, localView, parseTrade, tradeAttempt, type Model } from "./main"
 
 export const tradeControls = ({
 	model,
@@ -13,31 +13,32 @@ export const tradeControls = ({
 }) => {
 	if (model.session.kind !== "playing") return h.div([], [])
 	const game = model.session.game
-	const view = projectGame({ game })
-	const turn = view.turn
+	const phase = localView(game).phase
 	const busy = Option.isSome(model.pendingBoard)
+	const seatTurn = (seat: SeatId) => projectFor({ game, viewer: seat }).turn
 
-	const controls =
-		turn.kind === "actions"
-			? Array.map(turn.proposals, context =>
-					h.button(
-						[
-							h.Disabled(busy),
-							h.OnClick(Message.OpenedTrade({ context: { kind: "proposal", ...context } })),
-						],
-						[`Propose as seat ${context.expected.seat} to seat ${context.to}`],
-					),
-				)
-			: turn.kind === "trade-offered"
+	const proposals = () =>
+		Array.flatMap(game.seats, seat => {
+			const turn = seatTurn(seat.id)
+
+			return turn.kind === "actions" || turn.kind === "proposing" ? turn.proposals : []
+		})
+
+	const responses = (offer: TradeOffer) => {
+		const response = seatTurn(offer.to)
+		const proposer = seatTurn(offer.from)
+
+		return [
+			h.p(
+				[h.AriaLive("polite")],
+				[
+					`Seat ${offer.from} offers seat ${offer.to}: ${formatTerms(offer.terms)}. Only acceptance moves cards.`,
+				],
+			),
+			...(response.kind === "responding"
 				? [
-						h.p(
-							[h.AriaLive("polite")],
-							[
-								`Seat ${turn.offer.from} offers seat ${turn.offer.to}: ${formatTerms(turn.offer.terms)}. Only acceptance moves cards.`,
-							],
-						),
 						...Option.toArray(
-							Option.map(turn.accept, attempt =>
+							Option.map(response.accept, attempt =>
 								h.button(
 									[
 										h.Id("trade-accept"),
@@ -49,25 +50,25 @@ export const tradeControls = ({
 							),
 						),
 						...Option.toArray(
-							Option.map(turn.rejection, reason =>
+							Option.map(response.rejection, reason =>
 								h.p(
 									[h.AriaLive("polite")],
 									[
 										reason.kind === "unaffordable"
-											? `Seat ${turn.offer.to} cannot afford the requested cards. Counter or Decline is still available.`
+											? `Seat ${offer.to} cannot afford the requested cards. Counter or Decline is still available.`
 											: `Acceptance unavailable: ${reason.kind}.`,
 									],
 								),
 							),
 						),
 						...Option.toArray(
-							Option.map(turn.counter, expected =>
+							Option.map(response.counter, expected =>
 								h.button(
 									[
 										h.Disabled(busy),
 										h.OnClick(
 											Message.OpenedTrade({
-												context: { kind: "counter", expected, to: turn.offer.from },
+												context: { kind: "counter", expected, to: offer.from },
 											}),
 										),
 									],
@@ -75,24 +76,48 @@ export const tradeControls = ({
 								),
 							),
 						),
-						...Array.map(turn.closes, attempt =>
+					]
+				: []),
+			...Array.map(
+				[
+					...(proposer.kind === "offering" ? [proposer.close] : []),
+					...(response.kind === "responding" ? [response.close] : []),
+				],
+				attempt =>
+					h.button(
+						[
+							h.Id(
+								attempt.expected.seat === offer.to
+									? "trade-close-recipient"
+									: "trade-close-proposer",
+							),
+							h.Disabled(busy),
+							h.OnClick(Message.AttemptedTurn({ attempt })),
+						],
+						[
+							`${attempt.expected.seat === offer.to ? "Decline" : "Cancel"} as seat ${attempt.expected.seat}`,
+						],
+					),
+			),
+		]
+	}
+
+	const controls =
+		phase.kind !== "actions"
+			? []
+			: Option.match(phase.offer, {
+					onSome: responses,
+					onNone: () =>
+						Array.map(proposals(), context =>
 							h.button(
 								[
-									h.Id(
-										attempt.expected.seat === turn.offer.to
-											? "trade-close-recipient"
-											: "trade-close-proposer",
-									),
 									h.Disabled(busy),
-									h.OnClick(Message.AttemptedTurn({ attempt })),
+									h.OnClick(Message.OpenedTrade({ context: { kind: "proposal", ...context } })),
 								],
-								[
-									`${attempt.expected.seat === turn.offer.to ? "Decline" : "Cancel"} as seat ${attempt.expected.seat}`,
-								],
+								[`Propose as seat ${context.expected.seat} to seat ${context.to}`],
 							),
 						),
-					]
-				: []
+				})
 
 	if (Option.isNone(model.tradeDraft)) return h.div([h.Class("trade-controls")], controls)
 	const draft = model.tradeDraft.value
@@ -105,9 +130,7 @@ export const tradeControls = ({
 
 	const ready = Option.isSome(preview) && preview.value.kind === "accepted"
 
-	const hand = (id: typeof draft.context.to) =>
-		// Trade editors open with validated participants and are cleared when their game context changes.
-		Option.getOrThrow(Array.findFirst(view.seats, seat => seat.id === id)).hand
+	const hand = projectFor({ game, viewer: draft.context.expected.seat }).own.hand
 
 	return h.div(
 		[h.Class("trade-controls")],
@@ -124,7 +147,9 @@ export const tradeControls = ({
 					h.label(
 						[h.For(`trade-${side}-${resource}`)],
 						[
-							`${side === "give" ? "Give" : "Request"} ${resource} (seat ${side === "give" ? draft.context.expected.seat : draft.context.to} holds ${hand(side === "give" ? draft.context.expected.seat : draft.context.to)[resource]})`,
+							side === "give"
+								? `Give ${resource} (seat ${draft.context.expected.seat} holds ${hand[resource]})`
+								: `Request ${resource} from seat ${draft.context.to}`,
 						],
 					),
 					h.input([

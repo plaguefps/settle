@@ -69,12 +69,33 @@ road and at least two edges from every building. Cities require an owned
 settlement. Every purchase requires an available piece and the exact resource
 cost.
 
-`projectGame({ game })` returns a schema-backed `GameView` with complete roads and
-buildings, generation, revision, derived UI status, seat colors and hands, derived
-supplies, and bank. Its `turn` supplies captured roll, legal affordable build, and
-end-turn attempts. A pending roll supplies its request. Seven supplies its current decision and
-no ordinary actions. `unavailable` reports revision exhaustion without changing
-the derived UI status. Roll attempts reserve N+8 increments. Builds require two and end turn one. Acceptance and projection share the same private build predicate.
+`projectFor({ game, viewer })` returns a schema-backed `PlayerView` for one
+seated viewer. It carries complete roads and buildings, generation, revision,
+public status, bank, deck count, and one public summary per seat with colors,
+card counts, supplies, and scores. Only `own` holds a resource hand and ready
+and new development cards, and it always belongs to the viewer. No field can
+hold another seat's hand, development cards, the deck order, or hidden victory
+points before the game finishes. Callers authorize the viewer against the roster
+before projecting.
+
+`turn` holds executable attempts only for a viewer who may act now. The active
+seat gets roll, build, maritime, proposal, development, end-turn, free-road,
+robber, and victim attempts. The current discard actor gets its discard token.
+During actions, another seat may propose to the active seat. During an offer, the
+recipient gets accept or its rejection, counter, and close, and the proposer gets
+close. Every other viewer gets `none`. `unavailable` reports revision exhaustion.
+Roll attempts reserve N+8 increments. Builds require two and end turn one.
+Acceptance and projection share the same private build predicate.
+
+Pending and failed random draws are never part of `PlayerView`. They project as
+the public status that preceded the draw, with no attempts. `projectDraw({ game })`
+returns the pending deck, roll, or theft request, or the failed draw's recovery,
+for a local runner that owns randomness. `actingSeat({ game })` names the seat
+whose input the game awaits: the discard actor, the offer recipient, or the
+active seat.
+
+`projectSetup` needs no per-seat form. Every setup field derives from public
+placements on the public board, including granted hands.
 
 Development cards, networking, and persistence controls belong to later work. Run `vpr @settle/game-engine#test` for the headless
 tests. Scarcity and exhausted-piece tests use validated deterministic snapshots;
@@ -84,7 +105,7 @@ Roll acceptance and projection share an N+8 revision reserve. Build acceptance n
 
 ## Maritime exchanges
 
-`MaritimeAttempt` contains `{ kind: "maritime", expected: TurnToken, give: Resource, receive: Resource }`. Only the active seat in `actions` can exchange distinct resources. `projectGame` exposes per-resource `turn.rates` and at most twenty captured executable `turn.maritime` attempts. Preserve the complete attempt until delivery.
+`MaritimeAttempt` contains `{ kind: "maritime", expected: TurnToken, give: Resource, receive: Resource }`. Only the active seat in `actions` can exchange distinct resources. `projectFor` gives the active seat per-resource `turn.rates` and at most twenty captured executable `turn.maritime` attempts. Preserve the complete attempt until delivery.
 
 Rates derive privately from current buildings at either endpoint of each `port.edge`. Settlements and cities qualify. Generic ports give 3:1; matching outgoing-resource ports give 2:1; the default is 4:1. The lowest rate wins. Roads, proximity, incoming-resource matches, and robber position have no effect.
 
@@ -98,13 +119,13 @@ Acceptance pays the exact derived rate and receives one card. Insufficient holdi
 
 `ProposeTradeAttempt` captures expected, to, and terms. `CounterTradeAttempt` captures expected and terms; the recipient becomes the new proposer. `AcceptTradeAttempt` and `CloseTradeAttempt` carry only expected. All use the existing pure `attemptTurn`. The recipient alone accepts or counters. Either participant closes. No cards move on proposal, counter, or close. Acceptance rechecks both hands, transfers both bundles atomically, and clears the offer. The bank is unchanged.
 
-`projectGame` exposes proposal editing contexts in ordinary actions. An open offer projects a distinct `trade-offered` turn with canonical terms, executable accept or its rejection, optional counter context, and close attempts for both participants. It omits ordinary capabilities. The engine also rejects direct build, maritime, roll, and end-turn attempts while an offer is open. Requests may exceed recipient holdings; safe close remains available.
+`projectFor` gives each viewer its own proposal editing contexts in ordinary actions. The public status carries an open offer with canonical terms. The recipient's `responding` turn holds executable accept or its rejection, optional counter context, and close. The proposer's `offering` turn holds close. Neither holds ordinary capabilities. The engine also rejects direct build, maritime, roll, and end-turn attempts while an offer is open. Requests may exceed recipient holdings; safe close remains available.
 
 Every accepted transition advances global revision. Proposal and counter reserve three increments; acceptance and close reserve two. Offered snapshots require two remaining increments. Closing preserves the original active seat and dice and leaves capacity to end turn. Captured stale responses cannot affect a replacement offer.
 
 ### Longest Road and victory
 
-`Game.awards.longestRoad` stores historical ownership. `projectGame` derives each seat's `roadLength`, `buildingPoints`, `longestRoad`, and `points`. Road length is the exact longest edge-simple trail, including disconnected networks below five pieces. Vertices may repeat. Opponent buildings terminate continuation; owned buildings do not. The exhaustive search has at most fifteen owned edges.
+`Game.awards.longestRoad` stores historical ownership. `projectFor` derives each seat's `roadLength`, `buildingPoints`, `longestRoad`, and `points`. Road length is the exact longest edge-simple trail, including disconnected networks below five pieces. Vertices may repeat. Opponent buildings terminate continuation; owned buildings do not. The exhaustive search has at most fifteen owned edges.
 
 A unique leader at five or more takes Longest Road. A qualified incumbent retains a maximum tie. Tied new leaders leave it unheld. Roads and settlements reconcile ownership within their accepted revision. Settlements give one point, cities two, and Longest Road two.
 
@@ -123,7 +144,7 @@ Seven activities require real after-roll dice totaling seven. Roll failure
 preserves the before-roll frame. Robber and theft completion preserve the original timing frame, including a before-roll Knight. End turn creates an incoming before-roll frame with an unused
 action-card allowance. Finished retains winning timing and has no activity.
 
-`GameView.phase` is derived status for the UI. It is not accepted as canonical
+`PlayerView.phase` is derived public status. It is not accepted as canonical
 Game state. Revision capacity uses the existing activity floors. Before-roll
 ready has no static roll reserve floor, so an exhausted incoming turn remains
 valid and projects unavailable.
@@ -168,12 +189,12 @@ boundary combines public building/award points with ready and new VP cards.
 Only the active frame owner can win. Finished progress retains the frame and
 physical deck facts and rejects attempts and entropy.
 
-`projectGame` exposes public card counts and played Knights without held kinds,
-hidden points, or deck order during play. `projectLocalDevelopment({ game, seat })`
-deliberately exposes the active local seat's ready/new cards and executable
-captured buy/play attempts. It is shared-screen presentation, not online
-authorization. The terminal winner projection includes exact total and hidden
-contribution. Browser buy/play controls, deliberate hand reveal, and free-road input consume these captured attempts.
+`projectFor` exposes public card counts and played Knights without held kinds,
+hidden points, or deck order during play. The viewer's own ready and new cards
+and its captured buy and play attempts appear in its own view. The terminal
+winner projection includes exact total and hidden contribution for every viewer.
+Browser buy/play controls, deliberate hand reveal, and free-road input consume
+these captured attempts.
 
 Continuation reserve is N+8 before roll and 1 after roll. Knight requires 4+C,
 Road Building 3+C, and atomic plays 1+C. Moving, choosing, pending theft, and
@@ -182,4 +203,4 @@ placements+C. Automatic completion and victory add no revision. Deck pending
 requires one increment, retry two, and failed zero. Ready does not impose a
 future-card floor.
 
-`LocalDevelopmentView.remaining` exposes the public deck count and `cost` exposes the purchase cost. The projection still contains private ready/new kinds and must only be requested for deliberate local active-seat presentation.
+`PlayerView.deck` exposes the public deck count and `DevelopmentCost` the purchase cost.

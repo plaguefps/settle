@@ -12,8 +12,9 @@ import {
 	createSetup,
 	Game,
 	GameRevision,
-	GameView,
-	projectGame,
+	PlayerView,
+	projectFor,
+	projectDraw,
 	projectSetup,
 	resolveRoll,
 	SeatId,
@@ -22,6 +23,7 @@ import {
 	TurnResult,
 	TurnToken,
 } from "./index"
+import { actingView } from "./view-fixture"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
@@ -79,7 +81,7 @@ const apply = (game: Game, target: BuildTarget) =>
 	accepted(attemptTurn({ game, attempt: buy(game, target) }))
 
 const roll = (game: Game, dice: typeof import("./index").Dice.Type = [1, 1]): Game => {
-	const view = projectGame({ game })
+	const view = actingView(game)
 
 	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (view.turn.kind !== "awaiting-roll") throw new Error("expected roll")
@@ -88,10 +90,9 @@ const roll = (game: Game, dice: typeof import("./index").Dice.Type = [1, 1]): Ga
 	if (pending.progress.kind !== "running" || pending.progress.activity.kind !== "roll-pending")
 		// Abort the test when the fixture does not reach the required state.
 		throw new Error("expected pending")
-	expect(projectGame({ game: pending }).turn).toEqual({
-		kind: "roll-pending",
-		request: pending.progress.activity.request,
-	})
+	expect(projectDraw({ game: pending })).toEqual(
+		Option.some({ kind: "roll-pending", request: pending.progress.activity.request }),
+	)
 
 	return accepted(resolveRoll({ game: pending, request: pending.progress.activity.request, dice }))
 }
@@ -112,7 +113,7 @@ const funded = (game: Game = roll(base)): Game =>
 	})
 
 const builds = (game: Game) => {
-	const turn = projectGame({ game }).turn
+	const turn = actingView(game).turn
 
 	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "actions") throw new Error("expected actions")
@@ -135,13 +136,16 @@ const reject = (game: Game, attempt: TurnAttempt, kind: string) => {
 	expect(game.seats).toBe(seats)
 }
 
-const aView = (game: Game) =>
-	first(Array.filter(projectGame({ game }).seats, seat => seat.id === "A"))
+const aView = (game: Game) => {
+	const view = projectFor({ game, viewer: "A" })
+
+	return { ...first(Array.filter(view.seats, seat => seat.id === "A")), hand: view.own.hand }
+}
 
 const roundTrip = (game: Game) => {
 	expect(Schema.decodeSync(Game)(Schema.encodeSync(Game)(game))).toEqual(game)
-	const view = projectGame({ game })
-	expect(Schema.decodeSync(GameView)(Schema.encodeSync(GameView)(view))).toEqual(view)
+	const view = actingView(game)
+	expect(Schema.decodeSync(PlayerView)(Schema.encodeSync(PlayerView)(view))).toEqual(view)
 }
 
 const freeVertex = (game: Game) =>
@@ -201,11 +205,11 @@ describe("construction after real setup handoff", () => {
 
 			const setupView = projectSetup(createSetup({ board, seatCount: count, generation: 7 }))
 
-			expect(Array.map(projectGame({ game }).seats, seat => seat.color)).toEqual(
+			expect(Array.map(actingView(game).seats, seat => seat.color)).toEqual(
 				Array.map(setupView.seats, seat => seat.color),
 			)
 			const actions = roll(game)
-			expect(projectGame({ game: actions }).turn.kind).toBe("actions")
+			expect(actingView(actions).turn.kind).toBe("actions")
 			roundTrip(actions)
 		})
 	it("pays exact costs, changes occupancy and returns cards to bank for every build", () => {
@@ -222,16 +226,16 @@ describe("construction after real setup handoff", () => {
 			[settlement.game, settlement.target],
 			[rich, targetOf(rich, "city")],
 		] as const) {
-			const before = projectGame({ game })
+			const before = actingView(game)
 			const after = apply(game, target)
 			expect(after.revision).toBe(game.revision + 1)
-			expect(projectGame({ game: after }).phase).toEqual(projectGame({ game: game }).phase)
+			expect(actingView(after).phase).toEqual(actingView(game).phase)
 
 			for (const resource of Resource.literals) {
 				expect(aView(after).hand[resource]).toBe(
 					aView(game).hand[resource] - BuildingCosts[target.kind][resource],
 				)
-				expect(projectGame({ game: after }).bank[resource]).toBe(
+				expect(actingView(after).bank[resource]).toBe(
 					before.bank[resource] + BuildingCosts[target.kind][resource],
 				)
 			}
@@ -266,13 +270,13 @@ describe("construction after real setup handoff", () => {
 		let game = funded()
 
 		for (const kind of ["road", "city", "road"] as const) game = apply(game, targetOf(game, kind))
-		const turn = projectGame({ game }).turn
+		const turn = actingView(game).turn
 
 		// An unexpected turn phase invalidates the fixture and must fail the test.
 		if (turn.kind !== "actions") throw new Error("expected actions")
 		const next = accepted(attemptTurn({ game, attempt: turn.endTurn }))
-		expect(projectGame({ game: next }).phase).toEqual({ kind: "awaiting-roll", seat: "B" })
-		expect(projectGame({ game: roll(next) }).phase).toEqual({
+		expect(actingView(next).phase).toEqual({ kind: "awaiting-roll", seat: "B" })
+		expect(actingView(roll(next)).phase).toEqual({
 			kind: "actions",
 			offer: Option.none(),
 			seat: "B",
@@ -736,7 +740,7 @@ describe("shared legality query", () => {
 				Number.MAX_SAFE_INTEGER,
 			]) {
 				const game = Game.make({ ...initial, revision: GameRevision.make(revision) })
-				const view = projectGame({ game })
+				const view = actingView(game)
 				expect(
 					game.progress.turn.timing.kind === "after-roll" ? view.phase : view.phase.kind,
 				).toEqual(
@@ -760,6 +764,6 @@ describe("shared legality query", () => {
 			}
 
 		const seven = roll(base, [3, 4])
-		expect(projectGame({ game: seven }).turn.kind).toBe("moving-robber")
+		expect(actingView(seven).turn.kind).toBe("moving-robber")
 	})
 })

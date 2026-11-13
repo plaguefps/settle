@@ -1,4 +1,4 @@
-import { projectLocalDevelopment, projectGame, attemptTurn } from "@settle/game-engine"
+import { attemptTurn, projectFor } from "@settle/game-engine"
 import { Array, Option } from "effect"
 import { scene, given, click, role, expect, selector, change, Command, text } from "foldkit/scene"
 import { it } from "vite-plus/test"
@@ -11,7 +11,8 @@ import {
 } from "../test/development-fixture"
 import { purchaseGame } from "../test/game-fixture"
 import { winningRoadPurchase } from "../test/victory-fixture"
-import { init, update, FocusPlacement, Message } from "./main"
+import { developmentAttempts } from "./development-view"
+import { init, update, FocusPlacement, Message, localView } from "./main"
 import { view } from "./view"
 
 it("conceals purchases and shows the new-card embargo only on reveal", () => {
@@ -50,8 +51,7 @@ for (const beforeRoll of [true, false])
 for (const card of ["year-of-plenty", "monopoly"] as const)
 	it(`opens, cancels and submits projected ${card} choices`, () => {
 		const game = developmentGame({ card, beforeRoll: false })
-		// Abort the test if the fixture seat has no development hand.
-		const hand = Option.getOrThrow(projectLocalDevelopment({ game, seat: "A" }))
+		const hand = developmentAttempts(projectFor({ game, viewer: "A" }))
 
 		// Abort the test if its fixture card cannot be played.
 		const attempt = Option.getOrThrow(
@@ -111,8 +111,7 @@ it("buys the winning hidden point through the actual control and announces exact
 
 it("places the newly projected second free road and returns to Roll", () => {
 	const game = developmentGame({ card: "road-building", beforeRoll: true })
-	// Abort the test if the fixture seat has no development hand.
-	const local = Option.getOrThrow(projectLocalDevelopment({ game, seat: "A" }))
+	const local = developmentAttempts(projectFor({ game, viewer: "A" }))
 
 	// Abort the test if its fixture card cannot be played.
 	const play = Option.getOrThrow(
@@ -123,7 +122,7 @@ it("places the newly projected second free road and returns to Roll", () => {
 
 	// A rejected fixture action must abort the test.
 	if (committed.kind !== "accepted") throw new Error("Expected card commitment")
-	const first = projectGame({ game: committed.game }).turn
+	const first = localView(committed.game).turn
 
 	// Abort the test when the fixture does not reach the required state.
 	if (first.kind !== "free-roads") throw new Error("Expected first road")
@@ -131,7 +130,7 @@ it("places the newly projected second free road and returns to Roll", () => {
 
 	// A rejected fixture action must abort the test.
 	if (placed.kind !== "accepted") throw new Error("Expected first placement")
-	const second = projectGame({ game: placed.game }).turn
+	const second = localView(placed.game).turn
 
 	// Abort the test when the fixture does not reach the required state.
 	if (second.kind !== "free-roads") throw new Error("Expected second road")
@@ -211,15 +210,14 @@ it("automatically ends free roads when the last piece is placed and offers no ze
 
 	// Abort the fixture if its required playable card is unavailable.
 	const play = Option.getOrThrow(
-		// Abort the test if the fixture seat has no development hand.
-		Array.head(Option.getOrThrow(projectLocalDevelopment({ game, seat: "A" })).plays),
+		Array.head(developmentAttempts(projectFor({ game, viewer: "A" })).plays),
 	)
 
 	const committed = attemptTurn({ game, attempt: play })
 
 	// A rejected fixture action must abort the test.
 	if (committed.kind !== "accepted") throw new Error("Expected free roads")
-	const free = projectGame({ game: committed.game }).turn
+	const free = localView(committed.game).turn
 
 	// Abort the test when the fixture does not reach the required state.
 	if (free.kind !== "free-roads") throw new Error("Expected free road")
@@ -250,15 +248,14 @@ for (const beforeRoll of [true, false])
 
 		// Abort the fixture if its required playable card is unavailable.
 		const play = Option.getOrThrow(
-			// Abort the test if the fixture seat has no development hand.
-			Array.head(Option.getOrThrow(projectLocalDevelopment({ game, seat: "A" })).plays),
+			Array.head(developmentAttempts(projectFor({ game, viewer: "A" })).plays),
 		)
 
 		const committed = attemptTurn({ game, attempt: play })
 
 		// A rejected fixture action must abort the test.
 		if (committed.kind !== "accepted") throw new Error("Expected Knight")
-		const robber = projectGame({ game: committed.game }).turn
+		const robber = localView(committed.game).turn
 
 		// Abort the test when the fixture does not reach the required state.
 		if (robber.kind !== "moving-robber") throw new Error("Expected robber")

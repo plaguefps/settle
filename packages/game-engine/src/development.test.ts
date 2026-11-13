@@ -15,14 +15,15 @@ import {
 	resolveDevelopmentDeck,
 	failDevelopmentDeck,
 	attemptTurn,
-	projectGame,
-	projectLocalDevelopment,
+	projectFor,
+	projectDraw,
 	type DevelopmentCard,
 	resolveRoll,
 	failTheft,
 	resolveTheft,
 	TheftIndex,
 } from "./index"
+import { actingView, developmentAttempts } from "./view-fixture"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
@@ -161,13 +162,18 @@ const finishRobber = (source: Game): Game => {
 	let game = source
 
 	for (;;) {
-		const turn = projectGame({ game }).turn
+		const turn = actingView(game).turn
 
 		if (turn.kind === "moving-robber") game = apply(game, first(turn.moves))
 		else if (turn.kind === "choosing-victim") game = apply(game, first(turn.choices))
-		else if (turn.kind === "theft-pending")
-			game = accepted(resolveTheft({ game, request: turn.request, cardIndex: TheftIndex.make(0) }))
-		else return game
+		else {
+			const draw = projectDraw({ game })
+
+			if (Option.isNone(draw) || draw.value.kind !== "theft-pending") return game
+			game = accepted(
+				resolveTheft({ game, request: draw.value.request, cardIndex: TheftIndex.make(0) }),
+			)
+		}
 	}
 }
 
@@ -179,7 +185,7 @@ for (const count of [3, 4] as const)
 			// An unexpected turn phase invalidates the fixture and must fail the test.
 			if (pending.progress.kind !== "deck-pending") throw new Error("Expected pending")
 			const request = pending.progress.request
-			expect(projectGame({ game: pending }).turn.kind).toBe("deck-pending")
+			expect(projectDraw({ game: pending })).toEqual(Option.some({ kind: "deck-pending", request }))
 			expect(
 				resolveDevelopmentDeck({ game: pending, request, deck: standardDeck().slice(1) }).kind,
 			).toBe("rejected")
@@ -229,7 +235,7 @@ for (const count of [3, 4] as const)
 				expect(played.progress.turn.actionCardUsed).toBe(true)
 				const done = finishRobber(played)
 				expect(done.progress.turn).toEqual({ ...source.progress.turn, actionCardUsed: true })
-				expect(projectGame({ game: done }).turn.kind).toBe(after ? "actions" : "awaiting-roll")
+				expect(actingView(done).turn.kind).toBe(after ? "actions" : "awaiting-roll")
 				rejected(done, { kind: "play-knight", expected: token(done) })
 			})
 
@@ -273,7 +279,7 @@ for (const count of [3, 4] as const)
 			let game = apply(source, { kind: "play-road-building", expected: token(source) })
 
 			for (let i = 0; i < 2; i++) {
-				const turn = projectGame({ game }).turn
+				const turn = actingView(game).turn
 
 				// An unexpected turn phase invalidates the fixture and must fail the test.
 				if (turn.kind !== "free-roads") throw new Error("Expected free road")
@@ -292,7 +298,7 @@ for (const count of [3, 4] as const)
 				rejected(game, road)
 			}
 
-			expect(projectGame({ game }).turn.kind).toBe("awaiting-roll")
+			expect(actingView(game).turn.kind).toBe("awaiting-roll")
 		})
 		it("takes strict duplicate-resource Plenty atomically and Monopoly permits zero yield", () => {
 			const source = fixture(count, ["year-of-plenty", "monopoly"], true)
@@ -327,13 +333,15 @@ for (const count of [3, 4] as const)
 				})),
 			})
 
-			// Abort the test if the fixture seat has no development hand.
-			const local = Option.getOrThrow(projectLocalDevelopment({ game, seat: "A" }))
-			expect(local.ready).toEqual(["monopoly", "victory-point"])
+			const local = projectFor({ game, viewer: "A" })
+			expect(local.own.development.ready).toEqual(["monopoly", "victory-point"])
 
-			for (const attempt of local.plays) accepted(attemptTurn({ game, attempt }))
-			expect(Option.isNone(projectLocalDevelopment({ game, seat: "B" }))).toBe(true)
-			const view = projectGame({ game })
+			for (const attempt of developmentAttempts(local).plays)
+				accepted(attemptTurn({ game, attempt }))
+			const other = projectFor({ game, viewer: "B" })
+			expect(developmentAttempts(other).plays).toEqual([])
+			expect(other.own.development).toEqual({ ready: [], new: [] })
+			const view = actingView(game)
 			expect(view.seats[0]?.points).toBe(2)
 			expect(view.seats[0]).not.toHaveProperty("development")
 			expect(view).not.toHaveProperty("remaining")
@@ -380,7 +388,7 @@ for (const count of [3, 4] as const)
 				expect(result.progress.kind).toBe("finished")
 				expect(result.progress.turn.timing).toEqual(game.progress.turn.timing)
 				// A missing winner must fail this victory assertion.
-				expect(Option.getOrThrow(projectGame({ game: result }).winner).total).toBe(10)
+				expect(Option.getOrThrow(actingView(result).winner).total).toBe(10)
 				rejected(result, { kind: "end-turn", expected: token(result) })
 			}
 		})
@@ -443,10 +451,7 @@ it("exhausts the physical deck without per-purchase entropy or partial payments"
 
 	expect(game.seats[0]?.development.new).toHaveLength(25)
 	rejected(game, { kind: "buy-development", expected: token(game) })
-	// Abort the test if the fixture seat has no development hand.
-	expect(Option.isNone(Option.getOrThrow(projectLocalDevelopment({ game, seat: "A" })).buy)).toBe(
-		true,
-	)
+	expect(Option.isNone(developmentAttempts(projectFor({ game, viewer: "A" })).buy)).toBe(true)
 })
 
 it("keeps old and newly bought same-kind cards separate and carries allowance through a roll", () => {
@@ -497,7 +502,7 @@ it("takes the last bank card with Plenty and rejects zero bank or oversized aggr
 		cards: { brick: 0, lumber: 0, wool: 0, grain: 0, ore: 1 },
 	})
 
-	expect(projectGame({ game: done }).bank).toEqual({
+	expect(actingView(done).bank).toEqual({
 		brick: 0,
 		lumber: 0,
 		wool: 0,
@@ -517,8 +522,7 @@ it("takes the last bank card with Plenty and rejects zero bank or oversized aggr
 		),
 	})
 
-	// Abort the test if the fixture seat has no development hand.
-	expect(Option.getOrThrow(projectLocalDevelopment({ game: empty, seat: "A" })).plays).toEqual([])
+	expect(developmentAttempts(projectFor({ game: empty, viewer: "A" })).plays).toEqual([])
 })
 
 for (const after of [false, true])
@@ -650,7 +654,7 @@ it("retains the Largest Army incumbent on a tie and transfers only on a higher a
 	expect(game.progress.turn.seat).toBe("B")
 	game = apply(game, { kind: "play-knight", expected: token(game) })
 	expect(game.awards.largestArmy).toEqual(Option.some("B"))
-	expect(projectGame({ game }).seats[1]?.playedKnights).toBe(4)
+	expect(actingView(game).seats[1]?.playedKnights).toBe(4)
 })
 
 it("automatically ends Road Building with one piece left and forbids starting at zero supply", () => {
@@ -669,13 +673,13 @@ it("automatically ends Road Building with one piece left and forbids starting at
 	const raw = { ...base, roads }
 	const candidate = Game.make({ ...raw, awards: { ...raw.awards, longestRoad: Option.some("A") } })
 	let game = apply(candidate, { kind: "play-road-building", expected: token(candidate) })
-	const turn = projectGame({ game }).turn
+	const turn = actingView(game).turn
 
 	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "free-roads") throw new Error("Expected free roads")
 	game = apply(game, first(turn.roads))
 	expect(Array.filter(game.roads, road => road.seat === "A")).toHaveLength(15)
-	expect(projectGame({ game }).turn.kind).toBe("awaiting-roll")
+	expect(actingView(game).turn.kind).toBe("awaiting-roll")
 
 	const exhausted = Game.make({
 		...game,
@@ -703,8 +707,7 @@ for (const count of [3, 4] as const)
 				after,
 			)
 
-			// Abort the test if the fixture seat has no development hand.
-			const local = Option.getOrThrow(projectLocalDevelopment({ game: source, seat: "A" }))
+			const local = developmentAttempts(projectFor({ game: source, viewer: "A" }))
 
 			for (const attempt of local.plays) accepted(attemptTurn({ game: source, attempt }))
 
@@ -747,11 +750,12 @@ for (const count of [3, 4] as const)
 					revision: GameRevision.make(Number.MAX_SAFE_INTEGER - offset),
 				})
 
-				const available = projectGame({ game: snapshot }).turn
+				const available = projectDraw({ game: snapshot })
 
 				// Abort the test when the fixture does not reach the required state.
-				if (available.kind !== "theft-failed") throw new Error("Expected failed theft")
-				expect(available.recovery.kind).toBe(offset === needed ? "retry" : "restart-required")
+				if (Option.isNone(available) || available.value.kind !== "theft-failed")
+					throw new Error("Expected failed theft")
+				expect(available.value.recovery.kind).toBe(offset === needed ? "retry" : "restart-required")
 
 				const result = attemptTurn({
 					game: snapshot,

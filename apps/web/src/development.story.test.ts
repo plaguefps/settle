@@ -1,14 +1,14 @@
-import { projectLocalDevelopment } from "@settle/game-engine"
+import { projectFor } from "@settle/game-engine"
 import { Array, Option } from "effect"
 import { story, given, message, model, Command } from "foldkit/story"
 import { it, expect } from "vite-plus/test"
 import { developmentGame } from "../test/development-fixture"
+import { developmentAttempts } from "./development-view"
 import { init, update, Message, FocusPlacement } from "./main"
 
 it("cancelled, concealed and reset card drafts cannot submit or restamp stale choices", () => {
 	const game = developmentGame({ card: "monopoly", beforeRoll: false })
-	// Abort the test if the fixture seat has no development hand.
-	const hand = Option.getOrThrow(projectLocalDevelopment({ game, seat: "A" }))
+	const hand = developmentAttempts(projectFor({ game, viewer: "A" }))
 	// Abort the test if the fixture has no required candidate.
 	const choice = Option.getOrThrow(Array.head(hand.plays))
 	const expected = choice.expected

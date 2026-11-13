@@ -1,8 +1,8 @@
 import type { Pieces, BoardAttempt } from "./board-renderer"
-import type { Model } from "./main"
 import type { HexId } from "@settle/game-model"
-import { projectSetup, projectGame, type SetupView, type GameView } from "@settle/game-engine"
+import { projectSetup, type SetupView, type PlayerView } from "@settle/game-engine"
 import { Array, Option } from "effect"
+import { localView, type Model } from "./main"
 
 export const setupPieces = ({
 	setup,
@@ -40,7 +40,7 @@ export const gamePieces = ({
 	game,
 	kind,
 }: {
-	readonly game: GameView
+	readonly game: PlayerView
 	readonly kind: Model["buildKind"]
 }): Pieces => ({
 	generation: game.generation,
@@ -68,7 +68,7 @@ export const sessionPieces = (model: Model): Pieces => {
 					setup: projectSetup(model.session.setup),
 					robber: model.session.setup.board.robber,
 				})
-			: gamePieces({ game: projectGame({ game: model.session.game }), kind: model.buildKind })
+			: gamePieces({ game: localView(model.session.game), kind: model.buildKind })
 
 	return Option.isSome(model.pendingBoard) ? { ...pieces, targets: [] } : pieces
 }

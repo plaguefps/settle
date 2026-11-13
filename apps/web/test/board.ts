@@ -1,5 +1,5 @@
 import { standardDeck } from "@settle/game-engine"
-import { projectGame, attemptTurn } from "@settle/game-engine"
+import { attemptTurn } from "@settle/game-engine"
 import { attemptPlacement, createSetup, projectSetup } from "@settle/game-engine"
 import { Game } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
@@ -8,6 +8,7 @@ import { Application } from "pixi.js"
 import { registerBoardElement } from "../src/board-element.ts"
 import { BoardAttempt } from "../src/board-renderer"
 import { AnimationId, BoardAnimationFinished } from "../src/board-renderer.ts"
+import { localView } from "../src/main"
 import { acquireInitialized, makeBoardRenderer } from "../src/pixi-board.ts"
 import { gamePieces } from "../src/session-view"
 import { setupPieces } from "../src/session-view"
@@ -406,7 +407,7 @@ const normalFixture = () => {
 	status.id = "normal-state"
 
 	const present = () => {
-		const view = projectGame({ game })
+		const view = localView(game)
 		const pieces = gamePieces({ game: view, kind })
 		Object.assign(element, {
 			projection: {

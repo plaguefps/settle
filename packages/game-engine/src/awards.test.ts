@@ -10,13 +10,13 @@ import {
 	SeatId,
 	TurnResult,
 	attemptTurn,
-	projectGame,
 	resolveRoll,
 	failRoll,
 	resolveTheft,
 	failTheft,
 	TheftIndex,
 } from "./index"
+import { actingView } from "./view-fixture"
 
 const board = await Effect.runPromise(
 	createBaseBoard({
@@ -262,14 +262,7 @@ const fixture = (
 }
 
 const summary = (game: Game, seat: SeatId = "A") =>
-	first(
-		Array.filter(
-			projectGame({
-				game,
-			}).seats,
-			item => item.id === seat,
-		),
-	)
+	first(Array.filter(actingView(game).seats, item => item.id === seat))
 
 const roundTrip = (game: Game) =>
 	expect(Schema.decodeSync(Game)(Schema.encodeSync(Game)(game))).toEqual(game)
@@ -516,7 +509,7 @@ describe("own-turn victory and terminal freeze", () => {
 			winner: "A",
 			turn: base.progress.turn,
 		})
-		expect(projectGame({ game: winning }).phase).toEqual({
+		expect(actingView(winning).phase).toEqual({
 			kind: "terminal",
 			winner: "A",
 		})
@@ -528,18 +521,10 @@ describe("own-turn victory and terminal freeze", () => {
 		})
 
 		roundTrip(game)
-		expect(
-			projectGame({
-				game,
-			}).turn,
-		).toEqual({
-			kind: "terminal",
-			winner: "A",
-		})
+		expect(actingView(game).phase).toEqual({ kind: "terminal", winner: "A" })
+		expect(actingView(game).turn).toEqual({ kind: "none" })
 
-		const turn = projectGame({
-			game: base,
-		}).turn
+		const turn = actingView(base).turn
 
 		// An unexpected turn phase invalidates the fixture and must fail the test.
 		if (turn.kind !== "actions") throw new Error("Expected actions")
@@ -739,7 +724,7 @@ describe("own-turn victory and terminal freeze", () => {
 			}),
 		)
 
-		expect(projectGame({ game: next }).phase).toEqual({
+		expect(actingView(next).phase).toEqual({
 			kind: "terminal",
 			winner: "A",
 		})
@@ -770,9 +755,7 @@ describe("own-turn victory and terminal freeze", () => {
 			},
 		})
 
-		const turn = projectGame({
-			game,
-		}).turn
+		const turn = actingView(game).turn
 
 		// An unexpected turn phase invalidates the fixture and must fail the test.
 		if (turn.kind !== "actions") throw new Error("Expected actions")
@@ -784,7 +767,7 @@ describe("own-turn victory and terminal freeze", () => {
 			}),
 		)
 
-		expect(projectGame({ game: next }).phase).toEqual({
+		expect(actingView(next).phase).toEqual({
 			kind: "terminal",
 			winner: "A",
 		})
@@ -875,9 +858,7 @@ it("a settlement cut leaves tied challengers unheld, then a road reacquires the 
 		})),
 	})
 
-	const turn = projectGame({
-		game: actions,
-	}).turn
+	const turn = actingView(actions).turn
 
 	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "actions") throw new Error("Expected actions")
@@ -959,7 +940,7 @@ it("defers a cut-induced off-turn award victory and a trade responder until turn
 
 	expect(cut.awards.longestRoad).toEqual(Option.some("B"))
 	expect(summary(cut, "B").points).toBe(10)
-	expect(projectGame({ game: cut }).phase.kind).toBe("actions")
+	expect(actingView(cut).phase.kind).toBe("actions")
 
 	const funded = Game.make({
 		...cut,
@@ -996,19 +977,19 @@ it("defers a cut-induced off-turn award victory and a trade responder until turn
 		}),
 	)
 
-	const turn = projectGame({ game: offered }).turn
+	const turn = actingView(offered).turn
 
 	// An unexpected turn phase invalidates the fixture and must fail the test.
-	if (turn.kind !== "trade-offered") throw new Error("Expected offer")
+	if (turn.kind !== "responding") throw new Error("Expected offer")
 	// Abort the test if the fixture offer lacks the required response.
 	const traded = accepted(attemptTurn({ game: offered, attempt: Option.getOrThrow(turn.accept) }))
-	expect(projectGame({ game: traded }).phase.kind).toBe("actions")
-	const actions = projectGame({ game: traded }).turn
+	expect(actingView(traded).phase.kind).toBe("actions")
+	const actions = actingView(traded).turn
 
 	// Abort the test when the fixture does not reach the required state.
 	if (actions.kind !== "actions") throw new Error("Expected actions")
 	const ended = accepted(attemptTurn({ game: traded, attempt: actions.endTurn }))
-	expect(projectGame({ game: ended }).phase).toEqual({ kind: "terminal", winner: "B" })
+	expect(actingView(ended).phase).toEqual({ kind: "terminal", winner: "B" })
 	expect(ended.progress).toEqual({
 		kind: "finished",
 		remaining: standardDeck(),

@@ -9,15 +9,16 @@ import {
 	projectSetup,
 	startGame,
 	Game,
-	GameView,
+	PlayerView,
+	projectFor,
 	GameRevision,
 	TradeTerms,
 	attemptTurn,
-	projectGame,
 	type SeatId,
 	type TurnAttempt,
 	type TurnResult,
 } from "./index"
+import { actingView } from "./view-fixture"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
@@ -89,12 +90,19 @@ const proposal = (game: Game, from: SeatId = "A", to: SeatId = "B"): TurnAttempt
 })
 
 const offered = (game: Game) => {
-	const turn = projectGame({ game }).turn
+	const phase = actingView(game).phase
 
 	// An unexpected turn phase invalidates the fixture and must fail the test.
-	if (turn.kind !== "trade-offered") throw new Error("Expected offer")
+	if (phase.kind !== "actions" || Option.isNone(phase.offer)) throw new Error("Expected offer")
+	const offer = phase.offer.value
+	const response = projectFor({ game, viewer: offer.to }).turn
+	const proposer = projectFor({ game, viewer: offer.from }).turn
 
-	return turn
+	// Each participant must hold its own response capability.
+	if (response.kind !== "responding" || proposer.kind !== "offering")
+		throw new Error("Expected participant capabilities")
+
+	return { ...response, offer, closes: [proposer.close, response.close] }
 }
 
 const reject = (game: Game, attempt: TurnAttempt, kind: string) => {
@@ -112,9 +120,9 @@ describe("bilateral negotiation", () => {
 				const open = accepted(attemptTurn({ game, attempt: proposal(game, from, to) }))
 				expect(open.seats).toEqual(game.seats)
 				expect(open.revision).toBe(game.revision + 1)
-				const view = projectGame({ game: open })
+				const view = actingView(open)
 				expect(Schema.decodeSync(Game)(Schema.encodeSync(Game)(open))).toEqual(open)
-				expect(Schema.decodeSync(GameView)(Schema.encodeSync(GameView)(view))).toEqual(view)
+				expect(Schema.decodeSync(PlayerView)(Schema.encodeSync(PlayerView)(view))).toEqual(view)
 				const turn = offered(open)
 				expect("endTurn" in turn).toBe(false)
 				expect("builds" in turn).toBe(false)
@@ -124,7 +132,7 @@ describe("bilateral negotiation", () => {
 				// Abort the test if the fixture offer lacks the required response.
 				const attempt = Option.getOrThrow(turn.accept)
 				const paid = accepted(attemptTurn({ game: open, attempt }))
-				expect(projectGame({ game: paid }).bank).toEqual(view.bank)
+				expect(actingView(paid).bank).toEqual(view.bank)
 
 				for (const seat of paid.seats)
 					for (const resource of Resource.literals) {
@@ -138,7 +146,7 @@ describe("bilateral negotiation", () => {
 						expect(seat.hand[resource]).toBe(3 + delta)
 					}
 
-				expect(projectGame({ game: paid }).phase).toEqual(projectGame({ game: game }).phase)
+				expect(actingView(paid).phase).toEqual(actingView(game).phase)
 				reject(paid, attempt, "stale-token")
 			}
 	})
@@ -158,7 +166,7 @@ describe("bilateral negotiation", () => {
 		}
 
 		reject(open, { kind: "accept-trade", expected: token(open) }, "wrong-seat")
-		const ordinary = projectGame({ game }).turn
+		const ordinary = actingView(game).turn
 
 		// Abort the test when the fixture does not reach the required state.
 		if (ordinary.kind !== "actions") throw new Error("actions")
@@ -247,7 +255,7 @@ describe("bilateral negotiation", () => {
 		// Abort the test if the fixture offer lacks the required response.
 		for (const attempt of [...offered(open).closes, Option.getOrThrow(offered(open).accept)]) {
 			const closed = accepted(attemptTurn({ game: open, attempt }))
-			const turn = projectGame({ game: closed }).turn
+			const turn = actingView(closed).turn
 
 			// An unexpected turn phase invalidates the fixture and must fail the test.
 			if (turn.kind !== "actions") throw new Error("actions")

@@ -247,6 +247,7 @@ test(
 
 		// A stale seat cookie sent before the valid one does not hide the held seat.
 		const stale = `settle-seat=${Str.repeat(64)("0")}`
+
 		const shadowed = yield* post(
 			origin,
 			roomPaths.seats(code),

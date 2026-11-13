@@ -42,26 +42,26 @@ export async function verify(area, spec) {
 
 	const scratch = await mkdtemp(join(tmpdir(), "settle-formal-"))
 
-	// Mutations never write into the working repository, even when killed.
-	const workspace = mutate ? join(scratch, "workspace") : root
-
-	if (mutate) {
-		await cp(root, workspace, {
-			recursive: true,
-			filter: path => ![".git", "node_modules", "dist", ".vite"].includes(basename(path)),
-		})
-		requirePass(run("vp", ["install", "--frozen-lockfile"], workspace))
-	}
-
-	const sourcePath = join(workspace, "packages/game-engine/src/game.ts")
-
-	const original = await readFile(sourcePath, "utf8")
-
-	const appPath = join(workspace, "apps/web/src/main.ts")
-
-	const appOriginal = await readFile(appPath, "utf8")
-
 	try {
+		// Mutations never write into the working repository, even when killed.
+		const workspace = mutate ? join(scratch, "workspace") : root
+
+		if (mutate) {
+			await cp(root, workspace, {
+				recursive: true,
+				filter: path => ![".git", "node_modules", "dist", ".vite"].includes(basename(path)),
+			})
+			requirePass(run("vp", ["install", "--frozen-lockfile"], workspace))
+		}
+
+		const sourcePath = join(workspace, "packages/game-engine/src/game.ts")
+
+		const original = await readFile(sourcePath, "utf8")
+
+		const appPath = join(workspace, "apps/web/src/main.ts")
+
+		const appOriginal = await readFile(appPath, "utf8")
+
 		const modelPath = join(scratch, `${spec.module}.tla`)
 		const configPath = join(scratch, `${spec.module}.cfg`)
 		const model = await readFile(

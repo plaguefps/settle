@@ -15,6 +15,7 @@ Source correspondence baseline: `c94301055db6536cefa57804cb07e3c8e5d2c40c`. The 
 
 - Mutation runs now use independent workspace copies. All five models and seven source controls still pass their expected checks there.
 - `node .agents/skills/verify-session-formal/scripts/test-cancellation.mjs` passes both real SIGINT and SIGTERM interruption cases; working `game.ts` and `main.ts` remain byte-identical.
+- `node .agents/skills/verify-session-formal/scripts/test-install-failure.mjs` fails before the setup cleanup fix and passes after it: an injected installer failure leaves no temporary workspace.
 - The portable chart command was run from a fresh clone of public `PlagueFPS/skills` at `d060767cb01ea149f576ce1b2cc74d6db691b542` and produced the same 42-state session result.
 - Chromium opened `flows.html` and all five standalone SVG files in both light and dark modes. Computed chart text/background contrast exceeds 4.5:1 in each case.
 

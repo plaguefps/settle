@@ -43,6 +43,8 @@ Allow ordinary build attempts only in before-roll timing by changing the `attemp
 
 Run [the cancellation regression](scripts/test-cancellation.mjs) on POSIX systems with `node .agents/skills/verify-session-formal/scripts/test-cancellation.mjs`. It interrupts a real mutation after the sandbox source changes, once with SIGINT and once with SIGTERM, and compares both working source files byte-for-byte.
 
+Run [the failed-install regression](scripts/test-install-failure.mjs) with `node .agents/skills/verify-session-formal/scripts/test-install-failure.mjs`. It injects a failing dependency installer and checks that the disposable workspace is removed.
+
 ## Handle changes and failures
 
 Compare covered files against the sync commit with `git diff c94301055db6536cefa57804cb07e3c8e5d2c40c -- packages/game-engine/src/game.ts packages/game-engine/src/turn.test.ts apps/web/src/main.ts packages/game-engine/src/setup.ts`. Review the named functions, not just the model. Update the model when behavior intentionally changes. Keep atomic actions aligned with synchronous engine calls or app update boundaries.

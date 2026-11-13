@@ -1,0 +1,324 @@
+import {
+	attemptPlacement,
+	attemptTurn,
+	createSetup,
+	Game,
+	projectDraw,
+	projectFor,
+	projectPlacement,
+	projectSetup,
+	resolveDevelopmentDeck,
+	resolveRoll,
+	resolveTheft,
+	SeatId,
+	Setup,
+	SetupAttempt,
+	standardDeck,
+	startGame,
+	TheftIndex,
+	type Dice,
+	type TurnResult,
+} from "@settle/game-engine"
+import { Board } from "@settle/game-model"
+import {
+	type ClientMessage,
+	type Rejection,
+	type RoomRefusal,
+	RoomVersion,
+	type RoomView,
+} from "@settle/protocol"
+import { Array, Context, Effect, Option, Result, Schema } from "effect"
+
+/** Lowercase hex SHA-256 of a seat secret. The room never stores the secret itself. */
+export const SecretHash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))
+
+export type SecretHash = typeof SecretHash.Type
+
+export const SeatCredential = Schema.Struct({ seat: SeatId, hash: SecretHash })
+
+export type SeatCredential = typeof SeatCredential.Type
+
+const Credentials = Schema.Array(SeatCredential).check(
+	Schema.isBetweenLength(1, 4),
+	Schema.makeFilter(
+		(seats: readonly SeatCredential[]) =>
+			Array.dedupe(Array.map(seats, seat => seat.seat)).length === seats.length &&
+			Array.dedupe(Array.map(seats, seat => seat.hash)).length === seats.length,
+	),
+)
+
+export const Lobby = Schema.Struct({
+	kind: Schema.Literal("lobby"),
+	version: RoomVersion,
+	board: Board,
+	seats: Credentials,
+})
+
+export const Placing = Schema.Struct({
+	kind: Schema.Literal("placing"),
+	version: RoomVersion,
+	seats: Credentials,
+	setup: Setup,
+})
+
+export const Playing = Schema.Struct({
+	kind: Schema.Literal("playing"),
+	version: RoomVersion,
+	seats: Credentials,
+	game: Game,
+})
+
+/** The whole authoritative room. Only `viewFor` turns it into something a socket may receive. */
+export const RoomState = Schema.Union([Lobby, Placing, Playing])
+
+export type RoomState = typeof RoomState.Type
+
+/** Storage codec. One encoded `RoomState` is written per accepted transition. */
+export const StoredRoom = Schema.fromJsonString(Schema.toCodecJson(RoomState))
+
+/** Seat A creates the room and is the only seat that may start it. */
+export const host: SeatId = "A"
+
+const roster = ["A", "B", "C", "D"] as const satisfies readonly SeatId[]
+
+const next = (version: RoomVersion) => version + 1
+
+export const createRoom = ({
+	board,
+	hash,
+}: {
+	readonly board: Board
+	readonly hash: SecretHash
+}): RoomState => ({ kind: "lobby", version: 0, board, seats: [{ seat: host, hash }] })
+
+export const claimSeat = ({
+	room,
+	seat,
+	hash,
+}: {
+	readonly room: RoomState
+	readonly seat: SeatId
+	readonly hash: SecretHash
+}): Result.Result<RoomState, RoomRefusal> => {
+	if (room.kind !== "lobby") return Result.fail({ kind: "started" })
+
+	if (Array.some(room.seats, claimed => claimed.seat === seat || claimed.hash === hash))
+		return Result.fail({ kind: "seat-taken" })
+
+	return Result.succeed({
+		...room,
+		version: next(room.version),
+		seats: [...room.seats, { seat, hash }],
+	})
+}
+
+export const seatOf = ({
+	room,
+	hash,
+}: {
+	readonly room: RoomState
+	readonly hash: SecretHash
+}): Option.Option<SeatId> =>
+	Option.map(
+		Array.findFirst(room.seats, claimed => claimed.hash === hash),
+		claimed => claimed.seat,
+	)
+
+const isSetupAttempt = Schema.is(SetupAttempt)
+
+/**
+ * Applies one decoded client message from `seat`. Every attempt that names a
+ * seat other than the caller's is rejected before the engine sees it. Accepted
+ * results may hold a pending draw; `settle` resolves it before anything is
+ * stored or sent.
+ */
+export const step = ({
+	room,
+	seat,
+	message,
+}: {
+	readonly room: RoomState
+	readonly seat: SeatId
+	readonly message: ClientMessage
+}): Result.Result<RoomState, Rejection> => {
+	if (message.kind === "start") {
+		if (room.kind !== "lobby") return Result.fail({ kind: "wrong-phase" })
+
+		if (seat !== host) return Result.fail({ kind: "not-host" })
+		const claimed = Array.map(room.seats, credential => credential.seat)
+
+		const seated = (seatCount: 3 | 4) =>
+			claimed.length === seatCount &&
+			Array.every(roster.slice(0, seatCount), expected => claimed.includes(expected))
+
+		const seatCount = seated(3)
+			? Option.some(3 as const)
+			: seated(4)
+				? Option.some(4 as const)
+				: Option.none()
+
+		if (Option.isNone(seatCount)) return Result.fail({ kind: "roster" })
+
+		return Result.succeed({
+			kind: "placing",
+			version: next(room.version),
+			seats: room.seats,
+			setup: createSetup({ board: room.board, seatCount: seatCount.value, generation: 0 }),
+		})
+	}
+
+	const { attempt } = message
+
+	if (isSetupAttempt(attempt)) {
+		if (attempt.seat !== seat) return Result.fail({ kind: "wrong-seat" })
+
+		if (room.kind !== "placing") return Result.fail({ kind: "wrong-phase" })
+		const placed = attemptPlacement({ setup: room.setup, attempt })
+
+		if (placed.kind === "rejected") return Result.fail({ kind: "setup", reason: placed.reason })
+
+		if (projectSetup(placed.setup).progress.kind !== "complete")
+			return Result.succeed({ ...room, version: next(room.version), setup: placed.setup })
+
+		return Result.match(startGame({ setup: placed.setup }), {
+			// A complete setup always starts; the engine reports nothing else.
+			onFailure: () => Result.fail({ kind: "wrong-phase" }),
+			onSuccess: game =>
+				Result.succeed({ kind: "playing", version: next(room.version), seats: room.seats, game }),
+		})
+	}
+
+	if (attempt.expected.seat !== seat) return Result.fail({ kind: "wrong-seat" })
+
+	if (room.kind !== "playing") return Result.fail({ kind: "wrong-phase" })
+	const result = attemptTurn({ game: room.game, attempt })
+
+	if (result.kind === "rejected") return Result.fail({ kind: "turn", reason: result.reason })
+
+	return Result.succeed({ ...room, version: next(room.version), game: result.game })
+}
+
+/** Uniform server randomness. `below(bound)` returns an integer in `[0, bound)`. */
+export class Entropy extends Context.Service<
+	Entropy,
+	{ readonly below: (bound: number) => Effect.Effect<number> }
+>()("@settle/server/durable-objects/game-room/room-state/Entropy") {}
+
+const faces = [1, 2, 3, 4, 5, 6] as const
+
+const die = Effect.fn(function* () {
+	const { below } = yield* Entropy
+
+	const face = yield* below(faces.length)
+
+	// `below(6)` is within the six faces.
+	return Option.getOrThrow(Array.get(faces, face))
+})
+
+const shuffled = Effect.fn(function* () {
+	const { below } = yield* Entropy
+	const deck = [...standardDeck()]
+
+	for (let index = deck.length - 1; index > 0; index--) {
+		const swap = yield* below(index + 1)
+
+		// Both indices are within the deck.
+		const [left, right] = [
+			Option.getOrThrow(Array.get(deck, index)),
+			Option.getOrThrow(Array.get(deck, swap)),
+		]
+
+		deck[index] = right
+		deck[swap] = left
+	}
+
+	return deck
+})
+
+const drawOnce = Effect.fn(function* (game: Game) {
+	const draw = projectDraw({ game })
+
+	if (Option.isNone(draw)) return Option.none<Game>()
+	const pending = draw.value
+	let result: TurnResult
+
+	switch (pending.kind) {
+		case "deck-pending":
+			result = resolveDevelopmentDeck({ game, request: pending.request, deck: yield* shuffled() })
+			break
+		case "roll-pending": {
+			const dice: Dice = [yield* die(), yield* die()]
+			result = resolveRoll({ game, request: pending.request, dice })
+			break
+		}
+
+		case "theft-pending": {
+			const { below } = yield* Entropy
+			const index = yield* below(pending.request.cardCount)
+			result = resolveTheft({ game, request: pending.request, cardIndex: TheftIndex.make(index) })
+			break
+		}
+
+		default:
+			// The room resolves every draw it starts, so a failed draw is never stored.
+			return yield* Effect.die(new Error(`Unexpected draw state ${pending.kind}`))
+	}
+
+	// A draw built from the pending request always completes.
+	if (result.kind === "rejected") return yield* Effect.die(new Error(result.reason.kind))
+
+	return Option.some(result.game)
+})
+
+/**
+ * Resolves every pending draw inside the current event, so no pending or
+ * failed entropy state is ever stored or sent.
+ */
+export const settle = Effect.fn(function* (room: RoomState) {
+	if (room.kind !== "playing") return room
+	let { game } = room
+
+	for (;;) {
+		const resolved = yield* drawOnce(game)
+
+		if (Option.isNone(resolved)) return { ...room, game }
+		game = resolved.value
+	}
+})
+
+/** Projects the room for one seat. This is the only source of `View` content. */
+export const viewFor = ({
+	room,
+	viewer,
+}: {
+	readonly room: RoomState
+	readonly viewer: SeatId
+}): RoomView => {
+	switch (room.kind) {
+		case "lobby":
+			return {
+				kind: "lobby",
+				viewer,
+				host,
+				board: room.board,
+				seats: Array.map(roster, id => ({
+					id,
+					claimed: Array.some(room.seats, claimed => claimed.seat === id),
+				})),
+			}
+		case "placing":
+			return {
+				kind: "placing",
+				viewer,
+				board: room.setup.board,
+				view: projectPlacement({ setup: room.setup, viewer }),
+			}
+		case "playing":
+			return {
+				kind: "playing",
+				viewer,
+				board: room.game.board,
+				view: projectFor({ game: room.game, viewer }),
+			}
+	}
+}

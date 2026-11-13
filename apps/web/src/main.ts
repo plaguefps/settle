@@ -37,7 +37,9 @@ import {
 } from "@settle/game-engine"
 import { Resource, Board, Seed, createBaseBoard } from "@settle/game-model"
 import { Array, Effect, Match, Option, Record, Random, Result, Schema, String } from "effect"
-import { Command, type Runtime, type Update } from "foldkit"
+import { MessageId, RoomCode, ServerMessage } from "@settle/protocol"
+import { Command, Url, type Runtime, type Update } from "foldkit"
+import { UrlRequest } from "foldkit/navigation"
 import * as Dom from "foldkit/dom"
 import { defineMessageUnion } from "foldkit/message"
 import { BoardAnimation, BoardAnimationFinished, BoardAttempt } from "./board-renderer"
@@ -154,14 +156,13 @@ export const DevelopmentHandUI = Schema.Struct({
 
 export type DevelopmentHandUI = typeof DevelopmentHandUI.Type
 
-export const Model = Schema.Struct({
+/** Presentation state that hot-seat and online play keep beside their own game state. */
+export const UiFields = {
 	developmentEpoch: Schema.Int,
 	developmentHand: Schema.Option(DevelopmentHandUI),
 	tradeDraft: Schema.Option(TradeDraft),
 	selectedMaritime: Schema.Option(MaritimeAttempt),
 	discardDraft: Schema.Option(DiscardDraft),
-	session: Session,
-	pendingBoard: Schema.Option(BoardRequest),
 	animationRequests: Schema.Array(BoardAnimation),
 	placementError: Schema.Option(Schema.String),
 	selectedAttempt: Schema.Option(BoardAttempt),
@@ -169,6 +170,29 @@ export const Model = Schema.Struct({
 	log: Schema.Array(Schema.String),
 	isTopologyVisible: Schema.Boolean,
 	renderError: Schema.Option(Schema.String),
+}
+
+export const initialUi = {
+	developmentEpoch: 0,
+	developmentHand: Option.none(),
+	discardDraft: Option.none(),
+	tradeDraft: Option.none(),
+	selectedMaritime: Option.none(),
+	animationRequests: [],
+	placementError: Option.none(),
+	selectedAttempt: Option.none(),
+	buildKind: "road",
+	log: [],
+	isTopologyVisible: false,
+	renderError: Option.none(),
+} as const
+
+/** Local hot-seat play. The browser runs the engine for every seat at one screen. */
+export const Model = Schema.Struct({
+	mode: Schema.Literal("local"),
+	...UiFields,
+	session: Session,
+	pendingBoard: Schema.Option(BoardRequest),
 })
 
 export type Model = typeof Model.Type
@@ -213,6 +237,28 @@ export const Message = defineMessageUnion({
 	ToggledTopology: { isChecked: Schema.Boolean },
 	FailedBoardRendering: { message: Schema.String },
 	FinishedBoardAnimation: BoardAnimationFinished.fields,
+	ClickedCreateRoom: {},
+	CreatedRoom: { code: RoomCode },
+	FailedCreateRoom: { reason: Schema.String },
+	ClickedJoin: {},
+	ClaimedSeat: { seat: SeatId },
+	RefusedClaim: { seat: SeatId, reason: Schema.String },
+	ClickedStart: {},
+	ClickedReconnect: {},
+	ClickedCopyInvite: {},
+	CopiedInvite: { copied: Schema.Boolean },
+	OpenedSocket: { epoch: Schema.Int },
+	FailedSocket: { epoch: Schema.Int },
+	ReleasedSocket: {},
+	ReceivedFrame: { epoch: Schema.Int, message: ServerMessage },
+	ReceivedMalformedFrame: { epoch: Schema.Int },
+	ClosedSocket: { epoch: Schema.Int, code: Schema.Int, reason: Schema.String },
+	ElapsedReconnectDelay: { epoch: Schema.Int },
+	SentFrame: { id: MessageId },
+	FailedSend: { id: MessageId },
+	RequestedUrl: { request: UrlRequest },
+	ChangedUrl: { url: Url.Url },
+	CompletedNavigation: {},
 })
 
 export type Message = typeof Message.Type
@@ -278,20 +324,10 @@ export const FocusPlacement = Command.define("FocusPlacement", {
 
 export const init: Runtime.ApplicationInit<Model, Message, Board> = board => ({
 	model: {
-		developmentEpoch: 0,
-		developmentHand: Option.none(),
-		discardDraft: Option.none(),
-		tradeDraft: Option.none(),
-		selectedMaritime: Option.none(),
+		mode: "local",
+		...initialUi,
 		session: { kind: "placing", setup: createSetup({ board, seatCount: 3, generation: 0 }) },
 		pendingBoard: Option.none(),
-		animationRequests: [],
-		placementError: Option.none(),
-		selectedAttempt: Option.none(),
-		buildKind: "road",
-		log: [],
-		isTopologyVisible: false,
-		renderError: Option.none(),
 	},
 })
 
@@ -838,6 +874,28 @@ export const update = (model: Model, message: Message) =>
 		FailedBoardRendering: ({ message }) => ({
 			model: { ...model, renderError: Option.some(message) },
 		}),
+		ClickedCreateRoom: () => ({ model }),
+		CreatedRoom: () => ({ model }),
+		FailedCreateRoom: () => ({ model }),
+		ClickedJoin: () => ({ model }),
+		ClaimedSeat: () => ({ model }),
+		RefusedClaim: () => ({ model }),
+		ClickedStart: () => ({ model }),
+		ClickedReconnect: () => ({ model }),
+		ClickedCopyInvite: () => ({ model }),
+		CopiedInvite: () => ({ model }),
+		OpenedSocket: () => ({ model }),
+		FailedSocket: () => ({ model }),
+		ReleasedSocket: () => ({ model }),
+		ReceivedFrame: () => ({ model }),
+		ReceivedMalformedFrame: () => ({ model }),
+		ClosedSocket: () => ({ model }),
+		ElapsedReconnectDelay: () => ({ model }),
+		SentFrame: () => ({ model }),
+		FailedSend: () => ({ model }),
+		RequestedUrl: () => ({ model }),
+		ChangedUrl: () => ({ model }),
+		CompletedNavigation: () => ({ model }),
 		FinishedBoardAnimation: ({ generation, id }) => ({
 			model:
 				generation !== current(model.session).generation

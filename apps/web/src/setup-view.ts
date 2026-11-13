@@ -1,24 +1,20 @@
 import type { HtmlBuilder } from "foldkit/html"
-import {
-	type SeatId,
-	type SetupAttempt,
-	type SetupView,
-	type PlayerView,
-} from "@settle/game-engine"
+import { type SeatId, type SetupAttempt, type PlayerView } from "@settle/game-engine"
 import { type Board, Resource } from "@settle/game-model"
 import { Array, Option } from "effect"
 import { type Message } from "./main"
+import { type Placement } from "./session-view"
 
 export const placementChoices = ({
 	board,
 	setup,
 }: {
 	readonly board: Board
-	readonly setup: SetupView
+	readonly setup: Placement
 }) => {
 	const progress = setup.progress
 
-	if (progress.kind === "complete") return []
+	if (progress.kind === "complete" || progress.kind === "waiting") return []
 
 	const targets =
 		progress.kind === "settlement"
@@ -57,7 +53,7 @@ export const placementChoices = ({
 	})
 }
 
-const holdings = (setup: SetupView | PlayerView, id: SeatId) =>
+const holdings = (setup: Placement | PlayerView, id: SeatId) =>
 	"own" in setup
 		? setup.own.id === id
 			? Option.some(setup.own.hand)
@@ -71,7 +67,7 @@ export const seatSummaries = ({
 	setup,
 	h,
 }: {
-	readonly setup: SetupView | PlayerView
+	readonly setup: Placement | PlayerView
 	readonly h: HtmlBuilder<Message>
 }) =>
 	h.section(

@@ -158,13 +158,14 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 							}),
 						),
 
-					/** `held` holds the hash of every seat cookie the request already carried. */
-					claim: (seat: string, hash: string, held: ReadonlyArray<string>) =>
+					/**
+					 * Claims the lowest free seat for `hash`. `held` holds the hash of every seat
+					 * cookie the request already carried.
+					 */
+					claim: (hash: string, held: ReadonlyArray<string>) =>
 						atomic(
 							Effect.gen(function* () {
-								const decoded = Schema.decodeUnknownOption(
-									Schema.Struct({ seat: SeatId, hash: SecretHash }),
-								)({ seat, hash })
+								const decoded = Schema.decodeOption(Schema.Struct({ hash: SecretHash }))({ hash })
 
 								if (Option.isNone(decoded)) return { kind: "malformed" } satisfies ClaimOutcome
 								const read = yield* load

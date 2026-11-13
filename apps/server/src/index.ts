@@ -95,7 +95,8 @@ export default class Backend extends Cloudflare.Worker<Backend>()(
 				const held = yield* heldHashes(request.headers)
 				const secret = yield* randomSecret
 				const hash = yield* hashSecret(secret)
-				const outcome = yield* room.claim(body.value.seat, hash, held)
+				// The body still names a seat for older clients; the room assigns the lowest free one.
+				const outcome = yield* room.claim(hash, held)
 
 				if (outcome.kind !== "claimed") return refuse(statusOf(outcome.kind), outcome.kind)
 

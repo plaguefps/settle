@@ -622,21 +622,15 @@ const lanes = {
 
 	async claim(log) {
 		const created = await createRoom(log)
-		const b = await claimSeat(log, created.code, "B")
-		const c = await claimSeat(log, created.code, "C")
-		const again = await claimSeat(log, created.code, "B")
+		// Each claim names a later or taken seat; the room assigns the lowest free one.
+		const b = await claimSeat(log, created.code, "D")
+		const c = await claimSeat(log, created.code, "B")
 		const claimed = [created.seat, b.seat, c.seat]
 		check(
 			log,
-			"create and two claims return three distinct seats",
-			created.status === 200 && b.status === 200 && c.status === 200 && new Set(claimed).size === 3,
+			"create and two claims return seats A, B, and C, whatever seat each claim names",
+			created.status === 200 && b.status === 200 && c.status === 200 && claimed.join() === "A,B,C",
 			{ claimed },
-		)
-		check(
-			log,
-			"a fourth claim of a taken seat is refused",
-			again.status === 409 && again.body.kind === "seat-taken" && !again.setCookie,
-			{ status: again.status, body: again.body },
 		)
 
 		const attributes = [created.setCookie, b.setCookie, c.setCookie].every(
@@ -683,6 +677,14 @@ const lanes = {
 			"a stale seat cookie still allows a fresh claim",
 			stale.status === 200 && stale.body.seat === "D" && Boolean(stale.setCookie),
 			{ status: stale.status, body: stale.body },
+		)
+
+		const full = await claimSeat(log, created.code, "B")
+		check(
+			log,
+			"a claim in a full room is refused",
+			full.status === 409 && full.body.kind === "seat-taken" && !full.setCookie,
+			{ status: full.status, body: full.body },
 		)
 
 		const hostSocket = await rawUpgrade(created.code, { Origin: origin, Cookie: created.cookie })

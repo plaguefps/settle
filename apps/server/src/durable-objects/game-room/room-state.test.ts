@@ -62,15 +62,22 @@ const unwrap = <A, E>(result: Result.Result<A, E>): A => {
 	return result.success
 }
 
-const lobby = (seats: readonly SeatId[]) =>
-	Array.reduce(
-		Array.filter(seats, seat => seat !== "A"),
-		createRoom({ board, hash: hashOf("A") }),
-		(room, seat) => unwrap(claimSeat({ room, seat, hash: hashOf(seat), held: [] })).room,
-	)
+/** A lobby holding exactly `seats`, built directly so a test can hold a roster claims cannot reach. */
+const lobby = (seats: readonly SeatId[]): RoomState => {
+	const room = createRoom({ board, hash: hashOf("A") })
 
-const claim = (room: RoomState, seat: SeatId, hash: string, held: ReadonlyArray<string> = []) =>
-	claimSeat({ room, seat, hash, held })
+	return room.kind !== "lobby"
+		? room
+		: {
+				...room,
+				version: seats.length - 1,
+				seats: Array.map(seats, seat => ({ seat, hash: hashOf(seat) })),
+			}
+}
+
+/** `seat` names the seat the request asks for; the room assigns the lowest free one. */
+const claim = (room: RoomState, _seat: SeatId, hash: string, held: ReadonlyArray<string> = []) =>
+	claimSeat({ room, hash, held })
 
 let nextId = 1
 
@@ -450,11 +457,34 @@ describe("room seat authority", () => {
 })
 
 describe("room lobby", () => {
+	it("assigns the lowest free seat whatever seat a claim names, so no gap can form", () => {
+		const host = createRoom({ board, hash: hashOf("A") })
+
+		const assigned = Array.reduce(
+			["D", "D", "B"] as const,
+			{ room: host, seats: Array.empty<SeatId>() },
+			(state, named, index) => {
+				const claimed = unwrap(claim(state.room, named, Str.padStart(64, "0")(`e${index}`)))
+
+				return { room: claimed.room, seats: [...state.seats, claimed.seat] }
+			},
+		)
+
+		expect(assigned.seats).toEqual(["B", "C", "D"])
+		expect(claim(assigned.room, "B", Str.padStart(64, "0")("ff"))).toEqual(
+			Result.fail({ kind: "seat-taken" }),
+		)
+		expect(
+			Result.isSuccess(step({ room: assigned.room, seat: "A", message: { kind: "start", id: 1 } })),
+		).toBe(true)
+	})
+
 	it("lets each seat be claimed once", () => {
 		const room = lobby(["A", "B"])
-		expect(claim(room, "B", hashOf("C"))).toEqual(Result.fail({ kind: "seat-taken" }))
-		expect(claim(room, "A", hashOf("D"))).toEqual(Result.fail({ kind: "seat-taken" }))
-		expect(claim(room, "C", hashOf("B"))).toEqual(Result.fail({ kind: "seat-taken" }))
+		expect(claim(room, "B", hashOf("B"))).toEqual(Result.fail({ kind: "seat-taken" }))
+		expect(claim(lobby(["A", "B", "C", "D"]), "C", Str.padStart(64, "0")("e"))).toEqual(
+			Result.fail({ kind: "seat-taken" }),
+		)
 		const claimed = unwrap(claim(room, "C", hashOf("C")))
 		expect(claimed.fresh).toBe(true)
 		expect(claimed.room.version).toBe(room.version + 1)

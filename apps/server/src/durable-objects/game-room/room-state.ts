@@ -125,19 +125,19 @@ export const createRoom = ({
 }): RoomState => ({ kind: "lobby", version: 0, board, seats: [{ seat: host, hash }] })
 
 /**
- * Claims `seat` for a new secret, unless the caller already holds a seat in
- * this room. One browser holds one seat per room: a request carrying any valid
- * seat cookie gets that seat back and no new secret. Stale or foreign cookies
- * do not count as held.
+ * Claims the lowest free seat for a new secret, unless the caller already
+ * holds a seat in this room. The room assigns the seat itself, whatever seat
+ * the request names, so the claimed roster is always A, A–B, A–C, or A–D and
+ * can never hold a gap that blocks the start. One browser holds one seat per
+ * room: a request carrying any valid seat cookie gets that seat back and no
+ * new secret. Stale or foreign cookies do not count as held.
  */
 export const claimSeat = ({
 	room,
-	seat,
 	hash,
 	held,
 }: {
 	readonly room: RoomState
-	readonly seat: SeatId
 	readonly hash: SecretHash
 	readonly held: ReadonlyArray<SecretHash>
 }): Result.Result<
@@ -150,12 +150,21 @@ export const claimSeat = ({
 
 	if (room.kind !== "lobby") return Result.fail({ kind: "started" })
 
-	if (Array.some(room.seats, claimed => claimed.seat === seat || sameHash(claimed.hash, hash)))
+	const free = Array.findFirst(
+		roster,
+		seat => !Array.some(room.seats, claimed => claimed.seat === seat),
+	)
+
+	if (Option.isNone(free) || Array.some(room.seats, claimed => sameHash(claimed.hash, hash)))
 		return Result.fail({ kind: "seat-taken" })
 
 	return Result.succeed({
-		room: { ...room, version: next(room.version), seats: [...room.seats, { seat, hash }] },
-		seat,
+		room: {
+			...room,
+			version: next(room.version),
+			seats: [...room.seats, { seat: free.value, hash }],
+		},
+		seat: free.value,
 		fresh: true,
 	})
 }

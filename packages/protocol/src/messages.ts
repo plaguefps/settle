@@ -1,0 +1,137 @@
+import {
+	PlacementView,
+	PlayerView,
+	SeatId,
+	SetupAttempt,
+	SetupRejection,
+	TurnAttempt,
+	TurnRejection,
+} from "@settle/game-engine"
+import { Board } from "@settle/game-model"
+import { Schema } from "effect"
+
+/** Client-chosen correlation number echoed by `Accepted` and `Rejected`. */
+export const MessageId = Schema.Int.check(
+	Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+)
+
+export type MessageId = typeof MessageId.Type
+
+/** Room sequence number. It increases with every accepted transition, lobby included. */
+export const RoomVersion = Schema.Int.check(
+	Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+)
+
+export type RoomVersion = typeof RoomVersion.Type
+
+export const LobbyView = Schema.Struct({
+	kind: Schema.Literal("lobby"),
+	viewer: SeatId,
+	host: SeatId,
+	board: Board,
+	seats: Schema.Array(Schema.Struct({ id: SeatId, claimed: Schema.Boolean })).check(
+		Schema.isBetweenLength(4, 4),
+	),
+})
+
+export type LobbyView = typeof LobbyView.Type
+
+const ownedBy = <
+	Frame extends {
+		readonly viewer: SeatId
+		readonly view: { readonly own: { readonly id: SeatId } }
+	},
+>(
+	frame: Frame,
+) => frame.viewer === frame.view.own.id
+
+/** Setup as one seat sees it. Its only hand is the viewer's own. */
+export const PlacingView = Schema.Struct({
+	kind: Schema.Literal("placing"),
+	viewer: SeatId,
+	board: Board,
+	view: PlacementView,
+}).check(Schema.makeFilter(ownedBy))
+
+export type PlacingView = typeof PlacingView.Type
+
+/** Normal play as one seat sees it. Its only hand and development cards are the viewer's own. */
+export const PlayingView = Schema.Struct({
+	kind: Schema.Literal("playing"),
+	viewer: SeatId,
+	board: Board,
+	view: PlayerView,
+}).check(Schema.makeFilter(ownedBy))
+
+export type PlayingView = typeof PlayingView.Type
+
+/** Every view a socket can receive. Each variant is projected for its `viewer` alone. */
+export const RoomView = Schema.Union([LobbyView, PlacingView, PlayingView])
+
+export type RoomView = typeof RoomView.Type
+
+export const Submit = Schema.Struct({
+	kind: Schema.Literal("submit"),
+	id: MessageId,
+	attempt: Schema.Union([SetupAttempt, TurnAttempt]),
+})
+
+export type Submit = typeof Submit.Type
+
+export const Start = Schema.Struct({ kind: Schema.Literal("start"), id: MessageId })
+
+export type Start = typeof Start.Type
+
+export const ClientMessage = Schema.Union([Submit, Start])
+
+export type ClientMessage = typeof ClientMessage.Type
+
+export const Rejection = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("setup"), reason: SetupRejection }),
+	Schema.Struct({ kind: Schema.Literal("turn"), reason: TurnRejection }),
+	Schema.Struct({
+		kind: Schema.Literals([
+			"wrong-seat",
+			"not-host",
+			"roster",
+			"wrong-phase",
+			"malformed",
+			"too-large",
+		]),
+	}),
+])
+
+export type Rejection = typeof Rejection.Type
+
+export const View = Schema.Struct({
+	kind: Schema.Literal("view"),
+	version: RoomVersion,
+	view: RoomView,
+})
+
+export type View = typeof View.Type
+
+export const Accepted = Schema.Struct({ kind: Schema.Literal("accepted"), id: MessageId })
+
+export type Accepted = typeof Accepted.Type
+
+export const Rejected = Schema.Struct({
+	kind: Schema.Literal("rejected"),
+	id: Schema.Option(MessageId),
+	reason: Rejection,
+})
+
+export type Rejected = typeof Rejected.Type
+
+/** Every frame the room sends. Only `View` carries game state. */
+export const ServerMessage = Schema.Union([View, Accepted, Rejected])
+
+export type ServerMessage = typeof ServerMessage.Type
+
+/** Largest client frame the room reads, in UTF-16 code units. */
+export const maxClientFrame = 16_384
+
+/** JSON text codecs for socket frames. */
+export const ClientFrame = Schema.fromJsonString(Schema.toCodecJson(ClientMessage))
+
+export const ServerFrame = Schema.fromJsonString(Schema.toCodecJson(ServerMessage))

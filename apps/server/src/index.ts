@@ -32,10 +32,14 @@ const refuse = (status: number, kind: RoomRefusal["kind"]) =>
 const statusOf = (kind: RoomRefusal["kind"]) =>
 	kind === "no-room" ? 404 : kind === "malformed" ? 400 : kind === "room-unavailable" ? 503 : 409
 
-/** Sets the bearer seat secret, readable only by requests under the room's own path. */
+/**
+ * Sets the bearer seat secret, readable only by requests under the room's own
+ * path. It outlives a browser restart so a player can rejoin for the whole game.
+ */
 const withSeat = (code: RoomCode, secret: string) =>
 	HttpServerResponse.setCookie(seatCookie, secret, {
 		path: roomPaths.scope(code),
+		maxAge: "30 days",
 		httpOnly: true,
 		secure: true,
 		sameSite: "strict",

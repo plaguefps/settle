@@ -638,12 +638,13 @@ const lanes = {
 				/HttpOnly/.test(header) &&
 				/Secure/.test(header) &&
 				/SameSite=Strict/.test(header) &&
+				/Max-Age=2592000/.test(header) &&
 				header.includes(`Path=/api/rooms/${created.code}`),
 		)
 
 		check(
 			log,
-			"every seat cookie is HttpOnly, Secure, SameSite=Strict, and scoped to the room",
+			"every seat cookie is HttpOnly, Secure, SameSite=Strict, kept 30 days, and scoped to the room",
 			attributes,
 		)
 		const secrets = [created.cookie, b.cookie, c.cookie].map(cookie => cookie.split("=")[1])

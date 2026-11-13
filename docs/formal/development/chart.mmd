@@ -1,0 +1,32 @@
+---
+title: "Play a development card"
+---
+stateDiagram-v2
+  s0: Before rolling: action card available
+  s1: Resolve Knight robber effect
+  s2: Before rolling: action card used
+  s3: Place up to two free roads
+  s4: After rolling: action card available
+  s5: Game won
+  s6: Place the remaining free road
+  s7: After rolling: action card used
+  [*] --> s0
+  s0 --> s1: you play a ready action card
+  s0 --> s2: you play a ready action card
+  s0 --> s3: you play a ready action card
+  s0 --> s4: you roll
+  s0 --> s5: your score reaches victory
+  s1 --> s2: you complete the card effect
+  s2 --> s7: you roll
+  s2 --> s5: your score reaches victory
+  s3 --> s6: you complete the card effect
+  s4 --> s1: you play a ready action card
+  s4 --> s7: you play a ready action card
+  s4 --> s3: you play a ready action card
+  s4 --> s5: your score reaches victory
+  s4 --> s0: you end the turn#59; new cards become ready
+  s1 --> s7: you complete the card effect
+  s6 --> s2: you complete the card effect
+  s7 --> s5: your score reaches victory
+  s7 --> s0: you end the turn#59; new cards become ready
+  s6 --> s7: you complete the card effect

@@ -209,13 +209,18 @@ describe("Session", () => {
 			message(Message.ClickedNewBoard()),
 			Command.expectExact(GenerateBoard({ request: one }), GenerateBoard({ request: two })),
 			Command.resolve(
-				GenerateBoard({ request: two }),
-				Message.CompletedGenerateBoard({ request: two, board }),
-			),
-			Command.resolve(
 				GenerateBoard({ request: one }),
 				Message.CompletedGenerateBoard({ request: one, board }),
 			),
+			model(current => {
+				expect(current.pendingBoard).toEqual(Option.some(two))
+				expect(current.session.kind === "placing" && current.session.setup.generation).toBe(2)
+			}),
+			Command.resolve(
+				GenerateBoard({ request: two }),
+				Message.CompletedGenerateBoard({ request: two, board }),
+			),
+			message(Message.CompletedGenerateBoard({ request: one, board })),
 			model(current => {
 				expect(current.pendingBoard).toEqual(Option.none())
 				expect(current.session.kind === "placing" && current.session.setup.generation).toBe(2)

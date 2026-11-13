@@ -1,0 +1,18 @@
+---
+title: "Trade with another seat"
+---
+stateDiagram-v2
+  s0: Your turn after rolling
+  s1: The other seat considers your offer
+  s2: You consider the offer
+  s3: Both hands update together
+  s4: Offer closed#59; hands unchanged
+  [*] --> s0
+  s0 --> s1: a participant proposes a trade
+  s0 --> s2: a participant proposes a trade
+  s1 --> s3: the recipient accepts
+  s1 --> s4: a participant closes the offer
+  s1 --> s2: the recipient counters
+  s2 --> s3: the recipient accepts
+  s2 --> s4: a participant closes the offer
+  s2 --> s1: the recipient counters

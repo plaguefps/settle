@@ -1,11 +1,11 @@
 ---
 name: verify-settle
-description: Drive Settle's local browser game from placement through victory, plus focused board and gallery journeys, with real input and verification evidence.
+description: Drive Settle's local hot-seat game and private online rooms from placement through victory, plus focused board and gallery journeys, with real input and verification evidence.
 ---
 
 # Verify Settle
 
-Verify complete local games or focused journeys at `/`. Three or four fixed local seats place initial pieces, then A rolls. After setup, each panel shows five resource counts only for the seat that must act: the active seat, the discard actor, or the recipient of an open offer. Every other panel shows `N cards in hand`. Seven resolves through ordered discards, a different hex, explicit victim choice, and one weighted resource draw. There is no backend, login, or persistence. Reload starts fresh at seed 2025 and three seats.
+Verify complete local games or focused journeys at `/`. Three or four fixed local seats place initial pieces, then A rolls. After setup, each panel shows five resource counts only for the seat that must act: the active seat, the discard actor, or the recipient of an open offer. Every other panel shows `N cards in hand`. Seven resolves through ordered discards, a different hex, explicit victim choice, and one weighted resource draw. Hot-seat has no backend, login, or persistence; reload starts fresh at seed 2025 and three seats. Online rooms run on the local worker with one preview tab per seat; see [the online room map](features/online-room.md) for its launch, which replaces the instance helper below.
 
 ## Launch
 
@@ -34,7 +34,7 @@ Finish doctor with `preview_snapshot({tabId,save:true})`. Require title `Settle 
 
 ## Drive
 
-Use [initial placement](features/initial-placement.md), [board and reset controls](features/board-controls.md), [topology and gallery](features/topology-gallery.md), [normal turns](features/normal-turns.md), [bank and port exchanges](features/maritime.md), [player negotiation](features/negotiation.md), [development cards](features/development.md), or [full-game acceptance](features/full-game.md). Use the full-game map for an uninterrupted public setup-to-ten journey with a complete transcript, recording, and public resource ledger. Each map lists its entry points and proof. Mark each attempted path passed, failed, or skipped. A skipped path does not pass because another worked.
+Use [initial placement](features/initial-placement.md), [board and reset controls](features/board-controls.md), [topology and gallery](features/topology-gallery.md), [normal turns](features/normal-turns.md), [bank and port exchanges](features/maritime.md), [player negotiation](features/negotiation.md), [development cards](features/development.md), [full-game acceptance](features/full-game.md), or [online room](features/online-room.md). Use the full-game map for an uninterrupted public setup-to-ten journey with a complete transcript, recording, and public resource ledger. Each map lists its entry points and proof. Mark each attempted path passed, failed, or skipped. A skipped path does not pass because another worked.
 
 Use `preview_act` for input. Examples are `{action:"select",selector:"#seat-count",values:["4"],tabId}`, `{action:"press",key:"Tab",tabId}`, and `{action:"click",locator:"aria-ref=REF",tabId}`. Get refs from the latest snapshot. A new snapshot, navigation, or handoff invalidates old refs. Prefer current refs or stable selectors to coordinates. If a snapshot returns no accessibility tree, use stable selectors confirmed through read-only DOM inspection. Native canvas markers need the read-only geometry recipe in the placement map. Do not call imaginary `preview_click` tools.
 

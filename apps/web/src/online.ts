@@ -622,6 +622,10 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 						},
 					},
 		FailedSocket: ({ epoch }) => {
+			// A model restored while open (a hot reload) re-acquires its socket; a failure there is a drop.
+			if (model.connection.kind === "open" && model.connection.epoch === epoch)
+				return wait(model, 1, "Connection lost. Reconnecting.")
+
 			if (model.connection.kind !== "connecting" || model.connection.epoch !== epoch)
 				return { model }
 

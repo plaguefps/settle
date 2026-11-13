@@ -245,6 +245,19 @@ describe("online room", () => {
 		)
 	})
 
+	it("treats a failed socket on the open epoch as a drop and reconnects", () => {
+		story(
+			updateOnline,
+			given(holding(5)),
+			message(Message.FailedSocket({ epoch: 1 })),
+			model(current =>
+				expect(current.connection).toEqual({ kind: "waiting", epoch: 1, attempt: 1 }),
+			),
+			Command.resolve(WaitToReconnect, Message.ElapsedReconnectDelay({ epoch: 1 })),
+			model(current => expect(current.connection.kind).toBe("connecting")),
+		)
+	})
+
 	it("shows an unavailable room and waits for the player to retry", () => {
 		story(
 			updateOnline,

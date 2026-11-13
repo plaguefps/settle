@@ -12,17 +12,19 @@
 		"test": "vp test run"
 	},
 	"dependencies": {
-		"@effect/platform-browser": "~4.1.2",
+		"@effect/platform-browser": "4.1.4",
 		"@foldkit/ui": "0.170.0",
 		"@settle/game-engine": "workspace:*",
 		"@settle/game-model": "workspace:*",
 		"@settle/protocol": "workspace:*",
-		"effect": "~4.1.2",
+		"effect": "4.1.4",
 		"foldkit": "0.170.0",
 		"pixi.js": "8.22.0"
 	},
 	"devDependencies": {
+		"@foldkit/vite-plugin": "0.29.0",
 		"@settle/tsconfig": "workspace:*",
+		"vite": "npm:@voidzero-dev/vite-plus-core@1.5.1",
 		"vite-plus": "1.5.1"
 	}
 }

@@ -8,12 +8,12 @@ import {
 	createSetup,
 	Game,
 	GameRevision,
-	GameView,
-	projectGame,
+	PlayerView,
 	projectSetup,
 	Setup,
 	startGame,
 } from "./index"
+import { actingView } from "./view-fixture"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
@@ -124,7 +124,7 @@ describe("normal-game setup handoff", () => {
 			expect(started.generation).toBe(finished.generation)
 			expect(started.seatCount).toBe(seatCount)
 			expect(started.revision).toBe(1)
-			expect(projectGame({ game: started }).phase).toEqual({ kind: "awaiting-roll", seat: "A" })
+			expect(actingView(started).phase).toEqual({ kind: "awaiting-roll", seat: "A" })
 			expect(started.seats).toEqual(
 				Array.map(view.seats, seat => ({
 					id: seat.id,
@@ -502,9 +502,9 @@ describe("live robber snapshots", () => {
 			expect(moved.board).toEqual(initial.board)
 			expect(moved.board.robber).toBe(initial.robber)
 			roundTrip(moved)
-			const view = projectGame({ game: moved })
+			const view = actingView(moved)
 			expect(view.robber).toBe(moved.robber)
-			expect(Schema.decodeSync(GameView)(Schema.encodeSync(GameView)(view))).toEqual(view)
+			expect(Schema.decodeSync(PlayerView)(Schema.encodeSync(PlayerView)(view))).toEqual(view)
 		})
 	}
 
@@ -515,9 +515,9 @@ describe("live robber snapshots", () => {
 		const { robber: omitted, ...missing } = game
 		expect(omitted).toBe(board.robber)
 		reject(missing)
-		const { robber: projected, ...missingView } = projectGame({ game })
+		const { robber: projected, ...missingView } = actingView(game)
 
 		expect(projected).toBe(game.robber)
-		expect(Result.isFailure(Schema.decodeUnknownResult(GameView)(missingView))).toBe(true)
+		expect(Result.isFailure(Schema.decodeUnknownResult(PlayerView)(missingView))).toBe(true)
 	})
 })

@@ -1,6 +1,8 @@
 import {
 	PlayDevelopmentAttempt,
-	projectLocalDevelopment,
+	actingSeat,
+	projectDraw,
+	projectFor,
 	DeckRequest,
 	DevelopmentDeck,
 	standardDeck,
@@ -18,7 +20,6 @@ import {
 	TheftIndex,
 	resolveTheft,
 	failTheft,
-	projectGame,
 	SeatCount,
 	Setup,
 	SetupGeneration,
@@ -50,6 +51,8 @@ export type Session = typeof Session.Type
 
 export const current = (session: Session) =>
 	session.kind === "placing" ? session.setup : session.game
+
+export const localView = (game: Game) => projectFor({ game, viewer: actingSeat({ game }) })
 
 export const BoardRequest = Schema.Struct({ generation: SetupGeneration, seed: Seed })
 
@@ -99,19 +102,21 @@ const contextEqual = Schema.toEquivalence(TradeContext)
 
 const currentTradeContext = (model: Model, context: TradeContext) => {
 	if (Option.isSome(model.pendingBoard) || model.session.kind !== "playing") return false
-	const turn = projectGame({ game: model.session.game }).turn
+	const view = projectFor({ game: model.session.game, viewer: context.expected.seat })
+	const turn = view.turn
 
 	return context.kind === "proposal"
-		? turn.kind === "actions" &&
+		? (turn.kind === "actions" || turn.kind === "proposing") &&
 				Array.some(
 					turn.proposals,
 					proposed =>
 						tokensEqual(proposed.expected, context.expected) && proposed.to === context.to,
 				)
-		: turn.kind === "trade-offered" &&
+		: turn.kind === "responding" &&
 				Option.isSome(turn.counter) &&
 				tokensEqual(turn.counter.value, context.expected) &&
-				turn.offer.from === context.to
+				view.phase.kind === "actions" &&
+				Option.exists(view.phase.offer, offer => offer.from === context.to)
 }
 
 const developmentContext = (model: Model, expected: TurnToken) =>
@@ -125,8 +130,7 @@ const developmentContext = (model: Model, expected: TurnToken) =>
 			seat: model.session.game.progress.turn.seat,
 		},
 		expected,
-	) &&
-	Option.isSome(projectLocalDevelopment({ game: model.session.game, seat: expected.seat }))
+	)
 
 const tokensEqual = Schema.toEquivalence(TurnToken)
 
@@ -299,12 +303,17 @@ const append = (model: Model, text: string) => [...model.log, text].slice(-10)
 
 const focusFor = (session: Session): string => {
 	if (session.kind === "placing") return "#placement-target"
-	const turn = projectGame({ game: session.game }).turn
+	const draw = projectDraw({ game: session.game })
 
-	switch (turn.kind) {
+	if (Option.isSome(draw))
+		return draw.value.kind === "theft-failed" && draw.value.recovery.kind === "retry"
+			? "#retry-theft"
+			: "#turn-status"
+
+	switch (localView(session.game).turn.kind) {
 		case "actions":
 			return "#maritime-pair"
-		case "trade-offered":
+		case "responding":
 			return "#trade-close-recipient"
 		case "awaiting-roll":
 			return "#roll"
@@ -315,8 +324,6 @@ const focusFor = (session: Session): string => {
 			return "#placement-target"
 		case "choosing-victim":
 			return "#victim-0"
-		case "theft-failed":
-			return turn.recovery.kind === "retry" ? "#retry-theft" : "#turn-status"
 		default:
 			return "#turn-status"
 	}
@@ -621,7 +628,7 @@ export const update = (model: Model, message: Message) =>
 		},
 		SelectedMaritime: ({ attempt }) => {
 			if (Option.isSome(model.pendingBoard) || model.session.kind !== "playing") return { model }
-			const projected = projectGame({ game: model.session.game }).turn
+			const projected = localView(model.session.game).turn
 
 			const selected = Option.filter(
 				attempt,
@@ -636,7 +643,7 @@ export const update = (model: Model, message: Message) =>
 		},
 		EditedDiscard: ({ expected, resource, value }) => {
 			if (Option.isSome(model.pendingBoard) || model.session.kind !== "playing") return { model }
-			const turn = projectGame({ game: model.session.game }).turn
+			const turn = localView(model.session.game).turn
 
 			if (turn.kind !== "discarding" || !tokensEqual(turn.expected, expected)) return { model }
 

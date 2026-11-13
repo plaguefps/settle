@@ -1,7 +1,7 @@
 import { standardDeck } from "@settle/game-engine"
-import { Game, projectGame } from "@settle/game-engine"
+import { Game } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
-import { Array, Option, Schema } from "effect"
+import { Array, Option, Record, Schema } from "effect"
 import { Effect } from "effect"
 import {
 	type SceneSimulation,
@@ -18,7 +18,7 @@ import { purchaseGame } from "../test/game-fixture"
 import { victoryGame, winningRoadPurchase } from "../test/victory-fixture"
 import { BoardElement } from "./board"
 import { BoardProjection } from "./board-renderer"
-import { FocusPlacement, Message, type Model } from "./main"
+import { FocusPlacement, Message, type Model, localView } from "./main"
 import { init, update } from "./main"
 import { view } from "./view"
 
@@ -38,7 +38,7 @@ it("renders placement, shared gallery and persistent renderer alert across resta
 
 it("selects and purchases a city through captured DOM controls", () => {
 	const game = purchaseGame()
-	const turn = projectGame({ game }).turn
+	const turn = localView(game).turn
 
 	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "actions") throw new Error("Expected actions")
@@ -63,6 +63,38 @@ it("selects and purchases a city through captured DOM controls", () => {
 		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
 		expect(role("button", { name: "Roll dice" })).toExist(),
 		expect(text("Seat B. Roll the dice.")).toExist(),
+	)
+})
+
+it("shows the acting seat's resources and only card counts for other seats, rotating on end turn", () => {
+	const game = purchaseGame()
+
+	const count = (seat: string) =>
+		Array.reduce(
+			// The fixture roster includes every queried seat.
+			Record.values(Option.getOrThrow(Array.findFirst(game.seats, s => s.id === seat)).hand),
+			0,
+			(sum, cards) => sum + cards,
+		)
+
+	scene(
+		{ update, view },
+		given({ ...init(board).model, session: { kind: "playing", game } }),
+		expectAll(all.selector('[aria-label="Seat A (red)"] dd')).toHaveCount(5),
+		expectAll(all.selector('[aria-label="Seat A (red)"] .hand-count')).toHaveCount(0),
+		expect(selector('[aria-label="Seat B (blue)"] .hand-count')).toHaveText(
+			`${count("B")} cards in hand`,
+		),
+		expectAll(all.selector('[aria-label="Seat B (blue)"] dd')).toHaveCount(0),
+		expect(selector('[aria-label="Seat C (orange)"] .hand-count')).toHaveText(
+			`${count("C")} cards in hand`,
+		),
+		click(role("button", { name: "End turn" })),
+		Command.resolve(FocusPlacement, Message.CompletedPlacementFocus()),
+		expectAll(all.selector('[aria-label="Seat B (blue)"] dd')).toHaveCount(5),
+		expect(selector('[aria-label="Seat A (red)"] .hand-count')).toHaveText(
+			`${count("A")} cards in hand`,
+		),
 	)
 })
 
@@ -140,7 +172,7 @@ it("edits five token-owned discard fields and advances to the robber selector", 
 
 it("selects a captured maritime exchange, clears it after payment, and ends turn", () => {
 	const game = purchaseGame()
-	const turn = projectGame({ game }).turn
+	const turn = localView(game).turn
 
 	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "actions") throw new Error("Expected actions")

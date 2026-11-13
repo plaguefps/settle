@@ -1,5 +1,6 @@
-import { Game, attemptTurn, projectGame } from "@settle/game-engine"
+import { Game, attemptTurn } from "@settle/game-engine"
 import { Array, Option } from "effect"
+import { localView } from "../src/main"
 import { purchaseGame } from "./game-fixture"
 
 export const winningRoadPurchase = () => {
@@ -55,7 +56,7 @@ export const winningRoadPurchase = () => {
 		),
 	})
 
-	while (projectGame({ game: game }).phase.kind !== "terminal") {
+	while (localView(game).phase.kind !== "terminal") {
 		game = Game.make({
 			...game,
 			seats: Array.map(game.seats, seat => ({
@@ -69,7 +70,7 @@ export const winningRoadPurchase = () => {
 				},
 			})),
 		})
-		const turn = projectGame({ game }).turn
+		const turn = localView(game).turn
 
 		// An unexpected turn phase invalidates the fixture and must fail the test.
 		if (turn.kind !== "actions") throw new Error("Expected fixture actions")
@@ -83,7 +84,7 @@ export const winningRoadPurchase = () => {
 
 		const winning = Array.findFirst(
 			candidates,
-			candidate => projectGame({ game: candidate.game }).phase.kind === "terminal",
+			candidate => localView(candidate.game).phase.kind === "terminal",
 		)
 
 		if (Option.isSome(winning)) return { game, attempt: winning.value.attempt }
@@ -94,9 +95,8 @@ export const winningRoadPurchase = () => {
 				Array.sort(candidates, (a: (typeof candidates)[number], b: (typeof candidates)[number]) => {
 					const length = (value: Game) =>
 						// A missing fixture seat must fail the test.
-						Option.getOrThrow(
-							Array.findFirst(projectGame({ game: value }).seats, seat => seat.id === "A"),
-						).roadLength
+						Option.getOrThrow(Array.findFirst(localView(value).seats, seat => seat.id === "A"))
+							.roadLength
 
 					return length(b.game) > length(a.game) ? 1 : length(b.game) < length(a.game) ? -1 : 0
 				}),

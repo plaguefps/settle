@@ -9,15 +9,15 @@ import {
 	projectSetup,
 	startGame,
 	Game,
-	GameView,
+	PlayerView,
 	GameRevision,
 	CardVector,
 	MaritimeAttempt,
 	attemptTurn,
-	projectGame,
 	type TurnAttempt,
 	type TurnResult,
 } from "./index"
+import { actingView } from "./view-fixture"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
@@ -97,7 +97,7 @@ const fixture = (endpoint: Option.Option<VertexId> = Option.none(), count: 3 | 4
 }
 
 const actions = (game: Game) => {
-	const turn = projectGame({ game }).turn
+	const turn = actingView(game).turn
 
 	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "actions") throw new Error("Expected actions")
@@ -144,10 +144,10 @@ describe("maritime exchanges", () => {
 
 			for (const attempt of actions(game).maritime) {
 				const next = accepted(attemptTurn({ game, attempt }))
-				const before = projectGame({ game })
-				const after = projectGame({ game: next })
+				const before = actingView(game)
+				const after = actingView(next)
 				expect(next.revision).toBe(game.revision + 1)
-				expect(projectGame({ game: next }).phase).toEqual(projectGame({ game: game }).phase)
+				expect(actingView(next).phase).toEqual(actingView(game).phase)
 				expect(next.robber).toBe(game.robber)
 				expect(next.roads).toEqual(game.roads)
 				expect(next.buildings).toEqual(game.buildings)
@@ -162,7 +162,7 @@ describe("maritime exchanges", () => {
 					Array.map(before.seats, seat => seat.supply),
 				)
 				expect(Schema.decodeSync(Game)(Schema.encodeSync(Game)(next))).toEqual(next)
-				expect(Schema.decodeSync(GameView)(Schema.encodeSync(GameView)(after))).toEqual(after)
+				expect(Schema.decodeSync(PlayerView)(Schema.encodeSync(PlayerView)(after))).toEqual(after)
 				expect(
 					Schema.decodeSync(MaritimeAttempt)(Schema.encodeSync(MaritimeAttempt)(attempt)),
 				).toEqual(attempt)
@@ -315,9 +315,7 @@ describe("maritime exchanges", () => {
 		reject(empty, trade(empty), "bank-shortage")
 		expect(Array.some(actions(empty).maritime, attempt => attempt.receive === "ore")).toBe(false)
 		const last = funds(base, 4, 18)
-		expect(
-			projectGame({ game: accepted(attemptTurn({ game: last, attempt: trade(last) })) }).bank.ore,
-		).toBe(0)
+		expect(actingView(accepted(attemptTurn({ game: last, attempt: trade(last) }))).bank.ore).toBe(0)
 	})
 	it("rejects stale generation/revision, wrong actor and non-action phases", () => {
 		const game = fixture()

@@ -3,7 +3,7 @@ import {
 	FreeRoadAttempt,
 	MoveRobberAttempt,
 	BuildAttempt,
-	GameView,
+	PlayerView,
 	SetupGeneration,
 } from "@settle/game-engine"
 import { Board, HexId } from "@settle/game-model"
@@ -44,12 +44,12 @@ export type BoardAttempt = typeof BoardAttempt.Type
 export const Pieces = Schema.Struct({
 	robber: HexId,
 	generation: SetupGeneration,
-	roads: Schema.Array(GameView.fields.roads.value),
-	buildings: Schema.Array(GameView.fields.buildings.value),
+	roads: Schema.Array(PlayerView.fields.roads.value),
+	buildings: Schema.Array(PlayerView.fields.buildings.value),
 	seats: Schema.Array(
 		Schema.Struct({
-			id: GameView.fields.seats.value.fields.id,
-			color: GameView.fields.seats.value.fields.color,
+			id: PlayerView.fields.seats.value.fields.id,
+			color: PlayerView.fields.seats.value.fields.color,
 		}),
 	),
 	targets: Schema.Array(BoardAttempt),

@@ -12,8 +12,8 @@ import {
 	Game,
 	GameProgress,
 	GameRevision,
-	GameView,
-	projectGame,
+	PlayerView,
+	projectDraw,
 	projectSetup,
 	resolveRoll,
 	resolveTheft,
@@ -22,6 +22,7 @@ import {
 	type TurnAttempt,
 	type TurnResult,
 } from "./index"
+import { actingView } from "./view-fixture"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
@@ -67,7 +68,7 @@ const empty = { brick: 0, lumber: 0, wool: 0, grain: 0, ore: 0 }
 const submit = (game: Game, attempt: TurnAttempt) => accept(attemptTurn({ game, attempt }))
 
 const seven = (game: Game) => {
-	const turn = projectGame({ game }).turn
+	const turn = actingView(game).turn
 
 	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "awaiting-roll") throw new Error("roll")
@@ -84,8 +85,8 @@ const seven = (game: Game) => {
 
 const roundTrip = (game: Game) => {
 	expect(Schema.decodeSync(Game)(Schema.encodeSync(Game)(game))).toEqual(game)
-	const view = projectGame({ game })
-	expect(Schema.decodeSync(GameView)(Schema.encodeSync(GameView)(view))).toEqual(view)
+	const view = actingView(game)
+	expect(Schema.decodeSync(PlayerView)(Schema.encodeSync(PlayerView)(view))).toEqual(view)
 }
 
 const pendingTheft = (count = 25) => {
@@ -105,7 +106,7 @@ const pendingTheft = (count = 25) => {
 		})),
 	})
 
-	const turn = projectGame({ game }).turn
+	const turn = actingView(game).turn
 
 	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "moving-robber") throw new Error("move")
@@ -124,7 +125,7 @@ const pendingTheft = (count = 25) => {
 	)
 
 	const moved = submit(game, move)
-	const choices = projectGame({ game: moved }).turn
+	const choices = actingView(moved).turn
 
 	// Abort the test when the fixture does not reach the required state.
 	if (choices.kind !== "choosing-victim") throw new Error("victim")
@@ -156,13 +157,16 @@ describe("seven resolution", () => {
 
 			for (const id of ["A", "B", "C"]) {
 				roundTrip(next)
-				const turn = projectGame({ game: next }).turn
+				const turn = actingView(next).turn
 
 				// An unexpected turn phase invalidates the fixture and must fail the test.
 				if (turn.kind !== "discarding") throw new Error("discard")
 				expect(turn.expected.seat).toBe(id)
-				expect(projectGame({ game: next }).phase).toMatchObject({ seat: "C" })
-				const resource = first(Array.filter(Resource.literals, r => turn.hand[r] > 0))
+				expect(actingView(next).phase).toMatchObject({ seat: "C" })
+
+				const resource = first(
+					Array.filter(Resource.literals, r => actingView(next).own.hand[r] > 0),
+				)
 
 				const attempt: TurnAttempt = {
 					kind: "discard",
@@ -180,7 +184,7 @@ describe("seven resolution", () => {
 				)
 			}
 
-			expect(projectGame({ game: next }).phase.kind).toBe("moving-robber")
+			expect(actingView(next).phase.kind).toBe("moving-robber")
 			expect(next.seats[0]!.hand[Resource.literals[0]!]).toBe(10)
 		})
 	it("rejects malformed vectors at the exact schema boundary", () => {
@@ -203,11 +207,16 @@ describe("seven resolution", () => {
 		const failed = accept(failTheft({ game: pending, request }))
 		expect(failed.progress.turn).toEqual(pending.progress.turn)
 		roundTrip(failed)
-		const turn = projectGame({ game: failed }).turn
+		const turn = projectDraw({ game: failed })
 
 		// An unexpected turn phase invalidates the fixture and must fail the test.
-		if (turn.kind !== "theft-failed" || turn.recovery.kind !== "retry") throw new Error("retry")
-		const retry = submit(failed, turn.recovery.attempt)
+		if (
+			Option.isNone(turn) ||
+			turn.value.kind !== "theft-failed" ||
+			turn.value.recovery.kind !== "retry"
+		)
+			throw new Error("retry")
+		const retry = submit(failed, turn.value.recovery.attempt)
 
 		if (retry.progress.kind !== "running" || retry.progress.activity.kind !== "theft-pending")
 			// Abort the test when the fixture does not reach the required state.
@@ -226,8 +235,8 @@ describe("seven resolution", () => {
 			}),
 		)
 
-		expect(projectGame({ game: done }).bank).toEqual(projectGame({ game: pending }).bank)
-		expect(projectGame({ game: done }).phase).toEqual({
+		expect(actingView(done).bank).toEqual(actingView(pending).bank)
+		expect(actingView(done).phase).toEqual({
 			kind: "actions",
 			offer: Option.none(),
 			seat: "C",
@@ -287,14 +296,14 @@ describe("seven resolution", () => {
 				"rejected",
 			)
 			expect(
-				projectGame({
-					game: seven(
+				actingView(
+					seven(
 						Game.make({
 							...base,
 							revision: GameRevision.make(Number.MAX_SAFE_INTEGER - count - 8),
 						}),
 					),
-				}).phase.kind,
+				).phase.kind,
 			).toBe("moving-robber")
 		}
 
@@ -326,10 +335,10 @@ describe("seven resolution", () => {
 			// Abort the test when the fixture does not reach the required state.
 			throw new Error("pending")
 		const failed = accept(failTheft({ game: near, request: near.progress.activity.request }))
-		expect(projectGame({ game: failed }).turn).toEqual({
-			kind: "theft-failed",
-			recovery: { kind: "restart-required" },
-		})
+		expect(projectDraw({ game: failed })).toEqual(
+			Option.some({ kind: "theft-failed", victim: "A", recovery: { kind: "restart-required" } }),
+		)
+		expect(actingView(failed).turn).toEqual({ kind: "none" })
 		roundTrip(failed)
 	})
 })
@@ -356,7 +365,7 @@ it("finishes the exact N+8 longest path with all obligations and one failed draw
 		game = seven(game)
 
 		for (const seat of base.seats) {
-			const turn = projectGame({ game }).turn
+			const turn = actingView(game).turn
 
 			// An unexpected turn phase invalidates the fixture and must fail the test.
 			if (turn.kind !== "discarding") throw new Error("discard")
@@ -366,7 +375,7 @@ it("finishes the exact N+8 longest path with all obligations and one failed draw
 				expect(attemptTurn({ game, attempt: { kind, expected: turn.expected } }).kind).toBe(
 					"rejected",
 				)
-			const resource = first(Array.filter(Resource.literals, r => turn.hand[r] > 0))
+			const resource = first(Array.filter(Resource.literals, r => actingView(game).own.hand[r] > 0))
 
 			for (const amount of [0, 3, 5, 9])
 				expect(
@@ -386,7 +395,7 @@ it("finishes the exact N+8 longest path with all obligations and one failed draw
 			})
 		}
 
-		const moves = projectGame({ game }).turn
+		const moves = actingView(game).turn
 
 		// Abort the test when the fixture does not reach the required state.
 		if (moves.kind !== "moving-robber") throw new Error("moves")
@@ -412,7 +421,7 @@ it("finishes the exact N+8 longest path with all obligations and one failed draw
 		)
 
 		game = submit(game, move)
-		const victims = projectGame({ game }).turn
+		const victims = actingView(game).turn
 
 		// An unexpected game phase invalidates the fixture and must fail the test.
 		if (victims.kind !== "choosing-victim") throw new Error("victims")
@@ -422,25 +431,33 @@ it("finishes the exact N+8 longest path with all obligations and one failed draw
 			// Abort the test when the fixture does not reach the required state.
 			throw new Error("pending")
 		game = accept(failTheft({ game, request: game.progress.activity.request }))
-		const recovery = projectGame({ game }).turn
+		const recovery = projectDraw({ game })
 
-		if (recovery.kind !== "theft-failed" || recovery.recovery.kind !== "retry")
+		if (
+			Option.isNone(recovery) ||
+			recovery.value.kind !== "theft-failed" ||
+			recovery.value.recovery.kind !== "retry"
+		)
 			// An unexpected game phase invalidates the fixture and must fail the test.
 			throw new Error("retry")
-		game = submit(game, recovery.recovery.attempt)
+		game = submit(game, recovery.value.recovery.attempt)
 
 		if (game.progress.kind !== "running" || game.progress.activity.kind !== "theft-pending")
 			// Abort the test when the fixture does not reach the required state.
 			throw new Error("pending")
 		const request = game.progress.activity.request
 		const failed = accept(failTheft({ game, request }))
-		expect(projectGame({ game: failed }).turn).toEqual({
-			kind: "theft-failed",
-			recovery: { kind: "restart-required" },
-		})
+		expect(projectDraw({ game: failed })).toEqual(
+			Option.some({
+				kind: "theft-failed",
+				victim: request.victim,
+				recovery: { kind: "restart-required" },
+			}),
+		)
+		expect(actingView(failed).turn).toEqual({ kind: "none" })
 		roundTrip(failed)
 		game = accept(resolveTheft({ game, request, cardIndex: TheftIndex.make(0) }))
-		const actions = projectGame({ game }).turn
+		const actions = actingView(game).turn
 
 		// Abort the test when the fixture does not reach the required state.
 		if (actions.kind !== "actions") throw new Error("actions")
@@ -466,7 +483,7 @@ it("projects deduplicated owners including cities and empty victims, and permits
 		seats: Array.map(base.seats, s => ({ ...s, hand: empty })),
 	})
 
-	const turn = projectGame({ game }).turn
+	const turn = actingView(game).turn
 
 	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "moving-robber") throw new Error("moves")
@@ -483,7 +500,7 @@ it("projects deduplicated owners including cities and empty victims, and permits
 
 		const moved = submit(game, move)
 		expect(moved.board).toEqual(board)
-		const choices = projectGame({ game: moved }).turn
+		const choices = actingView(moved).turn
 
 		if (owners.length === 0) expect(choices.kind).toBe("actions")
 		else {
@@ -492,7 +509,7 @@ it("projects deduplicated owners including cities and empty victims, and permits
 			expect(Array.map(choices.choices, a => a.victim)).toEqual(Array.map(owners, s => s.id))
 
 			for (const choice of choices.choices)
-				expect(projectGame({ game: submit(moved, choice) }).phase).toEqual({
+				expect(actingView(submit(moved, choice)).phase).toEqual({
 					kind: "actions",
 					offer: Option.none(),
 					seat: "C",
@@ -514,7 +531,7 @@ it("projects deduplicated owners including cities and empty victims, and permits
 		},
 	})
 
-	const desert = projectGame({ game: desertGame }).turn
+	const desert = actingView(desertGame).turn
 
 	// Abort the test when the fixture does not reach the required state.
 	if (desert.kind !== "moving-robber") throw new Error("moves")
@@ -606,13 +623,13 @@ it("rejects a captured affordable build at MAX-1 while still admitting end turn"
 		})),
 	})
 
-	const available = projectGame({ game: rich }).turn
+	const available = actingView(rich).turn
 
 	// Abort the test when the fixture does not reach the required state.
 	if (available.kind !== "actions") throw new Error("actions")
 	const build = first(available.builds)
 	const game = Game.make({ ...rich, revision: GameRevision.make(Number.MAX_SAFE_INTEGER - 1) })
-	const boundary = projectGame({ game }).turn
+	const boundary = actingView(game).turn
 
 	// Abort the test when the fixture does not reach the required state.
 	if (boundary.kind !== "actions") throw new Error("boundary")

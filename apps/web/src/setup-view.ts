@@ -1,5 +1,10 @@
 import type { HtmlBuilder } from "foldkit/html"
-import { type SetupAttempt, type SetupView, type GameView } from "@settle/game-engine"
+import {
+	type SeatId,
+	type SetupAttempt,
+	type SetupView,
+	type PlayerView,
+} from "@settle/game-engine"
 import { type Board, Resource } from "@settle/game-model"
 import { Array, Option } from "effect"
 import { type Message } from "./main"
@@ -52,11 +57,21 @@ export const placementChoices = ({
 	})
 }
 
+const holdings = (setup: SetupView | PlayerView, id: SeatId) =>
+	"own" in setup
+		? setup.own.id === id
+			? Option.some(setup.own.hand)
+			: Option.none()
+		: Option.map(
+				Array.findFirst(setup.seats, seat => seat.id === id),
+				seat => seat.hand,
+			)
+
 export const seatSummaries = ({
 	setup,
 	h,
 }: {
-	readonly setup: SetupView | GameView
+	readonly setup: SetupView | PlayerView
 	readonly h: HtmlBuilder<Message>
 }) =>
 	h.section(
@@ -83,13 +98,21 @@ export const seatSummaries = ({
 							]
 						: []),
 					h.h3([], ["Resources"]),
-					h.dl(
-						[],
-						Array.flatMap(Resource.literals, resource => [
-							h.dt([], [resource]),
-							h.dd([], [String(seat.hand[resource])]),
-						]),
-					),
+					Option.match(holdings(setup, seat.id), {
+						onSome: hand =>
+							h.dl(
+								[],
+								Array.flatMap(Resource.literals, resource => [
+									h.dt([], [resource]),
+									h.dd([], [String(hand[resource])]),
+								]),
+							),
+						onNone: () =>
+							h.p(
+								[h.Class("hand-count")],
+								[`${"handCount" in seat ? seat.handCount : 0} cards in hand`],
+							),
+					}),
 					h.p(
 						[h.Class("owned-pieces")],
 						[

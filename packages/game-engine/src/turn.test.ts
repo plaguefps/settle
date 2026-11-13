@@ -12,7 +12,6 @@ import {
 	Game,
 	GameRevision,
 	projectSetup,
-	projectGame,
 	resolveRoll,
 	RollRequest,
 	SeatId,
@@ -21,6 +20,7 @@ import {
 	TurnResult,
 	TurnToken,
 } from "./index"
+import { actingView } from "./view-fixture"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
@@ -135,7 +135,7 @@ describe("guarded turn lifecycle", () => {
 			let snapshot = handoff(count)
 
 			for (const seat of SeatId.literals.slice(0, count)) {
-				expect(projectGame({ game: snapshot }).phase).toEqual({ kind: "awaiting-roll", seat })
+				expect(actingView(snapshot).phase).toEqual({ kind: "awaiting-roll", seat })
 				const pending = begin(snapshot, seat)
 				expect(pending.revision).toBe(snapshot.revision + 1)
 				expect(requestFor(pending).expected).toEqual(token(pending, seat))
@@ -145,7 +145,7 @@ describe("guarded turn lifecycle", () => {
 					resolveRoll({ game: pending, request: requestFor(pending), dice: [1, 1] }),
 				)
 
-				expect(projectGame({ game: actions }).phase).toEqual({
+				expect(actingView(actions).phase).toEqual({
 					kind: "actions",
 					offer: Option.none(),
 					seat,
@@ -170,7 +170,7 @@ describe("guarded turn lifecycle", () => {
 				roundTrip(snapshot)
 			}
 
-			expect(projectGame({ game: snapshot }).phase).toEqual({ kind: "awaiting-roll", seat: "A" })
+			expect(actingView(snapshot).phase).toEqual({ kind: "awaiting-roll", seat: "A" })
 			expect(snapshot.revision).toBe(game.revision + count * 3)
 		})
 	}
@@ -251,7 +251,7 @@ describe("guarded turn lifecycle", () => {
 		const pending = begin(game)
 		const request = requestFor(pending)
 		const failed = accepted(failRoll({ game: pending, request }))
-		expect(projectGame({ game: failed }).phase).toEqual({ kind: "awaiting-roll", seat: "A" })
+		expect(actingView(failed).phase).toEqual({ kind: "awaiting-roll", seat: "A" })
 		expect(failed.revision).toBe(game.revision + 2)
 		expect(failed.seats).toEqual(game.seats)
 		reject(failed, () => failRoll({ game: failed, request }), "stale-token")
@@ -372,7 +372,7 @@ describe("resource production", () => {
 				roundTrip(after)
 
 				if (one + two === 7) {
-					expect(projectGame({ game: after }).phase.kind).toBe("moving-robber")
+					expect(actingView(after).phase.kind).toBe("moving-robber")
 					expect(after.seats).toEqual(game.seats)
 
 					for (const kind of ["roll", "end-turn"] as const)
@@ -387,7 +387,7 @@ describe("resource production", () => {
 						"wrong-phase",
 					)
 				} else
-					expect(projectGame({ game: after }).phase).toEqual({
+					expect(actingView(after).phase).toEqual({
 						kind: "actions",
 						offer: Option.none(),
 						seat: "A",
@@ -619,7 +619,7 @@ describe("moved-live robber fixture production", () => {
 
 			for (const resource of Resource.literals)
 				expect(
-					projectGame({ game: after }).bank[resource] +
+					actingView(after).bank[resource] +
 						Array.reduce(after.seats, 0, (sum, seat) => sum + seat.hand[resource]),
 				).toBe(19)
 			expect(snapshot).toEqual(before)
@@ -673,7 +673,7 @@ describe("moved-live robber fixture production", () => {
 			expect(first(Array.filter(after.seats, player => player.id === seat.id)).hand.lumber).toBe(
 				seat.hand.lumber + (seat.id === owner ? 1 : 0),
 			)
-		expect(projectGame({ game: after }).bank.lumber).toBe(0)
+		expect(actingView(after).bank.lumber).toBe(0)
 		expect(after.board).toEqual(initial.board)
 	})
 })
@@ -779,7 +779,7 @@ it("allows an exhausted incoming before-roll frame without imposing a roll reser
 		timing: { kind: "before-roll" },
 		actionCardUsed: false,
 	})
-	expect(projectGame({ game: ended }).turn).toEqual({
+	expect(actingView(ended).turn).toEqual({
 		kind: "unavailable",
 		reason: "revision-exhausted",
 	})

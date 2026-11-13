@@ -1,6 +1,4 @@
-// oxlint-disable effecttsgo/unstable-api-usage -- request headers arrive as effect/http Headers.
-import type * as Headers from "effect/http/Headers"
-import { Array, Effect, Option, Predicate, String as Str } from "effect"
+import { Array, Effect, Option, String as Str } from "effect"
 
 const randomBytes = (length: number) => crypto.getRandomValues(new Uint8Array(length))
 
@@ -48,16 +46,20 @@ export const uniformBelow = (bound: number) => {
 	}
 }
 
-/** True when the request carries an `Origin` whose host is the request's own `Host`. */
-export const sameOrigin = (headers: Headers.Headers) =>
-	Option.match(Option.fromNullishOr(headers.origin), {
-		onNone: () => false,
-		onSome: origin => {
-			const host = headers.host
+/**
+ * True when `origin` is an http(s) origin whose host is `host`. Both come
+ * from request headers; an absent header is the empty string.
+ */
+const sameOrigin = (origin: string, host: string) => {
+	if (host === "" || !URL.canParse(origin)) return false
+	const parsed = new URL(origin)
 
-			if (!Predicate.isString(host) || !URL.canParse(origin)) return false
-			const parsed = new URL(origin)
+	return (parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.host === host
+}
 
-			return (parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.host === host
-		},
-	})
+/** Reads `Origin` and `Host` from a header record and checks them with {@link sameOrigin}. */
+export const requestOrigin = (headers: { readonly [name: string]: string }) =>
+	sameOrigin(
+		Option.getOrElse(Option.fromNullishOr(headers.origin), () => ""),
+		Option.getOrElse(Option.fromNullishOr(headers.host), () => ""),
+	)

@@ -73,8 +73,33 @@ export const RoomState = Schema.Union([Lobby, Placing, Playing])
 
 export type RoomState = typeof RoomState.Type
 
-/** Storage codec. One encoded `RoomState` is written per accepted transition. */
-export const StoredRoom = Schema.fromJsonString(Schema.toCodecJson(RoomState))
+/** Version of the stored record layout. A stored record with any other tag fails closed. */
+export const storedRoomVersion = 1
+
+/** Storage codec. One encoded, version-tagged `RoomState` is written per accepted transition. */
+export const StoredRoom = Schema.fromJsonString(
+	Schema.toCodecJson(Schema.Struct({ schema: Schema.Literal(storedRoomVersion), room: RoomState })),
+)
+
+/** What a room finds in storage. `unavailable` covers a record it cannot read or a version it does not know. */
+export type StoredRead =
+	| { readonly kind: "missing" }
+	| { readonly kind: "ready"; readonly room: RoomState }
+	| { readonly kind: "unavailable" }
+
+export const readStored = (raw: Option.Option<string>): Effect.Effect<StoredRead> =>
+	Option.match(raw, {
+		onNone: () => Effect.succeed<StoredRead>({ kind: "missing" }),
+		onSome: text =>
+			Schema.decodeEffect(StoredRoom)(text).pipe(
+				Effect.map((stored): StoredRead => ({ kind: "ready", room: stored.room })),
+				Effect.orElseSucceed((): StoredRead => ({ kind: "unavailable" })),
+			),
+	})
+
+export const writeStored = (room: RoomState) =>
+	// A decoded RoomState always re-encodes; failure here is an engine defect.
+	Schema.encodeEffect(StoredRoom)({ schema: storedRoomVersion, room }).pipe(Effect.orDie)
 
 /** Seat A creates the room and is the only seat that may start it. */
 export const host: SeatId = "A"
@@ -91,24 +116,39 @@ export const createRoom = ({
 	readonly hash: SecretHash
 }): RoomState => ({ kind: "lobby", version: 0, board, seats: [{ seat: host, hash }] })
 
+/**
+ * Claims `seat` for a new secret, unless the caller already holds a seat in
+ * this room. One browser holds one seat per room: a request carrying a valid
+ * seat cookie gets that seat back and no new secret. A stale or foreign
+ * cookie does not count as held.
+ */
 export const claimSeat = ({
 	room,
 	seat,
 	hash,
+	held,
 }: {
 	readonly room: RoomState
 	readonly seat: SeatId
 	readonly hash: SecretHash
-}): Result.Result<RoomState, RoomRefusal> => {
+	readonly held: Option.Option<SecretHash>
+}): Result.Result<
+	{ readonly room: RoomState; readonly seat: SeatId; readonly fresh: boolean },
+	RoomRefusal
+> => {
+	const holding = Option.flatMap(held, existing => seatOf({ room, hash: existing }))
+
+	if (Option.isSome(holding)) return Result.succeed({ room, seat: holding.value, fresh: false })
+
 	if (room.kind !== "lobby") return Result.fail({ kind: "started" })
 
 	if (Array.some(room.seats, claimed => claimed.seat === seat || claimed.hash === hash))
 		return Result.fail({ kind: "seat-taken" })
 
 	return Result.succeed({
-		...room,
-		version: next(room.version),
-		seats: [...room.seats, { seat, hash }],
+		room: { ...room, version: next(room.version), seats: [...room.seats, { seat, hash }] },
+		seat,
+		fresh: true,
 	})
 }
 

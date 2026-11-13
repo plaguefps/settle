@@ -97,6 +97,7 @@ export const Rejection = Schema.Union([
 			"wrong-phase",
 			"malformed",
 			"too-large",
+			"room-unavailable",
 		]),
 	}),
 ])
@@ -123,7 +124,11 @@ export const Rejected = Schema.Struct({
 
 export type Rejected = typeof Rejected.Type
 
-/** Every frame the room sends. Only `View` carries game state. */
+/**
+ * Every frame the room sends. Only `View` carries game state. After an
+ * accepted submit the caller receives both its new `View` and `Accepted`, in
+ * either order; clients must not depend on the order.
+ */
 export const ServerMessage = Schema.Union([View, Accepted, Rejected])
 
 export type ServerMessage = typeof ServerMessage.Type

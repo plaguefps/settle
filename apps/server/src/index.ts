@@ -8,12 +8,13 @@ import {
 	type RoomRefusal,
 	roomPaths,
 	seatCookie,
+	SeatSecret,
 } from "@settle/protocol"
 import { Effect, Option, Schema } from "effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import GameRoom from "./durable-objects/game-room/game-room"
-import { hashSecret, randomRoomCode, randomSecret, sameOrigin } from "./secrets"
+import { hashSecret, randomRoomCode, randomSecret, requestOrigin } from "./secrets"
 
 const roomRoute = /^\/api\/rooms\/([^/]+)\/(seats|socket)$/
 
@@ -21,7 +22,7 @@ const refuse = (status: number, kind: RoomRefusal["kind"]) =>
 	HttpServerResponse.jsonUnsafe({ kind } satisfies RoomRefusal, { status })
 
 const statusOf = (kind: RoomRefusal["kind"]) =>
-	kind === "no-room" ? 404 : kind === "malformed" ? 400 : 409
+	kind === "no-room" ? 404 : kind === "malformed" ? 400 : kind === "room-unavailable" ? 503 : 409
 
 /** Sets the bearer seat secret, readable only by requests under the room's own path. */
 const withSeat = (code: RoomCode, secret: string) =>
@@ -48,7 +49,7 @@ export default class Backend extends Cloudflare.Worker<Backend>()(
 				const path = new URL(request.url, "http://backend").pathname
 
 				if (path === roomPaths.create && request.method === "POST") {
-					if (!sameOrigin(request.headers)) return refuse(403, "forbidden-origin")
+					if (!requestOrigin(request.headers)) return refuse(403, "forbidden-origin")
 					const code = yield* randomRoomCode
 					const secret = yield* randomSecret
 					const hash = yield* hashSecret(secret)
@@ -73,20 +74,25 @@ export default class Backend extends Cloudflare.Worker<Backend>()(
 
 				if (match.value[2] !== "seats" || request.method !== "POST") return refuse(404, "not-found")
 
-				if (!sameOrigin(request.headers)) return refuse(403, "forbidden-origin")
+				if (!requestOrigin(request.headers)) return refuse(403, "forbidden-origin")
 				const body = yield* HttpServerRequest.schemaBodyJson(ClaimSeat).pipe(Effect.option)
 
 				if (Option.isNone(body)) return refuse(400, "malformed")
+				const carried = Schema.decodeUnknownOption(SeatSecret)(request.cookies[seatCookie])
+				const held = Option.isSome(carried) ? yield* hashSecret(carried.value) : ""
 				const secret = yield* randomSecret
 				const hash = yield* hashSecret(secret)
-				const outcome = yield* room.claim(body.value.seat, hash)
+				const outcome = yield* room.claim(body.value.seat, hash, held)
 
 				if (outcome.kind !== "claimed") return refuse(statusOf(outcome.kind), outcome.kind)
 
-				return yield* HttpServerResponse.jsonUnsafe({
+				const claimed = HttpServerResponse.jsonUnsafe({
 					code: code.value,
 					seat: outcome.seat,
-				} satisfies ClaimedSeat).pipe(withSeat(code.value, secret))
+				} satisfies ClaimedSeat)
+
+				// A browser that already holds a seat here keeps its cookie; only a fresh claim sets one.
+				return outcome.fresh ? yield* claimed.pipe(withSeat(code.value, secret)) : claimed
 			}).pipe(Effect.orDie),
 		}
 	}),

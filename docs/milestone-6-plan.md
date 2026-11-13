@@ -10,6 +10,7 @@ Friends create a private room, join by invite link, and finish a game from separ
 - **Scope.** Three PRs. In scope: per-seat projection, wire schemas, Alchemy stack, backend worker, `GameRoom`, guest seat cookies, online client, local two-browser proof. Out of scope: accounts, turn timers, disconnect policy, spectators, bots, a Cloudflare deploy, and removal of local hot-seat.
 - **Risk tier.** Tier 2. The change adds a network authority and a privacy boundary, and it depends on a beta of Alchemy. Nothing is deployed and no user data exists yet.
 - **Execution playbook.** `playbooks/autopilot-stack.md`
+- **Trunk.** `effect-rewrite`. Every mention of trunk in this plan means that branch.
 - **Rules.** No rebase after merge prep. Re-run Step 3 after any rebase or retarget. Every verified PR carries its verdict in the PR body.
 
 ## Program checklist
@@ -20,10 +21,10 @@ Friends create a private room, join by invite link, and finish a game from separ
 - [ ] Read these at program start. Re-read them at every tick.
   - [ ] `~/.claude/skills/poteto-mode/playbooks/autopilot-stack.md`
   - [ ] `~/.claude/skills/swarm/SKILL.md`
-  - [ ] `git show origin/main:.agents/skills/verify-settle/SKILL.md`
+  - [ ] `git show origin/effect-rewrite:.agents/skills/verify-settle/SKILL.md`
   - [ ] `~/.claude/skills/poteto-mode/playbooks/opening-a-pr.md`
-  - [ ] `git show origin/main:.agents/skills/foldkit/SKILL.md` and `~/.claude/skills/effect/SKILL.md`
-  - [ ] `git show origin/main:AGENTS.md`
+  - [ ] `git show origin/effect-rewrite:.agents/skills/foldkit/SKILL.md` and `~/.claude/skills/effect/SKILL.md`
+  - [ ] `git show origin/effect-rewrite:AGENTS.md`
 - [ ] On the operator's go, create an hourly audit with `schedule_task` and `schedule: {"type":"interval","everyMs":3600000}` with the tick prompt below. Never leave the cadence to memory.
 - [ ] Use this tick prompt, verbatim. "Re-read the execution playbook from trunk. Audit the operation against it and fix drift in this tick. Probe every active lane and judge progress by side effects only. Stand down a stuck lane and dispatch its replacement now. Then post a short status message to the operator in chat only when the audit found a tracked change that no earlier status message reported, such as a PR opened, a code-ready head, a round launched or closed, a verdict, a merge, a stuck agent and the action taken, a blocker added or cleared, or a decision only the operator can make. Name every such change and nothing else. Do not repeat a table, the merged list, or an unchanged blocker. If the audit found none, end the turn with no reply text. Either way, log this tick's row in your decision trail. The row names the items reported, or none."
 - [ ] On the operator's hold or stand-down, send every owner a zero-writes order at once.
@@ -32,7 +33,7 @@ Friends create a private room, join by invite link, and finish a game from separ
 
 - [ ] Spawn one owner per PR with the full lifecycle the execution playbook names.
 - [ ] Follow this dependency graph. The stack is linear. Base each PR on its parent branch.
-  - [ ] M6-1 is first. It branches from `main`.
+  - [ ] M6-1 is first. It branches from `effect-rewrite`, the project trunk. GitHub's default branch `main` holds the old codebase.
   - [ ] M6-2 after M6-1.
   - [ ] M6-3 after M6-2.
 - [ ] Hold the file boundaries.
@@ -119,7 +120,7 @@ Each live lane is a delegated worker at the PR head. Use `delegate_task` with `i
 
 **Verify, perf.** Tests alone are not sufficient verification. A PR is verified only when its unit, live, and perf boxes are all checked.
 
-- [ ] Metric. Median time of one projection for a mid-game four-seat snapshot. Trunk measures `projectGame`. Head measures `projectFor` for the active seat.
+- [ ] Metric. Median time of the projection work one hot-seat render needs, for a mid-game four-seat snapshot. Trunk measures `projectGame` plus `projectLocalDevelopment`, because trunk split that work across two calls. Head measures `projectFor` for the active seat, which does both. The lane also reports `projectGame` alone and `projectFor` with development attempts removed, to show where the time goes.
 - [ ] Probe. A node script that loads the same fixture game at each ref and times 2,000 projections. Interleave trunk and head, six runs each, and discard the first run of each.
 - [ ] Baseline. The owner records the trunk median and spread before building.
 - [ ] Rule. Head median is at most trunk median plus 25 percent. Fail on any statistically significant regression beyond that.
@@ -131,7 +132,7 @@ Each live lane is a delegated worker at the PR head. Use `delegate_task` with `i
 **Merge.**
 
 - [ ] The operator squash merges with `gh pr merge <pr-id> --squash`.
-- [ ] Retarget M6-2 to trunk with `gh pr edit <next-pr-id> --base main`.
+- [ ] Retarget M6-2 to trunk with `gh pr edit <next-pr-id> --base effect-rewrite`.
 
 ## Run the game in a `GameRoom` behind the Foldkit worker (M6-2)
 
@@ -156,7 +157,7 @@ Each live lane is a delegated worker at the PR head. Use `delegate_task` with `i
 - [ ] Cherry-pick the toolchain commit from `origin/t3/game-room-architecture-1`. It adds `@foldkit/vite-plugin` to `apps/web/vite.config.ts`, aliases the web app's `vite` to Vite+, raises `effect` to 4.1.4 in every workspace, and pins `alchemy` and `@alchemy.run/cloudflare` at `2.0.0-beta.87`. After it applies, delete `node_modules` and run `vp install --frozen-lockfile` before any test.
 - [ ] Add `ClientMessage` and `ServerMessage` in `messages.ts`. `ClientMessage` is `Submit { id, attempt }` for setup and turn attempts, plus the lobby commands. `ServerMessage` is `View { view }`, `Accepted { id }`, or `Rejected { id, reason }`. `View` can carry only a lobby view, a placement view, or a `PlayerView`.
 - [ ] Add the HTTP contracts in `room.ts` for create room and claim seat.
-- [ ] Add the `protocol -> game-engine` dependency and update the dependency direction in `AGENTS.md`.
+- [ ] Add the `protocol -> game-engine` dependency and update the dependency direction in `AGENTS.md`. Replace its `projectGame` references with `projectFor`, which M6-1 introduced.
 - [ ] Add `RoomState` in `room-state.ts` as a Schema union of `Lobby`, `Placing` with `Setup`, and `Playing` with `Game`. Add one pure `step` function from state, seat, and command to the next state or a rejection. `step` rejects any attempt whose `expected.seat` differs from the caller's seat before it calls the engine.
 - [ ] Resolve entropy inside `step`'s caller. The room accepts a roll, draws two dice from `crypto.getRandomValues` with rejection sampling, and calls `resolveRoll` before it persists. Deck shuffle and theft follow the same rule. No pending state is stored or sent.
 - [ ] Add the Effect-native `GameRoom` in `game-room.ts` with `Cloudflare.DurableObject`. `fetch` verifies the seat cookie against the stored seat secret hash, checks `Origin`, upgrades with a `seat:<id>` tag, stores the seat with `socket.setAttachment`, and sends that socket its view. `webSocketMessage` decodes a `ClientMessage`, runs `step`, writes the encoded `RoomState` to storage, replies to the caller, then sends each socket its own view.
@@ -204,7 +205,7 @@ Each live lane is a delegated worker at the PR head. Use `delegate_task` with `i
 **Merge.**
 
 - [ ] The operator squash merges with `gh pr merge <pr-id> --squash`.
-- [ ] Retarget M6-3 to trunk with `gh pr edit <next-pr-id> --base main`.
+- [ ] Retarget M6-3 to trunk with `gh pr edit <next-pr-id> --base effect-rewrite`.
 
 ## Let friends play a room from separate browsers (M6-3)
 

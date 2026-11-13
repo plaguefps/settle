@@ -21,13 +21,13 @@ node .agents/skills/verify-session-formal/scripts/check-all.mjs
 node .agents/skills/verify-seven-formal/scripts/check.mjs
 ```
 
-Run the mutation checks serially, with no other writer to the covered source files:
+Run the mutation checks serially in disposable workspace copies:
 
 ```sh
 FORMAL_KEEP_SCRATCH=1 node .agents/skills/verify-session-formal/scripts/check-all.mjs --mutations
 ```
 
-This command requires each broken model to violate an invariant, each broken engine to fail a behavior test, and the restored baseline to pass. Request and session checks also run `apps/web/src/main.story.test.ts` and require app mutations to fail that suite. The runner restores exact source bytes in `finally`. Do not run it concurrently with edits or kill it with SIGKILL. Retained scratch logs contain test failure details.
+This command requires each broken model to violate an invariant, each broken engine to fail a behavior test, and the restored baseline to pass. Request and session checks also run `apps/web/src/main.story.test.ts` and require app mutations to fail that suite. Each checker copies the workspace and runs `vp install --frozen-lockfile` there before changing copied source. Working source is never modified, even on cancellation. The install reuses the package cache and may need network access for missing packages. Retained scratch logs contain test failure details.
 
 | Mutation                                        | Required observable failure                                   |
 | ----------------------------------------------- | ------------------------------------------------------------- |
@@ -41,14 +41,23 @@ This command requires each broken model to violate an invariant, each broken eng
 
 These failures are deliberate controls, not findings against the restored product. Mutation success establishes sensitivity to these changes, not complete mutation coverage.
 
+To verify cancellation safety on a POSIX system, run `node .agents/skills/verify-session-formal/scripts/test-cancellation.mjs`. It sends SIGINT and SIGTERM after a real mutation starts in the sandbox and checks that working source stays unchanged.
+
 ## Regenerate a chart
 
-Read `/statechart` before interpreting results or changing presentation. Use its installed command and run from a scratch directory outside this repository. For the skill installation on this machine, this command regenerates the session files in a fresh output folder:
+Read the statechart skill before interpreting results or changing presentation. Its supported source is [PlagueFPS/skills at d060767](https://github.com/PlagueFPS/skills/tree/d060767cb01ea149f576ce1b2cc74d6db691b542/pstack/statechart). Install that revision outside this repository; Node must satisfy this repository's manifest, and `mise` must be on PATH. The first run provisions TLC 1.7.4 and Java through mise and needs network access. The formal checks above run independently of this chart dependency.
+
+From the repository root:
 
 ```sh
+dependencies=$(mktemp -d /tmp/settle-chart-tools.XXXXXX)
+git clone https://github.com/PlagueFPS/skills.git "$dependencies/skills"
+git -C "$dependencies/skills" checkout d060767cb01ea149f576ce1b2cc74d6db691b542
+cat "$dependencies/skills/pstack/statechart/SKILL.md"
+
 scratch=$(mktemp -d /tmp/settle-session-chart.XXXXXX)
 cp .agents/skills/verify-session-formal/references/Session.tla .agents/skills/verify-session-formal/references/Session.cfg .agents/skills/verify-session-formal/references/view.mjs "$scratch/"
-/home/angel/code/skills/pstack/statechart/scripts/statechart "$scratch/Session.tla" --config "$scratch/Session.cfg" --view "$scratch/view.mjs" --out "$scratch/result"
+"$dependencies/skills/pstack/statechart/scripts/statechart" "$scratch/Session.tla" --config "$scratch/Session.cfg" --view "$scratch/view.mjs" --out "$scratch/result"
 ```
 
 Repeat with the corresponding skill’s `references/` directory and module (`Requests`, `Seven`, `Trade`, or `Development`). Review the new report before replacing the checked-in Mermaid and report. The charts hide idle/rejected inputs and steps that stay in the same visible state: repeated placements and discards, purchases, and builds. Counters remain visible because they swap the recipient.

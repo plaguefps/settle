@@ -15,7 +15,7 @@ From the repository root, run `node .agents/skills/verify-requests-formal/script
 
 Install `mise` and put it on PATH. The runner installs checksum-pinned TLC 1.7.4 and Temurin Java 25 through mise. For an existing installation, set both `JAVA` (binary path) and `TLA2TOOLS` (jar path). Node must satisfy the root package manifest. The model and config live in `references/` beside this skill; [view.mjs](references/view.mjs) gives chart labels. Use [Requests.tla](references/Requests.tla) with [Requests.cfg](references/Requests.cfg). No production code is generated from the model.
 
-The local [check entry point](scripts/check.mjs) declares this subsystem's tests and mutation controls. It uses the session skill's [shared runner](../verify-session-formal/scripts/lib/check.mjs), which owns temporary TLC runs and source restoration. Keep subsystem-specific configuration in this skill.
+The local [check entry point](scripts/check.mjs) declares this subsystem's tests and mutation controls. It uses the session skill's [shared runner](../verify-session-formal/scripts/lib/check.mjs), which owns temporary TLC runs and disposable mutation workspaces. Keep subsystem-specific configuration in this skill.
 
 Read every TLA+ result with `/statechart`. Use that skill's current instructions to run the checked-in spec, config, and view from a scratch directory outside the repo, with a new output directory. It produces the chart and plain-language shortest violation paths. Do not reuse a previous report as proof of a new run.
 
@@ -35,7 +35,7 @@ All models permit unchanged steps to represent rejected inputs and idle users. T
 
 ## Prove the check can fail
 
-With a clean covered source file and no other writer, run `node .agents/skills/verify-requests-formal/scripts/check.mjs --mutations`. This temporarily changes the real engine file, requires a behavior-test failure, restores its exact bytes in `finally`, and reruns the passing check. For this subsystem it also mutates the app guard and requires a Story failure, then restores it. It also requires an invariant violation from a broken model. Do not run mutation checks concurrently or interrupt them with SIGKILL. Set `FORMAL_KEEP_SCRATCH=1` to retain mutation test logs.
+Run `node .agents/skills/verify-requests-formal/scripts/check.mjs --mutations`. This copies the workspace into a temporary directory, installs its pinned dependencies, changes the copied engine source, requires a behavior-test failure, and reruns the passing baseline after restoring the sandbox file. Working source is never changed, including on SIGINT, SIGTERM, or SIGKILL. For this subsystem it also mutates the copied app guard and requires a Story failure, then restores the sandbox file. It also requires an invariant violation from a broken model. The all-checks entry point runs subsystems serially. Cancellation can leave a disposable temporary directory, but cannot leave working source mutated. Set `FORMAL_KEEP_SCRATCH=1` to retain mutation test logs.
 
 Disable the generation/revision check in `rejectToken`; the guarded turn lifecycle tests reject the altered engine. The model mutation removes identity matching and violates `CurrentRequestOnly`.
 

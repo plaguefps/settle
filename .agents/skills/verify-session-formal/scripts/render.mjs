@@ -25,6 +25,8 @@ const descriptions = [
 	"Store a request before drawing randomness. Failures consume identity; retries and restarts make delayed results obsolete.",
 ]
 
+const theme = `.pele{--pele-bg:var(--background,#fff);--pele-fg:var(--foreground,#1c1c1c);--pele-muted:var(--muted-foreground,#565656);--pele-line:var(--muted-foreground,#565656);--pele-surface:var(--card,#f5f5f5);--pele-surface-alt:var(--secondary,#e8e8e8);--pele-border:var(--muted-foreground,#565656)}@media(prefers-color-scheme:dark){.pele{--pele-bg:var(--background,#1f1f1f);--pele-fg:var(--foreground,#f5f5f5);--pele-muted:var(--muted-foreground,#b5b5b5);--pele-line:var(--muted-foreground,#b5b5b5);--pele-surface:var(--card,#292929);--pele-surface-alt:var(--secondary,#363636);--pele-border:var(--muted-foreground,#b5b5b5)}}`
+
 const panels = []
 
 for (const [index, area] of areas.entries()) {
@@ -34,7 +36,7 @@ for (const [index, area] of areas.entries()) {
 
 	const themed = svg.replace(
 		/(<svg[^>]*>)/,
-		"$1<style>.pele{--pele-bg:transparent;--pele-fg:var(--foreground,#d8dee9);--pele-muted:var(--muted-foreground,#a9b2c0);--pele-line:var(--muted-foreground,#a9b2c0);--pele-surface:var(--card,#222831);--pele-surface-alt:var(--secondary,#303844);--pele-border:var(--muted-foreground,#a9b2c0)}</style>",
+		`$1<style>${theme}.pele{background:var(--pele-bg)}</style>`,
 	)
 
 	await writeFile(`${folder}/chart.svg`, themed)
@@ -43,8 +45,9 @@ for (const [index, area] of areas.entries()) {
 	)
 }
 
-const html = `<!doctype html><html><head><meta charset="utf-8"><style>
-body{font-family:var(--font-sans,system-ui);color:var(--foreground);margin:0}nav{display:flex;flex-wrap:wrap;gap:6px}button{font:inherit;font-size:12px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius,6px);background:var(--secondary);color:var(--foreground);cursor:pointer}button[aria-selected=true]{background:var(--primary);color:var(--primary-foreground)}p{font-size:13px;line-height:1.5;color:var(--muted-foreground)}.diagram{height:900px;overflow:auto}.diagram svg{width:100%;height:100%!important;min-width:340px}footer{font-size:12px;color:var(--muted-foreground);line-height:1.5}.diagram.wide svg{width:1614px;max-width:none!important;height:1047px!important}section[hidden]{display:none}
+const html = `<!doctype html><html><head><meta charset="utf-8"><style>${theme.replaceAll(".pele", ":root")}
+:root{color-scheme:light dark}
+body{font-family:var(--font-sans,system-ui);color:var(--pele-fg);margin:0}nav{display:flex;flex-wrap:wrap;gap:6px}button{font:inherit;font-size:12px;padding:8px 10px;border:1px solid var(--pele-border);border-radius:var(--radius,6px);background:var(--pele-surface-alt);color:var(--pele-fg);cursor:pointer}button[aria-selected=true]{background:var(--primary,#2463d4);color:var(--primary-foreground,#fff)}p{font-size:13px;line-height:1.5;color:var(--pele-muted)}.diagram{height:900px;overflow:auto}.diagram svg{width:100%;height:100%!important;min-width:340px}footer{font-size:12px;color:var(--pele-muted);line-height:1.5}.diagram.wide svg{width:1614px;max-width:none!important;height:1047px!important}section[hidden]{display:none}
 </style></head><body><nav aria-label="Verified flows">${labels.map((label, index) => `<button aria-selected="${index === 0}" onclick="selectFlow(${index})">${label}</button>`).join("")}</nav>${panels.join("")}<footer>Bounded TLA+ models: all configured invariants pass. Idle steps, rejected inputs, repeated placements, and actions within the same visible state are hidden. These charts describe abstractions of local play; they do not prove liveness or the full TypeScript engine.</footer><script>function selectFlow(index){document.querySelectorAll('section').forEach((panel,i)=>panel.hidden=i!==index);document.querySelectorAll('button').forEach((button,i)=>button.setAttribute('aria-selected',String(i===index)))}</script></body></html>`
 
 await writeFile("docs/formal/flows.html", html)

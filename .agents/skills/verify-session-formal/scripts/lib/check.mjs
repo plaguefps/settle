@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process"
-import { mkdtemp, readFile, writeFile, copyFile, rm } from "node:fs/promises"
+import { mkdtemp, readFile, writeFile, copyFile, rm, cp } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { dirname, join, resolve } from "node:path"
+import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { stripVTControlCharacters } from "node:util"
 
@@ -42,11 +42,22 @@ export async function verify(area, spec) {
 
 	const scratch = await mkdtemp(join(tmpdir(), "settle-formal-"))
 
-	const sourcePath = join(root, "packages/game-engine/src/game.ts")
+	// Mutations never write into the working repository, even when killed.
+	const workspace = mutate ? join(scratch, "workspace") : root
+
+	if (mutate) {
+		await cp(root, workspace, {
+			recursive: true,
+			filter: path => ![".git", "node_modules", "dist", ".vite"].includes(basename(path)),
+		})
+		requirePass(run("vp", ["install", "--frozen-lockfile"], workspace))
+	}
+
+	const sourcePath = join(workspace, "packages/game-engine/src/game.ts")
 
 	const original = await readFile(sourcePath, "utf8")
 
-	const appPath = join(root, "apps/web/src/main.ts")
+	const appPath = join(workspace, "apps/web/src/main.ts")
 
 	const appOriginal = await readFile(appPath, "utf8")
 
@@ -86,11 +97,11 @@ export async function verify(area, spec) {
 			run(
 				"vp",
 				["test", "run", ...spec.tests.map(file => `src/${file}`)],
-				join(root, "packages/game-engine"),
+				join(workspace, "packages/game-engine"),
 			)
 
 		const appTest = () =>
-			run("vp", ["test", "run", "src/main.story.test.ts"], join(root, "apps/web"))
+			run("vp", ["test", "run", "src/main.story.test.ts"], join(workspace, "apps/web"))
 
 		if (area === "session" || area === "requests") requirePass(appTest())
 		const output = requirePass(check())
@@ -116,7 +127,7 @@ export async function verify(area, spec) {
 					`${area}: model mutation did not violate an invariant\n${brokenModel.output}`,
 				)
 			await writeFile(modelPath, model)
-			// Serial only. Always restore the exact bytes, even if verification fails.
+			// Restore the sandbox between controls; the working source is never modified.
 			await writeFile(sourcePath, original.replace(spec.before, spec.after))
 			const brokenCode = test()
 			await writeFile(sourcePath, original)
@@ -157,11 +168,6 @@ export async function verify(area, spec) {
 			console.log(`${area}: model and source mutations caught; restored baseline passed`)
 		}
 	} finally {
-		if (mutate) {
-			await writeFile(sourcePath, original)
-			await writeFile(appPath, appOriginal)
-		}
-
 		if (process.env.FORMAL_KEEP_SCRATCH) console.log(`Evidence: ${scratch}`)
 		else await rm(scratch, { recursive: true, force: true })
 	}

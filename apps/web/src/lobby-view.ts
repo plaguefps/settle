@@ -129,9 +129,11 @@ const lobbyPanel = (model: OnlineModel, lobby: LobbyView, h: HtmlBuilder<Message
 						h.p(
 							[],
 							[
-								ready
-									? "Everyone seated can play. Seats left open stay out of this game."
-									: "A game needs three or four players. Share the invite link below.",
+								!ready
+									? "A game needs three or four players. Share the invite link below."
+									: claimed.length === 3
+										? "Seat D stays open. Start now for three players, or wait for a fourth."
+										: "All four seats are taken.",
 							],
 						),
 					]

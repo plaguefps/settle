@@ -8,7 +8,8 @@ import {
 } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Option, Schema, String } from "effect"
-import { Message, localView, type Model } from "./main"
+import { Message } from "./main"
+import { type Screen } from "./session-view"
 
 const label = (attempt: PlayDevelopmentAttempt) =>
 	attempt.kind === "play-monopoly"
@@ -29,30 +30,31 @@ export const developmentAttempts = (view: PlayerView) =>
 		: { buy: Option.none(), plays: view.turn.kind === "awaiting-roll" ? view.turn.plays : [] }
 
 export const developmentControls = ({
-	model,
+	screen,
 	h,
 }: {
-	readonly model: Model
+	readonly screen: Screen
 	readonly h: HtmlBuilder<Message>
 }) => {
-	if (
-		model.session.kind !== "playing" ||
-		model.session.game.progress.kind !== "running" ||
-		Option.isSome(model.pendingBoard)
-	)
+	const { table, ui } = screen
+
+	// A local board generation replaces the game; an online reply in flight does not.
+	if (table.kind !== "playing" || !table.running || (screen.busy && Option.isSome(screen.local)))
 		return h.div([], [])
-	const game = model.session.game
-	const view = localView(game)
+	const view = table.view
+	const phase = view.phase
 
 	return Option.match(
-		Option.liftPredicate(view, view => view.own.id === game.progress.turn.seat),
+		// As on trunk: shown to the seat whose turn it is. With its own offer open, the projected
+		// turn offers no buy or play, so those controls stay disabled.
+		Option.liftPredicate(view, view => phase.kind !== "terminal" && view.own.id === phase.seat),
 		{
 			onNone: () => h.div([], []),
 			onSome: view => {
 				const hand = { ...view.own.development, ...developmentAttempts(view) }
-				const expected = { generation: game.generation, revision: game.revision, seat: view.own.id }
+				const expected = { generation: view.generation, revision: view.revision, seat: view.own.id }
 
-				const revealed = Option.filter(model.developmentHand, draft =>
+				const revealed = Option.filter(ui.developmentHand, draft =>
 					Schema.toEquivalence(TurnToken)(draft.expected, expected),
 				)
 
@@ -79,7 +81,7 @@ export const developmentControls = ({
 						h.button(
 							[
 								h.Id("buy-development"),
-								h.Disabled(Option.isNone(hand.buy)),
+								h.Disabled(Option.isNone(hand.buy) || screen.busy),
 								...Option.toArray(
 									Option.map(hand.buy, attempt => h.OnClick(Message.AttemptedTurn({ attempt }))),
 								),
@@ -131,7 +133,7 @@ export const developmentControls = ({
 											),
 											attempt =>
 												h.button(
-													[h.OnClick(Message.AttemptedTurn({ attempt }))],
+													[h.Disabled(screen.busy), h.OnClick(Message.AttemptedTurn({ attempt }))],
 													[`Play ${label(attempt)}`],
 												),
 										),
@@ -187,7 +189,10 @@ export const developmentControls = ({
 														),
 													),
 													h.button(
-														[h.OnClick(Message.SubmittedDevelopment({ draft }))],
+														[
+															h.Disabled(screen.busy),
+															h.OnClick(Message.SubmittedDevelopment({ draft })),
+														],
 														["Play selected card"],
 													),
 													h.button(

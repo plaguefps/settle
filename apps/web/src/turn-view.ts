@@ -2,17 +2,16 @@ import type { HtmlBuilder } from "foldkit/html"
 import {
 	MaritimeAttempt,
 	BuildingCosts,
-	projectDraw,
-	projectSetup,
 	type DrawView,
 	type PlayerView,
+	type SeatId,
 } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Match, Option, Result, Schema } from "effect"
 import { BoardAttempt } from "./board-renderer"
 import { developmentControls } from "./development-view"
-import { Message, current, localView, parseDiscard, type Model } from "./main"
-import { sessionPieces, targetId, targetOf } from "./session-view"
+import { Message, parseDiscard } from "./main"
+import { screenPieces, targetId, targetOf, type Screen } from "./session-view"
 import { placementChoices } from "./setup-view"
 import { tradeControls } from "./trade-view"
 
@@ -57,44 +56,48 @@ const phaseText = (view: PlayerView) =>
 	)
 
 export const turnControls = ({
-	model,
+	screen,
 	h,
 }: {
-	readonly model: Model
+	readonly screen: Screen
 	readonly h: HtmlBuilder<Message>
 }) => {
-	const state = current(model.session)
-	const busy = Option.isSome(model.pendingBoard)
-	const pieces = sessionPieces(model)
+	const { table, ui, busy } = screen
+	const board = table.board
+	const pieces = screenPieces(screen)
 
-	const chosen = Option.filter(model.selectedAttempt, selected =>
+	const chosen = Option.filter(ui.selectedAttempt, selected =>
 		Array.some(pieces.targets, attempt => equal(attempt, selected)),
 	)
 
-	const setup =
-		model.session.kind === "placing"
-			? Option.some(projectSetup(model.session.setup))
-			: Option.none()
-
-	const game =
-		model.session.kind === "playing" ? Option.some(localView(model.session.game)) : Option.none()
-
-	const draw =
-		model.session.kind === "playing" ? projectDraw({ game: model.session.game }) : Option.none()
+	const setup = table.kind === "placing" ? Option.some(table.setup) : Option.none()
+	const game = table.kind === "playing" ? Option.some(table.view) : Option.none()
+	const draw = table.kind === "playing" ? table.draw : Option.none()
 
 	const choices = Option.match(setup, {
 		onNone: () => [],
-		onSome: setup => placementChoices({ board: state.board, setup }),
+		onSome: setup => placementChoices({ board, setup }),
 	})
 
 	const instruction = busy
-		? "Generating board. Wait or restart."
+		? screen.waitText
 		: Option.match(setup, {
-				onSome: setup =>
-					setup.progress.kind === "complete"
-						? "Starting turns."
-						: // Setup progress names a seat in its projected roster; absence means an engine defect.
-							`Seat ${setup.progress.seat} (${Option.getOrThrow(Array.findFirst(setup.seats, seat => setup.progress.kind !== "complete" && seat.id === setup.progress.seat)).color}), round ${setup.progress.round} of 2. Place a ${setup.progress.kind}${setup.progress.kind === "road" ? " touching your new settlement" : " at a marked vertex"}.`,
+				onSome: setup => {
+					const progress = setup.progress
+
+					if (progress.kind === "complete") return "Starting turns."
+
+					const seats: ReadonlyArray<{ readonly id: SeatId; readonly color: string }> = setup.seats
+
+					// Setup progress names a seat in its projected roster; absence means an engine defect.
+					const color = Option.getOrThrow(
+						Array.findFirst(seats, seat => seat.id === progress.seat),
+					).color
+
+					return progress.kind === "waiting"
+						? `Seat ${progress.seat} (${color}), round ${progress.round} of 2, is placing a ${progress.placement}.`
+						: `Seat ${progress.seat} (${color}), round ${progress.round} of 2. Place a ${progress.kind}${progress.kind === "road" ? " touching your new settlement" : " at a marked vertex"}.`
+				},
 				onNone: () =>
 					Option.getOrElse(
 						Option.orElse(Option.map(draw, drawText), () => Option.map(game, phaseText)),
@@ -114,20 +117,25 @@ export const turnControls = ({
 					h.AriaLive("polite"),
 					h.Class("setup-status"),
 				],
-				[instruction, ...Option.toArray(model.placementError)],
+				[instruction, ...Option.toArray(ui.placementError)],
 			),
-			developmentControls({ model, h }),
-			tradeControls({ model, h }),
-			h.label([h.For("seat-count")], ["Seats (changing restarts setup)"]),
-			h.select(
-				[
-					h.Id("seat-count"),
-					h.Value(String(state.seatCount)),
-					h.OnChange(value => Message.SelectedSeatCount({ seatCount: value === "4" ? 4 : 3 })),
+			developmentControls({ screen, h }),
+			tradeControls({ screen, h }),
+			...Option.match(screen.local, {
+				onNone: () => [],
+				onSome: ({ seatCount }) => [
+					h.label([h.For("seat-count")], ["Seats (changing restarts setup)"]),
+					h.select(
+						[
+							h.Id("seat-count"),
+							h.Value(String(seatCount)),
+							h.OnChange(value => Message.SelectedSeatCount({ seatCount: value === "4" ? 4 : 3 })),
+						],
+						[h.option([h.Value("3")], ["3 seats"]), h.option([h.Value("4")], ["4 seats"])],
+					),
+					h.button([h.OnClick(Message.ClickedRestart()), h.Class("restart")], ["Restart setup"]),
 				],
-				[h.option([h.Value("3")], ["3 seats"]), h.option([h.Value("4")], ["4 seats"])],
-			),
-			h.button([h.OnClick(Message.ClickedRestart()), h.Class("restart")], ["Restart setup"]),
+			}),
 			...Option.toArray(
 				Option.map(turn, turn =>
 					h.div(
@@ -156,7 +164,7 @@ export const turnControls = ({
 										h.select(
 											[
 												h.Id("build-kind"),
-												h.Value(model.buildKind),
+												h.Value(ui.buildKind),
 												h.OnChange(value =>
 													Message.SelectedBuildKind({
 														kind:
@@ -178,7 +186,7 @@ export const turnControls = ({
 												`Cost: ${Array.join(
 													Array.map(
 														Resource.literals,
-														resource => `${BuildingCosts[model.buildKind][resource]} ${resource}`,
+														resource => `${BuildingCosts[ui.buildKind][resource]} ${resource}`,
 													),
 													", ",
 												)}.`,
@@ -194,7 +202,7 @@ export const turnControls = ({
 					const turn = game.turn
 
 					if (turn.kind === "actions") {
-						const selected = Option.filter(model.selectedMaritime, selected =>
+						const selected = Option.filter(ui.selectedMaritime, selected =>
 							Array.some(turn.maritime, attempt =>
 								Schema.toEquivalence(MaritimeAttempt)(attempt, selected),
 							),
@@ -280,8 +288,8 @@ export const turnControls = ({
 					}
 
 					if (turn.kind === "discarding") {
-						const fields = Option.isSome(model.discardDraft)
-							? model.discardDraft.value.fields
+						const fields = Option.isSome(ui.discardDraft)
+							? ui.discardDraft.value.fields
 							: { brick: "0", lumber: "0", wool: "0", grain: "0", ore: "0" }
 
 						const draft = { expected: turn.expected, fields }
@@ -352,7 +360,14 @@ export const turnControls = ({
 						)
 
 					if (turn.kind === "unavailable")
-						return h.p([], ["Turn capacity exhausted. Restart setup or choose New board."])
+						return h.p(
+							[],
+							[
+								Option.isSome(screen.local)
+									? "Turn capacity exhausted. Restart setup or choose New board."
+									: "Turn capacity exhausted. This room cannot continue.",
+							],
+						)
 
 					return h.div([], [])
 				}),
@@ -408,13 +423,15 @@ export const turnControls = ({
 								h.label(
 									[h.For("placement-target")],
 									[
-										Option.isSome(setup) && setup.value.progress.kind !== "complete"
-											? `${setup.value.progress.kind === "road" ? "Road" : "Settlement"} target for seat ${setup.value.progress.seat}`
-											: Option.isSome(turn) && turn.value.kind === "moving-robber"
-												? "Robber hex target"
-												: Option.isSome(turn) && turn.value.kind === "free-roads"
-													? "Free road target"
-													: `${model.buildKind} target`,
+										Option.isSome(setup) && setup.value.progress.kind === "waiting"
+											? `Waiting for seat ${setup.value.progress.seat}`
+											: Option.isSome(setup) && setup.value.progress.kind !== "complete"
+												? `${setup.value.progress.kind === "road" ? "Road" : "Settlement"} target for seat ${setup.value.progress.seat}`
+												: Option.isSome(turn) && turn.value.kind === "moving-robber"
+													? "Robber hex target"
+													: Option.isSome(turn) && turn.value.kind === "free-roads"
+														? "Free road target"
+														: `${ui.buildKind} target`,
 									],
 								),
 								h.select(
@@ -441,17 +458,14 @@ export const turnControls = ({
 											const index =
 												target.kind === "hex"
 													? Option.getOrThrow(
-															Array.findFirstIndex(state.board.hexes, hex => hex.id === id),
+															Array.findFirstIndex(board.hexes, hex => hex.id === id),
 														)
 													: target.kind === "road"
 														? Option.getOrThrow(
-																Array.findFirstIndex(state.board.edges, edge => edge.id === id),
+																Array.findFirstIndex(board.edges, edge => edge.id === id),
 															)
 														: Option.getOrThrow(
-																Array.findFirstIndex(
-																	state.board.vertices,
-																	vertex => vertex.id === id,
-																),
+																Array.findFirstIndex(board.vertices, vertex => vertex.id === id),
 															)
 
 											const label = Option.map(
@@ -466,7 +480,7 @@ export const turnControls = ({
 														if (target.kind === "hex") {
 															// Engine robber targets reference this board; absence means mismatched projections.
 															const hex = Option.getOrThrow(
-																Array.findFirst(state.board.hexes, hex => hex.id === target.hex),
+																Array.findFirst(board.hexes, hex => hex.id === target.hex),
 															)
 
 															return `H${index + 1} · ${hex.face.terrain}${"number" in hex.face ? ` ${hex.face.number}` : ""} (${id})`
@@ -541,7 +555,7 @@ export const turnControls = ({
 			),
 			h.div(
 				[h.AriaLive("polite"), h.AriaLabel("Game log")],
-				Array.map(model.log, entry => h.p([], [entry])),
+				Array.map(ui.log, entry => h.p([], [entry])),
 			),
 		],
 	)

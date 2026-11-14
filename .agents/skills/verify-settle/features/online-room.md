@@ -1,0 +1,45 @@
+# Online room
+
+Drive a private online room from one preview tab per seat against the local worker. The room owns the game. Each tab shows only its own seat's hand, development cards, and legal controls, with counts for every other seat.
+
+## Launch the stack
+
+Only one stack fits on a host at a time: the Backend binds fixed port 1337 and the site binds 5199, and `vpr test` boots its own stack too. Check first, then launch from the checkout root on a clean install:
+
+```sh
+ss -ltnp | grep -E ':(1337|5199)\b' && echo "busy: stop the other stack first"
+setsid vpr dev:online > "$RUN/dev.log" 2>&1 & echo $! > "$RUN/dev.pid"
+grep -m1 'Done:' "$RUN/dev.log"   # wait for: Done: 2 succeeded
+```
+
+Every resource must log `(local)`: `[Backend] created (local)` and `[Web] created (local)`. Never run `alchemy deploy`. Stop the stack with `kill -- -$(cat "$RUN/dev.pid")` and confirm both ports are free.
+
+## One cookie jar per seat
+
+A seat is an HttpOnly, `Secure`, `SameSite=Strict` cookie scoped to `/api/rooms/<code>`. One browser holds one seat per room, so every seat needs its own cookie jar. Preview tabs in one profile share a jar, but cookies are per host, and Chromium resolves every `*.localhost` name to loopback and treats it as a secure context. Give each seat its own host on the same stack:
+
+| Seat | Origin |
+| ---- | ------ |
+| A (host) | `http://localhost:5199` |
+| B | `http://b.localhost:5199` |
+| C | `http://c.localhost:5199` |
+| D | `http://d.localhost:5199` |
+
+Open each with `preview_open({url, reuseExistingTab:false, open:false})` and keep its `tabId`. Cookies on these origins are stored and sent on the socket upgrade although the page is plain `http`, because `localhost` names are secure contexts. `document.cookie` stays empty because the cookie is HttpOnly.
+
+## Journey
+
+1. Seat A opens `http://localhost:5199/online` and clicks `#create-room`. The URL becomes `/r/<code>`, the lobby shows `You are seat A, the host.` and seats B to D `open`.
+2. Read the code from the URL. Seats B and C open `http://<seat>.localhost:5199/r/<code>`. Each sees `Not seated in this room.` and `#join-room`. Click it once; the button reads `Joining…` and stays disabled until the reply. The room assigns the lowest free seat.
+3. Seat A's `#start-game` reads `Start game with 3 seats` once A to C are taken. Click it. Every tab shows `Initial placement`; only the placing seat's `#placement-target` holds options, others read `Waiting for seat X`.
+4. Place by choosing an option in `#placement-target` with `preview_act` `select`, then clicking the placement button. Each placement appears in the other tabs without reload, and the log reads `Seat X placed a ...`.
+5. After setup, the acting tab shows `#roll`, its own five resource counts, and `N cards in hand` for the others. Turn controls, trades, discards, robber moves, and development cards use the same controls as hot-seat ([normal turns](normal-turns.md), [negotiation](negotiation.md), [development](development.md)), but only in the tab whose seat may act.
+
+## Proof points
+
+- Privacy: in every tab, `document.querySelectorAll('.seat-summary dl').length === 1`, and that panel is the tab's own seat. The other panels show `.hand-count`. Received frames are not reachable from the page; read the room's frames with `apps/server/test/probe.mjs` when a transcript is needed.
+- Status: `#online-status` always shows the connection (`Connected.`, `Connection lost. Retrying (attempt n).`, `Room unavailable.`, `Disconnected: ...`) and the latest notice. `Reconnect now` appears whenever the tab is not connected. `Join again` appears when the room no longer knows the seat or after three failed connects in a row, and stays with `Reconnect now` if that claim fails. A view for another seat stops the tab with only `Reload the room`. A rejected action appears in the turn status as `The room rejected that action: <reason>.`, or in the lobby under the banner, and the view stays as it was. An action with no reply for 10 seconds reconnects and is not resent.
+- Reload: reloading a tab mid-game returns the same seat, board, and hand with no join step.
+- Idle: after 40 seconds idle, an action still applies in every tab, with no reconnect notice.
+
+Record each step as passed, failed, or skipped. Close every tab you opened and stop the stack.

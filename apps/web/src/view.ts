@@ -1,164 +1,184 @@
-import type { Document, HtmlBuilder } from "foldkit/html"
+import type { Document, Html, HtmlBuilder } from "foldkit/html"
 import { Button, Checkbox } from "@foldkit/ui"
-import { projectSetup } from "@settle/game-engine"
 import { Array, Option } from "effect"
 import { colors, piece, robber, terrains } from "./art"
 import { boardView } from "./board"
-import { Message, current, localView, type Model } from "./main"
-import { sessionPieces } from "./session-view"
+import { Message, type Model } from "./main"
+import { generationOf, localScreen, screenPieces, type Screen } from "./session-view"
 import { seatSummaries } from "./setup-view"
 import { terrainView } from "./terrain"
 import { turnControls } from "./turn-view"
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Foldkit owns this callback signature.
 export const view = (model: Model, h: HtmlBuilder<Message>): Document => {
-	const state = current(model.session)
+	const screen = localScreen(model)
+	const seed = screen.table.board.seed
 
-	const setup =
-		model.session.kind === "placing"
-			? projectSetup(model.session.setup)
-			: localView(model.session.game)
-
-	return {
-		title: `Settle · Island ${state.board.seed}`,
-		body: h.div(
-			[h.Class("table")],
-			[
-				h.header(
-					[h.Class("masthead")],
-					[
-						h.a(
-							[h.Href("/"), h.Class("wordmark")],
-							[h.span([h.Class("mark"), h.AriaHidden(true)], ["⬡"]), "Settle"],
-						),
-						h.span([h.Class("edition")], ["Base CATAN board"]),
-					],
-				),
-				h.main(
-					[],
-					[
-						h.section(
-							[h.Class("board-section"), h.AriaLabel("Initial placement board")],
-							[
-								h.div(
-									[h.Class("board-heading")],
-									[
-										h.div(
-											[],
-											[
-												h.p([h.Class("eyebrow")], ["Base game"]),
-												h.h1(
-													[],
-													[model.session.kind === "placing" ? "Initial placement" : "Local turns"],
-												),
-											],
-										),
-										h.div(
-											[h.Class("controls")],
-											[
-												h.span(
-													[h.Class("seed"), h.AriaLive("polite")],
-													[`Seed ${state.board.seed}`],
-												),
-												Button.view(
-													{
-														onClick: Message.ClickedNewBoard(),
-														toView: attributes =>
-															h.button(
-																[...attributes.button, h.Class("new-board")],
-																["New board", h.span([h.AriaHidden(true)], ["↻"])],
-															),
-													},
-													h,
-												),
-											],
-										),
-									],
+	return page({
+		title: `Settle · Island ${seed}`,
+		footer: "Local base CATAN",
+		h,
+		content: [
+			tableSection({
+				screen,
+				h,
+				heading: model.session.kind === "placing" ? "Initial placement" : "Local turns",
+				controls: [
+					h.span([h.Class("seed"), h.AriaLive("polite")], [`Seed ${seed}`]),
+					Button.view(
+						{
+							onClick: Message.ClickedNewBoard(),
+							toView: attributes =>
+								h.button(
+									[...attributes.button, h.Class("new-board")],
+									["New board", h.span([h.AriaHidden(true)], ["↻"])],
 								),
-								h.div(
-									[h.Class("setup-layout")],
-									[
-										turnControls({ model, h }),
-										h.div(
-											[h.Class("board-table")],
-											[
-												boardView({
-													board: state.board,
-													animations: {
-														generation: state.generation,
-														requests: model.animationRequests,
-													},
-													pieces: sessionPieces(model),
-													onAttempt: attempt => Message.AttemptedPlacement({ attempt }),
-													onAnimationFinished: Message.FinishedBoardAnimation,
-													topology: model.isTopologyVisible,
-													h,
-													onFailure: Message.FailedBoardRendering,
-												}),
-												...Option.toArray(
-													Option.map(model.renderError, error =>
-														h.p([h.Role("alert"), h.Class("board-error")], [error]),
-													),
-												),
-												h.div(
-													[h.Class("board-caption")],
-													[
-														h.span([], ["19 hexes · 18 number discs · 9 ports"]),
-														h.span([h.Class("compass"), h.AriaHidden(true)], ["N ↑"]),
-													],
-												),
-											],
-										),
-									],
-								),
-								seatSummaries({ setup, h }),
-								h.div(
-									[h.Class("board-footer")],
-									[
-										Checkbox.view(
-											{
-												id: "topology",
-												isChecked: model.isTopologyVisible,
-												onToggle: isChecked => Message.ToggledTopology({ isChecked }),
-												toView: attributes =>
-													h.div(
-														[h.Class("topology-control")],
-														[
-															h.button(
-																[...attributes.checkbox, h.Class("check")],
-																[model.isTopologyVisible ? "✓" : ""],
-															),
-															h.span([...attributes.label], ["Show topology"]),
-														],
-													),
-											},
-											h,
-										),
-										h.p(
-											[h.Class("topology-note"), h.AriaLive("polite")],
-											[
-												model.isTopologyVisible
-													? "54 shared vertices · 72 shared edges"
-													: `Robber on hex ${sessionPieces(model).robber}.`,
-											],
-										),
-									],
-								),
-							],
-						),
-						gallery(h),
-					],
-				),
-				h.footer(
-					[h.Class("page-footer")],
-					[h.span([], ["Settle"]), h.span([], ["Local base CATAN"])],
-				),
-			],
-		),
-	}
+						},
+						h,
+					),
+					h.a([h.Href("/online"), h.Class("play-online")], ["Play online"]),
+				],
+				notices: [],
+			}),
+			gallery(h),
+		],
+	})
 }
 
-const gallery = (h: HtmlBuilder<Message>) =>
+/** The page frame shared by hot-seat, lobby, and online play. */
+export const page = ({
+	title,
+	footer,
+	content,
+	h,
+}: {
+	readonly title: string
+	readonly footer: string
+	readonly content: ReadonlyArray<Html>
+	readonly h: HtmlBuilder<Message>
+}): Document => ({
+	title,
+	body: h.div(
+		[h.Class("table")],
+		[
+			h.header(
+				[h.Class("masthead")],
+				[
+					h.a(
+						[h.Href("/"), h.Class("wordmark")],
+						[h.span([h.Class("mark"), h.AriaHidden(true)], ["⬡"]), "Settle"],
+					),
+					h.span([h.Class("edition")], ["Base CATAN board"]),
+				],
+			),
+			h.main([], [...content]),
+			h.footer([h.Class("page-footer")], [h.span([], ["Settle"]), h.span([], [footer])]),
+		],
+	),
+})
+
+/**
+ * The board, seat panels, and turn controls for one screen. Hot-seat and
+ * online play both render through here; only the screen they derive differs.
+ */
+export const tableSection = ({
+	screen,
+	h,
+	heading,
+	controls,
+	notices,
+}: {
+	readonly screen: Screen
+	readonly h: HtmlBuilder<Message>
+	readonly heading: string
+	readonly controls: ReadonlyArray<Html>
+	readonly notices: ReadonlyArray<Html>
+}) => {
+	const { table, ui } = screen
+	const pieces = screenPieces(screen)
+
+	return h.section(
+		[h.Class("board-section"), h.AriaLabel("Initial placement board")],
+		[
+			h.div(
+				[h.Class("board-heading")],
+				[
+					h.div([], [h.p([h.Class("eyebrow")], ["Base game"]), h.h1([], [heading])]),
+					h.div([h.Class("controls")], [...controls]),
+				],
+			),
+			...notices,
+			h.div(
+				[h.Class("setup-layout")],
+				[
+					turnControls({ screen, h }),
+					h.div(
+						[h.Class("board-table")],
+						[
+							boardView({
+								board: table.board,
+								animations: { generation: generationOf(table), requests: ui.animationRequests },
+								pieces,
+								onAttempt: attempt => Message.AttemptedPlacement({ attempt }),
+								onAnimationFinished: Message.FinishedBoardAnimation,
+								topology: ui.isTopologyVisible,
+								h,
+								onFailure: Message.FailedBoardRendering,
+							}),
+							...Option.toArray(
+								Option.map(ui.renderError, error =>
+									h.p([h.Role("alert"), h.Class("board-error")], [error]),
+								),
+							),
+							h.div(
+								[h.Class("board-caption")],
+								[
+									h.span([], ["19 hexes · 18 number discs · 9 ports"]),
+									h.span([h.Class("compass"), h.AriaHidden(true)], ["N ↑"]),
+								],
+							),
+						],
+					),
+				],
+			),
+			seatSummaries({ setup: table.kind === "placing" ? table.setup : table.view, h }),
+			h.div(
+				[h.Class("board-footer")],
+				[
+					Checkbox.view(
+						{
+							id: "topology",
+							isChecked: ui.isTopologyVisible,
+							onToggle: isChecked => Message.ToggledTopology({ isChecked }),
+							toView: attributes =>
+								h.div(
+									[h.Class("topology-control")],
+									[
+										h.button(
+											[...attributes.checkbox, h.Class("check")],
+											[ui.isTopologyVisible ? "✓" : ""],
+										),
+										h.span([...attributes.label], ["Show topology"]),
+									],
+								),
+						},
+						h,
+					),
+					h.p(
+						[h.Class("topology-note"), h.AriaLive("polite")],
+						[
+							ui.isTopologyVisible
+								? "54 shared vertices · 72 shared edges"
+								: `Robber on hex ${pieces.robber}.`,
+						],
+					),
+				],
+			),
+		],
+	)
+}
+
+export const gallery = (h: HtmlBuilder<Message>) =>
 	h.section(
 		[h.Class("gallery"), h.AriaLabel("Terrain and piece gallery")],
 		[

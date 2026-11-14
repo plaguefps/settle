@@ -8,13 +8,13 @@ import {
 	type RoomRefusal,
 	roomPaths,
 	seatCookie,
-	SeatSecret,
 } from "@settle/protocol"
 import { Effect, Option, Result, Schema } from "effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Url from "effect/http/Url"
 import GameRoom from "./durable-objects/game-room/game-room"
+import { heldHashes } from "./seat-cookies"
 import {
 	type Crypto,
 	cryptoLayer,
@@ -32,10 +32,14 @@ const refuse = (status: number, kind: RoomRefusal["kind"]) =>
 const statusOf = (kind: RoomRefusal["kind"]) =>
 	kind === "no-room" ? 404 : kind === "malformed" ? 400 : kind === "room-unavailable" ? 503 : 409
 
-/** Sets the bearer seat secret, readable only by requests under the room's own path. */
+/**
+ * Sets the bearer seat secret, readable only by requests under the room's own
+ * path. It outlives a browser restart so a player can rejoin for the whole game.
+ */
 const withSeat = (code: RoomCode, secret: string) =>
 	HttpServerResponse.setCookie(seatCookie, secret, {
 		path: roomPaths.scope(code),
+		maxAge: "30 days",
 		httpOnly: true,
 		secure: true,
 		sameSite: "strict",
@@ -92,11 +96,11 @@ export default class Backend extends Cloudflare.Worker<Backend>()(
 				const body = yield* HttpServerRequest.schemaBodyJson(ClaimSeat).pipe(Effect.option)
 
 				if (Option.isNone(body)) return refuse(400, "malformed")
-				const carried = Schema.decodeUnknownOption(SeatSecret)(request.cookies[seatCookie])
-				const held = Option.isSome(carried) ? yield* hashSecret(carried.value) : ""
+				const held = yield* heldHashes(request.headers)
 				const secret = yield* randomSecret
 				const hash = yield* hashSecret(secret)
-				const outcome = yield* room.claim(body.value.seat, hash, held)
+				// The body still names a seat for older clients; the room assigns the lowest free one.
+				const outcome = yield* room.claim(hash, held)
 
 				if (outcome.kind !== "claimed") return refuse(statusOf(outcome.kind), outcome.kind)
 

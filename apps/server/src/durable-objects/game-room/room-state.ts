@@ -125,37 +125,49 @@ export const createRoom = ({
 }): RoomState => ({ kind: "lobby", version: 0, board, seats: [{ seat: host, hash }] })
 
 /**
- * Claims `seat` for a new secret, unless the caller already holds a seat in
- * this room. One browser holds one seat per room: a request carrying a valid
- * seat cookie gets that seat back and no new secret. A stale or foreign
- * cookie does not count as held.
+ * Claims the lowest free seat for a new secret, unless the caller already
+ * holds a seat in this room. The room assigns the seat itself, whatever seat
+ * the request names, so the claimed roster is always A, A–B, A–C, or A–D and
+ * can never hold a gap that blocks the start. One browser holds one seat per
+ * room: a request carrying any valid seat cookie gets that seat back and no
+ * new secret. Stale or foreign cookies do not count as held.
  */
 export const claimSeat = ({
 	room,
-	seat,
 	hash,
 	held,
 }: {
 	readonly room: RoomState
-	readonly seat: SeatId
 	readonly hash: SecretHash
-	readonly held: Option.Option<SecretHash>
+	readonly held: ReadonlyArray<SecretHash>
 }): Result.Result<
 	{ readonly room: RoomState; readonly seat: SeatId; readonly fresh: boolean },
 	RoomRefusal
 > => {
-	const holding = Option.flatMap(held, existing => seatOf({ room, hash: existing }))
+	const holding = heldSeat({ room, held })
 
-	if (Option.isSome(holding)) return Result.succeed({ room, seat: holding.value, fresh: false })
+	if (Result.isFailure(holding)) return Result.fail(holding.failure)
+
+	if (Option.isSome(holding.success))
+		return Result.succeed({ room, seat: holding.success.value, fresh: false })
 
 	if (room.kind !== "lobby") return Result.fail({ kind: "started" })
 
-	if (Array.some(room.seats, claimed => claimed.seat === seat || sameHash(claimed.hash, hash)))
+	const free = Array.findFirst(
+		roster,
+		seat => !Array.some(room.seats, claimed => claimed.seat === seat),
+	)
+
+	if (Option.isNone(free) || Array.some(room.seats, claimed => sameHash(claimed.hash, hash)))
 		return Result.fail({ kind: "seat-taken" })
 
 	return Result.succeed({
-		room: { ...room, version: next(room.version), seats: [...room.seats, { seat, hash }] },
-		seat,
+		room: {
+			...room,
+			version: next(room.version),
+			seats: [...room.seats, { seat: free.value, hash }],
+		},
+		seat: free.value,
 		fresh: true,
 	})
 }
@@ -171,6 +183,26 @@ export const seatOf = ({
 		Array.findFirst(room.seats, claimed => sameHash(claimed.hash, hash)),
 		claimed => claimed.seat,
 	)
+
+/**
+ * The seat in this room that `held` belongs to. A request may carry several
+ * seat cookies; ones that match no seat are ignored. Cookies matching two
+ * different seats are refused, so a cookie planted on a longer path cannot
+ * steer a browser into another seat.
+ */
+export const heldSeat = ({
+	room,
+	held,
+}: {
+	readonly room: RoomState
+	readonly held: ReadonlyArray<SecretHash>
+}): Result.Result<Option.Option<SeatId>, { readonly kind: "ambiguous-seat" }> => {
+	const seats = Array.dedupe(Array.getSomes(Array.map(held, hash => seatOf({ room, hash }))))
+
+	return seats.length > 1
+		? Result.fail({ kind: "ambiguous-seat" })
+		: Result.succeed(Array.head(seats))
+}
 
 const isSetupAttempt = Schema.is(SetupAttempt)
 

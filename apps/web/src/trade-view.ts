@@ -1,28 +1,31 @@
 import type { HtmlBuilder } from "foldkit/html"
-import { attemptTurn, projectFor, type SeatId, type TradeOffer } from "@settle/game-engine"
+import { type PlayerTurn, type SeatId, type TradeOffer } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Match, Option, Result } from "effect"
-import { Message, formatTerms, localView, parseTrade, tradeAttempt, type Model } from "./main"
+import { Message, formatTerms, parseTrade, tradeAttempt } from "./main"
+import { type Screen } from "./session-view"
 
 export const tradeControls = ({
-	model,
+	screen,
 	h,
 }: {
-	readonly model: Model
+	readonly screen: Screen
 	readonly h: HtmlBuilder<Message>
 }) => {
-	if (model.session.kind !== "playing") return h.div([], [])
-	const game = model.session.game
-	const phase = localView(game).phase
-	const busy = Option.isSome(model.pendingBoard)
-	const seatTurn = (seat: SeatId) => projectFor({ game, viewer: seat }).turn
+	const { table, busy, ui } = screen
+
+	if (table.kind !== "playing") return h.div([], [])
+	const phase = table.view.phase
+	const seatView = (seat: SeatId) => Array.findFirst(table.seatViews, view => view.own.id === seat)
+
+	// A seat this screen cannot act for has no executable trade controls here.
+	const seatTurn = (seat: SeatId): PlayerTurn =>
+		Option.match(seatView(seat), { onNone: () => ({ kind: "none" }), onSome: view => view.turn })
 
 	const proposals = () =>
-		Array.flatMap(game.seats, seat => {
-			const turn = seatTurn(seat.id)
-
-			return turn.kind === "actions" || turn.kind === "proposing" ? turn.proposals : []
-		})
+		Array.flatMap(table.seatViews, view =>
+			view.turn.kind === "actions" || view.turn.kind === "proposing" ? view.turn.proposals : [],
+		)
 
 	const responses = (offer: TradeOffer) => {
 		const response = seatTurn(offer.to)
@@ -119,18 +122,19 @@ export const tradeControls = ({
 						),
 				})
 
-	if (Option.isNone(model.tradeDraft)) return h.div([h.Class("trade-controls")], controls)
-	const draft = model.tradeDraft.value
+	if (Option.isNone(ui.tradeDraft)) return h.div([h.Class("trade-controls")], controls)
+	const draft = ui.tradeDraft.value
 	const parsed = parseTrade(draft)
 
 	const preview = Result.match(parsed, {
 		onFailure: () => Option.none(),
-		onSuccess: terms => Option.some(attemptTurn({ game, attempt: tradeAttempt({ draft, terms }) })),
+		onSuccess: terms => table.preview(tradeAttempt({ draft, terms })),
 	})
 
-	const ready = Option.isSome(preview) && preview.value.kind === "accepted"
+	const ready =
+		Result.isSuccess(parsed) && !Option.exists(preview, verdict => verdict.kind === "rejected")
 
-	const hand = projectFor({ game, viewer: draft.context.expected.seat }).own.hand
+	const hand = Option.map(seatView(draft.context.expected.seat), view => view.own.hand)
 
 	return h.div(
 		[h.Class("trade-controls")],
@@ -139,7 +143,7 @@ export const tradeControls = ({
 			h.p(
 				[],
 				[
-					`Editing ${draft.context.kind} as seat ${draft.context.expected.seat} to seat ${draft.context.to}. Local shared screen.`,
+					`Editing ${draft.context.kind} as seat ${draft.context.expected.seat} to seat ${draft.context.to}.${Option.isSome(screen.local) ? " Local shared screen." : ""}`,
 				],
 			),
 			...Array.flatMap(["give", "receive"] as const, side =>
@@ -148,7 +152,7 @@ export const tradeControls = ({
 						[h.For(`trade-${side}-${resource}`)],
 						[
 							side === "give"
-								? `Give ${resource} (seat ${draft.context.expected.seat} holds ${hand[resource]})`
+								? `Give ${resource} (seat ${draft.context.expected.seat} holds ${Option.match(hand, { onNone: () => "?", onSome: hand => hand[resource] })})`
 								: `Request ${resource} from seat ${draft.context.to}`,
 						],
 					),
@@ -170,7 +174,10 @@ export const tradeControls = ({
 				[h.AriaLive("polite")],
 				[
 					Option.match(preview, {
-						onNone: () => "Enter whole card counts from 0 to 19.",
+						onNone: () =>
+							Result.isSuccess(parsed)
+								? "Ready to offer. The room checks the terms when you send them."
+								: "Enter whole card counts from 0 to 19.",
 						onSome: preview =>
 							Match.value(preview).pipe(
 								Match.discriminatorsExhaustive("kind")({

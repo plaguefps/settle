@@ -2,7 +2,7 @@
 
 The goal is a browser version of base Catan for three or four players. These eight milestones are in implementation order.
 
-Progress describes the rewrite on `effect-rewrite`. Milestones one through five are complete and independently verified for local play within their stated scope. Online play, persistence, and release work remain unfinished.
+Progress describes the rewrite on `effect-rewrite`. Milestones one through five are complete and independently verified for local play within their stated scope. Milestone six runs private online rooms on the local worker; a cloud deploy, turn timers, and absent-player handling remain. Release work remains unfinished.
 
 ## Progress at a glance
 
@@ -13,7 +13,7 @@ Progress describes the rewrite on `effect-rewrite`. Milestones one through five 
 | 3     | Seven and robber          | Discards, robber movement, blocked production, and stealing work.                            | Complete and verified.                                                                 |
 | 4     | Trading                   | Bank, port, and player trades work through usable controls.                                  | Complete and verified for local play.                                                  |
 | 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.         | Complete and independently verified for local play.                                    |
-| 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                      | Scaffold only. Server and protocol packages have no implementation.                    |
+| 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                      | Playable on the local worker. Not deployed; absent players are not handled yet.        |
 | 7     | Reliability and usability | Games survive refreshes and reconnects, and required actions are clear on supported devices. | Setup has input safety and accessibility groundwork. Game recovery is not implemented. |
 | 8     | Release polish            | Onboarding, presentation, and deployment meet the release quality bar.                       | Board artwork and rendering exist. Release work is not complete.                       |
 
@@ -99,7 +99,9 @@ Friends can create a private room, join through an invite link, take guest seats
 
 ### Current progress
 
-Scaffold only. The repository has designated server and protocol packages and documented ownership boundaries. Local setup currently runs the engine in the browser. Rooms, sessions, network commands, and persistence are not implemented.
+A `GameRoom` Durable Object owns each room's state, randomness, and every action, and stores one versioned record per accepted transition. Each socket receives only its own seat's view: its own hand and development cards, and counts for everyone else. A player creates a room at `/online`, shares the `/r/<code>` invite link, and starts once seats A to C or A to D are taken. A joiner always gets the lowest free seat, so the roster cannot hold a gap. Seats are guest seats held by an HttpOnly per-room cookie that stays valid for the whole game, so reloading or reconnecting returns to the same seat. The client reconnects with backoff and drops stale or duplicate views; the room rejects stale and other seats' commands.
+
+Not yet done: a Cloudflare deploy (everything is proven only on local workerd), turn timers, and absent players. A later milestone lets a bot take an absent seat while its player can always rejoin. Local hot-seat stays as a regression harness on the same per-seat rendering path and will be removed once online play covers its journeys.
 
 ## 7. Reliability and usability
 

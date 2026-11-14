@@ -1,0 +1,260 @@
+import { actingSeat, attemptTurn, projectFor, type Game, type SeatId } from "@settle/game-engine"
+import { createBaseBoard } from "@settle/game-model"
+import { Effect, Option } from "effect"
+import {
+	all,
+	click,
+	Command,
+	expect,
+	expectAll,
+	given,
+	role,
+	scene,
+	selector,
+	text,
+	type SceneStep,
+} from "foldkit/scene"
+import { expect as assert, describe, it } from "vite-plus/test"
+import { purchaseGame } from "../test/game-fixture"
+import {
+	code,
+	discardGame,
+	frameOf,
+	offerGame,
+	origin,
+	robberGame,
+	rollGame,
+	seatedWith,
+	victimGame,
+} from "../test/online-fixture"
+import { onlineView } from "./lobby-view"
+import { init, Message, update } from "./main"
+import { FocusOnline, initOnline, updateOnline, type OnlineModel } from "./online"
+import { view } from "./view"
+
+const seats = ["A", "B", "C"] as const satisfies ReadonlyArray<SeatId>
+
+const at = (game: Game, viewer: SeatId) => seatedWith(frameOf({ game, viewer, version: 7 }))
+
+const run = (model: OnlineModel, ...steps: ReadonlyArray<SceneStep<OnlineModel, Message, never>>) =>
+	scene({ update: updateOnline, view: onlineView }, given(model), ...steps)
+
+const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
+
+describe("online lobby", () => {
+	it("shows a refused start where the host can read it", () => {
+		const lobby: OnlineModel = {
+			...initOnline({ origin, code: Option.some(code) }),
+			connection: { kind: "open", epoch: 1, attempt: 0 },
+			seat: Option.some("A"),
+			held: Option.some({
+				kind: "view",
+				version: 3,
+				view: {
+					kind: "lobby",
+					viewer: "A",
+					host: "A",
+					board,
+					seats: [
+						{ id: "A", claimed: true },
+						{ id: "B", claimed: true },
+						{ id: "C", claimed: true },
+						{ id: "D", claimed: false },
+					],
+				},
+			}),
+			placementError: Option.some(
+				"The game needs seats A to C or A to D claimed before it can start.",
+			),
+		}
+
+		run(
+			lobby,
+			expect(role("heading", { name: "Room lobby" })).toExist(),
+			expect(selector("#lobby-error")).toHaveText(
+				"The game needs seats A to C or A to D claimed before it can start.",
+			),
+			expect(selector("#start-game")).toHaveText("Start game with 3 seats"),
+		)
+	})
+
+	it("offers Reconnect and Join again when the room forgets the seat", () => {
+		const forgotten: OnlineModel = {
+			...at(rollGame, "B"),
+			connection: { kind: "stopped", reason: "seat-unknown" },
+		}
+
+		run(
+			forgotten,
+			expect(selector("#reconnect")).toExist(),
+			expect(selector("#rejoin-room")).toHaveText("Join again"),
+			expect(selector("#online-status .connection")).toHaveText("Disconnected from the room."),
+		)
+	})
+})
+
+describe("online dead ends", () => {
+	it("shows Reconnect and Join again after a failed rejoin while the server is down", () => {
+		const refused: OnlineModel = {
+			...at(rollGame, "A"),
+			connection: { kind: "stopped", reason: "seat-unknown" },
+			notice: Option.some("Could not reach the server. Check your connection and try again."),
+		}
+
+		run(
+			refused,
+			expect(selector("#reconnect")).toBeEnabled(),
+			expect(selector("#rejoin-room")).toBeEnabled(),
+		)
+	})
+
+	it("offers only a full reload when the room sent a view for another seat", () => {
+		const mismatch: OnlineModel = {
+			...at(rollGame, "A"),
+			connection: { kind: "stopped", reason: "seat-mismatch" },
+		}
+
+		run(
+			mismatch,
+			expect(selector("#reload-room")).toHaveText("Reload the room"),
+			expect(selector("#reconnect")).not.toExist(),
+			expect(selector("#rejoin-room")).not.toExist(),
+		)
+	})
+})
+
+describe("online card controls", () => {
+	it("keeps the card section with buy and play disabled behind this seat's own open offer", () => {
+		run(
+			at(offerGame(), "A"),
+			expect(selector("#trade-close-proposer")).toExist(),
+			expect(selector("#buy-development")).toBeDisabled(),
+			expect(selector("#reveal-development")).toExist(),
+			expectAll(all.selector('button[id^="development-open-"]')).toHaveCount(0),
+		)
+	})
+
+	it("matches trunk in hot-seat: the panel follows the acting seat while an offer is open", () => {
+		const game = offerGame()
+
+		// Trunk hot-seat projects for the acting seat, which is the offer's recipient.
+		assert(actingSeat({ game })).toBe("B")
+
+		scene(
+			{ update, view },
+			given({ ...init(board).model, session: { kind: "playing", game } }),
+			expect(selector("#trade-close-recipient")).toExist(),
+			expect(selector("#buy-development")).not.toExist(),
+		)
+	})
+
+	it("disables buying while an action awaits the room", () => {
+		const actions = at(purchaseGame(), "A")
+
+		run(actions, expect(selector("#buy-development")).toBeEnabled())
+		run(
+			{ ...actions, pending: Option.some(4) },
+			expect(selector("#buy-development")).toBeDisabled(),
+		)
+	})
+})
+
+describe("online seven", () => {
+	it("gives the discard editor only to each discarding seat, in order", () => {
+		const game = discardGame()
+
+		for (const viewer of seats)
+			run(
+				at(game, viewer),
+				viewer === "B"
+					? expect(selector("#discard-brick")).toExist()
+					: expect(selector("#discard-brick")).not.toExist(),
+			)
+
+		const turn = projectFor({ game, viewer: "B" }).turn
+
+		// Abort the test when the fixture does not owe seat B's discard.
+		if (turn.kind !== "discarding") throw new Error("Expected seat B to discard")
+
+		const discarded = attemptTurn({
+			game,
+			attempt: {
+				kind: "discard",
+				expected: turn.expected,
+				cards: { lumber: 1, wool: 1, grain: 1, brick: 1, ore: 1 },
+			},
+		})
+
+		// Abort the test when the engine refuses the fixture discard.
+		if (discarded.kind !== "accepted") throw new Error("Expected the discard to apply")
+
+		for (const viewer of seats)
+			run(
+				at(discarded.game, viewer),
+				viewer === "C"
+					? expect(selector("#discard-brick")).toExist()
+					: expect(selector("#discard-brick")).not.toExist(),
+				expectAll(all.selector(".seat-summary dl")).toHaveCount(1),
+			)
+	})
+
+	it("lets only the roller move the robber and then choose a victim", () => {
+		for (const viewer of seats) {
+			run(
+				at(robberGame(), viewer),
+				viewer === "A"
+					? expect(text("Robber hex target")).toExist()
+					: expect(selector("#placement-target")).not.toExist(),
+			)
+
+			run(
+				at(victimGame(), viewer),
+				viewer === "A"
+					? expect(selector("#victim-0")).toHaveText("Steal from seat B (5 cards)")
+					: expect(selector("#victim-0")).not.toExist(),
+			)
+		}
+	})
+})
+
+describe("online trade", () => {
+	it("lets the responder accept, counter, or decline, the proposer cancel, and the third seat only read", () => {
+		const game = offerGame()
+
+		run(
+			at(game, "B"),
+			expect(selector("#trade-close-recipient")).toHaveText("Decline as seat B"),
+			expect(role("button", { name: "Counter as seat B" })).toExist(),
+			expect(selector("#trade-close-proposer")).not.toExist(),
+		)
+
+		run(
+			at(game, "A"),
+			expect(selector("#trade-close-proposer")).toHaveText("Cancel as seat A"),
+			expect(selector("#trade-close-recipient")).not.toExist(),
+		)
+
+		run(
+			at(game, "C"),
+			expect(selector(".trade-controls")).toHaveText(
+				"Seat A offers seat B: give 1 brick; request 1 ore. Only acceptance moves cards.",
+			),
+			expectAll(all.selector(".trade-controls button")).toHaveCount(0),
+		)
+	})
+
+	it("opens a counteroffer editor in the responder's tab", () => {
+		run(
+			at(offerGame(), "B"),
+			click(role("button", { name: "Counter as seat B" })),
+			Command.resolve(FocusOnline, Message.CompletedPlacementFocus()),
+			expect(selector("#trade-give-lumber")).toExist(),
+			expect(text("Editing counter as seat B to seat A.")).toExist(),
+		)
+	})
+
+	it("keeps every fixture view to its own seat", () => {
+		for (const game of [discardGame(), robberGame(), victimGame(), offerGame()])
+			for (const viewer of seats) assert(projectFor({ game, viewer }).own.id).toBe(viewer)
+	})
+})

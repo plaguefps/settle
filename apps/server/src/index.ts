@@ -14,7 +14,14 @@ import { Effect, Option, Schema } from "effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import GameRoom from "./durable-objects/game-room/game-room"
-import { hashSecret, randomRoomCode, randomSecret, requestOrigin } from "./secrets"
+import {
+	type Crypto,
+	cryptoLayer,
+	hashSecret,
+	randomRoomCode,
+	randomSecret,
+	requestOrigin,
+} from "./secrets"
 
 const roomRoute = /^\/api\/rooms\/([^/]+)\/(seats|socket)$/
 
@@ -42,6 +49,7 @@ export default class Backend extends Cloudflare.Worker<Backend>()(
 	{ main: import.meta.url, workersDev: false },
 	Effect.gen(function* () {
 		const rooms = yield* GameRoom
+		const crypto = yield* Effect.context<Crypto>()
 
 		return {
 			fetch: Effect.gen(function* () {
@@ -93,7 +101,7 @@ export default class Backend extends Cloudflare.Worker<Backend>()(
 
 				// A browser that already holds a seat here keeps its cookie; only a fresh claim sets one.
 				return outcome.fresh ? yield* claimed.pipe(withSeat(code.value, secret)) : claimed
-			}).pipe(Effect.orDie),
+			}).pipe(Effect.provideContext(crypto), Effect.orDie),
 		}
-	}),
+	}).pipe(Effect.provide(cryptoLayer)),
 ) {}

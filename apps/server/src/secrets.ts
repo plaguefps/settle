@@ -1,18 +1,24 @@
-import { Array, Effect, Option, String as Str } from "effect"
+// oxlint-disable effecttsgo/unstable-api-usage -- effect/crypto and effect/encoding are unstable modules in effect 4.1.4; the operator chose them over hand-rolled Web Crypto.
+import { Array, Effect, Layer, Option } from "effect"
+import { Digest, SecureRandom } from "effect/crypto"
+import { Hex } from "effect/encoding"
 
-const randomBytes = (length: number) => crypto.getRandomValues(new Uint8Array(length))
+/** The services room code, seat secret, hash, and server dice draw from. */
+export type Crypto = SecureRandom.SecureRandom | Digest.Digest
 
-const hex = (bytes: Uint8Array) =>
-	Array.join(
-		Array.map(Array.fromIterable(bytes), byte => Str.padStart(2, "0")(byte.toString(16))),
-		"",
-	)
+/** Web Crypto backed services, provided once at each worker's composition root. */
+export const cryptoLayer: Layer.Layer<Crypto> = Layer.mergeAll(
+	SecureRandom.layerWebCrypto,
+	Digest.layerWebCrypto,
+)
+
+const randomBytes = (size: number) =>
+	Effect.flatMap(Effect.service(SecureRandom.SecureRandom), random => random.randomBytes(size))
 
 const base32Alphabet = Array.fromIterable("abcdefghijklmnopqrstuvwxyz234567")
 
 /** 128 random bits as 26 lowercase base32 characters. */
-export const randomRoomCode = Effect.sync(() => {
-	const bytes = randomBytes(16)
+export const randomRoomCode = Effect.map(randomBytes(16), bytes => {
 	let bits = 0n
 
 	for (const byte of bytes) bits = (bits << 8n) | BigInt(byte)
@@ -27,24 +33,34 @@ export const randomRoomCode = Effect.sync(() => {
 })
 
 /** 256 random bits as 64 lowercase hex characters. */
-export const randomSecret = Effect.sync(() => hex(randomBytes(32)))
+export const randomSecret = Effect.map(randomBytes(32), Hex.encode)
 
+/** Lowercase hex SHA-256 of the secret's UTF-8 bytes. This is the only form a room stores. */
 export const hashSecret = (secret: string) =>
-	Effect.promise(() => crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret))).pipe(
-		Effect.map(digest => hex(new Uint8Array(digest))),
+	Effect.flatMap(Effect.service(Digest.Digest), digest =>
+		digest.digestHex(Digest.sha256, new TextEncoder().encode(secret)),
 	)
 
-/** An integer in `[0, bound)` from `crypto.getRandomValues`, by rejection sampling. */
-export const uniformBelow = (bound: number) => {
-	const range = 2 ** 32
-	const limit = range - (range % bound)
+const range = 2 ** 32
 
-	for (;;) {
-		const [value = range] = crypto.getRandomValues(new Uint32Array(1))
+/**
+ * An integer in `[0, bound)` for `0 < bound <= 2^32`. Draws a big-endian
+ * 32-bit value and rejects the top `2^32 mod bound` values, so every result
+ * is equally likely. `SecureRandom.randomBytes` from `layerWebCrypto` is a
+ * synchronous `Effect.sync` over `crypto.getRandomValues`, so a draw never
+ * introduces an async boundary.
+ */
+export const uniformBelow = (bound: number) =>
+	Effect.gen(function* () {
+		const limit = range - (range % bound)
 
-		if (value < limit) return value % bound
-	}
-}
+		for (;;) {
+			const bytes = yield* randomBytes(4)
+			const value = new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0)
+
+			if (value < limit) return value % bound
+		}
+	})
 
 /**
  * True when `origin` is an http(s) origin whose host is `host`. Both come

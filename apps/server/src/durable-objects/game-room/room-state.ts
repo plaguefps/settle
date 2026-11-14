@@ -1,3 +1,4 @@
+// oxlint-disable effecttsgo/unstable-api-usage -- Mac.timingSafeEqual lives in the unstable effect/crypto module in effect 4.1.4.
 import {
 	attemptPlacement,
 	attemptTurn,
@@ -28,6 +29,7 @@ import {
 	type RoomView,
 } from "@settle/protocol"
 import { Array, Context, Effect, Option, Result, Schema } from "effect"
+import { Mac } from "effect/crypto"
 
 /** Lowercase hex SHA-256 of a seat secret. The room never stores the secret itself. */
 export const SecretHash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))
@@ -37,6 +39,12 @@ export type SecretHash = typeof SecretHash.Type
 export const SeatCredential = Schema.Struct({ seat: SeatId, hash: SecretHash })
 
 export type SeatCredential = typeof SeatCredential.Type
+
+const utf8 = new TextEncoder()
+
+/** Compares two stored seat hashes in constant time. */
+const sameHash = (left: SecretHash, right: SecretHash) =>
+	Mac.timingSafeEqual(utf8.encode(left), utf8.encode(right))
 
 const Credentials = Schema.Array(SeatCredential).check(
 	Schema.isBetweenLength(1, 4),
@@ -142,7 +150,7 @@ export const claimSeat = ({
 
 	if (room.kind !== "lobby") return Result.fail({ kind: "started" })
 
-	if (Array.some(room.seats, claimed => claimed.seat === seat || claimed.hash === hash))
+	if (Array.some(room.seats, claimed => claimed.seat === seat || sameHash(claimed.hash, hash)))
 		return Result.fail({ kind: "seat-taken" })
 
 	return Result.succeed({
@@ -160,7 +168,7 @@ export const seatOf = ({
 	readonly hash: SecretHash
 }): Option.Option<SeatId> =>
 	Option.map(
-		Array.findFirst(room.seats, claimed => claimed.hash === hash),
+		Array.findFirst(room.seats, claimed => sameHash(claimed.hash, hash)),
 		claimed => claimed.seat,
 	)
 

@@ -14,7 +14,7 @@ import {
 import { Effect, Layer, Option, Predicate, Result, Scheduler, Schema, String as Str } from "effect"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import { hashSecret, requestOrigin, uniformBelow } from "../../secrets"
+import { type Crypto, cryptoLayer, hashSecret, requestOrigin, uniformBelow } from "../../secrets"
 import {
 	claimSeat,
 	createRoom,
@@ -35,10 +35,6 @@ const SocketSeat = Schema.Struct({ seat: SeatId })
 
 const roomKey = "room"
 
-const cryptoEntropy = Layer.succeed(Entropy, {
-	below: bound => Effect.sync(() => uniformBelow(bound)),
-})
-
 const refuse = (status: number, kind: RoomRefusal["kind"]) =>
 	HttpServerResponse.jsonUnsafe({ kind } satisfies RoomRefusal, { status })
 
@@ -48,227 +44,239 @@ export type ClaimOutcome =
 	| { readonly kind: "claimed"; readonly seat: SeatId; readonly fresh: boolean }
 	| RoomRefusal
 
-/**
- * Runs one handler without yielding to the Effect scheduler. A scheduler
- * yield is a macrotask, which would open the Durable Object's input gate
- * between reading and writing the room. Real awaits still yield.
- */
-const atomic = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-	Effect.provideService(effect, Scheduler.PreventSchedulerYield, true)
-
 export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 	"GameRoom",
-	Effect.map(Effect.service(Cloudflare.DurableObjectState), state =>
-		Effect.gen(function* () {
-			// One line per in-memory instance, so a wake from hibernation is visible in the log.
-			yield* Effect.logInfo("GameRoom instance started")
-			let cached = Option.none<RoomState>()
+	Effect.map(
+		Effect.all([Effect.service(Cloudflare.DurableObjectState), Effect.context<Crypto>()]),
+		([state, crypto]) =>
+			Effect.gen(function* () {
+				/**
+				 * Runs one handler with the crypto services and without yielding to the
+				 * Effect scheduler. A scheduler yield is a macrotask, which would open the
+				 * Durable Object's input gate between reading and writing the room. Real
+				 * awaits still yield; every SecureRandom draw is synchronous.
+				 */
+				const atomic = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+					effect.pipe(
+						Effect.provideContext(crypto),
+						Effect.provideService(Scheduler.PreventSchedulerYield, true),
+					)
 
-			/** Reads the room once per instance. An unreadable record is never cached or overwritten. */
-			const load = Effect.gen(function* () {
-				if (Option.isSome(cached)) return { kind: "ready", room: cached.value } satisfies StoredRead
-				const raw = yield* state.storage.get<string>(roomKey)
-				const read = yield* readStored(Option.fromNullishOr(raw))
-
-				if (read.kind === "ready") cached = Option.some(read.room)
-
-				if (read.kind === "unavailable") yield* Effect.logError("GameRoom stored record unreadable")
-
-				return read
-			})
-
-			const save = Effect.fn(function* (room: RoomState) {
-				const encoded = yield* writeStored(room)
-				yield* state.storage.put(roomKey, encoded)
-				cached = Option.some(room)
-			})
-
-			/** Encodes through the `ServerMessage` schema, so nothing outside it can reach a socket. */
-			const send = Effect.fn(function* (socket: Cloudflare.WebSocket, message: ServerMessage) {
-				const frame = yield* Schema.encodeEffect(ServerFrame)(message).pipe(Effect.orDie)
-
-				// A socket closed by its peer rejects sends; the next connect gets a fresh view.
-				yield* Effect.try(() => socket.ws.send(frame)).pipe(Effect.ignore)
-			})
-
-			const closeSocket = (socket: Cloudflare.WebSocket, code: number, reason: string) =>
-				Effect.try(() => socket.ws.close(code, reason)).pipe(Effect.ignore)
-
-			/** The only writer of `View` frames. The seat comes from the socket's own attachment. */
-			const sendView = Effect.fn(function* (socket: Cloudflare.WebSocket) {
-				const attachment = yield* socket.getAttachment(SocketSeat).pipe(Effect.option)
-
-				if (Option.isNone(attachment)) return yield* closeSocket(socket, 1008, "no seat")
-				const read = yield* load
-
-				if (read.kind !== "ready") return yield* closeSocket(socket, 1011, "room-unavailable")
-
-				yield* send(socket, {
-					kind: "view",
-					version: read.room.version,
-					view: viewFor({ room: read.room, viewer: attachment.value.seat }),
+				const entropy = Layer.succeed(Entropy, {
+					below: bound => uniformBelow(bound).pipe(Effect.provideContext(crypto)),
 				})
-			})
 
-			const broadcast = Effect.gen(function* () {
-				for (const socket of yield* state.getWebSockets()) yield* sendView(socket)
-			})
+				// One line per in-memory instance, so a wake from hibernation is visible in the log.
+				yield* Effect.logInfo("GameRoom instance started")
+				let cached = Option.none<RoomState>()
 
-			const reject = (
-				socket: Cloudflare.WebSocket,
-				id: Option.Option<number>,
-				reason: Extract<ServerMessage, { kind: "rejected" }>["reason"],
-			) => send(socket, { kind: "rejected", id, reason })
+				/** Reads the room once per instance. An unreadable record is never cached or overwritten. */
+				const load = Effect.gen(function* () {
+					if (Option.isSome(cached))
+						return { kind: "ready", room: cached.value } satisfies StoredRead
+					const raw = yield* state.storage.get<string>(roomKey)
+					const read = yield* readStored(Option.fromNullishOr(raw))
 
-			return {
-				create: (hash: string) =>
-					atomic(
-						Effect.gen(function* () {
-							const decoded = Schema.decodeOption(SecretHash)(hash)
+					if (read.kind === "ready") cached = Option.some(read.room)
 
-							if (Option.isNone(decoded)) return { kind: "malformed" } satisfies CreateOutcome
-							const read = yield* load
+					if (read.kind === "unavailable")
+						yield* Effect.logError("GameRoom stored record unreadable")
 
-							if (read.kind === "unavailable")
-								return { kind: "room-unavailable" } satisfies CreateOutcome
+					return read
+				})
 
-							if (read.kind === "ready") return { kind: "room-exists" } satisfies CreateOutcome
-							const seed = uniformBelow(2 ** 32)
-							const board = yield* createBaseBoard({ seed }).pipe(Effect.orDie)
-							yield* save(createRoom({ board, hash: decoded.value }))
+				const save = Effect.fn(function* (room: RoomState) {
+					const encoded = yield* writeStored(room)
+					yield* state.storage.put(roomKey, encoded)
+					cached = Option.some(room)
+				})
 
-							return { kind: "created" } satisfies CreateOutcome
-						}),
-					),
+				/** Encodes through the `ServerMessage` schema, so nothing outside it can reach a socket. */
+				const send = Effect.fn(function* (socket: Cloudflare.WebSocket, message: ServerMessage) {
+					const frame = yield* Schema.encodeEffect(ServerFrame)(message).pipe(Effect.orDie)
 
-				/** `held` is the hash of a seat cookie the request already carried, or empty. */
-				claim: (seat: string, hash: string, held: string) =>
-					atomic(
-						Effect.gen(function* () {
-							const decoded = Schema.decodeUnknownOption(
-								Schema.Struct({ seat: SeatId, hash: SecretHash }),
-							)({ seat, hash })
+					// A socket closed by its peer rejects sends; the next connect gets a fresh view.
+					yield* Effect.try(() => socket.ws.send(frame)).pipe(Effect.ignore)
+				})
 
-							if (Option.isNone(decoded)) return { kind: "malformed" } satisfies ClaimOutcome
-							const read = yield* load
+				const closeSocket = (socket: Cloudflare.WebSocket, code: number, reason: string) =>
+					Effect.try(() => socket.ws.close(code, reason)).pipe(Effect.ignore)
 
-							if (read.kind === "missing") return { kind: "no-room" } satisfies ClaimOutcome
-
-							if (read.kind === "unavailable")
-								return { kind: "room-unavailable" } satisfies ClaimOutcome
-
-							const claimed = claimSeat({
-								room: read.room,
-								...decoded.value,
-								held: Schema.decodeOption(SecretHash)(held),
-							})
-
-							if (Result.isFailure(claimed)) return claimed.failure satisfies ClaimOutcome
-
-							if (claimed.success.fresh) {
-								yield* save(claimed.success.room)
-								yield* broadcast
-							}
-
-							return {
-								kind: "claimed",
-								seat: claimed.success.seat,
-								fresh: claimed.success.fresh,
-							} satisfies ClaimOutcome
-						}),
-					),
-
-				fetch: Effect.gen(function* () {
-					const request = yield* HttpServerRequest
-
-					if (!requestOrigin(request.headers)) return refuse(403, "forbidden-origin")
-
-					if (
-						!Option.exists(
-							Option.fromNullishOr(request.headers.upgrade),
-							upgrade => Str.toLowerCase(upgrade) === "websocket",
-						)
-					)
-						return refuse(426, "malformed")
-					const secret = Schema.decodeUnknownOption(SeatSecret)(request.cookies[seatCookie])
-
-					if (Option.isNone(secret)) return refuse(401, "no-seat")
-					const hash = yield* hashSecret(secret.value)
-
-					return yield* atomic(
-						Effect.gen(function* () {
-							const read = yield* load
-
-							if (read.kind === "missing") return refuse(404, "no-room")
-
-							if (read.kind === "unavailable") return refuse(503, "room-unavailable")
-							const seat = seatOf({ room: read.room, hash })
-
-							if (Option.isNone(seat)) return refuse(401, "no-seat")
-
-							const [response, socket] = yield* Cloudflare.upgrade({
-								tags: [`seat:${seat.value}`],
-							})
-
-							yield* socket.setAttachment(SocketSeat, { seat: seat.value }).pipe(Effect.orDie)
-							yield* sendView(socket)
-
-							return response
-						}),
-					)
-				}),
-
-				webSocketMessage: Effect.fn(function* (
-					socket: Cloudflare.WebSocket,
-					message: string | ArrayBuffer,
-				) {
-					if (!Predicate.isString(message))
-						return yield* reject(socket, Option.none(), { kind: "malformed" })
-
-					if (message.length > maxClientFrame) {
-						yield* reject(socket, Option.none(), { kind: "too-large" })
-
-						return yield* closeSocket(socket, 1009, "frame too large")
-					}
-
-					const decoded = yield* Schema.decodeEffect(ClientFrame)(message).pipe(Effect.result)
-
-					if (Result.isFailure(decoded))
-						return yield* reject(socket, Option.none(), { kind: "malformed" })
-					const command = decoded.success
+				/** The only writer of `View` frames. The seat comes from the socket's own attachment. */
+				const sendView = Effect.fn(function* (socket: Cloudflare.WebSocket) {
 					const attachment = yield* socket.getAttachment(SocketSeat).pipe(Effect.option)
 
 					if (Option.isNone(attachment)) return yield* closeSocket(socket, 1008, "no seat")
 					const read = yield* load
 
-					if (read.kind !== "ready") {
-						yield* reject(socket, Option.some(command.id), { kind: "room-unavailable" })
+					if (read.kind !== "ready") return yield* closeSocket(socket, 1011, "room-unavailable")
 
-						return yield* closeSocket(socket, 1011, "room-unavailable")
-					}
+					yield* send(socket, {
+						kind: "view",
+						version: read.room.version,
+						view: viewFor({ room: read.room, viewer: attachment.value.seat }),
+					})
+				})
 
-					const stepped = step({ room: read.room, seat: attachment.value.seat, message: command })
+				const broadcast = Effect.gen(function* () {
+					for (const socket of yield* state.getWebSockets()) yield* sendView(socket)
+				})
 
-					if (Result.isFailure(stepped))
-						return yield* reject(socket, Option.some(command.id), stepped.failure)
+				const reject = (
+					socket: Cloudflare.WebSocket,
+					id: Option.Option<number>,
+					reason: Extract<ServerMessage, { kind: "rejected" }>["reason"],
+				) => send(socket, { kind: "rejected", id, reason })
 
-					const settled = yield* settle(stepped.success).pipe(Effect.provide(cryptoEntropy))
-					yield* save(settled)
+				return {
+					create: (hash: string) =>
+						atomic(
+							Effect.gen(function* () {
+								const decoded = Schema.decodeOption(SecretHash)(hash)
 
-					// The caller's View goes before its Accepted. On loopback the reverse order left
-					// the larger View waiting about 40 ms behind the small Accepted frame (TCP
-					// delayed ACK), which delayed the caller's own update. Clients accept either order.
-					yield* sendView(socket)
-					yield* send(socket, { kind: "accepted", id: command.id })
+								if (Option.isNone(decoded)) return { kind: "malformed" } satisfies CreateOutcome
+								const read = yield* load
 
-					for (const other of yield* state.getWebSockets())
-						if (other.ws !== socket.ws) yield* sendView(other)
-				}, atomic),
+								if (read.kind === "unavailable")
+									return { kind: "room-unavailable" } satisfies CreateOutcome
 
-				webSocketClose: Effect.fn(function* (socket: Cloudflare.WebSocket) {
-					yield* closeSocket(socket, 1000, "closed")
-				}),
-			}
-		}),
-	),
+								if (read.kind === "ready") return { kind: "room-exists" } satisfies CreateOutcome
+								const seed = yield* uniformBelow(2 ** 32)
+								const board = yield* createBaseBoard({ seed }).pipe(Effect.orDie)
+								yield* save(createRoom({ board, hash: decoded.value }))
+
+								return { kind: "created" } satisfies CreateOutcome
+							}),
+						),
+
+					/** `held` is the hash of a seat cookie the request already carried, or empty. */
+					claim: (seat: string, hash: string, held: string) =>
+						atomic(
+							Effect.gen(function* () {
+								const decoded = Schema.decodeUnknownOption(
+									Schema.Struct({ seat: SeatId, hash: SecretHash }),
+								)({ seat, hash })
+
+								if (Option.isNone(decoded)) return { kind: "malformed" } satisfies ClaimOutcome
+								const read = yield* load
+
+								if (read.kind === "missing") return { kind: "no-room" } satisfies ClaimOutcome
+
+								if (read.kind === "unavailable")
+									return { kind: "room-unavailable" } satisfies ClaimOutcome
+
+								const claimed = claimSeat({
+									room: read.room,
+									...decoded.value,
+									held: Schema.decodeOption(SecretHash)(held),
+								})
+
+								if (Result.isFailure(claimed)) return claimed.failure satisfies ClaimOutcome
+
+								if (claimed.success.fresh) {
+									yield* save(claimed.success.room)
+									yield* broadcast
+								}
+
+								return {
+									kind: "claimed",
+									seat: claimed.success.seat,
+									fresh: claimed.success.fresh,
+								} satisfies ClaimOutcome
+							}),
+						),
+
+					fetch: Effect.gen(function* () {
+						const request = yield* HttpServerRequest
+
+						if (!requestOrigin(request.headers)) return refuse(403, "forbidden-origin")
+
+						if (
+							!Option.exists(
+								Option.fromNullishOr(request.headers.upgrade),
+								upgrade => Str.toLowerCase(upgrade) === "websocket",
+							)
+						)
+							return refuse(426, "malformed")
+						const secret = Schema.decodeUnknownOption(SeatSecret)(request.cookies[seatCookie])
+
+						if (Option.isNone(secret)) return refuse(401, "no-seat")
+						const hash = yield* hashSecret(secret.value)
+
+						return yield* atomic(
+							Effect.gen(function* () {
+								const read = yield* load
+
+								if (read.kind === "missing") return refuse(404, "no-room")
+
+								if (read.kind === "unavailable") return refuse(503, "room-unavailable")
+								const seat = seatOf({ room: read.room, hash })
+
+								if (Option.isNone(seat)) return refuse(401, "no-seat")
+
+								const [response, socket] = yield* Cloudflare.upgrade({
+									tags: [`seat:${seat.value}`],
+								})
+
+								yield* socket.setAttachment(SocketSeat, { seat: seat.value }).pipe(Effect.orDie)
+								yield* sendView(socket)
+
+								return response
+							}),
+						)
+					}).pipe(Effect.provideContext(crypto)),
+
+					webSocketMessage: Effect.fn(function* (
+						socket: Cloudflare.WebSocket,
+						message: string | ArrayBuffer,
+					) {
+						if (!Predicate.isString(message))
+							return yield* reject(socket, Option.none(), { kind: "malformed" })
+
+						if (message.length > maxClientFrame) {
+							yield* reject(socket, Option.none(), { kind: "too-large" })
+
+							return yield* closeSocket(socket, 1009, "frame too large")
+						}
+
+						const decoded = yield* Schema.decodeEffect(ClientFrame)(message).pipe(Effect.result)
+
+						if (Result.isFailure(decoded))
+							return yield* reject(socket, Option.none(), { kind: "malformed" })
+						const command = decoded.success
+						const attachment = yield* socket.getAttachment(SocketSeat).pipe(Effect.option)
+
+						if (Option.isNone(attachment)) return yield* closeSocket(socket, 1008, "no seat")
+						const read = yield* load
+
+						if (read.kind !== "ready") {
+							yield* reject(socket, Option.some(command.id), { kind: "room-unavailable" })
+
+							return yield* closeSocket(socket, 1011, "room-unavailable")
+						}
+
+						const stepped = step({ room: read.room, seat: attachment.value.seat, message: command })
+
+						if (Result.isFailure(stepped))
+							return yield* reject(socket, Option.some(command.id), stepped.failure)
+
+						const settled = yield* settle(stepped.success).pipe(Effect.provide(entropy))
+						yield* save(settled)
+
+						// The caller's View goes before its Accepted. On loopback the reverse order left
+						// the larger View waiting about 40 ms behind the small Accepted frame (TCP
+						// delayed ACK), which delayed the caller's own update. Clients accept either order.
+						yield* sendView(socket)
+						yield* send(socket, { kind: "accepted", id: command.id })
+
+						for (const other of yield* state.getWebSockets())
+							if (other.ws !== socket.ws) yield* sendView(other)
+					}, atomic),
+
+					webSocketClose: Effect.fn(function* (socket: Cloudflare.WebSocket) {
+						yield* closeSocket(socket, 1000, "closed")
+					}),
+				}
+			}),
+	).pipe(Effect.provide(cryptoLayer)),
 ) {}

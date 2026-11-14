@@ -45,12 +45,9 @@ export const developmentControls = ({
 	const phase = view.phase
 
 	return Option.match(
-		// While this seat's own trade offer is open it can only cancel it, so the card controls hide.
-		Option.liftPredicate(
-			view,
-			view =>
-				phase.kind !== "terminal" && view.own.id === phase.seat && view.turn.kind !== "offering",
-		),
+		// As on trunk: shown to the seat whose turn it is. With its own offer open, the projected
+		// turn offers no buy or play, so those controls stay disabled.
+		Option.liftPredicate(view, view => phase.kind !== "terminal" && view.own.id === phase.seat),
 		{
 			onNone: () => h.div([], []),
 			onSome: view => {

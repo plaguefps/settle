@@ -1,4 +1,4 @@
-import { attemptTurn, projectFor, type Game, type SeatId } from "@settle/game-engine"
+import { actingSeat, attemptTurn, projectFor, type Game, type SeatId } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { Effect, Option } from "effect"
 import {
@@ -28,8 +28,9 @@ import {
 	victimGame,
 } from "../test/online-fixture"
 import { onlineView } from "./lobby-view"
-import { Message } from "./main"
+import { init, Message, update } from "./main"
 import { FocusOnline, initOnline, updateOnline, type OnlineModel } from "./online"
+import { view } from "./view"
 
 const seats = ["A", "B", "C"] as const satisfies ReadonlyArray<SeatId>
 
@@ -95,12 +96,27 @@ describe("online lobby", () => {
 })
 
 describe("online card controls", () => {
-	it("hides the card controls behind this seat's own open offer", () => {
+	it("keeps the card section with buy and play disabled behind this seat's own open offer", () => {
 		run(
 			at(offerGame(), "A"),
 			expect(selector("#trade-close-proposer")).toExist(),
+			expect(selector("#buy-development")).toBeDisabled(),
+			expect(selector("#reveal-development")).toExist(),
+			expectAll(all.selector('button[id^="development-open-"]')).toHaveCount(0),
+		)
+	})
+
+	it("matches trunk in hot-seat: the panel follows the acting seat while an offer is open", () => {
+		const game = offerGame()
+
+		// Trunk hot-seat projects for the acting seat, which is the offer's recipient.
+		assert(actingSeat({ game })).toBe("B")
+
+		scene(
+			{ update, view },
+			given({ ...init(board).model, session: { kind: "playing", game } }),
+			expect(selector("#trade-close-recipient")).toExist(),
 			expect(selector("#buy-development")).not.toExist(),
-			expect(selector("#reveal-development")).not.toExist(),
 		)
 	})
 

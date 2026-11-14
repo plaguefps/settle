@@ -20,6 +20,7 @@ export {
 
 export {
 	RoomCode,
+	roomCodePattern,
 	SeatSecret,
 	seatCookie,
 	roomPaths,
@@ -28,3 +29,15 @@ export {
 	ClaimedSeat,
 	RoomRefusal,
 } from "./room"
+
+export {
+	RoomNotFound,
+	MalformedRequest,
+	ForbiddenOrigin,
+	RoomConflict,
+	RoomUnavailable,
+	refusalError,
+	SameOrigin,
+	RoomsGroup,
+	RoomsApi,
+} from "./rooms-api"

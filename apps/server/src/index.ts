@@ -1,18 +1,28 @@
-// oxlint-disable effecttsgo/unstable-api-usage -- Alchemy types Worker fetch handlers on effect/http.
+// oxlint-disable effecttsgo/unstable-api-usage -- Alchemy types Worker fetch handlers on effect/http, and the room endpoints are served from effect/http-api.
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import {
 	ClaimSeat,
-	type ClaimedSeat,
-	type CreatedRoom,
+	ForbiddenOrigin,
+	MalformedRequest,
 	RoomCode,
+	roomCodePattern,
 	type RoomRefusal,
+	refusalError,
 	roomPaths,
+	RoomsApi,
+	SameOrigin,
 	seatCookie,
 } from "@settle/protocol"
-import { Effect, Option, Result, Schema } from "effect"
+import { Effect, Layer, Option, Result, Schema, Scope, String as Str } from "effect"
+import * as FileSystem from "effect/FileSystem"
+import { HttpApiBuilder, HttpApiSecurity } from "effect/http-api"
+import * as Etag from "effect/http/Etag"
+import * as HttpPlatform from "effect/http/HttpPlatform"
+import * as HttpRouter from "effect/http/HttpRouter"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Url from "effect/http/Url"
+import * as Path from "effect/Path"
 import GameRoom from "./durable-objects/game-room/game-room"
 import { heldHashes } from "./seat-cookies"
 import {
@@ -24,26 +34,62 @@ import {
 	requestOrigin,
 } from "./secrets"
 
-const roomRoute = /^\/api\/rooms\/([^/]+)\/(seats|socket)$/
-
-const refuse = (status: number, kind: RoomRefusal["kind"]) =>
-	HttpServerResponse.jsonUnsafe({ kind } satisfies RoomRefusal, { status })
-
-const statusOf = (kind: RoomRefusal["kind"]) =>
-	kind === "no-room" ? 404 : kind === "malformed" ? 400 : kind === "room-unavailable" ? 503 : 409
+/** The seat secret is an API key carried in the room-scoped seat cookie. */
+const seatKey = HttpApiSecurity.apiKey({ key: seatCookie, in: "cookie" })
 
 /**
- * Sets the bearer seat secret, readable only by requests under the room's own
- * path. It outlives a browser restart so a player can rejoin for the whole game.
+ * Sets the bearer seat secret on the response, readable only by requests under
+ * the room's own path. It outlives a browser restart so a player can rejoin for
+ * the whole game.
  */
 const withSeat = (code: RoomCode, secret: string) =>
-	HttpServerResponse.setCookie(seatCookie, secret, {
+	HttpApiBuilder.securitySetCookie(seatKey, secret, {
 		path: roomPaths.scope(code),
 		maxAge: "30 days",
 		httpOnly: true,
 		secure: true,
 		sameSite: "strict",
 	})
+
+const notFound = HttpServerResponse.jsonUnsafe({ kind: "not-found" } satisfies RoomRefusal, {
+	status: 404,
+})
+
+/**
+ * True when the raw path holds a percent escape or a `;`, or does not parse.
+ * The router decodes escapes and reads `;` as the start of a query, so either
+ * could reach a route the literal path never named. The hand-written routing
+ * matched the literal path and answered these with 404; a real `?query` is
+ * not part of the path and still routes.
+ */
+const escapedPath = (url: string) =>
+	Result.match(Url.fromString(url, "http://backend"), {
+		onFailure: () => true,
+		onSuccess: ({ pathname }) => Str.includes("%")(pathname) || Str.includes(";")(pathname),
+	})
+
+/** Matches the routes exactly, as the hand-written routing did. */
+const routerConfig = {
+	ignoreTrailingSlash: false,
+	ignoreDuplicateSlashes: false,
+	caseSensitive: true,
+}
+
+/** HttpApiBuilder serves files through HttpPlatform; a Worker has none, so its file system is empty. */
+const platform = HttpPlatform.layer.pipe(
+	Layer.provideMerge(Layer.mergeAll(Etag.layer, FileSystem.layerNoop({}), Path.layer)),
+)
+
+const sameOrigin = Layer.succeed(SameOrigin, httpEffect =>
+	Effect.gen(function* () {
+		const request = yield* HttpServerRequest.HttpServerRequest
+
+		if (!requestOrigin(request.headers))
+			return yield* ForbiddenOrigin.make({ kind: "forbidden-origin" })
+
+		return yield* httpEffect
+	}),
+)
 
 /**
  * HTTP entry for online rooms. The site worker forwards `/api/*` here over a
@@ -56,62 +102,87 @@ export default class Backend extends Cloudflare.Worker<Backend>()(
 		const rooms = yield* GameRoom
 		const crypto = yield* Effect.context<Crypto>()
 
+		const handlers = HttpApiBuilder.group(RoomsApi, "rooms", handlers =>
+			handlers
+				.handle("create", () =>
+					Effect.gen(function* () {
+						const code = yield* randomRoomCode
+						const secret = yield* randomSecret
+						const hash = yield* hashSecret(secret)
+						const outcome = yield* rooms.getByName(code).create(hash)
+
+						if (outcome.kind !== "created") return yield* refusalError(outcome)
+						yield* withSeat(code, secret)
+
+						return { code, seat: "A" } as const
+					}),
+				)
+				// Raw, so the body decodes as JSON whatever its content type, as before.
+				.handleRaw("claim", ({ params: { code }, request }) =>
+					Effect.gen(function* () {
+						const body = yield* HttpServerRequest.schemaBodyJson(ClaimSeat).pipe(Effect.option)
+
+						if (Option.isNone(body)) return yield* MalformedRequest.make({ kind: "malformed" })
+						const held = yield* heldHashes(request.headers)
+						const secret = yield* randomSecret
+						const hash = yield* hashSecret(secret)
+						// The body still names a seat for older clients; the room assigns the lowest free one.
+						const outcome = yield* rooms.getByName(code).claim(hash, held)
+
+						if (outcome.kind !== "claimed") return yield* refusalError(outcome)
+
+						// A browser that already holds a seat here keeps its cookie; only a fresh claim sets one.
+						if (outcome.fresh) yield* withSeat(code, secret)
+
+						return { code, seat: outcome.seat }
+					}),
+				),
+		)
+
+		/**
+		 * The socket upgrade is not an API endpoint: the raw request, cookies and
+		 * upgrade headers included, goes to the room, which checks its origin and
+		 * seat and answers with the 101 itself.
+		 */
+		const socket = HttpRouter.add(
+			"GET",
+			`/api/rooms/:code(${roomCodePattern})/socket`,
+			Effect.gen(function* () {
+				const request = yield* HttpServerRequest.HttpServerRequest
+
+				// The router also answers HEAD from GET routes; only a GET reaches the room.
+				if (request.method !== "GET") return notFound
+				const { code } = yield* HttpRouter.schemaParams(Schema.Struct({ code: RoomCode }))
+
+				return yield* rooms.getByName(code).fetch(request)
+			}).pipe(Effect.orDie),
+		)
+
+		// Init runs once per isolate, so the router is built once. Its scope lives as
+		// long as the isolate, which has no teardown; nothing it holds needs closing.
+		const isolate = yield* Scope.make()
+
+		const routed = yield* HttpApiBuilder.layer(RoomsApi).pipe(
+			Layer.merge(socket),
+			Layer.provide(handlers),
+			Layer.provide(sameOrigin),
+			Layer.provide(platform),
+			HttpRouter.toHttpEffect,
+			Effect.provideService(HttpRouter.RouterConfig, routerConfig),
+			Effect.provideService(Scope.Scope, isolate),
+		)
+
 		return {
 			fetch: Effect.gen(function* () {
 				const request = yield* HttpServerRequest.HttpServerRequest
 
-				// An unparseable URL has no path, so it falls through to the not-found refusal.
-				const path = Result.match(Url.fromString(request.url, "http://backend"), {
-					onFailure: () => "",
-					onSuccess: url => url.pathname,
-				})
+				if (escapedPath(request.url)) return notFound
 
-				if (path === roomPaths.create && request.method === "POST") {
-					if (!requestOrigin(request.headers)) return refuse(403, "forbidden-origin")
-					const code = yield* randomRoomCode
-					const secret = yield* randomSecret
-					const hash = yield* hashSecret(secret)
-					const outcome = yield* rooms.getByName(code).create(hash)
-
-					if (outcome.kind !== "created") return refuse(statusOf(outcome.kind), outcome.kind)
-
-					return yield* HttpServerResponse.jsonUnsafe({
-						code,
-						seat: "A",
-					} satisfies CreatedRoom).pipe(withSeat(code, secret))
-				}
-
-				const match = Option.fromNullishOr(roomRoute.exec(path))
-				const code = Option.flatMap(match, ([, code]) => Schema.decodeUnknownOption(RoomCode)(code))
-
-				if (Option.isNone(match) || Option.isNone(code)) return refuse(404, "not-found")
-				const room = rooms.getByName(code.value)
-
-				if (match.value[2] === "socket" && request.method === "GET")
-					return yield* room.fetch(request)
-
-				if (match.value[2] !== "seats" || request.method !== "POST") return refuse(404, "not-found")
-
-				if (!requestOrigin(request.headers)) return refuse(403, "forbidden-origin")
-				const body = yield* HttpServerRequest.schemaBodyJson(ClaimSeat).pipe(Effect.option)
-
-				if (Option.isNone(body)) return refuse(400, "malformed")
-				const held = yield* heldHashes(request.headers)
-				const secret = yield* randomSecret
-				const hash = yield* hashSecret(secret)
-				// The body still names a seat for older clients; the room assigns the lowest free one.
-				const outcome = yield* room.claim(hash, held)
-
-				if (outcome.kind !== "claimed") return refuse(statusOf(outcome.kind), outcome.kind)
-
-				const claimed = HttpServerResponse.jsonUnsafe({
-					code: code.value,
-					seat: outcome.seat,
-				} satisfies ClaimedSeat)
-
-				// A browser that already holds a seat here keeps its cookie; only a fresh claim sets one.
-				return outcome.fresh ? yield* claimed.pipe(withSeat(code.value, secret)) : claimed
-			}).pipe(Effect.provideContext(crypto), Effect.orDie),
+				return yield* routed
+			}).pipe(
+				Effect.catchReason("HttpServerError", "RouteNotFound", () => Effect.succeed(notFound)),
+				Effect.provideContext(crypto),
+			),
 		}
 	}).pipe(Effect.provide(cryptoLayer)),
 ) {}

@@ -453,6 +453,9 @@ test(
 
 		const created = yield* exchange(site, request("POST", create))
 		expect([created.status, created.setsCookie]).toEqual([200, true])
+		// A query string is not part of the path.
+		const queried = yield* exchange(site, request("POST", `${create}?x=1`))
+		expect([queried.status, queried.setsCookie]).toEqual([200, true])
 
 		const table: ReadonlyArray<readonly [string, Exchange, Answer]> = [
 			[
@@ -475,6 +478,31 @@ test(
 			["HEAD on create", request("HEAD", create), noBody(404)],
 			["create with a trailing slash", request("POST", `${create}/`), refused(404, "not-found")],
 			["a fresh claim", seatB(request("POST", seats)), seated(code, "B", true)],
+			// The literal path routes: a percent escape or `;` anywhere in it is not found,
+			// even where decoding or cutting at `;` would name a route. These run while seats are free.
+			["create with a `;` suffix", request("POST", `${create};x`), refused(404, "not-found")],
+			["create with an escaped letter", request("POST", "/api/r%6foms"), refused(404, "not-found")],
+			[
+				"a percent-encoded code",
+				seatB(request("POST", seatsAt(encoded))),
+				refused(404, "not-found"),
+			],
+			[
+				"an escaped letter in seats",
+				seatB(request("POST", `${roomPaths.scope(code)}/se%61ts`)),
+				refused(404, "not-found"),
+			],
+			["claim with a `;` suffix", seatB(request("POST", `${seats};x`)), refused(404, "not-found")],
+			[
+				"socket with a `;` suffix",
+				withCookie(host.cookie)(request("GET", `${socket};x`)),
+				refused(404, "not-found"),
+			],
+			[
+				"a socket with a percent-encoded code",
+				withCookie(host.cookie)(request("GET", roomPaths.socket(encoded))),
+				refused(404, "not-found"),
+			],
 			[
 				"the host claims again",
 				seatB(withCookie(host.cookie)(request("POST", seats))),
@@ -538,12 +566,6 @@ test(
 				"a malformed code from a foreign origin",
 				seatB(foreign(request("POST", malformed))),
 				refused(404, "not-found"),
-			],
-			// The router decodes percent-encoded letters, so this names the same full room.
-			[
-				"a percent-encoded code",
-				seatB(request("POST", seatsAt(encoded))),
-				refused(409, "seat-taken"),
 			],
 			["GET on claim", request("GET", seats), refused(404, "not-found")],
 			["DELETE on claim", request("DELETE", seats), refused(404, "not-found")],

@@ -95,12 +95,14 @@ describe("create and claim requests", () => {
 		),
 	)
 
-	// Before the typed client, the last two passed the body's kind through.
+	// Before the typed client, the last three passed the body's kind through. Client and
+	// server ship together, so these only happen across a version skew.
 	it.each([
 		["an unreadable error page", reply(502, "<html>Bad gateway</html>")],
 		["a success the page cannot read", reply(200, '{"code":"nope","seat":"A"}')],
 		["a refusal under an undeclared status", reply(500, '{"kind":"malformed"}')],
 		["a refusal kind this page does not know", reply(409, '{"kind":"brand-new"}')],
+		["a known kind under a status not declared for it", reply(409, '{"kind":"no-room"}')],
 	])("%s is an unexpected response", (_, respond) =>
 		both(server(respond).fetch).then(messages =>
 			expect(messages).toEqual(failedWith("unexpected-response")),

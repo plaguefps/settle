@@ -443,7 +443,9 @@ test(
 		const create = paths.rooms.create()
 		const seats = claimPath(code)
 		const socket = roomPaths.socket(code)
-		const malformed = "/api/rooms/NOTACODE/seats"
+		// The URL builder refuses a malformed code, so these paths are built by hand.
+		const seatsAt = (segment: string) => `/api/rooms/${segment}/seats`
+		const malformed = seatsAt("NOTACODE")
 		const foreign = fromOrigin("http://elsewhere.example")
 		const seatB = withBody('{"seat":"B"}')
 		const stale = `settle-seat=${Str.repeat(64)("0")}`
@@ -529,7 +531,7 @@ test(
 			["a malformed code", seatB(request("POST", malformed)), refused(404, "not-found")],
 			[
 				"an upper-case code",
-				seatB(request("POST", claimPath(Str.toUpperCase(code)))),
+				seatB(request("POST", seatsAt(Str.toUpperCase(code)))),
 				refused(404, "not-found"),
 			],
 			[
@@ -540,7 +542,7 @@ test(
 			// The router decodes percent-encoded letters, so this names the same full room.
 			[
 				"a percent-encoded code",
-				seatB(request("POST", claimPath(encoded))),
+				seatB(request("POST", seatsAt(encoded))),
 				refused(409, "seat-taken"),
 			],
 			["GET on claim", request("GET", seats), refused(404, "not-found")],

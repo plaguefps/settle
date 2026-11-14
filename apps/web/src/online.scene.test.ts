@@ -88,9 +88,7 @@ describe("online lobby", () => {
 			forgotten,
 			expect(selector("#reconnect")).toExist(),
 			expect(selector("#rejoin-room")).toHaveText("Join again"),
-			expect(selector("#online-status .connection")).toHaveText(
-				"Disconnected: the room does not recognise this browser's seat.",
-			),
+			expect(selector("#online-status .connection")).toHaveText("Disconnected from the room."),
 		)
 	})
 })

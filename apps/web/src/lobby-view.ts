@@ -71,7 +71,7 @@ const connectionText = (model: OnlineModel) => {
 			return "Room unavailable."
 		case "stopped":
 			return connection.reason === "seat-unknown"
-				? "Disconnected: the room does not recognise this browser's seat."
+				? "Disconnected from the room."
 				: "Disconnected: the room sent a view for another seat."
 	}
 }

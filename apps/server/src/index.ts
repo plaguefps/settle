@@ -13,7 +13,7 @@ import {
 	SameOrigin,
 	seatCookie,
 } from "@settle/protocol"
-import { Effect, Layer, Option, Schema } from "effect"
+import { Effect, Layer, Option, Result, Schema, Scope, String as Str } from "effect"
 import * as FileSystem from "effect/FileSystem"
 import { HttpApiBuilder, HttpApiSecurity } from "effect/http-api"
 import * as Etag from "effect/http/Etag"
@@ -21,6 +21,7 @@ import * as HttpPlatform from "effect/http/HttpPlatform"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Url from "effect/http/Url"
 import * as Path from "effect/Path"
 import GameRoom from "./durable-objects/game-room/game-room"
 import { heldHashes } from "./seat-cookies"
@@ -53,6 +54,19 @@ const withSeat = (code: RoomCode, secret: string) =>
 const notFound = HttpServerResponse.jsonUnsafe({ kind: "not-found" } satisfies RoomRefusal, {
 	status: 404,
 })
+
+/**
+ * True when the raw path holds a percent escape or a `;`, or does not parse.
+ * The router decodes escapes and reads `;` as the start of a query, so either
+ * could reach a route the literal path never named. The hand-written routing
+ * matched the literal path and answered these with 404; a real `?query` is
+ * not part of the path and still routes.
+ */
+const escapedPath = (url: string) =>
+	Result.match(Url.fromString(url, "http://backend"), {
+		onFailure: () => true,
+		onSuccess: ({ pathname }) => Str.includes("%")(pathname) || Str.includes(";")(pathname),
+	})
 
 /** Matches the routes exactly, as the hand-written routing did. */
 const routerConfig = {
@@ -144,20 +158,30 @@ export default class Backend extends Cloudflare.Worker<Backend>()(
 			}).pipe(Effect.orDie),
 		)
 
+		// Init runs once per isolate, so the router is built once. Its scope lives as
+		// long as the isolate, which has no teardown; nothing it holds needs closing.
+		const isolate = yield* Scope.make()
+
+		const routed = yield* HttpApiBuilder.layer(RoomsApi).pipe(
+			Layer.merge(socket),
+			Layer.provide(handlers),
+			Layer.provide(sameOrigin),
+			Layer.provide(platform),
+			HttpRouter.toHttpEffect,
+			Effect.provideService(HttpRouter.RouterConfig, routerConfig),
+			Effect.provideService(Scope.Scope, isolate),
+		)
+
 		return {
-			fetch: HttpApiBuilder.layer(RoomsApi).pipe(
-				Layer.merge(socket),
-				Layer.provide(handlers),
-				Layer.provide(sameOrigin),
-				Layer.provide(platform),
-				HttpRouter.toHttpEffect,
-				Effect.map(httpEffect =>
-					httpEffect.pipe(
-						Effect.catchReason("HttpServerError", "RouteNotFound", () => Effect.succeed(notFound)),
-						Effect.provideContext(crypto),
-					),
-				),
-				Effect.provideService(HttpRouter.RouterConfig, routerConfig),
+			fetch: Effect.gen(function* () {
+				const request = yield* HttpServerRequest.HttpServerRequest
+
+				if (escapedPath(request.url)) return notFound
+
+				return yield* routed
+			}).pipe(
+				Effect.catchReason("HttpServerError", "RouteNotFound", () => Effect.succeed(notFound)),
+				Effect.provideContext(crypto),
 			),
 		}
 	}).pipe(Effect.provide(cryptoLayer)),

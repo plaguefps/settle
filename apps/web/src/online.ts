@@ -1,3 +1,5 @@
+// oxlint-disable effecttsgo/unstable-api-usage -- Foldkit's Http layer provides effect/http's HttpClient, and the room client derives from effect/http-api.
+import type * as HttpClientError from "effect/http/HttpClientError"
 import { Clipboard } from "@effect/platform-browser"
 import {
 	MaritimeAttempt,
@@ -9,23 +11,16 @@ import {
 	type TurnAttempt,
 } from "@settle/game-engine"
 import {
-	ClaimedSeat,
 	ClientMessage,
-	CreatedRoom,
 	MessageId,
 	type Rejection,
 	RoomCode,
-	RoomRefusal,
-	roomPaths,
+	RoomsApi,
 	View,
 	type RoomView,
 } from "@settle/protocol"
 import { Array, type Cause, Duration, Effect, Match, Option, Result, Schema } from "effect"
-// oxlint-disable effecttsgo/unstable-api-usage -- Foldkit's Http layer provides effect/http's HttpClient.
-import * as HttpClient from "effect/http/HttpClient"
-import * as HttpClientError from "effect/http/HttpClientError"
-import * as HttpClientRequest from "effect/http/HttpClientRequest"
-import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import { HttpApiClient } from "effect/http-api"
 import { Command, Dom, Http, ManagedResource, Navigation, type Update } from "foldkit"
 import {
 	isNewer,
@@ -174,19 +169,25 @@ export const replyTimeout = Duration.seconds(10)
 /** How long a socket must stay open before its reconnect backoff starts over. */
 export const stableAfter = Duration.seconds(5)
 
-const RefusalBody = Schema.Union([RoomRefusal, Schema.Struct({ kind: Schema.String })])
+/** A room refusal names its kind; anything else is a failed request. */
+type RoomRequestError =
+	| { readonly kind: string }
+	| HttpClientError.HttpClientError
+	| Schema.SchemaError
+	| Cause.TimeoutError
 
 /**
- * Names an HTTP room request failure honestly: the request never reached the
- * server, or the server answered with something this page cannot read.
+ * Names an HTTP room request failure honestly: the room refused it, the
+ * request never reached the server, or the server answered with something
+ * this page cannot read.
  */
-const requestFailure = (
-	error: HttpClientError.HttpClientError | Schema.SchemaError | Cause.TimeoutError,
-) =>
-	error._tag === "TimeoutError" ||
-	(error._tag === "HttpClientError" && error.reason._tag === "TransportError")
-		? "network"
-		: "unexpected-response"
+const requestFailure = (error: RoomRequestError) =>
+	"kind" in error
+		? error.kind
+		: error._tag === "TimeoutError" ||
+			  (error._tag === "HttpClientError" && error.reason._tag === "TransportError")
+			? "network"
+			: "unexpected-response"
 
 /**
  * How long a create or claim request may take. A server that accepts the
@@ -195,21 +196,17 @@ const requestFailure = (
  */
 export const requestTimeout = Duration.seconds(10)
 
+/** The room endpoints on the page's own origin, through Foldkit's HttpClient. */
+const roomsClient = (origin: string) =>
+	Effect.map(HttpApiClient.make(RoomsApi, { baseUrl: origin }), client => client.rooms)
+
 export const CreateRoom = Command.define("CreateRoom", {
 	args: { origin: Schema.String },
 	messages: [Message.CreatedRoom, Message.FailedCreateRoom],
 	execute: ({ origin }) =>
 		Effect.gen(function* () {
-			const client = yield* HttpClient.HttpClient
-			const response = yield* client.execute(HttpClientRequest.post(`${origin}${roomPaths.create}`))
-
-			if (response.status !== 200) {
-				const refusal = yield* HttpClientResponse.schemaBodyJson(RefusalBody)(response)
-
-				return Message.FailedCreateRoom({ reason: refusal.kind })
-			}
-
-			const created = yield* HttpClientResponse.schemaBodyJson(CreatedRoom)(response)
+			const rooms = yield* roomsClient(origin)
+			const created = yield* rooms.create()
 
 			return Message.CreatedRoom({ code: created.code })
 		}).pipe(
@@ -229,21 +226,8 @@ export const ClaimSeat = Command.define("ClaimSeat", {
 	messages: [Message.ClaimedSeat, Message.RefusedClaim],
 	execute: ({ origin, code, seat }) =>
 		Effect.gen(function* () {
-			const client = yield* HttpClient.HttpClient
-
-			const response = yield* client.execute(
-				HttpClientRequest.post(`${origin}${roomPaths.seats(code)}`).pipe(
-					HttpClientRequest.bodyJsonUnsafe({ seat }),
-				),
-			)
-
-			if (response.status !== 200) {
-				const refusal = yield* HttpClientResponse.schemaBodyJson(RefusalBody)(response)
-
-				return Message.RefusedClaim({ seat, reason: refusal.kind })
-			}
-
-			const claimed = yield* HttpClientResponse.schemaBodyJson(ClaimedSeat)(response)
+			const rooms = yield* roomsClient(origin)
+			const claimed = yield* rooms.claim({ params: { code }, payload: { seat } })
 
 			return Message.ClaimedSeat({ seat: claimed.seat })
 		}).pipe(

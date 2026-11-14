@@ -18,12 +18,12 @@ import {
 } from "@settle/protocol"
 import * as Alchemy from "alchemy"
 import { Array, Effect, Option, Schedule, Schema, String as Str } from "effect"
+import { HttpApiClient } from "effect/http-api"
 import * as Cookies from "effect/http/Cookies"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
-import { HttpApiClient } from "effect/http-api"
 import { expect } from "vite-plus/test"
 import Stack from "../../../infra/alchemy.run"
 
@@ -36,6 +36,8 @@ const stack = beforeAll(deploy(Stack))
 afterAll(destroy({ stackName: Stack.stackName, providers, state: Alchemy.localState() }))
 
 const paths = HttpApiClient.urlBuilder(RoomsApi)
+
+const claimPath = (code: CreatedRoom["code"]) => paths.rooms.claim({ params: { code } })
 
 const decodeFrame = Schema.decodeUnknownSync(ServerFrame)
 
@@ -100,7 +102,7 @@ const claimStatus = (origin: string, code: CreatedRoom["code"], cookie: string) 
 		const client = yield* HttpClient.HttpClient
 
 		const response = yield* client.execute(
-			HttpClientRequest.post(`${origin}${paths.rooms.claim({ params: { code: code } })}`).pipe(
+			HttpClientRequest.post(`${origin}${claimPath(code)}`).pipe(
 				HttpClientRequest.setHeader("Origin", origin),
 				HttpClientRequest.setHeader("Cookie", cookie),
 				HttpClientRequest.bodyJsonUnsafe({ seat: "C" }),
@@ -206,8 +208,8 @@ test(
 		const origin = Option.getOrThrow(Option.fromNullishOr(url))
 		const created = yield* post(origin, paths.rooms.create(), CreatedRoom, {})
 		const { code } = created.body
-		const b = yield* post(origin, paths.rooms.claim({ params: { code: code } }), ClaimedSeat, { seat: "B" })
-		const c = yield* post(origin, paths.rooms.claim({ params: { code: code } }), ClaimedSeat, { seat: "C" })
+		const b = yield* post(origin, claimPath(code), ClaimedSeat, { seat: "B" })
+		const c = yield* post(origin, claimPath(code), ClaimedSeat, { seat: "C" })
 		expect([created.body.seat, b.body.seat, c.body.seat]).toEqual(["A", "B", "C"])
 
 		const seats = yield* Effect.forEach(
@@ -277,7 +279,7 @@ test(
 		const origin = Option.getOrThrow(Option.fromNullishOr(url))
 		const created = yield* post(origin, paths.rooms.create(), CreatedRoom, {})
 		const { code } = created.body
-		const b = yield* post(origin, paths.rooms.claim({ params: { code: code } }), ClaimedSeat, { seat: "B" })
+		const b = yield* post(origin, claimPath(code), ClaimedSeat, { seat: "B" })
 		const both = `${created.cookie}; ${b.cookie}`
 
 		const claim = yield* claimStatus(origin, code, both)
@@ -305,13 +307,7 @@ test(
 		const { code } = created.body
 
 		// The host opens the invite link in the same browser and picks seat B.
-		const again = yield* post(
-			origin,
-			paths.rooms.claim({ params: { code: code } }),
-			ClaimedSeat,
-			{ seat: "B" },
-			created.cookie,
-		)
+		const again = yield* post(origin, claimPath(code), ClaimedSeat, { seat: "B" }, created.cookie)
 
 		expect(again.body.seat).toBe("A")
 		expect(again.cookie).toBe("")
@@ -321,7 +317,7 @@ test(
 
 		const shadowed = yield* post(
 			origin,
-			paths.rooms.claim({ params: { code: code } }),
+			claimPath(code),
 			ClaimedSeat,
 			{ seat: "B" },
 			`${stale}; ${created.cookie}`,
@@ -343,7 +339,7 @@ test(
 		if (lobby.kind === "lobby")
 			expect(Array.map(lobby.seats, seat => seat.claimed)).toEqual([true, false, false, false])
 		else expect.unreachable("Expected the lobby")
-		const b = yield* post(origin, paths.rooms.claim({ params: { code: code } }), ClaimedSeat, { seat: "B" })
+		const b = yield* post(origin, claimPath(code), ClaimedSeat, { seat: "B" })
 		expect(b.body.seat).toBe("B")
 		expect(b.cookie).not.toBe("")
 		host.socket.close(1000, "done")

@@ -15,12 +15,12 @@ import {
 } from "@settle/protocol"
 import { Effect, Layer, Option, Schema } from "effect"
 import * as FileSystem from "effect/FileSystem"
+import { HttpApiBuilder, HttpApiSecurity } from "effect/http-api"
 import * as Etag from "effect/http/Etag"
 import * as HttpPlatform from "effect/http/HttpPlatform"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import { HttpApiBuilder, HttpApiSecurity } from "effect/http-api"
 import * as Path from "effect/Path"
 import GameRoom from "./durable-objects/game-room/game-room"
 import { heldHashes } from "./seat-cookies"
@@ -55,7 +55,11 @@ const notFound = HttpServerResponse.jsonUnsafe({ kind: "not-found" } satisfies R
 })
 
 /** Matches the routes exactly, as the hand-written routing did. */
-const routerConfig = { ignoreTrailingSlash: false, ignoreDuplicateSlashes: false, caseSensitive: true }
+const routerConfig = {
+	ignoreTrailingSlash: false,
+	ignoreDuplicateSlashes: false,
+	caseSensitive: true,
+}
 
 /**
  * Workers serve no files, so the file system and HttpPlatform's file responses
@@ -77,7 +81,7 @@ const sameOrigin = Layer.succeed(SameOrigin, httpEffect =>
 		const request = yield* HttpServerRequest.HttpServerRequest
 
 		if (!requestOrigin(request.headers))
-			return yield* new ForbiddenOrigin({ kind: "forbidden-origin" })
+			return yield* ForbiddenOrigin.make({ kind: "forbidden-origin" })
 
 		return yield* httpEffect
 	}),
@@ -114,7 +118,7 @@ export default class Backend extends Cloudflare.Worker<Backend>()(
 					Effect.gen(function* () {
 						const body = yield* HttpServerRequest.schemaBodyJson(ClaimSeat).pipe(Effect.option)
 
-						if (Option.isNone(body)) return yield* new MalformedRequest({ kind: "malformed" })
+						if (Option.isNone(body)) return yield* MalformedRequest.make({ kind: "malformed" })
 						const held = yield* heldHashes(request.headers)
 						const secret = yield* randomSecret
 						const hash = yield* hashSecret(secret)

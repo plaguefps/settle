@@ -19,7 +19,7 @@ import {
 	View,
 	type RoomView,
 } from "@settle/protocol"
-import { Array, Duration, Effect, Match, Option, Result, Schema } from "effect"
+import { Array, type Cause, Duration, Effect, Match, Option, Result, Schema } from "effect"
 // oxlint-disable effecttsgo/unstable-api-usage -- Foldkit's Http layer provides effect/http's HttpClient.
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientError from "effect/http/HttpClientError"
@@ -179,10 +179,20 @@ const RefusalBody = Schema.Union([RoomRefusal, Schema.Struct({ kind: Schema.Stri
  * Names an HTTP room request failure honestly: the request never reached the
  * server, or the server answered with something this page cannot read.
  */
-const requestFailure = (error: HttpClientError.HttpClientError | Schema.SchemaError) =>
-	error._tag === "HttpClientError" && error.reason._tag === "TransportError"
+const requestFailure = (
+	error: HttpClientError.HttpClientError | Schema.SchemaError | Cause.TimeoutError,
+) =>
+	error._tag === "TimeoutError" ||
+	(error._tag === "HttpClientError" && error.reason._tag === "TransportError")
 		? "network"
 		: "unexpected-response"
+
+/**
+ * How long a create or claim request may take. A server that accepts the
+ * connection but never answers would otherwise leave the button on
+ * "Joining…" with no way forward.
+ */
+export const requestTimeout = Duration.seconds(10)
 
 export const CreateRoom = Command.define("CreateRoom", {
 	args: { origin: Schema.String },
@@ -202,6 +212,7 @@ export const CreateRoom = Command.define("CreateRoom", {
 
 			return Message.CreatedRoom({ code: created.code })
 		}).pipe(
+			Effect.timeout(requestTimeout),
 			Effect.catch(error =>
 				Effect.succeed(Message.FailedCreateRoom({ reason: requestFailure(error) })),
 			),
@@ -235,6 +246,7 @@ export const ClaimSeat = Command.define("ClaimSeat", {
 
 			return Message.ClaimedSeat({ seat: claimed.seat })
 		}).pipe(
+			Effect.timeout(requestTimeout),
 			Effect.catch(error =>
 				Effect.succeed(Message.RefusedClaim({ seat, reason: requestFailure(error) })),
 			),

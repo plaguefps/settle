@@ -515,10 +515,11 @@ test(
 		const origin = Option.getOrThrow(Option.fromNullishOr(url))
 		const room = yield* lobbyWith(origin, [])
 
+		const hostFrames = room.host.frames.length
 		// The room records this claim, but the browser never stores the cookie.
 		const lost = yield* post(origin, claimPath(room.code), ClaimedSeat, { seat: "B" })
 		expect(lost.body.seat).toBe("B")
-		yield* settled([room.host], [room.host.frames.length - 1])
+		yield* settled([room.host], [hostFrames])
 		expect(claimedSeats(latest(room.host))).toEqual(["A", "B"])
 
 		const removal = id++

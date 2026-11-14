@@ -1,6 +1,8 @@
+import { DatabaseSync } from "node:sqlite"
 // oxlint-disable effecttsgo/unstable-api-usage -- the suite talks to the stack through effect/http and builds room paths from effect/http-api.
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as Test from "@alchemy.run/test/Vitest"
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import { type SeatId } from "@settle/game-engine"
 import {
 	type ClaimSeat,
@@ -18,6 +20,7 @@ import {
 } from "@settle/protocol"
 import * as Alchemy from "alchemy"
 import { Array, Duration, Effect, identity, Option, Schedule, Schema, String as Str } from "effect"
+import * as FileSystem from "effect/FileSystem"
 import { HttpApiClient } from "effect/http-api"
 import * as Cookies from "effect/http/Cookies"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
@@ -26,7 +29,12 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import { expect } from "vite-plus/test"
 import Stack from "../../../infra/alchemy.run"
-import { reclaimAfter } from "../src/durable-objects/game-room/room-state"
+import {
+	readStored,
+	reclaimAfter,
+	type SeatCredential,
+} from "../src/durable-objects/game-room/room-state"
+import { cryptoLayer, hashSecret } from "../src/secrets"
 
 const providers = Cloudflare.providers()
 
@@ -386,6 +394,125 @@ test(
 		seatB.socket.close(1000, "done")
 		const again = yield* post(origin, claimPath(code), ClaimedSeat, { seat: "D" }, retry.cookie)
 		expect([again.body.seat, again.cookie]).toEqual(["B", ""])
+	}),
+	120_000,
+)
+
+/**
+ * Seat `hash`'s credential as the room last stored it, read straight from the
+ * Durable Object's SQLite file under the local state directory, never through
+ * the room or its in-memory copy. The value is the record's JSON string,
+ * V8-serialized; its ASCII text sits inside the blob unchanged.
+ */
+const storedCredential = (hash: string) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem
+		const local = ".alchemy/local"
+
+		const folders = yield* fs.readDirectory(local)
+
+		const files = yield* Effect.forEach(Array.filter(folders, Str.endsWith("-GameRoom")), folder =>
+			Effect.map(fs.readDirectory(`${local}/${folder}`), names =>
+				Array.map(
+					Array.filter(names, name => Str.endsWith(".sqlite")(name) && name !== "metadata.sqlite"),
+					name => `${local}/${folder}/${name}`,
+				),
+			),
+		)
+
+		for (const file of Array.flatten(files)) {
+			const raw = yield* Effect.sync(() => recordIn(file))
+
+			if (Option.isNone(raw) || !Str.includes(hash)(raw.value)) continue
+
+			const json = Option.match(Str.indexOf('{"schema"')(raw.value), {
+				onNone: () => raw.value,
+				onSome: start => Str.slice(start)(raw.value),
+			})
+
+			const read = yield* readStored(Option.some(json))
+
+			if (read.kind !== "ready")
+				return yield* Effect.die(new Error(`stored room unreadable: ${file}`))
+
+			return Array.findFirst(read.room.seats, credential => credential.hash === hash)
+		}
+
+		return Option.none<SeatCredential>()
+	}).pipe(Effect.provide(NodeFileSystem.layer), Effect.orDie)
+
+/** The stored `room` value in one Durable Object SQLite file, as text, if it holds one. */
+const recordIn = (file: string): Option.Option<string> => {
+	const db = new DatabaseSync(file, { readOnly: true })
+
+	try {
+		const blob = db.prepare("select value from _cf_KV where key = 'room'").get()?.value
+
+		return blob instanceof Uint8Array
+			? Option.some(new TextDecoder("latin1").decode(blob))
+			: Option.none()
+	} catch {
+		// A file still being created has no record table yet.
+		return Option.none()
+	} finally {
+		db.close()
+	}
+}
+
+/** The hash the room stores for the secret in a `settle-seat=<secret>` cookie. */
+const cookieHash = (cookie: string) =>
+	hashSecret(Str.replace(/^settle-seat=/, "")(cookie)).pipe(Effect.provide(cryptoLayer))
+
+test(
+	"a seat that opened a socket is stored as connected and never reclaimed, whether its socket is open or closed",
+	Effect.gen(function* () {
+		const { url } = yield* stack
+		const origin = Option.getOrThrow(Option.fromNullishOr(url))
+
+		const rooms = yield* Effect.forEach(["open", "closed"] as const, kept =>
+			Effect.gen(function* () {
+				const created = yield* post(origin, paths.rooms.create(), CreatedRoom, {})
+				const { code } = created.body
+				const b = yield* post(origin, claimPath(code), ClaimedSeat, { seat: "B" })
+				const seat = yield* connect(origin, code, "B", b.cookie)
+				yield* settled([seat], [0])
+				expect(latest(seat).view.viewer).toBe("B")
+
+				if (kept === "closed") seat.socket.close(1000, "done")
+				const hash = yield* cookieHash(b.cookie)
+
+				return { kept, code, cookie: b.cookie, seat, hash }
+			}),
+		)
+
+		// The accept is in storage, not only in the room's memory.
+		for (const room of rooms) {
+			const stored = yield* storedCredential(room.hash)
+			expect(Option.map(stored, ({ seat, connected }) => ({ seat, connected }))).toEqual(
+				Option.some({ seat: "B", connected: true }),
+			)
+		}
+
+		yield* Effect.sleep(Duration.sum(reclaimAfter, Duration.seconds(2)))
+
+		for (const room of rooms) {
+			const before = room.seat.frames.length
+			const stranger = yield* post(origin, claimPath(room.code), ClaimedSeat, { seat: "B" })
+			expect({ kept: room.kept, seat: stranger.body.seat }).toEqual({ kept: room.kept, seat: "C" })
+
+			const stored = yield* storedCredential(room.hash)
+			expect(Option.map(stored, credential => credential.seat)).toEqual(Option.some("B"))
+
+			const refused = yield* upgradeRefused(origin, room.code, room.cookie)
+			expect(refused).toBe(false)
+
+			if (room.kept === "open") {
+				// The owner's socket stays seat B's and sees C's claim.
+				yield* settled([room.seat], [before])
+				expect(latest(room.seat).view.viewer).toBe("B")
+				room.seat.socket.close(1000, "done")
+			}
+		}
 	}),
 	120_000,
 )

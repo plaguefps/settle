@@ -11,6 +11,8 @@ import {
 	ClaimSeat,
 	describeChange,
 	initOnline,
+	notConnectedText,
+	notSentText,
 	offersJoin,
 	offersReconnect,
 	probeAfter,
@@ -820,5 +822,68 @@ describe("online reload", () => {
 		])
 
 		expect(after.model.log).toEqual(["Seats claimed: A, B."])
+	})
+})
+
+describe("online connection notices", () => {
+	const roll = rollOf(frame(5))
+
+	for (const drop of [
+		Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+		Message.FailedSocket({ epoch: 1 }),
+	])
+		it(`says an action awaiting its reply was abandoned when the socket drops (${drop._tag})`, () => {
+			const dropped = run(holding(5), [Message.AttemptedTurn({ attempt: roll }), drop])
+
+			expect(dropped.model.pending).toEqual(Option.none())
+			expect(dropped.model.notice).toEqual(
+				Option.some(
+					"Connection lost. Reconnecting. Your last action got no reply and will not be resent; the board will show whether it applied.",
+				),
+			)
+
+			// The send then fails on the closed socket: the room never saw it, and it is not resent.
+			const failed = run(dropped.model, [Message.FailedSend({ id: 1, reason: "not-connected" })])
+
+			expect(failed.model.placementError).toEqual(Option.some(notSentText))
+			expect(failed.model.notice).toEqual(dropped.model.notice)
+			expect(names([...dropped.commands, ...failed.commands])).toEqual([
+				"SendFrame",
+				"AwaitReply",
+				"WaitToReconnect",
+			])
+		})
+
+	it("keeps the plain drop notice when nothing was pending, and ignores an older action's late failure", () => {
+		const dropped = run(holding(5), [Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" })])
+
+		expect(dropped.model.notice).toEqual(Option.some("Connection lost. Reconnecting."))
+
+		const late = { ...dropped.model, nextId: 3 }
+		expect(run(late, [Message.FailedSend({ id: 1, reason: "not-connected" })]).model).toBe(late)
+	})
+
+	it("clears the not-connected hint once the socket opens again, and keeps other errors", () => {
+		const offline = run(holding(5), [
+			Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+			Message.AttemptedTurn({ attempt: roll }),
+		])
+
+		expect(offline.model.placementError).toEqual(Option.some(notConnectedText))
+		expect(names(offline.commands)).toEqual(["WaitToReconnect"])
+
+		const back = run(offline.model, [
+			Message.ElapsedReconnectDelay({ epoch: 1 }),
+			Message.OpenedSocket({ epoch: 2 }),
+		])
+
+		expect(back.model.placementError).toEqual(Option.none())
+
+		const unsent = run({ ...offline.model, placementError: Option.some(notSentText) }, [
+			Message.ElapsedReconnectDelay({ epoch: 1 }),
+			Message.OpenedSocket({ epoch: 2 }),
+		])
+
+		expect(unsent.model.placementError).toEqual(Option.some(notSentText))
 	})
 })

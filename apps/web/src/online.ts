@@ -414,6 +414,15 @@ const connect = (model: OnlineModel, attempt: number): OnlineModel => ({
 	connection: { kind: "connecting", epoch: model.epoch + 1, attempt, seated: true },
 })
 
+/**
+ * The notice for a socket that dropped. An action still awaiting its reply is
+ * abandoned, never resent; the notice says so beside the lost connection.
+ */
+const lostText = (model: OnlineModel) =>
+	Option.isSome(model.pending)
+		? "Connection lost. Reconnecting. Your last action got no reply and will not be resent; the board will show whether it applied."
+		: "Connection lost. Reconnecting."
+
 /** Drops the socket and retries after a backoff. A pending action is abandoned, never resent. */
 const wait = (model: OnlineModel, attempt: number, notice: string): Return => ({
 	model: {
@@ -465,9 +474,14 @@ const error = (model: OnlineModel, text: string): Return => ({
 	model: { ...model, placementError: Option.some(text) },
 })
 
+/** Shown when an action is attempted with no open socket. It clears once a socket opens. */
+export const notConnectedText = "Not connected to the room. Wait for the connection to return."
+
+/** Shown when the socket refused an action outright, so the room never saw it. */
+export const notSentText = "Not connected to the room. Your action was not sent."
+
 const submit = (model: OnlineModel, attempt: SetupAttempt | TurnAttempt): Return => {
-	if (model.connection.kind !== "open")
-		return error(model, "Not connected to the room. Wait for the connection to return.")
+	if (model.connection.kind !== "open") return error(model, notConnectedText)
 
 	if (Option.isSome(model.pending))
 		return error(model, "Waiting for the room to answer your last action.")
@@ -935,6 +949,11 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 							...model,
 							connection: { kind: "open", epoch, attempt: model.connection.attempt },
 							refusals: noRefusals,
+							// The not-connected hint no longer holds; any other error stays until the next view.
+							placementError: Option.filter(
+								model.placementError,
+								text => text !== notConnectedText,
+							),
 							notice:
 								model.connection.attempt > 0 || Option.isSome(model.held)
 									? Option.some("Connected to the room.")
@@ -949,7 +968,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 		FailedSocket: ({ epoch }) => {
 			// A model restored while open (a hot reload) re-acquires its socket; a failure there is a drop.
 			if (model.connection.kind === "open" && model.connection.epoch === epoch)
-				return wait(model, model.connection.attempt + 1, "Connection lost. Reconnecting.")
+				return wait(model, model.connection.attempt + 1, lostText(model))
 
 			if (model.connection.kind !== "connecting" || model.connection.epoch !== epoch)
 				return { model }
@@ -1028,7 +1047,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 					},
 				}
 
-			return wait(model, model.connection.attempt + 1, "Connection lost. Reconnecting.")
+			return wait(model, model.connection.attempt + 1, lostText(model))
 		},
 		ElapsedReconnectDelay: ({ epoch }) =>
 			model.connection.kind !== "waiting" ||
@@ -1079,15 +1098,19 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 				? { model }
 				: error(model, "The room sent a frame this page cannot read. Reload to continue."),
 		SentFrame: () => ({ model }),
-		FailedSend: ({ id, reason }) =>
-			!reply(model, Option.some(id))
-				? { model }
-				: error(
-						{ ...model, pending: Option.none() },
-						reason === "encode"
-							? "This page could not encode that action, so it was not sent. Reload the page."
-							: "Not connected to the room. Your action was not sent.",
-					),
+		FailedSend: ({ id, reason }) => {
+			const sendText =
+				reason === "encode"
+					? "This page could not encode that action, so it was not sent. Reload the page."
+					: notSentText
+
+			if (reply(model, Option.some(id)))
+				return error({ ...model, pending: Option.none() }, sendText)
+
+			// A drop processed first already abandoned this action; its failed send still proves
+			// the room never saw it, so say so. An older action's late failure is not news.
+			return id === model.nextId - 1 ? error(model, sendText) : { model }
+		},
 		TimedOutReply: ({ id }) => {
 			if (!reply(model, Option.some(id))) return { model }
 

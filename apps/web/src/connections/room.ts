@@ -7,31 +7,32 @@ import {
 	type View,
 } from "@settle/protocol"
 import {
-	type Cause,
 	Duration,
 	Effect,
+	Exit,
 	Option,
 	Order,
 	Predicate,
-	Queue,
+	Ref,
 	Schedule,
 	Schema,
+	Scope,
 	Stream,
 	String as Str,
 } from "effect"
+// oxlint-disable effecttsgo/unstable-api-usage -- The room socket uses Effect's Socket module, marked unstable in effect 4.1.4.
+import * as Socket from "effect/socket/Socket"
 import { ManagedResource, Subscription } from "foldkit"
 import { Message } from "../main"
 
-/** What the socket hands the room subscription: a raw text frame, or its close. */
-export type Inbound =
-	| { readonly kind: "frame"; readonly text: string }
-	| { readonly kind: "closed"; readonly code: number; readonly reason: string }
-
-/** An open room socket and the frames it has received but nobody has read yet. */
+/** An open room socket: its reader and writer, the scope that owns them, and whether it is still up. */
 export type RoomChannel = {
 	readonly epoch: number
-	readonly socket: WebSocket
-	readonly inbox: Queue.Queue<Inbound, Cause.Done>
+	readonly reader: Socket.Reader
+	readonly writer: Socket.Writer
+	readonly scope: Scope.Closeable
+	/** Cleared when the frames stream sees the socket end, so a send never reaches a dead socket. */
+	readonly alive: Ref.Ref<boolean>
 }
 
 export const RoomSocket = ManagedResource.tag<RoomChannel>()("RoomSocket")
@@ -57,53 +58,79 @@ export type ConnectionRequest = typeof ConnectionRequest.Type
 export const socketUrl = ({ origin, code }: { readonly origin: string; readonly code: RoomCode }) =>
 	`${Str.replace(/^http/, "ws")(origin)}${roomPaths.socket(code)}`
 
+/** How long an upgrade may take before it counts as refused. */
+const openTimeout = Duration.seconds(10)
+
 /**
- * Opens one WebSocket. Frames are queued from the first event, so a view the
- * room sends right after the upgrade waits for the subscription. The browser
- * sends the HttpOnly seat cookie with the upgrade; this code never reads it.
+ * Opens one WebSocket through Effect's Socket module. Acquiring the reader
+ * dials, attaches listeners before the open, and buffers every frame from the
+ * first event, so a view the room sends right after the upgrade waits for the
+ * subscription. The browser sends the HttpOnly seat cookie with the upgrade;
+ * this code never reads it.
  */
-const open = ({ url, epoch }: { readonly url: string; readonly epoch: number }) =>
+export const openChannel = ({ url, epoch }: { readonly url: string; readonly epoch: number }) =>
 	Effect.gen(function* () {
-		const inbox = yield* Queue.unbounded<Inbound, Cause.Done>()
+		const scope = yield* Scope.make()
 
-		const socket = yield* Effect.callback<WebSocket, SocketRefused>(resume => {
-			const socket = new WebSocket(url)
+		const { reader, writer } = yield* Effect.gen(function* () {
+			const socket = yield* Socket.makeWebSocket(url, { openTimeout })
+			const reader = yield* socket.reader
+			const writer = yield* socket.writer
 
-			socket.addEventListener("message", event => {
-				if (Predicate.isString(event.data))
-					Queue.offerUnsafe(inbox, { kind: "frame", text: event.data })
-			})
+			return { reader, writer }
+		}).pipe(
+			Scope.provide(scope),
+			Effect.onError(cause => Scope.close(scope, Exit.failCause(cause))),
+			Effect.mapError(() => SocketRefused.make({ epoch })),
+		)
 
-			socket.addEventListener("close", event => {
-				Queue.offerUnsafe(inbox, { kind: "closed", code: event.code, reason: event.reason })
-				Queue.endUnsafe(inbox)
-				// Ignored once the socket has opened; the subscription reports that close instead.
-				resume(Effect.fail(SocketRefused.make({ epoch })))
-			})
+		const alive = yield* Ref.make(true)
 
-			socket.addEventListener("open", () => resume(Effect.succeed(socket)))
-
-			return Effect.sync(() => socket.close(1000, "cancelled"))
-		})
-
-		return { epoch, socket, inbox } satisfies RoomChannel
+		return { epoch, reader, writer, scope, alive } satisfies RoomChannel
 	})
 
-const close = (channel: RoomChannel) =>
-	Effect.try(() => channel.socket.close(1000, "released")).pipe(Effect.ignore)
+/** Closes the socket with code 1000, which the room treats as a normal leave. */
+export const closeChannel = (channel: RoomChannel) => Scope.close(channel.scope, Exit.void)
 
 const EpochOf = Schema.Struct({ epoch: Schema.Int })
 
 /** Decodes each frame at the boundary. Nothing but a `ServerMessage` reaches the model. */
 const toMessage =
 	(epoch: number) =>
-	(inbound: Inbound): Effect.Effect<Message> =>
-		inbound.kind === "closed"
-			? Effect.succeed(Message.ClosedSocket({ epoch, code: inbound.code, reason: inbound.reason }))
-			: Schema.decodeEffect(ServerFrame)(inbound.text).pipe(
+	(frame: string | Uint8Array): Effect.Effect<Message> =>
+		Predicate.isString(frame)
+			? Schema.decodeEffect(ServerFrame)(frame).pipe(
 					Effect.map(message => Message.ReceivedFrame({ epoch, message })),
 					Effect.orElseSucceed(() => Message.ReceivedMalformedFrame({ epoch })),
 				)
+			: // The room sends only text frames; a binary frame is reported, never decoded.
+				Effect.succeed(Message.ReceivedMalformedFrame({ epoch }))
+
+/**
+ * The close the model learns when the socket ends. A close carries the room's
+ * code and reason unchanged; any other failure after the open is reported as
+ * 1006, an abnormal close with no reason.
+ */
+const closedMessage = (epoch: number, error: Socket.SocketError) =>
+	error.reason._tag === "SocketCloseError"
+		? Message.ClosedSocket({
+				epoch,
+				code: error.reason.code,
+				reason: Option.getOrElse(Option.fromNullishOr(error.reason.closeReason), () => ""),
+			})
+		: Message.ClosedSocket({ epoch, code: 1006, reason: "" })
+
+/** Every frame the socket delivers, then one close Message when it ends. */
+const channelFrames = (channel: RoomChannel) =>
+	Stream.fromEffectRepeat(channel.reader.pull).pipe(
+		Stream.flattenArray,
+		Stream.mapEffect(toMessage(channel.epoch)),
+		Stream.catch(error =>
+			Stream.fromEffect(
+				Ref.set(channel.alive, false).pipe(Effect.as(closedMessage(channel.epoch, error))),
+			),
+		),
+	)
 
 /** How long the frames subscription waits for its epoch's socket to be acquired. */
 const acquireWait = Duration.seconds(15)
@@ -129,7 +156,7 @@ export const framesFrom = <E, R>({
 			),
 			Effect.retry(Schedule.spaced(Duration.millis(50))),
 			Effect.timeout(acquireWait),
-			Effect.map(channel => Stream.mapEffect(Stream.fromQueue(channel.inbox), toMessage(epoch))),
+			Effect.map(channelFrames),
 			Effect.orElseSucceed((): Stream.Stream<Message> => Stream.empty),
 		),
 	)
@@ -152,8 +179,9 @@ export const roomConnection = <Model>(
 			resource: RoomSocket,
 			modelToMaybeRequirements: model =>
 				Option.map(request(model), ({ url, epoch }) => ({ url, epoch })),
-			acquire: open,
-			release: close,
+			acquire: request =>
+				openChannel(request).pipe(Effect.provide(Socket.layerWebSocketConstructorGlobal)),
+			release: closeChannel,
 			onAcquired: channel => Message.OpenedSocket({ epoch: channel.epoch }),
 			onReleased: () => Message.ReleasedSocket(),
 			onAcquireError: error =>
@@ -184,17 +212,35 @@ export const roomConnection = <Model>(
 	),
 })
 
-/** Sends one client message on the open socket. Fails when no socket is open. */
-export const sendMessage = (message: ClientMessage) =>
+/** How long a send may wait on the socket's writer before it counts as not connected. */
+const writeWait = Duration.seconds(2)
+
+/**
+ * Sends one client message on the open socket. Fails when no socket is open:
+ * the Socket writer waits for an open socket rather than failing, so a socket
+ * that has ended is refused here, and a write that cannot start times out.
+ */
+export const sendOn = ({
+	channel,
+	message,
+}: {
+	readonly channel: RoomChannel
+	readonly message: ClientMessage
+}) =>
 	Effect.gen(function* () {
-		const channel = yield* RoomSocket.get
 		const frame = yield* Schema.encodeEffect(ClientFrame)(message)
+		const alive = yield* Ref.get(channel.alive)
 
-		if (channel.socket.readyState !== WebSocket.OPEN)
-			return yield* SocketRefused.make({ epoch: channel.epoch })
+		if (!alive) return yield* SocketRefused.make({ epoch: channel.epoch })
 
-		yield* Effect.try(() => channel.socket.send(frame))
+		yield* channel.writer.write(frame).pipe(
+			Effect.timeout(writeWait),
+			Effect.mapError(() => SocketRefused.make({ epoch: channel.epoch })),
+		)
 	})
+
+export const sendMessage = (message: ClientMessage) =>
+	Effect.flatMap(RoomSocket.get, channel => sendOn({ channel, message }))
 
 const viewKey = (frame: View) => {
 	const { view } = frame

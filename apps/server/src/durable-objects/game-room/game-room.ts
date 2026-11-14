@@ -221,7 +221,10 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 								if (read.kind === "missing") return refuse(404, "no-room")
 
 								if (read.kind === "unavailable") return refuse(503, "room-unavailable")
-								const seat = heldSeat({ room: read.room, held })
+								const holding = heldSeat({ room: read.room, held })
+
+								if (Result.isFailure(holding)) return refuse(409, "ambiguous-seat")
+								const seat = holding.success
 
 								if (Option.isNone(seat)) return refuse(401, "no-seat")
 

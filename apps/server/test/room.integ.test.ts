@@ -8,6 +8,7 @@ import {
 	ClientFrame,
 	type ClientMessage,
 	CreatedRoom,
+	RoomRefusal,
 	roomPaths,
 	ServerFrame,
 	type ServerMessage,
@@ -87,6 +88,46 @@ const connect = (origin: string, code: CreatedRoom["code"], seat: SeatId, cookie
 
 		socket.addEventListener("open", () => resume(Effect.succeed({ seat, socket, frames })))
 		socket.addEventListener("error", () => resume(Effect.die(new Error(`socket ${seat} refused`))))
+	})
+
+/** Posts a claim and returns the raw status and refusal kind, for refused requests. */
+const claimStatus = (origin: string, code: CreatedRoom["code"], cookie: string) =>
+	Effect.gen(function* () {
+		const client = yield* HttpClient.HttpClient
+
+		const response = yield* client.execute(
+			HttpClientRequest.post(`${origin}${roomPaths.seats(code)}`).pipe(
+				HttpClientRequest.setHeader("Origin", origin),
+				HttpClientRequest.setHeader("Cookie", cookie),
+				HttpClientRequest.bodyJsonUnsafe({ seat: "C" }),
+			),
+		)
+
+		const body = yield* HttpClientResponse.schemaBodyJson(RoomRefusal)(response)
+
+		return {
+			status: response.status,
+			kind: body.kind,
+			setCookie: Cookies.toCookieHeader(response.cookies),
+		}
+	}).pipe(Effect.provide(FetchHttpClient.layer), Effect.orDie)
+
+/** True when the socket upgrade is refused before it opens. */
+const upgradeRefused = (origin: string, code: CreatedRoom["code"], cookie: string) =>
+	Effect.callback<boolean>(resume => {
+		const url = `${Str.replace(/^http/, "ws")(origin)}${roomPaths.socket(code)}`
+
+		// Node's WebSocket takes request headers in its second argument, which DOM typings omit.
+		const socket: WebSocket = Reflect.construct(WebSocket, [
+			url,
+			{ headers: { Origin: origin, Cookie: cookie } },
+		])
+
+		socket.addEventListener("open", () => {
+			socket.close(1000, "done")
+			resume(Effect.succeed(false))
+		})
+		socket.addEventListener("error", () => resume(Effect.succeed(true)))
 	})
 
 /** Waits until every socket has received a frame beyond `counts`. */
@@ -223,6 +264,32 @@ test(
 		again.socket.close(1000, "done")
 	}),
 	180_000,
+)
+
+test(
+	"a request carrying cookies for two different seats is refused on claim and upgrade",
+	Effect.gen(function* () {
+		const { url } = yield* stack
+		const origin = Option.getOrThrow(Option.fromNullishOr(url))
+		const created = yield* post(origin, roomPaths.create, CreatedRoom, {})
+		const { code } = created.body
+		const b = yield* post(origin, roomPaths.seats(code), ClaimedSeat, { seat: "B" })
+		const both = `${created.cookie}; ${b.cookie}`
+
+		const claim = yield* claimStatus(origin, code, both)
+		expect(claim).toEqual({ status: 409, kind: "ambiguous-seat", setCookie: "" })
+
+		const bothRefused = yield* upgradeRefused(origin, code, both)
+		expect(bothRefused).toBe(true)
+
+		// Each cookie alone still opens its own seat.
+		const aloneRefused = yield* Effect.forEach([created.cookie, b.cookie], cookie =>
+			upgradeRefused(origin, code, cookie),
+		)
+
+		expect(aloneRefused).toEqual([false, false])
+	}),
+	60_000,
 )
 
 test(

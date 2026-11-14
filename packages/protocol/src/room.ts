@@ -47,6 +47,7 @@ export const RoomRefusal = Schema.Struct({
 		"no-seat",
 		"not-found",
 		"room-unavailable",
+		"ambiguous-seat",
 	]),
 })
 

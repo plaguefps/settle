@@ -533,9 +533,28 @@ describe("room lobby", () => {
 				Result.succeed({ room, seat: "B", fresh: false }),
 			)
 
-		expect(heldSeat({ room, held: [foreign, hashOf("A")] })).toEqual(Option.some("A"))
-		expect(heldSeat({ room, held: [foreign] })).toEqual(Option.none())
+		expect(heldSeat({ room, held: [foreign, hashOf("A")] })).toEqual(
+			Result.succeed(Option.some("A")),
+		)
+		expect(heldSeat({ room, held: [foreign] })).toEqual(Result.succeed(Option.none()))
+		expect(heldSeat({ room, held: [hashOf("A"), hashOf("A")] })).toEqual(
+			Result.succeed(Option.some("A")),
+		)
 		expect(unwrap(claim(room, "C", hashOf("C"), [foreign, foreign])).fresh).toBe(true)
+	})
+
+	it("refuses a request whose cookies match two different seats", () => {
+		const room = lobby(["A", "B"])
+		const ambiguous = Result.fail({ kind: "ambiguous-seat" })
+
+		expect(heldSeat({ room, held: [hashOf("A"), hashOf("B")] })).toEqual(ambiguous)
+		expect(claim(room, "C", hashOf("C"), [hashOf("B"), hashOf("A")])).toEqual(ambiguous)
+
+		const started = unwrap(
+			step({ room: lobby(["A", "B", "C"]), seat: "A", message: { kind: "start", id: 4 } }),
+		)
+
+		expect(claim(started, "D", hashOf("D"), [hashOf("A"), hashOf("C")])).toEqual(ambiguous)
 	})
 
 	it("returns a held seat after the game starts", () => {

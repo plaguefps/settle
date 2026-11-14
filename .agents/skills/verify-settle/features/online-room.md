@@ -38,7 +38,7 @@ Open each with `preview_open({url, reuseExistingTab:false, open:false})` and kee
 ## Proof points
 
 - Privacy: in every tab, `document.querySelectorAll('.seat-summary dl').length === 1`, and that panel is the tab's own seat. The other panels show `.hand-count`. Received frames are not reachable from the page; read the room's frames with `apps/server/test/probe.mjs` when a transcript is needed.
-- Status: `#online-status` always shows the connection (`Connected.`, `Connection lost. Retrying (attempt n).`, `Room unavailable.`) and the latest notice. A rejected action appears in the turn status as `The room rejected that action: <reason>.` and the view stays as it was.
+- Status: `#online-status` always shows the connection (`Connected.`, `Connection lost. Retrying (attempt n).`, `Room unavailable.`, `Disconnected: ...`) and the latest notice. `Reconnect now` appears whenever the tab is not connected. `Join again` appears when the room no longer knows the seat or after three failed connects in a row. A rejected action appears in the turn status as `The room rejected that action: <reason>.`, or in the lobby under the banner, and the view stays as it was. An action with no reply for 10 seconds reconnects and is not resent.
 - Reload: reloading a tab mid-game returns the same seat, board, and hand with no join step.
 - Idle: after 40 seconds idle, an action still applies in every tab, with no reconnect notice.
 

@@ -17,24 +17,43 @@ interface Sent {
 }
 
 /** A fetch that records each request and answers with `respond`. */
-const server = (respond: () => Promise<Response>) => {
+const server = (respond: Effect.Effect<Response>) => {
 	const sent: Array<Sent> = []
 
-	const fetch: typeof globalThis.fetch = async (input, init) => {
-		const request = new Request(input, init)
-		sent.push({ method: request.method, url: request.url, body: await request.text() })
+	const fetch: typeof globalThis.fetch = (input, init) =>
+		Effect.runPromise(
+			Effect.gen(function* () {
+				const request = new Request(input, init)
+				const body = yield* Effect.promise(() => request.text())
+				sent.push({ method: request.method, url: request.url, body })
 
-		return respond()
-	}
+				return yield* respond
+			}),
+		)
 
 	return { sent, fetch }
 }
 
-const reply = (status: number, body: string) => () =>
-	Promise.resolve(new Response(body, { status, headers: { "content-type": "application/json" } }))
+const reply = (status: number, body: string) =>
+	Effect.sync(() => new Response(body, { status, headers: { "content-type": "application/json" } }))
+
+/** A fetch that rejects, as a browser does when the server cannot be reached. */
+const unreachable = Effect.die("Failed to fetch")
 
 const run = <A>(effect: Effect.Effect<A>, fetch: typeof globalThis.fetch) =>
 	Effect.runPromise(effect.pipe(Effect.provideService(FetchHttpClient.Fetch, fetch)))
+
+/** Both commands against one server, with the Messages each produced. */
+const both = (fetch: typeof globalThis.fetch) =>
+	Promise.all([
+		run(CreateRoom({ origin }).effect, fetch),
+		run(ClaimSeat({ origin, code, seat: "B" }).effect, fetch),
+	])
+
+const failedWith = (reason: string) => [
+	Message.FailedCreateRoom({ reason }),
+	Message.RefusedClaim({ seat: "B", reason }),
+]
 
 const refusals = [
 	[400, "malformed"],
@@ -49,63 +68,52 @@ const refusals = [
 ] as const
 
 describe("create and claim requests", () => {
-	it("create posts to the rooms endpoint and returns the new code", async () => {
-		const { sent, fetch } = server(reply(200, JSON.stringify({ code, seat: "A" })))
-		const message = await run(CreateRoom({ origin }).effect, fetch)
-		expect(message).toEqual(Message.CreatedRoom({ code }))
-		expect(sent).toEqual([{ method: "POST", url: `${origin}/api/rooms`, body: "" }])
+	it("create posts to the rooms endpoint and returns the new code", () => {
+		const { sent, fetch } = server(reply(200, `{"code":"${code}","seat":"A"}`))
+
+		return run(CreateRoom({ origin }).effect, fetch).then(message => {
+			expect(message).toEqual(Message.CreatedRoom({ code }))
+			expect(sent).toEqual([{ method: "POST", url: `${origin}/api/rooms`, body: "" }])
+		})
 	})
 
-	it("claim posts the named seat and returns the seat the room assigned", async () => {
-		const { sent, fetch } = server(reply(200, JSON.stringify({ code, seat: "C" })))
-		const message = await run(ClaimSeat({ origin, code, seat: "B" }).effect, fetch)
-		expect(message).toEqual(Message.ClaimedSeat({ seat: "C" }))
+	it("claim posts the named seat and returns the seat the room assigned", () => {
+		const { sent, fetch } = server(reply(200, `{"code":"${code}","seat":"C"}`))
 
-		expect(sent).toEqual([
-			{ method: "POST", url: `${origin}/api/rooms/${code}/seats`, body: '{"seat":"B"}' },
-		])
+		return run(ClaimSeat({ origin, code, seat: "B" }).effect, fetch).then(message => {
+			expect(message).toEqual(Message.ClaimedSeat({ seat: "C" }))
+
+			expect(sent).toEqual([
+				{ method: "POST", url: `${origin}/api/rooms/${code}/seats`, body: '{"seat":"B"}' },
+			])
+		})
 	})
 
-	it.each(refusals)("a %i %s refusal names its kind", async (status, kind) => {
-		const { fetch } = server(reply(status, JSON.stringify({ kind })))
-		expect(await run(CreateRoom({ origin }).effect, fetch)).toEqual(
-			Message.FailedCreateRoom({ reason: kind }),
-		)
+	it.each(refusals)("a %i %s refusal names its kind", (status, kind) =>
+		both(server(reply(status, `{"kind":"${kind}"}`)).fetch).then(messages =>
+			expect(messages).toEqual(failedWith(kind)),
+		),
+	)
 
-		expect(await run(ClaimSeat({ origin, code, seat: "B" }).effect, fetch)).toEqual(
-			Message.RefusedClaim({ seat: "B", reason: kind }),
-		)
-	})
-
+	// Before the typed client, the last two passed the body's kind through.
 	it.each([
 		["an unreadable error page", reply(502, "<html>Bad gateway</html>")],
-		["a success the page cannot read", reply(200, JSON.stringify({ code: "nope", seat: "A" }))],
-		["a refusal under the wrong status", reply(500, JSON.stringify({ kind: "malformed" }))],
-		["a refusal kind this page does not know", reply(409, JSON.stringify({ kind: "brand-new" }))],
-	])("%s is an unexpected response", async (_, respond) => {
-		const { fetch } = server(respond)
-		expect(await run(CreateRoom({ origin }).effect, fetch)).toEqual(
-			Message.FailedCreateRoom({ reason: "unexpected-response" }),
-		)
+		["a success the page cannot read", reply(200, '{"code":"nope","seat":"A"}')],
+		["a refusal under an undeclared status", reply(500, '{"kind":"malformed"}')],
+		["a refusal kind this page does not know", reply(409, '{"kind":"brand-new"}')],
+	])("%s is an unexpected response", (_, respond) =>
+		both(server(respond).fetch).then(messages =>
+			expect(messages).toEqual(failedWith("unexpected-response")),
+		),
+	)
 
-		expect(await run(ClaimSeat({ origin, code, seat: "B" }).effect, fetch)).toEqual(
-			Message.RefusedClaim({ seat: "B", reason: "unexpected-response" }),
-		)
-	})
+	it("an unreachable server is a network failure", () =>
+		both(server(unreachable).fetch).then(messages =>
+			expect(messages).toEqual(failedWith("network")),
+		))
 
-	it("an unreachable server is a network failure", async () => {
-		const { fetch } = server(() => Promise.reject(new TypeError("Failed to fetch")))
-		expect(await run(CreateRoom({ origin }).effect, fetch)).toEqual(
-			Message.FailedCreateRoom({ reason: "network" }),
-		)
-
-		expect(await run(ClaimSeat({ origin, code, seat: "B" }).effect, fetch)).toEqual(
-			Message.RefusedClaim({ seat: "B", reason: "network" }),
-		)
-	})
-
-	it("a server that never answers times out as a network failure", async () => {
-		const { fetch } = server(() => new Promise(() => {}))
+	it("a server that never answers times out as a network failure", () => {
+		const { fetch } = server(Effect.never)
 
 		const timedOut = <A>(effect: Effect.Effect<A>) =>
 			Effect.gen(function* () {
@@ -116,12 +124,9 @@ describe("create and claim requests", () => {
 				return yield* Fiber.join(fiber)
 			}).pipe(Effect.provide(TestClock.layer()))
 
-		expect(await run(timedOut(CreateRoom({ origin }).effect), fetch)).toEqual(
-			Message.FailedCreateRoom({ reason: "network" }),
-		)
-
-		expect(await run(timedOut(ClaimSeat({ origin, code, seat: "B" }).effect), fetch)).toEqual(
-			Message.RefusedClaim({ seat: "B", reason: "network" }),
-		)
+		return Promise.all([
+			run(timedOut(CreateRoom({ origin }).effect), fetch),
+			run(timedOut(ClaimSeat({ origin, code, seat: "B" }).effect), fetch),
+		]).then(messages => expect(messages).toEqual(failedWith("network")))
 	})
 })

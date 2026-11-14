@@ -1,0 +1,93 @@
+// oxlint-disable effecttsgo/unstable-api-usage -- effect/http-api is marked unstable in effect 4.1.4; the operator chose HttpApi for the room endpoints.
+import { Match, Schema } from "effect"
+import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware } from "effect/http-api"
+import { ClaimedSeat, ClaimSeat, CreatedRoom, RoomCode, roomCodePattern, type RoomRefusal } from "./room"
+
+/*
+ * Each refusal travels as exactly `{ "kind": ... }`; the class only picks the status.
+ * Together the classes cover every `RoomRefusal` kind.
+ */
+
+/** 404: no room has this code, or no route matches the request. */
+export class RoomNotFound extends Schema.Error<RoomNotFound>("RoomNotFound")(
+	{ kind: Schema.Literals(["no-room", "not-found"]) },
+	{ httpApiStatus: 404 },
+) {}
+
+/** 400: the request or the stored secret it produced cannot be read. */
+export class MalformedRequest extends Schema.Error<MalformedRequest>("MalformedRequest")(
+	{ kind: Schema.Literal("malformed") },
+	{ httpApiStatus: 400 },
+) {}
+
+/** 403: the request's `Origin` is not the site it was sent to. */
+export class ForbiddenOrigin extends Schema.Error<ForbiddenOrigin>("ForbiddenOrigin")(
+	{ kind: Schema.Literal("forbidden-origin") },
+	{ httpApiStatus: 403 },
+) {}
+
+/** 409: the room's state refuses the request. */
+export class RoomConflict extends Schema.Error<RoomConflict>("RoomConflict")(
+	{ kind: Schema.Literals(["room-exists", "seat-taken", "started", "ambiguous-seat", "no-seat"]) },
+	{ httpApiStatus: 409 },
+) {}
+
+/** 503: the room's stored record cannot be read. */
+export class RoomUnavailable extends Schema.Error<RoomUnavailable>("RoomUnavailable")(
+	{ kind: Schema.Literal("room-unavailable") },
+	{ httpApiStatus: 503 },
+) {}
+
+/** The error for each refusal kind, which also fixes its status. */
+export const refusalError = ({ kind }: RoomRefusal) =>
+	Match.value(kind).pipe(
+		Match.when("no-room", () => new RoomNotFound({ kind: "no-room" })),
+		Match.when("not-found", () => new RoomNotFound({ kind: "not-found" })),
+		Match.when("malformed", () => new MalformedRequest({ kind: "malformed" })),
+		Match.when("forbidden-origin", () => new ForbiddenOrigin({ kind: "forbidden-origin" })),
+		Match.when("room-unavailable", () => new RoomUnavailable({ kind: "room-unavailable" })),
+		Match.orElse(kind => new RoomConflict({ kind })),
+	)
+
+/** Refusals either endpoint may answer with besides the origin check's. */
+const refusals = [RoomNotFound, MalformedRequest, RoomConflict, RoomUnavailable] as const
+
+/**
+ * Refuses a request whose `Origin` is not the host it was sent to, before the
+ * endpoint reads its body. The socket upgrade is not an API endpoint; the room
+ * checks its origin itself.
+ */
+export class SameOrigin extends HttpApiMiddleware.Service<SameOrigin>()("settle/SameOrigin", {
+	error: ForbiddenOrigin,
+}) {}
+
+/**
+ * Room code segment as a router constraint, so a malformed code matches no
+ * route and is refused as `not-found` before any other check.
+ */
+const code = `:code(${roomCodePattern})` as const
+
+export class RoomsGroup extends HttpApiGroup.make("rooms")
+	.add(
+		/** Creates a room; the caller holds seat A, which hosts it. */
+		HttpApiEndpoint.post("create", "/api/rooms", {
+			success: CreatedRoom,
+			error: refusals,
+		}),
+	)
+	.add(
+		/**
+		 * Claims the lowest free seat. The body still names a seat for older
+		 * clients; a browser that already holds a seat here gets it back.
+		 */
+		HttpApiEndpoint.post("claim", `/api/rooms/${code}/seats`, {
+			params: { code: RoomCode },
+			payload: ClaimSeat,
+			success: ClaimedSeat,
+			error: refusals,
+		}),
+	)
+	.middleware(SameOrigin) {}
+
+/** The room HTTP endpoints. The server is built from it and the web client derived from it. */
+export class RoomsApi extends HttpApi.make("settle-rooms").add(RoomsGroup) {}

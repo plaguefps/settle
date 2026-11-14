@@ -1,8 +1,11 @@
 import { SeatId } from "@settle/game-engine"
 import { Schema } from "effect"
 
+/** Unanchored pattern of a room code, shared with the room routes. */
+export const roomCodePattern = "[a-z2-7]{26}"
+
 /** 128 random bits in lowercase RFC 4648 base32, without padding. */
-export const RoomCode = Schema.String.check(Schema.isPattern(/^[a-z2-7]{26}$/))
+export const RoomCode = Schema.String.check(Schema.isPattern(new RegExp(`^${roomCodePattern}$`)))
 
 export type RoomCode = typeof RoomCode.Type
 
@@ -14,19 +17,21 @@ export type SeatSecret = typeof SeatSecret.Type
 /** Name of the per-room seat cookie. Its path is the room's scope. */
 export const seatCookie = "settle-seat"
 
+/**
+ * Paths built by hand: the seat cookie's scope and the socket upgrade, which
+ * are not `RoomsApi` endpoints.
+ */
 export const roomPaths = {
-	create: "/api/rooms",
 	scope: (code: RoomCode) => `/api/rooms/${code}`,
-	seats: (code: RoomCode) => `/api/rooms/${code}/seats`,
 	socket: (code: RoomCode) => `/api/rooms/${code}/socket`,
 } as const
 
-/** `POST /api/rooms` succeeds with the new code and seat A, which hosts the room. */
+/** `RoomsApi` create succeeds with the new code and seat A, which hosts the room. */
 export const CreatedRoom = Schema.Struct({ code: RoomCode, seat: SeatId })
 
 export type CreatedRoom = typeof CreatedRoom.Type
 
-/** `POST /api/rooms/<code>/seats` body. */
+/** `RoomsApi` claim body. */
 export const ClaimSeat = Schema.Struct({ seat: SeatId })
 
 export type ClaimSeat = typeof ClaimSeat.Type

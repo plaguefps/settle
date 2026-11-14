@@ -1,3 +1,4 @@
+import { Clipboard } from "@effect/platform-browser"
 import { Board, createBaseBoard } from "@settle/game-model"
 import { Effect } from "effect"
 import { Runtime } from "foldkit"
@@ -26,6 +27,8 @@ Runtime.run(
 			onUrlRequest: request => Message.RequestedUrl({ request }),
 			onUrlChange: url => Message.ChangedUrl({ url }),
 		},
+		// oxlint-disable-next-line effecttsgo/unstable-api-usage -- the browser Clipboard layer is marked unstable at 4.1.4.
+		resources: Clipboard.layer,
 		managedResources,
 		subscriptions,
 		container: document.getElementById("root"),

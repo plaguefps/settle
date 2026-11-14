@@ -1,3 +1,4 @@
+import { BrowserSocket } from "@effect/platform-browser"
 import {
 	roomPaths,
 	ClientFrame,
@@ -180,7 +181,7 @@ export const roomConnection = <Model>(
 			modelToMaybeRequirements: model =>
 				Option.map(request(model), ({ url, epoch }) => ({ url, epoch })),
 			acquire: request =>
-				openChannel(request).pipe(Effect.provide(Socket.layerWebSocketConstructorGlobal)),
+				openChannel(request).pipe(Effect.provide(BrowserSocket.layerWebSocketConstructor)),
 			release: closeChannel,
 			onAcquired: channel => Message.OpenedSocket({ epoch: channel.epoch }),
 			onReleased: () => Message.ReleasedSocket(),

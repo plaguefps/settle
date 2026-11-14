@@ -1,3 +1,4 @@
+import { Clipboard } from "@effect/platform-browser"
 import {
 	MaritimeAttempt,
 	SeatId,
@@ -317,9 +318,13 @@ export const CopyInvite = Command.define("CopyInvite", {
 	args: { link: Schema.String },
 	messages: [Message.CopiedInvite],
 	execute: ({ link }) =>
-		Effect.tryPromise(() => navigator.clipboard.writeText(link)).pipe(
+		Effect.flatMap(Effect.service(Clipboard.Clipboard), clipboard =>
+			clipboard.writeString(link),
+		).pipe(
 			Effect.as(Message.CopiedInvite({ copied: true })),
-			Effect.orElseSucceed(() => Message.CopiedInvite({ copied: false })),
+			Effect.catchTag("ClipboardError", () =>
+				Effect.succeed(Message.CopiedInvite({ copied: false })),
+			),
 		),
 })
 
@@ -333,7 +338,8 @@ export const FocusOnline = Command.define("FocusOnline", {
 		),
 })
 
-export type RoomServices = ManagedResource.ServiceOf<typeof RoomSocket>
+/** Services online Commands use: the room socket, and the browser clipboard the app provides. */
+export type RoomServices = ManagedResource.ServiceOf<typeof RoomSocket> | Clipboard.Clipboard
 
 type Return = Update.Return<OnlineModel, Message, RoomServices>
 

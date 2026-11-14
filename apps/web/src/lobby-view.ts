@@ -145,10 +145,14 @@ const contiguous = (claimed: ReadonlyArray<string>) =>
 	(claimed.length === 3 || claimed.length === 4) &&
 	Array.every(claimed, (seat, index) => seat === "ABCD"[index])
 
-const firstOpen = (lobby: LobbyView) =>
-	Option.map(
-		Array.findFirst(lobby.seats, seat => !seat.claimed),
-		seat => seat.id,
+/** The first open seat that a taken seat follows: the gap a removal leaves, which the next joiner fills. */
+const firstGap = (lobby: LobbyView) =>
+	Option.flatMap(
+		Array.findFirstIndex(lobby.seats, seat => !seat.claimed),
+		index =>
+			Array.some(lobby.seats.slice(index + 1), seat => seat.claimed)
+				? Option.map(Array.get(lobby.seats, index), seat => seat.id)
+				: Option.none(),
 	)
 
 const lobbyPanel = (model: OnlineModel, lobby: LobbyView, h: HtmlBuilder<Message>): Html => {
@@ -212,15 +216,12 @@ const lobbyPanel = (model: OnlineModel, lobby: LobbyView, h: HtmlBuilder<Message
 							[],
 							[
 								!ready
-									? Option.match(
-											Option.filter(firstOpen(lobby), () => claimed.length >= 3),
-											{
-												onNone: () =>
-													"A game needs three or four players. Share the invite link below.",
-												onSome: open =>
-													`Seat ${open} is open. A game needs seats A to C or A to D taken; the next player to join takes seat ${open}.`,
-											},
-										)
+									? Option.match(firstGap(lobby), {
+											onNone: () =>
+												"A game needs three or four players. Share the invite link below.",
+											onSome: open =>
+												`Seat ${open} is open; the next player to join takes it. A game needs seats A to C or A to D taken.`,
+										})
 									: claimed.length === 3
 										? "Seat D stays open. Start now for three players, or wait for a fourth."
 										: "All four seats are taken.",

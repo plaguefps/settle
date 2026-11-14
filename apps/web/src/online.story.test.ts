@@ -1075,6 +1075,35 @@ describe("online seat removal", () => {
 		expect(closed.model.connection).toEqual({ kind: "stopped", reason: "removed" })
 	})
 
+	it("never claims from the lobby when connects keep failing, so a player removed while offline is not re-seated", () => {
+		// The socket dropped before the host removed seat B, so the 4001 close never arrived. Every
+		// reconnect is now refused, and a claim would quietly take a fresh seat in the lobby.
+		const offline = run(guestLobby, [
+			Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+			...Array.flatMap(Array.range(1, 2 * probeAfter), epoch => [
+				Message.ElapsedReconnectDelay({ epoch }),
+				Message.FailedSocket({ epoch: epoch + 1 }),
+			]),
+		])
+
+		expect(names(offline.commands)).not.toContain("ClaimSeat")
+		expect(offline.model.request).toEqual({ kind: "none" })
+		expect(offline.model.connection.kind).toBe("waiting")
+		expect(offline.model.seat).toEqual(Option.some("B"))
+		// Joining stays the player's own choice.
+		expect(offersJoin(offline.model)).toBe(true)
+	})
+
+	it("keeps the removal notice when a copy finishes afterwards", () => {
+		const removed = run(guestLobby, [
+			Message.ClosedSocket({ epoch: 1, code: 4001, reason: "removed" }),
+			Message.CopiedInvite({ copied: true }),
+			Message.CopiedInvite({ copied: false }),
+		])
+
+		expect(removed.model.notice).toEqual(Option.some(removedText))
+	})
+
 	it("shows the join screen on a fresh load without claiming a seat", () => {
 		const reloaded = run(initOnline({ origin, code: Option.some(code) }), [
 			Message.FailedSocket({ epoch: 1 }),

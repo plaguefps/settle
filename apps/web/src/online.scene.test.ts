@@ -156,15 +156,27 @@ describe("online seat removal", () => {
 		run(lobbyAs("B", ["A", "B", "C"]), expectAll(all.selector(".remove-seat")).toHaveCount(0))
 	})
 
-	it("names the open seat when a removal leaves a gap before the start", () => {
+	for (const [claimed, open] of [
+		[["A", "C", "D"], "B"],
+		[["A", "C"], "B"],
+		[["A", "B", "D"], "C"],
+	] as const)
+		it(`names the open seat a removal left between taken seats (${Array.join(claimed, ", ")})`, () => {
+			run(
+				lobbyAs("A", claimed),
+				expect(selector("#start-game")).toBeDisabled(),
+				expect(
+					text(
+						`Seat ${open} is open; the next player to join takes it. A game needs seats A to C or A to D taken.`,
+					),
+				).toExist(),
+			)
+		})
+
+	it("keeps the plain player-count hint when no seat is skipped", () => {
 		run(
-			lobbyAs("A", ["A", "C", "D"]),
-			expect(selector("#start-game")).toBeDisabled(),
-			expect(
-				text(
-					"Seat B is open. A game needs seats A to C or A to D taken; the next player to join takes seat B.",
-				),
-			).toExist(),
+			lobbyAs("A", ["A", "B"]),
+			expect(text("A game needs three or four players. Share the invite link below.")).toExist(),
 		)
 	})
 

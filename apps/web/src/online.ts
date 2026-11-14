@@ -961,14 +961,18 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 				onNone: () => ({ model }),
 				onSome: link => ({ model, commands: [CopyInvite({ link })] }),
 			}),
-		CopiedInvite: ({ copied }) => ({
-			model: {
-				...model,
-				notice: Option.some(
-					copied ? "Invite link copied." : "Copy failed. Select the link and copy it.",
-				),
-			},
-		}),
+		CopiedInvite: ({ copied }) =>
+			// A copy that finishes after the host removed this player must not hide why they left.
+			model.connection.kind === "stopped" && model.connection.reason === "removed"
+				? { model }
+				: {
+						model: {
+							...model,
+							notice: Option.some(
+								copied ? "Invite link copied." : "Copy failed. Select the link and copy it.",
+							),
+						},
+					},
 		OpenedSocket: ({ epoch }) =>
 			model.connection.kind !== "connecting" || model.connection.epoch !== epoch
 				? { model }
@@ -1028,12 +1032,16 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 
 			// The browser cannot read why an upgrade failed. One claim asks the room: with this
 			// browser's cookie it returns the held seat and sets no new one. A tab that holds no
-			// seat, or has a request in flight, does not probe.
+			// seat, or has a request in flight, does not probe. Neither does a tab in the lobby:
+			// there a claim whose cookie matches nothing takes a fresh seat, which would quietly
+			// re-seat a player the host removed while their socket was down. Once the game has
+			// started, a claim can only return a held seat or be refused.
 			if (
 				Option.isNone(model.seat) ||
 				Option.isNone(model.code) ||
 				model.request.kind !== "none" ||
-				Option.isSome(model.pending)
+				Option.isSome(model.pending) ||
+				!Option.exists(model.held, frame => frame.view.kind !== "lobby")
 			)
 				return wait(counted, attempt, unreachable(attempt))
 

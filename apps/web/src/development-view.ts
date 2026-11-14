@@ -45,7 +45,12 @@ export const developmentControls = ({
 	const phase = view.phase
 
 	return Option.match(
-		Option.liftPredicate(view, view => phase.kind !== "terminal" && view.own.id === phase.seat),
+		// While this seat's own trade offer is open it can only cancel it, so the card controls hide.
+		Option.liftPredicate(
+			view,
+			view =>
+				phase.kind !== "terminal" && view.own.id === phase.seat && view.turn.kind !== "offering",
+		),
 		{
 			onNone: () => h.div([], []),
 			onSome: view => {
@@ -79,7 +84,7 @@ export const developmentControls = ({
 						h.button(
 							[
 								h.Id("buy-development"),
-								h.Disabled(Option.isNone(hand.buy)),
+								h.Disabled(Option.isNone(hand.buy) || screen.busy),
 								...Option.toArray(
 									Option.map(hand.buy, attempt => h.OnClick(Message.AttemptedTurn({ attempt }))),
 								),
@@ -131,7 +136,7 @@ export const developmentControls = ({
 											),
 											attempt =>
 												h.button(
-													[h.OnClick(Message.AttemptedTurn({ attempt }))],
+													[h.Disabled(screen.busy), h.OnClick(Message.AttemptedTurn({ attempt }))],
 													[`Play ${label(attempt)}`],
 												),
 										),
@@ -187,7 +192,10 @@ export const developmentControls = ({
 														),
 													),
 													h.button(
-														[h.OnClick(Message.SubmittedDevelopment({ draft }))],
+														[
+															h.Disabled(screen.busy),
+															h.OnClick(Message.SubmittedDevelopment({ draft })),
+														],
 														["Play selected card"],
 													),
 													h.button(

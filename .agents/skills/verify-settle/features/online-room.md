@@ -31,9 +31,10 @@ Open each with `preview_open({url, reuseExistingTab:false, open:false})` and kee
 
 1. Seat A opens `http://localhost:5199/online` and clicks `#create-room`. The URL becomes `/r/<code>`, the lobby shows `You are seat A, the host.` and seats B to D `open`.
 2. Read the code from the URL. Seats B and C open `http://<seat>.localhost:5199/r/<code>`. Each sees `Not seated in this room.` and `#join-room`. Click it once; the button reads `Joining…` and stays disabled until the reply. The room assigns the lowest free seat.
-3. Seat A's `#start-game` reads `Start game with 3 seats` once A to C are taken. Click it. Every tab shows `Initial placement`; only the placing seat's `#placement-target` holds options, others read `Waiting for seat X`.
-4. Place by choosing an option in `#placement-target` with `preview_act` `select`, then clicking the placement button. Each placement appears in the other tabs without reload, and the log reads `Seat X placed a ...`.
-5. After setup, the acting tab shows `#roll`, its own five resource counts, and `N cards in hand` for the others. Turn controls, trades, discards, robber moves, and development cards use the same controls as hot-seat ([normal turns](normal-turns.md), [negotiation](negotiation.md), [development](development.md)), but only in the tab whose seat may act.
+3. In the lobby, seat A sees `Remove` (`#remove-seat-<X>`, named `Remove seat X`) beside every other taken seat. Removing one closes that seat's tabs with `Removed from the room.` and `The host removed you from the room.`, with only `Back to online`: no `Join again`, no `Reconnect now`, no retry. Every other tab's lobby shows the seat open, and the next joiner takes it. A removed player rejoins only by opening the invite link again, which shows the normal join screen. Remove after Start is refused.
+4. Seat A's `#start-game` reads `Start game with 3 seats` once A to C are taken. Click it. Every tab shows `Initial placement`; only the placing seat's `#placement-target` holds options, others read `Waiting for seat X`.
+5. Place by choosing an option in `#placement-target` with `preview_act` `select`, then clicking the placement button. Each placement appears in the other tabs without reload, and the log reads `Seat X placed a ...`.
+6. After setup, the acting tab shows `#roll`, its own five resource counts, and `N cards in hand` for the others. Turn controls, trades, discards, robber moves, and development cards use the same controls as hot-seat ([normal turns](normal-turns.md), [negotiation](negotiation.md), [development](development.md)), but only in the tab whose seat may act.
 
 ## Proof points
 

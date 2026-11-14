@@ -61,20 +61,10 @@ const routerConfig = {
 	caseSensitive: true,
 }
 
-/**
- * Workers serve no files, so the file system and HttpPlatform's file responses
- * are stubbed, as in Alchemy's own state-store worker. No compression
- * algorithm is advertised.
- */
-const platform = Layer.succeed(HttpPlatform.HttpPlatform, {
-	platform: "web",
-	compression: {
-		algorithms: new Set<HttpPlatform.CompressionAlgorithm>(),
-		compressResponse: Effect.succeed,
-	},
-	fileResponse: () => Effect.die("HttpPlatform.fileResponse is not supported in a Worker"),
-	fileWebResponse: () => Effect.die("HttpPlatform.fileWebResponse is not supported in a Worker"),
-})
+/** HttpApiBuilder serves files through HttpPlatform; a Worker has none, so its file system is empty. */
+const platform = HttpPlatform.layer.pipe(
+	Layer.provideMerge(Layer.mergeAll(Etag.layer, FileSystem.layerNoop({}), Path.layer)),
+)
 
 const sameOrigin = Layer.succeed(SameOrigin, httpEffect =>
 	Effect.gen(function* () {
@@ -159,7 +149,7 @@ export default class Backend extends Cloudflare.Worker<Backend>()(
 				Layer.merge(socket),
 				Layer.provide(handlers),
 				Layer.provide(sameOrigin),
-				Layer.provide([Etag.layer, platform, FileSystem.layerNoop({}), Path.layer]),
+				Layer.provide(platform),
 				HttpRouter.toHttpEffect,
 				Effect.map(httpEffect =>
 					httpEffect.pipe(

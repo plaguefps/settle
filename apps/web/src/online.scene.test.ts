@@ -1,6 +1,13 @@
-import { actingSeat, attemptTurn, projectFor, type Game, type SeatId } from "@settle/game-engine"
+import {
+	actingSeat,
+	attemptTurn,
+	projectFor,
+	type Game,
+	type PlayDevelopmentAttempt,
+	type SeatId,
+} from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
-import { Effect, Option } from "effect"
+import { Array, Effect, Option } from "effect"
 import {
 	all,
 	click,
@@ -15,6 +22,7 @@ import {
 	type SceneStep,
 } from "foldkit/scene"
 import { expect as assert, describe, it } from "vite-plus/test"
+import { developmentGame } from "../test/development-fixture"
 import { purchaseGame } from "../test/game-fixture"
 import {
 	code,
@@ -27,6 +35,7 @@ import {
 	seatedWith,
 	victimGame,
 } from "../test/online-fixture"
+import { developmentAttempts } from "./development-view"
 import { onlineView } from "./lobby-view"
 import { init, Message, update } from "./main"
 import { FocusOnline, initOnline, updateOnline, type OnlineModel } from "./online"
@@ -219,6 +228,82 @@ describe("online card controls", () => {
 		run(
 			{ ...actions, pending: Option.some(4) },
 			expect(selector("#buy-development")).toBeDisabled(),
+		)
+	})
+
+	/** The states in which no turn control may send: a reply pending, or no open socket. */
+	const blocked = (model: OnlineModel): ReadonlyArray<readonly [string, OnlineModel]> => [
+		["an action awaits the room", { ...model, pending: Option.some(4) }],
+		[
+			"the socket is reconnecting",
+			{ ...model, connection: { kind: "waiting", epoch: 1, attempt: 1 } },
+		],
+		[
+			"the socket is connecting",
+			{ ...model, connection: { kind: "connecting", epoch: 2, attempt: 1, seated: true } },
+		],
+		["the room is unavailable", { ...model, connection: { kind: "unavailable" } }],
+		["the tab has stopped", { ...model, connection: { kind: "stopped", reason: "seat-unknown" } }],
+	]
+
+	/** Seat A's own view of `game`, with its development hand revealed and `choice` drafted. */
+	const revealed = (game: Game, choice: Option.Option<PlayDevelopmentAttempt>): OnlineModel => {
+		const model = at(game, "A")
+		const view = projectFor({ game, viewer: "A" })
+		const expected = { generation: view.generation, revision: view.revision, seat: view.own.id }
+
+		return { ...model, developmentHand: Option.some({ id: 1, expected, choice }) }
+	}
+
+	const knight = revealed(developmentGame({ card: "knight", beforeRoll: false }), Option.none())
+	const monopolyGame = developmentGame({ card: "monopoly", beforeRoll: false })
+
+	const monopoly = revealed(
+		monopolyGame,
+		Array.findFirst(
+			developmentAttempts(projectFor({ game: monopolyGame, viewer: "A" })).plays,
+			play => play.kind === "play-monopoly",
+		),
+	)
+
+	it("enables buy and every play while connected and idle, with the roll and end-turn controls", () => {
+		run(at(purchaseGame(), "A"), expect(selector("#buy-development")).toBeEnabled())
+		run(knight, expect(role("button", { name: "Play knight" })).toBeEnabled())
+		run(
+			monopoly,
+			expect(role("button", { name: "Play selected card" })).toBeEnabled(),
+			expect(role("button", { name: "End turn" })).toBeEnabled(),
+		)
+	})
+
+	for (const [label, model] of blocked(at(purchaseGame(), "A")))
+		it(`disables buying, like ending the turn, while ${label}`, () => {
+			run(
+				model,
+				expect(selector("#buy-development")).toBeDisabled(),
+				expect(role("button", { name: "End turn" })).toBeDisabled(),
+			)
+		})
+
+	for (const [label, model] of blocked(knight))
+		it(`disables playing a card while ${label}`, () => {
+			run(model, expect(role("button", { name: "Play knight" })).toBeDisabled())
+		})
+
+	for (const [label, model] of blocked(monopoly))
+		it(`disables playing a chosen card while ${label}`, () => {
+			run(model, expect(role("button", { name: "Play selected card" })).toBeDisabled())
+		})
+
+	it("keeps hot-seat as on trunk: buy enabled, and the section hidden while a board generates", () => {
+		const game = purchaseGame()
+		const local = { ...init(game.board).model, session: { kind: "playing", game } } as const
+
+		scene({ update, view }, given(local), expect(selector("#buy-development")).toBeEnabled())
+		scene(
+			{ update, view },
+			given({ ...local, pendingBoard: Option.some({ generation: 1, seed: 7 }) }),
+			expect(selector("#buy-development")).not.toExist(),
 		)
 	})
 })

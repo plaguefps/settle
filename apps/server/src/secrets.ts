@@ -1,7 +1,8 @@
-// oxlint-disable effecttsgo/unstable-api-usage -- effect/crypto and effect/encoding are unstable modules in effect 4.1.4; the operator chose them over hand-rolled Web Crypto.
-import { Array, Effect, Layer, Option } from "effect"
+// oxlint-disable effecttsgo/unstable-api-usage -- effect/crypto, effect/encoding, and effect/http/Url are unstable modules in effect 4.1.4; the operator chose them over hand-rolled Web Crypto and URL parsing.
+import { Array, Effect, Layer, Option, Result } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import { Hex } from "effect/encoding"
+import * as Url from "effect/http/Url"
 
 /** The services room code, seat secret, hash, and server dice draw from. */
 export type Crypto = SecureRandom.SecureRandom | Digest.Digest
@@ -66,12 +67,13 @@ export const uniformBelow = (bound: number) =>
  * True when `origin` is an http(s) origin whose host is `host`. Both come
  * from request headers; an absent header is the empty string.
  */
-const sameOrigin = (origin: string, host: string) => {
-	if (host === "" || !URL.canParse(origin)) return false
-	const parsed = new URL(origin)
-
-	return (parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.host === host
-}
+const sameOrigin = (origin: string, host: string) =>
+	host !== "" &&
+	Result.match(Url.fromString(origin), {
+		onFailure: () => false,
+		onSuccess: parsed =>
+			(parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.host === host,
+	})
 
 /** Reads `Origin` and `Host` from a header record and checks them with {@link sameOrigin}. */
 export const requestOrigin = (headers: { readonly [name: string]: string }) =>

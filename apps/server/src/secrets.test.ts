@@ -2,7 +2,14 @@
 import { Array, Effect, String as Str } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import { describe, expect, it } from "vite-plus/test"
-import { cryptoLayer, hashSecret, randomRoomCode, randomSecret, uniformBelow } from "./secrets"
+import {
+	cryptoLayer,
+	hashSecret,
+	randomRoomCode,
+	randomSecret,
+	requestOrigin,
+	uniformBelow,
+} from "./secrets"
 
 const test =
 	(effect: Effect.Effect<void, never, SecureRandom.SecureRandom | Digest.Digest>) => () =>
@@ -134,5 +141,42 @@ describe("uniform draw", () => {
 			true,
 		)
 		expect(new Set(draws).size).toBe(6)
+	})
+})
+
+describe("same-origin check", () => {
+	const host = "localhost:5199"
+
+	const rows: ReadonlyArray<{
+		readonly row: string
+		readonly headers: { readonly [name: string]: string }
+		readonly expected: boolean
+	}> = [
+		{ row: "same http origin", headers: { origin: "http://localhost:5199", host }, expected: true },
+		{
+			row: "same https origin",
+			headers: { origin: "https://localhost:5199", host },
+			expected: true,
+		},
+		{ row: "missing Origin", headers: { host }, expected: false },
+		{ row: "empty Origin", headers: { origin: "", host }, expected: false },
+		{ row: "missing Host", headers: { origin: "http://localhost:5199" }, expected: false },
+		{ row: "empty Host", headers: { origin: "http://localhost:5199", host: "" }, expected: false },
+		{ row: "unparseable Origin", headers: { origin: "not a url", host }, expected: false },
+		{ row: "opaque null Origin", headers: { origin: "null", host }, expected: false },
+		{ row: "ftp protocol", headers: { origin: "ftp://localhost:5199", host }, expected: false },
+		{ row: "file protocol", headers: { origin: "file:///localhost:5199", host }, expected: false },
+		{ row: "other port", headers: { origin: "http://localhost:5200", host }, expected: false },
+		{ row: "cross-site", headers: { origin: "https://evil.example", host }, expected: false },
+		{
+			row: "lookalike host",
+			headers: { origin: "http://localhost:5199.evil.example", host },
+			expected: false,
+		},
+	]
+
+	it("accepts only an http(s) Origin whose host is the request Host", () => {
+		for (const { row, headers, expected } of rows)
+			expect(requestOrigin(headers), row).toBe(expected)
 	})
 })

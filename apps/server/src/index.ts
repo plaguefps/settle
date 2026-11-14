@@ -10,9 +10,10 @@ import {
 	seatCookie,
 	SeatSecret,
 } from "@settle/protocol"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Option, Result, Schema } from "effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Url from "effect/http/Url"
 import GameRoom from "./durable-objects/game-room/game-room"
 import {
 	type Crypto,
@@ -54,7 +55,12 @@ export default class Backend extends Cloudflare.Worker<Backend>()(
 		return {
 			fetch: Effect.gen(function* () {
 				const request = yield* HttpServerRequest.HttpServerRequest
-				const path = new URL(request.url, "http://backend").pathname
+
+				// An unparseable URL has no path, so it falls through to the not-found refusal.
+				const path = Result.match(Url.fromString(request.url, "http://backend"), {
+					onFailure: () => "",
+					onSuccess: url => url.pathname,
+				})
 
 				if (path === roomPaths.create && request.method === "POST") {
 					if (!requestOrigin(request.headers)) return refuse(403, "forbidden-origin")

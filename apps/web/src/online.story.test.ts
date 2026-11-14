@@ -887,3 +887,47 @@ describe("online connection notices", () => {
 		expect(unsent.model.placementError).toEqual(Option.some(notSentText))
 	})
 })
+
+describe("online cookie planted on the socket path", () => {
+	/** Every upgrade fails before opening, from the open epoch `from` on, `count` times. */
+	const refusedUpgrades = (from: number, count: number) =>
+		Array.flatMap(Array.range(from, from + count - 1), epoch => [
+			Message.ElapsedReconnectDelay({ epoch }),
+			Message.FailedSocket({ epoch: epoch + 1 }),
+		])
+
+	it("stops with Reconnect and Join again when claims return the held seat but every upgrade is refused", () => {
+		// Seat B's cookie rides only on the socket path, so each upgrade carries two seats (409)
+		// while each claim carries only seat A's cookie and returns seat A.
+		const first = run(holding(5), [
+			Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+			...refusedUpgrades(1, probeAfter),
+			Message.ClaimedSeat({ seat: "A" }),
+			...refusedUpgrades(1 + probeAfter, probeAfter),
+		])
+
+		expect(first.model.connection).toEqual({ kind: "stopped", reason: "socket-refused" })
+		expect(first.model.seat).toEqual(Option.some("A"))
+		expect(first.model.held).toEqual(holding(5).held)
+		expect(offersJoin(first.model)).toBe(true)
+		expect(offersReconnect(first.model.connection)).toBe(true)
+		expect(Array.filter(names(first.commands), name => name === "ClaimSeat")).toHaveLength(1)
+
+		// Join again returns the same seat with no new cookie, and the same refusals stop it again.
+		const again = run(first.model, [
+			Message.ClickedJoin(),
+			Message.ClaimedSeat({ seat: "A" }),
+			Message.FailedSocket({ epoch: 2 + 2 * probeAfter }),
+			...refusedUpgrades(2 + 2 * probeAfter, probeAfter - 1),
+			Message.ClaimedSeat({ seat: "A" }),
+			...refusedUpgrades(1 + 3 * probeAfter, probeAfter),
+		])
+
+		expect(again.model.connection).toEqual({ kind: "stopped", reason: "socket-refused" })
+		// Stopped means stopped: no timer is left to retry on its own.
+		expect(
+			run(again.model, [Message.ElapsedReconnectDelay({ epoch: 1 + 4 * probeAfter })]).model,
+		).toBe(again.model)
+		expect(Array.filter(names(again.commands), name => name === "ClaimSeat")).toHaveLength(2)
+	})
+})

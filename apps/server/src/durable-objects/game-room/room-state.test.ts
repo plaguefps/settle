@@ -8,17 +8,12 @@ import {
 } from "@settle/game-engine"
 import { createBaseBoard, Resource } from "@settle/game-model"
 import { type ClientMessage, ServerFrame, ServerMessage } from "@settle/protocol"
-import { Array, Duration, Effect, Layer, Option, Result, Schema, String as Str } from "effect"
-import { TestClock } from "effect/testing"
+import { Array, Effect, Layer, Option, Result, Schema, String as Str } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import {
-	claimNow,
 	claimSeat,
 	heldSeat,
 	createRoom,
-	legacyRoomVersion,
-	markConnected,
-	reclaimAfter,
 	Entropy,
 	readStored,
 	type RoomState,
@@ -69,25 +64,20 @@ const unwrap = <A, E>(result: Result.Result<A, E>): A => {
 
 /** A lobby holding exactly `seats`, built directly so a test can hold a roster claims cannot reach. */
 const lobby = (seats: readonly SeatId[]): RoomState => {
-	const room = createRoom({ board, hash: hashOf("A"), now: 0 })
+	const room = createRoom({ board, hash: hashOf("A") })
 
 	return room.kind !== "lobby"
 		? room
 		: {
 				...room,
 				version: seats.length - 1,
-				seats: Array.map(seats, seat => ({
-					seat,
-					hash: hashOf(seat),
-					claimedAt: 0,
-					connected: true,
-				})),
+				seats: Array.map(seats, seat => ({ seat, hash: hashOf(seat) })),
 			}
 }
 
 /** `seat` names the seat the request asks for; the room assigns the lowest free one. */
 const claim = (room: RoomState, _seat: SeatId, hash: string, held: ReadonlyArray<string> = []) =>
-	claimSeat({ room, hash, held, now: 0 })
+	claimSeat({ room, hash, held })
 
 let nextId = 1
 
@@ -468,7 +458,7 @@ describe("room seat authority", () => {
 
 describe("room lobby", () => {
 	it("assigns the lowest free seat whatever seat a claim names, so no gap can form", () => {
-		const host = createRoom({ board, hash: hashOf("A"), now: 0 })
+		const host = createRoom({ board, hash: hashOf("A") })
 
 		const assigned = Array.reduce(
 			["D", "D", "B"] as const,
@@ -503,7 +493,7 @@ describe("room lobby", () => {
 	})
 
 	it("keeps the host's seat when the host claims again from the same browser", () => {
-		const room = createRoom({ board, hash: hashOf("A"), now: 0 })
+		const room = createRoom({ board, hash: hashOf("A") })
 
 		// Before the fix, this claim issued a new secret for seat B. The browser's
 		// cookie was overwritten, seat A became unreachable, and start was impossible.
@@ -626,200 +616,6 @@ describe("room lobby", () => {
 	})
 })
 
-describe("room seat reclamation", () => {
-	const window = Duration.toMillis(reclaimAfter)
-	const claimedAt = 1_000_000
-
-	/** A lobby with A to `last` claimed at `claimedAt`; `connected` names the seats that ever had a socket. */
-	const pending = (seats: readonly SeatId[], connected: readonly SeatId[] = ["A"]): RoomState => {
-		const room = lobby(seats)
-
-		return {
-			...room,
-			seats: Array.map(room.seats, credential => ({
-				...credential,
-				claimedAt,
-				connected: connected.includes(credential.seat),
-			})),
-		}
-	}
-
-	const fresh = Str.padStart(64, "0")("ee")
-
-	const claimAt = (room: RoomState, elapsed: number, held: ReadonlyArray<string> = []) =>
-		claimSeat({ room, hash: fresh, held, now: claimedAt + elapsed })
-
-	const started = (connected: readonly SeatId[]) =>
-		unwrap(
-			step({
-				room: pending(["A", "B", "C"], connected),
-				seat: "A",
-				message: { kind: "start", id: 9 },
-			}),
-		)
-
-	const table: ReadonlyArray<
-		readonly [string, RoomState, number, ReadonlyArray<string>, Result.Result<SeatId, string>]
-	> = [
-		[
-			"an unconnected B inside the window stays taken",
-			pending(["A", "B"]),
-			window,
-			[],
-			Result.succeed("C"),
-		],
-		[
-			"an unconnected B past the window is reclaimed",
-			pending(["A", "B"]),
-			window + 1,
-			[],
-			Result.succeed("B"),
-		],
-		[
-			"a reclaimable B is preferred over a free C",
-			pending(["A", "B", "C"], ["A", "C"]),
-			window + 1,
-			[],
-			Result.succeed("B"),
-		],
-		[
-			"the lowest reclaimable seat goes first",
-			pending(["A", "B", "C", "D"], ["A", "B"]),
-			window + 1,
-			[],
-			Result.succeed("C"),
-		],
-		[
-			"a B that ever connected is never reclaimed",
-			pending(["A", "B"], ["A", "B"]),
-			window * 10,
-			[],
-			Result.succeed("C"),
-		],
-		[
-			"the host's seat is never reclaimed",
-			pending(["A", "B", "C", "D"], ["B", "C", "D"]),
-			window * 10,
-			[],
-			Result.fail("seat-taken"),
-		],
-		[
-			"a full connected room stays full",
-			pending(["A", "B", "C", "D"], ["A", "B", "C", "D"]),
-			window * 10,
-			[],
-			Result.fail("seat-taken"),
-		],
-		[
-			"no seat is reclaimed once the game has started",
-			started(["A"]),
-			window * 10,
-			[],
-			Result.fail("started"),
-		],
-		[
-			"the browser holding B gets B back, with no new secret",
-			pending(["A", "B"]),
-			window * 10,
-			[hashOf("B")],
-			Result.succeed("B"),
-		],
-		[
-			"a browser holding C gets C back, though B is reclaimable",
-			pending(["A", "B", "C"], ["A", "C"]),
-			window * 10,
-			[hashOf("C")],
-			Result.succeed("C"),
-		],
-		[
-			"cookies for two seats are still ambiguous",
-			pending(["A", "B"]),
-			window * 10,
-			[hashOf("A"), hashOf("B")],
-			Result.fail("ambiguous-seat"),
-		],
-	]
-
-	it.each(table)("%s", (_label, room, elapsed, held, expected) => {
-		const claimed = claimAt(room, elapsed, held)
-
-		expect(
-			Result.map(
-				Result.mapError(claimed, refusal => refusal.kind),
-				outcome => outcome.seat,
-			),
-		).toEqual(expected)
-	})
-
-	it("replaces a reclaimed seat's hash, so its old cookie then holds nothing", () => {
-		const room = pending(["A", "B", "C"], ["A", "C"])
-		const reclaimed = unwrap(claimAt(room, window + 1))
-
-		expect(reclaimed.fresh).toBe(true)
-		expect(reclaimed.room.version).toBe(room.version + 1)
-		expect(seatsOf(reclaimed.room)).toEqual(["A", "B", "C"])
-		expect(seatOf({ room: reclaimed.room, hash: fresh })).toEqual(Option.some("B"))
-		expect(seatOf({ room: reclaimed.room, hash: hashOf("B") })).toEqual(Option.none())
-		expect(heldSeat({ room: reclaimed.room, held: [hashOf("B")] })).toEqual(
-			Result.succeed(Option.none()),
-		)
-
-		const credential = Array.findFirst(reclaimed.room.seats, claimed => claimed.seat === "B")
-		expect(credential).toEqual(
-			Option.some({ seat: "B", hash: fresh, claimedAt: claimedAt + window + 1, connected: false }),
-		)
-
-		// A claim carrying only the old cookie is a fresh claim for the next free seat.
-		const stale = unwrap(
-			claimSeat({
-				room: reclaimed.room,
-				hash: Str.padStart(64, "0")("dd"),
-				held: [hashOf("B")],
-				now: claimedAt + window + 2,
-			}),
-		)
-
-		expect([stale.seat, stale.fresh]).toEqual(["D", true])
-	})
-
-	it("returns a probe's held seat first, so a valid cookie never reclaims another seat", () => {
-		// B and C are both past the window and never connected; the browser holding C probes.
-		const room = pending(["A", "B", "C"])
-		const probe = claimAt(room, window * 10, [hashOf("C")])
-
-		expect(probe).toEqual(Result.succeed({ room, seat: "C", fresh: false }))
-		expect(seatOf({ room, hash: hashOf("B") })).toEqual(Option.some("B"))
-	})
-
-	it("marks a seat connected once, without touching the version or the view", () => {
-		const room = pending(["A", "B"])
-		const marked = Option.getOrThrow(markConnected({ room, seat: "B" }))
-
-		expect(marked.version).toBe(room.version)
-		expect(viewFor({ room: marked, viewer: "B" })).toEqual(viewFor({ room, viewer: "B" }))
-		expect(Array.map(marked.seats, credential => credential.connected)).toEqual([true, true])
-		expect(markConnected({ room: marked, seat: "B" })).toEqual(Option.none())
-		expect(markConnected({ room: marked, seat: "C" })).toEqual(Option.none())
-		expect(unwrap(claimAt(marked, window * 10)).seat).toBe("C")
-	})
-
-	it("reads time from the room's clock", () => {
-		const room = createRoom({ board, hash: hashOf("A"), now: 0 })
-
-		const claimed = Effect.gen(function* () {
-			const first = yield* Effect.map(claimNow({ room, hash: hashOf("B"), held: [] }), unwrap)
-			yield* TestClock.adjust(reclaimAfter)
-			const inside = yield* claimNow({ room: first.room, hash: hashOf("C"), held: [] })
-			yield* TestClock.adjust(Duration.millis(1))
-			const past = yield* claimNow({ room: first.room, hash: hashOf("D"), held: [] })
-
-			return Array.map([first, unwrap(inside), unwrap(past)], outcome => outcome.seat)
-		}).pipe(Effect.provide(TestClock.layer()))
-
-		return Effect.runPromise(claimed).then(seats => expect(seats).toEqual(["B", "C", "B"]))
-	})
-})
-
 describe("room storage", () => {
 	const read = (raw: Option.Option<string>) => Effect.runSync(readStored(raw))
 	const room = lobby(["A", "B"])
@@ -846,67 +642,6 @@ describe("room storage", () => {
 
 		expect(read(Option.some(valid)).kind).toBe("ready")
 		expect(Schema.decodeSync(StoredRoom)(valid).schema).toBe(storedRoomVersion)
-	})
-
-	it("reads a version 1 record and treats every seat it holds as connected", () => {
-		// The same lobby in the version 1 layout: no claim time and no connection flag.
-		const legacy = Str.replace(
-			`"schema":${storedRoomVersion}`,
-			`"schema":${legacyRoomVersion}`,
-		)(Str.replaceAll(',"claimedAt":0,"connected":true', "")(valid))
-
-		expect(Str.includes("claimedAt")(legacy)).toBe(false)
-
-		const migrated = read(Option.some(legacy))
-
-		// A version 1 record must still load.
-		if (migrated.kind !== "ready") throw new Error("Expected the legacy record to load")
-
-		expect(migrated.room.seats).toEqual([
-			{ seat: "A", hash: hashOf("A"), claimedAt: 0, connected: true },
-			{ seat: "B", hash: hashOf("B"), claimedAt: 0, connected: true },
-		])
-		expect(
-			claimSeat({ room: migrated.room, hash: Str.padStart(64, "0")("ee"), held: [], now: 1e12 }),
-		).toEqual(
-			Result.succeed({
-				room: {
-					...migrated.room,
-					version: migrated.room.version + 1,
-					seats: [
-						...migrated.room.seats,
-						{ seat: "C", hash: Str.padStart(64, "0")("ee"), claimedAt: 1e12, connected: false },
-					],
-				},
-				seat: "C",
-				fresh: true,
-			}),
-		)
-
-		// The next write uses the current layout.
-		expect(Schema.decodeSync(StoredRoom)(Effect.runSync(writeStored(migrated.room))).schema).toBe(
-			storedRoomVersion,
-		)
-
-		// A version 2 tag on version 1 seats fails closed.
-		expect(read(Option.some(Str.replaceAll(',"claimedAt":0,"connected":true', "")(valid)))).toEqual(
-			{ kind: "unavailable" },
-		)
-
-		// A version 1 tag reads only the version 1 fields, so any seat in it counts as connected.
-		const relabelled = read(
-			Option.some(
-				Str.replace(
-					`"schema":${storedRoomVersion}`,
-					`"schema":${legacyRoomVersion}`,
-				)(Str.replaceAll('"connected":true', '"connected":false')(valid)),
-			),
-		)
-
-		expect(
-			relabelled.kind === "ready" &&
-				Array.every(relabelled.room.seats, credential => credential.connected),
-		).toBe(true)
 	})
 
 	it("rebuilds a room from storage that serves a reconnecting seat its current view", () => {

@@ -17,7 +17,7 @@ import {
 	type View,
 } from "@settle/protocol"
 import * as Alchemy from "alchemy"
-import { Array, Duration, Effect, identity, Option, Schedule, Schema, String as Str } from "effect"
+import { Array, Effect, identity, Option, Schedule, Schema, String as Str } from "effect"
 import { HttpApiClient } from "effect/http-api"
 import * as Cookies from "effect/http/Cookies"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
@@ -26,7 +26,6 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import { expect } from "vite-plus/test"
 import Stack from "../../../infra/alchemy.run"
-import { reclaimAfter } from "../src/durable-objects/game-room/room-state"
 
 const providers = Cloudflare.providers()
 
@@ -346,48 +345,6 @@ test(
 		host.socket.close(1000, "done")
 	}),
 	60_000,
-)
-
-test(
-	"a seat whose claim reply was lost is reclaimed after the window, and its old cookie then holds nothing",
-	Effect.gen(function* () {
-		const { url } = yield* stack
-		const origin = Option.getOrThrow(Option.fromNullishOr(url))
-		const created = yield* post(origin, paths.rooms.create(), CreatedRoom, {})
-		const { code } = created.body
-
-		// The room records this claim, but its reply is lost: the browser never stores the cookie.
-		const lost = yield* post(origin, claimPath(code), ClaimedSeat, { seat: "B" })
-		expect(lost.body.seat).toBe("B")
-
-		// Within the window the unconnected seat stays taken, so a retry takes the next one.
-		const inside = yield* post(origin, claimPath(code), ClaimedSeat, { seat: "B" })
-		expect(inside.body.seat).toBe("C")
-
-		yield* Effect.sleep(Duration.sum(reclaimAfter, Duration.seconds(2)))
-
-		// Past the window the retry gets the lowest reclaimable seat back, with a new cookie.
-		const retry = yield* post(origin, claimPath(code), ClaimedSeat, { seat: "B" })
-		expect(retry.body.seat).toBe("B")
-		expect(retry.cookie).not.toBe("")
-		expect(retry.cookie).not.toBe(lost.cookie)
-
-		// The lost cookie no longer opens seat B, and a claim carrying it holds nothing.
-		const lostRefused = yield* upgradeRefused(origin, code, lost.cookie)
-		expect(lostRefused).toBe(true)
-		const stale = yield* post(origin, claimPath(code), ClaimedSeat, { seat: "B" }, lost.cookie)
-		expect(stale.body.seat).toBe("C")
-		expect(stale.cookie).not.toBe("")
-
-		// The new cookie opens seat B, and the browser holding it gets B back on a claim.
-		const seatB = yield* connect(origin, code, "B", retry.cookie)
-		yield* settled([seatB], [0])
-		expect(latest(seatB).view.viewer).toBe("B")
-		seatB.socket.close(1000, "done")
-		const again = yield* post(origin, claimPath(code), ClaimedSeat, { seat: "D" }, retry.cookie)
-		expect([again.body.seat, again.cookie]).toEqual(["B", ""])
-	}),
-	120_000,
 )
 
 test(

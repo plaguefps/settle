@@ -91,8 +91,25 @@ const statusBanner = (model: OnlineModel, h: HtmlBuilder<Message>) =>
 			...Option.toArray(Option.map(model.notice, notice => h.p([h.Class("notice")], [notice]))),
 			...(model.connection.kind === "waiting" ||
 			model.connection.kind === "unavailable" ||
-			model.connection.kind === "stopped"
-				? [h.button([h.Id("reconnect"), h.OnClick(Message.ClickedReconnect())], ["Reconnect now"])]
+			(model.connection.kind === "stopped" && model.connection.reason === "seat-unknown")
+				? [
+						h.button(
+							[
+								h.Id("reconnect"),
+								h.Disabled(model.request.kind !== "none"),
+								h.OnClick(Message.ClickedReconnect()),
+							],
+							["Reconnect now"],
+						),
+					]
+				: []),
+			...(model.connection.kind === "stopped" && model.connection.reason === "seat-mismatch"
+				? [
+						h.button(
+							[h.Id("reload-room"), h.OnClick(Message.ClickedReloadRoom())],
+							["Reload the room"],
+						),
+					]
 				: []),
 			...(offersJoin(model)
 				? [

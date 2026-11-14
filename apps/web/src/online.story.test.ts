@@ -102,17 +102,16 @@ describe("online views", () => {
 		expect(after.model.connection).toEqual({ kind: "stopped", reason: "seat-mismatch" })
 		expect(after.model.notice).toEqual(
 			Option.some(
-				"The room sent a view for seat B, but this browser holds seat A. It was not shown. Reconnect, or reload the page.",
+				"The room sent a view for seat B, but this browser holds seat A. It was not shown. Reload the room to start over.",
 			),
 		)
 
-		const retried = run(after.model, [Message.ClickedReconnect()])
-		expect(retried.model.connection).toEqual({
-			kind: "connecting",
-			epoch: 2,
-			attempt: 0,
-			seated: true,
-		})
+		// No automatic retry is scheduled, and Reconnect cannot change which seat the cookie maps to.
+		expect(after.commands).toEqual([])
+		expect(run(after.model, [Message.ClickedReconnect()]).model).toBe(after.model)
+
+		const reload = run(after.model, [Message.ClickedReloadRoom()])
+		expect(reload.commands).toEqual([{ name: "ReloadRoom", args: { href: `${origin}/r/${code}` } }])
 	})
 
 	it("learns its seat from the first view", () => {
@@ -378,8 +377,57 @@ describe("online connection", () => {
 		expect(offersJoin(failing.model)).toBe(true)
 
 		const rejoin = run(failing.model, [Message.ClickedJoin()])
-		expect(rejoin.model.connection).toEqual({ kind: "idle" })
+		expect(rejoin.model.connection).toEqual({ kind: "stopped", reason: "seat-unknown" })
 		expect(names(rejoin.commands)).toEqual(["ClaimSeat"])
+	})
+
+	it("keeps a way back when Join again fails while the server is down, and recovers when it returns", () => {
+		// Seated mid-game, then three failed connects in a row: Join again is offered.
+		const failing = run(holding(5), [
+			Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+			Message.ElapsedReconnectDelay({ epoch: 1 }),
+			Message.FailedSocket({ epoch: 2 }),
+			Message.ElapsedReconnectDelay({ epoch: 2 }),
+			Message.FailedSocket({ epoch: 3 }),
+		]).model
+
+		// The server is still down, so the claim fails too.
+		const refused = run(failing, [
+			Message.ClickedJoin(),
+			Message.RefusedClaim({ seat: "B", reason: "network" }),
+		]).model
+
+		expect(refused.request).toEqual({ kind: "none" })
+		expect(refused.connection).toEqual({ kind: "stopped", reason: "seat-unknown" })
+		expect(offersJoin(refused)).toBe(true)
+		expect(refused.notice).toEqual(
+			Option.some("Could not reach the server. Check your connection and try again."),
+		)
+
+		// Reconnect works once the server is back.
+		const reconnected = run(refused, [
+			Message.ClickedReconnect(),
+			Message.OpenedSocket({ epoch: 4 }),
+			frameMessage(4, frame(6)),
+		]).model
+
+		expect(reconnected.connection).toEqual({ kind: "open", epoch: 4, attempt: 0 })
+		expect(reconnected.held).toEqual(Option.some(frame(6)))
+
+		// Join again also works once the server is back: the claim returns the held seat.
+		const rejoined = run(refused, [
+			Message.ClickedJoin(),
+			Message.ClaimedSeat({ seat: "A" }),
+			Message.OpenedSocket({ epoch: 4 }),
+			frameMessage(4, frame(6)),
+		]).model
+
+		expect(rejoined.connection.kind).toBe("open")
+		expect(rejoined.held).toEqual(Option.some(frame(6)))
+
+		// While a claim is in flight Reconnect does nothing, so the two never race.
+		const claiming = run(refused, [Message.ClickedJoin()]).model
+		expect(run(claiming, [Message.ClickedReconnect()]).model).toBe(claiming)
 	})
 
 	it("shows an unavailable room and waits for the player to retry", () => {

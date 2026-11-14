@@ -288,6 +288,13 @@ export const WaitToReconnect = Command.define("WaitToReconnect", {
 		Effect.sleep(reconnectDelay(attempt)).pipe(Effect.as(Message.ElapsedReconnectDelay({ epoch }))),
 })
 
+/** Loads the room page again, so the tab starts over exactly as on a fresh visit. */
+export const ReloadRoom = Command.define("ReloadRoom", {
+	args: { href: Schema.String },
+	messages: [Message.CompletedNavigation],
+	execute: ({ href }) => Navigation.load(href).pipe(Effect.as(Message.CompletedNavigation())),
+})
+
 export const ReplaceUrl = Command.define("ReplaceUrl", {
 	args: { url: Schema.String },
 	messages: [Message.CompletedNavigation],
@@ -654,7 +661,7 @@ const receive = (model: OnlineModel, frame: View): Return => {
 				connection: { kind: "stopped", reason: "seat-mismatch" },
 				pending: Option.none(),
 				notice: Option.some(
-					`The room sent a view for seat ${viewer}, but this browser holds seat ${model.seat.value}. It was not shown. Reconnect, or reload the page.`,
+					`The room sent a view for seat ${viewer}, but this browser holds seat ${model.seat.value}. It was not shown. Reload the room to start over.`,
 				),
 			},
 		}
@@ -727,10 +734,14 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 			(model.connection.kind !== "idle" && !offersJoin(model))
 				? { model }
 				: {
-						// Retrying stops while the claim is in flight, so only one request runs.
+						// Retrying stops while the claim is in flight, so only one request runs. A tab that
+						// was seated stays stopped, so a failed claim still shows Reconnect and Join again.
 						model: {
 							...model,
-							connection: { kind: "idle" },
+							connection:
+								model.connection.kind === "idle"
+									? model.connection
+									: { kind: "stopped", reason: "seat-unknown" },
 							request: { kind: "claiming" },
 							notice: Option.none(),
 						},
@@ -776,11 +787,18 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 			return send({ ...model, notice: Option.none() }, id => ({ kind: "start", id }))
 		},
 		ClickedReconnect: () =>
-			model.connection.kind === "waiting" ||
-			model.connection.kind === "unavailable" ||
-			model.connection.kind === "stopped"
+			// Reconnecting cannot change the seat a cookie maps to, and must not race a claim.
+			model.request.kind === "none" &&
+			(model.connection.kind === "waiting" ||
+				model.connection.kind === "unavailable" ||
+				(model.connection.kind === "stopped" && model.connection.reason === "seat-unknown"))
 				? { model: connect({ ...model, notice: Option.none() }, failedAttempts(model.connection)) }
 				: { model },
+		ClickedReloadRoom: () =>
+			Option.match(model.code, {
+				onNone: () => ({ model }),
+				onSome: code => ({ model, commands: [ReloadRoom({ href: `${model.origin}/r/${code}` })] }),
+			}),
 		ClickedCopyInvite: () =>
 			Option.match(inviteLink(model), {
 				onNone: () => ({ model }),

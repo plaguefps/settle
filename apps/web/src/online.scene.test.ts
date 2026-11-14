@@ -95,6 +95,36 @@ describe("online lobby", () => {
 	})
 })
 
+describe("online dead ends", () => {
+	it("shows Reconnect and Join again after a failed rejoin while the server is down", () => {
+		const refused: OnlineModel = {
+			...at(rollGame, "A"),
+			connection: { kind: "stopped", reason: "seat-unknown" },
+			notice: Option.some("Could not reach the server. Check your connection and try again."),
+		}
+
+		run(
+			refused,
+			expect(selector("#reconnect")).toBeEnabled(),
+			expect(selector("#rejoin-room")).toBeEnabled(),
+		)
+	})
+
+	it("offers only a full reload when the room sent a view for another seat", () => {
+		const mismatch: OnlineModel = {
+			...at(rollGame, "A"),
+			connection: { kind: "stopped", reason: "seat-mismatch" },
+		}
+
+		run(
+			mismatch,
+			expect(selector("#reload-room")).toHaveText("Reload the room"),
+			expect(selector("#reconnect")).not.toExist(),
+			expect(selector("#rejoin-room")).not.toExist(),
+		)
+	})
+})
+
 describe("online card controls", () => {
 	it("keeps the card section with buy and play disabled behind this seat's own open offer", () => {
 		run(

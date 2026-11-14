@@ -8,11 +8,13 @@ import {
 } from "@settle/protocol"
 import {
 	type Cause,
+	Duration,
 	Effect,
 	Option,
 	Order,
 	Predicate,
 	Queue,
+	Schedule,
 	Schema,
 	Stream,
 	String as Str,
@@ -21,7 +23,7 @@ import { ManagedResource, Subscription } from "foldkit"
 import { Message } from "../main"
 
 /** What the socket hands the room subscription: a raw text frame, or its close. */
-type Inbound =
+export type Inbound =
 	| { readonly kind: "frame"; readonly text: string }
 	| { readonly kind: "closed"; readonly code: number; readonly reason: string }
 
@@ -103,19 +105,39 @@ const toMessage =
 					Effect.orElseSucceed(() => Message.ReceivedMalformedFrame({ epoch })),
 				)
 
-const frames = (
-	epoch: number,
-): Stream.Stream<Message, never, ManagedResource.ServiceOf<typeof RoomSocket>> =>
+/** How long the frames subscription waits for its epoch's socket to be acquired. */
+const acquireWait = Duration.seconds(15)
+
+/**
+ * Frames from the socket acquired for `epoch`. A model restored while open
+ * starts this before its socket exists, so it waits for that acquisition
+ * instead of ending on an empty stream. A failed acquisition is reported by
+ * the managed resource itself, so giving up here emits nothing.
+ */
+export const framesFrom = <E, R>({
+	get,
+	epoch,
+}: {
+	readonly get: Effect.Effect<RoomChannel, E, R>
+	readonly epoch: number
+}): Stream.Stream<Message, never, R> =>
 	Stream.unwrap(
-		RoomSocket.get.pipe(
-			Effect.map(channel =>
-				channel.epoch === epoch
-					? Stream.mapEffect(Stream.fromQueue(channel.inbox), toMessage(epoch))
-					: Stream.empty,
+		get.pipe(
+			Effect.filterOrFail(
+				channel => channel.epoch === epoch,
+				channel => SocketRefused.make({ epoch: channel.epoch }),
 			),
+			Effect.retry(Schedule.spaced(Duration.millis(50))),
+			Effect.timeout(acquireWait),
+			Effect.map(channel => Stream.mapEffect(Stream.fromQueue(channel.inbox), toMessage(epoch))),
 			Effect.orElseSucceed((): Stream.Stream<Message> => Stream.empty),
 		),
 	)
+
+const frames = (
+	epoch: number,
+): Stream.Stream<Message, never, ManagedResource.ServiceOf<typeof RoomSocket>> =>
+	framesFrom({ get: RoomSocket.get, epoch })
 
 /**
  * The room connection: one socket per connection epoch, owned by Foldkit.

@@ -380,7 +380,10 @@ export const onlineView = (model: OnlineModel, h: HtmlBuilder<Message>): Documen
 								onNone: () => entryPanel(model, h),
 								onSome: lobby => lobbyPanel(model, lobby, h),
 							}),
-							invitePanel(model, h),
+							// A removed player gets only the way back, not the link to hand on.
+							...(model.connection.kind === "stopped" && model.connection.reason === "removed"
+								? []
+								: [invitePanel(model, h)]),
 						],
 					),
 				],

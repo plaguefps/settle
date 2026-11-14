@@ -184,6 +184,8 @@ describe("online seat removal", () => {
 			expect(selector("#reconnect")).not.toExist(),
 			expect(selector("#join-room")).not.toExist(),
 			expect(selector("#reload-room")).not.toExist(),
+			expect(selector("#copy-invite")).not.toExist(),
+			expectAll(all.selector("button")).toHaveCount(0),
 			expect(
 				text(
 					"You are no longer in this room. To play again, open the invite link the host sends you.",

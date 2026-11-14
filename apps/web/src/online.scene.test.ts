@@ -123,6 +123,70 @@ describe("online dead ends", () => {
 	})
 })
 
+describe("online refused rooms", () => {
+	const refused = (refusal: string): OnlineModel => ({
+		...at(rollGame, "A"),
+		connection: { kind: "refused", refusal },
+	})
+
+	it("offers Join again and Reconnect for ambiguous seat cookies", () => {
+		run(
+			refused("ambiguous-seat"),
+			expect(selector("#online-status .connection")).toHaveText("The room refused this browser."),
+			expect(selector("#rejoin-room")).toBeEnabled(),
+			expect(selector("#reconnect")).toBeEnabled(),
+			expect(selector("#reload-room")).not.toExist(),
+			expect(selector("#back-online")).not.toExist(),
+		)
+	})
+
+	for (const refusal of ["no-room", "started", "seat-taken"])
+		it(`offers only Back to online for ${refusal}`, () => {
+			run(
+				refused(refusal),
+				expect(selector("#back-online")).toHaveText("Back to online"),
+				expect(selector("#back-online")).toHaveAttr("href", "/online"),
+				expect(selector("#rejoin-room")).not.toExist(),
+				expect(selector("#reconnect")).not.toExist(),
+				expect(selector("#reload-room")).not.toExist(),
+			)
+		})
+
+	it("offers only Reload the room for a refused origin", () => {
+		run(
+			refused("forbidden-origin"),
+			expect(selector("#reload-room")).toHaveText("Reload the room"),
+			expect(selector("#rejoin-room")).not.toExist(),
+			expect(selector("#reconnect")).not.toExist(),
+			expect(selector("#back-online")).not.toExist(),
+		)
+	})
+
+	it("offers Reconnect and Join again when the room refuses the socket of a held seat", () => {
+		run(
+			{ ...at(rollGame, "A"), connection: { kind: "stopped", reason: "socket-refused" } },
+			expect(selector("#online-status .connection")).toHaveText(
+				"Disconnected: the room refuses this browser's connection.",
+			),
+			expect(selector("#reconnect")).toBeEnabled(),
+			expect(selector("#rejoin-room")).toHaveText("Join again"),
+			expect(selector("#reload-room")).not.toExist(),
+		)
+	})
+
+	it("disables Reconnect and Join again while a probe claim is in flight", () => {
+		run(
+			{
+				...at(rollGame, "A"),
+				connection: { kind: "waiting", epoch: 4, attempt: 4 },
+				request: { kind: "probing" },
+			},
+			expect(selector("#reconnect")).toBeDisabled(),
+			expect(selector("#rejoin-room")).toBeDisabled(),
+		)
+	})
+})
+
 describe("online card controls", () => {
 	it("keeps the card section with buy and play disabled behind this seat's own open offer", () => {
 		run(

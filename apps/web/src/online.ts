@@ -61,11 +61,15 @@ export const Connection = Schema.Union([
 	 * Stopped until the player acts. `seat-unknown`: the room closed the socket
 	 * because it no longer knows this browser's seat. `seat-mismatch`: the room
 	 * sent a view for a seat this browser does not hold, which was not shown.
+	 * `socket-refused`: a claim returned this browser's seat, yet the room kept
+	 * refusing its socket.
 	 */
 	Schema.Struct({
 		kind: Schema.Literal("stopped"),
-		reason: Schema.Literals(["seat-unknown", "seat-mismatch"]),
+		reason: Schema.Literals(["seat-unknown", "seat-mismatch", "socket-refused"]),
 	}),
+	/** A probe claim was refused with this room refusal kind. Retrying would not help. */
+	Schema.Struct({ kind: Schema.Literal("refused"), refusal: Schema.String }),
 ])
 
 export type Connection = typeof Connection.Type
@@ -75,6 +79,8 @@ export const RoomRequest = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("none") }),
 	Schema.Struct({ kind: Schema.Literal("creating") }),
 	Schema.Struct({ kind: Schema.Literal("claiming") }),
+	/** A claim sent only to learn why the socket keeps failing; see {@link probeAfter}. */
+	Schema.Struct({ kind: Schema.Literal("probing") }),
 ])
 
 export type RoomRequest = typeof RoomRequest.Type
@@ -100,11 +106,18 @@ export const OnlineModel = Schema.Struct({
 	pending: Schema.Option(MessageId),
 	/** Room-level status: connection loss, refusals, and copy results. */
 	notice: Schema.Option(Schema.String),
+	/**
+	 * Socket attempts in a row that failed before opening, and whether a probe
+	 * claim since the last open returned this browser's own seat.
+	 */
+	refusals: Schema.Struct({ unopened: Schema.Int, confirmed: Schema.Boolean }),
 })
 
 export type OnlineModel = typeof OnlineModel.Type
 
 const host: SeatId = "A"
+
+const noRefusals = { unopened: 0, confirmed: false }
 
 export const initOnline = ({
 	origin,
@@ -127,6 +140,7 @@ export const initOnline = ({
 	nextId: 1,
 	pending: Option.none(),
 	notice: Option.none(),
+	refusals: noRefusals,
 })
 
 /** What the room connection needs from the model, if anything. */
@@ -157,6 +171,32 @@ const reconnectDelay = (attempt: number) =>
 
 /** After this many failed connects in a row, the banner also offers to join again. */
 export const joinOfferAttempts = 3
+
+/**
+ * After this many socket attempts in a row fail before opening, the tab sends
+ * one claim to learn why: a browser cannot read the upgrade's HTTP status.
+ * After a probe returns this browser's own seat, this many more failures stop
+ * retrying.
+ */
+export const probeAfter = 3
+
+/**
+ * Room refusals that retrying the socket cannot fix, and the control each
+ * offers. `room-unavailable` keeps its own state, which offers Reconnect.
+ */
+const refusalControl = (refusal: string) =>
+	Match.value(refusal).pipe(
+		Match.when("ambiguous-seat", () => Option.some("join" as const)),
+		Match.whenOr("no-room", "started", "seat-taken", () => Option.some("leave" as const)),
+		Match.whenOr("forbidden-origin", "malformed", "not-found", "no-seat", "room-exists", () =>
+			Option.some("reload" as const),
+		),
+		Match.orElse(() => Option.none()),
+	)
+
+/** The control a refused tab offers: Join again, Reload the room, or Back to online. */
+export const refusedControl = (connection: Connection) =>
+	connection.kind === "refused" ? refusalControl(connection.refusal) : Option.none()
 
 /**
  * How long a sent action may wait for `Accepted` or `Rejected`. The room
@@ -385,6 +425,12 @@ const wait = (model: OnlineModel, attempt: number, notice: string): Return => ({
 	commands: [WaitToReconnect({ epoch: model.epoch, attempt })],
 })
 
+/** The retry notice for a socket that failed before opening. */
+const unreachable = (attempt: number) =>
+	attempt >= joinOfferAttempts
+		? `Could not connect (attempt ${attempt}). The server may be down, or this browser's seat cookie is gone. Keep waiting, or join again to take an open seat.`
+		: `Could not reach the room. Retrying (attempt ${attempt}).`
+
 const failedAttempts = (connection: Connection) =>
 	connection.kind === "open" || connection.kind === "waiting" || connection.kind === "connecting"
 		? connection.attempt
@@ -393,8 +439,18 @@ const failedAttempts = (connection: Connection) =>
 /** Whether the banner offers to join again: the seat may be gone, or the room never accepted it. */
 export const offersJoin = (model: OnlineModel) =>
 	Option.isSome(model.code) &&
-	((model.connection.kind === "stopped" && model.connection.reason === "seat-unknown") ||
-		(model.connection.kind === "waiting" && model.connection.attempt >= joinOfferAttempts))
+	((model.connection.kind === "stopped" &&
+		(model.connection.reason === "seat-unknown" || model.connection.reason === "socket-refused")) ||
+		(model.connection.kind === "waiting" && model.connection.attempt >= joinOfferAttempts) ||
+		Option.contains(refusedControl(model.connection), "join"))
+
+/** Whether the banner offers Reconnect now: the tab is not connected and retrying may help. */
+export const offersReconnect = (connection: Connection) =>
+	connection.kind === "waiting" ||
+	connection.kind === "unavailable" ||
+	(connection.kind === "stopped" &&
+		(connection.reason === "seat-unknown" || connection.reason === "socket-refused")) ||
+	Option.contains(refusedControl(connection), "join")
 
 const send = (model: OnlineModel, message: (id: number) => ClientMessage): Return => {
 	const id = model.nextId
@@ -750,31 +806,79 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 						// The room assigns the lowest free seat; the named seat is a placeholder.
 						commands: [ClaimSeat({ origin: model.origin, code: model.code.value, seat: "B" })],
 					},
-		ClaimedSeat: ({ seat }) =>
-			model.request.kind !== "claiming"
-				? { model }
-				: {
-						model: connect(
-							{
-								...model,
-								request: { kind: "none" },
-								seat: Option.some(seat),
-								// A view held for a seat this browser lost no longer applies.
-								held: Option.filter(model.held, frame => frame.view.viewer === seat),
-							},
-							0,
-						),
+		ClaimedSeat: ({ seat }) => {
+			if (model.request.kind === "probing" && Option.contains(model.seat, seat))
+				// The room still maps this browser's cookie to its seat, so the socket is refused for
+				// another reason. Keep retrying; after {@link probeAfter} more failures, stop.
+				return wait(
+					{ ...model, request: { kind: "none" }, refusals: { unopened: 0, confirmed: true } },
+					failedAttempts(model.connection),
+					`The room still holds seat ${seat} for this browser but did not open its connection. Retrying (attempt ${failedAttempts(model.connection)}).`,
+				)
+
+			if (model.request.kind !== "claiming" && model.request.kind !== "probing") return { model }
+
+			return {
+				model: connect(
+					{
+						...model,
+						request: { kind: "none" },
+						seat: Option.some(seat),
+						// A view held for a seat this browser lost no longer applies.
+						held: Option.filter(model.held, frame => frame.view.viewer === seat),
+						refusals: noRefusals,
+						// Only a lobby claim can hand a browser a seat it did not hold; say so.
+						notice:
+							model.request.kind === "probing"
+								? Option.some(
+										`The room no longer knew this browser's seat, so it gave this browser seat ${seat}.`,
+									)
+								: model.notice,
 					},
-		RefusedClaim: ({ reason }) =>
-			model.request.kind !== "claiming"
-				? { model }
-				: {
-						model: {
-							...model,
-							request: { kind: "none" },
-							notice: Option.some(refusalText(reason)),
-						},
+					0,
+				),
+			}
+		},
+		RefusedClaim: ({ reason }) => {
+			if (model.request.kind === "claiming")
+				return {
+					model: {
+						...model,
+						request: { kind: "none" },
+						notice: Option.some(refusalText(reason)),
 					},
+				}
+
+			if (model.request.kind !== "probing") return { model }
+			const settled: OnlineModel = { ...model, request: { kind: "none" }, refusals: noRefusals }
+
+			if (reason === "room-unavailable")
+				return {
+					model: {
+						...settled,
+						connection: { kind: "unavailable" },
+						notice: Option.some(refusalText(reason)),
+					},
+				}
+
+			if (Option.isSome(refusalControl(reason)))
+				return {
+					model: {
+						...settled,
+						connection: { kind: "refused", refusal: reason },
+						notice: Option.some(refusalText(reason)),
+					},
+				}
+
+			// The probe did not reach the room either: keep retrying, and probe again later.
+			const attempt = failedAttempts(model.connection)
+
+			return wait(
+				{ ...settled, refusals: { unopened: 0, confirmed: model.refusals.confirmed } },
+				attempt,
+				unreachable(attempt),
+			)
+		},
 		ClickedStart: () => {
 			if (
 				Option.isSome(model.pending) ||
@@ -790,11 +894,13 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 		},
 		ClickedReconnect: () =>
 			// Reconnecting cannot change the seat a cookie maps to, and must not race a claim.
-			model.request.kind === "none" &&
-			(model.connection.kind === "waiting" ||
-				model.connection.kind === "unavailable" ||
-				(model.connection.kind === "stopped" && model.connection.reason === "seat-unknown"))
-				? { model: connect({ ...model, notice: Option.none() }, failedAttempts(model.connection)) }
+			model.request.kind === "none" && offersReconnect(model.connection)
+				? {
+						model: connect(
+							{ ...model, notice: Option.none(), refusals: noRefusals },
+							failedAttempts(model.connection),
+						),
+					}
 				: { model },
 		ClickedReloadRoom: () =>
 			Option.match(model.code, {
@@ -821,6 +927,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 						model: {
 							...model,
 							connection: { kind: "open", epoch, attempt: model.connection.attempt },
+							refusals: noRefusals,
 							notice:
 								model.connection.attempt > 0 || Option.isSome(model.held)
 									? Option.some("Connected to the room.")
@@ -845,14 +952,48 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 				return { model: { ...model, connection: { kind: "idle" } } }
 
 			const attempt = model.connection.attempt + 1
+			const unopened = model.refusals.unopened + 1
+			const counted: OnlineModel = { ...model, refusals: { ...model.refusals, unopened } }
 
-			return wait(
-				model,
-				attempt,
-				attempt >= joinOfferAttempts
-					? `Could not connect (attempt ${attempt}). The server may be down, or this browser's seat cookie is gone. Keep waiting, or join again to take an open seat.`
-					: `Could not reach the room. Retrying (attempt ${attempt}).`,
+			if (unopened < probeAfter) return wait(counted, attempt, unreachable(attempt))
+
+			// A claim already returned this browser's seat, and the socket still fails: stop.
+			if (model.refusals.confirmed)
+				return {
+					model: {
+						...counted,
+						connection: { kind: "stopped", reason: "socket-refused" },
+						pending: Option.none(),
+						notice: Option.some(
+							`The room refuses this browser's connection, although it still holds seat ${Option.getOrElse(model.seat, () => "?")} for it. Reconnect to try again, or join again.`,
+						),
+					},
+				}
+
+			// The browser cannot read why an upgrade failed. One claim asks the room: with this
+			// browser's cookie it returns the held seat and sets no new one. A tab that holds no
+			// seat, or has a request in flight, does not probe.
+			if (
+				Option.isNone(model.seat) ||
+				Option.isNone(model.code) ||
+				model.request.kind !== "none" ||
+				Option.isSome(model.pending)
 			)
+				return wait(counted, attempt, unreachable(attempt))
+
+			return {
+				model: {
+					...counted,
+					connection: { kind: "waiting", epoch: model.epoch, attempt },
+					request: { kind: "probing" },
+					notice: Option.some(
+						`Could not connect (attempt ${attempt}). Checking this browser's seat with the room.`,
+					),
+				},
+				commands: [
+					ClaimSeat({ origin: model.origin, code: model.code.value, seat: model.seat.value }),
+				],
+			}
 		},
 		ReleasedSocket: () => ({ model }),
 		ClosedSocket: ({ epoch, code, reason }) => {
@@ -883,7 +1024,9 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 			return wait(model, model.connection.attempt + 1, "Connection lost. Reconnecting.")
 		},
 		ElapsedReconnectDelay: ({ epoch }) =>
-			model.connection.kind !== "waiting" || model.connection.epoch !== epoch
+			model.connection.kind !== "waiting" ||
+			model.connection.epoch !== epoch ||
+			model.request.kind !== "none"
 				? { model }
 				: { model: connect(model, model.connection.attempt) },
 		ReceivedFrame: ({ epoch, message }) => {

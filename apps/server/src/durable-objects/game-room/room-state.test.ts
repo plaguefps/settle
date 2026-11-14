@@ -782,6 +782,15 @@ describe("room seat reclamation", () => {
 		expect([stale.seat, stale.fresh]).toEqual(["D", true])
 	})
 
+	it("returns a probe's held seat first, so a valid cookie never reclaims another seat", () => {
+		// B and C are both past the window and never connected; the browser holding C probes.
+		const room = pending(["A", "B", "C"])
+		const probe = claimAt(room, window * 10, [hashOf("C")])
+
+		expect(probe).toEqual(Result.succeed({ room, seat: "C", fresh: false }))
+		expect(seatOf({ room, hash: hashOf("B") })).toEqual(Option.some("B"))
+	})
+
 	it("marks a seat connected once, without touching the version or the view", () => {
 		const room = pending(["A", "B"])
 		const marked = Option.getOrThrow(markConnected({ room, seat: "B" }))

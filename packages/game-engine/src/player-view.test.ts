@@ -1,11 +1,13 @@
 import { createBaseBoard, Resource } from "@settle/game-model"
 import { Array, Effect, Option, Schema } from "effect"
 import { describe, expect, it } from "vite-plus/test"
-import { createInitializedFixtureGame } from "./deck-fixture"
+import { createInitializedFixtureGame, createStartedFixtureGame } from "./deck-fixture"
 import {
 	actingSeat,
 	attemptTurn,
 	CardVector,
+	failDevelopmentDeck,
+	failTheft,
 	Game,
 	PlayerView,
 	projectDraw,
@@ -382,6 +384,56 @@ const first = <T>(items: readonly T[]): T => Option.getOrThrow(Array.head(items)
 
 const findState = (predicate: (game: Game) => boolean) => first(Array.filter(states, predicate))
 
+const accepted = (result: TurnResult): Game => {
+	// A rejected fixture transition must fail the test.
+	if (result.kind !== "accepted") throw new Error(result.reason.kind)
+
+	return result.game
+}
+
+/** Gives the active seat a ready Road Building card in an actions state and plays it. */
+const freeRoads = (): Game => {
+	for (const game of states) {
+		if (game.progress.kind !== "running" || phaseOf(game) !== "actions") continue
+		const progress = game.progress
+		const active = progress.turn.seat
+		const index = progress.remaining.indexOf("road-building")
+
+		if (index < 0 || progress.turn.actionCardUsed) continue
+		const remaining = [...progress.remaining]
+		remaining.splice(index, 1)
+
+		const stocked = {
+			...game,
+			seats: Array.map(game.seats, seat =>
+				seat.id === active
+					? {
+							...seat,
+							development: {
+								...seat.development,
+								ready: [...seat.development.ready, "road-building" as const],
+							},
+						}
+					: seat,
+			),
+			progress: { ...progress, remaining },
+		}
+
+		if (!Schema.is(Game)(stocked)) continue
+		const turn = view(stocked, active).turn
+
+		if (turn.kind !== "actions") continue
+		const play = Array.findFirst(turn.plays, attempt => attempt.kind === "play-road-building")
+
+		if (Option.isNone(play)) continue
+		const result = attemptTurn({ game: stocked, attempt: play.value })
+
+		if (result.kind === "accepted" && phaseOf(result.game) === "free-roads") return result.game
+	}
+
+	throw new Error("No state can enter free roads")
+}
+
 describe("player view", () => {
 	it("generated games reach every phase a viewer can observe", () => {
 		const phases = new Set(Array.map(states, phaseOf))
@@ -399,7 +451,7 @@ describe("player view", () => {
 			expect(phases).toContain(phase)
 	})
 
-	it("encodes the same view for games that differ only in hidden information, holding public bank totals fixed", () => {
+	it("reveals nothing beyond what public play reveals, holding public bank totals fixed", () => {
 		const next = random(99)
 		let compared = 0
 		let changed = 0
@@ -420,7 +472,56 @@ describe("player view", () => {
 		expect(changed).toBeGreaterThan(compared * 0.8)
 	})
 
-	it("detects hidden information when a view would expose it", () => {
+	it("reveals nothing beyond what public play reveals during free roads and pending or failed draws", () => {
+		const started = createStartedFixtureGame({ board, seatCount: 4, generation: 21 })
+
+		// A started game is always deck-pending.
+		if (started.progress.kind !== "deck-pending") throw new Error("Expected pending deck")
+
+		const deckFailed = accepted(
+			failDevelopmentDeck({ game: started, request: started.progress.request }),
+		)
+
+		const theftPending = findState(game =>
+			Option.exists(projectDraw({ game }), draw => draw.kind === "theft-pending"),
+		)
+
+		const theft = Option.getOrThrow(projectDraw({ game: theftPending }))
+
+		// The search above guarantees a pending theft.
+		if (theft.kind !== "theft-pending") throw new Error("Expected pending theft")
+		const theftFailed = accepted(failTheft({ game: theftPending, request: theft.request }))
+
+		const extra = [
+			{ name: "deck-pending", game: started },
+			{ name: "deck-failed", game: deckFailed },
+			{ name: "roll-pending", game: findState(game => phaseOf(game) === "roll-pending") },
+			{ name: "theft-pending", game: theftPending },
+			{ name: "theft-failed", game: theftFailed },
+			{ name: "free-roads", game: freeRoads() },
+		]
+
+		const next = random(31)
+
+		for (const { name, game } of extra) {
+			let compared = 0
+
+			for (const viewer of seated(game)) {
+				const variant = variantFor(next, game, viewer)
+
+				if (Option.isNone(variant)) continue
+				compared++
+				expect(view(variant.value, viewer).bank, name).toEqual(view(game, viewer).bank)
+				expect(encode(view(variant.value, viewer)), name).toEqual(encode(view(game, viewer)))
+			}
+
+			expect(compared, name).toBeGreaterThan(0)
+		}
+
+		expect(phaseOf(extra[5]?.game ?? started)).toBe("free-roads")
+	})
+
+	it("detects a view that would reveal more than public play reveals", () => {
 		const game = findState(
 			candidate =>
 				phaseOf(candidate) === "actions" &&
@@ -679,6 +780,22 @@ describe("player view hidden points", () => {
 			if (viewer !== active)
 				expect(encode(view(points, viewer))).toEqual(encode(view(knights, viewer)))
 		}
+	})
+
+	it("reveals nothing beyond what public play reveals once the game finishes", () => {
+		const next = random(47)
+		const finished = finish(points)
+		let compared = 0
+
+		for (const viewer of seated(finished)) {
+			const variant = variantFor(next, finished, viewer)
+
+			if (Option.isNone(variant)) continue
+			compared++
+			expect(encode(view(variant.value, viewer))).toEqual(encode(view(finished, viewer)))
+		}
+
+		expect(compared).toBe(seated(finished).length)
 	})
 
 	it("shows every viewer the winner's hidden-point total once the game finishes", () => {

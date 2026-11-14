@@ -1,27 +1,27 @@
 # Project context
 
-Settle is a Vite+ workspace monorepo for browser-based base Catan. The rewrite supports local initial placement and normal turns for three or four seats. The engine implements all development-card effects, Largest Army, hidden-point scoring, and immediate own-turn victory. Browser startup shuffles the deck once; buy/play controls and deliberate active-seat hand reveal are available. Local seven resolution supports ordered discards, live robber movement, explicit victim choice, and weighted theft. Online play is not implemented. [The roadmap](docs/roadmap.md) records milestone progress.
+Settle is a Vite+ workspace monorepo for browser-based base Catan. The rewrite supports local initial placement and normal turns for three or four seats. The engine implements all development-card effects, Largest Army, hidden-point scoring, and immediate own-turn victory. Browser startup shuffles the deck once; buy/play controls and deliberate active-seat hand reveal are available. Local seven resolution supports ordered discards, live robber movement, explicit victim choice, and weighted theft. A `GameRoom` Durable Object runs online rooms on the local worker; the web client for them is not implemented yet. [The roadmap](docs/roadmap.md) records milestone progress.
 
 ## Package responsibilities
 
 | Path                   | Responsibility                                                                                                                         |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `apps/web`             | Foldkit application state and UI, PixiJS board rendering, browser adapters, and future audio and connections.                          |
-| `apps/server`          | Scaffold for Cloudflare Workers, authentication, Durable Objects, and persistence.                                                     |
+| `apps/server`          | Effect-native `Backend` worker and `GameRoom` Durable Object: seat cookies, room state, server randomness, and per-seat socket views.  |
 | `packages/game-model`  | Shared board IDs, schemas, integer topology, and deterministic board generation.                                                       |
 | `packages/game-engine` | Headless rules and projections. Owns Setup and Game snapshots, validation, legal targets, production, purchases, and turn transitions. |
-| `packages/protocol`    | Scaffold for versioned HTTP and WebSocket contracts.                                                                                   |
+| `packages/protocol`    | Schema-backed HTTP and WebSocket contracts. `ServerMessage` can carry only per-seat views, never `Game` or `Setup`.                    |
 | `packages/bots`        | Scaffold for bot planning and heuristics.                                                                                              |
 | `packages/tsconfig`    | Shared TypeScript configuration used by all source workspaces.                                                                         |
 
-`infra/` owns infrastructure and deployment composition. The future Alchemy entrypoint belongs at `infra/alchemy.run.ts`, alongside supporting infrastructure modules. This directory is currently a scaffold.
+`infra/` owns infrastructure and deployment composition. `infra/alchemy.run.ts` composes the Foldkit `Web` site, whose entry `apps/web/src/worker.ts` forwards `/api/*` to the `Backend` worker over a service binding. Run it locally with `vpr dev:online` (`alchemy dev --no-input`). Never run `alchemy deploy` without the operator's go.
 
 Applications compose internal packages. Internal packages do not depend on applications. The dependency direction is:
 
 ```text
 web         -> game-model, game-engine, protocol
 server      -> game-model, protocol, game-engine, bots
-protocol    -> game-model
+protocol    -> game-model, game-engine
 bots        -> game-model, game-engine
 game-engine -> game-model
 ```
@@ -31,7 +31,7 @@ Internal packages export TypeScript source. Package tests live beside their code
 ## State and rendering
 
 - The engine owns game rules. Local setup runs the engine synchronously in the browser. Future network play assigns authoritative room state, deadlines, and randomness to the server and exposes viewer projections to clients.
-- A schema-backed `Session` is either placing with `Setup` or playing with `Game`. The final setup road atomically calls `startGame` and replaces the session. No live Setup remains beside Game. Game starts deck-pending; the app stores it before ShuffleDeck and accepts only its matching result. Initialized progress owns the remaining ordered deck and seats own ready/new/played collections. UI hands, bank, supplies, and legal targets come from `projectSetup` or `projectGame`.
+- A schema-backed `Session` is either placing with `Setup` or playing with `Game`. The final setup road atomically calls `startGame` and replaces the session. No live Setup remains beside Game. Game starts deck-pending; the app stores it before ShuffleDeck and accepts only its matching result. Initialized progress owns the remaining ordered deck and seats own ready/new/played collections. UI hands, bank, supplies, and legal targets come from `projectSetup` or `projectFor`. Online rooms send only `projectPlacement` and `projectFor` views, each for its own seat; `projectDraw` is local-only.
 - DOM and Pixi deliver distinct setup/build envelopes containing full captured attempts. Roll and end-turn buttons capture engine TurnAttempts. Deck commands use Effect Random.shuffle on the engine standard deck. Deck failure consumes identity; retry captures a fresh revision. Dice commands draw two independent d6 through installed Effect Random and preserve RollRequest identity on success or failure.
 - New board reserves a generation immediately and stores a pending request with generation and seed. Inputs are disabled and targets empty until its matching result. Restart and seat-count changes invalidate pending board, deck, dice, theft, and discard draft tokens. Renderer errors persist across reset until reconnect.
 - The app owns a bounded ten-entry log. The engine owns rules and accounting. Seven decisions suppress ordinary actions until resolution. Discard queue membership is frozen at seven; token.seat is the actor and progress.turn.seat is the roller. Theft stores its canonical request before DrawTheft. Failed draws consume identity; retries lock the victim and use a fresh revision.

@@ -1,0 +1,263 @@
+// oxlint-disable effecttsgo/unstable-api-usage -- the suite talks to the stack through effect/http.
+import * as Cloudflare from "@alchemy.run/cloudflare"
+import * as Test from "@alchemy.run/test/Vitest"
+import { type SeatId } from "@settle/game-engine"
+import {
+	type ClaimSeat,
+	ClaimedSeat,
+	ClientFrame,
+	type ClientMessage,
+	CreatedRoom,
+	roomPaths,
+	ServerFrame,
+	type ServerMessage,
+	type Submit,
+	type View,
+} from "@settle/protocol"
+import * as Alchemy from "alchemy"
+import { Array, Effect, Option, Schedule, Schema, String as Str } from "effect"
+import * as Cookies from "effect/http/Cookies"
+import * as FetchHttpClient from "effect/http/FetchHttpClient"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import { expect } from "vite-plus/test"
+import Stack from "../../../infra/alchemy.run"
+
+const providers = Cloudflare.providers()
+
+const { test, beforeAll, afterAll, deploy, destroy } = Test.make({ providers, dev: true })
+
+const stack = beforeAll(deploy(Stack))
+
+afterAll(destroy({ stackName: Stack.stackName, providers, state: Alchemy.localState() }))
+
+const decodeFrame = Schema.decodeUnknownSync(ServerFrame)
+
+const encodeMessage = Schema.encodeSync(ClientFrame)
+
+interface Seat {
+	readonly seat: SeatId
+	readonly socket: WebSocket
+	readonly frames: Array<{ readonly text: string; readonly message: ServerMessage }>
+}
+
+const occurrences = (text: string, needle: string) => Str.split(needle)(text).length - 1
+
+/** Posts to the site origin and returns the decoded body with the seat cookie it set. */
+const post = <A, I>(
+	origin: string,
+	path: string,
+	schema: Schema.Codec<A, I>,
+	body: ClaimSeat | Record<string, never>,
+	cookie = "",
+) =>
+	Effect.gen(function* () {
+		const client = yield* HttpClient.HttpClient
+
+		const response = yield* client.execute(
+			HttpClientRequest.post(`${origin}${path}`).pipe(
+				HttpClientRequest.setHeader("Origin", origin),
+				HttpClientRequest.setHeader("Cookie", cookie),
+				HttpClientRequest.bodyJsonUnsafe(body),
+			),
+		)
+
+		const decoded = yield* HttpClientResponse.schemaBodyJson(schema)(response)
+
+		return { body: decoded, cookie: Cookies.toCookieHeader(response.cookies) }
+	}).pipe(Effect.provide(FetchHttpClient.layer), Effect.orDie)
+
+const connect = (origin: string, code: CreatedRoom["code"], seat: SeatId, cookie: string) =>
+	Effect.callback<Seat>(resume => {
+		const url = `${Str.replace(/^http/, "ws")(origin)}${roomPaths.socket(code)}`
+
+		// Node's WebSocket takes request headers in its second argument, which DOM typings omit.
+		const socket: WebSocket = Reflect.construct(WebSocket, [
+			url,
+			{ headers: { Origin: origin, Cookie: cookie } },
+		])
+
+		const frames: Seat["frames"] = []
+
+		socket.addEventListener("message", event => {
+			const text = String(event.data)
+			frames.push({ text, message: decodeFrame(text) })
+		})
+
+		socket.addEventListener("open", () => resume(Effect.succeed({ seat, socket, frames })))
+		socket.addEventListener("error", () => resume(Effect.die(new Error(`socket ${seat} refused`))))
+	})
+
+/** Waits until every socket has received a frame beyond `counts`. */
+const settled = (seats: readonly Seat[], counts: readonly number[]) =>
+	Effect.suspend(() =>
+		Array.every(seats, (seat, index) =>
+			Option.exists(Array.get(counts, index), count => seat.frames.length > count),
+		)
+			? Effect.void
+			: Effect.fail("pending"),
+	).pipe(Effect.retry({ times: 100, schedule: Schedule.spaced("50 millis") }), Effect.orDie)
+
+const latest = (seat: Seat): View =>
+	// Every connected socket receives a view on connect.
+	Option.getOrThrow(
+		Array.findFirst(Array.reverse(seat.frames), frame => frame.message.kind === "view").pipe(
+			Option.flatMap(frame =>
+				frame.message.kind === "view" ? Option.some(frame.message) : Option.none(),
+			),
+		),
+	)
+
+let id = 1
+
+const placement = (seat: Seat): Option.Option<Submit["attempt"]> => {
+	const { view } = latest(seat)
+
+	if (view.kind !== "placing") return Option.none()
+	const { progress } = view.view
+
+	if (progress.kind === "settlement")
+		return Option.map(Array.head(progress.legalVertices), vertex => ({
+			expected: progress.expected,
+			seat: seat.seat,
+			placement: { kind: "settlement" as const, vertex },
+		}))
+
+	if (progress.kind === "road")
+		return Option.map(Array.head(progress.legalEdges), edge => ({
+			expected: progress.expected,
+			seat: seat.seat,
+			placement: { kind: "road" as const, edge },
+		}))
+
+	return Option.none()
+}
+
+const roll = (seat: Seat): Option.Option<Submit["attempt"]> => {
+	const { view } = latest(seat)
+
+	return view.kind === "playing" && view.view.turn.kind === "awaiting-roll"
+		? Option.some(view.view.turn.roll)
+		: Option.none()
+}
+
+const send = (seats: readonly Seat[], from: Seat, message: ClientMessage) =>
+	Effect.gen(function* () {
+		const counts = Array.map(seats, seat => seat.frames.length)
+		from.socket.send(encodeMessage(message))
+		yield* settled(seats, counts)
+		yield* Effect.sleep("100 millis")
+	})
+
+const seatAt = (seats: readonly Seat[], index: number) =>
+	// The suite connects three seats before reading any.
+	Option.getOrThrow(Array.get(seats, index))
+
+test(
+	"two seats never receive each other's hand",
+	Effect.gen(function* () {
+		const { url } = yield* stack
+		const origin = Option.getOrThrow(Option.fromNullishOr(url))
+		const created = yield* post(origin, roomPaths.create, CreatedRoom, {})
+		const { code } = created.body
+		const b = yield* post(origin, roomPaths.seats(code), ClaimedSeat, { seat: "B" })
+		const c = yield* post(origin, roomPaths.seats(code), ClaimedSeat, { seat: "C" })
+		expect([created.body.seat, b.body.seat, c.body.seat]).toEqual(["A", "B", "C"])
+
+		const seats = yield* Effect.forEach(
+			[
+				["A", created.cookie],
+				["B", b.cookie],
+				["C", c.cookie],
+			] as const,
+			([seat, cookie]) => connect(origin, code, seat, cookie),
+		)
+
+		const seatA = seatAt(seats, 0)
+		const seatB = seatAt(seats, 1)
+		yield* settled(seats, [0, 0, 0])
+		yield* send(seats, seatA, { kind: "start", id: id++ })
+
+		for (let guard = 0; guard < 40; guard++) {
+			const actor = Array.findFirst(seats, seat => Option.isSome(placement(seat)))
+
+			if (Option.isNone(actor)) break
+			const attempt = Option.getOrThrow(placement(actor.value))
+			yield* send(seats, actor.value, { kind: "submit", id: id++, attempt })
+		}
+
+		const attempt = Option.getOrThrow(roll(seatA))
+		yield* send(seats, seatA, { kind: "submit", id: id++, attempt })
+
+		expect(latest(seatB).view.kind).toBe("playing")
+		expect(seatA.frames.length).toBeGreaterThan(10)
+
+		for (const frame of seatA.frames) {
+			if (frame.message.kind !== "view") continue
+			const { view } = frame.message
+			expect(view.viewer).toBe("A")
+
+			if (view.kind !== "lobby") expect(view.view.own.id).toBe("A")
+			expect(occurrences(frame.text, '"hand"')).toBeLessThanOrEqual(1)
+			expect(frame.text).not.toContain('"remaining":[')
+		}
+
+		for (const frame of seatB.frames)
+			if (frame.message.kind === "view") expect(frame.message.view.viewer).toBe("B")
+
+		for (const seat of seats) seat.socket.close(1000, "done")
+
+		// Reconnect after every socket closed: the room serves B's current view from its record.
+		const before = latest(seatB)
+		yield* Effect.sleep("500 millis")
+		const again = yield* connect(origin, code, "B", b.cookie)
+		yield* settled([again], [0])
+		const first = latest(again)
+		expect(first.version).toBe(before.version)
+		expect(first.view.viewer).toBe("B")
+
+		if (first.view.kind === "playing" && before.view.kind === "playing")
+			expect(first.view.view.revision).toBe(before.view.view.revision)
+		else expect.unreachable("Expected a playing view after reconnect")
+		again.socket.close(1000, "done")
+	}),
+	180_000,
+)
+
+test(
+	"a browser that already holds a seat keeps it when it claims again",
+	Effect.gen(function* () {
+		const { url } = yield* stack
+		const origin = Option.getOrThrow(Option.fromNullishOr(url))
+		const created = yield* post(origin, roomPaths.create, CreatedRoom, {})
+		const { code } = created.body
+
+		// The host opens the invite link in the same browser and picks seat B.
+		const again = yield* post(
+			origin,
+			roomPaths.seats(code),
+			ClaimedSeat,
+			{ seat: "B" },
+			created.cookie,
+		)
+
+		expect(again.body.seat).toBe("A")
+		expect(again.cookie).toBe("")
+
+		// The host's cookie still opens seat A, and seat B is still free for someone else.
+		const host = yield* connect(origin, code, "A", created.cookie)
+		yield* settled([host], [0])
+		const lobby = latest(host).view
+		expect(lobby.viewer).toBe("A")
+
+		if (lobby.kind === "lobby")
+			expect(Array.map(lobby.seats, seat => seat.claimed)).toEqual([true, false, false, false])
+		else expect.unreachable("Expected the lobby")
+		const b = yield* post(origin, roomPaths.seats(code), ClaimedSeat, { seat: "B" })
+		expect(b.body.seat).toBe("B")
+		expect(b.cookie).not.toBe("")
+		host.socket.close(1000, "done")
+	}),
+	60_000,
+)

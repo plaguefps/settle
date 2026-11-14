@@ -13,11 +13,16 @@
 		"check": "vp check --deny-warnings",
 		"prepare": "effect-tsgo patch --no-typescript --oxlint",
 		"test:lint": "node --test tools/oxlint/anti-slop/effect/tests/rules.test.mjs",
-		"test": "vp run test:lint && vp run --filter '@settle/*' test"
+		"test": "vp run test:lint && vp run --filter '@settle/*' test",
+		"dev:online": "alchemy dev --no-input infra/alchemy.run.ts"
 	},
 	"devDependencies": {
+		"@alchemy.run/cloudflare": "2.0.0-beta.87",
+		"@effect/platform-node": "4.1.4",
 		"@effect/tsgo": "0.67.5",
 		"@oxlint/plugins": "1.91.0",
+		"alchemy": "2.0.0-beta.87",
+		"effect": "4.1.4",
 		"vite-plus": "1.5.1"
 	},
 	"engines": {

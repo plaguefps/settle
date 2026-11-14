@@ -5,15 +5,22 @@
 	"description": "Cloudflare Worker and Durable Objects: authentication, room hosting, and persistence.",
 	"type": "module",
 	"scripts": {
-		"typecheck": "vp check --no-fmt --no-lint"
+		"typecheck": "vp check --no-fmt --no-lint",
+		"test": "vp test run"
 	},
 	"dependencies": {
+		"@alchemy.run/cloudflare": "2.0.0-beta.87",
 		"@settle/bots": "workspace:*",
 		"@settle/game-engine": "workspace:*",
 		"@settle/game-model": "workspace:*",
-		"@settle/protocol": "workspace:*"
+		"@settle/protocol": "workspace:*",
+		"alchemy": "2.0.0-beta.87",
+		"effect": "4.1.4"
 	},
 	"devDependencies": {
-		"@settle/tsconfig": "workspace:*"
+		"@alchemy.run/test": "2.0.0-beta.87",
+		"@effect/vitest": "4.1.4",
+		"@settle/tsconfig": "workspace:*",
+		"vite-plus": "1.5.1"
 	}
 }

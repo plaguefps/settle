@@ -104,6 +104,12 @@ export const SetupProgress = Schema.Union([
 
 export type SetupProgress = typeof SetupProgress.Type
 
+const SetupSupply = Schema.Struct({
+	settlements: Schema.Int.check(Schema.isBetween({ minimum: 3, maximum: 5 })),
+	roads: Schema.Int.check(Schema.isBetween({ minimum: 13, maximum: 15 })),
+	cities: Schema.Literal(4),
+})
+
 export const SetupView = Schema.Struct({
 	generation: SetupGeneration,
 	progress: SetupProgress,
@@ -111,11 +117,7 @@ export const SetupView = Schema.Struct({
 		Schema.Struct({
 			id: SeatId,
 			color: SeatColor,
-			supply: Schema.Struct({
-				settlements: Schema.Int.check(Schema.isBetween({ minimum: 3, maximum: 5 })),
-				roads: Schema.Int.check(Schema.isBetween({ minimum: 13, maximum: 15 })),
-				cities: Schema.Literal(4),
-			}),
+			supply: SetupSupply,
 			hand: ResourceHand,
 		}),
 	).check(Schema.isBetweenLength(3, 4)),
@@ -314,5 +316,73 @@ export const projectSetup = (setup: Setup): SetupView => {
 		seats: projectedSeats,
 		settlements,
 		roads,
+	}
+}
+
+export const PlacementProgress = Schema.Union([
+	...SetupProgress.members,
+	Schema.Struct({
+		kind: Schema.Literal("waiting"),
+		seat: SeatId,
+		round: Schema.Literals([1, 2]),
+		placement: Schema.Literals(["settlement", "road"]),
+	}),
+])
+
+export type PlacementProgress = typeof PlacementProgress.Type
+
+export const PlacementView = Schema.Struct({
+	generation: SetupGeneration,
+	progress: PlacementProgress,
+	own: Schema.Struct({ id: SeatId, hand: ResourceHand }),
+	seats: Schema.Array(
+		Schema.Struct({
+			id: SeatId,
+			color: SeatColor,
+			supply: SetupSupply,
+			handCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+		}),
+	).check(Schema.isBetweenLength(3, 4)),
+	settlements: SetupView.fields.settlements,
+	roads: SetupView.fields.roads,
+})
+
+export type PlacementView = typeof PlacementView.Type
+
+/**
+ * Projects setup for one seated viewer. Only `own` holds a resource hand, and
+ * only the seat that must place receives the captured token and legal targets.
+ * Callers authorize the viewer against the roster before projecting.
+ */
+export const projectPlacement = ({
+	setup,
+	viewer,
+}: {
+	readonly setup: Setup
+	readonly viewer: SeatId
+}): PlacementView => {
+	const view = projectSetup(setup)
+	const own = Array.findFirst(view.seats, seat => seat.id === viewer)
+
+	// Callers authorize the viewer against the seated roster before projecting.
+	if (Option.isNone(own)) throw new Error(`Seat ${viewer} is not seated`)
+
+	const { progress } = view
+
+	return {
+		generation: view.generation,
+		progress:
+			progress.kind === "complete" || progress.seat === viewer
+				? progress
+				: { kind: "waiting", seat: progress.seat, round: progress.round, placement: progress.kind },
+		own: { id: viewer, hand: own.value.hand },
+		seats: Array.map(view.seats, seat => ({
+			id: seat.id,
+			color: seat.color,
+			supply: seat.supply,
+			handCount: Array.reduce(Resource.literals, 0, (sum, resource) => sum + seat.hand[resource]),
+		})),
+		settlements: view.settlements,
+		roads: view.roads,
 	}
 }

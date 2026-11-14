@@ -41,7 +41,7 @@ const frame = (version: number, viewer: SeatId = "A"): View => ({
 
 const connected: OnlineModel = {
 	...initOnline({ origin, code: Option.some(code) }),
-	connection: { kind: "open", epoch: 1 },
+	connection: { kind: "open", epoch: 1, attempt: 0 },
 }
 
 const holding = (version: number): OnlineModel => ({

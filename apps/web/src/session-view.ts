@@ -72,6 +72,8 @@ export type Screen = {
 	readonly ui: Ui
 	/** Inputs are disabled while a board is generating or a sent action awaits its reply. */
 	readonly busy: boolean
+	/** The status line shown while busy. */
+	readonly waitText: string
 	/** Hot-seat only: the seat count behind the restart controls. */
 	readonly local: Option.Option<{ readonly seatCount: SeatCount; readonly generation: number }>
 }
@@ -104,6 +106,7 @@ export const localScreen = (model: Model): Screen => {
 		table: localTable(model.session),
 		ui: model,
 		busy: Option.isSome(model.pendingBoard),
+		waitText: "Generating board. Wait or restart.",
 		local: Option.some({ seatCount: state.seatCount, generation: state.generation }),
 	}
 }

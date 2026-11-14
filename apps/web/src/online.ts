@@ -22,6 +22,7 @@ import {
 import { Array, Duration, Effect, Match, Option, Result, Schema } from "effect"
 // oxlint-disable effecttsgo/unstable-api-usage -- Foldkit's Http layer provides effect/http's HttpClient.
 import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientError from "effect/http/HttpClientError"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import { Command, Dom, Http, ManagedResource, Navigation, type Update } from "foldkit"
@@ -55,10 +56,20 @@ export const Connection = Schema.Union([
 		/** True once this browser is known to hold a seat, so a failure means retry, not join. */
 		seated: Schema.Boolean,
 	}),
-	Schema.Struct({ kind: Schema.Literal("open"), epoch: Schema.Int }),
+	/** `attempt` counts the failures before this open; it resets once the socket has held. */
+	Schema.Struct({ kind: Schema.Literal("open"), epoch: Schema.Int, attempt: Schema.Int }),
 	Schema.Struct({ kind: Schema.Literal("waiting"), epoch: Schema.Int, attempt: Schema.Int }),
 	/** The room answered `room-unavailable`. Retrying waits for the player. */
 	Schema.Struct({ kind: Schema.Literal("unavailable") }),
+	/**
+	 * Stopped until the player acts. `seat-unknown`: the room closed the socket
+	 * because it no longer knows this browser's seat. `seat-mismatch`: the room
+	 * sent a view for a seat this browser does not hold, which was not shown.
+	 */
+	Schema.Struct({
+		kind: Schema.Literal("stopped"),
+		reason: Schema.Literals(["seat-unknown", "seat-mismatch"]),
+	}),
 ])
 
 export type Connection = typeof Connection.Type
@@ -85,6 +96,8 @@ export const OnlineModel = Schema.Struct({
 	connection: Connection,
 	/** The highest connection epoch used so far. Stale socket events name older epochs. */
 	epoch: Schema.Int,
+	/** This browser's seat in the room, once a claim, the creation, or a view has named it. */
+	seat: Schema.Option(SeatId),
 	held: Schema.Option(View),
 	nextId: MessageId,
 	/** The submit awaiting `Accepted` or `Rejected`. Controls stay disabled until it resolves. */
@@ -113,6 +126,7 @@ export const initOnline = ({
 		? { kind: "connecting", epoch: 1, attempt: 0, seated: false }
 		: { kind: "idle" },
 	epoch: Option.isSome(code) ? 1 : 0,
+	seat: Option.none(),
 	held: Option.none(),
 	nextId: 1,
 	pending: Option.none(),
@@ -145,7 +159,30 @@ export const heldPlayer = (model: OnlineModel): Option.Option<PlayerView> =>
 const reconnectDelay = (attempt: number) =>
 	Duration.millis(Math.min(500 * 2 ** (attempt - 1), 8000))
 
+/** After this many failed connects in a row, the banner also offers to join again. */
+export const joinOfferAttempts = 3
+
+/**
+ * How long a sent action may wait for `Accepted` or `Rejected`. The room
+ * answers in tens of milliseconds, a wake from hibernation adds about ten,
+ * and a cold start on a real deploy can add a few seconds. Ten seconds
+ * covers those with margin; past it the socket is treated as half-open.
+ */
+export const replyTimeout = Duration.seconds(10)
+
+/** How long a socket must stay open before its reconnect backoff starts over. */
+export const stableAfter = Duration.seconds(5)
+
 const RefusalBody = Schema.Union([RoomRefusal, Schema.Struct({ kind: Schema.String })])
+
+/**
+ * Names an HTTP room request failure honestly: the request never reached the
+ * server, or the server answered with something this page cannot read.
+ */
+const requestFailure = (error: HttpClientError.HttpClientError | Schema.SchemaError) =>
+	error._tag === "HttpClientError" && error.reason._tag === "TransportError"
+		? "network"
+		: "unexpected-response"
 
 export const CreateRoom = Command.define("CreateRoom", {
 	args: { origin: Schema.String },
@@ -165,7 +202,12 @@ export const CreateRoom = Command.define("CreateRoom", {
 
 			return Message.CreatedRoom({ code: created.code })
 		}).pipe(
-			Effect.catchCause(() => Effect.succeed(Message.FailedCreateRoom({ reason: "network" }))),
+			Effect.catch(error =>
+				Effect.succeed(Message.FailedCreateRoom({ reason: requestFailure(error) })),
+			),
+			Effect.catchDefect(() =>
+				Effect.succeed(Message.FailedCreateRoom({ reason: "client-error" })),
+			),
 			Effect.provide(Http.layer),
 		),
 })
@@ -193,7 +235,12 @@ export const ClaimSeat = Command.define("ClaimSeat", {
 
 			return Message.ClaimedSeat({ seat: claimed.seat })
 		}).pipe(
-			Effect.catchCause(() => Effect.succeed(Message.RefusedClaim({ seat, reason: "network" }))),
+			Effect.catch(error =>
+				Effect.succeed(Message.RefusedClaim({ seat, reason: requestFailure(error) })),
+			),
+			Effect.catchDefect(() =>
+				Effect.succeed(Message.RefusedClaim({ seat, reason: "client-error" })),
+			),
 			Effect.provide(Http.layer),
 		),
 })
@@ -204,12 +251,37 @@ export const SendFrame = Command.define("SendFrame", {
 	execute: ({ message }) =>
 		sendMessage(message).pipe(
 			Effect.as(Message.SentFrame({ id: message.id })),
-			Effect.catchCause(() => Effect.succeed(Message.FailedSend({ id: message.id }))),
+			Effect.catch(error =>
+				Effect.succeed(
+					Message.FailedSend({
+						id: message.id,
+						reason: error._tag === "SchemaError" ? "encode" : "not-connected",
+					}),
+				),
+			),
+			Effect.catchDefect(() =>
+				Effect.succeed(Message.FailedSend({ id: message.id, reason: "not-connected" })),
+			),
 		),
 })
 
+/** Fires once a sent action has waited {@link replyTimeout}; update ignores it if the reply came. */
+export const AwaitReply = Command.define("AwaitReply", {
+	args: { id: MessageId },
+	messages: [Message.TimedOutReply],
+	execute: ({ id }) => Effect.sleep(replyTimeout).pipe(Effect.as(Message.TimedOutReply({ id }))),
+})
+
+/** Fires once a socket has stayed open for {@link stableAfter}. */
+export const ConfirmStable = Command.define("ConfirmStable", {
+	args: { epoch: Schema.Int },
+	messages: [Message.HeldConnection],
+	execute: ({ epoch }) =>
+		Effect.sleep(stableAfter).pipe(Effect.as(Message.HeldConnection({ epoch }))),
+})
+
+/** Stale timers are harmless: update matches the epoch, so none is interrupted. */
 export const WaitToReconnect = Command.define("WaitToReconnect", {
-	interrupt: true,
 	args: { epoch: Schema.Int, attempt: Schema.Int },
 	messages: [Message.ElapsedReconnectDelay],
 	execute: ({ epoch, attempt }) =>
@@ -254,6 +326,19 @@ const refusalText = (reason: string) =>
 		Match.when("room-unavailable", () => "This room is unavailable right now. Try again later."),
 		Match.when("forbidden-origin", () => "The room refused this page's origin."),
 		Match.when("network", () => "Could not reach the server. Check your connection and try again."),
+		Match.when(
+			"unexpected-response",
+			() => "The server sent a reply this page cannot read. Reload the page and try again.",
+		),
+		Match.when(
+			"client-error",
+			() => "This page hit an error sending the request. Reload and try again.",
+		),
+		Match.when(
+			"ambiguous-seat",
+			() =>
+				"This browser carries seat cookies for two seats in this room. Clear this site's cookies, then join again.",
+		),
 		Match.orElse(reason => `The room refused the request (${reason}).`),
 	)
 
@@ -280,6 +365,7 @@ const connect = (model: OnlineModel, attempt: number): OnlineModel => ({
 	connection: { kind: "connecting", epoch: model.epoch + 1, attempt, seated: true },
 })
 
+/** Drops the socket and retries after a backoff. A pending action is abandoned, never resent. */
 const wait = (model: OnlineModel, attempt: number, notice: string): Return => ({
 	model: {
 		...model,
@@ -289,6 +375,26 @@ const wait = (model: OnlineModel, attempt: number, notice: string): Return => ({
 	},
 	commands: [WaitToReconnect({ epoch: model.epoch, attempt })],
 })
+
+const failedAttempts = (connection: Connection) =>
+	connection.kind === "open" || connection.kind === "waiting" || connection.kind === "connecting"
+		? connection.attempt
+		: 0
+
+/** Whether the banner offers to join again: the seat may be gone, or the room never accepted it. */
+export const offersJoin = (model: OnlineModel) =>
+	Option.isSome(model.code) &&
+	((model.connection.kind === "stopped" && model.connection.reason === "seat-unknown") ||
+		(model.connection.kind === "waiting" && model.connection.attempt >= joinOfferAttempts))
+
+const send = (model: OnlineModel, message: (id: number) => ClientMessage): Return => {
+	const id = model.nextId
+
+	return {
+		model: { ...model, nextId: id + 1, pending: Option.some(id), placementError: Option.none() },
+		commands: [SendFrame({ message: message(id) }), AwaitReply({ id })],
+	}
+}
 
 const error = (model: OnlineModel, text: string): Return => ({
 	model: { ...model, placementError: Option.some(text) },
@@ -300,12 +406,8 @@ const submit = (model: OnlineModel, attempt: SetupAttempt | TurnAttempt): Return
 
 	if (Option.isSome(model.pending))
 		return error(model, "Waiting for the room to answer your last action.")
-	const id = model.nextId
 
-	return {
-		model: { ...model, nextId: id + 1, pending: Option.some(id), placementError: Option.none() },
-		commands: [SendFrame({ message: { kind: "submit", id, attempt } })],
-	}
+	return send(model, id => ({ kind: "submit", id, attempt }))
 }
 
 const tokensEqual = Schema.toEquivalence(TurnToken)
@@ -542,6 +644,21 @@ const focusFor = (view: RoomView) => {
 
 /** Replaces the held view and drops drafts captured from the one it replaces. */
 const receive = (model: OnlineModel, frame: View): Return => {
+	const viewer = frame.view.viewer
+
+	// A view for another seat is never shown. The socket is dropped and the player decides.
+	if (Option.isSome(model.seat) && model.seat.value !== viewer)
+		return {
+			model: {
+				...model,
+				connection: { kind: "stopped", reason: "seat-mismatch" },
+				pending: Option.none(),
+				notice: Option.some(
+					`The room sent a view for seat ${viewer}, but this browser holds seat ${model.seat.value}. It was not shown. Reconnect, or reload the page.`,
+				),
+			},
+		}
+
 	if (!isNewer({ held: model.held, incoming: frame })) return { model }
 	const before = Option.map(model.held, held => held.view)
 	const turn = frame.view.kind === "playing" ? Option.some(frame.view.view.turn) : Option.none()
@@ -549,6 +666,7 @@ const receive = (model: OnlineModel, frame: View): Return => {
 	return {
 		model: {
 			...model,
+			seat: Option.some(viewer),
 			held: Option.some(frame),
 			developmentHand: Option.none(),
 			tradeDraft: Option.none(),
@@ -582,7 +700,15 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 			model.request.kind !== "creating"
 				? { model }
 				: {
-						model: connect({ ...model, code: Option.some(code), request: { kind: "none" } }, 0),
+						model: connect(
+							{
+								...model,
+								code: Option.some(code),
+								seat: Option.some(host),
+								request: { kind: "none" },
+							},
+							0,
+						),
 						commands: [ReplaceUrl({ url: `/r/${code}` })],
 					},
 		FailedCreateRoom: ({ reason }) =>
@@ -596,16 +722,36 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 						},
 					},
 		ClickedJoin: () =>
-			Option.isNone(model.code) || model.request.kind !== "none" || model.connection.kind !== "idle"
+			Option.isNone(model.code) ||
+			model.request.kind !== "none" ||
+			(model.connection.kind !== "idle" && !offersJoin(model))
 				? { model }
 				: {
-						model: { ...model, request: { kind: "claiming" }, notice: Option.none() },
+						// Retrying stops while the claim is in flight, so only one request runs.
+						model: {
+							...model,
+							connection: { kind: "idle" },
+							request: { kind: "claiming" },
+							notice: Option.none(),
+						},
+						// The room assigns the lowest free seat; the named seat is a placeholder.
 						commands: [ClaimSeat({ origin: model.origin, code: model.code.value, seat: "B" })],
 					},
-		ClaimedSeat: () =>
+		ClaimedSeat: ({ seat }) =>
 			model.request.kind !== "claiming"
 				? { model }
-				: { model: connect({ ...model, request: { kind: "none" } }, 0) },
+				: {
+						model: connect(
+							{
+								...model,
+								request: { kind: "none" },
+								seat: Option.some(seat),
+								// A view held for a seat this browser lost no longer applies.
+								held: Option.filter(model.held, frame => frame.view.viewer === seat),
+							},
+							0,
+						),
+					},
 		RefusedClaim: ({ reason }) =>
 			model.request.kind !== "claiming"
 				? { model }
@@ -626,16 +772,14 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 				)
 			)
 				return { model }
-			const id = model.nextId
 
-			return {
-				model: { ...model, nextId: id + 1, pending: Option.some(id), notice: Option.none() },
-				commands: [SendFrame({ message: { kind: "start", id } })],
-			}
+			return send({ ...model, notice: Option.none() }, id => ({ kind: "start", id }))
 		},
 		ClickedReconnect: () =>
-			model.connection.kind === "waiting" || model.connection.kind === "unavailable"
-				? { model: connect({ ...model, notice: Option.none() }, 0) }
+			model.connection.kind === "waiting" ||
+			model.connection.kind === "unavailable" ||
+			model.connection.kind === "stopped"
+				? { model: connect({ ...model, notice: Option.none() }, failedAttempts(model.connection)) }
 				: { model },
 		ClickedCopyInvite: () =>
 			Option.match(inviteLink(model), {
@@ -656,17 +800,22 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 				: {
 						model: {
 							...model,
-							connection: { kind: "open", epoch },
+							connection: { kind: "open", epoch, attempt: model.connection.attempt },
 							notice:
 								model.connection.attempt > 0 || Option.isSome(model.held)
 									? Option.some("Connected to the room.")
 									: Option.none(),
 						},
+						commands: [ConfirmStable({ epoch })],
 					},
+		HeldConnection: ({ epoch }) =>
+			model.connection.kind !== "open" || model.connection.epoch !== epoch
+				? { model }
+				: { model: { ...model, connection: { kind: "open", epoch, attempt: 0 } } },
 		FailedSocket: ({ epoch }) => {
 			// A model restored while open (a hot reload) re-acquires its socket; a failure there is a drop.
 			if (model.connection.kind === "open" && model.connection.epoch === epoch)
-				return wait(model, 1, "Connection lost. Reconnecting.")
+				return wait(model, model.connection.attempt + 1, "Connection lost. Reconnecting.")
 
 			if (model.connection.kind !== "connecting" || model.connection.epoch !== epoch)
 				return { model }
@@ -675,10 +824,14 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 			if (!model.connection.seated && Option.isNone(model.held))
 				return { model: { ...model, connection: { kind: "idle" } } }
 
+			const attempt = model.connection.attempt + 1
+
 			return wait(
 				model,
-				model.connection.attempt + 1,
-				`Could not reach the room. Retrying (attempt ${model.connection.attempt + 1}).`,
+				attempt,
+				attempt >= joinOfferAttempts
+					? `Could not connect (attempt ${attempt}). The server may be down, or this browser's seat cookie is gone. Keep waiting, or join again to take an open seat.`
+					: `Could not reach the room. Retrying (attempt ${attempt}).`,
 			)
 		},
 		ReleasedSocket: () => ({ model }),
@@ -699,13 +852,15 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 				return {
 					model: {
 						...model,
-						connection: { kind: "idle" },
+						connection: { kind: "stopped", reason: "seat-unknown" },
 						pending: Option.none(),
-						notice: Option.some("The room did not recognise this browser's seat."),
+						notice: Option.some(
+							"The room no longer recognises this browser's seat. Reconnect to try again, or join to take an open seat.",
+						),
 					},
 				}
 
-			return wait(model, 1, "Connection lost. Reconnecting.")
+			return wait(model, model.connection.attempt + 1, "Connection lost. Reconnecting.")
 		},
 		ElapsedReconnectDelay: ({ epoch }) =>
 			model.connection.kind !== "waiting" || model.connection.epoch !== epoch
@@ -727,9 +882,12 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 								),
 							}
 				case "rejected": {
+					// A rejection without an id answers the one pending action: the room could not read it.
+					const answers = reply(model, message.id) || Option.isNone(message.id)
+
 					const settled: OnlineModel = {
 						...model,
-						pending: reply(model, message.id) ? Option.none() : model.pending,
+						pending: answers ? Option.none() : model.pending,
 						placementError: Option.some(rejectionText(message.reason)),
 					}
 
@@ -751,13 +909,27 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 				? { model }
 				: error(model, "The room sent a frame this page cannot read. Reload to continue."),
 		SentFrame: () => ({ model }),
-		FailedSend: ({ id }) =>
+		FailedSend: ({ id, reason }) =>
 			!reply(model, Option.some(id))
 				? { model }
 				: error(
 						{ ...model, pending: Option.none() },
-						"Not connected to the room. Your action was not sent.",
+						reason === "encode"
+							? "This page could not encode that action, so it was not sent. Reload the page."
+							: "Not connected to the room. Your action was not sent.",
 					),
+		TimedOutReply: ({ id }) => {
+			if (!reply(model, Option.some(id))) return { model }
+
+			// A socket that stays silent is treated as half-open. The next view decides what applied.
+			return model.connection.kind === "open"
+				? wait(
+						model,
+						model.connection.attempt + 1,
+						"The room did not answer within 10 seconds. Reconnecting; your last action may not have applied.",
+					)
+				: { model: { ...model, pending: Option.none() } }
+		},
 		AttemptedTurn: ({ attempt }) => submit(model, attempt),
 		AttemptedPlacement: ({ attempt }) => submit(model, attempt.attempt),
 		SubmittedDiscard: ({ draft }) =>

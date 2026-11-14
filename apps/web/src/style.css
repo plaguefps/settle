@@ -711,3 +711,11 @@ button:disabled {
 .seat-badge {
 	color: #17313d;
 }
+.lobby-error {
+	margin-top: 14px;
+	padding: 10px 14px;
+	border-left: 4px solid #a2432f;
+	background: #f7ece9;
+	border-radius: 4px;
+	font-size: 14px;
+}

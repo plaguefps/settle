@@ -80,9 +80,7 @@ export const turnControls = ({
 	})
 
 	const instruction = busy
-		? Option.isSome(screen.local)
-			? "Generating board. Wait or restart."
-			: "Sending your action. Wait for the room."
+		? screen.waitText
 		: Option.match(setup, {
 				onSome: setup => {
 					const progress = setup.progress

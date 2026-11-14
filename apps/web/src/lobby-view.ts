@@ -2,7 +2,7 @@ import type { Document, Html, HtmlBuilder } from "foldkit/html"
 import { type LobbyView } from "@settle/protocol"
 import { Array, Option, String as Str } from "effect"
 import { Message } from "./main"
-import { inviteLink, type OnlineModel } from "./online"
+import { inviteLink, offersJoin, type OnlineModel } from "./online"
 import { type Screen } from "./session-view"
 import { page, tableSection } from "./view"
 
@@ -15,11 +15,16 @@ export const onlineScreen = (model: OnlineModel): Option.Option<Screen> =>
 	Option.flatMap(model.held, ({ view }) => {
 		const busy = Option.isSome(model.pending) || model.connection.kind !== "open"
 
+		const waitText = Option.isSome(model.pending)
+			? "Sending your action. Wait for the room."
+			: "Not connected to the room. See the connection status above."
+
 		if (view.kind === "placing")
 			return Option.some({
 				table: { kind: "placing", board: view.board, robber: view.board.robber, setup: view.view },
 				ui: model,
 				busy,
+				waitText,
 				local: Option.none(),
 			})
 
@@ -36,6 +41,7 @@ export const onlineScreen = (model: OnlineModel): Option.Option<Screen> =>
 				},
 				ui: model,
 				busy,
+				waitText,
 				local: Option.none(),
 			})
 
@@ -63,6 +69,10 @@ const connectionText = (model: OnlineModel) => {
 			return `Connection lost. Retrying (attempt ${connection.attempt}).`
 		case "unavailable":
 			return "Room unavailable."
+		case "stopped":
+			return connection.reason === "seat-unknown"
+				? "Disconnected: the room does not recognise this browser's seat."
+				: "Disconnected: the room sent a view for another seat."
 	}
 }
 
@@ -79,8 +89,22 @@ const statusBanner = (model: OnlineModel, h: HtmlBuilder<Message>) =>
 		[
 			h.p([h.Class("connection")], [connectionText(model)]),
 			...Option.toArray(Option.map(model.notice, notice => h.p([h.Class("notice")], [notice]))),
-			...(model.connection.kind === "waiting" || model.connection.kind === "unavailable"
+			...(model.connection.kind === "waiting" ||
+			model.connection.kind === "unavailable" ||
+			model.connection.kind === "stopped"
 				? [h.button([h.Id("reconnect"), h.OnClick(Message.ClickedReconnect())], ["Reconnect now"])]
+				: []),
+			...(offersJoin(model)
+				? [
+						h.button(
+							[
+								h.Id("rejoin-room"),
+								h.Disabled(model.request.kind !== "none"),
+								h.OnClick(Message.ClickedJoin()),
+							],
+							[model.request.kind === "claiming" ? "Joining…" : "Join again"],
+						),
+					]
 				: []),
 		],
 	)
@@ -278,6 +302,12 @@ export const onlineView = (model: OnlineModel, h: HtmlBuilder<Message>): Documen
 								],
 							),
 							statusBanner(model, h),
+							// A refused start or a failed send lands here; the table shows it in its turn status.
+							...Option.toArray(
+								Option.map(model.placementError, text =>
+									h.p([h.Id("lobby-error"), h.Role("alert"), h.Class("lobby-error")], [text]),
+								),
+							),
 							Option.match(lobbyOf(model), {
 								onNone: () => entryPanel(model, h),
 								onSome: lobby => lobbyPanel(model, lobby, h),

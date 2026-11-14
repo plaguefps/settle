@@ -5,6 +5,7 @@ import { createBaseBoard } from "@settle/game-model"
 import {
 	ClientFrame,
 	maxClientFrame,
+	removedClose,
 	type RoomRefusal,
 	ServerFrame,
 	type ServerMessage,
@@ -29,6 +30,7 @@ import {
 	createRoom,
 	Entropy,
 	heldSeat,
+	holds,
 	readStored,
 	type RoomState,
 	SecretHash,
@@ -39,8 +41,11 @@ import {
 	writeStored,
 } from "./room-state"
 
-/** The only per-socket state. It survives hibernation and stays far below the 16 KiB limit. */
-const SocketSeat = Schema.Struct({ seat: SeatId })
+/**
+ * The only per-socket state: the seat and the credential hash the socket was
+ * accepted with. It survives hibernation and stays far below the 16 KiB limit.
+ */
+const SocketSeat = Schema.Struct({ seat: SeatId, hash: SecretHash })
 
 const roomKey = "room"
 
@@ -111,7 +116,14 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 				const closeSocket = (socket: Cloudflare.WebSocket, code: number, reason: string) =>
 					Effect.try(() => socket.ws.close(code, reason)).pipe(Effect.ignore)
 
-				/** The only writer of `View` frames. The seat comes from the socket's own attachment. */
+				const closeRemoved = (socket: Cloudflare.WebSocket) =>
+					closeSocket(socket, removedClose.code, removedClose.reason)
+
+				/**
+				 * The only writer of `View` frames. The seat comes from the socket's own
+				 * attachment, and only while its credential is still the room's for that
+				 * seat: a removed seat's socket is closed and gets nothing more.
+				 */
 				const sendView = Effect.fn(function* (socket: Cloudflare.WebSocket) {
 					const attachment = yield* socket.getAttachment(SocketSeat).pipe(Effect.option)
 
@@ -119,6 +131,8 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 					const read = yield* load
 
 					if (read.kind !== "ready") return yield* closeSocket(socket, 1011, "room-unavailable")
+
+					if (!holds({ room: read.room, ...attachment.value })) return yield* closeRemoved(socket)
 
 					yield* send(socket, {
 						kind: "view",
@@ -228,11 +242,18 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 
 								if (Option.isNone(seat)) return refuse(401, "no-seat")
 
+								// The held seat's stored hash; `heldSeat` matched one of the request's cookies to it.
+								const credential = Option.getOrThrow(
+									Array.findFirst(read.room.seats, claimed => claimed.seat === seat.value),
+								)
+
 								const [response, socket] = yield* Cloudflare.upgrade({
 									tags: [`seat:${seat.value}`],
 								})
 
-								yield* socket.setAttachment(SocketSeat, { seat: seat.value }).pipe(Effect.orDie)
+								yield* socket
+									.setAttachment(SocketSeat, { seat: seat.value, hash: credential.hash })
+									.pipe(Effect.orDie)
 								yield* sendView(socket)
 
 								return response
@@ -269,6 +290,9 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 							return yield* closeSocket(socket, 1011, "room-unavailable")
 						}
 
+						// A socket whose seat was removed acts for nobody, whatever its frame says.
+						if (!holds({ room: read.room, ...attachment.value })) return yield* closeRemoved(socket)
+
 						const stepped = step({ room: read.room, seat: attachment.value.seat, message: command })
 
 						if (Result.isFailure(stepped))
@@ -276,6 +300,16 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 
 						const settled = yield* settle(stepped.success).pipe(Effect.provide(entropy))
 						yield* save(settled)
+
+						// A removed seat's sockets close before anyone sees the new lobby, so none of
+						// them can receive a later frame; `sendView` would refuse them anyway.
+						if (command.kind === "remove")
+							for (const other of yield* state.getWebSockets()) {
+								const seated = yield* other.getAttachment(SocketSeat).pipe(Effect.option)
+
+								if (Option.exists(seated, ({ seat }) => seat === command.seat))
+									yield* closeRemoved(other)
+							}
 
 						// The caller's View goes before its Accepted. On loopback the reverse order left
 						// the larger View waiting about 40 ms behind the small Accepted frame (TCP

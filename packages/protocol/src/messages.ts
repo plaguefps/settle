@@ -82,7 +82,15 @@ export const Start = Schema.Struct({ kind: Schema.Literal("start"), id: MessageI
 
 export type Start = typeof Start.Type
 
-export const ClientMessage = Schema.Union([Submit, Start])
+/**
+ * The host frees a claimed seat in the lobby. The room deletes that seat's
+ * credential and closes its sockets with {@link removedClose}.
+ */
+export const Remove = Schema.Struct({ kind: Schema.Literal("remove"), id: MessageId, seat: SeatId })
+
+export type Remove = typeof Remove.Type
+
+export const ClientMessage = Schema.Union([Submit, Start, Remove])
 
 export type ClientMessage = typeof ClientMessage.Type
 
@@ -94,6 +102,7 @@ export const Rejection = Schema.Union([
 			"wrong-seat",
 			"not-host",
 			"roster",
+			"not-removable",
 			"wrong-phase",
 			"malformed",
 			"too-large",
@@ -132,6 +141,12 @@ export type Rejected = typeof Rejected.Type
 export const ServerMessage = Schema.Union([View, Accepted, Rejected])
 
 export type ServerMessage = typeof ServerMessage.Type
+
+/**
+ * The close the room sends a socket whose seat the host removed. Codes 4000 to
+ * 4999 are for applications; the room's other closes use standard codes.
+ */
+export const removedClose = { code: 4001, reason: "removed" } as const
 
 /** Largest client frame the room reads, in UTF-16 code units. */
 export const maxClientFrame = 16_384

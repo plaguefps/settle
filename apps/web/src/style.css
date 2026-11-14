@@ -678,10 +678,19 @@ button:disabled {
 	gap: 6px;
 }
 .lobby-seats li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
 	padding: 10px 12px;
 	border: 1px solid #cbd5da;
 	border-radius: 4px;
 	background: #fff;
+}
+.lobby-panel .lobby-seats button.remove-seat {
+	padding: 4px 10px;
+	font-size: 14px;
 }
 .lobby-seats li.open {
 	color: #627680;

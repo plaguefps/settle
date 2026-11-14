@@ -954,10 +954,12 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 								model.placementError,
 								text => text !== notConnectedText,
 							),
+							// A first connection says nothing new, so it keeps the notice it found: after a
+							// probe gave this browser another seat, that explanation stays on screen.
 							notice:
 								model.connection.attempt > 0 || Option.isSome(model.held)
 									? Option.some("Connected to the room.")
-									: Option.none(),
+									: model.notice,
 						},
 						commands: [ConfirmStable({ epoch })],
 					},

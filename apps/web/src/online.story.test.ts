@@ -739,9 +739,50 @@ describe("online refused sockets", () => {
 			attempt: 0,
 			seated: true,
 		})
-		expect(moved.model.notice).toEqual(
-			Option.some("The room no longer knew this browser's seat, so it gave this browser seat C."),
+
+		const reseated = Option.some(
+			"The room no longer knew this browser's seat, so it gave this browser seat C.",
 		)
+
+		expect(moved.model.notice).toEqual(reseated)
+
+		// The explanation outlasts the socket opening and the first view for the new seat.
+		const lobby: View = {
+			kind: "view",
+			version: 3,
+			view: {
+				kind: "lobby",
+				viewer: "C",
+				host: "A",
+				board: frame(5).view.board,
+				seats: [
+					{ id: "A", claimed: true },
+					{ id: "B", claimed: true },
+					{ id: "C", claimed: true },
+					{ id: "D", claimed: false },
+				],
+			},
+		}
+
+		const opened = run(moved.model, [Message.OpenedSocket({ epoch: 5 })])
+		expect(opened.model.connection).toEqual({ kind: "open", epoch: 5, attempt: 0 })
+		expect(opened.model.notice).toEqual(reseated)
+
+		const viewed = run(opened.model, [frameMessage(5, lobby)])
+		expect(viewed.model.held).toEqual(Option.some(lobby))
+		expect(viewed.model.notice).toEqual(reseated)
+
+		// A later notice for a real reason replaces it.
+		const copied = run(viewed.model, [Message.CopiedInvite({ copied: true })])
+		expect(copied.model.notice).toEqual(Option.some("Invite link copied."))
+	})
+
+	it("opens a first connection without a notice when none was showing", () => {
+		const opened = run(initOnline({ origin, code: Option.some(code) }), [
+			Message.OpenedSocket({ epoch: 1 }),
+		])
+
+		expect(opened.model.notice).toEqual(Option.none())
 	})
 
 	it("starts the count over once a socket opens", () => {

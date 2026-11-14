@@ -743,7 +743,14 @@ const receive = (model: OnlineModel, frame: View): Return => {
 					? Option.some({ expected: turn.expected, fields: blankFields })
 					: Option.none(),
 			),
-			log: [...model.log, ...describeChange({ before, after: frame.view })].slice(-10),
+			log: [
+				...model.log,
+				...(Option.isNone(before) && frame.view.kind !== "lobby"
+					? // A first view after a load is adopted as it stands; diffing it against an empty
+						// board would list every piece already placed as if it had just been placed.
+						[`Rejoined the room as seat ${viewer}.`]
+					: describeChange({ before, after: frame.view })),
+			].slice(-10),
 		},
 	}
 }

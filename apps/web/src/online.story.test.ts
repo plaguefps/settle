@@ -1,4 +1,4 @@
-import { type PlayerView } from "@settle/game-engine"
+import { attemptTurn, projectFor, type PlayerView } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { type View } from "@settle/protocol"
 import { Array, Option, Record, String as Str } from "effect"
@@ -749,5 +749,76 @@ describe("online refused sockets", () => {
 		])
 
 		expect(opened.model.refusals).toEqual({ unopened: 0, confirmed: false })
+	})
+})
+
+describe("online reload", () => {
+	const game = purchaseGame()
+	const view = projectFor({ game, viewer: "A" })
+
+	// The fixture opens on seat A's actions with a road to build.
+	const road = Option.getOrThrow(
+		Array.findFirst(
+			view.turn.kind === "actions" ? view.turn.builds : [],
+			attempt => attempt.target.kind === "road",
+		),
+	)
+
+	const built = attemptTurn({ game, attempt: road })
+
+	// The fixture's offered road always builds.
+	if (built.kind !== "accepted") throw new Error("Expected the road to build")
+
+	it("adopts the first view after a reload without replaying its placements, then logs the next one", () => {
+		const reloaded = run(initOnline({ origin, code: Option.some(code) }), [
+			Message.OpenedSocket({ epoch: 1 }),
+			frameMessage(1, frameOf({ game, viewer: "A", version: 9 })),
+		])
+
+		expect(view.buildings.length + view.roads.length).toBeGreaterThan(0)
+		expect(reloaded.model.log).toEqual(["Rejoined the room as seat A."])
+		expect(Array.some(reloaded.model.log, Str.includes("placed"))).toBe(false)
+
+		const next = run(reloaded.model, [
+			frameMessage(1, frameOf({ game: built.game, viewer: "A", version: 10 })),
+		])
+
+		const added = next.model.log.slice(reloaded.model.log.length)
+		expect(added).toHaveLength(1)
+		expect(added[0]).toMatch(/^Seat A placed a road at /)
+	})
+
+	it("keeps the log to ten entries", () => {
+		const full = { ...holding(5), log: Array.makeBy(10, index => `line ${index}`) }
+		const after = run({ ...full, held: Option.none() }, [frameMessage(1, frame(6))])
+
+		expect(after.model.log).toHaveLength(10)
+		expect(Array.last(after.model.log)).toEqual(Option.some("Rejoined the room as seat A."))
+	})
+
+	it("still logs the claimed seats for a first view of the lobby", () => {
+		const lobby: View = {
+			kind: "view",
+			version: 2,
+			view: {
+				kind: "lobby",
+				viewer: "B",
+				host: "A",
+				board: game.board,
+				seats: [
+					{ id: "A", claimed: true },
+					{ id: "B", claimed: true },
+					{ id: "C", claimed: false },
+					{ id: "D", claimed: false },
+				],
+			},
+		}
+
+		const after = run(initOnline({ origin, code: Option.some(code) }), [
+			Message.OpenedSocket({ epoch: 1 }),
+			frameMessage(1, lobby),
+		])
+
+		expect(after.model.log).toEqual(["Seats claimed: A, B."])
 	})
 })

@@ -11,6 +11,7 @@ import {
 } from "@settle/protocol"
 import {
 	Array,
+	Clock,
 	Effect,
 	Layer,
 	Option,
@@ -25,10 +26,11 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { heldHashes } from "../../seat-cookies"
 import { type Crypto, cryptoLayer, requestOrigin, uniformBelow } from "../../secrets"
 import {
-	claimSeat,
+	claimNow,
 	createRoom,
 	Entropy,
 	heldSeat,
+	markConnected,
 	readStored,
 	type RoomState,
 	SecretHash,
@@ -152,7 +154,8 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 								if (read.kind === "ready") return { kind: "room-exists" } satisfies CreateOutcome
 								const seed = yield* uniformBelow(2 ** 32)
 								const board = yield* createBaseBoard({ seed }).pipe(Effect.orDie)
-								yield* save(createRoom({ board, hash: decoded.value }))
+								const now = yield* Clock.currentTimeMillis
+								yield* save(createRoom({ board, hash: decoded.value, now }))
 
 								return { kind: "created" } satisfies CreateOutcome
 							}),
@@ -175,7 +178,8 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 								if (read.kind === "unavailable")
 									return { kind: "room-unavailable" } satisfies ClaimOutcome
 
-								const claimed = claimSeat({
+								// Read on the room's own clock, which decides whether a seat may be reclaimed.
+								const claimed = yield* claimNow({
 									room: read.room,
 									...decoded.value,
 									held: Array.getSomes(
@@ -227,6 +231,11 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 								const seat = holding.success
 
 								if (Option.isNone(seat)) return refuse(401, "no-seat")
+								const marked = markConnected({ room: read.room, seat: seat.value })
+
+								// Written before the upgrade, inside the same section as the read, so a
+								// concurrent claim never sees this seat as unconnected once it has a socket.
+								if (Option.isSome(marked)) yield* save(marked.value)
 
 								const [response, socket] = yield* Cloudflare.upgrade({
 									tags: [`seat:${seat.value}`],

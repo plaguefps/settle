@@ -1,6 +1,7 @@
 // oxlint-disable effecttsgo/unstable-api-usage -- the suite talks to the stack through effect/http and builds room paths from effect/http-api.
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as Test from "@alchemy.run/test/Vitest"
+import { NodeSocket } from "@effect/platform-node"
 import { type SeatId } from "@settle/game-engine"
 import {
 	type ClaimSeat,
@@ -18,13 +19,14 @@ import {
 	type View,
 } from "@settle/protocol"
 import * as Alchemy from "alchemy"
-import { Array, Effect, identity, Option, Schedule, Schema, String as Str } from "effect"
+import { Array, Effect, identity, Option, Predicate, Schedule, Schema, String as Str } from "effect"
 import { HttpApiClient } from "effect/http-api"
 import * as Cookies from "effect/http/Cookies"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as Url from "effect/http/Url"
 import { expect } from "vite-plus/test"
 import Stack from "../../../infra/alchemy.run"
 
@@ -695,6 +697,233 @@ test(
 			yield* closeAll([...room.seats, strangerSeat])
 		}
 	}),
+	90_000,
+)
+
+/**
+ * A socket that never answers the room's close frame, so the room's side stays
+ * open the way a misbehaving or malicious client can keep it. Node's WebSocket
+ * answers closes itself, so this speaks the upgrade and frames over a raw TCP
+ * connection from `NodeSocket.makeNet`. It lives in the caller's scope; closing
+ * the scope drops the TCP connection.
+ */
+interface Stubborn {
+	readonly frames: Array<ServerMessage>
+	readonly closes: Array<{ readonly code: number; readonly reason: string }>
+	readonly send: (message: ClientMessage) => Effect.Effect<void>
+}
+
+const concat = (left: Uint8Array, right: Uint8Array) => {
+	const joined = new Uint8Array(left.length + right.length)
+	joined.set(left)
+	joined.set(right, left.length)
+
+	return joined
+}
+
+const utf8 = new TextEncoder()
+
+const fromUtf8 = new TextDecoder()
+
+/** One masked client text frame. */
+const textFrame = (text: string) => {
+	const payload = utf8.encode(text)
+	const mask = Uint8Array.of(0x13, 0x57, 0x9b, 0xdf)
+
+	const length =
+		payload.length < 126
+			? Uint8Array.of(0x80 | payload.length)
+			: Uint8Array.of(0x80 | 126, payload.length >> 8, payload.length & 0xff)
+
+	const masked = payload.map((byte, index) => byte ^ (mask[index % 4] ?? 0))
+
+	return concat(concat(concat(Uint8Array.of(0x81), length), mask), masked)
+}
+
+const stubborn = (origin: string, code: CreatedRoom["code"], cookie: string) =>
+	Effect.gen(function* () {
+		const { hostname, port } = yield* Effect.fromResult(Url.fromString(origin))
+		const socket = yield* NodeSocket.makeNet({ host: hostname, port: Number(port) })
+		const reader = yield* socket.reader
+		const writer = yield* socket.writer
+		const frames: Stubborn["frames"] = []
+		const closes: Stubborn["closes"] = []
+		let pending = new Uint8Array(0)
+		let upgraded = false
+
+		/** Parses whole frames off `pending`; a close is recorded and never answered. */
+		const drain = () => {
+			for (;;) {
+				if (pending.length < 2) return
+				const [first, second] = [pending[0] ?? 0, pending[1] ?? 0]
+				const short = second & 0x7f
+				const header = short === 126 ? 4 : short === 127 ? 10 : 2
+
+				if (pending.length < header) return
+
+				const length =
+					short === 126
+						? ((pending[2] ?? 0) << 8) | (pending[3] ?? 0)
+						: short === 127
+							? Number(new DataView(pending.buffer, pending.byteOffset + 2, 8).getBigUint64(0))
+							: short
+
+				if (pending.length < header + length) return
+				const payload = pending.slice(header, header + length)
+				pending = pending.slice(header + length)
+				const opcode = first & 0x0f
+
+				if (opcode === 1) frames.push(decodeFrame(fromUtf8.decode(payload)))
+
+				if (opcode === 8)
+					closes.push({
+						code: ((payload[0] ?? 0) << 8) | (payload[1] ?? 0),
+						reason: fromUtf8.decode(payload.slice(2)),
+					})
+			}
+		}
+
+		const feed = (chunk: Uint8Array | string) => {
+			pending = concat(pending, Predicate.isString(chunk) ? utf8.encode(chunk) : chunk)
+
+			if (!upgraded) {
+				const text = fromUtf8.decode(pending)
+				const end = Str.indexOf("\r\n\r\n")(text)
+
+				if (Option.isNone(end)) return
+
+				// A refused upgrade fails the test that opened this socket.
+				if (!Str.startsWith("HTTP/1.1 101")(text))
+					throw new Error(`upgrade refused: ${Str.slice(0, 40)(text)}`)
+				upgraded = true
+				pending = pending.slice(utf8.encode(Str.slice(0, end.value + 4)(text)).length)
+			}
+
+			drain()
+		}
+
+		yield* Effect.forkScoped(
+			reader.pull.pipe(
+				Effect.flatMap(chunks => Effect.sync(() => Array.forEach(chunks, feed))),
+				Effect.forever,
+				Effect.ignore,
+			),
+		)
+
+		yield* writer.write(
+			Array.join(
+				[
+					`GET ${roomPaths.socket(code)} HTTP/1.1`,
+					`Host: ${hostname}:${port}`,
+					`Origin: ${origin}`,
+					`Cookie: ${cookie}`,
+					"Upgrade: websocket",
+					"Connection: Upgrade",
+					"Sec-WebSocket-Version: 13",
+					"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+					"",
+					"",
+				],
+				"\r\n",
+			),
+		)
+
+		// Every accepted socket receives its view at once.
+		yield* until(() => Array.head(frames))
+
+		const send = (message: ClientMessage) =>
+			writer.write(textFrame(encodeMessage(message))).pipe(Effect.orDie)
+
+		return { frames, closes, send } satisfies Stubborn
+	}).pipe(Effect.orDie)
+
+/** Seat A, a removed seat B whose old socket ignores the close, C, and a stranger who took B. */
+const removedButOpen = (origin: string) =>
+	Effect.gen(function* () {
+		const room = yield* lobbyWith(origin, ["B", "C"])
+		const old = yield* stubborn(origin, room.code, room.cookieOf("B"))
+		const removal = id++
+		const answer = yield* ask(room.host, { kind: "remove", id: removal, seat: "B" })
+		expect(answer).toEqual({ kind: "accepted", id: removal })
+		const afterRemoval = old.frames.length
+		const hostBefore = room.host.frames.length
+		const stranger = yield* post(origin, claimPath(room.code), ClaimedSeat, { seat: "B" })
+		expect(stranger.body.seat).toBe("B")
+		const strangerSeat = yield* connect(origin, room.code, "B", stranger.cookie)
+		yield* settled([strangerSeat, room.host], [0, hostBefore])
+
+		return { room, old, afterRemoval, strangerSeat }
+	})
+
+test(
+	"a removed socket that ignores the close never acts again, even after its seat is taken and the game starts",
+	Effect.scoped(
+		Effect.gen(function* () {
+			const { url } = yield* stack
+			const origin = Option.getOrThrow(Option.fromNullishOr(url))
+			const { room, old, strangerSeat } = yield* removedButOpen(origin)
+			const seatC = seatAt(room.seats, 2)
+			const live = [room.host, strangerSeat, seatC]
+
+			yield* send(live, room.host, { kind: "start", id: id++ })
+
+			// Seat A places its settlement and road; then seat B, now the stranger, is to place.
+			for (const step of [0, 1]) {
+				const attempt = Option.getOrThrow(placement(room.host))
+				expect({ step, attempt }).toMatchObject({ step, attempt: { seat: "A" } })
+				yield* send(live, room.host, { kind: "submit", id: id++, attempt })
+			}
+
+			const attempt = Option.getOrThrow(placement(strangerSeat))
+			expect(attempt).toMatchObject({ seat: "B" })
+			const version = latest(room.host).version
+			const counts = Array.map(live, seat => seat.frames.length)
+
+			// The old socket still holds seat B's attachment. Nothing it sends may act.
+			yield* old.send({ kind: "start", id: id++ })
+			yield* old.send({ kind: "remove", id: id++, seat: "C" })
+			yield* old.send({ kind: "submit", id: id++, attempt })
+			yield* Effect.sleep("1 second")
+
+			expect(Array.map(live, seat => seat.frames.length)).toEqual(counts)
+			expect(Array.filter(old.frames, frame => frame.kind !== "view")).toEqual([])
+
+			// The placement is still open: the stranger's own submit of it applies, one version on.
+			const own = id++
+			strangerSeat.socket.send(encodeMessage({ kind: "submit", id: own, attempt }))
+			const reply = yield* until(() => replyTo(strangerSeat, own))
+			expect(reply).toEqual({ kind: "accepted", id: own })
+			yield* settled([room.host], [Option.getOrElse(Array.head(counts), () => 0)])
+			expect(latest(room.host).version).toBe(version + 1)
+			yield* closeAll([...room.seats, strangerSeat])
+		}),
+	),
+	90_000,
+)
+
+test(
+	"a removed socket that ignores the close receives no frame after the removal, through later views",
+	Effect.scoped(
+		Effect.gen(function* () {
+			const { url } = yield* stack
+			const origin = Option.getOrThrow(Option.fromNullishOr(url))
+			const { room, old, afterRemoval, strangerSeat } = yield* removedButOpen(origin)
+
+			// Two more views for everyone still seated: D joins, then the host removes D.
+			const hostCount = room.host.frames.length
+			const d = yield* post(origin, claimPath(room.code), ClaimedSeat, { seat: "D" })
+			expect(d.body.seat).toBe("D")
+			yield* settled([room.host], [hostCount])
+			const removal = id++
+			const answer = yield* ask(room.host, { kind: "remove", id: removal, seat: "D" })
+			expect(answer).toEqual({ kind: "accepted", id: removal })
+			yield* Effect.sleep("500 millis")
+
+			expect(old.frames.length).toBe(afterRemoval)
+			expect(Array.map(old.closes, close => close.code)).toContain(removedClose.code)
+			yield* closeAll([...room.seats, strangerSeat])
+		}),
+	),
 	90_000,
 )
 

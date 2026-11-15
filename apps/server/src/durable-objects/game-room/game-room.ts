@@ -35,17 +35,12 @@ import {
 	type RoomState,
 	SecretHash,
 	settle,
+	SocketSeat,
 	step,
 	type StoredRead,
 	viewFor,
 	writeStored,
 } from "./room-state"
-
-/**
- * The only per-socket state: the seat and the credential hash the socket was
- * accepted with. It survives hibernation and stays far below the 16 KiB limit.
- */
-const SocketSeat = Schema.Struct({ seat: SeatId, hash: SecretHash })
 
 const roomKey = "room"
 

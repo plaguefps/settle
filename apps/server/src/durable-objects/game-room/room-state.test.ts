@@ -21,6 +21,7 @@ import {
 	RoomState as RoomStateSchema,
 	seatOf,
 	settle,
+	SocketSeat,
 	step,
 	StoredRoom,
 	storedRoomVersion,
@@ -744,6 +745,36 @@ describe("room seat removal", () => {
 		expect(claim(after, "D", Str.padStart(64, "0")("e3"), [hashOf("D")])).toEqual(
 			Result.fail({ kind: "started" }),
 		)
+	})
+})
+
+describe("room socket attachments", () => {
+	const decode = Schema.decodeUnknownOption(SocketSeat)
+
+	it("trusts only an attachment that carries the credential hash it was accepted with", () => {
+		expect(decode({ seat: "B", hash: hashOf("B") })).toEqual(
+			Option.some({ seat: "B", hash: hashOf("B") }),
+		)
+
+		// The shape trunk wrote, with no hash, and other damaged shapes do not decode, so the room
+		// closes such a socket (1008, no seat) instead of sending it views or taking its actions.
+		for (const attachment of [
+			{ seat: "B" },
+			{ seat: "B", hash: "not-a-hash" },
+			{ hash: hashOf("B") },
+			{ seat: "E", hash: hashOf("B") },
+			"seat:B",
+		])
+			expect(decode(attachment)).toEqual(Option.none())
+	})
+
+	it("holds a seat only while the attachment's hash is still that seat's credential", () => {
+		const room = lobby(["A", "B", "C"])
+		const attachment = Option.getOrThrow(decode({ seat: "B", hash: hashOf("B") }))
+
+		expect(holds({ room, ...attachment })).toBe(true)
+		expect(holds({ room, seat: "B", hash: hashOf("C") })).toBe(false)
+		expect(holds({ room: lobby(["A", "C"]), ...attachment })).toBe(false)
 	})
 })
 

@@ -155,7 +155,14 @@ const act = (page, input) =>
 						text += "|"
 					}
 
-					return text !== before && document.querySelectorAll(busy).length === 0
+					return (
+						text !== before &&
+						document.querySelectorAll(busy).length === 0 &&
+						// oxlint-disable-next-line effecttsgo/prefer-effect-string -- Runs in the page, where effect is not loaded.
+						!String(document.querySelector("#setup-status, #turn-status")?.textContent).startsWith(
+							"Sending",
+						)
+					)
 				},
 				[before, watched, busy],
 			),
@@ -506,7 +513,10 @@ const moveRobber = (page, input) =>
 			yield* act(page, () => page.mouse.click(point.x, point.y))
 		} else if (input === "keyboard") {
 			yield* p(() => page.locator("#placement-target").focus())
+			yield* placeEnabled(page)
 			yield* p(() => page.keyboard.press("Tab"))
+			const button = yield* p(() => page.locator(":focus").textContent())
+			assert.equal(button, "Move robber to hex")
 			yield* act(page, () => page.keyboard.press("Enter"))
 		} else yield* act(page, () => page.getByRole("button", { name: "Move robber to hex" }).click())
 
@@ -669,6 +679,13 @@ const freeRoads = (page, tally) =>
 		}
 	})
 
+/** Reveals or hides the development hand and waits until the tab shows the toggled button. */
+const toggleHand = (page, button, shown) =>
+	Effect.gen(function* () {
+		yield* p(() => button.click())
+		yield* p(() => page.getByRole("button", { name: shown, exact: true }).waitFor())
+	})
+
 const usable = button =>
 	Effect.gen(function* () {
 		const present = yield* p(() => button.count())
@@ -684,7 +701,7 @@ const playCard = (seat, tally) =>
 		const revealable = yield* p(() => reveal.count())
 
 		if (revealable === 0) return
-		yield* p(() => reveal.click())
+		yield* toggleHand(page, reveal, "Hide development hand")
 
 		for (const card of ["knight", "road-building", "monopoly", "year-of-plenty"]) {
 			const play = page.getByRole("button", { name: `Play ${card}`, exact: true })
@@ -716,7 +733,7 @@ const playCard = (seat, tally) =>
 		const hide = page.getByRole("button", { name: "Hide development hand" })
 		const hidable = yield* p(() => hide.count())
 
-		if (hidable > 0) yield* p(() => hide.click())
+		if (hidable > 0) yield* toggleHand(page, hide, `Reveal seat ${seat.id} development hand`)
 	})
 
 /** What the seat saves for next: a settlement where one fits, else a city on a settlement it owns, else a card. */
@@ -1200,6 +1217,7 @@ const keyboardSeven = (seats, actor) =>
 		yield* p(() => page.keyboard.press("ArrowDown"))
 		const hex = yield* p(() => page.locator("#placement-target").inputValue())
 		assert.notEqual(hex, "", "the arrow key chose a robber hex")
+		yield* placeEnabled(page)
 		yield* tabToButton(page, "Move robber to hex")
 		yield* act(page, () => page.keyboard.press("Enter"))
 		const moved = yield* recordFocus(seats, "robber moved")
@@ -1329,7 +1347,7 @@ const parityJourney = browser =>
 			const reveal = page.getByRole("button", { name: `Reveal seat ${actor.id} development hand` })
 
 			if (Option.isNone(proof.plenty) && (yield* usable(reveal))) {
-				yield* p(() => reveal.click())
+				yield* toggleHand(page, reveal, "Hide development hand")
 
 				if (yield* usable(page.locator("#development-open-play-year-of-plenty"))) {
 					const plenty = yield* keyboardPlenty(seats, actor)

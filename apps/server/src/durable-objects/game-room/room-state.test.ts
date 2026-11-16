@@ -842,6 +842,19 @@ describe("room storage", () => {
 		expect(Schema.decodeSync(StoredRoom)(valid).schema).toBe(storedRoomVersion)
 	})
 
+	it("writes every record at layout 2, with a playing room's last action", () => {
+		const parse = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown))
+
+		const live = Option.getOrThrow(
+			Array.findFirst(states, state => state.kind === "playing" && Option.isSome(state.action)),
+		)
+
+		const written = Effect.runSync(writeStored(live))
+		expect(parse(written)).toMatchObject({ schema: 2, room: { kind: "playing" } })
+		expect(written).toContain('"action"')
+		expect(parse(valid)).toMatchObject({ schema: 2, room: { kind: "lobby" } })
+	})
+
 	it("loads a layout 1 record, written before the last action, with no last action", () => {
 		const reencode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
 		const encodeRoom = Schema.encodeSync(Schema.toCodecJson(RoomStateSchema))

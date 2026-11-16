@@ -68,8 +68,6 @@ const verify = Effect.acquireUseRelease(
 					Effect.map(Schema.decodeSync(Schema.fromJsonString(Schema.Unknown))),
 				)
 
-			const initialTarget = (yield* state()).targets[0]
-
 			const position = () =>
 				Effect.gen(function* () {
 					const current = yield* state()
@@ -272,37 +270,9 @@ const verify = Effect.acquireUseRelease(
 				"native hex fixture keeps generated board",
 			)
 
-			yield* Effect.promise(() => page.goto(origin))
-			yield* Effect.promise(() => page.locator("settle-board canvas").waitFor())
-			yield* Effect.promise(() => page.locator("settle-board canvas").scrollIntoViewIfNeeded())
-			yield* settle()
-
-			const productionBounds = yield* Effect.promise(() =>
-				page.locator("settle-board canvas").boundingBox(),
-			)
-
-			const productionScale = Math.min(productionBounds.width / 720, productionBounds.height / 660)
-			yield* Effect.promise(() =>
-				page.mouse.click(
-					productionBounds.x + productionBounds.width / 2 + initialTarget.x * productionScale,
-					productionBounds.y + productionBounds.height / 2 + initialTarget.y * productionScale,
-				),
-			)
-			yield* Effect.promise(() =>
-				page
-					.getByText("Seat A (red), round 1 of 2. Place a road touching your new settlement.", {
-						exact: true,
-					})
-					.waitFor(),
-			)
-			yield* Effect.promise(() => page.getByRole("checkbox", { name: "Show topology" }).click())
-			yield* Effect.promise(() => page.getByRole("button", { name: "New board" }).click())
-			yield* Effect.promise(() => page.getByText("Seed 2026", { exact: true }).waitFor())
-			const canvases = yield* Effect.promise(() => page.locator("settle-board canvas").count())
-			assert.equal(canvases, 1)
 			assert.deepEqual(errors, [])
 			process.stdout.write(
-				"PASS 12 acquired Pixi building textures, scope/failure cleanup, adapter lifecycle, validated-fixture native city purchase, native 3/4 setup, reset gestures, resize, reconnect and preview controls\n",
+				"PASS 12 acquired Pixi building textures, scope/failure cleanup, adapter lifecycle, validated-fixture native city purchase, reset gestures, resize and reconnect\n",
 			)
 		}),
 	browser => Effect.promise(() => browser.close()),

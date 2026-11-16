@@ -1,16 +1,4 @@
-import type { Message } from "./message"
-import type { HtmlBuilder } from "foldkit/html"
-import { pieceArtwork, type PieceKind } from "./piece-art"
-import { artwork, artworkSvg, artworkView } from "./terrain-art"
-
-export const terrains = [
-	{ name: "forest", label: "Forest", resource: "Lumber", color: "#396a38" },
-	{ name: "pasture", label: "Pasture", resource: "Wool", color: "#91aa50" },
-	{ name: "fields", label: "Fields", resource: "Grain", color: "#d7ac48" },
-	{ name: "hills", label: "Hills", resource: "Brick", color: "#aa6543" },
-	{ name: "mountains", label: "Mountains", resource: "Ore", color: "#839399" },
-	{ name: "desert", label: "Desert", resource: "No resource", color: "#d8bb7e" },
-] as const
+import { artwork, artworkSvg } from "./terrain-art"
 
 export const colors = [
 	{ name: "Red", value: "#bf473c" },
@@ -18,14 +6,6 @@ export const colors = [
 	{ name: "Orange", value: "#e48a35" },
 	{ name: "White", value: "#ede8d9" },
 ] as const
-
-export const piece = ({
-	kind,
-	h,
-}: {
-	readonly kind: PieceKind
-	readonly h: HtmlBuilder<Message>
-}) => artworkView({ art: pieceArtwork({ kind, color: "currentColor" }), h })
 
 const robberArtwork = () => {
 	const h = artwork
@@ -61,8 +41,6 @@ const robberArtwork = () => {
 		],
 	)
 }
-
-export const robber = (h: HtmlBuilder<Message>) => artworkView({ art: robberArtwork(), h })
 
 export const robberSvg = () =>
 	`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="-30 -30 60 60">${artworkSvg(robberArtwork())}</svg>`

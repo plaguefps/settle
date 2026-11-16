@@ -80,8 +80,7 @@ h2 {
 .edition,
 .eyebrow,
 .seed,
-.page-footer,
-.column-headings {
+.page-footer {
 	font-size: 10px;
 	font-weight: 700;
 	letter-spacing: 1.8px;
@@ -110,26 +109,6 @@ h2 {
 .seed {
 	color: #627680;
 	white-space: nowrap;
-}
-.new-board {
-	border: 1px solid #173f50;
-	border-radius: 6px;
-	background: #173f50;
-	color: #f7f4e9;
-	display: flex;
-	align-items: center;
-	gap: 20px;
-	padding: 12px 17px;
-	font-size: 13px;
-	font-weight: 600;
-	box-shadow: 0 2px 2px #17313d15;
-}
-.new-board:hover {
-	background: #255569;
-}
-.new-board span {
-	font-size: 20px;
-	line-height: 16px;
 }
 .board-table {
 	position: relative;
@@ -205,146 +184,6 @@ h2 {
 	font-size: 11px;
 	color: #627680;
 }
-.gallery {
-	padding: 43px 0;
-}
-.gallery-heading {
-	display: flex;
-	align-items: end;
-	justify-content: space-between;
-	gap: 20px;
-}
-.gallery-heading > p {
-	font-size: 12px;
-	color: #627680;
-	padding-bottom: 5px;
-}
-.terrain-grid {
-	display: grid;
-	grid-template-columns: repeat(6, minmax(0, 1fr));
-	gap: 16px;
-	margin-top: 28px;
-}
-.terrain-card {
-	text-align: center;
-	background: #f2f5f5;
-	border: 1px solid #d7dfe1;
-	border-radius: 8px;
-	padding: 10px 5px 18px;
-	overflow: hidden;
-}
-.terrain-card svg {
-	display: block;
-	width: 100%;
-	height: auto;
-	filter: drop-shadow(0 4px 2px #17313d20);
-	margin-bottom: 8px;
-}
-.terrain-card h3 {
-	font-size: 13px;
-	font-weight: 700;
-}
-.terrain-card p {
-	font-size: 11px;
-	color: #687b83;
-	margin-top: 4px;
-}
-.piece-kit {
-	display: grid;
-	grid-template-columns: 1fr 1.7fr 0.7fr;
-	gap: 30px;
-	margin-top: 28px;
-	padding: 28px 0 0;
-}
-.kit-intro {
-	padding-top: 14px;
-}
-.kit-intro h3 {
-	font-size: 24px;
-	line-height: 1.3;
-	letter-spacing: -0.8px;
-	white-space: pre-line;
-}
-.kit-intro > p:not(.eyebrow) {
-	font-size: 12px;
-	line-height: 1.8;
-	color: #627680;
-	margin-top: 13px;
-	max-width: 210px;
-}
-.kit-intro .specimen-note {
-	font-size: 10px !important;
-	max-width: 185px !important;
-	color: #7b8b91 !important;
-}
-.piece-grid {
-	padding: 0 18px;
-	border-left: 1px solid #cbd5da;
-	border-right: 1px solid #cbd5da;
-}
-.piece-row {
-	display: grid;
-	grid-template-columns: 1fr 1fr 1.3fr 1fr;
-	align-items: center;
-	gap: 6px;
-	border-bottom: 1px solid #d6dfe2;
-	min-height: 56px;
-}
-.piece-row:last-child {
-	border-bottom: 0;
-}
-.piece-row svg {
-	height: 58px;
-	width: 100%;
-	filter: drop-shadow(0 3px 1px #17313d24);
-}
-.column-headings {
-	font-size: 8px;
-	letter-spacing: 0.8px;
-	min-height: 31px;
-	color: #70818a;
-	text-align: center;
-}
-.column-headings span:first-child {
-	text-align: left;
-}
-.color-name {
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	font-size: 11px;
-}
-.color-name i {
-	width: 8px;
-	height: 8px;
-	border-radius: 50%;
-	border: 1px solid #17313d25;
-}
-.robber-card {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	text-align: center;
-	background: #dce4e6;
-	border-radius: 8px;
-	padding: 16px 10px;
-}
-.robber-card svg {
-	width: 70px;
-	height: 85px;
-}
-.robber-card h3 {
-	font-size: 13px;
-	margin-top: 5px;
-}
-.robber-card p {
-	font-size: 11px;
-	line-height: 1.7;
-	color: #627680;
-	margin-top: 7px;
-	white-space: pre-line;
-}
 .page-footer {
 	display: flex;
 	justify-content: space-between;
@@ -378,10 +217,6 @@ h2 {
 		align-items: end;
 		gap: 10px;
 	}
-	.new-board {
-		padding: 10px 13px;
-		gap: 10px;
-	}
 	.seed {
 		font-size: 9px;
 	}
@@ -412,53 +247,8 @@ h2 {
 		text-align: right;
 		line-height: 1.5;
 	}
-	.gallery-heading {
-		align-items: start;
-		flex-direction: column;
-		gap: 12px;
-	}
 	h2 {
 		font-size: 25px;
-	}
-	.terrain-grid {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 10px;
-		margin-top: 20px;
-	}
-	.piece-kit {
-		grid-template-columns: 1fr 1fr;
-		gap: 20px;
-	}
-	.kit-intro {
-		grid-column: 1/-1;
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		column-gap: 20px;
-	}
-	.kit-intro .eyebrow {
-		grid-column: 1/-1;
-	}
-	.kit-intro .specimen-note {
-		grid-column: 2;
-	}
-	.piece-grid {
-		grid-column: 1/-1;
-		grid-row: 2;
-		border: 0;
-		padding: 0;
-	}
-	.robber-card {
-		grid-column: 1/-1;
-		flex-direction: row;
-		gap: 20px;
-		padding: 10px;
-	}
-	.robber-card p {
-		margin: 0;
-	}
-	.robber-card svg {
-		height: 65px;
-		width: 45px;
 	}
 	.page-footer {
 		font-size: 8px;
@@ -535,13 +325,6 @@ select:focus-visible,
 #setup-status:focus-visible {
 	outline: 3px solid #af752b;
 	outline-offset: 3px;
-}
-.restart {
-	padding: 10px;
-	border: 1px solid #173f50;
-	border-radius: 4px;
-	color: #173f50;
-	background: transparent;
 }
 button:disabled {
 	opacity: 0.55;

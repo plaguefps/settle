@@ -30,7 +30,7 @@ export type Table =
 
 type Return = ReturnType<typeof updateOnline>
 
-const isClientMessage = Schema.is(ClientMessage)
+const isSend = Schema.is(Schema.Struct({ message: ClientMessage }))
 
 const viewOf = (table: Table, viewer: SeatId): RoomView =>
 	table.kind === "placing"
@@ -40,7 +40,12 @@ const viewOf = (table: Table, viewer: SeatId): RoomView =>
 				board: table.setup.board,
 				view: projectPlacement({ setup: table.setup, viewer }),
 			}
-		: { kind: "playing", viewer, board: table.game.board, view: projectFor({ game: table.game, viewer }) }
+		: {
+				kind: "playing",
+				viewer,
+				board: table.game.board,
+				view: projectFor({ game: table.game, viewer }),
+			}
 
 /**
  * A stand-in for the `GameRoom` behind one or more seats' tabs. It applies what
@@ -57,21 +62,27 @@ export type FakeRoom = {
 	readonly table: () => Table
 }
 
-export const fakeRoom = ({
+/** A room whose tests never roll. */
+export const fakeRoom = (table: Table) => rollingRoom({ table, dice: [] })
+
+/** A room that resolves each roll with the next of `dice`, in order. */
+export const rollingRoom = ({
 	table: initial,
-	dice = [],
-	version: start = 7,
+	dice,
 }: {
 	readonly table: Table
-	readonly dice?: ReadonlyArray<Dice>
-	readonly version?: number
+	readonly dice: ReadonlyArray<Dice>
 }): FakeRoom => {
 	let table = initial
-	let version = start
+	let version = 7
 	let rolls = dice
 	const sent = new Map<number, ClientMessage>()
 
-	const frameFor = (viewer: SeatId): View => ({ kind: "view", version, view: viewOf(table, viewer) })
+	const frameFor = (viewer: SeatId): View => ({
+		kind: "view",
+		version,
+		view: viewOf(table, viewer),
+	})
 
 	const settle = (game: Game): Game => {
 		const draw = projectDraw({ game })
@@ -84,11 +95,10 @@ export const fakeRoom = ({
 				result = resolveDevelopmentDeck({ game, request: draw.value.request, deck: standardDeck() })
 				break
 			case "roll-pending": {
-				const [next, ...rest] = rolls
-
 				// A test that rolls must hand the room its dice.
-				if (next === undefined) throw new Error("The fake room has no dice left")
-				rolls = rest
+				const next = Option.getOrThrowWith(Array.head(rolls), () => new Error("No dice left"))
+
+				rolls = Array.drop(rolls, 1)
 				result = resolveRoll({ game, request: draw.value.request, dice: next })
 				break
 			}
@@ -153,14 +163,17 @@ export const fakeRoom = ({
 		const result = updateOnline(model, message)
 
 		for (const command of result.commands ?? [])
-			if (command.name === SendFrame.name && isClientMessage(command.args.message))
+			if (command.name === SendFrame.name && isSend(command.args))
 				sent.set(command.args.message.id, command.args.message)
 
 		if (message._tag !== "SentFrame") return result
-		const frame = sent.get(message.id)
 
 		// The scene resolved a send this room never saw leave the tab.
-		if (frame === undefined) throw new Error(`No frame ${message.id} was sent`)
+		const frame = Option.getOrThrowWith(
+			Option.fromNullishOr(sent.get(message.id)),
+			() => new Error(`No frame ${message.id} was sent`),
+		)
+
 		sent.delete(message.id)
 
 		const viewer = Option.getOrThrow(result.model.seat)
@@ -179,19 +192,31 @@ export const fakeRoom = ({
 	return { update, tab: viewer => seatedWith(frameFor(viewer)), table: () => table }
 }
 
-/**
- * The room hears frame `id` and answers before the tab's reply timer fires;
- * the timer that fires afterwards is ignored. An accepted action also moves
- * focus, which the step resolves.
- */
-export const roomAnswers =
-	(id: number, { accepted = true }: { readonly accepted?: boolean } = {}) =>
-	<Model, Msg, Out>(simulation: SceneSimulation<Model, Msg, Out>) => {
-		const answered = Command.resolve(AwaitReply, Message.TimedOutReply({ id }))(
-			Command.resolve(SendFrame, Message.SentFrame({ id }))(simulation),
-		)
+const answered =
+	(id: number) =>
+	<Model, Msg, Out>(simulation: SceneSimulation<Model, Msg, Out>) =>
+		Command.resolve(
+			AwaitReply,
+			Message.TimedOutReply({ id }),
+		)(Command.resolve(SendFrame, Message.SentFrame({ id }))(simulation))
 
-		return accepted
-			? Command.resolve(FocusOnline, Message.CompletedPlacementFocus())(answered)
-			: answered
-	}
+/**
+ * The room hears frame `id` and accepts it before the tab's reply timer fires;
+ * the timer that fires afterwards is ignored. The accepted view moves focus,
+ * which the step resolves.
+ */
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- A Foldkit scene step takes only the simulation.
+export const roomAnswers =
+	(id: number) =>
+	<Model, Msg, Out>(simulation: SceneSimulation<Model, Msg, Out>) =>
+		Command.resolve(FocusOnline, Message.CompletedPlacementFocus())(answered(id)(simulation))
+
+/** As {@link roomAnswers}, requiring the accepted view to focus `selector`. */
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- A Foldkit scene step takes only the simulation.
+export const roomAnswersFocusing =
+	(id: number, selector: string) =>
+	<Model, Msg, Out>(simulation: SceneSimulation<Model, Msg, Out>) =>
+		Command.resolve(
+			FocusOnline({ selector }),
+			Message.CompletedPlacementFocus(),
+		)(answered(id)(simulation))

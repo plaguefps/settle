@@ -1,14 +1,76 @@
-import { projectFor, type Game, type SeatId } from "@settle/game-engine"
-import { Array, Option } from "effect"
-import { change, Command, expect, given, role, scene, selector, text, click, type SceneStep } from "foldkit/scene"
-import { it } from "vite-plus/test"
-import { purchaseGame } from "../test/game-fixture"
-import { fakeRoom, roomAnswers, type FakeRoom } from "../test/online-room"
+import {
+	attemptTurn,
+	createSetup,
+	Game,
+	projectFor,
+	projectSetup,
+	type Game as GameState,
+	type SeatId,
+} from "@settle/game-engine"
+import { Resource } from "@settle/game-model"
+import { Array, Option, Record, Schema } from "effect"
+import {
+	all,
+	change,
+	click,
+	Command,
+	CustomElement,
+	expect,
+	expectAll,
+	find,
+	given,
+	role,
+	scene,
+	selector,
+	text,
+	type as typeInput,
+	type SceneSimulation,
+	type SceneStep,
+} from "foldkit/scene"
+import { describe, expect as assert, it } from "vite-plus/test"
+import {
+	developmentGame,
+	limitedRoadGame,
+	scarcePlentyGame,
+	winningDevelopmentAction,
+	winningDevelopmentPurchase,
+} from "../test/development-fixture"
+import { completedSetup, purchaseGame } from "../test/game-fixture"
+import { discardGame, robberGame, victimGame } from "../test/online-fixture"
+import {
+	fakeRoom,
+	rollingRoom,
+	roomAnswers,
+	roomAnswersFocusing,
+	type FakeRoom,
+	type Table,
+} from "../test/online-room"
+import { victoryGame, winningRoadPurchase } from "../test/victory-fixture"
+import { BoardElement } from "./board"
+import { BoardProjection } from "./board-renderer"
+import { developmentAttempts } from "./development-view"
 import { onlineView } from "./lobby-view"
-import { type Message } from "./main"
+import { Message } from "./main"
 import { FocusOnline, type OnlineModel } from "./online"
 
-const playing = (game: Game) => ({ kind: "playing", game }) as const
+const playing = (game: GameState): Table => ({ kind: "playing", game })
+
+const colors = { A: "red", B: "blue", C: "orange", D: "white" } as const
+
+const panel = (seat: SeatId) => `[aria-label="Seat ${seat} (${colors[seat]})"]`
+
+type Hand = Readonly<Record<Resource, number>>
+
+/** A seat's own resource list as its panel reads: each resource name, then its count. */
+const handText = (hand: Hand) =>
+	Array.join(
+		Array.map(Resource.literals, resource => `${resource}${hand[resource]}`),
+		"",
+	)
+
+const handOf = (game: GameState, seat: SeatId): Hand =>
+	// Every queried seat sits in the fixture roster.
+	Option.getOrThrow(Array.findFirst(game.seats, candidate => candidate.id === seat)).hand
 
 const tab = (
 	room: FakeRoom,
@@ -16,35 +78,812 @@ const tab = (
 	...steps: ReadonlyArray<SceneStep<OnlineModel, Message, never>>
 ) => scene({ update: room.update, view: onlineView }, given(room.tab(viewer)), ...steps)
 
-it("buys a city through the room with the captured controls, then ends the turn", () => {
-	const game = purchaseGame()
-	const turn = projectFor({ game, viewer: "A" }).turn
+const boardTargets = (simulation: SceneSimulation<OnlineModel, Message, never>) => {
+	// A missing board element must fail the scene assertion.
+	const board = Option.getOrThrow(find(simulation.html, "settle-board"))
 
-	// An unexpected turn phase invalidates the fixture and must fail the test.
-	if (turn.kind !== "actions") throw new Error("Expected actions")
+	return Schema.decodeSync(BoardProjection)(board.data?.props?.projection).pieces.targets
+}
 
-	// Abort the fixture if its required build is unavailable.
-	const city = Option.getOrThrow(
-		Array.findFirst(turn.builds, attempt => attempt.target.kind === "city"),
-	)
+const noTargets = (simulation: SceneSimulation<OnlineModel, Message, never>) => {
+	assert(boardTargets(simulation)).toEqual([])
 
-	// Abort the test when the fixture does not reach the required state.
-	if (city.target.kind !== "city") throw new Error("Expected city")
-	const room = fakeRoom({ table: playing(game) })
+	return simulation
+}
 
-	tab(
-		room,
-		"A",
-		change(selector("#build-kind"), "city"),
-		change(selector("#placement-target"), city.target.vertex),
-		click(role("button", { name: "Build city" })),
-		roomAnswers(1),
-		expect(text(`Seat A placed a city at ${city.target.vertex}.`)).toExist(),
-		click(role("button", { name: "End turn" })),
-		roomAnswers(2),
-		expect(text("Seat A ended turn. Seat B to roll.")).toExist(),
-		expect(role("button", { name: "Roll dice" })).not.toExist(),
-	)
+const turnControls = /^(Roll dice|End turn|Build road|Build settlement|Build city|Exchange cards)$/
 
-	tab(room, "B", expect(role("button", { name: "Roll dice" })).toExist())
+describe("online setup", () => {
+	it("renders this seat's placement and keeps a renderer failure alert through the room's next view", () => {
+		const setup = createSetup({ board: purchaseGame().board, seatCount: 3, generation: 0 })
+		const progress = projectSetup(setup).progress
+
+		// The first step of a fresh setup is seat A's settlement.
+		if (progress.kind !== "settlement") throw new Error("Expected a settlement")
+		const room = fakeRoom({ kind: "placing", setup })
+
+		tab(
+			room,
+			"A",
+			expect(role("heading", { name: "Initial placement" })).toExist(),
+			expect(text("Settlement target for seat A")).toExist(),
+			CustomElement.emit(BoardElement, "settle-board", "render-failed", {
+				message: "Dead renderer",
+			}),
+			change(selector("#placement-target"), Array.getUnsafe(progress.legalVertices, 0)),
+			click(role("button", { name: "Place settlement" })),
+			roomAnswers(1),
+			expect(
+				text(`Seat A placed a settlement at ${Array.getUnsafe(progress.legalVertices, 0)}.`),
+			).toExist(),
+			expect(role("alert")).toHaveText("Dead renderer"),
+		)
+
+		tab(room, "B", expect(text("Waiting for seat A")).toExist())
+	})
+
+	for (const count of [3, 4] as const)
+		it(`hands ${count} seats from the final setup road to seat A's roll`, () => {
+			const full = completedSetup(count)
+			const setup = { ...full, placements: full.placements.slice(0, -1) }
+			const progress = projectSetup(setup).progress
+
+			// Abort the test when the fixture does not reach the final road.
+			if (progress.kind !== "road" || progress.seat !== "A")
+				throw new Error("Expected A's final road")
+			const last = full.placements.at(-1)
+
+			// The final placement of a completed setup is a road.
+			if (last?.kind !== "road") throw new Error("Expected a road")
+			const room = fakeRoom({ kind: "placing", setup })
+
+			tab(
+				room,
+				"A",
+				change(selector("#placement-target"), last.edge),
+				click(role("button", { name: "Place road" })),
+				roomAnswersFocusing(1, "#roll"),
+				expect(text("Initial placement complete.")).toExist(),
+				expect(role("button", { name: "Roll dice" })).toExist(),
+				expect(selector("#turn-status")).toHaveText("Seat A. Roll the dice."),
+				expectAll(all.selector("#placement-target")).toHaveCount(0),
+				expectAll(all.selector(".supply")).toHaveCount(count),
+			)
+
+			for (const seat of Array.take(["A", "B", "C", "D"] as const, count))
+				tab(
+					room,
+					seat,
+					expect(selector(`${panel(seat)} .supply`)).toHaveText(
+						"Supply remaining: 3 settlements, 13 roads, 4 cities.",
+					),
+					expectAll(all.selector(".seat-summary dl")).toHaveCount(1),
+					expectAll(all.role("button", { name: "Roll dice" })).toHaveCount(seat === "A" ? 1 : 0),
+				)
+		})
+})
+
+describe("online turns", () => {
+	it("rolls through the room, gains production, and passes the roll to seat B", () => {
+		const game = Schema.decodeSync(Game)({
+			...purchaseGame(),
+			progress: {
+				...purchaseGame().progress,
+				turn: { seat: "A", timing: { kind: "before-roll" }, actionCardUsed: false },
+			},
+		})
+
+		const room = rollingRoom({ table: playing(game), dice: [[1, 1]] })
+
+		tab(
+			room,
+			"A",
+			click(role("button", { name: "Roll dice" })),
+			roomAnswersFocusing(1, "#maritime-pair"),
+			expect(text("Seat A rolled 1 + 1 = 2.")).toExist(),
+			expect(selector("#turn-status")).toHaveText("Seat A. Build, trade or end turn."),
+			click(role("button", { name: "End turn" })),
+			roomAnswersFocusing(2, "#turn-status"),
+			expect(text("Seat A ended turn. Seat B to roll.")).toExist(),
+		)
+
+		tab(room, "B", expect(role("button", { name: "Roll dice" })).toExist())
+	})
+
+	it("doubles a city's production for its own seat's hand", () => {
+		const source = purchaseGame()
+
+		const game = Schema.decodeSync(Game)({
+			...source,
+			progress: {
+				...source.progress,
+				turn: { seat: "A", timing: { kind: "before-roll" }, actionCardUsed: false },
+			},
+			buildings: Array.map(source.buildings, (piece, index) =>
+				index === 0 ? { ...piece, kind: "city" } : piece,
+			),
+		})
+
+		const room = rollingRoom({ table: playing(game), dice: [[5, 6]] })
+		const before = handOf(game, "A")
+
+		tab(
+			room,
+			"A",
+			click(role("button", { name: "Roll dice" })),
+			roomAnswers(1),
+			expect(selector(`${panel("A")} dl`)).toHaveText(
+				handText({ ...before, wool: before.wool + 2 }),
+			),
+		)
+	})
+
+	it("rolls a seven that pauses every action and pays no one", () => {
+		const base = purchaseGame()
+
+		const game = Schema.decodeSync(Game)({
+			...base,
+			progress: {
+				...base.progress,
+				turn: { seat: "A", timing: { kind: "before-roll" }, actionCardUsed: false },
+			},
+			seats: Array.map(base.seats, seat =>
+				seat.id === "A"
+					? { ...seat, hand: { lumber: 1, wool: 1, grain: 1, brick: 1, ore: 1 } }
+					: seat,
+			),
+		})
+
+		const room = rollingRoom({ table: playing(game), dice: [[3, 4]] })
+
+		tab(
+			room,
+			"A",
+			click(role("button", { name: "Roll dice" })),
+			roomAnswersFocusing(1, "#placement-target"),
+			expect(selector("#turn-status")).toHaveText(
+				"Seat A rolled seven. Move the robber to a different hex.",
+			),
+			expect(selector(`${panel("A")} dl`)).toHaveText(handText(handOf(game, "A"))),
+			expectAll(all.role("button", { name: turnControls })).toHaveCount(0),
+		)
+	})
+
+	for (const kind of ["road", "settlement"] as const)
+		it(`buys a ${kind} at a projected target through the room`, () => {
+			const seek = (game: GameState, depth: number): GameState => {
+				const view = projectFor({ game, viewer: "A" })
+
+				// An unexpected turn phase invalidates the fixture and must fail the test.
+				if (view.turn.kind !== "actions") throw new Error("Expected actions")
+
+				if (Array.some(view.turn.builds, attempt => attempt.target.kind === kind)) return game
+
+				// Abort the test when the fixture does not reach the required state.
+				if (depth === 0) throw new Error("No fixture target")
+
+				const result = attemptTurn({
+					game,
+					// Abort the fixture if its required build is unavailable.
+					attempt: Option.getOrThrow(
+						Array.findFirst(view.turn.builds, attempt => attempt.target.kind === "road"),
+					),
+				})
+
+				// A rejected fixture action must abort the test.
+				if (result.kind !== "accepted") throw new Error("Fixture road rejected")
+
+				return seek(result.game, depth - 1)
+			}
+
+			const game = seek(purchaseGame(), 5)
+			const turn = projectFor({ game, viewer: "A" }).turn
+
+			// An unexpected turn phase invalidates the fixture and must fail the test.
+			if (turn.kind !== "actions") throw new Error("Expected actions")
+
+			// Abort the fixture if its required build is unavailable.
+			const build = Option.getOrThrow(
+				Array.findFirst(turn.builds, attempt => attempt.target.kind === kind),
+			)
+
+			const target = build.target.kind === "road" ? build.target.edge : build.target.vertex
+			const room = fakeRoom(playing(game))
+
+			tab(
+				room,
+				"A",
+				change(selector("#build-kind"), kind),
+				change(selector("#placement-target"), target),
+				click(role("button", { name: `Build ${kind}` })),
+				roomAnswers(1),
+				expect(text(`Seat A placed a ${kind} at ${target}.`)).toExist(),
+				expect(selector(`${panel("A")} .owned-pieces`)).toHaveText(new RegExp(target)),
+			)
+
+			tab(room, "B", expect(selector(`${panel("A")} .owned-pieces`)).toHaveText(new RegExp(target)))
+		})
+
+	it("shows this seat's own resources and only card counts for the others, before and after its turn", () => {
+		const game = purchaseGame()
+		const room = fakeRoom(playing(game))
+
+		const count = (seat: SeatId) =>
+			Array.reduce(Record.values(handOf(game, seat)), 0, (sum, cards) => sum + cards)
+
+		tab(
+			room,
+			"A",
+			expectAll(all.selector(`${panel("A")} dd`)).toHaveCount(5),
+			expect(selector(`${panel("B")} .hand-count`)).toHaveText(`${count("B")} cards in hand`),
+			expect(selector(`${panel("C")} .hand-count`)).toHaveText(`${count("C")} cards in hand`),
+			expectAll(all.selector(`${panel("B")} dd`)).toHaveCount(0),
+			click(role("button", { name: "End turn" })),
+			roomAnswers(1),
+			expectAll(all.selector(`${panel("A")} dd`)).toHaveCount(5),
+			expectAll(all.selector(`${panel("B")} dd`)).toHaveCount(0),
+		)
+
+		tab(
+			room,
+			"B",
+			expectAll(all.selector(`${panel("B")} dd`)).toHaveCount(5),
+			expect(selector(`${panel("A")} .hand-count`)).toHaveText(`${count("A")} cards in hand`),
+		)
+	})
+
+	it("describes the live robber without changing the generated board", () => {
+		const initial = purchaseGame()
+
+		// Missing referenced board geometry must fail the test.
+		const robber = Option.getOrThrow(
+			Array.findFirst(initial.board.hexes, hex => hex.id !== initial.board.robber),
+		).id
+
+		const room = fakeRoom(playing(Game.make({ ...initial, robber })))
+
+		for (const viewer of ["A", "B"] as const)
+			tab(
+				room,
+				viewer,
+				expect(
+					role("img", {
+						name: `Generated base board, seed 2025. 19 terrain hexes, 18 number tokens, 9 ports. Robber on hex ${robber}.`,
+					}),
+				).toExist(),
+				expect(text(`Robber on hex ${robber}.`)).toExist(),
+			)
+	})
+
+	it("trades with the bank through the room, clears the choice, and ends the turn", () => {
+		const game = purchaseGame()
+		const turn = projectFor({ game, viewer: "A" }).turn
+
+		// An unexpected turn phase invalidates the fixture and must fail the test.
+		if (turn.kind !== "actions") throw new Error("Expected actions")
+		// Abort the test if the fixture has no required candidate.
+		const attempt = Option.getOrThrow(Array.head(turn.maritime))
+		const rate = turn.rates[attempt.give]
+		const before = handOf(game, "A")
+		const room = fakeRoom(playing(game))
+
+		tab(
+			room,
+			"A",
+			change(selector("#maritime-pair"), `${attempt.give}:${attempt.receive}`),
+			expect(text(`Pay ${rate} ${attempt.give}. Receive 1 ${attempt.receive}.`)).toExist(),
+			click(role("button", { name: "Exchange cards" })),
+			roomAnswers(1),
+			expect(selector(`${panel("A")} dl`)).toHaveText(
+				handText({
+					...before,
+					[attempt.give]: before[attempt.give] - rate,
+					[attempt.receive]: before[attempt.receive] + 1,
+				}),
+			),
+			expectAll(all.role("button", { name: "Exchange cards" })).toHaveCount(0),
+			expect(selector("#maritime-pair")).toHaveValue(""),
+			click(role("button", { name: "End turn" })),
+			roomAnswers(2),
+			expectAll(all.role("button", { name: "End turn" })).toHaveCount(0),
+		)
+	})
+
+	it("announces the winner to every seat and leaves no controls or board targets", () => {
+		const room = fakeRoom(playing(victoryGame()))
+
+		for (const viewer of ["A", "B", "C"] as const)
+			tab(
+				room,
+				viewer,
+				expect(selector("#turn-status")).toHaveText(
+					"Seat A wins with 10 points, including 0 hidden victory points. Game over.",
+				),
+				expectAll(all.role("button", { name: turnControls })).toHaveCount(0),
+				expectAll(all.role("button", { name: /^Propose as seat/ })).toHaveCount(0),
+				noTargets,
+			)
+	})
+
+	it("wins on a road bought through the room, focusing the announcement", () => {
+		const { game, attempt } = winningRoadPurchase()
+
+		// Abort the test when the fixture does not reach the required state.
+		if (attempt.target.kind !== "road") throw new Error("Expected a road")
+		const room = fakeRoom(playing(game))
+
+		tab(
+			room,
+			"A",
+			change(selector("#placement-target"), attempt.target.edge),
+			click(role("button", { name: "Build road" })),
+			roomAnswersFocusing(1, "#turn-status"),
+			expect(text("Seat A wins with 10 points.")).toExist(),
+			expect(selector("#turn-status")).toHaveText(
+				"Seat A wins with 10 points, including 0 hidden victory points. Game over.",
+			),
+			expectAll(all.selector("#placement-target")).toHaveCount(0),
+			expectAll(all.selector("#build-kind")).toHaveCount(0),
+			expectAll(all.selector("#maritime-pair")).toHaveCount(0),
+			expectAll(all.role("button", { name: turnControls })).toHaveCount(0),
+			noTargets,
+		)
+	})
+})
+
+describe("online seven", () => {
+	it("takes each discard in its own seat's tab, in order, then hands the robber to the roller", () => {
+		const room = fakeRoom(playing(discardGame()))
+
+		tab(
+			room,
+			"B",
+			expect(selector("#turn-status")).toHaveText("Seat A rolled seven. Seat B must discard."),
+			typeInput(selector("#discard-lumber"), "2"),
+			typeInput(selector("#discard-wool"), "2"),
+			typeInput(selector("#discard-grain"), "1"),
+			typeInput(selector("#discard-brick"), "0"),
+			typeInput(selector("#discard-ore"), "0"),
+			click(role("button", { name: "Discard cards" })),
+			roomAnswers(1),
+			expect(text("Seat B discarded 5 cards.")).toExist(),
+			expectAll(all.selector("#discard-brick")).toHaveCount(0),
+			expect(selector(`${panel("B")} dl`)).toHaveText(
+				handText({ lumber: 0, wool: 0, grain: 1, brick: 2, ore: 2 }),
+			),
+		)
+
+		tab(
+			room,
+			"C",
+			expect(selector("#turn-status")).toHaveText("Seat A rolled seven. Seat C must discard."),
+			typeInput(selector("#discard-lumber"), "2"),
+			typeInput(selector("#discard-wool"), "2"),
+			typeInput(selector("#discard-grain"), "0"),
+			typeInput(selector("#discard-brick"), "0"),
+			typeInput(selector("#discard-ore"), "0"),
+			click(role("button", { name: "Discard cards" })),
+			roomAnswers(1),
+			expectAll(all.selector("#discard-brick")).toHaveCount(0),
+		)
+
+		tab(
+			room,
+			"A",
+			expect(selector("#turn-status")).toHaveText(
+				"Seat A rolled seven. Move the robber to a different hex.",
+			),
+			expect(text("Robber hex target")).toExist(),
+		)
+	})
+
+	it("moves the robber and steals one card, naming no resource, then resumes the roller's actions", () => {
+		const robber = robberGame()
+
+		const target = Option.getOrThrow(
+			Array.findFirst(victimGame().board.hexes, hex => hex.id === victimGame().robber),
+		).id
+
+		const room = fakeRoom(playing(robber))
+
+		tab(
+			room,
+			"A",
+			change(selector("#placement-target"), target),
+			click(role("button", { name: "Move robber to hex" })),
+			roomAnswersFocusing(1, "#victim-0"),
+			expect(text(`The robber moved to ${target}.`)).toExist(),
+			click(role("button", { name: /^Steal from seat B/ })),
+			roomAnswersFocusing(2, "#maritime-pair"),
+			expect(text("Seat A stole 1 card from seat B.")).toExist(),
+			expect(role("button", { name: "End turn" })).toExist(),
+			expectAll(all.role("button", { name: "Roll dice" })).toHaveCount(0),
+		)
+	})
+})
+
+const focused = (selectorText: string) =>
+	Command.resolve(FocusOnline({ selector: selectorText }), Message.CompletedPlacementFocus())
+
+describe("online negotiation", () => {
+	it("proposes to the active seat, counters with reversed roles, and accepts in the responder's tab", () => {
+		const base = purchaseGame()
+
+		const game = Game.make({
+			...base,
+			seats: Array.map(base.seats, seat => ({
+				...seat,
+				hand: { brick: 3, lumber: 3, wool: 3, grain: 3, ore: 3 },
+			})),
+		})
+
+		const room = fakeRoom(playing(game))
+
+		tab(
+			room,
+			"B",
+			click(role("button", { name: "Propose as seat B to seat A" })),
+			focused("#trade-give-lumber"),
+			typeInput(selector("#trade-give-brick"), "1"),
+			typeInput(selector("#trade-receive-ore"), "1"),
+			click(role("button", { name: "Send offer" })),
+			roomAnswers(1),
+			expect(text("Seat B offered seat A give 1 brick; request 1 ore.")).toExist(),
+			expectAll(all.selector("#trade-give-brick")).toHaveCount(0),
+		)
+
+		tab(
+			room,
+			"A",
+			expectAll(all.role("button", { name: "End turn" })).toHaveCount(0),
+			click(role("button", { name: "Counter as seat A" })),
+			focused("#trade-give-lumber"),
+			typeInput(selector("#trade-give-ore"), "2"),
+			typeInput(selector("#trade-receive-brick"), "1"),
+			click(role("button", { name: "Send counteroffer" })),
+			roomAnswers(1),
+			expectAll(all.role("button", { name: "Accept as seat A" })).toHaveCount(0),
+		)
+
+		tab(room, "C", expectAll(all.selector(".trade-controls button")).toHaveCount(0))
+
+		tab(
+			room,
+			"B",
+			click(role("button", { name: "Accept as seat B" })),
+			roomAnswers(1),
+			expect(text("The trade offer closed.")).toExist(),
+			expect(selector(`${panel("B")} dl`)).toHaveText(
+				handText({ lumber: 3, wool: 3, grain: 3, brick: 2, ore: 5 }),
+			),
+		)
+
+		tab(
+			room,
+			"A",
+			expect(role("button", { name: "End turn" })).toExist(),
+			expect(selector("#maritime-pair")).toExist(),
+			expect(selector(`${panel("A")} dl`)).toHaveText(
+				handText({ lumber: 3, wool: 3, grain: 3, brick: 4, ore: 1 }),
+			),
+		)
+	})
+
+	for (const [closer, label] of [
+		["B", "Decline as seat B"],
+		["A", "Cancel as seat A"],
+	] as const)
+		it(`explains an unaffordable request and lets ${closer === "B" ? "the responder decline" : "the proposer cancel"}`, () => {
+			const game = purchaseGame()
+			const room = fakeRoom(playing(game))
+
+			tab(
+				room,
+				"A",
+				click(role("button", { name: "Propose as seat A to seat B" })),
+				focused("#trade-give-lumber"),
+				typeInput(selector("#trade-give-brick"), "1"),
+				typeInput(selector("#trade-receive-ore"), "19"),
+				click(role("button", { name: "Send offer" })),
+				roomAnswers(1),
+			)
+
+			tab(
+				room,
+				"B",
+				expect(text(/cannot afford the requested cards/)).toExist(),
+				expectAll(all.role("button", { name: "Accept as seat B" })).toHaveCount(0),
+			)
+
+			tab(room, closer, click(role("button", { name: label })), roomAnswers(1))
+
+			tab(
+				room,
+				"A",
+				expect(role("button", { name: "End turn" })).toExist(),
+				expect(selector(`${panel("A")} dl`)).toHaveText(handText(handOf(game, "A"))),
+			)
+		})
+})
+
+const reveal = click(role("button", { name: "Reveal seat A development hand" }))
+
+describe("online development cards", () => {
+	it("keeps a bought card hidden until its own seat reveals it, and from every other tab", () => {
+		const room = fakeRoom(playing(purchaseGame()))
+
+		tab(
+			room,
+			"A",
+			expect(text(/knight: /)).not.toExist(),
+			click(role("button", { name: "Buy development card" })),
+			roomAnswers(1),
+			expect(text(/knight: /)).not.toExist(),
+			reveal,
+			expect(text("knight: 0 ready; 1 bought this turn")).toExist(),
+			expect(role("button", { name: "Play knight" })).not.toExist(),
+			click(role("button", { name: "Hide development hand" })),
+			expect(text(/knight: /)).not.toExist(),
+		)
+
+		tab(
+			room,
+			"B",
+			expect(text(/knight: /)).not.toExist(),
+			expectAll(all.role("button", { name: /^Reveal seat/ })).toHaveCount(0),
+		)
+	})
+
+	for (const beforeRoll of [true, false])
+		it(`plays a Knight ${beforeRoll ? "before" : "after"} rolling and resumes without changing the dice`, () => {
+			const game = developmentGame({ card: "knight", beforeRoll })
+
+			const committed = attemptTurn({
+				game,
+				// Abort the fixture if its required playable card is unavailable.
+				attempt: Option.getOrThrow(
+					Array.head(developmentAttempts(projectFor({ game, viewer: "A" })).plays),
+				),
+			})
+
+			// A rejected fixture action must abort the test.
+			if (committed.kind !== "accepted") throw new Error("Expected Knight")
+			const robber = projectFor({ game: committed.game, viewer: "A" }).turn
+
+			// Abort the test when the fixture does not reach the required state.
+			if (robber.kind !== "moving-robber") throw new Error("Expected robber")
+
+			// Abort the fixture if no robber move skips straight back to the turn.
+			const move = Option.getOrThrow(
+				Array.findFirst(robber.moves, attempt => {
+					const result = attemptTurn({ game: committed.game, attempt })
+
+					return (
+						result.kind === "accepted" &&
+						result.game.progress.kind === "running" &&
+						result.game.progress.activity.kind === "ready"
+					)
+				}),
+			)
+
+			const room = fakeRoom(playing(game))
+
+			tab(
+				room,
+				"A",
+				reveal,
+				click(role("button", { name: "Play knight" })),
+				roomAnswersFocusing(1, "#placement-target"),
+				expect(selector("#turn-status")).toHaveText(
+					"Seat A played a Knight. Move the robber to a different hex.",
+				),
+				expectAll(all.role("button", { name: /^(Roll dice|End turn)$/ })).toHaveCount(0),
+				change(selector("#placement-target"), move.target.hex),
+				click(role("button", { name: "Move robber to hex" })),
+				roomAnswersFocusing(2, beforeRoll ? "#roll" : "#maritime-pair"),
+				expect(role("button", { name: beforeRoll ? "Roll dice" : "End turn" })).toExist(),
+				...(beforeRoll
+					? [expect(text(/Dice /)).not.toExist()]
+					: [expect(text("Dice 1 + 1 = 2")).toExist()]),
+			)
+		})
+
+	for (const card of ["year-of-plenty", "monopoly"] as const)
+		it(`opens, cancels and plays a ${card} choice through the room`, () => {
+			const game = developmentGame({ card, beforeRoll: false })
+
+			// Abort the test if its fixture card cannot be played.
+			const attempt = Option.getOrThrow(
+				Array.findFirst(
+					developmentAttempts(projectFor({ game, viewer: "A" })).plays,
+					play => play.kind === `play-${card}`,
+				),
+			)
+
+			const choice = attempt.kind === "play-monopoly" ? attempt.resource : "2 brick"
+			const room = fakeRoom(playing(game))
+
+			tab(
+				room,
+				"A",
+				reveal,
+				click(role("button", { name: `Choose ${card}` })),
+				click(role("button", { name: "Cancel card choice" })),
+				click(role("button", { name: `Choose ${card}` })),
+				change(selector("#development-choice"), choice),
+				click(role("button", { name: "Play selected card" })),
+				roomAnswers(1),
+				expect(role("button", { name: "Reveal seat A development hand" })).toExist(),
+				reveal,
+				expect(text(`${card}: 0 ready; 0 bought this turn`)).toExist(),
+			)
+		})
+
+	it("requires both free roads, places the second the room projects, and returns to the roll", () => {
+		const game = developmentGame({ card: "road-building", beforeRoll: true })
+
+		const committed = attemptTurn({
+			game,
+			// Abort the test if its fixture card cannot be played.
+			attempt: Option.getOrThrow(
+				Array.findFirst(
+					developmentAttempts(projectFor({ game, viewer: "A" })).plays,
+					play => play.kind === "play-road-building",
+				),
+			),
+		})
+
+		// A rejected fixture action must abort the test.
+		if (committed.kind !== "accepted") throw new Error("Expected card commitment")
+		const first = projectFor({ game: committed.game, viewer: "A" }).turn
+
+		// Abort the test when the fixture does not reach the required state.
+		if (first.kind !== "free-roads") throw new Error("Expected first road")
+		const placed = attemptTurn({ game: committed.game, attempt: Array.getUnsafe(first.roads, 0) })
+
+		// A rejected fixture action must abort the test.
+		if (placed.kind !== "accepted") throw new Error("Expected first placement")
+		const second = projectFor({ game: placed.game, viewer: "A" }).turn
+
+		// Abort the test when the fixture does not reach the required state.
+		if (second.kind !== "free-roads") throw new Error("Expected second road")
+		const room = fakeRoom(playing(game))
+
+		tab(
+			room,
+			"A",
+			reveal,
+			click(role("button", { name: "Play road-building" })),
+			roomAnswersFocusing(1, "#placement-target"),
+			expect(role("combobox", { name: "Free road target" })).toExist(),
+			expectAll(all.role("button", { name: /^(Roll dice|End turn)$/ })).toHaveCount(0),
+			change(selector("#placement-target"), Array.getUnsafe(first.roads, 0).edge),
+			click(role("button", { name: "Place free road" })),
+			roomAnswersFocusing(2, "#placement-target"),
+			expect(role("combobox", { name: "Free road target" })).toExist(),
+			change(selector("#placement-target"), Array.getUnsafe(second.roads, 0).edge),
+			click(role("button", { name: "Place free road" })),
+			roomAnswersFocusing(3, "#roll"),
+			expect(role("button", { name: "Roll dice" })).toExist(),
+			expect(role("combobox", { name: "Free road target" })).not.toExist(),
+		)
+	})
+
+	it("ends free roads by itself when the last road is placed, and offers no play with none left", () => {
+		const game = limitedRoadGame(14)
+
+		const committed = attemptTurn({
+			game,
+			// Abort the fixture if its required playable card is unavailable.
+			attempt: Option.getOrThrow(
+				Array.head(developmentAttempts(projectFor({ game, viewer: "A" })).plays),
+			),
+		})
+
+		// A rejected fixture action must abort the test.
+		if (committed.kind !== "accepted") throw new Error("Expected free roads")
+		const free = projectFor({ game: committed.game, viewer: "A" }).turn
+
+		// Abort the test when the fixture does not reach the required state.
+		if (free.kind !== "free-roads") throw new Error("Expected free road")
+
+		tab(
+			fakeRoom(playing(game)),
+			"A",
+			reveal,
+			click(role("button", { name: "Play road-building" })),
+			roomAnswers(1),
+			change(selector("#placement-target"), Array.getUnsafe(free.roads, 0).edge),
+			click(role("button", { name: "Place free road" })),
+			roomAnswersFocusing(2, "#maritime-pair"),
+			expect(role("button", { name: "End turn" })).toExist(),
+			expect(role("combobox", { name: "Free road target" })).not.toExist(),
+		)
+
+		tab(
+			fakeRoom(playing(limitedRoadGame(15))),
+			"A",
+			reveal,
+			expect(role("button", { name: "Play road-building" })).not.toExist(),
+		)
+	})
+
+	it("offers year-of-plenty only the cards the bank holds, and no play from an empty bank", () => {
+		tab(
+			fakeRoom(playing(scarcePlentyGame(1))),
+			"A",
+			reveal,
+			click(role("button", { name: "Choose year-of-plenty" })),
+			expect(role("option", { name: "1 ore" })).toExist(),
+			click(role("button", { name: "Play selected card" })),
+			roomAnswers(1),
+			expect(selector(`${panel("A")} dl`)).toHaveText(
+				handText({ lumber: 0, wool: 0, grain: 0, brick: 0, ore: 1 }),
+			),
+			reveal,
+			expect(role("button", { name: "Choose year-of-plenty" })).not.toExist(),
+		)
+
+		tab(
+			fakeRoom(playing(scarcePlentyGame(0))),
+			"A",
+			reveal,
+			expect(text("year-of-plenty: 1 ready; 0 bought this turn")).toExist(),
+			expect(role("button", { name: "Choose year-of-plenty" })).not.toExist(),
+		)
+	})
+
+	it("wins on a bought hidden point and announces the exact totals to every seat", () => {
+		const room = fakeRoom(playing(winningDevelopmentPurchase()))
+
+		tab(
+			room,
+			"A",
+			click(role("button", { name: "Buy development card" })),
+			roomAnswersFocusing(1, "#turn-status"),
+			expect(selector("#turn-status")).toHaveText(
+				"Seat A wins with 10 points, including 2 hidden victory points. Game over.",
+			),
+			expect(role("button", { name: "Buy development card" })).not.toExist(),
+			expect(role("button", { name: "End turn" })).not.toExist(),
+		)
+
+		tab(
+			room,
+			"B",
+			expect(selector("#turn-status")).toHaveText(
+				"Seat A wins with 10 points, including 2 hidden victory points. Game over.",
+			),
+		)
+	})
+
+	for (const card of ["knight", "road-building"] as const)
+		it(`stops a winning ${card} before any further step`, () => {
+			const { attempt } = winningRoadPurchase()
+
+			// Abort the test when the fixture does not reach the required state.
+			if (attempt.target.kind !== "road") throw new Error("Expected a road")
+
+			tab(
+				fakeRoom(playing(winningDevelopmentAction(card))),
+				"A",
+				reveal,
+				click(role("button", { name: `Play ${card}` })),
+				...(card === "road-building"
+					? [
+							roomAnswersFocusing(1, "#placement-target"),
+							change(selector("#placement-target"), attempt.target.edge),
+							click(role("button", { name: "Place free road" })),
+							roomAnswersFocusing(2, "#turn-status"),
+						]
+					: [roomAnswersFocusing(1, "#turn-status")]),
+				expect(selector("#turn-status")).toHaveText(
+					"Seat A wins with 10 points, including 0 hidden victory points. Game over.",
+				),
+				expect(role("combobox", { name: "Free road target" })).not.toExist(),
+				expect(role("combobox", { name: "Robber hex target" })).not.toExist(),
+				expect(role("button", { name: "Roll dice" })).not.toExist(),
+				noTargets,
+			)
+		})
 })

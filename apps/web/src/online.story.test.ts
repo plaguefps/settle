@@ -1,4 +1,4 @@
-import { type PlayerView } from "@settle/game-engine"
+import { attemptTurn, projectFor, type PlayerView } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { type View } from "@settle/protocol"
 import { Array, Option, Record, String as Str } from "effect"
@@ -11,7 +11,12 @@ import {
 	ClaimSeat,
 	describeChange,
 	initOnline,
+	notConnectedText,
+	notSentText,
 	offersJoin,
+	offersReconnect,
+	probeAfter,
+	refusedControl,
 	updateOnline,
 	type OnlineModel,
 } from "./online"
@@ -566,5 +571,404 @@ describe("online log", () => {
 			expect(viewerLines).toEqual(["Seat B discarded 5 cards."])
 			expect(naming(viewerLines)).toEqual([])
 		}
+	})
+})
+
+describe("online refused sockets", () => {
+	/** Seated and open, then the socket drops and `failures` reconnects fail before opening. */
+	const failing = (failures: number, start: OnlineModel = holding(5)) =>
+		run(start, [
+			Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+			...Array.flatMap(Array.range(1, failures), index => [
+				Message.ElapsedReconnectDelay({ epoch: index }),
+				Message.FailedSocket({ epoch: index + 1 }),
+			]),
+		])
+
+	const probing = failing(probeAfter)
+
+	it("asks the room once with a claim after three connects fail before opening", () => {
+		expect(names(failing(probeAfter - 1).commands)).not.toContain("ClaimSeat")
+
+		expect(probing.model.request).toEqual({ kind: "probing" })
+		expect(probing.model.connection).toEqual({ kind: "waiting", epoch: 4, attempt: 4 })
+		expect(Array.takeRight(probing.commands, 1)).toEqual([
+			{ name: "ClaimSeat", args: { origin, code, seat: "A" } },
+		])
+		expect(probing.model.notice).toEqual(
+			Option.some("Could not connect (attempt 4). Checking this browser's seat with the room."),
+		)
+
+		// While the probe is in flight nothing else starts: no timer, no Reconnect, no Join again.
+		expect(names(Array.takeRight(probing.commands, 1))).toEqual(["ClaimSeat"])
+		expect(run(probing.model, [Message.ClickedReconnect()]).model).toBe(probing.model)
+		expect(run(probing.model, [Message.ClickedJoin()]).model).toBe(probing.model)
+		expect(run(probing.model, [Message.ElapsedReconnectDelay({ epoch: 4 })]).model).toBe(
+			probing.model,
+		)
+	})
+
+	it("does not probe for a browser that holds no seat", () => {
+		const unseated = failing(probeAfter, { ...holding(5), seat: Option.none() })
+
+		expect(names(unseated.commands)).not.toContain("ClaimSeat")
+		expect(unseated.model.request).toEqual({ kind: "none" })
+		expect(unseated.model.connection.kind).toBe("waiting")
+	})
+
+	it("never probes while a claim is already in flight", () => {
+		const claiming = failing(probeAfter, { ...holding(5), request: { kind: "claiming" } })
+
+		expect(names(claiming.commands)).not.toContain("ClaimSeat")
+		expect(claiming.model.request).toEqual({ kind: "claiming" })
+	})
+
+	for (const [refusal, control, text] of [
+		[
+			"ambiguous-seat",
+			"join",
+			"This browser carries seat cookies for two seats in this room. Clear this site's cookies, then join again.",
+		],
+		["no-room", "leave", "This room does not exist. Check the invite link."],
+		["started", "leave", "This game has started, so its seats are closed."],
+		["seat-taken", "leave", "Every seat in this room is taken."],
+		["forbidden-origin", "reload", "The room refused this page's origin."],
+		["no-seat", "reload", "The room refused the request (no-seat)."],
+	] as const)
+		it(`stops on a ${refusal} probe and offers ${control}`, () => {
+			const after = run(probing.model, [Message.RefusedClaim({ seat: "A", reason: refusal })])
+
+			expect(after.commands).toEqual([])
+			expect(after.model.request).toEqual({ kind: "none" })
+			expect(after.model.connection).toEqual({ kind: "refused", refusal })
+			expect(after.model.notice).toEqual(Option.some(text))
+			expect(refusedControl(after.model.connection)).toEqual(Option.some(control))
+			expect(offersJoin(after.model)).toBe(control === "join")
+			expect(offersReconnect(after.model.connection)).toBe(control === "join")
+		})
+
+	it("shows an unavailable room when the probe says so", () => {
+		const after = run(probing.model, [
+			Message.RefusedClaim({ seat: "A", reason: "room-unavailable" }),
+		])
+
+		expect(after.commands).toEqual([])
+		expect(after.model.connection).toEqual({ kind: "unavailable" })
+		expect(after.model.notice).toEqual(
+			Option.some("This room is unavailable right now. Try again later."),
+		)
+	})
+
+	for (const reason of ["network", "unexpected-response", "client-error"] as const)
+		it(`keeps retrying when the probe fails with ${reason}, and probes again later`, () => {
+			const after = run(probing.model, [Message.RefusedClaim({ seat: "A", reason })])
+
+			expect(after.model.request).toEqual({ kind: "none" })
+			expect(after.model.connection).toEqual({ kind: "waiting", epoch: 4, attempt: 4 })
+			expect(after.commands).toEqual([{ name: "WaitToReconnect", args: { epoch: 4, attempt: 4 } }])
+			expect(after.model.notice).toEqual(
+				Option.some(
+					"Could not connect (attempt 4). The server may be down, or this browser's seat cookie is gone. Keep waiting, or join again to take an open seat.",
+				),
+			)
+
+			const again = run(
+				after.model,
+				Array.flatMap(Array.range(4, 3 + probeAfter), index => [
+					Message.ElapsedReconnectDelay({ epoch: index }),
+					Message.FailedSocket({ epoch: index + 1 }),
+				]),
+			)
+
+			expect(names(again.commands)).toEqual(["WaitToReconnect", "WaitToReconnect", "ClaimSeat"])
+		})
+
+	it("keeps retrying when the probe returns the held seat, then stops after three more failures", () => {
+		const confirmed = run(probing.model, [Message.ClaimedSeat({ seat: "A" })])
+
+		expect(confirmed.model.request).toEqual({ kind: "none" })
+		expect(confirmed.model.seat).toEqual(Option.some("A"))
+		expect(confirmed.model.held).toEqual(holding(5).held)
+		expect(confirmed.commands).toEqual([
+			{ name: "WaitToReconnect", args: { epoch: 4, attempt: 4 } },
+		])
+
+		const twice = run(confirmed.model, [
+			Message.ElapsedReconnectDelay({ epoch: 4 }),
+			Message.FailedSocket({ epoch: 5 }),
+			Message.ElapsedReconnectDelay({ epoch: 5 }),
+			Message.FailedSocket({ epoch: 6 }),
+		])
+
+		expect(twice.model.connection.kind).toBe("waiting")
+
+		const stopped = run(twice.model, [
+			Message.ElapsedReconnectDelay({ epoch: 6 }),
+			Message.FailedSocket({ epoch: 7 }),
+		])
+
+		expect(stopped.commands).toEqual([])
+		expect(stopped.model.connection).toEqual({ kind: "stopped", reason: "socket-refused" })
+		expect(stopped.model.notice).toEqual(
+			Option.some(
+				"The room refuses this browser's connection, although it still holds seat A for it. Reconnect to try again, or join again.",
+			),
+		)
+		expect(offersJoin(stopped.model)).toBe(true)
+		expect(offersReconnect(stopped.model.connection)).toBe(true)
+
+		// Reconnect starts a fresh streak, which probes again before it stops.
+		const retried = run(stopped.model, [Message.ClickedReconnect()])
+		expect(retried.model.connection).toEqual({
+			kind: "connecting",
+			epoch: 8,
+			attempt: 0,
+			seated: true,
+		})
+		expect(retried.model.refusals).toEqual({ unopened: 0, confirmed: false })
+	})
+
+	it("adopts a different seat the probe returns, as Join again does, and says so", () => {
+		const moved = run(probing.model, [Message.ClaimedSeat({ seat: "C" })])
+
+		expect(moved.model.seat).toEqual(Option.some("C"))
+		expect(moved.model.held).toEqual(Option.none())
+		expect(moved.model.connection).toEqual({
+			kind: "connecting",
+			epoch: 5,
+			attempt: 0,
+			seated: true,
+		})
+
+		const reseated = Option.some(
+			"The room no longer knew this browser's seat, so it gave this browser seat C.",
+		)
+
+		expect(moved.model.notice).toEqual(reseated)
+
+		// The explanation outlasts the socket opening and the first view for the new seat.
+		const lobby: View = {
+			kind: "view",
+			version: 3,
+			view: {
+				kind: "lobby",
+				viewer: "C",
+				host: "A",
+				board: frame(5).view.board,
+				seats: [
+					{ id: "A", claimed: true },
+					{ id: "B", claimed: true },
+					{ id: "C", claimed: true },
+					{ id: "D", claimed: false },
+				],
+			},
+		}
+
+		const opened = run(moved.model, [Message.OpenedSocket({ epoch: 5 })])
+		expect(opened.model.connection).toEqual({ kind: "open", epoch: 5, attempt: 0 })
+		expect(opened.model.notice).toEqual(reseated)
+
+		const viewed = run(opened.model, [frameMessage(5, lobby)])
+		expect(viewed.model.held).toEqual(Option.some(lobby))
+		expect(viewed.model.notice).toEqual(reseated)
+
+		// A later notice for a real reason replaces it.
+		const copied = run(viewed.model, [Message.CopiedInvite({ copied: true })])
+		expect(copied.model.notice).toEqual(Option.some("Invite link copied."))
+	})
+
+	it("opens a first connection without a notice when none was showing", () => {
+		const opened = run(initOnline({ origin, code: Option.some(code) }), [
+			Message.OpenedSocket({ epoch: 1 }),
+		])
+
+		expect(opened.model.notice).toEqual(Option.none())
+	})
+
+	it("starts the count over once a socket opens", () => {
+		const opened = run(failing(probeAfter - 1).model, [
+			Message.ElapsedReconnectDelay({ epoch: probeAfter }),
+			Message.OpenedSocket({ epoch: probeAfter + 1 }),
+		])
+
+		expect(opened.model.refusals).toEqual({ unopened: 0, confirmed: false })
+	})
+})
+
+describe("online reload", () => {
+	const game = purchaseGame()
+	const view = projectFor({ game, viewer: "A" })
+
+	// The fixture opens on seat A's actions with a road to build.
+	const road = Option.getOrThrow(
+		Array.findFirst(
+			view.turn.kind === "actions" ? view.turn.builds : [],
+			attempt => attempt.target.kind === "road",
+		),
+	)
+
+	const built = attemptTurn({ game, attempt: road })
+
+	// The fixture's offered road always builds.
+	if (built.kind !== "accepted") throw new Error("Expected the road to build")
+
+	it("adopts the first view after a reload without replaying its placements, then logs the next one", () => {
+		const reloaded = run(initOnline({ origin, code: Option.some(code) }), [
+			Message.OpenedSocket({ epoch: 1 }),
+			frameMessage(1, frameOf({ game, viewer: "A", version: 9 })),
+		])
+
+		expect(view.buildings.length + view.roads.length).toBeGreaterThan(0)
+		expect(reloaded.model.log).toEqual(["Rejoined the room as seat A."])
+		expect(Array.some(reloaded.model.log, Str.includes("placed"))).toBe(false)
+
+		const next = run(reloaded.model, [
+			frameMessage(1, frameOf({ game: built.game, viewer: "A", version: 10 })),
+		])
+
+		const added = next.model.log.slice(reloaded.model.log.length)
+		expect(added).toHaveLength(1)
+		expect(added[0]).toMatch(/^Seat A placed a road at /)
+	})
+
+	it("keeps the log to ten entries", () => {
+		const full = { ...holding(5), log: Array.makeBy(10, index => `line ${index}`) }
+		const after = run({ ...full, held: Option.none() }, [frameMessage(1, frame(6))])
+
+		expect(after.model.log).toHaveLength(10)
+		expect(Array.last(after.model.log)).toEqual(Option.some("Rejoined the room as seat A."))
+	})
+
+	it("still logs the claimed seats for a first view of the lobby", () => {
+		const lobby: View = {
+			kind: "view",
+			version: 2,
+			view: {
+				kind: "lobby",
+				viewer: "B",
+				host: "A",
+				board: game.board,
+				seats: [
+					{ id: "A", claimed: true },
+					{ id: "B", claimed: true },
+					{ id: "C", claimed: false },
+					{ id: "D", claimed: false },
+				],
+			},
+		}
+
+		const after = run(initOnline({ origin, code: Option.some(code) }), [
+			Message.OpenedSocket({ epoch: 1 }),
+			frameMessage(1, lobby),
+		])
+
+		expect(after.model.log).toEqual(["Seats claimed: A, B."])
+	})
+})
+
+describe("online connection notices", () => {
+	const roll = rollOf(frame(5))
+
+	for (const drop of [
+		Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+		Message.FailedSocket({ epoch: 1 }),
+	])
+		it(`says an action awaiting its reply was abandoned when the socket drops (${drop._tag})`, () => {
+			const dropped = run(holding(5), [Message.AttemptedTurn({ attempt: roll }), drop])
+
+			expect(dropped.model.pending).toEqual(Option.none())
+			expect(dropped.model.notice).toEqual(
+				Option.some(
+					"Connection lost. Reconnecting. Your last action got no reply and will not be resent; the board will show whether it applied.",
+				),
+			)
+
+			// The send then fails on the closed socket: the room never saw it, and it is not resent.
+			const failed = run(dropped.model, [Message.FailedSend({ id: 1, reason: "not-connected" })])
+
+			expect(failed.model.placementError).toEqual(Option.some(notSentText))
+			expect(failed.model.notice).toEqual(dropped.model.notice)
+			expect(names([...dropped.commands, ...failed.commands])).toEqual([
+				"SendFrame",
+				"AwaitReply",
+				"WaitToReconnect",
+			])
+		})
+
+	it("keeps the plain drop notice when nothing was pending, and ignores an older action's late failure", () => {
+		const dropped = run(holding(5), [Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" })])
+
+		expect(dropped.model.notice).toEqual(Option.some("Connection lost. Reconnecting."))
+
+		const late = { ...dropped.model, nextId: 3 }
+		expect(run(late, [Message.FailedSend({ id: 1, reason: "not-connected" })]).model).toBe(late)
+	})
+
+	it("clears the not-connected hint once the socket opens again, and keeps other errors", () => {
+		const offline = run(holding(5), [
+			Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+			Message.AttemptedTurn({ attempt: roll }),
+		])
+
+		expect(offline.model.placementError).toEqual(Option.some(notConnectedText))
+		expect(names(offline.commands)).toEqual(["WaitToReconnect"])
+
+		const back = run(offline.model, [
+			Message.ElapsedReconnectDelay({ epoch: 1 }),
+			Message.OpenedSocket({ epoch: 2 }),
+		])
+
+		expect(back.model.placementError).toEqual(Option.none())
+
+		const unsent = run({ ...offline.model, placementError: Option.some(notSentText) }, [
+			Message.ElapsedReconnectDelay({ epoch: 1 }),
+			Message.OpenedSocket({ epoch: 2 }),
+		])
+
+		expect(unsent.model.placementError).toEqual(Option.some(notSentText))
+	})
+})
+
+describe("online cookie planted on the socket path", () => {
+	/** Every upgrade fails before opening, from the open epoch `from` on, `count` times. */
+	const refusedUpgrades = (from: number, count: number) =>
+		Array.flatMap(Array.range(from, from + count - 1), epoch => [
+			Message.ElapsedReconnectDelay({ epoch }),
+			Message.FailedSocket({ epoch: epoch + 1 }),
+		])
+
+	it("stops with Reconnect and Join again when claims return the held seat but every upgrade is refused", () => {
+		// Seat B's cookie rides only on the socket path, so each upgrade carries two seats (409)
+		// while each claim carries only seat A's cookie and returns seat A.
+		const first = run(holding(5), [
+			Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+			...refusedUpgrades(1, probeAfter),
+			Message.ClaimedSeat({ seat: "A" }),
+			...refusedUpgrades(1 + probeAfter, probeAfter),
+		])
+
+		expect(first.model.connection).toEqual({ kind: "stopped", reason: "socket-refused" })
+		expect(first.model.seat).toEqual(Option.some("A"))
+		expect(first.model.held).toEqual(holding(5).held)
+		expect(offersJoin(first.model)).toBe(true)
+		expect(offersReconnect(first.model.connection)).toBe(true)
+		expect(Array.filter(names(first.commands), name => name === "ClaimSeat")).toHaveLength(1)
+
+		// Join again returns the same seat with no new cookie, and the same refusals stop it again.
+		const again = run(first.model, [
+			Message.ClickedJoin(),
+			Message.ClaimedSeat({ seat: "A" }),
+			Message.FailedSocket({ epoch: 2 + 2 * probeAfter }),
+			...refusedUpgrades(2 + 2 * probeAfter, probeAfter - 1),
+			Message.ClaimedSeat({ seat: "A" }),
+			...refusedUpgrades(1 + 3 * probeAfter, probeAfter),
+		])
+
+		expect(again.model.connection).toEqual({ kind: "stopped", reason: "socket-refused" })
+		// Stopped means stopped: no timer is left to retry on its own.
+		expect(
+			run(again.model, [Message.ElapsedReconnectDelay({ epoch: 1 + 4 * probeAfter })]).model,
+		).toBe(again.model)
+		expect(Array.filter(names(again.commands), name => name === "ClaimSeat")).toHaveLength(2)
 	})
 })

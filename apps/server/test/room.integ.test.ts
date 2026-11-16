@@ -347,6 +347,31 @@ test(
 	60_000,
 )
 
+test(
+	"a second seat's cookie planted only on the socket path lets claims succeed while every upgrade is refused",
+	Effect.gen(function* () {
+		const { url } = yield* stack
+		const origin = Option.getOrThrow(Option.fromNullishOr(url))
+		const created = yield* post(origin, paths.rooms.create(), CreatedRoom, {})
+		const { code } = created.body
+		const b = yield* post(origin, claimPath(code), ClaimedSeat, { seat: "B" })
+
+		// A cookie scoped to the socket path rides only on the upgrade, never on a claim.
+		const onSocket = `${created.cookie}; ${b.cookie}`
+
+		for (let attempt = 0; attempt < 3; attempt++) {
+			const claim = yield* post(origin, claimPath(code), ClaimedSeat, { seat: "B" }, created.cookie)
+			expect([claim.body.seat, claim.cookie]).toEqual(["A", ""])
+			const refused = yield* upgradeRefused(origin, code, onSocket)
+			expect(refused).toBe(true)
+		}
+
+		const alone = yield* upgradeRefused(origin, code, created.cookie)
+		expect(alone).toBe(false)
+	}),
+	60_000,
+)
+
 interface Exchange {
 	readonly method: "GET" | "HEAD" | "POST" | "PUT" | "DELETE"
 	readonly path: string

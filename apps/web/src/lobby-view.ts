@@ -2,7 +2,7 @@ import type { Document, Html, HtmlBuilder } from "foldkit/html"
 import { type LobbyView } from "@settle/protocol"
 import { Array, Option, String as Str } from "effect"
 import { Message } from "./main"
-import { inviteLink, offersJoin, type OnlineModel } from "./online"
+import { inviteLink, offersJoin, offersReconnect, type OnlineModel, refusedControl } from "./online"
 import { type Screen } from "./session-view"
 import { page, tableSection } from "./view"
 
@@ -72,7 +72,11 @@ const connectionText = (model: OnlineModel) => {
 		case "stopped":
 			return connection.reason === "seat-unknown"
 				? "Disconnected from the room."
-				: "Disconnected: the room sent a view for another seat."
+				: connection.reason === "socket-refused"
+					? "Disconnected: the room refuses this browser's connection."
+					: "Disconnected: the room sent a view for another seat."
+		case "refused":
+			return "The room refused this browser."
 	}
 }
 
@@ -89,9 +93,7 @@ const statusBanner = (model: OnlineModel, h: HtmlBuilder<Message>) =>
 		[
 			h.p([h.Class("connection")], [connectionText(model)]),
 			...Option.toArray(Option.map(model.notice, notice => h.p([h.Class("notice")], [notice]))),
-			...(model.connection.kind === "waiting" ||
-			model.connection.kind === "unavailable" ||
-			(model.connection.kind === "stopped" && model.connection.reason === "seat-unknown")
+			...(offersReconnect(model.connection)
 				? [
 						h.button(
 							[
@@ -103,7 +105,8 @@ const statusBanner = (model: OnlineModel, h: HtmlBuilder<Message>) =>
 						),
 					]
 				: []),
-			...(model.connection.kind === "stopped" && model.connection.reason === "seat-mismatch"
+			...((model.connection.kind === "stopped" && model.connection.reason === "seat-mismatch") ||
+			Option.contains(refusedControl(model.connection), "reload")
 				? [
 						h.button(
 							[h.Id("reload-room"), h.OnClick(Message.ClickedReloadRoom())],
@@ -122,6 +125,9 @@ const statusBanner = (model: OnlineModel, h: HtmlBuilder<Message>) =>
 							[model.request.kind === "claiming" ? "Joining…" : "Join again"],
 						),
 					]
+				: []),
+			...(Option.contains(refusedControl(model.connection), "leave")
+				? [h.a([h.Id("back-online"), h.Href("/online")], ["Back to online"])]
 				: []),
 		],
 	)
@@ -255,7 +261,7 @@ const entryPanel = (model: OnlineModel, h: HtmlBuilder<Message>): Html => {
 			h.p(
 				[],
 				[
-					model.connection.kind === "unavailable"
+					model.connection.kind === "unavailable" || model.connection.kind === "refused"
 						? "This room cannot be loaded."
 						: "Waiting for the room.",
 				],

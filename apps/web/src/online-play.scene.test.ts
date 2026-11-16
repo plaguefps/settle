@@ -604,7 +604,11 @@ describe("online negotiation", () => {
 			"B",
 			click(role("button", { name: "Accept as seat B" })),
 			roomAnswers(1),
-			expect(text("The trade offer closed.")).toExist(),
+			expect(
+				text(
+					"Seat B accepted seat A to seat B: give 2 ore; request 1 brick. Both payments transferred. Bank unchanged.",
+				),
+			).toExist(),
 			expect(selector(`${panel("B")} dl`)).toHaveText(
 				handText({ lumber: 3, wool: 3, grain: 3, brick: 2, ore: 5 }),
 			),
@@ -760,8 +764,11 @@ describe("online development cards", () => {
 				"A",
 				reveal,
 				click(role("button", { name: `Choose ${card}` })),
+				focused("#development-choice"),
 				click(role("button", { name: "Cancel card choice" })),
+				focused(`#development-open-play-${card}`),
 				click(role("button", { name: `Choose ${card}` })),
+				focused("#development-choice"),
 				change(selector("#development-choice"), choice),
 				click(role("button", { name: "Play selected card" })),
 				roomAnswers(1),
@@ -866,6 +873,7 @@ describe("online development cards", () => {
 			"A",
 			reveal,
 			click(role("button", { name: "Choose year-of-plenty" })),
+			focused("#development-choice"),
 			expect(role("option", { name: "1 ore" })).toExist(),
 			click(role("button", { name: "Play selected card" })),
 			roomAnswers(1),
@@ -938,4 +946,238 @@ describe("online development cards", () => {
 				noTargets,
 			)
 		})
+})
+
+const gameLog = selector('[aria-label="Game log"]')
+
+/** Each watched seat's tab shows exactly `lines(seat)` in its game log. */
+const logsRead = (
+	room: FakeRoom,
+	seats: ReadonlyArray<SeatId>,
+	lines: (seat: SeatId) => ReadonlyArray<string>,
+) => {
+	for (const seat of seats)
+		scene(
+			{ update: room.update, view: onlineView },
+			given(room.watched(seat).model),
+			expect(gameLog).toHaveText(Array.join(lines(seat), "")),
+		)
+}
+
+/** The selectors the room's pushed views focused in a watched seat's tab, in order. */
+const pushedFocus = (room: FakeRoom, seat: SeatId) =>
+	Array.map(room.watched(seat).commands ?? [], command => {
+		assert(command.name).toBe(FocusOnline.name)
+
+		return (command.args as { readonly selector: string }).selector
+	})
+
+const everySeat = ["A", "B", "C"] as const
+
+/** A's turn after rolling, with three of every resource in each seat's hand. */
+const stockedGame = () => {
+	const base = purchaseGame()
+
+	return Game.make({
+		...base,
+		seats: Array.map(base.seats, seat => ({
+			...seat,
+			hand: { brick: 3, lumber: 3, wool: 3, grain: 3, ore: 3 },
+		})),
+	})
+}
+
+describe("online focus on views the room pushes", () => {
+	it("focuses the next discarder and then the roller's robber, and leaves a seat with nothing new alone", () => {
+		const room = fakeRoom(playing(discardGame()), everySeat)
+
+		tab(
+			room,
+			"B",
+			typeInput(selector("#discard-lumber"), "2"),
+			typeInput(selector("#discard-wool"), "2"),
+			typeInput(selector("#discard-grain"), "1"),
+			click(role("button", { name: "Discard cards" })),
+			roomAnswers(1),
+		)
+
+		assert(pushedFocus(room, "C")).toEqual(["#discard-brick"])
+		assert(pushedFocus(room, "A")).toEqual([])
+
+		tab(
+			room,
+			"C",
+			typeInput(selector("#discard-lumber"), "2"),
+			typeInput(selector("#discard-wool"), "2"),
+			click(role("button", { name: "Discard cards" })),
+			roomAnswers(1),
+		)
+
+		assert(pushedFocus(room, "A")).toEqual(["#placement-target"])
+		assert(pushedFocus(room, "B")).toEqual([])
+		assert(pushedFocus(room, "C")).toEqual(["#discard-brick"])
+		logsRead(room, everySeat, () => ["Seat B discarded 5 cards.", "Seat C discarded 4 cards."])
+	})
+
+	it("focuses an offer's recipient, not the active seat that could already act or a third seat", () => {
+		const room = fakeRoom(playing(stockedGame()), everySeat)
+
+		tab(
+			room,
+			"A",
+			click(role("button", { name: "Propose as seat A to seat B" })),
+			focused("#trade-give-lumber"),
+			typeInput(selector("#trade-give-brick"), "1"),
+			typeInput(selector("#trade-receive-ore"), "19"),
+			click(role("button", { name: "Send offer" })),
+			roomAnswers(1),
+		)
+
+		assert(pushedFocus(room, "B")).toEqual(["#trade-close-recipient"])
+		assert(pushedFocus(room, "C")).toEqual([])
+
+		tab(room, "B", click(role("button", { name: "Decline as seat B" })), roomAnswers(1))
+
+		assert(pushedFocus(room, "A")).toEqual(["#maritime-pair"])
+		assert(pushedFocus(room, "C")).toEqual([])
+
+		tab(
+			room,
+			"C",
+			click(role("button", { name: "Propose as seat C to seat A" })),
+			focused("#trade-give-lumber"),
+			typeInput(selector("#trade-give-brick"), "1"),
+			typeInput(selector("#trade-receive-ore"), "1"),
+			click(role("button", { name: "Send offer" })),
+			roomAnswers(1),
+		)
+
+		assert(pushedFocus(room, "A")).toEqual(["#maritime-pair"])
+		assert(pushedFocus(room, "B")).toEqual(["#trade-close-recipient"])
+	})
+})
+
+describe("online log in every tab", () => {
+	it("logs a bank exchange with its counts in every tab", () => {
+		const game = purchaseGame()
+		const turn = projectFor({ game, viewer: "A" }).turn
+
+		// An unexpected turn phase invalidates the fixture and must fail the test.
+		if (turn.kind !== "actions") throw new Error("Expected actions")
+		// Abort the test if the fixture has no required candidate.
+		const attempt = Option.getOrThrow(Array.head(turn.maritime))
+		const room = fakeRoom(playing(game), everySeat)
+
+		tab(
+			room,
+			"A",
+			change(selector("#maritime-pair"), `${attempt.give}:${attempt.receive}`),
+			click(role("button", { name: "Exchange cards" })),
+			roomAnswers(1),
+		)
+
+		logsRead(room, everySeat, () => [
+			`Seat A traded ${turn.rates[attempt.give]} ${attempt.give} for 1 ${attempt.receive}.`,
+		])
+	})
+
+	it("logs a purchase in every tab without naming the card, and points only the buyer at its hand", () => {
+		const room = fakeRoom(playing(purchaseGame()), everySeat)
+
+		tab(room, "A", click(role("button", { name: "Buy development card" })), roomAnswers(1))
+
+		logsRead(room, everySeat, seat => [
+			seat === "A"
+				? "Seat A bought a development card. Reveal your hand to inspect it."
+				: "Seat A bought a development card.",
+		])
+	})
+
+	for (const card of ["knight", "road-building"] as const)
+		it(`names a played ${card} in every tab`, () => {
+			const room = fakeRoom(playing(developmentGame({ card, beforeRoll: false })), everySeat)
+
+			tab(room, "A", reveal, click(role("button", { name: `Play ${card}` })), roomAnswers(1))
+
+			logsRead(room, everySeat, () => [`Seat A played ${card}.`])
+		})
+
+	for (const card of ["year-of-plenty", "monopoly"] as const)
+		it(`names a played ${card} in every tab, and no resource`, () => {
+			const game = developmentGame({ card, beforeRoll: false })
+
+			// Abort the test if its fixture card cannot be played.
+			const attempt = Option.getOrThrow(
+				Array.findFirst(
+					developmentAttempts(projectFor({ game, viewer: "A" })).plays,
+					play => play.kind === `play-${card}`,
+				),
+			)
+
+			const room = fakeRoom(playing(game), everySeat)
+
+			tab(
+				room,
+				"A",
+				reveal,
+				click(role("button", { name: `Choose ${card}` })),
+				focused("#development-choice"),
+				change(
+					selector("#development-choice"),
+					attempt.kind === "play-monopoly" ? attempt.resource : "2 brick",
+				),
+				click(role("button", { name: "Play selected card" })),
+				roomAnswers(1),
+			)
+
+			logsRead(room, everySeat, () => [`Seat A played ${card}.`])
+		})
+
+	for (const [closer, label, outcome] of [
+		["B", "Decline as seat B", "declined"],
+		["A", "Cancel as seat A", "cancelled"],
+	] as const)
+		it(`logs a ${outcome} offer by who closed it in every tab`, () => {
+			const room = fakeRoom(playing(purchaseGame()), everySeat)
+
+			tab(
+				room,
+				"A",
+				click(role("button", { name: "Propose as seat A to seat B" })),
+				focused("#trade-give-lumber"),
+				typeInput(selector("#trade-give-brick"), "1"),
+				typeInput(selector("#trade-receive-ore"), "19"),
+				click(role("button", { name: "Send offer" })),
+				roomAnswers(1),
+			)
+
+			tab(room, closer, click(role("button", { name: label })), roomAnswers(1))
+
+			logsRead(room, everySeat, () => [
+				"Seat A offered seat B give 1 brick; request 19 ore.",
+				`Seat ${closer} closed seat A to seat B: give 1 brick; request 19 ore. No cards moved.`,
+			])
+		})
+
+	it("logs an accepted offer, distinct from a closed one, in every tab", () => {
+		const room = fakeRoom(playing(stockedGame()), everySeat)
+
+		tab(
+			room,
+			"A",
+			click(role("button", { name: "Propose as seat A to seat B" })),
+			focused("#trade-give-lumber"),
+			typeInput(selector("#trade-give-brick"), "1"),
+			typeInput(selector("#trade-receive-ore"), "1"),
+			click(role("button", { name: "Send offer" })),
+			roomAnswers(1),
+		)
+
+		tab(room, "B", click(role("button", { name: "Accept as seat B" })), roomAnswers(1))
+
+		logsRead(room, everySeat, () => [
+			"Seat A offered seat B give 1 brick; request 1 ore.",
+			"Seat B accepted seat A to seat B: give 1 brick; request 1 ore. Both payments transferred. Bank unchanged.",
+		])
+	})
 })

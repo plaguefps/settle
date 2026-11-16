@@ -78,8 +78,8 @@ export const fakeRoom = (table: Table, watching: ReadonlyArray<SeatId> = []) =>
 
 /**
  * A room that resolves each roll with the next of `dice`, in order. Each seat in
- * `watching` has an open tab that receives every view the room pushes, as the
- * room broadcasts to every seat but the sender.
+ * `watching` has a tab of its own, apart from the tabs a test drives, that
+ * receives every view the room pushes, as the room broadcasts to every socket.
  */
 export const rollingRoom = ({
 	table: initial,
@@ -214,8 +214,7 @@ export const rollingRoom = ({
 						? Option.some({ seat: viewer, kind: frame.attempt.kind })
 						: Option.none()
 
-				for (const [seat, tab] of watched)
-					if (seat !== viewer) watched.set(seat, receive(tab, [frameFor(seat)]))
+				for (const [seat, tab] of watched) watched.set(seat, receive(tab, [frameFor(seat)]))
 
 				return receive(result, [frameFor(viewer), { kind: "accepted", id: frame.id }])
 			},

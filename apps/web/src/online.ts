@@ -10,8 +10,10 @@ import {
 	TradeOffer,
 	type TurnAttempt,
 } from "@settle/game-engine"
+import { Resource } from "@settle/game-model"
 import {
 	ClientMessage,
+	type LastAction,
 	MessageId,
 	type Rejection,
 	removedClose,
@@ -20,7 +22,17 @@ import {
 	View,
 	type RoomView,
 } from "@settle/protocol"
-import { Array, type Cause, Duration, Effect, Match, Option, Result, Schema } from "effect"
+import {
+	Array,
+	type Cause,
+	Duration,
+	Effect,
+	Match,
+	Option,
+	Result,
+	Schema,
+	String as Str,
+} from "effect"
 import { HttpApiClient } from "effect/http-api"
 import { Command, Dom, Http, ManagedResource, Navigation, type Update } from "foldkit"
 import {
@@ -579,10 +591,29 @@ const offerOf = (view: PlayerView) =>
 
 const offerEqual = Schema.toEquivalence(TradeOffer)
 
-/** Offers are public: a new or changed offer is logged with its terms, and a closed one as closed. */
-const offerLines = (old: Option.Option<TradeOffer>, next: Option.Option<TradeOffer>) =>
+/** Offers are public: a new or changed offer is logged with its terms, and a closed one by who closed it. */
+const offerLines = (
+	old: Option.Option<TradeOffer>,
+	next: Option.Option<TradeOffer>,
+	action: Option.Option<LastAction>,
+) =>
 	Option.match(next, {
-		onNone: () => (Option.isSome(old) ? ["The trade offer closed."] : []),
+		onNone: () =>
+			Option.match(old, {
+				onNone: () => [],
+				onSome: ({ from, to, terms }) => [
+					Option.match(
+						Option.filter(action, ({ kind }) => kind === "accept-trade" || kind === "close-trade"),
+						{
+							onNone: () => "The trade offer closed.",
+							onSome: ({ seat, kind }) =>
+								kind === "accept-trade"
+									? `Seat ${seat} accepted seat ${from} to seat ${to}: ${formatTerms(terms)}. Both payments transferred. Bank unchanged.`
+									: `Seat ${seat} closed seat ${from} to seat ${to}: ${formatTerms(terms)}. No cards moved.`,
+						},
+					),
+				],
+			}),
 		onSome: offer =>
 			Option.exists(old, previous => offerEqual(previous, offer))
 				? []
@@ -630,7 +661,43 @@ const countLines = (old: PlayerView, next: PlayerView) => {
 	return []
 }
 
-const turnLines = (old: PlayerView, next: PlayerView) => [
+/**
+ * Lines for the action that produced `next`. A purchase never names its card;
+ * the buyer is pointed at its own hand, as in hot-seat. An exchange reads its
+ * counts from the public bank.
+ */
+const actionLines = (old: PlayerView, next: PlayerView, { seat, kind }: LastAction) => {
+	if (kind === "buy-development")
+		return [
+			seat === next.own.id
+				? `Seat ${seat} bought a development card. Reveal your hand to inspect it.`
+				: `Seat ${seat} bought a development card.`,
+		]
+
+	if (
+		kind === "play-knight" ||
+		kind === "play-road-building" ||
+		kind === "play-monopoly" ||
+		kind === "play-year-of-plenty"
+	)
+		return [`Seat ${seat} played ${Str.slice(5)(kind)}.`]
+
+	if (kind !== "maritime") return []
+
+	return Option.toArray(
+		Option.map(
+			Option.all([
+				Array.findFirst(Resource.literals, resource => next.bank[resource] > old.bank[resource]),
+				Array.findFirst(Resource.literals, resource => next.bank[resource] < old.bank[resource]),
+			]),
+			([give, receive]) =>
+				`Seat ${seat} traded ${next.bank[give] - old.bank[give]} ${give} for 1 ${receive}.`,
+		),
+	)
+}
+
+const turnLines = (old: PlayerView, next: PlayerView, action: Option.Option<LastAction>) => [
+	...Option.match(action, { onNone: () => [], onSome: action => actionLines(old, next, action) }),
 	...countLines(old, next),
 	...Option.toArray(
 		Option.flatMap(
@@ -642,7 +709,7 @@ const turnLines = (old: PlayerView, next: PlayerView) => [
 				),
 		),
 	),
-	...offerLines(offerOf(old), offerOf(next)),
+	...offerLines(offerOf(old), offerOf(next), action),
 	...(old.robber !== next.robber ? [`The robber moved to ${next.robber}.`] : []),
 	...(old.phase.kind !== "awaiting-roll" &&
 	old.phase.kind !== "terminal" &&
@@ -658,13 +725,19 @@ const turnLines = (old: PlayerView, next: PlayerView) => [
 	),
 ]
 
-/** Public log lines for the change between two views of the same room. */
+/**
+ * Public log lines for the change between two views of the same room. `action`
+ * is the room's last accepted action, given only when `after` is exactly one
+ * room version newer than `before`, so it describes that change.
+ */
 export const describeChange = ({
 	before,
 	after,
+	action,
 }: {
 	readonly before: Option.Option<RoomView>
 	readonly after: RoomView
+	readonly action: Option.Option<LastAction>
 }): ReadonlyArray<string> => {
 	const wasLobby = Option.exists(before, view => view.kind === "lobby")
 
@@ -702,10 +775,20 @@ export const describeChange = ({
 			: []),
 		...Option.match(Option.all([playerOf(before), playerOf(Option.some(after))]), {
 			onNone: () => [],
-			onSome: ([old, next]) => turnLines(old, next),
+			onSome: ([old, next]) => turnLines(old, next, action),
 		}),
 	]
 }
+
+/** Whether the game waits on this seat: it must place, roll, act, discard, move the robber, steal, or answer an offer. */
+const mustAct = (view: RoomView) =>
+	view.kind === "placing"
+		? view.view.progress.kind === "settlement" || view.view.progress.kind === "road"
+		: view.kind === "playing" &&
+			view.view.turn.kind !== "none" &&
+			view.view.turn.kind !== "unavailable" &&
+			view.view.turn.kind !== "proposing" &&
+			view.view.turn.kind !== "offering"
 
 const focusFor = (view: RoomView) => {
 	if (view.kind === "lobby") return "#online-status"
@@ -753,6 +836,19 @@ const receive = (model: OnlineModel, frame: View): Return => {
 	const before = Option.map(model.held, held => held.view)
 	const turn = frame.view.kind === "playing" ? Option.some(frame.view.view.turn) : Option.none()
 
+	const action =
+		frame.view.kind === "playing" &&
+		Option.exists(model.held, held => held.version + 1 === frame.version)
+			? frame.view.action
+			: Option.none()
+
+	// A pushed view takes focus only when it hands this seat a decision its held view did not.
+	// While this tab's own action awaits its answer, `Accepted` moves focus instead.
+	const decided =
+		Option.isNone(model.pending) &&
+		Option.exists(before, view => !mustAct(view)) &&
+		mustAct(frame.view)
+
 	return {
 		model: {
 			...model,
@@ -774,9 +870,10 @@ const receive = (model: OnlineModel, frame: View): Return => {
 					? // A first view after a load is adopted as it stands; diffing it against an empty
 						// board would list every piece already placed as if it had just been placed.
 						[`Rejoined the room as seat ${viewer}.`]
-					: describeChange({ before, after: frame.view })),
+					: describeChange({ before, after: frame.view, action })),
 			].slice(-10),
 		},
+		commands: decided ? [FocusOnline({ selector: focusFor(frame.view) })] : [],
 	}
 }
 
@@ -1230,7 +1327,12 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 			Option.isNone(model.developmentHand) ||
 			model.developmentHand.value.id !== id
 				? { model }
-				: { model: { ...model, developmentHand: Option.some({ id, expected, choice }) } },
+				: {
+						model: { ...model, developmentHand: Option.some({ id, expected, choice }) },
+						commands: Option.isNone(model.developmentHand.value.choice)
+							? [FocusOnline({ selector: "#development-choice" })]
+							: [],
+					},
 		CancelledDevelopment: ({ id, expected }) =>
 			!developmentContext(model, expected) ||
 			Option.isNone(model.developmentHand) ||
@@ -1246,6 +1348,11 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 								choice: Option.none(),
 							}),
 						},
+						commands: [
+							FocusOnline({
+								selector: `#development-open-${Option.isSome(model.developmentHand.value.choice) ? model.developmentHand.value.choice.value.kind : "play-monopoly"}`,
+							}),
+						],
 					},
 		OpenedTrade: ({ context }) =>
 			!tradeContext(model, context)

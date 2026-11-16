@@ -5,13 +5,14 @@ import { Game } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { Array, Deferred, Duration, Effect, Fiber, Option, Schema } from "effect"
 import { Application } from "pixi.js"
+import { actingView } from "../../../packages/game-engine/src/view-fixture"
 import { registerBoardElement } from "../src/board-element.ts"
 import { BoardAttempt } from "../src/board-renderer"
 import { AnimationId, BoardAnimationFinished } from "../src/board-renderer.ts"
 import { acquireInitialized, makeBoardRenderer } from "../src/pixi-board.ts"
 import { gamePieces } from "../src/session-view"
 import { setupPieces } from "../src/session-view"
-import { actingView, purchaseGame } from "./game-fixture"
+import { purchaseGame } from "./game-fixture"
 
 const assert = (condition: boolean, message: string) => {
 	// A failed browser assertion must abort verification.

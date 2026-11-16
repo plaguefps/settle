@@ -43,7 +43,7 @@ During actions, choose **Bank or owned-port exchange**, then **Exchange cards**.
 
 After the active seat rolls and while no offer is open, the active seat can propose to any other seat, and every other seat can propose to the active seat. Enter Give and Request counts, then **Send offer**. The recipient can accept, counter with new terms, or decline. The proposer can cancel. Counters reverse the roles and require explicit acceptance. Only acceptance moves cards; the bank stays unchanged. An unaffordable request can still be countered or closed. Ordinary actions resume after acceptance or close.
 
-A known limit: when any seat acts, the other browsers clear a trade offer, discard, or card choice that is still being filled in.
+The typed trade, discard, and card-choice fields are provisional. When any seat acts, the other browsers clear one that is still being filled in.
 
 ## Development cards
 

@@ -16,7 +16,7 @@ Milestones one through five were built and verified on a local hot-seat mode, in
 | 4     | Trading                   | Bank, port, and player trades work through usable controls.                                  | Complete and verified for local play.                                                                         |
 | 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.         | Complete and independently verified for local play.                                                           |
 | 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                      | Playable on the local worker. Not deployed; absent players are not handled yet.                               |
-| 7     | Reliability and usability | Games survive refreshes and reconnects, and required actions are clear on supported devices. | In progress. Rooms are the only way to play. Draft loss, absent players, and whole-game accessibility remain. |
+| 7     | Reliability and usability | Games survive refreshes and reconnects, and required actions are clear on supported devices. | In progress. Rooms are the only way to play. Absent players and whole-game accessibility remain. |
 | 8     | Release polish            | Onboarding, presentation, and deployment meet the release quality bar.                       | Board artwork and rendering exist. Release work is not complete.                                              |
 
 ## 1. Initial placement
@@ -125,7 +125,6 @@ The work landed in these PRs:
 
 Not yet done:
 
-- A trade offer, discard, or card choice that a player is filling in is cleared when another seat acts, and keyboard focus then falls to the page body.
 - A player removed from the lobby while offline is not told.
 - There are no turn timers and no handling for an absent player. The game waits.
 - Narrow layout is checked only at 360px in the setup journey. All browser proof is from Chromium. Supported browsers and devices are not named yet.
@@ -140,7 +139,7 @@ New players can understand how to join and play without developer help. Onboardi
 
 ### Current progress
 
-The game has terrain and building artwork, a rendered board, and tile-highlight animation infrastructure. It has no completed onboarding, sound experience, or verified production deployment. The first Cloudflare deploy is this milestone's final step. The existing production bundle-size warning remains.
+The game has terrain and building artwork, a rendered board, and tile-highlight animation infrastructure. It has no completed onboarding, sound experience, or verified production deployment. The trade, discard, and card-choice inputs are provisional typed fields. Another seat's action clears one that is being filled in and drops keyboard focus; this is left for the input rebuild, where a trade is built by clicking resource cards on each side, and is not fixed in milestone seven. The first Cloudflare deploy is this milestone's final step. The existing production bundle-size warning remains.
 
 ## Scope beyond these milestones
 

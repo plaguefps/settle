@@ -210,7 +210,7 @@ const openRoom = (browser, count) =>
 		}
 
 		const host = seats[0].page
-		yield* p(() => host.goto(`${origin}/online`))
+		yield* p(() => host.goto(`${origin}/`))
 		yield* p(() => host.locator("#create-room").click())
 		yield* p(() => host.waitForURL(/\/r\/[a-z0-9]+$/))
 		const invite = host.url()

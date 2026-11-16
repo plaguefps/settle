@@ -238,11 +238,11 @@ const refusalControl = (refusal: string) =>
 		Match.orElse(() => Option.none()),
 	)
 
-/** The control a refused tab offers: Join again, Reload the room, or Back to online. */
+/** The control a refused tab offers: Join again, Reload the room, or Start a new room. */
 export const refusedControl = (connection: Connection) =>
 	connection.kind === "refused" ? refusalControl(connection.refusal) : Option.none()
 
-/** Whether the banner's only way forward is the link back to the online page. */
+/** Whether the banner's only way forward is the link to start a new room. */
 export const offersLeave = (connection: Connection) =>
 	Option.contains(refusedControl(connection), "leave") ||
 	(connection.kind === "stopped" && connection.reason === "removed")

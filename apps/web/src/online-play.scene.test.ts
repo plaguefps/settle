@@ -249,7 +249,7 @@ describe("online turns", () => {
 		)
 	})
 
-	for (const kind of ["road", "settlement"] as const)
+	for (const kind of ["road", "settlement", "city"] as const)
 		it(`buys a ${kind} at a projected target through the room`, () => {
 			const seek = (game: GameState, depth: number): GameState => {
 				const view = projectFor({ game, viewer: "A" })

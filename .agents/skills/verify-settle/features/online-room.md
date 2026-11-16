@@ -12,7 +12,7 @@ setsid vpr dev:online > "$RUN/dev.log" 2>&1 & echo $! > "$RUN/dev.pid"
 grep -m1 'Done:' "$RUN/dev.log"   # wait for: Done: 2 succeeded
 ```
 
-Every resource must log `(local)`: `[Backend] created (local)` and `[Web] created (local)`. Never run `alchemy deploy`. Stop the stack with `kill -- -$(cat "$RUN/dev.pid")` and confirm both ports are free.
+Every resource must log `(local)`: `[Backend] created (local)` and `[Web] created (local)`. Never run `alchemy deploy`. Stop the stack with `kill -- -$(cat "$RUN/dev.pid")` and confirm both ports are free. The Alchemy sidecar that serves both ports runs in its own session, so a port can stay busy after that. Then read the listener's PID from `ss -ltnp`, confirm its command runs from your checkout and its process group is not your shell's, and stop that group.
 
 ## One cookie jar per seat
 

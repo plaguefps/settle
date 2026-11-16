@@ -2,7 +2,9 @@
 
 The goal is a browser version of base Catan for three or four players. These eight milestones are in implementation order.
 
-Progress describes the rewrite on `effect-rewrite`. Milestones one through five are complete and independently verified for local play within their stated scope. Milestone six runs private online rooms on the local worker; a cloud deploy, turn timers, and absent-player handling remain. Release work remains unfinished.
+Progress describes the rewrite on `effect-rewrite`. Milestones one through five are complete and were independently verified within their stated scope. Milestone six runs private online rooms on the local worker. Milestone seven is in progress. A cloud deploy is the final step of milestone eight.
+
+Milestones one through five were built and verified on a local hot-seat mode, in which one browser ran every seat. Milestone seven removed that mode, and rooms are now the only way to play. The sections for those milestones record what was verified at the time. Controls that existed only in hot-seat are gone: Restart, the seat-count selector, New board, and the artwork gallery. The same rule journeys now run in rooms.
 
 ## Progress at a glance
 
@@ -14,7 +16,7 @@ Progress describes the rewrite on `effect-rewrite`. Milestones one through five 
 | 4     | Trading                   | Bank, port, and player trades work through usable controls.                                  | Complete and verified for local play.                                                  |
 | 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.         | Complete and independently verified for local play.                                    |
 | 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                      | Playable on the local worker. Not deployed; absent players are not handled yet.        |
-| 7     | Reliability and usability | Games survive refreshes and reconnects, and required actions are clear on supported devices. | Setup has input safety and accessibility groundwork. Game recovery is not implemented. |
+| 7     | Reliability and usability | Games survive refreshes and reconnects, and required actions are clear on supported devices. | In progress. Rooms are the only way to play. Draft loss, absent players, and whole-game accessibility remain. |
 | 8     | Release polish            | Onboarding, presentation, and deployment meet the release quality bar.                       | Board artwork and rendering exist. Release work is not complete.                       |
 
 ## 1. Initial placement
@@ -99,9 +101,9 @@ Friends can create a private room, join through an invite link, take guest seats
 
 ### Current progress
 
-A `GameRoom` Durable Object owns each room's state, randomness, and every action, and stores one versioned record per accepted transition. Each socket receives only its own seat's view: its own hand and development cards, and counts for everyone else. A player creates a room at `/online`, shares the `/r/<code>` invite link, and starts once seats A to C or A to D are taken. A joiner always gets the lowest free seat, so the roster cannot hold a gap. Seats are guest seats held by an HttpOnly per-room cookie that stays valid for the whole game, so reloading or reconnecting returns to the same seat. The client reconnects with backoff and drops stale or duplicate views; the room rejects stale and other seats' commands.
+A `GameRoom` Durable Object owns each room's state, randomness, and every action, and stores one versioned record per accepted transition. Each socket receives only its own seat's view: its own hand and development cards, and counts for everyone else. A player creates a room at `/`, shares the `/r/<code>` invite link, and starts once seats A to C or A to D are taken. In the lobby the host can remove a player, who then needs the invite link to return. A joiner always gets the lowest free seat, so the roster cannot hold a gap. Seats are guest seats held by an HttpOnly per-room cookie that stays valid for the whole game, so reloading or reconnecting returns to the same seat. The client reconnects with backoff and drops stale or duplicate views; the room rejects stale and other seats' commands.
 
-Not yet done: a Cloudflare deploy (everything is proven only on local workerd), turn timers, and absent players. A later milestone lets a bot take an absent seat while its player can always rejoin. Local hot-seat stays as a regression harness on the same per-seat rendering path and will be removed once online play covers its journeys.
+Not yet done: a Cloudflare deploy. Everything is proven only on local workerd, and the first deploy is the final step of milestone eight. Turn timers and absent players are not handled. A later milestone lets a bot take an absent seat while its player can always rejoin.
 
 ## 7. Reliability and usability
 
@@ -111,7 +113,24 @@ Players can refresh or reconnect without losing a match or exposing hidden infor
 
 ### Current progress
 
-Setup has captured-input guards, scoped renderer cleanup, persistent renderer-error feedback, keyboard focus handling, and verified narrow-screen controls. These are foundations for the complete game. Refresh currently discards local setup. There is no match recovery, disconnect policy, or whole-game accessibility verification.
+In progress. Refresh and reconnect return a player to the same seat and view, and the room rejects stale, duplicate, and other seats' actions. Both were verified in milestone six.
+
+Local hot-seat is removed. The browser holds only its own seat's view and never runs engine rules. Before the removal, every hot-seat test and browser journey was ported to rooms, and rooms gained the two things hot-seat did that they lacked. Keyboard focus follows a card choice and its cancel, and moves to a decision the room hands a seat. The log names bank exchanges, card purchases without the card, played cards, and whether an offer was accepted, declined, or cancelled. `apps/web/test/verify-online.mjs` drives setup by keyboard, mouse, and touch, a three-seat game to a win, and a focus and log journey.
+
+The work landed in these PRs:
+
+- [221](https://github.com/PlagueFPS/settle/pull/221) ports hot-seat tests and journeys to rooms.
+- [222](https://github.com/PlagueFPS/settle/pull/222) adds room focus and the room log.
+- [223](https://github.com/PlagueFPS/settle/pull/223) removes hot-seat and the gallery.
+
+Not yet done:
+
+- A trade offer, discard, or card choice that a player is filling in is cleared when another seat acts, and keyboard focus then falls to the page body.
+- A player removed from the lobby while offline is not told.
+- There are no turn timers and no handling for an absent player. The game waits.
+- Narrow layout is checked only at 360px in the setup journey. All browser proof is from Chromium. Supported browsers and devices are not named yet.
+- Whole-game accessibility is not verified, including screen readers.
+- The formal-verification checkers for requests and sessions read the removed hot-seat module and need rebuilding on the room path.
 
 ## 8. Release polish
 
@@ -121,7 +140,7 @@ New players can understand how to join and play without developer help. Onboardi
 
 ### Current progress
 
-The game has terrain and building artwork, a rendered board and gallery, and tile-highlight animation infrastructure. It has no completed onboarding, sound experience, or verified production deployment. The existing production bundle-size warning remains.
+The game has terrain and building artwork, a rendered board, and tile-highlight animation infrastructure. It has no completed onboarding, sound experience, or verified production deployment. The first Cloudflare deploy is this milestone's final step. The existing production bundle-size warning remains.
 
 ## Scope beyond these milestones
 

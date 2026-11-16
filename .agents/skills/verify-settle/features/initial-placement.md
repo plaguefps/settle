@@ -1,5 +1,7 @@
 # Initial placement
 
+> Hot-seat at `/` goes away in the next PR (M7-2). Use the online section below for new runs.
+
 Fixed seats place two settlements and two touching roads each. The second settlement grants resources immediately, then setup hands off to normal turns.
 
 ## Sub-features
@@ -37,3 +39,11 @@ Preconditions:
 - All resource counts start at zero. Compare per-resource counts, not only totals. The first road of round two comes after the immediate grant.
 - A screenshot alone does not prove snake order or immediate resources. Preserve the intermediate transcript.
 - `verify-setup.mjs` supplements this journey with touch and exact resource assertions. Its synthetic stale-event, DOM replay, and render-failure portions are boundary injection, not user paths. Do not use those injections in this acceptance journey.
+
+## Online
+
+Start a room per [the online room map](online-room.md), one preview tab and one cookie jar per seat. Only the placing seat's tab offers `#placement-target` options; every other tab reads `Waiting for seat X` and the status `Seat X (color), round N of 2, is placing a ...`. Online target labels read `V1 (v:-5:-1) · fields 5`. Drive keyboard, mouse markers, and touch in the placing seat's tab exactly as above. After an accepted placement the acting tab focuses `#placement-target` when the same seat places next, `#setup-status` when another seat does, and `#roll` after the last road.
+
+Each tab shows resources only for its own seat. Check each seat's immediate grant in that seat's tab, and its card count in every other tab. Supplies and owned pieces are public in every tab.
+
+`apps/web/test/verify-online.mjs` (default journey `setup`) runs this through rooms on `vpr dev:online`: four seats by keyboard with alternating Enter and Space, three seats by mouse with one touch tap, exact own-tab grants and cross-tab counts at every piece, final supplies, and A's focused Roll. Its synthetic checks are labeled: a double DOM click on Place sends one placement, and a dispatched stale `placement-attempted` event comes back as `The room rejected that placement`.

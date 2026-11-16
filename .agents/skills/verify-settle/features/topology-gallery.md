@@ -1,5 +1,7 @@
 # Topology and gallery
 
+> Hot-seat at `/` goes away in the next PR (M7-2). Use the online section below for new runs.
+
 The board exposes shared topology and a public terrain and building gallery.
 
 ## Sub-features
@@ -27,3 +29,7 @@ Preconditions:
 
 - Topology labels and legal placement markers are separate overlays. Toggling topology must not place a piece or change setup status.
 - `verify.mjs` uses adapter fixtures for renderer proof. Its pass is not evidence that this public toggle or gallery works.
+
+## Online
+
+The topology toggle sits under the board in every room tab and is local to that tab. `verify-online.mjs` (journey `setup`) toggles it in a three-seat room and requires `54 shared vertices · 72 shared edges`. The terrain and piece gallery renders only at `/` today; a room has no gallery.

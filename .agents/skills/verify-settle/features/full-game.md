@@ -1,5 +1,7 @@
 # Complete a public local game
 
+> Hot-seat at `/` goes away in the next PR (M7-2). Use the online section below for new runs.
+
 Use this map to verify one uninterrupted three-seat game at `/`, from initial placement through an actual own-turn victory at ten or more points. Use the parent skill's isolated launch, doctor, native preview input, recording, and cleanup procedures. Four-seat and individual input-path checks remain separate journeys.
 
 ## Preserve the session and evidence
@@ -49,3 +51,15 @@ Coverage remains bounded:
 - The independent media review inspected container structure and timestamps, without full codec or frame decoding. A sibling launch failed before gameplay because dependencies were missing. The accepted run passed doctor after installation and never reset.
 
 This acceptance establishes complete local play within milestone five's scope. It does not establish formal correctness, exhaustive UI or device coverage, online play, persistence, recovery, or production deployment.
+
+## Online
+
+A room game runs on `vpr dev:online` with one browser context, and so one cookie jar, per seat. Two seats in one jar are refused with 409. With preview tools, give each seat its own `*.localhost` host as [the online room map](online-room.md) describes, then follow the steps above in the tab whose seat must act. Only that tab has controls. Track each seat's resources from its own tab and its card count from the others; no tab shows another seat's hand or held cards. The room rolls dice, shuffles the deck, and draws thefts, so nothing in a tab can force or replay them.
+
+`apps/web/test/verify-online.mjs` with `ONLINE_JOURNEY=game` is the scripted driver for this journey. It creates a room, joins B and C by the invite link in their own contexts, places setup at the highest-pip legal targets, and then plays real rolls through public controls only: builds cities, settlements, and roads at projected targets, buys and plays development cards, makes bank and port exchanges, resolves every seven in the owing tabs, and ends turns. It stops at the first win, then requires every tab to show the same announcement, focus on `#turn-status` in the winner's tab, no turn controls or targets in any tab, and one resource list per tab. It records one JSON line per action, a video per seat, and screenshots every ten turns. It does not negotiate between players. Report negotiation from the [negotiation map](negotiation.md#online).
+
+```sh
+ONLINE_JOURNEY=game ONLINE_EVIDENCE="$RUN" PLAYWRIGHT_MODULE=/path/to/playwright \
+  node apps/web/test/verify-online.mjs > "$RUN/runner.log"
+```
+

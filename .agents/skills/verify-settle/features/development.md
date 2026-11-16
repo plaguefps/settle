@@ -6,14 +6,14 @@ Use the parent launch, doctor, native input, recording and cleanup procedures. P
 
 Only the acting seat's tab has **Buy development card** (`#buy-development`) and `Reveal seat X development hand` (`#reveal-development`); no other tab ever shows held kinds. The button's availability, cost and deck count come from the engine. Record the before/after resource hands and deck count. A purchase logs `Seat X bought a development card.` in every tab and never names the card; the buyer's tab adds `Reveal your hand to inspect it.` Default seat summaries and the board must not contain held kinds.
 
-`#reveal-development` reveals the acting seat's ready and bought-this-turn kinds. Select it again to hide them. Bought action cards have no Play control. Victory points are informational. Accepted actions and handoff conceal the hand and invalidate choices.
+`#reveal-development` reveals the acting seat's ready and bought-this-turn kinds. Select it again to hide them. Bought action cards have no Play control. Victory points are informational. The hand stays revealed while it is this seat's running turn. A Year of Plenty or Monopoly choice survives any view that still offers that play; when an offer reaches this seat it closes, the turn status says `Your monopoly choice closed because seat B offered you a trade.`, and focus moves to `#trade-close-recipient`.
 
 ## Effects
 
 Card effects run in the acting seat's tab. Every tab logs `Seat X played <card>.` with no resource.
 
 - **Play knight** commits a ready Knight. Focus moves to `#placement-target`, labeled **Robber hex target**. Follow the normal-turn robber and theft journey. Before-roll play resumes at `#roll`; after-roll play retains the real dice and resumes at `#maritime-pair`. Knight does not require discards.
-- **Play road-building** conceals the hand and focuses `#placement-target`, labeled **Free road target**. Select an edge and confirm **Place free road**, or click its real canvas marker. Record the newly projected second targets. A second legal road is mandatory. Ordinary roll, build-kind, trade and end-turn controls are absent. Completion focuses Roll or the actions selector according to retained timing.
+- **Play road-building** focuses `#placement-target`, labeled **Free road target**. Select an edge and confirm **Place free road**, or click its real canvas marker. Record the newly projected second targets. A second legal road is mandatory. Ordinary roll, build-kind, trade and end-turn controls are absent. Completion focuses Roll or the actions selector according to retained timing.
 - **Choose year-of-plenty** and **Choose monopoly** open `#development-choice`, an accessible native selector containing executable engine choices. Opening focuses it. Edits retain focus. **Play selected card** submits the captured choice. **Cancel card choice** spends no card or revision and returns focus to the opener, `#development-open-play-<card>`. Old edits/submissions after cancel must not change current state.
 
 The summaries show played Knights, Largest Army, road length, Longest Road and public points. On victory `#turn-status` receives focus and announces exact total and hidden VP contribution. No robber, second-road or random continuation may follow a winning intermediate step.

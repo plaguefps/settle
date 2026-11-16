@@ -190,7 +190,8 @@ const sync = seats =>
 			)
 	})
 
-const openRoom = (browser, count) =>
+/** `prepare` runs on each seat's fresh context before its page opens. */
+const openRoom = (browser, count, prepare = () => Effect.void) =>
 	Effect.gen(function* () {
 		const seats = []
 
@@ -203,10 +204,13 @@ const openRoom = (browser, count) =>
 				}),
 			)
 
+			const seat = { id, context }
+			yield* prepare(seat)
 			const page = yield* p(() => context.newPage())
 			page.setDefaultTimeout(20000)
 			page.on("pageerror", error => errors.push(`${id}: ${error.message}`))
-			seats.push({ id, page, context })
+			seat.page = page
+			seats.push(seat)
 		}
 
 		const host = seats[0].page
@@ -1422,6 +1426,466 @@ const parityJourney = browser =>
 		yield* closeRoom(seats)
 	})
 
+/**
+ * Proxies a seat's room socket so the journey can hold the frames the room
+ * sends it, as a slow network would, and release them in order.
+ */
+const holdable = seat =>
+	p(() =>
+		seat.context.routeWebSocket(/\/api\/rooms\//, ws => {
+			const server = ws.connectToServer()
+			seat.socket = ws
+			seat.held = false
+			seat.queue = []
+			ws.onMessage(message => server.send(message))
+			server.onMessage(message => {
+				if (seat.held === true) seat.queue.push(message)
+				else ws.send(message)
+			})
+			ws.onClose((code, reason) => server.close({ code, reason }))
+			server.onClose((code, reason) => ws.close({ code, reason }))
+		}),
+	)
+
+const hold = seat =>
+	Effect.sync(() => {
+		seat.held = true
+	})
+
+const release = seat =>
+	Effect.sync(() => {
+		seat.held = false
+
+		for (const message of seat.queue.splice(0)) seat.socket.send(message)
+	})
+
+/** What a player sees of their drafts: each draft field's value, the focused element, and the turn status. */
+const draftState = page =>
+	p(() =>
+		page.evaluate(() => {
+			const fields = {}
+
+			for (const field of document.querySelectorAll(
+				'input[id^="trade-"], input[id^="discard-"], #development-choice',
+			))
+				fields[field.id] = field.value
+
+			const active = document.activeElement ?? document.body
+
+			return {
+				focus:
+					active === document.body
+						? "body"
+						: active.id === ""
+							? // oxlint-disable-next-line effecttsgo/prefer-effect-string -- Runs in the page, where effect is not loaded.
+								`${active.tagName.toLowerCase()}:${String(active.textContent).trim()}`
+							: `#${active.id}`,
+				fields,
+				// oxlint-disable-next-line effecttsgo/prefer-effect-string -- Runs in the page, where effect is not loaded.
+				status: String(document.querySelector("#turn-status")?.textContent),
+			}
+		}),
+	)
+
+const typeInto = (page, id, value) =>
+	Effect.gen(function* () {
+		yield* tabTo(page, id)
+		yield* p(() => page.keyboard.press("Control+A"))
+		yield* p(() => page.keyboard.type(value))
+	})
+
+const press = (page, name) =>
+	Effect.gen(function* () {
+		yield* tabToButton(page, name)
+		yield* p(() => page.keyboard.press("Enter"))
+	})
+
+/** Opens a proposal from `from` to `to` by keyboard and types give 1 `give`, request 1 of another resource. */
+const draftOffer = (from, to, give) =>
+	Effect.gen(function* () {
+		yield* press(from.page, `Propose as seat ${from.id} to seat ${to.id}`)
+		yield* waitFocus(from.page, "trade-give-lumber")
+		const receive = Option.getOrThrow(Array.findFirst(resources, r => r !== give))
+		yield* typeInto(from.page, `trade-give-${give}`, "1")
+		yield* typeInto(from.page, `trade-receive-${receive}`, "1")
+
+		return { give, receive }
+	})
+
+/** Drafts and sends an offer by keyboard, then waits until the recipient's tab shows it. */
+const offerByKeyboard = (from, to) =>
+	Effect.gen(function* () {
+		const hand = yield* ownHand(from.page)
+		const give = most(hand)
+		yield* draftOffer(from, to, give)
+		yield* tabToButton(from.page, "Send offer")
+		yield* act(from.page, () => from.page.keyboard.press("Enter"))
+		yield* p(() => to.page.getByRole("button", { name: `Decline as seat ${to.id}` }).waitFor())
+	})
+
+/** The recipient, holding focus on its Decline, declines by keyboard. */
+const declineFocused = to =>
+	Effect.gen(function* () {
+		yield* waitFocus(to.page, "trade-close-recipient")
+		yield* act(to.page, () => to.page.keyboard.press("Enter"))
+	})
+
+/** One action by the active seat that leaves the other seats' choices as they were: a purchase or an exchange. */
+const quietAction = actor =>
+	Effect.gen(function* () {
+		const page = actor.page
+
+		if (yield* usable(page.locator("#buy-development"))) {
+			yield* tabTo(page, "buy-development")
+			yield* act(page, () => page.keyboard.press("Enter"))
+
+			return Option.some(new RegExp(`^Seat ${actor.id} bought a development card`))
+		}
+
+		const offered = yield* p(() =>
+			page.locator("#maritime-pair option:not([value='']):not([disabled])").count(),
+		)
+
+		if (offered === 0) return Option.none()
+		yield* tabTo(page, "maritime-pair")
+		yield* p(() => page.keyboard.press("ArrowDown"))
+		yield* p(() =>
+			page.waitForFunction(() => document.querySelector("#maritime-pair").value !== ""),
+		)
+		yield* tabToButton(page, "Exchange cards")
+		yield* act(page, () => page.keyboard.press("Enter"))
+
+		return Option.some(new RegExp(`^Seat ${actor.id} traded `))
+	})
+
+const waitLog = (page, pattern) =>
+	p(() =>
+		page.waitForFunction(source => {
+			for (const line of document.querySelectorAll('[aria-label="Game log"] p'))
+				if (new RegExp(source).test(String(line.textContent))) return true
+
+			return false
+		}, pattern.source),
+	)
+
+const waitStatus = (page, pattern) =>
+	p(() =>
+		page.waitForFunction(
+			source =>
+				new RegExp(source).test(String(document.querySelector("#turn-status")?.textContent)),
+			pattern.source,
+		),
+	)
+
+const holds = hand => sum(Record.values(hand)) > 0
+
+/**
+ * The five measured cases and the surviving drafts, by keyboard in three
+ * tabs. `next` proposes to the active seat, `third` is the remaining seat.
+ */
+const draftCases = {
+	"case 5: a withdrawn offer moves its recipient's focus to the status": ({ actor, third }) =>
+		Effect.gen(function* () {
+			const hand = yield* ownHand(actor.page)
+
+			if (!holds(hand)) return Option.none()
+			yield* offerByKeyboard(actor, third)
+			yield* waitFocus(third.page, "trade-close-recipient")
+			const before = yield* draftState(third.page)
+			yield* press(actor.page, `Cancel as seat ${actor.id}`)
+			yield* waitFocus(third.page, "turn-status")
+			const after = yield* draftState(third.page)
+			assert.equal(before.focus, "#trade-close-recipient")
+			assert.equal(after.focus, "#turn-status")
+
+			return Option.some({ seat: third.id, before, after })
+		}),
+	"case 1: a third seat's draft closes when the active seat offers someone else": ({
+		actor,
+		next,
+		third,
+	}) =>
+		Effect.gen(function* () {
+			const hand = yield* ownHand(actor.page)
+
+			if (!holds(hand)) return Option.none()
+			yield* draftOffer(next, actor, "lumber")
+			const before = yield* draftState(next.page)
+			yield* offerByKeyboard(actor, third)
+			yield* waitFocus(next.page, "turn-status")
+			const after = yield* draftState(next.page)
+			assert.match(
+				after.status,
+				new RegExp(
+					`Your trade offer to seat ${actor.id} closed because seat ${actor.id} offered seat ${third.id} a trade, and no one else may propose while it is open\\.$`,
+				),
+			)
+			assert.deepEqual(after.fields, {})
+			yield* press(actor.page, `Cancel as seat ${actor.id}`)
+			yield* waitFocus(third.page, "turn-status")
+
+			return Option.some({ seat: next.id, before, after })
+		}),
+	"case 2: the active seat's draft closes when an offer reaches it, and focus lands on that offer":
+		({ actor, next, third }) =>
+			Effect.gen(function* () {
+				const hand = yield* ownHand(next.page)
+
+				if (!holds(hand)) return Option.none()
+				yield* draftOffer(actor, third, "lumber")
+				const before = yield* draftState(actor.page)
+				yield* offerByKeyboard(next, actor)
+				yield* waitFocus(actor.page, "trade-close-recipient")
+				const after = yield* draftState(actor.page)
+				assert.match(
+					after.status,
+					new RegExp(
+						`Your trade offer to seat ${third.id} closed because seat ${next.id} offered you a trade\\.$`,
+					),
+				)
+
+				yield* declineFocused(actor)
+
+				return Option.some({ seat: actor.id, before, after })
+			}),
+	"case 3: a card choice closes when an offer reaches its seat, and focus lands on that offer": ({
+		actor,
+		next,
+	}) =>
+		Effect.gen(function* () {
+			const hand = yield* ownHand(next.page)
+
+			if (!holds(hand)) return Option.none()
+			const page = actor.page
+			const reveal = page.getByRole("button", { name: `Reveal seat ${actor.id} development hand` })
+
+			if (yield* usable(reveal)) {
+				yield* press(page, `Reveal seat ${actor.id} development hand`)
+				yield* p(() => page.getByRole("button", { name: "Hide development hand" }).waitFor())
+			}
+
+			let card = ""
+
+			for (const kind of ["monopoly", "year-of-plenty"]) {
+				const offered = yield* usable(page.locator(`#development-open-play-${kind}`))
+
+				if (card === "" && offered) card = kind
+			}
+
+			if (card === "") return Option.none()
+			yield* tabTo(page, `development-open-play-${card}`)
+			yield* p(() => page.keyboard.press("Enter"))
+			yield* waitFocus(page, "development-choice")
+			const first = yield* p(() => page.locator("#development-choice").inputValue())
+			yield* p(() => page.keyboard.press("ArrowDown"))
+			yield* p(() =>
+				page.waitForFunction(
+					first => document.querySelector("#development-choice").value !== first,
+					first,
+				),
+			)
+			const before = yield* draftState(page)
+			yield* offerByKeyboard(next, actor)
+			yield* waitFocus(page, "trade-close-recipient")
+			const after = yield* draftState(page)
+			assert.match(
+				after.status,
+				new RegExp(`Your ${card} choice closed because seat ${next.id} offered you a trade\\.$`),
+			)
+			yield* declineFocused(actor)
+
+			return Option.some({ seat: actor.id, card, before, after })
+		}),
+	"survives: a typed offer keeps its text, caret and focus through the active seat's purchase or exchange, then is accepted":
+		({ seats, actor, next }) =>
+			Effect.gen(function* () {
+				const hand = yield* ownHand(next.page)
+
+				if (!holds(hand)) return Option.none()
+				const { give, receive } = yield* draftOffer(next, actor, most(hand))
+				const before = yield* draftState(next.page)
+				const logged_ = yield* quietAction(actor)
+
+				if (Option.isNone(logged_)) {
+					yield* press(next.page, `Propose as seat ${next.id} to seat ${actor.id}`)
+
+					return Option.none()
+				}
+
+				yield* waitLog(next.page, logged_.value)
+				const after = yield* draftState(next.page)
+				assert.deepEqual(after.fields, before.fields)
+				assert.equal(after.focus, before.focus)
+				assert.equal(after.focus, `#trade-receive-${receive}`)
+				yield* p(() => next.page.keyboard.type("2"))
+
+				const typed = yield* draftState(next.page)
+				assert.equal(typed.fields[`trade-receive-${receive}`], "12")
+				yield* tabToButton(next.page, "Send offer")
+				yield* act(next.page, () => next.page.keyboard.press("Enter"))
+
+				const sent = yield* logged(
+					seats,
+					"preserved offer",
+					new RegExp(
+						`^Seat ${next.id} offered seat ${actor.id} give 1 ${give}; request 12 ${receive}\\.$`,
+					),
+				)
+
+				yield* declineFocused(actor)
+
+				return Option.some({ seat: next.id, before, after, typed, accepted: sent[next.id] })
+			}),
+	"survives: an offer the room refused as stale keeps its text, says so, and is accepted when sent again":
+		({ seats, actor, next }) =>
+			Effect.gen(function* () {
+				const hand = yield* ownHand(next.page)
+
+				if (!holds(hand)) return Option.none()
+				const { give, receive } = yield* draftOffer(next, actor, most(hand))
+				yield* hold(next)
+				const logged_ = yield* quietAction(actor)
+
+				if (Option.isNone(logged_)) {
+					yield* release(next)
+					yield* press(next.page, `Propose as seat ${next.id} to seat ${actor.id}`)
+
+					return Option.none()
+				}
+
+				yield* waitLog(actor.page, logged_.value)
+				yield* tabToButton(next.page, "Send offer")
+				yield* p(() => next.page.keyboard.press("Enter"))
+				const before = yield* draftState(next.page)
+				yield* release(next)
+				yield* waitStatus(next.page, /Your draft is kept; check it and send it again\.$/)
+				const after = yield* draftState(next.page)
+				assert.deepEqual(after.fields, before.fields)
+				assert.equal(after.focus, "#turn-status")
+				yield* tabToButton(next.page, "Send offer")
+				yield* act(next.page, () => next.page.keyboard.press("Enter"))
+
+				const sent = yield* logged(
+					seats,
+					"resent offer",
+					new RegExp(
+						`^Seat ${next.id} offered seat ${actor.id} give 1 ${give}; request 1 ${receive}\\.$`,
+					),
+				)
+
+				yield* declineFocused(actor)
+
+				return Option.some({ seat: next.id, before, after, accepted: sent[next.id] })
+			}),
+	"case 4: an offer sent as the turn ends is refused, its draft closes, and focus lands on the roll":
+		({ actor, next }) =>
+			Effect.gen(function* () {
+				yield* draftOffer(next, actor, "lumber")
+				yield* hold(next)
+				yield* tabToButton(actor.page, "End turn")
+				yield* act(actor.page, () => actor.page.keyboard.press("Enter"))
+				yield* tabToButton(next.page, "Send offer")
+				yield* p(() => next.page.keyboard.press("Enter"))
+				const before = yield* draftState(next.page)
+				yield* release(next)
+				yield* waitFocus(next.page, "roll")
+				const after = yield* draftState(next.page)
+				assert.match(
+					after.status,
+					new RegExp(
+						`^Seat ${next.id}\\. Roll the dice\\.Your trade offer to seat ${actor.id} closed because seat ${actor.id} ended the turn\\.Another action reached the room first, so yours was not applied\\. Choose a current action\\.$`,
+					),
+				)
+
+				return Option.some({ seat: next.id, before, after })
+			}),
+}
+
+const draftsJourney = browser =>
+	Effect.gen(function* () {
+		const seats = yield* openRoom(browser, 3, holdable)
+
+		for (let step = 0; step < 12; step++) {
+			const actor = yield* actorOf(seats)
+			const option = yield* bestOption(actor.page)
+			yield* p(() => actor.page.locator("#placement-target").selectOption(option.value))
+			yield* act(actor.page, () => actor.page.locator(".placement-controls button").click())
+			yield* sync(seats)
+		}
+
+		const proven = {}
+
+		for (let turn = 0; turn < 400; turn++) {
+			if (Record.size(proven) === Record.size(draftCases) || (yield* won(seats))) break
+			const actor = yield* actorOf(seats)
+			const page = actor.page
+
+			if ((yield* p(() => page.locator("#roll").count())) > 0) {
+				yield* act(page, () => page.getByRole("button", { name: "Roll dice", exact: true }).click())
+
+				const rolled = yield* status(page)
+
+				if (/rolled seven/.test(rolled)) {
+					yield* discardAll(seats)
+					yield* p(() =>
+						page.locator("#placement-target option").nth(1).waitFor({ state: "attached" }),
+					)
+					yield* moveRobber(page, "selector")
+				}
+			}
+
+			const acting = yield* status(page)
+
+			if (!/Build, trade or end turn/.test(acting)) continue
+
+			const next = Option.getOrThrow(
+				Array.findFirst(seats, seat => seat.id === ids[(ids.indexOf(actor.id) + 1) % seats.length]),
+			)
+
+			const third = Option.getOrThrow(
+				Array.findFirst(seats, seat => seat !== actor && seat !== next),
+			)
+
+			let ended = false
+
+			for (const [name, run] of Record.toEntries(draftCases)) {
+				if (name in proven) continue
+				const result = yield* run({ seats, actor, next, third })
+
+				if (Option.isNone(result)) continue
+				proven[name] = result.value
+				yield* record("draft-case", { name, ...result.value })
+				process.stdout.write(`PASS ${name}\n`)
+
+				if (Str.startsWith("case 4")(name)) {
+					ended = true
+					break
+				}
+			}
+
+			if (ended) continue
+
+			for (let i = 0; i < 8; i++) {
+				const hand = yield* ownHand(page)
+				const buy = page.locator("#buy-development")
+
+				if (affords(hand, costs.development) && (yield* usable(buy))) {
+					yield* act(page, () => buy.click())
+					continue
+				}
+
+				if (!(yield* exchange(page, hand, costs.development))) break
+			}
+
+			yield* act(page, () => page.getByRole("button", { name: "End turn", exact: true }).click())
+		}
+
+		for (const name of Record.keys(draftCases)) assert.ok(name in proven, `proved: ${name}`)
+		yield* assertPrivate(seats)
+		process.stdout.write("PASS online drafts: every case by keyboard in three tabs\n")
+		yield* closeRoom(seats)
+	})
+
 const verify = Effect.acquireUseRelease(
 	p(() =>
 		chromium.launch({
@@ -1436,7 +1900,9 @@ const verify = Effect.acquireUseRelease(
 				? gameJourney(browser)
 				: journey === "parity"
 					? parityJourney(browser)
-					: setupJourney(browser)
+					: journey === "drafts"
+						? draftsJourney(browser)
+						: setupJourney(browser)
 			assert.deepEqual(errors, [])
 		}),
 	browser => p(() => browser.close()),

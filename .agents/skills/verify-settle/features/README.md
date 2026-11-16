@@ -7,7 +7,7 @@ Start with the parent skill's launch and doctor in private tabs and a stack of y
 - [Development cards](development.md) covers private hand reveal, purchases, all card controls, free-road input, awards and exact terminal totals.
 - [Normal turns](normal-turns.md) covers real dice, production, purchases, city upgrades, end turn, and complete seven resolution.
 - [Bank and port exchanges](maritime.md) covers captured single-card exchanges and owned-port rates.
-- [Player negotiation](negotiation.md) covers proposal, counter, acceptance, decline, cancellation, and captured drafts.
+- [Player negotiation](negotiation.md) covers proposal, counter, acceptance, decline, cancellation, and drafts that survive or close when another seat acts.
 - [Topology](topology.md) covers the board's shared-vertex and shared-edge overlay.
 - [Online room](online-room.md) covers creating a room, joining by invite link with one cookie jar per seat, starting, per-seat privacy, reconnect, and reload against `vpr dev:online`.
 

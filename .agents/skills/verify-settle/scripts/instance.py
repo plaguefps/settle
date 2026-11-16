@@ -92,7 +92,8 @@ else:
                 continue
         assert listeners and all(os.getpgid(pid) == record['pid'] for pid in listeners), 'Port is not owned by this run'
         with urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=5) as response:
-            assert 'Settle' in response.read().decode(), 'Wrong app HTML'
+            html = response.read().decode()
+            assert 'Settle' in html and 'id="root"' in html, 'Wrong app HTML'
         print(json.dumps(dict(record, listeners=listeners, node=subprocess.check_output(['node', '--version'], text=True).strip(), vp=subprocess.check_output(['vp', '--version'], text=True).strip()), indent=2))
         print('Process checks passed. Browser doctor in SKILL.md is still required.')
     elif command == 'cleanup':

@@ -104,6 +104,7 @@ const playing = (viewer: SeatId): RoomView => ({
 	viewer,
 	board,
 	view: projectFor({ game, viewer }),
+	action: Option.none(),
 })
 
 const encodeServer = Schema.encodeSync(ServerFrame)
@@ -280,7 +281,7 @@ describe("server messages", () => {
 		const text = encodeServer({
 			kind: "view",
 			version: 1,
-			view: { kind: "playing", viewer: "A", board, view: leaky },
+			view: { kind: "playing", viewer: "A", board, view: leaky, action: Option.none() },
 		})
 
 		expect(occurrences(text, '"hand"')).toBe(1)

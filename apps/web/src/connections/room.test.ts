@@ -28,6 +28,7 @@ const view = (version: number): View => ({
 		viewer: "A",
 		board: game.board,
 		view: projectFor({ game, viewer: "A" }),
+		action: Option.none(),
 	},
 })
 

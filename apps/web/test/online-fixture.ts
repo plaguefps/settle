@@ -33,7 +33,13 @@ export const frameOf = ({
 }): View => ({
 	kind: "view",
 	version,
-	view: { kind: "playing", viewer, board: game.board, view: projectFor({ game, viewer }) },
+	view: {
+		kind: "playing",
+		viewer,
+		board: game.board,
+		view: projectFor({ game, viewer }),
+		action: Option.none(),
+	},
 })
 
 /** An open connection for `seat` holding `frame`. */

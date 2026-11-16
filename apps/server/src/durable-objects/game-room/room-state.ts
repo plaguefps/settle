@@ -78,25 +78,36 @@ export const Placing = Schema.Struct({
 	setup: Setup,
 })
 
-export const Playing = Schema.Struct({
+const playingFields = {
 	kind: Schema.Literal("playing"),
 	version: RoomVersion,
 	seats: Credentials,
 	game: Game,
-	action: Schema.Option(LastAction),
-})
+}
+
+export const Playing = Schema.Struct({ ...playingFields, action: Schema.Option(LastAction) })
 
 /** The whole authoritative room. Only `viewFor` turns it into something a socket may receive. */
 export const RoomState = Schema.Union([Lobby, Placing, Playing])
 
 export type RoomState = typeof RoomState.Type
 
-/** Version of the stored record layout. A stored record with any other tag fails closed. */
+/** Version of the stored record layout written now. Layout 1 still reads; any other tag fails closed. */
 export const storedRoomVersion = 2
 
 /** Storage codec. One encoded, version-tagged `RoomState` is written per accepted transition. */
 export const StoredRoom = Schema.fromJsonString(
 	Schema.toCodecJson(Schema.Struct({ schema: Schema.Literal(storedRoomVersion), room: RoomState })),
+)
+
+/** Layout 1 predates `action`; its playing rooms load with no last action. */
+const StoredLayoutOne = Schema.fromJsonString(
+	Schema.toCodecJson(
+		Schema.Struct({
+			schema: Schema.Literal(1),
+			room: Schema.Union([Lobby, Placing, Schema.Struct(playingFields)]),
+		}),
+	),
 )
 
 /** What a room finds in storage. `unavailable` covers a record it cannot read or a version it does not know. */
@@ -111,6 +122,14 @@ export const readStored = (raw: Option.Option<string>): Effect.Effect<StoredRead
 		onSome: text =>
 			Schema.decodeEffect(StoredRoom)(text).pipe(
 				Effect.map((stored): StoredRead => ({ kind: "ready", room: stored.room })),
+				Effect.catch(() =>
+					Schema.decodeEffect(StoredLayoutOne)(text).pipe(
+						Effect.map(({ room }): StoredRead => ({
+							kind: "ready",
+							room: room.kind === "playing" ? { ...room, action: Option.none() } : room,
+						})),
+					),
+				),
 				Effect.orElseSucceed((): StoredRead => ({ kind: "unavailable" })),
 			),
 	})

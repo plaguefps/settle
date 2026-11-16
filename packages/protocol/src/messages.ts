@@ -8,7 +8,7 @@ import {
 	TurnRejection,
 } from "@settle/game-engine"
 import { Board } from "@settle/game-model"
-import { Schema } from "effect"
+import { Record, Schema } from "effect"
 
 /** Client-chosen correlation number echoed by `Accepted` and `Rejected`. */
 export const MessageId = Schema.Int.check(
@@ -55,34 +55,38 @@ export const PlacingView = Schema.Struct({
 
 export type PlacingView = typeof PlacingView.Type
 
-const turnKinds = [
-	"retry-deck",
-	"buy-development",
-	"play-knight",
-	"play-road-building",
-	"play-year-of-plenty",
-	"play-monopoly",
-	"free-road",
-	"roll",
-	"propose-trade",
-	"counter-trade",
-	"accept-trade",
-	"close-trade",
-	"maritime",
-	"end-turn",
-	"build",
-	"discard",
-	"move-robber",
-	"choose-victim",
-	"retry-theft",
-] as const satisfies ReadonlyArray<TurnAttempt["kind"]>
+/** Every engine turn attempt kind. The type fails the build if the engine adds, drops or renames one. */
+const turnKinds = {
+	"retry-deck": true,
+	"buy-development": true,
+	"play-knight": true,
+	"play-road-building": true,
+	"play-year-of-plenty": true,
+	"play-monopoly": true,
+	"free-road": true,
+	roll: true,
+	"propose-trade": true,
+	"counter-trade": true,
+	"accept-trade": true,
+	"close-trade": true,
+	maritime: true,
+	"end-turn": true,
+	build: true,
+	discard: true,
+	"move-robber": true,
+	"choose-victim": true,
+	"retry-theft": true,
+} as const satisfies { readonly [Kind in TurnAttempt["kind"]]: true }
 
 /**
  * Who made the turn attempt the room last accepted, and its kind. Both are
  * public at the table. The attempt itself is not sent: a discard names its cards.
  * Views alone cannot tell an accepted trade from a closed one, or who closed it.
  */
-export const LastAction = Schema.Struct({ seat: SeatId, kind: Schema.Literals(turnKinds) })
+export const LastAction = Schema.Struct({
+	seat: SeatId,
+	kind: Schema.Literals(Record.keys(turnKinds)),
+})
 
 export type LastAction = typeof LastAction.Type
 

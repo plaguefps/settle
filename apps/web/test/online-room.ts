@@ -49,7 +49,8 @@ const viewOf = (table: Table, viewer: SeatId): RoomView =>
 
 /**
  * A stand-in for the `GameRoom` behind one or more seats' tabs. It applies what
- * a tab sends with the engine, resolves draws from the dice it was handed, and
+ * a tab sends with the engine, refuses an attempt naming another seat than the
+ * sender's as `wrong-seat`, resolves draws from the dice it was handed, and
  * answers the sender with its own seat's next view and `accepted`, or with a
  * rejection. Only the sender's view is sent; other tabs read the room through
  * {@link FakeRoom.tab}.
@@ -116,7 +117,7 @@ export const rollingRoom = ({
 		return settle(result.game)
 	}
 
-	const apply = (message: ClientMessage): Result.Result<Table, ServerMessage> => {
+	const apply = (message: ClientMessage, seat: SeatId): Result.Result<Table, ServerMessage> => {
 		const reject = (reason: Extract<ServerMessage, { kind: "rejected" }>["reason"]) =>
 			Result.fail<ServerMessage>({ kind: "rejected", id: Option.some(message.id), reason })
 
@@ -124,6 +125,8 @@ export const rollingRoom = ({
 		const { attempt } = message
 
 		if ("placement" in attempt) {
+			if (attempt.seat !== seat) return reject({ kind: "wrong-seat" })
+
 			if (table.kind !== "placing") return reject({ kind: "wrong-phase" })
 			const placed = attemptPlacement({ setup: table.setup, attempt })
 
@@ -137,6 +140,8 @@ export const rollingRoom = ({
 				onSuccess: game => Result.succeed({ kind: "playing", game: settle(game) }),
 			})
 		}
+
+		if (attempt.expected.seat !== seat) return reject({ kind: "wrong-seat" })
 
 		if (table.kind !== "playing") return reject({ kind: "wrong-phase" })
 		const result = attemptTurn({ game: table.game, attempt })
@@ -178,7 +183,7 @@ export const rollingRoom = ({
 
 		const viewer = Option.getOrThrow(result.model.seat)
 
-		return Result.match(apply(frame), {
+		return Result.match(apply(frame, viewer), {
 			onFailure: rejection => receive(result, [rejection]),
 			onSuccess: next => {
 				table = next

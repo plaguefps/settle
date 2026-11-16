@@ -1,4 +1,4 @@
-import { projectFor, type Game } from "@settle/game-engine"
+import { createSetup, projectFor, projectSetup, type Game } from "@settle/game-engine"
 import { Array, Option } from "effect"
 import { Command, given, message, model, story } from "foldkit/story"
 import { describe, expect, it } from "vite-plus/test"
@@ -186,5 +186,58 @@ describe("online drafts", () => {
 				expect(current.held).toEqual(room.tab("A").held)
 			}),
 		)
+	})
+
+	it("sends another seat's attempt unchanged for the room to refuse as wrong-seat", () => {
+		const game = purchaseGame()
+		const room = fakeRoom(playing(game))
+
+		const attempt = {
+			kind: "end-turn",
+			expected: { generation: game.generation, revision: game.revision, seat: "A" },
+		} as const
+
+		story(
+			room.update,
+			given(room.tab("B")),
+			message(Message.AttemptedTurn({ attempt })),
+			Command.expectHas(SendFrame({ message: { kind: "submit", id: 1, attempt } })),
+			...answered(1),
+			model(current => {
+				expect(current.placementError).toEqual(
+					Option.some("The room rejected that action: it belongs to another seat."),
+				)
+				expect(current.held).toEqual(room.tab("B").held)
+			}),
+		)
+
+		expect(room.table()).toEqual(playing(game))
+
+		const setup = createSetup({ board: game.board, seatCount: 3, generation: 0 })
+		const progress = projectSetup(setup).progress
+
+		// The first step of a fresh setup is seat A's settlement.
+		if (progress.kind !== "settlement") throw new Error("Expected a settlement")
+		const placing = fakeRoom({ kind: "placing", setup })
+
+		const placement = {
+			expected: progress.expected,
+			seat: "A",
+			placement: { kind: "settlement", vertex: Array.getUnsafe(progress.legalVertices, 0) },
+		} as const
+
+		story(
+			placing.update,
+			given(placing.tab("B")),
+			message(Message.AttemptedPlacement({ attempt: { kind: "setup", attempt: placement } })),
+			...answered(1),
+			model(current =>
+				expect(current.placementError).toEqual(
+					Option.some("The room rejected that action: it belongs to another seat."),
+				),
+			),
+		)
+
+		expect(placing.table()).toEqual({ kind: "placing", setup })
 	})
 })

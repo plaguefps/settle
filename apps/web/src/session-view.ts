@@ -1,30 +1,14 @@
 import type { Pieces, BoardAttempt } from "./board-renderer"
+import type { PlacementView, PlayerView, SetupView } from "@settle/game-engine"
 import type { Board, HexId } from "@settle/game-model"
-import {
-	actingSeat,
-	attemptTurn,
-	projectDraw,
-	projectFor,
-	projectSetup,
-	type DrawView,
-	type PlacementView,
-	type PlayerView,
-	type SeatCount,
-	type SetupView,
-	type TurnAttempt,
-	type TurnRejection,
-} from "@settle/game-engine"
-import { Array, Option } from "effect"
-import { type Model } from "./main"
+import { Array } from "effect"
+import { type BuildKind } from "./message"
+import { type OnlineModel } from "./online"
 
-/** Setup as a screen shows it: the full local projection, or one seat's placement view. */
+/** Setup as a screen shows it: the full projection in tests, or one seat's placement view. */
 export type Placement = SetupView | PlacementView
 
-/**
- * What one screen shows of the table. Hot-seat derives it from its local
- * engine state for the seat that must act; online play derives it from the
- * latest view the room sent this browser's seat.
- */
+/** What one screen shows of the table, from the latest view the room sent this browser's seat. */
 export type Table =
 	| {
 			readonly kind: "placing"
@@ -36,24 +20,12 @@ export type Table =
 			readonly kind: "playing"
 			readonly board: Board
 			readonly view: PlayerView
-			/** Pending or failed local randomness. The room resolves draws before it sends a view. */
-			readonly draw: Option.Option<DrawView>
-			/** True while the game accepts turn actions; false while a deck is pending or after victory. */
+			/** False after victory. */
 			readonly running: boolean
-			/** Every seat view this screen may act for: all seats in hot-seat, the viewer's own online. */
-			readonly seatViews: ReadonlyArray<PlayerView>
-			/** Checks a drafted trade before it is sent. Online play leaves the verdict to the room. */
-			readonly preview: (
-				attempt: TurnAttempt,
-			) => Option.Option<
-				| { readonly kind: "accepted" }
-				| { readonly kind: "rejected"; readonly reason: TurnRejection }
-			>
 	  }
 
-/** Presentation state both modes keep beside their table. */
 export type Ui = Pick<
-	Model,
+	OnlineModel,
 	| "developmentHand"
 	| "tradeDraft"
 	| "selectedMaritime"
@@ -70,45 +42,10 @@ export type Ui = Pick<
 export type Screen = {
 	readonly table: Table
 	readonly ui: Ui
-	/** Inputs are disabled while a board is generating or a sent action awaits its reply. */
+	/** Inputs are disabled while a sent action awaits its reply or the socket is down. */
 	readonly busy: boolean
 	/** The status line shown while busy. */
 	readonly waitText: string
-	/** Hot-seat only: the seat count behind the restart controls. */
-	readonly local: Option.Option<{ readonly seatCount: SeatCount; readonly generation: number }>
-}
-
-export const localTable = (session: Model["session"]): Table => {
-	if (session.kind === "placing")
-		return {
-			kind: "placing",
-			board: session.setup.board,
-			robber: session.setup.board.robber,
-			setup: projectSetup(session.setup),
-		}
-	const game = session.game
-
-	return {
-		kind: "playing",
-		board: game.board,
-		view: projectFor({ game, viewer: actingSeat({ game }) }),
-		draw: projectDraw({ game }),
-		running: game.progress.kind === "running",
-		seatViews: Array.map(game.seats, seat => projectFor({ game, viewer: seat.id })),
-		preview: attempt => Option.some(attemptTurn({ game, attempt })),
-	}
-}
-
-export const localScreen = (model: Model): Screen => {
-	const state = model.session.kind === "placing" ? model.session.setup : model.session.game
-
-	return {
-		table: localTable(model.session),
-		ui: model,
-		busy: Option.isSome(model.pendingBoard),
-		waitText: "Generating board. Wait or restart.",
-		local: Option.some({ seatCount: state.seatCount, generation: state.generation }),
-	}
 }
 
 export const generationOf = (table: Table) =>
@@ -151,7 +88,7 @@ export const gamePieces = ({
 	kind,
 }: {
 	readonly game: PlayerView
-	readonly kind: Model["buildKind"]
+	readonly kind: BuildKind
 }): Pieces => ({
 	generation: game.generation,
 	robber: game.robber,
@@ -181,8 +118,6 @@ export const screenPieces = (screen: Screen): Pieces => {
 
 	return screen.busy ? { ...pieces, targets: [] } : pieces
 }
-
-export const sessionPieces = (model: Model): Pieces => screenPieces(localScreen(model))
 
 export const targetOf = (attempt: BoardAttempt) =>
 	attempt.kind === "setup"

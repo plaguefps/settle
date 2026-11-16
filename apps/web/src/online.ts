@@ -136,7 +136,6 @@ export type RoomRequest = typeof RoomRequest.Type
  * view the room sent its seat, never a `Game` or a `Setup`.
  */
 export const OnlineModel = Schema.Struct({
-	mode: Schema.Literal("online"),
 	...UiFields,
 	origin: Schema.String,
 	code: Schema.Option(RoomCode),
@@ -172,7 +171,6 @@ export const initOnline = ({
 	readonly origin: string
 	readonly code: Option.Option<RoomCode>
 }): OnlineModel => ({
-	mode: "online",
 	...initialUi,
 	origin,
 	code,
@@ -1468,15 +1466,4 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 		CompletedNavigation: () => ({ model }),
 		RequestedUrl: () => ({ model }),
 		ChangedUrl: () => ({ model }),
-		ClickedNewBoard: () => ({ model }),
-		ClickedRestart: () => ({ model }),
-		SelectedSeatCount: () => ({ model }),
-		CompletedDeck: () => ({ model }),
-		FailedDeck: () => ({ model }),
-		CompletedRoll: () => ({ model }),
-		FailedRoll: () => ({ model }),
-		CompletedTheft: () => ({ model }),
-		FailedTheft: () => ({ model }),
-		CompletedGenerateBoard: () => ({ model }),
-		FailedGenerateBoard: () => ({ model }),
 	})

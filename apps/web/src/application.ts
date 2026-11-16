@@ -1,51 +1,30 @@
 import type { Document, HtmlBuilder } from "foldkit/html"
-import { type Board } from "@settle/game-model"
 import { RoomCode } from "@settle/protocol"
 import { Effect, Equivalence, Option, Schema } from "effect"
 import { Command, Navigation, Url, type Update } from "foldkit"
 import { roomConnection } from "./connections/room"
 import { onlineView } from "./lobby-view"
-import { init, Model, update } from "./main"
 import { Message } from "./message"
 import {
 	connectionRequest,
 	initOnline,
-	OnlineModel,
+	type OnlineModel,
 	updateOnline,
 	type RoomServices,
 } from "./online"
-import { view } from "./view"
-
-/** The page's mode. Hot-seat holds a local game; online holds only its seat's view. */
-export const AppModel = Schema.Union([Model, OnlineModel])
-
-export type AppModel = typeof AppModel.Type
-
-type Route =
-	| { readonly kind: "local" }
-	| { readonly kind: "online"; readonly code: Option.Option<RoomCode> }
 
 const roomPath = /^\/r\/([^/]+)\/?$/
 
-/** `/online` starts a room, `/r/<code>` is an invite link, and everything else is hot-seat. */
-export const routeOf = (url: Url.Url): Route => {
-	if (url.pathname === "/online" || url.pathname === "/online/")
-		return { kind: "online", code: Option.none() }
-
-	return Option.match(Option.fromNullishOr(roomPath.exec(url.pathname)), {
-		onNone: () => ({ kind: "local" }),
-		onSome: match => ({ kind: "online", code: Schema.decodeUnknownOption(RoomCode)(match[1]) }),
-	})
-}
+/** `/r/<code>` is an invite link; every other path starts a room. */
+const codeOf = (url: Url.Url): Option.Option<RoomCode> =>
+	Option.flatMap(Option.fromNullishOr(roomPath.exec(url.pathname)), match =>
+		Schema.decodeUnknownOption(RoomCode)(match[1]),
+	)
 
 const originOf = (url: Url.Url) =>
 	`${url.protocol}//${url.host}${Option.match(url.port, { onNone: () => "", onSome: port => `:${port}` })}`
 
-const sameRoute = (model: AppModel, route: Route) =>
-	model.mode === "local"
-		? route.kind === "local"
-		: route.kind === "online" &&
-			Option.makeEquivalence(Equivalence.strictEqual<string>())(route.code, model.code)
+const sameCode = Option.makeEquivalence(Equivalence.strictEqual<string>())
 
 export const LoadUrl = Command.define("LoadUrl", {
 	args: { href: Schema.String },
@@ -54,26 +33,16 @@ export const LoadUrl = Command.define("LoadUrl", {
 })
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Foldkit owns this callback signature.
-export const initApp = (
-	board: Board,
-	url: Url.Url,
-): Update.Return<AppModel, Message, RoomServices> => {
-	const route = routeOf(url)
+export const initApp = (url: Url.Url): Update.Return<OnlineModel, Message, RoomServices> => ({
+	model: initOnline({ origin: originOf(url), code: codeOf(url) }),
+})
 
-	return route.kind === "local"
-		? init(board)
-		: { model: initOnline({ origin: originOf(url), code: route.code }) }
-}
-
-/**
- * Switching between hot-seat and a room reloads the page, so each mode starts
- * from its own init and no state crosses between them.
- */
+/** Moving to another room reloads the page, so each room starts from its own init. */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Foldkit owns this callback signature.
 export const updateApp = (
-	model: AppModel,
+	model: OnlineModel,
 	message: Message,
-): Update.Return<AppModel, Message, RoomServices> => {
+): Update.Return<OnlineModel, Message, RoomServices> => {
 	if (message._tag === "RequestedUrl")
 		return {
 			model,
@@ -88,17 +57,17 @@ export const updateApp = (
 		}
 
 	if (message._tag === "ChangedUrl")
-		return sameRoute(model, routeOf(message.url))
+		return sameCode(codeOf(message.url), model.code)
 			? { model }
 			: { model, commands: [LoadUrl({ href: Url.toString(message.url) })] }
 
-	return model.mode === "local" ? update(model, message) : updateOnline(model, message)
+	return updateOnline(model, message)
 }
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Foldkit owns this callback signature.
-export const viewApp = (model: AppModel, h: HtmlBuilder<Message>): Document =>
-	model.mode === "local" ? view(model, h) : onlineView(model, h)
+export const viewApp = (model: OnlineModel, h: HtmlBuilder<Message>): Document =>
+	onlineView(model, h)
 
-export const { managedResources, subscriptions } = roomConnection<AppModel>(model =>
-	model.mode === "online" ? connectionRequest(model) : Option.none(),
+export const { managedResources, subscriptions } = roomConnection<OnlineModel>(model =>
+	connectionRequest(model),
 )

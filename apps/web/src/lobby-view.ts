@@ -13,11 +13,7 @@ import {
 import { type Screen } from "./session-view"
 import { page, tableSection } from "./view"
 
-/**
- * The screen for the view the room last sent this seat. It holds only that
- * seat's own projection: no draws, no other seat's options, and no preview,
- * because the room judges every action.
- */
+/** The screen for the view the room last sent this seat. It holds only that seat's own projection. */
 export const onlineScreen = (model: OnlineModel): Option.Option<Screen> =>
 	Option.flatMap(model.held, ({ view }) => {
 		const busy = Option.isSome(model.pending) || model.connection.kind !== "open"
@@ -32,7 +28,6 @@ export const onlineScreen = (model: OnlineModel): Option.Option<Screen> =>
 				ui: model,
 				busy,
 				waitText,
-				local: Option.none(),
 			})
 
 		if (view.kind === "playing")
@@ -41,15 +36,11 @@ export const onlineScreen = (model: OnlineModel): Option.Option<Screen> =>
 					kind: "playing",
 					board: view.board,
 					view: view.view,
-					draw: Option.none(),
 					running: view.view.phase.kind !== "terminal",
-					seatViews: [view.view],
-					preview: () => Option.none(),
 				},
 				ui: model,
 				busy,
 				waitText,
-				local: Option.none(),
 			})
 
 		return Option.none()

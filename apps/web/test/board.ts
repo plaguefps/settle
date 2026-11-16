@@ -8,11 +8,10 @@ import { Application } from "pixi.js"
 import { registerBoardElement } from "../src/board-element.ts"
 import { BoardAttempt } from "../src/board-renderer"
 import { AnimationId, BoardAnimationFinished } from "../src/board-renderer.ts"
-import { localView } from "../src/main"
 import { acquireInitialized, makeBoardRenderer } from "../src/pixi-board.ts"
 import { gamePieces } from "../src/session-view"
 import { setupPieces } from "../src/session-view"
-import { purchaseGame } from "./game-fixture"
+import { actingView, purchaseGame } from "./game-fixture"
 
 const assert = (condition: boolean, message: string) => {
 	// A failed browser assertion must abort verification.
@@ -407,7 +406,7 @@ const normalFixture = () => {
 	status.id = "normal-state"
 
 	const present = () => {
-		const view = localView(game)
+		const view = actingView(game)
 		const pieces = gamePieces({ game: view, kind })
 		Object.assign(element, {
 			projection: {

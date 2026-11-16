@@ -1,25 +1,16 @@
 import { Clipboard } from "@effect/platform-browser"
-import { Board, createBaseBoard } from "@settle/game-model"
-import { Effect } from "effect"
 import { Runtime } from "foldkit"
-import {
-	AppModel,
-	initApp,
-	managedResources,
-	subscriptions,
-	updateApp,
-	viewApp,
-} from "./application"
+import { initApp, managedResources, subscriptions, updateApp, viewApp } from "./application"
 import { registerBoardElement } from "./board-element"
 import { Message } from "./message"
+import { OnlineModel } from "./online"
 import "./style.css"
 
 registerBoardElement()
 
 Runtime.run(
 	Runtime.makeApplication({
-		Model: AppModel,
-		Flags: Board,
+		Model: OnlineModel,
 		init: initApp,
 		update: updateApp,
 		view: viewApp,
@@ -34,6 +25,4 @@ Runtime.run(
 		container: document.getElementById("root"),
 		devTools: { Message },
 	}),
-	// Startup uses a fixed valid seed; board generation failure is a fatal initialization defect.
-	{ flags: createBaseBoard({ seed: 2025 }).pipe(Effect.orDie) },
 )

@@ -1,5 +1,4 @@
 import {
-	actingSeat,
 	attemptTurn,
 	projectFor,
 	type Game,
@@ -37,10 +36,8 @@ import {
 } from "../test/online-fixture"
 import { developmentAttempts } from "./development-view"
 import { onlineView } from "./lobby-view"
-import { init, update } from "./main"
 import { Message } from "./message"
 import { FocusOnline, initOnline, removedText, updateOnline, type OnlineModel } from "./online"
-import { view } from "./view"
 
 const seats = ["A", "B", "C"] as const satisfies ReadonlyArray<SeatId>
 
@@ -313,20 +310,6 @@ describe("online card controls", () => {
 		)
 	})
 
-	it("matches trunk in hot-seat: the panel follows the acting seat while an offer is open", () => {
-		const game = offerGame()
-
-		// Trunk hot-seat projects for the acting seat, which is the offer's recipient.
-		assert(actingSeat({ game })).toBe("B")
-
-		scene(
-			{ update, view },
-			given({ ...init(board).model, session: { kind: "playing", game } }),
-			expect(selector("#trade-close-recipient")).toExist(),
-			expect(selector("#buy-development")).not.toExist(),
-		)
-	})
-
 	it("disables buying while an action awaits the room", () => {
 		const actions = at(purchaseGame(), "A")
 
@@ -400,18 +383,6 @@ describe("online card controls", () => {
 		it(`disables playing a chosen card while ${label}`, () => {
 			run(model, expect(role("button", { name: "Play selected card" })).toBeDisabled())
 		})
-
-	it("keeps hot-seat as on trunk: buy enabled, and the section hidden while a board generates", () => {
-		const game = purchaseGame()
-		const local = { ...init(game.board).model, session: { kind: "playing", game } } as const
-
-		scene({ update, view }, given(local), expect(selector("#buy-development")).toBeEnabled())
-		scene(
-			{ update, view },
-			given({ ...local, pendingBoard: Option.some({ generation: 1, seed: 7 }) }),
-			expect(selector("#buy-development")).not.toExist(),
-		)
-	})
 })
 
 describe("online seven", () => {

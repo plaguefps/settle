@@ -6,27 +6,15 @@ import {
 	SeatId,
 	MaritimeAttempt,
 	TurnToken,
-	TheftRequest,
-	TheftIndex,
-	SeatCount,
-	SetupGeneration,
 	TurnAttempt,
-	Dice,
-	RollRequest,
-	DeckRequest,
-	DevelopmentDeck,
 } from "@settle/game-engine"
-import { Resource, Board, Seed } from "@settle/game-model"
+import { Resource } from "@settle/game-model"
 import { MessageId, RoomCode, ServerMessage } from "@settle/protocol"
 import { Array, Record, Result, Schema } from "effect"
 import { Url } from "foldkit"
 import { defineMessageUnion } from "foldkit/message"
 import { UrlRequest } from "foldkit/navigation"
 import { BoardAnimationFinished, BoardAttempt } from "./board-renderer"
-
-export const BoardRequest = Schema.Struct({ generation: SetupGeneration, seed: Seed })
-
-export type BoardRequest = typeof BoardRequest.Type
 
 export const DiscardDraft = Schema.Struct({
 	expected: TurnToken,
@@ -88,6 +76,8 @@ export type DevelopmentHandUI = typeof DevelopmentHandUI.Type
 
 export const BuildKind = Schema.Literals(["road", "settlement", "city"])
 
+export type BuildKind = typeof BuildKind.Type
+
 export const Message = defineMessageUnion({
 	RevealedDevelopment: { expected: TurnToken },
 	ConcealedDevelopment: { expected: TurnToken },
@@ -109,22 +99,11 @@ export const Message = defineMessageUnion({
 	SelectedMaritime: { attempt: Schema.Option(MaritimeAttempt) },
 	EditedDiscard: { expected: TurnToken, resource: Resource, value: Schema.String },
 	SubmittedDiscard: { draft: DiscardDraft },
-	CompletedTheft: { request: TheftRequest, cardIndex: TheftIndex },
-	FailedTheft: { request: TheftRequest },
-	ClickedNewBoard: {},
-	ClickedRestart: {},
-	SelectedSeatCount: { seatCount: SeatCount },
 	SelectedTarget: { attempt: Schema.Option(BoardAttempt) },
 	SelectedBuildKind: { kind: BuildKind },
 	CompletedPlacementFocus: {},
 	AttemptedPlacement: { attempt: BoardAttempt },
 	AttemptedTurn: { attempt: TurnAttempt },
-	CompletedDeck: { request: DeckRequest, deck: DevelopmentDeck },
-	FailedDeck: { request: DeckRequest },
-	CompletedRoll: { request: RollRequest, dice: Dice },
-	FailedRoll: { request: RollRequest },
-	CompletedGenerateBoard: { request: BoardRequest, board: Board },
-	FailedGenerateBoard: { request: BoardRequest },
 	ToggledTopology: { isChecked: Schema.Boolean },
 	FailedBoardRendering: { message: Schema.String },
 	FinishedBoardAnimation: BoardAnimationFinished.fields,

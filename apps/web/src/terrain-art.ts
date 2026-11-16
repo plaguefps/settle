@@ -1,4 +1,3 @@
-import type { Html, HtmlBuilder } from "foldkit/html"
 import { Array, String as Str, pipe } from "effect"
 
 export type ArtworkAttribute = readonly [
@@ -72,50 +71,6 @@ export const artwork = {
 		`data-${name}`,
 		value,
 	],
-}
-
-export const artworkView = <Message>({
-	art,
-	h,
-}: {
-	readonly art: Artwork
-	readonly h: HtmlBuilder<Message>
-}): Html => {
-	const attributes = {
-		d: h.D,
-		fill: h.Fill,
-		stroke: h.Stroke,
-		"stroke-width": h.StrokeWidth,
-		"stroke-linecap": h.StrokeLinecap,
-		"stroke-linejoin": h.StrokeLinejoin,
-		cx: h.Cx,
-		cy: h.Cy,
-		rx: h.Rx,
-		ry: h.Ry,
-		transform: h.Transform,
-		opacity: h.Opacity,
-		id: h.Id,
-		points: h.Points,
-		"clip-path": h.ClipPath,
-		"stroke-opacity": h.StrokeOpacity,
-		"fill-opacity": h.FillOpacity,
-		"data-terrain": (value: string) => h.DataAttribute("terrain", value),
-		"data-layer": (value: string) => h.DataAttribute("layer", value),
-	}
-
-	const elements = {
-		g: h.g,
-		path: h.path,
-		ellipse: h.ellipse,
-		polygon: h.polygon,
-		defs: h.defs,
-		clipPath: h.clipPath,
-	}
-
-	return elements[art.tag](
-		Array.map(art.attributes, ([name, value]) => attributes[name](value)),
-		Array.map(art.children, child => artworkView({ art: child, h })),
-	)
 }
 
 const escapeAttribute = (value: string) =>

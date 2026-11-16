@@ -6,7 +6,7 @@ import { Command, given, message, model, story } from "foldkit/story"
 import { describe, expect, it } from "vite-plus/test"
 import { purchaseGame } from "../test/game-fixture"
 import { code, frameOf, origin, rollGame, seatedWith } from "../test/online-fixture"
-import { Message } from "./main"
+import { Message } from "./message"
 import {
 	ClaimSeat,
 	describeChange,

@@ -35,6 +35,7 @@ import {
 } from "effect"
 import { HttpApiClient } from "effect/http-api"
 import { Command, Dom, Http, ManagedResource, Navigation, type Update } from "foldkit"
+import { BoardAnimation, BoardAttempt } from "./board-renderer"
 import {
 	isNewer,
 	RoomSocket,
@@ -43,16 +44,47 @@ import {
 	type ConnectionRequest,
 } from "./connections/room"
 import {
+	BuildKind,
 	DevelopmentHandUI,
 	formatTerms,
-	initialUi,
 	Message,
 	parseDiscard,
 	parseTrade,
 	TradeContext,
+	TradeDraft,
+	DiscardDraft,
 	tradeAttempt,
-	UiFields,
-} from "./main"
+} from "./message"
+
+export const UiFields = {
+	developmentEpoch: Schema.Int,
+	developmentHand: Schema.Option(DevelopmentHandUI),
+	tradeDraft: Schema.Option(TradeDraft),
+	selectedMaritime: Schema.Option(MaritimeAttempt),
+	discardDraft: Schema.Option(DiscardDraft),
+	animationRequests: Schema.Array(BoardAnimation),
+	placementError: Schema.Option(Schema.String),
+	selectedAttempt: Schema.Option(BoardAttempt),
+	buildKind: BuildKind,
+	log: Schema.Array(Schema.String),
+	isTopologyVisible: Schema.Boolean,
+	renderError: Schema.Option(Schema.String),
+}
+
+export const initialUi = {
+	developmentEpoch: 0,
+	developmentHand: Option.none(),
+	discardDraft: Option.none(),
+	tradeDraft: Option.none(),
+	selectedMaritime: Option.none(),
+	animationRequests: [],
+	placementError: Option.none(),
+	selectedAttempt: Option.none(),
+	buildKind: "road",
+	log: [],
+	isTopologyVisible: false,
+	renderError: Option.none(),
+} as const
 
 /** The room socket's state as this browser sees it. */
 export const Connection = Schema.Union([

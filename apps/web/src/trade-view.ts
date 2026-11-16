@@ -2,7 +2,7 @@ import type { HtmlBuilder } from "foldkit/html"
 import { type PlayerTurn, type SeatId, type TradeOffer } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Match, Option, Result } from "effect"
-import { Message, formatTerms, parseTrade, tradeAttempt } from "./main"
+import { Message, formatTerms, parseTrade, tradeAttempt } from "./message"
 import { type Screen } from "./session-view"
 
 export const tradeControls = ({

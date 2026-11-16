@@ -1,4 +1,4 @@
-import type { Message } from "./main"
+import type { Message } from "./message"
 import type { HexFace } from "@settle/game-model"
 import type { HtmlBuilder } from "foldkit/html"
 import { Array } from "effect"

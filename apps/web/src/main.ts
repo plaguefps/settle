@@ -1,19 +1,13 @@
 import {
-	PlayDevelopmentAttempt,
 	actingSeat,
 	projectDraw,
 	projectFor,
 	DeckRequest,
-	DevelopmentDeck,
 	standardDeck,
 	resolveDevelopmentDeck,
 	failDevelopmentDeck,
 } from "@settle/game-engine"
 import {
-	CardVector,
-	TradeTerms,
-	ProposalContext,
-	SeatId,
 	MaritimeAttempt,
 	TurnToken,
 	TheftRequest,
@@ -22,7 +16,6 @@ import {
 	failTheft,
 	SeatCount,
 	Setup,
-	SetupGeneration,
 	Game,
 	TurnAttempt,
 	Dice,
@@ -35,14 +28,21 @@ import {
 	resolveRoll,
 	failRoll,
 } from "@settle/game-engine"
-import { Resource, Board, Seed, createBaseBoard } from "@settle/game-model"
-import { MessageId, RoomCode, ServerMessage } from "@settle/protocol"
-import { Array, Effect, Match, Option, Record, Random, Result, Schema, String } from "effect"
-import { Command, Url, type Runtime, type Update } from "foldkit"
+import { Board, createBaseBoard } from "@settle/game-model"
+import { Array, Effect, Match, Option, Random, Result, Schema, String } from "effect"
+import { Command, type Runtime, type Update } from "foldkit"
 import * as Dom from "foldkit/dom"
-import { defineMessageUnion } from "foldkit/message"
-import { UrlRequest } from "foldkit/navigation"
-import { BoardAnimation, BoardAnimationFinished, BoardAttempt } from "./board-renderer"
+import {
+	BoardRequest,
+	DevelopmentHandUI,
+	formatTerms,
+	Message,
+	parseDiscard,
+	parseTrade,
+	TradeContext,
+	tradeAttempt,
+} from "./message"
+import { initialUi, UiFields } from "./online"
 
 export const Session = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("placing"), setup: Setup }),
@@ -55,50 +55,6 @@ export const current = (session: Session) =>
 	session.kind === "placing" ? session.setup : session.game
 
 export const localView = (game: Game) => projectFor({ game, viewer: actingSeat({ game }) })
-
-export const BoardRequest = Schema.Struct({ generation: SetupGeneration, seed: Seed })
-
-export type BoardRequest = typeof BoardRequest.Type
-
-export const DiscardDraft = Schema.Struct({
-	expected: TurnToken,
-	fields: Schema.Record(Resource, Schema.String),
-})
-
-export type DiscardDraft = typeof DiscardDraft.Type
-
-export const TradeContext = Schema.Union([
-	Schema.Struct({ kind: Schema.Literal("proposal"), ...ProposalContext.fields }),
-	Schema.Struct({ kind: Schema.Literal("counter"), expected: TurnToken, to: SeatId }),
-])
-
-export type TradeContext = typeof TradeContext.Type
-
-export const TradeDraft = Schema.Struct({
-	context: TradeContext,
-	give: Schema.Record(Resource, Schema.String),
-	receive: Schema.Record(Resource, Schema.String),
-})
-
-export type TradeDraft = typeof TradeDraft.Type
-
-export const parseTrade = (draft: TradeDraft) =>
-	Result.flatMap(parseDiscard(draft.give), give =>
-		Result.flatMap(parseDiscard(draft.receive), receive =>
-			Schema.decodeResult(TradeTerms)({ give, receive }),
-		),
-	)
-
-export const tradeAttempt = ({
-	draft,
-	terms,
-}: {
-	readonly draft: TradeDraft
-	readonly terms: TradeTerms
-}): TurnAttempt =>
-	draft.context.kind === "proposal"
-		? { kind: "propose-trade", expected: draft.context.expected, to: draft.context.to, terms }
-		: { kind: "counter-trade", expected: draft.context.expected, terms }
 
 const contextEqual = Schema.toEquivalence(TradeContext)
 
@@ -138,55 +94,6 @@ const tokensEqual = Schema.toEquivalence(TurnToken)
 
 const blankFields = { brick: "0", lumber: "0", wool: "0", grain: "0", ore: "0" }
 
-export const parseDiscard = (fields: DiscardDraft["fields"]) =>
-	Schema.decodeUnknownResult(CardVector)(
-		Record.fromEntries(
-			Array.map(Resource.literals, resource => [
-				resource,
-				/^(0|[1-9][0-9]*)$/.test(fields[resource]) ? Number(fields[resource]) : NaN,
-			]),
-		),
-	)
-
-export const DevelopmentHandUI = Schema.Struct({
-	id: Schema.Int,
-	expected: TurnToken,
-	choice: Schema.Option(PlayDevelopmentAttempt),
-})
-
-export type DevelopmentHandUI = typeof DevelopmentHandUI.Type
-
-/** Presentation state that hot-seat and online play keep beside their own game state. */
-export const UiFields = {
-	developmentEpoch: Schema.Int,
-	developmentHand: Schema.Option(DevelopmentHandUI),
-	tradeDraft: Schema.Option(TradeDraft),
-	selectedMaritime: Schema.Option(MaritimeAttempt),
-	discardDraft: Schema.Option(DiscardDraft),
-	animationRequests: Schema.Array(BoardAnimation),
-	placementError: Schema.Option(Schema.String),
-	selectedAttempt: Schema.Option(BoardAttempt),
-	buildKind: Schema.Literals(["road", "settlement", "city"]),
-	log: Schema.Array(Schema.String),
-	isTopologyVisible: Schema.Boolean,
-	renderError: Schema.Option(Schema.String),
-}
-
-export const initialUi = {
-	developmentEpoch: 0,
-	developmentHand: Option.none(),
-	discardDraft: Option.none(),
-	tradeDraft: Option.none(),
-	selectedMaritime: Option.none(),
-	animationRequests: [],
-	placementError: Option.none(),
-	selectedAttempt: Option.none(),
-	buildKind: "road",
-	log: [],
-	isTopologyVisible: false,
-	renderError: Option.none(),
-} as const
-
 /** Local hot-seat play. The browser runs the engine for every seat at one screen. */
 export const Model = Schema.Struct({
 	mode: Schema.Literal("local"),
@@ -196,76 +103,6 @@ export const Model = Schema.Struct({
 })
 
 export type Model = typeof Model.Type
-
-export const Message = defineMessageUnion({
-	RevealedDevelopment: { expected: TurnToken },
-	ConcealedDevelopment: { expected: TurnToken },
-	ChoseDevelopment: {
-		id: Schema.Int,
-		expected: TurnToken,
-		choice: Schema.Option(PlayDevelopmentAttempt),
-	},
-	CancelledDevelopment: { id: Schema.Int, expected: TurnToken },
-	SubmittedDevelopment: { draft: DevelopmentHandUI },
-	OpenedTrade: { context: TradeContext },
-	EditedTrade: {
-		context: TradeContext,
-		side: Schema.Literals(["give", "receive"]),
-		resource: Resource,
-		value: Schema.String,
-	},
-	SubmittedTrade: { draft: TradeDraft },
-	SelectedMaritime: { attempt: Schema.Option(MaritimeAttempt) },
-	EditedDiscard: { expected: TurnToken, resource: Resource, value: Schema.String },
-	SubmittedDiscard: { draft: DiscardDraft },
-	CompletedTheft: { request: TheftRequest, cardIndex: TheftIndex },
-	FailedTheft: { request: TheftRequest },
-	ClickedNewBoard: {},
-	ClickedRestart: {},
-	SelectedSeatCount: { seatCount: SeatCount },
-	SelectedTarget: { attempt: Schema.Option(BoardAttempt) },
-	SelectedBuildKind: { kind: Model.fields.buildKind },
-	CompletedPlacementFocus: {},
-	AttemptedPlacement: { attempt: BoardAttempt },
-	AttemptedTurn: { attempt: TurnAttempt },
-	CompletedDeck: { request: DeckRequest, deck: DevelopmentDeck },
-	FailedDeck: { request: DeckRequest },
-	CompletedRoll: { request: RollRequest, dice: Dice },
-	FailedRoll: { request: RollRequest },
-	CompletedGenerateBoard: { request: BoardRequest, board: Board },
-	FailedGenerateBoard: { request: BoardRequest },
-	ToggledTopology: { isChecked: Schema.Boolean },
-	FailedBoardRendering: { message: Schema.String },
-	FinishedBoardAnimation: BoardAnimationFinished.fields,
-	ClickedCreateRoom: {},
-	CreatedRoom: { code: RoomCode },
-	FailedCreateRoom: { reason: Schema.String },
-	ClickedJoin: {},
-	ClaimedSeat: { seat: SeatId },
-	RefusedClaim: { seat: SeatId, reason: Schema.String },
-	ClickedStart: {},
-	ClickedRemove: { seat: SeatId },
-	ClickedReconnect: {},
-	ClickedReloadRoom: {},
-	ClickedCopyInvite: {},
-	CopiedInvite: { copied: Schema.Boolean },
-	OpenedSocket: { epoch: Schema.Int },
-	FailedSocket: { epoch: Schema.Int },
-	ReleasedSocket: {},
-	ReceivedFrame: { epoch: Schema.Int, message: ServerMessage },
-	ReceivedMalformedFrame: { epoch: Schema.Int },
-	ClosedSocket: { epoch: Schema.Int, code: Schema.Int, reason: Schema.String },
-	ElapsedReconnectDelay: { epoch: Schema.Int },
-	SentFrame: { id: MessageId },
-	FailedSend: { id: MessageId, reason: Schema.Literals(["not-connected", "encode"]) },
-	TimedOutReply: { id: MessageId },
-	HeldConnection: { epoch: Schema.Int },
-	RequestedUrl: { request: UrlRequest },
-	ChangedUrl: { url: Url.Url },
-	CompletedNavigation: {},
-})
-
-export type Message = typeof Message.Type
 
 export const GenerateBoard = Command.define("GenerateBoard", {
 	interrupt: true,
@@ -427,18 +264,6 @@ const requestsEqual = Schema.toEquivalence(BoardRequest)
 
 const pendingMatches = (model: Model, request: BoardRequest) =>
 	Option.isSome(model.pendingBoard) && requestsEqual(model.pendingBoard.value, request)
-
-export const formatTerms = (terms: TradeTerms) =>
-	`give ${formatCards(terms.give)}; request ${formatCards(terms.receive)}`
-
-const formatCards = (cards: CardVector) =>
-	Array.join(
-		Array.map(
-			Array.filter(Resource.literals, resource => cards[resource] > 0),
-			resource => `${cards[resource]} ${resource}`,
-		),
-		", ",
-	)
 
 const turn = (model: Model, attempt: TurnAttempt): Update.Return<Model, Message> => {
 	if (Option.isSome(model.pendingBoard))

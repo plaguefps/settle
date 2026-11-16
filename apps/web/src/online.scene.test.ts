@@ -37,7 +37,8 @@ import {
 } from "../test/online-fixture"
 import { developmentAttempts } from "./development-view"
 import { onlineView } from "./lobby-view"
-import { init, Message, update } from "./main"
+import { init, update } from "./main"
+import { Message } from "./message"
 import { FocusOnline, initOnline, removedText, updateOnline, type OnlineModel } from "./online"
 import { view } from "./view"
 

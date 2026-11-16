@@ -11,7 +11,7 @@ import {
 	viewApp,
 } from "./application"
 import { registerBoardElement } from "./board-element"
-import { Message } from "./main"
+import { Message } from "./message"
 import "./style.css"
 
 registerBoardElement()

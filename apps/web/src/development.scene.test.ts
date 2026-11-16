@@ -12,7 +12,8 @@ import {
 import { purchaseGame } from "../test/game-fixture"
 import { winningRoadPurchase } from "../test/victory-fixture"
 import { developmentAttempts } from "./development-view"
-import { init, update, FocusPlacement, Message, localView } from "./main"
+import { init, update, FocusPlacement, localView } from "./main"
+import { Message } from "./message"
 import { view } from "./view"
 
 it("conceals purchases and shows the new-card embargo only on reveal", () => {

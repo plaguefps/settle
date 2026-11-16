@@ -18,8 +18,9 @@ import { purchaseGame } from "../test/game-fixture"
 import { victoryGame, winningRoadPurchase } from "../test/victory-fixture"
 import { BoardElement } from "./board"
 import { BoardProjection } from "./board-renderer"
-import { FocusPlacement, Message, type Model, localView } from "./main"
+import { FocusPlacement, type Model, localView } from "./main"
 import { init, update } from "./main"
+import { Message } from "./message"
 import { view } from "./view"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))

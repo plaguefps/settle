@@ -4,7 +4,8 @@ import { Effect } from "effect"
 import { Schema } from "effect"
 import { Runtime } from "foldkit"
 import { registerBoardElement } from "../src/board-element"
-import { FocusPlacement, Message, Model, init, update } from "../src/main"
+import { FocusPlacement, Model, init, update } from "../src/main"
+import { Message } from "../src/message"
 import { view } from "../src/view"
 import {
 	developmentGame,

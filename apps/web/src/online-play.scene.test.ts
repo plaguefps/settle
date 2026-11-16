@@ -407,7 +407,7 @@ describe("online turns", () => {
 			)
 	})
 
-	it("trades with the bank through the room, clears the choice, and ends the turn", () => {
+	it("trades with the bank through the room and ends the turn", () => {
 		const game = purchaseGame()
 		const turn = projectFor({ game, viewer: "A" }).turn
 

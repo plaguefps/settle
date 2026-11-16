@@ -24,7 +24,7 @@ export type Table =
 			readonly running: boolean
 	  }
 
-export type Ui = Pick<
+type Ui = Pick<
 	OnlineModel,
 	| "developmentHand"
 	| "tradeDraft"

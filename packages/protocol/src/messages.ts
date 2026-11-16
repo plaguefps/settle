@@ -55,12 +55,45 @@ export const PlacingView = Schema.Struct({
 
 export type PlacingView = typeof PlacingView.Type
 
+const turnKinds = [
+	"retry-deck",
+	"buy-development",
+	"play-knight",
+	"play-road-building",
+	"play-year-of-plenty",
+	"play-monopoly",
+	"free-road",
+	"roll",
+	"propose-trade",
+	"counter-trade",
+	"accept-trade",
+	"close-trade",
+	"maritime",
+	"end-turn",
+	"build",
+	"discard",
+	"move-robber",
+	"choose-victim",
+	"retry-theft",
+] as const satisfies ReadonlyArray<TurnAttempt["kind"]>
+
+/**
+ * Who made the turn attempt the room last accepted, and its kind. Both are
+ * public at the table. The attempt itself is not sent: a discard names its cards.
+ * Views alone cannot tell an accepted trade from a closed one, or who closed it.
+ */
+export const LastAction = Schema.Struct({ seat: SeatId, kind: Schema.Literals(turnKinds) })
+
+export type LastAction = typeof LastAction.Type
+
 /** Normal play as one seat sees it. Its only hand and development cards are the viewer's own. */
 export const PlayingView = Schema.Struct({
 	kind: Schema.Literal("playing"),
 	viewer: SeatId,
 	board: Board,
 	view: PlayerView,
+	/** The accepted turn attempt that produced this view; none right after setup. */
+	action: Schema.Option(LastAction),
 }).check(Schema.makeFilter(ownedBy))
 
 export type PlayingView = typeof PlayingView.Type

@@ -3,6 +3,7 @@ export {
 	RoomVersion,
 	LobbyView,
 	PlacingView,
+	LastAction,
 	PlayingView,
 	RoomView,
 	Submit,

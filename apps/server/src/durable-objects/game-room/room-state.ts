@@ -23,6 +23,7 @@ import {
 import { Board } from "@settle/game-model"
 import {
 	type ClientMessage,
+	LastAction,
 	type Rejection,
 	type RoomRefusal,
 	RoomVersion,
@@ -82,6 +83,7 @@ export const Playing = Schema.Struct({
 	version: RoomVersion,
 	seats: Credentials,
 	game: Game,
+	action: Schema.Option(LastAction),
 })
 
 /** The whole authoritative room. Only `viewFor` turns it into something a socket may receive. */
@@ -90,7 +92,7 @@ export const RoomState = Schema.Union([Lobby, Placing, Playing])
 export type RoomState = typeof RoomState.Type
 
 /** Version of the stored record layout. A stored record with any other tag fails closed. */
-export const storedRoomVersion = 1
+export const storedRoomVersion = 2
 
 /** Storage codec. One encoded, version-tagged `RoomState` is written per accepted transition. */
 export const StoredRoom = Schema.fromJsonString(
@@ -302,7 +304,13 @@ export const step = ({
 			// A complete setup always starts; the engine reports nothing else.
 			onFailure: () => Result.fail({ kind: "wrong-phase" }),
 			onSuccess: game =>
-				Result.succeed({ kind: "playing", version: next(room.version), seats: room.seats, game }),
+				Result.succeed({
+					kind: "playing",
+					version: next(room.version),
+					seats: room.seats,
+					game,
+					action: Option.none(),
+				}),
 		})
 	}
 
@@ -313,7 +321,12 @@ export const step = ({
 
 	if (result.kind === "rejected") return Result.fail({ kind: "turn", reason: result.reason })
 
-	return Result.succeed({ ...room, version: next(room.version), game: result.game })
+	return Result.succeed({
+		...room,
+		version: next(room.version),
+		game: result.game,
+		action: Option.some({ seat, kind: attempt.kind }),
+	})
 }
 
 /** Uniform server randomness. `below(bound)` returns an integer in `[0, bound)`. */
@@ -437,6 +450,7 @@ export const viewFor = ({
 				viewer,
 				board: room.game.board,
 				view: projectFor({ game: room.game, viewer }),
+				action: room.action,
 			}
 	}
 }

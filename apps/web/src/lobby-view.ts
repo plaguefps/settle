@@ -127,7 +127,7 @@ const statusBanner = (model: OnlineModel, h: HtmlBuilder<Message>) =>
 					]
 				: []),
 			...(offersLeave(model.connection)
-				? [h.a([h.Id("back-online"), h.Href("/online")], ["Back to online"])]
+				? [h.a([h.Id("new-room"), h.Href("/")], ["Start a new room"])]
 				: []),
 		],
 	)
@@ -318,7 +318,9 @@ const roomControls = (model: OnlineModel, h: HtmlBuilder<Message>) => [
 			h.span([h.Class("seed seat-badge")], [`You are seat ${view.viewer}`]),
 		),
 	),
-	h.a([h.Href("/"), h.Class("play-online")], ["Local game"]),
+	...Option.toArray(
+		Option.map(model.code, () => h.a([h.Href("/"), h.Class("new-room")], ["New room"])),
+	),
 ]
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Foldkit owns this callback signature.

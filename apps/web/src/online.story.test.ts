@@ -1056,7 +1056,7 @@ describe("online seat removal", () => {
 		}
 	})
 
-	it("stops a removed tab with the host's message and no way back but the online page", () => {
+	it("stops a removed tab with the host's message and no way forward but a new room", () => {
 		const removed = run(guestLobby, [
 			Message.ClosedSocket({ epoch: 1, code: 4001, reason: "removed" }),
 		])

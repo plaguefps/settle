@@ -178,7 +178,7 @@ describe("online seat removal", () => {
 		)
 	})
 
-	it("tells a removed player why, with only the way back to the online page", () => {
+	it("tells a removed player why, with only the way to start a new room", () => {
 		run(
 			{
 				...lobbyAs("B", ["A", "B", "C"]),
@@ -189,7 +189,7 @@ describe("online seat removal", () => {
 			},
 			expect(selector("#online-status .connection")).toHaveText("Removed from the room."),
 			expect(selector("#online-status .notice")).toHaveText("The host removed you from the room."),
-			expect(selector("#back-online")).toHaveAttr("href", "/online"),
+			expect(selector("#new-room")).toHaveAttr("href", "/"),
 			expect(selector("#rejoin-room")).not.toExist(),
 			expect(selector("#reconnect")).not.toExist(),
 			expect(selector("#join-room")).not.toExist(),
@@ -248,16 +248,16 @@ describe("online refused rooms", () => {
 			expect(selector("#rejoin-room")).toBeEnabled(),
 			expect(selector("#reconnect")).toBeEnabled(),
 			expect(selector("#reload-room")).not.toExist(),
-			expect(selector("#back-online")).not.toExist(),
+			expect(selector("#new-room")).not.toExist(),
 		)
 	})
 
 	for (const refusal of ["no-room", "started", "seat-taken"])
-		it(`offers only Back to online for ${refusal}`, () => {
+		it(`offers only Start a new room for ${refusal}`, () => {
 			run(
 				refused(refusal),
-				expect(selector("#back-online")).toHaveText("Back to online"),
-				expect(selector("#back-online")).toHaveAttr("href", "/online"),
+				expect(selector("#new-room")).toHaveText("Start a new room"),
+				expect(selector("#new-room")).toHaveAttr("href", "/"),
 				expect(selector("#rejoin-room")).not.toExist(),
 				expect(selector("#reconnect")).not.toExist(),
 				expect(selector("#reload-room")).not.toExist(),
@@ -270,7 +270,7 @@ describe("online refused rooms", () => {
 			expect(selector("#reload-room")).toHaveText("Reload the room"),
 			expect(selector("#rejoin-room")).not.toExist(),
 			expect(selector("#reconnect")).not.toExist(),
-			expect(selector("#back-online")).not.toExist(),
+			expect(selector("#new-room")).not.toExist(),
 		)
 	})
 

@@ -116,7 +116,7 @@ describe("online drafts", () => {
 		)
 	})
 
-	it("never sends a cancelled or concealed card choice, and drops the hand on the room's next view", () => {
+	it("never sends a cancelled card choice, and drops the choice on the room's next view", () => {
 		const game = developmentGame({ card: "monopoly", beforeRoll: false })
 		const room = fakeRoom(playing(game))
 
@@ -125,39 +125,34 @@ describe("online drafts", () => {
 			Array.head(developmentAttempts(projectFor({ game, viewer: "A" })).plays),
 		)
 
-		const expected = choice.expected
-		const draft = { id: 1, expected, choice: Option.some(choice) }
+		const { expected } = choice
 
 		story(
 			room.update,
 			given(room.tab("A")),
-			message(Message.RevealedDevelopment({ expected })),
-			message(Message.ChoseDevelopment({ id: 1, expected, choice: Option.some(choice) })),
+			message(Message.ChoseDevelopment({ choice })),
 			Command.resolve(
 				FocusOnline({ selector: "#development-choice" }),
 				Message.CompletedPlacementFocus(),
 			),
-			message(Message.CancelledDevelopment({ id: 1, expected })),
+			message(Message.CancelledDevelopment({ expected })),
 			Command.resolve(
 				FocusOnline({ selector: "#development-open-play-monopoly" }),
 				Message.CompletedPlacementFocus(),
 			),
-			message(Message.ChoseDevelopment({ id: 1, expected, choice: Option.some(choice) })),
-			message(Message.SubmittedDevelopment({ draft })),
+			message(Message.SubmittedDevelopment({ choice })),
 			nothingSent,
-			// A concealed development hand must fail this story assertion.
-			model(current =>
-				expect(Option.getOrThrow(current.developmentHand).choice).toEqual(Option.none()),
+			model(current => expect(current.developmentChoice).toEqual(Option.none())),
+			message(Message.ChoseDevelopment({ choice })),
+			Command.resolve(
+				FocusOnline({ selector: "#development-choice" }),
+				Message.CompletedPlacementFocus(),
 			),
-			message(Message.ConcealedDevelopment({ expected })),
-			message(Message.SubmittedDevelopment({ draft })),
-			nothingSent,
-			message(Message.RevealedDevelopment({ expected })),
 			message(Message.AttemptedTurn({ attempt: choice })),
 			...answered(1),
 			Command.resolve(FocusOnline, Message.CompletedPlacementFocus()),
-			model(current => expect(current.developmentHand).toEqual(Option.none())),
-			message(Message.SubmittedDevelopment({ draft })),
+			model(current => expect(current.developmentChoice).toEqual(Option.none())),
+			message(Message.SubmittedDevelopment({ choice })),
 			nothingSent,
 		)
 	})

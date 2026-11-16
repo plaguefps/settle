@@ -3,6 +3,7 @@ import type * as HttpClientError from "effect/http/HttpClientError"
 import { Clipboard } from "@effect/platform-browser"
 import {
 	MaritimeAttempt,
+	PlayDevelopmentAttempt,
 	SeatId,
 	TurnToken,
 	type PlayerView,
@@ -45,7 +46,6 @@ import {
 } from "./connections/room"
 import {
 	BuildKind,
-	DevelopmentHandUI,
 	formatTerms,
 	Message,
 	parseDiscard,
@@ -57,8 +57,7 @@ import {
 } from "./message"
 
 const UiFields = {
-	developmentEpoch: Schema.Int,
-	developmentHand: Schema.Option(DevelopmentHandUI),
+	developmentChoice: Schema.Option(PlayDevelopmentAttempt),
 	tradeDraft: Schema.Option(TradeDraft),
 	selectedMaritime: Schema.Option(MaritimeAttempt),
 	discardDraft: Schema.Option(DiscardDraft),
@@ -72,8 +71,7 @@ const UiFields = {
 }
 
 const initialUi = {
-	developmentEpoch: 0,
-	developmentHand: Option.none(),
+	developmentChoice: Option.none(),
 	discardDraft: Option.none(),
 	tradeDraft: Option.none(),
 	selectedMaritime: Option.none(),
@@ -692,17 +690,11 @@ const countLines = (old: PlayerView, next: PlayerView) => {
 }
 
 /**
- * Lines for the action that produced `next`. A purchase never names its card;
- * the buyer is pointed at its own hand. An exchange reads its
- * counts from the public bank.
+ * Lines for the action that produced `next`. A purchase never names its card.
+ * An exchange reads its counts from the public bank.
  */
 const actionLines = (old: PlayerView, next: PlayerView, { seat, kind }: LastAction) => {
-	if (kind === "buy-development")
-		return [
-			seat === next.own.id
-				? `Seat ${seat} bought a development card. Reveal your hand to inspect it.`
-				: `Seat ${seat} bought a development card.`,
-		]
+	if (kind === "buy-development") return [`Seat ${seat} bought a development card.`]
 
 	if (
 		kind === "play-knight" ||
@@ -884,7 +876,7 @@ const receive = (model: OnlineModel, frame: View): Return => {
 			...model,
 			seat: Option.some(viewer),
 			held: Option.some(frame),
-			developmentHand: Option.none(),
+			developmentChoice: Option.none(),
 			tradeDraft: Option.none(),
 			selectedMaritime: Option.none(),
 			selectedAttempt: Option.none(),
@@ -1327,61 +1319,30 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 				onSuccess: terms => submit(model, tradeAttempt({ draft, terms })),
 			})
 		},
-		SubmittedDevelopment: ({ draft }) =>
-			!developmentContext(model, draft.expected) ||
-			Option.isNone(model.developmentHand) ||
-			!Schema.toEquivalence(DevelopmentHandUI)(model.developmentHand.value, draft) ||
-			Option.isNone(draft.choice)
+		SubmittedDevelopment: ({ choice }) =>
+			!developmentContext(model, choice.expected) ||
+			!Option.exists(model.developmentChoice, current =>
+				Schema.toEquivalence(PlayDevelopmentAttempt)(current, choice),
+			)
 				? { model }
-				: submit(model, draft.choice.value),
-		RevealedDevelopment: ({ expected }) =>
-			!developmentContext(model, expected)
-				? { model }
-				: {
-						model: {
-							...model,
-							developmentEpoch: model.developmentEpoch + 1,
-							developmentHand: Option.some({
-								id: model.developmentEpoch + 1,
-								expected,
-								choice: Option.none(),
-							}),
-						},
-					},
-		ConcealedDevelopment: ({ expected }) =>
-			!developmentContext(model, expected)
-				? { model }
-				: { model: { ...model, developmentHand: Option.none() } },
-		ChoseDevelopment: ({ id, expected, choice }) =>
-			!developmentContext(model, expected) ||
-			Option.isNone(model.developmentHand) ||
-			model.developmentHand.value.id !== id
+				: submit(model, choice),
+		ChoseDevelopment: ({ choice }) =>
+			!developmentContext(model, choice.expected)
 				? { model }
 				: {
-						model: { ...model, developmentHand: Option.some({ id, expected, choice }) },
-						commands: Option.isNone(model.developmentHand.value.choice)
+						model: { ...model, developmentChoice: Option.some(choice) },
+						commands: Option.isNone(model.developmentChoice)
 							? [FocusOnline({ selector: "#development-choice" })]
 							: [],
 					},
-		CancelledDevelopment: ({ id, expected }) =>
-			!developmentContext(model, expected) ||
-			Option.isNone(model.developmentHand) ||
-			model.developmentHand.value.id !== id ||
-			Option.isNone(model.developmentHand.value.choice)
+		CancelledDevelopment: ({ expected }) =>
+			!developmentContext(model, expected) || Option.isNone(model.developmentChoice)
 				? { model }
 				: {
-						model: {
-							...model,
-							developmentEpoch: model.developmentEpoch + 1,
-							developmentHand: Option.some({
-								id: model.developmentEpoch + 1,
-								expected,
-								choice: Option.none(),
-							}),
-						},
+						model: { ...model, developmentChoice: Option.none() },
 						commands: [
 							FocusOnline({
-								selector: `#development-open-${model.developmentHand.value.choice.value.kind}`,
+								selector: `#development-open-${model.developmentChoice.value.kind}`,
 							}),
 						],
 					},

@@ -40,171 +40,121 @@ export const developmentControls = ({
 
 	if (table.kind !== "playing" || !table.running) return h.div([], [])
 	const view = table.view
-	const phase = view.phase
+	const hand = { ...view.own.development, ...developmentAttempts(view) }
+	const expected = { generation: view.generation, revision: view.revision, seat: view.own.id }
 
-	return Option.match(
-		// As on trunk: shown to the seat whose turn it is. With its own offer open, the projected
-		// turn offers no buy or play, so those controls stay disabled.
-		Option.liftPredicate(view, view => phase.kind !== "terminal" && view.own.id === phase.seat),
-		{
-			onNone: () => h.div([], []),
-			onSome: view => {
-				const hand = { ...view.own.development, ...developmentAttempts(view) }
-				const expected = { generation: view.generation, revision: view.revision, seat: view.own.id }
+	const choice = Option.filter(ui.developmentChoice, choice =>
+		Schema.toEquivalence(TurnToken)(choice.expected, expected),
+	)
 
-				const revealed = Option.filter(ui.developmentHand, draft =>
-					Schema.toEquivalence(TurnToken)(draft.expected, expected),
-				)
+	const resourcePlays = Array.filter(
+		hand.plays,
+		play => play.kind === "play-monopoly" || play.kind === "play-year-of-plenty",
+	)
 
-				const resourcePlays = Array.filter(
+	return h.section(
+		[h.AriaLabel("Development cards")],
+		[
+			h.p(
+				[],
+				[
+					`Development deck: ${view.deck}. Cost: ${Array.join(
+						Array.map(
+							Array.filter(Resource.literals, resource => DevelopmentCost[resource] > 0),
+							resource => `${DevelopmentCost[resource]} ${resource}`,
+						),
+						", ",
+					)}.`,
+				],
+			),
+			h.button(
+				[
+					h.Id("buy-development"),
+					h.Disabled(Option.isNone(hand.buy) || screen.busy),
+					...Option.toArray(
+						Option.map(hand.buy, attempt => h.OnClick(Message.AttemptedTurn({ attempt }))),
+					),
+				],
+				["Buy development card"],
+			),
+			h.p([], ["Ready cards. Victory points are information and cannot be played."]),
+			h.ul(
+				[],
+				Array.map(DevelopmentCard.literals, kind =>
+					h.li(
+						[],
+						[
+							`${kind}: ${Array.filter(hand.ready, card => card === kind).length} ready; ${Array.filter(hand.new, card => card === kind).length} bought this turn`,
+						],
+					),
+				),
+			),
+			h.p(
+				[],
+				[
+					"Cards bought this turn cannot be played. Only one action card per turn. Only available plays are offered.",
+				],
+			),
+			...Array.map(
+				Array.filter(
 					hand.plays,
-					play => play.kind === "play-monopoly" || play.kind === "play-year-of-plenty",
-				)
+					play => play.kind === "play-knight" || play.kind === "play-road-building",
+				),
+				attempt =>
+					h.button(
+						[h.Disabled(screen.busy), h.OnClick(Message.AttemptedTurn({ attempt }))],
+						[`Play ${label(attempt)}`],
+					),
+			),
+			...Option.match(choice, {
+				onNone: () =>
+					Array.map(
+						Array.dedupeWith(resourcePlays, (a, b) => a.kind === b.kind),
+						attempt =>
+							h.button(
+								[
+									h.Id(`development-open-${attempt.kind}`),
+									h.OnClick(Message.ChoseDevelopment({ choice: attempt })),
+								],
+								[`Choose ${String.slice(5)(attempt.kind)}`],
+							),
+					),
+				onSome: choice => {
+					const candidates = Array.filter(resourcePlays, attempt => attempt.kind === choice.kind)
 
-				return h.section(
-					[h.AriaLabel("Development cards")],
-					[
-						h.p(
-							[],
-							[
-								`Development deck: ${view.deck}. Cost: ${Array.join(
-									Array.map(
-										Array.filter(Resource.literals, resource => DevelopmentCost[resource] > 0),
-										resource => `${DevelopmentCost[resource]} ${resource}`,
-									),
-									", ",
-								)}.`,
-							],
+					return [
+						h.label(
+							[h.For("development-choice")],
+							[`${String.slice(5)(choice.kind)} resource choice`],
 						),
-						h.button(
+						h.select(
 							[
-								h.Id("buy-development"),
-								h.Disabled(Option.isNone(hand.buy) || screen.busy),
-								...Option.toArray(
-									Option.map(hand.buy, attempt => h.OnClick(Message.AttemptedTurn({ attempt }))),
+								h.Id("development-choice"),
+								h.Value(label(choice)),
+								h.OnChange(value =>
+									Message.ChoseDevelopment({
+										choice: Option.getOrElse(
+											Array.findFirst(candidates, attempt => label(attempt) === value),
+											() => choice,
+										),
+									}),
 								),
 							],
-							["Buy development card"],
-						),
-						h.button(
-							[
-								h.Id("reveal-development"),
-								h.OnClick(
-									Option.isSome(revealed)
-										? Message.ConcealedDevelopment({ expected })
-										: Message.RevealedDevelopment({ expected }),
-								),
-							],
-							[
-								Option.isSome(revealed)
-									? "Hide development hand"
-									: `Reveal seat ${view.own.id} development hand`,
-							],
-						),
-						...Option.toArray(
-							Option.map(revealed, draft =>
-								h.div(
-									[],
-									[
-										h.p([], ["Ready cards. Victory points are information and cannot be played."]),
-										h.ul(
-											[],
-											Array.map(DevelopmentCard.literals, kind =>
-												h.li(
-													[],
-													[
-														`${kind}: ${Array.filter(hand.ready, card => card === kind).length} ready; ${Array.filter(hand.new, card => card === kind).length} bought this turn`,
-													],
-												),
-											),
-										),
-										h.p(
-											[],
-											[
-												"Cards bought this turn cannot be played. Only one action card per turn. Only available plays are offered.",
-											],
-										),
-										...Array.map(
-											Array.filter(
-												hand.plays,
-												play => play.kind === "play-knight" || play.kind === "play-road-building",
-											),
-											attempt =>
-												h.button(
-													[h.Disabled(screen.busy), h.OnClick(Message.AttemptedTurn({ attempt }))],
-													[`Play ${label(attempt)}`],
-												),
-										),
-										...(Option.isNone(draft.choice)
-											? Array.map(
-													Array.dedupeWith(resourcePlays, (a, b) => a.kind === b.kind),
-													attempt =>
-														h.button(
-															[
-																h.Id(`development-open-${attempt.kind}`),
-																h.OnClick(
-																	Message.ChoseDevelopment({
-																		id: draft.id,
-																		expected,
-																		choice: Option.some(attempt),
-																	}),
-																),
-															],
-															[`Choose ${String.slice(5)(attempt.kind)}`],
-														),
-												)
-											: [
-													h.label(
-														[h.For("development-choice")],
-														[`${String.slice(5)(draft.choice.value.kind)} resource choice`],
-													),
-													h.select(
-														[
-															h.Id("development-choice"),
-															h.Value(label(draft.choice.value)),
-															h.OnChange(value =>
-																Message.ChoseDevelopment({
-																	id: draft.id,
-																	expected: draft.expected,
-																	choice: Array.findFirst(
-																		resourcePlays,
-																		attempt =>
-																			Option.isSome(draft.choice) &&
-																			attempt.kind === draft.choice.value.kind &&
-																			label(attempt) === value,
-																	),
-																}),
-															),
-														],
-														Array.map(
-															Array.filter(
-																resourcePlays,
-																attempt =>
-																	Option.isSome(draft.choice) &&
-																	attempt.kind === draft.choice.value.kind,
-															),
-															attempt => h.option([h.Value(label(attempt))], [label(attempt)]),
-														),
-													),
-													h.button(
-														[
-															h.Disabled(screen.busy),
-															h.OnClick(Message.SubmittedDevelopment({ draft })),
-														],
-														["Play selected card"],
-													),
-													h.button(
-														[h.OnClick(Message.CancelledDevelopment({ id: draft.id, expected }))],
-														["Cancel card choice"],
-													),
-												]),
-									],
-								),
+							Array.map(candidates, attempt =>
+								h.option([h.Value(label(attempt))], [label(attempt)]),
 							),
 						),
-					],
-				)
-			},
-		},
+						h.button(
+							[h.Disabled(screen.busy), h.OnClick(Message.SubmittedDevelopment({ choice }))],
+							["Play selected card"],
+						),
+						h.button(
+							[h.OnClick(Message.CancelledDevelopment({ expected }))],
+							["Cancel card choice"],
+						),
+					]
+				},
+			}),
+		],
 	)
 }

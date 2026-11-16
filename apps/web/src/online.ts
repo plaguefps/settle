@@ -1336,7 +1336,8 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 		CancelledDevelopment: ({ id, expected }) =>
 			!developmentContext(model, expected) ||
 			Option.isNone(model.developmentHand) ||
-			model.developmentHand.value.id !== id
+			model.developmentHand.value.id !== id ||
+			Option.isNone(model.developmentHand.value.choice)
 				? { model }
 				: {
 						model: {
@@ -1350,7 +1351,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 						},
 						commands: [
 							FocusOnline({
-								selector: `#development-open-${Option.isSome(model.developmentHand.value.choice) ? model.developmentHand.value.choice.value.kind : "play-monopoly"}`,
+								selector: `#development-open-${model.developmentHand.value.choice.value.kind}`,
 							}),
 						],
 					},

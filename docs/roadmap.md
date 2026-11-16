@@ -130,7 +130,7 @@ Not yet done:
 - There are no turn timers and no handling for an absent player. The game waits.
 - Narrow layout is checked only at 360px in the setup journey. All browser proof is from Chromium. Supported browsers and devices are not named yet.
 - Whole-game accessibility is not verified, including screen readers.
-- The formal-verification checkers for requests and sessions read the removed hot-seat module and need rebuilding on the room path.
+- All five formal-verification checkers read the removed hot-seat module and fail. They need rebuilding on the room path.
 
 ## 8. Release polish
 

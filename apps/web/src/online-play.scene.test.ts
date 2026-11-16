@@ -678,8 +678,14 @@ const namesNoCard = (simulation: SceneSimulation<OnlineModel, Message, never>) =
 describe("online development cards", () => {
 	it("lists a bought card in its buyer's tab without a click and off turn, and only the deck count elsewhere", () => {
 		const game = purchaseGame()
-		const room = rollingRoom({ table: playing(game), dice: [[2, 2]], watching: [] })
+		const room = rollingRoom({ table: playing(game), dice: [[2, 2]], watching: everySeat })
 		const deck = new RegExp(`^Development deck: ${projectFor({ game, viewer: "B" }).deck - 1}\\.`)
+
+		/** The tab `seat` has watched since before the purchase, its log included. */
+		const watching = (
+			seat: SeatId,
+			...steps: ReadonlyArray<SceneStep<OnlineModel, Message, never>>
+		) => scene({ update: room.update, view: onlineView }, given(room.watched(seat).model), ...steps)
 
 		tab(
 			room,
@@ -688,25 +694,33 @@ describe("online development cards", () => {
 			roomAnswers(1),
 			expect(text("knight: 0 ready; 1 bought this turn")).toExist(),
 			expect(role("button", { name: "Play knight" })).not.toExist(),
-			click(role("button", { name: "End turn" })),
-			roomAnswersFocusing(2, "#turn-status"),
-			expect(text("knight: 1 ready; 0 bought this turn")).toExist(),
 		)
 
 		for (const seat of ["B", "C"] as const)
-			tab(room, seat, expect(text(deck)).toExist(), namesNoCard)
-
-		tab(room, "B", click(role("button", { name: "Roll dice" })), roomAnswers(1))
+			watching(
+				seat,
+				namesNoCard,
+				expect(gameLog).toHaveText("Seat A bought a development card."),
+				expect(text(deck)).toExist(),
+			)
 
 		tab(
 			room,
+			"A",
+			click(role("button", { name: "End turn" })),
+			roomAnswersFocusing(1, "#turn-status"),
+		)
+
+		tab(room, "B", click(role("button", { name: "Roll dice" })), roomAnswers(1))
+
+		watching(
 			"A",
 			expect(text("Dice 2 + 2 = 4")).toExist(),
 			expect(text("knight: 1 ready; 0 bought this turn")).toExist(),
 			expect(role("button", { name: "Play knight" })).not.toExist(),
 		)
 
-		for (const seat of ["B", "C"] as const) tab(room, seat, namesNoCard)
+		for (const seat of ["B", "C"] as const) watching(seat, namesNoCard)
 	})
 
 	for (const beforeRoll of [true, false])

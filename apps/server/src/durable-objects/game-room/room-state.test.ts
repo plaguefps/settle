@@ -17,6 +17,7 @@ import {
 	createRoom,
 	Entropy,
 	readStored,
+	Playing,
 	type RoomState,
 	RoomState as RoomStateSchema,
 	seatOf,
@@ -293,7 +294,7 @@ describe("room view values", () => {
 				for (const view of views) {
 					if (view.kind !== "view" || view.view.kind !== "playing") continue
 					const cause = Array.get(taken, index - 1)
-					const placed = Option.exists(cause, ({ kind }) => kind.startsWith("place-"))
+					const placed = Option.exists(cause, ({ kind }) => Str.startsWith("place-")(kind))
 
 					expect(view.view.action).toEqual(
 						placed ? Option.none() : Option.map(cause, ({ seat, kind }) => ({ seat, kind })),
@@ -844,6 +845,8 @@ describe("room storage", () => {
 	it("loads a layout 1 record, written before the last action, with no last action", () => {
 		const reencode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
 		const encodeRoom = Schema.encodeSync(Schema.toCodecJson(RoomStateSchema))
+		const { action: _, ...layoutOneFields } = Playing.fields
+		const encodeLayoutOne = Schema.encodeSync(Schema.toCodecJson(Schema.Struct(layoutOneFields)))
 
 		const live = Option.getOrThrow(
 			Array.findFirst(states, state => state.kind === "playing" && Option.isSome(state.action)),
@@ -851,7 +854,8 @@ describe("room storage", () => {
 
 		// A playing state was found above.
 		if (live.kind !== "playing") throw new Error("Expected a playing room")
-		const { action: _, ...layoutOne } = encodeRoom(live) as { readonly action: unknown }
+		const layoutOne = encodeLayoutOne(live)
+		expect(reencode(layoutOne)).not.toContain('"action"')
 
 		expect(read(Option.some(reencode({ schema: 1, room: layoutOne })))).toEqual({
 			kind: "ready",

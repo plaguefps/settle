@@ -182,7 +182,7 @@ describe("online turns", () => {
 		})
 
 		// On a four the fixture board pays seat A and seat C one brick each, and seat B nothing.
-		const room = rollingRoom({ table: playing(game), dice: [[2, 2]] })
+		const room = rollingRoom({ table: playing(game), dice: [[2, 2]], watching: [] })
 		const brick = (seat: SeatId) => ({ ...handOf(game, seat), brick: handOf(game, seat).brick + 1 })
 		const rolled = { A: brick("A"), B: handOf(game, "B"), C: brick("C") }
 
@@ -233,7 +233,7 @@ describe("online turns", () => {
 			),
 		})
 
-		const room = rollingRoom({ table: playing(game), dice: [[5, 6]] })
+		const room = rollingRoom({ table: playing(game), dice: [[5, 6]], watching: [] })
 		const before = handOf(game, "A")
 
 		tab(
@@ -263,7 +263,7 @@ describe("online turns", () => {
 			),
 		})
 
-		const room = rollingRoom({ table: playing(game), dice: [[3, 4]] })
+		const room = rollingRoom({ table: playing(game), dice: [[3, 4]], watching: [] })
 
 		tab(
 			room,
@@ -969,7 +969,8 @@ const pushedFocus = (room: FakeRoom, seat: SeatId) =>
 	Array.map(room.watched(seat).commands ?? [], command => {
 		assert(command.name).toBe(FocusOnline.name)
 
-		return (command.args as { readonly selector: string }).selector
+		return Schema.decodeUnknownSync(Schema.Struct({ selector: Schema.String }))(command.args)
+			.selector
 	})
 
 const everySeat = ["A", "B", "C"] as const
@@ -989,7 +990,7 @@ const stockedGame = () => {
 
 describe("online focus on views the room pushes", () => {
 	it("focuses the next discarder and then the roller's robber, and leaves a seat with nothing new alone", () => {
-		const room = fakeRoom(playing(discardGame()), everySeat)
+		const room = rollingRoom({ table: playing(discardGame()), dice: [], watching: everySeat })
 
 		tab(
 			room,
@@ -1020,7 +1021,7 @@ describe("online focus on views the room pushes", () => {
 	})
 
 	it("focuses an offer's recipient, not the active seat that could already act or a third seat", () => {
-		const room = fakeRoom(playing(stockedGame()), everySeat)
+		const room = rollingRoom({ table: playing(stockedGame()), dice: [], watching: everySeat })
 
 		tab(
 			room,
@@ -1066,7 +1067,7 @@ describe("online log in every tab", () => {
 		if (turn.kind !== "actions") throw new Error("Expected actions")
 		// Abort the test if the fixture has no required candidate.
 		const attempt = Option.getOrThrow(Array.head(turn.maritime))
-		const room = fakeRoom(playing(game), everySeat)
+		const room = rollingRoom({ table: playing(game), dice: [], watching: everySeat })
 
 		tab(
 			room,
@@ -1082,7 +1083,7 @@ describe("online log in every tab", () => {
 	})
 
 	it("logs a purchase in every tab without naming the card, and points only the buyer at its hand", () => {
-		const room = fakeRoom(playing(purchaseGame()), everySeat)
+		const room = rollingRoom({ table: playing(purchaseGame()), dice: [], watching: everySeat })
 
 		tab(room, "A", click(role("button", { name: "Buy development card" })), roomAnswers(1))
 
@@ -1095,7 +1096,11 @@ describe("online log in every tab", () => {
 
 	for (const card of ["knight", "road-building"] as const)
 		it(`names a played ${card} in every tab`, () => {
-			const room = fakeRoom(playing(developmentGame({ card, beforeRoll: false })), everySeat)
+			const room = rollingRoom({
+				table: playing(developmentGame({ card, beforeRoll: false })),
+				dice: [],
+				watching: everySeat,
+			})
 
 			tab(room, "A", reveal, click(role("button", { name: `Play ${card}` })), roomAnswers(1))
 
@@ -1114,7 +1119,7 @@ describe("online log in every tab", () => {
 				),
 			)
 
-			const room = fakeRoom(playing(game), everySeat)
+			const room = rollingRoom({ table: playing(game), dice: [], watching: everySeat })
 
 			tab(
 				room,
@@ -1138,7 +1143,7 @@ describe("online log in every tab", () => {
 		["A", "Cancel as seat A", "cancelled"],
 	] as const)
 		it(`logs a ${outcome} offer by who closed it in every tab`, () => {
-			const room = fakeRoom(playing(purchaseGame()), everySeat)
+			const room = rollingRoom({ table: playing(purchaseGame()), dice: [], watching: everySeat })
 
 			tab(
 				room,
@@ -1160,7 +1165,7 @@ describe("online log in every tab", () => {
 		})
 
 	it("logs an accepted offer, distinct from a closed one, in every tab", () => {
-		const room = fakeRoom(playing(stockedGame()), everySeat)
+		const room = rollingRoom({ table: playing(stockedGame()), dice: [], watching: everySeat })
 
 		tab(
 			room,

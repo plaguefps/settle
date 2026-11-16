@@ -73,8 +73,7 @@ export type FakeRoom = {
 }
 
 /** A room whose tests never roll. */
-export const fakeRoom = (table: Table, watching: ReadonlyArray<SeatId> = []) =>
-	rollingRoom({ table, dice: [], watching })
+export const fakeRoom = (table: Table) => rollingRoom({ table, dice: [], watching: [] })
 
 /**
  * A room that resolves each roll with the next of `dice`, in order. Each seat in
@@ -84,11 +83,11 @@ export const fakeRoom = (table: Table, watching: ReadonlyArray<SeatId> = []) =>
 export const rollingRoom = ({
 	table: initial,
 	dice,
-	watching = [],
+	watching,
 }: {
 	readonly table: Table
 	readonly dice: ReadonlyArray<Dice>
-	readonly watching?: ReadonlyArray<SeatId>
+	readonly watching: ReadonlyArray<SeatId>
 }): FakeRoom => {
 	let table = initial
 	let version = 7

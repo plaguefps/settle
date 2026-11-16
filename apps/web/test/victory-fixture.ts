@@ -1,6 +1,7 @@
 import { Game, attemptTurn } from "@settle/game-engine"
 import { Array, Option } from "effect"
-import { actingView, purchaseGame } from "./game-fixture"
+import { actingView } from "../../../packages/game-engine/src/view-fixture"
+import { purchaseGame } from "./game-fixture"
 
 export const winningRoadPurchase = () => {
 	let game = purchaseGame()

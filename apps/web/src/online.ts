@@ -693,7 +693,7 @@ const countLines = (old: PlayerView, next: PlayerView) => {
 
 /**
  * Lines for the action that produced `next`. A purchase never names its card;
- * the buyer is pointed at its own hand, as in hot-seat. An exchange reads its
+ * the buyer is pointed at its own hand. An exchange reads its
  * counts from the public bank.
  */
 const actionLines = (old: PlayerView, next: PlayerView, { seat, kind }: LastAction) => {

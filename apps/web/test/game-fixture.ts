@@ -1,5 +1,5 @@
 import { standardDeck } from "@settle/game-engine"
-import { Game, actingSeat, projectFor, startGame } from "@settle/game-engine"
+import { Game, startGame } from "@settle/game-engine"
 import { createSetup, projectSetup, attemptPlacement, type SeatCount } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { Option } from "effect"
@@ -55,6 +55,3 @@ export const purchaseGame = () => {
 		),
 	})
 }
-
-/** The view a client of the seat that must act next receives. */
-export const actingView = (game: Game) => projectFor({ game, viewer: actingSeat({ game }) })

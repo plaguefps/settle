@@ -1,6 +1,7 @@
 import { Game, attemptTurn, standardDeck, type DevelopmentCard } from "@settle/game-engine"
 import { Array, Schema, Option } from "effect"
-import { actingView, purchaseGame } from "./game-fixture"
+import { actingView } from "../../../packages/game-engine/src/view-fixture"
+import { purchaseGame } from "./game-fixture"
 import { winningRoadPurchase } from "./victory-fixture"
 
 export const developmentGame = ({

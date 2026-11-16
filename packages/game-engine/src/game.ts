@@ -1814,10 +1814,9 @@ export const DrawView = Schema.Union([
 export type DrawView = typeof DrawView.Type
 
 /**
- * Local-only. Returns the pending or failed draw for a runner that owns
- * randomness in the same process, such as local hot-seat play. Its requests
- * carry server-only state, so a networked room must never send a `DrawView`;
- * it resolves draws itself and sends `projectFor` views instead.
+ * Returns the pending or failed draw for the room, which owns randomness.
+ * Its requests carry server-only state, so the room must never send a
+ * `DrawView`; it resolves draws itself and sends `projectFor` views instead.
  */
 export const projectDraw = ({ game }: { readonly game: Game }): Option.Option<DrawView> => {
 	const { progress } = game

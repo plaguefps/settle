@@ -7,6 +7,7 @@ export {
 	RoomView,
 	Submit,
 	Start,
+	Remove,
 	ClientMessage,
 	Rejection,
 	View,
@@ -14,6 +15,7 @@ export {
 	Rejected,
 	ServerMessage,
 	maxClientFrame,
+	removedClose,
 	ClientFrame,
 	ServerFrame,
 } from "./messages"

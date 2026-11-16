@@ -38,6 +38,14 @@ export type SecretHash = typeof SecretHash.Type
 
 export const SeatCredential = Schema.Struct({ seat: SeatId, hash: SecretHash })
 
+/**
+ * The only per-socket state: the seat and the credential hash the socket was
+ * accepted with. It survives hibernation and stays far below the 16 KiB limit.
+ * A socket whose attachment does not decode, such as one accepted before the
+ * hash was recorded, is closed as seatless and never trusted.
+ */
+export const SocketSeat = Schema.Struct({ seat: SeatId, hash: SecretHash })
+
 export type SeatCredential = typeof SeatCredential.Type
 
 const utf8 = new TextEncoder()
@@ -172,6 +180,21 @@ export const claimSeat = ({
 	})
 }
 
+/**
+ * True while `hash` is still the credential stored for `seat`. A socket
+ * carries the hash it was accepted with; once the host removes the seat, or
+ * the seat is claimed again by someone else, its sockets hold nothing.
+ */
+export const holds = ({
+	room,
+	seat,
+	hash,
+}: {
+	readonly room: RoomState
+	readonly seat: SeatId
+	readonly hash: SecretHash
+}) => Array.some(room.seats, claimed => claimed.seat === seat && sameHash(claimed.hash, hash))
+
 export const seatOf = ({
 	room,
 	hash,
@@ -244,6 +267,21 @@ export const step = ({
 			version: next(room.version),
 			seats: room.seats,
 			setup: createSetup({ board: room.board, seatCount: seatCount.value, generation: 0 }),
+		})
+	}
+
+	if (message.kind === "remove") {
+		if (room.kind !== "lobby") return Result.fail({ kind: "wrong-phase" })
+
+		if (seat !== host) return Result.fail({ kind: "not-host" })
+
+		if (message.seat === host || !Array.some(room.seats, claimed => claimed.seat === message.seat))
+			return Result.fail({ kind: "not-removable" })
+
+		return Result.succeed({
+			...room,
+			version: next(room.version),
+			seats: Array.filter(room.seats, claimed => claimed.seat !== message.seat),
 		})
 	}
 

@@ -173,6 +173,7 @@ const serverMessages: readonly ServerMessage[] = [
 		id: Option.some(10),
 		reason: { kind: "turn", reason: { kind: "stale-token" } },
 	},
+	{ kind: "rejected", id: Option.some(11), reason: { kind: "not-removable" } },
 ]
 
 const clientMessages: readonly ClientMessage[] = [
@@ -190,6 +191,7 @@ const clientMessages: readonly ClientMessage[] = [
 		},
 	},
 	{ kind: "submit", id: 3, attempt: endTurn },
+	{ kind: "remove", id: 4, seat: "B" },
 ]
 
 /** Every property path reachable from a schema, with each AST node reached. */

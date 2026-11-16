@@ -14,9 +14,11 @@ import {
 	notConnectedText,
 	notSentText,
 	offersJoin,
+	offersLeave,
 	offersReconnect,
 	probeAfter,
 	refusedControl,
+	removedText,
 	updateOnline,
 	type OnlineModel,
 } from "./online"
@@ -970,5 +972,145 @@ describe("online cookie planted on the socket path", () => {
 			run(again.model, [Message.ElapsedReconnectDelay({ epoch: 1 + 4 * probeAfter })]).model,
 		).toBe(again.model)
 		expect(Array.filter(names(again.commands), name => name === "ClaimSeat")).toHaveLength(2)
+	})
+})
+
+describe("online seat removal", () => {
+	const lobbyFrame = (viewer: "A" | "B" | "C", claimed: ReadonlyArray<string>): View => ({
+		kind: "view",
+		version: 4,
+		view: {
+			kind: "lobby",
+			viewer,
+			host: "A",
+			board: frame(5).view.board,
+			seats: Array.map(["A", "B", "C", "D"] as const, id => ({
+				id,
+				claimed: claimed.includes(id),
+			})),
+		},
+	})
+
+	const hostLobby = seatedWith(lobbyFrame("A", ["A", "B", "C"]))
+	const guestLobby = seatedWith(lobbyFrame("B", ["A", "B", "C"]))
+
+	it("sends the host's removal once, with a reply timer, and keeps controls busy until it settles", () => {
+		const sent = run(hostLobby, [Message.ClickedRemove({ seat: "B" })])
+
+		expect(sent.commands).toEqual([
+			{ name: "SendFrame", args: { message: { kind: "remove", id: 1, seat: "B" } } },
+			{ name: "AwaitReply", args: { id: 1 } },
+		])
+		expect(sent.model.pending).toEqual(Option.some(1))
+		expect(run(sent.model, [Message.ClickedRemove({ seat: "C" })]).commands).toEqual([])
+
+		const settledRemoval = run(sent.model, [
+			frameMessage(1, { ...lobbyFrame("A", ["A", "C"]), version: 5 }),
+			Message.ReceivedFrame({ epoch: 1, message: { kind: "accepted", id: 1 } }),
+		])
+
+		expect(settledRemoval.model.pending).toEqual(Option.none())
+		expect(settledRemoval.model.log.at(-1)).toBe("Seats claimed: A, C.")
+	})
+
+	it("sends nothing for a guest, the host's own seat, an open seat, or while not connected", () => {
+		for (const [label, model, seat] of [
+			["a guest", guestLobby, "C"],
+			["the host's own seat", hostLobby, "A"],
+			["an open seat", hostLobby, "D"],
+			["a pending action", { ...hostLobby, pending: Option.some(9) }, "B"],
+			[
+				"a dropped socket",
+				{ ...hostLobby, connection: { kind: "waiting", epoch: 1, attempt: 1 } },
+				"B",
+			],
+		] as const) {
+			const after = run(model, [Message.ClickedRemove({ seat })])
+			expect({ label, commands: after.commands }).toEqual({ label, commands: [] })
+		}
+	})
+
+	it("stops a removed tab with the host's message and no way back but the online page", () => {
+		const removed = run(guestLobby, [
+			Message.ClosedSocket({ epoch: 1, code: 4001, reason: "removed" }),
+		])
+
+		expect(removed.commands).toEqual([])
+		expect(removed.model.connection).toEqual({ kind: "stopped", reason: "removed" })
+		expect(removed.model.notice).toEqual(Option.some(removedText))
+		expect(removed.model.seat).toEqual(Option.none())
+		expect(removed.model.held).toEqual(Option.none())
+		expect(offersJoin(removed.model)).toBe(false)
+		expect(offersReconnect(removed.model.connection)).toBe(false)
+		expect(offersLeave(removed.model.connection)).toBe(true)
+
+		// Nothing the player clicks, and no stale timer or socket event, reconnects or claims.
+		const later = run(removed.model, [
+			Message.ClickedReconnect(),
+			Message.ClickedJoin(),
+			Message.ElapsedReconnectDelay({ epoch: 1 }),
+			Message.FailedSocket({ epoch: 1 }),
+			Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+		])
+
+		expect(later.commands).toEqual([])
+		expect(later.model).toEqual(removed.model)
+	})
+
+	it("says a pending action was not applied when the removal closes the socket, and never resends it", () => {
+		// A guest's only lobby action is refused by the room, so the one in flight is set directly.
+		const inFlight: OnlineModel = { ...guestLobby, nextId: 4, pending: Option.some(3) }
+
+		const closed = run(inFlight, [
+			Message.ClosedSocket({ epoch: 1, code: 4001, reason: "removed" }),
+			Message.FailedSend({ id: 3, reason: "not-connected" }),
+			Message.TimedOutReply({ id: 3 }),
+		])
+
+		expect(closed.model.notice).toEqual(
+			Option.some(`${removedText} Your last action was not applied.`),
+		)
+		expect(closed.model.pending).toEqual(Option.none())
+		expect(names(closed.commands)).not.toContain("SendFrame")
+		expect(closed.model.connection).toEqual({ kind: "stopped", reason: "removed" })
+	})
+
+	it("never claims from the lobby when connects keep failing, so a player removed while offline is not re-seated", () => {
+		// The socket dropped before the host removed seat B, so the 4001 close never arrived. Every
+		// reconnect is now refused, and a claim would quietly take a fresh seat in the lobby.
+		const offline = run(guestLobby, [
+			Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+			...Array.flatMap(Array.range(1, 2 * probeAfter), epoch => [
+				Message.ElapsedReconnectDelay({ epoch }),
+				Message.FailedSocket({ epoch: epoch + 1 }),
+			]),
+		])
+
+		expect(names(offline.commands)).not.toContain("ClaimSeat")
+		expect(offline.model.request).toEqual({ kind: "none" })
+		expect(offline.model.connection.kind).toBe("waiting")
+		expect(offline.model.seat).toEqual(Option.some("B"))
+		// Joining stays the player's own choice.
+		expect(offersJoin(offline.model)).toBe(true)
+	})
+
+	it("keeps the removal notice when a copy finishes afterwards", () => {
+		const removed = run(guestLobby, [
+			Message.ClosedSocket({ epoch: 1, code: 4001, reason: "removed" }),
+			Message.CopiedInvite({ copied: true }),
+			Message.CopiedInvite({ copied: false }),
+		])
+
+		expect(removed.model.notice).toEqual(Option.some(removedText))
+	})
+
+	it("shows the join screen on a fresh load without claiming a seat", () => {
+		const reloaded = run(initOnline({ origin, code: Option.some(code) }), [
+			Message.FailedSocket({ epoch: 1 }),
+		])
+
+		expect(reloaded.model.connection).toEqual({ kind: "idle" })
+		expect(reloaded.commands).toEqual([])
+		expect(reloaded.model.request).toEqual({ kind: "none" })
 	})
 })

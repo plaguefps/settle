@@ -14,6 +14,7 @@ import {
 	ClientMessage,
 	MessageId,
 	type Rejection,
+	removedClose,
 	RoomCode,
 	RoomsApi,
 	View,
@@ -62,11 +63,12 @@ export const Connection = Schema.Union([
 	 * because it no longer knows this browser's seat. `seat-mismatch`: the room
 	 * sent a view for a seat this browser does not hold, which was not shown.
 	 * `socket-refused`: a claim returned this browser's seat, yet the room kept
-	 * refusing its socket.
+	 * refusing its socket. `removed`: the host removed this browser's seat; only
+	 * opening the invite link again can seat it.
 	 */
 	Schema.Struct({
 		kind: Schema.Literal("stopped"),
-		reason: Schema.Literals(["seat-unknown", "seat-mismatch", "socket-refused"]),
+		reason: Schema.Literals(["seat-unknown", "seat-mismatch", "socket-refused", "removed"]),
 	}),
 	/** A probe claim was refused with this room refusal kind. Retrying would not help. */
 	Schema.Struct({ kind: Schema.Literal("refused"), refusal: Schema.String }),
@@ -197,6 +199,14 @@ const refusalControl = (refusal: string) =>
 /** The control a refused tab offers: Join again, Reload the room, or Back to online. */
 export const refusedControl = (connection: Connection) =>
 	connection.kind === "refused" ? refusalControl(connection.refusal) : Option.none()
+
+/** Whether the banner's only way forward is the link back to the online page. */
+export const offersLeave = (connection: Connection) =>
+	Option.contains(refusedControl(connection), "leave") ||
+	(connection.kind === "stopped" && connection.reason === "removed")
+
+/** Shown when the host removed this browser's seat. */
+export const removedText = "The host removed you from the room."
 
 /**
  * How long a sent action may wait for `Accepted` or `Rejected`. The room
@@ -399,7 +409,8 @@ const rejectionText = (reason: Rejection) =>
 			turn: ({ reason }) =>
 				`The room rejected that action: ${reason.kind}. Choose a current action.`,
 			"wrong-seat": () => "The room rejected that action: it belongs to another seat.",
-			"not-host": () => "Only seat A, the host, can start the game.",
+			"not-host": () => "Only seat A, the host, can do that.",
+			"not-removable": () => "Only another player's taken seat can be removed.",
 			roster: () => "The game needs seats A to C or A to D claimed before it can start.",
 			"wrong-phase": () => "The room rejected that action: the game has moved on.",
 			malformed: () => "The room could not read that message.",
@@ -913,6 +924,23 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 
 			return send({ ...model, notice: Option.none() }, id => ({ kind: "start", id }))
 		},
+		ClickedRemove: ({ seat }) => {
+			if (
+				Option.isSome(model.pending) ||
+				model.connection.kind !== "open" ||
+				seat === host ||
+				!Option.exists(
+					model.held,
+					frame =>
+						frame.view.kind === "lobby" &&
+						frame.view.viewer === host &&
+						Array.some(frame.view.seats, shown => shown.id === seat && shown.claimed),
+				)
+			)
+				return { model }
+
+			return send({ ...model, notice: Option.none() }, id => ({ kind: "remove", id, seat }))
+		},
 		ClickedReconnect: () =>
 			// Reconnecting cannot change the seat a cookie maps to, and must not race a claim.
 			model.request.kind === "none" && offersReconnect(model.connection)
@@ -933,14 +961,18 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 				onNone: () => ({ model }),
 				onSome: link => ({ model, commands: [CopyInvite({ link })] }),
 			}),
-		CopiedInvite: ({ copied }) => ({
-			model: {
-				...model,
-				notice: Option.some(
-					copied ? "Invite link copied." : "Copy failed. Select the link and copy it.",
-				),
-			},
-		}),
+		CopiedInvite: ({ copied }) =>
+			// A copy that finishes after the host removed this player must not hide why they left.
+			model.connection.kind === "stopped" && model.connection.reason === "removed"
+				? { model }
+				: {
+						model: {
+							...model,
+							notice: Option.some(
+								copied ? "Invite link copied." : "Copy failed. Select the link and copy it.",
+							),
+						},
+					},
 		OpenedSocket: ({ epoch }) =>
 			model.connection.kind !== "connecting" || model.connection.epoch !== epoch
 				? { model }
@@ -1000,12 +1032,16 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 
 			// The browser cannot read why an upgrade failed. One claim asks the room: with this
 			// browser's cookie it returns the held seat and sets no new one. A tab that holds no
-			// seat, or has a request in flight, does not probe.
+			// seat, or has a request in flight, does not probe. Neither does a tab in the lobby:
+			// there a claim whose cookie matches nothing takes a fresh seat, which would quietly
+			// re-seat a player the host removed while their socket was down. Once the game has
+			// started, a claim can only return a held seat or be refused.
 			if (
 				Option.isNone(model.seat) ||
 				Option.isNone(model.code) ||
 				model.request.kind !== "none" ||
-				Option.isSome(model.pending)
+				Option.isSome(model.pending) ||
+				!Option.exists(model.held, frame => frame.view.kind !== "lobby")
 			)
 				return wait(counted, attempt, unreachable(attempt))
 
@@ -1026,6 +1062,25 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 		ReleasedSocket: () => ({ model }),
 		ClosedSocket: ({ epoch, code, reason }) => {
 			if (model.connection.kind !== "open" || model.connection.epoch !== epoch) return { model }
+
+			// The host removed this seat. Nothing retries, probes, or rejoins: a claim would seat
+			// this browser again behind the host's back. Only the invite link brings it back.
+			if (code === removedClose.code)
+				return {
+					model: {
+						...model,
+						connection: { kind: "stopped", reason: "removed" },
+						seat: Option.none(),
+						held: Option.none(),
+						pending: Option.none(),
+						placementError: Option.none(),
+						notice: Option.some(
+							Option.isSome(model.pending)
+								? `${removedText} Your last action was not applied.`
+								: removedText,
+						),
+					},
+				}
 
 			if (reason === "room-unavailable")
 				return {

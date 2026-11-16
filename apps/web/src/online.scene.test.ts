@@ -38,7 +38,7 @@ import {
 import { developmentAttempts } from "./development-view"
 import { onlineView } from "./lobby-view"
 import { init, Message, update } from "./main"
-import { FocusOnline, initOnline, updateOnline, type OnlineModel } from "./online"
+import { FocusOnline, initOnline, removedText, updateOnline, type OnlineModel } from "./online"
 import { view } from "./view"
 
 const seats = ["A", "B", "C"] as const satisfies ReadonlyArray<SeatId>
@@ -98,6 +98,111 @@ describe("online lobby", () => {
 			expect(selector("#reconnect")).toExist(),
 			expect(selector("#rejoin-room")).toHaveText("Join again"),
 			expect(selector("#online-status .connection")).toHaveText("Disconnected from the room."),
+		)
+	})
+})
+
+describe("online seat removal", () => {
+	const lobbyAs = (viewer: SeatId, claimed: ReadonlyArray<SeatId>): OnlineModel => ({
+		...initOnline({ origin, code: Option.some(code) }),
+		connection: { kind: "open", epoch: 1, attempt: 0 },
+		seat: Option.some(viewer),
+		held: Option.some({
+			kind: "view",
+			version: 3,
+			view: {
+				kind: "lobby",
+				viewer,
+				host: "A",
+				board,
+				seats: Array.map(["A", "B", "C", "D"] as const, id => ({
+					id,
+					claimed: claimed.includes(id),
+				})),
+			},
+		}),
+	})
+
+	it("gives the host a Remove control beside every other taken seat", () => {
+		run(
+			lobbyAs("A", ["A", "B", "C"]),
+			expect(role("button", { name: "Remove seat B" })).toBeEnabled(),
+			expect(role("button", { name: "Remove seat C" })).toBeEnabled(),
+			expect(selector("#remove-seat-A")).not.toExist(),
+			expect(selector("#remove-seat-D")).not.toExist(),
+			expectAll(all.selector(".remove-seat")).toHaveCount(2),
+		)
+	})
+
+	for (const [label, model] of [
+		["an action awaits the room", { ...lobbyAs("A", ["A", "B", "C"]), pending: Option.some(2) }],
+		[
+			"the socket is reconnecting",
+			{
+				...lobbyAs("A", ["A", "B", "C"]),
+				connection: { kind: "waiting", epoch: 1, attempt: 1 },
+			},
+		],
+	] as const)
+		it(`disables Remove, like Start, while ${label}`, () => {
+			run(
+				model,
+				expect(role("button", { name: "Remove seat B" })).toBeDisabled(),
+				expect(selector("#start-game")).toBeDisabled(),
+			)
+		})
+
+	it("shows guests no Remove control", () => {
+		run(lobbyAs("B", ["A", "B", "C"]), expectAll(all.selector(".remove-seat")).toHaveCount(0))
+	})
+
+	for (const [claimed, open] of [
+		[["A", "C", "D"], "B"],
+		[["A", "C"], "B"],
+		[["A", "B", "D"], "C"],
+	] as const)
+		it(`names the open seat a removal left between taken seats (${Array.join(claimed, ", ")})`, () => {
+			run(
+				lobbyAs("A", claimed),
+				expect(selector("#start-game")).toBeDisabled(),
+				expect(
+					text(
+						`Seat ${open} is open; the next player to join takes it. A game needs seats A to C or A to D taken.`,
+					),
+				).toExist(),
+			)
+		})
+
+	it("keeps the plain player-count hint when no seat is skipped", () => {
+		run(
+			lobbyAs("A", ["A", "B"]),
+			expect(text("A game needs three or four players. Share the invite link below.")).toExist(),
+		)
+	})
+
+	it("tells a removed player why, with only the way back to the online page", () => {
+		run(
+			{
+				...lobbyAs("B", ["A", "B", "C"]),
+				seat: Option.none(),
+				held: Option.none(),
+				connection: { kind: "stopped", reason: "removed" },
+				notice: Option.some(removedText),
+			},
+			expect(selector("#online-status .connection")).toHaveText("Removed from the room."),
+			expect(selector("#online-status .notice")).toHaveText("The host removed you from the room."),
+			expect(selector("#back-online")).toHaveAttr("href", "/online"),
+			expect(selector("#rejoin-room")).not.toExist(),
+			expect(selector("#reconnect")).not.toExist(),
+			expect(selector("#join-room")).not.toExist(),
+			expect(selector("#reload-room")).not.toExist(),
+			expect(selector("#copy-invite")).not.toExist(),
+			expectAll(all.selector("button")).toHaveCount(0),
+			expect(
+				text(
+					"You are no longer in this room. To play again, open the invite link the host sends you.",
+				),
+			).toExist(),
 		)
 	})
 })

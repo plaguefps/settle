@@ -2,7 +2,14 @@ import type { Document, Html, HtmlBuilder } from "foldkit/html"
 import { type LobbyView } from "@settle/protocol"
 import { Array, Option, String as Str } from "effect"
 import { Message } from "./main"
-import { inviteLink, offersJoin, offersReconnect, type OnlineModel, refusedControl } from "./online"
+import {
+	inviteLink,
+	offersJoin,
+	offersLeave,
+	offersReconnect,
+	type OnlineModel,
+	refusedControl,
+} from "./online"
 import { type Screen } from "./session-view"
 import { page, tableSection } from "./view"
 
@@ -74,7 +81,9 @@ const connectionText = (model: OnlineModel) => {
 				? "Disconnected from the room."
 				: connection.reason === "socket-refused"
 					? "Disconnected: the room refuses this browser's connection."
-					: "Disconnected: the room sent a view for another seat."
+					: connection.reason === "removed"
+						? "Removed from the room."
+						: "Disconnected: the room sent a view for another seat."
 		case "refused":
 			return "The room refused this browser."
 	}
@@ -126,7 +135,7 @@ const statusBanner = (model: OnlineModel, h: HtmlBuilder<Message>) =>
 						),
 					]
 				: []),
-			...(Option.contains(refusedControl(model.connection), "leave")
+			...(offersLeave(model.connection)
 				? [h.a([h.Id("back-online"), h.Href("/online")], ["Back to online"])]
 				: []),
 		],
@@ -135,6 +144,16 @@ const statusBanner = (model: OnlineModel, h: HtmlBuilder<Message>) =>
 const contiguous = (claimed: ReadonlyArray<string>) =>
 	(claimed.length === 3 || claimed.length === 4) &&
 	Array.every(claimed, (seat, index) => seat === "ABCD"[index])
+
+/** The first open seat that a taken seat follows: the gap a removal leaves, which the next joiner fills. */
+const firstGap = (lobby: LobbyView) =>
+	Option.flatMap(
+		Array.findFirstIndex(lobby.seats, seat => !seat.claimed),
+		index =>
+			Array.some(lobby.seats.slice(index + 1), seat => seat.claimed)
+				? Option.map(Array.get(lobby.seats, index), seat => seat.id)
+				: Option.none(),
+	)
 
 const lobbyPanel = (model: OnlineModel, lobby: LobbyView, h: HtmlBuilder<Message>): Html => {
 	const claimed = Array.map(
@@ -157,7 +176,27 @@ const lobbyPanel = (model: OnlineModel, lobby: LobbyView, h: HtmlBuilder<Message
 					h.li(
 						[h.Class(seat.claimed ? "claimed" : "open")],
 						[
-							`Seat ${seat.id}: ${seat.claimed ? "taken" : "open"}${seat.id === lobby.viewer ? " (you)" : ""}${seat.id === lobby.host ? " (host)" : ""}`,
+							h.span(
+								[],
+								[
+									`Seat ${seat.id}: ${seat.claimed ? "taken" : "open"}${seat.id === lobby.viewer ? " (you)" : ""}${seat.id === lobby.host ? " (host)" : ""}`,
+								],
+							),
+							// Only the host sees this, and only beside another player's taken seat.
+							...(isHost && seat.claimed && seat.id !== lobby.host
+								? [
+										h.button(
+											[
+												h.Id(`remove-seat-${seat.id}`),
+												h.Class("remove-seat"),
+												h.AriaLabel(`Remove seat ${seat.id}`),
+												h.Disabled(busy),
+												h.OnClick(Message.ClickedRemove({ seat: seat.id })),
+											],
+											["Remove"],
+										),
+									]
+								: []),
 						],
 					),
 				),
@@ -177,7 +216,12 @@ const lobbyPanel = (model: OnlineModel, lobby: LobbyView, h: HtmlBuilder<Message
 							[],
 							[
 								!ready
-									? "A game needs three or four players. Share the invite link below."
+									? Option.match(firstGap(lobby), {
+											onNone: () =>
+												"A game needs three or four players. Share the invite link below.",
+											onSome: open =>
+												`Seat ${open} is open; the next player to join takes it. A game needs seats A to C or A to D taken.`,
+										})
 									: claimed.length === 3
 										? "Seat D stays open. Start now for three players, or wait for a fourth."
 										: "All four seats are taken.",
@@ -261,9 +305,11 @@ const entryPanel = (model: OnlineModel, h: HtmlBuilder<Message>): Html => {
 			h.p(
 				[],
 				[
-					model.connection.kind === "unavailable" || model.connection.kind === "refused"
-						? "This room cannot be loaded."
-						: "Waiting for the room.",
+					model.connection.kind === "stopped" && model.connection.reason === "removed"
+						? "You are no longer in this room. To play again, open the invite link the host sends you."
+						: model.connection.kind === "unavailable" || model.connection.kind === "refused"
+							? "This room cannot be loaded."
+							: "Waiting for the room.",
 				],
 			),
 		],
@@ -335,7 +381,10 @@ export const onlineView = (model: OnlineModel, h: HtmlBuilder<Message>): Documen
 								onNone: () => entryPanel(model, h),
 								onSome: lobby => lobbyPanel(model, lobby, h),
 							}),
-							invitePanel(model, h),
+							// A removed player gets only the way back, not the link to hand on.
+							...(model.connection.kind === "stopped" && model.connection.reason === "removed"
+								? []
+								: [invitePanel(model, h)]),
 						],
 					),
 				],

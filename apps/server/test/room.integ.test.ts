@@ -1,6 +1,7 @@
 // oxlint-disable effecttsgo/unstable-api-usage -- the suite talks to the stack through effect/http and builds room paths from effect/http-api.
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as Test from "@alchemy.run/test/Vitest"
+import { NodeSocket } from "@effect/platform-node"
 import { type SeatId } from "@settle/game-engine"
 import {
 	type ClaimSeat,
@@ -8,6 +9,7 @@ import {
 	ClientFrame,
 	type ClientMessage,
 	CreatedRoom,
+	removedClose,
 	RoomRefusal,
 	roomPaths,
 	RoomsApi,
@@ -17,13 +19,14 @@ import {
 	type View,
 } from "@settle/protocol"
 import * as Alchemy from "alchemy"
-import { Array, Effect, identity, Option, Schedule, Schema, String as Str } from "effect"
+import { Array, Effect, identity, Option, Predicate, Schedule, Schema, String as Str } from "effect"
 import { HttpApiClient } from "effect/http-api"
 import * as Cookies from "effect/http/Cookies"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as Url from "effect/http/Url"
 import { expect } from "vite-plus/test"
 import Stack from "../../../infra/alchemy.run"
 
@@ -47,6 +50,8 @@ interface Seat {
 	readonly seat: SeatId
 	readonly socket: WebSocket
 	readonly frames: Array<{ readonly text: string; readonly message: ServerMessage }>
+	/** The close the socket received, once it has. */
+	readonly closes: Array<{ readonly code: number; readonly reason: string }>
 }
 
 const occurrences = (text: string, needle: string) => Str.split(needle)(text).length - 1
@@ -86,13 +91,18 @@ const connect = (origin: string, code: CreatedRoom["code"], seat: SeatId, cookie
 		])
 
 		const frames: Seat["frames"] = []
+		const closes: Seat["closes"] = []
 
 		socket.addEventListener("message", event => {
 			const text = String(event.data)
 			frames.push({ text, message: decodeFrame(text) })
 		})
 
-		socket.addEventListener("open", () => resume(Effect.succeed({ seat, socket, frames })))
+		socket.addEventListener("close", event =>
+			closes.push({ code: event.code, reason: event.reason }),
+		)
+
+		socket.addEventListener("open", () => resume(Effect.succeed({ seat, socket, frames, closes })))
 		socket.addEventListener("error", () => resume(Effect.die(new Error(`socket ${seat} refused`))))
 	})
 
@@ -370,6 +380,551 @@ test(
 		expect(alone).toBe(false)
 	}),
 	60_000,
+)
+
+/** The reply to message `id` on this socket, once it has arrived. */
+const replyTo = (seat: Seat, id: number) =>
+	Array.findFirst(seat.frames, ({ message }) =>
+		message.kind === "accepted"
+			? message.id === id
+			: message.kind === "rejected" && Option.contains(message.id, id),
+	).pipe(Option.map(({ message }) => message))
+
+const until = <A>(probe: () => Option.Option<A>) =>
+	Effect.suspend(() => Effect.fromOption(probe())).pipe(
+		Effect.retry({ times: 200, schedule: Schedule.spaced("50 millis") }),
+		Effect.orDie,
+	)
+
+/** Sends `message` from `from` and waits for the room's reply to it. */
+const ask = (from: Seat, message: ClientMessage) =>
+	Effect.gen(function* () {
+		from.socket.send(encodeMessage(message))
+
+		return yield* until(() => replyTo(from, message.id))
+	})
+
+const closeOf = (seat: Seat) => until(() => Array.head(seat.closes))
+
+const claimedSeats = (view: View) =>
+	view.view.kind === "lobby"
+		? Array.map(
+				Array.filter(view.view.seats, seat => seat.claimed),
+				seat => seat.id,
+			)
+		: []
+
+/** A lobby with seats A to the last of `guests` claimed, and a socket open for each. */
+const lobbyWith = (origin: string, guests: ReadonlyArray<SeatId>) =>
+	Effect.gen(function* () {
+		const created = yield* post(origin, paths.rooms.create(), CreatedRoom, {})
+		const { code } = created.body
+		const cookies: Array<readonly [SeatId, string]> = [["A", created.cookie]]
+
+		for (const guest of guests) {
+			const claimed = yield* post(origin, claimPath(code), ClaimedSeat, { seat: guest })
+			expect(claimed.body.seat).toBe(guest)
+			cookies.push([guest, claimed.cookie])
+		}
+
+		const seats = yield* Effect.forEach(cookies, ([seat, cookie]) =>
+			connect(origin, code, seat, cookie),
+		)
+
+		yield* settled(
+			seats,
+			Array.map(seats, () => 0),
+		)
+
+		const cookieOf = (seat: SeatId) =>
+			Option.getOrThrow(Array.findFirst(cookies, ([held]) => held === seat))[1]
+
+		return { code, seats, cookieOf, host: seatAt(seats, 0) }
+	})
+
+const closeAll = (seats: ReadonlyArray<Seat>) =>
+	Effect.sync(() => {
+		for (const seat of seats) seat.socket.close(1000, "done")
+	})
+
+test(
+	"the host removes a seat: its sockets close with 4001 and get nothing more, the others see the new lobby, and its cookie is refused",
+	Effect.gen(function* () {
+		const { url } = yield* stack
+		const origin = Option.getOrThrow(Option.fromNullishOr(url))
+		const room = yield* lobbyWith(origin, ["B", "C"])
+		const [firstB, seatC] = [seatAt(room.seats, 1), seatAt(room.seats, 2)]
+		// Seat B has a second tab open on the same cookie.
+		const secondB = yield* connect(origin, room.code, "B", room.cookieOf("B"))
+		yield* settled([secondB], [0])
+		const bFrames = [firstB.frames.length, secondB.frames.length]
+		const cFrames = seatC.frames.length
+		const removal = id++
+
+		const answer = yield* ask(room.host, { kind: "remove", id: removal, seat: "B" })
+		expect(answer).toEqual({ kind: "accepted", id: removal })
+
+		for (const seatB of [firstB, secondB]) {
+			const closed = yield* closeOf(seatB)
+			expect(closed).toEqual({
+				code: removedClose.code,
+				reason: removedClose.reason,
+			})
+		}
+
+		// Nothing reached a removed socket after the removal.
+		expect([firstB.frames.length, secondB.frames.length]).toEqual(bFrames)
+
+		// The host's own view comes before its Accepted, and shows seat B open; so does C's.
+		const hostFrames = Array.map(room.host.frames, ({ message }) => message)
+		const accepted = Array.findFirstIndex(hostFrames, message => message.kind === "accepted")
+		const lastView = Array.findLastIndex(hostFrames, message => message.kind === "view")
+		expect(Option.getOrThrow(lastView)).toBeLessThan(Option.getOrThrow(accepted))
+		expect(claimedSeats(latest(room.host))).toEqual(["A", "C"])
+		yield* settled([seatC], [cFrames])
+		expect(claimedSeats(latest(seatC))).toEqual(["A", "C"])
+		expect(latest(seatC).version).toBe(latest(room.host).version)
+
+		// The removed cookie opens nothing, and a claim carrying it is a fresh claim for seat B.
+		const removedRefused = yield* upgradeRefused(origin, room.code, room.cookieOf("B"))
+		expect(removedRefused).toBe(true)
+
+		const again = yield* post(
+			origin,
+			claimPath(room.code),
+			ClaimedSeat,
+			{ seat: "D" },
+			room.cookieOf("B"),
+		)
+
+		expect(again.body.seat).toBe("B")
+		expect(again.cookie).not.toBe("")
+
+		const stillRefused = yield* upgradeRefused(origin, room.code, room.cookieOf("B"))
+		expect(stillRefused).toBe(true)
+		const rejoined = yield* connect(origin, room.code, "B", again.cookie)
+		yield* settled([rejoined], [0])
+		expect(latest(rejoined).view.viewer).toBe("B")
+		yield* closeAll([...room.seats, rejoined])
+	}),
+	60_000,
+)
+
+test(
+	"the host frees a seat whose claim reply was lost, and the next claim takes it",
+	Effect.gen(function* () {
+		const { url } = yield* stack
+		const origin = Option.getOrThrow(Option.fromNullishOr(url))
+		const room = yield* lobbyWith(origin, [])
+
+		const hostFrames = room.host.frames.length
+		// The room records this claim, but the browser never stores the cookie.
+		const lost = yield* post(origin, claimPath(room.code), ClaimedSeat, { seat: "B" })
+		expect(lost.body.seat).toBe("B")
+		yield* settled([room.host], [hostFrames])
+		expect(claimedSeats(latest(room.host))).toEqual(["A", "B"])
+
+		const removal = id++
+		const answer = yield* ask(room.host, { kind: "remove", id: removal, seat: "B" })
+		expect(answer).toEqual({ kind: "accepted", id: removal })
+		expect(claimedSeats(latest(room.host))).toEqual(["A"])
+
+		const next = yield* post(origin, claimPath(room.code), ClaimedSeat, { seat: "C" })
+		expect(next.body.seat).toBe("B")
+		const lostRefused = yield* upgradeRefused(origin, room.code, lost.cookie)
+		expect(lostRefused).toBe(true)
+		yield* closeAll(room.seats)
+	}),
+	60_000,
+)
+
+test(
+	"only the host removes, only a taken seat other than its own, and nothing changes otherwise",
+	Effect.gen(function* () {
+		const { url } = yield* stack
+		const origin = Option.getOrThrow(Option.fromNullishOr(url))
+		const room = yield* lobbyWith(origin, ["B", "C"])
+		const [seatB, seatC] = [seatAt(room.seats, 1), seatAt(room.seats, 2)]
+		const before = latest(room.host).version
+		const counts = Array.map(room.seats, seat => seat.frames.length)
+
+		const refusals = [
+			[seatB, "C", "not-host"],
+			[seatC, "A", "not-host"],
+			[room.host, "A", "not-removable"],
+			[room.host, "D", "not-removable"],
+		] as const
+
+		for (const [from, target, kind] of refusals) {
+			const message = id++
+			const answer = yield* ask(from, { kind: "remove", id: message, seat: target })
+			expect({ from: from.seat, target, answer }).toEqual({
+				from: from.seat,
+				target,
+				answer: { kind: "rejected", id: Option.some(message), reason: { kind } },
+			})
+		}
+
+		yield* Effect.sleep("300 millis")
+
+		// No view was sent to anyone, and every seat still holds.
+		expect(
+			Array.map(
+				room.seats,
+				(seat, index) =>
+					Array.filter(
+						seat.frames.slice(Option.getOrElse(Array.get(counts, index), () => 0)),
+						({ message }) => message.kind === "view",
+					).length,
+			),
+		).toEqual([0, 0, 0])
+		expect(latest(room.host).version).toBe(before)
+
+		for (const seat of ["B", "C"] as const) {
+			const refused = yield* upgradeRefused(origin, room.code, room.cookieOf(seat))
+			expect(refused).toBe(false)
+		}
+
+		yield* closeAll(room.seats)
+	}),
+	60_000,
+)
+
+test(
+	"removal and start race only one way at a time, and a removed cookie stays out after the start",
+	Effect.gen(function* () {
+		const { url } = yield* stack
+		const origin = Option.getOrThrow(Option.fromNullishOr(url))
+
+		// Removal first: the roster has a gap, so the start that follows is refused.
+		const gap = yield* lobbyWith(origin, ["B", "C"])
+		const [removeC, startAfter] = [id++, id++]
+		gap.host.socket.send(encodeMessage({ kind: "remove", id: removeC, seat: "C" }))
+		gap.host.socket.send(encodeMessage({ kind: "start", id: startAfter }))
+		const reply1 = yield* until(() => replyTo(gap.host, removeC))
+		expect(reply1).toEqual({
+			kind: "accepted",
+			id: removeC,
+		})
+		const reply2 = yield* until(() => replyTo(gap.host, startAfter))
+		expect(reply2).toEqual({
+			kind: "rejected",
+			id: Option.some(startAfter),
+			reason: { kind: "roster" },
+		})
+		expect(latest(gap.host).view.kind).toBe("lobby")
+		yield* closeAll(gap.seats)
+
+		// Start first: the removal that follows is refused, and every seat stays in the game.
+		const full = yield* lobbyWith(origin, ["B", "C"])
+		const [startFirst, removeAfter] = [id++, id++]
+		full.host.socket.send(encodeMessage({ kind: "start", id: startFirst }))
+		full.host.socket.send(encodeMessage({ kind: "remove", id: removeAfter, seat: "C" }))
+		const reply3 = yield* until(() => replyTo(full.host, startFirst))
+		expect(reply3).toEqual({
+			kind: "accepted",
+			id: startFirst,
+		})
+		const reply4 = yield* until(() => replyTo(full.host, removeAfter))
+		expect(reply4).toEqual({
+			kind: "rejected",
+			id: Option.some(removeAfter),
+			reason: { kind: "wrong-phase" },
+		})
+		const startedC = Option.getOrThrow(Array.get(full.seats, 2))
+		yield* until(() =>
+			latest(startedC).view.kind === "placing" ? Option.some(true) : Option.none(),
+		)
+		const cStillIn = yield* upgradeRefused(origin, full.code, full.cookieOf("C"))
+		expect(cStillIn).toBe(false)
+		yield* closeAll(full.seats)
+
+		// Removing the last of four keeps A to C, so the game starts with three and D stays out.
+		const four = yield* lobbyWith(origin, ["B", "C", "D"])
+		const [removeD, startThree] = [id++, id++]
+		four.host.socket.send(encodeMessage({ kind: "remove", id: removeD, seat: "D" }))
+		four.host.socket.send(encodeMessage({ kind: "start", id: startThree }))
+		const reply5 = yield* until(() => replyTo(four.host, removeD))
+		expect(reply5).toEqual({
+			kind: "accepted",
+			id: removeD,
+		})
+		const reply6 = yield* until(() => replyTo(four.host, startThree))
+		expect(reply6).toEqual({
+			kind: "accepted",
+			id: startThree,
+		})
+		const placing = latest(four.host).view
+		expect(placing.kind === "placing" ? placing.view.seats.length : 0).toBe(3)
+		const dRefused = yield* upgradeRefused(origin, four.code, four.cookieOf("D"))
+		expect(dRefused).toBe(true)
+		const dClaim = yield* claimStatus(origin, four.code, four.cookieOf("D"))
+		expect(dClaim).toEqual({ status: 409, kind: "started", setCookie: "" })
+		yield* closeAll(four.seats)
+	}),
+	90_000,
+)
+
+test(
+	"a removal racing a stranger's claim never leaves a seat with two holders or a lost seat",
+	Effect.gen(function* () {
+		const { url } = yield* stack
+		const origin = Option.getOrThrow(Option.fromNullishOr(url))
+
+		for (let round = 0; round < 4; round++) {
+			const room = yield* lobbyWith(origin, ["B"])
+			const removal = id++
+
+			const [answer, stranger] = yield* Effect.all(
+				[
+					ask(room.host, { kind: "remove", id: removal, seat: "B" }),
+					post(origin, claimPath(room.code), ClaimedSeat, { seat: "B" }),
+				],
+				{ concurrency: "unbounded" },
+			)
+
+			expect(answer).toEqual({ kind: "accepted", id: removal })
+			// Claim first: the stranger took C, then B was removed. Removal first: the stranger took B.
+			expect(["B", "C"]).toContain(stranger.body.seat)
+
+			const strangerSeat = yield* connect(origin, room.code, stranger.body.seat, stranger.cookie)
+			yield* settled([strangerSeat], [0])
+			expect(latest(strangerSeat).view.viewer).toBe(stranger.body.seat)
+			expect(claimedSeats(latest(strangerSeat))).toEqual(["A", stranger.body.seat])
+
+			const removedRefused = yield* upgradeRefused(origin, room.code, room.cookieOf("B"))
+			expect(removedRefused).toBe(true)
+			yield* closeAll([...room.seats, strangerSeat])
+		}
+	}),
+	90_000,
+)
+
+/**
+ * A socket that never answers the room's close frame, so the room's side stays
+ * open the way a misbehaving or malicious client can keep it. Node's WebSocket
+ * answers closes itself, so this speaks the upgrade and frames over a raw TCP
+ * connection from `NodeSocket.makeNet`. It lives in the caller's scope; closing
+ * the scope drops the TCP connection.
+ */
+interface Stubborn {
+	readonly frames: Array<ServerMessage>
+	readonly closes: Array<{ readonly code: number; readonly reason: string }>
+	readonly send: (message: ClientMessage) => Effect.Effect<void>
+}
+
+const concat = (left: Uint8Array, right: Uint8Array) => {
+	const joined = new Uint8Array(left.length + right.length)
+	joined.set(left)
+	joined.set(right, left.length)
+
+	return joined
+}
+
+const utf8 = new TextEncoder()
+
+const fromUtf8 = new TextDecoder()
+
+/** One masked client text frame. */
+const textFrame = (text: string) => {
+	const payload = utf8.encode(text)
+	const mask = Uint8Array.of(0x13, 0x57, 0x9b, 0xdf)
+
+	const length =
+		payload.length < 126
+			? Uint8Array.of(0x80 | payload.length)
+			: Uint8Array.of(0x80 | 126, payload.length >> 8, payload.length & 0xff)
+
+	const masked = payload.map((byte, index) => byte ^ (mask[index % 4] ?? 0))
+
+	return concat(concat(concat(Uint8Array.of(0x81), length), mask), masked)
+}
+
+const stubborn = (origin: string, code: CreatedRoom["code"], cookie: string) =>
+	Effect.gen(function* () {
+		const { hostname, port } = yield* Effect.fromResult(Url.fromString(origin))
+		const socket = yield* NodeSocket.makeNet({ host: hostname, port: Number(port) })
+		const reader = yield* socket.reader
+		const writer = yield* socket.writer
+		const frames: Stubborn["frames"] = []
+		const closes: Stubborn["closes"] = []
+		let pending = new Uint8Array(0)
+		let upgraded = false
+
+		/** Parses whole frames off `pending`; a close is recorded and never answered. */
+		const drain = () => {
+			for (;;) {
+				if (pending.length < 2) return
+				const [first, second] = [pending[0] ?? 0, pending[1] ?? 0]
+				const short = second & 0x7f
+				const header = short === 126 ? 4 : short === 127 ? 10 : 2
+
+				if (pending.length < header) return
+
+				const length =
+					short === 126
+						? ((pending[2] ?? 0) << 8) | (pending[3] ?? 0)
+						: short === 127
+							? Number(new DataView(pending.buffer, pending.byteOffset + 2, 8).getBigUint64(0))
+							: short
+
+				if (pending.length < header + length) return
+				const payload = pending.slice(header, header + length)
+				pending = pending.slice(header + length)
+				const opcode = first & 0x0f
+
+				if (opcode === 1) frames.push(decodeFrame(fromUtf8.decode(payload)))
+
+				if (opcode === 8)
+					closes.push({
+						code: ((payload[0] ?? 0) << 8) | (payload[1] ?? 0),
+						reason: fromUtf8.decode(payload.slice(2)),
+					})
+			}
+		}
+
+		const feed = (chunk: Uint8Array | string) => {
+			pending = concat(pending, Predicate.isString(chunk) ? utf8.encode(chunk) : chunk)
+
+			if (!upgraded) {
+				const text = fromUtf8.decode(pending)
+				const end = Str.indexOf("\r\n\r\n")(text)
+
+				if (Option.isNone(end)) return
+
+				// A refused upgrade fails the test that opened this socket.
+				if (!Str.startsWith("HTTP/1.1 101")(text))
+					throw new Error(`upgrade refused: ${Str.slice(0, 40)(text)}`)
+				upgraded = true
+				pending = pending.slice(utf8.encode(Str.slice(0, end.value + 4)(text)).length)
+			}
+
+			drain()
+		}
+
+		yield* Effect.forkScoped(
+			reader.pull.pipe(
+				Effect.flatMap(chunks => Effect.sync(() => Array.forEach(chunks, feed))),
+				Effect.forever,
+				Effect.ignore,
+			),
+		)
+
+		yield* writer.write(
+			Array.join(
+				[
+					`GET ${roomPaths.socket(code)} HTTP/1.1`,
+					`Host: ${hostname}:${port}`,
+					`Origin: ${origin}`,
+					`Cookie: ${cookie}`,
+					"Upgrade: websocket",
+					"Connection: Upgrade",
+					"Sec-WebSocket-Version: 13",
+					"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+					"",
+					"",
+				],
+				"\r\n",
+			),
+		)
+
+		// Every accepted socket receives its view at once.
+		yield* until(() => Array.head(frames))
+
+		const send = (message: ClientMessage) =>
+			writer.write(textFrame(encodeMessage(message))).pipe(Effect.orDie)
+
+		return { frames, closes, send } satisfies Stubborn
+	}).pipe(Effect.orDie)
+
+/** Seat A, a removed seat B whose old socket ignores the close, C, and a stranger who took B. */
+const removedButOpen = (origin: string) =>
+	Effect.gen(function* () {
+		const room = yield* lobbyWith(origin, ["B", "C"])
+		const old = yield* stubborn(origin, room.code, room.cookieOf("B"))
+		const removal = id++
+		const answer = yield* ask(room.host, { kind: "remove", id: removal, seat: "B" })
+		expect(answer).toEqual({ kind: "accepted", id: removal })
+		const afterRemoval = old.frames.length
+		const hostBefore = room.host.frames.length
+		const stranger = yield* post(origin, claimPath(room.code), ClaimedSeat, { seat: "B" })
+		expect(stranger.body.seat).toBe("B")
+		const strangerSeat = yield* connect(origin, room.code, "B", stranger.cookie)
+		yield* settled([strangerSeat, room.host], [0, hostBefore])
+
+		return { room, old, afterRemoval, strangerSeat }
+	})
+
+test(
+	"a removed socket that ignores the close never acts again, even after its seat is taken and the game starts",
+	Effect.scoped(
+		Effect.gen(function* () {
+			const { url } = yield* stack
+			const origin = Option.getOrThrow(Option.fromNullishOr(url))
+			const { room, old, strangerSeat } = yield* removedButOpen(origin)
+			const seatC = seatAt(room.seats, 2)
+			const live = [room.host, strangerSeat, seatC]
+
+			yield* send(live, room.host, { kind: "start", id: id++ })
+
+			// Seat A places its settlement and road; then seat B, now the stranger, is to place.
+			for (const step of [0, 1]) {
+				const attempt = Option.getOrThrow(placement(room.host))
+				expect({ step, attempt }).toMatchObject({ step, attempt: { seat: "A" } })
+				yield* send(live, room.host, { kind: "submit", id: id++, attempt })
+			}
+
+			const attempt = Option.getOrThrow(placement(strangerSeat))
+			expect(attempt).toMatchObject({ seat: "B" })
+			const version = latest(room.host).version
+			const counts = Array.map(live, seat => seat.frames.length)
+
+			// The old socket still holds seat B's attachment. Nothing it sends may act.
+			yield* old.send({ kind: "start", id: id++ })
+			yield* old.send({ kind: "remove", id: id++, seat: "C" })
+			yield* old.send({ kind: "submit", id: id++, attempt })
+			yield* Effect.sleep("1 second")
+
+			expect(Array.map(live, seat => seat.frames.length)).toEqual(counts)
+			expect(Array.filter(old.frames, frame => frame.kind !== "view")).toEqual([])
+
+			// The placement is still open: the stranger's own submit of it applies, one version on.
+			const own = id++
+			strangerSeat.socket.send(encodeMessage({ kind: "submit", id: own, attempt }))
+			const reply = yield* until(() => replyTo(strangerSeat, own))
+			expect(reply).toEqual({ kind: "accepted", id: own })
+			yield* settled([room.host], [Option.getOrElse(Array.head(counts), () => 0)])
+			expect(latest(room.host).version).toBe(version + 1)
+			yield* closeAll([...room.seats, strangerSeat])
+		}),
+	),
+	90_000,
+)
+
+test(
+	"a removed socket that ignores the close receives no frame after the removal, through later views",
+	Effect.scoped(
+		Effect.gen(function* () {
+			const { url } = yield* stack
+			const origin = Option.getOrThrow(Option.fromNullishOr(url))
+			const { room, old, afterRemoval, strangerSeat } = yield* removedButOpen(origin)
+
+			// Two more views for everyone still seated: D joins, then the host removes D.
+			const hostCount = room.host.frames.length
+			const d = yield* post(origin, claimPath(room.code), ClaimedSeat, { seat: "D" })
+			expect(d.body.seat).toBe("D")
+			yield* settled([room.host], [hostCount])
+			const removal = id++
+			const answer = yield* ask(room.host, { kind: "remove", id: removal, seat: "D" })
+			expect(answer).toEqual({ kind: "accepted", id: removal })
+			yield* Effect.sleep("500 millis")
+
+			expect(old.frames.length).toBe(afterRemoval)
+			expect(Array.map(old.closes, close => close.code)).toContain(removedClose.code)
+			yield* closeAll([...room.seats, strangerSeat])
+		}),
+	),
+	90_000,
 )
 
 interface Exchange {

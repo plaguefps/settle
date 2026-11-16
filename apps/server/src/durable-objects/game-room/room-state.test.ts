@@ -13,6 +13,7 @@ import { describe, expect, it } from "vite-plus/test"
 import {
 	claimSeat,
 	heldSeat,
+	holds,
 	createRoom,
 	Entropy,
 	readStored,
@@ -20,6 +21,7 @@ import {
 	RoomState as RoomStateSchema,
 	seatOf,
 	settle,
+	SocketSeat,
 	step,
 	StoredRoom,
 	storedRoomVersion,
@@ -613,6 +615,166 @@ describe("room lobby", () => {
 
 		const read = roundTrip(lobby(["A", "B"]))
 		expect(read.kind === "ready" && roomEqual(read.room, lobby(["A", "B"]))).toBe(true)
+	})
+})
+
+describe("room seat removal", () => {
+	const remove = (room: RoomState, seat: SeatId, target: SeatId) =>
+		step({ room, seat, message: { kind: "remove", id: 1, seat: target } })
+
+	const start = (room: RoomState) => step({ room, seat: "A", message: { kind: "start", id: 2 } })
+
+	const placing = unwrap(start(lobby(["A", "B", "C"])))
+
+	// Every walk passes through play.
+	const playing = Option.getOrThrow(
+		Array.findLast(states, candidate => candidate.kind === "playing"),
+	)
+
+	const table: ReadonlyArray<
+		readonly [string, RoomState, SeatId, SeatId, Result.Result<readonly SeatId[], string>]
+	> = [
+		["the host removes a taken seat", lobby(["A", "B", "C"]), "A", "B", Result.succeed(["A", "C"])],
+		[
+			"the host removes the last seat",
+			lobby(["A", "B", "C", "D"]),
+			"A",
+			"D",
+			Result.succeed(["A", "B", "C"]),
+		],
+		[
+			"the host cannot remove its own seat",
+			lobby(["A", "B"]),
+			"A",
+			"A",
+			Result.fail("not-removable"),
+		],
+		[
+			"the host cannot remove an open seat",
+			lobby(["A", "B"]),
+			"A",
+			"C",
+			Result.fail("not-removable"),
+		],
+		[
+			"a guest cannot remove another guest",
+			lobby(["A", "B", "C"]),
+			"B",
+			"C",
+			Result.fail("not-host"),
+		],
+		["a guest cannot remove itself", lobby(["A", "B", "C"]), "B", "B", Result.fail("not-host")],
+		["a guest cannot remove the host", lobby(["A", "B", "C"]), "C", "A", Result.fail("not-host")],
+		["no one removes during placement", placing, "A", "B", Result.fail("wrong-phase")],
+		["no one removes during play", playing, "A", "B", Result.fail("wrong-phase")],
+		["a guest during play is told the phase first", playing, "B", "C", Result.fail("wrong-phase")],
+	]
+
+	it.each(table)("%s", (_label, room, seat, target, expected) => {
+		const removed = remove(room, seat, target)
+
+		expect(
+			Result.map(
+				Result.mapError(removed, rejection => rejection.kind),
+				seatsOf,
+			),
+		).toEqual(expected)
+
+		if (Result.isSuccess(removed)) expect(removed.success.version).toBe(room.version + 1)
+	})
+
+	it("deletes the credential, so the removed cookie holds nothing and the seat is the next joiner's", () => {
+		const room = lobby(["A", "B", "C"])
+		const removed = unwrap(remove(room, "A", "B"))
+
+		expect(holds({ room, seat: "B", hash: hashOf("B") })).toBe(true)
+		expect(holds({ room: removed, seat: "B", hash: hashOf("B") })).toBe(false)
+		expect(holds({ room: removed, seat: "C", hash: hashOf("C") })).toBe(true)
+		expect(heldSeat({ room: removed, held: [hashOf("B")] })).toEqual(Result.succeed(Option.none()))
+
+		// A claim carrying the removed cookie holds nothing: it is a fresh claim for the lowest free seat.
+		const rejoined = unwrap(claim(removed, "D", Str.padStart(64, "0")("e1"), [hashOf("B")]))
+		expect([rejoined.seat, rejoined.fresh]).toEqual(["B", true])
+
+		// The old socket's hash does not hold the seat its new owner took.
+		expect(holds({ room: rejoined.room, seat: "B", hash: hashOf("B") })).toBe(false)
+		expect(viewFor({ room: removed, viewer: "C" })).toMatchObject({
+			kind: "lobby",
+			seats: [
+				{ id: "A", claimed: true },
+				{ id: "B", claimed: false },
+				{ id: "C", claimed: true },
+				{ id: "D", claimed: false },
+			],
+		})
+	})
+
+	it("rejects a second removal of the same seat with no change", () => {
+		const once = unwrap(remove(lobby(["A", "B", "C"]), "A", "C"))
+		expect(remove(once, "A", "C")).toEqual(Result.fail({ kind: "not-removable" }))
+	})
+
+	it("starts only if the roster after a removal still allows it", () => {
+		// Removing the last seat keeps A to C contiguous; removing a middle seat leaves a gap.
+		expect(Result.isSuccess(start(unwrap(remove(lobby(["A", "B", "C", "D"]), "A", "D"))))).toBe(
+			true,
+		)
+		expect(start(unwrap(remove(lobby(["A", "B", "C", "D"]), "A", "B")))).toEqual(
+			Result.fail({ kind: "roster" }),
+		)
+		expect(start(unwrap(remove(lobby(["A", "B", "C"]), "A", "C")))).toEqual(
+			Result.fail({ kind: "roster" }),
+		)
+
+		// The next joiner fills the gap, and the game can start.
+		const gap = unwrap(remove(lobby(["A", "B", "C", "D"]), "A", "B"))
+		const filled = unwrap(claim(gap, "B", Str.padStart(64, "0")("e2")))
+		expect(filled.seat).toBe("B")
+		expect(Result.isSuccess(start(filled.room))).toBe(true)
+	})
+
+	it("rejects a removal once the game has started, and keeps the started roster", () => {
+		const started = unwrap(start(lobby(["A", "B", "C"])))
+		expect(remove(started, "A", "B")).toEqual(Result.fail({ kind: "wrong-phase" }))
+		expect(seatsOf(started)).toEqual(["A", "B", "C"])
+
+		// A cookie removed before the start holds nothing after it, and cannot claim.
+		const before = unwrap(remove(lobby(["A", "B", "C", "D"]), "A", "D"))
+		const after = unwrap(start(before))
+		expect(heldSeat({ room: after, held: [hashOf("D")] })).toEqual(Result.succeed(Option.none()))
+		expect(claim(after, "D", Str.padStart(64, "0")("e3"), [hashOf("D")])).toEqual(
+			Result.fail({ kind: "started" }),
+		)
+	})
+})
+
+describe("room socket attachments", () => {
+	const decode = Schema.decodeUnknownOption(SocketSeat)
+
+	it("trusts only an attachment that carries the credential hash it was accepted with", () => {
+		expect(decode({ seat: "B", hash: hashOf("B") })).toEqual(
+			Option.some({ seat: "B", hash: hashOf("B") }),
+		)
+
+		// The shape trunk wrote, with no hash, and other damaged shapes do not decode, so the room
+		// closes such a socket (1008, no seat) instead of sending it views or taking its actions.
+		for (const attachment of [
+			{ seat: "B" },
+			{ seat: "B", hash: "not-a-hash" },
+			{ hash: hashOf("B") },
+			{ seat: "E", hash: hashOf("B") },
+			"seat:B",
+		])
+			expect(decode(attachment)).toEqual(Option.none())
+	})
+
+	it("holds a seat only while the attachment's hash is still that seat's credential", () => {
+		const room = lobby(["A", "B", "C"])
+		const attachment = Option.getOrThrow(decode({ seat: "B", hash: hashOf("B") }))
+
+		expect(holds({ room, ...attachment })).toBe(true)
+		expect(holds({ room, seat: "B", hash: hashOf("C") })).toBe(false)
+		expect(holds({ room: lobby(["A", "C"]), ...attachment })).toBe(false)
 	})
 })
 

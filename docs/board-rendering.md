@@ -4,9 +4,9 @@ The shared game model owns integer geometry and seeded setup. The browser projec
 
 ## Rendering choice
 
-PixiJS owns board rendering. Foldkit owns the application Model, controls, and gallery. A typed custom element passes a board projection to a scoped renderer value. The concrete adapter owns the Pixi application, textures, canvas, and resize observer. Its public operations accept game data and expose no Pixi types.
+PixiJS owns board rendering. Foldkit owns the application Model and controls. A typed custom element passes a board projection to a scoped renderer value. The concrete adapter owns the Pixi application, textures, canvas, and resize observer. Its public operations accept game data and expose no Pixi types.
 
-The board and gallery share the Woodland atlas artwork. Terrain uses centered, radius-58 hex coordinates. The browser decodes the authored SVG into reusable terrain textures, preserving fractional coordinates and hex clipping. Each board hex has its own sprite. Number discs, ports, the robber, and topology remain separate scene objects. The gallery retains SVG.
+The board uses the Woodland atlas artwork. Terrain uses centered, radius-58 hex coordinates. The browser decodes the authored SVG into reusable terrain textures, preserving fractional coordinates and hex clipping. Each board hex has its own sprite. Number discs, ports, the robber, and topology remain separate scene objects.
 
 Pixi was selected for planned piece-placement effects, resource flights, and tile highlights. This is an architectural choice, with no measured performance claim. The current preview renders on board changes and resize, with no idle animation loop. Game rules and resource ownership do not depend on animation completion.
 
@@ -61,15 +61,15 @@ Highlights last 900 milliseconds and own separate overlays. A private scheduler 
 
 The test-only Vite entry `apps/web/test/board.html` uses real SVG decoding and Pixi WebGL. It checks retained delivery during initialization, reconnect replay, generation replacement, resize, highlight pixels, terminal render failure and late initialization cleanup. It exposes no production controls or global handles. Headless tests exercise real Pixi objects and deterministic frame scheduling.
 
-Start `vpr @settle/web#dev --port 5183`, then run `node apps/web/test/verify.mjs` with Playwright available. `PLAYWRIGHT_MODULE` can name an existing absolute Playwright installation and `CHROMIUM_PATH` can select its Chromium executable. `BOARD_TEST_ORIGIN` defaults to `http://127.0.0.1:5183`. The runner also checks the normal preview controls. Test entries are excluded from the production build by the normal Vite entry graph.
+Start `vpr @settle/web#dev --port 5183`, then run `node apps/web/test/verify.mjs` with Playwright available. `PLAYWRIGHT_MODULE` can name an existing absolute Playwright installation and `CHROMIUM_PATH` can select its Chromium executable. `BOARD_TEST_ORIGIN` defaults to `http://127.0.0.1:5183`. Test entries are excluded from the production build by the normal Vite entry graph.
 
 ## Building artwork coordinates
 
-`pieceSvg({ kind, color })` shares the gallery's building geometry through
+`pieceSvg({ kind, color })` builds the building geometry through
 `pieceArtwork` and the existing `Artwork` adapters. It supplies the body fill
-explicitly. The gallery keeps inheriting `currentColor`.
+explicitly.
 
-Texture SVGs use the gallery viewbox `-40 -46 92 76`, at 184 by 152 pixels.
+Texture SVGs use the viewbox `-40 -46 92 76`, at 184 by 152 pixels.
 This leaves room around the 1.5-unit outlines, including the city roof.
 The artwork origin maps to normalized texture anchor `(40/92, 46/76)`.
 The road extends from x=-27 to 29 and y=-5 to 9 before its stroke, so its
@@ -79,11 +79,11 @@ These coordinates place artwork. The engine determines legal placement.
 
 ## Native initial placement
 
-Foldkit owns one `Session` containing either `Setup` or `Game` and derives minimal complete pieces for each board projection. The scene reconciles roads and buildings by edge and vertex ID, including removals on same-board reset. Skipped projections cannot lose occupancy. Semantic seat colors map once to the gallery palette, and each connection acquires scoped road, settlement, and city textures for all four colors.
+Foldkit holds the latest view the room sent its seat and derives minimal complete pieces for each board projection. The scene reconciles roads and buildings by edge and vertex ID, including removals on same-board reset. Skipped projections cannot lose occupancy. Semantic seat colors map once to the piece palette, and each connection acquires scoped road, settlement, and city textures for all four colors.
 
 Legal targets use generous Pixi hit areas under the same transformed root as the board. Pointerdown captures the full presented `BoardAttempt`. Pointerup on that target delivers the captured value. A changed stage, revision, build kind, generation, geometry, resize, pointer cancellation, or disconnect cancels the gesture. Structurally equal clones retain targets. The element delivers attempts in a microtask gated by connection identity and never replaces their tokens. The engine remains the final authority for stale input.
 
-The current application defaults to three seats and provides a placement status label. Accessible controls show placement or turn status, seat selection, hands, bank, supplies, and ownership. The deterministic browser fixture covers native three- and four-seat sequences, device scale 2, resize, coalesced reset during a gesture, disconnect suppression, and reconnect. Evidence is written under `/tmp/settle-board-input-evidence` by the verifier.
+Accessible controls show placement or turn status, the seat's own hand, every other seat's card count, bank, supplies, and ownership. The deterministic browser fixture covers native three- and four-seat sequences, device scale 2, resize, coalesced reset during a gesture, disconnect suppression, and reconnect. Evidence is written under `/tmp/settle-board-input-evidence` by the verifier.
 
 `board-textures.ts` owns SVG decoding, Pixi texture creation, and scoped source
 release for terrain, robber, and pieces. The isolated `test/pieces.html` fixture
@@ -98,12 +98,10 @@ SVG decode failure, and initialization failure. The normal-purchase fixture uses
 
 Roads retain identity by edge. Buildings retain identity by vertex. A city replaces the existing sprite texture, anchor, and scale. Cloned or skipped snapshots converge directly. Generation changes remove old pieces. Changed attempts, geometry, resize, or reconnect cancel pointer gestures. Equal cloned targets preserve a valid gesture. Animation acknowledgements only remove presentation requests.
 
-The Session owns Setup or Game. Board generation reserves a generation before its command runs, empties targets, and accepts only matching pending results. Dice requests preserve captured identities. No renderer acknowledgement advances rules.
+The room owns Setup or Game and every random draw. While a sent action awaits the room, the client disables inputs and empties targets. No renderer acknowledgement advances rules.
 
 Robber movement uses tagged `robber` BoardAttempt envelopes carrying engine MoveRobberAttempts. DOM options and native H markers share those captured values. Hex markers use the board integer centers `(2q+r, 3r)`. Revision, generation, target, geometry, resize and reconnect changes cancel captured gestures. Every projection includes the live robber position, so coalescing can skip intermediate moves without retaining a stale sprite.
 
 ## Development-card targets
 
 The free-road board envelope contains the complete engine `FreeRoadAttempt`, including its captured token and edge. DOM options and Pixi markers deliver this envelope unchanged. `targetOf` adapts it to road geometry only. A changed target projection cancels pending pointer gestures. Equal cloned projections retain markers; a skipped intermediate presentation reconstructs the latest targets. Free-road input remains available while the private hand is concealed.
-
-The labeled `/test/development.html` entry runs real application controls on deterministic full-card fixtures. Query `card` selects knight, road-building, year-of-plenty, monopoly, victory-point, winning-vp, winning-knight, winning-road, scarce-plenty, empty-plenty, last-road, or no-roads. `timing=after` selects after-roll fixtures. These entries are excluded from the production build and are not natural-game evidence.

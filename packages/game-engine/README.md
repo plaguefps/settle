@@ -89,13 +89,13 @@ Acceptance and projection share the same private build predicate.
 
 Pending and failed random draws are never part of `PlayerView`. They project as
 the public status that preceded the draw, with no attempts. `projectDraw({ game })`
-is local-only. It returns the pending deck, roll, or theft request, or the failed
-draw's recovery, for a runner that owns randomness in the same process. A
-networked room resolves every draw itself and never sends a `DrawView`. `actingSeat({ game })` names the seat
+returns the pending deck, roll, or theft request, or the failed draw's recovery,
+for the room, which owns randomness. The room resolves every draw itself and
+never sends a `DrawView`. `actingSeat({ game })` names the seat
 whose input the game awaits: the discard actor, the offer recipient, or the
 active seat.
 
-`projectSetup` derives the whole setup for local play. `projectPlacement({ setup,
+`projectSetup` derives the whole setup, which the room reads to detect completion. `projectPlacement({ setup,
 viewer })` returns a schema-backed `PlacementView` for one seated viewer. Only
 `own` holds a resource hand; every seat shows a card count. Only the seat that
 must place receives the captured token and legal targets; every other viewer

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
-import { Array, Effect } from "effect"
+import { Array, Effect, Option, Random, Record, Schema, String as Str } from "effect"
 
 const require = createRequire(import.meta.url)
 
@@ -24,27 +24,33 @@ const terrains = {
 
 const resources = ["lumber", "wool", "grain", "brick", "ore"]
 
+const empty = () => ({ lumber: 0, wool: 0, grain: 0, brick: 0, ore: 0 })
+
 const costs = {
-	road: { lumber: 1, brick: 1 },
-	settlement: { lumber: 1, brick: 1, wool: 1, grain: 1 },
-	city: { grain: 2, ore: 3 },
-	development: { wool: 1, grain: 1, ore: 1 },
+	road: { ...empty(), lumber: 1, brick: 1 },
+	settlement: { ...empty(), lumber: 1, brick: 1, wool: 1, grain: 1 },
+	city: { ...empty(), grain: 2, ore: 3 },
+	development: { ...empty(), wool: 1, grain: 1, ore: 1 },
 }
 
 const errors = []
 
+const toJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+
 const p = thunk => Effect.promise(thunk)
 
 const record = (event, detail) =>
-	Effect.sync(() => process.stdout.write(`${JSON.stringify({ event, ...detail })}\n`))
+	Effect.sync(() => process.stdout.write(`${toJson({ event, ...detail })}\n`))
 
-const empty = () => ({ lumber: 0, wool: 0, grain: 0, brick: 0, ore: 0 })
+const sum = values => Array.reduce(values, 0, (total, value) => total + value)
 
-const affords = (hand, cost) => Array.every(resources, r => hand[r] >= (cost[r] ?? 0))
+const affords = (hand, cost) => Array.every(resources, r => hand[r] >= cost[r])
 
 const status = page => p(() => page.locator("#setup-status, #turn-status").textContent())
 
-const seatIn = text => text.match(/^Seat ([A-D])/)?.[1]
+/** The seat a status line opens with, as in `Seat B. Roll the dice.` */
+const seatIn = text =>
+	Option.map(Str.match(/^Seat ([A-D])/)(text), match => Array.getUnsafe(match, 1))
 
 const ownHand = page =>
 	p(() =>
@@ -52,7 +58,7 @@ const ownHand = page =>
 			const hand = {}
 
 			for (const dt of dl.querySelectorAll("dt"))
-				hand[dt.textContent] = Number(dt.nextElementSibling.textContent)
+				hand[String(dt.textContent)] = Number(dt.nextElementSibling.textContent)
 
 			return hand
 		}),
@@ -61,21 +67,24 @@ const ownHand = page =>
 /** Every seat's card total as one tab shows it: its own resources, and counts for the rest. */
 const cardCounts = page =>
 	p(() =>
-		page.locator(".seat-summary").evaluateAll(panels =>
-			Object.fromEntries(
-				panels.map(panel => {
-					const id = panel.getAttribute("aria-label").slice(5, 6)
-					const dl = panel.querySelector("dl")
+		page.locator(".seat-summary").evaluateAll(panels => {
+			const counts = {}
 
-					return [
-						id,
-						dl
-							? [...dl.querySelectorAll("dd")].reduce((sum, dd) => sum + Number(dd.textContent), 0)
-							: Number(panel.querySelector(".hand-count").textContent.split(" ")[0]),
-					]
-				}),
-			),
-		),
+			for (const panel of panels) {
+				// oxlint-disable-next-line effecttsgo/prefer-effect-string -- Runs in the page, where effect is not loaded.
+				const id = String(panel.getAttribute("aria-label")).slice(5, 6)
+				let total = 0
+
+				for (const dd of panel.querySelectorAll("dd")) total += Number(dd.textContent)
+
+				for (const count of panel.querySelectorAll(".hand-count"))
+					total = Number.parseInt(String(count.textContent), 10)
+
+				counts[id] = total
+			}
+
+			return counts
+		}),
 	)
 
 /** Each tab shows exactly one resource list, its own seat's. */
@@ -83,42 +92,52 @@ const assertPrivate = seats =>
 	Effect.gen(function* () {
 		for (const seat of seats) {
 			const own = yield* p(() =>
-				seat.page
-					.locator(".seat-summary")
-					.evaluateAll(panels =>
-						panels
-							.filter(panel => panel.querySelector("dl"))
-							.map(panel => panel.getAttribute("aria-label")),
-					),
+				seat.page.locator(".seat-summary").evaluateAll(panels => {
+					const labels = []
+
+					for (const panel of panels)
+						if (panel.querySelectorAll("dl").length > 0)
+							labels.push(String(panel.getAttribute("aria-label")))
+
+					return labels
+				}),
 			)
 
 			assert.equal(own.length, 1, `seat ${seat.id} sees one resource list`)
 			assert.ok(
-				own[0].startsWith(`Seat ${seat.id} `),
+				Array.getUnsafe(own, 0).startsWith(`Seat ${seat.id} `),
 				`seat ${seat.id} sees only its own resources`,
 			)
 		}
 	})
 
 /** Everything an accepted or rejected action can change in the acting tab. */
+const watched = [
+	"#setup-status",
+	"#turn-status",
+	".seat-summaries",
+	'[aria-label="Game log"]',
+	'[aria-label="Development cards"]',
+	".trade-controls",
+]
+
+const busy =
+	"#roll:disabled, #maritime-pair:disabled, #placement-target:disabled, [id^=victim-]:disabled, input[id^=discard-]:disabled"
+
 const signature = page =>
 	p(() =>
-		page.evaluate(() =>
-			[
-				"#setup-status",
-				"#turn-status",
-				".seat-summaries",
-				'[aria-label="Game log"]',
-				'[aria-label="Development cards"]',
-				".trade-controls",
-			]
-				.map(selector => document.querySelector(selector)?.textContent ?? "")
-				.join("|"),
-		),
-	)
+		page.evaluate(selectors => {
+			let text = ""
 
-const busySelector =
-	"#roll:disabled, #maritime-pair:disabled, #placement-target:disabled, [id^=victim-]:disabled, input[id^=discard-]:disabled"
+			for (const selector of selectors) {
+				for (const node of document.querySelectorAll(selector)) text += String(node.textContent)
+
+				text += "|"
+			}
+
+			return text
+		}, watched),
+	)
 
 /** Runs one input in `page`, then waits for the room's answer to render and the tab to accept input again. */
 const act = (page, input) =>
@@ -127,37 +146,40 @@ const act = (page, input) =>
 		yield* p(input)
 		yield* p(() =>
 			page.waitForFunction(
-				([before, busy]) =>
-					[
-						"#setup-status",
-						"#turn-status",
-						".seat-summaries",
-						'[aria-label="Game log"]',
-						'[aria-label="Development cards"]',
-						".trade-controls",
-					]
-						.map(selector => document.querySelector(selector)?.textContent ?? "")
-						.join("|") !== before && document.querySelector(busy) === null,
-				[before, busySelector],
+				([before, selectors, busy]) => {
+					let text = ""
+
+					for (const selector of selectors) {
+						for (const node of document.querySelectorAll(selector)) text += String(node.textContent)
+
+						text += "|"
+					}
+
+					return text !== before && document.querySelectorAll(busy).length === 0
+				},
+				[before, watched, busy],
 			),
 		)
 	})
 
 const piecesOf = page => p(() => page.locator(".owned-pieces").allTextContents())
 
+/** Waits until every tab shows the pieces the first tab shows. */
 const sync = seats =>
 	Effect.gen(function* () {
-		const reference = (yield* piecesOf(seats[0].page)).join("|")
+		const pieces = yield* piecesOf(seats[0].page)
+		const reference = Array.join(pieces, "|")
 
-		for (const seat of seats.slice(1))
+		for (const seat of Array.drop(seats, 1))
 			yield* p(() =>
-				seat.page.waitForFunction(
-					expected =>
-						[...document.querySelectorAll(".owned-pieces")]
-							.map(piece => piece.textContent)
-							.join("|") === expected,
-					reference,
-				),
+				seat.page.waitForFunction(expected => {
+					let shown = ""
+
+					for (const piece of document.querySelectorAll(".owned-pieces"))
+						shown += `${shown === "" ? "" : "|"}${String(piece.textContent)}`
+
+					return shown === expected
+				}, reference),
 			)
 	})
 
@@ -165,7 +187,7 @@ const openRoom = (browser, count) =>
 	Effect.gen(function* () {
 		const seats = []
 
-		for (const id of ids.slice(0, count)) {
+		for (const id of Array.take(ids, count)) {
 			const context = yield* p(() =>
 				browser.newContext({
 					viewport: { width: 1280, height: 900 },
@@ -187,7 +209,7 @@ const openRoom = (browser, count) =>
 		const invite = host.url()
 		yield* record("room", { invite, seats: count })
 
-		for (const seat of seats.slice(1)) {
+		for (const seat of Array.drop(seats, 1)) {
 			yield* p(() => seat.page.goto(invite))
 			yield* p(() => seat.page.locator("#join-room").click())
 			yield* p(() => seat.page.locator(".you").waitFor())
@@ -215,10 +237,9 @@ const closeRoom = seats =>
 const actorOf = seats =>
 	Effect.gen(function* () {
 		const text = yield* status(seats[0].page)
-		const id = seatIn(text)
-		assert.ok(id, `a seat acts: ${text}`)
+		const id = Option.getOrThrowWith(seatIn(text), () => new Error(`No seat acts: ${text}`))
 
-		return seats.find(seat => seat.id === id)
+		return Option.getOrThrow(Array.findFirst(seats, seat => seat.id === id))
 	})
 
 const canvasPoint = (page, id) =>
@@ -227,8 +248,8 @@ const canvasPoint = (page, id) =>
 		const bounds = yield* p(() => page.locator("settle-board canvas").boundingBox())
 		const scale = Math.min(bounds.width / 720, bounds.height / 660)
 
-		if (id.startsWith("h:")) {
-			const [q, r] = id.slice(2).split(":").map(Number)
+		if (Str.startsWith("h:")(id)) {
+			const [q, r] = Array.map(id.slice(2).split(":"), Number)
 
 			return {
 				x: bounds.x + bounds.width / 2 + (Math.sqrt(3) / 2) * 58 * (2 * q + r) * scale,
@@ -236,7 +257,7 @@ const canvasPoint = (page, id) =>
 			}
 		}
 
-		const vertices = [...id.matchAll(/v:(-?\d+):(-?\d+)/g)].map(match => ({
+		const vertices = Array.map(Array.fromIterable(id.matchAll(/v:(-?\d+):(-?\d+)/g)), match => ({
 			x: ((Number(match[1]) * Math.sqrt(3)) / 2) * 58,
 			y: Number(match[2]) * 29,
 		}))
@@ -245,18 +266,20 @@ const canvasPoint = (page, id) =>
 			x:
 				bounds.x +
 				bounds.width / 2 +
-				(vertices.reduce((sum, v) => sum + v.x, 0) / vertices.length) * scale,
+				(sum(Array.map(vertices, v => v.x)) / vertices.length) * scale,
 			y:
 				bounds.y +
 				bounds.height / 2 +
-				(vertices.reduce((sum, v) => sum + v.y, 0) / vertices.length) * scale,
+				(sum(Array.map(vertices, v => v.y)) / vertices.length) * scale,
 		}
 	})
+
+const focusedId = page => p(() => page.evaluate(() => document.activeElement?.id ?? ""))
 
 const tabTo = (page, id) =>
 	Effect.gen(function* () {
 		for (let i = 0; i < 40; i++) {
-			const focused = yield* p(() => page.evaluate(() => document.activeElement?.id ?? ""))
+			const focused = yield* focusedId(page)
 
 			if (focused === id) return
 			yield* p(() => page.keyboard.press("Tab"))
@@ -267,24 +290,33 @@ const tabTo = (page, id) =>
 
 const supplies = page => p(() => page.locator(".supply").allTextContents())
 
+const placeEnabled = page =>
+	p(() =>
+		page.waitForFunction(
+			() => document.querySelector(".placement-controls button").disabled === false,
+		),
+	)
+
 const placeSetup = (seats, count, input) =>
 	Effect.gen(function* () {
-		const totals = Object.fromEntries(ids.slice(0, count).map(id => [id, empty()]))
+		const totals = Record.fromEntries(Array.map(Array.take(ids, count), id => [id, empty()]))
 
 		for (let step = 0; step < count * 4; step++) {
 			const actor = yield* actorOf(seats)
 			const page = actor.page
 			yield* p(() => page.locator("#placement-target option").nth(1).waitFor({ state: "attached" }))
 
-			for (const other of seats.filter(seat => seat !== actor)) {
+			for (const other of Array.filter(seats, seat => seat !== actor)) {
 				const options = yield* p(() => other.page.locator("#placement-target option").count())
 				assert.equal(options, 1, `only seat ${actor.id}'s tab offers targets at step ${step}`)
 			}
 
 			const label = yield* p(() => page.locator("#placement-target option").nth(1).textContent())
+
 			const target = yield* p(() =>
 				page.locator("#placement-target option").nth(1).getAttribute("value"),
 			)
+
 			assert.match(label, /^[VE]\d+ \([ve]:/)
 
 			if (step >= count * 2 && step % 2 === 0)
@@ -296,22 +328,14 @@ const placeSetup = (seats, count, input) =>
 			if (input === "keyboard") {
 				yield* tabTo(page, "placement-target")
 				yield* p(() => page.keyboard.press("ArrowDown"))
-				yield* p(() =>
-					page.waitForFunction(
-						() => document.querySelector(".placement-controls button").disabled === false,
-					),
-				)
+				yield* placeEnabled(page)
 				yield* p(() => page.keyboard.press("Tab"))
 				const button = yield* p(() => page.locator(":focus").textContent())
 				assert.match(button, /^Place /)
 				yield* act(page, () => page.keyboard.press(step % 2 === 0 ? "Enter" : "Space"))
 			} else if (step === 1) {
 				yield* p(() => page.locator("#placement-target").selectOption(target))
-				yield* p(() =>
-					page.waitForFunction(
-						() => document.querySelector(".placement-controls button").disabled === false,
-					),
-				)
+				yield* placeEnabled(page)
 				yield* act(page, () =>
 					page.locator(".placement-controls button").evaluate(button => {
 						button.click()
@@ -334,16 +358,15 @@ const placeSetup = (seats, count, input) =>
 			)
 			yield* sync(seats)
 
-			const next = step === count * 4 - 1 ? undefined : yield* actorOf(seats)
-
-			const focus =
-				next === undefined ? "roll" : next === actor ? "placement-target" : "setup-status"
-
+			const last = step === count * 4 - 1
+			const next = last ? actor : yield* actorOf(seats)
+			const focus = last ? "roll" : next === actor ? "placement-target" : "setup-status"
 			yield* p(() => page.waitForFunction(id => document.activeElement?.id === id, focus))
 
 			const owned = yield* p(() =>
 				page.locator(`.seat-summary[aria-label^="Seat ${actor.id} "] .owned-pieces`).textContent(),
 			)
+
 			assert.ok(owned.includes(target), `seat ${actor.id} owns ${target}`)
 
 			for (const seat of seats) {
@@ -351,10 +374,10 @@ const placeSetup = (seats, count, input) =>
 				assert.deepEqual(hand, totals[seat.id], `seat ${seat.id}'s own grants at step ${step}`)
 				const counts = yield* cardCounts(seat.page)
 
-				for (const id of Object.keys(totals))
+				for (const id of Record.keys(totals))
 					assert.equal(
 						counts[id],
-						resources.reduce((sum, r) => sum + totals[id][r], 0),
+						sum(Array.map(resources, r => totals[id][r])),
 						`seat ${seat.id}'s tab counts seat ${id}'s cards at step ${step}`,
 					)
 			}
@@ -395,10 +418,12 @@ const placeSetup = (seats, count, input) =>
 
 		yield* assertPrivate(seats)
 		const host = seats[0].page
-		assert.equal(yield* status(host), "Seat A. Roll the dice.")
+		const final = yield* status(host)
+		assert.equal(final, "Seat A. Roll the dice.")
 
 		for (const seat of seats) {
-			assert.equal(yield* p(() => seat.page.locator("#placement-target").count()), 0)
+			const targets = yield* p(() => seat.page.locator("#placement-target").count())
+			assert.equal(targets, 0)
 			const rolls = yield* p(() => seat.page.getByRole("button", { name: "Roll dice" }).count())
 			assert.equal(rolls, seat.id === "A" ? 1 : 0, `only seat A may roll, in tab ${seat.id}`)
 
@@ -416,21 +441,31 @@ const discardAll = seats =>
 	Effect.gen(function* () {
 		for (;;) {
 			const text = yield* status(seats[0].page)
-			const owed = text.match(/Seat ([A-D]) must discard/)
+			const owed = Str.match(/Seat ([A-D]) must discard/)(text)
 
-			if (!owed) return
-			const seat = seats.find(candidate => candidate.id === owed[1])
+			if (Option.isNone(owed)) return
+
+			const seat = Option.getOrThrow(
+				Array.findFirst(seats, candidate => candidate.id === owed.value[1]),
+			)
+
 			yield* p(() => seat.page.locator("#discard-brick").waitFor())
 
 			const fields = yield* p(() =>
-				seat.page
-					.locator('input[id^="discard-"]')
-					.evaluateAll(inputs => inputs.map(input => ({ id: input.id, max: Number(input.max) }))),
+				seat.page.locator('input[id^="discard-"]').evaluateAll(inputs => {
+					const fields = []
+
+					for (const input of inputs) fields.push({ id: input.id, max: Number(input.max) })
+
+					return fields
+				}),
 			)
 
-			let remaining = Math.floor(fields.reduce((sum, field) => sum + field.max, 0) / 2)
+			let remaining = Math.floor(sum(Array.map(fields, field => field.max)) / 2)
 
-			for (const field of [...fields].sort((a, b) => b.max - a.max)) {
+			for (const field of Array.sort(fields, (a, b) =>
+				a.max === b.max ? 0 : a.max > b.max ? -1 : 1,
+			)) {
 				const amount = Math.min(field.max, remaining)
 				remaining -= amount
 				yield* p(() => seat.page.locator(`#${field.id}`).fill(String(amount)))
@@ -452,7 +487,7 @@ const discardAll = seats =>
 const moveRobber = (page, input) =>
 	Effect.gen(function* () {
 		const options = yield* p(() => page.locator("#placement-target option").count())
-		const index = 1 + Math.floor(Math.random() * (options - 1))
+		const index = yield* Random.nextIntBetween(1, options - 1)
 		yield* p(() => page.locator("#placement-target").selectOption({ index }))
 		const target = yield* p(() => page.locator("#placement-target").inputValue())
 
@@ -467,8 +502,9 @@ const moveRobber = (page, input) =>
 		} else yield* act(page, () => page.getByRole("button", { name: "Move robber to hex" }).click())
 
 		const victims = page.getByRole("button", { name: /^Steal from seat/ })
+		const choices = yield* p(() => victims.count())
 
-		if ((yield* p(() => victims.count())) > 0) yield* act(page, () => victims.first().click())
+		if (choices > 0) yield* act(page, () => victims.first().click())
 
 		yield* record("robber", { target })
 	})
@@ -484,24 +520,23 @@ const findSeven = (seats, count) =>
 			yield* record("roll", { seat: actor.id, status: rolled })
 
 			if (/rolled seven/.test(rolled)) {
-				assert.deepEqual(yield* cardCounts(seats[0].page), before, "a seven pays no one")
+				const after = yield* cardCounts(seats[0].page)
+				assert.deepEqual(after, before, "a seven pays no one")
 				yield* discardAll(seats)
 				yield* p(() =>
 					page.locator("#placement-target option").nth(1).waitFor({ state: "attached" }),
 				)
 				yield* moveRobber(page, count === 3 ? "canvas" : "keyboard")
 				yield* p(() => page.getByRole("button", { name: "End turn", exact: true }).waitFor())
-				assert.equal(
-					yield* p(() => page.locator("#roll").count()),
-					0,
-					"a seven resolves without a reroll",
-				)
+				const rerolls = yield* p(() => page.locator("#roll").count())
+				assert.equal(rerolls, 0, "a seven resolves without a reroll")
 				yield* assertPrivate(seats)
 				yield* p(() => page.screenshot({ path: `${evidence}/seven-${count}.png`, fullPage: true }))
 				yield* act(page, () => page.getByRole("button", { name: "End turn", exact: true }).click())
 				process.stdout.write(
 					`PASS online ${count}-seat seven: discards in each owing tab, ${count === 3 ? "canvas" : "keyboard"} robber, victim, next roll\n`,
 				)
+
 				return
 			}
 
@@ -541,22 +576,37 @@ const setupJourney = browser =>
 		}
 	})
 
+/** A settlement label's production weight plus its resource variety. */
 const pips = label =>
-	[...label.matchAll(/(forest|pasture|fields|hills|mountains) (\d+)/g)].reduce(
-		(sum, match) => sum + 6 - Math.abs(7 - Number(match[2])),
-		0,
-	) + new Set([...label.matchAll(/(forest|pasture|fields|hills|mountains)/g)].map(m => m[1])).size
+	sum(
+		Array.map(
+			Array.fromIterable(label.matchAll(/(forest|pasture|fields|hills|mountains) (\d+)/g)),
+			match => 6 - Math.abs(7 - Number(match[2])),
+		),
+	) +
+	new Set(
+		Array.map(
+			Array.fromIterable(label.matchAll(/(forest|pasture|fields|hills|mountains)/g)),
+			match => match[1],
+		),
+	).size
 
 const bestOption = page =>
 	p(() =>
-		page
-			.locator("#placement-target option")
-			.evaluateAll(options =>
-				options.slice(1).map(option => ({ value: option.value, label: option.textContent })),
-			),
+		page.locator("#placement-target option").evaluateAll(options => {
+			const offered = []
+
+			for (const option of options)
+				if (option.value !== "")
+					offered.push({ value: option.value, label: String(option.textContent) })
+
+			return offered
+		}),
 	).pipe(
 		Effect.map(options =>
-			options.reduce((best, option) => (pips(option.label) > pips(best.label) ? option : best)),
+			Array.reduce(Array.drop(options, 1), Array.getUnsafe(options, 0), (best, option) =>
+				pips(option.label) > pips(best.label) ? option : best,
+			),
 		),
 	)
 
@@ -566,28 +616,34 @@ const targetsFor = (page, kind) =>
 		yield* p(() =>
 			page.waitForFunction(
 				kind =>
-					document.querySelector('label[for="placement-target"]')?.textContent === `${kind} target`,
+					document.querySelector('label[for="placement-target"]').textContent === `${kind} target`,
 				kind,
 			),
 		)
+		const options = yield* p(() => page.locator("#placement-target option").count())
 
-		return (yield* p(() => page.locator("#placement-target option").count())) - 1
+		return options - 1
 	})
 
 const supplyOf = (page, id) =>
 	p(() => page.locator(`.seat-summary[aria-label^="Seat ${id} "] .supply`).textContent()).pipe(
 		Effect.map(text => {
-			const [, settlements, roads, cities] = text.match(
-				/(\d+) settlements, (\d+) roads, (\d+) cities/,
+			const [settlements, roads, cities] = Array.map(
+				Array.fromIterable(text.matchAll(/(\d+) (settlements|roads|cities)/g)),
+				match => Number(match[1]),
 			)
 
-			return { settlements: Number(settlements), roads: Number(roads), cities: Number(cities) }
+			return { settlements, roads, cities }
 		}),
 	)
 
 const won = seats =>
 	Effect.gen(function* () {
-		for (const seat of seats) if (/ wins with /.test(yield* status(seat.page))) return true
+		for (const seat of seats) {
+			const text = yield* status(seat.page)
+
+			if (/ wins with /.test(text)) return true
+		}
 
 		return false
 	})
@@ -595,26 +651,37 @@ const won = seats =>
 const freeRoads = (page, tally) =>
 	Effect.gen(function* () {
 		for (let i = 0; i < 2; i++) {
-			if (!/Place free roads/.test(yield* status(page))) return
+			const text = yield* status(page)
+
+			if (!/Place free roads/.test(text)) return
 			yield* p(() => page.locator("#placement-target").selectOption({ index: 1 }))
 			yield* act(page, () => page.getByRole("button", { name: "Place free road" }).click())
 			tally.freeRoads++
 		}
 	})
 
+const usable = button =>
+	Effect.gen(function* () {
+		const present = yield* p(() => button.count())
+		const enabled = present > 0 ? yield* p(() => button.isEnabled()) : false
+
+		return enabled === true
+	})
+
 const playCard = (seat, tally) =>
 	Effect.gen(function* () {
 		const page = seat.page
 		const reveal = page.getByRole("button", { name: `Reveal seat ${seat.id} development hand` })
+		const revealable = yield* p(() => reveal.count())
 
-		if ((yield* p(() => reveal.count())) === 0) return
+		if (revealable === 0) return
 		yield* p(() => reveal.click())
 
 		for (const card of ["knight", "road-building", "monopoly", "year-of-plenty"]) {
 			const play = page.getByRole("button", { name: `Play ${card}`, exact: true })
 			const choose = page.getByRole("button", { name: `Choose ${card}`, exact: true })
 
-			if ((yield* p(() => play.count())) > 0 && (yield* p(() => play.isEnabled()))) {
+			if (yield* usable(play)) {
 				yield* act(page, () => play.click())
 				yield* record("play", { seat: seat.id, card })
 				tally.plays.push(card)
@@ -626,7 +693,7 @@ const playCard = (seat, tally) =>
 				return
 			}
 
-			if ((yield* p(() => choose.count())) > 0 && (yield* p(() => choose.isEnabled()))) {
+			if (yield* usable(choose)) {
 				yield* p(() => choose.click())
 				yield* p(() => page.locator("#development-choice").selectOption({ index: 0 }))
 				yield* act(page, () => page.getByRole("button", { name: "Play selected card" }).click())
@@ -638,11 +705,13 @@ const playCard = (seat, tally) =>
 		}
 
 		const hide = page.getByRole("button", { name: "Hide development hand" })
+		const hidable = yield* p(() => hide.count())
 
-		if ((yield* p(() => hide.count())) > 0) yield* p(() => hide.click())
+		if (hidable > 0) yield* p(() => hide.click())
 	})
 
-const goalFor = (hand, supply, settlementTargets) =>
+/** What the seat saves for next: a settlement where one fits, else a city on a settlement it owns, else a card. */
+const goalFor = (supply, settlementTargets) =>
 	supply.settlements > 0 && settlementTargets > 0
 		? costs.settlement
 		: supply.cities > 0 && supply.settlements < 5
@@ -652,54 +721,51 @@ const goalFor = (hand, supply, settlementTargets) =>
 const exchange = (page, hand, goal) =>
 	Effect.gen(function* () {
 		const options = yield* p(() =>
-			page
-				.locator("#maritime-pair option")
-				.evaluateAll(options =>
-					options
-						.filter(option => option.value !== "" && !option.disabled)
-						.map(option => ({
+			page.locator("#maritime-pair option").evaluateAll(options => {
+				const offered = []
+
+				for (const option of options)
+					if (option.value !== "" && option.disabled === false)
+						offered.push({
 							value: option.value,
-							rate: Number(option.textContent.split(" ")[1]),
-						})),
-				),
+							// oxlint-disable-next-line effecttsgo/prefer-effect-string -- Runs in the page, where effect is not loaded.
+							rate: Number(String(option.textContent).split(" ")[1]),
+						})
+
+				return offered
+			}),
 		)
 
-		const missing = resources.filter(r => hand[r] < (goal[r] ?? 0))
+		const missing = Array.filter(resources, r => hand[r] < goal[r])
 
-		const choice = options.find(option => {
+		const choice = Array.findFirst(options, option => {
 			const [give, receive] = option.value.split(":")
 
-			return missing.includes(receive) && hand[give] - (goal[give] ?? 0) >= option.rate
+			return missing.includes(receive) && hand[give] - goal[give] >= option.rate
 		})
 
-		if (!choice) return false
-		yield* p(() => page.locator("#maritime-pair").selectOption(choice.value))
+		if (Option.isNone(choice)) return false
+		yield* p(() => page.locator("#maritime-pair").selectOption(choice.value.value))
 		yield* act(page, () => page.getByRole("button", { name: "Exchange cards" }).click())
-		yield* record("exchange", { pair: choice.value, rate: choice.rate })
+		yield* record("exchange", { pair: choice.value.value, rate: choice.value.rate })
 
 		return true
 	})
 
 const build = (page, kind, tally, seat) =>
 	Effect.gen(function* () {
+		const options = yield* p(() => page.locator("#placement-target option").count())
+		const road = yield* Random.nextIntBetween(1, Math.min(2, options - 1))
+
 		const target =
 			kind === "road"
-				? {
-						value: yield* p(() =>
-							page
-								.locator("#placement-target option")
-								.nth(1 + Math.floor(Math.random() * 2))
-								.getAttribute("value")
-								.catch(() => null),
-						),
-					}
-				: yield* bestOption(page)
+				? yield* p(() => page.locator("#placement-target option").nth(road).getAttribute("value"))
+				: (yield* bestOption(page)).value
 
-		if (!target.value) return
-		yield* p(() => page.locator("#placement-target").selectOption(target.value))
+		yield* p(() => page.locator("#placement-target").selectOption(target))
 		yield* act(page, () => page.getByRole("button", { name: `Build ${kind}`, exact: true }).click())
 		tally.builds[kind]++
-		yield* record("build", { seat, kind, target: target.value })
+		yield* record("build", { seat, kind, target })
 	})
 
 const actions = (seat, tally) =>
@@ -707,13 +773,19 @@ const actions = (seat, tally) =>
 		const page = seat.page
 
 		for (let i = 0; i < 16; i++) {
-			if (!/Build, trade or end turn/.test(yield* status(page))) return
+			const text = yield* status(page)
+
+			if (!/Build, trade or end turn/.test(text)) return
 			const hand = yield* ownHand(page)
 			const supply = yield* supplyOf(page, seat.id)
 
-			if (affords(hand, costs.city) && supply.cities > 0 && (yield* targetsFor(page, "city")) > 0) {
-				yield* build(page, "city", tally, seat.id)
-				continue
+			if (affords(hand, costs.city) && supply.cities > 0) {
+				const cities = yield* targetsFor(page, "city")
+
+				if (cities > 0) {
+					yield* build(page, "city", tally, seat.id)
+					continue
+				}
 			}
 
 			const settlementTargets = supply.settlements > 0 ? yield* targetsFor(page, "settlement") : 0
@@ -727,28 +799,28 @@ const actions = (seat, tally) =>
 				affords(hand, costs.road) &&
 				settlementTargets === 0 &&
 				supply.settlements > 0 &&
-				supply.roads > 0 &&
-				(yield* targetsFor(page, "road")) > 0
+				supply.roads > 0
 			) {
-				yield* build(page, "road", tally, seat.id)
-				continue
+				const roads = yield* targetsFor(page, "road")
+
+				if (roads > 0) {
+					yield* build(page, "road", tally, seat.id)
+					continue
+				}
 			}
 
 			const buy = page.locator("#buy-development")
 
-			if (
-				affords(hand, costs.development) &&
-				!affords(hand, costs.city) &&
-				(yield* p(() => buy.count())) > 0 &&
-				(yield* p(() => buy.isEnabled()))
-			) {
+			if (affords(hand, costs.development) && !affords(hand, costs.city) && (yield* usable(buy))) {
 				yield* act(page, () => buy.click())
 				tally.purchases++
 				yield* record("purchase", { seat: seat.id })
 				continue
 			}
 
-			if (yield* exchange(page, hand, goalFor(hand, supply, settlementTargets))) {
+			const exchanged = yield* exchange(page, hand, goalFor(supply, settlementTargets))
+
+			if (exchanged) {
 				tally.exchanges++
 				continue
 			}
@@ -771,6 +843,7 @@ const gameJourney = browser =>
 		}
 
 		yield* p(() => seats[0].page.screenshot({ path: `${evidence}/game-setup.png`, fullPage: true }))
+
 		const tally = {
 			turns: 0,
 			sevens: 0,
@@ -785,8 +858,9 @@ const gameJourney = browser =>
 			if (yield* won(seats)) break
 			const actor = yield* actorOf(seats)
 			const page = actor.page
+			const rolls = yield* p(() => page.locator("#roll").count())
 
-			if ((yield* p(() => page.locator("#roll").count())) > 0) {
+			if (rolls > 0) {
 				yield* act(page, () => page.getByRole("button", { name: "Roll dice", exact: true }).click())
 				const rolled = yield* status(page)
 				yield* record("roll", { turn: tally.turns, seat: actor.id, status: rolled })
@@ -801,7 +875,9 @@ const gameJourney = browser =>
 				}
 			}
 
-			if (/Build, trade or end turn/.test(yield* status(page))) yield* playCard(actor, tally)
+			const ready = yield* status(page)
+
+			if (/Build, trade or end turn/.test(ready)) yield* playCard(actor, tally)
 
 			if (yield* won(seats)) break
 			yield* actions(actor, tally)
@@ -820,15 +896,19 @@ const gameJourney = browser =>
 			}
 		}
 
-		assert.ok(yield* won(seats), `a seat reaches ten within 400 turns: ${JSON.stringify(tally)}`)
+		const finished = yield* won(seats)
+		assert.ok(finished, `a seat reaches ten within 400 turns: ${toJson(tally)}`)
 		const announcement = yield* status(seats[0].page)
-		const winner = seats.find(
-			seat => seat.id === seatIn(announcement.replace(/^.*?(Seat [A-D] wins)/, "$1")),
+
+		const winner = Option.getOrThrow(
+			Array.findFirst(seats, seat => announcement.startsWith(`Seat ${seat.id} wins`)),
 		)
+
 		yield* p(() => winner.page.waitForFunction(() => document.activeElement?.id === "turn-status"))
 
 		for (const seat of seats) {
-			assert.equal(yield* status(seat.page), announcement, `tab ${seat.id} shows the winner`)
+			const shown = yield* status(seat.page)
+			assert.equal(shown, announcement, `tab ${seat.id} shows the winner`)
 
 			const controls = yield* p(() =>
 				seat.page
@@ -839,7 +919,8 @@ const gameJourney = browser =>
 			)
 
 			assert.equal(controls, 0, `tab ${seat.id} has no turn controls after the win`)
-			assert.equal(yield* p(() => seat.page.locator("#placement-target").count()), 0)
+			const targets = yield* p(() => seat.page.locator("#placement-target").count())
+			assert.equal(targets, 0)
 			yield* p(() =>
 				seat.page.screenshot({ path: `${evidence}/game-won-${seat.id}.png`, fullPage: true }),
 			)
@@ -848,7 +929,7 @@ const gameJourney = browser =>
 		yield* assertPrivate(seats)
 		yield* record("won", { announcement, ...tally })
 		process.stdout.write(
-			`PASS online 3-seat game to a win in ${tally.turns + 1} turns: ${announcement} ${JSON.stringify(tally)}\n`,
+			`PASS online 3-seat game to a win in ${tally.turns + 1} turns: ${announcement} ${toJson(tally)}\n`,
 		)
 		yield* closeRoom(seats)
 	})

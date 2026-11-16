@@ -1,7 +1,7 @@
 import type { Document, Html, HtmlBuilder } from "foldkit/html"
 import { type LobbyView } from "@settle/protocol"
 import { Array, Option, String as Str } from "effect"
-import { Message } from "./main"
+import { Message } from "./message"
 import {
 	inviteLink,
 	offersJoin,

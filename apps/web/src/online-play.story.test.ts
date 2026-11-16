@@ -7,7 +7,7 @@ import { purchaseGame } from "../test/game-fixture"
 import { discardGame } from "../test/online-fixture"
 import { fakeRoom } from "../test/online-room"
 import { developmentAttempts } from "./development-view"
-import { Message } from "./main"
+import { Message } from "./message"
 import { AwaitReply, FocusOnline, SendFrame, type OnlineModel } from "./online"
 
 const playing = (game: Game) => ({ kind: "playing", game }) as const

@@ -24,7 +24,7 @@ import {
 // oxlint-disable effecttsgo/unstable-api-usage -- The room socket uses Effect's Socket module, marked unstable in effect 4.1.4.
 import * as Socket from "effect/socket/Socket"
 import { ManagedResource, Subscription } from "foldkit"
-import { Message } from "../main"
+import { Message } from "../message"
 
 /** An open room socket: its reader and writer, the scope that owns them, and whether it is still up. */
 export type RoomChannel = {

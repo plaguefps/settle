@@ -6,7 +6,7 @@ import * as Socket from "effect/socket/Socket"
 import { describe, expect, it } from "vite-plus/test"
 import { initializeFixtureDeck } from "../../../../packages/game-engine/src/deck-fixture"
 import { completedSetup } from "../../test/game-fixture"
-import { Message } from "../main"
+import { Message } from "../message"
 import {
 	closeChannel,
 	framesFrom,

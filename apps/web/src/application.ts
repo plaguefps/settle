@@ -5,7 +5,8 @@ import { Effect, Equivalence, Option, Schema } from "effect"
 import { Command, Navigation, Url, type Update } from "foldkit"
 import { roomConnection } from "./connections/room"
 import { onlineView } from "./lobby-view"
-import { init, Message, Model, update } from "./main"
+import { init, Model, update } from "./main"
+import { Message } from "./message"
 import {
 	connectionRequest,
 	initOnline,

@@ -1,4 +1,4 @@
-import type { Message } from "./main"
+import type { Message } from "./message"
 import type { HtmlBuilder } from "foldkit/html"
 import { pieceArtwork, type PieceKind } from "./piece-art"
 import { artwork, artworkSvg, artworkView } from "./terrain-art"

@@ -1,4 +1,4 @@
-import type { Message } from "./main"
+import type { Message } from "./message"
 import type { Board } from "@settle/game-model"
 import type { HtmlBuilder } from "foldkit/html"
 import { Schema } from "effect"

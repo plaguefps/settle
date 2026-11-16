@@ -8,7 +8,7 @@ import {
 } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Option, Schema, String } from "effect"
-import { Message } from "./main"
+import { Message } from "./message"
 import { type Screen } from "./session-view"
 
 const label = (attempt: PlayDevelopmentAttempt) =>

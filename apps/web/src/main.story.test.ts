@@ -14,12 +14,12 @@ import {
 	FocusPlacement,
 	GenerateBoard,
 	RollDice,
-	Message,
 	init,
 	update,
 	type Model,
 	localView,
 } from "./main"
+import { Message } from "./message"
 import { sessionPieces } from "./session-view"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))

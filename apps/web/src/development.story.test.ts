@@ -4,7 +4,8 @@ import { story, given, message, model, Command } from "foldkit/story"
 import { it, expect } from "vite-plus/test"
 import { developmentGame } from "../test/development-fixture"
 import { developmentAttempts } from "./development-view"
-import { init, update, Message, FocusPlacement } from "./main"
+import { init, update, FocusPlacement } from "./main"
+import { Message } from "./message"
 
 it("cancelled, concealed and reset card drafts cannot submit or restamp stale choices", () => {
 	const game = developmentGame({ card: "monopoly", beforeRoll: false })

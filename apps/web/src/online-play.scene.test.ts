@@ -72,6 +72,14 @@ const handOf = (game: GameState, seat: SeatId): Hand =>
 	// Every queried seat sits in the fixture roster.
 	Option.getOrThrow(Array.findFirst(game.seats, candidate => candidate.id === seat)).hand
 
+const cardCount = (hand: Hand) => Array.reduce(Record.values(hand), 0, (sum, cards) => sum + cards)
+
+const costs: Record<"road" | "settlement" | "city", Partial<Hand>> = {
+	road: { lumber: 1, brick: 1 },
+	settlement: { lumber: 1, brick: 1, wool: 1, grain: 1 },
+	city: { grain: 2, ore: 3 },
+}
+
 const tab = (
 	room: FakeRoom,
 	viewer: SeatId,
@@ -173,21 +181,42 @@ describe("online turns", () => {
 			},
 		})
 
-		const room = rollingRoom({ table: playing(game), dice: [[1, 1]] })
+		// On a four the fixture board pays seat A and seat C one brick each, and seat B nothing.
+		const room = rollingRoom({ table: playing(game), dice: [[2, 2]] })
+		const brick = (seat: SeatId) => ({ ...handOf(game, seat), brick: handOf(game, seat).brick + 1 })
+		const rolled = { A: brick("A"), B: handOf(game, "B"), C: brick("C") }
 
 		tab(
 			room,
 			"A",
 			click(role("button", { name: "Roll dice" })),
 			roomAnswersFocusing(1, "#maritime-pair"),
-			expect(text("Seat A rolled 1 + 1 = 2.")).toExist(),
+			expect(text("Seat A rolled 2 + 2 = 4.")).toExist(),
+			expect(selector(`${panel("A")} dl`)).toHaveText(handText(rolled.A)),
+			expect(selector(`${panel("C")} .hand-count`)).toHaveText(
+				`${cardCount(rolled.C)} cards in hand`,
+			),
 			expect(selector("#turn-status")).toHaveText("Seat A. Build, trade or end turn."),
 			click(role("button", { name: "End turn" })),
 			roomAnswersFocusing(2, "#turn-status"),
 			expect(text("Seat A ended turn. Seat B to roll.")).toExist(),
 		)
 
-		tab(room, "B", expect(role("button", { name: "Roll dice" })).toExist())
+		tab(
+			room,
+			"B",
+			expect(role("button", { name: "Roll dice" })).toExist(),
+			expect(selector(`${panel("B")} dl`)).toHaveText(handText(rolled.B)),
+		)
+
+		tab(
+			room,
+			"C",
+			expect(selector(`${panel("C")} dl`)).toHaveText(handText(rolled.C)),
+			expect(selector(`${panel("A")} .hand-count`)).toHaveText(
+				`${cardCount(rolled.A)} cards in hand`,
+			),
+		)
 	})
 
 	it("doubles a city's production for its own seat's hand", () => {
@@ -244,9 +273,22 @@ describe("online turns", () => {
 			expect(selector("#turn-status")).toHaveText(
 				"Seat A rolled seven. Move the robber to a different hex.",
 			),
-			expect(selector(`${panel("A")} dl`)).toHaveText(handText(handOf(game, "A"))),
 			expectAll(all.role("button", { name: turnControls })).toHaveCount(0),
 		)
+
+		for (const seat of ["A", "B", "C"] as const)
+			tab(
+				room,
+				seat,
+				expect(selector(`${panel(seat)} dl`)).toHaveText(handText(handOf(game, seat))),
+				...Array.map(
+					Array.filter(["A", "B", "C"] as const, other => other !== seat),
+					other =>
+						expect(selector(`${panel(other)} .hand-count`)).toHaveText(
+							`${cardCount(handOf(game, other))} cards in hand`,
+						),
+				),
+			)
 	})
 
 	for (const kind of ["road", "settlement", "city"] as const)
@@ -289,6 +331,8 @@ describe("online turns", () => {
 
 			const target = build.target.kind === "road" ? build.target.edge : build.target.vertex
 			const room = fakeRoom(playing(game))
+			const before = handOf(game, "A")
+			const paid = Record.map(before, (cards, resource) => cards - (costs[kind][resource] ?? 0))
 
 			tab(
 				room,
@@ -299,9 +343,17 @@ describe("online turns", () => {
 				roomAnswers(1),
 				expect(text(`Seat A placed a ${kind} at ${target}.`)).toExist(),
 				expect(selector(`${panel("A")} .owned-pieces`)).toHaveText(new RegExp(target)),
+				expect(selector(`${panel("A")} dl`)).toHaveText(handText(paid)),
 			)
 
-			tab(room, "B", expect(selector(`${panel("A")} .owned-pieces`)).toHaveText(new RegExp(target)))
+			tab(
+				room,
+				"B",
+				expect(selector(`${panel("A")} .owned-pieces`)).toHaveText(new RegExp(target)),
+				expect(selector(`${panel("A")} .hand-count`)).toHaveText(
+					`${cardCount(paid)} cards in hand`,
+				),
+			)
 		})
 
 	it("shows this seat's own resources and only card counts for the others, before and after its turn", () => {
@@ -445,7 +497,7 @@ describe("online seven", () => {
 			typeInput(selector("#discard-brick"), "0"),
 			typeInput(selector("#discard-ore"), "0"),
 			click(role("button", { name: "Discard cards" })),
-			roomAnswers(1),
+			roomAnswersFocusing(1, "#turn-status"),
 			expect(text("Seat B discarded 5 cards.")).toExist(),
 			expectAll(all.selector("#discard-brick")).toHaveCount(0),
 			expect(selector(`${panel("B")} dl`)).toHaveText(
@@ -463,7 +515,7 @@ describe("online seven", () => {
 			typeInput(selector("#discard-brick"), "0"),
 			typeInput(selector("#discard-ore"), "0"),
 			click(role("button", { name: "Discard cards" })),
-			roomAnswers(1),
+			roomAnswersFocusing(1, "#turn-status"),
 			expectAll(all.selector("#discard-brick")).toHaveCount(0),
 		)
 

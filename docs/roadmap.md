@@ -122,6 +122,7 @@ The work landed in these PRs:
 - [221](https://github.com/PlagueFPS/settle/pull/221) ports hot-seat tests and journeys to rooms.
 - [222](https://github.com/PlagueFPS/settle/pull/222) adds room focus and the room log.
 - [223](https://github.com/PlagueFPS/settle/pull/223) removes hot-seat and the gallery.
+- [226](https://github.com/PlagueFPS/settle/pull/226) always lists a player's own development hand in their browser, since no screen is shared.
 
 Not yet done:
 

@@ -47,7 +47,7 @@ The typed trade, discard, and card-choice fields are provisional. When any seat 
 
 ## Development cards
 
-Buy a development card during actions for one ore, wool, and grain. The log never names the card. Select **Reveal seat A development hand** in your own browser to see ready and bought-this-turn cards. New action cards wait until your next turn; victory points count immediately and cannot be played.
+Buy a development card during actions for one ore, wool, and grain. The log never names the card. Your own browser always lists your ready and bought-this-turn cards. Other players see none of them. New action cards wait until your next turn; victory points count immediately and cannot be played.
 
 Play one ready action card before or after rolling. Knight requires robber movement and victim choice. Road Building requires each projected free road through **Free road target** or a canvas marker. Year of Plenty and Monopoly open native resource selectors. **Cancel card choice** spends nothing. The terminal status reports exact total points and the hidden contribution.
 

@@ -75,4 +75,4 @@ Use the [verify-settle control skill](.agents/skills/verify-settle/SKILL.md) to 
 
 Roll acceptance reserves N+8 revisions. Builds reserve two and end turn one. Seven activity floors preserve successful completion capacity. Further theft retries need three increments; exhausted failures project restart-required. Hands and occupancy remain canonical; bank and supplies are derived.
 
-DevelopmentHandUI stores a captured turn token, local editor identity, and optional projected play. Accepted transitions conceal it. Free roads have their own BoardAttempt envelope containing FreeRoadAttempt. Resource choices select engine-projected attempts without reconstructing rules.
+A seat's own development hand is always listed in its tab. `developmentChoice` holds only a pending Year of Plenty or Monopoly play attempt, which carries its own turn token. Free roads have their own BoardAttempt envelope containing FreeRoadAttempt. Resource choices select engine-projected attempts without reconstructing rules.

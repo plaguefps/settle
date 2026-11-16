@@ -1,6 +1,6 @@
 # Initial placement
 
-> Hot-seat at `/` goes away in the next PR (M7-2). Use the online section below for new runs.
+> Hot-seat at `/` goes away in a later PR (M7-3). Use the online section below for new runs.
 
 Fixed seats place two settlements and two touching roads each. The second settlement grants resources immediately, then setup hands off to normal turns.
 

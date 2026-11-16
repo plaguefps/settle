@@ -1,6 +1,6 @@
 # Topology and gallery
 
-> Hot-seat at `/` goes away in the next PR (M7-2). Use the online section below for new runs.
+> Hot-seat at `/` goes away in a later PR (M7-3). Use the online section below for new runs.
 
 The board exposes shared topology and a public terrain and building gallery.
 

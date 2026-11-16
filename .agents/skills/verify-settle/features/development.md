@@ -1,6 +1,6 @@
 # Development-card controls
 
-> Hot-seat at `/` goes away in the next PR (M7-2). Use the online section below for new runs.
+> Hot-seat at `/` goes away in a later PR (M7-3). Use the online section below for new runs.
 
 Use the parent launch, doctor, native input, recording and cleanup procedures. Public play starts at `/` with three or four seats and a randomized deck. Plan initial settlements for ore, wool and grain. Accumulate actual resources through real dice, public trades and maritime exchanges. Never force dice or inspect private engine state.
 
@@ -26,4 +26,4 @@ Milestone five's local acceptance passed at `011f41f777d2e31cc688f3c008212f63fa2
 
 ## Online
 
-Only the acting seat's tab has **Buy development card** and `Reveal seat X development hand`; no other tab ever shows held kinds. Card effects run in that tab: the Knight's robber and victim, both free roads, and the Year of Plenty and Monopoly selectors. Choosing a card does not move focus to `#development-choice` online, and Cancel does not return focus to the opener; record focus as observed. The log has no line for a purchase or a played card; read the deck count, hands, and phase instead. `verify-online.mjs` (journey `game`) buys and plays cards through public controls in a full room game and reports which kinds it played. Online Scene tests in `apps/web/src/online-play.scene.test.ts` cover every effect against a fake room.
+Only the acting seat's tab has **Buy development card** and `Reveal seat X development hand`; no other tab ever shows held kinds. Card effects run in that tab: the Knight's robber and victim, both free roads, and the Year of Plenty and Monopoly selectors. Choosing Year of Plenty or Monopoly moves focus to `#development-choice`, and Cancel returns it to the opener, `#development-open-play-<card>`. Every tab logs `Seat X played <card>.` with no resource. A purchase logs `Seat X bought a development card.` in every tab and never names the card; the buyer's tab adds `Reveal your hand to inspect it.` `verify-online.mjs` (journey `parity`) plays Year of Plenty by keyboard through choose, cancel and play, and records `document.activeElement` at each step. `verify-online.mjs` (journey `game`) buys and plays cards through public controls in a full room game and reports which kinds it played. Online Scene tests in `apps/web/src/online-play.scene.test.ts` cover every effect against a fake room.

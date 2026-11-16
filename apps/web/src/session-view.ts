@@ -30,6 +30,7 @@ type Ui = Pick<
 	| "tradeDraft"
 	| "selectedMaritime"
 	| "discardDraft"
+	| "draftNotice"
 	| "animationRequests"
 	| "placementError"
 	| "selectedAttempt"

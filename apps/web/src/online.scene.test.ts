@@ -36,7 +36,7 @@ import {
 } from "../test/online-fixture"
 import { developmentAttempts } from "./development-view"
 import { onlineView } from "./lobby-view"
-import { Message } from "./message"
+import { choiceOf, Message } from "./message"
 import { FocusOnline, initOnline, removedText, updateOnline, type OnlineModel } from "./online"
 
 const seats = ["A", "B", "C"] as const satisfies ReadonlyArray<SeatId>
@@ -338,10 +338,11 @@ describe("online card controls", () => {
 	/** Seat A's own view of `game`, with its development hand revealed and `choice` drafted. */
 	const revealed = (game: Game, choice: Option.Option<PlayDevelopmentAttempt>): OnlineModel => {
 		const model = at(game, "A")
-		const view = projectFor({ game, viewer: "A" })
-		const expected = { generation: view.generation, revision: view.revision, seat: view.own.id }
 
-		return { ...model, developmentHand: Option.some({ id: 1, expected, choice }) }
+		return {
+			...model,
+			developmentHand: Option.some({ id: 1, choice: Option.flatMap(choice, choiceOf) }),
+		}
 	}
 
 	const knight = revealed(developmentGame({ card: "knight", beforeRoll: false }), Option.none())

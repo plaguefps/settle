@@ -2,7 +2,6 @@ import {
 	PlayDevelopmentAttempt,
 	CardVector,
 	TradeTerms,
-	ProposalContext,
 	SeatId,
 	MaritimeAttempt,
 	TurnToken,
@@ -10,30 +9,32 @@ import {
 } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { MessageId, RoomCode, ServerMessage } from "@settle/protocol"
-import { Array, Record, Result, Schema } from "effect"
+import { Array, Option, Record, Result, Schema } from "effect"
 import { Url } from "foldkit"
 import { defineMessageUnion } from "foldkit/message"
 import { UrlRequest } from "foldkit/navigation"
 import { BoardAnimationFinished, BoardAttempt } from "./board-renderer"
 
-export const DiscardDraft = Schema.Struct({
-	expected: TurnToken,
-	fields: Schema.Record(Resource, Schema.String),
+/** Card counts as the player typed them, one field per resource. */
+export const DraftFields = Schema.Record(Resource, Schema.String)
+
+export type DraftFields = typeof DraftFields.Type
+
+/**
+ * What a trade draft is for: an offer to seat `to`, or a counter to `to`'s
+ * offer. It names no turn token; the submit captures one from the view on screen.
+ */
+export const TradeTarget = Schema.Struct({
+	kind: Schema.Literals(["proposal", "counter"]),
+	to: SeatId,
 })
 
-export type DiscardDraft = typeof DiscardDraft.Type
-
-export const TradeContext = Schema.Union([
-	Schema.Struct({ kind: Schema.Literal("proposal"), ...ProposalContext.fields }),
-	Schema.Struct({ kind: Schema.Literal("counter"), expected: TurnToken, to: SeatId }),
-])
-
-export type TradeContext = typeof TradeContext.Type
+export type TradeTarget = typeof TradeTarget.Type
 
 export const TradeDraft = Schema.Struct({
-	context: TradeContext,
-	give: Schema.Record(Resource, Schema.String),
-	receive: Schema.Record(Resource, Schema.String),
+	...TradeTarget.fields,
+	give: DraftFields,
+	receive: DraftFields,
 })
 
 export type TradeDraft = typeof TradeDraft.Type
@@ -47,16 +48,18 @@ export const parseTrade = (draft: TradeDraft) =>
 
 export const tradeAttempt = ({
 	draft,
+	expected,
 	terms,
 }: {
 	readonly draft: TradeDraft
+	readonly expected: TurnToken
 	readonly terms: TradeTerms
 }): TurnAttempt =>
-	draft.context.kind === "proposal"
-		? { kind: "propose-trade", expected: draft.context.expected, to: draft.context.to, terms }
-		: { kind: "counter-trade", expected: draft.context.expected, terms }
+	draft.kind === "proposal"
+		? { kind: "propose-trade", expected, to: draft.to, terms }
+		: { kind: "counter-trade", expected, terms }
 
-export const parseDiscard = (fields: DiscardDraft["fields"]) =>
+export const parseDiscard = (fields: DraftFields) =>
 	Schema.decodeUnknownResult(CardVector)(
 		Record.fromEntries(
 			Array.map(Resource.literals, resource => [
@@ -66,10 +69,38 @@ export const parseDiscard = (fields: DiscardDraft["fields"]) =>
 		),
 	)
 
+/** A resource card play as chosen, without the turn token its attempt carries. */
+export const DevelopmentChoice = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("play-monopoly"), resource: Resource }),
+	Schema.Struct({ kind: Schema.Literal("play-year-of-plenty"), cards: CardVector }),
+])
+
+export type DevelopmentChoice = typeof DevelopmentChoice.Type
+
+export const choiceOf = (attempt: PlayDevelopmentAttempt): Option.Option<DevelopmentChoice> =>
+	attempt.kind === "play-monopoly"
+		? Option.some({ kind: attempt.kind, resource: attempt.resource })
+		: attempt.kind === "play-year-of-plenty"
+			? Option.some({ kind: attempt.kind, cards: attempt.cards })
+			: Option.none()
+
+const choiceEqual = Schema.toEquivalence(DevelopmentChoice)
+
+/** The offered play `choice` names, carrying the turn token of the view that offered it. */
+export const chosenPlay = ({
+	plays,
+	choice,
+}: {
+	readonly plays: ReadonlyArray<PlayDevelopmentAttempt>
+	readonly choice: DevelopmentChoice
+}) =>
+	Array.findFirst(plays, play =>
+		Option.exists(choiceOf(play), offered => choiceEqual(offered, choice)),
+	)
+
 export const DevelopmentHandUI = Schema.Struct({
 	id: Schema.Int,
-	expected: TurnToken,
-	choice: Schema.Option(PlayDevelopmentAttempt),
+	choice: Schema.Option(DevelopmentChoice),
 })
 
 export type DevelopmentHandUI = typeof DevelopmentHandUI.Type
@@ -79,26 +110,22 @@ export const BuildKind = Schema.Literals(["road", "settlement", "city"])
 export type BuildKind = typeof BuildKind.Type
 
 export const Message = defineMessageUnion({
-	RevealedDevelopment: { expected: TurnToken },
-	ConcealedDevelopment: { expected: TurnToken },
-	ChoseDevelopment: {
-		id: Schema.Int,
-		expected: TurnToken,
-		choice: Schema.Option(PlayDevelopmentAttempt),
-	},
-	CancelledDevelopment: { id: Schema.Int, expected: TurnToken },
-	SubmittedDevelopment: { draft: DevelopmentHandUI },
-	OpenedTrade: { context: TradeContext },
+	RevealedDevelopment: {},
+	ConcealedDevelopment: {},
+	ChoseDevelopment: { id: Schema.Int, choice: Schema.Option(DevelopmentChoice) },
+	CancelledDevelopment: { id: Schema.Int },
+	SubmittedDevelopment: { id: Schema.Int, attempt: PlayDevelopmentAttempt },
+	OpenedTrade: { target: TradeTarget },
 	EditedTrade: {
-		context: TradeContext,
+		target: TradeTarget,
 		side: Schema.Literals(["give", "receive"]),
 		resource: Resource,
 		value: Schema.String,
 	},
-	SubmittedTrade: { draft: TradeDraft },
+	SubmittedTrade: { target: TradeTarget, expected: TurnToken },
 	SelectedMaritime: { attempt: Schema.Option(MaritimeAttempt) },
-	EditedDiscard: { expected: TurnToken, resource: Resource, value: Schema.String },
-	SubmittedDiscard: { draft: DiscardDraft },
+	EditedDiscard: { resource: Resource, value: Schema.String },
+	SubmittedDiscard: { expected: TurnToken },
 	SelectedTarget: { attempt: Schema.Option(BoardAttempt) },
 	SelectedBuildKind: { kind: BuildKind },
 	CompletedPlacementFocus: {},

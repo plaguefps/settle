@@ -3,15 +3,15 @@ import {
 	DevelopmentCard,
 	DevelopmentCost,
 	type PlayerView,
-	TurnToken,
 	type PlayDevelopmentAttempt,
 } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { Array, Option, Schema, String } from "effect"
-import { Message } from "./message"
+import { Array, Option, String } from "effect"
+import { choiceOf, chosenPlay, type DevelopmentChoice, Message } from "./message"
+import { developmentShown } from "./online"
 import { type Screen } from "./session-view"
 
-const label = (attempt: PlayDevelopmentAttempt) =>
+const label = (attempt: PlayDevelopmentAttempt | DevelopmentChoice) =>
 	attempt.kind === "play-monopoly"
 		? attempt.resource
 		: attempt.kind === "play-year-of-plenty"
@@ -40,20 +40,19 @@ export const developmentControls = ({
 
 	if (table.kind !== "playing" || !table.running) return h.div([], [])
 	const view = table.view
-	const phase = view.phase
 
 	return Option.match(
-		// As on trunk: shown to the seat whose turn it is. With its own offer open, the projected
-		// turn offers no buy or play, so those controls stay disabled.
-		Option.liftPredicate(view, view => phase.kind !== "terminal" && view.own.id === phase.seat),
+		// Shown to the seat whose turn it is. With its own offer open, the projected turn offers no
+		// buy or play, so those controls stay disabled.
+		Option.liftPredicate(view, developmentShown),
 		{
 			onNone: () => h.div([], []),
 			onSome: view => {
 				const hand = { ...view.own.development, ...developmentAttempts(view) }
-				const expected = { generation: view.generation, revision: view.revision, seat: view.own.id }
+				const revealed = ui.developmentHand
 
-				const revealed = Option.filter(ui.developmentHand, draft =>
-					Schema.toEquivalence(TurnToken)(draft.expected, expected),
+				const chosen = Option.flatMap(revealed, draft =>
+					Option.flatMap(draft.choice, choice => chosenPlay({ plays: hand.plays, choice })),
 				)
 
 				const resourcePlays = Array.filter(
@@ -91,8 +90,8 @@ export const developmentControls = ({
 								h.Id("reveal-development"),
 								h.OnClick(
 									Option.isSome(revealed)
-										? Message.ConcealedDevelopment({ expected })
-										: Message.RevealedDevelopment({ expected }),
+										? Message.ConcealedDevelopment()
+										: Message.RevealedDevelopment(),
 								),
 							],
 							[
@@ -145,8 +144,7 @@ export const developmentControls = ({
 																h.OnClick(
 																	Message.ChoseDevelopment({
 																		id: draft.id,
-																		expected,
-																		choice: Option.some(attempt),
+																		choice: choiceOf(attempt),
 																	}),
 																),
 															],
@@ -165,13 +163,15 @@ export const developmentControls = ({
 															h.OnChange(value =>
 																Message.ChoseDevelopment({
 																	id: draft.id,
-																	expected: draft.expected,
-																	choice: Array.findFirst(
-																		resourcePlays,
-																		attempt =>
-																			Option.isSome(draft.choice) &&
-																			attempt.kind === draft.choice.value.kind &&
-																			label(attempt) === value,
+																	choice: Option.flatMap(
+																		Array.findFirst(
+																			resourcePlays,
+																			attempt =>
+																				Option.isSome(draft.choice) &&
+																				attempt.kind === draft.choice.value.kind &&
+																				label(attempt) === value,
+																		),
+																		choiceOf,
 																	),
 																}),
 															),
@@ -188,13 +188,19 @@ export const developmentControls = ({
 													),
 													h.button(
 														[
-															h.Disabled(screen.busy),
-															h.OnClick(Message.SubmittedDevelopment({ draft })),
+															h.Disabled(screen.busy || Option.isNone(chosen)),
+															...Option.toArray(
+																Option.map(chosen, attempt =>
+																	h.OnClick(
+																		Message.SubmittedDevelopment({ id: draft.id, attempt }),
+																	),
+																),
+															),
 														],
 														["Play selected card"],
 													),
 													h.button(
-														[h.OnClick(Message.CancelledDevelopment({ id: draft.id, expected }))],
+														[h.OnClick(Message.CancelledDevelopment({ id: draft.id }))],
 														["Cancel card choice"],
 													),
 												]),

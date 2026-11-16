@@ -3,6 +3,7 @@ import { type PlayerTurn, type SeatId, type TradeOffer } from "@settle/game-engi
 import { Resource } from "@settle/game-model"
 import { Array, Option, Result } from "effect"
 import { Message, formatTerms, parseTrade } from "./message"
+import { tradeExpected } from "./online"
 import { type Screen } from "./session-view"
 
 export const tradeControls = ({
@@ -67,11 +68,7 @@ export const tradeControls = ({
 								h.button(
 									[
 										h.Disabled(busy),
-										h.OnClick(
-											Message.OpenedTrade({
-												context: { kind: "counter", expected, to: offer.from },
-											}),
-										),
+										h.OnClick(Message.OpenedTrade({ target: { kind: "counter", to: offer.from } })),
 									],
 									[`Counter as seat ${expected.seat}`],
 								),
@@ -113,7 +110,7 @@ export const tradeControls = ({
 							h.button(
 								[
 									h.Disabled(busy),
-									h.OnClick(Message.OpenedTrade({ context: { kind: "proposal", ...context } })),
+									h.OnClick(Message.OpenedTrade({ target: { kind: "proposal", to: context.to } })),
 								],
 								[`Propose as seat ${context.expected.seat} to seat ${context.to}`],
 							),
@@ -124,31 +121,24 @@ export const tradeControls = ({
 	const draft = ui.tradeDraft.value
 	const parsed = parseTrade(draft)
 
-	const ready = Result.isSuccess(parsed)
-
-	const hand = Option.liftPredicate(
-		view.own.hand,
-		() => draft.context.expected.seat === view.own.id,
-	)
+	// Drafts outlive views; the submit carries the token of the view on screen.
+	const target = { kind: draft.kind, to: draft.to }
+	const expected = tradeExpected({ view, target })
+	const ready = Result.isSuccess(parsed) && Option.isSome(expected)
 
 	return h.div(
 		[h.Class("trade-controls")],
 		[
 			...controls,
-			h.p(
-				[],
-				[
-					`Editing ${draft.context.kind} as seat ${draft.context.expected.seat} to seat ${draft.context.to}.`,
-				],
-			),
+			h.p([], [`Editing ${draft.kind} as seat ${view.own.id} to seat ${draft.to}.`]),
 			...Array.flatMap(["give", "receive"] as const, side =>
 				Array.flatMap(Resource.literals, resource => [
 					h.label(
 						[h.For(`trade-${side}-${resource}`)],
 						[
 							side === "give"
-								? `Give ${resource} (seat ${draft.context.expected.seat} holds ${Option.match(hand, { onNone: () => "?", onSome: hand => hand[resource] })})`
-								: `Request ${resource} from seat ${draft.context.to}`,
+								? `Give ${resource} (seat ${view.own.id} holds ${view.own.hand[resource]})`
+								: `Request ${resource} from seat ${draft.to}`,
 						],
 					),
 					h.input([
@@ -159,9 +149,7 @@ export const tradeControls = ({
 						h.Step("1"),
 						h.Value(draft[side][resource]),
 						h.Disabled(busy),
-						h.OnInput(value =>
-							Message.EditedTrade({ context: draft.context, side, resource, value }),
-						),
+						h.OnInput(value => Message.EditedTrade({ target, side, resource, value })),
 					]),
 				]),
 			),
@@ -174,8 +162,15 @@ export const tradeControls = ({
 				],
 			),
 			h.button(
-				[h.Disabled(busy || !ready), h.OnClick(Message.SubmittedTrade({ draft }))],
-				[draft.context.kind === "proposal" ? "Send offer" : "Send counteroffer"],
+				[
+					h.Disabled(busy || !ready),
+					...Option.toArray(
+						Option.map(expected, expected =>
+							h.OnClick(Message.SubmittedTrade({ target, expected })),
+						),
+					),
+				],
+				[draft.kind === "proposal" ? "Send offer" : "Send counteroffer"],
 			),
 		],
 	)

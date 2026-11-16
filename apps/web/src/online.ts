@@ -4,7 +4,7 @@ import { Clipboard } from "@effect/platform-browser"
 import {
 	MaritimeAttempt,
 	SeatId,
-	TurnToken,
+	type TurnToken,
 	type PlayerView,
 	type SetupAttempt,
 	TradeOffer,
@@ -43,16 +43,20 @@ import {
 	socketUrl,
 	type ConnectionRequest,
 } from "./connections/room"
+import { developmentAttempts } from "./development-view"
 import {
 	BuildKind,
+	choiceOf,
+	chosenPlay,
+	DevelopmentChoice,
 	DevelopmentHandUI,
+	DraftFields,
 	formatTerms,
 	Message,
 	parseDiscard,
 	parseTrade,
-	TradeContext,
 	TradeDraft,
-	DiscardDraft,
+	TradeTarget,
 	tradeAttempt,
 } from "./message"
 
@@ -61,7 +65,9 @@ const UiFields = {
 	developmentHand: Schema.Option(DevelopmentHandUI),
 	tradeDraft: Schema.Option(TradeDraft),
 	selectedMaritime: Schema.Option(MaritimeAttempt),
-	discardDraft: Schema.Option(DiscardDraft),
+	discardDraft: Schema.Option(DraftFields),
+	/** Which drafts the latest view closed, and why. Shown in the turn status until the next view. */
+	draftNotice: Schema.Option(Schema.String),
 	animationRequests: Schema.Array(BoardAnimation),
 	placementError: Schema.Option(Schema.String),
 	selectedAttempt: Schema.Option(BoardAttempt),
@@ -75,6 +81,7 @@ const initialUi = {
 	developmentEpoch: 0,
 	developmentHand: Option.none(),
 	discardDraft: Option.none(),
+	draftNotice: Option.none(),
 	tradeDraft: Option.none(),
 	selectedMaritime: Option.none(),
 	animationRequests: [],
@@ -461,6 +468,14 @@ const rejectionText = (reason: Rejection) =>
 		}),
 	)
 
+/** A stale action lost a race; a draft it came from is still open, so it can be sent again. */
+const staleText = (model: OnlineModel) =>
+	Option.isSome(model.tradeDraft) ||
+	Option.isSome(model.discardDraft) ||
+	Option.exists(model.developmentHand, hand => Option.isSome(hand.choice))
+		? "Another action reached the room first, so yours was not applied. Your draft is kept; check it and send it again."
+		: "Another action reached the room first, so yours was not applied. Choose a current action."
+
 const connect = (model: OnlineModel, attempt: number): OnlineModel => ({
 	...model,
 	epoch: model.epoch + 1,
@@ -542,44 +557,36 @@ const submit = (model: OnlineModel, attempt: SetupAttempt | TurnAttempt): Return
 	return send(model, id => ({ kind: "submit", id, attempt }))
 }
 
-const tokensEqual = Schema.toEquivalence(TurnToken)
+/** The token `view` offers this seat for the trade `target`, while it offers that trade at all. */
+export const tradeExpected = ({
+	view,
+	target,
+}: {
+	readonly view: PlayerView
+	readonly target: TradeTarget
+}): Option.Option<TurnToken> => {
+	const turn = view.turn
 
-const ownToken = (view: PlayerView) => ({
-	generation: view.generation,
-	revision: view.revision,
-	seat: view.own.id,
-})
+	if (target.kind === "proposal")
+		return turn.kind === "actions" || turn.kind === "proposing"
+			? Option.map(
+					Array.findFirst(turn.proposals, proposed => proposed.to === target.to),
+					proposed => proposed.expected,
+				)
+			: Option.none()
 
-/** A development draft applies only to the active seat's own current view. */
-const developmentContext = (model: OnlineModel, expected: TurnToken) =>
-	Option.exists(
-		heldPlayer(model),
-		view =>
-			view.phase.kind !== "terminal" &&
-			view.phase.seat === view.own.id &&
-			tokensEqual(ownToken(view), expected),
-	)
+	return turn.kind === "responding" &&
+		Option.exists(offerOf(view), offer => offer.from === target.to)
+		? turn.counter
+		: Option.none()
+}
 
-/** A trade draft applies only when this seat's own view offers that context. */
-const tradeContext = (model: OnlineModel, context: TradeContext) =>
-	Option.exists(heldPlayer(model), view => {
-		const turn = view.turn
+/** Whether this seat's development hand is on screen: its own turn, before the game ends. */
+export const developmentShown = (view: PlayerView) =>
+	view.phase.kind !== "terminal" && view.phase.seat === view.own.id
 
-		if (context.expected.seat !== view.own.id) return false
-
-		return context.kind === "proposal"
-			? (turn.kind === "actions" || turn.kind === "proposing") &&
-					Array.some(
-						turn.proposals,
-						proposed =>
-							tokensEqual(proposed.expected, context.expected) && proposed.to === context.to,
-					)
-			: turn.kind === "responding" &&
-					Option.isSome(turn.counter) &&
-					tokensEqual(turn.counter.value, context.expected) &&
-					view.phase.kind === "actions" &&
-					Option.exists(view.phase.offer, offer => offer.from === context.to)
-	})
+const sameTarget = (draft: TradeTarget, target: TradeTarget) =>
+	draft.kind === target.kind && draft.to === target.to
 
 const blankFields = { brick: "0", lumber: "0", wool: "0", grain: "0", ore: "0" }
 
@@ -845,7 +852,133 @@ const focusFor = (view: RoomView) => {
 	}
 }
 
-/** Replaces the held view and drops drafts captured from the one it replaces. */
+/** What this seat can act on in `view`. A push that changes it may have removed the focused control. */
+const decisionOf = (view: RoomView) =>
+	view.kind === "lobby"
+		? view.kind
+		: view.kind === "placing"
+			? view.view.progress.kind
+			: view.view.turn.kind
+
+const tradeName = (draft: TradeTarget) =>
+	draft.kind === "proposal"
+		? `Your trade offer to seat ${draft.to}`
+		: `Your counteroffer to seat ${draft.to}`
+
+const choiceName = (choice: DevelopmentChoice) => `Your ${Str.slice(5)(choice.kind)} choice`
+
+/** Why `after` no longer offers a draft that `before` did, in plain words. */
+const closedBecause = (before: PlayerView, after: Option.Option<PlayerView>) =>
+	Option.match(after, {
+		onNone: () => "the game moved on",
+		onSome: after => {
+			if (after.phase.kind === "terminal") return "the game ended"
+			const offer = offerOf(after)
+			const old = offerOf(before)
+
+			if (
+				Option.isSome(offer) &&
+				!Option.exists(old, previous => offerEqual(previous, offer.value))
+			) {
+				const { from, to } = offer.value
+
+				return from === after.own.id
+					? "your own offer is open"
+					: to === after.own.id
+						? `seat ${from} offered you a trade`
+						: `seat ${from} offered seat ${to} a trade, and no one else may propose while it is open`
+			}
+
+			if (Option.isSome(old) && Option.isNone(offer))
+				return `seat ${old.value.from}'s offer to ${old.value.to === after.own.id ? "you" : `seat ${old.value.to}`} closed`
+
+			return before.phase.kind !== "terminal" && before.phase.seat !== after.phase.seat
+				? `seat ${before.phase.seat} ended the turn`
+				: "the game moved on"
+		},
+	})
+
+type Drafts = Pick<OnlineModel, "tradeDraft" | "discardDraft" | "developmentHand">
+
+/**
+ * The survive-or-close rule for drafts, over (draft kind, new view). A draft
+ * survives exactly while the new view still offers this seat what it drafts: a
+ * trade while that proposal or counter is offered, a discard while this seat
+ * owes one, a card choice while that play is offered, and the revealed hand
+ * while it is this seat's running turn. What survives keeps every typed field.
+ * Each closed draft gets a line saying why, except one spent by `spent`, the
+ * kind of this seat's own accepted action.
+ */
+const settleDrafts = ({
+	drafts,
+	before,
+	after,
+	spent,
+}: {
+	readonly drafts: Drafts
+	readonly before: PlayerView
+	readonly after: Option.Option<PlayerView>
+	readonly spent: Option.Option<LastAction["kind"]>
+}) => {
+	const survive = <A>(draft: Option.Option<A>, offered: (draft: A, view: PlayerView) => boolean) =>
+		Option.filter(draft, draft => Option.exists(after, view => offered(draft, view)))
+
+	const developmentHand = Option.map(
+		survive(drafts.developmentHand, (_, view) => developmentShown(view)),
+		hand => ({
+			...hand,
+			choice: survive(hand.choice, (choice, view) =>
+				Option.isSome(chosenPlay({ plays: developmentAttempts(view).plays, choice })),
+			),
+		}),
+	)
+
+	const kept: Drafts = {
+		tradeDraft: survive(drafts.tradeDraft, (draft, view) =>
+			Option.isSome(tradeExpected({ view, target: draft })),
+		),
+		discardDraft: survive(drafts.discardDraft, (_, view) => view.turn.kind === "discarding"),
+		developmentHand,
+	}
+
+	const closed = <A>(
+		old: Option.Option<A>,
+		now: Option.Option<A>,
+		name: (draft: A) => string,
+		spentBy: (draft: A) => LastAction["kind"],
+	) =>
+		Option.toArray(
+			Option.map(
+				Option.filter(old, draft => Option.isNone(now) && !Option.contains(spent, spentBy(draft))),
+				draft => `${name(draft)} closed because ${closedBecause(before, after)}.`,
+			),
+		)
+
+	const choice = (hand: Drafts["developmentHand"]) => Option.flatMap(hand, hand => hand.choice)
+
+	return {
+		kept,
+		closed: [
+			...closed(drafts.tradeDraft, kept.tradeDraft, tradeName, draft =>
+				draft.kind === "proposal" ? "propose-trade" : "counter-trade",
+			),
+			...closed(
+				drafts.discardDraft,
+				kept.discardDraft,
+				() => "Your discard",
+				() => "discard",
+			),
+			...closed(
+				choice(drafts.developmentHand),
+				choice(developmentHand),
+				choiceName,
+				choice => choice.kind,
+			),
+		],
+	}
+}
+
+/** Replaces the held view, keeping each draft the new view still allows. */
 const receive = (model: OnlineModel, frame: View): Return => {
 	const viewer = frame.view.viewer
 
@@ -864,7 +997,6 @@ const receive = (model: OnlineModel, frame: View): Return => {
 
 	if (!isNewer({ held: model.held, incoming: frame })) return { model }
 	const before = Option.map(model.held, held => held.view)
-	const turn = frame.view.kind === "playing" ? Option.some(frame.view.view.turn) : Option.none()
 
 	const action =
 		frame.view.kind === "playing" &&
@@ -872,28 +1004,51 @@ const receive = (model: OnlineModel, frame: View): Return => {
 			? frame.view.action
 			: Option.none()
 
-	// A pushed view takes focus only when it hands this seat a decision its held view did not.
-	// While this tab's own action awaits its answer, `Accepted` moves focus instead.
-	const decided =
+	const own = Option.map(
+		Option.filter(action, ({ seat }) => seat === viewer),
+		({ kind }) => kind,
+	)
+
+	const { kept, closed } = Option.match(heldPlayer(model), {
+		onNone: () => ({ kept: initialUi, closed: [] }),
+		onSome: old =>
+			settleDrafts({
+				drafts: model,
+				before: old,
+				after: playerOf(Option.some(frame.view)),
+				spent: own,
+			}),
+	})
+
+	// The focus rule. Focus moves only when what this seat can act on changes: a pushed view
+	// that hands this seat a decision, takes away one it held, or closes one of its drafts
+	// moves focus to the new decision, or else the turn status. A view this seat's own action
+	// produced, or one that lands while this tab's action awaits its answer, leaves focus to
+	// the room's Accepted or Rejected, which moves it the same way.
+	const refocus =
 		Option.isNone(model.pending) &&
-		Option.exists(before, view => !mustAct(view)) &&
-		mustAct(frame.view)
+		Option.isNone(own) &&
+		(Array.isArrayNonEmpty(closed) ||
+			Option.exists(
+				before,
+				view =>
+					decisionOf(view) !== decisionOf(frame.view) && (mustAct(view) || mustAct(frame.view)),
+			))
 
 	return {
 		model: {
 			...model,
 			seat: Option.some(viewer),
 			held: Option.some(frame),
-			developmentHand: Option.none(),
-			tradeDraft: Option.none(),
+			developmentHand: kept.developmentHand,
+			tradeDraft: kept.tradeDraft,
+			discardDraft: kept.discardDraft,
+			draftNotice: Array.isArrayNonEmpty(closed)
+				? Option.some(Array.join(closed, " "))
+				: Option.none(),
 			selectedMaritime: Option.none(),
 			selectedAttempt: Option.none(),
 			placementError: Option.none(),
-			discardDraft: Option.flatMap(turn, turn =>
-				turn.kind === "discarding"
-					? Option.some({ expected: turn.expected, fields: blankFields })
-					: Option.none(),
-			),
 			log: [
 				...model.log,
 				...(Option.isNone(before) && frame.view.kind !== "lobby"
@@ -903,7 +1058,7 @@ const receive = (model: OnlineModel, frame: View): Return => {
 					: describeChange({ before, after: frame.view, action })),
 			].slice(-10),
 		},
-		commands: decided ? [FocusOnline({ selector: focusFor(frame.view) })] : [],
+		commands: refocus ? [FocusOnline({ selector: focusFor(frame.view) })] : [],
 	}
 }
 
@@ -1261,7 +1416,11 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 					const settled: OnlineModel = {
 						...model,
 						pending: answers ? Option.none() : model.pending,
-						placementError: Option.some(rejectionText(message.reason)),
+						placementError: Option.some(
+							message.reason.kind === "turn" && message.reason.reason.kind === "stale-token"
+								? staleText(model)
+								: rejectionText(message.reason),
+						),
 					}
 
 					return {
@@ -1273,6 +1432,12 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 										notice: Option.some(refusalText("room-unavailable")),
 									}
 								: settled,
+						// The answered control was disabled while it waited, which drops its focus.
+						commands: answers
+							? Option.toArray(
+									Option.map(model.held, frame => FocusOnline({ selector: focusFor(frame.view) })),
+								)
+							: [],
 					}
 				}
 			}
@@ -1309,33 +1474,37 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 		},
 		AttemptedTurn: ({ attempt }) => submit(model, attempt),
 		AttemptedPlacement: ({ attempt }) => submit(model, attempt.attempt),
-		SubmittedDiscard: ({ draft }) =>
-			Result.match(parseDiscard(draft.fields), {
+		SubmittedDiscard: ({ expected }) =>
+			Result.match(parseDiscard(Option.getOrElse(model.discardDraft, () => blankFields)), {
 				onFailure: () => error(model, "Enter a whole number for every resource."),
-				onSuccess: cards => submit(model, { kind: "discard", expected: draft.expected, cards }),
+				onSuccess: cards => submit(model, { kind: "discard", expected, cards }),
 			}),
-		SubmittedTrade: ({ draft }) => {
-			if (
-				Option.isNone(model.tradeDraft) ||
-				!Schema.toEquivalence(TradeContext)(model.tradeDraft.value.context, draft.context) ||
-				!tradeContext(model, draft.context)
+		SubmittedTrade: ({ target, expected }) =>
+			Option.match(
+				Option.filter(model.tradeDraft, draft => sameTarget(draft, target)),
+				{
+					onNone: () => ({ model }),
+					onSome: draft =>
+						Result.match(parseTrade(draft), {
+							onFailure: () =>
+								error(model, "Enter whole card counts from 0 to 19 for every resource."),
+							onSuccess: terms => submit(model, tradeAttempt({ draft, expected, terms })),
+						}),
+				},
+			),
+		SubmittedDevelopment: ({ id, attempt }) =>
+			Option.exists(
+				model.developmentHand,
+				hand =>
+					hand.id === id &&
+					Option.exists(Option.all([hand.choice, choiceOf(attempt)]), ([held, sent]) =>
+						Schema.toEquivalence(DevelopmentChoice)(held, sent),
+					),
 			)
-				return { model }
-
-			return Result.match(parseTrade(draft), {
-				onFailure: () => error(model, "Enter whole card counts from 0 to 19 for every resource."),
-				onSuccess: terms => submit(model, tradeAttempt({ draft, terms })),
-			})
-		},
-		SubmittedDevelopment: ({ draft }) =>
-			!developmentContext(model, draft.expected) ||
-			Option.isNone(model.developmentHand) ||
-			!Schema.toEquivalence(DevelopmentHandUI)(model.developmentHand.value, draft) ||
-			Option.isNone(draft.choice)
-				? { model }
-				: submit(model, draft.choice.value),
-		RevealedDevelopment: ({ expected }) =>
-			!developmentContext(model, expected)
+				? submit(model, attempt)
+				: { model },
+		RevealedDevelopment: () =>
+			!Option.exists(heldPlayer(model), developmentShown)
 				? { model }
 				: {
 						model: {
@@ -1343,28 +1512,21 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 							developmentEpoch: model.developmentEpoch + 1,
 							developmentHand: Option.some({
 								id: model.developmentEpoch + 1,
-								expected,
 								choice: Option.none(),
 							}),
 						},
 					},
-		ConcealedDevelopment: ({ expected }) =>
-			!developmentContext(model, expected)
-				? { model }
-				: { model: { ...model, developmentHand: Option.none() } },
-		ChoseDevelopment: ({ id, expected, choice }) =>
-			!developmentContext(model, expected) ||
-			Option.isNone(model.developmentHand) ||
-			model.developmentHand.value.id !== id
+		ConcealedDevelopment: () => ({ model: { ...model, developmentHand: Option.none() } }),
+		ChoseDevelopment: ({ id, choice }) =>
+			Option.isNone(model.developmentHand) || model.developmentHand.value.id !== id
 				? { model }
 				: {
-						model: { ...model, developmentHand: Option.some({ id, expected, choice }) },
+						model: { ...model, developmentHand: Option.some({ id, choice }) },
 						commands: Option.isNone(model.developmentHand.value.choice)
 							? [FocusOnline({ selector: "#development-choice" })]
 							: [],
 					},
-		CancelledDevelopment: ({ id, expected }) =>
-			!developmentContext(model, expected) ||
+		CancelledDevelopment: ({ id }) =>
 			Option.isNone(model.developmentHand) ||
 			model.developmentHand.value.id !== id ||
 			Option.isNone(model.developmentHand.value.choice)
@@ -1375,7 +1537,6 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 							developmentEpoch: model.developmentEpoch + 1,
 							developmentHand: Option.some({
 								id: model.developmentEpoch + 1,
-								expected,
 								choice: Option.none(),
 							}),
 						},
@@ -1385,32 +1546,29 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 							}),
 						],
 					},
-		OpenedTrade: ({ context }) =>
-			!tradeContext(model, context)
+		OpenedTrade: ({ target }) =>
+			!Option.exists(heldPlayer(model), view => Option.isSome(tradeExpected({ view, target })))
 				? { model }
 				: {
 						model: {
 							...model,
-							tradeDraft: Option.some({ context, give: blankFields, receive: blankFields }),
+							tradeDraft: Option.some({ ...target, give: blankFields, receive: blankFields }),
 						},
 						commands: [FocusOnline({ selector: "#trade-give-lumber" })],
 					},
-		EditedTrade: ({ context, side, resource, value }) => {
-			if (
-				!tradeContext(model, context) ||
-				Option.isNone(model.tradeDraft) ||
-				!Schema.toEquivalence(TradeContext)(model.tradeDraft.value.context, context)
-			)
-				return { model }
-			const draft = model.tradeDraft.value
-
-			return {
-				model: {
-					...model,
-					tradeDraft: Option.some({ ...draft, [side]: { ...draft[side], [resource]: value } }),
+		EditedTrade: ({ target, side, resource, value }) =>
+			Option.match(
+				Option.filter(model.tradeDraft, draft => sameTarget(draft, target)),
+				{
+					onNone: () => ({ model }),
+					onSome: draft => ({
+						model: {
+							...model,
+							tradeDraft: Option.some({ ...draft, [side]: { ...draft[side], [resource]: value } }),
+						},
+					}),
 				},
-			}
-		},
+			),
 		SelectedMaritime: ({ attempt }) => ({
 			model: {
 				...model,
@@ -1426,28 +1584,18 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 				),
 			},
 		}),
-		EditedDiscard: ({ expected, resource, value }) => {
-			if (
-				!Option.exists(
-					heldPlayer(model),
-					view => view.turn.kind === "discarding" && tokensEqual(view.turn.expected, expected),
-				)
-			)
-				return { model }
-
-			const fields =
-				Option.isSome(model.discardDraft) &&
-				tokensEqual(model.discardDraft.value.expected, expected)
-					? model.discardDraft.value.fields
-					: blankFields
-
-			return {
-				model: {
-					...model,
-					discardDraft: Option.some({ expected, fields: { ...fields, [resource]: value } }),
-				},
-			}
-		},
+		EditedDiscard: ({ resource, value }) =>
+			!Option.exists(heldPlayer(model), view => view.turn.kind === "discarding")
+				? { model }
+				: {
+						model: {
+							...model,
+							discardDraft: Option.some({
+								...Option.getOrElse(model.discardDraft, () => blankFields),
+								[resource]: value,
+							}),
+						},
+					},
 		SelectedTarget: ({ attempt }) => ({ model: { ...model, selectedAttempt: attempt } }),
 		SelectedBuildKind: ({ kind }) => ({
 			model: { ...model, buildKind: kind, selectedAttempt: Option.none() },

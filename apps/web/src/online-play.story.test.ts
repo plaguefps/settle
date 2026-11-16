@@ -7,7 +7,7 @@ import { purchaseGame } from "../test/game-fixture"
 import { discardGame } from "../test/online-fixture"
 import { fakeRoom } from "../test/online-room"
 import { developmentAttempts } from "./development-view"
-import { Message } from "./message"
+import { choiceOf, Message } from "./message"
 import { AwaitReply, FocusOnline, SendFrame, type OnlineModel } from "./online"
 
 const playing = (game: Game) => ({ kind: "playing", game }) as const
@@ -21,35 +21,30 @@ const answered = (id: number) => [
 const nothingSent = model((current: OnlineModel) => expect(current.pending).toEqual(Option.none()))
 
 describe("online drafts", () => {
-	it("ignores discard edits for another token and drops the draft once the room takes the discard", () => {
+	it("ignores discard edits from a seat that owes none, and closes the draft quietly once the room takes it", () => {
 		const room = fakeRoom(playing(discardGame()))
-		const tab = room.tab("B")
 		const turn = projectFor({ game: discardGame(), viewer: "B" }).turn
 
 		// The fixture owes seat B's discard first.
 		if (turn.kind !== "discarding") throw new Error("Expected seat B to discard")
 		const expected = turn.expected
 
-		const draft = {
-			expected,
-			fields: { lumber: "2", wool: "2", grain: "1", brick: "0", ore: "0" },
-		}
+		story(
+			room.update,
+			given(room.tab("C")),
+			message(Message.EditedDiscard({ resource: "brick", value: "3" })),
+			model(current => expect(current.discardDraft).toEqual(Option.none())),
+		)
 
 		story(
 			room.update,
-			given(tab),
-			message(
-				Message.EditedDiscard({
-					expected: { ...expected, seat: "C" },
-					resource: "brick",
-					value: "3",
-				}),
-			),
-			model(current => expect(current.discardDraft).toEqual(Option.none())),
-			message(Message.EditedDiscard({ expected, resource: "lumber", value: "2" })),
+			given(room.tab("B")),
+			message(Message.EditedDiscard({ resource: "lumber", value: "2" })),
+			message(Message.EditedDiscard({ resource: "wool", value: "2" })),
+			message(Message.EditedDiscard({ resource: "grain", value: "1" })),
 			// A missing discard editor must fail this story assertion.
-			model(current => expect(Option.getOrThrow(current.discardDraft).fields.lumber).toBe("2")),
-			message(Message.SubmittedDiscard({ draft })),
+			model(current => expect(Option.getOrThrow(current.discardDraft).lumber).toBe("2")),
+			message(Message.SubmittedDiscard({ expected })),
 			Command.expectHas(
 				SendFrame({
 					message: {
@@ -65,99 +60,101 @@ describe("online drafts", () => {
 			),
 			...answered(1),
 			Command.resolve(FocusOnline, Message.CompletedPlacementFocus()),
-			message(Message.EditedDiscard({ expected, resource: "brick", value: "4" })),
+			message(Message.EditedDiscard({ resource: "brick", value: "4" })),
 			model(current => {
 				expect(current.discardDraft).toEqual(Option.none())
+				expect(current.draftNotice).toEqual(Option.none())
 				expect(current.log.at(-1)).toBe("Seat B discarded 5 cards.")
 			}),
 		)
 	})
 
-	it("keeps trade edits to the captured proposal and drops them once the room holds the offer", () => {
+	it("keeps trade edits to the opened target and closes the draft quietly once the room holds the offer", () => {
 		const game = purchaseGame()
 		const room = fakeRoom(playing(game))
 		const expected = { generation: game.generation, revision: game.revision, seat: "A" as const }
-		const context = { kind: "proposal" as const, expected, to: "B" as const }
-		const other = { ...context, to: "C" as const }
+		const target = { kind: "proposal" as const, to: "B" as const }
+		const other = { ...target, to: "C" as const }
 		const blank = { brick: "0", lumber: "0", wool: "0", grain: "0", ore: "0" }
-		const draft = { context, give: { ...blank, brick: "1" }, receive: { ...blank, ore: "1" } }
 
 		story(
 			room.update,
 			given(room.tab("A")),
-			message(Message.OpenedTrade({ context })),
+			message(Message.OpenedTrade({ target })),
 			Command.resolve(FocusOnline, Message.CompletedPlacementFocus()),
-			message(Message.EditedTrade({ context, side: "give", resource: "brick", value: "1" })),
-			message(Message.OpenedTrade({ context: other })),
+			message(Message.EditedTrade({ target, side: "give", resource: "brick", value: "1" })),
+			message(Message.OpenedTrade({ target: other })),
 			Command.resolve(FocusOnline, Message.CompletedPlacementFocus()),
-			message(Message.EditedTrade({ context, side: "give", resource: "brick", value: "9" })),
-			message(Message.SubmittedTrade({ draft })),
+			message(Message.EditedTrade({ target, side: "give", resource: "brick", value: "9" })),
+			message(Message.SubmittedTrade({ target, expected })),
 			nothingSent,
 			model(current => {
 				// A missing trade editor must fail this story assertion.
-				expect(Option.getOrThrow(current.tradeDraft).context).toEqual(other)
+				expect(Option.getOrThrow(current.tradeDraft)).toMatchObject(other)
 				expect(Option.getOrThrow(current.tradeDraft).give).toEqual(blank)
 			}),
-			message(Message.OpenedTrade({ context })),
+			message(Message.OpenedTrade({ target })),
 			Command.resolve(FocusOnline, Message.CompletedPlacementFocus()),
-			message(Message.EditedTrade({ context, side: "give", resource: "brick", value: "1" })),
-			message(Message.EditedTrade({ context, side: "receive", resource: "ore", value: "1" })),
-			message(Message.SubmittedTrade({ draft })),
+			message(Message.EditedTrade({ target, side: "give", resource: "brick", value: "1" })),
+			message(Message.EditedTrade({ target, side: "receive", resource: "ore", value: "1" })),
+			message(Message.SubmittedTrade({ target, expected })),
 			...answered(1),
 			Command.resolve(FocusOnline, Message.CompletedPlacementFocus()),
 			model(current => {
 				expect(current.tradeDraft).toEqual(Option.none())
+				expect(current.draftNotice).toEqual(Option.none())
 				expect(current.log.at(-1)).toBe("Seat A offered seat B give 1 brick; request 1 ore.")
 			}),
-			message(Message.EditedTrade({ context, side: "give", resource: "brick", value: "9" })),
-			message(Message.SubmittedTrade({ draft })),
+			message(Message.EditedTrade({ target, side: "give", resource: "brick", value: "9" })),
+			message(Message.SubmittedTrade({ target, expected })),
 			nothingSent,
 			model(current => expect(current.tradeDraft).toEqual(Option.none())),
 		)
 	})
 
-	it("never sends a cancelled or concealed card choice, and drops the hand on the room's next view", () => {
+	it("never sends a cancelled or concealed card choice, and keeps the hand revealed through the room's next view", () => {
 		const game = developmentGame({ card: "monopoly", beforeRoll: false })
 		const room = fakeRoom(playing(game))
 
 		// Abort the test if the fixture has no required candidate.
-		const choice = Option.getOrThrow(
+		const attempt = Option.getOrThrow(
 			Array.head(developmentAttempts(projectFor({ game, viewer: "A" })).plays),
 		)
 
-		const expected = choice.expected
-		const draft = { id: 1, expected, choice: Option.some(choice) }
+		const choice = choiceOf(attempt)
 
 		story(
 			room.update,
 			given(room.tab("A")),
-			message(Message.RevealedDevelopment({ expected })),
-			message(Message.ChoseDevelopment({ id: 1, expected, choice: Option.some(choice) })),
+			message(Message.RevealedDevelopment()),
+			message(Message.ChoseDevelopment({ id: 1, choice })),
 			Command.resolve(
 				FocusOnline({ selector: "#development-choice" }),
 				Message.CompletedPlacementFocus(),
 			),
-			message(Message.CancelledDevelopment({ id: 1, expected })),
+			message(Message.CancelledDevelopment({ id: 1 })),
 			Command.resolve(
 				FocusOnline({ selector: "#development-open-play-monopoly" }),
 				Message.CompletedPlacementFocus(),
 			),
-			message(Message.ChoseDevelopment({ id: 1, expected, choice: Option.some(choice) })),
-			message(Message.SubmittedDevelopment({ draft })),
+			message(Message.ChoseDevelopment({ id: 1, choice })),
+			message(Message.SubmittedDevelopment({ id: 1, attempt })),
 			nothingSent,
 			// A concealed development hand must fail this story assertion.
 			model(current =>
 				expect(Option.getOrThrow(current.developmentHand).choice).toEqual(Option.none()),
 			),
-			message(Message.ConcealedDevelopment({ expected })),
-			message(Message.SubmittedDevelopment({ draft })),
+			message(Message.ConcealedDevelopment()),
+			message(Message.SubmittedDevelopment({ id: 2, attempt })),
 			nothingSent,
-			message(Message.RevealedDevelopment({ expected })),
-			message(Message.AttemptedTurn({ attempt: choice })),
+			message(Message.RevealedDevelopment()),
+			message(Message.AttemptedTurn({ attempt })),
 			...answered(1),
 			Command.resolve(FocusOnline, Message.CompletedPlacementFocus()),
-			model(current => expect(current.developmentHand).toEqual(Option.none())),
-			message(Message.SubmittedDevelopment({ draft })),
+			model(current =>
+				expect(current.developmentHand).toEqual(Option.some({ id: 3, choice: Option.none() })),
+			),
+			message(Message.SubmittedDevelopment({ id: 3, attempt })),
 			nothingSent,
 		)
 	})
@@ -187,9 +184,15 @@ describe("online drafts", () => {
 			message(Message.AttemptedTurn({ attempt })),
 			Command.expectHas(SendFrame({ message: { kind: "submit", id: 2, attempt } })),
 			...answered(2),
+			Command.resolve(
+				FocusOnline({ selector: "#maritime-pair" }),
+				Message.CompletedPlacementFocus(),
+			),
 			model(current => {
 				expect(current.placementError).toEqual(
-					Option.some("The room rejected that action: stale-token. Choose a current action."),
+					Option.some(
+						"Another action reached the room first, so yours was not applied. Choose a current action.",
+					),
 				)
 				expect(current.held).toEqual(room.tab("A").held)
 			}),
@@ -211,6 +214,7 @@ describe("online drafts", () => {
 			message(Message.AttemptedTurn({ attempt })),
 			Command.expectHas(SendFrame({ message: { kind: "submit", id: 1, attempt } })),
 			...answered(1),
+			Command.resolve(FocusOnline({ selector: "#turn-status" }), Message.CompletedPlacementFocus()),
 			model(current => {
 				expect(current.placementError).toEqual(
 					Option.some("The room rejected that action: it belongs to another seat."),
@@ -239,6 +243,10 @@ describe("online drafts", () => {
 			given(placing.tab("B")),
 			message(Message.AttemptedPlacement({ attempt: { kind: "setup", attempt: placement } })),
 			...answered(1),
+			Command.resolve(
+				FocusOnline({ selector: "#setup-status" }),
+				Message.CompletedPlacementFocus(),
+			),
 			model(current =>
 				expect(current.placementError).toEqual(
 					Option.some("The room rejected that action: it belongs to another seat."),

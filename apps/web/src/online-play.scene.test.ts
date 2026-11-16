@@ -772,8 +772,7 @@ describe("online development cards", () => {
 				change(selector("#development-choice"), choice),
 				click(role("button", { name: "Play selected card" })),
 				roomAnswers(1),
-				expect(role("button", { name: "Reveal seat A development hand" })).toExist(),
-				reveal,
+				expect(role("button", { name: "Hide development hand" })).toExist(),
 				expect(text(`${card}: 0 ready; 0 bought this turn`)).toExist(),
 			)
 		})
@@ -880,7 +879,7 @@ describe("online development cards", () => {
 			expect(selector(`${panel("A")} dl`)).toHaveText(
 				handText({ lumber: 0, wool: 0, grain: 0, brick: 0, ore: 1 }),
 			),
-			reveal,
+			expect(role("button", { name: "Hide development hand" })).toExist(),
 			expect(role("button", { name: "Choose year-of-plenty" })).not.toExist(),
 		)
 
@@ -1020,7 +1019,7 @@ describe("online focus on views the room pushes", () => {
 		logsRead(room, everySeat, () => ["Seat B discarded 5 cards.", "Seat C discarded 4 cards."])
 	})
 
-	it("focuses an offer's recipient, not the active seat that could already act or a third seat", () => {
+	it("focuses an offer's recipient, including an active seat whose controls the offer replaces, but not a third seat", () => {
 		const room = rollingRoom({ table: playing(stockedGame()), dice: [], watching: everySeat })
 
 		tab(
@@ -1053,7 +1052,7 @@ describe("online focus on views the room pushes", () => {
 			roomAnswers(1),
 		)
 
-		assert(pushedFocus(room, "A")).toEqual(["#maritime-pair"])
+		assert(pushedFocus(room, "A")).toEqual(["#maritime-pair", "#trade-close-recipient"])
 		assert(pushedFocus(room, "B")).toEqual(["#trade-close-recipient"])
 	})
 })

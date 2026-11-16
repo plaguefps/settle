@@ -94,7 +94,7 @@ export const turnControls = ({
 					h.AriaLive("polite"),
 					h.Class("setup-status"),
 				],
-				[instruction, ...Option.toArray(ui.placementError)],
+				[instruction, ...Option.toArray(ui.draftNotice), ...Option.toArray(ui.placementError)],
 			),
 			developmentControls({ screen, h }),
 			tradeControls({ screen, h }),
@@ -250,11 +250,14 @@ export const turnControls = ({
 					}
 
 					if (turn.kind === "discarding") {
-						const fields = Option.isSome(ui.discardDraft)
-							? ui.discardDraft.value.fields
-							: { brick: "0", lumber: "0", wool: "0", grain: "0", ore: "0" }
+						const fields = Option.getOrElse(ui.discardDraft, () => ({
+							brick: "0",
+							lumber: "0",
+							wool: "0",
+							grain: "0",
+							ore: "0",
+						}))
 
-						const draft = { expected: turn.expected, fields }
 						const parsed = parseDiscard(fields)
 
 						const sum = Result.isSuccess(parsed)
@@ -284,9 +287,7 @@ export const turnControls = ({
 										h.Step("1"),
 										h.Value(fields[resource]),
 										h.Disabled(busy),
-										h.OnInput(value =>
-											Message.EditedDiscard({ expected: turn.expected, resource, value }),
-										),
+										h.OnInput(value => Message.EditedDiscard({ resource, value })),
 									]),
 								]),
 								h.p(
@@ -296,7 +297,10 @@ export const turnControls = ({
 									],
 								),
 								h.button(
-									[h.Disabled(busy || !valid), h.OnClick(Message.SubmittedDiscard({ draft }))],
+									[
+										h.Disabled(busy || !valid),
+										h.OnClick(Message.SubmittedDiscard({ expected: turn.expected })),
+									],
 									["Discard cards"],
 								),
 							],

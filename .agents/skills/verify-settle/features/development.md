@@ -1,5 +1,7 @@
 # Development-card controls
 
+> Hot-seat at `/` goes away in the next PR (M7-2). Use the online section below for new runs.
+
 Use the parent launch, doctor, native input, recording and cleanup procedures. Public play starts at `/` with three or four seats and a randomized deck. Plan initial settlements for ore, wool and grain. Accumulate actual resources through real dice, public trades and maritime exchanges. Never force dice or inspect private engine state.
 
 ## Purchase and hand
@@ -21,3 +23,7 @@ The summaries show played Knights, Largest Army, road length, Longest Road and p
 Record every public card effect as observed or unobserved. A random deck does not guarantee coverage. The visibly labeled `/test/development.html` page supplies deterministic full-card app fixtures and separate winning VP, Knight and road entries. Fixture controls use the production app and engine but do not count as public purchases or natural victory. Scene tests cover these same controls. The test-only `apps/web/test/development-board.ts` exports `verifyFreeRoadGestures` for the labeled browser fixture. It emits synthetic Pixi pointer events only on isolated test scene objects and returns assertion receipts for clones, newly legal second edges, skipped snapshots, resize cancellation and reset. These are fixture boundary checks, not native public input. Real Pixi scene tests also cover captured free roads, equal clones, first-road target replacement, skipped projections, gesture cancellation and reset. Existing renderer runner covers adapter resize and native pointer behavior.
 
 Milestone five's local acceptance passed at `011f41f777d2e31cc688f3c008212f63fa21fdf1` through an independently audited native three-seat setup-to-ten game. That game observed purchases, ready Knights, hidden-point scoring, and own-turn victory. Earlier PR 210 public play observed both Road Building stages and four-seat purchases. Year of Plenty, Monopoly, Largest Army, and rare timing retain separately labeled deterministic coverage. Follow the [full-game acceptance map](full-game.md) for a new run and the bounded evidence record. A prior recording or fixture victory never passes a new public journey.
+
+## Online
+
+Only the acting seat's tab has **Buy development card** and `Reveal seat X development hand`; no other tab ever shows held kinds. Card effects run in that tab: the Knight's robber and victim, both free roads, and the Year of Plenty and Monopoly selectors. Choosing a card does not move focus to `#development-choice` online, and Cancel does not return focus to the opener; record focus as observed. The log has no line for a purchase or a played card; read the deck count, hands, and phase instead. `verify-online.mjs` (journey `game`) buys and plays cards through public controls in a full room game and reports which kinds it played. Online Scene tests in `apps/web/src/online-play.scene.test.ts` cover every effect against a fake room.

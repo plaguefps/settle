@@ -1,7 +1,13 @@
 # Player negotiation
 
+> Hot-seat at `/` goes away in the next PR (M7-2). Use the online section below for new runs.
+
 At `/`, complete legal setup and roll real dice. Resolve seven before trading. Choose a labeled Propose participant pair with one active seat. Record the bank, each participant's card count, and the five resource counts of the seat whose panel shows them. The active seat's resources show during actions, and the recipient's while an offer is open. The editor shows only the submitting seat's holdings. Enter Give and Request counts through the native number inputs and Send offer. The recipient can Counter, Accept when affordable, or Decline. The proposer can Cancel. Every label identifies the local submitting seat.
 
 Prove both active-to-opponent and opponent-to-active proposals. Counter with reversed roles and submit explicitly. Verify only the new recipient can accept. Record both card counts and the bank before and after acceptance. Check per-resource arithmetic for the recipient across the offer and acceptance screens, and for the active seat after acceptance. No cards move before acceptance or on either close path. During the offer, ordinary build, maritime, and end-turn controls are absent; the board stays inspectable. After close or acceptance, ordinary controls return. End turn and verify the next seat.
 
 Use keyboard-only input for one negotiation and pointer input for another. Include a four-seat response. If reachable, request more cards than the recipient holds and verify the explanation and safe close. Report unobserved public cases. Deterministic capacity, rare holdings, and stale replay checks are separate fixture proof, never public play. Record focus at first editor input, response control after submission, and ordinary controls after close. Reset, seat-count change, and new board clear the editor. Keep the launch, doctor, recording, screenshots, transcript, and cleanup required by the parent skill.
+
+## Online
+
+Each tab proposes only as its own seat, after the active seat rolls and while no offer is open. The active seat's tab proposes to any other seat; every other tab proposes only to the active seat. The recipient's tab alone shows **Accept**, **Counter**, and **Decline**; the proposer's tab alone shows **Cancel**; a third seat's tab reads the offer with no buttons. Drive a proposal in one tab, the counter in the recipient's tab, and acceptance in the original proposer's tab. Check each side's own resources in its own tab and the counts in the others. The log records `Seat X offered seat Y ...` and `The trade offer closed.` for both acceptance and decline, so read hands to tell them apart. The full-game runner does not negotiate; drive negotiation by hand in a room.

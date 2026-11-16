@@ -15,6 +15,7 @@ import {
 	type Game,
 	type SeatId,
 	type Setup,
+	type TurnAttempt,
 	type TurnResult,
 } from "@settle/game-engine"
 import {
@@ -59,14 +60,20 @@ const viewOf = (table: Table, viewer: SeatId, action: Option.Option<LastAction>)
  * a tab sends with the engine, refuses an attempt naming another seat than the
  * sender's as `wrong-seat`, resolves draws from the dice it was handed, and
  * answers the sender with its own seat's next view and `accepted`, or with a
- * rejection. Other tabs read the room through {@link FakeRoom.tab}, or, for the
- * seats it watches, through {@link FakeRoom.watched}.
+ * rejection. As on a real socket, views the room pushed to the sender's seat
+ * since the view its tab holds arrive before that answer. Other tabs read the
+ * room through {@link FakeRoom.tab}, {@link FakeRoom.frame}, or, for the seats
+ * it watches, {@link FakeRoom.watched}.
  */
 export type FakeRoom = {
 	/** The update a scene or story runs: `updateOnline`, with the room answering each sent frame. */
 	readonly update: (model: OnlineModel, message: Message) => Return
 	/** A connected tab for `viewer` holding the room's current view. */
 	readonly tab: (viewer: SeatId) => OnlineModel
+	/** The view the room last pushed to `viewer`'s socket. */
+	readonly frame: (viewer: SeatId) => View
+	/** Another seat's socket sends `attempt`; the room applies it and pushes its views. */
+	readonly act: (seat: SeatId, attempt: TurnAttempt) => void
 	readonly table: () => Table
 	/** A watched seat's tab after every view the room pushed to it, with the Commands those views produced. */
 	readonly watched: (viewer: SeatId) => Return
@@ -95,11 +102,27 @@ export const rollingRoom = ({
 	let action = Option.none<LastAction>()
 	const sent = new Map<number, ClientMessage>()
 
+	/** Every state the room has held since the tests' first view, by version. */
+	const history: Array<{ version: number; table: Table; action: Option.Option<LastAction> }> = [
+		{ version, table, action },
+	]
+
 	const frameFor = (viewer: SeatId): View => ({
 		kind: "view",
 		version,
 		view: viewOf(table, viewer, action),
 	})
+
+	/** The views pushed to `viewer`'s socket after `held`, in order. */
+	const pushedSince = (viewer: SeatId, held: number): ReadonlyArray<View> =>
+		Array.map(
+			Array.filter(history, entry => entry.version > held),
+			(entry): View => ({
+				kind: "view",
+				version: entry.version,
+				view: viewOf(entry.table, viewer, entry.action),
+			}),
+		)
 
 	const watched = new Map<SeatId, Return>(
 		Array.map(watching, seat => [seat, { model: seatedWith(frameFor(seat)) }] as const),
@@ -184,6 +207,18 @@ export const rollingRoom = ({
 			}
 		})
 
+	const commit = (next: Table, frame: ClientMessage, seat: SeatId) => {
+		table = next
+		version += 1
+		action =
+			frame.kind === "submit" && !("placement" in frame.attempt)
+				? Option.some({ seat, kind: frame.attempt.kind })
+				: Option.none()
+		history.push({ version, table, action })
+
+		for (const [watcher, tab] of watched) watched.set(watcher, receive(tab, [frameFor(watcher)]))
+	}
+
 	const update = (model: OnlineModel, message: Message): Return => {
 		const result = updateOnline(model, message)
 
@@ -203,19 +238,20 @@ export const rollingRoom = ({
 
 		const viewer = Option.getOrThrow(result.model.seat)
 
+		const caught = receive(
+			result,
+			pushedSince(
+				viewer,
+				Option.match(result.model.held, { onNone: () => 0, onSome: held => held.version }),
+			),
+		)
+
 		return Result.match(apply(frame, viewer), {
-			onFailure: rejection => receive(result, [rejection]),
+			onFailure: rejection => receive(caught, [rejection]),
 			onSuccess: next => {
-				table = next
-				version += 1
-				action =
-					frame.kind === "submit" && !("placement" in frame.attempt)
-						? Option.some({ seat: viewer, kind: frame.attempt.kind })
-						: Option.none()
+				commit(next, frame, viewer)
 
-				for (const [seat, tab] of watched) watched.set(seat, receive(tab, [frameFor(seat)]))
-
-				return receive(result, [frameFor(viewer), { kind: "accepted", id: frame.id }])
+				return receive(caught, [frameFor(viewer), { kind: "accepted", id: frame.id }])
 			},
 		})
 	}
@@ -223,6 +259,13 @@ export const rollingRoom = ({
 	return {
 		update,
 		tab: viewer => seatedWith(frameFor(viewer)),
+		frame: frameFor,
+		act: (seat, attempt) => {
+			const frame: ClientMessage = { kind: "submit", id: 0, attempt }
+
+			// A test acts only through attempts the room accepts.
+			commit(Result.getOrThrow(apply(frame, seat)), frame, seat)
+		},
 		table: () => table,
 		// A test watches every seat it reads this way.
 		watched: viewer => Option.getOrThrow(Option.fromNullishOr(watched.get(viewer))),

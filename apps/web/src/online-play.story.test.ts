@@ -257,3 +257,108 @@ describe("online drafts", () => {
 		expect(placing.table()).toEqual({ kind: "placing", setup })
 	})
 })
+
+describe("online drafts across another seat's views", () => {
+	const stocked = () => {
+		const base = purchaseGame()
+
+		return {
+			...base,
+			seats: Array.map(base.seats, seat => ({
+				...seat,
+				hand: { brick: 3, lumber: 3, wool: 3, grain: 3, ore: 3 },
+			})),
+		}
+	}
+
+	const tokenOf = (game: Game, seat: "A" | "B" | "C") => ({
+		generation: game.generation,
+		revision: game.revision,
+		seat,
+	})
+
+	const target = { kind: "proposal", to: "A" } as const
+	const blank = { brick: "0", lumber: "0", wool: "0", grain: "0", ore: "0" }
+	const typed = { brick: "2", lumber: "0", wool: "0", grain: "0", ore: "0" }
+
+	const typing = [
+		message(Message.OpenedTrade({ target })),
+		Command.resolve(FocusOnline, Message.CompletedPlacementFocus()),
+		message(Message.EditedTrade({ target, side: "give", resource: "brick", value: "2" })),
+	]
+
+	it("keeps a draft field for field while it is offered, and closes it with a reason once it is not", () => {
+		const game = stocked()
+		const room = fakeRoom(playing(game))
+		const b = room.tab("B")
+		room.act("A", { kind: "buy-development", expected: tokenOf(game, "A") })
+		const bought = room.frame("B")
+		const afterPurchase = room.table()
+
+		// The purchase leaves the room in play.
+		if (afterPurchase.kind !== "playing") throw new Error("Expected play")
+
+		room.act("A", {
+			kind: "propose-trade",
+			expected: tokenOf(afterPurchase.game, "A"),
+			to: "C",
+			terms: {
+				give: { brick: 1, lumber: 0, wool: 0, grain: 0, ore: 0 },
+				receive: { brick: 0, lumber: 0, wool: 0, grain: 0, ore: 1 },
+			},
+		})
+
+		story(
+			room.update,
+			given(b),
+			...typing,
+			message(Message.ReceivedFrame({ epoch: 1, message: bought })),
+			Command.expectNone(),
+			model(current => {
+				expect(current.tradeDraft).toEqual(Option.some({ ...target, give: typed, receive: blank }))
+				expect(current.draftNotice).toEqual(Option.none())
+			}),
+			message(Message.ReceivedFrame({ epoch: 1, message: room.frame("B") })),
+			Command.expectHas(FocusOnline({ selector: "#turn-status" })),
+			model(current => {
+				expect(current.tradeDraft).toEqual(Option.none())
+				expect(current.draftNotice).toEqual(
+					Option.some(
+						"Your trade offer to seat A closed because seat A offered seat C a trade, and no one else may propose while it is open.",
+					),
+				)
+			}),
+			Command.resolve(FocusOnline, Message.CompletedPlacementFocus()),
+		)
+	})
+
+	it("closes a draft without moving focus while its own submit waits, and lets the refusal move focus", () => {
+		const game = stocked()
+		const room = fakeRoom(playing(game))
+		const b = room.tab("B")
+		room.act("A", { kind: "end-turn", expected: tokenOf(game, "A") })
+
+		story(
+			room.update,
+			given(b),
+			...typing,
+			message(Message.SubmittedTrade({ target, expected: tokenOf(game, "B") })),
+			Command.resolve(SendFrame, Message.SentFrame({ id: 1 })),
+			Command.expectExact(AwaitReply, FocusOnline({ selector: "#roll" })),
+			model(current => {
+				expect(current.pending).toEqual(Option.none())
+				expect(current.tradeDraft).toEqual(Option.none())
+				expect(current.draftNotice).toEqual(
+					Option.some("Your trade offer to seat A closed because seat A ended the turn."),
+				)
+				expect(current.placementError).toEqual(
+					Option.some(
+						"Another action reached the room first, so yours was not applied. Choose a current action.",
+					),
+				)
+			}),
+			Command.resolve(AwaitReply, Message.TimedOutReply({ id: 1 })),
+			Command.resolve(FocusOnline, Message.CompletedPlacementFocus()),
+		)
+	})
+})

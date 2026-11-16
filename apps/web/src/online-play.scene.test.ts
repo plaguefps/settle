@@ -22,6 +22,7 @@ import {
 	role,
 	scene,
 	selector,
+	Subscription,
 	text,
 	type as typeInput,
 	type SceneSimulation,
@@ -974,18 +975,18 @@ const pushedFocus = (room: FakeRoom, seat: SeatId) =>
 
 const everySeat = ["A", "B", "C"] as const
 
-/** A's turn after rolling, with three of every resource in each seat's hand. */
-const stockedGame = () => {
-	const base = purchaseGame()
-
-	return Game.make({
+/** `base` with three of every resource in each seat's hand. */
+const stock = (base: GameState) =>
+	Game.make({
 		...base,
 		seats: Array.map(base.seats, seat => ({
 			...seat,
 			hand: { brick: 3, lumber: 3, wool: 3, grain: 3, ore: 3 },
 		})),
 	})
-}
+
+/** A's turn after rolling, with three of every resource in each seat's hand. */
+const stockedGame = () => stock(purchaseGame())
 
 describe("online focus on views the room pushes", () => {
 	it("focuses the next discarder and then the roller's robber, and leaves a seat with nothing new alone", () => {
@@ -1183,5 +1184,253 @@ describe("online log in every tab", () => {
 			"Seat A offered seat B give 1 brick; request 1 ore.",
 			"Seat B accepted seat A to seat B: give 1 brick; request 1 ore. Both payments transferred. Bank unchanged.",
 		])
+	})
+})
+
+/** `seat`'s token in the room's current game. */
+const tokenOf = (room: FakeRoom, seat: SeatId) => {
+	const table = room.table()
+
+	// Draft scenes run in play.
+	if (table.kind !== "playing") throw new Error("Expected play")
+
+	return { generation: table.game.generation, revision: table.game.revision, seat }
+}
+
+/** The room's latest view for `seat` reaches that seat's tab. */
+const pushed = (room: FakeRoom, seat: SeatId) =>
+	Subscription.emit(Message.ReceivedFrame({ epoch: 1, message: room.frame(seat) }))
+
+const noCards = { brick: 0, lumber: 0, wool: 0, grain: 0, ore: 0 }
+
+const offer = (room: FakeRoom, from: SeatId, to: SeatId) =>
+	room.act(from, {
+		kind: "propose-trade",
+		expected: tokenOf(room, from),
+		to,
+		terms: { give: { ...noCards, brick: 1 }, receive: { ...noCards, ore: 1 } },
+	})
+
+const turnStatus = selector("#turn-status")
+
+/** A tab given `model` before the room moved on without it. */
+const behind = (
+	room: FakeRoom,
+	model: OnlineModel,
+	...steps: ReadonlyArray<SceneStep<OnlineModel, Message, never>>
+) => scene({ update: room.update, view: onlineView }, given(model), ...steps)
+
+const proposeTo = (seat: SeatId, to: SeatId) => [
+	click(role("button", { name: `Propose as seat ${seat} to seat ${to}` })),
+	focused("#trade-give-lumber"),
+	typeInput(selector("#trade-give-brick"), "2"),
+	typeInput(selector("#trade-receive-ore"), "1"),
+]
+
+describe("online drafts when another seat acts", () => {
+	it("closes a third seat's trade draft, with its reason, when the active seat offers someone else", () => {
+		const room = fakeRoom(playing(stockedGame()))
+		const b = room.tab("B")
+		offer(room, "A", "C")
+
+		behind(
+			room,
+			b,
+			...proposeTo("B", "A"),
+			pushed(room, "B"),
+			focused("#turn-status"),
+			expect(selector("#trade-give-brick")).not.toExist(),
+			expect(turnStatus).toHaveText(
+				/Your trade offer to seat A closed because seat A offered seat C a trade, and no one else may propose while it is open\.$/,
+			),
+		)
+	})
+
+	it("keeps a third seat's typed offer and focus through the active seat's purchase, then sends it", () => {
+		const room = fakeRoom(playing(stockedGame()))
+		const b = room.tab("B")
+		room.act("A", { kind: "buy-development", expected: tokenOf(room, "A") })
+
+		behind(
+			room,
+			b,
+			...proposeTo("B", "A"),
+			pushed(room, "B"),
+			Command.expectNone(),
+			expect(selector("#trade-give-brick")).toHaveValue("2"),
+			expect(selector("#trade-receive-ore")).toHaveValue("1"),
+			expect(turnStatus).toHaveText("Seat A. Build, trade or end turn."),
+			click(role("button", { name: "Send offer" })),
+			roomAnswers(1),
+			expect(text("Seat B offered seat A give 2 brick; request 1 ore.")).toExist(),
+		)
+	})
+
+	it("closes the active seat's trade draft when an offer reaches it, and focuses that offer", () => {
+		const room = fakeRoom(playing(stockedGame()))
+		const a = room.tab("A")
+		offer(room, "B", "A")
+
+		behind(
+			room,
+			a,
+			...proposeTo("A", "C"),
+			pushed(room, "A"),
+			focused("#trade-close-recipient"),
+			expect(selector("#trade-give-brick")).not.toExist(),
+			expect(role("button", { name: "Accept as seat A" })).toExist(),
+			expect(turnStatus).toHaveText(
+				/Your trade offer to seat C closed because seat B offered you a trade\.$/,
+			),
+		)
+	})
+
+	it("keeps the active seat's typed offer through its own purchase, then sends it", () => {
+		const room = fakeRoom(playing(stockedGame()))
+
+		tab(
+			room,
+			"A",
+			...proposeTo("A", "C"),
+			click(role("button", { name: "Buy development card" })),
+			roomAnswers(1),
+			expect(selector("#trade-give-brick")).toHaveValue("2"),
+			expect(selector("#trade-receive-ore")).toHaveValue("1"),
+			click(role("button", { name: "Send offer" })),
+			roomAnswers(2),
+			expect(text("Seat A offered seat C give 2 brick; request 1 ore.")).toExist(),
+		)
+	})
+
+	it("closes a Monopoly choice when an offer reaches its seat, and focuses that offer", () => {
+		const room = fakeRoom(playing(stock(developmentGame({ card: "monopoly", beforeRoll: false }))))
+		const a = room.tab("A")
+		offer(room, "B", "A")
+
+		behind(
+			room,
+			a,
+			reveal,
+			click(role("button", { name: "Choose monopoly" })),
+			focused("#development-choice"),
+			change(selector("#development-choice"), "ore"),
+			pushed(room, "A"),
+			focused("#trade-close-recipient"),
+			expect(selector("#development-choice")).not.toExist(),
+			expect(turnStatus).toHaveText(
+				/Your monopoly choice closed because seat B offered you a trade\.$/,
+			),
+		)
+	})
+
+	it("keeps a Monopoly choice through its seat's own purchase, then plays it", () => {
+		const room = fakeRoom(playing(stock(developmentGame({ card: "monopoly", beforeRoll: false }))))
+
+		tab(
+			room,
+			"A",
+			reveal,
+			click(role("button", { name: "Choose monopoly" })),
+			focused("#development-choice"),
+			change(selector("#development-choice"), "ore"),
+			click(role("button", { name: "Buy development card" })),
+			roomAnswers(1),
+			expect(selector("#development-choice")).toHaveValue("ore"),
+			click(role("button", { name: "Play selected card" })),
+			roomAnswers(2),
+			expect(text("Seat A played monopoly.")).toExist(),
+		)
+	})
+
+	it("closes an offer the turn's end made stale, and focuses the roll once the room refuses it", () => {
+		const room = fakeRoom(playing(stockedGame()))
+		const b = room.tab("B")
+		room.act("A", { kind: "end-turn", expected: tokenOf(room, "A") })
+
+		behind(
+			room,
+			b,
+			...proposeTo("B", "A"),
+			click(role("button", { name: "Send offer" })),
+			roomAnswersFocusing(1, "#roll"),
+			expect(selector("#trade-give-brick")).not.toExist(),
+			expect(turnStatus).toHaveText(
+				"Seat B. Roll the dice.Your trade offer to seat A closed because seat A ended the turn.Another action reached the room first, so yours was not applied. Choose a current action.",
+			),
+		)
+	})
+
+	it("keeps a typed offer the room refused as stale, says so, and sends it again", () => {
+		const room = fakeRoom(playing(stockedGame()))
+		const b = room.tab("B")
+		room.act("A", { kind: "buy-development", expected: tokenOf(room, "A") })
+
+		behind(
+			room,
+			b,
+			...proposeTo("B", "A"),
+			click(role("button", { name: "Send offer" })),
+			roomAnswersFocusing(1, "#turn-status"),
+			expect(selector("#trade-give-brick")).toHaveValue("2"),
+			expect(selector("#trade-receive-ore")).toHaveValue("1"),
+			expect(turnStatus).toHaveText(
+				"Seat A. Build, trade or end turn.Another action reached the room first, so yours was not applied. Your draft is kept; check it and send it again.",
+			),
+			click(role("button", { name: "Send offer" })),
+			roomAnswers(2),
+			expect(text("Seat B offered seat A give 2 brick; request 1 ore.")).toExist(),
+		)
+	})
+
+	it("moves a recipient's focus to the status when the proposer cancels the offer it was answering", () => {
+		const room = fakeRoom(playing(stockedGame()))
+		offer(room, "A", "C")
+		const c = room.tab("C")
+		room.act("A", { kind: "close-trade", expected: tokenOf(room, "A") })
+
+		behind(
+			room,
+			c,
+			expect(role("button", { name: "Decline as seat C" })).toExist(),
+			pushed(room, "C"),
+			focused("#turn-status"),
+			expect(role("button", { name: "Decline as seat C" })).not.toExist(),
+			expect(turnStatus).toHaveText("Seat A. Build, trade or end turn."),
+		)
+	})
+
+	it("closes a counteroffer draft, with its reason, when the proposer cancels", () => {
+		const room = fakeRoom(playing(stockedGame()))
+		offer(room, "A", "C")
+		const c = room.tab("C")
+		room.act("A", { kind: "close-trade", expected: tokenOf(room, "A") })
+
+		behind(
+			room,
+			c,
+			click(role("button", { name: "Counter as seat C" })),
+			focused("#trade-give-lumber"),
+			typeInput(selector("#trade-give-brick"), "2"),
+			pushed(room, "C"),
+			focused("#turn-status"),
+			expect(selector("#trade-give-brick")).not.toExist(),
+			expect(turnStatus).toHaveText(
+				/Your counteroffer to seat A closed because seat A's offer to you closed\.$/,
+			),
+		)
+	})
+
+	it("leaves focus alone when another seat's action changes nothing this seat can act on", () => {
+		const room = fakeRoom(playing(stockedGame()))
+		const c = room.tab("C")
+		room.act("A", { kind: "buy-development", expected: tokenOf(room, "A") })
+
+		behind(
+			room,
+			c,
+			pushed(room, "C"),
+			Command.expectNone(),
+			expect(turnStatus).toHaveText("Seat A. Build, trade or end turn."),
+		)
 	})
 })

@@ -56,7 +56,7 @@ import {
 	tradeAttempt,
 } from "./message"
 
-export const UiFields = {
+const UiFields = {
 	developmentEpoch: Schema.Int,
 	developmentHand: Schema.Option(DevelopmentHandUI),
 	tradeDraft: Schema.Option(TradeDraft),
@@ -71,7 +71,7 @@ export const UiFields = {
 	renderError: Schema.Option(Schema.String),
 }
 
-export const initialUi = {
+const initialUi = {
 	developmentEpoch: 0,
 	developmentHand: Option.none(),
 	discardDraft: Option.none(),

@@ -8,16 +8,16 @@ Milestones one through five were built and verified on a local hot-seat mode, in
 
 ## Progress at a glance
 
-| Order | Milestone                 | Finish line                                                                                  | Current progress                                                                                              |
-| ----- | ------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| 1     | Initial placement         | Three or four local seats complete both rounds of legal starting placement.                  | Complete and verified.                                                                                        |
-| 2     | Normal turn loop          | Players roll, collect resources, build, upgrade cities, and end turns.                       | Complete and verified.                                                                                        |
-| 3     | Seven and robber          | Discards, robber movement, blocked production, and stealing work.                            | Complete and verified.                                                                                        |
-| 4     | Trading                   | Bank, port, and player trades work through usable controls.                                  | Complete and verified for local play.                                                                         |
-| 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.         | Complete and independently verified for local play.                                                           |
-| 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                      | Playable on the local worker. Not deployed; absent players are not handled yet.                               |
+| Order | Milestone                 | Finish line                                                                                  | Current progress                                                                                 |
+| ----- | ------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| 1     | Initial placement         | Three or four local seats complete both rounds of legal starting placement.                  | Complete and verified.                                                                           |
+| 2     | Normal turn loop          | Players roll, collect resources, build, upgrade cities, and end turns.                       | Complete and verified.                                                                           |
+| 3     | Seven and robber          | Discards, robber movement, blocked production, and stealing work.                            | Complete and verified.                                                                           |
+| 4     | Trading                   | Bank, port, and player trades work through usable controls.                                  | Complete and verified for local play.                                                            |
+| 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.         | Complete and independently verified for local play.                                              |
+| 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                      | Playable on the local worker. Not deployed; absent players are not handled yet.                  |
 | 7     | Reliability and usability | Games survive refreshes and reconnects, and required actions are clear on supported devices. | In progress. Rooms are the only way to play. Absent players and whole-game accessibility remain. |
-| 8     | Release polish            | Onboarding, presentation, and deployment meet the release quality bar.                       | Board artwork and rendering exist. Release work is not complete.                                              |
+| 8     | Release polish            | Onboarding, presentation, and deployment meet the release quality bar.                       | Board artwork and rendering exist. Release work is not complete.                                 |
 
 ## 1. Initial placement
 

@@ -600,6 +600,53 @@ describe("online log", () => {
 		}
 	})
 
+	it("names the seat that rolled when a view arrives over skipped ones, not the seat that was due", () => {
+		const due = { kind: "awaiting-roll", seat: "B" } as const
+		const rolled = { kind: "actions", seat: "C", dice: [2, 5], offer: Option.none() } as const
+		const own = cards(1, 0, 0, 0, 0)
+		const counts = { A: 4, B: 4, C: 4 }
+
+		// Seat B's roll and turn were skipped; the tab next sees seat C after its roll.
+		const skipped = linesFor(
+			"A",
+			{ phase: due, counts, hand: own },
+			{ phase: rolled, counts, hand: own },
+		)
+
+		expect(skipped).toEqual(["Seat C rolled 2 + 5 = 7."])
+
+		// The same seat's roll, seen as one step, is logged once and named the same way.
+		const step = linesFor(
+			"A",
+			{ phase: { kind: "awaiting-roll", seat: "C" }, counts, hand: own },
+			{ phase: rolled, counts, hand: own },
+		)
+
+		expect(step).toEqual(["Seat C rolled 2 + 5 = 7."])
+
+		// Another seat's turn already after its roll, then seat C's: a gap that skipped C's roll view.
+		const later = linesFor(
+			"A",
+			{
+				phase: { kind: "actions", seat: "B", dice: [3, 3], offer: Option.none() },
+				counts,
+				hand: own,
+			},
+			{ phase: rolled, counts, hand: own },
+		)
+
+		expect(later).toEqual(["Seat C rolled 2 + 5 = 7."])
+
+		// A move within seat C's turn logs no roll.
+		const within = linesFor(
+			"A",
+			{ phase: rolled, counts, hand: own },
+			{ phase: rolled, counts, hand: own },
+		)
+
+		expect(within).toEqual([])
+	})
+
 	it("logs a discard as a public count, the same for the discarder and everyone else", () => {
 		const owed = { kind: "discarding", seat: "A", dice: [3, 4], owing: ["B", "C"] } as const
 		const next = { kind: "discarding", seat: "A", dice: [3, 4], owing: ["C"] } as const

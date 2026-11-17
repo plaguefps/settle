@@ -643,6 +643,15 @@ const diceOf = (view: PlayerView) =>
 			? Option.some(view.phase.timing.dice)
 			: Option.none()
 
+/** The dice a view shows and the seat that rolled them: the active seat, after its roll. */
+const rollOf = (view: PlayerView) => {
+	const { phase } = view
+
+	return phase.kind === "terminal"
+		? Option.none()
+		: Option.map(diceOf(view), dice => ({ seat: phase.seat, dice }))
+}
+
 type PlayView = Exclude<RoomView, { kind: "lobby" }>
 
 const piecesOf = (view: PlayView) =>
@@ -811,13 +820,13 @@ const turnLines = (
 	...Option.match(action, { onNone: () => [], onSome: action => actionLines(old, next, action) }),
 	...countLines(old, next),
 	...Option.toArray(
-		Option.flatMap(
-			old.phase.kind === "awaiting-roll" ? Option.some(old.phase.seat) : Option.none(),
-			seat =>
-				Option.map(
-					diceOf(next),
-					dice => `Seat ${seat} rolled ${dice[0]} + ${dice[1]} = ${dice[0] + dice[1]}.`,
-				),
+		Option.flatMap(rollOf(next), ({ seat, dice }) =>
+			// The roll is new when the held view still awaited a roll, or showed another seat's turn:
+			// a tab catching up over skipped views names the seat that rolled, not the one that was due.
+			old.phase.kind === "awaiting-roll" ||
+			(old.phase.kind !== "terminal" && old.phase.seat !== seat)
+				? Option.some(`Seat ${seat} rolled ${dice[0]} + ${dice[1]} = ${dice[0] + dice[1]}.`)
+				: Option.none(),
 		),
 	),
 	...offerLines(offerOf(old), offerOf(next), action, absent),

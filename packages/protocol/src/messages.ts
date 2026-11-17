@@ -179,8 +179,9 @@ export type ClockDecision = typeof ClockDecision.Type
 
 /**
  * One public clock. `running` counts down to `deadline`, a server epoch time;
- * `remaining` is what was left when the room sent the frame, so a client can
- * count down without trusting its own wall clock. `paused` holds the turn clock
+ * `left` is the time that was left when the room sent the frame, so a client
+ * can count down without trusting its own wall clock. (The name `remaining`
+ * belongs to the deck, which no frame may carry.) `paused` holds the turn clock
  * while a sub-decision or a discard window runs. `bot` means the clock ran out
  * and the room is playing the rest of that decision for the seat.
  */
@@ -189,8 +190,8 @@ export const DecisionClock = Schema.Struct({
 	/** The seats that owe this decision: every owing seat for a discard window, otherwise one. */
 	seats: Schema.Array(SeatId).check(Schema.isBetweenLength(1, 4)),
 	timer: Schema.Union([
-		Schema.Struct({ kind: Schema.Literal("running"), deadline: Millis, remaining: Millis }),
-		Schema.Struct({ kind: Schema.Literal("paused"), remaining: Millis }),
+		Schema.Struct({ kind: Schema.Literal("running"), deadline: Millis, left: Millis }),
+		Schema.Struct({ kind: Schema.Literal("paused"), left: Millis }),
 		Schema.Struct({ kind: Schema.Literal("bot") }),
 	]),
 })

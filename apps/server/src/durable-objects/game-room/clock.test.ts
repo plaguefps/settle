@@ -267,7 +267,7 @@ describe("placement clock", () => {
 				{
 					decision: "placement",
 					seats: ["A"],
-					timer: { kind: "running", deadline: 180_000, remaining: 180_000 },
+					timer: { kind: "running", deadline: 180_000, left: 180_000 },
 				},
 			])
 
@@ -551,16 +551,16 @@ describe("seven clocks", () => {
 				{
 					decision: "discard",
 					seats: ["B", "C", "D"],
-					timer: { kind: "running", deadline: 15_000, remaining: 15_000 },
+					timer: { kind: "running", deadline: 15_000, left: 15_000 },
 				},
-				{ decision: "turn", seats: ["A"], timer: { kind: "paused", remaining: 60_000 } },
+				{ decision: "turn", seats: ["A"], timer: { kind: "paused", left: 60_000 } },
 			])
 			expect(dueOf(clockOf(opened))).toEqual(Option.some({ at: 15_000, which: "side" }))
 
 			// One shared window: seat B's discard keeps its deadline.
 			expect(sideDeadline(afterOwn)).toBe(15_000)
 			expect(publicClocks({ room: afterOwn, now: 5_000 })[0]?.seats).toEqual(["C", "D"])
-			expect(mainTimer(afterOwn)).toEqual({ kind: "paused", remaining: 60_000 })
+			expect(mainTimer(afterOwn)).toEqual({ kind: "paused", left: 60_000 })
 
 			expect(expired.moves).toEqual([
 				{ seat: "C", kind: "discard", cause: "side", accepted: true },
@@ -568,7 +568,7 @@ describe("seven clocks", () => {
 			])
 			expect(Option.getOrThrow(sideOf(robber)).key.decision).toBe("robber")
 			expect(sideDeadline(robber)).toBe(15_000 + 10_000)
-			expect(mainTimer(robber)).toEqual({ kind: "paused", remaining: 60_000 })
+			expect(mainTimer(robber)).toEqual({ kind: "paused", left: 60_000 })
 
 			expect(moved.moves).toEqual([
 				{ seat: "A", kind: "move-robber", cause: "side", accepted: true },
@@ -630,7 +630,7 @@ describe("trade clock", () => {
 			expect(publicClocks({ room: offered, now: 0 })[0]).toEqual({
 				decision: "trade",
 				seats: ["B"],
-				timer: { kind: "running", deadline: 10_000, remaining: 10_000 },
+				timer: { kind: "running", deadline: 10_000, left: 10_000 },
 			})
 			expect(dueOf(clockOf(offered))).toEqual(Option.some({ at: 10_000, which: "side" }))
 
@@ -720,13 +720,13 @@ describe("development card clocks", () => {
 			const { first, expired, second, room } = result
 
 			// Playing the card earned 15 s, then the free roads pause the turn clock.
-			expect(mainTimer(first)).toEqual({ kind: "paused", remaining: 58_000 + 15_000 })
+			expect(mainTimer(first)).toEqual({ kind: "paused", left: 58_000 + 15_000 })
 			expect(sideDeadline(first)).toBe(12_000)
 			expect(expired.moves).toEqual([
 				{ seat: "A", kind: "free-road", cause: "side", accepted: true },
 			])
 			expect(sideDeadline(second)).toBe(22_000)
-			expect(mainTimer(second)).toEqual({ kind: "paused", remaining: 73_000 })
+			expect(mainTimer(second)).toEqual({ kind: "paused", left: 73_000 })
 
 			// The seat's own last free road ends the sub-decision and earns 15 s more.
 			expect(sideOf(room)).toEqual(Option.none())
@@ -798,7 +798,7 @@ describe("alarm order", () => {
 		).toEqual(Option.some({ at: 5_000, which: "main" }))
 		expect(
 			dueOf({
-				main: Option.some({ key, timer: { kind: "paused", remaining: 1_000 } }),
+				main: Option.some({ key, timer: { kind: "paused", left: 1_000 } }),
 				side: Option.some(side),
 				bot: Option.none(),
 			}),

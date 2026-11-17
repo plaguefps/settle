@@ -1,0 +1,113 @@
+import { type DecisionClock, type View } from "@settle/protocol"
+import { Option } from "effect"
+import { given, message, model, story } from "foldkit/story"
+import { describe, expect, it } from "vite-plus/test"
+import { frameOf, rollGame, seatedWith } from "../test/online-fixture"
+import { clockLines } from "./clock-view"
+import { Message } from "./message"
+import { describeChange, isCounting, updateOnline } from "./online"
+
+const roll: DecisionClock = {
+	decision: "roll",
+	seats: ["A"],
+	timer: { kind: "running", deadline: 1_000_010_000, left: 10_000 },
+}
+
+const withClocks = (version: number, clocks: ReadonlyArray<DecisionClock>): View => ({
+	...frameOf({ game: rollGame, viewer: "B", version }),
+	clocks,
+})
+
+const frameMessage = (view: View) => Message.ReceivedFrame({ epoch: 1, message: view })
+
+describe("clock countdown", () => {
+	it("writes each public clock as plain text, the shared discard window naming every owing seat", () => {
+		expect(
+			clockLines({
+				clocks: [
+					{
+						decision: "discard",
+						seats: ["B", "C", "D"],
+						timer: { kind: "running", deadline: 0, left: 14_200 },
+					},
+					{ decision: "turn", seats: ["A"], timer: { kind: "paused", left: 52_000 } },
+				],
+				countdown: { now: 0, anchor: Option.none() },
+			}),
+		).toEqual([
+			"Seats B, C and D to discard: 15 s left.",
+			"Seat A to finish the turn: 52 s left, paused.",
+		])
+		expect(
+			clockLines({
+				clocks: [{ decision: "turn", seats: ["A"], timer: { kind: "bot" } }],
+				countdown: { now: 0, anchor: Option.none() },
+			}),
+		).toEqual(["Seat A ran out of time; the room is playing the rest of its turn."])
+	})
+
+	it("counts down from the remaining time the room sent, by local time since the first tick", () => {
+		story(
+			updateOnline,
+			given(seatedWith(withClocks(5, []))),
+			model(current => expect(isCounting(current)).toBe(false)),
+			message(frameMessage(withClocks(6, [roll]))),
+			model(current => expect(isCounting(current)).toBe(true)),
+			// The local wall clock is far from the server's deadline; only elapsed time counts.
+			message(Message.TickedClock({ now: 500 })),
+			message(Message.TickedClock({ now: 3_600 })),
+			model(current =>
+				expect(
+					clockLines({
+						clocks: Option.getOrThrow(current.held).clocks,
+						countdown: current.countdown,
+					}),
+				).toEqual(["Seat A to roll: 7 s left."]),
+			),
+			// A newer view restarts the count from its own remaining time.
+			message(frameMessage(withClocks(7, [roll]))),
+			message(Message.TickedClock({ now: 9_000 })),
+			model(current =>
+				expect(
+					clockLines({
+						clocks: Option.getOrThrow(current.held).clocks,
+						countdown: current.countdown,
+					}),
+				).toEqual(["Seat A to roll: 10 s left."]),
+			),
+		)
+	})
+
+	it("takes new clocks from a view of the same version and keeps its game state", () => {
+		const rearmed = withClocks(5, [roll])
+
+		story(
+			updateOnline,
+			given(seatedWith(withClocks(5, []))),
+			message(frameMessage(rearmed)),
+			model(current => expect(current.held).toEqual(Option.some(rearmed))),
+		)
+	})
+})
+
+describe("room moves in the log", () => {
+	const before = frameOf({ game: rollGame, viewer: "B", version: 5 }).view
+	const after = frameOf({ game: rollGame, viewer: "B", version: 6 }).view
+
+	it("says when a clock ran out and the room moved for a seat", () => {
+		expect(
+			describeChange({
+				before: Option.some(before),
+				after,
+				action: Option.some({ seat: "A", kind: "end-turn", auto: true }),
+			}),
+		).toContain("Seat A's clock ran out; the room played end-turn for it.")
+		expect(
+			describeChange({
+				before: Option.some(before),
+				after,
+				action: Option.some({ seat: "A", kind: "end-turn", auto: false }),
+			}),
+		).not.toContain("Seat A's clock ran out; the room played end-turn for it.")
+	})
+})

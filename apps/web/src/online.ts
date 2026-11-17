@@ -154,6 +154,13 @@ export const OnlineModel = Schema.Struct({
 	 * claim since the last open returned this browser's own seat.
 	 */
 	refusals: Schema.Struct({ unopened: Schema.Int, confirmed: Schema.Boolean }),
+	/**
+	 * The countdown. `now` is the latest local tick. `anchor` is the local time
+	 * of the first tick after the held view's clocks arrived; each clock's
+	 * `left` counts down from there, so a skewed local wall clock does not
+	 * matter.
+	 */
+	countdown: Schema.Struct({ now: Schema.Finite, anchor: Schema.Option(Schema.Finite) }),
 })
 
 export type OnlineModel = typeof OnlineModel.Type
@@ -183,6 +190,7 @@ export const initOnline = ({
 	pending: Option.none(),
 	notice: Option.none(),
 	refusals: noRefusals,
+	countdown: { now: 0, anchor: Option.none() },
 })
 
 /** What the room connection needs from the model, if anything. */
@@ -634,10 +642,12 @@ const offerLines = (
 						Option.filter(action, ({ kind }) => kind === "accept-trade" || kind === "close-trade"),
 						{
 							onNone: () => "The trade offer closed.",
-							onSome: ({ seat, kind }) =>
+							onSome: ({ seat, kind, auto }) =>
 								kind === "accept-trade"
 									? `Seat ${seat} accepted seat ${from} to seat ${to}: ${formatTerms(terms)}. Both payments transferred. Bank unchanged.`
-									: `Seat ${seat} closed seat ${from} to seat ${to}: ${formatTerms(terms)}. No cards moved.`,
+									: auto
+										? `The offer from seat ${from} to seat ${to} expired: ${formatTerms(terms)}. No cards moved.`
+										: `Seat ${seat} closed seat ${from} to seat ${to}: ${formatTerms(terms)}. No cards moved.`,
 						},
 					),
 				],
@@ -718,7 +728,17 @@ const actionLines = (old: PlayerView, next: PlayerView, { seat, kind }: LastActi
 	)
 }
 
+/** A move the room made because a clock ran out. A cancelled offer has its own line. */
+const roomMoveLines = (action: Option.Option<LastAction>) =>
+	Option.toArray(
+		Option.map(
+			Option.filter(action, ({ auto, kind }) => auto && kind !== "close-trade"),
+			({ seat, kind }) => `Seat ${seat}'s clock ran out; the room played ${kind} for it.`,
+		),
+	)
+
 const turnLines = (old: PlayerView, next: PlayerView, action: Option.Option<LastAction>) => [
+	...roomMoveLines(action),
 	...Option.match(action, { onNone: () => [], onSome: action => actionLines(old, next, action) }),
 	...countLines(old, next),
 	...Option.toArray(
@@ -854,7 +874,21 @@ const receive = (model: OnlineModel, frame: View): Return => {
 			},
 		}
 
-	if (!isNewer({ held: model.held, incoming: frame })) return { model }
+	if (!isNewer({ held: model.held, incoming: frame }))
+		// The room rearms clocks without a new version only when it reloads an older room or retries
+		// a move it could not make; the held view keeps its state and takes the new clocks.
+		return Option.exists(
+			model.held,
+			held => !isNewer({ held: Option.some(frame), incoming: held }) && !sameClocks(held, frame),
+		)
+			? {
+					model: {
+						...model,
+						held: Option.map(model.held, held => ({ ...held, clocks: frame.clocks })),
+						countdown: { ...model.countdown, anchor: Option.none() },
+					},
+				}
+			: { model }
 	const before = Option.map(model.held, held => held.view)
 	const turn = frame.view.kind === "playing" ? Option.some(frame.view.view.turn) : Option.none()
 
@@ -876,6 +910,7 @@ const receive = (model: OnlineModel, frame: View): Return => {
 			...model,
 			seat: Option.some(viewer),
 			held: Option.some(frame),
+			countdown: { ...model.countdown, anchor: Option.none() },
 			developmentChoice: Option.none(),
 			tradeDraft: Option.none(),
 			selectedMaritime: Option.none(),
@@ -906,6 +941,16 @@ const receive = (model: OnlineModel, frame: View): Return => {
 		commands: decided ? [FocusOnline({ selector: focusFor(frame.view) })] : [],
 	}
 }
+
+const clocksEqual = Schema.toEquivalence(View.fields.clocks)
+
+const sameClocks = (held: View, frame: View) => clocksEqual(held.clocks, frame.clocks)
+
+/** True while a held clock is counting down, so the countdown needs ticks. */
+export const isCounting = (model: OnlineModel) =>
+	Option.exists(model.held, ({ clocks }) =>
+		Array.some(clocks, clock => clock.timer.kind === "running"),
+	)
 
 const reply = (model: OnlineModel, id: Option.Option<number>) =>
 	Option.isSome(id) && Option.exists(model.pending, pending => pending === id.value)
@@ -1187,6 +1232,15 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 			}
 		},
 		ReleasedSocket: () => ({ model }),
+		TickedClock: ({ now }) => ({
+			model: {
+				...model,
+				countdown: {
+					now,
+					anchor: Option.some(Option.getOrElse(model.countdown.anchor, () => now)),
+				},
+			},
+		}),
 		ClosedSocket: ({ epoch, code, reason }) => {
 			if (model.connection.kind !== "open" || model.connection.epoch !== epoch) return { model }
 

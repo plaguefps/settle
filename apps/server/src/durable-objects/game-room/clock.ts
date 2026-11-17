@@ -134,7 +134,7 @@ export type SideKey = typeof SideKey.Type
 
 export const Timer = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("running"), deadline: Millis }),
-	Schema.Struct({ kind: Schema.Literal("paused"), remaining: Millis }),
+	Schema.Struct({ kind: Schema.Literal("paused"), left: Millis }),
 ])
 
 export type Timer = typeof Timer.Type
@@ -248,7 +248,7 @@ const sideBudget = (rules: ClockRules, decision: SideDecision) =>
 	decision === "free-road" ? rules.freeRoad : rules[decision]
 
 const left = (timer: Timer, now: number) =>
-	timer.kind === "paused" ? timer.remaining : Math.max(0, timer.deadline - now)
+	timer.kind === "paused" ? timer.left : Math.max(0, timer.deadline - now)
 
 /**
  * Brings the clocks in line with `room` at `now`. A decision that continues
@@ -331,7 +331,7 @@ export const reconcile = ({
 		main: Option.some({
 			key: main.value,
 			timer: paused
-				? { kind: "paused", remaining }
+				? { kind: "paused", left: remaining }
 				: { kind: "running", deadline: now + remaining },
 		}),
 		side: Option.map(side, armSide),
@@ -388,7 +388,7 @@ export const publicClocks = ({
 			({ seats }): DecisionClock => ({
 				decision: key.decision,
 				seats,
-				timer: { kind: "running", deadline, remaining: Math.max(0, deadline - now) },
+				timer: { kind: "running", deadline, left: Math.max(0, deadline - now) },
 			}),
 		),
 	)
@@ -405,7 +405,7 @@ export const publicClocks = ({
 		timer:
 			timer.kind === "paused"
 				? timer
-				: { kind: "running", deadline: timer.deadline, remaining: left(timer, now) },
+				: { kind: "running", deadline: timer.deadline, left: left(timer, now) },
 	}))
 
 	return [...Option.toArray(sideClock), ...Option.toArray(botClock), ...Option.toArray(mainClock)]

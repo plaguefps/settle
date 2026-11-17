@@ -116,6 +116,8 @@ export const Message = defineMessageUnion({
 	FailedSend: { id: MessageId, reason: Schema.Literals(["not-connected", "encode"]) },
 	TimedOutReply: { id: MessageId },
 	HeldConnection: { epoch: Schema.Int },
+	/** The countdown's local time, in milliseconds. */
+	TickedClock: { now: Schema.Finite },
 	RequestedUrl: { request: UrlRequest },
 	ChangedUrl: { url: Url.Url },
 	CompletedNavigation: {},

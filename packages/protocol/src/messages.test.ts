@@ -167,7 +167,20 @@ const serverMessages: readonly ServerMessage[] = [
 		},
 	},
 	{ kind: "view", clocks: [], version: 20, view: playing("A") },
-	{ kind: "view", clocks: [], version: 20, view: playing("C") },
+	{
+		kind: "view",
+		version: 20,
+		view: playing("C"),
+		clocks: [
+			{
+				decision: "discard",
+				seats: ["B", "C"],
+				timer: { kind: "running", deadline: 1_700_000_015_000, left: 15_000 },
+			},
+			{ decision: "turn", seats: ["A"], timer: { kind: "paused", left: 60_000 } },
+			{ decision: "placement", seats: ["D"], timer: { kind: "bot" } },
+		],
+	},
 	{ kind: "accepted", id: 7 },
 	{ kind: "rejected", id: Option.none(), reason: { kind: "malformed" } },
 	{ kind: "rejected", id: Option.some(8), reason: { kind: "wrong-seat" } },

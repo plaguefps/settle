@@ -18,13 +18,13 @@ await verify("requests", {
 		},
 		{
 			name: "room trusts the seat a frame names",
-			before: "IF c.seat = SeatOf[c.tab] /\\ ",
+			before: 'IF c.seat = "own" /\\ ',
 			after: "IF ",
 		},
 		{
 			name: "client adopts an equal view",
-			before: "adopt == f.v > held[t]",
-			after: "adopt == f.v >= held[t]",
+			before: "adopt == f.v > held IN",
+			after: "adopt == f.v >= held IN",
 		},
 	],
 	sources: [

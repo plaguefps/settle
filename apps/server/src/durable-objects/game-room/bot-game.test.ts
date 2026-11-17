@@ -43,6 +43,10 @@ type GameStats = {
 	readonly turns: number
 	readonly decisions: number
 	readonly kinds: Readonly<Record<string, number>>
+	/** Sevens where more than one seat owed a discard. */
+	readonly sharedDiscards: number
+	/** Of those, the ones where a later roster seat discarded before an earlier one. */
+	readonly laterFirst: number
 }
 
 const kindOf = (attempt: BotAttempt) => {
@@ -72,8 +76,11 @@ const playBotGame = ({
 		let room: RoomState = yield* settle(started)
 		const kinds: Record<string, number> = {}
 		let turns = 0
+		let sharedDiscards = 0
+		let laterFirst = 0
+		let decisions = 0
 
-		for (let decision = 0; decision < maxDecisions; decision++) {
+		for (let round = 0; round < maxDecisions; round++) {
 			if (room.kind === "playing" && room.game.progress.kind === "finished") break
 
 			const owed: Array<{ readonly seat: SeatId; readonly attempt: BotAttempt }> = []
@@ -85,22 +92,40 @@ const playBotGame = ({
 				if (Option.isSome(attempt)) owed.push({ seat, attempt: attempt.value })
 			}
 
-			// Bots never propose trades, so exactly one seat owes a decision at a time.
-			expect(owed).toHaveLength(1)
-			const { seat, attempt } = Option.getOrThrow(Array.head(owed))
-			const stepped = step({ room, seat, message: { kind: "submit", id: decision, attempt } })
+			// Bots never propose trades, so one seat owes a decision at a time, except after a
+			// seven, when every seat holding more than seven cards owes its discard at once.
+			expect(owed.length).toBeGreaterThan(0)
 
-			if (Result.isFailure(stepped))
-				throw new Error(`Seed ${seed}: ${seat} ${kindOf(attempt)} rejected`, {
-					cause: stepped.failure,
-				})
+			if (owed.length > 1) {
+				expect(Array.map(owed, ({ attempt }) => kindOf(attempt))).toEqual(
+					Array.map(owed, () => "discard"),
+				)
+				sharedDiscards++
+			}
 
-			kinds[kindOf(attempt)] = (kinds[kindOf(attempt)] ?? 0) + 1
+			// Every owed attempt was decided from views taken before any of them was applied.
+			// Submitting them in a seeded random order shows one seat's discard never makes
+			// another's stale.
+			const order = owed.length > 1 ? yield* Random.shuffle(owed) : owed
 
-			if (kindOf(attempt) === "roll") turns++
+			if (Option.exists(Array.head(order), first => first.seat !== Array.getUnsafe(owed, 0).seat))
+				laterFirst++
+
+			for (const { seat, attempt } of order) {
+				const stepped = step({ room, seat, message: { kind: "submit", id: decisions++, attempt } })
+
+				if (Result.isFailure(stepped))
+					throw new Error(`Seed ${seed}: ${seat} ${kindOf(attempt)} rejected`, {
+						cause: stepped.failure,
+					})
+
+				kinds[kindOf(attempt)] = (kinds[kindOf(attempt)] ?? 0) + 1
+
+				if (kindOf(attempt) === "roll") turns++
+				room = yield* settle(stepped.success)
+			}
 
 			if (turns > maxTurns) throw new Error(`Seed ${seed}: no winner within ${maxTurns} turns`)
-			room = yield* settle(stepped.success)
 		}
 
 		if (room.kind !== "playing" || room.game.progress.kind !== "finished")
@@ -113,10 +138,14 @@ const playBotGame = ({
 			turns,
 			decisions: Record.reduce(kinds, 0, (sum, count) => sum + count),
 			kinds,
+			sharedDiscards,
+			laterFirst,
 		} satisfies GameStats
 	}).pipe(Effect.provide(seeded), Random.withSeed(seed))
 
 const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+const played: GameStats[] = []
 
 describe("bot-only games through the room", () => {
 	for (const seats of [
@@ -126,6 +155,7 @@ describe("bot-only games through the room", () => {
 		for (const seed of seeds)
 			it(`reaches a winner with no rejected attempt (${seats.length} seats, seed ${seed})`, () => {
 				const stats = Effect.runSync(playBotGame({ seats, seed }))
+				played.push(stats)
 
 				// One line per game for the turn and decision report.
 				const kinds = Array.join(
@@ -135,10 +165,17 @@ describe("bot-only games through the room", () => {
 
 				Effect.runSync(
 					Effect.logInfo(
-						`bot game seats=${stats.seats} seed=${stats.seed} winner=${stats.winner} turns=${stats.turns} decisions=${stats.decisions} ${kinds}`,
+						`bot game seats=${stats.seats} seed=${stats.seed} winner=${stats.winner} turns=${stats.turns} decisions=${stats.decisions} sharedDiscards=${stats.sharedDiscards} laterFirst=${stats.laterFirst} ${kinds}`,
 					),
 				)
 			})
+
+	it("drives shared discard windows in orders where a later roster seat discards first", () => {
+		// Runs after every game above, in file order.
+		expect(played).toHaveLength(seeds.length * 2)
+		expect(Array.reduce(played, 0, (sum, stats) => sum + stats.sharedDiscards)).toBeGreaterThan(0)
+		expect(Array.reduce(played, 0, (sum, stats) => sum + stats.laterFirst)).toBeGreaterThan(0)
+	})
 })
 
 describe("bot input", () => {

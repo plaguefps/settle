@@ -595,16 +595,8 @@ describe("online log", () => {
 	})
 
 	it("logs a discard as a public count, the same for the discarder and everyone else", () => {
-		const queue = { actor: "B", remaining: ["C"] } as const
-		const owed = { kind: "discarding", seat: "A", dice: [3, 4], queue, required: 5 } as const
-
-		const next = {
-			kind: "discarding",
-			seat: "A",
-			dice: [3, 4],
-			queue: { actor: "C", remaining: [] },
-			required: 4,
-		} as const
+		const owed = { kind: "discarding", seat: "A", dice: [3, 4], owing: ["B", "C"] } as const
+		const next = { kind: "discarding", seat: "A", dice: [3, 4], owing: ["C"] } as const
 
 		const own = {
 			A: [cards(1, 1, 1, 1, 1), cards(1, 1, 1, 1, 1)],

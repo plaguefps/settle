@@ -38,7 +38,7 @@ export {
 	RollRequest,
 	TurnTiming,
 	TurnFrame,
-	DiscardQueue,
+	DiscardWindow,
 	Activity,
 	GameProgress,
 	GameStatus,

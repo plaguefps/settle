@@ -357,8 +357,11 @@ describe("maritime exchanges", () => {
 			{
 				kind: "running",
 				remaining: standardDeck(),
-				turn: { seat: "B", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
-				activity: { kind: "discarding", queue: { actor: "A", remaining: [] } },
+				turn: { seat: "A", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+				activity: {
+					kind: "discarding",
+					window: { opened: game.revision, owing: ["A"] },
+				},
 			},
 		] satisfies Game["progress"][]) {
 			const other = Game.make({ ...game, progress })

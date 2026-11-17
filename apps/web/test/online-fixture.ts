@@ -60,7 +60,7 @@ const hand = (lumber: number, wool: number, grain: number, brick: number, ore: n
 	ore,
 })
 
-/** Seat A rolled seven. B owes a discard first, then C. */
+/** Seat A rolled seven. B and C both owe a discard, in either order. */
 export const discardGame = () => {
 	const base = purchaseGame()
 
@@ -70,7 +70,10 @@ export const discardGame = () => {
 			kind: "running",
 			remaining: standardDeck(),
 			turn: { seat: "A", timing: afterSeven, actionCardUsed: false },
-			activity: { kind: "discarding", queue: { actor: "B", remaining: ["C"] } },
+			activity: {
+				kind: "discarding",
+				window: { opened: base.revision, owing: ["B", "C"] },
+			},
 		},
 		seats: Array.map(base.seats, seat =>
 			seat.id === "B"

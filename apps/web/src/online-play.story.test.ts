@@ -1,4 +1,5 @@
-import { createSetup, projectFor, projectSetup, type Game } from "@settle/game-engine"
+import type { View } from "@settle/protocol"
+import { attemptTurn, createSetup, projectFor, projectSetup, type Game } from "@settle/game-engine"
 import { Array, Option } from "effect"
 import { Command, given, message, model, story } from "foldkit/story"
 import { describe, expect, it } from "vite-plus/test"
@@ -70,6 +71,82 @@ describe("online drafts", () => {
 				expect(current.discardDraft).toEqual(Option.none())
 				expect(current.log.at(-1)).toBe("Seat B discarded 5 cards.")
 			}),
+		)
+	})
+
+	it("keeps a seat's discard draft and token while another owing seat discards first", () => {
+		const game = discardGame()
+		const room = fakeRoom(playing(game))
+		const own = projectFor({ game, viewer: "B" }).turn
+		const other = projectFor({ game, viewer: "C" }).turn
+
+		// The fixture owes both seats' discards.
+		if (own.kind !== "discarding" || other.kind !== "discarding")
+			throw new Error("Expected discards")
+		const { expected } = own
+
+		const discarded = attemptTurn({
+			game,
+			attempt: {
+				kind: "discard",
+				expected: other.expected,
+				cards: { lumber: 2, wool: 2, grain: 0, brick: 0, ore: 0 },
+			},
+		})
+
+		// Abort the test when the engine refuses the fixture discard.
+		if (discarded.kind !== "accepted") throw new Error("Expected seat C's discard to apply")
+		const tab = room.tab("B")
+
+		const pushed: View = {
+			kind: "view",
+			version: 8,
+			view: {
+				kind: "playing",
+				viewer: "B",
+				board: game.board,
+				view: projectFor({ game: discarded.game, viewer: "B" }),
+				action: Option.some({ seat: "C", kind: "discard" }),
+			},
+		}
+
+		const draft = {
+			expected,
+			fields: { lumber: "2", wool: "2", grain: "1", brick: "0", ore: "0" },
+		}
+
+		story(
+			room.update,
+			given(tab),
+			message(Message.EditedDiscard({ expected, resource: "lumber", value: "2" })),
+			message(Message.ReceivedFrame({ epoch: tab.epoch, message: pushed })),
+			model(current => {
+				// A missing discard editor must fail this story assertion.
+				expect(Option.getOrThrow(current.discardDraft)).toEqual({
+					expected,
+					fields: { lumber: "2", wool: "0", grain: "0", brick: "0", ore: "0" },
+				})
+				expect(current.log.at(-1)).toBe("Seat C discarded 4 cards.")
+			}),
+			message(Message.EditedDiscard({ expected, resource: "wool", value: "2" })),
+			message(Message.EditedDiscard({ expected, resource: "grain", value: "1" })),
+			model(current => expect(Option.getOrThrow(current.discardDraft)).toEqual(draft)),
+			message(Message.SubmittedDiscard({ draft })),
+			Command.expectHas(
+				SendFrame({
+					message: {
+						kind: "submit",
+						id: 1,
+						attempt: {
+							kind: "discard",
+							expected,
+							cards: { lumber: 2, wool: 2, grain: 1, brick: 0, ore: 0 },
+						},
+					},
+				}),
+			),
+			...answered(1),
+			Command.resolve(FocusOnline, Message.CompletedPlacementFocus()),
 		)
 	})
 

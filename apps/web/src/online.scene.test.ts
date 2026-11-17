@@ -371,28 +371,30 @@ describe("online card controls", () => {
 })
 
 describe("online seven", () => {
-	it("gives the discard editor only to each discarding seat, in order", () => {
+	it("gives the discard editor to every owing seat at once and keeps it for a seat still owing", () => {
 		const game = discardGame()
 
 		for (const viewer of seats)
 			run(
 				at(game, viewer),
-				viewer === "B"
+				viewer === "B" || viewer === "C"
 					? expect(selector("#discard-brick")).toExist()
 					: expect(selector("#discard-brick")).not.toExist(),
+				expectAll(all.selector(".seat-summary dl")).toHaveCount(1),
 			)
 
-		const turn = projectFor({ game, viewer: "B" }).turn
+		const turn = projectFor({ game, viewer: "C" }).turn
 
-		// Abort the test when the fixture does not owe seat B's discard.
-		if (turn.kind !== "discarding") throw new Error("Expected seat B to discard")
+		// Abort the test when the fixture does not owe seat C's discard.
+		if (turn.kind !== "discarding") throw new Error("Expected seat C to discard")
 
+		// The later roster seat discards first.
 		const discarded = attemptTurn({
 			game,
 			attempt: {
 				kind: "discard",
 				expected: turn.expected,
-				cards: { lumber: 1, wool: 1, grain: 1, brick: 1, ore: 1 },
+				cards: { lumber: 1, wool: 1, grain: 1, brick: 1, ore: 0 },
 			},
 		})
 
@@ -402,7 +404,7 @@ describe("online seven", () => {
 		for (const viewer of seats)
 			run(
 				at(discarded.game, viewer),
-				viewer === "C"
+				viewer === "B"
 					? expect(selector("#discard-brick")).toExist()
 					: expect(selector("#discard-brick")).not.toExist(),
 				expectAll(all.selector(".seat-summary dl")).toHaveCount(1),

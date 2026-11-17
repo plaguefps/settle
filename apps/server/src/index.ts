@@ -23,7 +23,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Url from "effect/http/Url"
 import * as Path from "effect/Path"
-import GameRoom from "./durable-objects/game-room/game-room"
+import GameRoom, { clockScale } from "./durable-objects/game-room/game-room"
 import { heldHashes } from "./seat-cookies"
 import {
 	type Crypto,
@@ -101,6 +101,9 @@ export default class Backend extends Cloudflare.Worker<Backend>()(
 	Effect.gen(function* () {
 		const rooms = yield* GameRoom
 		const crypto = yield* Effect.context<Crypto>()
+		// Read during init so the deploy binds it into this worker's environment, where the
+		// rooms it hosts read it. Only the environment the stack runs in sets it.
+		yield* clockScale
 
 		const handlers = HttpApiBuilder.group(RoomsApi, "rooms", handlers =>
 			handlers

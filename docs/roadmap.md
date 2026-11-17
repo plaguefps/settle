@@ -8,18 +8,18 @@ Milestones one through five were built and verified on a local hot-seat mode, in
 
 ## Progress at a glance
 
-| Order | Milestone                 | Finish line                                                                                | Current progress                                                                |
-| ----- | ------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| 1     | Initial placement         | Three or four local seats complete both rounds of legal starting placement.                | Complete and verified.                                                          |
-| 2     | Normal turn loop          | Players roll, collect resources, build, upgrade cities, and end turns.                     | Complete and verified.                                                          |
-| 3     | Seven and robber          | Discards, robber movement, blocked production, and stealing work.                          | Complete and verified.                                                          |
-| 4     | Trading                   | Bank, port, and player trades work through usable controls.                                | Complete and verified for local play.                                           |
-| 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.       | Complete and independently verified for local play.                             |
-| 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                    | Playable on the local worker. Not deployed. Absent players are milestone eight. |
-| 7     | Reliability and usability | Games survive refreshes and reconnects, and stale or invalid actions cannot corrupt state. | Complete on the local worker. Rooms are the only way to play.                   |
-| 8     | Bots and absent players   | Every decision has a clock, a bot takes over an absent seat, and the player can rejoin.    | In progress. The heuristic decision core exists. It is not wired into rooms.    |
-| 9     | Bot opponents             | A player can add bots to a room on purpose, so one person can play a full game alone.      | Not started.                                                                    |
-| 10    | Release polish            | Onboarding, presentation, accessibility, and deployment meet the release quality bar.      | Board artwork and rendering exist. Release work is not complete.                |
+| Order | Milestone                 | Finish line                                                                                | Current progress                                                                              |
+| ----- | ------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| 1     | Initial placement         | Three or four local seats complete both rounds of legal starting placement.                | Complete and verified.                                                                        |
+| 2     | Normal turn loop          | Players roll, collect resources, build, upgrade cities, and end turns.                     | Complete and verified.                                                                        |
+| 3     | Seven and robber          | Discards, robber movement, blocked production, and stealing work.                          | Complete and verified.                                                                        |
+| 4     | Trading                   | Bank, port, and player trades work through usable controls.                                | Complete and verified for local play.                                                         |
+| 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.       | Complete and independently verified for local play.                                           |
+| 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                    | Playable on the local worker. Not deployed. Absent players are milestone eight.               |
+| 7     | Reliability and usability | Games survive refreshes and reconnects, and stale or invalid actions cannot corrupt state. | Complete on the local worker. Rooms are the only way to play.                                 |
+| 8     | Bots and absent players   | Every decision has a clock, a bot takes over an absent seat, and the player can rejoin.    | In progress. Decision clocks hand expired decisions to the bot. Absence and rejoining remain. |
+| 9     | Bot opponents             | A player can add bots to a room on purpose, so one person can play a full game alone.      | Not started.                                                                                  |
+| 10    | Release polish            | Onboarding, presentation, accessibility, and deployment meet the release quality bar.      | Board artwork and rendering exist. Release work is not complete.                              |
 
 ## 1. Initial placement
 
@@ -159,7 +159,22 @@ A bot acts as soon as it holds a decision, after a short pause of about 500 mill
 
 ### Current progress
 
-In progress. After a seven, every seat that owes a discard now discards at the same time, in any order, as in the real rule; the robber moves after the last discard. A shared discard clock comes with the other clocks. `packages/bots` holds the heuristic decision core: `decide` takes one seat's own view and returns an attempt the engine projected for that seat, or none. It covers placement, rolling, building, bank trades, every development card, discards, the robber, and victims; it declines every trade offer and never proposes one. Bot-only three- and four-seat games driven through the room functions reach a winner with no rejected attempt. The bot is not yet wired into rooms. There are no clocks, so today the game waits for an absent player.
+In progress. After a seven, every seat that owes a discard now discards at the same time, in any order, as in the real rule; the robber moves after the last discard. `packages/bots` holds the heuristic decision core: `decide` takes one seat's own view and returns an attempt the engine projected for that seat, or none. It covers placement, rolling, building, bank trades, every development card, discards, the robber, and victims; it declines every trade offer and never proposes one. Bot-only three- and four-seat games driven through the room functions reach a winner with no rejected attempt.
+
+Rooms now keep a clock for every decision a seat owes. The values are the operator's, in one config (`apps/server/src/durable-objects/game-room/clock.ts`):
+
+| Decision                                                  | Clock                                                                       | On expiry                                          |
+| --------------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------- |
+| A seat's initial placement turn (its settlement and road) | 180 s                                                                       | The bot places both pieces.                        |
+| Before the roll                                           | 10 s                                                                        | The room submits the seat's projected roll.        |
+| Turn after rolling                                        | 60 s; each accepted action by that seat adds 15 s, capped at 90 s remaining | The bot plays out the rest of the turn, ending it. |
+| Moving the robber, choosing a victim, each free road      | 10 s each                                                                   | The bot makes that choice.                         |
+| A trade offer or counter                                  | 10 s, fresh for each                                                        | The offer is cancelled.                            |
+| A discard window                                          | 15 s, one shared window                                                     | The bot discards for every seat still owing.       |
+
+The turn clock pauses during a discard window and while a robber, victim, or free-road clock runs. It keeps running during a trade offer; if it runs out with an offer open, the offer is cancelled, then the bot plays out the turn. Year of Plenty and Monopoly have no separate choice in the engine, so they run on the turn clock. No clock runs in the lobby or after a win. The bot moves half a second apart when it plays out a placement or a turn, reading the seat's view again after each pause. Deadlines live in the stored room and the Durable Object alarm, so they survive sleep and restarts; rooms stored before clocks get fresh clocks when they load. Every seat's view carries the public clocks, and the page shows a plain text countdown. A worker-only environment setting, `SETTLE_CLOCK_SCALE`, shortens every clock for local journeys.
+
+Clock-only three- and four-seat games, where no seat ever acts, reach a winner through the room with no rejected move, and the `clocks` browser journey shows an idle seat placed, rolled, and played for, an expired offer, and an expired discard window. Marking a player absent, disconnecting an inactive player, rejoining, and the bot playing an absent seat's later decisions at once remain. Until then, after the bot plays out an expired turn, that seat's next decision gets its normal clock again.
 
 ## 9. Bot opponents
 

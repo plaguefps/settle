@@ -33,7 +33,20 @@ In milestone eight a bot takes over a seat when that seat's clock runs out. The 
 - the bot waits about half a second before each move, so players can follow;
 - the player takes the seat back by joining again and continues from wherever the bot left off.
 
-**Status.** The decision-making exists. It is not yet connected to rooms, and there are no clocks yet.
+**Status.** Rooms keep a clock for every decision a seat owes, and the bot plays when one runs out:
+
+| Decision                                             | Clock                                                     | When it runs out                                    |
+| ---------------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------- |
+| A seat's initial placement turn                      | 180 s                                                     | The bot places the settlement and the road.         |
+| Before the roll                                      | 10 s                                                      | The room rolls for the seat.                        |
+| The turn after the roll                              | 60 s; each action by that seat adds 15 s, up to 90 s left | The bot plays out the rest of the turn and ends it. |
+| Moving the robber, choosing a victim, each free road | 10 s each                                                 | The bot makes that choice.                          |
+| A trade offer or counter                             | 10 s, fresh for each                                      | The offer is cancelled; the bot does not answer it. |
+| A discard window                                     | 15 s, shared by every owing seat                          | The bot discards for every seat still owing.        |
+
+The turn clock pauses during a discard window and while a robber, victim, or free-road clock runs, but not during a trade offer. Year of Plenty and Monopoly are chosen as the card is played, so they run on the turn clock. When playing out a turn, the bot waits half a second between moves and reads the seat's view again after each wait, so a move the player makes meanwhile counts. Deadlines are kept by the room and survive it sleeping or restarting. Every seat sees every clock as a countdown.
+
+Not built yet: marking a seat absent, disconnecting it, rejoining, and the bot playing an absent seat's later decisions at once. Today, after the bot plays out an expired turn, that seat's next decision gets its normal clock again.
 
 ## What a bot does
 
@@ -75,4 +88,4 @@ Milestone nine needs a bot that is a fair opponent. These are the known gaps to 
 
 ## Changing the bot
 
-Every tunable number lives in [`packages/bots/src/weights.ts`](../packages/bots/src/weights.ts). Unit tests in `packages/bots/src/decide.test.ts` cover each decision. `apps/server/src/durable-objects/game-room/bot-game.test.ts` plays whole three- and four-seat games through the room code and fails on any rejected move or a game that runs past 400 turns. Update this page when behaviour or measured limits change.
+Every tunable number lives in [`packages/bots/src/weights.ts`](../packages/bots/src/weights.ts). Unit tests in `packages/bots/src/decide.test.ts` cover each decision. `apps/server/src/durable-objects/game-room/bot-game.test.ts` plays whole three- and four-seat games through the room code and fails on any rejected move or a game that runs past 400 turns. It also plays games where no seat ever acts, so the clocks alone reach a winner. Update this page when behaviour or measured limits change.

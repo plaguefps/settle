@@ -86,6 +86,8 @@ const turnKinds = {
 export const LastAction = Schema.Struct({
 	seat: SeatId,
 	kind: Schema.Literals(Record.keys(turnKinds)),
+	/** True when the room made this move for the seat because a clock ran out. */
+	auto: Schema.Boolean,
 })
 
 export type LastAction = typeof LastAction.Type
@@ -150,10 +152,62 @@ export const Rejection = Schema.Union([
 
 export type Rejection = typeof Rejection.Type
 
+/** Milliseconds: a server epoch time or a duration. */
+export const Millis = Schema.Int.check(
+	Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+)
+
+export type Millis = typeof Millis.Type
+
+/**
+ * Every decision the room keeps a clock for. `placement` is one seat's whole
+ * initial placement turn, `roll` the time before the roll, and `turn` the rest
+ * of the turn after it; the others are sub-decisions with their own clock.
+ */
+export const ClockDecision = Schema.Literals([
+	"placement",
+	"roll",
+	"turn",
+	"robber",
+	"victim",
+	"free-road",
+	"trade",
+	"discard",
+])
+
+export type ClockDecision = typeof ClockDecision.Type
+
+/**
+ * One public clock. `running` counts down to `deadline`, a server epoch time;
+ * `remaining` is what was left when the room sent the frame, so a client can
+ * count down without trusting its own wall clock. `paused` holds the turn clock
+ * while a sub-decision or a discard window runs. `bot` means the clock ran out
+ * and the room is playing the rest of that decision for the seat.
+ */
+export const DecisionClock = Schema.Struct({
+	decision: ClockDecision,
+	/** The seats that owe this decision: every owing seat for a discard window, otherwise one. */
+	seats: Schema.Array(SeatId).check(Schema.isBetweenLength(1, 4)),
+	timer: Schema.Union([
+		Schema.Struct({ kind: Schema.Literal("running"), deadline: Millis, remaining: Millis }),
+		Schema.Struct({ kind: Schema.Literal("paused"), remaining: Millis }),
+		Schema.Struct({ kind: Schema.Literal("bot") }),
+	]),
+})
+
+export type DecisionClock = typeof DecisionClock.Type
+
+/**
+ * A seat's view and the room's public clocks. Clock state is public: every
+ * seat receives the same clocks. The decision on screen comes first; the turn
+ * clock follows when a sub-decision pauses it or a trade offer runs beside it.
+ * Lobbies and finished games have none.
+ */
 export const View = Schema.Struct({
 	kind: Schema.Literal("view"),
 	version: RoomVersion,
 	view: RoomView,
+	clocks: Schema.Array(DecisionClock).check(Schema.isMaxLength(3)),
 })
 
 export type View = typeof View.Type

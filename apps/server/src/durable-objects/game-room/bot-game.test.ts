@@ -3,8 +3,11 @@ import type { LobbyView, PlacingView, PlayingView, RoomView } from "@settle/prot
 import { decide, type BotAttempt, type BotView } from "@settle/bots"
 import { createBaseBoard } from "@settle/game-model"
 import { Array, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
+import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
+import { clockOf, defaultClockRules, dueOf, idleClock, publicClocks, RoomClocks } from "./clock"
 import { claimSeat, createRoom, Entropy, type RoomState, settle, step, viewFor } from "./room-state"
+import { Bot, catchUp, handle, type RoomMove } from "./timeouts"
 
 /**
  * Whole games where every seat is the heuristic bot, run through the same
@@ -265,4 +268,131 @@ describe("bot input", () => {
 		expect(fromRoom).toBeTypeOf("function")
 		expect(Effect.runSync(decide(viewFor({ room, viewer: "A" })))).toEqual(Option.none())
 	})
+})
+
+/**
+ * Whole games where no seat ever acts: the host starts the room, and from then
+ * on only the room's clocks move it, exactly as the Durable Object's alarm
+ * would. Time is `TestClock`, jumped to each deadline in turn.
+ */
+const playIdleGame = ({
+	seats,
+	seed,
+}: {
+	readonly seats: ReadonlyArray<SeatId>
+	readonly seed: number
+}) => {
+	/** Every view the bot received, with the seat that owned the attempt it returned. */
+	const seen: Array<{ readonly viewer: SeatId; readonly owner: SeatId }> = []
+
+	const spy = Layer.succeed(Bot, {
+		decide: view =>
+			Effect.map(decide(view), attempt => {
+				// The room never asks the bot about a lobby.
+				if (view.kind === "lobby") throw new Error("Bot received a lobby")
+
+				// The bot's view holds its own seat's hand and no other.
+				expect(view.view.own.id).toBe(view.viewer)
+
+				Option.map(attempt, value =>
+					seen.push({
+						viewer: view.viewer,
+						owner: "placement" in value ? value.seat : value.expected.seat,
+					}),
+				)
+
+				return attempt
+			}),
+	})
+
+	return Effect.gen(function* () {
+		const board = yield* createBaseBoard({ seed })
+
+		const lobby = Array.reduce(
+			seats.slice(1),
+			createRoom({ board, hash: hashOf("A") }),
+			(room, seat) => unwrap(claimSeat({ room, hash: hashOf(seat), held: [] })).room,
+		)
+
+		const { outcome } = yield* handle({
+			room: lobby,
+			seat: "A",
+			message: { kind: "start", id: 0 },
+		})
+
+		let room = unwrap(outcome)
+		const moves: Array<RoomMove> = []
+		let alarms = 0
+
+		for (;;) {
+			const due = dueOf(clockOf(room))
+
+			if (Option.isNone(due)) break
+			yield* TestClock.setTime(due.value.at)
+			const caught = yield* catchUp(room)
+			alarms++
+
+			// Every alarm makes at least one move: nothing waits on a seat that will never act.
+			expect(caught.moves.length).toBeGreaterThan(0)
+			moves.push(...caught.moves)
+			room = caught.room
+
+			if (alarms > maxDecisions) throw new Error(`Seed ${seed}: no winner within ${alarms} alarms`)
+		}
+
+		if (room.kind !== "playing" || room.game.progress.kind !== "finished")
+			throw new Error(`Seed ${seed}: the clocks stopped before a winner`)
+
+		return { room, moves, seen, winner: room.game.progress.winner, alarms }
+	}).pipe(
+		Effect.provide([seeded, Layer.succeed(RoomClocks, defaultClockRules), spy]),
+		Random.withSeed(seed),
+		Effect.provide(TestClock.layer()),
+	)
+}
+
+describe("clock-driven games through the room", () => {
+	for (const seats of [
+		["A", "B", "C"],
+		["A", "B", "C", "D"],
+	] as const)
+		for (const seed of [1, 2, 3])
+			it(`reaches a winner with every seat idle and no rejected room move (${seats.length} seats, seed ${seed})`, () =>
+				Effect.runPromise(playIdleGame({ seats, seed })).then(
+					({ room, moves, seen, winner, alarms }) => {
+						expect(Array.filter(moves, move => !move.accepted)).toEqual([])
+
+						// Every bot decision came from the view of the seat that made it.
+						expect(Array.filter(seen, ({ viewer, owner }) => viewer !== owner)).toEqual([])
+						expect(seen.length).toBe(
+							Array.filter(
+								moves,
+								move =>
+									move.cause === "bot" || (move.kind !== "roll" && move.kind !== "close-trade"),
+							).length,
+						)
+
+						// Each kind of clock ran out on the way.
+						const causes = new Set(Array.map(moves, move => `${move.cause}:${move.kind}`))
+
+						for (const expected of [
+							"bot:place-settlement",
+							"bot:place-road",
+							"main:roll",
+							"bot:end-turn",
+							"side:move-robber",
+						])
+							expect(causes, expected).toContain(expected)
+
+						// No clock runs once the game is won.
+						expect(clockOf(room)).toEqual(idleClock)
+						expect(publicClocks({ room, now: 0 })).toEqual([])
+
+						Effect.runSync(
+							Effect.logInfo(
+								`idle game seats=${seats.length} seed=${seed} winner=${winner} alarms=${alarms} moves=${moves.length} discards=${Array.filter(moves, move => move.kind === "discard").length}`,
+							),
+						)
+					},
+				))
 })

@@ -97,6 +97,7 @@ export const rollingRoom = ({
 
 	const frameFor = (viewer: SeatId): View => ({
 		kind: "view",
+		clocks: [],
 		version,
 		view: viewOf(table, viewer, action),
 	})
@@ -210,7 +211,7 @@ export const rollingRoom = ({
 				version += 1
 				action =
 					frame.kind === "submit" && !("placement" in frame.attempt)
-						? Option.some({ seat: viewer, kind: frame.attempt.kind })
+						? Option.some({ seat: viewer, kind: frame.attempt.kind, auto: false })
 						: Option.none()
 
 				for (const [seat, tab] of watched) watched.set(seat, receive(tab, [frameFor(seat)]))

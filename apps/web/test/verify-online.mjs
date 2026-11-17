@@ -1454,12 +1454,24 @@ const clockText = page => p(() => page.locator("#clock-status").textContent())
 /** Waits until the text of `selector` in `page` matches `source`. */
 const shows = (page, selector, source, timeout = 60000) =>
 	p(() =>
-		page.waitForFunction(
-			([selector, source]) =>
-				new RegExp(source).test(String(document.querySelector(selector)?.textContent ?? "")),
-			[selector, source],
-			{ timeout },
-		),
+		page
+			.waitForFunction(
+				([selector, source]) =>
+					new RegExp(source).test(String(document.querySelector(selector)?.textContent ?? "")),
+				[selector, source],
+				{ timeout },
+			)
+			.catch(async error => {
+				const text = await page.locator(selector).textContent()
+				const log = await page.locator('[aria-label="Game log"] p').allTextContents()
+
+				throw new Error(
+					`${selector} never matched /${source}/; it reads: ${text}; log: ${log.join(" | ")}`,
+					{
+						cause: error,
+					},
+				)
+			}),
 	)
 
 /** Waits until a line of `page`'s game log matches `source`, and returns that line. */
@@ -1588,8 +1600,9 @@ const clocksJourney = browser =>
 			"^The bot played end-turn for absent seat B\\.$",
 			120000,
 		)
+		// Seat C's roll clock is short at this scale; its turn may already have begun.
+		yield* shows(a.page, "#clock-status", "^Seat C to (roll|finish the turn): \\d+ s left\\.")
 		yield* shows(b.page, "#online-status .connection", "^Disconnected for inactivity\\.$")
-		yield* shows(a.page, "#clock-status", "^Seat C to roll: \\d+ s left\\.")
 		yield* record("idle-turn", proof)
 
 		// Seats A and C roll and end turns at once and never discard; a seven's discard window

@@ -858,6 +858,60 @@ describe("absent seats", () => {
 			expect(mainTimer(declined.room)).toEqual({ kind: "running", deadline: 60_000 })
 		}))
 
+	it("declines a second offer to an absent seat one pace after that offer arrives, not after the first", () =>
+		run(
+			Effect.gen(function* () {
+				const base = yield* placed(["A", "B", "C"])
+				let room = yield* away(rig(base, { A: hand({ lumber: 2 }), B: hand({ ore: 2 }) }), ["B"])
+				room = yield* rolled(room)
+
+				const offer = (current: RoomState) => {
+					const turn = turnOf(current, "A")
+
+					// Seat A holds ordinary actions after its roll.
+					if (turn.kind !== "actions") throw new Error("Expected actions")
+
+					const context = Option.getOrThrow(
+						Array.findFirst(turn.proposals, proposal => proposal.to === "B"),
+					)
+
+					return play(current, "A", {
+						kind: "propose-trade",
+						...context,
+						terms: { give: one("lumber"), receive: one("ore") },
+					})
+				}
+
+				room = yield* offer(room)
+				const first = room
+
+				// Seat A withdraws its offer before the bot answers, then offers again.
+				yield* at(rules.pace - 100)
+				const close = turnOf(room, "A")
+
+				if (close.kind !== "offering") throw new Error("Expected an open offer")
+				room = yield* play(room, "A", close.close)
+				const withdrawn = room
+				yield* at(rules.pace - 50)
+				room = yield* offer(room)
+				const second = room
+				const declined = yield* alarm(room)
+				const after = yield* now
+
+				return { first, withdrawn, second, declined, after }
+			}),
+		).then(({ first, withdrawn, second, declined, after }) => {
+			expect(clockOf(first).standIn).toEqual(Option.some(rules.pace))
+			expect(clockOf(withdrawn).standIn).toEqual(Option.none())
+
+			// The second offer waits a whole pace from its own arrival.
+			expect(clockOf(second).standIn).toEqual(Option.some(rules.pace - 50 + rules.pace))
+			expect(after).toBe(rules.pace - 50 + rules.pace)
+			expect(declined.moves).toEqual([
+				{ seat: "B", kind: "close-trade", cause: "stand", accepted: true },
+			])
+		}))
+
 	it("lets a rejoining seat take its turn back between two bot moves with a fresh turn clock", () =>
 		run(
 			Effect.gen(function* () {

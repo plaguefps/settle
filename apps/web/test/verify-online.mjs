@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
-import { Array, Effect, Option, Random, Record, Schema, String as Str } from "effect"
+import { Array, Clock, Effect, Option, Random, Record, Schema, String as Str } from "effect"
 
 const require = createRequire(import.meta.url)
 
@@ -1591,16 +1591,18 @@ const clocksJourney = browser =>
 
 		// Seats A and C roll and end turns at once and never discard; a seven's discard window
 		// then runs out for every seat still owing.
-		const started = Date.now()
+		const started = yield* Clock.currentTimeMillis
 		let windowClock = ""
+		let discard = Option.none()
 
-		while (proof.discard === undefined) {
-			assert.ok(Date.now() - started < 15 * 60000, "an expired discard within 15 minutes")
+		while (Option.isNone(discard)) {
+			const now = yield* Clock.currentTimeMillis
+			assert.ok(now - started < 15 * 60000, "an expired discard within 15 minutes")
 			const log = yield* logOf(a.page)
 			const line = Array.findLast(log, line => /^Seat [A-D] discarded \d+ cards\.$/.test(line))
 
 			if (Option.isSome(line)) {
-				proof.discard = line.value
+				discard = line
 				break
 			}
 
@@ -1620,7 +1622,9 @@ const clocksJourney = browser =>
 					continue
 				}
 
-				if (/Build, trade or end turn/.test(yield* status(page)) && (yield* usable(end))) {
+				const current = yield* status(page)
+
+				if (/Build, trade or end turn/.test(current) && (yield* usable(end))) {
 					yield* act(page, () => end.click()).pipe(Effect.timeout("5 seconds"), Effect.ignore)
 					continue
 				}
@@ -1629,6 +1633,7 @@ const clocksJourney = browser =>
 			yield* pause(100)
 		}
 
+		proof.discard = Option.getOrThrow(discard)
 		assert.match(windowClock, / to discard: \d+ s left\./, "the discard window showed its clock")
 		proof.windowClock = windowClock
 		yield* record("discard-expired", { line: proof.discard, clock: windowClock })

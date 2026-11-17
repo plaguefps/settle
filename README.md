@@ -1,6 +1,6 @@
 # Settle
 
-Settle is a browser-based adaptation of base Catan for three or four players. It supports complete local games from initial placement through own-turn victory, including development cards, both awards, and public and hidden scoring. Online play and persistence are not implemented. Reloading starts fresh.
+Settle is a browser-based adaptation of base Catan for three or four players. Friends play a complete game in a private room, each from their own browser, from initial placement through own-turn victory. The room runs on a local worker. It is not deployed yet.
 
 ## Run locally
 
@@ -8,22 +8,32 @@ Use Node.js 26 or another version supported by `engines.node` in [package.json](
 
 ```sh
 vp install --frozen-lockfile
-vpr dev
+vpr dev:online
 ```
 
-Open [localhost:5173](http://localhost:5173).
+Open [localhost:5199](http://localhost:5199). `vpr dev:online` starts the web site and the room worker together. `vpr dev` starts the site alone, which cannot create a room.
+
+## Rooms and seats
+
+Choose **Create a room**. You become seat A, the host, and the address becomes the invite link `/r/<code>`. Share it. Each player who opens the link and joins takes the next open seat. The host can remove a player before the game starts. Start once seats A to C or A to D are taken.
+
+A seat belongs to the browser that joined. Reloading or reconnecting returns to the same seat. To play several seats on one machine, open each in a separate browser profile, or use the hosts `b.localhost:5199`, `c.localhost:5199`, and `d.localhost:5199`.
+
+Each browser shows only its own resources and development cards. Other seats appear as card counts. The room rolls the dice, shuffles the deck, and draws stolen cards.
 
 ## Initial placement
 
-Choose three or four seats. Click or tap a marked vertex to place a settlement, then a marked edge to place its touching road. Alternatively, choose a target from the labeled selector and confirm with **Place settlement** or **Place road**.
+On your turn, click or tap a marked vertex to place a settlement, then a marked edge to place its touching road. Alternatively, choose a target from the labeled selector and confirm with **Place settlement** or **Place road**.
 
 For keyboard play, Tab to the target selector, use arrows to choose a target, then Tab to the Place button. Press Enter or Space to confirm. Focus returns to the selector after each piece.
 
-Seats place in forward order, then reverse order. Each seat places two settlements and two roads. The second settlement grants resources from adjacent productive hexes immediately. Seat panels show resources, remaining pieces, and owned locations.
+Seats place in forward order, then reverse order. Each seat places two settlements and two roads. The second settlement grants resources from adjacent productive hexes immediately. Seat panels show remaining pieces and owned locations.
+
+## Turns
 
 After the final road, seat A can **Roll dice**. Non-seven rolls produce resources from matching hexes. Choose **Build piece** to show legal road, settlement, or city targets. Select a target and confirm, or click its board marker. Costs, bank, hands, and remaining pieces update after each purchase. **End turn** passes play to the next seat.
 
-A seven grants no resources. Seats holding more than seven cards discard half, rounded down, in seat order. Enter all five resource counts and confirm **Discard cards**. The roller then selects a different **Robber hex target** or clicks an H marker. Choose an adjacent opponent explicitly, including an empty hand. A nonempty hand yields one random card. **Retry resource draw** keeps the same victim after a failed draw. Play returns to building and ending the turn without another roll. Development cards, both awards, and immediate own-turn victory are implemented. Online rooms and persistence are not implemented. Reloading starts fresh.
+A seven grants no resources. Each seat holding more than seven cards discards half, rounded down, in seat order, from its own browser. Enter all five resource counts and confirm **Discard cards**. The roller then selects a different **Robber hex target** or clicks an H marker, and chooses an adjacent opponent explicitly, including one with an empty hand. A nonempty hand yields one random card. Play returns to building and ending the turn without another roll.
 
 ## Bank and port exchanges
 
@@ -31,16 +41,19 @@ During actions, choose **Bank or owned-port exchange**, then **Exchange cards**.
 
 ## Player trades
 
-During actions, choose **Propose as seat A to seat B** or another labeled participant pair. One participant must be the active seat. Enter Give and Request counts, then **Send offer**. The recipient can accept, counter with new terms, or decline. The proposer can cancel. Counters reverse the roles and require explicit acceptance. Only acceptance moves cards; the bank stays unchanged. An unaffordable request can still be countered or closed. Ordinary actions resume after acceptance or close. All seats share this local screen; these labels are not authentication.
+After the active seat rolls and while no offer is open, the active seat can propose to any other seat, and every other seat can propose to the active seat. Enter Give and Request counts, then **Send offer**. The recipient can accept, counter with new terms, or decline. The proposer can cancel. Counters reverse the roles and require explicit acceptance. Only acceptance moves cards; the bank stays unchanged. An unaffordable request can still be countered or closed. Ordinary actions resume after acceptance or close.
+
+The typed trade, discard, and card-choice fields are provisional. When any seat acts, the other browsers clear one that is still being filled in.
+
+## Development cards
+
+Buy a development card during actions for one ore, wool, and grain. The log never names the card. Your own browser always lists your ready and bought-this-turn cards. Other players see none of them. New action cards wait until your next turn; victory points count immediately and cannot be played.
+
+Play one ready action card before or after rolling. Knight requires robber movement and victim choice. Road Building requires each projected free road through **Free road target** or a canvas marker. Year of Plenty and Monopoly open native resource selectors. **Cancel card choice** spends nothing. The terminal status reports exact total points and the hidden contribution.
 
 ## Board controls
 
-- **Restart setup** clears placements and resources while keeping the board and seat count.
-- Changing the seat count restarts setup on the same board.
-- **New board** generates the next seeded board and keeps the seat count. The initial seed is 2025.
-- **Show topology** overlays the board's shared intersections and edges.
-
-The gallery below the board shows terrain, buildings in four player colors, and the robber.
+**Show topology** overlays the board's shared intersections and edges. The room generates the board when it is created.
 
 ## Preview a production build
 
@@ -49,14 +62,8 @@ vpr build
 vp -C apps/web preview
 ```
 
-Open the local URL printed by the preview command.
+Open the local URL printed by the preview command. The preview serves the site alone, without the room worker.
 
 ## Project status
 
-The [roadmap](docs/roadmap.md) lists the eight milestones, their finish lines, and current progress. [AGENTS.md](AGENTS.md) contains package responsibilities, architecture, and development checks.
-
-### Development cards
-
-Buy a development card during actions for one ore, wool, and grain. The purchase log conceals its kind. Select **Reveal seat A development hand** for the active seat to see ready and bought-this-turn cards. Accepted actions conceal the hand again. New action cards wait until your next turn; victory points count immediately and cannot be played.
-
-Play one ready action card before or after rolling. Knight requires robber movement and victim choice. Road Building requires each projected free road through **Free road target** or a canvas marker. Year of Plenty and Monopoly open native resource selectors. **Cancel card choice** spends nothing. The terminal status reports exact total points and the hidden contribution. Shared-screen concealment is a local presentation choice.
+The [roadmap](docs/roadmap.md) lists the nine milestones, their finish lines, and current progress. [AGENTS.md](AGENTS.md) contains package responsibilities, architecture, and development checks.

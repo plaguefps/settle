@@ -558,6 +558,7 @@ describe("online log", () => {
 			),
 			after: playing(frame, withCounts(view, after.phase, after.counts, after.hand)),
 			action: Option.none(),
+			absent: [],
 		})
 	}
 
@@ -1260,6 +1261,21 @@ describe("online inactivity", () => {
 
 		expect(retried.model.connection).toEqual({ kind: "waiting", epoch: 2, attempt: 2 })
 		expect(retried.commands).toEqual([{ name: "WaitToReconnect", args: { epoch: 2, attempt: 2 } }])
+	})
+
+	it("logs a seat going away and joining again, even from views of the same version", () => {
+		const away: View = { ...frame(5), absent: ["B"] }
+
+		const logged = run(holding(5), [
+			frameMessage(1, away),
+			frameMessage(1, { ...frame(6), absent: ["B"] }),
+			frameMessage(1, frame(6)),
+		])
+
+		expect(logged.model.log).toEqual([
+			"Seat B ran out of time and is away. A bot plays it until it joins again.",
+			"Seat B joined again.",
+		])
 	})
 
 	it("explains a refusal for an absent seat", () => {

@@ -652,6 +652,7 @@ const offerLines = (
 	old: Option.Option<TradeOffer>,
 	next: Option.Option<TradeOffer>,
 	action: Option.Option<LastAction>,
+	absent: ReadonlyArray<SeatId>,
 ) =>
 	Option.match(next, {
 		onNone: () =>
@@ -667,7 +668,9 @@ const offerLines = (
 									? `Seat ${seat} accepted seat ${from} to seat ${to}: ${formatTerms(terms)}. Both payments transferred. Bank unchanged.`
 									: auto && seat === from
 										? `The offer from seat ${from} to seat ${to} expired: ${formatTerms(terms)}. No cards moved.`
-										: `Seat ${seat} closed seat ${from} to seat ${to}: ${formatTerms(terms)}. No cards moved.`,
+										: auto && seat === to && absent.includes(seat)
+											? `The bot declined for absent seat ${seat} the offer from seat ${from}: ${formatTerms(terms)}. No cards moved.`
+											: `Seat ${seat} closed seat ${from} to seat ${to}: ${formatTerms(terms)}. No cards moved.`,
 						},
 					),
 				],
@@ -748,17 +751,46 @@ const actionLines = (old: PlayerView, next: PlayerView, { seat, kind }: LastActi
 	)
 }
 
-/** A move the room made because a clock ran out. A cancelled offer has its own line. */
-const roomMoveLines = (action: Option.Option<LastAction>) =>
+/**
+ * A move the room made for a seat: its clock ran out, or the seat is absent
+ * and the bot plays it. A cancelled offer has its own line.
+ */
+const roomMoveLines = (action: Option.Option<LastAction>, absent: ReadonlyArray<SeatId>) =>
 	Option.toArray(
 		Option.map(
 			Option.filter(action, ({ auto, kind }) => auto && kind !== "close-trade"),
-			({ seat, kind }) => `Seat ${seat}'s clock ran out; the room played ${kind} for it.`,
+			({ seat, kind }) =>
+				absent.includes(seat)
+					? `The bot played ${kind} for absent seat ${seat}.`
+					: `Seat ${seat}'s clock ran out; the room played ${kind} for it.`,
 		),
 	)
 
-const turnLines = (old: PlayerView, next: PlayerView, action: Option.Option<LastAction>) => [
-	...roomMoveLines(action),
+/** Seats that went absent or joined again since the held view. */
+const absenceLines = ({
+	before,
+	after,
+}: {
+	readonly before: ReadonlyArray<SeatId>
+	readonly after: ReadonlyArray<SeatId>
+}) => [
+	...Array.map(
+		Array.filter(after, seat => !before.includes(seat)),
+		seat => `Seat ${seat} ran out of time and is away. A bot plays it until it joins again.`,
+	),
+	...Array.map(
+		Array.filter(before, seat => !after.includes(seat)),
+		seat => `Seat ${seat} joined again.`,
+	),
+]
+
+const turnLines = (
+	old: PlayerView,
+	next: PlayerView,
+	action: Option.Option<LastAction>,
+	absent: ReadonlyArray<SeatId>,
+) => [
+	...roomMoveLines(action, absent),
 	...Option.match(action, { onNone: () => [], onSome: action => actionLines(old, next, action) }),
 	...countLines(old, next),
 	...Option.toArray(
@@ -771,7 +803,7 @@ const turnLines = (old: PlayerView, next: PlayerView, action: Option.Option<Last
 				),
 		),
 	),
-	...offerLines(offerOf(old), offerOf(next), action),
+	...offerLines(offerOf(old), offerOf(next), action, absent),
 	...(old.robber !== next.robber ? [`The robber moved to ${next.robber}.`] : []),
 	...(old.phase.kind !== "awaiting-roll" &&
 	old.phase.kind !== "terminal" &&
@@ -796,10 +828,13 @@ export const describeChange = ({
 	before,
 	after,
 	action,
+	absent,
 }: {
 	readonly before: Option.Option<RoomView>
 	readonly after: RoomView
 	readonly action: Option.Option<LastAction>
+	/** The seats absent in the room's frame for `after`. */
+	readonly absent: ReadonlyArray<SeatId>
 }): ReadonlyArray<string> => {
 	const wasLobby = Option.exists(before, view => view.kind === "lobby")
 
@@ -837,7 +872,7 @@ export const describeChange = ({
 			: []),
 		...Option.match(Option.all([playerOf(before), playerOf(Option.some(after))]), {
 			onNone: () => [],
-			onSome: ([old, next]) => turnLines(old, next, action),
+			onSome: ([old, next]) => turnLines(old, next, action, absent),
 		}),
 	]
 }
@@ -911,6 +946,13 @@ const receive = (model: OnlineModel, frame: View): Return => {
 							absent: frame.absent,
 						})),
 						countdown: { ...model.countdown, anchor: Option.none() },
+						log: [
+							...model.log,
+							...absenceLines({
+								before: Option.match(model.held, { onNone: () => [], onSome: held => held.absent }),
+								after: frame.absent,
+							}),
+						].slice(-10),
 					},
 				}
 			: { model }
@@ -960,7 +1002,13 @@ const receive = (model: OnlineModel, frame: View): Return => {
 					? // A first view after a load is adopted as it stands; diffing it against an empty
 						// board would list every piece already placed as if it had just been placed.
 						[`Rejoined the room as seat ${viewer}.`]
-					: describeChange({ before, after: frame.view, action })),
+					: [
+							...absenceLines({
+								before: Option.match(model.held, { onNone: () => [], onSome: held => held.absent }),
+								after: frame.absent,
+							}),
+							...describeChange({ before, after: frame.view, action, absent: frame.absent }),
+						]),
 			].slice(-10),
 		},
 		commands: decided ? [FocusOnline({ selector: focusFor(frame.view) })] : [],

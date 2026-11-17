@@ -132,6 +132,7 @@ describe("room moves in the log", () => {
 				before: Option.some(before),
 				after,
 				action: Option.some({ seat: "A", kind: "end-turn", auto: true }),
+				absent: [],
 			}),
 		).toContain("Seat A's clock ran out; the room played end-turn for it.")
 		expect(
@@ -139,6 +140,7 @@ describe("room moves in the log", () => {
 				before: Option.some(before),
 				after,
 				action: Option.some({ seat: "A", kind: "end-turn", auto: false }),
+				absent: [],
 			}),
 		).not.toContain("Seat A's clock ran out; the room played end-turn for it.")
 	})
@@ -160,6 +162,7 @@ describe("room moves in the log", () => {
 				before: Option.some(offered),
 				after: closed,
 				action: Option.some({ seat, kind: "close-trade", auto: true }),
+				absent: [],
 			})
 
 		expect(lines("A")).toContain(
@@ -168,5 +171,16 @@ describe("room moves in the log", () => {
 		expect(lines("B")).toContain(
 			"Seat B closed seat A to seat B: give 1 brick; request 1 ore. No cards moved.",
 		)
+	})
+
+	it("says when the bot played for an absent seat", () => {
+		expect(
+			describeChange({
+				before: Option.some(before),
+				after,
+				action: Option.some({ seat: "A", kind: "end-turn", auto: true }),
+				absent: ["A"],
+			}),
+		).toContain("The bot played end-turn for absent seat A.")
 	})
 })

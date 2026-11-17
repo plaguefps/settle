@@ -1708,8 +1708,10 @@ const absentJourney = browser =>
 		const disconnected = yield* Clock.currentTimeMillis
 		proof.notice = yield* p(() => b.page.locator("#online-status .notice").textContent())
 		assert.match(proof.notice, /^You were disconnected for inactivity/)
-		assert.equal(yield* p(() => b.page.locator("#rejoin-room").textContent()), "Join again")
-		assert.equal(yield* p(() => b.page.locator("#reconnect").count()), 0, "no Reconnect now")
+		const joinLabel = yield* p(() => b.page.locator("#rejoin-room").textContent())
+		const reconnects = yield* p(() => b.page.locator("#reconnect").count())
+		assert.equal(joinLabel, "Join again")
+		assert.equal(reconnects, 0, "no Reconnect now")
 		yield* p(() =>
 			b.page.screenshot({ path: `${evidence}/absent-disconnected.png`, fullPage: true }),
 		)
@@ -1727,7 +1729,9 @@ const absentJourney = browser =>
 		const tradeClock = 2000
 		const rollClock = 2000
 
-		for (let round = 0; round < 4 && proof.declined === undefined; round++) {
+		let offered = false
+
+		for (let round = 0; round < 4 && !offered; round++) {
 			const roll = a.page.getByRole("button", { name: "Roll dice", exact: true })
 			yield* p(() => roll.waitFor({ timeout: 60000 }))
 			yield* act(a.page, () => roll.click())
@@ -1742,6 +1746,7 @@ const absentJourney = browser =>
 				yield* p(() => a.page.locator(`#trade-receive-${receive}`).fill("1"))
 				const sent = yield* Clock.currentTimeMillis
 				yield* p(() => a.page.getByRole("button", { name: "Send offer" }).click())
+				offered = true
 				proof.declined = yield* logShows(
 					a.page,
 					"^The bot declined for absent seat B the offer from seat A: ",
@@ -1769,21 +1774,19 @@ const absentJourney = browser =>
 			)
 			yield* logShows(a.page, "^The bot played end-turn for absent seat B\\.$", 30000)
 
-			if (proof.declined === undefined) yield* quickTurn(c)
+			if (!offered) yield* quickTurn(c)
 		}
 
-		assert.ok(proof.declined !== undefined, "seat A held a card to offer within four turns")
+		assert.ok(offered, "seat A held a card to offer within four turns")
 		yield* record("bot-played-absent-seat", proof)
 
 		// Seat B's tab never reconnected on its own while it was away, past several backoff delays.
 		yield* pause(3000)
 		assert.equal(sockets, 0, "seat B's tab opened no socket after the inactivity close")
-		const idle = (yield* Clock.currentTimeMillis) - disconnected
-		assert.match(
-			yield* p(() => b.page.locator("#online-status .connection").textContent()),
-			/^Disconnected for inactivity\.$/,
-		)
-		proof.idleMillis = idle
+		const stillOff = yield* Clock.currentTimeMillis
+		const connection = yield* p(() => b.page.locator("#online-status .connection").textContent())
+		assert.equal(connection, "Disconnected for inactivity.")
+		proof.idleMillis = stillOff - disconnected
 
 		// Seat B joins again: the seat is back for every tab, with normal clocks.
 		yield* p(() => b.page.locator("#rejoin-room").click())
@@ -1803,20 +1806,23 @@ const absentJourney = browser =>
 		proof.clock = yield* clockText(a.page)
 		yield* quickTurn(b)
 		proof.ownTurn = yield* logShows(a.page, "^Seat B ended turn\\. Seat C to roll\\.$")
+
 		// The log keeps ten lines; check those after the rejoin, if it is still among them.
 		const log = yield* logOf(a.page)
 		const joinedAt = Array.findLastIndex(log, line => line === "Seat B joined again.")
+
 		const after = Option.match(joinedAt, {
 			onNone: () => log,
 			onSome: index => log.slice(index + 1),
 		})
+
 		yield* record("after-rejoin", { log })
 		assert.ok(
-			!Array.some(after, line => / for absent seat B\.$/.test(line)),
+			!Array.some(after, line => line.endsWith(" for absent seat B.")),
 			"no bot move for seat B after it joined again",
 		)
 		assert.ok(
-			Array.some(after, line => /^Seat B rolled /.test(line)),
+			Array.some(after, line => line.startsWith("Seat B rolled ")),
 			"seat B rolled for itself",
 		)
 		yield* p(() => b.page.screenshot({ path: `${evidence}/absent-rejoined.png`, fullPage: true }))

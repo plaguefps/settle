@@ -403,15 +403,24 @@ export const reconcile = ({
 	if (bot) {
 		const playing = Option.filter(clock.bot, stored => same(stored.key))
 
+		// The seat owes its main decision unless a sub-decision it does not owe is open, such as
+		// another seat's discard; the bot then sleeps until the next transition wakes it.
+		const owes = Option.match(side, {
+			onNone: () => true,
+			onSome: current => current.seats.includes(main.value.seat),
+		})
+
 		return {
 			main: Option.none(),
 			side: sideClock,
 			bot: Option.some({
 				key: main.value,
-				next: Option.match(playing, {
-					onNone: () => Option.some(now + rules.pace),
-					onSome: stored => (moved ? Option.some(now + rules.pace) : stored.next),
-				}),
+				next: !owes
+					? Option.none()
+					: Option.match(playing, {
+							onNone: () => Option.some(now + rules.pace),
+							onSome: stored => (moved ? Option.some(now + rules.pace) : stored.next),
+						}),
 			}),
 			standIn,
 		}

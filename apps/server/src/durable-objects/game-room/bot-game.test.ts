@@ -11,11 +11,14 @@ import {
 	defaultClockRules,
 	dueOf,
 	idleClock,
+	mainOf,
 	publicClocks,
 	RoomClocks,
+	sideOf,
+	standInSeats,
 } from "./clock"
 import { claimSeat, createRoom, Entropy, type RoomState, settle, step, viewFor } from "./room-state"
-import { Bot, catchUp, handle, type RoomMove } from "./timeouts"
+import { Bot, catchUp, handle, rejoin, type RoomMove } from "./timeouts"
 
 /**
  * Whole games where every seat is the heuristic bot, run through the same
@@ -279,16 +282,57 @@ describe("bot input", () => {
 })
 
 /**
+ * The clock and absence invariants every stored room keeps. Nothing is due
+ * and no seat is absent in the lobby or after a win. While a decision is owed
+ * something is always due, so the room never stalls. No clock runs for an
+ * absent seat: the bot plays its main decision, a sub-decision only seats the
+ * bot answers for owe runs no clock, and a stand-in is due exactly while an
+ * absent seat owes one outside its playout.
+ */
+const expectClockInvariants = (room: RoomState) => {
+	const clock = clockOf(room)
+	const absent = absentOf(room)
+	const main = mainOf(room)
+
+	if (Option.isNone(main)) {
+		expect(clock).toEqual(idleClock)
+		expect(absent).toEqual([])
+
+		return
+	}
+
+	expect(Option.isSome(dueOf(clock))).toBe(true)
+
+	if (absent.includes(main.value.seat)) {
+		expect(clock.main).toEqual(Option.none())
+		expect(Option.map(clock.bot, ({ key }) => key)).toEqual(Option.some(main.value))
+	}
+
+	const played = (seat: SeatId) =>
+		absent.includes(seat) ||
+		Option.exists(clock.bot, ({ key }) => key.seat === seat && key.seat === main.value.seat)
+
+	Option.map(sideOf(room), ({ seats }) =>
+		expect(Option.isSome(clock.side)).toBe(!Array.every(seats, played)),
+	)
+	expect(Option.isSome(clock.standIn)).toBe(standInSeats({ room, clock }).length > 0)
+}
+
+/**
  * Whole games where no seat ever acts: the host starts the room, and from then
  * on only the room's clocks move it, exactly as the Durable Object's alarm
- * would. Time is `TestClock`, jumped to each deadline in turn.
+ * would. Time is `TestClock`, jumped to each deadline in turn. With `rejoins`,
+ * an absent seat sometimes joins again between alarms, then idles until its
+ * turn clock runs out again.
  */
 const playIdleGame = ({
 	seats,
 	seed,
+	rejoins,
 }: {
 	readonly seats: ReadonlyArray<SeatId>
 	readonly seed: number
+	readonly rejoins: boolean
 }) => {
 	/** Every view the bot received, with the seat that owned the attempt it returned. */
 	const seen: Array<{ readonly viewer: SeatId; readonly owner: SeatId }> = []
@@ -332,6 +376,7 @@ const playIdleGame = ({
 		const moves: Array<RoomMove> = []
 		let alarms = 0
 		const everAbsent = new Set<SeatId>()
+		let returned = 0
 
 		for (;;) {
 			const due = dueOf(clockOf(room))
@@ -345,8 +390,22 @@ const playIdleGame = ({
 			expect(caught.moves.length).toBeGreaterThan(0)
 			moves.push(...caught.moves)
 			room = caught.room
+			expectClockInvariants(room)
 
 			for (const seat of absentOf(room)) everAbsent.add(seat)
+
+			const away = absentOf(room)
+
+			if (rejoins && away.length > 0 && (yield* Random.nextIntBetween(0, 3)) === 0) {
+				const index = yield* Random.nextIntBetween(0, away.length - 1)
+				const seat = Array.getUnsafe(away, index)
+				const back = yield* rejoin(room, seat)
+				moves.push(...back.moves)
+				room = back.room
+				expect(absentOf(room)).not.toContain(seat)
+				expectClockInvariants(room)
+				returned++
+			}
 
 			if (alarms > maxDecisions) throw new Error(`Seed ${seed}: no winner within ${alarms} alarms`)
 		}
@@ -354,7 +413,7 @@ const playIdleGame = ({
 		if (room.kind !== "playing" || room.game.progress.kind !== "finished")
 			throw new Error(`Seed ${seed}: the clocks stopped before a winner`)
 
-		return { room, moves, seen, winner: room.game.progress.winner, alarms, everAbsent }
+		return { room, moves, seen, winner: room.game.progress.winner, alarms, everAbsent, returned }
 	}).pipe(
 		Effect.provide([seeded, Layer.succeed(RoomClocks, defaultClockRules), spy]),
 		Random.withSeed(seed),
@@ -369,7 +428,7 @@ describe("clock-driven games through the room", () => {
 	] as const)
 		for (const seed of [1, 2, 3])
 			it(`reaches a winner with every seat idle and no rejected room move (${seats.length} seats, seed ${seed})`, () =>
-				Effect.runPromise(playIdleGame({ seats, seed })).then(
+				Effect.runPromise(playIdleGame({ seats, seed, rejoins: false })).then(
 					({ room, moves, seen, winner, alarms, everAbsent }) => {
 						expect(Array.filter(moves, move => !move.accepted)).toEqual([])
 
@@ -412,6 +471,24 @@ describe("clock-driven games through the room", () => {
 								`idle game seats=${seats.length} seed=${seed} winner=${winner} alarms=${alarms} moves=${moves.length} discards=${Array.filter(moves, move => move.kind === "discard").length}`,
 							),
 						)
+					},
+				))
+})
+
+describe("clock-driven games with seats joining again", () => {
+	for (const seats of [
+		["A", "B", "C"],
+		["A", "B", "C", "D"],
+	] as const)
+		for (const seed of [4, 5])
+			it(`keeps the clock invariants and reaches a winner while absent seats join again and idle out (${seats.length} seats, seed ${seed})`, () =>
+				Effect.runPromise(playIdleGame({ seats, seed, rejoins: true })).then(
+					({ room, moves, seen, returned }) => {
+						expect(Array.filter(moves, move => !move.accepted)).toEqual([])
+						expect(Array.filter(seen, ({ viewer, owner }) => viewer !== owner)).toEqual([])
+						expect(returned).toBeGreaterThan(0)
+						expect(clockOf(room)).toEqual(idleClock)
+						expect(absentOf(room)).toEqual([])
 					},
 				))
 })

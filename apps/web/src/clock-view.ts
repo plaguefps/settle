@@ -79,9 +79,10 @@ export const clockPanel = ({
 		Array.map(
 			Option.match(model.held, {
 				onNone: () => [],
+				// The decision on screen comes first; the seats the bot plays follow.
 				onSome: ({ clocks, absent }) => [
-					...absentLines(absent),
 					...clockLines({ clocks, absent, countdown: model.countdown }),
+					...absentLines(absent),
 				],
 			}),
 			line => h.p([], [line]),

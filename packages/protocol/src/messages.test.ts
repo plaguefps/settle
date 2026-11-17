@@ -25,7 +25,10 @@ import { describe, expect, it } from "vite-plus/test"
 import {
 	ClientFrame,
 	ClientMessage,
+	joinRequested,
 	PlayingView,
+	RoomCode,
+	roomPaths,
 	ServerFrame,
 	ServerMessage,
 	type RoomView,
@@ -370,5 +373,22 @@ describe("client messages", () => {
 			'{"kind":"start","id":-1}',
 		])
 			expect(Result.isFailure(Schema.decodeResult(ClientFrame)(text))).toBe(true)
+	})
+})
+
+describe("join marker", () => {
+	const code = RoomCode.make("abcdefghijklmnopqrstuvwxyz")
+
+	it("is carried by the join path only, read from a path or a full URL", () => {
+		expect(joinRequested(roomPaths.join(code))).toBe(true)
+		expect(joinRequested(`ws://localhost:5199${roomPaths.join(code)}`)).toBe(true)
+		expect(joinRequested(roomPaths.socket(code))).toBe(false)
+		expect(joinRequested(`ws://localhost:5199${roomPaths.socket(code)}`)).toBe(false)
+	})
+
+	it("needs the exact marker value", () => {
+		expect(joinRequested(`${roomPaths.socket(code)}?join=0`)).toBe(false)
+		expect(joinRequested(`${roomPaths.socket(code)}?join`)).toBe(false)
+		expect(joinRequested(`${roomPaths.socket(code)}?other=1&join=1`)).toBe(true)
 	})
 })

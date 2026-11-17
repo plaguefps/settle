@@ -1,5 +1,7 @@
+// oxlint-disable effecttsgo/unstable-api-usage -- Url parses socket request URLs safely; marked unstable in effect 4.1.4.
 import { SeatId } from "@settle/game-engine"
-import { Schema } from "effect"
+import { Result, Schema } from "effect"
+import * as Url from "effect/http/Url"
 
 /** Unanchored pattern of a room code, shared with the room routes. */
 export const roomCodePattern = "[a-z2-7]{26}"
@@ -24,7 +26,25 @@ export const seatCookie = "settle-seat"
 export const roomPaths = {
 	scope: (code: RoomCode) => `/api/rooms/${code}`,
 	socket: (code: RoomCode) => `/api/rooms/${code}/socket`,
+	/** The socket upgrade with the {@link joinQuery} marker. */
+	join: (code: RoomCode) => `/api/rooms/${code}/socket?${joinQuery.name}=${joinQuery.value}`,
 } as const
+
+/**
+ * The socket URL query a client adds only when its player chose to join: the
+ * first socket after a page load, and Join again. Only a socket that carries
+ * it takes an absent seat back from the bot; an absent seat's socket without
+ * it is closed for inactivity, so a tab that reconnects on its own never
+ * reclaims its seat. It carries no authority: the seat cookie names the seat.
+ */
+export const joinQuery = { name: "join", value: "1" } as const
+
+/** Whether a socket request URL, absolute or a path, carries the {@link joinQuery} marker. */
+export const joinRequested = (url: string) =>
+	Result.match(Url.fromString(url, "http://room"), {
+		onFailure: () => false,
+		onSuccess: parsed => parsed.searchParams.get(joinQuery.name) === joinQuery.value,
+	})
 
 /** `RoomsApi` create succeeds with the new code and seat A, which hosts the room. */
 export const CreatedRoom = Schema.Struct({ code: RoomCode, seat: SeatId })

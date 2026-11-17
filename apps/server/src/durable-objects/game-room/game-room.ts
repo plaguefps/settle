@@ -5,6 +5,7 @@ import { createBaseBoard } from "@settle/game-model"
 import {
 	ClientFrame,
 	inactiveClose,
+	joinRequested,
 	maxClientFrame,
 	removedClose,
 	type RoomRefusal,
@@ -52,7 +53,7 @@ import {
 	viewFor,
 	writeStored,
 } from "./room-state"
-import { arm, catchUp, handle, heuristicBot, rejoin } from "./timeouts"
+import { admit, arm, catchUp, handle, heuristicBot } from "./timeouts"
 
 const roomKey = "room"
 
@@ -311,9 +312,15 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 									Array.findFirst(read.room.seats, claimed => claimed.seat === seat.value),
 								)
 
-								// Opening a socket with the seat cookie is joining again: an absent seat
-								// takes its seat back before its socket gets a view.
-								const joined = yield* rejoin(read.room, seat.value).pipe(Effect.provide(services))
+								// Only a socket marked as the player's own join takes an absent seat back,
+								// before it gets a view. An unmarked socket of an absent seat, such as a
+								// tab reconnecting on its own, is closed for inactivity by `sendView`.
+								const joined = yield* admit({
+									room: read.room,
+									seat: seat.value,
+									join: joinRequested(request.url),
+								}).pipe(Effect.provide(services))
+
 								const changed = joined.room !== read.room
 
 								if (changed) yield* save(joined.room)

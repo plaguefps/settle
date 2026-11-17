@@ -28,7 +28,7 @@ import {
 	withClock,
 } from "./clock"
 import { claimSeat, createRoom, Entropy, type RoomState, socketFate, viewFor } from "./room-state"
-import { arm, Bot, catchUp, handle, heuristicBot, type RoomMove, rejoin } from "./timeouts"
+import { admit, arm, Bot, catchUp, handle, heuristicBot, type RoomMove, rejoin } from "./timeouts"
 
 /**
  * Decision clocks through the same functions a `GameRoom` event and alarm run:
@@ -315,14 +315,50 @@ describe("placement clock", () => {
 			])
 			expect(after).toBe(180_500)
 
-			// Seat B's placement turn has its own full clock. A placement clock does not mark seat A
-			// absent; its next decision runs its normal clock.
+			// Seat B's placement turn has its own full clock. The placement clock running out marked
+			// seat A absent, as a turn clock does: its sockets are closed for inactivity.
 			expect(clockOf(second.room).bot).toEqual(Option.none())
 			expect(mainTimer(second.room)).toEqual({ kind: "running", deadline: 180_500 + 180_000 })
-			expect(absentOf(second.room)).toEqual([])
+			expect(absentOf(first.room)).toEqual(["A"])
+			expect(absentOf(second.room)).toEqual(["A"])
+			expect(socketFate({ room: second.room, ...hashOfSeat("A") })).toBe("inactive")
 		}))
 
-	it("gives the last seat's second placement turn a fresh clock after the bot played its first", () =>
+	it("plays the last seat's second placement turn at pace, with no clock, after its first ran out", () =>
+		run(
+			Effect.gen(function* () {
+				let room = yield* started(["A", "B", "C"])
+
+				// Seats A and B place at once; seat C, last in the snake, lets its clock run out.
+				for (const seat of ["A", "A", "B", "B"] as const) {
+					const attempt = yield* choice(room, seat)
+					room = yield* play(room, seat, attempt)
+				}
+
+				const first = yield* alarm(room)
+				const second = yield* alarm(first.room)
+				const third = yield* alarm(second.room)
+
+				return { moves: [...first.moves, ...second.moves], room: second.room, third }
+			}),
+		).then(({ moves, room, third }) => {
+			expect(moves).toEqual([
+				{ seat: "C", kind: "place-settlement", cause: "bot", accepted: true },
+				{ seat: "C", kind: "place-road", cause: "bot", accepted: true },
+			])
+			expect(absentOf(room)).toEqual(["C"])
+			expect(Option.getOrThrow(mainOf(room))).toEqual({ decision: "placement", seat: "C", mark: 3 })
+			expect(clockOf(room).main).toEqual(Option.none())
+			expect(dueOf(clockOf(room))).toEqual(Option.some({ at: 180_500 + rules.pace, which: "bot" }))
+			expect(publicClocks({ room, now: 180_500 })).toEqual([
+				{ decision: "placement", seats: ["C"], timer: { kind: "bot" } },
+			])
+			expect(third.moves).toEqual([
+				{ seat: "C", kind: "place-settlement", cause: "bot", accepted: true },
+			])
+		}))
+
+	it("with placement absence turned off, gives the last seat's second placement turn a fresh clock after the bot played its first", () =>
 		run(
 			Effect.gen(function* () {
 				let room = yield* started(["A", "B", "C"])
@@ -338,6 +374,7 @@ describe("placement clock", () => {
 
 				return { moves: [...first.moves, ...second.moves], room: second.room }
 			}),
+			{ ...rules, placementMarksAbsent: false },
 		).then(({ moves, room }) => {
 			expect(moves).toEqual([
 				{ seat: "C", kind: "place-settlement", cause: "bot", accepted: true },
@@ -346,6 +383,7 @@ describe("placement clock", () => {
 			expect(Option.getOrThrow(mainOf(room))).toEqual({ decision: "placement", seat: "C", mark: 3 })
 			expect(clockOf(room).bot).toEqual(Option.none())
 			expect(mainTimer(room)).toEqual({ kind: "running", deadline: 180_500 + 180_000 })
+			expect(absentOf(room)).toEqual([])
 		}))
 })
 
@@ -874,7 +912,41 @@ describe("absent seats", () => {
 			expect(clockOf(back.room).bot).toEqual(Option.none())
 		}))
 
-	it("with placement absence turned on, marks the seat absent and plays its next placement at pace", () =>
+	it("takes an absent seat back only for a socket marked as the player's join; a reconnecting socket is closed for inactivity", () =>
+		run(
+			Effect.gen(function* () {
+				const base = yield* placed(["A", "B", "C"])
+				let room = yield* rolled(rig(base, { A: hand({ lumber: 16 }) }))
+				room = (yield* alarm(room)).room
+				yield* at(60_200)
+				const reconnected = yield* admit({ room, seat: "A", join: false })
+				const joined = yield* admit({ room, seat: "A", join: true })
+				const present = yield* admit({ room, seat: "B", join: false })
+				const presentJoin = yield* admit({ room, seat: "B", join: true })
+
+				return { room, reconnected, joined, present, presentJoin }
+			}),
+		).then(({ room, reconnected, joined, present, presentJoin }) => {
+			// Without the marker the room is unchanged: seat A stays absent and its socket is closed.
+			expect(reconnected.room).toBe(room)
+			expect(reconnected.moves).toEqual([])
+			expect(absentOf(reconnected.room)).toEqual(["A"])
+			expect(socketFate({ room: reconnected.room, ...hashOfSeat("A") })).toBe("inactive")
+
+			// With it, seat A takes its turn back and its socket gets a view.
+			expect(absentOf(joined.room)).toEqual([])
+			expect(clockOf(joined.room).bot).toEqual(Option.none())
+			expect(mainTimer(joined.room)).toEqual({ kind: "running", deadline: 60_200 + rules.turn })
+			expect(socketFate({ room: joined.room, ...hashOfSeat("A") })).toBe("view")
+
+			// A present seat connects as before, marked or not.
+			expect(present.room).toBe(room)
+			expect(socketFate({ room: present.room, ...hashOfSeat("B") })).toBe("view")
+			expect(absentOf(presentJoin.room)).toEqual(["A"])
+			expect(socketFate({ room: presentJoin.room, ...hashOfSeat("B") })).toBe("view")
+		}))
+
+	it("marks a seat absent when its placement clock runs out and plays its next placement at pace", () =>
 		run(
 			Effect.gen(function* () {
 				let room = yield* started(["A", "B", "C"])
@@ -891,7 +963,6 @@ describe("absent seats", () => {
 
 				return { first, arrived, waiting, next }
 			}),
-			{ ...rules, placementMarksAbsent: true },
 		).then(({ first, arrived, waiting, next }) => {
 			expect(absentOf(first.room)).toEqual(["A"])
 			expect(Option.getOrThrow(mainOf(waiting))).toEqual({

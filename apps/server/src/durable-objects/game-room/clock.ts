@@ -28,8 +28,9 @@ export type ClockRules = {
 	readonly pace: number
 	/**
 	 * Whether a placement clock running out marks its seat absent, as a turn
-	 * clock does. Off: the bot places that seat's pieces and the seat keeps
-	 * normal clocks. The operator has not decided; off is the conservative choice.
+	 * clock does. On in production: the room disconnects the seat and the bot
+	 * plays it until the player joins again. Off: the bot places that seat's
+	 * pieces and the seat keeps normal clocks.
 	 */
 	readonly placementMarksAbsent: boolean
 	/**
@@ -58,7 +59,7 @@ export const defaultClockRules: ClockRules = {
 	trade: 10_000,
 	discard: 15_000,
 	pace: 500,
-	placementMarksAbsent: false,
+	placementMarksAbsent: true,
 	actionBonus: {
 		"retry-deck": 0,
 		"buy-development": bonus,

@@ -1,6 +1,6 @@
 import { attemptTurn, projectFor, type PlayerView } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { type View } from "@settle/protocol"
+import { roomPaths, type View } from "@settle/protocol"
 import { Array, Option, Record, String as Str } from "effect"
 import { Command, given, message, model, story } from "foldkit/story"
 import { describe, expect, it } from "vite-plus/test"
@@ -9,6 +9,7 @@ import { code, frameOf, origin, rollGame, seatedWith } from "../test/online-fixt
 import { Message } from "./message"
 import {
 	ClaimSeat,
+	connectionRequest,
 	describeChange,
 	inactiveText,
 	initOnline,
@@ -1276,6 +1277,93 @@ describe("online inactivity", () => {
 			"Seat B ran out of time and is away. A bot plays it until it joins again.",
 			"Seat B joined again.",
 		])
+	})
+
+	describe("join marker", () => {
+		const plain = `ws://localhost:5199${roomPaths.socket(code)}`
+		const marked = `ws://localhost:5199${roomPaths.join(code)}`
+		const url = (model: OnlineModel) => Option.map(connectionRequest(model), ({ url }) => url)
+
+		it("is sent by the first socket after a page load, and kept while that socket opens", () => {
+			const loaded = initOnline({ origin, code: Option.some(code) })
+
+			expect(url(loaded)).toEqual(Option.some(marked))
+			expect(url(run(loaded, [Message.OpenedSocket({ epoch: 1 })]).model)).toEqual(
+				Option.some(marked),
+			)
+		})
+
+		it("is never sent by a reconnect the tab makes on its own, so the room's inactivity close stops it", () => {
+			const dropped = run(holding(5), [
+				Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+				Message.ElapsedReconnectDelay({ epoch: 1 }),
+			])
+
+			expect(dropped.model.connection).toEqual({
+				kind: "connecting",
+				epoch: 2,
+				attempt: 1,
+				seated: true,
+			})
+			expect(url(dropped.model)).toEqual(Option.some(plain))
+
+			// Reconnect now is not a join either.
+			const now = run(holding(5), [
+				Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+				Message.ClickedReconnect(),
+			])
+
+			expect(url(now.model)).toEqual(Option.some(plain))
+
+			// The room closes that socket for inactivity: the tab stops and waits for Join again.
+			const stopped = run(dropped.model, [
+				Message.OpenedSocket({ epoch: 2 }),
+				Message.ClosedSocket({ epoch: 2, code: 4002, reason: "inactive" }),
+			])
+
+			expect(stopped.model.connection).toEqual({ kind: "stopped", reason: "inactive" })
+			expect(names(stopped.commands)).toEqual(["ConfirmStable"])
+			expect(connectionRequest(stopped.model)).toEqual(Option.none())
+		})
+
+		it("is sent by Join again, after an inactivity close or a claim the player asked for", () => {
+			const closed = run(seatedWith(frame(5)), [
+				Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+				Message.ElapsedReconnectDelay({ epoch: 1 }),
+				Message.OpenedSocket({ epoch: 2 }),
+				Message.ClosedSocket({ epoch: 2, code: 4002, reason: "inactive" }),
+			]).model
+
+			const joined = run(closed, [Message.ClickedJoin()]).model
+
+			expect(joined.connection).toMatchObject({ kind: "connecting", epoch: 3 })
+			expect(url(joined)).toEqual(Option.some(marked))
+			expect(url(run(joined, [Message.OpenedSocket({ epoch: 3 })]).model)).toEqual(
+				Option.some(marked),
+			)
+
+			// A later drop of that socket reconnects without it.
+			const again = run(joined, [
+				Message.OpenedSocket({ epoch: 3 }),
+				Message.ClosedSocket({ epoch: 3, code: 1006, reason: "" }),
+				Message.ElapsedReconnectDelay({ epoch: 3 }),
+			]).model
+
+			expect(url(again)).toEqual(Option.some(plain))
+
+			// The socket a claim opens after the player pressed Join carries it too.
+			const unknown = run(holding(5), [Message.ClosedSocket({ epoch: 1, code: 1008, reason: "" })])
+
+			const claimed = run(unknown.model, [
+				Message.ClickedJoin(),
+				Message.ClaimedSeat({ seat: "A" }),
+			])
+
+			expect(unknown.model.connection).toEqual({ kind: "stopped", reason: "seat-unknown" })
+			expect(names(claimed.commands)).toEqual(["ClaimSeat"])
+			expect(claimed.model.connection).toMatchObject({ kind: "connecting", epoch: 2 })
+			expect(url(claimed.model)).toEqual(Option.some(marked))
+		})
 	})
 
 	it("explains a refusal for an absent seat", () => {

@@ -31,6 +31,8 @@ export {
 	SeatSecret,
 	seatCookie,
 	roomPaths,
+	joinQuery,
+	joinRequested,
 	CreatedRoom,
 	ClaimSeat,
 	ClaimedSeat,

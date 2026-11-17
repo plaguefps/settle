@@ -150,6 +150,13 @@ export const OnlineModel = Schema.Struct({
 	connection: Connection,
 	/** The highest connection epoch used so far. Stale socket events name older epochs. */
 	epoch: Schema.Int,
+	/**
+	 * The connection epoch whose socket carries the join marker, if any. Only a
+	 * socket the player chose to open has it: the first one after a page load,
+	 * and Join again. A reconnect after a drop gets a new epoch without it, so
+	 * the room closes it for inactivity rather than hand an absent seat back.
+	 */
+	joining: Schema.Option(Schema.Int),
 	/** This browser's seat in the room, once a claim, the creation, or a view has named it. */
 	seat: Schema.Option(SeatId),
 	held: Schema.Option(View),
@@ -193,6 +200,7 @@ export const initOnline = ({
 		? { kind: "connecting", epoch: 1, attempt: 0, seated: false }
 		: { kind: "idle" },
 	epoch: Option.isSome(code) ? 1 : 0,
+	joining: Option.isSome(code) ? Option.some(1) : Option.none(),
 	seat: Option.none(),
 	held: Option.none(),
 	nextId: 1,
@@ -210,7 +218,11 @@ export const connectionRequest = (model: OnlineModel): Option.Option<ConnectionR
 		return Option.none()
 
 	return Option.some({
-		url: socketUrl({ origin: model.origin, code: model.code.value }),
+		url: socketUrl({
+			origin: model.origin,
+			code: model.code.value,
+			join: Option.contains(model.joining, connection.epoch),
+		}),
 		epoch: connection.epoch,
 		open: connection.kind === "open",
 	})
@@ -485,9 +497,14 @@ const rejectionText = (reason: Rejection) =>
 		}),
 	)
 
-const connect = (model: OnlineModel, attempt: number): OnlineModel => ({
+/**
+ * Opens a socket under a new epoch. `join` marks it as the player's own join,
+ * so it may take back a seat the bot is playing; a reconnect on its own never is.
+ */
+const connect = (model: OnlineModel, attempt: number, join = false): OnlineModel => ({
 	...model,
 	epoch: model.epoch + 1,
+	joining: join ? Option.some(model.epoch + 1) : Option.none(),
 	connection: { kind: "connecting", epoch: model.epoch + 1, attempt, seated: true },
 })
 
@@ -1070,7 +1087,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 		ClickedJoin: () =>
 			// A seat disconnected for inactivity still holds its cookie: opening a socket takes it back.
 			isInactive(model.connection) && model.request.kind === "none"
-				? { model: connect({ ...model, notice: Option.none() }, 0) }
+				? { model: connect({ ...model, notice: Option.none() }, 0, true) }
 				: Option.isNone(model.code) ||
 					  model.request.kind !== "none" ||
 					  (model.connection.kind !== "idle" && !offersJoin(model))
@@ -1120,6 +1137,8 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 								: model.notice,
 					},
 					0,
+					// Join again carries the marker; a probe the tab sent on its own does not.
+					model.request.kind === "claiming",
 				),
 			}
 		},

@@ -201,9 +201,9 @@ const cancelOffer = Effect.fn(function* (room: RoomState, cause: MoveCause) {
 
 /**
  * Hands a main decision that ran out to the bot, which moves at once or after
- * a pace. A turn clock running out also marks its seat absent: the room closes
- * that seat's sockets, and the bot plays every later decision it owes until
- * the player joins again.
+ * a pace. A turn or placement clock running out also marks its seat absent:
+ * the room closes that seat's sockets, and the bot plays every later decision
+ * it owes until the player joins again.
  */
 const startPlayout = Effect.fn(function* (room: RoomState, key: MainKey) {
 	const now = yield* Clock.currentTimeMillis
@@ -423,4 +423,26 @@ export const rejoin = Effect.fn("GameRoom.rejoin")(function* (room: RoomState, s
 	})
 
 	return { room: withClock({ room: back, clock: rearmed }), moves: caught.moves }
+})
+
+/**
+ * The room as a new socket for `seat` finds it. Only a socket whose player
+ * chose to join, marked by the protocol's join query, joins again: an absent
+ * seat takes its seat back as in {@link rejoin}. Any other socket, such as a
+ * tab reconnecting on its own after a drop, leaves the room unchanged, so an
+ * absent seat's socket is closed for inactivity and its player must join.
+ */
+export const admit = Effect.fn("GameRoom.admit")(function* ({
+	room,
+	seat,
+	join,
+}: {
+	readonly room: RoomState
+	readonly seat: SeatId
+	readonly join: boolean
+}) {
+	if (join) return yield* rejoin(room, seat)
+	const moves: Array<RoomMove> = []
+
+	return { room, moves }
 })

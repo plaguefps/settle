@@ -3,7 +3,7 @@ import { Clipboard } from "@effect/platform-browser"
 import { Array, Effect, Ref } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import { code, origin } from "../test/online-fixture"
-import { Message } from "./main"
+import { Message } from "./message"
 import { CopyInvite } from "./online"
 
 const link = `${origin}/r/${code}`

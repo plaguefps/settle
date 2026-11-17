@@ -50,7 +50,7 @@ import { BoardElement } from "./board"
 import { BoardProjection } from "./board-renderer"
 import { developmentAttempts } from "./development-view"
 import { onlineView } from "./lobby-view"
-import { Message } from "./main"
+import { Message } from "./message"
 import { FocusOnline, type OnlineModel } from "./online"
 
 const playing = (game: GameState): Table => ({ kind: "playing", game })

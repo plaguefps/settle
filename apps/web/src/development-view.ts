@@ -8,7 +8,7 @@ import {
 } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Option, Schema, String } from "effect"
-import { Message } from "./main"
+import { Message } from "./message"
 import { type Screen } from "./session-view"
 
 const label = (attempt: PlayDevelopmentAttempt) =>
@@ -38,9 +38,7 @@ export const developmentControls = ({
 }) => {
 	const { table, ui } = screen
 
-	// A local board generation replaces the game; an online reply in flight does not.
-	if (table.kind !== "playing" || !table.running || (screen.busy && Option.isSome(screen.local)))
-		return h.div([], [])
+	if (table.kind !== "playing" || !table.running) return h.div([], [])
 	const view = table.view
 	const phase = view.phase
 

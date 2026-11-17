@@ -2,7 +2,7 @@ import type { HtmlBuilder } from "foldkit/html"
 import { type SeatId, type SetupAttempt, type PlayerView } from "@settle/game-engine"
 import { type Board, Resource } from "@settle/game-model"
 import { Array, Option } from "effect"
-import { type Message } from "./main"
+import { type Message } from "./message"
 import { type Placement } from "./session-view"
 
 export const placementChoices = ({

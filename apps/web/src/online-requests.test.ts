@@ -3,7 +3,7 @@ import { Effect, Fiber } from "effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
-import { Message } from "./main"
+import { Message } from "./message"
 import { ClaimSeat, CreateRoom, requestTimeout } from "./online"
 
 const origin = "http://localhost:5199"

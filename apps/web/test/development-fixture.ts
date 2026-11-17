@@ -1,6 +1,6 @@
 import { Game, attemptTurn, standardDeck, type DevelopmentCard } from "@settle/game-engine"
 import { Array, Schema, Option } from "effect"
-import { localView } from "../src/main"
+import { actingView } from "../../../packages/game-engine/src/view-fixture"
 import { purchaseGame } from "./game-fixture"
 import { winningRoadPurchase } from "./victory-fixture"
 
@@ -118,7 +118,7 @@ export const limitedRoadGame = (roads: 14 | 15) => {
 						: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 },
 			})),
 		})
-		const turn = localView(game).turn
+		const turn = actingView(game).turn
 
 		// An unexpected turn phase invalidates the fixture and must fail the test.
 		if (turn.kind !== "actions") throw new Error("Expected actions")

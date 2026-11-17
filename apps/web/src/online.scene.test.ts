@@ -1,5 +1,4 @@
 import {
-	actingSeat,
 	attemptTurn,
 	projectFor,
 	type Game,
@@ -37,9 +36,8 @@ import {
 } from "../test/online-fixture"
 import { developmentAttempts } from "./development-view"
 import { onlineView } from "./lobby-view"
-import { init, Message, update } from "./main"
+import { Message } from "./message"
 import { FocusOnline, initOnline, removedText, updateOnline, type OnlineModel } from "./online"
-import { view } from "./view"
 
 const seats = ["A", "B", "C"] as const satisfies ReadonlyArray<SeatId>
 
@@ -180,7 +178,7 @@ describe("online seat removal", () => {
 		)
 	})
 
-	it("tells a removed player why, with only the way back to the online page", () => {
+	it("tells a removed player why, with only the way to start a new room", () => {
 		run(
 			{
 				...lobbyAs("B", ["A", "B", "C"]),
@@ -191,7 +189,7 @@ describe("online seat removal", () => {
 			},
 			expect(selector("#online-status .connection")).toHaveText("Removed from the room."),
 			expect(selector("#online-status .notice")).toHaveText("The host removed you from the room."),
-			expect(selector("#back-online")).toHaveAttr("href", "/online"),
+			expect(selector("#new-room")).toHaveAttr("href", "/"),
 			expect(selector("#rejoin-room")).not.toExist(),
 			expect(selector("#reconnect")).not.toExist(),
 			expect(selector("#join-room")).not.toExist(),
@@ -250,16 +248,16 @@ describe("online refused rooms", () => {
 			expect(selector("#rejoin-room")).toBeEnabled(),
 			expect(selector("#reconnect")).toBeEnabled(),
 			expect(selector("#reload-room")).not.toExist(),
-			expect(selector("#back-online")).not.toExist(),
+			expect(selector("#new-room")).not.toExist(),
 		)
 	})
 
 	for (const refusal of ["no-room", "started", "seat-taken"])
-		it(`offers only Back to online for ${refusal}`, () => {
+		it(`offers only Start a new room for ${refusal}`, () => {
 			run(
 				refused(refusal),
-				expect(selector("#back-online")).toHaveText("Back to online"),
-				expect(selector("#back-online")).toHaveAttr("href", "/online"),
+				expect(selector("#new-room")).toHaveText("Start a new room"),
+				expect(selector("#new-room")).toHaveAttr("href", "/"),
 				expect(selector("#rejoin-room")).not.toExist(),
 				expect(selector("#reconnect")).not.toExist(),
 				expect(selector("#reload-room")).not.toExist(),
@@ -272,7 +270,7 @@ describe("online refused rooms", () => {
 			expect(selector("#reload-room")).toHaveText("Reload the room"),
 			expect(selector("#rejoin-room")).not.toExist(),
 			expect(selector("#reconnect")).not.toExist(),
-			expect(selector("#back-online")).not.toExist(),
+			expect(selector("#new-room")).not.toExist(),
 		)
 	})
 
@@ -309,20 +307,6 @@ describe("online card controls", () => {
 			expect(selector("#buy-development")).toBeDisabled(),
 			expect(selector("#reveal-development")).toExist(),
 			expectAll(all.selector('button[id^="development-open-"]')).toHaveCount(0),
-		)
-	})
-
-	it("matches trunk in hot-seat: the panel follows the acting seat while an offer is open", () => {
-		const game = offerGame()
-
-		// Trunk hot-seat projects for the acting seat, which is the offer's recipient.
-		assert(actingSeat({ game })).toBe("B")
-
-		scene(
-			{ update, view },
-			given({ ...init(board).model, session: { kind: "playing", game } }),
-			expect(selector("#trade-close-recipient")).toExist(),
-			expect(selector("#buy-development")).not.toExist(),
 		)
 	})
 
@@ -399,18 +383,6 @@ describe("online card controls", () => {
 		it(`disables playing a chosen card while ${label}`, () => {
 			run(model, expect(role("button", { name: "Play selected card" })).toBeDisabled())
 		})
-
-	it("keeps hot-seat as on trunk: buy enabled, and the section hidden while a board generates", () => {
-		const game = purchaseGame()
-		const local = { ...init(game.board).model, session: { kind: "playing", game } } as const
-
-		scene({ update, view }, given(local), expect(selector("#buy-development")).toBeEnabled())
-		scene(
-			{ update, view },
-			given({ ...local, pendingBoard: Option.some({ generation: 1, seed: 7 }) }),
-			expect(selector("#buy-development")).not.toExist(),
-		)
-	})
 })
 
 describe("online seven", () => {

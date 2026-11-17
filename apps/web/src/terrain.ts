@@ -1,8 +1,6 @@
-import type { Message } from "./main"
 import type { HexFace } from "@settle/game-model"
-import type { HtmlBuilder } from "foldkit/html"
 import { Array } from "effect"
-import { artwork, artworkSvg, artworkView, type Artwork } from "./terrain-art"
+import { artwork, artworkSvg, type Artwork } from "./terrain-art"
 
 type Terrain = HexFace["terrain"]
 
@@ -256,16 +254,6 @@ const terrainArtwork = ({
 		],
 	)
 }
-
-export const terrainView = ({
-	terrain,
-	clipId,
-	h,
-}: {
-	readonly terrain: Terrain
-	readonly clipId: string
-	readonly h: HtmlBuilder<Message>
-}) => artworkView({ art: terrainArtwork({ terrain, clipId }), h })
 
 export const terrainSvg = (terrain: Terrain) =>
 	`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="-60 -60 120 120">${artworkSvg(terrainArtwork({ terrain, clipId: `texture-${terrain}` }))}</svg>`

@@ -26,7 +26,7 @@ import {
 } from "@settle/protocol"
 import { Array, Option, Result, Schema } from "effect"
 import { Command, type SceneSimulation } from "foldkit/scene"
-import { Message } from "../src/main"
+import { Message } from "../src/message"
 import { AwaitReply, FocusOnline, SendFrame, updateOnline, type OnlineModel } from "../src/online"
 import { seatedWith } from "./online-fixture"
 

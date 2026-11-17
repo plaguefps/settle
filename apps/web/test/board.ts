@@ -5,10 +5,10 @@ import { Game } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { Array, Deferred, Duration, Effect, Fiber, Option, Schema } from "effect"
 import { Application } from "pixi.js"
+import { actingView } from "../../../packages/game-engine/src/view-fixture"
 import { registerBoardElement } from "../src/board-element.ts"
 import { BoardAttempt } from "../src/board-renderer"
 import { AnimationId, BoardAnimationFinished } from "../src/board-renderer.ts"
-import { localView } from "../src/main"
 import { acquireInitialized, makeBoardRenderer } from "../src/pixi-board.ts"
 import { gamePieces } from "../src/session-view"
 import { setupPieces } from "../src/session-view"
@@ -407,7 +407,7 @@ const normalFixture = () => {
 	status.id = "normal-state"
 
 	const present = () => {
-		const view = localView(game)
+		const view = actingView(game)
 		const pieces = gamePieces({ game: view, kind })
 		Object.assign(element, {
 			projection: {

@@ -1,8 +1,8 @@
 import type { HtmlBuilder } from "foldkit/html"
 import { type PlayerTurn, type SeatId, type TradeOffer } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { Array, Match, Option, Result } from "effect"
-import { Message, formatTerms, parseTrade, tradeAttempt } from "./main"
+import { Array, Option, Result } from "effect"
+import { Message, formatTerms, parseTrade } from "./message"
 import { type Screen } from "./session-view"
 
 export const tradeControls = ({
@@ -15,17 +15,15 @@ export const tradeControls = ({
 	const { table, busy, ui } = screen
 
 	if (table.kind !== "playing") return h.div([], [])
-	const phase = table.view.phase
-	const seatView = (seat: SeatId) => Array.findFirst(table.seatViews, view => view.own.id === seat)
+	const { view } = table
+	const phase = view.phase
 
-	// A seat this screen cannot act for has no executable trade controls here.
+	// Another seat's options never reach this browser, so it has no trade controls for them.
 	const seatTurn = (seat: SeatId): PlayerTurn =>
-		Option.match(seatView(seat), { onNone: () => ({ kind: "none" }), onSome: view => view.turn })
+		seat === view.own.id ? view.turn : { kind: "none" }
 
 	const proposals = () =>
-		Array.flatMap(table.seatViews, view =>
-			view.turn.kind === "actions" || view.turn.kind === "proposing" ? view.turn.proposals : [],
-		)
+		view.turn.kind === "actions" || view.turn.kind === "proposing" ? view.turn.proposals : []
 
 	const responses = (offer: TradeOffer) => {
 		const response = seatTurn(offer.to)
@@ -126,15 +124,12 @@ export const tradeControls = ({
 	const draft = ui.tradeDraft.value
 	const parsed = parseTrade(draft)
 
-	const preview = Result.match(parsed, {
-		onFailure: () => Option.none(),
-		onSuccess: terms => table.preview(tradeAttempt({ draft, terms })),
-	})
+	const ready = Result.isSuccess(parsed)
 
-	const ready =
-		Result.isSuccess(parsed) && !Option.exists(preview, verdict => verdict.kind === "rejected")
-
-	const hand = Option.map(seatView(draft.context.expected.seat), view => view.own.hand)
+	const hand = Option.liftPredicate(
+		view.own.hand,
+		() => draft.context.expected.seat === view.own.id,
+	)
 
 	return h.div(
 		[h.Class("trade-controls")],
@@ -143,7 +138,7 @@ export const tradeControls = ({
 			h.p(
 				[],
 				[
-					`Editing ${draft.context.kind} as seat ${draft.context.expected.seat} to seat ${draft.context.to}.${Option.isSome(screen.local) ? " Local shared screen." : ""}`,
+					`Editing ${draft.context.kind} as seat ${draft.context.expected.seat} to seat ${draft.context.to}.`,
 				],
 			),
 			...Array.flatMap(["give", "receive"] as const, side =>
@@ -173,20 +168,9 @@ export const tradeControls = ({
 			h.p(
 				[h.AriaLive("polite")],
 				[
-					Option.match(preview, {
-						onNone: () =>
-							Result.isSuccess(parsed)
-								? "Ready to offer. The room checks the terms when you send them."
-								: "Enter whole card counts from 0 to 19.",
-						onSome: preview =>
-							Match.value(preview).pipe(
-								Match.discriminatorsExhaustive("kind")({
-									accepted: () =>
-										"Ready to offer. Both bundles must be positive and use different resources.",
-									rejected: ({ reason }) => `Offer unavailable: ${reason.kind}.`,
-								}),
-							),
-					}),
+					ready
+						? "Ready to offer. The room checks the terms when you send them."
+						: "Enter whole card counts from 0 to 19.",
 				],
 			),
 			h.button(

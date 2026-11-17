@@ -1,33 +1,15 @@
 import type { HtmlBuilder } from "foldkit/html"
-import {
-	MaritimeAttempt,
-	BuildingCosts,
-	type DrawView,
-	type PlayerView,
-	type SeatId,
-} from "@settle/game-engine"
+import { MaritimeAttempt, BuildingCosts, type PlayerView, type SeatId } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Match, Option, Result, Schema } from "effect"
 import { BoardAttempt } from "./board-renderer"
 import { developmentControls } from "./development-view"
-import { Message, parseDiscard } from "./main"
+import { Message, parseDiscard } from "./message"
 import { screenPieces, targetId, targetOf, type Screen } from "./session-view"
 import { placementChoices } from "./setup-view"
 import { tradeControls } from "./trade-view"
 
 const equal = Schema.toEquivalence(BoardAttempt)
-
-const drawText = (draw: DrawView) =>
-	Match.value(draw).pipe(
-		Match.discriminatorsExhaustive("kind")({
-			"deck-pending": () => "Preparing development deck. Wait or restart.",
-			"deck-failed": () => "Development deck preparation failed. Retry or restart.",
-			"roll-pending": draw => `Seat ${draw.request.expected.seat} is rolling.`,
-			"theft-pending": draw =>
-				`Seat ${draw.request.expected.seat} is drawing one resource from seat ${draw.request.victim}.`,
-			"theft-failed": draw => `Resource draw failed. Victim seat ${draw.victim} remains committed.`,
-		}),
-	)
 
 const phaseText = (view: PlayerView) =>
 	Match.value(view.phase).pipe(
@@ -72,7 +54,6 @@ export const turnControls = ({
 
 	const setup = table.kind === "placing" ? Option.some(table.setup) : Option.none()
 	const game = table.kind === "playing" ? Option.some(table.view) : Option.none()
-	const draw = table.kind === "playing" ? table.draw : Option.none()
 
 	const choices = Option.match(setup, {
 		onNone: () => [],
@@ -98,11 +79,7 @@ export const turnControls = ({
 						? `Seat ${progress.seat} (${color}), round ${progress.round} of 2, is placing a ${progress.placement}.`
 						: `Seat ${progress.seat} (${color}), round ${progress.round} of 2. Place a ${progress.kind}${progress.kind === "road" ? " touching your new settlement" : " at a marked vertex"}.`
 				},
-				onNone: () =>
-					Option.getOrElse(
-						Option.orElse(Option.map(draw, drawText), () => Option.map(game, phaseText)),
-						() => "",
-					),
+				onNone: () => Option.match(game, { onNone: () => "", onSome: phaseText }),
 			})
 
 	const turn = Option.map(game, game => game.turn)
@@ -121,21 +98,6 @@ export const turnControls = ({
 			),
 			developmentControls({ screen, h }),
 			tradeControls({ screen, h }),
-			...Option.match(screen.local, {
-				onNone: () => [],
-				onSome: ({ seatCount }) => [
-					h.label([h.For("seat-count")], ["Seats (changing restarts setup)"]),
-					h.select(
-						[
-							h.Id("seat-count"),
-							h.Value(String(seatCount)),
-							h.OnChange(value => Message.SelectedSeatCount({ seatCount: value === "4" ? 4 : 3 })),
-						],
-						[h.option([h.Value("3")], ["3 seats"]), h.option([h.Value("4")], ["4 seats"])],
-					),
-					h.button([h.OnClick(Message.ClickedRestart()), h.Class("restart")], ["Restart setup"]),
-				],
-			}),
 			...Option.toArray(
 				Option.map(turn, turn =>
 					h.div(
@@ -360,57 +322,12 @@ export const turnControls = ({
 						)
 
 					if (turn.kind === "unavailable")
-						return h.p(
-							[],
-							[
-								Option.isSome(screen.local)
-									? "Turn capacity exhausted. Restart setup or choose New board."
-									: "Turn capacity exhausted. This room cannot continue.",
-							],
-						)
+						return h.p([], ["Turn capacity exhausted. This room cannot continue."])
 
 					return h.div([], [])
 				}),
 			),
 
-			...Option.toArray(
-				Option.flatMap(draw, draw =>
-					draw.kind === "theft-failed"
-						? Option.some(
-								draw.recovery.kind === "retry"
-									? h.button(
-											[
-												h.Id("retry-theft"),
-												h.Disabled(busy),
-												h.OnClick(Message.AttemptedTurn({ attempt: draw.recovery.attempt })),
-											],
-											["Retry resource draw"],
-										)
-									: h.p(
-											[],
-											[
-												"Resource draw capacity exhausted. Restart setup or choose New board to recover.",
-											],
-										),
-							)
-						: draw.kind === "deck-failed"
-							? Option.some(
-									Option.match(draw.retry, {
-										onNone: () => h.p([], ["Deck preparation capacity exhausted. Restart setup."]),
-										onSome: attempt =>
-											h.button(
-												[
-													h.Id("retry-deck"),
-													h.Disabled(busy),
-													h.OnClick(Message.AttemptedTurn({ attempt })),
-												],
-												["Retry deck preparation"],
-											),
-									}),
-								)
-							: Option.none(),
-				),
-			),
 			...(Option.isSome(setup) ||
 			(Option.isSome(turn) &&
 				(turn.value.kind === "actions" ||

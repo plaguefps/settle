@@ -1,7 +1,7 @@
 import type { Document, Html, HtmlBuilder } from "foldkit/html"
 import { type LobbyView } from "@settle/protocol"
 import { Array, Option, String as Str } from "effect"
-import { Message } from "./main"
+import { Message } from "./message"
 import {
 	inviteLink,
 	offersJoin,
@@ -13,11 +13,7 @@ import {
 import { type Screen } from "./session-view"
 import { page, tableSection } from "./view"
 
-/**
- * The screen for the view the room last sent this seat. It holds only that
- * seat's own projection: no draws, no other seat's options, and no preview,
- * because the room judges every action.
- */
+/** The screen for the view the room last sent this seat. It holds only that seat's own projection. */
 export const onlineScreen = (model: OnlineModel): Option.Option<Screen> =>
 	Option.flatMap(model.held, ({ view }) => {
 		const busy = Option.isSome(model.pending) || model.connection.kind !== "open"
@@ -32,7 +28,6 @@ export const onlineScreen = (model: OnlineModel): Option.Option<Screen> =>
 				ui: model,
 				busy,
 				waitText,
-				local: Option.none(),
 			})
 
 		if (view.kind === "playing")
@@ -41,15 +36,11 @@ export const onlineScreen = (model: OnlineModel): Option.Option<Screen> =>
 					kind: "playing",
 					board: view.board,
 					view: view.view,
-					draw: Option.none(),
 					running: view.view.phase.kind !== "terminal",
-					seatViews: [view.view],
-					preview: () => Option.none(),
 				},
 				ui: model,
 				busy,
 				waitText,
-				local: Option.none(),
 			})
 
 		return Option.none()
@@ -136,7 +127,7 @@ const statusBanner = (model: OnlineModel, h: HtmlBuilder<Message>) =>
 					]
 				: []),
 			...(offersLeave(model.connection)
-				? [h.a([h.Id("back-online"), h.Href("/online")], ["Back to online"])]
+				? [h.a([h.Id("new-room"), h.Href("/")], ["Start a new room"])]
 				: []),
 		],
 	)
@@ -327,7 +318,9 @@ const roomControls = (model: OnlineModel, h: HtmlBuilder<Message>) => [
 			h.span([h.Class("seed seat-badge")], [`You are seat ${view.viewer}`]),
 		),
 	),
-	h.a([h.Href("/"), h.Class("play-online")], ["Local game"]),
+	...Option.toArray(
+		Option.map(model.code, () => h.a([h.Href("/"), h.Class("new-room")], ["New room"])),
+	),
 ]
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Foldkit owns this callback signature.

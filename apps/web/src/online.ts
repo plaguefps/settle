@@ -35,6 +35,7 @@ import {
 } from "effect"
 import { HttpApiClient } from "effect/http-api"
 import { Command, Dom, Http, ManagedResource, Navigation, type Update } from "foldkit"
+import { BoardAnimation, BoardAttempt } from "./board-renderer"
 import {
 	isNewer,
 	RoomSocket,
@@ -43,16 +44,47 @@ import {
 	type ConnectionRequest,
 } from "./connections/room"
 import {
+	BuildKind,
 	DevelopmentHandUI,
 	formatTerms,
-	initialUi,
 	Message,
 	parseDiscard,
 	parseTrade,
 	TradeContext,
+	TradeDraft,
+	DiscardDraft,
 	tradeAttempt,
-	UiFields,
-} from "./main"
+} from "./message"
+
+const UiFields = {
+	developmentEpoch: Schema.Int,
+	developmentHand: Schema.Option(DevelopmentHandUI),
+	tradeDraft: Schema.Option(TradeDraft),
+	selectedMaritime: Schema.Option(MaritimeAttempt),
+	discardDraft: Schema.Option(DiscardDraft),
+	animationRequests: Schema.Array(BoardAnimation),
+	placementError: Schema.Option(Schema.String),
+	selectedAttempt: Schema.Option(BoardAttempt),
+	buildKind: BuildKind,
+	log: Schema.Array(Schema.String),
+	isTopologyVisible: Schema.Boolean,
+	renderError: Schema.Option(Schema.String),
+}
+
+const initialUi = {
+	developmentEpoch: 0,
+	developmentHand: Option.none(),
+	discardDraft: Option.none(),
+	tradeDraft: Option.none(),
+	selectedMaritime: Option.none(),
+	animationRequests: [],
+	placementError: Option.none(),
+	selectedAttempt: Option.none(),
+	buildKind: "road",
+	log: [],
+	isTopologyVisible: false,
+	renderError: Option.none(),
+} as const
 
 /** The room socket's state as this browser sees it. */
 export const Connection = Schema.Union([
@@ -104,7 +136,6 @@ export type RoomRequest = typeof RoomRequest.Type
  * view the room sent its seat, never a `Game` or a `Setup`.
  */
 export const OnlineModel = Schema.Struct({
-	mode: Schema.Literal("online"),
 	...UiFields,
 	origin: Schema.String,
 	code: Schema.Option(RoomCode),
@@ -140,7 +171,6 @@ export const initOnline = ({
 	readonly origin: string
 	readonly code: Option.Option<RoomCode>
 }): OnlineModel => ({
-	mode: "online",
 	...initialUi,
 	origin,
 	code,
@@ -208,11 +238,11 @@ const refusalControl = (refusal: string) =>
 		Match.orElse(() => Option.none()),
 	)
 
-/** The control a refused tab offers: Join again, Reload the room, or Back to online. */
+/** The control a refused tab offers: Join again, Reload the room, or Start a new room. */
 export const refusedControl = (connection: Connection) =>
 	connection.kind === "refused" ? refusalControl(connection.refusal) : Option.none()
 
-/** Whether the banner's only way forward is the link back to the online page. */
+/** Whether the banner's only way forward is the link to start a new room. */
 export const offersLeave = (connection: Connection) =>
 	Option.contains(refusedControl(connection), "leave") ||
 	(connection.kind === "stopped" && connection.reason === "removed")
@@ -663,7 +693,7 @@ const countLines = (old: PlayerView, next: PlayerView) => {
 
 /**
  * Lines for the action that produced `next`. A purchase never names its card;
- * the buyer is pointed at its own hand, as in hot-seat. An exchange reads its
+ * the buyer is pointed at its own hand. An exchange reads its
  * counts from the public bank.
  */
 const actionLines = (old: PlayerView, next: PlayerView, { seat, kind }: LastAction) => {
@@ -1436,15 +1466,4 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 		CompletedNavigation: () => ({ model }),
 		RequestedUrl: () => ({ model }),
 		ChangedUrl: () => ({ model }),
-		ClickedNewBoard: () => ({ model }),
-		ClickedRestart: () => ({ model }),
-		SelectedSeatCount: () => ({ model }),
-		CompletedDeck: () => ({ model }),
-		FailedDeck: () => ({ model }),
-		CompletedRoll: () => ({ model }),
-		FailedRoll: () => ({ model }),
-		CompletedTheft: () => ({ model }),
-		FailedTheft: () => ({ model }),
-		CompletedGenerateBoard: () => ({ model }),
-		FailedGenerateBoard: () => ({ model }),
 	})

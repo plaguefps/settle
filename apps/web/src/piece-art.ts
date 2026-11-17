@@ -1,6 +1,6 @@
 import { artwork, artworkSvg } from "./terrain-art"
 
-export const pieceArtwork = ({
+const pieceArtwork = ({
 	kind,
 	color,
 }: {
@@ -76,7 +76,7 @@ export const pieceArtwork = ({
 	)
 }
 
-export type PieceKind = Parameters<typeof pieceArtwork>[0]["kind"]
+type PieceKind = Parameters<typeof pieceArtwork>[0]["kind"]
 
 export const pieceSvg = ({ kind, color }: { readonly kind: PieceKind; readonly color: string }) =>
 	`<svg xmlns="http://www.w3.org/2000/svg" width="184" height="152" viewBox="-40 -46 92 76">${artworkSvg(pieceArtwork({ kind, color }))}</svg>`

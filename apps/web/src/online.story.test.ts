@@ -73,6 +73,31 @@ describe("online views", () => {
 		expect(Record.keys(fresh)).not.toContain("session")
 	})
 
+	it("logs the room's last action only for a view exactly one version newer than the held one", () => {
+		const bought = (version: number): View => {
+			const pushed = frame(version, "B")
+
+			// The fixture is a playing view.
+			if (pushed.view.kind !== "playing") throw new Error("Expected play")
+
+			return {
+				...pushed,
+				view: { ...pushed.view, action: Option.some({ seat: "A", kind: "buy-development" }) },
+			}
+		}
+
+		for (const [version, log] of [
+			[6, ["Seat A bought a development card."]],
+			[7, []],
+		] as const)
+			story(
+				updateOnline,
+				given(seatedWith(frame(5, "B"))),
+				message(frameMessage(1, bought(version))),
+				model(current => expect(current.log).toEqual(log)),
+			)
+	})
+
 	it("replaces the held view with a pushed newer view", () => {
 		story(
 			updateOnline,
@@ -503,6 +528,7 @@ describe("online log", () => {
 				playing(frame, withCounts(view, before.phase, before.counts, before.hand)),
 			),
 			after: playing(frame, withCounts(view, after.phase, after.counts, after.hand)),
+			action: Option.none(),
 		})
 	}
 

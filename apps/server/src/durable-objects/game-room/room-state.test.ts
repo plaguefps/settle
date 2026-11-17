@@ -8,7 +8,7 @@ import {
 } from "@settle/game-engine"
 import { createBaseBoard, Resource } from "@settle/game-model"
 import { type ClientMessage, ServerFrame, ServerMessage } from "@settle/protocol"
-import { Array, Effect, Layer, Option, Result, Schema, String as Str } from "effect"
+import { Array, Effect, Layer, Option, Record, Result, Schema, String as Str } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import {
 	claimSeat,
@@ -17,6 +17,7 @@ import {
 	createRoom,
 	Entropy,
 	readStored,
+	Playing,
 	type RoomState,
 	RoomState as RoomStateSchema,
 	seatOf,
@@ -194,6 +195,8 @@ const walk = (seed: number, seatCount: 3 | 4, steps: number) => {
 	const seats = (["A", "B", "C", "D"] as const).slice(0, seatCount)
 	let room = unwrap(step({ room: lobby(seats), seat: "A", message: { kind: "start", id: 0 } }))
 	const states = [room]
+	/** The seat and kind of the attempt that produced each state after the first. */
+	const taken: Array<{ readonly seat: SeatId; readonly kind: string }> = []
 	const attempted = new Set<string>()
 	const accepted = new Set<string>()
 	const draws = new Set<string>()
@@ -232,9 +235,10 @@ const walk = (seed: number, seatCount: 3 | 4, steps: number) => {
 			Option.map(projectDraw({ game: result.success.game }), draw => draws.add(draw.kind))
 		room = Effect.runSync(settle(result.success).pipe(Effect.provide(layer)))
 		states.push(room)
+		taken.push({ seat: choice.seat, kind })
 	}
 
-	return { states, attempted, accepted, draws }
+	return { states, taken, attempted, accepted, draws }
 }
 
 const walks = [walk(5, 3, 600), walk(6, 4, 600), walk(7, 3, 600)]
@@ -275,6 +279,38 @@ describe("room view values", () => {
 	const encodeFrame = Schema.encodeSync(ServerFrame)
 	const decodeFrame = Schema.decodeSync(ServerFrame)
 	const handEqual = Schema.toEquivalence(CardVector)
+
+	it("sends every seat the same last action: only who acted and the public kind of action", () => {
+		const seen = new Set<string>()
+
+		for (const { states: walked, taken } of walks)
+			for (const [index, room] of walked.entries()) {
+				const views = Array.map(seatsOf(room), viewer =>
+					decodeFrame(
+						encodeFrame({ kind: "view", version: room.version, view: viewFor({ room, viewer }) }),
+					),
+				)
+
+				for (const view of views) {
+					if (view.kind !== "view" || view.view.kind !== "playing") continue
+					const cause = Array.get(taken, index - 1)
+					const placed = Option.exists(cause, ({ kind }) => Str.startsWith("place-")(kind))
+
+					expect(view.view.action).toEqual(
+						placed ? Option.none() : Option.map(cause, ({ seat, kind }) => ({ seat, kind })),
+					)
+
+					// The encoded field holds the actor and kind alone: no card, resource or hand.
+					expect(Option.map(view.view.action, Record.keys)).toEqual(
+						Option.map(view.view.action, () => ["seat", "kind"]),
+					)
+					Option.map(view.view.action, ({ kind }) => seen.add(kind))
+				}
+			}
+
+		for (const kind of ["buy-development", "maritime", "discard", "choose-victim", "end-turn"])
+			expect(seen, kind).toContain(kind)
+	})
 
 	it("sends each seat exactly its own true hand and held cards, and no other seat's", () => {
 		let compared = 0
@@ -804,6 +840,44 @@ describe("room storage", () => {
 
 		expect(read(Option.some(valid)).kind).toBe("ready")
 		expect(Schema.decodeSync(StoredRoom)(valid).schema).toBe(storedRoomVersion)
+	})
+
+	it("writes every record at layout 2, with a playing room's last action", () => {
+		const parse = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown))
+
+		const live = Option.getOrThrow(
+			Array.findFirst(states, state => state.kind === "playing" && Option.isSome(state.action)),
+		)
+
+		const written = Effect.runSync(writeStored(live))
+		expect(parse(written)).toMatchObject({ schema: 2, room: { kind: "playing" } })
+		expect(written).toContain('"action"')
+		expect(parse(valid)).toMatchObject({ schema: 2, room: { kind: "lobby" } })
+	})
+
+	it("loads a layout 1 record, written before the last action, with no last action", () => {
+		const reencode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+		const encodeRoom = Schema.encodeSync(Schema.toCodecJson(RoomStateSchema))
+		const { action: _, ...layoutOneFields } = Playing.fields
+		const encodeLayoutOne = Schema.encodeSync(Schema.toCodecJson(Schema.Struct(layoutOneFields)))
+
+		const live = Option.getOrThrow(
+			Array.findFirst(states, state => state.kind === "playing" && Option.isSome(state.action)),
+		)
+
+		// A playing state was found above.
+		if (live.kind !== "playing") throw new Error("Expected a playing room")
+		const layoutOne = encodeLayoutOne(live)
+		expect(reencode(layoutOne)).not.toContain('"action"')
+
+		expect(read(Option.some(reencode({ schema: 1, room: layoutOne })))).toEqual({
+			kind: "ready",
+			room: { ...live, action: Option.none() },
+		})
+		expect(read(Option.some(reencode({ schema: 1, room: encodeRoom(room) })))).toEqual({
+			kind: "ready",
+			room,
+		})
 	})
 
 	it("rebuilds a room from storage that serves a reconnecting seat its current view", () => {

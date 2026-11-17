@@ -1,6 +1,6 @@
 # Normal turns
 
-> Hot-seat at `/` goes away in the next PR (M7-2). Use the online section below for new runs.
+> Hot-seat at `/` goes away in a later PR (M7-3). Use the online section below for new runs.
 
 Enter through a completed three-seat or four-seat setup at `/`. Read `#turn-status`, the acting seat's five resource counts, every other seat's card count, supplies, and bank. Start a recording before input. Use only native controls and real random dice in public play.
 
@@ -27,6 +27,6 @@ Read each seat's points, continuous road length, and Longest Road badge after co
 
 In a room, only the tab whose seat must act has Roll, Build, End turn, the discard editor, the robber target, or victim buttons. The room rolls dice and draws stolen cards; no tab can force or retry them. Check production in each seat's own tab and the card counts in the others. The log names the roll (`Seat X rolled a + b = n.`), placements, discards and thefts as counts (`Seat X stole 1 card from seat Y.`), robber moves, and turn changes.
 
-On a seven, each owing seat discards in its own tab in seat order, then the roller moves the robber (keyboard selector or canvas marker) and chooses a victim. `verify-online.mjs` (journey `setup`) plays real rolls until a seven in both a four-seat room (keyboard robber) and a three-seat room (canvas robber), asserts that no card count changed on the seven, discards in each owing tab, and ends the turn. Construction victory is in [full-game acceptance](full-game.md#online).
+On a seven, each owing seat discards in its own tab in seat order, then the roller moves the robber (keyboard selector or canvas marker) and chooses a victim. A view the room pushes moves focus only when it hands that tab a decision it did not have: the next discarder's tab focuses `#discard-brick`, and after the last discard the roller's tab focuses `#placement-target`. A tab whose seat has nothing new keeps its focus. `verify-online.mjs` (journey `parity`) rolls, discards and moves the robber by keyboard and records each tab's `document.activeElement`. `verify-online.mjs` (journey `setup`) plays real rolls until a seven in both a four-seat room (keyboard robber) and a three-seat room (canvas robber), asserts that no card count changed on the seven, discards in each owing tab, and ends the turn. Construction victory is in [full-game acceptance](full-game.md#online).
 
 Restart, the seat-count selector, and New board do not exist online. The room never stores a pending or failed draw, so dice and theft failure and retry have no online path; `apps/server` room-state tests pin that every draw resolves before a state is stored.

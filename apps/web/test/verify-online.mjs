@@ -155,7 +155,14 @@ const act = (page, input) =>
 						text += "|"
 					}
 
-					return text !== before && document.querySelectorAll(busy).length === 0
+					return (
+						text !== before &&
+						document.querySelectorAll(busy).length === 0 &&
+						// oxlint-disable-next-line effecttsgo/prefer-effect-string -- Runs in the page, where effect is not loaded.
+						!String(document.querySelector("#setup-status, #turn-status")?.textContent).startsWith(
+							"Sending",
+						)
+					)
 				},
 				[before, watched, busy],
 			),
@@ -236,6 +243,15 @@ const closeRoom = seats =>
 
 const actorOf = seats =>
 	Effect.gen(function* () {
+		yield* p(() =>
+			seats[0].page.waitForFunction(
+				() =>
+					// oxlint-disable-next-line effecttsgo/prefer-effect-string -- Runs in the page, where effect is not loaded.
+					!String(document.querySelector("#setup-status, #turn-status")?.textContent).startsWith(
+						"Sending",
+					),
+			),
+		)
 		const text = yield* status(seats[0].page)
 		const id = Option.getOrThrowWith(seatIn(text), () => new Error(`No seat acts: ${text}`))
 
@@ -278,7 +294,7 @@ const focusedId = page => p(() => page.evaluate(() => document.activeElement?.id
 
 const tabTo = (page, id) =>
 	Effect.gen(function* () {
-		for (let i = 0; i < 40; i++) {
+		for (let i = 0; i < 120; i++) {
 			const focused = yield* focusedId(page)
 
 			if (focused === id) return
@@ -497,7 +513,10 @@ const moveRobber = (page, input) =>
 			yield* act(page, () => page.mouse.click(point.x, point.y))
 		} else if (input === "keyboard") {
 			yield* p(() => page.locator("#placement-target").focus())
+			yield* placeEnabled(page)
 			yield* p(() => page.keyboard.press("Tab"))
+			const button = yield* p(() => page.locator(":focus").textContent())
+			assert.equal(button, "Move robber to hex")
 			yield* act(page, () => page.keyboard.press("Enter"))
 		} else yield* act(page, () => page.getByRole("button", { name: "Move robber to hex" }).click())
 
@@ -660,6 +679,13 @@ const freeRoads = (page, tally) =>
 		}
 	})
 
+/** Reveals or hides the development hand and waits until the tab shows the toggled button. */
+const toggleHand = (page, button, shown) =>
+	Effect.gen(function* () {
+		yield* p(() => button.click())
+		yield* p(() => page.getByRole("button", { name: shown, exact: true }).waitFor())
+	})
+
 const usable = button =>
 	Effect.gen(function* () {
 		const present = yield* p(() => button.count())
@@ -675,7 +701,7 @@ const playCard = (seat, tally) =>
 		const revealable = yield* p(() => reveal.count())
 
 		if (revealable === 0) return
-		yield* p(() => reveal.click())
+		yield* toggleHand(page, reveal, "Hide development hand")
 
 		for (const card of ["knight", "road-building", "monopoly", "year-of-plenty"]) {
 			const play = page.getByRole("button", { name: `Play ${card}`, exact: true })
@@ -707,7 +733,7 @@ const playCard = (seat, tally) =>
 		const hide = page.getByRole("button", { name: "Hide development hand" })
 		const hidable = yield* p(() => hide.count())
 
-		if (hidable > 0) yield* p(() => hide.click())
+		if (hidable > 0) yield* toggleHand(page, hide, `Reveal seat ${seat.id} development hand`)
 	})
 
 /** What the seat saves for next: a settlement where one fits, else a city on a settlement it owns, else a card. */
@@ -934,6 +960,468 @@ const gameJourney = browser =>
 		yield* closeRoom(seats)
 	})
 
+/** The focused element as a player would name it: its id, else its tag and text. */
+const focusOf = page =>
+	p(() =>
+		page.evaluate(() => {
+			const element = document.activeElement ?? document.body
+
+			// oxlint-disable-next-line effecttsgo/prefer-effect-string -- Runs in the page, where effect is not loaded.
+			const text = String(element.textContent).trim()
+
+			// oxlint-disable-next-line effecttsgo/prefer-effect-string -- Runs in the page, where effect is not loaded.
+			return element.id === "" ? `${element.tagName.toLowerCase()}:${text}` : `#${element.id}`
+		}),
+	)
+
+const recordFocus = (seats, step) =>
+	Effect.gen(function* () {
+		const focus = {}
+
+		for (const seat of seats) focus[seat.id] = yield* focusOf(seat.page)
+		yield* record("focus", { step, focus })
+
+		return focus
+	})
+
+const waitFocus = (page, id) =>
+	p(() => page.waitForFunction(id => document.activeElement?.id === id, id))
+
+/** Presses Tab until the focused element is the button named `name`. */
+const tabToButton = (page, name) =>
+	Effect.gen(function* () {
+		for (let i = 0; i < 120; i++) {
+			const focused = yield* p(() =>
+				page.evaluate(() =>
+					document.activeElement?.tagName === "BUTTON"
+						? // oxlint-disable-next-line effecttsgo/prefer-effect-string -- Runs in the page, where effect is not loaded.
+							String(document.activeElement.textContent).trim()
+						: "",
+				),
+			)
+
+			if (focused === name) return
+			yield* p(() => page.keyboard.press("Tab"))
+		}
+
+		assert.fail(`Could not tab to the ${name} button`)
+	})
+
+/** Presses Tab until the topology checkbox has focus, as a player parks focus away from the turn. */
+const tabToCheckbox = page =>
+	Effect.gen(function* () {
+		for (let i = 0; i < 120; i++) {
+			const role = yield* p(() => page.evaluate(() => document.activeElement?.getAttribute("role")))
+
+			if (role === "checkbox") return
+			yield* p(() => page.keyboard.press("Tab"))
+		}
+
+		assert.fail("Could not tab to the topology checkbox")
+	})
+
+const logOf = page => p(() => page.locator('[aria-label="Game log"] p').allTextContents())
+
+const cardNames = /knight|road-building|year-of-plenty|monopoly|victory/
+
+/**
+ * Waits until every tab's log shows a line matching `pattern`, records each
+ * tab's whole log, and returns each tab's last matching line.
+ */
+const logged = (seats, event, pattern) =>
+	Effect.gen(function* () {
+		const lines = {}
+
+		for (const seat of seats) {
+			yield* p(() =>
+				seat.page.waitForFunction(source => {
+					for (const line of document.querySelectorAll('[aria-label="Game log"] p'))
+						if (new RegExp(source).test(String(line.textContent))) return true
+
+					return false
+				}, pattern.source),
+			)
+			const log = yield* logOf(seat.page)
+			lines[seat.id] = Option.getOrThrow(Array.findLast(log, line => pattern.test(line)))
+			yield* record("log", { event, seat: seat.id, line: lines[seat.id], log })
+		}
+
+		return lines
+	})
+
+const proposeTrade = (from, to, give, receive) =>
+	Effect.gen(function* () {
+		const page = from.page
+		yield* p(() =>
+			page.getByRole("button", { name: `Propose as seat ${from.id} to seat ${to.id}` }).click(),
+		)
+		yield* p(() => page.locator(`#trade-give-${give}`).fill("1"))
+		yield* p(() => page.locator(`#trade-receive-${receive}`).fill("1"))
+		yield* act(page, () => page.getByRole("button", { name: "Send offer" }).click())
+		yield* p(() => to.page.getByRole("button", { name: `Decline as seat ${to.id}` }).waitFor())
+	})
+
+const most = hand =>
+	Array.reduce(resources, "lumber", (best, resource) =>
+		hand[resource] > hand[best] ? resource : best,
+	)
+
+/** Proposes from the actor to the next seat three times: declined, cancelled, accepted. */
+const offerLogs = (seats, actor) =>
+	Effect.gen(function* () {
+		const to = Option.getOrThrow(
+			Array.findFirst(seats, seat => seat.id === ids[(ids.indexOf(actor.id) + 1) % seats.length]),
+		)
+
+		const mine = yield* ownHand(actor.page)
+		const give = most(mine)
+		const theirs = yield* ownHand(to.page)
+		const receive = most({ ...theirs, [give]: -1 })
+		const terms = `give 1 ${give}; request 1 ${receive}`
+		const outcomes = {}
+
+		const bystander = Option.getOrThrow(
+			Array.findFirst(seats, seat => seat !== actor && seat !== to),
+		)
+
+		yield* tabToCheckbox(bystander.page)
+		const parked = yield* focusOf(bystander.page)
+		const before = yield* recordFocus(seats, "before the offers")
+		outcomes.focus = [before]
+
+		yield* proposeTrade(actor, to, give, receive)
+		yield* act(to.page, () =>
+			to.page.getByRole("button", { name: `Decline as seat ${to.id}` }).click(),
+		)
+		outcomes.declined = yield* logged(
+			seats,
+			"declined",
+			new RegExp(
+				`^Seat ${to.id} closed seat ${actor.id} to seat ${to.id}: ${terms}\\. No cards moved\\.$`,
+			),
+		)
+
+		yield* proposeTrade(actor, to, give, receive)
+		yield* act(actor.page, () =>
+			actor.page.getByRole("button", { name: `Cancel as seat ${actor.id}` }).click(),
+		)
+		outcomes.cancelled = yield* logged(
+			seats,
+			"cancelled",
+			new RegExp(
+				`^Seat ${actor.id} closed seat ${actor.id} to seat ${to.id}: ${terms}\\. No cards moved\\.$`,
+			),
+		)
+
+		yield* proposeTrade(actor, to, give, receive)
+		yield* waitFocus(to.page, "trade-close-recipient")
+		const reached = yield* recordFocus(seats, "offer reached its recipient")
+		outcomes.focus.push(reached)
+		yield* act(to.page, () =>
+			to.page.getByRole("button", { name: `Accept as seat ${to.id}` }).click(),
+		)
+		outcomes.accepted = yield* logged(
+			seats,
+			"accepted",
+			new RegExp(
+				`^Seat ${to.id} accepted seat ${actor.id} to seat ${to.id}: ${terms}\\. Both payments transferred\\. Bank unchanged\\.$`,
+			),
+		)
+		const after = yield* recordFocus(seats, "after the offers")
+		outcomes.focus.push(after)
+		assert.equal(after[bystander.id], parked, `seat ${bystander.id} keeps its focus`)
+
+		return outcomes
+	})
+
+/** Rolls by keyboard; on a seven owing discards, discards and moves the robber by keyboard, recording focus at each step. */
+const keyboardSeven = (seats, actor) =>
+	Effect.gen(function* () {
+		const page = actor.page
+		const counts = yield* cardCounts(seats[0].page)
+		const owing = Array.filter(seats, seat => counts[seat.id] > 7)
+		const bystanders = Array.filter(seats, seat => seat !== actor && counts[seat.id] <= 7)
+
+		const parked = {}
+
+		for (const seat of bystanders) {
+			yield* tabToCheckbox(seat.page)
+			parked[seat.id] = yield* focusOf(seat.page)
+		}
+
+		yield* tabTo(page, "roll")
+		yield* recordFocus(seats, "before roll")
+		yield* act(page, () => page.keyboard.press("Enter"))
+		const rolled = yield* status(page)
+		yield* record("roll", { seat: actor.id, status: rolled })
+
+		if (!/rolled seven/.test(rolled) || owing.length === 0) return { rolled, proven: false }
+		const sevenFocus = yield* recordFocus(seats, "after the seven")
+		const steps = [sevenFocus]
+
+		for (;;) {
+			const text = yield* status(seats[0].page)
+			const owed = Str.match(/Seat ([A-D]) must discard/)(text)
+
+			if (Option.isNone(owed)) break
+
+			const seat = Option.getOrThrow(
+				Array.findFirst(seats, candidate => candidate.id === owed.value[1]),
+			)
+
+			yield* waitFocus(seat.page, "discard-brick")
+			const owes = yield* recordFocus(seats, `seat ${seat.id} owes a discard`)
+			steps.push(owes)
+
+			const fields = yield* p(() =>
+				seat.page.locator('input[id^="discard-"]').evaluateAll(inputs => {
+					const fields = []
+
+					for (const input of inputs) fields.push({ id: input.id, max: Number(input.max) })
+
+					return fields
+				}),
+			)
+
+			let remaining = Math.floor(sum(Array.map(fields, field => field.max)) / 2)
+
+			for (const field of fields) {
+				const amount = Math.min(field.max, remaining)
+				remaining -= amount
+				yield* tabTo(seat.page, field.id)
+				yield* p(() => seat.page.keyboard.press("Control+A"))
+				yield* p(() => seat.page.keyboard.type(String(amount)))
+			}
+
+			yield* tabToButton(seat.page, "Discard cards")
+			yield* act(seat.page, () => seat.page.keyboard.press("Enter"))
+			yield* p(() =>
+				seats[0].page.waitForFunction(
+					before => document.querySelector("#turn-status").textContent !== before,
+					text,
+				),
+			)
+
+			for (const other of seats) yield* sync([seats[0], other])
+			const discarded = yield* recordFocus(seats, `seat ${seat.id} discarded`)
+			steps.push(discarded)
+		}
+
+		yield* waitFocus(page, "placement-target")
+		const reached = yield* recordFocus(seats, "robber decision reached the roller")
+		steps.push(reached)
+
+		for (const seat of bystanders)
+			assert.equal(reached[seat.id], parked[seat.id], `seat ${seat.id} keeps its focus`)
+
+		yield* p(() => page.keyboard.press("ArrowDown"))
+		const hex = yield* p(() => page.locator("#placement-target").inputValue())
+		assert.notEqual(hex, "", "the arrow key chose a robber hex")
+		yield* placeEnabled(page)
+		yield* tabToButton(page, "Move robber to hex")
+		yield* act(page, () => page.keyboard.press("Enter"))
+		const moved = yield* recordFocus(seats, "robber moved")
+		steps.push(moved)
+		const victims = yield* p(() => page.locator("#victim-0").count())
+
+		if (victims > 0) {
+			yield* waitFocus(page, "victim-0")
+			yield* act(page, () => page.keyboard.press("Enter"))
+			const chosen = yield* recordFocus(seats, "victim chosen")
+			steps.push(chosen)
+		}
+
+		yield* p(() => page.screenshot({ path: `${evidence}/parity-seven.png`, fullPage: true }))
+
+		return { rolled, proven: true, steps }
+	})
+
+/** Plays a ready Year of Plenty by keyboard: choose, cancel, choose again, play. */
+const keyboardPlenty = (seats, actor) =>
+	Effect.gen(function* () {
+		const page = actor.page
+
+		yield* tabTo(page, "development-open-play-year-of-plenty")
+		yield* act(page, () => page.keyboard.press("Enter"))
+		yield* waitFocus(page, "development-choice")
+		const chose = yield* recordFocus(seats, "chose year-of-plenty")
+		yield* tabToButton(page, "Cancel card choice")
+		yield* p(() => page.keyboard.press("Enter"))
+		yield* waitFocus(page, "development-open-play-year-of-plenty")
+		const cancelled = yield* recordFocus(seats, "cancelled the choice")
+		yield* p(() => page.keyboard.press("Enter"))
+		yield* waitFocus(page, "development-choice")
+		const again = yield* recordFocus(seats, "chose again")
+		yield* tabToButton(page, "Play selected card")
+		yield* act(page, () => page.keyboard.press("Enter"))
+		const played = yield* recordFocus(seats, "played")
+		yield* p(() => page.screenshot({ path: `${evidence}/parity-plenty.png`, fullPage: true }))
+
+		return { chose, cancelled, again, played }
+	})
+
+const parityJourney = browser =>
+	Effect.gen(function* () {
+		const seats = yield* openRoom(browser, 3)
+
+		for (let step = 0; step < 12; step++) {
+			const actor = yield* actorOf(seats)
+			const option = yield* bestOption(actor.page)
+			yield* p(() => actor.page.locator("#placement-target").selectOption(option.value))
+			yield* act(actor.page, () => actor.page.locator(".placement-controls button").click())
+			yield* sync(seats)
+		}
+
+		const proof = {
+			seven: Option.none(),
+			offers: Option.none(),
+			plenty: Option.none(),
+			exchange: Option.none(),
+			purchase: Option.none(),
+		}
+
+		for (let turn = 0; turn < 400; turn++) {
+			if (
+				Option.isSome(proof.seven) &&
+				Option.isSome(proof.offers) &&
+				Option.isSome(proof.plenty) &&
+				Option.isSome(proof.exchange) &&
+				Option.isSome(proof.purchase)
+			)
+				break
+
+			if (yield* won(seats)) break
+			const actor = yield* actorOf(seats)
+			const page = actor.page
+			const rolls = yield* p(() => page.locator("#roll").count())
+
+			if (rolls > 0) {
+				const seven = Option.isNone(proof.seven)
+					? yield* keyboardSeven(seats, actor)
+					: { rolled: "", proven: false, steps: [] }
+
+				if (seven.proven) proof.seven = Option.some(seven.steps)
+				else {
+					if (Option.isSome(proof.seven))
+						yield* act(page, () =>
+							page.getByRole("button", { name: "Roll dice", exact: true }).click(),
+						)
+					const rolled = yield* status(page)
+
+					if (/rolled seven/.test(rolled)) {
+						yield* discardAll(seats)
+						yield* p(() =>
+							page.locator("#placement-target option").nth(1).waitFor({ state: "attached" }),
+						)
+						yield* moveRobber(page, "selector")
+					}
+				}
+			}
+
+			// Hands stay large until the seven with discards has been proven.
+			if (Option.isNone(proof.seven)) {
+				yield* act(page, () => page.getByRole("button", { name: "End turn", exact: true }).click())
+				continue
+			}
+
+			if (Option.isNone(proof.offers)) {
+				const next = Option.getOrThrow(
+					Array.findFirst(
+						seats,
+						seat => seat.id === ids[(ids.indexOf(actor.id) + 1) % seats.length],
+					),
+				)
+
+				const mine = yield* ownHand(page)
+				const theirs = yield* ownHand(next.page)
+
+				if (
+					sum(Record.values(mine)) > 0 &&
+					Array.some(resources, r => r !== most(mine) && theirs[r] > 0)
+				) {
+					const offers = yield* offerLogs(seats, actor)
+					proof.offers = Option.some(offers)
+				}
+			}
+
+			const reveal = page.getByRole("button", { name: `Reveal seat ${actor.id} development hand` })
+
+			if (Option.isNone(proof.plenty) && (yield* usable(reveal))) {
+				yield* toggleHand(page, reveal, "Hide development hand")
+
+				if (yield* usable(page.locator("#development-open-play-year-of-plenty"))) {
+					const plenty = yield* keyboardPlenty(seats, actor)
+					proof.plenty = Option.some(plenty)
+					yield* logged(seats, "played", new RegExp(`^Seat ${actor.id} played year-of-plenty\\.$`))
+				}
+			}
+
+			for (let i = 0; i < 8; i++) {
+				const hand = yield* ownHand(page)
+				const buy = page.locator("#buy-development")
+
+				if (affords(hand, costs.development) && (yield* usable(buy))) {
+					yield* act(page, () => buy.click())
+
+					const bought = yield* logged(
+						seats,
+						"purchase",
+						new RegExp(`^Seat ${actor.id} bought a development card\\.`),
+					)
+
+					proof.purchase = Option.some(bought)
+
+					for (const seat of seats) {
+						assert.equal(
+							bought[seat.id],
+							seat === actor
+								? `Seat ${actor.id} bought a development card. Reveal your hand to inspect it.`
+								: `Seat ${actor.id} bought a development card.`,
+						)
+
+						const log = yield* logOf(seat.page)
+
+						assert.doesNotMatch(
+							Array.join(
+								Array.filter(log, line => !/ played /.test(line)),
+								"\n",
+							),
+							cardNames,
+						)
+					}
+
+					continue
+				}
+
+				const before = yield* logOf(seats[0].page)
+
+				if (!(yield* exchange(page, hand, costs.development))) break
+
+				const traded = yield* logged(
+					seats,
+					"exchange",
+					new RegExp(`^Seat ${actor.id} traded \\d \\w+ for 1 \\w+\\.$`),
+				)
+
+				if (!Array.contains(before, traded[seats[0].id])) proof.exchange = Option.some(traded)
+			}
+
+			const status_ = yield* status(page)
+
+			if (/Build, trade or end turn/.test(status_))
+				yield* act(page, () => page.getByRole("button", { name: "End turn", exact: true }).click())
+		}
+
+		yield* assertPrivate(seats)
+		assert.ok(Option.isSome(proof.seven), "a seven with discards was resolved by keyboard")
+		assert.ok(Option.isSome(proof.offers), "declined, cancelled and accepted offers were logged")
+		assert.ok(Option.isSome(proof.plenty), "a Year of Plenty was played by keyboard")
+		assert.ok(Option.isSome(proof.exchange), "an exchange was logged")
+		assert.ok(Option.isSome(proof.purchase), "a purchase was logged")
+		process.stdout.write("PASS online parity: keyboard focus and every tab's log\n")
+		yield* closeRoom(seats)
+	})
+
 const verify = Effect.acquireUseRelease(
 	p(() =>
 		chromium.launch({
@@ -944,7 +1432,11 @@ const verify = Effect.acquireUseRelease(
 	),
 	browser =>
 		Effect.gen(function* () {
-			yield* journey === "game" ? gameJourney(browser) : setupJourney(browser)
+			yield* journey === "game"
+				? gameJourney(browser)
+				: journey === "parity"
+					? parityJourney(browser)
+					: setupJourney(browser)
 			assert.deepEqual(errors, [])
 		}),
 	browser => p(() => browser.close()),

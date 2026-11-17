@@ -17,7 +17,13 @@ import {
 	type Setup,
 	type TurnResult,
 } from "@settle/game-engine"
-import { ClientMessage, type RoomView, type ServerMessage, type View } from "@settle/protocol"
+import {
+	ClientMessage,
+	type LastAction,
+	type RoomView,
+	type ServerMessage,
+	type View,
+} from "@settle/protocol"
 import { Array, Option, Result, Schema } from "effect"
 import { Command, type SceneSimulation } from "foldkit/scene"
 import { Message } from "../src/main"
@@ -32,7 +38,7 @@ type Return = ReturnType<typeof updateOnline>
 
 const isSend = Schema.is(Schema.Struct({ message: ClientMessage }))
 
-const viewOf = (table: Table, viewer: SeatId): RoomView =>
+const viewOf = (table: Table, viewer: SeatId, action: Option.Option<LastAction>): RoomView =>
 	table.kind === "placing"
 		? {
 				kind: "placing",
@@ -45,6 +51,7 @@ const viewOf = (table: Table, viewer: SeatId): RoomView =>
 				viewer,
 				board: table.game.board,
 				view: projectFor({ game: table.game, viewer }),
+				action,
 			}
 
 /**
@@ -52,8 +59,8 @@ const viewOf = (table: Table, viewer: SeatId): RoomView =>
  * a tab sends with the engine, refuses an attempt naming another seat than the
  * sender's as `wrong-seat`, resolves draws from the dice it was handed, and
  * answers the sender with its own seat's next view and `accepted`, or with a
- * rejection. Only the sender's view is sent; other tabs read the room through
- * {@link FakeRoom.tab}.
+ * rejection. Other tabs read the room through {@link FakeRoom.tab}, or, for the
+ * seats it watches, through {@link FakeRoom.watched}.
  */
 export type FakeRoom = {
 	/** The update a scene or story runs: `updateOnline`, with the room answering each sent frame. */
@@ -61,29 +68,42 @@ export type FakeRoom = {
 	/** A connected tab for `viewer` holding the room's current view. */
 	readonly tab: (viewer: SeatId) => OnlineModel
 	readonly table: () => Table
+	/** A watched seat's tab after every view the room pushed to it, with the Commands those views produced. */
+	readonly watched: (viewer: SeatId) => Return
 }
 
 /** A room whose tests never roll. */
-export const fakeRoom = (table: Table) => rollingRoom({ table, dice: [] })
+export const fakeRoom = (table: Table) => rollingRoom({ table, dice: [], watching: [] })
 
-/** A room that resolves each roll with the next of `dice`, in order. */
+/**
+ * A room that resolves each roll with the next of `dice`, in order. Each seat in
+ * `watching` has a tab of its own, apart from the tabs a test drives, that
+ * receives every view the room pushes, as the room broadcasts to every socket.
+ */
 export const rollingRoom = ({
 	table: initial,
 	dice,
+	watching,
 }: {
 	readonly table: Table
 	readonly dice: ReadonlyArray<Dice>
+	readonly watching: ReadonlyArray<SeatId>
 }): FakeRoom => {
 	let table = initial
 	let version = 7
 	let rolls = dice
+	let action = Option.none<LastAction>()
 	const sent = new Map<number, ClientMessage>()
 
 	const frameFor = (viewer: SeatId): View => ({
 		kind: "view",
 		version,
-		view: viewOf(table, viewer),
+		view: viewOf(table, viewer, action),
 	})
+
+	const watched = new Map<SeatId, Return>(
+		Array.map(watching, seat => [seat, { model: seatedWith(frameFor(seat)) }] as const),
+	)
 
 	const settle = (game: Game): Game => {
 		const draw = projectDraw({ game })
@@ -188,13 +208,25 @@ export const rollingRoom = ({
 			onSuccess: next => {
 				table = next
 				version += 1
+				action =
+					frame.kind === "submit" && !("placement" in frame.attempt)
+						? Option.some({ seat: viewer, kind: frame.attempt.kind })
+						: Option.none()
+
+				for (const [seat, tab] of watched) watched.set(seat, receive(tab, [frameFor(seat)]))
 
 				return receive(result, [frameFor(viewer), { kind: "accepted", id: frame.id }])
 			},
 		})
 	}
 
-	return { update, tab: viewer => seatedWith(frameFor(viewer)), table: () => table }
+	return {
+		update,
+		tab: viewer => seatedWith(frameFor(viewer)),
+		table: () => table,
+		// A test watches every seat it reads this way.
+		watched: viewer => Option.getOrThrow(Option.fromNullishOr(watched.get(viewer))),
+	}
 }
 
 const answered =

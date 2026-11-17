@@ -1,6 +1,6 @@
 # Bank and owned-port exchanges
 
-> Hot-seat at `/` goes away in the next PR (M7-2). Use the online section below for new runs.
+> Hot-seat at `/` goes away in a later PR (M7-3). Use the online section below for new runs.
 
 Use public `/` after legal setup and a real roll. Read the active hand, bank, dice, owned building locations, and **Bank or owned-port exchange** options. Record before and after all five counts.
 
@@ -14,4 +14,4 @@ Never inject hands, dice, state, events, or custom-element projections into publ
 
 ## Online
 
-Only the acting seat's tab has **Bank or owned-port exchange**. Choose a pair, read `Pay N give. Receive 1 receive.`, and confirm **Exchange cards**. The acting tab's own resources change by the payment and receipt, every other tab sees the acting seat's card count change by `1 - N`, and the selector clears. The online log has no line for a bank exchange; read the hands instead. `verify-online.mjs` (journey `game`) executes exchanges in a full room game and records each pair and rate.
+Only the acting seat's tab has **Bank or owned-port exchange**. Choose a pair, read `Pay N give. Receive 1 receive.`, and confirm **Exchange cards**. The acting tab's own resources change by the payment and receipt, every other tab sees the acting seat's card count change by `1 - N`, and the selector clears. Every tab logs `Seat X traded N give for 1 receive.`, with N read from the public bank. `verify-online.mjs` (journey `game`) executes exchanges in a full room game and records each pair and rate.

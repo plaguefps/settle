@@ -1,6 +1,6 @@
 # Complete a public local game
 
-> Hot-seat at `/` goes away in the next PR (M7-2). Use the online section below for new runs.
+> Hot-seat at `/` goes away in a later PR (M7-3). Use the online section below for new runs.
 
 Use this map to verify one uninterrupted three-seat game at `/`, from initial placement through an actual own-turn victory at ten or more points. Use the parent skill's isolated launch, doctor, native preview input, recording, and cleanup procedures. Four-seat and individual input-path checks remain separate journeys.
 

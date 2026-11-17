@@ -1,6 +1,6 @@
 # Settle verification map
 
-Start with the parent skill's launch and doctor in a private tab and server. Hot-seat journeys use `/` and go away in the next PR (M7-2). Every rule map below has an `Online` section for the same journey in a room on its own stack, with one tab and one cookie jar per seat. The fresh baseline is seed 2025, three seats, empty ownership and resource hands, and supplies of 5 settlements, 15 roads and 4 cities per seat.
+Start with the parent skill's launch and doctor in a private tab and server. Hot-seat journeys use `/` and go away in a later PR (M7-3). Every rule map below has an `Online` section for the same journey in a room on its own stack, with one tab and one cookie jar per seat. The fresh baseline is seed 2025, three seats, empty ownership and resource hands, and supplies of 5 settlements, 15 roads and 4 cities per seat.
 
 - [Full-game acceptance](full-game.md) guides uninterrupted native public play from setup to ten, with strategic production, legal trades, cards, score accounting, and terminal evidence.
 - [Initial placement](initial-placement.md) covers native markers, keyboard selection, confirmation, snake order, immediate resources, ownership, and completion for three and four seats.

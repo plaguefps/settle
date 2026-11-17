@@ -1,6 +1,6 @@
 # Board and reset controls
 
-> Hot-seat only. Restart, the seat-count selector, and New board go away with hot-seat in the next PR (M7-2). A room has no reset; the host picks three or four seats by who joins before Start, and each room gets a new random board. Reload in a room is covered by [the online room map](online-room.md).
+> Hot-seat only. Restart, the seat-count selector, and New board go away with hot-seat in a later PR (M7-3). A room has no reset; the host picks three or four seats by who joins before Start, and each room gets a new random board. Reload in a room is covered by [the online room map](online-room.md).
 
 Users can restart placement, change the fixed seat count, or generate the next board.
 

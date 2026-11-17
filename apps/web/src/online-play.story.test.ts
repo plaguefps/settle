@@ -133,7 +133,15 @@ describe("online drafts", () => {
 			given(room.tab("A")),
 			message(Message.RevealedDevelopment({ expected })),
 			message(Message.ChoseDevelopment({ id: 1, expected, choice: Option.some(choice) })),
+			Command.resolve(
+				FocusOnline({ selector: "#development-choice" }),
+				Message.CompletedPlacementFocus(),
+			),
 			message(Message.CancelledDevelopment({ id: 1, expected })),
+			Command.resolve(
+				FocusOnline({ selector: "#development-open-play-monopoly" }),
+				Message.CompletedPlacementFocus(),
+			),
 			message(Message.ChoseDevelopment({ id: 1, expected, choice: Option.some(choice) })),
 			message(Message.SubmittedDevelopment({ draft })),
 			nothingSent,

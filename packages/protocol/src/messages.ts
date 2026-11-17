@@ -8,7 +8,7 @@ import {
 	TurnRejection,
 } from "@settle/game-engine"
 import { Board } from "@settle/game-model"
-import { Schema } from "effect"
+import { Record, Schema } from "effect"
 
 /** Client-chosen correlation number echoed by `Accepted` and `Rejected`. */
 export const MessageId = Schema.Int.check(
@@ -55,12 +55,49 @@ export const PlacingView = Schema.Struct({
 
 export type PlacingView = typeof PlacingView.Type
 
+/** Every engine turn attempt kind. The type fails the build if the engine adds, drops or renames one. */
+const turnKinds = {
+	"retry-deck": true,
+	"buy-development": true,
+	"play-knight": true,
+	"play-road-building": true,
+	"play-year-of-plenty": true,
+	"play-monopoly": true,
+	"free-road": true,
+	roll: true,
+	"propose-trade": true,
+	"counter-trade": true,
+	"accept-trade": true,
+	"close-trade": true,
+	maritime: true,
+	"end-turn": true,
+	build: true,
+	discard: true,
+	"move-robber": true,
+	"choose-victim": true,
+	"retry-theft": true,
+} as const satisfies { readonly [Kind in TurnAttempt["kind"]]: true }
+
+/**
+ * Who made the turn attempt the room last accepted, and its kind. Both are
+ * public at the table. The attempt itself is not sent: a discard names its cards.
+ * Views alone cannot tell an accepted trade from a closed one, or who closed it.
+ */
+export const LastAction = Schema.Struct({
+	seat: SeatId,
+	kind: Schema.Literals(Record.keys(turnKinds)),
+})
+
+export type LastAction = typeof LastAction.Type
+
 /** Normal play as one seat sees it. Its only hand and development cards are the viewer's own. */
 export const PlayingView = Schema.Struct({
 	kind: Schema.Literal("playing"),
 	viewer: SeatId,
 	board: Board,
 	view: PlayerView,
+	/** The accepted turn attempt that produced this view; none right after setup. */
+	action: Schema.Option(LastAction),
 }).check(Schema.makeFilter(ownedBy))
 
 export type PlayingView = typeof PlayingView.Type

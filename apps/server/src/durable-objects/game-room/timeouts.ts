@@ -3,6 +3,7 @@ import type { ClientMessage, Rejection } from "@settle/protocol"
 import { type BotAttempt, type BotView, decide } from "@settle/bots"
 import { Clock, Context, Effect, Layer, Option, Result } from "effect"
 import {
+	absentOf,
 	type ClockRules,
 	clockOf,
 	type Due,
@@ -13,6 +14,8 @@ import {
 	RoomClocks,
 	sideBudget,
 	sideOf,
+	standInSeats,
+	withAbsent,
 	withClock,
 } from "./clock"
 import { type RoomState, settle, step, viewFor } from "./room-state"
@@ -29,7 +32,11 @@ export class Bot extends Context.Service<
 /** The heuristic bot from `@settle/bots`. */
 export const heuristicBot = Layer.succeed(Bot, { decide })
 
-/** What made a room move: a sub-decision's clock, the main clock, or a bot playing out a turn. */
+/**
+ * What made a room move: a sub-decision's clock, the main clock, the bot
+ * playing out a main decision, or the bot standing in for an absent seat's
+ * discard or offer reply.
+ */
 export type MoveCause = Due["which"]
 
 /** One move the room made for a seat. A rejected one is an engine or bot defect and is logged. */
@@ -52,9 +59,12 @@ const kindOf = (attempt: BotAttempt): RoomMove["kind"] =>
  * `bonus` is time the active seat's own action earned on its turn clock.
  */
 export const commit = Effect.fn("GameRoom.commit")(function* (stepped: RoomState, bonus: number) {
-	const settled = yield* settle(stepped)
+	const drawn = yield* settle(stepped)
 	const now = yield* Clock.currentTimeMillis
 	const rules = yield* RoomClocks
+
+	// A won game owes nothing, so no seat stays absent after a win.
+	const settled = Option.isNone(mainOf(drawn)) ? withAbsent({ room: drawn, absent: [] }) : drawn
 
 	const clock = reconcile({
 		room: settled,
@@ -96,6 +106,11 @@ const retryLater = Effect.fn(function* (room: RoomState, cause: MoveCause) {
 					// would leave nothing due and stall the room.
 					bot: Option.map(clock.bot, ({ key }) => ({ key, next: Option.some(now + rules.turn) })),
 				},
+			})
+		case "stand":
+			return withClock({
+				room,
+				clock: { ...clock, standIn: Option.map(clock.standIn, () => now + rules.turn) },
 			})
 		case "side":
 			return withClock({
@@ -184,13 +199,22 @@ const cancelOffer = Effect.fn(function* (room: RoomState, cause: MoveCause) {
 	return Option.some(made)
 })
 
-/** Hands a main decision that ran out to the bot, which moves at once or after a pace. */
+/**
+ * Hands a main decision that ran out to the bot, which moves at once or after
+ * a pace. A turn clock running out also marks its seat absent: the room closes
+ * that seat's sockets, and the bot plays every later decision it owes until
+ * the player joins again.
+ */
 const startPlayout = Effect.fn(function* (room: RoomState, key: MainKey) {
 	const now = yield* Clock.currentTimeMillis
+	const rules = yield* RoomClocks
 	const clock = clockOf(room)
 
+	const marks =
+		key.decision === "turn" || (key.decision === "placement" && rules.placementMarksAbsent)
+
 	const playing = withClock({
-		room,
+		room: marks ? withAbsent({ room, absent: [...absentOf(room), key.seat] }) : room,
 		clock: { ...clock, main: Option.none(), bot: Option.some({ key, next: Option.some(now) }) },
 	})
 
@@ -264,6 +288,20 @@ const playOn = Effect.fn(function* (room: RoomState) {
 	)
 })
 
+/**
+ * The bot answers a sub-decision for an absent seat outside its own turn: it
+ * discards, or declines an offer. One move per pace, in seat order.
+ */
+const standIn = Effect.fn(function* (room: RoomState) {
+	for (const seat of standInSeats({ room, clock: clockOf(room) })) {
+		const made = yield* botMove(room, seat, "stand")
+
+		if (Option.isSome(made)) return made.value
+	}
+
+	return yield* retried(room, "stand")
+})
+
 const expire = (room: RoomState, which: MoveCause) => {
 	switch (which) {
 		case "side":
@@ -272,6 +310,8 @@ const expire = (room: RoomState, which: MoveCause) => {
 			return expireMain(room)
 		case "bot":
 			return playOn(room)
+		case "stand":
+			return standIn(room)
 	}
 }
 
@@ -317,7 +357,9 @@ const bonusFor = (rules: ClockRules, room: RoomState, seat: SeatId, message: Cli
 /**
  * One seat's message as the room handles it: first every room move already
  * due, then the seat's own move against the result. `caught` is the room
- * after those room moves, whether or not the seat's move is accepted.
+ * after those room moves, whether or not the seat's move is accepted. An
+ * absent seat's message is refused: the bot plays that seat until its player
+ * joins again.
  */
 export const handle = Effect.fn("GameRoom.handle")(function* ({
 	room,
@@ -329,6 +371,13 @@ export const handle = Effect.fn("GameRoom.handle")(function* ({
 	readonly message: ClientMessage
 }) {
 	const caught = yield* catchUp(room)
+
+	if (absentOf(caught.room).includes(seat)) {
+		const outcome: Result.Result<RoomState, Rejection> = Result.fail({ kind: "absent" })
+
+		return { caught, outcome }
+	}
+
 	const stepped = step({ room: caught.room, seat, message })
 
 	const rules = yield* RoomClocks
@@ -340,4 +389,33 @@ export const handle = Effect.fn("GameRoom.handle")(function* ({
 	})
 
 	return { caught, outcome }
+})
+
+/**
+ * A seat's player joined again: a socket opened with its seat cookie. Room
+ * moves already due go first. An absent seat then stops being absent: the bot
+ * stops playing it, and the decision it owes starts a normal clock from now.
+ * A seat that was not absent is unchanged.
+ */
+export const rejoin = Effect.fn("GameRoom.rejoin")(function* (room: RoomState, seat: SeatId) {
+	const caught = yield* catchUp(room)
+	const absent = absentOf(caught.room)
+
+	if (!absent.includes(seat)) return caught
+	const now = yield* Clock.currentTimeMillis
+	const rules = yield* RoomClocks
+	const back = withAbsent({ room: caught.room, absent: absent.filter(other => other !== seat) })
+	const clock = clockOf(back)
+
+	const rearmed = reconcile({
+		room: back,
+		// The playout the bot was making for this seat ends with its absence.
+		clock: { ...clock, bot: Option.filter(clock.bot, ({ key }) => key.seat !== seat) },
+		now,
+		rules,
+		moved: false,
+		bonus: 0,
+	})
+
+	return { room: withClock({ room: back, clock: rearmed }), moves: caught.moves }
 })

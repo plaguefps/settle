@@ -798,6 +798,7 @@ describe("online refused sockets", () => {
 		const lobby: View = {
 			kind: "view",
 			clocks: [],
+			absent: [],
 			version: 3,
 			view: {
 				kind: "lobby",
@@ -892,6 +893,7 @@ describe("online reload", () => {
 		const lobby: View = {
 			kind: "view",
 			clocks: [],
+			absent: [],
 			version: 2,
 			view: {
 				kind: "lobby",
@@ -1027,6 +1029,7 @@ describe("online seat removal", () => {
 	const lobbyFrame = (viewer: "A" | "B" | "C", claimed: ReadonlyArray<string>): View => ({
 		kind: "view",
 		clocks: [],
+		absent: [],
 		version: 4,
 		view: {
 			kind: "lobby",

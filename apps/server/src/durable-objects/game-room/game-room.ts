@@ -4,6 +4,7 @@ import { SeatId } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import {
 	ClientFrame,
+	inactiveClose,
 	maxClientFrame,
 	removedClose,
 	type RoomRefusal,
@@ -27,7 +28,15 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { heldHashes } from "../../seat-cookies"
 import { type Crypto, cryptoLayer, requestOrigin, uniformBelow } from "../../secrets"
-import { clockChanged, clockOf, dueOf, publicClocks, RoomClocks, scaledClockRules } from "./clock"
+import {
+	absentOf,
+	clockChanged,
+	clockOf,
+	dueOf,
+	publicClocks,
+	RoomClocks,
+	scaledClockRules,
+} from "./clock"
 import {
 	claimSeat,
 	createRoom,
@@ -42,7 +51,7 @@ import {
 	viewFor,
 	writeStored,
 } from "./room-state"
-import { arm, catchUp, handle, heuristicBot } from "./timeouts"
+import { arm, catchUp, handle, heuristicBot, rejoin } from "./timeouts"
 
 const roomKey = "room"
 
@@ -160,10 +169,15 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 				const closeRemoved = (socket: Cloudflare.WebSocket) =>
 					closeSocket(socket, removedClose.code, removedClose.reason)
 
+				const closeInactive = (socket: Cloudflare.WebSocket) =>
+					closeSocket(socket, inactiveClose.code, inactiveClose.reason)
+
 				/**
 				 * The only writer of `View` frames. The seat comes from the socket's own
 				 * attachment, and only while its credential is still the room's for that
-				 * seat: a removed seat's socket is closed and gets nothing more.
+				 * seat: a removed seat's socket is closed and gets nothing more. So is an
+				 * absent seat's: every save is followed by a broadcast, so the event that
+				 * marks a seat absent closes its sockets for inactivity.
 				 */
 				const sendView = Effect.fn(function* (socket: Cloudflare.WebSocket) {
 					const attachment = yield* socket.getAttachment(SocketSeat).pipe(Effect.option)
@@ -175,6 +189,9 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 
 					if (!holds({ room: read.room, ...attachment.value })) return yield* closeRemoved(socket)
 
+					if (absentOf(read.room).includes(attachment.value.seat))
+						return yield* closeInactive(socket)
+
 					const now = yield* Clock.currentTimeMillis
 
 					yield* send(socket, {
@@ -182,6 +199,7 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 						version: read.room.version,
 						view: viewFor({ room: read.room, viewer: attachment.value.seat }),
 						clocks: publicClocks({ room: read.room, now }),
+						absent: absentOf(read.room),
 					})
 				})
 
@@ -291,6 +309,13 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 									Array.findFirst(read.room.seats, claimed => claimed.seat === seat.value),
 								)
 
+								// Opening a socket with the seat cookie is joining again: an absent seat
+								// takes its seat back before its socket gets a view.
+								const joined = yield* rejoin(read.room, seat.value).pipe(Effect.provide(services))
+								const changed = joined.room !== read.room
+
+								if (changed) yield* save(joined.room)
+
 								const [response, socket] = yield* Cloudflare.upgrade({
 									tags: [`seat:${seat.value}`],
 								})
@@ -298,7 +323,10 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 								yield* socket
 									.setAttachment(SocketSeat, { seat: seat.value, hash: credential.hash })
 									.pipe(Effect.orDie)
-								yield* sendView(socket)
+
+								// Every seat sees the seat back, and any room move made on the way.
+								if (changed) yield* broadcast
+								else yield* sendView(socket)
 
 								return response
 							}),
@@ -350,7 +378,12 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 								yield* broadcast
 							}
 
-							return yield* reject(socket, Option.some(command.id), outcome.failure)
+							yield* reject(socket, Option.some(command.id), outcome.failure)
+
+							// The broadcast already closed an absent seat's sockets; this covers one it missed.
+							if (outcome.failure.kind === "absent") yield* closeInactive(socket)
+
+							return
 						}
 
 						yield* save(outcome.success)

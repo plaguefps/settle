@@ -130,6 +130,7 @@ const serverMessages: readonly ServerMessage[] = [
 	{
 		kind: "view",
 		clocks: [],
+		absent: [],
 		version: 0,
 		view: {
 			kind: "lobby",
@@ -147,6 +148,7 @@ const serverMessages: readonly ServerMessage[] = [
 	{
 		kind: "view",
 		clocks: [],
+		absent: [],
 		version: 3,
 		view: {
 			kind: "placing",
@@ -158,6 +160,7 @@ const serverMessages: readonly ServerMessage[] = [
 	{
 		kind: "view",
 		clocks: [],
+		absent: [],
 		version: 3,
 		view: {
 			kind: "placing",
@@ -166,11 +169,12 @@ const serverMessages: readonly ServerMessage[] = [
 			view: projectPlacement({ setup: placed.first, viewer: "C" }),
 		},
 	},
-	{ kind: "view", clocks: [], version: 20, view: playing("A") },
+	{ kind: "view", clocks: [], absent: [], version: 20, view: playing("A") },
 	{
 		kind: "view",
 		version: 20,
 		view: playing("C"),
+		absent: ["D"],
 		clocks: [
 			{
 				decision: "discard",
@@ -259,10 +263,11 @@ describe("server messages", () => {
 
 		for (const candidate of [
 			encoded,
-			{ kind: "view", clocks: [], version: 1, view: encoded },
+			{ kind: "view", clocks: [], absent: [], version: 1, view: encoded },
 			{
 				kind: "view",
 				clocks: [],
+				absent: [],
 				version: 1,
 				view: { kind: "playing", viewer: "A", board, view: encoded },
 			},
@@ -274,6 +279,7 @@ describe("server messages", () => {
 		const own = encodeServer({
 			kind: "view",
 			clocks: [],
+			absent: [],
 			version: 1,
 			view: playing("A"),
 		})
@@ -282,6 +288,7 @@ describe("server messages", () => {
 		const relabelled = {
 			kind: "view",
 			clocks: [],
+			absent: [],
 			version: 1,
 			view: { ...playing("B"), viewer: "A" },
 		}
@@ -292,6 +299,7 @@ describe("server messages", () => {
 			Schema.encodeSync(ServerMessage)({
 				kind: "view",
 				clocks: [],
+				absent: [],
 				version: 1,
 				view: { ...playing("B"), viewer: "A" },
 			}),
@@ -309,6 +317,7 @@ describe("server messages", () => {
 		const text = encodeServer({
 			kind: "view",
 			clocks: [],
+			absent: [],
 			version: 1,
 			view: { kind: "playing", viewer: "A", board, view: leaky, action: Option.none() },
 		})

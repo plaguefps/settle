@@ -33,6 +33,7 @@ export const frameOf = ({
 }): View => ({
 	kind: "view",
 	clocks: [],
+	absent: [],
 	version,
 	view: {
 		kind: "playing",

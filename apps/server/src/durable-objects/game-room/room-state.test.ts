@@ -12,6 +12,7 @@ import { createBaseBoard, Resource } from "@settle/game-model"
 import { type ClientMessage, LastAction, ServerFrame, ServerMessage } from "@settle/protocol"
 import { Array, Effect, Layer, Option, Record, Result, Schema, String as Str } from "effect"
 import { describe, expect, it } from "vite-plus/test"
+import { LegacyRoomClock } from "./clock"
 import {
 	claimSeat,
 	heldSeat,
@@ -374,6 +375,7 @@ describe("room view values", () => {
 						encodeFrame({
 							kind: "view",
 							clocks: [],
+							absent: [],
 							version: room.version,
 							view: viewFor({ room, viewer }),
 						}),
@@ -414,6 +416,7 @@ describe("room view values", () => {
 					encodeFrame({
 						kind: "view",
 						clocks: [],
+						absent: [],
 						version: room.version,
 						view: viewFor({ room, viewer }),
 					}),
@@ -511,6 +514,7 @@ describe("room discards", () => {
 			const encoded = Schema.encodeSync(ServerFrame)({
 				kind: "view",
 				clocks: [],
+				absent: [],
 				version: room.version,
 				view,
 			})
@@ -717,7 +721,7 @@ describe("room seat authority", () => {
 
 				if (view.kind !== "lobby") expect(view.view.own.id).toBe(viewer)
 				expect(() =>
-					encode({ kind: "view", clocks: [], version: room.version, view }),
+					encode({ kind: "view", clocks: [], absent: [], version: room.version, view }),
 				).not.toThrow()
 			}
 	})
@@ -1044,7 +1048,14 @@ describe("room socket attachments", () => {
 })
 
 /** A playing room as layouts 1 to 3 stored it: no clocks, and no `auto` flag on its last action. */
-const { clock: _clock, action: _action, ...layoutOneFields } = Playing.fields
+const { clock: _clock, action: _action, absent: _absent, ...layoutOneFields } = Playing.fields
+
+/** A playing room as layout 4 stored it: clocks with no stand-in, and no absent seats. */
+const encodeLayoutFour = Schema.encodeSync(
+	Schema.toCodecJson(
+		Schema.Struct({ ...layoutOneFields, action: Playing.fields.action, clock: LegacyRoomClock }),
+	),
+)
 
 const encodeLayoutOne = Schema.encodeSync(Schema.toCodecJson(Schema.Struct(layoutOneFields)))
 
@@ -1085,7 +1096,7 @@ describe("room storage", () => {
 		expect(Schema.decodeSync(StoredRoom)(valid).schema).toBe(storedRoomVersion)
 	})
 
-	it("writes every record at layout 4, with a playing room's last action and clocks", () => {
+	it("writes every record at layout 5, with a playing room's last action, clocks, and absent seats", () => {
 		const parse = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown))
 
 		const live = Option.getOrThrow(
@@ -1093,10 +1104,43 @@ describe("room storage", () => {
 		)
 
 		const written = Effect.runSync(writeStored(live))
-		expect(parse(written)).toMatchObject({ schema: 4, room: { kind: "playing" } })
+		expect(parse(written)).toMatchObject({ schema: 5, room: { kind: "playing" } })
 		expect(written).toContain('"action"')
 		expect(written).toContain('"clock"')
-		expect(parse(valid)).toMatchObject({ schema: 4, room: { kind: "lobby" } })
+		expect(written).toContain('"standIn"')
+		expect(written).toContain('"absent"')
+		expect(parse(valid)).toMatchObject({ schema: 5, room: { kind: "lobby" } })
+
+		// An absent seat survives a write and a read.
+		if (live.kind !== "playing") throw new Error("Expected a playing room")
+		const away = { ...live, absent: ["B" as const] }
+		expect(read(Option.some(Effect.runSync(writeStored(away))))).toEqual({
+			kind: "ready",
+			room: away,
+		})
+	})
+
+	it("loads a layout 4 record, written before absent seats, with no seat absent and no stand-in", () => {
+		const reencode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+
+		const live = Option.getOrThrow(
+			Array.findFirst(states, state => state.kind === "playing" && Option.isSome(state.action)),
+		)
+
+		// A playing state was found above.
+		if (live.kind !== "playing") throw new Error("Expected a playing room")
+		const { standIn: _standIn, ...legacyClock } = live.clock
+		const layoutFour = reencode({
+			schema: 4,
+			room: encodeLayoutFour({ ...live, clock: legacyClock }),
+		})
+		expect(layoutFour).not.toContain('"absent"')
+		expect(layoutFour).not.toContain('"standIn"')
+
+		expect(read(Option.some(layoutFour))).toEqual({
+			kind: "ready",
+			room: { ...live, clock: { ...live.clock, standIn: Option.none() }, absent: [] },
+		})
 	})
 
 	it("loads a layout 1 record, written before the last action, with no last action", () => {
@@ -1180,8 +1224,16 @@ describe("room storage", () => {
 				const after = viewFor({ room: rebuilt.room, viewer })
 				expect(rebuilt.room.version).toBe(live.version)
 				expect(
-					encode({ kind: "view", clocks: [], version: rebuilt.room.version, view: after }),
-				).toBe(encode({ kind: "view", clocks: [], version: live.version, view: before }))
+					encode({
+						kind: "view",
+						clocks: [],
+						absent: [],
+						version: rebuilt.room.version,
+						view: after,
+					}),
+				).toBe(
+					encode({ kind: "view", clocks: [], absent: [], version: live.version, view: before }),
+				)
 			}
 		}
 	})

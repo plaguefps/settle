@@ -75,7 +75,9 @@ const connectionText = (model: OnlineModel) => {
 					? "Disconnected: the room refuses this browser's connection."
 					: connection.reason === "removed"
 						? "Removed from the room."
-						: "Disconnected: the room sent a view for another seat."
+						: connection.reason === "inactive"
+							? "Disconnected for inactivity."
+							: "Disconnected: the room sent a view for another seat."
 		case "refused":
 			return "The room refused this browser."
 	}

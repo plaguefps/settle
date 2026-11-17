@@ -23,6 +23,7 @@ const game = initializeFixtureDeck(Result.getOrThrow(startGame({ setup: complete
 const view = (version: number): View => ({
 	kind: "view",
 	clocks: [],
+	absent: [],
 	version,
 	view: {
 		kind: "playing",

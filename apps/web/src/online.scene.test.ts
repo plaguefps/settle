@@ -51,6 +51,7 @@ describe("online lobby", () => {
 			held: Option.some({
 				kind: "view",
 				clocks: [],
+				absent: [],
 				version: 3,
 				view: {
 					kind: "lobby",
@@ -103,6 +104,7 @@ describe("online seat removal", () => {
 		held: Option.some({
 			kind: "view",
 			clocks: [],
+			absent: [],
 			version: 3,
 			view: {
 				kind: "lobby",

@@ -12,6 +12,7 @@ import { Array, Clock, Effect, Layer, Option, Result, String as Str } from "effe
 import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
 import {
+	absentOf,
 	clockChanged,
 	clockOf,
 	defaultClockRules,
@@ -491,7 +492,7 @@ describe("turn clock", () => {
 			])
 		}))
 
-	it("hands an expired turn to the bot, which moves half a second apart, and a seat's move in between is applied", () =>
+	it("hands an expired turn to the bot and marks the seat absent; the bot moves half a second apart and refuses the absent seat's own move", () =>
 		run(
 			Effect.gen(function* () {
 				const base = yield* placed(["A", "B", "C"])
@@ -501,14 +502,15 @@ describe("turn clock", () => {
 				const first = yield* alarm(room)
 				room = first.room
 				moves.push(...first.moves)
-				const time = yield* now
-				times.push(time)
-
-				// Seat A's player acts between two bot moves; the bot then waits a whole pace again.
 				const firstMove = yield* now
+				times.push(firstMove)
+				const absentAfterExpiry = absentOf(room)
+
+				// Seat A's player acts between two bot moves. The seat is absent, so the room refuses it
+				// and the bot keeps its pace.
 				yield* at(firstMove + 200)
-				room = yield* play(room, "A", maritime(room))
-				const afterHuman = clockOf(room).bot
+				const refused = yield* handle({ room, seat: "A", message: submit(maritime(room)) })
+				room = refused.caught.room
 
 				while (Option.isSome(clockOf(room).bot)) {
 					const next = yield* alarm(room)
@@ -516,23 +518,23 @@ describe("turn clock", () => {
 					moves.push(...next.moves)
 					const time = yield* now
 					times.push(time)
+
+					// The bot keeps playing A through B's whole turn as it would a present seat's: B's
+					// roll runs B's clock. Stop once the turn has passed.
+					if (Option.exists(mainOf(room), main => main.seat !== "A")) break
 				}
 
-				return { room, moves, times, afterHuman }
+				return { room, moves, times, absentAfterExpiry, refused }
 			}),
 		).then(result => {
+			expect(result.absentAfterExpiry).toEqual(["A"])
+			expect(result.refused.caught.moves).toEqual([])
+			expect(result.refused.outcome).toEqual(Result.fail({ kind: "absent" }))
 			expect(Array.getUnsafe(result.times, 0)).toBe(60_000)
-			expect(result.afterHuman).toEqual(
-				Option.some({
-					key: { decision: "turn", seat: "A", mark: 0 },
-					next: Option.some(60_200 + 500),
-				}),
-			)
-			expect(Array.getUnsafe(result.times, 1)).toBe(60_700)
 
 			// Every later bot move is exactly one pace after the one before.
 			for (const [index, time] of result.times.entries())
-				if (index > 1) expect(time - Array.getUnsafe(result.times, index - 1)).toBe(rules.pace)
+				if (index > 0) expect(time - Array.getUnsafe(result.times, index - 1)).toBe(rules.pace)
 
 			expect(Array.every(result.moves, move => move.seat === "A" && move.accepted)).toBe(true)
 			expect(Array.every(result.moves, move => move.cause === "bot")).toBe(true)
@@ -540,7 +542,7 @@ describe("turn clock", () => {
 				Option.some("end-turn"),
 			)
 
-			// The next seat's roll gets its normal clock.
+			// The next seat's roll gets its normal clock, and A stays absent.
 			expect(Option.getOrThrow(mainOf(result.room))).toEqual({
 				decision: "roll",
 				seat: "B",
@@ -550,6 +552,7 @@ describe("turn clock", () => {
 				kind: "running",
 				deadline: Option.getOrThrow(Array.last(result.times)) + 10_000,
 			})
+			expect(absentOf(result.room)).toEqual(["A"])
 		}))
 })
 
@@ -886,6 +889,7 @@ describe("alarm order", () => {
 				main: Option.some({ key, timer: { kind: "running", deadline: 5_000 } }),
 				side: Option.some(side),
 				bot: Option.none(),
+				standIn: Option.none(),
 			}),
 		).toEqual(Option.some({ at: 5_000, which: "main" }))
 		expect(
@@ -893,6 +897,7 @@ describe("alarm order", () => {
 				main: Option.some({ key, timer: { kind: "paused", left: 1_000 } }),
 				side: Option.some(side),
 				bot: Option.none(),
+				standIn: Option.none(),
 			}),
 		).toEqual(Option.some({ at: 5_000, which: "side" }))
 		expect(
@@ -900,6 +905,7 @@ describe("alarm order", () => {
 				main: Option.none(),
 				side: Option.some(side),
 				bot: Option.some({ key, next: Option.some(4_000) }),
+				standIn: Option.none(),
 			}),
 		).toEqual(Option.some({ at: 4_000, which: "bot" }))
 		expect(
@@ -907,7 +913,16 @@ describe("alarm order", () => {
 				main: Option.none(),
 				side: Option.none(),
 				bot: Option.some({ key, next: Option.none() }),
+				standIn: Option.none(),
 			}),
 		).toEqual(Option.none())
+		expect(
+			dueOf({
+				main: Option.some({ key, timer: { kind: "running", deadline: 5_000 } }),
+				side: Option.none(),
+				bot: Option.none(),
+				standIn: Option.some(4_500),
+			}),
+		).toEqual(Option.some({ at: 4_500, which: "stand" }))
 	})
 })

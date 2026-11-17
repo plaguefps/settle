@@ -17,6 +17,7 @@ import {
 	type LastAction,
 	MessageId,
 	type Rejection,
+	inactiveClose,
 	removedClose,
 	RoomCode,
 	RoomsApi,
@@ -106,11 +107,19 @@ export const Connection = Schema.Union([
 	 * sent a view for a seat this browser does not hold, which was not shown.
 	 * `socket-refused`: a claim returned this browser's seat, yet the room kept
 	 * refusing its socket. `removed`: the host removed this browser's seat; only
-	 * opening the invite link again can seat it.
+	 * opening the invite link again can seat it. `inactive`: the seat's turn
+	 * clock ran out, so the room disconnected it and a bot plays it; Join again
+	 * takes the seat back.
 	 */
 	Schema.Struct({
 		kind: Schema.Literal("stopped"),
-		reason: Schema.Literals(["seat-unknown", "seat-mismatch", "socket-refused", "removed"]),
+		reason: Schema.Literals([
+			"seat-unknown",
+			"seat-mismatch",
+			"socket-refused",
+			"removed",
+			"inactive",
+		]),
 	}),
 	/** A probe claim was refused with this room refusal kind. Retrying would not help. */
 	Schema.Struct({ kind: Schema.Literal("refused"), refusal: Schema.String }),
@@ -255,6 +264,14 @@ export const offersLeave = (connection: Connection) =>
 
 /** Shown when the host removed this browser's seat. */
 export const removedText = "The host removed you from the room."
+
+/** Shown when the room disconnected this browser because its seat's turn clock ran out. */
+export const inactiveText =
+	"You were disconnected for inactivity: your turn ran out of time. A bot is playing your seat. Join again to take it back."
+
+/** Whether the room disconnected this browser for inactivity. Only the player's Join again reconnects it. */
+export const isInactive = (connection: Connection) =>
+	connection.kind === "stopped" && connection.reason === "inactive"
 
 /**
  * How long a sent action may wait for `Accepted` or `Rejected`. The room
@@ -464,6 +481,7 @@ const rejectionText = (reason: Rejection) =>
 			malformed: () => "The room could not read that message.",
 			"too-large": () => "That message was too large for the room.",
 			"room-unavailable": () => "This room is unavailable right now. Try again later.",
+			absent: () => "A bot is playing your seat. Join again to take it back.",
 		}),
 	)
 
@@ -507,8 +525,10 @@ const failedAttempts = (connection: Connection) =>
 /** Whether the banner offers to join again: the seat may be gone, or the room never accepted it. */
 export const offersJoin = (model: OnlineModel) =>
 	Option.isSome(model.code) &&
-	((model.connection.kind === "stopped" &&
-		(model.connection.reason === "seat-unknown" || model.connection.reason === "socket-refused")) ||
+	(isInactive(model.connection) ||
+		(model.connection.kind === "stopped" &&
+			(model.connection.reason === "seat-unknown" ||
+				model.connection.reason === "socket-refused")) ||
 		(model.connection.kind === "waiting" && model.connection.attempt >= joinOfferAttempts) ||
 		Option.contains(refusedControl(model.connection), "join"))
 
@@ -875,16 +895,21 @@ const receive = (model: OnlineModel, frame: View): Return => {
 		}
 
 	if (!isNewer({ held: model.held, incoming: frame }))
-		// The room rearms clocks without a new version only when it reloads an older room or retries
-		// a move it could not make; the held view keeps its state and takes the new clocks.
+		// The room rearms clocks without a new version when it reloads an older room, retries a move
+		// it could not make, or a seat joins again; the held view keeps its state and takes the new
+		// clocks and absent seats.
 		return Option.exists(
 			model.held,
-			held => !isNewer({ held: Option.some(frame), incoming: held }) && !sameClocks(held, frame),
+			held => !isNewer({ held: Option.some(frame), incoming: held }) && !sameStatus(held, frame),
 		)
 			? {
 					model: {
 						...model,
-						held: Option.map(model.held, held => ({ ...held, clocks: frame.clocks })),
+						held: Option.map(model.held, held => ({
+							...held,
+							clocks: frame.clocks,
+							absent: frame.absent,
+						})),
 						countdown: { ...model.countdown, anchor: Option.none() },
 					},
 				}
@@ -944,7 +969,11 @@ const receive = (model: OnlineModel, frame: View): Return => {
 
 const clocksEqual = Schema.toEquivalence(View.fields.clocks)
 
-const sameClocks = (held: View, frame: View) => clocksEqual(held.clocks, frame.clocks)
+const absentEqual = Schema.toEquivalence(View.fields.absent)
+
+/** The public room status a view carries beside its game state: the clocks and the absent seats. */
+const sameStatus = (held: View, frame: View) =>
+	clocksEqual(held.clocks, frame.clocks) && absentEqual(held.absent, frame.absent)
 
 /** True while a held clock is counting down, so the countdown needs ticks. */
 export const isCounting = (model: OnlineModel) =>
@@ -991,25 +1020,28 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 						},
 					},
 		ClickedJoin: () =>
-			Option.isNone(model.code) ||
-			model.request.kind !== "none" ||
-			(model.connection.kind !== "idle" && !offersJoin(model))
-				? { model }
-				: {
-						// Retrying stops while the claim is in flight, so only one request runs. A tab that
-						// was seated stays stopped, so a failed claim still shows Reconnect and Join again.
-						model: {
-							...model,
-							connection:
-								model.connection.kind === "idle"
-									? model.connection
-									: { kind: "stopped", reason: "seat-unknown" },
-							request: { kind: "claiming" },
-							notice: Option.none(),
+			// A seat disconnected for inactivity still holds its cookie: opening a socket takes it back.
+			isInactive(model.connection) && model.request.kind === "none"
+				? { model: connect({ ...model, notice: Option.none() }, 0) }
+				: Option.isNone(model.code) ||
+					  model.request.kind !== "none" ||
+					  (model.connection.kind !== "idle" && !offersJoin(model))
+					? { model }
+					: {
+							// Retrying stops while the claim is in flight, so only one request runs. A tab that
+							// was seated stays stopped, so a failed claim still shows Reconnect and Join again.
+							model: {
+								...model,
+								connection:
+									model.connection.kind === "idle"
+										? model.connection
+										: { kind: "stopped", reason: "seat-unknown" },
+								request: { kind: "claiming" },
+								notice: Option.none(),
+							},
+							// The room assigns the lowest free seat; the named seat is a placeholder.
+							commands: [ClaimSeat({ origin: model.origin, code: model.code.value, seat: "B" })],
 						},
-						// The room assigns the lowest free seat; the named seat is a placeholder.
-						commands: [ClaimSeat({ origin: model.origin, code: model.code.value, seat: "B" })],
-					},
 		ClaimedSeat: ({ seat }) => {
 			if (model.request.kind === "probing" && Option.contains(model.seat, seat))
 				// The room still maps this browser's cookie to its seat, so the socket is refused for
@@ -1259,6 +1291,24 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 							Option.isSome(model.pending)
 								? `${removedText} Your last action was not applied.`
 								: removedText,
+						),
+					},
+				}
+
+			// The seat's turn clock ran out and a bot plays it. Nothing retries or probes: the
+			// player takes the seat back with Join again. The held clocks no longer apply.
+			if (code === inactiveClose.code)
+				return {
+					model: {
+						...model,
+						connection: { kind: "stopped", reason: "inactive" },
+						held: Option.map(model.held, held => ({ ...held, clocks: [] })),
+						pending: Option.none(),
+						placementError: Option.none(),
+						notice: Option.some(
+							Option.isSome(model.pending)
+								? `${inactiveText} Your last action was not applied.`
+								: inactiveText,
 						),
 					},
 				}

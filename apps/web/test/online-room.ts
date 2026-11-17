@@ -98,6 +98,7 @@ export const rollingRoom = ({
 	const frameFor = (viewer: SeatId): View => ({
 		kind: "view",
 		clocks: [],
+		absent: [],
 		version,
 		view: viewOf(table, viewer, action),
 	})

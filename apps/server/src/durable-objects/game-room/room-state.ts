@@ -4,6 +4,7 @@ import {
 	attemptTurn,
 	createSetup,
 	Game,
+	GameRevision,
 	projectDraw,
 	projectFor,
 	projectPlacement,
@@ -92,22 +93,89 @@ export const RoomState = Schema.Union([Lobby, Placing, Playing])
 
 export type RoomState = typeof RoomState.Type
 
-/** Version of the stored record layout written now. Layout 1 still reads; any other tag fails closed. */
-export const storedRoomVersion = 2
+/**
+ * Version of the stored record layout written now. Layouts 1 and 2 still read;
+ * any other tag fails closed.
+ */
+export const storedRoomVersion = 3
 
 /** Storage codec. One encoded, version-tagged `RoomState` is written per accepted transition. */
 export const StoredRoom = Schema.fromJsonString(
 	Schema.toCodecJson(Schema.Struct({ schema: Schema.Literal(storedRoomVersion), room: RoomState })),
 )
 
-/** Layout 1 predates `action`; its playing rooms load with no last action. */
-const StoredLayoutOne = Schema.fromJsonString(
-	Schema.toCodecJson(
-		Schema.Struct({
-			schema: Schema.Literal(1),
-			room: Schema.Union([Lobby, Placing, Schema.Struct(playingFields)]),
+/** An older record: its layout tag and its room, still in encoded form. */
+const StoredLegacy = Schema.fromJsonString(
+	Schema.Struct({ schema: Schema.Literals([1, 2]), room: Schema.Json }),
+)
+
+/**
+ * Layouts 1 and 2 stored a seven's discards as an ordered queue: the seat to
+ * discard now, then the seats after it. Layout 3 stores one discard window
+ * that every owing seat discards in at once.
+ */
+const Rest = [Schema.Record(Schema.String, Schema.Json)] as const
+
+const QueuedDiscards = Schema.StructWithRest(
+	Schema.Struct({
+		kind: Schema.Literal("playing"),
+		game: Schema.StructWithRest(
+			Schema.Struct({
+				revision: GameRevision,
+				progress: Schema.StructWithRest(
+					Schema.Struct({
+						kind: Schema.Literal("running"),
+						activity: Schema.Struct({
+							kind: Schema.Literal("discarding"),
+							queue: Schema.Struct({ actor: SeatId, remaining: Schema.Array(SeatId) }),
+						}),
+					}),
+					Rest,
+				),
+			}),
+			Rest,
+		),
+	}),
+	Rest,
+)
+
+const queuedDiscards = Schema.decodeUnknownOption(QueuedDiscards)
+
+/**
+ * Rewrites a queued discard as a window opened at the stored revision. Every
+ * seat still in the queue owes, and its old token carried that same revision,
+ * so a client holding one keeps a valid discard after the upgrade.
+ */
+const openQueuedDiscards = (room: Schema.Json): Schema.Json =>
+	Option.match(queuedDiscards(room), {
+		onNone: () => room,
+		onSome: ({ game, ...rest }) => ({
+			...rest,
+			game: {
+				...game,
+				progress: {
+					...game.progress,
+					activity: {
+						kind: "discarding",
+						window: {
+							opened: game.revision,
+							owing: [
+								game.progress.activity.queue.actor,
+								...game.progress.activity.queue.remaining,
+							],
+						},
+					},
+				},
+			},
 		}),
-	),
+	})
+
+/** Layout 2 holds every field layout 3 does. */
+const LayoutTwoRoom = Schema.toCodecJson(RoomState)
+
+/** Layout 1 predates `action`; its playing rooms load with no last action. */
+const LayoutOneRoom = Schema.toCodecJson(
+	Schema.Union([Lobby, Placing, Schema.Struct(playingFields)]),
 )
 
 /** What a room finds in storage. `unavailable` covers a record it cannot read or a version it does not know. */
@@ -116,20 +184,29 @@ export type StoredRead =
 	| { readonly kind: "ready"; readonly room: RoomState }
 	| { readonly kind: "unavailable" }
 
+const readLegacy = (text: string): Effect.Effect<RoomState, Schema.SchemaError> =>
+	Schema.decodeEffect(StoredLegacy)(text).pipe(
+		Effect.flatMap(({ schema, room }) => {
+			const upgraded = openQueuedDiscards(room)
+
+			return schema === 2
+				? Schema.decodeEffect(LayoutTwoRoom)(upgraded)
+				: Schema.decodeEffect(LayoutOneRoom)(upgraded).pipe(
+						Effect.map((room): RoomState =>
+							room.kind === "playing" ? { ...room, action: Option.none() } : room,
+						),
+					)
+		}),
+	)
+
 export const readStored = (raw: Option.Option<string>): Effect.Effect<StoredRead> =>
 	Option.match(raw, {
 		onNone: () => Effect.succeed<StoredRead>({ kind: "missing" }),
 		onSome: text =>
 			Schema.decodeEffect(StoredRoom)(text).pipe(
-				Effect.map((stored): StoredRead => ({ kind: "ready", room: stored.room })),
-				Effect.catch(() =>
-					Schema.decodeEffect(StoredLayoutOne)(text).pipe(
-						Effect.map(({ room }): StoredRead => ({
-							kind: "ready",
-							room: room.kind === "playing" ? { ...room, action: Option.none() } : room,
-						})),
-					),
-				),
+				Effect.map(stored => stored.room),
+				Effect.catch(() => readLegacy(text)),
+				Effect.map((room): StoredRead => ({ kind: "ready", room })),
 				Effect.orElseSucceed((): StoredRead => ({ kind: "unavailable" })),
 			),
 	})

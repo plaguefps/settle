@@ -1,5 +1,6 @@
 import type { SeatId } from "@settle/game-engine"
-import { decide, type BotAttempt } from "@settle/bots"
+import type { PlacingView, PlayingView } from "@settle/protocol"
+import { decide, type BotAttempt, type BotView } from "@settle/bots"
 import { createBaseBoard } from "@settle/game-model"
 import { Array, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
 import { describe, expect, it } from "vite-plus/test"
@@ -203,7 +204,43 @@ describe("bot-only games through the room", () => {
 	})
 })
 
+/** Two types are the same when each is assignable to the other. */
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
+
+/**
+ * `true` only when every key of a bot view variant, optional ones included, is
+ * a key of the view the room sends that seat, with the same type. A field such
+ * as `game?: Game` added to `BotView` makes this `false`.
+ */
+type WithinSeatView<Bot, Sent> = [Exclude<keyof Bot, keyof Sent>] extends [never]
+	? Same<
+			{ [K in keyof Bot]: K extends keyof Sent ? Same<Bot[K], Sent[K]> : false }[keyof Bot],
+			true
+		>
+	: false
+
 describe("bot input", () => {
+	it("reads only fields the room sends that seat's socket, checked on the type level", () => {
+		// Each line fails type checking unless the bot's variant is within the sent view.
+		const playing: WithinSeatView<
+			Extract<BotView, { readonly kind: "playing" }>,
+			PlayingView
+		> = true
+
+		const placing: WithinSeatView<
+			Extract<BotView, { readonly kind: "placing" }>,
+			PlacingView
+		> = true
+
+		// The checker itself refuses a variant carrying an extra optional field.
+		const widened: WithinSeatView<
+			Extract<BotView, { readonly kind: "playing" }> & Partial<{ readonly game: unknown }>,
+			PlayingView
+		> = false
+
+		expect([playing, placing, widened]).toEqual([true, true, false])
+	})
+
 	it("is a seat view, never the authoritative room", () => {
 		const board = Effect.runSync(createBaseBoard({ seed: 1 }))
 		const room: RoomState = createRoom({ board, hash: hashOf("A") })

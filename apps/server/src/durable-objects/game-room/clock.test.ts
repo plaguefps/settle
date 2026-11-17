@@ -230,6 +230,19 @@ describe("clock rules", () => {
 		expect(rules.actionBonus.build).toBe(15_000)
 		expect(rules.actionBonus["end-turn"]).toBe(0)
 
+		// Only actions a seat chooses earn time; rolling and forced moves earn none.
+		for (const kind of ["roll", "discard", "move-robber", "choose-victim", "free-road"] as const)
+			expect(rules.actionBonus[kind]).toBe(0)
+
+		for (const kind of [
+			"build",
+			"buy-development",
+			"maritime",
+			"play-knight",
+			"propose-trade",
+		] as const)
+			expect(rules.actionBonus[kind]).toBe(15_000)
+
 		const short = scaledClockRules(0.1)
 		expect(short).toMatchObject({ roll: 1_000, turn: 6_000, pace: 50, discard: 1_500 })
 		expect(short.actionBonus.build).toBe(1_500)
@@ -506,6 +519,52 @@ describe("turn clock", () => {
 		}))
 })
 
+describe("rejected room moves", () => {
+	it("retries a rejected playout move after a whole turn clock instead of stalling", () => {
+		draws.length = 0
+		let stale = Option.none<TurnAttempt>()
+		let sabotage = true
+
+		// The first playout move is a stale roll, which the room must reject.
+		const flaky = Layer.succeed(Bot, {
+			decide: view => {
+				if (sabotage && view.kind === "playing" && view.view.turn.kind === "actions") {
+					sabotage = false
+
+					return Effect.succeed(stale)
+				}
+
+				return decide(view)
+			},
+		})
+
+		return Effect.runPromise(
+			Effect.gen(function* () {
+				const base = yield* placed(["A", "B", "C"])
+				const before = turnOf(base, "A")
+
+				// Play starts with seat A before its roll.
+				if (before.kind !== "awaiting-roll") throw new Error("Expected a roll")
+				stale = Option.some(before.roll)
+				let room = yield* rolled(base)
+				const first = yield* alarm(room)
+				room = first.room
+				const retryAt = Option.getOrThrow(dueOf(clockOf(room))).at
+				const second = yield* alarm(room)
+
+				return { first: first.moves, retryAt, second: second.moves }
+			}).pipe(
+				Effect.provide([entropy, Layer.succeed(RoomClocks, rules), flaky, TestClock.layer()]),
+			),
+		).then(result => {
+			expect(result.first).toEqual([{ seat: "A", kind: "roll", cause: "bot", accepted: false }])
+			expect(result.retryAt).toBe(60_000 + rules.turn)
+			expect(result.second.length).toBeGreaterThan(0)
+			expect(Array.every(result.second, move => move.accepted)).toBe(true)
+		})
+	})
+})
+
 describe("seven clocks", () => {
 	it("pauses the turn clock through a shared discard window and the robber, and the bot discards for every seat still owing", () =>
 		run(
@@ -728,9 +787,9 @@ describe("development card clocks", () => {
 			expect(sideDeadline(second)).toBe(22_000)
 			expect(mainTimer(second)).toEqual({ kind: "paused", left: 73_000 })
 
-			// The seat's own last free road ends the sub-decision and earns 15 s more.
+			// The last free road ends the sub-decision; a forced free road earns no time.
 			expect(sideOf(room)).toEqual(Option.none())
-			expect(mainTimer(room)).toEqual({ kind: "running", deadline: 14_000 + 88_000 })
+			expect(mainTimer(room)).toEqual({ kind: "running", deadline: 14_000 + 73_000 })
 		}))
 })
 

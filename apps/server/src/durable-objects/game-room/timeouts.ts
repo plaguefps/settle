@@ -95,7 +95,9 @@ const retryLater = Effect.fn(function* (room: RoomState, cause: MoveCause) {
 				room,
 				clock: {
 					...clock,
-					bot: Option.map(clock.bot, ({ key }) => ({ key, next: Option.none() })),
+					// A rejected playout move waits a whole turn clock; clearing `next`
+					// would leave nothing due and stall the room.
+					bot: Option.map(clock.bot, ({ key }) => ({ key, next: Option.some(now + rules.turn) })),
 				},
 			})
 		case "side":

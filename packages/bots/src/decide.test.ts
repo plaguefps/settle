@@ -1,0 +1,530 @@
+import type { BotAttempt, BotView, PlayingBotView } from "./view"
+import {
+	attemptPlacement,
+	type BuildAttempt,
+	type PlayerTurn,
+	type PlayerView,
+	type SeatId,
+	type TurnAttempt,
+} from "@settle/game-engine"
+import { Resource, type HexId, type VertexId } from "@settle/game-model"
+import { Array, Effect, Option, Order, pipe, Record } from "effect"
+import { describe, expect, it } from "vite-plus/test"
+import { pips } from "./board"
+import { decide } from "./decide"
+import { afterRoll, awaitingRoll, board, freshSetup, placing, playing } from "./fixture"
+
+const run = (view: BotView): Option.Option<BotAttempt> => Effect.runSync(decide(view))
+
+const attempt = (view: BotView): BotAttempt => Option.getOrThrow(run(view))
+
+/** The turn attempt a playing view yields. */
+const act = (view: BotView): TurnAttempt => {
+	const chosen = attempt(view)
+
+	// Playing views only ever yield turn attempts.
+	if ("placement" in chosen) throw new Error("Expected a turn attempt")
+
+	return chosen
+}
+
+type Actions = Extract<PlayerTurn, { kind: "actions" }>
+
+const empty = { lumber: 0, wool: 0, grain: 0, brick: 0, ore: 0 }
+
+const hexPips = (vertex: VertexId) =>
+	pipe(
+		board.hexes,
+		Array.filter(hex => hex.vertices.includes(vertex)),
+		Array.reduce(0, (sum, hex) => sum + pips(hex.face)),
+	)
+
+/** Seat A after its roll, with every projected option taken away; tests add back what they need. */
+const actionsView = (
+	turn: Partial<Omit<Actions, "kind">>,
+	view: Partial<PlayerView> = {},
+): PlayingBotView => {
+	const base = playing({ game: afterRoll(), viewer: "A" })
+
+	// The fixture always projects seat A's actions.
+	if (base.view.turn.kind !== "actions") throw new Error("Expected actions")
+
+	return {
+		...base,
+		view: {
+			...base.view,
+			...view,
+			turn: {
+				...base.view.turn,
+				builds: [],
+				maritime: [],
+				buy: Option.none(),
+				plays: [],
+				...turn,
+			},
+		},
+	}
+}
+
+const tokenOf = (view: PlayingBotView) => {
+	// Every fixture turn here carries an end-turn token.
+	if (view.view.turn.kind !== "actions") throw new Error("Expected actions")
+
+	return view.view.turn.endTurn.expected
+}
+
+const withTurn = (base: PlayingBotView, turn: PlayerTurn, view: Partial<PlayerView> = {}) => ({
+	...base,
+	view: { ...base.view, ...view, turn },
+})
+
+const ownVertices = (view: PlayingBotView, seat: SeatId) =>
+	Array.map(
+		Array.filter(view.view.buildings, building => building.seat === seat),
+		building => building.vertex,
+	)
+
+describe("initial placement", () => {
+	it("settles on the richer of two offered vertices, whichever is listed first", () => {
+		const view = placing({ setup: freshSetup(), viewer: "A" })
+
+		// Fresh setup always asks seat A for a settlement.
+		if (view.view.progress.kind !== "settlement") throw new Error("Expected a settlement")
+
+		const ranked = Array.sort(
+			view.view.progress.legalVertices,
+			Order.mapInput(Order.Number, hexPips),
+		)
+
+		const poor = Option.getOrThrow(Array.head(ranked))
+		const rich = Option.getOrThrow(Array.last(ranked))
+
+		for (const legalVertices of [
+			[poor, rich],
+			[rich, poor],
+		]) {
+			const narrowed = {
+				...view,
+				view: { ...view.view, progress: { ...view.view.progress, legalVertices } },
+			}
+
+			expect(attempt(narrowed)).toMatchObject({ placement: { kind: "settlement", vertex: rich } })
+		}
+	})
+
+	it("places both rounds for every seat using only projected targets", () => {
+		let setup = freshSetup()
+		let placed = 0
+
+		for (;;) {
+			const owed = Array.getSomes(
+				Array.map(["A", "B", "C"] as const, seat => run(placing({ setup, viewer: seat }))),
+			)
+
+			if (owed.length === 0) break
+			// Exactly one seat owes a placement; the others are waiting.
+			expect(owed).toHaveLength(1)
+			const next = Option.getOrThrow(Array.head(owed))
+
+			if (!("placement" in next)) throw new Error("Expected a placement")
+			const result = attemptPlacement({ setup, attempt: next })
+
+			expect(result.kind).toBe("accepted")
+
+			if (result.kind === "accepted") setup = result.setup
+			placed++
+		}
+
+		expect(placed).toBe(12)
+	})
+
+	it("owes nothing while another seat places", () => {
+		expect(run(placing({ setup: freshSetup(), viewer: "B" }))).toEqual(Option.none())
+	})
+})
+
+describe("before the roll", () => {
+	it("rolls", () => {
+		expect(act(playing({ game: awaitingRoll(), viewer: "A" }))).toMatchObject({ kind: "roll" })
+	})
+
+	it("plays a ready Knight first only when the robber blocks its own hex", () => {
+		const base = playing({ game: awaitingRoll(), viewer: "A" })
+
+		// The fixture gives seat A the roll.
+		if (base.view.turn.kind !== "awaiting-roll") throw new Error("Expected a roll")
+		const { roll } = base.view.turn
+		const knight = { kind: "play-knight", expected: roll.expected } as const
+		const own = ownVertices(base, "A")
+
+		const blocked = Option.getOrThrow(
+			Array.findFirst(
+				board.hexes,
+				hex => hex.face.terrain !== "desert" && Array.some(own, v => hex.vertices.includes(v)),
+			),
+		).id
+
+		const clear = Option.getOrThrow(
+			Array.findFirst(board.hexes, hex =>
+				Array.every(base.view.buildings, building => !hex.vertices.includes(building.vertex)),
+			),
+		).id
+
+		const turn = { kind: "awaiting-roll", roll, plays: [knight] } as const
+
+		expect(act(withTurn(base, turn, { robber: blocked }))).toEqual(knight)
+		expect(act(withTurn(base, turn, { robber: clear }))).toEqual(roll)
+	})
+})
+
+describe("after the roll", () => {
+	const hand = { lumber: 3, wool: 3, grain: 3, brick: 3, ore: 3 }
+
+	const offered = (view: PlayingBotView) => {
+		const expected = tokenOf(view)
+		const own = Option.getOrThrow(Array.head(ownVertices(view, "A")))
+
+		const free = Option.getOrThrow(
+			Array.findFirst(
+				board.vertices,
+				vertex => !Array.some(view.view.buildings, building => building.vertex === vertex.id),
+			),
+		).id
+
+		const road = Option.getOrThrow(
+			Array.findFirst(board.edges, edge => edge.vertices.includes(free)),
+		).id
+
+		const city: BuildAttempt = { kind: "build", expected, target: { kind: "city", vertex: own } }
+
+		const settlement: BuildAttempt = {
+			kind: "build",
+			expected,
+			target: { kind: "settlement", vertex: free },
+		}
+
+		const roadBuild: BuildAttempt = {
+			kind: "build",
+			expected,
+			target: { kind: "road", edge: road },
+		}
+
+		return { city, settlement, road: roadBuild }
+	}
+
+	it("builds a city before a settlement, and a settlement before a road", () => {
+		const probe = actionsView({})
+		const { city, settlement, road } = offered(probe)
+		const own = { ...probe.view.own, hand }
+
+		expect(act(actionsView({ builds: [road, settlement, city] }, { own }))).toEqual(city)
+		expect(act(actionsView({ builds: [road, settlement] }, { own }))).toEqual(settlement)
+	})
+
+	it("ends the turn when nothing is offered", () => {
+		const view = actionsView({})
+
+		expect(act(view)).toMatchObject({ kind: "end-turn" })
+	})
+
+	it("buys a development card when the purchase does not set its goal back", () => {
+		const view = actionsView({})
+		const buy = { kind: "buy-development", expected: tokenOf(view) } as const
+
+		const rich = actionsView(
+			{ buy: Option.some(buy) },
+			{ own: { ...view.view.own, hand: { ...empty, ore: 4, wool: 2, grain: 4 } } },
+		)
+
+		expect(act(rich)).toEqual(buy)
+
+		// Buying with one ore and two grain would leave a city further away.
+		const saving = actionsView(
+			{ buy: Option.some(buy) },
+			{ own: { ...view.view.own, hand: { ...empty, ore: 1, wool: 1, grain: 2 } } },
+		)
+
+		expect(act(saving)).toMatchObject({ kind: "end-turn" })
+	})
+
+	it("trades surplus with the bank toward its goal and never below its reserve", () => {
+		const view = actionsView({})
+		const expected = tokenOf(view)
+
+		const maritime = Array.flatMap(Resource.literals, give =>
+			Array.map(
+				Array.filter(Resource.literals, receive => receive !== give),
+				receive => ({ kind: "maritime", expected, give, receive }) as const,
+			),
+		)
+
+		// One grain short of a city, five spare lumber.
+		const own = { ...view.view.own, hand: { ...empty, ore: 3, grain: 1, lumber: 5 } }
+
+		expect(act(actionsView({ maritime }, { own }))).toMatchObject({
+			kind: "maritime",
+			give: "lumber",
+			receive: "grain",
+		})
+
+		// Without spare cards it keeps its hand rather than trade away ore it needs.
+		const short = { ...view.view.own, hand: { ...empty, ore: 4, grain: 1 } }
+
+		expect(act(actionsView({ maritime }, { own: short }))).toMatchObject({ kind: "end-turn" })
+	})
+})
+
+describe("development cards", () => {
+	it("plays Year of Plenty for the cards its goal lacks", () => {
+		const view = actionsView({})
+		const expected = tokenOf(view)
+		const own = { ...view.view.own, hand: { ...empty, ore: 3 } }
+		const bricks = { kind: "play-year-of-plenty", expected, cards: { ...empty, brick: 2 } } as const
+		const grain = { kind: "play-year-of-plenty", expected, cards: { ...empty, grain: 2 } } as const
+
+		expect(act(actionsView({ plays: [bricks, grain] }, { own }))).toEqual(grain)
+	})
+
+	it("plays Monopoly only when opponents hold enough of the resource", () => {
+		const view = actionsView({})
+		const expected = tokenOf(view)
+		const ore = { kind: "play-monopoly", expected, resource: "ore" } as const
+		const wool = { kind: "play-monopoly", expected, resource: "wool" } as const
+		const own = { ...view.view.own, hand: empty }
+
+		// Nineteen of each exist: a bank of 12 ore and an empty hand leave 7 with opponents.
+		const bank = { lumber: 19, wool: 18, grain: 19, brick: 19, ore: 12 }
+
+		expect(act(actionsView({ plays: [wool, ore] }, { own, bank }))).toEqual(ore)
+
+		const scarce = { ...bank, ore: 17 }
+
+		expect(act(actionsView({ plays: [wool, ore] }, { own, bank: scarce }))).toMatchObject({
+			kind: "end-turn",
+		})
+	})
+
+	it("plays Road Building and then places its free roads from the projected edges", () => {
+		const view = actionsView({})
+		const expected = tokenOf(view)
+		const roadBuilding = { kind: "play-road-building", expected } as const
+
+		expect(act(actionsView({ plays: [roadBuilding] }))).toEqual(roadBuilding)
+
+		const roads = Array.map(Array.take(board.edges, 3), edge => ({
+			kind: "free-road" as const,
+			expected,
+			edge: edge.id,
+		}))
+
+		const chosen = act(withTurn(view, { kind: "free-roads", roads }))
+
+		expect(roads).toContainEqual(chosen)
+	})
+
+	it("plays a ready Knight after the roll when nothing better applies", () => {
+		const view = actionsView({})
+		const knight = { kind: "play-knight", expected: tokenOf(view) } as const
+
+		expect(act(actionsView({ plays: [knight] }))).toEqual(knight)
+	})
+})
+
+describe("seven", () => {
+	const base = () => actionsView({})
+
+	it("discards exactly the required count, from what it holds most of", () => {
+		const view = base()
+		const expected = tokenOf(view)
+		const own = { ...view.view.own, hand: { ...empty, ore: 5, grain: 2, wool: 1, lumber: 1 } }
+		const discard = act(withTurn(view, { kind: "discarding", expected, required: 4 }, { own }))
+
+		expect(discard).toEqual({ kind: "discard", expected, cards: { ...empty, ore: 3, grain: 1 } })
+	})
+
+	it("discards the required count for every hand sample", () => {
+		const view = base()
+		const expected = tokenOf(view)
+
+		for (let sample = 0; sample < 200; sample++) {
+			const hand = {
+				lumber: sample % 5,
+				wool: (sample * 7) % 6,
+				grain: (sample * 3) % 4,
+				brick: (sample * 11) % 5,
+				ore: (sample * 13) % 7,
+			}
+
+			const size = Array.reduce(Resource.literals, 0, (sum, r) => sum + hand[r])
+
+			if (size < 8) continue
+			const required = Math.floor(size / 2)
+			const own = { ...view.view.own, hand }
+			const result = act(withTurn(view, { kind: "discarding", expected, required }, { own }))
+
+			if (result.kind !== "discard") throw new Error("Expected a discard")
+
+			expect(Array.reduce(Resource.literals, 0, (sum, r) => sum + result.cards[r])).toBe(required)
+			expect(Array.every(Resource.literals, r => result.cards[r] <= hand[r])).toBe(true)
+		}
+	})
+
+	const robberMoves = (view: PlayingBotView, hexes: ReadonlyArray<HexId>) =>
+		Array.map(hexes, hex => ({
+			kind: "move-robber" as const,
+			expected: tokenOf(view),
+			target: { kind: "hex" as const, hex },
+		}))
+
+	it("never moves the robber onto its own hex while another hex is offered", () => {
+		const view = base()
+
+		const moves = robberMoves(
+			view,
+			Array.map(
+				Array.filter(board.hexes, hex => hex.id !== view.view.robber),
+				hex => hex.id,
+			),
+		)
+
+		const own = ownVertices(view, "A")
+		const chosen = act(withTurn(view, { kind: "moving-robber", moves }))
+
+		if (chosen.kind !== "move-robber") throw new Error("Expected a robber move")
+		const hex = Option.getOrThrow(Array.findFirst(board.hexes, hex => hex.id === chosen.target.hex))
+
+		expect(Array.some(own, vertex => hex.vertices.includes(vertex))).toBe(false)
+	})
+
+	it("blocks the leader when two hexes produce alike", () => {
+		const view = base()
+
+		// Two non-adjacent hexes with the same number, each holding one opponent settlement.
+		const numbered = Array.filter(
+			board.hexes,
+			hex => hex.id !== view.view.robber && pips(hex.face) > 0,
+		)
+
+		const [first, second] = Option.getOrThrow(
+			Array.findFirst(
+				Array.flatMap(numbered, left => Array.map(numbered, right => [left, right] as const)),
+				([left, right]) =>
+					left.id < right.id &&
+					pips(left.face) === pips(right.face) &&
+					!Array.some(right.vertices, vertex => left.vertices.includes(vertex)),
+			),
+		)
+
+		const buildings = [
+			{
+				vertex: Option.getOrThrow(Array.head(first.vertices)),
+				seat: "B" as const,
+				kind: "settlement" as const,
+			},
+			{
+				vertex: Option.getOrThrow(Array.head(second.vertices)),
+				seat: "C" as const,
+				kind: "settlement" as const,
+			},
+		]
+
+		const seats = Array.map(view.view.seats, seat => ({
+			...seat,
+			points: seat.id === "C" ? 6 : 2,
+			handCount: 3,
+		}))
+
+		const moves = robberMoves(view, [first.id, second.id])
+
+		expect(act(withTurn(view, { kind: "moving-robber", moves }, { buildings, seats }))).toEqual(
+			Option.getOrThrow(Array.last(moves)),
+		)
+	})
+
+	it("steals from the victim holding the most cards", () => {
+		const view = base()
+		const expected = tokenOf(view)
+
+		const seats = Array.map(view.view.seats, seat => ({
+			...seat,
+			handCount: seat.id === "C" ? 5 : 2,
+		}))
+
+		const choices = Array.map(["B", "C"] as const, victim => ({
+			kind: "choose-victim" as const,
+			expected,
+			victim,
+		}))
+
+		expect(act(withTurn(view, { kind: "choosing-victim", choices }, { seats }))).toMatchObject({
+			victim: "C",
+		})
+	})
+})
+
+describe("trades and idle seats", () => {
+	it("declines every offer made to it", () => {
+		const view = base()
+		const expected = tokenOf(view)
+		const close = { kind: "close-trade", expected } as const
+
+		const responding: PlayerTurn = {
+			kind: "responding",
+			accept: Option.some({ kind: "accept-trade", expected }),
+			rejection: Option.none(),
+			counter: Option.some(expected),
+			close,
+		}
+
+		expect(act(withTurn(view, responding))).toEqual(close)
+	})
+
+	it("never proposes a trade", () => {
+		const view = base()
+
+		const proposing: PlayerTurn = {
+			kind: "proposing",
+			proposals: [{ expected: tokenOf(view), to: "A" }],
+		}
+
+		expect(run(withTurn(view, proposing))).toEqual(Option.none())
+	})
+
+	it("owes nothing when the view hands it no decision", () => {
+		const view = base()
+
+		expect(run(withTurn(view, { kind: "none" }))).toEqual(Option.none())
+		expect(run({ kind: "lobby" })).toEqual(Option.none())
+		expect(run(playing({ game: afterRoll(), viewer: "B" }))).toEqual(Option.none())
+	})
+
+	function base() {
+		return actionsView({})
+	}
+})
+
+describe("privacy", () => {
+	it("accepts only a seat's own projected view", () => {
+		const game = afterRoll()
+		const setup = freshSetup()
+
+		// Type-level guards: none of these values is a seat view, so none compiles.
+		// @ts-expect-error A full Game holds every hand and the deck order.
+		const fromGame = () => decide(game)
+		// @ts-expect-error A Setup is the unprojected placement state.
+		const fromSetup = () => decide(setup)
+		// @ts-expect-error A room-like record carrying the game instead of a projected view.
+		const fromRoom = () => decide({ kind: "playing", viewer: "A", board, game })
+
+		expect([fromGame, fromSetup, fromRoom]).toHaveLength(3)
+
+		// What it does accept holds no other seat's hand or development cards.
+		const view = playing({ game, viewer: "A" }).view
+
+		expect(Array.sort(Record.keys(view.own), Order.String)).toEqual(["development", "hand", "id"])
+		expect(view.own.id).toBe("A")
+		expect(Array.every(view.seats, seat => !("hand" in seat) && !("development" in seat))).toBe(
+			true,
+		)
+	})
+})

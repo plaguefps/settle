@@ -152,7 +152,7 @@ The agreed clocks apply to every player:
 
 The turn clock pauses while other seats discard. It keeps running during a trade offer, so offers cannot stretch a turn. If the turn clock runs out while an offer is open, the offer is cancelled.
 
-When a turn clock runs out, the bot plays out the rest of that turn, and the seat counts as absent. The bot then plays the seat's later decisions as soon as they arrive. The player takes the seat back by reconnecting, and picks up wherever the bot left off. Each browser shows a plain text countdown for the decision in front of it.
+When a turn clock runs out, the bot plays out the rest of that turn, and the seat counts as absent. The room disconnects that player's browser for inactivity, and the browser does not reconnect on its own. The bot then plays the seat's later decisions as soon as they arrive. The player takes the seat back by joining again, and picks up wherever the bot left off. Each browser shows a plain text countdown for the decision in front of it.
 
 A bot acts as soon as it holds a decision, after a short pause of about 500 milliseconds so players can follow and later animations can finish. In this milestone a bot declines every trade offer and proposes none.
 

@@ -141,18 +141,24 @@ A game in progress never stalls or ends because a player left. Every decision a 
 
 The agreed clocks apply to every player:
 
-| Decision               | Clock                                                                                                  | When it runs out        |
-| ---------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------- |
-| Before the roll        | 10 seconds                                                                                             | The room rolls.         |
-| The turn after rolling | 1 minute. Each action adds 15 seconds, up to 1 minute 30 seconds. Per-action amounts may change later. | The bot acts.           |
-| A trade offer          | 10 seconds                                                                                             | The offer is cancelled. |
-| A discard              | 15 seconds                                                                                             | The bot discards.       |
+| Decision                                                  | Clock                                                                                                  | When it runs out                            |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| A seat's initial placement                                | 3 minutes                                                                                              | The bot places for that seat.               |
+| Before the roll                                           | 10 seconds                                                                                             | The room rolls.                             |
+| The turn after rolling                                    | 1 minute. Each action adds 15 seconds, up to 1 minute 30 seconds. Per-action amounts may change later. | The bot plays out the turn.                 |
+| Moving the robber, choosing a victim, or a card's choices | 10 seconds each                                                                                        | The bot chooses.                            |
+| A trade offer or counter                                  | 10 seconds, fresh for each new offer or counter                                                        | The offer is cancelled.                     |
+| A discard                                                 | 15 seconds, one shared window; every seat that owes a discard discards at once                         | The bot discards for each seat still owing. |
+
+The turn clock pauses while other seats discard. It keeps running during a trade offer, so offers cannot stretch a turn. If the turn clock runs out while an offer is open, the offer is cancelled.
+
+When a turn clock runs out, the bot plays out the rest of that turn, and the seat counts as absent. The bot then plays the seat's later decisions as soon as they arrive. The player takes the seat back by reconnecting, and picks up wherever the bot left off. Each browser shows a plain text countdown for the decision in front of it.
 
 A bot acts as soon as it holds a decision, after a short pause of about 500 milliseconds so players can follow and later animations can finish. In this milestone a bot declines every trade offer and proposes none.
 
 ### Current progress
 
-Not started. `packages/bots` is a scaffold. There are no clocks, so today the game waits for an absent player. The planned design is heuristic: the bot scores the legal options the engine projects for its seat and picks the best one. Clocks for initial placement, the robber, card choices, and simultaneous discards are still open.
+Not started. `packages/bots` is a scaffold. There are no clocks, so today the game waits for an absent player. The planned design is heuristic: the bot scores the legal options the engine projects for its seat and picks the best one. Discards are taken one seat at a time today; the agreed rule makes them simultaneous.
 
 ## 9. Release polish
 

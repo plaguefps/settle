@@ -1,28 +1,32 @@
 const labels = {
+	lobby: "Seats join the lobby",
 	placing: "Place settlements and roads",
-	"deck-pending": "Shuffle the deck",
-	"deck-failed": "Shuffle failed",
-	"before-roll": "Your turn before rolling",
-	"roll-pending": "Roll the dice",
-	"after-roll": "Build, buy, or trade",
 	finished: "Game won",
 }
 
+export const title = "From lobby to normal turns"
+
+export const state = v =>
+	v.draw !== "none"
+		? v.draw === "deck"
+			? "Final placement: the room shuffles the deck"
+			: "Roll: the room draws the dice"
+		: v.phase === "playing"
+			? v.rolled
+				? "Build, buy, or trade"
+				: "Your turn before rolling"
+			: labels[v.phase]
+
 const steps = {
+	Claim: "a seat joins",
+	Start: "the host starts with three or four seats",
 	Place: "you place the next piece",
-	DeckComplete: "the deck is ready",
-	DeckFail: "the shuffle fails",
-	Retry: "you retry the shuffle",
 	Roll: "you roll the dice",
-	RollComplete: "the dice arrive [ordinary roll]",
-	RollFail: "the dice draw fails",
+	Settle: "the room draws before saving",
 	Build: "you build",
 	EndTurn: "you end your turn",
 	Win: "your score reaches victory",
+	Save: "the room saves and sends each seat its view",
 }
-
-export const title = "From placement to normal turns"
-
-export const state = v => labels[v.phase]
 
 export const step = action => steps[action.replace(/\(.*/, "")] ?? null

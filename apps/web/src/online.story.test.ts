@@ -195,6 +195,31 @@ describe("online submits", () => {
 		)
 	})
 
+	it("keeps a shown rejection when a reconnect re-sends the view it already holds", () => {
+		const after = run(holding(5), [
+			Message.AttemptedTurn({ attempt: roll }),
+			Message.ReceivedFrame({
+				epoch: 1,
+				message: {
+					kind: "rejected",
+					id: Option.some(1),
+					reason: { kind: "turn", reason: { kind: "invalid-request" } },
+				},
+			}),
+			Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+			Message.ElapsedReconnectDelay({ epoch: 1 }),
+			Message.OpenedSocket({ epoch: 2 }),
+			// The upgrade's snapshot repeats the held version; adopting it again would reset the page.
+			frameMessage(2, frame(5)),
+		])
+
+		expect(after.model.connection).toEqual({ kind: "open", epoch: 2, attempt: 1 })
+		expect(after.model.held).toEqual(Option.some(frame(5)))
+		expect(after.model.placementError).toEqual(
+			Option.some("The room rejected that action: invalid-request. Choose a current action."),
+		)
+	})
+
 	it("settles the pending action when a rejection carries no id", () => {
 		const after = run(holding(5), [
 			Message.AttemptedTurn({ attempt: roll }),

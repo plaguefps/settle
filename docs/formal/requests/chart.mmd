@@ -1,13 +1,24 @@
 ---
-title: "Request recovery"
+title: "Room commands and views"
 ---
 stateDiagram-v2
-  s0: Ready for an action
-  s1: Waiting for a result
-  s2: Result failed
+  s0: Showing the current view
+  s1: Showing an older view#59; the newer one is on its way
+  s2: Disconnected#59; the pending action is abandoned
+  s3: Waiting for the room's answer
+  s4: Waiting for the room's answer#59; the room has moved on
   [*] --> s0
-  s0 --> s1: you request an action
-  s1 --> s2: the action fails
-  s1 --> s0: the matching result arrives or you restart
-  s2 --> s0: you restart
-  s2 --> s1: you retry with a fresh request
+  s0 --> s1: another seat acts or the room accepts it and pushes the new view
+  s0 --> s2: the connection drops
+  s0 --> s3: you act from the view you hold
+  s1 --> s2: the connection drops
+  s1 --> s0: a newer view arrives
+  s1 --> s4: you act from the view you hold
+  s2 --> s0: you reconnect#59; the room sends the current view
+  s3 --> s4: another seat acts or the room accepts it and pushes the new view
+  s3 --> s2: the connection drops
+  s2 --> s1: you reconnect#59; the room sends the current view
+  s4 --> s2: the connection drops
+  s4 --> s3: a newer view arrives
+  s3 --> s0: the room's answer arrives
+  s4 --> s1: the room's answer arrives

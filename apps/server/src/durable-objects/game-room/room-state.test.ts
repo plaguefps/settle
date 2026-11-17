@@ -1130,10 +1130,12 @@ describe("room storage", () => {
 		// A playing state was found above.
 		if (live.kind !== "playing") throw new Error("Expected a playing room")
 		const { standIn: _standIn, ...legacyClock } = live.clock
+
 		const layoutFour = reencode({
 			schema: 4,
 			room: encodeLayoutFour({ ...live, clock: legacyClock }),
 		})
+
 		expect(layoutFour).not.toContain('"absent"')
 		expect(layoutFour).not.toContain('"standIn"')
 

@@ -595,7 +595,8 @@ const botThrough = Effect.fn(function* (start: RoomState, seat: SeatId) {
 		const next = yield* alarm(room)
 		room = next.room
 		moves.push(...next.moves)
-		times.push(yield* now)
+		const time = yield* now
+		times.push(time)
 	}
 
 	return { room, moves, times }
@@ -702,7 +703,8 @@ describe("absent seats", () => {
 				room = stood.room
 				const afterStandIn = room
 				yield* at(1_000)
-				room = yield* play(room, "B", yield* choice(room, "B"))
+				const own = yield* choice(room, "B")
+				room = yield* play(room, "B", own)
 
 				return { opened, stood, afterStandIn, room }
 			}),

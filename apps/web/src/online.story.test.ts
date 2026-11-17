@@ -10,6 +10,7 @@ import { Message } from "./message"
 import {
 	ClaimSeat,
 	describeChange,
+	inactiveText,
 	initOnline,
 	notConnectedText,
 	notSentText,
@@ -1164,5 +1165,115 @@ describe("online seat removal", () => {
 		expect(reloaded.model.connection).toEqual({ kind: "idle" })
 		expect(reloaded.commands).toEqual([])
 		expect(reloaded.model.request).toEqual({ kind: "none" })
+	})
+})
+
+describe("online inactivity", () => {
+	const ticking: View = {
+		...frame(5),
+		clocks: [
+			{
+				decision: "turn",
+				seats: ["A"],
+				timer: { kind: "running", deadline: 1_000_060_000, left: 60_000 },
+			},
+		],
+	}
+
+	const inactive = Message.ClosedSocket({ epoch: 1, code: 4002, reason: "inactive" })
+
+	it("stops on the inactivity close with its message and Join again, and never reconnects on its own", () => {
+		const closed = run(seatedWith(ticking), [inactive])
+
+		expect(closed.commands).toEqual([])
+		expect(closed.model.connection).toEqual({ kind: "stopped", reason: "inactive" })
+		expect(closed.model.notice).toEqual(Option.some(inactiveText))
+		expect(offersJoin(closed.model)).toBe(true)
+		expect(offersReconnect(closed.model.connection)).toBe(false)
+		expect(offersLeave(closed.model.connection)).toBe(false)
+
+		// The board stays on screen; its clocks no longer apply.
+		expect(closed.model.seat).toEqual(Option.some("A"))
+		expect(Option.map(closed.model.held, held => held.version)).toEqual(Option.some(5))
+		expect(Option.map(closed.model.held, held => held.clocks)).toEqual(Option.some([]))
+
+		// No stale timer or socket event reconnects, probes, or claims.
+		const later = run(closed.model, [
+			Message.ElapsedReconnectDelay({ epoch: 1 }),
+			Message.FailedSocket({ epoch: 1 }),
+			Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+			Message.HeldConnection({ epoch: 1 }),
+			Message.ClickedReconnect(),
+		])
+
+		expect(later.commands).toEqual([])
+		expect(later.model).toEqual(closed.model)
+	})
+
+	it("says a pending action was not applied when the inactivity close arrives, and never resends it", () => {
+		const closed = run(holding(5), [
+			Message.AttemptedTurn({ attempt: rollOf(frame(5)) }),
+			inactive,
+			Message.FailedSend({ id: 1, reason: "not-connected" }),
+			Message.TimedOutReply({ id: 1 }),
+		])
+
+		expect(closed.model.notice).toEqual(
+			Option.some(`${inactiveText} Your last action was not applied.`),
+		)
+		expect(closed.model.pending).toEqual(Option.none())
+		expect(names(closed.commands)).toEqual(["SendFrame", "AwaitReply"])
+		expect(closed.model.connection).toEqual({ kind: "stopped", reason: "inactive" })
+	})
+
+	it("joins again with the seat cookie it holds: a fresh socket, no claim, and the room's view adopted", () => {
+		const closed = run(seatedWith(ticking), [inactive]).model
+		const join = run(closed, [Message.ClickedJoin()])
+
+		expect(join.commands).toEqual([])
+		expect(join.model.connection).toEqual({
+			kind: "connecting",
+			epoch: 2,
+			attempt: 0,
+			seated: true,
+		})
+		expect(join.model.notice).toEqual(Option.none())
+
+		// The room answers on the new socket; the same version takes the room's clocks back.
+		const back = run(join.model, [Message.OpenedSocket({ epoch: 2 }), frameMessage(2, ticking)])
+
+		expect(back.model.connection).toEqual({ kind: "open", epoch: 2, attempt: 0 })
+		expect(back.model.held).toEqual(Option.some(ticking))
+		expect(names(back.commands)).toEqual(["ConfirmStable"])
+	})
+
+	it("still reconnects on its own with backoff after an ordinary drop", () => {
+		const dropped = run(holding(5), [Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" })])
+
+		expect(dropped.model.connection).toEqual({ kind: "waiting", epoch: 1, attempt: 1 })
+		expect(dropped.commands).toEqual([{ name: "WaitToReconnect", args: { epoch: 1, attempt: 1 } }])
+
+		const retried = run(dropped.model, [
+			Message.ElapsedReconnectDelay({ epoch: 1 }),
+			Message.FailedSocket({ epoch: 2 }),
+		])
+
+		expect(retried.model.connection).toEqual({ kind: "waiting", epoch: 2, attempt: 2 })
+		expect(retried.commands).toEqual([{ name: "WaitToReconnect", args: { epoch: 2, attempt: 2 } }])
+	})
+
+	it("explains a refusal for an absent seat", () => {
+		const refused = run(holding(5), [
+			Message.AttemptedTurn({ attempt: rollOf(frame(5)) }),
+			frameMessage(1, frame(5)),
+			Message.ReceivedFrame({
+				epoch: 1,
+				message: { kind: "rejected", id: Option.some(1), reason: { kind: "absent" } },
+			}),
+		])
+
+		expect(refused.model.placementError).toEqual(
+			Option.some("A bot is playing your seat. Join again to take it back."),
+		)
 	})
 })

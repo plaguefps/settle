@@ -1,7 +1,7 @@
 import type { SeatId, SetupAttempt, TurnAttempt } from "@settle/game-engine"
 import type { ClientMessage, Rejection } from "@settle/protocol"
 import { type BotAttempt, type BotView, decide } from "@settle/bots"
-import { Clock, Context, Effect, Layer, Option, Result } from "effect"
+import { Array, Clock, Context, Effect, Layer, Option, Result } from "effect"
 import {
 	absentOf,
 	type ClockRules,
@@ -404,7 +404,12 @@ export const rejoin = Effect.fn("GameRoom.rejoin")(function* (room: RoomState, s
 	if (!absent.includes(seat)) return caught
 	const now = yield* Clock.currentTimeMillis
 	const rules = yield* RoomClocks
-	const back = withAbsent({ room: caught.room, absent: absent.filter(other => other !== seat) })
+
+	const back = withAbsent({
+		room: caught.room,
+		absent: Array.filter(absent, other => other !== seat),
+	})
+
 	const clock = clockOf(back)
 
 	const rearmed = reconcile({

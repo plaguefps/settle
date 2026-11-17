@@ -47,6 +47,8 @@ type GameStats = {
 	readonly sharedDiscards: number
 	/** Of those, the ones where a later roster seat discarded before an earlier one. */
 	readonly laterFirst: number
+	/** Robber moves, every one checked against the mover's own buildings. */
+	readonly robberMoves: number
 }
 
 const kindOf = (attempt: BotAttempt) => {
@@ -78,6 +80,7 @@ const playBotGame = ({
 		let turns = 0
 		let sharedDiscards = 0
 		let laterFirst = 0
+		let robberMoves = 0
 		let decisions = 0
 
 		for (let round = 0; round < maxDecisions; round++) {
@@ -112,6 +115,26 @@ const playBotGame = ({
 				laterFirst++
 
 			for (const { seat, attempt } of order) {
+				if (
+					room.kind === "playing" &&
+					!("placement" in attempt) &&
+					attempt.kind === "move-robber"
+				) {
+					const hex = Array.findFirst(room.game.board.hexes, each => each.id === attempt.target.hex)
+
+					const own = Array.filter(
+						room.game.buildings,
+						building =>
+							building.seat === seat &&
+							Option.exists(hex, each => each.vertices.includes(building.vertex)),
+					)
+
+					// No robber move in the whole game lands on a hex with the mover's own building.
+					expect(Option.isSome(hex)).toBe(true)
+					expect(own, `Seed ${seed}: ${seat} moved the robber onto its own building`).toEqual([])
+					robberMoves++
+				}
+
 				const stepped = step({ room, seat, message: { kind: "submit", id: decisions++, attempt } })
 
 				if (Result.isFailure(stepped))
@@ -140,6 +163,7 @@ const playBotGame = ({
 			kinds,
 			sharedDiscards,
 			laterFirst,
+			robberMoves,
 		} satisfies GameStats
 	}).pipe(Effect.provide(seeded), Random.withSeed(seed))
 
@@ -165,7 +189,7 @@ describe("bot-only games through the room", () => {
 
 				Effect.runSync(
 					Effect.logInfo(
-						`bot game seats=${stats.seats} seed=${stats.seed} winner=${stats.winner} turns=${stats.turns} decisions=${stats.decisions} sharedDiscards=${stats.sharedDiscards} laterFirst=${stats.laterFirst} ${kinds}`,
+						`bot game seats=${stats.seats} seed=${stats.seed} winner=${stats.winner} turns=${stats.turns} decisions=${stats.decisions} sharedDiscards=${stats.sharedDiscards} laterFirst=${stats.laterFirst} robberMoves=${stats.robberMoves} ${kinds}`,
 					),
 				)
 			})
@@ -175,6 +199,7 @@ describe("bot-only games through the room", () => {
 		expect(played).toHaveLength(seeds.length * 2)
 		expect(Array.reduce(played, 0, (sum, stats) => sum + stats.sharedDiscards)).toBeGreaterThan(0)
 		expect(Array.reduce(played, 0, (sum, stats) => sum + stats.laterFirst)).toBeGreaterThan(0)
+		expect(Array.reduce(played, 0, (sum, stats) => sum + stats.robberMoves)).toBeGreaterThan(0)
 	})
 })
 

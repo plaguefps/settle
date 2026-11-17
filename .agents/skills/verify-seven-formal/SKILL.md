@@ -5,9 +5,9 @@ description: Use when changing Settle's seven resolution state machine or its gu
 
 # Verify seven resolution
 
-Promise: Discard obligations finish in roster order, the victim stays locked across retry, and resource transfers conserve cards.
+Promise: Every owing seat discards half its hand exactly once, in any order, and the robber moves only after the last discard; the victim stays locked across retry, and resource transfers conserve cards.
 
-User harm: A skipped discard or duplicate theft would give a seat extra cards.
+User harm: A skipped or repeated discard, a robber move before every discard, or a duplicate theft would give a seat extra cards or cost one too many. A discard made stale by another seat's discard would block the seven.
 
 ## Run
 
@@ -21,17 +21,17 @@ Read every TLA+ result with `/statechart`. Use that skill's current instructions
 
 ## Coverage and correspondence
 
-Last confirmed source commit: `f9d835fe3edfcfc73b28bf17e270d967d46c3f5e`.
+Last confirmed source commit: `b5e1752c`, on branch `m8-2-simultaneous-discards`; move it to the merged commit after merge.
 
-`packages/game-engine/src/game.ts`: `completeRoll` (seven branch), `actor`, `sevenAttempt`, `completeTheft`, `resolveTheft`, `failTheft`. `packages/game-engine/src/seven.test.ts` exercises concrete three- and four-seat states, exact revision reserves, index mapping, and failed draws.
+`packages/game-engine/src/game.ts`: `DiscardWindow`, `completeRoll` (seven branch), `discard`, `sevenAttempt`, `completeTheft`, `resolveTheft`, `failTheft`, and the discard-window checks in `isValidGame`. `packages/game-engine/src/seven.test.ts` exercises concrete three- and four-seat windows with two, three, and four owing seats discarding in every order from tokens captured before any discard, stale, duplicate, non-owing, wrong-count and closed-window rejections, exact revision reserves, index mapping, and failed draws.
 
 Engine only. On the room path, `step` in `apps/server/src/durable-objects/game-room/room-state.ts` passes each discard, robber move, and victim choice to `attemptTurn` after checking the socket's seat, and `settle` resolves the theft draw with room entropy in the same event. The room therefore never stores `theft-pending` and never reaches `Fail` or `Retry`: those steps describe the engine's exported `failTheft` and `retry-theft` path, which only the engine suite exercises. Room seat binding and freshness are covered by the requests skill.
 
-`Discard` removes four cards and advances the frozen queue in one step. `Move` combines legal robber relocation with the no-victim/choose-victim branch. `Choose` commits the victim and request. `Fail`, `Retry`, and `Draw` follow the engine activity variants. The ready state retains the roller; the actor during discard is the queue head.
+`Discard(s, t)` lets any seat `s` still in `owing` discard four cards with token `t`, which must equal `opened`, the window's revision; it removes `s` from `owing`, advances `revision`, and moves to the robber only when `owing` empties. `revision` advancing while `opened` stays fixed is the engine's token design: one seat's discard leaves the other's token valid. `times` counts each seat's discards. `Move` combines legal robber relocation with the no-victim/choose-victim branch. `Choose` commits the victim and request. `Fail`, `Retry`, and `Draw` follow the engine activity variants. The ready state retains the roller.
 
-Bounds and assumptions: Two obligated seats with eight cards each, one roller with zero cards, one abstract resource; one victim choice among the two seats. Retries start only below revision 3. `bank` counts cards returned by discarding, not the full 19-card supply.
+Bounds and assumptions: Two owing seats with eight cards each, one roller with zero cards who owes nothing, one abstract resource; one victim choice among the two seats. Retries start only below revision 5 (two discards and one choice precede them). `bank` counts cards returned by discarding, not the full 19-card supply. `SimultaneousAndConserved` requires conserved cards, at most one discard per seat, `owing` holding exactly the seats that have not discarded, no discard by the roller, and no phase past discarding while a seat still owes.
 
-Outside the model: Hex geometry, five-resource vectors, weighted theft selection, empty-victim legality, all four-seat queue subsets, maximum-safe-integer capacity, and Knight timing. Concrete engine tests supplement these abstractions.
+Outside the model: Hex geometry, five-resource vectors, weighted theft selection, empty-victim legality, three- and four-owing windows, maximum-safe-integer capacity, and Knight timing. Concrete engine tests supplement these abstractions, including every order of two, three, and four owing seats. A stored layout 1 or 2 record holding the old ordered queue loads as a window opened at its stored revision; `room-state.test.ts` covers that upgrade.
 
 All models permit unchanged steps to represent rejected inputs and idle users. Their deadlock checks do not prove eventual completion. No fairness or liveness property is checked. TLA+ explores a hand-maintained abstraction, not TypeScript execution; the real engine suites check representative correspondence, not exhaustive refinement.
 
@@ -39,11 +39,11 @@ All models permit unchanged steps to represent rejected inputs and idle users. T
 
 Run `node .agents/skills/verify-seven-formal/scripts/check.mjs --mutations`. This copies the workspace into a temporary directory and installs its pinned dependencies there. The model mutation must make TLC report an invariant violation. The source mutation changes the copied engine file, requires every named test to fail, and restores the file; the restored model and suite must then pass again. Working source is never changed, including on SIGINT, SIGTERM, or SIGKILL. The all-checks entry point runs subsystems serially. Cancellation can leave a disposable temporary directory, but cannot leave working source mutated. Set `FORMAL_KEEP_SCRATCH=1` to retain mutation test logs.
 
-Change discard subtraction to addition in `sevenAttempt`; `seven.test.ts` must fail “3 seats discard once in roster order with roller C” and “4 seats discard once in roster order with roller C”. The same model mutation violates `OrderedAndConserved`.
+Source mutations in `discard`, each required to fail “3 seats discard at once in every order with roller C” and “4 seats discard at once in every order with roller C”: discard subtraction becomes addition; the first discard moves to the robber; the token is checked against the current revision instead of the window's (also fails “rejects stale, duplicate, non-owing, wrong-count and closed-window discards”); the owing-seat check is dropped (also fails that rejection case). Model mutations, each required to violate `SimultaneousAndConserved`: discard adds cards; the robber moves after any discard; a discarding seat stays owing.
 
 ## Handle changes and failures
 
-Compare covered files against the sync commit with `git diff f9d835fe3edfcfc73b28bf17e270d967d46c3f5e -- packages/game-engine/src/game.ts packages/game-engine/src/seven.test.ts apps/server/src/durable-objects/game-room/room-state.ts`. Review the named functions, not just the model. Update the model when behavior intentionally changes. Keep atomic actions aligned with synchronous engine calls.
+Compare covered files against the sync commit with `git diff b5e1752c -- packages/game-engine/src/game.ts packages/game-engine/src/seven.test.ts apps/server/src/durable-objects/game-room/room-state.ts`. Review the named functions, not just the model. Update the model when behavior intentionally changes. Keep atomic actions aligned with synchronous engine calls.
 
 On a violation, read `/statechart` and replay each action against the real engine using its public API or the existing fixture tests. Treat a path that does not reproduce as a modeling error until evidence shows otherwise. Report confirmed code findings without changing product code or weakening invariants. Tool or parsing failures are not verification passes.
 

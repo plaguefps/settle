@@ -1,34 +1,41 @@
 ---- MODULE Seven ----
 EXTENDS Naturals, Sequences, TLC
-VARIABLES phase, queue, discarded, hands, bank, victim, locked, revision, request, stolen
-vars == <<phase, queue, discarded, hands, bank, victim, locked, revision, request, stolen>>
-Init == /\ phase = "discarding" /\ queue = <<1,2>> /\ discarded = <<>>
-        /\ hands = <<8,8,0>> /\ bank = 0 /\ victim = 0 /\ locked = 0
+Owing0 == {1,2}
+VARIABLES phase, owing, times, hands, bank, opened, victim, locked, revision, request, stolen
+vars == <<phase, owing, times, hands, bank, opened, victim, locked, revision, request, stolen>>
+Init == /\ phase = "discarding" /\ owing = Owing0 /\ times = <<0,0,0>>
+        /\ hands = <<8,8,0>> /\ bank = 0 /\ opened = 0 /\ victim = 0 /\ locked = 0
         /\ revision = 0 /\ request = 0 /\ stolen = 0
-Discard == /\ phase = "discarding"
-           /\ hands' = [hands EXCEPT ![Head(queue)] = @ - 4] /\ bank' = bank + 4
-           /\ discarded' = Append(discarded,Head(queue)) /\ queue' = Tail(queue)
-           /\ phase' = IF Len(queue) = 1 THEN "moving-robber" ELSE phase
-           /\ UNCHANGED <<victim,locked,revision,request,stolen>>
+Discard(s, t) == /\ phase = "discarding" /\ s \in owing /\ t = opened
+                 /\ hands' = [hands EXCEPT ![s] = @ - 4] /\ bank' = bank + 4
+                 /\ times' = [times EXCEPT ![s] = @ + 1] /\ owing' = owing \ {s}
+                 /\ revision' = revision + 1
+                 /\ phase' = IF owing' = {} THEN "moving-robber" ELSE phase
+                 /\ UNCHANGED <<opened,victim,locked,request,stolen>>
 Move == /\ phase = "moving-robber" /\ phase' \in {"choosing-victim","ready"}
-        /\ UNCHANGED <<queue,discarded,hands,bank,victim,locked,revision,request,stolen>>
+        /\ UNCHANGED <<owing,times,hands,bank,opened,victim,locked,revision,request,stolen>>
 Choose(v) == /\ phase = "choosing-victim" /\ v \in {1,2}
              /\ victim' = v /\ locked' = v /\ phase' = "theft-pending"
              /\ revision' = revision + 1 /\ request' = revision + 1
-             /\ UNCHANGED <<queue,discarded,hands,bank,stolen>>
+             /\ UNCHANGED <<owing,times,hands,bank,opened,stolen>>
 Fail == /\ phase = "theft-pending" /\ phase' = "theft-failed" /\ revision' = revision + 1
-        /\ UNCHANGED <<queue,discarded,hands,bank,victim,locked,request,stolen>>
-Retry == /\ phase = "theft-failed" /\ revision < 3
+        /\ UNCHANGED <<owing,times,hands,bank,opened,victim,locked,request,stolen>>
+Retry == /\ phase = "theft-failed" /\ revision < 5
          /\ phase' = "theft-pending" /\ revision' = revision + 1 /\ request' = revision + 1
-         /\ UNCHANGED <<queue,discarded,hands,bank,victim,locked,stolen>>
+         /\ UNCHANGED <<owing,times,hands,bank,opened,victim,locked,stolen>>
 Draw(r) == /\ phase = "theft-pending" /\ r = request
            /\ hands' = [hands EXCEPT ![victim] = @ - 1, ![3] = @ + 1]
            /\ stolen' = stolen + 1 /\ phase' = "ready"
-           /\ UNCHANGED <<queue,discarded,bank,victim,locked,revision,request>>
+           /\ UNCHANGED <<owing,times,bank,opened,victim,locked,revision,request>>
 Idle == UNCHANGED vars
-Next == Discard \/ Move \/ (\E v \in {1,2}: Choose(v)) \/ Fail \/ Retry \/ (\E r \in 0..3: Draw(r)) \/ Idle
-OrderedAndConserved == /\ hands[1] + hands[2] + hands[3] + bank = 16
-                       /\ discarded = SubSeq(<<1,2>>,1,Len(discarded))
-                       /\ (phase # "discarding" => queue = <<>>)
-                       /\ victim = locked /\ stolen <= 1
+Next == (\E s \in 1..3, t \in 0..2: Discard(s, t)) \/ Move \/ (\E v \in {1,2}: Choose(v))
+        \/ Fail \/ Retry \/ (\E r \in 0..5: Draw(r)) \/ Idle
+SimultaneousAndConserved ==
+    /\ hands[1] + hands[2] + hands[3] + bank = 16
+    /\ \A s \in 1..3: times[s] <= 1
+    /\ \A s \in Owing0: (s \in owing) <=> (times[s] = 0)
+    /\ times[3] = 0 /\ owing \subseteq Owing0
+    /\ bank = 4 * (times[1] + times[2]) /\ revision >= times[1] + times[2]
+    /\ (phase # "discarding" => owing = {})
+    /\ victim = locked /\ stolen <= 1
 ====

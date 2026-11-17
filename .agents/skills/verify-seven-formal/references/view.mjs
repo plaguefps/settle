@@ -1,5 +1,5 @@
 const labels = {
-	discarding: "Seats discard in order",
+	discarding: "Owing seats discard, any order",
 	"moving-robber": "Move the robber",
 	"choosing-victim": "Choose a victim",
 	"theft-pending": "Draw a resource",
@@ -8,7 +8,7 @@ const labels = {
 }
 
 const steps = {
-	Discard: "the next seat discards half",
+	Discard: "an owing seat discards half",
 	Move: "you move the robber",
 	Choose: "you choose a victim",
 	Fail: "the draw fails",
@@ -20,4 +20,7 @@ export const title = "Resolve a seven"
 
 export const state = v => labels[v.phase]
 
-export const step = action => steps[action.replace(/\(.*/, "")] ?? null
+export const step = (action, _from, to) =>
+	action.startsWith("Discard") && to.phase !== "discarding"
+		? "the last owing seat discards half"
+		: (steps[action.replace(/\(.*/, "")] ?? null)

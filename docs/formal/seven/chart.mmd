@@ -2,14 +2,14 @@
 title: "Resolve a seven"
 ---
 stateDiagram-v2
-  s0: Seats discard in order
+  s0: Owing seats discard, any order
   s1: Move the robber
   s2: Choose a victim
   s3: Resume your turn
   s4: Draw a resource
   s5: Draw failed#59; victim locked
   [*] --> s0
-  s0 --> s1: the next seat discards half
+  s0 --> s1: the last owing seat discards half
   s1 --> s2: you move the robber
   s1 --> s3: you move the robber
   s2 --> s4: you choose a victim

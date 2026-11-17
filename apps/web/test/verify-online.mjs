@@ -1453,25 +1453,28 @@ const clockText = page => p(() => page.locator("#clock-status").textContent())
 
 /** Waits until the text of `selector` in `page` matches `source`. */
 const shows = (page, selector, source, timeout = 60000) =>
-	p(() =>
-		page
-			.waitForFunction(
-				([selector, source]) =>
-					new RegExp(source).test(String(document.querySelector(selector)?.textContent ?? "")),
-				[selector, source],
-				{ timeout },
-			)
-			.catch(async error => {
-				const text = await page.locator(selector).textContent()
-				const log = await page.locator('[aria-label="Game log"] p').allTextContents()
+	Effect.tryPromise(() =>
+		page.waitForFunction(
+			([selector, source]) =>
+				new RegExp(source).test(String(document.querySelector(selector)?.textContent ?? "")),
+			[selector, source],
+			{ timeout },
+		),
+	).pipe(
+		// A missed wait says what the page showed instead, and its game log.
+		Effect.catch(error =>
+			Effect.gen(function* () {
+				const text = yield* p(() => page.locator(selector).textContent())
+				const log = yield* p(() => page.locator('[aria-label="Game log"] p').allTextContents())
 
-				throw new Error(
-					`${selector} never matched /${source}/; it reads: ${text}; log: ${log.join(" | ")}`,
-					{
-						cause: error,
-					},
+				return yield* Effect.die(
+					new Error(
+						`${selector} never matched /${source}/; it reads: ${text}; log: ${log.join(" | ")}`,
+						{ cause: error },
+					),
 				)
 			}),
+		),
 	)
 
 /** Waits until a line of `page`'s game log matches `source`, and returns that line. */

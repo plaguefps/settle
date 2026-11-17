@@ -1,10 +1,4 @@
-import {
-	attemptTurn,
-	projectFor,
-	type Game,
-	type PlayDevelopmentAttempt,
-	type SeatId,
-} from "@settle/game-engine"
+import { attemptTurn, projectFor, type Game, type SeatId } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { Array, Effect, Option } from "effect"
 import {
@@ -305,7 +299,7 @@ describe("online card controls", () => {
 			at(offerGame(), "A"),
 			expect(selector("#trade-close-proposer")).toExist(),
 			expect(selector("#buy-development")).toBeDisabled(),
-			expect(selector("#reveal-development")).toExist(),
+			expect(text(/^knight: \d+ ready; \d+ bought this turn$/)).toExist(),
 			expectAll(all.selector('button[id^="development-open-"]')).toHaveCount(0),
 		)
 	})
@@ -335,25 +329,16 @@ describe("online card controls", () => {
 		["the tab has stopped", { ...model, connection: { kind: "stopped", reason: "seat-unknown" } }],
 	]
 
-	/** Seat A's own view of `game`, with its development hand revealed and `choice` drafted. */
-	const revealed = (game: Game, choice: Option.Option<PlayDevelopmentAttempt>): OnlineModel => {
-		const model = at(game, "A")
-		const view = projectFor({ game, viewer: "A" })
-		const expected = { generation: view.generation, revision: view.revision, seat: view.own.id }
-
-		return { ...model, developmentHand: Option.some({ id: 1, expected, choice }) }
-	}
-
-	const knight = revealed(developmentGame({ card: "knight", beforeRoll: false }), Option.none())
+	const knight = at(developmentGame({ card: "knight", beforeRoll: false }), "A")
 	const monopolyGame = developmentGame({ card: "monopoly", beforeRoll: false })
 
-	const monopoly = revealed(
-		monopolyGame,
-		Array.findFirst(
+	const monopoly = {
+		...at(monopolyGame, "A"),
+		developmentChoice: Array.findFirst(
 			developmentAttempts(projectFor({ game: monopolyGame, viewer: "A" })).plays,
 			play => play.kind === "play-monopoly",
 		),
-	)
+	}
 
 	it("enables buy and every play while connected and idle, with the roll and end-turn controls", () => {
 		run(at(purchaseGame(), "A"), expect(selector("#buy-development")).toBeEnabled())

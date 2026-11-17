@@ -1,6 +1,7 @@
 import {
 	attemptTurn,
 	createSetup,
+	DevelopmentCard,
 	Game,
 	projectFor,
 	projectSetup,
@@ -8,7 +9,7 @@ import {
 	type SeatId,
 } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { Array, Option, Record, Schema } from "effect"
+import { Array, Option, Record, Schema, String as Str } from "effect"
 import {
 	all,
 	change,
@@ -23,6 +24,7 @@ import {
 	scene,
 	selector,
 	text,
+	textContent,
 	type as typeInput,
 	type SceneSimulation,
 	type SceneStep,
@@ -662,32 +664,63 @@ describe("online negotiation", () => {
 		})
 })
 
-const reveal = click(role("button", { name: "Reveal seat A development hand" }))
+/** A tab whose seat holds no development card names one only in its own empty rows, log included. */
+const namesNoCard = (simulation: SceneSimulation<OnlineModel, Message, never>) => {
+	assert(
+		Array.reduce(DevelopmentCard.literals, textContent(simulation.html), (page, kind) =>
+			Str.replace(`${kind}: 0 ready; 0 bought this turn`, "")(page),
+		),
+	).not.toMatch(/knight|road-building|year-of-plenty|monopoly|victory-point/)
+
+	return simulation
+}
 
 describe("online development cards", () => {
-	it("keeps a bought card hidden until its own seat reveals it, and from every other tab", () => {
-		const room = fakeRoom(playing(purchaseGame()))
+	it("lists a bought card in its buyer's tab without a click and off turn, and only the deck count elsewhere", () => {
+		const game = purchaseGame()
+		const room = rollingRoom({ table: playing(game), dice: [[2, 2]], watching: everySeat })
+		const deck = new RegExp(`^Development deck: ${projectFor({ game, viewer: "B" }).deck - 1}\\.`)
+
+		/** The tab `seat` has watched since before the purchase, its log included. */
+		const watching = (
+			seat: SeatId,
+			...steps: ReadonlyArray<SceneStep<OnlineModel, Message, never>>
+		) => scene({ update: room.update, view: onlineView }, given(room.watched(seat).model), ...steps)
 
 		tab(
 			room,
 			"A",
-			expect(text(/knight: /)).not.toExist(),
 			click(role("button", { name: "Buy development card" })),
 			roomAnswers(1),
-			expect(text(/knight: /)).not.toExist(),
-			reveal,
 			expect(text("knight: 0 ready; 1 bought this turn")).toExist(),
 			expect(role("button", { name: "Play knight" })).not.toExist(),
-			click(role("button", { name: "Hide development hand" })),
-			expect(text(/knight: /)).not.toExist(),
 		)
+
+		for (const seat of ["B", "C"] as const)
+			watching(
+				seat,
+				namesNoCard,
+				expect(gameLog).toHaveText("Seat A bought a development card."),
+				expect(text(deck)).toExist(),
+			)
 
 		tab(
 			room,
-			"B",
-			expect(text(/knight: /)).not.toExist(),
-			expectAll(all.role("button", { name: /^Reveal seat/ })).toHaveCount(0),
+			"A",
+			click(role("button", { name: "End turn" })),
+			roomAnswersFocusing(1, "#turn-status"),
 		)
+
+		tab(room, "B", click(role("button", { name: "Roll dice" })), roomAnswers(1))
+
+		watching(
+			"A",
+			expect(text("Dice 2 + 2 = 4")).toExist(),
+			expect(text("knight: 1 ready; 0 bought this turn")).toExist(),
+			expect(role("button", { name: "Play knight" })).not.toExist(),
+		)
+
+		for (const seat of ["B", "C"] as const) watching(seat, namesNoCard)
 	})
 
 	for (const beforeRoll of [true, false])
@@ -727,7 +760,6 @@ describe("online development cards", () => {
 			tab(
 				room,
 				"A",
-				reveal,
 				click(role("button", { name: "Play knight" })),
 				roomAnswersFocusing(1, "#placement-target"),
 				expect(selector("#turn-status")).toHaveText(
@@ -762,7 +794,6 @@ describe("online development cards", () => {
 			tab(
 				room,
 				"A",
-				reveal,
 				click(role("button", { name: `Choose ${card}` })),
 				focused("#development-choice"),
 				click(role("button", { name: "Cancel card choice" })),
@@ -772,8 +803,6 @@ describe("online development cards", () => {
 				change(selector("#development-choice"), choice),
 				click(role("button", { name: "Play selected card" })),
 				roomAnswers(1),
-				expect(role("button", { name: "Reveal seat A development hand" })).toExist(),
-				reveal,
 				expect(text(`${card}: 0 ready; 0 bought this turn`)).toExist(),
 			)
 		})
@@ -811,7 +840,6 @@ describe("online development cards", () => {
 		tab(
 			room,
 			"A",
-			reveal,
 			click(role("button", { name: "Play road-building" })),
 			roomAnswersFocusing(1, "#placement-target"),
 			expect(role("combobox", { name: "Free road target" })).toExist(),
@@ -849,7 +877,6 @@ describe("online development cards", () => {
 		tab(
 			fakeRoom(playing(game)),
 			"A",
-			reveal,
 			click(role("button", { name: "Play road-building" })),
 			roomAnswers(1),
 			change(selector("#placement-target"), Array.getUnsafe(free.roads, 0).edge),
@@ -862,7 +889,6 @@ describe("online development cards", () => {
 		tab(
 			fakeRoom(playing(limitedRoadGame(15))),
 			"A",
-			reveal,
 			expect(role("button", { name: "Play road-building" })).not.toExist(),
 		)
 	})
@@ -871,7 +897,6 @@ describe("online development cards", () => {
 		tab(
 			fakeRoom(playing(scarcePlentyGame(1))),
 			"A",
-			reveal,
 			click(role("button", { name: "Choose year-of-plenty" })),
 			focused("#development-choice"),
 			expect(role("option", { name: "1 ore" })).toExist(),
@@ -880,14 +905,12 @@ describe("online development cards", () => {
 			expect(selector(`${panel("A")} dl`)).toHaveText(
 				handText({ lumber: 0, wool: 0, grain: 0, brick: 0, ore: 1 }),
 			),
-			reveal,
 			expect(role("button", { name: "Choose year-of-plenty" })).not.toExist(),
 		)
 
 		tab(
 			fakeRoom(playing(scarcePlentyGame(0))),
 			"A",
-			reveal,
 			expect(text("year-of-plenty: 1 ready; 0 bought this turn")).toExist(),
 			expect(role("button", { name: "Choose year-of-plenty" })).not.toExist(),
 		)
@@ -927,7 +950,6 @@ describe("online development cards", () => {
 			tab(
 				fakeRoom(playing(winningDevelopmentAction(card))),
 				"A",
-				reveal,
 				click(role("button", { name: `Play ${card}` })),
 				...(card === "road-building"
 					? [
@@ -1082,16 +1104,12 @@ describe("online log in every tab", () => {
 		])
 	})
 
-	it("logs a purchase in every tab without naming the card, and points only the buyer at its hand", () => {
+	it("logs a purchase in every tab without naming the card", () => {
 		const room = rollingRoom({ table: playing(purchaseGame()), dice: [], watching: everySeat })
 
 		tab(room, "A", click(role("button", { name: "Buy development card" })), roomAnswers(1))
 
-		logsRead(room, everySeat, seat => [
-			seat === "A"
-				? "Seat A bought a development card. Reveal your hand to inspect it."
-				: "Seat A bought a development card.",
-		])
+		logsRead(room, everySeat, () => ["Seat A bought a development card."])
 	})
 
 	for (const card of ["knight", "road-building"] as const)
@@ -1102,7 +1120,7 @@ describe("online log in every tab", () => {
 				watching: everySeat,
 			})
 
-			tab(room, "A", reveal, click(role("button", { name: `Play ${card}` })), roomAnswers(1))
+			tab(room, "A", click(role("button", { name: `Play ${card}` })), roomAnswers(1))
 
 			logsRead(room, everySeat, () => [`Seat A played ${card}.`])
 		})
@@ -1124,7 +1142,6 @@ describe("online log in every tab", () => {
 			tab(
 				room,
 				"A",
-				reveal,
 				click(role("button", { name: `Choose ${card}` })),
 				focused("#development-choice"),
 				change(

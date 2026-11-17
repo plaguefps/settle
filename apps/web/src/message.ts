@@ -66,28 +66,14 @@ export const parseDiscard = (fields: DiscardDraft["fields"]) =>
 		),
 	)
 
-export const DevelopmentHandUI = Schema.Struct({
-	id: Schema.Int,
-	expected: TurnToken,
-	choice: Schema.Option(PlayDevelopmentAttempt),
-})
-
-export type DevelopmentHandUI = typeof DevelopmentHandUI.Type
-
 export const BuildKind = Schema.Literals(["road", "settlement", "city"])
 
 export type BuildKind = typeof BuildKind.Type
 
 export const Message = defineMessageUnion({
-	RevealedDevelopment: { expected: TurnToken },
-	ConcealedDevelopment: { expected: TurnToken },
-	ChoseDevelopment: {
-		id: Schema.Int,
-		expected: TurnToken,
-		choice: Schema.Option(PlayDevelopmentAttempt),
-	},
-	CancelledDevelopment: { id: Schema.Int, expected: TurnToken },
-	SubmittedDevelopment: { draft: DevelopmentHandUI },
+	ChoseDevelopment: { choice: PlayDevelopmentAttempt },
+	CancelledDevelopment: { expected: TurnToken },
+	SubmittedDevelopment: { choice: PlayDevelopmentAttempt },
 	OpenedTrade: { context: TradeContext },
 	EditedTrade: {
 		context: TradeContext,

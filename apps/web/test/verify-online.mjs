@@ -679,12 +679,22 @@ const freeRoads = (page, tally) =>
 		}
 	})
 
-/** Reveals or hides the development hand and waits until the tab shows the toggled button. */
-const toggleHand = (page, button, shown) =>
-	Effect.gen(function* () {
-		yield* p(() => button.click())
-		yield* p(() => page.getByRole("button", { name: shown, exact: true }).waitFor())
-	})
+/** How many development cards the tab lists as its own, ready or bought this turn. */
+const handSize = page =>
+	Effect.map(
+		p(() => page.locator('[aria-label="Development cards"] li').allTextContents()),
+		rows =>
+			sum(
+				Array.map(rows, row => {
+					const [, ready, bought] = Option.getOrThrowWith(
+						Option.fromNullishOr(/: (\d+) ready; (\d+) bought this turn$/.exec(row)),
+						() => new Error("unreadable development hand row"),
+					)
+
+					return Number(ready) + Number(bought)
+				}),
+			),
+	)
 
 const usable = button =>
 	Effect.gen(function* () {
@@ -697,11 +707,6 @@ const usable = button =>
 const playCard = (seat, tally) =>
 	Effect.gen(function* () {
 		const page = seat.page
-		const reveal = page.getByRole("button", { name: `Reveal seat ${seat.id} development hand` })
-		const revealable = yield* p(() => reveal.count())
-
-		if (revealable === 0) return
-		yield* toggleHand(page, reveal, "Hide development hand")
 
 		for (const card of ["knight", "road-building", "monopoly", "year-of-plenty"]) {
 			const play = page.getByRole("button", { name: `Play ${card}`, exact: true })
@@ -729,11 +734,6 @@ const playCard = (seat, tally) =>
 				return
 			}
 		}
-
-		const hide = page.getByRole("button", { name: "Hide development hand" })
-		const hidable = yield* p(() => hide.count())
-
-		if (hidable > 0) yield* toggleHand(page, hide, `Reveal seat ${seat.id} development hand`)
 	})
 
 /** What the seat saves for next: a settlement where one fits, else a city on a settlement it owns, else a card. */
@@ -1344,16 +1344,13 @@ const parityJourney = browser =>
 				}
 			}
 
-			const reveal = page.getByRole("button", { name: `Reveal seat ${actor.id} development hand` })
-
-			if (Option.isNone(proof.plenty) && (yield* usable(reveal))) {
-				yield* toggleHand(page, reveal, "Hide development hand")
-
-				if (yield* usable(page.locator("#development-open-play-year-of-plenty"))) {
-					const plenty = yield* keyboardPlenty(seats, actor)
-					proof.plenty = Option.some(plenty)
-					yield* logged(seats, "played", new RegExp(`^Seat ${actor.id} played year-of-plenty\\.$`))
-				}
+			if (
+				Option.isNone(proof.plenty) &&
+				(yield* usable(page.locator("#development-open-play-year-of-plenty")))
+			) {
+				const plenty = yield* keyboardPlenty(seats, actor)
+				proof.plenty = Option.some(plenty)
+				yield* logged(seats, "played", new RegExp(`^Seat ${actor.id} played year-of-plenty\\.$`))
 			}
 
 			for (let i = 0; i < 8; i++) {
@@ -1361,6 +1358,7 @@ const parityJourney = browser =>
 				const buy = page.locator("#buy-development")
 
 				if (affords(hand, costs.development) && (yield* usable(buy))) {
+					const held = yield* Effect.forEach(seats, seat => handSize(seat.page))
 					yield* act(page, () => buy.click())
 
 					const bought = yield* logged(
@@ -1371,12 +1369,13 @@ const parityJourney = browser =>
 
 					proof.purchase = Option.some(bought)
 
-					for (const seat of seats) {
+					for (const [index, seat] of seats.entries()) {
+						assert.equal(bought[seat.id], `Seat ${actor.id} bought a development card.`)
+						const size = yield* handSize(seat.page)
 						assert.equal(
-							bought[seat.id],
-							seat === actor
-								? `Seat ${actor.id} bought a development card. Reveal your hand to inspect it.`
-								: `Seat ${actor.id} bought a development card.`,
+							size,
+							Array.getUnsafe(held, index) + (seat === actor ? 1 : 0),
+							`seat ${seat.id} lists the purchase only in the buyer's own hand`,
 						)
 
 						const log = yield* logOf(seat.page)
@@ -1408,8 +1407,12 @@ const parityJourney = browser =>
 
 			const status_ = yield* status(page)
 
-			if (/Build, trade or end turn/.test(status_))
+			if (/Build, trade or end turn/.test(status_)) {
+				const kept = yield* handSize(page)
 				yield* act(page, () => page.getByRole("button", { name: "End turn", exact: true }).click())
+				const after = yield* handSize(page)
+				assert.equal(after, kept, `seat ${actor.id} lists its hand after its turn`)
+			}
 		}
 
 		yield* assertPrivate(seats)

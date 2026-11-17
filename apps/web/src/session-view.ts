@@ -26,7 +26,7 @@ export type Table =
 
 type Ui = Pick<
 	OnlineModel,
-	| "developmentHand"
+	| "developmentChoice"
 	| "tradeDraft"
 	| "selectedMaritime"
 	| "discardDraft"

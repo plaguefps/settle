@@ -2,23 +2,23 @@
 
 The goal is a browser version of base Catan for three or four players. These nine milestones are in implementation order.
 
-Progress describes the rewrite on `effect-rewrite`. Milestones one through five are complete and were independently verified within their stated scope. Milestone six runs private online rooms on the local worker. Milestone seven is in progress. A cloud deploy is the final step of milestone nine, the last one.
+Progress describes the rewrite on `effect-rewrite`. Milestones one through five are complete and were independently verified within their stated scope. Milestones six and seven run private online rooms on the local worker. Milestone eight is next. A cloud deploy is the final step of milestone nine, the last one.
 
 Milestones one through five were built and verified on a local hot-seat mode, in which one browser ran every seat. Milestone seven removed that mode, and rooms are now the only way to play. The sections for those milestones record what was verified at the time. Controls that existed only in hot-seat are gone: Restart, the seat-count selector, New board, and the artwork gallery. The same rule journeys now run in rooms.
 
 ## Progress at a glance
 
-| Order | Milestone                 | Finish line                                                                                   | Current progress                                                                                  |
-| ----- | ------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| 1     | Initial placement         | Three or four local seats complete both rounds of legal starting placement.                   | Complete and verified.                                                                            |
-| 2     | Normal turn loop          | Players roll, collect resources, build, upgrade cities, and end turns.                        | Complete and verified.                                                                            |
-| 3     | Seven and robber          | Discards, robber movement, blocked production, and stealing work.                             | Complete and verified.                                                                            |
-| 4     | Trading                   | Bank, port, and player trades work through usable controls.                                   | Complete and verified for local play.                                                             |
-| 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.          | Complete and independently verified for local play.                                               |
-| 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                       | Playable on the local worker. Not deployed. Absent players are milestone eight.                   |
-| 7     | Reliability and usability | Games survive refreshes and reconnects, and required actions are clear on supported devices.  | In progress. Rooms are the only way to play. Formal checkers and whole-game accessibility remain. |
-| 8     | Bots and absent players   | A bot takes over an absent player's seat so the game never stalls, and the player can rejoin. | Not started. The bots package is a scaffold.                                                      |
-| 9     | Release polish            | Onboarding, presentation, and deployment meet the release quality bar.                        | Board artwork and rendering exist. Release work is not complete.                                  |
+| Order | Milestone                 | Finish line                                                                                | Current progress                                                                |
+| ----- | ------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| 1     | Initial placement         | Three or four local seats complete both rounds of legal starting placement.                | Complete and verified.                                                          |
+| 2     | Normal turn loop          | Players roll, collect resources, build, upgrade cities, and end turns.                     | Complete and verified.                                                          |
+| 3     | Seven and robber          | Discards, robber movement, blocked production, and stealing work.                          | Complete and verified.                                                          |
+| 4     | Trading                   | Bank, port, and player trades work through usable controls.                                | Complete and verified for local play.                                           |
+| 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.       | Complete and independently verified for local play.                             |
+| 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                    | Playable on the local worker. Not deployed. Absent players are milestone eight. |
+| 7     | Reliability and usability | Games survive refreshes and reconnects, and stale or invalid actions cannot corrupt state. | Complete on the local worker. Rooms are the only way to play.                   |
+| 8     | Bots and absent players   | Every decision has a clock, a bot takes over an absent seat, and the player can rejoin.    | Not started. Timer rules are agreed. The bots package is a scaffold.            |
+| 9     | Release polish            | Onboarding, presentation, accessibility, and deployment meet the release quality bar.      | Board artwork and rendering exist. Release work is not complete.                |
 
 ## 1. Initial placement
 
@@ -110,11 +110,13 @@ Not yet done: a Cloudflare deploy. Everything is proven only on local workerd, a
 
 ### Finish line
 
-Players can refresh or reconnect without losing a match or exposing hidden information. Invalid and outdated actions cannot corrupt state. Pending decisions, errors, and recovery paths are understandable. Keyboard, touch, responsive layouts, and accessibility work across the complete game on supported browsers and devices.
+Players can refresh or reconnect without losing a match or exposing hidden information. Invalid and outdated actions cannot corrupt state. Pending decisions, errors, and recovery paths are understandable.
+
+Responsive layout, named browsers and devices, and whole-game accessibility moved to milestone nine. The controls they would test are provisional and will be rebuilt there.
 
 ### Current progress
 
-In progress. Refresh and reconnect return a player to the same seat and view, and the room rejects stale, duplicate, and other seats' actions. Both were verified in milestone six.
+Complete on the local worker. Refresh and reconnect return a player to the same seat and view, and the room rejects stale, duplicate, and other seats' actions. Both were verified in milestone six.
 
 Local hot-seat is removed. The browser holds only its own seat's view and never runs engine rules. Before the removal, every hot-seat test and browser journey was ported to rooms, and rooms gained the two things hot-seat did that they lacked. Keyboard focus follows a card choice and its cancel, and moves to a decision the room hands a seat. The log names bank exchanges, card purchases without the card, played cards, and whether an offer was accepted, declined, or cancelled. `apps/web/test/verify-online.mjs` drives setup by keyboard, mouse, and touch, a three-seat game to a win, and a focus and log journey.
 
@@ -124,33 +126,43 @@ The work landed in these PRs:
 - [222](https://github.com/PlagueFPS/settle/pull/222) adds room focus and the room log.
 - [223](https://github.com/PlagueFPS/settle/pull/223) removes hot-seat and the gallery.
 - [226](https://github.com/PlagueFPS/settle/pull/226) always lists a player's own development hand in their browser, since no screen is shared.
+- [227](https://github.com/PlagueFPS/settle/pull/227) rebuilds the five formal checkers on the room path. Session and request models now describe the room and the client's view handling. Each checker breaks its model and real source in a throwaway copy and requires a failure.
 
-Not yet done:
+Known limits:
 
 - A player removed from the lobby while offline is not told.
-- Narrow layout is checked only at 360px in the setup journey. All browser proof is from Chromium. Supported browsers and devices are not named yet.
-- Whole-game accessibility is not verified, including screen readers.
-- All five formal-verification checkers read the removed hot-seat module and fail. They need rebuilding on the room path.
+- The formal models assume each room event finishes before the next begins. No test fails if that guarantee is lost; the deploy step should confirm it.
 
 ## 8. Bots and absent players
 
 ### Finish line
 
-A game in progress never stalls or ends because a player left. When a seat owes a decision and its player has been inactive for one minute from the start of the turn, a bot takes the seat and plays on. The player can rejoin at any time and take the seat back. A bot receives only its own seat's view, exactly as a browser does, and never reads another seat's hand or the deck. The bot plays legal, sensible base Catan through every decision a seat can owe: placement, rolling, building, discards, the robber, development cards, and trade responses.
+A game in progress never stalls or ends because a player left. Every decision a seat owes has a clock that the room keeps. When a clock runs out, a bot acts for that seat. The player can rejoin at any time and take the seat back. A bot receives only its own seat's view, exactly as a browser does, and never reads another seat's hand or the deck. The bot plays legal, sensible base Catan through every decision a seat can owe: placement, rolling, building, discards, the robber, development cards, and trade responses.
+
+The agreed clocks apply to every player:
+
+| Decision               | Clock                                                                                                  | When it runs out        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------- |
+| Before the roll        | 10 seconds                                                                                             | The room rolls.         |
+| The turn after rolling | 1 minute. Each action adds 15 seconds, up to 1 minute 30 seconds. Per-action amounts may change later. | The bot acts.           |
+| A trade offer          | 10 seconds                                                                                             | The offer is cancelled. |
+| A discard              | 15 seconds                                                                                             | The bot discards.       |
+
+A bot acts as soon as it holds a decision, after a short pause of about 500 milliseconds so players can follow and later animations can finish. In this milestone a bot declines every trade offer and proposes none.
 
 ### Current progress
 
-Not started. `packages/bots` is a scaffold. There are no turn timers, so today the game waits for an absent player. The planned design is heuristic: the bot scores the legal options the engine projects for its seat and picks the best one. The design is not settled.
+Not started. `packages/bots` is a scaffold. There are no clocks, so today the game waits for an absent player. The planned design is heuristic: the bot scores the legal options the engine projects for its seat and picks the best one. Clocks for initial placement, the robber, card choices, and simultaneous discards are still open.
 
 ## 9. Release polish
 
 ### Finish line
 
-New players can understand how to join and play without developer help. Onboarding, rule guidance, sound, and purposeful animation support the finished game. Production deployment and monitoring are verified. Final browser and device checks confirm the release works outside the development environment.
+New players can understand how to join and play without developer help. Onboarding, rule guidance, sound, and purposeful animation support the finished game. Keyboard, touch, responsive layouts, and accessibility, including screen readers, work across the complete game on named browsers and devices. Bots judge and propose trades. Production deployment and monitoring are verified. Final browser and device checks confirm the release works outside the development environment.
 
 ### Current progress
 
-The game has terrain and building artwork, a rendered board, and tile-highlight animation infrastructure. It has no completed onboarding, sound experience, or verified production deployment. The trade, discard, and card-choice inputs are provisional typed fields. Another seat's action clears one that is being filled in and drops keyboard focus; this is left for the input rebuild, where a trade is built by clicking resource cards on each side, and is not fixed in milestone seven. Absent players are handled in milestone eight. The first Cloudflare deploy is this milestone's final step. The existing production bundle-size warning remains.
+The game has terrain and building artwork, a rendered board, and tile-highlight animation infrastructure. It has no completed onboarding, sound experience, or verified production deployment. The trade, discard, and card-choice inputs are provisional typed fields. Another seat's action clears one that is being filled in and drops keyboard focus; this is left for the input rebuild, where a trade is built by clicking resource cards on each side, and was not fixed in milestone seven. Layout is checked only at 360px in the setup journey, all browser proof is from Chromium, and whole-game accessibility is not verified. Bots decline every trade until this milestone. Absent players are handled in milestone eight. The first Cloudflare deploy is this milestone's final step. The existing production bundle-size warning remains.
 
 ## Scope beyond these milestones
 

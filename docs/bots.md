@@ -4,9 +4,12 @@ This page says what Settle's bot does, what it does not do, and where it is goin
 
 ## Purpose
 
-A bot keeps a game moving when a player is away. It is a stand-in, not an opponent anyone chooses. It aims to play legal, sensible base Catan so that the absent player's seat is not wrecked and nobody else is handed a win. It is not meant to be strong.
+Bots have two jobs, built in two milestones.
 
-Bots as opponents that players add on purpose are outside the planned milestones.
+- **Stand-in for an absent player (milestone eight).** A bot keeps a game moving when a player is away. It aims to play legal, sensible base Catan so that the absent player's seat is not wrecked and nobody else is handed a win. It is not meant to be strong.
+- **Opponent chosen on purpose (milestone nine).** A player adds bots to a room so one person can play a complete game alone. These bots must be a fair challenge, and they trade. This is required before release.
+
+This page describes the milestone eight bot.
 
 ## What a bot sees
 
@@ -62,7 +65,9 @@ These are measured over 120 bot-only test games unless marked otherwise.
 
 ## Future work
 
-- **Trade judgment.** Accept fair offers and propose its own. Planned for milestone nine, release polish.
+Milestone nine needs a bot that is a fair opponent. These are the known gaps to close.
+
+- **Trade judgment.** Accept fair offers and propose its own. Planned for milestone nine, bot opponents.
 - **Seven risk.** Spend or trade down before ending a turn above seven cards.
 - **Award play.** Plan for Longest Road and Largest Army.
 - **Card tracking.** Remember what opponents have revealed through trades, steals, and Monopoly.

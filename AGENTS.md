@@ -11,7 +11,7 @@ Settle is a Vite+ workspace monorepo for browser-based base Catan for three or f
 | `packages/game-model`  | Shared board IDs, schemas, integer topology, and deterministic board generation.                                                       |
 | `packages/game-engine` | Headless rules and projections. Owns Setup and Game snapshots, validation, legal targets, production, purchases, and turn transitions. |
 | `packages/protocol`    | Schema-backed HTTP and WebSocket contracts. `ServerMessage` can carry only per-seat views, never `Game` or `Setup`.                    |
-| `packages/bots`        | Heuristic bot decisions from one seat's own view. Not yet wired into rooms; see its README.                                            |
+| `packages/bots`        | Heuristic bot decisions from one seat's own view. The room calls it when a seat's decision clock runs out; see its README.             |
 | `packages/tsconfig`    | Shared TypeScript configuration used by all source workspaces.                                                                         |
 
 `infra/` owns infrastructure and deployment composition. `infra/alchemy.run.ts` composes the Foldkit `Web` site, whose entry `apps/web/src/worker.ts` forwards `/api/*` to the `Backend` worker over a service binding. Run it locally with `vpr dev:online` (`alchemy dev --no-input`). Never run `alchemy deploy` without the operator's go.
@@ -72,7 +72,7 @@ Use the project [Foldkit skill](.agents/skills/foldkit/SKILL.md) for application
 
 Use the [verify-settle control skill](.agents/skills/verify-settle/SKILL.md) to launch an isolated instance, drive public UI journeys, capture evidence, and clean up owned processes. Browser proof supplements Story, Scene, and engine tests.
 
-`apps/web/test/verify-online.mjs` drives rooms on `vpr dev:online` with one browser context per seat; its journeys are `setup`, `parity`, and `game`. `apps/web/test/verify.mjs` covers textures, native input, and renderer fixtures. Both accept `BOARD_TEST_ORIGIN`, `PLAYWRIGHT_MODULE`, and `CHROMIUM_PATH`. The online runner also accepts `ONLINE_JOURNEY` and `ONLINE_EVIDENCE`. These test entries do not belong in the production build.
+`apps/web/test/verify-online.mjs` drives rooms on `vpr dev:online` with one browser context per seat; its journeys are `setup`, `parity`, `game`, and `clocks` (needs the stack started with `SETTLE_CLOCK_SCALE=0.2`; run the others with production clocks or a generous scale). `apps/web/test/verify.mjs` covers textures, native input, and renderer fixtures. Both accept `BOARD_TEST_ORIGIN`, `PLAYWRIGHT_MODULE`, and `CHROMIUM_PATH`. The online runner also accepts `ONLINE_JOURNEY` and `ONLINE_EVIDENCE`. These test entries do not belong in the production build.
 
 Roll acceptance reserves N+8 revisions. Builds reserve two and end turn one. Seven activity floors preserve successful completion capacity. Further theft retries need three increments; exhausted failures project restart-required. Hands and occupancy remain canonical; bank and supplies are derived.
 

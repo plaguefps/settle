@@ -47,6 +47,7 @@ import {
 	type RoomState,
 	SecretHash,
 	SocketSeat,
+	socketFate,
 	type StoredRead,
 	viewFor,
 	writeStored,
@@ -187,10 +188,11 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 
 					if (read.kind !== "ready") return yield* closeSocket(socket, 1011, "room-unavailable")
 
-					if (!holds({ room: read.room, ...attachment.value })) return yield* closeRemoved(socket)
+					const fate = socketFate({ room: read.room, ...attachment.value })
 
-					if (absentOf(read.room).includes(attachment.value.seat))
-						return yield* closeInactive(socket)
+					if (fate === "removed") return yield* closeRemoved(socket)
+
+					if (fate === "inactive") return yield* closeInactive(socket)
 
 					const now = yield* Clock.currentTimeMillis
 

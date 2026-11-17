@@ -32,7 +32,7 @@ import {
 } from "@settle/protocol"
 import { Array, Context, Effect, Option, Result, Schema } from "effect"
 import { Mac } from "effect/crypto"
-import { idleClock, LegacyRoomClock, RoomClock, upgradeClock } from "./clock"
+import { absentOf, idleClock, LegacyRoomClock, RoomClock, upgradeClock } from "./clock"
 
 /** Lowercase hex SHA-256 of a seat secret. The room never stores the secret itself. */
 export const SecretHash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))
@@ -362,6 +362,22 @@ export const holds = ({
 	readonly seat: SeatId
 	readonly hash: SecretHash
 }) => Array.some(room.seats, claimed => claimed.seat === seat && sameHash(claimed.hash, hash))
+
+/**
+ * What the room does with a socket before it sends anything: `view` sends
+ * the seat its view, `removed` closes a socket whose seat the host removed or
+ * another credential holds, and `inactive` closes an absent seat's socket.
+ */
+export const socketFate = ({
+	room,
+	seat,
+	hash,
+}: {
+	readonly room: RoomState
+	readonly seat: SeatId
+	readonly hash: SecretHash
+}): "view" | "removed" | "inactive" =>
+	!holds({ room, seat, hash }) ? "removed" : absentOf(room).includes(seat) ? "inactive" : "view"
 
 export const seatOf = ({
 	room,

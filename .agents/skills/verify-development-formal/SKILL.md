@@ -21,9 +21,11 @@ Read every TLA+ result with `/statechart`. Use that skill's current instructions
 
 ## Coverage and correspondence
 
-Last confirmed source commit: `c94301055db6536cefa57804cb07e3c8e5d2c40c`. This records the source baseline, not the later commit that adds this skill.
+Last confirmed source commit: `f9d835fe3edfcfc73b28bf17e270d967d46c3f5e`.
 
 `packages/game-engine/src/game.ts`: `developmentAttempt`, `attemptTurn` (end-turn promotion), `completeRoll` (retained frame), `settleTransition`; `packages/game-engine/src/development.test.ts` exercises actual ready/new inventories, card effects, victory, and timing.
+
+Engine only. On the room path, `step` in `apps/server/src/durable-objects/game-room/room-state.ts` passes card purchases and plays to `attemptTurn` after checking the socket's seat, and `settle` resolves a Knight's theft in the same event. Ready and new cards reach only their owner's view (`projectFor`; the requests skill's `viewFor` control). Room seat binding and freshness are covered by the requests skill.
 
 `Play(source)` allows only ready inventory and sets `used` before a non-winning effect. `Continue` abstracts Knight completion or free-road placement without resetting the frame. `Roll` keeps the allowance. `Buy` puts a card in `fresh`. `EndTurn` promotes and resets. `Win` abstracts an already-qualified winning play or purchase in one step, including a before-roll Knight; score qualification is assumed.
 
@@ -35,13 +37,13 @@ All models permit unchanged steps to represent rejected inputs and idle users. T
 
 ## Prove the check can fail
 
-Run `node .agents/skills/verify-development-formal/scripts/check.mjs --mutations`. This copies the workspace into a temporary directory, installs its pinned dependencies, changes the copied engine source, requires a behavior-test failure, and reruns the passing baseline after restoring the sandbox file. Working source is never changed, including on SIGINT, SIGTERM, or SIGKILL. It also requires an invariant violation from a broken model. The all-checks entry point runs subsystems serially. Cancellation can leave a disposable temporary directory, but cannot leave working source mutated. Set `FORMAL_KEEP_SCRATCH=1` to retain mutation test logs.
+Run `node .agents/skills/verify-development-formal/scripts/check.mjs --mutations`. This copies the workspace into a temporary directory and installs its pinned dependencies there. The model mutation must make TLC report an invariant violation. The source mutation changes the copied engine file, requires every named test to fail, and restores the file; the restored model and suite must then pass again. Working source is never changed, including on SIGINT, SIGTERM, or SIGKILL. The all-checks entry point runs subsystems serially. Cancellation can leave a disposable temporary directory, but cannot leave working source mutated. Set `FORMAL_KEEP_SCRATCH=1` to retain mutation test logs.
 
-Replace the allowance/inventory rejection OR with AND in `developmentAttempt`; concrete card tests fail. Removing the model’s allowance/source guard violates `OncePerTurn`.
+Replace the allowance/inventory rejection OR with AND in `developmentAttempt`; `development.test.ts` must fail “keeps old and newly bought same-kind cards separate and carries allowance through a roll” and “buys the top card atomically, charges exact cost and promotes only at outgoing turn end”. Removing the model’s allowance/source guard violates `OncePerTurn`.
 
 ## Handle changes and failures
 
-Compare covered files against the sync commit with `git diff c94301055db6536cefa57804cb07e3c8e5d2c40c -- packages/game-engine/src/game.ts packages/game-engine/src/development.test.ts apps/web/src/main.ts packages/game-engine/src/setup.ts`. Review the named functions, not just the model. Update the model when behavior intentionally changes. Keep atomic actions aligned with synchronous engine calls or app update boundaries.
+Compare covered files against the sync commit with `git diff f9d835fe3edfcfc73b28bf17e270d967d46c3f5e -- packages/game-engine/src/game.ts packages/game-engine/src/development.test.ts apps/server/src/durable-objects/game-room/room-state.ts`. Review the named functions, not just the model. Update the model when behavior intentionally changes. Keep atomic actions aligned with synchronous engine calls.
 
 On a violation, read `/statechart` and replay each action against the real engine using its public API or the existing fixture tests. Treat a path that does not reproduce as a modeling error until evidence shows otherwise. Report confirmed code findings without changing product code or weakening invariants. Tool or parsing failures are not verification passes.
 

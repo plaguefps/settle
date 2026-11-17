@@ -35,14 +35,14 @@ In milestone eight a bot takes over a seat when that seat's clock runs out. The 
 
 **Status.** Rooms keep a clock for every decision a seat owes, and the bot plays when one runs out:
 
-| Decision                                             | Clock                                                     | When it runs out                                    |
-| ---------------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------- |
-| A seat's initial placement turn                      | 180 s                                                     | The bot places the settlement and the road.         |
-| Before the roll                                      | 10 s                                                      | The room rolls for the seat.                        |
-| The turn after the roll                              | 60 s; each action by that seat adds 15 s, up to 90 s left | The bot plays out the rest of the turn and ends it. |
-| Moving the robber, choosing a victim, each free road | 10 s each                                                 | The bot makes that choice.                          |
-| A trade offer or counter                             | 10 s, fresh for each                                      | The offer is cancelled; the bot does not answer it. |
-| A discard window                                     | 15 s, shared by every owing seat                          | The bot discards for every seat still owing.        |
+| Decision                                             | Clock                                                                                                          | When it runs out                                    |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| A seat's initial placement turn                      | 180 s                                                                                                          | The bot places the settlement and the road.         |
+| Before the roll                                      | 10 s                                                                                                           | The room rolls for the seat.                        |
+| The turn after the roll                              | 60 s; each action that seat chooses (build, buy, play a card, bank or player trade) adds 15 s, up to 90 s left | The bot plays out the rest of the turn and ends it. |
+| Moving the robber, choosing a victim, each free road | 10 s each                                                                                                      | The bot makes that choice.                          |
+| A trade offer or counter                             | 10 s, fresh for each                                                                                           | The offer is cancelled; the bot does not answer it. |
+| A discard window                                     | 15 s, shared by every owing seat                                                                               | The bot discards for every seat still owing.        |
 
 The turn clock pauses during a discard window and while a robber, victim, or free-road clock runs, but not during a trade offer. Year of Plenty and Monopoly are chosen as the card is played, so they run on the turn clock. When playing out a turn, the bot waits half a second between moves and reads the seat's view again after each wait, so a move the player makes meanwhile counts. Deadlines are kept by the room and survive it sleeping or restarting. Every seat sees every clock as a countdown.
 

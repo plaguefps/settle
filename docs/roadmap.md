@@ -163,14 +163,14 @@ In progress. After a seven, every seat that owes a discard now discards at the s
 
 Rooms now keep a clock for every decision a seat owes. The values are the operator's, in one config (`apps/server/src/durable-objects/game-room/clock.ts`):
 
-| Decision                                                  | Clock                                                                       | On expiry                                          |
-| --------------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------- |
-| A seat's initial placement turn (its settlement and road) | 180 s                                                                       | The bot places both pieces.                        |
-| Before the roll                                           | 10 s                                                                        | The room submits the seat's projected roll.        |
-| Turn after rolling                                        | 60 s; each accepted action by that seat adds 15 s, capped at 90 s remaining | The bot plays out the rest of the turn, ending it. |
-| Moving the robber, choosing a victim, each free road      | 10 s each                                                                   | The bot makes that choice.                         |
-| A trade offer or counter                                  | 10 s, fresh for each                                                        | The offer is cancelled.                            |
-| A discard window                                          | 15 s, one shared window                                                     | The bot discards for every seat still owing.       |
+| Decision                                                  | Clock                                                                                                                   | On expiry                                          |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| A seat's initial placement turn (its settlement and road) | 180 s                                                                                                                   | The bot places both pieces.                        |
+| Before the roll                                           | 10 s                                                                                                                    | The room submits the seat's projected roll.        |
+| Turn after rolling                                        | 60 s; each action that seat chooses (build, buy, play a card, bank or player trade) adds 15 s, capped at 90 s remaining | The bot plays out the rest of the turn, ending it. |
+| Moving the robber, choosing a victim, each free road      | 10 s each                                                                                                               | The bot makes that choice.                         |
+| A trade offer or counter                                  | 10 s, fresh for each                                                                                                    | The offer is cancelled.                            |
+| A discard window                                          | 15 s, one shared window                                                                                                 | The bot discards for every seat still owing.       |
 
 The turn clock pauses during a discard window and while a robber, victim, or free-road clock runs. It keeps running during a trade offer; if it runs out with an offer open, the offer is cancelled, then the bot plays out the turn. Year of Plenty and Monopoly have no separate choice in the engine, so they run on the turn clock. No clock runs in the lobby or after a win. The bot moves half a second apart when it plays out a placement or a turn, reading the seat's view again after each pause. Deadlines live in the stored room and the Durable Object alarm, so they survive sleep and restarts; rooms stored before clocks get fresh clocks when they load. Every seat's view carries the public clocks, and the page shows a plain text countdown. A worker-only environment setting, `SETTLE_CLOCK_SCALE`, shortens every clock for local journeys.
 

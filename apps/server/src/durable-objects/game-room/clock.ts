@@ -27,8 +27,12 @@ export type ClockRules = {
 	/** The pause between two moves the bot makes in a row. */
 	readonly pace: number
 	/**
-	 * Time an accepted action by the active seat adds to its turn clock. Ending
-	 * the turn adds nothing. Kept per kind so an action may later differ.
+	 * Time an accepted action by the active seat adds to its turn clock. Only
+	 * actions the seat chooses on its own turn earn time: building, buying,
+	 * playing a card, bank trades, and trade offers and replies. Rolling, ending
+	 * the turn, and moves a seven or a card forces (discards, the robber, the
+	 * victim, free roads, retries) add nothing. Kept per kind so an action may
+	 * later differ.
 	 */
 	readonly actionBonus: { readonly [Kind in TurnAttempt["kind"]]: number }
 }
@@ -48,14 +52,14 @@ export const defaultClockRules: ClockRules = {
 	discard: 15_000,
 	pace: 500,
 	actionBonus: {
-		"retry-deck": bonus,
+		"retry-deck": 0,
 		"buy-development": bonus,
 		"play-knight": bonus,
 		"play-road-building": bonus,
 		"play-year-of-plenty": bonus,
 		"play-monopoly": bonus,
-		"free-road": bonus,
-		roll: bonus,
+		"free-road": 0,
+		roll: 0,
 		"propose-trade": bonus,
 		"counter-trade": bonus,
 		"accept-trade": bonus,
@@ -63,10 +67,10 @@ export const defaultClockRules: ClockRules = {
 		maritime: bonus,
 		"end-turn": 0,
 		build: bonus,
-		discard: bonus,
-		"move-robber": bonus,
-		"choose-victim": bonus,
-		"retry-theft": bonus,
+		discard: 0,
+		"move-robber": 0,
+		"choose-victim": 0,
+		"retry-theft": 0,
 	},
 }
 

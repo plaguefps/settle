@@ -1,6 +1,6 @@
 # @settle/bots
 
-A heuristic bot for base Catan. It is the decision core only: rooms, clocks, and takeover belong to later work.
+A heuristic bot for base Catan. It is the decision core only: rooms, clocks, and takeover belong to later work. [Bots](../../docs/bots.md) describes its expected behaviour, known limits, and future work.
 
 ## Input and output
 

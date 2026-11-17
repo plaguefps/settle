@@ -1,0 +1,73 @@
+# Bots
+
+This page says what Settle's bot does, what it does not do, and where it is going. It describes expected behaviour for players and contributors. The [bots package README](../packages/bots/README.md) holds the exact rules and weights, and the [roadmap](roadmap.md) tracks progress.
+
+## Purpose
+
+A bot keeps a game moving when a player is away. It is a stand-in, not an opponent anyone chooses. It aims to play legal, sensible base Catan so that the absent player's seat is not wrecked and nobody else is handed a win. It is not meant to be strong.
+
+Bots as opponents that players add on purpose are outside the planned milestones.
+
+## What a bot sees
+
+A bot sees exactly what that seat's browser would see, and nothing more:
+
+- its own resources and development cards;
+- the public board, buildings, robber, and bank counts;
+- for every other seat, only public facts: card counts, development card counts, points, and remaining pieces;
+- the deck as a count.
+
+It never sees another seat's hand, another seat's development cards, or the order of the deck. Tests check that the bot cannot be handed the full game.
+
+Every move it makes is one the rules engine listed as legal for that seat. The only move it puts together itself is a discard, chosen from its own hand.
+
+## When a bot plays
+
+In milestone eight a bot takes over a seat when that seat's clock runs out. The clocks, the takeover, and rejoining are set out under milestone eight in the [roadmap](roadmap.md). In short:
+
+- the bot makes only the decision whose clock ran out, or plays out a turn whose clock ran out;
+- after a turn clock runs out, the player is disconnected for inactivity and the bot plays that seat's later decisions as soon as they arrive;
+- the bot waits about half a second before each move, so players can follow;
+- the player takes the seat back by joining again and continues from wherever the bot left off.
+
+**Status.** The decision-making exists. It is not yet connected to rooms, and there are no clocks yet.
+
+## What a bot does
+
+| Decision           | Behaviour                                                                                                                           |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Initial placement  | Picks the settlement spot with the best production, resource variety, and port access, then a road toward the next good spot.       |
+| Before the roll    | Rolls. Plays a Knight first only when the robber is blocking one of its own hexes.                                                  |
+| Saving             | Works toward whichever of a settlement, city, or road is fewest cards away, otherwise a development card.                           |
+| Building           | Cities first, then settlements, then roads that lead somewhere useful.                                                              |
+| Development cards  | Buys one when it does not set back what it is saving for. Plays Knight, Road Building, Year of Plenty, and Monopoly when they help. |
+| Bank and ports     | Trades away only spare cards for cards it needs, so it never undoes its own trade and always ends its turn.                         |
+| Discards           | Discards exactly the required number, taking from what it holds most of.                                                            |
+| Robber             | Blocks the hex that costs opponents the most, leaning toward the leader. Never blocks its own buildings.                            |
+| Stealing           | Steals from the player holding the most cards.                                                                                      |
+| Trades with people | Declines every offer and never proposes one.                                                                                        |
+
+## Known limits
+
+These are measured over 120 bot-only test games unless marked otherwise.
+
+- **It hoards.** About 18% of its turns end with more than seven cards in hand, so a seven often costs it half its hand. Hands of 16 to 19 cards happened.
+- **It never trades with people.** This is deliberate for milestone eight. A player who offers the bot a fair trade will be declined.
+- **It does not chase Longest Road or Largest Army.** Roads and Knights are played for their direct use, not for the awards.
+- **It has no memory.** Each move is chosen from the current view alone. It does not track which cards were stolen or traded.
+- **It is predictable.** The same view always gives the same move. A human who studies it could exploit it.
+- **It uses the bank a lot.** Up to 22 bank trades in a three-seat game and 47 in a four-seat game.
+- **Seat order is not balanced (measured, not analysed).** In four-seat bot-only games seat A won 17 of 60.
+- **Strength against people is not measured.** Bot-only games show only that it finishes games legally: three-seat games took 40 to 132 turns and four-seat games 54 to 134.
+
+## Future work
+
+- **Trade judgment.** Accept fair offers and propose its own. Planned for milestone nine, release polish.
+- **Seven risk.** Spend or trade down before ending a turn above seven cards.
+- **Award play.** Plan for Longest Road and Largest Army.
+- **Card tracking.** Remember what opponents have revealed through trades, steals, and Monopoly.
+- **Variety.** Small seeded randomness among near-equal moves, so it is less predictable.
+
+## Changing the bot
+
+Every tunable number lives in [`packages/bots/src/weights.ts`](../packages/bots/src/weights.ts). Unit tests in `packages/bots/src/decide.test.ts` cover each decision. `apps/server/src/durable-objects/game-room/bot-game.test.ts` plays whole three- and four-seat games through the room code and fails on any rejected move or a game that runs past 400 turns. Update this page when behaviour or measured limits change.

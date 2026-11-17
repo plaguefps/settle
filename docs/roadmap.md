@@ -63,7 +63,7 @@ A roll of seven collects required discards, then lets the active player move the
 
 ### Current progress
 
-Complete. Local play resolves ordered discards, live movement, explicit adjacent victims, empty hands, weighted theft, and bounded failure retries. Browser controls share captured engine attempts with native canvas targets. Resolution returns to building and end turn with the original seven, without another roll.
+Complete. Local play resolved ordered discards (milestone eight replaced them with simultaneous discards), live movement, explicit adjacent victims, empty hands, weighted theft, and bounded failure retries. Browser controls share captured engine attempts with native canvas targets. Resolution returns to building and end turn with the original seven, without another roll.
 
 [PR 202](https://github.com/PlagueFPS/settle/pull/202) adds live robber position and blocked production. [PR 203](https://github.com/PlagueFPS/settle/pull/203) completes seven resolution and updates the [control skill](../.agents/skills/verify-settle/features/normal-turns.md).
 
@@ -159,7 +159,7 @@ A bot acts as soon as it holds a decision, after a short pause of about 500 mill
 
 ### Current progress
 
-In progress. `packages/bots` holds the heuristic decision core: `decide` takes one seat's own view and returns an attempt the engine projected for that seat, or none. It covers placement, rolling, building, bank trades, every development card, discards, the robber, and victims; it declines every trade offer and never proposes one. Bot-only three- and four-seat games driven through the room functions reach a winner with no rejected attempt. The bot is not yet wired into rooms. There are no clocks, so today the game waits for an absent player. Discards are taken one seat at a time today; the agreed rule makes them simultaneous.
+In progress. After a seven, every seat that owes a discard now discards at the same time, in any order, as in the real rule; the robber moves after the last discard. A shared discard clock comes with the other clocks. `packages/bots` holds the heuristic decision core: `decide` takes one seat's own view and returns an attempt the engine projected for that seat, or none. It covers placement, rolling, building, bank trades, every development card, discards, the robber, and victims; it declines every trade offer and never proposes one. Bot-only three- and four-seat games driven through the room functions reach a winner with no rejected attempt. The bot is not yet wired into rooms. There are no clocks, so today the game waits for an absent player.
 
 ## 9. Bot opponents
 

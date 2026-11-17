@@ -1,11 +1,10 @@
 ---- MODULE Requests ----
 EXTENDS Integers, Sequences, TLC
-\* Two tabs of one browser hold seat A. A frame may still name seat B.
-Tabs == 1..2
-SeatOf == <<"A", "A">>
-Seats == {"A", "B"}
-MaxId == 1
+\* One tab holds seat "own". Every other seat or tab appears only as room events it causes.
+Seats == {"own", "other"}
+MaxId == 2
 MaxEpoch == 2
+MaxVersion == 1
 View(v) == [kind |-> "view", v |-> v, id |-> 0]
 Reply(k, i) == [kind |-> k, v |-> 0, id |-> i]
 VARIABLES version, actor, toRoom, inbox, held, pending, nextId, epoch, open,
@@ -13,69 +12,60 @@ VARIABLES version, actor, toRoom, inbox, held, pending, nextId, epoch, open,
 vars == <<version, actor, toRoom, inbox, held, pending, nextId, epoch, open,
           staleAccepted, foreignAccepted, viewRegressed>>
 ghosts == <<staleAccepted, foreignAccepted, viewRegressed>>
-Init == /\ version = 0 /\ actor = "A" /\ toRoom = {}
-        /\ inbox = [t \in Tabs |-> <<View(0)>>]
-        /\ held = [t \in Tabs |-> -1] /\ pending = [t \in Tabs |-> 0]
-        /\ nextId = [t \in Tabs |-> 1] /\ epoch = [t \in Tabs |-> 1]
-        /\ open = [t \in Tabs |-> TRUE]
+\* The tab starts holding the first view; the upgrade snapshot path is `Reconnect`.
+Init == /\ version = 0 /\ actor = "own" /\ toRoom = {} /\ inbox = <<>>
+        /\ held = 0 /\ pending = 0 /\ nextId = 1 /\ epoch = 1 /\ open = TRUE
         /\ staleAccepted = FALSE /\ foreignAccepted = FALSE /\ viewRegressed = FALSE
-Live(t, ep) == open[t] /\ epoch[t] = ep
-\* A tab submits an attempt captured from its held view. A frame may name any seat.
-Submit(t, s) == /\ open[t] /\ held[t] >= 0 /\ pending[t] = 0 /\ nextId[t] <= MaxId
-                /\ toRoom' = toRoom \cup {[tab |-> t, ep |-> epoch[t], id |-> nextId[t],
-                                           seat |-> s, token |-> held[t]]}
-                /\ pending' = [pending EXCEPT ![t] = nextId[t]]
-                /\ nextId' = [nextId EXCEPT ![t] = @ + 1]
-                /\ UNCHANGED <<version, actor, inbox, held, epoch, open, ghosts>>
+\* The tab submits an attempt captured from its held view. A frame may name any seat.
+Submit(s) == /\ open /\ pending = 0 /\ nextId <= MaxId
+             /\ toRoom' = toRoom \cup {[ep |-> epoch, id |-> nextId, seat |-> s, token |-> held]}
+             /\ pending' = nextId /\ nextId' = nextId + 1
+             /\ UNCHANGED <<version, actor, inbox, held, epoch, open, ghosts>>
 \* One room event. The input gate keeps it atomic: step, settle, save, then send.
-Process(c, next, viewFirst) ==
+Process(c) ==
     /\ c \in toRoom /\ toRoom' = toRoom \ {c}
-    /\ IF c.seat = SeatOf[c.tab] /\ c.seat = actor /\ c.token = version
-       THEN /\ version' = version + 1 /\ actor' = next
+    /\ IF c.seat = "own" /\ c.seat = actor /\ c.token = version
+       THEN /\ version' = version + 1
             /\ staleAccepted' = (staleAccepted \/ c.token # version)
-            /\ foreignAccepted' = (foreignAccepted \/ c.seat # SeatOf[c.tab])
-            /\ inbox' = [t \in Tabs |->
-                 IF ~open[t] THEN inbox[t]
-                 ELSE IF t = c.tab /\ Live(t, c.ep)
-                 THEN inbox[t] \o (IF viewFirst
-                                   THEN <<View(version + 1), Reply("accepted", c.id)>>
-                                   ELSE <<Reply("accepted", c.id), View(version + 1)>>)
-                 ELSE Append(inbox[t], View(version + 1))]
-       ELSE /\ inbox' = IF Live(c.tab, c.ep)
-                        THEN [inbox EXCEPT ![c.tab] = Append(@, Reply("rejected", c.id))]
+            /\ foreignAccepted' = (foreignAccepted \/ c.seat # "own")
+            /\ inbox' = IF ~open THEN inbox
+                        ELSE IF epoch = c.ep
+                        THEN inbox \o <<View(version + 1), Reply("accepted", c.id)>>
+                        ELSE Append(inbox, View(version + 1))
+       ELSE /\ inbox' = IF open /\ epoch = c.ep THEN Append(inbox, Reply("rejected", c.id))
                         ELSE inbox
-            /\ UNCHANGED <<version, actor, staleAccepted, foreignAccepted>>
-    /\ UNCHANGED <<held, pending, nextId, epoch, open, viewRegressed>>
+            /\ UNCHANGED <<version, staleAccepted, foreignAccepted>>
+    /\ UNCHANGED <<actor, held, pending, nextId, epoch, open, viewRegressed>>
+\* Another seat acts and hands it the next decision; the room pushes the new view.
+Elsewhere == /\ version < MaxVersion /\ version' = version + 1 /\ actor' = "other"
+             /\ inbox' = IF open THEN Append(inbox, View(version + 1)) ELSE inbox
+             /\ UNCHANGED <<toRoom, held, pending, nextId, epoch, open, ghosts>>
 \* A command still on a socket that closed may never reach the room.
-Lose(c) == /\ c \in toRoom /\ ~Live(c.tab, c.ep) /\ toRoom' = toRoom \ {c}
+Lose(c) == /\ c \in toRoom /\ ~(open /\ epoch = c.ep) /\ toRoom' = toRoom \ {c}
            /\ UNCHANGED <<version, actor, inbox, held, pending, nextId, epoch, open, ghosts>>
-Receive(t) ==
-    /\ open[t] /\ inbox[t] # <<>>
-    /\ LET f == Head(inbox[t]) IN
-       /\ inbox' = [inbox EXCEPT ![t] = Tail(@)]
-       /\ IF f.kind = "view"
-          THEN LET adopt == f.v > held[t] IN
-               /\ held' = [held EXCEPT ![t] = IF adopt THEN f.v ELSE @]
-               /\ viewRegressed' = (viewRegressed \/ (adopt /\ f.v <= held[t]))
-               /\ UNCHANGED pending
-          ELSE /\ pending' = [pending EXCEPT ![t] = IF f.id = @ THEN 0 ELSE @]
-               /\ UNCHANGED <<held, viewRegressed>>
-    /\ UNCHANGED <<version, actor, toRoom, nextId, epoch, open, staleAccepted, foreignAccepted>>
-\* A dropped socket abandons its pending action; frames for its epoch are ignored.
-Drop(t) == /\ open[t] /\ open' = [open EXCEPT ![t] = FALSE]
-           /\ pending' = [pending EXCEPT ![t] = 0] /\ inbox' = [inbox EXCEPT ![t] = <<>>]
-           /\ UNCHANGED <<version, actor, toRoom, held, nextId, epoch, ghosts>>
+Receive == /\ open /\ inbox # <<>>
+           /\ LET f == Head(inbox) IN
+              /\ inbox' = Tail(inbox)
+              /\ IF f.kind = "view"
+                 THEN LET adopt == f.v > held IN
+                      /\ held' = IF adopt THEN f.v ELSE held
+                      /\ viewRegressed' = (viewRegressed \/ (adopt /\ f.v <= held))
+                      /\ UNCHANGED pending
+                 ELSE /\ pending' = IF f.id = pending THEN 0 ELSE pending
+                      /\ UNCHANGED <<held, viewRegressed>>
+           /\ UNCHANGED <<version, actor, toRoom, nextId, epoch, open, staleAccepted, foreignAccepted>>
+\* A dropped socket abandons the pending action; frames for its epoch are ignored.
+Drop == /\ open /\ open' = FALSE /\ pending' = 0 /\ inbox' = <<>>
+        /\ UNCHANGED <<version, actor, toRoom, held, nextId, epoch, ghosts>>
 \* The upgrade sends the current view before any later event's frames.
-Reconnect(t) == /\ ~open[t] /\ epoch[t] < MaxEpoch
-                /\ open' = [open EXCEPT ![t] = TRUE] /\ epoch' = [epoch EXCEPT ![t] = @ + 1]
-                /\ inbox' = [inbox EXCEPT ![t] = <<View(version)>>]
-                /\ UNCHANGED <<version, actor, toRoom, held, pending, nextId, ghosts>>
+Reconnect == /\ ~open /\ epoch < MaxEpoch /\ open' = TRUE /\ epoch' = epoch + 1
+             /\ inbox' = <<View(version)>>
+             /\ UNCHANGED <<version, actor, toRoom, held, pending, nextId, ghosts>>
 Idle == UNCHANGED vars
-Next == \/ \E t \in Tabs, s \in Seats : Submit(t, s)
-        \/ \E c \in toRoom, n \in Seats, f \in BOOLEAN : Process(c, n, f)
-        \/ \E c \in toRoom : Lose(c)
-        \/ \E t \in Tabs : Receive(t) \/ Drop(t) \/ Reconnect(t)
-        \/ Idle
-RoomCommands == /\ ~staleAccepted /\ ~foreignAccepted /\ ~viewRegressed
-                /\ \A t \in Tabs : held[t] <= version
+\* Named wrappers, so TLC reports these steps by name rather than as `Next`.
+Act == \E s \in Seats : Submit(s)
+RoomEvent == \E c \in toRoom : Process(c)
+CommandLost == \E c \in toRoom : Lose(c)
+Next == Act \/ RoomEvent \/ Elsewhere \/ CommandLost \/ Receive \/ Drop \/ Reconnect \/ Idle
+RoomCommands == /\ ~staleAccepted /\ ~foreignAccepted /\ ~viewRegressed /\ held <= version
 ====

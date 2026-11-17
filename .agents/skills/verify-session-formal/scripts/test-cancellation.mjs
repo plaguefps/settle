@@ -8,7 +8,11 @@ import { test } from "node:test"
 import { fileURLToPath } from "node:url"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..")
-const files = ["packages/game-engine/src/game.ts", "apps/web/src/main.ts"]
+const files = [
+	"packages/game-engine/src/game.ts",
+	"apps/server/src/durable-objects/game-room/room-state.ts",
+	"apps/web/src/connections/room.ts",
+]
 const originals = await Promise.all(files.map(file => readFile(join(root, file))))
 
 for (const signal of ["SIGINT", "SIGTERM"]) {

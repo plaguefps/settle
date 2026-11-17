@@ -7,6 +7,19 @@ import { stripVTControlCharacters } from "node:util"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..")
 
+const occurrences = (text, anchor) => text.split(anchor).length - 1
+
+/**
+ * Runs one subsystem's formal check.
+ *
+ * `spec.module` names the TLA+ module under `references/`. `spec.suites` lists
+ * the real behavior tests, each as `{ dir, tests }` with test paths relative to
+ * that workspace directory. With `--mutations`, every `spec.models` entry
+ * (`{ name, before, after }`) must make TLC report an invariant violation, and
+ * every `spec.sources` entry (`{ name, file, before, after, dir, tests, kills }`)
+ * must make each named test in `kills` fail. Source mutations run only in a
+ * disposable copy of the workspace; the working tree is never written.
+ */
 export async function verify(area, spec) {
 	const run = (cmd, args, cwd = root) => {
 		const result = spawnSync(cmd, args, { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 })
@@ -40,6 +53,24 @@ export async function verify(area, spec) {
 
 	const mutate = process.argv.includes("--mutations")
 
+	const references = join(root, ".agents/skills", `verify-${area}-formal`, "references")
+
+	const model = await readFile(join(references, `${spec.module}.tla`), "utf8")
+
+	// Drifted anchors fail before any copy or install, so a stale control never runs silently.
+	if (mutate) {
+		for (const mutation of spec.models)
+			if (occurrences(model, mutation.before) !== 1)
+				throw new Error(`${area}: model mutation anchor drifted (${mutation.name}); audit coverage`)
+
+		for (const mutation of spec.sources) {
+			const source = await readFile(join(root, mutation.file), "utf8")
+
+			if (occurrences(source, mutation.before) !== 1)
+				throw new Error(`${area}: source mutation anchor drifted (${mutation.name}); audit coverage`)
+		}
+	}
+
 	const scratch = await mkdtemp(join(tmpdir(), "settle-formal-"))
 
 	try {
@@ -49,30 +80,18 @@ export async function verify(area, spec) {
 		if (mutate) {
 			await cp(root, workspace, {
 				recursive: true,
-				filter: path => ![".git", "node_modules", "dist", ".vite"].includes(basename(path)),
+				filter: path =>
+					![".git", "node_modules", "dist", ".vite", ".alchemy", ".wrangler"].includes(
+						basename(path),
+					),
 			})
 			requirePass(run("vp", ["install", "--frozen-lockfile"], workspace))
 		}
 
-		const sourcePath = join(workspace, "packages/game-engine/src/game.ts")
-
-		const original = await readFile(sourcePath, "utf8")
-
-		const appPath = join(workspace, "apps/web/src/main.ts")
-
-		const appOriginal = await readFile(appPath, "utf8")
-
 		const modelPath = join(scratch, `${spec.module}.tla`)
 		const configPath = join(scratch, `${spec.module}.cfg`)
-		const model = await readFile(
-			join(root, ".agents/skills", `verify-${area}-formal`, "references", `${spec.module}.tla`),
-			"utf8",
-		)
 		await writeFile(modelPath, model)
-		await copyFile(
-			join(root, ".agents/skills", `verify-${area}-formal`, "references", `${spec.module}.cfg`),
-			configPath,
-		)
+		await copyFile(join(references, `${spec.module}.cfg`), configPath)
 
 		const check = () =>
 			run(
@@ -93,78 +112,70 @@ export async function verify(area, spec) {
 				scratch,
 			)
 
-		const test = () =>
-			run(
-				"vp",
-				["test", "run", ...spec.tests.map(file => `src/${file}`)],
-				join(workspace, "packages/game-engine"),
-			)
+		const test = ({ dir, tests }) => run("vp", ["test", "run", ...tests], join(workspace, dir))
 
-		const appTest = () =>
-			run("vp", ["test", "run", "src/main.story.test.ts"], join(workspace, "apps/web"))
-
-		if (area === "session" || area === "requests") requirePass(appTest())
-		const output = requirePass(check())
-
-		if (!output.includes("No error has been found")) throw new Error(output)
-		console.log(`${area}: ${output.match(/\d+ states generated, [^\n]+/)?.[0] ?? "model passed"}`)
-		const testOutput = requirePass(test())
-		console.log(
-			stripVTControlCharacters(testOutput)
+		const summary = output =>
+			stripVTControlCharacters(output)
 				.split("\n")
 				.filter(line => /Test Files|Tests\s/.test(line))
-				.join("\n"),
-		)
+				.join("\n")
+
+		const passModel = () => {
+			const output = requirePass(check())
+
+			if (!output.includes("No error has been found")) throw new Error(output)
+
+			return output
+		}
+
+		const output = passModel()
+		console.log(`${area}: ${output.match(/\d+ states generated, [^\n]+/)?.[0] ?? "model passed"}`)
+
+		for (const suite of spec.suites) console.log(`${suite.dir}\n${summary(requirePass(test(suite)))}`)
 
 		if (mutate) {
-			if (!model.includes(spec.modelBefore) || !original.includes(spec.before))
-				throw new Error(`${area}: mutation anchor drifted; audit coverage`)
-			await writeFile(modelPath, model.replace(spec.modelBefore, spec.modelAfter))
-			const brokenModel = check()
+			for (const mutation of spec.models) {
+				await writeFile(modelPath, model.replace(mutation.before, mutation.after))
+				const broken = check()
+				await writeFile(modelPath, model)
 
-			if (brokenModel.status === 0 || !/Invariant .* is violated/.test(brokenModel.output))
-				throw new Error(
-					`${area}: model mutation did not violate an invariant\n${brokenModel.output}`,
-				)
-			await writeFile(modelPath, model)
-			// Restore the sandbox between controls; the working source is never modified.
-			await writeFile(sourcePath, original.replace(spec.before, spec.after))
-			const brokenCode = test()
-			await writeFile(sourcePath, original)
-
-			if (
-				brokenCode.status === 0 ||
-				!/AssertionError|FAIL/.test(brokenCode.output) ||
-				/Parse failure|Failed to load|SyntaxError/.test(brokenCode.output)
-			)
-				throw new Error(
-					`${area}: source mutation was not caught by a behavior check\n${brokenCode.output}`,
-				)
-			await writeFile(join(scratch, `${area}-mutation.log`), brokenCode.output)
-
-			if (area === "session" || area === "requests") {
-				const before =
-					area === "session"
-						? 'projectSetup(result.setup).progress.kind === "complete"'
-						: "requestsEqual(model.pendingBoard.value, request)"
-
-				if (!appOriginal.includes(before)) throw new Error("App mutation anchor drifted")
-				await writeFile(appPath, appOriginal.replace(before, area === "session" ? "false" : "true"))
-				const brokenApp = appTest()
-				await writeFile(appPath, appOriginal)
-
-				if (
-					brokenApp.status === 0 ||
-					!/AssertionError|FAIL/.test(brokenApp.output) ||
-					/Parse failure|Failed to load|SyntaxError/.test(brokenApp.output)
-				)
-					throw new Error(`App mutation missed: ${brokenApp.output}`)
-				await writeFile(join(scratch, `${area}-app-mutation.log`), brokenApp.output)
-				requirePass(appTest())
+				if (broken.status === 0 || !/Invariant .* is violated/.test(broken.output))
+					throw new Error(
+						`${area}: model mutation "${mutation.name}" did not violate an invariant\n${broken.output}`,
+					)
+				console.log(`${area}: model mutation "${mutation.name}" violates an invariant`)
 			}
 
-			requirePass(check())
-			requirePass(test())
+			for (const [index, mutation] of spec.sources.entries()) {
+				const path = join(workspace, mutation.file)
+				const original = await readFile(path, "utf8")
+				// Restore the sandbox between controls; the working source is never modified.
+				await writeFile(path, original.replace(mutation.before, mutation.after))
+				const broken = test(mutation)
+				await writeFile(path, original)
+				const plain = stripVTControlCharacters(broken.output)
+				await writeFile(join(scratch, `${area}-source-${index + 1}.log`), plain)
+
+				const failed = plain
+					.split("\n")
+					.filter(line => /^\s*FAIL\s/.test(line) && line.includes(" > "))
+
+				const missed = mutation.kills.filter(name => !failed.some(line => line.includes(name)))
+
+				if (
+					broken.status === 0 ||
+					/Parse failure|Failed to load|SyntaxError/.test(plain) ||
+					missed.length > 0
+				)
+					throw new Error(
+						`${area}: source mutation "${mutation.name}" was not caught by ${missed.join("; ") || "a behavior check"}\n${plain}`,
+					)
+				console.log(`${area}: source mutation "${mutation.name}" fails ${mutation.kills.join("; ")}`)
+			}
+
+			passModel()
+
+			for (const suite of spec.suites) requirePass(test(suite))
 			console.log(`${area}: model and source mutations caught; restored baseline passed`)
 		}
 	} finally {

@@ -1,6 +1,6 @@
 # Bots
 
-This page says what Settle's bot does, what it does not do, and where it is going. It describes expected behaviour for players and contributors. The [bots package README](../packages/bots/README.md) holds the exact rules and weights, and the [roadmap](roadmap.md) tracks progress.
+This page says what Settle's bot does, what it does not do, and where it is going. It describes expected behaviour for players and contributors. The [bots package README](../packages/bots/README.md) gives its API, [`weights.ts`](../packages/bots/src/weights.ts) holds every weight, and the [roadmap](roadmap.md) tracks progress.
 
 ## Purpose
 
@@ -59,8 +59,8 @@ These are measured over 120 bot-only test games unless marked otherwise.
 - **It does not chase Longest Road or Largest Army.** Roads and Knights are played for their direct use, not for the awards.
 - **It has no memory.** Each move is chosen from the current view alone. It does not track which cards were stolen or traded.
 - **It is predictable.** The same view always gives the same move. A human who studies it could exploit it.
-- **It uses the bank a lot.** Up to 22 bank trades in a three-seat game and 47 in a four-seat game.
-- **Seat order is not balanced (measured, not analysed).** In four-seat bot-only games seat A won 17 of 60.
+- **It uses the bank a lot.** Up to 22 bank trades in a three-seat game and 46 in a four-seat game.
+- **Seat order is not balanced (measured, not analysed).** In four-seat bot-only games seat D won 20 of 60 and seat B won 11.
 - **Strength against people is not measured.** Bot-only games show only that it finishes games legally: three-seat games took 40 to 132 turns and four-seat games 54 to 134.
 
 ## Future work

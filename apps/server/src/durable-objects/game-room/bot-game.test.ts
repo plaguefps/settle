@@ -13,7 +13,7 @@ import { claimSeat, createRoom, Entropy, type RoomState, settle, step, viewFor }
 
 /**
  * Turn bound, counted in rolls. A 120-game sweep (seeds 1 to 60 at three and
- * four seats) ended in 40 to 134 turns, median 71 at three seats and 88 at
+ * four seats) ended in 40 to 134 turns, median 70 at three seats and 88 at
  * four. 400 is about three times the slowest, so a game that reaches it has
  * stalled rather than run long.
  */

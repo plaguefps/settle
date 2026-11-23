@@ -170,17 +170,28 @@ const playBotGame = ({
 
 const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
-const played: GameStats[] = []
+const rosters = [
+	["A", "B", "C"],
+	["A", "B", "C", "D"],
+] as const
+
+const played = new Map<string, GameStats>()
+
+/** Plays each game once however many tests read it, so any test also runs alone. */
+const playedGame = (seats: ReadonlyArray<SeatId>, seed: number) => {
+	const stats =
+		played.get(`${seats.length}:${seed}`) ?? Effect.runSync(playBotGame({ seats, seed }))
+
+	played.set(`${seats.length}:${seed}`, stats)
+
+	return stats
+}
 
 describe("bot-only games through the room", () => {
-	for (const seats of [
-		["A", "B", "C"],
-		["A", "B", "C", "D"],
-	] as const)
+	for (const seats of rosters)
 		for (const seed of seeds)
 			it(`reaches a winner with no rejected attempt (${seats.length} seats, seed ${seed})`, () => {
-				const stats = Effect.runSync(playBotGame({ seats, seed }))
-				played.push(stats)
+				const stats = playedGame(seats, seed)
 
 				// One line per game for the turn and decision report.
 				const kinds = Array.join(
@@ -196,11 +207,11 @@ describe("bot-only games through the room", () => {
 			})
 
 	it("drives shared discard windows in orders where a later roster seat discards first", () => {
-		// Runs after every game above, in file order.
-		expect(played).toHaveLength(seeds.length * 2)
-		expect(Array.reduce(played, 0, (sum, stats) => sum + stats.sharedDiscards)).toBeGreaterThan(0)
-		expect(Array.reduce(played, 0, (sum, stats) => sum + stats.laterFirst)).toBeGreaterThan(0)
-		expect(Array.reduce(played, 0, (sum, stats) => sum + stats.robberMoves)).toBeGreaterThan(0)
+		const games = Array.flatMap(rosters, seats => Array.map(seeds, seed => playedGame(seats, seed)))
+
+		expect(Array.reduce(games, 0, (sum, stats) => sum + stats.sharedDiscards)).toBeGreaterThan(0)
+		expect(Array.reduce(games, 0, (sum, stats) => sum + stats.laterFirst)).toBeGreaterThan(0)
+		expect(Array.reduce(games, 0, (sum, stats) => sum + stats.robberMoves)).toBeGreaterThan(0)
 	})
 })
 

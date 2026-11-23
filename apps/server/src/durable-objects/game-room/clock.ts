@@ -188,8 +188,6 @@ const sideEqual = Schema.toEquivalence(SideKey)
 export const clockOf = (room: RoomState): RoomClock =>
 	room.kind === "lobby" ? idleClock : room.clock
 
-const seatOrder = ["A", "B", "C", "D"] as const satisfies ReadonlyArray<SeatId>
-
 /**
  * The seats the bot plays because their turn clock ran out, in seat order.
  * Only placing and playing rooms have any.
@@ -206,7 +204,7 @@ export const withAbsent = ({
 }): RoomState =>
 	room.kind === "lobby"
 		? room
-		: { ...room, absent: Array.filter(seatOrder, seat => absent.includes(seat)) }
+		: { ...room, absent: Array.filter(SeatId.literals, seat => absent.includes(seat)) }
 
 export const withClock = ({
 	room,

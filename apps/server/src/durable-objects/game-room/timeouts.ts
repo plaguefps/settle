@@ -204,14 +204,10 @@ const cancelOffer = Effect.fn(function* (room: RoomState, cause: MoveCause) {
  */
 const startPlayout = Effect.fn(function* (room: RoomState, key: MainKey) {
 	const now = yield* Clock.currentTimeMillis
-	const rules = yield* RoomClocks
 	const clock = clockOf(room)
 
-	const marks =
-		key.decision === "turn" || (key.decision === "placement" && rules.placementMarksAbsent)
-
 	const playing = withClock({
-		room: marks ? withAbsent({ room, absent: [...absentOf(room), key.seat] }) : room,
+		room: withAbsent({ room, absent: [...absentOf(room), key.seat] }),
 		clock: { ...clock, main: Option.none(), bot: Option.some({ key, next: Option.some(now) }) },
 	})
 

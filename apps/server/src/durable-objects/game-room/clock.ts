@@ -27,13 +27,6 @@ export type ClockRules = {
 	/** The pause between two moves the bot makes in a row. */
 	readonly pace: number
 	/**
-	 * Whether a placement clock running out marks its seat absent, as a turn
-	 * clock does. On in production: the room disconnects the seat and the bot
-	 * plays it until the player joins again. Off: the bot places that seat's
-	 * pieces and the seat keeps normal clocks.
-	 */
-	readonly placementMarksAbsent: boolean
-	/**
 	 * Time an accepted action by the active seat adds to its turn clock. Only
 	 * actions the seat chooses on its own turn earn time: building, buying,
 	 * playing a card, bank trades, and accepting a trade. Offers, counters, and
@@ -59,7 +52,6 @@ export const defaultClockRules: ClockRules = {
 	trade: 10_000,
 	discard: 15_000,
 	pace: 500,
-	placementMarksAbsent: true,
 	actionBonus: {
 		"retry-deck": 0,
 		"buy-development": bonus,
@@ -95,13 +87,9 @@ const scaleBy = (scale: number) => (value: number) =>
 export const scaledClockRules = (scale: number): ClockRules => {
 	if (!Number.isFinite(scale) || scale <= 0) return defaultClockRules
 	const by = scaleBy(scale)
-	const { actionBonus, placementMarksAbsent, ...clocks } = defaultClockRules
+	const { actionBonus, ...clocks } = defaultClockRules
 
-	return {
-		...Record.map(clocks, by),
-		placementMarksAbsent,
-		actionBonus: Record.map(actionBonus, by),
-	}
+	return { ...Record.map(clocks, by), actionBonus: Record.map(actionBonus, by) }
 }
 
 /** The clock rules a room runs with. */

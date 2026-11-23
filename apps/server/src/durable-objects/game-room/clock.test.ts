@@ -13,7 +13,6 @@ import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
 import {
 	absentOf,
-	type ClockRules,
 	clockChanged,
 	clockOf,
 	defaultClockRules,
@@ -59,20 +58,12 @@ const entropy = Layer.succeed(Entropy, {
 	below: () => Effect.sync(() => draws.shift() ?? 0),
 })
 
-const run = <A>(
-	effect: Effect.Effect<A, never, Entropy | RoomClocks | Bot>,
-	clockRules: ClockRules = rules,
-): Promise<A> => {
+const run = <A>(effect: Effect.Effect<A, never, Entropy | RoomClocks | Bot>): Promise<A> => {
 	draws.length = 0
 
 	return Effect.runPromise(
 		effect.pipe(
-			Effect.provide([
-				entropy,
-				Layer.succeed(RoomClocks, clockRules),
-				heuristicBot,
-				TestClock.layer(),
-			]),
+			Effect.provide([entropy, Layer.succeed(RoomClocks, rules), heuristicBot, TestClock.layer()]),
 		),
 	)
 }
@@ -356,34 +347,6 @@ describe("placement clock", () => {
 			expect(third.moves).toEqual([
 				{ seat: "C", kind: "place-settlement", cause: "bot", accepted: true },
 			])
-		}))
-
-	it("with placement absence turned off, gives the last seat's second placement turn a fresh clock after the bot played its first", () =>
-		run(
-			Effect.gen(function* () {
-				let room = yield* started(["A", "B", "C"])
-
-				// Seats A and B place at once; seat C, last in the snake, lets its clock run out.
-				for (const seat of ["A", "A", "B", "B"] as const) {
-					const attempt = yield* choice(room, seat)
-					room = yield* play(room, seat, attempt)
-				}
-
-				const first = yield* alarm(room)
-				const second = yield* alarm(first.room)
-
-				return { moves: [...first.moves, ...second.moves], room: second.room }
-			}),
-			{ ...rules, placementMarksAbsent: false },
-		).then(({ moves, room }) => {
-			expect(moves).toEqual([
-				{ seat: "C", kind: "place-settlement", cause: "bot", accepted: true },
-				{ seat: "C", kind: "place-road", cause: "bot", accepted: true },
-			])
-			expect(Option.getOrThrow(mainOf(room))).toEqual({ decision: "placement", seat: "C", mark: 3 })
-			expect(clockOf(room).bot).toEqual(Option.none())
-			expect(mainTimer(room)).toEqual({ kind: "running", deadline: 180_500 + 180_000 })
-			expect(absentOf(room)).toEqual([])
 		}))
 })
 

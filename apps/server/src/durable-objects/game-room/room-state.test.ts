@@ -10,7 +10,7 @@ import {
 } from "@settle/game-engine"
 import { createBaseBoard, Resource } from "@settle/game-model"
 import { type ClientMessage, ServerFrame, ServerMessage } from "@settle/protocol"
-import { Array, Effect, Layer, Option, Order, Record, Result, Schema, String as Str } from "effect"
+import { Array, Effect, Layer, Option, Record, Result, Schema, String as Str } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import {
 	claimSeat,
@@ -282,7 +282,7 @@ const sharedWindow = (seatCount: 3 | 4) => {
 	if (before.kind !== "playing") throw new Error("Expected a playing room")
 	const roller = before.game.progress.turn.seat
 	const others = Array.filter(seatsOf(before), seat => seat !== roller)
-	const owing = Array.sort(others.slice(0, 2), Order.String)
+	const owing = others.slice(0, 2)
 
 	const hands: Record<SeatId, ReturnType<typeof hand>> = {
 		A: hand({ ore: 1 }),
@@ -1023,6 +1023,10 @@ describe("room socket attachments", () => {
 
 describe("room storage", () => {
 	const read = (raw: Option.Option<string>) => Effect.runSync(readStored(raw))
+	const reencode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+	const encodeRoom = Schema.encodeSync(Schema.toCodecJson(RoomStateSchema))
+	const { action: _, ...layoutOneFields } = Playing.fields
+	const encodeLayoutOne = Schema.encodeSync(Schema.toCodecJson(Schema.Struct(layoutOneFields)))
 	const room = lobby(["A", "B"])
 	const valid = Effect.runSync(writeStored(room))
 
@@ -1031,13 +1035,11 @@ describe("room storage", () => {
 	})
 
 	it("fails closed on an undecodable or unknown-version record", () => {
-		const reencode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
-
 		const planted = [
 			"{not json",
 			"null",
 			'"room"',
-			reencode({ room: Schema.encodeSync(Schema.toCodecJson(RoomStateSchema))(room) }),
+			reencode({ room: encodeRoom(room) }),
 			Str.replace(`"schema":${storedRoomVersion}`, `"schema":${storedRoomVersion + 1}`)(valid),
 			reencode({ schema: storedRoomVersion, room: { kind: "lobby", version: -1 } }),
 		]
@@ -1063,11 +1065,6 @@ describe("room storage", () => {
 	})
 
 	it("loads a layout 1 record, written before the last action, with no last action", () => {
-		const reencode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
-		const encodeRoom = Schema.encodeSync(Schema.toCodecJson(RoomStateSchema))
-		const { action: _, ...layoutOneFields } = Playing.fields
-		const encodeLayoutOne = Schema.encodeSync(Schema.toCodecJson(Schema.Struct(layoutOneFields)))
-
 		const live = Option.getOrThrow(
 			Array.findFirst(states, state => state.kind === "playing" && Option.isSome(state.action)),
 		)
@@ -1088,8 +1085,6 @@ describe("room storage", () => {
 	})
 
 	it("loads a layout 1 or 2 record holding a queued discard as one open discard window", () => {
-		const reencode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
-		const encodeRoom = Schema.encodeSync(Schema.toCodecJson(RoomStateSchema))
 		const shared = sharedWindow(3)
 		const { opened } = shared
 
@@ -1107,8 +1102,6 @@ describe("room storage", () => {
 		// The same activity as layouts 1 and 2 stored it: a queue, the seat to discard now first.
 		const queueText = reencode({ kind: "discarding", queue: { actor, remaining } })
 		const layoutTwo = reencode({ schema: 2, room: encodeRoom(opened) })
-		const { action: _, ...layoutOneFields } = Playing.fields
-		const encodeLayoutOne = Schema.encodeSync(Schema.toCodecJson(Schema.Struct(layoutOneFields)))
 		const layoutOne = reencode({ schema: 1, room: encodeLayoutOne(opened) })
 
 		for (const text of [layoutTwo, layoutOne]) expect(occurrencesOf(text, windowText)).toBe(1)

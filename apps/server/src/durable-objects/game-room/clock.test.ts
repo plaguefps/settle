@@ -231,7 +231,16 @@ describe("clock rules", () => {
 		expect(rules.actionBonus["end-turn"]).toBe(0)
 
 		// Only actions a seat chooses earn time; rolling and forced moves earn none.
-		for (const kind of ["roll", "discard", "move-robber", "choose-victim", "free-road"] as const)
+		for (const kind of [
+			"roll",
+			"discard",
+			"move-robber",
+			"choose-victim",
+			"free-road",
+			"propose-trade",
+			"counter-trade",
+			"close-trade",
+		] as const)
 			expect(rules.actionBonus[kind]).toBe(0)
 
 		for (const kind of [
@@ -239,7 +248,7 @@ describe("clock rules", () => {
 			"buy-development",
 			"maritime",
 			"play-knight",
-			"propose-trade",
+			"accept-trade",
 		] as const)
 			expect(rules.actionBonus[kind]).toBe(15_000)
 
@@ -716,8 +725,8 @@ describe("trade clock", () => {
 		).then(result => {
 			const { offered, countered, expired } = result
 
-			// Seat A's proposal earned 15 s; the offer runs beside the turn clock.
-			expect(mainTimer(offered)).toEqual({ kind: "running", deadline: 75_000 })
+			// Seat A's proposal earned no time; the offer runs beside the turn clock.
+			expect(mainTimer(offered)).toEqual({ kind: "running", deadline: 60_000 })
 			expect(sideDeadline(offered)).toBe(10_000)
 			expect(publicClocks({ room: offered, now: 0 })[0]).toEqual({
 				decision: "trade",
@@ -729,7 +738,7 @@ describe("trade clock", () => {
 			// The counter is a new offer with a fresh clock, now owed by seat A.
 			expect(sideDeadline(countered)).toBe(15_000)
 			expect(publicClocks({ room: countered, now: 5_000 })[0]?.seats).toEqual(["A"])
-			expect(mainTimer(countered)).toEqual({ kind: "running", deadline: 75_000 })
+			expect(mainTimer(countered)).toEqual({ kind: "running", deadline: 60_000 })
 
 			// The offer is cancelled by the room, not answered by the bot.
 			expect(expired.moves).toEqual([
@@ -739,8 +748,8 @@ describe("trade clock", () => {
 				Option.some({ seat: "B", kind: "close-trade", auto: true }),
 			)
 			expect(sideOf(expired.room)).toEqual(Option.none())
-			expect(mainTimer(expired.room)).toEqual({ kind: "running", deadline: 75_000 })
-			expect(dueOf(clockOf(expired.room))).toEqual(Option.some({ at: 75_000, which: "main" }))
+			expect(mainTimer(expired.room)).toEqual({ kind: "running", deadline: 60_000 })
+			expect(dueOf(clockOf(expired.room))).toEqual(Option.some({ at: 60_000, which: "main" }))
 		}))
 
 	it("cancels an open offer when the turn runs out, then the bot plays out the turn", () =>

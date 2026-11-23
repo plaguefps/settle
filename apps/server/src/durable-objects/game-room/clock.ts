@@ -29,10 +29,11 @@ export type ClockRules = {
 	/**
 	 * Time an accepted action by the active seat adds to its turn clock. Only
 	 * actions the seat chooses on its own turn earn time: building, buying,
-	 * playing a card, bank trades, and trade offers and replies. Rolling, ending
-	 * the turn, and moves a seven or a card forces (discards, the robber, the
-	 * victim, free roads, retries) add nothing. Kept per kind so an action may
-	 * later differ.
+	 * playing a card, bank trades, and accepting a trade. Offers, counters, and
+	 * closing an offer add nothing, so offering again cannot stretch a turn.
+	 * Rolling, ending the turn, and moves a seven or a card forces (discards,
+	 * the robber, the victim, free roads, retries) add nothing either. Kept per
+	 * kind so an action may later differ.
 	 */
 	readonly actionBonus: { readonly [Kind in TurnAttempt["kind"]]: number }
 }
@@ -60,10 +61,10 @@ export const defaultClockRules: ClockRules = {
 		"play-monopoly": bonus,
 		"free-road": 0,
 		roll: 0,
-		"propose-trade": bonus,
-		"counter-trade": bonus,
+		"propose-trade": 0,
+		"counter-trade": 0,
 		"accept-trade": bonus,
-		"close-trade": bonus,
+		"close-trade": 0,
 		maritime: bonus,
 		"end-turn": 0,
 		build: bonus,

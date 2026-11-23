@@ -1568,6 +1568,16 @@ const clocksJourney = browser =>
 		proof.placement = bPieces
 		yield* record("placed-for-idle-seat", { pieces: bPieces })
 
+		// Seat B's placement clock running out marked it absent: its tab was disconnected for
+		// inactivity and the bot placed its second turn. It joins again for the clocks below.
+		proof.placementAway = yield* clockText(a.page)
+		assert.match(proof.placementAway, /Seat B is away/)
+		yield* shows(b.page, "#online-status .connection", "^Disconnected for inactivity\\.$")
+		yield* p(() => b.page.locator("#rejoin-room").click())
+		yield* shows(b.page, "#online-status .connection", "^Connected\\.$", 30000)
+		proof.placementBack = yield* logShows(a.page, "^Seat B joined again\\.$")
+		yield* record("placement-absent", { away: proof.placementAway, back: proof.placementBack })
+
 		// Seat A rolls, offers idle seat B a trade, and the offer's clock cancels it.
 		yield* act(a.page, () => a.page.getByRole("button", { name: "Roll dice", exact: true }).click())
 		yield* p(() =>

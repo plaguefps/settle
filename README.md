@@ -21,7 +21,7 @@ A seat belongs to the browser that joined. Reloading or reconnecting returns to 
 
 Each browser shows only its own resources and development cards. Other seats appear as card counts. The room rolls the dice, shuffles the deck, and draws stolen cards.
 
-Every decision runs on a clock that every seat can see. When a clock runs out, the room makes that decision for the seat. If your turn runs out of time, the room also disconnects you for inactivity and a bot plays your seat at once from then on; every seat sees that you are away. Choose **Join again**, or open the invite link, to take your seat back where the bot left off. The page never reconnects on its own after an inactivity disconnect.
+Every decision runs on a clock that every seat can see. When a clock runs out, the room makes that decision for the seat. If your placement or turn runs out of time, the room also disconnects you for inactivity and a bot plays your seat at once from then on; every seat sees that you are away. Choose **Join again**, or open the invite link, to take your seat back where the bot left off. The page never reconnects on its own after an inactivity disconnect, and a page that lost its network while you were away does not take your seat back when the network returns: it shows the disconnect and waits for **Join again**.
 
 ## Initial placement
 

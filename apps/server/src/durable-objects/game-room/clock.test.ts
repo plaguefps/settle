@@ -1000,6 +1000,20 @@ describe("absent seats", () => {
 			expect(socketFate({ room: presentJoin.room, ...hashOfSeat("B") })).toBe("view")
 		}))
 
+	it("closes a socket reconnecting on its own after its turn clock ran out but before the alarm", () =>
+		run(
+			Effect.gen(function* () {
+				const base = yield* placed(["A", "B", "C"])
+				const room = yield* rolled(rig(base, { A: hand({ lumber: 16 }) }))
+				yield* at(60_200)
+
+				return yield* admit({ room, seat: "A", join: false })
+			}),
+		).then(reconnected => {
+			expect(absentOf(reconnected.room)).toEqual(["A"])
+			expect(socketFate({ room: reconnected.room, ...hashOfSeat("A") })).toBe("inactive")
+		}))
+
 	it("marks a seat absent when its placement clock runs out and plays its next placement at pace", () =>
 		run(
 			Effect.gen(function* () {

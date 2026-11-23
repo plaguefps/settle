@@ -744,7 +744,8 @@ const playCard = (seat, tally) =>
 				yield* record("play", { seat: seat.id, card })
 				tally.plays.push(card)
 
-				if (card === "knight") yield* moveRobber(page, "selector")
+				// A Knight that wins the game (Largest Army) leaves no robber to move.
+				if (card === "knight" && !(yield* won([seat]))) yield* moveRobber(page, "selector")
 
 				if (card === "road-building") yield* freeRoads(page, tally)
 

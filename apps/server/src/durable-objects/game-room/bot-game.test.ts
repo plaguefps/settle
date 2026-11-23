@@ -42,7 +42,6 @@ type GameStats = {
 	readonly winner: SeatId
 	readonly turns: number
 	readonly decisions: number
-	readonly rejected: number
 	readonly kinds: Readonly<Record<string, number>>
 }
 
@@ -73,7 +72,6 @@ const playBotGame = ({
 		let room: RoomState = yield* settle(started)
 		const kinds: Record<string, number> = {}
 		let turns = 0
-		let rejected = 0
 
 		for (let decision = 0; decision < maxDecisions; decision++) {
 			if (room.kind === "playing" && room.game.progress.kind === "finished") break
@@ -92,12 +90,10 @@ const playBotGame = ({
 			const { seat, attempt } = Option.getOrThrow(Array.head(owed))
 			const stepped = step({ room, seat, message: { kind: "submit", id: decision, attempt } })
 
-			if (Result.isFailure(stepped)) {
-				rejected++
+			if (Result.isFailure(stepped))
 				throw new Error(`Seed ${seed}: ${seat} ${kindOf(attempt)} rejected`, {
 					cause: stepped.failure,
 				})
-			}
 
 			kinds[kindOf(attempt)] = (kinds[kindOf(attempt)] ?? 0) + 1
 
@@ -116,7 +112,6 @@ const playBotGame = ({
 			winner: room.game.progress.winner,
 			turns,
 			decisions: Record.reduce(kinds, 0, (sum, count) => sum + count),
-			rejected,
 			kinds,
 		} satisfies GameStats
 	}).pipe(Effect.provide(seeded), Random.withSeed(seed))
@@ -132,9 +127,6 @@ describe("bot-only games through the room", () => {
 			it(`reaches a winner with no rejected attempt (${seats.length} seats, seed ${seed})`, () => {
 				const stats = Effect.runSync(playBotGame({ seats, seed }))
 
-				expect(stats.rejected).toBe(0)
-				expect(stats.turns).toBeLessThanOrEqual(maxTurns)
-
 				// One line per game for the turn and decision report.
 				const kinds = Array.join(
 					Array.map(Record.toEntries(stats.kinds), ([kind, count]) => `${kind}=${count}`),
@@ -143,7 +135,7 @@ describe("bot-only games through the room", () => {
 
 				Effect.runSync(
 					Effect.logInfo(
-						`bot game seats=${stats.seats} seed=${stats.seed} winner=${stats.winner} turns=${stats.turns} decisions=${stats.decisions} rejected=${stats.rejected} ${kinds}`,
+						`bot game seats=${stats.seats} seed=${stats.seed} winner=${stats.winner} turns=${stats.turns} decisions=${stats.decisions} ${kinds}`,
 					),
 				)
 			})

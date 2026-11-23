@@ -11,7 +11,7 @@ import {
 } from "@settle/game-engine"
 import { Resource, type HexId, type VertexId } from "@settle/game-model"
 import { Array, HashSet, Match, Option, Record } from "effect"
-import { best, pips, type Scoring, scoring } from "./board"
+import { best, pips, scoring } from "./board"
 import { Weights, reserve } from "./weights"
 
 type Hand = Readonly<Record<Resource, number>>
@@ -48,7 +48,7 @@ const plus = (hand: Hand, cards: Hand): Hand => Record.map(hand, (count, r) => c
 /** Everything a turn decision reads, computed once from the bot's own view. */
 type Context = {
 	readonly view: PlayerView
-	readonly score: Scoring
+	readonly score: ReturnType<typeof scoring>
 	readonly hand: Hand
 	readonly supply: PlayerView["seats"][number]["supply"]
 }

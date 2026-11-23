@@ -1,5 +1,5 @@
 import type { SeatId } from "@settle/game-engine"
-import type { Board, EdgeId, Hex, HexFace, HexId, Resource, VertexId } from "@settle/game-model"
+import type { Board, EdgeId, HexFace, HexId, Resource, VertexId } from "@settle/game-model"
 import { Array, HashMap, HashSet, Option, pipe } from "effect"
 import { dual } from "effect/Function"
 import { Weights } from "./weights"
@@ -54,35 +54,6 @@ export const best: {
 )
 
 /** One seat's view of the board for one decision, with its lookups computed once. */
-export type Scoring = {
-	readonly board: Board
-	readonly seat: SeatId
-	readonly occupancy: Occupancy
-	readonly hex: (id: HexId) => Option.Option<Hex>
-	/** Hexes touching a vertex. */
-	readonly hexesAt: (vertex: VertexId) => ReadonlyArray<Hex>
-	/**
-	 * True when nothing stands on the vertex or next to it: the public half of
-	 * the distance rule, used only to estimate where the seat might settle.
-	 */
-	readonly isOpen: (vertex: VertexId) => boolean
-	/**
-	 * Value of a settlement on the vertex: production pips, distinct
-	 * resources, resources the seat does not yet produce, and any port.
-	 */
-	readonly vertexValue: (vertex: VertexId) => number
-	/**
-	 * Value of a road on the edge: the best open spot within
-	 * `Weights.roadReach` vertices of either endpoint that the seat's roads do
-	 * not already reach, discounted by `Weights.roadDecay` per vertex to travel.
-	 */
-	readonly roadValue: (edge: EdgeId) => number
-	/** Open vertices the seat's roads already reach: likely settlement spots. */
-	readonly reachableSpots: ReadonlyArray<VertexId>
-	/** Unoccupied edges touching the seat's roads or buildings: where its next road could go. */
-	readonly frontierEdges: ReadonlyArray<EdgeId>
-}
-
 export const scoring = ({
 	board,
 	occupancy,
@@ -91,7 +62,7 @@ export const scoring = ({
 	readonly board: Board
 	readonly occupancy: Occupancy
 	readonly seat: SeatId
-}): Scoring => {
+}) => {
 	const hexes = HashMap.fromIterable(Array.map(board.hexes, hex => [hex.id, hex] as const))
 	const edges = HashMap.fromIterable(Array.map(board.edges, edge => [edge.id, edge] as const))
 
@@ -161,10 +132,18 @@ export const scoring = ({
 
 	const occupied = HashSet.fromIterable(Array.map(occupancy.buildings, building => building.vertex))
 
+	/**
+	 * True when nothing stands on the vertex or next to it: the public half of
+	 * the distance rule, used only to estimate where the seat might settle.
+	 */
 	const isOpen = (vertex: VertexId) =>
 		!HashSet.has(occupied, vertex) &&
 		!Array.some(neighbors(vertex), neighbor => HashSet.has(occupied, neighbor))
 
+	/**
+	 * Value of a settlement on the vertex: production pips, distinct
+	 * resources, resources the seat does not yet produce, and any port.
+	 */
 	const vertexValue = (vertex: VertexId) => {
 		const production = productionAt(vertex)
 
@@ -194,6 +173,11 @@ export const scoring = ({
 		),
 	)
 
+	/**
+	 * Value of a road on the edge: the best open spot within
+	 * `Weights.roadReach` vertices of either endpoint that the seat's roads do
+	 * not already reach, discounted by `Weights.roadDecay` per vertex to travel.
+	 */
 	const roadValue = (edge: EdgeId) => {
 		let top = 0
 		let frontier = endpoints(edge)
@@ -228,15 +212,15 @@ export const scoring = ({
 	)
 
 	return {
-		board,
 		seat,
 		occupancy,
-		hex: id => HashMap.get(hexes, id),
+		hex: (id: HexId) => HashMap.get(hexes, id),
 		hexesAt,
-		isOpen,
 		vertexValue,
 		roadValue,
+		/** Open vertices the seat's roads already reach: likely settlement spots. */
 		reachableSpots: Array.filter(Array.fromIterable(reached), isOpen),
+		/** Unoccupied edges touching the seat's roads or buildings: where its next road could go. */
 		frontierEdges: pipe(
 			board.edges,
 			Array.filter(

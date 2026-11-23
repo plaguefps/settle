@@ -559,7 +559,7 @@ describe("room discards", () => {
 				step({ room: afterLater, seat: second.seat, message: message(second.attempt) }),
 			).toEqual(Result.fail({ kind: "turn", reason: { kind: "wrong-seat" } }))
 
-			// The roller cannot move the robber until the last discard.
+			// The roller cannot end the turn until the last discard.
 			expect(
 				step({
 					room: afterLater,

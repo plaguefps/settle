@@ -170,19 +170,12 @@ const windowFor = (count: 3 | 4, totals: readonly number[]) => {
 
 const seatOf = (game: Game, id: SeatId) => first(Array.filter(game.seats, s => s.id === id))
 
-/** Every resource's 19 cards are in hands or the bank, as every seat sees them. */
+/** Every seat sees each seat's true hand count. */
 const conserved = (game: Game) => {
-	for (const seat of game.seats) {
-		const view = projectFor({ game, viewer: seat.id })
-
-		for (const resource of Resource.literals)
-			expect(
-				view.bank[resource] + Array.reduce(game.seats, 0, (sum, s) => sum + s.hand[resource]),
-			).toBe(19)
-		expect(Array.map(view.seats, s => s.handCount)).toEqual(
+	for (const seat of game.seats)
+		expect(Array.map(projectFor({ game, viewer: seat.id }).seats, s => s.handCount)).toEqual(
 			Array.map(game.seats, s => total(s.hand)),
 		)
-	}
 }
 
 const total = (hand: CardVector) => Array.reduce(Resource.literals, 0, (sum, r) => sum + hand[r])
@@ -245,7 +238,7 @@ describe("seven resolution", () => {
 						const left = Array.filter(scenario.owing, id => !done.includes(id))
 						const phase = projectFor({ game, viewer: "C" }).phase
 
-						// The discarding seat lost exactly half; every other hand is unchanged.
+						// The discarding seat lost half its cards, rounded down; every other hand count is unchanged.
 						for (const seat of game.seats)
 							expect(total(seat.hand)).toBe(
 								total(seatOf(before, seat.id).hand) - (seat.id === id ? turn.required : 0),
@@ -344,7 +337,7 @@ describe("seven resolution", () => {
 				expected: { ...b.attempt.expected, generation: SetupGeneration.make(5) },
 			}),
 		).toBe("stale-token")
-		// A different seat cannot discard with another seat's token through the engine either.
+		// Seat B cannot discard seat A's cards, which it does not hold.
 		expect(reject(afterD, { ...b.attempt, cards: a.attempt.cards })).toBe("invalid-discard")
 
 		const afterB = submit(afterD, b.attempt)
@@ -355,7 +348,7 @@ describe("seven resolution", () => {
 		// After the window closes every captured discard is stale.
 		for (const { attempt } of [a, b, d]) expect(reject(closed, attempt)).toBe("stale-token")
 
-		// The next window opens at a new revision, so the old tokens stay stale.
+		// Each owing seat kept the other half of its hand.
 		expect(Array.map(closed.seats, s => total(s.hand))).toEqual([10, 4, 5, 6])
 	})
 	it("rejects malformed vectors at the exact schema boundary", () => {

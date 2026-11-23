@@ -138,22 +138,22 @@ Known limits:
 
 ### Finish line
 
-A game in progress never stalls or ends because a player left. Every decision a seat owes has a clock that the room keeps. When a clock runs out, a bot acts for that seat. The player can rejoin at any time and take the seat back. A bot receives only its own seat's view, exactly as a browser does, and never reads another seat's hand or the deck. The bot plays legal, sensible base Catan through every decision a seat can owe: placement, rolling, building, discards, the robber, development cards, and trade responses.
+A game in progress never stalls or ends because a player left. Every decision a seat owes has a clock that the room keeps. When a clock runs out, the room acts for that seat. It rolls, cancels the offer, or lets a bot decide. The player can rejoin at any time and take the seat back. A bot receives only its own seat's view, exactly as a browser does, and never reads another seat's hand or the deck. The bot plays legal, sensible base Catan through every decision a seat can owe: placement, rolling, building, discards, the robber, development cards, and trade responses.
 
 The agreed clocks apply to every player:
 
-| Decision                                                  | Clock                                                                                                  | When it runs out                            |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
-| A seat's initial placement                                | 3 minutes                                                                                              | The bot places for that seat.               |
-| Before the roll                                           | 10 seconds                                                                                             | The room rolls.                             |
-| The turn after rolling                                    | 1 minute. Each action adds 15 seconds, up to 1 minute 30 seconds. Per-action amounts may change later. | The bot plays out the turn.                 |
-| Moving the robber, choosing a victim, or a card's choices | 10 seconds each                                                                                        | The bot chooses.                            |
-| A trade offer or counter                                  | 10 seconds, fresh for each new offer or counter                                                        | The offer is cancelled.                     |
-| A discard                                                 | 15 seconds, one shared window; every seat that owes a discard discards at once                         | The bot discards for each seat still owing. |
+| Decision                                                  | Clock                                                                                                                   | When it runs out                            |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| A seat's initial placement                                | 3 minutes                                                                                                               | The bot places for that seat.               |
+| Before the roll                                           | 10 seconds                                                                                                              | The room rolls.                             |
+| The turn after rolling                                    | 1 minute. Each action the seat chooses adds 15 seconds, up to 1 minute 30 seconds. Per-action amounts may change later. | The bot plays out the turn.                 |
+| Moving the robber, choosing a victim, or a card's choices | 10 seconds each                                                                                                         | The bot chooses.                            |
+| A trade offer or counter                                  | 10 seconds, fresh for each new offer or counter                                                                         | The offer is cancelled.                     |
+| A discard                                                 | 15 seconds, one shared window; every seat that owes a discard discards at once                                          | The bot discards for each seat still owing. |
 
-The turn clock pauses while other seats discard. It keeps running during a trade offer, so offers cannot stretch a turn. If the turn clock runs out while an offer is open, the offer is cancelled.
+The turn clock pauses while any seat discards. It keeps running during a trade offer, and offers add no time, so offers cannot stretch a turn. If the turn clock runs out while an offer is open, the offer is cancelled.
 
-When a turn clock runs out, the bot plays out the rest of that turn, and the seat counts as absent. The room disconnects that player's browser for inactivity, and the browser does not reconnect on its own. The bot then plays the seat's later decisions as soon as they arrive. The player takes the seat back by joining again, and picks up wherever the bot left off. Each browser shows a plain text countdown for the decision in front of it.
+When a turn clock runs out, the bot plays out the rest of that turn. When a turn or placement clock runs out, the seat counts as absent. The room disconnects that player's browser for inactivity, and the browser does not reconnect on its own. The bot then plays the seat's later decisions as soon as they arrive. The player takes the seat back by joining again, and picks up wherever the bot left off. Each browser shows a plain text countdown for the decision in front of it.
 
 A bot acts as soon as it holds a decision, after a short pause of about 500 milliseconds so players can follow and later animations can finish. In this milestone a bot declines every trade offer and proposes none.
 

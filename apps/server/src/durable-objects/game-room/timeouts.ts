@@ -11,7 +11,7 @@ import {
 	type MainKey,
 	reconcile,
 	RoomClocks,
-	type SideDecision,
+	sideBudget,
 	sideOf,
 	withClock,
 } from "./clock"
@@ -46,9 +46,6 @@ const isSetupAttempt = (attempt: BotAttempt): attempt is SetupAttempt => "placem
 
 const kindOf = (attempt: BotAttempt): RoomMove["kind"] =>
 	isSetupAttempt(attempt) ? `place-${attempt.placement.kind}` : attempt.kind
-
-const sideBudget = (rules: ClockRules, decision: SideDecision) =>
-	decision === "free-road" ? rules.freeRoad : rules[decision]
 
 /**
  * Settles an accepted transition and rearms the clocks at the current time.
@@ -107,7 +104,7 @@ const retryLater = Effect.fn(function* (room: RoomState, cause: MoveCause) {
 					...clock,
 					side: Option.map(clock.side, ({ key }) => ({
 						key,
-						deadline: now + sideBudget(rules, key.decision),
+						deadline: now + sideBudget(rules)(key.decision),
 					})),
 				},
 			})
@@ -310,15 +307,12 @@ export const catchUp = Effect.fn("GameRoom.catchUp")(function* (room: RoomState)
  * Time the seat's own move earns: an accepted turn action by the active seat
  * after its roll. The clock module ignores it for anything but the turn clock.
  */
-const bonusFor = Effect.fn(function* (room: RoomState, seat: SeatId, message: ClientMessage) {
-	if (message.kind !== "submit" || "placement" in message.attempt) return 0
-	const rules = yield* RoomClocks
-	const { kind } = message.attempt
-
-	return Option.exists(mainOf(room), main => main.decision === "turn" && main.seat === seat)
-		? rules.actionBonus[kind]
+const bonusFor = (rules: ClockRules, room: RoomState, seat: SeatId, message: ClientMessage) =>
+	message.kind === "submit" &&
+	!("placement" in message.attempt) &&
+	Option.exists(mainOf(room), main => main.decision === "turn" && main.seat === seat)
+		? rules.actionBonus[message.attempt.kind]
 		: 0
-})
 
 /**
  * One seat's message as the room handles it: first every room move already
@@ -337,15 +331,13 @@ export const handle = Effect.fn("GameRoom.handle")(function* ({
 	const caught = yield* catchUp(room)
 	const stepped = step({ room: caught.room, seat, message })
 
-	if (Result.isFailure(stepped)) {
-		const outcome: Result.Result<RoomState, Rejection> = Result.fail(stepped.failure)
+	const rules = yield* RoomClocks
 
-		return { caught, outcome }
-	}
-
-	const bonus = yield* bonusFor(caught.room, seat, message)
-	const committed = yield* commit(stepped.success, bonus)
-	const outcome: Result.Result<RoomState, Rejection> = Result.succeed(committed)
+	const outcome: Result.Result<RoomState, Rejection> = yield* Result.match(stepped, {
+		onFailure: rejection => Effect.succeed(Result.fail(rejection)),
+		onSuccess: next =>
+			Effect.map(commit(next, bonusFor(rules, caught.room, seat, message)), Result.succeed),
+	})
 
 	return { caught, outcome }
 })

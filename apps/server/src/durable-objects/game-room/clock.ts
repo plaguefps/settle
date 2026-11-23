@@ -87,20 +87,9 @@ const scaleBy = (scale: number) => (value: number) =>
 export const scaledClockRules = (scale: number): ClockRules => {
 	if (!Number.isFinite(scale) || scale <= 0) return defaultClockRules
 	const by = scaleBy(scale)
+	const { actionBonus, ...clocks } = defaultClockRules
 
-	return {
-		placement: by(defaultClockRules.placement),
-		roll: by(defaultClockRules.roll),
-		turn: by(defaultClockRules.turn),
-		turnCap: by(defaultClockRules.turnCap),
-		robber: by(defaultClockRules.robber),
-		victim: by(defaultClockRules.victim),
-		freeRoad: by(defaultClockRules.freeRoad),
-		trade: by(defaultClockRules.trade),
-		discard: by(defaultClockRules.discard),
-		pace: by(defaultClockRules.pace),
-		actionBonus: Record.map(defaultClockRules.actionBonus, by),
-	}
+	return { ...Record.map(clocks, by), actionBonus: Record.map(actionBonus, by) }
 }
 
 /** The clock rules a room runs with. */
@@ -247,9 +236,8 @@ export const sideOf = (
 	}
 }
 
-const mainBudget = (rules: ClockRules, decision: MainDecision) => rules[decision]
-
-const sideBudget = (rules: ClockRules, decision: SideDecision) =>
+/** A fresh clock for a sub-decision. */
+export const sideBudget = (rules: ClockRules) => (decision: SideDecision) =>
 	decision === "free-road" ? rules.freeRoad : rules[decision]
 
 const left = (timer: Timer, now: number) =>
@@ -291,7 +279,7 @@ export const reconcile = ({
 			{
 				onNone: () => ({
 					key: current.key,
-					deadline: now + sideBudget(rules, current.key.decision),
+					deadline: now + sideBudget(rules)(current.key.decision),
 				}),
 				onSome: stored => stored,
 			},
@@ -319,7 +307,7 @@ export const reconcile = ({
 	const stored = Option.filter(clock.main, ({ key }) => same(key))
 
 	const remaining = Option.match(stored, {
-		onNone: () => mainBudget(rules, main.value.decision),
+		onNone: () => rules[main.value.decision],
 		onSome: ({ timer }) => {
 			const before = left(timer, now)
 
@@ -365,23 +353,17 @@ const dueOrder = Order.mapInput(Order.Number, (due: Due) => due.at)
 export const dueOf = (clock: RoomClock): Option.Option<Due> =>
 	Array.head(
 		Array.sort(
-			[
-				...Option.toArray(
-					Option.flatMap(clock.main, ({ timer }) =>
-						timer.kind === "running"
-							? Option.some<Due>({ at: timer.deadline, which: "main" })
-							: Option.none(),
-					),
+			Array.getSomes([
+				Option.flatMap(clock.main, ({ timer }) =>
+					timer.kind === "running"
+						? Option.some<Due>({ at: timer.deadline, which: "main" })
+						: Option.none(),
 				),
-				...Option.toArray(
-					Option.map(clock.side, ({ deadline }): Due => ({ at: deadline, which: "side" })),
+				Option.map(clock.side, ({ deadline }): Due => ({ at: deadline, which: "side" })),
+				Option.flatMap(clock.bot, ({ next }) =>
+					Option.map(next, (at): Due => ({ at, which: "bot" })),
 				),
-				...Option.toArray(
-					Option.flatMap(clock.bot, ({ next }) =>
-						Option.map(next, (at): Due => ({ at, which: "bot" })),
-					),
-				),
-			],
+			]),
 			dueOrder,
 		),
 	)
@@ -422,5 +404,5 @@ export const publicClocks = ({
 				: { kind: "running", deadline: timer.deadline, left: left(timer, now) },
 	}))
 
-	return [...Option.toArray(sideClock), ...Option.toArray(botClock), ...Option.toArray(mainClock)]
+	return Array.getSomes([sideClock, botClock, mainClock])
 }

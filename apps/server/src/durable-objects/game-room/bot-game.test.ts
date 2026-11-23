@@ -1,5 +1,5 @@
 import type { SeatId } from "@settle/game-engine"
-import type { PlacingView, PlayingView } from "@settle/protocol"
+import type { LobbyView, PlacingView, PlayingView, RoomView } from "@settle/protocol"
 import { decide, type BotAttempt, type BotView } from "@settle/bots"
 import { createBaseBoard } from "@settle/game-model"
 import { Array, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
@@ -243,13 +243,16 @@ describe("bot input", () => {
 			PlacingView
 		> = true
 
+		const lobby: WithinSeatView<Extract<BotView, { readonly kind: "lobby" }>, LobbyView> = true
+		const kinds: Same<BotView["kind"], RoomView["kind"]> = true
+
 		// The checker itself refuses a variant carrying an extra optional field.
 		const widened: WithinSeatView<
 			Extract<BotView, { readonly kind: "playing" }> & Partial<{ readonly game: unknown }>,
 			PlayingView
 		> = false
 
-		expect([playing, placing, widened]).toEqual([true, true, false])
+		expect([playing, placing, lobby, kinds, widened]).toEqual([true, true, true, true, false])
 	})
 
 	it("is a seat view, never the authoritative room", () => {

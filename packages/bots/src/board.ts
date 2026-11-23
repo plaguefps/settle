@@ -152,6 +152,14 @@ export const scoring = ({
 			occupancy.roads,
 			Array.filter(road => road.seat === seat),
 			Array.flatMap(road => endpoints(road.edge)),
+			// A road cannot continue through another seat's building.
+			Array.filter(
+				vertex =>
+					!Array.some(
+						occupancy.buildings,
+						building => building.vertex === vertex && building.seat !== seat,
+					),
+			),
 		),
 	)
 

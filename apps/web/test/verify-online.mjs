@@ -1479,17 +1479,31 @@ const shows = (page, selector, source, timeout = 60000) =>
 	)
 
 /** Waits until a line of `page`'s game log matches `source`, and returns that line. */
-const logShows = (page, source, timeout = 60000) =>
+/**
+ * Waits for a log line matching `source` that is not in `before`, a log read
+ * earlier. The log keeps its last ten lines, so the lines `before` still holds
+ * are the longest run that ends it and starts the current log.
+ */
+const logShows = (page, source, timeout = 60000, before = []) =>
 	Effect.gen(function* () {
 		yield* p(() =>
 			page.waitForFunction(
-				source => {
+				({ source, before }) => {
+					const log = []
+
 					for (const line of document.querySelectorAll('[aria-label="Game log"] p'))
-						if (new RegExp(source).test(String(line.textContent))) return true
+						log.push(String(line.textContent))
+					let kept = Math.min(before.length, log.length)
+
+					// oxlint-disable-next-line effecttsgo/prefer-effect-array -- Runs in the page, where effect is not loaded.
+					while (kept > 0 && before.slice(-kept).join("\n") !== log.slice(0, kept).join("\n"))
+						kept--
+
+					for (const line of log.slice(kept)) if (new RegExp(source).test(line)) return true
 
 					return false
 				},
-				source,
+				{ source, before },
 				{ timeout },
 			),
 		)
@@ -1790,16 +1804,25 @@ const absentJourney = browser =>
 			}
 
 			// Seat A ends its turn; the bot rolls for absent seat B at once, not after B's roll clock.
+			// Lines from an earlier round do not count.
+			const earlier = yield* logOf(a.page)
 			const ended = yield* Clock.currentTimeMillis
 			yield* endTurnOf(a)
-			const rolled = yield* logShows(a.page, "^The bot played roll for absent seat B\\.$", 30000)
+
+			const rolled = yield* logShows(
+				a.page,
+				"^The bot played roll for absent seat B\\.$",
+				30000,
+				earlier,
+			)
+
 			const playedAt = yield* Clock.currentTimeMillis
 			proof.rollMillis = playedAt - ended
 			assert.ok(
 				proof.rollMillis < rollClock,
 				`absent seat B rolled ${proof.rollMillis} ms after its turn arrived, before its ${rollClock} ms clock (${rolled})`,
 			)
-			yield* logShows(a.page, "^The bot played end-turn for absent seat B\\.$", 30000)
+			yield* logShows(a.page, "^The bot played end-turn for absent seat B\\.$", 30000, earlier)
 
 			if (!offered) yield* quickTurn(c)
 		}

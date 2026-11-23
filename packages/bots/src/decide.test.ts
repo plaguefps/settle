@@ -22,6 +22,7 @@ import {
 import {
 	type Board,
 	createBaseBoard,
+	type EdgeId,
 	Resource,
 	type HexId,
 	type VertexId,
@@ -192,6 +193,32 @@ const ownVertices = (view: PlayingBotView, seat: SeatId) =>
 		building => building.vertex,
 	)
 
+const vertexOf = (id: VertexId) =>
+	Option.getOrThrow(Array.findFirst(board.vertices, vertex => vertex.id === id))
+
+/** The neighbours of `vertex`, one per edge, in edge order. */
+const neighbours = (id: VertexId) =>
+	Array.flatMap(vertexOf(id).edges, edge =>
+		Array.filter(
+			Option.getOrThrow(Array.findFirst(board.edges, entry => entry.id === edge)).vertices,
+			end => end !== id,
+		),
+	)
+
+/** The first vertex with three edges, so it has a neighbour on every side. */
+const inland = (keep: (id: VertexId) => boolean) =>
+	Option.getOrThrow(
+		Array.findFirst(board.vertices, vertex => vertex.edges.length === 3 && keep(vertex.id)),
+	)
+
+const allTrades = (expected: Actions["endTurn"]["expected"]) =>
+	Array.flatMap(Resource.literals, give =>
+		Array.map(
+			Array.filter(Resource.literals, receive => receive !== give),
+			receive => ({ kind: "maritime", expected, give, receive }) as const,
+		),
+	)
+
 describe("initial placement", () => {
 	it("settles on the richer of two offered vertices, whichever is listed first", () => {
 		const view = placing({ setup: freshSetup(), viewer: "A" })
@@ -283,6 +310,21 @@ describe("before the roll", () => {
 		expect(act(withTurn(base, turn, { robber: blocked }))).toEqual(knight)
 		expect(act(withTurn(base, turn, { robber: clear }))).toEqual(roll)
 	})
+
+	it("rolls rather than play a Knight when the robber sits on the desert beside it", () => {
+		const base = playing({ game: awaitingRoll(), viewer: "A" })
+
+		// The fixture gives seat A the roll.
+		if (base.view.turn.kind !== "awaiting-roll") throw new Error("Expected a roll")
+		const { roll } = base.view.turn
+		const knight = { kind: "play-knight", expected: roll.expected } as const
+		const desert = Option.getOrThrow(Array.findFirst(board.hexes, hex => pips(hex.face) === 0))
+		const vertex = Option.getOrThrow(Array.head(desert.vertices))
+		const buildings = [{ vertex, seat: "A", kind: "settlement" }] as const
+		const turn = { kind: "awaiting-roll", roll, plays: [knight] } as const
+
+		expect(act(withTurn(base, turn, { robber: desert.id, buildings }))).toEqual(roll)
+	})
 })
 
 describe("after the roll", () => {
@@ -359,12 +401,7 @@ describe("after the roll", () => {
 		const view = actionsView({})
 		const expected = tokenOf(view)
 
-		const maritime = Array.flatMap(Resource.literals, give =>
-			Array.map(
-				Array.filter(Resource.literals, receive => receive !== give),
-				receive => ({ kind: "maritime", expected, give, receive }) as const,
-			),
-		)
+		const maritime = allTrades(expected)
 
 		// One grain short of a city, five spare lumber.
 		const own = { ...view.view.own, hand: { ...empty, ore: 3, grain: 1, lumber: 5 } }
@@ -379,6 +416,64 @@ describe("after the roll", () => {
 		const short = { ...view.view.own, hand: { ...empty, ore: 4, grain: 1 } }
 
 		expect(act(actionsView({ maritime }, { own: short }))).toMatchObject({ kind: "end-turn" })
+	})
+
+	it("does not plan a road past an opponent's building at the end of its own road", () => {
+		const view = actionsView({})
+		const city = inland(() => true)
+		const road = Option.getOrThrow(Array.head(city.edges))
+		const opponent = Option.getOrThrow(Array.head(neighbours(city.id)))
+
+		const buildings = [
+			{ vertex: city.id, seat: "A", kind: "city" },
+			{ vertex: opponent, seat: "B", kind: "settlement" },
+		] as const
+
+		// Its only road ends at the opponent; the opponent's roads hold the city's other edges.
+		const roads = [
+			{ edge: road, seat: "A" as const },
+			...Array.map(Array.drop(city.edges, 1), edge => ({ edge, seat: "B" as const })),
+		]
+
+		// Lumber would complete a road; ore completes a development card.
+		const own = { ...view.view.own, hand: { ...empty, brick: 6, wool: 1, grain: 1 } }
+
+		const maritime = allTrades(tokenOf(view))
+
+		expect(act(actionsView({ maritime }, { own, buildings, roads }))).toMatchObject({
+			kind: "maritime",
+			give: "brick",
+			receive: "ore",
+		})
+	})
+
+	it("builds no road whose far end leads nowhere open", () => {
+		const probe = actionsView({})
+		const expected = tokenOf(probe)
+		const home = inland(id => Array.every(neighbours(id), next => neighbours(next).length === 3))
+		const toward = Option.getOrThrow(Array.get(home.edges, 0))
+		const open = Option.getOrThrow(Array.get(home.edges, 1))
+		const far = Option.getOrThrow(Array.head(neighbours(home.id)))
+		const beyond = Array.filter(neighbours(far), vertex => vertex !== home.id)
+
+		const buildings = [
+			{ vertex: home.id, seat: "A" as const, kind: "settlement" as const },
+			...Array.map(beyond, vertex => ({ vertex, seat: "B" as const, kind: "settlement" as const })),
+		]
+
+		const build = (edge: EdgeId): BuildAttempt => ({
+			kind: "build",
+			expected,
+			target: { kind: "road", edge },
+		})
+
+		const own = { ...probe.view.own, hand: { ...empty, lumber: 2, brick: 2 } }
+
+		const view = (edge: EdgeId) =>
+			actionsView({ builds: [build(edge)] }, { own, buildings, roads: [] })
+
+		expect(act(view(toward))).toMatchObject({ kind: "end-turn" })
+		expect(act(view(open))).toEqual(build(open))
 	})
 })
 
@@ -410,6 +505,19 @@ describe("development cards", () => {
 		expect(act(actionsView({ plays: [wool, ore] }, { own, bank: scarce }))).toMatchObject({
 			kind: "end-turn",
 		})
+	})
+
+	it("plays Monopoly on a qualifying resource when a needed one falls short", () => {
+		const view = actionsView({})
+		const expected = tokenOf(view)
+		const grain = { kind: "play-monopoly", expected, resource: "grain" } as const
+		const wool = { kind: "play-monopoly", expected, resource: "wool" } as const
+		// One grain short of a city.
+		const own = { ...view.view.own, hand: { ...empty, ore: 3, grain: 1 } }
+		// Opponents hold 3 grain, doubled because the goal needs it, and 4 wool.
+		const bank = { lumber: 19, wool: 15, grain: 15, brick: 19, ore: 16 }
+
+		expect(act(actionsView({ plays: [grain, wool] }, { own, bank }))).toEqual(wool)
 	})
 
 	it("plays Road Building and then places its free roads from the projected edges", () => {

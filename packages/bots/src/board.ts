@@ -110,24 +110,14 @@ export const scoring = ({
 		),
 	)
 
-	/** Pips per resource produced at a vertex. */
-	const productionAt = (vertex: VertexId) =>
-		Array.reduce(hexesAt(vertex), HashMap.empty<Resource, number>(), (produced, hex) =>
-			Option.match(resourceOf(hex.face), {
-				onNone: () => produced,
-				onSome: resource =>
-					HashMap.set(
-						produced,
-						resource,
-						Option.getOrElse(HashMap.get(produced, resource), () => 0) + pips(hex.face),
-					),
-			}),
-		)
+	/** Resources produced at a vertex, once per producing hex. */
+	const resourcesAt = (vertex: VertexId) =>
+		Array.getSomes(Array.map(hexesAt(vertex), hex => resourceOf(hex.face)))
 
 	const own = Array.filter(occupancy.buildings, building => building.seat === seat)
 
 	const produced = HashSet.fromIterable(
-		Array.flatMap(own, building => Array.fromIterable(HashMap.keys(productionAt(building.vertex)))),
+		Array.flatMap(own, building => resourcesAt(building.vertex)),
 	)
 
 	const occupied = HashSet.fromIterable(Array.map(occupancy.buildings, building => building.vertex))
@@ -145,22 +135,14 @@ export const scoring = ({
 	 * resources, resources the seat does not yet produce, and any port.
 	 */
 	const vertexValue = (vertex: VertexId) => {
-		const production = productionAt(vertex)
-
-		const pipTotal = Array.reduce(
-			Array.fromIterable(HashMap.values(production)),
-			0,
-			(sum, count) => sum + count,
-		)
-
-		const fresh = Array.reduce(Array.fromIterable(production), 0, (sum, [resource, count]) =>
-			HashSet.has(produced, resource) ? sum : sum + count,
-		)
+		const pipsWhere = (keep: (face: HexFace) => boolean) =>
+			Array.reduce(hexesAt(vertex), 0, (sum, hex) => (keep(hex.face) ? sum + pips(hex.face) : sum))
 
 		return (
-			Weights.pip * pipTotal +
-			Weights.diversity * HashMap.size(production) +
-			Weights.newResource * fresh +
+			Weights.pip * pipsWhere(() => true) +
+			Weights.diversity * HashSet.size(HashSet.fromIterable(resourcesAt(vertex))) +
+			Weights.newResource *
+				pipsWhere(face => Option.exists(resourceOf(face), r => !HashSet.has(produced, r))) +
 			Option.getOrElse(HashMap.get(ports, vertex), () => 0)
 		)
 	}

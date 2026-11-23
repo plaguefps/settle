@@ -74,11 +74,12 @@ const ownBuildings = ({ score }: Context) =>
 const publicSeat = (context: Context, seat: SeatId) =>
 	Array.findFirst(context.view.seats, entry => entry.id === seat)
 
-/** True when the robber sits on a hex where the bot has a building. */
+/** True when the robber blocks a producing hex where the bot has a building. */
 const robberOnOwnHex = (context: Context) =>
 	Option.match(context.score.hex(context.view.robber), {
 		onNone: () => false,
 		onSome: hex =>
+			pips(hex.face) > 0 &&
 			Array.some(ownBuildings(context), building => hex.vertices.includes(building.vertex)),
 	})
 

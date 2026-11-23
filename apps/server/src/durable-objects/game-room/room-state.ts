@@ -32,7 +32,7 @@ import {
 } from "@settle/protocol"
 import { Array, Context, Effect, Option, Result, Schema } from "effect"
 import { Mac } from "effect/crypto"
-import { absentOf, idleClock, LegacyRoomClock, RoomClock, upgradeClock } from "./clock"
+import { absentOf, idleClock, LegacyRoomClock, RoomClock } from "./clock"
 
 /** Lowercase hex SHA-256 of a seat secret. The room never stores the secret itself. */
 export const SecretHash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))
@@ -203,7 +203,9 @@ const LayoutFourRoom = Schema.toCodecJson(
 
 /** A layout 4 room loads with no seat absent and no stand-in due. */
 const upgradeFour = (room: typeof LayoutFourRoom.Type): RoomState =>
-	room.kind === "lobby" ? room : { ...room, clock: upgradeClock(room.clock), absent: [] }
+	room.kind === "lobby"
+		? room
+		: { ...room, clock: { ...room.clock, standIn: Option.none() }, absent: [] }
 
 /** Layouts 2 and 3 hold every field layout 4 does except the clocks and `auto`. */
 const LayoutTwoRoom = Schema.toCodecJson(

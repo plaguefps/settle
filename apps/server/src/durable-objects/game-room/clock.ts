@@ -133,12 +133,6 @@ export const Timer = Schema.Union([
 
 export type Timer = typeof Timer.Type
 
-const clockFields = {
-	main: Schema.Option(Schema.Struct({ key: MainKey, timer: Timer })),
-	side: Schema.Option(Schema.Struct({ key: SideKey, deadline: Millis })),
-	bot: Schema.Option(Schema.Struct({ key: MainKey, next: Schema.Option(Millis) })),
-}
-
 /**
  * The room's authoritative clocks, stored with the room. `main` is the
  * current turn-level clock. `side` is the current sub-decision's clock while
@@ -150,17 +144,19 @@ const clockFields = {
  * a sub-decision an absent seat owes outside its own turn: a discard or a
  * reply to an offer.
  */
-export const RoomClock = Schema.Struct({ ...clockFields, standIn: Schema.Option(Millis) })
+export const RoomClock = Schema.Struct({
+	main: Schema.Option(Schema.Struct({ key: MainKey, timer: Timer })),
+	side: Schema.Option(Schema.Struct({ key: SideKey, deadline: Millis })),
+	bot: Schema.Option(Schema.Struct({ key: MainKey, next: Schema.Option(Millis) })),
+	standIn: Schema.Option(Millis),
+})
 
 export type RoomClock = typeof RoomClock.Type
 
-/** Layout 4 clocks, from before absent seats. They load with no stand-in. */
-export const LegacyRoomClock = Schema.Struct(clockFields)
+const { standIn: _standIn, ...legacyClockFields } = RoomClock.fields
 
-export const upgradeClock = (clock: typeof LegacyRoomClock.Type): RoomClock => ({
-	...clock,
-	standIn: Option.none(),
-})
+/** Layout 4 clocks, from before absent seats. They load with no stand-in. */
+export const LegacyRoomClock = Schema.Struct(legacyClockFields)
 
 /** No clock runs: the lobby, a finished game, or a room not armed yet. */
 export const idleClock: RoomClock = {

@@ -430,6 +430,39 @@ describe("turn clock", () => {
 			])
 		}))
 
+	it("adds nothing for an offer the active seat proposes and closes again", () =>
+		run(
+			Effect.gen(function* () {
+				const base = yield* placed(["A", "B", "C"])
+				let room = yield* rolled(rig(base, { A: hand({ lumber: 2 }), B: hand({ ore: 2 }) }))
+				const timers = [mainTimer(room)]
+				yield* at(10_000)
+
+				for (let round = 0; round < 3; round++) {
+					const turn = turnOf(room, "A")
+
+					// Seat A holds ordinary actions between its offers.
+					if (turn.kind !== "actions") throw new Error("Expected actions")
+
+					room = yield* play(room, "A", {
+						kind: "propose-trade",
+						...Option.getOrThrow(Array.findFirst(turn.proposals, ({ to }) => to === "B")),
+						terms: { give: one("lumber"), receive: one("ore") },
+					})
+					const offering = turnOf(room, "A")
+
+					// Seat A may withdraw its own offer.
+					if (offering.kind !== "offering") throw new Error("Expected an open offer")
+					room = yield* play(room, "A", offering.close)
+					timers.push(mainTimer(room))
+				}
+
+				return timers
+			}),
+		).then(timers => {
+			expect(timers).toEqual(Array.replicate({ kind: "running", deadline: 60_000 }, 4))
+		}))
+
 	it("adds nothing for another seat's move", () =>
 		run(
 			Effect.gen(function* () {
@@ -840,6 +873,35 @@ describe("stored rooms", () => {
 			// Seat A's turn after its roll gets a fresh 60 s from the moment the room loaded.
 			expect(mainTimer(armed)).toEqual({ kind: "running", deadline: 42_000 + 60_000 })
 			expect(clockChanged({ before: clockOf(armed), after: clockOf(again) })).toBe(false)
+		}))
+})
+
+describe("arming", () => {
+	it("changes nothing for a running clock past its deadline, beside an open offer", () =>
+		run(
+			Effect.gen(function* () {
+				const base = yield* placed(["A", "B", "C"])
+				let room = yield* rolled(rig(base, { A: hand({ lumber: 2 }), B: hand({ ore: 2 }) }))
+				const turn = turnOf(room, "A")
+
+				// Seat A holds ordinary actions after its roll.
+				if (turn.kind !== "actions") throw new Error("Expected actions")
+				yield* at(55_000)
+
+				room = yield* play(room, "A", {
+					kind: "propose-trade",
+					...Option.getOrThrow(Array.findFirst(turn.proposals, ({ to }) => to === "B")),
+					terms: { give: one("lumber"), receive: one("ore") },
+				})
+
+				// A cold wake after both deadlines, before the alarm ran.
+				yield* at(80_000)
+
+				return { room, armed: yield* arm(room) }
+			}),
+		).then(({ room, armed }) => {
+			expect(clockOf(armed)).toEqual(clockOf(room))
+			expect(clockChanged({ before: clockOf(room), after: clockOf(armed) })).toBe(false)
 		}))
 })
 

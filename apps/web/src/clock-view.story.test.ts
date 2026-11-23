@@ -2,7 +2,7 @@ import { type DecisionClock, type View } from "@settle/protocol"
 import { Option } from "effect"
 import { given, message, model, story } from "foldkit/story"
 import { describe, expect, it } from "vite-plus/test"
-import { frameOf, rollGame, seatedWith } from "../test/online-fixture"
+import { frameOf, offerGame, rollGame, seatedWith } from "../test/online-fixture"
 import { clockLines } from "./clock-view"
 import { Message } from "./message"
 import { describeChange, isCounting, updateOnline } from "./online"
@@ -109,5 +109,32 @@ describe("room moves in the log", () => {
 				action: Option.some({ seat: "A", kind: "end-turn", auto: false }),
 			}),
 		).not.toContain("Seat A's clock ran out; the room played end-turn for it.")
+	})
+
+	it("tells an offer that expired from one the room declined for the seat it was made to", () => {
+		const offered = frameOf({ game: offerGame(), viewer: "C", version: 5 }).view
+
+		// Seat A's offer to seat B is open.
+		if (offered.kind !== "playing" || offered.view.phase.kind !== "actions")
+			throw new Error("Expected an open offer")
+
+		const closed = {
+			...offered,
+			view: { ...offered.view, phase: { ...offered.view.phase, offer: Option.none() } },
+		}
+
+		const lines = (seat: "A" | "B") =>
+			describeChange({
+				before: Option.some(offered),
+				after: closed,
+				action: Option.some({ seat, kind: "close-trade", auto: true }),
+			})
+
+		expect(lines("A")).toContain(
+			"The offer from seat A to seat B expired: give 1 brick; request 1 ore. No cards moved.",
+		)
+		expect(lines("B")).toContain(
+			"Seat B closed seat A to seat B: give 1 brick; request 1 ore. No cards moved.",
+		)
 	})
 })

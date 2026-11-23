@@ -635,22 +635,14 @@ const seatList = (seats: ReadonlyArray<{ readonly id: SeatId; readonly claimed: 
 		", ",
 	)
 
-const diceOf = (view: PlayerView) =>
-	view.phase.kind === "actions" || view.phase.kind === "discarding"
-		? Option.some(view.phase.dice)
-		: (view.phase.kind === "moving-robber" || view.phase.kind === "choosing-victim") &&
-			  view.phase.timing.kind === "after-roll"
-			? Option.some(view.phase.timing.dice)
-			: Option.none()
-
 /** The dice a view shows and the seat that rolled them: the active seat, after its roll. */
-const rollOf = (view: PlayerView) => {
-	const { phase } = view
-
-	return phase.kind === "terminal"
-		? Option.none()
-		: Option.map(diceOf(view), dice => ({ seat: phase.seat, dice }))
-}
+const rollOf = ({ phase }: PlayerView) =>
+	phase.kind === "actions" || phase.kind === "discarding"
+		? Option.some({ seat: phase.seat, dice: phase.dice })
+		: (phase.kind === "moving-robber" || phase.kind === "choosing-victim") &&
+			  phase.timing.kind === "after-roll"
+			? Option.some({ seat: phase.seat, dice: phase.timing.dice })
+			: Option.none()
 
 type PlayView = Exclude<RoomView, { kind: "lobby" }>
 

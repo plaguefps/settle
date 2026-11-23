@@ -163,15 +163,21 @@ export const scoring = ({
 		),
 	)
 
+	const network = HashSet.union(
+		reached,
+		HashSet.fromIterable(Array.map(own, building => building.vertex)),
+	)
+
 	/**
 	 * Value of a road on the edge: the best open spot within
-	 * `Weights.roadReach` vertices of either endpoint that the seat's roads do
+	 * `Weights.roadReach` vertices of its new endpoint that the seat's roads do
 	 * not already reach, discounted by `Weights.roadDecay` per vertex to travel.
+	 * The search never walks back through the seat's network.
 	 */
 	const roadValue = (edge: EdgeId) => {
 		let top = 0
-		let frontier = endpoints(edge)
-		let seen = HashSet.fromIterable(frontier)
+		let frontier = Array.filter(endpoints(edge), vertex => !HashSet.has(network, vertex))
+		let seen = HashSet.fromIterable(endpoints(edge))
 
 		for (let distance = 0; distance <= Weights.roadReach; distance++) {
 			for (const vertex of frontier) {
@@ -195,11 +201,6 @@ export const scoring = ({
 	}
 
 	const taken = HashSet.fromIterable(Array.map(occupancy.roads, road => road.edge))
-
-	const network = HashSet.union(
-		reached,
-		HashSet.fromIterable(Array.map(own, building => building.vertex)),
-	)
 
 	return {
 		seat,

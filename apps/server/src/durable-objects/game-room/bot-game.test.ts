@@ -18,7 +18,7 @@ import {
 	standInSeats,
 } from "./clock"
 import { claimSeat, createRoom, Entropy, type RoomState, settle, step, viewFor } from "./room-state"
-import { Bot, catchUp, handle, rejoin, type RoomMove } from "./timeouts"
+import { admit, Bot, catchUp, handle, type RoomMove } from "./timeouts"
 
 /**
  * Whole games where every seat is the heuristic bot, run through the same
@@ -399,7 +399,7 @@ const playIdleGame = ({
 			if (rejoins && away.length > 0 && (yield* Random.nextIntBetween(0, 3)) === 0) {
 				const index = yield* Random.nextIntBetween(0, away.length - 1)
 				const seat = Array.getUnsafe(away, index)
-				const back = yield* rejoin(room, seat)
+				const back = yield* admit({ room, seat, join: true })
 				moves.push(...back.moves)
 				room = back.room
 				expect(absentOf(room)).not.toContain(seat)

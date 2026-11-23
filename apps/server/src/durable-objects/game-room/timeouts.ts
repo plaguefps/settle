@@ -392,16 +392,26 @@ export const handle = Effect.fn("GameRoom.handle")(function* ({
 })
 
 /**
- * A seat's player joined again: a socket opened with its seat cookie. Room
- * moves already due go first. An absent seat then stops being absent: the bot
- * stops playing it, and the decision it owes starts a normal clock from now.
- * A seat that was not absent is unchanged.
+ * The room as a new socket for `seat` finds it, after every room move already
+ * due. Only a socket whose player chose to join, marked by the protocol's join
+ * query, takes an absent seat back: the bot stops playing it, and the decision
+ * it owes starts a normal clock from now. Any other socket, such as a tab
+ * reconnecting on its own after a drop, finds the seat still absent and is
+ * closed for inactivity.
  */
-export const rejoin = Effect.fn("GameRoom.rejoin")(function* (room: RoomState, seat: SeatId) {
+export const admit = Effect.fn("GameRoom.admit")(function* ({
+	room,
+	seat,
+	join,
+}: {
+	readonly room: RoomState
+	readonly seat: SeatId
+	readonly join: boolean
+}) {
 	const caught = yield* catchUp(room)
 	const absent = absentOf(caught.room)
 
-	if (!absent.includes(seat)) return caught
+	if (!join || !absent.includes(seat)) return caught
 	const now = yield* Clock.currentTimeMillis
 	const rules = yield* RoomClocks
 
@@ -423,26 +433,4 @@ export const rejoin = Effect.fn("GameRoom.rejoin")(function* (room: RoomState, s
 	})
 
 	return { room: withClock({ room: back, clock: rearmed }), moves: caught.moves }
-})
-
-/**
- * The room as a new socket for `seat` finds it. Only a socket whose player
- * chose to join, marked by the protocol's join query, joins again: an absent
- * seat takes its seat back as in {@link rejoin}. Any other socket, such as a
- * tab reconnecting on its own after a drop, leaves the room unchanged, so an
- * absent seat's socket is closed for inactivity and its player must join.
- */
-export const admit = Effect.fn("GameRoom.admit")(function* ({
-	room,
-	seat,
-	join,
-}: {
-	readonly room: RoomState
-	readonly seat: SeatId
-	readonly join: boolean
-}) {
-	if (join) return yield* rejoin(room, seat)
-	const moves: Array<RoomMove> = []
-
-	return { room, moves }
 })

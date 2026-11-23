@@ -28,7 +28,7 @@ import {
 	withClock,
 } from "./clock"
 import { claimSeat, createRoom, Entropy, type RoomState, socketFate, viewFor } from "./room-state"
-import { admit, arm, Bot, catchUp, handle, heuristicBot, type RoomMove, rejoin } from "./timeouts"
+import { admit, arm, Bot, catchUp, handle, heuristicBot, type RoomMove } from "./timeouts"
 
 /**
  * Decision clocks through the same functions a `GameRoom` event and alarm run:
@@ -792,7 +792,7 @@ describe("absent seats", () => {
 
 				// Seat C joins again before the bot's next move.
 				yield* at(rules.pace + 200)
-				const back = yield* rejoin(room, "C")
+				const back = yield* admit({ room: room, seat: "C", join: true })
 
 				return { opened, first, between, back }
 			}),
@@ -920,10 +920,10 @@ describe("absent seats", () => {
 				room = (yield* alarm(room)).room
 				const playing = room
 				yield* at(60_200)
-				const back = yield* rejoin(room, "A")
+				const back = yield* admit({ room: room, seat: "A", join: true })
 				room = back.room
 				const own = yield* play(room, "A", maritime(room))
-				const unchanged = yield* rejoin(own, "B")
+				const unchanged = yield* admit({ room: own, seat: "B", join: true })
 
 				return { playing, back, own, unchanged }
 			}),
@@ -958,7 +958,7 @@ describe("absent seats", () => {
 				room = (yield* alarm(room)).room
 				yield* at(60_600)
 
-				return yield* rejoin(room, "A")
+				return yield* admit({ room: room, seat: "A", join: true })
 			}),
 		).then(back => {
 			expect(back.moves).toMatchObject([{ seat: "A", cause: "bot", accepted: true }])

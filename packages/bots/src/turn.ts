@@ -214,14 +214,15 @@ const choosePlay = (
 	const monopoly = best(
 		Array.getSomes(
 			Array.map(turn.plays, play =>
-				play.kind === "play-monopoly" ? Option.some(play) : Option.none(),
+				play.kind === "play-monopoly" && held(play.resource) >= Weights.monopolyMinimum
+					? Option.some(play)
+					: Option.none(),
 			),
 		),
 		play => held(play.resource) * (needed(play.resource) ? Weights.monopolyNeed : 1),
 	)
 
-	if (Option.isSome(monopoly) && held(monopoly.value.resource) >= Weights.monopolyMinimum)
-		return monopoly
+	if (Option.isSome(monopoly)) return monopoly
 
 	const roadBuilding = Array.findFirst(turn.plays, play => play.kind === "play-road-building")
 

@@ -99,9 +99,12 @@ export type RoomState = typeof RoomState.Type
  */
 export const storedRoomVersion = 3
 
+/** A room in JSON form. Layout 2 holds every field layout 3 does. */
+const RoomJson = Schema.toCodecJson(RoomState)
+
 /** Storage codec. One encoded, version-tagged `RoomState` is written per accepted transition. */
 export const StoredRoom = Schema.fromJsonString(
-	Schema.toCodecJson(Schema.Struct({ schema: Schema.Literal(storedRoomVersion), room: RoomState })),
+	Schema.Struct({ schema: Schema.Literal(storedRoomVersion), room: RoomJson }),
 )
 
 /** An older record: its layout tag and its room, still in encoded form. */
@@ -139,15 +142,13 @@ const QueuedDiscards = Schema.StructWithRest(
 	Rest,
 )
 
-const queuedDiscards = Schema.decodeUnknownOption(QueuedDiscards)
-
 /**
  * Rewrites a queued discard as a window opened at the stored revision. Every
  * seat still in the queue owes, and its old token carried that same revision,
  * so a client holding one keeps a valid discard after the upgrade.
  */
 const openQueuedDiscards = (room: Schema.Json): Schema.Json =>
-	Option.match(queuedDiscards(room), {
+	Option.match(Schema.decodeUnknownOption(QueuedDiscards)(room), {
 		onNone: () => room,
 		onSome: ({ game, ...rest }) => ({
 			...rest,
@@ -170,9 +171,6 @@ const openQueuedDiscards = (room: Schema.Json): Schema.Json =>
 		}),
 	})
 
-/** Layout 2 holds every field layout 3 does. */
-const LayoutTwoRoom = Schema.toCodecJson(RoomState)
-
 /** Layout 1 predates `action`; its playing rooms load with no last action. */
 const LayoutOneRoom = Schema.toCodecJson(
 	Schema.Union([Lobby, Placing, Schema.Struct(playingFields)]),
@@ -184,28 +182,25 @@ export type StoredRead =
 	| { readonly kind: "ready"; readonly room: RoomState }
 	| { readonly kind: "unavailable" }
 
-const readLegacy = (text: string): Effect.Effect<RoomState, Schema.SchemaError> =>
-	Schema.decodeEffect(StoredLegacy)(text).pipe(
-		Effect.flatMap(({ schema, room }) => {
-			const upgraded = openQueuedDiscards(room)
-
-			return schema === 2
-				? Schema.decodeEffect(LayoutTwoRoom)(upgraded)
-				: Schema.decodeEffect(LayoutOneRoom)(upgraded).pipe(
-						Effect.map((room): RoomState =>
-							room.kind === "playing" ? { ...room, action: Option.none() } : room,
-						),
-					)
-		}),
-	)
-
 export const readStored = (raw: Option.Option<string>): Effect.Effect<StoredRead> =>
 	Option.match(raw, {
 		onNone: () => Effect.succeed<StoredRead>({ kind: "missing" }),
 		onSome: text =>
 			Schema.decodeEffect(StoredRoom)(text).pipe(
 				Effect.map(stored => stored.room),
-				Effect.catch(() => readLegacy(text)),
+				Effect.catch(() =>
+					Schema.decodeEffect(StoredLegacy)(text).pipe(
+						Effect.flatMap(({ schema, room }) =>
+							schema === 2
+								? Schema.decodeEffect(RoomJson)(openQueuedDiscards(room))
+								: Schema.decodeEffect(LayoutOneRoom)(openQueuedDiscards(room)).pipe(
+										Effect.map((room): RoomState =>
+											room.kind === "playing" ? { ...room, action: Option.none() } : room,
+										),
+									),
+						),
+					),
+				),
 				Effect.map((room): StoredRead => ({ kind: "ready", room })),
 				Effect.orElseSucceed((): StoredRead => ({ kind: "unavailable" })),
 			),

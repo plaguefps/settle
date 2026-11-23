@@ -475,6 +475,77 @@ describe("after the roll", () => {
 		expect(act(view(toward))).toMatchObject({ kind: "end-turn" })
 		expect(act(view(open))).toEqual(build(open))
 	})
+
+	const edgeBetween = (from: VertexId, to: VertexId) =>
+		Option.getOrThrow(
+			Array.findFirst(
+				board.edges,
+				edge => edge.vertices.includes(from) && edge.vertices.includes(to),
+			),
+		).id
+
+	/** Seat A holding one road's cards, offered only a road between `from` and `to`. */
+	const offeredRoad = (from: VertexId, to: VertexId, view: Partial<PlayerView>) => {
+		const probe = actionsView({})
+		const own = { ...probe.view.own, hand: { ...empty, lumber: 2, brick: 2 } }
+
+		return actionsView(
+			{
+				builds: [
+					{
+						kind: "build",
+						expected: tokenOf(probe),
+						target: { kind: "road", edge: edgeBetween(from, to) },
+					},
+				],
+			},
+			{ own, ...view },
+		)
+	}
+
+	/** An inland vertex whose neighbours, and theirs, all have three neighbours. */
+	const deepInland = () =>
+		inland(id =>
+			Array.every(neighbours(id), next =>
+				Array.every(neighbours(next), far => neighbours(far).length === 3),
+			),
+		)
+
+	it("builds no road into an opponent's settlement", () => {
+		const home = deepInland()
+		const mid = Option.getOrThrow(Array.head(neighbours(home.id)))
+		const opponent = Option.getOrThrow(Array.findFirst(neighbours(mid), id => id !== home.id))
+
+		const view = offeredRoad(mid, opponent, {
+			buildings: [
+				{ vertex: home.id, seat: "A", kind: "settlement" },
+				{ vertex: opponent, seat: "B", kind: "settlement" },
+			],
+			roads: [{ edge: edgeBetween(home.id, mid), seat: "A" }],
+		})
+
+		expect(act(view)).toMatchObject({ kind: "end-turn" })
+	})
+
+	it("builds no road whose far end leads only back into its own network", () => {
+		// The far end touches its settlement and two of its roads, so it is no spot itself.
+		const far = deepInland()
+		const side = (index: number) => Option.getOrThrow(Array.get(neighbours(far.id), index))
+		const [near, settled, roadEnd] = [side(0), side(1), side(2)]
+
+		const beyond = (vertex: VertexId) =>
+			Option.getOrThrow(Array.findFirst(neighbours(vertex), id => id !== far.id))
+
+		const view = offeredRoad(near, far.id, {
+			buildings: [{ vertex: settled, seat: "A", kind: "settlement" }],
+			roads: [
+				{ edge: edgeBetween(near, beyond(near)), seat: "A" },
+				{ edge: edgeBetween(roadEnd, beyond(roadEnd)), seat: "A" },
+			],
+		})
+
+		expect(act(view)).toMatchObject({ kind: "end-turn" })
+	})
 })
 
 describe("development cards", () => {

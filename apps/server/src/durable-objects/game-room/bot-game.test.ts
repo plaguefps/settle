@@ -462,9 +462,9 @@ describe("clock-driven games through the room", () => {
 						// Every seat went absent, and the game still finished.
 						expect([...everAbsent].sort()).toEqual([...seats])
 
-						// No clock runs and no seat is absent once the game is won.
+						// No clock runs once the game is won, and every seat is still absent.
 						expect(clockOf(room)).toEqual(idleClock)
-						expect(absentOf(room)).toEqual([])
+						expect([...absentOf(room)].sort()).toEqual([...seats])
 						expect(publicClocks({ room, now: 0 })).toEqual([])
 
 						Effect.runSync(

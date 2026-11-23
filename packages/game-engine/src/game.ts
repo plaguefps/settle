@@ -325,9 +325,6 @@ const player = (game: Snapshot, id: SeatId) =>
 	// Game validation checks roster membership before this internal lookup.
 	Option.getOrThrow(Array.findFirst(game.seats, seat => seat.id === id))
 
-/** The seat whose turn tokens are current. Discards use their window's token instead. */
-const actor = (progress: GameProgress): SeatId => progress.turn.seat
-
 const capacity = (game: Snapshot, increments: number) =>
 	game.revision <= Number.MAX_SAFE_INTEGER - increments
 
@@ -896,9 +893,7 @@ function rejectToken(game: Game, expected: TurnToken): Result.Result<true, TurnR
 	if (expected.generation !== game.generation || expected.revision !== game.revision)
 		return Result.fail({ kind: "stale-token" })
 
-	const seat = actor(game.progress)
-
-	if (expected.seat !== seat) return Result.fail({ kind: "wrong-seat" })
+	if (expected.seat !== game.progress.turn.seat) return Result.fail({ kind: "wrong-seat" })
 
 	return Result.succeed(true)
 }
@@ -1738,19 +1733,16 @@ function turnFor(game: Game, viewer: SeatId): PlayerTurn {
  * A seat the game waits on. During a discard window every owing seat may act;
  * this returns the first in roster order.
  */
-export const actingSeat = ({ game }: { readonly game: Game }): SeatId => {
-	const { progress } = game
-
-	if (progress.kind !== "running") return actor(progress)
+export const actingSeat = ({ game: { progress } }: { readonly game: Game }): SeatId => {
+	if (progress.kind !== "running") return progress.turn.seat
 	const { activity } = progress
 
 	if (activity.kind === "ready" && Option.isSome(activity.offer)) return activity.offer.value.to
 
-	if (activity.kind === "discarding")
-		// The window schema requires at least one owing seat.
-		return Option.getOrThrow(Array.head(activity.window.owing))
-
-	return actor(progress)
+	// The window schema requires at least one owing seat.
+	return activity.kind === "discarding"
+		? Option.getOrThrow(Array.head(activity.window.owing))
+		: progress.turn.seat
 }
 
 export const projectFor = ({
@@ -1880,7 +1872,7 @@ export const projectDraw = ({ game }: { readonly game: Game }): Option.Option<Dr
 }
 
 function tokenFor(game: Game): TurnToken {
-	return { generation: game.generation, revision: game.revision, seat: actor(game.progress) }
+	return { generation: game.generation, revision: game.revision, seat: game.progress.turn.seat }
 }
 
 /**

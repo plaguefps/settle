@@ -1,12 +1,11 @@
-import type { View } from "@settle/protocol"
-import { attemptTurn, createSetup, projectFor, projectSetup, type Game } from "@settle/game-engine"
+import { createSetup, projectFor, projectSetup, type Game } from "@settle/game-engine"
 import { Array, Option } from "effect"
 import { Command, given, message, model, story } from "foldkit/story"
 import { describe, expect, it } from "vite-plus/test"
 import { developmentGame } from "../test/development-fixture"
 import { purchaseGame } from "../test/game-fixture"
 import { discardGame } from "../test/online-fixture"
-import { fakeRoom } from "../test/online-room"
+import { fakeRoom, rollingRoom } from "../test/online-room"
 import { developmentAttempts } from "./development-view"
 import { Message } from "./message"
 import { AwaitReply, FocusOnline, SendFrame, type OnlineModel } from "./online"
@@ -76,7 +75,7 @@ describe("online drafts", () => {
 
 	it("keeps a seat's discard draft and token while another owing seat discards first", () => {
 		const game = discardGame()
-		const room = fakeRoom(playing(game))
+		const room = rollingRoom({ table: playing(game), dice: [], watching: ["B"] })
 		const own = projectFor({ game, viewer: "B" }).turn
 		const other = projectFor({ game, viewer: "C" }).turn
 
@@ -84,31 +83,21 @@ describe("online drafts", () => {
 		if (own.kind !== "discarding" || other.kind !== "discarding")
 			throw new Error("Expected discards")
 		const { expected } = own
-
-		const discarded = attemptTurn({
-			game,
-			attempt: {
-				kind: "discard",
-				expected: other.expected,
-				cards: { lumber: 2, wool: 2, grain: 0, brick: 0, ore: 0 },
-			},
-		})
-
-		// Abort the test when the engine refuses the fixture discard.
-		if (discarded.kind !== "accepted") throw new Error("Expected seat C's discard to apply")
 		const tab = room.tab("B")
 
-		const pushed: View = {
-			kind: "view",
-			version: 8,
-			view: {
-				kind: "playing",
-				viewer: "B",
-				board: game.board,
-				view: projectFor({ game: discarded.game, viewer: "B" }),
-				action: Option.some({ seat: "C", kind: "discard" }),
-			},
-		}
+		const submitted = room.update(
+			room.tab("C"),
+			Message.SubmittedDiscard({
+				draft: {
+					expected: other.expected,
+					fields: { lumber: "2", wool: "2", grain: "0", brick: "0", ore: "0" },
+				},
+			}),
+		)
+
+		room.update(submitted.model, Message.SentFrame({ id: 1 }))
+		// The room pushed seat C's discard to seat B's watching tab.
+		const pushed = Option.getOrThrow(room.watched("B").model.held)
 
 		const draft = {
 			expected,
@@ -147,6 +136,10 @@ describe("online drafts", () => {
 			),
 			...answered(1),
 			Command.resolve(FocusOnline, Message.CompletedPlacementFocus()),
+			model(current => {
+				expect(current.discardDraft).toEqual(Option.none())
+				expect(current.log.at(-1)).toBe("Seat B discarded 5 cards.")
+			}),
 		)
 	})
 

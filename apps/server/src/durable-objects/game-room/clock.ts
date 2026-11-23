@@ -316,28 +316,37 @@ export const reconcile = ({
 		}
 	}
 
-	const remaining = Option.match(
-		Option.filter(clock.main, stored => same(stored.key)),
-		{
-			onNone: () => mainBudget(rules, main.value.decision),
-			onSome: stored => {
-				const before = left(stored.timer, now)
+	const stored = Option.filter(clock.main, ({ key }) => same(key))
 
-				return main.value.decision === "turn" && bonus > 0
-					? Math.max(before, Math.min(before + bonus, rules.turnCap))
-					: before
-			},
+	const remaining = Option.match(stored, {
+		onNone: () => mainBudget(rules, main.value.decision),
+		onSome: ({ timer }) => {
+			const before = left(timer, now)
+
+			return main.value.decision === "turn" && bonus > 0
+				? Math.max(before, Math.min(before + bonus, rules.turnCap))
+				: before
 		},
-	)
+	})
 
 	const paused = Option.exists(side, current => current.key.decision !== "trade")
+
+	// A running clock nothing extended keeps its deadline, even one already past.
+	const kept = Option.filter(
+		stored,
+		({ timer }) => !paused && timer.kind === "running" && left(timer, now) === remaining,
+	)
 
 	return {
 		main: Option.some({
 			key: main.value,
-			timer: paused
-				? { kind: "paused", left: remaining }
-				: { kind: "running", deadline: now + remaining },
+			timer: Option.match(kept, {
+				onSome: ({ timer }) => timer,
+				onNone: (): Timer =>
+					paused
+						? { kind: "paused", left: remaining }
+						: { kind: "running", deadline: now + remaining },
+			}),
 		}),
 		side: Option.map(side, armSide),
 		bot: Option.none(),

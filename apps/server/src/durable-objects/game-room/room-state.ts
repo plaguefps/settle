@@ -180,12 +180,9 @@ const openQueuedDiscards = (room: Schema.Json): Schema.Json =>
 /** Layouts 1 to 3 predate clocks, and their last action has no `auto` flag. */
 const { auto: _auto, ...legacyActionFields } = LastAction.fields
 
-const LegacyPlacing = Schema.Struct({
-	kind: Schema.Literal("placing"),
-	version: RoomVersion,
-	seats: Credentials,
-	setup: Setup,
-})
+const { clock: _clock, ...legacyPlacingFields } = Placing.fields
+
+const LegacyPlacing = Schema.Struct(legacyPlacingFields)
 
 /** Layouts 2 and 3 hold every field layout 4 does except the clocks and `auto`. */
 const LayoutTwoRoom = Schema.toCodecJson(

@@ -147,19 +147,19 @@ export const scoring = ({
 		)
 	}
 
+	/** A road cannot continue through another seat's building. */
+	const passable = (vertex: VertexId) =>
+		!Array.some(
+			occupancy.buildings,
+			building => building.vertex === vertex && building.seat !== seat,
+		)
+
 	const reached = HashSet.fromIterable(
 		pipe(
 			occupancy.roads,
 			Array.filter(road => road.seat === seat),
 			Array.flatMap(road => endpoints(road.edge)),
-			// A road cannot continue through another seat's building.
-			Array.filter(
-				vertex =>
-					!Array.some(
-						occupancy.buildings,
-						building => building.vertex === vertex && building.seat !== seat,
-					),
-			),
+			Array.filter(passable),
 		),
 	)
 
@@ -172,24 +172,28 @@ export const scoring = ({
 	 * Value of a road on the edge: the best open spot within
 	 * `Weights.roadReach` vertices of its new endpoint that the seat's roads do
 	 * not already reach, discounted by `Weights.roadDecay` per vertex to travel.
-	 * The search never walks back through the seat's network.
+	 * The search never walks back through the seat's network or through
+	 * another seat's building.
 	 */
 	const roadValue = (edge: EdgeId) => {
 		let top = 0
-		let frontier = Array.filter(endpoints(edge), vertex => !HashSet.has(network, vertex))
-		let seen = HashSet.fromIterable(endpoints(edge))
+		let seen = HashSet.union(network, HashSet.fromIterable(endpoints(edge)))
+
+		let frontier = Array.filter(
+			endpoints(edge),
+			vertex => !HashSet.has(network, vertex) && passable(vertex),
+		)
 
 		for (let distance = 0; distance <= Weights.roadReach; distance++) {
 			for (const vertex of frontier) {
-				// A spot the seat already reaches gains nothing from this road.
-				if (!isOpen(vertex) || HashSet.has(reached, vertex)) continue
+				if (!isOpen(vertex)) continue
 				top = Math.max(top, vertexValue(vertex) * Weights.roadDecay ** distance)
 			}
 
 			const next = pipe(
 				frontier,
 				Array.flatMap(neighbors),
-				Array.filter(vertex => !HashSet.has(seen, vertex)),
+				Array.filter(vertex => !HashSet.has(seen, vertex) && passable(vertex)),
 				Array.dedupe,
 			)
 

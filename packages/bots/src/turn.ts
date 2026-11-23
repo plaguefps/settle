@@ -361,9 +361,6 @@ const victimValue = (context: Context, victim: SeatId) =>
 		onSome: seat => 100 * seat.handCount + seat.points,
 	})
 
-const widen = <A extends TurnAttempt>(attempt: Option.Option<A>): Option.Option<TurnAttempt> =>
-	attempt
-
 /**
  * The attempt for the decision the seat owes during normal play, or none.
  * Trades are declined and never proposed: this milestone's bot does not
@@ -371,37 +368,37 @@ const widen = <A extends TurnAttempt>(attempt: Option.Option<A>): Option.Option<
  */
 export const decideTurn = (bot: PlayingBotView): Option.Option<TurnAttempt> => {
 	const context = contextOf(bot)
+	const turn = context.view.turn
 
-	return Match.value(context.view.turn).pipe(
-		Match.discriminatorsExhaustive("kind")({
-			none: () => Option.none<TurnAttempt>(),
-			unavailable: () => Option.none<TurnAttempt>(),
-			// The bot never proposes, so it is never left waiting on its own offer.
-			proposing: () => Option.none<TurnAttempt>(),
-			offering: () => Option.none<TurnAttempt>(),
-			responding: turn => widen(Option.some(turn.close)),
-			"awaiting-roll": turn => {
-				// A Knight before the roll only when the robber blocks the bot's own production.
-				const knight = Array.findFirst(turn.plays, play => play.kind === "play-knight")
+	switch (turn.kind) {
+		case "none":
+		case "unavailable":
+		// The bot never proposes, so it is never left waiting on its own offer.
+		case "proposing":
+		case "offering":
+			return Option.none()
+		case "responding":
+			return Option.some(turn.close)
+		case "awaiting-roll": {
+			// A Knight before the roll only when the robber blocks the bot's own production.
+			const knight = Array.findFirst(turn.plays, play => play.kind === "play-knight")
 
-				return robberOnOwnHex(context) && Option.isSome(knight)
-					? widen(knight)
-					: widen(Option.some(turn.roll))
-			},
-			actions: turn => Option.some(decideActions(context, turn)),
-			"free-roads": turn => widen(best(turn.roads, road => context.score.roadValue(road.edge))),
-			discarding: turn =>
-				widen(
-					Option.some({
-						kind: "discard" as const,
-						expected: turn.expected,
-						cards: discardCards(context.hand, turn.required),
-					}),
-				),
-			"moving-robber": turn =>
-				widen(best(turn.moves, move => robberValue(context, move.target.hex))),
-			"choosing-victim": turn =>
-				widen(best(turn.choices, choice => victimValue(context, choice.victim))),
-		}),
-	)
+			return robberOnOwnHex(context) && Option.isSome(knight) ? knight : Option.some(turn.roll)
+		}
+
+		case "actions":
+			return Option.some(decideActions(context, turn))
+		case "free-roads":
+			return best(turn.roads, road => context.score.roadValue(road.edge))
+		case "discarding":
+			return Option.some({
+				kind: "discard",
+				expected: turn.expected,
+				cards: discardCards(context.hand, turn.required),
+			})
+		case "moving-robber":
+			return best(turn.moves, move => robberValue(context, move.target.hex))
+		case "choosing-victim":
+			return best(turn.choices, choice => victimValue(context, choice.victim))
+	}
 }

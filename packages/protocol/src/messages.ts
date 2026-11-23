@@ -204,8 +204,9 @@ export type DecisionClock = typeof DecisionClock.Type
  * public: every seat receives the same clocks and the same absent seats. The
  * decision on screen comes first; the turn clock follows when a sub-decision
  * pauses it or a trade offer runs beside it. `absent` lists the seats the bot
- * plays because their turn clock ran out, until each joins again. Lobbies and
- * finished games have no clocks and no absent seats.
+ * plays because their turn or placement clock ran out, until each joins
+ * again. Lobbies have no clocks and no absent seats; a finished game has no
+ * clocks and keeps its absent seats.
  */
 export const View = Schema.Struct({
 	kind: Schema.Literal("view"),

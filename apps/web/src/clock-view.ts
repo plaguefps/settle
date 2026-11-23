@@ -80,9 +80,12 @@ export const clockPanel = ({
 			Option.match(model.held, {
 				onNone: () => [],
 				// The decision on screen comes first; the seats the bot plays follow.
-				onSome: ({ clocks, absent }) => [
+				onSome: ({ clocks, absent, view }) => [
 					...clockLines({ clocks, absent, countdown: model.countdown }),
-					...absentLines(absent),
+					// A won game keeps its absent seats, but no bot plays them any more.
+					...(view.kind === "playing" && view.view.phase.kind === "terminal"
+						? []
+						: absentLines(absent)),
 				],
 			}),
 			line => h.p([], [line]),

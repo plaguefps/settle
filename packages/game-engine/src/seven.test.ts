@@ -740,15 +740,11 @@ it("rejects corrupt seven snapshots equally through make and decode", () => {
 		discarding(11, ["A"]),
 		discarding(6, ["A"]),
 		{
-			kind: "running",
-			remaining: standardDeck(),
-			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+			...discarding(10, ["A"]),
 			activity: { kind: "discarding", queue: { actor: "A", remaining: [] } },
 		},
 		{
-			kind: "running",
-			remaining: standardDeck(),
-			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+			...discarding(10, ["A"]),
 			activity: {
 				kind: "theft-pending",
 				request: { expected: { generation: 4, revision: 0, seat: "A" }, victim: "B", cardCount: 8 },
@@ -770,17 +766,9 @@ it("rejects corrupt seven snapshots equally through make and decode", () => {
 
 	expect(
 		Result.isFailure(
-			Schema.decodeResult(Game)({
+			Schema.decodeUnknownResult(Game)({
 				...emptyGame,
-				progress: {
-					kind: "running",
-					remaining: standardDeck(),
-					turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
-					activity: {
-						kind: "discarding",
-						window: { opened: emptyGame.revision, owing: ["A"] },
-					},
-				},
+				progress: discarding(emptyGame.revision, ["A"]),
 			}),
 		),
 	).toBe(true)

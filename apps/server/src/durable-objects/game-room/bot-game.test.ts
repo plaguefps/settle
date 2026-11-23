@@ -283,7 +283,7 @@ describe("bot input", () => {
 
 /**
  * The clock and absence invariants every stored room keeps. Nothing is due
- * and no seat is absent in the lobby or after a win. While a decision is owed
+ * in the lobby or after a win. While a decision is owed
  * something is always due, so the room never stalls. No clock runs for an
  * absent seat: the bot plays its main decision, a sub-decision only seats the
  * bot answers for owe runs no clock, and a stand-in is due exactly while an
@@ -296,7 +296,6 @@ const expectClockInvariants = (room: RoomState) => {
 
 	if (Option.isNone(main)) {
 		expect(clock).toEqual(idleClock)
-		expect(absent).toEqual([])
 
 		return
 	}
@@ -489,7 +488,6 @@ describe("clock-driven games with seats joining again", () => {
 						expect(Array.filter(seen, ({ viewer, owner }) => viewer !== owner)).toEqual([])
 						expect(returned).toBeGreaterThan(0)
 						expect(clockOf(room)).toEqual(idleClock)
-						expect(absentOf(room)).toEqual([])
 					},
 				))
 })

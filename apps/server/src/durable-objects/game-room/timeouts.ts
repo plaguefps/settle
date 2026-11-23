@@ -59,12 +59,9 @@ const kindOf = (attempt: BotAttempt): RoomMove["kind"] =>
  * `bonus` is time the active seat's own action earned on its turn clock.
  */
 export const commit = Effect.fn("GameRoom.commit")(function* (stepped: RoomState, bonus: number) {
-	const drawn = yield* settle(stepped)
+	const settled = yield* settle(stepped)
 	const now = yield* Clock.currentTimeMillis
 	const rules = yield* RoomClocks
-
-	// A won game owes nothing, so no seat stays absent after a win.
-	const settled = Option.isNone(mainOf(drawn)) ? withAbsent({ room: drawn, absent: [] }) : drawn
 
 	const clock = reconcile({
 		room: settled,

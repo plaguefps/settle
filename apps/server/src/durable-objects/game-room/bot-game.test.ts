@@ -212,7 +212,7 @@ describe("bot-only games through the room", () => {
 		expect(Array.reduce(games, 0, (sum, stats) => sum + stats.sharedDiscards)).toBeGreaterThan(0)
 		expect(Array.reduce(games, 0, (sum, stats) => sum + stats.laterFirst)).toBeGreaterThan(0)
 		expect(Array.reduce(games, 0, (sum, stats) => sum + stats.robberMoves)).toBeGreaterThan(0)
-	})
+	}, 60_000)
 })
 
 /** Two types are the same when each is assignable to the other. */

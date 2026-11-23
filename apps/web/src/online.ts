@@ -645,7 +645,7 @@ const offerLines = (
 							onSome: ({ seat, kind, auto }) =>
 								kind === "accept-trade"
 									? `Seat ${seat} accepted seat ${from} to seat ${to}: ${formatTerms(terms)}. Both payments transferred. Bank unchanged.`
-									: auto
+									: auto && seat === from
 										? `The offer from seat ${from} to seat ${to} expired: ${formatTerms(terms)}. No cards moved.`
 										: `Seat ${seat} closed seat ${from} to seat ${to}: ${formatTerms(terms)}. No cards moved.`,
 						},

@@ -1146,6 +1146,11 @@ describe("room storage", () => {
 		const legacy = Str.replace(windowText, queueText)
 
 		expect(read(Option.some(legacy(layoutTwo)))).toEqual({ kind: "ready", room: opened })
+		// Layout 3 already stores the window; it reads with idle clocks and no `auto` move.
+		expect(read(Option.some(reencode({ schema: 3, room: encodeLayoutTwo(opened) })))).toEqual({
+			kind: "ready",
+			room: opened,
+		})
 		expect(read(Option.some(legacy(layoutOne)))).toEqual({
 			kind: "ready",
 			room: { ...opened, action: Option.none() },

@@ -8,7 +8,7 @@ import {
 } from "@settle/game-engine"
 import { createBaseBoard, Resource } from "@settle/game-model"
 import { type ClientMessage, LastAction } from "@settle/protocol"
-import { Array, Clock, Effect, Layer, Option, Result, Schema, String as Str } from "effect"
+import { Array, Clock, Effect, Layer, Option, Result, String as Str } from "effect"
 import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
 import {
@@ -24,15 +24,7 @@ import {
 	sideOf,
 	withClock,
 } from "./clock"
-import {
-	claimSeat,
-	createRoom,
-	Entropy,
-	Playing,
-	readStored,
-	type RoomState,
-	viewFor,
-} from "./room-state"
+import { claimSeat, createRoom, Entropy, type RoomState, viewFor } from "./room-state"
 import { arm, Bot, catchUp, handle, heuristicBot } from "./timeouts"
 
 /**
@@ -835,50 +827,20 @@ describe("development card clocks", () => {
 		}))
 })
 
-/** A playing room as layout 3 stored it: no clocks, and no `auto` flag on its last action. */
-const { clock: _clock, action: _action, ...layoutThreeFields } = Playing.fields
-
-const encodeLayoutThree = Schema.encodeSync(
-	Schema.fromJsonString(
-		Schema.toCodecJson(
-			Schema.Struct({
-				schema: Schema.Literal(3),
-				room: Schema.Struct({
-					...layoutThreeFields,
-					action: Schema.Option(
-						Schema.Struct({ seat: LastAction.fields.seat, kind: LastAction.fields.kind }),
-					),
-				}),
-			}),
-		),
-	),
-)
-
 describe("stored rooms", () => {
 	it("give a room stored before clocks fresh clocks when it loads, and rearming changes nothing", () =>
 		run(
 			Effect.gen(function* () {
 				const base = yield* placed(["A", "B", "C"])
-				const live = yield* rolled(base)
 
-				// The fixture is a playing room.
-				if (live.kind !== "playing") throw new Error("Expected a playing room")
-				const text = encodeLayoutThree({ schema: 3, room: live })
-				expect(text).not.toContain('"clock"')
-				const read = yield* readStored(Option.some(text))
-
-				// A layout 3 record reads.
-				if (read.kind !== "ready") throw new Error("Expected a stored room")
+				// A record from before clocks reads with idle clocks.
+				const read = withClock({ room: yield* rolled(base), clock: idleClock })
 				yield* at(42_000)
-				const armed = yield* arm(read.room)
+				const armed = yield* arm(read)
 
-				return { live, upgraded: read.room, armed, again: yield* arm(armed) }
+				return { armed, again: yield* arm(armed) }
 			}),
-		).then(({ live, upgraded, armed, again }) => {
-			expect(clockOf(upgraded)).toEqual(idleClock)
-			expect(actionOf(upgraded)).toEqual(Option.some({ seat: "A", kind: "roll", auto: false }))
-			expect(withClock({ room: upgraded, clock: clockOf(live) })).toEqual(live)
-
+		).then(({ armed, again }) => {
 			// Seat A's turn after its roll gets a fresh 60 s from the moment the room loaded.
 			expect(mainTimer(armed)).toEqual({ kind: "running", deadline: 42_000 + 60_000 })
 			expect(clockChanged({ before: clockOf(armed), after: clockOf(again) })).toBe(false)

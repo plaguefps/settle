@@ -21,7 +21,8 @@ export default Alchemy.Stack(
 			rootDir,
 			main: "src/worker.ts",
 			env: { BACKEND: Backend },
-			assets: { runWorkerFirst: ["/api/*"] },
+			// Website.Foldkit added this fallback for a client-only build; Website.Vite does not.
+			assets: { runWorkerFirst: ["/api/*"], notFoundHandling: "single-page-application" },
 			dev: { host: "127.0.0.1", port, strictPort: true },
 		})
 

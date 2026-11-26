@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
-import { Array, Effect, Option, Random, Record, Schema, String as Str } from "effect"
+import { Array, Clock, Effect, Option, Random, Record, Schema, String as Str } from "effect"
 
 const require = createRequire(import.meta.url)
 
@@ -1449,6 +1449,207 @@ const parityJourney = browser =>
 		yield* closeRoom(seats)
 	})
 
+const clockText = page => p(() => page.locator("#clock-status").textContent())
+
+/** Waits until the text of `selector` in `page` matches `source`. */
+const shows = (page, selector, source, timeout = 60000) =>
+	p(() =>
+		page.waitForFunction(
+			([selector, source]) =>
+				new RegExp(source).test(String(document.querySelector(selector)?.textContent ?? "")),
+			[selector, source],
+			{ timeout },
+		),
+	)
+
+/** Waits until a line of `page`'s game log matches `source`, and returns that line. */
+const logShows = (page, source, timeout = 60000) =>
+	Effect.gen(function* () {
+		yield* p(() =>
+			page.waitForFunction(
+				source => {
+					for (const line of document.querySelectorAll('[aria-label="Game log"] p'))
+						if (new RegExp(source).test(String(line.textContent))) return true
+
+					return false
+				},
+				source,
+				{ timeout },
+			),
+		)
+		const log = yield* logOf(page)
+
+		return Option.getOrThrow(Array.findLast(log, line => new RegExp(source).test(line)))
+	})
+
+const secondsIn = text =>
+	Option.match(Str.match(/(\d+) s left/)(text), {
+		onNone: () => -1,
+		onSome: match => Number(match[1]),
+	})
+
+const pause = millis => Effect.sleep(`${millis} millis`)
+
+const placeFirst = page =>
+	Effect.gen(function* () {
+		yield* p(() => page.locator("#placement-target option").nth(1).waitFor({ state: "attached" }))
+
+		const target = yield* p(() =>
+			page.locator("#placement-target option").nth(1).getAttribute("value"),
+		)
+
+		yield* p(() => page.locator("#placement-target").selectOption(target))
+		yield* placeEnabled(page)
+		yield* act(page, () => page.locator(".placement-controls button").click())
+	})
+
+/**
+ * Seat B joins and never acts again: the room's clocks play for it. Seats A
+ * and C play quickly but never discard, move the robber, or steal, so those
+ * clocks run out too. Needs the stack started with a short clock scale, such
+ * as `SETTLE_CLOCK_SCALE=0.2`.
+ */
+const clocksJourney = browser =>
+	Effect.gen(function* () {
+		const seats = yield* openRoom(browser, 3)
+		const [a, b, c] = seats
+		const proof = {}
+
+		// The countdown counts down in the idle tab too.
+		yield* shows(b.page, "#clock-status", "^Seat A to place a settlement and road: \\d+ s left\\.$")
+		const first = yield* clockText(b.page)
+		yield* pause(2200)
+		const later = yield* clockText(b.page)
+		assert.ok(secondsIn(later) < secondsIn(first), `the countdown runs: ${first} then ${later}`)
+		proof.countdown = { first, later }
+		yield* record("clock", { seat: "B", first, later })
+		yield* p(() => b.page.screenshot({ path: `${evidence}/clocks-countdown.png`, fullPage: true }))
+
+		// Placement: seat B's two placement turns run out and the room places both pieces.
+		for (;;) {
+			const text = yield* status(a.page)
+
+			if (/Roll the dice/.test(text)) break
+			const actor = yield* actorOf(seats)
+
+			if (actor === b) {
+				const clock = yield* clockText(a.page)
+				yield* record("waiting", { seat: "B", status: text, clock })
+				yield* p(() =>
+					a.page.waitForFunction(
+						before => document.querySelector("#setup-status, #turn-status")?.textContent !== before,
+						text,
+						{ timeout: 120000 },
+					),
+				)
+			} else yield* placeFirst(actor.page)
+		}
+
+		const bPieces = yield* p(() =>
+			a.page.locator('.seat-summary[aria-label^="Seat B "] .owned-pieces').textContent(),
+		)
+
+		assert.match(bPieces, /v:/, "the room placed seat B's pieces")
+		proof.placement = bPieces
+		yield* record("placed-for-idle-seat", { pieces: bPieces })
+
+		// Seat A rolls, offers idle seat B a trade, and the offer's clock cancels it.
+		yield* act(a.page, () => a.page.getByRole("button", { name: "Roll dice", exact: true }).click())
+		yield* p(() =>
+			a.page
+				.getByRole("button", { name: "Propose as seat A to seat B" })
+				.waitFor({ timeout: 30000 }),
+		)
+		const hand = yield* ownHand(a.page)
+		const give = most(hand)
+		const receive = give === "ore" ? "grain" : "ore"
+		yield* p(() => a.page.getByRole("button", { name: "Propose as seat A to seat B" }).click())
+		yield* p(() => a.page.locator(`#trade-give-${give}`).fill("1"))
+		yield* p(() => a.page.locator(`#trade-receive-${receive}`).fill("1"))
+		yield* act(a.page, () => a.page.getByRole("button", { name: "Send offer" }).click())
+		yield* shows(b.page, "#clock-status", "^Seat B to answer the trade offer: \\d+ s left\\.")
+		proof.trade = yield* logShows(a.page, "^The offer from seat A to seat B expired: ")
+		yield* logShows(b.page, "^The offer from seat A to seat B expired: ")
+		yield* record("trade-expired", { line: proof.trade })
+		yield* p(() => a.page.screenshot({ path: `${evidence}/clocks-trade.png`, fullPage: true }))
+
+		const endTurn = a.page.getByRole("button", { name: "End turn", exact: true })
+
+		if (yield* usable(endTurn)) yield* act(a.page, () => endTurn.click())
+
+		// Seat B's turn: the room rolls for it, then the bot plays out the rest of the turn.
+		proof.roll = yield* logShows(a.page, "^Seat B's clock ran out; the room played roll for it\\.$")
+		yield* shows(a.page, "#clock-status", "^Seat B to finish the turn: \\d+ s left\\.")
+		proof.turnClock = yield* clockText(a.page)
+		proof.playout = yield* logShows(
+			a.page,
+			"^Seat B's clock ran out; the room played end-turn for it\\.$",
+			120000,
+		)
+		yield* shows(a.page, "#clock-status", "^Seat C to roll: \\d+ s left\\.")
+		yield* record("idle-turn", proof)
+
+		// Seats A and C roll and end turns at once and never discard; a seven's discard window
+		// then runs out for every seat still owing.
+		const started = yield* Clock.currentTimeMillis
+		let windowClock = ""
+		let discard = Option.none()
+
+		while (Option.isNone(discard)) {
+			const now = yield* Clock.currentTimeMillis
+			assert.ok(now - started < 15 * 60000, "an expired discard within 15 minutes")
+			const log = yield* logOf(a.page)
+			const line = Array.findLast(log, line => /^Seat [A-D] discarded \d+ cards\.$/.test(line))
+
+			if (Option.isSome(line)) {
+				discard = line
+				break
+			}
+
+			const clock = yield* clockText(a.page)
+
+			if (/ to discard: \d+ s left\./.test(clock)) windowClock = clock
+			const text = yield* status(a.page)
+			const actor = Array.findFirst([a, c], seat => Option.contains(seatIn(text), seat.id))
+
+			if (Option.isSome(actor)) {
+				const page = actor.value.page
+				const roll = page.getByRole("button", { name: "Roll dice", exact: true })
+				const end = page.getByRole("button", { name: "End turn", exact: true })
+
+				if (yield* usable(roll)) {
+					yield* act(page, () => roll.click()).pipe(Effect.timeout("5 seconds"), Effect.ignore)
+					continue
+				}
+
+				const current = yield* status(page)
+
+				if (/Build, trade or end turn/.test(current) && (yield* usable(end))) {
+					yield* act(page, () => end.click()).pipe(Effect.timeout("5 seconds"), Effect.ignore)
+					continue
+				}
+			}
+
+			yield* pause(100)
+		}
+
+		proof.discard = Option.getOrThrow(discard)
+		assert.match(windowClock, / to discard: \d+ s left\./, "the discard window showed its clock")
+		proof.windowClock = windowClock
+		yield* record("discard-expired", { line: proof.discard, clock: windowClock })
+		yield* p(() => a.page.screenshot({ path: `${evidence}/clocks-discard.png`, fullPage: true }))
+
+		yield* assertPrivate(seats)
+
+		for (const seat of seats)
+			yield* record("final-log", { seat: seat.id, log: yield* logOf(seat.page) })
+
+		process.stdout.write(
+			`PASS online clocks: idle seat B placed, rolled and played by the room; offer expired; discard expired (${proof.discard})\n`,
+		)
+		yield* closeRoom(seats)
+	})
+
 const verify = Effect.acquireUseRelease(
 	p(() =>
 		chromium.launch({
@@ -1463,7 +1664,9 @@ const verify = Effect.acquireUseRelease(
 				? gameJourney(browser)
 				: journey === "parity"
 					? parityJourney(browser)
-					: setupJourney(browser)
+					: journey === "clocks"
+						? clocksJourney(browser)
+						: setupJourney(browser)
 			assert.deepEqual(errors, [])
 		}),
 	browser => p(() => browser.close()),

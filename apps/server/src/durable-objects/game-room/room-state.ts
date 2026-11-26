@@ -32,6 +32,7 @@ import {
 } from "@settle/protocol"
 import { Array, Context, Effect, Option, Result, Schema } from "effect"
 import { Mac } from "effect/crypto"
+import { idleClock, RoomClock } from "./clock"
 
 /** Lowercase hex SHA-256 of a seat secret. The room never stores the secret itself. */
 export const SecretHash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))
@@ -77,6 +78,7 @@ export const Placing = Schema.Struct({
 	version: RoomVersion,
 	seats: Credentials,
 	setup: Setup,
+	clock: RoomClock,
 })
 
 const playingFields = {
@@ -86,7 +88,11 @@ const playingFields = {
 	game: Game,
 }
 
-export const Playing = Schema.Struct({ ...playingFields, action: Schema.Option(LastAction) })
+export const Playing = Schema.Struct({
+	...playingFields,
+	action: Schema.Option(LastAction),
+	clock: RoomClock,
+})
 
 /** The whole authoritative room. Only `viewFor` turns it into something a socket may receive. */
 export const RoomState = Schema.Union([Lobby, Placing, Playing])
@@ -94,12 +100,12 @@ export const RoomState = Schema.Union([Lobby, Placing, Playing])
 export type RoomState = typeof RoomState.Type
 
 /**
- * Version of the stored record layout written now. Layouts 1 and 2 still read;
+ * Version of the stored record layout written now. Layouts 1 to 3 still read;
  * any other tag fails closed.
  */
-export const storedRoomVersion = 3
+export const storedRoomVersion = 4
 
-/** A room in JSON form. Layout 2 holds every field layout 3 does. */
+/** A room in JSON form. */
 const RoomJson = Schema.toCodecJson(RoomState)
 
 /** Storage codec. One encoded, version-tagged `RoomState` is written per accepted transition. */
@@ -109,7 +115,7 @@ export const StoredRoom = Schema.fromJsonString(
 
 /** An older record: its layout tag and its room, still in encoded form. */
 const StoredLegacy = Schema.fromJsonString(
-	Schema.Struct({ schema: Schema.Literals([1, 2]), room: Schema.Json }),
+	Schema.Struct({ schema: Schema.Literals([1, 2, 3]), room: Schema.Json }),
 )
 
 /**
@@ -171,10 +177,55 @@ const openQueuedDiscards = (room: Schema.Json): Schema.Json =>
 		}),
 	})
 
+/** Layouts 1 to 3 predate clocks, and their last action has no `auto` flag. */
+const { auto: _auto, ...legacyActionFields } = LastAction.fields
+
+const { clock: _clock, ...legacyPlacingFields } = Placing.fields
+
+const LegacyPlacing = Schema.Struct(legacyPlacingFields)
+
+/** Layouts 2 and 3 hold every field layout 4 does except the clocks and `auto`. */
+const LayoutTwoRoom = Schema.toCodecJson(
+	Schema.Union([
+		Lobby,
+		LegacyPlacing,
+		Schema.Struct({
+			...playingFields,
+			action: Schema.Option(Schema.Struct(legacyActionFields)),
+		}),
+	]),
+)
+
 /** Layout 1 predates `action`; its playing rooms load with no last action. */
 const LayoutOneRoom = Schema.toCodecJson(
-	Schema.Union([Lobby, Placing, Schema.Struct(playingFields)]),
+	Schema.Union([Lobby, LegacyPlacing, Schema.Struct(playingFields)]),
 )
+
+const LegacyRoom = Schema.Union([LayoutTwoRoom, LayoutOneRoom])
+
+type LegacyRoom = typeof LegacyRoom.Type
+
+/**
+ * An older room with idle clocks and every recorded move marked as a seat's
+ * own. The room arms fresh clocks for it when it loads.
+ */
+const upgradeLegacy = (room: LegacyRoom): RoomState => {
+	switch (room.kind) {
+		case "lobby":
+			return room
+		case "placing":
+			return { ...room, clock: idleClock }
+		case "playing":
+			return {
+				...room,
+				action:
+					"action" in room
+						? Option.map(room.action, action => ({ ...action, auto: false }))
+						: Option.none(),
+				clock: idleClock,
+			}
+	}
+}
 
 /** What a room finds in storage. `unavailable` covers a record it cannot read or a version it does not know. */
 export type StoredRead =
@@ -191,14 +242,11 @@ export const readStored = (raw: Option.Option<string>): Effect.Effect<StoredRead
 				Effect.catch(() =>
 					Schema.decodeEffect(StoredLegacy)(text).pipe(
 						Effect.flatMap(({ schema, room }) =>
-							schema === 2
-								? Schema.decodeEffect(RoomJson)(openQueuedDiscards(room))
-								: Schema.decodeEffect(LayoutOneRoom)(openQueuedDiscards(room)).pipe(
-										Effect.map((room): RoomState =>
-											room.kind === "playing" ? { ...room, action: Option.none() } : room,
-										),
-									),
+							schema === 1
+								? Schema.decodeEffect(LayoutOneRoom)(openQueuedDiscards(room))
+								: Schema.decodeEffect(LayoutTwoRoom)(openQueuedDiscards(room)),
 						),
+						Effect.map(upgradeLegacy),
 					),
 				),
 				Effect.map((room): StoredRead => ({ kind: "ready", room })),
@@ -360,6 +408,7 @@ export const step = ({
 			version: next(room.version),
 			seats: room.seats,
 			setup: createSetup({ board: room.board, seatCount: seatCount.value, generation: 0 }),
+			clock: idleClock,
 		})
 	}
 
@@ -401,6 +450,7 @@ export const step = ({
 					seats: room.seats,
 					game,
 					action: Option.none(),
+					clock: room.clock,
 				}),
 		})
 	}
@@ -416,7 +466,8 @@ export const step = ({
 		...room,
 		version: next(room.version),
 		game: result.game,
-		action: Option.some({ seat, kind: attempt.kind }),
+		// A seat's own move. The room marks the moves it makes for a seat itself.
+		action: Option.some({ seat, kind: attempt.kind, auto: false }),
 	})
 }
 

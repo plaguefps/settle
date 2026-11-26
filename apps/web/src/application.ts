@@ -2,12 +2,14 @@ import type { Document, HtmlBuilder } from "foldkit/html"
 import { RoomCode } from "@settle/protocol"
 import { Effect, Equivalence, Option, Schema } from "effect"
 import { Command, Navigation, Url, type Update } from "foldkit"
+import { countdownTicks } from "./connections/countdown"
 import { roomConnection } from "./connections/room"
 import { onlineView } from "./lobby-view"
 import { Message } from "./message"
 import {
 	connectionRequest,
 	initOnline,
+	isCounting,
 	type OnlineModel,
 	updateOnline,
 	type RoomServices,
@@ -68,6 +70,8 @@ export const updateApp = (
 export const viewApp = (model: OnlineModel, h: HtmlBuilder<Message>): Document =>
 	onlineView(model, h)
 
-export const { managedResources, subscriptions } = roomConnection<OnlineModel>(model =>
-	connectionRequest(model),
-)
+const room = roomConnection<OnlineModel>(model => connectionRequest(model))
+
+export const { managedResources } = room
+
+export const subscriptions = { ...room.subscriptions, ...countdownTicks<OnlineModel>(isCounting) }

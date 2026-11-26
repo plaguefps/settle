@@ -82,7 +82,10 @@ describe("online views", () => {
 
 			return {
 				...pushed,
-				view: { ...pushed.view, action: Option.some({ seat: "A", kind: "buy-development" }) },
+				view: {
+					...pushed.view,
+					action: Option.some({ seat: "A", kind: "buy-development", auto: false }),
+				},
 			}
 		}
 
@@ -794,6 +797,7 @@ describe("online refused sockets", () => {
 		// The explanation outlasts the socket opening and the first view for the new seat.
 		const lobby: View = {
 			kind: "view",
+			clocks: [],
 			version: 3,
 			view: {
 				kind: "lobby",
@@ -887,6 +891,7 @@ describe("online reload", () => {
 	it("still logs the claimed seats for a first view of the lobby", () => {
 		const lobby: View = {
 			kind: "view",
+			clocks: [],
 			version: 2,
 			view: {
 				kind: "lobby",
@@ -1021,6 +1026,7 @@ describe("online cookie planted on the socket path", () => {
 describe("online seat removal", () => {
 	const lobbyFrame = (viewer: "A" | "B" | "C", claimed: ReadonlyArray<string>): View => ({
 		kind: "view",
+		clocks: [],
 		version: 4,
 		view: {
 			kind: "lobby",

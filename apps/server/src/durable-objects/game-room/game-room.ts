@@ -12,6 +12,8 @@ import {
 } from "@settle/protocol"
 import {
 	Array,
+	Clock,
+	Config,
 	Effect,
 	Layer,
 	Option,
@@ -25,6 +27,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { heldHashes } from "../../seat-cookies"
 import { type Crypto, cryptoLayer, requestOrigin, uniformBelow } from "../../secrets"
+import { clockChanged, clockOf, dueOf, publicClocks, RoomClocks, scaledClockRules } from "./clock"
 import {
 	claimSeat,
 	createRoom,
@@ -34,15 +37,26 @@ import {
 	readStored,
 	type RoomState,
 	SecretHash,
-	settle,
 	SocketSeat,
-	step,
 	type StoredRead,
 	viewFor,
 	writeStored,
 } from "./room-state"
+import { arm, catchUp, handle, heuristicBot } from "./timeouts"
 
 const roomKey = "room"
+
+/**
+ * Multiplies every decision clock and the bot's pace. Read only from the
+ * worker's own environment, so no client can set it; unset or invalid keeps
+ * the production clocks. Local journeys set it to run with short clocks.
+ */
+export const clockScaleKey = "SETTLE_CLOCK_SCALE"
+
+export const clockScale = Config.Number(clockScaleKey).pipe(
+	Config.withDefault(1),
+	Effect.orElseSucceed(() => 1),
+)
 
 const refuse = (status: number, kind: RoomRefusal["kind"]) =>
 	HttpServerResponse.jsonUnsafe({ kind } satisfies RoomRefusal, { status })
@@ -71,33 +85,65 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 						Effect.provideService(Scheduler.PreventSchedulerYield, true),
 					)
 
-				const entropy = Layer.succeed(Entropy, {
-					below: bound => uniformBelow(bound).pipe(Effect.provideContext(crypto)),
-				})
+				const scale = yield* clockScale
+				const rules = scaledClockRules(scale)
+
+				/** Server randomness, the clock rules, and the bot an expired decision goes to. */
+				const services = Layer.mergeAll(
+					Layer.succeed(Entropy, {
+						below: bound => uniformBelow(bound).pipe(Effect.provideContext(crypto)),
+					}),
+					Layer.succeed(RoomClocks, rules),
+					heuristicBot,
+				)
 
 				// One line per in-memory instance, so a wake from hibernation is visible in the log.
-				yield* Effect.logInfo("GameRoom instance started")
+				yield* Effect.logInfo("GameRoom instance started", { clockScale: scale })
 				let cached = Option.none<RoomState>()
 
-				/** Reads the room once per instance. An unreadable record is never cached or overwritten. */
+				/**
+				 * Points the Durable Object's one alarm at the room's earliest deadline, or
+				 * clears it when no clock runs. Alarms persist, so a sleeping or restarted
+				 * room still wakes for its deadline.
+				 */
+				const syncAlarm = (room: RoomState) =>
+					Option.match(dueOf(clockOf(room)), {
+						onNone: () => state.storage.deleteAlarm(),
+						onSome: ({ at }) => state.storage.setAlarm(at),
+					})
+
+				const save = Effect.fn(function* (room: RoomState) {
+					const encoded = yield* writeStored(room)
+					yield* state.storage.put(roomKey, encoded)
+					yield* syncAlarm(room)
+					cached = Option.some(room)
+				})
+
+				/**
+				 * Reads the room once per instance. An unreadable record is never cached or
+				 * overwritten. A record from before clocks gets fresh ones, and the alarm is
+				 * pointed at the stored deadline again.
+				 */
 				const load = Effect.gen(function* () {
 					if (Option.isSome(cached))
 						return { kind: "ready", room: cached.value } satisfies StoredRead
 					const raw = yield* state.storage.get<string>(roomKey)
 					const read = yield* readStored(Option.fromNullishOr(raw))
 
-					if (read.kind === "ready") cached = Option.some(read.room)
-
 					if (read.kind === "unavailable")
 						yield* Effect.logError("GameRoom stored record unreadable")
 
-					return read
-				})
+					if (read.kind !== "ready") return read
+					const armed = yield* arm(read.room).pipe(Effect.provide(services))
 
-				const save = Effect.fn(function* (room: RoomState) {
-					const encoded = yield* writeStored(room)
-					yield* state.storage.put(roomKey, encoded)
-					cached = Option.some(room)
+					if (clockChanged({ before: clockOf(read.room), after: clockOf(armed) }))
+						yield* save(armed)
+					else {
+						yield* syncAlarm(armed)
+						cached = Option.some(armed)
+					}
+
+					return { kind: "ready", room: armed } satisfies StoredRead
 				})
 
 				/** Encodes through the `ServerMessage` schema, so nothing outside it can reach a socket. */
@@ -129,10 +175,13 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 
 					if (!holds({ room: read.room, ...attachment.value })) return yield* closeRemoved(socket)
 
+					const now = yield* Clock.currentTimeMillis
+
 					yield* send(socket, {
 						kind: "view",
 						version: read.room.version,
 						view: viewFor({ room: read.room, viewer: attachment.value.seat }),
+						clocks: publicClocks({ room: read.room, now }),
 					})
 				})
 
@@ -288,13 +337,23 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 						// A socket whose seat was removed acts for nobody, whatever its frame says.
 						if (!holds({ room: read.room, ...attachment.value })) return yield* closeRemoved(socket)
 
-						const stepped = step({ room: read.room, seat: attachment.value.seat, message: command })
+						// Room moves already due go first; a move after its deadline finds that decision made.
+						const { caught, outcome } = yield* handle({
+							room: read.room,
+							seat: attachment.value.seat,
+							message: command,
+						}).pipe(Effect.provide(services))
 
-						if (Result.isFailure(stepped))
-							return yield* reject(socket, Option.some(command.id), stepped.failure)
+						if (Result.isFailure(outcome)) {
+							if (caught.room !== read.room) {
+								yield* save(caught.room)
+								yield* broadcast
+							}
 
-						const settled = yield* settle(stepped.success).pipe(Effect.provide(entropy))
-						yield* save(settled)
+							return yield* reject(socket, Option.some(command.id), outcome.failure)
+						}
+
+						yield* save(outcome.success)
 
 						// A removed seat's sockets close before anyone sees the new lobby, so none of
 						// them can receive a later frame; `sendView` would refuse them anyway.
@@ -315,6 +374,27 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 						for (const other of yield* state.getWebSockets())
 							if (other.ws !== socket.ws) yield* sendView(other)
 					}, atomic),
+
+					/**
+					 * Makes every room move that is due: an expired decision, or the bot's next
+					 * move while it plays out a turn. Each run reads the stored room after the
+					 * pause, so a seat's move that arrived in between is already applied, and
+					 * runs alone like any other event.
+					 */
+					alarm: () =>
+						atomic(
+							Effect.gen(function* () {
+								const read = yield* load
+
+								if (read.kind !== "ready") return
+								const caught = yield* catchUp(read.room).pipe(Effect.provide(services))
+
+								if (caught.room === read.room) return yield* syncAlarm(read.room)
+
+								yield* save(caught.room)
+								yield* broadcast
+							}),
+						),
 
 					webSocketClose: Effect.fn(function* (socket: Cloudflare.WebSocket) {
 						yield* closeSocket(socket, 1000, "closed")

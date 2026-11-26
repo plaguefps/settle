@@ -129,6 +129,7 @@ const endTurn = (() => {
 const serverMessages: readonly ServerMessage[] = [
 	{
 		kind: "view",
+		clocks: [],
 		version: 0,
 		view: {
 			kind: "lobby",
@@ -145,6 +146,7 @@ const serverMessages: readonly ServerMessage[] = [
 	},
 	{
 		kind: "view",
+		clocks: [],
 		version: 3,
 		view: {
 			kind: "placing",
@@ -155,6 +157,7 @@ const serverMessages: readonly ServerMessage[] = [
 	},
 	{
 		kind: "view",
+		clocks: [],
 		version: 3,
 		view: {
 			kind: "placing",
@@ -163,8 +166,21 @@ const serverMessages: readonly ServerMessage[] = [
 			view: projectPlacement({ setup: placed.first, viewer: "C" }),
 		},
 	},
-	{ kind: "view", version: 20, view: playing("A") },
-	{ kind: "view", version: 20, view: playing("C") },
+	{ kind: "view", clocks: [], version: 20, view: playing("A") },
+	{
+		kind: "view",
+		version: 20,
+		view: playing("C"),
+		clocks: [
+			{
+				decision: "discard",
+				seats: ["B", "C"],
+				timer: { kind: "running", deadline: 1_700_000_015_000, left: 15_000 },
+			},
+			{ decision: "turn", seats: ["A"], timer: { kind: "paused", left: 60_000 } },
+			{ decision: "placement", seats: ["D"], timer: { kind: "bot" } },
+		],
+	},
 	{ kind: "accepted", id: 7 },
 	{ kind: "rejected", id: Option.none(), reason: { kind: "malformed" } },
 	{ kind: "rejected", id: Option.some(8), reason: { kind: "wrong-seat" } },
@@ -243,8 +259,13 @@ describe("server messages", () => {
 
 		for (const candidate of [
 			encoded,
-			{ kind: "view", version: 1, view: encoded },
-			{ kind: "view", version: 1, view: { kind: "playing", viewer: "A", board, view: encoded } },
+			{ kind: "view", clocks: [], version: 1, view: encoded },
+			{
+				kind: "view",
+				clocks: [],
+				version: 1,
+				view: { kind: "playing", viewer: "A", board, view: encoded },
+			},
 		])
 			expect(Result.isFailure(Schema.decodeUnknownResult(ServerMessage)(candidate))).toBe(true)
 	})
@@ -252,18 +273,25 @@ describe("server messages", () => {
 	it("cannot carry another seat's hand", () => {
 		const own = encodeServer({
 			kind: "view",
+			clocks: [],
 			version: 1,
 			view: playing("A"),
 		})
 
 		// Seat B's projection relabelled for seat A: the frame's viewer and its only hand disagree.
-		const relabelled = { kind: "view", version: 1, view: { ...playing("B"), viewer: "A" } }
+		const relabelled = {
+			kind: "view",
+			clocks: [],
+			version: 1,
+			view: { ...playing("B"), viewer: "A" },
+		}
 
 		expect(Result.isFailure(Schema.decodeUnknownResult(ServerMessage)(relabelled))).toBe(true)
 
 		expect(() =>
 			Schema.encodeSync(ServerMessage)({
 				kind: "view",
+				clocks: [],
 				version: 1,
 				view: { ...playing("B"), viewer: "A" },
 			}),
@@ -280,6 +308,7 @@ describe("server messages", () => {
 
 		const text = encodeServer({
 			kind: "view",
+			clocks: [],
 			version: 1,
 			view: { kind: "playing", viewer: "A", board, view: leaky, action: Option.none() },
 		})

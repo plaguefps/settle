@@ -32,6 +32,7 @@ export const frameOf = ({
 	readonly version: number
 }): View => ({
 	kind: "view",
+	clocks: [],
 	version,
 	view: {
 		kind: "playing",

@@ -4,12 +4,12 @@ import {
 	Game,
 	projectDraw,
 	projectSetup,
-	type SeatId,
+	SeatId,
 	type SetupAttempt,
 	type TurnAttempt,
 } from "@settle/game-engine"
 import { createBaseBoard, Resource } from "@settle/game-model"
-import { type ClientMessage, ServerFrame, ServerMessage } from "@settle/protocol"
+import { type ClientMessage, LastAction, ServerFrame, ServerMessage } from "@settle/protocol"
 import { Array, Effect, Layer, Option, Record, Result, Schema, String as Str } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import {
@@ -364,14 +364,19 @@ describe("room view values", () => {
 	const decodeFrame = Schema.decodeSync(ServerFrame)
 	const handEqual = Schema.toEquivalence(CardVector)
 
-	it("sends every seat the same last action: only who acted and the public kind of action", () => {
+	it("sends every seat the same last action: only who acted, the public kind of action, and whether the room made it", () => {
 		const seen = new Set<string>()
 
 		for (const { states: walked, taken } of walks)
 			for (const [index, room] of walked.entries()) {
 				const views = Array.map(seatsOf(room), viewer =>
 					decodeFrame(
-						encodeFrame({ kind: "view", version: room.version, view: viewFor({ room, viewer }) }),
+						encodeFrame({
+							kind: "view",
+							clocks: [],
+							version: room.version,
+							view: viewFor({ room, viewer }),
+						}),
 					),
 				)
 
@@ -381,12 +386,14 @@ describe("room view values", () => {
 					const placed = Option.exists(cause, ({ kind }) => Str.startsWith("place-")(kind))
 
 					expect(view.view.action).toEqual(
-						placed ? Option.none() : Option.map(cause, ({ seat, kind }) => ({ seat, kind })),
+						placed
+							? Option.none()
+							: Option.map(cause, ({ seat, kind }) => ({ seat, kind, auto: false })),
 					)
 
-					// The encoded field holds the actor and kind alone: no card, resource or hand.
+					// The encoded field holds the actor, kind, and flag alone: no card, resource or hand.
 					expect(Option.map(view.view.action, Record.keys)).toEqual(
-						Option.map(view.view.action, () => ["seat", "kind"]),
+						Option.map(view.view.action, () => ["seat", "kind", "auto"]),
 					)
 					Option.map(view.view.action, ({ kind }) => seen.add(kind))
 				}
@@ -404,7 +411,12 @@ describe("room view values", () => {
 		for (const room of states)
 			for (const viewer of seatsOf(room)) {
 				const received = decodeFrame(
-					encodeFrame({ kind: "view", version: room.version, view: viewFor({ room, viewer }) }),
+					encodeFrame({
+						kind: "view",
+						clocks: [],
+						version: room.version,
+						view: viewFor({ room, viewer }),
+					}),
 				)
 
 				// Every frame built here is a view.
@@ -496,7 +508,13 @@ describe("room discards", () => {
 				)
 			}
 
-			const encoded = Schema.encodeSync(ServerFrame)({ kind: "view", version: room.version, view })
+			const encoded = Schema.encodeSync(ServerFrame)({
+				kind: "view",
+				clocks: [],
+				version: room.version,
+				view,
+			})
+
 			expect(occurrencesOf(encoded, '"hand"')).toBe(1)
 		}
 	}
@@ -542,7 +560,9 @@ describe("room discards", () => {
 					dice: [3, 4],
 					owing: [first.seat],
 				})
-				expect(view.action).toEqual(Option.some({ seat: second.seat, kind: "discard" }))
+				expect(view.action).toEqual(
+					Option.some({ seat: second.seat, kind: "discard", auto: false }),
+				)
 
 				if (view.viewer === first.seat)
 					// The earlier seat's discard, captured before the later seat acted, is unchanged.
@@ -696,7 +716,9 @@ describe("room seat authority", () => {
 				expect(view.viewer).toBe(viewer)
 
 				if (view.kind !== "lobby") expect(view.view.own.id).toBe(viewer)
-				expect(() => encode({ kind: "view", version: room.version, view })).not.toThrow()
+				expect(() =>
+					encode({ kind: "view", clocks: [], version: room.version, view }),
+				).not.toThrow()
 			}
 	})
 })
@@ -1021,12 +1043,24 @@ describe("room socket attachments", () => {
 	})
 })
 
+/** A playing room as layouts 1 to 3 stored it: no clocks, and no `auto` flag on its last action. */
+const { clock: _clock, action: _action, ...layoutOneFields } = Playing.fields
+
+const encodeLayoutOne = Schema.encodeSync(Schema.toCodecJson(Schema.Struct(layoutOneFields)))
+
+const encodeLayoutTwo = Schema.encodeSync(
+	Schema.toCodecJson(
+		Schema.Struct({
+			...layoutOneFields,
+			action: Schema.Option(Schema.Struct({ seat: SeatId, kind: LastAction.fields.kind })),
+		}),
+	),
+)
+
 describe("room storage", () => {
 	const read = (raw: Option.Option<string>) => Effect.runSync(readStored(raw))
 	const reencode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
 	const encodeRoom = Schema.encodeSync(Schema.toCodecJson(RoomStateSchema))
-	const { action: _, ...layoutOneFields } = Playing.fields
-	const encodeLayoutOne = Schema.encodeSync(Schema.toCodecJson(Schema.Struct(layoutOneFields)))
 	const room = lobby(["A", "B"])
 	const valid = Effect.runSync(writeStored(room))
 
@@ -1051,7 +1085,7 @@ describe("room storage", () => {
 		expect(Schema.decodeSync(StoredRoom)(valid).schema).toBe(storedRoomVersion)
 	})
 
-	it("writes every record at layout 3, with a playing room's last action", () => {
+	it("writes every record at layout 4, with a playing room's last action and clocks", () => {
 		const parse = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown))
 
 		const live = Option.getOrThrow(
@@ -1059,9 +1093,10 @@ describe("room storage", () => {
 		)
 
 		const written = Effect.runSync(writeStored(live))
-		expect(parse(written)).toMatchObject({ schema: 3, room: { kind: "playing" } })
+		expect(parse(written)).toMatchObject({ schema: 4, room: { kind: "playing" } })
 		expect(written).toContain('"action"')
-		expect(parse(valid)).toMatchObject({ schema: 3, room: { kind: "lobby" } })
+		expect(written).toContain('"clock"')
+		expect(parse(valid)).toMatchObject({ schema: 4, room: { kind: "lobby" } })
 	})
 
 	it("loads a layout 1 record, written before the last action, with no last action", () => {
@@ -1073,6 +1108,7 @@ describe("room storage", () => {
 		if (live.kind !== "playing") throw new Error("Expected a playing room")
 		const layoutOne = encodeLayoutOne(live)
 		expect(reencode(layoutOne)).not.toContain('"action"')
+		expect(reencode(layoutOne)).not.toContain('"clock"')
 
 		expect(read(Option.some(reencode({ schema: 1, room: layoutOne })))).toEqual({
 			kind: "ready",
@@ -1101,13 +1137,20 @@ describe("room storage", () => {
 
 		// The same activity as layouts 1 and 2 stored it: a queue, the seat to discard now first.
 		const queueText = reencode({ kind: "discarding", queue: { actor, remaining } })
-		const layoutTwo = reencode({ schema: 2, room: encodeRoom(opened) })
+		const layoutTwo = reencode({ schema: 2, room: encodeLayoutTwo(opened) })
+		expect(layoutTwo).not.toContain('"auto"')
+		expect(layoutTwo).not.toContain('"clock"')
 		const layoutOne = reencode({ schema: 1, room: encodeLayoutOne(opened) })
 
 		for (const text of [layoutTwo, layoutOne]) expect(occurrencesOf(text, windowText)).toBe(1)
 		const legacy = Str.replace(windowText, queueText)
 
 		expect(read(Option.some(legacy(layoutTwo)))).toEqual({ kind: "ready", room: opened })
+		// Layout 3 already stores the window; it reads with idle clocks and no `auto` move.
+		expect(read(Option.some(reencode({ schema: 3, room: encodeLayoutTwo(opened) })))).toEqual({
+			kind: "ready",
+			room: opened,
+		})
 		expect(read(Option.some(legacy(layoutOne)))).toEqual({
 			kind: "ready",
 			room: { ...opened, action: Option.none() },
@@ -1136,9 +1179,9 @@ describe("room storage", () => {
 				const before = viewFor({ room: live, viewer })
 				const after = viewFor({ room: rebuilt.room, viewer })
 				expect(rebuilt.room.version).toBe(live.version)
-				expect(encode({ kind: "view", version: rebuilt.room.version, view: after })).toBe(
-					encode({ kind: "view", version: live.version, view: before }),
-				)
+				expect(
+					encode({ kind: "view", clocks: [], version: rebuilt.room.version, view: after }),
+				).toBe(encode({ kind: "view", clocks: [], version: live.version, view: before }))
 			}
 		}
 	})

@@ -1,6 +1,7 @@
 import type { Document, Html, HtmlBuilder } from "foldkit/html"
 import { type LobbyView } from "@settle/protocol"
 import { Array, Option, String as Str } from "effect"
+import { clockPanel } from "./clock-view"
 import { Message } from "./message"
 import {
 	inviteLink,
@@ -337,7 +338,7 @@ export const onlineView = (model: OnlineModel, h: HtmlBuilder<Message>): Documen
 						h,
 						heading: screen.table.kind === "placing" ? "Initial placement" : "Online turns",
 						controls: roomControls(model, h),
-						notices: [statusBanner(model, h)],
+						notices: [statusBanner(model, h), clockPanel({ model, h })],
 					}),
 				],
 			}),

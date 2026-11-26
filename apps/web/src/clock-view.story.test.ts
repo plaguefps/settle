@@ -1,9 +1,11 @@
+import type { Component } from "@effect/ui"
+import { Story } from "@effect/ui/testing"
 import { type DecisionClock, type View } from "@settle/protocol"
-import { Option } from "effect"
-import { given, message, model, story } from "foldkit/story"
+import { Effect, Option, type Scope } from "effect"
 import { describe, expect, it } from "vite-plus/test"
-import { frameOf, offerGame, rollGame, seatedWith } from "../test/online-fixture"
-import { absentLines, clockLines } from "./clock-view"
+import { code, frameOf, offerGame, origin, rollGame, seatedWith } from "../test/online-fixture"
+import { onlineComponent } from "./application"
+import { absentLines, ClockPanel, clockLines } from "./clock-view"
 import { Message } from "./message"
 import { describeChange, isCounting, updateOnline } from "./online"
 
@@ -19,6 +21,23 @@ const withClocks = (version: number, clocks: ReadonlyArray<DecisionClock>): View
 })
 
 const frameMessage = (view: View) => Message.ReceivedFrame({ epoch: 1, message: view })
+
+const App = onlineComponent(updateOnline)
+
+/** Runs a story; its end check runs when the scope closes. */
+const run = (story: Effect.Effect<void, never, Scope.Scope>) => Effect.runSync(Effect.scoped(story))
+
+/** The panel's props for the held view's `clocks`, with no absent seats. */
+const panel = (clocks: ReadonlyArray<DecisionClock>) => ({ clocks, absent: [], finished: false })
+
+/** The panel's local tick Subscription. */
+const tick = "tick"
+
+const ticked = (now: number): Component.Message<typeof ClockPanel> => ({ _tag: "Ticked", now })
+
+/** The panel's lines for a roll clock, at its countdown. */
+const lines = (countdown: Component.Model<typeof ClockPanel>) =>
+	clockLines({ clocks: [roll], absent: [], countdown })
 
 describe("clock countdown", () => {
 	it("writes each public clock as plain text, the shared discard window naming every owing seat", () => {
@@ -62,64 +81,78 @@ describe("clock countdown", () => {
 		])
 	})
 
-	it("counts down from the remaining time the room sent, by local time since the first tick", () => {
-		story(
-			updateOnline,
-			given(seatedWith(withClocks(5, []))),
-			model(current => expect(isCounting(current)).toBe(false)),
-			message(frameMessage(withClocks(6, [roll]))),
-			model(current => expect(isCounting(current)).toBe(true)),
-			// The local wall clock is far from the server's deadline; only elapsed time counts.
-			message(Message.TickedClock({ now: 500 })),
-			message(Message.TickedClock({ now: 3_600 })),
-			model(current =>
-				expect(
-					clockLines({
-						clocks: Option.getOrThrow(current.held).clocks,
-						absent: [],
-						countdown: current.countdown,
-					}),
-				).toEqual(["Seat A to roll: 7 s left."]),
-			),
-			// A newer view restarts the count from its own remaining time.
-			message(frameMessage(withClocks(7, [roll]))),
-			message(Message.TickedClock({ now: 9_000 })),
-			model(current =>
-				expect(
-					clockLines({
-						clocks: Option.getOrThrow(current.held).clocks,
-						absent: [],
-						countdown: current.countdown,
-					}),
-				).toEqual(["Seat A to roll: 10 s left."]),
-			),
+	it("ticks only while a clock runs", () => {
+		const waiting = seatedWith(withClocks(5, []))
+
+		expect(isCounting(waiting)).toBe(false)
+		expect(isCounting(updateOnline(waiting, frameMessage(withClocks(6, [roll]))).model)).toBe(true)
+
+		run(
+			Effect.gen(function* () {
+				const s = yield* Story.make(ClockPanel, panel([]))
+
+				expect(s.subscriptions).toEqual([])
+				s.props(panel([roll]))
+				expect(s.subscriptions).toEqual([tick])
+				s.props(panel([{ ...roll, timer: { kind: "paused", left: 10_000 } }]))
+				expect(s.subscriptions).toEqual([])
+			}),
 		)
 	})
 
-	it("takes new clocks from a view of the same version and keeps its game state", () => {
-		const rearmed = withClocks(5, [roll])
+	it("counts down from the remaining time the room sent, by local time since the first tick", () =>
+		run(
+			Effect.gen(function* () {
+				const s = yield* Story.make(ClockPanel, panel([roll]))
 
-		story(
-			updateOnline,
-			given(seatedWith(withClocks(5, []))),
-			message(frameMessage(rearmed)),
-			model(current => expect(current.held).toEqual(Option.some(rearmed))),
-		)
-	})
+				// Before the first tick nothing has elapsed.
+				expect(lines(s.model)).toEqual(["Seat A to roll: 10 s left."])
+				// The local wall clock is far from the server's deadline; only elapsed time counts.
+				s.subscription(tick, ticked(500))
+				expect(s.model).toEqual({ now: 500, anchor: Option.some(500) })
+				s.subscription(tick, ticked(3_600))
+				expect(s.model).toEqual({ now: 3_600, anchor: Option.some(500) })
+				expect(lines(s.model)).toEqual(["Seat A to roll: 7 s left."])
+			}),
+		))
 
-	it("takes new absent seats from a view of the same version, as when a seat joins again", () => {
-		const away: View = { ...withClocks(5, [roll]), absent: ["C"] }
-		const back = withClocks(5, [roll])
+	it("restarts the count from a newer view's own remaining time", () =>
+		run(
+			Effect.gen(function* () {
+				// The parent keys the panel by the view's version and clocks, so a newer view mounts a
+				// fresh panel whose anchor is its own first tick.
+				const s = yield* Story.make(ClockPanel, panel([roll]))
 
-		story(
-			updateOnline,
-			given(seatedWith(withClocks(5, [roll]))),
-			message(frameMessage(away)),
-			model(current => expect(current.held).toEqual(Option.some(away))),
-			message(frameMessage(back)),
-			model(current => expect(current.held).toEqual(Option.some(back))),
-		)
-	})
+				expect(s.model).toEqual({ now: 0, anchor: Option.none() })
+				s.subscription(tick, ticked(9_000))
+				expect(lines(s.model)).toEqual(["Seat A to roll: 10 s left."])
+			}),
+		))
+
+	it("takes new clocks from a view of the same version and keeps its game state", () =>
+		run(
+			Effect.gen(function* () {
+				const rearmed = withClocks(5, [roll])
+				const s = yield* Story.make(App, { origin, code: Option.some(code) })
+
+				s.given(seatedWith(withClocks(5, []))).send(frameMessage(rearmed))
+				expect(s.model.held).toEqual(Option.some(rearmed))
+			}),
+		))
+
+	it("takes new absent seats from a view of the same version, as when a seat joins again", () =>
+		run(
+			Effect.gen(function* () {
+				const away: View = { ...withClocks(5, [roll]), absent: ["C"] }
+				const back = withClocks(5, [roll])
+				const s = yield* Story.make(App, { origin, code: Option.some(code) })
+
+				s.given(seatedWith(withClocks(5, [roll]))).send(frameMessage(away))
+				expect(s.model.held).toEqual(Option.some(away))
+				s.send(frameMessage(back))
+				expect(s.model.held).toEqual(Option.some(back))
+			}),
+		))
 })
 
 describe("room moves in the log", () => {

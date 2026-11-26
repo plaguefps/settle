@@ -17,7 +17,10 @@ const clipboard = (writeString: (text: string) => Effect.Effect<void, Clipboard.
 	})
 
 const copy = (fake: Clipboard.Clipboard) =>
-	CopyInvite({ link }).effect.pipe(Effect.provideService(Clipboard.Clipboard, fake))
+	CopyInvite.make({ link }).effect.pipe(
+		Effect.provide(CopyInvite.layer),
+		Effect.provideService(Clipboard.Clipboard, fake),
+	)
 
 describe("online invite", () => {
 	it("reports a copied invite link", () =>

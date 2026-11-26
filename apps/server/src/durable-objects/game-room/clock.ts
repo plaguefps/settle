@@ -1,7 +1,7 @@
 import type { RoomState } from "./room-state"
 import { projectSetup, SeatId, type TurnAttempt } from "@settle/game-engine"
 import { type DecisionClock, Millis } from "@settle/protocol"
-import { Array, Context, Option, Order, Record, Schema } from "effect"
+import { Array, Context, Effect, Option, Order, Record, Schema } from "effect"
 
 /**
  * The operator's clock rules, in milliseconds. Every decision a seat owes runs
@@ -140,14 +140,22 @@ export type Timer = typeof Timer.Type
  * ran out, or whenever the seat that owes the main decision is absent: the bot
  * then plays out that decision, one move every `pace`, until the decision
  * changes. `next` is when it moves; none while the seat owes nothing, such as
- * while another seat answers an offer. `standIn` is when the bot next answers
+ * while another seat answers an offer. `cards` is false for the turn whose
+ * clock ran out, so a card the player was still choosing for stays unplayed;
+ * rooms stored before it play cards. `standIn` is when the bot next answers
  * a sub-decision an absent seat owes outside its own turn: a discard or a
  * reply to an offer.
  */
 export const RoomClock = Schema.Struct({
 	main: Schema.Option(Schema.Struct({ key: MainKey, timer: Timer })),
 	side: Schema.Option(Schema.Struct({ key: SideKey, deadline: Millis })),
-	bot: Schema.Option(Schema.Struct({ key: MainKey, next: Schema.Option(Millis) })),
+	bot: Schema.Option(
+		Schema.Struct({
+			key: MainKey,
+			next: Schema.Option(Millis),
+			cards: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+		}),
+	),
 	standIn: Schema.Option(Millis),
 })
 
@@ -398,6 +406,7 @@ export const reconcile = ({
 			side: sideClock,
 			bot: Option.some({
 				key: main.value,
+				cards: Option.match(playing, { onNone: () => true, onSome: stored => stored.cards }),
 				next: !owes
 					? Option.none()
 					: Option.match(playing, {

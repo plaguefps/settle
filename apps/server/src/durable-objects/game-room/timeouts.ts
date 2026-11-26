@@ -101,7 +101,10 @@ const retryLater = Effect.fn(function* (room: RoomState, cause: MoveCause) {
 					...clock,
 					// A rejected playout move waits a whole turn clock; clearing `next`
 					// would leave nothing due and stall the room.
-					bot: Option.map(clock.bot, ({ key }) => ({ key, next: Option.some(now + rules.turn) })),
+					bot: Option.map(clock.bot, playing => ({
+						...playing,
+						next: Option.some(now + rules.turn),
+					})),
 				},
 			})
 		case "stand":
@@ -167,10 +170,25 @@ const move = Effect.fn(function* (
 	return { room: committed, moves: [{ ...made, accepted: true }] } satisfies Step
 })
 
-/** Asks the bot for `seat`'s decision from that seat's own view, and makes it. */
-const botMove = Effect.fn(function* (room: RoomState, seat: SeatId, cause: MoveCause) {
+/** `view` without its development card plays, so the bot cannot choose one. */
+const withoutPlays = (view: BotView): BotView =>
+	view.kind === "playing" && "plays" in view.view.turn
+		? { ...view, view: { ...view.view, turn: { ...view.view.turn, plays: [] } } }
+		: view
+
+/**
+ * Asks the bot for `seat`'s decision from that seat's own view, and makes it.
+ * With `cards` false the bot plays no development card.
+ */
+const botMove = Effect.fn(function* (
+	room: RoomState,
+	seat: SeatId,
+	cause: MoveCause,
+	cards: boolean = true,
+) {
 	const bot = yield* Bot
-	const attempt = yield* bot.decide(viewFor({ room, viewer: seat }))
+	const view = viewFor({ room, viewer: seat })
+	const attempt = yield* bot.decide(cards ? view : withoutPlays(view))
 
 	if (Option.isNone(attempt)) return Option.none<Step>()
 	const made = yield* move(room, seat, attempt.value, cause)
@@ -208,7 +226,12 @@ const startPlayout = Effect.fn(function* (room: RoomState, key: MainKey) {
 
 	const playing = withClock({
 		room: withAbsent({ room, absent: [...absentOf(room), key.seat] }),
-		clock: { ...clock, main: Option.none(), bot: Option.some({ key, next: Option.some(now) }) },
+		clock: {
+			...clock,
+			main: Option.none(),
+			// The turn that ran out ends without a card play, as if the player never chose one.
+			bot: Option.some({ key, next: Option.some(now), cards: key.decision !== "turn" }),
+		},
 	})
 
 	// An offer still open when the turn runs out is cancelled first; the bot then waits a pace.
@@ -267,7 +290,7 @@ const playOn = Effect.fn(function* (room: RoomState) {
 	const playing = clock.bot
 
 	if (Option.isNone(playing)) return nothing(room)
-	const made = yield* botMove(room, playing.value.key.seat, "bot")
+	const made = yield* botMove(room, playing.value.key.seat, "bot", playing.value.cards)
 
 	if (Option.isSome(made)) return made.value
 
@@ -276,7 +299,7 @@ const playOn = Effect.fn(function* (room: RoomState) {
 	return nothing(
 		withClock({
 			room,
-			clock: { ...clock, bot: Option.some({ key: playing.value.key, next: Option.none() }) },
+			clock: { ...clock, bot: Option.some({ ...playing.value, next: Option.none() }) },
 		}),
 	)
 })

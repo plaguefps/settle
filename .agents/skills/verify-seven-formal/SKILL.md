@@ -21,7 +21,7 @@ Read every TLA+ result with `/statechart`. Use that skill's current instructions
 
 ## Coverage and correspondence
 
-Last confirmed source commit: `b5e1752c`, on branch `m8-2-simultaneous-discards`; move it to the merged commit after merge.
+Last confirmed source commit: `71bc7ba3`, the merged simultaneous discards change on `effect-rewrite`.
 
 `packages/game-engine/src/game.ts`: `DiscardWindow`, `completeRoll` (seven branch), `discard`, `sevenAttempt`, `completeTheft`, `resolveTheft`, `failTheft`, and the discard-window checks in `isValidGame`. `packages/game-engine/src/seven.test.ts` exercises concrete three- and four-seat windows with two, three, and four owing seats discarding in every order from tokens captured before any discard, stale, duplicate, non-owing, wrong-count and closed-window rejections, exact revision reserves, index mapping, and failed draws.
 
@@ -43,7 +43,7 @@ Source mutations in `discard`, each required to fail “3 seats discard at once 
 
 ## Handle changes and failures
 
-Compare covered files against the sync commit with `git diff b5e1752c -- packages/game-engine/src/game.ts packages/game-engine/src/seven.test.ts apps/server/src/durable-objects/game-room/room-state.ts`. Review the named functions, not just the model. Update the model when behavior intentionally changes. Keep atomic actions aligned with synchronous engine calls.
+Compare covered files against the sync commit with `git diff 71bc7ba3 -- packages/game-engine/src/game.ts packages/game-engine/src/seven.test.ts apps/server/src/durable-objects/game-room/room-state.ts`. Review the named functions, not just the model. Update the model when behavior intentionally changes. Keep atomic actions aligned with synchronous engine calls.
 
 On a violation, read `/statechart` and replay each action against the real engine using its public API or the existing fixture tests. Treat a path that does not reproduce as a modeling error until evidence shows otherwise. Report confirmed code findings without changing product code or weakening invariants. Tool or parsing failures are not verification passes.
 

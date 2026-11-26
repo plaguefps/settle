@@ -297,6 +297,7 @@ describe("placement clock", () => {
 			expect(clockOf(first.room).bot).toEqual(
 				Option.some({
 					key: { decision: "placement", seat: "A", mark: 0 },
+					cards: true,
 					next: Option.some(180_500),
 				}),
 			)
@@ -638,6 +639,35 @@ describe("absent seats", () => {
 			])
 		}))
 
+	it("ends the turn that ran out without a card play, leaving the seat's cards in its hand", () =>
+		run(
+			Effect.gen(function* () {
+				const base = yield* placed(["A", "B", "C"])
+				const dealt = deal(deal(base, "A", "road-building"), "A", "year-of-plenty")
+				let room = yield* rolled(dealt)
+				const offered = turnOf(room, "A")
+				const expired = yield* alarm(room)
+				const played = yield* botThrough(expired.room, "A")
+				const moves = [...expired.moves, ...played.moves]
+
+				return { offered, played, moves }
+			}),
+		).then(({ offered, played, moves }) => {
+			// Both cards could be played when the turn clock ran out.
+			expect(offered.kind === "actions" ? offered.plays.length : 0).toBeGreaterThan(0)
+			expect(Array.some(moves, move => Str.startsWith("play-")(move.kind))).toBe(false)
+			expect(Array.last(moves).pipe(Option.map(move => move.kind))).toEqual(Option.some("end-turn"))
+
+			const ready =
+				played.room.kind === "playing"
+					? Array.findFirst(played.room.game.seats, seat => seat.id === "A").pipe(
+							Option.map(seat => seat.development.ready),
+						)
+					: Option.none()
+
+			expect(ready).toEqual(Option.some(["road-building", "year-of-plenty"]))
+		}))
+
 	it("plays an absent seat's next roll and whole turn at pace, without waiting for its clocks", () =>
 		run(
 			Effect.gen(function* () {
@@ -892,7 +922,11 @@ describe("absent seats", () => {
 			}),
 		).then(({ playing, back, own, unchanged }) => {
 			expect(clockOf(playing).bot).toEqual(
-				Option.some({ key: { decision: "turn", seat: "A", mark: 0 }, next: Option.some(60_500) }),
+				Option.some({
+					key: { decision: "turn", seat: "A", mark: 0 },
+					next: Option.some(60_500),
+					cards: false,
+				}),
 			)
 
 			// No bot move was due yet; the bot stops, and the turn runs a fresh 60 s from the rejoin.
@@ -1238,7 +1272,11 @@ describe("trade clock", () => {
 				{ seat: "B", kind: "close-trade", cause: "main", accepted: true },
 			])
 			expect(clockOf(expired.room).bot).toEqual(
-				Option.some({ key: { decision: "turn", seat: "A", mark: 0 }, next: Option.some(60_500) }),
+				Option.some({
+					key: { decision: "turn", seat: "A", mark: 0 },
+					next: Option.some(60_500),
+					cards: false,
+				}),
 			)
 			expect(played.moves).toMatchObject([{ seat: "A", cause: "bot", accepted: true }])
 
@@ -1371,7 +1409,7 @@ describe("alarm order", () => {
 			dueOf({
 				main: Option.none(),
 				side: Option.some(side),
-				bot: Option.some({ key, next: Option.some(4_000) }),
+				bot: Option.some({ key, next: Option.some(4_000), cards: true }),
 				standIn: Option.none(),
 			}),
 		).toEqual(Option.some({ at: 4_000, which: "bot" }))
@@ -1379,7 +1417,7 @@ describe("alarm order", () => {
 			dueOf({
 				main: Option.none(),
 				side: Option.none(),
-				bot: Option.some({ key, next: Option.none() }),
+				bot: Option.some({ key, next: Option.none(), cards: true }),
 				standIn: Option.none(),
 			}),
 		).toEqual(Option.none())

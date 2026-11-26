@@ -32,7 +32,7 @@ import {
 } from "@settle/protocol"
 import { Array, Context, Effect, Option, Result, Schema } from "effect"
 import { Mac } from "effect/crypto"
-import { idleClock, RoomClock } from "./clock"
+import { absentOf, idleClock, LegacyRoomClock, RoomClock } from "./clock"
 
 /** Lowercase hex SHA-256 of a seat secret. The room never stores the secret itself. */
 export const SecretHash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))
@@ -73,13 +73,22 @@ export const Lobby = Schema.Struct({
 	seats: Credentials,
 })
 
-export const Placing = Schema.Struct({
+/**
+ * Seats whose turn clock ran out. The bot plays every decision they owe at
+ * its pace until the player joins again. Public: every view lists them.
+ */
+export const Absent = Schema.Array(SeatId).check(
+	Schema.makeFilter((seats: readonly SeatId[]) => Array.dedupe(seats).length === seats.length),
+)
+
+const placingFields = {
 	kind: Schema.Literal("placing"),
 	version: RoomVersion,
 	seats: Credentials,
 	setup: Setup,
-	clock: RoomClock,
-})
+}
+
+export const Placing = Schema.Struct({ ...placingFields, clock: RoomClock, absent: Absent })
 
 const playingFields = {
 	kind: Schema.Literal("playing"),
@@ -92,6 +101,7 @@ export const Playing = Schema.Struct({
 	...playingFields,
 	action: Schema.Option(LastAction),
 	clock: RoomClock,
+	absent: Absent,
 })
 
 /** The whole authoritative room. Only `viewFor` turns it into something a socket may receive. */
@@ -100,10 +110,10 @@ export const RoomState = Schema.Union([Lobby, Placing, Playing])
 export type RoomState = typeof RoomState.Type
 
 /**
- * Version of the stored record layout written now. Layouts 1 to 3 still read;
+ * Version of the stored record layout written now. Layouts 1 to 4 still read;
  * any other tag fails closed.
  */
-export const storedRoomVersion = 4
+export const storedRoomVersion = 5
 
 /** A room in JSON form. */
 const RoomJson = Schema.toCodecJson(RoomState)
@@ -115,7 +125,7 @@ export const StoredRoom = Schema.fromJsonString(
 
 /** An older record: its layout tag and its room, still in encoded form. */
 const StoredLegacy = Schema.fromJsonString(
-	Schema.Struct({ schema: Schema.Literals([1, 2, 3]), room: Schema.Json }),
+	Schema.Struct({ schema: Schema.Literals([1, 2, 3, 4]), room: Schema.Json }),
 )
 
 /**
@@ -180,9 +190,22 @@ const openQueuedDiscards = (room: Schema.Json): Schema.Json =>
 /** Layouts 1 to 3 predate clocks, and their last action has no `auto` flag. */
 const { auto: _auto, ...legacyActionFields } = LastAction.fields
 
-const { clock: _clock, ...legacyPlacingFields } = Placing.fields
+const LegacyPlacing = Schema.Struct(placingFields)
 
-const LegacyPlacing = Schema.Struct(legacyPlacingFields)
+/** Layout 4 holds every field layout 5 does except absent seats and the stand-in clock. */
+const LayoutFourRoom = Schema.toCodecJson(
+	Schema.Union([
+		Lobby,
+		Schema.Struct({ ...placingFields, clock: LegacyRoomClock }),
+		Schema.Struct({ ...playingFields, action: Schema.Option(LastAction), clock: LegacyRoomClock }),
+	]),
+)
+
+/** A layout 4 room loads with no seat absent and no stand-in due. */
+const upgradeFour = (room: typeof LayoutFourRoom.Type): RoomState =>
+	room.kind === "lobby"
+		? room
+		: { ...room, clock: { ...room.clock, standIn: Option.none() }, absent: [] }
 
 /** Layouts 2 and 3 hold every field layout 4 does except the clocks and `auto`. */
 const LayoutTwoRoom = Schema.toCodecJson(
@@ -214,7 +237,7 @@ const upgradeLegacy = (room: LegacyRoom): RoomState => {
 		case "lobby":
 			return room
 		case "placing":
-			return { ...room, clock: idleClock }
+			return { ...room, clock: idleClock, absent: [] }
 		case "playing":
 			return {
 				...room,
@@ -223,6 +246,7 @@ const upgradeLegacy = (room: LegacyRoom): RoomState => {
 						? Option.map(room.action, action => ({ ...action, auto: false }))
 						: Option.none(),
 				clock: idleClock,
+				absent: [],
 			}
 	}
 }
@@ -241,12 +265,17 @@ export const readStored = (raw: Option.Option<string>): Effect.Effect<StoredRead
 				Effect.map(stored => stored.room),
 				Effect.catch(() =>
 					Schema.decodeEffect(StoredLegacy)(text).pipe(
-						Effect.flatMap(({ schema, room }) =>
-							schema === 1
-								? Schema.decodeEffect(LayoutOneRoom)(openQueuedDiscards(room))
-								: Schema.decodeEffect(LayoutTwoRoom)(openQueuedDiscards(room)),
-						),
-						Effect.map(upgradeLegacy),
+						Effect.flatMap(({ schema, room }) => {
+							if (schema === 4)
+								return Effect.map(Schema.decodeEffect(LayoutFourRoom)(room), upgradeFour)
+
+							return Effect.map(
+								schema === 1
+									? Schema.decodeEffect(LayoutOneRoom)(openQueuedDiscards(room))
+									: Schema.decodeEffect(LayoutTwoRoom)(openQueuedDiscards(room)),
+								upgradeLegacy,
+							)
+						}),
 					),
 				),
 				Effect.map((room): StoredRead => ({ kind: "ready", room })),
@@ -336,6 +365,22 @@ export const holds = ({
 	readonly hash: SecretHash
 }) => Array.some(room.seats, claimed => claimed.seat === seat && sameHash(claimed.hash, hash))
 
+/**
+ * What the room does with a socket before it sends anything: `view` sends
+ * the seat its view, `removed` closes a socket whose seat the host removed or
+ * another credential holds, and `inactive` closes an absent seat's socket.
+ */
+export const socketFate = ({
+	room,
+	seat,
+	hash,
+}: {
+	readonly room: RoomState
+	readonly seat: SeatId
+	readonly hash: SecretHash
+}): "view" | "removed" | "inactive" =>
+	!holds({ room, seat, hash }) ? "removed" : absentOf(room).includes(seat) ? "inactive" : "view"
+
 export const seatOf = ({
 	room,
 	hash,
@@ -409,6 +454,7 @@ export const step = ({
 			seats: room.seats,
 			setup: createSetup({ board: room.board, seatCount: seatCount.value, generation: 0 }),
 			clock: idleClock,
+			absent: [],
 		})
 	}
 
@@ -451,6 +497,7 @@ export const step = ({
 					game,
 					action: Option.none(),
 					clock: room.clock,
+					absent: room.absent,
 				}),
 		})
 	}

@@ -31,7 +31,14 @@ import {
 import { developmentAttempts } from "./development-view"
 import { onlineView } from "./lobby-view"
 import { Message } from "./message"
-import { FocusOnline, initOnline, removedText, updateOnline, type OnlineModel } from "./online"
+import {
+	FocusOnline,
+	inactiveText,
+	initOnline,
+	removedText,
+	updateOnline,
+	type OnlineModel,
+} from "./online"
 
 const seats = ["A", "B", "C"] as const satisfies ReadonlyArray<SeatId>
 
@@ -51,6 +58,7 @@ describe("online lobby", () => {
 			held: Option.some({
 				kind: "view",
 				clocks: [],
+				absent: [],
 				version: 3,
 				view: {
 					kind: "lobby",
@@ -103,6 +111,7 @@ describe("online seat removal", () => {
 		held: Option.some({
 			kind: "view",
 			clocks: [],
+			absent: [],
 			version: 3,
 			view: {
 				kind: "lobby",
@@ -202,6 +211,39 @@ describe("online seat removal", () => {
 })
 
 describe("online dead ends", () => {
+	it("tells a player disconnected for inactivity why, and offers only Join again", () => {
+		run(
+			{
+				...at(rollGame, "A"),
+				connection: { kind: "stopped", reason: "inactive" },
+				notice: Option.some(inactiveText),
+			},
+			expect(selector("#online-status .connection")).toHaveText("Disconnected for inactivity."),
+			expect(selector("#online-status .notice")).toHaveText(inactiveText),
+			expect(selector("#rejoin-room")).toHaveText("Join again"),
+			expect(selector("#rejoin-room")).toBeEnabled(),
+			expect(selector("#reconnect")).not.toExist(),
+			expect(selector("#reload-room")).not.toExist(),
+			expect(selector("#new-room")).not.toExist(),
+			click(selector("#rejoin-room")),
+			expect(selector("#online-status .connection")).toHaveText("Connecting to the room."),
+		)
+	})
+
+	it("shows every seat which seats are away and that the bot plays them", () => {
+		run(
+			seatedWith({
+				...frameOf({ game: rollGame, viewer: "A", version: 7 }),
+				absent: ["B"],
+				clocks: [{ decision: "trade", seats: ["B"], timer: { kind: "bot" } }],
+			}),
+			expect(
+				text("Seat B is away: its turn ran out of time. A bot plays it until it joins again."),
+			).toExist(),
+			expect(text("Seat B to answer the trade offer: the bot is playing.")).toExist(),
+		)
+	})
+
 	it("shows Reconnect and Join again after a failed rejoin while the server is down", () => {
 		const refused: OnlineModel = {
 			...at(rollGame, "A"),

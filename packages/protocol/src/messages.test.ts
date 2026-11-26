@@ -25,7 +25,10 @@ import { describe, expect, it } from "vite-plus/test"
 import {
 	ClientFrame,
 	ClientMessage,
+	joinRequested,
 	PlayingView,
+	RoomCode,
+	roomPaths,
 	ServerFrame,
 	ServerMessage,
 	type RoomView,
@@ -130,6 +133,7 @@ const serverMessages: readonly ServerMessage[] = [
 	{
 		kind: "view",
 		clocks: [],
+		absent: [],
 		version: 0,
 		view: {
 			kind: "lobby",
@@ -147,6 +151,7 @@ const serverMessages: readonly ServerMessage[] = [
 	{
 		kind: "view",
 		clocks: [],
+		absent: [],
 		version: 3,
 		view: {
 			kind: "placing",
@@ -158,6 +163,7 @@ const serverMessages: readonly ServerMessage[] = [
 	{
 		kind: "view",
 		clocks: [],
+		absent: [],
 		version: 3,
 		view: {
 			kind: "placing",
@@ -166,11 +172,12 @@ const serverMessages: readonly ServerMessage[] = [
 			view: projectPlacement({ setup: placed.first, viewer: "C" }),
 		},
 	},
-	{ kind: "view", clocks: [], version: 20, view: playing("A") },
+	{ kind: "view", clocks: [], absent: [], version: 20, view: playing("A") },
 	{
 		kind: "view",
 		version: 20,
 		view: playing("C"),
+		absent: ["D"],
 		clocks: [
 			{
 				decision: "discard",
@@ -259,10 +266,11 @@ describe("server messages", () => {
 
 		for (const candidate of [
 			encoded,
-			{ kind: "view", clocks: [], version: 1, view: encoded },
+			{ kind: "view", clocks: [], absent: [], version: 1, view: encoded },
 			{
 				kind: "view",
 				clocks: [],
+				absent: [],
 				version: 1,
 				view: { kind: "playing", viewer: "A", board, view: encoded },
 			},
@@ -274,6 +282,7 @@ describe("server messages", () => {
 		const own = encodeServer({
 			kind: "view",
 			clocks: [],
+			absent: [],
 			version: 1,
 			view: playing("A"),
 		})
@@ -282,6 +291,7 @@ describe("server messages", () => {
 		const relabelled = {
 			kind: "view",
 			clocks: [],
+			absent: [],
 			version: 1,
 			view: { ...playing("B"), viewer: "A" },
 		}
@@ -292,6 +302,7 @@ describe("server messages", () => {
 			Schema.encodeSync(ServerMessage)({
 				kind: "view",
 				clocks: [],
+				absent: [],
 				version: 1,
 				view: { ...playing("B"), viewer: "A" },
 			}),
@@ -309,6 +320,7 @@ describe("server messages", () => {
 		const text = encodeServer({
 			kind: "view",
 			clocks: [],
+			absent: [],
 			version: 1,
 			view: { kind: "playing", viewer: "A", board, view: leaky, action: Option.none() },
 		})
@@ -361,5 +373,22 @@ describe("client messages", () => {
 			'{"kind":"start","id":-1}',
 		])
 			expect(Result.isFailure(Schema.decodeResult(ClientFrame)(text))).toBe(true)
+	})
+})
+
+describe("join marker", () => {
+	const code = RoomCode.make("abcdefghijklmnopqrstuvwxyz")
+
+	it("is carried by the join path only, read from a path or a full URL", () => {
+		expect(joinRequested(roomPaths.join(code))).toBe(true)
+		expect(joinRequested(`ws://localhost:5199${roomPaths.join(code)}`)).toBe(true)
+		expect(joinRequested(roomPaths.socket(code))).toBe(false)
+		expect(joinRequested(`ws://localhost:5199${roomPaths.socket(code)}`)).toBe(false)
+	})
+
+	it("needs the exact marker value", () => {
+		expect(joinRequested(`${roomPaths.socket(code)}?join=0`)).toBe(false)
+		expect(joinRequested(`${roomPaths.socket(code)}?join`)).toBe(false)
+		expect(joinRequested(`${roomPaths.socket(code)}?other=1&join=1`)).toBe(true)
 	})
 })

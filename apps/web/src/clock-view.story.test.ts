@@ -3,7 +3,7 @@ import { Option } from "effect"
 import { given, message, model, story } from "foldkit/story"
 import { describe, expect, it } from "vite-plus/test"
 import { frameOf, offerGame, rollGame, seatedWith } from "../test/online-fixture"
-import { clockLines } from "./clock-view"
+import { absentLines, clockLines } from "./clock-view"
 import { Message } from "./message"
 import { describeChange, isCounting, updateOnline } from "./online"
 
@@ -32,6 +32,7 @@ describe("clock countdown", () => {
 					},
 					{ decision: "turn", seats: ["A"], timer: { kind: "paused", left: 52_000 } },
 				],
+				absent: [],
 				countdown: { now: 0, anchor: Option.none() },
 			}),
 		).toEqual([
@@ -41,9 +42,24 @@ describe("clock countdown", () => {
 		expect(
 			clockLines({
 				clocks: [{ decision: "turn", seats: ["A"], timer: { kind: "bot" } }],
+				absent: [],
 				countdown: { now: 0, anchor: Option.none() },
 			}),
 		).toEqual(["Seat A ran out of time; the room is playing the rest of its turn."])
+		expect(
+			clockLines({
+				clocks: [
+					{ decision: "discard", seats: ["C"], timer: { kind: "bot" } },
+					{ decision: "roll", seats: ["B"], timer: { kind: "running", deadline: 0, left: 9_000 } },
+				],
+				absent: ["C"],
+				countdown: { now: 0, anchor: Option.none() },
+			}),
+		).toEqual(["Seat C to discard: the bot is playing.", "Seat B to roll: 9 s left."])
+		expect(absentLines(["C", "D"])).toEqual([
+			"Seat C is away: its turn ran out of time. A bot plays it until it joins again.",
+			"Seat D is away: its turn ran out of time. A bot plays it until it joins again.",
+		])
 	})
 
 	it("counts down from the remaining time the room sent, by local time since the first tick", () => {
@@ -60,6 +76,7 @@ describe("clock countdown", () => {
 				expect(
 					clockLines({
 						clocks: Option.getOrThrow(current.held).clocks,
+						absent: [],
 						countdown: current.countdown,
 					}),
 				).toEqual(["Seat A to roll: 7 s left."]),
@@ -71,6 +88,7 @@ describe("clock countdown", () => {
 				expect(
 					clockLines({
 						clocks: Option.getOrThrow(current.held).clocks,
+						absent: [],
 						countdown: current.countdown,
 					}),
 				).toEqual(["Seat A to roll: 10 s left."]),
@@ -88,6 +106,20 @@ describe("clock countdown", () => {
 			model(current => expect(current.held).toEqual(Option.some(rearmed))),
 		)
 	})
+
+	it("takes new absent seats from a view of the same version, as when a seat joins again", () => {
+		const away: View = { ...withClocks(5, [roll]), absent: ["C"] }
+		const back = withClocks(5, [roll])
+
+		story(
+			updateOnline,
+			given(seatedWith(withClocks(5, [roll]))),
+			message(frameMessage(away)),
+			model(current => expect(current.held).toEqual(Option.some(away))),
+			message(frameMessage(back)),
+			model(current => expect(current.held).toEqual(Option.some(back))),
+		)
+	})
 })
 
 describe("room moves in the log", () => {
@@ -100,6 +132,7 @@ describe("room moves in the log", () => {
 				before: Option.some(before),
 				after,
 				action: Option.some({ seat: "A", kind: "end-turn", auto: true }),
+				absent: [],
 			}),
 		).toContain("Seat A's clock ran out; the room played end-turn for it.")
 		expect(
@@ -107,6 +140,7 @@ describe("room moves in the log", () => {
 				before: Option.some(before),
 				after,
 				action: Option.some({ seat: "A", kind: "end-turn", auto: false }),
+				absent: [],
 			}),
 		).not.toContain("Seat A's clock ran out; the room played end-turn for it.")
 	})
@@ -128,6 +162,7 @@ describe("room moves in the log", () => {
 				before: Option.some(offered),
 				after: closed,
 				action: Option.some({ seat, kind: "close-trade", auto: true }),
+				absent: [],
 			})
 
 		expect(lines("A")).toContain(
@@ -136,5 +171,16 @@ describe("room moves in the log", () => {
 		expect(lines("B")).toContain(
 			"Seat B closed seat A to seat B: give 1 brick; request 1 ore. No cards moved.",
 		)
+	})
+
+	it("says when the bot played for an absent seat", () => {
+		expect(
+			describeChange({
+				before: Option.some(before),
+				after,
+				action: Option.some({ seat: "A", kind: "end-turn", auto: true }),
+				absent: ["A"],
+			}),
+		).toContain("The bot played end-turn for absent seat A.")
 	})
 })

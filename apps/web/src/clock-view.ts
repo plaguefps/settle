@@ -1,5 +1,6 @@
 import type { Message } from "./message"
 import type { OnlineModel } from "./online"
+import type { SeatId } from "@settle/game-engine"
 import type { DecisionClock } from "@settle/protocol"
 import type { HtmlBuilder } from "foldkit/html"
 import { Array, Option } from "effect"
@@ -28,9 +29,11 @@ const seconds = (milliseconds: number) => Math.ceil(Math.max(0, milliseconds) / 
  */
 export const clockLines = ({
 	clocks,
+	absent,
 	countdown,
 }: {
 	readonly clocks: ReadonlyArray<DecisionClock>
+	readonly absent: ReadonlyArray<SeatId>
 	readonly countdown: OnlineModel["countdown"]
 }): ReadonlyArray<string> => {
 	const elapsed = Option.match(countdown.anchor, {
@@ -47,13 +50,23 @@ export const clockLines = ({
 			case "paused":
 				return `${who} ${owes[decision]}: ${seconds(timer.left)} s left, paused.`
 			case "bot":
-				// Only a placement or a turn is played out; every other decision is made at once.
-				return `${who} ran out of time; the room is playing ${decision === "placement" ? "its placement" : "the rest of its turn"}.`
+				// An absent seat's every decision is the bot's. Otherwise only a placement or a turn
+				// is played out; every other decision is made at once.
+				return Array.every(seats, seat => absent.includes(seat))
+					? `${who} ${owes[decision]}: the bot is playing.`
+					: `${who} ran out of time; the room is playing ${decision === "placement" ? "its placement" : "the rest of its turn"}.`
 		}
 	})
 }
 
-/** The clocks of the held view as plain text. Empty in the lobby and after a win. */
+/** One line per absent seat: the bot plays it until its player joins again. */
+export const absentLines = (absent: ReadonlyArray<SeatId>): ReadonlyArray<string> =>
+	Array.map(
+		absent,
+		seat => `Seat ${seat} is away: its turn ran out of time. A bot plays it until it joins again.`,
+	)
+
+/** The absent seats and clocks of the held view as plain text. Empty in the lobby and after a win. */
 export const clockPanel = ({
 	model,
 	h,
@@ -66,7 +79,14 @@ export const clockPanel = ({
 		Array.map(
 			Option.match(model.held, {
 				onNone: () => [],
-				onSome: ({ clocks }) => clockLines({ clocks, countdown: model.countdown }),
+				// The decision on screen comes first; the seats the bot plays follow.
+				onSome: ({ clocks, absent, view }) => [
+					...clockLines({ clocks, absent, countdown: model.countdown }),
+					// A won game keeps its absent seats, but no bot plays them any more.
+					...(view.kind === "playing" && view.view.phase.kind === "terminal"
+						? []
+						: absentLines(absent)),
+				],
 			}),
 			line => h.p([], [line]),
 		),

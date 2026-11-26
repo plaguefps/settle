@@ -1,6 +1,6 @@
 import { attemptTurn, projectFor, type PlayerView } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { type View } from "@settle/protocol"
+import { roomPaths, type View } from "@settle/protocol"
 import { Array, Option, Record, String as Str } from "effect"
 import { Command, given, message, model, story } from "foldkit/story"
 import { describe, expect, it } from "vite-plus/test"
@@ -9,7 +9,9 @@ import { code, frameOf, origin, rollGame, seatedWith } from "../test/online-fixt
 import { Message } from "./message"
 import {
 	ClaimSeat,
+	connectionRequest,
 	describeChange,
+	inactiveText,
 	initOnline,
 	notConnectedText,
 	notSentText,
@@ -557,6 +559,7 @@ describe("online log", () => {
 			),
 			after: playing(frame, withCounts(view, after.phase, after.counts, after.hand)),
 			action: Option.none(),
+			absent: [],
 		})
 	}
 
@@ -595,6 +598,53 @@ describe("online log", () => {
 			expect(viewerLines).toEqual(["Seat A stole 1 card from seat B."])
 			expect(naming(viewerLines)).toEqual([])
 		}
+	})
+
+	it("names the seat that rolled when a view arrives over skipped ones, not the seat that was due", () => {
+		const due = { kind: "awaiting-roll", seat: "B" } as const
+		const rolled = { kind: "actions", seat: "C", dice: [2, 5], offer: Option.none() } as const
+		const own = cards(1, 0, 0, 0, 0)
+		const counts = { A: 4, B: 4, C: 4 }
+
+		// Seat B's roll and turn were skipped; the tab next sees seat C after its roll.
+		const skipped = linesFor(
+			"A",
+			{ phase: due, counts, hand: own },
+			{ phase: rolled, counts, hand: own },
+		)
+
+		expect(skipped).toEqual(["Seat C rolled 2 + 5 = 7."])
+
+		// The same seat's roll, seen as one step, is logged once and named the same way.
+		const step = linesFor(
+			"A",
+			{ phase: { kind: "awaiting-roll", seat: "C" }, counts, hand: own },
+			{ phase: rolled, counts, hand: own },
+		)
+
+		expect(step).toEqual(["Seat C rolled 2 + 5 = 7."])
+
+		// Another seat's turn already after its roll, then seat C's: a gap that skipped C's roll view.
+		const later = linesFor(
+			"A",
+			{
+				phase: { kind: "actions", seat: "B", dice: [3, 3], offer: Option.none() },
+				counts,
+				hand: own,
+			},
+			{ phase: rolled, counts, hand: own },
+		)
+
+		expect(later).toEqual(["Seat C rolled 2 + 5 = 7."])
+
+		// A move within seat C's turn logs no roll.
+		const within = linesFor(
+			"A",
+			{ phase: rolled, counts, hand: own },
+			{ phase: rolled, counts, hand: own },
+		)
+
+		expect(within).toEqual([])
 	})
 
 	it("logs a discard as a public count, the same for the discarder and everyone else", () => {
@@ -798,6 +848,7 @@ describe("online refused sockets", () => {
 		const lobby: View = {
 			kind: "view",
 			clocks: [],
+			absent: [],
 			version: 3,
 			view: {
 				kind: "lobby",
@@ -892,6 +943,7 @@ describe("online reload", () => {
 		const lobby: View = {
 			kind: "view",
 			clocks: [],
+			absent: [],
 			version: 2,
 			view: {
 				kind: "lobby",
@@ -1027,6 +1079,7 @@ describe("online seat removal", () => {
 	const lobbyFrame = (viewer: "A" | "B" | "C", claimed: ReadonlyArray<string>): View => ({
 		kind: "view",
 		clocks: [],
+		absent: [],
 		version: 4,
 		view: {
 			kind: "lobby",
@@ -1161,5 +1214,217 @@ describe("online seat removal", () => {
 		expect(reloaded.model.connection).toEqual({ kind: "idle" })
 		expect(reloaded.commands).toEqual([])
 		expect(reloaded.model.request).toEqual({ kind: "none" })
+	})
+})
+
+describe("online inactivity", () => {
+	const ticking: View = {
+		...frame(5),
+		clocks: [
+			{
+				decision: "turn",
+				seats: ["A"],
+				timer: { kind: "running", deadline: 1_000_060_000, left: 60_000 },
+			},
+		],
+	}
+
+	const inactive = Message.ClosedSocket({ epoch: 1, code: 4002, reason: "inactive" })
+
+	it("stops on the inactivity close with its message and Join again, and never reconnects on its own", () => {
+		const closed = run(seatedWith(ticking), [inactive])
+
+		expect(closed.commands).toEqual([])
+		expect(closed.model.connection).toEqual({ kind: "stopped", reason: "inactive" })
+		expect(closed.model.notice).toEqual(Option.some(inactiveText))
+		expect(offersJoin(closed.model)).toBe(true)
+		expect(offersReconnect(closed.model.connection)).toBe(false)
+		expect(offersLeave(closed.model.connection)).toBe(false)
+
+		// The board stays on screen; its clocks no longer apply.
+		expect(closed.model.seat).toEqual(Option.some("A"))
+		expect(Option.map(closed.model.held, held => held.version)).toEqual(Option.some(5))
+		expect(Option.map(closed.model.held, held => held.clocks)).toEqual(Option.some([]))
+
+		// No stale timer or socket event reconnects, probes, or claims.
+		const later = run(closed.model, [
+			Message.ElapsedReconnectDelay({ epoch: 1 }),
+			Message.FailedSocket({ epoch: 1 }),
+			Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+			Message.HeldConnection({ epoch: 1 }),
+			Message.ClickedReconnect(),
+		])
+
+		expect(later.commands).toEqual([])
+		expect(later.model).toEqual(closed.model)
+	})
+
+	it("says a pending action was not applied when the inactivity close arrives, and never resends it", () => {
+		const closed = run(holding(5), [
+			Message.AttemptedTurn({ attempt: rollOf(frame(5)) }),
+			inactive,
+			Message.FailedSend({ id: 1, reason: "not-connected" }),
+			Message.TimedOutReply({ id: 1 }),
+		])
+
+		expect(closed.model.notice).toEqual(
+			Option.some(`${inactiveText} Your last action was not applied.`),
+		)
+		expect(closed.model.pending).toEqual(Option.none())
+		expect(names(closed.commands)).toEqual(["SendFrame", "AwaitReply"])
+		expect(closed.model.connection).toEqual({ kind: "stopped", reason: "inactive" })
+	})
+
+	it("joins again with the seat cookie it holds: a fresh socket, no claim, and the room's view adopted", () => {
+		const closed = run(seatedWith(ticking), [inactive]).model
+		const join = run(closed, [Message.ClickedJoin()])
+
+		expect(join.commands).toEqual([])
+		expect(join.model.connection).toEqual({
+			kind: "connecting",
+			epoch: 2,
+			attempt: 0,
+			seated: true,
+		})
+		expect(join.model.notice).toEqual(Option.none())
+
+		// The room answers on the new socket; the same version takes the room's clocks back.
+		const back = run(join.model, [Message.OpenedSocket({ epoch: 2 }), frameMessage(2, ticking)])
+
+		expect(back.model.connection).toEqual({ kind: "open", epoch: 2, attempt: 0 })
+		expect(back.model.held).toEqual(Option.some(ticking))
+		expect(names(back.commands)).toEqual(["ConfirmStable"])
+	})
+
+	it("still reconnects on its own with backoff after an ordinary drop", () => {
+		const dropped = run(holding(5), [Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" })])
+
+		expect(dropped.model.connection).toEqual({ kind: "waiting", epoch: 1, attempt: 1 })
+		expect(dropped.commands).toEqual([{ name: "WaitToReconnect", args: { epoch: 1, attempt: 1 } }])
+
+		const retried = run(dropped.model, [
+			Message.ElapsedReconnectDelay({ epoch: 1 }),
+			Message.FailedSocket({ epoch: 2 }),
+		])
+
+		expect(retried.model.connection).toEqual({ kind: "waiting", epoch: 2, attempt: 2 })
+		expect(retried.commands).toEqual([{ name: "WaitToReconnect", args: { epoch: 2, attempt: 2 } }])
+	})
+
+	it("logs a seat going away and joining again, even from views of the same version", () => {
+		const away: View = { ...frame(5), absent: ["B"] }
+
+		const logged = run(holding(5), [
+			frameMessage(1, away),
+			frameMessage(1, { ...frame(6), absent: ["B"] }),
+			frameMessage(1, frame(6)),
+		])
+
+		expect(logged.model.log).toEqual([
+			"Seat B ran out of time and is away. A bot plays it until it joins again.",
+			"Seat B joined again.",
+		])
+	})
+
+	describe("join marker", () => {
+		const plain = `ws://localhost:5199${roomPaths.socket(code)}`
+		const marked = `ws://localhost:5199${roomPaths.join(code)}`
+		const url = (model: OnlineModel) => Option.map(connectionRequest(model), ({ url }) => url)
+
+		it("is sent by the first socket after a page load, and kept while that socket opens", () => {
+			const loaded = initOnline({ origin, code: Option.some(code) })
+
+			expect(url(loaded)).toEqual(Option.some(marked))
+			expect(url(run(loaded, [Message.OpenedSocket({ epoch: 1 })]).model)).toEqual(
+				Option.some(marked),
+			)
+		})
+
+		it("is never sent by a reconnect the tab makes on its own, so the room's inactivity close stops it", () => {
+			const dropped = run(holding(5), [
+				Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+				Message.ElapsedReconnectDelay({ epoch: 1 }),
+			])
+
+			expect(dropped.model.connection).toEqual({
+				kind: "connecting",
+				epoch: 2,
+				attempt: 1,
+				seated: true,
+			})
+			expect(url(dropped.model)).toEqual(Option.some(plain))
+
+			// Reconnect now is not a join either.
+			const now = run(holding(5), [
+				Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+				Message.ClickedReconnect(),
+			])
+
+			expect(url(now.model)).toEqual(Option.some(plain))
+
+			// The room closes that socket for inactivity: the tab stops and waits for Join again.
+			const stopped = run(dropped.model, [
+				Message.OpenedSocket({ epoch: 2 }),
+				Message.ClosedSocket({ epoch: 2, code: 4002, reason: "inactive" }),
+			])
+
+			expect(stopped.model.connection).toEqual({ kind: "stopped", reason: "inactive" })
+			expect(names(stopped.commands)).toEqual(["ConfirmStable"])
+			expect(connectionRequest(stopped.model)).toEqual(Option.none())
+		})
+
+		it("is sent by Join again, after an inactivity close or a claim the player asked for", () => {
+			const closed = run(seatedWith(frame(5)), [
+				Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+				Message.ElapsedReconnectDelay({ epoch: 1 }),
+				Message.OpenedSocket({ epoch: 2 }),
+				Message.ClosedSocket({ epoch: 2, code: 4002, reason: "inactive" }),
+			]).model
+
+			const joined = run(closed, [Message.ClickedJoin()]).model
+
+			expect(joined.connection).toMatchObject({ kind: "connecting", epoch: 3 })
+			expect(url(joined)).toEqual(Option.some(marked))
+			expect(url(run(joined, [Message.OpenedSocket({ epoch: 3 })]).model)).toEqual(
+				Option.some(marked),
+			)
+
+			// A later drop of that socket reconnects without it.
+			const again = run(joined, [
+				Message.OpenedSocket({ epoch: 3 }),
+				Message.ClosedSocket({ epoch: 3, code: 1006, reason: "" }),
+				Message.ElapsedReconnectDelay({ epoch: 3 }),
+			]).model
+
+			expect(url(again)).toEqual(Option.some(plain))
+
+			// The socket a claim opens after the player pressed Join carries it too.
+			const unknown = run(holding(5), [Message.ClosedSocket({ epoch: 1, code: 1008, reason: "" })])
+
+			const claimed = run(unknown.model, [
+				Message.ClickedJoin(),
+				Message.ClaimedSeat({ seat: "A" }),
+			])
+
+			expect(unknown.model.connection).toEqual({ kind: "stopped", reason: "seat-unknown" })
+			expect(names(claimed.commands)).toEqual(["ClaimSeat"])
+			expect(claimed.model.connection).toMatchObject({ kind: "connecting", epoch: 2 })
+			expect(url(claimed.model)).toEqual(Option.some(marked))
+		})
+	})
+
+	it("explains a refusal for an absent seat", () => {
+		const refused = run(holding(5), [
+			Message.AttemptedTurn({ attempt: rollOf(frame(5)) }),
+			frameMessage(1, frame(5)),
+			Message.ReceivedFrame({
+				epoch: 1,
+				message: { kind: "rejected", id: Option.some(1), reason: { kind: "absent" } },
+			}),
+		])
+
+		expect(refused.model.placementError).toEqual(
+			Option.some("A bot is playing your seat. Join again to take it back."),
+		)
 	})
 })

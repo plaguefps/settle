@@ -20,6 +20,7 @@ export {
 	ServerMessage,
 	maxClientFrame,
 	removedClose,
+	inactiveClose,
 	ClientFrame,
 	ServerFrame,
 } from "./messages"
@@ -30,6 +31,8 @@ export {
 	SeatSecret,
 	seatCookie,
 	roomPaths,
+	joinQuery,
+	joinRequested,
 	CreatedRoom,
 	ClaimSeat,
 	ClaimedSeat,

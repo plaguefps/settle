@@ -28,10 +28,10 @@ Every move it makes is one the rules engine listed as legal for that seat. The o
 
 In milestone eight a bot takes over a seat when that seat's clock runs out. The clocks, the takeover, and rejoining are set out under milestone eight in the [roadmap](roadmap.md). In short:
 
-- the bot makes only the decision whose clock ran out, or plays out a turn whose clock ran out;
-- after a turn clock runs out, the player is disconnected for inactivity and the bot plays that seat's later decisions as soon as they arrive;
+- the bot makes only the decision whose clock ran out, or plays out a placement whose clock ran out;
+- when a seat's placement or turn clock runs out, the seat becomes absent: the bot plays out that turn, the room disconnects the player for inactivity, and the bot plays every later decision that seat owes as soon as it arrives;
 - the bot waits about half a second before each move, so players can follow;
-- the player takes the seat back by joining again and continues from wherever the bot left off.
+- the player takes the seat back by joining again and continues from wherever the bot left off, with normal clocks.
 
 **Status.** Rooms keep a clock for every decision a seat owes, and the bot plays when one runs out:
 
@@ -44,9 +44,9 @@ In milestone eight a bot takes over a seat when that seat's clock runs out. The 
 | A trade offer or counter                             | 10 s, fresh for each                                                                                           | The offer is cancelled; the bot does not answer it. |
 | A discard window                                     | 15 s, shared by every owing seat                                                                               | The bot discards for every seat still owing.        |
 
-The turn clock pauses during a discard window and while a robber, victim, or free-road clock runs, but not during a trade offer, and offers add no time. Year of Plenty and Monopoly are chosen as the card is played, so they run on the turn clock. When playing out a turn, the bot waits half a second between moves and reads the seat's view again after each wait, so a move the player makes meanwhile counts. Deadlines are kept by the room and survive it sleeping or restarting. Every seat sees every clock as a countdown.
+The turn clock pauses during a discard window and while a robber, victim, or free-road clock runs, but not during a trade offer, and offers add no time. Year of Plenty and Monopoly are chosen as the card is played, so they run on the turn clock. When playing out a placement, the bot waits half a second between moves and reads the seat's view again after each wait, so a move the player makes meanwhile counts. Deadlines are kept by the room and survive it sleeping or restarting. Every seat sees every clock as a countdown.
 
-Not built yet: marking a seat absent, disconnecting it, rejoining, and the bot playing an absent seat's later decisions at once. Today, after the bot plays out an expired turn, that seat's next decision gets its normal clock again.
+**Absent seats.** A placement or turn clock running out makes a seat absent; a roll, robber, victim, free-road, trade, or discard clock running out does not. The room closes every socket of an absent seat with close code 4002 (`inactive`), refuses any move from it, and lists it as absent in every seat's view. While a seat is absent, no clock runs for it: the bot plays its placement, roll, whole turn, robber, victim, and free roads, and its discards, half a second after each arrives. It declines an offer made to the absent seat half a second after the offer arrives instead of letting it expire, and proposes none. A discard window that a present seat also owes keeps its clock for that seat. Only the player's own choice ends the absence: the page's **Join again** button, or opening the invite link (a page load). Those sockets carry a join marker; a reconnect the page makes on its own after a drop does not, and the room closes it for inactivity instead of handing the seat back. The bot then stops, and the decision the seat owes starts a fresh clock. The page never reconnects on its own after an inactivity close. A won game still lists its absent seats.
 
 ## What a bot does
 
@@ -88,4 +88,4 @@ Milestone nine needs a bot that is a fair opponent. These are the known gaps to 
 
 ## Changing the bot
 
-Every tunable number lives in [`packages/bots/src/weights.ts`](../packages/bots/src/weights.ts). Unit tests in `packages/bots/src/decide.test.ts` cover each decision. `apps/server/src/durable-objects/game-room/bot-game.test.ts` plays whole three- and four-seat games through the room code and fails on any rejected move or a game that runs past 400 turns. It also plays games where no seat ever acts, so the clocks alone reach a winner. Update this page when behaviour or measured limits change.
+Every tunable number lives in [`packages/bots/src/weights.ts`](../packages/bots/src/weights.ts). Unit tests in `packages/bots/src/decide.test.ts` cover each decision. `apps/server/src/durable-objects/game-room/bot-game.test.ts` plays whole three- and four-seat games through the room code and fails on any rejected move or a game that runs past 400 turns. It also plays games where no seat ever acts, so every seat goes absent at its first placement and the bot alone reaches a winner. `clock.test.ts` covers absence, the stand-in moves, and rejoining. Update this page when behaviour or measured limits change.

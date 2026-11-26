@@ -55,9 +55,20 @@ export const ConnectionRequest = Schema.Struct({
 
 export type ConnectionRequest = typeof ConnectionRequest.Type
 
-/** The socket URL for a room on the site origin, such as `http://127.0.0.1:5199`. */
-export const socketUrl = ({ origin, code }: { readonly origin: string; readonly code: RoomCode }) =>
-	`${Str.replace(/^http/, "ws")(origin)}${roomPaths.socket(code)}`
+/**
+ * The socket URL for a room on the site origin, such as `http://127.0.0.1:5199`.
+ * `join` adds the protocol's join marker: only a socket the player chose to
+ * open carries it, so only that socket takes back a seat the bot is playing.
+ */
+export const socketUrl = ({
+	origin,
+	code,
+	join,
+}: {
+	readonly origin: string
+	readonly code: RoomCode
+	readonly join: boolean
+}) => `${Str.replace(/^http/, "ws")(origin)}${join ? roomPaths.join(code) : roomPaths.socket(code)}`
 
 /** How long an upgrade may take before it counts as refused. */
 const openTimeout = Duration.seconds(10)

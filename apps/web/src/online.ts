@@ -17,6 +17,7 @@ import {
 	type LastAction,
 	MessageId,
 	type Rejection,
+	inactiveClose,
 	removedClose,
 	RoomCode,
 	RoomsApi,
@@ -106,11 +107,19 @@ export const Connection = Schema.Union([
 	 * sent a view for a seat this browser does not hold, which was not shown.
 	 * `socket-refused`: a claim returned this browser's seat, yet the room kept
 	 * refusing its socket. `removed`: the host removed this browser's seat; only
-	 * opening the invite link again can seat it.
+	 * opening the invite link again can seat it. `inactive`: the seat's turn
+	 * clock ran out, so the room disconnected it and a bot plays it; Join again
+	 * takes the seat back.
 	 */
 	Schema.Struct({
 		kind: Schema.Literal("stopped"),
-		reason: Schema.Literals(["seat-unknown", "seat-mismatch", "socket-refused", "removed"]),
+		reason: Schema.Literals([
+			"seat-unknown",
+			"seat-mismatch",
+			"socket-refused",
+			"removed",
+			"inactive",
+		]),
 	}),
 	/** A probe claim was refused with this room refusal kind. Retrying would not help. */
 	Schema.Struct({ kind: Schema.Literal("refused"), refusal: Schema.String }),
@@ -141,6 +150,13 @@ export const OnlineModel = Schema.Struct({
 	connection: Connection,
 	/** The highest connection epoch used so far. Stale socket events name older epochs. */
 	epoch: Schema.Int,
+	/**
+	 * The connection epoch whose socket carries the join marker, if any. Only a
+	 * socket the player chose to open has it: the first one after a page load,
+	 * and Join again. A reconnect after a drop gets a new epoch without it, so
+	 * the room closes it for inactivity rather than hand an absent seat back.
+	 */
+	joining: Schema.Option(Schema.Int),
 	/** This browser's seat in the room, once a claim, the creation, or a view has named it. */
 	seat: Schema.Option(SeatId),
 	held: Schema.Option(View),
@@ -184,6 +200,7 @@ export const initOnline = ({
 		? { kind: "connecting", epoch: 1, attempt: 0, seated: false }
 		: { kind: "idle" },
 	epoch: Option.isSome(code) ? 1 : 0,
+	joining: Option.isSome(code) ? Option.some(1) : Option.none(),
 	seat: Option.none(),
 	held: Option.none(),
 	nextId: 1,
@@ -201,7 +218,11 @@ export const connectionRequest = (model: OnlineModel): Option.Option<ConnectionR
 		return Option.none()
 
 	return Option.some({
-		url: socketUrl({ origin: model.origin, code: model.code.value }),
+		url: socketUrl({
+			origin: model.origin,
+			code: model.code.value,
+			join: Option.contains(model.joining, connection.epoch),
+		}),
 		epoch: connection.epoch,
 		open: connection.kind === "open",
 	})
@@ -255,6 +276,14 @@ export const offersLeave = (connection: Connection) =>
 
 /** Shown when the host removed this browser's seat. */
 export const removedText = "The host removed you from the room."
+
+/** Shown when the room disconnected this browser because its seat's turn clock ran out. */
+export const inactiveText =
+	"You were disconnected for inactivity: your turn ran out of time. A bot is playing your seat. Join again to take it back."
+
+/** Whether the room disconnected this browser for inactivity. Only the player's Join again reconnects it. */
+export const isInactive = (connection: Connection) =>
+	connection.kind === "stopped" && connection.reason === "inactive"
 
 /**
  * How long a sent action may wait for `Accepted` or `Rejected`. The room
@@ -464,12 +493,18 @@ const rejectionText = (reason: Rejection) =>
 			malformed: () => "The room could not read that message.",
 			"too-large": () => "That message was too large for the room.",
 			"room-unavailable": () => "This room is unavailable right now. Try again later.",
+			absent: () => "A bot is playing your seat. Join again to take it back.",
 		}),
 	)
 
-const connect = (model: OnlineModel, attempt: number): OnlineModel => ({
+/**
+ * Opens a socket under a new epoch. `join` marks it as the player's own join,
+ * so it may take back a seat the bot is playing; a reconnect on its own never is.
+ */
+const connect = (model: OnlineModel, attempt: number, join = false): OnlineModel => ({
 	...model,
 	epoch: model.epoch + 1,
+	joining: join ? Option.some(model.epoch + 1) : Option.none(),
 	connection: { kind: "connecting", epoch: model.epoch + 1, attempt, seated: true },
 })
 
@@ -507,8 +542,10 @@ const failedAttempts = (connection: Connection) =>
 /** Whether the banner offers to join again: the seat may be gone, or the room never accepted it. */
 export const offersJoin = (model: OnlineModel) =>
 	Option.isSome(model.code) &&
-	((model.connection.kind === "stopped" &&
-		(model.connection.reason === "seat-unknown" || model.connection.reason === "socket-refused")) ||
+	(isInactive(model.connection) ||
+		(model.connection.kind === "stopped" &&
+			(model.connection.reason === "seat-unknown" ||
+				model.connection.reason === "socket-refused")) ||
 		(model.connection.kind === "waiting" && model.connection.attempt >= joinOfferAttempts) ||
 		Option.contains(refusedControl(model.connection), "join"))
 
@@ -598,12 +635,13 @@ const seatList = (seats: ReadonlyArray<{ readonly id: SeatId; readonly claimed: 
 		", ",
 	)
 
-const diceOf = (view: PlayerView) =>
-	view.phase.kind === "actions" || view.phase.kind === "discarding"
-		? Option.some(view.phase.dice)
-		: (view.phase.kind === "moving-robber" || view.phase.kind === "choosing-victim") &&
-			  view.phase.timing.kind === "after-roll"
-			? Option.some(view.phase.timing.dice)
+/** The dice a view shows and the seat that rolled them: the active seat, after its roll. */
+const rollOf = ({ phase }: PlayerView) =>
+	phase.kind === "actions" || phase.kind === "discarding"
+		? Option.some({ seat: phase.seat, dice: phase.dice })
+		: (phase.kind === "moving-robber" || phase.kind === "choosing-victim") &&
+			  phase.timing.kind === "after-roll"
+			? Option.some({ seat: phase.seat, dice: phase.timing.dice })
 			: Option.none()
 
 type PlayView = Exclude<RoomView, { kind: "lobby" }>
@@ -632,6 +670,7 @@ const offerLines = (
 	old: Option.Option<TradeOffer>,
 	next: Option.Option<TradeOffer>,
 	action: Option.Option<LastAction>,
+	absent: ReadonlyArray<SeatId>,
 ) =>
 	Option.match(next, {
 		onNone: () =>
@@ -647,7 +686,9 @@ const offerLines = (
 									? `Seat ${seat} accepted seat ${from} to seat ${to}: ${formatTerms(terms)}. Both payments transferred. Bank unchanged.`
 									: auto && seat === from
 										? `The offer from seat ${from} to seat ${to} expired: ${formatTerms(terms)}. No cards moved.`
-										: `Seat ${seat} closed seat ${from} to seat ${to}: ${formatTerms(terms)}. No cards moved.`,
+										: auto && seat === to && absent.includes(seat)
+											? `The bot declined for absent seat ${seat} the offer from seat ${from}: ${formatTerms(terms)}. No cards moved.`
+											: `Seat ${seat} closed seat ${from} to seat ${to}: ${formatTerms(terms)}. No cards moved.`,
 						},
 					),
 				],
@@ -728,30 +769,59 @@ const actionLines = (old: PlayerView, next: PlayerView, { seat, kind }: LastActi
 	)
 }
 
-/** A move the room made because a clock ran out. A cancelled offer has its own line. */
-const roomMoveLines = (action: Option.Option<LastAction>) =>
+/**
+ * A move the room made for a seat: its clock ran out, or the seat is absent
+ * and the bot plays it. A cancelled offer has its own line.
+ */
+const roomMoveLines = (action: Option.Option<LastAction>, absent: ReadonlyArray<SeatId>) =>
 	Option.toArray(
 		Option.map(
 			Option.filter(action, ({ auto, kind }) => auto && kind !== "close-trade"),
-			({ seat, kind }) => `Seat ${seat}'s clock ran out; the room played ${kind} for it.`,
+			({ seat, kind }) =>
+				absent.includes(seat)
+					? `The bot played ${kind} for absent seat ${seat}.`
+					: `Seat ${seat}'s clock ran out; the room played ${kind} for it.`,
 		),
 	)
 
-const turnLines = (old: PlayerView, next: PlayerView, action: Option.Option<LastAction>) => [
-	...roomMoveLines(action),
+/** Seats that went absent or joined again since the held view. */
+const absenceLines = ({
+	before,
+	after,
+}: {
+	readonly before: ReadonlyArray<SeatId>
+	readonly after: ReadonlyArray<SeatId>
+}) => [
+	...Array.map(
+		Array.filter(after, seat => !before.includes(seat)),
+		seat => `Seat ${seat} ran out of time and is away. A bot plays it until it joins again.`,
+	),
+	...Array.map(
+		Array.filter(before, seat => !after.includes(seat)),
+		seat => `Seat ${seat} joined again.`,
+	),
+]
+
+const turnLines = (
+	old: PlayerView,
+	next: PlayerView,
+	action: Option.Option<LastAction>,
+	absent: ReadonlyArray<SeatId>,
+) => [
+	...roomMoveLines(action, absent),
 	...Option.match(action, { onNone: () => [], onSome: action => actionLines(old, next, action) }),
 	...countLines(old, next),
 	...Option.toArray(
-		Option.flatMap(
-			old.phase.kind === "awaiting-roll" ? Option.some(old.phase.seat) : Option.none(),
-			seat =>
-				Option.map(
-					diceOf(next),
-					dice => `Seat ${seat} rolled ${dice[0]} + ${dice[1]} = ${dice[0] + dice[1]}.`,
-				),
+		Option.flatMap(rollOf(next), ({ seat, dice }) =>
+			// The roll is new when the held view still awaited a roll, or showed another seat's turn:
+			// a tab catching up over skipped views names the seat that rolled, not the one that was due.
+			old.phase.kind === "awaiting-roll" ||
+			(old.phase.kind !== "terminal" && old.phase.seat !== seat)
+				? Option.some(`Seat ${seat} rolled ${dice[0]} + ${dice[1]} = ${dice[0] + dice[1]}.`)
+				: Option.none(),
 		),
 	),
-	...offerLines(offerOf(old), offerOf(next), action),
+	...offerLines(offerOf(old), offerOf(next), action, absent),
 	...(old.robber !== next.robber ? [`The robber moved to ${next.robber}.`] : []),
 	...(old.phase.kind !== "awaiting-roll" &&
 	old.phase.kind !== "terminal" &&
@@ -776,10 +846,13 @@ export const describeChange = ({
 	before,
 	after,
 	action,
+	absent,
 }: {
 	readonly before: Option.Option<RoomView>
 	readonly after: RoomView
 	readonly action: Option.Option<LastAction>
+	/** The seats absent in the room's frame for `after`. */
+	readonly absent: ReadonlyArray<SeatId>
 }): ReadonlyArray<string> => {
 	const wasLobby = Option.exists(before, view => view.kind === "lobby")
 
@@ -817,7 +890,7 @@ export const describeChange = ({
 			: []),
 		...Option.match(Option.all([playerOf(before), playerOf(Option.some(after))]), {
 			onNone: () => [],
-			onSome: ([old, next]) => turnLines(old, next, action),
+			onSome: ([old, next]) => turnLines(old, next, action, absent),
 		}),
 	]
 }
@@ -875,17 +948,29 @@ const receive = (model: OnlineModel, frame: View): Return => {
 		}
 
 	if (!isNewer({ held: model.held, incoming: frame }))
-		// The room rearms clocks without a new version only when it reloads an older room or retries
-		// a move it could not make; the held view keeps its state and takes the new clocks.
+		// The room rearms clocks without a new version when it reloads an older room, retries a move
+		// it could not make, or a seat joins again; the held view keeps its state and takes the new
+		// clocks and absent seats.
 		return Option.exists(
 			model.held,
-			held => !isNewer({ held: Option.some(frame), incoming: held }) && !sameClocks(held, frame),
+			held => !isNewer({ held: Option.some(frame), incoming: held }) && !sameStatus(held, frame),
 		)
 			? {
 					model: {
 						...model,
-						held: Option.map(model.held, held => ({ ...held, clocks: frame.clocks })),
+						held: Option.map(model.held, held => ({
+							...held,
+							clocks: frame.clocks,
+							absent: frame.absent,
+						})),
 						countdown: { ...model.countdown, anchor: Option.none() },
+						log: [
+							...model.log,
+							...absenceLines({
+								before: Option.match(model.held, { onNone: () => [], onSome: held => held.absent }),
+								after: frame.absent,
+							}),
+						].slice(-10),
 					},
 				}
 			: { model }
@@ -935,7 +1020,13 @@ const receive = (model: OnlineModel, frame: View): Return => {
 					? // A first view after a load is adopted as it stands; diffing it against an empty
 						// board would list every piece already placed as if it had just been placed.
 						[`Rejoined the room as seat ${viewer}.`]
-					: describeChange({ before, after: frame.view, action })),
+					: [
+							...absenceLines({
+								before: Option.match(model.held, { onNone: () => [], onSome: held => held.absent }),
+								after: frame.absent,
+							}),
+							...describeChange({ before, after: frame.view, action, absent: frame.absent }),
+						]),
 			].slice(-10),
 		},
 		commands: decided ? [FocusOnline({ selector: focusFor(frame.view) })] : [],
@@ -944,7 +1035,11 @@ const receive = (model: OnlineModel, frame: View): Return => {
 
 const clocksEqual = Schema.toEquivalence(View.fields.clocks)
 
-const sameClocks = (held: View, frame: View) => clocksEqual(held.clocks, frame.clocks)
+const absentEqual = Schema.toEquivalence(View.fields.absent)
+
+/** The public room status a view carries beside its game state: the clocks and the absent seats. */
+const sameStatus = (held: View, frame: View) =>
+	clocksEqual(held.clocks, frame.clocks) && absentEqual(held.absent, frame.absent)
 
 /** True while a held clock is counting down, so the countdown needs ticks. */
 export const isCounting = (model: OnlineModel) =>
@@ -991,25 +1086,28 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 						},
 					},
 		ClickedJoin: () =>
-			Option.isNone(model.code) ||
-			model.request.kind !== "none" ||
-			(model.connection.kind !== "idle" && !offersJoin(model))
-				? { model }
-				: {
-						// Retrying stops while the claim is in flight, so only one request runs. A tab that
-						// was seated stays stopped, so a failed claim still shows Reconnect and Join again.
-						model: {
-							...model,
-							connection:
-								model.connection.kind === "idle"
-									? model.connection
-									: { kind: "stopped", reason: "seat-unknown" },
-							request: { kind: "claiming" },
-							notice: Option.none(),
+			// A seat disconnected for inactivity still holds its cookie: opening a socket takes it back.
+			isInactive(model.connection) && model.request.kind === "none"
+				? { model: connect({ ...model, notice: Option.none() }, 0, true) }
+				: Option.isNone(model.code) ||
+					  model.request.kind !== "none" ||
+					  (model.connection.kind !== "idle" && !offersJoin(model))
+					? { model }
+					: {
+							// Retrying stops while the claim is in flight, so only one request runs. A tab that
+							// was seated stays stopped, so a failed claim still shows Reconnect and Join again.
+							model: {
+								...model,
+								connection:
+									model.connection.kind === "idle"
+										? model.connection
+										: { kind: "stopped", reason: "seat-unknown" },
+								request: { kind: "claiming" },
+								notice: Option.none(),
+							},
+							// The room assigns the lowest free seat; the named seat is a placeholder.
+							commands: [ClaimSeat({ origin: model.origin, code: model.code.value, seat: "B" })],
 						},
-						// The room assigns the lowest free seat; the named seat is a placeholder.
-						commands: [ClaimSeat({ origin: model.origin, code: model.code.value, seat: "B" })],
-					},
 		ClaimedSeat: ({ seat }) => {
 			if (model.request.kind === "probing" && Option.contains(model.seat, seat))
 				// The room still maps this browser's cookie to its seat, so the socket is refused for
@@ -1040,6 +1138,8 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 								: model.notice,
 					},
 					0,
+					// Join again carries the marker; a probe the tab sent on its own does not.
+					model.request.kind === "claiming",
 				),
 			}
 		},
@@ -1259,6 +1359,24 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 							Option.isSome(model.pending)
 								? `${removedText} Your last action was not applied.`
 								: removedText,
+						),
+					},
+				}
+
+			// The seat's turn clock ran out and a bot plays it. Nothing retries or probes: the
+			// player takes the seat back with Join again. The held clocks no longer apply.
+			if (code === inactiveClose.code)
+				return {
+					model: {
+						...model,
+						connection: { kind: "stopped", reason: "inactive" },
+						held: Option.map(model.held, held => ({ ...held, clocks: [] })),
+						pending: Option.none(),
+						placementError: Option.none(),
+						notice: Option.some(
+							Option.isSome(model.pending)
+								? `${inactiveText} Your last action was not applied.`
+								: inactiveText,
 						),
 					},
 				}

@@ -146,6 +146,7 @@ export const Rejection = Schema.Union([
 			"malformed",
 			"too-large",
 			"room-unavailable",
+			"absent",
 		]),
 	}),
 ])
@@ -199,16 +200,20 @@ export const DecisionClock = Schema.Struct({
 export type DecisionClock = typeof DecisionClock.Type
 
 /**
- * A seat's view and the room's public clocks. Clock state is public: every
- * seat receives the same clocks. The decision on screen comes first; the turn
- * clock follows when a sub-decision pauses it or a trade offer runs beside it.
- * Lobbies and finished games have none.
+ * A seat's view and the room's public clocks and absent seats. Both are
+ * public: every seat receives the same clocks and the same absent seats. The
+ * decision on screen comes first; the turn clock follows when a sub-decision
+ * pauses it or a trade offer runs beside it. `absent` lists the seats the bot
+ * plays because their turn or placement clock ran out, until each joins
+ * again. Lobbies have no clocks and no absent seats; a finished game has no
+ * clocks and keeps its absent seats.
  */
 export const View = Schema.Struct({
 	kind: Schema.Literal("view"),
 	version: RoomVersion,
 	view: RoomView,
 	clocks: Schema.Array(DecisionClock).check(Schema.isMaxLength(3)),
+	absent: Schema.Array(SeatId).check(Schema.isMaxLength(4)),
 })
 
 export type View = typeof View.Type
@@ -239,6 +244,13 @@ export type ServerMessage = typeof ServerMessage.Type
  * 4999 are for applications; the room's other closes use standard codes.
  */
 export const removedClose = { code: 4001, reason: "removed" } as const
+
+/**
+ * The close the room sends every socket of a seat whose turn clock ran out.
+ * The seat is absent: the bot plays it until the player joins again, which a
+ * client does only when the player asks, never on its own.
+ */
+export const inactiveClose = { code: 4002, reason: "inactive" } as const
 
 /** Largest client frame the room reads, in UTF-16 code units. */
 export const maxClientFrame = 16_384

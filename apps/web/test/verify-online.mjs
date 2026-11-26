@@ -744,7 +744,8 @@ const playCard = (seat, tally) =>
 				yield* record("play", { seat: seat.id, card })
 				tally.plays.push(card)
 
-				if (card === "knight") yield* moveRobber(page, "selector")
+				// A Knight that wins the game (Largest Army) leaves no robber to move.
+				if (card === "knight" && !(yield* won([seat]))) yield* moveRobber(page, "selector")
 
 				if (card === "road-building") yield* freeRoads(page, tally)
 
@@ -1453,27 +1454,56 @@ const clockText = page => p(() => page.locator("#clock-status").textContent())
 
 /** Waits until the text of `selector` in `page` matches `source`. */
 const shows = (page, selector, source, timeout = 60000) =>
-	p(() =>
+	Effect.tryPromise(() =>
 		page.waitForFunction(
 			([selector, source]) =>
 				new RegExp(source).test(String(document.querySelector(selector)?.textContent ?? "")),
 			[selector, source],
 			{ timeout },
 		),
+	).pipe(
+		// A missed wait says what the page showed instead, and its game log.
+		Effect.catch(error =>
+			Effect.gen(function* () {
+				const text = yield* p(() => page.locator(selector).textContent())
+				const log = yield* p(() => page.locator('[aria-label="Game log"] p').allTextContents())
+
+				return yield* Effect.die(
+					new Error(
+						`${selector} never matched /${source}/; it reads: ${text}; log: ${log.join(" | ")}`,
+						{ cause: error },
+					),
+				)
+			}),
+		),
 	)
 
 /** Waits until a line of `page`'s game log matches `source`, and returns that line. */
-const logShows = (page, source, timeout = 60000) =>
+/**
+ * Waits for a log line matching `source` that is not in `before`, a log read
+ * earlier. The log keeps its last ten lines, so the lines `before` still holds
+ * are the longest run that ends it and starts the current log.
+ */
+const logShows = (page, source, timeout = 60000, before = []) =>
 	Effect.gen(function* () {
 		yield* p(() =>
 			page.waitForFunction(
-				source => {
+				({ source, before }) => {
+					const log = []
+
 					for (const line of document.querySelectorAll('[aria-label="Game log"] p'))
-						if (new RegExp(source).test(String(line.textContent))) return true
+						log.push(String(line.textContent))
+					let kept = Math.min(before.length, log.length)
+
+					// oxlint-disable-next-line effecttsgo/prefer-effect-array -- Runs in the page, where effect is not loaded.
+					while (kept > 0 && before.slice(-kept).join("\n") !== log.slice(0, kept).join("\n"))
+						kept--
+
+					for (const line of log.slice(kept)) if (new RegExp(source).test(line)) return true
 
 					return false
 				},
-				source,
+				{ source, before },
 				{ timeout },
 			),
 		)
@@ -1553,6 +1583,16 @@ const clocksJourney = browser =>
 		proof.placement = bPieces
 		yield* record("placed-for-idle-seat", { pieces: bPieces })
 
+		// Seat B's placement clock running out marked it absent: its tab was disconnected for
+		// inactivity and the bot placed its second turn. It joins again for the clocks below.
+		proof.placementAway = yield* clockText(a.page)
+		assert.match(proof.placementAway, /Seat B is away/)
+		yield* shows(b.page, "#online-status .connection", "^Disconnected for inactivity\\.$")
+		yield* p(() => b.page.locator("#rejoin-room").click())
+		yield* shows(b.page, "#online-status .connection", "^Connected\\.$", 30000)
+		proof.placementBack = yield* logShows(a.page, "^Seat B joined again\\.$")
+		yield* record("placement-absent", { away: proof.placementAway, back: proof.placementBack })
+
 		// Seat A rolls, offers idle seat B a trade, and the offer's clock cancels it.
 		yield* act(a.page, () => a.page.getByRole("button", { name: "Roll dice", exact: true }).click())
 		yield* p(() =>
@@ -1581,12 +1621,16 @@ const clocksJourney = browser =>
 		proof.roll = yield* logShows(a.page, "^Seat B's clock ran out; the room played roll for it\\.$")
 		yield* shows(a.page, "#clock-status", "^Seat B to finish the turn: \\d+ s left\\.")
 		proof.turnClock = yield* clockText(a.page)
+		// The turn clock running out marks seat B absent: the bot ends its turn, and the room
+		// disconnects its tab for inactivity.
 		proof.playout = yield* logShows(
 			a.page,
-			"^Seat B's clock ran out; the room played end-turn for it\\.$",
+			"^The bot played end-turn for absent seat B\\.$",
 			120000,
 		)
-		yield* shows(a.page, "#clock-status", "^Seat C to roll: \\d+ s left\\.")
+		// Seat C's roll clock is short at this scale; its turn may already have begun.
+		yield* shows(a.page, "#clock-status", "^Seat C to (roll|finish the turn): \\d+ s left\\.")
+		yield* shows(b.page, "#online-status .connection", "^Disconnected for inactivity\\.$")
 		yield* record("idle-turn", proof)
 
 		// Seats A and C roll and end turns at once and never discard; a seven's discard window
@@ -1599,7 +1643,8 @@ const clocksJourney = browser =>
 			const now = yield* Clock.currentTimeMillis
 			assert.ok(now - started < 15 * 60000, "an expired discard within 15 minutes")
 			const log = yield* logOf(a.page)
-			const line = Array.findLast(log, line => /^Seat [A-D] discarded \d+ cards\.$/.test(line))
+			// Absent seat B discards at once; seats A and C never discard, so theirs ran out.
+			const line = Array.findLast(log, line => /^Seat [AC] discarded \d+ cards\.$/.test(line))
 
 			if (Option.isSome(line)) {
 				discard = line
@@ -1645,7 +1690,201 @@ const clocksJourney = browser =>
 			yield* record("final-log", { seat: seat.id, log: yield* logOf(seat.page) })
 
 		process.stdout.write(
-			`PASS online clocks: idle seat B placed, rolled and played by the room; offer expired; discard expired (${proof.discard})\n`,
+			`PASS online clocks: idle seat B placed, rolled and played by the room, then disconnected as absent; offer expired; discard expired (${proof.discard})\n`,
+		)
+		yield* closeRoom(seats)
+	})
+
+/**
+ * Plays a present seat's turn at once: rolls unless its roll clock already
+ * rolled for it, waits out any robber or victim clock, and ends the turn.
+ */
+const quickTurn = seat =>
+	Effect.gen(function* () {
+		const page = seat.page
+		const roll = page.getByRole("button", { name: "Roll dice", exact: true })
+		const end = page.getByRole("button", { name: "End turn", exact: true })
+		yield* p(() => roll.or(end).first().waitFor({ timeout: 60000 }))
+
+		if (yield* usable(roll)) yield* act(page, () => roll.click())
+		yield* endTurnOf(seat)
+	})
+
+const endTurnOf = seat =>
+	Effect.gen(function* () {
+		const page = seat.page
+		yield* shows(page, "#turn-status", "Build, trade or end turn", 30000)
+		yield* act(page, () => page.getByRole("button", { name: "End turn", exact: true }).click())
+	})
+
+/**
+ * Seat B lets its turn clock run out: the room disconnects its tab for
+ * inactivity, the tab does not reconnect on its own, and the bot plays seat
+ * B's later decisions as soon as they arrive, including a reply to an offer.
+ * Seat B then joins again and plays its next turn itself on normal clocks.
+ * Needs the stack started with a short clock scale, such as
+ * `SETTLE_CLOCK_SCALE=0.2` (2 s roll and offer clocks, 0.1 s bot pace).
+ */
+const absentJourney = browser =>
+	Effect.gen(function* () {
+		const seats = yield* openRoom(browser, 3)
+		const [a, b, c] = seats
+		const proof = {}
+		let sockets = 0
+		b.page.on("websocket", () => sockets++)
+
+		// Every seat places at once.
+		for (;;) {
+			const text = yield* status(a.page)
+
+			if (/Roll the dice/.test(text)) break
+			const actor = yield* actorOf(seats)
+			yield* placeFirst(actor.page)
+		}
+
+		// Seat A plays its turn; seat B then idles through its roll and its turn.
+		yield* quickTurn(a)
+		yield* shows(a.page, "#clock-status", "^Seat B to roll: \\d+ s left\\.")
+		yield* shows(b.page, "#online-status .connection", "^Disconnected for inactivity\\.$", 120000)
+		const disconnected = yield* Clock.currentTimeMillis
+		proof.notice = yield* p(() => b.page.locator("#online-status .notice").textContent())
+		assert.match(proof.notice, /^You were disconnected for inactivity/)
+		const joinLabel = yield* p(() => b.page.locator("#rejoin-room").textContent())
+		const reconnects = yield* p(() => b.page.locator("#reconnect").count())
+		assert.equal(joinLabel, "Join again")
+		assert.equal(reconnects, 0, "no Reconnect now")
+		yield* p(() =>
+			b.page.screenshot({ path: `${evidence}/absent-disconnected.png`, fullPage: true }),
+		)
+
+		proof.away = yield* logShows(a.page, "^Seat B ran out of time and is away\\.")
+		yield* shows(a.page, "#clock-status", "Seat B is away: its turn ran out of time\\.")
+		yield* shows(c.page, "#clock-status", "Seat B is away: its turn ran out of time\\.")
+		yield* record("absent", { notice: proof.notice, away: proof.away })
+
+		// The bot finishes seat B's turn; seat C plays its own.
+		yield* shows(a.page, "#turn-status", "^Seat C", 30000)
+		yield* quickTurn(c)
+
+		// Seat A offers absent seat B a trade on each turn it can, and the bot declines it at once.
+		const tradeClock = 2000
+		const rollClock = 2000
+
+		let offered = false
+
+		for (let round = 0; round < 4 && !offered; round++) {
+			const roll = a.page.getByRole("button", { name: "Roll dice", exact: true })
+			yield* p(() => roll.waitFor({ timeout: 60000 }))
+			yield* act(a.page, () => roll.click())
+			yield* shows(a.page, "#turn-status", "Build, trade or end turn", 30000)
+			const hand = yield* ownHand(a.page)
+
+			if (sum(Record.values(hand)) > 0) {
+				const give = most(hand)
+				const receive = give === "ore" ? "grain" : "ore"
+				yield* p(() => a.page.getByRole("button", { name: "Propose as seat A to seat B" }).click())
+				yield* p(() => a.page.locator(`#trade-give-${give}`).fill("1"))
+				yield* p(() => a.page.locator(`#trade-receive-${receive}`).fill("1"))
+				const sent = yield* Clock.currentTimeMillis
+				yield* p(() => a.page.getByRole("button", { name: "Send offer" }).click())
+				offered = true
+				proof.declined = yield* logShows(
+					a.page,
+					"^The bot declined for absent seat B the offer from seat A: ",
+				)
+				const declined = yield* Clock.currentTimeMillis
+				proof.declineMillis = declined - sent
+				assert.ok(
+					proof.declineMillis < tradeClock,
+					`declined in ${proof.declineMillis} ms, before the ${tradeClock} ms offer clock`,
+				)
+				yield* p(() =>
+					a.page.screenshot({ path: `${evidence}/absent-declined.png`, fullPage: true }),
+				)
+			}
+
+			// Seat A ends its turn; the bot rolls for absent seat B at once, not after B's roll clock.
+			// Lines from an earlier round do not count.
+			const earlier = yield* logOf(a.page)
+			const ended = yield* Clock.currentTimeMillis
+			yield* endTurnOf(a)
+
+			const rolled = yield* logShows(
+				a.page,
+				"^The bot played roll for absent seat B\\.$",
+				30000,
+				earlier,
+			)
+
+			const playedAt = yield* Clock.currentTimeMillis
+			proof.rollMillis = playedAt - ended
+			assert.ok(
+				proof.rollMillis < rollClock,
+				`absent seat B rolled ${proof.rollMillis} ms after its turn arrived, before its ${rollClock} ms clock (${rolled})`,
+			)
+			yield* logShows(a.page, "^The bot played end-turn for absent seat B\\.$", 30000, earlier)
+
+			if (!offered) yield* quickTurn(c)
+		}
+
+		assert.ok(offered, "seat A held a card to offer within four turns")
+		yield* record("bot-played-absent-seat", proof)
+
+		// Seat B's tab never reconnected on its own while it was away, past several backoff delays.
+		yield* pause(3000)
+		assert.equal(sockets, 0, "seat B's tab opened no socket after the inactivity close")
+		const stillOff = yield* Clock.currentTimeMillis
+		const connection = yield* p(() => b.page.locator("#online-status .connection").textContent())
+		assert.equal(connection, "Disconnected for inactivity.")
+		proof.idleMillis = stillOff - disconnected
+
+		// Seat B joins again: the seat is back for every tab, with normal clocks.
+		yield* p(() => b.page.locator("#rejoin-room").click())
+		yield* shows(b.page, "#online-status .connection", "^Connected\\.$")
+		proof.joined = yield* logShows(a.page, "^Seat B joined again\\.$")
+		yield* p(() =>
+			a.page.waitForFunction(
+				() => !/is away/.test(String(document.querySelector("#clock-status")?.textContent)),
+			),
+		)
+		assert.equal(sockets, 1, "Join again opened exactly one socket")
+
+		// Seats C and A play their turns; seat B's roll then runs B's own clock, and B plays it itself.
+		yield* quickTurn(c)
+		yield* quickTurn(a)
+		yield* shows(a.page, "#clock-status", "^Seat B to roll: \\d+ s left\\.")
+		proof.clock = yield* clockText(a.page)
+		yield* quickTurn(b)
+		proof.ownTurn = yield* logShows(a.page, "^Seat B ended turn\\. Seat C to roll\\.$")
+
+		// The log keeps ten lines; check those after the rejoin, if it is still among them.
+		const log = yield* logOf(a.page)
+		const joinedAt = Array.findLastIndex(log, line => line === "Seat B joined again.")
+
+		const after = Option.match(joinedAt, {
+			onNone: () => log,
+			onSome: index => log.slice(index + 1),
+		})
+
+		yield* record("after-rejoin", { log })
+		assert.ok(
+			!Array.some(after, line => line.endsWith(" for absent seat B.")),
+			"no bot move for seat B after it joined again",
+		)
+		assert.ok(
+			Array.some(after, line => line.startsWith("Seat B rolled ")),
+			"seat B rolled for itself",
+		)
+		yield* p(() => b.page.screenshot({ path: `${evidence}/absent-rejoined.png`, fullPage: true }))
+
+		yield* assertPrivate(seats)
+
+		for (const seat of seats)
+			yield* record("final-log", { seat: seat.id, log: yield* logOf(seat.page) })
+
+		yield* record("absent-proof", proof)
+		process.stdout.write(
+			`PASS online absent: seat B disconnected for inactivity and stayed off; the bot declined an offer in ${proof.declineMillis} ms and rolled for B ${proof.rollMillis} ms after its turn arrived; B joined again and played its own turn (${proof.clock})\n`,
 		)
 		yield* closeRoom(seats)
 	})
@@ -1666,7 +1905,9 @@ const verify = Effect.acquireUseRelease(
 					? parityJourney(browser)
 					: journey === "clocks"
 						? clocksJourney(browser)
-						: setupJourney(browser)
+						: journey === "absent"
+							? absentJourney(browser)
+							: setupJourney(browser)
 			assert.deepEqual(errors, [])
 		}),
 	browser => p(() => browser.close()),

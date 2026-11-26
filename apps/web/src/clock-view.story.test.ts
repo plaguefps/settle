@@ -7,7 +7,7 @@ import { code, frameOf, offerGame, origin, rollGame, seatedWith } from "../test/
 import { onlineComponent } from "./application"
 import { absentLines, ClockPanel, clockLines } from "./clock-view"
 import { Message } from "./message"
-import { describeChange, isCounting, updateOnline } from "./online"
+import { describeChange, updateOnline } from "./online"
 
 const roll: DecisionClock = {
 	decision: "roll",
@@ -82,11 +82,6 @@ describe("clock countdown", () => {
 	})
 
 	it("ticks only while a clock runs", () => {
-		const waiting = seatedWith(withClocks(5, []))
-
-		expect(isCounting(waiting)).toBe(false)
-		expect(isCounting(updateOnline(waiting, frameMessage(withClocks(6, [roll]))).model)).toBe(true)
-
 		run(
 			Effect.gen(function* () {
 				const s = yield* Story.make(ClockPanel, panel([]))

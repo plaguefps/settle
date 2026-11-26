@@ -218,7 +218,6 @@ export const connectionRequest = (model: OnlineModel): Option.Option<ConnectionR
 			join: Option.contains(model.joining, connection.epoch),
 		}),
 		epoch: connection.epoch,
-		open: connection.kind === "open",
 	})
 }
 
@@ -1094,12 +1093,6 @@ const absentEqual = Schema.toEquivalence(View.fields.absent)
 /** The public room status a view carries beside its game state: the clocks and the absent seats. */
 const sameStatus = (held: View, frame: View) =>
 	clocksEqual(held.clocks, frame.clocks) && absentEqual(held.absent, frame.absent)
-
-/** True while a held clock is counting down, so the countdown needs ticks. */
-export const isCounting = (model: OnlineModel) =>
-	Option.exists(model.held, ({ clocks }) =>
-		Array.some(clocks, clock => clock.timer.kind === "running"),
-	)
 
 const reply = (model: OnlineModel, id: Option.Option<number>) =>
 	Option.isSome(id) && Option.exists(model.pending, pending => pending === id.value)

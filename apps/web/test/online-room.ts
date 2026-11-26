@@ -254,6 +254,7 @@ export const roomAnswers =
 		answered(id)(s).resolve(FocusOnline, Component.noop)
 
 /** As {@link roomAnswers}, requiring the accepted view to focus `selector`. */
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a step takes only the cursor, as Effect UI's pipe passes it.
 export const roomAnswersFocusing =
 	(id: number, selector: string) =>
 	<S extends Steps.Steps.Any>(s: S): S =>

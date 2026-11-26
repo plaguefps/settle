@@ -4,7 +4,7 @@ The shared game model owns integer geometry and seeded setup. The browser projec
 
 ## Rendering choice
 
-PixiJS owns board rendering. Foldkit owns the application Model and controls. A typed custom element passes a board projection to a scoped renderer value. The concrete adapter owns the Pixi application, textures, canvas, and resize observer. Its public operations accept game data and expose no Pixi types.
+PixiJS owns board rendering. Effect UI owns the application Model and controls. A typed custom element passes a board projection to a scoped renderer value. The concrete adapter owns the Pixi application, textures, canvas, and resize observer. Its public operations accept game data and expose no Pixi types.
 
 The board uses the Woodland atlas artwork. Terrain uses centered, radius-58 hex coordinates. The browser decodes the authored SVG into reusable terrain textures, preserving fractional coordinates and hex clipping. Each board hex has its own sprite. Number discs, ports, the robber, and topology remain separate scene objects.
 
@@ -33,10 +33,6 @@ The publisher's sixth-edition component illustration on page 3 is the source for
 
 The component illustration traverses each piece with water on the right. Clockwise island traversal has water on the left, so its edge order is reversed. The six frame definitions are shuffled as whole pieces. Ports remain attached to their printed frame and to an actual coastal edge's two vertices.
 
-## Foldkit version
-
-The preview uses the installed stable release and its matching source examples. Release 0.170.0 uses `Runtime.makeApplication`. Some repository skill examples describe a later Block API and point to paths absent in this release. Installed declarations take precedence. A source checkout pinned to tag `foldkit@0.170.0`, commit `a471adb24d750ab9e8d8312edad53ff6f26d961b`, was inspected during implementation.
-
 ## Replaying generation
 
 Layout version `base-2025-v2` uses Effect 4.1.2, pinned in game-model. `Random.shuffle` runs under `Random.withSeed` with independent `${seed}:terrain` and `${seed}:frames` scopes. Starting-corner selection uses `${seed}:rotation` and `Random.choice`. An explicit rotation overrides only that selection.
@@ -49,11 +45,11 @@ The adapter retains hex and port containers by domain ID and moves one robber sp
 
 ## Retained presentation requests
 
-`BoardProjection.animations` is one batch `{ generation, requests }`. Each request is `{ id: AnimationId, kind: "HighlightTiles", hexes: ReadonlyArray<HexId> }`. Allocate a distinct ID for each occurrence and keep its content immutable. Retain requests in Foldkit Model until `animation-finished` acknowledges their generation and ID. The preview supplies an empty batch. Regeneration increments generation and clears requests atomically, including when the seed stays the same.
+`BoardProjection.animations` is one batch `{ generation, requests }`. Each request is `{ id: AnimationId, kind: "HighlightTiles", hexes: ReadonlyArray<HexId> }`. Allocate a distinct ID for each occurrence and keep its content immutable. Retain requests in the app Model until `animation-finished` acknowledges their generation and ID. The preview supplies an empty batch. Regeneration increments generation and clears requests atomically, including when the seed stays the same.
 
 The element coalesces projections, so each new snapshot must include every unacknowledged request. Active and completed retained IDs deduplicate within a connection. Removing a request cancels it and prunes its completion tombstone. Generation replacement cancels all old effects. Natural completion, no remaining targets and reduced motion acknowledge terminally. Cancellation never acknowledges. Completion is a presentation fact and must not advance game rules.
 
-Unmount cancels local work without acknowledgement. A remount replays retained requests until the owner acknowledges them. Route or game ownership must clear obsolete batches or change generation. Native completion dispatch runs in a microtask and checks connection identity, latest generation and retained membership before delivery. This prevents reentrant Foldkit updates and stale callbacks from disconnected renderers.
+Unmount cancels local work without acknowledgement. A remount replays retained requests until the owner acknowledges them. Route or game ownership must clear obsolete batches or change generation. Native completion dispatch runs in a microtask and checks connection identity, latest generation and retained membership before delivery. This prevents reentrant Effect UI updates and stale callbacks from disconnected renderers.
 
 Highlights last 900 milliseconds and own separate overlays. A private scheduler requests one frame only while work is active, uses elapsed time after hidden tabs resume, and settles immediately when reduced motion becomes enabled. Persistent base transforms remain separate from transient artwork. Add concrete request variants with their first caller and domain projection. Hand layout, resource-flight destinations, coordinate APIs and generic tween configuration remain deferred.
 
@@ -79,7 +75,7 @@ These coordinates place artwork. The engine determines legal placement.
 
 ## Native initial placement
 
-Foldkit holds the latest view the room sent its seat and derives minimal complete pieces for each board projection. The scene reconciles roads and buildings by edge and vertex ID, including removals on same-board reset. Skipped projections cannot lose occupancy. Semantic seat colors map once to the piece palette, and each connection acquires scoped road, settlement, and city textures for all four colors.
+The app Model holds the latest view the room sent its seat and derives minimal complete pieces for each board projection. The scene reconciles roads and buildings by edge and vertex ID, including removals on same-board reset. Skipped projections cannot lose occupancy. Semantic seat colors map once to the piece palette, and each connection acquires scoped road, settlement, and city textures for all four colors.
 
 Legal targets use generous Pixi hit areas under the same transformed root as the board. Pointerdown captures the full presented `BoardAttempt`. Pointerup on that target delivers the captured value. A changed stage, revision, build kind, generation, geometry, resize, pointer cancellation, or disconnect cancels the gesture. Structurally equal clones retain targets. The element delivers attempts in a microtask gated by connection identity and never replaces their tokens. The engine remains the final authority for stale input.
 

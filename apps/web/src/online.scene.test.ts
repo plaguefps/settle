@@ -256,6 +256,36 @@ describe("online dead ends", () => {
 		)
 	})
 
+	it("remounts the clock panel for a newer view or new clocks, and keeps it for the same ones", () => {
+		const roll = {
+			decision: "roll",
+			seats: ["A"],
+			timer: { kind: "running", deadline: 0, left: 10_000 },
+		} as const
+
+		const keyAt = (version: number, left: number) => {
+			const keys: Array<string> = []
+
+			run(
+				seatedWith({
+					...frameOf({ game: rollGame, viewer: "A", version }),
+					clocks: [{ ...roll, timer: { ...roll.timer, left } }],
+				}),
+				s => {
+					keys.push(...Array.map(Scene.children(s.view, ClockPanel), child => child.key))
+
+					return s
+				},
+			)
+
+			return keys
+		}
+
+		assert(keyAt(7, 10_000)).toEqual(keyAt(7, 10_000))
+		assert(keyAt(8, 10_000)).not.toEqual(keyAt(7, 10_000))
+		assert(keyAt(7, 9_000)).not.toEqual(keyAt(7, 10_000))
+	})
+
 	it("shows every seat which seats are away and that the bot plays them", () => {
 		const clocks = [{ decision: "trade", seats: ["B"], timer: { kind: "bot" } }] as const
 		const panel = { clocks, absent: ["B"], finished: false } as const

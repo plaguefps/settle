@@ -1097,7 +1097,6 @@ const sameStatus = (held: View, frame: View) =>
 const reply = (model: OnlineModel, id: Option.Option<number>) =>
 	Option.isSome(id) && Option.exists(model.pending, pending => pending === id.value)
 
-// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Foldkit owns this callback signature.
 /** One handler per message, so each branch is checked against `Return`. */
 type Handlers = {
 	readonly [Tag in Message["_tag"]]: (message: Extract<Message, { readonly _tag: Tag }>) => Return

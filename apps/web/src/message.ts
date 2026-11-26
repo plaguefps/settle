@@ -1,3 +1,4 @@
+import { UiSchema } from "@effect/ui"
 import {
 	PlayDevelopmentAttempt,
 	CardVector,
@@ -11,9 +12,6 @@ import {
 import { Resource } from "@settle/game-model"
 import { MessageId, RoomCode, ServerMessage } from "@settle/protocol"
 import { Array, Record, Result, Schema } from "effect"
-import { Url } from "foldkit"
-import { defineMessageUnion } from "foldkit/message"
-import { UrlRequest } from "foldkit/navigation"
 import { BoardAnimationFinished, BoardAttempt } from "./board-renderer"
 
 export const DiscardDraft = Schema.Struct({
@@ -70,7 +68,7 @@ export const BuildKind = Schema.Literals(["road", "settlement", "city"])
 
 export type BuildKind = typeof BuildKind.Type
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
 	ChoseDevelopment: { choice: PlayDevelopmentAttempt },
 	CancelledDevelopment: { expected: TurnToken },
 	SubmittedDevelopment: { choice: PlayDevelopmentAttempt },
@@ -87,7 +85,6 @@ export const Message = defineMessageUnion({
 	SubmittedDiscard: { draft: DiscardDraft },
 	SelectedTarget: { attempt: Schema.Option(BoardAttempt) },
 	SelectedBuildKind: { kind: BuildKind },
-	CompletedPlacementFocus: {},
 	AttemptedPlacement: { attempt: BoardAttempt },
 	AttemptedTurn: { attempt: TurnAttempt },
 	ToggledTopology: { isChecked: Schema.Boolean },
@@ -107,7 +104,6 @@ export const Message = defineMessageUnion({
 	CopiedInvite: { copied: Schema.Boolean },
 	OpenedSocket: { epoch: Schema.Int },
 	FailedSocket: { epoch: Schema.Int },
-	ReleasedSocket: {},
 	ReceivedFrame: { epoch: Schema.Int, message: ServerMessage },
 	ReceivedMalformedFrame: { epoch: Schema.Int },
 	ClosedSocket: { epoch: Schema.Int, code: Schema.Int, reason: Schema.String },
@@ -116,11 +112,6 @@ export const Message = defineMessageUnion({
 	FailedSend: { id: MessageId, reason: Schema.Literals(["not-connected", "encode"]) },
 	TimedOutReply: { id: MessageId },
 	HeldConnection: { epoch: Schema.Int },
-	/** The countdown's local time, in milliseconds. */
-	TickedClock: { now: Schema.Finite },
-	RequestedUrl: { request: UrlRequest },
-	ChangedUrl: { url: Url.Url },
-	CompletedNavigation: {},
 })
 
 export type Message = typeof Message.Type

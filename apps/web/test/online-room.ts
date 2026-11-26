@@ -1,3 +1,5 @@
+import type { Steps } from "@effect/ui/testing"
+import { Component } from "@effect/ui"
 import {
 	attemptPlacement,
 	attemptTurn,
@@ -25,7 +27,6 @@ import {
 	type View,
 } from "@settle/protocol"
 import { Array, Option, Result, Schema } from "effect"
-import { Command, type SceneSimulation } from "foldkit/scene"
 import { Message } from "../src/message"
 import { AwaitReply, FocusOnline, SendFrame, updateOnline, type OnlineModel } from "../src/online"
 import { seatedWith } from "./online-fixture"
@@ -104,7 +105,10 @@ export const rollingRoom = ({
 	})
 
 	const watched = new Map<SeatId, Return>(
-		Array.map(watching, seat => [seat, { model: seatedWith(frameFor(seat)) }] as const),
+		Array.map(
+			watching,
+			seat => [seat, { model: seatedWith(frameFor(seat)), commands: [] }] as const,
+		),
 	)
 
 	const settle = (game: Game): Game => {
@@ -182,15 +186,15 @@ export const rollingRoom = ({
 
 			return {
 				model: next.model,
-				commands: [...(current.commands ?? []), ...(next.commands ?? [])],
+				commands: [...current.commands, ...next.commands],
 			}
 		})
 
 	const update = (model: OnlineModel, message: Message): Return => {
 		const result = updateOnline(model, message)
 
-		for (const command of result.commands ?? [])
-			if (command.name === SendFrame.name && isSend(command.args))
+		for (const command of result.commands)
+			if (command.name === SendFrame.key && isSend(command.args))
 				sent.set(command.args.message.id, command.args.message)
 
 		if (message._tag !== "SentFrame") return result
@@ -231,31 +235,26 @@ export const rollingRoom = ({
 	}
 }
 
-const answered =
+/** The room hears frame `id` before the tab's reply timer, which fires afterwards and is ignored. */
+export const answered =
 	(id: number) =>
-	<Model, Msg, Out>(simulation: SceneSimulation<Model, Msg, Out>) =>
-		Command.resolve(
-			AwaitReply,
-			Message.TimedOutReply({ id }),
-		)(Command.resolve(SendFrame, Message.SentFrame({ id }))(simulation))
+	<S extends Steps.Steps.Any>(s: S): S =>
+		s
+			.resolve(SendFrame, Message.SentFrame({ id }))
+			.resolve(AwaitReply, Message.TimedOutReply({ id }))
 
 /**
  * The room hears frame `id` and accepts it before the tab's reply timer fires;
  * the timer that fires afterwards is ignored. The accepted view moves focus,
  * which the step resolves.
  */
-// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- A Foldkit scene step takes only the simulation.
 export const roomAnswers =
 	(id: number) =>
-	<Model, Msg, Out>(simulation: SceneSimulation<Model, Msg, Out>) =>
-		Command.resolve(FocusOnline, Message.CompletedPlacementFocus())(answered(id)(simulation))
+	<S extends Steps.Steps.Any>(s: S): S =>
+		answered(id)(s).resolve(FocusOnline, Component.noop)
 
 /** As {@link roomAnswers}, requiring the accepted view to focus `selector`. */
-// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- A Foldkit scene step takes only the simulation.
 export const roomAnswersFocusing =
 	(id: number, selector: string) =>
-	<Model, Msg, Out>(simulation: SceneSimulation<Model, Msg, Out>) =>
-		Command.resolve(
-			FocusOnline({ selector }),
-			Message.CompletedPlacementFocus(),
-		)(answered(id)(simulation))
+	<S extends Steps.Steps.Any>(s: S): S =>
+		answered(id)(s).resolve(FocusOnline.make({ selector }), Component.noop)

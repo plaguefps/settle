@@ -1,6 +1,7 @@
-// oxlint-disable effecttsgo/unstable-api-usage -- Foldkit's Http layer provides effect/http's HttpClient, and the room client derives from effect/http-api.
+// oxlint-disable effecttsgo/unstable-api-usage -- The room client derives from effect/http-api over effect/http's HttpClient.
 import type * as HttpClientError from "effect/http/HttpClientError"
 import { Clipboard } from "@effect/platform-browser"
+import { Command, Component } from "@effect/ui"
 import {
 	MaritimeAttempt,
 	PlayDevelopmentAttempt,
@@ -32,11 +33,12 @@ import {
 	Match,
 	Option,
 	Result,
+	Layer,
 	Schema,
 	String as Str,
 } from "effect"
+import { HttpClient } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
-import { Command, Dom, Http, ManagedResource, Navigation, type Update } from "foldkit"
 import { BoardAnimation, BoardAttempt } from "./board-renderer"
 import {
 	isNewer,
@@ -170,13 +172,6 @@ export const OnlineModel = Schema.Struct({
 	 * claim since the last open returned this browser's own seat.
 	 */
 	refusals: Schema.Struct({ unopened: Schema.Int, confirmed: Schema.Boolean }),
-	/**
-	 * The countdown. `now` is the latest local tick. `anchor` is the local time
-	 * of the first tick after the held view's clocks arrived; each clock's
-	 * `left` counts down from there, so a skewed local wall clock does not
-	 * matter.
-	 */
-	countdown: Schema.Struct({ now: Schema.Finite, anchor: Schema.Option(Schema.Finite) }),
 })
 
 export type OnlineModel = typeof OnlineModel.Type
@@ -207,7 +202,6 @@ export const initOnline = ({
 	pending: Option.none(),
 	notice: Option.none(),
 	refusals: noRefusals,
-	countdown: { now: 0, anchor: Option.none() },
 })
 
 /** What the room connection needs from the model, if anything. */
@@ -323,136 +317,195 @@ const requestFailure = (error: RoomRequestError) =>
  */
 export const requestTimeout = Duration.seconds(10)
 
-/** The room endpoints on the page's own origin, through Foldkit's HttpClient. */
+/** The room endpoints on the page's own origin. */
 const roomsClient = (origin: string) =>
 	Effect.map(HttpApiClient.make(RoomsApi, { baseUrl: origin }), client => client.rooms)
 
-export const CreateRoom = Command.define("CreateRoom", {
+/** Captures the HttpClient once per Layer build and gives it to each run. */
+const withHttpClient = <Args, A>(
+	body: (args: Args) => Effect.Effect<A, never, HttpClient.HttpClient>,
+) =>
+	Effect.map(
+		Effect.service(HttpClient.HttpClient),
+		client => (args: Args) => body(args).pipe(Effect.provideService(HttpClient.HttpClient, client)),
+	)
+
+export class CreateRoom extends Command.Service<CreateRoom>()("rooms/CreateRoom", {
 	args: { origin: Schema.String },
-	messages: [Message.CreatedRoom, Message.FailedCreateRoom],
-	execute: ({ origin }) =>
-		Effect.gen(function* () {
-			const rooms = yield* roomsClient(origin)
-			const created = yield* rooms.create()
+	success: Message,
+}) {
+	static readonly layer = this.toLayer(
+		withHttpClient(({ origin }: { readonly origin: string }) =>
+			Effect.gen(function* () {
+				const rooms = yield* roomsClient(origin)
+				const created = yield* rooms.create()
 
-			return Message.CreatedRoom({ code: created.code })
-		}).pipe(
-			Effect.timeout(requestTimeout),
-			Effect.catch(error =>
-				Effect.succeed(Message.FailedCreateRoom({ reason: requestFailure(error) })),
-			),
-			Effect.catchDefect(() =>
-				Effect.succeed(Message.FailedCreateRoom({ reason: "client-error" })),
-			),
-			Effect.provide(Http.layer),
-		),
-})
-
-export const ClaimSeat = Command.define("ClaimSeat", {
-	args: { origin: Schema.String, code: RoomCode, seat: SeatId },
-	messages: [Message.ClaimedSeat, Message.RefusedClaim],
-	execute: ({ origin, code, seat }) =>
-		Effect.gen(function* () {
-			const rooms = yield* roomsClient(origin)
-			const claimed = yield* rooms.claim({ params: { code }, payload: { seat } })
-
-			return Message.ClaimedSeat({ seat: claimed.seat })
-		}).pipe(
-			Effect.timeout(requestTimeout),
-			Effect.catch(error =>
-				Effect.succeed(Message.RefusedClaim({ seat, reason: requestFailure(error) })),
-			),
-			Effect.catchDefect(() =>
-				Effect.succeed(Message.RefusedClaim({ seat, reason: "client-error" })),
-			),
-			Effect.provide(Http.layer),
-		),
-})
-
-export const SendFrame = Command.define("SendFrame", {
-	args: { message: ClientMessage },
-	messages: [Message.SentFrame, Message.FailedSend],
-	execute: ({ message }) =>
-		sendMessage(message).pipe(
-			Effect.as(Message.SentFrame({ id: message.id })),
-			Effect.catch(error =>
-				Effect.succeed(
-					Message.FailedSend({
-						id: message.id,
-						reason: error._tag === "SchemaError" ? "encode" : "not-connected",
-					}),
+				return Message.CreatedRoom({ code: created.code })
+			}).pipe(
+				Effect.timeout(requestTimeout),
+				Effect.catch(error =>
+					Effect.succeed(Message.FailedCreateRoom({ reason: requestFailure(error) })),
+				),
+				Effect.catchDefect(() =>
+					Effect.succeed(Message.FailedCreateRoom({ reason: "client-error" })),
 				),
 			),
-			Effect.catchDefect(() =>
-				Effect.succeed(Message.FailedSend({ id: message.id, reason: "not-connected" })),
-			),
 		),
-})
+	)
+}
+
+export class ClaimSeat extends Command.Service<ClaimSeat>()("rooms/ClaimSeat", {
+	args: { origin: Schema.String, code: RoomCode, seat: SeatId },
+	success: Message,
+}) {
+	static readonly layer = this.toLayer(
+		withHttpClient(
+			({
+				origin,
+				code,
+				seat,
+			}: {
+				readonly origin: string
+				readonly code: RoomCode
+				readonly seat: SeatId
+			}) =>
+				Effect.gen(function* () {
+					const rooms = yield* roomsClient(origin)
+					const claimed = yield* rooms.claim({ params: { code }, payload: { seat } })
+
+					return Message.ClaimedSeat({ seat: claimed.seat })
+				}).pipe(
+					Effect.timeout(requestTimeout),
+					Effect.catch(error =>
+						Effect.succeed(Message.RefusedClaim({ seat, reason: requestFailure(error) })),
+					),
+					Effect.catchDefect(() =>
+						Effect.succeed(Message.RefusedClaim({ seat, reason: "client-error" })),
+					),
+				),
+		),
+	)
+}
+
+export class SendFrame extends Command.Service<SendFrame>()("rooms/SendFrame", {
+	args: { message: ClientMessage },
+	success: Message,
+	// Sends leave in the order update issued them.
+	mode: "queue",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(RoomSocket),
+			socket =>
+				({ message }) =>
+					sendMessage(message).pipe(
+						Effect.provideService(RoomSocket, socket),
+						Effect.as(Message.SentFrame({ id: message.id })),
+						Effect.catch(error =>
+							Effect.succeed(
+								Message.FailedSend({
+									id: message.id,
+									reason: error._tag === "SchemaError" ? "encode" : "not-connected",
+								}),
+							),
+						),
+						Effect.catchDefect(() =>
+							Effect.succeed(Message.FailedSend({ id: message.id, reason: "not-connected" })),
+						),
+					),
+		),
+	)
+}
 
 /** Fires once a sent action has waited {@link replyTimeout}; update ignores it if the reply came. */
-export const AwaitReply = Command.define("AwaitReply", {
-	args: { id: MessageId },
-	messages: [Message.TimedOutReply],
-	execute: ({ id }) => Effect.sleep(replyTimeout).pipe(Effect.as(Message.TimedOutReply({ id }))),
-})
+export const AwaitReply = Command.make("AwaitReply", { args: { id: MessageId } }, ({ id }) =>
+	Effect.sleep(replyTimeout).pipe(Effect.as(Message.TimedOutReply({ id }))),
+)
 
 /** Fires once a socket has stayed open for {@link stableAfter}. */
-export const ConfirmStable = Command.define("ConfirmStable", {
-	args: { epoch: Schema.Int },
-	messages: [Message.HeldConnection],
-	execute: ({ epoch }) =>
-		Effect.sleep(stableAfter).pipe(Effect.as(Message.HeldConnection({ epoch }))),
-})
+export const ConfirmStable = Command.make(
+	"ConfirmStable",
+	{ args: { epoch: Schema.Int } },
+	({ epoch }) => Effect.sleep(stableAfter).pipe(Effect.as(Message.HeldConnection({ epoch }))),
+)
 
 /** Stale timers are harmless: update matches the epoch, so none is interrupted. */
-export const WaitToReconnect = Command.define("WaitToReconnect", {
-	args: { epoch: Schema.Int, attempt: Schema.Int },
-	messages: [Message.ElapsedReconnectDelay],
-	execute: ({ epoch, attempt }) =>
+export const WaitToReconnect = Command.make(
+	"WaitToReconnect",
+	{ args: { epoch: Schema.Int, attempt: Schema.Int } },
+	({ epoch, attempt }) =>
 		Effect.sleep(reconnectDelay(attempt)).pipe(Effect.as(Message.ElapsedReconnectDelay({ epoch }))),
-})
+)
 
 /** Loads the room page again, so the tab starts over exactly as on a fresh visit. */
-export const ReloadRoom = Command.define("ReloadRoom", {
-	args: { href: Schema.String },
-	messages: [Message.CompletedNavigation],
-	execute: ({ href }) => Navigation.load(href).pipe(Effect.as(Message.CompletedNavigation())),
-})
+export const ReloadRoom = Command.make(
+	"ReloadRoom",
+	{ args: { href: Schema.String } },
+	({ href }) => Effect.sync(() => window.location.assign(href)).pipe(Effect.as(Component.noop)),
+)
 
-export const ReplaceUrl = Command.define("ReplaceUrl", {
-	args: { url: Schema.String },
-	messages: [Message.CompletedNavigation],
-	execute: ({ url }) => Navigation.replaceUrl(url).pipe(Effect.as(Message.CompletedNavigation())),
-})
+export const ReplaceUrl = Command.make("ReplaceUrl", { args: { url: Schema.String } }, ({ url }) =>
+	Effect.sync(() => window.history.replaceState(window.history.state, "", url)).pipe(
+		Effect.as(Component.noop),
+	),
+)
 
-export const CopyInvite = Command.define("CopyInvite", {
+export class CopyInvite extends Command.Service<CopyInvite>()("rooms/CopyInvite", {
 	args: { link: Schema.String },
-	messages: [Message.CopiedInvite],
-	execute: ({ link }) =>
-		Effect.flatMap(Effect.service(Clipboard.Clipboard), clipboard =>
-			clipboard.writeString(link),
-		).pipe(
-			Effect.as(Message.CopiedInvite({ copied: true })),
-			Effect.catchTag("ClipboardError", () =>
-				Effect.succeed(Message.CopiedInvite({ copied: false })),
-			),
+	success: Message,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(Clipboard.Clipboard),
+			clipboard =>
+				({ link }) =>
+					clipboard.writeString(link).pipe(
+						Effect.as(Message.CopiedInvite({ copied: true })),
+						Effect.catchTag("ClipboardError", () =>
+							Effect.succeed(Message.CopiedInvite({ copied: false })),
+						),
+					),
 		),
-})
+	)
+}
 
-export const FocusOnline = Command.define("FocusOnline", {
-	args: { selector: Schema.String },
-	messages: [Message.CompletedPlacementFocus],
-	execute: ({ selector }) =>
-		Dom.focus(selector, { preventScroll: true }).pipe(
-			Effect.ignore,
-			Effect.as(Message.CompletedPlacementFocus()),
-		),
-})
+/**
+ * Focuses the first element matching `selector` once the view that holds it
+ * has rendered. The selector names an id the view writes, so focus follows
+ * the displayed controls rather than a ref threaded through every view.
+ */
+export const FocusOnline = Command.make(
+	"FocusOnline",
+	{ args: { selector: Schema.String } },
+	({ selector }) =>
+		Effect.sync(() => {
+			const target = document.querySelector(selector)
 
-/** Services online Commands use: the room socket, and the browser clipboard the app provides. */
-export type RoomServices = ManagedResource.ServiceOf<typeof RoomSocket> | Clipboard.Clipboard
+			if (target instanceof HTMLElement) target.focus({ preventScroll: true })
+		}).pipe(Effect.as(Component.noop)),
+)
 
-type Return = Update.Return<OnlineModel, Message, RoomServices>
+/** The Layers the online Commands run with, given the platform's HttpClient, Clipboard and WebSocket. */
+export const onlineCommands = Layer.mergeAll(
+	CreateRoom.layer,
+	ClaimSeat.layer,
+	SendFrame.layer,
+	CopyInvite.layer,
+).pipe(Layer.provideMerge(RoomSocket.layer))
+
+export type OnlineCommand =
+	| ReturnType<typeof CreateRoom.make>
+	| ReturnType<typeof ClaimSeat.make>
+	| ReturnType<typeof SendFrame.make>
+	| ReturnType<typeof AwaitReply.make>
+	| ReturnType<typeof ConfirmStable.make>
+	| ReturnType<typeof WaitToReconnect.make>
+	| ReturnType<typeof CopyInvite.make>
+	// ReloadRoom, ReplaceUrl and FocusOnline report nothing, so they share this type.
+	| ReturnType<typeof FocusOnline.make>
+
+/** The next Model and the Commands it starts. The root component runs these. */
+type Return = { readonly model: OnlineModel; readonly commands: ReadonlyArray<OnlineCommand> }
 
 const refusalText = (reason: string) =>
 	Match.value(reason).pipe(
@@ -525,7 +578,7 @@ const wait = (model: OnlineModel, attempt: number, notice: string): Return => ({
 		pending: Option.none(),
 		notice: Option.some(notice),
 	},
-	commands: [WaitToReconnect({ epoch: model.epoch, attempt })],
+	commands: [WaitToReconnect.make({ epoch: model.epoch, attempt })],
 })
 
 /** The retry notice for a socket that failed before opening. */
@@ -562,12 +615,13 @@ const send = (model: OnlineModel, message: (id: number) => ClientMessage): Retur
 
 	return {
 		model: { ...model, nextId: id + 1, pending: Option.some(id), placementError: Option.none() },
-		commands: [SendFrame({ message: message(id) }), AwaitReply({ id })],
+		commands: [SendFrame.make({ message: message(id) }), AwaitReply.make({ id })],
 	}
 }
 
 const error = (model: OnlineModel, text: string): Return => ({
 	model: { ...model, placementError: Option.some(text) },
+	commands: [],
 })
 
 /** Shown when an action is attempted with no open socket. It clears once a socket opens. */
@@ -945,6 +999,7 @@ const receive = (model: OnlineModel, frame: View): Return => {
 					`The room sent a view for seat ${viewer}, but this browser holds seat ${model.seat.value}. It was not shown. Reload the room to start over.`,
 				),
 			},
+			commands: [],
 		}
 
 	if (!isNewer({ held: model.held, incoming: frame }))
@@ -963,7 +1018,6 @@ const receive = (model: OnlineModel, frame: View): Return => {
 							clocks: frame.clocks,
 							absent: frame.absent,
 						})),
-						countdown: { ...model.countdown, anchor: Option.none() },
 						log: [
 							...model.log,
 							...absenceLines({
@@ -972,8 +1026,9 @@ const receive = (model: OnlineModel, frame: View): Return => {
 							}),
 						].slice(-10),
 					},
+					commands: [],
 				}
-			: { model }
+			: { model, commands: [] }
 	const before = Option.map(model.held, held => held.view)
 	const turn = frame.view.kind === "playing" ? Option.some(frame.view.view.turn) : Option.none()
 
@@ -995,7 +1050,6 @@ const receive = (model: OnlineModel, frame: View): Return => {
 			...model,
 			seat: Option.some(viewer),
 			held: Option.some(frame),
-			countdown: { ...model.countdown, anchor: Option.none() },
 			developmentChoice: Option.none(),
 			tradeDraft: Option.none(),
 			selectedMaritime: Option.none(),
@@ -1029,7 +1083,7 @@ const receive = (model: OnlineModel, frame: View): Return => {
 						]),
 			].slice(-10),
 		},
-		commands: decided ? [FocusOnline({ selector: focusFor(frame.view) })] : [],
+		commands: decided ? [FocusOnline.make({ selector: focusFor(frame.view) })] : [],
 	}
 }
 
@@ -1051,18 +1105,24 @@ const reply = (model: OnlineModel, id: Option.Option<number>) =>
 	Option.isSome(id) && Option.exists(model.pending, pending => pending === id.value)
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Foldkit owns this callback signature.
-export const updateOnline = (model: OnlineModel, message: Message): Return =>
-	Message.match<Return>(message, {
+/** One handler per message, so each branch is checked against `Return`. */
+type Handlers = {
+	readonly [Tag in Message["_tag"]]: (message: Extract<Message, { readonly _tag: Tag }>) => Return
+}
+
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- the root component's update calls it with its Model and message.
+export const updateOnline = (model: OnlineModel, message: Message): Return => {
+	const handlers: Handlers = {
 		ClickedCreateRoom: () =>
 			Option.isSome(model.code) || model.request.kind !== "none"
-				? { model }
+				? { model, commands: [] }
 				: {
 						model: { ...model, request: { kind: "creating" }, notice: Option.none() },
-						commands: [CreateRoom({ origin: model.origin })],
+						commands: [CreateRoom.make({ origin: model.origin })],
 					},
 		CreatedRoom: ({ code }) =>
 			model.request.kind !== "creating"
-				? { model }
+				? { model, commands: [] }
 				: {
 						model: connect(
 							{
@@ -1073,26 +1133,27 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 							},
 							0,
 						),
-						commands: [ReplaceUrl({ url: `/r/${code}` })],
+						commands: [ReplaceUrl.make({ url: `/r/${code}` })],
 					},
 		FailedCreateRoom: ({ reason }) =>
 			model.request.kind !== "creating"
-				? { model }
+				? { model, commands: [] }
 				: {
 						model: {
 							...model,
 							request: { kind: "none" },
 							notice: Option.some(`Could not create a room. ${refusalText(reason)}`),
 						},
+						commands: [],
 					},
 		ClickedJoin: () =>
 			// A seat disconnected for inactivity still holds its cookie: opening a socket takes it back.
 			isInactive(model.connection) && model.request.kind === "none"
-				? { model: connect({ ...model, notice: Option.none() }, 0, true) }
+				? { model: connect({ ...model, notice: Option.none() }, 0, true), commands: [] }
 				: Option.isNone(model.code) ||
 					  model.request.kind !== "none" ||
 					  (model.connection.kind !== "idle" && !offersJoin(model))
-					? { model }
+					? { model, commands: [] }
 					: {
 							// Retrying stops while the claim is in flight, so only one request runs. A tab that
 							// was seated stays stopped, so a failed claim still shows Reconnect and Join again.
@@ -1106,7 +1167,9 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 								notice: Option.none(),
 							},
 							// The room assigns the lowest free seat; the named seat is a placeholder.
-							commands: [ClaimSeat({ origin: model.origin, code: model.code.value, seat: "B" })],
+							commands: [
+								ClaimSeat.make({ origin: model.origin, code: model.code.value, seat: "B" }),
+							],
 						},
 		ClaimedSeat: ({ seat }) => {
 			if (model.request.kind === "probing" && Option.contains(model.seat, seat))
@@ -1118,7 +1181,8 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 					`The room still holds seat ${seat} for this browser but did not open its connection. Retrying (attempt ${failedAttempts(model.connection)}).`,
 				)
 
-			if (model.request.kind !== "claiming" && model.request.kind !== "probing") return { model }
+			if (model.request.kind !== "claiming" && model.request.kind !== "probing")
+				return { model, commands: [] }
 
 			return {
 				model: connect(
@@ -1141,6 +1205,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 					// Join again carries the marker; a probe the tab sent on its own does not.
 					model.request.kind === "claiming",
 				),
+				commands: [],
 			}
 		},
 		RefusedClaim: ({ reason }) => {
@@ -1151,9 +1216,10 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 						request: { kind: "none" },
 						notice: Option.some(refusalText(reason)),
 					},
+					commands: [],
 				}
 
-			if (model.request.kind !== "probing") return { model }
+			if (model.request.kind !== "probing") return { model, commands: [] }
 			const settled: OnlineModel = { ...model, request: { kind: "none" }, refusals: noRefusals }
 
 			if (reason === "room-unavailable")
@@ -1163,6 +1229,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 						connection: { kind: "unavailable" },
 						notice: Option.some(refusalText(reason)),
 					},
+					commands: [],
 				}
 
 			if (Option.isSome(refusalControl(reason)))
@@ -1172,6 +1239,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 						connection: { kind: "refused", refusal: reason },
 						notice: Option.some(refusalText(reason)),
 					},
+					commands: [],
 				}
 
 			// The probe did not reach the room either: keep retrying, and probe again later.
@@ -1192,7 +1260,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 					frame => frame.view.kind === "lobby" && frame.view.viewer === host,
 				)
 			)
-				return { model }
+				return { model, commands: [] }
 
 			return send({ ...model, notice: Option.none() }, id => ({ kind: "start", id }))
 		},
@@ -1209,7 +1277,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 						Array.some(frame.view.seats, shown => shown.id === seat && shown.claimed),
 				)
 			)
-				return { model }
+				return { model, commands: [] }
 
 			return send({ ...model, notice: Option.none() }, id => ({ kind: "remove", id, seat }))
 		},
@@ -1221,22 +1289,26 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 							{ ...model, notice: Option.none(), refusals: noRefusals },
 							failedAttempts(model.connection),
 						),
+						commands: [],
 					}
-				: { model },
+				: { model, commands: [] },
 		ClickedReloadRoom: () =>
 			Option.match(model.code, {
-				onNone: () => ({ model }),
-				onSome: code => ({ model, commands: [ReloadRoom({ href: `${model.origin}/r/${code}` })] }),
+				onNone: () => ({ model, commands: [] }),
+				onSome: code => ({
+					model,
+					commands: [ReloadRoom.make({ href: `${model.origin}/r/${code}` })],
+				}),
 			}),
 		ClickedCopyInvite: () =>
 			Option.match(inviteLink(model), {
-				onNone: () => ({ model }),
-				onSome: link => ({ model, commands: [CopyInvite({ link })] }),
+				onNone: () => ({ model, commands: [] }),
+				onSome: link => ({ model, commands: [CopyInvite.make({ link })] }),
 			}),
 		CopiedInvite: ({ copied }) =>
 			// A copy that finishes after the host removed this player must not hide why they left.
 			model.connection.kind === "stopped" && model.connection.reason === "removed"
-				? { model }
+				? { model, commands: [] }
 				: {
 						model: {
 							...model,
@@ -1244,10 +1316,11 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 								copied ? "Invite link copied." : "Copy failed. Select the link and copy it.",
 							),
 						},
+						commands: [],
 					},
 		OpenedSocket: ({ epoch }) =>
 			model.connection.kind !== "connecting" || model.connection.epoch !== epoch
-				? { model }
+				? { model, commands: [] }
 				: {
 						model: {
 							...model,
@@ -1265,23 +1338,23 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 									? Option.some("Connected to the room.")
 									: model.notice,
 						},
-						commands: [ConfirmStable({ epoch })],
+						commands: [ConfirmStable.make({ epoch })],
 					},
 		HeldConnection: ({ epoch }) =>
 			model.connection.kind !== "open" || model.connection.epoch !== epoch
-				? { model }
-				: { model: { ...model, connection: { kind: "open", epoch, attempt: 0 } } },
+				? { model, commands: [] }
+				: { model: { ...model, connection: { kind: "open", epoch, attempt: 0 } }, commands: [] },
 		FailedSocket: ({ epoch }) => {
 			// A model restored while open (a hot reload) re-acquires its socket; a failure there is a drop.
 			if (model.connection.kind === "open" && model.connection.epoch === epoch)
 				return wait(model, model.connection.attempt + 1, lostText(model))
 
 			if (model.connection.kind !== "connecting" || model.connection.epoch !== epoch)
-				return { model }
+				return { model, commands: [] }
 
 			// A first connection without a seat cookie for this room fails; this browser must join.
 			if (!model.connection.seated && Option.isNone(model.held))
-				return { model: { ...model, connection: { kind: "idle" } } }
+				return { model: { ...model, connection: { kind: "idle" } }, commands: [] }
 
 			const attempt = model.connection.attempt + 1
 			const unopened = model.refusals.unopened + 1
@@ -1300,6 +1373,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 							`The room refuses this browser's connection, although it still holds seat ${Option.getOrElse(model.seat, () => "?")} for it. Reconnect to try again, or join again.`,
 						),
 					},
+					commands: [],
 				}
 
 			// The browser cannot read why an upgrade failed. One claim asks the room: with this
@@ -1327,22 +1401,13 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 					),
 				},
 				commands: [
-					ClaimSeat({ origin: model.origin, code: model.code.value, seat: model.seat.value }),
+					ClaimSeat.make({ origin: model.origin, code: model.code.value, seat: model.seat.value }),
 				],
 			}
 		},
-		ReleasedSocket: () => ({ model }),
-		TickedClock: ({ now }) => ({
-			model: {
-				...model,
-				countdown: {
-					now,
-					anchor: Option.some(Option.getOrElse(model.countdown.anchor, () => now)),
-				},
-			},
-		}),
 		ClosedSocket: ({ epoch, code, reason }) => {
-			if (model.connection.kind !== "open" || model.connection.epoch !== epoch) return { model }
+			if (model.connection.kind !== "open" || model.connection.epoch !== epoch)
+				return { model, commands: [] }
 
 			// The host removed this seat. Nothing retries, probes, or rejoins: a claim would seat
 			// this browser again behind the host's back. Only the invite link brings it back.
@@ -1361,6 +1426,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 								: removedText,
 						),
 					},
+					commands: [],
 				}
 
 			// The seat's turn clock ran out and a bot plays it. Nothing retries or probes: the
@@ -1379,6 +1445,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 								: inactiveText,
 						),
 					},
+					commands: [],
 				}
 
 			if (reason === "room-unavailable")
@@ -1389,6 +1456,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 						pending: Option.none(),
 						notice: Option.some(refusalText("room-unavailable")),
 					},
+					commands: [],
 				}
 
 			if (code === 1008)
@@ -1401,6 +1469,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 							"The room no longer recognises this browser's seat. Reconnect to try again, or join to take an open seat.",
 						),
 					},
+					commands: [],
 				}
 
 			return wait(model, model.connection.attempt + 1, lostText(model))
@@ -1409,21 +1478,24 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 			model.connection.kind !== "waiting" ||
 			model.connection.epoch !== epoch ||
 			model.request.kind !== "none"
-				? { model }
-				: { model: connect(model, model.connection.attempt) },
+				? { model, commands: [] }
+				: { model: connect(model, model.connection.attempt), commands: [] },
 		ReceivedFrame: ({ epoch, message }) => {
-			if (model.connection.kind !== "open" || model.connection.epoch !== epoch) return { model }
+			if (model.connection.kind !== "open" || model.connection.epoch !== epoch)
+				return { model, commands: [] }
 
 			switch (message.kind) {
 				case "view":
 					return receive(model, message)
 				case "accepted":
 					return !reply(model, Option.some(message.id))
-						? { model }
+						? { model, commands: [] }
 						: {
 								model: { ...model, pending: Option.none() },
 								commands: Option.toArray(
-									Option.map(model.held, frame => FocusOnline({ selector: focusFor(frame.view) })),
+									Option.map(model.held, frame =>
+										FocusOnline.make({ selector: focusFor(frame.view) }),
+									),
 								),
 							}
 				case "rejected": {
@@ -1445,15 +1517,16 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 										notice: Option.some(refusalText("room-unavailable")),
 									}
 								: settled,
+						commands: [],
 					}
 				}
 			}
 		},
 		ReceivedMalformedFrame: ({ epoch }) =>
 			model.connection.kind !== "open" || model.connection.epoch !== epoch
-				? { model }
+				? { model, commands: [] }
 				: error(model, "The room sent a frame this page cannot read. Reload to continue."),
-		SentFrame: () => ({ model }),
+		SentFrame: () => ({ model, commands: [] }),
 		FailedSend: ({ id, reason }) => {
 			const sendText =
 				reason === "encode"
@@ -1465,10 +1538,10 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 
 			// A drop processed first already abandoned this action; its failed send still proves
 			// the room never saw it, so say so. An older action's late failure is not news.
-			return id === model.nextId - 1 ? error(model, sendText) : { model }
+			return id === model.nextId - 1 ? error(model, sendText) : { model, commands: [] }
 		},
 		TimedOutReply: ({ id }) => {
-			if (!reply(model, Option.some(id))) return { model }
+			if (!reply(model, Option.some(id))) return { model, commands: [] }
 
 			// A socket that stays silent is treated as half-open. The next view decides what applied.
 			return model.connection.kind === "open"
@@ -1477,7 +1550,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 						model.connection.attempt + 1,
 						"The room did not answer within 10 seconds. Reconnecting; your last action may not have applied.",
 					)
-				: { model: { ...model, pending: Option.none() } }
+				: { model: { ...model, pending: Option.none() }, commands: [] }
 		},
 		AttemptedTurn: ({ attempt }) => submit(model, attempt),
 		AttemptedPlacement: ({ attempt }) => submit(model, attempt.attempt),
@@ -1492,7 +1565,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 				!Schema.toEquivalence(TradeContext)(model.tradeDraft.value.context, draft.context) ||
 				!tradeContext(model, draft.context)
 			)
-				return { model }
+				return { model, commands: [] }
 
 			return Result.match(parseTrade(draft), {
 				onFailure: () => error(model, "Enter whole card counts from 0 to 19 for every resource."),
@@ -1504,37 +1577,37 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 			!Option.exists(model.developmentChoice, current =>
 				Schema.toEquivalence(PlayDevelopmentAttempt)(current, choice),
 			)
-				? { model }
+				? { model, commands: [] }
 				: submit(model, choice),
 		ChoseDevelopment: ({ choice }) =>
 			!developmentContext(model, choice.expected)
-				? { model }
+				? { model, commands: [] }
 				: {
 						model: { ...model, developmentChoice: Option.some(choice) },
 						commands: Option.isNone(model.developmentChoice)
-							? [FocusOnline({ selector: "#development-choice" })]
+							? [FocusOnline.make({ selector: "#development-choice" })]
 							: [],
 					},
 		CancelledDevelopment: ({ expected }) =>
 			!developmentContext(model, expected) || Option.isNone(model.developmentChoice)
-				? { model }
+				? { model, commands: [] }
 				: {
 						model: { ...model, developmentChoice: Option.none() },
 						commands: [
-							FocusOnline({
+							FocusOnline.make({
 								selector: `#development-open-${model.developmentChoice.value.kind}`,
 							}),
 						],
 					},
 		OpenedTrade: ({ context }) =>
 			!tradeContext(model, context)
-				? { model }
+				? { model, commands: [] }
 				: {
 						model: {
 							...model,
 							tradeDraft: Option.some({ context, give: blankFields, receive: blankFields }),
 						},
-						commands: [FocusOnline({ selector: "#trade-give-lumber" })],
+						commands: [FocusOnline.make({ selector: "#trade-give-lumber" })],
 					},
 		EditedTrade: ({ context, side, resource, value }) => {
 			if (
@@ -1542,7 +1615,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 				Option.isNone(model.tradeDraft) ||
 				!Schema.toEquivalence(TradeContext)(model.tradeDraft.value.context, context)
 			)
-				return { model }
+				return { model, commands: [] }
 			const draft = model.tradeDraft.value
 
 			return {
@@ -1550,6 +1623,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 					...model,
 					tradeDraft: Option.some({ ...draft, [side]: { ...draft[side], [resource]: value } }),
 				},
+				commands: [],
 			}
 		},
 		SelectedMaritime: ({ attempt }) => ({
@@ -1566,6 +1640,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 					),
 				),
 			},
+			commands: [],
 		}),
 		EditedDiscard: ({ expected, resource, value }) => {
 			if (
@@ -1574,7 +1649,7 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 					view => view.turn.kind === "discarding" && tokensEqual(view.turn.expected, expected),
 				)
 			)
-				return { model }
+				return { model, commands: [] }
 
 			const fields =
 				Option.isSome(model.discardDraft) &&
@@ -1587,24 +1662,33 @@ export const updateOnline = (model: OnlineModel, message: Message): Return =>
 					...model,
 					discardDraft: Option.some({ expected, fields: { ...fields, [resource]: value } }),
 				},
+				commands: [],
 			}
 		},
-		SelectedTarget: ({ attempt }) => ({ model: { ...model, selectedAttempt: attempt } }),
+		SelectedTarget: ({ attempt }) => ({
+			model: { ...model, selectedAttempt: attempt },
+			commands: [],
+		}),
 		SelectedBuildKind: ({ kind }) => ({
 			model: { ...model, buildKind: kind, selectedAttempt: Option.none() },
+			commands: [],
 		}),
-		ToggledTopology: ({ isChecked }) => ({ model: { ...model, isTopologyVisible: isChecked } }),
+		ToggledTopology: ({ isChecked }) => ({
+			model: { ...model, isTopologyVisible: isChecked },
+			commands: [],
+		}),
 		FailedBoardRendering: ({ message }) => ({
 			model: { ...model, renderError: Option.some(message) },
+			commands: [],
 		}),
 		FinishedBoardAnimation: ({ id }) => ({
 			model: {
 				...model,
 				animationRequests: Array.filter(model.animationRequests, request => request.id !== id),
 			},
+			commands: [],
 		}),
-		CompletedPlacementFocus: () => ({ model }),
-		CompletedNavigation: () => ({ model }),
-		RequestedUrl: () => ({ model }),
-		ChangedUrl: () => ({ model }),
-	})
+	}
+
+	return Message.match(message, handlers)
+}

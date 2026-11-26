@@ -39,6 +39,14 @@ export default defineConfig({
 
 			"typescript/no-explicit-any": "error",
 		},
+		overrides: [
+			{
+				// Effect UI is a public preview whose every export is marked experimental, so the rule
+				// would flag each use. The pinned snapshot in apps/web/package.json is the guard.
+				files: ["apps/web/**"],
+				rules: { "effecttsgo/experimental-api-usage": "off" },
+			},
+		],
 		ignorePatterns: [
 			".agent/**",
 			".claude/**",

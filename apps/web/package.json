@@ -2,7 +2,7 @@
 	"name": "@settle/web",
 	"version": "0.0.0",
 	"private": true,
-	"description": "Foldkit client for private online base CATAN rooms.",
+	"description": "Effect UI client for private online base CATAN rooms.",
 	"type": "module",
 	"scripts": {
 		"typecheck": "vp check --no-fmt --no-lint",
@@ -13,16 +13,14 @@
 	},
 	"dependencies": {
 		"@effect/platform-browser": "4.1.4",
-		"@foldkit/ui": "0.170.0",
+		"@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@87a704b",
 		"@settle/game-engine": "workspace:*",
 		"@settle/game-model": "workspace:*",
 		"@settle/protocol": "workspace:*",
 		"effect": "4.1.4",
-		"foldkit": "0.170.0",
 		"pixi.js": "8.22.0"
 	},
 	"devDependencies": {
-		"@foldkit/vite-plugin": "0.29.0",
 		"@settle/tsconfig": "workspace:*",
 		"vite": "npm:@voidzero-dev/vite-plus-core@1.5.1",
 		"vite-plus": "1.5.1"

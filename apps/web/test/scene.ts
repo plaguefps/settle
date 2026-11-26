@@ -1,0 +1,176 @@
+import type { Message } from "../src/message"
+import type { OnlineModel, updateOnline } from "../src/online"
+import type { Locator as Locate } from "@effect/ui/testing"
+import { HtmlScene } from "@effect/ui/html/testing"
+import { Locator } from "@effect/ui/testing"
+import { Array, Effect, Option, Predicate, String as Str } from "effect"
+import { onlineComponent } from "../src/application"
+import { code, origin } from "./online-fixture"
+
+type App = ReturnType<typeof onlineComponent>
+
+/** A scene of the whole page, as one tab shows it. */
+export type Tab = HtmlScene.Steps<App>
+
+/**
+ * Runs `steps` on the page `update` drives, starting from `model`. The scene's
+ * end check runs once `steps` returns: nothing may be left pending or
+ * unacknowledged.
+ */
+export const sceneOf = ({
+	update,
+	model,
+	steps,
+}: {
+	readonly update: (model: OnlineModel, message: Message) => ReturnType<typeof updateOnline>
+	readonly model: OnlineModel
+	readonly steps: (tab: Tab) => Tab
+}) =>
+	Effect.gen(function* () {
+		const tab = yield* HtmlScene.make(onlineComponent(update), { origin, code: Option.some(code) })
+
+		steps(tab.given(model))
+	}).pipe(Effect.scoped, Effect.runSync)
+
+const tagOf = (node: Locate.Node) => Option.fromNullishOr(node.tag)
+
+const attrOf = (node: Locate.Node, name: string) =>
+	Option.flatMap(Option.fromNullishOr(node.attrs), attrs => Option.fromNullishOr(attrs[name]))
+
+const childrenOf = (node: Locate.Node): ReadonlyArray<Locate.Node> =>
+	Option.getOrElse(Option.fromNullishOr(node.children), Array.empty)
+
+const isElement = (node: Locate.Node) => Option.isSome(tagOf(node))
+
+type Test = (node: Locate.Node) => boolean
+
+const simple =
+	/^(?:(?<tag>[a-z][\w-]*)|#(?<id>[\w-]+)|\.(?<className>[\w-]+)|\[(?<attr>[\w-]+)(?:(?<op>\^?=)"(?<value>[^"]*)")?\])/
+
+const attrTest =
+	(name: string, op: Option.Option<string>, value: string): Test =>
+	node =>
+		Option.exists(attrOf(node, name), actual =>
+			Option.match(op, {
+				onNone: () => true,
+				onSome: kind => (kind === "=" ? actual === value : Str.startsWith(value)(actual)),
+			}),
+		)
+
+/** The simple selector at the start of `rest`, with the length it took. */
+const simpleAt = (source: string, rest: string): readonly [Test, number] => {
+	const found = Option.getOrThrowWith(
+		Str.match(simple)(rest),
+		// A selector outside the subset is a mistake in the test.
+		() => new Error(`Unsupported selector: ${source}`),
+	)
+
+	const group = (name: string) => Option.fromNullishOr(found.groups?.[name])
+
+	const test = Option.match(group("tag"), {
+		onSome:
+			(tag): Test =>
+			node =>
+				Option.contains(tagOf(node), tag),
+		onNone: () =>
+			Option.match(group("id"), {
+				onSome:
+					(id): Test =>
+					node =>
+						Option.contains(attrOf(node, "id"), id),
+				onNone: () =>
+					Option.match(group("className"), {
+						onSome:
+							(className): Test =>
+							node =>
+								Option.exists(attrOf(node, "class"), classes =>
+									Array.contains(Str.split(/\s+/)(classes), className),
+								),
+						onNone: () =>
+							attrTest(
+								Option.getOrElse(group("attr"), () => ""),
+								group("op"),
+								Option.getOrElse(group("value"), () => ""),
+							),
+					}),
+			}),
+	})
+
+	return [test, Array.getUnsafe(found, 0).length]
+}
+
+/** One compound selector, such as `button[id^="x"]`, as a test on a node. */
+const compound = (source: string): Test => {
+	const tests: Array<Test> = []
+
+	for (let rest = source; rest.length > 0;) {
+		const [test, taken] = simpleAt(source, rest)
+
+		tests.push(test)
+		rest = Str.slice(taken)(rest)
+	}
+
+	return node => isElement(node) && Array.every(tests, test => test(node))
+}
+
+const strictDescendants = (node: Locate.Node): ReadonlyArray<Locate.Node> =>
+	Array.filter(Locator.elements(node), inner => inner !== node)
+
+/**
+ * The elements a CSS selector matches, in document order. It reads the subset
+ * these tests use: tag names, `#id`, `.class`, `[attr]`, `[attr="value"]`,
+ * `[attr^="prefix"]`, and descendant combinators.
+ */
+export const css = (selector: string): Locate.Locator => {
+	const parts = Array.map(
+		Option.getOrElse(Str.match(/(?:[^\s"[]|\[[^\]]*\])+/g)(Str.trim(selector)), Array.empty),
+		compound,
+	)
+
+	const under = (node: Locate.Node, remaining: ReadonlyArray<Test>): ReadonlyArray<Locate.Node> =>
+		Option.match(Array.head(remaining), {
+			onNone: () => [node],
+			onSome: head =>
+				Array.flatMap(
+					Array.filter(strictDescendants(node), inner => head(inner)),
+					(match: Locate.Node) => under(match, Array.drop(remaining, 1)),
+				),
+		})
+
+	return {
+		description: `css "${selector}"`,
+		all: root => {
+			const found = new Set<Locate.Node>(under({ children: [root] }, parts))
+
+			return Array.filter(Locator.elements(root), node => found.has(node))
+		},
+	}
+}
+
+const directText = (node: Locate.Node) =>
+	Array.flatMap(childrenOf(node), child =>
+		isElement(child) ? [] : Option.toArray(Option.fromNullishOr(child.text)),
+	)
+
+/**
+ * The innermost elements whose whole text is `target`, or that hold a text
+ * node that is, or whose text `target` matches when it is a RegExp.
+ */
+export const text = (target: string | RegExp): Locate.Locator => {
+	const matches = (node: Locate.Node) => {
+		const whole = Locator.textOf(node)
+
+		return Predicate.isString(target)
+			? whole === target || Array.contains(directText(node), target)
+			: new RegExp(target.source, target.flags).test(whole)
+	}
+
+	return {
+		description: `text ${String(target)}`,
+		all: root =>
+			Array.filter(
+				Locator.elements(root),
+				node => matches(node) && !Array.some(strictDescendants(node), matches),
+			),
+	}
+}

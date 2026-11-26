@@ -5,7 +5,7 @@ import { describe, expect, it } from "vite-plus/test"
 import { developmentGame } from "../test/development-fixture"
 import { purchaseGame } from "../test/game-fixture"
 import { discardGame } from "../test/online-fixture"
-import { fakeRoom } from "../test/online-room"
+import { fakeRoom, rollingRoom } from "../test/online-room"
 import { developmentAttempts } from "./development-view"
 import { Message } from "./message"
 import { AwaitReply, FocusOnline, SendFrame, type OnlineModel } from "./online"
@@ -66,6 +66,76 @@ describe("online drafts", () => {
 			...answered(1),
 			Command.resolve(FocusOnline, Message.CompletedPlacementFocus()),
 			message(Message.EditedDiscard({ expected, resource: "brick", value: "4" })),
+			model(current => {
+				expect(current.discardDraft).toEqual(Option.none())
+				expect(current.log.at(-1)).toBe("Seat B discarded 5 cards.")
+			}),
+		)
+	})
+
+	it("keeps a seat's discard draft and token while another owing seat discards first", () => {
+		const game = discardGame()
+		const room = rollingRoom({ table: playing(game), dice: [], watching: ["B"] })
+		const own = projectFor({ game, viewer: "B" }).turn
+		const other = projectFor({ game, viewer: "C" }).turn
+
+		// The fixture owes both seats' discards.
+		if (own.kind !== "discarding" || other.kind !== "discarding")
+			throw new Error("Expected discards")
+		const { expected } = own
+		const tab = room.tab("B")
+
+		const submitted = room.update(
+			room.tab("C"),
+			Message.SubmittedDiscard({
+				draft: {
+					expected: other.expected,
+					fields: { lumber: "2", wool: "2", grain: "0", brick: "0", ore: "0" },
+				},
+			}),
+		)
+
+		room.update(submitted.model, Message.SentFrame({ id: 1 }))
+		// The room pushed seat C's discard to seat B's watching tab.
+		const pushed = Option.getOrThrow(room.watched("B").model.held)
+
+		const draft = {
+			expected,
+			fields: { lumber: "2", wool: "2", grain: "1", brick: "0", ore: "0" },
+		}
+
+		story(
+			room.update,
+			given(tab),
+			message(Message.EditedDiscard({ expected, resource: "lumber", value: "2" })),
+			message(Message.ReceivedFrame({ epoch: tab.epoch, message: pushed })),
+			model(current => {
+				// A missing discard editor must fail this story assertion.
+				expect(Option.getOrThrow(current.discardDraft)).toEqual({
+					expected,
+					fields: { lumber: "2", wool: "0", grain: "0", brick: "0", ore: "0" },
+				})
+				expect(current.log.at(-1)).toBe("Seat C discarded 4 cards.")
+			}),
+			message(Message.EditedDiscard({ expected, resource: "wool", value: "2" })),
+			message(Message.EditedDiscard({ expected, resource: "grain", value: "1" })),
+			model(current => expect(Option.getOrThrow(current.discardDraft)).toEqual(draft)),
+			message(Message.SubmittedDiscard({ draft })),
+			Command.expectHas(
+				SendFrame({
+					message: {
+						kind: "submit",
+						id: 1,
+						attempt: {
+							kind: "discard",
+							expected,
+							cards: { lumber: 2, wool: 2, grain: 1, brick: 0, ore: 0 },
+						},
+					},
+				}),
+			),
+			...answered(1),
+			Command.resolve(FocusOnline, Message.CompletedPlacementFocus()),
 			model(current => {
 				expect(current.discardDraft).toEqual(Option.none())
 				expect(current.log.at(-1)).toBe("Seat B discarded 5 cards.")

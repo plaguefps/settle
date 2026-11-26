@@ -486,8 +486,35 @@ describe("online turns", () => {
 })
 
 describe("online seven", () => {
-	it("takes each discard in its own seat's tab, in order, then hands the robber to the roller", () => {
+	it("takes each discard in its own seat's tab, the later roster seat first, then hands the robber to the roller", () => {
 		const room = fakeRoom(playing(discardGame()))
+
+		tab(
+			room,
+			"B",
+			expect(selector("#turn-status")).toHaveText(
+				"Seat A rolled seven. Seats B and C must discard.",
+			),
+			expect(selector("#discard-brick")).toExist(),
+		)
+
+		tab(
+			room,
+			"C",
+			expect(selector("#turn-status")).toHaveText(
+				"Seat A rolled seven. Seats B and C must discard.",
+			),
+			typeInput(selector("#discard-lumber"), "2"),
+			typeInput(selector("#discard-wool"), "2"),
+			typeInput(selector("#discard-grain"), "0"),
+			typeInput(selector("#discard-brick"), "0"),
+			typeInput(selector("#discard-ore"), "0"),
+			click(role("button", { name: "Discard cards" })),
+			roomAnswersFocusing(1, "#turn-status"),
+			expect(text("Seat C discarded 4 cards.")).toExist(),
+			expect(selector("#turn-status")).toHaveText("Seat A rolled seven. Seat B must discard."),
+			expectAll(all.selector("#discard-brick")).toHaveCount(0),
+		)
 
 		tab(
 			room,
@@ -505,20 +532,6 @@ describe("online seven", () => {
 			expect(selector(`${panel("B")} dl`)).toHaveText(
 				handText({ lumber: 0, wool: 0, grain: 1, brick: 2, ore: 2 }),
 			),
-		)
-
-		tab(
-			room,
-			"C",
-			expect(selector("#turn-status")).toHaveText("Seat A rolled seven. Seat C must discard."),
-			typeInput(selector("#discard-lumber"), "2"),
-			typeInput(selector("#discard-wool"), "2"),
-			typeInput(selector("#discard-grain"), "0"),
-			typeInput(selector("#discard-brick"), "0"),
-			typeInput(selector("#discard-ore"), "0"),
-			click(role("button", { name: "Discard cards" })),
-			roomAnswersFocusing(1, "#turn-status"),
-			expectAll(all.selector("#discard-brick")).toHaveCount(0),
 		)
 
 		tab(
@@ -1011,8 +1024,21 @@ const stockedGame = () => {
 }
 
 describe("online focus on views the room pushes", () => {
-	it("focuses the next discarder and then the roller's robber, and leaves a seat with nothing new alone", () => {
+	it("leaves a seat that already owes a discard alone, then focuses the roller's robber", () => {
 		const room = rollingRoom({ table: playing(discardGame()), dice: [], watching: everySeat })
+
+		tab(
+			room,
+			"C",
+			typeInput(selector("#discard-lumber"), "2"),
+			typeInput(selector("#discard-wool"), "2"),
+			click(role("button", { name: "Discard cards" })),
+			roomAnswers(1),
+		)
+
+		// Seat B already held its own discard, so seat C's discard moves nobody's focus.
+		assert(pushedFocus(room, "B")).toEqual([])
+		assert(pushedFocus(room, "A")).toEqual([])
 
 		tab(
 			room,
@@ -1024,22 +1050,10 @@ describe("online focus on views the room pushes", () => {
 			roomAnswers(1),
 		)
 
-		assert(pushedFocus(room, "C")).toEqual(["#discard-brick"])
-		assert(pushedFocus(room, "A")).toEqual([])
-
-		tab(
-			room,
-			"C",
-			typeInput(selector("#discard-lumber"), "2"),
-			typeInput(selector("#discard-wool"), "2"),
-			click(role("button", { name: "Discard cards" })),
-			roomAnswers(1),
-		)
-
 		assert(pushedFocus(room, "A")).toEqual(["#placement-target"])
 		assert(pushedFocus(room, "B")).toEqual([])
-		assert(pushedFocus(room, "C")).toEqual(["#discard-brick"])
-		logsRead(room, everySeat, () => ["Seat B discarded 5 cards.", "Seat C discarded 4 cards."])
+		assert(pushedFocus(room, "C")).toEqual([])
+		logsRead(room, everySeat, () => ["Seat C discarded 4 cards.", "Seat B discarded 5 cards."])
 	})
 
 	it("focuses an offer's recipient, not the active seat that could already act or a third seat", () => {

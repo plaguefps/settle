@@ -5,7 +5,7 @@ description: Drive Settle's private online rooms from placement through victory,
 
 # Verify Settle
 
-Verify complete room games or focused journeys. `/` is the create-room page and `/r/<code>` is a room's invite link. A room seats three or four players, one browser and one cookie jar per seat, on the local worker. After setup, each tab shows five resource counts only for its own seat and `N cards in hand` for every other seat. Seven resolves through ordered discards, a different hex, explicit victim choice, and one resource draw by the room.
+Verify complete room games or focused journeys. `/` is the create-room page and `/r/<code>` is a room's invite link. A room seats three or four players, one browser and one cookie jar per seat, on the local worker. After setup, each tab shows five resource counts only for its own seat and `N cards in hand` for every other seat. Seven resolves through simultaneous discards by every owing seat, in any order, then a different hex, explicit victim choice, and one resource draw by the room.
 
 ## Launch
 

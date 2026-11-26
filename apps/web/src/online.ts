@@ -881,9 +881,17 @@ const receive = (model: OnlineModel, frame: View): Return => {
 			selectedMaritime: Option.none(),
 			selectedAttempt: Option.none(),
 			placementError: Option.none(),
+			// Another seat's discard leaves this seat's discard token unchanged, so its draft stays.
 			discardDraft: Option.flatMap(turn, turn =>
 				turn.kind === "discarding"
-					? Option.some({ expected: turn.expected, fields: blankFields })
+					? Option.some(
+							Option.getOrElse(
+								Option.filter(model.discardDraft, draft =>
+									tokensEqual(draft.expected, turn.expected),
+								),
+								() => ({ expected: turn.expected, fields: blankFields }),
+							),
+						)
 					: Option.none(),
 			),
 			log: [

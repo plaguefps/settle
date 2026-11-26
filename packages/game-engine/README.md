@@ -47,7 +47,7 @@ Cities produce two cards. The bank is nineteen minus all hands for that resource
 If supply covers demand, everyone receives their claim. Otherwise multiple
 entitled seats receive nothing, while a sole entitled seat receives the remaining
 cards up to its claim. Each resource pays independently from pre-roll hands.
-Roads and desert produce nothing. Seven grants nothing and enters `discarding` or `moving-robber`. Outstanding seats discard once in roster order. Each exact five-resource vector must equal half the actor hand, rounded down. Movement changes only Game.robber. Adjacent opposing building owners, including empty hands, become explicit victim choices. Nonempty choices commit a TheftRequest before entropy. resolveTheft maps a bounded card index cumulatively in Resource.literals order and transfers one card; failTheft consumes the request into theft-failed. Retry preserves the victim with fresh identity. Completion returns actions with the original seven.
+Roads and desert produce nothing. Seven grants nothing and enters `discarding` or `moving-robber`. Every seat holding more than seven cards owes one discard, and all owing seats discard at the same time, in any order. Each exact five-resource vector must equal half that seat's hand, rounded down. The robber moves only after the last owing seat has discarded. Movement changes only Game.robber. Adjacent opposing building owners, including empty hands, become explicit victim choices. Nonempty choices commit a TheftRequest before entropy. resolveTheft maps a bounded card index cumulatively in Resource.literals order and transfers one card; failTheft consumes the request into theft-failed. Retry preserves the victim with fresh identity. Completion returns actions with the original seven.
 Game.robber owns the live hex location and starts at Board.robber on setup handoff. Production excludes that hex before resource claims and finite-bank shortages are calculated. Board.robber remains the generated starting location.
 
 End turn rotates A, B, C, optionally D, then A. It increments revision and enters
@@ -80,7 +80,7 @@ before projecting.
 
 `turn` holds executable attempts only for a viewer who may act now. The active
 seat gets roll, build, maritime, proposal, development, end-turn, free-road,
-robber, and victim attempts. The current discard actor gets its discard token.
+robber, and victim attempts. Every seat that still owes a discard gets its own discard token.
 During actions, another seat may propose to the active seat. During an offer, the
 recipient gets accept or its rejection, counter, and close, and the proposer gets
 close. Every other viewer gets `none`. `unavailable` reports revision exhaustion.
@@ -91,9 +91,9 @@ Pending and failed random draws are never part of `PlayerView`. They project as
 the public status that preceded the draw, with no attempts. `projectDraw({ game })`
 returns the pending deck, roll, or theft request, or the failed draw's recovery,
 for the room, which owns randomness. The room resolves every draw itself and
-never sends a `DrawView`. `actingSeat({ game })` names the seat
-whose input the game awaits: the discard actor, the offer recipient, or the
-active seat.
+never sends a `DrawView`. `actingSeat({ game })` names a seat
+whose input the game awaits: the first owing seat in roster order during
+discards, the offer recipient, or the active seat.
 
 `projectSetup` derives the whole setup, which the room reads to detect completion. `projectPlacement({ setup,
 viewer })` returns a schema-backed `PlacementView` for one seated viewer. Only
@@ -146,8 +146,32 @@ At ten points on the active seat's turn, construction enters `terminal` immediat
 `Game.progress` is running with one `turn` and one `activity`, or finished with
 its winner and retained `turn`. `TurnFrame` owns the active seat, timing, and
 `actionCardUsed`. Timing is before-roll or after-roll with the actual dice.
-Activities never copy that seat or dice. The discard queue actor can differ
-from the frame owner. Entropy requests retain their captured tokens.
+Activities never copy that seat or dice. Discarding seats can differ from the
+frame owner. Entropy requests retain their captured tokens.
+
+## Discard window
+
+A seven with owing seats opens a `DiscardWindow`: `opened`, the revision the
+roll's completion produced, and `owing`, the seats still to discard in roster
+order. `PlayerView.phase` shows `owing` to every seat; hand counts are already
+public. Only an owing viewer's `turn` holds a discard, with its `required`
+count and a token whose revision is `opened`, not the current revision.
+
+Each accepted discard still advances `Game.revision`, but it changes neither
+`opened` nor any other seat's token, so a seat's captured discard stays valid
+while other seats discard first. A discard is refused as `stale-token` when its
+generation or revision does not match the open window, which covers tokens
+from an earlier window and every discard after the window closed. It is refused
+as `wrong-seat` when the seat is not in `owing`: a seat that already discarded,
+or one that never owed. Removing the seat from `owing` is what makes a
+discard single-use. Wrong counts or cards the seat does not hold are
+`invalid-discard`. Ordinary attempts during the window, including the
+roller's robber move, are refused. The last discard enters `moving-robber`.
+
+Validation keeps `owing` nonempty, distinct, in roster order, and limited to
+seats holding more than seven cards. Only discards advance the revision inside
+a window, so `revision - opened + owing.length` never exceeds the seat count.
+The window floor reserves one increment per owing seat plus the robber move.
 
 Ready owns the sole optional trade offer. An offer requires after-roll timing.
 Seven activities require real after-roll dice totaling seven. Roll failure

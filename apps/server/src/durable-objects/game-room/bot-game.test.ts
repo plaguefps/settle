@@ -1,5 +1,6 @@
 import type { SeatId } from "@settle/game-engine"
-import { decide, type BotAttempt } from "@settle/bots"
+import type { LobbyView, PlacingView, PlayingView, RoomView } from "@settle/protocol"
+import { decide, type BotAttempt, type BotView } from "@settle/bots"
 import { createBaseBoard } from "@settle/game-model"
 import { Array, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
 import { describe, expect, it } from "vite-plus/test"
@@ -43,6 +44,12 @@ type GameStats = {
 	readonly turns: number
 	readonly decisions: number
 	readonly kinds: Readonly<Record<string, number>>
+	/** Sevens where more than one seat owed a discard. */
+	readonly sharedDiscards: number
+	/** Of those, the ones where a later roster seat discarded before an earlier one. */
+	readonly laterFirst: number
+	/** Robber moves, every one checked against the mover's own buildings. */
+	readonly robberMoves: number
 }
 
 const kindOf = (attempt: BotAttempt) => {
@@ -72,8 +79,12 @@ const playBotGame = ({
 		let room: RoomState = yield* settle(started)
 		const kinds: Record<string, number> = {}
 		let turns = 0
+		let sharedDiscards = 0
+		let laterFirst = 0
+		let robberMoves = 0
+		let decisions = 0
 
-		for (let decision = 0; decision < maxDecisions; decision++) {
+		for (let round = 0; round < maxDecisions; round++) {
 			if (room.kind === "playing" && room.game.progress.kind === "finished") break
 
 			const owed: Array<{ readonly seat: SeatId; readonly attempt: BotAttempt }> = []
@@ -85,22 +96,60 @@ const playBotGame = ({
 				if (Option.isSome(attempt)) owed.push({ seat, attempt: attempt.value })
 			}
 
-			// Bots never propose trades, so exactly one seat owes a decision at a time.
-			expect(owed).toHaveLength(1)
-			const { seat, attempt } = Option.getOrThrow(Array.head(owed))
-			const stepped = step({ room, seat, message: { kind: "submit", id: decision, attempt } })
+			// Bots never propose trades, so one seat owes a decision at a time, except after a
+			// seven, when every seat holding more than seven cards owes its discard at once.
+			expect(owed.length).toBeGreaterThan(0)
 
-			if (Result.isFailure(stepped))
-				throw new Error(`Seed ${seed}: ${seat} ${kindOf(attempt)} rejected`, {
-					cause: stepped.failure,
-				})
+			if (owed.length > 1) {
+				expect(Array.map(owed, ({ attempt }) => kindOf(attempt))).toEqual(
+					Array.map(owed, () => "discard"),
+				)
+				sharedDiscards++
+			}
 
-			kinds[kindOf(attempt)] = (kinds[kindOf(attempt)] ?? 0) + 1
+			// Every owed attempt was decided from views taken before any of them was applied.
+			// Submitting them in a seeded random order shows one seat's discard never makes
+			// another's stale.
+			const order = owed.length > 1 ? yield* Random.shuffle(owed) : owed
 
-			if (kindOf(attempt) === "roll") turns++
+			if (Option.exists(Array.head(order), first => first.seat !== Array.getUnsafe(owed, 0).seat))
+				laterFirst++
+
+			for (const { seat, attempt } of order) {
+				if (
+					room.kind === "playing" &&
+					!("placement" in attempt) &&
+					attempt.kind === "move-robber"
+				) {
+					const hex = Array.findFirst(room.game.board.hexes, each => each.id === attempt.target.hex)
+
+					const own = Array.filter(
+						room.game.buildings,
+						building =>
+							building.seat === seat &&
+							Option.exists(hex, each => each.vertices.includes(building.vertex)),
+					)
+
+					// No robber move in the whole game lands on a hex with the mover's own building.
+					expect(Option.isSome(hex)).toBe(true)
+					expect(own, `Seed ${seed}: ${seat} moved the robber onto its own building`).toEqual([])
+					robberMoves++
+				}
+
+				const stepped = step({ room, seat, message: { kind: "submit", id: decisions++, attempt } })
+
+				if (Result.isFailure(stepped))
+					throw new Error(`Seed ${seed}: ${seat} ${kindOf(attempt)} rejected`, {
+						cause: stepped.failure,
+					})
+
+				kinds[kindOf(attempt)] = (kinds[kindOf(attempt)] ?? 0) + 1
+
+				if (kindOf(attempt) === "roll") turns++
+				room = yield* settle(stepped.success)
+			}
 
 			if (turns > maxTurns) throw new Error(`Seed ${seed}: no winner within ${maxTurns} turns`)
-			room = yield* settle(stepped.success)
 		}
 
 		if (room.kind !== "playing" || room.game.progress.kind !== "finished")
@@ -113,19 +162,36 @@ const playBotGame = ({
 			turns,
 			decisions: Record.reduce(kinds, 0, (sum, count) => sum + count),
 			kinds,
+			sharedDiscards,
+			laterFirst,
+			robberMoves,
 		} satisfies GameStats
 	}).pipe(Effect.provide(seeded), Random.withSeed(seed))
 
 const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
+const rosters = [
+	["A", "B", "C"],
+	["A", "B", "C", "D"],
+] as const
+
+const played = new Map<string, GameStats>()
+
+/** Plays each game once however many tests read it, so any test also runs alone. */
+const playedGame = (seats: ReadonlyArray<SeatId>, seed: number) => {
+	const stats =
+		played.get(`${seats.length}:${seed}`) ?? Effect.runSync(playBotGame({ seats, seed }))
+
+	played.set(`${seats.length}:${seed}`, stats)
+
+	return stats
+}
+
 describe("bot-only games through the room", () => {
-	for (const seats of [
-		["A", "B", "C"],
-		["A", "B", "C", "D"],
-	] as const)
+	for (const seats of rosters)
 		for (const seed of seeds)
 			it(`reaches a winner with no rejected attempt (${seats.length} seats, seed ${seed})`, () => {
-				const stats = Effect.runSync(playBotGame({ seats, seed }))
+				const stats = playedGame(seats, seed)
 
 				// One line per game for the turn and decision report.
 				const kinds = Array.join(
@@ -135,13 +201,60 @@ describe("bot-only games through the room", () => {
 
 				Effect.runSync(
 					Effect.logInfo(
-						`bot game seats=${stats.seats} seed=${stats.seed} winner=${stats.winner} turns=${stats.turns} decisions=${stats.decisions} ${kinds}`,
+						`bot game seats=${stats.seats} seed=${stats.seed} winner=${stats.winner} turns=${stats.turns} decisions=${stats.decisions} sharedDiscards=${stats.sharedDiscards} laterFirst=${stats.laterFirst} robberMoves=${stats.robberMoves} ${kinds}`,
 					),
 				)
 			})
+
+	it("drives shared discard windows in orders where a later roster seat discards first", () => {
+		const games = Array.flatMap(rosters, seats => Array.map(seeds, seed => playedGame(seats, seed)))
+
+		expect(Array.reduce(games, 0, (sum, stats) => sum + stats.sharedDiscards)).toBeGreaterThan(0)
+		expect(Array.reduce(games, 0, (sum, stats) => sum + stats.laterFirst)).toBeGreaterThan(0)
+		expect(Array.reduce(games, 0, (sum, stats) => sum + stats.robberMoves)).toBeGreaterThan(0)
+	}, 60_000)
 })
 
+/** Two types are the same when each is assignable to the other. */
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
+
+/**
+ * `true` only when every key of a bot view variant, optional ones included, is
+ * a key of the view the room sends that seat, with the same type. A field such
+ * as `game?: Game` added to `BotView` makes this `false`.
+ */
+type WithinSeatView<Bot, Sent> = [Exclude<keyof Bot, keyof Sent>] extends [never]
+	? Same<
+			{ [K in keyof Bot]: K extends keyof Sent ? Same<Bot[K], Sent[K]> : false }[keyof Bot],
+			true
+		>
+	: false
+
 describe("bot input", () => {
+	it("reads only fields the room sends that seat's socket, checked on the type level", () => {
+		// Each line fails type checking unless the bot's variant is within the sent view.
+		const playing: WithinSeatView<
+			Extract<BotView, { readonly kind: "playing" }>,
+			PlayingView
+		> = true
+
+		const placing: WithinSeatView<
+			Extract<BotView, { readonly kind: "placing" }>,
+			PlacingView
+		> = true
+
+		const lobby: WithinSeatView<Extract<BotView, { readonly kind: "lobby" }>, LobbyView> = true
+		const kinds: Same<BotView["kind"], RoomView["kind"]> = true
+
+		// The checker itself refuses a variant carrying an extra optional field.
+		const widened: WithinSeatView<
+			Extract<BotView, { readonly kind: "playing" }> & Partial<{ readonly game: unknown }>,
+			PlayingView
+		> = false
+
+		expect([playing, placing, lobby, kinds, widened]).toEqual([true, true, true, true, false])
+	})
+
 	it("is a seat view, never the authoritative room", () => {
 		const board = Effect.runSync(createBaseBoard({ seed: 1 }))
 		const room: RoomState = createRoom({ board, hash: hashOf("A") })

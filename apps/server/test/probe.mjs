@@ -391,9 +391,7 @@ const audit = (frame, seat) => {
 			if ((key === "ready" || key === "new") && !at.startsWith("view.own.development"))
 				problems.push(`development cards at ${at}`)
 
-			// The discard queue's `remaining` lists public seats; any other one would be the deck.
-			if (serverOnlyKeys.has(key) && !at.endsWith("queue.remaining"))
-				problems.push(`server-only key at ${at}`)
+			if (serverOnlyKeys.has(key)) problems.push(`server-only key at ${at}`)
 
 			if (isVector(child) && !allowedVectors.some(pattern => pattern.test(at)))
 				problems.push(`resource breakdown at ${at}`)

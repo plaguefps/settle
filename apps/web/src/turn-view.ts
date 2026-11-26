@@ -11,6 +11,16 @@ import { tradeControls } from "./trade-view"
 
 const equal = Schema.toEquivalence(BoardAttempt)
 
+/** Every owing seat discards at once; the status names all that still owe. */
+const owingText = (owing: ReadonlyArray<SeatId>) =>
+	Option.match(Array.last(owing), {
+		onNone: () => "",
+		onSome: last =>
+			owing.length === 1
+				? `Seat ${last} must discard.`
+				: `Seats ${Array.join(Array.dropRight(owing, 1), ", ")} and ${last} must discard.`,
+	})
+
 const phaseText = (view: PlayerView) =>
 	Match.value(view.phase).pipe(
 		Match.discriminatorsExhaustive("kind")({
@@ -21,8 +31,7 @@ const phaseText = (view: PlayerView) =>
 					onSome: winner =>
 						`Seat ${winner.seat} wins with ${winner.total} points, including ${winner.hidden} hidden victory points. Game over.`,
 				}),
-			discarding: phase =>
-				`Seat ${phase.seat} rolled seven. Seat ${phase.queue.actor} must discard.`,
+			discarding: phase => `Seat ${phase.seat} rolled seven. ${owingText(phase.owing)}`,
 			"moving-robber": phase =>
 				`Seat ${phase.seat} ${phase.cause === "knight" ? "played a Knight" : "rolled seven"}. Move the robber to a different hex.`,
 			"choosing-victim": phase =>

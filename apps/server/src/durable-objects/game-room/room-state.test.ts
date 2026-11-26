@@ -1,5 +1,7 @@
 import {
+	Activity,
 	CardVector,
+	Game,
 	projectDraw,
 	projectSetup,
 	type SeatId,
@@ -57,6 +59,8 @@ const entropy = (seed: number) => {
 }
 
 const roomEqual = Schema.toEquivalence(RoomStateSchema)
+
+const occurrencesOf = (text: string, needle: string) => Str.split(needle)(text).length - 1
 
 const unwrap = <A, E>(result: Result.Result<A, E>): A => {
 	// A rejected fixture step must fail the suite.
@@ -195,8 +199,8 @@ const walk = (seed: number, seatCount: 3 | 4, steps: number) => {
 	const seats = (["A", "B", "C", "D"] as const).slice(0, seatCount)
 	let room = unwrap(step({ room: lobby(seats), seat: "A", message: { kind: "start", id: 0 } }))
 	const states = [room]
-	/** The seat and kind of the attempt that produced each state after the first. */
-	const taken: Array<{ readonly seat: SeatId; readonly kind: string }> = []
+	/** The seat, kind, and attempt that produced each state after the first. */
+	const taken: Array<Offer & { readonly kind: string }> = []
 	const attempted = new Set<string>()
 	const accepted = new Set<string>()
 	const draws = new Set<string>()
@@ -235,7 +239,7 @@ const walk = (seed: number, seatCount: 3 | 4, steps: number) => {
 			Option.map(projectDraw({ game: result.success.game }), draw => draws.add(draw.kind))
 		room = Effect.runSync(settle(result.success).pipe(Effect.provide(layer)))
 		states.push(room)
-		taken.push({ seat: choice.seat, kind })
+		taken.push({ ...choice, kind })
 	}
 
 	return { states, taken, attempted, accepted, draws }
@@ -244,6 +248,86 @@ const walk = (seed: number, seatCount: 3 | 4, steps: number) => {
 const walks = [walk(5, 3, 600), walk(6, 4, 600), walk(7, 3, 600)]
 
 const states = Array.flatMap(walks, each => each.states)
+
+const hand = (cards: Partial<Record<Resource, number>>) => ({ ...zero, ...cards })
+
+/** Server randomness that rolls 3 and 4, a seven, then draws index zero. */
+const sevenLayer = () => {
+	const faces = [2, 3]
+
+	return Layer.succeed(Entropy, { below: () => Effect.sync(() => faces.shift() ?? 0) })
+}
+
+/**
+ * A playing room right after a seven that the first two seats after the roller
+ * owe a discard for, with the roller holding two cards. `discards` holds each
+ * owing seat's discard as its own view offered it, in roster order, captured
+ * before anyone discarded.
+ */
+const sharedWindow = (seatCount: 3 | 4) => {
+	const before = Option.getOrThrow(
+		Array.findFirst(
+			Option.getOrThrow(
+				Array.findFirst(walks, each => seatsOf(each.states[0]!).length === seatCount),
+			).states,
+			room =>
+				room.kind === "playing" &&
+				room.game.progress.kind === "running" &&
+				room.game.progress.activity.kind === "ready" &&
+				room.game.progress.turn.timing.kind === "before-roll",
+		),
+	)
+
+	// The search above found a playing room.
+	if (before.kind !== "playing") throw new Error("Expected a playing room")
+	const roller = before.game.progress.turn.seat
+	const others = Array.filter(seatsOf(before), seat => seat !== roller)
+	const owing = others.slice(0, 2)
+
+	const hands: Record<SeatId, ReturnType<typeof hand>> = {
+		A: hand({ ore: 1 }),
+		B: hand({ ore: 1 }),
+		C: hand({ ore: 1 }),
+		D: hand({ ore: 1 }),
+		[roller]: hand({ lumber: 1, ore: 1 }),
+		[Array.getUnsafe(owing, 0)]: hand({ lumber: 5, wool: 4 }),
+		[Array.getUnsafe(owing, 1)]: hand({ grain: 6, brick: 6 }),
+	}
+
+	const ready: RoomState = {
+		...before,
+		game: Game.make({
+			...before.game,
+			seats: Array.map(before.game.seats, seat => ({ ...seat, hand: hands[seat.id] })),
+		}),
+	}
+
+	const view = viewFor({ room: ready, viewer: roller })
+
+	// The search above found a seat awaiting its roll.
+	if (view.kind !== "playing" || view.view.turn.kind !== "awaiting-roll")
+		throw new Error("Expected a roll")
+	const rolled = unwrap(step({ room: ready, seat: roller, message: message(view.view.turn.roll) }))
+	const opened = Effect.runSync(settle(rolled).pipe(Effect.provide(sevenLayer())))
+
+	const discards = Array.map(owing, seat => {
+		const own = viewFor({ room: opened, viewer: seat })
+
+		// Every owing seat's own view offers its discard.
+		if (own.kind !== "playing" || own.view.turn.kind !== "discarding")
+			throw new Error(`Expected seat ${seat} to discard`)
+		const { expected, required } = own.view.turn
+		const source = seat === Array.getUnsafe(owing, 0) ? { lumber: required } : { grain: required }
+
+		return {
+			seat,
+			required,
+			attempt: { kind: "discard", expected, cards: hand(source) } satisfies TurnAttempt,
+		}
+	})
+
+	return { opened, roller, owing, discards }
+}
 
 describe("room walk", () => {
 	it("accepts at least one attempt of every kind it tries", () => {
@@ -383,6 +467,134 @@ describe("room view values", () => {
 	})
 })
 
+describe("room discards", () => {
+	const truthOf = (room: RoomState, seat: SeatId) =>
+		room.kind === "playing"
+			? Option.getOrThrow(Array.findFirst(room.game.seats, each => each.id === seat)).hand
+			: zero
+
+	const viewsOf = (room: RoomState) =>
+		Array.map(seatsOf(room), viewer => {
+			const view = viewFor({ room, viewer })
+
+			// Every fixture room here is playing.
+			if (view.kind !== "playing") throw new Error("Expected a playing view")
+
+			return view
+		})
+
+	/** Each seat's view holds its own true hand and only counts for every other seat. */
+	const private_ = (room: RoomState) => {
+		for (const view of viewsOf(room)) {
+			expect(view.view.own.id).toBe(view.viewer)
+			expect(view.view.own.hand).toEqual(truthOf(room, view.viewer))
+
+			for (const seat of view.view.seats) {
+				expect(Record.keys(seat)).not.toContain("hand")
+				expect(seat.handCount).toBe(
+					Array.reduce(Resource.literals, 0, (sum, r) => sum + truthOf(room, seat.id)[r]),
+				)
+			}
+
+			const encoded = Schema.encodeSync(ServerFrame)({ kind: "view", version: room.version, view })
+			expect(occurrencesOf(encoded, '"hand"')).toBe(1)
+		}
+	}
+
+	for (const seatCount of [3, 4] as const)
+		it(`takes both owed discards through the room, the later roster seat first (${seatCount} seats)`, () => {
+			const { opened, roller, owing, discards } = sharedWindow(seatCount)
+			const [first, second] = [Array.getUnsafe(discards, 0), Array.getUnsafe(discards, 1)]
+
+			for (const view of viewsOf(opened)) {
+				expect(view.view.phase).toEqual({ kind: "discarding", seat: roller, dice: [3, 4], owing })
+				expect(view.view.turn.kind).toBe(owing.includes(view.viewer) ? "discarding" : "none")
+			}
+
+			private_(opened)
+
+			// Another seat's socket cannot send a seat's captured discard.
+			for (const { seat, attempt } of discards)
+				for (const other of Array.filter(seatsOf(opened), each => each !== seat))
+					expect(step({ room: opened, seat: other, message: message(attempt) })).toEqual(
+						Result.fail({ kind: "wrong-seat" }),
+					)
+
+			const layer = entropy(3)
+
+			const take = (room: RoomState, { seat, attempt }: Offer) =>
+				step({ room, seat, message: message(attempt) }).pipe(
+					unwrap,
+					settle,
+					Effect.provide(layer),
+					Effect.runSync,
+				)
+
+			const afterLater = take(opened, second)
+
+			// After a partial set of discards, each seat still sees only its own hand.
+			private_(afterLater)
+
+			for (const view of viewsOf(afterLater)) {
+				expect(view.view.phase).toEqual({
+					kind: "discarding",
+					seat: roller,
+					dice: [3, 4],
+					owing: [first.seat],
+				})
+				expect(view.action).toEqual(Option.some({ seat: second.seat, kind: "discard" }))
+
+				if (view.viewer === first.seat)
+					// The earlier seat's discard, captured before the later seat acted, is unchanged.
+					expect(view.view.turn).toEqual({
+						kind: "discarding",
+						expected: first.attempt.expected,
+						required: first.required,
+					})
+				else expect(view.view.turn).toEqual({ kind: "none" })
+			}
+
+			expect(truthOf(afterLater, second.seat)).toEqual(hand({ grain: 0, brick: 6 }))
+			expect(
+				step({ room: afterLater, seat: second.seat, message: message(second.attempt) }),
+			).toEqual(Result.fail({ kind: "turn", reason: { kind: "wrong-seat" } }))
+
+			// The roller cannot end the turn until the last discard.
+			expect(
+				step({
+					room: afterLater,
+					seat: roller,
+					message: message({
+						kind: "end-turn",
+						expected: {
+							...first.attempt.expected,
+							revision:
+								afterLater.kind === "playing"
+									? afterLater.game.revision
+									: first.attempt.expected.revision,
+							seat: roller,
+						},
+					}),
+				}),
+			).toEqual(Result.fail({ kind: "turn", reason: { kind: "wrong-phase" } }))
+
+			const closed = take(afterLater, first)
+
+			private_(closed)
+			expect(truthOf(closed, first.seat)).toEqual(hand({ lumber: 1, wool: 4 }))
+
+			for (const view of viewsOf(closed)) {
+				expect(view.view.phase.kind).toBe("moving-robber")
+				expect(view.view.turn.kind).toBe(view.viewer === roller ? "moving-robber" : "none")
+			}
+
+			for (const { seat, attempt } of discards)
+				expect(step({ room: closed, seat, message: message(attempt) })).toEqual(
+					Result.fail({ kind: "turn", reason: { kind: "stale-token" } }),
+				)
+		})
+})
+
 describe("room seat authority", () => {
 	it("rejects every offered attempt submitted from another seat, before the engine sees it", () => {
 		const kinds = new Set<string>()
@@ -415,14 +627,10 @@ describe("room seat authority", () => {
 		const reasons = new Set<string>()
 		let duplicates = 0
 
-		for (const [index, room] of states.entries()) {
-			const next = Array.get(states, index + 1)
-
-			if (Option.isNone(next)) continue
-			const following = next.value
-
-			for (const { seat, attempt } of offered(room)) {
-				if (Result.isFailure(step({ room, seat, message: message(attempt) }))) continue
+		for (const { states: walked, taken } of walks)
+			for (const [index, { seat, attempt }] of taken.entries()) {
+				// Each taken attempt produced the state after it.
+				const following = Array.getUnsafe(walked, index + 1)
 				const before = Effect.runSync(writeStored(following))
 				const again = step({ room: following, seat, message: message(attempt) })
 				expect(Result.isFailure(again)).toBe(true)
@@ -436,15 +644,14 @@ describe("room seat authority", () => {
 				}
 
 				duplicates++
-
-				break
 			}
-		}
 
 		expect(duplicates).toBeGreaterThan(states.length / 2)
-		// Replays of placements and turn attempts fail on their captured tokens.
+		// Replays of placements and turn attempts fail on their captured tokens; a replayed
+		// discard fails because its seat no longer owes one, or the window has closed.
 		expect(reasons).toContain("stale")
 		expect(reasons).toContain("stale-token")
+		expect(reasons).toContain("wrong-seat")
 	})
 
 	it("rejects a repeated build as stale and keeps one road", () => {
@@ -816,6 +1023,10 @@ describe("room socket attachments", () => {
 
 describe("room storage", () => {
 	const read = (raw: Option.Option<string>) => Effect.runSync(readStored(raw))
+	const reencode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+	const encodeRoom = Schema.encodeSync(Schema.toCodecJson(RoomStateSchema))
+	const { action: _, ...layoutOneFields } = Playing.fields
+	const encodeLayoutOne = Schema.encodeSync(Schema.toCodecJson(Schema.Struct(layoutOneFields)))
 	const room = lobby(["A", "B"])
 	const valid = Effect.runSync(writeStored(room))
 
@@ -824,13 +1035,11 @@ describe("room storage", () => {
 	})
 
 	it("fails closed on an undecodable or unknown-version record", () => {
-		const reencode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
-
 		const planted = [
 			"{not json",
 			"null",
 			'"room"',
-			reencode({ room: Schema.encodeSync(Schema.toCodecJson(RoomStateSchema))(room) }),
+			reencode({ room: encodeRoom(room) }),
 			Str.replace(`"schema":${storedRoomVersion}`, `"schema":${storedRoomVersion + 1}`)(valid),
 			reencode({ schema: storedRoomVersion, room: { kind: "lobby", version: -1 } }),
 		]
@@ -842,7 +1051,7 @@ describe("room storage", () => {
 		expect(Schema.decodeSync(StoredRoom)(valid).schema).toBe(storedRoomVersion)
 	})
 
-	it("writes every record at layout 2, with a playing room's last action", () => {
+	it("writes every record at layout 3, with a playing room's last action", () => {
 		const parse = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown))
 
 		const live = Option.getOrThrow(
@@ -850,17 +1059,12 @@ describe("room storage", () => {
 		)
 
 		const written = Effect.runSync(writeStored(live))
-		expect(parse(written)).toMatchObject({ schema: 2, room: { kind: "playing" } })
+		expect(parse(written)).toMatchObject({ schema: 3, room: { kind: "playing" } })
 		expect(written).toContain('"action"')
-		expect(parse(valid)).toMatchObject({ schema: 2, room: { kind: "lobby" } })
+		expect(parse(valid)).toMatchObject({ schema: 3, room: { kind: "lobby" } })
 	})
 
 	it("loads a layout 1 record, written before the last action, with no last action", () => {
-		const reencode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
-		const encodeRoom = Schema.encodeSync(Schema.toCodecJson(RoomStateSchema))
-		const { action: _, ...layoutOneFields } = Playing.fields
-		const encodeLayoutOne = Schema.encodeSync(Schema.toCodecJson(Schema.Struct(layoutOneFields)))
-
 		const live = Option.getOrThrow(
 			Array.findFirst(states, state => state.kind === "playing" && Option.isSome(state.action)),
 		)
@@ -878,6 +1082,45 @@ describe("room storage", () => {
 			kind: "ready",
 			room,
 		})
+	})
+
+	it("loads a layout 1 or 2 record holding a queued discard as one open discard window", () => {
+		const shared = sharedWindow(3)
+		const { opened } = shared
+
+		// The fixture is a playing room.
+		if (opened.kind !== "playing") throw new Error("Expected a playing room")
+		const { game } = opened
+
+		// The fixture opens a window that two seats owe.
+		if (game.progress.kind !== "running" || game.progress.activity.kind !== "discarding")
+			throw new Error("Expected a discard window")
+		const [actor, ...remaining] = game.progress.activity.window.owing
+		const encodeActivity = Schema.encodeSync(Schema.fromJsonString(Schema.toCodecJson(Activity)))
+		const windowText = encodeActivity(game.progress.activity)
+
+		// The same activity as layouts 1 and 2 stored it: a queue, the seat to discard now first.
+		const queueText = reencode({ kind: "discarding", queue: { actor, remaining } })
+		const layoutTwo = reencode({ schema: 2, room: encodeRoom(opened) })
+		const layoutOne = reencode({ schema: 1, room: encodeLayoutOne(opened) })
+
+		for (const text of [layoutTwo, layoutOne]) expect(occurrencesOf(text, windowText)).toBe(1)
+		const legacy = Str.replace(windowText, queueText)
+
+		expect(read(Option.some(legacy(layoutTwo)))).toEqual({ kind: "ready", room: opened })
+		expect(read(Option.some(legacy(layoutOne)))).toEqual({
+			kind: "ready",
+			room: { ...opened, action: Option.none() },
+		})
+
+		// A token captured from the stored queue's view still discards after the upgrade.
+		const upgraded = read(Option.some(legacy(layoutTwo)))
+
+		// The record was read above.
+		if (upgraded.kind !== "ready") throw new Error("Expected a stored room")
+		const owed = Array.getUnsafe(shared.discards, 1)
+		const later = step({ room: upgraded.room, seat: owed.seat, message: message(owed.attempt) })
+		expect(Result.isSuccess(later)).toBe(true)
 	})
 
 	it("rebuilds a room from storage that serves a reconnecting seat its current view", () => {

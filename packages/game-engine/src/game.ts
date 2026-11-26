@@ -100,18 +100,25 @@ export const TurnFrame = Schema.Struct({
 
 export type TurnFrame = typeof TurnFrame.Type
 
-export const DiscardQueue = Schema.Struct({
-	actor: SeatId,
-	remaining: Schema.Array(SeatId).check(Schema.isBetweenLength(0, 3)),
+/**
+ * The discards a seven still waits on. Every owing seat discards at the same
+ * time, in any order. `opened` is the game revision at which the seven opened
+ * the window; every discard token in this window carries it, so one seat's
+ * accepted discard does not make another owing seat's captured token stale.
+ * `owing` lists the seats that have not discarded yet, in roster order.
+ */
+export const DiscardWindow = Schema.Struct({
+	opened: GameRevision,
+	owing: Schema.Array(SeatId).check(Schema.isBetweenLength(1, 4)),
 })
 
-export type DiscardQueue = typeof DiscardQueue.Type
+export type DiscardWindow = typeof DiscardWindow.Type
 
 export const Activity = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("free-roads"), remaining: Schema.Literals([1, 2]) }),
 	Schema.Struct({ kind: Schema.Literal("ready"), offer: Schema.Option(TradeOffer) }),
 	Schema.Struct({ kind: Schema.Literal("roll-pending"), request: RollRequest }),
-	Schema.Struct({ kind: Schema.Literal("discarding"), queue: DiscardQueue }),
+	Schema.Struct({ kind: Schema.Literal("discarding"), window: DiscardWindow }),
 	Schema.Struct({
 		kind: Schema.Literal("moving-robber"),
 		cause: Schema.Literals(["seven", "knight"]),
@@ -167,8 +174,8 @@ export const GameStatus = Schema.Union([
 		kind: Schema.Literal("discarding"),
 		seat: SeatId,
 		dice: Dice,
-		queue: DiscardQueue,
-		required: Schema.Int,
+		/** Seats that still owe a discard, in roster order. Public: hand counts are public. */
+		owing: Schema.Array(SeatId).check(Schema.isBetweenLength(1, 4)),
 	}),
 	Schema.Struct({
 		kind: Schema.Literal("moving-robber"),
@@ -318,11 +325,6 @@ const player = (game: Snapshot, id: SeatId) =>
 	// Game validation checks roster membership before this internal lookup.
 	Option.getOrThrow(Array.findFirst(game.seats, seat => seat.id === id))
 
-const actor = (progress: GameProgress): SeatId =>
-	progress.kind === "running" && progress.activity.kind === "discarding"
-		? progress.activity.queue.actor
-		: progress.turn.seat
-
 const capacity = (game: Snapshot, increments: number) =>
 	game.revision <= Number.MAX_SAFE_INTEGER - increments
 
@@ -370,7 +372,8 @@ function activityFloor(game: Snapshot): number {
 		case "roll-pending":
 			return rollReserve(game) - 1
 		case "discarding":
-			return phase.queue.remaining.length + 5
+			// One increment per owing discard, then the robber move and its continuation.
+			return phase.window.owing.length + 4
 		case "moving-robber":
 			return 3 + continuation(game)
 		case "choosing-victim":
@@ -513,18 +516,22 @@ function isValidGame(snapshot: Snapshot): boolean {
 	}
 
 	if (phase.kind === "discarding") {
-		const queue = [phase.queue.actor, ...phase.queue.remaining]
+		const { opened, owing } = phase.window
 
 		if (
 			!Array.every(
-				queue,
+				owing,
 				(id, index) =>
 					active(id) &&
 					total(player(snapshot, id).hand) > 7 &&
-					// Short-circuiting excludes index zero before reading the preceding queue member.
-					(index === 0 || roster.indexOf(id) > roster.indexOf(Array.getUnsafe(queue, index - 1))),
+					// Short-circuiting excludes index zero before reading the preceding owing seat.
+					(index === 0 || roster.indexOf(id) > roster.indexOf(Array.getUnsafe(owing, index - 1))),
 			)
 		)
+			return false
+
+		// Only discards advance the revision inside a window, and each seat discards at most once.
+		if (opened > snapshot.revision || snapshot.revision - opened + owing.length > roster.length)
 			return false
 	}
 
@@ -886,9 +893,7 @@ function rejectToken(game: Game, expected: TurnToken): Result.Result<true, TurnR
 	if (expected.generation !== game.generation || expected.revision !== game.revision)
 		return Result.fail({ kind: "stale-token" })
 
-	const seat = actor(game.progress)
-
-	if (expected.seat !== seat) return Result.fail({ kind: "wrong-seat" })
+	if (expected.seat !== game.progress.turn.seat) return Result.fail({ kind: "wrong-seat" })
 
 	return Result.succeed(true)
 }
@@ -1143,6 +1148,9 @@ export const attemptTurn = ({
 
 	if (activity.kind === "ready" && Option.isSome(activity.offer))
 		return { kind: "rejected", reason: { kind: "negotiation-busy" } }
+
+	if (attempt.kind === "discard" && activity.kind === "discarding")
+		return discard(game, game.progress, activity.window, attempt)
 	const token = rejectToken(game, attempt.expected)
 
 	if (Result.isFailure(token)) return { kind: "rejected", reason: token.failure }
@@ -1172,7 +1180,6 @@ export const attemptTurn = ({
 	const revision = GameRevision.make(game.revision + 1)
 
 	if (
-		attempt.kind === "discard" ||
 		attempt.kind === "move-robber" ||
 		attempt.kind === "choose-victim" ||
 		attempt.kind === "retry-theft"
@@ -1341,7 +1348,10 @@ function completeRoll(game: Game, request: RollRequest, dice: Option.Option<Dice
 			)
 
 			return Array.isArrayNonEmpty(outstanding)
-				? { kind: "discarding", queue: { actor: outstanding[0], remaining: outstanding.slice(1) } }
+				? {
+						kind: "discarding",
+						window: { opened: GameRevision.make(game.revision + 1), owing: outstanding },
+					}
 				: { kind: "moving-robber", cause: "seven" }
 		},
 	})
@@ -1510,8 +1520,7 @@ function statusOf(game: Game): GameStatus {
 					kind: "discarding",
 					seat: turn.seat,
 					dice: turn.timing.dice,
-					queue: activity.queue,
-					required: Math.floor(total(player(game, activity.queue.actor).hand) / 2),
+					owing: activity.window.owing,
 				} satisfies GameStatus
 			},
 			"moving-robber": activity =>
@@ -1687,11 +1696,11 @@ function turnFor(game: Game, viewer: SeatId): PlayerTurn {
 			"theft-failed": (): PlayerTurn => ({ kind: "none" }),
 			"free-roads": (): PlayerTurn =>
 				active ? { kind: "free-roads", roads: freeRoads(game) } : { kind: "none" },
-			discarding: (activity): PlayerTurn =>
-				viewer === activity.queue.actor
+			discarding: ({ window }): PlayerTurn =>
+				window.owing.includes(viewer)
 					? {
 							kind: "discarding",
-							expected,
+							expected: { generation: game.generation, revision: window.opened, seat: viewer },
 							required: Math.floor(total(player(game, viewer).hand) / 2),
 						}
 					: { kind: "none" },
@@ -1720,12 +1729,21 @@ function turnFor(game: Game, viewer: SeatId): PlayerTurn {
 	)
 }
 
-export const actingSeat = ({ game }: { readonly game: Game }): SeatId =>
-	game.progress.kind === "running" &&
-	game.progress.activity.kind === "ready" &&
-	Option.isSome(game.progress.activity.offer)
-		? game.progress.activity.offer.value.to
-		: actor(game.progress)
+/**
+ * A seat the game waits on. During a discard window every owing seat may act;
+ * this returns the first in roster order.
+ */
+export const actingSeat = ({ game: { progress } }: { readonly game: Game }): SeatId => {
+	if (progress.kind !== "running") return progress.turn.seat
+	const { activity } = progress
+
+	if (activity.kind === "ready" && Option.isSome(activity.offer)) return activity.offer.value.to
+
+	// The window schema requires at least one owing seat.
+	return activity.kind === "discarding"
+		? Option.getOrThrow(Array.head(activity.window.owing))
+		: progress.turn.seat
+}
 
 export const projectFor = ({
 	game,
@@ -1854,12 +1872,68 @@ export const projectDraw = ({ game }: { readonly game: Game }): Option.Option<Dr
 }
 
 function tokenFor(game: Game): TurnToken {
-	return { generation: game.generation, revision: game.revision, seat: actor(game.progress) }
+	return { generation: game.generation, revision: game.revision, seat: game.progress.turn.seat }
+}
+
+/**
+ * One owing seat's discard. Tokens carry the window's opening revision rather
+ * than the current one, so discards land in any order. A seat that already
+ * discarded, or never owed, is no longer in `owing` and is refused.
+ */
+function discard(
+	game: Game,
+	progress: Extract<GameProgress, { readonly kind: "running" }>,
+	window: DiscardWindow,
+	attempt: DiscardAttempt,
+): TurnResult {
+	const reject = (kind: TurnRejection["kind"]): TurnResult => ({
+		kind: "rejected",
+		reason: { kind },
+	})
+
+	const { expected } = attempt
+
+	if (expected.generation !== game.generation || expected.revision !== window.opened)
+		return reject("stale-token")
+
+	if (!window.owing.includes(expected.seat)) return reject("wrong-seat")
+
+	if (!capacity(game, incrementsFor(game, "discard"))) return reject("revision-exhausted")
+	const decoded = Schema.decodeResult(CardVector)(attempt.cards)
+	const hand = player(game, expected.seat).hand
+
+	if (
+		Result.isFailure(decoded) ||
+		total(decoded.success) !== Math.floor(total(hand) / 2) ||
+		!holds(hand, decoded.success)
+	)
+		return reject("invalid-discard")
+	const cards = decoded.success
+	const nextHand = { ...hand }
+
+	for (const resource of Resource.literals) nextHand[resource] -= cards[resource]
+	const owing = Array.filter(window.owing, seat => seat !== expected.seat)
+
+	const activity: Activity = Array.isReadonlyArrayNonEmpty(owing)
+		? { kind: "discarding", window: { opened: window.opened, owing } }
+		: { kind: "moving-robber", cause: "seven" }
+
+	return {
+		kind: "accepted",
+		game: Game.make({
+			...game,
+			revision: GameRevision.make(game.revision + 1),
+			progress: { ...progress, activity },
+			seats: Array.map(game.seats, seat =>
+				seat.id === expected.seat ? { ...seat, hand: nextHand } : seat,
+			),
+		}),
+	}
 }
 
 function sevenAttempt(
 	game: Game,
-	attempt: DiscardAttempt | MoveRobberAttempt | ChooseVictimAttempt | RetryTheftAttempt,
+	attempt: MoveRobberAttempt | ChooseVictimAttempt | RetryTheftAttempt,
 	revision: GameRevision,
 ): TurnResult {
 	const phase = game.progress.kind === "running" ? game.progress.activity : game.progress
@@ -1877,43 +1951,6 @@ function sevenAttempt(
 	}
 
 	const actions = { kind: "ready", offer: Option.none() } satisfies Activity
-
-	if (attempt.kind === "discard" && phase.kind === "discarding") {
-		const decoded = Schema.decodeResult(CardVector)(attempt.cards)
-		const hand = player(game, phase.queue.actor).hand
-
-		if (
-			Result.isFailure(decoded) ||
-			total(decoded.success) !== Math.floor(total(hand) / 2) ||
-			Array.filter(Resource.literals, resource => decoded.success[resource] > hand[resource])
-				.length > 0
-		)
-			return reject("invalid-discard")
-		const nextHand = { ...hand }
-		Array.forEach(Resource.literals, resource => {
-			nextHand[resource] -= decoded.success[resource]
-		})
-		const remaining = phase.queue.remaining
-
-		const next: Activity = Array.isReadonlyArrayNonEmpty(remaining)
-			? {
-					kind: "discarding",
-					queue: { actor: remaining[0], remaining: remaining.slice(1) },
-				}
-			: { kind: "moving-robber", ...context }
-
-		return {
-			kind: "accepted",
-			game: Game.make({
-				...game,
-				revision,
-				progress: { kind: "running", remaining: game.progress.remaining, turn, activity: next },
-				seats: Array.map(game.seats, seat =>
-					seat.id === phase.queue.actor ? { ...seat, hand: nextHand } : seat,
-				),
-			}),
-		}
-	}
 
 	if (attempt.kind === "move-robber") {
 		if (

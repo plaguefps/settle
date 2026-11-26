@@ -635,17 +635,22 @@ describe("player view capabilities", () => {
 		}
 	})
 
-	it("gives the discard actor its own discard and every other seat nothing", () => {
+	it("gives every owing seat its own discard at the window revision and every other seat nothing", () => {
 		const game = findState(candidate => phaseOf(candidate) === "discarding")
-		const actor = actingSeat({ game })
+
+		// The fixture search guarantees a discard window.
+		if (game.progress.kind !== "running" || game.progress.activity.kind !== "discarding")
+			throw new Error("Expected discarding")
+		const { opened, owing } = game.progress.activity.window
 
 		for (const viewer of seated(game)) {
 			const turn = view(game, viewer).turn
+			expect(view(game, viewer).phase).toMatchObject({ kind: "discarding", owing })
 
-			if (viewer === actor) {
+			if (owing.includes(viewer)) {
 				expect(turn.kind).toBe("discarding")
 				expect(attemptsIn(turn)).toEqual([
-					{ generation: game.generation, revision: game.revision, seat: actor },
+					{ generation: game.generation, revision: opened, seat: viewer },
 				])
 			} else expect(turn).toEqual({ kind: "none" })
 		}

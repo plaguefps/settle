@@ -14,11 +14,14 @@ import {
 	GameRevision,
 	PlayerView,
 	projectDraw,
+	projectFor,
 	projectSetup,
 	resolveRoll,
 	resolveTheft,
 	startGame,
+	SetupGeneration,
 	TheftIndex,
+	type SeatId,
 	type TurnAttempt,
 	type TurnResult,
 } from "./index"
@@ -133,60 +136,221 @@ const pendingTheft = (count = 25) => {
 	return submit(moved, first(Array.filter(choices.choices, a => a.victim === "A")))
 }
 
+const permutations = <T>(items: readonly T[]): ReadonlyArray<readonly T[]> =>
+	items.length <= 1
+		? [items]
+		: Array.flatMap(items, (item, index) =>
+				Array.map(permutations([...items.slice(0, index), ...items.slice(index + 1)]), rest => [
+					item,
+					...rest,
+				]),
+			)
+
+/** Seat C rolls a seven; seat i holds `totals[i]` cards of `Resource.literals[i]`. */
+const windowFor = (count: 3 | 4, totals: readonly number[]) => {
+	const base = initial(count)
+
+	return seven(
+		Game.make({
+			...base,
+			progress: {
+				kind: "running",
+				remaining: standardDeck(),
+				turn: { seat: "C", timing: { kind: "before-roll" }, actionCardUsed: false },
+				activity: { kind: "ready", offer: Option.none() },
+			},
+			seats: Array.map(base.seats, (s, i) => ({
+				...s,
+				// Fixture totals cover every seat index.
+				hand: { ...empty, [Resource.literals[i]!]: totals[i]! },
+			})),
+		}),
+	)
+}
+
+const seatOf = (game: Game, id: SeatId) => first(Array.filter(game.seats, s => s.id === id))
+
+/** Every seat sees each seat's true hand count. */
+const conserved = (game: Game) => {
+	for (const seat of game.seats)
+		expect(Array.map(projectFor({ game, viewer: seat.id }).seats, s => s.handCount)).toEqual(
+			Array.map(game.seats, s => total(s.hand)),
+		)
+}
+
+const total = (hand: CardVector) => Array.reduce(Resource.literals, 0, (sum, r) => sum + hand[r])
+
+const discardOf = (game: Game, id: SeatId) => {
+	const turn = projectFor({ game, viewer: id }).turn
+
+	// An unexpected turn phase invalidates the fixture and must fail the test.
+	if (turn.kind !== "discarding") throw new Error(`discard ${id}`)
+	const resource = first(Array.filter(Resource.literals, r => seatOf(game, id).hand[r] > 0))
+
+	return {
+		turn,
+		attempt: {
+			kind: "discard",
+			expected: turn.expected,
+			cards: { ...empty, [resource]: turn.required },
+		} satisfies TurnAttempt,
+	}
+}
+
+const windows: ReadonlyArray<{
+	readonly count: 3 | 4
+	readonly totals: readonly number[]
+	readonly owing: readonly SeatId[]
+}> = [
+	{ count: 3, totals: [9, 7, 12], owing: ["A", "C"] },
+	{ count: 3, totals: [19, 8, 9], owing: ["A", "B", "C"] },
+	{ count: 4, totals: [7, 10, 3, 8], owing: ["B", "D"] },
+	{ count: 4, totals: [19, 8, 5, 11], owing: ["A", "B", "D"] },
+	{ count: 4, totals: [8, 9, 10, 11], owing: ["A", "B", "C", "D"] },
+]
+
 describe("seven resolution", () => {
 	for (const count of [3, 4] as const)
-		it(`${count} seats discard once in roster order with roller C`, () => {
-			const base = initial(count)
-			const totals = [19, 8, 9, 7]
+		it(`${count} seats discard at once in every order with roller C`, () => {
+			for (const scenario of Array.filter(windows, w => w.count === count)) {
+				const opened = windowFor(scenario.count, scenario.totals)
 
-			const game = Game.make({
-				...base,
-				progress: {
-					kind: "running",
-					remaining: standardDeck(),
-					turn: { seat: "C", timing: { kind: "before-roll" }, actionCardUsed: false },
-					activity: { kind: "ready", offer: Option.none() },
-				},
-				seats: Array.map(base.seats, (s, i) => ({
-					...s,
-					hand: { ...empty, [Resource.literals[i]!]: totals[i]! },
-				})),
-			})
+				for (const order of permutations(scenario.owing)) {
+					// Every token is captured before anyone discards; later seats must not go stale.
+					const captured = Array.map(order, id => ({ id, ...discardOf(opened, id) }))
 
-			let next = seven(game)
+					for (const { turn } of captured) {
+						expect(turn.expected.revision).toBe(opened.revision)
+						expect(turn.expected.generation).toBe(opened.generation)
+					}
 
-			for (const id of ["A", "B", "C"]) {
-				roundTrip(next)
-				const turn = actingView(next).turn
+					for (const seat of opened.seats)
+						if (!scenario.owing.includes(seat.id))
+							expect(projectFor({ game: opened, viewer: seat.id }).turn).toEqual({ kind: "none" })
+					let game = opened
 
-				// An unexpected turn phase invalidates the fixture and must fail the test.
-				if (turn.kind !== "discarding") throw new Error("discard")
-				expect(turn.expected.seat).toBe(id)
-				expect(actingView(next).phase).toMatchObject({ seat: "C" })
+					for (const [index, { id, turn, attempt }] of captured.entries()) {
+						roundTrip(game)
+						const before = game
+						game = submit(game, attempt)
+						conserved(game)
+						const done = Array.map(order.slice(0, index + 1), id => id)
+						const left = Array.filter(scenario.owing, id => !done.includes(id))
+						const phase = projectFor({ game, viewer: "C" }).phase
 
-				const resource = first(
-					Array.filter(Resource.literals, r => actingView(next).own.hand[r] > 0),
-				)
+						// The discarding seat lost half its cards, rounded down; every other hand count is unchanged.
+						for (const seat of game.seats)
+							expect(total(seat.hand)).toBe(
+								total(seatOf(before, seat.id).hand) - (seat.id === id ? turn.required : 0),
+							)
+						expect(turn.required).toBe(Math.floor(total(seatOf(opened, id).hand) / 2))
 
-				const attempt: TurnAttempt = {
-					kind: "discard",
-					expected: turn.expected,
-					cards: { ...empty, [resource]: turn.required },
+						if (Array.isReadonlyArrayNonEmpty(left)) {
+							expect(phase).toEqual({ kind: "discarding", seat: "C", dice: [3, 4], owing: left })
+							expect(attemptTurn({ game, attempt })).toEqual({
+								kind: "rejected",
+								reason: { kind: "wrong-seat" },
+							})
+
+							for (const seat of game.seats) {
+								const view = projectFor({ game, viewer: seat.id })
+								expect(view.phase).toEqual(phase)
+
+								if (left.includes(seat.id))
+									expect(view.turn).toEqual(
+										first(Array.filter(captured, c => c.id === seat.id)).turn,
+									)
+								else expect(view.turn).toEqual({ kind: "none" })
+							}
+						} else {
+							expect(phase.kind).toBe("moving-robber")
+							expect(projectFor({ game, viewer: "C" }).turn.kind).toBe("moving-robber")
+							expect(attemptTurn({ game, attempt })).toEqual({
+								kind: "rejected",
+								reason: { kind: "stale-token" },
+							})
+						}
+					}
+
+					expect(game.revision).toBe(opened.revision + scenario.owing.length)
+					roundTrip(game)
 				}
-
-				const before = next
-				next = submit(next, attempt)
-				expect(attemptTurn({ game: next, attempt }).kind).toBe("rejected")
-				expect(before.seats).toEqual(
-					Array.map(game.seats, s =>
-						s.id < id ? first(Array.filter(next.seats, n => n.id === s.id)) : s,
-					),
-				)
 			}
-
-			expect(actingView(next).phase.kind).toBe("moving-robber")
-			expect(next.seats[0]!.hand[Resource.literals[0]!]).toBe(10)
 		})
+	it("rejects stale, duplicate, non-owing, wrong-count and closed-window discards", () => {
+		const opened = windowFor(4, [19, 8, 5, 11])
+		const a = discardOf(opened, "A")
+		const b = discardOf(opened, "B")
+		const d = discardOf(opened, "D")
+
+		const reject = (game: Game, attempt: TurnAttempt) => {
+			const result = attemptTurn({ game, attempt })
+
+			return result.kind === "rejected" ? result.reason.kind : "accepted"
+		}
+
+		// Seat C rolled and owes nothing: no view, and a forged token is refused.
+		expect(projectFor({ game: opened, viewer: "C" }).turn).toEqual({ kind: "none" })
+		expect(reject(opened, { ...b.attempt, expected: { ...b.attempt.expected, seat: "C" } })).toBe(
+			"wrong-seat",
+		)
+
+		// The roller cannot move the robber or end the turn while discards are owed.
+		for (const kind of ["end-turn", "roll"] as const)
+			expect(
+				reject(opened, {
+					kind,
+					expected: { generation: opened.generation, revision: opened.revision, seat: "C" },
+				}),
+			).toBe("wrong-phase")
+		const hex = first(Array.filter(opened.board.hexes, h => h.id !== opened.robber)).id
+		expect(
+			reject(opened, {
+				kind: "move-robber",
+				expected: { generation: opened.generation, revision: opened.revision, seat: "C" },
+				target: { kind: "hex", hex },
+			}),
+		).toBe("wrong-phase")
+
+		// Wrong counts and cards the seat does not hold.
+		for (const cards of [
+			{ ...empty, lumber: 8 },
+			{ ...empty, lumber: 10 },
+			{ ...empty, wool: 9 },
+			{ ...empty, lumber: 0 },
+		])
+			expect(reject(opened, { ...a.attempt, cards })).toBe("invalid-discard")
+
+		const afterD = submit(opened, d.attempt)
+		// Seat D discarded; its own captured attempt is a duplicate.
+		expect(reject(afterD, d.attempt)).toBe("wrong-seat")
+		// A token built from the current revision, not the window's, is stale.
+		expect(
+			reject(afterD, {
+				...b.attempt,
+				expected: { ...b.attempt.expected, revision: afterD.revision },
+			}),
+		).toBe("stale-token")
+		expect(
+			reject(afterD, {
+				...b.attempt,
+				expected: { ...b.attempt.expected, generation: SetupGeneration.make(5) },
+			}),
+		).toBe("stale-token")
+		// Seat B cannot discard seat A's cards, which it does not hold.
+		expect(reject(afterD, { ...b.attempt, cards: a.attempt.cards })).toBe("invalid-discard")
+
+		const afterB = submit(afterD, b.attempt)
+		expect(projectFor({ game: afterB, viewer: "A" }).phase).toMatchObject({ owing: ["A"] })
+		const closed = submit(afterB, a.attempt)
+		expect(projectFor({ game: closed, viewer: "C" }).phase.kind).toBe("moving-robber")
+
+		// After the window closes every captured discard is stale.
+		for (const { attempt } of [a, b, d]) expect(reject(closed, attempt)).toBe("stale-token")
+
+		// Each owing seat kept the other half of its hand.
+		expect(Array.map(closed.seats, s => total(s.hand))).toEqual([10, 4, 5, 6])
+	})
 	it("rejects malformed vectors at the exact schema boundary", () => {
 		for (const cards of [
 			{ ...empty, extra: 0 },
@@ -543,35 +707,44 @@ it("rejects corrupt seven snapshots equally through make and decode", () => {
 
 	const rich = Game.make({
 		...base,
+		revision: GameRevision.make(10),
 		seats: Array.map(base.seats, s => ({
 			...s,
 			hand: { ...empty, brick: 2, lumber: 2, wool: 2, grain: 2 },
 		})),
 	})
 
+	const discarding = (
+		opened: number,
+		owing: readonly SeatId[],
+		dice: readonly [3, 4] | readonly [3, 3] = [3, 4],
+	) => ({
+		kind: "running",
+		remaining: standardDeck(),
+		turn: { seat: "C", timing: { kind: "after-roll", dice }, actionCardUsed: false },
+		activity: { kind: "discarding", window: { opened, owing } },
+	})
+
+	// The fixture itself is a valid window; each case below breaks one rule.
+	expect(
+		Result.isSuccess(
+			Schema.decodeUnknownResult(Game)({ ...rich, progress: discarding(9, ["A", "B"]) }),
+		),
+	).toBe(true)
+
 	for (const progress of [
+		discarding(10, ["B", "A"]),
+		discarding(10, ["A", "A"]),
+		discarding(10, []),
+		discarding(10, ["A"], [3, 3]),
+		discarding(11, ["A"]),
+		discarding(6, ["A"]),
 		{
-			kind: "running",
-			remaining: standardDeck(),
-			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
-			activity: { kind: "discarding", queue: { actor: "B", remaining: ["A"] } },
-		},
-		{
-			kind: "running",
-			remaining: standardDeck(),
-			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
-			activity: { kind: "discarding", queue: { actor: "A", remaining: ["A"] } },
-		},
-		{
-			kind: "running",
-			remaining: standardDeck(),
-			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 3] }, actionCardUsed: false },
+			...discarding(10, ["A"]),
 			activity: { kind: "discarding", queue: { actor: "A", remaining: [] } },
 		},
 		{
-			kind: "running",
-			remaining: standardDeck(),
-			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+			...discarding(10, ["A"]),
 			activity: {
 				kind: "theft-pending",
 				request: { expected: { generation: 4, revision: 0, seat: "A" }, victim: "B", cardCount: 8 },
@@ -593,14 +766,9 @@ it("rejects corrupt seven snapshots equally through make and decode", () => {
 
 	expect(
 		Result.isFailure(
-			Schema.decodeResult(Game)({
+			Schema.decodeUnknownResult(Game)({
 				...emptyGame,
-				progress: {
-					kind: "running",
-					remaining: standardDeck(),
-					turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
-					activity: { kind: "discarding", queue: { actor: "A", remaining: [] } },
-				},
+				progress: discarding(emptyGame.revision, ["A"]),
 			}),
 		),
 	).toBe(true)

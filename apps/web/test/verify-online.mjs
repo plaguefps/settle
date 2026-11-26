@@ -453,19 +453,46 @@ const placeSetup = (seats, count, input) =>
 		process.stdout.write(`PASS online ${count}-seat setup by ${input}, one cookie jar per seat\n`)
 	})
 
+/**
+ * The seats a seven's status says still owe a discard, in roster order:
+ * "Seat B must discard." or "Seats A, B and D must discard."
+ */
+const owingIn = text =>
+	Option.match(Str.match(/Seats? ([A-D](?:, [A-D])*(?: and [A-D])?) must discard/)(text), {
+		onNone: () => [],
+		onSome: match =>
+			Array.map(Array.fromIterable(Str.matchAll(/[A-D]/g)(match[1])), letter => letter[0]),
+	})
+
+/**
+ * The later roster seat discards first. Every owing tab shows its editor
+ * before anyone discards, and keeps it while the others discard.
+ */
+const nextDiscarder = (seats, owing) =>
+	Effect.gen(function* () {
+		for (const id of owing) {
+			const tab = Option.getOrThrow(Array.findFirst(seats, candidate => candidate.id === id))
+			yield* p(() => tab.page.locator("#discard-brick").waitFor())
+		}
+
+		const seat = Option.getOrThrow(
+			Array.findFirst(seats, candidate => candidate.id === Array.lastNonEmpty(owing)),
+		)
+
+		if (owing.length > 1) yield* record("discard-later-first", { seat: seat.id, owing })
+
+		return seat
+	})
+
 const discardAll = seats =>
 	Effect.gen(function* () {
 		for (;;) {
 			const text = yield* status(seats[0].page)
-			const owed = Str.match(/Seat ([A-D]) must discard/)(text)
+			const owing = owingIn(text)
 
-			if (Option.isNone(owed)) return
+			if (owing.length === 0) return
 
-			const seat = Option.getOrThrow(
-				Array.findFirst(seats, candidate => candidate.id === owed.value[1]),
-			)
-
-			yield* p(() => seat.page.locator("#discard-brick").waitFor())
+			const seat = yield* nextDiscarder(seats, owing)
 
 			const fields = yield* p(() =>
 				seat.page.locator('input[id^="discard-"]').evaluateAll(inputs => {
@@ -1161,14 +1188,11 @@ const keyboardSeven = (seats, actor) =>
 
 		for (;;) {
 			const text = yield* status(seats[0].page)
-			const owed = Str.match(/Seat ([A-D]) must discard/)(text)
+			const owing = owingIn(text)
 
-			if (Option.isNone(owed)) break
+			if (owing.length === 0) break
 
-			const seat = Option.getOrThrow(
-				Array.findFirst(seats, candidate => candidate.id === owed.value[1]),
-			)
-
+			const seat = yield* nextDiscarder(seats, owing)
 			yield* waitFocus(seat.page, "discard-brick")
 			const owes = yield* recordFocus(seats, `seat ${seat.id} owes a discard`)
 			steps.push(owes)

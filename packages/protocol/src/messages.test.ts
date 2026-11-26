@@ -299,14 +299,9 @@ describe("server messages", () => {
 		expect(Array.filter(hands, path => !Str.endsWith(".own.hand")(path))).toEqual([])
 		expect(held.length).toBeGreaterThan(0)
 		expect(Array.filter(held, path => !Str.includes(".own.development.")(path))).toEqual([])
-		// The discard queue's `remaining` lists public seats still to discard; the deck's never appears.
+		// The deck's `remaining`, activities, and draw requests never appear.
 		expect(
-			Array.filter(
-				paths,
-				path =>
-					/\.(remaining|activity|request|placements)$/.test(path) &&
-					!Str.endsWith(".queue.remaining")(path),
-			),
+			Array.filter(paths, path => /\.(remaining|activity|request|placements)$/.test(path)),
 		).toEqual([])
 	})
 

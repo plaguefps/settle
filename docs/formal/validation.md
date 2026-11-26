@@ -22,7 +22,10 @@ Source correspondence baseline: `f9d835fe3edfcfc73b28bf17e270d967d46c3f5e`. Loca
 | Room `step` drops the turn attempt `wrong-seat` check      | `room-state.test.ts` accepts another seat's offered attempt                                         |
 | Room `viewFor` projects the host's view for every seat     | `room-state.test.ts` per-seat hand and per-seat view cases fail                                     |
 | Client `isNewer` uses greater-or-equal                     | `room.test.ts` strict order case and the reconnect-snapshot Story fail                              |
-| Discard subtraction reversed                               | Both three- and four-seat ordered-discard cases fail in `seven.test.ts`                             |
+| Discard subtraction reversed                               | Both three- and four-seat every-order discard cases fail in `seven.test.ts`                         |
+| Discard token checked against the current revision         | Every-order discards and the stale, duplicate and closed-window case fail in `seven.test.ts`        |
+| First discard moves to the robber                          | Both three- and four-seat every-order discard cases fail in `seven.test.ts`                         |
+| Owing-seat check dropped                                   | Every-order discards and the stale, duplicate and closed-window case fail in `seven.test.ts`        |
 | Trade debit reversed                                       | Atomic multi-resource hand deltas fail in `negotiation.test.ts`                                     |
 | Action-card OR changed to AND                              | Ready/new separation and promotion cases fail in `development.test.ts`                              |
 

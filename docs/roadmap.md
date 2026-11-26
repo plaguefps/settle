@@ -2,7 +2,7 @@
 
 The goal is a browser version of base Catan for three or four players. These ten milestones are in implementation order.
 
-Progress describes the rewrite on `effect-rewrite`. Milestones one through five are complete and were independently verified within their stated scope. Milestones six and seven run private online rooms on the local worker. Milestone eight is next. A cloud deploy is the final step of milestone ten, the last one.
+Progress describes the rewrite on `effect-rewrite`. Milestones one through five are complete and were independently verified within their stated scope. Milestones six through eight run private online rooms on the local worker. Milestone nine is next. A cloud deploy is the final step of milestone ten, the last one.
 
 Milestones one through five were built and verified on a local hot-seat mode, in which one browser ran every seat. Milestone seven removed that mode, and rooms are now the only way to play. The sections for those milestones record what was verified at the time. Controls that existed only in hot-seat are gone: Restart, the seat-count selector, New board, and the artwork gallery. The same rule journeys now run in rooms.
 
@@ -17,7 +17,7 @@ Milestones one through five were built and verified on a local hot-seat mode, in
 | 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.       | Complete and independently verified for local play.                                             |
 | 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                    | Playable on the local worker. Not deployed. Absent players are milestone eight.                 |
 | 7     | Reliability and usability | Games survive refreshes and reconnects, and stale or invalid actions cannot corrupt state. | Complete on the local worker. Rooms are the only way to play.                                   |
-| 8     | Bots and absent players   | Every decision has a clock, a bot takes over an absent seat, and the player can rejoin.    | In progress. Decision clocks, absent seats, the inactivity disconnect, and rejoining are built. |
+| 8     | Bots and absent players   | Every decision has a clock, a bot takes over an absent seat, and the player can rejoin.    | Complete on the local worker. Every decision has a clock, and absent seats are played by a bot. |
 | 9     | Bot opponents             | A player can add bots to a room on purpose, so one person can play a full game alone.      | Not started.                                                                                    |
 | 10    | Release polish            | Onboarding, presentation, accessibility, and deployment meet the release quality bar.      | Board artwork and rendering exist. Release work is not complete.                                |
 
@@ -159,7 +159,7 @@ A bot acts as soon as it holds a decision, after a short pause of about 500 mill
 
 ### Current progress
 
-In progress. After a seven, every seat that owes a discard now discards at the same time, in any order, as in the real rule; the robber moves after the last discard. `packages/bots` holds the heuristic decision core: `decide` takes one seat's own view and returns an attempt the engine projected for that seat, or none. It covers placement, rolling, building, bank trades, every development card, discards, the robber, and victims; it declines every trade offer and never proposes one. Bot-only three- and four-seat games driven through the room functions reach a winner with no rejected attempt.
+Complete on the local worker. After a seven, every seat that owes a discard now discards at the same time, in any order, as in the real rule; the robber moves after the last discard. `packages/bots` holds the heuristic decision core: `decide` takes one seat's own view and returns an attempt the engine projected for that seat, or none. It covers placement, rolling, building, bank trades, every development card, discards, the robber, and victims; it declines every trade offer and never proposes one. Bot-only three- and four-seat games driven through the room functions reach a winner with no rejected attempt.
 
 Rooms now keep a clock for every decision a seat owes. The values are the operator's, in one config (`apps/server/src/durable-objects/game-room/clock.ts`):
 
@@ -177,6 +177,8 @@ The turn clock pauses during a discard window and while a robber, victim, or fre
 A seat whose placement or turn clock runs out becomes absent. The room closes its sockets with close code 4002 (`inactive`), refuses its moves, and lists it as absent in every seat's view. While it is absent no clock runs for it: the bot plays every decision it owes half a second after the decision arrives, including discards in a seven's window, and declines an offer made to it half a second after the offer arrives. The page shows `Disconnected for inactivity.` with **Join again** and never reconnects on its own; an ordinary drop still reconnects with backoff. Only a socket the player chose to open takes the seat back: the client adds a join marker (`?join=1`) to the first socket after a page load and to **Join again**, and never to a reconnect it makes on its own. The marker carries no authority; the seat cookie still names the seat. A marked socket with the seat's cookie, through **Join again** or by opening the invite link, ends the absence at once: the bot stops and the decision the seat owes starts a fresh clock. An absent seat's unmarked socket is closed with 4002 right after the upgrade, so a tab that lost its network while the seat went absent lands on `Disconnected for inactivity.` when the network returns, and no seat sees it join again until its player presses **Join again**. Roll, robber, victim, free-road, trade, and discard clocks never mark absence. Stored layout 5 holds absent seats; older rooms load with none.
 
 Clock-only three- and four-seat games, where every seat goes absent at its first placement, reach a winner through the room with no rejected move. The `clocks` browser journey shows an idle seat placed, rolled, and played for, then disconnected as absent, an expired offer, and an expired discard window. The `absent` journey shows an idle seat disconnected for inactivity and staying off, the bot declining an offer to it and rolling for it well inside the clocks it would otherwise wait for, and the seat joining again and playing its own turn on a normal clock.
+
+[PR 229](https://github.com/PlagueFPS/settle/pull/229) adds the bot decision core. [PR 230](https://github.com/PlagueFPS/settle/pull/230) makes discards simultaneous. [PR 231](https://github.com/PlagueFPS/settle/pull/231) adds decision clocks. [PR 232](https://github.com/PlagueFPS/settle/pull/232) adds absent seats, the inactivity disconnect, and rejoining.
 
 ## 9. Bot opponents
 

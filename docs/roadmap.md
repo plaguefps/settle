@@ -17,7 +17,7 @@ Milestones one through five were built and verified on a local hot-seat mode, in
 | 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.       | Complete and independently verified for local play.                             |
 | 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                    | Playable on the local worker. Not deployed. Absent players are milestone eight. |
 | 7     | Reliability and usability | Games survive refreshes and reconnects, and stale or invalid actions cannot corrupt state. | Complete on the local worker. Rooms are the only way to play.                   |
-| 8     | Bots and absent players   | Every decision has a clock, a bot takes over an absent seat, and the player can rejoin.    | Not started. Timer rules are agreed. The bots package is a scaffold.            |
+| 8     | Bots and absent players   | Every decision has a clock, a bot takes over an absent seat, and the player can rejoin.    | In progress. The heuristic decision core exists. It is not wired into rooms.    |
 | 9     | Bot opponents             | A player can add bots to a room on purpose, so one person can play a full game alone.      | Not started.                                                                    |
 | 10    | Release polish            | Onboarding, presentation, accessibility, and deployment meet the release quality bar.      | Board artwork and rendering exist. Release work is not complete.                |
 
@@ -159,7 +159,7 @@ A bot acts as soon as it holds a decision, after a short pause of about 500 mill
 
 ### Current progress
 
-Not started. `packages/bots` is a scaffold. There are no clocks, so today the game waits for an absent player. The planned design is heuristic: the bot scores the legal options the engine projects for its seat and picks the best one. Discards are taken one seat at a time today; the agreed rule makes them simultaneous.
+In progress. `packages/bots` holds the heuristic decision core: `decide` takes one seat's own view and returns an attempt the engine projected for that seat, or none. It covers placement, rolling, building, bank trades, every development card, discards, the robber, and victims; it declines every trade offer and never proposes one. Bot-only three- and four-seat games driven through the room functions reach a winner with no rejected attempt. The bot is not yet wired into rooms. There are no clocks, so today the game waits for an absent player. Discards are taken one seat at a time today; the agreed rule makes them simultaneous.
 
 ## 9. Bot opponents
 

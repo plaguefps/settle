@@ -11,7 +11,7 @@ Settle is a Vite+ workspace monorepo for browser-based base Catan for three or f
 | `packages/game-model`  | Shared board IDs, schemas, integer topology, and deterministic board generation.                                                       |
 | `packages/game-engine` | Headless rules and projections. Owns Setup and Game snapshots, validation, legal targets, production, purchases, and turn transitions. |
 | `packages/protocol`    | Schema-backed HTTP and WebSocket contracts. `ServerMessage` can carry only per-seat views, never `Game` or `Setup`.                    |
-| `packages/bots`        | Scaffold for bot planning and heuristics.                                                                                              |
+| `packages/bots`        | Heuristic bot decisions from one seat's own view. Not yet wired into rooms; see its README.                                            |
 | `packages/tsconfig`    | Shared TypeScript configuration used by all source workspaces.                                                                         |
 
 `infra/` owns infrastructure and deployment composition. `infra/alchemy.run.ts` composes the Foldkit `Web` site, whose entry `apps/web/src/worker.ts` forwards `/api/*` to the `Backend` worker over a service binding. Run it locally with `vpr dev:online` (`alchemy dev --no-input`). Never run `alchemy deploy` without the operator's go.

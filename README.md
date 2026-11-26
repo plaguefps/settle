@@ -66,4 +66,4 @@ Open the local URL printed by the preview command. The preview serves the site a
 
 ## Project status
 
-The [roadmap](docs/roadmap.md) lists the nine milestones, their finish lines, and current progress. [AGENTS.md](AGENTS.md) contains package responsibilities, architecture, and development checks.
+The [roadmap](docs/roadmap.md) lists the ten milestones, their finish lines, and current progress. [AGENTS.md](AGENTS.md) contains package responsibilities, architecture, and development checks.

@@ -1,8 +1,8 @@
 # Base Catan roadmap
 
-The goal is a browser version of base Catan for three or four players. These nine milestones are in implementation order.
+The goal is a browser version of base Catan for three or four players. These ten milestones are in implementation order.
 
-Progress describes the rewrite on `effect-rewrite`. Milestones one through five are complete and were independently verified within their stated scope. Milestones six and seven run private online rooms on the local worker. Milestone eight is next. A cloud deploy is the final step of milestone nine, the last one.
+Progress describes the rewrite on `effect-rewrite`. Milestones one through five are complete and were independently verified within their stated scope. Milestones six and seven run private online rooms on the local worker. Milestone eight is next. A cloud deploy is the final step of milestone ten, the last one.
 
 Milestones one through five were built and verified on a local hot-seat mode, in which one browser ran every seat. Milestone seven removed that mode, and rooms are now the only way to play. The sections for those milestones record what was verified at the time. Controls that existed only in hot-seat are gone: Restart, the seat-count selector, New board, and the artwork gallery. The same rule journeys now run in rooms.
 
@@ -18,7 +18,8 @@ Milestones one through five were built and verified on a local hot-seat mode, in
 | 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                    | Playable on the local worker. Not deployed. Absent players are milestone eight. |
 | 7     | Reliability and usability | Games survive refreshes and reconnects, and stale or invalid actions cannot corrupt state. | Complete on the local worker. Rooms are the only way to play.                   |
 | 8     | Bots and absent players   | Every decision has a clock, a bot takes over an absent seat, and the player can rejoin.    | Not started. Timer rules are agreed. The bots package is a scaffold.            |
-| 9     | Release polish            | Onboarding, presentation, accessibility, and deployment meet the release quality bar.      | Board artwork and rendering exist. Release work is not complete.                |
+| 9     | Bot opponents             | A player can add bots to a room on purpose, so one person can play a full game alone.      | Not started.                                                                    |
+| 10    | Release polish            | Onboarding, presentation, accessibility, and deployment meet the release quality bar.      | Board artwork and rendering exist. Release work is not complete.                |
 
 ## 1. Initial placement
 
@@ -104,7 +105,7 @@ Friends can create a private room, join through an invite link, take guest seats
 
 A `GameRoom` Durable Object owns each room's state, randomness, and every action, and stores one versioned record per accepted transition. Each socket receives only its own seat's view: its own hand and development cards, and counts for everyone else. A player creates a room at `/`, shares the `/r/<code>` invite link, and starts once seats A to C or A to D are taken. In the lobby the host can remove a player, who then needs the invite link to return. A joiner always gets the lowest free seat, so the roster cannot hold a gap. Seats are guest seats held by an HttpOnly per-room cookie that stays valid for the whole game, so reloading or reconnecting returns to the same seat. The client reconnects with backoff and drops stale or duplicate views; the room rejects stale and other seats' commands.
 
-Not yet done: a Cloudflare deploy. Everything is proven only on local workerd, and the first deploy is the final step of milestone nine. Turn timers and absent players are not handled. Milestone eight lets a bot take an absent seat while its player can always rejoin.
+Not yet done: a Cloudflare deploy. Everything is proven only on local workerd, and the first deploy is the final step of milestone ten. Turn timers and absent players are not handled. Milestone eight lets a bot take an absent seat while its player can always rejoin.
 
 ## 7. Reliability and usability
 
@@ -112,7 +113,7 @@ Not yet done: a Cloudflare deploy. Everything is proven only on local workerd, a
 
 Players can refresh or reconnect without losing a match or exposing hidden information. Invalid and outdated actions cannot corrupt state. Pending decisions, errors, and recovery paths are understandable.
 
-Responsive layout, named browsers and devices, and whole-game accessibility moved to milestone nine. The controls they would test are provisional and will be rebuilt there.
+Responsive layout, named browsers and devices, and whole-game accessibility moved to milestone ten. The controls they would test are provisional and will be rebuilt there.
 
 ### Current progress
 
@@ -137,22 +138,22 @@ Known limits:
 
 ### Finish line
 
-A game in progress never stalls or ends because a player left. Every decision a seat owes has a clock that the room keeps. When a clock runs out, a bot acts for that seat. The player can rejoin at any time and take the seat back. A bot receives only its own seat's view, exactly as a browser does, and never reads another seat's hand or the deck. The bot plays legal, sensible base Catan through every decision a seat can owe: placement, rolling, building, discards, the robber, development cards, and trade responses.
+A game in progress never stalls or ends because a player left. Every decision a seat owes has a clock that the room keeps. When a clock runs out, the room acts for that seat. It rolls, cancels the offer, or lets a bot decide. The player can rejoin at any time and take the seat back. A bot receives only its own seat's view, exactly as a browser does, and never reads another seat's hand or the deck. The bot plays legal, sensible base Catan through every decision a seat can owe: placement, rolling, building, discards, the robber, development cards, and trade responses.
 
 The agreed clocks apply to every player:
 
-| Decision                                                  | Clock                                                                                                  | When it runs out                            |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
-| A seat's initial placement                                | 3 minutes                                                                                              | The bot places for that seat.               |
-| Before the roll                                           | 10 seconds                                                                                             | The room rolls.                             |
-| The turn after rolling                                    | 1 minute. Each action adds 15 seconds, up to 1 minute 30 seconds. Per-action amounts may change later. | The bot plays out the turn.                 |
-| Moving the robber, choosing a victim, or a card's choices | 10 seconds each                                                                                        | The bot chooses.                            |
-| A trade offer or counter                                  | 10 seconds, fresh for each new offer or counter                                                        | The offer is cancelled.                     |
-| A discard                                                 | 15 seconds, one shared window; every seat that owes a discard discards at once                         | The bot discards for each seat still owing. |
+| Decision                                                  | Clock                                                                                                                   | When it runs out                            |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| A seat's initial placement                                | 3 minutes                                                                                                               | The bot places for that seat.               |
+| Before the roll                                           | 10 seconds                                                                                                              | The room rolls.                             |
+| The turn after rolling                                    | 1 minute. Each action the seat chooses adds 15 seconds, up to 1 minute 30 seconds. Per-action amounts may change later. | The bot plays out the turn.                 |
+| Moving the robber, choosing a victim, or a card's choices | 10 seconds each                                                                                                         | The bot chooses.                            |
+| A trade offer or counter                                  | 10 seconds, fresh for each new offer or counter                                                                         | The offer is cancelled.                     |
+| A discard                                                 | 15 seconds, one shared window; every seat that owes a discard discards at once                                          | The bot discards for each seat still owing. |
 
-The turn clock pauses while other seats discard. It keeps running during a trade offer, so offers cannot stretch a turn. If the turn clock runs out while an offer is open, the offer is cancelled.
+The turn clock pauses while any seat discards. It keeps running during a trade offer, and offers add no time, so offers cannot stretch a turn. If the turn clock runs out while an offer is open, the offer is cancelled.
 
-When a turn clock runs out, the bot plays out the rest of that turn, and the seat counts as absent. The room disconnects that player's browser for inactivity, and the browser does not reconnect on its own. The bot then plays the seat's later decisions as soon as they arrive. The player takes the seat back by joining again, and picks up wherever the bot left off. Each browser shows a plain text countdown for the decision in front of it.
+When a turn clock runs out, the bot plays out the rest of that turn. When a turn or placement clock runs out, the seat counts as absent. The room disconnects that player's browser for inactivity, and the browser does not reconnect on its own. The bot then plays the seat's later decisions as soon as they arrive. The player takes the seat back by joining again, and picks up wherever the bot left off. Each browser shows a plain text countdown for the decision in front of it.
 
 A bot acts as soon as it holds a decision, after a short pause of about 500 milliseconds so players can follow and later animations can finish. In this milestone a bot declines every trade offer and proposes none.
 
@@ -160,16 +161,26 @@ A bot acts as soon as it holds a decision, after a short pause of about 500 mill
 
 Not started. `packages/bots` is a scaffold. There are no clocks, so today the game waits for an absent player. The planned design is heuristic: the bot scores the legal options the engine projects for its seat and picks the best one. Discards are taken one seat at a time today; the agreed rule makes them simultaneous.
 
-## 9. Release polish
+## 9. Bot opponents
 
 ### Finish line
 
-New players can understand how to join and play without developer help. Onboarding, rule guidance, sound, and purposeful animation support the finished game. Keyboard, touch, responsive layouts, and accessibility, including screen readers, work across the complete game on named browsers and devices. Bots judge and propose trades. Production deployment and monitoring are verified. Final browser and device checks confirm the release works outside the development environment.
+A player can fill empty seats with bots on purpose, so one person can play a complete game alone, and friends can play with fewer than three people. Bots play well enough to be a fair challenge. They judge offers, accept fair trades, and propose their own. They see only their own seat's view, exactly as in milestone eight.
 
 ### Current progress
 
-The game has terrain and building artwork, a rendered board, and tile-highlight animation infrastructure. It has no completed onboarding, sound experience, or verified production deployment. The trade, discard, and card-choice inputs are provisional typed fields. Another seat's action clears one that is being filled in and drops keyboard focus; this is left for the input rebuild, where a trade is built by clicking resource cards on each side, and was not fixed in milestone seven. Layout is checked only at 360px in the setup journey, all browser proof is from Chromium, and whole-game accessibility is not verified. Bots decline every trade until this milestone. Absent players are handled in milestone eight. The first Cloudflare deploy is this milestone's final step. The existing production bundle-size warning remains.
+Not started. Milestone eight's bot is a stand-in for absent players: it declines every trade and is not meant to be strong. [Bots](bots.md) lists its measured limits and the planned improvements.
+
+## 10. Release polish
+
+### Finish line
+
+New players can understand how to join and play without developer help. Onboarding, rule guidance, sound, and purposeful animation support the finished game. Keyboard, touch, responsive layouts, and accessibility, including screen readers, work across the complete game on named browsers and devices. Production deployment and monitoring are verified. Final browser and device checks confirm the release works outside the development environment.
+
+### Current progress
+
+The game has terrain and building artwork, a rendered board, and tile-highlight animation infrastructure. It has no completed onboarding, sound experience, or verified production deployment. The trade, discard, and card-choice inputs are provisional typed fields. Another seat's action clears one that is being filled in and drops keyboard focus; this is left for the input rebuild, where a trade is built by clicking resource cards on each side, and was not fixed in milestone seven. Layout is checked only at 360px in the setup journey, all browser proof is from Chromium, and whole-game accessibility is not verified. Absent players are handled in milestone eight. The first Cloudflare deploy is this milestone's final step. The existing production bundle-size warning remains.
 
 ## Scope beyond these milestones
 
-Bots as chosen opponents, public matchmaking, rankings, profiles, spectators, chat, advanced replays, expansions, and house rules remain deferred. They are not requirements for the first complete private online base game.
+Public matchmaking, rankings, profiles, spectators, chat, advanced replays, expansions, and house rules remain deferred. They are not requirements for the first complete private online base game.

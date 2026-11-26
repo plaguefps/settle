@@ -1039,9 +1039,14 @@ const tabToButton = (page, name) =>
 const tabToCheckbox = page =>
 	Effect.gen(function* () {
 		for (let i = 0; i < 120; i++) {
-			const role = yield* p(() => page.evaluate(() => document.activeElement?.getAttribute("role")))
+			const focused = yield* p(() =>
+				page.evaluate(
+					() =>
+						document.activeElement?.matches('[role="checkbox"], input[type="checkbox"]') ?? false,
+				),
+			)
 
-			if (role === "checkbox") return
+			if (focused === true) return
 			yield* p(() => page.keyboard.press("Tab"))
 		}
 

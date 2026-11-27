@@ -1,6 +1,6 @@
 import type { Html } from "@effect/ui/html"
 import { type DecisionClock, type LobbyView } from "@settle/protocol"
-import { Array, Option, String as Str } from "effect"
+import { Array, Option, pipe, String as Str } from "effect"
 import { ClockPanel } from "./clock-view"
 import { Message } from "./message"
 import {
@@ -277,25 +277,16 @@ const roomControls = (model: OnlineModel, h: Html.H<Message>) => [
 	),
 ]
 
+/** One clock's part of the panel key: its decision, seats, timer kind, and time left. */
+const clockPart = ({ decision, seats, timer }: DecisionClock) =>
+	pipe(
+		[decision, Array.join(seats, ""), timer.kind, timer.kind === "bot" ? "" : String(timer.left)],
+		Array.join(":"),
+	)
+
 /** One key per view and clock set: a new one remounts the panel's countdown. */
 const clockKey = (version: number, clocks: ReadonlyArray<DecisionClock>) =>
-	Array.join(
-		[
-			String(version),
-			...Array.map(clocks, ({ decision, seats, timer }) =>
-				Array.join(
-					[
-						decision,
-						Array.join(seats, ""),
-						timer.kind,
-						timer.kind === "bot" ? "" : String(timer.left),
-					],
-					":",
-				),
-			),
-		],
-		"|",
-	)
+	pipe(clocks, Array.map(clockPart), Array.prepend(String(version)), Array.join("|"))
 
 /**
  * The held view's clocks. A new view or new clocks remount the panel, so its

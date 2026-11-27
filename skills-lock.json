@@ -1,27 +1,6 @@
 {
   "version": 1,
   "skills": {
-    "audit-program": {
-      "source": "foldkit/foldkit",
-      "sourceType": "github",
-      "skillPath": "skills/audit-program/SKILL.md",
-      "computedHash": "0e814c1825f84e042f6a92a5170e8ef0f6537701028b781e65f1cf093ae7dd8b",
-      "ref": "54f8bcd443b4fd18952403a3d02e212abf872d58"
-    },
-    "foldkit": {
-      "source": "foldkit/foldkit",
-      "sourceType": "github",
-      "skillPath": "skills/foldkit/SKILL.md",
-      "computedHash": "4ebf3b09d6d77e7a31d6a3da9c7e311dd3e800f60bef6f92d7006eaf56ac572c",
-      "ref": "54f8bcd443b4fd18952403a3d02e212abf872d58"
-    },
-    "generate-program": {
-      "source": "foldkit/foldkit",
-      "sourceType": "github",
-      "skillPath": "skills/generate-program/SKILL.md",
-      "computedHash": "fc973f8a80562a0151881133c60ed4a5f1b75c941dc8c00a8cfd71fd21d47986",
-      "ref": "54f8bcd443b4fd18952403a3d02e212abf872d58"
-    },
     "migrate-radix-to-base": {
       "source": "shadcn/ui",
       "sourceType": "github",

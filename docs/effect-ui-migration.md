@@ -24,6 +24,5 @@ These three places gain the most from Effect UI. They are ranked by how much cod
 ## What is still open
 
 - The three places above are done only for the countdown.
-- `.agents/skills/foldkit`, `generate-program`, and `audit-program` still describe Foldkit.
 - No production deploy was tried. The first deploy stays deferred to Release polish.
 - The snapshot moves with Effect UI's `main`. Pin a newer commit on purpose, and run the browser journeys after the change.

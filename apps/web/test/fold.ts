@@ -1,30 +1,33 @@
 import type { Message } from "../src/message"
 import type { OnlineModel } from "../src/online"
-import type { Steps } from "@effect/ui/testing"
-import { Story } from "@effect/ui/testing"
+import type { Command } from "@effect/ui"
 import { Array } from "effect"
 import { AppNoDeps } from "../src/application"
 
-/** A Command the page issued, as a Story's pending list holds it. */
-export type Issued = Steps.Pending<Message>["command"]
+type Next = ReturnType<typeof AppNoDeps.update>
+
+/** A Command the page's update issued. Nothing runs it. */
+export type Issued = Exclude<Next["commands"][number], Command.Interrupt>
+
+const issued = (command: Next["commands"][number]): Issued => {
+	// The page issues no Interrupt. Throwing keeps one from dropping out of the list unseen.
+	if (command._tag === "Interrupt") throw new Error(`The page interrupted ${command.name}`)
+
+	return command
+}
 
 /**
- * Sends `messages` to the page in order, starting from `start`, and returns
- * the Model they lead to with every Command they issued, oldest first. No
- * Command settles: each is kept pending, so the next message is not blocked.
+ * Runs the page's update on `messages` in order, starting from `start`, and
+ * returns the Model they lead to with every Command they issued, oldest first.
  */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a fixture, called with both arguments.
-export const fold = (start: OnlineModel, messages: ReadonlyArray<Message>) => {
-	const s = Story.start(AppNoDeps, { origin: start.origin, code: start.code }).given(start)
+export const fold = (start: OnlineModel, messages: ReadonlyArray<Message>) =>
+	Array.reduce(
+		messages,
+		{ model: start, commands: Array.empty<Issued>() },
+		({ model, commands }, message) => {
+			const next = AppNoDeps.update(model, message, { origin: model.origin, code: model.code })
 
-	const commands = Array.flatMap(messages, message => {
-		const seen = s.pending.length
-		const issued = Array.map(Array.drop(s.send(message).pending, seen), ({ command }) => command)
-
-		for (const command of issued) s.keepPending(command)
-
-		return issued
-	})
-
-	return { model: s.model, commands }
-}
+			return { model: next.model, commands: [...commands, ...Array.map(next.commands, issued)] }
+		},
+	)

@@ -21,14 +21,7 @@ import {
 import { css, sceneOf, text, type Tab } from "../test/scene"
 import { ClockPanel } from "./clock-view"
 import { developmentAttempts } from "./development-view"
-import {
-	FocusOnline,
-	inactiveText,
-	initOnline,
-	removedText,
-	updateOnline,
-	type OnlineModel,
-} from "./online"
+import { FocusOnline, inactiveText, initOnline, removedText, type OnlineModel } from "./online"
 
 const seats = ["A", "B", "C"] as const satisfies ReadonlyArray<SeatId>
 
@@ -36,8 +29,7 @@ const at = (game: Game, viewer: SeatId) => seatedWith(frameOf({ game, viewer, ve
 
 const { role } = HtmlLocator
 
-const run = (model: OnlineModel, steps: (s: Tab) => Tab) =>
-	sceneOf({ update: updateOnline, model, steps })
+const run = (model: OnlineModel, steps: (s: Tab) => Tab) => sceneOf({ model, steps })
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 

@@ -4,10 +4,10 @@ import { type DecisionClock, type View } from "@settle/protocol"
 import { Effect, Option, type Scope } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import { code, frameOf, offerGame, origin, rollGame, seatedWith } from "../test/online-fixture"
-import { onlineComponent } from "./application"
+import { AppNoDeps } from "./application"
 import { absentLines, ClockPanel, clockLines } from "./clock-view"
 import { Message } from "./message"
-import { describeChange, updateOnline } from "./online"
+import { describeChange } from "./online"
 
 const roll: DecisionClock = {
 	decision: "roll",
@@ -22,7 +22,7 @@ const withClocks = (version: number, clocks: ReadonlyArray<DecisionClock>): View
 
 const frameMessage = (view: View) => Message.ReceivedFrame({ epoch: 1, message: view })
 
-const App = onlineComponent(updateOnline)
+const App = AppNoDeps
 
 /** Runs a story; its end check runs when the scope closes. */
 const run = (story: Effect.Effect<void, never, Scope.Scope>) => Effect.runSync(Effect.scoped(story))

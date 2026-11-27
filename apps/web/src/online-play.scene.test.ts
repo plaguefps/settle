@@ -26,9 +26,8 @@ import { discardGame, robberGame, victimGame } from "../test/online-fixture"
 import {
 	fakeRoom,
 	rollingRoom,
-	roomAnswers,
-	roomAnswersFocusing,
 	type FakeRoom,
+	type SeatRoom,
 	type Table,
 } from "../test/online-room"
 import { css, sceneOf, text, type Tab } from "../test/scene"
@@ -67,9 +66,12 @@ const costs: Record<"road" | "settlement" | "city", Partial<Hand>> = {
 
 const { role } = HtmlLocator
 
-/** `viewer`'s tab, connected and holding the room's current view, driven by `steps`. */
-const tab = (room: FakeRoom, viewer: SeatId, steps: (s: Tab) => Tab) =>
-	sceneOf({ update: room.update, model: room.tab(viewer), steps })
+/**
+ * `viewer`'s tab, connected and holding the room's current view, driven by
+ * `steps`, which answer its sends through `seat`.
+ */
+const tab = (room: FakeRoom, viewer: SeatId, steps: (s: Tab, seat: SeatRoom) => Tab) =>
+	sceneOf({ model: room.tab(viewer), steps: s => steps(s, room.as(viewer)) })
 
 const isProjection = Schema.is(BoardProjection)
 
@@ -100,7 +102,7 @@ describe("online setup", () => {
 		if (progress.kind !== "settlement") throw new Error("Expected a settlement")
 		const room = fakeRoom({ kind: "placing", setup })
 
-		tab(room, "A", s =>
+		tab(room, "A", (s, seatRoom) =>
 			s
 				.expect(role("heading", { name: "Initial placement" }))
 				.toExist()
@@ -111,7 +113,7 @@ describe("online setup", () => {
 				})
 				.change(css("#placement-target"), Array.getUnsafe(progress.legalVertices, 0))
 				.click(role("button", { name: "Place settlement" }))
-				.pipe(roomAnswers(1))
+				.pipe(seatRoom.answers(1))
 				.expect(
 					text(`Seat A placed a settlement at ${Array.getUnsafe(progress.legalVertices, 0)}.`),
 				)
@@ -138,11 +140,11 @@ describe("online setup", () => {
 			if (last?.kind !== "road") throw new Error("Expected a road")
 			const room = fakeRoom({ kind: "placing", setup })
 
-			tab(room, "A", s =>
+			tab(room, "A", (s, seatRoom) =>
 				s
 					.change(css("#placement-target"), last.edge)
 					.click(role("button", { name: "Place road" }))
-					.pipe(roomAnswersFocusing(1, "#roll"))
+					.pipe(seatRoom.answersFocusing(1, "#roll"))
 					.expect(text("Initial placement complete."))
 					.toExist()
 					.expect(role("button", { name: "Roll dice" }))
@@ -183,10 +185,10 @@ describe("online turns", () => {
 		const brick = (seat: SeatId) => ({ ...handOf(game, seat), brick: handOf(game, seat).brick + 1 })
 		const rolled = { A: brick("A"), B: handOf(game, "B"), C: brick("C") }
 
-		tab(room, "A", s =>
+		tab(room, "A", (s, seatRoom) =>
 			s
 				.click(role("button", { name: "Roll dice" }))
-				.pipe(roomAnswersFocusing(1, "#maritime-pair"))
+				.pipe(seatRoom.answersFocusing(1, "#maritime-pair"))
 				.expect(text("Seat A rolled 2 + 2 = 4."))
 				.toExist()
 				.expect(css(`${panel("A")} dl`))
@@ -196,7 +198,7 @@ describe("online turns", () => {
 				.expect(css("#turn-status"))
 				.toHaveText("Seat A. Build, trade or end turn.")
 				.click(role("button", { name: "End turn" }))
-				.pipe(roomAnswersFocusing(2, "#turn-status"))
+				.pipe(seatRoom.answersFocusing(2, "#turn-status"))
 				.expect(text("Seat A ended turn. Seat B to roll."))
 				.toExist(),
 		)
@@ -235,10 +237,10 @@ describe("online turns", () => {
 		const room = rollingRoom({ table: playing(game), dice: [[5, 6]], watching: [] })
 		const before = handOf(game, "A")
 
-		tab(room, "A", s =>
+		tab(room, "A", (s, seatRoom) =>
 			s
 				.click(role("button", { name: "Roll dice" }))
-				.pipe(roomAnswers(1))
+				.pipe(seatRoom.answers(1))
 				.expect(css(`${panel("A")} dl`))
 				.toHaveText(handText({ ...before, wool: before.wool + 2 })),
 		)
@@ -262,10 +264,10 @@ describe("online turns", () => {
 
 		const room = rollingRoom({ table: playing(game), dice: [[3, 4]], watching: [] })
 
-		tab(room, "A", s =>
+		tab(room, "A", (s, seatRoom) =>
 			s
 				.click(role("button", { name: "Roll dice" }))
-				.pipe(roomAnswersFocusing(1, "#placement-target"))
+				.pipe(seatRoom.answersFocusing(1, "#placement-target"))
 				.expect(css("#turn-status"))
 				.toHaveText("Seat A rolled seven. Move the robber to a different hex.")
 				.expect(role("button", { name: turnControls }))
@@ -328,12 +330,12 @@ describe("online turns", () => {
 			const before = handOf(game, "A")
 			const paid = Record.map(before, (cards, resource) => cards - (costs[kind][resource] ?? 0))
 
-			tab(room, "A", s =>
+			tab(room, "A", (s, seatRoom) =>
 				s
 					.change(css("#build-kind"), kind)
 					.change(css("#placement-target"), target)
 					.click(role("button", { name: `Build ${kind}` }))
-					.pipe(roomAnswers(1))
+					.pipe(seatRoom.answers(1))
 					.expect(text(`Seat A placed a ${kind} at ${target}.`))
 					.toExist()
 					.expect(css(`${panel("A")} .owned-pieces`))
@@ -358,7 +360,7 @@ describe("online turns", () => {
 		const count = (seat: SeatId) =>
 			Array.reduce(Record.values(handOf(game, seat)), 0, (sum, cards) => sum + cards)
 
-		tab(room, "A", s =>
+		tab(room, "A", (s, seatRoom) =>
 			s
 				.expect(css(`${panel("A")} dd`))
 				.toHaveCount(5)
@@ -369,7 +371,7 @@ describe("online turns", () => {
 				.expect(css(`${panel("B")} dd`))
 				.toHaveCount(0)
 				.click(role("button", { name: "End turn" }))
-				.pipe(roomAnswers(1))
+				.pipe(seatRoom.answers(1))
 				.expect(css(`${panel("A")} dd`))
 				.toHaveCount(5)
 				.expect(css(`${panel("B")} dd`))
@@ -421,13 +423,13 @@ describe("online turns", () => {
 		const before = handOf(game, "A")
 		const room = fakeRoom(playing(game))
 
-		tab(room, "A", s =>
+		tab(room, "A", (s, seatRoom) =>
 			s
 				.change(css("#maritime-pair"), `${attempt.give}:${attempt.receive}`)
 				.expect(text(`Pay ${rate} ${attempt.give}. Receive 1 ${attempt.receive}.`))
 				.toExist()
 				.click(role("button", { name: "Exchange cards" }))
-				.pipe(roomAnswers(1))
+				.pipe(seatRoom.answers(1))
 				.expect(css(`${panel("A")} dl`))
 				.toHaveText(
 					handText({
@@ -441,7 +443,7 @@ describe("online turns", () => {
 				.expect(css("#maritime-pair"))
 				.toHaveValue("")
 				.click(role("button", { name: "End turn" }))
-				.pipe(roomAnswers(2))
+				.pipe(seatRoom.answers(2))
 				.expect(role("button", { name: "End turn" }))
 				.toHaveCount(0),
 		)
@@ -471,11 +473,11 @@ describe("online turns", () => {
 		const { edge } = attempt.target
 		const room = fakeRoom(playing(game))
 
-		tab(room, "A", s =>
+		tab(room, "A", (s, seatRoom) =>
 			s
 				.change(css("#placement-target"), edge)
 				.click(role("button", { name: "Build road" }))
-				.pipe(roomAnswersFocusing(1, "#turn-status"))
+				.pipe(seatRoom.answersFocusing(1, "#turn-status"))
 				.expect(text("Seat A wins with 10 points."))
 				.toExist()
 				.expect(css("#turn-status"))
@@ -505,7 +507,7 @@ describe("online seven", () => {
 				.toExist(),
 		)
 
-		tab(room, "C", s =>
+		tab(room, "C", (s, seatRoom) =>
 			s
 				.expect(css("#turn-status"))
 				.toHaveText("Seat A rolled seven. Seats B and C must discard.")
@@ -515,7 +517,7 @@ describe("online seven", () => {
 				.type(css("#discard-brick"), "0")
 				.type(css("#discard-ore"), "0")
 				.click(role("button", { name: "Discard cards" }))
-				.pipe(roomAnswersFocusing(1, "#turn-status"))
+				.pipe(seatRoom.answersFocusing(1, "#turn-status"))
 				.expect(text("Seat C discarded 4 cards."))
 				.toExist()
 				.expect(css("#turn-status"))
@@ -524,7 +526,7 @@ describe("online seven", () => {
 				.toHaveCount(0),
 		)
 
-		tab(room, "B", s =>
+		tab(room, "B", (s, seatRoom) =>
 			s
 				.expect(css("#turn-status"))
 				.toHaveText("Seat A rolled seven. Seat B must discard.")
@@ -534,7 +536,7 @@ describe("online seven", () => {
 				.type(css("#discard-brick"), "0")
 				.type(css("#discard-ore"), "0")
 				.click(role("button", { name: "Discard cards" }))
-				.pipe(roomAnswersFocusing(1, "#turn-status"))
+				.pipe(seatRoom.answersFocusing(1, "#turn-status"))
 				.expect(text("Seat B discarded 5 cards."))
 				.toExist()
 				.expect(css("#discard-brick"))
@@ -561,15 +563,15 @@ describe("online seven", () => {
 
 		const room = fakeRoom(playing(robber))
 
-		tab(room, "A", s =>
+		tab(room, "A", (s, seatRoom) =>
 			s
 				.change(css("#placement-target"), target)
 				.click(role("button", { name: "Move robber to hex" }))
-				.pipe(roomAnswersFocusing(1, "#victim-0"))
+				.pipe(seatRoom.answersFocusing(1, "#victim-0"))
 				.expect(text(`The robber moved to ${target}.`))
 				.toExist()
 				.click(role("button", { name: /^Steal from seat B/ }))
-				.pipe(roomAnswersFocusing(2, "#maritime-pair"))
+				.pipe(seatRoom.answersFocusing(2, "#maritime-pair"))
 				.expect(text("Seat A stole 1 card from seat B."))
 				.toExist()
 				.expect(role("button", { name: "End turn" }))
@@ -597,21 +599,21 @@ describe("online negotiation", () => {
 
 		const room = fakeRoom(playing(game))
 
-		tab(room, "B", s =>
+		tab(room, "B", (s, seatRoom) =>
 			s
 				.click(role("button", { name: "Propose as seat B to seat A" }))
 				.pipe(focused("#trade-give-lumber"))
 				.type(css("#trade-give-brick"), "1")
 				.type(css("#trade-receive-ore"), "1")
 				.click(role("button", { name: "Send offer" }))
-				.pipe(roomAnswers(1))
+				.pipe(seatRoom.answers(1))
 				.expect(text("Seat B offered seat A give 1 brick; request 1 ore."))
 				.toExist()
 				.expect(css("#trade-give-brick"))
 				.toHaveCount(0),
 		)
 
-		tab(room, "A", s =>
+		tab(room, "A", (s, seatRoom) =>
 			s
 				.expect(role("button", { name: "End turn" }))
 				.toHaveCount(0)
@@ -620,17 +622,17 @@ describe("online negotiation", () => {
 				.type(css("#trade-give-ore"), "2")
 				.type(css("#trade-receive-brick"), "1")
 				.click(role("button", { name: "Send counteroffer" }))
-				.pipe(roomAnswers(1))
+				.pipe(seatRoom.answers(1))
 				.expect(role("button", { name: "Accept as seat A" }))
 				.toHaveCount(0),
 		)
 
 		tab(room, "C", s => s.expect(css(".trade-controls button")).toHaveCount(0))
 
-		tab(room, "B", s =>
+		tab(room, "B", (s, seatRoom) =>
 			s
 				.click(role("button", { name: "Accept as seat B" }))
-				.pipe(roomAnswers(1))
+				.pipe(seatRoom.answers(1))
 				.expect(
 					text(
 						"Seat B accepted seat A to seat B: give 2 ore; request 1 brick. Both payments transferred. Bank unchanged.",
@@ -660,14 +662,14 @@ describe("online negotiation", () => {
 			const game = purchaseGame()
 			const room = fakeRoom(playing(game))
 
-			tab(room, "A", s =>
+			tab(room, "A", (s, seatRoom) =>
 				s
 					.click(role("button", { name: "Propose as seat A to seat B" }))
 					.pipe(focused("#trade-give-lumber"))
 					.type(css("#trade-give-brick"), "1")
 					.type(css("#trade-receive-ore"), "19")
 					.click(role("button", { name: "Send offer" }))
-					.pipe(roomAnswers(1)),
+					.pipe(seatRoom.answers(1)),
 			)
 
 			tab(room, "B", s =>
@@ -678,7 +680,9 @@ describe("online negotiation", () => {
 					.toHaveCount(0),
 			)
 
-			tab(room, closer, s => s.click(role("button", { name: label })).pipe(roomAnswers(1)))
+			tab(room, closer, (s, seatRoom) =>
+				s.click(role("button", { name: label })).pipe(seatRoom.answers(1)),
+			)
 
 			tab(room, "A", s =>
 				s
@@ -709,12 +713,12 @@ describe("online development cards", () => {
 
 		/** The tab `seat` has watched since before the purchase, its log included. */
 		const watching = (seat: SeatId, steps: (s: Tab) => Tab) =>
-			sceneOf({ update: room.update, model: room.watched(seat).model, steps })
+			sceneOf({ model: room.watched(seat).model, steps })
 
-		tab(room, "A", s =>
+		tab(room, "A", (s, seatRoom) =>
 			s
 				.click(role("button", { name: "Buy development card" }))
-				.pipe(roomAnswers(1))
+				.pipe(seatRoom.answers(1))
 				.expect(text("knight: 0 ready; 1 bought this turn"))
 				.toExist()
 				.expect(role("button", { name: "Play knight" }))
@@ -731,11 +735,15 @@ describe("online development cards", () => {
 					.toExist(),
 			)
 
-		tab(room, "A", s =>
-			s.click(role("button", { name: "End turn" })).pipe(roomAnswersFocusing(1, "#turn-status")),
+		tab(room, "A", (s, seatRoom) =>
+			s
+				.click(role("button", { name: "End turn" }))
+				.pipe(seatRoom.answersFocusing(1, "#turn-status")),
 		)
 
-		tab(room, "B", s => s.click(role("button", { name: "Roll dice" })).pipe(roomAnswers(1)))
+		tab(room, "B", (s, seatRoom) =>
+			s.click(role("button", { name: "Roll dice" })).pipe(seatRoom.answers(1)),
+		)
 
 		watching("A", s =>
 			s
@@ -784,17 +792,17 @@ describe("online development cards", () => {
 
 			const room = fakeRoom(playing(game))
 
-			tab(room, "A", s =>
+			tab(room, "A", (s, seatRoom) =>
 				s
 					.click(role("button", { name: "Play knight" }))
-					.pipe(roomAnswersFocusing(1, "#placement-target"))
+					.pipe(seatRoom.answersFocusing(1, "#placement-target"))
 					.expect(css("#turn-status"))
 					.toHaveText("Seat A played a Knight. Move the robber to a different hex.")
 					.expect(role("button", { name: /^(Roll dice|End turn)$/ }))
 					.toHaveCount(0)
 					.change(css("#placement-target"), move.target.hex)
 					.click(role("button", { name: "Move robber to hex" }))
-					.pipe(roomAnswersFocusing(2, beforeRoll ? "#roll" : "#maritime-pair"))
+					.pipe(seatRoom.answersFocusing(2, beforeRoll ? "#roll" : "#maritime-pair"))
 					.expect(role("button", { name: beforeRoll ? "Roll dice" : "End turn" }))
 					.toExist()
 					.pipe(rolled =>
@@ -820,7 +828,7 @@ describe("online development cards", () => {
 			const choice = attempt.kind === "play-monopoly" ? attempt.resource : "2 brick"
 			const room = fakeRoom(playing(game))
 
-			tab(room, "A", s =>
+			tab(room, "A", (s, seatRoom) =>
 				s
 					.click(role("button", { name: `Choose ${card}` }))
 					.pipe(focused("#development-choice"))
@@ -830,7 +838,7 @@ describe("online development cards", () => {
 					.pipe(focused("#development-choice"))
 					.change(css("#development-choice"), choice)
 					.click(role("button", { name: "Play selected card" }))
-					.pipe(roomAnswers(1))
+					.pipe(seatRoom.answers(1))
 					.expect(text(`${card}: 0 ready; 0 bought this turn`))
 					.toExist(),
 			)
@@ -866,22 +874,22 @@ describe("online development cards", () => {
 		if (second.kind !== "free-roads") throw new Error("Expected second road")
 		const room = fakeRoom(playing(game))
 
-		tab(room, "A", s =>
+		tab(room, "A", (s, seatRoom) =>
 			s
 				.click(role("button", { name: "Play road-building" }))
-				.pipe(roomAnswersFocusing(1, "#placement-target"))
+				.pipe(seatRoom.answersFocusing(1, "#placement-target"))
 				.expect(role("combobox", { name: "Free road target" }))
 				.toExist()
 				.expect(role("button", { name: /^(Roll dice|End turn)$/ }))
 				.toHaveCount(0)
 				.change(css("#placement-target"), Array.getUnsafe(first.roads, 0).edge)
 				.click(role("button", { name: "Place free road" }))
-				.pipe(roomAnswersFocusing(2, "#placement-target"))
+				.pipe(seatRoom.answersFocusing(2, "#placement-target"))
 				.expect(role("combobox", { name: "Free road target" }))
 				.toExist()
 				.change(css("#placement-target"), Array.getUnsafe(second.roads, 0).edge)
 				.click(role("button", { name: "Place free road" }))
-				.pipe(roomAnswersFocusing(3, "#roll"))
+				.pipe(seatRoom.answersFocusing(3, "#roll"))
 				.expect(role("button", { name: "Roll dice" }))
 				.toExist()
 				.expect(role("combobox", { name: "Free road target" }))
@@ -907,13 +915,13 @@ describe("online development cards", () => {
 		// Abort the test when the fixture does not reach the required state.
 		if (free.kind !== "free-roads") throw new Error("Expected free road")
 
-		tab(fakeRoom(playing(game)), "A", s =>
+		tab(fakeRoom(playing(game)), "A", (s, seatRoom) =>
 			s
 				.click(role("button", { name: "Play road-building" }))
-				.pipe(roomAnswers(1))
+				.pipe(seatRoom.answers(1))
 				.change(css("#placement-target"), Array.getUnsafe(free.roads, 0).edge)
 				.click(role("button", { name: "Place free road" }))
-				.pipe(roomAnswersFocusing(2, "#maritime-pair"))
+				.pipe(seatRoom.answersFocusing(2, "#maritime-pair"))
 				.expect(role("button", { name: "End turn" }))
 				.toExist()
 				.expect(role("combobox", { name: "Free road target" }))
@@ -926,14 +934,14 @@ describe("online development cards", () => {
 	})
 
 	it("offers year-of-plenty only the cards the bank holds, and no play from an empty bank", () => {
-		tab(fakeRoom(playing(scarcePlentyGame(1))), "A", s =>
+		tab(fakeRoom(playing(scarcePlentyGame(1))), "A", (s, seatRoom) =>
 			s
 				.click(role("button", { name: "Choose year-of-plenty" }))
 				.pipe(focused("#development-choice"))
 				.expect(role("option", { name: "1 ore" }))
 				.toExist()
 				.click(role("button", { name: "Play selected card" }))
-				.pipe(roomAnswers(1))
+				.pipe(seatRoom.answers(1))
 				.expect(css(`${panel("A")} dl`))
 				.toHaveText(handText({ lumber: 0, wool: 0, grain: 0, brick: 0, ore: 1 }))
 				.expect(role("button", { name: "Choose year-of-plenty" }))
@@ -952,10 +960,10 @@ describe("online development cards", () => {
 	it("wins on a bought hidden point and announces the exact totals to every seat", () => {
 		const room = fakeRoom(playing(winningDevelopmentPurchase()))
 
-		tab(room, "A", s =>
+		tab(room, "A", (s, seatRoom) =>
 			s
 				.click(role("button", { name: "Buy development card" }))
-				.pipe(roomAnswersFocusing(1, "#turn-status"))
+				.pipe(seatRoom.answersFocusing(1, "#turn-status"))
 				.expect(css("#turn-status"))
 				.toHaveText("Seat A wins with 10 points, including 2 hidden victory points. Game over.")
 				.expect(role("button", { name: "Buy development card" }))
@@ -979,17 +987,17 @@ describe("online development cards", () => {
 			if (attempt.target.kind !== "road") throw new Error("Expected a road")
 			const { edge } = attempt.target
 
-			tab(fakeRoom(playing(winningDevelopmentAction(card))), "A", s =>
+			tab(fakeRoom(playing(winningDevelopmentAction(card))), "A", (s, seatRoom) =>
 				(card === "road-building"
 					? s
 							.click(role("button", { name: `Play ${card}` }))
-							.pipe(roomAnswersFocusing(1, "#placement-target"))
+							.pipe(seatRoom.answersFocusing(1, "#placement-target"))
 							.change(css("#placement-target"), edge)
 							.click(role("button", { name: "Place free road" }))
-							.pipe(roomAnswersFocusing(2, "#turn-status"))
+							.pipe(seatRoom.answersFocusing(2, "#turn-status"))
 					: s
 							.click(role("button", { name: `Play ${card}` }))
-							.pipe(roomAnswersFocusing(1, "#turn-status"))
+							.pipe(seatRoom.answersFocusing(1, "#turn-status"))
 				)
 					.expect(css("#turn-status"))
 					.toHaveText("Seat A wins with 10 points, including 0 hidden victory points. Game over.")
@@ -1014,7 +1022,6 @@ const logsRead = (
 ) => {
 	for (const seat of seats)
 		sceneOf({
-			update: room.update,
 			model: room.watched(seat).model,
 			steps: s => s.expect(gameLog).toHaveText(Array.join(lines(seat), "")),
 		})
@@ -1048,25 +1055,25 @@ describe("online focus on views the room pushes", () => {
 	it("leaves a seat that already owes a discard alone, then focuses the roller's robber", () => {
 		const room = rollingRoom({ table: playing(discardGame()), dice: [], watching: everySeat })
 
-		tab(room, "C", s =>
+		tab(room, "C", (s, seatRoom) =>
 			s
 				.type(css("#discard-lumber"), "2")
 				.type(css("#discard-wool"), "2")
 				.click(role("button", { name: "Discard cards" }))
-				.pipe(roomAnswers(1)),
+				.pipe(seatRoom.answers(1)),
 		)
 
 		// Seat B already held its own discard, so seat C's discard moves nobody's focus.
 		assert(pushedFocus(room, "B")).toEqual([])
 		assert(pushedFocus(room, "A")).toEqual([])
 
-		tab(room, "B", s =>
+		tab(room, "B", (s, seatRoom) =>
 			s
 				.type(css("#discard-lumber"), "2")
 				.type(css("#discard-wool"), "2")
 				.type(css("#discard-grain"), "1")
 				.click(role("button", { name: "Discard cards" }))
-				.pipe(roomAnswers(1)),
+				.pipe(seatRoom.answers(1)),
 		)
 
 		assert(pushedFocus(room, "A")).toEqual(["#placement-target"])
@@ -1078,32 +1085,34 @@ describe("online focus on views the room pushes", () => {
 	it("focuses an offer's recipient, not the active seat that could already act or a third seat", () => {
 		const room = rollingRoom({ table: playing(stockedGame()), dice: [], watching: everySeat })
 
-		tab(room, "A", s =>
+		tab(room, "A", (s, seatRoom) =>
 			s
 				.click(role("button", { name: "Propose as seat A to seat B" }))
 				.pipe(focused("#trade-give-lumber"))
 				.type(css("#trade-give-brick"), "1")
 				.type(css("#trade-receive-ore"), "19")
 				.click(role("button", { name: "Send offer" }))
-				.pipe(roomAnswers(1)),
+				.pipe(seatRoom.answers(1)),
 		)
 
 		assert(pushedFocus(room, "B")).toEqual(["#trade-close-recipient"])
 		assert(pushedFocus(room, "C")).toEqual([])
 
-		tab(room, "B", s => s.click(role("button", { name: "Decline as seat B" })).pipe(roomAnswers(1)))
+		tab(room, "B", (s, seatRoom) =>
+			s.click(role("button", { name: "Decline as seat B" })).pipe(seatRoom.answers(1)),
+		)
 
 		assert(pushedFocus(room, "A")).toEqual(["#maritime-pair"])
 		assert(pushedFocus(room, "C")).toEqual([])
 
-		tab(room, "C", s =>
+		tab(room, "C", (s, seatRoom) =>
 			s
 				.click(role("button", { name: "Propose as seat C to seat A" }))
 				.pipe(focused("#trade-give-lumber"))
 				.type(css("#trade-give-brick"), "1")
 				.type(css("#trade-receive-ore"), "1")
 				.click(role("button", { name: "Send offer" }))
-				.pipe(roomAnswers(1)),
+				.pipe(seatRoom.answers(1)),
 		)
 
 		assert(pushedFocus(room, "A")).toEqual(["#maritime-pair"])
@@ -1122,11 +1131,11 @@ describe("online log in every tab", () => {
 		const attempt = Option.getOrThrow(Array.head(turn.maritime))
 		const room = rollingRoom({ table: playing(game), dice: [], watching: everySeat })
 
-		tab(room, "A", s =>
+		tab(room, "A", (s, seatRoom) =>
 			s
 				.change(css("#maritime-pair"), `${attempt.give}:${attempt.receive}`)
 				.click(role("button", { name: "Exchange cards" }))
-				.pipe(roomAnswers(1)),
+				.pipe(seatRoom.answers(1)),
 		)
 
 		logsRead(room, everySeat, () => [
@@ -1137,8 +1146,8 @@ describe("online log in every tab", () => {
 	it("logs a purchase in every tab without naming the card", () => {
 		const room = rollingRoom({ table: playing(purchaseGame()), dice: [], watching: everySeat })
 
-		tab(room, "A", s =>
-			s.click(role("button", { name: "Buy development card" })).pipe(roomAnswers(1)),
+		tab(room, "A", (s, seatRoom) =>
+			s.click(role("button", { name: "Buy development card" })).pipe(seatRoom.answers(1)),
 		)
 
 		logsRead(room, everySeat, () => ["Seat A bought a development card."])
@@ -1152,7 +1161,9 @@ describe("online log in every tab", () => {
 				watching: everySeat,
 			})
 
-			tab(room, "A", s => s.click(role("button", { name: `Play ${card}` })).pipe(roomAnswers(1)))
+			tab(room, "A", (s, seatRoom) =>
+				s.click(role("button", { name: `Play ${card}` })).pipe(seatRoom.answers(1)),
+			)
 
 			logsRead(room, everySeat, () => [`Seat A played ${card}.`])
 		})
@@ -1171,7 +1182,7 @@ describe("online log in every tab", () => {
 
 			const room = rollingRoom({ table: playing(game), dice: [], watching: everySeat })
 
-			tab(room, "A", s =>
+			tab(room, "A", (s, seatRoom) =>
 				s
 					.click(role("button", { name: `Choose ${card}` }))
 					.pipe(focused("#development-choice"))
@@ -1180,7 +1191,7 @@ describe("online log in every tab", () => {
 						attempt.kind === "play-monopoly" ? attempt.resource : "2 brick",
 					)
 					.click(role("button", { name: "Play selected card" }))
-					.pipe(roomAnswers(1)),
+					.pipe(seatRoom.answers(1)),
 			)
 
 			logsRead(room, everySeat, () => [`Seat A played ${card}.`])
@@ -1193,17 +1204,19 @@ describe("online log in every tab", () => {
 		it(`logs a ${outcome} offer by who closed it in every tab`, () => {
 			const room = rollingRoom({ table: playing(purchaseGame()), dice: [], watching: everySeat })
 
-			tab(room, "A", s =>
+			tab(room, "A", (s, seatRoom) =>
 				s
 					.click(role("button", { name: "Propose as seat A to seat B" }))
 					.pipe(focused("#trade-give-lumber"))
 					.type(css("#trade-give-brick"), "1")
 					.type(css("#trade-receive-ore"), "19")
 					.click(role("button", { name: "Send offer" }))
-					.pipe(roomAnswers(1)),
+					.pipe(seatRoom.answers(1)),
 			)
 
-			tab(room, closer, s => s.click(role("button", { name: label })).pipe(roomAnswers(1)))
+			tab(room, closer, (s, seatRoom) =>
+				s.click(role("button", { name: label })).pipe(seatRoom.answers(1)),
+			)
 
 			logsRead(room, everySeat, () => [
 				"Seat A offered seat B give 1 brick; request 19 ore.",
@@ -1214,17 +1227,19 @@ describe("online log in every tab", () => {
 	it("logs an accepted offer, distinct from a closed one, in every tab", () => {
 		const room = rollingRoom({ table: playing(stockedGame()), dice: [], watching: everySeat })
 
-		tab(room, "A", s =>
+		tab(room, "A", (s, seatRoom) =>
 			s
 				.click(role("button", { name: "Propose as seat A to seat B" }))
 				.pipe(focused("#trade-give-lumber"))
 				.type(css("#trade-give-brick"), "1")
 				.type(css("#trade-receive-ore"), "1")
 				.click(role("button", { name: "Send offer" }))
-				.pipe(roomAnswers(1)),
+				.pipe(seatRoom.answers(1)),
 		)
 
-		tab(room, "B", s => s.click(role("button", { name: "Accept as seat B" })).pipe(roomAnswers(1)))
+		tab(room, "B", (s, seatRoom) =>
+			s.click(role("button", { name: "Accept as seat B" })).pipe(seatRoom.answers(1)),
+		)
 
 		logsRead(room, everySeat, () => [
 			"Seat A offered seat B give 1 brick; request 1 ore.",

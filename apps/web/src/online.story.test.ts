@@ -4,9 +4,10 @@ import { Resource } from "@settle/game-model"
 import { roomPaths, type View } from "@settle/protocol"
 import { Array, Effect, Option, Record, String as Str, type Scope } from "effect"
 import { describe, expect, it } from "vite-plus/test"
+import { fold } from "../test/fold"
 import { purchaseGame } from "../test/game-fixture"
 import { code, frameOf, origin, rollGame, seatedWith } from "../test/online-fixture"
-import { onlineComponent } from "./application"
+import { AppNoDeps } from "./application"
 import { Message } from "./message"
 import {
 	ClaimSeat,
@@ -22,7 +23,6 @@ import {
 	probeAfter,
 	refusedControl,
 	removedText,
-	updateOnline,
 	type OnlineModel,
 } from "./online"
 
@@ -39,44 +39,26 @@ const rollOf = (view: View) => {
 	return view.view.view.turn.roll
 }
 
-/** Folds messages through update, collecting each Command's name and args. */
-const run = (start: OnlineModel, messages: ReadonlyArray<Message>) =>
-	Array.reduce(
-		messages,
-		{
-			model: start,
-			commands: Array.empty<{ readonly name: string; readonly args: unknown }>(),
-		},
-		(state, next) => {
-			const result = updateOnline(state.model, next)
+/** Sends messages to the page in order, collecting each Command's name and args. */
+const run = (start: OnlineModel, messages: ReadonlyArray<Message>) => {
+	const { model, commands } = fold(start, messages)
 
-			return {
-				model: result.model,
-				commands: [
-					...state.commands,
-					...Array.map(result.commands, command => ({
-						name: command.name,
-						args: command.args,
-					})),
-				],
-			}
-		},
-	)
+	return { model, commands: Array.map(commands, ({ name, args }) => ({ name, args })) }
+}
 
 const names = (commands: ReadonlyArray<{ readonly name: string }>) =>
 	Array.map(commands, command => command.name)
 
 const frameMessage = (epoch: number, view: View) => Message.ReceivedFrame({ epoch, message: view })
 
-type Steps = Story.Steps<ReturnType<typeof onlineComponent>>
+type Steps = Story.Steps<typeof AppNoDeps>
 
 /** A story of the page from `start`, run to its end check. */
 const story = (start: OnlineModel, steps: (s: Steps) => void) =>
 	Effect.runSync(
 		Effect.scoped(
-			Effect.map(
-				Story.make(onlineComponent(updateOnline), { origin, code: Option.some(code) }),
-				s => steps(s.given(start)),
+			Effect.map(Story.make(AppNoDeps, { origin, code: Option.some(code) }), s =>
+				steps(s.given(start)),
 			) satisfies Effect.Effect<void, never, Scope.Scope>,
 		),
 	)
@@ -342,7 +324,7 @@ describe("online connection", () => {
 		story(unseated, s => {
 			s.send(Message.ClickedJoin()).expectExact(ClaimSeat.make({ origin, code, seat: "B" }))
 			expect(s.model.request).toEqual({ kind: "claiming" })
-			expect(updateOnline(s.model, Message.ClickedJoin()).commands).toEqual([])
+			expect(run(s.model, [Message.ClickedJoin()]).commands).toEqual([])
 			s.resolve(ClaimSeat, Message.ClaimedSeat({ seat: "C" }))
 			expect(s.model.request).toEqual({ kind: "none" })
 			expect(s.model.seat).toEqual(Option.some("C"))

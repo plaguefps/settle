@@ -1,33 +1,30 @@
-import type { Message } from "../src/message"
-import type { OnlineModel, updateOnline } from "../src/online"
+import type { OnlineModel } from "../src/online"
 import type { Locator as Locate } from "@effect/ui/testing"
 import { HtmlScene } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
 import { Array, Effect, Option, Predicate, String as Str } from "effect"
-import { onlineComponent } from "../src/application"
+import { AppNoDeps } from "../src/application"
 import { code, origin } from "./online-fixture"
 
-type App = ReturnType<typeof onlineComponent>
+type App = typeof AppNoDeps
 
 /** A scene of the whole page, as one tab shows it. */
 export type Tab = HtmlScene.Steps<App>
 
 /**
- * Runs `steps` on the page `update` drives, starting from `model`. The scene's
+ * Runs `steps` on the page, starting from `model`. The scene's
  * end check runs once `steps` returns: nothing may be left pending or
  * unacknowledged.
  */
 export const sceneOf = ({
-	update,
 	model,
 	steps,
 }: {
-	readonly update: (model: OnlineModel, message: Message) => ReturnType<typeof updateOnline>
 	readonly model: OnlineModel
 	readonly steps: (tab: Tab) => Tab
 }) =>
 	Effect.gen(function* () {
-		const tab = yield* HtmlScene.make(onlineComponent(update), { origin, code: Option.some(code) })
+		const tab = yield* HtmlScene.make(AppNoDeps, { origin, code: Option.some(code) })
 
 		steps(tab.given(model))
 	}).pipe(Effect.scoped, Effect.runSync)

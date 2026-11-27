@@ -6,22 +6,22 @@ import { describe, expect, it } from "vite-plus/test"
 import { developmentGame } from "../test/development-fixture"
 import { purchaseGame } from "../test/game-fixture"
 import { code, discardGame, origin } from "../test/online-fixture"
-import { answered, fakeRoom, rollingRoom, roomAnswers, type FakeRoom } from "../test/online-room"
-import { onlineComponent } from "./application"
+import { fakeRoom, rollingRoom, type FakeRoom } from "../test/online-room"
+import { AppNoDeps } from "./application"
 import { developmentAttempts } from "./development-view"
 import { Message } from "./message"
 import { FocusOnline, SendFrame } from "./online"
 
 const playing = (game: Game) => ({ kind: "playing", game }) as const
 
-type Steps = Story.Steps<ReturnType<typeof onlineComponent>>
+type Steps = Story.Steps<typeof AppNoDeps>
 
 /** A story of the page with `room` behind it, run to its end check. */
 const story = (room: FakeRoom, steps: (s: Steps) => void) =>
 	Effect.runSync(
 		Effect.scoped(
 			Effect.map(
-				Story.make(onlineComponent(room.update), { origin, code: Option.some(code) }),
+				Story.make(AppNoDeps, { origin, code: Option.some(code) }),
 				steps,
 			) satisfies Effect.Effect<void, never, Scope.Scope>,
 		),
@@ -72,7 +72,7 @@ describe("online drafts", () => {
 						},
 					}),
 				)
-				.pipe(roomAnswers(1))
+				.pipe(room.as("B").answers(1))
 				.send(Message.EditedDiscard({ expected, resource: "brick", value: "4" }))
 			expect(s.model.discardDraft).toEqual(Option.none())
 			expect(s.model.log.at(-1)).toBe("Seat B discarded 5 cards.")
@@ -91,17 +91,19 @@ describe("online drafts", () => {
 		const { expected } = own
 		const tab = room.tab("B")
 
-		const submitted = room.update(
-			room.tab("C"),
-			Message.SubmittedDiscard({
-				draft: {
-					expected: other.expected,
-					fields: { lumber: "2", wool: "2", grain: "0", brick: "0", ore: "0" },
-				},
-			}),
-		)
+		story(room, s => {
+			s.given(room.tab("C"))
+				.send(
+					Message.SubmittedDiscard({
+						draft: {
+							expected: other.expected,
+							fields: { lumber: "2", wool: "2", grain: "0", brick: "0", ore: "0" },
+						},
+					}),
+				)
+				.pipe(room.as("C").answers(1))
+		})
 
-		room.update(submitted.model, Message.SentFrame({ id: 1 }))
 		// The room pushed seat C's discard to seat B's watching tab.
 		const pushed = Option.getOrThrow(room.watched("B").model.held)
 
@@ -138,7 +140,7 @@ describe("online drafts", () => {
 						},
 					}),
 				)
-				.pipe(roomAnswers(1))
+				.pipe(room.as("B").answers(1))
 			expect(s.model.discardDraft).toEqual(Option.none())
 			expect(s.model.log.at(-1)).toBe("Seat B discarded 5 cards.")
 		})
@@ -171,7 +173,7 @@ describe("online drafts", () => {
 				.send(Message.EditedTrade({ context, side: "give", resource: "brick", value: "1" }))
 				.send(Message.EditedTrade({ context, side: "receive", resource: "ore", value: "1" }))
 				.send(Message.SubmittedTrade({ draft }))
-				.pipe(roomAnswers(1))
+				.pipe(room.as("A").answers(1))
 			expect(s.model.tradeDraft).toEqual(Option.none())
 			expect(s.model.log.at(-1)).toBe("Seat A offered seat B give 1 brick; request 1 ore.")
 			s.send(Message.EditedTrade({ context, side: "give", resource: "brick", value: "9" }))
@@ -204,7 +206,7 @@ describe("online drafts", () => {
 			s.send(Message.ChoseDevelopment({ choice }))
 				.resolve(FocusOnline.make({ selector: "#development-choice" }), Component.noop)
 				.send(Message.AttemptedTurn({ attempt: choice }))
-				.pipe(roomAnswers(1))
+				.pipe(room.as("A").answers(1))
 			expect(s.model.developmentChoice).toEqual(Option.none())
 			s.send(Message.SubmittedDevelopment({ choice })).pipe(nothingSent)
 		})
@@ -224,13 +226,13 @@ describe("online drafts", () => {
 		story(room, s => {
 			s.given(tab).send(Message.SelectedMaritime({ attempt: Option.some(attempt) }))
 			expect(s.model.selectedMaritime).toEqual(Option.some(attempt))
-			s.send(Message.AttemptedTurn({ attempt })).pipe(roomAnswers(1))
+			s.send(Message.AttemptedTurn({ attempt })).pipe(room.as("A").answers(1))
 			expect(s.model.selectedMaritime).toEqual(Option.none())
 			s.send(Message.SelectedMaritime({ attempt: Option.some(attempt) }))
 			expect(s.model.selectedMaritime).toEqual(Option.none())
 			s.send(Message.AttemptedTurn({ attempt }))
 				.expectHas(SendFrame.make({ message: { kind: "submit", id: 2, attempt } }))
-				.pipe(answered(2))
+				.pipe(room.as("A").answered(2))
 			expect(s.model.placementError).toEqual(
 				Option.some("The room rejected that action: stale-token. Choose a current action."),
 			)
@@ -251,7 +253,7 @@ describe("online drafts", () => {
 			s.given(room.tab("B"))
 				.send(Message.AttemptedTurn({ attempt }))
 				.expectHas(SendFrame.make({ message: { kind: "submit", id: 1, attempt } }))
-				.pipe(answered(1))
+				.pipe(room.as("B").answered(1))
 			expect(s.model.placementError).toEqual(
 				Option.some("The room rejected that action: it belongs to another seat."),
 			)
@@ -276,7 +278,7 @@ describe("online drafts", () => {
 		story(placing, s => {
 			s.given(placing.tab("B"))
 				.send(Message.AttemptedPlacement({ attempt: { kind: "setup", attempt: placement } }))
-				.pipe(answered(1))
+				.pipe(placing.as("B").answered(1))
 			expect(s.model.placementError).toEqual(
 				Option.some("The room rejected that action: it belongs to another seat."),
 			)

@@ -26,16 +26,18 @@ import {
 	type ServerMessage,
 	type View,
 } from "@settle/protocol"
-import { Array, Option, Result, Schema } from "effect"
+import { Array, Option, Result, Schema, String as Str } from "effect"
 import { Message } from "../src/message"
-import { AwaitReply, FocusOnline, SendFrame, updateOnline, type OnlineModel } from "../src/online"
+import { AwaitReply, FocusOnline, SendFrame, type OnlineModel } from "../src/online"
+import { fold, type Issued } from "./fold"
 import { seatedWith } from "./online-fixture"
 
 export type Table =
 	| { readonly kind: "placing"; readonly setup: Setup }
 	| { readonly kind: "playing"; readonly game: Game }
 
-type Return = ReturnType<typeof updateOnline>
+/** A tab's Model with the Commands that led to it. */
+type Return = { readonly model: OnlineModel; readonly commands: ReadonlyArray<Issued> }
 
 const isSend = Schema.is(Schema.Struct({ message: ClientMessage }))
 
@@ -55,6 +57,22 @@ const viewOf = (table: Table, viewer: SeatId, action: Option.Option<LastAction>)
 				action,
 			}
 
+/** A step a story or scene pipes through, keeping the caller's cursor type. */
+type Step = <S extends Steps.Steps.Any>(s: S) => S
+
+/** The room's answers to one seat's tab, which a scene cannot ask for its seat. */
+export type SeatRoom = {
+	/**
+	 * The room hears frame `id` and answers it over the tab's socket before the
+	 * tab's reply timer fires; the timer that fires afterwards is ignored.
+	 */
+	readonly answered: (id: number) => Step
+	/** As {@link SeatRoom.answered}, with the accepted view's focus settled. */
+	readonly answers: (id: number) => Step
+	/** As {@link SeatRoom.answers}, requiring the accepted view to focus `selector`. */
+	readonly answersFocusing: (id: number, selector: string) => Step
+}
+
 /**
  * A stand-in for the `GameRoom` behind one or more seats' tabs. It applies what
  * a tab sends with the engine, refuses an attempt naming another seat than the
@@ -64,8 +82,8 @@ const viewOf = (table: Table, viewer: SeatId, action: Option.Option<LastAction>)
  * seats it watches, through {@link FakeRoom.watched}.
  */
 export type FakeRoom = {
-	/** The update a scene or story runs: `updateOnline`, with the room answering each sent frame. */
-	readonly update: (model: OnlineModel, message: Message) => Return
+	/** The room as one seat's connected tab talks to it. */
+	readonly as: (viewer: SeatId) => SeatRoom
 	/** A connected tab for `viewer` holding the room's current view. */
 	readonly tab: (viewer: SeatId) => OnlineModel
 	readonly table: () => Table
@@ -94,7 +112,6 @@ export const rollingRoom = ({
 	let version = 7
 	let rolls = dice
 	let action = Option.none<LastAction>()
-	const sent = new Map<number, ClientMessage>()
 
 	const frameFor = (viewer: SeatId): View => ({
 		kind: "view",
@@ -104,11 +121,9 @@ export const rollingRoom = ({
 		view: viewOf(table, viewer, action),
 	})
 
-	const watched = new Map<SeatId, Return>(
-		Array.map(
-			watching,
-			seat => [seat, { model: seatedWith(frameFor(seat)), commands: [] }] as const,
-		),
+	// Each watched seat's tab, as the room found it, and every view pushed to it since.
+	const watched = new Map<SeatId, { readonly start: OnlineModel; frames: Array<View> }>(
+		Array.map(watching, seat => [seat, { start: seatedWith(frameFor(seat)), frames: [] }] as const),
 	)
 
 	const settle = (game: Game): Game => {
@@ -177,85 +192,81 @@ export const rollingRoom = ({
 		return Result.succeed({ kind: "playing", game: settle(result.game) })
 	}
 
-	const receive = (from: Return, frames: ReadonlyArray<ServerMessage>): Return =>
-		Array.reduce(frames, from, (current, frame) => {
-			const next = updateOnline(
-				current.model,
-				Message.ReceivedFrame({ epoch: current.model.epoch, message: frame }),
-			)
-
-			return {
-				model: next.model,
-				commands: [...current.commands, ...next.commands],
-			}
-		})
-
-	const update = (model: OnlineModel, message: Message): Return => {
-		const result = updateOnline(model, message)
-
-		for (const command of result.commands)
-			if (command.name === SendFrame.key && isSend(command.args))
-				sent.set(command.args.message.id, command.args.message)
-
-		if (message._tag !== "SentFrame") return result
-
-		// The scene resolved a send this room never saw leave the tab.
-		const frame = Option.getOrThrowWith(
-			Option.fromNullishOr(sent.get(message.id)),
-			() => new Error(`No frame ${message.id} was sent`),
+	/** The tab's socket delivers `frames`, as the room sent them. */
+	const deliver = <S extends Steps.Steps.Any>(
+		s: S,
+		epoch: number,
+		frames: ReadonlyArray<ServerMessage>,
+	): S => {
+		// The tab must hold an open socket for the room to answer on.
+		const socket = Option.getOrThrow(
+			Array.findFirst(s.current.subscriptions(), key => Str.startsWith("roomSocket")(key)),
 		)
 
-		sent.delete(message.id)
+		for (const frame of frames)
+			s.subscription(socket, Message.ReceivedFrame({ epoch, message: frame }))
 
-		const viewer = Option.getOrThrow(result.model.seat)
-
-		return Result.match(apply(frame, viewer), {
-			onFailure: rejection => receive(result, [rejection]),
-			onSuccess: next => {
-				table = next
-				version += 1
-				action =
-					frame.kind === "submit" && !("placement" in frame.attempt)
-						? Option.some({ seat: viewer, kind: frame.attempt.kind, auto: false })
-						: Option.none()
-
-				for (const [seat, tab] of watched) watched.set(seat, receive(tab, [frameFor(seat)]))
-
-				return receive(result, [frameFor(viewer), { kind: "accepted", id: frame.id }])
-			},
-		})
+		return s
 	}
 
+	const answered =
+		(viewer: SeatId, id: number) =>
+		<S extends Steps.Steps.Any>(s: S): S => {
+			// A test that answers a frame the tab never sent fails here.
+			const frame = Option.getOrThrowWith(
+				Array.findFirst(s.pending, ({ command }) =>
+					command.name === SendFrame.key && isSend(command.args) && command.args.message.id === id
+						? Option.some(command.args.message)
+						: Option.none(),
+				),
+				() => new Error(`No frame ${id} was sent`),
+			)
+
+			const timer = AwaitReply.make({ id })
+
+			s.resolve(SendFrame, Message.SentFrame({ id })).keepPending(timer)
+
+			const frames = Result.match(apply(frame, viewer), {
+				onFailure: (rejection): ReadonlyArray<ServerMessage> => [rejection],
+				onSuccess: (next): ReadonlyArray<ServerMessage> => {
+					table = next
+					version += 1
+					action =
+						frame.kind === "submit" && !("placement" in frame.attempt)
+							? Option.some({ seat: viewer, kind: frame.attempt.kind, auto: false })
+							: Option.none()
+
+					for (const [seat, tab] of watched) tab.frames.push(frameFor(seat))
+
+					return [frameFor(viewer), { kind: "accepted", id: frame.id }]
+				},
+			})
+
+			return deliver(s, seatedWith(frameFor(viewer)).epoch, frames).resolve(
+				timer,
+				Message.TimedOutReply({ id }),
+			)
+		}
+
 	return {
-		update,
+		as: viewer => ({
+			answered: id => answered(viewer, id),
+			answers: id => s => answered(viewer, id)(s).resolve(FocusOnline, Component.noop),
+			answersFocusing: (id, selector) => s =>
+				answered(viewer, id)(s).resolve(FocusOnline.make({ selector }), Component.noop),
+		}),
 		tab: viewer => seatedWith(frameFor(viewer)),
 		table: () => table,
 		// A test watches every seat it reads this way.
-		watched: viewer => Option.getOrThrow(Option.fromNullishOr(watched.get(viewer))),
+		watched: viewer => {
+			const tab = Option.getOrThrow(Option.fromNullishOr(watched.get(viewer)))
+
+			return fold(
+				tab.start,
+				Array.map(tab.frames, frame =>
+					Message.ReceivedFrame({ epoch: tab.start.epoch, message: frame }),
+				),
+			)
+		},
 	}
 }
-
-/** The room hears frame `id` before the tab's reply timer, which fires afterwards and is ignored. */
-export const answered =
-	(id: number) =>
-	<S extends Steps.Steps.Any>(s: S): S =>
-		s
-			.resolve(SendFrame, Message.SentFrame({ id }))
-			.resolve(AwaitReply, Message.TimedOutReply({ id }))
-
-/**
- * The room hears frame `id` and accepts it before the tab's reply timer fires;
- * the timer that fires afterwards is ignored. The accepted view moves focus,
- * which the step resolves.
- */
-export const roomAnswers =
-	(id: number) =>
-	<S extends Steps.Steps.Any>(s: S): S =>
-		answered(id)(s).resolve(FocusOnline, Component.noop)
-
-/** As {@link roomAnswers}, requiring the accepted view to focus `selector`. */
-// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a step takes only the cursor, as Effect UI's pipe passes it.
-export const roomAnswersFocusing =
-	(id: number, selector: string) =>
-	<S extends Steps.Steps.Any>(s: S): S =>
-		answered(id)(s).resolve(FocusOnline.make({ selector }), Component.noop)

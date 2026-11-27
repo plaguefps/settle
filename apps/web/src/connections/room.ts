@@ -23,7 +23,6 @@ import {
 	Stream,
 	String as Str,
 } from "effect"
-// oxlint-disable effecttsgo/unstable-api-usage -- The room socket uses Effect's Socket module, marked unstable in effect 4.1.4.
 import * as Socket from "effect/socket/Socket"
 import { Message } from "../message"
 

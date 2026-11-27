@@ -1,4 +1,3 @@
-// oxlint-disable effecttsgo/unstable-api-usage -- The tests replace effect/http's fetch to play the room server.
 import { Effect, Fiber, Layer } from "effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import { TestClock } from "effect/testing"

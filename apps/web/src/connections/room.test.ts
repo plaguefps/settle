@@ -1,5 +1,4 @@
 import type * as Socket from "effect/socket/Socket"
-// oxlint-disable effecttsgo/unstable-api-usage -- The tests drive Effect's Socket module, marked unstable in effect 4.1.4.
 import { projectFor, startGame } from "@settle/game-engine"
 import { ServerFrame, type View } from "@settle/protocol"
 import { Array, Duration, Effect, Fiber, Option, Ref, Result, Schema, Stream } from "effect"

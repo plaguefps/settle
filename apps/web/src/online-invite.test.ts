@@ -1,4 +1,3 @@
-// oxlint-disable effecttsgo/unstable-api-usage -- @effect/platform-browser's Clipboard is marked unstable at 4.1.4.
 import { Clipboard } from "@effect/platform-browser"
 import { Array, Effect, Ref } from "effect"
 import { describe, expect, it } from "vite-plus/test"

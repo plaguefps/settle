@@ -41,10 +41,14 @@ export default defineConfig({
 		},
 		overrides: [
 			{
-				// Effect UI is a public preview whose every export is marked experimental, so the rule
-				// would flag each use. The pinned snapshot in apps/web/package.json is the guard.
+				// Effect UI is a public preview whose every export is marked experimental, and the web
+				// client's HTTP, socket and clipboard modules are marked unstable in effect 4.1.4, so both
+				// rules would flag each use. The pinned versions in apps/web/package.json are the guard.
 				files: ["apps/web/**"],
-				rules: { "effecttsgo/experimental-api-usage": "off" },
+				rules: {
+					"effecttsgo/experimental-api-usage": "off",
+					"effecttsgo/unstable-api-usage": "off",
+				},
 			},
 		],
 		ignorePatterns: [

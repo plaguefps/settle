@@ -2,6 +2,7 @@ import type { Html } from "@effect/ui/html"
 import { Option } from "effect"
 import { Message } from "../app/message"
 import {
+	ClaimSeat,
 	offersJoin,
 	offersLeave,
 	offersReconnect,
@@ -63,7 +64,7 @@ export const statusBanner = ({
 				? [
 						h.button
 							.id("reconnect")
-							.disabled(model.request.kind !== "none")
+							.disabled(model.requesting)
 							.on("click", Message.ClickedReconnect())
 							.children("Reconnect now"),
 					]
@@ -81,9 +82,9 @@ export const statusBanner = ({
 				? [
 						h.button
 							.id("rejoin-room")
-							.disabled(model.request.kind !== "none")
+							.disabled(model.requesting)
 							.on("click", Message.ClickedJoin())
-							.children(model.request.kind === "claiming" ? "Joining…" : "Join again"),
+							.children(h.isRunning(ClaimSeat) ? "Joining…" : "Join again"),
 					]
 				: []),
 			...(offersLeave(model.connection)

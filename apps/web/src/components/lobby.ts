@@ -2,7 +2,7 @@ import type { Html } from "@effect/ui/html"
 import { type LobbyView } from "@settle/protocol"
 import { Array, Option } from "effect"
 import { Message } from "../app/message"
-import { inviteLink, type OnlineModel } from "../app/online"
+import { ClaimSeat, CreateRoom, inviteLink, type OnlineModel } from "../app/online"
 
 const contiguous = (claimed: ReadonlyArray<string>) =>
 	(claimed.length === 3 || claimed.length === 4) &&
@@ -130,9 +130,9 @@ export const entryPanel = ({
 			h.button
 				.id("create-room")
 				.class("primary")
-				.disabled(model.request.kind !== "none")
+				.disabled(model.requesting)
 				.on("click", Message.ClickedCreateRoom())
-				.children(model.request.kind === "creating" ? "Creating room…" : "Create a room"),
+				.children(h.isRunning(CreateRoom) ? "Creating room…" : "Create a room"),
 		)
 
 	if (model.connection.kind === "idle")
@@ -141,9 +141,9 @@ export const entryPanel = ({
 			h.button
 				.id("join-room")
 				.class("primary")
-				.disabled(model.request.kind !== "none")
+				.disabled(model.requesting)
 				.on("click", Message.ClickedJoin())
-				.children(model.request.kind === "claiming" ? "Joining…" : "Join this room"),
+				.children(h.isRunning(ClaimSeat) ? "Joining…" : "Join this room"),
 		)
 
 	return h.div

@@ -3,7 +3,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { Message } from "./message"
-import { ClaimSeat, CreateRoom, requestTimeout } from "./online"
+import { ClaimSeat, CreateRoom, ProbeSeat, requestTimeout } from "./online"
 
 const origin = "http://localhost:5199"
 
@@ -39,29 +39,31 @@ const reply = (status: number, body: string) =>
 /** A fetch that rejects, as a browser does when the server cannot be reached. */
 const unreachable = Effect.die("Failed to fetch")
 
-/** The two Commands' implementations over effect/http's fetch client, as the entry point provides them. */
-const rooms = Layer.mergeAll(CreateRoom.layer, ClaimSeat.layer).pipe(
+/** The three Commands' implementations over effect/http's fetch client, as the entry point provides them. */
+const rooms = Layer.mergeAll(CreateRoom.layer, ClaimSeat.layer, ProbeSeat.layer).pipe(
 	Layer.provide(FetchHttpClient.layer),
 )
 
 const run = <A>(
-	effect: Effect.Effect<A, never, CreateRoom | ClaimSeat>,
+	effect: Effect.Effect<A, never, CreateRoom | ClaimSeat | ProbeSeat>,
 	fetch: typeof globalThis.fetch,
 ) =>
 	Effect.runPromise(
 		effect.pipe(Effect.provide(rooms), Effect.provideService(FetchHttpClient.Fetch, fetch)),
 	)
 
-/** Both commands against one server, with the Messages each produced. */
-const both = (fetch: typeof globalThis.fetch) =>
+/** Every command against one server, with the Messages each produced. */
+const every = (fetch: typeof globalThis.fetch) =>
 	Promise.all([
 		run(CreateRoom.make({ origin }).effect, fetch),
 		run(ClaimSeat.make({ origin, code, seat: "B" }).effect, fetch),
+		run(ProbeSeat.make({ origin, code, seat: "B" }).effect, fetch),
 	])
 
 const failedWith = (reason: string) => [
 	Message.FailedCreateRoom({ reason }),
-	Message.RefusedClaim({ seat: "B", reason }),
+	Message.RefusedClaim({ reason }),
+	Message.RefusedProbe({ reason }),
 ]
 
 const refusals = [
@@ -98,8 +100,20 @@ describe("create and claim requests", () => {
 		})
 	})
 
+	it("a probe posts the seat this browser holds and returns the seat the room assigned", () => {
+		const { sent, fetch } = server(reply(200, `{"code":"${code}","seat":"C"}`))
+
+		return run(ProbeSeat.make({ origin, code, seat: "A" }).effect, fetch).then(message => {
+			expect(message).toEqual(Message.ProbedSeat({ seat: "C" }))
+
+			expect(sent).toEqual([
+				{ method: "POST", url: `${origin}/api/rooms/${code}/seats`, body: '{"seat":"A"}' },
+			])
+		})
+	})
+
 	it.each(refusals)("a %i %s refusal names its kind", (status, kind) =>
-		both(server(reply(status, `{"kind":"${kind}"}`)).fetch).then(messages =>
+		every(server(reply(status, `{"kind":"${kind}"}`)).fetch).then(messages =>
 			expect(messages).toEqual(failedWith(kind)),
 		),
 	)
@@ -113,13 +127,13 @@ describe("create and claim requests", () => {
 		["a refusal kind this page does not know", reply(409, '{"kind":"brand-new"}')],
 		["a known kind under a status not declared for it", reply(409, '{"kind":"no-room"}')],
 	])("%s is an unexpected response", (_, respond) =>
-		both(server(respond).fetch).then(messages =>
+		every(server(respond).fetch).then(messages =>
 			expect(messages).toEqual(failedWith("unexpected-response")),
 		),
 	)
 
 	it("an unreachable server is a network failure", () =>
-		both(server(unreachable).fetch).then(messages =>
+		every(server(unreachable).fetch).then(messages =>
 			expect(messages).toEqual(failedWith("network")),
 		))
 
@@ -138,6 +152,7 @@ describe("create and claim requests", () => {
 		return Promise.all([
 			run(timedOut(CreateRoom.make({ origin }).effect), fetch),
 			run(timedOut(ClaimSeat.make({ origin, code, seat: "B" }).effect), fetch),
+			run(timedOut(ProbeSeat.make({ origin, code, seat: "B" }).effect), fetch),
 		]).then(messages => expect(messages).toEqual(failedWith("network")))
 	})
 })

@@ -21,7 +21,17 @@ import {
 import { css, sceneOf, text, type Tab } from "../../test/scene"
 import { ClockPanel } from "../components/clock"
 import { developmentAttempts } from "../components/development"
-import { inactiveText, initOnline, removedText, type OnlineModel } from "./online"
+import { Message } from "./message"
+import {
+	ClaimSeat,
+	CreateRoom,
+	inactiveText,
+	initOnline,
+	probeAfter,
+	ProbeSeat,
+	removedText,
+	type OnlineModel,
+} from "./online"
 
 const seats = ["A", "B", "C"] as const satisfies ReadonlyArray<SeatId>
 
@@ -414,9 +424,80 @@ describe("online refused rooms", () => {
 			{
 				...at(rollGame, "A"),
 				connection: { kind: "waiting", epoch: 4, attempt: 4 },
-				request: { kind: "probing" },
+				requesting: true,
 			},
 			s => s.expect(css("#reconnect")).toBeDisabled().expect(css("#rejoin-room")).toBeDisabled(),
+		)
+	})
+})
+
+describe("online requests in flight", () => {
+	it("names a running create on its button until the room refuses it", () => {
+		run(initOnline({ origin, code: Option.none() }), s =>
+			s
+				.expect(css("#create-room"))
+				.toHaveText("Create a room")
+				.click(css("#create-room"))
+				.expect(css("#create-room"))
+				.toHaveText("Creating room…")
+				.expect(css("#create-room"))
+				.toBeDisabled()
+				.resolve(CreateRoom, Message.FailedCreateRoom({ reason: "network" }))
+				.expect(css("#create-room"))
+				.toHaveText("Create a room")
+				.expect(css("#create-room"))
+				.toBeDisabled(false),
+		)
+	})
+
+	it("names a running claim on the join button until the room refuses it", () => {
+		run({ ...initOnline({ origin, code: Option.some(code) }), connection: { kind: "idle" } }, s =>
+			s
+				.expect(css("#join-room"))
+				.toHaveText("Join this room")
+				.click(css("#join-room"))
+				.expect(css("#join-room"))
+				.toHaveText("Joining…")
+				.expect(css("#join-room"))
+				.toBeDisabled()
+				.resolve(ClaimSeat, Message.RefusedClaim({ reason: "started" }))
+				.expect(css("#join-room"))
+				.toHaveText("Join this room")
+				.expect(css("#join-room"))
+				.toBeDisabled(false),
+		)
+	})
+
+	it("names a running claim on Join again, and never a probe the tab sent by itself", () => {
+		run({ ...at(rollGame, "A"), connection: { kind: "stopped", reason: "seat-unknown" } }, s =>
+			s
+				.click(css("#rejoin-room"))
+				.expect(css("#rejoin-room"))
+				.toHaveText("Joining…")
+				.resolve(ClaimSeat, Message.RefusedClaim({ reason: "network" }))
+				.expect(css("#rejoin-room"))
+				.toHaveText("Join again"),
+		)
+
+		run(
+			{
+				...at(rollGame, "A"),
+				connection: { kind: "connecting", epoch: 4, attempt: 3, seated: true },
+				refusals: { unopened: probeAfter - 1, confirmed: false },
+			},
+			s => {
+				const socket = Option.getOrThrow(Array.head(s.current.subscriptions()))
+
+				return s
+					.subscription(socket, Message.FailedSocket({ epoch: 4 }))
+					.expect(css("#rejoin-room"))
+					.toHaveText("Join again")
+					.expect(css("#rejoin-room"))
+					.toBeDisabled()
+					.resolve(ProbeSeat, Message.RefusedProbe({ reason: "started" }))
+					.expect(css("#online-status .connection"))
+					.toHaveText("The room refused this browser.")
+			},
 		)
 	})
 })

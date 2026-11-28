@@ -11,10 +11,9 @@ import {
 	TurnStatus,
 	VictimButton,
 } from "../app/refs"
-import { screenPieces, targetId, targetOf, type Screen } from "../app/screen"
-import { BoardAttempt } from "../canvas/board-renderer"
+import { placementChoices, screenPieces, type Screen } from "../app/screen"
+import { BoardAttempt, targetId, targetOf } from "../canvas/board-renderer"
 import { developmentControls } from "./development"
-import { placementChoices } from "./seat-summaries"
 import { tradeControls } from "./trade"
 
 const equal = Schema.toEquivalence(BoardAttempt)

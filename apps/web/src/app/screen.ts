@@ -1,7 +1,7 @@
 import type { Pieces, BoardAttempt } from "../canvas/board-renderer"
-import type { PlacementView, PlayerView, SetupView } from "@settle/game-engine"
+import type { PlacementView, PlayerView, SetupAttempt, SetupView } from "@settle/game-engine"
 import type { Board, HexId } from "@settle/game-model"
-import { Array } from "effect"
+import { Array, Option } from "effect"
 import { type BuildKind } from "./message"
 import { type OnlineModel } from "./online"
 
@@ -47,6 +47,39 @@ export type Screen = {
 	/** The status line shown while busy. */
 	readonly waitText: string
 }
+
+/** The screen for the view the room last sent this seat. It holds only that seat's own projection. */
+export const onlineScreen = (model: OnlineModel): Option.Option<Screen> =>
+	Option.flatMap(model.held, ({ view }) => {
+		const busy = Option.isSome(model.pending) || model.connection.kind !== "open"
+
+		const waitText = Option.isSome(model.pending)
+			? "Sending your action. Wait for the room."
+			: "Not connected to the room. See the connection status above."
+
+		if (view.kind === "placing")
+			return Option.some({
+				table: { kind: "placing", board: view.board, robber: view.board.robber, setup: view.view },
+				ui: model,
+				busy,
+				waitText,
+			})
+
+		if (view.kind === "playing")
+			return Option.some({
+				table: {
+					kind: "playing",
+					board: view.board,
+					view: view.view,
+					running: view.view.phase.kind !== "terminal",
+				},
+				ui: model,
+				busy,
+				waitText,
+			})
+
+		return Option.none()
+	})
 
 export const generationOf = (table: Table) =>
 	table.kind === "placing" ? table.setup.generation : table.view.generation
@@ -119,15 +152,50 @@ export const screenPieces = (screen: Screen): Pieces => {
 	return screen.busy ? { ...pieces, targets: [] } : pieces
 }
 
-export const targetOf = (attempt: BoardAttempt) =>
-	attempt.kind === "setup"
-		? attempt.attempt.placement
-		: attempt.kind === "free-road"
-			? { kind: "road" as const, edge: attempt.attempt.edge }
-			: attempt.attempt.target
+export const placementChoices = ({
+	board,
+	setup,
+}: {
+	readonly board: Board
+	readonly setup: Placement
+}) => {
+	const progress = setup.progress
 
-export const targetId = (attempt: BoardAttempt) => {
-	const target = targetOf(attempt)
+	if (progress.kind === "complete" || progress.kind === "waiting") return []
 
-	return target.kind === "road" ? target.edge : target.kind === "hex" ? target.hex : target.vertex
+	const targets =
+		progress.kind === "settlement"
+			? Array.map(progress.legalVertices, vertex => ({ kind: "settlement" as const, vertex }))
+			: Array.map(progress.legalEdges, edge => ({ kind: "road" as const, edge }))
+
+	return Array.map(targets, placement => {
+		const settlement = placement.kind === "settlement"
+		const id = settlement ? placement.vertex : placement.edge
+
+		// Legal placement targets come from this board; a missing ID means mismatched projections.
+		const marker = settlement
+			? `V${Option.getOrThrow(Array.findFirstIndex(board.vertices, item => item.id === id)) + 1}`
+			: `E${Option.getOrThrow(Array.findFirstIndex(board.edges, item => item.id === id)) + 1}`
+
+		const adjacent = Array.filter(board.hexes, hex =>
+			settlement
+				? Array.some(hex.vertices, vertex => vertex === id)
+				: Array.some(hex.edges, edge => edge === id),
+		)
+
+		return {
+			attempt: {
+				expected: progress.expected,
+				seat: progress.seat,
+				placement,
+			} satisfies SetupAttempt,
+			id,
+			label: `${marker} (${id}) · ${Array.join(
+				Array.map(adjacent, hex =>
+					hex.face.terrain === "desert" ? "desert" : `${hex.face.terrain} ${hex.face.number}`,
+				),
+				", ",
+			)}`,
+		}
+	})
 }

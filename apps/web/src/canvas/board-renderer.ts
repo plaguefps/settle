@@ -41,6 +41,19 @@ export const BoardAttempt = Schema.Union([
 
 export type BoardAttempt = typeof BoardAttempt.Type
 
+export const targetOf = (attempt: BoardAttempt) =>
+	attempt.kind === "setup"
+		? attempt.attempt.placement
+		: attempt.kind === "free-road"
+			? { kind: "road" as const, edge: attempt.attempt.edge }
+			: attempt.attempt.target
+
+export const targetId = (attempt: BoardAttempt) => {
+	const target = targetOf(attempt)
+
+	return target.kind === "road" ? target.edge : target.kind === "hex" ? target.hex : target.vertex
+}
+
 export const Pieces = Schema.Struct({
 	robber: HexId,
 	generation: SetupGeneration,

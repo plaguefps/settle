@@ -1,7 +1,7 @@
 import { Component, Head } from "@effect/ui"
 import { RoomCode } from "@settle/protocol"
 import { Option, Schema } from "effect"
-import { onlineTitle, onlineView } from "../components/lobby"
+import { onlineTitle, onlineView } from "../components/online-page"
 import { roomSubscription } from "../connections/room"
 import { connectionRequest, initOnline, onlineCommands, OnlineDef, updateOnline } from "./online"
 

@@ -1,132 +1,8 @@
 import type { Html } from "@effect/ui/html"
-import { type DecisionClock, type LobbyView } from "@settle/protocol"
-import { Array, Option, pipe, String as Str } from "effect"
+import { type LobbyView } from "@settle/protocol"
+import { Array, Option } from "effect"
 import { Message } from "../app/message"
-import {
-	inviteLink,
-	offersJoin,
-	offersLeave,
-	offersReconnect,
-	type OnlineModel,
-	refusedControl,
-} from "../app/online"
-import { OnlineStatus } from "../app/refs"
-import { type Screen } from "../app/screen"
-import { ClockPanel } from "./clock"
-import { page, tableSection } from "./page"
-
-/** The screen for the view the room last sent this seat. It holds only that seat's own projection. */
-export const onlineScreen = (model: OnlineModel): Option.Option<Screen> =>
-	Option.flatMap(model.held, ({ view }) => {
-		const busy = Option.isSome(model.pending) || model.connection.kind !== "open"
-
-		const waitText = Option.isSome(model.pending)
-			? "Sending your action. Wait for the room."
-			: "Not connected to the room. See the connection status above."
-
-		if (view.kind === "placing")
-			return Option.some({
-				table: { kind: "placing", board: view.board, robber: view.board.robber, setup: view.view },
-				ui: model,
-				busy,
-				waitText,
-			})
-
-		if (view.kind === "playing")
-			return Option.some({
-				table: {
-					kind: "playing",
-					board: view.board,
-					view: view.view,
-					running: view.view.phase.kind !== "terminal",
-				},
-				ui: model,
-				busy,
-				waitText,
-			})
-
-		return Option.none()
-	})
-
-const lobbyOf = (model: OnlineModel): Option.Option<LobbyView> =>
-	Option.flatMap(model.held, ({ view }) =>
-		view.kind === "lobby" ? Option.some(view) : Option.none(),
-	)
-
-const connectionText = (model: OnlineModel) => {
-	const { connection } = model
-
-	switch (connection.kind) {
-		case "idle":
-			return Option.isSome(model.code) ? "Not seated in this room." : "No room yet."
-		case "connecting":
-			return connection.attempt > 0
-				? `Reconnecting to the room (attempt ${connection.attempt}).`
-				: "Connecting to the room."
-		case "open":
-			return "Connected."
-		case "waiting":
-			return `Connection lost. Retrying (attempt ${connection.attempt}).`
-		case "unavailable":
-			return "Room unavailable."
-		case "stopped":
-			return connection.reason === "seat-unknown"
-				? "Disconnected from the room."
-				: connection.reason === "socket-refused"
-					? "Disconnected: the room refuses this browser's connection."
-					: connection.reason === "removed"
-						? "Removed from the room."
-						: connection.reason === "inactive"
-							? "Disconnected for inactivity."
-							: "Disconnected: the room sent a view for another seat."
-		case "refused":
-			return "The room refused this browser."
-	}
-}
-
-/** Connection state, room notices, and the manual retry. Always rendered, so its state is never hidden. */
-const statusBanner = (model: OnlineModel, h: Html.H<Message>) =>
-	h.div
-		.ref(OnlineStatus)
-		.id("online-status")
-		.class(`online-status online-${model.connection.kind}`)
-		.attr("role", "status")
-		.attr("aria-live", "polite")
-		.attr("tabindex", String(-1))
-		.children(
-			h.p.class("connection").children(connectionText(model)),
-			...Option.toArray(Option.map(model.notice, notice => h.p.class("notice").children(notice))),
-			...(offersReconnect(model.connection)
-				? [
-						h.button
-							.id("reconnect")
-							.disabled(model.request.kind !== "none")
-							.on("click", Message.ClickedReconnect())
-							.children("Reconnect now"),
-					]
-				: []),
-			...((model.connection.kind === "stopped" && model.connection.reason === "seat-mismatch") ||
-			Option.contains(refusedControl(model.connection), "reload")
-				? [
-						h.button
-							.id("reload-room")
-							.on("click", Message.ClickedReloadRoom())
-							.children("Reload the room"),
-					]
-				: []),
-			...(offersJoin(model)
-				? [
-						h.button
-							.id("rejoin-room")
-							.disabled(model.request.kind !== "none")
-							.on("click", Message.ClickedJoin())
-							.children(model.request.kind === "claiming" ? "Joining…" : "Join again"),
-					]
-				: []),
-			...(offersLeave(model.connection)
-				? [h.a.id("new-room").attr("href", "/").children("Start a new room")]
-				: []),
-		)
+import { inviteLink, type OnlineModel } from "../app/online"
 
 const contiguous = (claimed: ReadonlyArray<string>) =>
 	(claimed.length === 3 || claimed.length === 4) &&
@@ -142,7 +18,15 @@ const firstGap = (lobby: LobbyView) =>
 				: Option.none(),
 	)
 
-const lobbyPanel = (model: OnlineModel, lobby: LobbyView, h: Html.H<Message>) => {
+export const lobbyPanel = ({
+	model,
+	lobby,
+	h,
+}: {
+	readonly model: OnlineModel
+	readonly lobby: LobbyView
+	readonly h: Html.H<Message>
+}) => {
 	const claimed = Array.map(
 		Array.filter(lobby.seats, seat => seat.claimed),
 		seat => seat.id,
@@ -202,7 +86,13 @@ const lobbyPanel = (model: OnlineModel, lobby: LobbyView, h: Html.H<Message>) =>
 	)
 }
 
-const invitePanel = (model: OnlineModel, h: Html.H<Message>) =>
+export const invitePanel = ({
+	model,
+	h,
+}: {
+	readonly model: OnlineModel
+	readonly h: Html.H<Message>
+}) =>
 	Option.match(inviteLink(model), {
 		onNone: () => h.div,
 		onSome: link =>
@@ -225,7 +115,13 @@ const invitePanel = (model: OnlineModel, h: Html.H<Message>) =>
 				),
 	})
 
-const entryPanel = (model: OnlineModel, h: Html.H<Message>) => {
+export const entryPanel = ({
+	model,
+	h,
+}: {
+	readonly model: OnlineModel
+	readonly h: Html.H<Message>
+}) => {
 	if (Option.isNone(model.code))
 		return h.div.class("lobby-panel").children(
 			h.p.children(
@@ -262,107 +158,3 @@ const entryPanel = (model: OnlineModel, h: Html.H<Message>) => {
 			),
 		)
 }
-
-const roomControls = (model: OnlineModel, h: Html.H<Message>) => [
-	...Option.toArray(
-		Option.map(model.code, code =>
-			h.span.class("seed room-code").children(`Room ${Str.slice(0, 6)(code)}`),
-		),
-	),
-	...Option.toArray(
-		Option.map(model.held, ({ view }) =>
-			h.span.class("seed seat-badge").children(`You are seat ${view.viewer}`),
-		),
-	),
-	...Option.toArray(
-		Option.map(model.code, () => h.a.attr("href", "/").class("new-room").children("New room")),
-	),
-]
-
-/** One clock's part of the panel key: its decision, seats, timer kind, and time left. */
-const clockPart = ({ decision, seats, timer }: DecisionClock) =>
-	pipe(
-		[decision, Array.join(seats, ""), timer.kind, timer.kind === "bot" ? "" : String(timer.left)],
-		Array.join(":"),
-	)
-
-/** One key per view and clock set: a new one remounts the panel's countdown. */
-const clockKey = (version: number, clocks: ReadonlyArray<DecisionClock>) =>
-	pipe(clocks, Array.map(clockPart), Array.prepend(String(version)), Array.join("|"))
-
-/**
- * The held view's clocks. A new view or new clocks remount the panel, so its
- * countdown starts from the `left` the room just sent.
- */
-const clockPanel = (model: OnlineModel, h: Html.H<Message>) =>
-	Option.match(model.held, {
-		onNone: () => h.div.id("clock-status").class("clock-status"),
-		onSome: ({ clocks, absent, version, view }) =>
-			ClockPanel(h, {
-				key: clockKey(version, clocks),
-				props: {
-					clocks,
-					absent,
-					finished: view.kind === "playing" && view.view.phase.kind === "terminal",
-				},
-			}),
-	})
-
-/** The document title: the room's code while the table is up, the lobby's name otherwise. */
-export const onlineTitle = (model: OnlineModel) =>
-	Option.isSome(onlineScreen(model))
-		? Str.slice(0, 32)(`Settle · Room ${Option.getOrElse(model.code, () => "")}`)
-		: "Settle · Online room"
-
-// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Effect UI owns the view's (model, h) shape.
-export const onlineView = (model: OnlineModel, h: Html.H<Message>) =>
-	Option.match(onlineScreen(model), {
-		onSome: screen =>
-			page({
-				footer: "Online base CATAN",
-				h,
-				content: [
-					tableSection({
-						screen,
-						h,
-						heading: screen.table.kind === "placing" ? "Initial placement" : "Online turns",
-						controls: roomControls(model, h),
-						notices: [statusBanner(model, h), clockPanel(model, h)],
-					}),
-				],
-			}),
-		onNone: () =>
-			page({
-				footer: "Online base CATAN",
-				h,
-				content: [
-					h.section
-						.class("board-section lobby")
-						.attr("aria-label", "Online room")
-						.children(
-							h.div
-								.class("board-heading")
-								.children(
-									h.div.children(
-										h.p.class("eyebrow").children("Private online game"),
-										h.h1.children(Option.isSome(lobbyOf(model)) ? "Room lobby" : "Online room"),
-									),
-									h.div.class("controls").children(roomControls(model, h)),
-								),
-							statusBanner(model, h),
-							...Option.toArray(
-								Option.map(model.placementError, text =>
-									h.p.id("lobby-error").attr("role", "alert").class("lobby-error").children(text),
-								),
-							),
-							Option.match(lobbyOf(model), {
-								onNone: () => entryPanel(model, h),
-								onSome: lobby => lobbyPanel(model, lobby, h),
-							}),
-							...(model.connection.kind === "stopped" && model.connection.reason === "removed"
-								? []
-								: [invitePanel(model, h)]),
-						),
-				],
-			}),
-	})

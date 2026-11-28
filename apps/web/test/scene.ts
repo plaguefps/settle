@@ -1,9 +1,9 @@
-import type { OnlineModel } from "../src/online"
+import type { OnlineModel } from "../src/app/online"
 import type { Locator as Locate } from "@effect/ui/testing"
 import { HtmlScene } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
 import { Array, Effect, Option, Predicate, String as Str } from "effect"
-import { AppNoDeps } from "../src/application"
+import { AppNoDeps } from "../src/app/application"
 import { code, origin } from "./online-fixture"
 
 type App = typeof AppNoDeps

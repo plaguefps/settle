@@ -25,7 +25,7 @@ import {
 	String as Str,
 } from "effect"
 import * as Socket from "effect/socket/Socket"
-import { Message } from "../message"
+import { Message } from "../app/message"
 
 /** An open room socket: its reader and writer, the scope that owns them, and whether it is still up. */
 export type RoomChannel = {

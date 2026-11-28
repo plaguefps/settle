@@ -36,14 +36,14 @@ import {
 } from "effect"
 import { HttpClient } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
-import { BoardAnimation, BoardAttempt } from "./board-renderer"
+import { BoardAnimation, BoardAttempt } from "../canvas/board-renderer"
 import {
 	isNewer,
 	RoomSocket,
 	sendMessage,
 	socketUrl,
 	type ConnectionRequest,
-} from "./connections/room"
+} from "../connections/room"
 import { BuildKind, formatTerms, Message } from "./message"
 import {
 	DiscardField,

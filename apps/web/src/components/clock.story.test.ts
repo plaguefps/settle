@@ -3,11 +3,11 @@ import { Story } from "@effect/ui/testing"
 import { type DecisionClock, type View } from "@settle/protocol"
 import { Effect, Option, type Scope } from "effect"
 import { describe, expect, it } from "vite-plus/test"
-import { code, frameOf, offerGame, origin, rollGame, seatedWith } from "../test/online-fixture"
-import { AppNoDeps } from "./application"
-import { absentLines, ClockPanel, clockLines } from "./clock-view"
-import { Message } from "./message"
-import { describeChange } from "./online"
+import { code, frameOf, offerGame, origin, rollGame, seatedWith } from "../../test/online-fixture"
+import { AppNoDeps } from "../app/application"
+import { Message } from "../app/message"
+import { describeChange } from "../app/online"
+import { absentLines, ClockPanel, clockLines } from "./clock"
 
 const roll: DecisionClock = {
 	decision: "roll",

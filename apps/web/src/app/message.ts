@@ -9,7 +9,7 @@ import {
 import { Resource } from "@settle/game-model"
 import { MessageId, RoomCode, ServerMessage } from "@settle/protocol"
 import { Array, Record, Schema, String as Str } from "effect"
-import { BoardAnimationFinished, BoardAttempt } from "./board-renderer"
+import { BoardAnimationFinished, BoardAttempt } from "../canvas/board-renderer"
 
 /** Card counts as typed, one field per resource. */
 export const CardFields = Schema.Record(Resource, Schema.String)

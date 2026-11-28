@@ -4,8 +4,8 @@ import { attemptTurn, projectFor, type Game, type SeatId } from "@settle/game-en
 import { createBaseBoard } from "@settle/game-model"
 import { Array, Effect, Option } from "effect"
 import { expect as assert, describe, it } from "vite-plus/test"
-import { developmentGame } from "../test/development-fixture"
-import { purchaseGame } from "../test/game-fixture"
+import { developmentGame } from "../../test/development-fixture"
+import { purchaseGame } from "../../test/game-fixture"
 import {
 	code,
 	discardGame,
@@ -16,9 +16,9 @@ import {
 	rollGame,
 	seatedWith,
 	victimGame,
-} from "../test/online-fixture"
-import { css, sceneOf, text, type Tab } from "../test/scene"
-import { ClockPanel } from "./clock-view"
+} from "../../test/online-fixture"
+import { css, sceneOf, text, type Tab } from "../../test/scene"
+import { ClockPanel } from "../components/clock"
 import { Message } from "./message"
 import {
 	ClaimSeat,

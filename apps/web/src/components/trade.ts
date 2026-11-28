@@ -2,9 +2,9 @@ import type { Html } from "@effect/ui/html"
 import { type PlayerTurn, type SeatId, type TradeOffer } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Option } from "effect"
-import { Message, formatTerms } from "./message"
-import { TradeClose } from "./refs"
-import { type Screen } from "./session-view"
+import { Message, formatTerms } from "../app/message"
+import { TradeClose } from "../app/refs"
+import { type Screen } from "../app/screen"
 import { TradeDraft } from "./trade-draft"
 
 /** The draft's opener part, applied to the button that opens it on a context. */

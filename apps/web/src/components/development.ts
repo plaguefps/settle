@@ -2,9 +2,9 @@ import type { Html } from "@effect/ui/html"
 import { DevelopmentCard, DevelopmentCost, type PlayerView } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Option, String } from "effect"
+import { cardLabel, Message } from "../app/message"
+import { type Screen } from "../app/screen"
 import { CardChoice } from "./card-choice"
-import { cardLabel, Message } from "./message"
-import { type Screen } from "./session-view"
 
 export const developmentAttempts = (view: PlayerView) =>
 	view.turn.kind === "actions"

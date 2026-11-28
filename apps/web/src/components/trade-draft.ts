@@ -3,8 +3,8 @@ import { Html } from "@effect/ui/html"
 import { ProposalContext, SeatId, TradeTerms, TurnAttempt, TurnToken } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Option, Result, Schema } from "effect"
-import { blankCards, CardFields, parseCards } from "./message"
-import { focusOn } from "./refs"
+import { blankCards, CardFields, parseCards } from "../app/message"
+import { focusOn } from "../app/refs"
 
 export const TradeContext = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("proposal"), ...ProposalContext.fields }),

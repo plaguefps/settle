@@ -19,9 +19,9 @@ import {
 	scarcePlentyGame,
 	winningDevelopmentAction,
 	winningDevelopmentPurchase,
-} from "../test/development-fixture"
-import { completedSetup, purchaseGame } from "../test/game-fixture"
-import { discardGame, offerGame, robberGame, victimGame } from "../test/online-fixture"
+} from "../../test/development-fixture"
+import { completedSetup, purchaseGame } from "../../test/game-fixture"
+import { discardGame, offerGame, robberGame, victimGame } from "../../test/online-fixture"
 import {
 	fakeRoom,
 	focusOf,
@@ -29,15 +29,16 @@ import {
 	type FakeRoom,
 	type SeatRoom,
 	type Table,
-} from "../test/online-room"
-import { css, refOf, sceneOf, text, type Tab } from "../test/scene"
-import { victoryGame, winningRoadPurchase } from "../test/victory-fixture"
-import { BoardElement } from "./board"
-import { BoardProjection } from "./board-renderer"
-import { CardChoice, CardChoiceEvents } from "./card-choice"
-import { developmentAttempts } from "./development-view"
-import { DiscardDraft, DiscardDraftEvents } from "./discard-draft"
-import { MaritimeChoice, MaritimeChoiceEvents } from "./maritime-choice"
+} from "../../test/online-room"
+import { css, refOf, sceneOf, text, type Tab } from "../../test/scene"
+import { victoryGame, winningRoadPurchase } from "../../test/victory-fixture"
+import { BoardProjection } from "../canvas/board-renderer"
+import { BoardElement } from "../components/board"
+import { CardChoice, CardChoiceEvents } from "../components/card-choice"
+import { developmentAttempts } from "../components/development"
+import { DiscardDraft, DiscardDraftEvents } from "../components/discard-draft"
+import { MaritimeChoice, MaritimeChoiceEvents } from "../components/maritime-choice"
+import { TradeDraft, TradeDraftEvents } from "../components/trade-draft"
 import {
 	DiscardField,
 	MaritimePair,
@@ -48,7 +49,6 @@ import {
 	TurnStatus,
 	VictimButton,
 } from "./refs"
-import { TradeDraft, TradeDraftEvents } from "./trade-draft"
 
 const playing = (game: GameState): Table => ({ kind: "playing", game })
 

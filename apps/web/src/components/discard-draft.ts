@@ -3,7 +3,7 @@ import { Html } from "@effect/ui/html"
 import { CardVector, TurnAttempt, TurnToken } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Option, Result, Schema } from "effect"
-import { blankCards, CardFields, parseCards } from "./message"
+import { blankCards, CardFields, parseCards } from "../app/message"
 
 const DiscardDraftMessage = UiSchema.TaggedEnum({
 	EditedCards: { resource: Resource, value: Schema.String },

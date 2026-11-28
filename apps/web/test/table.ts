@@ -4,9 +4,9 @@ import { HtmlPlay } from "@effect/ui/html/testing"
 import { TestHost } from "@effect/ui/testing"
 import { TurnAttempt } from "@settle/game-engine"
 import { Array, Effect, Layer, Predicate, Schema } from "effect"
-import { onlineView } from "../src/lobby-view"
-import { Message } from "../src/message"
-import { OnlineModel } from "../src/online"
+import { Message } from "../src/app/message"
+import { OnlineModel } from "../src/app/online"
+import { onlineView } from "../src/components/online-page"
 
 const TableEvents = UiSchema.TaggedEnum({ Attempted: { attempt: TurnAttempt } })
 

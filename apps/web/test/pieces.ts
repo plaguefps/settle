@@ -1,10 +1,10 @@
-import type { PieceTextures } from "../src/piece-scene"
+import type { PieceTextures } from "../src/canvas/piece-scene"
 import { Array, Effect, Exit, Option, Record, Scope, String as Str } from "effect"
 import { Application, Sprite, Texture } from "pixi.js"
-import { colors } from "../src/art"
-import { acquirePieceTextures, acquireTexture } from "../src/board-textures"
-import { pieceSvg } from "../src/piece-art"
-import { acquireInitialized } from "../src/pixi-board"
+import { colors } from "../src/canvas/art"
+import { acquirePieceTextures, acquireTexture } from "../src/canvas/board-textures"
+import { pieceSvg } from "../src/canvas/piece-art"
+import { acquireInitialized } from "../src/canvas/pixi-board"
 
 const assert = (condition: boolean, message: string) => {
 	// A failed browser assertion must abort verification.

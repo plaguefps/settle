@@ -2,11 +2,7 @@ import type { Html } from "@effect/ui/html"
 import { BuildingCosts, type PlayerView, type SeatId } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Match, Option, Schema } from "effect"
-import { BoardAttempt } from "./board-renderer"
-import { developmentControls } from "./development-view"
-import { DiscardDraft } from "./discard-draft"
-import { MaritimeChoice, pairOf } from "./maritime-choice"
-import { Message } from "./message"
+import { Message } from "../app/message"
 import {
 	DiscardField,
 	MaritimePair,
@@ -14,10 +10,13 @@ import {
 	RollButton,
 	TurnStatus,
 	VictimButton,
-} from "./refs"
-import { screenPieces, targetId, targetOf, type Screen } from "./session-view"
-import { placementChoices } from "./setup-view"
-import { tradeControls } from "./trade-view"
+} from "../app/refs"
+import { placementChoices, screenPieces, type Screen } from "../app/screen"
+import { BoardAttempt, targetId, targetOf } from "../canvas/board-renderer"
+import { developmentControls } from "./development"
+import { DiscardDraft } from "./discard-draft"
+import { MaritimeChoice, pairOf } from "./maritime-choice"
+import { tradeControls } from "./trade"
 
 const equal = Schema.toEquivalence(BoardAttempt)
 

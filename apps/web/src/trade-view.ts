@@ -1,10 +1,14 @@
 import type { Html } from "@effect/ui/html"
 import { type PlayerTurn, type SeatId, type TradeOffer } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { Array, Option, Result } from "effect"
-import { Message, formatTerms, parseTrade } from "./message"
-import { TradeClose, TradeField } from "./refs"
+import { Array, Option } from "effect"
+import { Message, formatTerms } from "./message"
+import { TradeClose } from "./refs"
 import { type Screen } from "./session-view"
+import { TradeDraft } from "./trade-draft"
+
+/** The draft's opener part, applied to the button that opens it on a context. */
+type OpenTrade = Parameters<Parameters<typeof TradeDraft>[1]["view"]>[0]["open"]
 
 export const tradeControls = ({
 	screen,
@@ -13,7 +17,7 @@ export const tradeControls = ({
 	readonly screen: Screen
 	readonly h: Html.H<Message>
 }) => {
-	const { table, busy, ui } = screen
+	const { table, busy, at } = screen
 
 	if (table.kind !== "playing") return h.div
 	const { view } = table
@@ -26,7 +30,7 @@ export const tradeControls = ({
 	const proposals = () =>
 		view.turn.kind === "actions" || view.turn.kind === "proposing" ? view.turn.proposals : []
 
-	const responses = (offer: TradeOffer) => {
+	const responses = (offer: TradeOffer, open: OpenTrade) => {
 		const response = seatTurn(offer.to)
 		const proposer = seatTurn(offer.from)
 
@@ -60,15 +64,9 @@ export const tradeControls = ({
 						),
 						...Option.toArray(
 							Option.map(response.counter, expected =>
-								h.button
-									.disabled(busy)
-									.on(
-										"click",
-										Message.OpenedTrade({
-											context: { kind: "counter", expected, to: offer.from },
-										}),
-									)
-									.children(`Counter as seat ${expected.seat}`),
+								open(h.button, { kind: "counter", expected, to: offer.from }).children(
+									`Counter as seat ${expected.seat}`,
+								),
 							),
 						),
 					]
@@ -93,69 +91,64 @@ export const tradeControls = ({
 		]
 	}
 
-	const controls =
+	const controls = (open: OpenTrade) =>
 		phase.kind !== "actions"
 			? []
 			: Option.match(phase.offer, {
-					onSome: responses,
+					onSome: offer => responses(offer, open),
 					onNone: () =>
 						Array.map(proposals(), context =>
-							h.button
-								.disabled(busy)
-								.on("click", Message.OpenedTrade({ context: { kind: "proposal", ...context } }))
-								.children(`Propose as seat ${context.expected.seat} to seat ${context.to}`),
+							open(h.button, { kind: "proposal", ...context }).children(
+								`Propose as seat ${context.expected.seat} to seat ${context.to}`,
+							),
 						),
 				})
 
-	if (Option.isNone(ui.tradeDraft)) return h.div.class("trade-controls").children(controls)
-	const draft = ui.tradeDraft.value
-	const parsed = parseTrade(draft)
-
-	const ready = Result.isSuccess(parsed)
-
-	const hand = Option.liftPredicate(
-		view.own.hand,
-		() => draft.context.expected.seat === view.own.id,
-	)
-
-	return h.div.class("trade-controls").children(
-		...controls,
-		h.p.children(
-			`Editing ${draft.context.kind} as seat ${draft.context.expected.seat} to seat ${draft.context.to}.`,
-		),
-		...Array.flatMap(["give", "receive"] as const, side =>
-			Array.flatMap(Resource.literals, resource => [
-				h.label
-					.attr("for", `trade-${side}-${resource}`)
-					.children(
-						side === "give"
-							? `Give ${resource} (seat ${draft.context.expected.seat} holds ${Option.match(hand, { onNone: () => "?", onSome: hand => hand[resource] })})`
-							: `Request ${resource} from seat ${draft.context.to}`,
-					),
-				h.input
-					.ref(TradeField.at(`${side}-${resource}`))
-					.id(`trade-${side}-${resource}`)
-					.attr("type", "number")
-					.attr("min", "0")
-					.attr("max", "19")
-					.attr("step", "1")
-					.value(draft[side][resource])
-					.disabled(busy)
-					.on("input", ({ value }) =>
-						Message.EditedTrade({ context: draft.context, side, resource, value }),
-					),
-			]),
-		),
-		h.p
-			.attr("aria-live", "polite")
-			.children(
-				ready
-					? "Ready to offer. The room checks the terms when you send them."
-					: "Enter whole card counts from 0 to 19.",
+	return TradeDraft(h, {
+		props: { at, busy },
+		onEmit: { Submitted: ({ attempt }) => Message.AttemptedTurn({ attempt }) },
+		view: tradeDraft =>
+			h.div.class("trade-controls").children(
+				...controls(tradeDraft.open),
+				...Option.match(tradeDraft.context, {
+					onNone: () => [],
+					onSome: context => [
+						h.p.children(
+							`Editing ${context.kind} as seat ${context.expected.seat} to seat ${context.to}.`,
+						),
+						...Array.flatMap(["give", "receive"] as const, side =>
+							Array.flatMap(Resource.literals, resource => [
+								h.label
+									.attr("for", `trade-${side}-${resource}`)
+									.children(
+										side === "give"
+											? `Give ${resource} (seat ${context.expected.seat} holds ${view.own.hand[resource]})`
+											: `Request ${resource} from seat ${context.to}`,
+									),
+								tradeDraft.field(
+									h.input
+										.id(`trade-${side}-${resource}`)
+										.attr("type", "number")
+										.attr("min", "0")
+										.attr("max", "19")
+										.attr("step", "1"),
+									side,
+									resource,
+								),
+							]),
+						),
+						h.p
+							.attr("aria-live", "polite")
+							.children(
+								tradeDraft.ready
+									? "Ready to offer. The room checks the terms when you send them."
+									: "Enter whole card counts from 0 to 19.",
+							),
+						tradeDraft
+							.send(h.button)
+							.children(context.kind === "proposal" ? "Send offer" : "Send counteroffer"),
+					],
+				}),
 			),
-		h.button
-			.disabled(busy || !ready)
-			.on("click", Message.SubmittedTrade({ draft }))
-			.children(draft.context.kind === "proposal" ? "Send offer" : "Send counteroffer"),
-	)
+	})
 }

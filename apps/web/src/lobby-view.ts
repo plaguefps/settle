@@ -2,6 +2,7 @@ import type { Html } from "@effect/ui/html"
 import { type DecisionClock, type LobbyView } from "@settle/protocol"
 import { Array, Option, pipe, String as Str } from "effect"
 import { ClockPanel } from "./clock-view"
+import { viewName } from "./connections/room"
 import { Message } from "./message"
 import {
 	inviteLink,
@@ -17,7 +18,9 @@ import { page, tableSection } from "./view"
 
 /** The screen for the view the room last sent this seat. It holds only that seat's own projection. */
 export const onlineScreen = (model: OnlineModel): Option.Option<Screen> =>
-	Option.flatMap(model.held, ({ view }) => {
+	Option.flatMap(model.held, frame => {
+		const { view } = frame
+		const at = viewName(frame)
 		const busy = Option.isSome(model.pending) || model.connection.kind !== "open"
 
 		const waitText = Option.isSome(model.pending)
@@ -28,6 +31,7 @@ export const onlineScreen = (model: OnlineModel): Option.Option<Screen> =>
 			return Option.some({
 				table: { kind: "placing", board: view.board, robber: view.board.robber, setup: view.view },
 				ui: model,
+				at,
 				busy,
 				waitText,
 			})
@@ -41,6 +45,7 @@ export const onlineScreen = (model: OnlineModel): Option.Option<Screen> =>
 					running: view.view.phase.kind !== "terminal",
 				},
 				ui: model,
+				at,
 				busy,
 				waitText,
 			})

@@ -76,24 +76,18 @@ export type FocusTarget = { readonly key: string }
 export const focusOf = ({ name, args }: { readonly name: string; readonly args: unknown }) =>
 	name === HtmlCommand.Focus.name && isFocus(args) ? Option.some(args.ref.key) : Option.none()
 
-/** Settles the pending focus Command, which must target `ref`. */
-export const focusing =
-	(ref: FocusTarget): Step =>
-	s => {
+/** Settles the pending focus Command, which must target `ref`, and requires the view to show it. */
+const focusing =
+	(ref: FocusTarget) =>
+	(s: Tab): Tab => {
 		// A step that expects a focus the update never issued, or issued for another ref, fails here.
 		const pending = Array.flatMap(s.pending, ({ command }) => Option.toArray(focusOf(command)))
 
 		if (pending.length !== 1 || !Array.contains(pending, ref.key))
 			throw new Error(`Nothing focuses ${ref.key}; pending focus: ${Array.join(pending, ", ")}`)
 
-		return s.resolve(HtmlCommand.Focus, { found: true })
+		return s.resolve(HtmlCommand.Focus, { found: true }).expect(refOf(ref)).toExist()
 	}
-
-/** As {@link focusing}, in a scene, requiring the view to show the focused element. */
-export const focusingShown =
-	(ref: FocusTarget) =>
-	(s: Tab): Tab =>
-		s.pipe(focusing(ref)).expect(refOf(ref)).toExist()
 
 /** The room's answers to one seat's tab, which a scene cannot ask for its seat. */
 export type SeatRoom = {
@@ -287,7 +281,7 @@ export const rollingRoom = ({
 		as: viewer => ({
 			answered: id => answered(viewer, id),
 			answers: id => s => answered(viewer, id)(s).resolve(HtmlCommand.Focus, { found: true }),
-			answersFocusing: (id, ref) => s => answered(viewer, id)(s).pipe(focusingShown(ref)),
+			answersFocusing: (id, ref) => s => answered(viewer, id)(s).pipe(focusing(ref)),
 		}),
 		tab: viewer => seatedWith(frameFor(viewer)),
 		table: () => table,

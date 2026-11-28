@@ -26,10 +26,6 @@ export type Table =
 
 type Ui = Pick<
 	OnlineModel,
-	| "developmentChoice"
-	| "tradeDraft"
-	| "selectedMaritime"
-	| "discardDraft"
 	| "animationRequests"
 	| "placementError"
 	| "selectedAttempt"
@@ -42,6 +38,8 @@ type Ui = Pick<
 export type Screen = {
 	readonly table: Table
 	readonly ui: Ui
+	/** Names the view on screen. It changes with every newer view, and not with the room's clocks. */
+	readonly at: string
 	/** Inputs are disabled while a sent action awaits its reply or the socket is down. */
 	readonly busy: boolean
 	/** The status line shown while busy. */

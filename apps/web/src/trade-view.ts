@@ -3,6 +3,7 @@ import { type PlayerTurn, type SeatId, type TradeOffer } from "@settle/game-engi
 import { Resource } from "@settle/game-model"
 import { Array, Option, Result } from "effect"
 import { Message, formatTerms, parseTrade } from "./message"
+import { TradeClose, TradeField } from "./refs"
 import { type Screen } from "./session-view"
 
 export const tradeControls = ({
@@ -79,6 +80,7 @@ export const tradeControls = ({
 				],
 				attempt =>
 					h.button
+						.ref(TradeClose.at(attempt.expected.seat === offer.to ? "recipient" : "proposer"))
 						.id(
 							attempt.expected.seat === offer.to ? "trade-close-recipient" : "trade-close-proposer",
 						)
@@ -131,6 +133,7 @@ export const tradeControls = ({
 							: `Request ${resource} from seat ${draft.context.to}`,
 					),
 				h.input
+					.ref(TradeField.at(`${side}-${resource}`))
 					.id(`trade-${side}-${resource}`)
 					.attr("type", "number")
 					.attr("min", "0")

@@ -1,4 +1,4 @@
-import { Component } from "@effect/ui"
+import { HtmlCommand } from "@effect/ui/html"
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Scene } from "@effect/ui/testing"
 import { attemptTurn, projectFor, type Game, type SeatId } from "@settle/game-engine"
@@ -21,7 +21,7 @@ import {
 import { css, sceneOf, text, type Tab } from "../test/scene"
 import { ClockPanel } from "./clock-view"
 import { developmentAttempts } from "./development-view"
-import { FocusOnline, inactiveText, initOnline, removedText, type OnlineModel } from "./online"
+import { inactiveText, initOnline, removedText, type OnlineModel } from "./online"
 
 const seats = ["A", "B", "C"] as const satisfies ReadonlyArray<SeatId>
 
@@ -602,7 +602,7 @@ describe("online trade", () => {
 		run(at(offerGame(), "B"), s =>
 			s
 				.click(role("button", { name: "Counter as seat B" }))
-				.resolve(FocusOnline, Component.noop)
+				.resolve(HtmlCommand.Focus, { found: true })
 				.expect(css("#trade-give-lumber"))
 				.toExist()
 				.expect(text("Editing counter as seat B to seat A."))

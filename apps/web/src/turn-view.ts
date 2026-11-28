@@ -5,6 +5,14 @@ import { Array, Match, Option, Result, Schema } from "effect"
 import { BoardAttempt } from "./board-renderer"
 import { developmentControls } from "./development-view"
 import { Message, parseDiscard } from "./message"
+import {
+	DiscardField,
+	MaritimePair,
+	PlacementTarget,
+	RollButton,
+	TurnStatus,
+	VictimButton,
+} from "./refs"
 import { screenPieces, targetId, targetOf, type Screen } from "./session-view"
 import { placementChoices } from "./setup-view"
 import { tradeControls } from "./trade-view"
@@ -98,6 +106,7 @@ export const turnControls = ({
 		.attr("aria-label", "Game controls")
 		.children(
 			h.p
+				.ref(TurnStatus)
 				.id(Option.isSome(setup) ? "setup-status" : "turn-status")
 				.attr("tabindex", String(-1))
 				.attr("aria-live", "polite")
@@ -111,6 +120,7 @@ export const turnControls = ({
 						turn.kind === "awaiting-roll"
 							? [
 									h.button
+										.ref(RollButton)
 										.id("roll")
 										.disabled(busy)
 										.on("click", Message.AttemptedTurn({ attempt: turn.roll }))
@@ -173,6 +183,7 @@ export const turnControls = ({
 						return h.div.children(
 							h.label.attr("for", "maritime-pair").children("Bank or owned-port exchange"),
 							h.select
+								.ref(MaritimePair)
 								.id("maritime-pair")
 								.disabled(busy)
 								.value(
@@ -261,6 +272,7 @@ export const turnControls = ({
 										`Seat ${turn.expected.seat} ${resource} to discard (holding ${game.own.hand[resource]})`,
 									),
 								h.input
+									.ref(DiscardField.at(resource))
 									.id(`discard-${resource}`)
 									.attr("type", "number")
 									.attr("min", "0")
@@ -288,6 +300,7 @@ export const turnControls = ({
 						return h.div.children(
 							Array.map(turn.choices, (attempt, index) =>
 								h.button
+									.ref(VictimButton.at(index))
 									.id(`victim-${index}`)
 									.disabled(busy)
 									.on("click", Message.AttemptedTurn({ attempt }))
@@ -324,6 +337,7 @@ export const turnControls = ({
 													: `${ui.buildKind} target`,
 								),
 							h.select
+								.ref(PlacementTarget)
 								.id("placement-target")
 								.disabled(busy)
 								.value(Option.match(chosen, { onNone: () => "", onSome: targetId }))

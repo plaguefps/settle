@@ -144,6 +144,16 @@ export const css = (selector: string): Locate.Locator => {
 	}
 }
 
+/** The element the view gave `ref`, matched by key as a focus Command finds it. */
+export const refOf = ({ key }: { readonly key: string }): Locate.Locator => ({
+	description: `ref "${key}"`,
+	all: root =>
+		Array.filter(
+			Locator.elements(root),
+			node => Predicate.hasProperty(node, "refKey") && node.refKey === key,
+		),
+})
+
 const directText = (node: Locate.Node) =>
 	Array.flatMap(childrenOf(node), child =>
 		isElement(child) ? [] : Option.toArray(Option.fromNullishOr(child.text)),

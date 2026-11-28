@@ -9,6 +9,7 @@ import {
 import { Resource } from "@settle/game-model"
 import { Array, Option, Schema, String } from "effect"
 import { Message } from "./message"
+import { DevelopmentChoice, DevelopmentOpener } from "./refs"
 import { type Screen } from "./session-view"
 
 const label = (attempt: PlayDevelopmentAttempt) =>
@@ -98,6 +99,7 @@ export const developmentControls = ({
 					Array.dedupeWith(resourcePlays, (a, b) => a.kind === b.kind),
 					attempt =>
 						h.button
+							.ref(DevelopmentOpener.at(attempt.kind))
 							.id(`development-open-${attempt.kind}`)
 							.on("click", Message.ChoseDevelopment({ choice: attempt }))
 							.children(`Choose ${String.slice(5)(attempt.kind)}`),
@@ -110,6 +112,7 @@ export const developmentControls = ({
 						.attr("for", "development-choice")
 						.children(`${String.slice(5)(choice.kind)} resource choice`),
 					h.select
+						.ref(DevelopmentChoice)
 						.id("development-choice")
 						.value(label(choice))
 						.on("change", ({ value }) =>

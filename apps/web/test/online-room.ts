@@ -1,5 +1,6 @@
 import type { Steps } from "@effect/ui/testing"
-import { Component } from "@effect/ui"
+import { Renderer } from "@effect/ui"
+import { HtmlCommand } from "@effect/ui/html"
 import {
 	attemptPlacement,
 	attemptTurn,
@@ -28,9 +29,10 @@ import {
 } from "@settle/protocol"
 import { Array, Option, Result, Schema, String as Str } from "effect"
 import { Message } from "../src/message"
-import { AwaitReply, FocusOnline, SendFrame, type OnlineModel } from "../src/online"
+import { AwaitReply, SendFrame, type OnlineModel } from "../src/online"
 import { fold, type Issued } from "./fold"
 import { seatedWith } from "./online-fixture"
+import { refOf, type Tab } from "./scene"
 
 export type Table =
 	| { readonly kind: "placing"; readonly setup: Setup }
@@ -60,6 +62,39 @@ const viewOf = (table: Table, viewer: SeatId, action: Option.Option<LastAction>)
 /** A step a story or scene pipes through, keeping the caller's cursor type. */
 type Step = <S extends Steps.Steps.Any>(s: S) => S
 
+const isFocus = Schema.is(
+	Schema.Struct({
+		ref: Schema.toType(Renderer.Ref),
+		options: Schema.Struct({ preventScroll: Schema.Literal(true) }),
+	}),
+)
+
+/** A ref, compared by key as the runtime does: each `at` call makes a new ref. */
+export type FocusTarget = { readonly key: string }
+
+/** The ref an issued Command focuses without scrolling, if it is one. */
+export const focusOf = ({ name, args }: { readonly name: string; readonly args: unknown }) =>
+	name === HtmlCommand.Focus.name && isFocus(args) ? Option.some(args.ref.key) : Option.none()
+
+/** Settles the pending focus Command, which must target `ref`. */
+export const focusing =
+	(ref: FocusTarget): Step =>
+	s => {
+		// A step that expects a focus the update never issued, or issued for another ref, fails here.
+		const pending = Array.flatMap(s.pending, ({ command }) => Option.toArray(focusOf(command)))
+
+		if (pending.length !== 1 || !Array.contains(pending, ref.key))
+			throw new Error(`Nothing focuses ${ref.key}; pending focus: ${Array.join(pending, ", ")}`)
+
+		return s.resolve(HtmlCommand.Focus, { found: true })
+	}
+
+/** As {@link focusing}, in a scene, requiring the view to show the focused element. */
+export const focusingShown =
+	(ref: FocusTarget) =>
+	(s: Tab): Tab =>
+		s.pipe(focusing(ref)).expect(refOf(ref)).toExist()
+
 /** The room's answers to one seat's tab, which a scene cannot ask for its seat. */
 export type SeatRoom = {
 	/**
@@ -69,8 +104,8 @@ export type SeatRoom = {
 	readonly answered: (id: number) => Step
 	/** As {@link SeatRoom.answered}, with the accepted view's focus settled. */
 	readonly answers: (id: number) => Step
-	/** As {@link SeatRoom.answers}, requiring the accepted view to focus `selector`. */
-	readonly answersFocusing: (id: number, selector: string) => Step
+	/** As {@link SeatRoom.answers}, requiring the accepted view to focus `ref`. */
+	readonly answersFocusing: (id: number, ref: FocusTarget) => (s: Tab) => Tab
 }
 
 /**
@@ -251,9 +286,8 @@ export const rollingRoom = ({
 	return {
 		as: viewer => ({
 			answered: id => answered(viewer, id),
-			answers: id => s => answered(viewer, id)(s).resolve(FocusOnline, Component.noop),
-			answersFocusing: (id, selector) => s =>
-				answered(viewer, id)(s).resolve(FocusOnline.make({ selector }), Component.noop),
+			answers: id => s => answered(viewer, id)(s).resolve(HtmlCommand.Focus, { found: true }),
+			answersFocusing: (id, ref) => s => answered(viewer, id)(s).pipe(focusingShown(ref)),
 		}),
 		tab: viewer => seatedWith(frameFor(viewer)),
 		table: () => table,

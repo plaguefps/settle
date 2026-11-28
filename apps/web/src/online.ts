@@ -58,6 +58,20 @@ import {
 	DiscardDraft,
 	tradeAttempt,
 } from "./message"
+import {
+	DevelopmentChoice,
+	DevelopmentOpener,
+	DiscardField,
+	focusOn,
+	MaritimePair,
+	OnlineStatus,
+	PlacementTarget,
+	RollButton,
+	TradeClose,
+	TradeField,
+	TurnStatus,
+	VictimButton,
+} from "./refs"
 
 const UiFields = {
 	developmentChoice: Schema.Option(PlayDevelopmentAttempt),
@@ -457,22 +471,6 @@ export class CopyInvite extends Command.Service<CopyInvite>()("rooms/CopyInvite"
 		),
 	)
 }
-
-/**
- * Focuses the first element matching `selector` once the view that holds it
- * has rendered. The selector names an id the view writes, so focus follows
- * the displayed controls rather than a ref threaded through every view.
- */
-export const FocusOnline = Command.make(
-	"FocusOnline",
-	{ args: { selector: Schema.String } },
-	({ selector }) =>
-		Effect.sync(() => {
-			const target = document.querySelector(selector)
-
-			if (target instanceof HTMLElement) target.focus({ preventScroll: true })
-		}).pipe(Effect.as(Component.noop)),
-)
 
 /** The Layers the online Commands run with, given the platform's HttpClient, Clipboard and WebSocket. */
 export const onlineCommands = Layer.mergeAll(
@@ -948,27 +946,27 @@ const mustAct = (view: RoomView) =>
 			view.view.turn.kind !== "offering"
 
 const focusFor = (view: RoomView) => {
-	if (view.kind === "lobby") return "#online-status"
+	if (view.kind === "lobby") return focusOn(OnlineStatus)
 
 	if (view.kind === "placing")
-		return view.view.progress.kind === "waiting" ? "#setup-status" : "#placement-target"
+		return view.view.progress.kind === "waiting" ? focusOn(TurnStatus) : focusOn(PlacementTarget)
 
 	switch (view.view.turn.kind) {
 		case "actions":
-			return "#maritime-pair"
+			return focusOn(MaritimePair)
 		case "responding":
-			return "#trade-close-recipient"
+			return focusOn(TradeClose.at("recipient"))
 		case "awaiting-roll":
-			return "#roll"
+			return focusOn(RollButton)
 		case "discarding":
-			return "#discard-brick"
+			return focusOn(DiscardField.at("brick"))
 		case "free-roads":
 		case "moving-robber":
-			return "#placement-target"
+			return focusOn(PlacementTarget)
 		case "choosing-victim":
-			return "#victim-0"
+			return focusOn(VictimButton.at(0))
 		default:
-			return "#turn-status"
+			return focusOn(TurnStatus)
 	}
 }
 
@@ -1054,7 +1052,7 @@ const receive = (step: Next, frame: View) => {
 		),
 	})
 
-	return decided ? next.run(FocusOnline.make({ selector: focusFor(frame.view) })) : next
+	return decided ? next.run(focusFor(frame.view)) : next
 }
 
 const clocksEqual = Schema.toEquivalence(View.fields.clocks)
@@ -1377,9 +1375,7 @@ export const updateOnline = OnlineDef.update({
 				if (!reply(model, Option.some(message.id))) return model
 
 				return $.evolve({ pending: Option.none() }).run(
-					...Option.toArray(
-						Option.map(model.held, frame => FocusOnline.make({ selector: focusFor(frame.view) })),
-					),
+					...Option.toArray(Option.map(model.held, frame => focusFor(frame.view))),
 				)
 			case "rejected": {
 				// A rejection without an id answers the one pending action: the room could not read it.
@@ -1465,23 +1461,21 @@ export const updateOnline = OnlineDef.update({
 		const chosen = $.evolve({ developmentChoice: Option.some(choice) })
 
 		return Option.isNone($.model.developmentChoice)
-			? chosen.run(FocusOnline.make({ selector: "#development-choice" }))
+			? chosen.run(focusOn(DevelopmentChoice))
 			: chosen
 	},
 	CancelledDevelopment: ($, { expected }) =>
 		!developmentContext($.model, expected) || Option.isNone($.model.developmentChoice)
 			? $.model
 			: $.evolve({ developmentChoice: Option.none() }).run(
-					FocusOnline.make({
-						selector: `#development-open-${$.model.developmentChoice.value.kind}`,
-					}),
+					focusOn(DevelopmentOpener.at($.model.developmentChoice.value.kind)),
 				),
 	OpenedTrade: ($, { context }) =>
 		!tradeContext($.model, context)
 			? $.model
 			: $.evolve({
 					tradeDraft: Option.some({ context, give: blankFields, receive: blankFields }),
-				}).run(FocusOnline.make({ selector: "#trade-give-lumber" })),
+				}).run(focusOn(TradeField.at("give-lumber"))),
 	EditedTrade: ($, { context, side, resource, value }) => {
 		const { model } = $
 

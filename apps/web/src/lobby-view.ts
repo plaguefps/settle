@@ -11,6 +11,7 @@ import {
 	type OnlineModel,
 	refusedControl,
 } from "./online"
+import { OnlineStatus } from "./refs"
 import { type Screen } from "./session-view"
 import { page, tableSection } from "./view"
 
@@ -86,6 +87,7 @@ const connectionText = (model: OnlineModel) => {
 /** Connection state, room notices, and the manual retry. Always rendered, so its state is never hidden. */
 const statusBanner = (model: OnlineModel, h: Html.H<Message>) =>
 	h.div
+		.ref(OnlineStatus)
 		.id("online-status")
 		.class(`online-status online-${model.connection.kind}`)
 		.attr("role", "status")

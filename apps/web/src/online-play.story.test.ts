@@ -1,4 +1,4 @@
-import { Component } from "@effect/ui"
+import { HtmlCommand } from "@effect/ui/html"
 import { Story } from "@effect/ui/testing"
 import { createSetup, projectFor, projectSetup, type Game } from "@settle/game-engine"
 import { Array, Effect, Option, type Scope } from "effect"
@@ -6,11 +6,12 @@ import { describe, expect, it } from "vite-plus/test"
 import { developmentGame } from "../test/development-fixture"
 import { purchaseGame } from "../test/game-fixture"
 import { code, discardGame, origin } from "../test/online-fixture"
-import { fakeRoom, rollingRoom, type FakeRoom } from "../test/online-room"
+import { fakeRoom, focusing, rollingRoom, type FakeRoom } from "../test/online-room"
 import { AppNoDeps } from "./application"
 import { developmentAttempts } from "./development-view"
 import { Message } from "./message"
-import { FocusOnline, SendFrame } from "./online"
+import { SendFrame } from "./online"
+import { DevelopmentChoice, DevelopmentOpener } from "./refs"
 
 const playing = (game: Game) => ({ kind: "playing", game }) as const
 
@@ -158,10 +159,10 @@ describe("online drafts", () => {
 		story(room, s => {
 			s.given(room.tab("A"))
 				.send(Message.OpenedTrade({ context }))
-				.resolve(FocusOnline, Component.noop)
+				.resolve(HtmlCommand.Focus, { found: true })
 				.send(Message.EditedTrade({ context, side: "give", resource: "brick", value: "1" }))
 				.send(Message.OpenedTrade({ context: other }))
-				.resolve(FocusOnline, Component.noop)
+				.resolve(HtmlCommand.Focus, { found: true })
 				.send(Message.EditedTrade({ context, side: "give", resource: "brick", value: "9" }))
 				.send(Message.SubmittedTrade({ draft }))
 				.pipe(nothingSent)
@@ -169,7 +170,7 @@ describe("online drafts", () => {
 			expect(Option.getOrThrow(s.model.tradeDraft).context).toEqual(other)
 			expect(Option.getOrThrow(s.model.tradeDraft).give).toEqual(blank)
 			s.send(Message.OpenedTrade({ context }))
-				.resolve(FocusOnline, Component.noop)
+				.resolve(HtmlCommand.Focus, { found: true })
 				.send(Message.EditedTrade({ context, side: "give", resource: "brick", value: "1" }))
 				.send(Message.EditedTrade({ context, side: "receive", resource: "ore", value: "1" }))
 				.send(Message.SubmittedTrade({ draft }))
@@ -197,14 +198,14 @@ describe("online drafts", () => {
 		story(room, s => {
 			s.given(room.tab("A"))
 				.send(Message.ChoseDevelopment({ choice }))
-				.resolve(FocusOnline.make({ selector: "#development-choice" }), Component.noop)
+				.pipe(focusing(DevelopmentChoice))
 				.send(Message.CancelledDevelopment({ expected }))
-				.resolve(FocusOnline.make({ selector: "#development-open-play-monopoly" }), Component.noop)
+				.pipe(focusing(DevelopmentOpener.at("play-monopoly")))
 				.send(Message.SubmittedDevelopment({ choice }))
 				.pipe(nothingSent)
 			expect(s.model.developmentChoice).toEqual(Option.none())
 			s.send(Message.ChoseDevelopment({ choice }))
-				.resolve(FocusOnline.make({ selector: "#development-choice" }), Component.noop)
+				.pipe(focusing(DevelopmentChoice))
 				.send(Message.AttemptedTurn({ attempt: choice }))
 				.pipe(room.as("A").answers(1))
 			expect(s.model.developmentChoice).toEqual(Option.none())

@@ -3,10 +3,10 @@ import { HexId, createBaseBoard } from "@settle/game-model"
 import { Array, Effect, MutableHashMap } from "effect"
 import { Texture } from "pixi.js"
 import { describe, expect, it } from "vite-plus/test"
+import { setupPieces } from "../app/screen"
 import { makeBoardAnimations } from "./board-animation"
 import { AnimationId, type BoardAnimation, type BoardAnimationFinished } from "./board-renderer"
 import { makeBoardScene } from "./board-scene"
-import { setupPieces } from "./session-view"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 

@@ -28,8 +28,8 @@ import {
 	type View,
 } from "@settle/protocol"
 import { Array, Option, Result, Schema, String as Str } from "effect"
-import { Message } from "../src/message"
-import { AwaitReply, SendFrame, type OnlineModel } from "../src/online"
+import { Message } from "../src/app/message"
+import { AwaitReply, SendFrame, type OnlineModel } from "../src/app/online"
 import { fold, type Issued } from "./fold"
 import { seatedWith } from "./online-fixture"
 import { refOf, type Tab } from "./scene"

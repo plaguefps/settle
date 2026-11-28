@@ -1,4 +1,4 @@
-import type { Pieces, BoardAttempt } from "./board-renderer"
+import type { Pieces, BoardAttempt } from "../canvas/board-renderer"
 import type { PlacementView, PlayerView, SetupView } from "@settle/game-engine"
 import type { Board, HexId } from "@settle/game-model"
 import { Array } from "effect"

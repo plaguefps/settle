@@ -1,8 +1,7 @@
 import type { Html } from "@effect/ui/html"
 import { type DecisionClock, type LobbyView } from "@settle/protocol"
 import { Array, Option, pipe, String as Str } from "effect"
-import { ClockPanel } from "./clock-view"
-import { Message } from "./message"
+import { Message } from "../app/message"
 import {
 	inviteLink,
 	offersJoin,
@@ -10,10 +9,11 @@ import {
 	offersReconnect,
 	type OnlineModel,
 	refusedControl,
-} from "./online"
-import { OnlineStatus } from "./refs"
-import { type Screen } from "./session-view"
-import { page, tableSection } from "./view"
+} from "../app/online"
+import { OnlineStatus } from "../app/refs"
+import { type Screen } from "../app/screen"
+import { ClockPanel } from "./clock"
+import { page, tableSection } from "./page"
 
 /** The screen for the view the room last sent this seat. It holds only that seat's own projection. */
 export const onlineScreen = (model: OnlineModel): Option.Option<Screen> =>

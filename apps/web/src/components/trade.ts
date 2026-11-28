@@ -2,9 +2,9 @@ import type { Html } from "@effect/ui/html"
 import { type PlayerTurn, type SeatId, type TradeOffer } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Option, Result } from "effect"
-import { Message, formatTerms, parseTrade } from "./message"
-import { TradeClose, TradeField } from "./refs"
-import { type Screen } from "./session-view"
+import { Message, formatTerms, parseTrade } from "../app/message"
+import { TradeClose, TradeField } from "../app/refs"
+import { type Screen } from "../app/screen"
 
 export const tradeControls = ({
 	screen,

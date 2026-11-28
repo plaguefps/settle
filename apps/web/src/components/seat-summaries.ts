@@ -2,8 +2,8 @@ import type { Html } from "@effect/ui/html"
 import { type SeatId, type SetupAttempt, type PlayerView } from "@settle/game-engine"
 import { type Board, Resource } from "@settle/game-model"
 import { Array, Option } from "effect"
-import { type Message } from "./message"
-import { type Placement } from "./session-view"
+import { type Message } from "../app/message"
+import { type Placement } from "../app/screen"
 
 export const placementChoices = ({
 	board,

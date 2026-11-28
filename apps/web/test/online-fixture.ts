@@ -9,7 +9,7 @@ import {
 import { RoomCode, type View } from "@settle/protocol"
 import { Array, Option, Result } from "effect"
 import { initializeFixtureDeck } from "../../../packages/game-engine/src/deck-fixture"
-import { initOnline, type OnlineModel } from "../src/online"
+import { initOnline, type OnlineModel } from "../src/app/online"
 import { completedSetup, purchaseGame } from "./game-fixture"
 
 export const code = RoomCode.make("abcdefghijklmnopqrstuvwxyz")

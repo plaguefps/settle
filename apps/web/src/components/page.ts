@@ -1,11 +1,11 @@
 import type { View } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
 import { Option } from "effect"
+import { Message } from "../app/message"
+import { generationOf, screenPieces, type Screen } from "../app/screen"
 import { boardView } from "./board"
-import { Message } from "./message"
-import { generationOf, screenPieces, type Screen } from "./session-view"
-import { seatSummaries } from "./setup-view"
-import { turnControls } from "./turn-view"
+import { seatSummaries } from "./seat-summaries"
+import { turnControls } from "./turn"
 
 /** The page frame shared by the lobby and online play. */
 export const page = ({

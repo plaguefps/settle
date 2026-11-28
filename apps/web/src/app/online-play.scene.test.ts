@@ -19,9 +19,9 @@ import {
 	scarcePlentyGame,
 	winningDevelopmentAction,
 	winningDevelopmentPurchase,
-} from "../test/development-fixture"
-import { completedSetup, purchaseGame } from "../test/game-fixture"
-import { discardGame, offerGame, robberGame, victimGame } from "../test/online-fixture"
+} from "../../test/development-fixture"
+import { completedSetup, purchaseGame } from "../../test/game-fixture"
+import { discardGame, offerGame, robberGame, victimGame } from "../../test/online-fixture"
 import {
 	fakeRoom,
 	focusingShown,
@@ -30,12 +30,12 @@ import {
 	type FakeRoom,
 	type SeatRoom,
 	type Table,
-} from "../test/online-room"
-import { css, refOf, sceneOf, text, type Tab } from "../test/scene"
-import { victoryGame, winningRoadPurchase } from "../test/victory-fixture"
-import { BoardElement } from "./board"
-import { BoardProjection } from "./board-renderer"
-import { developmentAttempts } from "./development-view"
+} from "../../test/online-room"
+import { css, refOf, sceneOf, text, type Tab } from "../../test/scene"
+import { victoryGame, winningRoadPurchase } from "../../test/victory-fixture"
+import { BoardProjection } from "../canvas/board-renderer"
+import { BoardElement } from "../components/board"
+import { developmentAttempts } from "../components/development"
 import {
 	DevelopmentChoice,
 	DevelopmentOpener,

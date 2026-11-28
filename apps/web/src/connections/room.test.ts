@@ -5,7 +5,7 @@ import { Array, Duration, Effect, Fiber, Option, Ref, Result, Schema, Stream } f
 import { afterEach, describe, expect, it, vi } from "vite-plus/test"
 import { initializeFixtureDeck } from "../../../../packages/game-engine/src/deck-fixture"
 import { completedSetup } from "../../test/game-fixture"
-import { Message } from "../message"
+import { Message } from "../app/message"
 import { connect, isNewer, RoomSocket, sendMessage, sendOn, SocketRefused } from "./room"
 
 // Abort the fixture if completed setup cannot start a game.

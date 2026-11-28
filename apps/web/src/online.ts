@@ -119,17 +119,6 @@ export const Connection = Schema.Union([
 
 export type Connection = typeof Connection.Type
 
-/** At most one HTTP room request is in flight; claims are never sent in parallel. */
-export const RoomRequest = Schema.Union([
-	Schema.Struct({ kind: Schema.Literal("none") }),
-	Schema.Struct({ kind: Schema.Literal("creating") }),
-	Schema.Struct({ kind: Schema.Literal("claiming") }),
-	/** A claim sent only to learn why the socket keeps failing; see {@link probeAfter}. */
-	Schema.Struct({ kind: Schema.Literal("probing") }),
-])
-
-export type RoomRequest = typeof RoomRequest.Type
-
 /**
  * Online play. The room owns the game; this browser holds only the latest
  * view the room sent its seat, never a `Game` or a `Setup`.
@@ -138,7 +127,12 @@ export const OnlineModel = Schema.Struct({
 	...UiFields,
 	origin: Schema.String,
 	code: Schema.Option(RoomCode),
-	request: RoomRequest,
+	/**
+	 * Whether a create, claim, or probe awaits its reply. At most one is in
+	 * flight, so update refuses to start another; the view names the running
+	 * one with `h.isRunning`, which update cannot read.
+	 */
+	requesting: Schema.Boolean,
 	connection: Connection,
 	/** The highest connection epoch used so far. Stale socket events name older epochs. */
 	epoch: Schema.Int,
@@ -180,7 +174,7 @@ export const initOnline = ({
 	...initialUi,
 	origin,
 	code,
-	request: { kind: "none" },
+	requesting: false,
 	connection: Option.isSome(code)
 		? { kind: "connecting", epoch: 1, attempt: 0, seated: false }
 		: { kind: "idle" },
@@ -338,28 +332,61 @@ export class CreateRoom extends Command.Service<CreateRoom>()("rooms/CreateRoom"
 	)
 }
 
+const ClaimArgs = Schema.Struct({ origin: Schema.String, code: RoomCode, seat: SeatId })
+
+/** One claim: the seat the room assigned, or why it gave none. */
+const claim = ({ origin, code, seat }: typeof ClaimArgs.Type) =>
+	Effect.gen(function* () {
+		const rooms = yield* roomsClient(origin)
+		const claimed = yield* rooms.claim({ params: { code }, payload: { seat } })
+
+		return claimed.seat
+	}).pipe(
+		Effect.timeout(requestTimeout),
+		Effect.mapError(requestFailure),
+		Effect.catchDefect(() => Effect.fail("client-error")),
+	)
+
+/** The player's own claim, from Join. */
 export class ClaimSeat extends Command.Service<ClaimSeat>()("rooms/ClaimSeat", {
-	args: { origin: Schema.String, code: RoomCode, seat: SeatId },
+	args: ClaimArgs,
 	success: Message,
 }) {
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
 			const client = yield* HttpClient.HttpClient
 
-			return ({ origin, code, seat }) =>
-				Effect.gen(function* () {
-					const rooms = yield* roomsClient(origin)
-					const claimed = yield* rooms.claim({ params: { code }, payload: { seat } })
+			return args =>
+				claim(args).pipe(
+					Effect.match({
+						onSuccess: seat => Message.ClaimedSeat({ seat }),
+						onFailure: reason => Message.RefusedClaim({ reason }),
+					}),
+					Effect.provideService(HttpClient.HttpClient, client),
+				)
+		}),
+	)
+}
 
-					return Message.ClaimedSeat({ seat: claimed.seat })
-				}).pipe(
-					Effect.timeout(requestTimeout),
-					Effect.catch(error =>
-						Effect.succeed(Message.RefusedClaim({ seat, reason: requestFailure(error) })),
-					),
-					Effect.catchDefect(() =>
-						Effect.succeed(Message.RefusedClaim({ seat, reason: "client-error" })),
-					),
+/**
+ * A claim the tab sends by itself, only to learn why the socket keeps failing;
+ * see {@link probeAfter}. Its own Command, so the buttons never say "Joining…"
+ * for it.
+ */
+export class ProbeSeat extends Command.Service<ProbeSeat>()("rooms/ProbeSeat", {
+	args: ClaimArgs,
+	success: Message,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const client = yield* HttpClient.HttpClient
+
+			return args =>
+				claim(args).pipe(
+					Effect.match({
+						onSuccess: seat => Message.ProbedSeat({ seat }),
+						onFailure: reason => Message.RefusedProbe({ reason }),
+					}),
 					Effect.provideService(HttpClient.HttpClient, client),
 				)
 		}),
@@ -452,6 +479,7 @@ export class CopyInvite extends Command.Service<CopyInvite>()("rooms/CopyInvite"
 export const onlineCommands = Layer.mergeAll(
 	CreateRoom.layer,
 	ClaimSeat.layer,
+	ProbeSeat.layer,
 	SendFrame.layer,
 	CopyInvite.layer,
 ).pipe(Layer.provideMerge(RoomSocket.layer))
@@ -526,6 +554,15 @@ const connect = (step: Next, attempt: number, join = false) =>
 		epoch: step.model.epoch + 1,
 		joining: join ? Option.some(step.model.epoch + 1) : Option.none(),
 		connection: { kind: "connecting", epoch: step.model.epoch + 1, attempt, seated: true },
+	})
+
+/** Takes the seat a claim returned. A view held for a seat this browser lost no longer applies. */
+const seated = (step: Next, seat: SeatId) =>
+	step.evolve({
+		requesting: false,
+		seat: Option.some(seat),
+		held: Option.filter(frame => frame.view.viewer === seat),
+		refusals: noRefusals,
 	})
 
 /**
@@ -988,35 +1025,35 @@ const reply = (model: OnlineModel, id: Option.Option<number>) =>
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Effect UI calls an update with its `$` and message.
 export const updateOnline = OnlineDef.update({
 	ClickedCreateRoom: $ =>
-		Option.isSome($.model.code) || $.model.request.kind !== "none"
+		Option.isSome($.model.code) || $.model.requesting
 			? $.model
-			: $.evolve({ request: { kind: "creating" }, notice: Option.none() }).run(
+			: $.evolve({ requesting: true, notice: Option.none() }).run(
 					CreateRoom.make({ origin: $.model.origin }),
 				),
 	CreatedRoom: ($, { code }) =>
-		$.model.request.kind !== "creating"
+		!$.model.requesting
 			? $.model
 			: connect(
-					$.evolve({ code: Option.some(code), seat: Option.some(host), request: { kind: "none" } }),
+					$.evolve({ code: Option.some(code), seat: Option.some(host), requesting: false }),
 					0,
 				).run(ReplaceUrl.make({ url: `/r/${code}` })),
 	FailedCreateRoom: ($, { reason }) =>
-		$.model.request.kind !== "creating"
+		!$.model.requesting
 			? $.model
 			: $.evolve({
-					request: { kind: "none" },
+					requesting: false,
 					notice: Option.some(`Could not create a room. ${refusalText(reason)}`),
 				}),
 	ClickedJoin: $ => {
 		const { model } = $
 
 		// A seat disconnected for inactivity still holds its cookie: opening a socket takes it back.
-		if (isInactive(model.connection) && model.request.kind === "none")
+		if (isInactive(model.connection) && !model.requesting)
 			return connect($.evolve({ notice: Option.none() }), 0, true)
 
 		if (
 			Option.isNone(model.code) ||
-			model.request.kind !== "none" ||
+			model.requesting ||
 			(model.connection.kind !== "idle" && !offersJoin(model))
 		)
 			return model
@@ -1028,55 +1065,50 @@ export const updateOnline = OnlineDef.update({
 				model.connection.kind === "idle"
 					? model.connection
 					: { kind: "stopped", reason: "seat-unknown" },
-			request: { kind: "claiming" },
+			requesting: true,
 			notice: Option.none(),
 		}).run(
 			// The room assigns the lowest free seat; the named seat is a placeholder.
 			ClaimSeat.make({ origin: model.origin, code: model.code.value, seat: "B" }),
 		)
 	},
-	ClaimedSeat: ($, { seat }) => {
+	ClaimedSeat: ($, { seat }) =>
+		// Join again carries the join marker.
+		$.model.requesting ? connect(seated($, seat), 0, true) : $.model,
+	RefusedClaim: ($, { reason }) =>
+		$.model.requesting
+			? $.evolve({ requesting: false, notice: Option.some(refusalText(reason)) })
+			: $.model,
+	ProbedSeat: ($, { seat }) => {
 		const { model } = $
 
-		if (model.request.kind === "probing" && Option.contains(model.seat, seat))
+		if (!model.requesting) return model
+
+		if (Option.contains(model.seat, seat))
 			// The room still maps this browser's cookie to its seat, so the socket is refused for
 			// another reason. Keep retrying; after {@link probeAfter} more failures, stop.
 			return wait(
-				$.evolve({ request: { kind: "none" }, refusals: { unopened: 0, confirmed: true } }),
+				$.evolve({ requesting: false, refusals: { unopened: 0, confirmed: true } }),
 				failedAttempts(model.connection),
 				`The room still holds seat ${seat} for this browser but did not open its connection. Retrying (attempt ${failedAttempts(model.connection)}).`,
 			)
 
-		if (model.request.kind !== "claiming" && model.request.kind !== "probing") return model
-
+		// Only a lobby claim can hand a browser a seat it did not hold; say so. A probe the tab
+		// sent on its own carries no join marker.
 		return connect(
-			$.evolve({
-				request: { kind: "none" },
-				seat: Option.some(seat),
-				// A view held for a seat this browser lost no longer applies.
-				held: Option.filter(frame => frame.view.viewer === seat),
-				refusals: noRefusals,
-				// Only a lobby claim can hand a browser a seat it did not hold; say so.
-				notice:
-					model.request.kind === "probing"
-						? Option.some(
-								`The room no longer knew this browser's seat, so it gave this browser seat ${seat}.`,
-							)
-						: model.notice,
+			seated($, seat).evolve({
+				notice: Option.some(
+					`The room no longer knew this browser's seat, so it gave this browser seat ${seat}.`,
+				),
 			}),
 			0,
-			// Join again carries the marker; a probe the tab sent on its own does not.
-			model.request.kind === "claiming",
 		)
 	},
-	RefusedClaim: ($, { reason }) => {
+	RefusedProbe: ($, { reason }) => {
 		const { model } = $
 
-		if (model.request.kind === "claiming")
-			return $.evolve({ request: { kind: "none" }, notice: Option.some(refusalText(reason)) })
-
-		if (model.request.kind !== "probing") return model
-		const settled = $.evolve({ request: { kind: "none" }, refusals: noRefusals })
+		if (!model.requesting) return model
+		const settled = $.evolve({ requesting: false, refusals: noRefusals })
 
 		if (reason === "room-unavailable")
 			return settled.evolve({
@@ -1120,7 +1152,7 @@ export const updateOnline = OnlineDef.update({
 			: send($.evolve({ notice: Option.none() }), id => ({ kind: "remove", id, seat })),
 	ClickedReconnect: $ =>
 		// Reconnecting cannot change the seat a cookie maps to, and must not race a claim.
-		$.model.request.kind === "none" && offersReconnect($.model.connection)
+		!$.model.requesting && offersReconnect($.model.connection)
 			? connect(
 					$.evolve({ notice: Option.none(), refusals: noRefusals }),
 					failedAttempts($.model.connection),
@@ -1205,7 +1237,7 @@ export const updateOnline = OnlineDef.update({
 		if (
 			Option.isNone(model.seat) ||
 			Option.isNone(model.code) ||
-			model.request.kind !== "none" ||
+			model.requesting ||
 			Option.isSome(model.pending) ||
 			!Option.exists(model.held, frame => frame.view.kind !== "lobby")
 		)
@@ -1214,12 +1246,12 @@ export const updateOnline = OnlineDef.update({
 		return counted
 			.evolve({
 				connection: { kind: "waiting", epoch: model.epoch, attempt },
-				request: { kind: "probing" },
+				requesting: true,
 				notice: Option.some(
 					`Could not connect (attempt ${attempt}). Checking this browser's seat with the room.`,
 				),
 			})
-			.run(ClaimSeat.make({ origin: model.origin, code: model.code.value, seat: model.seat.value }))
+			.run(ProbeSeat.make({ origin: model.origin, code: model.code.value, seat: model.seat.value }))
 	},
 	ClosedSocket: ($, { epoch, code, reason }) => {
 		const { model } = $
@@ -1278,7 +1310,7 @@ export const updateOnline = OnlineDef.update({
 	ElapsedReconnectDelay: ($, { epoch }) =>
 		$.model.connection.kind !== "waiting" ||
 		$.model.connection.epoch !== epoch ||
-		$.model.request.kind !== "none"
+		$.model.requesting
 			? $.model
 			: connect($, $.model.connection.attempt),
 	ReceivedFrame: ($, { epoch, message }) => {

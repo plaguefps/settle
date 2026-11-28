@@ -19,6 +19,7 @@ These three places gain the most from Effect UI. They are ranked by how much cod
 - **Views.** A TypeScript AST codemod rewrote about 110 `h.tag([attributes], [children])` calls into builder chains. The codemod logged three attributes that it could not map, and they were fixed by hand. The topology control is now a native checkbox. `<option>` values use `.attr("value", …)`, because `.value` applies only to `input`, `textarea`, and `select`.
 - **Board.** `BoardElement` is bound with `Html.customElement`. The element itself, `board-element.ts`, did not change.
 - **Lint.** `effecttsgo/experimental-api-usage` and `effecttsgo/unstable-api-usage` are off for `apps/web/**`. Every Effect UI export is marked experimental, and the client's HTTP, socket and clipboard modules are marked unstable in effect 4.1.4.
+- **DevTools.** `DevToolsVite.plugin` in `apps/web/vite.config.ts` mounts the inspector overlay and runs its MCP server in development. `@effect/ui-devtools` and `@effect/ui-kit` are pinned to the same snapshot as `@effect/ui`, so move all three together. Its hot reload is off because it would restore the Model, and its join epoch, across a full reload.
 - **Infra.** `infra/alchemy.run.ts` builds the site with `Cloudflare.Website.Vite` in place of `Cloudflare.Website.Foldkit`, which needs the Foldkit Vite plugin's build manifest.
 
 ## What is still open

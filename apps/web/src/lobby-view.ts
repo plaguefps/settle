@@ -4,6 +4,8 @@ import { Array, Option, pipe, String as Str } from "effect"
 import { ClockPanel } from "./clock-view"
 import { Message } from "./message"
 import {
+	ClaimSeat,
+	CreateRoom,
 	inviteLink,
 	offersJoin,
 	offersLeave,
@@ -100,7 +102,7 @@ const statusBanner = (model: OnlineModel, h: Html.H<Message>) =>
 				? [
 						h.button
 							.id("reconnect")
-							.disabled(model.request.kind !== "none")
+							.disabled(model.requesting)
 							.on("click", Message.ClickedReconnect())
 							.children("Reconnect now"),
 					]
@@ -118,9 +120,9 @@ const statusBanner = (model: OnlineModel, h: Html.H<Message>) =>
 				? [
 						h.button
 							.id("rejoin-room")
-							.disabled(model.request.kind !== "none")
+							.disabled(model.requesting)
 							.on("click", Message.ClickedJoin())
-							.children(model.request.kind === "claiming" ? "Joining…" : "Join again"),
+							.children(h.isRunning(ClaimSeat) ? "Joining…" : "Join again"),
 					]
 				: []),
 			...(offersLeave(model.connection)
@@ -234,9 +236,9 @@ const entryPanel = (model: OnlineModel, h: Html.H<Message>) => {
 			h.button
 				.id("create-room")
 				.class("primary")
-				.disabled(model.request.kind !== "none")
+				.disabled(model.requesting)
 				.on("click", Message.ClickedCreateRoom())
-				.children(model.request.kind === "creating" ? "Creating room…" : "Create a room"),
+				.children(h.isRunning(CreateRoom) ? "Creating room…" : "Create a room"),
 		)
 
 	if (model.connection.kind === "idle")
@@ -245,9 +247,9 @@ const entryPanel = (model: OnlineModel, h: Html.H<Message>) => {
 			h.button
 				.id("join-room")
 				.class("primary")
-				.disabled(model.request.kind !== "none")
+				.disabled(model.requesting)
 				.on("click", Message.ClickedJoin())
-				.children(model.request.kind === "claiming" ? "Joining…" : "Join this room"),
+				.children(h.isRunning(ClaimSeat) ? "Joining…" : "Join this room"),
 		)
 
 	return h.div

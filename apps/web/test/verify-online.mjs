@@ -1660,6 +1660,8 @@ const clocksJourney = browser =>
 
 			if (/ to discard: \d+ s left\./.test(clock)) windowClock = clock
 			const text = yield* status(a.page)
+			// The bot plays absent seat B well enough to win first, and then no seven can come.
+			assert.doesNotMatch(text, /Game over\./, "the game ended before a discard expired; run again")
 			const actor = Array.findFirst([a, c], seat => Option.contains(seatIn(text), seat.id))
 
 			if (Option.isSome(actor)) {

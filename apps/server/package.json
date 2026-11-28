@@ -15,11 +15,11 @@
 		"@settle/game-model": "workspace:*",
 		"@settle/protocol": "workspace:*",
 		"alchemy": "2.0.0-beta.87",
-		"effect": "4.1.4"
+		"effect": "4.1.6"
 	},
 	"devDependencies": {
 		"@alchemy.run/test": "2.0.0-beta.87",
-		"@effect/vitest": "4.1.4",
+		"@effect/vitest": "4.1.6",
 		"@settle/tsconfig": "workspace:*",
 		"vite-plus": "1.5.1"
 	}

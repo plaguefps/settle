@@ -1,6 +1,6 @@
 # Effect UI migration
 
-The web client moved from Foldkit 0.x to Effect UI, which is in public preview and has no upgrade guide yet. This page explains what the migration changed, where Effect UI removed code, and what is still open. The pinned snapshot is `@effect/ui@87a704b` from pkg.pr.new, and its peer is `effect ^4.1.4`.
+The web client moved from Foldkit 0.x to Effect UI, which is in public preview and has no upgrade guide yet. This page explains what the migration changed, where Effect UI removed code, and what is still open. The pinned snapshot is `@effect/ui@94271bb` from pkg.pr.new. `@effect/ui-kit` at that snapshot needs `effect ^4.1.6`, so the workspace pins effect and its platform packages to 4.1.6.
 
 ## Where Effect UI simplifies the client most
 
@@ -18,8 +18,8 @@ These three places gain the most from Effect UI. They are ranked by how much cod
 - **Routing.** The Foldkit app took over link clicks only to load the page again. Links are now plain anchors, and the entry reads the room code from `window.location`. `RequestedUrl`, `ChangedUrl`, `CompletedNavigation`, and `LoadUrl` are gone. The `head` option sets the document title.
 - **Views.** A TypeScript AST codemod rewrote about 110 `h.tag([attributes], [children])` calls into builder chains. The codemod logged three attributes that it could not map, and they were fixed by hand. The topology control is now a native checkbox. `<option>` values use `.attr("value", …)`, because `.value` applies only to `input`, `textarea`, and `select`.
 - **Board.** `BoardElement` is bound with `Html.customElement`. The element itself, `board-element.ts`, did not change.
-- **Lint.** `effecttsgo/experimental-api-usage` and `effecttsgo/unstable-api-usage` are off for `apps/web/**`. Every Effect UI export is marked experimental, and the client's HTTP, socket and clipboard modules are marked unstable in effect 4.1.4.
-- **DevTools.** `DevToolsVite.plugin` in `apps/web/vite.config.ts` mounts the inspector overlay and runs its MCP server in development. `@effect/ui-devtools` and `@effect/ui-kit` are pinned to the same snapshot as `@effect/ui`, so move all three together. Its hot reload is off because it would restore the Model, and its join epoch, across a full reload.
+- **Lint.** `effecttsgo/experimental-api-usage` and `effecttsgo/unstable-api-usage` are off for `apps/web/**`. Every Effect UI export is marked experimental, and the client's HTTP, socket and clipboard modules are marked unstable in effect 4.1.6.
+- **DevTools.** `DevToolsVite.plugin` in `apps/web/vite.config.ts` mounts the inspector overlay and runs its MCP server in development. `@effect/ui-devtools` and `@effect/ui-kit` are pinned to the same snapshot as `@effect/ui`, so move all three together. Its `dispatch` and hot reload are on. `App` provides a Layer, so an edit to it reloads the page and restores the Model instead of redrawing in place. A change to the app reloads the page and restores the Model, but interrupts in-flight Commands: a tab that was waiting to reconnect, or for the room's answer, keeps waiting until Reconnect now or a manual reload.
 - **Infra.** `infra/alchemy.run.ts` builds the site with `Cloudflare.Website.Vite` in place of `Cloudflare.Website.Foldkit`, which needs the Foldkit Vite plugin's build manifest.
 
 ## What is still open

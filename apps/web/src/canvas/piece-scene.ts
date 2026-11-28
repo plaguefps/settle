@@ -2,8 +2,7 @@ import type { Board, EdgeId, VertexId } from "@settle/game-model"
 import { Array, Option, Schema } from "effect"
 import { Circle, Container, Graphics, Rectangle, Sprite, Text, type Texture } from "pixi.js"
 import { hexCenter } from "./board-geometry"
-import { Pieces, type BoardAttempt } from "./board-renderer"
-import { targetOf } from "./session-view"
+import { Pieces, targetOf, type BoardAttempt } from "./board-renderer"
 
 const targetsEqual = Schema.toEquivalence(Pieces.fields.targets)
 

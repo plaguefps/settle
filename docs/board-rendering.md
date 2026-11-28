@@ -81,7 +81,7 @@ Legal targets use generous Pixi hit areas under the same transformed root as the
 
 Accessible controls show placement or turn status, the seat's own hand, every other seat's card count, bank, supplies, and ownership. The deterministic browser fixture covers native three- and four-seat sequences, device scale 2, resize, coalesced reset during a gesture, disconnect suppression, and reconnect. Evidence is written under `/tmp/settle-board-input-evidence` by the verifier.
 
-`board-textures.ts` owns SVG decoding, Pixi texture creation, and scoped source
+`canvas/board-textures.ts` owns SVG decoding, Pixi texture creation, and scoped source
 release for terrain, robber, and pieces. The isolated `test/pieces.html` fixture
 uses the same piece acquisition as the renderer. It renders all twelve textures
 through WebGL, checks explicit seat fills and full outlines against padded SVG

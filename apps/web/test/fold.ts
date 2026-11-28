@@ -1,8 +1,8 @@
-import type { Message } from "../src/message"
-import type { OnlineModel } from "../src/online"
+import type { Message } from "../src/app/message"
+import type { OnlineModel } from "../src/app/online"
 import type { Command } from "@effect/ui"
 import { Array } from "effect"
-import { AppNoDeps } from "../src/application"
+import { AppNoDeps } from "../src/app/application"
 
 type Next = ReturnType<typeof AppNoDeps.update>
 

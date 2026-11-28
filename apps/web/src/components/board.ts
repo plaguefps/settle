@@ -1,9 +1,9 @@
-import type { Message } from "./message"
+import type { Message } from "../app/message"
 import type { Board } from "@settle/game-model"
 import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
-import { BoardAttempt, type Pieces } from "./board-renderer"
-import { BoardProjection, BoardAnimations, BoardAnimationFinished } from "./board-renderer"
+import { BoardAttempt, type Pieces } from "../canvas/board-renderer"
+import { BoardProjection, BoardAnimations, BoardAnimationFinished } from "../canvas/board-renderer"
 
 /** `<settle-board>`, registered by `registerBoardElement` at the entry point. */
 export const BoardElement = Html.customElement({

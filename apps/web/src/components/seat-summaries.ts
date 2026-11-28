@@ -1,57 +1,9 @@
 import type { Html } from "@effect/ui/html"
-import { type SeatId, type SetupAttempt, type PlayerView } from "@settle/game-engine"
-import { type Board, Resource } from "@settle/game-model"
+import { type SeatId, type PlayerView } from "@settle/game-engine"
+import { Resource } from "@settle/game-model"
 import { Array, Option } from "effect"
-import { type Message } from "./message"
-import { type Placement } from "./session-view"
-
-export const placementChoices = ({
-	board,
-	setup,
-}: {
-	readonly board: Board
-	readonly setup: Placement
-}) => {
-	const progress = setup.progress
-
-	if (progress.kind === "complete" || progress.kind === "waiting") return []
-
-	const targets =
-		progress.kind === "settlement"
-			? Array.map(progress.legalVertices, vertex => ({ kind: "settlement" as const, vertex }))
-			: Array.map(progress.legalEdges, edge => ({ kind: "road" as const, edge }))
-
-	return Array.map(targets, placement => {
-		const settlement = placement.kind === "settlement"
-		const id = settlement ? placement.vertex : placement.edge
-
-		// Legal placement targets come from this board; a missing ID means mismatched projections.
-		const marker = settlement
-			? `V${Option.getOrThrow(Array.findFirstIndex(board.vertices, item => item.id === id)) + 1}`
-			: `E${Option.getOrThrow(Array.findFirstIndex(board.edges, item => item.id === id)) + 1}`
-
-		const adjacent = Array.filter(board.hexes, hex =>
-			settlement
-				? Array.some(hex.vertices, vertex => vertex === id)
-				: Array.some(hex.edges, edge => edge === id),
-		)
-
-		return {
-			attempt: {
-				expected: progress.expected,
-				seat: progress.seat,
-				placement,
-			} satisfies SetupAttempt,
-			id,
-			label: `${marker} (${id}) · ${Array.join(
-				Array.map(adjacent, hex =>
-					hex.face.terrain === "desert" ? "desert" : `${hex.face.terrain} ${hex.face.number}`,
-				),
-				", ",
-			)}`,
-		}
-	})
-}
+import { type Message } from "../app/message"
+import { type Placement } from "../app/screen"
 
 const holdings = (setup: Placement | PlayerView, id: SeatId) =>
 	"own" in setup

@@ -8,9 +8,9 @@ import {
 } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Option, Schema, String } from "effect"
-import { Message } from "./message"
-import { DevelopmentChoice, DevelopmentOpener } from "./refs"
-import { type Screen } from "./session-view"
+import { Message } from "../app/message"
+import { DevelopmentChoice, DevelopmentOpener } from "../app/refs"
+import { type Screen } from "../app/screen"
 
 const label = (attempt: PlayDevelopmentAttempt) =>
 	attempt.kind === "play-monopoly"

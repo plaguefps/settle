@@ -12,7 +12,7 @@ import {
 import { Resource } from "@settle/game-model"
 import { MessageId, RoomCode, ServerMessage } from "@settle/protocol"
 import { Array, Record, Result, Schema } from "effect"
-import { BoardAnimationFinished, BoardAttempt } from "./board-renderer"
+import { BoardAnimationFinished, BoardAttempt } from "../canvas/board-renderer"
 
 export const DiscardDraft = Schema.Struct({
 	expected: TurnToken,

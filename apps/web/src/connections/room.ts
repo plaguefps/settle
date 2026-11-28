@@ -1,4 +1,5 @@
 import { BrowserSocket } from "@effect/platform-browser"
+import { Subscription } from "@effect/ui"
 import {
 	roomPaths,
 	ClientFrame,
@@ -8,22 +9,21 @@ import {
 	type View,
 } from "@settle/protocol"
 import {
+	Context,
 	Duration,
 	Effect,
 	Exit,
+	Layer,
 	Option,
 	Order,
 	Predicate,
 	Ref,
-	Schedule,
 	Schema,
 	Scope,
 	Stream,
 	String as Str,
 } from "effect"
-// oxlint-disable effecttsgo/unstable-api-usage -- The room socket uses Effect's Socket module, marked unstable in effect 4.1.4.
 import * as Socket from "effect/socket/Socket"
-import { ManagedResource, Subscription } from "foldkit"
 import { Message } from "../message"
 
 /** An open room socket: its reader and writer, the scope that owns them, and whether it is still up. */
@@ -36,7 +36,20 @@ export type RoomChannel = {
 	readonly alive: Ref.Ref<boolean>
 }
 
-export const RoomSocket = ManagedResource.tag<RoomChannel>()("RoomSocket")
+/**
+ * The socket the room Subscription holds open, for Commands that send on it.
+ * Only the Subscription writes it: it sets the channel once open and clears
+ * it when the socket ends or the Subscription stops.
+ */
+export class RoomSocket extends Context.Service<
+	RoomSocket,
+	{ readonly current: Ref.Ref<Option.Option<RoomChannel>> }
+>()("@settle/web/connections/room/RoomSocket") {
+	static readonly layer = Layer.effect(
+		RoomSocket,
+		Effect.map(Ref.make(Option.none<RoomChannel>()), current => ({ current })),
+	)
+}
 
 /** The browser refused or lost the upgrade before it opened. It reports no HTTP status. */
 export class SocketRefused extends Schema.TaggedError<
@@ -46,11 +59,10 @@ export class SocketRefused extends Schema.TaggedError<
 	epoch: Schema.Int,
 }) {}
 
-/** What the model asks of the connection: a socket for `epoch`, and whether it is open yet. */
+/** What the model asks of the connection: a socket at `url` for `epoch`. */
 export const ConnectionRequest = Schema.Struct({
 	url: Schema.String,
 	epoch: Schema.Int,
-	open: Schema.Boolean,
 })
 
 export type ConnectionRequest = typeof ConnectionRequest.Type
@@ -104,8 +116,6 @@ export const openChannel = ({ url, epoch }: { readonly url: string; readonly epo
 /** Closes the socket with code 1000, which the room treats as a normal leave. */
 export const closeChannel = (channel: RoomChannel) => Scope.close(channel.scope, Exit.void)
 
-const EpochOf = Schema.Struct({ epoch: Schema.Int })
-
 /** Decodes each frame at the boundary. Nothing but a `ServerMessage` reaches the model. */
 const toMessage =
 	(epoch: number) =>
@@ -144,85 +154,46 @@ const channelFrames = (channel: RoomChannel) =>
 		),
 	)
 
-/** How long the frames subscription waits for its epoch's socket to be acquired. */
-const acquireWait = Duration.seconds(15)
-
 /**
- * Frames from the socket acquired for `epoch`. A model restored while open
- * starts this before its socket exists, so it waits for that acquisition
- * instead of ending on an empty stream. A failed acquisition is reported by
- * the managed resource itself, so giving up here emits nothing.
+ * One socket for the epoch the model asks for: `OpenedSocket` once the
+ * upgrade succeeds, every frame after it, then one `ClosedSocket`. A refused
+ * upgrade is one `FailedSocket`. The socket closes with code 1000 when the
+ * model stops asking, since the Subscription's key leaves the list.
  */
-export const framesFrom = <E, R>({
-	get,
-	epoch,
-}: {
-	readonly get: Effect.Effect<RoomChannel, E, R>
-	readonly epoch: number
-}): Stream.Stream<Message, never, R> =>
+export const connect = ({ url, epoch }: ConnectionRequest) =>
 	Stream.unwrap(
-		get.pipe(
-			Effect.filterOrFail(
-				channel => channel.epoch === epoch,
-				channel => SocketRefused.make({ epoch: channel.epoch }),
-			),
-			Effect.retry(Schedule.spaced(Duration.millis(50))),
-			Effect.timeout(acquireWait),
-			Effect.map(channelFrames),
-			Effect.orElseSucceed((): Stream.Stream<Message> => Stream.empty),
-		),
+		Effect.gen(function* () {
+			const { current } = yield* RoomSocket
+
+			const opened = yield* Effect.exit(
+				openChannel({ url, epoch }).pipe(Effect.provide(BrowserSocket.layerWebSocketConstructor)),
+			)
+
+			if (Exit.isFailure(opened)) return Stream.make(Message.FailedSocket({ epoch }))
+
+			const channel = opened.value
+			yield* Ref.set(current, Option.some(channel))
+
+			const release = Ref.update(current, held =>
+				Option.filter(held, open => open !== channel),
+			).pipe(Effect.andThen(closeChannel(channel)))
+
+			return Stream.concat(
+				Stream.make(Message.OpenedSocket({ epoch })),
+				channelFrames(channel),
+			).pipe(Stream.ensuring(release))
+		}),
 	)
 
-const frames = (
-	epoch: number,
-): Stream.Stream<Message, never, ManagedResource.ServiceOf<typeof RoomSocket>> =>
-	framesFrom({ get: RoomSocket.get, epoch })
-
-/**
- * The room connection: one socket per connection epoch, owned by Foldkit.
- * The socket is a managed resource while the model asks for it, and a
- * subscription turns its frames into Messages once it is open.
- */
-export const roomConnection = <Model>(
-	request: (model: Model) => Option.Option<ConnectionRequest>,
-) => ({
-	managedResources: ManagedResource.make<Model, Message>()(entry => ({
-		roomSocket: entry(Schema.Option(Schema.Struct({ url: Schema.String, epoch: Schema.Int })), {
-			resource: RoomSocket,
-			modelToMaybeRequirements: model =>
-				Option.map(request(model), ({ url, epoch }) => ({ url, epoch })),
-			acquire: request =>
-				openChannel(request).pipe(Effect.provide(BrowserSocket.layerWebSocketConstructor)),
-			release: closeChannel,
-			onAcquired: channel => Message.OpenedSocket({ epoch: channel.epoch }),
-			onReleased: () => Message.ReleasedSocket(),
-			onAcquireError: error =>
-				Message.FailedSocket({
-					epoch: Option.match(Schema.decodeUnknownOption(EpochOf)(error), {
-						onNone: () => -1,
-						onSome: ({ epoch }) => epoch,
-					}),
-				}),
-		}),
-	})),
-	subscriptions: Subscription.make<Model, Message, ManagedResource.ServiceOf<typeof RoomSocket>>()(
-		entry => ({
-			roomFrames: entry(
-				{ epoch: Schema.Option(Schema.Int) },
-				{
-					modelToDependencies: model => ({
-						epoch: Option.map(
-							Option.filter(request(model), ({ open }) => open),
-							({ epoch }) => epoch,
-						),
-					}),
-					dependenciesToStream: ({ epoch }) =>
-						Option.match(epoch, { onNone: () => Stream.empty, onSome: frames }),
-				},
+/** The room connection, keyed by socket URL and epoch, while the model asks for one. */
+export const roomSubscription = (request: Option.Option<ConnectionRequest>) =>
+	Option.match(request, {
+		onNone: () => false as const,
+		onSome: request =>
+			Subscription.make("roomSocket", [request.url, request.epoch], ([url, epoch]) =>
+				connect({ url, epoch }),
 			),
-		}),
-	),
-})
+	})
 
 /** How long a send may wait on the socket's writer before it counts as not connected. */
 const writeWait = Duration.seconds(2)
@@ -252,7 +223,14 @@ export const sendOn = ({
 	})
 
 export const sendMessage = (message: ClientMessage) =>
-	Effect.flatMap(RoomSocket.get, channel => sendOn({ channel, message }))
+	Effect.flatMap(Effect.service(RoomSocket), ({ current }) =>
+		Effect.flatMap(Ref.get(current), held =>
+			Option.match(held, {
+				onNone: () => Effect.fail(SocketRefused.make({ epoch: -1 })),
+				onSome: channel => sendOn({ channel, message }),
+			}),
+		),
+	)
 
 const viewKey = (frame: View) => {
 	const { view } = frame

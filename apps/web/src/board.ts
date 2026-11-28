@@ -1,12 +1,12 @@
 import type { Message } from "./message"
 import type { Board } from "@settle/game-model"
-import type { HtmlBuilder } from "foldkit/html"
+import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
-import { CustomElement } from "foldkit"
 import { BoardAttempt, type Pieces } from "./board-renderer"
 import { BoardProjection, BoardAnimations, BoardAnimationFinished } from "./board-renderer"
 
-export const BoardElement = CustomElement.define({
+/** `<settle-board>`, registered by `registerBoardElement` at the entry point. */
+export const BoardElement = Html.customElement({
 	tag: "settle-board",
 	properties: { projection: BoardProjection },
 	events: {
@@ -32,20 +32,17 @@ export const boardView = ({
 	readonly topology: boolean
 	readonly animations: BoardAnimations
 	readonly onAnimationFinished: (detail: BoardAnimationFinished) => Message
-	readonly h: HtmlBuilder<Message>
+	readonly h: Html.H<Message>
 	readonly onFailure: (detail: { readonly message: string }) => Message
-}) => {
-	const element = BoardElement.withMessage(h)
-
-	return element([
-		element.Projection({ board, pieces, isTopologyVisible: topology, animations }),
-		element.OnRenderFailed(onFailure),
-		element.OnAnimationFinished(onAnimationFinished),
-		element.OnPlacementAttempted(onAttempt),
-		h.Role("img"),
-		h.AriaLabel(
+}) =>
+	BoardElement(h)
+		.projection({ board, pieces, isTopologyVisible: topology, animations })
+		.on("render-failed", onFailure)
+		.on("animation-finished", onAnimationFinished)
+		.on("placement-attempted", onAttempt)
+		.attr("role", "img")
+		.attr(
+			"aria-label",
 			`Generated base board, seed ${board.seed}. 19 terrain hexes, 18 number tokens, 9 ports. Robber on hex ${pieces.robber}.${topology ? " Topology shows 54 vertices and 72 edges." : ""}`,
-		),
-		h.Class("island"),
-	])
-}
+		)
+		.class("island")

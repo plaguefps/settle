@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect"
 import Backend from "../apps/server/src/index.ts"
 
 /**
- * Local and future cloud composition for online rooms. The Foldkit site owns
+ * Local and future cloud composition for online rooms. The Vite site owns
  * the public origin and forwards `/api/*` to the Backend worker, which hosts
  * the `GameRoom` Durable Object and has no public URL of its own.
  */
@@ -17,11 +17,12 @@ export default Alchemy.Stack(
 		// Relative to the working directory; the server integration suite runs from apps/server.
 		const rootDir = yield* Config.String("SETTLE_WEB_ROOT").pipe(Config.withDefault("apps/web"))
 
-		const web = yield* Cloudflare.Website.Foldkit("Web", {
+		const web = yield* Cloudflare.Website.Vite("Web", {
 			rootDir,
 			main: "src/worker.ts",
 			env: { BACKEND: Backend },
-			assets: { runWorkerFirst: ["/api/*"] },
+			// Website.Foldkit added this fallback for a client-only build; Website.Vite does not.
+			assets: { runWorkerFirst: ["/api/*"], notFoundHandling: "single-page-application" },
 			dev: { host: "127.0.0.1", port, strictPort: true },
 		})
 

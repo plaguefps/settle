@@ -39,6 +39,18 @@ export default defineConfig({
 
 			"typescript/no-explicit-any": "error",
 		},
+		overrides: [
+			{
+				// Effect UI is a public preview whose every export is marked experimental, and the web
+				// client's HTTP, socket and clipboard modules are marked unstable in effect 4.1.6, so both
+				// rules would flag each use. The pinned versions in apps/web/package.json are the guard.
+				files: ["apps/web/**"],
+				rules: {
+					"effecttsgo/experimental-api-usage": "off",
+					"effecttsgo/unstable-api-usage": "off",
+				},
+			},
+		],
 		ignorePatterns: [
 			".agent/**",
 			".claude/**",

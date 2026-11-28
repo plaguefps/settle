@@ -1,5 +1,4 @@
-// oxlint-disable effecttsgo/unstable-api-usage -- The tests replace effect/http's fetch to play the room server.
-import { Effect, Fiber } from "effect"
+import { Effect, Fiber, Layer } from "effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
@@ -40,14 +39,24 @@ const reply = (status: number, body: string) =>
 /** A fetch that rejects, as a browser does when the server cannot be reached. */
 const unreachable = Effect.die("Failed to fetch")
 
-const run = <A>(effect: Effect.Effect<A>, fetch: typeof globalThis.fetch) =>
-	Effect.runPromise(effect.pipe(Effect.provideService(FetchHttpClient.Fetch, fetch)))
+/** The two Commands' implementations over effect/http's fetch client, as the entry point provides them. */
+const rooms = Layer.mergeAll(CreateRoom.layer, ClaimSeat.layer).pipe(
+	Layer.provide(FetchHttpClient.layer),
+)
+
+const run = <A>(
+	effect: Effect.Effect<A, never, CreateRoom | ClaimSeat>,
+	fetch: typeof globalThis.fetch,
+) =>
+	Effect.runPromise(
+		effect.pipe(Effect.provide(rooms), Effect.provideService(FetchHttpClient.Fetch, fetch)),
+	)
 
 /** Both commands against one server, with the Messages each produced. */
 const both = (fetch: typeof globalThis.fetch) =>
 	Promise.all([
-		run(CreateRoom({ origin }).effect, fetch),
-		run(ClaimSeat({ origin, code, seat: "B" }).effect, fetch),
+		run(CreateRoom.make({ origin }).effect, fetch),
+		run(ClaimSeat.make({ origin, code, seat: "B" }).effect, fetch),
 	])
 
 const failedWith = (reason: string) => [
@@ -71,7 +80,7 @@ describe("create and claim requests", () => {
 	it("create posts to the rooms endpoint and returns the new code", () => {
 		const { sent, fetch } = server(reply(200, `{"code":"${code}","seat":"A"}`))
 
-		return run(CreateRoom({ origin }).effect, fetch).then(message => {
+		return run(CreateRoom.make({ origin }).effect, fetch).then(message => {
 			expect(message).toEqual(Message.CreatedRoom({ code }))
 			expect(sent).toEqual([{ method: "POST", url: `${origin}/api/rooms`, body: "" }])
 		})
@@ -80,7 +89,7 @@ describe("create and claim requests", () => {
 	it("claim posts the named seat and returns the seat the room assigned", () => {
 		const { sent, fetch } = server(reply(200, `{"code":"${code}","seat":"C"}`))
 
-		return run(ClaimSeat({ origin, code, seat: "B" }).effect, fetch).then(message => {
+		return run(ClaimSeat.make({ origin, code, seat: "B" }).effect, fetch).then(message => {
 			expect(message).toEqual(Message.ClaimedSeat({ seat: "C" }))
 
 			expect(sent).toEqual([
@@ -117,7 +126,7 @@ describe("create and claim requests", () => {
 	it("a server that never answers times out as a network failure", () => {
 		const { fetch } = server(Effect.never)
 
-		const timedOut = <A>(effect: Effect.Effect<A>) =>
+		const timedOut = <A, R>(effect: Effect.Effect<A, never, R>) =>
 			Effect.gen(function* () {
 				const fiber = yield* Effect.forkChild(effect)
 				yield* Effect.yieldNow
@@ -127,8 +136,8 @@ describe("create and claim requests", () => {
 			}).pipe(Effect.provide(TestClock.layer()))
 
 		return Promise.all([
-			run(timedOut(CreateRoom({ origin }).effect), fetch),
-			run(timedOut(ClaimSeat({ origin, code, seat: "B" }).effect), fetch),
+			run(timedOut(CreateRoom.make({ origin }).effect), fetch),
+			run(timedOut(ClaimSeat.make({ origin, code, seat: "B" }).effect), fetch),
 		]).then(messages => expect(messages).toEqual(failedWith("network")))
 	})
 })

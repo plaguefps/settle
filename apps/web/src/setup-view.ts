@@ -1,4 +1,4 @@
-import type { HtmlBuilder } from "foldkit/html"
+import type { Html } from "@effect/ui/html"
 import { type SeatId, type SetupAttempt, type PlayerView } from "@settle/game-engine"
 import { type Board, Resource } from "@settle/game-model"
 import { Array, Option } from "effect"
@@ -68,50 +68,47 @@ export const seatSummaries = ({
 	h,
 }: {
 	readonly setup: Placement | PlayerView
-	readonly h: HtmlBuilder<Message>
+	readonly h: Html.H<Message>
 }) =>
-	h.section(
-		[h.Class("seat-summaries"), h.AriaLabel("Seats and initial resources")],
-		Array.map(setup.seats, seat =>
-			h.article(
-				[h.Class("seat-summary"), h.AriaLabel(`Seat ${seat.id} (${seat.color})`)],
-				[
-					h.h2([], [`Seat ${seat.id} (${seat.color})`]),
-					h.p(
-						[h.Class("supply")],
-						[
-							`Supply remaining: ${seat.supply.settlements} settlements, ${seat.supply.roads} roads, ${seat.supply.cities} cities.`,
-						],
-					),
-					...("points" in seat
-						? [
-								h.p(
-									[h.Class("score")],
-									[
-										`${seat.points} public points · ${seat.playedKnights} played Knights${seat.largestArmy ? " · Largest Army (+2 points)" : ""} · Road length ${seat.roadLength}${seat.longestRoad ? " · Longest Road (+2 points)" : ""}`,
-									],
+	h.section
+		.class("seat-summaries")
+		.attr("aria-label", "Seats and initial resources")
+		.children(
+			Array.map(setup.seats, seat =>
+				h.article
+					.class("seat-summary")
+					.attr("aria-label", `Seat ${seat.id} (${seat.color})`)
+					.children(
+						h.h2.children(`Seat ${seat.id} (${seat.color})`),
+						h.p
+							.class("supply")
+							.children(
+								`Supply remaining: ${seat.supply.settlements} settlements, ${seat.supply.roads} roads, ${seat.supply.cities} cities.`,
+							),
+						...("points" in seat
+							? [
+									h.p
+										.class("score")
+										.children(
+											`${seat.points} public points · ${seat.playedKnights} played Knights${seat.largestArmy ? " · Largest Army (+2 points)" : ""} · Road length ${seat.roadLength}${seat.longestRoad ? " · Longest Road (+2 points)" : ""}`,
+										),
+								]
+							: []),
+						h.h3.children("Resources"),
+						Option.match(holdings(setup, seat.id), {
+							onSome: hand =>
+								h.dl.children(
+									Array.flatMap(Resource.literals, resource => [
+										h.dt.children(resource),
+										h.dd.children(String(hand[resource])),
+									]),
 								),
-							]
-						: []),
-					h.h3([], ["Resources"]),
-					Option.match(holdings(setup, seat.id), {
-						onSome: hand =>
-							h.dl(
-								[],
-								Array.flatMap(Resource.literals, resource => [
-									h.dt([], [resource]),
-									h.dd([], [String(hand[resource])]),
-								]),
-							),
-						onNone: () =>
-							h.p(
-								[h.Class("hand-count")],
-								[`${"handCount" in seat ? seat.handCount : 0} cards in hand`],
-							),
-					}),
-					h.p(
-						[h.Class("owned-pieces")],
-						[
+							onNone: () =>
+								h.p
+									.class("hand-count")
+									.children(`${"handCount" in seat ? seat.handCount : 0} cards in hand`),
+						}),
+						h.p.class("owned-pieces").children(
 							`Settlements: ${
 								Array.join(
 									Array.map(
@@ -133,9 +130,7 @@ export const seatSummaries = ({
 									", ",
 								) || "none"
 							}.`,
-						],
+						),
 					),
-				],
 			),
-		),
-	)
+		)

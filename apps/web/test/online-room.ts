@@ -1,3 +1,6 @@
+import type { Steps } from "@effect/ui/testing"
+import { Renderer } from "@effect/ui"
+import { HtmlCommand } from "@effect/ui/html"
 import {
 	attemptPlacement,
 	attemptTurn,
@@ -24,17 +27,19 @@ import {
 	type ServerMessage,
 	type View,
 } from "@settle/protocol"
-import { Array, Option, Result, Schema } from "effect"
-import { Command, type SceneSimulation } from "foldkit/scene"
+import { Array, Option, Result, Schema, String as Str } from "effect"
 import { Message } from "../src/message"
-import { AwaitReply, FocusOnline, SendFrame, updateOnline, type OnlineModel } from "../src/online"
+import { AwaitReply, SendFrame, type OnlineModel } from "../src/online"
+import { fold, type Issued } from "./fold"
 import { seatedWith } from "./online-fixture"
+import { refOf, type Tab } from "./scene"
 
 export type Table =
 	| { readonly kind: "placing"; readonly setup: Setup }
 	| { readonly kind: "playing"; readonly game: Game }
 
-type Return = ReturnType<typeof updateOnline>
+/** A tab's Model with the Commands that led to it. */
+type Return = { readonly model: OnlineModel; readonly commands: ReadonlyArray<Issued> }
 
 const isSend = Schema.is(Schema.Struct({ message: ClientMessage }))
 
@@ -54,6 +59,55 @@ const viewOf = (table: Table, viewer: SeatId, action: Option.Option<LastAction>)
 				action,
 			}
 
+/** A step a story or scene pipes through, keeping the caller's cursor type. */
+type Step = <S extends Steps.Steps.Any>(s: S) => S
+
+const isFocus = Schema.is(
+	Schema.Struct({
+		ref: Schema.toType(Renderer.Ref),
+		options: Schema.Struct({ preventScroll: Schema.Literal(true) }),
+	}),
+)
+
+/** A ref, compared by key as the runtime does: each `at` call makes a new ref. */
+export type FocusTarget = { readonly key: string }
+
+/** The ref an issued Command focuses without scrolling, if it is one. */
+export const focusOf = ({ name, args }: { readonly name: string; readonly args: unknown }) =>
+	name === HtmlCommand.Focus.name && isFocus(args) ? Option.some(args.ref.key) : Option.none()
+
+/** Settles the pending focus Command, which must target `ref`. */
+export const focusing =
+	(ref: FocusTarget): Step =>
+	s => {
+		// A step that expects a focus the update never issued, or issued for another ref, fails here.
+		const pending = Array.flatMap(s.pending, ({ command }) => Option.toArray(focusOf(command)))
+
+		if (pending.length !== 1 || !Array.contains(pending, ref.key))
+			throw new Error(`Nothing focuses ${ref.key}; pending focus: ${Array.join(pending, ", ")}`)
+
+		return s.resolve(HtmlCommand.Focus, { found: true })
+	}
+
+/** As {@link focusing}, in a scene, requiring the view to show the focused element. */
+export const focusingShown =
+	(ref: FocusTarget) =>
+	(s: Tab): Tab =>
+		s.pipe(focusing(ref)).expect(refOf(ref)).toExist()
+
+/** The room's answers to one seat's tab, which a scene cannot ask for its seat. */
+export type SeatRoom = {
+	/**
+	 * The room hears frame `id` and answers it over the tab's socket before the
+	 * tab's reply timer fires; the timer that fires afterwards is ignored.
+	 */
+	readonly answered: (id: number) => Step
+	/** As {@link SeatRoom.answered}, with the accepted view's focus settled. */
+	readonly answers: (id: number) => Step
+	/** As {@link SeatRoom.answers}, requiring the accepted view to focus `ref`. */
+	readonly answersFocusing: (id: number, ref: FocusTarget) => (s: Tab) => Tab
+}
+
 /**
  * A stand-in for the `GameRoom` behind one or more seats' tabs. It applies what
  * a tab sends with the engine, refuses an attempt naming another seat than the
@@ -63,8 +117,8 @@ const viewOf = (table: Table, viewer: SeatId, action: Option.Option<LastAction>)
  * seats it watches, through {@link FakeRoom.watched}.
  */
 export type FakeRoom = {
-	/** The update a scene or story runs: `updateOnline`, with the room answering each sent frame. */
-	readonly update: (model: OnlineModel, message: Message) => Return
+	/** The room as one seat's connected tab talks to it. */
+	readonly as: (viewer: SeatId) => SeatRoom
 	/** A connected tab for `viewer` holding the room's current view. */
 	readonly tab: (viewer: SeatId) => OnlineModel
 	readonly table: () => Table
@@ -93,7 +147,6 @@ export const rollingRoom = ({
 	let version = 7
 	let rolls = dice
 	let action = Option.none<LastAction>()
-	const sent = new Map<number, ClientMessage>()
 
 	const frameFor = (viewer: SeatId): View => ({
 		kind: "view",
@@ -103,8 +156,9 @@ export const rollingRoom = ({
 		view: viewOf(table, viewer, action),
 	})
 
-	const watched = new Map<SeatId, Return>(
-		Array.map(watching, seat => [seat, { model: seatedWith(frameFor(seat)) }] as const),
+	// Each watched seat's tab, as the room found it, and every view pushed to it since.
+	const watched = new Map<SeatId, { readonly start: OnlineModel; frames: Array<View> }>(
+		Array.map(watching, seat => [seat, { start: seatedWith(frameFor(seat)), frames: [] }] as const),
 	)
 
 	const settle = (game: Game): Game => {
@@ -173,89 +227,80 @@ export const rollingRoom = ({
 		return Result.succeed({ kind: "playing", game: settle(result.game) })
 	}
 
-	const receive = (from: Return, frames: ReadonlyArray<ServerMessage>): Return =>
-		Array.reduce(frames, from, (current, frame) => {
-			const next = updateOnline(
-				current.model,
-				Message.ReceivedFrame({ epoch: current.model.epoch, message: frame }),
-			)
-
-			return {
-				model: next.model,
-				commands: [...(current.commands ?? []), ...(next.commands ?? [])],
-			}
-		})
-
-	const update = (model: OnlineModel, message: Message): Return => {
-		const result = updateOnline(model, message)
-
-		for (const command of result.commands ?? [])
-			if (command.name === SendFrame.name && isSend(command.args))
-				sent.set(command.args.message.id, command.args.message)
-
-		if (message._tag !== "SentFrame") return result
-
-		// The scene resolved a send this room never saw leave the tab.
-		const frame = Option.getOrThrowWith(
-			Option.fromNullishOr(sent.get(message.id)),
-			() => new Error(`No frame ${message.id} was sent`),
+	/** The tab's socket delivers `frames`, as the room sent them. */
+	const deliver = <S extends Steps.Steps.Any>(
+		s: S,
+		epoch: number,
+		frames: ReadonlyArray<ServerMessage>,
+	): S => {
+		// The tab must hold an open socket for the room to answer on.
+		const socket = Option.getOrThrow(
+			Array.findFirst(s.current.subscriptions(), key => Str.startsWith("roomSocket")(key)),
 		)
 
-		sent.delete(message.id)
+		for (const frame of frames)
+			s.subscription(socket, Message.ReceivedFrame({ epoch, message: frame }))
 
-		const viewer = Option.getOrThrow(result.model.seat)
-
-		return Result.match(apply(frame, viewer), {
-			onFailure: rejection => receive(result, [rejection]),
-			onSuccess: next => {
-				table = next
-				version += 1
-				action =
-					frame.kind === "submit" && !("placement" in frame.attempt)
-						? Option.some({ seat: viewer, kind: frame.attempt.kind, auto: false })
-						: Option.none()
-
-				for (const [seat, tab] of watched) watched.set(seat, receive(tab, [frameFor(seat)]))
-
-				return receive(result, [frameFor(viewer), { kind: "accepted", id: frame.id }])
-			},
-		})
+		return s
 	}
 
+	const answered =
+		(viewer: SeatId, id: number) =>
+		<S extends Steps.Steps.Any>(s: S): S => {
+			// A test that answers a frame the tab never sent fails here.
+			const frame = Option.getOrThrowWith(
+				Array.findFirst(s.pending, ({ command }) =>
+					command.name === SendFrame.key && isSend(command.args) && command.args.message.id === id
+						? Option.some(command.args.message)
+						: Option.none(),
+				),
+				() => new Error(`No frame ${id} was sent`),
+			)
+
+			const timer = AwaitReply.make({ id })
+
+			s.resolve(SendFrame, Message.SentFrame({ id })).keepPending(timer)
+
+			const frames = Result.match(apply(frame, viewer), {
+				onFailure: (rejection): ReadonlyArray<ServerMessage> => [rejection],
+				onSuccess: (next): ReadonlyArray<ServerMessage> => {
+					table = next
+					version += 1
+					action =
+						frame.kind === "submit" && !("placement" in frame.attempt)
+							? Option.some({ seat: viewer, kind: frame.attempt.kind, auto: false })
+							: Option.none()
+
+					for (const [seat, tab] of watched) tab.frames.push(frameFor(seat))
+
+					return [frameFor(viewer), { kind: "accepted", id: frame.id }]
+				},
+			})
+
+			return deliver(s, seatedWith(frameFor(viewer)).epoch, frames).resolve(
+				timer,
+				Message.TimedOutReply({ id }),
+			)
+		}
+
 	return {
-		update,
+		as: viewer => ({
+			answered: id => answered(viewer, id),
+			answers: id => s => answered(viewer, id)(s).resolve(HtmlCommand.Focus, { found: true }),
+			answersFocusing: (id, ref) => s => answered(viewer, id)(s).pipe(focusingShown(ref)),
+		}),
 		tab: viewer => seatedWith(frameFor(viewer)),
 		table: () => table,
 		// A test watches every seat it reads this way.
-		watched: viewer => Option.getOrThrow(Option.fromNullishOr(watched.get(viewer))),
+		watched: viewer => {
+			const tab = Option.getOrThrow(Option.fromNullishOr(watched.get(viewer)))
+
+			return fold(
+				tab.start,
+				Array.map(tab.frames, frame =>
+					Message.ReceivedFrame({ epoch: tab.start.epoch, message: frame }),
+				),
+			)
+		},
 	}
 }
-
-const answered =
-	(id: number) =>
-	<Model, Msg, Out>(simulation: SceneSimulation<Model, Msg, Out>) =>
-		Command.resolve(
-			AwaitReply,
-			Message.TimedOutReply({ id }),
-		)(Command.resolve(SendFrame, Message.SentFrame({ id }))(simulation))
-
-/**
- * The room hears frame `id` and accepts it before the tab's reply timer fires;
- * the timer that fires afterwards is ignored. The accepted view moves focus,
- * which the step resolves.
- */
-// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- A Foldkit scene step takes only the simulation.
-export const roomAnswers =
-	(id: number) =>
-	<Model, Msg, Out>(simulation: SceneSimulation<Model, Msg, Out>) =>
-		Command.resolve(FocusOnline, Message.CompletedPlacementFocus())(answered(id)(simulation))
-
-/** As {@link roomAnswers}, requiring the accepted view to focus `selector`. */
-// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- A Foldkit scene step takes only the simulation.
-export const roomAnswersFocusing =
-	(id: number, selector: string) =>
-	<Model, Msg, Out>(simulation: SceneSimulation<Model, Msg, Out>) =>
-		Command.resolve(
-			FocusOnline({ selector }),
-			Message.CompletedPlacementFocus(),
-		)(answered(id)(simulation))

@@ -1,19 +1,9 @@
+import { HtmlCommand } from "@effect/ui/html"
+import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
+import { Scene } from "@effect/ui/testing"
 import { attemptTurn, projectFor, type Game, type SeatId } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { Array, Effect, Option } from "effect"
-import {
-	all,
-	click,
-	Command,
-	expect,
-	expectAll,
-	given,
-	role,
-	scene,
-	selector,
-	text,
-	type SceneStep,
-} from "foldkit/scene"
 import { expect as assert, describe, it } from "vite-plus/test"
 import { developmentGame } from "../test/development-fixture"
 import { purchaseGame } from "../test/game-fixture"
@@ -28,24 +18,18 @@ import {
 	seatedWith,
 	victimGame,
 } from "../test/online-fixture"
+import { css, sceneOf, text, type Tab } from "../test/scene"
+import { ClockPanel } from "./clock-view"
 import { developmentAttempts } from "./development-view"
-import { onlineView } from "./lobby-view"
-import { Message } from "./message"
-import {
-	FocusOnline,
-	inactiveText,
-	initOnline,
-	removedText,
-	updateOnline,
-	type OnlineModel,
-} from "./online"
+import { inactiveText, initOnline, removedText, type OnlineModel } from "./online"
 
 const seats = ["A", "B", "C"] as const satisfies ReadonlyArray<SeatId>
 
 const at = (game: Game, viewer: SeatId) => seatedWith(frameOf({ game, viewer, version: 7 }))
 
-const run = (model: OnlineModel, ...steps: ReadonlyArray<SceneStep<OnlineModel, Message, never>>) =>
-	scene({ update: updateOnline, view: onlineView }, given(model), ...steps)
+const { role } = HtmlLocator
+
+const run = (model: OnlineModel, steps: (s: Tab) => Tab) => sceneOf({ model, steps })
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
@@ -78,13 +62,14 @@ describe("online lobby", () => {
 			),
 		}
 
-		run(
-			lobby,
-			expect(role("heading", { name: "Room lobby" })).toExist(),
-			expect(selector("#lobby-error")).toHaveText(
-				"The game needs seats A to C or A to D claimed before it can start.",
-			),
-			expect(selector("#start-game")).toHaveText("Start game with 3 seats"),
+		run(lobby, s =>
+			s
+				.expect(role("heading", { name: "Room lobby" }))
+				.toExist()
+				.expect(css("#lobby-error"))
+				.toHaveText("The game needs seats A to C or A to D claimed before it can start.")
+				.expect(css("#start-game"))
+				.toHaveText("Start game with 3 seats"),
 		)
 	})
 
@@ -94,11 +79,14 @@ describe("online lobby", () => {
 			connection: { kind: "stopped", reason: "seat-unknown" },
 		}
 
-		run(
-			forgotten,
-			expect(selector("#reconnect")).toExist(),
-			expect(selector("#rejoin-room")).toHaveText("Join again"),
-			expect(selector("#online-status .connection")).toHaveText("Disconnected from the room."),
+		run(forgotten, s =>
+			s
+				.expect(css("#reconnect"))
+				.toExist()
+				.expect(css("#rejoin-room"))
+				.toHaveText("Join again")
+				.expect(css("#online-status .connection"))
+				.toHaveText("Disconnected from the room."),
 		)
 	})
 })
@@ -127,13 +115,18 @@ describe("online seat removal", () => {
 	})
 
 	it("gives the host a Remove control beside every other taken seat", () => {
-		run(
-			lobbyAs("A", ["A", "B", "C"]),
-			expect(role("button", { name: "Remove seat B" })).toBeEnabled(),
-			expect(role("button", { name: "Remove seat C" })).toBeEnabled(),
-			expect(selector("#remove-seat-A")).not.toExist(),
-			expect(selector("#remove-seat-D")).not.toExist(),
-			expectAll(all.selector(".remove-seat")).toHaveCount(2),
+		run(lobbyAs("A", ["A", "B", "C"]), s =>
+			s
+				.expect(role("button", { name: "Remove seat B" }))
+				.toBeDisabled(false)
+				.expect(role("button", { name: "Remove seat C" }))
+				.toBeDisabled(false)
+				.expect(css("#remove-seat-A"))
+				.toBeAbsent()
+				.expect(css("#remove-seat-D"))
+				.toBeAbsent()
+				.expect(css(".remove-seat"))
+				.toHaveCount(2),
 		)
 	})
 
@@ -148,15 +141,17 @@ describe("online seat removal", () => {
 		],
 	] as const)
 		it(`disables Remove, like Start, while ${label}`, () => {
-			run(
-				model,
-				expect(role("button", { name: "Remove seat B" })).toBeDisabled(),
-				expect(selector("#start-game")).toBeDisabled(),
+			run(model, s =>
+				s
+					.expect(role("button", { name: "Remove seat B" }))
+					.toBeDisabled()
+					.expect(css("#start-game"))
+					.toBeDisabled(),
 			)
 		})
 
 	it("shows guests no Remove control", () => {
-		run(lobbyAs("B", ["A", "B", "C"]), expectAll(all.selector(".remove-seat")).toHaveCount(0))
+		run(lobbyAs("B", ["A", "B", "C"]), s => s.expect(css(".remove-seat")).toHaveCount(0))
 	})
 
 	for (const [claimed, open] of [
@@ -165,21 +160,22 @@ describe("online seat removal", () => {
 		[["A", "B", "D"], "C"],
 	] as const)
 		it(`names the open seat a removal left between taken seats (${Array.join(claimed, ", ")})`, () => {
-			run(
-				lobbyAs("A", claimed),
-				expect(selector("#start-game")).toBeDisabled(),
-				expect(
-					text(
-						`Seat ${open} is open; the next player to join takes it. A game needs seats A to C or A to D taken.`,
-					),
-				).toExist(),
+			run(lobbyAs("A", claimed), s =>
+				s
+					.expect(css("#start-game"))
+					.toBeDisabled()
+					.expect(
+						text(
+							`Seat ${open} is open; the next player to join takes it. A game needs seats A to C or A to D taken.`,
+						),
+					)
+					.toExist(),
 			)
 		})
 
 	it("keeps the plain player-count hint when no seat is skipped", () => {
-		run(
-			lobbyAs("A", ["A", "B"]),
-			expect(text("A game needs three or four players. Share the invite link below.")).toExist(),
+		run(lobbyAs("A", ["A", "B"]), s =>
+			s.expect(text("A game needs three or four players. Share the invite link below.")).toExist(),
 		)
 	})
 
@@ -192,20 +188,32 @@ describe("online seat removal", () => {
 				connection: { kind: "stopped", reason: "removed" },
 				notice: Option.some(removedText),
 			},
-			expect(selector("#online-status .connection")).toHaveText("Removed from the room."),
-			expect(selector("#online-status .notice")).toHaveText("The host removed you from the room."),
-			expect(selector("#new-room")).toHaveAttr("href", "/"),
-			expect(selector("#rejoin-room")).not.toExist(),
-			expect(selector("#reconnect")).not.toExist(),
-			expect(selector("#join-room")).not.toExist(),
-			expect(selector("#reload-room")).not.toExist(),
-			expect(selector("#copy-invite")).not.toExist(),
-			expectAll(all.selector("button")).toHaveCount(0),
-			expect(
-				text(
-					"You are no longer in this room. To play again, open the invite link the host sends you.",
-				),
-			).toExist(),
+			s =>
+				s
+					.expect(css("#online-status .connection"))
+					.toHaveText("Removed from the room.")
+					.expect(css("#online-status .notice"))
+					.toHaveText("The host removed you from the room.")
+					.expect(css("#new-room"))
+					.toHaveAttribute("href", "/")
+					.expect(css("#rejoin-room"))
+					.toBeAbsent()
+					.expect(css("#reconnect"))
+					.toBeAbsent()
+					.expect(css("#join-room"))
+					.toBeAbsent()
+					.expect(css("#reload-room"))
+					.toBeAbsent()
+					.expect(css("#copy-invite"))
+					.toBeAbsent()
+					.expect(css("button"))
+					.toHaveCount(0)
+					.expect(
+						text(
+							"You are no longer in this room. To play again, open the invite link the host sends you.",
+						),
+					)
+					.toExist(),
 		)
 	})
 })
@@ -218,30 +226,86 @@ describe("online dead ends", () => {
 				connection: { kind: "stopped", reason: "inactive" },
 				notice: Option.some(inactiveText),
 			},
-			expect(selector("#online-status .connection")).toHaveText("Disconnected for inactivity."),
-			expect(selector("#online-status .notice")).toHaveText(inactiveText),
-			expect(selector("#rejoin-room")).toHaveText("Join again"),
-			expect(selector("#rejoin-room")).toBeEnabled(),
-			expect(selector("#reconnect")).not.toExist(),
-			expect(selector("#reload-room")).not.toExist(),
-			expect(selector("#new-room")).not.toExist(),
-			click(selector("#rejoin-room")),
-			expect(selector("#online-status .connection")).toHaveText("Connecting to the room."),
+			s =>
+				s
+					.expect(css("#online-status .connection"))
+					.toHaveText("Disconnected for inactivity.")
+					.expect(css("#online-status .notice"))
+					.toHaveText(inactiveText)
+					.expect(css("#rejoin-room"))
+					.toHaveText("Join again")
+					.expect(css("#rejoin-room"))
+					.toBeDisabled(false)
+					.expect(css("#reconnect"))
+					.toBeAbsent()
+					.expect(css("#reload-room"))
+					.toBeAbsent()
+					.expect(css("#new-room"))
+					.toBeAbsent()
+					.click(css("#rejoin-room"))
+					.expect(css("#online-status .connection"))
+					.toHaveText("Connecting to the room."),
 		)
 	})
 
+	it("remounts the clock panel for a newer view or new clocks, and keeps it for the same ones", () => {
+		const roll = {
+			decision: "roll",
+			seats: ["A"],
+			timer: { kind: "running", deadline: 0, left: 10_000 },
+		} as const
+
+		const keyAt = (version: number, left: number) => {
+			const keys: Array<string> = []
+
+			run(
+				seatedWith({
+					...frameOf({ game: rollGame, viewer: "A", version }),
+					clocks: [{ ...roll, timer: { ...roll.timer, left } }],
+				}),
+				s => {
+					keys.push(...Array.map(Scene.children(s.view, ClockPanel), child => child.key))
+
+					return s
+				},
+			)
+
+			return keys
+		}
+
+		assert(keyAt(7, 10_000)).toEqual(keyAt(7, 10_000))
+		assert(keyAt(8, 10_000)).not.toEqual(keyAt(7, 10_000))
+		assert(keyAt(7, 9_000)).not.toEqual(keyAt(7, 10_000))
+	})
+
 	it("shows every seat which seats are away and that the bot plays them", () => {
+		const clocks = [{ decision: "trade", seats: ["B"], timer: { kind: "bot" } }] as const
+		const panel = { clocks, absent: ["B"], finished: false } as const
+
+		// The page hands the held view's clocks and absent seats to its clock panel.
 		run(
 			seatedWith({
 				...frameOf({ game: rollGame, viewer: "A", version: 7 }),
 				absent: ["B"],
-				clocks: [{ decision: "trade", seats: ["B"], timer: { kind: "bot" } }],
+				clocks,
 			}),
-			expect(
-				text("Seat B is away: its turn ran out of time. A bot plays it until it joins again."),
-			).toExist(),
-			expect(text("Seat B to answer the trade offer: the bot is playing.")).toExist(),
+			s => {
+				assert(Array.map(Scene.children(s.view, ClockPanel), child => child.props)).toEqual([panel])
+
+				return s
+			},
 		)
+
+		Effect.gen(function* () {
+			const s = yield* HtmlScene.make(ClockPanel, panel)
+
+			s.expect(
+				text("Seat B is away: its turn ran out of time. A bot plays it until it joins again."),
+			)
+				.toExist()
+				.expect(text("Seat B to answer the trade offer: the bot is playing."))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.runSync)
 	})
 
 	it("shows Reconnect and Join again after a failed rejoin while the server is down", () => {
@@ -251,10 +315,12 @@ describe("online dead ends", () => {
 			notice: Option.some("Could not reach the server. Check your connection and try again."),
 		}
 
-		run(
-			refused,
-			expect(selector("#reconnect")).toBeEnabled(),
-			expect(selector("#rejoin-room")).toBeEnabled(),
+		run(refused, s =>
+			s
+				.expect(css("#reconnect"))
+				.toBeDisabled(false)
+				.expect(css("#rejoin-room"))
+				.toBeDisabled(false),
 		)
 	})
 
@@ -264,11 +330,14 @@ describe("online dead ends", () => {
 			connection: { kind: "stopped", reason: "seat-mismatch" },
 		}
 
-		run(
-			mismatch,
-			expect(selector("#reload-room")).toHaveText("Reload the room"),
-			expect(selector("#reconnect")).not.toExist(),
-			expect(selector("#rejoin-room")).not.toExist(),
+		run(mismatch, s =>
+			s
+				.expect(css("#reload-room"))
+				.toHaveText("Reload the room")
+				.expect(css("#reconnect"))
+				.toBeAbsent()
+				.expect(css("#rejoin-room"))
+				.toBeAbsent(),
 		)
 	})
 })
@@ -280,47 +349,63 @@ describe("online refused rooms", () => {
 	})
 
 	it("offers Join again and Reconnect for ambiguous seat cookies", () => {
-		run(
-			refused("ambiguous-seat"),
-			expect(selector("#online-status .connection")).toHaveText("The room refused this browser."),
-			expect(selector("#rejoin-room")).toBeEnabled(),
-			expect(selector("#reconnect")).toBeEnabled(),
-			expect(selector("#reload-room")).not.toExist(),
-			expect(selector("#new-room")).not.toExist(),
+		run(refused("ambiguous-seat"), s =>
+			s
+				.expect(css("#online-status .connection"))
+				.toHaveText("The room refused this browser.")
+				.expect(css("#rejoin-room"))
+				.toBeDisabled(false)
+				.expect(css("#reconnect"))
+				.toBeDisabled(false)
+				.expect(css("#reload-room"))
+				.toBeAbsent()
+				.expect(css("#new-room"))
+				.toBeAbsent(),
 		)
 	})
 
 	for (const refusal of ["no-room", "started", "seat-taken"])
 		it(`offers only Start a new room for ${refusal}`, () => {
-			run(
-				refused(refusal),
-				expect(selector("#new-room")).toHaveText("Start a new room"),
-				expect(selector("#new-room")).toHaveAttr("href", "/"),
-				expect(selector("#rejoin-room")).not.toExist(),
-				expect(selector("#reconnect")).not.toExist(),
-				expect(selector("#reload-room")).not.toExist(),
+			run(refused(refusal), s =>
+				s
+					.expect(css("#new-room"))
+					.toHaveText("Start a new room")
+					.expect(css("#new-room"))
+					.toHaveAttribute("href", "/")
+					.expect(css("#rejoin-room"))
+					.toBeAbsent()
+					.expect(css("#reconnect"))
+					.toBeAbsent()
+					.expect(css("#reload-room"))
+					.toBeAbsent(),
 			)
 		})
 
 	it("offers only Reload the room for a refused origin", () => {
-		run(
-			refused("forbidden-origin"),
-			expect(selector("#reload-room")).toHaveText("Reload the room"),
-			expect(selector("#rejoin-room")).not.toExist(),
-			expect(selector("#reconnect")).not.toExist(),
-			expect(selector("#new-room")).not.toExist(),
+		run(refused("forbidden-origin"), s =>
+			s
+				.expect(css("#reload-room"))
+				.toHaveText("Reload the room")
+				.expect(css("#rejoin-room"))
+				.toBeAbsent()
+				.expect(css("#reconnect"))
+				.toBeAbsent()
+				.expect(css("#new-room"))
+				.toBeAbsent(),
 		)
 	})
 
 	it("offers Reconnect and Join again when the room refuses the socket of a held seat", () => {
-		run(
-			{ ...at(rollGame, "A"), connection: { kind: "stopped", reason: "socket-refused" } },
-			expect(selector("#online-status .connection")).toHaveText(
-				"Disconnected: the room refuses this browser's connection.",
-			),
-			expect(selector("#reconnect")).toBeEnabled(),
-			expect(selector("#rejoin-room")).toHaveText("Join again"),
-			expect(selector("#reload-room")).not.toExist(),
+		run({ ...at(rollGame, "A"), connection: { kind: "stopped", reason: "socket-refused" } }, s =>
+			s
+				.expect(css("#online-status .connection"))
+				.toHaveText("Disconnected: the room refuses this browser's connection.")
+				.expect(css("#reconnect"))
+				.toBeDisabled(false)
+				.expect(css("#rejoin-room"))
+				.toHaveText("Join again")
+				.expect(css("#reload-room"))
+				.toBeAbsent(),
 		)
 	})
 
@@ -331,30 +416,32 @@ describe("online refused rooms", () => {
 				connection: { kind: "waiting", epoch: 4, attempt: 4 },
 				request: { kind: "probing" },
 			},
-			expect(selector("#reconnect")).toBeDisabled(),
-			expect(selector("#rejoin-room")).toBeDisabled(),
+			s => s.expect(css("#reconnect")).toBeDisabled().expect(css("#rejoin-room")).toBeDisabled(),
 		)
 	})
 })
 
 describe("online card controls", () => {
 	it("keeps the card section with buy and play disabled behind this seat's own open offer", () => {
-		run(
-			at(offerGame(), "A"),
-			expect(selector("#trade-close-proposer")).toExist(),
-			expect(selector("#buy-development")).toBeDisabled(),
-			expect(text(/^knight: \d+ ready; \d+ bought this turn$/)).toExist(),
-			expectAll(all.selector('button[id^="development-open-"]')).toHaveCount(0),
+		run(at(offerGame(), "A"), s =>
+			s
+				.expect(css("#trade-close-proposer"))
+				.toExist()
+				.expect(css("#buy-development"))
+				.toBeDisabled()
+				.expect(text(/^knight: \d+ ready; \d+ bought this turn$/))
+				.toExist()
+				.expect(css('button[id^="development-open-"]'))
+				.toHaveCount(0),
 		)
 	})
 
 	it("disables buying while an action awaits the room", () => {
 		const actions = at(purchaseGame(), "A")
 
-		run(actions, expect(selector("#buy-development")).toBeEnabled())
-		run(
-			{ ...actions, pending: Option.some(4) },
-			expect(selector("#buy-development")).toBeDisabled(),
+		run(actions, s => s.expect(css("#buy-development")).toBeDisabled(false))
+		run({ ...actions, pending: Option.some(4) }, s =>
+			s.expect(css("#buy-development")).toBeDisabled(),
 		)
 	})
 
@@ -385,32 +472,36 @@ describe("online card controls", () => {
 	}
 
 	it("enables buy and every play while connected and idle, with the roll and end-turn controls", () => {
-		run(at(purchaseGame(), "A"), expect(selector("#buy-development")).toBeEnabled())
-		run(knight, expect(role("button", { name: "Play knight" })).toBeEnabled())
-		run(
-			monopoly,
-			expect(role("button", { name: "Play selected card" })).toBeEnabled(),
-			expect(role("button", { name: "End turn" })).toBeEnabled(),
+		run(at(purchaseGame(), "A"), s => s.expect(css("#buy-development")).toBeDisabled(false))
+		run(knight, s => s.expect(role("button", { name: "Play knight" })).toBeDisabled(false))
+		run(monopoly, s =>
+			s
+				.expect(role("button", { name: "Play selected card" }))
+				.toBeDisabled(false)
+				.expect(role("button", { name: "End turn" }))
+				.toBeDisabled(false),
 		)
 	})
 
 	for (const [label, model] of blocked(at(purchaseGame(), "A")))
 		it(`disables buying, like ending the turn, while ${label}`, () => {
-			run(
-				model,
-				expect(selector("#buy-development")).toBeDisabled(),
-				expect(role("button", { name: "End turn" })).toBeDisabled(),
+			run(model, s =>
+				s
+					.expect(css("#buy-development"))
+					.toBeDisabled()
+					.expect(role("button", { name: "End turn" }))
+					.toBeDisabled(),
 			)
 		})
 
 	for (const [label, model] of blocked(knight))
 		it(`disables playing a card while ${label}`, () => {
-			run(model, expect(role("button", { name: "Play knight" })).toBeDisabled())
+			run(model, s => s.expect(role("button", { name: "Play knight" })).toBeDisabled())
 		})
 
 	for (const [label, model] of blocked(monopoly))
 		it(`disables playing a chosen card while ${label}`, () => {
-			run(model, expect(role("button", { name: "Play selected card" })).toBeDisabled())
+			run(model, s => s.expect(role("button", { name: "Play selected card" })).toBeDisabled())
 		})
 })
 
@@ -419,12 +510,13 @@ describe("online seven", () => {
 		const game = discardGame()
 
 		for (const viewer of seats)
-			run(
-				at(game, viewer),
-				viewer === "B" || viewer === "C"
-					? expect(selector("#discard-brick")).toExist()
-					: expect(selector("#discard-brick")).not.toExist(),
-				expectAll(all.selector(".seat-summary dl")).toHaveCount(1),
+			run(at(game, viewer), s =>
+				(viewer === "B" || viewer === "C"
+					? s.expect(css("#discard-brick")).toExist()
+					: s.expect(css("#discard-brick")).toBeAbsent()
+				)
+					.expect(css(".seat-summary dl"))
+					.toHaveCount(1),
 			)
 
 		const turn = projectFor({ game, viewer: "C" }).turn
@@ -446,29 +538,28 @@ describe("online seven", () => {
 		if (discarded.kind !== "accepted") throw new Error("Expected the discard to apply")
 
 		for (const viewer of seats)
-			run(
-				at(discarded.game, viewer),
-				viewer === "B"
-					? expect(selector("#discard-brick")).toExist()
-					: expect(selector("#discard-brick")).not.toExist(),
-				expectAll(all.selector(".seat-summary dl")).toHaveCount(1),
+			run(at(discarded.game, viewer), s =>
+				(viewer === "B"
+					? s.expect(css("#discard-brick")).toExist()
+					: s.expect(css("#discard-brick")).toBeAbsent()
+				)
+					.expect(css(".seat-summary dl"))
+					.toHaveCount(1),
 			)
 	})
 
 	it("lets only the roller move the robber and then choose a victim", () => {
 		for (const viewer of seats) {
-			run(
-				at(robberGame(), viewer),
+			run(at(robberGame(), viewer), s =>
 				viewer === "A"
-					? expect(text("Robber hex target")).toExist()
-					: expect(selector("#placement-target")).not.toExist(),
+					? s.expect(text("Robber hex target")).toExist()
+					: s.expect(css("#placement-target")).toBeAbsent(),
 			)
 
-			run(
-				at(victimGame(), viewer),
+			run(at(victimGame(), viewer), s =>
 				viewer === "A"
-					? expect(selector("#victim-0")).toHaveText("Steal from seat B (5 cards)")
-					: expect(selector("#victim-0")).not.toExist(),
+					? s.expect(css("#victim-0")).toHaveText("Steal from seat B (5 cards)")
+					: s.expect(css("#victim-0")).toBeAbsent(),
 			)
 		}
 	})
@@ -478,35 +569,44 @@ describe("online trade", () => {
 	it("lets the responder accept, counter, or decline, the proposer cancel, and the third seat only read", () => {
 		const game = offerGame()
 
-		run(
-			at(game, "B"),
-			expect(selector("#trade-close-recipient")).toHaveText("Decline as seat B"),
-			expect(role("button", { name: "Counter as seat B" })).toExist(),
-			expect(selector("#trade-close-proposer")).not.toExist(),
+		run(at(game, "B"), s =>
+			s
+				.expect(css("#trade-close-recipient"))
+				.toHaveText("Decline as seat B")
+				.expect(role("button", { name: "Counter as seat B" }))
+				.toExist()
+				.expect(css("#trade-close-proposer"))
+				.toBeAbsent(),
 		)
 
-		run(
-			at(game, "A"),
-			expect(selector("#trade-close-proposer")).toHaveText("Cancel as seat A"),
-			expect(selector("#trade-close-recipient")).not.toExist(),
+		run(at(game, "A"), s =>
+			s
+				.expect(css("#trade-close-proposer"))
+				.toHaveText("Cancel as seat A")
+				.expect(css("#trade-close-recipient"))
+				.toBeAbsent(),
 		)
 
-		run(
-			at(game, "C"),
-			expect(selector(".trade-controls")).toHaveText(
-				"Seat A offers seat B: give 1 brick; request 1 ore. Only acceptance moves cards.",
-			),
-			expectAll(all.selector(".trade-controls button")).toHaveCount(0),
+		run(at(game, "C"), s =>
+			s
+				.expect(css(".trade-controls"))
+				.toHaveText(
+					"Seat A offers seat B: give 1 brick; request 1 ore. Only acceptance moves cards.",
+				)
+				.expect(css(".trade-controls button"))
+				.toHaveCount(0),
 		)
 	})
 
 	it("opens a counteroffer editor in the responder's tab", () => {
-		run(
-			at(offerGame(), "B"),
-			click(role("button", { name: "Counter as seat B" })),
-			Command.resolve(FocusOnline, Message.CompletedPlacementFocus()),
-			expect(selector("#trade-give-lumber")).toExist(),
-			expect(text("Editing counter as seat B to seat A.")).toExist(),
+		run(at(offerGame(), "B"), s =>
+			s
+				.click(role("button", { name: "Counter as seat B" }))
+				.resolve(HtmlCommand.Focus, { found: true })
+				.expect(css("#trade-give-lumber"))
+				.toExist()
+				.expect(text("Editing counter as seat B to seat A."))
+				.toExist(),
 		)
 	})
 

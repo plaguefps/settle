@@ -1,7 +1,7 @@
-import type { Document, Html, HtmlBuilder } from "foldkit/html"
-import { type LobbyView } from "@settle/protocol"
-import { Array, Option, String as Str } from "effect"
-import { clockPanel } from "./clock-view"
+import type { Html } from "@effect/ui/html"
+import { type DecisionClock, type LobbyView } from "@settle/protocol"
+import { Array, Option, pipe, String as Str } from "effect"
+import { ClockPanel } from "./clock-view"
 import { Message } from "./message"
 import {
 	inviteLink,
@@ -11,6 +11,7 @@ import {
 	type OnlineModel,
 	refusedControl,
 } from "./online"
+import { OnlineStatus } from "./refs"
 import { type Screen } from "./session-view"
 import { page, tableSection } from "./view"
 
@@ -84,56 +85,48 @@ const connectionText = (model: OnlineModel) => {
 }
 
 /** Connection state, room notices, and the manual retry. Always rendered, so its state is never hidden. */
-const statusBanner = (model: OnlineModel, h: HtmlBuilder<Message>) =>
-	h.div(
-		[
-			h.Id("online-status"),
-			h.Class(`online-status online-${model.connection.kind}`),
-			h.Role("status"),
-			h.AriaLive("polite"),
-			h.Tabindex(-1),
-		],
-		[
-			h.p([h.Class("connection")], [connectionText(model)]),
-			...Option.toArray(Option.map(model.notice, notice => h.p([h.Class("notice")], [notice]))),
+const statusBanner = (model: OnlineModel, h: Html.H<Message>) =>
+	h.div
+		.ref(OnlineStatus)
+		.id("online-status")
+		.class(`online-status online-${model.connection.kind}`)
+		.attr("role", "status")
+		.attr("aria-live", "polite")
+		.attr("tabindex", String(-1))
+		.children(
+			h.p.class("connection").children(connectionText(model)),
+			...Option.toArray(Option.map(model.notice, notice => h.p.class("notice").children(notice))),
 			...(offersReconnect(model.connection)
 				? [
-						h.button(
-							[
-								h.Id("reconnect"),
-								h.Disabled(model.request.kind !== "none"),
-								h.OnClick(Message.ClickedReconnect()),
-							],
-							["Reconnect now"],
-						),
+						h.button
+							.id("reconnect")
+							.disabled(model.request.kind !== "none")
+							.on("click", Message.ClickedReconnect())
+							.children("Reconnect now"),
 					]
 				: []),
 			...((model.connection.kind === "stopped" && model.connection.reason === "seat-mismatch") ||
 			Option.contains(refusedControl(model.connection), "reload")
 				? [
-						h.button(
-							[h.Id("reload-room"), h.OnClick(Message.ClickedReloadRoom())],
-							["Reload the room"],
-						),
+						h.button
+							.id("reload-room")
+							.on("click", Message.ClickedReloadRoom())
+							.children("Reload the room"),
 					]
 				: []),
 			...(offersJoin(model)
 				? [
-						h.button(
-							[
-								h.Id("rejoin-room"),
-								h.Disabled(model.request.kind !== "none"),
-								h.OnClick(Message.ClickedJoin()),
-							],
-							[model.request.kind === "claiming" ? "Joining…" : "Join again"],
-						),
+						h.button
+							.id("rejoin-room")
+							.disabled(model.request.kind !== "none")
+							.on("click", Message.ClickedJoin())
+							.children(model.request.kind === "claiming" ? "Joining…" : "Join again"),
 					]
 				: []),
 			...(offersLeave(model.connection)
-				? [h.a([h.Id("new-room"), h.Href("/")], ["Start a new room"])]
+				? [h.a.id("new-room").attr("href", "/").children("Start a new room")]
 				: []),
-		],
-	)
+		)
 
 const contiguous = (claimed: ReadonlyArray<string>) =>
 	(claimed.length === 3 || claimed.length === 4) &&
@@ -149,7 +142,7 @@ const firstGap = (lobby: LobbyView) =>
 				: Option.none(),
 	)
 
-const lobbyPanel = (model: OnlineModel, lobby: LobbyView, h: HtmlBuilder<Message>): Html => {
+const lobbyPanel = (model: OnlineModel, lobby: LobbyView, h: Html.H<Message>) => {
 	const claimed = Array.map(
 		Array.filter(lobby.seats, seat => seat.claimed),
 		seat => seat.id,
@@ -159,179 +152,173 @@ const lobbyPanel = (model: OnlineModel, lobby: LobbyView, h: HtmlBuilder<Message
 	const ready = contiguous(claimed)
 	const busy = Option.isSome(model.pending) || model.connection.kind !== "open"
 
-	return h.div(
-		[h.Class("lobby-panel")],
-		[
-			h.p([h.Class("you")], [`You are seat ${lobby.viewer}${isHost ? ", the host" : ""}.`]),
-			h.h2([], ["Seats"]),
-			h.ul(
-				[h.Class("lobby-seats"), h.AriaLabel("Seats")],
+	return h.div.class("lobby-panel").children(
+		h.p.class("you").children(`You are seat ${lobby.viewer}${isHost ? ", the host" : ""}.`),
+		h.h2.children("Seats"),
+		h.ul
+			.class("lobby-seats")
+			.attr("aria-label", "Seats")
+			.children(
 				Array.map(lobby.seats, seat =>
-					h.li(
-						[h.Class(seat.claimed ? "claimed" : "open")],
-						[
-							h.span(
-								[],
-								[
-									`Seat ${seat.id}: ${seat.claimed ? "taken" : "open"}${seat.id === lobby.viewer ? " (you)" : ""}${seat.id === lobby.host ? " (host)" : ""}`,
-								],
-							),
-							// Only the host sees this, and only beside another player's taken seat.
-							...(isHost && seat.claimed && seat.id !== lobby.host
-								? [
-										h.button(
-											[
-												h.Id(`remove-seat-${seat.id}`),
-												h.Class("remove-seat"),
-												h.AriaLabel(`Remove seat ${seat.id}`),
-												h.Disabled(busy),
-												h.OnClick(Message.ClickedRemove({ seat: seat.id })),
-											],
-											["Remove"],
-										),
-									]
-								: []),
-						],
+					h.li.class(seat.claimed ? "claimed" : "open").children(
+						h.span.children(
+							`Seat ${seat.id}: ${seat.claimed ? "taken" : "open"}${seat.id === lobby.viewer ? " (you)" : ""}${seat.id === lobby.host ? " (host)" : ""}`,
+						),
+						...(isHost && seat.claimed && seat.id !== lobby.host
+							? [
+									h.button
+										.id(`remove-seat-${seat.id}`)
+										.class("remove-seat")
+										.attr("aria-label", `Remove seat ${seat.id}`)
+										.disabled(busy)
+										.on("click", Message.ClickedRemove({ seat: seat.id }))
+										.children("Remove"),
+								]
+							: []),
 					),
 				),
 			),
-			...(isHost
-				? [
-						h.button(
-							[
-								h.Id("start-game"),
-								h.Class("primary"),
-								h.Disabled(busy || !ready),
-								h.OnClick(Message.ClickedStart()),
-							],
-							[ready ? `Start game with ${claimed.length} seats` : "Start game"],
-						),
-						h.p(
-							[],
-							[
-								!ready
-									? Option.match(firstGap(lobby), {
-											onNone: () =>
-												"A game needs three or four players. Share the invite link below.",
-											onSome: open =>
-												`Seat ${open} is open; the next player to join takes it. A game needs seats A to C or A to D taken.`,
-										})
-									: claimed.length === 3
-										? "Seat D stays open. Start now for three players, or wait for a fourth."
-										: "All four seats are taken.",
-							],
-						),
-					]
-				: [h.p([], ["Waiting for seat A, the host, to start the game."])]),
-		],
+		...(isHost
+			? [
+					h.button
+						.id("start-game")
+						.class("primary")
+						.disabled(busy || !ready)
+						.on("click", Message.ClickedStart())
+						.children(ready ? `Start game with ${claimed.length} seats` : "Start game"),
+					h.p.children(
+						!ready
+							? Option.match(firstGap(lobby), {
+									onNone: () => "A game needs three or four players. Share the invite link below.",
+									onSome: open =>
+										`Seat ${open} is open; the next player to join takes it. A game needs seats A to C or A to D taken.`,
+								})
+							: claimed.length === 3
+								? "Seat D stays open. Start now for three players, or wait for a fourth."
+								: "All four seats are taken.",
+					),
+				]
+			: [h.p.children("Waiting for seat A, the host, to start the game.")]),
 	)
 }
 
-const invitePanel = (model: OnlineModel, h: HtmlBuilder<Message>) =>
+const invitePanel = (model: OnlineModel, h: Html.H<Message>) =>
 	Option.match(inviteLink(model), {
-		onNone: () => h.div([], []),
+		onNone: () => h.div,
 		onSome: link =>
-			h.div(
-				[h.Class("invite")],
-				[
-					h.label([h.For("invite-link")], ["Invite link"]),
-					h.div(
-						[h.Class("invite-row")],
-						[
-							h.input([h.Id("invite-link"), h.Value(link), h.Readonly(true)]),
-							h.button(
-								[h.Id("copy-invite"), h.OnClick(Message.ClickedCopyInvite())],
-								["Copy link"],
-							),
-						],
-					),
-					h.p(
-						[h.Class("hint")],
-						["Anyone with this link can take an open seat until the game starts."],
-					),
-				],
-			),
+			h.div
+				.class("invite")
+				.children(
+					h.label.attr("for", "invite-link").children("Invite link"),
+					h.div
+						.class("invite-row")
+						.children(
+							h.input.id("invite-link").value(link).attr("readonly", ""),
+							h.button
+								.id("copy-invite")
+								.on("click", Message.ClickedCopyInvite())
+								.children("Copy link"),
+						),
+					h.p
+						.class("hint")
+						.children("Anyone with this link can take an open seat until the game starts."),
+				),
 	})
 
-const entryPanel = (model: OnlineModel, h: HtmlBuilder<Message>): Html => {
+const entryPanel = (model: OnlineModel, h: Html.H<Message>) => {
 	if (Option.isNone(model.code))
-		return h.div(
-			[h.Class("lobby-panel")],
-			[
-				h.p(
-					[],
-					[
-						"Create a private room, then send the invite link to two or three friends. Each browser plays its own seat and sees only its own hand.",
-					],
-				),
-				h.button(
-					[
-						h.Id("create-room"),
-						h.Class("primary"),
-						h.Disabled(model.request.kind !== "none"),
-						h.OnClick(Message.ClickedCreateRoom()),
-					],
-					[model.request.kind === "creating" ? "Creating room…" : "Create a room"],
-				),
-			],
+		return h.div.class("lobby-panel").children(
+			h.p.children(
+				"Create a private room, then send the invite link to two or three friends. Each browser plays its own seat and sees only its own hand.",
+			),
+			h.button
+				.id("create-room")
+				.class("primary")
+				.disabled(model.request.kind !== "none")
+				.on("click", Message.ClickedCreateRoom())
+				.children(model.request.kind === "creating" ? "Creating room…" : "Create a room"),
 		)
 
 	if (model.connection.kind === "idle")
-		return h.div(
-			[h.Class("lobby-panel")],
-			[
-				h.p([], ["You were invited to this room. Join to take the next open seat."]),
-				h.button(
-					[
-						h.Id("join-room"),
-						h.Class("primary"),
-						h.Disabled(model.request.kind !== "none"),
-						h.OnClick(Message.ClickedJoin()),
-					],
-					[model.request.kind === "claiming" ? "Joining…" : "Join this room"],
-				),
-			],
+		return h.div.class("lobby-panel").children(
+			h.p.children("You were invited to this room. Join to take the next open seat."),
+			h.button
+				.id("join-room")
+				.class("primary")
+				.disabled(model.request.kind !== "none")
+				.on("click", Message.ClickedJoin())
+				.children(model.request.kind === "claiming" ? "Joining…" : "Join this room"),
 		)
 
-	return h.div(
-		[h.Class("lobby-panel")],
-		[
-			h.p(
-				[],
-				[
-					model.connection.kind === "stopped" && model.connection.reason === "removed"
-						? "You are no longer in this room. To play again, open the invite link the host sends you."
-						: model.connection.kind === "unavailable" || model.connection.kind === "refused"
-							? "This room cannot be loaded."
-							: "Waiting for the room.",
-				],
+	return h.div
+		.class("lobby-panel")
+		.children(
+			h.p.children(
+				model.connection.kind === "stopped" && model.connection.reason === "removed"
+					? "You are no longer in this room. To play again, open the invite link the host sends you."
+					: model.connection.kind === "unavailable" || model.connection.kind === "refused"
+						? "This room cannot be loaded."
+						: "Waiting for the room.",
 			),
-		],
-	)
+		)
 }
 
-const roomControls = (model: OnlineModel, h: HtmlBuilder<Message>) => [
+const roomControls = (model: OnlineModel, h: Html.H<Message>) => [
 	...Option.toArray(
 		Option.map(model.code, code =>
-			h.span([h.Class("seed room-code")], [`Room ${Str.slice(0, 6)(code)}`]),
+			h.span.class("seed room-code").children(`Room ${Str.slice(0, 6)(code)}`),
 		),
 	),
 	...Option.toArray(
 		Option.map(model.held, ({ view }) =>
-			h.span([h.Class("seed seat-badge")], [`You are seat ${view.viewer}`]),
+			h.span.class("seed seat-badge").children(`You are seat ${view.viewer}`),
 		),
 	),
 	...Option.toArray(
-		Option.map(model.code, () => h.a([h.Href("/"), h.Class("new-room")], ["New room"])),
+		Option.map(model.code, () => h.a.attr("href", "/").class("new-room").children("New room")),
 	),
 ]
 
-// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Foldkit owns this callback signature.
-export const onlineView = (model: OnlineModel, h: HtmlBuilder<Message>): Document =>
+/** One clock's part of the panel key: its decision, seats, timer kind, and time left. */
+const clockPart = ({ decision, seats, timer }: DecisionClock) =>
+	pipe(
+		[decision, Array.join(seats, ""), timer.kind, timer.kind === "bot" ? "" : String(timer.left)],
+		Array.join(":"),
+	)
+
+/** One key per view and clock set: a new one remounts the panel's countdown. */
+const clockKey = (version: number, clocks: ReadonlyArray<DecisionClock>) =>
+	pipe(clocks, Array.map(clockPart), Array.prepend(String(version)), Array.join("|"))
+
+/**
+ * The held view's clocks. A new view or new clocks remount the panel, so its
+ * countdown starts from the `left` the room just sent.
+ */
+const clockPanel = (model: OnlineModel, h: Html.H<Message>) =>
+	Option.match(model.held, {
+		onNone: () => h.div.id("clock-status").class("clock-status"),
+		onSome: ({ clocks, absent, version, view }) =>
+			ClockPanel(h, {
+				key: clockKey(version, clocks),
+				props: {
+					clocks,
+					absent,
+					finished: view.kind === "playing" && view.view.phase.kind === "terminal",
+				},
+			}),
+	})
+
+/** The document title: the room's code while the table is up, the lobby's name otherwise. */
+export const onlineTitle = (model: OnlineModel) =>
+	Option.isSome(onlineScreen(model))
+		? Str.slice(0, 32)(`Settle · Room ${Option.getOrElse(model.code, () => "")}`)
+		: "Settle · Online room"
+
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Effect UI owns the view's (model, h) shape.
+export const onlineView = (model: OnlineModel, h: Html.H<Message>) =>
 	Option.match(onlineScreen(model), {
 		onSome: screen =>
 			page({
-				title: Str.slice(0, 32)(`Settle · Room ${Option.getOrElse(model.code, () => "")}`),
 				footer: "Online base CATAN",
 				h,
 				content: [
@@ -340,49 +327,42 @@ export const onlineView = (model: OnlineModel, h: HtmlBuilder<Message>): Documen
 						h,
 						heading: screen.table.kind === "placing" ? "Initial placement" : "Online turns",
 						controls: roomControls(model, h),
-						notices: [statusBanner(model, h), clockPanel({ model, h })],
+						notices: [statusBanner(model, h), clockPanel(model, h)],
 					}),
 				],
 			}),
 		onNone: () =>
 			page({
-				title: "Settle · Online room",
 				footer: "Online base CATAN",
 				h,
 				content: [
-					h.section(
-						[h.Class("board-section lobby"), h.AriaLabel("Online room")],
-						[
-							h.div(
-								[h.Class("board-heading")],
-								[
-									h.div(
-										[],
-										[
-											h.p([h.Class("eyebrow")], ["Private online game"]),
-											h.h1([], [Option.isSome(lobbyOf(model)) ? "Room lobby" : "Online room"]),
-										],
+					h.section
+						.class("board-section lobby")
+						.attr("aria-label", "Online room")
+						.children(
+							h.div
+								.class("board-heading")
+								.children(
+									h.div.children(
+										h.p.class("eyebrow").children("Private online game"),
+										h.h1.children(Option.isSome(lobbyOf(model)) ? "Room lobby" : "Online room"),
 									),
-									h.div([h.Class("controls")], roomControls(model, h)),
-								],
-							),
+									h.div.class("controls").children(roomControls(model, h)),
+								),
 							statusBanner(model, h),
-							// A refused start or a failed send lands here; the table shows it in its turn status.
 							...Option.toArray(
 								Option.map(model.placementError, text =>
-									h.p([h.Id("lobby-error"), h.Role("alert"), h.Class("lobby-error")], [text]),
+									h.p.id("lobby-error").attr("role", "alert").class("lobby-error").children(text),
 								),
 							),
 							Option.match(lobbyOf(model), {
 								onNone: () => entryPanel(model, h),
 								onSome: lobby => lobbyPanel(model, lobby, h),
 							}),
-							// A removed player gets only the way back, not the link to hand on.
 							...(model.connection.kind === "stopped" && model.connection.reason === "removed"
 								? []
 								: [invitePanel(model, h)]),
-						],
-					),
+						),
 				],
 			}),
 	})

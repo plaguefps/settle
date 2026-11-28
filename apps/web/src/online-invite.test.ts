@@ -1,4 +1,3 @@
-// oxlint-disable effecttsgo/unstable-api-usage -- @effect/platform-browser's Clipboard is marked unstable at 4.1.4.
 import { Clipboard } from "@effect/platform-browser"
 import { Array, Effect, Ref } from "effect"
 import { describe, expect, it } from "vite-plus/test"
@@ -17,7 +16,10 @@ const clipboard = (writeString: (text: string) => Effect.Effect<void, Clipboard.
 	})
 
 const copy = (fake: Clipboard.Clipboard) =>
-	CopyInvite({ link }).effect.pipe(Effect.provideService(Clipboard.Clipboard, fake))
+	CopyInvite.make({ link }).effect.pipe(
+		Effect.provide(CopyInvite.layer),
+		Effect.provideService(Clipboard.Clipboard, fake),
+	)
 
 describe("online invite", () => {
 	it("reports a copied invite link", () =>

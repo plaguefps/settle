@@ -1,5 +1,5 @@
-import type { Document, Html, HtmlBuilder } from "foldkit/html"
-import { Checkbox } from "@foldkit/ui"
+import type { View } from "@effect/ui"
+import type { Html } from "@effect/ui/html"
 import { Option } from "effect"
 import { boardView } from "./board"
 import { Message } from "./message"
@@ -9,35 +9,25 @@ import { turnControls } from "./turn-view"
 
 /** The page frame shared by the lobby and online play. */
 export const page = ({
-	title,
 	footer,
 	content,
 	h,
 }: {
-	readonly title: string
 	readonly footer: string
-	readonly content: ReadonlyArray<Html>
-	readonly h: HtmlBuilder<Message>
-}): Document => ({
-	title,
-	body: h.div(
-		[h.Class("table")],
-		[
-			h.header(
-				[h.Class("masthead")],
-				[
-					h.a(
-						[h.Href("/"), h.Class("wordmark")],
-						[h.span([h.Class("mark"), h.AriaHidden(true)], ["⬡"]), "Settle"],
-					),
-					h.span([h.Class("edition")], ["Base CATAN board"]),
-				],
-			),
-			h.main([], [...content]),
-			h.footer([h.Class("page-footer")], [h.span([], ["Settle"]), h.span([], [footer])]),
-		],
-	),
-})
+	readonly content: ReadonlyArray<View.Content<Message>>
+	readonly h: Html.H<Message>
+}) =>
+	h.div.class("table").children(
+		h.header.class("masthead").children(
+			h.a
+				.attr("href", "/")
+				.class("wordmark")
+				.children(h.span.class("mark").attr("aria-hidden", String(true)).children("⬡"), "Settle"),
+			h.span.class("edition").children("Base CATAN board"),
+		),
+		h.main.children(...content),
+		h.footer.class("page-footer").children(h.span.children("Settle"), h.span.children(footer)),
+	)
 
 export const tableSection = ({
 	screen,
@@ -47,91 +37,70 @@ export const tableSection = ({
 	notices,
 }: {
 	readonly screen: Screen
-	readonly h: HtmlBuilder<Message>
+	readonly h: Html.H<Message>
 	readonly heading: string
-	readonly controls: ReadonlyArray<Html>
-	readonly notices: ReadonlyArray<Html>
+	readonly controls: ReadonlyArray<View.Content<Message>>
+	readonly notices: ReadonlyArray<View.Content<Message> | false>
 }) => {
 	const { table, ui } = screen
 	const pieces = screenPieces(screen)
 
-	return h.section(
-		[h.Class("board-section"), h.AriaLabel("Initial placement board")],
-		[
-			h.div(
-				[h.Class("board-heading")],
-				[
-					h.div([], [h.p([h.Class("eyebrow")], ["Base game"]), h.h1([], [heading])]),
-					h.div([h.Class("controls")], [...controls]),
-				],
-			),
+	return h.section
+		.class("board-section")
+		.attr("aria-label", "Initial placement board")
+		.children(
+			h.div
+				.class("board-heading")
+				.children(
+					h.div.children(h.p.class("eyebrow").children("Base game"), h.h1.children(heading)),
+					h.div.class("controls").children(...controls),
+				),
 			...notices,
-			h.div(
-				[h.Class("setup-layout")],
-				[
-					turnControls({ screen, h }),
-					h.div(
-						[h.Class("board-table")],
-						[
-							boardView({
-								board: table.board,
-								animations: { generation: generationOf(table), requests: ui.animationRequests },
-								pieces,
-								onAttempt: attempt => Message.AttemptedPlacement({ attempt }),
-								onAnimationFinished: Message.FinishedBoardAnimation,
-								topology: ui.isTopologyVisible,
-								h,
-								onFailure: Message.FailedBoardRendering,
-							}),
-							...Option.toArray(
-								Option.map(ui.renderError, error =>
-									h.p([h.Role("alert"), h.Class("board-error")], [error]),
-								),
-							),
-							h.div(
-								[h.Class("board-caption")],
-								[
-									h.span([], ["19 hexes · 18 number discs · 9 ports"]),
-									h.span([h.Class("compass"), h.AriaHidden(true)], ["N ↑"]),
-								],
-							),
-						],
+			h.div.class("setup-layout").children(
+				turnControls({ screen, h }),
+				h.div.class("board-table").children(
+					boardView({
+						board: table.board,
+						animations: { generation: generationOf(table), requests: ui.animationRequests },
+						pieces,
+						onAttempt: attempt => Message.AttemptedPlacement({ attempt }),
+						onAnimationFinished: Message.FinishedBoardAnimation,
+						topology: ui.isTopologyVisible,
+						h,
+						onFailure: Message.FailedBoardRendering,
+					}),
+					...Option.toArray(
+						Option.map(ui.renderError, error =>
+							h.p.attr("role", "alert").class("board-error").children(error),
+						),
 					),
-				],
+					h.div
+						.class("board-caption")
+						.children(
+							h.span.children("19 hexes · 18 number discs · 9 ports"),
+							h.span.class("compass").attr("aria-hidden", String(true)).children("N ↑"),
+						),
+				),
 			),
 			seatSummaries({ setup: table.kind === "placing" ? table.setup : table.view, h }),
-			h.div(
-				[h.Class("board-footer")],
-				[
-					Checkbox.view(
-						{
-							id: "topology",
-							isChecked: ui.isTopologyVisible,
-							onToggle: isChecked => Message.ToggledTopology({ isChecked }),
-							toView: attributes =>
-								h.div(
-									[h.Class("topology-control")],
-									[
-										h.button(
-											[...attributes.checkbox, h.Class("check")],
-											[ui.isTopologyVisible ? "✓" : ""],
-										),
-										h.span([...attributes.label], ["Show topology"]),
-									],
-								),
-						},
-						h,
+			h.div.class("board-footer").children(
+				h.label.class("topology-control").children(
+					h.input
+						.id("topology")
+						.class("check")
+						.attr("type", "checkbox")
+						.checked(ui.isTopologyVisible)
+						.on("input", ({ checked }) => Message.ToggledTopology({ isChecked: checked })),
+					h.span.children("Show topology"),
+				),
+				h.p
+					.class("topology-note")
+					.attr("aria-live", "polite")
+					.children(
+						ui.isTopologyVisible
+							? "54 shared vertices · 72 shared edges"
+							: `Robber on hex ${pieces.robber}.`,
 					),
-					h.p(
-						[h.Class("topology-note"), h.AriaLive("polite")],
-						[
-							ui.isTopologyVisible
-								? "54 shared vertices · 72 shared edges"
-								: `Robber on hex ${pieces.robber}.`,
-						],
-					),
-				],
 			),
-		],
-	)
+		)
 }

@@ -1,10 +1,18 @@
-import type { HtmlBuilder } from "foldkit/html"
+import type { Html } from "@effect/ui/html"
 import { MaritimeAttempt, BuildingCosts, type PlayerView, type SeatId } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Match, Option, Result, Schema } from "effect"
 import { BoardAttempt } from "./board-renderer"
 import { developmentControls } from "./development-view"
 import { Message, parseDiscard } from "./message"
+import {
+	DiscardField,
+	MaritimePair,
+	PlacementTarget,
+	RollButton,
+	TurnStatus,
+	VictimButton,
+} from "./refs"
 import { screenPieces, targetId, targetOf, type Screen } from "./session-view"
 import { placementChoices } from "./setup-view"
 import { tradeControls } from "./trade-view"
@@ -51,7 +59,7 @@ export const turnControls = ({
 	h,
 }: {
 	readonly screen: Screen
-	readonly h: HtmlBuilder<Message>
+	readonly h: Html.H<Message>
 }) => {
 	const { table, ui, busy } = screen
 	const board = table.board
@@ -93,75 +101,64 @@ export const turnControls = ({
 
 	const turn = Option.map(game, game => game.turn)
 
-	return h.aside(
-		[h.Class("setup-controls"), h.AriaLabel("Game controls")],
-		[
-			h.p(
-				[
-					h.Id(Option.isSome(setup) ? "setup-status" : "turn-status"),
-					h.Tabindex(-1),
-					h.AriaLive("polite"),
-					h.Class("setup-status"),
-				],
-				[instruction, ...Option.toArray(ui.placementError)],
-			),
+	return h.aside
+		.class("setup-controls")
+		.attr("aria-label", "Game controls")
+		.children(
+			h.p
+				.ref(TurnStatus)
+				.id(Option.isSome(setup) ? "setup-status" : "turn-status")
+				.attr("tabindex", String(-1))
+				.attr("aria-live", "polite")
+				.class("setup-status")
+				.children(instruction, ...Option.toArray(ui.placementError)),
 			developmentControls({ screen, h }),
 			tradeControls({ screen, h }),
 			...Option.toArray(
 				Option.map(turn, turn =>
-					h.div(
-						[],
+					h.div.children(
 						turn.kind === "awaiting-roll"
 							? [
-									h.button(
-										[
-											h.Id("roll"),
-											h.Disabled(busy),
-											h.OnClick(Message.AttemptedTurn({ attempt: turn.roll })),
-										],
-										["Roll dice"],
-									),
+									h.button
+										.ref(RollButton)
+										.id("roll")
+										.disabled(busy)
+										.on("click", Message.AttemptedTurn({ attempt: turn.roll }))
+										.children("Roll dice"),
 								]
 							: turn.kind === "actions"
 								? [
-										h.button(
-											[
-												h.Disabled(busy),
-												h.OnClick(Message.AttemptedTurn({ attempt: turn.endTurn })),
-											],
-											["End turn"],
-										),
-										h.label([h.For("build-kind")], ["Build piece"]),
-										h.select(
-											[
-												h.Id("build-kind"),
-												h.Value(ui.buildKind),
-												h.OnChange(value =>
-													Message.SelectedBuildKind({
-														kind:
-															value === "city"
-																? "city"
-																: value === "settlement"
-																	? "settlement"
-																	: "road",
-													}),
+										h.button
+											.disabled(busy)
+											.on("click", Message.AttemptedTurn({ attempt: turn.endTurn }))
+											.children("End turn"),
+										h.label.attr("for", "build-kind").children("Build piece"),
+										h.select
+											.id("build-kind")
+											.value(ui.buildKind)
+											.on("change", ({ value }) =>
+												Message.SelectedBuildKind({
+													kind:
+														value === "city"
+															? "city"
+															: value === "settlement"
+																? "settlement"
+																: "road",
+												}),
+											)
+											.children(
+												Array.map(["road", "settlement", "city"], kind =>
+													h.option.attr("value", kind).children(kind),
 												),
-											],
-											Array.map(["road", "settlement", "city"], kind =>
-												h.option([h.Value(kind)], [kind]),
 											),
-										),
-										h.p(
-											[],
-											[
-												`Cost: ${Array.join(
-													Array.map(
-														Resource.literals,
-														resource => `${BuildingCosts[ui.buildKind][resource]} ${resource}`,
-													),
-													", ",
-												)}.`,
-											],
+										h.p.children(
+											`Cost: ${Array.join(
+												Array.map(
+													Resource.literals,
+													resource => `${BuildingCosts[ui.buildKind][resource]} ${resource}`,
+												),
+												", ",
+											)}.`,
 										),
 									]
 								: [],
@@ -183,78 +180,70 @@ export const turnControls = ({
 
 						const hand = game.own.hand
 
-						return h.div(
-							[],
-							[
-								h.label([h.For("maritime-pair")], ["Bank or owned-port exchange"]),
-								h.select(
-									[
-										h.Id("maritime-pair"),
-										h.Disabled(busy),
-										h.Value(
-											Option.match(selected, {
-												onNone: () => "",
-												onSome: attempt => key(attempt.give, attempt.receive),
-											}),
+						return h.div.children(
+							h.label.attr("for", "maritime-pair").children("Bank or owned-port exchange"),
+							h.select
+								.ref(MaritimePair)
+								.id("maritime-pair")
+								.disabled(busy)
+								.value(
+									Option.match(selected, {
+										onNone: () => "",
+										onSome: attempt => key(attempt.give, attempt.receive),
+									}),
+								)
+								.on("change", ({ value }) =>
+									Message.SelectedMaritime({
+										attempt: Array.findFirst(
+											turn.maritime,
+											attempt => key(attempt.give, attempt.receive) === value,
 										),
-										h.OnChange(value =>
-											Message.SelectedMaritime({
-												attempt: Array.findFirst(
+									}),
+								)
+								.children(
+									h.option.attr("value", "").children("Choose an exchange"),
+									...Array.flatMap(Resource.literals, give =>
+										Array.map(
+											Array.filter(Resource.literals, receive => receive !== give),
+											receive => {
+												const available = Array.some(
 													turn.maritime,
-													attempt => key(attempt.give, attempt.receive) === value,
-												),
-											}),
-										),
-									],
-									[
-										h.option([h.Value("")], ["Choose an exchange"]),
-										...Array.flatMap(Resource.literals, give =>
-											Array.map(
-												Array.filter(Resource.literals, receive => receive !== give),
-												receive => {
-													const available = Array.some(
-														turn.maritime,
-														attempt => attempt.give === give && attempt.receive === receive,
-													)
+													attempt => attempt.give === give && attempt.receive === receive,
+												)
 
-													const reason =
-														hand[give] < turn.rates[give]
-															? "insufficient cards"
-															: game.bank[receive] === 0
-																? "bank empty"
-																: "turn capacity exhausted"
+												const reason =
+													hand[give] < turn.rates[give]
+														? "insufficient cards"
+														: game.bank[receive] === 0
+															? "bank empty"
+															: "turn capacity exhausted"
 
-													return h.option(
-														[h.Value(key(give, receive)), h.Disabled(!available)],
-														[
-															`Give ${turn.rates[give]} ${give} for 1 ${receive}${available ? "" : ` (${reason})`}`,
-														],
+												return h.option
+													.attr("value", key(give, receive))
+													.disabled(!available)
+													.children(
+														`Give ${turn.rates[give]} ${give} for 1 ${receive}${available ? "" : ` (${reason})`}`,
 													)
-												},
-											),
-										),
-									],
-								),
-								h.p(
-									[h.AriaLive("polite")],
-									[
-										Option.match(selected, {
-											onNone: () =>
-												"Choose an available exchange. Rates use your owned port buildings.",
-											onSome: attempt =>
-												`Pay ${turn.rates[attempt.give]} ${attempt.give}. Receive 1 ${attempt.receive}.`,
-										}),
-									],
-								),
-								...Option.toArray(
-									Option.map(selected, attempt =>
-										h.button(
-											[h.Disabled(busy), h.OnClick(Message.AttemptedTurn({ attempt }))],
-											["Exchange cards"],
+											},
 										),
 									),
 								),
-							],
+							h.p.attr("aria-live", "polite").children(
+								Option.match(selected, {
+									onNone: () =>
+										"Choose an available exchange. Rates use your owned port buildings.",
+									onSome: attempt =>
+										`Pay ${turn.rates[attempt.give]} ${attempt.give}. Receive 1 ${attempt.receive}.`,
+								}),
+							),
+							...Option.toArray(
+								Option.map(selected, attempt =>
+									h.button
+										.disabled(busy)
+										.on("click", Message.AttemptedTurn({ attempt }))
+										.children("Exchange cards"),
+								),
+							),
 						)
 					}
 
@@ -275,214 +264,181 @@ export const turnControls = ({
 							sum === turn.required &&
 							Array.every(Resource.literals, r => parsed.success[r] <= game.own.hand[r])
 
-						return h.div(
-							[],
-							[
-								...Array.flatMap(Resource.literals, resource => [
-									h.label(
-										[h.For(`discard-${resource}`)],
-										[
-											`Seat ${turn.expected.seat} ${resource} to discard (holding ${game.own.hand[resource]})`,
-										],
+						return h.div.children(
+							...Array.flatMap(Resource.literals, resource => [
+								h.label
+									.attr("for", `discard-${resource}`)
+									.children(
+										`Seat ${turn.expected.seat} ${resource} to discard (holding ${game.own.hand[resource]})`,
 									),
-									h.input([
-										h.Id(`discard-${resource}`),
-										h.Type("number"),
-										h.Min("0"),
-										h.Max(String(game.own.hand[resource])),
-										h.Step("1"),
-										h.Value(fields[resource]),
-										h.Disabled(busy),
-										h.OnInput(value =>
-											Message.EditedDiscard({ expected: turn.expected, resource, value }),
-										),
-									]),
-								]),
-								h.p(
-									[h.AriaLive("polite")],
-									[
-										`Selected ${sum} of ${turn.required} required. ${valid ? "Ready to discard." : "Choose exact whole card counts within your hand."}`,
-									],
+								h.input
+									.ref(DiscardField.at(resource))
+									.id(`discard-${resource}`)
+									.attr("type", "number")
+									.attr("min", "0")
+									.attr("max", String(game.own.hand[resource]))
+									.attr("step", "1")
+									.value(fields[resource])
+									.disabled(busy)
+									.on("input", ({ value }) =>
+										Message.EditedDiscard({ expected: turn.expected, resource, value }),
+									),
+							]),
+							h.p
+								.attr("aria-live", "polite")
+								.children(
+									`Selected ${sum} of ${turn.required} required. ${valid ? "Ready to discard." : "Choose exact whole card counts within your hand."}`,
 								),
-								h.button(
-									[h.Disabled(busy || !valid), h.OnClick(Message.SubmittedDiscard({ draft }))],
-									["Discard cards"],
-								),
-							],
+							h.button
+								.disabled(busy || !valid)
+								.on("click", Message.SubmittedDiscard({ draft }))
+								.children("Discard cards"),
 						)
 					}
 
 					if (turn.kind === "choosing-victim")
-						return h.div(
-							[],
+						return h.div.children(
 							Array.map(turn.choices, (attempt, index) =>
-								h.button(
-									[
-										h.Id(`victim-${index}`),
-										h.Disabled(busy),
-										h.OnClick(Message.AttemptedTurn({ attempt })),
-									],
-									[
-										// The engine projects victim choices only for seats in this same roster.
+								h.button
+									.ref(VictimButton.at(index))
+									.id(`victim-${index}`)
+									.disabled(busy)
+									.on("click", Message.AttemptedTurn({ attempt }))
+									.children(
 										`Steal from seat ${attempt.victim} (${Option.getOrThrow(Array.findFirst(game.seats, s => s.id === attempt.victim)).handCount} cards)`,
-									],
-								),
+									),
 							),
 						)
 
 					if (turn.kind === "unavailable")
-						return h.p([], ["Turn capacity exhausted. This room cannot continue."])
+						return h.p.children("Turn capacity exhausted. This room cannot continue.")
 
-					return h.div([], [])
+					return h.div
 				}),
 			),
-
 			...(Option.isSome(setup) ||
 			(Option.isSome(turn) &&
 				(turn.value.kind === "actions" ||
 					turn.value.kind === "free-roads" ||
 					turn.value.kind === "moving-robber"))
 				? [
-						h.div(
-							[h.Class("placement-controls")],
-							[
-								h.label(
-									[h.For("placement-target")],
-									[
-										Option.isSome(setup) && setup.value.progress.kind === "waiting"
-											? `Waiting for seat ${setup.value.progress.seat}`
-											: Option.isSome(setup) && setup.value.progress.kind !== "complete"
-												? `${setup.value.progress.kind === "road" ? "Road" : "Settlement"} target for seat ${setup.value.progress.seat}`
-												: Option.isSome(turn) && turn.value.kind === "moving-robber"
-													? "Robber hex target"
-													: Option.isSome(turn) && turn.value.kind === "free-roads"
-														? "Free road target"
-														: `${ui.buildKind} target`,
-									],
+						h.div.class("placement-controls").children(
+							h.label
+								.attr("for", "placement-target")
+								.children(
+									Option.isSome(setup) && setup.value.progress.kind === "waiting"
+										? `Waiting for seat ${setup.value.progress.seat}`
+										: Option.isSome(setup) && setup.value.progress.kind !== "complete"
+											? `${setup.value.progress.kind === "road" ? "Road" : "Settlement"} target for seat ${setup.value.progress.seat}`
+											: Option.isSome(turn) && turn.value.kind === "moving-robber"
+												? "Robber hex target"
+												: Option.isSome(turn) && turn.value.kind === "free-roads"
+													? "Free road target"
+													: `${ui.buildKind} target`,
 								),
-								h.select(
-									[
-										h.Id("placement-target"),
-										h.Disabled(busy),
-										h.Value(Option.match(chosen, { onNone: () => "", onSome: targetId })),
-										h.OnChange(value =>
-											Message.SelectedTarget({
-												attempt: Array.findFirst(
-													pieces.targets,
-													attempt => targetId(attempt) === value,
-												),
-											}),
+							h.select
+								.ref(PlacementTarget)
+								.id("placement-target")
+								.disabled(busy)
+								.value(Option.match(chosen, { onNone: () => "", onSome: targetId }))
+								.on("change", ({ value }) =>
+									Message.SelectedTarget({
+										attempt: Array.findFirst(
+											pieces.targets,
+											attempt => targetId(attempt) === value,
 										),
-									],
-									[
-										h.option([h.Value("")], ["Choose a marked target"]),
-										...Array.map(pieces.targets, attempt => {
-											const id = targetId(attempt)
-											const target = targetOf(attempt)
+									}),
+								)
+								.children(
+									h.option.attr("value", "").children("Choose a marked target"),
+									...Array.map(pieces.targets, attempt => {
+										const id = targetId(attempt)
+										const target = targetOf(attempt)
 
-											// Engine targets reference this board; a missing ID means mismatched projections.
-											const index =
-												target.kind === "hex"
+										// Engine targets reference this board; a missing ID means mismatched projections.
+										const index =
+											target.kind === "hex"
+												? Option.getOrThrow(Array.findFirstIndex(board.hexes, hex => hex.id === id))
+												: target.kind === "road"
 													? Option.getOrThrow(
-															Array.findFirstIndex(board.hexes, hex => hex.id === id),
+															Array.findFirstIndex(board.edges, edge => edge.id === id),
 														)
-													: target.kind === "road"
-														? Option.getOrThrow(
-																Array.findFirstIndex(board.edges, edge => edge.id === id),
-															)
-														: Option.getOrThrow(
-																Array.findFirstIndex(board.vertices, vertex => vertex.id === id),
-															)
+													: Option.getOrThrow(
+															Array.findFirstIndex(board.vertices, vertex => vertex.id === id),
+														)
 
-											const label = Option.map(
-												Array.findFirst(choices, choice => choice.id === id),
-												choice => choice.label,
-											)
+										const label = Option.map(
+											Array.findFirst(choices, choice => choice.id === id),
+											choice => choice.label,
+										)
 
-											return h.option(
-												[h.Value(id)],
-												[
-													Option.getOrElse(label, () => {
-														if (target.kind === "hex") {
-															// Engine robber targets reference this board; absence means mismatched projections.
-															const hex = Option.getOrThrow(
-																Array.findFirst(board.hexes, hex => hex.id === target.hex),
-															)
+										return h.option.attr("value", id).children(
+											Option.getOrElse(label, () => {
+												if (target.kind === "hex") {
+													// Engine robber targets reference this board; absence means mismatched projections.
+													const hex = Option.getOrThrow(
+														Array.findFirst(board.hexes, hex => hex.id === target.hex),
+													)
 
-															return `H${index + 1} · ${hex.face.terrain}${"number" in hex.face ? ` ${hex.face.number}` : ""} (${id})`
-														}
+													return `H${index + 1} · ${hex.face.terrain}${"number" in hex.face ? ` ${hex.face.number}` : ""} (${id})`
+												}
 
-														return `${target.kind === "road" ? "E" : "V"}${index + 1} (${id})`
-													}),
-												],
-											)
-										}),
-									],
+												return `${target.kind === "road" ? "E" : "V"}${index + 1} (${id})`
+											}),
+										)
+									}),
 								),
-								...Option.match(chosen, {
-									onNone: () => [
-										h.button(
-											[h.Disabled(true)],
-											[
-												Option.isSome(setup)
-													? "Place piece"
-													: Option.isSome(turn) && turn.value.kind === "moving-robber"
-														? "Move robber"
-														: Option.isSome(turn) && turn.value.kind === "free-roads"
-															? "Place free road"
-															: "Build piece",
-											],
+							...Option.match(chosen, {
+								onNone: () => [
+									h.button
+										.disabled(true)
+										.children(
+											Option.isSome(setup)
+												? "Place piece"
+												: Option.isSome(turn) && turn.value.kind === "moving-robber"
+													? "Move robber"
+													: Option.isSome(turn) && turn.value.kind === "free-roads"
+														? "Place free road"
+														: "Build piece",
 										),
-									],
-									onSome: attempt => [
-										h.button(
-											[h.OnClick(Message.AttemptedPlacement({ attempt }))],
-											[
-												attempt.kind === "free-road"
-													? "Place free road"
-													: `${attempt.kind === "robber" ? "Move robber to" : attempt.kind === "setup" ? "Place" : "Build"} ${targetOf(attempt).kind}`,
-											],
+								],
+								onSome: attempt => [
+									h.button
+										.on("click", Message.AttemptedPlacement({ attempt }))
+										.children(
+											attempt.kind === "free-road"
+												? "Place free road"
+												: `${attempt.kind === "robber" ? "Move robber to" : attempt.kind === "setup" ? "Place" : "Build"} ${targetOf(attempt).kind}`,
 										),
-									],
-								}),
-							],
+								],
+							}),
 						),
 					]
 				: []),
 			...Option.toArray(
 				Option.map(game, game =>
-					h.div(
-						[],
-						[
-							h.p(
-								[],
-								[
-									"dice" in game.phase
-										? `Dice ${game.phase.dice[0]} + ${game.phase.dice[1]} = ${game.phase.dice[0] + game.phase.dice[1]}`
-										: "timing" in game.phase
-											? game.phase.timing.kind === "before-roll"
-												? "Before rolling."
-												: `Dice ${game.phase.timing.dice[0]} + ${game.phase.timing.dice[1]} = ${game.phase.timing.dice[0] + game.phase.timing.dice[1]}`
-											: "",
-								],
-							),
-							h.p(
-								[],
-								[
-									`Bank: ${Array.join(
-										Array.map(Resource.literals, resource => `${resource} ${game.bank[resource]}`),
-										", ",
-									)}`,
-								],
-							),
-						],
+					h.div.children(
+						h.p.children(
+							"dice" in game.phase
+								? `Dice ${game.phase.dice[0]} + ${game.phase.dice[1]} = ${game.phase.dice[0] + game.phase.dice[1]}`
+								: "timing" in game.phase
+									? game.phase.timing.kind === "before-roll"
+										? "Before rolling."
+										: `Dice ${game.phase.timing.dice[0]} + ${game.phase.timing.dice[1]} = ${game.phase.timing.dice[0] + game.phase.timing.dice[1]}`
+									: "",
+						),
+						h.p.children(
+							`Bank: ${Array.join(
+								Array.map(Resource.literals, resource => `${resource} ${game.bank[resource]}`),
+								", ",
+							)}`,
+						),
 					),
 				),
 			),
-			h.div(
-				[h.AriaLive("polite"), h.AriaLabel("Game log")],
-				Array.map(ui.log, entry => h.p([], [entry])),
-			),
-		],
-	)
+			h.div
+				.attr("aria-live", "polite")
+				.attr("aria-label", "Game log")
+				.children(Array.map(ui.log, entry => h.p.children(entry))),
+		)
 }

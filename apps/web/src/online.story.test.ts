@@ -49,6 +49,9 @@ const run = (start: OnlineModel, messages: ReadonlyArray<Message>) => {
 const names = (commands: ReadonlyArray<{ readonly name: string }>) =>
 	Array.map(commands, command => command.name)
 
+/** Whether a Command asks the room for a seat, by the player's claim or the tab's own probe. */
+const claims = (name: string) => name === "rooms/ClaimSeat" || name === "rooms/ProbeSeat"
+
 const frameMessage = (epoch: number, view: View) => Message.ReceivedFrame({ epoch, message: view })
 
 type Steps = Story.Steps<typeof AppNoDeps>
@@ -323,10 +326,10 @@ describe("online connection", () => {
 
 		story(unseated, s => {
 			s.send(Message.ClickedJoin()).expectExact(ClaimSeat.make({ origin, code, seat: "B" }))
-			expect(s.model.request).toEqual({ kind: "claiming" })
+			expect(s.model.requesting).toBe(true)
 			expect(run(s.model, [Message.ClickedJoin()]).commands).toEqual([])
 			s.resolve(ClaimSeat, Message.ClaimedSeat({ seat: "C" }))
-			expect(s.model.request).toEqual({ kind: "none" })
+			expect(s.model.requesting).toBe(false)
 			expect(s.model.seat).toEqual(Option.some("C"))
 			expect(s.model.connection).toEqual({
 				kind: "connecting",
@@ -356,12 +359,9 @@ describe("online connection", () => {
 				"This browser carries seat cookies for two seats in this room. Clear this site's cookies, then join again.",
 			],
 		] as const) {
-			const refused = run(idle.model, [
-				Message.ClickedJoin(),
-				Message.RefusedClaim({ seat: "B", reason }),
-			])
+			const refused = run(idle.model, [Message.ClickedJoin(), Message.RefusedClaim({ reason })])
 
-			expect(refused.model.request).toEqual({ kind: "none" })
+			expect(refused.model.requesting).toBe(false)
 			expect(refused.model.notice).toEqual(Option.some(text))
 		}
 	})
@@ -405,7 +405,7 @@ describe("online connection", () => {
 		expect(offersJoin(forgotten.model)).toBe(true)
 
 		const join = run(forgotten.model, [Message.ClickedJoin()])
-		expect(join.model.request).toEqual({ kind: "claiming" })
+		expect(join.model.requesting).toBe(true)
 		expect(names(join.commands)).toEqual(["rooms/ClaimSeat"])
 
 		const failing = run(holding(5), [
@@ -437,10 +437,10 @@ describe("online connection", () => {
 		// The server is still down, so the claim fails too.
 		const refused = run(failing, [
 			Message.ClickedJoin(),
-			Message.RefusedClaim({ seat: "B", reason: "network" }),
+			Message.RefusedClaim({ reason: "network" }),
 		]).model
 
-		expect(refused.request).toEqual({ kind: "none" })
+		expect(refused.requesting).toBe(false)
 		expect(refused.connection).toEqual({ kind: "stopped", reason: "seat-unknown" })
 		expect(offersJoin(refused)).toBe(true)
 		expect(refused.notice).toEqual(
@@ -667,19 +667,19 @@ describe("online refused sockets", () => {
 	const probing = failing(probeAfter)
 
 	it("asks the room once with a claim after three connects fail before opening", () => {
-		expect(names(failing(probeAfter - 1).commands)).not.toContain("rooms/ClaimSeat")
+		expect(Array.filter(names(failing(probeAfter - 1).commands), claims)).toEqual([])
 
-		expect(probing.model.request).toEqual({ kind: "probing" })
+		expect(probing.model.requesting).toBe(true)
 		expect(probing.model.connection).toEqual({ kind: "waiting", epoch: 4, attempt: 4 })
 		expect(Array.takeRight(probing.commands, 1)).toEqual([
-			{ name: "rooms/ClaimSeat", args: { origin, code, seat: "A" } },
+			{ name: "rooms/ProbeSeat", args: { origin, code, seat: "A" } },
 		])
 		expect(probing.model.notice).toEqual(
 			Option.some("Could not connect (attempt 4). Checking this browser's seat with the room."),
 		)
 
 		// While the probe is in flight nothing else starts: no timer, no Reconnect, no Join again.
-		expect(names(Array.takeRight(probing.commands, 1))).toEqual(["rooms/ClaimSeat"])
+		expect(names(Array.takeRight(probing.commands, 1))).toEqual(["rooms/ProbeSeat"])
 		expect(run(probing.model, [Message.ClickedReconnect()]).model).toBe(probing.model)
 		expect(run(probing.model, [Message.ClickedJoin()]).model).toBe(probing.model)
 		expect(run(probing.model, [Message.ElapsedReconnectDelay({ epoch: 4 })]).model).toBe(
@@ -690,16 +690,16 @@ describe("online refused sockets", () => {
 	it("does not probe for a browser that holds no seat", () => {
 		const unseated = failing(probeAfter, { ...holding(5), seat: Option.none() })
 
-		expect(names(unseated.commands)).not.toContain("rooms/ClaimSeat")
-		expect(unseated.model.request).toEqual({ kind: "none" })
+		expect(Array.filter(names(unseated.commands), claims)).toEqual([])
+		expect(unseated.model.requesting).toBe(false)
 		expect(unseated.model.connection.kind).toBe("waiting")
 	})
 
 	it("never probes while a claim is already in flight", () => {
-		const claiming = failing(probeAfter, { ...holding(5), request: { kind: "claiming" } })
+		const claiming = failing(probeAfter, { ...holding(5), requesting: true })
 
-		expect(names(claiming.commands)).not.toContain("rooms/ClaimSeat")
-		expect(claiming.model.request).toEqual({ kind: "claiming" })
+		expect(Array.filter(names(claiming.commands), claims)).toEqual([])
+		expect(claiming.model.requesting).toBe(true)
 	})
 
 	for (const [refusal, control, text] of [
@@ -715,10 +715,10 @@ describe("online refused sockets", () => {
 		["no-seat", "reload", "The room refused the request (no-seat)."],
 	] as const)
 		it(`stops on a ${refusal} probe and offers ${control}`, () => {
-			const after = run(probing.model, [Message.RefusedClaim({ seat: "A", reason: refusal })])
+			const after = run(probing.model, [Message.RefusedProbe({ reason: refusal })])
 
 			expect(after.commands).toEqual([])
-			expect(after.model.request).toEqual({ kind: "none" })
+			expect(after.model.requesting).toBe(false)
 			expect(after.model.connection).toEqual({ kind: "refused", refusal })
 			expect(after.model.notice).toEqual(Option.some(text))
 			expect(refusedControl(after.model.connection)).toEqual(Option.some(control))
@@ -727,9 +727,7 @@ describe("online refused sockets", () => {
 		})
 
 	it("shows an unavailable room when the probe says so", () => {
-		const after = run(probing.model, [
-			Message.RefusedClaim({ seat: "A", reason: "room-unavailable" }),
-		])
+		const after = run(probing.model, [Message.RefusedProbe({ reason: "room-unavailable" })])
 
 		expect(after.commands).toEqual([])
 		expect(after.model.connection).toEqual({ kind: "unavailable" })
@@ -740,9 +738,9 @@ describe("online refused sockets", () => {
 
 	for (const reason of ["network", "unexpected-response", "client-error"] as const)
 		it(`keeps retrying when the probe fails with ${reason}, and probes again later`, () => {
-			const after = run(probing.model, [Message.RefusedClaim({ seat: "A", reason })])
+			const after = run(probing.model, [Message.RefusedProbe({ reason })])
 
-			expect(after.model.request).toEqual({ kind: "none" })
+			expect(after.model.requesting).toBe(false)
 			expect(after.model.connection).toEqual({ kind: "waiting", epoch: 4, attempt: 4 })
 			expect(after.commands).toEqual([{ name: "WaitToReconnect", args: { epoch: 4, attempt: 4 } }])
 			expect(after.model.notice).toEqual(
@@ -762,14 +760,14 @@ describe("online refused sockets", () => {
 			expect(names(again.commands)).toEqual([
 				"WaitToReconnect",
 				"WaitToReconnect",
-				"rooms/ClaimSeat",
+				"rooms/ProbeSeat",
 			])
 		})
 
 	it("keeps retrying when the probe returns the held seat, then stops after three more failures", () => {
-		const confirmed = run(probing.model, [Message.ClaimedSeat({ seat: "A" })])
+		const confirmed = run(probing.model, [Message.ProbedSeat({ seat: "A" })])
 
-		expect(confirmed.model.request).toEqual({ kind: "none" })
+		expect(confirmed.model.requesting).toBe(false)
 		expect(confirmed.model.seat).toEqual(Option.some("A"))
 		expect(confirmed.model.held).toEqual(holding(5).held)
 		expect(confirmed.commands).toEqual([
@@ -812,7 +810,7 @@ describe("online refused sockets", () => {
 	})
 
 	it("adopts a different seat the probe returns, as Join again does, and says so", () => {
-		const moved = run(probing.model, [Message.ClaimedSeat({ seat: "C" })])
+		const moved = run(probing.model, [Message.ProbedSeat({ seat: "C" })])
 
 		expect(moved.model.seat).toEqual(Option.some("C"))
 		expect(moved.model.held).toEqual(Option.none())
@@ -1030,7 +1028,7 @@ describe("online cookie planted on the socket path", () => {
 		const first = run(holding(5), [
 			Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
 			...refusedUpgrades(1, probeAfter),
-			Message.ClaimedSeat({ seat: "A" }),
+			Message.ProbedSeat({ seat: "A" }),
 			...refusedUpgrades(1 + probeAfter, probeAfter),
 		])
 
@@ -1039,7 +1037,7 @@ describe("online cookie planted on the socket path", () => {
 		expect(first.model.held).toEqual(holding(5).held)
 		expect(offersJoin(first.model)).toBe(true)
 		expect(offersReconnect(first.model.connection)).toBe(true)
-		expect(Array.filter(names(first.commands), name => name === "rooms/ClaimSeat")).toHaveLength(1)
+		expect(Array.filter(names(first.commands), claims)).toEqual(["rooms/ProbeSeat"])
 
 		// Join again returns the same seat with no new cookie, and the same refusals stop it again.
 		const again = run(first.model, [
@@ -1047,7 +1045,7 @@ describe("online cookie planted on the socket path", () => {
 			Message.ClaimedSeat({ seat: "A" }),
 			Message.FailedSocket({ epoch: 2 + 2 * probeAfter }),
 			...refusedUpgrades(2 + 2 * probeAfter, probeAfter - 1),
-			Message.ClaimedSeat({ seat: "A" }),
+			Message.ProbedSeat({ seat: "A" }),
 			...refusedUpgrades(1 + 3 * probeAfter, probeAfter),
 		])
 
@@ -1056,7 +1054,10 @@ describe("online cookie planted on the socket path", () => {
 		expect(
 			run(again.model, [Message.ElapsedReconnectDelay({ epoch: 1 + 4 * probeAfter })]).model,
 		).toBe(again.model)
-		expect(Array.filter(names(again.commands), name => name === "rooms/ClaimSeat")).toHaveLength(2)
+		expect(Array.filter(names(again.commands), claims)).toEqual([
+			"rooms/ClaimSeat",
+			"rooms/ProbeSeat",
+		])
 	})
 })
 
@@ -1173,8 +1174,8 @@ describe("online seat removal", () => {
 			]),
 		])
 
-		expect(names(offline.commands)).not.toContain("rooms/ClaimSeat")
-		expect(offline.model.request).toEqual({ kind: "none" })
+		expect(Array.filter(names(offline.commands), claims)).toEqual([])
+		expect(offline.model.requesting).toBe(false)
 		expect(offline.model.connection.kind).toBe("waiting")
 		expect(offline.model.seat).toEqual(Option.some("B"))
 		// Joining stays the player's own choice.
@@ -1198,7 +1199,7 @@ describe("online seat removal", () => {
 
 		expect(reloaded.model.connection).toEqual({ kind: "idle" })
 		expect(reloaded.commands).toEqual([])
-		expect(reloaded.model.request).toEqual({ kind: "none" })
+		expect(reloaded.model.requesting).toBe(false)
 	})
 })
 

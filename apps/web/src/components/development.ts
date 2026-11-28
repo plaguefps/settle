@@ -1,29 +1,10 @@
 import type { Html } from "@effect/ui/html"
-import {
-	DevelopmentCard,
-	DevelopmentCost,
-	type PlayerView,
-	TurnToken,
-	type PlayDevelopmentAttempt,
-} from "@settle/game-engine"
+import { DevelopmentCard, DevelopmentCost, type PlayerView } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { Array, Option, Schema, String } from "effect"
-import { Message } from "../app/message"
-import { DevelopmentChoice, DevelopmentOpener } from "../app/refs"
+import { Array, Option, String } from "effect"
+import { cardLabel, Message } from "../app/message"
 import { type Screen } from "../app/screen"
-
-const label = (attempt: PlayDevelopmentAttempt) =>
-	attempt.kind === "play-monopoly"
-		? attempt.resource
-		: attempt.kind === "play-year-of-plenty"
-			? Array.join(
-					Array.map(
-						Array.filter(Resource.literals, resource => attempt.cards[resource] > 0),
-						resource => `${attempt.cards[resource]} ${resource}`,
-					),
-					", ",
-				)
-			: String.slice(5)(attempt.kind)
+import { CardChoice } from "./card-choice"
 
 export const developmentAttempts = (view: PlayerView) =>
 	view.turn.kind === "actions"
@@ -37,16 +18,11 @@ export const developmentControls = ({
 	readonly screen: Screen
 	readonly h: Html.H<Message>
 }) => {
-	const { table, ui } = screen
+	const { table, at, busy } = screen
 
 	if (table.kind !== "playing" || !table.running) return h.div
 	const view = table.view
 	const hand = { ...view.own.development, ...developmentAttempts(view) }
-	const expected = { generation: view.generation, revision: view.revision, seat: view.own.id }
-
-	const choice = Option.filter(ui.developmentChoice, choice =>
-		Schema.toEquivalence(TurnToken)(choice.expected, expected),
-	)
 
 	const resourcePlays = Array.filter(
 		hand.plays,
@@ -68,7 +44,7 @@ export const developmentControls = ({
 			onSome: attempt =>
 				h.button
 					.id("buy-development")
-					.disabled(screen.busy)
+					.disabled(busy)
 					.on("click", Message.AttemptedTurn({ attempt })),
 		}).children("Buy development card"),
 		h.p.children("Ready cards. Victory points are information and cannot be played."),
@@ -89,54 +65,43 @@ export const developmentControls = ({
 			),
 			attempt =>
 				h.button
-					.disabled(screen.busy)
+					.disabled(busy)
 					.on("click", Message.AttemptedTurn({ attempt }))
-					.children(`Play ${label(attempt)}`),
+					.children(`Play ${cardLabel(attempt)}`),
 		),
-		...Option.match(choice, {
-			onNone: () =>
-				Array.map(
-					Array.dedupeWith(resourcePlays, (a, b) => a.kind === b.kind),
-					attempt =>
-						h.button
-							.ref(DevelopmentOpener.at(attempt.kind))
-							.id(`development-open-${attempt.kind}`)
-							.on("click", Message.ChoseDevelopment({ choice: attempt }))
-							.children(`Choose ${String.slice(5)(attempt.kind)}`),
-				),
-			onSome: choice => {
-				const candidates = Array.filter(resourcePlays, attempt => attempt.kind === choice.kind)
-
-				return [
-					h.label
-						.attr("for", "development-choice")
-						.children(`${String.slice(5)(choice.kind)} resource choice`),
-					h.select
-						.ref(DevelopmentChoice)
-						.id("development-choice")
-						.value(label(choice))
-						.on("change", ({ value }) =>
-							Message.ChoseDevelopment({
-								choice: Option.getOrElse(
-									Array.findFirst(candidates, attempt => label(attempt) === value),
-									() => choice,
-								),
-							}),
-						)
-						.children(
-							Array.map(candidates, attempt =>
-								h.option.attr("value", label(attempt)).children(label(attempt)),
+		CardChoice(h, {
+			props: { at, plays: resourcePlays, busy },
+			onEmit: { Submitted: ({ attempt }) => Message.AttemptedTurn({ attempt }) },
+			view: cardChoice =>
+				Option.match(cardChoice.choice, {
+					onNone: () =>
+						h.div.class("card-choice").children(
+							Array.map(
+								Array.dedupeWith(resourcePlays, (a, b) => a.kind === b.kind),
+								play =>
+									cardChoice
+										.open(h.button.id(`development-open-${play.kind}`), play)
+										.children(`Choose ${String.slice(5)(play.kind)}`),
 							),
 						),
-					h.button
-						.disabled(screen.busy)
-						.on("click", Message.SubmittedDevelopment({ choice }))
-						.children("Play selected card"),
-					h.button
-						.on("click", Message.CancelledDevelopment({ expected }))
-						.children("Cancel card choice"),
-				]
-			},
+					onSome: choice =>
+						h.div
+							.class("card-choice")
+							.children(
+								h.label
+									.attr("for", "development-choice")
+									.children(`${String.slice(5)(choice.kind)} resource choice`),
+								cardChoice
+									.picker(h.select.id("development-choice"))
+									.children(
+										Array.map(cardChoice.candidates, play =>
+											h.option.attr("value", cardLabel(play)).children(cardLabel(play)),
+										),
+									),
+								cardChoice.play(h.button).children("Play selected card"),
+								cardChoice.cancel(h.button).children("Cancel card choice"),
+							),
+				}),
 		}),
 	)
 }

@@ -9,6 +9,7 @@ import {
 	type View,
 } from "@settle/protocol"
 import {
+	Array,
 	Context,
 	Duration,
 	Effect,
@@ -232,7 +233,8 @@ export const sendMessage = (message: ClientMessage) =>
 		),
 	)
 
-const viewKey = (frame: View) => {
+/** A frame's place in the order the room sent them: its version, generation and revision. */
+const viewOrder = (frame: View) => {
 	const { view } = frame
 
 	return [
@@ -241,6 +243,9 @@ const viewKey = (frame: View) => {
 		view.kind === "playing" ? view.view.revision : -1,
 	] as const
 }
+
+/** Names a view. A newer view has another name; new clocks for the same view do not. */
+export const viewName = (frame: View) => Array.join(Array.map(viewOrder(frame), String), ":")
 
 const keyOrder = Order.Tuple([Order.Number, Order.Number, Order.Number])
 
@@ -258,5 +263,5 @@ export const isNewer = ({
 }) =>
 	Option.match(held, {
 		onNone: () => true,
-		onSome: held => Order.isGreaterThan(keyOrder)(viewKey(incoming), viewKey(held)),
+		onSome: held => Order.isGreaterThan(keyOrder)(viewOrder(incoming), viewOrder(held)),
 	})

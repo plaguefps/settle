@@ -3,10 +3,7 @@ import { Clipboard } from "@effect/platform-browser"
 import { Command, Component } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import {
-	MaritimeAttempt,
-	PlayDevelopmentAttempt,
 	SeatId,
-	TurnToken,
 	type PlayerView,
 	type SetupAttempt,
 	TradeOffer,
@@ -47,20 +44,8 @@ import {
 	socketUrl,
 	type ConnectionRequest,
 } from "../connections/room"
+import { BuildKind, formatTerms, Message } from "./message"
 import {
-	BuildKind,
-	formatTerms,
-	Message,
-	parseDiscard,
-	parseTrade,
-	TradeContext,
-	TradeDraft,
-	DiscardDraft,
-	tradeAttempt,
-} from "./message"
-import {
-	DevelopmentChoice,
-	DevelopmentOpener,
 	DiscardField,
 	focusOn,
 	MaritimePair,
@@ -68,16 +53,11 @@ import {
 	PlacementTarget,
 	RollButton,
 	TradeClose,
-	TradeField,
 	TurnStatus,
 	VictimButton,
 } from "./refs"
 
 const UiFields = {
-	developmentChoice: Schema.Option(PlayDevelopmentAttempt),
-	tradeDraft: Schema.Option(TradeDraft),
-	selectedMaritime: Schema.Option(MaritimeAttempt),
-	discardDraft: Schema.Option(DiscardDraft),
 	animationRequests: Schema.Array(BoardAnimation),
 	placementError: Schema.Option(Schema.String),
 	selectedAttempt: Schema.Option(BoardAttempt),
@@ -88,10 +68,6 @@ const UiFields = {
 }
 
 const initialUi = {
-	developmentChoice: Option.none(),
-	discardDraft: Option.none(),
-	tradeDraft: Option.none(),
-	selectedMaritime: Option.none(),
 	animationRequests: [],
 	placementError: Option.none(),
 	selectedAttempt: Option.none(),
@@ -662,47 +638,6 @@ const submit = (step: Next, attempt: SetupAttempt | TurnAttempt) => {
 	return send(step, id => ({ kind: "submit", id, attempt }))
 }
 
-const tokensEqual = Schema.toEquivalence(TurnToken)
-
-const ownToken = (view: PlayerView) => ({
-	generation: view.generation,
-	revision: view.revision,
-	seat: view.own.id,
-})
-
-/** A development draft applies only to the active seat's own current view. */
-const developmentContext = (model: OnlineModel, expected: TurnToken) =>
-	Option.exists(
-		heldPlayer(model),
-		view =>
-			view.phase.kind !== "terminal" &&
-			view.phase.seat === view.own.id &&
-			tokensEqual(ownToken(view), expected),
-	)
-
-/** A trade draft applies only when this seat's own view offers that context. */
-const tradeContext = (model: OnlineModel, context: TradeContext) =>
-	Option.exists(heldPlayer(model), view => {
-		const turn = view.turn
-
-		if (context.expected.seat !== view.own.id) return false
-
-		return context.kind === "proposal"
-			? (turn.kind === "actions" || turn.kind === "proposing") &&
-					Array.some(
-						turn.proposals,
-						proposed =>
-							tokensEqual(proposed.expected, context.expected) && proposed.to === context.to,
-					)
-			: turn.kind === "responding" &&
-					Option.isSome(turn.counter) &&
-					tokensEqual(turn.counter.value, context.expected) &&
-					view.phase.kind === "actions" &&
-					Option.exists(view.phase.offer, offer => offer.from === context.to)
-	})
-
-const blankFields = { brick: "0", lumber: "0", wool: "0", grain: "0", ore: "0" }
-
 const seatList = (seats: ReadonlyArray<{ readonly id: SeatId; readonly claimed: boolean }>) =>
 	Array.join(
 		Array.map(
@@ -1007,7 +942,7 @@ const focusFor = (view: RoomView) => {
 	}
 }
 
-/** Replaces the held view and drops drafts captured from the one it replaces. */
+/** Replaces the held view and drops the board target picked on the one it replaces. */
 const receive = (step: Next, frame: View) => {
 	const model = step.model
 	const viewer = frame.view.viewer
@@ -1041,7 +976,6 @@ const receive = (step: Next, frame: View) => {
 				})
 			: step
 	const before = Option.map(model.held, held => held.view)
-	const turn = frame.view.kind === "playing" ? Option.some(frame.view.view.turn) : Option.none()
 
 	const action =
 		frame.view.kind === "playing" &&
@@ -1059,24 +993,8 @@ const receive = (step: Next, frame: View) => {
 	const next = step.evolve({
 		seat: Option.some(viewer),
 		held: Option.some(frame),
-		developmentChoice: Option.none(),
-		tradeDraft: Option.none(),
-		selectedMaritime: Option.none(),
 		selectedAttempt: Option.none(),
 		placementError: Option.none(),
-		// Another seat's discard leaves this seat's discard token unchanged, so its draft stays.
-		discardDraft: Option.flatMap(turn, turn =>
-			turn.kind === "discarding"
-				? Option.some(
-						Option.getOrElse(
-							Option.filter(model.discardDraft, draft =>
-								tokensEqual(draft.expected, turn.expected),
-							),
-							() => ({ expected: turn.expected, fields: blankFields }),
-						),
-					)
-				: Option.none(),
-		),
 		log: appendLog(
 			Option.isNone(before) && frame.view.kind !== "lobby"
 				? // A first view after a load is adopted as it stands; diffing it against an empty
@@ -1461,101 +1379,6 @@ export const updateOnline = OnlineDef.update({
 	},
 	AttemptedTurn: ($, { attempt }) => submit($, attempt),
 	AttemptedPlacement: ($, { attempt }) => submit($, attempt.attempt),
-	SubmittedDiscard: ($, { draft }) =>
-		Result.match(parseDiscard(draft.fields), {
-			onFailure: () => error($, "Enter a whole number for every resource."),
-			onSuccess: cards => submit($, { kind: "discard", expected: draft.expected, cards }),
-		}),
-	SubmittedTrade: ($, { draft }) => {
-		const { model } = $
-
-		if (
-			Option.isNone(model.tradeDraft) ||
-			!Schema.toEquivalence(TradeContext)(model.tradeDraft.value.context, draft.context) ||
-			!tradeContext(model, draft.context)
-		)
-			return model
-
-		return Result.match(parseTrade(draft), {
-			onFailure: () => error($, "Enter whole card counts from 0 to 19 for every resource."),
-			onSuccess: terms => submit($, tradeAttempt({ draft, terms })),
-		})
-	},
-	SubmittedDevelopment: ($, { choice }) =>
-		!developmentContext($.model, choice.expected) ||
-		!Option.exists($.model.developmentChoice, current =>
-			Schema.toEquivalence(PlayDevelopmentAttempt)(current, choice),
-		)
-			? $.model
-			: submit($, choice),
-	ChoseDevelopment: ($, { choice }) => {
-		if (!developmentContext($.model, choice.expected)) return $.model
-		const chosen = $.evolve({ developmentChoice: Option.some(choice) })
-
-		return Option.isNone($.model.developmentChoice)
-			? chosen.run(focusOn(DevelopmentChoice))
-			: chosen
-	},
-	CancelledDevelopment: ($, { expected }) =>
-		!developmentContext($.model, expected) || Option.isNone($.model.developmentChoice)
-			? $.model
-			: $.evolve({ developmentChoice: Option.none() }).run(
-					focusOn(DevelopmentOpener.at($.model.developmentChoice.value.kind)),
-				),
-	OpenedTrade: ($, { context }) =>
-		!tradeContext($.model, context)
-			? $.model
-			: $.evolve({
-					tradeDraft: Option.some({ context, give: blankFields, receive: blankFields }),
-				}).run(focusOn(TradeField.at("give-lumber"))),
-	EditedTrade: ($, { context, side, resource, value }) => {
-		const { model } = $
-
-		if (
-			!tradeContext(model, context) ||
-			Option.isNone(model.tradeDraft) ||
-			!Schema.toEquivalence(TradeContext)(model.tradeDraft.value.context, context)
-		)
-			return model
-		const draft = model.tradeDraft.value
-
-		return $.evolve({
-			tradeDraft: Option.some({ ...draft, [side]: { ...draft[side], [resource]: value } }),
-		})
-	},
-	SelectedMaritime: ($, { attempt }) =>
-		$.evolve({
-			selectedMaritime: Option.filter(attempt, attempt =>
-				Option.exists(
-					heldPlayer($.model),
-					view =>
-						view.turn.kind === "actions" &&
-						Array.some(view.turn.maritime, offered =>
-							Schema.toEquivalence(MaritimeAttempt)(attempt, offered),
-						),
-				),
-			),
-		}),
-	EditedDiscard: ($, { expected, resource, value }) => {
-		const { model } = $
-
-		if (
-			!Option.exists(
-				heldPlayer(model),
-				view => view.turn.kind === "discarding" && tokensEqual(view.turn.expected, expected),
-			)
-		)
-			return model
-
-		const fields =
-			Option.isSome(model.discardDraft) && tokensEqual(model.discardDraft.value.expected, expected)
-				? model.discardDraft.value.fields
-				: blankFields
-
-		return $.evolve({
-			discardDraft: Option.some({ expected, fields: { ...fields, [resource]: value } }),
-		})
-	},
 	SelectedTarget: ($, { attempt }) => $.evolve({ selectedAttempt: attempt }),
 	SelectedBuildKind: ($, { kind }) => $.evolve({ buildKind: kind, selectedAttempt: Option.none() }),
 	ToggledTopology: ($, { isChecked }) => $.evolve({ isTopologyVisible: isChecked }),

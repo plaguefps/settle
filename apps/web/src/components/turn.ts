@@ -1,8 +1,8 @@
 import type { Html } from "@effect/ui/html"
-import { MaritimeAttempt, BuildingCosts, type PlayerView, type SeatId } from "@settle/game-engine"
+import { BuildingCosts, type PlayerView, type SeatId } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { Array, Match, Option, Result, Schema } from "effect"
-import { Message, parseDiscard } from "../app/message"
+import { Array, Match, Option, Schema } from "effect"
+import { Message } from "../app/message"
 import {
 	DiscardField,
 	MaritimePair,
@@ -14,6 +14,8 @@ import {
 import { placementChoices, screenPieces, type Screen } from "../app/screen"
 import { BoardAttempt, targetId, targetOf } from "../canvas/board-renderer"
 import { developmentControls } from "./development"
+import { DiscardDraft } from "./discard-draft"
+import { MaritimeChoice, pairOf } from "./maritime-choice"
 import { tradeControls } from "./trade"
 
 const equal = Schema.toEquivalence(BoardAttempt)
@@ -60,7 +62,7 @@ export const turnControls = ({
 	readonly screen: Screen
 	readonly h: Html.H<Message>
 }) => {
-	const { table, ui, busy } = screen
+	const { table, ui, busy, at } = screen
 	const board = table.board
 	const pieces = screenPieces(screen)
 
@@ -169,130 +171,94 @@ export const turnControls = ({
 					const turn = game.turn
 
 					if (turn.kind === "actions") {
-						const selected = Option.filter(ui.selectedMaritime, selected =>
-							Array.some(turn.maritime, attempt =>
-								Schema.toEquivalence(MaritimeAttempt)(attempt, selected),
-							),
-						)
-
-						const key = (give: Resource, receive: Resource) => `${give}:${receive}`
-
 						const hand = game.own.hand
 
-						return h.div.children(
-							h.label.attr("for", "maritime-pair").children("Bank or owned-port exchange"),
-							h.select
-								.ref(MaritimePair)
-								.id("maritime-pair")
-								.disabled(busy)
-								.value(
-									Option.match(selected, {
-										onNone: () => "",
-										onSome: attempt => key(attempt.give, attempt.receive),
-									}),
-								)
-								.on("change", ({ value }) =>
-									Message.SelectedMaritime({
-										attempt: Array.findFirst(
-											turn.maritime,
-											attempt => key(attempt.give, attempt.receive) === value,
-										),
-									}),
-								)
-								.children(
-									h.option.attr("value", "").children("Choose an exchange"),
-									...Array.flatMap(Resource.literals, give =>
-										Array.map(
-											Array.filter(Resource.literals, receive => receive !== give),
-											receive => {
-												const available = Array.some(
-													turn.maritime,
-													attempt => attempt.give === give && attempt.receive === receive,
-												)
-
-												const reason =
-													hand[give] < turn.rates[give]
-														? "insufficient cards"
-														: game.bank[receive] === 0
-															? "bank empty"
-															: "turn capacity exhausted"
-
-												return h.option
-													.attr("value", key(give, receive))
-													.disabled(!available)
-													.children(
-														`Give ${turn.rates[give]} ${give} for 1 ${receive}${available ? "" : ` (${reason})`}`,
+						return MaritimeChoice(h, {
+							props: { at, offered: turn.maritime, busy },
+							onEmit: { Submitted: ({ attempt }) => Message.AttemptedTurn({ attempt }) },
+							view: maritimeChoice =>
+								h.div.children(
+									h.label.attr("for", "maritime-pair").children("Bank or owned-port exchange"),
+									maritimeChoice.picker(h.select.ref(MaritimePair).id("maritime-pair")).children(
+										h.option.attr("value", "").children("Choose an exchange"),
+										...Array.flatMap(Resource.literals, give =>
+											Array.map(
+												Array.filter(Resource.literals, receive => receive !== give),
+												receive => {
+													const available = Array.some(
+														turn.maritime,
+														attempt => attempt.give === give && attempt.receive === receive,
 													)
-											},
+
+													const reason =
+														hand[give] < turn.rates[give]
+															? "insufficient cards"
+															: game.bank[receive] === 0
+																? "bank empty"
+																: "turn capacity exhausted"
+
+													return h.option
+														.attr("value", pairOf({ give, receive }))
+														.disabled(!available)
+														.children(
+															`Give ${turn.rates[give]} ${give} for 1 ${receive}${available ? "" : ` (${reason})`}`,
+														)
+												},
+											),
+										),
+									),
+									h.p.attr("aria-live", "polite").children(
+										Option.match(maritimeChoice.chosen, {
+											onNone: () =>
+												"Choose an available exchange. Rates use your owned port buildings.",
+											onSome: attempt =>
+												`Pay ${turn.rates[attempt.give]} ${attempt.give}. Receive 1 ${attempt.receive}.`,
+										}),
+									),
+									...Option.toArray(
+										Option.map(maritimeChoice.chosen, () =>
+											maritimeChoice.exchange(h.button).children("Exchange cards"),
 										),
 									),
 								),
-							h.p.attr("aria-live", "polite").children(
-								Option.match(selected, {
-									onNone: () =>
-										"Choose an available exchange. Rates use your owned port buildings.",
-									onSome: attempt =>
-										`Pay ${turn.rates[attempt.give]} ${attempt.give}. Receive 1 ${attempt.receive}.`,
-								}),
-							),
-							...Option.toArray(
-								Option.map(selected, attempt =>
-									h.button
-										.disabled(busy)
-										.on("click", Message.AttemptedTurn({ attempt }))
-										.children("Exchange cards"),
-								),
-							),
-						)
+						})
 					}
 
 					if (turn.kind === "discarding") {
-						const fields = Option.isSome(ui.discardDraft)
-							? ui.discardDraft.value.fields
-							: { brick: "0", lumber: "0", wool: "0", grain: "0", ore: "0" }
+						const { expected, required } = turn
 
-						const draft = { expected: turn.expected, fields }
-						const parsed = parseDiscard(fields)
-
-						const sum = Result.isSuccess(parsed)
-							? Array.reduce(Resource.literals, 0, (sum, r) => sum + parsed.success[r])
-							: 0
-
-						const valid =
-							Result.isSuccess(parsed) &&
-							sum === turn.required &&
-							Array.every(Resource.literals, r => parsed.success[r] <= game.own.hand[r])
-
-						return h.div.children(
-							...Array.flatMap(Resource.literals, resource => [
-								h.label
-									.attr("for", `discard-${resource}`)
-									.children(
-										`Seat ${turn.expected.seat} ${resource} to discard (holding ${game.own.hand[resource]})`,
-									),
-								h.input
-									.ref(DiscardField.at(resource))
-									.id(`discard-${resource}`)
-									.attr("type", "number")
-									.attr("min", "0")
-									.attr("max", String(game.own.hand[resource]))
-									.attr("step", "1")
-									.value(fields[resource])
-									.disabled(busy)
-									.on("input", ({ value }) =>
-										Message.EditedDiscard({ expected: turn.expected, resource, value }),
-									),
-							]),
-							h.p
-								.attr("aria-live", "polite")
-								.children(
-									`Selected ${sum} of ${turn.required} required. ${valid ? "Ready to discard." : "Choose exact whole card counts within your hand."}`,
+						return DiscardDraft(h, {
+							// Another seat's discard leaves this seat's token unchanged, so its draft stays.
+							key: `${expected.generation}:${expected.revision}:${expected.seat}`,
+							props: { expected, required, hand: game.own.hand, busy },
+							onEmit: { Submitted: ({ attempt }) => Message.AttemptedTurn({ attempt }) },
+							view: discardDraft =>
+								h.div.children(
+									...Array.flatMap(Resource.literals, resource => [
+										h.label
+											.attr("for", `discard-${resource}`)
+											.children(
+												`Seat ${expected.seat} ${resource} to discard (holding ${game.own.hand[resource]})`,
+											),
+										discardDraft.field(
+											h.input
+												.ref(DiscardField.at(resource))
+												.id(`discard-${resource}`)
+												.attr("type", "number")
+												.attr("min", "0")
+												.attr("max", String(game.own.hand[resource]))
+												.attr("step", "1"),
+											resource,
+										),
+									]),
+									h.p
+										.attr("aria-live", "polite")
+										.children(
+											`Selected ${discardDraft.sum} of ${required} required. ${discardDraft.ready ? "Ready to discard." : "Choose exact whole card counts within your hand."}`,
+										),
+									discardDraft.submit(h.button).children("Discard cards"),
 								),
-							h.button
-								.disabled(busy || !valid)
-								.on("click", Message.SubmittedDiscard({ draft }))
-								.children("Discard cards"),
-						)
+						})
 					}
 
 					if (turn.kind === "choosing-victim")

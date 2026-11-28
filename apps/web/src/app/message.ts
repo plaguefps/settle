@@ -1,60 +1,25 @@
 import { UiSchema } from "@effect/ui"
 import {
-	PlayDevelopmentAttempt,
 	CardVector,
-	TradeTerms,
-	ProposalContext,
+	type PlayDevelopmentAttempt,
+	type TradeTerms,
 	SeatId,
-	MaritimeAttempt,
-	TurnToken,
 	TurnAttempt,
 } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { MessageId, RoomCode, ServerMessage } from "@settle/protocol"
-import { Array, Record, Result, Schema } from "effect"
+import { Array, Record, Schema, String as Str } from "effect"
 import { BoardAnimationFinished, BoardAttempt } from "../canvas/board-renderer"
 
-export const DiscardDraft = Schema.Struct({
-	expected: TurnToken,
-	fields: Schema.Record(Resource, Schema.String),
-})
+/** Card counts as typed, one field per resource. */
+export const CardFields = Schema.Record(Resource, Schema.String)
 
-export type DiscardDraft = typeof DiscardDraft.Type
+export type CardFields = typeof CardFields.Type
 
-export const TradeContext = Schema.Union([
-	Schema.Struct({ kind: Schema.Literal("proposal"), ...ProposalContext.fields }),
-	Schema.Struct({ kind: Schema.Literal("counter"), expected: TurnToken, to: SeatId }),
-])
+export const blankCards: CardFields = { brick: "0", lumber: "0", wool: "0", grain: "0", ore: "0" }
 
-export type TradeContext = typeof TradeContext.Type
-
-export const TradeDraft = Schema.Struct({
-	context: TradeContext,
-	give: Schema.Record(Resource, Schema.String),
-	receive: Schema.Record(Resource, Schema.String),
-})
-
-export type TradeDraft = typeof TradeDraft.Type
-
-export const parseTrade = (draft: TradeDraft) =>
-	Result.flatMap(parseDiscard(draft.give), give =>
-		Result.flatMap(parseDiscard(draft.receive), receive =>
-			Schema.decodeResult(TradeTerms)({ give, receive }),
-		),
-	)
-
-export const tradeAttempt = ({
-	draft,
-	terms,
-}: {
-	readonly draft: TradeDraft
-	readonly terms: TradeTerms
-}): TurnAttempt =>
-	draft.context.kind === "proposal"
-		? { kind: "propose-trade", expected: draft.context.expected, to: draft.context.to, terms }
-		: { kind: "counter-trade", expected: draft.context.expected, terms }
-
-export const parseDiscard = (fields: DiscardDraft["fields"]) =>
+/** The whole card counts the fields hold, or why they hold none. */
+export const parseCards = (fields: CardFields) =>
 	Schema.decodeUnknownResult(CardVector)(
 		Record.fromEntries(
 			Array.map(Resource.literals, resource => [
@@ -64,25 +29,25 @@ export const parseDiscard = (fields: DiscardDraft["fields"]) =>
 		),
 	)
 
+/** A card play as its picker names it: the resources it takes, or the card itself. */
+export const cardLabel = (attempt: PlayDevelopmentAttempt) =>
+	attempt.kind === "play-monopoly"
+		? attempt.resource
+		: attempt.kind === "play-year-of-plenty"
+			? Array.join(
+					Array.map(
+						Array.filter(Resource.literals, resource => attempt.cards[resource] > 0),
+						resource => `${attempt.cards[resource]} ${resource}`,
+					),
+					", ",
+				)
+			: Str.slice(5)(attempt.kind)
+
 export const BuildKind = Schema.Literals(["road", "settlement", "city"])
 
 export type BuildKind = typeof BuildKind.Type
 
 export const Message = UiSchema.TaggedEnum({
-	ChoseDevelopment: { choice: PlayDevelopmentAttempt },
-	CancelledDevelopment: { expected: TurnToken },
-	SubmittedDevelopment: { choice: PlayDevelopmentAttempt },
-	OpenedTrade: { context: TradeContext },
-	EditedTrade: {
-		context: TradeContext,
-		side: Schema.Literals(["give", "receive"]),
-		resource: Resource,
-		value: Schema.String,
-	},
-	SubmittedTrade: { draft: TradeDraft },
-	SelectedMaritime: { attempt: Schema.Option(MaritimeAttempt) },
-	EditedDiscard: { expected: TurnToken, resource: Resource, value: Schema.String },
-	SubmittedDiscard: { draft: DiscardDraft },
 	SelectedTarget: { attempt: Schema.Option(BoardAttempt) },
 	SelectedBuildKind: { kind: BuildKind },
 	AttemptedPlacement: { attempt: BoardAttempt },

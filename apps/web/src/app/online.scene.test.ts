@@ -1,4 +1,3 @@
-import { HtmlCommand } from "@effect/ui/html"
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Scene } from "@effect/ui/testing"
 import { attemptTurn, projectFor, type Game, type SeatId } from "@settle/game-engine"
@@ -20,7 +19,6 @@ import {
 } from "../../test/online-fixture"
 import { css, sceneOf, text, type Tab } from "../../test/scene"
 import { ClockPanel } from "../components/clock"
-import { developmentAttempts } from "../components/development"
 import { Message } from "./message"
 import {
 	ClaimSeat,
@@ -542,26 +540,11 @@ describe("online card controls", () => {
 	]
 
 	const knight = at(developmentGame({ card: "knight", beforeRoll: false }), "A")
-	const monopolyGame = developmentGame({ card: "monopoly", beforeRoll: false })
-
-	const monopoly = {
-		...at(monopolyGame, "A"),
-		developmentChoice: Array.findFirst(
-			developmentAttempts(projectFor({ game: monopolyGame, viewer: "A" })).plays,
-			play => play.kind === "play-monopoly",
-		),
-	}
 
 	it("enables buy and every play while connected and idle, with the roll and end-turn controls", () => {
 		run(at(purchaseGame(), "A"), s => s.expect(css("#buy-development")).toBeDisabled(false))
 		run(knight, s => s.expect(role("button", { name: "Play knight" })).toBeDisabled(false))
-		run(monopoly, s =>
-			s
-				.expect(role("button", { name: "Play selected card" }))
-				.toBeDisabled(false)
-				.expect(role("button", { name: "End turn" }))
-				.toBeDisabled(false),
-		)
+		run(knight, s => s.expect(role("button", { name: "End turn" })).toBeDisabled(false))
 	})
 
 	for (const [label, model] of blocked(at(purchaseGame(), "A")))
@@ -578,11 +561,6 @@ describe("online card controls", () => {
 	for (const [label, model] of blocked(knight))
 		it(`disables playing a card while ${label}`, () => {
 			run(model, s => s.expect(role("button", { name: "Play knight" })).toBeDisabled())
-		})
-
-	for (const [label, model] of blocked(monopoly))
-		it(`disables playing a chosen card while ${label}`, () => {
-			run(model, s => s.expect(role("button", { name: "Play selected card" })).toBeDisabled())
 		})
 })
 
@@ -676,18 +654,6 @@ describe("online trade", () => {
 				)
 				.expect(css(".trade-controls button"))
 				.toHaveCount(0),
-		)
-	})
-
-	it("opens a counteroffer editor in the responder's tab", () => {
-		run(at(offerGame(), "B"), s =>
-			s
-				.click(role("button", { name: "Counter as seat B" }))
-				.resolve(HtmlCommand.Focus, { found: true })
-				.expect(css("#trade-give-lumber"))
-				.toExist()
-				.expect(text("Editing counter as seat B to seat A."))
-				.toExist(),
 		)
 	})
 

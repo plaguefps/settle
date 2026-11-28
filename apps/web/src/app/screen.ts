@@ -2,6 +2,7 @@ import type { Pieces, BoardAttempt } from "../canvas/board-renderer"
 import type { PlacementView, PlayerView, SetupAttempt, SetupView } from "@settle/game-engine"
 import type { Board, HexId } from "@settle/game-model"
 import { Array, Option } from "effect"
+import { viewName } from "../connections/room"
 import { type BuildKind } from "./message"
 import { type OnlineModel } from "./online"
 
@@ -26,10 +27,6 @@ export type Table =
 
 type Ui = Pick<
 	OnlineModel,
-	| "developmentChoice"
-	| "tradeDraft"
-	| "selectedMaritime"
-	| "discardDraft"
 	| "animationRequests"
 	| "placementError"
 	| "selectedAttempt"
@@ -42,6 +39,8 @@ type Ui = Pick<
 export type Screen = {
 	readonly table: Table
 	readonly ui: Ui
+	/** Names the view on screen. It changes with every newer view, and not with the room's clocks. */
+	readonly at: string
 	/** Inputs are disabled while a sent action awaits its reply or the socket is down. */
 	readonly busy: boolean
 	/** The status line shown while busy. */
@@ -50,7 +49,9 @@ export type Screen = {
 
 /** The screen for the view the room last sent this seat. It holds only that seat's own projection. */
 export const onlineScreen = (model: OnlineModel): Option.Option<Screen> =>
-	Option.flatMap(model.held, ({ view }) => {
+	Option.flatMap(model.held, frame => {
+		const { view } = frame
+		const at = viewName(frame)
 		const busy = Option.isSome(model.pending) || model.connection.kind !== "open"
 
 		const waitText = Option.isSome(model.pending)
@@ -61,6 +62,7 @@ export const onlineScreen = (model: OnlineModel): Option.Option<Screen> =>
 			return Option.some({
 				table: { kind: "placing", board: view.board, robber: view.board.robber, setup: view.view },
 				ui: model,
+				at,
 				busy,
 				waitText,
 			})
@@ -74,6 +76,7 @@ export const onlineScreen = (model: OnlineModel): Option.Option<Screen> =>
 					running: view.view.phase.kind !== "terminal",
 				},
 				ui: model,
+				at,
 				busy,
 				waitText,
 			})

@@ -187,7 +187,7 @@ export const roomRoutes = Effect.fnUntraced(function* (rooms: Rooms) {
 })
 
 /**
- * HTTP entry for online rooms. The site worker forwards `/api/*` here over a
+ * HTTP entry for rooms. The site worker forwards `/api/*` here over a
  * service binding; this worker has no public URL of its own.
  */
 export default class Backend extends Cloudflare.Worker<Backend>()(

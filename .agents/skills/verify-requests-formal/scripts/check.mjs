@@ -8,7 +8,7 @@ await verify("requests", {
 	suites: [
 		{ dir: "packages/game-engine", tests: ["src/turn.test.ts"] },
 		{ dir: "apps/server", tests: [roomState] },
-		{ dir: "apps/web", tests: ["src/connections/room.test.ts", "src/app/online.story.test.ts"] },
+		{ dir: "apps/web", tests: ["src/connections/room.test.ts", "src/app/root.story.test.ts"] },
 	],
 	models: [
 		{
@@ -65,7 +65,7 @@ await verify("requests", {
 			before: "Order.isGreaterThan(keyOrder)",
 			after: "Order.isGreaterThanOrEqualTo(keyOrder)",
 			dir: "apps/web",
-			tests: ["src/connections/room.test.ts", "src/app/online.story.test.ts"],
+			tests: ["src/connections/room.test.ts", "src/app/root.story.test.ts"],
 			kills: [
 				"takes only a strictly newer view",
 				"keeps a shown rejection when a reconnect re-sends the view it already holds",

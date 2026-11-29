@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect"
 import Backend from "../apps/server/src/index.ts"
 
 /**
- * Local and future cloud composition for online rooms. The Vite site owns
+ * Local and future cloud composition for rooms. The Vite site owns
  * the public origin and forwards `/api/*` to the Backend worker, which hosts
  * the `GameRoom` Durable Object and has no public URL of its own.
  */

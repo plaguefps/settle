@@ -8,9 +8,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright")
 
 const origin = process.env.BOARD_TEST_ORIGIN || "http://localhost:5199"
 
-const evidence = process.env.ONLINE_EVIDENCE || "/tmp/settle-online-evidence"
+const evidence = process.env.ROOM_EVIDENCE || "/tmp/settle-room-evidence"
 
-const journey = process.env.ONLINE_JOURNEY || "setup"
+const journey = process.env.ROOM_JOURNEY || "setup"
 
 const ids = ["A", "B", "C", "D"]
 
@@ -450,7 +450,7 @@ const placeSetup = (seats, count, input) =>
 		yield* p(() =>
 			host.screenshot({ path: `${evidence}/setup-complete-${count}.png`, fullPage: true }),
 		)
-		process.stdout.write(`PASS online ${count}-seat setup by ${input}, one cookie jar per seat\n`)
+		process.stdout.write(`PASS ${count}-seat setup by ${input}, one cookie jar per seat\n`)
 	})
 
 /**
@@ -580,7 +580,7 @@ const findSeven = (seats, count) =>
 				yield* p(() => page.screenshot({ path: `${evidence}/seven-${count}.png`, fullPage: true }))
 				yield* act(page, () => page.getByRole("button", { name: "End turn", exact: true }).click())
 				process.stdout.write(
-					`PASS online ${count}-seat seven: discards in each owing tab, ${count === 3 ? "canvas" : "keyboard"} robber, victim, next roll\n`,
+					`PASS ${count}-seat seven: discards in each owing tab, ${count === 3 ? "canvas" : "keyboard"} robber, victim, next roll\n`,
 				)
 
 				return
@@ -615,7 +615,7 @@ const setupJourney = browser =>
 
 				assert.equal(fits, true, "the room fits a 360px viewport")
 				yield* p(() => host.screenshot({ path: `${evidence}/mobile.png`, fullPage: true }))
-				process.stdout.write("PASS online topology toggle and 360px layout\n")
+				process.stdout.write("PASS topology toggle and 360px layout\n")
 			}
 
 			yield* closeRoom(seats)
@@ -983,7 +983,7 @@ const gameJourney = browser =>
 		yield* assertPrivate(seats)
 		yield* record("won", { announcement, ...tally })
 		process.stdout.write(
-			`PASS online 3-seat game to a win in ${tally.turns + 1} turns: ${announcement} ${toJson(tally)}\n`,
+			`PASS 3-seat game to a win in ${tally.turns + 1} turns: ${announcement} ${toJson(tally)}\n`,
 		)
 		yield* closeRoom(seats)
 	})
@@ -1451,7 +1451,7 @@ const parityJourney = browser =>
 		assert.ok(Option.isSome(proof.plenty), "a Year of Plenty was played by keyboard")
 		assert.ok(Option.isSome(proof.exchange), "an exchange was logged")
 		assert.ok(Option.isSome(proof.purchase), "a purchase was logged")
-		process.stdout.write("PASS online parity: keyboard focus and every tab's log\n")
+		process.stdout.write("PASS parity: keyboard focus and every tab's log\n")
 		yield* closeRoom(seats)
 	})
 
@@ -1592,9 +1592,9 @@ const clocksJourney = browser =>
 		// inactivity and the bot placed its second turn. It joins again for the clocks below.
 		proof.placementAway = yield* clockText(a.page)
 		assert.match(proof.placementAway, /Seat B is away/)
-		yield* shows(b.page, "#online-status .connection", "^Disconnected for inactivity\\.$")
+		yield* shows(b.page, "#status-banner .connection", "^Disconnected for inactivity\\.$")
 		yield* p(() => b.page.locator("#rejoin-room").click())
-		yield* shows(b.page, "#online-status .connection", "^Connected\\.$", 30000)
+		yield* shows(b.page, "#status-banner .connection", "^Connected\\.$", 30000)
 		proof.placementBack = yield* logShows(a.page, "^Seat B joined again\\.$")
 		yield* record("placement-absent", { away: proof.placementAway, back: proof.placementBack })
 
@@ -1635,7 +1635,7 @@ const clocksJourney = browser =>
 		)
 		// Seat C's roll clock is short at this scale; its turn may already have begun.
 		yield* shows(a.page, "#clock-status", "^Seat C to (roll|finish the turn): \\d+ s left\\.")
-		yield* shows(b.page, "#online-status .connection", "^Disconnected for inactivity\\.$")
+		yield* shows(b.page, "#status-banner .connection", "^Disconnected for inactivity\\.$")
 		yield* record("idle-turn", proof)
 
 		// Seats A and C roll and end turns at once and never discard; a seven's discard window
@@ -1697,7 +1697,7 @@ const clocksJourney = browser =>
 			yield* record("final-log", { seat: seat.id, log: yield* logOf(seat.page) })
 
 		process.stdout.write(
-			`PASS online clocks: idle seat B placed, rolled and played by the room, then disconnected as absent; offer expired; discard expired (${proof.discard})\n`,
+			`PASS clocks: idle seat B placed, rolled and played by the room, then disconnected as absent; offer expired; discard expired (${proof.discard})\n`,
 		)
 		yield* closeRoom(seats)
 	})
@@ -1752,9 +1752,9 @@ const absentJourney = browser =>
 		// Seat A plays its turn; seat B then idles through its roll and its turn.
 		yield* quickTurn(a)
 		yield* shows(a.page, "#clock-status", "^Seat B to roll: \\d+ s left\\.")
-		yield* shows(b.page, "#online-status .connection", "^Disconnected for inactivity\\.$", 120000)
+		yield* shows(b.page, "#status-banner .connection", "^Disconnected for inactivity\\.$", 120000)
 		const disconnected = yield* Clock.currentTimeMillis
-		proof.notice = yield* p(() => b.page.locator("#online-status .notice").textContent())
+		proof.notice = yield* p(() => b.page.locator("#status-banner .notice").textContent())
 		assert.match(proof.notice, /^You were disconnected for inactivity/)
 		const joinLabel = yield* p(() => b.page.locator("#rejoin-room").textContent())
 		const reconnects = yield* p(() => b.page.locator("#reconnect").count())
@@ -1841,13 +1841,13 @@ const absentJourney = browser =>
 		yield* pause(3000)
 		assert.equal(sockets, 0, "seat B's tab opened no socket after the inactivity close")
 		const stillOff = yield* Clock.currentTimeMillis
-		const connection = yield* p(() => b.page.locator("#online-status .connection").textContent())
+		const connection = yield* p(() => b.page.locator("#status-banner .connection").textContent())
 		assert.equal(connection, "Disconnected for inactivity.")
 		proof.idleMillis = stillOff - disconnected
 
 		// Seat B joins again: the seat is back for every tab, with normal clocks.
 		yield* p(() => b.page.locator("#rejoin-room").click())
-		yield* shows(b.page, "#online-status .connection", "^Connected\\.$")
+		yield* shows(b.page, "#status-banner .connection", "^Connected\\.$")
 		proof.joined = yield* logShows(a.page, "^Seat B joined again\\.$")
 		yield* p(() =>
 			a.page.waitForFunction(
@@ -1891,7 +1891,7 @@ const absentJourney = browser =>
 
 		yield* record("absent-proof", proof)
 		process.stdout.write(
-			`PASS online absent: seat B disconnected for inactivity and stayed off; the bot declined an offer in ${proof.declineMillis} ms and rolled for B ${proof.rollMillis} ms after its turn arrived; B joined again and played its own turn (${proof.clock})\n`,
+			`PASS absent: seat B disconnected for inactivity and stayed off; the bot declined an offer in ${proof.declineMillis} ms and rolled for B ${proof.rollMillis} ms after its turn arrived; B joined again and played its own turn (${proof.clock})\n`,
 		)
 		yield* closeRoom(seats)
 	})

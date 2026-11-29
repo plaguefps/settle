@@ -2,12 +2,12 @@ import { Story } from "@effect/ui/testing"
 import { createSetup, projectFor, projectSetup, type Game } from "@settle/game-engine"
 import { Array, Effect, Option, type Scope } from "effect"
 import { describe, expect, it } from "vite-plus/test"
+import { fakeRoom, type FakeRoom } from "../../test/fake-room"
 import { purchaseGame } from "../../test/game-fixture"
-import { code, origin } from "../../test/online-fixture"
-import { fakeRoom, type FakeRoom } from "../../test/online-room"
+import { code, origin } from "../../test/room-fixture"
 import { AppNoDeps } from "./application"
 import { Message } from "./message"
-import { SendFrame } from "./online"
+import { SendFrame } from "./root"
 
 const playing = (game: Game) => ({ kind: "playing", game }) as const
 
@@ -24,7 +24,7 @@ const story = (room: FakeRoom, steps: (s: Steps) => void) =>
 		),
 	)
 
-describe("online attempts", () => {
+describe("attempts", () => {
 	it("sends a stale exchange unchanged for the room to refuse", () => {
 		const game = purchaseGame()
 		const turn = projectFor({ game, viewer: "A" }).turn

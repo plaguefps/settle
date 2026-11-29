@@ -16,7 +16,7 @@ import {
 	rollGame,
 	seatedWith,
 	victimGame,
-} from "../../test/online-fixture"
+} from "../../test/room-fixture"
 import { css, sceneOf, text, type Tab } from "../../test/scene"
 import { ClockPanel } from "../components/clock"
 import { Message } from "./message"
@@ -24,12 +24,12 @@ import {
 	ClaimSeat,
 	CreateRoom,
 	inactiveText,
-	initOnline,
+	initApp,
 	probeAfter,
 	ProbeSeat,
 	removedText,
-	type OnlineModel,
-} from "./online"
+	type AppModel,
+} from "./root"
 
 const seats = ["A", "B", "C"] as const satisfies ReadonlyArray<SeatId>
 
@@ -37,14 +37,14 @@ const at = (game: Game, viewer: SeatId) => seatedWith(frameOf({ game, viewer, ve
 
 const { role } = HtmlLocator
 
-const run = (model: OnlineModel, steps: (s: Tab) => Tab) => sceneOf({ model, steps })
+const run = (model: AppModel, steps: (s: Tab) => Tab) => sceneOf({ model, steps })
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
-describe("online lobby", () => {
+describe("lobby", () => {
 	it("shows a refused start where the host can read it", () => {
-		const lobby: OnlineModel = {
-			...initOnline({ origin, code: Option.some(code) }),
+		const lobby: AppModel = {
+			...initApp({ origin, code: Option.some(code) }),
 			connection: { kind: "open", epoch: 1, attempt: 0 },
 			seat: Option.some("A"),
 			held: Option.some({
@@ -82,7 +82,7 @@ describe("online lobby", () => {
 	})
 
 	it("offers Reconnect and Join again when the room forgets the seat", () => {
-		const forgotten: OnlineModel = {
+		const forgotten: AppModel = {
 			...at(rollGame, "B"),
 			connection: { kind: "stopped", reason: "seat-unknown" },
 		}
@@ -93,15 +93,15 @@ describe("online lobby", () => {
 				.toExist()
 				.expect(css("#rejoin-room"))
 				.toHaveText("Join again")
-				.expect(css("#online-status .connection"))
+				.expect(css("#status-banner .connection"))
 				.toHaveText("Disconnected from the room."),
 		)
 	})
 })
 
-describe("online seat removal", () => {
-	const lobbyAs = (viewer: SeatId, claimed: ReadonlyArray<SeatId>): OnlineModel => ({
-		...initOnline({ origin, code: Option.some(code) }),
+describe("seat removal", () => {
+	const lobbyAs = (viewer: SeatId, claimed: ReadonlyArray<SeatId>): AppModel => ({
+		...initApp({ origin, code: Option.some(code) }),
 		connection: { kind: "open", epoch: 1, attempt: 0 },
 		seat: Option.some(viewer),
 		held: Option.some({
@@ -198,9 +198,9 @@ describe("online seat removal", () => {
 			},
 			s =>
 				s
-					.expect(css("#online-status .connection"))
+					.expect(css("#status-banner .connection"))
 					.toHaveText("Removed from the room.")
-					.expect(css("#online-status .notice"))
+					.expect(css("#status-banner .notice"))
 					.toHaveText("The host removed you from the room.")
 					.expect(css("#new-room"))
 					.toHaveAttribute("href", "/")
@@ -226,7 +226,7 @@ describe("online seat removal", () => {
 	})
 })
 
-describe("online dead ends", () => {
+describe("dead ends", () => {
 	it("tells a player disconnected for inactivity why, and offers only Join again", () => {
 		run(
 			{
@@ -236,9 +236,9 @@ describe("online dead ends", () => {
 			},
 			s =>
 				s
-					.expect(css("#online-status .connection"))
+					.expect(css("#status-banner .connection"))
 					.toHaveText("Disconnected for inactivity.")
-					.expect(css("#online-status .notice"))
+					.expect(css("#status-banner .notice"))
 					.toHaveText(inactiveText)
 					.expect(css("#rejoin-room"))
 					.toHaveText("Join again")
@@ -251,7 +251,7 @@ describe("online dead ends", () => {
 					.expect(css("#new-room"))
 					.toBeAbsent()
 					.click(css("#rejoin-room"))
-					.expect(css("#online-status .connection"))
+					.expect(css("#status-banner .connection"))
 					.toHaveText("Connecting to the room."),
 		)
 	})
@@ -317,7 +317,7 @@ describe("online dead ends", () => {
 	})
 
 	it("shows Reconnect and Join again after a failed rejoin while the server is down", () => {
-		const refused: OnlineModel = {
+		const refused: AppModel = {
 			...at(rollGame, "A"),
 			connection: { kind: "stopped", reason: "seat-unknown" },
 			notice: Option.some("Could not reach the server. Check your connection and try again."),
@@ -333,7 +333,7 @@ describe("online dead ends", () => {
 	})
 
 	it("offers only a full reload when the room sent a view for another seat", () => {
-		const mismatch: OnlineModel = {
+		const mismatch: AppModel = {
 			...at(rollGame, "A"),
 			connection: { kind: "stopped", reason: "seat-mismatch" },
 		}
@@ -350,8 +350,8 @@ describe("online dead ends", () => {
 	})
 })
 
-describe("online refused rooms", () => {
-	const refused = (refusal: string): OnlineModel => ({
+describe("refused rooms", () => {
+	const refused = (refusal: string): AppModel => ({
 		...at(rollGame, "A"),
 		connection: { kind: "refused", refusal },
 	})
@@ -359,7 +359,7 @@ describe("online refused rooms", () => {
 	it("offers Join again and Reconnect for ambiguous seat cookies", () => {
 		run(refused("ambiguous-seat"), s =>
 			s
-				.expect(css("#online-status .connection"))
+				.expect(css("#status-banner .connection"))
 				.toHaveText("The room refused this browser.")
 				.expect(css("#rejoin-room"))
 				.toBeDisabled(false)
@@ -406,7 +406,7 @@ describe("online refused rooms", () => {
 	it("offers Reconnect and Join again when the room refuses the socket of a held seat", () => {
 		run({ ...at(rollGame, "A"), connection: { kind: "stopped", reason: "socket-refused" } }, s =>
 			s
-				.expect(css("#online-status .connection"))
+				.expect(css("#status-banner .connection"))
 				.toHaveText("Disconnected: the room refuses this browser's connection.")
 				.expect(css("#reconnect"))
 				.toBeDisabled(false)
@@ -429,9 +429,9 @@ describe("online refused rooms", () => {
 	})
 })
 
-describe("online requests in flight", () => {
+describe("requests in flight", () => {
 	it("names a running create on its button until the room refuses it", () => {
-		run(initOnline({ origin, code: Option.none() }), s =>
+		run(initApp({ origin, code: Option.none() }), s =>
 			s
 				.expect(css("#create-room"))
 				.toHaveText("Create a room")
@@ -449,7 +449,7 @@ describe("online requests in flight", () => {
 	})
 
 	it("names a running claim on the join button until the room refuses it", () => {
-		run({ ...initOnline({ origin, code: Option.some(code) }), connection: { kind: "idle" } }, s =>
+		run({ ...initApp({ origin, code: Option.some(code) }), connection: { kind: "idle" } }, s =>
 			s
 				.expect(css("#join-room"))
 				.toHaveText("Join this room")
@@ -493,14 +493,14 @@ describe("online requests in flight", () => {
 					.expect(css("#rejoin-room"))
 					.toBeDisabled()
 					.resolve(ProbeSeat, Message.RefusedProbe({ reason: "started" }))
-					.expect(css("#online-status .connection"))
+					.expect(css("#status-banner .connection"))
 					.toHaveText("The room refused this browser.")
 			},
 		)
 	})
 })
 
-describe("online card controls", () => {
+describe("card controls", () => {
 	it("keeps the card section with buy and play disabled behind this seat's own open offer", () => {
 		run(at(offerGame(), "A"), s =>
 			s
@@ -525,7 +525,7 @@ describe("online card controls", () => {
 	})
 
 	/** The states in which no turn control may send: a reply pending, or no open socket. */
-	const blocked = (model: OnlineModel): ReadonlyArray<readonly [string, OnlineModel]> => [
+	const blocked = (model: AppModel): ReadonlyArray<readonly [string, AppModel]> => [
 		["an action awaits the room", { ...model, pending: Option.some(4) }],
 		[
 			"the socket is reconnecting",
@@ -564,7 +564,7 @@ describe("online card controls", () => {
 		})
 })
 
-describe("online seven", () => {
+describe("seven", () => {
 	it("gives the discard editor to every owing seat at once and keeps it for a seat still owing", () => {
 		const game = discardGame()
 
@@ -624,7 +624,7 @@ describe("online seven", () => {
 	})
 })
 
-describe("online trade", () => {
+describe("trade", () => {
 	it("lets the responder accept, counter, or decline, the proposer cancel, and the third seat only read", () => {
 		const game = offerGame()
 

@@ -292,7 +292,7 @@ export const startGame = (table: Table) =>
 		return { A, B, C }
 	})
 
-export const status = byId("online-status")
+export const status = byId("status-banner")
 
 export const clock = byId("clock-status")
 

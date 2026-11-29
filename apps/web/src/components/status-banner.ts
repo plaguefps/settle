@@ -1,17 +1,17 @@
 import type { Html } from "@effect/ui/html"
 import { Option } from "effect"
 import { Message } from "../app/message"
+import { StatusBanner } from "../app/refs"
 import {
 	ClaimSeat,
 	offersJoin,
 	offersLeave,
 	offersReconnect,
-	type OnlineModel,
+	type AppModel,
 	refusedControl,
-} from "../app/online"
-import { OnlineStatus } from "../app/refs"
+} from "../app/root"
 
-const connectionText = (model: OnlineModel) => {
+const connectionText = (model: AppModel) => {
 	const { connection } = model
 
 	switch (connection.kind) {
@@ -47,13 +47,13 @@ export const statusBanner = ({
 	model,
 	h,
 }: {
-	readonly model: OnlineModel
+	readonly model: AppModel
 	readonly h: Html.H<Message>
 }) =>
 	h.div
-		.ref(OnlineStatus)
-		.id("online-status")
-		.class(`online-status online-${model.connection.kind}`)
+		.ref(StatusBanner)
+		.id("status-banner")
+		.class(`status-banner connection-${model.connection.kind}`)
 		.attr("role", "status")
 		.attr("aria-live", "polite")
 		.attr("tabindex", String(-1))

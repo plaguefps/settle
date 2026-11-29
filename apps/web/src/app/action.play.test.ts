@@ -2,7 +2,7 @@ import { Locator } from "@effect/ui/testing"
 import { Effect, Option } from "effect"
 import { describe, expect } from "vite-plus/test"
 import { purchaseGame } from "../../test/game-fixture"
-import { code, frameOf, offerGame, rollGame } from "../../test/online-fixture"
+import { code, frameOf, offerGame, rollGame } from "../../test/room-fixture"
 import { byId, opens, openTab, play, says } from "../../test/room-play"
 
 const toRoll = (version: number) => frameOf({ game: rollGame, viewer: "A", version })

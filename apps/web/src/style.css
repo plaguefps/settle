@@ -398,7 +398,7 @@ button:disabled {
 	text-underline-offset: 3px;
 	white-space: nowrap;
 }
-.online-status {
+.status-banner {
 	margin-top: 18px;
 	padding: 12px 16px;
 	border: 1px solid #cbd5da;
@@ -409,18 +409,18 @@ button:disabled {
 	gap: 6px;
 	font-size: 14px;
 }
-.online-status .connection {
+.status-banner .connection {
 	font-weight: 600;
 }
-.online-connecting,
-.online-waiting {
+.connection-connecting,
+.connection-waiting {
 	border-left-color: #af752b;
 }
-.online-unavailable,
-.online-idle {
+.connection-unavailable,
+.connection-idle {
 	border-left-color: #a2432f;
 }
-.online-status button,
+.status-banner button,
 .lobby-panel button,
 .invite button {
 	justify-self: start;

@@ -2,7 +2,7 @@
 
 The goal is a browser version of base Catan for three or four players. These ten milestones are in implementation order.
 
-Progress describes the rewrite on `effect-rewrite`. Milestones one through five are complete and were independently verified within their stated scope. Milestones six through eight run private online rooms on the local worker. Milestone nine is next. A cloud deploy is the final step of milestone ten, the last one.
+Progress describes the rewrite on `effect-rewrite`. Milestones one through five are complete and were independently verified within their stated scope. Milestones six through eight run private rooms on the local worker. Milestone nine is next. A cloud deploy is the final step of milestone ten, the last one.
 
 Milestones one through five were built and verified on a local hot-seat mode, in which one browser ran every seat. Milestone seven removed that mode, and rooms are now the only way to play. The sections for those milestones record what was verified at the time. Controls that existed only in hot-seat are gone: Restart, the seat-count selector, New board, and the artwork gallery. The same rule journeys now run in rooms.
 
@@ -119,7 +119,7 @@ Responsive layout, named browsers and devices, and whole-game accessibility move
 
 Complete on the local worker. Refresh and reconnect return a player to the same seat and view, and the room rejects stale, duplicate, and other seats' actions. Both were verified in milestone six.
 
-Local hot-seat is removed. The browser holds only its own seat's view and never runs engine rules. Before the removal, every hot-seat test and browser journey was ported to rooms, and rooms gained the two things hot-seat did that they lacked. Keyboard focus follows a card choice and its cancel, and moves to a decision the room hands a seat. The log names bank exchanges, card purchases without the card, played cards, and whether an offer was accepted, declined, or cancelled. `apps/web/test/verify-online.mjs` drives setup by keyboard, mouse, and touch, a three-seat game to a win, and a focus and log journey.
+Local hot-seat is removed. The browser holds only its own seat's view and never runs engine rules. Before the removal, every hot-seat test and browser journey was ported to rooms, and rooms gained the two things hot-seat did that they lacked. Keyboard focus follows a card choice and its cancel, and moves to a decision the room hands a seat. The log names bank exchanges, card purchases without the card, played cards, and whether an offer was accepted, declined, or cancelled. `apps/web/test/verify-rooms.mjs` drives setup by keyboard, mouse, and touch, a three-seat game to a win, and a focus and log journey.
 
 The work landed in these PRs:
 
@@ -202,4 +202,4 @@ The game has terrain and building artwork, a rendered board, and tile-highlight 
 
 ## Scope beyond these milestones
 
-Public matchmaking, rankings, profiles, spectators, chat, advanced replays, expansions, and house rules remain deferred. They are not requirements for the first complete private online base game.
+Public matchmaking, rankings, profiles, spectators, chat, advanced replays, expansions, and house rules remain deferred. They are not requirements for the first complete private base game.

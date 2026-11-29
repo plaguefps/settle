@@ -20,8 +20,6 @@ import {
 	winningDevelopmentAction,
 	winningDevelopmentPurchase,
 } from "../../test/development-fixture"
-import { completedSetup, purchaseGame } from "../../test/game-fixture"
-import { discardGame, offerGame, robberGame, victimGame } from "../../test/online-fixture"
 import {
 	fakeRoom,
 	focusOf,
@@ -29,7 +27,9 @@ import {
 	type FakeRoom,
 	type SeatRoom,
 	type Table,
-} from "../../test/online-room"
+} from "../../test/fake-room"
+import { completedSetup, purchaseGame } from "../../test/game-fixture"
+import { discardGame, offerGame, robberGame, victimGame } from "../../test/room-fixture"
 import { css, refOf, sceneOf, text, type Tab } from "../../test/scene"
 import { victoryGame, winningRoadPurchase } from "../../test/victory-fixture"
 import { BoardProjection } from "../canvas/board-renderer"
@@ -42,7 +42,7 @@ import { TradeDraft, TradeDraftEvents } from "../components/trade-draft"
 import {
 	DiscardField,
 	MaritimePair,
-	OnlineStatus,
+	StatusBanner,
 	PlacementTarget,
 	RollButton,
 	TradeClose,
@@ -181,7 +181,7 @@ const noTargets = (s: Tab) => {
 
 const turnControls = /^(Roll dice|End turn|Build road|Build settlement|Build city|Exchange cards)$/
 
-describe("online setup", () => {
+describe("setup", () => {
 	it("renders this seat's placement and keeps a renderer failure alert through the room's next view", () => {
 		const setup = createSetup({ board: purchaseGame().board, seatCount: 3, generation: 0 })
 		const progress = projectSetup(setup).progress
@@ -258,7 +258,7 @@ describe("online setup", () => {
 		})
 })
 
-describe("online turns", () => {
+describe("turns", () => {
 	it("rolls through the room, gains production, and passes the roll to seat B", () => {
 		const game = Schema.decodeSync(Game)({
 			...purchaseGame(),
@@ -576,7 +576,7 @@ describe("online turns", () => {
 	})
 })
 
-describe("online seven", () => {
+describe("seven", () => {
 	it("takes each discard in its own seat's tab, the later roster seat first, then hands the robber to the roller", () => {
 		const room = fakeRoom(playing(discardGame()))
 
@@ -654,7 +654,7 @@ describe("online seven", () => {
 	})
 })
 
-describe("online negotiation", () => {
+describe("negotiation", () => {
 	it("proposes to the active seat, counters with reversed roles, and accepts in the responder's tab", () => {
 		const base = purchaseGame()
 
@@ -756,7 +756,7 @@ const namesNoCard = (s: Tab) => {
 	return s
 }
 
-describe("online development cards", () => {
+describe("development cards", () => {
 	it("lists a bought card in its buyer's tab without a click and off turn, and only the deck count elsewhere", () => {
 		const game = purchaseGame()
 		const room = rollingRoom({ table: playing(game), dice: [[2, 2]], watching: everySeat })
@@ -1093,14 +1093,14 @@ const stockedGame = () => {
 	})
 }
 
-describe("online focus on views the room pushes", () => {
+describe("focus on views the room pushes", () => {
 	// No answered action lands on these, so the steps above never require them to be shown.
 	it("shows the discard field, the decline button and the status banner that focus can land on", () => {
 		tab(fakeRoom(playing(discardGame())), "C", s =>
 			s
 				.expect(refOf(DiscardField.at("brick")))
 				.toExist()
-				.expect(refOf(OnlineStatus))
+				.expect(refOf(StatusBanner))
 				.toExist(),
 		)
 
@@ -1156,7 +1156,7 @@ describe("online focus on views the room pushes", () => {
 	})
 })
 
-describe("online log in every tab", () => {
+describe("log in every tab", () => {
 	it("logs a bank exchange with its counts in every tab", () => {
 		const game = purchaseGame()
 		const turn = projectFor({ game, viewer: "A" }).turn

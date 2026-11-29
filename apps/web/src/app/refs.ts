@@ -6,7 +6,7 @@ import { Html, HtmlCommand } from "@effect/ui/html"
  * resolves only in the component instance that issued the Command, so a child
  * component that needs focus declares and focuses its own.
  */
-export const OnlineStatus = Html.ref("OnlineStatus", "div")
+export const StatusBanner = Html.ref("StatusBanner", "div")
 
 /** The line that says what the game waits for, during setup and play. */
 export const TurnStatus = Html.ref("TurnStatus", "p")

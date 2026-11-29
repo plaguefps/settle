@@ -4,7 +4,7 @@ import type { Board, HexId } from "@settle/game-model"
 import { Array, Option } from "effect"
 import { viewName } from "../connections/room"
 import { type BuildKind } from "./message"
-import { type OnlineModel } from "./online"
+import { type AppModel } from "./root"
 
 /** Setup as a screen shows it: the full projection in tests, or one seat's placement view. */
 export type Placement = SetupView | PlacementView
@@ -26,7 +26,7 @@ export type Table =
 	  }
 
 type Ui = Pick<
-	OnlineModel,
+	AppModel,
 	| "animationRequests"
 	| "placementError"
 	| "selectedAttempt"
@@ -48,7 +48,7 @@ export type Screen = {
 }
 
 /** The screen for the view the room last sent this seat. It holds only that seat's own projection. */
-export const onlineScreen = (model: OnlineModel): Option.Option<Screen> =>
+export const screenOf = (model: AppModel): Option.Option<Screen> =>
 	Option.flatMap(model.held, frame => {
 		const { view } = frame
 		const at = viewName(frame)

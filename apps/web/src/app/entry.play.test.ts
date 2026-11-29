@@ -4,7 +4,7 @@ import { roomPaths, type View } from "@settle/protocol"
 import { Array, Deferred, Effect, Option } from "effect"
 import { afterEach, beforeEach, describe, expect, vi } from "vite-plus/test"
 import { reply } from "../../test/fake-server"
-import { code, origin, rollGame } from "../../test/online-fixture"
+import { code, origin, rollGame } from "../../test/room-fixture"
 import { byId, happens, opens, openTab, play, refuses } from "../../test/room-play"
 
 const lobby = (viewer: SeatId, claimed: ReadonlyArray<SeatId>): View => ({
@@ -85,7 +85,7 @@ describe("entry", () => {
 			expect(room.dialed()).toEqual([joinUrl, joinUrl])
 
 			yield* opens(room.dial(1), lobby("C", ["A", "B", "C"]))
-			yield* tab.expect(byId("online-status")).toHaveText(/Connected\./)
+			yield* tab.expect(byId("status-banner")).toHaveText(/Connected\./)
 			yield* tab.expect(byId("start-game")).toBeAbsent()
 			yield* tab.expect(Locator.text("You are seat C.")).toExist()
 			expect(room.dial(1).state.sent).toEqual([])

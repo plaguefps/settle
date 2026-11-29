@@ -17,9 +17,9 @@ A view the room pushes moves focus only when it hands that tab a decision it did
 
 Purchases depend on random resources before seven. Report each road, settlement, city, and doubled-production path as observed or blocked. A seven pass does not pass an unobserved purchase.
 
-`verify-online.mjs` (journey `parity`) rolls, discards and moves the robber by keyboard and records each tab's `document.activeElement`. `verify-online.mjs` (journey `setup`) plays real rolls until a seven in both a four-seat room (keyboard robber) and a three-seat room (canvas robber), asserts that no card count changed on the seven, discards in each owing tab, and ends the turn.
+`verify-rooms.mjs` (journey `parity`) rolls, discards and moves the robber by keyboard and records each tab's `document.activeElement`. `verify-rooms.mjs` (journey `setup`) plays real rolls until a seven in both a four-seat room (keyboard robber) and a three-seat room (canvas robber), asserts that no card count changed on the seven, discards in each owing tab, and ends the turn.
 
-Online Story and Scene tests drive a fake room with fixed dice and validated Game fixtures. Renderer fixtures at `/test/board.html` and `/test/pieces.html` prove adapter input, cities, and textures. These are labeled fixtures, separate from public play. Production has no forced-dice or model-mutation control. The room never stores a pending or failed draw, so dice and theft failure and retry have no public path; `apps/server` room-state tests pin that every draw resolves before a state is stored.
+Story and Scene tests drive a fake room with fixed dice and validated Game fixtures. Renderer fixtures at `/test/board.html` and `/test/pieces.html` prove adapter input, cities, and textures. These are labeled fixtures, separate from public play. Production has no forced-dice or model-mutation control. The room never stores a pending or failed draw, so dice and theft failure and retry have no public path; `apps/server` room-state tests pin that every draw resolves before a state is stored.
 
 ## Construction victory
 

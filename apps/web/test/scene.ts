@@ -1,10 +1,10 @@
-import type { OnlineModel } from "../src/app/online"
+import type { AppModel } from "../src/app/root"
 import type { Locator as Locate } from "@effect/ui/testing"
 import { HtmlScene } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
 import { Array, Effect, Option, Predicate, String as Str } from "effect"
 import { AppNoDeps } from "../src/app/application"
-import { code, origin } from "./online-fixture"
+import { code, origin } from "./room-fixture"
 
 type App = typeof AppNoDeps
 
@@ -20,7 +20,7 @@ export const sceneOf = ({
 	model,
 	steps,
 }: {
-	readonly model: OnlineModel
+	readonly model: AppModel
 	readonly steps: (tab: Tab) => Tab
 }) =>
 	Effect.gen(function* () {

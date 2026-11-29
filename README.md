@@ -8,10 +8,10 @@ Use Node.js 26 or another version supported by `engines.node` in [package.json](
 
 ```sh
 vp install --frozen-lockfile
-vpr dev:online
+vpr dev:rooms
 ```
 
-Open [localhost:5199](http://localhost:5199). `vpr dev:online` starts the web site and the room worker together. `vpr dev` starts the site alone, which cannot create a room.
+Open [localhost:5199](http://localhost:5199). `vpr dev:rooms` starts the web site and the room worker together. `vpr dev` starts the site alone, which cannot create a room.
 
 ## Rooms and seats
 

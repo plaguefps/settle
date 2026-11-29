@@ -48,6 +48,7 @@ export const frameOf = ({
 export const seatedWith = (frame: View): OnlineModel => ({
 	...initOnline({ origin, code: Option.some(code) }),
 	connection: { kind: "open", epoch: 1, attempt: 0 },
+	joining: "opened",
 	seat: Option.some(frame.view.viewer),
 	held: Option.some(frame),
 })

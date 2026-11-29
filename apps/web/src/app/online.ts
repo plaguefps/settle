@@ -137,12 +137,14 @@ export const OnlineModel = Schema.Struct({
 	/** The highest connection epoch used so far. Stale socket events name older epochs. */
 	epoch: Schema.Int,
 	/**
-	 * The connection epoch whose socket carries the join marker, if any. Only a
-	 * socket the player chose to open has it: the first one after a page load,
-	 * and Join again. A reconnect after a drop gets a new epoch without it, so
-	 * the room closes it for inactivity rather than hand an absent seat back.
+	 * Whether the current connection carries the join marker. `asked`: the player
+	 * chose to open it, by loading the page or with Join again, and no marked
+	 * socket has opened yet, so each retry carries the marker too. `opened`: the
+	 * marked socket opened. It keeps the marker in its URL, and a reconnect after
+	 * it drops goes back to `none`, so the room closes that one for inactivity
+	 * rather than hand an absent seat back.
 	 */
-	joining: Schema.Option(Schema.Int),
+	joining: Schema.Literals(["none", "asked", "opened"]),
 	/** This browser's seat in the room, once a claim, the creation, or a view has named it. */
 	seat: Schema.Option(SeatId),
 	held: Schema.Option(View),
@@ -179,7 +181,7 @@ export const initOnline = ({
 		? { kind: "connecting", epoch: 1, attempt: 0, seated: false }
 		: { kind: "idle" },
 	epoch: Option.isSome(code) ? 1 : 0,
-	joining: Option.isSome(code) ? Option.some(1) : Option.none(),
+	joining: Option.isSome(code) ? "asked" : "none",
 	seat: Option.none(),
 	held: Option.none(),
 	nextId: 1,
@@ -199,7 +201,7 @@ export const connectionRequest = (model: OnlineModel): Option.Option<ConnectionR
 		url: socketUrl({
 			origin: model.origin,
 			code: model.code.value,
-			join: Option.contains(model.joining, connection.epoch),
+			join: model.joining !== "none",
 		}),
 		epoch: connection.epoch,
 	})
@@ -547,12 +549,13 @@ const rejectionText = (reason: Rejection) =>
 
 /**
  * Opens a socket under a new epoch. `join` marks it as the player's own join,
- * so it may take back a seat the bot is playing; a reconnect on its own never is.
+ * so it may take back a seat the bot is playing. A retry of a join that has
+ * not opened is still that join; a reconnect after an open never is one.
  */
 const connect = (step: Next, attempt: number, join = false) =>
 	step.evolve({
 		epoch: step.model.epoch + 1,
-		joining: join ? Option.some(step.model.epoch + 1) : Option.none(),
+		joining: join || step.model.joining === "asked" ? "asked" : "none",
 		connection: { kind: "connecting", epoch: step.model.epoch + 1, attempt, seated: true },
 	})
 
@@ -1093,8 +1096,8 @@ export const updateOnline = OnlineDef.update({
 				`The room still holds seat ${seat} for this browser but did not open its connection. Retrying (attempt ${failedAttempts(model.connection)}).`,
 			)
 
-		// Only a lobby claim can hand a browser a seat it did not hold; say so. A probe the tab
-		// sent on its own carries no join marker.
+		// Only a lobby claim can hand a browser a seat it did not hold; say so. The probe
+		// is not a join: its socket carries the marker only if the player's own join has not opened.
 		return connect(
 			seated($, seat).evolve({
 				notice: Option.some(
@@ -1184,6 +1187,7 @@ export const updateOnline = OnlineDef.update({
 
 		return $.evolve({
 			connection: { kind: "open", epoch, attempt: connection.attempt },
+			joining: $.model.joining === "asked" ? "opened" : $.model.joining,
 			refusals: noRefusals,
 			// The not-connected hint no longer holds; any other error stays until the next view.
 			placementError: Option.filter(text => text !== notConnectedText),

@@ -69,8 +69,9 @@ export type ConnectionRequest = typeof ConnectionRequest.Type
 
 /**
  * The socket URL for a room on the site origin, such as `http://127.0.0.1:5199`.
- * `join` adds the protocol's join marker: only a socket the player chose to
- * open carries it, so only that socket takes back a seat the bot is playing.
+ * `join` adds the protocol's join marker: only a join the player chose, or a
+ * retry of one that has not opened, carries it, so only that socket takes back
+ * a seat the bot is playing.
  */
 export const socketUrl = ({
 	origin,

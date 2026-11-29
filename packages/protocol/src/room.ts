@@ -35,7 +35,8 @@ export const roomPaths = {
  * first socket after a page load, and Join again, with each retry of either
  * until it opens. Only a socket that carries it takes an absent seat back from
  * the bot; an absent seat's socket without it is closed for inactivity, so a
- * tab that reconnects after a drop never reclaims its seat. It carries no authority: the seat cookie names the seat.
+ * tab that reconnects after a drop never reclaims its seat. It carries no
+ * authority: the seat cookie names the seat.
  */
 export const joinQuery = { name: "join", value: "1" } as const
 

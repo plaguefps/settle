@@ -4,11 +4,11 @@ import { describe, expect } from "vite-plus/test"
 import { code, frameOf, rollGame } from "../../test/online-fixture"
 import { byId, opens, openTab, passes, play, says } from "../../test/room-play"
 
-const roll = (left: number): DecisionClock => ({
+// A wall clock far from the tab's: the count comes from `left`.
+const roll = (left: number, deadline = 1_000_000_000_000): DecisionClock => ({
 	decision: "roll",
 	seats: ["A"],
-	// A wall clock far from the tab's: only `left` counts.
-	timer: { kind: "running", deadline: 1_000_000_000_000, left },
+	timer: { kind: "running", deadline, left },
 })
 
 const view = (version: number, clocks: ReadonlyArray<DecisionClock>) => ({
@@ -34,6 +34,21 @@ describe("countdown", () => {
 			yield* tab.expect(clock).toHaveText("Seat A to roll: 8 s left.")
 			yield* passes("60 seconds")
 			yield* tab.expect(clock).toHaveText("Seat A to roll: 0 s left.")
+		}),
+	)
+
+	play("starts again when the room rearms the clock without a newer view", room =>
+		Effect.gen(function* () {
+			const tab = yield* openTab(Option.some(code))
+
+			yield* opens(room.dial(0), view(7, [roll(10_000)]))
+			yield* passes("4 seconds")
+			yield* tab.expect(clock).toHaveText("Seat A to roll: 6 s left.")
+
+			yield* says(room.dial(0), view(7, [roll(10_000, 1_000_000_004_000)]))
+			yield* tab.expect(clock).toHaveText("Seat A to roll: 10 s left.")
+			yield* passes("3 seconds")
+			yield* tab.expect(clock).toHaveText("Seat A to roll: 7 s left.")
 		}),
 	)
 

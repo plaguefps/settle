@@ -6,7 +6,7 @@ import { Array, Effect, Option, Record, String as Str, type Scope } from "effect
 import { describe, expect, it } from "vite-plus/test"
 import { fold } from "../../test/fold"
 import { purchaseGame } from "../../test/game-fixture"
-import { code, frameOf, origin, rollGame, seatedWith } from "../../test/online-fixture"
+import { code, frameOf, origin, rollGame, seatedWith } from "../../test/room-fixture"
 import { AppNoDeps } from "./application"
 import { Message } from "./message"
 import {
@@ -14,7 +14,7 @@ import {
 	connectionRequest,
 	describeChange,
 	inactiveText,
-	initOnline,
+	initApp,
 	notConnectedText,
 	notSentText,
 	offersJoin,
@@ -23,13 +23,13 @@ import {
 	probeAfter,
 	refusedControl,
 	removedText,
-	type OnlineModel,
-} from "./online"
+	type AppModel,
+} from "./root"
 
 const frame = (version: number, viewer: "A" | "B" | "C" = "A"): View =>
 	frameOf({ game: rollGame, viewer, version })
 
-const holding = (version: number): OnlineModel => seatedWith(frame(version))
+const holding = (version: number): AppModel => seatedWith(frame(version))
 
 const rollOf = (view: View) => {
 	// The fixture opens on seat A's roll; any other turn invalidates it.
@@ -40,7 +40,7 @@ const rollOf = (view: View) => {
 }
 
 /** Sends messages to the page in order, collecting each Command's name and args. */
-const run = (start: OnlineModel, messages: ReadonlyArray<Message>) => {
+const run = (start: AppModel, messages: ReadonlyArray<Message>) => {
 	const { model, commands } = fold(start, messages)
 
 	return { model, commands: Array.map(commands, ({ name, args }) => ({ name, args })) }
@@ -57,7 +57,7 @@ const frameMessage = (epoch: number, view: View) => Message.ReceivedFrame({ epoc
 type Steps = Story.Steps<typeof AppNoDeps>
 
 /** A story of the page from `start`, run to its end check. */
-const story = (start: OnlineModel, steps: (s: Steps) => void) =>
+const story = (start: AppModel, steps: (s: Steps) => void) =>
 	Effect.runSync(
 		Effect.scoped(
 			Effect.map(Story.make(AppNoDeps, { origin, code: Option.some(code) }), s =>
@@ -66,9 +66,9 @@ const story = (start: OnlineModel, steps: (s: Steps) => void) =>
 		),
 	)
 
-describe("online views", () => {
+describe("views", () => {
 	it("starts by connecting to an invite link and holds no game of its own", () => {
-		const fresh = initOnline({ origin, code: Option.some(code) })
+		const fresh = initApp({ origin, code: Option.some(code) })
 		expect(fresh.connection).toEqual({ kind: "connecting", epoch: 1, attempt: 0, seated: false })
 		expect(fresh.held).toEqual(Option.none())
 		expect(Record.keys(fresh)).not.toContain("session")
@@ -144,7 +144,7 @@ describe("online views", () => {
 
 	it("learns its seat from the first view", () => {
 		const fresh = {
-			...initOnline({ origin, code: Option.some(code) }),
+			...initApp({ origin, code: Option.some(code) }),
 			connection: holding(1).connection,
 		}
 
@@ -152,7 +152,7 @@ describe("online views", () => {
 	})
 })
 
-describe("online submits", () => {
+describe("submits", () => {
 	const roll = rollOf(frame(5))
 
 	it("sends the attempt captured from the displayed view, once, with a reply timer", () => {
@@ -315,9 +315,9 @@ describe("online submits", () => {
 	})
 })
 
-describe("online connection", () => {
+describe("connection", () => {
 	it("claims once and keeps the control disabled until the reply", () => {
-		const unseated: OnlineModel = {
+		const unseated: AppModel = {
 			...holding(5),
 			held: Option.none(),
 			seat: Option.none(),
@@ -341,7 +341,7 @@ describe("online connection", () => {
 	})
 
 	it("shows the join screen when a first connection has no seat, and refusals in words", () => {
-		const idle = run(initOnline({ origin, code: Option.some(code) }), [
+		const idle = run(initApp({ origin, code: Option.some(code) }), [
 			Message.FailedSocket({ epoch: 1 }),
 		])
 
@@ -486,7 +486,7 @@ describe("online connection", () => {
 	})
 })
 
-describe("online log", () => {
+describe("log", () => {
 	const base = (viewer: "A" | "B" | "C") => frameOf({ game: purchaseGame(), viewer, version: 1 })
 
 	const withCounts = (
@@ -653,9 +653,9 @@ describe("online log", () => {
 	})
 })
 
-describe("online refused sockets", () => {
+describe("refused sockets", () => {
 	/** Seated and open, then the socket drops and `failures` reconnects fail before opening. */
-	const failing = (failures: number, start: OnlineModel = holding(5)) =>
+	const failing = (failures: number, start: AppModel = holding(5)) =>
 		run(start, [
 			Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
 			...Array.flatMap(Array.range(1, failures), index => [
@@ -861,7 +861,7 @@ describe("online refused sockets", () => {
 	})
 
 	it("opens a first connection without a notice when none was showing", () => {
-		const opened = run(initOnline({ origin, code: Option.some(code) }), [
+		const opened = run(initApp({ origin, code: Option.some(code) }), [
 			Message.OpenedSocket({ epoch: 1 }),
 		])
 
@@ -878,7 +878,7 @@ describe("online refused sockets", () => {
 	})
 })
 
-describe("online reload", () => {
+describe("reload", () => {
 	const game = purchaseGame()
 	const view = projectFor({ game, viewer: "A" })
 
@@ -896,7 +896,7 @@ describe("online reload", () => {
 	if (built.kind !== "accepted") throw new Error("Expected the road to build")
 
 	it("adopts the first view after a reload without replaying its placements, then logs the next one", () => {
-		const reloaded = run(initOnline({ origin, code: Option.some(code) }), [
+		const reloaded = run(initApp({ origin, code: Option.some(code) }), [
 			Message.OpenedSocket({ epoch: 1 }),
 			frameMessage(1, frameOf({ game, viewer: "A", version: 9 })),
 		])
@@ -942,7 +942,7 @@ describe("online reload", () => {
 			},
 		}
 
-		const after = run(initOnline({ origin, code: Option.some(code) }), [
+		const after = run(initApp({ origin, code: Option.some(code) }), [
 			Message.OpenedSocket({ epoch: 1 }),
 			frameMessage(1, lobby),
 		])
@@ -951,7 +951,7 @@ describe("online reload", () => {
 	})
 })
 
-describe("online connection notices", () => {
+describe("connection notices", () => {
 	const roll = rollOf(frame(5))
 
 	for (const drop of [
@@ -1014,7 +1014,7 @@ describe("online connection notices", () => {
 	})
 })
 
-describe("online cookie planted on the socket path", () => {
+describe("cookie planted on the socket path", () => {
 	/** Every upgrade fails before opening, from the open epoch `from` on, `count` times. */
 	const refusedUpgrades = (from: number, count: number) =>
 		Array.flatMap(Array.range(from, from + count - 1), epoch => [
@@ -1061,7 +1061,7 @@ describe("online cookie planted on the socket path", () => {
 	})
 })
 
-describe("online seat removal", () => {
+describe("seat removal", () => {
 	const lobbyFrame = (viewer: "A" | "B" | "C", claimed: ReadonlyArray<string>): View => ({
 		kind: "view",
 		clocks: [],
@@ -1147,7 +1147,7 @@ describe("online seat removal", () => {
 
 	it("says a pending action was not applied when the removal closes the socket, and never resends it", () => {
 		// A guest's only lobby action is refused by the room, so the one in flight is set directly.
-		const inFlight: OnlineModel = { ...guestLobby, nextId: 4, pending: Option.some(3) }
+		const inFlight: AppModel = { ...guestLobby, nextId: 4, pending: Option.some(3) }
 
 		const closed = run(inFlight, [
 			Message.ClosedSocket({ epoch: 1, code: 4001, reason: "removed" }),
@@ -1193,7 +1193,7 @@ describe("online seat removal", () => {
 	})
 
 	it("shows the join screen on a fresh load without claiming a seat", () => {
-		const reloaded = run(initOnline({ origin, code: Option.some(code) }), [
+		const reloaded = run(initApp({ origin, code: Option.some(code) }), [
 			Message.FailedSocket({ epoch: 1 }),
 		])
 
@@ -1203,7 +1203,7 @@ describe("online seat removal", () => {
 	})
 })
 
-describe("online inactivity", () => {
+describe("inactivity", () => {
 	const ticking: View = {
 		...frame(5),
 		clocks: [
@@ -1315,10 +1315,10 @@ describe("online inactivity", () => {
 	describe("join marker", () => {
 		const plain = `ws://localhost:5199${roomPaths.socket(code)}`
 		const marked = `ws://localhost:5199${roomPaths.join(code)}`
-		const url = (model: OnlineModel) => Option.map(connectionRequest(model), ({ url }) => url)
+		const url = (model: AppModel) => Option.map(connectionRequest(model), ({ url }) => url)
 
 		it("is sent by the first socket after a page load, and kept while that socket opens", () => {
-			const loaded = initOnline({ origin, code: Option.some(code) })
+			const loaded = initApp({ origin, code: Option.some(code) })
 
 			expect(url(loaded)).toEqual(Option.some(marked))
 			expect(url(run(loaded, [Message.OpenedSocket({ epoch: 1 })]).model)).toEqual(

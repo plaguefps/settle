@@ -5,8 +5,8 @@ import { TestHost } from "@effect/ui/testing"
 import { TurnAttempt } from "@settle/game-engine"
 import { Array, Effect, Layer, Predicate, Schema } from "effect"
 import { Message } from "../src/app/message"
-import { OnlineModel } from "../src/app/online"
-import { onlineView } from "../src/components/online-page"
+import { AppModel } from "../src/app/root"
+import { appView } from "../src/components/app-page"
 
 const TableEvents = UiSchema.TaggedEnum({ Attempted: { attempt: TurnAttempt } })
 
@@ -18,7 +18,7 @@ const TableEvents = UiSchema.TaggedEnum({ Attempted: { attempt: TurnAttempt } })
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a component is called with the parent's h, as Effect UI defines it.
 const Table = Html.component({
 	name: "Table",
-	props: Schema.Struct({ model: OnlineModel }),
+	props: Schema.Struct({ model: AppModel }),
 	model: Schema.Struct({}),
 	message: Message,
 	events: TableEvents,
@@ -28,7 +28,7 @@ const Table = Html.component({
 		message._tag === "AttemptedTurn"
 			? $.emit(TableEvents.Attempted({ attempt: message.attempt }))
 			: $.model,
-	view: h => onlineView(h.props.model, h),
+	view: h => appView(h.props.model, h),
 })
 
 /** The host element's id, as the test host stores it. */
@@ -45,20 +45,20 @@ export type TablePlay = {
 		{},
 		Message,
 		typeof TableEvents.Type,
-		{ readonly model: OnlineModel }
+		{ readonly model: AppModel }
 	>
 	/** The turn attempts the page would have sent, oldest first. */
 	readonly attempts: () => ReadonlyArray<TurnAttempt>
 	/** The ids of the elements that took focus, oldest first. */
 	readonly focused: () => ReadonlyArray<string>
 	/** Shows `next` in place of the Model on screen, as the page does when a view arrives. */
-	readonly show: (next: OnlineModel) => void
+	readonly show: (next: AppModel) => void
 }
 
 /** Plays the page's own view of `model`, children included, and runs `steps` on it. */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a fixture, called with both arguments.
 export const playTable = <E>(
-	model: OnlineModel,
+	model: AppModel,
 	steps: (table: TablePlay) => Effect.Effect<void, E>,
 ) => {
 	const focused: Array<string> = []

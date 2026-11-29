@@ -14,7 +14,7 @@ The board can overlay its shared topology. The toggle sits under the board in ev
 
 Preconditions:
 
-- A started room per [the online room map](online-room.md), with the board rendered. Capture the initial canvas.
+- A started room per [the room map](room.md), with the board rendered. Capture the initial canvas.
 
 - Snapshot and click the `Show topology` checkbox ref using `preview_act`. Require checked state, visible vertex/edge overlay, and `54 shared vertices · 72 shared edges`. Screenshot the board. Toggle off and require unchecked state and `Robber on hex <HexId>.` Require `<HexId>` to match the robber's current hex, including after movement.
 - Tab to the same checkbox and press Space. Require the same checked overlay. Press Space again to restore it. Record both input paths.
@@ -25,4 +25,4 @@ Preconditions:
 
 - Topology labels and legal placement markers are separate overlays. Toggling topology must not place a piece or change the status.
 - `verify.mjs` uses adapter fixtures for renderer proof. Its pass is not evidence that this public toggle works.
-- `verify-online.mjs` (journey `setup`) toggles it in a three-seat room and requires `54 shared vertices · 72 shared edges`.
+- `verify-rooms.mjs` (journey `setup`) toggles it in a three-seat room and requires `54 shared vertices · 72 shared edges`.

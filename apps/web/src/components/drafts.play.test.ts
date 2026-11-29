@@ -3,19 +3,19 @@ import { attemptTurn, projectFor, type Game, type TurnAttempt } from "@settle/ga
 import { Array, Effect, Option } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import { developmentGame, scarcePlentyGame } from "../../test/development-fixture"
+import { fakeRoom } from "../../test/fake-room"
 import { purchaseGame } from "../../test/game-fixture"
-import { discardGame, offerGame } from "../../test/online-fixture"
-import { fakeRoom } from "../../test/online-room"
+import { discardGame, offerGame } from "../../test/room-fixture"
 import { css, text } from "../../test/scene"
 import { playTable } from "../../test/table"
-import { type OnlineModel } from "../app/online"
+import { type AppModel } from "../app/root"
 
 const { role } = HtmlLocator
 
 const button = (name: string | RegExp) => role("button", { name })
 
 /** `viewer`'s tab of `game`, after `version` views, as the room numbers them. */
-const tab = (game: Game, viewer: "A" | "B" | "C", version = 0): OnlineModel => {
+const tab = (game: Game, viewer: "A" | "B" | "C", version = 0): AppModel => {
 	const model = fakeRoom({ kind: "playing", game }).tab(viewer)
 
 	return { ...model, held: Option.map(model.held, held => ({ ...held, version })) }
@@ -296,7 +296,7 @@ describe("card choice", () => {
 					{ ...model, connection: { kind: "connecting", epoch: 2, attempt: 1, seated: true } },
 					{ ...model, connection: { kind: "unavailable" } },
 					{ ...model, connection: { kind: "stopped", reason: "seat-unknown" } },
-				] satisfies ReadonlyArray<OnlineModel>) {
+				] satisfies ReadonlyArray<AppModel>) {
 					show(blocked)
 					yield* page.expect(button("Play selected card")).toBeDisabled()
 					yield* page.expect(button("Cancel card choice")).toBeDisabled(false)

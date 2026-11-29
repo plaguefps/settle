@@ -1,5 +1,5 @@
 import type { Message } from "../src/app/message"
-import type { OnlineModel } from "../src/app/online"
+import type { AppModel } from "../src/app/root"
 import type { Command } from "@effect/ui"
 import { Array } from "effect"
 import { AppNoDeps } from "../src/app/application"
@@ -21,7 +21,7 @@ const issued = (command: Next["commands"][number]): Issued => {
  * returns the Model they lead to with every Command they issued, oldest first.
  */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a fixture, called with both arguments.
-export const fold = (start: OnlineModel, messages: ReadonlyArray<Message>) =>
+export const fold = (start: AppModel, messages: ReadonlyArray<Message>) =>
 	Array.reduce(
 		messages,
 		{ model: start, commands: Array.empty<Issued>() },

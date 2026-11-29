@@ -2,7 +2,7 @@ import type { Html } from "@effect/ui/html"
 import { type LobbyView } from "@settle/protocol"
 import { Array, Option } from "effect"
 import { Message } from "../app/message"
-import { ClaimSeat, CreateRoom, inviteLink, type OnlineModel } from "../app/online"
+import { ClaimSeat, CreateRoom, inviteLink, type AppModel } from "../app/root"
 
 const contiguous = (claimed: ReadonlyArray<string>) =>
 	(claimed.length === 3 || claimed.length === 4) &&
@@ -23,7 +23,7 @@ export const lobbyPanel = ({
 	lobby,
 	h,
 }: {
-	readonly model: OnlineModel
+	readonly model: AppModel
 	readonly lobby: LobbyView
 	readonly h: Html.H<Message>
 }) => {
@@ -90,7 +90,7 @@ export const invitePanel = ({
 	model,
 	h,
 }: {
-	readonly model: OnlineModel
+	readonly model: AppModel
 	readonly h: Html.H<Message>
 }) =>
 	Option.match(inviteLink(model), {
@@ -119,7 +119,7 @@ export const entryPanel = ({
 	model,
 	h,
 }: {
-	readonly model: OnlineModel
+	readonly model: AppModel
 	readonly h: Html.H<Message>
 }) => {
 	if (Option.isNone(model.code))

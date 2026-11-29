@@ -1,7 +1,7 @@
 import type { DecisionClock } from "@settle/protocol"
 import { Effect, Option } from "effect"
 import { describe, expect } from "vite-plus/test"
-import { code, frameOf, rollGame } from "../../test/online-fixture"
+import { code, frameOf, rollGame } from "../../test/room-fixture"
 import { byId, opens, openTab, passes, play, says } from "../../test/room-play"
 
 // A wall clock far from the tab's: the count comes from `left`.

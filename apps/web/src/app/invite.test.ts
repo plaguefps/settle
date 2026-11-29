@@ -1,9 +1,9 @@
 import { Clipboard } from "@effect/platform-browser"
 import { Array, Effect, Ref } from "effect"
 import { describe, expect, it } from "vite-plus/test"
-import { code, origin } from "../../test/online-fixture"
+import { code, origin } from "../../test/room-fixture"
 import { Message } from "./message"
-import { CopyInvite } from "./online"
+import { CopyInvite } from "./root"
 
 const link = `${origin}/r/${code}`
 
@@ -21,7 +21,7 @@ const copy = (fake: Clipboard.Clipboard) =>
 		Effect.provideService(Clipboard.Clipboard, fake),
 	)
 
-describe("online invite", () => {
+describe("invite", () => {
 	it("reports a copied invite link", () =>
 		Effect.runPromise(
 			Effect.gen(function* () {

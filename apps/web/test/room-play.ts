@@ -6,8 +6,8 @@ import { TestClock } from "effect/testing"
 import { App } from "../src/app/application"
 import { server, type Sent } from "./fake-server"
 import { fakeSocket, type FakeSocket } from "./fake-socket"
-import { origin } from "./online-fixture"
 import { browser, everyFlush, flushes, happens } from "./play"
+import { origin } from "./room-fixture"
 
 export { byId, happens } from "./play"
 

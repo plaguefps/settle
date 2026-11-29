@@ -1,9 +1,9 @@
 import { Component, Head } from "@effect/ui"
 import { RoomCode } from "@settle/protocol"
 import { Option, Schema } from "effect"
-import { onlineTitle, onlineView } from "../components/online-page"
+import { appTitle, appView } from "../components/app-page"
 import { roomSubscription } from "../connections/room"
-import { connectionRequest, initOnline, onlineCommands, OnlineDef, updateOnline } from "./online"
+import { connectionRequest, initApp, appCommands, AppDef, updateApp } from "./root"
 
 const roomPath = /^\/r\/([^/]+)\/?$/
 
@@ -19,14 +19,14 @@ export const codeOf = (pathname: string): Option.Option<RoomCode> =>
  * again and each room starts from its own `init`.
  */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a component's call signature is Effect UI's.
-export const AppNoDeps = OnlineDef.make({
-	init: $ => initOnline({ origin: $.props.origin, code: $.props.code }),
-	update: updateOnline,
+export const AppNoDeps = AppDef.make({
+	init: $ => initApp({ origin: $.props.origin, code: $.props.code }),
+	update: updateApp,
 	subscriptions: ({ model }) => [roomSubscription(connectionRequest(model))],
-	head: ({ model }) => [Head.title(onlineTitle(model))],
-	view: (h, model) => onlineView(model, h),
+	head: ({ model }) => [Head.title(appTitle(model))],
+	view: (h, model) => appView(model, h),
 })
 
 /** The app with the room's Commands and socket; the entry point adds the platform Layers. */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a component's call signature is Effect UI's.
-export const App = AppNoDeps.pipe(Component.provide(onlineCommands))
+export const App = AppNoDeps.pipe(Component.provide(appCommands))

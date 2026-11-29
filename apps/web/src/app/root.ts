@@ -49,7 +49,7 @@ import {
 	DiscardField,
 	focusOn,
 	MaritimePair,
-	OnlineStatus,
+	StatusBanner,
 	PlacementTarget,
 	RollButton,
 	TradeClose,
@@ -120,10 +120,10 @@ export const Connection = Schema.Union([
 export type Connection = typeof Connection.Type
 
 /**
- * Online play. The room owns the game; this browser holds only the latest
+ * The room owns the game; this browser holds only the latest
  * view the room sent its seat, never a `Game` or a `Setup`.
  */
-export const OnlineModel = Schema.Struct({
+export const AppModel = Schema.Struct({
 	...UiFields,
 	origin: Schema.String,
 	code: Schema.Option(RoomCode),
@@ -160,19 +160,19 @@ export const OnlineModel = Schema.Struct({
 	refusals: Schema.Struct({ unopened: Schema.Int, confirmed: Schema.Boolean }),
 })
 
-export type OnlineModel = typeof OnlineModel.Type
+export type AppModel = typeof AppModel.Type
 
 const host: SeatId = "A"
 
 const noRefusals = { unopened: 0, confirmed: false }
 
-export const initOnline = ({
+export const initApp = ({
 	origin,
 	code,
 }: {
 	readonly origin: string
 	readonly code: Option.Option<RoomCode>
-}): OnlineModel => ({
+}): AppModel => ({
 	...initialUi,
 	origin,
 	code,
@@ -191,7 +191,7 @@ export const initOnline = ({
 })
 
 /** What the room connection needs from the model, if anything. */
-export const connectionRequest = (model: OnlineModel): Option.Option<ConnectionRequest> => {
+export const connectionRequest = (model: AppModel): Option.Option<ConnectionRequest> => {
 	const { connection } = model
 
 	if (Option.isNone(model.code) || (connection.kind !== "connecting" && connection.kind !== "open"))
@@ -207,11 +207,11 @@ export const connectionRequest = (model: OnlineModel): Option.Option<ConnectionR
 	})
 }
 
-export const inviteLink = (model: OnlineModel) =>
+export const inviteLink = (model: AppModel) =>
 	Option.map(model.code, code => `${model.origin}/r/${code}`)
 
 /** The player view this browser holds, while the room is in play. */
-export const heldPlayer = (model: OnlineModel): Option.Option<PlayerView> =>
+export const heldPlayer = (model: AppModel): Option.Option<PlayerView> =>
 	Option.flatMap(model.held, frame =>
 		frame.view.kind === "playing" ? Option.some(frame.view.view) : Option.none(),
 	)
@@ -477,8 +477,8 @@ export class CopyInvite extends Command.Service<CopyInvite>()("rooms/CopyInvite"
 	)
 }
 
-/** The Layers the online Commands run with, given the platform's HttpClient, Clipboard and WebSocket. */
-export const onlineCommands = Layer.mergeAll(
+/** The Layers the app's Commands run with, given the platform's HttpClient, Clipboard and WebSocket. */
+export const appCommands = Layer.mergeAll(
 	CreateRoom.layer,
 	ClaimSeat.layer,
 	ProbeSeat.layer,
@@ -487,18 +487,18 @@ export const onlineCommands = Layer.mergeAll(
 ).pipe(Layer.provideMerge(RoomSocket.layer))
 
 /**
- * The root component's definition. `updateOnline` below is typed against it,
+ * The root component's definition. `updateApp` below is typed against it,
  * and `application.ts` finishes it with the view, which imports this module.
  */
-export const OnlineDef = Html.component({
+export const AppDef = Html.component({
 	name: "App",
 	props: Schema.Struct({ origin: Schema.String, code: Schema.Option(RoomCode) }),
-	model: OnlineModel,
+	model: AppModel,
 	message: Message,
 })
 
 /** A step of the root's update: `$` itself, or what one of its methods returned. */
-type Next = Component.Step<OnlineModel, Message, never>
+type Next = Component.Step<AppModel, Message, never>
 
 /** Appends `lines` to the game log, which keeps its last ten entries. */
 const appendLog = (lines: ReadonlyArray<string>) => (log: ReadonlyArray<string>) =>
@@ -572,7 +572,7 @@ const seated = (step: Next, seat: SeatId) =>
  * The notice for a socket that dropped. An action still awaiting its reply is
  * abandoned, never resent; the notice says so beside the lost connection.
  */
-const lostText = (model: OnlineModel) =>
+const lostText = (model: AppModel) =>
 	Option.isSome(model.pending)
 		? "Connection lost. Reconnecting. Your last action got no reply and will not be resent; the board will show whether it applied."
 		: "Connection lost. Reconnecting."
@@ -599,7 +599,7 @@ const failedAttempts = (connection: Connection) =>
 		: 0
 
 /** Whether the banner offers to join again: the seat may be gone, or the room never accepted it. */
-export const offersJoin = (model: OnlineModel) =>
+export const offersJoin = (model: AppModel) =>
 	Option.isSome(model.code) &&
 	(isInactive(model.connection) ||
 		(model.connection.kind === "stopped" &&
@@ -921,7 +921,7 @@ const mustAct = (view: RoomView) =>
 			view.view.turn.kind !== "offering"
 
 const focusFor = (view: RoomView) => {
-	if (view.kind === "lobby") return focusOn(OnlineStatus)
+	if (view.kind === "lobby") return focusOn(StatusBanner)
 
 	if (view.kind === "placing")
 		return view.view.progress.kind === "waiting" ? focusOn(TurnStatus) : focusOn(PlacementTarget)
@@ -1021,12 +1021,12 @@ const absentEqual = Schema.toEquivalence(View.fields.absent)
 const sameStatus = (held: View, frame: View) =>
 	clocksEqual(held.clocks, frame.clocks) && absentEqual(held.absent, frame.absent)
 
-const reply = (model: OnlineModel, id: Option.Option<number>) =>
+const reply = (model: AppModel, id: Option.Option<number>) =>
 	Option.isSome(id) && Option.exists(model.pending, pending => pending === id.value)
 
 /** The root's update: one handler per message, each returning the next Model or a step. */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Effect UI calls an update with its `$` and message.
-export const updateOnline = OnlineDef.update({
+export const updateApp = AppDef.update({
 	ClickedCreateRoom: $ =>
 		Option.isSome($.model.code) || $.model.requesting
 			? $.model

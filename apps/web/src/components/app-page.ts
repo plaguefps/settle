@@ -2,20 +2,20 @@ import type { Html } from "@effect/ui/html"
 import { type DecisionClock, type LobbyView } from "@settle/protocol"
 import { Array, Option, pipe, String as Str } from "effect"
 import { type Message } from "../app/message"
-import { type OnlineModel } from "../app/online"
-import { onlineScreen } from "../app/screen"
+import { type AppModel } from "../app/root"
+import { screenOf } from "../app/screen"
 import { ClockPanel } from "./clock"
 import { entryPanel, invitePanel, lobbyPanel } from "./lobby"
 import { page } from "./page"
 import { statusBanner } from "./status-banner"
 import { tableSection } from "./table"
 
-const lobbyOf = (model: OnlineModel): Option.Option<LobbyView> =>
+const lobbyOf = (model: AppModel): Option.Option<LobbyView> =>
 	Option.flatMap(model.held, ({ view }) =>
 		view.kind === "lobby" ? Option.some(view) : Option.none(),
 	)
 
-const roomControls = (model: OnlineModel, h: Html.H<Message>) => [
+const roomControls = (model: AppModel, h: Html.H<Message>) => [
 	...Option.toArray(
 		Option.map(model.code, code =>
 			h.span.class("seed room-code").children(`Room ${Str.slice(0, 6)(code)}`),
@@ -55,7 +55,7 @@ const clockKey = (version: number, clocks: ReadonlyArray<DecisionClock>) =>
  * The held view's clocks. A new view or new clocks remount the panel, so its
  * countdown starts from the `left` the room just sent.
  */
-const clockPanel = (model: OnlineModel, h: Html.H<Message>) =>
+const clockPanel = (model: AppModel, h: Html.H<Message>) =>
 	Option.match(model.held, {
 		onNone: () => h.div.id("clock-status").class("clock-status"),
 		onSome: ({ clocks, absent, version, view }) =>
@@ -70,23 +70,23 @@ const clockPanel = (model: OnlineModel, h: Html.H<Message>) =>
 	})
 
 /** The document title: the room's code while the table is up, the lobby's name otherwise. */
-export const onlineTitle = (model: OnlineModel) =>
-	Option.isSome(onlineScreen(model))
+export const appTitle = (model: AppModel) =>
+	Option.isSome(screenOf(model))
 		? Str.slice(0, 32)(`Settle · Room ${Option.getOrElse(model.code, () => "")}`)
-		: "Settle · Online room"
+		: "Settle · Game room"
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Effect UI owns the view's (model, h) shape.
-export const onlineView = (model: OnlineModel, h: Html.H<Message>) =>
-	Option.match(onlineScreen(model), {
+export const appView = (model: AppModel, h: Html.H<Message>) =>
+	Option.match(screenOf(model), {
 		onSome: screen =>
 			page({
-				footer: "Online base CATAN",
+				footer: "Base CATAN",
 				h,
 				content: [
 					tableSection({
 						screen,
 						h,
-						heading: screen.table.kind === "placing" ? "Initial placement" : "Online turns",
+						heading: screen.table.kind === "placing" ? "Initial placement" : "Turns",
 						controls: roomControls(model, h),
 						notices: [statusBanner({ model, h }), clockPanel(model, h)],
 					}),
@@ -94,19 +94,19 @@ export const onlineView = (model: OnlineModel, h: Html.H<Message>) =>
 			}),
 		onNone: () =>
 			page({
-				footer: "Online base CATAN",
+				footer: "Base CATAN",
 				h,
 				content: [
 					h.section
 						.class("board-section lobby")
-						.attr("aria-label", "Online room")
+						.attr("aria-label", "Game room")
 						.children(
 							h.div
 								.class("board-heading")
 								.children(
 									h.div.children(
-										h.p.class("eyebrow").children("Private online game"),
-										h.h1.children(Option.isSome(lobbyOf(model)) ? "Room lobby" : "Online room"),
+										h.p.class("eyebrow").children("Private game"),
+										h.h1.children(Option.isSome(lobbyOf(model)) ? "Room lobby" : "Game room"),
 									),
 									h.div.class("controls").children(roomControls(model, h)),
 								),

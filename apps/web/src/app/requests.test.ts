@@ -4,7 +4,7 @@ import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { reply, server } from "../../test/fake-server"
 import { Message } from "./message"
-import { ClaimSeat, CreateRoom, ProbeSeat, requestTimeout } from "./online"
+import { ClaimSeat, CreateRoom, ProbeSeat, requestTimeout } from "./root"
 
 const origin = "http://localhost:5199"
 

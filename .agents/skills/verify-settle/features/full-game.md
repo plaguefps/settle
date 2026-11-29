@@ -1,8 +1,8 @@
 # Complete a room game
 
-Use this map to verify one uninterrupted three-seat room game, from initial placement through an actual own-turn victory at ten or more points. Use the parent skill's launch, doctor, native preview input, recording, and cleanup procedures, and [the online room map](online-room.md) for the stack and one tab per seat. Four-seat and individual input-path checks remain separate journeys.
+Use this map to verify one uninterrupted three-seat room game, from initial placement through an actual own-turn victory at ten or more points. Use the parent skill's launch, doctor, native preview input, recording, and cleanup procedures, and [the room map](room.md) for the stack and one tab per seat. Four-seat and individual input-path checks remain separate journeys.
 
-A room game runs on `vpr dev:online` with one browser context, and so one cookie jar, per seat. A second tab in the same jar opens as the seat that jar already holds, with no join step. The room refuses a connection with 409 `ambiguous-seat` only when one jar holds cookies for two different seats of the room. With preview tools, give each seat its own `*.localhost` host. Follow the steps below in the tab whose seat must act; only that tab has controls. No tab shows another seat's hand or held cards. The room rolls dice, shuffles the deck, and draws thefts, so nothing in a tab can force or replay them.
+A room game runs on `vpr dev` with one browser context, and so one cookie jar, per seat. A second tab in the same jar opens as the seat that jar already holds, with no join step. The room refuses a connection with 409 `ambiguous-seat` only when one jar holds cookies for two different seats of the room. With preview tools, give each seat its own `*.localhost` host. Follow the steps below in the tab whose seat must act; only that tab has controls. No tab shows another seat's hand or held cards. The room rolls dice, shuffles the deck, and draws thefts, so nothing in a tab can force or replay them.
 
 ## Preserve the session and evidence
 
@@ -54,10 +54,10 @@ That acceptance established complete play of the rules within milestone five's s
 
 ## Scripted driver
 
-`apps/web/test/verify-online.mjs` with `ONLINE_JOURNEY=game` is the scripted driver for this journey. It creates a room, joins B and C by the invite link in their own contexts, places setup at the highest-pip legal targets, and then plays real rolls through public controls only: builds cities, settlements, and roads at projected targets, buys and plays development cards, makes bank and port exchanges, resolves every seven in the owing tabs, and ends turns. It stops at the first win, then requires every tab to show the same announcement, focus on `#turn-status` in the winner's tab, no turn controls or targets in any tab, and one resource list per tab. It records one JSON line per action, a video per seat, and screenshots every ten turns. It does not negotiate between players. Report negotiation from the [negotiation map](negotiation.md#online).
+`apps/web/test/verify-rooms.mjs` with `ROOM_JOURNEY=game` is the scripted driver for this journey. It creates a room, joins B and C by the invite link in their own contexts, places setup at the highest-pip legal targets, and then plays real rolls through public controls only: builds cities, settlements, and roads at projected targets, buys and plays development cards, makes bank and port exchanges, resolves every seven in the owing tabs, and ends turns. It stops at the first win, then requires every tab to show the same announcement, focus on `#turn-status` in the winner's tab, no turn controls or targets in any tab, and one resource list per tab. It records one JSON line per action, a video per seat, and screenshots every ten turns. It does not negotiate between players. Report negotiation from the [negotiation map](negotiation.md).
 
 ```sh
-ONLINE_JOURNEY=game ONLINE_EVIDENCE="$RUN" PLAYWRIGHT_MODULE=/path/to/playwright \
-  node apps/web/test/verify-online.mjs > "$RUN/runner.log"
+ROOM_JOURNEY=game ROOM_EVIDENCE="$RUN" PLAYWRIGHT_MODULE=/path/to/playwright \
+  node apps/web/test/verify-rooms.mjs > "$RUN/runner.log"
 ```
 

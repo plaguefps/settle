@@ -8,4 +8,4 @@ Use a room after legal setup and a real roll. Only the acting seat's tab has **B
 4. Read disabled option reasons for insufficient cards, empty bank, or exhausted turn capacity. Scarcity and revision exhaustion use labeled deterministic tests; these do not pass public play.
 5. Seven decisions have no exchange selector; resolved seven actions restore it.
 
-Never inject hands, dice, state, events, or custom-element projections into public proof. Engine tests cover both endpoints, cities, ownership exclusions, scarcity, stale attempts, and revision limits. Online Story and Scene tests cover captured controls. `verify-online.mjs` (journey `game`) executes exchanges in a full room game and records each pair and rate.
+Never inject hands, dice, state, events, or custom-element projections into public proof. Engine tests cover both endpoints, cities, ownership exclusions, scarcity, stale attempts, and revision limits. Story and Scene tests cover captured controls. `verify-rooms.mjs` (journey `game`) executes exchanges in a full room game and records each pair and rate.

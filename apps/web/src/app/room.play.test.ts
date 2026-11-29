@@ -3,7 +3,7 @@ import { Effect, Option } from "effect"
 import { describe, expect } from "vite-plus/test"
 import { reply } from "../../test/fake-server"
 import { purchaseGame } from "../../test/game-fixture"
-import { code, frameOf, rollGame } from "../../test/online-fixture"
+import { code, frameOf, rollGame } from "../../test/room-fixture"
 import {
 	byId,
 	drops,
@@ -27,7 +27,7 @@ const toRoll = (version: number) => frameOf({ game: rollGame, viewer: "A", versi
 /** A later view, where seat A has rolled, so no Roll button shows. */
 const rolled = (version: number) => frameOf({ game: purchaseGame(), viewer: "A", version })
 
-const status = byId("online-status")
+const status = byId("status-banner")
 
 /** A tab that loaded the room's page and holds seat A's view. */
 const seatedTab = (room: ScriptedRoom) =>

@@ -29,9 +29,9 @@ import {
 } from "@settle/protocol"
 import { Array, Option, Result, Schema, String as Str } from "effect"
 import { Message } from "../src/app/message"
-import { AwaitReply, SendFrame, type OnlineModel } from "../src/app/online"
+import { AwaitReply, SendFrame, type AppModel } from "../src/app/root"
 import { fold, type Issued } from "./fold"
-import { seatedWith } from "./online-fixture"
+import { seatedWith } from "./room-fixture"
 import { refOf, type Tab } from "./scene"
 
 export type Table =
@@ -39,7 +39,7 @@ export type Table =
 	| { readonly kind: "playing"; readonly game: Game }
 
 /** A tab's Model with the Commands that led to it. */
-type Return = { readonly model: OnlineModel; readonly commands: ReadonlyArray<Issued> }
+type Return = { readonly model: AppModel; readonly commands: ReadonlyArray<Issued> }
 
 const isSend = Schema.is(Schema.Struct({ message: ClientMessage }))
 
@@ -114,7 +114,7 @@ export type FakeRoom = {
 	/** The room as one seat's connected tab talks to it. */
 	readonly as: (viewer: SeatId) => SeatRoom
 	/** A connected tab for `viewer` holding the room's current view. */
-	readonly tab: (viewer: SeatId) => OnlineModel
+	readonly tab: (viewer: SeatId) => AppModel
 	readonly table: () => Table
 	/** A watched seat's tab after every view the room pushed to it, with the Commands those views produced. */
 	readonly watched: (viewer: SeatId) => Return
@@ -151,7 +151,7 @@ export const rollingRoom = ({
 	})
 
 	// Each watched seat's tab, as the room found it, and every view pushed to it since.
-	const watched = new Map<SeatId, { readonly start: OnlineModel; frames: Array<View> }>(
+	const watched = new Map<SeatId, { readonly start: AppModel; frames: Array<View> }>(
 		Array.map(watching, seat => [seat, { start: seatedWith(frameFor(seat)), frames: [] }] as const),
 	)
 

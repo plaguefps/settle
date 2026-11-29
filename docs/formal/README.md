@@ -33,21 +33,21 @@ FORMAL_KEEP_SCRATCH=1 node .agents/skills/verify-session-formal/scripts/check-al
 
 This command requires each broken model to violate an invariant, each broken source file to fail every named test, and the restored baseline to pass. Each checker copies the workspace and runs `vp install --frozen-lockfile` there before changing copied source. Working source is never modified, even on cancellation. A drifted mutation anchor fails before any copy. The install reuses the package cache and may need network access for missing packages. Retained scratch logs contain test failure details.
 
-| Checker     | Source mutation                                               | Must fail                                                                                                         |
-| ----------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Session     | Engine: ordinary actions require before-roll timing           | `awards.test.ts`: two award and victory cases                                                                     |
-| Session     | Room: `step` never starts the game after the final placement  | `room-event.test.ts`: final placement stored as a started game, three and four seats                              |
-| Session     | Room: `settle` returns without drawing                        | `room-event.test.ts`: final placement (three seats) and roll settled in the same event                            |
-| Requests    | Engine: `rejectToken` skips the generation and revision check | `turn.test.ts`: stale, wrong-seat, wrong-phase and restarted delivery                                             |
-| Requests    | Room: `step` drops the turn attempt `wrong-seat` check        | `room-state.test.ts`: another seat's offered attempts are rejected before the engine                              |
-| Requests    | Room: `viewFor` projects the host's game view for every seat  | `room-state.test.ts`: each seat gets exactly its own hand and held cards; each view is for its seat alone         |
-| Requests    | Client: `isNewer` uses greater-or-equal                       | `room.test.ts`: strictly newer view order; `online.story.test.ts`: reconnect snapshot of the held view is dropped |
-| Seven       | Engine: discard adds cards instead of subtracting             | `seven.test.ts`: three- and four-seat discards in every order                                                     |
-| Seven       | Engine: discard token is the current revision, not the window | `seven.test.ts`: every-order discards, and stale, duplicate and closed-window rejections                          |
-| Seven       | Engine: the first discard moves to the robber                 | `seven.test.ts`: three- and four-seat discards in every order                                                     |
-| Seven       | Engine: drop the owing-seat check                             | `seven.test.ts`: every-order discards, and stale, duplicate and closed-window rejections                          |
-| Trade       | Engine: credit both trading participants                      | `negotiation.test.ts`: atomic multi-resource payments in both orientations                                        |
-| Development | Engine: action-card rejection OR becomes AND                  | `development.test.ts`: ready/new separation with allowance, and promotion only at turn end                        |
+| Checker     | Source mutation                                               | Must fail                                                                                                       |
+| ----------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Session     | Engine: ordinary actions require before-roll timing           | `awards.test.ts`: two award and victory cases                                                                   |
+| Session     | Room: `step` never starts the game after the final placement  | `room-event.test.ts`: final placement stored as a started game, three and four seats                            |
+| Session     | Room: `settle` returns without drawing                        | `room-event.test.ts`: final placement (three seats) and roll settled in the same event                          |
+| Requests    | Engine: `rejectToken` skips the generation and revision check | `turn.test.ts`: stale, wrong-seat, wrong-phase and restarted delivery                                           |
+| Requests    | Room: `step` drops the turn attempt `wrong-seat` check        | `room-state.test.ts`: another seat's offered attempts are rejected before the engine                            |
+| Requests    | Room: `viewFor` projects the host's game view for every seat  | `room-state.test.ts`: each seat gets exactly its own hand and held cards; each view is for its seat alone       |
+| Requests    | Client: `isNewer` uses greater-or-equal                       | `room.test.ts`: strictly newer view order; `root.story.test.ts`: reconnect snapshot of the held view is dropped |
+| Seven       | Engine: discard adds cards instead of subtracting             | `seven.test.ts`: three- and four-seat discards in every order                                                   |
+| Seven       | Engine: discard token is the current revision, not the window | `seven.test.ts`: every-order discards, and stale, duplicate and closed-window rejections                        |
+| Seven       | Engine: the first discard moves to the robber                 | `seven.test.ts`: three- and four-seat discards in every order                                                   |
+| Seven       | Engine: drop the owing-seat check                             | `seven.test.ts`: every-order discards, and stale, duplicate and closed-window rejections                        |
+| Trade       | Engine: credit both trading participants                      | `negotiation.test.ts`: atomic multi-resource payments in both orientations                                      |
+| Development | Engine: action-card rejection OR becomes AND                  | `development.test.ts`: ready/new separation with allowance, and promotion only at turn end                      |
 
 Each checker also runs model mutations: build before rolling, save with a draw pending, and a final placement that keeps placing (session); a stale token, a trusted frame seat, and adopting an equal view (requests); a discard that adds cards, a robber move before the last discard, and a seat discarding twice (seven); and one mutation each for trade and development. These failures are deliberate controls, not findings against the restored product. Mutation success establishes sensitivity to these changes, not complete mutation coverage.
 

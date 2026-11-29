@@ -9,7 +9,7 @@ import {
 import { RoomCode, type View } from "@settle/protocol"
 import { Array, Option, Result } from "effect"
 import { initializeFixtureDeck } from "../../../packages/game-engine/src/deck-fixture"
-import { initOnline, type OnlineModel } from "../src/app/online"
+import { initApp, type AppModel } from "../src/app/root"
 import { completedSetup, purchaseGame } from "./game-fixture"
 
 export const code = RoomCode.make("abcdefghijklmnopqrstuvwxyz")
@@ -45,8 +45,8 @@ export const frameOf = ({
 })
 
 /** An open connection for `seat` holding `frame`. */
-export const seatedWith = (frame: View): OnlineModel => ({
-	...initOnline({ origin, code: Option.some(code) }),
+export const seatedWith = (frame: View): AppModel => ({
+	...initApp({ origin, code: Option.some(code) }),
 	connection: { kind: "open", epoch: 1, attempt: 0 },
 	joining: "opened",
 	seat: Option.some(frame.view.viewer),

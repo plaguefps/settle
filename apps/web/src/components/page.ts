@@ -2,7 +2,7 @@ import type { View } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
 import { type Message } from "../app/message"
 
-/** The page frame shared by the lobby and online play. */
+/** The page frame shared by the lobby and the table. */
 export const page = ({
 	footer,
 	content,

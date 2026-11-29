@@ -31,12 +31,21 @@ const roomControls = (model: OnlineModel, h: Html.H<Message>) => [
 	),
 ]
 
-/** One clock's part of the panel key: its decision, seats, timer kind, and time left. */
+const timerPart = (timer: DecisionClock["timer"]) => {
+	switch (timer.kind) {
+		case "running":
+			// A clock the room rearmed may have the same time left as before, but not the same deadline.
+			return `${timer.kind}:${timer.deadline}:${timer.left}`
+		case "paused":
+			return `${timer.kind}:${timer.left}`
+		case "bot":
+			return timer.kind
+	}
+}
+
+/** One clock's part of the panel key: its decision, seats, and timer. */
 const clockPart = ({ decision, seats, timer }: DecisionClock) =>
-	pipe(
-		[decision, Array.join(seats, ""), timer.kind, timer.kind === "bot" ? "" : String(timer.left)],
-		Array.join(":"),
-	)
+	pipe([decision, Array.join(seats, ""), timerPart(timer)], Array.join(":"))
 
 /** One key per view and clock set: a new one remounts the panel's countdown. */
 const clockKey = (version: number, clocks: ReadonlyArray<DecisionClock>) =>

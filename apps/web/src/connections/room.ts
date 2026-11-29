@@ -1,4 +1,3 @@
-import { BrowserSocket } from "@effect/platform-browser"
 import { Subscription } from "@effect/ui"
 import {
 	roomPaths,
@@ -70,8 +69,9 @@ export type ConnectionRequest = typeof ConnectionRequest.Type
 
 /**
  * The socket URL for a room on the site origin, such as `http://127.0.0.1:5199`.
- * `join` adds the protocol's join marker: only a socket the player chose to
- * open carries it, so only that socket takes back a seat the bot is playing.
+ * `join` adds the protocol's join marker: only a join the player chose, or a
+ * retry of one that has not opened, carries it, so only that socket takes back
+ * a seat the bot is playing.
  */
 export const socketUrl = ({
 	origin,
@@ -166,9 +166,7 @@ export const connect = ({ url, epoch }: ConnectionRequest) =>
 		Effect.gen(function* () {
 			const { current } = yield* RoomSocket
 
-			const opened = yield* Effect.exit(
-				openChannel({ url, epoch }).pipe(Effect.provide(BrowserSocket.layerWebSocketConstructor)),
-			)
+			const opened = yield* Effect.exit(openChannel({ url, epoch }))
 
 			if (Exit.isFailure(opened)) return Stream.make(Message.FailedSocket({ epoch }))
 

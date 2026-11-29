@@ -1359,7 +1359,7 @@ describe("online inactivity", () => {
 			expect(connectionRequest(stopped.model)).toEqual(Option.none())
 		})
 
-		it("is sent by Join again, after an inactivity close or a claim the player asked for", () => {
+		it("is sent by Join again, after an inactivity close or a claim the player asked for, until a socket opens", () => {
 			const closed = run(seatedWith(frame(5)), [
 				Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
 				Message.ElapsedReconnectDelay({ epoch: 1 }),
@@ -1375,14 +1375,72 @@ describe("online inactivity", () => {
 				Option.some(marked),
 			)
 
-			// A later drop of that socket reconnects without it.
-			const again = run(joined, [
-				Message.OpenedSocket({ epoch: 3 }),
-				Message.ClosedSocket({ epoch: 3, code: 1006, reason: "" }),
+			// A dial that fails leaves the join unanswered, so every retry is still that join.
+			const retried = run(joined, [
+				Message.FailedSocket({ epoch: 3 }),
 				Message.ElapsedReconnectDelay({ epoch: 3 }),
 			]).model
 
+			expect(retried.connection).toMatchObject({ kind: "connecting", epoch: 4 })
+			expect(url(retried)).toEqual(Option.some(marked))
+
+			const probing = run(retried, [
+				Message.FailedSocket({ epoch: 4 }),
+				Message.ElapsedReconnectDelay({ epoch: 4 }),
+				Message.FailedSocket({ epoch: 5 }),
+			])
+
+			expect(names(probing.commands)).toEqual(["WaitToReconnect", "rooms/ProbeSeat"])
+
+			const probed = run(probing.model, [
+				Message.ProbedSeat({ seat: "A" }),
+				Message.ElapsedReconnectDelay({ epoch: 5 }),
+			]).model
+
+			expect(probed.connection).toMatchObject({ kind: "connecting", epoch: 6 })
+			expect(url(probed)).toEqual(Option.some(marked))
+
+			const pressed = run(probed, [
+				Message.FailedSocket({ epoch: 6 }),
+				Message.ClickedReconnect(),
+			]).model
+
+			expect(pressed.connection).toMatchObject({ kind: "connecting", epoch: 7 })
+			expect(url(pressed)).toEqual(Option.some(marked))
+
+			// Its URL keys the socket, so it keeps the marker while open.
+			const opened = run(pressed, [Message.OpenedSocket({ epoch: 7 })]).model
+
+			expect(url(opened)).toEqual(Option.some(marked))
+
+			// A later drop of that socket reconnects without it, however often the dial fails.
+			const again = run(opened, [
+				Message.ClosedSocket({ epoch: 7, code: 1006, reason: "" }),
+				Message.ElapsedReconnectDelay({ epoch: 7 }),
+			]).model
+
 			expect(url(again)).toEqual(Option.some(plain))
+
+			const reconnected = run(again, [
+				Message.FailedSocket({ epoch: 8 }),
+				Message.ClickedReconnect(),
+			]).model
+
+			expect(reconnected.connection).toMatchObject({ kind: "connecting", epoch: 9 })
+			expect(url(reconnected)).toEqual(Option.some(plain))
+
+			const reprobed = run(reconnected, [
+				Message.FailedSocket({ epoch: 9 }),
+				Message.ElapsedReconnectDelay({ epoch: 9 }),
+				Message.FailedSocket({ epoch: 10 }),
+				Message.ElapsedReconnectDelay({ epoch: 10 }),
+				Message.FailedSocket({ epoch: 11 }),
+				Message.ProbedSeat({ seat: "A" }),
+				Message.ElapsedReconnectDelay({ epoch: 11 }),
+			]).model
+
+			expect(reprobed.connection).toMatchObject({ kind: "connecting", epoch: 12 })
+			expect(url(reprobed)).toEqual(Option.some(plain))
 
 			// The socket a claim opens after the player pressed Join carries it too.
 			const unknown = run(holding(5), [Message.ClosedSocket({ epoch: 1, code: 1008, reason: "" })])

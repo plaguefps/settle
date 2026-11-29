@@ -1,9 +1,10 @@
-import type * as Socket from "effect/socket/Socket"
 import { projectFor, startGame } from "@settle/game-engine"
 import { ServerFrame, type View } from "@settle/protocol"
-import { Array, Duration, Effect, Fiber, Option, Ref, Result, Schema, Stream } from "effect"
-import { afterEach, describe, expect, it, vi } from "vite-plus/test"
+import { Array, Duration, Effect, Fiber, Layer, Option, Ref, Result, Schema, Stream } from "effect"
+import * as Socket from "effect/socket/Socket"
+import { describe, expect, it } from "vite-plus/test"
 import { initializeFixtureDeck } from "../../../../packages/game-engine/src/deck-fixture"
+import { fakeSocket, type FakeSocket } from "../../test/fake-socket"
 import { completedSetup } from "../../test/game-fixture"
 import { Message } from "../app/message"
 import { connect, isNewer, RoomSocket, sendMessage, sendOn, SocketRefused } from "./room"
@@ -25,94 +26,6 @@ const view = (version: number): View => ({
 	},
 })
 
-type Listener = (event: Socket.WebSocketEvent) => void
-
-type EventName = "open" | "message" | "error" | "close"
-
-/** A scripted browser WebSocket. The test plays the room's side of the connection. */
-const fakeSocket = () => {
-	const listeners: Record<EventName, Array<Listener>> = {
-		open: [],
-		message: [],
-		error: [],
-		close: [],
-	}
-
-	const state = {
-		readyState: 0,
-		url: Option.none<string>(),
-		sent: Array.empty<unknown>(),
-		closedWith: Option.none<number>(),
-	}
-
-	const emit = (type: EventName, event: Socket.WebSocketEvent) => {
-		for (const listener of listeners[type]) listener(event)
-	}
-
-	const socket: Socket.WebSocketLike = {
-		get readyState() {
-			return state.readyState
-		},
-		addEventListener: (type, listener) => {
-			listeners[type].push(listener)
-		},
-		removeEventListener: (type, listener) => {
-			listeners[type] = Array.filter(listeners[type], other => other !== listener)
-		},
-		close: code => {
-			state.closedWith = Option.some(code ?? 1005)
-			state.readyState = 3
-		},
-		send: data => {
-			state.sent.push(data)
-		},
-	}
-
-	return {
-		socket,
-		state,
-		listening: () => listeners.open.length > 0,
-		open: () => {
-			state.readyState = 1
-			emit("open", {})
-		},
-		message: (data: string | ArrayBuffer) => emit("message", { data }),
-		fail: () => emit("error", { type: "error" }),
-		closeFromRoom: (code: number, reason: string) => {
-			state.readyState = 3
-			emit("close", { code, reason })
-		},
-	}
-}
-
-type Fake = ReturnType<typeof fakeSocket>
-
-/**
- * `connect` dials through the browser's `WebSocket` constructor. Each `new
- * WebSocket(url)` takes the next of `fakes`, in order.
- */
-const browserDials = (...fakes: ReadonlyArray<Fake>) => {
-	let dialed = 0
-
-	vi.stubGlobal(
-		"WebSocket",
-		class {
-			constructor(url: string) {
-				const fake = Option.getOrThrow(Array.get(fakes, dialed))
-				dialed += 1
-				fake.state.url = Option.some(url)
-
-				// A constructor that returns an object makes `new` give that object.
-				return fake.socket
-			}
-		},
-	)
-}
-
-afterEach(() => {
-	vi.unstubAllGlobals()
-})
-
 /** Polls `ready` until it holds, yielding between tries, as the socket's listeners attach asynchronously. */
 const until = <R>(ready: Effect.Effect<boolean, never, R>) =>
 	ready.pipe(
@@ -123,10 +36,22 @@ const until = <R>(ready: Effect.Effect<boolean, never, R>) =>
 
 const url = "ws://room.test/socket"
 
+/** `connect` for `epoch`, whose one dial gives `fake`. */
+const connectOver = (fake: FakeSocket, epoch: number) =>
+	connect({ url, epoch }).pipe(
+		Stream.provide(
+			Layer.succeed(Socket.WebSocketConstructor, url => {
+				fake.state.url = Option.some(url)
+
+				return fake.socket
+			}),
+		),
+	)
+
 /** Runs `connect` for `epoch` in the background over `fake`, waiting until it listens for the open. */
-const connecting = (fake: Fake, epoch: number) =>
+const connecting = (fake: FakeSocket, epoch: number) =>
 	Effect.gen(function* () {
-		const fiber = yield* Effect.forkChild(Stream.runCollect(connect({ url, epoch })))
+		const fiber = yield* Effect.forkChild(Stream.runCollect(connectOver(fake, epoch)))
 		yield* until(Effect.sync(fake.listening))
 
 		return fiber
@@ -136,7 +61,7 @@ const connecting = (fake: Fake, epoch: number) =>
 const held = Effect.flatMap(Effect.service(RoomSocket), ({ current }) => Ref.get(current))
 
 /** Opens `fake` for `epoch` and waits until `RoomSocket` holds its channel. */
-const connected = (fake: Fake, epoch: number) =>
+const connected = (fake: FakeSocket, epoch: number) =>
 	Effect.gen(function* () {
 		const fiber = yield* connecting(fake, epoch)
 		fake.open()
@@ -153,7 +78,6 @@ describe("room socket", () => {
 		run(
 			Effect.gen(function* () {
 				const fake = fakeSocket()
-				browserDials(fake)
 				const text = yield* Schema.encodeEffect(ServerFrame)(view(3))
 				const fiber = yield* connecting(fake, 2)
 
@@ -181,11 +105,10 @@ describe("room socket", () => {
 		run(
 			Effect.gen(function* () {
 				const fake = fakeSocket()
-				browserDials(fake)
 				const refusals = yield* Ref.make(Array.empty<unknown>())
 
 				const fiber = yield* Effect.forkChild(
-					connect({ url, epoch: 1 }).pipe(
+					connectOver(fake, 1).pipe(
 						Stream.runForEach(message =>
 							message._tag === "ClosedSocket"
 								? sendMessage({ kind: "start", id: 1 }).pipe(
@@ -221,7 +144,6 @@ describe("room socket", () => {
 			run(
 				Effect.gen(function* () {
 					const fake = fakeSocket()
-					browserDials(fake)
 					const fiber = yield* connected(fake, 1)
 					fake.closeFromRoom(code, reason)
 
@@ -238,7 +160,6 @@ describe("room socket", () => {
 		run(
 			Effect.gen(function* () {
 				const fake = fakeSocket()
-				browserDials(fake)
 				const fiber = yield* connected(fake, 1)
 
 				fake.message(new ArrayBuffer(4))
@@ -260,7 +181,6 @@ describe("room socket", () => {
 		run(
 			Effect.gen(function* () {
 				const fake = fakeSocket()
-				browserDials(fake)
 				const fiber = yield* connecting(fake, 7)
 
 				// A browser reports a refused upgrade as an error, then an abnormal close.
@@ -281,7 +201,6 @@ describe("room socket", () => {
 			run(
 				Effect.gen(function* () {
 					const fake = fakeSocket()
-					browserDials(fake)
 
 					const before = yield* sendMessage({ kind: "start", id: 1 }).pipe(Effect.flip)
 
@@ -322,7 +241,6 @@ describe("room connections", () => {
 			Effect.gen(function* () {
 				const older = fakeSocket()
 				const newer = fakeSocket()
-				browserDials(older, newer)
 				const text = yield* Schema.encodeEffect(ServerFrame)(view(3))
 				const first = yield* connected(older, 1)
 				const second = yield* connected(newer, 2)

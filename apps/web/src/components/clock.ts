@@ -115,17 +115,14 @@ export const ClockPanel = Html.component({
 	},
 	subscriptions: ({ props }) => [isRunning(props.clocks) && Subscription.make("tick", ticks)],
 	view: (h, model) =>
-		h.div
-			.id("clock-status")
-			.class("clock-status")
-			.children(
-				Array.map(
-					[
-						// The decision on screen comes first; the seats the bot plays follow.
-						...clockLines({ clocks: h.props.clocks, absent: h.props.absent, countdown: model }),
-						...(h.props.finished ? [] : absentLines(h.props.absent)),
-					],
-					line => h.p.children(line),
-				),
+		h.div.id("clock-status").children(
+			Array.map(
+				[
+					// The decision on screen comes first; the seats the bot plays follow.
+					...clockLines({ clocks: h.props.clocks, absent: h.props.absent, countdown: model }),
+					...(h.props.finished ? [] : absentLines(h.props.absent)),
+				],
+				line => h.p.children(line),
 			),
+		),
 })

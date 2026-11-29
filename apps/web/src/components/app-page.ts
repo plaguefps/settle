@@ -1,13 +1,15 @@
 import type { Html } from "@effect/ui/html"
 import { type DecisionClock, type LobbyView } from "@settle/protocol"
+import { cn } from "cn"
 import { Array, Option, pipe, String as Str } from "effect"
 import { type Message } from "../app/message"
 import { type AppModel } from "../app/root"
 import { screenOf } from "../app/screen"
 import { ClockPanel } from "./clock"
 import { entryPanel, invitePanel, lobbyPanel } from "./lobby"
-import { page } from "./page"
+import { page, sectionHeading } from "./page"
 import { statusBanner } from "./status-banner"
+import { focusRing, microLabel } from "./styles"
 import { tableSection } from "./table"
 
 const lobbyOf = (model: AppModel): Option.Option<LobbyView> =>
@@ -15,19 +17,28 @@ const lobbyOf = (model: AppModel): Option.Option<LobbyView> =>
 		view.kind === "lobby" ? Option.some(view) : Option.none(),
 	)
 
+const roomLabel = cn(microLabel, "whitespace-nowrap text-muted narrow:text-[9px]")
+
 const roomControls = (model: AppModel, h: Html.H<Message>) => [
 	...Option.toArray(
 		Option.map(model.code, code =>
-			h.span.class("seed room-code").children(`Room ${Str.slice(0, 6)(code)}`),
+			h.span.class(roomLabel).children(`Room ${Str.slice(0, 6)(code)}`),
 		),
 	),
 	...Option.toArray(
 		Option.map(model.held, ({ view }) =>
-			h.span.class("seed seat-badge").children(`You are seat ${view.viewer}`),
+			h.span.class(cn(roomLabel, "text-ink")).children(`You are seat ${view.viewer}`),
 		),
 	),
 	...Option.toArray(
-		Option.map(model.code, () => h.a.attr("href", "/").class("new-room").children("New room")),
+		Option.map(model.code, () =>
+			h.a
+				.attr("href", "/")
+				.class(
+					cn(focusRing, "text-[13px] font-semibold whitespace-nowrap underline underline-offset-3"),
+				)
+				.children("New room"),
+		),
 	),
 ]
 
@@ -57,7 +68,7 @@ const clockKey = (version: number, clocks: ReadonlyArray<DecisionClock>) =>
  */
 const clockPanel = (model: AppModel, h: Html.H<Message>) =>
 	Option.match(model.held, {
-		onNone: () => h.div.id("clock-status").class("clock-status"),
+		onNone: () => h.div.id("clock-status"),
 		onSome: ({ clocks, absent, version, view }) =>
 			ClockPanel(h, {
 				key: clockKey(version, clocks),
@@ -97,33 +108,33 @@ export const appView = (model: AppModel, h: Html.H<Message>) =>
 				footer: "Base CATAN",
 				h,
 				content: [
-					h.section
-						.class("board-section lobby")
-						.attr("aria-label", "Game room")
-						.children(
-							h.div
-								.class("board-heading")
-								.children(
-									h.div.children(
-										h.p.class("eyebrow").children("Private game"),
-										h.h1.children(Option.isSome(lobbyOf(model)) ? "Room lobby" : "Game room"),
-									),
-									h.div.class("controls").children(roomControls(model, h)),
-								),
-							statusBanner({ model, h }),
-							...Option.toArray(
-								Option.map(model.placementError, text =>
-									h.p.id("lobby-error").attr("role", "alert").class("lobby-error").children(text),
-								),
+					h.section.attr("aria-label", "Game room").children(
+						sectionHeading({
+							eyebrow: "Private game",
+							heading: Option.isSome(lobbyOf(model)) ? "Room lobby" : "Game room",
+							controls: roomControls(model, h),
+							h,
+						}),
+						statusBanner({ model, h }),
+						...Option.toArray(
+							Option.map(model.placementError, text =>
+								h.p
+									.id("lobby-error")
+									.attr("role", "alert")
+									.class(
+										"mt-3.5 rounded-sm border-l-4 border-danger bg-danger-soft px-3.5 py-2.5 text-[14px]",
+									)
+									.children(text),
 							),
-							Option.match(lobbyOf(model), {
-								onNone: () => entryPanel({ model, h }),
-								onSome: lobby => lobbyPanel({ model, lobby, h }),
-							}),
-							...(model.connection.kind === "stopped" && model.connection.reason === "removed"
-								? []
-								: [invitePanel({ model, h })]),
 						),
+						Option.match(lobbyOf(model), {
+							onNone: () => entryPanel({ model, h }),
+							onSome: lobby => lobbyPanel({ model, lobby, h }),
+						}),
+						...(model.connection.kind === "stopped" && model.connection.reason === "removed"
+							? []
+							: [invitePanel({ model, h })]),
+					),
 				],
 			}),
 	})

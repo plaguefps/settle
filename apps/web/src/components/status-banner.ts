@@ -1,4 +1,5 @@
 import type { Html } from "@effect/ui/html"
+import { cva } from "class-variance-authority"
 import { Option } from "effect"
 import { Message } from "../app/message"
 import { StatusBanner } from "../app/refs"
@@ -10,6 +11,7 @@ import {
 	type AppModel,
 	refusedControl,
 } from "../app/root"
+import { button, focusRing } from "./styles"
 
 const connectionText = (model: AppModel) => {
 	const { connection } = model
@@ -42,6 +44,23 @@ const connectionText = (model: AppModel) => {
 	}
 }
 
+const banner = cva(
+	"mt-4.5 grid gap-1.5 rounded-md border border-l-4 border-line bg-panel px-4 py-3 text-[14px]",
+	{
+		variants: {
+			connection: {
+				idle: "border-l-danger",
+				connecting: "border-l-warning",
+				open: "border-l-ok",
+				waiting: "border-l-warning",
+				unavailable: "border-l-danger",
+				stopped: "border-l-ok",
+				refused: "border-l-ok",
+			},
+		},
+	},
+)
+
 /** Connection state, room notices, and the manual retry. Always rendered, so its state is never hidden. */
 export const statusBanner = ({
 	model,
@@ -53,16 +72,19 @@ export const statusBanner = ({
 	h.div
 		.ref(StatusBanner)
 		.id("status-banner")
-		.class(`status-banner connection-${model.connection.kind}`)
+		.class(banner({ connection: model.connection.kind }))
 		.attr("role", "status")
 		.attr("aria-live", "polite")
 		.attr("tabindex", String(-1))
 		.children(
-			h.p.class("connection").children(connectionText(model)),
-			...Option.toArray(Option.map(model.notice, notice => h.p.class("notice").children(notice))),
+			h.p.attr("data-slot", "connection").class("font-semibold").children(connectionText(model)),
+			...Option.toArray(
+				Option.map(model.notice, notice => h.p.attr("data-slot", "notice").children(notice)),
+			),
 			...(offersReconnect(model.connection)
 				? [
 						h.button
+							.class(button({ intent: "outline", size: "regular" }))
 							.id("reconnect")
 							.disabled(model.requesting)
 							.on("click", Message.ClickedReconnect())
@@ -73,6 +95,7 @@ export const statusBanner = ({
 			Option.contains(refusedControl(model.connection), "reload")
 				? [
 						h.button
+							.class(button({ intent: "outline", size: "regular" }))
 							.id("reload-room")
 							.on("click", Message.ClickedReloadRoom())
 							.children("Reload the room"),
@@ -81,6 +104,7 @@ export const statusBanner = ({
 			...(offersJoin(model)
 				? [
 						h.button
+							.class(button({ intent: "outline", size: "regular" }))
 							.id("rejoin-room")
 							.disabled(model.requesting)
 							.on("click", Message.ClickedJoin())
@@ -88,6 +112,6 @@ export const statusBanner = ({
 					]
 				: []),
 			...(offersLeave(model.connection)
-				? [h.a.id("new-room").attr("href", "/").children("Start a new room")]
+				? [h.a.id("new-room").class(focusRing).attr("href", "/").children("Start a new room")]
 				: []),
 		)

@@ -28,7 +28,7 @@ game-engine -> game-model
 tests/e2e   -> web, server, game-engine, protocol
 ```
 
-`apps/web/src` keeps its entry modules (`entry.ts`, `worker.ts`) and `style.css` at the top. Everything else is in four directories:
+`apps/web/src` keeps its entry modules (`entry.ts`, `worker.ts`) and `style.css` at the top. `style.css` only loads Tailwind v4 and declares the theme and the `narrow` variant. Everything else is in four directories:
 
 | Directory     | Contents                                                                                                                                                    |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -36,6 +36,8 @@ tests/e2e   -> web, server, game-engine, protocol
 | `components`  | Everything that renders DOM: Effect UI components and stateless view functions. A file is named for what it renders, with no `-view` suffix.                |
 | `canvas`      | The board's custom element, Pixi renderer, textures and SVG artwork, and the projection schemas they take. Its source imports nothing from the other three. |
 | `connections` | The room socket.                                                                                                                                            |
+
+Style elements with Tailwind classes. Use `cn` (the `cn` package) to merge or conditionally add classes, and `cva` where a component has variants. `components/styles.ts` holds the styles several components share, such as `button`. An arbitrary size such as `text-[14px]` sets only the font size, while a named size such as `text-sm` also sets a line height. Classes are never test hooks: tests and journeys use roles, ids and `data-slot`.
 
 Internal packages export TypeScript source. Package tests live beside their code. `tests/e2e` holds cross-application scenarios, `infra` is reserved for deployment composition, and `public` for shared game assets served by Vite.
 

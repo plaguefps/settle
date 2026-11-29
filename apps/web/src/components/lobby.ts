@@ -1,8 +1,12 @@
 import type { Html } from "@effect/ui/html"
 import { type LobbyView } from "@settle/protocol"
+import { cn } from "cn"
 import { Array, Option } from "effect"
 import { Message } from "../app/message"
 import { ClaimSeat, CreateRoom, inviteLink, type AppModel } from "../app/root"
+import { button } from "./styles"
+
+const panel = "mt-6 grid max-w-[560px] gap-3 text-[15px] leading-normal"
 
 const contiguous = (claimed: ReadonlyArray<string>) =>
 	(claimed.length === 3 || claimed.length === 4) &&
@@ -36,37 +40,46 @@ export const lobbyPanel = ({
 	const ready = contiguous(claimed)
 	const busy = Option.isSome(model.pending) || model.connection.kind !== "open"
 
-	return h.div.class("lobby-panel").children(
-		h.p.class("you").children(`You are seat ${lobby.viewer}${isHost ? ", the host" : ""}.`),
-		h.h2.children("Seats"),
+	return h.div.class(panel).children(
+		h.p
+			.attr("data-slot", "you")
+			.children(`You are seat ${lobby.viewer}${isHost ? ", the host" : ""}.`),
+		h.h2.class("text-[29px] font-semibold tracking-[-1px] narrow:text-[25px]").children("Seats"),
 		h.ul
-			.class("lobby-seats")
+			.class("grid gap-1.5")
 			.attr("aria-label", "Seats")
 			.children(
 				Array.map(lobby.seats, seat =>
-					h.li.class(seat.claimed ? "claimed" : "open").children(
-						h.span.children(
-							`Seat ${seat.id}: ${seat.claimed ? "taken" : "open"}${seat.id === lobby.viewer ? " (you)" : ""}${seat.id === lobby.host ? " (host)" : ""}`,
+					h.li
+						.class(
+							cn(
+								"flex flex-wrap items-center justify-between gap-2 rounded-sm border border-line bg-white px-3 py-2.5",
+								!seat.claimed && "border-dashed text-muted",
+							),
+						)
+						.children(
+							h.span.children(
+								`Seat ${seat.id}: ${seat.claimed ? "taken" : "open"}${seat.id === lobby.viewer ? " (you)" : ""}${seat.id === lobby.host ? " (host)" : ""}`,
+							),
+							...(isHost && seat.claimed && seat.id !== lobby.host
+								? [
+										h.button
+											.id(`remove-seat-${seat.id}`)
+											.class(button({ intent: "outline", size: "small" }))
+											.attr("aria-label", `Remove seat ${seat.id}`)
+											.disabled(busy)
+											.on("click", Message.ClickedRemove({ seat: seat.id }))
+											.children("Remove"),
+									]
+								: []),
 						),
-						...(isHost && seat.claimed && seat.id !== lobby.host
-							? [
-									h.button
-										.id(`remove-seat-${seat.id}`)
-										.class("remove-seat")
-										.attr("aria-label", `Remove seat ${seat.id}`)
-										.disabled(busy)
-										.on("click", Message.ClickedRemove({ seat: seat.id }))
-										.children("Remove"),
-								]
-							: []),
-					),
 				),
 			),
 		...(isHost
 			? [
 					h.button
 						.id("start-game")
-						.class("primary")
+						.class(button({ intent: "primary", size: "regular" }))
 						.disabled(busy || !ready)
 						.on("click", Message.ClickedStart())
 						.children(ready ? `Start game with ${claimed.length} seats` : "Start game"),
@@ -96,23 +109,26 @@ export const invitePanel = ({
 	Option.match(inviteLink(model), {
 		onNone: () => h.div,
 		onSome: link =>
-			h.div
-				.class("invite")
-				.children(
-					h.label.attr("for", "invite-link").children("Invite link"),
-					h.div
-						.class("invite-row")
-						.children(
-							h.input.id("invite-link").value(link).attr("readonly", ""),
-							h.button
-								.id("copy-invite")
-								.on("click", Message.ClickedCopyInvite())
-								.children("Copy link"),
-						),
-					h.p
-						.class("hint")
-						.children("Anyone with this link can take an open seat until the game starts."),
+			h.div.class(panel).children(
+				h.label.class("font-semibold").attr("for", "invite-link").children("Invite link"),
+				h.div.class("flex min-w-0 gap-2").children(
+					h.input
+						.id("invite-link")
+						.class(
+							"min-w-0 flex-1 rounded-sm border border-line-strong bg-white px-2 py-2.5 text-[13px] text-black",
+						)
+						.value(link)
+						.attr("readonly", ""),
+					h.button
+						.id("copy-invite")
+						.class(button({ intent: "outline", size: "regular" }))
+						.on("click", Message.ClickedCopyInvite())
+						.children("Copy link"),
 				),
+				h.p
+					.class("text-[13px] text-subtle")
+					.children("Anyone with this link can take an open seat until the game starts."),
+			),
 	})
 
 export const entryPanel = ({
@@ -123,31 +139,31 @@ export const entryPanel = ({
 	readonly h: Html.H<Message>
 }) => {
 	if (Option.isNone(model.code))
-		return h.div.class("lobby-panel").children(
+		return h.div.class(panel).children(
 			h.p.children(
 				"Create a private room, then send the invite link to two or three friends. Each browser plays its own seat and sees only its own hand.",
 			),
 			h.button
 				.id("create-room")
-				.class("primary")
+				.class(button({ intent: "primary", size: "regular" }))
 				.disabled(model.requesting)
 				.on("click", Message.ClickedCreateRoom())
 				.children(h.isRunning(CreateRoom) ? "Creating room…" : "Create a room"),
 		)
 
 	if (model.connection.kind === "idle")
-		return h.div.class("lobby-panel").children(
+		return h.div.class(panel).children(
 			h.p.children("You were invited to this room. Join to take the next open seat."),
 			h.button
 				.id("join-room")
-				.class("primary")
+				.class(button({ intent: "primary", size: "regular" }))
 				.disabled(model.requesting)
 				.on("click", Message.ClickedJoin())
 				.children(h.isRunning(ClaimSeat) ? "Joining…" : "Join this room"),
 		)
 
 	return h.div
-		.class("lobby-panel")
+		.class(panel)
 		.children(
 			h.p.children(
 				model.connection.kind === "stopped" && model.connection.reason === "removed"

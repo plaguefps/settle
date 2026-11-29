@@ -25,7 +25,7 @@ export const registerBoardElement = () => {
 			if (Option.isSome(this.connection)) return
 
 			const container = document.createElement("div")
-			container.className = "board-canvas"
+			container.className = "block size-full *:block *:size-full"
 			this.appendChild(container)
 
 			const updates = Effect.runSync(Queue.sliding<boolean>(1))

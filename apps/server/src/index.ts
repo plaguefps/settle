@@ -91,6 +91,101 @@ const sameOrigin = Layer.succeed(SameOrigin, httpEffect =>
 	}),
 )
 
+/** The rooms the routes reach, by code. */
+export type Rooms = {
+	readonly getByName: (
+		code: string,
+	) => Cloudflare.DurableObjectStub<Pick<GameRoom, "create" | "claim">>
+}
+
+/** The worker's handlers over `rooms`. Tests run it in-process over their own rooms. */
+export const roomRoutes = Effect.fnUntraced(function* (rooms: Rooms) {
+	const crypto = yield* Effect.context<Crypto>()
+
+	const handlers = HttpApiBuilder.group(RoomsApi, "rooms", handlers =>
+		handlers
+			.handle("create", () =>
+				Effect.gen(function* () {
+					const code = yield* randomRoomCode
+					const secret = yield* randomSecret
+					const hash = yield* hashSecret(secret)
+					const outcome = yield* rooms.getByName(code).create(hash)
+
+					if (outcome.kind !== "created") return yield* refusalError(outcome)
+					yield* withSeat(code, secret)
+
+					return { code, seat: "A" } as const
+				}),
+			)
+			// Raw, so the body decodes as JSON whatever its content type, as before.
+			.handleRaw("claim", ({ params: { code }, request }) =>
+				Effect.gen(function* () {
+					const body = yield* HttpServerRequest.schemaBodyJson(ClaimSeat).pipe(Effect.option)
+
+					if (Option.isNone(body)) return yield* MalformedRequest.make({ kind: "malformed" })
+					const held = yield* heldHashes(request.headers)
+					const secret = yield* randomSecret
+					const hash = yield* hashSecret(secret)
+					// The body still names a seat for older clients; the room assigns the lowest free one.
+					const outcome = yield* rooms.getByName(code).claim(hash, held)
+
+					if (outcome.kind !== "claimed") return yield* refusalError(outcome)
+
+					// A browser that already holds a seat here keeps its cookie; only a fresh claim sets one.
+					if (outcome.fresh) yield* withSeat(code, secret)
+
+					return { code, seat: outcome.seat }
+				}),
+			),
+	)
+
+	/**
+	 * The socket upgrade is not an API endpoint: the raw request, cookies and
+	 * upgrade headers included, goes to the room, which checks its origin and
+	 * seat and answers with the 101 itself.
+	 */
+	const socket = HttpRouter.add(
+		"GET",
+		`/api/rooms/:code(${roomCodePattern})/socket`,
+		Effect.gen(function* () {
+			const request = yield* HttpServerRequest.HttpServerRequest
+
+			// The router also answers HEAD from GET routes; only a GET reaches the room.
+			if (request.method !== "GET") return notFound
+			const { code } = yield* HttpRouter.schemaParams(Schema.Struct({ code: RoomCode }))
+
+			return yield* rooms.getByName(code).fetch(request)
+		}).pipe(Effect.orDie),
+	)
+
+	// Init runs once per isolate, so the router is built once. Its scope lives as
+	// long as the isolate, which has no teardown; nothing it holds needs closing.
+	const isolate = yield* Scope.make()
+
+	const routed = yield* HttpApiBuilder.layer(RoomsApi).pipe(
+		Layer.merge(socket),
+		Layer.provide(handlers),
+		Layer.provide(sameOrigin),
+		Layer.provide(platform),
+		HttpRouter.toHttpEffect,
+		Effect.provideService(HttpRouter.RouterConfig, routerConfig),
+		Effect.provideService(Scope.Scope, isolate),
+	)
+
+	return {
+		fetch: Effect.gen(function* () {
+			const request = yield* HttpServerRequest.HttpServerRequest
+
+			if (escapedPath(request.url)) return notFound
+
+			return yield* routed
+		}).pipe(
+			Effect.catchReason("HttpServerError", "RouteNotFound", () => Effect.succeed(notFound)),
+			Effect.provideContext(crypto),
+		),
+	}
+})
+
 /**
  * HTTP entry for online rooms. The site worker forwards `/api/*` here over a
  * service binding; this worker has no public URL of its own.
@@ -100,92 +195,10 @@ export default class Backend extends Cloudflare.Worker<Backend>()(
 	{ main: import.meta.url, workersDev: false },
 	Effect.gen(function* () {
 		const rooms = yield* GameRoom
-		const crypto = yield* Effect.context<Crypto>()
 		// Read during init so the deploy binds it into this worker's environment, where the
 		// rooms it hosts read it. Only the environment the stack runs in sets it.
 		yield* clockScale
 
-		const handlers = HttpApiBuilder.group(RoomsApi, "rooms", handlers =>
-			handlers
-				.handle("create", () =>
-					Effect.gen(function* () {
-						const code = yield* randomRoomCode
-						const secret = yield* randomSecret
-						const hash = yield* hashSecret(secret)
-						const outcome = yield* rooms.getByName(code).create(hash)
-
-						if (outcome.kind !== "created") return yield* refusalError(outcome)
-						yield* withSeat(code, secret)
-
-						return { code, seat: "A" } as const
-					}),
-				)
-				// Raw, so the body decodes as JSON whatever its content type, as before.
-				.handleRaw("claim", ({ params: { code }, request }) =>
-					Effect.gen(function* () {
-						const body = yield* HttpServerRequest.schemaBodyJson(ClaimSeat).pipe(Effect.option)
-
-						if (Option.isNone(body)) return yield* MalformedRequest.make({ kind: "malformed" })
-						const held = yield* heldHashes(request.headers)
-						const secret = yield* randomSecret
-						const hash = yield* hashSecret(secret)
-						// The body still names a seat for older clients; the room assigns the lowest free one.
-						const outcome = yield* rooms.getByName(code).claim(hash, held)
-
-						if (outcome.kind !== "claimed") return yield* refusalError(outcome)
-
-						// A browser that already holds a seat here keeps its cookie; only a fresh claim sets one.
-						if (outcome.fresh) yield* withSeat(code, secret)
-
-						return { code, seat: outcome.seat }
-					}),
-				),
-		)
-
-		/**
-		 * The socket upgrade is not an API endpoint: the raw request, cookies and
-		 * upgrade headers included, goes to the room, which checks its origin and
-		 * seat and answers with the 101 itself.
-		 */
-		const socket = HttpRouter.add(
-			"GET",
-			`/api/rooms/:code(${roomCodePattern})/socket`,
-			Effect.gen(function* () {
-				const request = yield* HttpServerRequest.HttpServerRequest
-
-				// The router also answers HEAD from GET routes; only a GET reaches the room.
-				if (request.method !== "GET") return notFound
-				const { code } = yield* HttpRouter.schemaParams(Schema.Struct({ code: RoomCode }))
-
-				return yield* rooms.getByName(code).fetch(request)
-			}).pipe(Effect.orDie),
-		)
-
-		// Init runs once per isolate, so the router is built once. Its scope lives as
-		// long as the isolate, which has no teardown; nothing it holds needs closing.
-		const isolate = yield* Scope.make()
-
-		const routed = yield* HttpApiBuilder.layer(RoomsApi).pipe(
-			Layer.merge(socket),
-			Layer.provide(handlers),
-			Layer.provide(sameOrigin),
-			Layer.provide(platform),
-			HttpRouter.toHttpEffect,
-			Effect.provideService(HttpRouter.RouterConfig, routerConfig),
-			Effect.provideService(Scope.Scope, isolate),
-		)
-
-		return {
-			fetch: Effect.gen(function* () {
-				const request = yield* HttpServerRequest.HttpServerRequest
-
-				if (escapedPath(request.url)) return notFound
-
-				return yield* routed
-			}).pipe(
-				Effect.catchReason("HttpServerError", "RouteNotFound", () => Effect.succeed(notFound)),
-				Effect.provideContext(crypto),
-			),
-		}
+		return yield* roomRoutes(rooms)
 	}).pipe(Effect.provide(cryptoLayer)),
 ) {}

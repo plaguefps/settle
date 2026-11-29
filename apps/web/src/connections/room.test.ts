@@ -4,6 +4,7 @@ import { Array, Duration, Effect, Fiber, Layer, Option, Ref, Result, Schema, Str
 import * as Socket from "effect/socket/Socket"
 import { describe, expect, it } from "vite-plus/test"
 import { initializeFixtureDeck } from "../../../../packages/game-engine/src/deck-fixture"
+import { fakeSocket, type FakeSocket } from "../../test/fake-socket"
 import { completedSetup } from "../../test/game-fixture"
 import { Message } from "../app/message"
 import { connect, isNewer, RoomSocket, sendMessage, sendOn, SocketRefused } from "./room"
@@ -25,68 +26,6 @@ const view = (version: number): View => ({
 	},
 })
 
-type Listener = (event: Socket.WebSocketEvent) => void
-
-type EventName = "open" | "message" | "error" | "close"
-
-/** A scripted browser WebSocket. The test plays the room's side of the connection. */
-const fakeSocket = () => {
-	const listeners: Record<EventName, Array<Listener>> = {
-		open: [],
-		message: [],
-		error: [],
-		close: [],
-	}
-
-	const state = {
-		readyState: 0,
-		url: Option.none<string>(),
-		sent: Array.empty<unknown>(),
-		closedWith: Option.none<number>(),
-	}
-
-	const emit = (type: EventName, event: Socket.WebSocketEvent) => {
-		for (const listener of listeners[type]) listener(event)
-	}
-
-	const socket: Socket.WebSocketLike = {
-		get readyState() {
-			return state.readyState
-		},
-		addEventListener: (type, listener) => {
-			listeners[type].push(listener)
-		},
-		removeEventListener: (type, listener) => {
-			listeners[type] = Array.filter(listeners[type], other => other !== listener)
-		},
-		close: code => {
-			state.closedWith = Option.some(code ?? 1005)
-			state.readyState = 3
-		},
-		send: data => {
-			state.sent.push(data)
-		},
-	}
-
-	return {
-		socket,
-		state,
-		listening: () => listeners.open.length > 0,
-		open: () => {
-			state.readyState = 1
-			emit("open", {})
-		},
-		message: (data: string | ArrayBuffer) => emit("message", { data }),
-		fail: () => emit("error", { type: "error" }),
-		closeFromRoom: (code: number, reason: string) => {
-			state.readyState = 3
-			emit("close", { code, reason })
-		},
-	}
-}
-
-type Fake = ReturnType<typeof fakeSocket>
-
 /** Polls `ready` until it holds, yielding between tries, as the socket's listeners attach asynchronously. */
 const until = <R>(ready: Effect.Effect<boolean, never, R>) =>
 	ready.pipe(
@@ -98,7 +37,7 @@ const until = <R>(ready: Effect.Effect<boolean, never, R>) =>
 const url = "ws://room.test/socket"
 
 /** `connect` for `epoch`, whose one dial gives `fake`. */
-const connectOver = (fake: Fake, epoch: number) =>
+const connectOver = (fake: FakeSocket, epoch: number) =>
 	connect({ url, epoch }).pipe(
 		Stream.provide(
 			Layer.succeed(Socket.WebSocketConstructor, url => {
@@ -110,7 +49,7 @@ const connectOver = (fake: Fake, epoch: number) =>
 	)
 
 /** Runs `connect` for `epoch` in the background over `fake`, waiting until it listens for the open. */
-const connecting = (fake: Fake, epoch: number) =>
+const connecting = (fake: FakeSocket, epoch: number) =>
 	Effect.gen(function* () {
 		const fiber = yield* Effect.forkChild(Stream.runCollect(connectOver(fake, epoch)))
 		yield* until(Effect.sync(fake.listening))
@@ -122,7 +61,7 @@ const connecting = (fake: Fake, epoch: number) =>
 const held = Effect.flatMap(Effect.service(RoomSocket), ({ current }) => Ref.get(current))
 
 /** Opens `fake` for `epoch` and waits until `RoomSocket` holds its channel. */
-const connected = (fake: Fake, epoch: number) =>
+const connected = (fake: FakeSocket, epoch: number) =>
 	Effect.gen(function* () {
 		const fiber = yield* connecting(fake, epoch)
 		fake.open()

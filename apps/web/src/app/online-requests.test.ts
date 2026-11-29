@@ -2,39 +2,13 @@ import { Effect, Fiber, Layer } from "effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
+import { reply, server } from "../../test/fake-server"
 import { Message } from "./message"
 import { ClaimSeat, CreateRoom, ProbeSeat, requestTimeout } from "./online"
 
 const origin = "http://localhost:5199"
 
 const code = "abcdefghijklmnopqrstuvwxyz"
-
-interface Sent {
-	readonly method: string
-	readonly url: string
-	readonly body: string
-}
-
-/** A fetch that records each request and answers with `respond`. */
-const server = (respond: Effect.Effect<Response>) => {
-	const sent: Array<Sent> = []
-
-	const fetch: typeof globalThis.fetch = (input, init) =>
-		Effect.runPromise(
-			Effect.gen(function* () {
-				const request = new Request(input, init)
-				const body = yield* Effect.promise(() => request.text())
-				sent.push({ method: request.method, url: request.url, body })
-
-				return yield* respond
-			}),
-		)
-
-	return { sent, fetch }
-}
-
-const reply = (status: number, body: string) =>
-	Effect.sync(() => new Response(body, { status, headers: { "content-type": "application/json" } }))
 
 /** A fetch that rejects, as a browser does when the server cannot be reached. */
 const unreachable = Effect.die("Failed to fetch")

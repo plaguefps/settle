@@ -1,0 +1,298 @@
+// oxlint-disable effecttsgo/unstable-api-usage -- the worker is served through effect/http, and its random bytes come from effect/crypto.
+import * as Cloudflare from "@alchemy.run/cloudflare"
+import { NodeCrypto } from "@effect/platform-node"
+import { RuntimeContext } from "alchemy/RuntimeContext"
+import {
+	Deferred,
+	Effect,
+	Fiber,
+	Layer,
+	Option,
+	Predicate,
+	Queue,
+	Random,
+	type Scope,
+} from "effect"
+import { SecureRandom } from "effect/crypto"
+import * as HttpEffect from "effect/http/HttpEffect"
+import { HttpServerRequest } from "effect/http/HttpServerRequest"
+import { vi } from "vite-plus/test"
+import { gameRoom } from "../src/durable-objects/game-room/game-room"
+import { readStored, type SocketSeat } from "../src/durable-objects/game-room/room-state"
+import { roomRoutes } from "../src/index"
+
+/** The page's side of a connection, as the network calls it. */
+export type Page = {
+	readonly message: (frame: string) => void
+	readonly closeFromRoom: (code: number, reason: string) => void
+}
+
+/** What the room hears on a socket it accepted. */
+type Heard = {
+	readonly message: (frame: string) => void
+	readonly close: () => void
+}
+
+/** The room's end of a WebSocket. What it sends before the page connects waits for it. */
+class RoomEnd {
+	private page = Option.none<Page>()
+	private readonly waiting: Array<(page: Page) => void> = []
+	private attachment = Option.none<typeof SocketSeat.Encoded>()
+	private open = true
+	heard = Option.none<Heard>()
+
+	private deliver(event: (page: Page) => void) {
+		Option.match(this.page, { onNone: () => this.waiting.push(event), onSome: event })
+	}
+
+	connect(page: Page) {
+		this.page = Option.some(page)
+
+		for (const event of this.waiting.splice(0)) event(page)
+	}
+
+	/** The page is gone, or answered the room's close. */
+	end() {
+		this.open = false
+		Option.map(this.heard, heard => heard.close())
+		this.heard = Option.none()
+	}
+
+	send(frame: string) {
+		// workerd refuses a send on a socket that closed.
+		if (!this.open) throw new Error("The socket is closed")
+		this.deliver(page => page.message(frame))
+	}
+
+	close(code: number, reason: string) {
+		if (!this.open) return
+		this.open = false
+		this.deliver(page => {
+			page.closeFromRoom(code, reason)
+			this.end()
+		})
+	}
+
+	serializeAttachment(value: typeof SocketSeat.Encoded) {
+		this.attachment = Option.some(structuredClone(value))
+	}
+
+	deserializeAttachment() {
+		return Option.getOrThrow(this.attachment)
+	}
+}
+
+/** The page's end, which an upgrade's response carries to the network. */
+export class PageEnd {
+	constructor(private readonly room: RoomEnd) {}
+
+	connect(page: Page) {
+		this.room.connect(page)
+	}
+
+	send(frame: string) {
+		Option.map(this.room.heard, heard => heard.message(frame))
+	}
+
+	close() {
+		this.room.end()
+	}
+}
+
+/** workerd's pair: the page's end, then the room's. */
+function WebSocketPair() {
+	const room = new RoomEnd()
+
+	return [new PageEnd(room), room]
+}
+
+const switchingProtocols = 101
+
+/** A Response that may switch protocols, which Node's own refuses. */
+class WorkerResponse extends Response {
+	readonly webSocket: Option.Option<PageEnd>
+
+	constructor(...[body, init]: ConstructorParameters<typeof Response>) {
+		const webSocket = Option.flatMap(Option.fromUndefinedOr(init), init =>
+			"webSocket" in init && init.webSocket instanceof PageEnd
+				? Option.some(init.webSocket)
+				: Option.none(),
+		)
+
+		super(body, Option.isSome(webSocket) ? { ...init, status: 200 } : init)
+		this.webSocket = webSocket
+
+		// Node's own `status` is a getter, which it reads before this constructor has run.
+		if (Option.isSome(webSocket))
+			Object.defineProperty(this, "status", { value: switchingProtocols })
+	}
+}
+
+/** The socket `response` opened, or none if the upgrade was refused. */
+export const upgraded = (response: Response): Option.Option<PageEnd> =>
+	response instanceof WorkerResponse ? response.webSocket : Option.none()
+
+/** The native state workerd hands a Durable Object, as far as the room reaches into it. */
+const durableObject = (heard: (socket: Cloudflare.RawWebSocket) => Heard) => {
+	const stored = new Map<string, unknown>()
+	const accepted = new Set<Cloudflare.RawWebSocket>()
+	let alarm = Option.none<number>()
+
+	const native = {
+		storage: {
+			get: (key: string) => Promise.resolve(stored.get(key)),
+			put: <A>(key: string, value: A) => {
+				stored.set(key, value)
+
+				return Promise.resolve()
+			},
+			setAlarm: (at: number) => {
+				alarm = Option.some(at)
+
+				return Promise.resolve()
+			},
+			deleteAlarm: () => {
+				alarm = Option.none()
+
+				return Promise.resolve()
+			},
+		},
+		acceptWebSocket: (socket: Cloudflare.RawWebSocket) => {
+			// The only pairs there are come from the fake `WebSocketPair`.
+			if (!(socket instanceof RoomEnd)) throw new Error("Not a fake socket")
+			accepted.add(socket)
+			socket.heard = Option.some(heard(socket))
+		},
+		getWebSockets: () => [...accepted],
+	}
+
+	return {
+		native,
+		stored: () => Option.liftPredicate(Predicate.isString)(stored.get("room")),
+		forget: (socket: Cloudflare.RawWebSocket) => accepted.delete(socket),
+		alarm: () => alarm,
+		/** workerd clears the alarm before it runs the handler. */
+		clearAlarm: () => {
+			alarm = Option.none()
+		},
+	}
+}
+
+/**
+ * The Backend worker and one GameRoom, running their real handlers in this process on the caller's
+ * clock and scheduler. Faked: the Durable Object's storage, alarm, and sockets, its RPC stub, workerd's
+ * `WebSocketPair` and 101 `Response`, and the source of random bytes.
+ *
+ * The room takes one event at a time, in the order they reached it.
+ */
+export const inProcessRoom = Effect.gen(function* () {
+	yield* Effect.acquireRelease(
+		Effect.sync(() =>
+			vi.stubGlobal("WebSocketPair", WebSocketPair).stubGlobal("Response", WorkerResponse),
+		),
+		() => Effect.sync(() => vi.unstubAllGlobals()),
+	)
+
+	const random = yield* Random.Random.pipe(Random.withSeed("settle"))
+
+	const crypto = Layer.merge(
+		NodeCrypto.layerDigest,
+		Layer.succeed(
+			SecureRandom.SecureRandom,
+			SecureRandom.make(size => Uint8Array.from({ length: size }, () => random.nextIntUnsafe())),
+		),
+	)
+
+	const inbox = yield* Queue.unbounded<Effect.Effect<void>>()
+
+	const object = durableObject(socket => ({
+		message: frame => hear(room => room.webSocketMessage(Cloudflare.fromWebSocket(socket), frame)),
+		close: () => {
+			object.forget(socket)
+			hear(room => room.webSocketClose(Cloudflare.fromWebSocket(socket)))
+		},
+	}))
+
+	const services = yield* Layer.build(
+		Layer.mergeAll(
+			crypto,
+			RuntimeContext.phantom,
+			Layer.succeed(
+				Cloudflare.DurableObjectState,
+				// SAFETY: the room reaches only the members the fake has; any other is undefined and throws.
+				Cloudflare.fromDurableObjectState(object.native as Cloudflare.NativeDurableObjectState),
+			),
+		),
+	)
+
+	const handlers = yield* Effect.flatten(gameRoom).pipe(Effect.provideContext(services))
+
+	type Event<A, E, R = RuntimeContext> = (room: typeof handlers) => Effect.Effect<A, E, R>
+
+	const hear = <E>(event: Event<void, E>) =>
+		Queue.offerUnsafe(inbox, event(handlers).pipe(Effect.provideContext(services), Effect.orDie))
+
+	const ask = <A, E>(
+		event: Event<A, E, RuntimeContext | Cloudflare.DurableObjectState | Scope.Scope>,
+	) =>
+		Effect.gen(function* () {
+			const answer = yield* Deferred.make<A, E>()
+
+			yield* Queue.offer(
+				inbox,
+				event(handlers).pipe(
+					Effect.scoped,
+					Effect.provideContext(services),
+					Deferred.into(answer),
+					Effect.asVoid,
+				),
+			)
+
+			return yield* Deferred.await(answer)
+		})
+
+	const events = yield* Queue.take(inbox).pipe(
+		Effect.flatten,
+		Effect.forever,
+		Effect.forkScoped({ startImmediately: true }),
+	)
+
+	let named = Option.none<string>()
+
+	const { fetch } = yield* roomRoutes({
+		getByName: code => {
+			const only = Option.getOrElse(named, () => code)
+
+			if (only !== code) throw new Error(`Only room ${only} runs here, not ${code}`)
+			named = Option.some(only)
+
+			return {
+				create: hash => ask(room => room.create(hash)),
+				claim: (hash, held) => ask(room => room.claim(hash, held)),
+				fetch: request =>
+					ask(room => room.fetch.pipe(Effect.provideService(HttpServerRequest, request))),
+			}
+		},
+	}).pipe(Effect.provideContext(services))
+
+	const context = yield* Effect.context<never>()
+
+	return {
+		/** Ends only with the defect of an event no caller waits on. */
+		failed: Fiber.join(events),
+		/** Answers a request as the Backend worker does. */
+		fetch: HttpEffect.toWebHandlerWith<never, HttpServerRequest | Scope.Scope>(context)(
+			fetch.pipe(Effect.provideContext(services)),
+		),
+		/** When the Durable Object wakes by itself, if an alarm is set. */
+		alarm: object.alarm,
+		/** Wakes it, as workerd does at the alarm's time. */
+		wake: Effect.suspend(() => {
+			object.clearAlarm()
+
+			return ask(room => room.alarm())
+		}),
+		/** The room as the Durable Object stored it. */
+		stored: Effect.suspend(() => readStored(object.stored())),
+	}
+})

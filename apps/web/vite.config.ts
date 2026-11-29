@@ -1,4 +1,5 @@
 import { DevToolsVite } from "@effect/ui-devtools/node"
+import tailwindcss from "@tailwindcss/vite"
 import { defineConfig } from "vite-plus"
 import { freePort, recordServer } from "../../tools/devtools/servers.mjs"
 
@@ -7,6 +8,7 @@ const devTools = await freePort()
 export default defineConfig({
 	publicDir: "../../public",
 	plugins: [
+		tailwindcss(),
 		DevToolsVite.plugin({ dispatch: true, port: devTools }),
 		{
 			name: "settle-devtools-record",

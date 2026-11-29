@@ -57,7 +57,7 @@ const seatIn = text =>
 
 const ownHand = page =>
 	p(() =>
-		page.locator(".seat-summary dl").evaluate(dl => {
+		page.locator("[data-slot=seat-summary] dl").evaluate(dl => {
 			const hand = {}
 
 			for (const dt of dl.querySelectorAll("dt"))
@@ -70,7 +70,7 @@ const ownHand = page =>
 /** Every seat's card total as one tab shows it: its own resources, and counts for the rest. */
 const cardCounts = page =>
 	p(() =>
-		page.locator(".seat-summary").evaluateAll(panels => {
+		page.locator("[data-slot=seat-summary]").evaluateAll(panels => {
 			const counts = {}
 
 			for (const panel of panels) {
@@ -80,7 +80,7 @@ const cardCounts = page =>
 
 				for (const dd of panel.querySelectorAll("dd")) total += Number(dd.textContent)
 
-				for (const count of panel.querySelectorAll(".hand-count"))
+				for (const count of panel.querySelectorAll("[data-slot=hand-count]"))
 					total = Number.parseInt(String(count.textContent), 10)
 
 				counts[id] = total
@@ -95,7 +95,7 @@ const assertPrivate = seats =>
 	Effect.gen(function* () {
 		for (const seat of seats) {
 			const own = yield* p(() =>
-				seat.page.locator(".seat-summary").evaluateAll(panels => {
+				seat.page.locator("[data-slot=seat-summary]").evaluateAll(panels => {
 					const labels = []
 
 					for (const panel of panels)
@@ -118,10 +118,10 @@ const assertPrivate = seats =>
 const watched = [
 	"#setup-status",
 	"#turn-status",
-	".seat-summaries",
+	"[data-slot=seat-summaries]",
 	'[aria-label="Game log"]',
 	'[aria-label="Development cards"]',
-	".trade-controls",
+	"[data-slot=trade-controls]",
 ]
 
 const busy =
@@ -172,7 +172,7 @@ const act = (page, input) =>
 		)
 	})
 
-const piecesOf = page => p(() => page.locator(".owned-pieces").allTextContents())
+const piecesOf = page => p(() => page.locator("[data-slot=owned-pieces]").allTextContents())
 
 /** Waits until every tab shows the pieces the first tab shows. */
 const sync = seats =>
@@ -185,7 +185,7 @@ const sync = seats =>
 				seat.page.waitForFunction(expected => {
 					let shown = ""
 
-					for (const piece of document.querySelectorAll(".owned-pieces"))
+					for (const piece of document.querySelectorAll("[data-slot=owned-pieces]"))
 						shown += `${shown === "" ? "" : "|"}${String(piece.textContent)}`
 
 					return shown === expected
@@ -222,8 +222,8 @@ const openRoom = (browser, count) =>
 		for (const seat of Array.drop(seats, 1)) {
 			yield* p(() => seat.page.goto(invite))
 			yield* p(() => seat.page.locator("#join-room").click())
-			yield* p(() => seat.page.locator(".you").waitFor())
-			const you = yield* p(() => seat.page.locator(".you").textContent())
+			yield* p(() => seat.page.locator("[data-slot=you]").waitFor())
+			const you = yield* p(() => seat.page.locator("[data-slot=you]").textContent())
 			assert.equal(you, `You are seat ${seat.id}.`, "the room assigns the lowest free seat")
 		}
 
@@ -307,12 +307,12 @@ const tabTo = (page, id) =>
 		assert.fail(`Could not tab to ${id}`)
 	})
 
-const supplies = page => p(() => page.locator(".supply").allTextContents())
+const supplies = page => p(() => page.locator("[data-slot=supply]").allTextContents())
 
 const placeEnabled = page =>
 	p(() =>
 		page.waitForFunction(
-			() => document.querySelector(".placement-controls button").disabled === false,
+			() => document.querySelector("[data-slot=placement-controls] button").disabled === false,
 		),
 	)
 
@@ -356,7 +356,7 @@ const placeSetup = (seats, count, input) =>
 				yield* p(() => page.locator("#placement-target").selectOption(target))
 				yield* placeEnabled(page)
 				yield* act(page, () =>
-					page.locator(".placement-controls button").evaluate(button => {
+					page.locator("[data-slot=placement-controls] button").evaluate(button => {
 						button.click()
 						button.click()
 					}),
@@ -383,7 +383,11 @@ const placeSetup = (seats, count, input) =>
 			yield* p(() => page.waitForFunction(id => document.activeElement?.id === id, focus))
 
 			const owned = yield* p(() =>
-				page.locator(`.seat-summary[aria-label^="Seat ${actor.id} "] .owned-pieces`).textContent(),
+				page
+					.locator(
+						`[data-slot=seat-summary][aria-label^="Seat ${actor.id} "] [data-slot=owned-pieces]`,
+					)
+					.textContent(),
 			)
 
 			assert.ok(owned.includes(target), `seat ${actor.id} owns ${target}`)
@@ -675,7 +679,11 @@ const targetsFor = (page, kind) =>
 	})
 
 const supplyOf = (page, id) =>
-	p(() => page.locator(`.seat-summary[aria-label^="Seat ${id} "] .supply`).textContent()).pipe(
+	p(() =>
+		page
+			.locator(`[data-slot=seat-summary][aria-label^="Seat ${id} "] [data-slot=supply]`)
+			.textContent(),
+	).pipe(
 		Effect.map(text => {
 			const [settlements, roads, cities] = Array.map(
 				Array.fromIterable(text.matchAll(/(\d+) (settlements|roads|cities)/g)),
@@ -894,7 +902,9 @@ const gameJourney = browser =>
 			const actor = yield* actorOf(seats)
 			const option = yield* bestOption(actor.page)
 			yield* p(() => actor.page.locator("#placement-target").selectOption(option.value))
-			yield* act(actor.page, () => actor.page.locator(".placement-controls button").click())
+			yield* act(actor.page, () =>
+				actor.page.locator("[data-slot=placement-controls] button").click(),
+			)
 			yield* record("placement", { seat: actor.id, target: option.value, label: option.label })
 			yield* sync(seats)
 		}
@@ -1301,7 +1311,9 @@ const parityJourney = browser =>
 			const actor = yield* actorOf(seats)
 			const option = yield* bestOption(actor.page)
 			yield* p(() => actor.page.locator("#placement-target").selectOption(option.value))
-			yield* act(actor.page, () => actor.page.locator(".placement-controls button").click())
+			yield* act(actor.page, () =>
+				actor.page.locator("[data-slot=placement-controls] button").click(),
+			)
 			yield* sync(seats)
 		}
 
@@ -1538,7 +1550,7 @@ const placeFirst = page =>
 
 		yield* p(() => page.locator("#placement-target").selectOption(target))
 		yield* placeEnabled(page)
-		yield* act(page, () => page.locator(".placement-controls button").click())
+		yield* act(page, () => page.locator("[data-slot=placement-controls] button").click())
 	})
 
 /**
@@ -1584,7 +1596,9 @@ const clocksJourney = browser =>
 		}
 
 		const bPieces = yield* p(() =>
-			a.page.locator('.seat-summary[aria-label^="Seat B "] .owned-pieces').textContent(),
+			a.page
+				.locator('[data-slot=seat-summary][aria-label^="Seat B "] [data-slot=owned-pieces]')
+				.textContent(),
 		)
 
 		assert.match(bPieces, /v:/, "the room placed seat B's pieces")
@@ -1595,9 +1609,13 @@ const clocksJourney = browser =>
 		// inactivity and the bot placed its second turn. It joins again for the clocks below.
 		proof.placementAway = yield* clockText(a.page)
 		assert.match(proof.placementAway, /Seat B is away/)
-		yield* shows(b.page, "#status-banner .connection", "^Disconnected for inactivity\\.$")
+		yield* shows(
+			b.page,
+			"#status-banner [data-slot=connection]",
+			"^Disconnected for inactivity\\.$",
+		)
 		yield* p(() => b.page.locator("#rejoin-room").click())
-		yield* shows(b.page, "#status-banner .connection", "^Connected\\.$", 30000)
+		yield* shows(b.page, "#status-banner [data-slot=connection]", "^Connected\\.$", 30000)
 		proof.placementBack = yield* logShows(a.page, "^Seat B joined again\\.$")
 		yield* record("placement-absent", { away: proof.placementAway, back: proof.placementBack })
 
@@ -1638,7 +1656,11 @@ const clocksJourney = browser =>
 		)
 		// Seat C's roll clock is short at this scale; its turn may already have begun.
 		yield* shows(a.page, "#clock-status", "^Seat C to (roll|finish the turn): \\d+ s left\\.")
-		yield* shows(b.page, "#status-banner .connection", "^Disconnected for inactivity\\.$")
+		yield* shows(
+			b.page,
+			"#status-banner [data-slot=connection]",
+			"^Disconnected for inactivity\\.$",
+		)
 		yield* record("idle-turn", proof)
 
 		// Seats A and C roll and end turns at once and never discard; a seven's discard window
@@ -1755,9 +1777,14 @@ const absentJourney = browser =>
 		// Seat A plays its turn; seat B then idles through its roll and its turn.
 		yield* quickTurn(a)
 		yield* shows(a.page, "#clock-status", "^Seat B to roll: \\d+ s left\\.")
-		yield* shows(b.page, "#status-banner .connection", "^Disconnected for inactivity\\.$", 120000)
+		yield* shows(
+			b.page,
+			"#status-banner [data-slot=connection]",
+			"^Disconnected for inactivity\\.$",
+			120000,
+		)
 		const disconnected = yield* Clock.currentTimeMillis
-		proof.notice = yield* p(() => b.page.locator("#status-banner .notice").textContent())
+		proof.notice = yield* p(() => b.page.locator("#status-banner [data-slot=notice]").textContent())
 		assert.match(proof.notice, /^You were disconnected for inactivity/)
 		const joinLabel = yield* p(() => b.page.locator("#rejoin-room").textContent())
 		const reconnects = yield* p(() => b.page.locator("#reconnect").count())
@@ -1844,13 +1871,17 @@ const absentJourney = browser =>
 		yield* pause(3000)
 		assert.equal(sockets, 0, "seat B's tab opened no socket after the inactivity close")
 		const stillOff = yield* Clock.currentTimeMillis
-		const connection = yield* p(() => b.page.locator("#status-banner .connection").textContent())
+
+		const connection = yield* p(() =>
+			b.page.locator("#status-banner [data-slot=connection]").textContent(),
+		)
+
 		assert.equal(connection, "Disconnected for inactivity.")
 		proof.idleMillis = stillOff - disconnected
 
 		// Seat B joins again: the seat is back for every tab, with normal clocks.
 		yield* p(() => b.page.locator("#rejoin-room").click())
-		yield* shows(b.page, "#status-banner .connection", "^Connected\\.$")
+		yield* shows(b.page, "#status-banner [data-slot=connection]", "^Connected\\.$")
 		proof.joined = yield* logShows(a.page, "^Seat B joined again\\.$")
 		yield* p(() =>
 			a.page.waitForFunction(

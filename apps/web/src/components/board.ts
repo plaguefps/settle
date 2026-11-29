@@ -45,4 +45,4 @@ export const boardView = ({
 			"aria-label",
 			`Generated base board, seed ${board.seed}. 19 terrain hexes, 18 number tokens, 9 ports. Robber on hex ${pieces.robber}.${topology ? " Topology shows 54 vertices and 72 edges." : ""}`,
 		)
-		.class("island")
+		.class("block aspect-[720/660] h-auto w-full drop-shadow-[0_13px_11px_#193d4724]")

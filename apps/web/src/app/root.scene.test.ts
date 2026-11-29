@@ -93,7 +93,7 @@ describe("lobby", () => {
 				.toExist()
 				.expect(css("#rejoin-room"))
 				.toHaveText("Join again")
-				.expect(css("#status-banner .connection"))
+				.expect(css('#status-banner [data-slot="connection"]'))
 				.toHaveText("Disconnected from the room."),
 		)
 	})
@@ -133,7 +133,7 @@ describe("seat removal", () => {
 				.toBeAbsent()
 				.expect(css("#remove-seat-D"))
 				.toBeAbsent()
-				.expect(css(".remove-seat"))
+				.expect(css('button[id^="remove-seat-"]'))
 				.toHaveCount(2),
 		)
 	})
@@ -159,7 +159,9 @@ describe("seat removal", () => {
 		})
 
 	it("shows guests no Remove control", () => {
-		run(lobbyAs("B", ["A", "B", "C"]), s => s.expect(css(".remove-seat")).toHaveCount(0))
+		run(lobbyAs("B", ["A", "B", "C"]), s =>
+			s.expect(css('button[id^="remove-seat-"]')).toHaveCount(0),
+		)
 	})
 
 	for (const [claimed, open] of [
@@ -198,9 +200,9 @@ describe("seat removal", () => {
 			},
 			s =>
 				s
-					.expect(css("#status-banner .connection"))
+					.expect(css('#status-banner [data-slot="connection"]'))
 					.toHaveText("Removed from the room.")
-					.expect(css("#status-banner .notice"))
+					.expect(css('#status-banner [data-slot="notice"]'))
 					.toHaveText("The host removed you from the room.")
 					.expect(css("#new-room"))
 					.toHaveAttribute("href", "/")
@@ -236,9 +238,9 @@ describe("dead ends", () => {
 			},
 			s =>
 				s
-					.expect(css("#status-banner .connection"))
+					.expect(css('#status-banner [data-slot="connection"]'))
 					.toHaveText("Disconnected for inactivity.")
-					.expect(css("#status-banner .notice"))
+					.expect(css('#status-banner [data-slot="notice"]'))
 					.toHaveText(inactiveText)
 					.expect(css("#rejoin-room"))
 					.toHaveText("Join again")
@@ -251,7 +253,7 @@ describe("dead ends", () => {
 					.expect(css("#new-room"))
 					.toBeAbsent()
 					.click(css("#rejoin-room"))
-					.expect(css("#status-banner .connection"))
+					.expect(css('#status-banner [data-slot="connection"]'))
 					.toHaveText("Connecting to the room."),
 		)
 	})
@@ -359,7 +361,7 @@ describe("refused rooms", () => {
 	it("offers Join again and Reconnect for ambiguous seat cookies", () => {
 		run(refused("ambiguous-seat"), s =>
 			s
-				.expect(css("#status-banner .connection"))
+				.expect(css('#status-banner [data-slot="connection"]'))
 				.toHaveText("The room refused this browser.")
 				.expect(css("#rejoin-room"))
 				.toBeDisabled(false)
@@ -406,7 +408,7 @@ describe("refused rooms", () => {
 	it("offers Reconnect and Join again when the room refuses the socket of a held seat", () => {
 		run({ ...at(rollGame, "A"), connection: { kind: "stopped", reason: "socket-refused" } }, s =>
 			s
-				.expect(css("#status-banner .connection"))
+				.expect(css('#status-banner [data-slot="connection"]'))
 				.toHaveText("Disconnected: the room refuses this browser's connection.")
 				.expect(css("#reconnect"))
 				.toBeDisabled(false)
@@ -493,7 +495,7 @@ describe("requests in flight", () => {
 					.expect(css("#rejoin-room"))
 					.toBeDisabled()
 					.resolve(ProbeSeat, Message.RefusedProbe({ reason: "started" }))
-					.expect(css("#status-banner .connection"))
+					.expect(css('#status-banner [data-slot="connection"]'))
 					.toHaveText("The room refused this browser.")
 			},
 		)
@@ -574,7 +576,7 @@ describe("seven", () => {
 					? s.expect(css("#discard-brick")).toExist()
 					: s.expect(css("#discard-brick")).toBeAbsent()
 				)
-					.expect(css(".seat-summary dl"))
+					.expect(css('[data-slot="seat-summary"] dl'))
 					.toHaveCount(1),
 			)
 
@@ -602,7 +604,7 @@ describe("seven", () => {
 					? s.expect(css("#discard-brick")).toExist()
 					: s.expect(css("#discard-brick")).toBeAbsent()
 				)
-					.expect(css(".seat-summary dl"))
+					.expect(css('[data-slot="seat-summary"] dl'))
 					.toHaveCount(1),
 			)
 	})
@@ -648,11 +650,11 @@ describe("trade", () => {
 
 		run(at(game, "C"), s =>
 			s
-				.expect(css(".trade-controls"))
+				.expect(css('[data-slot="trade-controls"]'))
 				.toHaveText(
 					"Seat A offers seat B: give 1 brick; request 1 ore. Only acceptance moves cards.",
 				)
-				.expect(css(".trade-controls button"))
+				.expect(css('[data-slot="trade-controls"] button'))
 				.toHaveCount(0),
 		)
 	})

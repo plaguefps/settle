@@ -241,16 +241,16 @@ describe("setup", () => {
 					.toHaveText("Seat A. Roll the dice.")
 					.expect(css("#placement-target"))
 					.toHaveCount(0)
-					.expect(css(".supply"))
+					.expect(css('[data-slot="supply"]'))
 					.toHaveCount(count),
 			)
 
 			for (const seat of Array.take(["A", "B", "C", "D"] as const, count))
 				tab(room, seat, s =>
 					s
-						.expect(css(`${panel(seat)} .supply`))
+						.expect(css(`${panel(seat)} [data-slot="supply"]`))
 						.toHaveText("Supply remaining: 3 settlements, 13 roads, 4 cities.")
-						.expect(css(".seat-summary dl"))
+						.expect(css('[data-slot="seat-summary"] dl'))
 						.toHaveCount(1)
 						.expect(role("button", { name: "Roll dice" }))
 						.toHaveCount(seat === "A" ? 1 : 0),
@@ -281,7 +281,7 @@ describe("turns", () => {
 				.toExist()
 				.expect(css(`${panel("A")} dl`))
 				.toHaveText(handText(rolled.A))
-				.expect(css(`${panel("C")} .hand-count`))
+				.expect(css(`${panel("C")} [data-slot="hand-count"]`))
 				.toHaveText(`${cardCount(rolled.C)} cards in hand`)
 				.expect(css("#turn-status"))
 				.toHaveText("Seat A. Build, trade or end turn.")
@@ -303,7 +303,7 @@ describe("turns", () => {
 			s
 				.expect(css(`${panel("C")} dl`))
 				.toHaveText(handText(rolled.C))
-				.expect(css(`${panel("A")} .hand-count`))
+				.expect(css(`${panel("A")} [data-slot="hand-count"]`))
 				.toHaveText(`${cardCount(rolled.A)} cards in hand`),
 		)
 	})
@@ -369,7 +369,7 @@ describe("turns", () => {
 					s.expect(css(`${panel(seat)} dl`)).toHaveText(handText(handOf(game, seat))),
 					(at, other) =>
 						at
-							.expect(css(`${panel(other)} .hand-count`))
+							.expect(css(`${panel(other)} [data-slot="hand-count"]`))
 							.toHaveText(`${cardCount(handOf(game, other))} cards in hand`),
 				),
 			)
@@ -426,7 +426,7 @@ describe("turns", () => {
 					.pipe(seatRoom.answers(1))
 					.expect(text(`Seat A placed a ${kind} at ${target}.`))
 					.toExist()
-					.expect(css(`${panel("A")} .owned-pieces`))
+					.expect(css(`${panel("A")} [data-slot="owned-pieces"]`))
 					.toHaveText(new RegExp(target))
 					.expect(css(`${panel("A")} dl`))
 					.toHaveText(handText(paid)),
@@ -434,9 +434,9 @@ describe("turns", () => {
 
 			tab(room, "B", s =>
 				s
-					.expect(css(`${panel("A")} .owned-pieces`))
+					.expect(css(`${panel("A")} [data-slot="owned-pieces"]`))
 					.toHaveText(new RegExp(target))
-					.expect(css(`${panel("A")} .hand-count`))
+					.expect(css(`${panel("A")} [data-slot="hand-count"]`))
 					.toHaveText(`${cardCount(paid)} cards in hand`),
 			)
 		})
@@ -452,9 +452,9 @@ describe("turns", () => {
 			s
 				.expect(css(`${panel("A")} dd`))
 				.toHaveCount(5)
-				.expect(css(`${panel("B")} .hand-count`))
+				.expect(css(`${panel("B")} [data-slot="hand-count"]`))
 				.toHaveText(`${count("B")} cards in hand`)
-				.expect(css(`${panel("C")} .hand-count`))
+				.expect(css(`${panel("C")} [data-slot="hand-count"]`))
 				.toHaveText(`${count("C")} cards in hand`)
 				.expect(css(`${panel("B")} dd`))
 				.toHaveCount(0)
@@ -470,7 +470,7 @@ describe("turns", () => {
 			s
 				.expect(css(`${panel("B")} dd`))
 				.toHaveCount(5)
-				.expect(css(`${panel("A")} .hand-count`))
+				.expect(css(`${panel("A")} [data-slot="hand-count"]`))
 				.toHaveText(`${count("A")} cards in hand`),
 		)
 	})
@@ -684,7 +684,7 @@ describe("negotiation", () => {
 				.toHaveCount(0),
 		)
 
-		tab(room, "C", s => s.expect(css(".trade-controls button")).toHaveCount(0))
+		tab(room, "C", s => s.expect(css('[data-slot="trade-controls"] button')).toHaveCount(0))
 
 		tab(room, "B", (s, seatRoom) =>
 			s

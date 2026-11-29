@@ -42,7 +42,7 @@ const isElement = (node: Locate.Node) => Option.isSome(tagOf(node))
 type Test = (node: Locate.Node) => boolean
 
 const simple =
-	/^(?:(?<tag>[a-z][\w-]*)|#(?<id>[\w-]+)|\.(?<className>[\w-]+)|\[(?<attr>[\w-]+)(?:(?<op>\^?=)"(?<value>[^"]*)")?\])/
+	/^(?:(?<tag>[a-z][\w-]*)|#(?<id>[\w-]+)|\[(?<attr>[\w-]+)(?:(?<op>\^?=)"(?<value>[^"]*)")?\])/
 
 const attrTest =
 	(name: string, op: Option.Option<string>, value: string): Test =>
@@ -76,20 +76,11 @@ const simpleAt = (source: string, rest: string): readonly [Test, number] => {
 					node =>
 						Option.contains(attrOf(node, "id"), id),
 				onNone: () =>
-					Option.match(group("className"), {
-						onSome:
-							(className): Test =>
-							node =>
-								Option.exists(attrOf(node, "class"), classes =>
-									Array.contains(Str.split(/\s+/)(classes), className),
-								),
-						onNone: () =>
-							attrTest(
-								Option.getOrElse(group("attr"), () => ""),
-								group("op"),
-								Option.getOrElse(group("value"), () => ""),
-							),
-					}),
+					attrTest(
+						Option.getOrElse(group("attr"), () => ""),
+						group("op"),
+						Option.getOrElse(group("value"), () => ""),
+					),
 			}),
 	})
 
@@ -115,7 +106,7 @@ const strictDescendants = (node: Locate.Node): ReadonlyArray<Locate.Node> =>
 
 /**
  * The elements a CSS selector matches, in document order. It reads the subset
- * these tests use: tag names, `#id`, `.class`, `[attr]`, `[attr="value"]`,
+ * these tests use: tag names, `#id`, `[attr]`, `[attr="value"]`,
  * `[attr^="prefix"]`, and descendant combinators.
  */
 export const css = (selector: string): Locate.Locator => {

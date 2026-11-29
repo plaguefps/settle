@@ -1,0 +1,21 @@
+{
+	"name": "@settle/e2e",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Plays of several real web client tabs against the real GameRoom, in-process.",
+	"type": "module",
+	"scripts": {
+		"typecheck": "vp check --no-fmt --no-lint",
+		"test": "vp test run"
+	},
+	"devDependencies": {
+		"@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@94271bb",
+		"@settle/game-engine": "workspace:*",
+		"@settle/protocol": "workspace:*",
+		"@settle/server": "workspace:*",
+		"@settle/tsconfig": "workspace:*",
+		"@settle/web": "workspace:*",
+		"effect": "4.1.6",
+		"vite-plus": "1.5.1"
+	}
+}

@@ -1,0 +1,90 @@
+import { Locator } from "@effect/ui/testing"
+import { removedClose } from "@settle/protocol"
+import { byId } from "@settle/web/test/play"
+import { Effect, Option } from "effect"
+import { describe, expect } from "vite-plus/test"
+import {
+	clock,
+	closed,
+	createRoom,
+	dialed,
+	expectConverged,
+	joinRoom,
+	marked,
+	passes,
+	play,
+	plain,
+	received,
+	status,
+} from "./table"
+
+const seats = Locator.attr("aria-label", "Seats")
+
+const setup = byId("setup-status")
+
+describe("a lobby", () => {
+	play("seats three browsers, and the host starts the game for all of them", table =>
+		Effect.gen(function* () {
+			const A = yield* createRoom(table)
+
+			yield* A.page.expect(Locator.text("You are seat A, the host.")).toExist()
+
+			const B = yield* joinRoom(table)
+			const C = yield* joinRoom(table)
+
+			// An invited browser holds no seat yet, so its first dial is refused before it opens.
+			expect(dialed(A)).toEqual([plain(table)])
+			expect(dialed(B)).toEqual([marked(table), marked(table)])
+			expect(dialed(C)).toEqual([marked(table), marked(table)])
+
+			yield* B.page.expect(Locator.text("You are seat B.")).toExist()
+			yield* C.page.expect(Locator.text("You are seat C.")).toExist()
+
+			for (const { page } of [A, B, C]) {
+				yield* page.expect(status).toHaveText(/Connected\./)
+				yield* page.expect(seats).toHaveText(/Seat C: taken.*Seat D: open/)
+			}
+
+			yield* expectConverged(table, [A, B, C])
+
+			yield* A.page.click("Start game with 3 seats")
+			yield* A.page.expect(setup).toHaveText(/Seat A .* Place a settlement/)
+			yield* B.page.expect(setup).toHaveText(/Seat A .* is placing a settlement/)
+			yield* C.page.expect(setup).toHaveText(/Seat A .* is placing a settlement/)
+
+			for (const { page } of [A, B, C])
+				yield* page.expect(clock).toHaveText("Seat A to place a settlement and road: 180 s left.")
+
+			yield* expectConverged(table, [A, B, C])
+		}),
+	)
+
+	play("closes a removed seat for good, and gives it to the next browser that joins", table =>
+		Effect.gen(function* () {
+			const A = yield* createRoom(table)
+			const removed = yield* joinRoom(table)
+			const C = yield* joinRoom(table)
+
+			yield* A.page.click(byId("remove-seat-B"))
+			expect(closed(removed)).toEqual([Option.none(), Option.some(removedClose.code)])
+			yield* removed.page.expect(status).toHaveText(/The host removed you from the room\./)
+			yield* A.page.expect(seats).toHaveText(/Seat B: open/)
+			yield* C.page.expect(seats).toHaveText(/Seat B: open/)
+
+			const before = received(removed).length
+
+			yield* passes(table, "60 seconds")
+			expect(dialed(removed)).toHaveLength(2)
+
+			const B = yield* joinRoom(table)
+
+			yield* B.page.expect(Locator.text("You are seat B.")).toExist()
+			yield* A.page.click("Start game with 3 seats")
+			yield* B.page.expect(setup).toHaveText(/Seat A .* is placing a settlement/)
+			yield* expectConverged(table, [A, B, C])
+
+			expect(received(removed)).toHaveLength(before)
+			yield* removed.page.expect(status).toHaveText(/Removed from the room\./)
+		}),
+	)
+})

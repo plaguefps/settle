@@ -11,13 +11,13 @@ vp install --frozen-lockfile
 vpr dev
 ```
 
-Open [localhost:5199](http://localhost:5199). `vpr dev` starts the web site and the room worker together. `vpr dev:web` starts the site alone, which cannot create a room.
+Open the `url` it prints, [localhost:5199](http://localhost:5199) unless that port is taken. `vpr dev` starts the web site and the room worker together. `vpr dev:web` starts the site alone, which cannot create a room.
 
 ## Rooms and seats
 
 Choose **Create a room**. You become seat A, the host, and the address becomes the invite link `/r/<code>`. Share it. Each player who opens the link and joins takes the next open seat. The host can remove a player before the game starts. Start once seats A to C or A to D are taken.
 
-A seat belongs to the browser that joined. Reloading or reconnecting returns to the same seat. To play several seats on one machine, open each in a separate browser profile, or use the hosts `b.localhost:5199`, `c.localhost:5199`, and `d.localhost:5199`.
+A seat belongs to the browser that joined. Reloading or reconnecting returns to the same seat. To play several seats on one machine, open each in a separate browser profile, or use the hosts `b.localhost`, `c.localhost`, and `d.localhost` on the same port.
 
 Each browser shows only its own resources and development cards. Other seats appear as card counts. The room rolls the dice, shuffles the deck, and draws stolen cards.
 

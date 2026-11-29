@@ -10,7 +10,7 @@
 // Drives real sockets against a running `alchemy dev` stack and writes one JSON
 // transcript per lane. Usage:
 //
-//   node apps/server/test/probe.mjs <lane> [--origin http://localhost:5199] [--out file.json]
+//   node apps/server/test/probe.mjs <lane> --origin <url vpr dev printed> [--out file.json]
 //                                          [--idle 40] [--runs 6] [--submits 30]
 //
 // Lanes: smoke, claim, auth, origin, turns, forged-seat, duplicate, hibernate,
@@ -25,7 +25,7 @@ import { parseArgs } from "node:util"
 const { positionals, values } = parseArgs({
 	allowPositionals: true,
 	options: {
-		origin: { type: "string", default: "http://localhost:5199" },
+		origin: { type: "string" },
 		out: { type: "string" },
 		dir: { type: "string", default: "." },
 		idle: { type: "string", default: "40" },
@@ -34,6 +34,8 @@ const { positionals, values } = parseArgs({
 		timeout: { type: "string", default: "5000" },
 	},
 })
+
+if (values.origin === undefined) throw new Error("Set --origin to the url that vpr dev printed.")
 
 const origin = values.origin.replace(/\/$/, "")
 

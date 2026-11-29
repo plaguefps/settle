@@ -14,7 +14,8 @@
 		"check": "vp check --deny-warnings",
 		"prepare": "effect-tsgo patch --no-typescript --oxlint",
 		"test:lint": "node --test tools/oxlint/anti-slop/effect/tests/rules.test.mjs",
-		"test": "vp run test:lint && vp run --filter '@settle/*' test"
+		"test:devtools": "node --test tools/devtools/mcp.test.mjs",
+		"test": "vp run test:lint && vp run test:devtools && vp run --filter '@settle/*' test"
 	},
 	"devDependencies": {
 		"@alchemy.run/cloudflare": "2.0.0-beta.87",

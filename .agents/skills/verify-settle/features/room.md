@@ -8,7 +8,7 @@ Only one stack fits on a host at a time: the Backend binds fixed port 1337 and t
 
 ```sh
 ss -ltnp | grep -E ':(1337|5199)\b' && echo "busy: stop the other stack first"
-setsid vpr dev:rooms > "$RUN/dev.log" 2>&1 & echo $! > "$RUN/dev.pid"
+setsid vpr dev > "$RUN/dev.log" 2>&1 & echo $! > "$RUN/dev.pid"
 grep -m1 'Done:' "$RUN/dev.log"   # wait for: Done: 2 succeeded
 ```
 

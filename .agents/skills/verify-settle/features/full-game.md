@@ -2,7 +2,7 @@
 
 Use this map to verify one uninterrupted three-seat room game, from initial placement through an actual own-turn victory at ten or more points. Use the parent skill's launch, doctor, native preview input, recording, and cleanup procedures, and [the room map](room.md) for the stack and one tab per seat. Four-seat and individual input-path checks remain separate journeys.
 
-A room game runs on `vpr dev:rooms` with one browser context, and so one cookie jar, per seat. A second tab in the same jar opens as the seat that jar already holds, with no join step. The room refuses a connection with 409 `ambiguous-seat` only when one jar holds cookies for two different seats of the room. With preview tools, give each seat its own `*.localhost` host. Follow the steps below in the tab whose seat must act; only that tab has controls. No tab shows another seat's hand or held cards. The room rolls dice, shuffles the deck, and draws thefts, so nothing in a tab can force or replay them.
+A room game runs on `vpr dev` with one browser context, and so one cookie jar, per seat. A second tab in the same jar opens as the seat that jar already holds, with no join step. The room refuses a connection with 409 `ambiguous-seat` only when one jar holds cookies for two different seats of the room. With preview tools, give each seat its own `*.localhost` host. Follow the steps below in the tab whose seat must act; only that tab has controls. No tab shows another seat's hand or held cards. The room rolls dice, shuffles the deck, and draws thefts, so nothing in a tab can force or replay them.
 
 ## Preserve the session and evidence
 

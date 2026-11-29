@@ -5,7 +5,8 @@
 	"scripts": {
 		"build": "vp run -r build",
 		"typecheck": "vp check --no-fmt --no-lint",
-		"dev": "vp run -r --parallel dev",
+		"dev": "alchemy dev --no-input infra/alchemy.run.ts",
+		"dev:web": "vp run --filter @settle/web dev",
 		"lint": "vp lint --deny-warnings .",
 		"lint:fix": "vp lint --fix --deny-warnings .",
 		"format": "vp fmt --write .",
@@ -13,8 +14,7 @@
 		"check": "vp check --deny-warnings",
 		"prepare": "effect-tsgo patch --no-typescript --oxlint",
 		"test:lint": "node --test tools/oxlint/anti-slop/effect/tests/rules.test.mjs",
-		"test": "vp run test:lint && vp run --filter '@settle/*' test",
-		"dev:rooms": "alchemy dev --no-input infra/alchemy.run.ts"
+		"test": "vp run test:lint && vp run --filter '@settle/*' test"
 	},
 	"devDependencies": {
 		"@alchemy.run/cloudflare": "2.0.0-beta.87",

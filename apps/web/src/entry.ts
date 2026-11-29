@@ -1,4 +1,4 @@
-import { Clipboard } from "@effect/platform-browser"
+import { BrowserSocket, Clipboard } from "@effect/platform-browser"
 import { BrowserHost } from "@effect/ui/html"
 import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
@@ -12,6 +12,8 @@ const Main = BrowserHost.mount(
 	App,
 	{ origin: window.location.origin, code: codeOf(window.location.pathname) },
 	document.getElementById("root")!,
-).pipe(Layer.provide([FetchHttpClient.layer, Clipboard.layer]))
+).pipe(
+	Layer.provide([FetchHttpClient.layer, Clipboard.layer, BrowserSocket.layerWebSocketConstructor]),
+)
 
 Layer.launch(Main).pipe(Effect.runFork)

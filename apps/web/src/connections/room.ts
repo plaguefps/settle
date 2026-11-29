@@ -1,4 +1,3 @@
-import { BrowserSocket } from "@effect/platform-browser"
 import { Subscription } from "@effect/ui"
 import {
 	roomPaths,
@@ -166,9 +165,7 @@ export const connect = ({ url, epoch }: ConnectionRequest) =>
 		Effect.gen(function* () {
 			const { current } = yield* RoomSocket
 
-			const opened = yield* Effect.exit(
-				openChannel({ url, epoch }).pipe(Effect.provide(BrowserSocket.layerWebSocketConstructor)),
-			)
+			const opened = yield* Effect.exit(openChannel({ url, epoch }))
 
 			if (Exit.isFailure(opened)) return Stream.make(Message.FailedSocket({ epoch }))
 

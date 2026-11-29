@@ -13,6 +13,7 @@ Settle is a Vite+ workspace monorepo for browser-based base Catan for three or f
 | `packages/protocol`    | Schema-backed HTTP and WebSocket contracts. `ServerMessage` can carry only per-seat views, never `Game` or `Setup`.                    |
 | `packages/bots`        | Heuristic bot decisions from one seat's own view. The room calls it when a clock runs out and for absent seats; see its README.        |
 | `packages/tsconfig`    | Shared TypeScript configuration used by all source workspaces.                                                                         |
+| `tests/e2e`            | Plays of several real client tabs against the real room, in-process. Nothing depends on it.                                            |
 
 `infra/` owns infrastructure and deployment composition. `infra/alchemy.run.ts` composes the Vite `Web` site, whose entry `apps/web/src/worker.ts` forwards `/api/*` to the `Backend` worker over a service binding. Run it locally with `vpr dev:online` (`alchemy dev --no-input`). Never run `alchemy deploy` without the operator's go.
 
@@ -24,6 +25,7 @@ server      -> game-model, protocol, game-engine, bots
 protocol    -> game-model, game-engine
 bots        -> game-model, game-engine
 game-engine -> game-model
+tests/e2e   -> web, server, game-engine, protocol
 ```
 
 `apps/web/src` keeps its entry modules (`entry.ts`, `worker.ts`) and `style.css` at the top. Everything else is in four directories:
@@ -35,7 +37,7 @@ game-engine -> game-model
 | `canvas`      | The board's custom element, Pixi renderer, textures and SVG artwork, and the projection schemas they take. Its source imports nothing from the other three. |
 | `connections` | The room socket.                                                                                                                                            |
 
-Internal packages export TypeScript source. Package tests live beside their code. `tests/e2e` is reserved for cross-application scenarios, `infra` for deployment composition, and `public` for shared game assets served by Vite.
+Internal packages export TypeScript source. Package tests live beside their code. `tests/e2e` holds cross-application scenarios, `infra` is reserved for deployment composition, and `public` for shared game assets served by Vite.
 
 ## State and rendering
 
@@ -82,6 +84,8 @@ The client runs on Effect UI, a public preview pinned to one pkg.pr.new snapshot
 While `vpr dev` or `vpr dev:online` runs, the Effect UI DevTools overlay sits in a corner of each page, and agents can read the open page's messages, Commands and Model over MCP at `http://127.0.0.1:4774/mcp`, which `.mcp.json` configures. Start with `list_sessions`: each tab load is one session. `dispatch` is on and runs the real update and Commands, so it can make moves in the room. Use it to inspect and reproduce; acceptance still needs real input. A change to the app reloads the page and restores the Model, but interrupts in-flight Commands: a tab that was waiting to reconnect, or for the room's answer, keeps waiting until Reconnect now or a manual reload. The console names the interrupted Commands. Only one checkout can hold port 4774. If a second dev server warns that DevTools could not start, the MCP server shows the other one's pages. Builds include none of this.
 
 Plays (`apps/web/src/app/*.play.test.ts`) mount the real app and run its Commands and Subscriptions over scripted sockets, HTTP replies and a test clock, so broken wiring between them fails `vpr test`. `apps/web/test/room-play.ts` holds the scripted room and runs each scenario under five render flushes. Assert what the player or the room observes: text, controls, frames, URLs and close codes. Pixi, real focus and cookies stay with the browser runners.
+
+`tests/e2e/*.play.test.ts` mount several real tabs, each with its own cookie jar, against the real site worker, Backend routes and `GameRoom` handlers in one process on one `TestClock`, so a client and a room that drift apart in protocol, clocks, absence or rejoin fail `vpr test` in seconds. `apps/server/test/in-process.ts` runs the handlers over a fake native Durable Object state and takes one room event at a time; `tests/e2e/table.ts` holds the browsers, the network and the steps. `passes` wakes the room at each alarm it set. Seats come only from create and claim requests. They do not prove hibernation, real alarms, workerd's sockets, input gates or RPC, or a browser's own cookies: those stay with `room.integ.test.ts` and the browser journeys.
 
 Use the [verify-settle control skill](.agents/skills/verify-settle/SKILL.md) to launch an isolated instance, drive public UI journeys, capture evidence, and clean up owned processes. Browser proof supplements Story, Scene, and engine tests.
 

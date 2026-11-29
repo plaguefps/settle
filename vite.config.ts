@@ -44,7 +44,8 @@ export default defineConfig({
 				// Effect UI is a public preview whose every export is marked experimental, and the web
 				// client's HTTP, socket and clipboard modules are marked unstable in effect 4.1.6, so both
 				// rules would flag each use. The pinned versions in apps/web/package.json are the guard.
-				files: ["apps/web/**"],
+				// The plays in tests/e2e drive that client, and the worker through effect/http.
+				files: ["apps/web/**", "tests/e2e/**"],
 				rules: {
 					"effecttsgo/experimental-api-usage": "off",
 					"effecttsgo/unstable-api-usage": "off",

@@ -1,0 +1,72 @@
+import type * as Socket from "effect/socket/Socket"
+import { Clipboard } from "@effect/platform-browser"
+import { Html } from "@effect/ui/html"
+import { Locator, TestHost } from "@effect/ui/testing"
+import { Effect, Layer, Schema } from "effect"
+import { FetchHttpClient } from "effect/http"
+import { WebSocketConstructor } from "effect/socket/Socket"
+import { describe, it } from "vite-plus/test"
+
+const isIdentified = Schema.is(Schema.Struct({ attrs: Schema.Struct({ id: Schema.String }) }))
+
+const unused = () => {
+	// The page only focuses. Another host call is one no Play has scripted.
+	throw new Error("The Play's host only records focus")
+}
+
+/** The browser one tab runs in: `focused` gets the id of each rendered element the page focuses. */
+export const browser = ({
+	fetch,
+	dial,
+	focused,
+}: {
+	readonly fetch: typeof globalThis.fetch
+	readonly dial: (url: string) => Socket.WebSocketLike
+	readonly focused: Array<string>
+}) =>
+	Layer.mergeAll(
+		FetchHttpClient.layer.pipe(Layer.provideMerge(Layer.succeed(FetchHttpClient.Fetch, fetch))),
+		Clipboard.layer,
+		Layer.succeed(Html.Host, {
+			focus: element => {
+				focused.push(isIdentified(element) ? element.attrs.id : "an element without an id")
+			},
+			blur: unused,
+			scrollIntoView: unused,
+			measure: unused,
+			select: unused,
+			requestSubmit: unused,
+			showPicker: unused,
+		}),
+		Layer.succeed(WebSocketConstructor, dial),
+	)
+
+export const byId = (id: string) => Locator.attr("id", id)
+
+/** Runs `act` outside the page, such as a socket event, and everything it causes inside. */
+export const happens = (act: () => void) => Effect.sync(act).pipe(Effect.andThen(TestHost.settle))
+
+type NamedFlush = readonly [name: string, flush: TestHost.Flush]
+
+/** A browser renders between whatever work arrives, so each scenario runs under every one. */
+export const flushes: ReadonlyArray<NamedFlush> = [
+	["in turn", "queued"],
+	["first", "first"],
+	["last", "last"],
+	["at seed 1", { seed: 1 }],
+	["at seed 2", { seed: 2 }],
+]
+
+/** One test per render flush in `flushes`. */
+export const everyFlush = ({
+	name,
+	flushes,
+	run,
+}: {
+	readonly name: string
+	readonly flushes: ReadonlyArray<NamedFlush>
+	readonly run: (flush: TestHost.Flush) => Promise<void>
+}) =>
+	describe(name, () => {
+		it.each(flushes)("rendering %s", (_, flush) => run(flush))
+	})

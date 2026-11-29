@@ -5,8 +5,19 @@ type Listener = (event: Socket.WebSocketEvent) => void
 
 type EventName = "open" | "message" | "error" | "close"
 
-/** A scripted browser WebSocket. The test plays the room's side of the connection. */
-export const fakeSocket = () => {
+/** What the far end of the connection learns from the page. */
+type FarEnd = {
+	readonly sent: (data: Parameters<Socket.WebSocketLike["send"]>[0]) => void
+	readonly closed: (code: number) => void
+}
+
+const nobody: FarEnd = { sent: () => {}, closed: () => {} }
+
+/**
+ * A browser WebSocket. The test plays the room's side of the connection, or gives a `farEnd` that
+ * hears what the page does.
+ */
+export const fakeSocket = (farEnd: FarEnd = nobody) => {
 	const listeners: Record<EventName, Array<Listener>> = {
 		open: [],
 		message: [],
@@ -38,9 +49,11 @@ export const fakeSocket = () => {
 		close: code => {
 			state.closedWith = Option.some(code ?? 1005)
 			state.readyState = 3
+			farEnd.closed(code ?? 1005)
 		},
 		send: data => {
 			state.sent.push(data)
+			farEnd.sent(data)
 		},
 	}
 

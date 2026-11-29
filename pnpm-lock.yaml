@@ -183,6 +183,33 @@ importers:
 
   packages/tsconfig: {}
 
+  tests/e2e:
+    devDependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@94271bb
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@94271bb(effect@4.1.6)
+      '@settle/game-engine':
+        specifier: workspace:*
+        version: link:../../packages/game-engine
+      '@settle/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@settle/server':
+        specifier: workspace:*
+        version: link:../../apps/server
+      '@settle/tsconfig':
+        specifier: workspace:*
+        version: link:../../packages/tsconfig
+      '@settle/web':
+        specifier: workspace:*
+        version: link:../../apps/web
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6
+      vite-plus:
+        specifier: 1.5.1
+        version: 1.5.1(@types/node@26.6.6)(@vitest/ui@5.1.0(vitest@5.1.0))(yaml@2.9.1)
+
 packages:
 
   '@alchemy.run/acme@2.0.0-beta.87':

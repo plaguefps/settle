@@ -6,7 +6,10 @@ const require = createRequire(import.meta.url)
 
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright")
 
-const origin = process.env.BOARD_TEST_ORIGIN || "http://localhost:5199"
+const origin = process.env.BOARD_TEST_ORIGIN
+
+// No default: another checkout's stack may hold any port.
+assert.ok(origin, "Set BOARD_TEST_ORIGIN to the url that vpr dev printed.")
 
 const evidence = process.env.ROOM_EVIDENCE || "/tmp/settle-room-evidence"
 

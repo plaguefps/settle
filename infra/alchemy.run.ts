@@ -23,7 +23,8 @@ export default Alchemy.Stack(
 			env: { BACKEND: Backend },
 			// Website.Foldkit added this fallback for a client-only build; Website.Vite does not.
 			assets: { runWorkerFirst: ["/api/*"], notFoundHandling: "single-page-application" },
-			dev: { host: "127.0.0.1", port, strictPort: true },
+			// Takes the next free port when another checkout's stack holds this one.
+			dev: { host: "127.0.0.1", port },
 		})
 
 		return { url: web.url }

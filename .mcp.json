@@ -1,5 +1,8 @@
 {
 	"mcpServers": {
-		"effect-ui": { "type": "http", "url": "http://127.0.0.1:4774/mcp" }
+		"effect-ui": {
+			"command": "sh",
+			"args": ["-c", "exec node \"$(git rev-parse --show-toplevel)/tools/devtools/mcp.mjs\""]
+		}
 	}
 }

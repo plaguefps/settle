@@ -4,21 +4,21 @@ Drive a private room from one preview tab per seat against the local worker. The
 
 ## Launch the stack
 
-Only one stack fits on a host at a time: the Backend binds fixed port 1337 and the site binds 5199, and `vpr test` boots its own stack too. Check first, then launch from the checkout root on a clean install:
+Each checkout can run its own stack beside the others. A stack prefers port 5199 for the site and 1337 for the Backend, and takes the next free ones when they are busy. Never assume a port: another checkout's game may answer on it. Launch from the checkout root on a clean install, and read the site's address from your own log:
 
 ```sh
-ss -ltnp | grep -E ':(1337|5199)\b' && echo "busy: stop the other stack first"
 setsid vpr dev > "$RUN/dev.log" 2>&1 & echo $! > "$RUN/dev.pid"
 grep -m1 'Done:' "$RUN/dev.log"   # wait for: Done: 2 succeeded
+grep -o "url: '[^']*'" "$RUN/dev.log"   # your site's origin
 ```
 
 Every decision runs on a room clock (180 s placement turn, 10 s roll, 60 s turn plus 15 s per action up to 90 s, 10 s robber, victim, free road and offer, 15 s discard window). A manual journey that pauses longer than a clock sees the room act for the seat. Start the stack with `SETTLE_CLOCK_SCALE=<factor>` in its environment to scale every clock: `10` for slow manual play, `0.2` for the clocks journey. The worker logs `GameRoom instance started` with the `clockScale` it read. Only the worker's environment sets it; no request can.
 
-Every resource must log `(local)`: `[Backend] created (local)` and `[Web] created (local)`. Never run `alchemy deploy`. Stop the stack with `kill -- -$(cat "$RUN/dev.pid")` and confirm both ports are free. The Alchemy sidecar that serves both ports runs in its own session, so a port can stay busy after that. Then read the listener's PID from `ss -ltnp`, confirm its command runs from your checkout and its process group is not your shell's, and stop that group.
+Every resource must log `(local)`: `[Backend] created (local)` and `[Web] created (local)`. Never run `alchemy deploy`. Stop the stack with `kill -- -$(cat "$RUN/dev.pid")` and confirm that the ports your log names are free. The Alchemy sidecar that serves both ports runs in its own session, so a port can stay busy after that. Then read the listener's PID from `ss -ltnp`, confirm its command runs from your checkout and its process group is not your shell's, and stop that group.
 
 ## One cookie jar per seat
 
-A seat is an HttpOnly, `Secure`, `SameSite=Strict` cookie scoped to `/api/rooms/<code>`. One browser holds one seat per room, so every seat needs its own cookie jar. Preview tabs in one profile share a jar, but cookies are per host, and Chromium resolves every `*.localhost` name to loopback and treats it as a secure context. Give each seat its own host on the same stack:
+A seat is an HttpOnly, `Secure`, `SameSite=Strict` cookie scoped to `/api/rooms/<code>`. One browser holds one seat per room, so every seat needs its own cookie jar. Preview tabs in one profile share a jar, but cookies are per host, and Chromium resolves every `*.localhost` name to loopback and treats it as a secure context. Give each seat its own host on the same stack. This guide writes `5199`; use your own port:
 
 | Seat | Origin |
 | ---- | ------ |

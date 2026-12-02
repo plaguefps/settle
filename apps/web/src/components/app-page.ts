@@ -17,7 +17,7 @@ const lobbyOf = (model: AppModel): Option.Option<LobbyView> =>
 		view.kind === "lobby" ? Option.some(view) : Option.none(),
 	)
 
-const roomLabel = cn(microLabel, "whitespace-nowrap text-muted narrow:text-[9px]")
+const roomLabel = cn(microLabel, "whitespace-nowrap text-muted narrow:text-9")
 
 const roomControls = (model: AppModel, h: Html.H<Message>) => [
 	...Option.toArray(
@@ -35,7 +35,7 @@ const roomControls = (model: AppModel, h: Html.H<Message>) => [
 			h.a
 				.attr("href", "/")
 				.class(
-					cn(focusRing, "text-[13px] font-semibold whitespace-nowrap underline underline-offset-3"),
+					cn(focusRing, "text-13 font-semibold whitespace-nowrap underline underline-offset-3"),
 				)
 				.children("New room"),
 		),
@@ -122,7 +122,9 @@ export const appView = (model: AppModel, h: Html.H<Message>) =>
 									.id("lobby-error")
 									.attr("role", "alert")
 									.class(
-										"mt-3.5 rounded-sm border-l-4 border-danger bg-danger-soft px-3.5 py-2.5 text-[14px]",
+										cn(
+											"mt-3.5 rounded-sm border-l-4 border-danger bg-danger-soft px-3.5 py-2.5 text-14",
+										),
 									)
 									.children(text),
 							),

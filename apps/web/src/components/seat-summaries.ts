@@ -1,6 +1,7 @@
 import type { Html } from "@effect/ui/html"
 import { type SeatId, type PlayerView } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
+import { cn } from "cn"
 import { Array, Option } from "effect"
 import { type Message } from "../app/message"
 import { type Placement } from "../app/screen"
@@ -24,17 +25,17 @@ export const seatSummaries = ({
 }) =>
 	h.section
 		.attr("data-slot", "seat-summaries")
-		.class("my-6 grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-6")
+		.class(cn("my-6 grid grid-cols-seats gap-6"))
 		.attr("aria-label", "Seats and initial resources")
 		.children(
 			Array.map(setup.seats, seat =>
 				h.article
 					.attr("data-slot", "seat-summary")
-					.class("min-w-0 border-t-2 border-line-strong pt-3.5 text-[12px] leading-[1.7]")
+					.class(cn("min-w-0 border-t-2 border-line-strong pt-3.5 text-12 leading-summary"))
 					.attr("aria-label", `Seat ${seat.id} (${seat.color})`)
 					.children(
 						h.h2
-							.class("text-[19px] font-semibold tracking-[-0.4px]")
+							.class(cn("text-19 font-semibold tracking-heading"))
 							.children(`Seat ${seat.id} (${seat.color})`),
 						h.p
 							.attr("data-slot", "supply")
@@ -48,15 +49,15 @@ export const seatSummaries = ({
 									),
 								]
 							: []),
-						h.h3.class("mt-3 text-[13px] font-bold").children("Resources"),
+						h.h3.class(cn("mt-3 text-13 font-bold")).children("Resources"),
 						Option.match(holdings(setup, seat.id), {
 							onSome: hand =>
 								h.dl
-									.class("mt-1.5 mb-3 grid grid-cols-[1fr_auto]")
+									.class(cn("mt-1.5 mb-3 grid grid-cols-ledger"))
 									.children(
 										Array.flatMap(Resource.literals, resource => [
 											h.dt.children(resource),
-											h.dd.class("tabular-nums").children(String(hand[resource])),
+											h.dd.class(cn("tabular-nums")).children(String(hand[resource])),
 										]),
 									),
 							onNone: () =>
@@ -66,7 +67,7 @@ export const seatSummaries = ({
 						}),
 						h.p
 							.attr("data-slot", "owned-pieces")
-							.class("wrap-anywhere text-[#526872]")
+							.class(cn("wrap-anywhere text-muted-strong"))
 							.children(
 								`Settlements: ${
 									Array.join(

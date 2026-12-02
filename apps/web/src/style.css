@@ -20,4 +20,67 @@
 	--color-danger-soft: #f7ece9;
 	--color-control: #efefef;
 	--color-control-line: #767676;
+	--color-control-hover: #e5e5e5;
+	--color-control-active: #f5f5f5;
+	--color-control-ink: #101010;
+	--color-control-disabled: #545454;
+	--color-muted-strong: #526872;
+	--color-faint: #74858d;
+	--color-caption: #6b8089;
+	--color-line-soft: #bac9cf;
+	--color-gold: #997c42;
+	--color-bronze: #7c704f;
+	--color-glow: #f4f6f5;
+
+	/* Font sizes set no line height, so text keeps the line height it inherits. */
+	--text-8: 8px;
+	--text-9: 9px;
+	--text-10: 10px;
+	--text-11: 11px;
+	--text-12: 12px;
+	--text-13: 13px;
+	--text-14: 14px;
+	--text-15: 15px;
+	--text-17: 17px;
+	--text-19: 19px;
+	--text-25: 25px;
+	--text-27: 27px;
+	--text-29: 29px;
+	--text-39: 39px;
+	--text-display: clamp(26px, 3.4vw, 38px);
+	/* A native form control's font size and line height. */
+	--text-field: 13.333px;
+	--leading-field: normal;
+
+	--leading-display: 1.2;
+	--leading-panel: 1.6;
+	--leading-summary: 1.7;
+
+	--tracking-display: -1.7px;
+	--tracking-title: -1px;
+	--tracking-heading: -0.4px;
+	--tracking-caption: 0.3px;
+	--tracking-footer-narrow: 0.6px;
+	--tracking-label-narrow: 1px;
+	--tracking-footer: 1.2px;
+	--tracking-label: 1.8px;
+
+	--radius-control: 3px;
+	--container-note: 150px;
+	--container-lobby: 560px;
+	--container-page: 1200px;
+	--spacing-list: 1em;
+	--aspect-board: 720 / 660;
+	--drop-shadow-board: 0 13px 11px #193d4724;
+	--grid-template-columns-seats: repeat(auto-fit, minmax(220px, 1fr));
+	--grid-template-columns-ledger: 1fr auto;
+	--grid-template-columns-table: minmax(240px, 310px) minmax(0, 1fr);
+}
+
+@utility bg-board-glow {
+	background-image: radial-gradient(
+		ellipse at 50% 46%,
+		var(--color-glow) 0,
+		var(--color-canvas) 68%
+	);
 }

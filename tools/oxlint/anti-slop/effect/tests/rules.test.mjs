@@ -173,10 +173,28 @@ const optionCases = [
 	["void-function", "function log(): void { return; }", 0],
 ];
 
+const classCases = [
+	["literal", 'h.div.class("p-4 text-sm");', 1],
+	["template", "h.div.class(`p-4 ${size}`);", 1],
+	["concatenation", 'h.div.class("p-4 " + size);', 1],
+	["conditional-branch", 'h.div.class(open ? cn("p-4") : "p-2");', 1],
+	["local-constant", 'const panel = "p-4"; h.div.class(panel);', 1],
+	["chained-builder", 'h.section.attr("id", "x").class("p-4");', 1],
+	["class-name-assignment", 'element.className = "block size-full";', 1],
+	["cn-call", 'import { cn } from "cn"; h.div.class(cn("p-4 text-sm"));', 0],
+	["variant-call", 'h.div.class(button({ intent: "primary" }));', 0],
+	["cn-constant", 'import { cn } from "cn"; const panel = cn("p-4"); h.div.class(panel);', 0],
+	["imported-constant", 'import { focusRing } from "./styles"; h.div.class(focusRing);', 0],
+	["parameter", "const view = (classes) => h.div.class(classes);", 0],
+	["cn-assignment", 'import { cn } from "cn"; element.className = cn("block");', 0],
+	["other-method", 'list.add("p-4"); element.id = "board";', 0],
+];
+
 for (const threads of [1, 4]) {
 	for (const [rule, cases] of [
 		["no-run-sync-schema", schemaCases],
 		["no-nullish-absence", optionCases],
+		["require-cn-class", classCases],
 	]) {
 		test(`${rule} rejects regressions and accepts boundaries with ${threads} workers`, () => {
 			const directory = mkdtempSync(join(tmpdir(), "settle-effect-rules-"));
@@ -227,7 +245,11 @@ for (const threads of [1, 4]) {
 						assert.equal(diagnostic.code, `anti-slop-effect(${rule})`);
 						assert.match(
 							diagnostic.message,
-							rule === "no-run-sync-schema" ? /Schema\.decodeUnknownSync/ : /Option/,
+							{
+								"no-run-sync-schema": /Schema\.decodeUnknownSync/,
+								"no-nullish-absence": /Option/,
+								"require-cn-class": /cn\(\.\.\.\)/,
+							}[rule],
 						);
 					}
 				}
@@ -244,6 +266,7 @@ test("local rule implementations pass the strict TypeScript checker", () => {
 		const files = [
 			"rules/no-run-sync-schema.ts",
 			"rules/no-nullish-absence.ts",
+			"rules/require-cn-class.ts",
 			"shared/imports.ts",
 		].map((path) => resolve(root, "tools/oxlint/anti-slop/effect", path));
 		const project = join(directory, "tsconfig.json");

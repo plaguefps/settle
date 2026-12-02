@@ -1,3 +1,4 @@
+import { cn } from "cn"
 import { Array, Cause, Effect, Fiber, Option, Queue } from "effect"
 import { type BoardProjection } from "./board-renderer"
 import { makeBoardRenderer } from "./pixi-board"
@@ -25,7 +26,7 @@ export const registerBoardElement = () => {
 			if (Option.isSome(this.connection)) return
 
 			const container = document.createElement("div")
-			container.className = "block size-full *:block *:size-full"
+			container.className = cn("block size-full *:block *:size-full")
 			this.appendChild(container)
 
 			const updates = Effect.runSync(Queue.sliding<boolean>(1))

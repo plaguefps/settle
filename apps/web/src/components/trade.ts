@@ -1,6 +1,7 @@
 import type { Html } from "@effect/ui/html"
 import { type PlayerTurn, type SeatId, type TradeOffer } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
+import { cn } from "cn"
 import { Array, Option } from "effect"
 import { Message, formatTerms } from "../app/message"
 import { TradeClose } from "../app/refs"
@@ -116,7 +117,7 @@ export const tradeControls = ({
 		view: tradeDraft =>
 			h.div
 				.attr("data-slot", "trade-controls")
-				.class("grid gap-2 empty:hidden")
+				.class(cn("grid gap-2 empty:hidden"))
 				.children(
 					...controls(tradeDraft.open),
 					...Option.match(tradeDraft.context, {
@@ -128,7 +129,7 @@ export const tradeControls = ({
 							...Array.flatMap(["give", "receive"] as const, side =>
 								Array.flatMap(Resource.literals, resource => [
 									h.label
-										.class("font-semibold")
+										.class(cn("font-semibold"))
 										.attr("for", `trade-${side}-${resource}`)
 										.children(
 											side === "give"

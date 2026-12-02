@@ -1,6 +1,7 @@
 import type { Html } from "@effect/ui/html"
 import { DevelopmentCard, DevelopmentCost, type PlayerView } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
+import { cn } from "cn"
 import { Array, Option, String } from "effect"
 import { cardLabel, Message } from "../app/message"
 import { type Screen } from "../app/screen"
@@ -51,7 +52,7 @@ export const developmentControls = ({
 		}).children("Buy development card"),
 		h.p.children("Ready cards. Victory points are information and cannot be played."),
 		h.ul
-			.class("my-[1em] list-disc pl-10")
+			.class(cn("my-list list-disc pl-10"))
 			.children(
 				Array.map(DevelopmentCard.literals, kind =>
 					h.li.children(
@@ -92,7 +93,7 @@ export const developmentControls = ({
 					onSome: choice =>
 						h.div.children(
 							h.label
-								.class("font-semibold")
+								.class(cn("font-semibold"))
 								.attr("for", "development-choice")
 								.children(`${String.slice(5)(choice.kind)} resource choice`),
 							cardChoice

@@ -14,34 +14,34 @@ export const page = ({
 	readonly content: ReadonlyArray<View.Content<Message>>
 	readonly h: Html.H<Message>
 }) =>
-	h.div.class("mx-auto max-w-[1200px] px-12 narrow:px-5.5").children(
+	h.div.class(cn("mx-auto max-w-page px-12 narrow:px-5.5")).children(
 		h.header
-			.class("flex h-24 items-center justify-between border-b border-line narrow:h-19")
+			.class(cn("flex h-24 items-center justify-between border-b border-line narrow:h-19"))
 			.children(
 				h.a
 					.attr("href", "/")
-					.class(
-						cn(focusRing, "flex items-center gap-2.5 text-[27px] font-extrabold tracking-[-1px]"),
-					)
+					.class(cn(focusRing, "flex items-center gap-2.5 text-27 font-extrabold tracking-title"))
 					.children(
 						h.span
-							.class("text-[39px] leading-none text-[#997c42]")
+							.class(cn("text-39 leading-none text-gold"))
 							.attr("aria-hidden", String(true))
 							.children("⬡"),
 						"Settle",
 					),
 				h.span
-					.class(cn(microLabel, "text-subtle narrow:text-[8px] narrow:tracking-[1px]"))
+					.class(cn(microLabel, "text-subtle narrow:text-8 narrow:tracking-label-narrow"))
 					.children("Base CATAN board"),
 			),
-		h.main.class("pt-8.75 narrow:pt-6.75").children(...content),
+		h.main.class(cn("pt-8.75 narrow:pt-6.75")).children(...content),
 		h.footer
 			.class(
-				"flex justify-between gap-5 border-t border-line pt-6 pb-7 text-[9px] font-bold tracking-[1.2px] text-[#74858d] narrow:text-[8px] narrow:tracking-[0.6px]",
+				cn(
+					"flex justify-between gap-5 border-t border-line pt-6 pb-7 text-9 font-bold tracking-footer text-faint narrow:text-8 narrow:tracking-footer-narrow",
+				),
 			)
 			.children(
 				h.span.children("Settle"),
-				h.span.class("font-normal tracking-[0px]").children(footer),
+				h.span.class(cn("font-normal tracking-normal")).children(footer),
 			),
 	)
 
@@ -58,15 +58,15 @@ export const sectionHeading = ({
 	readonly h: Html.H<Message>
 }) =>
 	h.div
-		.class("flex items-center justify-between gap-5 narrow:items-start")
+		.class(cn("flex items-center justify-between gap-5 narrow:items-start"))
 		.children(
 			h.div.children(
-				h.p.class(cn(microLabel, "mb-2.5 text-[#7c704f] narrow:text-[8px]")).children(eyebrow),
-				h.h1
-					.class("text-[clamp(26px,3.4vw,38px)] leading-[1.2] font-bold tracking-[-1.7px]")
-					.children(heading),
+				h.p.class(cn(microLabel, "mb-2.5 text-bronze narrow:text-8")).children(eyebrow),
+				h.h1.class(cn("text-display leading-display font-bold tracking-display")).children(heading),
 			),
 			h.div
-				.class("flex items-center gap-5 narrow:flex-col-reverse narrow:items-end narrow:gap-2.5")
+				.class(
+					cn("flex items-center gap-5 narrow:flex-col-reverse narrow:items-end narrow:gap-2.5"),
+				)
 				.children(...controls),
 		)

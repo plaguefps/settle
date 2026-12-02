@@ -1,6 +1,7 @@
 import type { Message } from "../app/message"
 import type { Board } from "@settle/game-model"
 import { Html } from "@effect/ui/html"
+import { cn } from "cn"
 import { Schema } from "effect"
 import { BoardAttempt, type Pieces } from "../canvas/board-renderer"
 import { BoardProjection, BoardAnimations, BoardAnimationFinished } from "../canvas/board-renderer"
@@ -45,4 +46,4 @@ export const boardView = ({
 			"aria-label",
 			`Generated base board, seed ${board.seed}. 19 terrain hexes, 18 number tokens, 9 ports. Robber on hex ${pieces.robber}.${topology ? " Topology shows 54 vertices and 72 edges." : ""}`,
 		)
-		.class("block aspect-[720/660] h-auto w-full drop-shadow-[0_13px_11px_#193d4724]")
+		.class(cn("block aspect-board h-auto w-full drop-shadow-board"))

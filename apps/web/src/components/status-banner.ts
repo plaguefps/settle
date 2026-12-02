@@ -1,5 +1,6 @@
 import type { Html } from "@effect/ui/html"
 import { cva } from "class-variance-authority"
+import { cn } from "cn"
 import { Option } from "effect"
 import { Message } from "../app/message"
 import { StatusBanner } from "../app/refs"
@@ -45,7 +46,7 @@ const connectionText = (model: AppModel) => {
 }
 
 const banner = cva(
-	"mt-4.5 grid gap-1.5 rounded-md border border-l-4 border-line bg-panel px-4 py-3 text-[14px]",
+	"mt-4.5 grid gap-1.5 rounded-md border border-l-4 border-line bg-panel px-4 py-3 text-14",
 	{
 		variants: {
 			connection: {
@@ -77,7 +78,10 @@ export const statusBanner = ({
 		.attr("aria-live", "polite")
 		.attr("tabindex", String(-1))
 		.children(
-			h.p.attr("data-slot", "connection").class("font-semibold").children(connectionText(model)),
+			h.p
+				.attr("data-slot", "connection")
+				.class(cn("font-semibold"))
+				.children(connectionText(model)),
 			...Option.toArray(
 				Option.map(model.notice, notice => h.p.attr("data-slot", "notice").children(notice)),
 			),

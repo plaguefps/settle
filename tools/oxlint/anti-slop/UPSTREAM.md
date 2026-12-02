@@ -10,7 +10,7 @@
 
 The original bundled files were verified byte-for-byte against the clean source checkout. Local additions now extend the Effect plugin with the rules and tests below. Existing upstream rules remain unchanged. The shared lexical resolver now accepts every identifier AST position, so the new rules can resolve bindings without type assertions.
 
-The generic plugin's 18 rules and native `oxc/no-accumulating-spread` rule are enabled at error severity. The Effect plugin is registered with the two local rules below at error severity. The other optional Effect rules remain disabled. Existing Effect diagnostics continue through `@effect/tsgo`.
+The generic plugin's 18 rules and native `oxc/no-accumulating-spread` rule are enabled at error severity. The Effect plugin is registered with the local rules below at error severity; `require-cn-class` applies to `apps/web/src` only. The other optional Effect rules remain disabled. Existing Effect diagnostics continue through `@effect/tsgo`.
 
 The optional Effect service-import rule checks relative project imports; package-alias imports are not enforced.
 
@@ -27,6 +27,7 @@ An additional standalone check of the vendor sources with this repository's `noU
 | Rule | Enforcement |
 | --- | --- |
 | `no-run-sync-schema` | Rejects unhandled Schema decode or encode Effects executed immediately with `Effect.runSync`, including nested calls, method pipelines, and `pipe`. Use a synchronous Schema codec at an intentional synchronous boundary, or handle the Effect failure. |
+| `require-cn-class` | Rejects plain class text (a string, template, concatenation, or a local constant holding one) passed to an Effect UI `.class()` call or assigned to `className`. Wrap it in `cn(...)` or a `cva` variant so `@shadcn/lint` reads it. Imported names and parameters are trusted. |
 | `no-nullish-absence` | Rejects explicit nullish values and types, optional domain properties, parameters, and nullish Schema combinators, and internal `Option.getOrUndefined` conversions. Keep absence in `Option`. |
 
 The rules resolve imports, local constant aliases, and lexical shadowing. The absence rule permits `Option.getOrUndefined` directly in a recognizable external API call or its argument object. The conversion must remain at that boundary. Unknown external callback contracts require a narrow, reviewed suppression instead of an implicit exception.

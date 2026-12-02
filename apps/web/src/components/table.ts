@@ -29,71 +29,69 @@ export const tableSection = ({
 	return h.section.attr("aria-label", "Initial placement board").children(
 		sectionHeading({ eyebrow: "Base game", heading, controls, h }),
 		...notices,
-		h.div
-			.class(
-				"mt-6 grid grid-cols-[minmax(240px,310px)_minmax(0,1fr)] items-start gap-6 narrow:grid-cols-[minmax(0,1fr)]",
-			)
-			.children(
-				turnControls({ screen, h }),
-				h.div
-					.class(
-						"relative flex justify-center bg-[radial-gradient(ellipse_at_50%_46%,#f4f6f5_0,var(--color-canvas)_68%)] pb-12 narrow:row-start-1 narrow:pt-3",
-					)
-					.children(
-						boardView({
-							board: table.board,
-							animations: { generation: generationOf(table), requests: ui.animationRequests },
-							pieces,
-							onAttempt: attempt => Message.AttemptedPlacement({ attempt }),
-							onAnimationFinished: Message.FinishedBoardAnimation,
-							topology: ui.isTopologyVisible,
-							h,
-							onFailure: Message.FailedBoardRendering,
-						}),
-						...Option.toArray(
-							Option.map(ui.renderError, error =>
-								h.p
-									.attr("role", "alert")
-									.class("absolute inset-[40%_20%_auto] text-center")
-									.children(error),
-							),
+		h.div.class(cn("mt-6 grid grid-cols-table items-start gap-6 narrow:grid-cols-1")).children(
+			turnControls({ screen, h }),
+			h.div
+				.class(
+					cn("relative flex justify-center bg-board-glow pb-12 narrow:row-start-1 narrow:pt-3"),
+				)
+				.children(
+					boardView({
+						board: table.board,
+						animations: { generation: generationOf(table), requests: ui.animationRequests },
+						pieces,
+						onAttempt: attempt => Message.AttemptedPlacement({ attempt }),
+						onAnimationFinished: Message.FinishedBoardAnimation,
+						topology: ui.isTopologyVisible,
+						h,
+						onFailure: Message.FailedBoardRendering,
+					}),
+					...Option.toArray(
+						Option.map(ui.renderError, error =>
+							h.p
+								.attr("role", "alert")
+								.class(cn("absolute inset-x-1/5 top-2/5 text-center"))
+								.children(error),
 						),
-						h.div
-							.class(
-								"absolute inset-x-0 bottom-3.5 flex items-center justify-between text-[11px] tracking-[0.3px] text-[#6b8089] narrow:bottom-0 narrow:text-[9px]",
-							)
-							.children(
-								h.span.children("19 hexes · 18 number discs · 9 ports"),
-								h.span
-									.class(
-										"grid size-9.75 place-items-center rounded-[50%] border border-[#bac9cf] text-[10px] narrow:size-7.25",
-									)
-									.attr("aria-hidden", String(true))
-									.children("N ↑"),
-							),
 					),
-			),
+					h.div
+						.class(
+							cn(
+								"absolute inset-x-0 bottom-3.5 flex items-center justify-between text-11 tracking-caption text-caption narrow:bottom-0 narrow:text-9",
+							),
+						)
+						.children(
+							h.span.children("19 hexes · 18 number discs · 9 ports"),
+							h.span
+								.class(
+									cn(
+										"grid size-9.75 place-items-center rounded-full border border-line-soft text-10 narrow:size-7.25",
+									),
+								)
+								.attr("aria-hidden", String(true))
+								.children("N ↑"),
+						),
+				),
+		),
 		seatSummaries({ setup: table.kind === "placing" ? table.setup : table.view, h }),
 		h.div
 			.class(
-				"flex items-center justify-between gap-5 border-b border-line pt-4.5 pb-6 narrow:mt-2.5",
+				cn(
+					"flex items-center justify-between gap-5 border-b border-line pt-4.5 pb-6 narrow:mt-2.5",
+				),
 			)
 			.children(
-				h.label
-					.class("flex items-center gap-2.25 text-[12px] font-medium narrow:text-[11px]")
-					.children(
-						h.input
-							.id("topology")
-							.class(cn(focusRing, "size-4.75 accent-brand"))
-							.attr("type", "checkbox")
-							.checked(ui.isTopologyVisible)
-							.on("input", ({ checked }) => Message.ToggledTopology({ isChecked: checked })),
-						h.span.class("cursor-pointer").children("Show topology"),
-					),
+				h.label.class(cn("flex items-center gap-2.25 text-12 font-medium narrow:text-11")).children(
+					h.input
+						.id("topology")
+						.class(cn(focusRing, "size-4.75 accent-brand"))
+						.attr("type", "checkbox")
+						.checked(ui.isTopologyVisible)
+						.on("input", ({ checked }) => Message.ToggledTopology({ isChecked: checked })),
+					h.span.class(cn("cursor-pointer")).children("Show topology"),
+				),
 				h.p
-					.class(
-						"text-[11px] text-muted narrow:max-w-[150px] narrow:text-right narrow:leading-normal",
-					)
+					.class(cn("text-11 text-muted narrow:max-w-note narrow:text-right narrow:leading-normal"))
 					.attr("aria-live", "polite")
 					.children(
 						ui.isTopologyVisible

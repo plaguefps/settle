@@ -6,7 +6,7 @@ import { Message } from "../app/message"
 import { ClaimSeat, CreateRoom, inviteLink, type AppModel } from "../app/root"
 import { button } from "./styles"
 
-const panel = "mt-6 grid max-w-[560px] gap-3 text-[15px] leading-normal"
+const panel = cn("mt-6 grid max-w-lobby gap-3 text-15 leading-normal")
 
 const contiguous = (claimed: ReadonlyArray<string>) =>
 	(claimed.length === 3 || claimed.length === 4) &&
@@ -44,9 +44,9 @@ export const lobbyPanel = ({
 		h.p
 			.attr("data-slot", "you")
 			.children(`You are seat ${lobby.viewer}${isHost ? ", the host" : ""}.`),
-		h.h2.class("text-[29px] font-semibold tracking-[-1px] narrow:text-[25px]").children("Seats"),
+		h.h2.class(cn("text-29 font-semibold tracking-title narrow:text-25")).children("Seats"),
 		h.ul
-			.class("grid gap-1.5")
+			.class(cn("grid gap-1.5"))
 			.attr("aria-label", "Seats")
 			.children(
 				Array.map(lobby.seats, seat =>
@@ -110,12 +110,14 @@ export const invitePanel = ({
 		onNone: () => h.div,
 		onSome: link =>
 			h.div.class(panel).children(
-				h.label.class("font-semibold").attr("for", "invite-link").children("Invite link"),
-				h.div.class("flex min-w-0 gap-2").children(
+				h.label.class(cn("font-semibold")).attr("for", "invite-link").children("Invite link"),
+				h.div.class(cn("flex min-w-0 gap-2")).children(
 					h.input
 						.id("invite-link")
 						.class(
-							"min-w-0 flex-1 rounded-sm border border-line-strong bg-white px-2 py-2.5 text-[13px] text-black",
+							cn(
+								"min-w-0 flex-1 rounded-sm border border-line-strong bg-white px-2 py-2.5 text-13 text-black",
+							),
 						)
 						.value(link)
 						.attr("readonly", ""),
@@ -126,7 +128,7 @@ export const invitePanel = ({
 						.children("Copy link"),
 				),
 				h.p
-					.class("text-[13px] text-subtle")
+					.class(cn("text-13 text-subtle"))
 					.children("Anyone with this link can take an open seat until the game starts."),
 			),
 	})

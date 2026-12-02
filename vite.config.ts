@@ -9,6 +9,7 @@ export default defineConfig({
 		jsPlugins: [
 			{ name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
 			{ name: "anti-slop-effect", specifier: "./tools/oxlint/anti-slop/effect/index.ts" },
+			{ name: "shadcn", specifier: "@shadcn/lint" },
 		],
 		categories: {
 			correctness: "error",
@@ -49,6 +50,18 @@ export default defineConfig({
 				rules: {
 					"effecttsgo/experimental-api-usage": "off",
 					"effecttsgo/unstable-api-usage": "off",
+				},
+			},
+			{
+				// Classes stay on the @theme tokens in apps/web/src/style.css. @shadcn/lint reads only
+				// class helper calls, so require-cn-class routes every `.class()` through `cn` or `cva`.
+				files: ["apps/web/src/**"],
+				rules: {
+					"anti-slop-effect/require-cn-class": "error",
+					"shadcn/no-arbitrary-values": "error",
+					"shadcn/no-raw-colors": "error",
+					"shadcn/no-unknown-classes": "error",
+					"shadcn/require-static-classes": "error",
 				},
 			},
 		],

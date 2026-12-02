@@ -1,6 +1,7 @@
 import type { Html } from "@effect/ui/html"
 import { BuildingCosts, type PlayerView, type SeatId } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
+import { cn } from "cn"
 import { Array, Match, Option, Schema } from "effect"
 import { Message } from "../app/message"
 import {
@@ -105,7 +106,7 @@ export const turnControls = ({
 
 	return h.aside
 		.class(
-			"min-w-0 rounded-lg border border-line bg-panel p-5 text-[13px] leading-[1.6] narrow:p-4",
+			cn("min-w-0 rounded-lg border border-line bg-panel p-5 text-13 leading-panel narrow:p-4"),
 		)
 		.attr("aria-label", "Game controls")
 		.children(
@@ -115,7 +116,9 @@ export const turnControls = ({
 				.attr("tabindex", String(-1))
 				.attr("aria-live", "polite")
 				.class(
-					"text-[17px] leading-normal font-semibold focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-warning",
+					cn(
+						"text-17 leading-normal font-semibold focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-warning",
+					),
 				)
 				.children(instruction, ...Option.toArray(ui.placementError)),
 			developmentControls({ screen, h }),
@@ -141,7 +144,7 @@ export const turnControls = ({
 											.on("click", Message.AttemptedTurn({ attempt: turn.endTurn }))
 											.children("End turn"),
 										h.label
-											.class("font-semibold")
+											.class(cn("font-semibold"))
 											.attr("for", "build-kind")
 											.children("Build piece"),
 										h.select
@@ -190,7 +193,7 @@ export const turnControls = ({
 							view: maritimeChoice =>
 								h.div.children(
 									h.label
-										.class("font-semibold")
+										.class(cn("font-semibold"))
 										.attr("for", "maritime-pair")
 										.children("Bank or owned-port exchange"),
 									maritimeChoice
@@ -252,7 +255,7 @@ export const turnControls = ({
 								h.div.children(
 									...Array.flatMap(Resource.literals, resource => [
 										h.label
-											.class("font-semibold")
+											.class(cn("font-semibold"))
 											.attr("for", `discard-${resource}`)
 											.children(
 												`Seat ${expected.seat} ${resource} to discard (holding ${game.own.hand[resource]})`,
@@ -308,10 +311,10 @@ export const turnControls = ({
 				? [
 						h.div
 							.attr("data-slot", "placement-controls")
-							.class("mt-5.5 grid gap-2.5")
+							.class(cn("mt-5.5 grid gap-2.5"))
 							.children(
 								h.label
-									.class("font-semibold")
+									.class(cn("font-semibold"))
 									.attr("for", "placement-target")
 									.children(
 										Option.isSome(setup) && setup.value.progress.kind === "waiting"

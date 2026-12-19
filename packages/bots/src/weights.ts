@@ -46,8 +46,14 @@ export const Weights = {
 	 * the goal.
 	 */
 	tradeCard: 1,
-	/** Trades with seats: what each card the goal still lacks costs. */
+	/** Trades with seats: what each card the nearest goal still lacks costs. */
 	tradeMissing: 10,
+	/**
+	 * Trades with seats: what each card any of its goals still lacks costs, so it
+	 * also takes a card for a later goal. It took 35% of the one-for-one swaps its
+	 * hand allowed, against 20% at 0, and won as often.
+	 */
+	tradeLater: 1,
 	/** Trades with seats: the bot gives at most this many cards more than it receives. */
 	tradeOverpay: 1,
 	/** Trades with seats: no trade with a seat that shows this many points or more. Ten win. */

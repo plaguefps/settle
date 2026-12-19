@@ -20,9 +20,10 @@ const none: Hand = { lumber: 0, wool: 0, grain: 0, brick: 0, ore: 0 }
 
 /**
  * What a hand is worth to the bot in its present position: every card counts a
- * little, and every card its nearest goal still lacks counts against it. The
- * bot only agrees to a trade that raises this, so no run of trades can leave
- * it worse off by its own measure.
+ * little, every card its nearest goal still lacks counts heavily against it,
+ * and every card a later goal lacks a little. The bot only agrees to a trade
+ * that raises this, so no run of trades can leave it worse off by its own
+ * measure.
  */
 export const worth =
 	(context: Pick<Context, "goals">) =>
@@ -31,7 +32,9 @@ export const worth =
 		Option.match(nearestGoal({ hand, goals: context.goals }), {
 			onNone: () => 0,
 			onSome: goal => Weights.tradeMissing * deficit(goalCost[goal])(hand),
-		})
+		}) -
+		Weights.tradeLater *
+			Array.reduce(context.goals, 0, (sum, goal) => sum + deficit(goalCost[goal])(hand))
 
 /**
  * Whether the bot takes a trade with `partner` in which it gives `give` and

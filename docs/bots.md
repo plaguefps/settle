@@ -133,7 +133,7 @@ Numbers come from 1,200 bot-only games for each table size, the same games as un
 
 ## How strong it is
 
-The bot was compared with the one before it, from commit `dfb1cf3`, over 1,200 games for each case and table size. One seat plays one bot and the others play the other, and the odd seat sits in every position equally often. These games use seeds that no weight was tuned on. Every game had a winner and no move was rejected.
+The bot was compared with the one before it, from commit `ea57f19`, over 1,200 games for each case and table size. One seat plays one bot and the others play the other, and the odd seat sits in every position equally often. These games use seeds that no weight was tuned on. Every game had a winner and no move was rejected.
 
 | Wins of the odd seat       | Three seats    | Four seats     |
 | -------------------------- | -------------- | -------------- |

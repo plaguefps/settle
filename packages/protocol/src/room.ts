@@ -74,7 +74,10 @@ export const RoomRefusal = Schema.Struct({
 		"no-room",
 		"room-exists",
 		"seat-taken",
+		/** The game has no seat to join: it has no bot, or it is over. */
 		"started",
+		/** The only bot is the one whose turn or placement it is. Its seat can be joined once that ends. */
+		"bot-turn",
 		"malformed",
 		"forbidden-origin",
 		"no-seat",

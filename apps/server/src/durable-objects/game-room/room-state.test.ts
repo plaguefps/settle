@@ -12,7 +12,7 @@ import { Board, createBaseBoard, Resource } from "@settle/game-model"
 import { type ClientMessage, LastAction, ServerFrame, ServerMessage } from "@settle/protocol"
 import { Array, Effect, Layer, Option, Record, Result, Schema, String as Str } from "effect"
 import { describe, expect, it } from "vite-plus/test"
-import { absentOf, botsOf, LegacyRoomClock } from "./clock"
+import { absentOf, botsOf, LegacyRoomClock, mainOf, overBotsOf, withAbsent } from "./clock"
 import {
 	claimSeat,
 	heldSeat,
@@ -80,7 +80,12 @@ const lobby = (seats: readonly SeatId[]): RoomState => {
 		: {
 				...room,
 				version: seats.length - 1,
-				seats: Array.map(seats, seat => ({ kind: "player", seat, hash: hashOf(seat) })),
+				seats: Array.map(seats, seat => ({
+					kind: "player",
+					seat,
+					hash: hashOf(seat),
+					overBot: false,
+				})),
 			}
 }
 
@@ -378,6 +383,7 @@ describe("room view values", () => {
 							clocks: [],
 							absent: [],
 							bots: [],
+							overBots: [],
 							version: room.version,
 							view: viewFor({ room, viewer }),
 						}),
@@ -420,6 +426,7 @@ describe("room view values", () => {
 						clocks: [],
 						absent: [],
 						bots: [],
+						overBots: [],
 						version: room.version,
 						view: viewFor({ room, viewer }),
 					}),
@@ -519,6 +526,7 @@ describe("room discards", () => {
 				clocks: [],
 				absent: [],
 				bots: [],
+				overBots: [],
 				version: room.version,
 				view,
 			})
@@ -725,7 +733,15 @@ describe("room seat authority", () => {
 
 				if (view.kind !== "lobby") expect(view.view.own.id).toBe(viewer)
 				expect(() =>
-					encode({ kind: "view", clocks: [], absent: [], bots: [], version: room.version, view }),
+					encode({
+						kind: "view",
+						clocks: [],
+						absent: [],
+						bots: [],
+						overBots: [],
+						version: room.version,
+						view,
+					}),
 				).not.toThrow()
 			}
 	})
@@ -941,9 +957,21 @@ describe("room seat removal", () => {
 		],
 		["a guest cannot remove itself", lobby(["A", "B", "C"]), "B", "B", Result.fail("not-host")],
 		["a guest cannot remove the host", lobby(["A", "B", "C"]), "C", "A", Result.fail("not-host")],
-		["no one removes during placement", placing, "A", "B", Result.fail("wrong-phase")],
-		["no one removes during play", playing, "A", "B", Result.fail("wrong-phase")],
-		["a guest during play is told the phase first", playing, "B", "C", Result.fail("wrong-phase")],
+		[
+			"the host removes no original player during placement",
+			placing,
+			"A",
+			"B",
+			Result.fail("not-removable"),
+		],
+		[
+			"the host removes no original player during play",
+			playing,
+			"A",
+			"B",
+			Result.fail("not-removable"),
+		],
+		["a guest removes no one during play", playing, "B", "C", Result.fail("not-host")],
 	]
 
 	it.each(table)("%s", (_label, room, seat, target, expected) => {
@@ -1009,9 +1037,9 @@ describe("room seat removal", () => {
 		expect(Result.isSuccess(start(filled.room))).toBe(true)
 	})
 
-	it("rejects a removal once the game has started, and keeps the started roster", () => {
+	it("rejects removing a player from the lobby once the game has started, and keeps the started roster", () => {
 		const started = unwrap(start(lobby(["A", "B", "C"])))
-		expect(remove(started, "A", "B")).toEqual(Result.fail({ kind: "wrong-phase" }))
+		expect(remove(started, "A", "B")).toEqual(Result.fail({ kind: "not-removable" }))
 		expect(seatsOf(started)).toEqual(["A", "B", "C"])
 
 		// A cookie removed before the start holds nothing after it, and cannot claim.
@@ -1094,14 +1122,11 @@ describe("room bots", () => {
 		}
 	})
 
-	it("seats joiners around the bots, refuses them at a full table, and never hands out a bot's seat", () => {
+	it("seats joiners in a free seat before any bot's, and lets no credential hold a bot's seat", () => {
 		const room = withBots(["A"], 2)
 		const joined = unwrap(claim(room, "B", newcomer))
 		expect(joined.seat).toBe("D")
-		expect(claim(joined.room, "B", Str.padStart(64, "0")("ea"))).toEqual(
-			Result.fail({ kind: "seat-taken" }),
-		)
-		expect(claim(withBots(["A"], 3), "B", newcomer)).toEqual(Result.fail({ kind: "seat-taken" }))
+		expect(overBotsOf(joined.room)).toEqual([])
 
 		// No credential reaches a bot's seat, whatever seat it names.
 		for (const bot of ["B", "C"] as const)
@@ -1114,7 +1139,198 @@ describe("room bots", () => {
 		expect(heldSeat({ room: joined.room, held: [hashOf("B"), newcomer] })).toEqual(
 			Result.succeed(Option.some("D")),
 		)
-		expect(claim(unwrap(start(room)), "B", newcomer)).toEqual(Result.fail({ kind: "started" }))
+	})
+})
+
+describe("a bot's seat a player takes", () => {
+	const newcomer = Str.padStart(64, "0")("e9")
+
+	const remove = (room: RoomState, target: SeatId, from: SeatId = "A") =>
+		step({ room, seat: from, message: { kind: "remove", id: 1, seat: target } })
+
+	/** `room` with bots in `bots`, and every other seat as it was. */
+	const withBotsIn = (room: RoomState, bots: ReadonlyArray<SeatId>): RoomState => ({
+		...room,
+		seats: Array.map(room.seats, held =>
+			bots.includes(held.seat) ? { kind: "bot", seat: held.seat } : held,
+		),
+	})
+
+	const actingIn = (room: RoomState) => Option.map(mainOf(room), ({ seat }) => seat)
+
+	/** The first room of the four-seat walk waiting on `seat` for `decision`. */
+	const waitingOn = (decision: "placement" | "roll" | "turn", seat: SeatId) =>
+		Option.getOrThrow(
+			Array.findFirst(
+				states,
+				room =>
+					seatsOf(room).length === 4 &&
+					Option.exists(mainOf(room), main => main.decision === decision && main.seat === seat),
+			),
+		)
+
+	const finished = Option.getOrThrow(Array.findFirst(states, room => room.kind === "playing"))
+
+	// The search above found a playing room.
+	if (finished.kind !== "playing" || finished.game.progress.kind !== "running")
+		throw new Error("Expected a running game")
+
+	const won: RoomState = {
+		...finished,
+		game: {
+			...finished.game,
+			progress: {
+				kind: "finished",
+				winner: "A",
+				remaining: finished.game.progress.remaining,
+				turn: finished.game.progress.turn,
+			},
+		},
+	}
+
+	it("is the lowest one in a full lobby, and the player is marked as holding it over a bot", () => {
+		const room = withBotsIn(lobby(["A", "B", "C", "D"]), ["C", "D"])
+		const joined = unwrap(claim(room, "B", newcomer))
+
+		expect([joined.seat, joined.fresh]).toEqual(["C", true])
+		expect(joined.room.version).toBe(room.version + 1)
+		expect(botsOf(joined.room)).toEqual(["D"])
+		expect(overBotsOf(joined.room)).toEqual(["C"])
+		expect(seatOf({ room: joined.room, hash: newcomer })).toEqual(Option.some("C"))
+
+		// The last bot goes too; then every seat is a player's.
+		const last = unwrap(claim(joined.room, "B", Str.padStart(64, "0")("ea")))
+		expect(last.seat).toBe("D")
+		expect(claim(last.room, "B", Str.padStart(64, "0")("eb"))).toEqual(
+			Result.fail({ kind: "seat-taken" }),
+		)
+	})
+
+	it("is the lowest one not on turn, at placement, before the roll and after it", () => {
+		for (const decision of ["placement", "roll", "turn"] as const)
+			for (const [acting, taken] of [
+				["A", "B"],
+				["B", "C"],
+				["C", "B"],
+				["D", "B"],
+			] as const) {
+				const room = withBotsIn(waitingOn(decision, acting), ["B", "C", "D"])
+				const joined = unwrap(claim(room, "B", newcomer))
+
+				expect({ decision, acting, taken: joined.seat }).toEqual({ decision, acting, taken })
+				expect(overBotsOf(joined.room)).toEqual([taken])
+				expect(actingIn(joined.room)).toEqual(Option.some(acting))
+			}
+	})
+
+	it("comes with everything in it, and leaves the version and every other seat as they were", () => {
+		for (const decision of ["placement", "roll", "turn"] as const) {
+			const room = withBotsIn(waitingOn(decision, "A"), ["C"])
+			const joined = unwrap(claim(room, "B", newcomer)).room
+
+			expect(joined).toEqual({
+				...room,
+				seats: Array.map(room.seats, held =>
+					held.seat === "C" ? { kind: "player", seat: "C", hash: newcomer, overBot: true } : held,
+				),
+			})
+
+			for (const viewer of seatsOf(room))
+				expect(viewFor({ room: joined, viewer })).toEqual(viewFor({ room, viewer }))
+
+			// The bot gets the very same seat back.
+			expect(unwrap(remove(joined, "C"))).toEqual(room)
+		}
+	})
+
+	it("waits while the only bot is on turn, and never falls to a player's seat, present or absent", () => {
+		for (const decision of ["placement", "roll", "turn"] as const) {
+			const room = withBotsIn(waitingOn(decision, "B"), ["B"])
+
+			for (const absent of [[], ["C", "D"]] as const)
+				expect(claim(withAbsent({ room, absent }), "C", newcomer)).toEqual(
+					Result.fail({ kind: "bot-turn" }),
+				)
+
+			const alone = withAbsent({ room: waitingOn(decision, "B"), absent: ["C"] })
+			expect(claim(alone, "C", newcomer)).toEqual(Result.fail({ kind: "started" }))
+		}
+	})
+
+	it("is refused once the game is won, with bots or without", () => {
+		for (const room of [won, withBotsIn(won, ["B", "C"])])
+			expect(claim(room, "B", newcomer)).toEqual(Result.fail({ kind: "started" }))
+	})
+
+	it("goes to a browser that holds no seat; one that does gets its own back", () => {
+		const room = withBotsIn(waitingOn("roll", "A"), ["B", "C"])
+
+		expect(claim(room, "B", newcomer, [hashOf("D")])).toEqual(
+			Result.succeed({ room, seat: "D", fresh: false }),
+		)
+	})
+
+	it("goes back to the bot when the host removes the player, in the lobby and in a game", () => {
+		const full = withBotsIn(lobby(["A", "B", "C", "D"]), ["C"])
+
+		for (const room of [full, withBotsIn(waitingOn("turn", "C"), ["B"])]) {
+			const { room: joined, seat } = unwrap(claim(room, "B", newcomer))
+
+			expect(remove(joined, seat, "D")).toEqual(Result.fail({ kind: "not-host" }))
+			const back = unwrap(remove(joined, seat))
+
+			expect(botsOf(back)).toEqual([seat])
+			expect(overBotsOf(back)).toEqual([])
+			expect(back.version).toBe(joined.version + (room.kind === "lobby" ? 1 : 0))
+			expect(holds({ room: back, seat, hash: newcomer })).toBe(false)
+			expect(socketFate({ room: back, seat, hash: newcomer })).toBe("removed")
+
+			// The player may come back over the same link.
+			const again = unwrap(claim(back, "B", Str.padStart(64, "0")("ea"), [newcomer]))
+			expect([again.seat, again.fresh]).toEqual([seat, true])
+		}
+
+		// In the lobby the host can then take the bot out as well, which opens the seat.
+		const back = unwrap(remove(unwrap(claim(full, "B", newcomer)).room, "C"))
+		expect(seatsOf(unwrap(remove(back, "C")))).toEqual(["A", "B", "D"])
+	})
+
+	it("is the bot's again even while its player was absent, who is then absent no more", () => {
+		const { room } = unwrap(claim(withBotsIn(waitingOn("turn", "A"), ["C"]), "B", newcomer))
+		const away = withAbsent({ room, absent: ["B", "C"] })
+
+		expect(absentOf(unwrap(remove(away, "C")))).toEqual(["B"])
+	})
+
+	it("is the only kind the host can empty in a running game, and none is once it is won", () => {
+		const { room } = unwrap(claim(withBotsIn(waitingOn("roll", "A"), ["B", "C"]), "B", newcomer))
+
+		for (const [label, target] of [
+			["the host", "A"],
+			["a bot", "C"],
+			["an original player", "D"],
+		] as const)
+			expect({ label, removed: remove(room, target) }).toEqual({
+				label,
+				removed: Result.fail({ kind: "not-removable" }),
+			})
+
+		const over: RoomState = { ...won, seats: Array.take(room.seats, seatsOf(won).length) }
+		expect(remove(over, "B")).toEqual(Result.fail({ kind: "wrong-phase" }))
+	})
+
+	it("stays marked in storage, and a record written before the mark holds no such seat", () => {
+		const { room } = unwrap(claim(withBotsIn(waitingOn("turn", "A"), ["C"]), "B", newcomer))
+		const written = Effect.runSync(writeStored(room))
+		const read = (text: string) => Option.some(text).pipe(readStored, Effect.runSync)
+
+		expect(read(written)).toEqual({ kind: "ready", room })
+		expect(occurrencesOf(written, '"overBot":true')).toBe(1)
+
+		const older = Str.replaceAll(/,"overBot":(true|false)/g, "")(written)
+		expect(older).not.toContain("overBot")
+		const loaded = read(older)
+		expect(loaded.kind === "ready" ? overBotsOf(loaded.room) : ["unread"]).toEqual([])
 	})
 })
 
@@ -1417,6 +1633,7 @@ describe("room storage", () => {
 						clocks: [],
 						absent: [],
 						bots: [],
+						overBots: [],
 						version: rebuilt.room.version,
 						view: after,
 					}),
@@ -1426,6 +1643,7 @@ describe("room storage", () => {
 						clocks: [],
 						absent: [],
 						bots: [],
+						overBots: [],
 						version: live.version,
 						view: before,
 					}),

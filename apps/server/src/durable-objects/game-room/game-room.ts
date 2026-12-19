@@ -34,6 +34,7 @@ import {
 	botsOf,
 	clockChanged,
 	clockOf,
+	overBotsOf,
 	pause,
 	publicClocks,
 	resume,
@@ -42,7 +43,6 @@ import {
 	wakeOf,
 } from "./clock"
 import {
-	claimSeat,
 	createRoom,
 	Entropy,
 	heldSeat,
@@ -57,7 +57,7 @@ import {
 	viewFor,
 	writeStored,
 } from "./room-state"
-import { admit, arm, catchUp, handle, heuristicBot } from "./timeouts"
+import { admit, arm, catchUp, claim, handle, heuristicBot } from "./timeouts"
 
 const roomKey = "room"
 
@@ -237,6 +237,7 @@ export const gameRoom = Effect.map(
 					clocks: publicClocks({ room: read.room, now }),
 					absent: absentOf(read.room),
 					bots: botsOf(read.room),
+					overBots: overBotsOf(read.room),
 				})
 			})
 
@@ -297,9 +298,9 @@ export const gameRoom = Effect.map(
 					),
 
 				/**
-				 * Claims the lowest free seat for `hash`. `held` holds the hash of every seat
-				 * cookie the request already carried. With `heldOnly` the caller gets only the
-				 * seat one of them holds, and nothing in the room changes.
+				 * Claims a free seat or a bot's for `hash`; see `claimSeat`. `held` holds the
+				 * hash of every seat cookie the request already carried. With `heldOnly` the
+				 * caller gets only the seat one of them holds, and nothing in the room changes.
 				 */
 				claim: (hash: string, held: ReadonlyArray<string>, heldOnly: boolean) =>
 					atomic(
@@ -328,19 +329,26 @@ export const gameRoom = Effect.map(
 										}),
 								})
 
-							const claimed = claimSeat({ room: read.room, ...decoded.value, held: cookies })
+							const { caught, outcome } = yield* claim({
+								room: read.room,
+								...decoded.value,
+								held: cookies,
+							}).pipe(Effect.provide(services))
 
-							if (Result.isFailure(claimed)) return claimed.failure satisfies ClaimOutcome
+							const claimed = Result.isSuccess(outcome) ? outcome.success.room : caught.room
 
-							if (claimed.success.fresh) {
-								yield* save(claimed.success.room)
+							// A refusal, or a seat the browser already held, changes nothing by itself.
+							if (claimed !== read.room) {
+								yield* save(claimed)
 								yield* broadcast
 							}
 
+							if (Result.isFailure(outcome)) return outcome.failure satisfies ClaimOutcome
+
 							return {
 								kind: "claimed",
-								seat: claimed.success.seat,
-								fresh: claimed.success.fresh,
+								seat: outcome.success.seat,
+								fresh: outcome.success.fresh,
 							} satisfies ClaimOutcome
 						}),
 					),
@@ -464,7 +472,7 @@ export const gameRoom = Effect.map(
 
 					yield* save(outcome.success)
 
-					// A removed seat's sockets close before anyone sees the new lobby, so none of
+					// A removed seat's sockets close before anyone sees the room without them, so none of
 					// them can receive a later frame; `sendView` would refuse them anyway.
 					if (command.kind === "remove")
 						for (const other of yield* state.getWebSockets()) {

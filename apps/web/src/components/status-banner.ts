@@ -11,6 +11,7 @@ import {
 	offersReconnect,
 	type AppModel,
 	refusedControl,
+	WaitToClaim,
 } from "../app/root"
 import { button, focusRing } from "./styles"
 
@@ -113,7 +114,9 @@ export const statusBanner = ({
 							.id("rejoin-room")
 							.disabled(model.requesting)
 							.on("click", Message.ClickedJoin())
-							.children(h.isRunning(ClaimSeat) ? "Joining…" : "Join again"),
+							.children(
+								h.isRunning(ClaimSeat) || h.isRunning(WaitToClaim) ? "Joining…" : "Join again",
+							),
 					]
 				: []),
 			...(offersLeave(model.connection)

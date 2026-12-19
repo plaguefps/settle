@@ -1,9 +1,10 @@
 import { roomPaths } from "@settle/protocol"
 import { Effect, Option } from "effect"
+import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
 import { reply } from "../../test/fake-server"
 import { purchaseGame } from "../../test/game-fixture"
-import { code, frameOf, rollGame } from "../../test/room-fixture"
+import { code, discardGame, frameOf, rollGame } from "../../test/room-fixture"
 import {
 	byId,
 	drops,
@@ -198,5 +199,32 @@ describe("join marker", () => {
 			yield* dialsAfter({ room, millis: 500 })
 			expect(room.dialed()).toEqual([marked, marked, marked, plain])
 		}),
+	)
+})
+
+describe("a bot's seat a player takes", () => {
+	play(
+		"leaves another tab's half-made discard and focus alone, both times it changes hands",
+		room =>
+			Effect.gen(function* () {
+				const tab = yield* openTab(Option.some(code))
+
+				const held = {
+					...frameOf({ game: discardGame(), viewer: "B", version: 7 }),
+					bots: ["C"] as const,
+				}
+
+				const lumber = byId("discard-lumber")
+
+				yield* opens(room.dial(0), held)
+				yield* tab.type(lumber, "2")
+
+				yield* says(room.dial(0), { ...held, bots: [], overBots: ["C"] })
+				yield* tab.expect(Locator.text("A player took over seat C from its bot.")).toExist()
+				yield* tab.expect(lumber).toHaveValue("2")
+				yield* says(room.dial(0), held)
+				yield* tab.expect(lumber).toHaveValue("2")
+				expect(room.focused).toEqual([])
+			}),
 	)
 })

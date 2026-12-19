@@ -56,6 +56,7 @@ const refusals = [
 	[409, "room-exists"],
 	[409, "seat-taken"],
 	[409, "started"],
+	[409, "bot-turn"],
 	[409, "no-seat"],
 	[409, "ambiguous-seat"],
 	[503, "room-unavailable"],

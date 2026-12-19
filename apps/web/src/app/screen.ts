@@ -10,7 +10,7 @@ import type { Board, HexId } from "@settle/game-model"
 import { Array, Option } from "effect"
 import { viewName } from "../connections/room"
 import { type BuildKind } from "./message"
-import { type AppModel } from "./root"
+import { removableSeats, type AppModel } from "./root"
 
 /** Setup as a screen shows it: the full projection in tests, or one seat's placement view. */
 export type Placement = SetupView | PlacementView
@@ -44,8 +44,10 @@ type Ui = Pick<
 
 export type Screen = {
 	readonly table: Table
-	/** The seats the host gave to bots. */
+	/** The seats bots hold. */
 	readonly bots: ReadonlyArray<SeatId>
+	/** The seats this browser's player may remove. */
+	readonly removable: ReadonlyArray<SeatId>
 	readonly ui: Ui
 	/** Names the view on screen. It changes with every newer view, and not with the room's clocks. */
 	readonly at: string
@@ -59,6 +61,7 @@ export type Screen = {
 export const screenOf = (model: AppModel): Option.Option<Screen> =>
 	Option.flatMap(model.held, frame => {
 		const { view, bots } = frame
+		const removable = removableSeats(model)
 		const at = viewName(frame)
 		const busy = Option.isSome(model.pending) || model.connection.kind !== "open"
 
@@ -70,6 +73,7 @@ export const screenOf = (model: AppModel): Option.Option<Screen> =>
 			return Option.some({
 				table: { kind: "placing", board: view.board, robber: view.board.robber, setup: view.view },
 				bots,
+				removable,
 				ui: model,
 				at,
 				busy,
@@ -85,6 +89,7 @@ export const screenOf = (model: AppModel): Option.Option<Screen> =>
 					running: view.view.phase.kind !== "terminal",
 				},
 				bots,
+				removable,
 				ui: model,
 				at,
 				busy,

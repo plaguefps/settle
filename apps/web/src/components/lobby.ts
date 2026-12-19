@@ -4,7 +4,14 @@ import { type LobbyView } from "@settle/protocol"
 import { cn } from "cn"
 import { Array, Option } from "effect"
 import { Message } from "../app/message"
-import { ClaimSeat, CreateRoom, inviteLink, type AppModel } from "../app/root"
+import {
+	ClaimSeat,
+	CreateRoom,
+	inviteLink,
+	removableSeats,
+	type AppModel,
+	WaitToClaim,
+} from "../app/root"
 import { button } from "./styles"
 
 const panel = cn("mt-6 grid max-w-lobby gap-3 text-15 leading-normal")
@@ -31,7 +38,7 @@ export const lobbyPanel = ({
 }: {
 	readonly model: AppModel
 	readonly lobby: LobbyView
-	/** The seats the host gave to bots. */
+	/** The seats bots hold. */
 	readonly bots: ReadonlyArray<SeatId>
 	readonly h: Html.H<Message>
 }) => {
@@ -42,6 +49,7 @@ export const lobbyPanel = ({
 
 	const isHost = lobby.viewer === lobby.host
 	const ready = contiguous(claimed)
+	const removable = removableSeats(model)
 	const busy = Option.isSome(model.pending) || model.connection.kind !== "open"
 
 	return h.div.class(panel).children(
@@ -65,7 +73,7 @@ export const lobbyPanel = ({
 							h.span.children(
 								`Seat ${seat.id}: ${bots.includes(seat.id) ? "bot" : seat.claimed ? "taken" : "open"}${seat.id === lobby.viewer ? " (you)" : ""}${seat.id === lobby.host ? " (host)" : ""}`,
 							),
-							...(isHost && seat.claimed && seat.id !== lobby.host
+							...(removable.includes(seat.id)
 								? [
 										h.button
 											.id(`remove-seat-${seat.id}`)
@@ -140,7 +148,9 @@ export const invitePanel = ({
 				),
 				h.p
 					.class(cn("text-13 text-subtle"))
-					.children("Anyone with this link can take an open seat until the game starts."),
+					.children(
+						"Anyone with this link can take an open seat. If none is open, or the game has started, they take a bot's seat.",
+					),
 			),
 	})
 
@@ -166,13 +176,17 @@ export const entryPanel = ({
 
 	if (model.connection.kind === "idle")
 		return h.div.class(panel).children(
-			h.p.children("You were invited to this room. Join to take the next open seat."),
+			h.p.children(
+				"You were invited to this room. Join to take an open seat, or a bot's seat if none is open.",
+			),
 			h.button
 				.id("join-room")
 				.class(button({ intent: "primary", size: "regular" }))
 				.disabled(model.requesting)
 				.on("click", Message.ClickedJoin())
-				.children(h.isRunning(ClaimSeat) ? "Joining…" : "Join this room"),
+				.children(
+					h.isRunning(ClaimSeat) || h.isRunning(WaitToClaim) ? "Joining…" : "Join this room",
+				),
 		)
 
 	return h.div

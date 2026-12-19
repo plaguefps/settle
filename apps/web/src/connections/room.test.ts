@@ -25,6 +25,7 @@ const view = (version: number): View => ({
 	clocks: [],
 	absent: [],
 	bots: [],
+	overBots: [],
 	version,
 	view: {
 		kind: "playing",

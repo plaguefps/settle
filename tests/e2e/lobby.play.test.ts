@@ -1,6 +1,6 @@
 import { removedClose } from "@settle/protocol"
 import { byId } from "@settle/web/test/play"
-import { Effect, Option } from "effect"
+import { Array, Effect, Option } from "effect"
 import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
 import {
@@ -89,33 +89,65 @@ describe("a lobby", () => {
 		}),
 	)
 
-	play("refuses a browser once players and bots fill every seat, until a bot is removed", table =>
+	play(
+		"gives the bots' seats to friends once every seat is taken, and one back when its friend is removed",
+		table =>
+			Effect.gen(function* () {
+				const A = yield* createRoom(table)
+				const B = yield* joinRoom(table)
+
+				yield* addBot(A)
+				yield* addBot(A)
+				yield* A.page.expect(byId("add-bot")).toBeDisabled()
+
+				for (const { page } of [A, B])
+					yield* page.expect(seats).toHaveText(/Seat B: taken.*Seat C: bot.*Seat D: bot/)
+
+				const C = yield* joinRoom(table)
+
+				yield* C.page.expect(Locator.text("You are seat C.")).toExist()
+
+				for (const { page } of [A, B, C])
+					yield* page.expect(seats).toHaveText(/Seat C: taken.*Seat D: bot/)
+
+				const D = yield* joinRoom(table)
+				const late = yield* joinRoom(table)
+
+				yield* D.page.expect(Locator.text("You are seat D.")).toExist()
+				yield* late.page.expect(status).toHaveText(/Every seat in this room is taken\./)
+				yield* late.page.expect(seats).toBeAbsent()
+
+				// Removing a friend gives the seat back to its bot, which the next friend replaces.
+				yield* A.page.click(byId("remove-seat-C"))
+				expect(closed(C)).toEqual([Option.none(), Option.some(removedClose.code)])
+				yield* A.page.expect(seats).toHaveText(/Seat C: bot/)
+				yield* late.page.click("Join this room")
+				yield* late.page.expect(Locator.text("You are seat C.")).toExist()
+
+				for (const { page } of [A, B, D, late])
+					yield* page.expect(seats).toHaveText(/Seat C: taken.*Seat D: taken/)
+
+				yield* expectConverged(table, [A, B, D, late])
+			}),
+	)
+
+	play("opens a bot's seat for good when the host removes the bot", table =>
 		Effect.gen(function* () {
 			const A = yield* createRoom(table)
+
+			yield* addBot(A)
+			yield* A.page.click(byId("remove-seat-B"))
+			yield* A.page.expect(seats).toHaveText(/Seat B: open/)
+			// No socket belonged to the bot, so removing it closes none.
+			expect(Array.every(closed(A), Option.isNone)).toBe(true)
+
 			const B = yield* joinRoom(table)
 
-			yield* addBot(A)
-			yield* addBot(A)
-			yield* A.page.expect(byId("add-bot")).toBeDisabled()
+			yield* B.page.expect(Locator.text("You are seat B.")).toExist()
 
-			for (const { page } of [A, B])
-				yield* page.expect(seats).toHaveText(/Seat B: taken.*Seat C: bot.*Seat D: bot/)
-
-			const late = yield* joinRoom(table)
-
-			yield* late.page.expect(status).toHaveText(/Every seat in this room is taken\./)
-			yield* late.page.expect(seats).toBeAbsent()
-
-			// No socket belonged to the bot, so removing it closes none.
-			yield* A.page.click(byId("remove-seat-C"))
-			yield* late.page.click("Join this room")
-			yield* late.page.expect(Locator.text("You are seat C.")).toExist()
-			expect(closed(B)).toEqual([Option.none(), Option.none()])
-
-			for (const { page } of [A, B, late])
-				yield* page.expect(seats).toHaveText(/Seat C: taken.*Seat D: bot/)
-
-			yield* expectConverged(table, [A, B, late])
+			// Seat B took no bot's place, so removing its player opens it.
+			yield* A.page.click(byId("remove-seat-B"))
+			yield* A.page.expect(seats).toHaveText(/Seat B: open/)
 		}),
 	)
 })

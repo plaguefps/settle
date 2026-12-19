@@ -634,7 +634,7 @@ test(
 		expect(reply4).toEqual({
 			kind: "rejected",
 			id: Option.some(removeAfter),
-			reason: { kind: "wrong-phase" },
+			reason: { kind: "not-removable" },
 		})
 		const startedC = Option.getOrThrow(Array.get(full.seats, 2))
 		yield* until(() =>

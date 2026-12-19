@@ -18,6 +18,7 @@ import {
 	victimGame,
 } from "../../test/room-fixture"
 import { css, sceneOf, text, type Tab } from "../../test/scene"
+import { victoryGame } from "../../test/victory-fixture"
 import { ClockPanel } from "../components/clock"
 import { Message } from "./message"
 import {
@@ -52,6 +53,7 @@ describe("lobby", () => {
 				clocks: [],
 				absent: [],
 				bots: [],
+				overBots: [],
 				version: 3,
 				view: {
 					kind: "lobby",
@@ -114,6 +116,7 @@ describe("seat removal", () => {
 			clocks: [],
 			absent: [],
 			bots,
+			overBots: [],
 			version: 3,
 			view: {
 				kind: "lobby",
@@ -208,6 +211,36 @@ describe("seat removal", () => {
 				)
 				.toExist(),
 		)
+	})
+
+	it("gives the host a Remove control during a game on the seats players took from bots", () => {
+		const held = frameOf({ game: rollGame, viewer: "A", version: 7 })
+		const host = seatedWith({ ...held, bots: ["C"], overBots: ["B"] })
+
+		run(host, s =>
+			s
+				.expect(role("button", { name: "Remove seat B" }))
+				.toBeDisabled(false)
+				.expect(css('button[id^="remove-seat-"]'))
+				.toHaveCount(1)
+				.expect(text(/^Seat C \(.*\) \(bot\)$/))
+				.toExist()
+				.expect(text(/^Seat B \([a-z]*\)$/))
+				.toExist(),
+		)
+		run({ ...host, pending: Option.some(2) }, s =>
+			s.expect(role("button", { name: "Remove seat B" })).toBeDisabled(),
+		)
+
+		for (const without of [
+			seatedWith({ ...held, bots: ["B", "C"] }),
+			seatedWith({
+				...frameOf({ game: rollGame, viewer: "C", version: 7 }),
+				overBots: ["B"],
+			}),
+			seatedWith({ ...frameOf({ game: victoryGame(), viewer: "A", version: 7 }), overBots: ["B"] }),
+		])
+			run(without, s => s.expect(css('button[id^="remove-seat-"]')).toHaveCount(0))
 	})
 
 	it("shows guests no Remove control", () => {

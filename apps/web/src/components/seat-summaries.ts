@@ -3,8 +3,9 @@ import { type SeatId, type PlayerView } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { cn } from "cn"
 import { Array, Option } from "effect"
-import { type Message } from "../app/message"
+import { Message } from "../app/message"
 import { type Placement } from "../app/screen"
+import { button } from "./styles"
 
 const holdings = (setup: Placement | PlayerView, id: SeatId) =>
 	"own" in setup
@@ -19,11 +20,16 @@ const holdings = (setup: Placement | PlayerView, id: SeatId) =>
 export const seatSummaries = ({
 	setup,
 	bots,
+	removable,
+	busy,
 	h,
 }: {
 	readonly setup: Placement | PlayerView
-	/** The seats the host gave to bots. */
+	/** The seats bots hold. */
 	readonly bots: ReadonlyArray<SeatId>
+	/** The seats this browser's player may remove, so a bot takes them back. */
+	readonly removable: ReadonlyArray<SeatId>
+	readonly busy: boolean
 	readonly h: Html.H<Message>
 }) =>
 	h.section
@@ -40,6 +46,17 @@ export const seatSummaries = ({
 					.attr("aria-label", name)
 					.children(
 						h.h2.class(cn("text-19 font-semibold tracking-heading")).children(name),
+						...(removable.includes(seat.id)
+							? [
+									h.button
+										.id(`remove-seat-${seat.id}`)
+										.class(button({ intent: "outline", size: "small" }))
+										.attr("aria-label", `Remove seat ${seat.id}`)
+										.disabled(busy)
+										.on("click", Message.ClickedRemove({ seat: seat.id }))
+										.children("Remove"),
+								]
+							: []),
 						h.p
 							.attr("data-slot", "supply")
 							.children(

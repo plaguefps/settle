@@ -36,7 +36,16 @@ export class ForbiddenOrigin extends Schema.Error<
 export class RoomConflict extends Schema.Error<RoomConflict, { readonly brand: unique symbol }>(
 	"RoomConflict",
 )(
-	{ kind: Schema.Literals(["room-exists", "seat-taken", "started", "ambiguous-seat", "no-seat"]) },
+	{
+		kind: Schema.Literals([
+			"room-exists",
+			"seat-taken",
+			"started",
+			"bot-turn",
+			"ambiguous-seat",
+			"no-seat",
+		]),
+	},
 	{ httpApiStatus: 409 },
 ) {}
 
@@ -85,8 +94,9 @@ export class RoomsGroup extends HttpApiGroup.make("rooms")
 	)
 	.add(
 		/**
-		 * Claims the lowest free seat. The body still names a seat for older
-		 * clients; a browser that already holds a seat here gets it back.
+		 * Claims the lowest free seat or, in a full lobby or a running game, a
+		 * bot's. The body still names a seat for older clients; a browser that
+		 * already holds a seat here gets it back.
 		 */
 		HttpApiEndpoint.post("claim", `/api/rooms/${code}/seats`, {
 			params: { code: RoomCode },

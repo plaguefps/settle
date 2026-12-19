@@ -31,6 +31,7 @@ import { heldHashes } from "../../seat-cookies"
 import { type Crypto, cryptoLayer, requestOrigin, uniformBelow } from "../../secrets"
 import {
 	absentOf,
+	botsOf,
 	clockChanged,
 	clockOf,
 	dueOf,
@@ -44,6 +45,7 @@ import {
 	Entropy,
 	heldSeat,
 	holds,
+	playersOf,
 	readStored,
 	type RoomState,
 	SecretHash,
@@ -100,7 +102,7 @@ export const gameRoom = Effect.map(
 			const scale = yield* clockScale
 			const rules = scaledClockRules(scale)
 
-			/** Server randomness, the clock rules, and the bot an expired decision goes to. */
+			/** Server randomness, the clock rules, and the bot that plays bot seats and expired decisions. */
 			const services = Layer.mergeAll(
 				Layer.succeed(Entropy, {
 					below: bound => uniformBelow(bound).pipe(Effect.provideContext(crypto)),
@@ -201,6 +203,7 @@ export const gameRoom = Effect.map(
 					view: viewFor({ room: read.room, viewer: attachment.value.seat }),
 					clocks: publicClocks({ room: read.room, now }),
 					absent: absentOf(read.room),
+					bots: botsOf(read.room),
 				})
 			})
 
@@ -307,7 +310,7 @@ export const gameRoom = Effect.map(
 
 							// The held seat's stored hash; `heldSeat` matched one of the request's cookies to it.
 							const credential = Option.getOrThrow(
-								Array.findFirst(read.room.seats, claimed => claimed.seat === seat.value),
+								Array.findFirst(playersOf(read.room), player => player.seat === seat.value),
 							)
 
 							// Only a socket marked as the player's own join takes an absent seat back,
@@ -417,7 +420,7 @@ export const gameRoom = Effect.map(
 
 				/**
 				 * Makes every room move that is due: an expired decision, or the bot's next
-				 * move while it plays out a turn. Each run reads the stored room after the
+				 * move for a seat it plays. Each run reads the stored room after the
 				 * pause, so a seat's move that arrived in between is already applied, and
 				 * runs alone like any other event.
 				 */

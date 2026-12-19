@@ -830,6 +830,7 @@ describe("refused sockets", () => {
 			kind: "view",
 			clocks: [],
 			absent: [],
+			bots: [],
 			version: 3,
 			view: {
 				kind: "lobby",
@@ -925,6 +926,7 @@ describe("reload", () => {
 			kind: "view",
 			clocks: [],
 			absent: [],
+			bots: [],
 			version: 2,
 			view: {
 				kind: "lobby",
@@ -1064,6 +1066,7 @@ describe("seat removal", () => {
 		kind: "view",
 		clocks: [],
 		absent: [],
+		bots: [],
 		version: 4,
 		view: {
 			kind: "lobby",

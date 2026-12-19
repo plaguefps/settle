@@ -1,5 +1,5 @@
 import type { SeatId } from "@settle/game-engine"
-import type { LobbyView, PlacingView, PlayingView, RoomView } from "@settle/protocol"
+import type { ClientMessage, LobbyView, PlacingView, PlayingView, RoomView } from "@settle/protocol"
 import { decide, type BotAttempt, type BotView } from "@settle/bots"
 import { createBaseBoard } from "@settle/game-model"
 import { Array, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
@@ -7,18 +7,20 @@ import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
 import {
 	absentOf,
+	botsOf,
 	clockOf,
 	defaultClockRules,
 	dueOf,
 	idleClock,
 	mainOf,
+	playedByBot,
 	publicClocks,
 	RoomClocks,
 	sideOf,
 	standInSeats,
 } from "./clock"
 import { claimSeat, createRoom, Entropy, type RoomState, settle, step, viewFor } from "./room-state"
-import { admit, Bot, catchUp, handle, type RoomMove } from "./timeouts"
+import { admit, Bot, catchUp, handle, heuristicBot, type RoomMove } from "./timeouts"
 
 /**
  * Whole games where every seat is the heuristic bot, run through the same
@@ -284,14 +286,14 @@ describe("bot input", () => {
 /**
  * The clock and absence invariants every stored room keeps. Nothing is due
  * in the lobby or after a win. While a decision is owed
- * something is always due, so the room never stalls. No clock runs for an
- * absent seat: the bot plays its main decision, a sub-decision only seats the
- * bot answers for owe runs no clock, and a stand-in is due exactly while an
- * absent seat owes one outside its playout.
+ * something is always due, so the room never stalls. No clock runs for a bot
+ * seat or an absent one: the bot plays its main decision, a sub-decision only
+ * seats the bot answers for owe runs no clock, and a stand-in is due exactly
+ * while such a seat owes one outside its playout.
  */
 const expectClockInvariants = (room: RoomState) => {
 	const clock = clockOf(room)
-	const absent = absentOf(room)
+	const botSeats = playedByBot(room)
 	const main = mainOf(room)
 
 	if (Option.isNone(main)) {
@@ -302,13 +304,13 @@ const expectClockInvariants = (room: RoomState) => {
 
 	expect(Option.isSome(dueOf(clock))).toBe(true)
 
-	if (absent.includes(main.value.seat)) {
+	if (botSeats.includes(main.value.seat)) {
 		expect(clock.main).toEqual(Option.none())
 		expect(Option.map(clock.bot, ({ key }) => key)).toEqual(Option.some(main.value))
 	}
 
 	const played = (seat: SeatId) =>
-		absent.includes(seat) ||
+		botSeats.includes(seat) ||
 		Option.exists(clock.bot, ({ key }) => key.seat === seat && key.seat === main.value.seat)
 
 	Option.map(sideOf(room), ({ seats }) =>
@@ -490,4 +492,81 @@ describe("clock-driven games with seats joining again", () => {
 						expect(clockOf(room)).toEqual(idleClock)
 					},
 				))
+})
+
+/**
+ * Whole games of one player and the bots the host added. Seat A's moves are
+ * `decide`'s, sent through `handle` as soon as its own view owes one, as its
+ * browser would; everything else comes from the room's alarms.
+ */
+const playSoloGame = ({ bots, seed }: { readonly bots: number; readonly seed: number }) =>
+	Effect.gen(function* () {
+		const board = yield* createBaseBoard({ seed })
+		let room: RoomState = createRoom({ board, hash: hashOf("A") })
+		const moves: Array<RoomMove> = []
+		let own = 0
+
+		/** Seat A's message, which the room must accept with nothing due before it. */
+		const send = Effect.fn(function* (message: ClientMessage) {
+			const { caught, outcome } = yield* handle({ room, seat: "A", message })
+			expect(caught.moves).toEqual([])
+
+			return unwrap(outcome)
+		})
+
+		for (let id = 0; id < bots; id++) room = yield* send({ kind: "add-bot", id })
+		room = yield* send({ kind: "start", id: bots })
+
+		for (let round = 0; round < maxDecisions; round++) {
+			expectClockInvariants(room)
+			expect(absentOf(room)).toEqual([])
+
+			const attempt = yield* decide(viewFor({ room, viewer: "A" }))
+
+			if (Option.isSome(attempt)) {
+				room = yield* send({ kind: "submit", id: round, attempt: attempt.value })
+				own++
+			} else {
+				const due = dueOf(clockOf(room))
+
+				if (Option.isNone(due)) break
+				yield* TestClock.setTime(due.value.at)
+				const caught = yield* catchUp(room)
+				moves.push(...caught.moves)
+				room = caught.room
+			}
+
+			// Nothing here is done for a player, so no move is marked as the room's.
+			if (room.kind === "playing")
+				expect(Option.exists(room.action, action => action.auto)).toBe(false)
+		}
+
+		if (room.kind !== "playing" || room.game.progress.kind !== "finished")
+			throw new Error(`Seed ${seed}: no winner`)
+
+		return { room, moves, own, winner: room.game.progress.winner }
+	}).pipe(
+		Effect.provide([seeded, Layer.succeed(RoomClocks, defaultClockRules), heuristicBot]),
+		Random.withSeed(seed),
+		Effect.provide(TestClock.layer()),
+	)
+
+describe("games of one player against bots", () => {
+	for (const bots of [2, 3])
+		for (const seed of [11, 12, 13])
+			it(`reach a winner with no rejected move (${bots} bots, seed ${seed})`, () =>
+				Effect.runPromise(playSoloGame({ bots, seed })).then(({ room, moves, own, winner }) => {
+					const seats = (["B", "C", "D"] as const).slice(0, bots)
+
+					expect(Array.filter(moves, move => !move.accepted)).toEqual([])
+					expect(own).toBeGreaterThan(0)
+
+					// The room moved every bot seat and never the player's.
+					expect([...new Set(Array.map(moves, move => move.seat))].sort()).toEqual(seats)
+					expect(Array.every(moves, ({ cause }) => cause === "bot" || cause === "stand")).toBe(true)
+
+					expect(["A", ...seats]).toContain(winner)
+					expect(botsOf(room)).toEqual(seats)
+					expect(clockOf(room)).toEqual(idleClock)
+				}))
 })

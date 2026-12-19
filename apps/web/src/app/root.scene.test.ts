@@ -51,6 +51,7 @@ describe("lobby", () => {
 				kind: "view",
 				clocks: [],
 				absent: [],
+				bots: [],
 				version: 3,
 				view: {
 					kind: "lobby",
@@ -108,6 +109,7 @@ describe("seat removal", () => {
 			kind: "view",
 			clocks: [],
 			absent: [],
+			bots: [],
 			version: 3,
 			view: {
 				kind: "lobby",

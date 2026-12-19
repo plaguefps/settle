@@ -146,6 +146,7 @@ export const rollingRoom = ({
 		kind: "view",
 		clocks: [],
 		absent: [],
+		bots: [],
 		version,
 		view: viewOf(table, viewer, action),
 	})

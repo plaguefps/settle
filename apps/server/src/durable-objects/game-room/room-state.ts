@@ -39,7 +39,26 @@ export const SecretHash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/)
 
 export type SecretHash = typeof SecretHash.Type
 
-export const SeatCredential = Schema.Struct({ seat: SeatId, hash: SecretHash })
+/**
+ * A seat a player claimed, with the only hash its cookie matches. Records
+ * written before bots could hold a seat have no `kind`; every seat in them is
+ * a player's.
+ */
+export const PlayerSeat = Schema.Struct({
+	kind: Schema.Literal("player").pipe(Schema.withDecodingDefaultKey(Effect.succeed("player"))),
+	seat: SeatId,
+	hash: SecretHash,
+})
+
+export type PlayerSeat = typeof PlayerSeat.Type
+
+/** A seat the host gave to a bot. It has no credential, so no request or socket can ever hold it. */
+export const BotSeat = Schema.Struct({ kind: Schema.Literal("bot"), seat: SeatId })
+
+/** Who holds a taken seat for the whole game: a player or a bot. */
+export const Occupant = Schema.Union([PlayerSeat, BotSeat])
+
+export type Occupant = typeof Occupant.Type
 
 /**
  * The only per-socket state: the seat and the credential hash the socket was
@@ -49,32 +68,35 @@ export const SeatCredential = Schema.Struct({ seat: SeatId, hash: SecretHash })
  */
 export const SocketSeat = Schema.Struct({ seat: SeatId, hash: SecretHash })
 
-export type SeatCredential = typeof SeatCredential.Type
-
 const utf8 = new TextEncoder()
 
 /** Compares two stored seat hashes in constant time. */
 const sameHash = (left: SecretHash, right: SecretHash) =>
 	Mac.timingSafeEqual(utf8.encode(left), utf8.encode(right))
 
-const Credentials = Schema.Array(SeatCredential).check(
+const isPlayer = (occupant: Occupant): occupant is PlayerSeat => occupant.kind === "player"
+
+const Seats = Schema.Array(Occupant).check(
 	Schema.isBetweenLength(1, 4),
-	Schema.makeFilter(
-		(seats: readonly SeatCredential[]) =>
-			Array.dedupe(Array.map(seats, seat => seat.seat)).length === seats.length &&
-			Array.dedupe(Array.map(seats, seat => seat.hash)).length === seats.length,
-	),
+	Schema.makeFilter((seats: readonly Occupant[]) => {
+		const hashes = Array.map(Array.filter(seats, isPlayer), player => player.hash)
+
+		return (
+			Array.dedupe(Array.map(seats, occupant => occupant.seat)).length === seats.length &&
+			Array.dedupe(hashes).length === hashes.length
+		)
+	}),
 )
 
 export const Lobby = Schema.Struct({
 	kind: Schema.Literal("lobby"),
 	version: RoomVersion,
 	board: Board,
-	seats: Credentials,
+	seats: Seats,
 })
 
 /**
- * Seats whose turn clock ran out. The bot plays every decision they owe at
+ * Player seats whose turn clock ran out. The bot plays every decision they owe at
  * its pace until the player joins again. Public: every view lists them.
  */
 export const Absent = Schema.Array(SeatId).check(
@@ -84,7 +106,7 @@ export const Absent = Schema.Array(SeatId).check(
 const placingFields = {
 	kind: Schema.Literal("placing"),
 	version: RoomVersion,
-	seats: Credentials,
+	seats: Seats,
 	setup: Setup,
 }
 
@@ -93,7 +115,7 @@ export const Placing = Schema.Struct({ ...placingFields, clock: RoomClock, absen
 const playingFields = {
 	kind: Schema.Literal("playing"),
 	version: RoomVersion,
-	seats: Credentials,
+	seats: Seats,
 	game: Game,
 }
 
@@ -300,7 +322,20 @@ export const createRoom = ({
 }: {
 	readonly board: Board
 	readonly hash: SecretHash
-}): RoomState => ({ kind: "lobby", version: 0, board, seats: [{ seat: host, hash }] })
+}): RoomState => ({
+	kind: "lobby",
+	version: 0,
+	board,
+	seats: [{ kind: "player", seat: host, hash }],
+})
+
+/** The seats players hold. Only these have a credential. */
+export const playersOf = (room: RoomState): ReadonlyArray<PlayerSeat> =>
+	Array.filter(room.seats, isPlayer)
+
+/** The seat the next player or bot takes. */
+const lowestFreeSeat = (room: RoomState): Option.Option<SeatId> =>
+	Array.findFirst(roster, seat => !Array.some(room.seats, taken => taken.seat === seat))
 
 /**
  * Claims the lowest free seat for a new secret, unless the caller already
@@ -331,19 +366,16 @@ export const claimSeat = ({
 
 	if (room.kind !== "lobby") return Result.fail({ kind: "started" })
 
-	const free = Array.findFirst(
-		roster,
-		seat => !Array.some(room.seats, claimed => claimed.seat === seat),
-	)
+	const free = lowestFreeSeat(room)
 
-	if (Option.isNone(free) || Array.some(room.seats, claimed => sameHash(claimed.hash, hash)))
+	if (Option.isNone(free) || Array.some(playersOf(room), player => sameHash(player.hash, hash)))
 		return Result.fail({ kind: "seat-taken" })
 
 	return Result.succeed({
 		room: {
 			...room,
 			version: next(room.version),
-			seats: [...room.seats, { seat: free.value, hash }],
+			seats: [...room.seats, { kind: "player", seat: free.value, hash }],
 		},
 		seat: free.value,
 		fresh: true,
@@ -363,7 +395,7 @@ export const holds = ({
 	readonly room: RoomState
 	readonly seat: SeatId
 	readonly hash: SecretHash
-}) => Array.some(room.seats, claimed => claimed.seat === seat && sameHash(claimed.hash, hash))
+}) => Array.some(playersOf(room), player => player.seat === seat && sameHash(player.hash, hash))
 
 /**
  * What the room does with a socket before it sends anything: `view` sends
@@ -389,8 +421,8 @@ export const seatOf = ({
 	readonly hash: SecretHash
 }): Option.Option<SeatId> =>
 	Option.map(
-		Array.findFirst(room.seats, claimed => sameHash(claimed.hash, hash)),
-		claimed => claimed.seat,
+		Array.findFirst(playersOf(room), player => sameHash(player.hash, hash)),
+		player => player.seat,
 	)
 
 /**
@@ -434,7 +466,7 @@ export const step = ({
 		if (room.kind !== "lobby") return Result.fail({ kind: "wrong-phase" })
 
 		if (seat !== host) return Result.fail({ kind: "not-host" })
-		const claimed = Array.map(room.seats, credential => credential.seat)
+		const claimed = Array.map(room.seats, occupant => occupant.seat)
 
 		const seated = (seatCount: 3 | 4) =>
 			claimed.length === seatCount &&
@@ -455,6 +487,22 @@ export const step = ({
 			setup: createSetup({ board: room.board, seatCount: seatCount.value, generation: 0 }),
 			clock: idleClock,
 			absent: [],
+		})
+	}
+
+	if (message.kind === "add-bot") {
+		if (room.kind !== "lobby") return Result.fail({ kind: "wrong-phase" })
+
+		if (seat !== host) return Result.fail({ kind: "not-host" })
+
+		return Option.match(lowestFreeSeat(room), {
+			onNone: () => Result.fail({ kind: "full" }),
+			onSome: free =>
+				Result.succeed({
+					...room,
+					version: next(room.version),
+					seats: [...room.seats, { kind: "bot", seat: free }],
+				}),
 		})
 	}
 
@@ -513,7 +561,7 @@ export const step = ({
 		...room,
 		version: next(room.version),
 		game: result.game,
-		// A seat's own move. The room marks the moves it makes for a seat itself.
+		// A seat's own move. The room marks the moves it makes for a player itself.
 		action: Option.some({ seat, kind: attempt.kind, auto: false }),
 	})
 }

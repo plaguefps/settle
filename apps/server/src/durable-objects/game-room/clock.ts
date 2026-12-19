@@ -136,15 +136,15 @@ export type Timer = typeof Timer.Type
 /**
  * The room's authoritative clocks, stored with the room. `main` is the
  * current turn-level clock. `side` is the current sub-decision's clock while
- * a present seat owes it. `bot` replaces `main` once a placement or turn clock
- * ran out, or whenever the seat that owes the main decision is absent: the bot
- * then plays out that decision, one move every `pace`, until the decision
- * changes. `next` is when it moves; none while the seat owes nothing, such as
- * while another seat answers an offer. `cards` is false for the turn whose
- * clock ran out, so a card the player was still choosing for stays unplayed;
- * rooms stored before it play cards. `standIn` is when the bot next answers
- * a sub-decision an absent seat owes outside its own turn: a discard or a
- * reply to an offer.
+ * a present player owes it. `bot` replaces `main` once a placement or turn
+ * clock ran out, or whenever a bot seat or an absent seat owes the main
+ * decision: the bot then plays out that decision, one move every `pace`, until
+ * the decision changes. `next` is when it moves; none while the seat owes
+ * nothing, such as while another seat answers an offer. `cards` is false for
+ * the turn whose clock ran out, so a card the player was still choosing for
+ * stays unplayed; rooms stored before it play cards. `standIn` is when the bot
+ * next answers a sub-decision a bot seat or an absent seat owes outside its own
+ * turn: a discard or a reply to an offer.
  */
 export const RoomClock = Schema.Struct({
 	main: Schema.Option(Schema.Struct({ key: MainKey, timer: Timer })),
@@ -193,11 +193,28 @@ export const clockOf = (room: RoomState): RoomClock =>
 	room.kind === "lobby" ? idleClock : room.clock
 
 /**
- * The seats the bot plays because their turn clock ran out, in seat order.
- * Only placing and playing rooms have any.
+ * The players' seats the bot plays because their turn clock ran out, in seat
+ * order. Only placing and playing rooms have any. This is about the player who
+ * is away: their sockets, messages, and rejoining. For the seats whose
+ * decisions the bot makes, use {@link playedByBot}.
  */
 export const absentOf = (room: RoomState): ReadonlyArray<SeatId> =>
 	room.kind === "lobby" ? [] : room.absent
+
+/** The seats the host gave to bots, in seat order. A bot seat is never absent. */
+export const botsOf = (room: RoomState): ReadonlyArray<SeatId> =>
+	Array.filter(SeatId.literals, id =>
+		Array.some(room.seats, ({ kind, seat }) => kind === "bot" && seat === id),
+	)
+
+/**
+ * Every seat whose decisions the bot makes: the bot seats, for the whole game,
+ * and the absent seats, until their player joins again.
+ */
+export const playedByBot = (room: RoomState): ReadonlyArray<SeatId> => [
+	...botsOf(room),
+	...absentOf(room),
+]
 
 export const withAbsent = ({
 	room,
@@ -285,7 +302,7 @@ const left = (timer: Timer, now: number) =>
 
 /**
  * Whether the bot plays the main decision of `room`: its clock ran out and
- * the bot is playing it out, or the seat that owes it is absent.
+ * the bot is playing it out, or the bot plays the seat that owes it.
  */
 const botPlays = ({
 	room,
@@ -297,11 +314,11 @@ const botPlays = ({
 	readonly main: MainKey
 }) =>
 	Option.exists(clock.bot, playing => mainEqual(playing.key, main)) ||
-	absentOf(room).includes(main.seat)
+	playedByBot(room).includes(main.seat)
 
 /**
- * The absent seats the bot answers a sub-decision for outside a playout: a
- * discard or a reply to an offer. The seat the bot plays out answers its own
+ * The seats the bot plays that owe a sub-decision outside a playout: a discard
+ * or a reply to an offer. The seat the bot plays out answers its own
  * sub-decisions as part of that playout.
  */
 export const standInSeats = ({
@@ -312,14 +329,14 @@ export const standInSeats = ({
 	readonly clock: RoomClock
 }): ReadonlyArray<SeatId> => {
 	const main = mainOf(room)
-	const absent = absentOf(room)
+	const played = playedByBot(room)
 
 	const playedOut = (seat: SeatId) =>
 		Option.exists(main, key => key.seat === seat && botPlays({ room, clock, main: key }))
 
 	return Option.match(sideOf(room), {
 		onNone: () => [],
-		onSome: ({ seats }) => Array.filter(seats, seat => absent.includes(seat) && !playedOut(seat)),
+		onSome: ({ seats }) => Array.filter(seats, seat => played.includes(seat) && !playedOut(seat)),
 	})
 }
 
@@ -332,10 +349,10 @@ export const standInSeats = ({
  * waits one `pace` before its next move. Rearming an unchanged room with
  * `moved` false changes nothing, so it is safe on every load.
  *
- * An absent seat never runs a clock: the bot plays its main decision as a
- * playout, and answers its discards and offer replies one `pace` after they
- * arrive. A sub-decision only absent seats owe runs no clock; one present
- * seats also owe keeps its clock for them.
+ * A bot seat or an absent seat never runs a clock: the bot plays its main
+ * decision as a playout, and answers its discards and offer replies one `pace`
+ * after they arrive. A sub-decision only those seats owe runs no clock; one
+ * present players also owe keeps its clock for them.
  */
 export const reconcile = ({
 	room,
@@ -356,12 +373,12 @@ export const reconcile = ({
 
 	if (Option.isNone(main)) return idleClock
 	const side = sideOf(room)
-	const absent = absentOf(room)
+	const played = playedByBot(room)
 	const same = (key: MainKey) => mainEqual(key, main.value)
 	const bot = botPlays({ room, clock, main: main.value })
 
-	// Seats the bot answers for: absent seats, and the seat whose main decision it plays out.
-	const covered = (seat: SeatId) => absent.includes(seat) || (bot && seat === main.value.seat)
+	// Seats the bot answers for: the ones it plays, and the seat whose main decision it plays out.
+	const covered = (seat: SeatId) => played.includes(seat) || (bot && seat === main.value.seat)
 
 	const armSide = (current: { readonly key: SideKey }) =>
 		clock.side.pipe(
@@ -504,7 +521,7 @@ export const publicClocks = ({
 		),
 	)
 
-	// A sub-decision only absent seats owe runs no clock; the bot answers it.
+	// A sub-decision only seats the bot plays owe runs no clock; the bot answers it.
 	const standing = standInSeats({ room, clock })
 
 	const standInClock =

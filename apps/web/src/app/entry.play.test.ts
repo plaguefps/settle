@@ -11,6 +11,7 @@ const lobby = (viewer: SeatId, claimed: ReadonlyArray<SeatId>): View => ({
 	kind: "view",
 	clocks: [],
 	absent: [],
+	bots: [],
 	version: 3,
 	view: {
 		kind: "lobby",

@@ -9,6 +9,7 @@ export {
 	Submit,
 	Start,
 	Remove,
+	AddBot,
 	ClientMessage,
 	Rejection,
 	Millis,

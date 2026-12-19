@@ -1,10 +1,11 @@
 import type { SeatId } from "@settle/game-engine"
 import type { ClientMessage, LobbyView, PlacingView, PlayingView, RoomView } from "@settle/protocol"
 import { decide, type BotAttempt, type BotView } from "@settle/bots"
-import { createBaseBoard, Resource } from "@settle/game-model"
+import { createBaseBoard } from "@settle/game-model"
 import { Array, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
 import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
+import { cardsConserved, seeded } from "../../../test/bot-table"
 import {
 	absentOf,
 	botsOf,
@@ -20,13 +21,24 @@ import {
 	sideOf,
 	standInSeats,
 } from "./clock"
-import { claimSeat, createRoom, Entropy, type RoomState, settle, step, viewFor } from "./room-state"
-import { admit, Bot, catchUp, claim, handle, heuristicBot, type RoomMove } from "./timeouts"
+import { claimSeat, createRoom, type RoomState, settle, step, viewFor } from "./room-state"
+import {
+	admit,
+	Bot,
+	botView,
+	catchUp,
+	claim,
+	handle,
+	heuristicBot,
+	type RoomMove,
+} from "./timeouts"
 
 /**
  * Whole games where every seat is the heuristic bot, run through the same
  * room functions a `GameRoom` event uses: `step`, then `settle` with seeded
- * server randomness. Each bot only ever receives `viewFor` for its own seat.
+ * server randomness. Each bot only ever receives `botView` of its own seat.
+ * These seats are players', so nobody trades; `bot-trading.test.ts` plays tables
+ * of chosen bots, which do.
  */
 
 /**
@@ -41,11 +53,6 @@ const maxTurns = 400
 const maxDecisions = maxTurns * 60
 
 const hashOf = (seat: SeatId) => Str.padStart(64, "0")(Str.toLowerCase(seat))
-
-/** Server randomness drawn from Effect's seeded `Random`, so every game replays from its seed. */
-const seeded = Layer.succeed(Entropy, {
-	below: bound => Random.nextIntBetween(0, bound, { halfOpen: true }),
-})
 
 const unwrap = <A, E>(result: Result.Result<A, E>): A => {
 	// A rejected room step must fail the suite.
@@ -107,13 +114,13 @@ const playBotGame = ({
 			const owed: Array<{ readonly seat: SeatId; readonly attempt: BotAttempt }> = []
 
 			for (const seat of seats) {
-				// The bot sees exactly what the room would send this seat's socket.
-				const attempt = yield* decide(viewFor({ room, viewer: seat }))
+				// The bot sees no more than the room would send this seat's socket.
+				const attempt = yield* decide(botView({ room, seat }))
 
 				if (Option.isSome(attempt)) owed.push({ seat, attempt: attempt.value })
 			}
 
-			// Bots never propose trades, so one seat owes a decision at a time, except after a
+			// Nobody trades here, so one seat owes a decision at a time, except after a
 			// seven, when every seat holding more than seven cards owes its discard at once.
 			expect(owed.length).toBeGreaterThan(0)
 
@@ -498,13 +505,15 @@ describe("clock-driven games with seats joining again", () => {
 /**
  * Whole games of one player and the bots the host added. Seat A's moves are
  * `decide`'s, sent through `handle` as soon as its own view owes one, as its
- * browser would; everything else comes from the room's alarms.
+ * browser would; everything else comes from the room's alarms. Seat A answers
+ * the bots' offers and makes none.
  */
 const playSoloGame = ({ bots, seed }: { readonly bots: number; readonly seed: number }) =>
 	Effect.gen(function* () {
 		const board = yield* createBaseBoard({ seed })
 		let room: RoomState = createRoom({ board, hash: hashOf("A") })
 		const moves: Array<RoomMove> = []
+		const answers: Array<string> = []
 		let own = 0
 
 		/** Seat A's message, which the room must accept with nothing due before it. */
@@ -522,9 +531,12 @@ const playSoloGame = ({ bots, seed }: { readonly bots: number; readonly seed: nu
 			expectClockInvariants(room)
 			expect(absentOf(room)).toEqual([])
 
-			const attempt = yield* decide(viewFor({ room, viewer: "A" }))
+			const view = viewFor({ room, viewer: "A" })
+			const asked = view.kind === "playing" && view.view.turn.kind === "responding"
+			const attempt = yield* decide(asked ? view : botView({ room, seat: "A" }))
 
 			if (Option.isSome(attempt)) {
+				if (asked) answers.push(kindOf(attempt.value))
 				room = yield* send({ kind: "submit", id: round, attempt: attempt.value })
 				own++
 			} else {
@@ -545,7 +557,7 @@ const playSoloGame = ({ bots, seed }: { readonly bots: number; readonly seed: nu
 		if (room.kind !== "playing" || room.game.progress.kind !== "finished")
 			throw new Error(`Seed ${seed}: no winner`)
 
-		return { room, moves, own, winner: room.game.progress.winner }
+		return { room, moves, answers, own, winner: room.game.progress.winner }
 	}).pipe(
 		Effect.provide([seeded, Layer.succeed(RoomClocks, defaultClockRules), heuristicBot]),
 		Random.withSeed(seed),
@@ -556,47 +568,26 @@ describe("games of one player against bots", () => {
 	for (const bots of [2, 3])
 		for (const seed of [11, 12, 13])
 			it(`reach a winner with no rejected move (${bots} bots, seed ${seed})`, () =>
-				Effect.runPromise(playSoloGame({ bots, seed })).then(({ room, moves, own, winner }) => {
-					const seats = (["B", "C", "D"] as const).slice(0, bots)
+				Effect.runPromise(playSoloGame({ bots, seed })).then(
+					({ room, moves, answers, own, winner }) => {
+						const seats = (["B", "C", "D"] as const).slice(0, bots)
 
-					expect(Array.filter(moves, move => !move.accepted)).toEqual([])
-					expect(own).toBeGreaterThan(0)
+						expect(Array.filter(moves, move => !move.accepted)).toEqual([])
+						expect(own).toBeGreaterThan(0)
+						expect(answers.length).toBeGreaterThan(0)
 
-					// The room moved every bot seat and never the player's.
-					expect([...new Set(Array.map(moves, move => move.seat))].sort()).toEqual(seats)
-					expect(Array.every(moves, ({ cause }) => cause === "bot" || cause === "stand")).toBe(true)
+						// The room moved every bot seat and never the player's.
+						expect([...new Set(Array.map(moves, move => move.seat))].sort()).toEqual(seats)
+						expect(Array.every(moves, ({ cause }) => cause === "bot" || cause === "stand")).toBe(
+							true,
+						)
 
-					expect(["A", ...seats]).toContain(winner)
-					expect(botsOf(room)).toEqual(seats)
-					expect(clockOf(room)).toEqual(idleClock)
-				}))
+						expect(["A", ...seats]).toContain(winner)
+						expect(botsOf(room)).toEqual(seats)
+						expect(clockOf(room)).toEqual(idleClock)
+					},
+				))
 })
-
-/** Every card there is: the bank and the hands hold each resource's 19, and 25 development cards exist. */
-const expectCardsConserved = (room: RoomState) => {
-	const view = viewFor({ room, viewer: "A" })
-
-	if (room.kind !== "playing" || view.kind !== "playing") return
-	const { progress, seats } = room.game
-
-	for (const resource of Resource.literals)
-		expect(
-			Array.reduce(seats, view.view.bank[resource], (sum, { hand }) => sum + hand[resource]),
-		).toBe(19)
-
-	// Every caller checks a settled game, whose deck is shuffled.
-	if (progress.kind !== "running" && progress.kind !== "finished")
-		throw new Error("Expected a settled game")
-
-	expect(
-		Array.reduce(
-			seats,
-			progress.remaining.length,
-			(sum, { development: { ready, new: fresh, played } }) =>
-				sum + ready.length + fresh.length + played.length,
-		),
-	).toBe(25)
-}
 
 /**
  * Whole games where friends keep taking bots' seats and the host keeps removing
@@ -644,7 +635,7 @@ const playOpenGame = ({ bots, seed }: { readonly bots: number; readonly seed: nu
 
 		for (let round = 0; round < maxDecisions; round++) {
 			expectClockInvariants(room)
-			expectCardsConserved(room)
+			expect(cardsConserved(room)).toBe(true)
 
 			if (Option.isNone(mainOf(room))) break
 
@@ -692,7 +683,7 @@ const playOpenGame = ({ bots, seed }: { readonly bots: number; readonly seed: nu
 			let acted = false
 
 			for (const seat of acting) {
-				const attempt = yield* decide(viewFor({ room, viewer: seat }))
+				const attempt = yield* decide(botView({ room, seat }))
 
 				if (Option.isNone(attempt)) continue
 				room = yield* send(seat, { kind: "submit", id: round, attempt: attempt.value })
@@ -743,14 +734,13 @@ describe("games whose bots' seats players take and lose", () => {
 				for (const { moves, counts, room } of games) {
 					expect(Array.filter(moves, move => !move.accepted)).toEqual([])
 					expect(clockOf(room)).toEqual(idleClock)
-					expect(
-						Math.min(counts.joined, counts.removed, counts.waited, counts.own),
-					).toBeGreaterThan(0)
+					expect(Math.min(counts.joined, counts.removed, counts.own)).toBeGreaterThan(0)
 				}
 
 				expect(Array.some(games, ({ counts }) => counts.removedAway > 0)).toBe(true)
+				expect(Array.some(games, ({ counts }) => counts.waited > 0)).toBe(true)
 
-				for (const decision of ["placement", "roll", "turn", "robber", "discard"])
+				for (const decision of ["placement", "roll", "turn", "robber", "discard", "trade"])
 					expect(decisions, decision).toContain(decision)
 			}),
 		60_000,

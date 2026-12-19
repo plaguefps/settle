@@ -1121,15 +1121,15 @@ const logged = (seats, event, pattern) =>
 		return lines
 	})
 
-/** Sends an offer of one card for one, from `from`'s tab to seat `to`. */
-const sendOffer = (from, to, give, receive) =>
+/** Sends an offer of one card for one, or for `asks`, from `from`'s tab to seat `to`. */
+const sendOffer = (from, to, give, receive, asks = 1) =>
 	Effect.gen(function* () {
 		const page = from.page
 		yield* p(() =>
 			page.getByRole("button", { name: `Propose as seat ${from.id} to seat ${to}` }).click(),
 		)
 		yield* p(() => page.locator(`#trade-give-${give}`).fill("1"))
-		yield* p(() => page.locator(`#trade-receive-${receive}`).fill("1"))
+		yield* p(() => page.locator(`#trade-receive-${receive}`).fill(String(asks)))
 		yield* act(page, () => page.getByRole("button", { name: "Send offer" }).click())
 	})
 
@@ -1996,7 +1996,7 @@ const rowsOf = page =>
 const lobbyShows = (page, b, c) =>
 	shows(page, '[aria-label="Seats"]', `Seat B: ${b}.*Seat C: ${c}.*Seat D: open`)
 
-/** What the player must do next, once the bots have moved: place, discard, roll, or nothing after a win. */
+/** What the player must do next, once the bots have moved: place, discard, answer an offer, roll, or nothing after a win. */
 const nextDecision = page =>
 	p(() =>
 		page
@@ -2010,6 +2010,8 @@ const nextDecision = page =>
 
 					if (document.querySelectorAll("#discard-brick:enabled").length > 0) return "discard"
 
+					if (document.querySelectorAll("#trade-close-recipient:enabled").length > 0) return "offer"
+
 					return document.querySelectorAll("#placement-target:enabled option:not([value=''])")
 						.length > 0
 						? "place"
@@ -2020,6 +2022,91 @@ const nextDecision = page =>
 			)
 			.then(handle => handle.jsonValue()),
 	)
+
+/** The last offer the log names that was made to seat A: who made it, and its terms. */
+const offerIn = page =>
+	Effect.map(logOf(page), log => {
+		const [, from, terms] = Option.getOrThrowWith(
+			Array.findLast(
+				Array.map(log, Str.match(/^Seat ([A-D]) offered seat A (.+)\.$/)),
+				Option.isSome,
+			),
+			() => new Error(`no offer in the log: ${toJson(log)}`),
+		).value
+
+		return { from, terms }
+	})
+
+/**
+ * Answers a bot's offer to seat A. It declines the second one it could take and accepts every
+ * other, so a game with two such offers shows both answers.
+ */
+const answerOffer = (player, trades) =>
+	Effect.gen(function* () {
+		const { page } = player
+		const { from, terms } = yield* offerIn(page)
+		yield* waitFocus(page, "trade-close-recipient")
+		const affordable = (yield* p(() => page.locator("#trade-accept").count())) > 0
+
+		if (trades.offered++ === 0)
+			yield* p(() => page.screenshot({ path: `${evidence}/solo-bot-offer.png` }))
+
+		const accept = affordable && (trades.accepted !== 1 || trades.declined > 0)
+		const before = yield* logOf(page)
+		yield* act(page, () =>
+			page.locator(accept ? "#trade-accept" : "#trade-close-recipient").click(),
+		)
+
+		const line = yield* logShows(
+			page,
+			accept
+				? `^Seat A accepted seat ${from} to seat A: ${terms}\\. Both payments transferred\\. Bank unchanged\\.$`
+				: `^Seat A closed seat ${from} to seat A: ${terms}\\. No cards moved\\.$`,
+			20000,
+			before,
+		)
+
+		// The first answers prove a decline only when the player could have accepted.
+		if (accept) trades.accepted++
+		else if (affordable) trades.declined++
+		yield* record("bot offer", { from, terms, affordable, accept, line })
+	})
+
+/**
+ * Seat A's offers on its own turn: first one no bot takes, asking three cards for one, then one for
+ * one to each bot, a turn at a time, until a bot has accepted.
+ */
+const offerToBots = (player, turn, trades) =>
+	Effect.gen(function* () {
+		const { page } = player
+
+		for (const to of ["B", "C"]) {
+			const hand = yield* ownHand(page)
+			const give = most(hand)
+
+			if (hand[give] === 0 || (trades.refused > 0 && trades.taken > 0)) return
+			const asks = trades.refused === 0 ? 3 : 1
+			const wanted = Array.filter(resources, resource => resource !== give)
+			const receive = wanted[(turn + ids.indexOf(to)) % wanted.length]
+			const terms = `give 1 ${give}; request ${asks} ${receive}`
+			const before = yield* logOf(page)
+			yield* sendOffer(player, to, give, receive, asks)
+
+			const line = yield* logShows(
+				page,
+				`^(The bot in seat ${to} declined the offer from seat A: ${terms}\\. No cards moved|Seat ${to} accepted seat A to seat ${to}: ${terms}\\. Both payments transferred\\. Bank unchanged)\\.$`,
+				20000,
+				before,
+			)
+
+			const taken = / accepted /.test(line)
+			assert.ok(asks === 1 || !taken, "no bot gives three cards for one")
+			trades[taken ? "taken" : "refused"]++
+			yield* record("player offer", { to, terms, line })
+
+			if (taken) yield* p(() => page.screenshot({ path: `${evidence}/solo-offer-accepted.png` }))
+		}
+	})
 
 /**
  * One player, one tab, against two bots, from an empty page to a winner. The
@@ -2084,7 +2171,7 @@ const soloJourney = browser =>
 		}
 
 		const tally = newTally()
-		let declined = Option.none()
+		const trades = { offered: 0, accepted: 0, declined: 0, taken: 0, refused: 0 }
 
 		// The player's own turns; the bots take two more for each.
 		for (; tally.turns < 200;) {
@@ -2094,6 +2181,11 @@ const soloJourney = browser =>
 
 			if (decision === "discard") {
 				yield* discardFrom(player)
+				continue
+			}
+
+			if (decision === "offer") {
+				yield* answerOffer(player, trades)
 				continue
 			}
 
@@ -2113,21 +2205,7 @@ const soloJourney = browser =>
 				yield* moveRobber(page, "canvas")
 			}
 
-			const hand = yield* ownHand(page)
-			const give = most(hand)
-
-			if (Option.isNone(declined) && hand[give] > 0) {
-				const receive = give === "ore" ? "grain" : "ore"
-				yield* sendOffer(player, "B", give, receive)
-
-				const line = yield* logShows(
-					page,
-					`^The bot in seat B declined the offer from seat A: give 1 ${give}; request 1 ${receive}\\. No cards moved\\.$`,
-				)
-
-				declined = Option.some(line)
-				yield* record("declined", { line })
-			}
+			yield* offerToBots(player, tally.turns, trades)
 
 			if (tally.turns === 10)
 				yield* p(() => page.screenshot({ path: `${evidence}/solo-mid-game.png`, fullPage: true }))
@@ -2139,7 +2217,10 @@ const soloJourney = browser =>
 		yield* p(() => page.screenshot({ path: `${evidence}/solo-won.png`, fullPage: true }))
 		assert.match(announcement, /^Seat [ABC] wins with /, `no winner: ${toJson(tally)}`)
 		assert.ok(tally.turns > 10, "the game was long enough for its mid-game screenshot")
-		assert.ok(Option.isSome(declined), "a bot declined the player's offer")
+		yield* record("trades", trades)
+		assert.ok(trades.refused > 0, "a bot declined the player's offer")
+		assert.ok(trades.taken > 0, "a bot accepted the player's offer")
+		assert.ok(trades.offered > 0, "a bot offered the player a trade")
 
 		const labels = yield* p(() => page.locator("[data-slot=seat-summary] h2").allTextContents())
 
@@ -2176,7 +2257,7 @@ const soloJourney = browser =>
 		yield* assertPrivate(seats)
 		yield* record("won", { announcement, supply, views: views.length, ...tally })
 		process.stdout.write(
-			`PASS solo game against two bots, won after ${tally.turns} of the player's turns: ${announcement}\n`,
+			`PASS solo game against two bots, won after ${tally.turns} of the player's turns, with ${trades.offered} offers from bots: ${announcement}\n`,
 		)
 		yield* p(() => context.close())
 	})

@@ -1,7 +1,6 @@
 import { ServerFrame } from "@settle/protocol"
-import { defaultClockRules } from "@settle/server/src/durable-objects/game-room/clock"
 import { byId } from "@settle/web/test/play"
-import { Array, Effect, Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
 import {
@@ -12,54 +11,17 @@ import {
 	dialed,
 	expectConverged,
 	logged,
+	pace,
 	passes,
 	places,
 	plain,
 	play,
 	received,
+	roll,
 	status,
-	type Tab,
-	type Table,
+	takesTurn,
+	untilShown,
 } from "./table"
-
-const roll = byId("roll")
-
-const target = byId("placement-target")
-
-const targets = Locator.inside(target, Locator.tag("option"))
-
-const pace = defaultClockRules.pace
-
-/** Lets the bots move, one at a time, until `tab` shows `ready`. */
-const untilShown = (table: Table, tab: Tab, ready: Locator.Locator) =>
-	Effect.gen(function* () {
-		// A bot's whole turn is far shorter than this.
-		for (let moves = 0; moves < 200; moves++) {
-			if (tab.page.root.all(ready).length > 0) return
-			yield* passes(table, pace)
-		}
-
-		yield* tab.page.expect(ready).toExist()
-	})
-
-/** The player rolls, moves the robber if the roll was a seven, and ends the turn. */
-const takesTurn = ({ page }: Tab) =>
-	Effect.gen(function* () {
-		yield* page.click(roll)
-
-		if (page.root.all(Locator.text("Robber hex target")).length > 0) {
-			// The first option asks for a choice.
-			const hex = yield* Effect.fromOption(Array.get(page.root.all(targets), 1))
-			const id = yield* Effect.fromNullishOr(hex.attrs?.value)
-
-			yield* page.change(target, id)
-			yield* page.click("Move robber to hex")
-
-			if (page.root.all(byId("victim-0")).length > 0) yield* page.click(byId("victim-0"))
-		}
-
-		yield* page.click("End turn")
-	})
 
 describe("a player alone with two bots", () => {
 	play("creates the room, places, and plays a round against them", table =>

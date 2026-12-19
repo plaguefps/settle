@@ -145,7 +145,9 @@ export type Timer = typeof Timer.Type
  * the decision changes. `next` is when it moves; none while the seat owes
  * nothing, such as while another seat answers an offer. `cards` is false for
  * the turn whose clock ran out, so a card the player was still choosing for
- * stays unplayed; rooms stored before it play cards. `standIn` is when the bot
+ * stays unplayed; rooms stored before it play cards. `asked` is the seats the
+ * bot has offered a trade to this turn: it asks each at most once, so its turn
+ * ends. Rooms stored before it have asked none. `standIn` is when the bot
  * next answers a sub-decision a bot seat or an absent seat owes outside its own
  * turn: a discard or a reply to an offer.
  */
@@ -157,6 +159,7 @@ export const RoomClock = Schema.Struct({
 			key: MainKey,
 			next: Schema.Option(Millis),
 			cards: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+			asked: Schema.Array(SeatId).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		}),
 	),
 	standIn: Schema.Option(Millis),
@@ -473,6 +476,7 @@ export const reconcile = ({
 			bot: Option.some({
 				key: main.value,
 				cards: Option.match(playing, { onNone: () => true, onSome: stored => stored.cards }),
+				asked: Option.match(playing, { onNone: () => [], onSome: stored => stored.asked }),
 				next: !owes
 					? Option.none()
 					: Option.match(playing, {

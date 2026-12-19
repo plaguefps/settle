@@ -1,4 +1,4 @@
-import type { SeatId, SetupAttempt, TurnAttempt } from "@settle/game-engine"
+import type { PlayerTurn, SeatId, SetupAttempt, TurnAttempt } from "@settle/game-engine"
 import type { ClientMessage, Rejection } from "@settle/protocol"
 import { type BotAttempt, type BotView, decide } from "@settle/bots"
 import { Array, Clock, Context, Effect, Layer, Option, Result } from "effect"
@@ -24,7 +24,7 @@ import { type RoomState, settle, step, viewFor } from "./room-state"
 
 /**
  * The decision-maker the room hands a bot seat's decisions and expired ones to. It receives only
- * `viewFor` the seat it plays, never the room.
+ * `botView` of the seat it plays, never the room.
  */
 export class Bot extends Context.Service<
 	Bot,
@@ -152,6 +152,23 @@ const madeByRoom = (room: RoomState, seat: SeatId): RoomState =>
 		? { ...room, action: Option.map(room.action, action => ({ ...action, auto: true })) }
 		: room
 
+/** `room` with the seat a playout just offered a trade to recorded, so the bot asks it only once a turn. */
+const noteOffer = (room: RoomState, attempt: BotAttempt): RoomState => {
+	if (isSetupAttempt(attempt) || attempt.kind !== "propose-trade") return room
+	const clock = clockOf(room)
+
+	return withClock({
+		room,
+		clock: {
+			...clock,
+			bot: Option.map(clock.bot, playing => ({
+				...playing,
+				asked: [...playing.asked, attempt.to],
+			})),
+		},
+	})
+}
+
 /** Submits `attempt` for `seat` as a room move. */
 const move = Effect.fn(function* (
 	room: RoomState,
@@ -170,30 +187,65 @@ const move = Effect.fn(function* (
 		return { room: later, moves: [{ ...made, accepted: false }] } satisfies Step
 	}
 
-	const committed = yield* commit(madeByRoom(stepped.success, seat), 0)
+	const committed = yield* commit(noteOffer(madeByRoom(stepped.success, seat), attempt), 0)
 
 	return { room: committed, moves: [{ ...made, accepted: true }] } satisfies Step
 })
 
-/** `view` without its development card plays, so the bot cannot choose one. */
-const withoutPlays = (view: BotView): BotView =>
-	view.kind === "playing" && "plays" in view.view.turn
-		? { ...view, view: { ...view.view, turn: { ...view.view.turn, plays: [] } } }
-		: view
-
 /**
- * Asks the bot for `seat`'s decision from that seat's own view, and makes it.
- * With `cards` false the bot plays no development card.
+ * What the bot is shown to decide for `seat`: that seat's own view, less the
+ * choices the bot may not make there. Everything that asks the bot goes
+ * through here.
+ *
+ * - On a turn whose clock ran out it plays no development card.
+ * - Only a seat the host gave to a bot trades. For a player who is away, or out
+ *   of time, the bot cannot accept an offer or make one, so nobody returns to
+ *   find their cards traded.
+ * - A bot asks each seat at most once a turn. It remembers nothing itself.
  */
-const botMove = Effect.fn(function* (
-	room: RoomState,
-	seat: SeatId,
-	cause: MoveCause,
-	cards: boolean = true,
-) {
-	const bot = yield* Bot
+export const botView = ({
+	room,
+	seat,
+}: {
+	readonly room: RoomState
+	readonly seat: SeatId
+}): BotView => {
 	const view = viewFor({ room, viewer: seat })
-	const attempt = yield* bot.decide(cards ? view : withoutPlays(view))
+
+	if (view.kind !== "playing") return view
+	const trades = botsOf(room).includes(seat)
+	const playout = Option.filter(clockOf(room).bot, ({ key }) => key.seat === seat)
+	const plays = Option.match(playout, { onNone: () => true, onSome: ({ cards }) => cards })
+
+	const asked = Option.match(playout, {
+		onNone: (): ReadonlyArray<SeatId> => [],
+		onSome: playing => playing.asked,
+	})
+
+	const narrowed = (turn: PlayerTurn): PlayerTurn => {
+		switch (turn.kind) {
+			case "awaiting-roll":
+				return plays ? turn : { ...turn, plays: [] }
+			case "actions":
+				return {
+					...turn,
+					plays: plays ? turn.plays : [],
+					proposals: trades ? Array.filter(turn.proposals, ({ to }) => !asked.includes(to)) : [],
+				}
+			case "responding":
+				return trades ? turn : { ...turn, accept: Option.none() }
+			default:
+				return turn
+		}
+	}
+
+	return { ...view, view: { ...view.view, turn: narrowed(view.view.turn) } }
+}
+
+/** Asks the bot for `seat`'s decision, and makes it. */
+const botMove = Effect.fn(function* (room: RoomState, seat: SeatId, cause: MoveCause) {
+	const bot = yield* Bot
+	const attempt = yield* bot.decide(botView({ room, seat }))
 
 	if (Option.isNone(attempt)) return Option.none<Step>()
 	const made = yield* move(room, seat, attempt.value, cause)
@@ -235,7 +287,12 @@ const startPlayout = Effect.fn(function* (room: RoomState, key: MainKey) {
 			...clock,
 			main: Option.none(),
 			// The turn that ran out ends without a card play, as if the player never chose one.
-			bot: Option.some({ key, next: Option.some(now), cards: key.decision !== "turn" }),
+			bot: Option.some({
+				key,
+				next: Option.some(now),
+				cards: key.decision !== "turn",
+				asked: [],
+			}),
 		},
 	})
 
@@ -295,7 +352,7 @@ const playOn = Effect.fn(function* (room: RoomState) {
 	const playing = clock.bot
 
 	if (Option.isNone(playing)) return nothing(room)
-	const made = yield* botMove(room, playing.value.key.seat, "bot", playing.value.cards)
+	const made = yield* botMove(room, playing.value.key.seat, "bot")
 
 	if (Option.isSome(made)) return made.value
 
@@ -311,7 +368,7 @@ const playOn = Effect.fn(function* (room: RoomState) {
 
 /**
  * The bot answers a sub-decision for a bot seat or an absent seat outside its
- * own turn: it discards, or declines an offer. One move per pace, in seat order.
+ * own turn: it discards, or answers an offer. One move per pace, in seat order.
  */
 const standIn = Effect.fn(function* (room: RoomState) {
 	for (const seat of standInSeats({ room, clock: clockOf(room) })) {

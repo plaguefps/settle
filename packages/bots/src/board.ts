@@ -31,7 +31,7 @@ export const pips = (face: HexFace): number =>
 	face.terrain === "desert" ? 0 : 6 - Math.abs(7 - face.number)
 
 /** The resource a face produces, if any. */
-const resourceOf = (face: HexFace): Option.Option<Resource> =>
+export const resourceOf = (face: HexFace): Option.Option<Resource> =>
 	face.terrain === "desert" ? Option.none() : Option.some(terrainResource[face.terrain])
 
 /** The highest-scoring item; ties keep the earliest, so choices are deterministic. */

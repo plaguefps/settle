@@ -40,6 +40,40 @@ export const Weights = {
 	monopolyNeed: 2,
 	/** Maritime: trade when the hand holds more than this many cards, even short of a goal. */
 	crowdedHand: 7,
+	/**
+	 * Trades with seats: what each card in hand is worth. Far below
+	 * `tradeMissing`, so a spare card counts only between hands equally far from
+	 * the goal.
+	 */
+	tradeCard: 1,
+	/** Trades with seats: what each card the nearest goal still lacks costs. */
+	tradeMissing: 10,
+	/**
+	 * Trades with seats: what each card any of its goals still lacks costs, so it
+	 * also takes a card for a later goal. It took 35% of the one-for-one swaps its
+	 * hand allowed, against 20% at 0, and won as often.
+	 */
+	tradeLater: 1,
+	/** Trades with seats: the bot gives at most this many cards more than it receives. */
+	tradeOverpay: 1,
+	/** Trades with seats: no trade with a seat that shows this many points or more. Ten win. */
+	tradePointsLimit: 8,
+	/**
+	 * Offers: the bot asks only while its goal lacks at most this many cards. At
+	 * 9 a seat got an offer on about 8 of 10 bot turns, at 1 on fewer than half,
+	 * and the bot wins as often.
+	 */
+	offerShortfall: 1,
+	/**
+	 * Offers: preference for giving two cards for one over giving one. Above any
+	 * other difference between two offers, because the other seat rarely gains
+	 * from a single card: bots took about 1 in 6 such offers, against 1 in 16.
+	 */
+	offerTwo: 20,
+	/** Offers: how much a partner's own pips of the offered card count against offering it. */
+	offerProduced: 0.5,
+	/** Offers: preference for each spare copy of the card it gives. */
+	offerSpare: 1,
 } as const
 
 /**

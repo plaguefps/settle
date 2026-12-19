@@ -1083,6 +1083,17 @@ describe("room bots", () => {
 		)
 	})
 
+	it("refuses to remove a bot or a player once the game has started, while placing and in play", () => {
+		const placing = unwrap(start(withBots(["A", "B"], 1)))
+		// Every walk passes through play.
+		const played = Option.getOrThrow(Array.findLast(states, ({ kind }) => kind === "playing"))
+		const playing: RoomState = { ...played, seats: placing.seats }
+
+		for (const room of [placing, playing])
+			for (const target of ["B", "C"] as const)
+				expect(remove(room, target)).toEqual(Result.fail({ kind: "wrong-phase" }))
+	})
+
 	it("starts with one player and two or three bots, which stay bots in play", () => {
 		expect(start(withBots(["A"], 1))).toEqual(Result.fail({ kind: "roster" }))
 

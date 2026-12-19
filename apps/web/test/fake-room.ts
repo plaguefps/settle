@@ -62,17 +62,12 @@ const viewOf = (table: Table, viewer: SeatId, action: Option.Option<LastAction>)
 /** A step a story or scene pipes through, keeping the caller's cursor type. */
 type Step = <S extends Steps.Steps.Any>(s: S) => S
 
-const isFocus = Schema.is(
-	Schema.Struct({
-		ref: Schema.toType(Renderer.Ref),
-		options: Schema.Struct({ preventScroll: Schema.Literal(true) }),
-	}),
-)
+const isFocus = Schema.is(Schema.Struct({ ref: Schema.toType(Renderer.Ref) }))
 
 /** A ref, compared by key as the runtime does: each `at` call makes a new ref. */
 export type FocusTarget = { readonly key: string }
 
-/** The ref an issued Command focuses without scrolling, if it is one. */
+/** The ref an issued Command focuses, if it is one. */
 export const focusOf = ({ name, args }: { readonly name: string; readonly args: unknown }) =>
 	name === HtmlCommand.Focus.name && isFocus(args) ? Option.some(args.ref.key) : Option.none()
 

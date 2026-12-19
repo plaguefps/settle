@@ -15,7 +15,7 @@ Open the `url` it prints, [localhost:5199](http://localhost:5199) unless that po
 
 ## Rooms and seats
 
-Choose **Create a room**. You become seat A, the host, and the address becomes the invite link `/r/<code>`. Share it. Each player who opens the link and joins takes the next open seat. Before the game starts, the host can choose **Add a bot** to give the next open seat to a bot, and can remove a player or a bot. Start once seats A to C or A to D are taken. To play alone, add two or three bots. Bots play the whole game and decline every trade offer; [Bots](docs/bots.md) says how they play.
+Choose **Create a room**. You become seat A, the host, and the address becomes the invite link `/r/<code>`. Share it. Each player who opens the link and joins takes the next open seat. Before the game starts, the host can choose **Add a bot** to give the next open seat to a bot, and can remove a player or a bot. Start once seats A to C or A to D are taken. After that nobody can join, and no player or bot can be removed. To play alone, add two or three bots. Bots play the whole game, answer your trade offers and make their own; [Bots](docs/bots.md) says how they play.
 
 A seat belongs to the browser that joined. Reloading or reconnecting returns to the same seat. To play several seats on one machine, open each in a separate browser profile, or use the hosts `b.localhost`, `c.localhost`, and `d.localhost` on the same port.
 

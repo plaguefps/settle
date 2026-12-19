@@ -1,13 +1,24 @@
 import type { Html } from "effect/ui/html"
 import { type PlayerTurn, type SeatId, type TradeOffer } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
+import { cva } from "class-variance-authority"
 import { cn } from "cn"
 import { Array, Option } from "effect"
-import { Message, formatTerms } from "../app/message"
+import { formatCards, formatTerms, Message } from "../app/message"
 import { TradeClose } from "../app/refs"
 import { type Screen } from "../app/screen"
 import { button, numberField } from "./styles"
 import { TradeDraft } from "./trade-draft"
+
+/** The trade controls. They stand out while an offer waits for this seat's answer. */
+const controlsBox = cva("grid gap-2 empty:hidden", {
+	variants: {
+		asked: {
+			true: "my-2 rounded-md border border-l-4 border-line border-l-warning bg-white p-3",
+			false: "",
+		},
+	},
+})
 
 /** The draft's opener part, applied to the button that opens it on a context. */
 type OpenTrade = Parameters<Parameters<typeof TradeDraft>[1]["view"]>[0]["open"]
@@ -37,11 +48,18 @@ export const tradeControls = ({
 		const proposer = seatTurn(offer.from)
 
 		return [
-			h.p
-				.attr("aria-live", "polite")
-				.children(
-					`Seat ${offer.from} offers seat ${offer.to}: ${formatTerms(offer.terms)}. Only acceptance moves cards.`,
-				),
+			response.kind === "responding"
+				? h.p
+						.attr("aria-live", "polite")
+						.class(cn("text-15 font-semibold"))
+						.children(
+							`Seat ${offer.from} offers you ${formatCards(offer.terms.give)} for your ${formatCards(offer.terms.receive)}.`,
+						)
+				: h.p
+						.attr("aria-live", "polite")
+						.children(
+							`Seat ${offer.from} offers seat ${offer.to}: ${formatTerms(offer.terms)}. Only acceptance moves cards.`,
+						),
 			...(response.kind === "responding"
 				? [
 						...response.accept.pipe(
@@ -61,7 +79,7 @@ export const tradeControls = ({
 									.attr("aria-live", "polite")
 									.children(
 										reason.kind === "unaffordable"
-											? `Seat ${offer.to} cannot afford the requested cards. Counter or Decline is still available.`
+											? "You do not hold those cards. You can counter or decline."
 											: `Acceptance unavailable: ${reason.kind}.`,
 									),
 							),
@@ -120,7 +138,7 @@ export const tradeControls = ({
 		view: tradeDraft =>
 			h.div
 				.attr("data-slot", "trade-controls")
-				.class(cn("grid gap-2 empty:hidden"))
+				.class(controlsBox({ asked: view.turn.kind === "responding" }))
 				.children(
 					...controls(tradeDraft.open),
 					...Option.match(tradeDraft.context, {

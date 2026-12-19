@@ -5,74 +5,34 @@ import {
 	type BuildAttempt,
 	type CardVector,
 	type PlayerTurn,
-	type PlayerView,
 	type SeatId,
 	type TurnAttempt,
 } from "@settle/game-engine"
 import { Resource, type HexId, type VertexId } from "@settle/game-model"
-import { Array, HashSet, Match, Option, Record } from "effect"
-import { best, pips, scoring } from "./board"
+import { Array, HashSet, Match, Option, pipe } from "effect"
+import { best, pips } from "./board"
+import {
+	type BuildKind,
+	type Context,
+	contextOf,
+	covers,
+	deficit,
+	type Goal,
+	goalCost,
+	type Hand,
+	minus,
+	nearestGoal,
+	ownBuildings,
+	plus,
+	publicSeat,
+	total,
+} from "./goal"
+import { agrees, chooseOffer } from "./trade"
 import { Weights, reserve } from "./weights"
-
-type Hand = Readonly<Record<Resource, number>>
 
 type Actions = Extract<PlayerTurn, { kind: "actions" }>
 
-type BuildKind = BuildAttempt["target"]["kind"]
-
-/** What the bot saves for. A development card is the fallback. */
-type Goal = BuildKind | "development"
-
-const goalCost: Readonly<Record<Goal, Hand>> = {
-	settlement: BuildingCosts.settlement,
-	city: BuildingCosts.city,
-	road: BuildingCosts.road,
-	development: DevelopmentCost,
-}
-
-/** Copies of each resource in the game; the bank holds whatever no hand holds. */
-const copies = 19
-
-const total = (hand: Hand) => Array.reduce(Resource.literals, 0, (sum, r) => sum + hand[r])
-
-/** Cards still missing to pay `cost` from `hand`. */
-const deficit = (hand: Hand, cost: Hand) =>
-	Array.reduce(Resource.literals, 0, (sum, r) => sum + Math.max(0, cost[r] - hand[r]))
-
-const covers = (hand: Hand, cost: Hand) => deficit(hand, cost) === 0
-
-const minus = (hand: Hand, cost: Hand): Hand => Record.map(hand, (count, r) => count - cost[r])
-
-const plus = (hand: Hand, cards: Hand): Hand => Record.map(hand, (count, r) => count + cards[r])
-
-/** Everything a turn decision reads, computed once from the bot's own view. */
-type Context = {
-	readonly view: PlayerView
-	readonly score: ReturnType<typeof scoring>
-	readonly hand: Hand
-	readonly supply: PlayerView["seats"][number]["supply"]
-}
-
-const contextOf = (bot: PlayingBotView): Context => ({
-	view: bot.view,
-	score: scoring({
-		board: bot.board,
-		seat: bot.viewer,
-		occupancy: { buildings: bot.view.buildings, roads: bot.view.roads },
-	}),
-	hand: bot.view.own.hand,
-	// A playing view always lists its viewer; an empty supply only makes the bot more cautious.
-	supply: Option.match(
-		Array.findFirst(bot.view.seats, seat => seat.id === bot.viewer),
-		{ onNone: () => ({ settlements: 0, roads: 0, cities: 0 }), onSome: seat => seat.supply },
-	),
-})
-
-const ownBuildings = ({ score }: Context) =>
-	Array.filter(score.occupancy.buildings, building => building.seat === score.seat)
-
-const publicSeat = (context: Context, seat: SeatId) =>
-	Array.findFirst(context.view.seats, entry => entry.id === seat)
+type Responding = Extract<PlayerTurn, { kind: "responding" }>
 
 /** True when the robber blocks a producing hex where the bot has a building. */
 const robberOnOwnHex = (context: Context) =>
@@ -84,51 +44,21 @@ const robberOnOwnHex = (context: Context) =>
 	})
 
 /**
- * The goal the bot saves for. Among settlement (when its roads reach an open
- * spot), city (when it has a settlement to upgrade), and road (when no spot
- * is reachable yet but a road would lead to one), it picks the fewest missing
- * cards; ties prefer that order. A goal the hand already covers but the
- * engine offers no build for is blocked and skipped. With none left it saves
- * for a development card while the deck lasts.
+ * The goal the bot saves for on its own turn: the nearest of `goalsOf`. A goal
+ * the hand already covers but the engine offers no build for is blocked and
+ * skipped. With none left it saves for a development card while the deck lasts.
  */
 const chooseGoal = (context: Context, turn: Actions): Option.Option<Goal> => {
-	const { hand, supply, score } = context
+	const { hand } = context
 
-	const offered = (kind: BuildKind) => Array.some(turn.builds, build => build.target.kind === kind)
+	const offered = (goal: Goal) =>
+		goal === "development"
+			? Option.isSome(turn.buy)
+			: Array.some(turn.builds, build => build.target.kind === goal)
 
-	const possible = (goal: BuildKind) =>
-		Match.value(goal).pipe(
-			Match.when("settlement", () => supply.settlements > 0 && score.reachableSpots.length > 0),
-			Match.when(
-				"city",
-				() =>
-					supply.cities > 0 &&
-					Array.some(ownBuildings(context), building => building.kind === "settlement"),
-			),
-			Match.when(
-				"road",
-				() =>
-					supply.roads > 0 &&
-					supply.settlements > 0 &&
-					score.reachableSpots.length === 0 &&
-					Array.some(score.frontierEdges, edge => score.roadValue(edge) > 0),
-			),
-			Match.exhaustive,
-		)
+	const open = (goal: Goal) => !covers(goalCost[goal])(hand) || offered(goal)
 
-	const candidates = Array.filter(
-		["settlement", "city", "road"] as const,
-		goal => possible(goal) && (!covers(hand, goalCost[goal]) || offered(goal)),
-	)
-
-	const nearest = best(candidates, goal => -deficit(hand, goalCost[goal]))
-
-	if (Option.isSome(nearest)) return nearest
-
-	const development =
-		context.view.deck > 0 && (!covers(hand, DevelopmentCost) || Option.isSome(turn.buy))
-
-	return development ? Option.some("development") : Option.none()
+	return nearestGoal({ hand, goals: Array.filter(context.goals, open) })
 }
 
 /**
@@ -157,7 +87,7 @@ const chooseBuild = (
 		)
 
 	const ofKind = (kind: BuildKind) => Array.filter(turn.builds, build => build.target.kind === kind)
-	const spare = covers(minus(context.hand, BuildingCosts.road), BuildingCosts.road)
+	const spare = pipe(context.hand, minus(BuildingCosts.road), covers(BuildingCosts.road))
 	const roadWanted = Option.contains(goal, "road") || spare
 
 	return Option.firstSomeOf<TurnAttempt>([
@@ -171,6 +101,9 @@ const chooseBuild = (
 			: Option.none(),
 	])
 }
+
+/** Copies of each resource in the game; the bank holds whatever no hand holds. */
+const copies = 19
 
 /**
  * Picks a development card to play during actions, in this order: a Knight
@@ -191,7 +124,7 @@ const choosePlay = (
 	if (Option.isSome(knight) && robberOnOwnHex(context)) return knight
 
 	const missing = (cards: Hand) =>
-		Option.match(goal, { onNone: () => 0, onSome: g => deficit(cards, goalCost[g]) })
+		Option.match(goal, { onNone: () => 0, onSome: g => deficit(goalCost[g])(cards) })
 
 	const plenty = best(
 		Array.getSomes(
@@ -199,10 +132,10 @@ const choosePlay = (
 				play.kind === "play-year-of-plenty" ? Option.some(play) : Option.none(),
 			),
 		),
-		play => missing(hand) - missing(plus(hand, play.cards)),
+		play => missing(hand) - missing(plus(play.cards)(hand)),
 	)
 
-	if (Option.isSome(plenty) && missing(plus(hand, plenty.value.cards)) < missing(hand))
+	if (Option.isSome(plenty) && missing(plus(plenty.value.cards)(hand)) < missing(hand))
 		return plenty
 
 	/** Cards of `resource` the opponents hold together. */
@@ -245,7 +178,7 @@ const chooseMaritime = (
 	if (Option.isNone(goal)) return Option.none()
 	const cost = goalCost[goal.value]
 	const { hand } = context
-	const shortfall = deficit(hand, cost)
+	const shortfall = deficit(cost)(hand)
 
 	if (shortfall === 0) return Option.none()
 	const spare = (resource: Resource) => hand[resource] - reserve[resource]
@@ -274,6 +207,22 @@ const chooseMaritime = (
 	)
 }
 
+/** The bot's answer to the offer made to it: it accepts exactly what it agrees to, or declines. */
+const answerOffer = (context: Context, turn: Responding): TurnAttempt => {
+	const { phase } = context.view
+
+	return turn.accept.pipe(
+		Option.filter(
+			() =>
+				phase.kind === "actions" &&
+				Option.exists(phase.offer, ({ from, terms }) =>
+					agrees({ context, partner: from, give: terms.receive, receive: terms.give }),
+				),
+		),
+		Option.getOrElse((): TurnAttempt => turn.close),
+	)
+}
+
 /** One decision during the roller's actions. Ends the turn when nothing else applies. */
 const decideActions = (context: Context, turn: Actions): TurnAttempt => {
 	const goal = chooseGoal(context, turn)
@@ -283,14 +232,15 @@ const decideActions = (context: Context, turn: Actions): TurnAttempt => {
 		onNone: () => true,
 		onSome: g =>
 			g === "development" ||
-			deficit(minus(context.hand, DevelopmentCost), goalCost[g]) <=
-				deficit(context.hand, goalCost[g]),
+			pipe(context.hand, minus(DevelopmentCost), deficit(goalCost[g])) <=
+				deficit(goalCost[g])(context.hand),
 	})
 
 	return Option.firstSomeOf<TurnAttempt>([
 		choosePlay(context, turn, goal),
 		chooseBuild(context, turn, goal),
 		buyKeepsGoal ? turn.buy : Option.none(),
+		chooseOffer({ context, goal, proposals: turn.proposals, rates: turn.rates }),
 		chooseMaritime(context, turn, goal),
 	]).pipe(Option.getOrElse((): TurnAttempt => turn.endTurn))
 }
@@ -330,7 +280,7 @@ const robberValue = (context: Context, id: HexId) =>
 			const blocked = Array.reduce(here, 0, (sum, building) => {
 				if (building.seat === context.score.seat) return sum - Weights.robberOwnPenalty
 
-				const points = Option.match(publicSeat(context, building.seat), {
+				const points = Option.match(publicSeat(building.seat)(context), {
 					onNone: () => 0,
 					onSome: seat => seat.points,
 				})
@@ -358,15 +308,16 @@ const robberValue = (context: Context, id: HexId) =>
 
 /** Victim with the most cards; ties go to the most public points, then seat order. */
 const victimValue = (context: Context, victim: SeatId) =>
-	Option.match(publicSeat(context, victim), {
+	Option.match(publicSeat(victim)(context), {
 		onNone: () => 0,
 		onSome: seat => 100 * seat.handCount + seat.points,
 	})
 
 /**
- * The attempt for the decision the seat owes during normal play, or none.
- * Trades are declined and never proposed: this milestone's bot does not
- * trade with players.
+ * The attempt for the decision the seat owes during normal play, or none. The
+ * bot answers offers and, on its own turn, proposes to the seats its view lets
+ * it ask. It has no memory, so it would ask the same seat again: whoever hands
+ * it the view takes out the seats already asked.
  */
 export const decideTurn = (bot: PlayingBotView): Option.Option<TurnAttempt> => {
 	const context = contextOf(bot)
@@ -375,12 +326,12 @@ export const decideTurn = (bot: PlayingBotView): Option.Option<TurnAttempt> => {
 	switch (turn.kind) {
 		case "none":
 		case "unavailable":
-		// The bot never proposes, so it is never left waiting on its own offer.
+		// It offers nothing on another seat's turn, and waits for the answer to its own offer.
 		case "proposing":
 		case "offering":
 			return Option.none()
 		case "responding":
-			return Option.some(turn.close)
+			return Option.some(answerOffer(context, turn))
 		case "awaiting-roll": {
 			// A Knight before the roll only when the robber blocks the bot's own production.
 			const knight = Array.findFirst(turn.plays, play => play.kind === "play-knight")

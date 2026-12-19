@@ -87,7 +87,8 @@ export type Message = typeof Message.Type
 export const formatTerms = (terms: TradeTerms) =>
 	`give ${formatCards(terms.give)}; request ${formatCards(terms.receive)}`
 
-const formatCards = (cards: CardVector) =>
+/** Cards as a list, such as `2 wool, 1 ore`. */
+export const formatCards = (cards: CardVector) =>
 	Array.join(
 		Array.map(
 			Array.filter(Resource.literals, resource => cards[resource] > 0),

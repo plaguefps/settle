@@ -725,7 +725,7 @@ describe("negotiation", () => {
 
 			tab(room, "B", s =>
 				s
-					.expect(text(/cannot afford the requested cards/))
+					.expect(text(/You do not hold those cards/))
 					.toExist()
 					.expect(role("button", { name: "Accept as seat B" }))
 					.toHaveCount(0),

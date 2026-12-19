@@ -20,10 +20,13 @@ import {
 	dueOf,
 	idleClock,
 	mainOf,
+	pause,
 	publicClocks,
+	resume,
 	RoomClocks,
 	scaledClockRules,
 	sideOf,
+	wakeOf,
 	withAbsent,
 	withClock,
 } from "./clock"
@@ -229,6 +232,7 @@ describe("clock rules", () => {
 			trade: 10_000,
 			discard: 15_000,
 			pace: 500,
+			cleanup: 3_600_000,
 		})
 		expect(rules.actionBonus.build).toBe(15_000)
 		expect(rules.actionBonus["end-turn"]).toBe(0)
@@ -256,7 +260,13 @@ describe("clock rules", () => {
 			expect(rules.actionBonus[kind]).toBe(15_000)
 
 		const short = scaledClockRules(0.1)
-		expect(short).toMatchObject({ roll: 1_000, turn: 6_000, pace: 50, discard: 1_500 })
+		expect(short).toMatchObject({
+			roll: 1_000,
+			turn: 6_000,
+			pace: 50,
+			discard: 1_500,
+			cleanup: 360_000,
+		})
 		expect(short.actionBonus.build).toBe(1_500)
 		expect(short.actionBonus["end-turn"]).toBe(0)
 
@@ -1622,6 +1632,176 @@ describe("development card clocks", () => {
 			expect(absentOf(room)).toEqual([])
 			expect(mainTimer(room)).toEqual({ kind: "running", deadline: 14_000 + 73_000 })
 		}))
+})
+
+describe("paused rooms", () => {
+	const gap = 50 * 60_000
+
+	/** How long before its deadline the last player leaves. */
+	const before = 120
+
+	/** Seat A's open offer to seat B, after its roll. */
+	const offering = Effect.fn(function* (base: RoomState) {
+		const room = yield* rolled(rig(base, { A: hand({ lumber: 2 }), B: hand({ ore: 2 }) }))
+		const turn = turnOf(room, "A")
+
+		// Seat A holds ordinary actions after its roll.
+		if (turn.kind !== "actions") throw new Error("Expected actions")
+
+		return yield* play(room, "A", {
+			kind: "propose-trade",
+			...Option.getOrThrow(Array.findFirst(turn.proposals, ({ to }) => to === "B")),
+			terms: { give: one("lumber"), receive: one("ore") },
+		})
+	})
+
+	const seven = Effect.fn(function* (hands: Partial<Record<SeatId, typeof zero>>) {
+		const base = yield* placed(["A", "B", "C"])
+		scriptSeven()
+
+		return yield* rolled(rig(base, hands))
+	})
+
+	const few = { A: one("ore"), B: one("ore"), C: one("ore") }
+
+	/** A room waiting on each kind of deadline, and what is due there. */
+	const kinds = [
+		["a placement", started(["A", "B", "C"]), "main"],
+		["a roll", placed(["A", "B", "C"]), "main"],
+		["a running turn", Effect.flatMap(placed(["A", "B", "C"]), rolled), "main"],
+		["a robber, with the turn paused", seven(few), "side"],
+		[
+			"a discard window, with the turn paused",
+			seven({ ...few, B: hand({ lumber: 9 }), C: hand({ grain: 9 }) }),
+			"side",
+		],
+		[
+			"a trade offer, with the turn running",
+			Effect.flatMap(placed(["A", "B", "C"]), offering),
+			"side",
+		],
+		[
+			"a bot's playout",
+			placed(["A", "B", "C"]).pipe(
+				Effect.flatMap(base => rolled(rig(base, { A: hand({ lumber: 16 }) }))),
+				Effect.flatMap(alarm),
+				Effect.map(({ room }) => room),
+			),
+			"bot",
+		],
+		[
+			"a stand-in",
+			placed(["A", "B", "C"]).pipe(
+				Effect.flatMap(base => away(base, ["B"])),
+				Effect.flatMap(offering),
+			),
+			"stand",
+		],
+	] as const
+
+	/** The public clocks by the time they have left, whatever their deadlines. */
+	const leftOf = (room: RoomState, time: number) =>
+		Array.map(publicClocks({ room, now: time }), ({ decision, seats, timer }) => ({
+			decision,
+			seats,
+			left: timer.kind === "bot" ? Option.none() : Option.some(timer.left),
+			kind: timer.kind,
+		}))
+
+	it.each(kinds)(
+		"hold %s for as long as nobody is connected, then continue with exactly the time it had left",
+		(_label, waiting, which) =>
+			run(
+				Effect.gen(function* () {
+					const room = yield* waiting
+					const due = Option.getOrThrow(dueOf(clockOf(room)))
+					expect(due.which).toBe(which)
+
+					return yield* alarm(room)
+				}),
+			).then(unpaused =>
+				run(
+					Effect.gen(function* () {
+						expect(unpaused.moves.length).toBeGreaterThan(0)
+						const room = yield* waiting
+						const since = Option.getOrThrow(dueOf(clockOf(room))).at - before
+						yield* at(since)
+						const empty = pause({ room, now: since })
+						const shown = leftOf(room, since)
+
+						// Only its deletion can wake the room, whatever its clocks say.
+						expect(wakeOf({ room: empty, rules })).toEqual(Option.some(since + rules.cleanup))
+						yield* at(since + gap)
+						const idle = yield* catchUp(empty)
+						expect(idle.room).toBe(empty)
+						expect(idle.moves).toEqual([])
+
+						// Seat C is never absent in these rooms, so any socket of its player resumes the game.
+						const back = yield* admit({ room: empty, seat: "C", join: false })
+						expect(back.moves).toEqual([])
+						expect(back.room.emptySince).toEqual(Option.none())
+						expect(leftOf(back.room, since + gap)).toEqual(shown)
+						expect(wakeOf({ room: back.room, rules })).toEqual(Option.some(since + gap + before))
+
+						yield* at(since + gap + before - 1)
+						const early = yield* catchUp(back.room)
+						expect(early.moves).toEqual([])
+
+						yield* at(since + gap + before)
+						const due = yield* catchUp(back.room)
+						expect(due.moves).toEqual(unpaused.moves)
+						expect(viewFor({ room: due.room, viewer: "C" })).toEqual(
+							viewFor({ room: unpaused.room, viewer: "C" }),
+						)
+					}),
+				),
+			),
+	)
+
+	it("resume for an absent seat only when its player joins, who then gets a fresh clock", () =>
+		run(
+			Effect.gen(function* () {
+				const base = yield* placed(["A", "B", "C"])
+				const turn = yield* rolled(rig(base, { A: hand({ lumber: 16 }) }))
+				const expired = yield* alarm(turn)
+				const since = yield* now
+				const empty = pause({ room: expired.room, now: since })
+				yield* at(since + gap)
+				const own = yield* choice(empty, "A")
+				const message = submit(own)
+
+				return {
+					empty,
+					since,
+					reconnected: yield* admit({ room: empty, seat: "A", join: false }),
+					refused: yield* handle({ room: empty, seat: "A", message }),
+					joined: yield* admit({ room: empty, seat: "A", join: true }),
+				}
+			}),
+		).then(({ empty, since, reconnected, refused, joined }) => {
+			expect(reconnected.room).toBe(empty)
+			expect(refused.caught.room).toBe(empty)
+			expect(refused.outcome).toEqual(Result.fail({ kind: "absent" }))
+
+			expect(joined.moves).toEqual([])
+			expect(absentOf(joined.room)).toEqual([])
+			expect(joined.room.emptySince).toEqual(Option.none())
+			expect(mainTimer(joined.room)).toEqual({
+				kind: "running",
+				deadline: since + gap + rules.turn,
+			})
+		}))
+
+	it("keep the time they were first empty, and change nothing when they never were", () => {
+		const lobby = lobbyOf(["A", "B"])
+		const empty = pause({ room: lobby, now: 5_000 })
+
+		expect(wakeOf({ room: lobby, rules })).toEqual(Option.none())
+		expect(wakeOf({ room: empty, rules })).toEqual(Option.some(5_000 + rules.cleanup))
+		expect(pause({ room: empty, now: 9_000 })).toBe(empty)
+		expect(resume({ room: empty, now: 9_000 })).toEqual(lobby)
+		expect(resume({ room: lobby, now: 9_000 })).toBe(lobby)
+	})
 })
 
 describe("stored rooms", () => {

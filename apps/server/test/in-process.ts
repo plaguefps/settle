@@ -31,6 +31,7 @@ export type Page = {
 type Heard = {
 	readonly message: (frame: string) => void
 	readonly close: () => void
+	readonly error: () => void
 }
 
 /** The room's end of a WebSocket. What it sends before the page connects waits for it. */
@@ -38,7 +39,9 @@ class RoomEnd {
 	private page = Option.none<Page>()
 	private readonly waiting: Array<(page: Page) => void> = []
 	private attachment = Option.none<typeof SocketSeat.Encoded>()
-	private open = true
+	private closedByPage = false
+	private closedByRoom = false
+	private silent = false
 	heard = Option.none<Heard>()
 
 	private deliver(event: (page: Page) => void) {
@@ -51,22 +54,45 @@ class RoomEnd {
 		for (const event of this.waiting.splice(0)) event(page)
 	}
 
+	/** As workerd reports it: closing once either end closed, closed once both did. */
+	get readyState() {
+		if (this.closedByPage && this.closedByRoom) return 3
+
+		return this.closedByPage || this.closedByRoom ? 2 : 1
+	}
+
 	/** The page is gone, or answered the room's close. */
 	end() {
-		this.open = false
+		this.closedByPage = true
 		Option.map(this.heard, heard => heard.close())
+		this.heard = Option.none()
+	}
+
+	/** The page's machine is off the network: nothing arrives from it, not even a close. */
+	silence() {
+		this.silent = true
+	}
+
+	/** The connection broke. The runtime closes the socket only after the room heard of it. */
+	fail() {
+		this.page = Option.none()
+		Option.map(this.heard, heard => heard.error())
 		this.heard = Option.none()
 	}
 
 	send(frame: string) {
 		// workerd refuses a send on a socket that closed.
-		if (!this.open) throw new Error("The socket is closed")
+		if (this.readyState !== 1) throw new Error("The socket is closed")
 		this.deliver(page => page.message(frame))
 	}
 
 	close(code: number, reason: string) {
-		if (!this.open) return
-		this.open = false
+		if (this.closedByRoom) return
+		this.closedByRoom = true
+
+		if (this.closedByPage) return
+
+		if (this.silent) return
 		this.deliver(page => {
 			page.closeFromRoom(code, reason)
 			this.end()
@@ -96,6 +122,16 @@ export class PageEnd {
 
 	close() {
 		this.room.end()
+	}
+
+	/** The connection breaks without a close. */
+	fail() {
+		this.room.fail()
+	}
+
+	/** The page stops answering, and the room is never told. */
+	silence() {
+		this.room.silence()
 	}
 }
 
@@ -156,6 +192,11 @@ const durableObject = (heard: (socket: Cloudflare.RawWebSocket) => Heard) => {
 
 				return Promise.resolve()
 			},
+			deleteAll: () => {
+				stored.clear()
+
+				return Promise.resolve()
+			},
 		},
 		acceptWebSocket: (socket: Cloudflare.RawWebSocket) => {
 			// The only pairs there are come from the fake `WebSocketPair`.
@@ -205,13 +246,18 @@ export const inProcessRoom = Effect.gen(function* () {
 
 	const inbox = yield* Queue.unbounded<Effect.Effect<void>>()
 
-	const object = durableObject(socket => ({
-		message: frame => hear(room => room.webSocketMessage(Cloudflare.fromWebSocket(socket), frame)),
-		close: () => {
-			object.forget(socket)
-			hear(room => room.webSocketClose(Cloudflare.fromWebSocket(socket)))
-		},
-	}))
+	const object = durableObject(socket => {
+		/** workerd still lists an ended socket while the room handles its end. */
+		const last = (event: Event<void, never>) =>
+			hear(room => event(room).pipe(Effect.ensuring(Effect.sync(() => object.forget(socket)))))
+
+		return {
+			message: frame =>
+				hear(room => room.webSocketMessage(Cloudflare.fromWebSocket(socket), frame)),
+			close: () => last(room => room.webSocketClose(Cloudflare.fromWebSocket(socket))),
+			error: () => last(room => room.webSocketError(Cloudflare.fromWebSocket(socket))),
+		}
+	})
 
 	const services = yield* Layer.build(
 		Layer.mergeAll(

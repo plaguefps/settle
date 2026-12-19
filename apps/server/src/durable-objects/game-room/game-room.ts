@@ -34,10 +34,12 @@ import {
 	botsOf,
 	clockChanged,
 	clockOf,
-	dueOf,
+	pause,
 	publicClocks,
+	resume,
 	RoomClocks,
 	scaledClockRules,
+	wakeOf,
 } from "./clock"
 import {
 	claimSeat,
@@ -80,6 +82,9 @@ export type ClaimOutcome =
 	| { readonly kind: "claimed"; readonly seat: SeatId; readonly fresh: boolean }
 	| RoomRefusal
 
+/** A socket's `readyState` while it is open. */
+const openState = 1
+
 /** A room's handlers, over its Durable Object's state. Tests run them in-process over a fake one. */
 export const gameRoom = Effect.map(
 	Effect.all([Effect.service(Cloudflare.DurableObjectState), Effect.context<Crypto>()], {
@@ -117,20 +122,48 @@ export const gameRoom = Effect.map(
 
 			/**
 			 * Points the Durable Object's one alarm at the room's earliest deadline, or
-			 * clears it when no clock runs. Alarms persist, so a sleeping or restarted
-			 * room still wakes for its deadline.
+			 * at its deletion while nobody is connected, or clears it when neither
+			 * comes. Alarms persist, so a sleeping or restarted room still wakes.
 			 */
 			const syncAlarm = (room: RoomState) =>
-				Option.match(dueOf(clockOf(room)), {
+				Option.match(wakeOf({ room, rules }), {
 					onNone: () => state.storage.deleteAlarm(),
-					onSome: ({ at }) => state.storage.setAlarm(at),
+					onSome: at => state.storage.setAlarm(at),
 				})
 
+			/**
+			 * Whether any player is connected to `room`: some open socket would get a
+			 * view of it. Nothing else decides whether the room runs. workerd may still
+			 * list a socket that is closing, so its ready state counts too.
+			 */
+			const attended = Effect.fn(function* (room: RoomState) {
+				for (const socket of yield* state.getWebSockets()) {
+					if (socket.ws.readyState !== openState) continue
+					const attachment = yield* socket.getAttachment(SocketSeat).pipe(Effect.option)
+
+					if (Option.exists(attachment, held => socketFate({ room, ...held }) === "view"))
+						return true
+				}
+
+				return false
+			})
+
+			/** The only writer of the room. With no player connected it is stored as paused. */
 			const save = Effect.fn(function* (room: RoomState) {
-				const encoded = yield* writeStored(room)
+				const now = yield* Clock.currentTimeMillis
+				const kept = (yield* attended(room)) ? room : pause({ room, now })
+				const encoded = yield* writeStored(kept)
 				yield* state.storage.put(roomKey, encoded)
-				yield* syncAlarm(room)
-				cached = Option.some(room)
+				yield* syncAlarm(kept)
+				cached = Option.some(kept)
+			})
+
+			/** Deletes everything the room stored. Its code then answers like one that never existed. */
+			const erase = Effect.gen(function* () {
+				yield* state.storage.deleteAlarm()
+				yield* state.storage.deleteAll()
+				cached = Option.none()
+				yield* Effect.logInfo("GameRoom deleted: nobody was connected")
 			})
 
 			/**
@@ -210,6 +243,31 @@ export const gameRoom = Effect.map(
 			const broadcast = Effect.gen(function* () {
 				for (const socket of yield* state.getWebSockets()) yield* sendView(socket)
 			})
+
+			/**
+			 * Makes every room move that is due, then pauses the room if no player is
+			 * connected any more.
+			 */
+			const proceed = Effect.fn(function* (room: RoomState) {
+				const caught = yield* catchUp(room).pipe(Effect.provide(services))
+				const moved = caught.room !== room
+
+				if (!moved && (Option.isSome(room.emptySince) || (yield* attended(room))))
+					return yield* syncAlarm(room)
+
+				yield* save(caught.room)
+
+				if (moved) yield* broadcast
+			})
+
+			/** A socket ended, which may leave nobody connected. */
+			const ended = (socket: Cloudflare.WebSocket, code: number, reason: string) =>
+				Effect.gen(function* () {
+					yield* closeSocket(socket, code, reason)
+					const read = yield* load
+
+					if (read.kind === "ready") yield* proceed(read.room)
+				})
 
 			const reject = (
 				socket: Cloudflare.WebSocket,
@@ -322,10 +380,6 @@ export const gameRoom = Effect.map(
 								join: joinRequested(request.url),
 							}).pipe(Effect.provide(services))
 
-							const changed = joined.room !== read.room
-
-							if (changed) yield* save(joined.room)
-
 							const [response, socket] = yield* Cloudflare.upgrade({
 								tags: [`seat:${seat.value}`],
 							})
@@ -334,9 +388,12 @@ export const gameRoom = Effect.map(
 								.setAttachment(SocketSeat, { seat: seat.value, hash: credential.hash })
 								.pipe(Effect.orDie)
 
-							// Every seat sees the seat back, and any room move made on the way.
-							if (changed) yield* broadcast
-							else yield* sendView(socket)
+							// Saved once the new socket is there to count as connected. Every seat sees the
+							// seat back, and any room move made on the way.
+							if (joined.room !== read.room) {
+								yield* save(joined.room)
+								yield* broadcast
+							} else yield* sendView(socket)
 
 							return response
 						}),
@@ -422,7 +479,8 @@ export const gameRoom = Effect.map(
 				 * Makes every room move that is due: an expired decision, or the bot's next
 				 * move for a seat it plays. Each run reads the stored room after the
 				 * pause, so a seat's move that arrived in between is already applied, and
-				 * runs alone like any other event.
+				 * runs alone like any other event. A room nobody has been connected to for
+				 * an hour is deleted instead.
 				 */
 				alarm: () =>
 					atomic(
@@ -430,18 +488,27 @@ export const gameRoom = Effect.map(
 							const read = yield* load
 
 							if (read.kind !== "ready") return
-							const caught = yield* catchUp(read.room).pipe(Effect.provide(services))
+							const { room } = read
 
-							if (caught.room === read.room) return yield* syncAlarm(read.room)
+							if (Option.isNone(room.emptySince)) return yield* proceed(room)
+							const now = yield* Clock.currentTimeMillis
 
-							yield* save(caught.room)
-							yield* broadcast
+							// A connection always ends the pause before this runs. Should one be open
+							// anyway, the room goes on for it rather than being deleted.
+							if (yield* attended(room)) return yield* save(resume({ room, now }))
+
+							if (Option.exists(wakeOf({ room, rules }), at => at > now))
+								return yield* syncAlarm(room)
+
+							yield* erase
 						}),
 					),
 
-				webSocketClose: Effect.fn(function* (socket: Cloudflare.WebSocket) {
-					yield* closeSocket(socket, 1000, "closed")
-				}),
+				webSocketClose: (socket: Cloudflare.WebSocket) => atomic(ended(socket, 1000, "closed")),
+
+				/** The connection dropped without a close. */
+				webSocketError: (socket: Cloudflare.WebSocket) =>
+					atomic(ended(socket, 1011, "connection error")),
 			}
 		}),
 )

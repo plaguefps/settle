@@ -2181,13 +2181,13 @@ const soloJourney = browser =>
 		yield* p(() => context.close())
 	})
 
-/** A new tab of `context`, with the views the room sends it. */
-const openTab = context =>
+/** A new tab of `context`, which holds seat `id`, with the views the room sends it. */
+const openTab = (context, id = "A") =>
 	Effect.gen(function* () {
 		const page = yield* p(() => context.newPage())
 		const views = []
 		page.setDefaultTimeout(20000)
-		page.on("pageerror", error => errors.push(`A: ${error.message}`))
+		page.on("pageerror", error => errors.push(`${id}: ${error.message}`))
 		page.on("websocket", socket => {
 			if (!Str.includes("/api/rooms/")(socket.url())) return
 			socket.on("framereceived", ({ payload }) => {
@@ -2367,6 +2367,157 @@ const deleteJourney = browser =>
 		yield* p(() => kept.context.close())
 	})
 
+/** What each frame of `views` after an action of seat B says of it: the seat, the kind, and whether a clock made it. */
+const movesOfB = views =>
+	Array.filter(
+		Array.map(views, frame => frame.view.action?.value),
+		action => action?.seat === "B",
+	)
+
+/** Plays the seat's whole turn with real clicks, moving the robber after a seven. */
+const clickTurn = seat =>
+	Effect.gen(function* () {
+		const { page } = seat
+		yield* p(() => page.locator("#roll:enabled").waitFor({ timeout: 60000 }))
+		yield* act(page, () => page.getByRole("button", { name: "Roll dice", exact: true }).click())
+
+		const rolled = yield* status(page)
+
+		if (/rolled seven/.test(rolled)) yield* moveRobber(page, "canvas")
+		yield* endTurnOf(seat)
+	})
+
+/**
+ * A friend opens the invite link of a game of one player and two bots, takes
+ * seat B from its bot and plays a turn. The host then removes them on their
+ * own turn: the bot plays that turn, and the link seats them again. Run it
+ * with a scale of 2, so the runner keeps ahead of the players' clocks.
+ */
+const joinJourney = browser =>
+	Effect.gen(function* () {
+		const host = { id: "A", ...(yield* hostRoom(browser, "join-host")) }
+		yield* record("room", { invite: host.invite, seats: 1, bots: 2 })
+
+		for (const row of ["Seat B: bot", "Seat C: bot"]) {
+			yield* p(() => host.page.locator("#add-bot").click())
+			yield* shows(host.page, '[aria-label="Seats"]', row)
+		}
+
+		yield* p(() =>
+			host.page.getByRole("button", { name: "Start game with 3 seats", exact: true }).click(),
+		)
+		yield* p(() => host.page.locator("settle-board canvas").waitFor())
+
+		for (let placed = 0; placed < 4; placed++) yield* placeCentral(host.page)
+		yield* p(() => host.page.locator("#roll:enabled").waitFor({ timeout: 60000 }))
+
+		const context = yield* p(() =>
+			browser.newContext({
+				viewport: { width: 1280, height: 900 },
+				recordVideo: { dir: `${evidence}/join-friend` },
+			}),
+		)
+
+		const friend = { id: "B", ...(yield* openTab(context, "B")) }
+		const headings = page => p(() => page.locator("[data-slot=seat-summary] h2").allTextContents())
+		const removeB = host.page.getByRole("button", { name: "Remove seat B", exact: true })
+
+		const shot = (tab, name) =>
+			p(() => tab.page.screenshot({ path: `${evidence}/${name}.png`, fullPage: true }))
+
+		/** Opens the invite link in the friend's browser, joins, and waits for the table. */
+		const joins = Effect.gen(function* () {
+			yield* p(() => friend.page.goto(host.invite))
+			yield* p(() => friend.page.locator("#join-room").click())
+			yield* p(() => friend.page.getByText("You are seat B", { exact: true }).waitFor())
+			yield* p(() => friend.page.locator("settle-board canvas").waitFor())
+			yield* shows(friend.page, "#status-banner [data-slot=connection]", "^Connected\\.$")
+		})
+
+		const botHeadings = yield* headings(host.page)
+		assert.deepEqual(botHeadings, ["Seat A (red)", "Seat B (blue) (bot)", "Seat C (orange) (bot)"])
+		const buttons = yield* p(() => removeB.count())
+		assert.equal(buttons, 0, "a bot cannot be removed from a running game")
+		const before = Option.getOrThrow(Array.last(host.views))
+		const counts = yield* cardCounts(host.page)
+		const logBefore = yield* logOf(host.page)
+
+		yield* joins
+		yield* logShows(host.page, "^A player took over seat B from its bot\\.$")
+		yield* p(() => removeB.waitFor())
+		const logAfter = yield* logOf(host.page)
+		assert.deepEqual(
+			logAfter,
+			Array.takeRight([...logBefore, "A player took over seat B from its bot."], 10),
+			"the change of hands is the only new line",
+		)
+
+		for (const tab of [host, friend]) {
+			const shown = yield* headings(tab.page)
+			assert.deepEqual(shown, ["Seat A (red)", "Seat B (blue)", "Seat C (orange) (bot)"])
+			const hands = yield* cardCounts(tab.page)
+			assert.deepEqual(hands, counts, "the friend holds the hand the bot held")
+		}
+
+		const first = Option.getOrThrow(Array.head(friend.views))
+		assert.equal(first.version, before.version, "joining makes no new version of the game")
+		assert.deepEqual([first.bots, first.overBots], [["C"], ["B"]])
+		yield* assertPrivate([host, friend])
+
+		const friendButtons = yield* p(() =>
+			friend.page.getByRole("button", { name: /^Remove seat/ }).count(),
+		)
+
+		assert.equal(friendButtons, 0, "only the host may remove")
+		yield* shot(host, "join-host-sees-friend")
+		yield* shot(friend, "join-friend-seated")
+
+		yield* clickTurn(host)
+		yield* clickTurn(friend)
+		yield* logShows(host.page, "^Seat B rolled")
+		const ended = yield* logShows(host.page, "^Seat B ended turn")
+		const moved = movesOfB(host.views)
+		assert.ok(moved.length > 0, "the room accepted the friend's moves")
+		yield* record("friend-turn", { ended, moves: moved })
+
+		// Seat C's bot plays, then the host, and the friend's turn comes round again.
+		yield* clickTurn(host)
+		yield* p(() => friend.page.locator("#roll:enabled").waitFor({ timeout: 60000 }))
+		const logPlayed = yield* logOf(host.page)
+		const seen = host.views.length
+		yield* p(() => removeB.click())
+		yield* shows(friend.page, "#status-banner", "The host removed you from the room\\.")
+		yield* logShows(host.page, "^The bot took seat B back\\.$", 60000, logPlayed)
+		yield* shot(friend, "join-friend-removed")
+		yield* shot(host, "join-bot-is-back")
+		yield* logShows(host.page, "^Seat B rolled", 60000, logPlayed)
+		const botEnded = yield* logShows(host.page, "^Seat B ended turn", 60000, logPlayed)
+		const backHeadings = yield* headings(host.page)
+		assert.deepEqual(backHeadings, botHeadings)
+
+		const played = movesOfB(Array.drop(host.views, seen))
+		assert.ok(played.length >= 2, "the bot rolled and ended the turn")
+		assert.ok(
+			Array.every(played, ({ auto }) => auto === false),
+			"the bot's moves are its own, not a clock's",
+		)
+		yield* record("bot-turn", { ended: botEnded, moves: played })
+
+		yield* p(() => host.page.locator("#roll:enabled").waitFor({ timeout: 60000 }))
+		yield* joins
+		const again = yield* headings(host.page)
+		assert.deepEqual(again, ["Seat A (red)", "Seat B (blue)", "Seat C (orange) (bot)"])
+		yield* clickTurn(host)
+		yield* clickTurn(friend)
+		yield* assertPrivate([host, friend])
+		yield* shot(friend, "join-friend-returned")
+		process.stdout.write(
+			`PASS join: a friend took seat B from its bot mid-game and played a turn (${ended}); removed on their own turn, the bot finished it (${botEnded}); the link seated them in seat B again\n`,
+		)
+		yield* p(() => context.close())
+		yield* p(() => host.context.close())
+	})
+
 const verify = Effect.acquireUseRelease(
 	p(() =>
 		chromium.launch({
@@ -2389,9 +2540,11 @@ const verify = Effect.acquireUseRelease(
 								? soloJourney(browser)
 								: journey === "pause"
 									? pauseJourney(browser)
-									: journey === "delete"
-										? deleteJourney(browser)
-										: setupJourney(browser)
+									: journey === "join"
+										? joinJourney(browser)
+										: journey === "delete"
+											? deleteJourney(browser)
+											: setupJourney(browser)
 			assert.deepEqual(errors, [])
 		}),
 	browser => p(() => browser.close()),

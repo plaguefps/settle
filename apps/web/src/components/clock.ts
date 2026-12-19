@@ -104,7 +104,7 @@ export const ClockPanel = Html.component({
 	props: Schema.Struct({
 		clocks: Schema.Array(DecisionClock),
 		absent: Schema.Array(SeatId),
-		/** The seats bots hold. None of them is ever away. */
+		/** The seats the host gave to bots. None of them is ever away. */
 		bots: Schema.Array(SeatId),
 		/** A won game keeps its absent seats, but no bot plays them any more. */
 		finished: Schema.Boolean,

@@ -135,7 +135,6 @@ const serverMessages: readonly ServerMessage[] = [
 		clocks: [],
 		absent: [],
 		bots: [],
-		overBots: [],
 		version: 0,
 		view: {
 			kind: "lobby",
@@ -155,7 +154,6 @@ const serverMessages: readonly ServerMessage[] = [
 		clocks: [],
 		absent: [],
 		bots: [],
-		overBots: [],
 		version: 3,
 		view: {
 			kind: "placing",
@@ -169,7 +167,6 @@ const serverMessages: readonly ServerMessage[] = [
 		clocks: [],
 		absent: [],
 		bots: [],
-		overBots: [],
 		version: 3,
 		view: {
 			kind: "placing",
@@ -178,14 +175,13 @@ const serverMessages: readonly ServerMessage[] = [
 			view: projectPlacement({ setup: placed.first, viewer: "C" }),
 		},
 	},
-	{ kind: "view", clocks: [], absent: [], bots: [], overBots: [], version: 20, view: playing("A") },
+	{ kind: "view", clocks: [], absent: [], bots: [], version: 20, view: playing("A") },
 	{
 		kind: "view",
 		version: 20,
 		view: playing("C"),
 		absent: ["D"],
 		bots: ["B"],
-		overBots: ["C"],
 		clocks: [
 			{
 				decision: "discard",
@@ -276,13 +272,12 @@ describe("server messages", () => {
 
 		for (const candidate of [
 			encoded,
-			{ kind: "view", clocks: [], absent: [], bots: [], overBots: [], version: 1, view: encoded },
+			{ kind: "view", clocks: [], absent: [], bots: [], version: 1, view: encoded },
 			{
 				kind: "view",
 				clocks: [],
 				absent: [],
 				bots: [],
-				overBots: [],
 				version: 1,
 				view: { kind: "playing", viewer: "A", board, view: encoded },
 			},
@@ -296,7 +291,6 @@ describe("server messages", () => {
 			clocks: [],
 			absent: [],
 			bots: [],
-			overBots: [],
 			version: 1,
 			view: playing("A"),
 		})
@@ -307,7 +301,6 @@ describe("server messages", () => {
 			clocks: [],
 			absent: [],
 			bots: [],
-			overBots: [],
 			version: 1,
 			view: { ...playing("B"), viewer: "A" },
 		}
@@ -320,7 +313,6 @@ describe("server messages", () => {
 				clocks: [],
 				absent: [],
 				bots: [],
-				overBots: [],
 				version: 1,
 				view: { ...playing("B"), viewer: "A" },
 			}),
@@ -340,7 +332,6 @@ describe("server messages", () => {
 			clocks: [],
 			absent: [],
 			bots: [],
-			overBots: [],
 			version: 1,
 			view: { kind: "playing", viewer: "A", board, view: leaky, action: Option.none() },
 		})

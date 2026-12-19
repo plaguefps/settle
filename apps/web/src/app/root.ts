@@ -192,23 +192,6 @@ export const initApp = ({
 	refusals: noRefusals,
 })
 
-/**
- * The seats this browser may remove now: in the lobby the host may remove every
- * other taken seat, and during a game only a player who took a bot's seat.
- */
-export const removableSeats = (model: AppModel): ReadonlyArray<SeatId> =>
-	Option.match(model.held, {
-		onNone: () => [],
-		onSome: ({ view, overBots }) => {
-			if (view.viewer !== host) return []
-
-			if (view.kind === "lobby")
-				return Array.flatMap(view.seats, ({ id, claimed }) => (claimed && id !== host ? [id] : []))
-
-			return view.kind === "playing" && view.view.phase.kind === "terminal" ? [] : overBots
-		},
-	})
-
 /** What the room connection needs from the model, if anything. */
 export const connectionRequest = (model: AppModel): Option.Option<ConnectionRequest> => {
 	const { connection } = model
@@ -355,14 +338,11 @@ export const createRoomLayer = CreateRoom.toLayer(
 
 const ClaimArgs = Schema.Struct({ origin: Schema.String, code: RoomCode, seat: SeatId })
 
-/**
- * One claim: the seat the room assigned, or why it gave none. With `heldOnly`
- * the room never assigns a seat this browser does not already hold.
- */
-const claim = ({ origin, code, seat }: typeof ClaimArgs.Type, heldOnly: boolean) =>
+/** One claim: the seat the room assigned, or why it gave none. */
+const claim = ({ origin, code, seat }: typeof ClaimArgs.Type) =>
 	Effect.gen(function* () {
 		const rooms = yield* roomsClient(origin)
-		const claimed = yield* rooms.claim({ params: { code }, payload: { seat, heldOnly } })
+		const claimed = yield* rooms.claim({ params: { code }, payload: { seat } })
 
 		return claimed.seat
 	}).pipe(
@@ -382,7 +362,7 @@ export const claimSeatLayer = ClaimSeat.toLayer(
 		const client = yield* HttpClient.HttpClient
 
 		return args =>
-			claim(args, false).pipe(
+			claim(args).pipe(
 				Effect.match({
 					onSuccess: seat => Message.ClaimedSeat({ seat }),
 					onFailure: reason => Message.RefusedClaim({ reason }),
@@ -394,9 +374,8 @@ export const claimSeatLayer = ClaimSeat.toLayer(
 
 /**
  * A claim the tab sends by itself, only to learn why the socket keeps failing;
- * see {@link probeAfter}. It asks only for a seat this browser already holds,
- * so it can never take a free seat or a bot's. Its own Command, so the buttons
- * never say "Joining…" for it.
+ * see {@link probeAfter}. Its own Command, so the buttons never say "Joining…"
+ * for it.
  */
 export class ProbeSeat extends Command.Service<ProbeSeat>()("rooms/ProbeSeat", {
 	args: ClaimArgs,
@@ -408,7 +387,7 @@ export const probeSeatLayer = ProbeSeat.toLayer(
 		const client = yield* HttpClient.HttpClient
 
 		return args =>
-			claim(args, true).pipe(
+			claim(args).pipe(
 				Effect.match({
 					onSuccess: seat => Message.ProbedSeat({ seat }),
 					onFailure: reason => Message.RefusedProbe({ reason }),
@@ -468,14 +447,6 @@ export const WaitToReconnect = Command.make(
 	{ args: { epoch: Schema.Int, attempt: Schema.Int } },
 	({ epoch, attempt }) =>
 		Effect.sleep(reconnectDelay(attempt)).pipe(Effect.as(Message.ElapsedReconnectDelay({ epoch }))),
-)
-
-/** How long a tab waits before it claims again while the only bot it could replace takes its turn. */
-export const claimRetry = Duration.seconds(1)
-
-/** Fires when it is time to claim again after a `bot-turn` refusal. */
-export const WaitToClaim = Command.make("WaitToClaim", {}, () =>
-	Effect.sleep(claimRetry).pipe(Effect.as(Message.ElapsedClaimDelay())),
 )
 
 /** Loads the room page again, so the tab starts over exactly as on a fresh visit. */
@@ -542,12 +513,7 @@ const appendLog = (lines: ReadonlyArray<string>) => (log: ReadonlyArray<string>)
 const refusalText = (reason: string) =>
 	Match.value(reason).pipe(
 		Match.when("no-room", () => "This room does not exist. Check the invite link."),
-		Match.when("started", () => "This game has no seat left to join."),
-		Match.when(
-			"no-seat",
-			() => "This browser no longer holds a seat in this room. Reload the room to join again.",
-		),
-		Match.when("bot-turn", () => "The only bot is taking its turn. You join when it ends."),
+		Match.when("started", () => "This game has started, so its seats are closed."),
 		Match.when("seat-taken", () => "Every seat in this room is taken."),
 		Match.when("room-unavailable", () => "This room is unavailable right now. Try again later."),
 		Match.when("forbidden-origin", () => "The room refused this page's origin."),
@@ -577,8 +543,7 @@ const rejectionText = (reason: Rejection) =>
 				`The room rejected that action: ${reason.kind}. Choose a current action.`,
 			"wrong-seat": () => "The room rejected that action: it belongs to another seat.",
 			"not-host": () => "Only seat A, the host, can do that.",
-			"not-removable": () =>
-				"That seat cannot be removed. During a game, only a player who took a bot's seat can be.",
+			"not-removable": () => "Only another taken seat can be removed.",
 			full: () => "Every seat in this room is taken, so no bot can join.",
 			roster: () => "The game needs seats A to C or A to D claimed before it can start.",
 			"wrong-phase": () => "The room rejected that action: the game has moved on.",
@@ -601,9 +566,6 @@ const connect = (step: Next, attempt: number, join = false) =>
 		joining: join || step.model.joining === "asked" ? "asked" : "none",
 		connection: { kind: "connecting", epoch: step.model.epoch + 1, attempt, seated: true },
 	})
-
-/** The player's claim. The room assigns the seat; the named one is a placeholder. */
-const claimAnySeat = (origin: string, code: RoomCode) => ClaimSeat.make({ origin, code, seat: "B" })
 
 /** Takes the seat a claim returned. A view held for a seat this browser lost no longer applies. */
 const seated = (step: Next, seat: SeatId) =>
@@ -636,7 +598,7 @@ const wait = (step: Next, attempt: number, notice: string) =>
 /** The retry notice for a socket that failed before opening. */
 const unreachable = (attempt: number) =>
 	attempt >= joinOfferAttempts
-		? `Could not connect (attempt ${attempt}). The server may be down, or this browser's seat cookie is gone. Keep waiting, or join again to take a seat.`
+		? `Could not connect (attempt ${attempt}). The server may be down, or this browser's seat cookie is gone. Keep waiting, or join again to take an open seat.`
 		: `Could not reach the room. Retrying (attempt ${attempt}).`
 
 const failedAttempts = (connection: Connection) =>
@@ -726,7 +688,7 @@ const offerOf = (view: PlayerView) =>
 
 const offerEqual = Schema.toEquivalence(TradeOffer)
 
-/** The seats a frame says the bot plays: absent players' seats, and the seats bots hold. */
+/** The seats a frame says the bot plays: absent players' seats, and the seats the host gave to bots. */
 type BotStatus = Pick<View, "absent" | "bots">
 
 /** Offers are public: a new or changed offer is logged with its terms, and a closed one by who closed it. */
@@ -851,56 +813,41 @@ const roomMoveLines = (action: Option.Option<LastAction>, absent: ReadonlyArray<
 		Option.toArray,
 	)
 
-/** Who plays the seats, as a frame says it. */
-type Seating = Pick<View, "absent" | "bots" | "overBots">
+/** Seats that went absent or joined again since the held view. */
+const absenceLines = ({
+	before,
+	after,
+}: {
+	readonly before: ReadonlyArray<SeatId>
+	readonly after: ReadonlyArray<SeatId>
+}) => [
+	...Array.map(
+		Array.filter(after, seat => !before.includes(seat)),
+		seat => `Seat ${seat} ran out of time and is away. A bot plays it until it joins again.`,
+	),
+	...Array.map(
+		Array.filter(before, seat => !after.includes(seat)),
+		seat => `Seat ${seat} joined again.`,
+	),
+]
 
-const nobody: Seating = { absent: [], bots: [], overBots: [] }
-
-/**
- * Seats whose player went away or joined again since the held view, and seats
- * that passed to or from a bot: one the host added or removed in the lobby, or
- * one a player took from a bot or lost to it again.
- */
-const seatingLines = (held: Option.Option<Seating>, after: Seating) => {
-	const before = Option.getOrElse(held, () => nobody)
-
-	const lines = (seats: ReadonlyArray<SeatId>, changed: (seat: SeatId) => Option.Option<string>) =>
-		Array.getSomes(Array.map(seats, changed))
-
-	return [
-		...lines(after.absent, seat =>
-			before.absent.includes(seat)
-				? Option.none()
-				: Option.some(
-						`Seat ${seat} ran out of time and is away. A bot plays it until it joins again.`,
-					),
-		),
-		...lines(before.absent, seat =>
-			// The host may remove a player who is away: then the bot has the seat, not its player.
-			after.absent.includes(seat) || after.bots.includes(seat)
-				? Option.none()
-				: Option.some(`Seat ${seat} joined again.`),
-		),
-		...lines(before.bots, seat =>
-			after.bots.includes(seat)
-				? Option.none()
-				: Option.some(
-						after.overBots.includes(seat)
-							? `A player took over seat ${seat} from its bot.`
-							: `The bot left seat ${seat}.`,
-					),
-		),
-		...lines(after.bots, seat =>
-			before.bots.includes(seat)
-				? Option.none()
-				: Option.some(
-						before.overBots.includes(seat)
-							? `The bot took seat ${seat} back.`
-							: `A bot took seat ${seat}.`,
-					),
-		),
-	]
-}
+/** Seats a bot took or left in the lobby since the held view. */
+const botLines = ({
+	before,
+	after,
+}: {
+	readonly before: ReadonlyArray<SeatId>
+	readonly after: ReadonlyArray<SeatId>
+}) => [
+	...Array.map(
+		Array.filter(before, seat => !after.includes(seat)),
+		seat => `The bot left seat ${seat}.`,
+	),
+	...Array.map(
+		Array.filter(after, seat => !before.includes(seat)),
+		seat => `A bot took seat ${seat}.`,
+	),
+]
 
 const turnLines = (
 	old: PlayerView,
@@ -954,7 +901,7 @@ export const describeChange = ({
 	readonly action: Option.Option<LastAction>
 	/** The seats absent in the room's frame for `after`. */
 	readonly absent: ReadonlyArray<SeatId>
-	/** The seats bots hold in it. */
+	/** The seats the host gave to bots. */
 	readonly bots: ReadonlyArray<SeatId>
 }): ReadonlyArray<string> => {
 	const wasLobby = Option.exists(before, view => view.kind === "lobby")
@@ -1051,26 +998,22 @@ const receive = (step: Next, frame: View) => {
 			),
 		})
 
-	const seating = seatingLines(model.held, frame)
+	const absence = absenceLines({
+		before: Option.match(model.held, { onNone: () => [], onSome: held => held.absent }),
+		after: frame.absent,
+	})
 
 	if (!isNewer({ held: model.held, incoming: frame }))
-		// The room rearms clocks without a new version when it reloads an older room or retries a
-		// move it could not make, and also when a seat changes hands in a game: its player joins
-		// again, or a player takes it from a bot or is removed. The held view keeps its state, its
-		// drafts and its last action, and takes the new clocks and who plays each seat.
+		// The room rearms clocks without a new version when it reloads an older room, retries a move
+		// it could not make, or a seat joins again; the held view keeps its state and takes the new
+		// clocks and absent seats.
 		return Option.exists(
 			model.held,
 			held => !isNewer({ held: Option.some(frame), incoming: held }) && !sameStatus(held, frame),
 		)
 			? step.evolve({
-					held: Option.map(held => ({
-						...held,
-						clocks: frame.clocks,
-						absent: frame.absent,
-						bots: frame.bots,
-						overBots: frame.overBots,
-					})),
-					log: appendLog(seating),
+					held: Option.map(held => ({ ...held, clocks: frame.clocks, absent: frame.absent })),
+					log: appendLog(absence),
 				})
 			: step
 	const before = Option.map(model.held, held => held.view)
@@ -1097,13 +1040,13 @@ const receive = (step: Next, frame: View) => {
 			Option.isNone(before) && frame.view.kind !== "lobby"
 				? // A first view after a load is adopted as it stands; diffing it against an empty
 					// board would list every piece already placed as if it had just been placed.
-					[
-						frame.overBots.includes(viewer)
-							? `You play seat ${viewer} in place of a bot.`
-							: `Rejoined the room as seat ${viewer}.`,
-					]
+					[`Rejoined the room as seat ${viewer}.`]
 				: [
-						...seating,
+						...absence,
+						...botLines({
+							before: Option.match(model.held, { onNone: () => [], onSome: held => held.bots }),
+							after: frame.bots,
+						}),
 						...describeChange({
 							before,
 							after: frame.view,
@@ -1120,14 +1063,11 @@ const receive = (step: Next, frame: View) => {
 
 const clocksEqual = Schema.toEquivalence(View.fields.clocks)
 
-const seatsEqual = Schema.toEquivalence(Schema.Array(SeatId))
+const absentEqual = Schema.toEquivalence(View.fields.absent)
 
-/** The public room status a view carries beside its game state: the clocks, and who plays each seat. */
+/** The public room status a view carries beside its game state: the clocks and the absent seats. */
 const sameStatus = (held: View, frame: View) =>
-	clocksEqual(held.clocks, frame.clocks) &&
-	seatsEqual(held.absent, frame.absent) &&
-	seatsEqual(held.bots, frame.bots) &&
-	seatsEqual(held.overBots, frame.overBots)
+	clocksEqual(held.clocks, frame.clocks) && absentEqual(held.absent, frame.absent)
 
 const reply = (model: AppModel, id: Option.Option<number>) =>
 	Option.isSome(id) && Option.exists(model.pending, pending => pending === id.value)
@@ -1178,26 +1118,17 @@ export const updateApp = AppDef.update({
 					: { kind: "stopped", reason: "seat-unknown" },
 			requesting: true,
 			notice: Option.none(),
-		}).run(claimAnySeat(model.origin, model.code.value))
+		}).run(
+			// The room assigns the lowest free seat; the named seat is a placeholder.
+			ClaimSeat.make({ origin: model.origin, code: model.code.value, seat: "B" }),
+		)
 	},
 	ClaimedSeat: ($, { seat }) =>
-		// Join again carries the join marker. A notice about waiting for the seat no longer holds.
+		// Join again carries the join marker.
+		$.model.requesting ? connect(seated($, seat), 0, true) : $.model,
+	RefusedClaim: ($, { reason }) =>
 		$.model.requesting
-			? connect(seated($, seat).evolve({ notice: Option.none() }), 0, true)
-			: $.model,
-	RefusedClaim: ($, { reason }) => {
-		if (!$.model.requesting) return $.model
-		const refused = $.evolve({ notice: Option.some(refusalText(reason)) })
-
-		// A bot's seat comes free when its turn ends, so the player's one Join claims until it does.
-		// The request counts as running throughout, so nothing else starts meanwhile.
-		return reason === "bot-turn"
-			? refused.run(WaitToClaim.make())
-			: refused.evolve({ requesting: false })
-	},
-	ElapsedClaimDelay: $ =>
-		Option.isSome($.model.code) && $.model.requesting
-			? $.run(claimAnySeat($.model.origin, $.model.code.value))
+			? $.evolve({ requesting: false, notice: Option.some(refusalText(reason)) })
 			: $.model,
 	ProbedSeat: ($, { seat }) => {
 		const { model } = $
@@ -1213,12 +1144,13 @@ export const updateApp = AppDef.update({
 				`The room still holds seat ${seat} for this browser but did not open its connection. Retrying (attempt ${failedAttempts(model.connection)}).`,
 			)
 
-		// The probe takes no seat, so this browser holds another one by now: another of its tabs
-		// joined again. Say so. The probe is not a join: its socket carries the marker only if the
-		// player's own join has not opened.
+		// Only a lobby claim can hand a browser a seat it did not hold; say so. The probe
+		// is not a join: its socket carries the marker only if the player's own join has not opened.
 		return connect(
 			seated($, seat).evolve({
-				notice: Option.some(`This browser now holds seat ${seat} in this room.`),
+				notice: Option.some(
+					`The room no longer knew this browser's seat, so it gave this browser seat ${seat}.`,
+				),
 			}),
 			0,
 		)
@@ -1259,7 +1191,14 @@ export const updateApp = AppDef.update({
 	ClickedRemove: ($, { seat }) =>
 		Option.isSome($.model.pending) ||
 		$.model.connection.kind !== "open" ||
-		!removableSeats($.model).includes(seat)
+		seat === host ||
+		!Option.exists(
+			$.model.held,
+			frame =>
+				frame.view.kind === "lobby" &&
+				frame.view.viewer === host &&
+				Array.some(frame.view.seats, shown => shown.id === seat && shown.claimed),
+		)
 			? $.model
 			: send($.evolve({ notice: Option.none() }), id => ({ kind: "remove", id, seat })),
 	ClickedAddBot: $ =>
@@ -1354,11 +1293,11 @@ export const updateApp = AppDef.update({
 			})
 
 		// The browser cannot read why an upgrade failed. One claim asks the room: with this
-		// browser's cookie it returns the held seat and sets no new one. It asks only for a held
-		// seat, so a player the host removed while their socket was down is told so, and is never
-		// quietly seated again in a bot's place. A tab that holds no seat, or has a request in
-		// flight, does not probe. Neither does a tab in the lobby: it keeps retrying, and its Join
-		// again takes a seat only when the player asks.
+		// browser's cookie it returns the held seat and sets no new one. A tab that holds no
+		// seat, or has a request in flight, does not probe. Neither does a tab in the lobby:
+		// there a claim whose cookie matches nothing takes a fresh seat, which would quietly
+		// re-seat a player the host removed while their socket was down. Once the game has
+		// started, a claim can only return a held seat or be refused.
 		if (
 			Option.isNone(model.seat) ||
 			Option.isNone(model.code) ||
@@ -1426,7 +1365,7 @@ export const updateApp = AppDef.update({
 				connection: { kind: "stopped", reason: "seat-unknown" },
 				pending: Option.none(),
 				notice: Option.some(
-					"The room no longer recognises this browser's seat. Reconnect to try again, or join to take a seat.",
+					"The room no longer recognises this browser's seat. Reconnect to try again, or join to take an open seat.",
 				),
 			})
 

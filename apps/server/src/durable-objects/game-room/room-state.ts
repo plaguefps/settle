@@ -33,15 +33,7 @@ import {
 } from "@settle/protocol"
 import { Array, Context, Effect, Option, Result, Schema } from "effect"
 import { Mac } from "effect/crypto"
-import {
-	absentOf,
-	botsOf,
-	idleClock,
-	LegacyRoomClock,
-	mainOf,
-	RoomClock,
-	withAbsent,
-} from "./clock"
+import { absentOf, idleClock, LegacyRoomClock, RoomClock } from "./clock"
 
 /** Lowercase hex SHA-256 of a seat secret. The room never stores the secret itself. */
 export const SecretHash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))
@@ -51,22 +43,20 @@ export type SecretHash = typeof SecretHash.Type
 /**
  * A seat a player claimed, with the only hash its cookie matches. Records
  * written before bots could hold a seat have no `kind`; every seat in them is
- * a player's. `overBot` is true when the player took the seat from a bot, which
- * takes it back if the host removes them; records without it hold no such seat.
+ * a player's.
  */
 export const PlayerSeat = Schema.Struct({
 	kind: Schema.Literal("player").pipe(Schema.withDecodingDefaultKey(Effect.succeed("player"))),
 	seat: SeatId,
 	hash: SecretHash,
-	overBot: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 
 export type PlayerSeat = typeof PlayerSeat.Type
 
-/** A seat a bot holds. It has no credential, so no request or socket holds it until a player takes it. */
+/** A seat the host gave to a bot. It has no credential, so no request or socket can ever hold it. */
 export const BotSeat = Schema.Struct({ kind: Schema.Literal("bot"), seat: SeatId })
 
-/** Who holds a taken seat: a player or a bot. */
+/** Who holds a taken seat for the whole game: a player or a bot. */
 export const Occupant = Schema.Union([PlayerSeat, BotSeat])
 
 export type Occupant = typeof Occupant.Type
@@ -349,45 +339,24 @@ export const createRoom = ({
 	version: 0,
 	emptySince: Option.none(),
 	board,
-	seats: [{ kind: "player", seat: host, hash, overBot: false }],
+	seats: [{ kind: "player", seat: host, hash }],
 })
 
 /** The seats players hold. Only these have a credential. */
 export const playersOf = (room: RoomState): ReadonlyArray<PlayerSeat> =>
 	Array.filter(room.seats, isPlayer)
 
-/**
- * `room` with `occupant` in its seat in place of whoever held it. Everything in
- * the seat stays. Only a lobby counts it as a new version; see {@link claimSeat}.
- */
-const reseated = (room: RoomState, occupant: Occupant): RoomState => ({
-	...room,
-	version: room.kind === "lobby" ? next(room.version) : room.version,
-	seats: Array.map(room.seats, held => (held.seat === occupant.seat ? occupant : held)),
-})
-
-/** The free seat the next player or bot takes. */
+/** The seat the next player or bot takes. */
 const lowestFreeSeat = (room: RoomState): Option.Option<SeatId> =>
 	Array.findFirst(roster, seat => !Array.some(room.seats, taken => taken.seat === seat))
 
-/** Whether `room`'s game is won. Nobody joins, and nothing is removed, any more. */
-const isOver = (room: RoomState) => room.kind !== "lobby" && Option.isNone(mainOf(room))
-
 /**
- * Claims a seat for a new secret, unless the caller already holds a seat in
- * this room. In a lobby that is the lowest free seat. With none free, or in a
- * running game, it is the lowest seat a bot holds, with everything in it, but
- * never the seat whose turn or placement it is: that bot is in the middle of
- * its moves. A player is never replaced, present or absent.
- *
- * The room assigns the seat itself, whatever seat the request names, so the
- * claimed roster is always A, A–B, A–C, or A–D and can never hold a gap that
- * blocks the start. One browser holds one seat per room: a request carrying any
- * valid seat cookie gets that seat back and no new secret. Stale or foreign
- * cookies do not count as held.
- *
- * Taking a bot's seat in a game keeps the version, as joining again after an
- * absence does: the game itself did not change.
+ * Claims the lowest free seat for a new secret, unless the caller already
+ * holds a seat in this room. The room assigns the seat itself, whatever seat
+ * the request names, so the claimed roster is always A, A–B, A–C, or A–D and
+ * can never hold a gap that blocks the start. One browser holds one seat per
+ * room: a request carrying any valid seat cookie gets that seat back and no
+ * new secret. Stale or foreign cookies do not count as held.
  */
 export const claimSeat = ({
 	room,
@@ -408,38 +377,20 @@ export const claimSeat = ({
 	if (Option.isSome(holding.success))
 		return Result.succeed({ room, seat: holding.success.value, fresh: false })
 
-	const closed = Result.fail<RoomRefusal>({
-		kind: room.kind === "lobby" ? "seat-taken" : "started",
-	})
+	if (room.kind !== "lobby") return Result.fail({ kind: "started" })
 
-	if (isOver(room) || Array.some(playersOf(room), player => sameHash(player.hash, hash)))
-		return closed
+	const free = lowestFreeSeat(room)
 
-	if (room.kind === "lobby") {
-		const free = lowestFreeSeat(room)
-
-		if (Option.isSome(free))
-			return Result.succeed({
-				room: {
-					...room,
-					version: next(room.version),
-					seats: [...room.seats, { kind: "player", seat: free.value, hash, overBot: false }],
-				},
-				seat: free.value,
-				fresh: true,
-			})
-	}
-
-	const bots = botsOf(room)
-	const acting = Option.map(mainOf(room), ({ seat }) => seat)
-	const replaced = Array.findFirst(bots, seat => !Option.contains(acting, seat))
-
-	if (Option.isNone(replaced))
-		return Array.isReadonlyArrayNonEmpty(bots) ? Result.fail({ kind: "bot-turn" }) : closed
+	if (Option.isNone(free) || Array.some(playersOf(room), player => sameHash(player.hash, hash)))
+		return Result.fail({ kind: "seat-taken" })
 
 	return Result.succeed({
-		room: reseated(room, { kind: "player", seat: replaced.value, hash, overBot: true }),
-		seat: replaced.value,
+		room: {
+			...room,
+			version: next(room.version),
+			seats: [...room.seats, { kind: "player", seat: free.value, hash }],
+		},
+		seat: free.value,
 		fresh: true,
 	})
 }
@@ -570,24 +521,11 @@ export const step = ({
 	}
 
 	if (message.kind === "remove") {
-		if (isOver(room)) return Result.fail({ kind: "wrong-phase" })
+		if (room.kind !== "lobby") return Result.fail({ kind: "wrong-phase" })
 
 		if (seat !== host) return Result.fail({ kind: "not-host" })
 
-		// The bot takes back the seat a player took from it, and no longer stands in for them.
-		if (Array.some(playersOf(room), player => player.seat === message.seat && player.overBot))
-			return Result.succeed(
-				withAbsent({
-					room: reseated(room, { kind: "bot", seat: message.seat }),
-					absent: Array.filter(absentOf(room), absent => absent !== message.seat),
-				}),
-			)
-
-		if (
-			room.kind !== "lobby" ||
-			message.seat === host ||
-			!Array.some(room.seats, claimed => claimed.seat === message.seat)
-		)
+		if (message.seat === host || !Array.some(room.seats, claimed => claimed.seat === message.seat))
 			return Result.fail({ kind: "not-removable" })
 
 		return Result.succeed({

@@ -4,8 +4,8 @@ import { Array, Deferred, Effect, Option } from "effect"
 import { Locator } from "effect/ui/testing"
 import { afterEach, beforeEach, describe, expect, vi } from "vite-plus/test"
 import { reply } from "../../test/fake-server"
-import { code, frameOf, origin, rollGame } from "../../test/room-fixture"
-import { byId, happens, opens, openTab, passes, play, refuses, says } from "../../test/room-play"
+import { code, origin, rollGame } from "../../test/room-fixture"
+import { byId, happens, opens, openTab, play, refuses, says } from "../../test/room-play"
 
 const lobby = (
 	viewer: SeatId,
@@ -16,7 +16,6 @@ const lobby = (
 	clocks: [],
 	absent: [],
 	bots,
-	overBots: [],
 	version: 3,
 	view: {
 		kind: "lobby",
@@ -113,11 +112,7 @@ describe("entry", () => {
 			yield* tab.click("Join this room")
 			yield* tab.expect(byId("join-room")).toHaveText("Joining…")
 			expect(room.requests).toEqual([
-				{
-					method: "POST",
-					url: `${origin}/api/rooms/${code}/seats`,
-					body: '{"seat":"B","heldOnly":false}',
-				},
+				{ method: "POST", url: `${origin}/api/rooms/${code}/seats`, body: '{"seat":"B"}' },
 			])
 			expect(room.dialed()).toEqual([joinUrl])
 
@@ -132,66 +127,6 @@ describe("entry", () => {
 			yield* tab.expect(Locator.text("You are seat C.")).toExist()
 			expect(room.dial(1).state.sent).toEqual([])
 			expect(replaced.mock.calls).toEqual([])
-		}),
-	)
-
-	play("waits out the only bot's turn, claiming once a second until it has the seat", room =>
-		Effect.gen(function* () {
-			const tab = yield* openTab(Option.some(code))
-			const join = byId("join-room")
-			const banner = byId("status-banner")
-			const onTurn = reply(409, '{"kind":"bot-turn"}')
-
-			yield* refuses(room.dial(0))
-			room.replies.push(onTurn, onTurn)
-			yield* tab.click("Join this room")
-
-			const waits = Effect.gen(function* () {
-				yield* tab
-					.expect(banner)
-					.toHaveText(/The only bot is taking its turn\. You join when it ends\./)
-				yield* tab.expect(join).toHaveText("Joining…")
-				yield* tab.expect(join).toBeDisabled()
-			})
-
-			yield* waits
-			yield* passes(999)
-			expect(room.requests).toHaveLength(1)
-			yield* passes(1)
-			expect(room.requests).toHaveLength(2)
-			yield* waits
-
-			room.replies.push(reply(200, `{"code":"${code}","seat":"B"}`))
-			yield* passes(1000)
-			expect(room.requests).toHaveLength(3)
-			expect(room.dialed()).toEqual([joinUrl, joinUrl])
-
-			// A game under way: its board, this seat's own hand, and who it took the seat from.
-			yield* opens(room.dial(1), {
-				...frameOf({ game: rollGame, viewer: "B", version: 40 }),
-				overBots: ["B"],
-			})
-			yield* tab.expect(banner).toHaveText("Connected.")
-			yield* tab.expect(Locator.text("You play seat B in place of a bot.")).toExist()
-			yield* passes(5000)
-			expect(room.requests).toHaveLength(3)
-		}),
-	)
-
-	play("stops waiting for the bot's turn at any other answer", room =>
-		Effect.gen(function* () {
-			const tab = yield* openTab(Option.some(code))
-
-			yield* refuses(room.dial(0))
-			room.replies.push(reply(409, '{"kind":"bot-turn"}'), reply(409, '{"kind":"started"}'))
-			yield* tab.click("Join this room")
-			yield* passes(1000)
-			yield* tab.expect(byId("status-banner")).toHaveText(/This game has no seat left to join\./)
-			yield* tab.expect(byId("join-room")).toHaveText("Join this room")
-			yield* tab.expect(byId("join-room")).toBeDisabled(false)
-			yield* passes(5000)
-			expect(room.requests).toHaveLength(2)
-			expect(room.dialed()).toEqual([joinUrl])
 		}),
 	)
 })

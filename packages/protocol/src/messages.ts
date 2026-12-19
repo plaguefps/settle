@@ -17,11 +17,7 @@ export const MessageId = Schema.Int.check(
 
 export type MessageId = typeof MessageId.Type
 
-/**
- * Room sequence number. It increases with every accepted transition, lobby
- * included. A change of who plays a seat during a game is not one: the seat's
- * game state stays the same.
- */
+/** Room sequence number. It increases with every accepted transition, lobby included. */
 export const RoomVersion = Schema.Int.check(
 	Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
 )
@@ -129,10 +125,9 @@ export const Start = Schema.Struct({ kind: Schema.Literal("start"), id: MessageI
 export type Start = typeof Start.Type
 
 /**
- * The host frees a taken seat in the lobby. A seat a player took from a bot
- * goes back to the bot instead; during a game only such a player can be
- * removed. The room deletes a player's credential and closes their sockets
- * with {@link removedClose}; a bot has neither.
+ * The host frees a taken seat in the lobby. The room deletes a player's
+ * credential and closes their sockets with {@link removedClose}; a bot has
+ * neither.
  */
 export const Remove = Schema.Struct({ kind: Schema.Literal("remove"), id: MessageId, seat: SeatId })
 
@@ -216,17 +211,15 @@ export const DecisionClock = Schema.Struct({
 export type DecisionClock = typeof DecisionClock.Type
 
 /**
- * A seat's view and the room's public clocks, absent seats, bot seats, and
- * seats taken from bots. All are public: every seat receives the same ones. The decision on screen
+ * A seat's view and the room's public clocks, absent seats, and bot seats. All
+ * three are public: every seat receives the same ones. The decision on screen
  * comes first; the turn clock follows when a sub-decision pauses it or a trade
  * offer runs beside it. `absent` lists the players' seats the bot plays because
  * their turn or placement clock ran out, until each joins again. `bots` lists
- * the seats bots hold, in every phase; it is the only place a client learns
- * which they are, and none of them is ever absent. `overBots` lists the seats a
- * player took from a bot, which the bot takes back when the host removes them.
- * A player taking a bot's seat during a game, and the bot taking it back, change
- * both lists without a new version. Lobbies have no clocks and no absent seats;
- * a finished game has no clocks and keeps its absent seats.
+ * the seats the host gave to bots, in every phase; it is the only place a
+ * client learns which they are, and none of them is ever absent. Lobbies have
+ * no clocks and no absent seats; a finished game has no clocks and keeps its
+ * absent seats.
  */
 export const View = Schema.Struct({
 	kind: Schema.Literal("view"),
@@ -235,7 +228,6 @@ export const View = Schema.Struct({
 	clocks: Schema.Array(DecisionClock).check(Schema.isMaxLength(3)),
 	absent: Schema.Array(SeatId).check(Schema.isMaxLength(4)),
 	bots: Schema.Array(SeatId).check(Schema.isMaxLength(4)),
-	overBots: Schema.Array(SeatId).check(Schema.isMaxLength(4)),
 })
 
 export type View = typeof View.Type

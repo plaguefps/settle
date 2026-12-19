@@ -32,27 +32,13 @@ In both cases it plays only while some player is connected. When the last player
 
 In the lobby the host sees **Add a bot** while a seat is free. Each press gives the lowest free seat to a bot, and every player sees `Seat B: bot`. **Remove** frees it again. A bot counts toward the three or four seats a game needs, so one player and two bots can start.
 
-- A bot keeps its seat until a friend joins and takes it over; see [when a friend joins](#when-a-friend-joins).
+- A bot keeps its seat for the whole game. Nobody can join into it, and a room whose last seats are bots is full until the host removes one.
 - No clock runs for it. It makes each move about half a second after the decision arrives, so players can follow.
 - It is never absent and never away. Seat panels mark it `(bot)`, and the clock line says the bot is playing.
 - Its moves appear in the log like any other seat's. The wording for moves the room made because a player ran out of time is kept for players.
 - It plays as described below. Unlike a stand-in, it [trades](#trading).
 
-Bots can be added only before the game starts, and only by the host. The host cannot remove a bot from a running game.
-
-### When a friend joins
-
-A friend who opens the invite link and joins takes the lowest open seat while the room is a lobby. When every seat is taken, or the game is running, they replace a bot instead.
-
-- They get the lowest bot seat whose turn or placement it is not. They get it as the bot left it: hand, development cards, pieces and points.
-- If the only bot is the one on turn, the page says so, waits, and joins when the turn ends.
-- A player is never replaced, even one who is away. A full room without a bot refuses the friend, and so does a finished game.
-- From then on the seat is a player's. Whatever it owes at that moment, such as a discard or a reply to an offer, starts on a fresh clock. A discard window has one clock, so it starts again for every seat that still owes.
-- In a game nobody is connected to, joining alone does not continue the game. It continues when the friend's page connects, a moment later.
-
-The host can remove a friend who replaced a bot, in the lobby or during the game, even while they are away. The same bot takes the seat back with everything in it and plays on from whatever the seat owes. The friend can return by the invite link. During a game nobody else can be removed, and after a game nobody can.
-
-Every log says when a player takes over a bot's seat and when the bot takes it back.
+Bots can be added or removed only before the game starts, and only by the host. Once a game runs nobody can join it, and no seat, a player's or a bot's, can be removed.
 
 ### When a player's clock runs out
 
@@ -171,4 +157,4 @@ Milestone nine needs a bot that is a fair opponent. These are the known gaps to 
 
 ## Changing the bot
 
-Every tunable number lives in [`packages/bots/src/weights.ts`](../packages/bots/src/weights.ts). Unit tests in `packages/bots/src/decide.test.ts` cover each decision. `apps/server/src/durable-objects/game-room/bot-game.test.ts` plays whole three- and four-seat games through the room code and fails on any rejected move or a game that runs past 400 turns. It also plays games of one player against two or three chosen bots, and games where no seat ever acts, so every seat goes absent at its first placement and the bot alone reaches a winner. A third set plays whole games in which players take bots' seats and are removed at many points. `bot-trading.test.ts` plays a few whole games in which bots trade and checks that no move is rejected and no card is lost. `room-state.test.ts` covers who may take which seat. `clock.test.ts` covers chosen bots and their trades, seats changing hands, absence, the stand-in moves, rejoining, and pausing at every kind of deadline. These tests call the room's functions without sockets, so a game there plays on with nobody connected. `tests/e2e/pause.play.test.ts` and `deletion.play.test.ts` cover pausing and deletion in a real room, `join.play.test.ts` covers joining over a bot and being removed, and `trading.play.test.ts` covers a player trading with bots. After changing a weight, run the sweep described under [what trading changed](#what-trading-changed). Update this page when behaviour or measured limits change.
+Every tunable number lives in [`packages/bots/src/weights.ts`](../packages/bots/src/weights.ts). Unit tests in `packages/bots/src/decide.test.ts` cover each decision. `apps/server/src/durable-objects/game-room/bot-game.test.ts` plays whole three- and four-seat games through the room code and fails on any rejected move or a game that runs past 400 turns. It also plays games of one player against two or three chosen bots, and games where no seat ever acts, so every seat goes absent at its first placement and the bot alone reaches a winner. `bot-trading.test.ts` plays a few whole games in which bots trade and checks that no move is rejected and no card is lost. `clock.test.ts` covers chosen bots and their trades, absence, the stand-in moves, rejoining, and pausing at every kind of deadline. These tests call the room's functions without sockets, so a game there plays on with nobody connected. `tests/e2e/pause.play.test.ts` and `deletion.play.test.ts` cover pausing and deletion in a real room, and `trading.play.test.ts` covers a player trading with bots. After changing a weight, run the sweep described under [what trading changed](#what-trading-changed). Update this page when behaviour or measured limits change.

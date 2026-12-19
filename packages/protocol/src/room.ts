@@ -1,6 +1,6 @@
 // oxlint-disable effecttsgo/unstable-api-usage -- Url parses socket request URLs safely; marked unstable in effect 4.2.1.
 import { SeatId } from "@settle/game-engine"
-import { Effect, Result, Schema } from "effect"
+import { Result, Schema } from "effect"
 import * as Url from "effect/http/Url"
 
 /** Unanchored pattern of a room code, shared with the room routes. */
@@ -52,15 +52,8 @@ export const CreatedRoom = Schema.Struct({ code: RoomCode, seat: SeatId })
 
 export type CreatedRoom = typeof CreatedRoom.Type
 
-/**
- * `RoomsApi` claim body. `heldOnly` asks only for the seat this browser's
- * cookie already holds: the room then answers `no-seat` rather than give it
- * another one.
- */
-export const ClaimSeat = Schema.Struct({
-	seat: SeatId,
-	heldOnly: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-})
+/** `RoomsApi` claim body. */
+export const ClaimSeat = Schema.Struct({ seat: SeatId })
 
 export type ClaimSeat = typeof ClaimSeat.Type
 
@@ -74,10 +67,7 @@ export const RoomRefusal = Schema.Struct({
 		"no-room",
 		"room-exists",
 		"seat-taken",
-		/** The game has no seat to join: it has no bot, or it is over. */
 		"started",
-		/** The only bot is the one whose turn or placement it is. Its seat can be joined once that ends. */
-		"bot-turn",
 		"malformed",
 		"forbidden-origin",
 		"no-seat",

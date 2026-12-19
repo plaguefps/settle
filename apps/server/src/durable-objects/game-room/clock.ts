@@ -207,21 +207,15 @@ export const clockOf = (room: RoomState): RoomClock =>
 export const absentOf = (room: RoomState): ReadonlyArray<SeatId> =>
 	room.kind === "lobby" ? [] : room.absent
 
-/** The seats bots hold, in seat order. A bot seat is never absent. */
+/** The seats the host gave to bots, in seat order. A bot seat is never absent. */
 export const botsOf = (room: RoomState): ReadonlyArray<SeatId> =>
 	Array.filter(SeatId.literals, id =>
 		Array.some(room.seats, ({ kind, seat }) => kind === "bot" && seat === id),
 	)
 
-/** The seats players took from bots, in seat order. The host may remove these during a game. */
-export const overBotsOf = (room: RoomState): ReadonlyArray<SeatId> =>
-	Array.filter(SeatId.literals, id =>
-		Array.some(room.seats, held => held.kind === "player" && held.overBot && held.seat === id),
-	)
-
 /**
- * Every seat whose decisions the bot makes: the bot seats, until a player takes
- * one, and the absent seats, until their player joins again.
+ * Every seat whose decisions the bot makes: the bot seats, for the whole game,
+ * and the absent seats, until their player joins again.
  */
 export const playedByBot = (room: RoomState): ReadonlyArray<SeatId> => [
 	...botsOf(room),

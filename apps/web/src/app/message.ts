@@ -61,7 +61,6 @@ export const Message = UiSchema.TaggedEnum({
 	ClickedJoin: {},
 	ClaimedSeat: { seat: SeatId },
 	RefusedClaim: { reason: Schema.String },
-	ElapsedClaimDelay: {},
 	ProbedSeat: { seat: SeatId },
 	RefusedProbe: { reason: Schema.String },
 	ClickedStart: {},

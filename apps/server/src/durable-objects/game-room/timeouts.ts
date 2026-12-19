@@ -20,7 +20,7 @@ import {
 	withAbsent,
 	withClock,
 } from "./clock"
-import { claimSeat, type RoomState, type SecretHash, settle, step, viewFor } from "./room-state"
+import { type RoomState, settle, step, viewFor } from "./room-state"
 
 /**
  * The decision-maker the room hands a bot seat's decisions and expired ones to. It receives only
@@ -490,54 +490,6 @@ export const handle = Effect.fn("GameRoom.handle")(function* ({
 	})
 
 	return { caught, outcome }
-})
-
-/**
- * A claim as the room handles it: first every room move already due, then the
- * claim against the result. `caught` is the room after those moves, whether or
- * not the claim is granted.
- *
- * A player who takes a bot's seat answers for it from now on, so a discard or
- * an offer reply it owes starts a fresh clock, which a discard window shares
- * with the other seats owing one. A claim is no connection: a paused room stays
- * paused, and the fresh clock starts where the others stopped, so it is whole
- * once {@link resume} moves them all later.
- */
-export const claim = Effect.fn("GameRoom.claim")(function* ({
-	room,
-	hash,
-	held,
-}: {
-	readonly room: RoomState
-	readonly hash: SecretHash
-	readonly held: ReadonlyArray<SecretHash>
-}) {
-	const caught = yield* catchUp(room)
-	const claimed = claimSeat({ room: caught.room, hash, held })
-
-	if (Result.isFailure(claimed) || !claimed.success.fresh) return { caught, outcome: claimed }
-	const { seat, room: taken } = claimed.success
-	const time = yield* Clock.currentTimeMillis
-	const rules = yield* RoomClocks
-	const clock = clockOf(taken)
-	const owes = Option.exists(sideOf(taken), ({ seats }) => seats.includes(seat))
-
-	const rearmed = reconcile({
-		room: taken,
-		clock: owes ? { ...clock, side: Option.none() } : clock,
-		now: Option.getOrElse(taken.emptySince, () => time),
-		rules,
-		moved: false,
-		bonus: 0,
-	})
-
-	return {
-		caught,
-		outcome: Result.succeed({
-			...claimed.success,
-			room: withClock({ room: taken, clock: rearmed }),
-		}),
-	}
 })
 
 /**

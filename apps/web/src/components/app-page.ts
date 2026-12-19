@@ -13,7 +13,7 @@ import { statusBanner } from "./status-banner"
 import { focusRing, microLabel } from "./styles"
 import { tableSection } from "./table"
 
-/** The held lobby, and the seats in it bots hold. */
+/** The held lobby, and the seats in it the host gave to bots. */
 const lobbyOf = (
 	model: AppModel,
 ): Option.Option<{ readonly lobby: LobbyView; readonly bots: ReadonlyArray<SeatId> }> =>

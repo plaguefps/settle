@@ -346,7 +346,7 @@ describe("connection", () => {
 		expect(idle.model.connection).toEqual({ kind: "idle" })
 
 		for (const [reason, text] of [
-			["started", "This game has no seat left to join."],
+			["started", "This game has started, so its seats are closed."],
 			["network", "Could not reach the server. Check your connection and try again."],
 			[
 				"unexpected-response",
@@ -708,14 +708,10 @@ describe("refused sockets", () => {
 			"This browser carries seat cookies for two seats in this room. Clear this site's cookies, then join again.",
 		],
 		["no-room", "leave", "This room does not exist. Check the invite link."],
-		["started", "leave", "This game has no seat left to join."],
+		["started", "leave", "This game has started, so its seats are closed."],
 		["seat-taken", "leave", "Every seat in this room is taken."],
 		["forbidden-origin", "reload", "The room refused this page's origin."],
-		[
-			"no-seat",
-			"reload",
-			"This browser no longer holds a seat in this room. Reload the room to join again.",
-		],
+		["no-seat", "reload", "The room refused the request (no-seat)."],
 	] as const)
 		it(`stops on a ${refusal} probe and offers ${control}`, () => {
 			const after = run(probing.model, [Message.RefusedProbe({ reason: refusal })])
@@ -748,7 +744,7 @@ describe("refused sockets", () => {
 			expect(after.commands).toEqual([{ name: "WaitToReconnect", args: { epoch: 4, attempt: 4 } }])
 			expect(after.model.notice).toEqual(
 				Option.some(
-					"Could not connect (attempt 4). The server may be down, or this browser's seat cookie is gone. Keep waiting, or join again to take a seat.",
+					"Could not connect (attempt 4). The server may be down, or this browser's seat cookie is gone. Keep waiting, or join again to take an open seat.",
 				),
 			)
 
@@ -824,7 +820,9 @@ describe("refused sockets", () => {
 			seated: true,
 		})
 
-		const reseated = Option.some("This browser now holds seat C in this room.")
+		const reseated = Option.some(
+			"The room no longer knew this browser's seat, so it gave this browser seat C.",
+		)
 
 		expect(moved.model.notice).toEqual(reseated)
 
@@ -834,7 +832,6 @@ describe("refused sockets", () => {
 			clocks: [],
 			absent: [],
 			bots: [],
-			overBots: [],
 			version: 3,
 			view: {
 				kind: "lobby",
@@ -931,7 +928,6 @@ describe("reload", () => {
 			clocks: [],
 			absent: [],
 			bots: [],
-			overBots: [],
 			version: 2,
 			view: {
 				kind: "lobby",
@@ -1072,7 +1068,6 @@ describe("seat removal", () => {
 		clocks: [],
 		absent: [],
 		bots: [],
-		overBots: [],
 		version: 4,
 		view: {
 			kind: "lobby",
@@ -1153,23 +1148,6 @@ describe("seat removal", () => {
 			args: { message: { kind: "remove", id: 2, seat: "B" } },
 		})
 		expect(removed.model.log.slice(2)).toEqual(["The bot left seat B.", "Seats claimed: A."])
-	})
-
-	it("logs a full lobby's bot giving its seat to a player, and taking it back, as one seat all along", () => {
-		const all = ["A", "B", "C", "D"]
-
-		const full = (version: number, seating: Partial<View>) =>
-			frameMessage(1, { ...lobbyFrame("A", all), version, ...seating })
-
-		const { model } = run(seatedWith({ ...lobbyFrame("A", all), bots: ["C", "D"] }), [
-			full(5, { bots: ["D"], overBots: ["C"] }),
-			full(6, { bots: ["C", "D"] }),
-		])
-
-		expect(model.log).toEqual([
-			"A player took over seat C from its bot.",
-			"The bot took seat C back.",
-		])
 	})
 
 	it("adds no bot for a guest, in a full room, once the game starts, or while not connected", () => {
@@ -1283,93 +1261,6 @@ describe("seat removal", () => {
 		expect(reloaded.model.connection).toEqual({ kind: "idle" })
 		expect(reloaded.commands).toEqual([])
 		expect(reloaded.model.requesting).toBe(false)
-	})
-})
-
-describe("a bot's seat in a running game", () => {
-	/** Seat A bought a card, and nothing has happened since. */
-	const bought = (viewer: "A" | "B" | "C", seating: Partial<View> = {}): View => {
-		const held = frame(5, viewer)
-
-		// The fixture is a playing view.
-		if (held.view.kind !== "playing") throw new Error("Expected play")
-
-		return {
-			...held,
-			bots: ["B", "C"],
-			...seating,
-			view: {
-				...held.view,
-				action: Option.some({ seat: "A", kind: "buy-development", auto: false }),
-			},
-		}
-	}
-
-	const joined = { bots: ["C"], overBots: ["B"] } as const
-
-	it("reads once when a player takes it and when the bot takes it back, and replays no action", () => {
-		for (const viewer of ["A", "C"] as const) {
-			const start = seatedWith(bought(viewer))
-			const taken = run(start, [frameMessage(1, bought(viewer, joined))])
-
-			expect(taken.model.log).toEqual(["A player took over seat B from its bot."])
-			expect(Option.map(taken.model.held, ({ bots, overBots }) => ({ bots, overBots }))).toEqual(
-				Option.some(joined),
-			)
-
-			// The same frame again, as a reconnect sends it, says nothing new.
-			expect(run(taken.model, [frameMessage(1, bought(viewer, joined))]).model).toBe(taken.model)
-
-			const back = run(taken.model, [frameMessage(1, bought(viewer))])
-
-			expect(back.model.log.slice(1)).toEqual(["The bot took seat B back."])
-			expect(back.model.held).toEqual(start.held)
-		}
-	})
-
-	it("says the bot took it back, not that its player returned, when that player was away", () => {
-		const { model } = run(seatedWith(bought("A", { ...joined, absent: ["B"] })), [
-			frameMessage(1, bought("A")),
-		])
-
-		expect(model.log).toEqual(["The bot took seat B back."])
-	})
-
-	it("is removed by the host alone, and only while a player has it and the game runs", () => {
-		const host = seatedWith(bought("A", joined))
-
-		expect(run(host, [Message.ClickedRemove({ seat: "B" })]).commands).toEqual([
-			{ name: "rooms/SendFrame", args: { message: { kind: "remove", id: 1, seat: "B" } } },
-			{ name: "AwaitReply", args: { id: 1 } },
-		])
-
-		for (const [label, model, seat] of [
-			["a bot", host, "C"],
-			["the host", host, "A"],
-			["a player who took no bot's seat", seatedWith(bought("A", { bots: ["C"] })), "B"],
-			["a guest asking", seatedWith(bought("C", { bots: [], overBots: ["B"] })), "B"],
-			["a pending action", { ...host, pending: Option.some(9) }, "B"],
-		] as const)
-			expect({ label, commands: run(model, [Message.ClickedRemove({ seat })]).commands }).toEqual({
-				label,
-				commands: [],
-			})
-	})
-
-	it("is never taken by a probe: a player removed while offline is told, and nothing is claimed", () => {
-		const offline = run(seatedWith(bought("B", joined)), [
-			Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
-			...Array.flatMap(Array.range(1, probeAfter), epoch => [
-				Message.ElapsedReconnectDelay({ epoch }),
-				Message.FailedSocket({ epoch: epoch + 1 }),
-			]),
-			Message.RefusedProbe({ reason: "no-seat" }),
-			Message.ElapsedClaimDelay(),
-		])
-
-		expect(Array.filter(names(offline.commands), claims)).toEqual(["rooms/ProbeSeat"])
-		expect(offline.model.connection).toEqual({ kind: "refused", refusal: "no-seat" })
-		expect(refusedControl(offline.model.connection)).toEqual(Option.some("reload"))
 	})
 })
 

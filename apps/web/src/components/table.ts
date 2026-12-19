@@ -23,7 +23,7 @@ export const tableSection = ({
 	readonly controls: ReadonlyArray<View.Content<Message>>
 	readonly notices: ReadonlyArray<View.Content<Message> | false>
 }) => {
-	const { table, ui, bots, removable, busy } = screen
+	const { table, ui, bots } = screen
 	const pieces = screenPieces(screen)
 
 	return h.section.attr("aria-label", "Initial placement board").children(
@@ -74,13 +74,7 @@ export const tableSection = ({
 						),
 				),
 		),
-		seatSummaries({
-			setup: table.kind === "placing" ? table.setup : table.view,
-			bots,
-			removable,
-			busy,
-			h,
-		}),
+		seatSummaries({ setup: table.kind === "placing" ? table.setup : table.view, bots, h }),
 		h.div
 			.class(
 				cn(

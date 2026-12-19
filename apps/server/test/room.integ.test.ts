@@ -4,7 +4,7 @@ import * as Test from "@alchemy.run/test/Vitest"
 import { NodeSocket } from "@effect/platform-node"
 import { type SeatId } from "@settle/game-engine"
 import {
-	ClaimSeat,
+	type ClaimSeat,
 	ClaimedSeat,
 	ClientFrame,
 	type ClientMessage,
@@ -61,7 +61,7 @@ const post = <A, I>(
 	origin: string,
 	path: string,
 	schema: Schema.Codec<A, I>,
-	body: typeof ClaimSeat.Encoded | Record<string, never>,
+	body: ClaimSeat | Record<string, never>,
 	cookie = "",
 ) =>
 	Effect.gen(function* () {
@@ -634,7 +634,7 @@ test(
 		expect(reply4).toEqual({
 			kind: "rejected",
 			id: Option.some(removeAfter),
-			reason: { kind: "not-removable" },
+			reason: { kind: "wrong-phase" },
 		})
 		const startedC = Option.getOrThrow(Array.get(full.seats, 2))
 		yield* until(() =>

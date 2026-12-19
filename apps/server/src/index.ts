@@ -126,8 +126,8 @@ export const roomRoutes = Effect.fnUntraced(function* (rooms: Rooms) {
 					const held = yield* heldHashes(request.headers)
 					const secret = yield* randomSecret
 					const hash = yield* hashSecret(secret)
-					// The body still names a seat for older clients; the room assigns one itself.
-					const outcome = yield* rooms.getByName(code).claim(hash, held, body.value.heldOnly)
+					// The body still names a seat for older clients; the room assigns the lowest free one.
+					const outcome = yield* rooms.getByName(code).claim(hash, held)
 
 					if (outcome.kind !== "claimed") return yield* refusalError(outcome)
 

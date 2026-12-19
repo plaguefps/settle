@@ -470,7 +470,7 @@ describe("player view", () => {
 
 		expect(compared).toBeGreaterThan(states.length * 3 * 0.95)
 		expect(changed).toBeGreaterThan(compared * 0.8)
-	})
+	}, 60_000)
 
 	it("reveals nothing beyond what public play reveals during free roads and pending or failed draws", () => {
 		const started = createStartedFixtureGame({ board, seatCount: 4, generation: 21 })

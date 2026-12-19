@@ -26,6 +26,8 @@ export type ClockRules = {
 	readonly discard: number
 	/** The pause between two moves the bot makes in a row. */
 	readonly pace: number
+	/** How long a room nobody is connected to stays open. Then the room is deleted. */
+	readonly cleanup: number
 	/**
 	 * Time an accepted action by the active seat adds to its turn clock. Only
 	 * actions the seat chooses on its own turn earn time: building, buying,
@@ -52,6 +54,7 @@ export const defaultClockRules: ClockRules = {
 	trade: 10_000,
 	discard: 15_000,
 	pace: 500,
+	cleanup: 3_600_000,
 	actionBonus: {
 		"retry-deck": 0,
 		"buy-development": bonus,
@@ -234,6 +237,53 @@ export const withClock = ({
 	readonly room: RoomState
 	readonly clock: RoomClock
 }): RoomState => (room.kind === "lobby" ? room : { ...room, clock })
+
+/** `clock` with every deadline `by` milliseconds later. A paused timer already holds its time left. */
+const shifted = (clock: RoomClock, by: number): RoomClock => ({
+	main: Option.map(clock.main, ({ key, timer }) => ({
+		key,
+		timer: timer.kind === "running" ? { ...timer, deadline: timer.deadline + by } : timer,
+	})),
+	side: Option.map(clock.side, ({ key, deadline }) => ({ key, deadline: deadline + by })),
+	bot: Option.map(clock.bot, playing => ({
+		...playing,
+		next: Option.map(playing.next, at => at + by),
+	})),
+	standIn: Option.map(clock.standIn, at => at + by),
+})
+
+/**
+ * The room with nobody connected since `now`. Its clocks stand still until
+ * `resume`. A room already paused keeps its time, so its hour never restarts.
+ */
+export const pause = ({
+	room,
+	now,
+}: {
+	readonly room: RoomState
+	readonly now: number
+}): RoomState => (Option.isSome(room.emptySince) ? room : { ...room, emptySince: Option.some(now) })
+
+/**
+ * The room with somebody connected again. Every deadline moves later by the
+ * time the room was empty, so each clock continues with exactly the time it
+ * had left. A room that was not paused is returned unchanged.
+ */
+export const resume = ({
+	room,
+	now,
+}: {
+	readonly room: RoomState
+	readonly now: number
+}): RoomState =>
+	Option.match(room.emptySince, {
+		onNone: () => room,
+		onSome: since =>
+			withClock({
+				room: { ...room, emptySince: Option.none() },
+				clock: shifted(clockOf(room), Math.max(0, now - since)),
+			}),
+	})
 
 /** The turn-level decision the room waits on, if any. */
 export const mainOf = (room: RoomState): Option.Option<MainKey> => {
@@ -478,7 +528,7 @@ export type Due = { readonly at: number; readonly which: "main" | "side" | "bot"
 const dueOrder = Order.mapInput(Order.Number, (due: Due) => due.at)
 
 /**
- * The earliest moment the room must act on its own. A turn clock that runs
+ * The earliest deadline of a running room's clocks. A turn clock that runs
  * out together with an offer's clock goes first; it cancels the offer itself.
  */
 export const dueOf = (clock: RoomClock): Option.Option<Due> =>
@@ -499,6 +549,22 @@ export const dueOf = (clock: RoomClock): Option.Option<Due> =>
 			dueOrder,
 		),
 	)
+
+/**
+ * When the room must wake by itself: at its earliest deadline, or, while
+ * nobody is connected, only when its time to be deleted comes.
+ */
+export const wakeOf = ({
+	room,
+	rules,
+}: {
+	readonly room: RoomState
+	readonly rules: ClockRules
+}): Option.Option<number> =>
+	Option.match(room.emptySince, {
+		onNone: () => Option.map(dueOf(clockOf(room)), ({ at }) => at),
+		onSome: since => Option.some(since + rules.cleanup),
+	})
 
 /** The public clocks of `room` at `now`, the decision on screen first. */
 export const publicClocks = ({

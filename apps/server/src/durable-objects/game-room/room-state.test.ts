@@ -1149,7 +1149,13 @@ describe("room socket attachments", () => {
 })
 
 /** A playing room as layouts 1 to 3 stored it: no clocks, and no `auto` flag on its last action. */
-const { clock: _clock, action: _action, absent: _absent, ...layoutOneFields } = Playing.fields
+const {
+	clock: _clock,
+	action: _action,
+	absent: _absent,
+	emptySince: _emptySince,
+	...layoutOneFields
+} = Playing.fields
 
 /** A playing room as layout 4 stored it: clocks with no stand-in, and no absent seats. */
 const encodeLayoutFour = Schema.encodeSync(
@@ -1236,6 +1242,21 @@ describe("room storage", () => {
 			kind: "ready",
 			room: away,
 		})
+	})
+
+	it("stores since when nobody is connected in every phase, and loads a record written before it as connected", () => {
+		const ofKind = (kind: RoomState["kind"]) =>
+			Option.getOrThrow(Array.findFirst(states, state => state.kind === kind))
+
+		for (const live of [room, ofKind("placing"), ofKind("playing")]) {
+			const empty = { ...live, emptySince: Option.some(42) }
+			const text = Effect.runSync(writeStored(empty))
+			expect(read(Option.some(text))).toEqual({ kind: "ready", room: empty })
+
+			const older = Str.replace(/"emptySince":[^}]*},?/, "")(text)
+			expect(older).not.toContain("emptySince")
+			expect(read(Option.some(older))).toEqual({ kind: "ready", room: live })
+		}
 	})
 
 	it("loads a record of every layout written before bots, whose seats have no kind, as players", () => {

@@ -101,8 +101,8 @@ export const Connection = Schema.Union([
 	 * `socket-refused`: a claim returned this browser's seat, yet the room kept
 	 * refusing its socket. `removed`: the host removed this browser's seat; only
 	 * opening the invite link again can seat it. `inactive`: the seat's turn
-	 * clock ran out, so the room disconnected it and a bot plays it; Join again
-	 * takes the seat back.
+	 * clock ran out, so the room disconnected it, and a bot plays it while any
+	 * player is connected; Join again takes the seat back.
 	 */
 	Schema.Struct({
 		kind: Schema.Literal("stopped"),
@@ -259,7 +259,7 @@ export const removedText = "The host removed you from the room."
 
 /** Shown when the room disconnected this browser because its seat's turn clock ran out. */
 export const inactiveText =
-	"You were disconnected for inactivity: your turn ran out of time. A bot is playing your seat. Join again to take it back."
+	"You were disconnected for inactivity: your turn ran out of time. While another player is connected, a bot plays your seat; otherwise the game waits for you. Join again to take it back."
 
 /** Whether the room disconnected this browser for inactivity. Only the player's Join again reconnects it. */
 export const isInactive = (connection: Connection) =>
@@ -549,7 +549,8 @@ const rejectionText = (reason: Rejection) =>
 			malformed: () => "The room could not read that message.",
 			"too-large": () => "That message was too large for the room.",
 			"room-unavailable": () => "This room is unavailable right now. Try again later.",
-			absent: () => "A bot is playing your seat. Join again to take it back.",
+			absent: () =>
+				"Your turn ran out of time, so you are away. Join again to take your seat back.",
 		}),
 	)
 
@@ -1336,7 +1337,7 @@ export const updateApp = AppDef.update({
 				),
 			})
 
-		// The seat's turn clock ran out and a bot plays it. Nothing retries or probes: the
+		// The seat's turn clock ran out. Nothing retries or probes: the
 		// player takes the seat back with Join again. The held clocks no longer apply.
 		if (code === inactiveClose.code)
 			return $.evolve({

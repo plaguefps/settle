@@ -48,9 +48,7 @@ describe("an action", () => {
 				id: Option.some(1),
 				reason: { kind: "absent" },
 			})
-			yield* tab
-				.expect(status)
-				.toHaveText(/A bot is playing your seat\. Join again to take it back\./)
+			yield* tab.expect(status).toHaveText(/you are away\. Join again to take your seat back\./)
 			yield* tab.expect(byId("roll")).toBeDisabled(false)
 			expect(room.focused).toEqual([])
 

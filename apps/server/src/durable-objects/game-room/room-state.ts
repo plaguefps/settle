@@ -25,6 +25,7 @@ import { Board } from "@settle/game-model"
 import {
 	type ClientMessage,
 	LastAction,
+	Millis,
 	type Rejection,
 	type RoomRefusal,
 	RoomVersion,
@@ -88,9 +89,18 @@ const Seats = Schema.Array(Occupant).check(
 	}),
 )
 
+/**
+ * When the last player's connection ended; none while a player is connected.
+ * Every phase stores it. While it is set the room is paused, and an hour after
+ * it the room is deleted. Rooms stored before it load as if somebody were
+ * connected.
+ */
+const EmptySince = Schema.Option(Millis).pipe(Schema.withDecodingDefaultKey(Effect.succeedNone))
+
 export const Lobby = Schema.Struct({
 	kind: Schema.Literal("lobby"),
 	version: RoomVersion,
+	emptySince: EmptySince,
 	board: Board,
 	seats: Seats,
 })
@@ -106,6 +116,7 @@ export const Absent = Schema.Array(SeatId).check(
 const placingFields = {
 	kind: Schema.Literal("placing"),
 	version: RoomVersion,
+	emptySince: EmptySince,
 	seats: Seats,
 	setup: Setup,
 }
@@ -115,6 +126,7 @@ export const Placing = Schema.Struct({ ...placingFields, clock: RoomClock, absen
 const playingFields = {
 	kind: Schema.Literal("playing"),
 	version: RoomVersion,
+	emptySince: EmptySince,
 	seats: Seats,
 	game: Game,
 }
@@ -325,6 +337,7 @@ export const createRoom = ({
 }): RoomState => ({
 	kind: "lobby",
 	version: 0,
+	emptySince: Option.none(),
 	board,
 	seats: [{ kind: "player", seat: host, hash }],
 })
@@ -483,6 +496,7 @@ export const step = ({
 		return Result.succeed({
 			kind: "placing",
 			version: next(room.version),
+			emptySince: room.emptySince,
 			seats: room.seats,
 			setup: createSetup({ board: room.board, seatCount: seatCount.value, generation: 0 }),
 			clock: idleClock,
@@ -541,6 +555,7 @@ export const step = ({
 				Result.succeed({
 					kind: "playing",
 					version: next(room.version),
+					emptySince: room.emptySince,
 					seats: room.seats,
 					game,
 					action: Option.none(),

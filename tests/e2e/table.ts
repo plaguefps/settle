@@ -1,21 +1,24 @@
 import type { SeatId } from "@settle/game-engine"
+import type { RoomState } from "@settle/server/src/durable-objects/game-room/room-state"
 import { type RoomCode, roomPaths } from "@settle/protocol"
+import { defaultClockRules } from "@settle/server/src/durable-objects/game-room/clock"
 import { inProcessRoom, type PageEnd, upgraded } from "@settle/server/test/in-process"
 import { App, codeOf } from "@settle/web/src/app/application"
 import site from "@settle/web/src/worker"
 import { fakeSocket, type FakeSocket } from "@settle/web/test/fake-socket"
-import { browser, byId, everyFlush, flushes } from "@settle/web/test/play"
+import { browser as browserLayer, byId, everyFlush, flushes } from "@settle/web/test/play"
 import {
 	Array,
 	Clock,
 	Duration,
 	Effect,
+	Exit,
 	FiberSet,
 	Layer,
 	Option,
 	Predicate,
 	References,
-	type Scope,
+	Scope,
 	String as Str,
 } from "effect"
 import { Cookies } from "effect/http"
@@ -24,7 +27,7 @@ import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { expect, vi } from "vite-plus/test"
 
-const origin = "https://settle.test"
+export const origin = "https://settle.test"
 
 /** One socket a tab dialed, and what became of it. */
 type Dial = {
@@ -34,6 +37,9 @@ type Dial = {
 	readonly frames: Array<string>
 	readonly ends: { page: Option.Option<PageEnd>; closed: Option.Option<number> }
 }
+
+/** A browser's own state, which outlives its tabs. */
+type Browser = { jar: ReadonlyArray<Cookies.Cookie> }
 
 /** The refusal a browser reports for an upgrade that fails: it never says why. */
 const refuse = (socket: FakeSocket) => {
@@ -67,11 +73,10 @@ const openTable = Effect.gen(function* () {
 		BACKEND: { fetch: room.fetch },
 	}
 
-	/** A browser of its own, with its own cookies, that opens the page at `path`. */
-	const open = (path: string) =>
+	/** A tab of `browser` that opens the page at `path`. */
+	const openIn = (browser: Browser, path: string) =>
 		Effect.gen(function* () {
 			const dials: Array<Dial> = []
-			let jar: ReadonlyArray<Cookies.Cookie> = []
 			let failing = false
 
 			/** Sends `request` as this browser does, with its origin and its cookies, and keeps what it sets. */
@@ -79,7 +84,7 @@ const openTable = Effect.gen(function* () {
 				Effect.gen(function* () {
 					const now = yield* Clock.currentTimeMillis
 					const headers = new Headers(request.headers)
-					const cookie = Cookies.toRequestCookieHeader(jar, request.url, now)
+					const cookie = Cookies.toRequestCookieHeader(browser.jar, request.url, now)
 
 					headers.set("origin", origin)
 					headers.set("host", new URL(origin).host)
@@ -89,8 +94,8 @@ const openTable = Effect.gen(function* () {
 						site.fetch(new Request(request, { headers }), env),
 					)
 
-					jar = Cookies.mergeIntoArray(
-						jar,
+					browser.jar = Cookies.mergeIntoArray(
+						browser.jar,
 						request.url,
 						Cookies.fromSetCookie(response.headers.getSetCookie()),
 						now,
@@ -154,19 +159,25 @@ const openTable = Effect.gen(function* () {
 				return socket.socket
 			}
 
+			// The tab ends with the table, or when its player closes it.
+			const scope = yield* Effect.flatMap(Effect.scope, Scope.fork)
+
 			const page = yield* HtmlPlay.make(App, { origin, code: codeOf(path) }).pipe(
 				Effect.provide(
-					browser({
+					browserLayer({
 						fetch: (input, init) => runPromise(browse(new Request(input, init))),
 						dial,
 						focused: [],
 					}),
 				),
+				Scope.provide(scope),
 			)
 
 			return {
+				browser,
 				page,
 				dials,
+				close: Scope.close(scope, Exit.void),
 				/** The next dial fails before it reaches the room. */
 				failNextDial: () => {
 					failing = true
@@ -174,7 +185,10 @@ const openTable = Effect.gen(function* () {
 			}
 		})
 
-	return { room, background, addresses, open }
+	/** A browser of its own, with its own cookies, that opens the page at `path`. */
+	const open = (path: string) => openIn({ jar: [] }, path)
+
+	return { room, background, addresses, open, openIn }
 })
 
 export type Table = Effect.Success<typeof openTable>
@@ -218,6 +232,27 @@ export const drops = (tab: Tab) =>
 		socket.closeFromRoom(1006, "")
 		yield* TestHost.settle
 	})
+
+/** `tab`'s connection breaks without a close, which the room hears as an error. */
+export const breaks = (tab: Tab) =>
+	Effect.gen(function* () {
+		const { socket, ends } = yield* Effect.fromOption(Array.last(tab.dials))
+
+		Option.map(ends.page, end => end.fail())
+		socket.closeFromRoom(1006, "")
+		yield* TestHost.settle
+	})
+
+/** `tab`'s machine goes to sleep: it answers nothing, and the room is never told. */
+export const sleeps = (tab: Tab) =>
+	Effect.gen(function* () {
+		const { ends } = yield* Effect.fromOption(Array.last(tab.dials))
+
+		Option.map(ends.page, end => end.silence())
+	})
+
+/** The player closes `tab`. Its browser keeps its cookies. */
+export const closes = (tab: Tab) => tab.close.pipe(Effect.andThen(TestHost.settle))
 
 /** The path of the room's invite link. */
 const invitePath = ({ addresses }: Table) => Option.getOrThrow(Array.last(addresses))
@@ -280,6 +315,17 @@ export const joinRoom = (table: Table) =>
 		return tab
 	})
 
+/** The browser of `tab` opens the room's link again, in a new tab. */
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a step, called with its table as every step is.
+export const reopens = (table: Table, { browser }: Tab) =>
+	Effect.gen(function* () {
+		const tab = yield* table.openIn(browser, invitePath(table))
+
+		yield* TestHost.settle
+
+		return tab
+	})
+
 /** A started room of three, each seat in its own browser. */
 export const startGame = (table: Table) =>
 	Effect.gen(function* () {
@@ -306,6 +352,9 @@ export const logged = (line: string) =>
 /** The line that says the bot plays `seat` until its player joins again. */
 export const away = (seat: SeatId) => Locator.inside(clock, Locator.text(`Seat ${seat} is away`))
 
+/** The clocks every room here runs with. */
+export const { pace, cleanup } = defaultClockRules
+
 const target = byId("placement-target")
 
 const targets = Locator.inside(target, Locator.tag("option"))
@@ -323,6 +372,69 @@ export const places = ({ page }: Tab, piece: "settlement" | "road") =>
 		yield* page.click(`Place ${piece}`)
 
 		return id
+	})
+
+/** The room as it is stored, which must still be there. */
+export const storedRoom = ({ room }: Table) =>
+	Effect.map(room.stored, read =>
+		read.kind === "ready" ? read.room : expect.unreachable(`The room is ${read.kind}`),
+	)
+
+/** The stored room has the fields of `expected`. */
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a step, called with its table as every step is.
+export const holds = (table: Table, expected: Partial<RoomState>) =>
+	Effect.map(storedRoom(table), room => expect(room).toMatchObject(expected))
+
+/** The room is deleted, with its alarm. */
+export const isGone = ({ room }: Table) =>
+	Effect.map(room.stored, read => {
+		expect(read).toEqual({ kind: "missing" })
+		expect(room.alarm()).toEqual(Option.none())
+	})
+
+/** A player alone with two bots, whose own first placement runs. */
+export const startSolo = (table: Table) =>
+	Effect.gen(function* () {
+		const A = yield* createRoom(table)
+
+		yield* addBot(A)
+		yield* addBot(A)
+		yield* A.page.click("Start game with 3 seats")
+
+		return A
+	})
+
+/** `startSolo`, placed, with `A` to roll on a fresh clock. */
+export const startPlaying = (table: Table) =>
+	Effect.gen(function* () {
+		const A = yield* startSolo(table)
+
+		yield* places(A, "settlement")
+		yield* places(A, "road")
+		yield* passes(table, 8 * pace)
+		yield* places(A, "settlement")
+		yield* places(A, "road")
+		yield* A.page.expect(clock).toHaveText("Seat A to roll: 10 s left.")
+
+		return A
+	})
+
+/** While `duration` passes with nobody connected, the room makes no move and stores nothing. */
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a step, called with its table as every step is.
+export const staysPaused = (table: Table, duration: Duration.Input) =>
+	Effect.gen(function* () {
+		const before = yield* storedRoom(table)
+		const since = Option.getOrThrow(before.emptySince)
+
+		// Nothing wakes the room but its own deletion.
+		expect(table.room.alarm()).toEqual(Option.some(since + cleanup))
+		yield* passes(table, duration)
+
+		const after = yield* storedRoom(table)
+
+		expect(after).toEqual(before)
+
+		return before
 	})
 
 /** The host runs beneath the rest, so their fibers run on its scheduler. */

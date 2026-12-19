@@ -6,7 +6,7 @@ This page says what Settle's bot does, what it does not do, and where it is goin
 
 Bots have two jobs, built in two milestones.
 
-- **Stand-in for an absent player (milestone eight).** A bot keeps a game moving when a player is away. It aims to play legal, sensible base Catan so that the absent player's seat is not wrecked and nobody else is handed a win. It is not meant to be strong.
+- **Stand-in for an absent player (milestone eight).** A bot keeps a game moving when a player is away and another player is still there. It aims to play legal, sensible base Catan so that the absent player's seat is not wrecked and nobody else is handed a win. It is not meant to be strong.
 - **Opponent chosen on purpose (milestone nine, started).** The host adds bots to a room so one person can play a complete game alone. The seats exist today and are played by the same bot as an absent seat. The finished milestone also needs them to be a fair challenge and to trade, which they are not and do not yet. Both are required before release.
 
 ## What a bot sees
@@ -26,6 +26,8 @@ Every move it makes is one the rules engine listed as legal for that seat. The o
 
 A bot plays a seat in two cases: the host gave it the seat in the lobby, or the seat's player ran out of time.
 
+In both cases it plays only while some player is connected. When the last player leaves, the game pauses and the bots wait; see [when nobody is connected](#when-nobody-is-connected).
+
 ### Bots the host adds
 
 In the lobby the host sees **Add a bot** while a seat is free. Each press gives the lowest free seat to a bot, and every player sees `Seat B: bot`. **Remove** frees it again. A bot counts toward the three or four seats a game needs, so one player and two bots can start.
@@ -43,7 +45,7 @@ Bots can be added only before the game starts, and only by the host.
 The clocks, the takeover, and rejoining are set out under milestone eight in the [roadmap](roadmap.md). In short:
 
 - the bot makes only the decision whose clock ran out, or plays out a placement whose clock ran out;
-- when a seat's placement or turn clock runs out, the seat becomes absent: the bot plays out that turn, the room disconnects the player for inactivity, and the bot plays every later decision that seat owes as soon as it arrives;
+- when a seat's placement or turn clock runs out, the seat becomes absent: the bot plays out that turn, the room disconnects the player for inactivity, and, while another player is connected, the bot plays every later decision that seat owes as soon as it arrives;
 - the bot waits about half a second before each move, so players can follow;
 - the player takes the seat back by joining again and continues from wherever the bot left off, with normal clocks.
 
@@ -60,7 +62,15 @@ The clocks, the takeover, and rejoining are set out under milestone eight in the
 
 The turn clock pauses during a discard window and while a robber, victim, or free-road clock runs, but not during a trade offer, and offers add no time. Year of Plenty and Monopoly are chosen as the card is played, so they run on the turn clock. When playing out a placement, the bot waits half a second between moves and reads the seat's view again after each wait, so a move the player makes meanwhile counts. Deadlines are kept by the room and survive it sleeping or restarting. Every seat sees every clock as a countdown.
 
-**Absent seats.** A placement or turn clock running out makes a seat absent; a roll, robber, victim, free-road, trade, or discard clock running out does not. The room closes every socket of an absent seat with close code 4002 (`inactive`), refuses any move from it, and lists it as absent in every seat's view. While a seat is absent, no clock runs for it: the bot plays its placement, roll, whole turn, robber, victim, and free roads, and its discards, half a second after each arrives. It declines an offer made to the absent seat half a second after the offer arrives instead of letting it expire, and proposes none. A discard window that a present seat also owes keeps its clock for that seat. Only the player's own choice ends the absence: the page's **Join again** button, or opening the invite link (a page load). Those sockets carry a join marker, and so does each retry of one that has not opened. A reconnect after an open socket drops does not carry it, and the room closes it for inactivity instead of handing the seat back. The bot then stops, and the decision the seat owes starts a fresh clock. The page never reconnects on its own after an inactivity close. A won game still lists its absent seats.
+**Absent seats.** A placement or turn clock running out makes a seat absent; a roll, robber, victim, free-road, trade, or discard clock running out does not. The room closes every socket of an absent seat with close code 4002 (`inactive`), refuses any move from it, and lists it as absent in every seat's view. While a seat is absent, no clock runs for it. As long as some player is connected, the bot plays its placement, roll, whole turn, robber, victim, and free roads, and its discards, half a second after each arrives. It declines an offer made to the absent seat half a second after the offer arrives instead of letting it expire, and proposes none. A discard window that a present seat also owes keeps its clock for that seat. Only the player's own choice ends the absence: the page's **Join again** button, or opening the invite link (a page load). Those sockets carry a join marker, and so does each retry of one that has not opened. A reconnect after an open socket drops does not carry it, and the room closes it for inactivity instead of handing the seat back. The bot then stops, and the decision the seat owes starts a fresh clock. The page never reconnects on its own after an inactivity close. A won game still lists its absent seats.
+
+### When nobody is connected
+
+The game pauses when the last player's connection ends, whether they closed the tab, lost the network, or were disconnected for inactivity. A bot seat does not count as a player, and neither does a player who is away. Moves already due at that moment are made first. After that no clock runs out and no bot moves.
+
+The room stays open for one hour. When a player connects again, the game continues where it stopped, and every clock has exactly the time it had left. A player disconnected for inactivity continues with **Join again** or the invite link, on a fresh clock. A page of theirs that reconnects on its own does not continue the game.
+
+After an hour with nobody connected the room is deleted. This holds for a lobby, a running game, and a finished game. The invite link then says the room does not exist.
 
 ## What a bot does
 
@@ -102,4 +112,4 @@ Milestone nine needs a bot that is a fair opponent. These are the known gaps to 
 
 ## Changing the bot
 
-Every tunable number lives in [`packages/bots/src/weights.ts`](../packages/bots/src/weights.ts). Unit tests in `packages/bots/src/decide.test.ts` cover each decision. `apps/server/src/durable-objects/game-room/bot-game.test.ts` plays whole three- and four-seat games through the room code and fails on any rejected move or a game that runs past 400 turns. It also plays games of one player against two or three chosen bots, and games where no seat ever acts, so every seat goes absent at its first placement and the bot alone reaches a winner. `clock.test.ts` covers chosen bots, absence, the stand-in moves, and rejoining. Update this page when behaviour or measured limits change.
+Every tunable number lives in [`packages/bots/src/weights.ts`](../packages/bots/src/weights.ts). Unit tests in `packages/bots/src/decide.test.ts` cover each decision. `apps/server/src/durable-objects/game-room/bot-game.test.ts` plays whole three- and four-seat games through the room code and fails on any rejected move or a game that runs past 400 turns. It also plays games of one player against two or three chosen bots, and games where no seat ever acts, so every seat goes absent at its first placement and the bot alone reaches a winner. `clock.test.ts` covers chosen bots, absence, the stand-in moves, rejoining, and pausing at every kind of deadline. These tests call the room's functions without sockets, so a game there plays on with nobody connected. `tests/e2e/pause.play.test.ts` and `deletion.play.test.ts` cover pausing and deletion in a real room. Update this page when behaviour or measured limits change.

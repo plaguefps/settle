@@ -1572,12 +1572,35 @@ const secondsIn = text =>
 
 const pause = millis => Effect.sleep(`${millis} millis`)
 
-const placeFirst = page =>
+/**
+ * Places the seat's piece on the open target nearest the middle of the board. A
+ * settlement there touches a producing hex, so each player starts with cards.
+ * The first target listed could be the desert's outer corner, which gives none.
+ */
+const placeCentral = page =>
 	Effect.gen(function* () {
 		yield* p(() => page.locator("#placement-target option").nth(1).waitFor({ state: "attached" }))
 
 		const target = yield* p(() =>
-			page.locator("#placement-target option").nth(1).getAttribute("value"),
+			page.locator("#placement-target option[value*='v:']").evaluateAll(options => {
+				let best = ""
+				let nearest = Infinity
+
+				for (const { value } of options) {
+					let distance = 0
+
+					// A lattice step across is the square root of three times a step down.
+					for (const [, x, y] of value.matchAll(/v:(-?\d+):(-?\d+)/g))
+						distance += 3 * Number(x) ** 2 + Number(y) ** 2
+
+					if (distance < nearest) {
+						best = value
+						nearest = distance
+					}
+				}
+
+				return best
+			}),
 		)
 
 		yield* p(() => page.locator("#placement-target").selectOption(target))
@@ -1624,7 +1647,7 @@ const clocksJourney = browser =>
 						{ timeout: 120000 },
 					),
 				)
-			} else yield* placeFirst(actor.page)
+			} else yield* placeCentral(actor.page)
 		}
 
 		const bPieces = yield* p(() =>
@@ -1803,7 +1826,7 @@ const absentJourney = browser =>
 
 			if (/Roll the dice/.test(text)) break
 			const actor = yield* actorOf(seats)
-			yield* placeFirst(actor.page)
+			yield* placeCentral(actor.page)
 		}
 
 		// Seat A plays its turn; seat B then idles through its roll and its turn.
@@ -2158,6 +2181,192 @@ const soloJourney = browser =>
 		yield* p(() => context.close())
 	})
 
+/** A new tab of `context`, with the views the room sends it. */
+const openTab = context =>
+	Effect.gen(function* () {
+		const page = yield* p(() => context.newPage())
+		const views = []
+		page.setDefaultTimeout(20000)
+		page.on("pageerror", error => errors.push(`A: ${error.message}`))
+		page.on("websocket", socket => {
+			if (!Str.includes("/api/rooms/")(socket.url())) return
+			socket.on("framereceived", ({ payload }) => {
+				const frame = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown))(String(payload))
+
+				if (frame.kind === "view") views.push(frame)
+			})
+		})
+
+		return { page, views }
+	})
+
+/** A player's own browser with one tab, on the page of a room it just created. */
+const hostRoom = (browser, name) =>
+	Effect.gen(function* () {
+		const context = yield* p(() =>
+			browser.newContext({
+				viewport: { width: 1280, height: 900 },
+				recordVideo: { dir: `${evidence}/${name}` },
+			}),
+		)
+
+		const tab = yield* openTab(context)
+		const { page } = tab
+		yield* p(() => page.goto(`${origin}/`))
+		yield* p(() => page.locator("#create-room").click())
+		yield* p(() => page.waitForURL(/\/r\/[a-z0-9]+$/))
+		yield* shows(page, '[aria-label="Seats"]', "Seat A: taken")
+
+		return { ...tab, context, invite: page.url() }
+	})
+
+/** The time the player's own clock has left in `frame`. */
+const leftIn = frame => frame.clocks[0].timer.left
+
+/**
+ * One player against two bots closes the only tab, first while a bot is
+ * placing and then on the player's own clock. Nothing moves while it is
+ * closed, and a new tab of the same browser finds the same decision with the
+ * time it had left. Run it with a scale of 2, so the bots pause a second and
+ * the tab closes between two of their moves.
+ */
+const pauseJourney = browser =>
+	Effect.gen(function* () {
+		const lobby = yield* hostRoom(browser, "pause")
+		const { context, invite } = lobby
+		const gone = 12000
+
+		yield* record("room", { invite, seats: 1, bots: 2 })
+
+		for (const row of ["Seat B: bot", "Seat C: bot"]) {
+			yield* p(() => lobby.page.locator("#add-bot").click())
+			yield* shows(lobby.page, '[aria-label="Seats"]', row)
+		}
+
+		yield* p(() =>
+			lobby.page.getByRole("button", { name: "Start game with 3 seats", exact: true }).click(),
+		)
+		yield* p(() => lobby.page.locator("settle-board canvas").waitFor())
+		yield* placeCentral(lobby.page)
+		yield* placeCentral(lobby.page)
+
+		/** Closes `tab`, stays away, and opens the invite link again in the same browser. */
+		const leaveAndReturn = (tab, name) =>
+			Effect.gen(function* () {
+				const before = Option.getOrThrow(Array.last(tab.views))
+				const clockBefore = yield* clockText(tab.page)
+				const closed = yield* Clock.currentTimeMillis
+				yield* p(() => tab.page.close())
+				yield* pause(gone)
+
+				const back = yield* openTab(context)
+				yield* p(() => back.page.goto(invite))
+				yield* shows(back.page, "#status-banner [data-slot=connection]", "^Connected\\.$")
+				const clockAfter = yield* clockText(back.page)
+				yield* p(() => back.page.screenshot({ path: `${evidence}/${name}.png`, fullPage: true }))
+				const opened = yield* Clock.currentTimeMillis
+				const after = Option.getOrThrow(Array.head(back.views))
+				yield* record(name, {
+					awayMillis: opened - closed,
+					versions: [before.version, after.version],
+					progress: after.view.view.progress.kind,
+					clocks: [before.clocks, after.clocks],
+					shown: [clockBefore, clockAfter],
+				})
+				assert.equal(after.version, before.version, "the room made no move while nobody was there")
+				assert.deepEqual(after.view, before.view)
+
+				return { before, after, tab: back }
+			})
+
+		// Seat B's bot has placed its settlement and pauses before its road.
+		yield* logShows(lobby.page, "^Seat B placed a settlement")
+		const mid = yield* leaveAndReturn(lobby, "pause-bot-turn")
+		assert.equal(mid.after.view.view.progress.seat, "B")
+		assert.equal(mid.after.view.view.progress.kind, "waiting")
+		assert.deepEqual(mid.after.clocks, mid.before.clocks)
+
+		// The bots go on once the player is back, and hand over the player's second placement.
+		yield* shows(
+			mid.tab.page,
+			"#clock-status",
+			"^Seat A to place a settlement and road: \\d+ s left",
+		)
+		const arrived = yield* Clock.currentTimeMillis
+		yield* pause(5000)
+		const used = (yield* Clock.currentTimeMillis) - arrived
+		const own = yield* leaveAndReturn(mid.tab, "pause-own-turn")
+		const full = leftIn(own.before)
+		const spent = full - leftIn(own.after)
+		assert.equal(own.after.clocks[0].decision, "placement")
+		assert.ok(
+			Num.between(spent, { minimum: used, maximum: used + 3000 }),
+			`the clock spent ${spent} ms: the ${used} ms the tab was open, not the ${gone} ms it was closed`,
+		)
+
+		// The seat is still the player's: its own piece is accepted.
+		yield* p(() => own.tab.page.locator("settle-board canvas").waitFor())
+		yield* placeCentral(own.tab.page)
+		yield* logShows(own.tab.page, "^Seat A placed a settlement")
+		process.stdout.write(
+			`PASS pause: the only tab closed for ${gone / 1000} s mid bot turn and again on its own turn; the room stayed at versions ${mid.after.version} and ${own.after.version}, and the player's clock spent ${spent} ms\n`,
+		)
+		yield* p(() => context.close())
+	})
+
+/**
+ * Two lobbies on a stack started with `SETTLE_CLOCK_SCALE=0.01`, which makes
+ * the hour an empty room stays open 36 seconds. One host leaves for good and
+ * the room is deleted; the other stays connected past that time, and theirs
+ * remains.
+ */
+const deleteJourney = browser =>
+	Effect.gen(function* () {
+		const left = yield* hostRoom(browser, "delete-left")
+		const kept = yield* hostRoom(browser, "delete-kept")
+
+		/** Asks for a seat with the host's own cookie, which an open room answers with that seat. */
+		const ask = ({ context, invite }) =>
+			p(() =>
+				context.request
+					.post(`${origin}/api/rooms/${Str.split("/r/")(invite)[1]}/seats`, {
+						headers: { origin },
+						data: { seat: "A" },
+					})
+					.then(reply => reply.text().then(body => ({ status: reply.status(), body }))),
+			)
+
+		yield* p(() => left.page.close())
+		const closed = yield* Clock.currentTimeMillis
+		yield* pause(25000)
+		const open = yield* ask(left)
+		assert.equal(open.status, 200, `still open 25 s after its player left: ${open.body}`)
+		yield* pause(14000)
+		const answer = yield* ask(left)
+		const answered = yield* Clock.currentTimeMillis
+		yield* record("deleted", { invite: left.invite, millis: answered - closed, ...answer })
+		assert.equal(answer.status, 404)
+		assert.equal(answer.body, '{"kind":"no-room"}')
+
+		// The host's own browser is told so when it opens the link again.
+		const page = yield* p(() => left.context.newPage())
+		yield* p(() => page.goto(left.invite))
+		yield* p(() => page.locator("#join-room").click())
+		yield* shows(page, "#status-banner", "This room does not exist\\. Check the invite link\\.")
+		yield* p(() => page.screenshot({ path: `${evidence}/delete-no-room.png`, fullPage: true }))
+
+		const stays = yield* ask(kept)
+		assert.equal(stays.status, 200, "a room with its player connected is not deleted")
+		yield* shows(kept.page, "#status-banner [data-slot=connection]", "^Connected\\.$")
+		yield* p(() => kept.page.locator("#add-bot").click())
+		yield* shows(kept.page, '[aria-label="Seats"]', "Seat B: bot")
+		process.stdout.write(
+			`PASS delete: the empty lobby was open after 25 s and answered no-room after ${answered - closed} ms; the one with its host connected remained\n`,
+		)
+		yield* p(() => left.context.close())
+		yield* p(() => kept.context.close())
+	})
+
 const verify = Effect.acquireUseRelease(
 	p(() =>
 		chromium.launch({
@@ -2178,7 +2387,11 @@ const verify = Effect.acquireUseRelease(
 							? absentJourney(browser)
 							: journey === "solo"
 								? soloJourney(browser)
-								: setupJourney(browser)
+								: journey === "pause"
+									? pauseJourney(browser)
+									: journey === "delete"
+										? deleteJourney(browser)
+										: setupJourney(browser)
 			assert.deepEqual(errors, [])
 		}),
 	browser => p(() => browser.close()),

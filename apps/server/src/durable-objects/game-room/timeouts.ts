@@ -12,6 +12,7 @@ import {
 	mainOf,
 	type MainKey,
 	reconcile,
+	resume,
 	RoomClocks,
 	sideBudget,
 	sideOf,
@@ -339,14 +340,17 @@ const expire = (room: RoomState, which: MoveCause) => {
 const maxExpiries = 64
 
 /**
- * Makes every room move whose time has come, earliest first, as of the
- * current time. Deadlines are authoritative: the alarm runs this, and so does
- * every incoming event before its own move, so a move that arrives after its
- * deadline finds the decision already made.
+ * Makes every room move whose time has come, earliest first, as of the current
+ * time. Nothing is due in a paused room, however long it has waited. Deadlines
+ * are authoritative: the alarm runs this, and so does every incoming event
+ * before its own move, so a move that arrives after its deadline finds the
+ * decision already made.
  */
 export const catchUp = Effect.fn("GameRoom.catchUp")(function* (room: RoomState) {
 	let current = room
 	const moves: Array<RoomMove> = []
+
+	if (Option.isSome(room.emptySince)) return { room, moves }
 
 	for (let round = 0; round < maxExpiries; round++) {
 		const now = yield* Clock.currentTimeMillis
@@ -361,6 +365,26 @@ export const catchUp = Effect.fn("GameRoom.catchUp")(function* (room: RoomState)
 	yield* Effect.logError("GameRoom clock catch-up did not settle")
 
 	return { room: current, moves }
+})
+
+/**
+ * The room as `seat`'s player finds it: running again if it was paused. A seat
+ * that is absent and did not choose to join is nobody's return, so its room
+ * stays paused.
+ */
+const attendedBy = Effect.fn(function* ({
+	room,
+	seat,
+	join,
+}: {
+	readonly room: RoomState
+	readonly seat: SeatId
+	readonly join: boolean
+}) {
+	if (!join && absentOf(room).includes(seat)) return room
+	const now = yield* Clock.currentTimeMillis
+
+	return resume({ room, now })
 })
 
 /**
@@ -390,7 +414,7 @@ export const handle = Effect.fn("GameRoom.handle")(function* ({
 	readonly seat: SeatId
 	readonly message: ClientMessage
 }) {
-	const caught = yield* catchUp(room)
+	const caught = yield* attendedBy({ room, seat, join: false }).pipe(Effect.flatMap(catchUp))
 
 	if (absentOf(caught.room).includes(seat)) {
 		const outcome: Result.Result<RoomState, Rejection> = Result.fail({ kind: "absent" })
@@ -413,11 +437,12 @@ export const handle = Effect.fn("GameRoom.handle")(function* ({
 
 /**
  * The room as a new socket for `seat` finds it, after every room move already
- * due. Only a socket whose player chose to join, marked by the protocol's join
- * query, takes an absent seat back: the bot stops playing it, and the decision
- * it owes starts a normal clock from now. Any other socket, such as a tab
- * reconnecting on its own after a drop, finds the seat still absent and is
- * closed for inactivity.
+ * due. A paused room continues first, with the time each clock had left. Only a
+ * socket whose player chose to join, marked by the protocol's join query, takes
+ * an absent seat back: the bot stops playing it, and the decision it owes
+ * starts a normal clock from now. Any other socket, such as a tab reconnecting
+ * on its own after a drop, finds the seat still absent and is closed for
+ * inactivity.
  */
 export const admit = Effect.fn("GameRoom.admit")(function* ({
 	room,
@@ -428,7 +453,7 @@ export const admit = Effect.fn("GameRoom.admit")(function* ({
 	readonly seat: SeatId
 	readonly join: boolean
 }) {
-	const caught = yield* catchUp(room)
+	const caught = yield* attendedBy({ room, seat, join }).pipe(Effect.flatMap(catchUp))
 	const absent = absentOf(caught.room)
 
 	if (!join || !absent.includes(seat)) return caught

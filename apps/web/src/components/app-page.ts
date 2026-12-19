@@ -1,4 +1,5 @@
 import type { Html } from "effect/ui/html"
+import { type SeatId } from "@settle/game-engine"
 import { type DecisionClock, type LobbyView } from "@settle/protocol"
 import { cn } from "cn"
 import { Array, Option, pipe, String as Str } from "effect"
@@ -12,9 +13,12 @@ import { statusBanner } from "./status-banner"
 import { focusRing, microLabel } from "./styles"
 import { tableSection } from "./table"
 
-const lobbyOf = (model: AppModel): Option.Option<LobbyView> =>
-	Option.flatMap(model.held, ({ view }) =>
-		view.kind === "lobby" ? Option.some(view) : Option.none(),
+/** The held lobby, and the seats in it the host gave to bots. */
+const lobbyOf = (
+	model: AppModel,
+): Option.Option<{ readonly lobby: LobbyView; readonly bots: ReadonlyArray<SeatId> }> =>
+	Option.flatMap(model.held, ({ view, bots }) =>
+		view.kind === "lobby" ? Option.some({ lobby: view, bots }) : Option.none(),
 	)
 
 const roomLabel = cn(microLabel, "whitespace-nowrap text-muted narrow:text-9")
@@ -70,12 +74,13 @@ const clockKey = (version: number, clocks: ReadonlyArray<DecisionClock>) =>
 const clockPanel = (model: AppModel, h: Html.H<Message>) =>
 	Option.match(model.held, {
 		onNone: () => h.div.id("clock-status"),
-		onSome: ({ clocks, absent, version, view }) =>
+		onSome: ({ clocks, absent, bots, version, view }) =>
 			ClockPanel(h, {
 				key: clockKey(version, clocks),
 				props: {
 					clocks,
 					absent,
+					bots,
 					finished: view.kind === "playing" && view.view.phase.kind === "terminal",
 				},
 			}),
@@ -133,7 +138,7 @@ export const appView = (model: AppModel, h: Html.H<Message>) =>
 						),
 						Option.match(lobbyOf(model), {
 							onNone: () => entryPanel({ model, h }),
-							onSome: lobby => lobbyPanel({ model, lobby, h }),
+							onSome: ({ lobby, bots }) => lobbyPanel({ model, lobby, bots, h }),
 						}),
 						...(model.connection.kind === "stopped" && model.connection.reason === "removed"
 							? []

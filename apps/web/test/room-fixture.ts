@@ -35,6 +35,7 @@ export const frameOf = ({
 	kind: "view",
 	clocks: [],
 	absent: [],
+	bots: [],
 	version,
 	view: {
 		kind: "playing",

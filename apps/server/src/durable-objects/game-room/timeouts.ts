@@ -4,6 +4,7 @@ import { type BotAttempt, type BotView, decide } from "@settle/bots"
 import { Array, Clock, Context, Effect, Layer, Option, Result } from "effect"
 import {
 	absentOf,
+	botsOf,
 	type ClockRules,
 	clockOf,
 	type Due,
@@ -21,7 +22,7 @@ import {
 import { type RoomState, settle, step, viewFor } from "./room-state"
 
 /**
- * The decision-maker the room hands an expired decision to. It receives only
+ * The decision-maker the room hands a bot seat's decisions and expired ones to. It receives only
  * `viewFor` the seat it plays, never the room.
  */
 export class Bot extends Context.Service<
@@ -34,8 +35,8 @@ export const heuristicBot = Layer.succeed(Bot, { decide })
 
 /**
  * What made a room move: a sub-decision's clock, the main clock, the bot
- * playing out a main decision, or the bot standing in for an absent seat's
- * discard or offer reply.
+ * playing out a main decision, or the bot answering a bot seat's or an absent
+ * seat's discard or offer.
  */
 export type MoveCause = Due["which"]
 
@@ -141,9 +142,12 @@ const nothing = (room: RoomState): Step => ({ room, moves: [] })
 
 const retried = (room: RoomState, cause: MoveCause) => Effect.map(retryLater(room, cause), nothing)
 
-/** The last action of a room the room itself moved, marked as made for the seat. */
-const madeByRoom = (room: RoomState): RoomState =>
-	room.kind === "playing"
+/**
+ * The last action of a room that just moved `seat` itself. For a player's seat
+ * it is marked as made for the player; a bot seat's move is its own.
+ */
+const madeByRoom = (room: RoomState, seat: SeatId): RoomState =>
+	room.kind === "playing" && !botsOf(room).includes(seat)
 		? { ...room, action: Option.map(room.action, action => ({ ...action, auto: true })) }
 		: room
 
@@ -165,7 +169,7 @@ const move = Effect.fn(function* (
 		return { room: later, moves: [{ ...made, accepted: false }] } satisfies Step
 	}
 
-	const committed = yield* commit(madeByRoom(stepped.success), 0)
+	const committed = yield* commit(madeByRoom(stepped.success, seat), 0)
 
 	return { room: committed, moves: [{ ...made, accepted: true }] } satisfies Step
 })
@@ -305,8 +309,8 @@ const playOn = Effect.fn(function* (room: RoomState) {
 })
 
 /**
- * The bot answers a sub-decision for an absent seat outside its own turn: it
- * discards, or declines an offer. One move per pace, in seat order.
+ * The bot answers a sub-decision for a bot seat or an absent seat outside its
+ * own turn: it discards, or declines an offer. One move per pace, in seat order.
  */
 const standIn = Effect.fn(function* (room: RoomState) {
 	for (const seat of standInSeats({ room, clock: clockOf(room) })) {

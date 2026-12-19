@@ -86,7 +86,10 @@ const turnKinds = {
 export const LastAction = Schema.Struct({
 	seat: SeatId,
 	kind: Schema.Literals(Record.keys(turnKinds)),
-	/** True when the room made this move for the seat because a clock ran out. */
+	/**
+	 * True when the room made this move for a player: their clock ran out, or
+	 * their seat is absent. A bot seat's moves are its own, so theirs is false.
+	 */
 	auto: Schema.Boolean,
 })
 
@@ -122,14 +125,20 @@ export const Start = Schema.Struct({ kind: Schema.Literal("start"), id: MessageI
 export type Start = typeof Start.Type
 
 /**
- * The host frees a claimed seat in the lobby. The room deletes that seat's
- * credential and closes its sockets with {@link removedClose}.
+ * The host frees a taken seat in the lobby. The room deletes a player's
+ * credential and closes their sockets with {@link removedClose}; a bot has
+ * neither.
  */
 export const Remove = Schema.Struct({ kind: Schema.Literal("remove"), id: MessageId, seat: SeatId })
 
 export type Remove = typeof Remove.Type
 
-export const ClientMessage = Schema.Union([Submit, Start, Remove])
+/** The host gives the lowest free seat to a bot, in the lobby. `remove` takes the bot out again. */
+export const AddBot = Schema.Struct({ kind: Schema.Literal("add-bot"), id: MessageId })
+
+export type AddBot = typeof AddBot.Type
+
+export const ClientMessage = Schema.Union([Submit, Start, Remove, AddBot])
 
 export type ClientMessage = typeof ClientMessage.Type
 
@@ -142,6 +151,8 @@ export const Rejection = Schema.Union([
 			"not-host",
 			"roster",
 			"not-removable",
+			/** No seat is free for a bot. */
+			"full",
 			"wrong-phase",
 			"malformed",
 			"too-large",
@@ -183,8 +194,8 @@ export type ClockDecision = typeof ClockDecision.Type
  * `left` is the time that was left when the room sent the frame, so a client
  * can count down without trusting its own wall clock. (The name `remaining`
  * belongs to the deck, which no frame may carry.) `paused` holds the turn clock
- * while a sub-decision or a discard window runs. `bot` means the clock ran out
- * and the room is playing the rest of that decision for the seat.
+ * while a sub-decision or a discard window runs. `bot` means no clock runs: the
+ * seat is a bot or absent, or its clock ran out, and the bot plays that decision.
  */
 export const DecisionClock = Schema.Struct({
 	decision: ClockDecision,
@@ -200,13 +211,15 @@ export const DecisionClock = Schema.Struct({
 export type DecisionClock = typeof DecisionClock.Type
 
 /**
- * A seat's view and the room's public clocks and absent seats. Both are
- * public: every seat receives the same clocks and the same absent seats. The
- * decision on screen comes first; the turn clock follows when a sub-decision
- * pauses it or a trade offer runs beside it. `absent` lists the seats the bot
- * plays because their turn or placement clock ran out, until each joins
- * again. Lobbies have no clocks and no absent seats; a finished game has no
- * clocks and keeps its absent seats.
+ * A seat's view and the room's public clocks, absent seats, and bot seats. All
+ * three are public: every seat receives the same ones. The decision on screen
+ * comes first; the turn clock follows when a sub-decision pauses it or a trade
+ * offer runs beside it. `absent` lists the players' seats the bot plays because
+ * their turn or placement clock ran out, until each joins again. `bots` lists
+ * the seats the host gave to bots, in every phase; it is the only place a
+ * client learns which they are, and none of them is ever absent. Lobbies have
+ * no clocks and no absent seats; a finished game has no clocks and keeps its
+ * absent seats.
  */
 export const View = Schema.Struct({
 	kind: Schema.Literal("view"),
@@ -214,6 +227,7 @@ export const View = Schema.Struct({
 	view: RoomView,
 	clocks: Schema.Array(DecisionClock).check(Schema.isMaxLength(3)),
 	absent: Schema.Array(SeatId).check(Schema.isMaxLength(4)),
+	bots: Schema.Array(SeatId).check(Schema.isMaxLength(4)),
 })
 
 export type View = typeof View.Type

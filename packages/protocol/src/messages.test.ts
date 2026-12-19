@@ -134,6 +134,7 @@ const serverMessages: readonly ServerMessage[] = [
 		kind: "view",
 		clocks: [],
 		absent: [],
+		bots: [],
 		version: 0,
 		view: {
 			kind: "lobby",
@@ -152,6 +153,7 @@ const serverMessages: readonly ServerMessage[] = [
 		kind: "view",
 		clocks: [],
 		absent: [],
+		bots: [],
 		version: 3,
 		view: {
 			kind: "placing",
@@ -164,6 +166,7 @@ const serverMessages: readonly ServerMessage[] = [
 		kind: "view",
 		clocks: [],
 		absent: [],
+		bots: [],
 		version: 3,
 		view: {
 			kind: "placing",
@@ -172,12 +175,13 @@ const serverMessages: readonly ServerMessage[] = [
 			view: projectPlacement({ setup: placed.first, viewer: "C" }),
 		},
 	},
-	{ kind: "view", clocks: [], absent: [], version: 20, view: playing("A") },
+	{ kind: "view", clocks: [], absent: [], bots: [], version: 20, view: playing("A") },
 	{
 		kind: "view",
 		version: 20,
 		view: playing("C"),
 		absent: ["D"],
+		bots: ["B"],
 		clocks: [
 			{
 				decision: "discard",
@@ -198,6 +202,7 @@ const serverMessages: readonly ServerMessage[] = [
 		reason: { kind: "turn", reason: { kind: "stale-token" } },
 	},
 	{ kind: "rejected", id: Option.some(11), reason: { kind: "not-removable" } },
+	{ kind: "rejected", id: Option.some(12), reason: { kind: "full" } },
 ]
 
 const clientMessages: readonly ClientMessage[] = [
@@ -216,6 +221,7 @@ const clientMessages: readonly ClientMessage[] = [
 	},
 	{ kind: "submit", id: 3, attempt: endTurn },
 	{ kind: "remove", id: 4, seat: "B" },
+	{ kind: "add-bot", id: 5 },
 ]
 
 /** Every property path reachable from a schema, with each AST node reached. */
@@ -266,11 +272,12 @@ describe("server messages", () => {
 
 		for (const candidate of [
 			encoded,
-			{ kind: "view", clocks: [], absent: [], version: 1, view: encoded },
+			{ kind: "view", clocks: [], absent: [], bots: [], version: 1, view: encoded },
 			{
 				kind: "view",
 				clocks: [],
 				absent: [],
+				bots: [],
 				version: 1,
 				view: { kind: "playing", viewer: "A", board, view: encoded },
 			},
@@ -283,6 +290,7 @@ describe("server messages", () => {
 			kind: "view",
 			clocks: [],
 			absent: [],
+			bots: [],
 			version: 1,
 			view: playing("A"),
 		})
@@ -292,6 +300,7 @@ describe("server messages", () => {
 			kind: "view",
 			clocks: [],
 			absent: [],
+			bots: [],
 			version: 1,
 			view: { ...playing("B"), viewer: "A" },
 		}
@@ -303,6 +312,7 @@ describe("server messages", () => {
 				kind: "view",
 				clocks: [],
 				absent: [],
+				bots: [],
 				version: 1,
 				view: { ...playing("B"), viewer: "A" },
 			}),
@@ -321,6 +331,7 @@ describe("server messages", () => {
 			kind: "view",
 			clocks: [],
 			absent: [],
+			bots: [],
 			version: 1,
 			view: { kind: "playing", viewer: "A", board, view: leaky, action: Option.none() },
 		})

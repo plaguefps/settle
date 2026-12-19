@@ -8,11 +8,11 @@ import {
 	type SetupAttempt,
 	type TurnAttempt,
 } from "@settle/game-engine"
-import { createBaseBoard, Resource } from "@settle/game-model"
+import { Board, createBaseBoard, Resource } from "@settle/game-model"
 import { type ClientMessage, LastAction, ServerFrame, ServerMessage } from "@settle/protocol"
 import { Array, Effect, Layer, Option, Record, Result, Schema, String as Str } from "effect"
 import { describe, expect, it } from "vite-plus/test"
-import { LegacyRoomClock } from "./clock"
+import { absentOf, botsOf, LegacyRoomClock } from "./clock"
 import {
 	claimSeat,
 	heldSeat,
@@ -25,6 +25,7 @@ import {
 	RoomState as RoomStateSchema,
 	seatOf,
 	settle,
+	socketFate,
 	SocketSeat,
 	step,
 	StoredRoom,
@@ -79,7 +80,7 @@ const lobby = (seats: readonly SeatId[]): RoomState => {
 		: {
 				...room,
 				version: seats.length - 1,
-				seats: Array.map(seats, seat => ({ seat, hash: hashOf(seat) })),
+				seats: Array.map(seats, seat => ({ kind: "player", seat, hash: hashOf(seat) })),
 			}
 }
 
@@ -376,6 +377,7 @@ describe("room view values", () => {
 							kind: "view",
 							clocks: [],
 							absent: [],
+							bots: [],
 							version: room.version,
 							view: viewFor({ room, viewer }),
 						}),
@@ -417,6 +419,7 @@ describe("room view values", () => {
 						kind: "view",
 						clocks: [],
 						absent: [],
+						bots: [],
 						version: room.version,
 						view: viewFor({ room, viewer }),
 					}),
@@ -515,6 +518,7 @@ describe("room discards", () => {
 				kind: "view",
 				clocks: [],
 				absent: [],
+				bots: [],
 				version: room.version,
 				view,
 			})
@@ -721,7 +725,7 @@ describe("room seat authority", () => {
 
 				if (view.kind !== "lobby") expect(view.view.own.id).toBe(viewer)
 				expect(() =>
-					encode({ kind: "view", clocks: [], absent: [], version: room.version, view }),
+					encode({ kind: "view", clocks: [], absent: [], bots: [], version: room.version, view }),
 				).not.toThrow()
 			}
 	})
@@ -1020,6 +1024,100 @@ describe("room seat removal", () => {
 	})
 })
 
+describe("room bots", () => {
+	const addBot = (room: RoomState, seat: SeatId = "A") =>
+		step({ room, seat, message: { kind: "add-bot", id: 1 } })
+
+	const remove = (room: RoomState, target: SeatId) =>
+		step({ room, seat: "A", message: { kind: "remove", id: 2, seat: target } })
+
+	const start = (room: RoomState) => step({ room, seat: "A", message: { kind: "start", id: 3 } })
+
+	const newcomer = Str.padStart(64, "0")("e9")
+
+	/** A lobby of players at `seats`, then `count` bots the host added. */
+	const withBots = (seats: readonly SeatId[], count: number) =>
+		Array.reduce(
+			Array.makeBy(count, () => "bot"),
+			lobby(seats),
+			room => unwrap(addBot(room)),
+		)
+
+	it("seats a bot in the lowest free seat, and in a gap a removal left", () => {
+		const one = unwrap(addBot(lobby(["A"])))
+		expect(one.version).toBe(lobby(["A"]).version + 1)
+		expect(botsOf(one)).toEqual(["B"])
+		expect(botsOf(unwrap(addBot(one)))).toEqual(["B", "C"])
+
+		const gap = unwrap(addBot(lobby(["A", "C", "D"])))
+		expect(botsOf(gap)).toEqual(["B"])
+		expect(viewFor({ room: gap, viewer: "C" })).toMatchObject({
+			kind: "lobby",
+			seats: [{ claimed: true }, { claimed: true }, { claimed: true }, { claimed: true }],
+		})
+	})
+
+	it("refuses a bot from a guest, in a full room, and once the game has started", () => {
+		expect(addBot(lobby(["A", "B"]), "B")).toEqual(Result.fail({ kind: "not-host" }))
+		expect(addBot(lobby(["A", "B", "C", "D"]))).toEqual(Result.fail({ kind: "full" }))
+		expect(addBot(withBots(["A"], 3))).toEqual(Result.fail({ kind: "full" }))
+
+		const started = unwrap(start(withBots(["A"], 2)))
+		expect(addBot(started)).toEqual(Result.fail({ kind: "wrong-phase" }))
+		expect(addBot(started, "B")).toEqual(Result.fail({ kind: "wrong-phase" }))
+	})
+
+	it("lets the host remove a bot, and gives its seat to the next bot or player", () => {
+		const room = withBots(["A"], 2)
+		const removed = unwrap(remove(room, "B"))
+		expect(botsOf(removed)).toEqual(["C"])
+		expect(seatsOf(removed)).toEqual(["A", "C"])
+		expect(remove(removed, "B")).toEqual(Result.fail({ kind: "not-removable" }))
+		expect(botsOf(unwrap(addBot(removed)))).toEqual(["B", "C"])
+
+		const joined = unwrap(claim(removed, "B", newcomer))
+		expect(joined.seat).toBe("B")
+		expect(botsOf(joined.room)).toEqual(["C"])
+		expect(step({ room, seat: "B", message: { kind: "remove", id: 4, seat: "C" } })).toEqual(
+			Result.fail({ kind: "not-host" }),
+		)
+	})
+
+	it("starts with one player and two or three bots, which stay bots in play", () => {
+		expect(start(withBots(["A"], 1))).toEqual(Result.fail({ kind: "roster" }))
+
+		for (const count of [2, 3] as const) {
+			const room = unwrap(start(withBots(["A"], count)))
+			expect(room.kind === "placing" ? room.setup.seatCount : 0).toBe(count + 1)
+			expect(botsOf(room)).toEqual((["B", "C", "D"] as const).slice(0, count))
+			expect(absentOf(room)).toEqual([])
+		}
+	})
+
+	it("seats joiners around the bots, refuses them at a full table, and never hands out a bot's seat", () => {
+		const room = withBots(["A"], 2)
+		const joined = unwrap(claim(room, "B", newcomer))
+		expect(joined.seat).toBe("D")
+		expect(claim(joined.room, "B", Str.padStart(64, "0")("ea"))).toEqual(
+			Result.fail({ kind: "seat-taken" }),
+		)
+		expect(claim(withBots(["A"], 3), "B", newcomer)).toEqual(Result.fail({ kind: "seat-taken" }))
+
+		// No credential reaches a bot's seat, whatever seat it names.
+		for (const bot of ["B", "C"] as const)
+			for (const hash of [hashOf("A"), hashOf("B"), newcomer]) {
+				expect(holds({ room: joined.room, seat: bot, hash })).toBe(false)
+				expect(socketFate({ room: joined.room, seat: bot, hash })).toBe("removed")
+			}
+
+		expect(seatOf({ room, hash: hashOf("B") })).toEqual(Option.none())
+		expect(heldSeat({ room: joined.room, held: [hashOf("B"), newcomer] })).toEqual(
+			Result.succeed(Option.some("D")),
+		)
+		expect(claim(unwrap(start(room)), "B", newcomer)).toEqual(Result.fail({ kind: "started" }))
+	})
+})
+
 describe("room socket attachments", () => {
 	const decode = Schema.decodeUnknownOption(SocketSeat)
 
@@ -1114,6 +1212,23 @@ describe("room storage", () => {
 		expect(written).toContain('"absent"')
 		expect(parse(valid)).toMatchObject({ schema: 5, room: { kind: "lobby" } })
 
+		// So does a bot's seat, in the lobby and once the game starts.
+		const bots = unwrap(
+			step({
+				room: unwrap(step({ room, seat: "A", message: { kind: "add-bot", id: 1 } })),
+				seat: "A",
+				message: { kind: "add-bot", id: 2 },
+			}),
+		)
+
+		const started = unwrap(step({ room: bots, seat: "A", message: { kind: "start", id: 3 } }))
+
+		for (const seated of [bots, started]) {
+			const text = Effect.runSync(writeStored(seated))
+			expect(text).toContain('{"kind":"bot","seat":"C"}')
+			expect(read(Option.some(text))).toEqual({ kind: "ready", room: seated })
+		}
+
 		// An absent seat survives a write and a read.
 		if (live.kind !== "playing") throw new Error("Expected a playing room")
 		const away = { ...live, absent: ["B" as const] }
@@ -1121,6 +1236,53 @@ describe("room storage", () => {
 			kind: "ready",
 			room: away,
 		})
+	})
+
+	it("loads a record of every layout written before bots, whose seats have no kind, as players", () => {
+		const encodedBoard = Board.pipe(
+			Schema.toCodecJson,
+			Schema.fromJsonString,
+			Schema.encodeSync,
+		)(board)
+
+		const a = "000000000000000000000000000000000000000000000000000000000000000a"
+		const b = "000000000000000000000000000000000000000000000000000000000000000b"
+
+		// The seats exactly as every earlier room wrote them.
+		for (const schema of [1, 2, 3, 4, 5])
+			expect(
+				read(
+					Option.some(
+						`{"schema":${schema},"room":{"kind":"lobby","version":1,"board":${encodedBoard},"seats":[{"seat":"A","hash":"${a}"},{"seat":"B","hash":"${b}"}]}}`,
+					),
+				),
+			).toEqual({ kind: "ready", room })
+
+		// A started room too: its record without the new field reads back to the same room.
+		const live = Option.getOrThrow(Array.findLast(states, state => state.kind === "playing"))
+		const written = Effect.runSync(writeStored(live))
+		const old = Str.replaceAll('"kind":"player",', "")(written)
+		expect(occurrencesOf(written, '"kind":"player",')).toBe(seatsOf(live).length)
+		expect(read(Option.some(old))).toEqual({ kind: "ready", room: live })
+	})
+
+	it("fails closed on a record whose seats are not one player or bot each", () => {
+		const seated = (seats: string) => Str.replace(/"seats":\[.*?\]/, `"seats":${seats}`)(valid)
+
+		// The same splice with a sound roster still reads.
+		expect(
+			read(Option.some(seated(`[{"seat":"A","hash":"${hashOf("A")}"},{"kind":"bot","seat":"B"}]`)))
+				.kind,
+		).toBe("ready")
+
+		for (const seats of [
+			'[{"seat":"A"}]',
+			`[{"seat":"A","hash":"${hashOf("A")}"},{"kind":"bot","seat":"A"}]`,
+			'[{"kind":"robot","seat":"A"}]',
+		])
+			expect(read(Option.some(seated(seats)))).toEqual({
+				kind: "unavailable",
+			})
 	})
 
 	it("loads a layout 4 record, written before absent seats, with no seat absent and no stand-in", () => {
@@ -1233,11 +1395,19 @@ describe("room storage", () => {
 						kind: "view",
 						clocks: [],
 						absent: [],
+						bots: [],
 						version: rebuilt.room.version,
 						view: after,
 					}),
 				).toBe(
-					encode({ kind: "view", clocks: [], absent: [], version: live.version, view: before }),
+					encode({
+						kind: "view",
+						clocks: [],
+						absent: [],
+						bots: [],
+						version: live.version,
+						view: before,
+					}),
 				)
 			}
 		}

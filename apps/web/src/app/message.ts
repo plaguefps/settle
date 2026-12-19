@@ -65,6 +65,7 @@ export const Message = UiSchema.TaggedEnum({
 	RefusedProbe: { reason: Schema.String },
 	ClickedStart: {},
 	ClickedRemove: { seat: SeatId },
+	ClickedAddBot: {},
 	ClickedReconnect: {},
 	ClickedReloadRoom: {},
 	ClickedCopyInvite: {},

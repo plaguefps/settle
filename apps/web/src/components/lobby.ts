@@ -1,4 +1,5 @@
 import type { Html } from "effect/ui/html"
+import { type SeatId } from "@settle/game-engine"
 import { type LobbyView } from "@settle/protocol"
 import { cn } from "cn"
 import { Array, Option } from "effect"
@@ -25,10 +26,13 @@ const firstGap = (lobby: LobbyView) =>
 export const lobbyPanel = ({
 	model,
 	lobby,
+	bots,
 	h,
 }: {
 	readonly model: AppModel
 	readonly lobby: LobbyView
+	/** The seats the host gave to bots. */
+	readonly bots: ReadonlyArray<SeatId>
 	readonly h: Html.H<Message>
 }) => {
 	const claimed = Array.map(
@@ -59,7 +63,7 @@ export const lobbyPanel = ({
 						)
 						.children(
 							h.span.children(
-								`Seat ${seat.id}: ${seat.claimed ? "taken" : "open"}${seat.id === lobby.viewer ? " (you)" : ""}${seat.id === lobby.host ? " (host)" : ""}`,
+								`Seat ${seat.id}: ${bots.includes(seat.id) ? "bot" : seat.claimed ? "taken" : "open"}${seat.id === lobby.viewer ? " (you)" : ""}${seat.id === lobby.host ? " (host)" : ""}`,
 							),
 							...(isHost && seat.claimed && seat.id !== lobby.host
 								? [
@@ -78,6 +82,12 @@ export const lobbyPanel = ({
 		...(isHost
 			? [
 					h.button
+						.id("add-bot")
+						.class(button({ intent: "outline", size: "regular" }))
+						.disabled(busy || claimed.length === lobby.seats.length)
+						.on("click", Message.ClickedAddBot())
+						.children("Add a bot"),
+					h.button
 						.id("start-game")
 						.class(button({ intent: "primary", size: "regular" }))
 						.disabled(busy || !ready)
@@ -86,12 +96,13 @@ export const lobbyPanel = ({
 					h.p.children(
 						!ready
 							? Option.match(firstGap(lobby), {
-									onNone: () => "A game needs three or four players. Share the invite link below.",
+									onNone: () =>
+										"A game needs three or four seats taken. Share the invite link below, or add bots and play alone.",
 									onSome: open =>
-										`Seat ${open} is open; the next player to join takes it. A game needs seats A to C or A to D taken.`,
+										`Seat ${open} is open; the next player to join takes it, or a bot can fill it. A game needs seats A to C or A to D taken.`,
 								})
 							: claimed.length === 3
-								? "Seat D stays open. Start now for three players, or wait for a fourth."
+								? "Seat D stays open. Start now with three seats, or fill it first."
 								: "All four seats are taken.",
 					),
 				]
@@ -143,7 +154,7 @@ export const entryPanel = ({
 	if (Option.isNone(model.code))
 		return h.div.class(panel).children(
 			h.p.children(
-				"Create a private room, then send the invite link to two or three friends. Each browser plays its own seat and sees only its own hand.",
+				"Create a private room, then invite friends with its link, or fill the other seats with bots and play alone. Each browser plays its own seat and sees only its own hand.",
 			),
 			h.button
 				.id("create-room")

@@ -29,10 +29,12 @@ const seconds = (milliseconds: number) => Math.ceil(Math.max(0, milliseconds) / 
 export const clockLines = ({
 	clocks,
 	absent,
+	bots,
 	countdown,
 }: {
 	readonly clocks: ReadonlyArray<DecisionClock>
 	readonly absent: ReadonlyArray<SeatId>
+	readonly bots: ReadonlyArray<SeatId>
 	readonly countdown: Countdown
 }): ReadonlyArray<string> => {
 	const elapsed = Option.match(countdown.anchor, {
@@ -49,9 +51,9 @@ export const clockLines = ({
 			case "paused":
 				return `${who} ${owes[decision]}: ${seconds(timer.left)} s left, paused.`
 			case "bot":
-				// An absent seat's every decision is the bot's. Otherwise only a placement or a turn
-				// is played out; every other decision is made at once.
-				return Array.every(seats, seat => absent.includes(seat))
+				// A bot seat's or an absent seat's every decision is the bot's. Otherwise only a placement
+				// or a turn is played out; every other decision is made at once.
+				return Array.every(seats, seat => absent.includes(seat) || bots.includes(seat))
 					? `${who} ${owes[decision]}: the bot is playing.`
 					: `${who} ran out of time; the room is playing ${decision === "placement" ? "its placement" : "the rest of its turn"}.`
 		}
@@ -102,6 +104,8 @@ export const ClockPanel = Html.component({
 	props: Schema.Struct({
 		clocks: Schema.Array(DecisionClock),
 		absent: Schema.Array(SeatId),
+		/** The seats the host gave to bots. None of them is ever away. */
+		bots: Schema.Array(SeatId),
 		/** A won game keeps its absent seats, but no bot plays them any more. */
 		finished: Schema.Boolean,
 	}),
@@ -125,8 +129,13 @@ export const ClockPanel = Html.component({
 		h.div.id("clock-status").children(
 			Array.map(
 				[
-					// The decision on screen comes first; the seats the bot plays follow.
-					...clockLines({ clocks: h.props.clocks, absent: h.props.absent, countdown: model }),
+					// The decision on screen comes first; the seats whose player is away follow.
+					...clockLines({
+						clocks: h.props.clocks,
+						absent: h.props.absent,
+						bots: h.props.bots,
+						countdown: model,
+					}),
 					...(h.props.finished ? [] : absentLines(h.props.absent)),
 				],
 				line => h.p.children(line),

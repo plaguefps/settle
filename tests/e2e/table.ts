@@ -292,6 +292,9 @@ export const startGame = (table: Table) =>
 		return { A, B, C }
 	})
 
+/** The host gives the lowest free seat to a bot. */
+export const addBot = ({ page }: Tab) => page.click(byId("add-bot"))
+
 export const status = byId("status-banner")
 
 export const clock = byId("clock-status")

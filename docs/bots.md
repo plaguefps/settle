@@ -7,9 +7,7 @@ This page says what Settle's bot does, what it does not do, and where it is goin
 Bots have two jobs, built in two milestones.
 
 - **Stand-in for an absent player (milestone eight).** A bot keeps a game moving when a player is away. It aims to play legal, sensible base Catan so that the absent player's seat is not wrecked and nobody else is handed a win. It is not meant to be strong.
-- **Opponent chosen on purpose (milestone nine).** A player adds bots to a room so one person can play a complete game alone. These bots must be a fair challenge, and they trade. This is required before release.
-
-This page describes the milestone eight bot.
+- **Opponent chosen on purpose (milestone nine, started).** The host adds bots to a room so one person can play a complete game alone. The seats exist today and are played by the same bot as an absent seat. The finished milestone also needs them to be a fair challenge and to trade, which they are not and do not yet. Both are required before release.
 
 ## What a bot sees
 
@@ -26,7 +24,23 @@ Every move it makes is one the rules engine listed as legal for that seat. The o
 
 ## When a bot plays
 
-In milestone eight a bot takes over a seat when that seat's clock runs out. The clocks, the takeover, and rejoining are set out under milestone eight in the [roadmap](roadmap.md). In short:
+A bot plays a seat in two cases: the host gave it the seat in the lobby, or the seat's player ran out of time.
+
+### Bots the host adds
+
+In the lobby the host sees **Add a bot** while a seat is free. Each press gives the lowest free seat to a bot, and every player sees `Seat B: bot`. **Remove** frees it again. A bot counts toward the three or four seats a game needs, so one player and two bots can start.
+
+- A bot keeps its seat for the whole game. Nobody can join into it, and a room whose last seats are bots is full until the host removes one.
+- No clock runs for it. It makes each move about half a second after the decision arrives, so players can follow.
+- It is never absent and never away. Seat panels mark it `(bot)`, and the clock line says the bot is playing.
+- Its moves appear in the log like any other seat's. The wording for moves the room made because a player ran out of time is kept for players.
+- It plays exactly as described below, and it declines every trade offer.
+
+Bots can be added only before the game starts, and only by the host.
+
+### When a player's clock runs out
+
+The clocks, the takeover, and rejoining are set out under milestone eight in the [roadmap](roadmap.md). In short:
 
 - the bot makes only the decision whose clock ran out, or plays out a placement whose clock ran out;
 - when a seat's placement or turn clock runs out, the seat becomes absent: the bot plays out that turn, the room disconnects the player for inactivity, and the bot plays every later decision that seat owes as soon as it arrives;
@@ -61,26 +75,26 @@ The turn clock pauses during a discard window and while a robber, victim, or fre
 | Discards           | Discards exactly the required number, taking from what it holds most of.                                                            |
 | Robber             | Blocks the hex that costs opponents the most, leaning toward the leader. Never blocks its own buildings.                            |
 | Stealing           | Steals from the player holding the most cards.                                                                                      |
-| Trades with people | Declines every offer and never proposes one.                                                                                        |
+| Trades with people | Declines every offer and never proposes one, as a stand-in and as a chosen opponent.                                                |
 
 ## Known limits
 
 These are measured over 120 bot-only test games unless marked otherwise.
 
 - **It hoards.** About 18% of its turns end with more than seven cards in hand, so a seven often costs it half its hand. Hands of 16 to 19 cards happened.
-- **It never trades with people.** This is deliberate for milestone eight. A player who offers the bot a fair trade will be declined.
+- **It never trades with people.** A player who offers the bot a fair trade will be declined. In a game against only bots, that leaves the bank and ports as the only trades.
 - **It does not chase Longest Road or Largest Army.** Roads and Knights are played for their direct use, not for the awards.
 - **It has no memory.** Each move is chosen from the current view alone. It does not track which cards were stolen or traded.
 - **It is predictable.** The same view always gives the same move. A human who studies it could exploit it.
 - **It uses the bank a lot.** Up to 22 bank trades in a three-seat game and 46 in a four-seat game.
 - **Seat order is not balanced (measured, not analysed).** In four-seat bot-only games seat D won 20 of 60 and seat B won 11.
-- **Strength against people is not measured.** Bot-only games show only that it finishes games legally: three-seat games took 40 to 132 turns and four-seat games 54 to 134.
+- **Strength against people is not measured.** Bots can be chosen as opponents, but nobody has measured whether they are a fair challenge. Bot-only games show only that it finishes games legally: three-seat games took 40 to 132 turns and four-seat games 54 to 134.
 
 ## Future work
 
 Milestone nine needs a bot that is a fair opponent. These are the known gaps to close.
 
-- **Trade judgment.** Accept fair offers and propose its own. Planned for milestone nine, bot opponents.
+- **Trade judgment.** Accept fair offers and propose its own. Planned for a later part of milestone nine.
 - **Seven risk.** Spend or trade down before ending a turn above seven cards.
 - **Award play.** Plan for Longest Road and Largest Army.
 - **Card tracking.** Remember what opponents have revealed through trades, steals, and Monopoly.
@@ -88,4 +102,4 @@ Milestone nine needs a bot that is a fair opponent. These are the known gaps to 
 
 ## Changing the bot
 
-Every tunable number lives in [`packages/bots/src/weights.ts`](../packages/bots/src/weights.ts). Unit tests in `packages/bots/src/decide.test.ts` cover each decision. `apps/server/src/durable-objects/game-room/bot-game.test.ts` plays whole three- and four-seat games through the room code and fails on any rejected move or a game that runs past 400 turns. It also plays games where no seat ever acts, so every seat goes absent at its first placement and the bot alone reaches a winner. `clock.test.ts` covers absence, the stand-in moves, and rejoining. Update this page when behaviour or measured limits change.
+Every tunable number lives in [`packages/bots/src/weights.ts`](../packages/bots/src/weights.ts). Unit tests in `packages/bots/src/decide.test.ts` cover each decision. `apps/server/src/durable-objects/game-room/bot-game.test.ts` plays whole three- and four-seat games through the room code and fails on any rejected move or a game that runs past 400 turns. It also plays games of one player against two or three chosen bots, and games where no seat ever acts, so every seat goes absent at its first placement and the bot alone reaches a winner. `clock.test.ts` covers chosen bots, absence, the stand-in moves, and rejoining. Update this page when behaviour or measured limits change.

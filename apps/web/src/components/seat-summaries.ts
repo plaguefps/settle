@@ -18,9 +18,12 @@ const holdings = (setup: Placement | PlayerView, id: SeatId) =>
 
 export const seatSummaries = ({
 	setup,
+	bots,
 	h,
 }: {
 	readonly setup: Placement | PlayerView
+	/** The seats the host gave to bots. */
+	readonly bots: ReadonlyArray<SeatId>
 	readonly h: Html.H<Message>
 }) =>
 	h.section
@@ -28,15 +31,15 @@ export const seatSummaries = ({
 		.class(cn("my-6 grid grid-cols-seats gap-6"))
 		.attr("aria-label", "Seats and initial resources")
 		.children(
-			Array.map(setup.seats, seat =>
-				h.article
+			Array.map(setup.seats, seat => {
+				const name = `Seat ${seat.id} (${seat.color})${bots.includes(seat.id) ? " (bot)" : ""}`
+
+				return h.article
 					.attr("data-slot", "seat-summary")
 					.class(cn("min-w-0 border-t-2 border-line-strong pt-3.5 text-12 leading-summary"))
-					.attr("aria-label", `Seat ${seat.id} (${seat.color})`)
+					.attr("aria-label", name)
 					.children(
-						h.h2
-							.class(cn("text-19 font-semibold tracking-heading"))
-							.children(`Seat ${seat.id} (${seat.color})`),
+						h.h2.class(cn("text-19 font-semibold tracking-heading")).children(name),
 						h.p
 							.attr("data-slot", "supply")
 							.children(
@@ -91,6 +94,6 @@ export const seatSummaries = ({
 									) || "none"
 								}.`,
 							),
-					),
-			),
+					)
+			}),
 		)

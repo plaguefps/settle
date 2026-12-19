@@ -18,7 +18,7 @@ Milestones one through five were built and verified on a local hot-seat mode, in
 | 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                    | Playable on the local worker. Not deployed. Absent players are milestone eight.                 |
 | 7     | Reliability and usability | Games survive refreshes and reconnects, and stale or invalid actions cannot corrupt state. | Complete on the local worker. Rooms are the only way to play.                                   |
 | 8     | Bots and absent players   | Every decision has a clock, a bot takes over an absent seat, and the player can rejoin.    | Complete on the local worker. Every decision has a clock, and absent seats are played by a bot. |
-| 9     | Bot opponents             | A player can add bots to a room on purpose, so one person can play a full game alone.      | Not started.                                                                                    |
+| 9     | Bot opponents             | A player can add bots to a room on purpose, so one person can play a full game alone.      | Started. One person can play a full game against bots. They do not trade yet.                   |
 | 10    | Release polish            | Onboarding, presentation, accessibility, and deployment meet the release quality bar.      | Board artwork and rendering exist. Release work is not complete.                                |
 
 ## 1. Initial placement
@@ -188,7 +188,11 @@ A player can fill empty seats with bots on purpose, so one person can play a com
 
 ### Current progress
 
-Not started. Milestone eight's bot is a stand-in for absent players: it declines every trade and is not meant to be strong. [Bots](bots.md) lists its measured limits and the planned improvements.
+Started, not complete. The host can fill free lobby seats with bots and remove them again, and one player with two or three bots can play a whole game on the local worker. A chosen bot holds its seat for the whole game, has no clock, is never absent, and moves half a second after each decision arrives. Nobody can join into its seat. The room stores who holds each seat, a player or a bot, in one list; rooms stored before bots load with players only. Every seat's view lists the bot seats.
+
+Games of one player against two and three bots reach a winner through the room functions with no rejected move. The `solo` browser journey plays one tab against two bots to a winner, with real input, without the tab ever being disconnected.
+
+Not yet done: chosen bots are played by milestone eight's bot unchanged. It declines every trade, never proposes one, and is not shown to be a fair challenge. [Bots](bots.md) lists its measured limits and the planned improvements.
 
 ## 10. Release polish
 

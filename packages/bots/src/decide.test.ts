@@ -905,9 +905,10 @@ describe("trades with seats", () => {
 			}
 
 			const seen = [hand]
+			// Reading the board is the slow part, and only a new hand changes the context.
+			let context = contextOf(holding(hand))
 
 			for (let step = 0; step < 60; step++) {
-				const context = contextOf(holding(hand))
 				const { give, receive } = yield* Random.choice(swaps).pipe(Effect.orDie)
 
 				if (!holds(hand, give) || !agrees({ context, partner: "B", give, receive })) continue
@@ -918,6 +919,7 @@ describe("trades with seats", () => {
 				expect(seen).not.toContainEqual(next)
 				seen.push(next)
 				hand = next
+				context = contextOf(holding(hand))
 				agreed++
 			}
 		})

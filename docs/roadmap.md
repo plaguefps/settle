@@ -202,7 +202,9 @@ A room with nobody connected is paused. It stores when its last player's connect
 
 A room whose connections end without the room hearing of it, as a restart may cause, is found empty at its next alarm. A lobby or a finished game has no alarm while a player is connected, so it stays stored if nobody opens it again.
 
-Not yet done: chosen bots are played by milestone eight's bot unchanged. It declines every trade, never proposes one, and is not shown to be a fair challenge. [Bots](bots.md) lists its measured limits and the planned improvements.
+Bots the host added judge offers, accept fair ones and make their own, at most one to each seat in a turn. An offer to a player runs the usual clock and stands out in that player's turn panel. A stand-in for an absent player, and the playout of a player whose clock ran out, still decline every offer and make none. In bot-only games trading makes a bot much stronger and games shorter. The `solo` journey answers bots' offers and gets one of the player's own accepted.
+
+Not yet done: bots do not guard against a seven, play for the awards, or vary their play, and they are not shown to be a fair challenge for a person. [Bots](bots.md) lists the measurements, the limits and the planned improvements.
 
 ## 10. Release polish
 

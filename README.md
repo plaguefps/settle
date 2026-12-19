@@ -15,7 +15,7 @@ Open the `url` it prints, [localhost:5199](http://localhost:5199) unless that po
 
 ## Rooms and seats
 
-Choose **Create a room**. You become seat A, the host, and the address becomes the invite link `/r/<code>`. Share it. Each player who opens the link and joins takes the next open seat. Before the game starts, the host can choose **Add a bot** to give the next open seat to a bot, and can remove a player or a bot. Start once seats A to C or A to D are taken. To play alone, add two or three bots. Bots decline every trade offer; [Bots](docs/bots.md) says how they play.
+Choose **Create a room**. You become seat A, the host, and the address becomes the invite link `/r/<code>`. Share it. Each player who opens the link and joins takes the next open seat. Before the game starts, the host can choose **Add a bot** to give the next open seat to a bot, and can remove a player or a bot. Start once seats A to C or A to D are taken. To play alone, add two or three bots. Bots answer your trade offers and make their own; [Bots](docs/bots.md) says how they play.
 
 The invite link also works when every seat is taken and while the game runs: a friend who joins then takes over a bot's seat, with its cards and pieces. If the only bot is taking its turn, they join when it ends. The host can choose **Remove** on that friend's panel during the game, and the bot takes the seat back. Other players cannot be removed once the game has started.
 

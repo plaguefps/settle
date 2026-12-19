@@ -35,4 +35,5 @@ export const heldHashes = (headers: { readonly [name: string]: string }) =>
 			),
 		),
 		hashSecret,
+		{ concurrency: 1 },
 	)

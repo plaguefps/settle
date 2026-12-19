@@ -90,20 +90,23 @@ export const createFaces = ({
 
 		let token = 0
 
-		const faces = yield* Effect.forEach(spiral(rotation), cell =>
-			Effect.gen(function* () {
-				const terrain = yield* HashMap.get(terrainAt, hexId(cell)).pipe(Effect.fromOption)
+		const faces = yield* Effect.forEach(
+			spiral(rotation),
+			cell =>
+				Effect.gen(function* () {
+					const terrain = yield* HashMap.get(terrainAt, hexId(cell)).pipe(Effect.fromOption)
 
-				if (terrain === "desert") {
-					return [hexId(cell), { terrain }] satisfies [ReturnType<typeof hexId>, HexFace]
-				}
+					if (terrain === "desert") {
+						return [hexId(cell), { terrain }] satisfies [ReturnType<typeof hexId>, HexFace]
+					}
 
-				const number = yield* Array.get(NUMBER_SEQUENCE, token).pipe(Effect.fromOption)
+					const number = yield* Array.get(NUMBER_SEQUENCE, token).pipe(Effect.fromOption)
 
-				token++
+					token++
 
-				return [hexId(cell), { terrain, number }] satisfies [ReturnType<typeof hexId>, HexFace]
-			}),
+					return [hexId(cell), { terrain, number }] satisfies [ReturnType<typeof hexId>, HexFace]
+				}),
+			{ concurrency: 1 },
 		)
 
 		return {

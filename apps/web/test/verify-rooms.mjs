@@ -1,6 +1,16 @@
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
-import { Array, Clock, Effect, Option, Random, Record, Schema, String as Str } from "effect"
+import {
+	Array,
+	Clock,
+	Effect,
+	Number as Num,
+	Option,
+	Random,
+	Record,
+	Schema,
+	String as Str,
+} from "effect"
 
 const require = createRequire(import.meta.url)
 
@@ -45,7 +55,7 @@ const p = thunk => Effect.promise(thunk)
 const record = (event, detail) =>
 	Effect.sync(() => process.stdout.write(`${toJson({ event, ...detail })}\n`))
 
-const sum = values => Array.reduce(values, 0, (total, value) => total + value)
+const sum = Num.sumAll
 
 const affords = (hand, cost) => Array.every(resources, r => hand[r] >= cost[r])
 
@@ -1403,7 +1413,7 @@ const parityJourney = browser =>
 				const buy = page.locator("#buy-development")
 
 				if (affords(hand, costs.development) && (yield* usable(buy))) {
-					const held = yield* Effect.forEach(seats, seat => handSize(seat.page))
+					const held = yield* Effect.forEach(seats, seat => handSize(seat.page), { concurrency: 1 })
 					yield* act(page, () => buy.click())
 
 					const bought = yield* logged(

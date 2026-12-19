@@ -13,7 +13,9 @@ import {
 } from "./index"
 
 const boards = await Effect.runPromise(
-	Effect.forEach([0, 1, 42, 2025, 0xffffffff], seed => createBaseBoard({ seed })),
+	Effect.forEach([0, 1, 42, 2025, 0xffffffff], seed => createBaseBoard({ seed }), {
+		concurrency: 1,
+	}),
 )
 
 // Abort the test if a fixture has no candidate to select.

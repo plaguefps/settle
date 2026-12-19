@@ -54,11 +54,11 @@ describe("retained board scene", () => {
 		)
 		const hex = Array.getUnsafe(board.hexes, 0)
 		// Missing rendered tiles must fail the scene test.
-		const tile = Option.getOrThrow(MutableHashMap.get(scene.tiles, hex.id))
+		const tile = scene.tiles.pipe(MutableHashMap.get(hex.id), Option.getOrThrow)
 		const number = Array.head(tile.numbers.children)
 		const port = Array.getUnsafe(board.ports, 0)
 		// Missing rendered ports must fail the scene test.
-		const portNode = Option.getOrThrow(MutableHashMap.get(scene.ports, port.id)).node
+		const portNode = scene.ports.pipe(MutableHashMap.get(port.id), Option.getOrThrow).node
 		const artwork = Array.head(portNode.children)
 		const robber = scene.robber
 		const topology = Array.getUnsafe(scene.root.children, 3).children[0]
@@ -121,7 +121,7 @@ describe("retained board scene", () => {
 		)
 		const port = Array.getUnsafe(board.ports, 0)
 		// Missing rendered ports must fail the scene test.
-		const node = Option.getOrThrow(MutableHashMap.get(scene.ports, port.id)).node
+		const node = scene.ports.pipe(MutableHashMap.get(port.id), Option.getOrThrow).node
 		const artwork = Array.getUnsafe(node.children, 0)
 
 		const changedTrade =
@@ -139,7 +139,7 @@ describe("retained board scene", () => {
 			}),
 		)
 		// Missing rendered ports must fail the scene test.
-		expect(Option.getOrThrow(MutableHashMap.get(scene.ports, port.id)).node).toBe(node)
+		expect(scene.ports.pipe(MutableHashMap.get(port.id), Option.getOrThrow).node).toBe(node)
 		expect(artwork.destroyed).toBe(true)
 		scene.present(
 			board,
@@ -151,7 +151,7 @@ describe("retained board scene", () => {
 		)
 		expect(MutableHashMap.size(scene.ports)).toBe(board.ports.length)
 		// Missing rendered ports must fail the scene test.
-		expect(Option.getOrThrow(MutableHashMap.get(scene.ports, port.id)).node).toBe(node)
+		expect(scene.ports.pipe(MutableHashMap.get(port.id), Option.getOrThrow).node).toBe(node)
 		scene.root.destroy({ children: true })
 	})
 
@@ -159,8 +159,11 @@ describe("retained board scene", () => {
 	const started = Deferred.makeUnsafe<boolean>()
 
 	const initialize = () =>
-		Effect.runPromise(
-			Deferred.succeed(started, true).pipe(Effect.andThen(Deferred.await(ready)), Effect.asVoid),
+		started.pipe(
+			Deferred.succeed(true),
+			Effect.andThen(Deferred.await(ready)),
+			Effect.asVoid,
+			Effect.runPromise,
 		)
 
 	it("owns late initialization after interruption and releases on failure", () =>
@@ -168,20 +171,16 @@ describe("retained board scene", () => {
 			Effect.gen(function* () {
 				const destroyed: string[] = []
 
-				const work = yield* Effect.forkChild(
-					Effect.scoped(
-						acquireInitialized({
-							create: () => "app",
-							initialize,
-							destroy: value => {
-								destroyed.push(value)
-							},
-						}),
-					),
-				)
+				const work = yield* acquireInitialized({
+					create: () => "app",
+					initialize,
+					destroy: value => {
+						destroyed.push(value)
+					},
+				}).pipe(Effect.scoped, Effect.forkChild)
 
 				yield* Deferred.await(started)
-				const interrupted = yield* Effect.forkChild(Fiber.interrupt(work))
+				const interrupted = yield* work.pipe(Fiber.interrupt, Effect.forkChild)
 				expect(destroyed).toEqual([])
 				yield* Deferred.succeed(ready, true)
 				yield* Fiber.join(interrupted)
@@ -364,7 +363,11 @@ it("captures the presented token, keeps clone targets, and cancels replaced gest
 
 it("upgrades a retained vertex sprite to city and converges from skipped and cloned snapshots", () => {
 	// Abort the fixture if completed setup cannot start a game.
-	const game = initializeFixtureDeck(Result.getOrThrow(startGame({ setup: completedSetup(3) })))
+	const game = startGame({ setup: completedSetup(3) }).pipe(
+		Result.getOrThrow,
+		initializeFixtureDeck,
+	)
+
 	const before = gamePieces({ game: actingView(game), kind: "city" })
 	const scene = makeScene()
 	scene.present(board, false, before)
@@ -393,18 +396,24 @@ it("upgrades a retained vertex sprite to city and converges from skipped and clo
 
 it("retains the live robber across equal, cloned, skipped, resized and reset presentations", () => {
 	const scene = makeScene()
+
 	// Abort the fixture if completed setup cannot start a game.
-	const game = initializeFixtureDeck(Result.getOrThrow(startGame({ setup: completedSetup(3) })))
+	const game = startGame({ setup: completedSetup(3) }).pipe(
+		Result.getOrThrow,
+		initializeFixtureDeck,
+	)
+
 	const initial = gamePieces({ game: actingView(game), kind: "road" })
 	scene.present(game.board, false, initial)
 	const sprite = scene.robber
 	const hex = Array.getUnsafe(game.board.hexes, 0)
 	// Missing rendered tiles must fail the scene test.
-	const tile = Option.getOrThrow(MutableHashMap.get(scene.tiles, hex.id)).node
+	const tile = scene.tiles.pipe(MutableHashMap.get(hex.id), Option.getOrThrow).node
 
 	// Missing rendered ports must fail the scene test.
-	const port = Option.getOrThrow(
-		MutableHashMap.get(scene.ports, Array.getUnsafe(game.board.ports, 0).id),
+	const port = scene.ports.pipe(
+		MutableHashMap.get(Array.getUnsafe(game.board.ports, 0).id),
+		Option.getOrThrow,
 	).node
 
 	const moved = gamePieces({
@@ -421,11 +430,13 @@ it("retains the live robber across equal, cloned, skipped, resized and reset pre
 		expect(sprite.position.x).toBe(tile.position.x)
 		expect(sprite.position.y).toBe(tile.position.y)
 		// Missing rendered tiles must fail the scene test.
-		expect(Option.getOrThrow(MutableHashMap.get(scene.tiles, hex.id)).node).toBe(tile)
+		expect(scene.tiles.pipe(MutableHashMap.get(hex.id), Option.getOrThrow).node).toBe(tile)
 		expect(
 			// Missing rendered ports must fail the scene test.
-			Option.getOrThrow(MutableHashMap.get(scene.ports, Array.getUnsafe(game.board.ports, 0).id))
-				.node,
+			scene.ports.pipe(
+				MutableHashMap.get(Array.getUnsafe(game.board.ports, 0).id),
+				Option.getOrThrow,
+			).node,
 		).toBe(port)
 	}
 
@@ -438,7 +449,7 @@ it("retains the live robber across equal, cloned, skipped, resized and reset pre
 
 	scene.present(game.board, false, reset)
 	// Missing rendered tiles must fail the scene test.
-	const desert = Option.getOrThrow(MutableHashMap.get(scene.tiles, game.board.robber)).node
+	const desert = scene.tiles.pipe(MutableHashMap.get(game.board.robber), Option.getOrThrow).node
 	expect(scene.robber).toBe(sprite)
 	expect(sprite.position.x).toBe(desert.position.x)
 	expect(sprite.position.y).toBe(desert.position.y)
@@ -448,7 +459,7 @@ it("retains the live robber across equal, cloned, skipped, resized and reset pre
 	expect(sprite.visible).toBe(true)
 	expect(sprite.position.x).toBe(
 		// Missing rendered tiles must fail the scene test.
-		Option.getOrThrow(MutableHashMap.get(scene.tiles, hex.id)).node.position.x,
+		scene.tiles.pipe(MutableHashMap.get(hex.id), Option.getOrThrow).node.position.x,
 	)
 	scene.root.destroy({ children: true })
 })
@@ -456,8 +467,12 @@ it("retains the live robber across equal, cloned, skipped, resized and reset pre
 it("captures native hex attempts across equal clones and cancels on revision changes", () => {
 	const attempts: BoardAttempt[] = []
 	const scene = makeScene(attempt => attempts.push(attempt))
+
 	// Abort the fixture if completed setup cannot start a game.
-	const base = initializeFixtureDeck(Result.getOrThrow(startGame({ setup: completedSetup(3) })))
+	const base = startGame({ setup: completedSetup(3) }).pipe(
+		Result.getOrThrow,
+		initializeFixtureDeck,
+	)
 
 	const game = Game.make({
 		...base,

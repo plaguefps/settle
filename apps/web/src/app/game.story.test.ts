@@ -15,14 +15,12 @@ type Steps = Story.Steps<typeof AppNoDeps>
 
 /** A story of the page with `room` behind it, run to its end check. */
 const story = (room: FakeRoom, steps: (s: Steps) => void) =>
-	Effect.runSync(
-		Effect.scoped(
-			Effect.map(
-				Story.make(AppNoDeps, { origin, code: Option.some(code) }),
-				steps,
-			) satisfies Effect.Effect<void, never, Scope.Scope>,
-		),
-	)
+	(
+		Effect.map(
+			Story.make(AppNoDeps, { origin, code: Option.some(code) }),
+			steps,
+		) satisfies Effect.Effect<void, never, Scope.Scope>
+	).pipe(Effect.scoped, Effect.runSync)
 
 describe("attempts", () => {
 	it("sends a stale exchange unchanged for the room to refuse", () => {

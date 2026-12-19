@@ -42,7 +42,7 @@ const handoff = (seatCount: 3 | 4): Game => {
 
 		if (progress.kind === "complete")
 			// Abort the fixture if completed setup cannot start a game.
-			return initializeFixtureDeck(Result.getOrThrow(startGame({ setup })))
+			return startGame({ setup }).pipe(Result.getOrThrow, initializeFixtureDeck)
 
 		const placement =
 			progress.kind === "settlement"

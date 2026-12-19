@@ -17,12 +17,6 @@ export default defineConfig({
 		rules: {
 			"oxc/no-accumulating-spread": "error",
 			"effecttsgo/schema-sync": "off",
-			// Style rules that @effect/tsgo 0.78.0 added or widened. Effect UI's own docs give Commands a
-			// static layer, and the other three would restyle working code.
-			"effecttsgo/missed-pipeable-opportunity": "off",
-			"effecttsgo/missing-concurrency-option": "off",
-			"effecttsgo/no-static-layer-on-service": "off",
-			"effecttsgo/prefer-effect-number": "off",
 			"anti-slop-effect/no-run-sync-schema": "error",
 			"anti-slop-effect/no-nullish-absence": "error",
 			"anti-slop/no-array-filter-map": "error",

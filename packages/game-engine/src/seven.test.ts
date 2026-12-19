@@ -46,7 +46,8 @@ const initial = (seatCount: 3 | 4) => {
 		const p = projectSetup(setup).progress
 
 		// Abort the fixture if completed setup cannot start a game.
-		if (p.kind === "complete") return initializeFixtureDeck(Result.getOrThrow(startGame({ setup })))
+		if (p.kind === "complete")
+			return startGame({ setup }).pipe(Result.getOrThrow, initializeFixtureDeck)
 
 		const result = attemptPlacement({
 			setup,

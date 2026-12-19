@@ -6,7 +6,8 @@
    effecttsgo/async-function, anti-slop-effect/no-nullish-absence, effecttsgo/global-json,
    effecttsgo/global-console, effecttsgo/prefer-effect-string, effecttsgo/prefer-effect-record,
    effecttsgo/node-builtin-import, effecttsgo/new-promise, effecttsgo/global-timers,
-   effecttsgo/global-fetch, anti-slop/no-runtime-typeof, effecttsgo/global-date */
+   effecttsgo/global-fetch, anti-slop/no-runtime-typeof, effecttsgo/global-date,
+   effecttsgo/prefer-effect-number */
 // Drives real sockets against a running `alchemy dev` stack and writes one JSON
 // transcript per lane. Usage:
 //

@@ -44,12 +44,13 @@ export type RoomChannel = {
 export class RoomSocket extends Context.Service<
 	RoomSocket,
 	{ readonly current: Ref.Ref<Option.Option<RoomChannel>> }
->()("@settle/web/connections/room/RoomSocket") {
-	static readonly layer = Layer.effect(
-		RoomSocket,
-		Effect.map(Ref.make(Option.none<RoomChannel>()), current => ({ current })),
-	)
-}
+>()("@settle/web/connections/room/RoomSocket") {}
+
+export const roomSocketLayer = Option.none<RoomChannel>().pipe(
+	Ref.make,
+	Effect.map(current => ({ current })),
+	Layer.effect(RoomSocket),
+)
 
 /** The browser refused or lost the upgrade before it opened. It reports no HTTP status. */
 export class SocketRefused extends Schema.TaggedError<
@@ -149,8 +150,10 @@ const channelFrames = (channel: RoomChannel) =>
 		Stream.flattenArray,
 		Stream.mapEffect(toMessage(channel.epoch)),
 		Stream.catch(error =>
-			Stream.fromEffect(
-				Ref.set(channel.alive, false).pipe(Effect.as(closedMessage(channel.epoch, error))),
+			channel.alive.pipe(
+				Ref.set(false),
+				Effect.as(closedMessage(channel.epoch, error)),
+				Stream.fromEffect,
 			),
 		),
 	)
@@ -222,12 +225,18 @@ export const sendOn = ({
 	})
 
 export const sendMessage = (message: ClientMessage) =>
-	Effect.flatMap(Effect.service(RoomSocket), ({ current }) =>
-		Effect.flatMap(Ref.get(current), held =>
-			Option.match(held, {
-				onNone: () => Effect.fail(SocketRefused.make({ epoch: -1 })),
-				onSome: channel => sendOn({ channel, message }),
-			}),
+	RoomSocket.pipe(
+		Effect.service,
+		Effect.flatMap(({ current }) =>
+			current.pipe(
+				Ref.get,
+				Effect.flatMap(held =>
+					Option.match(held, {
+						onNone: () => Effect.fail(SocketRefused.make({ epoch: -1 })),
+						onSome: channel => sendOn({ channel, message }),
+					}),
+				),
+			),
 		),
 	)
 

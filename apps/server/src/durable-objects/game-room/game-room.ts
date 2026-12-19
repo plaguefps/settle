@@ -80,7 +80,9 @@ export type ClaimOutcome =
 
 /** A room's handlers, over its Durable Object's state. Tests run them in-process over a fake one. */
 export const gameRoom = Effect.map(
-	Effect.all([Effect.service(Cloudflare.DurableObjectState), Effect.context<Crypto>()]),
+	Effect.all([Effect.service(Cloudflare.DurableObjectState), Effect.context<Crypto>()], {
+		concurrency: 1,
+	}),
 	([state, crypto]) =>
 		Effect.gen(function* () {
 			/**

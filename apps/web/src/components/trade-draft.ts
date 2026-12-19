@@ -40,19 +40,19 @@ export const TradeField = Html.ref("TradeField", "input")
 
 /** The draft opened on the view still shown, if any. */
 const shown = (model: typeof TradeDraftModel.Type, { at }: typeof TradeDraftProps.Type) =>
-	Option.map(
-		Option.filter(model.opened, opened => opened.at === at),
-		opened => opened.draft,
+	model.opened.pipe(
+		Option.filter(opened => opened.at === at),
+		Option.map(opened => opened.draft),
 	)
 
 const attemptOf = ({ context, give, receive }: typeof Draft.Type) =>
-	Result.getSuccess(
-		Result.flatMap(parseCards(give), give =>
+	parseCards(give).pipe(
+		Result.flatMap(give =>
 			Result.flatMap(parseCards(receive), receive =>
 				Schema.decodeResult(TradeTerms)({ give, receive }),
 			),
 		),
-	).pipe(
+		Result.getSuccess,
 		Option.map((terms): TurnAttempt =>
 			context.kind === "proposal"
 				? { kind: "propose-trade", expected: context.expected, to: context.to, terms }
@@ -94,14 +94,17 @@ export const TradeDraft = Html.component({
 					}),
 			}),
 		ClickedSend: $ =>
-			Option.match(Option.flatMap(shown($.model, $.props), attemptOf), {
-				onNone: () => $.model,
-				onSome: attempt => $.emit(TradeDraftEvents.Submitted({ attempt })),
-			}),
+			shown($.model, $.props).pipe(
+				Option.flatMap(attemptOf),
+				Option.match({
+					onNone: () => $.model,
+					onSome: attempt => $.emit(TradeDraftEvents.Submitted({ attempt })),
+				}),
+			),
 	},
 	parts: (p, model) => {
 		const draft = shown(model, p.props)
-		const ready = Option.isSome(Option.flatMap(draft, attemptOf))
+		const ready = draft.pipe(Option.flatMap(attemptOf), Option.isSome)
 
 		return {
 			context: Option.map(draft, draft => draft.context),

@@ -4,7 +4,15 @@ import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { reply, server } from "../../test/fake-server"
 import { Message } from "./message"
-import { ClaimSeat, CreateRoom, ProbeSeat, requestTimeout } from "./root"
+import {
+	ClaimSeat,
+	claimSeatLayer,
+	CreateRoom,
+	createRoomLayer,
+	ProbeSeat,
+	probeSeatLayer,
+	requestTimeout,
+} from "./root"
 
 const origin = "http://localhost:5199"
 
@@ -14,7 +22,7 @@ const code = "abcdefghijklmnopqrstuvwxyz"
 const unreachable = Effect.die("Failed to fetch")
 
 /** The three Commands' implementations over effect/http's fetch client, as the entry point provides them. */
-const rooms = Layer.mergeAll(CreateRoom.layer, ClaimSeat.layer, ProbeSeat.layer).pipe(
+const rooms = Layer.mergeAll(createRoomLayer, claimSeatLayer, probeSeatLayer).pipe(
 	Layer.provide(FetchHttpClient.layer),
 )
 

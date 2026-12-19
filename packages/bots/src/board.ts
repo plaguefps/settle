@@ -75,7 +75,10 @@ export const scoring = ({
 	)
 
 	const endpoints = (edge: EdgeId): ReadonlyArray<VertexId> =>
-		Option.match(HashMap.get(edges, edge), { onNone: () => [], onSome: found => found.vertices })
+		edges.pipe(
+			HashMap.get(edge),
+			Option.match({ onNone: () => [], onSome: found => found.vertices }),
+		)
 
 	const vertexNeighbors = HashMap.fromIterable(
 		Array.map(
@@ -93,9 +96,16 @@ export const scoring = ({
 	)
 
 	const neighbors = (vertex: VertexId) =>
-		Option.getOrElse(HashMap.get(vertexNeighbors, vertex), () => [])
+		vertexNeighbors.pipe(
+			HashMap.get(vertex),
+			Option.getOrElse(() => []),
+		)
 
-	const hexesAt = (vertex: VertexId) => Option.getOrElse(HashMap.get(vertexHexes, vertex), () => [])
+	const hexesAt = (vertex: VertexId) =>
+		vertexHexes.pipe(
+			HashMap.get(vertex),
+			Option.getOrElse(() => []),
+		)
 
 	const ports = HashMap.fromIterable(
 		Array.flatMap(board.ports, port =>
@@ -143,7 +153,10 @@ export const scoring = ({
 			Weights.diversity * HashSet.size(HashSet.fromIterable(resourcesAt(vertex))) +
 			Weights.newResource *
 				pipsWhere(face => Option.exists(resourceOf(face), r => !HashSet.has(produced, r))) +
-			Option.getOrElse(HashMap.get(ports, vertex), () => 0)
+			ports.pipe(
+				HashMap.get(vertex),
+				Option.getOrElse(() => 0),
+			)
 		)
 	}
 
@@ -214,7 +227,7 @@ export const scoring = ({
 		vertexValue,
 		roadValue,
 		/** Open vertices the seat's roads already reach: likely settlement spots. */
-		reachableSpots: Array.filter(Array.fromIterable(reached), isOpen),
+		reachableSpots: reached.pipe(Array.fromIterable, Array.filter(isOpen)),
 		/** Unoccupied edges touching the seat's roads or buildings: where its next road could go. */
 		frontierEdges: pipe(
 			board.edges,

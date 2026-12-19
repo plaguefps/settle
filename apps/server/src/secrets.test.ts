@@ -132,7 +132,7 @@ describe("uniform draw", () => {
 	it("draws synchronously from Web Crypto and stays within the bound", () => {
 		// runSync throws on an async boundary, so this also proves the draw is synchronous.
 		const draws = Effect.runSync(
-			Effect.forEach(Array.range(1, 400), () => uniformBelow(6)).pipe(
+			Effect.forEach(Array.range(1, 400), () => uniformBelow(6), { concurrency: 1 }).pipe(
 				Effect.provide(SecureRandom.layerWebCrypto),
 			),
 		)

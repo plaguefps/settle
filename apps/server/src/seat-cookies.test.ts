@@ -25,7 +25,10 @@ describe("seat cookies", () => {
 					cookie: `settle-seat=not-hex; settle-seat=${secret("a")}; x=1; settle-seat=${secret("b")}`,
 				})
 
-				const expected = yield* Effect.forEach([secret("a"), secret("b")], hashSecret)
+				const expected = yield* Effect.forEach([secret("a"), secret("b")], hashSecret, {
+					concurrency: 1,
+				})
+
 				const none = yield* heldHashes({})
 
 				expect(held).toEqual(expected)

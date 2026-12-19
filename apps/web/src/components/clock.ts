@@ -111,7 +111,14 @@ export const ClockPanel = Html.component({
 	init: () => ({ now: 0, anchor: Option.none() }),
 	update: {
 		Ticked: ($, { now }) =>
-			$.evolve({ now, anchor: anchor => Option.some(Option.getOrElse(anchor, () => now)) }),
+			$.evolve({
+				now,
+				anchor: anchor =>
+					anchor.pipe(
+						Option.getOrElse(() => now),
+						Option.some,
+					),
+			}),
 	},
 	subscriptions: ({ props }) => [isRunning(props.clocks) && Subscription.make("tick", ticks)],
 	view: (h, model) =>

@@ -14,7 +14,10 @@ export const cryptoLayer: Layer.Layer<Crypto> = Layer.mergeAll(
 )
 
 const randomBytes = (size: number) =>
-	Effect.flatMap(Effect.service(SecureRandom.SecureRandom), random => random.randomBytes(size))
+	SecureRandom.SecureRandom.pipe(
+		Effect.service,
+		Effect.flatMap(random => random.randomBytes(size)),
+	)
 
 const base32Alphabet = Array.fromIterable("abcdefghijklmnopqrstuvwxyz234567")
 
@@ -38,8 +41,9 @@ export const randomSecret = Effect.map(randomBytes(32), Hex.encode)
 
 /** Lowercase hex SHA-256 of the secret's UTF-8 bytes. This is the only form a room stores. */
 export const hashSecret = (secret: string) =>
-	Effect.flatMap(Effect.service(Digest.Digest), digest =>
-		digest.digestHex(Digest.sha256, new TextEncoder().encode(secret)),
+	Digest.Digest.pipe(
+		Effect.service,
+		Effect.flatMap(digest => digest.digestHex(Digest.sha256, new TextEncoder().encode(secret))),
 	)
 
 const range = 2 ** 32

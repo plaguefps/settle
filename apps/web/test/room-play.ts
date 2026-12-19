@@ -76,7 +76,9 @@ export const openTab = (code: Option.Option<RoomCode>) => HtmlPlay.make(App, { o
 
 /** The room sends `messages` on `socket`, in order. */
 export const says = (socket: FakeSocket, ...messages: ReadonlyArray<ServerMessage>) =>
-	Effect.forEach(messages, message => Schema.encodeEffect(ServerFrame)(message)).pipe(
+	Effect.forEach(messages, message => Schema.encodeEffect(ServerFrame)(message), {
+		concurrency: 1,
+	}).pipe(
 		Effect.orDie,
 		Effect.flatMap(frames => happens(() => Array.forEach(frames, frame => socket.message(frame)))),
 	)

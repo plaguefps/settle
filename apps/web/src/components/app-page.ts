@@ -20,18 +20,18 @@ const lobbyOf = (model: AppModel): Option.Option<LobbyView> =>
 const roomLabel = cn(microLabel, "whitespace-nowrap text-muted narrow:text-9")
 
 const roomControls = (model: AppModel, h: Html.H<Message>) => [
-	...Option.toArray(
-		Option.map(model.code, code =>
-			h.span.class(roomLabel).children(`Room ${Str.slice(0, 6)(code)}`),
-		),
+	...model.code.pipe(
+		Option.map(code => h.span.class(roomLabel).children(`Room ${Str.slice(0, 6)(code)}`)),
+		Option.toArray,
 	),
-	...Option.toArray(
-		Option.map(model.held, ({ view }) =>
+	...model.held.pipe(
+		Option.map(({ view }) =>
 			h.span.class(cn(roomLabel, "text-ink")).children(`You are seat ${view.viewer}`),
 		),
+		Option.toArray,
 	),
-	...Option.toArray(
-		Option.map(model.code, () =>
+	...model.code.pipe(
+		Option.map(() =>
 			h.a
 				.attr("href", "/")
 				.class(
@@ -39,6 +39,7 @@ const roomControls = (model: AppModel, h: Html.H<Message>) => [
 				)
 				.children("New room"),
 		),
+		Option.toArray,
 	),
 ]
 
@@ -116,8 +117,8 @@ export const appView = (model: AppModel, h: Html.H<Message>) =>
 							h,
 						}),
 						statusBanner({ model, h }),
-						...Option.toArray(
-							Option.map(model.placementError, text =>
+						...model.placementError.pipe(
+							Option.map(text =>
 								h.p
 									.id("lobby-error")
 									.attr("role", "alert")
@@ -128,6 +129,7 @@ export const appView = (model: AppModel, h: Html.H<Message>) =>
 									)
 									.children(text),
 							),
+							Option.toArray,
 						),
 						Option.match(lobbyOf(model), {
 							onNone: () => entryPanel({ model, h }),

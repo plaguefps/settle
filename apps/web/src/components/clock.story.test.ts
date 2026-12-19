@@ -25,7 +25,8 @@ const frameMessage = (view: View) => Message.ReceivedFrame({ epoch: 1, message: 
 const App = AppNoDeps
 
 /** Runs a story; its end check runs when the scope closes. */
-const run = (story: Effect.Effect<void, never, Scope.Scope>) => Effect.runSync(Effect.scoped(story))
+const run = (story: Effect.Effect<void, never, Scope.Scope>) =>
+	story.pipe(Effect.scoped, Effect.runSync)
 
 /** The panel's props for the held view's `clocks`, with no absent seats. */
 const panel = (clocks: ReadonlyArray<DecisionClock>) => ({ clocks, absent: [], finished: false })

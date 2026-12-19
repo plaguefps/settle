@@ -107,9 +107,8 @@ const choices = (next: Random, game: Game, seat: SeatId, turn: PlayerTurn): Turn
 
 	const proposals = (contexts: readonly { expected: TurnToken; to: SeatId }[]) =>
 		Array.flatMap(contexts, context =>
-			Option.toArray(
+			terms(next, own).pipe(
 				Option.map(
-					terms(next, own),
 					terms =>
 						({
 							kind: "propose-trade",
@@ -118,6 +117,7 @@ const choices = (next: Random, game: Game, seat: SeatId, turn: PlayerTurn): Turn
 							terms,
 						}) satisfies TurnAttempt,
 				),
+				Option.toArray,
 			),
 		)
 
@@ -140,13 +140,14 @@ const choices = (next: Random, game: Game, seat: SeatId, turn: PlayerTurn): Turn
 			return [
 				[...Option.toArray(turn.accept)],
 				[turn.close],
-				Option.toArray(
-					Option.flatMap(turn.counter, expected =>
+				turn.counter.pipe(
+					Option.flatMap(expected =>
 						Option.map(
 							terms(next, own),
 							terms => ({ kind: "counter-trade", expected, terms }) satisfies TurnAttempt,
 						),
 					),
+					Option.toArray,
 				),
 			]
 		case "offering":
@@ -349,14 +350,20 @@ const attemptsIn = (turn: PlayerTurn): readonly TurnToken[] => {
 				...Array.map(turn.builds, attempt => attempt.expected),
 				...Array.map(turn.maritime, attempt => attempt.expected),
 				turn.endTurn.expected,
-				...Option.toArray(Option.map(turn.buy, attempt => attempt.expected)),
+				...turn.buy.pipe(
+					Option.map(attempt => attempt.expected),
+					Option.toArray,
+				),
 				...Array.map(turn.plays, attempt => attempt.expected),
 			]
 		case "proposing":
 			return Array.map(turn.proposals, context => context.expected)
 		case "responding":
 			return [
-				...Option.toArray(Option.map(turn.accept, attempt => attempt.expected)),
+				...turn.accept.pipe(
+					Option.map(attempt => attempt.expected),
+					Option.toArray,
+				),
 				...Option.toArray(turn.counter),
 				turn.close.expected,
 			]

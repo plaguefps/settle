@@ -220,13 +220,23 @@ const Snapshot = Schema.Struct({
 
 type Snapshot = typeof Snapshot.Type
 
-function roadLength(game: Snapshot, seat: SeatId): number {
-	const edges = Array.filter(game.board.edges, edge =>
-		Array.some(game.roads, road => road.seat === seat && road.edge === edge.id),
+/** The public pieces that road lengths and bank rates follow from. A `PlayerView` carries them too. */
+export type PublicPieces = Pick<Snapshot, "board" | "roads" | "buildings">
+
+/** The length of the seat's longest road: no edge twice, and not through another seat's building. */
+export function roadLength({
+	pieces,
+	seat,
+}: {
+	readonly pieces: PublicPieces
+	readonly seat: SeatId
+}): number {
+	const edges = Array.filter(pieces.board.edges, edge =>
+		Array.some(pieces.roads, road => road.seat === seat && road.edge === edge.id),
 	)
 
 	const blocked = (vertex: VertexId) =>
-		Array.some(game.buildings, building => building.vertex === vertex && building.seat !== seat)
+		Array.some(pieces.buildings, building => building.vertex === vertex && building.seat !== seat)
 
 	const walk = (vertex: VertexId, used: number, length: number): number => {
 		if (length > 0 && blocked(vertex)) return length
@@ -251,7 +261,7 @@ function roadLength(game: Snapshot, seat: SeatId): number {
 function resolveRoadHolder(game: Snapshot): Option.Option<SeatId> {
 	const lengths = Array.map(game.seats, seat => ({
 		seat: seat.id,
-		length: roadLength(game, seat.id),
+		length: roadLength({ pieces: game, seat: seat.id }),
 	}))
 
 	const maximum = Math.max(5, ...Array.map(lengths, item => item.length))
@@ -1047,7 +1057,14 @@ function build(game: Game, attempt: BuildAttempt, revision: GameRevision): Game 
 	return settleTransition({ ...game, ...occupancy, seats, revision })
 }
 
-function bestRates(game: Game, seat: SeatId): globalThis.Record<Resource, 2 | 3 | 4> {
+/** How many cards of each resource the bank takes from the seat for one, from the ports it has. */
+export function bestRates({
+	pieces,
+	seat,
+}: {
+	readonly pieces: Pick<PublicPieces, "board" | "buildings">
+	readonly seat: SeatId
+}): globalThis.Record<Resource, 2 | 3 | 4> {
 	const rates: globalThis.Record<Resource, 2 | 3 | 4> = {
 		lumber: 4,
 		wool: 4,
@@ -1056,13 +1073,15 @@ function bestRates(game: Game, seat: SeatId): globalThis.Record<Resource, 2 | 3 
 		ore: 4,
 	}
 
-	for (const port of game.board.ports) {
+	for (const port of pieces.board.ports) {
 		// Generated ports reference board edges; a missing edge means corrupt board topology.
-		const edge = Option.getOrThrow(Array.findFirst(game.board.edges, edge => edge.id === port.edge))
+		const edge = Option.getOrThrow(
+			Array.findFirst(pieces.board.edges, edge => edge.id === port.edge),
+		)
 
 		if (
 			!Array.some(
-				game.buildings,
+				pieces.buildings,
 				building => building.seat === seat && edge.vertices.includes(building.vertex),
 			)
 		)
@@ -1082,7 +1101,7 @@ function rejectMaritime(game: Game, attempt: MaritimeAttempt): Option.Option<Tur
 
 	if (
 		player(game, attempt.expected.seat).hand[attempt.give] <
-		bestRates(game, attempt.expected.seat)[attempt.give]
+		bestRates({ pieces: game, seat: attempt.expected.seat })[attempt.give]
 	)
 		return Option.some({ kind: "unaffordable" })
 
@@ -1198,7 +1217,7 @@ export const attemptTurn = ({
 		const rejection = rejectMaritime(game, attempt)
 
 		if (Option.isSome(rejection)) return { kind: "rejected", reason: rejection.value }
-		const rate = bestRates(game, attempt.expected.seat)[attempt.give]
+		const rate = bestRates({ pieces: game, seat: attempt.expected.seat })[attempt.give]
 
 		const seats = Array.map(game.seats, seat =>
 			seat.id !== attempt.expected.seat
@@ -1666,7 +1685,7 @@ function readyTurn(
 				)
 			: [],
 		builds,
-		rates: bestRates(game, viewer),
+		rates: bestRates({ pieces: game, seat: viewer }),
 		maritime: Array.filter(
 			Array.flatMap(Resource.literals, give =>
 				Array.map(
@@ -1787,7 +1806,7 @@ export const projectFor = ({
 			id: seat.id,
 			handCount: total(seat.hand),
 			developmentCount: seat.development.ready.length + seat.development.new.length,
-			roadLength: roadLength(game, seat.id),
+			roadLength: roadLength({ pieces: game, seat: seat.id }),
 			buildingPoints: buildingPoints(game, seat.id),
 			longestRoad: Option.contains(game.awards.longestRoad, seat.id),
 			largestArmy: Option.contains(game.awards.largestArmy, seat.id),

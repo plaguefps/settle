@@ -1,6 +1,6 @@
 # @settle/bots
 
-The decision core of Settle's heuristic bot. The game room calls it when a seat's decision clock runs out, and for every decision an absent seat owes (`apps/server/src/durable-objects/game-room/timeouts.ts`), giving it only `viewFor` that seat. [Bots](../../docs/bots.md) describes its behaviour, known limits, and future work.
+The decision core of Settle's heuristic bot. The game room calls it for every decision owed by a seat the host gave to a bot, for every decision an absent seat owes, and when a seat's decision clock runs out (`apps/server/src/durable-objects/game-room/timeouts.ts`), giving it only `viewFor` that seat. [Bots](../../docs/bots.md) describes its behaviour, known limits, and future work.
 
 ## API
 

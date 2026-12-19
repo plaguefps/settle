@@ -1,6 +1,6 @@
 # Room
 
-Drive a private room from one preview tab per seat against the local worker. The room owns the game. Each tab shows only its own seat's hand, development cards, and legal controls, with counts for every other seat.
+Drive a private room from one preview tab per seat against the local worker. The room owns the game. Each tab shows only its own seat's hand, development cards, and legal controls, with counts for every other seat. A seat the host gave to a bot needs no tab.
 
 ## Launch the stack
 
@@ -12,7 +12,7 @@ grep -m1 'Done:' "$RUN/dev.log"   # wait for: Done: 2 succeeded
 grep -o "url: '[^']*'" "$RUN/dev.log"   # your site's origin
 ```
 
-Every decision runs on a room clock (180 s placement turn, 10 s roll, 60 s turn plus 15 s per action up to 90 s, 10 s robber, victim, free road and offer, 15 s discard window). A manual journey that pauses longer than a clock sees the room act for the seat. Start the stack with `SETTLE_CLOCK_SCALE=<factor>` in its environment to scale every clock: `10` for slow manual play, `0.2` for the clocks journey. The worker logs `GameRoom instance started` with the `clockScale` it read. Only the worker's environment sets it; no request can.
+Every decision runs on a room clock (180 s placement turn, 10 s roll, 60 s turn plus 15 s per action up to 90 s, 10 s robber, victim, free road and offer, 15 s discard window). A manual journey that pauses longer than a clock sees the room act for the seat. Start the stack with `SETTLE_CLOCK_SCALE=<factor>` in its environment to scale every clock: `10` for slow manual play, `0.5` for the solo journey, `0.2` for the clocks and absent journeys. The scale also applies to the bots' half-second pause. The worker logs `GameRoom instance started` with the `clockScale` it read. Only the worker's environment sets it; no request can.
 
 Every resource must log `(local)`: `[Backend] created (local)` and `[Web] created (local)`. Never run `alchemy deploy`. Stop the stack with `kill -- -$(cat "$RUN/dev.pid")` and confirm that the ports your log names are free. The Alchemy sidecar that serves both ports runs in its own session, so a port can stay busy after that. Then read the listener's PID from `ss -ltnp`, confirm its command runs from your checkout and its process group is not your shell's, and stop that group.
 
@@ -50,6 +50,14 @@ Open each with `preview_open({url, reuseExistingTab:false, open:false})` and kee
 `#clock-status` under the connection banner lists the public clocks as plain text, the decision on screen first: `Seat A to roll: 7 s left.`, `Seats B and C to discard: 3 s left.`, `Seat A to finish the turn: 52 s left, paused.` while a sub-decision pauses the turn, and `Seat B ran out of time; the room is playing its placement.` while the bot plays one out. Every tab shows the same clocks. The lobby and a won game show none.
 
 Proof with one idle tab (scale 0.2): the idle seat's first placement turn runs out, its pieces appear, it goes absent (its tab shows `Disconnected for inactivity.`) and the bot places its second turn at once; it presses `Join again` and every log reads `Seat B joined again.`; its roll runs out and every log reads `Seat B's clock ran out; the room played roll for it.`; its turn runs out, the log ends that turn with `The bot played end-turn for absent seat B.`, and its tab shows `Disconnected for inactivity.`; an offer to it before its turn reads `The offer from seat A to seat B expired: ...` with no cards moved; and a discard window nobody answers ends with `Seat X discarded N cards.` for every owing seat. `apps/web/test/verify-rooms.mjs` with `ROOM_JOURNEY=clocks` drives exactly this.
+
+## Bots
+
+In the lobby, only the host's tab shows `Add a bot` (`#add-bot`), and only while a seat is free. Each click seats a bot in the lowest free seat: the row reads `Seat B: bot` in every tab, and every log reads `A bot took seat B.`. The bot's row has the same `Remove` (`#remove-seat-B`) as a player's, and the log then reads `The bot left seat B.`. One player and two bots enable `#start-game`. A join with every seat taken is refused with the same message as any full room until the host removes a bot.
+
+In the game, a bot's panel heading ends with `(bot)`. `#clock-status` reads `Seat B to roll: the bot is playing.` with no time left and never says a bot is away. Its moves come about half a second apart, and their log lines read like a player's, without `The bot played`. An offer to it logs `The bot in seat B declined the offer from seat A: ...`. A discard window that a player also owes keeps its countdown for that player.
+
+`apps/web/test/verify-rooms.mjs` with `ROOM_JOURNEY=solo` proves this from one tab through to a winner. It fails on a page error, a second tab, a closed room socket, any move marked as made by the room for a player, or a bot that never built.
 
 ## Absent seats
 

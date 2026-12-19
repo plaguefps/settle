@@ -1,6 +1,6 @@
 # Settle
 
-Settle is a browser-based adaptation of base Catan for three or four players. Friends play a complete game in a private room, each from their own browser, from initial placement through own-turn victory. The room runs on a local worker. It is not deployed yet.
+Settle is a browser-based adaptation of base Catan for three or four players. Friends play a complete game in a private room, each from their own browser, from initial placement through own-turn victory. Bots can fill empty seats, so one person can also play alone. The room runs on a local worker. It is not deployed yet.
 
 ## Run locally
 
@@ -15,7 +15,7 @@ Open the `url` it prints, [localhost:5199](http://localhost:5199) unless that po
 
 ## Rooms and seats
 
-Choose **Create a room**. You become seat A, the host, and the address becomes the invite link `/r/<code>`. Share it. Each player who opens the link and joins takes the next open seat. The host can remove a player before the game starts. Start once seats A to C or A to D are taken.
+Choose **Create a room**. You become seat A, the host, and the address becomes the invite link `/r/<code>`. Share it. Each player who opens the link and joins takes the next open seat. Before the game starts, the host can choose **Add a bot** to give the next open seat to a bot, and can remove a player or a bot. Start once seats A to C or A to D are taken. To play alone, add two or three bots. Bots play the whole game and decline every trade offer; [Bots](docs/bots.md) says how they play.
 
 A seat belongs to the browser that joined. Reloading or reconnecting returns to the same seat. To play several seats on one machine, open each in a separate browser profile, or use the hosts `b.localhost`, `c.localhost`, and `d.localhost` on the same port.
 

@@ -374,6 +374,40 @@ export const places = ({ page }: Tab, piece: "settlement" | "road") =>
 		return id
 	})
 
+export const roll = byId("roll")
+
+/** Lets the bots move, one at a time, until `tab` shows `ready`. */
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a step, called with its table as every step is.
+export const untilShown = (table: Table, tab: Tab, ready: Locator.Locator) =>
+	Effect.gen(function* () {
+		// A bot's whole turn is far shorter than this.
+		for (let moves = 0; moves < 200; moves++) {
+			if (tab.page.root.all(ready).length > 0) return
+			yield* passes(table, pace)
+		}
+
+		yield* tab.page.expect(ready).toExist()
+	})
+
+/** The player rolls, moves the robber if the roll was a seven, and ends the turn. */
+export const takesTurn = ({ page }: Tab) =>
+	Effect.gen(function* () {
+		yield* page.click(roll)
+
+		if (page.root.all(Locator.text("Robber hex target")).length > 0) {
+			// The first option asks for a choice.
+			const hex = yield* Effect.fromOption(Array.get(page.root.all(targets), 1))
+			const id = yield* Effect.fromNullishOr(hex.attrs?.value)
+
+			yield* page.change(target, id)
+			yield* page.click("Move robber to hex")
+
+			if (page.root.all(byId("victim-0")).length > 0) yield* page.click(byId("victim-0"))
+		}
+
+		yield* page.click("End turn")
+	})
+
 /** The room as it is stored, which must still be there. */
 export const storedRoom = ({ room }: Table) =>
 	Effect.map(room.stored, read =>

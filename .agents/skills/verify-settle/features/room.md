@@ -12,7 +12,7 @@ grep -m1 'Done:' "$RUN/dev.log"   # wait for: Done: 2 succeeded
 grep -o "url: '[^']*'" "$RUN/dev.log"   # your site's origin
 ```
 
-Every decision runs on a room clock (180 s placement turn, 10 s roll, 60 s turn plus 15 s per action up to 90 s, 10 s robber, victim, free road and offer, 15 s discard window). A manual journey that pauses longer than a clock sees the room act for the seat. Start the stack with `SETTLE_CLOCK_SCALE=<factor>` in its environment to scale every clock: `10` for slow manual play, `0.5` for the solo journey, `0.2` for the clocks and absent journeys. The scale also applies to the bots' half-second pause. The worker logs `GameRoom instance started` with the `clockScale` it read. Only the worker's environment sets it; no request can.
+Every decision runs on a room clock (180 s placement turn, 10 s roll, 60 s turn plus 15 s per action up to 90 s, 10 s robber, victim, free road and offer, 15 s discard window). A manual journey that pauses longer than a clock sees the room act for the seat. Start the stack with `SETTLE_CLOCK_SCALE=<factor>` in its environment to scale every clock: `10` for slow manual play, `0.5` for the solo journey, `0.2` for the clocks and absent journeys, `2` for the pause journey, `0.01` for the delete journey. The scale also applies to the hour an empty room stays open. At `0.01` that is 36 seconds, and every other empty room in your checkout's local storage goes with it, so do not run it beside rooms you want to keep. The scale also applies to the bots' half-second pause. The worker logs `GameRoom instance started` with the `clockScale` it read. Only the worker's environment sets it; no request can.
 
 Every resource must log `(local)`: `[Backend] created (local)` and `[Web] created (local)`. Never run `alchemy deploy`. Stop the stack with `kill -- -$(cat "$RUN/dev.pid")` and confirm that the ports your log names are free. The Alchemy sidecar that serves both ports runs in its own session, so a port can stay busy after that. Then read the listener's PID from `ss -ltnp`, confirm its command runs from your checkout and its process group is not your shell's, and stop that group.
 
@@ -61,8 +61,16 @@ In the game, a bot's panel heading ends with `(bot)`. `#clock-status` reads `Sea
 
 ## Absent seats
 
+The moves in this section need at least one other player's tab connected. With none, the game pauses ([nobody connected](#nobody-connected)).
+
 A seat whose placement or turn clock runs out is absent. Its tabs close with `Disconnected for inactivity.`, the notice `You were disconnected for inactivity: ...`, and only `Join again` (`#rejoin-room`): no `Reconnect now`, and the tab opens no socket on its own. Every other tab's `#clock-status` shows `Seat B is away: its turn ran out of time. A bot plays it until it joins again.`, its log shows `Seat B ran out of time and is away. ...`, and the bot's moves read `The bot played <kind> for absent seat B.` (`#clock-status` reads `Seat B to roll: the bot is playing.` and so on). No clock runs for an absent seat: its roll, turn, robber, victim, free roads, and discards go about half a second after they arrive, and an offer to it reads `The bot declined for absent seat B the offer from seat A: ...` half a second after it is sent. A discard window a present seat also owes keeps its countdown for that seat. Only placement and turn clocks make a seat absent.
 
 `Join again`, or opening the invite link, takes the seat back at once (those sockets carry `?join=1`, and so does each retry of one that has not opened; a reconnect after an open socket drops does not, so a tab whose network dropped while it went absent lands on `Disconnected for inactivity.` when the network returns, and no other tab logs it joining until `Join again`): the tab shows `Connected.`, other tabs log `Seat B joined again.` and drop the away line, and the seat's next decision runs its normal countdown. `apps/web/test/verify-rooms.mjs` with `ROOM_JOURNEY=absent` (scale 0.2) drives this with a declined offer and a timed bot roll.
+
+## Nobody connected
+
+When the last player's tab closes, drops, or is disconnected for inactivity, the game pauses: no clock runs out and no bot moves. Bot seats and absent seats do not count as connected. Opening the invite link again in the same browser shows the same view, with the time each clock had left when the tab closed. A solo player disconnected for inactivity sees a notice ending `While another player is connected, a bot plays your seat; otherwise the game waits for you. Join again to take it back.`, and `Join again` continues the game on a fresh clock.
+
+After an hour with nobody connected the room is deleted, in any phase. The worker logs `GameRoom deleted: nobody was connected`. Opening the link then shows `Not seated in this room.`, and joining shows `This room does not exist. Check the invite link.` with `Start a new room`. `apps/web/test/verify-rooms.mjs` drives this with `ROOM_JOURNEY=pause` (scale 2) and `ROOM_JOURNEY=delete` (scale 0.01).
 
 Record each step as passed, failed, or skipped. Close every tab you opened and stop the stack.

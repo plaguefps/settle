@@ -23,6 +23,8 @@ Each browser shows only its own resources and development cards. Other seats app
 
 Every decision runs on a clock that every seat can see. When a clock runs out, the room makes that decision for the seat. If your placement or turn runs out of time, the room also disconnects you for inactivity and a bot plays your seat at once from then on; every seat sees that you are away. Choose **Join again**, or open the invite link, to take your seat back where the bot left off. The page never reconnects on its own after an inactivity disconnect, and a page that lost its network while you were away does not take your seat back when the network returns: it shows the disconnect and waits for **Join again**.
 
+The game goes on without you only while another player is connected. When the last player leaves, alone with bots or not, the game pauses: no clock runs and no bot moves. The room stays open for one hour. Open the invite link within it and the game continues where it stopped, with the time each clock had left. After an hour with nobody connected the room is deleted, whether it is a lobby, a running game, or a finished one.
+
 ## Initial placement
 
 On your turn, click or tap a marked vertex to place a settlement, then a marked edge to place its touching road. Alternatively, choose a target from the labeled selector and confirm with **Place settlement** or **Place road**.

@@ -314,7 +314,7 @@ export const inProcessRoom = Effect.gen(function* () {
 
 			return {
 				create: hash => ask(room => room.create(hash)),
-				claim: (hash, held) => ask(room => room.claim(hash, held)),
+				claim: (hash, held, heldOnly) => ask(room => room.claim(hash, held, heldOnly)),
 				fetch: request =>
 					ask(room => room.fetch.pipe(Effect.provideService(HttpServerRequest, request))),
 			}

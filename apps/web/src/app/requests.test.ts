@@ -56,6 +56,7 @@ const refusals = [
 	[409, "room-exists"],
 	[409, "seat-taken"],
 	[409, "started"],
+	[409, "no-seat"],
 	[409, "ambiguous-seat"],
 	[503, "room-unavailable"],
 ] as const
@@ -77,19 +78,27 @@ describe("create and claim requests", () => {
 			expect(message).toEqual(Message.ClaimedSeat({ seat: "C" }))
 
 			expect(sent).toEqual([
-				{ method: "POST", url: `${origin}/api/rooms/${code}/seats`, body: '{"seat":"B"}' },
+				{
+					method: "POST",
+					url: `${origin}/api/rooms/${code}/seats`,
+					body: '{"seat":"B","heldOnly":false}',
+				},
 			])
 		})
 	})
 
-	it("a probe posts the seat this browser holds and returns the seat the room assigned", () => {
+	it("a probe asks only for a seat this browser holds, and returns the one the room names", () => {
 		const { sent, fetch } = server(reply(200, `{"code":"${code}","seat":"C"}`))
 
 		return run(ProbeSeat.make({ origin, code, seat: "A" }).effect, fetch).then(message => {
 			expect(message).toEqual(Message.ProbedSeat({ seat: "C" }))
 
 			expect(sent).toEqual([
-				{ method: "POST", url: `${origin}/api/rooms/${code}/seats`, body: '{"seat":"A"}' },
+				{
+					method: "POST",
+					url: `${origin}/api/rooms/${code}/seats`,
+					body: '{"seat":"A","heldOnly":true}',
+				},
 			])
 		})
 	})

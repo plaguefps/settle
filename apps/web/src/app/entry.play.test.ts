@@ -112,7 +112,11 @@ describe("entry", () => {
 			yield* tab.click("Join this room")
 			yield* tab.expect(byId("join-room")).toHaveText("Joining…")
 			expect(room.requests).toEqual([
-				{ method: "POST", url: `${origin}/api/rooms/${code}/seats`, body: '{"seat":"B"}' },
+				{
+					method: "POST",
+					url: `${origin}/api/rooms/${code}/seats`,
+					body: '{"seat":"B","heldOnly":false}',
+				},
 			])
 			expect(room.dialed()).toEqual([joinUrl])
 

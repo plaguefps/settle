@@ -711,7 +711,11 @@ describe("refused sockets", () => {
 		["started", "leave", "This game has started, so its seats are closed."],
 		["seat-taken", "leave", "Every seat in this room is taken."],
 		["forbidden-origin", "reload", "The room refused this page's origin."],
-		["no-seat", "reload", "The room refused the request (no-seat)."],
+		[
+			"no-seat",
+			"reload",
+			"This browser no longer holds a seat in this room. Reload the room to join again.",
+		],
 	] as const)
 		it(`stops on a ${refusal} probe and offers ${control}`, () => {
 			const after = run(probing.model, [Message.RefusedProbe({ reason: refusal })])
@@ -820,9 +824,7 @@ describe("refused sockets", () => {
 			seated: true,
 		})
 
-		const reseated = Option.some(
-			"The room no longer knew this browser's seat, so it gave this browser seat C.",
-		)
+		const reseated = Option.some("This browser now holds seat C in this room.")
 
 		expect(moved.model.notice).toEqual(reseated)
 

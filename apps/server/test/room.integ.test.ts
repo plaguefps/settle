@@ -4,7 +4,7 @@ import * as Test from "@alchemy.run/test/Vitest"
 import { NodeSocket } from "@effect/platform-node"
 import { type SeatId } from "@settle/game-engine"
 import {
-	type ClaimSeat,
+	ClaimSeat,
 	ClaimedSeat,
 	ClientFrame,
 	type ClientMessage,
@@ -61,7 +61,7 @@ const post = <A, I>(
 	origin: string,
 	path: string,
 	schema: Schema.Codec<A, I>,
-	body: ClaimSeat | Record<string, never>,
+	body: typeof ClaimSeat.Encoded | Record<string, never>,
 	cookie = "",
 ) =>
 	Effect.gen(function* () {

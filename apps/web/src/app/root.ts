@@ -337,11 +337,14 @@ export const createRoomLayer = CreateRoom.toLayer(
 
 const ClaimArgs = Schema.Struct({ origin: Schema.String, code: RoomCode, seat: SeatId })
 
-/** One claim: the seat the room assigned, or why it gave none. */
-const claim = ({ origin, code, seat }: typeof ClaimArgs.Type) =>
+/**
+ * One claim: the seat the room assigned, or why it gave none. With `heldOnly`
+ * the room never assigns a seat this browser does not already hold.
+ */
+const claim = ({ origin, code, seat }: typeof ClaimArgs.Type, heldOnly: boolean) =>
 	Effect.gen(function* () {
 		const rooms = yield* roomsClient(origin)
-		const claimed = yield* rooms.claim({ params: { code }, payload: { seat } })
+		const claimed = yield* rooms.claim({ params: { code }, payload: { seat, heldOnly } })
 
 		return claimed.seat
 	}).pipe(
@@ -361,7 +364,7 @@ export const claimSeatLayer = ClaimSeat.toLayer(
 		const client = yield* HttpClient.HttpClient
 
 		return args =>
-			claim(args).pipe(
+			claim(args, false).pipe(
 				Effect.match({
 					onSuccess: seat => Message.ClaimedSeat({ seat }),
 					onFailure: reason => Message.RefusedClaim({ reason }),
@@ -373,8 +376,9 @@ export const claimSeatLayer = ClaimSeat.toLayer(
 
 /**
  * A claim the tab sends by itself, only to learn why the socket keeps failing;
- * see {@link probeAfter}. Its own Command, so the buttons never say "Joining…"
- * for it.
+ * see {@link probeAfter}. It asks only for a seat this browser already holds,
+ * so it can never take a free seat. Its own Command, so the buttons never say
+ * "Joining…" for it.
  */
 export class ProbeSeat extends Command.Service<ProbeSeat>()("rooms/ProbeSeat", {
 	args: ClaimArgs,
@@ -386,7 +390,7 @@ export const probeSeatLayer = ProbeSeat.toLayer(
 		const client = yield* HttpClient.HttpClient
 
 		return args =>
-			claim(args).pipe(
+			claim(args, true).pipe(
 				Effect.match({
 					onSuccess: seat => Message.ProbedSeat({ seat }),
 					onFailure: reason => Message.RefusedProbe({ reason }),
@@ -513,6 +517,10 @@ const refusalText = (reason: string) =>
 	Match.value(reason).pipe(
 		Match.when("no-room", () => "This room does not exist. Check the invite link."),
 		Match.when("started", () => "This game has started, so its seats are closed."),
+		Match.when(
+			"no-seat",
+			() => "This browser no longer holds a seat in this room. Reload the room to join again.",
+		),
 		Match.when("seat-taken", () => "Every seat in this room is taken."),
 		Match.when("room-unavailable", () => "This room is unavailable right now. Try again later."),
 		Match.when("forbidden-origin", () => "The room refused this page's origin."),
@@ -1143,13 +1151,12 @@ export const updateApp = AppDef.update({
 				`The room still holds seat ${seat} for this browser but did not open its connection. Retrying (attempt ${failedAttempts(model.connection)}).`,
 			)
 
-		// Only a lobby claim can hand a browser a seat it did not hold; say so. The probe
-		// is not a join: its socket carries the marker only if the player's own join has not opened.
+		// The probe takes no seat, so this browser holds another one by now: another of its tabs
+		// joined again. Say so. The probe is not a join: its socket carries the marker only if the
+		// player's own join has not opened.
 		return connect(
 			seated($, seat).evolve({
-				notice: Option.some(
-					`The room no longer knew this browser's seat, so it gave this browser seat ${seat}.`,
-				),
+				notice: Option.some(`This browser now holds seat ${seat} in this room.`),
 			}),
 			0,
 		)
@@ -1292,11 +1299,11 @@ export const updateApp = AppDef.update({
 			})
 
 		// The browser cannot read why an upgrade failed. One claim asks the room: with this
-		// browser's cookie it returns the held seat and sets no new one. A tab that holds no
-		// seat, or has a request in flight, does not probe. Neither does a tab in the lobby:
-		// there a claim whose cookie matches nothing takes a fresh seat, which would quietly
-		// re-seat a player the host removed while their socket was down. Once the game has
-		// started, a claim can only return a held seat or be refused.
+		// browser's cookie it returns the held seat and sets no new one. It asks only for a held
+		// seat, so a player the host removed while their socket was down is told so, and is never
+		// quietly seated again. A tab that holds no seat, or has a request in flight, does not
+		// probe. Neither does a tab in the lobby: it keeps retrying, and its Join again takes a seat
+		// only when the player asks.
 		if (
 			Option.isNone(model.seat) ||
 			Option.isNone(model.code) ||

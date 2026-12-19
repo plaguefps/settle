@@ -298,9 +298,10 @@ export const gameRoom = Effect.map(
 
 				/**
 				 * Claims the lowest free seat for `hash`. `held` holds the hash of every seat
-				 * cookie the request already carried.
+				 * cookie the request already carried. With `heldOnly` the caller gets only the
+				 * seat one of them holds, and nothing in the room changes.
 				 */
-				claim: (hash: string, held: ReadonlyArray<string>) =>
+				claim: (hash: string, held: ReadonlyArray<string>, heldOnly: boolean) =>
 					atomic(
 						Effect.gen(function* () {
 							const decoded = Schema.decodeOption(Schema.Struct({ hash: SecretHash }))({ hash })
@@ -313,13 +314,21 @@ export const gameRoom = Effect.map(
 							if (read.kind === "unavailable")
 								return { kind: "room-unavailable" } satisfies ClaimOutcome
 
-							const claimed = claimSeat({
-								room: read.room,
-								...decoded.value,
-								held: Array.getSomes(
-									Array.map(held, candidate => Schema.decodeOption(SecretHash)(candidate)),
-								),
-							})
+							const cookies = Array.getSomes(
+								Array.map(held, candidate => Schema.decodeOption(SecretHash)(candidate)),
+							)
+
+							if (heldOnly)
+								return Result.match(heldSeat({ room: read.room, held: cookies }), {
+									onFailure: (refusal): ClaimOutcome => refusal,
+									onSuccess: holding =>
+										Option.match(holding, {
+											onNone: (): ClaimOutcome => ({ kind: "no-seat" }),
+											onSome: (seat): ClaimOutcome => ({ kind: "claimed", seat, fresh: false }),
+										}),
+								})
+
+							const claimed = claimSeat({ room: read.room, ...decoded.value, held: cookies })
 
 							if (Result.isFailure(claimed)) return claimed.failure satisfies ClaimOutcome
 

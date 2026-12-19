@@ -4,10 +4,5 @@ packages:
   - tests/*
 
 overrides:
-  vite@*: npm:@voidzero-dev/vite-plus-core@1.5.1
-  vitest@*: 5.1.0
-
-# Vite+ core uses the Vite+ version while satisfying the bundled Vitest Vite API.
-peerDependencyRules:
-  allowedVersions:
-    vite: 1.5.1
+  vite@*: npm:@voidzero-dev/vite-plus-core@8.4.2000
+  vitest@*: 5.1.2

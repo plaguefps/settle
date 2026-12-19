@@ -1,6 +1,4 @@
 import type { SeatId } from "@settle/game-engine"
-import { HtmlPlay } from "@effect/ui/html/testing"
-import { Locator, TestHost } from "@effect/ui/testing"
 import { type RoomCode, roomPaths } from "@settle/protocol"
 import { inProcessRoom, type PageEnd, upgraded } from "@settle/server/test/in-process"
 import { App, codeOf } from "@settle/web/src/app/application"
@@ -22,6 +20,8 @@ import {
 } from "effect"
 import { Cookies } from "effect/http"
 import { TestClock } from "effect/testing"
+import { HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { expect, vi } from "vite-plus/test"
 
 const origin = "https://settle.test"

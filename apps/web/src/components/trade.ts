@@ -1,4 +1,4 @@
-import type { Html } from "@effect/ui/html"
+import type { Html } from "effect/ui/html"
 import { type PlayerTurn, type SeatId, type TradeOffer } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { cn } from "cn"

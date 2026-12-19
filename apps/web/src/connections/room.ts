@@ -1,4 +1,3 @@
-import { Subscription } from "@effect/ui"
 import {
 	roomPaths,
 	ClientFrame,
@@ -24,6 +23,7 @@ import {
 	String as Str,
 } from "effect"
 import * as Socket from "effect/socket/Socket"
+import { Subscription } from "effect/ui"
 import { Message } from "../app/message"
 
 /** An open room socket: its reader and writer, the scope that owns them, and whether it is still up. */

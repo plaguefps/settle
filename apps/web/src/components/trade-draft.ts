@@ -1,8 +1,8 @@
-import { UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
 import { ProposalContext, SeatId, TradeTerms, TurnAttempt, TurnToken } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Option, Result, Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import { blankCards, CardFields, parseCards } from "../app/message"
 import { focusOn } from "../app/refs"
 

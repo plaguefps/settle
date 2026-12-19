@@ -9,13 +9,12 @@
 		"test": "vp test run"
 	},
 	"devDependencies": {
-		"@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@94271bb",
 		"@settle/game-engine": "workspace:*",
 		"@settle/protocol": "workspace:*",
 		"@settle/server": "workspace:*",
 		"@settle/tsconfig": "workspace:*",
 		"@settle/web": "workspace:*",
-		"effect": "4.1.6",
-		"vite-plus": "1.5.1"
+		"effect": "4.2.1",
+		"vite-plus": "1.10.0"
 	}
 }

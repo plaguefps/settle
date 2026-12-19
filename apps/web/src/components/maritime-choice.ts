@@ -1,7 +1,7 @@
-import { UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
 import { MaritimeAttempt, TurnAttempt } from "@settle/game-engine"
 import { Array, Option, Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 
 const MaritimeChoiceMessage = UiSchema.TaggedEnum({
 	ChoseExchange: { attempt: Schema.Option(MaritimeAttempt) },

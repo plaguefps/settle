@@ -1,7 +1,7 @@
 import type { SeatId } from "@settle/game-engine"
-import { Locator } from "@effect/ui/testing"
 import { roomPaths, type View } from "@settle/protocol"
 import { Array, Deferred, Effect, Option } from "effect"
+import { Locator } from "effect/ui/testing"
 import { afterEach, beforeEach, describe, expect, vi } from "vite-plus/test"
 import { reply } from "../../test/fake-server"
 import { code, origin, rollGame } from "../../test/room-fixture"

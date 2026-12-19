@@ -1,5 +1,5 @@
-import { Locator } from "@effect/ui/testing"
 import { Effect, Option } from "effect"
+import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
 import { purchaseGame } from "../../test/game-fixture"
 import { code, frameOf, offerGame, rollGame } from "../../test/room-fixture"

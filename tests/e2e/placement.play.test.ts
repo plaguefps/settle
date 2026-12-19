@@ -1,7 +1,7 @@
-import { Locator } from "@effect/ui/testing"
 import { ServerFrame } from "@settle/protocol"
 import { byId } from "@settle/web/test/play"
 import { Effect, Schema, String as Str } from "effect"
+import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
 import { expectConverged, logged, places, play, received, startGame } from "./table"
 

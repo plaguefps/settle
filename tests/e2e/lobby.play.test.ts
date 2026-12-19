@@ -1,7 +1,7 @@
-import { Locator } from "@effect/ui/testing"
 import { removedClose } from "@settle/protocol"
 import { byId } from "@settle/web/test/play"
 import { Effect, Option } from "effect"
+import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
 import {
 	clock,

@@ -1,4 +1,4 @@
-// oxlint-disable effecttsgo/unstable-api-usage -- effect/crypto, effect/encoding, and effect/http/Url are unstable modules in effect 4.1.6; the operator chose them over hand-rolled Web Crypto and URL parsing.
+// oxlint-disable effecttsgo/unstable-api-usage -- effect/crypto, effect/encoding, and effect/http/Url are unstable modules in effect 4.2.1; the operator chose them over hand-rolled Web Crypto and URL parsing.
 import { Array, Effect, Layer, Option, Result } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import { Hex } from "effect/encoding"

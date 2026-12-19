@@ -1,5 +1,5 @@
-import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 import { cn } from "cn"
 import { type Message } from "../app/message"
 import { focusRing, microLabel } from "./styles"
@@ -24,7 +24,7 @@ export const page = ({
 					.children(
 						h.span
 							.class(cn("text-39 leading-none text-gold"))
-							.attr("aria-hidden", String(true))
+							.attr("aria-hidden", "true")
 							.children("⬡"),
 						"Settle",
 					),

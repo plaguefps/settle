@@ -1,4 +1,4 @@
-import type { Html } from "@effect/ui/html"
+import type { Html } from "effect/ui/html"
 import { type LobbyView } from "@settle/protocol"
 import { cn } from "cn"
 import { Array, Option } from "effect"

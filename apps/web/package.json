@@ -12,24 +12,22 @@
 		"test": "vp test run"
 	},
 	"dependencies": {
-		"@effect/platform-browser": "4.1.6",
-		"@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@94271bb",
+		"@effect/platform-browser": "4.2.1",
 		"@settle/game-engine": "workspace:*",
 		"@settle/game-model": "workspace:*",
 		"@settle/protocol": "workspace:*",
 		"class-variance-authority": "0.7.1",
 		"cn": "0.5.2",
-		"effect": "4.1.6",
-		"pixi.js": "8.22.0"
+		"effect": "4.2.1",
+		"pixi.js": "8.24.0"
 	},
 	"devDependencies": {
-		"@effect/platform-node": "4.1.6",
-		"@effect/ui-devtools": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@94271bb",
-		"@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@94271bb",
+		"@effect/platform-node": "4.2.1",
+		"@effect/ui-devtools": "4.2.1",
 		"@settle/tsconfig": "workspace:*",
 		"@tailwindcss/vite": "4.3.5",
 		"tailwindcss": "4.3.5",
-		"vite": "npm:@voidzero-dev/vite-plus-core@1.5.1",
-		"vite-plus": "1.5.1"
+		"vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
+		"vite-plus": "1.10.0"
 	}
 }

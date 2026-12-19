@@ -1,7 +1,5 @@
 import type * as HttpClientError from "effect/http/HttpClientError"
 import { Clipboard } from "@effect/platform-browser"
-import { Command, Component } from "@effect/ui"
-import { Html } from "@effect/ui/html"
 import {
 	SeatId,
 	type PlayerView,
@@ -36,6 +34,8 @@ import {
 } from "effect"
 import { HttpClient } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
+import { Command, Component } from "effect/ui"
+import { Html } from "effect/ui/html"
 import { BoardAnimation, BoardAttempt } from "../canvas/board-renderer"
 import {
 	isNewer,

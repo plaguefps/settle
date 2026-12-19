@@ -17,6 +17,12 @@ export default defineConfig({
 		rules: {
 			"oxc/no-accumulating-spread": "error",
 			"effecttsgo/schema-sync": "off",
+			// Style rules that @effect/tsgo 0.78.0 added or widened. Effect UI's own docs give Commands a
+			// static layer, and the other three would restyle working code.
+			"effecttsgo/missed-pipeable-opportunity": "off",
+			"effecttsgo/missing-concurrency-option": "off",
+			"effecttsgo/no-static-layer-on-service": "off",
+			"effecttsgo/prefer-effect-number": "off",
 			"anti-slop-effect/no-run-sync-schema": "error",
 			"anti-slop-effect/no-nullish-absence": "error",
 			"anti-slop/no-array-filter-map": "error",
@@ -42,9 +48,9 @@ export default defineConfig({
 		},
 		overrides: [
 			{
-				// Effect UI is a public preview whose every export is marked experimental, and the web
-				// client's HTTP, socket and clipboard modules are marked unstable in effect 4.1.6, so both
-				// rules would flag each use. The pinned versions in apps/web/package.json are the guard.
+				// Every effect/ui export is marked experimental, and the web client's HTTP, socket and
+				// clipboard modules are marked unstable in effect 4.2.1, so both rules would flag each use.
+				// The pinned effect version in apps/web/package.json is the guard.
 				// The plays in tests/e2e drive that client, and the worker through effect/http.
 				files: ["apps/web/**", "tests/e2e/**"],
 				rules: {

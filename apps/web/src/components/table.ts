@@ -1,5 +1,5 @@
-import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 import { cn } from "cn"
 import { Option } from "effect"
 import { Message } from "../app/message"
@@ -68,7 +68,7 @@ export const tableSection = ({
 										"grid size-9.75 place-items-center rounded-full border border-line-soft text-10 narrow:size-7.25",
 									),
 								)
-								.attr("aria-hidden", String(true))
+								.attr("aria-hidden", "true")
 								.children("N ↑"),
 						),
 				),

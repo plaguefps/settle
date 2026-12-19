@@ -756,6 +756,8 @@ describe("trade", () => {
 
 		run(at(game, "B"), s =>
 			s
+				.expect(text("Seat A offers you 1 brick for your 1 ore."))
+				.toExist()
 				.expect(css("#trade-close-recipient"))
 				.toHaveText("Decline as seat B")
 				.expect(role("button", { name: "Counter as seat B" }))

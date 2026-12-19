@@ -26,6 +26,13 @@ export const VictimButton = Html.ref("VictimButton", "button")
 /** One per end of the offer: `recipient` declines it and `proposer` cancels it. */
 export const TradeClose = Html.ref("TradeClose", "button")
 
+/**
+ * Focuses `ref` once the render the update caused has committed, and scrolls only if it is out of
+ * sight. For a decision that arrives on another seat's turn and runs out in seconds.
+ */
+export const focusInSight = <N extends HTMLElement>(ref: Renderer.Ref<N>) =>
+	HtmlCommand.focus(ref, () => Component.noop)
+
 /** Focuses `ref` without scrolling, once the render the update caused has committed. */
 export const focusOn = <N extends HTMLElement>(ref: Renderer.Ref<N>) =>
 	HtmlCommand.focus(ref, () => Component.noop, { preventScroll: true })

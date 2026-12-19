@@ -121,8 +121,9 @@ export const turnControls = ({
 					),
 				)
 				.children(instruction, ...Option.toArray(ui.placementError)),
-			developmentControls({ screen, h }),
+			// An offer to this seat runs out in seconds, so it comes before everything else.
 			tradeControls({ screen, h }),
+			developmentControls({ screen, h }),
 			...turn.pipe(
 				Option.map(turn =>
 					h.div.children(

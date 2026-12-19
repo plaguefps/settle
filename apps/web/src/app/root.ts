@@ -48,6 +48,7 @@ import {
 import { BuildKind, formatTerms, Message } from "./message"
 import {
 	DiscardField,
+	focusInSight,
 	focusOn,
 	MaritimePair,
 	StatusBanner,
@@ -1020,7 +1021,7 @@ const focusFor = (view: RoomView) => {
 		case "actions":
 			return focusOn(MaritimePair)
 		case "responding":
-			return focusOn(TradeClose.at("recipient"))
+			return focusInSight(TradeClose.at("recipient"))
 		case "awaiting-roll":
 			return focusOn(RollButton)
 		case "discarding":

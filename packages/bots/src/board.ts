@@ -1,22 +1,25 @@
-import type { SeatId } from "@settle/game-engine"
-import type { Board, EdgeId, HexFace, HexId, Resource, VertexId } from "@settle/game-model"
+import { bestRates, roadLength, type PlayerView, type SeatId } from "@settle/game-engine"
+import {
+	type Board,
+	type EdgeId,
+	type HexFace,
+	type HexId,
+	Resource,
+	type VertexId,
+} from "@settle/game-model"
 import { Array, HashMap, HashSet, Option, pipe } from "effect"
 import { dual } from "effect/Function"
+import { type Income } from "./income"
 import { Weights } from "./weights"
 
 /**
- * Scoring helpers over public board data. They estimate value; they never
+ * Facts and estimates from public board data. They estimate value; they never
  * decide legality. Every attempt the bot submits is one the engine projected.
  */
 
-export type Occupancy = {
-	readonly buildings: ReadonlyArray<{
-		readonly vertex: VertexId
-		readonly seat: SeatId
-		readonly kind: "settlement" | "city"
-	}>
-	readonly roads: ReadonlyArray<{ readonly edge: EdgeId; readonly seat: SeatId }>
-}
+export type Occupancy = Pick<PlayerView, "buildings" | "roads">
+
+type Building = Occupancy["buildings"][number]
 
 const terrainResource = {
 	forest: "lumber",
@@ -34,7 +37,7 @@ export const pips = (face: HexFace): number =>
 export const resourceOf = (face: HexFace): Option.Option<Resource> =>
 	face.terrain === "desert" ? Option.none() : Option.some(terrainResource[face.terrain])
 
-/** The highest-scoring item; ties keep the earliest, so choices are deterministic. */
+/** The highest-scoring item; ties keep the earliest. */
 export const best: {
 	<A>(score: (item: A) => number): (items: ReadonlyArray<A>) => Option.Option<A>
 	<A>(items: ReadonlyArray<A>, score: (item: A) => number): Option.Option<A>
@@ -53,25 +56,50 @@ export const best: {
 	),
 )
 
-/** One seat's view of the board for one decision, with its lookups computed once. */
-export const scoring = ({
+type Near<A> = {
+	readonly score: (item: A) => number
+	/** The share of the best score that another may fall short by. */
+	readonly within: number
+}
+
+/**
+ * Every item that scores about as well as the best one, so a pick among them is
+ * never clearly worse.
+ */
+export const nearBest: {
+	<A>(near: Near<A>): (items: ReadonlyArray<A>) => ReadonlyArray<A>
+	<A>(items: ReadonlyArray<A>, near: Near<A>): ReadonlyArray<A>
+} = dual(2, <A>(items: ReadonlyArray<A>, { score, within }: Near<A>): ReadonlyArray<A> => {
+	const scored = Array.map(items, item => ({ item, value: score(item) }))
+	const top = Array.reduce(scored, -Infinity, (most, { value }) => Math.max(most, value))
+
+	return Array.map(
+		Array.filter(scored, ({ value }) => value >= top - within * Math.abs(top)),
+		({ item }) => item,
+	)
+})
+
+/** An open vertex the seat could settle, and the roads it still needs to get there, in order. */
+export type Spot = { readonly vertex: VertexId; readonly path: ReadonlyArray<EdgeId> }
+
+/** One seat's reading of the board for one decision, with its lookups computed once. */
+export const reading = ({
 	board,
 	occupancy,
 	seat,
+	seats,
 }: {
 	readonly board: Board
 	readonly occupancy: Occupancy
 	readonly seat: SeatId
+	/** Seats at the table, so dice rolled in a round. */
+	readonly seats: number
 }) => {
 	const hexes = HashMap.fromIterable(Array.map(board.hexes, hex => [hex.id, hex] as const))
 	const edges = HashMap.fromIterable(Array.map(board.edges, edge => [edge.id, edge] as const))
 
-	const vertexHexes = HashMap.fromIterable(
-		Array.map(
-			board.vertices,
-			vertex =>
-				[vertex.id, Array.getSomes(Array.map(vertex.hexes, id => HashMap.get(hexes, id)))] as const,
-		),
+	const vertices = HashMap.fromIterable(
+		Array.map(board.vertices, vertex => [vertex.id, vertex] as const),
 	)
 
 	const endpoints = (edge: EdgeId): ReadonlyArray<VertexId> =>
@@ -80,163 +108,172 @@ export const scoring = ({
 			Option.match({ onNone: () => [], onSome: found => found.vertices }),
 		)
 
-	const vertexNeighbors = HashMap.fromIterable(
-		Array.map(
-			board.vertices,
-			vertex =>
-				[
-					vertex.id,
-					pipe(
-						vertex.edges,
-						Array.flatMap(endpoints),
-						Array.filter(other => other !== vertex.id),
-					),
-				] as const,
-		),
-	)
-
-	const neighbors = (vertex: VertexId) =>
-		vertexNeighbors.pipe(
-			HashMap.get(vertex),
-			Option.getOrElse(() => []),
-		)
-
 	const hexesAt = (vertex: VertexId) =>
-		vertexHexes.pipe(
+		vertices.pipe(
 			HashMap.get(vertex),
-			Option.getOrElse(() => []),
+			Option.match({
+				onNone: () => [],
+				onSome: found => Array.getSomes(Array.map(found.hexes, id => HashMap.get(hexes, id))),
+			}),
 		)
 
-	const ports = HashMap.fromIterable(
-		Array.flatMap(board.ports, port =>
-			Array.map(
-				endpoints(port.edge),
-				vertex =>
-					[
-						vertex,
-						port.trade.kind === "generic" ? Weights.genericPort : Weights.specificPort,
-					] as const,
-			),
-		),
+	const taken = HashSet.fromIterable(Array.map(occupancy.roads, road => road.edge))
+
+	/** Each edge at a vertex with the vertex at its other end. */
+	const stepsFrom = (vertex: VertexId) =>
+		vertices.pipe(
+			HashMap.get(vertex),
+			Option.match({
+				onNone: () => [],
+				onSome: found =>
+					Array.flatMap(found.edges, edge =>
+						Array.map(
+							Array.filter(endpoints(edge), other => other !== vertex),
+							to => ({ edge, to }),
+						),
+					),
+			}),
+		)
+
+	const ownBuildings = Array.filter(occupancy.buildings, building => building.seat === seat)
+
+	const occupied = HashMap.fromIterable(
+		Array.map(occupancy.buildings, building => [building.vertex, building.seat] as const),
 	)
-
-	/** Resources produced at a vertex, once per producing hex. */
-	const resourcesAt = (vertex: VertexId) =>
-		Array.getSomes(Array.map(hexesAt(vertex), hex => resourceOf(hex.face)))
-
-	const own = Array.filter(occupancy.buildings, building => building.seat === seat)
-
-	const produced = HashSet.fromIterable(
-		Array.flatMap(own, building => resourcesAt(building.vertex)),
-	)
-
-	const occupied = HashSet.fromIterable(Array.map(occupancy.buildings, building => building.vertex))
 
 	/**
 	 * True when nothing stands on the vertex or next to it: the public half of
 	 * the distance rule, used only to estimate where the seat might settle.
 	 */
 	const isOpen = (vertex: VertexId) =>
-		!HashSet.has(occupied, vertex) &&
-		!Array.some(neighbors(vertex), neighbor => HashSet.has(occupied, neighbor))
-
-	/**
-	 * Value of a settlement on the vertex: production pips, distinct
-	 * resources, resources the seat does not yet produce, and any port.
-	 */
-	const vertexValue = (vertex: VertexId) => {
-		const pipsWhere = (keep: (face: HexFace) => boolean) =>
-			Array.reduce(hexesAt(vertex), 0, (sum, hex) => (keep(hex.face) ? sum + pips(hex.face) : sum))
-
-		return (
-			Weights.pip * pipsWhere(() => true) +
-			Weights.diversity * HashSet.size(HashSet.fromIterable(resourcesAt(vertex))) +
-			Weights.newResource *
-				pipsWhere(face => Option.exists(resourceOf(face), r => !HashSet.has(produced, r))) +
-			ports.pipe(
-				HashMap.get(vertex),
-				Option.getOrElse(() => 0),
-			)
-		)
-	}
+		!HashMap.has(occupied, vertex) &&
+		!Array.some(stepsFrom(vertex), ({ to }) => HashMap.has(occupied, to))
 
 	/** A road cannot continue through another seat's building. */
 	const passable = (vertex: VertexId) =>
-		!Array.some(
-			occupancy.buildings,
-			building => building.vertex === vertex && building.seat !== seat,
+		occupied.pipe(
+			HashMap.get(vertex),
+			Option.match({ onNone: () => true, onSome: holder => holder === seat }),
 		)
 
-	const reached = HashSet.fromIterable(
-		pipe(
-			occupancy.roads,
-			Array.filter(road => road.seat === seat),
-			Array.flatMap(road => endpoints(road.edge)),
-			Array.filter(passable),
-		),
+	/** Where the seat's next road could start: its buildings, and the ends of its roads. */
+	const network = pipe(
+		occupancy.roads,
+		Array.filter(road => road.seat === seat),
+		Array.flatMap(road => endpoints(road.edge)),
+		Array.filter(passable),
+		Array.appendAll(Array.map(ownBuildings, building => building.vertex)),
+		Array.dedupe,
 	)
 
-	const network = HashSet.union(
-		reached,
-		HashSet.fromIterable(Array.map(own, building => building.vertex)),
-	)
+	/** What the pieces on `buildings` earn in a round, and the bank rates their ports give. */
+	const incomeOf = (buildings: ReadonlyArray<Building>, owner: SeatId): Income => {
+		const cards = { lumber: 0, wool: 0, grain: 0, brick: 0, ore: 0 }
+
+		for (const building of buildings) {
+			if (building.seat !== owner) continue
+
+			for (const hex of hexesAt(building.vertex)) {
+				const resource = resourceOf(hex.face)
+
+				if (Option.isSome(resource))
+					cards[resource.value] +=
+						((building.kind === "city" ? 2 : 1) * pips(hex.face) * seats) / 36
+			}
+		}
+
+		return { cards, rates: bestRates({ pieces: { board, buildings }, seat: owner }) }
+	}
 
 	/**
-	 * Value of a road on the edge: the best open spot within
-	 * `Weights.roadReach` vertices of its new endpoint that the seat's roads do
-	 * not already reach, discounted by `Weights.roadDecay` per vertex to travel.
-	 * The search never walks back through the seat's network or through
-	 * another seat's building.
+	 * The open vertices that roads could still reach from `starts`, each by its
+	 * shortest way over free edges, with at most `Weights.roadReach` more roads.
 	 */
-	const roadValue = (edge: EdgeId) => {
-		let top = 0
-		let seen = HashSet.union(network, HashSet.fromIterable(endpoints(edge)))
+	const spotsFrom = (starts: ReadonlyArray<Spot>): ReadonlyArray<Spot> => {
+		let seen = HashSet.fromIterable(Array.map(starts, ({ vertex }) => vertex))
+		let frontier = starts
+		const spots: Array<Spot> = []
 
-		let frontier = Array.filter(
-			endpoints(edge),
-			vertex => !HashSet.has(network, vertex) && passable(vertex),
-		)
+		for (let roads = 0; roads <= Weights.roadReach; roads++) {
+			spots.push(...Array.filter(frontier, ({ vertex }) => isOpen(vertex)))
+			const next: Array<Spot> = []
 
-		for (let distance = 0; distance <= Weights.roadReach; distance++) {
-			for (const vertex of frontier) {
-				if (!isOpen(vertex)) continue
-				top = Math.max(top, vertexValue(vertex) * Weights.roadDecay ** distance)
-			}
+			for (const { vertex, path } of frontier)
+				for (const { edge, to } of stepsFrom(vertex)) {
+					if (HashSet.has(taken, edge) || HashSet.has(seen, to) || !passable(to)) continue
+					seen = HashSet.add(seen, to)
+					next.push({ vertex: to, path: [...path, edge] })
+				}
 
-			const next = pipe(
-				frontier,
-				Array.flatMap(neighbors),
-				Array.filter(vertex => !HashSet.has(seen, vertex) && passable(vertex)),
-				Array.dedupe,
-			)
-
-			seen = HashSet.union(seen, HashSet.fromIterable(next))
 			frontier = next
 		}
 
-		return top
+		return spots
 	}
 
-	const taken = HashSet.fromIterable(Array.map(occupancy.roads, road => road.edge))
+	/** Free edges at `ends`: where a road could go next. */
+	const freeEdges = (ends: ReadonlyArray<VertexId>, used: ReadonlyArray<EdgeId>) =>
+		pipe(
+			Array.flatMap(ends, stepsFrom),
+			Array.map(({ edge }) => edge),
+			Array.filter(edge => !HashSet.has(taken, edge) && !used.includes(edge)),
+			Array.dedupe,
+		)
+
+	const longest = roadLength({ pieces: { board, ...occupancy }, seat })
+
+	/**
+	 * The roads, at most `most`, that make the seat's longest road at least
+	 * `length`, taking at each step the one that lengthens it the most. None
+	 * when a step lengthens nothing or `most` are not enough.
+	 */
+	const extension = (length: number, most: number): Option.Option<ReadonlyArray<EdgeId>> => {
+		const path: Array<EdgeId> = []
+		const ends = [...network]
+
+		const lengthWith = (added: ReadonlyArray<EdgeId>) => {
+			const roads = [...occupancy.roads, ...Array.map(added, edge => ({ edge, seat }))]
+
+			return roadLength({ pieces: { board, ...occupancy, roads }, seat })
+		}
+
+		let reached = longest
+
+		while (reached < length && path.length < most) {
+			const next = best(
+				Array.map(freeEdges(ends, path), edge => ({ edge, length: lengthWith([...path, edge]) })),
+				option => option.length,
+			)
+
+			if (Option.isNone(next) || next.value.length <= reached) return Option.none()
+			path.push(next.value.edge)
+			ends.push(...Array.filter(endpoints(next.value.edge), passable))
+			reached = next.value.length
+		}
+
+		return reached < length ? Option.none() : Option.some(path)
+	}
 
 	return {
 		seat,
 		occupancy,
+		ownBuildings,
 		hex: (id: HexId) => HashMap.get(hexes, id),
-		hexesAt,
-		vertexValue,
-		roadValue,
-		/** Open vertices the seat's roads already reach: likely settlement spots. */
-		reachableSpots: reached.pipe(Array.fromIterable, Array.filter(isOpen)),
-		/** Unoccupied edges touching the seat's roads or buildings: where its next road could go. */
-		frontierEdges: pipe(
-			board.edges,
-			Array.filter(
-				edge =>
-					!HashSet.has(taken, edge.id) &&
-					Array.some(edge.vertices, vertex => HashSet.has(network, vertex)),
+		incomeOf,
+		/** The length of the seat's longest road. */
+		longest,
+		extension,
+		/** Where the seat could settle from the roads it has, nearest first. */
+		spots: spotsFrom(Array.map(network, vertex => ({ vertex, path: [] }))),
+		/** Where a first road on `edge` would lead, away from the seat's own buildings. */
+		spotsBeyond: (edge: EdgeId) =>
+			spotsFrom(
+				Array.map(
+					Array.filter(endpoints(edge), vertex => !HashMap.has(occupied, vertex)),
+					vertex => ({ vertex, path: [edge] }),
+				),
 			),
-			Array.map(edge => edge.id),
-		),
 	}
 }
+
+export type Reading = ReturnType<typeof reading>

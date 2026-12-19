@@ -539,6 +539,7 @@ describe("log", () => {
 			after: playing(frame, withCounts(view, after.phase, after.counts, after.hand)),
 			action: Option.none(),
 			absent: [],
+			bots: [],
 		})
 	}
 
@@ -1117,6 +1118,65 @@ describe("seat removal", () => {
 			const after = run(model, [Message.ClickedRemove({ seat })])
 			expect({ label, commands: after.commands }).toEqual({ label, commands: [] })
 		}
+	})
+
+	it("sends the host's bot once, and logs the seats bots take and leave", () => {
+		const alone = seatedWith(lobbyFrame("A", ["A"]))
+		const sent = run(alone, [Message.ClickedAddBot()])
+
+		expect(sent.commands).toEqual([
+			{ name: "rooms/SendFrame", args: { message: { kind: "add-bot", id: 1 } } },
+			{ name: "AwaitReply", args: { id: 1 } },
+		])
+		expect(run(sent.model, [Message.ClickedAddBot()]).commands).toEqual([])
+
+		const added = run(sent.model, [
+			frameMessage(1, { ...lobbyFrame("A", ["A", "B"]), version: 5, bots: ["B"] }),
+			Message.ReceivedFrame({ epoch: 1, message: { kind: "accepted", id: 1 } }),
+		])
+
+		expect(added.model.log).toEqual(["A bot took seat B.", "Seats claimed: A, B."])
+
+		// The host removes it like any other taken seat.
+		const removed = run(added.model, [
+			Message.ClickedRemove({ seat: "B" }),
+			frameMessage(1, { ...lobbyFrame("A", ["A"]), version: 6 }),
+		])
+
+		expect(removed.commands[0]).toEqual({
+			name: "rooms/SendFrame",
+			args: { message: { kind: "remove", id: 2, seat: "B" } },
+		})
+		expect(removed.model.log.slice(2)).toEqual(["The bot left seat B.", "Seats claimed: A."])
+	})
+
+	it("adds no bot for a guest, in a full room, once the game starts, or while not connected", () => {
+		for (const [label, model] of [
+			["a guest", guestLobby],
+			["a full room", seatedWith(lobbyFrame("A", ["A", "B", "C", "D"]))],
+			["a started game", holding(5)],
+			["a pending action", { ...hostLobby, pending: Option.some(9) }],
+			["a dropped socket", { ...hostLobby, connection: { kind: "waiting", epoch: 1, attempt: 1 } }],
+		] as const)
+			expect({ label, commands: run(model, [Message.ClickedAddBot()]).commands }).toEqual({
+				label,
+				commands: [],
+			})
+	})
+
+	it("says the room is full when a player took the last seat before the bot", () => {
+		const refused = run(hostLobby, [
+			Message.ClickedAddBot(),
+			Message.ReceivedFrame({
+				epoch: 1,
+				message: { kind: "rejected", id: Option.some(1), reason: { kind: "full" } },
+			}),
+		])
+
+		expect(refused.model.pending).toEqual(Option.none())
+		expect(refused.model.placementError).toEqual(
+			Option.some("Every seat in this room is taken, so no bot can join."),
+		)
 	})
 
 	it("stops a removed tab with the host's message and no way forward but a new room", () => {

@@ -686,12 +686,15 @@ const offerOf = (view: PlayerView) =>
 
 const offerEqual = Schema.toEquivalence(TradeOffer)
 
+/** The seats a frame says the bot plays: absent players' seats, and the seats the host gave to bots. */
+type BotStatus = Pick<View, "absent" | "bots">
+
 /** Offers are public: a new or changed offer is logged with its terms, and a closed one by who closed it. */
 const offerLines = (
 	old: Option.Option<TradeOffer>,
 	next: Option.Option<TradeOffer>,
 	action: Option.Option<LastAction>,
-	absent: ReadonlyArray<SeatId>,
+	{ absent, bots }: BotStatus,
 ) =>
 	Option.match(next, {
 		onNone: () =>
@@ -705,11 +708,13 @@ const offerLines = (
 							onSome: ({ seat, kind, auto }) =>
 								kind === "accept-trade"
 									? `Seat ${seat} accepted seat ${from} to seat ${to}: ${formatTerms(terms)}. Both payments transferred. Bank unchanged.`
-									: auto && seat === from
-										? `The offer from seat ${from} to seat ${to} expired: ${formatTerms(terms)}. No cards moved.`
-										: auto && seat === to && absent.includes(seat)
-											? `The bot declined for absent seat ${seat} the offer from seat ${from}: ${formatTerms(terms)}. No cards moved.`
-											: `Seat ${seat} closed seat ${from} to seat ${to}: ${formatTerms(terms)}. No cards moved.`,
+									: seat === to && bots.includes(seat)
+										? `The bot in seat ${seat} declined the offer from seat ${from}: ${formatTerms(terms)}. No cards moved.`
+										: auto && seat === from
+											? `The offer from seat ${from} to seat ${to} expired: ${formatTerms(terms)}. No cards moved.`
+											: auto && seat === to && absent.includes(seat)
+												? `The bot declined for absent seat ${seat} the offer from seat ${from}: ${formatTerms(terms)}. No cards moved.`
+												: `Seat ${seat} closed seat ${from} to seat ${to}: ${formatTerms(terms)}. No cards moved.`,
 						}),
 					),
 				],
@@ -791,8 +796,9 @@ const actionLines = (old: PlayerView, next: PlayerView, { seat, kind }: LastActi
 }
 
 /**
- * A move the room made for a seat: its clock ran out, or the seat is absent
- * and the bot plays it. A cancelled offer has its own line.
+ * A move the room made for a player: their clock ran out, or their seat is
+ * absent and the bot plays it. A cancelled offer has its own line, and a bot
+ * seat's own moves read like any other seat's.
  */
 const roomMoveLines = (action: Option.Option<LastAction>, absent: ReadonlyArray<SeatId>) =>
 	action.pipe(
@@ -823,13 +829,31 @@ const absenceLines = ({
 	),
 ]
 
+/** Seats a bot took or left in the lobby since the held view. */
+const botLines = ({
+	before,
+	after,
+}: {
+	readonly before: ReadonlyArray<SeatId>
+	readonly after: ReadonlyArray<SeatId>
+}) => [
+	...Array.map(
+		Array.filter(before, seat => !after.includes(seat)),
+		seat => `The bot left seat ${seat}.`,
+	),
+	...Array.map(
+		Array.filter(after, seat => !before.includes(seat)),
+		seat => `A bot took seat ${seat}.`,
+	),
+]
+
 const turnLines = (
 	old: PlayerView,
 	next: PlayerView,
 	action: Option.Option<LastAction>,
-	absent: ReadonlyArray<SeatId>,
+	played: BotStatus,
 ) => [
-	...roomMoveLines(action, absent),
+	...roomMoveLines(action, played.absent),
 	...Option.match(action, { onNone: () => [], onSome: action => actionLines(old, next, action) }),
 	...countLines(old, next),
 	...rollOf(next).pipe(
@@ -843,7 +867,7 @@ const turnLines = (
 		),
 		Option.toArray,
 	),
-	...offerLines(offerOf(old), offerOf(next), action, absent),
+	...offerLines(offerOf(old), offerOf(next), action, played),
 	...(old.robber !== next.robber ? [`The robber moved to ${next.robber}.`] : []),
 	...(old.phase.kind !== "awaiting-roll" &&
 	old.phase.kind !== "terminal" &&
@@ -868,12 +892,15 @@ export const describeChange = ({
 	after,
 	action,
 	absent,
+	bots,
 }: {
 	readonly before: Option.Option<RoomView>
 	readonly after: RoomView
 	readonly action: Option.Option<LastAction>
 	/** The seats absent in the room's frame for `after`. */
 	readonly absent: ReadonlyArray<SeatId>
+	/** The seats the host gave to bots. */
+	readonly bots: ReadonlyArray<SeatId>
 }): ReadonlyArray<string> => {
 	const wasLobby = Option.exists(before, view => view.kind === "lobby")
 
@@ -914,7 +941,7 @@ export const describeChange = ({
 			: []),
 		...Option.match(Option.all([playerOf(before), playerOf(Option.some(after))]), {
 			onNone: () => [],
-			onSome: ([old, next]) => turnLines(old, next, action, absent),
+			onSome: ([old, next]) => turnLines(old, next, action, { absent, bots }),
 		}),
 	]
 }
@@ -1014,7 +1041,17 @@ const receive = (step: Next, frame: View) => {
 					[`Rejoined the room as seat ${viewer}.`]
 				: [
 						...absence,
-						...describeChange({ before, after: frame.view, action, absent: frame.absent }),
+						...botLines({
+							before: Option.match(model.held, { onNone: () => [], onSome: held => held.bots }),
+							after: frame.bots,
+						}),
+						...describeChange({
+							before,
+							after: frame.view,
+							action,
+							absent: frame.absent,
+							bots: frame.bots,
+						}),
 					],
 		),
 	})
@@ -1162,6 +1199,18 @@ export const updateApp = AppDef.update({
 		)
 			? $.model
 			: send($.evolve({ notice: Option.none() }), id => ({ kind: "remove", id, seat })),
+	ClickedAddBot: $ =>
+		Option.isSome($.model.pending) ||
+		$.model.connection.kind !== "open" ||
+		!Option.exists(
+			$.model.held,
+			frame =>
+				frame.view.kind === "lobby" &&
+				frame.view.viewer === host &&
+				Array.some(frame.view.seats, shown => !shown.claimed),
+		)
+			? $.model
+			: send($.evolve({ notice: Option.none() }), id => ({ kind: "add-bot", id })),
 	ClickedReconnect: $ =>
 		// Reconnecting cannot change the seat a cookie maps to, and must not race a claim.
 		!$.model.requesting && offersReconnect($.model.connection)

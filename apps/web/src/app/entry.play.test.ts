@@ -5,13 +5,17 @@ import { Locator } from "effect/ui/testing"
 import { afterEach, beforeEach, describe, expect, vi } from "vite-plus/test"
 import { reply } from "../../test/fake-server"
 import { code, origin, rollGame } from "../../test/room-fixture"
-import { byId, happens, opens, openTab, play, refuses } from "../../test/room-play"
+import { byId, happens, opens, openTab, play, refuses, says } from "../../test/room-play"
 
-const lobby = (viewer: SeatId, claimed: ReadonlyArray<SeatId>): View => ({
+const lobby = (
+	viewer: SeatId,
+	claimed: ReadonlyArray<SeatId>,
+	bots: ReadonlyArray<SeatId> = [],
+): View => ({
 	kind: "view",
 	clocks: [],
 	absent: [],
-	bots: [],
+	bots,
 	version: 3,
 	view: {
 		kind: "lobby",
@@ -63,6 +67,38 @@ describe("entry", () => {
 			yield* tab.click("Start game with 3 seats")
 			expect(room.dial(0).state.sent).toEqual(['{"kind":"start","id":1}'])
 			yield* tab.expect(byId("start-game")).toBeDisabled()
+		}),
+	)
+
+	play("fills the room with bots, takes one out again, and starts", room =>
+		Effect.gen(function* () {
+			const tab = yield* openTab(Option.some(code))
+			const seats = Locator.attr("aria-label", "Seats")
+			const add = byId("add-bot")
+
+			const answers = (id: number, view: View) =>
+				says(room.dial(0), { ...view, version: 3 + id }, { kind: "accepted", id })
+
+			yield* opens(room.dial(0), lobby("A", ["A"]))
+			yield* tab.click(add)
+			yield* tab.expect(add).toBeDisabled()
+			yield* answers(1, lobby("A", ["A", "B"], ["B"]))
+			yield* tab.expect(seats).toHaveText(/Seat B: bot/)
+			yield* tab.click(byId("remove-seat-B"))
+			yield* answers(2, lobby("A", ["A"]))
+			yield* tab.expect(seats).toHaveText(/Seat B: open/)
+			yield* tab.click(add)
+			yield* answers(3, lobby("A", ["A", "B"], ["B"]))
+			yield* tab.click(add)
+			yield* answers(4, lobby("A", ["A", "B", "C"], ["B", "C"]))
+			yield* tab.click("Start game with 3 seats")
+			expect(room.dial(0).state.sent).toEqual([
+				'{"kind":"add-bot","id":1}',
+				'{"kind":"remove","id":2,"seat":"B"}',
+				'{"kind":"add-bot","id":3}',
+				'{"kind":"add-bot","id":4}',
+				'{"kind":"start","id":5}',
+			])
 		}),
 	)
 

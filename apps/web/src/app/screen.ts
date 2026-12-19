@@ -1,5 +1,11 @@
 import type { Pieces, BoardAttempt } from "../canvas/board-renderer"
-import type { PlacementView, PlayerView, SetupAttempt, SetupView } from "@settle/game-engine"
+import type {
+	PlacementView,
+	PlayerView,
+	SeatId,
+	SetupAttempt,
+	SetupView,
+} from "@settle/game-engine"
 import type { Board, HexId } from "@settle/game-model"
 import { Array, Option } from "effect"
 import { viewName } from "../connections/room"
@@ -38,6 +44,8 @@ type Ui = Pick<
 
 export type Screen = {
 	readonly table: Table
+	/** The seats the host gave to bots. */
+	readonly bots: ReadonlyArray<SeatId>
 	readonly ui: Ui
 	/** Names the view on screen. It changes with every newer view, and not with the room's clocks. */
 	readonly at: string
@@ -50,7 +58,7 @@ export type Screen = {
 /** The screen for the view the room last sent this seat. It holds only that seat's own projection. */
 export const screenOf = (model: AppModel): Option.Option<Screen> =>
 	Option.flatMap(model.held, frame => {
-		const { view } = frame
+		const { view, bots } = frame
 		const at = viewName(frame)
 		const busy = Option.isSome(model.pending) || model.connection.kind !== "open"
 
@@ -61,6 +69,7 @@ export const screenOf = (model: AppModel): Option.Option<Screen> =>
 		if (view.kind === "placing")
 			return Option.some({
 				table: { kind: "placing", board: view.board, robber: view.board.robber, setup: view.view },
+				bots,
 				ui: model,
 				at,
 				busy,
@@ -75,6 +84,7 @@ export const screenOf = (model: AppModel): Option.Option<Screen> =>
 					view: view.view,
 					running: view.view.phase.kind !== "terminal",
 				},
+				bots,
 				ui: model,
 				at,
 				busy,

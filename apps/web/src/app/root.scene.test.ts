@@ -101,7 +101,11 @@ describe("lobby", () => {
 })
 
 describe("seat removal", () => {
-	const lobbyAs = (viewer: SeatId, claimed: ReadonlyArray<SeatId>): AppModel => ({
+	const lobbyAs = (
+		viewer: SeatId,
+		claimed: ReadonlyArray<SeatId>,
+		bots: ReadonlyArray<SeatId> = [],
+	): AppModel => ({
 		...initApp({ origin, code: Option.some(code) }),
 		connection: { kind: "open", epoch: 1, attempt: 0 },
 		seat: Option.some(viewer),
@@ -109,7 +113,7 @@ describe("seat removal", () => {
 			kind: "view",
 			clocks: [],
 			absent: [],
-			bots: [],
+			bots,
 			version: 3,
 			view: {
 				kind: "lobby",
@@ -160,6 +164,52 @@ describe("seat removal", () => {
 			)
 		})
 
+	it("offers the host a bot for a free seat, and marks and removes the ones seated", () => {
+		run(lobbyAs("A", ["A", "B", "C"], ["B"]), s =>
+			s
+				.expect(css("#add-bot"))
+				.toHaveText("Add a bot")
+				.expect(css("#add-bot"))
+				.toBeDisabled(false)
+				.expect(text("Seat B: bot"))
+				.toExist()
+				.expect(text("Seat C: taken"))
+				.toExist()
+				.expect(role("button", { name: "Remove seat B" }))
+				.toBeDisabled(false)
+				.expect(css("#start-game"))
+				.toHaveText("Start game with 3 seats"),
+		)
+		run(lobbyAs("A", ["A", "B", "C", "D"], ["B", "C", "D"]), s =>
+			s
+				.expect(css("#add-bot"))
+				.toBeDisabled()
+				.expect(css("#start-game"))
+				.toHaveText("Start game with 4 seats"),
+		)
+		run({ ...lobbyAs("A", ["A"]), pending: Option.some(2) }, s =>
+			s.expect(css("#add-bot")).toBeDisabled(),
+		)
+	})
+
+	it("shows a guest which seats are bots, with no control to add one", () => {
+		run(lobbyAs("C", ["A", "B", "C"], ["B"]), s =>
+			s.expect(text("Seat B: bot")).toExist().expect(css("#add-bot")).toBeAbsent(),
+		)
+	})
+
+	it("tells a host without a room that bots can fill the seats", () => {
+		run(initApp({ origin, code: Option.none() }), s =>
+			s
+				.expect(
+					text(
+						"Create a private room, then invite friends with its link, or fill the other seats with bots and play alone. Each browser plays its own seat and sees only its own hand.",
+					),
+				)
+				.toExist(),
+		)
+	})
+
 	it("shows guests no Remove control", () => {
 		run(lobbyAs("B", ["A", "B", "C"]), s =>
 			s.expect(css('button[id^="remove-seat-"]')).toHaveCount(0),
@@ -178,7 +228,7 @@ describe("seat removal", () => {
 					.toBeDisabled()
 					.expect(
 						text(
-							`Seat ${open} is open; the next player to join takes it. A game needs seats A to C or A to D taken.`,
+							`Seat ${open} is open; the next player to join takes it, or a bot can fill it. A game needs seats A to C or A to D taken.`,
 						),
 					)
 					.toExist(),
@@ -187,7 +237,13 @@ describe("seat removal", () => {
 
 	it("keeps the plain player-count hint when no seat is skipped", () => {
 		run(lobbyAs("A", ["A", "B"]), s =>
-			s.expect(text("A game needs three or four players. Share the invite link below.")).toExist(),
+			s
+				.expect(
+					text(
+						"A game needs three or four seats taken. Share the invite link below, or add bots and play alone.",
+					),
+				)
+				.toExist(),
 		)
 	})
 
@@ -292,7 +348,7 @@ describe("dead ends", () => {
 
 	it("shows every seat which seats are away and that the bot plays them", () => {
 		const clocks = [{ decision: "trade", seats: ["B"], timer: { kind: "bot" } }] as const
-		const panel = { clocks, absent: ["B"], finished: false } as const
+		const panel = { clocks, absent: ["B"], bots: [], finished: false } as const
 
 		// The page hands the held view's clocks and absent seats to its clock panel.
 		run(
@@ -317,6 +373,39 @@ describe("dead ends", () => {
 				.toExist()
 				.expect(text("Seat B to answer the trade offer: the bot is playing."))
 				.toExist()
+		}).pipe(Effect.scoped, Effect.runSync)
+	})
+
+	it("shows every seat which seats are bots, as playing and never as away", () => {
+		const clocks = [{ decision: "roll", seats: ["B"], timer: { kind: "bot" } }] as const
+		const panel = { clocks, absent: [], bots: ["B"], finished: false } as const
+
+		run(
+			seatedWith({
+				...frameOf({ game: rollGame, viewer: "A", version: 7 }),
+				bots: ["B"],
+				clocks,
+			}),
+			s => {
+				assert(Array.map(Scene.children(s.view, ClockPanel), child => child.props)).toEqual([panel])
+
+				return s
+					.expect(css('[aria-label="Seat B (blue) (bot)"] h2'))
+					.toHaveText("Seat B (blue) (bot)")
+					.expect(css('[aria-label="Seat A (red)"] h2'))
+					.toHaveText("Seat A (red)")
+			},
+		)
+
+		Effect.gen(function* () {
+			const s = yield* HtmlScene.make(ClockPanel, panel)
+
+			s.expect(text("Seat B to roll: the bot is playing."))
+				.toExist()
+				.expect(
+					text("Seat B is away: its turn ran out of time. A bot plays it until it joins again."),
+				)
+				.toBeAbsent()
 		}).pipe(Effect.scoped, Effect.runSync)
 	})
 

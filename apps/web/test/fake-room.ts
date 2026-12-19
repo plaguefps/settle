@@ -81,7 +81,7 @@ const focusing =
 	(ref: FocusTarget) =>
 	(s: Tab): Tab => {
 		// A step that expects a focus the update never issued, or issued for another ref, fails here.
-		const pending = Array.flatMap(s.pending, ({ command }) => Option.toArray(focusOf(command)))
+		const pending = Array.flatMap(s.pending, ({ command }) => command.pipe(focusOf, Option.toArray))
 
 		if (pending.length !== 1 || !Array.contains(pending, ref.key))
 			throw new Error(`Nothing focuses ${ref.key}; pending focus: ${Array.join(pending, ", ")}`)

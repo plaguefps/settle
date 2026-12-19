@@ -59,7 +59,7 @@ const fixture = (count: 3 | 4 = 3) => {
 	}
 
 	// Abort the fixture if completed setup cannot start a game.
-	const base = initializeFixtureDeck(Result.getOrThrow(startGame({ setup })))
+	const base = startGame({ setup }).pipe(Result.getOrThrow, initializeFixtureDeck)
 
 	return Game.make({
 		...base,

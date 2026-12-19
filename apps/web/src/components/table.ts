@@ -46,13 +46,14 @@ export const tableSection = ({
 						h,
 						onFailure: Message.FailedBoardRendering,
 					}),
-					...Option.toArray(
-						Option.map(ui.renderError, error =>
+					...ui.renderError.pipe(
+						Option.map(error =>
 							h.p
 								.attr("role", "alert")
 								.class(cn("absolute inset-x-1/5 top-2/5 text-center"))
 								.children(error),
 						),
+						Option.toArray,
 					),
 					h.div
 						.class(

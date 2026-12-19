@@ -73,7 +73,7 @@ const fixture = (endpoint: Option.Option<VertexId> = Option.none(), count: 3 | 4
 	}
 
 	// Abort the fixture if completed setup cannot start a game.
-	const game = initializeFixtureDeck(Result.getOrThrow(startGame({ setup })))
+	const game = startGame({ setup }).pipe(Result.getOrThrow, initializeFixtureDeck)
 
 	return Game.make({
 		...game,

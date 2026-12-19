@@ -38,7 +38,10 @@ export const completedSetup = (seatCount: SeatCount) => {
 
 export const purchaseGame = () => {
 	// Abort the fixture if completed setup cannot start a game.
-	const game = initializeFixtureDeck(Result.getOrThrow(startGame({ setup: completedSetup(3) })))
+	const game = startGame({ setup: completedSetup(3) }).pipe(
+		Result.getOrThrow,
+		initializeFixtureDeck,
+	)
 
 	return Schema.decodeSync(Game)({
 		...game,

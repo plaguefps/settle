@@ -1,7 +1,7 @@
 import type { RoomState } from "./room-state"
 import { projectSetup, SeatId, type TurnAttempt } from "@settle/game-engine"
 import { type DecisionClock, Millis } from "@settle/protocol"
-import { Array, Context, Effect, Option, Order, Record, Schema } from "effect"
+import { Array, Context, Effect, Number as Num, Option, Order, Record, Schema } from "effect"
 
 /**
  * The operator's clock rules, in milliseconds. Every decision a seat owes runs
@@ -364,30 +364,29 @@ export const reconcile = ({
 	const covered = (seat: SeatId) => absent.includes(seat) || (bot && seat === main.value.seat)
 
 	const armSide = (current: { readonly key: SideKey }) =>
-		Option.match(
-			Option.filter(clock.side, stored => sideEqual(stored.key, current.key)),
-			{
+		clock.side.pipe(
+			Option.filter(stored => sideEqual(stored.key, current.key)),
+			Option.match({
 				onNone: () => ({
 					key: current.key,
 					deadline: now + sideBudget(rules)(current.key.decision),
 				}),
 				onSome: stored => stored,
-			},
+			}),
 		)
 
 	// A sub-decision runs a clock only while some seat the bot does not answer for owes it.
-	const sideClock = Option.map(
-		Option.filter(side, current => !Array.every(current.seats, covered)),
-		armSide,
+	const sideClock = side.pipe(
+		Option.filter(current => !Array.every(current.seats, covered)),
+		Option.map(armSide),
 	)
 
 	// A stand-in keeps the time it is due; a move it has made, or a first one, waits a pace.
 	const standIn = Array.isReadonlyArrayNonEmpty(standInSeats({ room, clock }))
-		? Option.some(
-				Option.getOrElse(
-					Option.filter(clock.standIn, at => !moved || at > now),
-					() => now + rules.pace,
-				),
+		? clock.standIn.pipe(
+				Option.filter(at => !moved || at > now),
+				Option.getOrElse(() => now + rules.pace),
+				Option.some,
 			)
 		: Option.none<number>()
 
@@ -426,7 +425,7 @@ export const reconcile = ({
 			const before = left(timer, now)
 
 			return main.value.decision === "turn" && bonus > 0
-				? Math.max(before, Math.min(before + bonus, rules.turnCap))
+				? before + Num.clamp(rules.turnCap - before, { minimum: 0, maximum: bonus })
 				: before
 		},
 	})
@@ -495,13 +494,13 @@ export const publicClocks = ({
 	const clock = clockOf(room)
 
 	const sideClock = Option.flatMap(clock.side, ({ key, deadline }) =>
-		Option.map(
-			Option.filter(sideOf(room), current => sideEqual(current.key, key)),
-			({ seats }): DecisionClock => ({
+		sideOf(room).pipe(
+			Option.filter(current => sideEqual(current.key, key)),
+			Option.map(({ seats }): DecisionClock => ({
 				decision: key.decision,
 				seats,
 				timer: { kind: "running", deadline, left: Math.max(0, deadline - now) },
-			}),
+			})),
 		),
 	)
 

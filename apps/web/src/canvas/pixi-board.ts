@@ -54,14 +54,17 @@ export const makeBoardRenderer = ({ host, isConnected, finished, attempted }: Re
 			Deferred.doneUnsafe(failure, Effect.fail(failed(cause)))
 		}
 
-		const tileTextures = yield* Effect.all({
-			forest: texture(terrainSvg("forest")),
-			pasture: texture(terrainSvg("pasture")),
-			fields: texture(terrainSvg("fields")),
-			hills: texture(terrainSvg("hills")),
-			mountains: texture(terrainSvg("mountains")),
-			desert: texture(terrainSvg("desert")),
-		})
+		const tileTextures = yield* Effect.all(
+			{
+				forest: texture(terrainSvg("forest")),
+				pasture: texture(terrainSvg("pasture")),
+				fields: texture(terrainSvg("fields")),
+				hills: texture(terrainSvg("hills")),
+				mountains: texture(terrainSvg("mountains")),
+				desert: texture(terrainSvg("desert")),
+			},
+			{ concurrency: 1 },
+		)
 
 		const pieceTextures = yield* acquirePieceTextures
 

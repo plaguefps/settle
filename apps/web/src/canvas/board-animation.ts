@@ -1,7 +1,7 @@
 import type { AnimationId, BoardAnimations, BoardAnimationFinished } from "./board-renderer"
 import type { makeBoardScene } from "./board-scene"
 import type { HexId } from "@settle/game-model"
-import { Array, MutableHashMap, MutableHashSet, Option } from "effect"
+import { Array, MutableHashMap, MutableHashSet, Number as Num, Option } from "effect"
 import { Graphics } from "pixi.js"
 
 interface FrameHost {
@@ -60,7 +60,7 @@ export const makeBoardAnimations = ({ scene, frames, render, finished, failed }:
 
 	const advance = () => {
 		for (const [id, item] of active) {
-			const progress = Math.min(1, Math.max(0, (frames.now() - item.started) / 900))
+			const progress = Num.clamp((frames.now() - item.started) / 900, { minimum: 0, maximum: 1 })
 			let targets = 0
 
 			for (const overlay of item.overlays) {

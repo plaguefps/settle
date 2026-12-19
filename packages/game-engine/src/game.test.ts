@@ -53,7 +53,7 @@ const complete = (seatCount: 3 | 4): Setup => {
 const setup = complete(3)
 
 // Abort the fixture if completed setup cannot start a game.
-const game = initializeFixtureDeck(Result.getOrThrow(startGame({ setup })))
+const game = startGame({ setup }).pipe(Result.getOrThrow, initializeFixtureDeck)
 
 const decode = Schema.decodeUnknownResult(Game)
 
@@ -119,7 +119,7 @@ describe("normal-game setup handoff", () => {
 			const before = Schema.encodeSync(Setup)(finished)
 			const view = projectSetup(finished)
 			// Abort the fixture if completed setup cannot start a game.
-			const started = initializeFixtureDeck(Result.getOrThrow(startGame({ setup: finished })))
+			const started = startGame({ setup: finished }).pipe(Result.getOrThrow, initializeFixtureDeck)
 			expect(started.board).toEqual(finished.board)
 			expect(started.generation).toBe(finished.generation)
 			expect(started.seatCount).toBe(seatCount)
@@ -492,9 +492,10 @@ describe("validated normal-game snapshots", () => {
 describe("live robber snapshots", () => {
 	for (const count of [3, 4] as const) {
 		it(`initializes and round-trips live location from real ${count}-seat handoff`, () => {
-			const initial = initializeFixtureDeck(
+			const initial = startGame({ setup: complete(count) }).pipe(
 				// Abort the fixture if completed setup cannot start a game.
-				Result.getOrThrow(startGame({ setup: complete(count) })),
+				Result.getOrThrow,
+				initializeFixtureDeck,
 			)
 
 			expect(initial.robber).toBe(initial.board.robber)

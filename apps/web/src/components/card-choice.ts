@@ -33,9 +33,9 @@ export const CardPicker = Html.ref("CardPicker", "select")
 
 /** The choice made on the view still shown, if any. */
 const shown = (model: typeof CardChoiceModel.Type, { at }: typeof CardChoiceProps.Type) =>
-	Option.map(
-		Option.filter(model.chosen, chosen => chosen.at === at),
-		chosen => chosen.choice,
+	model.chosen.pipe(
+		Option.filter(chosen => chosen.at === at),
+		Option.map(chosen => chosen.choice),
 	)
 
 /** The plays of the chosen card, one per resources it could take. */

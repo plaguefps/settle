@@ -57,21 +57,24 @@ export const createSeaFrames = ({
 		for (const [slot, definition] of shuffled.entries()) {
 			const frameCoast = coast.slice(slot * 5, slot * 5 + 5)
 
-			const framePorts = yield* Effect.forEach(definition.ports, printed =>
-				Effect.gen(function* () {
-					const edge = yield* Array.get(frameCoast, printed.offset).pipe(
-						Effect.fromOption,
-						// The base coast has six five-edge frames; every printed port offset is within its frame.
-						Effect.orDie,
-					)
+			const framePorts = yield* Effect.forEach(
+				definition.ports,
+				printed =>
+					Effect.gen(function* () {
+						const edge = yield* Array.get(frameCoast, printed.offset).pipe(
+							Effect.fromOption,
+							// The base coast has six five-edge frames; every printed port offset is within its frame.
+							Effect.orDie,
+						)
 
-					return {
-						id: PortId.make(`p:${definition.id}:${printed.offset}`),
-						frame: definition.id,
-						edge,
-						trade: printed.trade,
-					}
-				}),
+						return {
+							id: PortId.make(`p:${definition.id}:${printed.offset}`),
+							frame: definition.id,
+							edge,
+							trade: printed.trade,
+						}
+					}),
+				{ concurrency: 1 },
 			)
 
 			ports.push(...framePorts)

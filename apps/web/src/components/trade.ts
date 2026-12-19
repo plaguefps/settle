@@ -44,8 +44,8 @@ export const tradeControls = ({
 				),
 			...(response.kind === "responding"
 				? [
-						...Option.toArray(
-							Option.map(response.accept, attempt =>
+						...response.accept.pipe(
+							Option.map(attempt =>
 								h.button
 									.class(button({ size: "full" }))
 									.id("trade-accept")
@@ -53,9 +53,10 @@ export const tradeControls = ({
 									.on("click", Message.AttemptedTurn({ attempt }))
 									.children(`Accept as seat ${attempt.expected.seat}`),
 							),
+							Option.toArray,
 						),
-						...Option.toArray(
-							Option.map(response.rejection, reason =>
+						...response.rejection.pipe(
+							Option.map(reason =>
 								h.p
 									.attr("aria-live", "polite")
 									.children(
@@ -64,15 +65,17 @@ export const tradeControls = ({
 											: `Acceptance unavailable: ${reason.kind}.`,
 									),
 							),
+							Option.toArray,
 						),
-						...Option.toArray(
-							Option.map(response.counter, expected =>
+						...response.counter.pipe(
+							Option.map(expected =>
 								open(h.button.class(button({ size: "full" })), {
 									kind: "counter",
 									expected,
 									to: offer.from,
 								}).children(`Counter as seat ${expected.seat}`),
 							),
+							Option.toArray,
 						),
 					]
 				: []),

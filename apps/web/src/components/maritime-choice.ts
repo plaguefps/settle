@@ -27,9 +27,9 @@ export const pairOf = ({ give, receive }: Pick<MaritimeAttempt, "give" | "receiv
 
 /** The exchange chosen on the view still shown, if any. */
 const shown = (model: typeof MaritimeChoiceModel.Type, { at }: typeof MaritimeChoiceProps.Type) =>
-	Option.map(
-		Option.filter(model.chosen, chosen => chosen.at === at),
-		chosen => chosen.attempt,
+	model.chosen.pipe(
+		Option.filter(chosen => chosen.at === at),
+		Option.map(chosen => chosen.attempt),
 	)
 
 /** The bank or port exchange this seat picked. The consumer draws the picker and the button. */

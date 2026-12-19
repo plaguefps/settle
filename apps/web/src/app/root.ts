@@ -40,6 +40,7 @@ import { BoardAnimation, BoardAttempt } from "../canvas/board-renderer"
 import {
 	isNewer,
 	RoomSocket,
+	roomSocketLayer,
 	sendMessage,
 	socketUrl,
 	type ConnectionRequest,
@@ -309,30 +310,30 @@ const roomsClient = (origin: string) =>
 export class CreateRoom extends Command.Service<CreateRoom>()("rooms/CreateRoom", {
 	args: { origin: Schema.String },
 	success: Message,
-}) {
-	static readonly layer = this.toLayer(
-		Effect.gen(function* () {
-			const client = yield* HttpClient.HttpClient
+}) {}
 
-			return ({ origin }) =>
-				Effect.gen(function* () {
-					const rooms = yield* roomsClient(origin)
-					const created = yield* rooms.create()
+export const createRoomLayer = CreateRoom.toLayer(
+	Effect.gen(function* () {
+		const client = yield* HttpClient.HttpClient
 
-					return Message.CreatedRoom({ code: created.code })
-				}).pipe(
-					Effect.timeout(requestTimeout),
-					Effect.catch(error =>
-						Effect.succeed(Message.FailedCreateRoom({ reason: requestFailure(error) })),
-					),
-					Effect.catchDefect(() =>
-						Effect.succeed(Message.FailedCreateRoom({ reason: "client-error" })),
-					),
-					Effect.provideService(HttpClient.HttpClient, client),
-				)
-		}),
-	)
-}
+		return ({ origin }) =>
+			Effect.gen(function* () {
+				const rooms = yield* roomsClient(origin)
+				const created = yield* rooms.create()
+
+				return Message.CreatedRoom({ code: created.code })
+			}).pipe(
+				Effect.timeout(requestTimeout),
+				Effect.catch(error =>
+					Effect.succeed(Message.FailedCreateRoom({ reason: requestFailure(error) })),
+				),
+				Effect.catchDefect(() =>
+					Effect.succeed(Message.FailedCreateRoom({ reason: "client-error" })),
+				),
+				Effect.provideService(HttpClient.HttpClient, client),
+			)
+	}),
+)
 
 const ClaimArgs = Schema.Struct({ origin: Schema.String, code: RoomCode, seat: SeatId })
 
@@ -353,22 +354,22 @@ const claim = ({ origin, code, seat }: typeof ClaimArgs.Type) =>
 export class ClaimSeat extends Command.Service<ClaimSeat>()("rooms/ClaimSeat", {
 	args: ClaimArgs,
 	success: Message,
-}) {
-	static readonly layer = this.toLayer(
-		Effect.gen(function* () {
-			const client = yield* HttpClient.HttpClient
+}) {}
 
-			return args =>
-				claim(args).pipe(
-					Effect.match({
-						onSuccess: seat => Message.ClaimedSeat({ seat }),
-						onFailure: reason => Message.RefusedClaim({ reason }),
-					}),
-					Effect.provideService(HttpClient.HttpClient, client),
-				)
-		}),
-	)
-}
+export const claimSeatLayer = ClaimSeat.toLayer(
+	Effect.gen(function* () {
+		const client = yield* HttpClient.HttpClient
+
+		return args =>
+			claim(args).pipe(
+				Effect.match({
+					onSuccess: seat => Message.ClaimedSeat({ seat }),
+					onFailure: reason => Message.RefusedClaim({ reason }),
+				}),
+				Effect.provideService(HttpClient.HttpClient, client),
+			)
+	}),
+)
 
 /**
  * A claim the tab sends by itself, only to learn why the socket keeps failing;
@@ -378,32 +379,34 @@ export class ClaimSeat extends Command.Service<ClaimSeat>()("rooms/ClaimSeat", {
 export class ProbeSeat extends Command.Service<ProbeSeat>()("rooms/ProbeSeat", {
 	args: ClaimArgs,
 	success: Message,
-}) {
-	static readonly layer = this.toLayer(
-		Effect.gen(function* () {
-			const client = yield* HttpClient.HttpClient
+}) {}
 
-			return args =>
-				claim(args).pipe(
-					Effect.match({
-						onSuccess: seat => Message.ProbedSeat({ seat }),
-						onFailure: reason => Message.RefusedProbe({ reason }),
-					}),
-					Effect.provideService(HttpClient.HttpClient, client),
-				)
-		}),
-	)
-}
+export const probeSeatLayer = ProbeSeat.toLayer(
+	Effect.gen(function* () {
+		const client = yield* HttpClient.HttpClient
+
+		return args =>
+			claim(args).pipe(
+				Effect.match({
+					onSuccess: seat => Message.ProbedSeat({ seat }),
+					onFailure: reason => Message.RefusedProbe({ reason }),
+				}),
+				Effect.provideService(HttpClient.HttpClient, client),
+			)
+	}),
+)
 
 export class SendFrame extends Command.Service<SendFrame>()("rooms/SendFrame", {
 	args: { message: ClientMessage },
 	success: Message,
 	// Sends leave in the order update issued them.
 	mode: "queue",
-}) {
-	static readonly layer = this.toLayer(
+}) {}
+
+export const sendFrameLayer = SendFrame.toLayer(
+	RoomSocket.pipe(
+		Effect.service,
 		Effect.map(
-			Effect.service(RoomSocket),
 			socket =>
 				({ message }) =>
 					sendMessage(message).pipe(
@@ -422,8 +425,8 @@ export class SendFrame extends Command.Service<SendFrame>()("rooms/SendFrame", {
 						),
 					),
 		),
-	)
-}
+	),
+)
 
 /** Fires once a sent action has waited {@link replyTimeout}; update ignores it if the reply came. */
 export const AwaitReply = Command.make("AwaitReply", { args: { id: MessageId } }, ({ id }) =>
@@ -461,10 +464,12 @@ export const ReplaceUrl = Command.make("ReplaceUrl", { args: { url: Schema.Strin
 export class CopyInvite extends Command.Service<CopyInvite>()("rooms/CopyInvite", {
 	args: { link: Schema.String },
 	success: Message,
-}) {
-	static readonly layer = this.toLayer(
+}) {}
+
+export const copyInviteLayer = CopyInvite.toLayer(
+	Clipboard.Clipboard.pipe(
+		Effect.service,
 		Effect.map(
-			Effect.service(Clipboard.Clipboard),
 			clipboard =>
 				({ link }) =>
 					clipboard.writeString(link).pipe(
@@ -474,17 +479,17 @@ export class CopyInvite extends Command.Service<CopyInvite>()("rooms/CopyInvite"
 						),
 					),
 		),
-	)
-}
+	),
+)
 
 /** The Layers the app's Commands run with, given the platform's HttpClient, Clipboard and WebSocket. */
 export const appCommands = Layer.mergeAll(
-	CreateRoom.layer,
-	ClaimSeat.layer,
-	ProbeSeat.layer,
-	SendFrame.layer,
-	CopyInvite.layer,
-).pipe(Layer.provideMerge(RoomSocket.layer))
+	createRoomLayer,
+	claimSeatLayer,
+	probeSeatLayer,
+	sendFrameLayer,
+	copyInviteLayer,
+).pipe(Layer.provideMerge(roomSocketLayer))
 
 /**
  * The root component's definition. `updateApp` below is typed against it,
@@ -692,9 +697,9 @@ const offerLines = (
 			Option.match(old, {
 				onNone: () => [],
 				onSome: ({ from, to, terms }) => [
-					Option.match(
-						Option.filter(action, ({ kind }) => kind === "accept-trade" || kind === "close-trade"),
-						{
+					action.pipe(
+						Option.filter(({ kind }) => kind === "accept-trade" || kind === "close-trade"),
+						Option.match({
 							onNone: () => "The trade offer closed.",
 							onSome: ({ seat, kind, auto }) =>
 								kind === "accept-trade"
@@ -704,7 +709,7 @@ const offerLines = (
 										: auto && seat === to && absent.includes(seat)
 											? `The bot declined for absent seat ${seat} the offer from seat ${from}: ${formatTerms(terms)}. No cards moved.`
 											: `Seat ${seat} closed seat ${from} to seat ${to}: ${formatTerms(terms)}. No cards moved.`,
-						},
+						}),
 					),
 				],
 			}),
@@ -772,15 +777,15 @@ const actionLines = (old: PlayerView, next: PlayerView, { seat, kind }: LastActi
 
 	if (kind !== "maritime") return []
 
-	return Option.toArray(
+	return Option.all([
+		Array.findFirst(Resource.literals, resource => next.bank[resource] > old.bank[resource]),
+		Array.findFirst(Resource.literals, resource => next.bank[resource] < old.bank[resource]),
+	]).pipe(
 		Option.map(
-			Option.all([
-				Array.findFirst(Resource.literals, resource => next.bank[resource] > old.bank[resource]),
-				Array.findFirst(Resource.literals, resource => next.bank[resource] < old.bank[resource]),
-			]),
 			([give, receive]) =>
 				`Seat ${seat} traded ${next.bank[give] - old.bank[give]} ${give} for 1 ${receive}.`,
 		),
+		Option.toArray,
 	)
 }
 
@@ -789,14 +794,14 @@ const actionLines = (old: PlayerView, next: PlayerView, { seat, kind }: LastActi
  * and the bot plays it. A cancelled offer has its own line.
  */
 const roomMoveLines = (action: Option.Option<LastAction>, absent: ReadonlyArray<SeatId>) =>
-	Option.toArray(
-		Option.map(
-			Option.filter(action, ({ auto, kind }) => auto && kind !== "close-trade"),
-			({ seat, kind }) =>
-				absent.includes(seat)
-					? `The bot played ${kind} for absent seat ${seat}.`
-					: `Seat ${seat}'s clock ran out; the room played ${kind} for it.`,
+	action.pipe(
+		Option.filter(({ auto, kind }) => auto && kind !== "close-trade"),
+		Option.map(({ seat, kind }) =>
+			absent.includes(seat)
+				? `The bot played ${kind} for absent seat ${seat}.`
+				: `Seat ${seat}'s clock ran out; the room played ${kind} for it.`,
 		),
+		Option.toArray,
 	)
 
 /** Seats that went absent or joined again since the held view. */
@@ -826,8 +831,8 @@ const turnLines = (
 	...roomMoveLines(action, absent),
 	...Option.match(action, { onNone: () => [], onSome: action => actionLines(old, next, action) }),
 	...countLines(old, next),
-	...Option.toArray(
-		Option.flatMap(rollOf(next), ({ seat, dice }) =>
+	...rollOf(next).pipe(
+		Option.flatMap(({ seat, dice }) =>
 			// The roll is new when the held view still awaited a roll, or showed another seat's turn:
 			// a tab catching up over skipped views names the seat that rolled, not the one that was due.
 			old.phase.kind === "awaiting-roll" ||
@@ -835,6 +840,7 @@ const turnLines = (
 				? Option.some(`Seat ${seat} rolled ${dice[0]} + ${dice[1]} = ${dice[0] + dice[1]}.`)
 				: Option.none(),
 		),
+		Option.toArray,
 	),
 	...offerLines(offerOf(old), offerOf(next), action, absent),
 	...(old.robber !== next.robber ? [`The robber moved to ${next.robber}.`] : []),
@@ -844,11 +850,10 @@ const turnLines = (
 	old.phase.seat !== next.phase.seat
 		? [`Seat ${old.phase.seat} ended turn. Seat ${next.phase.seat} to roll.`]
 		: []),
-	...Option.toArray(
-		Option.map(
-			Option.filter(next.winner, () => Option.isNone(old.winner)),
-			winner => `Seat ${winner.seat} wins with ${winner.total} points.`,
-		),
+	...next.winner.pipe(
+		Option.filter(() => Option.isNone(old.winner)),
+		Option.map(winner => `Seat ${winner.seat} wins with ${winner.total} points.`),
+		Option.toArray,
 	),
 ]
 
@@ -879,10 +884,13 @@ export const describeChange = ({
 			? []
 			: [`Seats claimed: ${seatList(after.seats)}.`]
 
-	const was = Option.match(playView(before), {
-		onNone: () => ({ roads: [], buildings: [] }),
-		onSome: piecesOf,
-	})
+	const was = before.pipe(
+		playView,
+		Option.match({
+			onNone: () => ({ roads: [], buildings: [] }),
+			onSome: piecesOf,
+		}),
+	)
 
 	const now = piecesOf(after)
 
@@ -1329,7 +1337,10 @@ export const updateApp = AppDef.update({
 				if (!reply(model, Option.some(message.id))) return model
 
 				return $.evolve({ pending: Option.none() }).run(
-					...Option.toArray(Option.map(model.held, frame => focusFor(frame.view))),
+					...model.held.pipe(
+						Option.map(frame => focusFor(frame.view)),
+						Option.toArray,
+					),
 				)
 			case "rejected": {
 				// A rejection without an id answers the one pending action: the room could not read it.

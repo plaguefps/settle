@@ -82,8 +82,9 @@ export const statusBanner = ({
 				.attr("data-slot", "connection")
 				.class(cn("font-semibold"))
 				.children(connectionText(model)),
-			...Option.toArray(
-				Option.map(model.notice, notice => h.p.attr("data-slot", "notice").children(notice)),
+			...model.notice.pipe(
+				Option.map(notice => h.p.attr("data-slot", "notice").children(notice)),
+				Option.toArray,
 			),
 			...(offersReconnect(model.connection)
 				? [

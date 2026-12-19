@@ -256,6 +256,6 @@ export const inactiveClose = { code: 4002, reason: "inactive" } as const
 export const maxClientFrame = 16_384
 
 /** JSON text codecs for socket frames. */
-export const ClientFrame = Schema.fromJsonString(Schema.toCodecJson(ClientMessage))
+export const ClientFrame = ClientMessage.pipe(Schema.toCodecJson, Schema.fromJsonString)
 
-export const ServerFrame = Schema.fromJsonString(Schema.toCodecJson(ServerMessage))
+export const ServerFrame = ServerMessage.pipe(Schema.toCodecJson, Schema.fromJsonString)

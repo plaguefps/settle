@@ -7,10 +7,18 @@ import { initializeFixtureDeck } from "../../../../packages/game-engine/src/deck
 import { fakeSocket, type FakeSocket } from "../../test/fake-socket"
 import { completedSetup } from "../../test/game-fixture"
 import { Message } from "../app/message"
-import { connect, isNewer, RoomSocket, sendMessage, sendOn, SocketRefused } from "./room"
+import {
+	connect,
+	isNewer,
+	RoomSocket,
+	roomSocketLayer,
+	sendMessage,
+	sendOn,
+	SocketRefused,
+} from "./room"
 
 // Abort the fixture if completed setup cannot start a game.
-const game = initializeFixtureDeck(Result.getOrThrow(startGame({ setup: completedSetup(3) })))
+const game = startGame({ setup: completedSetup(3) }).pipe(Result.getOrThrow, initializeFixtureDeck)
 
 const view = (version: number): View => ({
 	kind: "view",
@@ -51,27 +59,33 @@ const connectOver = (fake: FakeSocket, epoch: number) =>
 /** Runs `connect` for `epoch` in the background over `fake`, waiting until it listens for the open. */
 const connecting = (fake: FakeSocket, epoch: number) =>
 	Effect.gen(function* () {
-		const fiber = yield* Effect.forkChild(Stream.runCollect(connectOver(fake, epoch)))
+		const fiber = yield* connectOver(fake, epoch).pipe(Stream.runCollect, Effect.forkChild)
 		yield* until(Effect.sync(fake.listening))
 
 		return fiber
 	})
 
 /** The channel `RoomSocket` holds, if any. */
-const held = Effect.flatMap(Effect.service(RoomSocket), ({ current }) => Ref.get(current))
+const held = RoomSocket.pipe(
+	Effect.service,
+	Effect.flatMap(({ current }) => Ref.get(current)),
+)
 
 /** Opens `fake` for `epoch` and waits until `RoomSocket` holds its channel. */
 const connected = (fake: FakeSocket, epoch: number) =>
 	Effect.gen(function* () {
 		const fiber = yield* connecting(fake, epoch)
 		fake.open()
-		yield* until(Effect.map(held, channel => Option.exists(channel, ({ epoch: e }) => e === epoch)))
+		yield* held.pipe(
+			Effect.map(channel => Option.exists(channel, ({ epoch: e }) => e === epoch)),
+			until,
+		)
 
 		return fiber
 	})
 
 const run = <A, E>(effect: Effect.Effect<A, E, RoomSocket>) =>
-	Effect.runPromise(effect.pipe(Effect.provide(RoomSocket.layer)))
+	Effect.runPromise(effect.pipe(Effect.provide(roomSocketLayer)))
 
 describe("room socket", () => {
 	it("keeps a view sent right after the upgrade, then reports the room's close unchanged", () =>

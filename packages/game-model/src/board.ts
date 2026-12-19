@@ -14,13 +14,16 @@ export const createBaseBoard = Effect.fn("createBaseBoard")(function* (
 	const setup = yield* createFaces({ seed, rotation })
 	const sea = yield* createSeaFrames({ seed, coast: topology.coast })
 
-	const hexes = yield* Effect.forEach(topology.hexes, hex =>
-		HashMap.get(setup.faces, hex.id).pipe(
-			Effect.fromOption,
-			// Face generation covers every cell in the fixed base topology; absence is a generator defect.
-			Effect.orDie,
-			Effect.map(face => ({ ...hex, face })),
-		),
+	const hexes = yield* Effect.forEach(
+		topology.hexes,
+		hex =>
+			HashMap.get(setup.faces, hex.id).pipe(
+				Effect.fromOption,
+				// Face generation covers every cell in the fixed base topology; absence is a generator defect.
+				Effect.orDie,
+				Effect.map(face => ({ ...hex, face })),
+			),
+		{ concurrency: 1 },
 	)
 
 	return {

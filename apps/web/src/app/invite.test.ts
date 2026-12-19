@@ -3,7 +3,7 @@ import { Array, Effect, Ref } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import { code, origin } from "../../test/room-fixture"
 import { Message } from "./message"
-import { CopyInvite } from "./root"
+import { CopyInvite, copyInviteLayer } from "./root"
 
 const link = `${origin}/r/${code}`
 
@@ -17,7 +17,7 @@ const clipboard = (writeString: (text: string) => Effect.Effect<void, Clipboard.
 
 const copy = (fake: Clipboard.Clipboard) =>
 	CopyInvite.make({ link }).effect.pipe(
-		Effect.provide(CopyInvite.layer),
+		Effect.provide(copyInviteLayer),
 		Effect.provideService(Clipboard.Clipboard, fake),
 	)
 

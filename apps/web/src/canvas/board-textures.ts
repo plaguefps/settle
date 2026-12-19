@@ -24,15 +24,21 @@ export const acquireTexture = (svg: string) =>
 	)
 
 const pieces = (color: string) =>
-	Effect.all({
-		road: acquireTexture(pieceSvg({ kind: "road", color })),
-		settlement: acquireTexture(pieceSvg({ kind: "settlement", color })),
-		city: acquireTexture(pieceSvg({ kind: "city", color })),
-	})
+	Effect.all(
+		{
+			road: acquireTexture(pieceSvg({ kind: "road", color })),
+			settlement: acquireTexture(pieceSvg({ kind: "settlement", color })),
+			city: acquireTexture(pieceSvg({ kind: "city", color })),
+		},
+		{ concurrency: 1 },
+	)
 
-export const acquirePieceTextures = Effect.all({
-	red: pieces(colors[0].value),
-	blue: pieces(colors[1].value),
-	orange: pieces(colors[2].value),
-	white: pieces(colors[3].value),
-})
+export const acquirePieceTextures = Effect.all(
+	{
+		red: pieces(colors[0].value),
+		blue: pieces(colors[1].value),
+		orange: pieces(colors[2].value),
+		white: pieces(colors[3].value),
+	},
+	{ concurrency: 1 },
+)

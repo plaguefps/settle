@@ -229,6 +229,7 @@ test(
 				["C", c.cookie],
 			] as const,
 			([seat, cookie]) => connect(origin, code, seat, cookie),
+			{ concurrency: 1 },
 		)
 
 		const seatA = seatAt(seats, 0)
@@ -299,8 +300,10 @@ test(
 		expect(bothRefused).toBe(true)
 
 		// Each cookie alone still opens its own seat.
-		const aloneRefused = yield* Effect.forEach([created.cookie, b.cookie], cookie =>
-			upgradeRefused(origin, code, cookie),
+		const aloneRefused = yield* Effect.forEach(
+			[created.cookie, b.cookie],
+			cookie => upgradeRefused(origin, code, cookie),
+			{ concurrency: 1 },
 		)
 
 		expect(aloneRefused).toEqual([false, false])
@@ -427,8 +430,10 @@ const lobbyWith = (origin: string, guests: ReadonlyArray<SeatId>) =>
 			cookies.push([guest, claimed.cookie])
 		}
 
-		const seats = yield* Effect.forEach(cookies, ([seat, cookie]) =>
-			connect(origin, code, seat, cookie),
+		const seats = yield* Effect.forEach(
+			cookies,
+			([seat, cookie]) => connect(origin, code, seat, cookie),
+			{ concurrency: 1 },
 		)
 
 		yield* settled(

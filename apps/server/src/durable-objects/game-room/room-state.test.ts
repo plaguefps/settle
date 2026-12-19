@@ -871,7 +871,10 @@ describe("room lobby", () => {
 
 	it("decodes a persisted state back to an equal state", () => {
 		const roundTrip = (room: RoomState) =>
-			Effect.runSync(Effect.flatMap(writeStored(room), text => readStored(Option.some(text))))
+			writeStored(room).pipe(
+				Effect.flatMap(text => readStored(Option.some(text))),
+				Effect.runSync,
+			)
 
 		for (const kind of ["placing", "playing"] as const) {
 			// Every walk passes through placement into play.
@@ -1069,7 +1072,7 @@ const encodeLayoutTwo = Schema.encodeSync(
 )
 
 describe("room storage", () => {
-	const read = (raw: Option.Option<string>) => Effect.runSync(readStored(raw))
+	const read = (raw: Option.Option<string>) => raw.pipe(readStored, Effect.runSync)
 	const reencode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
 	const encodeRoom = Schema.encodeSync(Schema.toCodecJson(RoomStateSchema))
 	const room = lobby(["A", "B"])
@@ -1216,7 +1219,7 @@ describe("room storage", () => {
 		const encode = Schema.encodeSync(ServerFrame)
 
 		for (const live of Array.filter(states, (_, index) => index % 25 === 0)) {
-			const rebuilt = read(Option.some(Effect.runSync(writeStored(live))))
+			const rebuilt = writeStored(live).pipe(Effect.runSync, Option.some, read)
 
 			// A record the room wrote always reads back.
 			if (rebuilt.kind !== "ready") throw new Error("Expected a stored room")

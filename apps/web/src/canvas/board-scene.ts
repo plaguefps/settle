@@ -202,20 +202,23 @@ export const makeBoardScene = ({
 			}
 
 		for (const hex of board.hexes) {
-			const tile = Option.getOrElse(MutableHashMap.get(tiles, hex.id), () => {
-				const node = tileLayer.addChild(new Container({ label: hex.id }))
-				const sprite = node.addChild(new Sprite(tileTextures[hex.face.terrain]))
-				sprite.anchor.set(0.5)
-				sprite.width = 120
-				sprite.height = 120
-				const numbers = node.addChild(new Container())
+			const tile = tiles.pipe(
+				MutableHashMap.get(hex.id),
+				Option.getOrElse(() => {
+					const node = tileLayer.addChild(new Container({ label: hex.id }))
+					const sprite = node.addChild(new Sprite(tileTextures[hex.face.terrain]))
+					sprite.anchor.set(0.5)
+					sprite.width = 120
+					sprite.height = 120
+					const numbers = node.addChild(new Container())
 
-				if ("number" in hex.face) numbers.addChild(numberToken(hex.face.number))
-				const created = { node, sprite, numbers, hex }
-				MutableHashMap.set(tiles, hex.id, created)
+					if ("number" in hex.face) numbers.addChild(numberToken(hex.face.number))
+					const created = { node, sprite, numbers, hex }
+					MutableHashMap.set(tiles, hex.id, created)
 
-				return created
-			})
+					return created
+				}),
+			)
 
 			const position = hexCenter(hex)
 			tile.node.position.set(position.x, position.y)

@@ -18,8 +18,9 @@ export const origin = "http://localhost:5199"
 
 /** Seat A to roll, straight after setup. */
 // Abort the fixture if completed setup cannot start a game.
-export const rollGame = initializeFixtureDeck(
-	Result.getOrThrow(startGame({ setup: completedSetup(3) })),
+export const rollGame = startGame({ setup: completedSetup(3) }).pipe(
+	Result.getOrThrow,
+	initializeFixtureDeck,
 )
 
 export const frameOf = ({

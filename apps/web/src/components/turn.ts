@@ -123,8 +123,8 @@ export const turnControls = ({
 				.children(instruction, ...Option.toArray(ui.placementError)),
 			developmentControls({ screen, h }),
 			tradeControls({ screen, h }),
-			...Option.toArray(
-				Option.map(turn, turn =>
+			...turn.pipe(
+				Option.map(turn =>
 					h.div.children(
 						turn.kind === "awaiting-roll"
 							? [
@@ -179,9 +179,10 @@ export const turnControls = ({
 								: [],
 					),
 				),
+				Option.toArray,
 			),
-			...Option.toArray(
-				Option.map(game, game => {
+			...game.pipe(
+				Option.map(game => {
 					const turn = game.turn
 
 					if (turn.kind === "actions") {
@@ -234,10 +235,11 @@ export const turnControls = ({
 												`Pay ${turn.rates[attempt.give]} ${attempt.give}. Receive 1 ${attempt.receive}.`,
 										}),
 									),
-									...Option.toArray(
-										Option.map(maritimeChoice.chosen, () =>
+									...maritimeChoice.chosen.pipe(
+										Option.map(() =>
 											maritimeChoice.exchange(h.button.class(button())).children("Exchange cards"),
 										),
+										Option.toArray,
 									),
 								),
 						})
@@ -302,6 +304,7 @@ export const turnControls = ({
 
 					return h.div
 				}),
+				Option.toArray,
 			),
 			...(Option.isSome(setup) ||
 			(Option.isSome(turn) &&
@@ -411,8 +414,8 @@ export const turnControls = ({
 							),
 					]
 				: []),
-			...Option.toArray(
-				Option.map(game, game =>
+			...game.pipe(
+				Option.map(game =>
 					h.div.children(
 						h.p.children(
 							"dice" in game.phase
@@ -431,6 +434,7 @@ export const turnControls = ({
 						),
 					),
 				),
+				Option.toArray,
 			),
 			h.div
 				.attr("aria-live", "polite")

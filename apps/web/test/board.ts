@@ -40,28 +40,24 @@ const delayedInit = (application: Application) =>
 	application.init({ autoStart: false, preference: "webgl" }).then(() => {
 		Deferred.doneUnsafe(initStarted, Effect.succeed(true))
 
-		return Effect.runPromise(Deferred.await(initGate).pipe(Effect.asVoid))
+		return initGate.pipe(Deferred.await, Effect.asVoid, Effect.runPromise)
 	})
 
 const run = Effect.gen(function* () {
 	const late = new Application()
 	let destroyed = 0
 
-	const pending = yield* Effect.forkChild(
-		Effect.scoped(
-			acquireInitialized({
-				create: () => late,
-				initialize: delayedInit,
-				destroy: application => {
-					application.destroy(true, { children: true })
-					destroyed++
-				},
-			}),
-		),
-	)
+	const pending = yield* acquireInitialized({
+		create: () => late,
+		initialize: delayedInit,
+		destroy: application => {
+			application.destroy(true, { children: true })
+			destroyed++
+		},
+	}).pipe(Effect.scoped, Effect.forkChild)
 
 	yield* Deferred.await(initStarted)
-	const interrupted = yield* Effect.forkChild(Fiber.interrupt(pending))
+	const interrupted = yield* pending.pipe(Fiber.interrupt, Effect.forkChild)
 	assert(destroyed === 0, "pending init retains ownership")
 	yield* Deferred.succeed(initGate, true)
 	yield* Fiber.join(interrupted)

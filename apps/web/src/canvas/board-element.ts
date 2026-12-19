@@ -71,31 +71,31 @@ export const registerBoardElement = () => {
 				return yield* Effect.raceFirst(updatesLoop, renderer.failure)
 			})
 
-			const work = Effect.runFork(
-				Effect.scoped(consume).pipe(
-					Effect.catchCause(cause => {
-						if (
-							Cause.hasInterruptsOnly(cause) ||
-							Option.isNone(this.connection) ||
-							this.connection.value.container !== container
-						)
-							return Effect.void
+			const work = consume.pipe(
+				Effect.scoped,
+				Effect.catchCause(cause => {
+					if (
+						Cause.hasInterruptsOnly(cause) ||
+						Option.isNone(this.connection) ||
+						this.connection.value.container !== container
+					)
+						return Effect.void
 
-						return Effect.logError(cause).pipe(
-							Effect.andThen(
-								Effect.sync(() => {
-									this.dispatchEvent(
-										new CustomEvent("render-failed", {
-											detail: {
-												message: "The board could not be rendered. Try reloading the page.",
-											},
-										}),
-									)
-								}),
-							),
-						)
-					}),
-				),
+					return Effect.logError(cause).pipe(
+						Effect.andThen(
+							Effect.sync(() => {
+								this.dispatchEvent(
+									new CustomEvent("render-failed", {
+										detail: {
+											message: "The board could not be rendered. Try reloading the page.",
+										},
+									}),
+								)
+							}),
+						),
+					)
+				}),
+				Effect.runFork,
 			)
 
 			this.connection = Option.some({

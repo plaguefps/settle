@@ -251,9 +251,9 @@ export const expectConverged = ({ room }: Table, tabs: ReadonlyArray<Tab>) =>
 		if (read.kind !== "ready") return expect.unreachable("The room stored nothing")
 
 		const held = Array.map(tabs, ({ page }) =>
-			Option.map(
-				Option.flatMap(Option.fromUndefinedOr(page.root.model()), model => model.held),
-				({ version }) => version,
+			Option.fromUndefinedOr(page.root.model()).pipe(
+				Option.flatMap(model => model.held),
+				Option.map(({ version }) => version),
 			),
 		)
 

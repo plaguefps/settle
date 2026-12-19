@@ -9,7 +9,7 @@ import {
 	type SeatId,
 } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { Array, Option, Record, Schema, String as Str } from "effect"
+import { Array, Number as Num, Option, Record, Schema, String as Str } from "effect"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, expect as assert, it } from "vite-plus/test"
@@ -69,7 +69,7 @@ const handOf = (game: GameState, seat: SeatId): Hand =>
 	// Every queried seat sits in the fixture roster.
 	Option.getOrThrow(Array.findFirst(game.seats, candidate => candidate.id === seat)).hand
 
-const cardCount = (hand: Hand) => Array.reduce(Record.values(hand), 0, (sum, cards) => sum + cards)
+const cardCount = (hand: Hand) => Num.sumAll(Record.values(hand))
 
 const costs: Record<"road" | "settlement" | "city", Partial<Hand>> = {
 	road: { lumber: 1, brick: 1 },
@@ -93,10 +93,11 @@ type Cards = Partial<Record.ReadonlyRecord<Resource, number>>
 /** `seat`'s own turn, in the view the room would send it. */
 const turnOf = (room: FakeRoom, seat: SeatId) =>
 	// Abort the test when the room is not in play.
-	Option.getOrThrow(
-		Option.flatMap(room.tab(seat).held, ({ view }) =>
+	room.tab(seat).held.pipe(
+		Option.flatMap(({ view }) =>
 			view.kind === "playing" ? Option.some(view.view.turn) : Option.none(),
 		),
+		Option.getOrThrow,
 	)
 
 /** The discard draft reports these cards, as `drafts.play.test.ts` shows its controls do. */
@@ -445,8 +446,7 @@ describe("turns", () => {
 		const game = purchaseGame()
 		const room = fakeRoom(playing(game))
 
-		const count = (seat: SeatId) =>
-			Array.reduce(Record.values(handOf(game, seat)), 0, (sum, cards) => sum + cards)
+		const count = (seat: SeatId) => Num.sumAll(Record.values(handOf(game, seat)))
 
 		tab(room, "A", (s, seatRoom) =>
 			s
@@ -1076,7 +1076,7 @@ const logsRead = (
 
 /** The ref keys the room's pushed views focused in a watched seat's tab, in order. Nothing else may be issued. */
 const pushedFocus = (room: FakeRoom, seat: SeatId) =>
-	Array.map(room.watched(seat).commands, command => Option.getOrThrow(focusOf(command)))
+	Array.map(room.watched(seat).commands, command => command.pipe(focusOf, Option.getOrThrow))
 
 const everySeat = ["A", "B", "C"] as const
 

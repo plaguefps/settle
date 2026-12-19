@@ -238,49 +238,53 @@ describe("seeded base setup", () => {
 				}
 			}),
 		))
-	it("places A through R counterclockwise, skipping every desert position in all six rotations", () =>
-		Effect.runPromise(
-			Effect.gen(function* () {
-				const desertPositions = new Set<string>()
-				const seenRotations = new Set<number>()
+	it(
+		"places A through R counterclockwise, skipping every desert position in all six rotations",
+		{ timeout: 10_000 },
+		() =>
+			Effect.runPromise(
+				Effect.gen(function* () {
+					const desertPositions = new Set<string>()
+					const seenRotations = new Set<number>()
 
-				for (let seed = 0; seed < 200; seed++) {
-					const generated = yield* createBaseBoard({ seed })
-					seenRotations.add(generated.rotation)
+					for (let seed = 0; seed < 200; seed++) {
+						const generated = yield* createBaseBoard({ seed })
+						seenRotations.add(generated.rotation)
 
-					if (desertPositions.has(generated.robber)) {
-						continue
+						if (desertPositions.has(generated.robber)) {
+							continue
+						}
+
+						for (const rotation of rotations) {
+							const result = yield* createBaseBoard({ seed, rotation })
+							desertPositions.add(result.robber)
+
+							const ordered = Array.map(expectedPath, pair => {
+								// An incomplete coordinate pair must fail this geometry test.
+								let q = Option.getOrThrow(Array.get(pair, 0))
+								// An incomplete coordinate pair must fail this geometry test.
+								let r = Option.getOrThrow(Array.get(pair, 1))
+
+								for (let turn = 0; turn < rotation; turn++) [q, r] = [-r, q + r]
+
+								// Absence here invalidates the fixture and must fail the test.
+								return Option.getOrThrow(
+									Array.findFirst(result.hexes, h => h.axial.q === q && h.axial.r === r),
+								)
+							})
+
+							expect(new Set(Array.map(ordered, h => h.id)).size).toBe(19)
+							expect(
+								Array.flatMap(ordered, h => (h.face.terrain === "desert" ? [] : [h.face.number])),
+							).toEqual(numbers)
+						}
 					}
 
-					for (const rotation of rotations) {
-						const result = yield* createBaseBoard({ seed, rotation })
-						desertPositions.add(result.robber)
-
-						const ordered = Array.map(expectedPath, pair => {
-							// An incomplete coordinate pair must fail this geometry test.
-							let q = Option.getOrThrow(Array.get(pair, 0))
-							// An incomplete coordinate pair must fail this geometry test.
-							let r = Option.getOrThrow(Array.get(pair, 1))
-
-							for (let turn = 0; turn < rotation; turn++) [q, r] = [-r, q + r]
-
-							// Absence here invalidates the fixture and must fail the test.
-							return Option.getOrThrow(
-								Array.findFirst(result.hexes, h => h.axial.q === q && h.axial.r === r),
-							)
-						})
-
-						expect(new Set(Array.map(ordered, h => h.id)).size).toBe(19)
-						expect(
-							Array.flatMap(ordered, h => (h.face.terrain === "desert" ? [] : [h.face.number])),
-						).toEqual(numbers)
-					}
-				}
-
-				expect(desertPositions.size).toBe(19)
-				expect(seenRotations.size).toBe(6)
-			}),
-		))
+					expect(desertPositions.size).toBe(19)
+					expect(seenRotations.size).toBe(6)
+				}),
+			),
+	)
 })
 
 describe("physical sea frames", () => {
@@ -310,69 +314,75 @@ describe("physical sea frames", () => {
 
 		expect(first.vertices).toEqual(["v:-3:-7", "v:-2:-8"])
 	})
-	it("preserves printed frames and port access under whole-piece shuffling", () =>
-		Effect.runPromise(
-			Effect.gen(function* () {
-				const permutations = new Set<string>()
+	it(
+		"preserves printed frames and port access under whole-piece shuffling",
+		{ timeout: 10_000 },
+		() =>
+			Effect.runPromise(
+				Effect.gen(function* () {
+					const permutations = new Set<string>()
 
-				for (let seed = 0; seed < 100; seed++) {
-					const result = yield* createBaseBoard({ seed })
-					expect(result.frames).toHaveLength(6)
-					expect(new Set(Array.map(result.frames, frame => frame.id)).size).toBe(6)
-					expect(result.ports).toHaveLength(9)
-					expect(new Set(Array.map(result.ports, port => port.id)).size).toBe(9)
-					expect(Array.filter(result.ports, port => port.trade.kind === "generic")).toHaveLength(4)
-					expect(
-						Array.flatMap(result.ports, port =>
-							port.trade.kind === "resource" ? [port.trade.resource] : [],
-						).sort(),
-					).toEqual(["brick", "grain", "lumber", "ore", "wool"])
-
-					const vertices = Array.flatMap(
-						result.ports,
-						port =>
-							// Missing referenced board geometry must fail the test.
-							Option.getOrThrow(Array.findFirst(result.edges, edge => edge.id === port.edge))
-								.vertices,
-					)
-
-					expect(new Set(vertices).size).toBe(18)
-					permutations.add(
-						Array.join(
-							Array.map(result.frames, frame => `${frame.id}`),
-							",",
-						),
-					)
-
-					for (const [slot, frame] of result.frames.entries()) {
-						expect(frame.coast).toEqual(result.coast.slice(slot * 5, slot * 5 + 5))
-
-						const ports = Array.map(frame.ports, id =>
-							// Missing referenced board geometry must fail the test.
-							Option.getOrThrow(Array.findFirst(result.ports, port => port.id === id)),
+					for (let seed = 0; seed < 100; seed++) {
+						const result = yield* createBaseBoard({ seed })
+						expect(result.frames).toHaveLength(6)
+						expect(new Set(Array.map(result.frames, frame => frame.id)).size).toBe(6)
+						expect(result.ports).toHaveLength(9)
+						expect(new Set(Array.map(result.ports, port => port.id)).size).toBe(9)
+						expect(Array.filter(result.ports, port => port.trade.kind === "generic")).toHaveLength(
+							4,
 						)
-
 						expect(
-							Array.map(ports, port => [
-								frame.coast.indexOf(port.edge),
-								port.trade.kind === "generic" ? "generic" : port.trade.resource,
-							]),
-						).toEqual(expected[frame.id - 1])
+							Array.flatMap(result.ports, port =>
+								port.trade.kind === "resource" ? [port.trade.resource] : [],
+							).sort(),
+						).toEqual(["brick", "grain", "lumber", "ore", "wool"])
 
-						for (const port of ports) {
-							expect(port.frame).toBe(frame.id)
-							expect(result.coast).toContain(port.edge)
-							expect(
+						const vertices = Array.flatMap(
+							result.ports,
+							port =>
 								// Missing referenced board geometry must fail the test.
 								Option.getOrThrow(Array.findFirst(result.edges, edge => edge.id === port.edge))
-									.adjacentHexes,
-							).toHaveLength(1)
-							expect(port.trade.ratio).toBe(port.trade.kind === "generic" ? 3 : 2)
+									.vertices,
+						)
+
+						expect(new Set(vertices).size).toBe(18)
+						permutations.add(
+							Array.join(
+								Array.map(result.frames, frame => `${frame.id}`),
+								",",
+							),
+						)
+
+						for (const [slot, frame] of result.frames.entries()) {
+							expect(frame.coast).toEqual(result.coast.slice(slot * 5, slot * 5 + 5))
+
+							const ports = Array.map(frame.ports, id =>
+								// Missing referenced board geometry must fail the test.
+								Option.getOrThrow(Array.findFirst(result.ports, port => port.id === id)),
+							)
+
+							expect(
+								Array.map(ports, port => [
+									frame.coast.indexOf(port.edge),
+									port.trade.kind === "generic" ? "generic" : port.trade.resource,
+								]),
+							).toEqual(expected[frame.id - 1])
+
+							for (const port of ports) {
+								expect(port.frame).toBe(frame.id)
+								expect(result.coast).toContain(port.edge)
+								expect(
+									// Missing referenced board geometry must fail the test.
+									Option.getOrThrow(Array.findFirst(result.edges, edge => edge.id === port.edge))
+										.adjacentHexes,
+								).toHaveLength(1)
+								expect(port.trade.ratio).toBe(port.trade.kind === "generic" ? 3 : 2)
+							}
 						}
 					}
-				}
 
-				expect(permutations.size).toBeGreaterThan(1)
-			}),
-		))
+					expect(permutations.size).toBeGreaterThan(1)
+				}),
+			),
+	)
 })

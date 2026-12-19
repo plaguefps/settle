@@ -12,23 +12,23 @@
 		"format": "vp fmt --write .",
 		"format:check": "vp fmt --check .",
 		"check": "vp check --deny-warnings",
-		"prepare": "effect-tsgo patch --no-typescript --oxlint",
+		"prepare": "effect-tsgo patch --no-typescript --oxlint --tsrs",
 		"test:lint": "node --test tools/oxlint/anti-slop/effect/tests/rules.test.mjs",
 		"test:devtools": "node --test tools/devtools/mcp.test.mjs",
 		"test": "vp run test:lint && vp run test:devtools && vp run --filter '@settle/*' test"
 	},
 	"devDependencies": {
-		"@alchemy.run/cloudflare": "2.0.0-beta.87",
-		"@effect/platform-node": "4.1.6",
-		"@effect/tsgo": "0.67.5",
-		"@oxlint/plugins": "1.91.0",
+		"@alchemy.run/cloudflare": "2.0.0-beta.88",
+		"@effect/platform-node": "4.2.1",
+		"@effect/tsgo": "0.78.0",
+		"@oxlint/plugins": "1.97.0",
 		"@shadcn/lint": "0.2.5",
-		"alchemy": "2.0.0-beta.87",
-		"effect": "4.1.6",
-		"vite-plus": "1.5.1"
+		"alchemy": "2.0.0-beta.88",
+		"effect": "4.2.1",
+		"vite-plus": "1.10.0"
 	},
 	"engines": {
 		"node": "^22.18.0 || ^24.11.0 || >=26.0.0"
 	},
-	"packageManager": "pnpm@10.34.9"
+	"packageManager": "pnpm@12.30.1"
 }

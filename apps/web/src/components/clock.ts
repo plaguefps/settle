@@ -1,8 +1,8 @@
-import { Subscription, UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
 import { SeatId } from "@settle/game-engine"
 import { DecisionClock } from "@settle/protocol"
 import { Array, Clock, Duration, Effect, Option, Schedule, Schema, Stream } from "effect"
+import { Subscription, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 
 const owes = {
 	placement: "to place a settlement and road",

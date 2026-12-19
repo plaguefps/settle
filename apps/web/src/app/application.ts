@@ -1,6 +1,6 @@
-import { Component, Head } from "@effect/ui"
 import { RoomCode } from "@settle/protocol"
 import { Option, Schema } from "effect"
+import { Component, Head } from "effect/ui"
 import { appTitle, appView } from "../components/app-page"
 import { roomSubscription } from "../connections/room"
 import { connectionRequest, initApp, appCommands, AppDef, updateApp } from "./root"

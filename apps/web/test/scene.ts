@@ -1,8 +1,8 @@
 import type { AppModel } from "../src/app/root"
-import type { Locator as Locate } from "@effect/ui/testing"
-import { HtmlScene } from "@effect/ui/html/testing"
-import { Locator } from "@effect/ui/testing"
+import type { Locator as Locate } from "effect/ui/testing"
 import { Array, Effect, Option, Predicate, String as Str } from "effect"
+import { HtmlScene } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { AppNoDeps } from "../src/app/application"
 import { code, origin } from "./room-fixture"
 
@@ -125,25 +125,21 @@ export const css = (selector: string): Locate.Locator => {
 				),
 		})
 
-	return {
-		description: `css "${selector}"`,
-		all: root => {
-			const found = new Set<Locate.Node>(under({ children: [root] }, parts))
+	return Locator.make(`css "${selector}"`, root => {
+		const found = new Set<Locate.Node>(under({ children: [root] }, parts))
 
-			return Array.filter(Locator.elements(root), node => found.has(node))
-		},
-	}
+		return Array.filter(Locator.elements(root), node => found.has(node))
+	})
 }
 
 /** The element the view gave `ref`, matched by key as a focus Command finds it. */
-export const refOf = ({ key }: { readonly key: string }): Locate.Locator => ({
-	description: `ref "${key}"`,
-	all: root =>
+export const refOf = ({ key }: { readonly key: string }): Locate.Locator =>
+	Locator.make(`ref "${key}"`, root =>
 		Array.filter(
 			Locator.elements(root),
 			node => Predicate.hasProperty(node, "refKey") && node.refKey === key,
 		),
-})
+	)
 
 const directText = (node: Locate.Node) =>
 	Array.flatMap(childrenOf(node), child =>
@@ -163,12 +159,10 @@ export const text = (target: string | RegExp): Locate.Locator => {
 			: new RegExp(target.source, target.flags).test(whole)
 	}
 
-	return {
-		description: `text ${String(target)}`,
-		all: root =>
-			Array.filter(
-				Locator.elements(root),
-				node => matches(node) && !Array.some(strictDescendants(node), matches),
-			),
-	}
+	return Locator.make(`text ${String(target)}`, root =>
+		Array.filter(
+			Locator.elements(root),
+			node => matches(node) && !Array.some(strictDescendants(node), matches),
+		),
+	)
 }

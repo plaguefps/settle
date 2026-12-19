@@ -1,6 +1,6 @@
-import { HtmlLocator } from "@effect/ui/html/testing"
 import { attemptTurn, projectFor, type Game, type TurnAttempt } from "@settle/game-engine"
 import { Array, Effect, Option } from "effect"
+import { HtmlLocator } from "effect/ui/html/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { developmentGame, scarcePlentyGame } from "../../test/development-fixture"
 import { fakeRoom } from "../../test/fake-room"

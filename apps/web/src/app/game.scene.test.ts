@@ -1,5 +1,3 @@
-import { HtmlLocator } from "@effect/ui/html/testing"
-import { Locator } from "@effect/ui/testing"
 import {
 	attemptTurn,
 	createSetup,
@@ -12,6 +10,8 @@ import {
 } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Option, Record, Schema, String as Str } from "effect"
+import { HtmlLocator } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { describe, expect as assert, it } from "vite-plus/test"
 import {
 	developmentGame,

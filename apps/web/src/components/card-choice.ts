@@ -1,7 +1,7 @@
-import { UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
 import { PlayDevelopmentAttempt, TurnAttempt } from "@settle/game-engine"
 import { Array, Option, Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import { cardLabel } from "../app/message"
 import { focusOn } from "../app/refs"
 

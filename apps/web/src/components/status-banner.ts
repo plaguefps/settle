@@ -1,4 +1,4 @@
-import type { Html } from "@effect/ui/html"
+import type { Html } from "effect/ui/html"
 import { cva } from "class-variance-authority"
 import { cn } from "cn"
 import { Option } from "effect"

@@ -1,6 +1,6 @@
 import type { Message } from "../src/app/message"
 import type { AppModel } from "../src/app/root"
-import type { Command } from "@effect/ui"
+import type { Command } from "effect/ui"
 import { Array } from "effect"
 import { AppNoDeps } from "../src/app/application"
 

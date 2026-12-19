@@ -4,10 +4,18 @@ packages:
   - tests/*
 
 overrides:
-  vite@*: npm:@voidzero-dev/vite-plus-core@1.5.1
-  vitest@*: 5.1.0
+  vite@*: npm:@voidzero-dev/vite-plus-core@8.4.2000
+  vitest@*: 5.1.2
 
-# Vite+ core uses the Vite+ version while satisfying the bundled Vitest Vite API.
-peerDependencyRules:
-  allowedVersions:
-    vite: 1.5.1
+# pnpm 12 refuses versions published less than a day ago. These exact versions were that new when
+# they were locked; remove each line at its next upgrade.
+minimumReleaseAgeExclude:
+  - pixi.js@8.24.0
+  - "@cloudflare/workers-types@5.20261217.1"
+
+permissions:
+  pixi.js:
+    skills: false
+
+allowBuilds:
+  workerd: false

@@ -12,10 +12,10 @@
 		"test": "vp test run"
 	},
 	"dependencies": {
-		"effect": "4.1.6"
+		"effect": "4.2.1"
 	},
 	"devDependencies": {
 		"@settle/tsconfig": "workspace:*",
-		"vite-plus": "1.5.1"
+		"vite-plus": "1.10.0"
 	}
 }

@@ -1,5 +1,5 @@
-import { Component, type Renderer } from "@effect/ui"
-import { Html, HtmlCommand } from "@effect/ui/html"
+import { Component, type Renderer } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
 
 /**
  * The elements update moves focus to. The root's views write them, and a ref

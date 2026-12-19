@@ -1,10 +1,10 @@
 import type * as Socket from "effect/socket/Socket"
 import { Clipboard } from "@effect/platform-browser"
-import { Html } from "@effect/ui/html"
-import { Locator, TestHost } from "@effect/ui/testing"
 import { Effect, Layer, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { WebSocketConstructor } from "effect/socket/Socket"
+import { Html } from "effect/ui/html"
+import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vite-plus/test"
 
 const isIdentified = Schema.is(Schema.Struct({ attrs: Schema.Struct({ id: Schema.String }) }))

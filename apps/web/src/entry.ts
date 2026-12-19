@@ -1,7 +1,7 @@
 import { BrowserSocket, Clipboard } from "@effect/platform-browser"
-import { BrowserHost } from "@effect/ui/html"
 import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
+import { BrowserHost } from "effect/ui/html"
 import { App, codeOf } from "./app/application"
 import { registerBoardElement } from "./canvas/board-element"
 import "./style.css"

@@ -1,4 +1,3 @@
-import { UiSchema } from "@effect/ui"
 import {
 	CardVector,
 	type PlayDevelopmentAttempt,
@@ -9,6 +8,7 @@ import {
 import { Resource } from "@settle/game-model"
 import { MessageId, RoomCode, ServerMessage } from "@settle/protocol"
 import { Array, Record, Schema, String as Str } from "effect"
+import { UiSchema } from "effect/ui"
 import { BoardAnimationFinished, BoardAttempt } from "../canvas/board-renderer"
 
 /** Card counts as typed, one field per resource. */

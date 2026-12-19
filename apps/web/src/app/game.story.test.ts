@@ -1,6 +1,6 @@
-import { Story } from "@effect/ui/testing"
 import { createSetup, projectFor, projectSetup, type Game } from "@settle/game-engine"
 import { Array, Effect, Option, type Scope } from "effect"
+import { Story } from "effect/ui/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { fakeRoom, type FakeRoom } from "../../test/fake-room"
 import { purchaseGame } from "../../test/game-fixture"

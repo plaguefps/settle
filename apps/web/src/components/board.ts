@@ -1,8 +1,8 @@
 import type { Message } from "../app/message"
 import type { Board } from "@settle/game-model"
-import { Html } from "@effect/ui/html"
 import { cn } from "cn"
 import { Schema } from "effect"
+import { Html } from "effect/ui/html"
 import { BoardAttempt, type Pieces } from "../canvas/board-renderer"
 import { BoardProjection, BoardAnimations, BoardAnimationFinished } from "../canvas/board-renderer"
 

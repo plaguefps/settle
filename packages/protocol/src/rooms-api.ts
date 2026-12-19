@@ -1,4 +1,4 @@
-// oxlint-disable effecttsgo/unstable-api-usage -- effect/http-api is marked unstable in effect 4.1.6; the operator chose HttpApi for the room endpoints.
+// oxlint-disable effecttsgo/unstable-api-usage -- effect/http-api is marked unstable in effect 4.2.1; the operator chose HttpApi for the room endpoints.
 import { Match, Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware } from "effect/http-api"
 import {

@@ -1,6 +1,4 @@
-import type { Steps } from "@effect/ui/testing"
-import { Renderer } from "@effect/ui"
-import { HtmlCommand } from "@effect/ui/html"
+import type { Steps } from "effect/ui/testing"
 import {
 	attemptPlacement,
 	attemptTurn,
@@ -28,6 +26,8 @@ import {
 	type View,
 } from "@settle/protocol"
 import { Array, Option, Result, Schema, String as Str } from "effect"
+import { Renderer } from "effect/ui"
+import { HtmlCommand } from "effect/ui/html"
 import { Message } from "../src/app/message"
 import { AwaitReply, SendFrame, type AppModel } from "../src/app/root"
 import { fold, type Issued } from "./fold"

@@ -27,9 +27,9 @@
  *   --workers 8               Games played at once. Half the machine's cores without it.
  *   --seats 3                 Only tables of this size.
  *   --only "one does"         Only the cases whose name contains this.
- *   --weight tradeMissing=12  Plays every case with another value for one of the bots' weights.
+ *   --weight offerTwo=12      Plays every case with another value for one of the bots' weights.
  *                             Repeatable.
- *   --rival tradeMissing=12   Adds a case: one seat with this value among shipped bots. Repeatable.
+ *   --rival offerTwo=12       Adds a case: one seat with this value among shipped bots. Repeatable.
  *
  * The times of one decision are only fair with `--workers 1`, when nothing else needs the machine.
  */

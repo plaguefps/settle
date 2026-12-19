@@ -501,6 +501,35 @@ const nextDiscarder = (seats, owing) =>
 		return seat
 	})
 
+/** Discards what the seat owes, its largest holdings first. */
+const discardFrom = seat =>
+	Effect.gen(function* () {
+		const fields = yield* p(() =>
+			seat.page.locator('input[id^="discard-"]').evaluateAll(inputs => {
+				const fields = []
+
+				for (const input of inputs) fields.push({ id: input.id, max: Number(input.max) })
+
+				return fields
+			}),
+		)
+
+		let remaining = Math.floor(sum(Array.map(fields, field => field.max)) / 2)
+
+		for (const field of Array.sort(fields, (a, b) =>
+			a.max === b.max ? 0 : a.max > b.max ? -1 : 1,
+		)) {
+			const amount = Math.min(field.max, remaining)
+			remaining -= amount
+			yield* p(() => seat.page.locator(`#${field.id}`).fill(String(amount)))
+		}
+
+		yield* act(seat.page, () =>
+			seat.page.getByRole("button", { name: "Discard cards", exact: true }).click(),
+		)
+		yield* record("discard", { seat: seat.id })
+	})
+
 const discardAll = seats =>
 	Effect.gen(function* () {
 		for (;;) {
@@ -510,31 +539,7 @@ const discardAll = seats =>
 			if (owing.length === 0) return
 
 			const seat = yield* nextDiscarder(seats, owing)
-
-			const fields = yield* p(() =>
-				seat.page.locator('input[id^="discard-"]').evaluateAll(inputs => {
-					const fields = []
-
-					for (const input of inputs) fields.push({ id: input.id, max: Number(input.max) })
-
-					return fields
-				}),
-			)
-
-			let remaining = Math.floor(sum(Array.map(fields, field => field.max)) / 2)
-
-			for (const field of Array.sort(fields, (a, b) =>
-				a.max === b.max ? 0 : a.max > b.max ? -1 : 1,
-			)) {
-				const amount = Math.min(field.max, remaining)
-				remaining -= amount
-				yield* p(() => seat.page.locator(`#${field.id}`).fill(String(amount)))
-			}
-
-			yield* act(seat.page, () =>
-				seat.page.getByRole("button", { name: "Discard cards", exact: true }).click(),
-			)
-			yield* record("discard", { seat: seat.id })
+			yield* discardFrom(seat)
 			yield* p(() =>
 				seats[0].page.waitForFunction(
 					before => document.querySelector("#turn-status").textContent !== before,
@@ -904,6 +909,33 @@ const actions = (seat, tally) =>
 		}
 	})
 
+const newTally = () => ({
+	turns: 0,
+	sevens: 0,
+	exchanges: 0,
+	purchases: 0,
+	freeRoads: 0,
+	plays: [],
+	builds: { road: 0, settlement: 0, city: 0 },
+})
+
+/** The player's policy after its roll: a card, then builds, purchases and exchanges, then End turn. True once the game is won. */
+const finishTurn = (seats, actor, tally) =>
+	Effect.gen(function* () {
+		const { page } = actor
+		const ready = yield* status(page)
+
+		if (/Build, trade or end turn/.test(ready)) yield* playCard(actor, tally)
+
+		if (yield* won(seats)) return true
+		yield* actions(actor, tally)
+
+		if (yield* won(seats)) return true
+		yield* act(page, () => page.getByRole("button", { name: "End turn", exact: true }).click())
+
+		return false
+	})
+
 const gameJourney = browser =>
 	Effect.gen(function* () {
 		const seats = yield* openRoom(browser, 3)
@@ -921,15 +953,7 @@ const gameJourney = browser =>
 
 		yield* p(() => seats[0].page.screenshot({ path: `${evidence}/game-setup.png`, fullPage: true }))
 
-		const tally = {
-			turns: 0,
-			sevens: 0,
-			exchanges: 0,
-			purchases: 0,
-			freeRoads: 0,
-			plays: [],
-			builds: { road: 0, settlement: 0, city: 0 },
-		}
+		const tally = newTally()
 
 		for (; tally.turns < 400; tally.turns++) {
 			if (yield* won(seats)) break
@@ -952,15 +976,7 @@ const gameJourney = browser =>
 				}
 			}
 
-			const ready = yield* status(page)
-
-			if (/Build, trade or end turn/.test(ready)) yield* playCard(actor, tally)
-
-			if (yield* won(seats)) break
-			yield* actions(actor, tally)
-
-			if (yield* won(seats)) break
-			yield* act(page, () => page.getByRole("button", { name: "End turn", exact: true }).click())
+			if (yield* finishTurn(seats, actor, tally)) break
 
 			if (tally.turns % 10 === 0) {
 				yield* assertPrivate(seats)
@@ -1105,15 +1121,21 @@ const logged = (seats, event, pattern) =>
 		return lines
 	})
 
-const proposeTrade = (from, to, give, receive) =>
+/** Sends an offer of one card for one, from `from`'s tab to seat `to`. */
+const sendOffer = (from, to, give, receive) =>
 	Effect.gen(function* () {
 		const page = from.page
 		yield* p(() =>
-			page.getByRole("button", { name: `Propose as seat ${from.id} to seat ${to.id}` }).click(),
+			page.getByRole("button", { name: `Propose as seat ${from.id} to seat ${to}` }).click(),
 		)
 		yield* p(() => page.locator(`#trade-give-${give}`).fill("1"))
 		yield* p(() => page.locator(`#trade-receive-${receive}`).fill("1"))
 		yield* act(page, () => page.getByRole("button", { name: "Send offer" }).click())
+	})
+
+const proposeTrade = (from, to, give, receive) =>
+	Effect.gen(function* () {
+		yield* sendOffer(from, to.id, give, receive)
 		yield* p(() => to.page.getByRole("button", { name: `Decline as seat ${to.id}` }).waitFor())
 	})
 
@@ -1940,6 +1962,202 @@ const absentJourney = browser =>
 		yield* closeRoom(seats)
 	})
 
+/** The seats of the lobby as the tab lists them, without the host and you marks. */
+const rowsOf = page =>
+	Effect.map(
+		p(() => page.locator('[aria-label="Seats"] li > span').allTextContents()),
+		Array.map(row => Option.getOrThrow(Str.match(/^Seat [A-D]: \w+/)(row))[0]),
+	)
+
+/** Waits until the lobby lists seats B and C as `b` and `c`. */
+const lobbyShows = (page, b, c) =>
+	shows(page, '[aria-label="Seats"]', `Seat B: ${b}.*Seat C: ${c}.*Seat D: open`)
+
+/** What the player must do next, once the bots have moved: place, discard, roll, or nothing after a win. */
+const nextDecision = page =>
+	p(() =>
+		page
+			.waitForFunction(
+				turnLine => {
+					const text = String(document.querySelector(turnLine)?.textContent ?? "")
+
+					if (/ wins with /.test(text)) return "won"
+
+					if (document.querySelectorAll("#roll:enabled").length > 0) return "roll"
+
+					if (document.querySelectorAll("#discard-brick:enabled").length > 0) return "discard"
+
+					return document.querySelectorAll("#placement-target:enabled option:not([value=''])")
+						.length > 0
+						? "place"
+						: false
+				},
+				"#setup-status, #turn-status",
+				{ timeout: 120000 },
+			)
+			.then(handle => handle.jsonValue()),
+	)
+
+/**
+ * One player, one tab, against two bots, from an empty page to a winner. The
+ * tab's clocks run, so the stack's scale must leave this runner time to act:
+ * 0.5 does, and halves the bots' pace.
+ */
+const soloJourney = browser =>
+	Effect.gen(function* () {
+		const context = yield* p(() =>
+			browser.newContext({
+				viewport: { width: 1280, height: 900 },
+				recordVideo: { dir: `${evidence}/solo` },
+			}),
+		)
+
+		const tabs = []
+		const sockets = []
+		const frames = []
+		context.on("page", page => tabs.push(page))
+		const page = yield* p(() => context.newPage())
+		page.setDefaultTimeout(20000)
+		page.on("pageerror", error => errors.push(`A: ${error.message}`))
+		page.on("websocket", socket => {
+			if (!Str.includes("/api/rooms/")(socket.url())) return
+			sockets.push(socket)
+			socket.on("framereceived", ({ payload }) => frames.push(String(payload)))
+		})
+		const player = { id: "A", page }
+		const seats = [player]
+
+		yield* p(() => page.goto(`${origin}/`))
+		yield* p(() => page.locator("#create-room").click())
+		yield* p(() => page.waitForURL(/\/r\/[a-z0-9]+$/))
+		yield* record("room", { invite: page.url(), seats: 1, bots: 2 })
+		yield* lobbyShows(page, "open", "open")
+		const addBot = page.locator("#add-bot")
+		yield* p(() => addBot.click())
+		yield* lobbyShows(page, "bot", "open")
+		yield* p(() => addBot.click())
+		yield* lobbyShows(page, "bot", "bot")
+		yield* p(() => page.screenshot({ path: `${evidence}/solo-lobby.png`, fullPage: true }))
+
+		// The host takes a bot out, then puts one back in the gap it left.
+		yield* p(() => page.getByRole("button", { name: "Remove seat B", exact: true }).click())
+		yield* lobbyShows(page, "open", "bot")
+		yield* p(() => addBot.click())
+		yield* lobbyShows(page, "bot", "bot")
+		const rows = yield* rowsOf(page)
+		assert.deepEqual(rows, ["Seat A: taken", "Seat B: bot", "Seat C: bot", "Seat D: open"])
+		yield* p(() =>
+			page.getByRole("button", { name: "Start game with 3 seats", exact: true }).click(),
+		)
+		yield* p(() => page.locator("settle-board canvas").waitFor())
+
+		for (let placed = 0; placed < 4; placed++) {
+			const decision = yield* nextDecision(page)
+			assert.equal(decision, "place", "the player places its own four pieces")
+			const option = yield* bestOption(page)
+			const point = yield* canvasPoint(page, option.value)
+			yield* act(page, () => page.mouse.click(point.x, point.y))
+			yield* record("placement", { seat: "A", target: option.value, label: option.label })
+		}
+
+		const tally = newTally()
+		let declined = Option.none()
+
+		// The player's own turns; the bots take two more for each.
+		for (; tally.turns < 200;) {
+			const decision = yield* nextDecision(page)
+
+			if (decision === "won") break
+
+			if (decision === "discard") {
+				yield* discardFrom(player)
+				continue
+			}
+
+			assert.equal(decision, "roll")
+			tally.turns++
+			yield* act(page, () => page.getByRole("button", { name: "Roll dice", exact: true }).click())
+			const rolled = yield* status(page)
+			yield* record("roll", { turn: tally.turns, seat: "A", status: rolled })
+
+			if (/rolled seven/.test(rolled)) {
+				tally.sevens++
+
+				if (Array.contains(owingIn(rolled), "A")) yield* discardFrom(player)
+				yield* p(() =>
+					page.locator("#placement-target option").nth(1).waitFor({ state: "attached" }),
+				)
+				yield* moveRobber(page, "canvas")
+			}
+
+			const hand = yield* ownHand(page)
+			const give = most(hand)
+
+			if (Option.isNone(declined) && hand[give] > 0) {
+				const receive = give === "ore" ? "grain" : "ore"
+				yield* sendOffer(player, "B", give, receive)
+
+				const line = yield* logShows(
+					page,
+					`^The bot in seat B declined the offer from seat A: give 1 ${give}; request 1 ${receive}\\. No cards moved\\.$`,
+				)
+
+				declined = Option.some(line)
+				yield* record("declined", { line })
+			}
+
+			if (tally.turns === 10)
+				yield* p(() => page.screenshot({ path: `${evidence}/solo-mid-game.png`, fullPage: true }))
+
+			if (yield* finishTurn(seats, player, tally)) break
+		}
+
+		const announcement = yield* status(page)
+		yield* p(() => page.screenshot({ path: `${evidence}/solo-won.png`, fullPage: true }))
+		assert.match(announcement, /^Seat [ABC] wins with /, `no winner: ${toJson(tally)}`)
+		assert.ok(tally.turns > 10, "the game was long enough for its mid-game screenshot")
+		assert.ok(Option.isSome(declined), "a bot declined the player's offer")
+
+		const labels = yield* p(() => page.locator("[data-slot=seat-summary] h2").allTextContents())
+
+		assert.deepEqual(labels, ["Seat A (red)", "Seat B (blue) (bot)", "Seat C (orange) (bot)"])
+		const supply = {}
+
+		for (const bot of ["B", "C"]) {
+			supply[bot] = yield* supplyOf(page, bot)
+			const { settlements, roads, cities } = supply[bot]
+
+			// Placement alone leaves 3 settlements, 13 roads and 4 cities.
+			assert.ok(
+				settlements < 3 || roads < 13 || cities < 4,
+				`bot ${bot} built after placement: ${toJson(supply[bot])}`,
+			)
+		}
+
+		// One tab, on one connection that never closed: the seat was never disconnected for inactivity.
+		assert.equal(browser.contexts().length, 1, "one browser context")
+		assert.equal(tabs.length, 1, "one tab ever opened")
+		assert.equal(sockets.length, 1, "one room socket ever opened")
+		assert.equal(sockets[0].isClosed(), false, "the room socket never closed")
+		const connection = yield* p(() => page.locator("#status-banner").textContent())
+		assert.match(connection, /^Connected\./)
+
+		const views = Array.filter(frames, Str.includes('"kind":"view"'))
+		assert.ok(views.length > 100, "the runner read the room's frames")
+
+		for (const frame of views) {
+			assert.ok(Str.includes('"absent":[]')(frame), "no seat was ever absent")
+			assert.ok(!Str.includes('"auto":true')(frame), "no clock ever ran out on the player")
+		}
+
+		yield* assertPrivate(seats)
+		yield* record("won", { announcement, supply, views: views.length, ...tally })
+		process.stdout.write(
+			`PASS solo game against two bots, won after ${tally.turns} of the player's turns: ${announcement}\n`,
+		)
+		yield* p(() => context.close())
+	})
+
 const verify = Effect.acquireUseRelease(
 	p(() =>
 		chromium.launch({
@@ -1958,7 +2176,9 @@ const verify = Effect.acquireUseRelease(
 						? clocksJourney(browser)
 						: journey === "absent"
 							? absentJourney(browser)
-							: setupJourney(browser)
+							: journey === "solo"
+								? soloJourney(browser)
+								: setupJourney(browser)
 			assert.deepEqual(errors, [])
 		}),
 	browser => p(() => browser.close()),

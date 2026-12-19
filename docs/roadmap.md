@@ -8,18 +8,18 @@ Milestones one through five were built and verified on a local hot-seat mode, in
 
 ## Progress at a glance
 
-| Order | Milestone                 | Finish line                                                                                | Current progress                                                                                      |
-| ----- | ------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| 1     | Initial placement         | Three or four local seats complete both rounds of legal starting placement.                | Complete and verified.                                                                                |
-| 2     | Normal turn loop          | Players roll, collect resources, build, upgrade cities, and end turns.                     | Complete and verified.                                                                                |
-| 3     | Seven and robber          | Discards, robber movement, blocked production, and stealing work.                          | Complete and verified.                                                                                |
-| 4     | Trading                   | Bank, port, and player trades work through usable controls.                                | Complete and verified for local play.                                                                 |
-| 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.       | Complete and independently verified for local play.                                                   |
-| 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                    | Playable on the local worker. Not deployed. Absent players are milestone eight.                       |
-| 7     | Reliability and usability | Games survive refreshes and reconnects, and stale or invalid actions cannot corrupt state. | Complete on the local worker. Rooms are the only way to play.                                         |
-| 8     | Bots and absent players   | Every decision has a clock, a bot takes over an absent seat, and the player can rejoin.    | Complete on the local worker. Every decision has a clock, and absent seats are played by a bot.       |
-| 9     | Bot opponents             | A player can add bots to a room on purpose, so one person can play a full game alone.      | Started. One person can play a full game against bots, which wait when nobody is connected and trade. |
-| 10    | Release polish            | Onboarding, presentation, accessibility, and deployment meet the release quality bar.      | Board artwork and rendering exist. Release work is not complete.                                      |
+| Order | Milestone                 | Finish line                                                                                | Current progress                                                                                                               |
+| ----- | ------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| 1     | Initial placement         | Three or four local seats complete both rounds of legal starting placement.                | Complete and verified.                                                                                                         |
+| 2     | Normal turn loop          | Players roll, collect resources, build, upgrade cities, and end turns.                     | Complete and verified.                                                                                                         |
+| 3     | Seven and robber          | Discards, robber movement, blocked production, and stealing work.                          | Complete and verified.                                                                                                         |
+| 4     | Trading                   | Bank, port, and player trades work through usable controls.                                | Complete and verified for local play.                                                                                          |
+| 5     | Complete base-game rules  | Development cards, awards, scoring, and victory complete a rules-correct local game.       | Complete and independently verified for local play.                                                                            |
+| 6     | Private online games      | Friends join a private room and complete a game from separate browsers.                    | Playable on the local worker. Not deployed. Absent players are milestone eight.                                                |
+| 7     | Reliability and usability | Games survive refreshes and reconnects, and stale or invalid actions cannot corrupt state. | Complete on the local worker. Rooms are the only way to play.                                                                  |
+| 8     | Bots and absent players   | Every decision has a clock, a bot takes over an absent seat, and the player can rejoin.    | Complete on the local worker. Every decision has a clock, and absent seats are played by a bot.                                |
+| 9     | Bot opponents             | A player can add bots to a room on purpose, so one person can play a full game alone.      | Started. One person can play a full game against bots that trade. Whether they are a fair challenge needs a person's judgment. |
+| 10    | Release polish            | Onboarding, presentation, accessibility, and deployment meet the release quality bar.      | Board artwork and rendering exist. Release work is not complete.                                                               |
 
 ## 1. Initial placement
 
@@ -200,7 +200,9 @@ A room whose connections end without the room hearing of it, as a restart may ca
 
 Bots the host added judge offers, accept fair ones and make their own, at most one to each seat in a turn. An offer to a player runs the usual clock and stands out in that player's turn panel. A stand-in for an absent player, and the playout of a player whose clock ran out, still decline every offer and make none. In bot-only games trading makes a bot much stronger and games shorter. The `solo` journey answers bots' offers and gets one of the player's own accepted.
 
-Not yet done: bots do not guard against a seven, play for the awards, or vary their play, and they are not shown to be a fair challenge for a person. [Bots](bots.md) lists the measurements, the limits and the planned improvements.
+Bots plan by how soon their income pays for something and how many points it brings. They take a win when the turn allows one, play for Longest Road and Largest Army, spend down before a seven, and aim the robber at whoever is closest to winning. They pick at random among moves about equally good, so two games on one board differ. Among three and four seats, one such bot beside the earlier ones won 55% and 53% of 1,200 games each, where an even share is 33% and 25%.
+
+Not yet done: nobody has measured whether bots are a fair challenge for a person. Only a person playing can settle that. [Bots](bots.md) lists the measurements, the limits and the planned improvements.
 
 ## 10. Release polish
 

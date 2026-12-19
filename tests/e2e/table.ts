@@ -77,6 +77,7 @@ const openTable = Effect.gen(function* () {
 	const openIn = (browser: Browser, path: string) =>
 		Effect.gen(function* () {
 			const dials: Array<Dial> = []
+			const focused: Array<string> = []
 			let failing = false
 
 			/** Sends `request` as this browser does, with its origin and its cookies, and keeps what it sets. */
@@ -167,7 +168,7 @@ const openTable = Effect.gen(function* () {
 					browserLayer({
 						fetch: (input, init) => runPromise(browse(new Request(input, init))),
 						dial,
-						focused: [],
+						focused,
 					}),
 				),
 				Scope.provide(scope),
@@ -177,6 +178,8 @@ const openTable = Effect.gen(function* () {
 				browser,
 				page,
 				dials,
+				/** The ids of the elements the page focused, oldest first. */
+				focused,
 				close: Scope.close(scope, Exit.void),
 				/** The next dial fails before it reaches the room. */
 				failNextDial: () => {

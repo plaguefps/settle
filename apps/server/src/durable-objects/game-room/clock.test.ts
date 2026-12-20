@@ -8,7 +8,7 @@ import {
 } from "@settle/game-engine"
 import { createBaseBoard, Resource } from "@settle/game-model"
 import { type ClientMessage, LastAction } from "@settle/protocol"
-import { Array, Clock, Effect, Layer, Option, Record, Result, String as Str } from "effect"
+import { Array, Clock, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
 import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
 import {
@@ -79,6 +79,8 @@ const run = <A>(effect: Effect.Effect<A, never, Entropy | RoomClocks | Bot>): Pr
 	return Effect.runPromise(
 		effect.pipe(
 			Effect.provide([entropy, Layer.succeed(RoomClocks, rules), heuristicBot, TestClock.layer()]),
+			// The bot picks at random among moves about equally good.
+			Random.withSeed(3),
 		),
 	)
 }
@@ -1227,7 +1229,9 @@ describe("bot seats", () => {
 		run(
 			Effect.gen(function* () {
 				const base = yield* placedWith(["A"], 2)
-				let room: RoomState = yield* playThrough(base, "A")
+				const passed = yield* playThrough(base, "A")
+				// Seat B can build, and nobody has a card to trade, so no offer waits for an answer.
+				let room = rig(passed, { A: zero, B: hand({ lumber: 1, brick: 1 }), C: zero })
 				const arrived = yield* now
 				const waiting = room
 				const actions = []
@@ -1632,8 +1636,8 @@ describe("bot seats that trade", () => {
 				const hands = { A: hand({ grain: 2 }), B: nearCity, C: zero }
 				const base = yield* placedWith(["A"], 2)
 
-				const offered = yield* Effect.flatMap(rolled(rig(base, hands)), room =>
-					proposes(room, fair),
+				const offered = yield* Effect.flatMap(rolled(base), room =>
+					proposes(rig(room, hands), fair),
 				)
 
 				const from = yield* now

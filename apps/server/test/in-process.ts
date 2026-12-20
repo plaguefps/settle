@@ -262,6 +262,8 @@ export const inProcessRoom = Effect.gen(function* () {
 	const services = yield* Layer.build(
 		Layer.mergeAll(
 			crypto,
+			// The bots' own choices, the same in every run.
+			Layer.succeed(Random.Random, random),
 			RuntimeContext.phantom,
 			Layer.succeed(
 				Cloudflare.DurableObjectState,

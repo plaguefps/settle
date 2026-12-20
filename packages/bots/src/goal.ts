@@ -1,138 +1,274 @@
+import type { Income } from "./income"
 import type { PlayingBotView } from "./view"
 import {
-	type BuildAttempt,
 	BuildingCosts,
+	type BuildTarget,
 	DevelopmentCost,
+	type PlayerTurn,
 	type PlayerView,
 	type SeatId,
+	type TurnAttempt,
 } from "@settle/game-engine"
-import { Resource } from "@settle/game-model"
-import { Array, Match, Option, Record } from "effect"
-import { best, scoring } from "./board"
+import { Array, Number as Num, Option, pipe } from "effect"
+import { armyShare, longestRoad } from "./awards"
+import { best, nearBest, type Reading, reading, type Spot } from "./board"
+import { type Hand, plus, times, total } from "./hand"
+import { roundsTo, speed } from "./income"
+import { Weights } from "./weights"
 
-/** Cards by resource. */
-export type Hand = Readonly<Record<Resource, number>>
+export type Actions = Extract<PlayerTurn, { readonly kind: "actions" }>
 
-export type BuildKind = BuildAttempt["target"]["kind"]
+/** One thing to buy. */
+export type Purchase = BuildTarget | { readonly kind: "development" }
 
-/** What the bot saves for. A development card is the fallback. */
-export type Goal = BuildKind | "development"
+export const costOf = ({ kind }: Pick<Purchase, "kind">): Hand =>
+	kind === "development" ? DevelopmentCost : BuildingCosts[kind]
 
-export const goalCost: Readonly<Record<Goal, Hand>> = {
-	settlement: BuildingCosts.settlement,
-	city: BuildingCosts.city,
-	road: BuildingCosts.road,
-	development: DevelopmentCost,
+/** The attempt that buys `purchase`, when the engine offers it now. */
+export const buying =
+	(turn: Actions) =>
+	(purchase: Purchase): Option.Option<TurnAttempt> =>
+		purchase.kind === "development"
+			? turn.buy
+			: Array.findFirst(
+					turn.builds,
+					({ target }) =>
+						target.kind === purchase.kind &&
+						(target.kind === "road"
+							? purchase.kind === "road" && target.edge === purchase.edge
+							: purchase.kind !== "road" && target.vertex === purchase.vertex),
+				)
+
+/** Something worth saving for. */
+export type Plan = {
+	/** Everything still to pay, roads on the way included. */
+	readonly cost: Hand
+	/** How many of those roads there are. */
+	readonly roads: number
+	/** What it brings, in victory points: its own, and what faster income will bring. */
+	readonly value: number
+	/** Points it scores the moment it is done. */
+	readonly points: number
+	/** What to buy first. Any of these is about as good. */
+	readonly first: Array.NonEmptyReadonlyArray<Purchase>
 }
-
-export const total = (hand: Hand) => Array.reduce(Resource.literals, 0, (sum, r) => sum + hand[r])
-
-/** Cards still missing to pay `cost` from a hand. */
-export const deficit =
-	(cost: Hand) =>
-	(hand: Hand): number =>
-		Array.reduce(Resource.literals, 0, (sum, r) => sum + Math.max(0, cost[r] - hand[r]))
-
-export const covers =
-	(cost: Hand) =>
-	(hand: Hand): boolean =>
-		deficit(cost)(hand) === 0
-
-/** A hand after paying `cost`. */
-export const minus =
-	(cost: Hand) =>
-	(hand: Hand): Hand =>
-		Record.map(hand, (count, r) => count - cost[r])
-
-/** A hand after receiving `cards`. */
-export const plus =
-	(cards: Hand) =>
-	(hand: Hand): Hand =>
-		Record.map(hand, (count, r) => count + cards[r])
 
 /** Everything a turn decision reads, computed once from the bot's own view. */
 export type Context = {
 	readonly view: PlayerView
-	readonly score: ReturnType<typeof scoring>
+	readonly board: Reading
 	readonly hand: Hand
-	readonly supply: PlayerView["seats"][number]["supply"]
-	/** What the board and the bot's supply leave it to work toward, on any seat's turn. */
-	readonly goals: ReadonlyArray<Goal>
+	readonly income: Income
+	/** Points the seat still needs to win, its hidden victory cards counted. */
+	readonly need: number
+	/** What the board and its supply leave it to work toward, on any seat's turn. */
+	readonly plans: ReadonlyArray<Plan>
+	/** Up to two cheap plans of each kind that scores, for `winNow` to put together. */
+	readonly scoring: ReadonlyArray<Plan>
 }
-
-export const contextOf = (bot: PlayingBotView): Context => {
-	const { view } = bot
-
-	const score = scoring({
-		board: bot.board,
-		seat: bot.viewer,
-		occupancy: { buildings: view.buildings, roads: view.roads },
-	})
-
-	// A playing view always lists its viewer; an empty supply only makes the bot more cautious.
-	const supply = Option.match(
-		Array.findFirst(view.seats, seat => seat.id === bot.viewer),
-		{ onNone: () => ({ settlements: 0, roads: 0, cities: 0 }), onSome: seat => seat.supply },
-	)
-
-	return { view, score, supply, hand: view.own.hand, goals: goalsOf({ view, score, supply }) }
-}
-
-export const ownBuildings = ({ score }: Pick<Context, "score">) =>
-	Array.filter(score.occupancy.buildings, building => building.seat === score.seat)
 
 export const publicSeat = (seat: SeatId) => (context: Pick<Context, "view">) =>
 	Array.findFirst(context.view.seats, entry => entry.id === seat)
 
+/** Points the seat still needs. A playing view always lists its viewer. */
+const pointsToWin = (view: PlayerView): number => {
+	const { ready, new: fresh } = view.own.development
+	const hidden = Array.filter([...ready, ...fresh], card => card === "victory-point").length
+
+	return Option.match(publicSeat(view.own.id)({ view }), {
+		onNone: () => 10,
+		onSome: ({ points }) => 10 - points - hidden,
+	})
+}
+
+export const contextOf = (bot: PlayingBotView): Context => {
+	const { view, viewer } = bot
+
+	const board = reading({
+		board: bot.board,
+		seat: viewer,
+		seats: view.seats.length,
+		occupancy: { buildings: view.buildings, roads: view.roads },
+	})
+
+	const base = {
+		view,
+		board,
+		hand: view.own.hand,
+		income: board.incomeOf(board.ownBuildings, viewer),
+		need: pointsToWin(view),
+	}
+
+	return { ...base, ...plansOf(base) }
+}
+
 /**
- * The goals open to the seat, read from its view alone, so they are the same on
- * its own turn and while it answers an offer: a settlement when its roads
- * reach an open spot, a city when it has a settlement to upgrade, a road when
- * no spot is reachable yet but a road would lead to one, and a development
- * card while the deck lasts.
+ * The plans open to the seat, read from its view alone, so they are the same on
+ * its own turn and while it answers an offer: the best settlement for each
+ * number of roads it still takes, a city, Longest Road when a few roads would
+ * take it, and a development card while the deck lasts.
  */
-const goalsOf = ({
+const plansOf = ({
 	view,
-	score,
-	supply,
-}: Pick<Context, "view" | "score" | "supply">): ReadonlyArray<Goal> =>
-	Array.filter(["settlement", "city", "road", "development"] as const, goal =>
-		Match.value(goal).pipe(
-			Match.when("settlement", () => supply.settlements > 0 && score.reachableSpots.length > 0),
-			Match.when(
-				"city",
-				() =>
-					supply.cities > 0 &&
-					Array.some(ownBuildings({ score }), building => building.kind === "settlement"),
-			),
-			Match.when(
-				"road",
-				() =>
-					supply.roads > 0 &&
-					supply.settlements > 0 &&
-					score.reachableSpots.length === 0 &&
-					Array.some(score.frontierEdges, edge => score.roadValue(edge) > 0),
-			),
-			Match.when("development", () => view.deck > 0),
-			Match.exhaustive,
+	board,
+	need,
+}: Pick<Context, "view" | "board" | "need">): Pick<Context, "plans" | "scoring"> => {
+	const supply = Option.match(publicSeat(board.seat)({ view }), {
+		onNone: () => ({ settlements: 0, roads: 0, cities: 0 }),
+		onSome: seat => seat.supply,
+	})
+
+	const pace = speed(board.incomeOf(board.ownBuildings, board.seat))
+
+	/** One point, and what the faster income of `buildings` saves on the points still to make. */
+	const pointWith = (buildings: PlayerView["buildings"]) =>
+		1 +
+		Weights.growth *
+			Math.max(0, need - 1) *
+			(speed(board.incomeOf(buildings, board.seat)) / pace - 1)
+
+	const settling = ({ vertex, path }: Spot): Plan => ({
+		points: 1,
+		roads: path.length,
+		cost: pipe(BuildingCosts.settlement, plus(times(path.length)(BuildingCosts.road))),
+		value:
+			pointWith([...board.ownBuildings, { vertex, seat: board.seat, kind: "settlement" }]) *
+			Weights.roadRisk ** path.length,
+		first: [
+			Option.match(Array.head(path), {
+				onNone: (): Purchase => ({ kind: "settlement", vertex }),
+				onSome: (edge): Purchase => ({ kind: "road", edge }),
+			}),
+		],
+	})
+
+	const settlements =
+		supply.settlements === 0
+			? []
+			: Array.map(
+					Array.filter(board.spots, ({ path }) => path.length <= supply.roads),
+					settling,
+				)
+
+	const cities =
+		supply.cities === 0
+			? []
+			: Array.map(
+					Array.filter(board.ownBuildings, ({ kind }) => kind === "settlement"),
+					({ vertex }): Plan => ({
+						points: 1,
+						roads: 0,
+						cost: BuildingCosts.city,
+						value: pointWith(
+							Array.map(board.ownBuildings, building =>
+								building.vertex === vertex ? { ...building, kind: "city" } : building,
+							),
+						),
+						first: [{ kind: "city", vertex }],
+					}),
+				)
+
+	const roads = longestRoad({
+		view,
+		board,
+		most: need <= 4 ? Weights.winReach : Weights.awardReach,
+	}).pipe(
+		Option.flatMap(({ path, value }) =>
+			Option.map(Array.head(path), (edge): Plan => ({
+				points: 2,
+				roads: path.length,
+				cost: times(path.length)(BuildingCosts.road),
+				value,
+				first: [{ kind: "road", edge }],
+			})),
 		),
+		Option.toArray,
 	)
 
-/**
- * The one of `goals` fewest cards away from `hand`; ties prefer a settlement,
- * then a city, then a road. A development card only when it is the one left.
- */
-export const nearestGoal = ({
-	hand,
-	goals,
-}: {
-	readonly hand: Hand
-	readonly goals: ReadonlyArray<Goal>
-}): Option.Option<Goal> => {
-	const builds = Array.filter(goals, goal => goal !== "development")
+	const development: ReadonlyArray<Plan> =
+		view.deck === 0
+			? []
+			: [
+					{
+						points: 0,
+						roads: 0,
+						cost: DevelopmentCost,
+						value: Weights.developmentValue + armyShare(view),
+						first: [{ kind: "development" }],
+					},
+				]
 
-	return best(
-		Array.isReadonlyArrayNonEmpty(builds) ? builds : goals,
-		goal => -deficit(goalCost[goal])(hand),
+	return {
+		plans: [
+			...Array.flatMap(Array.range(0, Weights.roadReach), roads =>
+				topOf(Array.filter(settlements, plan => plan.roads === roads)),
+			),
+			...topOf(cities),
+			...Array.filter(roads, plan => plan.roads <= Weights.awardReach),
+			...development,
+		],
+		scoring: [
+			// Spots come nearest first.
+			...Array.take(settlements, 2),
+			...Array.take(cities, Math.min(2, supply.cities)),
+			...roads,
+		],
+	}
+}
+
+/** The best of `plans` that cost the same, with the first purchases of those about as good. */
+const topOf = (plans: ReadonlyArray<Plan>): ReadonlyArray<Plan> => {
+	const near = nearBest(plans, { within: Weights.nearEqual, score: ({ value }) => value })
+	const first = Array.dedupe(Array.flatMap(near, plan => plan.first))
+
+	return pipe(
+		best(plans, ({ value }) => value),
+		Option.map(plan => (Array.isReadonlyArrayNonEmpty(first) ? { ...plan, first } : plan)),
+		Option.toArray,
 	)
 }
+
+/** Points a round a plan brings from `hand`: its value over the rounds until it is paid. */
+export const rate =
+	({ income }: Pick<Context, "income">) =>
+	(hand: Hand) =>
+	(plan: Plan): number =>
+		plan.value / (roundsTo(income)(plan.cost)(hand) + Weights.patience)
+
+/** The plan that brings the most points a round from `hand`; ties keep the earliest. */
+export const goalOf =
+	(context: Pick<Context, "income" | "plans">) =>
+	(hand: Hand): Option.Option<Plan> =>
+		best(context.plans, rate(context)(hand))
+
+/**
+ * What a hand is worth to the bot in its present position: the points a round
+ * its best plan brings from there, a little of what its other plans would, and
+ * very little for each card. Every choice among hands goes by this one number.
+ */
+export const worth =
+	(context: Pick<Context, "income" | "plans">) =>
+	(hand: Hand): number => {
+		const rates = Array.map(context.plans, rate(context)(hand))
+
+		return (
+			Math.max(0, ...rates) +
+			Weights.laterPlans * Num.sumAll(rates) +
+			Weights.spareCard * total(hand)
+		)
+	}
+
+/**
+ * What a hand stands to lose to a seven before the seat's next turn: the chance
+ * that someone rolls one, times half the cards. Not rounded, so each card fewer
+ * counts for something.
+ */
+export const exposure =
+	({ view }: Pick<Context, "view">) =>
+	(hand: Hand): number => {
+		const cards = total(hand)
+
+		return cards <= Weights.safeHand
+			? 0
+			: Weights.discarded * (1 - (5 / 6) ** view.seats.length) * (cards / 2)
+	}

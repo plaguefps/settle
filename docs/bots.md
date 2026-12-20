@@ -7,7 +7,7 @@ This page says what Settle's bot does, what it does not do, and where it is goin
 Bots have two jobs, built in two milestones.
 
 - **Stand-in for an absent player (milestone eight).** A bot keeps a game moving when a player is away and another player is still there. It aims to play legal, sensible base Catan so that the absent player's seat is not wrecked and nobody else is handed a win. It is not meant to be strong.
-- **Opponent chosen on purpose (milestone nine, started).** The host adds bots to a room so one person can play a complete game alone. The seats exist today, and the bots in them trade. Otherwise they play as the stand-in does. The finished milestone also needs them to be a fair challenge, which is not shown yet. Both are required before release.
+- **Opponent chosen on purpose (milestone nine, complete).** The host adds bots to a room so one person can play a complete game alone. The bots in those seats trade. Otherwise they play as the stand-in does. The one person who has played them so far lost, and asked for them to stay this strong.
 
 ## What a bot sees
 
@@ -75,18 +75,24 @@ After an hour with nobody connected the room is deleted. This holds for a lobby,
 
 ## What a bot does
 
-| Decision          | Behaviour                                                                                                                           |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Initial placement | Picks the settlement spot with the best production, resource variety, and port access, then a road toward the next good spot.       |
-| Before the roll   | Rolls. Plays a Knight first only when the robber is blocking one of its own hexes.                                                  |
-| Saving            | Works toward whichever of a settlement, city, or road is fewest cards away, otherwise a development card.                           |
-| Building          | Cities first, then settlements, then roads that lead somewhere useful.                                                              |
-| Development cards | Buys one when it does not set back what it is saving for. Plays Knight, Road Building, Year of Plenty, and Monopoly when they help. |
-| Bank and ports    | Trades away only spare cards for cards it needs, so it never undoes its own trade and always ends its turn.                         |
-| Discards          | Discards exactly the required number, taking from what it holds most of.                                                            |
-| Robber            | Blocks the hex that costs opponents the most, leaning toward the leader. Never blocks its own buildings.                            |
-| Stealing          | Steals from the player holding the most cards.                                                                                      |
-| Trades with seats | A bot the host added judges offers and makes its own; see [trading](#trading). A stand-in declines every offer and makes none.      |
+A bot plans by time. For each thing it could build or buy, it works out how many rounds its own income, its ports and the bank need to pay for it, and what it is worth in points. A settlement or a city is worth its point and the faster income it brings. The plan that brings the most points a round is the one it saves for. The same sum tells it what any hand of cards is worth, and that one number decides its discards, its bank trades, its cards and its trades with seats.
+
+| Decision          | Behaviour                                                                                                                                                                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Initial placement | Picks the spot whose income, with the settlement it already has, would make points fastest. So its two settlements work together. The road goes toward the best next spot.                                                                                          |
+| Winning           | Looks first for a win this turn: buildings, Longest Road and Largest Army together, paid from its hand with bank trades and at most one development card. It starts such a run only when its cards and the bank can finish it.                                      |
+| Before the roll   | Rolls. Plays a Knight first only when that wins, or when the robber is blocking one of its own hexes.                                                                                                                                                               |
+| Saving            | Works toward the settlement, city, development card or Longest Road that brings the most points a round.                                                                                                                                                            |
+| Building          | Buys what it saves for. Buys something else first when that is worth more than the delay.                                                                                                                                                                           |
+| Awards            | Builds roads for Longest Road when one or two would take it. Development cards are worth more to it the fewer Knights it lacks for Largest Army. An award counts for more when a rival loses it. Rivals' roads and Knights move both targets.                       |
+| Development cards | Plays a Knight when the robber blocks it, Year of Plenty or Monopoly when it pays for its plan or brings four cards or more, and Road Building when it has a road to build. Otherwise it plays a Knight when it has one.                                            |
+| Bank and ports    | Trades spare cards for cards its plan needs, once the bank can make up all that is missing. Every trade leaves it fewer cards, so its turn always ends.                                                                                                             |
+| Sevens            | With more than seven cards it spends or trades down when that costs less than a seven would.                                                                                                                                                                        |
+| Discards          | Discards exactly the required number, always the card its plans miss least. What it is saving for goes last.                                                                                                                                                        |
+| Robber            | Blocks the hex that costs its rivals the most, and counts a rival for more the closer it is to winning. Never blocks its own buildings.                                                                                                                             |
+| Stealing          | Steals from the seat closest to winning, leaning toward one that makes a card its plan lacks. Never from an empty hand while another seat holds cards.                                                                                                              |
+| Trades with seats | A bot the host added judges offers and makes its own; see [trading](#trading). A stand-in declines every offer and makes none.                                                                                                                                      |
+| Variety           | When several moves are about equally good, it picks one at random: where to place, where a road goes, where the robber goes, whom to steal from and whom to ask for a trade. The others score almost as well as the best by its own sums. It never passes up a win. |
 
 ### Trading
 
@@ -95,7 +101,7 @@ Only a bot the host added trades. It trades with players and with other bots by 
 **Answering.** Half a second after an offer arrives, the bot accepts it or declines it. It never counters. It accepts when all of these hold:
 
 - it holds the cards asked for;
-- the trade leaves its hand worth more to it than before. Cards the nearest build still lacks count most, cards for a later build count a little, and so does every spare card;
+- the trade leaves its hand worth more to it than before, by the sum described above. The plan it saves for counts most, its other plans count a little, and so does every spare card;
 - it gives at most one card more than it gets;
 - the other seat shows fewer than 8 points.
 
@@ -103,9 +109,9 @@ Every trade it accepts must raise the worth of its hand. So nobody can drain it 
 
 **Offering.** On its own turn, after it has built and bought what it can and before it goes to the bank, the bot may make offers.
 
-- It offers only when one card is missing for what it is saving for. It asks for that card.
+- It offers only when one or two cards are missing for what it is saving for. It asks for one of those.
 - It gives spare cards only: two for one when it can and the bank would ask for more, otherwise one for one.
-- It asks a seat that holds at least one card and has a building on a hex that makes the wanted resource. It does not know whether the seat holds that card, so a player may be asked for a card they do not have.
+- It asks a seat that holds at least one card and has a building on a hex that makes the wanted resource. Among seats about as likely to agree it picks one at random. It does not know whether the seat holds that card, so a player may be asked for a card they do not have.
 - It asks each seat at most once in a turn, whatever the answer was. An offer to a player runs the usual 10 second clock, and the bot plays on after the answer or the expiry.
 - It makes no offer it would not accept itself, so it makes none to a seat with 8 points or more.
 
@@ -113,49 +119,82 @@ An offer to you is the first thing in the turn panel. It reads, for example, `Se
 
 ## Known limits
 
-These are measured over 120 bot-only games for each table size unless marked otherwise.
+Numbers come from 1,200 bot-only games for each table size, the same games as under [how strong it is](#how-strong-it-is).
 
-- **It hoards.** About 12% of its turns at a table of three, and 10% at a table of four, end with more than seven cards in hand. A seven then costs it half its hand. Before bots traded it was 18%. Hands of 14 cards happened.
-- **It does not bargain.** It never counters, and it does not say why it declines. It takes about a third of the one for one swaps that its hand allows.
-- **It may ask for a card you do not have.** It knows only what your buildings can make, so some offers can only be countered or declined.
+- **Strength against people is not measured.** Bot-only games show that this bot beats the one before it. One person has played it, lost, and wanted it kept this strong. One game does not show how often people win.
+- **It does not look ahead.** It judges a move by averages, not by playing out what could follow. It does not see that another seat is about to take a spot or win.
+- **It does not defend an award it holds.** It takes Longest Road and Largest Army back, but it does not build ahead to keep them. Building ahead was tried and did not win more games.
+- **It sometimes keeps a large hand.** About 2% of its turns end with more than seven cards. It was 12% at a table of three and 9% at a table of four. It keeps them when a trade would cost more than a seven is likely to.
+- **It does not bargain.** It never counters, and it does not say why it declines. It offers the same terms to every seat that makes the card.
+- **It may ask for a card you do not have.** It knows only what your buildings can make, so some offers can only be countered or declined. Other bots take about one offer in six.
 - **A stand-in does not trade.** It declines a fair offer too, because the cards belong to a player who may come back.
-- **It does not chase Longest Road or Largest Army.** Roads and Knights are played for their direct use, not for the awards.
 - **It has no memory.** Each move is chosen from the current view alone. It does not track which cards were stolen or traded.
-- **It is predictable.** The same view always gives the same move. A human who studies it could exploit it.
-- **It uses the bank a lot.** Up to 24 bank trades in a three-seat game and 37 in a four-seat game.
-- **Seat order shows no clear effect.** In four-seat bot-only games the seats won 33, 26, 29 and 32 of 120. That is within chance.
-- **Strength against people is not measured.** Bots can be chosen as opponents, but nobody has measured whether they are a fair challenge. Bot-only games show only that it finishes games legally: over 1,200 games each, three-seat games took 24 to 110 turns and four-seat games 34 to 126.
+- **Its variety is small.** It only chooses among moves about as good as the best one, so most decisions have one answer. Openings do vary: two games at a table of three put some settlement in a different place on 54 of 60 boards.
+- **Seat order shows no clear effect.** At a table of three the seats won 442, 393 and 365 games, and at a table of four 319, 311, 272 and 298. The first seat was a little ahead. In another 600 games of each it was behind at a table of three and ahead at a table of four.
+
+## How strong it is
+
+The bot was compared with the one before it, from commit `ea57f19`, over 1,200 games for each case and table size. One seat plays one bot and the others play the other, and the odd seat sits in every position equally often. These games use seeds that no weight was tuned on. Every game had a winner and no move was rejected.
+
+| Wins of the odd seat       | Three seats    | Four seats     |
+| -------------------------- | -------------- | -------------- |
+| An even share              | 33.3%          | 25.0%          |
+| This bot among the old one | 55.2%, +/- 1.4 | 53.1%, +/- 1.4 |
+| The old bot among this one | 21.3%, +/- 1.2 | 13.8%, +/- 1.0 |
+
+The figure after each share is its standard error.
+
+Tables where every seat plays this bot look like this:
+
+| Measurement                            | Three seats | Four seats |
+| -------------------------------------- | ----------- | ---------- |
+| Turns to a win                         | 67.5        | 72.0       |
+| Shortest and longest game              | 29 to 130   | 22 to 131  |
+| Turns ended with more than seven cards | 2.0%        | 1.8%       |
+| Offers accepted in a game              | 13.6        | 21.3       |
+| Settlements a winner has               | 2.61        | 2.46       |
+| Cities a winner has                    | 1.65        | 1.94       |
+| Victory cards a winner has             | 1.62        | 1.63       |
+| Games won with Longest Road            | 61.9%       | 52.2%      |
+| Games won with Largest Army            | 64.1%       | 50.0%      |
+
+Games between these bots take a few turns more than games between the old ones, which took 63 and 68.
+
+One decision takes 0.45 ms on average, 1.7 ms at the 99th percentile, and took 6.8 ms at most, on a 16 core desktop with nothing else running.
+
+Choosing at random among near-equal moves costs no strength that 3,600 games of each size can show. A bot that always took its best move won 32.3% at a table of three and 24.6% at a table of four, with standard errors of 0.8 and 0.7.
 
 ## What trading changed
 
-These are averages over 1,200 bot-only games for each case and table size. Every game had a winner, no move was rejected, and no card was lost.
+These are averages over 600 bot-only games for each case and table size. Every game had a winner, no move was rejected, and no card was lost.
 
 | Measurement                             | Three seats, no trades | Three seats, trades | Four seats, no trades | Four seats, trades |
 | --------------------------------------- | ---------------------- | ------------------- | --------------------- | ------------------ |
-| Turns to a win                          | 72.3                   | 62.8                | 82.5                  | 68.1               |
-| Bank trades in a game                   | 11.3                   | 9.1                 | 16.3                  | 11.6               |
-| Offers made in a game                   | 0                      | 57.9                | 0                     | 89.4               |
-| Offers accepted in a game               | 0                      | 8.4                 | 0                     | 13.3               |
-| Offers one seat gets in another's turn  | 0                      | 0.46                | 0                     | 0.44               |
-| Cards given for one card, when accepted | none                   | 1.81                | none                  | 1.80               |
+| Turns to a win                          | 73.6                   | 66.1                | 81.2                  | 72.4               |
+| Bank trades in a game                   | 15.1                   | 10.7                | 22.2                  | 14.8               |
+| Offers made in a game                   | 0                      | 79.7                | 0                     | 120.5              |
+| Offers accepted in a game               | 0                      | 13.2                | 0                     | 21.3               |
+| Offers one seat gets in another's turn  | 0                      | 0.60                | 0                     | 0.55               |
+| Cards given for one card, when accepted | none                   | 1.70                | none                  | 1.70               |
 
 Trading makes a bot stronger when others trade too:
 
-- One bot that does not trade, among bots that do, won 20.8% at a table of three and 11.7% at a table of four. An even share is 33.3% and 25%. The standard error is 1.4 and 1.3 points.
-- One bot that trades, among bots that do not, won exactly its even share. Nobody accepts its offers, so it plays the same game as the others. Its offers cost it nothing.
+- One bot that does not trade, among bots that do, won 21.3% at a table of three and 16.7% at a table of four. An even share is 33.3% and 25%. The standard error is 1.7 and 1.5 points.
+- One bot that trades, among bots that do not, won 34.2% and 23.7%, which is an even share within the standard error of 1.9 and 1.7 points. Nobody accepts its offers, and they cost it nothing.
 
-Run the sweep again with `vpr --filter @settle/server sweep`. It plays 400 games for each case unless `--games` says otherwise. `--rival name=value` seats one bot with another weight among shipped bots, and `--weight name=value` gives that weight to every bot. The options are listed at the top of `apps/server/test/sweep.mjs`. With `--games 1200 --workers 9` it took eight minutes.
+Run the sweep again with `vpr --filter @settle/server sweep`. It plays 400 games for each case unless `--games` says otherwise. `--rival name=value` seats one bot with another weight among shipped bots, and `--weight name=value` gives that weight to every bot. The options are listed at the top of `apps/server/test/sweep.mjs`. With `--games 600 --workers 14` it took six minutes.
+
+To measure a change to how the bot plays, compare it with the bot of another checkout: `--against` takes that checkout's `packages/bots`, and `--from` picks the seeds. Tune on one range of seeds and confirm on another. With `--games 1200 --workers 14` it took eight minutes.
 
 ## Future work
 
-Milestone nine needs a bot that is a fair opponent. These are the known gaps to close.
+Milestone nine needs a bot that is a fair opponent. These are the known gaps.
 
-- **Seven risk.** Spend or trade down before ending a turn above seven cards.
-- **Award play.** Plan for Longest Road and Largest Army.
+- **Games against people.** Find out how often people win, and what they exploit.
 - **Bargaining.** Counter an offer that is close to fair, and stop asking a player for a card they have shown they do not hold.
 - **Card tracking.** Remember what opponents have revealed through trades, steals, and Monopoly.
-- **Variety.** Small seeded randomness among near-equal moves, so it is less predictable.
+- **Other seats' plans.** Notice a spot or an award that another seat is about to take.
 
 ## Changing the bot
 
-Every tunable number lives in [`packages/bots/src/weights.ts`](../packages/bots/src/weights.ts). Unit tests in `packages/bots/src/decide.test.ts` cover each decision. `apps/server/src/durable-objects/game-room/bot-game.test.ts` plays whole three- and four-seat games through the room code and fails on any rejected move or a game that runs past 400 turns. It also plays games of one player against two or three chosen bots, and games where no seat ever acts, so every seat goes absent at its first placement and the bot alone reaches a winner. `bot-trading.test.ts` plays a few whole games in which bots trade and checks that no move is rejected and no card is lost. `clock.test.ts` covers chosen bots and their trades, absence, the stand-in moves, rejoining, and pausing at every kind of deadline. These tests call the room's functions without sockets, so a game there plays on with nobody connected. `tests/e2e/pause.play.test.ts` and `deletion.play.test.ts` cover pausing and deletion in a real room, and `trading.play.test.ts` covers a player trading with bots. After changing a weight, run the sweep described under [what trading changed](#what-trading-changed). Update this page when behaviour or measured limits change.
+Every tunable number lives in [`packages/bots/src/weights.ts`](../packages/bots/src/weights.ts). Unit tests in `packages/bots/src/decide.test.ts` and `strength.test.ts` cover each decision. `apps/server/src/durable-objects/game-room/bot-game.test.ts` plays whole three- and four-seat games through the room code and fails on any rejected move or a game that runs past 400 turns. It also plays games of one player against two or three chosen bots, and games where no seat ever acts, so every seat goes absent at its first placement and the bot alone reaches a winner. `bot-trading.test.ts` plays a few whole games in which bots trade and checks that no move is rejected and no card is lost. `clock.test.ts` covers chosen bots and their trades, absence, the stand-in moves, rejoining, and pausing at every kind of deadline. These tests call the room's functions without sockets, so a game there plays on with nobody connected. `tests/e2e/pause.play.test.ts` and `deletion.play.test.ts` cover pausing and deletion in a real room, and `trading.play.test.ts` covers a player trading with bots. After changing a weight, run the sweeps described under [what trading changed](#what-trading-changed). Update this page when behaviour or measured limits change.

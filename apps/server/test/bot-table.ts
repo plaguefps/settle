@@ -55,9 +55,21 @@ type Offer = {
 	readonly accepted: boolean
 }
 
+/** Where a winner's points came from. */
+export type Points = {
+	readonly settlements: number
+	readonly cities: number
+	readonly longestRoad: boolean
+	readonly largestArmy: boolean
+	readonly victoryCards: number
+}
+
 export type TableResult = {
 	readonly seed: number
 	readonly winner: SeatId
+	readonly won: Points
+	/** Turns a seat ended with more than seven cards, which a seven would halve. */
+	readonly endedOverSeven: number
 	readonly turns: number
 	readonly bankTrades: number
 	readonly offers: ReadonlyArray<Offer>
@@ -102,6 +114,25 @@ export const cardsConserved = (room: RoomState): boolean => {
 	)
 }
 
+/** What `seat` scores by at the end of a game, its hidden victory cards included. */
+const pointsOf = (game: Extract<RoomState, { kind: "playing" }>["game"], seat: SeatId): Points => {
+	const standing = (kind: "settlement" | "city") =>
+		Array.filter(game.buildings, building => building.seat === seat && building.kind === kind)
+			.length
+
+	const { ready, new: fresh } = Option.getOrThrow(
+		Array.findFirst(game.seats, ({ id }) => id === seat),
+	).development
+
+	return {
+		settlements: standing("settlement"),
+		cities: standing("city"),
+		longestRoad: Option.contains(game.awards.longestRoad, seat),
+		largestArmy: Option.contains(game.awards.largestArmy, seat),
+		victoryCards: Array.filter([...ready, ...fresh], card => card === "victory-point").length,
+	}
+}
+
 /** Server randomness drawn from Effect's seeded `Random`, so every game replays from its seed. */
 export const seeded = Layer.succeed(Entropy, {
 	below: bound => Random.nextIntBetween(0, bound, { halfOpen: true }),
@@ -131,6 +162,7 @@ export const playTable = ({
 	const offers: Array<Offer> = []
 	let turns = 0
 	let bankTrades = 0
+	let endedOverSeven = 0
 
 	const note = (seat: SeatId, view: BotView, attempt: BotAttempt) => {
 		if ("placement" in attempt || view.kind !== "playing") return
@@ -138,6 +170,8 @@ export const playTable = ({
 		if (attempt.kind === "roll") turns++
 
 		if (attempt.kind === "maritime") bankTrades++
+
+		if (attempt.kind === "end-turn" && cardsIn(view.view.own.hand) > 7) endedOverSeven++
 
 		if (attempt.kind === "propose-trade")
 			offers.push({
@@ -214,6 +248,8 @@ export const playTable = ({
 		return {
 			seed,
 			winner: room.game.progress.winner,
+			won: pointsOf(room.game, room.game.progress.winner),
+			endedOverSeven,
 			turns,
 			bankTrades,
 			offers,

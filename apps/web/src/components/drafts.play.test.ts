@@ -1,18 +1,19 @@
 import { attemptTurn, projectFor, type Game, type TurnAttempt } from "@settle/game-engine"
 import { Array, Effect, Option } from "effect"
-import { HtmlLocator } from "effect/ui/html/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { developmentGame, scarcePlentyGame } from "../../test/development-fixture"
 import { fakeRoom } from "../../test/fake-room"
 import { purchaseGame } from "../../test/game-fixture"
 import { discardGame, offerGame } from "../../test/room-fixture"
-import { css, text } from "../../test/scene"
-import { playTable } from "../../test/table"
+import { css } from "../../test/scene"
+import { playTable, type TablePlay } from "../../test/table"
 import { type AppModel } from "../app/root"
 
-const { role } = HtmlLocator
+/** Presses each button in turn, by id. A resource's button is pressed once for each card. */
+const press = (page: TablePlay["page"], ...ids: ReadonlyArray<string>) =>
+	Effect.forEach(ids, id => page.click(css(`#${id}`)), { concurrency: 1, discard: true })
 
-const button = (name: string | RegExp) => role("button", { name })
+const none = { lumber: 0, wool: 0, grain: 0, brick: 0, ore: 0 }
 
 /** `viewer`'s tab of `game`, after `version` views, as the room numbers them. */
 const tab = (game: Game, viewer: "A" | "B" | "C", version = 0): AppModel => {
@@ -40,38 +41,38 @@ const discarding = (game: Game, viewer: "B" | "C") => {
 }
 
 describe("discard draft", () => {
-	it("discards exactly the cards entered, and only once they match what the seat owes", () => {
+	const all = css("#discard-cards")
+
+	it("discards exactly the cards picked, and only once they match what the seat owes", () => {
 		const { expected } = discarding(discardGame(), "B")
 
 		return playTable(tab(discardGame(), "B"), ({ page, attempts }) =>
 			Effect.gen(function* () {
-				yield* page.expect(button("Discard cards")).toBeDisabled()
-				yield* page.type(css("#discard-lumber"), "2")
-				yield* page.type(css("#discard-wool"), "2")
-				yield* page.expect(button("Discard cards")).toBeDisabled()
-				yield* page.type(css("#discard-grain"), "1")
-				yield* page.click(button("Discard cards"))
+				yield* page.expect(all).toBeDisabled()
+				yield* press(page, "discard-lumber", "discard-lumber", "discard-wool", "discard-wool")
+				yield* page.expect(all).toHaveText("Discard 4 of 5")
+				yield* page.expect(all).toBeDisabled()
+				yield* press(page, "discard-grain", "discard-cards")
 
 				expect(attempts()).toEqual([
-					{
-						kind: "discard",
-						expected,
-						cards: { lumber: 2, wool: 2, grain: 1, brick: 0, ore: 0 },
-					},
+					{ kind: "discard", expected, cards: { ...none, lumber: 2, wool: 2, grain: 1 } },
 				])
 			}),
 		)
 	})
 
-	it("refuses more than the seat holds and counts that are not whole", () =>
+	it("picks no more than the seat holds or owes, and puts a picked card back", () =>
+		// Seat B holds two of each card and owes five.
 		playTable(tab(discardGame(), "B"), ({ page }) =>
 			Effect.gen(function* () {
-				yield* page.type(css("#discard-lumber"), "5")
-				yield* page.expect(button("Discard cards")).toBeDisabled()
-				yield* page.type(css("#discard-lumber"), "-1")
-				yield* page.expect(button("Discard cards")).toBeDisabled()
-				yield* page.type(css("#discard-lumber"), "1.5")
-				yield* page.expect(button("Discard cards")).toBeDisabled()
+				yield* press(page, "discard-lumber", "discard-lumber")
+				yield* page.expect(css("#discard-lumber")).toBeDisabled()
+				yield* press(page, "discard-wool", "discard-wool", "discard-ore")
+				yield* page.expect(css("#discard-grain")).toBeDisabled()
+				yield* page.expect(all).toBeDisabled(false)
+				yield* press(page, "keep-lumber")
+				yield* page.expect(all).toBeDisabled()
+				yield* page.expect(css("#discard-grain")).toBeDisabled(false)
 			}),
 		))
 
@@ -82,17 +83,15 @@ describe("discard draft", () => {
 		const others = accepted(game, {
 			kind: "discard",
 			expected: discarding(game, "C").expected,
-			cards: { lumber: 2, wool: 2, grain: 0, brick: 0, ore: 0 },
+			cards: { ...none, lumber: 2, wool: 2 },
 		})
 
 		return playTable(tab(game, "B"), ({ page, attempts, show }) =>
 			Effect.gen(function* () {
-				yield* page.type(css("#discard-lumber"), "2")
+				yield* press(page, "discard-lumber", "discard-lumber")
 				show(tab(others, "B", 1))
-				yield* page.expect(css("#discard-lumber")).toHaveValue("2")
-				yield* page.type(css("#discard-wool"), "2")
-				yield* page.type(css("#discard-grain"), "1")
-				yield* page.click(button("Discard cards"))
+				yield* page.expect(all).toHaveText("Discard 2 of 5")
+				yield* press(page, "discard-wool", "discard-wool", "discard-grain", "discard-cards")
 				expect(Array.map(attempts(), attempt => attempt.expected)).toEqual([expected])
 			}),
 		)
@@ -101,10 +100,10 @@ describe("discard draft", () => {
 	it("starts over for a discard under another token", () =>
 		playTable(tab(discardGame(), "B"), ({ page, show }) =>
 			Effect.gen(function* () {
-				yield* page.type(css("#discard-lumber"), "2")
+				yield* press(page, "discard-lumber", "discard-lumber")
 				// Seat C's token stands in for any other; a page never changes seats this way.
 				show(tab(discardGame(), "C"))
-				yield* page.expect(css("#discard-lumber")).toHaveValue("0")
+				yield* page.expect(all).toHaveText(/^Discard 0 of /)
 			}),
 		))
 
@@ -113,68 +112,91 @@ describe("discard draft", () => {
 
 		return playTable(model, ({ page, show }) =>
 			Effect.gen(function* () {
-				yield* page.type(css("#discard-lumber"), "2")
+				yield* press(page, "discard-lumber", "discard-lumber")
 				show({ ...model, pending: Option.some(1) })
-				yield* page.expect(css("#discard-lumber")).toHaveValue("2")
-				yield* page.expect(css("#discard-lumber")).toBeDisabled()
+				yield* page.expect(all).toHaveText("Discard 2 of 5")
+				yield* page.expect(css("#discard-wool")).toBeDisabled()
 			}),
 		)
 	})
 })
 
-describe("trade draft", () => {
+describe("trade builder", () => {
 	const game = purchaseGame()
+	const view = projectFor({ game, viewer: "A" })
 	const expected = { generation: game.generation, revision: game.revision, seat: "A" as const }
 
-	it("offers the entered terms to the opened seat, focusing the first field", () =>
+	const exchange = Option.getOrThrow(
+		// Abort the test if the fixture offers no exchange.
+		Array.head(view.turn.kind === "actions" ? view.turn.maritime : []),
+	)
+
+	const rate = view.turn.kind === "actions" ? view.turn.rates[exchange.give] : 0
+
+	const enterExchange = [
+		...Array.makeBy(rate, () => `trade-give-${exchange.give}`),
+		`trade-get-${exchange.receive}`,
+	]
+
+	it("sends a bank exchange, only once the cards are exactly the bank's rate", () =>
+		playTable(tab(game, "A"), ({ page, attempts }) =>
+			Effect.gen(function* () {
+				yield* press(page, "trade-open", ...Array.drop(enterExchange, 1))
+				yield* page.expect(css("#trade-bank")).toBeDisabled()
+				yield* press(page, `trade-give-${exchange.give}`, "trade-bank")
+				expect(attempts()).toEqual([exchange])
+			}),
+		))
+
+	it("offers the same terms to the player it names instead, focusing the builder when it opens", () =>
 		playTable(tab(game, "A"), ({ page, attempts, focused }) =>
 			Effect.gen(function* () {
-				yield* page.expect(css("#trade-give-lumber")).toHaveCount(0)
-				yield* page.click(button("Propose as seat A to seat B"))
-				expect(focused()).toEqual(["trade-give-lumber"])
-				yield* page.type(css("#trade-give-brick"), "1.5")
-				yield* page.expect(button("Send offer")).toBeDisabled()
-				yield* page.type(css("#trade-give-brick"), "20")
-				yield* page.expect(button("Send offer")).toBeDisabled()
-				yield* page.type(css("#trade-give-brick"), "1")
-				yield* page.type(css("#trade-receive-ore"), "2")
-				yield* page.click(button("Send offer"))
+				yield* page.expect(css("#trade-builder")).toHaveCount(0)
+				yield* press(page, "trade-open")
+				expect(focused()).toEqual(["trade-builder"])
+				yield* press(page, "trade-give-brick")
+				yield* page.expect(css("#trade-to-B")).toBeDisabled()
+				yield* press(page, "trade-get-ore", "trade-get-ore", "trade-to-B")
 
 				expect(attempts()).toEqual([
 					{
 						kind: "propose-trade",
 						expected,
 						to: "B",
-						terms: {
-							give: { brick: 1, lumber: 0, wool: 0, grain: 0, ore: 0 },
-							receive: { brick: 0, lumber: 0, wool: 0, grain: 0, ore: 2 },
-						},
+						terms: { give: { ...none, brick: 1 }, receive: { ...none, ore: 2 } },
 					},
 				])
 			}),
 		))
 
-	it("starts blank for another seat and keeps nothing typed for the first", () =>
-		playTable(tab(game, "A"), ({ page, focused }) =>
+	it("gives no more than the seat holds, never a card it also asks for, and takes cards back", () =>
+		playTable(tab(game, "A"), ({ page }) =>
 			Effect.gen(function* () {
-				yield* page.click(button("Propose as seat A to seat B"))
-				yield* page.type(css("#trade-give-brick"), "1")
-				yield* page.click(button("Propose as seat A to seat C"))
-				yield* page.expect(css("#trade-give-brick")).toHaveValue("0")
-				expect(focused()).toEqual(["trade-give-lumber", "trade-give-lumber"])
+				yield* press(
+					page,
+					"trade-open",
+					...Array.makeBy(view.own.hand.brick, () => "trade-give-brick"),
+				)
+				yield* page.expect(css("#trade-give-brick")).toBeDisabled()
+				yield* page.expect(css("#trade-get-brick")).toBeDisabled()
+				yield* press(page, ...Array.makeBy(view.own.hand.brick, () => "trade-give-brick-less"))
+				yield* page.expect(css("#trade-give-brick-less")).toHaveCount(0)
+				yield* page.expect(css("#trade-get-brick")).toBeDisabled(false)
 			}),
 		))
 
-	it("counters an open offer with the responder's own token", () => {
+	it("starts a counter from the offer it answers and sends it under the responder's own token", () => {
 		const offered = offerGame()
+		const { phase } = projectFor({ game: offered, viewer: "B" })
+
+		// Abort the test if the fixture has no open offer.
+		const { terms } = Option.getOrThrow(
+			phase.kind === "actions" ? phase.offer : Option.none<never>(),
+		)
 
 		return playTable(tab(offered, "B"), ({ page, attempts }) =>
 			Effect.gen(function* () {
-				yield* page.click(button("Counter as seat B"))
-				yield* page.expect(text("Editing counter as seat B to seat A.")).toExist()
-				yield* page.type(css("#trade-give-ore"), "1")
-				yield* page.type(css("#trade-receive-brick"), "1")
-				yield* page.click(button("Send counteroffer"))
+				yield* press(page, "trade-counter", "trade-get-wool", "trade-to-A")
 
 				expect(attempts()).toEqual([
 					{
@@ -185,8 +207,8 @@ describe("trade draft", () => {
 							seat: "B",
 						},
 						terms: {
-							give: { brick: 0, lumber: 0, wool: 0, grain: 0, ore: 1 },
-							receive: { brick: 1, lumber: 0, wool: 0, grain: 0, ore: 0 },
+							give: terms.receive,
+							receive: { ...terms.give, wool: terms.give.wool + 1 },
 						},
 					},
 				])
@@ -194,19 +216,21 @@ describe("trade draft", () => {
 		)
 	})
 
-	it("drops the draft on a newer view, without replacing the button that opens it", () =>
+	it("drops the draft on a newer view, which leaves a focused opener in place", () =>
 		playTable(tab(game, "A"), ({ page, show }) =>
 			Effect.gen(function* () {
-				yield* page.click(button("Propose as seat A to seat B"))
-				yield* page.type(css("#trade-give-brick"), "1")
-				const opener = page.root.query(button("Propose as seat A to seat B"))
+				const opener = page.root.query(css("#trade-open"))
+
 				show(tab(game, "A", 1))
-				yield* page.expect(css("#trade-give-brick")).toHaveCount(0)
+				yield* page.expect(css("#trade-open")).toExist()
 				// The same host element, so a focused opener keeps its focus.
-				expect(page.root.query(button("Propose as seat A to seat B"))).toBe(opener)
+				expect(page.root.query(css("#trade-open"))).toBe(opener)
+				yield* press(page, "trade-open", "trade-give-brick")
+				show(tab(game, "A", 2))
+				yield* page.expect(css("#trade-builder")).toHaveCount(0)
 				// The dropped draft does not come back.
-				yield* page.click(button("Propose as seat A to seat B"))
-				yield* page.expect(css("#trade-give-brick")).toHaveValue("0")
+				yield* press(page, "trade-open")
+				yield* page.expect(css("#trade-give-brick-less")).toHaveCount(0)
 			}),
 		))
 
@@ -215,10 +239,9 @@ describe("trade draft", () => {
 
 		return playTable(model, ({ page, show }) =>
 			Effect.gen(function* () {
-				yield* page.click(button("Propose as seat A to seat B"))
-				yield* page.type(css("#trade-give-brick"), "1")
+				yield* press(page, "trade-open", "trade-give-brick")
 				show({ ...model, held: Option.map(model.held, held => ({ ...held, absent: ["C"] })) })
-				yield* page.expect(css("#trade-give-brick")).toHaveValue("1")
+				yield* page.expect(css("#trade-give-brick-less")).toExist()
 			}),
 		)
 	})
@@ -226,48 +249,58 @@ describe("trade draft", () => {
 
 describe("card choice", () => {
 	const game = developmentGame({ card: "monopoly", beforeRoll: false })
+	const { turn } = projectFor({ game, viewer: "A" })
+	const plays = turn.kind === "actions" ? turn.plays : []
 
-	const plays = Array.filter(
-		(() => {
-			const { turn } = projectFor({ game, viewer: "A" })
-
-			return turn.kind === "actions" ? turn.plays : []
-		})(),
-		play => play.kind === "play-monopoly",
-	)
-
-	it("opens, changes and plays the chosen card, focusing the picker", () => {
-		// Abort the test if the fixture has no second resource to choose.
-		const last = Option.getOrThrow(Array.last(plays))
+	it("plays a monopoly on the resource pressed, focusing the picker", () => {
+		// Abort the test if the fixture offers no ore monopoly.
+		const ore = Option.getOrThrow(
+			Array.findFirst(plays, play => play.kind === "play-monopoly" && play.resource === "ore"),
+		)
 
 		return playTable(tab(game, "A"), ({ page, attempts, focused }) =>
 			Effect.gen(function* () {
-				yield* page.click(button("Choose monopoly"))
-				expect(focused()).toEqual(["development-choice"])
-				yield* page.change(css("#development-choice"), last.resource)
-				yield* page.expect(css("#development-choice")).toHaveValue(last.resource)
-				yield* page.click(button("Play selected card"))
-				expect(attempts()).toEqual([last])
+				yield* press(page, "play-monopoly")
+				expect(focused()).toEqual(["card-choice"])
+				expect(attempts()).toEqual([])
+				yield* press(page, "choose-ore")
+				expect(attempts()).toEqual([ore])
 			}),
 		)
 	})
 
 	it("offers only the resources the bank holds", () =>
-		playTable(tab(scarcePlentyGame(1), "A"), ({ page }) =>
+		playTable(tab(scarcePlentyGame(1), "A"), ({ page, attempts }) =>
 			Effect.gen(function* () {
-				yield* page.click(button("Choose year-of-plenty"))
-				yield* page.expect(role("option", { name: "1 ore" })).toExist()
-				yield* page.expect(css("#development-choice option")).toHaveCount(1)
+				yield* press(page, "play-year-of-plenty")
+
+				for (const resource of ["lumber", "wool", "grain", "brick"])
+					yield* page.expect(css(`#choose-${resource}`)).toBeDisabled()
+				yield* press(page, "choose-ore")
+				expect(Array.map(attempts(), ({ kind }) => kind)).toEqual(["play-year-of-plenty"])
 			}),
+		))
+
+	it("takes two presses for the two cards of a year of plenty", () =>
+		playTable(
+			tab(developmentGame({ card: "year-of-plenty", beforeRoll: false }), "A"),
+			({ page, attempts }) =>
+				Effect.gen(function* () {
+					yield* press(page, "play-year-of-plenty", "choose-ore")
+					expect(attempts()).toEqual([])
+					yield* press(page, "choose-brick")
+					expect(attempts()).toMatchObject([
+						{ kind: "play-year-of-plenty", cards: { ...none, ore: 1, brick: 1 } },
+					])
+				}),
 		))
 
 	it("cancels without sending and returns focus to the opener", () =>
 		playTable(tab(game, "A"), ({ page, attempts, focused }) =>
 			Effect.gen(function* () {
-				yield* page.click(button("Choose monopoly"))
-				yield* page.click(button("Cancel card choice"))
-				yield* page.expect(button("Play selected card")).toHaveCount(0)
-				expect(focused()).toEqual(["development-choice", "development-open-play-monopoly"])
+				yield* press(page, "play-monopoly", "choose-cancel")
+				yield* page.expect(css("#card-choice")).toHaveCount(0)
+				expect(focused()).toEqual(["card-choice", "play-monopoly"])
 				expect(attempts()).toEqual([])
 			}),
 		))
@@ -275,10 +308,10 @@ describe("card choice", () => {
 	it("drops the choice on a newer view", () =>
 		playTable(tab(game, "A"), ({ page, show }) =>
 			Effect.gen(function* () {
-				yield* page.click(button("Choose monopoly"))
+				yield* press(page, "play-monopoly")
 				show(tab(game, "A", 1))
-				yield* page.expect(button("Play selected card")).toHaveCount(0)
-				yield* page.expect(button("Choose monopoly")).toExist()
+				yield* page.expect(css("#card-choice")).toHaveCount(0)
+				yield* page.expect(css("#play-monopoly")).toExist()
 			}),
 		))
 
@@ -287,8 +320,8 @@ describe("card choice", () => {
 
 		return playTable(model, ({ page, show }) =>
 			Effect.gen(function* () {
-				yield* page.click(button("Choose monopoly"))
-				yield* page.expect(button("Play selected card")).toBeDisabled(false)
+				yield* press(page, "play-monopoly")
+				yield* page.expect(css("#choose-ore")).toBeDisabled(false)
 
 				for (const blocked of [
 					{ ...model, pending: Option.some(4) },
@@ -298,50 +331,10 @@ describe("card choice", () => {
 					{ ...model, connection: { kind: "stopped", reason: "seat-unknown" } },
 				] satisfies ReadonlyArray<AppModel>) {
 					show(blocked)
-					yield* page.expect(button("Play selected card")).toBeDisabled()
-					yield* page.expect(button("Cancel card choice")).toBeDisabled(false)
+					yield* page.expect(css("#choose-ore")).toBeDisabled()
+					yield* page.expect(css("#choose-cancel")).toBeDisabled(false)
 				}
 			}),
 		)
 	})
-})
-
-describe("maritime choice", () => {
-	const game = purchaseGame()
-
-	const offered = (() => {
-		const { turn } = projectFor({ game, viewer: "A" })
-
-		// Abort the test if the fixture offers no exchange.
-		return Option.getOrThrow(Array.head(turn.kind === "actions" ? turn.maritime : []))
-	})()
-
-	const pair = `${offered.give}:${offered.receive}`
-
-	it("exchanges the chosen pair and offers no button until one is chosen", () =>
-		playTable(tab(game, "A"), ({ page, attempts }) =>
-			Effect.gen(function* () {
-				yield* page.expect(button("Exchange cards")).toHaveCount(0)
-				yield* page.change(css("#maritime-pair"), pair)
-				yield* page
-					.expect(text(new RegExp(`^Pay \\d ${offered.give}\\. Receive 1 ${offered.receive}\\.$`)))
-					.toExist()
-				yield* page.click(button("Exchange cards"))
-				expect(attempts()).toEqual([offered])
-			}),
-		))
-
-	it("takes the choice back, and drops it on a newer view", () =>
-		playTable(tab(game, "A"), ({ page, show }) =>
-			Effect.gen(function* () {
-				yield* page.change(css("#maritime-pair"), pair)
-				yield* page.change(css("#maritime-pair"), "")
-				yield* page.expect(button("Exchange cards")).toHaveCount(0)
-				yield* page.change(css("#maritime-pair"), pair)
-				yield* page.expect(button("Exchange cards")).toExist()
-				show(tab(game, "A", 1))
-				yield* page.expect(button("Exchange cards")).toHaveCount(0)
-				yield* page.expect(css("#maritime-pair")).toHaveValue("")
-			}),
-		))
 })

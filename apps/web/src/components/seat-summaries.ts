@@ -9,8 +9,8 @@ import { cn } from "../cn"
 import { tag } from "./styles"
 
 const card = cva(
-	"min-w-0 rounded-lg border-2 bg-panel px-3 py-2 narrow:flex narrow:items-center narrow:gap-3 narrow:px-2 narrow:py-1",
-	{ variants: { active: { true: "border-brand bg-white", false: "border-line" } } },
+	"min-w-0 rounded-lg border-2 px-3 py-2 narrow:flex narrow:items-center narrow:gap-3 narrow:px-2 narrow:py-1",
+	{ variants: { active: { true: "border-brand bg-white", false: "border-line bg-panel" } } },
 )
 
 const stat = cva("flex flex-col items-center rounded-sm px-0.5", {
@@ -62,16 +62,18 @@ const tagOf = ({ table, bots, absent }: Screen, seat: SeatId) =>
 				: Option.none()
 
 const statsOf = (seat: { readonly handCount: number } | PublicSeat) => [
-	{ name: "Cards", value: seat.handCount, award: Option.none() },
+	{ slot: "cards", name: "Cards", value: seat.handCount, award: Option.none() },
 	...("points" in seat
 		? [
-				{ name: "Dev", value: seat.developmentCount, award: Option.none() },
+				{ slot: "development", name: "Dev", value: seat.developmentCount, award: Option.none() },
 				{
+					slot: "knights",
 					name: "Knights",
 					value: seat.playedKnights,
 					award: seat.largestArmy ? Option.some("Largest Army") : Option.none(),
 				},
 				{
+					slot: "road-length",
 					name: "Road",
 					value: seat.roadLength,
 					award: seat.longestRoad ? Option.some("Longest Road") : Option.none(),
@@ -139,12 +141,13 @@ export const seatSummaries = ({
 						h.dl
 							.class(cn("mt-1.5 grid auto-cols-fr grid-flow-col gap-1 narrow:mt-0 narrow:flex-1"))
 							.children(
-								Array.map(stats, ({ name, value, award }) =>
+								Array.map(stats, ({ slot, name, value, award }) =>
 									h.div
 										.class(stat({ held: Option.isSome(award) }))
 										.children(
 											h.dt.class(cn("order-last text-11 text-muted-strong")).children(name),
 											h.dd
+												.attr("data-slot", slot)
 												.class(cn("text-15 leading-tight font-semibold tabular-nums"))
 												.children(String(value)),
 										),

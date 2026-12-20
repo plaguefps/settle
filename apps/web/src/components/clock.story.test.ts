@@ -3,11 +3,10 @@ import { type DecisionClock, type View } from "@settle/protocol"
 import { Effect, Option, type Scope } from "effect"
 import { Story } from "effect/ui/testing"
 import { describe, expect, it } from "vite-plus/test"
-import { code, frameOf, offerGame, origin, rollGame, seatedWith } from "../../test/room-fixture"
+import { code, frameOf, origin, rollGame, seatedWith } from "../../test/room-fixture"
 import { AppNoDeps } from "../app/application"
 import { Message } from "../app/message"
-import { describeChange } from "../app/root"
-import { absentLines, ClockPanel, clockLines } from "./clock"
+import { ClockPanel, secondsLeft } from "./clock"
 
 const roll: DecisionClock = {
 	decision: "roll",
@@ -28,82 +27,43 @@ const App = AppNoDeps
 const run = (story: Effect.Effect<void, never, Scope.Scope>) =>
 	story.pipe(Effect.scoped, Effect.runSync)
 
-/** The panel's props for the held view's `clocks`, with no absent seats. */
-const panel = (clocks: ReadonlyArray<DecisionClock>) => ({
-	clocks,
-	absent: [],
-	bots: [],
-	finished: false,
-})
+const panel = (clocks: ReadonlyArray<DecisionClock>) => ({ clocks })
 
 /** The panel's local tick Subscription. */
 const tick = "tick"
 
 const ticked = (now: number): Component.Message<typeof ClockPanel> => ({ _tag: "Ticked", now })
 
-/** The panel's lines for a roll clock, at its countdown. */
-const lines = (countdown: Component.Model<typeof ClockPanel>) =>
-	clockLines({ clocks: [roll], absent: [], bots: [], countdown })
+/** The seconds a roll clock shows, at its countdown. */
+const shown = (countdown: Component.Model<typeof ClockPanel>) =>
+	secondsLeft({ clocks: [roll], countdown })
 
 describe("clock countdown", () => {
-	it("writes each public clock as plain text, the shared discard window naming every owing seat", () => {
+	it("shows the first running clock, and nothing for a paused clock or a bot's", () => {
+		const start = { now: 0, anchor: Option.none() }
+
 		expect(
-			clockLines({
+			secondsLeft({
 				clocks: [
+					{ decision: "turn", seats: ["A"], timer: { kind: "paused", left: 52_000 } },
 					{
 						decision: "discard",
 						seats: ["B", "C", "D"],
 						timer: { kind: "running", deadline: 0, left: 14_200 },
 					},
-					{ decision: "turn", seats: ["A"], timer: { kind: "paused", left: 52_000 } },
 				],
-				absent: [],
-				bots: [],
-				countdown: { now: 0, anchor: Option.none() },
+				countdown: start,
 			}),
-		).toEqual([
-			"Seats B, C and D to discard: 15 s left.",
-			"Seat A to finish the turn: 52 s left, paused.",
-		])
+		).toEqual(Option.some(15))
 		expect(
-			clockLines({
-				clocks: [{ decision: "turn", seats: ["A"], timer: { kind: "bot" } }],
-				absent: [],
-				bots: [],
-				countdown: { now: 0, anchor: Option.none() },
-			}),
-		).toEqual(["Seat A ran out of time; the room is playing the rest of its turn."])
-		expect(
-			clockLines({
+			secondsLeft({
 				clocks: [
 					{ decision: "discard", seats: ["C"], timer: { kind: "bot" } },
-					{ decision: "roll", seats: ["B"], timer: { kind: "running", deadline: 0, left: 9_000 } },
+					{ decision: "turn", seats: ["A"], timer: { kind: "paused", left: 52_000 } },
 				],
-				absent: ["C"],
-				bots: [],
-				countdown: { now: 0, anchor: Option.none() },
+				countdown: start,
 			}),
-		).toEqual(["Seat C to discard: the bot is playing.", "Seat B to roll: 9 s left."])
-
-		// A bot seat's decision is the bot's from the start: its clock never ran out.
-		expect(
-			clockLines({
-				clocks: [
-					{ decision: "turn", seats: ["B"], timer: { kind: "bot" } },
-					{ decision: "discard", seats: ["B", "C"], timer: { kind: "bot" } },
-				],
-				absent: ["C"],
-				bots: ["B"],
-				countdown: { now: 0, anchor: Option.none() },
-			}),
-		).toEqual([
-			"Seat B to finish the turn: the bot is playing.",
-			"Seats B and C to discard: the bot is playing.",
-		])
-		expect(absentLines(["C", "D"])).toEqual([
-			"Seat C is away: its turn ran out of time. A bot plays it until it joins again.",
-			"Seat D is away: its turn ran out of time. A bot plays it until it joins again.",
-		])
+		).toEqual(Option.none())
 	})
 
 	it("ticks only while a clock runs", () => {
@@ -126,13 +86,13 @@ describe("clock countdown", () => {
 				const s = yield* Story.make(ClockPanel, panel([roll]))
 
 				// Before the first tick nothing has elapsed.
-				expect(lines(s.model)).toEqual(["Seat A to roll: 10 s left."])
+				expect(shown(s.model)).toEqual(Option.some(10))
 				// The local wall clock is far from the server's deadline; only elapsed time counts.
 				s.subscription(tick, ticked(500))
 				expect(s.model).toEqual({ now: 500, anchor: Option.some(500) })
 				s.subscription(tick, ticked(3_600))
 				expect(s.model).toEqual({ now: 3_600, anchor: Option.some(500) })
-				expect(lines(s.model)).toEqual(["Seat A to roll: 7 s left."])
+				expect(shown(s.model)).toEqual(Option.some(7))
 			}),
 		))
 
@@ -145,7 +105,7 @@ describe("clock countdown", () => {
 
 				expect(s.model).toEqual({ now: 0, anchor: Option.none() })
 				s.subscription(tick, ticked(9_000))
-				expect(lines(s.model)).toEqual(["Seat A to roll: 10 s left."])
+				expect(shown(s.model)).toEqual(Option.some(10))
 			}),
 		))
 
@@ -173,108 +133,4 @@ describe("clock countdown", () => {
 				expect(s.model.held).toEqual(Option.some(back))
 			}),
 		))
-})
-
-describe("room moves in the log", () => {
-	const before = frameOf({ game: rollGame, viewer: "B", version: 5 }).view
-	const after = frameOf({ game: rollGame, viewer: "B", version: 6 }).view
-
-	it("says when a clock ran out and the room moved for a seat", () => {
-		expect(
-			describeChange({
-				before: Option.some(before),
-				after,
-				action: Option.some({ seat: "A", kind: "end-turn", auto: true }),
-				absent: [],
-				bots: [],
-			}),
-		).toContain("Seat A's clock ran out; the room played end-turn for it.")
-		expect(
-			describeChange({
-				before: Option.some(before),
-				after,
-				action: Option.some({ seat: "A", kind: "end-turn", auto: false }),
-				absent: [],
-				bots: [],
-			}),
-		).not.toContain("Seat A's clock ran out; the room played end-turn for it.")
-	})
-
-	it("tells an offer that expired from one the room declined for the seat it was made to", () => {
-		const offered = frameOf({ game: offerGame(), viewer: "C", version: 5 }).view
-
-		// Seat A's offer to seat B is open.
-		if (offered.kind !== "playing" || offered.view.phase.kind !== "actions")
-			throw new Error("Expected an open offer")
-
-		const closed = {
-			...offered,
-			view: { ...offered.view, phase: { ...offered.view.phase, offer: Option.none() } },
-		}
-
-		const lines = (seat: "A" | "B") =>
-			describeChange({
-				before: Option.some(offered),
-				after: closed,
-				action: Option.some({ seat, kind: "close-trade", auto: true }),
-				absent: [],
-				bots: [],
-			})
-
-		expect(lines("A")).toContain(
-			"The offer from seat A to seat B expired: give 1 brick; request 1 ore. No cards moved.",
-		)
-		expect(lines("B")).toContain(
-			"Seat B closed seat A to seat B: give 1 brick; request 1 ore. No cards moved.",
-		)
-	})
-
-	it("says a bot seat declined an offer, not that it expired or the seat is away", () => {
-		const offered = frameOf({ game: offerGame(), viewer: "C", version: 5 }).view
-
-		// Seat A's offer to seat B is open.
-		if (offered.kind !== "playing" || offered.view.phase.kind !== "actions")
-			throw new Error("Expected an open offer")
-
-		expect(
-			describeChange({
-				before: Option.some(offered),
-				after: {
-					...offered,
-					view: { ...offered.view, phase: { ...offered.view.phase, offer: Option.none() } },
-				},
-				action: Option.some({ seat: "B", kind: "close-trade", auto: false }),
-				absent: [],
-				bots: ["B"],
-			}),
-		).toEqual([
-			"The bot in seat B declined the offer from seat A: give 1 brick; request 1 ore. No cards moved.",
-		])
-	})
-
-	it("logs a bot seat's own moves like any other seat's", () => {
-		const change = {
-			before: Option.some(before),
-			after,
-			action: Option.some({ seat: "A", kind: "buy-development", auto: false } as const),
-			absent: [],
-		}
-
-		expect(describeChange({ ...change, bots: ["A"] })).toEqual([
-			"Seat A bought a development card.",
-		])
-		expect(describeChange({ ...change, bots: [] })).toEqual(["Seat A bought a development card."])
-	})
-
-	it("says when the bot played for an absent seat", () => {
-		expect(
-			describeChange({
-				before: Option.some(before),
-				after,
-				action: Option.some({ seat: "A", kind: "end-turn", auto: true }),
-				absent: ["A"],
-				bots: [],
-			}),
-		).toContain("The bot played end-turn for absent seat A.")
-	})
 })

@@ -1,19 +1,12 @@
-import type { BoardAttempt } from "./board-renderer"
-import { attemptTurn, projectFor } from "@settle/game-engine"
-import { standardDeck } from "@settle/game-engine"
-import { Game, GameRevision, startGame } from "@settle/game-engine"
-import { attemptPlacement, createSetup, projectSetup } from "@settle/game-engine"
+import { attemptPlacement, createSetup, Game, projectSetup, startGame } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { Schema, Result, Array, Deferred, Effect, Fiber, MutableHashMap, Option } from "effect"
-import { Texture, Graphics, FederatedPointerEvent, EventBoundary } from "pixi.js"
+import { Texture } from "pixi.js"
 import { describe, expect, it } from "vite-plus/test"
 import { initializeFixtureDeck } from "../../../../packages/game-engine/src/deck-fixture"
 import { actingView } from "../../../../packages/game-engine/src/view-fixture"
-import { developmentGame } from "../../test/development-fixture"
 import { completedSetup } from "../../test/game-fixture"
-import { gamePieces } from "../app/screen"
-import { setupPieces } from "../app/screen"
-import { developmentAttempts } from "../components/development"
+import { gamePieces, setupPieces } from "../app/screen"
 import { makeBoardScene } from "./board-scene"
 import { acquireInitialized } from "./pixi-board"
 
@@ -26,7 +19,7 @@ const pieceTextures = {
 	white: { road: new Texture(), settlement: new Texture(), city: new Texture() },
 }
 
-const makeScene = (attempted: (attempt: BoardAttempt) => void = () => {}) =>
+const makeScene = () =>
 	makeBoardScene({
 		tileTextures: {
 			forest: Texture.WHITE,
@@ -38,7 +31,6 @@ const makeScene = (attempted: (attempt: BoardAttempt) => void = () => {}) =>
 		},
 		robberTexture: Texture.WHITE,
 		pieceTextures,
-		attempted,
 	})
 
 describe("retained board scene", () => {
@@ -46,7 +38,6 @@ describe("retained board scene", () => {
 		const scene = makeScene()
 		scene.present(
 			board,
-			false,
 			setupPieces({
 				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
 				robber: board.robber,
@@ -61,10 +52,8 @@ describe("retained board scene", () => {
 		const portNode = scene.ports.pipe(MutableHashMap.get(port.id), Option.getOrThrow).node
 		const artwork = Array.head(portNode.children)
 		const robber = scene.robber
-		const topology = Array.getUnsafe(scene.root.children, 3).children[0]
 		scene.present(
 			structuredClone(board),
-			true,
 			setupPieces({
 				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
 				robber: board.robber,
@@ -76,7 +65,6 @@ describe("retained board scene", () => {
 		expect(Option.getOrThrow(Array.head(tile.numbers.children))).toBe(Option.getOrThrow(number))
 		// Abort the test if the fixture has no required candidate.
 		expect(Option.getOrThrow(Array.head(portNode.children))).toBe(Option.getOrThrow(artwork))
-		expect(Array.getUnsafe(scene.root.children, 3).children[0]).toBe(topology)
 
 		const next = {
 			...board,
@@ -88,7 +76,6 @@ describe("retained board scene", () => {
 
 		scene.present(
 			next,
-			true,
 			setupPieces({
 				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
 				robber: hex.id,
@@ -100,7 +87,6 @@ describe("retained board scene", () => {
 		expect(portNode.destroyed).toBe(true)
 		scene.present(
 			{ ...next, hexes: next.hexes.slice(1) },
-			false,
 			setupPieces({
 				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
 				robber: board.robber,
@@ -113,7 +99,6 @@ describe("retained board scene", () => {
 		const scene = makeScene()
 		scene.present(
 			board,
-			false,
 			setupPieces({
 				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
 				robber: board.robber,
@@ -132,7 +117,6 @@ describe("retained board scene", () => {
 		const changedPort = { ...port, trade: changedTrade }
 		scene.present(
 			{ ...board, ports: [changedPort] },
-			false,
 			setupPieces({
 				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
 				robber: board.robber,
@@ -143,7 +127,6 @@ describe("retained board scene", () => {
 		expect(artwork.destroyed).toBe(true)
 		scene.present(
 			board,
-			false,
 			setupPieces({
 				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
 				robber: board.robber,
@@ -226,10 +209,9 @@ for (const seatCount of [3, 4] as const) {
 		}
 
 		const view = projectSetup(setup)
-		scene.present(board, false, setupPieces({ setup: view, robber: board.robber }))
+		scene.present(board, setupPieces({ setup: view, robber: board.robber }))
 		expect(scene.pieces.buildings.children).toHaveLength(2 * seatCount)
 		expect(scene.pieces.roads.children).toHaveLength(2 * seatCount)
-		expect(scene.pieces.targets.children).toHaveLength(0)
 
 		for (const owned of view.settlements) {
 			// A missing fixture seat must fail the test.
@@ -264,7 +246,6 @@ for (const seatCount of [3, 4] as const) {
 		const sprites = [...scene.pieces.roads.children, ...scene.pieces.buildings.children]
 		scene.present(
 			structuredClone(board),
-			false,
 			setupPieces({ setup: structuredClone(view), robber: board.robber }),
 		)
 
@@ -299,7 +280,6 @@ for (const seatCount of [3, 4] as const) {
 
 		scene.present(
 			board,
-			false,
 			setupPieces({
 				setup: projectSetup(createSetup({ board, seatCount, generation: 1 })),
 				robber: board.robber,
@@ -312,55 +292,6 @@ for (const seatCount of [3, 4] as const) {
 	})
 }
 
-it("captures the presented token, keeps clone targets, and cancels replaced gestures", () => {
-	const attempts: BoardAttempt[] = []
-	const scene = makeScene(attempt => attempts.push(attempt))
-	const setup = createSetup({ board, seatCount: 4, generation: 0 })
-	const view = projectSetup(setup)
-	scene.present(board, false, setupPieces({ setup: view, robber: board.robber }))
-	const target = Array.getUnsafe(scene.pieces.targets.children, 0)
-	const event = new FederatedPointerEvent(new EventBoundary(scene.root))
-	event.pointerId = 7
-
-	for (const button of [1, 2]) {
-		event.button = button
-		target.emit("pointerdown", event)
-		target.emit("pointerup", event)
-	}
-
-	expect(attempts).toHaveLength(0)
-	event.button = 0
-	target.emit("pointerdown", event)
-	scene.present(
-		structuredClone(board),
-		true,
-		setupPieces({ setup: structuredClone(view), robber: board.robber }),
-	)
-	expect(Array.getUnsafe(scene.pieces.targets.children, 0)).toBe(target)
-	target.emit("pointerup", event)
-	expect(attempts).toHaveLength(1)
-	expect(attempts[0]?.attempt.expected).toEqual({ generation: 0, step: 0 })
-	target.emit("pointerdown", event)
-	scene.present(
-		board,
-		false,
-		setupPieces({
-			setup: projectSetup(createSetup({ board, seatCount: 4, generation: 1 })),
-			robber: board.robber,
-		}),
-	)
-	Array.getUnsafe(scene.pieces.targets.children, 0).emit("pointerup", event)
-	expect(attempts).toHaveLength(1)
-	const next = Array.getUnsafe(scene.pieces.targets.children, 0)
-	next.emit("pointerdown", event)
-	scene.pieces.cancel()
-	next.emit("pointerup", event)
-	expect(attempts).toHaveLength(1)
-	expect(next).toBeInstanceOf(Graphics)
-	scene.root.destroy({ children: true })
-	expect(next.listenerCount("pointerdown")).toBe(0)
-})
-
 it("upgrades a retained vertex sprite to city and converges from skipped and cloned snapshots", () => {
 	// Abort the fixture if completed setup cannot start a game.
 	const game = startGame({ setup: completedSetup(3) }).pipe(
@@ -368,9 +299,9 @@ it("upgrades a retained vertex sprite to city and converges from skipped and clo
 		initializeFixtureDeck,
 	)
 
-	const before = gamePieces({ game: actingView(game), kind: "city" })
+	const before = gamePieces(actingView(game))
 	const scene = makeScene()
-	scene.present(board, false, before)
+	scene.present(board, before)
 	const original = scene.pieces.buildings.children[0]!
 
 	const upgraded = Schema.decodeSync(Game)({
@@ -380,15 +311,15 @@ it("upgrades a retained vertex sprite to city and converges from skipped and clo
 		),
 	})
 
-	const after = gamePieces({ game: actingView(upgraded), kind: "city" })
-	scene.present(board, false, after)
+	const after = gamePieces(actingView(upgraded))
+	scene.present(board, after)
 	expect(scene.pieces.buildings.children[0]).toBe(original)
 	expect(original.texture).toBe(pieceTextures.red.city)
 	expect(original.scale.x).toBeCloseTo(0.3)
-	scene.present(structuredClone(board), false, structuredClone(after))
+	scene.present(structuredClone(board), structuredClone(after))
 	expect(scene.pieces.buildings.children[0]).toBe(original)
 	const skipped = makeScene()
-	skipped.present(board, false, after)
+	skipped.present(board, after)
 	expect(skipped.pieces.buildings.children[0]!.texture).toBe(pieceTextures.red.city)
 	scene.root.destroy({ children: true })
 	skipped.root.destroy({ children: true })
@@ -403,8 +334,8 @@ it("retains the live robber across equal, cloned, skipped, resized and reset pre
 		initializeFixtureDeck,
 	)
 
-	const initial = gamePieces({ game: actingView(game), kind: "road" })
-	scene.present(game.board, false, initial)
+	const initial = gamePieces(actingView(game))
+	scene.present(game.board, initial)
 	const sprite = scene.robber
 	const hex = Array.getUnsafe(game.board.hexes, 0)
 	// Missing rendered tiles must fail the scene test.
@@ -416,15 +347,12 @@ it("retains the live robber across equal, cloned, skipped, resized and reset pre
 		Option.getOrThrow,
 	).node
 
-	const moved = gamePieces({
-		game: actingView(Game.make({ ...game, robber: hex.id })),
-		kind: "road",
-	})
+	const moved = gamePieces(actingView(Game.make({ ...game, robber: hex.id })))
 
-	for (const topology of [false, true]) {
-		scene.root.scale.set(0.6)
-		scene.present(game.board, topology, moved)
-		scene.present(structuredClone(game.board), topology, structuredClone(moved))
+	for (const scale of [0.6, 1]) {
+		scene.root.scale.set(scale)
+		scene.present(game.board, moved)
+		scene.present(structuredClone(game.board), structuredClone(moved))
 		expect(scene.robber).toBe(sprite)
 		expect(sprite.visible).toBe(true)
 		expect(sprite.position.x).toBe(tile.position.x)
@@ -447,117 +375,19 @@ it("retains the live robber across equal, cloned, skipped, resized and reset pre
 		robber: game.board.robber,
 	})
 
-	scene.present(game.board, false, reset)
+	scene.present(game.board, reset)
 	// Missing rendered tiles must fail the scene test.
 	const desert = scene.tiles.pipe(MutableHashMap.get(game.board.robber), Option.getOrThrow).node
 	expect(scene.robber).toBe(sprite)
 	expect(sprite.position.x).toBe(desert.position.x)
 	expect(sprite.position.y).toBe(desert.position.y)
-	scene.present({ ...game.board, hexes: [] }, false, reset)
+	scene.present({ ...game.board, hexes: [] }, reset)
 	expect(sprite.visible).toBe(false)
-	scene.present(game.board, false, moved)
+	scene.present(game.board, moved)
 	expect(sprite.visible).toBe(true)
 	expect(sprite.position.x).toBe(
 		// Missing rendered tiles must fail the scene test.
 		scene.tiles.pipe(MutableHashMap.get(hex.id), Option.getOrThrow).node.position.x,
 	)
 	scene.root.destroy({ children: true })
-})
-
-it("captures native hex attempts across equal clones and cancels on revision changes", () => {
-	const attempts: BoardAttempt[] = []
-	const scene = makeScene(attempt => attempts.push(attempt))
-
-	// Abort the fixture if completed setup cannot start a game.
-	const base = startGame({ setup: completedSetup(3) }).pipe(
-		Result.getOrThrow,
-		initializeFixtureDeck,
-	)
-
-	const game = Game.make({
-		...base,
-		progress: {
-			kind: "running",
-			remaining: standardDeck(),
-			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
-			activity: { kind: "moving-robber", cause: "seven" },
-		},
-	})
-
-	const pieces = gamePieces({ game: actingView(game), kind: "road" })
-	scene.present(board, false, pieces)
-	const target = Array.getUnsafe(scene.pieces.targets.children, 0)
-	const event = new FederatedPointerEvent(new EventBoundary())
-	event.button = 0
-	event.pointerId = 1
-	target.emit("pointerdown", event)
-	scene.present(structuredClone(board), true, structuredClone(pieces))
-	target.emit("pointerup", event)
-	expect(attempts).toEqual([pieces.targets[0]])
-	const hex = Array.getUnsafe(board.hexes, 0)
-	expect(target.position.x).toBeCloseTo((Math.sqrt(3) / 2) * 58 * (2 * hex.axial.q + hex.axial.r))
-	target.emit("pointerdown", event)
-
-	const next = gamePieces({
-		game: actingView(Game.make({ ...game, revision: GameRevision.make(game.revision + 1) })),
-		kind: "city",
-	})
-
-	scene.present(board, false, next)
-	Array.getUnsafe(scene.pieces.targets.children, 0).emit("pointerup", event)
-	expect(attempts).toHaveLength(1)
-	scene.root.destroy({ children: true })
-})
-
-it("captures free roads across clones and cancels first-road, skipped, resize and reset gestures", () => {
-	const game = developmentGame({ card: "road-building", beforeRoll: true })
-
-	// Abort the fixture if its required playable card is unavailable.
-	const play = Option.getOrThrow(
-		Array.head(developmentAttempts(projectFor({ game, viewer: "A" })).plays),
-	)
-
-	const committed = attemptTurn({ game, attempt: play })
-
-	// A rejected fixture action must abort the test.
-	if (committed.kind !== "accepted") throw new Error("Expected card commitment")
-	const first = gamePieces({ game: actingView(committed.game), kind: "road" })
-	const captured = Array.getUnsafe(first.targets, 0)
-
-	// Abort the test when the fixture does not reach the required state.
-	if (captured.kind !== "free-road") throw new Error("Expected free road envelope")
-	const result = attemptTurn({ game: committed.game, attempt: captured.attempt })
-
-	// A rejected fixture action must abort the test.
-	if (result.kind !== "accepted") throw new Error("Expected first road")
-	const second = gamePieces({ game: actingView(result.game), kind: "road" })
-	const attempts: BoardAttempt[] = []
-	const scene = makeScene(attempt => attempts.push(attempt))
-	scene.present(board, false, first)
-	const target = Array.getUnsafe(scene.pieces.targets.children, 0)
-	const event = new FederatedPointerEvent(new EventBoundary(scene.root))
-	event.pointerId = 11
-	event.button = 0
-	target.emit("pointerdown", event)
-	scene.present(structuredClone(board), false, structuredClone(first))
-	target.emit("pointerup", event)
-	expect(attempts).toEqual([captured])
-	target.emit("pointerdown", event)
-	scene.present(board, false, second)
-	Array.getUnsafe(scene.pieces.targets.children, 0).emit("pointerup", event)
-	expect(attempts).toEqual([captured])
-	const next = Array.getUnsafe(scene.pieces.targets.children, 0)
-	next.emit("pointerdown", event)
-	scene.pieces.cancel()
-	next.emit("pointerup", event)
-	expect(attempts).toEqual([captured])
-	const skipped = makeScene()
-	skipped.present(structuredClone(board), false, structuredClone(second))
-	expect(skipped.pieces.targets.children.length).toBe(second.targets.length)
-	next.emit("pointerdown", event)
-	scene.present(board, false, { ...second, generation: second.generation + 1, targets: [] })
-	next.emit("pointerup", event)
-	expect(attempts).toEqual([captured])
-	scene.root.destroy({ children: true })
-	skipped.root.destroy({ children: true })
 })

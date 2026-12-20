@@ -1,18 +1,17 @@
 import { attemptTurn, projectFor, type PlayerView } from "@settle/game-engine"
-import { Resource } from "@settle/game-model"
 import { roomPaths, type View } from "@settle/protocol"
-import { Array, Effect, Option, Record, String as Str, type Scope } from "effect"
+import { Array, Effect, Option, Record, type Scope } from "effect"
 import { Story } from "effect/ui/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { fold } from "../../test/fold"
 import { purchaseGame } from "../../test/game-fixture"
 import { code, frameOf, origin, rollGame, seatedWith } from "../../test/room-fixture"
 import { AppNoDeps } from "./application"
+import { describeChange, logLimit } from "./log"
 import { Message } from "./message"
 import {
 	ClaimSeat,
 	connectionRequest,
-	describeChange,
 	inactiveText,
 	initApp,
 	notConnectedText,
@@ -45,6 +44,8 @@ const run = (start: AppModel, messages: ReadonlyArray<Message>) => {
 
 	return { model, commands: Array.map(commands, ({ name, args }) => ({ name, args })) }
 }
+
+const logged = (model: AppModel) => Array.map(model.log, ({ text }) => text)
 
 const names = (commands: ReadonlyArray<{ readonly name: string }>) =>
 	Array.map(commands, command => command.name)
@@ -89,12 +90,12 @@ describe("views", () => {
 		}
 
 		for (const [version, log] of [
-			[6, ["Seat A bought a development card."]],
+			[6, ["Seat A bought a development card"]],
 			[7, []],
 		] as const)
 			story(seatedWith(frame(5, "B")), s => {
 				s.send(frameMessage(1, bought(version)))
-				expect(s.model.log).toEqual(log)
+				expect(logged(s.model)).toEqual(log)
 			})
 	})
 
@@ -184,9 +185,7 @@ describe("submits", () => {
 
 		expect(after.model.held).toEqual(Option.some(frame(5)))
 		expect(after.model.pending).toEqual(Option.none())
-		expect(after.model.placementError).toEqual(
-			Option.some("The room rejected that action: invalid-request. Choose a current action."),
-		)
+		expect(after.model.placementError).toEqual(Option.some("The room did not accept that move."))
 	})
 
 	it("keeps a shown rejection when a reconnect re-sends the view it already holds", () => {
@@ -209,9 +208,7 @@ describe("submits", () => {
 
 		expect(after.model.connection).toEqual({ kind: "open", epoch: 2, attempt: 1 })
 		expect(after.model.held).toEqual(Option.some(frame(5)))
-		expect(after.model.placementError).toEqual(
-			Option.some("The room rejected that action: invalid-request. Choose a current action."),
-		)
+		expect(after.model.placementError).toEqual(Option.some("The room did not accept that move."))
 	})
 
 	it("settles the pending action when a rejection carries no id", () => {
@@ -539,7 +536,6 @@ describe("log", () => {
 			after: playing(frame, withCounts(view, after.phase, after.counts, after.hand)),
 			action: Option.none(),
 			absent: [],
-			bots: [],
 		})
 	}
 
@@ -551,10 +547,7 @@ describe("log", () => {
 		ore,
 	})
 
-	const naming = (lines: ReadonlyArray<string>) =>
-		Array.filter(Resource.literals, resource => Array.some(lines, Str.includes(resource)))
-
-	it("names thief and victim, never the card, for the thief, the victim, and everyone else", () => {
+	it("names thief and victim to everyone, and the card only to the thief", () => {
 		const timing = { kind: "after-roll", dice: [3, 4] } as const
 		const choosing = { kind: "choosing-victim", seat: "A", timing, cause: "seven" } as const
 		const actions = { kind: "actions", seat: "A", dice: [3, 4], offer: Option.none() } as const
@@ -574,10 +567,11 @@ describe("log", () => {
 			),
 		)
 
-		for (const viewerLines of lines) {
-			expect(viewerLines).toEqual(["Seat A stole 1 card from seat B."])
-			expect(naming(viewerLines)).toEqual([])
-		}
+		expect(lines).toEqual([
+			["You stole 1 ore from Seat B"],
+			["Seat A stole a card from you"],
+			["Seat A stole a card from Seat B"],
+		])
 	})
 
 	it("names the seat that rolled when a view arrives over skipped ones, not the seat that was due", () => {
@@ -593,7 +587,7 @@ describe("log", () => {
 			{ phase: rolled, counts, hand: own },
 		)
 
-		expect(skipped).toEqual(["Seat C rolled 2 + 5 = 7."])
+		expect(skipped).toEqual(["Seat C rolled 7"])
 
 		// The same seat's roll, seen as one step, is logged once and named the same way.
 		const step = linesFor(
@@ -602,7 +596,7 @@ describe("log", () => {
 			{ phase: rolled, counts, hand: own },
 		)
 
-		expect(step).toEqual(["Seat C rolled 2 + 5 = 7."])
+		expect(step).toEqual(["Seat C rolled 7"])
 
 		// Another seat's turn already after its roll, then seat C's: a gap that skipped C's roll view.
 		const later = linesFor(
@@ -615,7 +609,7 @@ describe("log", () => {
 			{ phase: rolled, counts, hand: own },
 		)
 
-		expect(later).toEqual(["Seat C rolled 2 + 5 = 7."])
+		expect(later).toEqual(["Seat C rolled 7"])
 
 		// A move within seat C's turn logs no roll.
 		const within = linesFor(
@@ -627,7 +621,7 @@ describe("log", () => {
 		expect(within).toEqual([])
 	})
 
-	it("logs a discard as a public count, the same for the discarder and everyone else", () => {
+	it("logs a discard as a public count, naming no card even to the discarder", () => {
 		const owed = { kind: "discarding", seat: "A", dice: [3, 4], owing: ["B", "C"] } as const
 		const next = { kind: "discarding", seat: "A", dice: [3, 4], owing: ["C"] } as const
 
@@ -645,10 +639,11 @@ describe("log", () => {
 			),
 		)
 
-		for (const viewerLines of lines) {
-			expect(viewerLines).toEqual(["Seat B discarded 5 cards."])
-			expect(naming(viewerLines)).toEqual([])
-		}
+		expect(lines).toEqual([
+			["Seat B discarded 5 cards"],
+			["You discarded 5 cards"],
+			["Seat B discarded 5 cards"],
+		])
 	})
 })
 
@@ -902,27 +897,27 @@ describe("reload", () => {
 		])
 
 		expect(view.buildings.length + view.roads.length).toBeGreaterThan(0)
-		expect(reloaded.model.log).toEqual(["Rejoined the room as seat A."])
-		expect(Array.some(reloaded.model.log, Str.includes("placed"))).toBe(false)
+		expect(logged(reloaded.model)).toEqual(["You rejoined the game"])
 
 		const next = run(reloaded.model, [
 			frameMessage(1, frameOf({ game: built.game, viewer: "A", version: 10 })),
 		])
 
-		const added = next.model.log.slice(reloaded.model.log.length)
-		expect(added).toHaveLength(1)
-		expect(added[0]).toMatch(/^Seat A placed a road at /)
+		expect(logged(next.model)).toEqual(["You rejoined the game", "You built a road"])
 	})
 
-	it("keeps the log to ten entries", () => {
-		const full = { ...holding(5), log: Array.makeBy(10, index => `line ${index}`) }
+	it("drops the oldest lines past the log's limit", () => {
+		const full = { ...holding(5), log: Array.makeBy(logLimit, id => ({ id, text: `line ${id}` })) }
 		const after = run({ ...full, held: Option.none() }, [frameMessage(1, frame(6))])
 
-		expect(after.model.log).toHaveLength(10)
-		expect(Array.last(after.model.log)).toEqual(Option.some("Rejoined the room as seat A."))
+		expect(after.model.log).toHaveLength(logLimit)
+		expect(logged(after.model)[0]).toBe("line 1")
+		expect(Array.last(after.model.log)).toEqual(
+			Option.some({ id: logLimit, text: "You rejoined the game" }),
+		)
 	})
 
-	it("still logs the claimed seats for a first view of the lobby", () => {
+	it("keeps the lobby, whose seats are on screen, out of the game log", () => {
 		const lobby: View = {
 			kind: "view",
 			clocks: [],
@@ -948,7 +943,7 @@ describe("reload", () => {
 			frameMessage(1, lobby),
 		])
 
-		expect(after.model.log).toEqual(["Seats claimed: A, B."])
+		expect(after.model.log).toEqual([])
 	})
 })
 
@@ -1100,7 +1095,6 @@ describe("seat removal", () => {
 		])
 
 		expect(settledRemoval.model.pending).toEqual(Option.none())
-		expect(settledRemoval.model.log.at(-1)).toBe("Seats claimed: A, C.")
 	})
 
 	it("sends nothing for a guest, the host's own seat, an open seat, or while not connected", () => {
@@ -1120,7 +1114,7 @@ describe("seat removal", () => {
 		}
 	})
 
-	it("sends the host's bot once, and logs the seats bots take and leave", () => {
+	it("sends the host's bot once, and removes it like any other taken seat", () => {
 		const alone = seatedWith(lobbyFrame("A", ["A"]))
 		const sent = run(alone, [Message.ClickedAddBot()])
 
@@ -1135,9 +1129,6 @@ describe("seat removal", () => {
 			Message.ReceivedFrame({ epoch: 1, message: { kind: "accepted", id: 1 } }),
 		])
 
-		expect(added.model.log).toEqual(["A bot took seat B.", "Seats claimed: A, B."])
-
-		// The host removes it like any other taken seat.
 		const removed = run(added.model, [
 			Message.ClickedRemove({ seat: "B" }),
 			frameMessage(1, { ...lobbyFrame("A", ["A"]), version: 6 }),
@@ -1147,7 +1138,6 @@ describe("seat removal", () => {
 			name: "rooms/SendFrame",
 			args: { message: { kind: "remove", id: 2, seat: "B" } },
 		})
-		expect(removed.model.log.slice(2)).toEqual(["The bot left seat B.", "Seats claimed: A."])
 	})
 
 	it("adds no bot for a guest, in a full room, once the game starts, or while not connected", () => {
@@ -1361,15 +1351,15 @@ describe("inactivity", () => {
 	it("logs a seat going away and joining again, even from views of the same version", () => {
 		const away: View = { ...frame(5), absent: ["B"] }
 
-		const logged = run(holding(5), [
+		const { model } = run(holding(5), [
 			frameMessage(1, away),
 			frameMessage(1, { ...frame(6), absent: ["B"] }),
 			frameMessage(1, frame(6)),
 		])
 
-		expect(logged.model.log).toEqual([
-			"Seat B ran out of time and is away. A bot plays it until it joins again.",
-			"Seat B joined again.",
+		expect(logged(model)).toEqual([
+			"Seat B became inactive; a bot plays for now",
+			"Seat B came back",
 		])
 	})
 

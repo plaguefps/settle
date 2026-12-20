@@ -1,7 +1,7 @@
 import type { PieceTextures } from "../src/canvas/piece-scene"
 import { Array, Effect, Exit, Option, Record, Scope, String as Str } from "effect"
 import { Application, Sprite, Texture } from "pixi.js"
-import { colors } from "../src/canvas/art"
+import { pieceColors } from "../src/canvas/art"
 import { acquirePieceTextures, acquireTexture } from "../src/canvas/board-textures"
 import { pieceSvg } from "../src/canvas/piece-art"
 import { acquireInitialized } from "../src/canvas/pixi-board"
@@ -45,14 +45,9 @@ const run = Effect.gen(function* () {
 			})
 
 			for (const kind of ["road", "settlement", "city"] as const) {
-				for (const [seat, { name, value: color }] of [
-					["red", colors[0]],
-					["blue", colors[1]],
-					["orange", colors[2]],
-					["white", colors[3]],
-				] as const) {
+				for (const [seat, color] of Record.toEntries(pieceColors)) {
 					const svg = pieceSvg({ kind, color })
-					assert(!Str.includes("currentColor")(svg), `${name} ${kind} has an explicit fill`)
+					assert(!Str.includes("currentColor")(svg), `${seat} ${kind} has an explicit fill`)
 					const { canvas, context } = pixels(textures[seat][kind], app)
 					assert(canvas.width === 184 && canvas.height === 152, "Texture dimensions")
 					const data = context.getImageData(0, 0, canvas.width, canvas.height).data
@@ -74,7 +69,7 @@ const run = Effect.gen(function* () {
 								data[i + 2] === swatch[2] &&
 								data[i + 3] === 255,
 						),
-						`${name} ${kind} draws the supplied body color`,
+						`${seat} ${kind} draws the supplied body color`,
 					)
 
 					const paddedTexture = yield* acquireTexture(
@@ -95,14 +90,14 @@ const run = Effect.gen(function* () {
 							for (let channel = 0; channel < 4; channel++) {
 								const actual = paddedData[(y * 224 + x) * 4 + channel]
 								const expected = inside ? data[((y - 20) * 184 + x - 20) * 4 + channel] : 0
-								assert(actual === expected, `${name} ${kind} preserves the full outline`)
+								assert(actual === expected, `${seat} ${kind} preserves the full outline`)
 							}
 						}
 					}
 
 					const label = document.createElement("figure")
 					const caption = document.createElement("figcaption")
-					caption.textContent = `${name} ${kind}`
+					caption.textContent = `${seat} ${kind}`
 					label.append(canvas, caption)
 					document.body.append(label)
 				}

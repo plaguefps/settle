@@ -1,6 +1,7 @@
 import { inactiveClose } from "@settle/protocol"
 import { byId } from "@settle/web/test/play"
-import { Array, Effect, Option } from "effect"
+import { Effect, Option } from "effect"
+import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
 import {
 	away,
@@ -11,112 +12,99 @@ import {
 	expectConverged,
 	logged,
 	marked,
-	pace,
 	passes,
 	places,
 	plain,
 	play,
-	startAtSeatC,
+	roll,
+	startGame,
+	startPlaying,
 	status,
 	type Table,
 	turn,
+	untilShown,
 } from "./table"
 
 const rejoin = byId("rejoin-room")
 
 const inactive = Option.some(inactiveClose.code)
 
-/** Seat C does nothing, so the room places for it, until its second turn has run out too. */
-const withoutSeatC = (table: Table) =>
+/** Three seats placing, once seat A's placement clock has run out with nothing placed. */
+const withoutSeatA = (table: Table) =>
 	Effect.gen(function* () {
-		const tabs = yield* startAtSeatC(table)
+		const tabs = yield* startGame(table)
 
-		yield* passes(table, 180_000 + pace)
 		yield* passes(table, 180_000)
 
 		return tabs
 	})
 
-describe("a player who does nothing", () => {
-	play(
-		"stays at the table after one turn, and is replaced after two until they join again",
-		table =>
-			Effect.gen(function* () {
-				const { A, B, C } = yield* startAtSeatC(table)
-				const still = closed(C)
+describe("a placement clock that runs out", () => {
+	play("hands the seat to the bot, until its player joins again", table =>
+		Effect.gen(function* () {
+			const { A, B, C } = yield* startGame(table)
 
-				yield* passes(table, 179_999)
-				yield* B.page.expect(logged("Seat C built")).toBeAbsent()
-				yield* passes(table, 1 + pace)
+			yield* passes(table, 179_999)
+			yield* A.page.expect(status).toHaveText(/Connected\./)
+			yield* B.page.expect(logged("Seat A built")).toBeAbsent()
 
-				// The room placed for seat C, whose second turn now runs on a fresh clock.
-				expect(closed(C)).toEqual(still)
+			yield* passes(table, 1)
+			expect(closed(A)).toEqual([inactive])
+			yield* A.page.expect(status).toHaveText(/Disconnected for inactivity\./)
 
-				for (const { page } of [A, B, C]) {
-					yield* page.expect(status).toHaveText(/Connected\./)
-					yield* page.expect(away("C")).toBeAbsent()
-					yield* page.expect(clock).toHaveText("180s")
-				}
+			for (const { page } of [B, C]) {
+				yield* page.expect(away("A")).toExist()
+				yield* page.expect(logged("Seat A built a settlement")).toExist()
+				yield* page.expect(logged("Seat A became inactive; a bot plays for now")).toExist()
+			}
 
-				for (const { page } of [A, B]) {
-					yield* page.expect(logged("Seat C built a road")).toExist()
-					yield* page.expect(turn).toHaveText("Seat C is placing a settlement")
-				}
+			yield* expectConverged(table, [B, C])
 
-				yield* C.page.expect(logged("You built a road")).toExist()
-				yield* C.page.expect(turn).toHaveText("Place a settlement")
+			// Half a second on the bot would place the road too. The player is back first.
+			yield* passes(table, 200)
+			yield* A.page.click(rejoin)
+			expect(dialed(A)).toEqual([plain(table), marked(table)])
+			expect(closed(A)).toEqual([inactive, Option.none()])
 
-				yield* passes(table, 180_000)
-				expect(Array.last(closed(C))).toEqual(Option.some(inactive))
-				yield* C.page.expect(status).toHaveText(/Disconnected for inactivity\./)
+			for (const { page } of [A, B, C]) {
+				yield* page.expect(status).toHaveText(/Connected\./)
+				yield* page.expect(clock).toHaveText("180s")
+			}
 
-				for (const { page } of [A, B]) {
-					yield* page.expect(away("C")).toExist()
-					yield* page.expect(logged("Seat C became inactive; a bot plays for now")).toExist()
-				}
+			for (const { page } of [B, C]) yield* page.expect(logged("Seat A came back")).toExist()
 
-				yield* expectConverged(table, [A, B])
+			yield* passes(table, 179_000)
+			yield* B.page.expect(logged("Seat A built a road")).toBeAbsent()
+			yield* places(A, "road")
 
-				// Half a second on the bot would place the road too. The player is back first.
-				yield* passes(table, 200)
-				yield* C.page.click(rejoin)
-				expect(Array.last(dialed(C))).toEqual(Option.some(marked(table)))
+			yield* A.page.expect(logged("You built a road")).toExist()
+			yield* A.page.expect(turn).toHaveText("Seat B is placing a settlement")
+			yield* B.page.expect(logged("Seat A built a road")).toExist()
+			yield* B.page.expect(turn).toHaveText("Place a settlement")
 
-				for (const { page } of [A, B, C]) {
-					yield* page.expect(status).toHaveText(/Connected\./)
-					yield* page.expect(clock).toHaveText("180s")
-				}
+			for (const { page } of [A, B, C]) yield* page.expect(clock).toHaveText("180s")
 
-				for (const { page } of [A, B]) yield* page.expect(logged("Seat C came back")).toExist()
-
-				yield* passes(table, 179_000)
-				yield* places(C, "road")
-
-				yield* B.page.expect(turn).toHaveText("Place a settlement")
-
-				for (const { page } of [A, B, C]) yield* page.expect(clock).toHaveText("180s")
-
-				yield* expectConverged(table, [A, B, C])
-			}),
+			yield* expectConverged(table, [A, B, C])
+		}),
 	)
 
 	play("is taken back by a Join again whose first dial fails", table =>
 		Effect.gen(function* () {
-			const { A, B, C } = yield* withoutSeatC(table)
-			const before = dialed(C).length
+			const { A, B, C } = yield* withoutSeatA(table)
 
-			C.failNextDial()
-			yield* C.page.click(rejoin)
-			yield* C.page.expect(status).toHaveText(/Could not reach the room\./)
-			yield* B.page.expect(away("C")).toExist()
+			A.failNextDial()
+			yield* A.page.click(rejoin)
+			yield* A.page.expect(status).toHaveText(/Could not reach the room\./)
+			yield* B.page.expect(away("A")).toExist()
 
 			yield* passes(table, 500)
-			expect(dialed(C).slice(before)).toEqual([marked(table), marked(table)])
-			yield* C.page.expect(status).toHaveText(/Connected\./)
+			expect(dialed(A)).toEqual([plain(table), marked(table), marked(table)])
+			expect(closed(A)).toEqual([inactive, Option.none(), Option.none()])
+			yield* A.page.expect(status).toHaveText(/Connected\./)
 
-			for (const { page } of [A, B]) {
-				yield* page.expect(logged("Seat C came back")).toExist()
-				yield* page.expect(away("C")).toBeAbsent()
+			for (const { page } of [B, C]) {
+				yield* page.expect(logged("Seat A came back")).toExist()
+				yield* page.expect(away("A")).toBeAbsent()
 			}
 
 			yield* expectConverged(table, [A, B, C])
@@ -125,33 +113,57 @@ describe("a player who does nothing", () => {
 
 	play("is not taken back by a tab that reconnects on its own", table =>
 		Effect.gen(function* () {
-			const { A, B, C } = yield* startAtSeatC(table)
+			const { A, B, C } = yield* startGame(table)
 
-			// Seat C's connection drops just before its second turn runs out, and returns just after.
-			yield* passes(table, 180_000 + pace)
+			yield* places(A, "settlement")
+			yield* places(A, "road")
+
+			// Seat B's connection drops just before its clock runs out, and returns just after.
 			yield* passes(table, 179_800)
-			yield* drops(C)
+			yield* drops(B)
 			yield* passes(table, 500)
 
-			expect(Array.last(dialed(C))).toEqual(Option.some(plain(table)))
-			expect(Array.last(closed(C))).toEqual(Option.some(inactive))
-			yield* C.page.expect(status).toHaveText(/Disconnected for inactivity\./)
-
-			const dials = dialed(C).length
+			expect(dialed(B)).toEqual([marked(table), marked(table), plain(table)])
+			expect(closed(B)).toEqual([Option.none(), Option.none(), inactive])
+			yield* B.page.expect(status).toHaveText(/Disconnected for inactivity\./)
 
 			yield* passes(table, "60 seconds")
-			expect(dialed(C)).toHaveLength(dials)
+			expect(dialed(B)).toHaveLength(3)
 
-			for (const { page } of [A, B]) {
-				yield* page.expect(away("C")).toExist()
+			for (const { page } of [A, C]) {
+				yield* page.expect(away("B")).toExist()
 				yield* page.expect(logged("came back")).toBeAbsent()
 			}
 
-			yield* expectConverged(table, [A, B])
+			yield* expectConverged(table, [A, C])
 
-			yield* C.page.click(rejoin)
-			yield* A.page.expect(logged("Seat C came back")).toExist()
+			yield* B.page.click(rejoin)
+			yield* A.page.expect(logged("Seat B came back")).toExist()
 			yield* expectConverged(table, [A, B, C])
 		}),
+	)
+})
+
+describe("a turn that runs out", () => {
+	play(
+		"leaves the player connected once, and disconnects them after a second one in a row",
+		table =>
+			Effect.gen(function* () {
+				const A = yield* startPlaying(table)
+
+				// The roll and the turn both run out, and the turn passes to a bot.
+				yield* untilShown(table, A, Locator.text("Seat B is about to roll"))
+				yield* A.page.expect(status).toHaveText(/Connected\./)
+				expect(closed(A)).toEqual([Option.none()])
+
+				yield* untilShown(table, A, roll)
+				yield* untilShown(table, A, rejoin)
+				expect(closed(A)).toEqual([inactive])
+				yield* A.page.expect(status).toHaveText(/Disconnected for inactivity\./)
+
+				yield* A.page.click(rejoin)
+				yield* A.page.expect(status).toHaveText(/Connected\./)
+				yield* expectConverged(table, [A])
+			}),
 	)
 })

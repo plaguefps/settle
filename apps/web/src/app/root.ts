@@ -93,9 +93,8 @@ export const Connection = Schema.Union([
 	 * sent a view for a seat this browser does not hold, which was not shown.
 	 * `socket-refused`: a claim returned this browser's seat, yet the room kept
 	 * refusing its socket. `removed`: the host removed this browser's seat; only
-	 * opening the invite link again can seat it. `inactive`: the player did
-	 * nothing for two of their turns in a row, so the room disconnected them, and
-	 * a bot plays the seat while any player is connected; Join again takes it back.
+	 * opening the invite link again can seat it. `inactive`: the player went
+	 * idle, so the room disconnected them, and a bot plays the seat while any player is connected; Join again takes it back.
 	 */
 	Schema.Struct({
 		kind: Schema.Literal("stopped"),
@@ -250,9 +249,9 @@ export const offersLeave = (connection: Connection) =>
 /** Shown when the host removed this browser's seat. */
 export const removedText = "The host removed you from the room."
 
-/** Shown when the room disconnected this browser because its player did nothing for two turns in a row. */
+/** Shown when the room disconnected this browser because its player went idle. */
 export const inactiveText =
-	"You were disconnected for inactivity: you did nothing for two of your turns in a row. While another player is connected, a bot plays your seat; otherwise the game waits for you. Join again to take it back."
+	"You were disconnected for inactivity. While another player is connected, a bot plays your seat; otherwise the game waits for you. Join again to take it back."
 
 /** Whether the room disconnected this browser for inactivity. Only the player's Join again reconnects it. */
 export const isInactive = (connection: Connection) =>
@@ -577,8 +576,7 @@ const rejectionText = (reason: Rejection) =>
 			malformed: () => "The room could not read that message.",
 			"too-large": () => "That message was too large for the room.",
 			"room-unavailable": () => "This room is unavailable right now. Try again later.",
-			absent: () =>
-				"You did nothing for two of your turns in a row, so you are away. Join again to take your seat back.",
+			absent: () => "You were inactive, so you are away. Join again to take your seat back.",
 		}),
 	)
 

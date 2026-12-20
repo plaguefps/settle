@@ -106,7 +106,7 @@ export const Lobby = Schema.Struct({
 })
 
 /**
- * Player seats whose player did nothing for two of their turns in a row. The bot plays every decision they owe at
+ * Player seats whose player went idle (`idleTurnLimit`). The bot plays every decision they owe at
  * its pace until the player joins again. Public: every view lists them.
  */
 export const Absent = Schema.Array(SeatId).check(

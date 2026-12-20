@@ -387,19 +387,6 @@ export const places = (tab: Tab, piece: "settlement" | "road") =>
 		yield* pressesFirstTarget(tab)
 	})
 
-/** A started room of three where seats A and B have placed, so seat C's two placement turns come in a row. */
-export const startAtSeatC = (table: Table) =>
-	Effect.gen(function* () {
-		const tabs = yield* startGame(table)
-
-		for (const tab of [tabs.A, tabs.B]) {
-			yield* places(tab, "settlement")
-			yield* places(tab, "road")
-		}
-
-		return tabs
-	})
-
 export const roll = byId("roll")
 
 export const endTurn = byId("end-turn")
@@ -463,9 +450,6 @@ export const startSolo = (table: Table) =>
 
 		return A
 	})
-
-/** The time it takes a solo player who never places to be disconnected: both turns, and the moves between them. */
-export const idlesOut = 2 * defaultClockRules.placement + 9 * pace
 
 /** `startSolo`, placed, with `A` to roll on a fresh clock. */
 export const startPlaying = (table: Table) =>

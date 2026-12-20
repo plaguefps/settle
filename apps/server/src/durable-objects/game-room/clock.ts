@@ -236,8 +236,11 @@ export const withAbsent = ({
 		? room
 		: { ...room, absent: Array.filter(SeatId.literals, seat => absent.includes(seat)) }
 
-/** A player who does nothing for this many of their own turns in a row is absent. */
-export const idleTurnLimit = 2
+/**
+ * A player who does nothing for this many of their own turns in a row is
+ * absent. A placement turn is long, so one is enough; a turn in play is short.
+ */
+export const idleTurnLimit = { placement: 1, turn: 2 } as const
 
 /** How many of `seat`'s turns have begun since its player last did anything. */
 export const idleTurns = ({ clock, seat }: { readonly clock: RoomClock; readonly seat: SeatId }) =>

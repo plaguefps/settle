@@ -337,19 +337,21 @@ describe("placement clock", () => {
 			])
 			expect(after).toBe(180_500)
 
-			// Seat B's placement turn has its own full clock. One idle turn leaves seat A at the table.
+			// Seat B's placement turn has its own full clock. Seat A did nothing for its whole placement
+			// turn, so it is absent: its sockets are closed for inactivity.
 			expect(clockOf(second.room).bot).toEqual(Option.none())
 			expect(mainTimer(second.room)).toEqual({ kind: "running", deadline: 180_500 + 180_000 })
-			expect(absentOf(second.room)).toEqual([])
-			expect(socketFate({ room: second.room, ...hashOfSeat("A") })).toBe("view")
+			expect(absentOf(first.room)).toEqual(["A"])
+			expect(absentOf(second.room)).toEqual(["A"])
+			expect(socketFate({ room: second.room, ...hashOfSeat("A") })).toBe("inactive")
 		}))
 
-	it("gives the last seat its second placement turn on a fresh clock after its first ran out, and takes the seat when that runs out too", () =>
+	it("plays the last seat's second placement turn at pace, with no clock, after its first ran out", () =>
 		run(
 			Effect.gen(function* () {
 				let room = yield* started(["A", "B", "C"])
 
-				// Seats A and B place at once; seat C, last in the snake, lets its clock run out twice.
+				// Seats A and B place at once; seat C, last in the snake, lets its clock run out.
 				for (const seat of ["A", "A", "B", "B"] as const) {
 					const attempt = yield* choice(room, seat)
 					room = yield* play(room, seat, attempt)
@@ -366,13 +368,29 @@ describe("placement clock", () => {
 				{ seat: "C", kind: "place-settlement", cause: "bot", accepted: true },
 				{ seat: "C", kind: "place-road", cause: "bot", accepted: true },
 			])
-			expect(absentOf(room)).toEqual([])
+			expect(absentOf(room)).toEqual(["C"])
 			expect(Option.getOrThrow(mainOf(room))).toEqual({ decision: "placement", seat: "C", mark: 3 })
-			expect(mainTimer(room)).toEqual({ kind: "running", deadline: 180_500 + rules.placement })
+			expect(clockOf(room).main).toEqual(Option.none())
+			expect(dueOf(clockOf(room))).toEqual(Option.some({ at: 180_500 + rules.pace, which: "bot" }))
+			expect(publicClocks({ room, now: 180_500 })).toEqual([
+				{ decision: "placement", seats: ["C"], timer: { kind: "bot" } },
+			])
 			expect(third.moves).toEqual([
 				{ seat: "C", kind: "place-settlement", cause: "bot", accepted: true },
 			])
-			expect(absentOf(third.room)).toEqual(["C"])
+		}))
+
+	it("keeps a player who placed a settlement but was too slow with the road, and the bot places the road", () =>
+		run(
+			Effect.gen(function* () {
+				const room = yield* started(["A", "B", "C"])
+				const half = yield* Effect.flatMap(choice(room, "A"), attempt => play(room, "A", attempt))
+
+				return yield* alarm(half)
+			}),
+		).then(({ room, moves }) => {
+			expect(moves).toEqual([{ seat: "A", kind: "place-road", cause: "bot", accepted: true }])
+			expect(absentOf(room)).toEqual([])
 		}))
 })
 
@@ -1090,30 +1108,40 @@ describe("absent seats", () => {
 			expect(socketFate({ room: reconnected.room, ...hashOfSeat("A") })).toBe("inactive")
 		}))
 
-	it("start the game played by the bot after both placement turns ran out", () =>
+	it("marks a seat absent when its placement clock runs out and plays its next placement at pace", () =>
 		run(
 			Effect.gen(function* () {
-				let room = yield* Effect.flatMap(started(["A", "B", "C"]), base => sitOut(base, "A"))
-				const first = room
+				let room = yield* started(["A", "B", "C"])
+				const first = yield* alarm(room)
+				room = (yield* alarm(first.room)).room
 
 				// Seats B and C place both their turns at once; seat A's second placement then arrives.
-				for (const seat of ["B", "C", "B"] as const) room = yield* playThrough(room, seat)
-				const expired = yield* alarm(room)
-				const placedRoom = yield* alarm(expired.room)
+				room = yield* playThrough(room, "B")
+				room = yield* playThrough(room, "C")
+				room = yield* playThrough(room, "B")
+				const arrived = yield* now
+				const waiting = room
+				const next = yield* botThrough(room, "A")
 
-				return { first, expired, room: placedRoom.room, next: yield* alarm(placedRoom.room) }
+				return { first, arrived, waiting, next }
 			}),
-		).then(({ first, expired, room, next }) => {
-			expect(absentOf(first)).toEqual([])
-			expect(absentOf(expired.room)).toEqual(["A"])
-			expect(expired.moves).toEqual([
+		).then(({ first, arrived, waiting, next }) => {
+			expect(absentOf(first.room)).toEqual(["A"])
+			expect(Option.getOrThrow(mainOf(waiting))).toEqual({
+				decision: "placement",
+				seat: "A",
+				mark: 5,
+			})
+			expect(clockOf(waiting).main).toEqual(Option.none())
+			expect(Array.getUnsafe(next.times, 0)).toBe(arrived + rules.pace)
+			expect(paced(next.times)).toBe(true)
+			expect(next.moves.slice(0, 2)).toEqual([
 				{ seat: "A", kind: "place-settlement", cause: "bot", accepted: true },
+				{ seat: "A", kind: "place-road", cause: "bot", accepted: true },
 			])
 
 			// The game starts with seat A, still absent, and the bot rolls for it without a clock.
-			expect(room.kind).toBe("playing")
-			expect(clockOf(room).main).toEqual(Option.none())
-			expect(next.moves).toEqual([{ seat: "A", kind: "roll", cause: "bot", accepted: true }])
+			expect(next.room.kind).toBe("playing")
 			expect(absentOf(next.room)).toEqual(["A"])
 		}))
 })

@@ -443,8 +443,8 @@ describe("clock-driven games through the room", () => {
 							).length,
 						)
 
-						// Each seat's two placement clocks run out and mark it absent, so once play starts the
-						// bot plays everything it owes at pace: its rolls, and its robber within its turn.
+						// Each seat's first placement clock runs out and marks it absent, so from then on
+						// the bot plays everything it owes at pace: its rolls, and its robber within its turn.
 						const causes = new Set(Array.map(moves, move => `${move.cause}:${move.kind}`))
 
 						expect(causes).not.toContain("main:roll")

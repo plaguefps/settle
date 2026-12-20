@@ -269,9 +269,13 @@ const cancelOffer = Effect.fn(function* (room: RoomState, cause: MoveCause) {
 	return Option.some(made)
 })
 
-/** `room` with `seat` marked absent if its player has done nothing for `idleTurnLimit` turns in a row. */
-const noteAbsence = (room: RoomState, seat: SeatId): RoomState =>
-	idleTurns({ clock: clockOf(room), seat }) >= idleTurnLimit
+/** `room` with `seat` marked absent if its player was idle up to the limit for the `decision` that ran out. */
+const noteAbsence = (
+	room: RoomState,
+	seat: SeatId,
+	decision: keyof typeof idleTurnLimit,
+): RoomState =>
+	idleTurns({ clock: clockOf(room), seat }) >= idleTurnLimit[decision]
 		? withAbsent({ room, absent: [...absentOf(room), seat] })
 		: room
 
@@ -353,9 +357,10 @@ const expireMain = Effect.fn(function* (room: RoomState) {
 	if (Option.isNone(main)) return nothing(room)
 	const { decision, seat } = main.value
 
-	if (decision === "placement") return yield* startPlayout(noteAbsence(room, seat), main.value)
+	if (decision === "placement")
+		return yield* startPlayout(noteAbsence(room, seat, decision), main.value)
 
-	if (decision === "turn") return yield* endTurn(noteAbsence(room, seat), seat)
+	if (decision === "turn") return yield* endTurn(noteAbsence(room, seat, decision), seat)
 	const view = viewFor({ room, viewer: seat })
 
 	// The seat rolls: the room submits the roll its own view projects.

@@ -902,7 +902,7 @@ const lanes = {
 
 				const trade =
 					turn.kind === "actions" && missing
-						? turn.maritime.find(exchange => exchange.receive === missing)
+						? turn.maritime.find(exchange => exchange.terms.receive[missing] > 0)
 						: undefined
 
 				if (trade) await submit(log, a, clients, trade)

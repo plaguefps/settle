@@ -202,6 +202,8 @@ A turn that runs out now ends without the bot spending the player's cards, and a
 
 Bots the host added judge offers, accept fair ones and make their own, at most one to each seat in a turn. An offer to a player runs the usual clock and stands out in that player's turn panel. A stand-in for an absent player still declines every offer and makes none. In bot-only games trading makes a bot much stronger and games shorter. The `solo` journey answers bots' offers and gets one of the player's own accepted.
 
+The game screen was made readable and playable, with pieces placed on the board, one trade builder and a plain log, so that a person can finish a game and judge the bots.
+
 Not yet done: bots do not guard against a seven, play for the awards, or vary their play, and they are not shown to be a fair challenge for a person. [Bots](bots.md) lists the measurements, the limits and the planned improvements.
 
 ## 10. Release polish
@@ -212,7 +214,7 @@ New players can understand how to join and play without developer help. Onboardi
 
 ### Current progress
 
-The game has terrain and building artwork, a rendered board, and tile-highlight animation infrastructure. It has no completed onboarding, sound experience, or verified production deployment. The trade, discard, and card-choice inputs are provisional typed fields. Another seat's action clears one that is being filled in and drops keyboard focus; this is left for the input rebuild, where a trade is built by clicking resource cards on each side, and was not fixed in milestone seven. Layout is checked only at 360px in the setup journey, all browser proof is from Chromium, and whole-game accessibility is not verified. Absent players are handled in milestone eight. The first Cloudflare deploy is this milestone's final step. The existing production bundle-size warning remains.
+The game has terrain and building artwork, a rendered board, and tile-highlight animation infrastructure. It has no completed onboarding, sound experience, or verified production deployment. Another seat's action clears a trade or a card choice that is being filled in. Layout is checked only at 390px and 360px in the setup journey, all browser proof is from Chromium, and whole-game accessibility is not verified. Absent players are handled in milestone eight. The first Cloudflare deploy is this milestone's final step. The existing production bundle-size warning remains.
 
 ## Scope beyond these milestones
 

@@ -1,19 +1,10 @@
-import type { Pieces, BoardAttempt } from "../canvas/board-renderer"
-import type {
-	PlacementView,
-	PlayerView,
-	SeatId,
-	SetupAttempt,
-	SetupView,
-} from "@settle/game-engine"
+import type { Pieces } from "../canvas/board-renderer"
+import type { PlacementView, PlayerView, PublicSeat, SeatId } from "@settle/game-engine"
 import type { Board, HexId } from "@settle/game-model"
 import { Array, Option } from "effect"
 import { viewName } from "../connections/room"
-import { type BuildKind } from "./message"
+import { type BoardAttempt } from "./board-attempt"
 import { type AppModel } from "./root"
-
-/** Setup as a screen shows it: the full projection in tests, or one seat's placement view. */
-export type Placement = SetupView | PlacementView
 
 /** What one screen shows of the table, from the latest view the room sent this browser's seat. */
 export type Table =
@@ -21,7 +12,7 @@ export type Table =
 			readonly kind: "placing"
 			readonly board: Board
 			readonly robber: HexId
-			readonly setup: Placement
+			readonly view: PlacementView
 	  }
 	| {
 			readonly kind: "playing"
@@ -33,182 +24,146 @@ export type Table =
 
 type Ui = Pick<
 	AppModel,
-	| "animationRequests"
-	| "placementError"
-	| "selectedAttempt"
-	| "buildKind"
-	| "log"
-	| "isTopologyVisible"
-	| "renderError"
+	"animationRequests" | "placementError" | "buildKind" | "lastRoll" | "log" | "renderError"
 >
 
 export type Screen = {
 	readonly table: Table
 	/** The seats the host gave to bots. */
 	readonly bots: ReadonlyArray<SeatId>
+	/** The seats whose player is away. */
+	readonly absent: ReadonlyArray<SeatId>
 	readonly ui: Ui
 	/** Names the view on screen. It changes with every newer view, and not with the room's clocks. */
 	readonly at: string
 	/** Inputs are disabled while a sent action awaits its reply or the socket is down. */
 	readonly busy: boolean
-	/** The status line shown while busy. */
-	readonly waitText: string
 }
 
 /** The screen for the view the room last sent this seat. It holds only that seat's own projection. */
 export const screenOf = (model: AppModel): Option.Option<Screen> =>
 	Option.flatMap(model.held, frame => {
-		const { view, bots } = frame
-		const at = viewName(frame)
-		const busy = Option.isSome(model.pending) || model.connection.kind !== "open"
+		const { view, bots, absent } = frame
 
-		const waitText = Option.isSome(model.pending)
-			? "Sending your action. Wait for the room."
-			: "Not connected to the room. See the connection status above."
+		const rest = {
+			bots,
+			absent,
+			ui: model,
+			at: viewName(frame),
+			busy: Option.isSome(model.pending) || model.connection.kind !== "open",
+		}
 
 		if (view.kind === "placing")
 			return Option.some({
-				table: { kind: "placing", board: view.board, robber: view.board.robber, setup: view.view },
-				bots,
-				ui: model,
-				at,
-				busy,
-				waitText,
+				...rest,
+				table: { kind: "placing", board: view.board, robber: view.board.robber, view: view.view },
 			})
 
 		if (view.kind === "playing")
 			return Option.some({
+				...rest,
 				table: {
 					kind: "playing",
 					board: view.board,
 					view: view.view,
 					running: view.view.phase.kind !== "terminal",
 				},
-				bots,
-				ui: model,
-				at,
-				busy,
-				waitText,
 			})
 
 		return Option.none()
 	})
 
-export const generationOf = (table: Table) =>
-	table.kind === "placing" ? table.setup.generation : table.view.generation
+type SeatColors = ReadonlyArray<Pieces["seats"][number]>
+
+const seatColors = (seats: SeatColors) => Array.map(seats, ({ id, color }) => ({ id, color }))
 
 export const setupPieces = ({
 	setup,
 	robber,
 }: {
-	readonly setup: Placement
-	readonly robber: HexId
-}): Pieces => {
-	const progress = setup.progress
-
-	const targets: readonly BoardAttempt[] =
-		progress.kind === "complete" || progress.kind === "waiting"
-			? []
-			: Array.map(
-					progress.kind === "settlement"
-						? Array.map(progress.legalVertices, vertex => ({ kind: "settlement" as const, vertex }))
-						: Array.map(progress.legalEdges, edge => ({ kind: "road" as const, edge })),
-					placement => ({
-						kind: "setup",
-						attempt: { expected: progress.expected, seat: progress.seat, placement },
-					}),
-				)
-
-	return {
-		generation: setup.generation,
-		robber,
-		roads: setup.roads,
-		buildings: Array.map(setup.settlements, piece => ({ ...piece, kind: "settlement" })),
-		seats: Array.map(setup.seats, seat => ({ id: seat.id, color: seat.color })),
-		targets,
+	readonly setup: Pick<PlacementView, "generation" | "roads" | "settlements"> & {
+		readonly seats: SeatColors
 	}
-}
-
-export const gamePieces = ({
-	game,
-	kind,
-}: {
-	readonly game: PlayerView
-	readonly kind: BuildKind
+	readonly robber: HexId
 }): Pieces => ({
+	generation: setup.generation,
+	robber,
+	roads: setup.roads,
+	buildings: Array.map(setup.settlements, piece => ({ ...piece, kind: "settlement" })),
+	seats: seatColors(setup.seats),
+})
+
+export const gamePieces = (game: PlayerView): Pieces => ({
 	generation: game.generation,
 	robber: game.robber,
 	roads: game.roads,
 	buildings: game.buildings,
-	seats: Array.map(game.seats, seat => ({ id: seat.id, color: seat.color })),
-	targets:
-		game.turn.kind === "actions"
-			? Array.map(
-					Array.filter(game.turn.builds, attempt => attempt.target.kind === kind),
-					attempt => ({ kind: "build", attempt }),
-				)
-			: game.turn.kind === "free-roads"
-				? Array.map(game.turn.roads, attempt => ({ kind: "free-road", attempt }))
-				: game.turn.kind === "moving-robber"
-					? Array.map(game.turn.moves, attempt => ({ kind: "robber", attempt }))
-					: [],
+	seats: seatColors(game.seats),
 })
 
-export const screenPieces = (screen: Screen): Pieces => {
-	const { table } = screen
+export const screenPieces = ({ table }: Screen): Pieces =>
+	table.kind === "placing"
+		? setupPieces({ setup: table.view, robber: table.robber })
+		: gamePieces(table.view)
 
-	const pieces =
-		table.kind === "placing"
-			? setupPieces({ setup: table.setup, robber: table.robber })
-			: gamePieces({ game: table.view, kind: screen.ui.buildKind })
+/**
+ * The places this seat may press on the board now, each with the attempt it
+ * sends. Setup, free roads and the robber are forced, so theirs always show.
+ * A piece to buy shows its places only once the player chose it. Nothing
+ * shows while a sent action awaits its reply.
+ */
+export const targetsOf = ({ table, ui, busy }: Screen): ReadonlyArray<BoardAttempt> => {
+	if (busy) return []
 
-	return screen.busy ? { ...pieces, targets: [] } : pieces
-}
+	if (table.kind === "placing") {
+		const { progress } = table.view
 
-export const placementChoices = ({
-	board,
-	setup,
-}: {
-	readonly board: Board
-	readonly setup: Placement
-}) => {
-	const progress = setup.progress
+		if (progress.kind === "complete" || progress.kind === "waiting") return []
 
-	if (progress.kind === "complete" || progress.kind === "waiting") return []
-
-	const targets =
-		progress.kind === "settlement"
-			? Array.map(progress.legalVertices, vertex => ({ kind: "settlement" as const, vertex }))
-			: Array.map(progress.legalEdges, edge => ({ kind: "road" as const, edge }))
-
-	return Array.map(targets, placement => {
-		const settlement = placement.kind === "settlement"
-		const id = settlement ? placement.vertex : placement.edge
-
-		// Legal placement targets come from this board; a missing ID means mismatched projections.
-		const marker = settlement
-			? `V${Option.getOrThrow(Array.findFirstIndex(board.vertices, item => item.id === id)) + 1}`
-			: `E${Option.getOrThrow(Array.findFirstIndex(board.edges, item => item.id === id)) + 1}`
-
-		const adjacent = Array.filter(board.hexes, hex =>
-			settlement
-				? Array.some(hex.vertices, vertex => vertex === id)
-				: Array.some(hex.edges, edge => edge === id),
+		return Array.map(
+			progress.kind === "settlement"
+				? Array.map(progress.legalVertices, vertex => ({ kind: "settlement" as const, vertex }))
+				: Array.map(progress.legalEdges, edge => ({ kind: "road" as const, edge })),
+			placement => ({
+				kind: "setup",
+				attempt: { expected: progress.expected, seat: progress.seat, placement },
+			}),
 		)
+	}
 
-		return {
-			attempt: {
-				expected: progress.expected,
-				seat: progress.seat,
-				placement,
-			} satisfies SetupAttempt,
-			id,
-			label: `${marker} (${id}) · ${Array.join(
-				Array.map(adjacent, hex =>
-					hex.face.terrain === "desert" ? "desert" : `${hex.face.terrain} ${hex.face.number}`,
-				),
-				", ",
-			)}`,
-		}
-	})
+	const { turn } = table.view
+
+	switch (turn.kind) {
+		case "actions":
+			return Array.map(
+				Array.filter(turn.builds, ({ target }) => Option.contains(ui.buildKind, target.kind)),
+				attempt => ({ kind: "build", attempt }),
+			)
+		case "free-roads":
+			return Array.map(turn.roads, attempt => ({ kind: "free-road", attempt }))
+		case "moving-robber":
+			return Array.map(turn.moves, attempt => ({ kind: "robber", attempt }))
+		default:
+			return []
+	}
 }
+
+/**
+ * A seat's points. The others' hidden Victory Point cards are not known, but
+ * the viewer reads its own total, and everyone reads the winner's.
+ */
+export const pointsOf =
+	({ own, winner }: PlayerView) =>
+	({ id, points }: PublicSeat) => {
+		if (Option.isSome(winner) && winner.value.seat === id) return winner.value.total
+
+		if (own.id !== id) return points
+
+		return (
+			points +
+			Array.filter(
+				Array.appendAll(own.development.ready, own.development.new),
+				kind => kind === "victory-point",
+			).length
+		)
+	}

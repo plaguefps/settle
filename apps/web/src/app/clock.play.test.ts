@@ -24,16 +24,16 @@ describe("countdown", () => {
 			const tab = yield* openTab(Option.some(code))
 
 			yield* opens(room.dial(0), view(7, [roll(10_000)]))
-			yield* tab.expect(clock).toHaveText("Seat A to roll: 10 s left.")
+			yield* tab.expect(clock).toHaveText("10s")
 			yield* passes("3 seconds")
-			yield* tab.expect(clock).toHaveText("Seat A to roll: 7 s left.")
+			yield* tab.expect(clock).toHaveText("7s")
 
 			yield* says(room.dial(0), view(8, [roll(10_000)]))
-			yield* tab.expect(clock).toHaveText("Seat A to roll: 10 s left.")
+			yield* tab.expect(clock).toHaveText("10s")
 			yield* passes("2 seconds")
-			yield* tab.expect(clock).toHaveText("Seat A to roll: 8 s left.")
+			yield* tab.expect(clock).toHaveText("8s")
 			yield* passes("60 seconds")
-			yield* tab.expect(clock).toHaveText("Seat A to roll: 0 s left.")
+			yield* tab.expect(clock).toHaveText("0s")
 		}),
 	)
 
@@ -43,12 +43,12 @@ describe("countdown", () => {
 
 			yield* opens(room.dial(0), view(7, [roll(10_000)]))
 			yield* passes("4 seconds")
-			yield* tab.expect(clock).toHaveText("Seat A to roll: 6 s left.")
+			yield* tab.expect(clock).toHaveText("6s")
 
 			yield* says(room.dial(0), view(7, [roll(10_000, 1_000_000_004_000)]))
-			yield* tab.expect(clock).toHaveText("Seat A to roll: 10 s left.")
+			yield* tab.expect(clock).toHaveText("10s")
 			yield* passes("3 seconds")
-			yield* tab.expect(clock).toHaveText("Seat A to roll: 7 s left.")
+			yield* tab.expect(clock).toHaveText("7s")
 		}),
 	)
 
@@ -70,13 +70,13 @@ describe("countdown", () => {
 				room.dial(0),
 				view(8, [{ decision: "roll", seats: ["A"], timer: { kind: "paused", left: 60_000 } }]),
 			)
-			yield* tab.expect(clock).toHaveText("Seat A to roll: 60 s left, paused.")
+			yield* tab.expect(clock).toHaveText("")
 
 			const idle = logged()
 
 			yield* passes("60 seconds")
 			expect(logged()).toBe(idle)
-			yield* tab.expect(clock).toHaveText("Seat A to roll: 60 s left, paused.")
+			yield* tab.expect(clock).toHaveText("")
 		}),
 	)
 })

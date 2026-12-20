@@ -35,12 +35,10 @@ const setup = () => {
 			orange: { road: Texture.WHITE, settlement: Texture.WHITE, city: Texture.WHITE },
 			white: { road: Texture.WHITE, settlement: Texture.WHITE, city: Texture.WHITE },
 		},
-		attempted: () => {},
 	})
 
 	scene.present(
 		board,
-		false,
 		setupPieces({
 			setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
 			robber: board.robber,
@@ -159,7 +157,6 @@ describe("retained highlights", () => {
 		})
 		h.scene.present(
 			{ ...board, hexes: board.hexes.slice(1) },
-			false,
 			setupPieces({
 				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
 				robber: board.robber,
@@ -169,7 +166,6 @@ describe("retained highlights", () => {
 		expect(h.finished).toHaveLength(2)
 		h.scene.present(
 			board,
-			false,
 			setupPieces({
 				setup: projectSetup(createSetup({ board, seatCount: 3, generation: 0 })),
 				robber: board.robber,

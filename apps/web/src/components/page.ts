@@ -1,7 +1,7 @@
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
-import { cn } from "cn"
 import { type Message } from "../app/message"
+import { cn } from "../cn"
 import { focusRing, microLabel } from "./styles"
 
 /** The page frame shared by the lobby and the table. */
@@ -44,6 +44,28 @@ export const page = ({
 				h.span.class(cn("font-normal tracking-normal")).children(footer),
 			),
 	)
+
+/** The game screen's frame: a short bar with the room, so the table fits the window. */
+export const tablePage = ({
+	controls,
+	content,
+	h,
+}: {
+	readonly controls: ReadonlyArray<View.Content<Message>>
+	readonly content: ReadonlyArray<View.Content<Message>>
+	readonly h: Html.H<Message>
+}) =>
+	h.div
+		.class(cn("mx-auto max-w-table px-5 pb-4 narrow:px-3"))
+		.children(
+			h.header
+				.class(cn("flex h-11 items-center justify-between"))
+				.children(
+					h.span.class(cn("text-19 font-extrabold tracking-heading")).children("Settle"),
+					h.div.class(cn("flex items-center gap-4")).children(...controls),
+				),
+			h.main.children(...content),
+		)
 
 /** A section's eyebrow and heading, with the room bar beside them. */
 export const sectionHeading = ({

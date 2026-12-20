@@ -1,8 +1,8 @@
-import type { BoardAttempt } from "./board-renderer"
 import { Deferred, Effect, Option } from "effect"
 import { Application } from "pixi.js"
 import { robberSvg } from "./art"
 import { makeBoardAnimations } from "./board-animation"
+import { boardSize } from "./board-geometry"
 import {
 	BoardRenderError,
 	type BoardProjection,
@@ -40,13 +40,12 @@ export const acquireInitialized = <A>({ create, initialize, destroy }: Initializ
 	)
 
 interface RendererHost {
-	readonly attempted: (attempt: BoardAttempt) => void
 	readonly host: HTMLElement
 	readonly isConnected: () => boolean
 	readonly finished: (event: BoardAnimationFinished) => void
 }
 
-export const makeBoardRenderer = ({ host, isConnected, finished, attempted }: RendererHost) =>
+export const makeBoardRenderer = ({ host, isConnected, finished }: RendererHost) =>
 	Effect.gen(function* () {
 		const failure = yield* Deferred.make<never, BoardRenderError>()
 
@@ -90,7 +89,7 @@ export const makeBoardRenderer = ({ host, isConnected, finished, attempted }: Re
 		})
 
 		const scene = yield* Effect.acquireRelease(
-			Effect.sync(() => makeBoardScene({ tileTextures, robberTexture, pieceTextures, attempted })),
+			Effect.sync(() => makeBoardScene({ tileTextures, robberTexture, pieceTextures })),
 			value => Effect.sync(() => value.root.destroy({ children: true })),
 		)
 
@@ -130,9 +129,8 @@ export const makeBoardRenderer = ({ host, isConnected, finished, attempted }: Re
 			const { width, height } = host.getBoundingClientRect()
 
 			if (width <= 0 || height <= 0) return
-			scene.pieces.cancel()
 			app.renderer.resize(width, height)
-			scene.root.scale.set(Math.min(width / 720, height / 660))
+			scene.root.scale.set(Math.min(width / boardSize.width, height / boardSize.height))
 			scene.root.position.set(width / 2, height / 2)
 			app.render()
 		}
@@ -157,7 +155,7 @@ export const makeBoardRenderer = ({ host, isConnected, finished, attempted }: Re
 		const present = Effect.fn("BoardRenderer.present")((projection: BoardProjection) =>
 			Effect.try({
 				try: () => {
-					scene.present(projection.board, projection.isTopologyVisible, projection.pieces)
+					scene.present(projection.board, projection.pieces)
 					animations.present(projection.animations)
 					app.render()
 				},

@@ -1,11 +1,12 @@
 import { artwork, artworkSvg } from "./terrain-art"
 
-export const colors = [
-	{ name: "Red", value: "#bf473c" },
-	{ name: "Blue", value: "#427ca5" },
-	{ name: "Orange", value: "#e48a35" },
-	{ name: "White", value: "#ede8d9" },
-] as const
+/** Each seat color as its pieces are painted. */
+export const pieceColors = {
+	red: "#bf473c",
+	blue: "#427ca5",
+	orange: "#e48a35",
+	white: "#ede8d9",
+} as const
 
 const robberArtwork = () => {
 	const h = artwork

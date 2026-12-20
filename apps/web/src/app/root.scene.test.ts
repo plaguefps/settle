@@ -1,7 +1,7 @@
 import { attemptTurn, projectFor, type Game, type SeatId } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { Array, Effect, Option } from "effect"
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
+import { HtmlLocator } from "effect/ui/html/testing"
 import { Scene } from "effect/ui/testing"
 import { expect as assert, describe, it } from "vite-plus/test"
 import { developmentGame } from "../../test/development-fixture"
@@ -346,67 +346,37 @@ describe("dead ends", () => {
 		assert(keyAt(7, 9_000)).not.toEqual(keyAt(7, 10_000))
 	})
 
-	it("shows every seat which seats are away and that the bot plays them", () => {
-		const clocks = [{ decision: "trade", seats: ["B"], timer: { kind: "bot" } }] as const
-		const panel = { clocks, absent: ["B"], bots: [], finished: false } as const
+	it("tags this seat, the bots and the seats whose player is away", () => {
+		const tag = (seat: SeatId) => css(`[aria-label="Seat ${seat}"] [data-slot="tag"]`)
 
-		// The page hands the held view's clocks and absent seats to its clock panel.
 		run(
 			seatedWith({
 				...frameOf({ game: rollGame, viewer: "A", version: 7 }),
 				absent: ["B"],
-				clocks,
+				bots: ["C"],
 			}),
-			s => {
-				assert(Array.map(Scene.children(s.view, ClockPanel), child => child.props)).toEqual([panel])
-
-				return s
-			},
+			s =>
+				s
+					.expect(tag("A"))
+					.toHaveText("You")
+					.expect(tag("B"))
+					.toHaveText("Away")
+					.expect(tag("C"))
+					.toHaveText("Bot"),
 		)
-
-		Effect.gen(function* () {
-			const s = yield* HtmlScene.make(ClockPanel, panel)
-
-			s.expect(
-				text("Seat B is away: its turn ran out of time. A bot plays it until it joins again."),
-			)
-				.toExist()
-				.expect(text("Seat B to answer the trade offer: the bot is playing."))
-				.toExist()
-		}).pipe(Effect.scoped, Effect.runSync)
 	})
 
-	it("shows every seat which seats are bots, as playing and never as away", () => {
-		const clocks = [{ decision: "roll", seats: ["B"], timer: { kind: "bot" } }] as const
-		const panel = { clocks, absent: [], bots: ["B"], finished: false } as const
+	it("hides the connection banner only while connected with nothing to say, and keeps it in the page", () => {
+		const banner = css("#status-banner")
+		const quiet = at(rollGame, "A")
 
-		run(
-			seatedWith({
-				...frameOf({ game: rollGame, viewer: "A", version: 7 }),
-				bots: ["B"],
-				clocks,
-			}),
-			s => {
-				assert(Array.map(Scene.children(s.view, ClockPanel), child => child.props)).toEqual([panel])
-
-				return s
-					.expect(css('[aria-label="Seat B (blue) (bot)"] h2'))
-					.toHaveText("Seat B (blue) (bot)")
-					.expect(css('[aria-label="Seat A (red)"] h2'))
-					.toHaveText("Seat A (red)")
-			},
+		run(quiet, s => s.expect(banner).toHaveAttribute("class", "sr-only"))
+		run({ ...quiet, notice: Option.some("Connected to the room.") }, s =>
+			s.expect(css('#status-banner[class="sr-only"]')).toBeAbsent(),
 		)
-
-		Effect.gen(function* () {
-			const s = yield* HtmlScene.make(ClockPanel, panel)
-
-			s.expect(text("Seat B to roll: the bot is playing."))
-				.toExist()
-				.expect(
-					text("Seat B is away: its turn ran out of time. A bot plays it until it joins again."),
-				)
-				.toBeAbsent()
-		}).pipe(Effect.scoped, Effect.runSync)
+		run({ ...quiet, connection: { kind: "waiting", epoch: 1, attempt: 1 } }, s =>
+			s.expect(css('#status-banner[class="sr-only"]')).toBeAbsent(),
+		)
 	})
 
 	it("shows Reconnect and Join again after a failed rejoin while the server is down", () => {
@@ -594,17 +564,15 @@ describe("requests in flight", () => {
 })
 
 describe("card controls", () => {
-	it("keeps the card section with buy and play disabled behind this seat's own open offer", () => {
+	it("shows only the cards and the way to cancel behind this seat's own open offer", () => {
 		run(at(offerGame(), "A"), s =>
 			s
 				.expect(css("#trade-close-proposer"))
 				.toExist()
-				.expect(css("#buy-development"))
-				.toBeDisabled()
-				.expect(text(/^knight: \d+ ready; \d+ bought this turn$/))
-				.toExist()
-				.expect(css('button[id^="development-open-"]'))
-				.toHaveCount(0),
+				.expect(css("#actions button"))
+				.toHaveCount(1)
+				.expect(css('[data-slot="resources"] dd'))
+				.toHaveCount(5),
 		)
 	})
 
@@ -636,7 +604,7 @@ describe("card controls", () => {
 
 	it("enables buy and every play while connected and idle, with the roll and end-turn controls", () => {
 		run(at(purchaseGame(), "A"), s => s.expect(css("#buy-development")).toBeDisabled(false))
-		run(knight, s => s.expect(role("button", { name: "Play knight" })).toBeDisabled(false))
+		run(knight, s => s.expect(role("button", { name: "Play Knight" })).toBeDisabled(false))
 		run(knight, s => s.expect(role("button", { name: "End turn" })).toBeDisabled(false))
 	})
 
@@ -653,7 +621,7 @@ describe("card controls", () => {
 
 	for (const [label, model] of blocked(knight))
 		it(`disables playing a card while ${label}`, () => {
-			run(model, s => s.expect(role("button", { name: "Play knight" })).toBeDisabled())
+			run(model, s => s.expect(role("button", { name: "Play Knight" })).toBeDisabled())
 		})
 })
 
@@ -667,7 +635,7 @@ describe("seven", () => {
 					? s.expect(css("#discard-brick")).toExist()
 					: s.expect(css("#discard-brick")).toBeAbsent()
 				)
-					.expect(css('[data-slot="seat-summary"] dl'))
+					.expect(css('[data-slot="hand"]'))
 					.toHaveCount(1),
 			)
 
@@ -695,7 +663,7 @@ describe("seven", () => {
 					? s.expect(css("#discard-brick")).toExist()
 					: s.expect(css("#discard-brick")).toBeAbsent()
 				)
-					.expect(css('[data-slot="seat-summary"] dl'))
+					.expect(css('[data-slot="hand"]'))
 					.toHaveCount(1),
 			)
 	})
@@ -704,13 +672,13 @@ describe("seven", () => {
 		for (const viewer of seats) {
 			run(at(robberGame(), viewer), s =>
 				viewer === "A"
-					? s.expect(text("Robber hex target")).toExist()
-					: s.expect(css("#placement-target")).toBeAbsent(),
+					? s.expect(css('button[aria-label^="Robber: "]')).toHaveCount(18)
+					: s.expect(css("#board-targets button")).toHaveCount(0),
 			)
 
 			run(at(victimGame(), viewer), s =>
 				viewer === "A"
-					? s.expect(css("#victim-0")).toHaveText("Steal from seat B (5 cards)")
+					? s.expect(css("#victim-0")).toHaveText("Seat B, 5 cards")
 					: s.expect(css("#victim-0")).toBeAbsent(),
 			)
 		}
@@ -723,11 +691,11 @@ describe("trade", () => {
 
 		run(at(game, "B"), s =>
 			s
-				.expect(text("Seat A offers you 1 brick for your 1 ore."))
+				.expect(text("Seat A gives you 1 brick for your 1 ore"))
 				.toExist()
 				.expect(css("#trade-close-recipient"))
-				.toHaveText("Decline as seat B")
-				.expect(role("button", { name: "Counter as seat B" }))
+				.toHaveText("Decline")
+				.expect(css("#trade-counter"))
 				.toExist()
 				.expect(css("#trade-close-proposer"))
 				.toBeAbsent(),
@@ -736,18 +704,16 @@ describe("trade", () => {
 		run(at(game, "A"), s =>
 			s
 				.expect(css("#trade-close-proposer"))
-				.toHaveText("Cancel as seat A")
+				.toHaveText("Cancel offer")
 				.expect(css("#trade-close-recipient"))
 				.toBeAbsent(),
 		)
 
 		run(at(game, "C"), s =>
 			s
-				.expect(css('[data-slot="trade-controls"]'))
-				.toHaveText(
-					"Seat A offers seat B: give 1 brick; request 1 ore. Only acceptance moves cards.",
-				)
-				.expect(css('[data-slot="trade-controls"] button'))
+				.expect(css("#turn-status"))
+				.toHaveText("Seat A is trading with Seat B")
+				.expect(css("#actions button"))
 				.toHaveCount(0),
 		)
 	})

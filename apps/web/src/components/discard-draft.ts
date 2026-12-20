@@ -1,12 +1,13 @@
 import { CardVector, TurnAttempt, TurnToken } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { Array, Option, Result, Schema } from "effect"
+import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { blankCards, CardFields, parseCards } from "../app/message"
+import { addCard, takeCard, noCards, totalOf } from "../app/cards"
 
 const DiscardDraftMessage = UiSchema.TaggedEnum({
-	EditedCards: { resource: Resource, value: Schema.String },
+	ClickedPick: { resource: Resource },
+	ClickedKeep: { resource: Resource },
 	ClickedDiscard: {},
 })
 
@@ -20,71 +21,58 @@ const DiscardDraftProps = Schema.Struct({
 	busy: Schema.Boolean,
 })
 
-/** The cards entered so far, and whether they are exactly what this seat owes and holds. */
-const selection = (
-	fields: CardFields,
-	{ required, hand }: Pick<typeof DiscardDraftProps.Type, "required" | "hand">,
-) => {
-	const cards = Result.getSuccess(parseCards(fields))
+/** Whether one more card of this resource may be picked. */
+const fits = (
+	picked: CardVector,
+	resource: Resource,
+	{ hand, required }: Pick<typeof DiscardDraftProps.Type, "hand" | "required">,
+) => picked[resource] < hand[resource] && totalOf(picked) < required
 
-	const sum = Option.match(cards, {
-		onNone: () => 0,
-		onSome: cards => Array.reduce(Resource.literals, 0, (sum, resource) => sum + cards[resource]),
-	})
-
-	return {
-		sum,
-		discard: Option.filter(
-			cards,
-			cards =>
-				sum === required &&
-				Array.every(Resource.literals, resource => cards[resource] <= hand[resource]),
-		),
-	}
-}
-
-/** The cards a seat picks to discard on a seven. The consumer draws the fields and the button. */
+/** The cards a seat picks from its hand to discard on a seven. The consumer draws them. */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a component is called with the parent's h, as Effect UI defines it.
 export const DiscardDraft = Html.component({
 	name: "DiscardDraft",
 	props: DiscardDraftProps,
-	model: Schema.Struct({ fields: CardFields }),
+	model: Schema.Struct({ picked: CardVector }),
 	message: DiscardDraftMessage,
 	events: DiscardDraftEvents,
 }).make({
-	init: () => ({ fields: blankCards }),
+	init: () => ({ picked: noCards }),
 	update: {
-		EditedCards: ($, { resource, value }) =>
-			$.evolve({ fields: fields => ({ ...fields, [resource]: value }) }),
-		ClickedDiscard: $ => {
-			const { discard } = selection($.model.fields, $.props)
-
-			return Option.match(discard, {
-				onNone: () => $.model,
-				onSome: cards =>
-					$.emit(
+		ClickedPick: ($, { resource }) =>
+			fits($.model.picked, resource, $.props) ? $.evolve({ picked: addCard(resource) }) : $.model,
+		ClickedKeep: ($, { resource }) =>
+			$.model.picked[resource] > 0 ? $.evolve({ picked: takeCard(resource) }) : $.model,
+		ClickedDiscard: $ =>
+			totalOf($.model.picked) === $.props.required
+				? $.emit(
 						DiscardDraftEvents.Submitted({
-							attempt: { kind: "discard", expected: $.props.expected, cards },
+							attempt: {
+								kind: "discard",
+								expected: $.props.expected,
+								cards: $.model.picked,
+							},
 						}),
-					),
-			})
-		},
+					)
+				: $.model,
 	},
-	parts: (p, model) => {
-		const { sum, discard } = selection(model.fields, p.props)
+	parts: (p, { picked }) => {
+		const { busy, required } = p.props
 
 		return {
-			sum,
-			ready: Option.isSome(discard),
-			field: p.part("input", (b, resource: Resource) =>
+			picked,
+			total: totalOf(picked),
+			pick: p.part("button", (b, resource: Resource) =>
 				b
-					.value(model.fields[resource])
-					.disabled(p.props.busy)
-					.on("input", ({ value }) => DiscardDraftMessage.EditedCards({ resource, value })),
+					.disabled(busy || !fits(picked, resource, p.props))
+					.on("click", DiscardDraftMessage.ClickedPick({ resource })),
+			),
+			keep: p.part("button", (b, resource: Resource) =>
+				b.disabled(busy).on("click", DiscardDraftMessage.ClickedKeep({ resource })),
 			),
 			submit: p.part("button", b =>
 				b
-					.disabled(p.props.busy || Option.isNone(discard))
+					.disabled(busy || totalOf(picked) !== required)
 					.on("click", DiscardDraftMessage.ClickedDiscard()),
 			),
 		}

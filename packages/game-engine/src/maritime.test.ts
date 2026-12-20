@@ -105,16 +105,22 @@ const actions = (game: Game) => {
 	return turn
 }
 
+const none = { lumber: 0, wool: 0, grain: 0, brick: 0, ore: 0 }
+
+type Cards = Partial<typeof none>
+
+const stack = (game: Game, give: Cards, receive: Cards): MaritimeAttempt => ({
+	kind: "maritime",
+	expected: { generation: game.generation, revision: game.revision, seat: "A" },
+	terms: { give: { ...none, ...give }, receive: { ...none, ...receive } },
+})
+
 const trade = (
 	game: Game,
 	give: Resource = "lumber",
 	receive: Resource = "ore",
-): MaritimeAttempt => ({
-	kind: "maritime",
-	expected: { generation: game.generation, revision: game.revision, seat: "A" },
-	give,
-	receive,
-})
+	rate = 4,
+): MaritimeAttempt => stack(game, { [give]: rate }, { [receive]: 1 })
 
 const reject = (game: Game, attempt: TurnAttempt, reason: string) => {
 	const before = Schema.encodeSync(Game)(game)
@@ -153,7 +159,8 @@ describe("maritime exchanges", () => {
 				expect(next.buildings).toEqual(game.buildings)
 
 				for (const resource of Resource.literals) {
-					const delta = resource === attempt.give ? -4 : resource === attempt.receive ? 1 : 0
+					const delta = attempt.terms.receive[resource] - attempt.terms.give[resource]
+					expect([-4, 0, 1]).toContain(delta)
 					expect(next.seats[0]!.hand[resource]).toBe(game.seats[0]!.hand[resource] + delta)
 					expect(after.bank[resource]).toBe(before.bank[resource] - delta)
 				}
@@ -189,7 +196,10 @@ describe("maritime exchanges", () => {
 
 						expect(actions(game).rates[resource]).toBe(rate)
 						const receive = first(Array.filter(Resource.literals, other => other !== resource))
-						const next = accepted(attemptTurn({ game, attempt: trade(game, resource, receive) }))
+						const exchange = trade(game, resource, receive, rate)
+
+						const next = accepted(attemptTurn({ game, attempt: exchange }))
+
 						expect(next.seats[0]!.hand[resource]).toBe(4 - rate)
 					}
 
@@ -307,15 +317,57 @@ describe("maritime exchanges", () => {
 	})
 	it("rejects same resource, insufficient funds and bank zero atomically; bank one succeeds", () => {
 		const base = fixture()
-		reject(base, trade(base, "ore", "ore"), "same-resource")
+		reject(base, stack(base, { ore: 4 }, { ore: 1 }), "same-resource")
 		const poor = funds(base, 3)
 		reject(poor, trade(poor), "unaffordable")
-		expect(Array.some(actions(poor).maritime, attempt => attempt.give === "lumber")).toBe(false)
+		expect(Array.some(actions(poor).maritime, ({ terms }) => terms.give.lumber > 0)).toBe(false)
 		const empty = funds(base, 4, 19)
 		reject(empty, trade(empty), "bank-shortage")
-		expect(Array.some(actions(empty).maritime, attempt => attempt.receive === "ore")).toBe(false)
+		expect(Array.some(actions(empty).maritime, ({ terms }) => terms.receive.ore > 0)).toBe(false)
 		const last = funds(base, 4, 18)
 		expect(actingView(accepted(attemptTurn({ game: last, attempt: trade(last) }))).bank.ore).toBe(0)
+	})
+	it("stacks exchanges of several resources, each in full sets of its own rate", () => {
+		const generic = first(Array.filter(board.ports, port => port.trade.kind === "generic"))
+		const game = fixture(Option.some(endpoints(generic)[0]))
+		expect(actions(game).rates).toEqual({ lumber: 3, wool: 3, grain: 3, brick: 3, ore: 3 })
+
+		const next = accepted(
+			attemptTurn({ game, attempt: stack(game, { brick: 3, ore: 3 }, { lumber: 2 }) }),
+		)
+
+		expect(next.seats[0]!.hand).toEqual({ lumber: 6, wool: 4, grain: 4, brick: 1, ore: 1 })
+		expect(next.revision).toBe(game.revision + 1)
+
+		const apart = stack(game, { brick: 3, ore: 3 }, { lumber: 1, wool: 1 })
+		expect(accepted(attemptTurn({ game, attempt: apart })).seats[0]!.hand).toEqual({
+			lumber: 5,
+			wool: 5,
+			grain: 4,
+			brick: 1,
+			ore: 1,
+		})
+	})
+	it("rejects a stack the rates do not buy", () => {
+		const generic = first(Array.filter(board.ports, port => port.trade.kind === "generic"))
+		const game = fixture(Option.some(endpoints(generic)[0]))
+
+		for (const [give, receive] of [
+			// Six cards, but neither resource makes a full set.
+			[{ brick: 2, ore: 4 }, { lumber: 2 }],
+			[{ brick: 3, ore: 3 }, { lumber: 1 }],
+			[{ brick: 3, ore: 3 }, { lumber: 3 }],
+			[{ brick: 3 }, {}],
+			[{}, {}],
+		] satisfies ReadonlyArray<[Cards, Cards]>)
+			reject(game, stack(game, give, receive), "invalid-trade")
+
+		reject(game, stack(game, { brick: 3, ore: 3 }, { ore: 2 }), "same-resource")
+		reject(game, stack(game, { brick: 6 }, { lumber: 2 }), "unaffordable")
+
+		// One ore is left in the bank, and the stack asks for two.
+		const scarce = funds(fixture(), 8, 18)
+		reject(scarce, stack(scarce, { lumber: 8 }, { ore: 2 }), "bank-shortage")
 	})
 	it("rejects stale generation/revision, wrong actor and non-action phases", () => {
 		const game = fixture()

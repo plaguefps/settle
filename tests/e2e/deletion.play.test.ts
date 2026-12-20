@@ -1,28 +1,28 @@
-import { byId } from "@settle/web/test/play"
 import { Effect, Option } from "effect"
-import { Locator } from "effect/ui/testing"
+import { type Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
 import {
 	clock,
 	closes,
 	cleanup,
 	createRoom,
+	endTurn,
 	expectConverged,
 	isGone,
 	joinRoom,
+	logged,
 	origin,
 	pace,
 	passes,
 	play,
 	reopens,
+	roll,
 	startPlaying,
 	status,
 	staysPaused,
 	type Tab,
 	type Table,
 } from "./table"
-
-const roll = byId("roll")
 
 /** The bots play, and `A` only rolls and ends its turns, until somebody has won. */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a step, called with its table as every step is.
@@ -31,14 +31,14 @@ const playsOn = (table: Table, { page }: Tab) =>
 		const shown = (locator: Locator.Locator) => page.root.all(locator).length > 0
 
 		for (let steps = 0; steps < 20_000; steps++) {
-			if (shown(Locator.text("wins with"))) return
+			if (shown(logged("won with"))) return
 
 			if (shown(roll)) yield* page.click(roll)
-			else if (shown(Locator.text("End turn"))) yield* page.click("End turn")
+			else if (shown(endTurn)) yield* page.click(endTurn)
 			else yield* passes(table, pace)
 		}
 
-		yield* page.expect(Locator.text("wins with")).toExist()
+		yield* page.expect(logged("won with")).toExist()
 	})
 
 /** Nobody is connected: the room stays for its hour, and its code then answers that there is no room. */
@@ -123,13 +123,13 @@ describe("a room nobody is connected to for an hour is deleted", () => {
 				const A = yield* reopens(table, left)
 
 				yield* passes(table, "9 seconds")
-				yield* A.page.expect(clock).toHaveText("Seat A to roll: 1 s left.")
+				yield* A.page.expect(clock).toHaveText("1s")
 				yield* closes(A)
 				yield* staysPaused(table, "59 minutes")
 
 				const again = yield* reopens(table, left)
 
-				yield* again.page.expect(clock).toHaveText("Seat A to roll: 1 s left.")
+				yield* again.page.expect(clock).toHaveText("1s")
 				yield* expectConverged(table, [again])
 			}),
 	)

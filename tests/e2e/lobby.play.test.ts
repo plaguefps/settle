@@ -17,11 +17,10 @@ import {
 	plain,
 	received,
 	status,
+	turn,
 } from "./table"
 
 const seats = Locator.attr("aria-label", "Seats")
-
-const setup = byId("setup-status")
 
 describe("a lobby", () => {
 	play("seats three browsers, and the host starts the game for all of them", table =>
@@ -49,12 +48,11 @@ describe("a lobby", () => {
 			yield* expectConverged(table, [A, B, C])
 
 			yield* A.page.click("Start game with 3 seats")
-			yield* A.page.expect(setup).toHaveText(/Seat A .* Place a settlement/)
-			yield* B.page.expect(setup).toHaveText(/Seat A .* is placing a settlement/)
-			yield* C.page.expect(setup).toHaveText(/Seat A .* is placing a settlement/)
+			yield* A.page.expect(turn).toHaveText("Place a settlement")
+			yield* B.page.expect(turn).toHaveText("Seat A is placing a settlement")
+			yield* C.page.expect(turn).toHaveText("Seat A is placing a settlement")
 
-			for (const { page } of [A, B, C])
-				yield* page.expect(clock).toHaveText("Seat A to place a settlement and road: 180 s left.")
+			for (const { page } of [A, B, C]) yield* page.expect(clock).toHaveText("180s")
 
 			yield* expectConverged(table, [A, B, C])
 		}),
@@ -81,7 +79,7 @@ describe("a lobby", () => {
 
 			yield* B.page.expect(Locator.text("You are seat B.")).toExist()
 			yield* A.page.click("Start game with 3 seats")
-			yield* B.page.expect(setup).toHaveText(/Seat A .* is placing a settlement/)
+			yield* B.page.expect(turn).toHaveText("Seat A is placing a settlement")
 			yield* expectConverged(table, [A, B, C])
 
 			expect(received(removed)).toHaveLength(before)

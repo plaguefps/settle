@@ -1,5 +1,4 @@
 import { ServerFrame } from "@settle/protocol"
-import { byId } from "@settle/web/test/play"
 import { Effect, Option, Schema } from "effect"
 import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
@@ -20,6 +19,7 @@ import {
 	roll,
 	status,
 	takesTurn,
+	turn,
 	untilShown,
 } from "./table"
 
@@ -36,25 +36,25 @@ describe("a player alone with two bots", () => {
 
 			yield* places(A, "settlement")
 			yield* places(A, "road")
-			yield* page
-				.expect(clock)
-				.toHaveText("Seat B to place a settlement and road: the bot is playing.")
+			yield* page.expect(turn).toHaveText("Seat B is placing a settlement")
+			yield* page.expect(clock).toHaveText("")
 
 			// The bots place four settlements and roads between them, one pace apart.
 			yield* passes(table, 8 * pace - 1)
-			yield* page.expect(byId("setup-status")).toHaveText(/Seat B .* is placing a road/)
+			yield* page.expect(turn).toHaveText("Seat B is placing a road")
 			yield* passes(table, 1)
-			yield* page.expect(clock).toHaveText("Seat A to place a settlement and road: 180 s left.")
+			yield* page.expect(clock).toHaveText("180s")
 			yield* expectConverged(table, [A])
 
 			yield* places(A, "settlement")
 			yield* places(A, "road")
 			yield* takesTurn(A)
-			yield* page.expect(clock).toHaveText("Seat B to roll: the bot is playing.")
+			yield* page.expect(turn).toHaveText("Seat B is about to roll")
 			yield* untilShown(table, A, roll)
 
-			yield* page.expect(logged("Seat C ended turn. Seat A to roll.")).toExist()
-			yield* page.expect(clock).toHaveText("Seat A to roll: 10 s left.")
+			yield* page.expect(logged("Seat C rolled")).toExist()
+			yield* page.expect(turn).toHaveText("Your turn: roll the dice")
+			yield* page.expect(clock).toHaveText("10s")
 			yield* takesTurn(A)
 			yield* expectConverged(table, [A])
 

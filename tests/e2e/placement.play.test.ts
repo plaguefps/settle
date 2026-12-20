@@ -1,16 +1,11 @@
 import { ServerFrame } from "@settle/protocol"
-import { byId } from "@settle/web/test/play"
 import { Effect, Schema, String as Str } from "effect"
 import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
-import { expectConverged, logged, places, play, received, startGame } from "./table"
-
-const roll = byId("roll")
+import { expectConverged, logged, places, play, received, roll, seatCard, startGame } from "./table"
 
 /** The resource lists a tab shows: one for each hand it can see. */
-const hands = (inside: Locator.Locator) => Locator.inside(inside, Locator.tag("dl"))
-
-const summaries = Locator.attr("aria-label", "Seats and initial resources")
+const hands = Locator.attr("data-slot", "resources")
 
 describe("a game", () => {
 	play("is placed and rolled from three tabs, which agree after every move", table =>
@@ -28,12 +23,15 @@ describe("a game", () => {
 				["A", A],
 			] as const
 
-			for (const [seat, tab] of order)
+			for (const [turn, [seat, tab]] of order.entries())
 				for (const piece of ["settlement", "road"] as const) {
-					const target = yield* places(tab, piece)
+					yield* places(tab, piece)
 
-					for (const { page } of tabs)
-						yield* page.expect(logged(`Seat ${seat} placed a ${piece} at ${target}.`)).toExist()
+					// Seats place in order and then back again, so the second half is each one's second piece.
+					for (const each of tabs)
+						yield* each.page
+							.expect(logged(`${each === tab ? "You" : `Seat ${seat}`} built a ${piece}`))
+							.toHaveCount(turn < 3 ? 1 : 2)
 
 					yield* expectConverged(table, tabs)
 				}
@@ -42,25 +40,21 @@ describe("a game", () => {
 			yield* C.page.expect(roll).toBeAbsent()
 			yield* A.page.click(roll)
 
-			const [rolled] = yield* Effect.fromNullishOr(
-				/Seat A rolled \d \+ \d = \d+\./.exec(A.page.root.text()),
-			)
+			const [, rolled] = yield* Effect.fromNullishOr(/You rolled (\d+)/.exec(A.page.root.text()))
 
-			for (const { page } of tabs) {
-				yield* page.expect(logged(rolled)).toExist()
-				yield* page.expect(hands(summaries)).toHaveCount(1)
-			}
-
+			yield* B.page.expect(logged(`Seat A rolled ${rolled}`)).toExist()
+			yield* C.page.expect(logged(`Seat A rolled ${rolled}`)).toExist()
 			yield* expectConverged(table, tabs)
 
-			for (const [seat, color, tab] of [
-				["A", "red", A],
-				["B", "blue", B],
-				["C", "orange", C],
+			for (const [seat, tab] of [
+				["A", A],
+				["B", B],
+				["C", C],
 			] as const) {
+				yield* tab.page.expect(hands).toHaveCount(1)
 				yield* tab.page
-					.expect(hands(Locator.attr("aria-label", `Seat ${seat} (${color})`)))
-					.toHaveCount(1)
+					.expect(Locator.inside(seatCard(seat), Locator.text("You", { exact: true })))
+					.toExist()
 
 				const frames = received(tab)
 

@@ -19,6 +19,7 @@ import {
 	startAtSeatC,
 	status,
 	type Table,
+	turn,
 } from "./table"
 
 const rejoin = byId("rejoin-room")
@@ -45,7 +46,7 @@ describe("a player who does nothing", () => {
 				const still = closed(C)
 
 				yield* passes(table, 179_999)
-				yield* B.page.expect(logged("Seat C placed")).toBeAbsent()
+				yield* B.page.expect(logged("Seat C built")).toBeAbsent()
 				yield* passes(table, 1 + pace)
 
 				// The room placed for seat C, whose second turn now runs on a fresh clock.
@@ -53,10 +54,17 @@ describe("a player who does nothing", () => {
 
 				for (const { page } of [A, B, C]) {
 					yield* page.expect(status).toHaveText(/Connected\./)
-					yield* page.expect(logged("Seat C placed a road")).toExist()
 					yield* page.expect(away("C")).toBeAbsent()
-					yield* page.expect(clock).toHaveText("Seat C to place a settlement and road: 180 s left.")
+					yield* page.expect(clock).toHaveText("180s")
 				}
+
+				for (const { page } of [A, B]) {
+					yield* page.expect(logged("Seat C built a road")).toExist()
+					yield* page.expect(turn).toHaveText("Seat C is placing a settlement")
+				}
+
+				yield* C.page.expect(logged("You built a road")).toExist()
+				yield* C.page.expect(turn).toHaveText("Place a settlement")
 
 				yield* passes(table, 180_000)
 				expect(Array.last(closed(C))).toEqual(Option.some(inactive))
@@ -64,7 +72,7 @@ describe("a player who does nothing", () => {
 
 				for (const { page } of [A, B]) {
 					yield* page.expect(away("C")).toExist()
-					yield* page.expect(logged("Seat C ran out of time and is away.")).toExist()
+					yield* page.expect(logged("Seat C became inactive; a bot plays for now")).toExist()
 				}
 
 				yield* expectConverged(table, [A, B])
@@ -76,16 +84,17 @@ describe("a player who does nothing", () => {
 
 				for (const { page } of [A, B, C]) {
 					yield* page.expect(status).toHaveText(/Connected\./)
-					yield* page.expect(clock).toHaveText("Seat C to place a settlement and road: 180 s left.")
+					yield* page.expect(clock).toHaveText("180s")
 				}
 
-				for (const { page } of [A, B]) yield* page.expect(logged("Seat C joined again.")).toExist()
+				for (const { page } of [A, B]) yield* page.expect(logged("Seat C came back")).toExist()
 
 				yield* passes(table, 179_000)
 				yield* places(C, "road")
 
-				for (const { page } of [A, B, C])
-					yield* page.expect(clock).toHaveText("Seat B to place a settlement and road: 180 s left.")
+				yield* B.page.expect(turn).toHaveText("Place a settlement")
+
+				for (const { page } of [A, B, C]) yield* page.expect(clock).toHaveText("180s")
 
 				yield* expectConverged(table, [A, B, C])
 			}),
@@ -106,7 +115,7 @@ describe("a player who does nothing", () => {
 			yield* C.page.expect(status).toHaveText(/Connected\./)
 
 			for (const { page } of [A, B]) {
-				yield* page.expect(logged("Seat C joined again.")).toExist()
+				yield* page.expect(logged("Seat C came back")).toExist()
 				yield* page.expect(away("C")).toBeAbsent()
 			}
 
@@ -135,13 +144,13 @@ describe("a player who does nothing", () => {
 
 			for (const { page } of [A, B]) {
 				yield* page.expect(away("C")).toExist()
-				yield* page.expect(logged("joined again")).toBeAbsent()
+				yield* page.expect(logged("came back")).toBeAbsent()
 			}
 
 			yield* expectConverged(table, [A, B])
 
 			yield* C.page.click(rejoin)
-			yield* A.page.expect(logged("Seat C joined again.")).toExist()
+			yield* A.page.expect(logged("Seat C came back")).toExist()
 			yield* expectConverged(table, [A, B, C])
 		}),
 	)

@@ -13,24 +13,26 @@
 	--color-line: #cbd5da;
 	--color-line-strong: #8b9da5;
 	--color-brand: #173f50;
+	--color-brand-hover: #245a70;
 	--color-cream: #f7f4e9;
 	--color-ok: #3f7a52;
 	--color-warning: #af752b;
 	--color-danger: #a2432f;
 	--color-danger-soft: #f7ece9;
-	--color-control: #efefef;
-	--color-control-line: #767676;
-	--color-control-hover: #e5e5e5;
-	--color-control-active: #f5f5f5;
-	--color-control-ink: #101010;
-	--color-control-disabled: #545454;
 	--color-muted-strong: #526872;
 	--color-faint: #74858d;
-	--color-caption: #6b8089;
-	--color-line-soft: #bac9cf;
 	--color-gold: #997c42;
 	--color-bronze: #7c704f;
-	--color-glow: #f4f6f5;
+	--color-award: #f1dfae;
+	--color-award-ink: #6d5210;
+	/* A place on the board that can be pressed, and the one under the pointer. */
+	--color-target: #fff8dc;
+	--color-target-active: #ffd257;
+	--color-lumber: #bcd6b0;
+	--color-wool: #dfeec4;
+	--color-grain: #f4dc95;
+	--color-brick: #ebbda6;
+	--color-ore: #c9d0da;
 
 	/* Font sizes set no line height, so text keeps the line height it inherits. */
 	--text-8: 8px;
@@ -48,39 +50,30 @@
 	--text-29: 29px;
 	--text-39: 39px;
 	--text-display: clamp(26px, 3.4vw, 38px);
-	/* A native form control's font size and line height. */
-	--text-field: 13.333px;
-	--leading-field: normal;
 
 	--leading-display: 1.2;
 	--leading-panel: 1.6;
-	--leading-summary: 1.7;
 
 	--tracking-display: -1.7px;
 	--tracking-title: -1px;
 	--tracking-heading: -0.4px;
-	--tracking-caption: 0.3px;
 	--tracking-footer-narrow: 0.6px;
 	--tracking-label-narrow: 1px;
 	--tracking-footer: 1.2px;
 	--tracking-label: 1.8px;
 
-	--radius-control: 3px;
-	--container-note: 150px;
 	--container-lobby: 560px;
 	--container-page: 1200px;
-	--spacing-list: 1em;
+	--container-table: 1360px;
+	/* As wide as the window's height allows, so the status, players and hand fit around the board. */
+	--container-board: max(340px, calc((100dvh - 292px) * 720 / 660));
 	--aspect-board: 720 / 660;
+	--shadow-target: 0 1px 4px #17313d80;
 	--drop-shadow-board: 0 13px 11px #193d4724;
-	--grid-template-columns-seats: repeat(auto-fit, minmax(220px, 1fr));
-	--grid-template-columns-ledger: 1fr auto;
-	--grid-template-columns-table: minmax(240px, 310px) minmax(0, 1fr);
+	--grid-template-columns-table: minmax(250px, 300px) minmax(0, 1fr);
 }
 
-@utility bg-board-glow {
-	background-image: radial-gradient(
-		ellipse at 50% 46%,
-		var(--color-glow) 0,
-		var(--color-canvas) 68%
-	);
+/* A road target's area: a hexagon with its points on the edge's two ends. */
+@utility clip-edge {
+	clip-path: polygon(0 50%, 25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%);
 }

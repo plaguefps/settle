@@ -13,12 +13,17 @@ export const TurnStatus = Html.ref("TurnStatus", "p")
 
 export const RollButton = Html.ref("RollButton", "button")
 
-export const MaritimePair = Html.ref("MaritimePair", "select")
+/** The group of this turn's buttons. Focus lands on the group, so no key press acts by accident. */
+export const ActionPanel = Html.ref("ActionPanel", "div")
 
-export const PlacementTarget = Html.ref("PlacementTarget", "select")
+/** The group of legal places drawn over the board. */
+export const BoardTargets = Html.ref("BoardTargets", "div")
 
-/** One per resource. */
-export const DiscardField = Html.ref("DiscardField", "input")
+/** One per kind of piece. */
+export const PieceButton = Html.ref("PieceButton", "button")
+
+/** The hand, while this seat picks cards to discard. */
+export const DiscardHand = Html.ref("DiscardHand", "div")
 
 /** One per choice, by its index. */
 export const VictimButton = Html.ref("VictimButton", "button")

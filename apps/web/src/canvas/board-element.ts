@@ -1,5 +1,5 @@
-import { cn } from "cn"
 import { Array, Cause, Effect, Fiber, Option, Queue } from "effect"
+import { cn } from "../cn"
 import { type BoardProjection } from "./board-renderer"
 import { makeBoardRenderer } from "./pixi-board"
 
@@ -34,11 +34,6 @@ export const registerBoardElement = () => {
 			const consume = Effect.gen({ self: this }, function* () {
 				const renderer = yield* makeBoardRenderer({
 					host: container,
-					attempted: detail =>
-						queueMicrotask(() => {
-							if (Option.isSome(this.connection) && this.connection.value.container === container)
-								this.dispatchEvent(new CustomEvent("placement-attempted", { detail }))
-						}),
 					finished: detail =>
 						queueMicrotask(() => {
 							if (

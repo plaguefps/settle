@@ -1,0 +1,385 @@
+import {
+	type CardVector,
+	type DevelopmentCard,
+	type PlayerView,
+	type SeatId,
+	TradeOffer,
+} from "@settle/game-engine"
+import { Resource } from "@settle/game-model"
+import { type LastAction, type RoomView, type View } from "@settle/protocol"
+import { Array, Option, Result, Schema } from "effect"
+import { cardsOf, totalOf } from "./cards"
+import { developmentWords, formatCards, formatCount, nameFor } from "./wording"
+
+/** One line of the game log. `id` counts lines from the tab's first, so a line keeps its element. */
+export const LogEntry = Schema.Struct({ id: Schema.Int, text: Schema.String })
+
+export type LogEntry = typeof LogEntry.Type
+
+/** How many lines the log keeps. */
+export const logLimit = 50
+
+/** Appends `lines` to the log, oldest first. */
+export const appendLog = (lines: ReadonlyArray<string>) => (log: ReadonlyArray<LogEntry>) => {
+	const next = Option.match(Array.last(log), { onNone: () => 0, onSome: entry => entry.id + 1 })
+
+	return Array.takeRight(
+		Array.appendAll(
+			log,
+			Array.map(lines, (text, index) => ({ id: next + index, text })),
+		),
+		logLimit,
+	)
+}
+
+type PlayView = Exclude<RoomView, { kind: "lobby" }>
+
+/** The dice a view shows and the seat that rolled them: the active seat, after its roll. */
+export const rollOf = ({ phase }: PlayerView) =>
+	phase.kind === "actions" || phase.kind === "discarding"
+		? Option.some({ seat: phase.seat, dice: phase.dice })
+		: (phase.kind === "moving-robber" || phase.kind === "choosing-victim") &&
+			  phase.timing.kind === "after-roll"
+			? Option.some({ seat: phase.seat, dice: phase.timing.dice })
+			: Option.none()
+
+const piecesOf = (view: PlayView) =>
+	view.kind === "placing"
+		? {
+				roads: view.view.roads,
+				buildings: Array.map(view.view.settlements, piece => ({ ...piece, kind: "settlement" })),
+			}
+		: { roads: view.view.roads, buildings: view.view.buildings }
+
+const playView = (view: Option.Option<RoomView>) =>
+	Option.filter(view, (view): view is PlayView => view.kind !== "lobby")
+
+const playerOf = (view: RoomView) =>
+	view.kind === "playing" ? Option.some(view.view) : Option.none()
+
+const offerOf = (view: PlayerView) =>
+	view.phase.kind === "actions" ? view.phase.offer : Option.none<TradeOffer>()
+
+const offerEqual = Schema.toEquivalence(TradeOffer)
+
+/** What the viewer's hand gained from `before` to `after`, or lost with the two swapped. */
+const gained = (before: CardVector, after: CardVector) => {
+	const cards = cardsOf(resource => Math.max(0, after[resource] - before[resource]))
+
+	return totalOf(cards) > 0 ? Option.some(formatCards(cards)) : Option.none()
+}
+
+const gainLines = (before: CardVector, after: CardVector) =>
+	gained(before, after).pipe(
+		Option.map(cards => `You got ${cards}`),
+		Option.toArray,
+	)
+
+/** A change between two views in play, as the viewer's log tells it. */
+type Change = {
+	readonly old: PlayerView
+	readonly next: PlayerView
+	readonly viewer: SeatId
+	/** The seats away from the table, which a bot plays. */
+	readonly absent: ReadonlyArray<SeatId>
+}
+
+/** Offers are public: a new or changed offer is logged with its terms, and a closed one by who closed it. */
+const offerLines = ({ old, next, viewer, absent }: Change, action: Option.Option<LastAction>) => {
+	const name = nameFor(viewer)
+	const before = offerOf(old)
+
+	return Option.match(offerOf(next), {
+		onNone: () =>
+			Option.match(before, {
+				onNone: () => [],
+				onSome: ({ from }) => [
+					action.pipe(
+						Option.filter(({ kind }) => kind === "accept-trade" || kind === "close-trade"),
+						Option.match({
+							onNone: () => "The offer closed",
+							onSome: ({ seat, kind, auto }) =>
+								kind === "accept-trade"
+									? `${name(seat)} accepted`
+									: auto && !absent.includes(seat)
+										? "The offer ran out of time"
+										: seat === from
+											? `${name(seat)} cancelled the offer`
+											: `${name(seat)} declined`,
+						}),
+					),
+				],
+			}),
+		onSome: offer =>
+			Option.exists(before, previous => offerEqual(previous, offer))
+				? []
+				: [
+						`${name(offer.from)} offered ${offer.to === viewer ? "you" : name(offer.to)} ${formatCards(offer.terms.give)} for ${formatCards(offer.terms.receive)}`,
+					],
+	})
+}
+
+const handCounts = (view: PlayerView) =>
+	Array.map(view.seats, seat => ({ id: seat.id, count: seat.handCount }))
+
+/** Discards and thefts are public as counts. Only a thief learns which card it took, from its own hand. */
+const countLines = ({ old, next, viewer }: Change) => {
+	const name = nameFor(viewer)
+	const before = handCounts(old)
+
+	const changes = Array.filterMap(handCounts(next), seat =>
+		Option.match(
+			Array.findFirst(before, previous => previous.id === seat.id),
+			{
+				onNone: () => Result.failVoid,
+				onSome: previous =>
+					previous.count === seat.count
+						? Result.failVoid
+						: Result.succeed({ id: seat.id, delta: seat.count - previous.count }),
+			},
+		),
+	)
+
+	if (old.phase.kind === "discarding")
+		return Array.map(
+			Array.filter(changes, change => change.delta < 0),
+			change => `${name(change.id)} discarded ${formatCount("card")(-change.delta)}`,
+		)
+
+	if (old.phase.kind === "choosing-victim" && next.phase.kind !== "choosing-victim") {
+		const thief = old.phase.seat
+
+		const card =
+			thief === viewer
+				? Option.getOrElse(gained(old.own.hand, next.own.hand), () => "a card")
+				: "a card"
+
+		return [
+			Option.match(
+				Array.findFirst(changes, change => change.delta === -1),
+				{
+					onNone: () => `${name(thief)} stole nothing`,
+					onSome: victim =>
+						`${name(thief)} stole ${card} from ${victim.id === viewer ? "you" : name(victim.id)}`,
+				},
+			),
+		]
+	}
+
+	return []
+}
+
+const heldCards = ({ own: { development } }: PlayerView) =>
+	Array.appendAll(development.ready, development.new)
+
+/** The card the viewer holds now and did not before, which only its own views name. */
+const boughtCard = (old: PlayerView, next: PlayerView): Option.Option<DevelopmentCard> => {
+	const count = (view: PlayerView, kind: DevelopmentCard) =>
+		Array.filter(heldCards(view), card => card === kind).length
+
+	return Array.findFirst(heldCards(next), kind => count(next, kind) > count(old, kind))
+}
+
+const cardKinds = {
+	"play-knight": "knight",
+	"play-road-building": "road-building",
+	"play-monopoly": "monopoly",
+	"play-year-of-plenty": "year-of-plenty",
+} as const
+
+/**
+ * Lines for a purchase, a played card or a bank exchange. Only the buyer reads
+ * which card it bought. An exchange reads its counts from the public bank.
+ */
+const actionLines = ({ old, next, viewer }: Change, { seat, kind }: LastAction) => {
+	const name = nameFor(viewer)
+
+	switch (kind) {
+		case "buy-development":
+			return [
+				`${name(seat)} bought ${
+					seat === viewer
+						? Option.match(boughtCard(old, next), {
+								onNone: () => "a development card",
+								onSome: card => developmentWords[card].one,
+							})
+						: "a development card"
+				}`,
+			]
+		case "play-knight":
+		case "play-road-building":
+		case "play-monopoly":
+		case "play-year-of-plenty":
+			return [
+				`${name(seat)} played ${developmentWords[cardKinds[kind]].one}`,
+				...gainLines(old.own.hand, next.own.hand),
+				...gained(next.own.hand, old.own.hand).pipe(
+					Option.map(cards => `You lost ${cards}`),
+					Option.toArray,
+				),
+			]
+		case "maritime":
+			return Option.all([
+				Array.findFirst(Resource.literals, resource => next.bank[resource] > old.bank[resource]),
+				Array.findFirst(Resource.literals, resource => next.bank[resource] < old.bank[resource]),
+			]).pipe(
+				Option.map(
+					([give, receive]) =>
+						`${name(seat)} traded ${next.bank[give] - old.bank[give]} ${give} for 1 ${receive} with the bank`,
+				),
+				Option.toArray,
+			)
+		default:
+			return []
+	}
+}
+
+const rollLines = ({ old, next, viewer }: Change, action: Option.Option<LastAction>) =>
+	rollOf(next).pipe(
+		// The roll is new when the held view still awaited a roll, or showed another seat's turn: a tab
+		// catching up over skipped views names the seat that rolled, not the one that was due.
+		Option.filter(
+			({ seat }) =>
+				old.phase.kind === "awaiting-roll" ||
+				(old.phase.kind !== "terminal" && old.phase.seat !== seat),
+		),
+		Option.match({
+			onNone: () => [],
+			onSome: ({ seat, dice }) => [
+				`${nameFor(viewer)(seat)} rolled ${dice[0] + dice[1]}`,
+				...(Option.exists(action, ({ kind }) => kind === "roll")
+					? gainLines(old.own.hand, next.own.hand)
+					: []),
+			],
+		}),
+	)
+
+const turnLines = (change: Change, action: Option.Option<LastAction>) => {
+	const { old, next, viewer } = change
+	const name = nameFor(viewer)
+
+	return [
+		...Option.match(action, { onNone: () => [], onSome: action => actionLines(change, action) }),
+		...countLines(change),
+		...rollLines(change, action),
+		...offerLines(change, action),
+		...(old.robber !== next.robber
+			? ["seat" in next.phase ? `${name(next.phase.seat)} moved the robber` : "The robber moved"]
+			: []),
+		...next.winner.pipe(
+			Option.filter(() => Option.isNone(old.winner)),
+			Option.map(winner => `${name(winner.seat)} won with ${winner.total} points`),
+			Option.toArray,
+		),
+	]
+}
+
+/**
+ * Says that the room made this move: the seat's clock ran out, or its player
+ * is away and a bot plays it. An offer that ran out says so in its own line.
+ */
+const markAuto =
+	({ viewer, absent }: Pick<Change, "viewer" | "absent">, action: Option.Option<LastAction>) =>
+	(lines: ReadonlyArray<string>): ReadonlyArray<string> =>
+		action.pipe(
+			Option.filter(({ auto }) => auto),
+			Option.match({
+				onNone: () => lines,
+				onSome: ({ seat, kind }) => {
+					const away = absent.includes(seat)
+
+					if (kind === "close-trade" && !away) return lines
+
+					return Option.match(Array.head(lines), {
+						// A bot ending an away seat's turn is no news; the next seat's roll follows.
+						onNone: () => (away ? [] : [`${nameFor(viewer)(seat)} ran out of time`]),
+						onSome: first => [
+							`${first} (${away ? "played by a bot" : "ran out of time"})`,
+							...Array.drop(lines, 1),
+						],
+					})
+				},
+			}),
+		)
+
+/** Seats that went away or came back since the held view. */
+export const absenceLines = ({
+	viewer,
+	before,
+	after,
+}: {
+	readonly viewer: SeatId
+	readonly before: ReadonlyArray<SeatId>
+	readonly after: ReadonlyArray<SeatId>
+}) => [
+	...Array.map(
+		Array.filter(after, seat => !before.includes(seat)),
+		seat => `${nameFor(viewer)(seat)} became inactive; a bot plays for now`,
+	),
+	...Array.map(
+		Array.filter(before, seat => !after.includes(seat)),
+		seat => `${nameFor(viewer)(seat)} came back`,
+	),
+]
+
+/**
+ * The log lines for the change between two views of the same room, in the
+ * words of the seat that holds them. `action` is the room's last accepted
+ * action, given only when `after` is exactly one room version newer than
+ * `before`, so it describes that change. No line names a place on the board.
+ */
+export const describeChange = ({
+	before,
+	after,
+	action,
+	absent,
+}: {
+	readonly before: Option.Option<RoomView>
+	readonly after: RoomView
+	readonly action: Option.Option<LastAction>
+	/** The seats absent in the room's frame for `after`. */
+	readonly absent: View["absent"]
+}): ReadonlyArray<string> => {
+	if (after.kind === "lobby") return []
+
+	const viewer = after.viewer
+	const name = nameFor(viewer)
+	const played = playView(before)
+
+	const was = Option.match(played, {
+		onNone: () => ({ roads: [], buildings: [] }),
+		onSome: piecesOf,
+	})
+
+	const now = piecesOf(after)
+
+	const built = [
+		...Array.map(
+			Array.filter(
+				now.buildings,
+				piece =>
+					!Array.some(was.buildings, old => old.vertex === piece.vertex && old.kind === piece.kind),
+			),
+			piece => `${name(piece.seat)} built a ${piece.kind}`,
+		),
+		...Array.map(
+			Array.filter(now.roads, piece => !Array.some(was.roads, old => old.edge === piece.edge)),
+			piece => `${name(piece.seat)} built a road`,
+		),
+	]
+
+	const turn = Option.match(Option.all([Option.flatMap(before, playerOf), playerOf(after)]), {
+		// The second settlement of setup pays its owner at once.
+		onNone: () =>
+			Option.match(played, {
+				onNone: () => [],
+				onSome: old => gainLines(old.view.own.hand, after.view.own.hand),
+			}),
+		onSome: ([old, next]) => turnLines({ old, next, viewer, absent }, action),
+	})
+
+	return [
+		...(Option.exists(before, view => view.kind === "lobby") ? ["The game started"] : []),
+		...markAuto({ viewer, absent }, action)([...built, ...turn]),
+	]
+}

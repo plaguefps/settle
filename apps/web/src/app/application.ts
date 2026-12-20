@@ -1,8 +1,10 @@
 import { RoomCode } from "@settle/protocol"
 import { Option, Schema } from "effect"
 import { Component, Head } from "effect/ui"
+import { HtmlSubscription } from "effect/ui/html"
 import { appTitle, appView } from "../components/app-page"
 import { roomSubscription } from "../connections/room"
+import { Message } from "./message"
 import { connectionRequest, initApp, appCommands, AppDef, updateApp } from "./root"
 
 const roomPath = /^\/r\/([^/]+)\/?$/
@@ -22,7 +24,11 @@ export const codeOf = (pathname: string): Option.Option<RoomCode> =>
 export const AppNoDeps = AppDef.make({
 	init: $ => initApp({ origin: $.props.origin, code: $.props.code }),
 	update: updateApp,
-	subscriptions: ({ model }) => [roomSubscription(connectionRequest(model))],
+	subscriptions: ({ model }) => [
+		roomSubscription(connectionRequest(model)),
+		Option.isSome(model.buildKind) &&
+			HtmlSubscription.shortcuts([{ key: "Escape", message: Message.PressedEscape() }]),
+	],
 	head: ({ model }) => [Head.title(appTitle(model))],
 	view: (h, model) => appView(model, h),
 })

@@ -1,6 +1,6 @@
 import { Effect } from "effect"
 import { Texture } from "pixi.js"
-import { colors } from "./art"
+import { pieceColors } from "./art"
 import { BoardRenderError } from "./board-renderer"
 import { pieceSvg } from "./piece-art"
 
@@ -35,10 +35,10 @@ const pieces = (color: string) =>
 
 export const acquirePieceTextures = Effect.all(
 	{
-		red: pieces(colors[0].value),
-		blue: pieces(colors[1].value),
-		orange: pieces(colors[2].value),
-		white: pieces(colors[3].value),
+		red: pieces(pieceColors.red),
+		blue: pieces(pieceColors.blue),
+		orange: pieces(pieceColors.orange),
+		white: pieces(pieceColors.white),
 	},
 	{ concurrency: 1 },
 )

@@ -1,14 +1,14 @@
 import type { Html } from "effect/ui/html"
 import { type SeatId } from "@settle/game-engine"
 import { type DecisionClock, type LobbyView } from "@settle/protocol"
-import { cn } from "cn"
 import { Array, Option, pipe, String as Str } from "effect"
 import { type Message } from "../app/message"
 import { type AppModel } from "../app/root"
 import { screenOf } from "../app/screen"
+import { cn } from "../cn"
 import { ClockPanel } from "./clock"
 import { entryPanel, invitePanel, lobbyPanel } from "./lobby"
-import { page, sectionHeading } from "./page"
+import { page, sectionHeading, tablePage } from "./page"
 import { statusBanner } from "./status-banner"
 import { focusRing, microLabel } from "./styles"
 import { tableSection } from "./table"
@@ -23,18 +23,14 @@ const lobbyOf = (
 
 const roomLabel = cn(microLabel, "whitespace-nowrap text-muted narrow:text-9")
 
-const roomControls = (model: AppModel, h: Html.H<Message>) => [
-	...model.code.pipe(
+const roomCode = (model: AppModel, h: Html.H<Message>) =>
+	model.code.pipe(
 		Option.map(code => h.span.class(roomLabel).children(`Room ${Str.slice(0, 6)(code)}`)),
 		Option.toArray,
-	),
-	...model.held.pipe(
-		Option.map(({ view }) =>
-			h.span.class(cn(roomLabel, "text-ink")).children(`You are seat ${view.viewer}`),
-		),
-		Option.toArray,
-	),
-	...model.code.pipe(
+	)
+
+const newRoom = (model: AppModel, h: Html.H<Message>) =>
+	model.code.pipe(
 		Option.map(() =>
 			h.a
 				.attr("href", "/")
@@ -44,7 +40,17 @@ const roomControls = (model: AppModel, h: Html.H<Message>) => [
 				.children("New room"),
 		),
 		Option.toArray,
+	)
+
+const roomControls = (model: AppModel, h: Html.H<Message>) => [
+	...roomCode(model, h),
+	...model.held.pipe(
+		Option.map(({ view }) =>
+			h.span.class(cn(roomLabel, "text-ink")).children(`You are seat ${view.viewer}`),
+		),
+		Option.toArray,
 	),
+	...newRoom(model, h),
 ]
 
 const timerPart = (timer: DecisionClock["timer"]) => {
@@ -73,17 +79,9 @@ const clockKey = (version: number, clocks: ReadonlyArray<DecisionClock>) =>
  */
 const clockPanel = (model: AppModel, h: Html.H<Message>) =>
 	Option.match(model.held, {
-		onNone: () => h.div.id("clock-status"),
-		onSome: ({ clocks, absent, bots, version, view }) =>
-			ClockPanel(h, {
-				key: clockKey(version, clocks),
-				props: {
-					clocks,
-					absent,
-					bots,
-					finished: view.kind === "playing" && view.view.phase.kind === "terminal",
-				},
-			}),
+		onNone: () => h.span.id("clock-status"),
+		onSome: ({ clocks, version }) =>
+			ClockPanel(h, { key: clockKey(version, clocks), props: { clocks } }),
 	})
 
 /** The document title: the room's code while the table is up, the lobby's name otherwise. */
@@ -96,16 +94,15 @@ export const appTitle = (model: AppModel) =>
 export const appView = (model: AppModel, h: Html.H<Message>) =>
 	Option.match(screenOf(model), {
 		onSome: screen =>
-			page({
-				footer: "Base CATAN",
+			tablePage({
 				h,
+				controls: [...roomCode(model, h), ...newRoom(model, h)],
 				content: [
 					tableSection({
 						screen,
 						h,
-						heading: screen.table.kind === "placing" ? "Initial placement" : "Turns",
-						controls: roomControls(model, h),
-						notices: [statusBanner({ model, h }), clockPanel(model, h)],
+						banner: statusBanner({ model, quiet: true, h }),
+						clock: clockPanel(model, h),
 					}),
 				],
 			}),
@@ -121,7 +118,7 @@ export const appView = (model: AppModel, h: Html.H<Message>) =>
 							controls: roomControls(model, h),
 							h,
 						}),
-						statusBanner({ model, h }),
+						statusBanner({ model, quiet: false, h }),
 						...model.placementError.pipe(
 							Option.map(text =>
 								h.p

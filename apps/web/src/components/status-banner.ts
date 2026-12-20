@@ -1,6 +1,5 @@
 import type { Html } from "effect/ui/html"
 import { cva } from "class-variance-authority"
-import { cn } from "cn"
 import { Option } from "effect"
 import { Message } from "../app/message"
 import { StatusBanner } from "../app/refs"
@@ -12,6 +11,7 @@ import {
 	type AppModel,
 	refusedControl,
 } from "../app/root"
+import { cn } from "../cn"
 import { button, focusRing } from "./styles"
 
 const connectionText = (model: AppModel) => {
@@ -62,18 +62,28 @@ const banner = cva(
 	},
 )
 
-/** Connection state, room notices, and the manual retry. Always rendered, so its state is never hidden. */
+/**
+ * Connection state, room notices, and the manual retry. Always in the page,
+ * since it is a live region and a focus target. The game screen asks for it
+ * `quiet`: out of sight while connected with nothing to say.
+ */
 export const statusBanner = ({
 	model,
+	quiet,
 	h,
 }: {
 	readonly model: AppModel
+	readonly quiet: boolean
 	readonly h: Html.H<Message>
 }) =>
 	h.div
 		.ref(StatusBanner)
 		.id("status-banner")
-		.class(banner({ connection: model.connection.kind }))
+		.class(
+			quiet && model.connection.kind === "open" && Option.isNone(model.notice)
+				? cn("sr-only")
+				: banner({ connection: model.connection.kind }),
+		)
 		.attr("role", "status")
 		.attr("aria-live", "polite")
 		.attr("tabindex", String(-1))

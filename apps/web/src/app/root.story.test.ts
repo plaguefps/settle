@@ -1529,7 +1529,7 @@ describe("inactivity", () => {
 		])
 
 		expect(refused.model.placementError).toEqual(
-			Option.some("Your turn ran out of time, so you are away. Join again to take your seat back."),
+			Option.some("You were inactive, so you are away. Join again to take your seat back."),
 		)
 	})
 })

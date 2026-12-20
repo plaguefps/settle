@@ -1,6 +1,7 @@
 import { inactiveClose } from "@settle/protocol"
 import { byId } from "@settle/web/test/play"
 import { Effect, Option } from "effect"
+import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
 import {
 	away,
@@ -15,9 +16,12 @@ import {
 	places,
 	plain,
 	play,
+	roll,
 	startGame,
+	startPlaying,
 	status,
 	type Table,
+	untilShown,
 } from "./table"
 
 const rejoin = byId("rejoin-room")
@@ -134,5 +138,29 @@ describe("a placement clock that runs out", () => {
 			yield* A.page.expect(logged("Seat B joined again.")).toExist()
 			yield* expectConverged(table, [A, B, C])
 		}),
+	)
+})
+
+describe("a turn that runs out", () => {
+	play(
+		"leaves the player connected once, and disconnects them after a second one in a row",
+		table =>
+			Effect.gen(function* () {
+				const A = yield* startPlaying(table)
+
+				// The roll and the turn both run out, and the turn passes to a bot.
+				yield* untilShown(table, A, Locator.inside(clock, Locator.text("Seat B")))
+				yield* A.page.expect(status).toHaveText(/Connected\./)
+				expect(closed(A)).toEqual([Option.none()])
+
+				yield* untilShown(table, A, roll)
+				yield* untilShown(table, A, rejoin)
+				expect(closed(A)).toEqual([inactive])
+				yield* A.page.expect(status).toHaveText(/Disconnected for inactivity\./)
+
+				yield* A.page.click(rejoin)
+				yield* A.page.expect(status).toHaveText(/Connected\./)
+				yield* expectConverged(table, [A])
+			}),
 	)
 })

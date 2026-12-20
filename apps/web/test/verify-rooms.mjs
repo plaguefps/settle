@@ -1660,8 +1660,9 @@ const clocksJourney = browser =>
 		proof.placement = bPieces
 		yield* record("placed-for-idle-seat", { pieces: bPieces })
 
-		// Seat B's placement clock running out marked it absent: its tab was disconnected for
-		// inactivity and the bot placed its second turn. It joins again for the clocks below.
+		// Seat B's placement clock running out with nothing done marked it absent: its tab was
+		// disconnected for inactivity and the bot placed its second turn. It joins again for the
+		// clocks below.
 		proof.placementAway = yield* clockText(a.page)
 		assert.match(proof.placementAway, /Seat B is away/)
 		yield* shows(
@@ -1698,24 +1699,19 @@ const clocksJourney = browser =>
 
 		if (yield* usable(endTurn)) yield* act(a.page, () => endTurn.click())
 
-		// Seat B's turn: the room rolls for it, then the bot plays out the rest of the turn.
+		// Seat B's turn: the room rolls for it, then ends the turn. One idle turn since it joined
+		// again leaves its tab connected.
 		proof.roll = yield* logShows(a.page, "^Seat B's clock ran out; the room played roll for it\\.$")
 		yield* shows(a.page, "#clock-status", "^Seat B to finish the turn: \\d+ s left\\.")
 		proof.turnClock = yield* clockText(a.page)
-		// The turn clock running out marks seat B absent: the bot ends its turn, and the room
-		// disconnects its tab for inactivity.
-		proof.playout = yield* logShows(
+		proof.ended = yield* logShows(
 			a.page,
-			"^The bot played end-turn for absent seat B\\.$",
+			"^Seat B's clock ran out; the room played end-turn for it\\.$",
 			120000,
 		)
 		// Seat C's roll clock is short at this scale; its turn may already have begun.
 		yield* shows(a.page, "#clock-status", "^Seat C to (roll|finish the turn): \\d+ s left\\.")
-		yield* shows(
-			b.page,
-			"#status-banner [data-slot=connection]",
-			"^Disconnected for inactivity\\.$",
-		)
+		yield* shows(b.page, "#status-banner [data-slot=connection]", "^Connected\\.$")
 		yield* record("idle-turn", proof)
 
 		// Seats A and C roll and end turns at once and never discard; a seven's discard window
@@ -1728,7 +1724,7 @@ const clocksJourney = browser =>
 			const now = yield* Clock.currentTimeMillis
 			assert.ok(now - started < 15 * 60000, "an expired discard within 15 minutes")
 			const log = yield* logOf(a.page)
-			// Absent seat B discards at once; seats A and C never discard, so theirs ran out.
+			// Seats A and C never discard, so theirs ran out.
 			const line = Array.findLast(log, line => /^Seat [AC] discarded \d+ cards\.$/.test(line))
 
 			if (Option.isSome(line)) {
@@ -1740,7 +1736,7 @@ const clocksJourney = browser =>
 
 			if (/ to discard: \d+ s left\./.test(clock)) windowClock = clock
 			const text = yield* status(a.page)
-			// The bot plays absent seat B well enough to win first, and then no seven can come.
+			// Seat B goes absent in time, and its bot may win first. Then no seven can come.
 			assert.doesNotMatch(text, /Game over\./, "the game ended before a discard expired; run again")
 			const actor = Array.findFirst([a, c], seat => Option.contains(seatIn(text), seat.id))
 
@@ -1777,7 +1773,7 @@ const clocksJourney = browser =>
 			yield* record("final-log", { seat: seat.id, log: yield* logOf(seat.page) })
 
 		process.stdout.write(
-			`PASS clocks: idle seat B placed, rolled and played by the room, then disconnected as absent; offer expired; discard expired (${proof.discard})\n`,
+			`PASS clocks: idle seat B placed and disconnected as absent, then rolled and ended for by the room while connected; offer expired; discard expired (${proof.discard})\n`,
 		)
 		yield* closeRoom(seats)
 	})
@@ -1805,8 +1801,8 @@ const endTurnOf = seat =>
 	})
 
 /**
- * Seat B lets its turn clock run out: the room disconnects its tab for
- * inactivity, the tab does not reconnect on its own, and the bot plays seat
+ * Seat B does nothing for two turns: after the first its tab stays connected,
+ * and after the second the room disconnects it for inactivity, the tab does not reconnect on its own, and the bot plays seat
  * B's later decisions as soon as they arrive, including a reply to an offer.
  * Seat B then joins again and plays its next turn itself on normal clocks.
  * Needs the stack started with a short clock scale, such as
@@ -1829,7 +1825,14 @@ const absentJourney = browser =>
 			yield* placeCentral(actor.page)
 		}
 
-		// Seat A plays its turn; seat B then idles through its roll and its turn.
+		// Seat A plays its turn; seat B then idles through its roll and its turn, and stays connected.
+		yield* quickTurn(a)
+		yield* shows(a.page, "#clock-status", "^Seat B to roll: \\d+ s left\\.")
+		yield* logShows(a.page, "^Seat B's clock ran out; the room played end-turn for it\\.$", 120000)
+		yield* shows(b.page, "#status-banner [data-slot=connection]", "^Connected\\.$")
+
+		// Seat B idles through its next turn too.
+		yield* quickTurn(c)
 		yield* quickTurn(a)
 		yield* shows(a.page, "#clock-status", "^Seat B to roll: \\d+ s left\\.")
 		yield* shows(
@@ -1854,7 +1857,7 @@ const absentJourney = browser =>
 		yield* shows(c.page, "#clock-status", "Seat B is away: its turn ran out of time\\.")
 		yield* record("absent", { notice: proof.notice, away: proof.away })
 
-		// The bot finishes seat B's turn; seat C plays its own.
+		// Seat B's turn ended with it; seat C plays its own.
 		yield* shows(a.page, "#turn-status", "^Seat C", 30000)
 		yield* quickTurn(c)
 

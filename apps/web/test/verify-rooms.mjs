@@ -793,13 +793,12 @@ const handSize = page =>
 		rows => sum(Array.map(rows, row => Number(/×(\d+)/.exec(row)?.[1] ?? 1))),
 	)
 
+/** Asks in one query: a clock may take the button away between two. */
 const usable = button =>
-	Effect.gen(function* () {
-		const present = yield* p(() => button.count())
-		const enabled = present > 0 ? yield* p(() => button.isEnabled()) : false
-
-		return enabled === true
-	})
+	Effect.map(
+		p(() => button.and(button.page().locator(":enabled")).count()),
+		count => count > 0,
+	)
 
 const isOwnActions = text => Str.startsWith("Your turn: build")(text)
 

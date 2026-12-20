@@ -244,7 +244,7 @@ describe("clock rules", () => {
 			freeRoad: 10_000,
 			trade: 10_000,
 			discard: 15_000,
-			pace: 500,
+			pace: 750,
 			cleanup: 3_600_000,
 		})
 		expect(rules.actionBonus.build).toBe(15_000)
@@ -276,7 +276,7 @@ describe("clock rules", () => {
 		expect(short).toMatchObject({
 			roll: 1_000,
 			turn: 6_000,
-			pace: 50,
+			pace: 75,
 			discard: 1_500,
 			cleanup: 360_000,
 		})
@@ -299,7 +299,7 @@ describe("no clocks", () => {
 })
 
 describe("placement clock", () => {
-	it("gives each placement turn 180 s, then the bot places both pieces half a second apart", () =>
+	it("gives each placement turn 180 s, then the bot places both pieces a pace apart", () =>
 		run(
 			Effect.gen(function* () {
 				const room = yield* started(["A", "B", "C"])
@@ -330,19 +330,19 @@ describe("placement clock", () => {
 				Option.some({
 					key: { decision: "placement", seat: "A", mark: 0 },
 					asked: [],
-					next: Option.some(180_500),
+					next: Option.some(180_750),
 				}),
 			)
 
 			expect(second.moves).toEqual([
 				{ seat: "A", kind: "place-road", cause: "bot", accepted: true },
 			])
-			expect(after).toBe(180_500)
+			expect(after).toBe(180_750)
 
 			// Seat B's placement turn has its own full clock. Seat A did nothing for its whole placement
 			// turn, so it is absent: its sockets are closed for inactivity.
 			expect(clockOf(second.room).bot).toEqual(Option.none())
-			expect(mainTimer(second.room)).toEqual({ kind: "running", deadline: 180_500 + 180_000 })
+			expect(mainTimer(second.room)).toEqual({ kind: "running", deadline: 180_750 + 180_000 })
 			expect(absentOf(first.room)).toEqual(["A"])
 			expect(absentOf(second.room)).toEqual(["A"])
 			expect(socketFate({ room: second.room, ...hashOfSeat("A") })).toBe("inactive")
@@ -373,8 +373,8 @@ describe("placement clock", () => {
 			expect(absentOf(room)).toEqual(["C"])
 			expect(Option.getOrThrow(mainOf(room))).toEqual({ decision: "placement", seat: "C", mark: 3 })
 			expect(clockOf(room).main).toEqual(Option.none())
-			expect(dueOf(clockOf(room))).toEqual(Option.some({ at: 180_500 + rules.pace, which: "bot" }))
-			expect(publicClocks({ room, now: 180_500 })).toEqual([
+			expect(dueOf(clockOf(room))).toEqual(Option.some({ at: 180_750 + rules.pace, which: "bot" }))
+			expect(publicClocks({ room, now: 180_750 })).toEqual([
 				{ decision: "placement", seats: ["C"], timer: { kind: "bot" } },
 			])
 			expect(third.moves).toEqual([

@@ -53,7 +53,7 @@ export const defaultClockRules: ClockRules = {
 	freeRoad: 10_000,
 	trade: 10_000,
 	discard: 15_000,
-	pace: 500,
+	pace: 750,
 	cleanup: 3_600_000,
 	actionBonus: {
 		"retry-deck": 0,

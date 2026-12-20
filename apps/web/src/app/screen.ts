@@ -1,5 +1,5 @@
 import type { Pieces } from "../canvas/board-renderer"
-import type { PlacementView, PlayerView, SeatId } from "@settle/game-engine"
+import type { PlacementView, PlayerView, PublicSeat, SeatId } from "@settle/game-engine"
 import type { Board, HexId } from "@settle/game-model"
 import { Array, Option } from "effect"
 import { viewName } from "../connections/room"
@@ -147,3 +147,23 @@ export const targetsOf = ({ table, ui, busy }: Screen): ReadonlyArray<BoardAttem
 			return []
 	}
 }
+
+/**
+ * A seat's points. The others' hidden Victory Point cards are not known, but
+ * the viewer reads its own total, and everyone reads the winner's.
+ */
+export const pointsOf =
+	({ own, winner }: PlayerView) =>
+	({ id, points }: PublicSeat) => {
+		if (Option.isSome(winner) && winner.value.seat === id) return winner.value.total
+
+		if (own.id !== id) return points
+
+		return (
+			points +
+			Array.filter(
+				Array.appendAll(own.development.ready, own.development.new),
+				kind => kind === "victory-point",
+			).length
+		)
+	}

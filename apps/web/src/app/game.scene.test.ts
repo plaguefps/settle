@@ -600,6 +600,50 @@ describe("turns", () => {
 			)
 	})
 
+	it("lists a loser's own hidden points in its score, and only there", () => {
+		const game = victoryGame()
+
+		// An unfinished game invalidates the fixture and must fail the test.
+		if (game.progress.kind !== "finished") throw new Error("Expected a finished game")
+
+		const deck = game.progress.remaining
+
+		const held = Game.make({
+			...game,
+			progress: {
+				...game.progress,
+				// The fixture's deck still holds all its cards.
+				remaining: Array.remove(
+					deck,
+					Option.getOrThrow(Array.findFirstIndex(deck, card => card === "victory-point")),
+				),
+			},
+			seats: Array.map(game.seats, seat =>
+				seat.id === "B"
+					? { ...seat, development: { ready: ["victory-point"], new: [], played: [] } }
+					: seat,
+			),
+		})
+
+		const known = Option.getOrThrow(
+			Array.findFirst(projectFor({ game: held, viewer: "A" }).seats, ({ id }) => id === "B"),
+		).points
+
+		const room = fakeRoom(playing(held))
+
+		for (const [viewer, points] of [
+			["A", known],
+			["B", known + 1],
+		] as const)
+			tab(room, viewer, s =>
+				s
+					.expect(css(`${panel("B")} [data-slot="points"]`))
+					.toHaveText(`${points} points`)
+					.expect(css('[data-slot="score"]'))
+					.toHaveText(new RegExp(`^Seat A.*10 points.*Seat B( \\(you\\))?${points} points`)),
+			)
+	})
+
 	it("wins on a road bought through the room, focusing the announcement", () => {
 		const { game, attempt } = winningRoadPurchase()
 

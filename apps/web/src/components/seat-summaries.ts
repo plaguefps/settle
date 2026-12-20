@@ -3,7 +3,7 @@ import type { Html } from "effect/ui/html"
 import { cva } from "class-variance-authority"
 import { Array, Option } from "effect"
 import { type Message } from "../app/message"
-import { type Screen, type Table } from "../app/screen"
+import { pointsOf, type Screen, type Table } from "../app/screen"
 import { pieceColors } from "../canvas/art"
 import { cn } from "../cn"
 import { tag } from "./styles"
@@ -25,31 +25,6 @@ const activeSeats = (table: Table): ReadonlyArray<SeatId> => {
 	const { phase } = table.view
 
 	return phase.kind === "terminal" ? [phase.winner] : [phase.seat]
-}
-
-/**
- * A seat's points. The others' hidden Victory Point cards are not known, but
- * the viewer reads its own total, and everyone reads the winner's.
- */
-const pointsOf = (table: Table, seat: SeatId) => {
-	if (table.kind === "placing") return Option.none()
-	const { own, winner, seats } = table.view
-
-	return Array.findFirst(seats, ({ id }) => id === seat).pipe(
-		Option.map(({ points }) => {
-			if (Option.isSome(winner) && winner.value.seat === seat) return winner.value.total
-
-			if (own.id !== seat) return points
-
-			return (
-				points +
-				Array.filter(
-					Array.appendAll(own.development.ready, own.development.new),
-					kind => kind === "victory-point",
-				).length
-			)
-		}),
-	)
 }
 
 const tagOf = ({ table, bots, absent }: Screen, seat: SeatId) =>
@@ -124,7 +99,10 @@ export const seatSummaries = ({
 									Option.map(text => h.span.attr("data-slot", "tag").class(tag()).children(text)),
 									Option.toArray,
 								),
-								...pointsOf(table, seat.id).pipe(
+								...(table.kind === "playing" && "points" in seat
+									? Option.some(pointsOf(table.view)(seat))
+									: Option.none()
+								).pipe(
 									Option.map(points =>
 										h.span
 											.attr("data-slot", "points")

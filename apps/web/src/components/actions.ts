@@ -12,7 +12,7 @@ import { Array, Option, Order } from "effect"
 import { covers } from "../app/cards"
 import { Message } from "../app/message"
 import { ActionPanel, PieceButton, RollButton, VictimButton } from "../app/refs"
-import { type Screen } from "../app/screen"
+import { pointsOf, type Screen } from "../app/screen"
 import { formatCount } from "../app/wording"
 import { cn } from "../cn"
 import { action, focusRing, tightRing } from "./styles"
@@ -117,11 +117,14 @@ const buyButton = ({
 
 /** The final points, best first, and the way to the next game. */
 const result = (view: PlayerView, h: Html.H<Message>) => {
-	const winner = Option.map(view.winner, ({ seat, total }) => ({ id: seat, points: total }))
+	const isWinner = ({ id }: PublicSeat) => Option.exists(view.winner, ({ seat }) => seat === id)
 
-	const others = Array.sort(
-		Array.filter(view.seats, ({ id }) => !Option.exists(winner, winner => winner.id === id)),
-		Order.mapInput(Order.flip(Order.Number), ({ points }: PublicSeat) => points),
+	const standing = Array.sort(
+		view.seats,
+		Order.combine(
+			Order.mapInput(Order.flip(Order.Boolean), isWinner),
+			Order.mapInput(Order.flip(Order.Number), pointsOf(view)),
+		),
 	)
 
 	return [
@@ -130,12 +133,14 @@ const result = (view: PlayerView, h: Html.H<Message>) => {
 			.attr("data-slot", "score")
 			.class(cn("grid gap-1"))
 			.children(
-				Array.map([...Option.toArray(winner), ...others], ({ id, points }) =>
+				Array.map(standing, seat =>
 					h.li
 						.class(cn("flex justify-between first:font-bold"))
 						.children(
-							h.span.children(id === view.own.id ? `Seat ${id} (you)` : `Seat ${id}`),
-							h.span.class(cn("tabular-nums")).children(formatCount("point")(points)),
+							h.span.children(
+								seat.id === view.own.id ? `Seat ${seat.id} (you)` : `Seat ${seat.id}`,
+							),
+							h.span.class(cn("tabular-nums")).children(formatCount("point")(pointsOf(view)(seat))),
 						),
 				),
 			),

@@ -412,6 +412,9 @@ const misdirectNext = (page, from, to) =>
 				const { send } = WebSocket.prototype
 
 				WebSocket.prototype.send = function (frame) {
+					// The DevTools overlay sends on a socket of its own, at any time.
+					// oxlint-disable-next-line effecttsgo/prefer-effect-string -- Runs in the page, where effect is not loaded.
+					if (!this.url.includes("/api/")) return send.call(this, frame)
 					WebSocket.prototype.send = send
 					// oxlint-disable-next-line effecttsgo/prefer-effect-string, typescript/no-base-to-string -- Runs in the page, where effect is not loaded; the app sends text.
 					send.call(this, String(frame).replace(from, to))

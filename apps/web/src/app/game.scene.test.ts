@@ -33,7 +33,6 @@ import { completedSetup, purchaseGame } from "../../test/game-fixture"
 import { discardGame, offerGame, robberGame, rollGame, victimGame } from "../../test/room-fixture"
 import { css, refOf, sceneOf, text, type Tab } from "../../test/scene"
 import { victoryGame, winningRoadPurchase } from "../../test/victory-fixture"
-import { BoardElement } from "../components/board"
 import { CardChoice, CardChoiceEvents } from "../components/card-choice"
 import { DiscardDraft, DiscardDraftEvents } from "../components/discard-draft"
 import { TradeDraft, TradeDraftEvents } from "../components/trade-draft"
@@ -179,7 +178,7 @@ const noTargets = (s: Tab) => s.expect(places).toHaveCount(0)
 const turnControls = /^(Roll dice|End turn|Trade|Road|Settlement|City|Development card)/
 
 describe("setup", () => {
-	it("renders this seat's placement and keeps a renderer failure alert through the room's next view", () => {
+	it("renders this seat's placement and updates after the room accepts it", () => {
 		const setup = createSetup({ board: purchaseGame().board, seatCount: 3, generation: 0 })
 		const progress = projectSetup(setup).progress
 
@@ -193,9 +192,6 @@ describe("setup", () => {
 				.toExist()
 				.expect(css("#turn-status"))
 				.toHaveText("Place a settlement")
-				.fireElement(BoardElement, Locator.tag("settle-board"), "render-failed", {
-					message: "Dead renderer",
-				})
 				.expect(places)
 				.toHaveCount(progress.legalVertices.length)
 				.click(place(Array.getUnsafe(progress.legalVertices, 0)))
@@ -203,9 +199,7 @@ describe("setup", () => {
 				.expect(text("You built a settlement"))
 				.toExist()
 				.expect(css("#turn-status"))
-				.toHaveText("Place a road next to it")
-				.expect(role("alert"))
-				.toHaveText("Dead renderer"),
+				.toHaveText("Place a road next to it"),
 		)
 
 		tab(room, "B", s =>

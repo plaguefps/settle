@@ -2,7 +2,6 @@ import { SeatId, TurnAttempt } from "@settle/game-engine"
 import { MessageId, RoomCode, ServerMessage } from "@settle/protocol"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
-import { BoardAnimationFinished } from "../canvas/board-renderer"
 import { BoardAttempt } from "./board-attempt"
 
 export const BuildKind = Schema.Literals(["road", "settlement", "city"])
@@ -14,8 +13,6 @@ export const Message = UiSchema.TaggedEnum({
 	PressedEscape: {},
 	AttemptedPlacement: { attempt: BoardAttempt },
 	AttemptedTurn: { attempt: TurnAttempt },
-	FailedBoardRendering: { message: Schema.String },
-	FinishedBoardAnimation: BoardAnimationFinished.fields,
 	ClickedCreateRoom: {},
 	CreatedRoom: { code: RoomCode },
 	FailedCreateRoom: { reason: Schema.String },

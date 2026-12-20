@@ -4,11 +4,11 @@ The shared game model owns integer geometry and seeded setup. The browser projec
 
 ## Rendering choice
 
-PixiJS owns board rendering. Effect UI owns the application Model and controls. A typed custom element passes a board projection to a scoped renderer value. The places a player may click are DOM buttons over the canvas, which Effect UI renders. The concrete adapter owns the Pixi application, textures, canvas, and resize observer. Its public operations accept game data and expose no Pixi types.
+Effect UI owns the application Model, controls, and board rendering. `svgBoard` (`apps/web/src/canvas/svg-board.ts`) renders the board directly as pure vector SVG inside the Effect UI view tree. The places a player may click are DOM buttons over the board (`apps/web/src/components/board-targets.ts`), which Effect UI renders in the same 720 by 660 coordinate space.
 
-The board uses the Woodland atlas artwork. Terrain uses centered, radius-58 hex coordinates. The browser decodes the authored SVG into reusable terrain textures, preserving fractional coordinates and hex clipping. Each board hex has its own sprite. Number discs, ports, and the robber remain separate scene objects.
+The board uses the Woodland atlas artwork. Terrain uses centered, radius-58 hex coordinates. Shared `<defs>` hold the hex clip path, the six terrain symbols, all twelve seat piece symbols, and the robber symbol, memoized with `h.lazy`. The static sea frame, 19 hexes with number discs, and 9 ports render in a second `h.lazy` layer keyed by the `Board` reference.
 
-Pixi was selected for planned piece-placement effects, resource flights, and tile highlights. This is an architectural choice, with no measured performance claim. The board renders on board changes and resize, with no idle animation loop. Game rules and resource ownership do not depend on animation completion.
+Roads, buildings, and the robber reconcile directly from the `Pieces` projection on every view update, with no idle animation loop and no separate canvas lifecycle.
 
 Ritmo and ECS are deferred. The headless engine owns setup, normal turns, production, construction, and projections. Saved state is future work.
 
@@ -41,37 +41,19 @@ The same seed and rotation reproduce the same layout regardless of ambient rando
 
 `createBaseBoard` is a lazy `Effect.fn`. It decodes input and yields topology, terrain, and frame generation when executed. Its optional encoded rotation becomes an `Option` through `Schema.OptionFromOptionalKey`. Internal lookups remain Options and impossible graph failures become Effect defects. Invalid input remains a typed Schema error for the caller to handle.
 
-The adapter retains hex and port containers by domain ID and moves one robber sprite from the mandatory Pieces.robber projection on every presentation. Setup supplies Board.robber explicitly; play supplies GameView.robber. The generated Board remains unchanged when the live position changes. Schema-derived structural equality preserves static artwork across cloned projections. Connection scopes own initialization, observer and scene cleanup. Non-cancellable Pixi initialization finishes under acquisition ownership before interruption releases it. Scene destruction precedes texture release.
+The SVG renderer memoizes the static terrain and ports layer by the `Board` reference and places the robber `<use>` from the mandatory `Pieces.robber` projection on every render. Setup supplies `Board.robber` explicitly; play supplies `GameView.robber`. The generated `Board` remains unchanged when the live robber position changes.
 
-## Retained presentation requests
+## Verification
 
-`BoardProjection.animations` is one batch `{ generation, requests }`. Each request is `{ id: AnimationId, kind: "HighlightTiles", hexes: ReadonlyArray<HexId> }`. Allocate a distinct ID for each occurrence and keep its content immutable. Retain requests in the app Model until `animation-finished` acknowledges their generation and ID. The preview supplies an empty batch. Regeneration increments generation and clears requests atomically, including when the seed stays the same.
+`apps/web/src/canvas/svg-board.test.ts` runs in `vpr test` via Effect UI `HtmlScene` and verifies all 19 hexes, 18 number discs, 9 ports, road placement, y-sorted buildings, robber placement and omission, and the accessible image label.
 
-The element coalesces projections, so each new snapshot must include every unacknowledged request. Active and completed retained IDs deduplicate within a connection. Removing a request cancels it and prunes its completion tombstone. Generation replacement cancels all old effects. Natural completion, no remaining targets and reduced motion acknowledge terminally. Cancellation never acknowledges. Completion is a presentation fact and must not advance game rules.
-
-Unmount cancels local work without acknowledgement. A remount replays retained requests until the owner acknowledges them. Route or game ownership must clear obsolete batches or change generation. Native completion dispatch runs in a microtask and checks connection identity, latest generation and retained membership before delivery. This prevents reentrant Effect UI updates and stale callbacks from disconnected renderers.
-
-Highlights last 900 milliseconds and own separate overlays. A private scheduler requests one frame only while work is active, uses elapsed time after hidden tabs resume, and settles immediately when reduced motion becomes enabled. Persistent base transforms remain separate from transient artwork. Add concrete request variants with their first caller and domain projection. Hand layout, resource-flight destinations, coordinate APIs and generic tween configuration remain deferred.
-
-## Browser verification
-
-The test-only Vite entry `apps/web/test/board.html` uses real SVG decoding and Pixi WebGL. It checks retained delivery during initialization, reconnect replay, generation replacement, resize, highlight pixels, terminal render failure and late initialization cleanup. It exposes no production controls or global handles. Headless tests exercise real Pixi objects and deterministic frame scheduling.
-
-Start `vpr @settle/web#dev --port 5183`, then run `node apps/web/test/verify.mjs` with Playwright available. `PLAYWRIGHT_MODULE` can name an existing absolute Playwright installation and `CHROMIUM_PATH` can select its Chromium executable. `BOARD_TEST_ORIGIN` defaults to `http://127.0.0.1:5183`. Test entries are excluded from the production build by the normal Vite entry graph.
+End-to-end browser verification runs through `apps/web/test/verify-rooms.mjs` against `vpr dev` with Playwright. `PLAYWRIGHT_MODULE` can name an existing absolute Playwright installation and `CHROMIUM_PATH` can select its Chromium executable. `BOARD_TEST_ORIGIN` must be the `url` that `vpr dev` printed.
 
 ## Building artwork coordinates
 
-`pieceSvg({ kind, color })` builds the building geometry through
-`pieceArtwork` and the existing `Artwork` adapters. It supplies the body fill
-explicitly.
+`pieceArtwork({ kind, color })` builds the building geometry through the shared `Artwork` AST adapters (`apps/web/src/canvas/terrain-art.ts` and `apps/web/src/canvas/piece-art.ts`). It supplies the body fill explicitly.
 
-Texture SVGs use the viewbox `-40 -46 92 76`, at 184 by 152 pixels.
-This leaves room around the 1.5-unit outlines, including the city roof.
-The artwork origin maps to normalized texture anchor `(40/92, 46/76)`.
-The road extends from x=-27 to 29 and y=-5 to 9 before its stroke, so its
-bounding-box center is `(1, 2)`, not the artwork origin. An adapter centering
-that footprint on an edge uses anchor `(41/92, 48/76)` before rotation.
-These coordinates place artwork. The engine determines legal placement.
+Each piece symbol is rendered once into the SVG `<defs>` and instanced via `<use>` at its board coordinate. The road extends from x=-27 to 29 and y=-5 to 9 before its stroke, so its bounding-box center is `(1, 2)`, not the artwork origin; `svgBoard` applies `translate(-1 -2)` before rotation and scaling so each road centers on its edge. These coordinates place artwork. The engine determines legal placement.
 
 ## Places to click
 
@@ -79,25 +61,16 @@ These coordinates place artwork. The engine determines legal placement.
 
 A place is found by its engine id, as `id="target-<id>"`, and named by the terrain beside it, such as `Settlement: forest 8, hills 5`. No player reads an id.
 
-The buttons are positioned in percentages of the board's 720 by 660 unit space, with the projection the renderer uses, so they follow every resize without measuring. The element keeps that aspect ratio. Neighbouring vertices are 58 units apart and a vertex button is 56 wide, so vertices never overlap. A road button is a hexagon with its points on the edge's two ends, so roads that meet share no area.
+The buttons are positioned in percentages of the board's 720 by 660 unit space, with the projection the renderer uses, so they follow every resize without measuring. The SVG keeps that aspect ratio (`viewBox="-360 -330 720 660"` and `aspect-board`). Neighbouring vertices are 58 units apart and a vertex button is 56 wide, so vertices never overlap. A road button is a hexagon with its points on the edge's two ends, so roads that meet share no area.
 
 A newer view, a second press of the piece, or Escape hides the places. Focus moves to their group when the player chooses a piece or must place something, and Tab goes through them.
 
 ## Pieces
 
-The app Model holds the latest view the room sent its seat and derives minimal complete pieces for each board projection. The scene reconciles roads and buildings by edge and vertex ID, including removals on same-board reset. Skipped projections cannot lose occupancy. Semantic seat colors map once to the piece palette in `canvas/art.ts`, which the seat cards share, and each connection acquires scoped road, settlement, and city textures for all four colors.
-
-`canvas/board-textures.ts` owns SVG decoding, Pixi texture creation, and scoped source
-release for terrain, robber, and pieces. The isolated `test/pieces.html` fixture
-uses the same piece acquisition as the renderer. It renders all twelve textures
-through WebGL, checks explicit seat fills and full outlines against padded SVG
-artwork, and checks texture and source destruction on scope closure after success,
-SVG decode failure, and initialization failure.
+The app Model holds the latest view the room sent its seat and derives minimal complete `Pieces` (`apps/web/src/canvas/board-renderer.ts`) for each render. Semantic seat colors map once to the piece palette (`pieceColors` in `canvas/art.ts`), which the seat cards and stock panel share. `svgBoard` defines all twelve road, settlement, and city symbols once in `<defs>` and reconciles road and building `<use>` elements by edge and vertex ID, sorting buildings by y-coordinate for overlap order.
 
 ## Session and normal pieces
 
-`BoardProjection.pieces` carries complete roads, buildings with settlement or city kind, generation, seat colors, and the robber's hex. It contains no hands, targets or GameView. The adapter projects model topology without another adjacency graph.
+`Pieces` carries complete roads, buildings with settlement or city kind, generation, seat colors, and the robber's hex. It contains no hands, targets or GameView. The renderer projects model topology without another adjacency graph.
 
-Roads retain identity by edge. Buildings retain identity by vertex. A city replaces the existing sprite texture, anchor, and scale. Cloned or skipped snapshots converge directly. Generation changes remove old pieces. Animation acknowledgements only remove presentation requests.
-
-The room owns Setup or Game and every random draw. No renderer acknowledgement advances rules. Every projection includes the live robber position, so coalescing can skip intermediate moves without retaining a stale sprite.
+Roads retain identity by edge key. Buildings retain identity by vertex and kind key, so upgrading a settlement to a city replaces the `<use>` href and scale directly. The room owns Setup or Game and every random draw. Every view includes the live robber position.

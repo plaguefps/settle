@@ -1,7 +1,6 @@
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
-import { Option } from "effect"
-import { Message } from "../app/message"
+import { type Message } from "../app/message"
 import { screenPieces, type Screen } from "../app/screen"
 import { cn } from "../cn"
 import { actionPanel } from "./actions"
@@ -13,32 +12,15 @@ import { seatSummaries } from "./seat-summaries"
 import { bankStock, piecesLeft } from "./stock"
 import { turnStatus } from "./turn-status"
 
-const boardBox = ({ screen, h }: { readonly screen: Screen; readonly h: Html.H<Message> }) => {
-	const { table, ui } = screen
-
-	return h.div
-		.class(cn("relative mx-auto w-full max-w-board narrow:-order-1 narrow:max-w-none"))
-		.children(
-			boardView({
-				board: table.board,
-				animations: { generation: table.view.generation, requests: ui.animationRequests },
-				pieces: screenPieces(screen),
-				onAnimationFinished: Message.FinishedBoardAnimation,
-				h,
-				onFailure: Message.FailedBoardRendering,
-			}),
-			boardTargets({ screen, h }),
-			...ui.renderError.pipe(
-				Option.map(error =>
-					h.p
-						.attr("role", "alert")
-						.class(cn("absolute inset-x-1/5 top-2/5 text-center"))
-						.children(error),
-				),
-				Option.toArray,
-			),
-		)
-}
+const boardBox = ({ screen, h }: { readonly screen: Screen; readonly h: Html.H<Message> }) =>
+	h.div.class(cn("relative mx-auto w-full max-w-board narrow:-order-1 narrow:max-w-none")).children(
+		boardView({
+			board: screen.table.board,
+			pieces: screenPieces(screen),
+			h,
+		}),
+		boardTargets({ screen, h }),
+	)
 
 /**
  * The game screen. A wide window puts the actions and the log to the left of

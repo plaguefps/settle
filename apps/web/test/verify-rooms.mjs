@@ -296,7 +296,7 @@ const openRoom = (browser, count) =>
 
 		for (const seat of seats) {
 			yield* p(() => seat.page.locator("#turn-status").waitFor())
-			yield* p(() => seat.page.locator("settle-board canvas").waitFor())
+			yield* p(() => seat.page.locator('[data-slot="board"]').waitFor())
 		}
 
 		yield* sync(seats)
@@ -327,8 +327,8 @@ const actorOf = seats =>
 
 const canvasPoint = (page, id) =>
 	Effect.gen(function* () {
-		yield* p(() => page.locator("settle-board").scrollIntoViewIfNeeded())
-		const bounds = yield* p(() => page.locator("settle-board canvas").boundingBox())
+		yield* p(() => page.locator('[data-slot="board"]').scrollIntoViewIfNeeded())
+		const bounds = yield* p(() => page.locator('[data-slot="board"]').boundingBox())
 		const scale = Math.min(bounds.width / 720, bounds.height / 660)
 
 		if (Str.startsWith("h:")(id)) {
@@ -702,7 +702,7 @@ const setupJourney = browser =>
 					[360, 740],
 				]) {
 					yield* p(() => host.setViewportSize({ width, height }))
-					yield* p(() => host.locator("settle-board").scrollIntoViewIfNeeded())
+					yield* p(() => host.locator('[data-slot="board"]').scrollIntoViewIfNeeded())
 
 					const fits = yield* p(() =>
 						host.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
@@ -2140,7 +2140,7 @@ const soloJourney = browser =>
 		yield* p(() =>
 			page.getByRole("button", { name: "Start game with 3 seats", exact: true }).click(),
 		)
-		yield* p(() => page.locator("settle-board canvas").waitFor())
+		yield* p(() => page.locator('[data-slot="board"]').waitFor())
 
 		for (let placed = 0; placed < 4; placed++) {
 			const decision = yield* nextDecision(page)
@@ -2302,7 +2302,7 @@ const pauseJourney = browser =>
 		yield* p(() =>
 			lobby.page.getByRole("button", { name: "Start game with 3 seats", exact: true }).click(),
 		)
-		yield* p(() => lobby.page.locator("settle-board canvas").waitFor())
+		yield* p(() => lobby.page.locator('[data-slot="board"]').waitFor())
 		yield* placeCentral(lobby.page)
 		yield* placeCentral(lobby.page)
 
@@ -2357,7 +2357,7 @@ const pauseJourney = browser =>
 		)
 
 		// The seat is still the player's: its own piece is accepted.
-		yield* p(() => own.tab.page.locator("settle-board canvas").waitFor())
+		yield* p(() => own.tab.page.locator('[data-slot="board"]').waitFor())
 		yield* placeCentral(own.tab.page)
 		yield* logShows(own.tab.page, "^You built a settlement$")
 		process.stdout.write(

@@ -1,5 +1,3 @@
-import { Array, String as Str, pipe } from "effect"
-
 export type ArtworkAttribute = readonly [
 	(
 		| "d"
@@ -72,18 +70,3 @@ export const artwork = {
 		value,
 	],
 }
-
-const escapeAttribute = (value: string) =>
-	pipe(
-		value,
-		Str.replaceAll("&", "&amp;"),
-		Str.replaceAll('"', "&quot;"),
-		Str.replaceAll("<", "&lt;"),
-	)
-
-export const artworkSvg = (art: Artwork): string =>
-	`<${art.tag}${pipe(
-		art.attributes,
-		Array.map(([name, value]) => ` ${name}="${escapeAttribute(value)}"`),
-		Array.join(""),
-	)}>${pipe(art.children, Array.map(artworkSvg), Array.join(""))}</${art.tag}>`

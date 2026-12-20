@@ -20,6 +20,6 @@ The seat cards show played Knights, road length, points, and either award by nam
 
 ## Evidence boundaries
 
-Record every public card effect as observed or unobserved. A random deck does not guarantee coverage. Scene tests in `apps/web/src/app/game.scene.test.ts` cover every effect against a fake room, and real Pixi scene tests cover equal clones, skipped projections and reset. These do not count as public purchases or natural victory. The renderer runner covers adapter resize.
+Record every public card effect as observed or unobserved. A random deck does not guarantee coverage. Scene tests in `apps/web/src/app/game.scene.test.ts` cover every effect against a fake room, and `apps/web/src/canvas/svg-board.test.ts` covers SVG board rendering. These do not count as public purchases or natural victory.
 
 `verify-rooms.mjs` (journey `parity`) plays Year of Plenty by keyboard through choose, cancel and play, and records `document.activeElement` at each step. Around a purchase it asserts that only the buyer's listed hand grows, and that the buyer's tab still lists it after ending the turn. `verify-rooms.mjs` (journey `game`) buys and plays cards through public controls in a full room game and reports which kinds it played. Follow the [full-game acceptance map](full-game.md) for a new run and the bounded evidence record. A prior recording or fixture victory never passes a new public journey.

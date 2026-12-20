@@ -22,10 +22,7 @@ export type Table =
 			readonly running: boolean
 	  }
 
-type Ui = Pick<
-	AppModel,
-	"animationRequests" | "placementError" | "buildKind" | "lastRoll" | "log" | "renderError"
->
+type Ui = Pick<AppModel, "placementError" | "buildKind" | "lastRoll" | "log">
 
 export type Screen = {
 	readonly table: Table

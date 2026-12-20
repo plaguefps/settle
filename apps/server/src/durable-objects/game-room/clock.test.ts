@@ -673,7 +673,7 @@ describe("idle players", () => {
 
 				for (let round = 0; round < 3; round++) {
 					// The roll and the turn both run out, with one exchange at the bank between them.
-					room = rig((yield* alarm(room)).room, { A: hand({ lumber: 16 }) })
+					room = rig((yield* alarm(room)).room, { A: hand({ lumber: 4 }) })
 					room = yield* play(room, "A", maritime(room))
 					room = yield* sitOut(room, "A")
 					room = yield* roundToA(room)

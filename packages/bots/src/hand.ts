@@ -1,5 +1,5 @@
 import { Resource } from "@settle/game-model"
-import { Array, Record } from "effect"
+import { Array, Option, Record } from "effect"
 
 /** Cards by resource. */
 export type Hand = Readonly<Record<Resource, number>>
@@ -18,6 +18,10 @@ export const covers =
 	(cost: Hand) =>
 	(hand: Hand): boolean =>
 		deficit(cost)(hand) === 0
+
+/** The resource of `cards` that are all of one kind, such as one side of a projected bank trade. */
+export const resourceIn = (cards: Hand): Resource =>
+	Option.getOrThrow(Array.findFirst(Resource.literals, r => cards[r] > 0))
 
 /** A hand after paying `cost`. */
 export const minus =

@@ -188,8 +188,7 @@ describe("after the roll", () => {
 
 		expect(act(actionsView({ maritime }, { own }))).toMatchObject({
 			kind: "maritime",
-			give: "lumber",
-			receive: "grain",
+			terms: { give: { lumber: 3 }, receive: { grain: 1 } },
 		})
 
 		// The port takes three of a kind, and the ore is for the city.
@@ -222,8 +221,7 @@ describe("after the roll", () => {
 
 		expect(act(actionsView({ maritime }, { own, buildings, roads }))).toMatchObject({
 			kind: "maritime",
-			give: "brick",
-			receive: "ore",
+			terms: { give: { brick: 3 }, receive: { ore: 1 } },
 		})
 	})
 

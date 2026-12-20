@@ -1,10 +1,10 @@
 import type { Html } from "effect/ui/html"
 import { type SeatId } from "@settle/game-engine"
 import { type LobbyView } from "@settle/protocol"
-import { cn } from "cn"
 import { Array, Option } from "effect"
 import { Message } from "../app/message"
 import { ClaimSeat, CreateRoom, inviteLink, type AppModel } from "../app/root"
+import { cn } from "../cn"
 import { button } from "./styles"
 
 const panel = cn("mt-6 grid max-w-lobby gap-3 text-15 leading-normal")

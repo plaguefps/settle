@@ -574,8 +574,7 @@ describe("own-turn victory and terminal freeze", () => {
 			{
 				kind: "maritime",
 				expected,
-				give: "lumber",
-				receive: "brick",
+				terms,
 			},
 			{
 				kind: "propose-trade",

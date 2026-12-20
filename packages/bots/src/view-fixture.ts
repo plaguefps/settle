@@ -218,13 +218,25 @@ export const inland = (keep: (id: VertexId) => boolean) =>
 		Array.findFirst(board.vertices, vertex => vertex.edges.length === 3 && keep(vertex.id)),
 	)
 
-export const allTrades = (expected: Actions["endTurn"]["expected"]) =>
-	Array.flatMap(Resource.literals, give =>
+export const allTrades = (expected: Actions["endTurn"]["expected"]) => {
+	const { turn } = projectFor({ game: afterRoll(), viewer: "A" })
+
+	// The fixture always projects seat A's actions.
+	if (turn.kind !== "actions") throw new Error("Expected actions")
+	const { rates } = turn
+
+	return Array.flatMap(Resource.literals, give =>
 		Array.map(
 			Array.filter(Resource.literals, receive => receive !== give),
-			receive => ({ kind: "maritime", expected, give, receive }) as const,
+			receive =>
+				({
+					kind: "maritime",
+					expected,
+					terms: { give: { ...empty, [give]: rates[give] }, receive: { ...empty, [receive]: 1 } },
+				}) as const,
 		),
 	)
+}
 
 /** Vertices of a way over the board, each joined to the next by one edge and touching no other. */
 const way = (from: VertexId, steps: number): ReadonlyArray<VertexId> => {

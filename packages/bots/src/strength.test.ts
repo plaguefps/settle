@@ -110,7 +110,10 @@ describe("winning this turn", () => {
 	it("trades with the bank for the card that wins", () => {
 		const view = nine({ ore: 3, grain: 1, wool: 4 })
 
-		expect(act(view)).toMatchObject({ kind: "maritime", give: "wool", receive: "grain" })
+		expect(act(view)).toMatchObject({
+			kind: "maritime",
+			terms: { give: { wool: 3 }, receive: { grain: 1 } },
+		})
 	})
 
 	it("plays the Knight that brings Largest Army and the win, even before the roll", () => {
@@ -181,7 +184,7 @@ describe("winning this turn", () => {
 		const bank = { ...view.view.bank, grain: 0 }
 
 		expect(act({ ...view, view: { ...view.view, bank } })).not.toMatchObject({
-			receive: "grain",
+			terms: { receive: { grain: 1 } },
 		})
 	})
 })

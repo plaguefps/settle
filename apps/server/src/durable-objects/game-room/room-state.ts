@@ -106,7 +106,7 @@ export const Lobby = Schema.Struct({
 })
 
 /**
- * Player seats whose turn clock ran out. The bot plays every decision they owe at
+ * Player seats whose player went idle (`idleTurnLimit`). The bot plays every decision they owe at
  * its pace until the player joins again. Public: every view lists them.
  */
 export const Absent = Schema.Array(SeatId).check(
@@ -239,7 +239,7 @@ const LayoutFourRoom = Schema.toCodecJson(
 const upgradeFour = (room: typeof LayoutFourRoom.Type): RoomState =>
 	room.kind === "lobby"
 		? room
-		: { ...room, clock: { ...room.clock, standIn: Option.none() }, absent: [] }
+		: { ...room, clock: { ...room.clock, standIn: Option.none(), idle: [] }, absent: [] }
 
 /** Layouts 2 and 3 hold every field layout 4 does except the clocks and `auto`. */
 const LayoutTwoRoom = Schema.toCodecJson(

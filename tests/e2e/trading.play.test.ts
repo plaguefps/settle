@@ -5,6 +5,7 @@ import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
 import {
 	clock,
+	endTurn,
 	expectConverged,
 	logged,
 	pace,
@@ -15,14 +16,13 @@ import {
 	storedRoom,
 	type Tab,
 	type Table,
+	turn,
 	untilShown,
 } from "./table"
 
 const accept = byId("trade-accept")
 
 const decline = byId("trade-close-recipient")
-
-const endTurn = Locator.text("End turn")
 
 /** Every resource, in the order the page lists them. */
 const resources = ["lumber", "wool", "grain", "brick", "ore"] as const
@@ -68,17 +68,23 @@ const listed = (cards: Hand) =>
 		", ",
 	)
 
-const written = (terms: TradeTerms) =>
-	`give ${listed(terms.give)}; request ${listed(terms.receive)}`
+const written = (terms: TradeTerms) => `${listed(terms.give)} for ${listed(terms.receive)}`
+
+/** The log's newest line, which is its first. */
+const newest = ({ page }: Tab) =>
+	Option.map(
+		Array.head(page.root.all(Locator.inside(byId("game-log"), Locator.tag("p")))),
+		Locator.textOf,
+	)
 
 /** A hand after giving `out` and taking `back`. */
 const swapped = (hand: Hand, out: Hand, back: Hand): Hand =>
 	Record.map(hand, (count, resource) => count - out[resource] + back[resource])
 
-/** The own-hand ledger, which only the seat's own panel shows. */
-const ownHand = Locator.inside(Locator.attr("data-slot", "seat-summaries"), Locator.tag("dl"))
+/** The player's own hand, below the board. */
+const ownHand = Locator.attr("data-slot", "resources")
 
-/** The player's own panel lists `hand`. */
+/** The page lists `hand` as the player's own. */
 const showsHand = ({ page }: Tab, hand: Hand) =>
 	page.expect(ownHand).toHaveText(
 		Array.join(
@@ -119,27 +125,13 @@ describe("a player trading with two bots", () => {
 				const mine = yield* handOf(table, "A")
 				const theirs = yield* handOf(table, from)
 
-				yield* page
-					.expect(
-						Locator.text(
-							`Seat ${from} offers you ${listed(terms.give)} for your ${listed(terms.receive)}.`,
-						),
-					)
-					.toExist()
-				yield* page.expect(logged(`Seat ${from} offered seat A ${written(terms)}.`)).toExist()
-				yield* page.expect(clock).toHaveText(/^Seat A to answer the trade offer: 10 s left\./)
+				yield* page.expect(turn).toHaveText(`Seat ${from} offers you a trade`)
+				yield* page.expect(logged(`Seat ${from} offered you ${written(terms)}`)).toExist()
+				yield* page.expect(clock).toHaveText("10s")
 				expect(Array.last(A.focused)).toEqual(Option.some("trade-close-recipient"))
 
 				yield* page.click(answer === "accepted" ? accept : decline)
-				yield* page
-					.expect(
-						logged(
-							answer === "accepted"
-								? `Seat A accepted seat ${from} to seat A: ${written(terms)}. Both payments transferred. Bank unchanged.`
-								: `Seat A closed seat ${from} to seat A: ${written(terms)}. No cards moved.`,
-						),
-					)
-					.toExist()
+				expect(newest(A)).toEqual(Option.some(`You ${answer}`))
 
 				const paid = answer === "accepted"
 				const hand = paid ? swapped(mine, terms.receive, terms.give) : mine
@@ -149,7 +141,8 @@ describe("a player trading with two bots", () => {
 				yield* showsHand(A, hand)
 				yield* page.expect(decline).toBeAbsent()
 				expect(Array.last(A.focused)).toEqual(Option.some("turn-status"))
-				yield* page.expect(clock).toHaveText(`Seat ${from} to finish the turn: the bot is playing.`)
+				yield* page.expect(turn).toHaveText(`Seat ${from} is playing`)
+				yield* page.expect(clock).toHaveText("")
 				yield* expectConverged(table, [A])
 			}
 
@@ -172,22 +165,18 @@ describe("a player trading with two bots", () => {
 					const terms = { give: { ...none, [give]: 1 }, receive: { ...none, [receive]: 1 } }
 					const mine = yield* handOf(table, "A")
 
-					yield* page.click("Propose as seat A to seat B")
-					yield* page.type(byId(`trade-give-${give}`), "1")
-					yield* page.type(byId(`trade-receive-${receive}`), "1")
-					yield* page.click("Send offer")
-					yield* page.expect(logged(`Seat A offered seat B ${written(terms)}.`)).toExist()
-					yield* page
-						.expect(clock)
-						.toHaveText(/^Seat B to answer the trade offer: the bot is playing\./)
+					yield* page.click(byId("trade-open"))
+					yield* page.click(byId(`trade-give-${give}`))
+					yield* page.click(byId(`trade-get-${receive}`))
+					yield* page.click(byId("trade-to-B"))
+					expect(newest(A)).toEqual(Option.some(`You offered Seat B ${written(terms)}`))
+					yield* page.expect(turn).toHaveText("Waiting for Seat B to answer")
 					yield* passes(table, pace - 1)
 					yield* page.expect(byId("trade-close-proposer")).toExist()
 					yield* passes(table, 1)
 					yield* page.expect(byId("trade-close-proposer")).toBeAbsent()
 
-					const took = `Seat B accepted seat A to seat B: ${written(terms)}. Both payments transferred. Bank unchanged.`
-
-					const taken = page.root.all(logged(took)).length > 0
+					const taken = Option.contains(newest(A), "Seat B accepted")
 					const hand = taken ? swapped(mine, terms.give, terms.receive) : mine
 
 					yield* holds(table, "A", hand)
@@ -196,7 +185,7 @@ describe("a player trading with two bots", () => {
 					return taken
 				})
 
-			for (let turn = 0; turn < 12; turn++) {
+			for (let turns = 0; turns < 12; turns++) {
 				yield* page.click(roll)
 				yield* untilShown(table, A, endTurn)
 				const mine = yield* handOf(table, "A")

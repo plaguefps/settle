@@ -321,8 +321,8 @@ const expectClockInvariants = (room: RoomState) => {
  * Whole games where no seat ever acts: the host starts the room, and from then
  * on only the room's clocks move it, exactly as the Durable Object's alarm
  * would. Time is `TestClock`, jumped to each deadline in turn. With `rejoins`,
- * an absent seat sometimes joins again between alarms, then idles until its
- * turn clock runs out again.
+ * an absent seat sometimes joins again between alarms, then idles through its
+ * turns until it is absent again.
  */
 const playIdleGame = ({
 	seats,

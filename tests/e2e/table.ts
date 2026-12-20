@@ -352,32 +352,44 @@ export const clock = byId("clock-status")
 export const logged = (line: string) =>
 	Locator.inside(Locator.attr("aria-label", "Game log"), Locator.text(line))
 
-/** The line that says the bot plays `seat` until its player joins again. */
-export const away = (seat: SeatId) => Locator.inside(clock, Locator.text(`Seat ${seat} is away`))
+/** The sentence that says what happens now, or what this seat must do. */
+export const turn = byId("turn-status")
+
+/** The card of `seat` beside the board. */
+export const seatCard = (seat: SeatId) => Locator.attr("aria-label", `Seat ${seat}`)
+
+/** The tag that says the bot plays `seat` until its player joins again. */
+export const away = (seat: SeatId) =>
+	Locator.inside(seatCard(seat), Locator.text("Away", { exact: true }))
 
 /** The clocks every room here runs with. */
 export const { pace, cleanup } = defaultClockRules
 
-const target = byId("placement-target")
+/** The places on the board this tab may press. */
+export const targets = Locator.inside(byId("board-targets"), Locator.tag("button"))
 
-const targets = Locator.inside(target, Locator.tag("option"))
-
-/** The seat in `tab` places its piece on the first target it is offered, and returns that target. */
-// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a step, called with its tab as every step is.
-export const places = ({ page }: Tab, piece: "settlement" | "road") =>
+/** Presses the first place the board offers in `tab`, and returns its id. */
+const pressesFirstTarget = ({ page }: Tab) =>
 	Effect.gen(function* () {
-		// The first option asks for a choice.
-		const choice = yield* Effect.fromOption(Array.get(page.root.all(targets), 1))
+		const target = yield* Effect.fromOption(Array.head(page.root.all(targets)))
+		const id = yield* Effect.fromNullishOr(target.attrs?.id)
 
-		const id = yield* Effect.fromNullishOr(choice.attrs?.value)
-
-		yield* page.change(target, id)
-		yield* page.click(`Place ${piece}`)
+		yield* page.click(byId(id))
 
 		return id
 	})
 
+/** The seat in `tab` places its piece on the first target it is offered. */
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a step, called with its tab as every step is.
+export const places = (tab: Tab, piece: "settlement" | "road") =>
+	Effect.gen(function* () {
+		yield* tab.page.expect(turn).toHaveText(new RegExp(`^Place a ${piece}`))
+		yield* pressesFirstTarget(tab)
+	})
+
 export const roll = byId("roll")
+
+export const endTurn = byId("end-turn")
 
 /** Lets the bots move, one at a time, until `tab` shows `ready`. */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a step, called with its table as every step is.
@@ -393,22 +405,20 @@ export const untilShown = (table: Table, tab: Tab, ready: Locator.Locator) =>
 	})
 
 /** The player rolls, moves the robber if the roll was a seven, and ends the turn. */
-export const takesTurn = ({ page }: Tab) =>
+export const takesTurn = (tab: Tab) =>
 	Effect.gen(function* () {
+		const { page } = tab
+
 		yield* page.click(roll)
 
-		if (page.root.all(Locator.text("Robber hex target")).length > 0) {
-			// The first option asks for a choice.
-			const hex = yield* Effect.fromOption(Array.get(page.root.all(targets), 1))
-			const id = yield* Effect.fromNullishOr(hex.attrs?.value)
-
-			yield* page.change(target, id)
-			yield* page.click("Move robber to hex")
+		if (page.root.all(targets).length > 0) {
+			yield* page.expect(turn).toHaveText("Move the robber")
+			yield* pressesFirstTarget(tab)
 
 			if (page.root.all(byId("victim-0")).length > 0) yield* page.click(byId("victim-0"))
 		}
 
-		yield* page.click("End turn")
+		yield* page.click(endTurn)
 	})
 
 /** The room as it is stored, which must still be there. */
@@ -451,7 +461,7 @@ export const startPlaying = (table: Table) =>
 		yield* passes(table, 8 * pace)
 		yield* places(A, "settlement")
 		yield* places(A, "road")
-		yield* A.page.expect(clock).toHaveText("Seat A to roll: 10 s left.")
+		yield* A.page.expect(clock).toHaveText("10s")
 
 		return A
 	})

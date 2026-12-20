@@ -1,4 +1,4 @@
-import type { BoardAttempt, Pieces } from "./board-renderer"
+import type { Pieces } from "./board-renderer"
 import type { TextStyleOptions } from "pixi.js"
 import { Board, VertexId, EdgeId, HexId, PortId } from "@settle/game-model"
 import { Array, MutableHashMap, Option, Schema } from "effect"
@@ -71,53 +71,17 @@ const numberToken = (number: number) => {
 	return node
 }
 
-const topology = (board: Board) => {
-	const node = new Container({ label: "topology" })
-	const lines = new Graphics()
-
-	for (const item of board.edges) {
-		const [a, b] = item.vertices
-		const p = vertex(board, a)
-		const q = vertex(board, b)
-		const distance = Math.hypot(q.x - p.x, q.y - p.y)
-
-		for (let start = 0; start < distance; start += 9) {
-			const end = Math.min(start + 5, distance)
-			lines.moveTo(p.x + ((q.x - p.x) * start) / distance, p.y + ((q.y - p.y) * start) / distance)
-			lines.lineTo(p.x + ((q.x - p.x) * end) / distance, p.y + ((q.y - p.y) * end) / distance)
-		}
-	}
-
-	lines.stroke({ color: "#f9f1c6", width: 3 })
-
-	for (const item of board.vertices) {
-		const p = project(item.point)
-		lines.circle(p.x, p.y, 4).fill("#113f54").stroke({ color: "#fff8dc", width: 2 })
-	}
-
-	node.addChild(lines)
-
-	return node
-}
-
 interface SceneTextures {
 	readonly tileTextures: Record<Board["hexes"][number]["face"]["terrain"], Texture>
 	readonly pieceTextures: PieceTextures
-	readonly attempted: (attempt: BoardAttempt) => void
 	readonly robberTexture: Texture
 }
 
-export const makeBoardScene = ({
-	tileTextures,
-	robberTexture,
-	pieceTextures,
-	attempted,
-}: SceneTextures) => {
+export const makeBoardScene = ({ tileTextures, robberTexture, pieceTextures }: SceneTextures) => {
 	const root = new Container()
 	const frame = root.addChild(new Container())
 	const tileLayer = root.addChild(new Container())
 	const portLayer = root.addChild(new Container())
-	const topologyLayer = root.addChild(new Container())
 	const effects = root.addChild(new Container())
 	const robber = root.addChild(new Sprite(robberTexture))
 	robber.label = "robber"
@@ -140,12 +104,12 @@ export const makeBoardScene = ({
 		{ readonly node: Container; readonly port: Board["ports"][number] }
 	>()
 
-	const pieces = makePieceScene({ textures: pieceTextures, attempted })
+	const pieces = makePieceScene({ textures: pieceTextures })
 	root.addChild(pieces.root)
 
 	let previous: Option.Option<Board> = Option.none()
 
-	const present = (board: Board, isTopologyVisible: boolean, presentation: Pieces) => {
+	const present = (board: Board, presentation: Pieces) => {
 		const geometryChanged =
 			Option.isNone(previous) ||
 			!verticesEqual(previous.value.vertices, board.vertices) ||
@@ -291,13 +255,7 @@ export const makeBoardScene = ({
 			MutableHashMap.set(ports, port.id, { port, node })
 		}
 
-		if (geometryChanged) {
-			for (const child of topologyLayer.removeChildren()) child.destroy({ children: true })
-			topologyLayer.addChild(topology(board))
-		}
-
-		topologyLayer.visible = isTopologyVisible
-		pieces.present(board, presentation, id => vertex(board, id), geometryChanged)
+		pieces.present(board, presentation, id => vertex(board, id))
 		previous = Option.some(board)
 	}
 

@@ -220,7 +220,7 @@ const walk = (seed: number, seatCount: 3 | 4, steps: number) => {
 			({ attempt }) =>
 				!("placement" in attempt) &&
 				attempt.kind === "maritime" &&
-				(attempt.receive === "wool" || attempt.receive === "grain" || attempt.receive === "ore"),
+				attempt.terms.receive.wool + attempt.terms.receive.grain + attempt.terms.receive.ore > 0,
 		)
 
 		const choice = Option.isSome(buy)

@@ -40,7 +40,7 @@ describe("attempts", () => {
 				.expectHas(SendFrame.make({ message: { kind: "submit", id: 2, attempt } }))
 				.pipe(room.as("A").answered(2))
 			expect(s.model.placementError).toEqual(
-				Option.some("The room rejected that action: stale-token. Choose a current action."),
+				Option.some("The game moved on before that move arrived. Try again."),
 			)
 			expect(s.model.held).toEqual(room.tab("A").held)
 		})
@@ -60,9 +60,7 @@ describe("attempts", () => {
 				.send(Message.AttemptedTurn({ attempt }))
 				.expectHas(SendFrame.make({ message: { kind: "submit", id: 1, attempt } }))
 				.pipe(room.as("B").answered(1))
-			expect(s.model.placementError).toEqual(
-				Option.some("The room rejected that action: it belongs to another seat."),
-			)
+			expect(s.model.placementError).toEqual(Option.some("That was not your move to make."))
 			expect(s.model.held).toEqual(room.tab("B").held)
 		})
 
@@ -85,9 +83,7 @@ describe("attempts", () => {
 			s.given(placing.tab("B"))
 				.send(Message.AttemptedPlacement({ attempt: { kind: "setup", attempt: placement } }))
 				.pipe(placing.as("B").answered(1))
-			expect(s.model.placementError).toEqual(
-				Option.some("The room rejected that action: it belongs to another seat."),
-			)
+			expect(s.model.placementError).toEqual(Option.some("That was not your move to make."))
 		})
 
 		expect(placing.table()).toEqual({ kind: "placing", setup })

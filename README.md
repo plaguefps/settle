@@ -21,43 +21,40 @@ A seat belongs to the browser that joined. Reloading or reconnecting returns to 
 
 Each browser shows only its own resources and development cards. Other seats appear as card counts. The room rolls the dice, shuffles the deck, and draws stolen cards.
 
-Every decision runs on a clock that every seat can see. When a clock runs out, the room makes that decision for the seat. If your placement or turn runs out of time, the room also disconnects you for inactivity and a bot plays your seat at once from then on; every seat sees that you are away. Choose **Join again**, or open the invite link, to take your seat back where the bot left off. The page never reconnects on its own after an inactivity disconnect, and a page that lost its network while you were away does not take your seat back when the network returns: it shows the disconnect and waits for **Join again**.
+Every decision runs on a clock that every seat can see. When a clock runs out, the room makes that decision for the seat. If your turn runs out of time, it ends and you keep your cards. If you do nothing at all for two of your turns in a row, or for a whole turn of the initial placement, the room disconnects you for inactivity and a bot plays your seat from then on; every seat sees that you are away. Choose **Join again**, or open the invite link, to take your seat back where the bot left off. The page never reconnects on its own after an inactivity disconnect, and a page that lost its network while you were away does not take your seat back when the network returns: it shows the disconnect and waits for **Join again**.
 
 The game goes on without you only while another player is connected. When the last player leaves, alone with bots or not, the game pauses: no clock runs and no bot moves. The room stays open for one hour. Open the invite link within it and the game continues where it stopped, with the time each clock had left. After an hour with nobody connected the room is deleted, whether it is a lobby, a running game, or a finished one.
 
 ## Initial placement
 
-On your turn, click or tap a marked vertex to place a settlement, then a marked edge to place its touching road. Alternatively, choose a target from the labeled selector and confirm with **Place settlement** or **Place road**.
+On your turn the board marks every place you may build. Click or tap one to place your settlement, then one beside it for its road. The status bar above the board always says what to do next.
 
-For keyboard play, Tab to the target selector, use arrows to choose a target, then Tab to the Place button. Press Enter or Space to confirm. Focus returns to the selector after each piece.
+For keyboard play, focus moves to the board's places when it is your turn. Press Tab to go through them, and Enter or Space to choose one. A screen reader hears each place by the terrain around it, such as `Settlement: forest 8, hills 5`.
 
-Seats place in forward order, then reverse order. Each seat places two settlements and two roads. The second settlement grants resources from adjacent productive hexes immediately. Seat panels show remaining pieces and owned locations.
+Seats place in forward order, then reverse order. Each seat places two settlements and two roads. The second settlement grants resources from adjacent productive hexes immediately.
 
 ## Turns
 
-After the final road, seat A can **Roll dice**. Non-seven rolls produce resources from matching hexes. Choose **Build piece** to show legal road, settlement, or city targets. Select a target and confirm, or click its board marker. Costs, bank, hands, and remaining pieces update after each purchase. **End turn** passes play to the next seat.
+After the final road, seat A can **Roll dice**. Non-seven rolls produce resources from matching hexes. Press **Road**, **Settlement** or **City** to mark its legal places on the board, then click one. Press the piece again, or Escape, to put it back. Each button shows its cost, and says why you cannot use it when you can afford it. **End turn** passes play to the next seat.
 
-A seven grants no resources. Each seat holding more than seven cards discards half, rounded down, in seat order, from its own browser. Enter all five resource counts and confirm **Discard cards**. The roller then selects a different **Robber hex target** or clicks an H marker, and chooses an adjacent opponent explicitly, including one with an empty hand. A nonempty hand yields one random card. Play returns to building and ending the turn without another roll.
+A seven grants no resources. Each seat holding more than seven cards discards half, rounded down, in its own browser, all at the same time. Press cards in your hand to pick them, then **Discard**. The roller then clicks a different hex for the robber and chooses who to steal from, including an opponent with an empty hand. A nonempty hand yields one random card, which only the thief and the victim can read in their logs. Play returns to building and ending the turn without another roll.
 
-## Bank and port exchanges
+Beside the board you always see what the bank holds, with the development cards left to buy, and how many roads, settlements and cities you can still build. The game log lists what everyone did, newest first. It never names a place on the board.
 
-During actions, choose **Bank or owned-port exchange**, then **Exchange cards**. Each command receives one card. Payment is four cards, three with an owned generic port, or two for the outgoing resource with its matching port. A settlement or city at either actual port endpoint grants access. Roads and nearby buildings do not. The selector shows payment and unavailable reasons. Focus returns to the selector for another exchange. Seven must finish before trading resumes.
+## Trades
 
-## Player trades
+After you roll, choose **Trade**. Press the resources you give and the ones you want, one press for each card; the minus below a resource takes one back. Then send the same trade where you like:
 
-After the active seat rolls and while no offer is open, the active seat can propose to any other seat, and every other seat can propose to the active seat. Enter Give and Request counts, then **Send offer**. The recipient can accept, counter with new terms, or decline. The proposer can cancel. Counters reverse the roles and require explicit acceptance. Only acceptance moves cards; the bank stays unchanged. An unaffordable request can still be countered or closed. Ordinary actions resume after acceptance or close.
+- **Trade with the bank** takes one card for four equal ones, three with an owned generic port, or two of the resource of an owned matching port. The builder shows your rate under each resource. Trades stack: at three for one, three brick and three ore buy two lumber at once. A settlement or city at either end of the port gives you its rate; roads do not.
+- **Offer to Seat B** asks a player. While no offer is open, the active seat can propose to any other seat, and every other seat can propose to the active one.
 
-The typed trade, discard, and card-choice fields are provisional. When any seat acts, the other browsers clear one that is still being filled in.
+The other player can accept, decline, or counter. **Counter** opens the same builder filled in with the offer. You can cancel your own offer while it waits. Only acceptance moves cards, and an offer that asks for cards you do not hold can still be countered or declined. Ordinary actions resume after acceptance or close. When any seat acts, a trade that you are still putting together is cleared.
 
 ## Development cards
 
-Buy a development card during actions for one ore, wool, and grain. The log never names the card. Your own browser always lists your ready and bought-this-turn cards. Other players see none of them. New action cards wait until your next turn; victory points count immediately and cannot be played.
+Buy a development card during actions for one ore, wool, and grain. Your log names the card; the others only read that you bought one. Your hand always lists your cards, and marks those that wait for your next turn. Other players see only how many you hold. New action cards wait until your next turn; victory points count immediately and cannot be played.
 
-Play one ready action card before or after rolling. Knight requires robber movement and victim choice. Road Building requires each projected free road through **Free road target** or a canvas marker. Year of Plenty and Monopoly open native resource selectors. **Cancel card choice** spends nothing. The terminal status reports exact total points and the hidden contribution.
-
-## Board controls
-
-**Show topology** overlays the board's shared intersections and edges. The room generates the board when it is created.
+Play one ready action card before or after rolling, with the buttons in your hand. Knight moves the robber and steals. Road Building marks the places for two free roads. Year of Plenty and Monopoly ask for resources, and the last one you press plays the card; **Cancel** or Escape spends nothing. When someone wins, the status bar says by how many points and how many of them were hidden, and **Final score** lists every seat.
 
 ## Preview a production build
 

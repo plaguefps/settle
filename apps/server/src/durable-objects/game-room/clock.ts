@@ -12,7 +12,7 @@ export type ClockRules = {
 	readonly placement: number
 	/** Before the roll. On expiry the room submits the seat's projected roll. */
 	readonly roll: number
-	/** The turn after the roll. On expiry the bot plays out the rest of the turn. */
+	/** The turn after the roll. On expiry the room ends the turn. */
 	readonly turn: number
 	/** The turn clock never holds more than this after an action adds time. */
 	readonly turnCap: number
@@ -139,17 +139,17 @@ export type Timer = typeof Timer.Type
 /**
  * The room's authoritative clocks, stored with the room. `main` is the
  * current turn-level clock. `side` is the current sub-decision's clock while
- * a present player owes it. `bot` replaces `main` once a placement or turn
- * clock ran out, or whenever a bot seat or an absent seat owes the main
- * decision: the bot then plays out that decision, one move every `pace`, until
- * the decision changes. `next` is when it moves; none while the seat owes
- * nothing, such as while another seat answers an offer. `cards` is false for
- * the turn whose clock ran out, so a card the player was still choosing for
- * stays unplayed; rooms stored before it play cards. `asked` is the seats the
- * bot has offered a trade to this turn: it asks each at most once, so its turn
- * ends. Rooms stored before it have asked none. `standIn` is when the bot
- * next answers a sub-decision a bot seat or an absent seat owes outside its own
- * turn: a discard or a reply to an offer.
+ * a present player owes it. `bot` replaces `main` once a placement clock ran
+ * out, or whenever a bot seat or an absent seat owes the main decision: the
+ * bot then plays out that decision, one move every `pace`, until the decision
+ * changes. `next` is when it moves; none while the seat owes nothing, such as
+ * while another seat answers an offer. `asked` is the seats the bot has
+ * offered a trade to this turn: it asks each at most once, so its turn ends.
+ * Rooms stored before it have asked none. `standIn` is when the bot next
+ * answers a sub-decision a bot seat or an absent seat owes outside its own
+ * turn: a discard or a reply to an offer. `idle` counts, for each player, the
+ * turns of theirs that began since they last did anything; a seat not listed
+ * has none. Rooms stored before it start counting from their next turn.
  */
 export const RoomClock = Schema.Struct({
 	main: Schema.Option(Schema.Struct({ key: MainKey, timer: Timer })),
@@ -158,18 +158,20 @@ export const RoomClock = Schema.Struct({
 		Schema.Struct({
 			key: MainKey,
 			next: Schema.Option(Millis),
-			cards: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 			asked: Schema.Array(SeatId).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		}),
 	),
 	standIn: Schema.Option(Millis),
+	idle: Schema.Array(Schema.Struct({ seat: SeatId, turns: Schema.Int })).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed([])),
+	),
 })
 
 export type RoomClock = typeof RoomClock.Type
 
-const { standIn: _standIn, ...legacyClockFields } = RoomClock.fields
+const { standIn: _standIn, idle: _idle, ...legacyClockFields } = RoomClock.fields
 
-/** Layout 4 clocks, from before absent seats. They load with no stand-in. */
+/** Layout 4 clocks, from before absent seats. They load with no stand-in and nobody idle. */
 export const LegacyRoomClock = Schema.Struct(legacyClockFields)
 
 /** No clock runs: the lobby, a finished game, or a room not armed yet. */
@@ -178,6 +180,7 @@ export const idleClock: RoomClock = {
 	side: Option.none(),
 	bot: Option.none(),
 	standIn: Option.none(),
+	idle: [],
 }
 
 const clockEqual = Schema.toEquivalence(RoomClock)
@@ -199,7 +202,7 @@ export const clockOf = (room: RoomState): RoomClock =>
 	room.kind === "lobby" ? idleClock : room.clock
 
 /**
- * The players' seats the bot plays because their turn clock ran out, in seat
+ * The players' seats the bot plays because their player went idle, in seat
  * order. Only placing and playing rooms have any. This is about the player who
  * is away: their sockets, messages, and rejoining. For the seats whose
  * decisions the bot makes, use {@link playedByBot}.
@@ -233,6 +236,18 @@ export const withAbsent = ({
 		? room
 		: { ...room, absent: Array.filter(SeatId.literals, seat => absent.includes(seat)) }
 
+/**
+ * A player who does nothing for this many of their own turns in a row is
+ * absent. A placement turn is long, so one is enough; a turn in play is short.
+ */
+export const idleTurnLimit = { placement: 1, turn: 2 } as const
+
+/** How many of `seat`'s turns have begun since its player last did anything. */
+export const idleTurns = ({ clock, seat }: { readonly clock: RoomClock; readonly seat: SeatId }) =>
+	Array.findFirst(clock.idle, idle => idle.seat === seat).pipe(
+		Option.match({ onNone: () => 0, onSome: ({ turns }) => turns }),
+	)
+
 export const withClock = ({
 	room,
 	clock,
@@ -241,8 +256,27 @@ export const withClock = ({
 	readonly clock: RoomClock
 }): RoomState => (room.kind === "lobby" ? room : { ...room, clock })
 
+const without = (clock: RoomClock, seat: SeatId) =>
+	Array.filter(clock.idle, idle => idle.seat !== seat)
+
+/** `room` after `seat`'s player did something, on any turn. Unchanged when they were not idle. */
+export const markActive = ({
+	room,
+	seat,
+}: {
+	readonly room: RoomState
+	readonly seat: SeatId
+}): RoomState => {
+	const clock = clockOf(room)
+
+	return idleTurns({ clock, seat }) === 0
+		? room
+		: withClock({ room, clock: { ...clock, idle: without(clock, seat) } })
+}
+
 /** `clock` with every deadline `by` milliseconds later. A paused timer already holds its time left. */
 const shifted = (clock: RoomClock, by: number): RoomClock => ({
+	...clock,
 	main: Option.map(clock.main, ({ key, timer }) => ({
 		key,
 		timer: timer.kind === "running" ? { ...timer, deadline: timer.deadline + by } : timer,
@@ -354,8 +388,8 @@ const left = (timer: Timer, now: number) =>
 	timer.kind === "paused" ? timer.left : Math.max(0, timer.deadline - now)
 
 /**
- * Whether the bot plays the main decision of `room`: its clock ran out and
- * the bot is playing it out, or the bot plays the seat that owes it.
+ * Whether the bot plays the main decision of `room`: its placement clock ran
+ * out and the bot is playing it out, or the bot plays the seat that owes it.
  */
 const botPlays = ({
 	room,
@@ -406,6 +440,9 @@ export const standInSeats = ({
  * decision as a playout, and answers its discards and offer replies one `pace`
  * after they arrive. A sub-decision only those seats owe runs no clock; one
  * present players also owe keeps its clock for them.
+ *
+ * A placement turn or a roll that a transition brings up is a new turn of that
+ * seat, so it adds one to the seat's `idle` count until its player acts.
  */
 export const reconcile = ({
 	room,
@@ -460,6 +497,18 @@ export const reconcile = ({
 			)
 		: Option.none<number>()
 
+	const continues =
+		Option.exists(clock.main, ({ key }) => same(key)) ||
+		Option.exists(clock.bot, ({ key }) => same(key))
+
+	const begins = moved && main.value.decision !== "turn" && !continues
+	const { seat } = main.value
+
+	const idle =
+		begins && !played.includes(seat)
+			? [...without(clock, seat), { seat, turns: idleTurns({ clock, seat }) + 1 }]
+			: clock.idle
+
 	if (bot) {
 		const playing = Option.filter(clock.bot, stored => same(stored.key))
 
@@ -475,7 +524,6 @@ export const reconcile = ({
 			side: sideClock,
 			bot: Option.some({
 				key: main.value,
-				cards: Option.match(playing, { onNone: () => true, onSome: stored => stored.cards }),
 				asked: Option.match(playing, { onNone: () => [], onSome: stored => stored.asked }),
 				next: !owes
 					? Option.none()
@@ -485,6 +533,7 @@ export const reconcile = ({
 						}),
 			}),
 			standIn,
+			idle,
 		}
 	}
 
@@ -523,6 +572,7 @@ export const reconcile = ({
 		side: sideClock,
 		bot: Option.none(),
 		standIn,
+		idle,
 	}
 }
 

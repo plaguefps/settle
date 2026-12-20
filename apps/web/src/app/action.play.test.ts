@@ -7,7 +7,7 @@ import { byId, opens, openTab, play, says } from "../../test/room-play"
 
 const toRoll = (version: number) => frameOf({ game: rollGame, viewer: "A", version })
 
-const status = byId("turn-status")
+const refusal = byId("turn-error")
 
 const gameLog = Locator.attr("aria-label", "Game log")
 
@@ -23,7 +23,6 @@ describe("an action", () => {
 				'{"kind":"submit","id":1,"attempt":{"kind":"roll","expected":{"generation":0,"revision":1,"seat":"A"}}}',
 			])
 			yield* tab.expect(byId("roll")).toBeDisabled()
-			yield* tab.expect(status).toHaveText(/Sending your action\. Wait for the room\./)
 			expect(room.focused).toEqual([])
 
 			yield* says(room.dial(0), frameOf({ game: purchaseGame(), viewer: "A", version: 8 }))
@@ -31,9 +30,9 @@ describe("an action", () => {
 
 			yield* says(room.dial(0), { kind: "accepted", id: 1 })
 			yield* tab.expect(byId("roll")).toBeAbsent()
-			yield* tab.expect(byId("maritime-pair")).toBeDisabled(false)
-			yield* tab.expect(gameLog).toHaveText(/Seat A rolled 1 \+ 1 = 2\./)
-			expect(room.focused).toEqual(["maritime-pair"])
+			yield* tab.expect(byId("end-turn")).toBeDisabled(false)
+			yield* tab.expect(gameLog).toHaveText(/You rolled 2/)
+			expect(room.focused).toEqual(["actions"])
 		}),
 	)
 
@@ -48,7 +47,7 @@ describe("an action", () => {
 				id: Option.some(1),
 				reason: { kind: "absent" },
 			})
-			yield* tab.expect(status).toHaveText(/you are away\. Join again to take your seat back\./)
+			yield* tab.expect(refusal).toHaveText(/you are away\. Join again to take your seat back\./)
 			yield* tab.expect(byId("roll")).toBeDisabled(false)
 			expect(room.focused).toEqual([])
 

@@ -72,7 +72,7 @@ export const focusOf = ({ name, args }: { readonly name: string; readonly args: 
 	name === HtmlCommand.Focus.name && isFocus(args) ? Option.some(args.ref.key) : Option.none()
 
 /** Settles the pending focus Command, which must target `ref`, and requires the view to show it. */
-const focusing =
+export const focusing =
 	(ref: FocusTarget) =>
 	(s: Tab): Tab => {
 		// A step that expects a focus the update never issued, or issued for another ref, fails here.

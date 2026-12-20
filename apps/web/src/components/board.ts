@@ -1,10 +1,14 @@
 import type { Message } from "../app/message"
 import type { Board } from "@settle/game-model"
-import { cn } from "cn"
-import { Schema } from "effect"
+import { Array, Option, Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { BoardAttempt, type Pieces } from "../canvas/board-renderer"
-import { BoardProjection, BoardAnimations, BoardAnimationFinished } from "../canvas/board-renderer"
+import {
+	BoardAnimationFinished,
+	BoardAnimations,
+	BoardProjection,
+	type Pieces,
+} from "../canvas/board-renderer"
+import { cn } from "../cn"
 
 /** `<settle-board>`, registered by `registerBoardElement` at the entry point. */
 export const BoardElement = Html.customElement({
@@ -13,37 +17,38 @@ export const BoardElement = Html.customElement({
 	events: {
 		"render-failed": Schema.Struct({ message: Schema.String }),
 		"animation-finished": BoardAnimationFinished,
-		"placement-attempted": BoardAttempt,
 	},
 })
+
+/** A hex as a player names it, such as `forest 8`. */
+export const hexName = ({ face }: Board["hexes"][number]) =>
+	face.terrain === "desert" ? "desert" : `${face.terrain} ${face.number}`
 
 export const boardView = ({
 	board,
 	pieces,
-	onAttempt,
-	topology,
 	animations,
 	onAnimationFinished,
 	h,
 	onFailure,
 }: {
 	readonly pieces: Pieces
-	readonly onAttempt: (attempt: BoardAttempt) => Message
 	readonly board: Board
-	readonly topology: boolean
 	readonly animations: BoardAnimations
 	readonly onAnimationFinished: (detail: BoardAnimationFinished) => Message
 	readonly h: Html.H<Message>
 	readonly onFailure: (detail: { readonly message: string }) => Message
 }) =>
 	BoardElement(h)
-		.projection({ board, pieces, isTopologyVisible: topology, animations })
+		.projection({ board, pieces, animations })
 		.on("render-failed", onFailure)
 		.on("animation-finished", onAnimationFinished)
-		.on("placement-attempted", onAttempt)
 		.attr("role", "img")
 		.attr(
 			"aria-label",
-			`Generated base board, seed ${board.seed}. 19 terrain hexes, 18 number tokens, 9 ports. Robber on hex ${pieces.robber}.${topology ? " Topology shows 54 vertices and 72 edges." : ""}`,
+			Option.match(
+				Array.findFirst(board.hexes, hex => hex.id === pieces.robber),
+				{ onNone: () => "Board.", onSome: hex => `Board. The robber is on ${hexName(hex)}.` },
+			),
 		)
-		.class(cn("block aspect-board h-auto w-full drop-shadow-board"))
+		.class(cn("block aspect-board h-auto w-full min-w-0 drop-shadow-board"))

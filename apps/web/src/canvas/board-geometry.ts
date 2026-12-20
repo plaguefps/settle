@@ -1,5 +1,8 @@
 import type { Board, LatticePoint } from "@settle/game-model"
 
+/** The board's drawing area in board units. The lattice origin is at its centre. */
+export const boardSize = { width: 720, height: 660 } as const
+
 export const projectLattice = (point: LatticePoint) => ({
 	x: (Math.sqrt(3) / 2) * 58 * point.x,
 	y: 29 * point.y,

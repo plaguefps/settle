@@ -1,16 +1,17 @@
 import type * as HttpClientError from "effect/http/HttpClientError"
 import { Clipboard } from "@effect/platform-browser"
 import {
+	Dice,
 	SeatId,
+	type PlacementView,
 	type PlayerView,
 	type SetupAttempt,
-	TradeOffer,
+	type SetupRejection,
 	type TurnAttempt,
+	type TurnRejection,
 } from "@settle/game-engine"
-import { Resource } from "@settle/game-model"
 import {
 	ClientMessage,
-	type LastAction,
 	MessageId,
 	type Rejection,
 	inactiveClose,
@@ -20,23 +21,12 @@ import {
 	View,
 	type RoomView,
 } from "@settle/protocol"
-import {
-	Array,
-	type Cause,
-	Duration,
-	Effect,
-	Match,
-	Option,
-	Result,
-	Layer,
-	Schema,
-	String as Str,
-} from "effect"
+import { Array, type Cause, Duration, Effect, Match, Option, Layer, Schema } from "effect"
 import { HttpClient } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { Command, Component } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { BoardAnimation, BoardAttempt } from "../canvas/board-renderer"
+import { BoardAnimation } from "../canvas/board-renderer"
 import {
 	isNewer,
 	RoomSocket,
@@ -45,14 +35,16 @@ import {
 	socketUrl,
 	type ConnectionRequest,
 } from "../connections/room"
-import { BuildKind, formatTerms, Message } from "./message"
+import { absenceLines, appendLog, describeChange, LogEntry, rollOf } from "./log"
+import { BuildKind, Message } from "./message"
 import {
-	DiscardField,
+	ActionPanel,
+	BoardTargets,
+	DiscardHand,
 	focusInSight,
 	focusOn,
-	MaritimePair,
+	PieceButton,
 	StatusBanner,
-	PlacementTarget,
 	RollButton,
 	TradeClose,
 	TurnStatus,
@@ -62,20 +54,20 @@ import {
 const UiFields = {
 	animationRequests: Schema.Array(BoardAnimation),
 	placementError: Schema.Option(Schema.String),
-	selectedAttempt: Schema.Option(BoardAttempt),
-	buildKind: BuildKind,
-	log: Schema.Array(Schema.String),
-	isTopologyVisible: Schema.Boolean,
+	/** The piece the player chose to build, whose legal places the board shows. Any newer view clears it. */
+	buildKind: Schema.Option(BuildKind),
+	/** The latest roll this tab has seen. Views drop the dice when the turn passes. */
+	lastRoll: Schema.Option(Dice),
+	log: Schema.Array(LogEntry),
 	renderError: Schema.Option(Schema.String),
 }
 
 const initialUi = {
 	animationRequests: [],
 	placementError: Option.none(),
-	selectedAttempt: Option.none(),
-	buildKind: "road",
+	buildKind: Option.none(),
+	lastRoll: Option.none(),
 	log: [],
-	isTopologyVisible: false,
 	renderError: Option.none(),
 } as const
 
@@ -101,9 +93,8 @@ export const Connection = Schema.Union([
 	 * sent a view for a seat this browser does not hold, which was not shown.
 	 * `socket-refused`: a claim returned this browser's seat, yet the room kept
 	 * refusing its socket. `removed`: the host removed this browser's seat; only
-	 * opening the invite link again can seat it. `inactive`: the seat's turn
-	 * clock ran out, so the room disconnected it, and a bot plays it while any
-	 * player is connected; Join again takes the seat back.
+	 * opening the invite link again can seat it. `inactive`: the player went
+	 * idle, so the room disconnected them, and a bot plays the seat while any player is connected; Join again takes it back.
 	 */
 	Schema.Struct({
 		kind: Schema.Literal("stopped"),
@@ -258,9 +249,9 @@ export const offersLeave = (connection: Connection) =>
 /** Shown when the host removed this browser's seat. */
 export const removedText = "The host removed you from the room."
 
-/** Shown when the room disconnected this browser because its seat's turn clock ran out. */
+/** Shown when the room disconnected this browser because its player went idle. */
 export const inactiveText =
-	"You were disconnected for inactivity: your turn ran out of time. While another player is connected, a bot plays your seat; otherwise the game waits for you. Join again to take it back."
+	"You were disconnected for inactivity. While another player is connected, a bot plays your seat; otherwise the game waits for you. Join again to take it back."
 
 /** Whether the room disconnected this browser for inactivity. Only the player's Join again reconnects it. */
 export const isInactive = (connection: Connection) =>
@@ -506,10 +497,6 @@ export const AppDef = Html.component({
 /** A step of the root's update: `$` itself, or what one of its methods returned. */
 type Next = Component.Step<AppModel, Message, never>
 
-/** Appends `lines` to the game log, which keeps its last ten entries. */
-const appendLog = (lines: ReadonlyArray<string>) => (log: ReadonlyArray<string>) =>
-	Array.takeRight(Array.appendAll(log, lines), 10)
-
 const refusalText = (reason: string) =>
 	Match.value(reason).pipe(
 		Match.when("no-room", () => "This room does not exist. Check the invite link."),
@@ -534,24 +521,62 @@ const refusalText = (reason: string) =>
 		Match.orElse(reason => `The room refused the request (${reason}).`),
 	)
 
+const movedOnText = "The game moved on before that move arrived. Try again."
+
+/** Why the room refused a move. Most refusals answer a move made on an older view. */
+const refusedMove = ({ kind }: SetupRejection | TurnRejection) => {
+	switch (kind) {
+		case "unaffordable":
+			return "You do not have the cards for that."
+		case "piece-supply":
+			return "You have no pieces of that kind left."
+		case "bank-shortage":
+			return "The bank has no more of that card."
+		case "deck-empty":
+			return "There are no development cards left to buy."
+		case "distance":
+		case "adjacent-settlement":
+			return "A settlement must be two roads away from any other."
+		case "disconnected":
+		case "unrelated-road":
+			return "That does not touch your roads."
+		case "occupied-edge":
+		case "occupied-vertex":
+			return "That place is already taken."
+		case "invalid-discard":
+			return "Those are not the cards you must discard."
+		case "invalid-trade":
+		case "same-resource":
+			return "Both sides of a trade must give something different."
+		case "complete":
+		case "stale":
+		case "stale-token":
+		case "wrong-phase":
+		case "negotiation-busy":
+		case "no-active-negotiation":
+			return movedOnText
+		case "wrong-seat":
+			return "That was not your move to make."
+		default:
+			return "The room did not accept that move."
+	}
+}
+
 const rejectionText = (reason: Rejection) =>
 	Match.value(reason).pipe(
 		Match.discriminatorsExhaustive("kind")({
-			setup: ({ reason }) =>
-				`The room rejected that placement: ${reason.kind}. Choose a current target.`,
-			turn: ({ reason }) =>
-				`The room rejected that action: ${reason.kind}. Choose a current action.`,
-			"wrong-seat": () => "The room rejected that action: it belongs to another seat.",
+			setup: ({ reason }) => refusedMove(reason),
+			turn: ({ reason }) => refusedMove(reason),
+			"wrong-seat": () => "That was not your move to make.",
 			"not-host": () => "Only seat A, the host, can do that.",
 			"not-removable": () => "Only another taken seat can be removed.",
 			full: () => "Every seat in this room is taken, so no bot can join.",
 			roster: () => "The game needs seats A to C or A to D claimed before it can start.",
-			"wrong-phase": () => "The room rejected that action: the game has moved on.",
+			"wrong-phase": () => movedOnText,
 			malformed: () => "The room could not read that message.",
 			"too-large": () => "That message was too large for the room.",
 			"room-unavailable": () => "This room is unavailable right now. Try again later.",
-			absent: () =>
-				"Your turn ran out of time, so you are away. Join again to take your seat back.",
+			absent: () => "You were inactive, so you are away. Join again to take your seat back.",
 		}),
 	)
 
@@ -634,6 +659,9 @@ const send = (step: Next, message: (id: number) => ClientMessage) => {
 
 const error = (step: Next, text: string) => step.evolve({ placementError: Option.some(text) })
 
+/** Shown when the tab is back after a drop, until the new socket has held for {@link stableAfter}. */
+export const connectedText = "Connected to the room."
+
 /** Shown when an action is attempted with no open socket. It clears once a socket opens. */
 export const notConnectedText = "Not connected to the room. Wait for the connection to return."
 
@@ -649,307 +677,14 @@ const submit = (step: Next, attempt: SetupAttempt | TurnAttempt) => {
 	return send(step, id => ({ kind: "submit", id, attempt }))
 }
 
-const seatList = (seats: ReadonlyArray<{ readonly id: SeatId; readonly claimed: boolean }>) =>
-	Array.join(
-		Array.map(
-			Array.filter(seats, seat => seat.claimed),
-			seat => seat.id,
-		),
-		", ",
-	)
-
-/** The dice a view shows and the seat that rolled them: the active seat, after its roll. */
-const rollOf = ({ phase }: PlayerView) =>
-	phase.kind === "actions" || phase.kind === "discarding"
-		? Option.some({ seat: phase.seat, dice: phase.dice })
-		: (phase.kind === "moving-robber" || phase.kind === "choosing-victim") &&
-			  phase.timing.kind === "after-roll"
-			? Option.some({ seat: phase.seat, dice: phase.timing.dice })
-			: Option.none()
-
-type PlayView = Exclude<RoomView, { kind: "lobby" }>
-
-const piecesOf = (view: PlayView) =>
-	view.kind === "placing"
-		? {
-				roads: view.view.roads,
-				buildings: Array.map(view.view.settlements, piece => ({ ...piece, kind: "settlement" })),
-			}
-		: { roads: view.view.roads, buildings: view.view.buildings }
-
-const playView = (view: Option.Option<RoomView>) =>
-	Option.filter(view, (view): view is PlayView => view.kind !== "lobby")
-
-const playerOf = (view: Option.Option<RoomView>) =>
-	Option.flatMap(view, view => (view.kind === "playing" ? Option.some(view.view) : Option.none()))
-
-const offerOf = (view: PlayerView) =>
-	view.phase.kind === "actions" ? view.phase.offer : Option.none<TradeOffer>()
-
-const offerEqual = Schema.toEquivalence(TradeOffer)
-
-/** The seats a frame says the bot plays: absent players' seats, and the seats the host gave to bots. */
-type BotStatus = Pick<View, "absent" | "bots">
-
-/** Offers are public: a new or changed offer is logged with its terms, and a closed one by who closed it. */
-const offerLines = (
-	old: Option.Option<TradeOffer>,
-	next: Option.Option<TradeOffer>,
-	action: Option.Option<LastAction>,
-	{ absent, bots }: BotStatus,
-) =>
-	Option.match(next, {
-		onNone: () =>
-			Option.match(old, {
-				onNone: () => [],
-				onSome: ({ from, to, terms }) => [
-					action.pipe(
-						Option.filter(({ kind }) => kind === "accept-trade" || kind === "close-trade"),
-						Option.match({
-							onNone: () => "The trade offer closed.",
-							onSome: ({ seat, kind, auto }) =>
-								kind === "accept-trade"
-									? `Seat ${seat} accepted seat ${from} to seat ${to}: ${formatTerms(terms)}. Both payments transferred. Bank unchanged.`
-									: seat === to && bots.includes(seat)
-										? `The bot in seat ${seat} declined the offer from seat ${from}: ${formatTerms(terms)}. No cards moved.`
-										: auto && seat === from
-											? `The offer from seat ${from} to seat ${to} expired: ${formatTerms(terms)}. No cards moved.`
-											: auto && seat === to && absent.includes(seat)
-												? `The bot declined for absent seat ${seat} the offer from seat ${from}: ${formatTerms(terms)}. No cards moved.`
-												: `Seat ${seat} closed seat ${from} to seat ${to}: ${formatTerms(terms)}. No cards moved.`,
-						}),
-					),
-				],
-			}),
-		onSome: offer =>
-			Option.exists(old, previous => offerEqual(previous, offer))
-				? []
-				: [`Seat ${offer.from} offered seat ${offer.to} ${formatTerms(offer.terms)}.`],
-	})
-
-const handCounts = (view: PlayerView) =>
-	Array.map(view.seats, seat => ({ id: seat.id, count: seat.handCount }))
-
-/** Discards and thefts are public as counts: who lost cards, how many, and who stole. */
-const countLines = (old: PlayerView, next: PlayerView) => {
-	const before = handCounts(old)
-
-	const changes = Array.filterMap(handCounts(next), seat =>
-		Option.match(
-			Array.findFirst(before, previous => previous.id === seat.id),
-			{
-				onNone: () => Result.failVoid,
-				onSome: previous =>
-					previous.count === seat.count
-						? Result.failVoid
-						: Result.succeed({ id: seat.id, delta: seat.count - previous.count }),
-			},
-		),
-	)
-
-	if (old.phase.kind === "discarding")
-		return Array.map(
-			Array.filter(changes, change => change.delta < 0),
-			change => `Seat ${change.id} discarded ${-change.delta} cards.`,
-		)
-
-	if (old.phase.kind === "choosing-victim" && next.phase.kind !== "choosing-victim") {
-		const thief = old.phase.seat
-
-		return Option.match(
-			Array.findFirst(changes, change => change.delta === -1),
-			{
-				onNone: () => [`Seat ${thief} stole nothing.`],
-				onSome: victim => [`Seat ${thief} stole 1 card from seat ${victim.id}.`],
-			},
-		)
-	}
-
-	return []
-}
-
-/**
- * Lines for the action that produced `next`. A purchase never names its card.
- * An exchange reads its counts from the public bank.
- */
-const actionLines = (old: PlayerView, next: PlayerView, { seat, kind }: LastAction) => {
-	if (kind === "buy-development") return [`Seat ${seat} bought a development card.`]
-
-	if (
-		kind === "play-knight" ||
-		kind === "play-road-building" ||
-		kind === "play-monopoly" ||
-		kind === "play-year-of-plenty"
-	)
-		return [`Seat ${seat} played ${Str.slice(5)(kind)}.`]
-
-	if (kind !== "maritime") return []
-
-	return Option.all([
-		Array.findFirst(Resource.literals, resource => next.bank[resource] > old.bank[resource]),
-		Array.findFirst(Resource.literals, resource => next.bank[resource] < old.bank[resource]),
-	]).pipe(
-		Option.map(
-			([give, receive]) =>
-				`Seat ${seat} traded ${next.bank[give] - old.bank[give]} ${give} for 1 ${receive}.`,
-		),
-		Option.toArray,
-	)
-}
-
-/**
- * A move the room made for a player: their clock ran out, or their seat is
- * absent and the bot plays it. A cancelled offer has its own line, and a bot
- * seat's own moves read like any other seat's.
- */
-const roomMoveLines = (action: Option.Option<LastAction>, absent: ReadonlyArray<SeatId>) =>
-	action.pipe(
-		Option.filter(({ auto, kind }) => auto && kind !== "close-trade"),
-		Option.map(({ seat, kind }) =>
-			absent.includes(seat)
-				? `The bot played ${kind} for absent seat ${seat}.`
-				: `Seat ${seat}'s clock ran out; the room played ${kind} for it.`,
-		),
-		Option.toArray,
-	)
-
-/** Seats that went absent or joined again since the held view. */
-const absenceLines = ({
-	before,
-	after,
-}: {
-	readonly before: ReadonlyArray<SeatId>
-	readonly after: ReadonlyArray<SeatId>
-}) => [
-	...Array.map(
-		Array.filter(after, seat => !before.includes(seat)),
-		seat => `Seat ${seat} ran out of time and is away. A bot plays it until it joins again.`,
-	),
-	...Array.map(
-		Array.filter(before, seat => !after.includes(seat)),
-		seat => `Seat ${seat} joined again.`,
-	),
-]
-
-/** Seats a bot took or left in the lobby since the held view. */
-const botLines = ({
-	before,
-	after,
-}: {
-	readonly before: ReadonlyArray<SeatId>
-	readonly after: ReadonlyArray<SeatId>
-}) => [
-	...Array.map(
-		Array.filter(before, seat => !after.includes(seat)),
-		seat => `The bot left seat ${seat}.`,
-	),
-	...Array.map(
-		Array.filter(after, seat => !before.includes(seat)),
-		seat => `A bot took seat ${seat}.`,
-	),
-]
-
-const turnLines = (
-	old: PlayerView,
-	next: PlayerView,
-	action: Option.Option<LastAction>,
-	played: BotStatus,
-) => [
-	...roomMoveLines(action, played.absent),
-	...Option.match(action, { onNone: () => [], onSome: action => actionLines(old, next, action) }),
-	...countLines(old, next),
-	...rollOf(next).pipe(
-		Option.flatMap(({ seat, dice }) =>
-			// The roll is new when the held view still awaited a roll, or showed another seat's turn:
-			// a tab catching up over skipped views names the seat that rolled, not the one that was due.
-			old.phase.kind === "awaiting-roll" ||
-			(old.phase.kind !== "terminal" && old.phase.seat !== seat)
-				? Option.some(`Seat ${seat} rolled ${dice[0]} + ${dice[1]} = ${dice[0] + dice[1]}.`)
-				: Option.none(),
-		),
-		Option.toArray,
-	),
-	...offerLines(offerOf(old), offerOf(next), action, played),
-	...(old.robber !== next.robber ? [`The robber moved to ${next.robber}.`] : []),
-	...(old.phase.kind !== "awaiting-roll" &&
-	old.phase.kind !== "terminal" &&
-	next.phase.kind === "awaiting-roll" &&
-	old.phase.seat !== next.phase.seat
-		? [`Seat ${old.phase.seat} ended turn. Seat ${next.phase.seat} to roll.`]
-		: []),
-	...next.winner.pipe(
-		Option.filter(() => Option.isNone(old.winner)),
-		Option.map(winner => `Seat ${winner.seat} wins with ${winner.total} points.`),
-		Option.toArray,
-	),
-]
-
-/**
- * Public log lines for the change between two views of the same room. `action`
- * is the room's last accepted action, given only when `after` is exactly one
- * room version newer than `before`, so it describes that change.
- */
-export const describeChange = ({
-	before,
-	after,
-	action,
-	absent,
-	bots,
-}: {
-	readonly before: Option.Option<RoomView>
-	readonly after: RoomView
-	readonly action: Option.Option<LastAction>
-	/** The seats absent in the room's frame for `after`. */
-	readonly absent: ReadonlyArray<SeatId>
-	/** The seats the host gave to bots. */
-	readonly bots: ReadonlyArray<SeatId>
-}): ReadonlyArray<string> => {
-	const wasLobby = Option.exists(before, view => view.kind === "lobby")
-
-	if (after.kind === "lobby")
-		return Option.exists(
-			before,
-			view => view.kind === "lobby" && seatList(view.seats) === seatList(after.seats),
-		)
-			? []
-			: [`Seats claimed: ${seatList(after.seats)}.`]
-
-	const was = before.pipe(
-		playView,
-		Option.match({
-			onNone: () => ({ roads: [], buildings: [] }),
-			onSome: piecesOf,
-		}),
-	)
-
-	const now = piecesOf(after)
-
-	return [
-		...(wasLobby ? ["The game started. Initial placement begins with seat A."] : []),
-		...Array.map(
-			Array.filter(
-				now.buildings,
-				piece =>
-					!Array.some(was.buildings, old => old.vertex === piece.vertex && old.kind === piece.kind),
-			),
-			piece => `Seat ${piece.seat} placed a ${piece.kind} at ${piece.vertex}.`,
-		),
-		...Array.map(
-			Array.filter(now.roads, piece => !Array.some(was.roads, old => old.edge === piece.edge)),
-			piece => `Seat ${piece.seat} placed a road at ${piece.edge}.`,
-		),
-		...(Option.exists(before, view => view.kind === "placing") && after.kind === "playing"
-			? ["Initial placement complete."]
-			: []),
-		...Option.match(Option.all([playerOf(before), playerOf(Option.some(after))]), {
-			onNone: () => [],
-			onSome: ([old, next]) => turnLines(old, next, action, { absent, bots }),
-		}),
-	]
-}
+/** The part of a seat's view that says what it must do. */
+type WaitingView =
+	| { readonly kind: "lobby" }
+	| { readonly kind: "placing"; readonly view: Pick<PlacementView, "progress"> }
+	| { readonly kind: "playing"; readonly view: Pick<PlayerView, "turn"> }
 
 /** Whether the game waits on this seat: it must place, roll, act, discard, move the robber, steal, or answer an offer. */
-const mustAct = (view: RoomView) =>
+export const waitsOnViewer = (view: WaitingView) =>
 	view.kind === "placing"
 		? view.view.progress.kind === "settlement" || view.view.progress.kind === "road"
 		: view.kind === "playing" &&
@@ -962,20 +697,20 @@ const focusFor = (view: RoomView) => {
 	if (view.kind === "lobby") return focusOn(StatusBanner)
 
 	if (view.kind === "placing")
-		return view.view.progress.kind === "waiting" ? focusOn(TurnStatus) : focusOn(PlacementTarget)
+		return view.view.progress.kind === "waiting" ? focusOn(TurnStatus) : focusOn(BoardTargets)
 
 	switch (view.view.turn.kind) {
 		case "actions":
-			return focusOn(MaritimePair)
+			return focusOn(ActionPanel)
 		case "responding":
 			return focusInSight(TradeClose.at("recipient"))
 		case "awaiting-roll":
 			return focusOn(RollButton)
 		case "discarding":
-			return focusOn(DiscardField.at("brick"))
+			return focusOn(DiscardHand)
 		case "free-roads":
 		case "moving-robber":
-			return focusOn(PlacementTarget)
+			return focusOn(BoardTargets)
 		case "choosing-victim":
 			return focusOn(VictimButton.at(0))
 		default:
@@ -983,7 +718,7 @@ const focusFor = (view: RoomView) => {
 	}
 }
 
-/** Replaces the held view and drops the board target picked on the one it replaces. */
+/** Replaces the held view and drops the piece chosen on the one it replaces. */
 const receive = (step: Next, frame: View) => {
 	const model = step.model
 	const viewer = frame.view.viewer
@@ -999,6 +734,7 @@ const receive = (step: Next, frame: View) => {
 		})
 
 	const absence = absenceLines({
+		viewer,
 		before: Option.match(model.held, { onNone: () => [], onSome: held => held.absent }),
 		after: frame.absent,
 	})
@@ -1028,32 +764,34 @@ const receive = (step: Next, frame: View) => {
 	// While this tab's own action awaits its answer, `Accepted` moves focus instead.
 	const decided =
 		Option.isNone(model.pending) &&
-		Option.exists(before, view => !mustAct(view)) &&
-		mustAct(frame.view)
+		Option.exists(before, view => !waitsOnViewer(view)) &&
+		waitsOnViewer(frame.view)
 
 	const next = step.evolve({
 		seat: Option.some(viewer),
 		held: Option.some(frame),
-		selectedAttempt: Option.none(),
+		buildKind: Option.none(),
+		lastRoll: lastRoll =>
+			frame.view.kind === "playing"
+				? rollOf(frame.view.view).pipe(
+						Option.map(({ dice }) => dice),
+						Option.orElse(() => lastRoll),
+					)
+				: lastRoll,
 		placementError: Option.none(),
+		// What the lobby had to say, such as a copied invite, ends with it.
+		notice: notice =>
+			frame.view.kind !== "lobby" && Option.exists(before, view => view.kind === "lobby")
+				? Option.none()
+				: notice,
 		log: appendLog(
 			Option.isNone(before) && frame.view.kind !== "lobby"
 				? // A first view after a load is adopted as it stands; diffing it against an empty
 					// board would list every piece already placed as if it had just been placed.
-					[`Rejoined the room as seat ${viewer}.`]
+					["You rejoined the game"]
 				: [
 						...absence,
-						...botLines({
-							before: Option.match(model.held, { onNone: () => [], onSome: held => held.bots }),
-							after: frame.bots,
-						}),
-						...describeChange({
-							before,
-							after: frame.view,
-							action,
-							absent: frame.absent,
-							bots: frame.bots,
-						}),
+						...describeChange({ before, after: frame.view, action, absent: frame.absent }),
 					],
 		),
 	})
@@ -1255,14 +993,18 @@ export const updateApp = AppDef.update({
 			// gave this browser another seat, that explanation stays on screen.
 			notice:
 				connection.attempt > 0 || Option.isSome($.model.held)
-					? Option.some("Connected to the room.")
+					? Option.some(connectedText)
 					: $.model.notice,
 		}).run(ConfirmStable.make({ epoch }))
 	},
 	HeldConnection: ($, { epoch }) =>
 		$.model.connection.kind !== "open" || $.model.connection.epoch !== epoch
 			? $.model
-			: $.evolve({ connection: { kind: "open", epoch, attempt: 0 } }),
+			: $.evolve({
+					connection: { kind: "open", epoch, attempt: 0 },
+					// A connection that held is no longer news.
+					notice: Option.filter(text => text !== connectedText),
+				}),
 	FailedSocket: ($, { epoch }) => {
 		const { model } = $
 
@@ -1446,9 +1188,15 @@ export const updateApp = AppDef.update({
 	},
 	AttemptedTurn: ($, { attempt }) => submit($, attempt),
 	AttemptedPlacement: ($, { attempt }) => submit($, attempt.attempt),
-	SelectedTarget: ($, { attempt }) => $.evolve({ selectedAttempt: attempt }),
-	SelectedBuildKind: ($, { kind }) => $.evolve({ buildKind: kind, selectedAttempt: Option.none() }),
-	ToggledTopology: ($, { isChecked }) => $.evolve({ isTopologyVisible: isChecked }),
+	ClickedPiece: ($, { kind }) =>
+		Option.contains($.model.buildKind, kind)
+			? $.evolve({ buildKind: Option.none() })
+			: $.evolve({ buildKind: Option.some(kind) }).run(focusInSight(BoardTargets)),
+	PressedEscape: $ =>
+		Option.match($.model.buildKind, {
+			onNone: () => $.model,
+			onSome: kind => $.evolve({ buildKind: Option.none() }).run(focusOn(PieceButton.at(kind))),
+		}),
 	FailedBoardRendering: ($, { message }) => $.evolve({ renderError: Option.some(message) }),
 	FinishedBoardAnimation: ($, { id }) =>
 		$.evolve({ animationRequests: Array.filter(request => request.id !== id) }),

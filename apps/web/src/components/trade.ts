@@ -1,187 +1,235 @@
+import type { CardVector, PlayerTurn, TradeOffer } from "@settle/game-engine"
 import type { Html } from "effect/ui/html"
-import { type PlayerTurn, type SeatId, type TradeOffer } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { cva } from "class-variance-authority"
-import { cn } from "cn"
 import { Array, Option } from "effect"
-import { formatCards, formatTerms, Message } from "../app/message"
+import { Message } from "../app/message"
 import { TradeClose } from "../app/refs"
-import { type Screen } from "../app/screen"
-import { button, numberField } from "./styles"
-import { TradeDraft } from "./trade-draft"
+import { formatCards, formatCount } from "../app/wording"
+import { cn } from "../cn"
+import { action, resourceCard, tightRing } from "./styles"
+import { type TradeDraft } from "./trade-draft"
 
-/** The trade controls. They stand out while an offer waits for this seat's answer. */
-const controlsBox = cva("grid gap-2 empty:hidden", {
-	variants: {
-		asked: {
-			true: "my-2 rounded-md border border-l-4 border-line border-l-warning bg-white p-3",
-			false: "",
-		},
-	},
-})
+/** The draft's parts, as the action panel draws them. */
+type Draft = Parameters<Parameters<typeof TradeDraft>[1]["view"]>[0]
 
-/** The draft's opener part, applied to the button that opens it on a context. */
-type OpenTrade = Parameters<Parameters<typeof TradeDraft>[1]["view"]>[0]["open"]
+const panelTitle = cn("text-15 font-semibold")
 
-export const tradeControls = ({
-	screen,
+const sides = [
+	{ side: "give", title: "You give" },
+	{ side: "receive", title: "You get" },
+] as const
+
+const idPart = { give: "give", receive: "get" } as const
+
+/**
+ * The one trade builder, for the bank, ports and players. A press on a
+ * resource adds a card and its minus takes one back. One button per way to
+ * send the trade follows.
+ */
+export const tradeBuilder = ({
+	draft,
+	hand,
+	rates,
+	proposals,
+	counter,
 	h,
 }: {
-	readonly screen: Screen
+	readonly draft: Draft
+	readonly hand: CardVector
 	readonly h: Html.H<Message>
-}) => {
-	const { table, busy, at } = screen
-
-	if (table.kind !== "playing") return h.div
-	const { view } = table
-	const phase = view.phase
-
-	// Another seat's options never reach this browser, so it has no trade controls for them.
-	const seatTurn = (seat: SeatId): PlayerTurn =>
-		seat === view.own.id ? view.turn : { kind: "none" }
-
-	const proposals = () =>
-		view.turn.kind === "actions" || view.turn.kind === "proposing" ? view.turn.proposals : []
-
-	const responses = (offer: TradeOffer, open: OpenTrade) => {
-		const response = seatTurn(offer.to)
-		const proposer = seatTurn(offer.from)
-
-		return [
-			response.kind === "responding"
-				? h.p
-						.attr("aria-live", "polite")
-						.class(cn("text-15 font-semibold"))
-						.children(
-							`Seat ${offer.from} offers you ${formatCards(offer.terms.give)} for your ${formatCards(offer.terms.receive)}.`,
-						)
-				: h.p
-						.attr("aria-live", "polite")
-						.children(
-							`Seat ${offer.from} offers seat ${offer.to}: ${formatTerms(offer.terms)}. Only acceptance moves cards.`,
-						),
-			...(response.kind === "responding"
-				? [
-						...response.accept.pipe(
-							Option.map(attempt =>
-								h.button
-									.class(button({ size: "full" }))
-									.id("trade-accept")
-									.disabled(busy)
-									.on("click", Message.AttemptedTurn({ attempt }))
-									.children(`Accept as seat ${attempt.expected.seat}`),
-							),
-							Option.toArray,
-						),
-						...response.rejection.pipe(
-							Option.map(reason =>
-								h.p
-									.attr("aria-live", "polite")
-									.children(
-										reason.kind === "unaffordable"
-											? "You do not hold those cards. You can counter or decline."
-											: `Acceptance unavailable: ${reason.kind}.`,
-									),
-							),
-							Option.toArray,
-						),
-						...response.counter.pipe(
-							Option.map(expected =>
-								open(h.button.class(button({ size: "full" })), {
-									kind: "counter",
-									expected,
-									to: offer.from,
-								}).children(`Counter as seat ${expected.seat}`),
-							),
-							Option.toArray,
-						),
-					]
-				: []),
-			...Array.map(
-				[
-					...(proposer.kind === "offering" ? [proposer.close] : []),
-					...(response.kind === "responding" ? [response.close] : []),
-				],
-				attempt =>
-					h.button
-						.class(button({ size: "full" }))
-						.ref(TradeClose.at(attempt.expected.seat === offer.to ? "recipient" : "proposer"))
-						.id(
-							attempt.expected.seat === offer.to ? "trade-close-recipient" : "trade-close-proposer",
-						)
-						.disabled(busy)
-						.on("click", Message.AttemptedTurn({ attempt }))
-						.children(
-							`${attempt.expected.seat === offer.to ? "Decline" : "Cancel"} as seat ${attempt.expected.seat}`,
-						),
-			),
-		]
-	}
-
-	const controls = (open: OpenTrade) =>
-		phase.kind !== "actions"
-			? []
-			: Option.match(phase.offer, {
-					onSome: offer => responses(offer, open),
-					onNone: () =>
-						Array.map(proposals(), context =>
-							open(h.button.class(button({ size: "full" })), {
-								kind: "proposal",
-								...context,
-							}).children(`Propose as seat ${context.expected.seat} to seat ${context.to}`),
-						),
-				})
-
-	return TradeDraft(h, {
-		props: { at, busy },
-		onEmit: { Submitted: ({ attempt }) => Message.AttemptedTurn({ attempt }) },
-		view: tradeDraft =>
+} & Pick<Parameters<typeof TradeDraft>[1]["props"], "rates" | "proposals" | "counter">) =>
+	draft
+		.builder(
 			h.div
-				.attr("data-slot", "trade-controls")
-				.class(controlsBox({ asked: view.turn.kind === "responding" }))
-				.children(
-					...controls(tradeDraft.open),
-					...Option.match(tradeDraft.context, {
-						onNone: () => [],
-						onSome: context => [
-							h.p.children(
-								`Editing ${context.kind} as seat ${context.expected.seat} to seat ${context.to}.`,
-							),
-							...Array.flatMap(["give", "receive"] as const, side =>
-								Array.flatMap(Resource.literals, resource => [
-									h.label
-										.class(cn("font-semibold"))
-										.attr("for", `trade-${side}-${resource}`)
-										.children(
-											side === "give"
-												? `Give ${resource} (seat ${context.expected.seat} holds ${view.own.hand[resource]})`
-												: `Request ${resource} from seat ${context.to}`,
-										),
-									tradeDraft.field(
-										h.input
-											.class(numberField({ size: "full" }))
-											.id(`trade-${side}-${resource}`)
-											.attr("type", "number")
-											.attr("min", "0")
-											.attr("max", "19")
-											.attr("step", "1"),
-										side,
-										resource,
-									),
-								]),
-							),
-							h.p
-								.attr("aria-live", "polite")
-								.children(
-									tradeDraft.ready
-										? "Ready to offer. The room checks the terms when you send them."
-										: "Enter whole card counts from 0 to 19.",
-								),
-							tradeDraft
-								.send(h.button.class(button({ size: "full" })))
-								.children(context.kind === "proposal" ? "Send offer" : "Send counteroffer"),
-						],
-					}),
+				.id("trade-builder")
+				.attr("role", "group")
+				.attr("aria-label", "Trade")
+				.class(cn(tightRing, "grid gap-2.5 rounded-md")),
+		)
+		.children(
+			...Array.map(sides, ({ side, title }) =>
+				h.div
+					.attr("role", "group")
+					.attr("aria-label", title)
+					.children(
+						h.p.class(cn(panelTitle, "mb-1")).children(title),
+						h.div.class(cn("grid grid-cols-5 gap-1")).children(
+							...Array.map(Resource.literals, resource => {
+								const count = Option.match(draft.terms, {
+									onNone: () => 0,
+									onSome: terms => terms[side][resource],
+								})
+
+								return h.div
+									.key(resource)
+									.class(cn("grid gap-1"))
+									.children(
+										draft
+											.add(
+												h.button
+													.id(`trade-${idPart[side]}-${resource}`)
+													.attr("type", "button")
+													.class(resourceCard({ resource, pressable: true })),
+												side,
+												resource,
+											)
+											.children(
+												h.span.children(resource),
+												h.span
+													.class(cn("text-15 font-bold tabular-nums"))
+													.children(side === "give" ? `${count}/${hand[resource]}` : String(count)),
+											),
+										...(side === "give"
+											? rates.pipe(
+													Option.map(rates =>
+														h.span
+															.class(cn("text-center text-11 text-muted-strong"))
+															.attr(
+																"title",
+																`The bank takes ${rates[resource]} ${resource} for 1 card`,
+															)
+															.children(`${rates[resource]} for 1`),
+													),
+													Option.toArray,
+												)
+											: []),
+										count === 0
+											? h.span.class(cn("h-9"))
+											: draft
+													.remove(
+														h.button
+															.id(`trade-${idPart[side]}-${resource}-less`)
+															.attr("type", "button")
+															.attr("aria-label", `One ${resource} less`)
+															.class(
+																cn(
+																	tightRing,
+																	"h-9 cursor-pointer rounded-md border border-line-strong bg-white text-17 font-bold",
+																),
+															),
+														side,
+														resource,
+													)
+													.children("−"),
+									)
+							}),
+						),
+					),
+			),
+			...rates.pipe(
+				Option.map(() =>
+					h.p
+						.id("bank-offer")
+						.attr("aria-live", "polite")
+						.class(cn("text-13 text-muted-strong"))
+						.children(
+							Option.match(draft.bankOffer, {
+								onNone: () => "Give full sets to trade with the bank. Sets can be mixed.",
+								onSome: cards => `The bank gives ${formatCount("card")(cards)} for these.`,
+							}),
+						),
 				),
-	})
-}
+				Option.toArray,
+			),
+			...Option.match(counter, {
+				onSome: ({ to }) => [
+					draft
+						.send(
+							h.button
+								.id(`trade-to-${to}`)
+								.attr("type", "button")
+								.class(action({ tone: "primary" })),
+							to,
+						)
+						.children(`Offer this to Seat ${to}`),
+				],
+				onNone: () => [
+					...rates.pipe(
+						Option.map(() =>
+							draft
+								.bank(h.button.id("trade-bank").attr("type", "button").class(action()))
+								.children("Trade with the bank"),
+						),
+						Option.toArray,
+					),
+					...Array.map(proposals, ({ to }) =>
+						draft
+							.send(
+								h.button.key(to).id(`trade-to-${to}`).attr("type", "button").class(action()),
+								to,
+							)
+							.children(`Offer to Seat ${to}`),
+					),
+				],
+			}),
+			draft
+				.cancel(h.button.id("trade-cancel").attr("type", "button").class(action()))
+				.children("Cancel"),
+		)
+
+/** An offer to this seat, with its answers, or this seat's own offer while it waits. */
+export const offerPanel = ({
+	offer,
+	turn,
+	draft,
+	busy,
+	h,
+}: {
+	readonly offer: TradeOffer
+	readonly turn: Extract<PlayerTurn, { kind: "responding" | "offering" }>
+	readonly draft: Draft
+	readonly busy: boolean
+	readonly h: Html.H<Message>
+}) =>
+	turn.kind === "offering"
+		? h.div.class(cn("grid gap-2")).children(
+				h.p.children(
+					`You offered Seat ${offer.to} ${formatCards(offer.terms.give)} for ${formatCards(offer.terms.receive)}. Waiting for an answer.`,
+				),
+				h.button
+					.ref(TradeClose.at("proposer"))
+					.id("trade-close-proposer")
+					.attr("type", "button")
+					.class(action())
+					.disabled(busy)
+					.on("click", Message.AttemptedTurn({ attempt: turn.close }))
+					.children("Cancel offer"),
+			)
+		: h.div.class(cn("grid gap-2 rounded-md border-2 border-warning bg-white p-3")).children(
+				h.p
+					.attr("aria-live", "polite")
+					.class(panelTitle)
+					.children(
+						`Seat ${offer.from} gives you ${formatCards(offer.terms.give)} for your ${formatCards(offer.terms.receive)}`,
+					),
+				...Option.match(turn.accept, {
+					onNone: () => [
+						h.p.class(cn("text-13 text-muted-strong")).children("You do not have those cards."),
+					],
+					onSome: attempt => [
+						h.button
+							.id("trade-accept")
+							.attr("type", "button")
+							.class(action({ tone: "primary" }))
+							.disabled(busy)
+							.on("click", Message.AttemptedTurn({ attempt }))
+							.children("Accept"),
+					],
+				}),
+				...turn.counter.pipe(
+					Option.map(() =>
+						draft
+							.open(h.button.id("trade-counter").attr("type", "button").class(action()))
+							.children("Counter"),
+					),
+					Option.toArray,
+				),
+				h.button
+					.ref(TradeClose.at("recipient"))
+					.id("trade-close-recipient")
+					.attr("type", "button")
+					.class(action())
+					.disabled(busy)
+					.on("click", Message.AttemptedTurn({ attempt: turn.close }))
+					.children("Decline"),
+			)

@@ -23,6 +23,8 @@ export {
 export {
 	CardVector,
 	MaritimeAttempt,
+	BankRates,
+	bankPays,
 	DiscardAttempt,
 	MoveRobberAttempt,
 	ChooseVictimAttempt,

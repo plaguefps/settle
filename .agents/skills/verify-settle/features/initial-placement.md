@@ -4,37 +4,35 @@ Seats place two settlements and two touching roads each. The second settlement g
 
 ## Sub-features
 
-- `placement-input` uses native legal V/E markers by mouse and touch, or the labeled selector and Place button by pointer and keyboard.
+- `placement-input` places on the board by mouse, touch and keyboard.
 - `placement-order` alternates settlement and road in seat order A B C C B A or A B C D D C B A.
-- `placement-accounting` observes ownership, supplies, first-round zero hands and exact immediate second-round grants.
-- `placement-complete` preserves the final board, removes placement controls, and offers A a roll.
+- `placement-accounting` observes the pieces, first-round zero hands and exact immediate second-round grants.
+- `placement-complete` preserves the final board, leaves no place marked, and offers A a roll.
 
 ## How to get to it (user POV)
 
 - Start a room per [the room map](room.md) with three or four joined seats. The host's `Start game with N seats` sets the count.
-- In the placing seat's tab, click or tap a legal V marker, then a touching E marker.
-- Choose a target from `Settlement target for seat X` or the current seat/kind label, then click `Place settlement` or `Place road`.
-- Tab to the target selector, use arrows, Tab to Place, and press Enter or Space.
+- In the placing seat's tab, click or tap a marked place for the settlement, then one beside it for the road.
+- By keyboard, focus is on the places (`#board-targets`) when they appear. Press Tab to reach one, then Enter or Space.
 
 ## Driving it with `preview_*`
 
 Preconditions:
 
-- One preview tab and one cookie jar per seat. Start recording. Read `#setup-status`, `[data-slot=seat-summary]` and current `#placement-target option` labels before input.
+- One preview tab and one cookie jar per seat. Start recording. Read `#turn-status`, the hand and the `aria-label` of each `#board-targets button` before input.
 
-- Only the placing seat's tab offers `#placement-target` options; every other tab reads `Waiting for seat X` and the status `Seat X (color), round N of 2, is placing a ...`. Target labels read `V1 (v:-5:-1) · fields 5`.
-- Run a complete three-seat setup and a complete four-seat setup. Use arrows and Tab with alternating Enter/Space for one complete run. For another, use mouse markers and include a real touch tap if the available browser driver supports touch. Also exercise selector plus pointer confirmation. Record unavailable touch as skipped, or use `verify-rooms.mjs`'s real touch path as separately recorded supplemental proof.
-- Keyboard entry uses `preview_act` press actions. Tab until read-only `document.activeElement.id` is `placement-target`. Press ArrowDown to choose the first legal option. Wait until `.placement-controls button` is enabled before Tab and Enter or Space. After confirmation, wait for the expected new status and focus before the next key. Tool completion alone does not mean the room answered or the Effect UI update rendered. Use `preview_wait_for` for the expected status text, or a bounded read-only `preview_evaluate` wait on DOM state. After an accepted placement the acting tab focuses `#placement-target` when the same seat places next, `#setup-status` when another seat does, and `#roll` after the last road. A select action is useful for pointer selection, but does not prove arrows work.
-- Before each placement record the full target label and status. A settlement label lists adjacent terrain and numbers. On first settlement expect no resources. On second settlement add one lumber per forest, wool per pasture, grain per fields, brick per hills, ore per mountains, and zero per desert. Each tab shows resources only for its own seat: check each seat's grant in its own tab after the settlement, before its road, and its card count in every other tab. Roads grant nothing. Compare all hands after every piece.
-- For canvas input, scroll to the board and take a screenshot. Read only the chosen public option's value and `settle-board canvas` bounding rectangle. Parse each `v:x:y` in that value. For each vertex compute local X as `x * sqrt(3) / 2 * 58` and Y as `y * 29`. An edge target is the mean of its two vertices. With `s=min(rect.width/720,rect.height/660)`, click at `rect.x+rect.width/2+X*s`, `rect.y+rect.height/2+Y*s` through `preview_act({action:"click",x,y,tabId})`. Re-read geometry after scrolling/resizing. This targets rendered markers using public labels without reading or modifying the engine.
-- After each input require the status to advance once in every tab, the selected target to appear in the current seat's `[data-slot=owned-pieces]`, and supplies to decrease by one of the placed kind only. Supplies and owned pieces are public in every tab. Check the next status against the snake order, not merely that its text changed. The same last seat places twice at the round boundary.
-- Capture the first second-settlement grant before placing its road. At completion every seat must own exactly two distinct settlement IDs and two road IDs. Check each road was a legal touching choice after that seat's settlement. Every supply reads `Supply remaining: 3 settlements, 13 roads, 4 cities.` Check rendered piece colors against the red/blue/orange/white seat labels.
-- Require `Seat A. Roll the dice.`, no `#placement-target`, and a focused **Roll dice** button in A's tab. Seat A's five resource counts in its own tab, every other seat's card count, and all pieces must match the completed setup exactly. Save final snapshot, screenshot, transcript and recording.
-- For public negative input, click an unmarked board location and require unchanged status, ownership, supplies, and hands. Do not inject invalid attempts to claim a normal user rejection path.
+- Only the placing seat's tab marks places; its status reads `Place a settlement` or `Place a road next to it`, and every other tab reads `Seat X is placing a ...`. A place is named by its terrain, such as `Settlement: forest 8, hills 5`, and its element id is `target-<engine id>`.
+- Run a complete three-seat setup and a complete four-seat setup. Use Tab with alternating Enter and Space for one complete run. For another, click the board and include a real touch tap if the available browser driver supports touch. Record unavailable touch as skipped, or use `verify-rooms.mjs`'s real touch path as separately recorded supplemental proof.
+- Before each placement record the place's full name and the status. A settlement label lists adjacent terrain and numbers. On first settlement expect no resources. On second settlement add one lumber per forest, wool per pasture, grain per fields, brick per hills, ore per mountains, and zero per desert. Each tab shows resources only for its own seat: check each seat's grant in its own tab after the settlement, before its road, and its card count in every other tab. Roads grant nothing. Compare all hands after every piece.
+- To click the board itself instead of an element, take the button's bounding rectangle from a read-only evaluation and click its middle through `preview_act({action:"click",x,y,tabId})`. Re-read it after scrolling or resizing.
+- After each input require the status to advance once in every tab, the piece to stand where you clicked, and every log to read `You built a settlement` or `Seat X built a settlement`, with no place named. Check the next status against the snake order, not merely that its text changed. The same last seat places twice at the round boundary.
+- Capture the first second-settlement grant before placing its road; its owner's log adds a line such as `You got 1 lumber, 1 brick`. At completion every seat must have exactly two settlements and two roads on the board. Check rendered piece colors against the swatches in the seat cards.
+- Require `Your turn: roll the dice`, no marked place, and a focused **Roll dice** button in A's tab. Seat A's five resource counts in its own tab, every other seat's card count, and all pieces must match the completed setup exactly. Save final snapshot, screenshot, transcript and recording.
+- For public negative input, click an unmarked board location and require unchanged status, pieces and hands. Do not inject invalid attempts to claim a normal user rejection path.
 
 ## Gotchas
 
-- Legal target labels change after every piece. Re-read them and canvas bounds before each action.
+- The legal places change after every piece. Re-read them before each action.
 - All resource counts start at zero. Compare per-resource counts, not only totals. The first road of round two comes after the immediate grant.
 - A screenshot alone does not prove snake order or immediate resources. Preserve the intermediate transcript.
-- `apps/web/test/verify-rooms.mjs` (default journey `setup`) runs this through rooms on `vpr dev`: four seats by keyboard with alternating Enter and Space, three seats by mouse with one touch tap, exact own-tab grants and cross-tab counts at every piece, final supplies, and A's focused Roll. Its synthetic checks are labeled: a double DOM click on Place sends one placement, and a dispatched stale `placement-attempted` event comes back as `The room rejected that placement`. Do not use those injections in this acceptance journey.
+- `apps/web/test/verify-rooms.mjs` (default journey `setup`) runs this through rooms on `vpr dev`: four seats by keyboard with alternating Enter and Space, three seats by mouse on the board with one touch tap, exact own-tab grants and cross-tab counts at every piece, and A's focused Roll. Two checks are synthetic: a double DOM click on a place sends one placement, and an outgoing message changed to name a taken place comes back as `That place is already taken.` Do not use those injections in this acceptance journey.

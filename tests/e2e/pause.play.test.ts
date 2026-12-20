@@ -30,6 +30,7 @@ import {
 	status,
 	staysPaused,
 	storedRoom,
+	turn,
 } from "./table"
 
 const roll = byId("roll")
@@ -48,16 +49,16 @@ describe("a player alone with two bots", () => {
 			const A = yield* reopens(table, left)
 
 			yield* A.page.expect(status).toHaveText(/Connected\./)
-			yield* A.page.expect(clock).toHaveText("Seat A to roll: 6 s left.")
+			yield* A.page.expect(clock).toHaveText("6s")
 			yield* A.page.expect(roll).toBeDisabled(false)
 			yield* expectConverged(table, [A])
 			yield* holds(table, { version: room.version })
 
 			// The clock has exactly the six seconds it had when the tab closed.
 			yield* passes(table, 5_999)
-			yield* A.page.expect(logged("the room played roll for it")).toBeAbsent()
+			yield* A.page.expect(logged("ran out of time")).toBeAbsent()
 			yield* passes(table, 1)
-			yield* A.page.expect(logged("Seat A's clock ran out; the room played roll for it.")).toExist()
+			yield* A.page.expect(logged("(ran out of time)")).toHaveText(/^You rolled \d+ /)
 		}),
 	)
 
@@ -75,14 +76,13 @@ describe("a player alone with two bots", () => {
 			const room = yield* staysPaused(table, "50 minutes")
 			const A = yield* reopens(table, left)
 
-			yield* A.page
-				.expect(clock)
-				.toHaveText("Seat C to place a settlement and road: the bot is playing.")
+			yield* A.page.expect(turn).toHaveText("Seat C is placing a settlement")
+			yield* A.page.expect(clock).toHaveText("")
 			yield* passes(table, pace - 201)
 			yield* holds(table, { version: room.version })
 			yield* passes(table, 1)
 			yield* holds(table, { version: room.version + 1 })
-			yield* A.page.expect(logged("Seat C placed a settlement")).toExist()
+			yield* A.page.expect(logged("Seat C built a settlement")).toExist()
 			yield* expectConverged(table, [A])
 		}),
 	)
@@ -122,7 +122,8 @@ describe("a player alone with two bots", () => {
 
 			const A = yield* reopens(table, asleep)
 
-			yield* A.page.expect(clock).toHaveText("Seat A to place a settlement and road: 180 s left.")
+			yield* A.page.expect(turn).toHaveText(/^Place a /)
+			yield* A.page.expect(clock).toHaveText("180s")
 			yield* expectConverged(table, [A])
 		}),
 	)
@@ -143,11 +144,12 @@ describe("a player alone with two bots", () => {
 
 			yield* A.page.click(rejoin)
 			yield* A.page.expect(status).toHaveText(/Connected\./)
-			yield* A.page.expect(clock).toHaveText("Seat A to place a settlement and road: 180 s left.")
+			yield* A.page.expect(turn).toHaveText(/^Place a /)
+			yield* A.page.expect(clock).toHaveText("180s")
 			yield* holds(table, { version: room.version, absent: [] })
 			yield* places(A, "road")
 			yield* passes(table, pace)
-			yield* A.page.expect(logged("Seat B placed a settlement")).toExist()
+			yield* A.page.expect(logged("Seat B built a settlement")).toExist()
 			yield* expectConverged(table, [A])
 		}),
 	)
@@ -166,7 +168,8 @@ describe("two players with a bot", () => {
 			// Seat A's clock runs out without its player, and the bot places for it.
 			yield* passes(table, 180_000 + pace)
 			yield* B.page.expect(away("A")).toExist()
-			yield* B.page.expect(clock).toHaveText(/^Seat B to place a settlement and road: 180 s left\./)
+			yield* B.page.expect(turn).toHaveText("Place a settlement")
+			yield* B.page.expect(clock).toHaveText("180s")
 
 			yield* passes(table, "30 seconds")
 			yield* closes(B)
@@ -174,16 +177,14 @@ describe("two players with a bot", () => {
 
 			const back = yield* reopens(table, B)
 
-			yield* back.page
-				.expect(clock)
-				.toHaveText(/^Seat B to place a settlement and road: 150 s left\./)
+			yield* back.page.expect(clock).toHaveText("150s")
 			yield* back.page.expect(away("A")).toExist()
 
 			// Seat A's player comes back too, to a game that never waited for them.
 			const again = yield* reopens(table, A)
 
 			yield* again.page.expect(status).toHaveText(/Connected\./)
-			yield* back.page.expect(logged("Seat A joined again.")).toExist()
+			yield* back.page.expect(logged("Seat A came back")).toExist()
 			yield* expectConverged(table, [back, again])
 		}),
 	)

@@ -115,11 +115,11 @@ Roll acceptance and projection share an N+8 revision reserve. Build acceptance n
 
 ## Maritime exchanges
 
-`MaritimeAttempt` contains `{ kind: "maritime", expected: TurnToken, give: Resource, receive: Resource }`. Only the active seat in `actions` can exchange distinct resources. `projectFor` gives the active seat per-resource `turn.rates` and at most twenty captured executable `turn.maritime` attempts. Preserve the complete attempt until delivery.
+`MaritimeAttempt` contains `{ kind: "maritime", expected: TurnToken, terms: TradeTerms }`. Only the active seat in `actions` can exchange distinct resources. `projectFor` gives the active seat per-resource `turn.rates` and at most twenty captured executable `turn.maritime` attempts, each for one card. Exchanges stack: one attempt may give full sets of several resources and receive as many cards as `bankPays` counts for them, such as three brick and three ore for two lumber at 3:1. A stacked attempt keeps the `expected` token of a projected one. Preserve the complete attempt until delivery.
 
 Rates derive privately from current buildings at either endpoint of each `port.edge`. Settlements and cities qualify. Generic ports give 3:1; matching outgoing-resource ports give 2:1; the default is 4:1. The lowest rate wins. Roads, proximity, incoming-resource matches, and robber position have no effect.
 
-Acceptance pays the exact derived rate and receives one card. Insufficient holdings return `unaffordable`; an empty requested bank returns `bank-shortage`; identical resources return `same-resource`. Rejection changes nothing. Acceptance changes only the active hand and revision. The bank remains nineteen minus all hands. Maritime commands reserve two revision increments so end turn remains executable.
+Acceptance pays exactly the cards given and receives one card for each full set. Insufficient holdings return `unaffordable`; a set that is not full, or a wrong number of cards received, returns `invalid-trade`; too few cards in the bank return `bank-shortage`; a resource on both sides returns `same-resource`. Rejection changes nothing. Acceptance changes only the active hand and revision. The bank remains nineteen minus all hands. Maritime commands reserve two revision increments so end turn remains executable.
 
 `CardVector` is the exported exact five-resource integer codec, with each count between zero and nineteen. It retains unknown keys until the exact-key check, then decodes to the hand fields. Discards and game hands use this same codec.
 

@@ -1,9 +1,8 @@
 import type { MaritimeAttempt, PlayDevelopmentAttempt } from "@settle/game-engine"
-import { Resource } from "@settle/game-model"
 import { Array, Option, pipe } from "effect"
 import { best } from "./board"
 import { type Actions, type Context, exposure, type Plan, worth } from "./goal"
-import { covers, type Hand, plus } from "./hand"
+import { covers, type Hand, minus, plus, resourceIn } from "./hand"
 import { payable } from "./income"
 
 /** Copies of each resource in the game; the bank holds whatever no hand holds. */
@@ -42,14 +41,21 @@ export const bankToward = ({
 	readonly turn: Actions
 	readonly cost: Hand
 }): Option.Option<MaritimeAttempt> => {
-	const left = (give: Resource) => hand[give] - cost[give] - turn.rates[give]
+	const left = ({ terms }: MaritimeAttempt) => {
+		const give = resourceIn(terms.give)
+
+		return hand[give] - cost[give] - terms.give[give]
+	}
+
+	const lacking = ({ terms }: MaritimeAttempt) => {
+		const receive = resourceIn(terms.receive)
+
+		return cost[receive] - hand[receive]
+	}
 
 	return best(
-		Array.filter(
-			turn.maritime,
-			({ give, receive }) => hand[receive] < cost[receive] && left(give) >= 0,
-		),
-		({ give, receive }) => 100 * (cost[receive] - hand[receive]) + left(give),
+		Array.filter(turn.maritime, trade => lacking(trade) > 0 && left(trade) >= 0),
+		trade => 100 * lacking(trade) + left(trade),
 	)
 }
 
@@ -74,11 +80,7 @@ export const chooseMaritime = ({
 
 	const value = (cards: Hand) => worth(context)(cards) - exposure(context)(cards)
 
-	const after = ({ give, receive }: MaritimeAttempt) => ({
-		...hand,
-		[give]: hand[give] - turn.rates[give],
-		[receive]: hand[receive] + 1,
-	})
+	const after = ({ terms }: MaritimeAttempt) => plus(terms.receive)(minus(terms.give)(hand))
 
 	return pipe(
 		payable(income)(cost)(hand) ? bankToward({ hand, turn, cost }) : Option.none(),

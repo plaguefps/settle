@@ -1,5 +1,5 @@
 import { Board, EdgeId, Resource, VertexId } from "@settle/game-model"
-import { Array, Option, Result, Schema } from "effect"
+import { Array, Option, Record, Result, Schema } from "effect"
 import { SeatColor, seats } from "./roster"
 
 export const SeatCount = Schema.Literals([3, 4])
@@ -335,6 +335,8 @@ export const PlacementView = Schema.Struct({
 	generation: SetupGeneration,
 	progress: PlacementProgress,
 	own: Schema.Struct({ id: SeatId, hand: ResourceHand }),
+	/** The cards left in the bank. */
+	bank: ResourceHand,
 	seats: Schema.Array(
 		Schema.Struct({
 			id: SeatId,
@@ -376,6 +378,11 @@ export const projectPlacement = ({
 				? progress
 				: { kind: "waiting", seat: progress.seat, round: progress.round, placement: progress.kind },
 		own: { id: viewer, hand: own.value.hand },
+		bank: Record.map(
+			{ brick: 19, lumber: 19, wool: 19, grain: 19, ore: 19 },
+			(count, resource) =>
+				count - Array.reduce(view.seats, 0, (sum, seat) => sum + seat.hand[resource]),
+		),
 		seats: Array.map(view.seats, seat => ({
 			id: seat.id,
 			color: seat.color,

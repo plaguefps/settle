@@ -195,6 +195,8 @@ export type GameStatus = typeof GameStatus.Type
 
 const Hand = CardVector
 
+const noCards: CardVector = { brick: 0, lumber: 0, wool: 0, grain: 0, ore: 0 }
+
 const Snapshot = Schema.Struct({
 	board: Board,
 	robber: HexId,
@@ -711,8 +713,7 @@ export type RollAttempt = typeof RollAttempt.Type
 export const MaritimeAttempt = Schema.Struct({
 	kind: Schema.Literal("maritime"),
 	expected: TurnToken,
-	give: Resource,
-	receive: Resource,
+	terms: TradeTerms,
 })
 
 export type MaritimeAttempt = typeof MaritimeAttempt.Type
@@ -1096,17 +1097,54 @@ export function bestRates({
 	return rates
 }
 
-function rejectMaritime(game: Game, attempt: MaritimeAttempt): Option.Option<TurnRejection> {
-	if (attempt.give === attempt.receive) return Option.some({ kind: "same-resource" })
+/** How many of each resource the bank takes from a seat for one card. */
+export const BankRates = Schema.Record(Resource, Schema.Literals([2, 3, 4]))
+
+export type BankRates = typeof BankRates.Type
+
+/**
+ * How many cards the bank pays for `give` at `rates`, or none when some
+ * resource is not a multiple of its rate. Several exchanges stack into one:
+ * at 3:1, three brick and three ore buy two cards.
+ */
+export const bankPays = ({
+	rates,
+	give,
+}: {
+	readonly rates: BankRates
+	readonly give: CardVector
+}): Option.Option<number> =>
+	Array.every(Resource.literals, resource => give[resource] % rates[resource] === 0)
+		? Option.some(
+				Array.reduce(
+					Resource.literals,
+					0,
+					(sum, resource) => sum + give[resource] / rates[resource],
+				),
+			)
+		: Option.none()
+
+function rejectMaritime(
+	game: Game,
+	{ expected, terms }: MaritimeAttempt,
+): Option.Option<TurnRejection> {
+	const { give, receive } = terms
+
+	if (Array.some(Resource.literals, resource => give[resource] > 0 && receive[resource] > 0))
+		return Option.some({ kind: "same-resource" })
+
+	if (!holds(player(game, expected.seat).hand, give)) return Option.some({ kind: "unaffordable" })
 
 	if (
-		player(game, attempt.expected.seat).hand[attempt.give] <
-		bestRates({ pieces: game, seat: attempt.expected.seat })[attempt.give]
+		!validTerms(terms) ||
+		!Option.contains(
+			bankPays({ rates: bestRates({ pieces: game, seat: expected.seat }), give }),
+			total(receive),
+		)
 	)
-		return Option.some({ kind: "unaffordable" })
+		return Option.some({ kind: "invalid-trade" })
 
-	if (Array.reduce(game.seats, 0, (sum, seat) => sum + seat.hand[attempt.receive]) >= 19)
-		return Option.some({ kind: "bank-shortage" })
+	if (!holds(bankOf(game), receive)) return Option.some({ kind: "bank-shortage" })
 
 	return Option.none()
 }
@@ -1217,18 +1255,17 @@ export const attemptTurn = ({
 		const rejection = rejectMaritime(game, attempt)
 
 		if (Option.isSome(rejection)) return { kind: "rejected", reason: rejection.value }
-		const rate = bestRates({ pieces: game, seat: attempt.expected.seat })[attempt.give]
+		const { give, receive } = attempt.terms
 
 		const seats = Array.map(game.seats, seat =>
 			seat.id !== attempt.expected.seat
 				? seat
 				: {
 						...seat,
-						hand: {
-							...seat.hand,
-							[attempt.give]: seat.hand[attempt.give] - rate,
-							[attempt.receive]: seat.hand[attempt.receive] + 1,
-						},
+						hand: Record.map(
+							seat.hand,
+							(count, resource) => count - give[resource] + receive[resource],
+						),
 					},
 		)
 
@@ -1425,7 +1462,8 @@ export const PlayerTurn = Schema.Union([
 		kind: Schema.Literal("actions"),
 		proposals: Schema.Array(ProposalContext),
 		builds: Schema.Array(BuildAttempt),
-		rates: Schema.Record(Resource, Schema.Literals([2, 3, 4])),
+		rates: BankRates,
+		/** Every exchange for one card this seat may make. Their terms may be added up into one attempt. */
 		maritime: Schema.Array(MaritimeAttempt).check(Schema.isMaxLength(20)),
 		endTurn: EndTurnAttempt,
 		buy: Schema.Option(BuyDevelopmentAttempt),
@@ -1674,6 +1712,8 @@ function readyTurn(
 		Array.map(target => ({ kind: "build", expected, target }) satisfies BuildAttempt),
 	)
 
+	const rates = bestRates({ pieces: game, seat: viewer })
+
 	const buy = { kind: "buy-development", expected } satisfies typeof BuyDevelopmentAttempt.Type
 
 	return {
@@ -1685,12 +1725,20 @@ function readyTurn(
 				)
 			: [],
 		builds,
-		rates: bestRates({ pieces: game, seat: viewer }),
+		rates,
 		maritime: Array.filter(
 			Array.flatMap(Resource.literals, give =>
 				Array.map(
 					Resource.literals,
-					receive => ({ kind: "maritime", expected, give, receive }) satisfies MaritimeAttempt,
+					receive =>
+						({
+							kind: "maritime",
+							expected,
+							terms: {
+								give: { ...noCards, [give]: rates[give] },
+								receive: { ...noCards, [receive]: 1 },
+							},
+						}) satisfies MaritimeAttempt,
 				),
 			),
 			attempt => capacity(game, 2) && Option.isNone(rejectMaritime(game, attempt)),

@@ -4,11 +4,11 @@ The shared game model owns integer geometry and seeded setup. The browser projec
 
 ## Rendering choice
 
-PixiJS owns board rendering. Effect UI owns the application Model and controls. A typed custom element passes a board projection to a scoped renderer value. The concrete adapter owns the Pixi application, textures, canvas, and resize observer. Its public operations accept game data and expose no Pixi types.
+PixiJS owns board rendering. Effect UI owns the application Model and controls. A typed custom element passes a board projection to a scoped renderer value. The places a player may click are DOM buttons over the canvas, which Effect UI renders. The concrete adapter owns the Pixi application, textures, canvas, and resize observer. Its public operations accept game data and expose no Pixi types.
 
-The board uses the Woodland atlas artwork. Terrain uses centered, radius-58 hex coordinates. The browser decodes the authored SVG into reusable terrain textures, preserving fractional coordinates and hex clipping. Each board hex has its own sprite. Number discs, ports, the robber, and topology remain separate scene objects.
+The board uses the Woodland atlas artwork. Terrain uses centered, radius-58 hex coordinates. The browser decodes the authored SVG into reusable terrain textures, preserving fractional coordinates and hex clipping. Each board hex has its own sprite. Number discs, ports, and the robber remain separate scene objects.
 
-Pixi was selected for planned piece-placement effects, resource flights, and tile highlights. This is an architectural choice, with no measured performance claim. The current preview renders on board changes and resize, with no idle animation loop. Game rules and resource ownership do not depend on animation completion.
+Pixi was selected for planned piece-placement effects, resource flights, and tile highlights. This is an architectural choice, with no measured performance claim. The board renders on board changes and resize, with no idle animation loop. Game rules and resource ownership do not depend on animation completion.
 
 Ritmo and ECS are deferred. The headless engine owns setup, normal turns, production, construction, and projections. Saved state is future work.
 
@@ -41,7 +41,7 @@ The same seed and rotation reproduce the same layout regardless of ambient rando
 
 `createBaseBoard` is a lazy `Effect.fn`. It decodes input and yields topology, terrain, and frame generation when executed. Its optional encoded rotation becomes an `Option` through `Schema.OptionFromOptionalKey`. Internal lookups remain Options and impossible graph failures become Effect defects. Invalid input remains a typed Schema error for the caller to handle.
 
-The adapter retains hex and port containers by domain ID and moves one robber sprite from the mandatory Pieces.robber projection on every presentation. Setup supplies Board.robber explicitly; play supplies GameView.robber. The generated Board remains unchanged when the live position changes. Schema-derived structural equality preserves static artwork across cloned projections. Topology visibility alone changes visibility. Connection scopes own initialization, observer and scene cleanup. Non-cancellable Pixi initialization finishes under acquisition ownership before interruption releases it. Scene destruction precedes texture release.
+The adapter retains hex and port containers by domain ID and moves one robber sprite from the mandatory Pieces.robber projection on every presentation. Setup supplies Board.robber explicitly; play supplies GameView.robber. The generated Board remains unchanged when the live position changes. Schema-derived structural equality preserves static artwork across cloned projections. Connection scopes own initialization, observer and scene cleanup. Non-cancellable Pixi initialization finishes under acquisition ownership before interruption releases it. Scene destruction precedes texture release.
 
 ## Retained presentation requests
 
@@ -73,31 +73,31 @@ bounding-box center is `(1, 2)`, not the artwork origin. An adapter centering
 that footprint on an edge uses anchor `(41/92, 48/76)` before rotation.
 These coordinates place artwork. The engine determines legal placement.
 
-## Native initial placement
+## Places to click
 
-The app Model holds the latest view the room sent its seat and derives minimal complete pieces for each board projection. The scene reconciles roads and buildings by edge and vertex ID, including removals on same-board reset. Skipped projections cannot lose occupancy. Semantic seat colors map once to the piece palette, and each connection acquires scoped road, settlement, and city textures for all four colors.
+`components/board-targets.ts` draws one real `button` over the board for each legal place, and only while the player may use it: always in setup, for free roads and for the robber, and in a normal turn only for the piece the player chose (`buildKind` in the app Model). `targetsOf` in `app/screen.ts` is the one answer to which those are. Each button holds the complete engine attempt of the view it was drawn for, in a `BoardAttempt` envelope that says which kind of attempt it is. A click sends that value unchanged, and the engine stays the final authority on a stale one. While a sent action awaits the room there are no places at all.
 
-Legal targets use generous Pixi hit areas under the same transformed root as the board. Pointerdown captures the full presented `BoardAttempt`. Pointerup on that target delivers the captured value. A changed stage, revision, build kind, generation, geometry, resize, pointer cancellation, or disconnect cancels the gesture. Structurally equal clones retain targets. The element delivers attempts in a microtask gated by connection identity and never replaces their tokens. The engine remains the final authority for stale input.
+A place is found by its engine id, as `id="target-<id>"`, and named by the terrain beside it, such as `Settlement: forest 8, hills 5`. No player reads an id.
 
-Accessible controls show placement or turn status, the seat's own hand, every other seat's card count, bank, supplies, and ownership. The deterministic browser fixture covers native three- and four-seat sequences, device scale 2, resize, coalesced reset during a gesture, disconnect suppression, and reconnect. Evidence is written under `/tmp/settle-board-input-evidence` by the verifier.
+The buttons are positioned in percentages of the board's 720 by 660 unit space, with the projection the renderer uses, so they follow every resize without measuring. The element keeps that aspect ratio. Neighbouring vertices are 58 units apart and a vertex button is 56 wide, so vertices never overlap. A road button is a hexagon with its points on the edge's two ends, so roads that meet share no area.
+
+A newer view, a second press of the piece, or Escape hides the places. Focus moves to their group when the player chooses a piece or must place something, and Tab goes through them.
+
+## Pieces
+
+The app Model holds the latest view the room sent its seat and derives minimal complete pieces for each board projection. The scene reconciles roads and buildings by edge and vertex ID, including removals on same-board reset. Skipped projections cannot lose occupancy. Semantic seat colors map once to the piece palette in `canvas/art.ts`, which the seat cards share, and each connection acquires scoped road, settlement, and city textures for all four colors.
 
 `canvas/board-textures.ts` owns SVG decoding, Pixi texture creation, and scoped source
 release for terrain, robber, and pieces. The isolated `test/pieces.html` fixture
 uses the same piece acquisition as the renderer. It renders all twelve textures
 through WebGL, checks explicit seat fills and full outlines against padded SVG
 artwork, and checks texture and source destruction on scope closure after success,
-SVG decode failure, and initialization failure. The normal-purchase fixture uses a validated Game and engine attempts to prove native city purchase separately from public random play.
+SVG decode failure, and initialization failure.
 
 ## Session and normal pieces
 
-`BoardProjection.pieces` carries complete roads, buildings with settlement or city kind, generation, seat colors, and typed captured targets. It contains no hands or GameView. The adapter projects model topology without another adjacency graph. Targets carry distinct setup and build envelopes.
+`BoardProjection.pieces` carries complete roads, buildings with settlement or city kind, generation, seat colors, and the robber's hex. It contains no hands, targets or GameView. The adapter projects model topology without another adjacency graph.
 
-Roads retain identity by edge. Buildings retain identity by vertex. A city replaces the existing sprite texture, anchor, and scale. Cloned or skipped snapshots converge directly. Generation changes remove old pieces. Changed attempts, geometry, resize, or reconnect cancel pointer gestures. Equal cloned targets preserve a valid gesture. Animation acknowledgements only remove presentation requests.
+Roads retain identity by edge. Buildings retain identity by vertex. A city replaces the existing sprite texture, anchor, and scale. Cloned or skipped snapshots converge directly. Generation changes remove old pieces. Animation acknowledgements only remove presentation requests.
 
-The room owns Setup or Game and every random draw. While a sent action awaits the room, the client disables inputs and empties targets. No renderer acknowledgement advances rules.
-
-Robber movement uses tagged `robber` BoardAttempt envelopes carrying engine MoveRobberAttempts. DOM options and native H markers share those captured values. Hex markers use the board integer centers `(2q+r, 3r)`. Revision, generation, target, geometry, resize and reconnect changes cancel captured gestures. Every projection includes the live robber position, so coalescing can skip intermediate moves without retaining a stale sprite.
-
-## Development-card targets
-
-The free-road board envelope contains the complete engine `FreeRoadAttempt`, including its captured token and edge. DOM options and Pixi markers deliver this envelope unchanged. `targetOf` adapts it to road geometry only. A changed target projection cancels pending pointer gestures. Equal cloned projections retain markers; a skipped intermediate presentation reconstructs the latest targets. Free-road input remains available while the private hand is concealed.
+The room owns Setup or Game and every random draw. No renderer acknowledgement advances rules. Every projection includes the live robber position, so coalescing can skip intermediate moves without retaining a stale sprite.

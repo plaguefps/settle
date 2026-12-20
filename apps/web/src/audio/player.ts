@@ -1,29 +1,22 @@
 import { Array, Context, Deferred, Effect, Layer, Option, Random, Result, Schema } from "effect"
 import { HttpClient } from "effect/http"
+import { KeyValueStore } from "effect/persistence"
 import { Command, Component } from "effect/ui"
 import { soundCatalog, SoundId, type SpriteSlice } from "./catalog"
 
 const mutedStorageKey = "settle:muted"
 
-/** Reads the persisted mute preference from `localStorage`, defaulting to unmuted on any failure. */
-export const readInitialMuted = (): boolean =>
-	Result.match(
-		Result.try(() =>
-			Option.exists(
-				Option.fromNullishOr(globalThis.localStorage),
-				storage => storage.getItem(mutedStorageKey) === "true",
-			),
-		),
-		{ onFailure: () => false, onSuccess: muted => muted },
-	)
+const mutedStore = (kvs: KeyValueStore.KeyValueStore) =>
+	KeyValueStore.toSchemaStore(kvs, Schema.Boolean)
 
-const writeMuted = (muted: boolean): void => {
-	Result.try(() => {
-		Option.map(Option.fromNullishOr(globalThis.localStorage), storage =>
-			storage.setItem(mutedStorageKey, String(muted)),
-		)
-	})
-}
+/** Reads the persisted mute preference through `KeyValueStore` using `Schema.Boolean`, defaulting to unmuted on any failure. */
+export const readMuted: Effect.Effect<boolean, never, KeyValueStore.KeyValueStore> =
+	KeyValueStore.KeyValueStore.pipe(
+		Effect.service,
+		Effect.flatMap(kvs => mutedStore(kvs).get(mutedStorageKey)),
+		Effect.map(Option.getOrElse(() => false)),
+		Effect.orElseSucceed(() => false),
+	)
 
 /** Browser-facing audio playback service. */
 export class AudioPlayer extends Context.Service<
@@ -99,218 +92,225 @@ type AudioNodes = {
  * caches decoded buffers, deduplicates concurrent fetches, tracks active nodes
  * per sound for immediate stopping, and swallows all browser audio errors.
  */
-export const browserAudioLayer: Layer.Layer<AudioPlayer, never, HttpClient.HttpClient> =
-	Layer.effect(
-		AudioPlayer,
-		Effect.gen(function* () {
-			const http = yield* HttpClient.HttpClient
-			let muted = readInitialMuted()
-			let closed = false
-			let audio: Option.Option<AudioNodes> = Option.none()
-			const buffers = new Map<string, AudioBuffer>()
-			const loading = new Map<string, Deferred.Deferred<Option.Option<AudioBuffer>>>()
-			const active = new Map<SoundId, Set<AudioBufferSourceNode>>()
-			const lastSlice = new Map<SoundId, number>()
+export const browserAudioLayer: Layer.Layer<
+	AudioPlayer,
+	never,
+	HttpClient.HttpClient | KeyValueStore.KeyValueStore
+> = Layer.effect(
+	AudioPlayer,
+	Effect.gen(function* () {
+		const http = yield* HttpClient.HttpClient
+		const kvs = yield* KeyValueStore.KeyValueStore
+		const store = mutedStore(kvs)
 
-			const ensureContext = (): Option.Option<AudioNodes> => {
-				if (closed) return Option.none()
+		let muted = yield* store.get(mutedStorageKey).pipe(
+			Effect.map(Option.getOrElse(() => false)),
+			Effect.orElseSucceed(() => false),
+		)
 
-				if (Option.isSome(audio)) return audio
+		let closed = false
+		let audio: Option.Option<AudioNodes> = Option.none()
+		const buffers = new Map<string, AudioBuffer>()
+		const loading = new Map<string, Deferred.Deferred<Option.Option<AudioBuffer>>>()
+		const active = new Map<SoundId, Set<AudioBufferSourceNode>>()
+		const lastSlice = new Map<SoundId, number>()
 
-				const Ctor = Option.fromNullishOr(globalThis.AudioContext)
+		const ensureContext = (): Option.Option<AudioNodes> => {
+			if (closed) return Option.none()
 
-				if (Option.isNone(Ctor)) return Option.none()
+			if (Option.isSome(audio)) return audio
 
-				return Result.match(
-					Result.try(() => {
-						const context = new Ctor.value()
-						const gain = context.createGain()
+			const Ctor = Option.fromNullishOr(globalThis.AudioContext)
 
-						gain.gain.value = muted ? 0 : 1
-						gain.connect(context.destination)
+			if (Option.isNone(Ctor)) return Option.none()
 
-						return { context, gain }
-					}),
-					{
-						onFailure: () => Option.none(),
-						onSuccess: nodes => {
-							audio = Option.some(nodes)
+			return Result.match(
+				Result.try(() => {
+					const context = new Ctor.value()
+					const gain = context.createGain()
 
-							return audio
-						},
+					gain.gain.value = muted ? 0 : 1
+					gain.connect(context.destination)
+
+					return { context, gain }
+				}),
+				{
+					onFailure: () => Option.none(),
+					onSuccess: nodes => {
+						audio = Option.some(nodes)
+
+						return audio
 					},
-				)
-			}
+				},
+			)
+		}
 
-			const unlock = () => {
-				Option.map(ensureContext(), ({ context }) => {
-					if (context.state === "suspended")
-						void context.resume().then(
+		const unlock = () => {
+			Option.map(ensureContext(), ({ context }) => {
+				if (context.state === "suspended")
+					void context.resume().then(
+						() => true,
+						() => false,
+					)
+			})
+		}
+
+		yield* Effect.acquireRelease(
+			Effect.sync(() => {
+				Option.map(Option.fromNullishOr(globalThis.window), win => {
+					win.addEventListener("pointerdown", unlock, { passive: true })
+					win.addEventListener("keydown", unlock, { passive: true })
+				})
+			}),
+			() =>
+				Effect.sync(() => {
+					closed = true
+					Option.map(Option.fromNullishOr(globalThis.window), win => {
+						win.removeEventListener("pointerdown", unlock)
+						win.removeEventListener("keydown", unlock)
+					})
+
+					for (const sources of active.values())
+						for (const source of sources) Result.try(() => source.stop())
+
+					active.clear()
+					Option.map(audio, ({ context }) => {
+						void context.close().then(
 							() => true,
 							() => false,
 						)
-				})
-			}
-
-			yield* Effect.acquireRelease(
-				Effect.sync(() => {
-					Option.map(Option.fromNullishOr(globalThis.window), win => {
-						win.addEventListener("pointerdown", unlock, { passive: true })
-						win.addEventListener("keydown", unlock, { passive: true })
 					})
+					audio = Option.none()
 				}),
-				() =>
-					Effect.sync(() => {
-						closed = true
-						Option.map(Option.fromNullishOr(globalThis.window), win => {
-							win.removeEventListener("pointerdown", unlock)
-							win.removeEventListener("keydown", unlock)
-						})
+		)
 
-						for (const sources of active.values())
-							for (const source of sources) Result.try(() => source.stop())
+		const loadBuffer = (
+			context: AudioContext,
+			src: string,
+		): Effect.Effect<Option.Option<AudioBuffer>> =>
+			Effect.gen(function* () {
+				const cached = Option.fromUndefinedOr(buffers.get(src))
 
-						active.clear()
-						Option.map(audio, ({ context }) => {
-							void context.close().then(
-								() => true,
-								() => false,
-							)
-						})
-						audio = Option.none()
-					}),
-			)
+				if (Option.isSome(cached)) return cached
 
-			const loadBuffer = (
-				context: AudioContext,
-				src: string,
-			): Effect.Effect<Option.Option<AudioBuffer>> =>
-				Effect.gen(function* () {
-					const cached = Option.fromUndefinedOr(buffers.get(src))
+				const existing = Option.fromUndefinedOr(loading.get(src))
 
-					if (Option.isSome(cached)) return cached
+				if (Option.isSome(existing)) return yield* Deferred.await(existing.value)
 
-					const existing = Option.fromUndefinedOr(loading.get(src))
+				const deferred = yield* Deferred.make<Option.Option<AudioBuffer>>()
 
-					if (Option.isSome(existing)) return yield* Deferred.await(existing.value)
+				loading.set(src, deferred)
 
-					const deferred = yield* Deferred.make<Option.Option<AudioBuffer>>()
+				const decoded = yield* http.get(src).pipe(
+					Effect.filterOrFail(response => response.status >= 200 && response.status < 300),
+					Effect.flatMap(response => response.arrayBuffer),
+					Effect.flatMap(data => Effect.tryPromise(() => context.decodeAudioData(data))),
+					Effect.asSome,
+					Effect.orElseSucceed(() => Option.none<AudioBuffer>()),
+					Effect.onInterrupt(() =>
+						Effect.sync(() => {
+							loading.delete(src)
+						}).pipe(Effect.andThen(Deferred.succeed(deferred, Option.none()))),
+					),
+				)
 
-					loading.set(src, deferred)
+				if (Option.isSome(decoded)) buffers.set(src, decoded.value)
+				loading.delete(src)
+				yield* Deferred.succeed(deferred, decoded)
 
-					const decoded = yield* http.get(src).pipe(
-						Effect.filterOrFail(response => response.status >= 200 && response.status < 300),
-						Effect.flatMap(response => response.arrayBuffer),
-						Effect.flatMap(data => Effect.tryPromise(() => context.decodeAudioData(data))),
-						Effect.asSome,
-						Effect.orElseSucceed(() => Option.none<AudioBuffer>()),
-						Effect.onInterrupt(() =>
-							Effect.sync(() => {
-								loading.delete(src)
-							}).pipe(Effect.andThen(Deferred.succeed(deferred, Option.none()))),
-						),
-					)
+				return decoded
+			})
 
-					if (Option.isSome(decoded)) buffers.set(src, decoded.value)
-					loading.delete(src)
-					yield* Deferred.succeed(deferred, decoded)
+		const pickSlice = (sound: SoundId, slices: ReadonlyArray<SpriteSlice>) =>
+			Effect.gen(function* () {
+				const count = slices.length
 
-					return decoded
+				if (count <= 1) return Array.get(slices, 0)
+				const previous = Option.fromUndefinedOr(lastSlice.get(sound))
+
+				const picked = yield* Random.nextIntBetween(
+					0,
+					Option.isSome(previous) ? count - 1 : count,
+					{
+						halfOpen: true,
+					},
+				)
+
+				const index = Option.match(previous, {
+					onNone: () => picked,
+					onSome: prev => (picked >= prev ? picked + 1 : picked),
 				})
 
-			const pickSlice = (sound: SoundId, slices: ReadonlyArray<SpriteSlice>) =>
-				Effect.gen(function* () {
-					const count = slices.length
+				lastSlice.set(sound, index)
 
-					if (count <= 1) return Array.get(slices, 0)
-					const previous = Option.fromUndefinedOr(lastSlice.get(sound))
+				return Array.get(slices, index)
+			})
 
-					const picked = yield* Random.nextIntBetween(
-						0,
-						Option.isSome(previous) ? count - 1 : count,
-						{
-							halfOpen: true,
-						},
-					)
+		const play = (sound: SoundId): Effect.Effect<void> =>
+			Effect.gen(function* () {
+				if (muted || closed) return
+				const nodes = ensureContext()
 
-					const index = Option.match(previous, {
-						onNone: () => picked,
-						onSome: prev => (picked >= prev ? picked + 1 : picked),
+				if (Option.isNone(nodes)) return
+				const { context, gain } = nodes.value
+
+				if (context.state === "suspended")
+					yield* Effect.tryPromise(() => context.resume()).pipe(Effect.ignore)
+
+				if (muted || closed) return
+				const spec = soundCatalog[sound]
+				const buffer = yield* loadBuffer(context, spec.src)
+
+				if (muted || closed || Option.isNone(buffer)) return
+
+				const slice =
+					spec.kind === "sprite" ? yield* pickSlice(sound, spec.slices) : Option.none<SpriteSlice>()
+
+				if (spec.kind === "sprite" && Option.isNone(slice)) return
+
+				yield* Effect.try(() => {
+					const source = context.createBufferSource()
+
+					source.buffer = buffer.value
+					source.connect(gain)
+
+					const group = Option.getOrElse(Option.fromUndefinedOr(active.get(sound)), () => {
+						const next = new Set<AudioBufferSourceNode>()
+
+						active.set(sound, next)
+
+						return next
 					})
 
-					lastSlice.set(sound, index)
-
-					return Array.get(slices, index)
-				})
-
-			const play = (sound: SoundId): Effect.Effect<void> =>
-				Effect.gen(function* () {
-					if (muted || closed) return
-					const nodes = ensureContext()
-
-					if (Option.isNone(nodes)) return
-					const { context, gain } = nodes.value
-
-					if (context.state === "suspended")
-						yield* Effect.tryPromise(() => context.resume()).pipe(Effect.ignore)
-
-					if (muted || closed) return
-					const spec = soundCatalog[sound]
-					const buffer = yield* loadBuffer(context, spec.src)
-
-					if (muted || closed || Option.isNone(buffer)) return
-
-					const slice =
-						spec.kind === "sprite"
-							? yield* pickSlice(sound, spec.slices)
-							: Option.none<SpriteSlice>()
-
-					if (spec.kind === "sprite" && Option.isNone(slice)) return
-
-					yield* Effect.try(() => {
-						const source = context.createBufferSource()
-
-						source.buffer = buffer.value
-						source.connect(gain)
-
-						const group = Option.getOrElse(Option.fromUndefinedOr(active.get(sound)), () => {
-							const next = new Set<AudioBufferSourceNode>()
-
-							active.set(sound, next)
-
-							return next
-						})
-
-						group.add(source)
-						source.addEventListener("ended", () => {
-							group.delete(source)
-						})
-
-						if (Option.isSome(slice)) source.start(0, slice.value.start, slice.value.duration)
-						else source.start(0)
-					}).pipe(Effect.ignore)
-				})
-
-			const stop = (sound: SoundId): Effect.Effect<void> =>
-				Effect.sync(() => {
-					Option.map(Option.fromUndefinedOr(active.get(sound)), group => {
-						for (const source of group) Result.try(() => source.stop())
-						group.clear()
+					group.add(source)
+					source.addEventListener("ended", () => {
+						group.delete(source)
 					})
-				})
 
-			const setMuted = (nextMuted: boolean): Effect.Effect<void> =>
-				Effect.sync(() => {
-					muted = nextMuted
-					Option.map(audio, ({ gain }) => {
-						gain.gain.value = nextMuted ? 0 : 1
-					})
-					writeMuted(nextMuted)
-				})
+					if (Option.isSome(slice)) source.start(0, slice.value.start, slice.value.duration)
+					else source.start(0)
+				}).pipe(Effect.ignore)
+			})
 
-			return { play, stop, setMuted }
-		}),
-	)
+		const stop = (sound: SoundId): Effect.Effect<void> =>
+			Effect.sync(() => {
+				Option.map(Option.fromUndefinedOr(active.get(sound)), group => {
+					for (const source of group) Result.try(() => source.stop())
+					group.clear()
+				})
+			})
+
+		const setMuted = (nextMuted: boolean): Effect.Effect<void> =>
+			Effect.sync(() => {
+				muted = nextMuted
+				Option.map(audio, ({ gain }) => {
+					gain.gain.value = nextMuted ? 0 : 1
+				})
+			}).pipe(Effect.andThen(store.set(mutedStorageKey, nextMuted).pipe(Effect.ignore)))
+
+		return { play, stop, setMuted }
+	}),
+)
 
 /** One call observed by {@link recordingAudioLayer}. */
 export type AudioEvent =

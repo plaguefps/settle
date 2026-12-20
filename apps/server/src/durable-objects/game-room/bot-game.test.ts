@@ -321,8 +321,8 @@ const expectClockInvariants = (room: RoomState) => {
  * Whole games where no seat ever acts: the host starts the room, and from then
  * on only the room's clocks move it, exactly as the Durable Object's alarm
  * would. Time is `TestClock`, jumped to each deadline in turn. With `rejoins`,
- * an absent seat sometimes joins again between alarms, then idles until its
- * turn clock runs out again.
+ * an absent seat sometimes joins again between alarms, then idles through its
+ * turns until it is absent again.
  */
 const playIdleGame = ({
 	seats,
@@ -443,8 +443,8 @@ describe("clock-driven games through the room", () => {
 							).length,
 						)
 
-						// Each seat's first placement clock runs out and marks it absent, so from then on
-						// the bot plays everything it owes at pace: its rolls, and its robber within its turn.
+						// Each seat's two placement clocks run out and mark it absent, so once play starts the
+						// bot plays everything it owes at pace: its rolls, and its robber within its turn.
 						const causes = new Set(Array.map(moves, move => `${move.cause}:${move.kind}`))
 
 						expect(causes).not.toContain("main:roll")

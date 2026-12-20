@@ -27,7 +27,10 @@ const App = AppNoDeps
 const run = (story: Effect.Effect<void, never, Scope.Scope>) =>
 	story.pipe(Effect.scoped, Effect.runSync)
 
-const panel = (clocks: ReadonlyArray<DecisionClock>) => ({ clocks })
+const panel = (clocks: ReadonlyArray<DecisionClock>) => ({
+	clocks,
+	viewer: Option.none<"A">(),
+})
 
 /** The panel's local tick Subscription. */
 const tick = "tick"
@@ -89,9 +92,9 @@ describe("clock countdown", () => {
 				expect(shown(s.model)).toEqual(Option.some(10))
 				// The local wall clock is far from the server's deadline; only elapsed time counts.
 				s.subscription(tick, ticked(500))
-				expect(s.model).toEqual({ now: 500, anchor: Option.some(500) })
+				expect(s.model).toEqual({ now: 500, anchor: Option.some(500), warned: false })
 				s.subscription(tick, ticked(3_600))
-				expect(s.model).toEqual({ now: 3_600, anchor: Option.some(500) })
+				expect(s.model).toEqual({ now: 3_600, anchor: Option.some(500), warned: false })
 				expect(shown(s.model)).toEqual(Option.some(7))
 			}),
 		))
@@ -103,7 +106,7 @@ describe("clock countdown", () => {
 				// fresh panel whose anchor is its own first tick.
 				const s = yield* Story.make(ClockPanel, panel([roll]))
 
-				expect(s.model).toEqual({ now: 0, anchor: Option.none() })
+				expect(s.model).toEqual({ now: 0, anchor: Option.none(), warned: false })
 				s.subscription(tick, ticked(9_000))
 				expect(shown(s.model)).toEqual(Option.some(10))
 			}),
@@ -113,7 +116,7 @@ describe("clock countdown", () => {
 		run(
 			Effect.gen(function* () {
 				const rearmed = withClocks(5, [roll])
-				const s = yield* Story.make(App, { origin, code: Option.some(code) })
+				const s = yield* Story.make(App, { origin, code: Option.some(code), muted: false })
 
 				s.given(seatedWith(withClocks(5, []))).send(frameMessage(rearmed))
 				expect(s.model.held).toEqual(Option.some(rearmed))
@@ -125,7 +128,7 @@ describe("clock countdown", () => {
 			Effect.gen(function* () {
 				const away: View = { ...withClocks(5, [roll]), absent: ["C"] }
 				const back = withClocks(5, [roll])
-				const s = yield* Story.make(App, { origin, code: Option.some(code) })
+				const s = yield* Story.make(App, { origin, code: Option.some(code), muted: false })
 
 				s.given(seatedWith(withClocks(5, [roll]))).send(frameMessage(away))
 				expect(s.model.held).toEqual(Option.some(away))

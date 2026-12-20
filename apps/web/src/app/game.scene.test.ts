@@ -33,6 +33,7 @@ import { completedSetup, purchaseGame } from "../../test/game-fixture"
 import { discardGame, offerGame, robberGame, rollGame, victimGame } from "../../test/room-fixture"
 import { css, refOf, sceneOf, text, type Tab } from "../../test/scene"
 import { victoryGame, winningRoadPurchase } from "../../test/victory-fixture"
+import { PlaySounds, StopSound } from "../audio/player"
 import { CardChoice, CardChoiceEvents } from "../components/card-choice"
 import { DiscardDraft, DiscardDraftEvents } from "../components/discard-draft"
 import { TradeDraft, TradeDraftEvents } from "../components/trade-draft"
@@ -1188,9 +1189,15 @@ const logsRead = (
 		})
 }
 
-/** The ref keys the room's pushed views focused in a watched seat's tab, in order. Nothing else may be issued. */
+/** The ref keys the room's pushed views focused in a watched seat's tab, in order. Only focus and audio commands may be issued. */
 const pushedFocus = (room: FakeRoom, seat: SeatId) =>
-	Array.map(room.watched(seat).commands, command => command.pipe(focusOf, Option.getOrThrow))
+	Array.map(
+		Array.filter(
+			room.watched(seat).commands,
+			command => command.name !== PlaySounds.key && command.name !== StopSound.key,
+		),
+		command => command.pipe(focusOf, Option.getOrThrow),
+	)
 
 const everySeat = ["A", "B", "C"] as const
 

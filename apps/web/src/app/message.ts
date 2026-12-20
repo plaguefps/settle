@@ -27,6 +27,7 @@ export const Message = UiSchema.TaggedEnum({
 	ClickedReconnect: {},
 	ClickedReloadRoom: {},
 	ClickedCopyInvite: {},
+	ClickedToggleMute: {},
 	CopiedInvite: { copied: Schema.Boolean },
 	OpenedSocket: { epoch: Schema.Int },
 	FailedSocket: { epoch: Schema.Int },

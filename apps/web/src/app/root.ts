@@ -3,7 +3,6 @@ import { Clipboard } from "@effect/platform-browser"
 import {
 	Dice,
 	SeatId,
-	type PlacementView,
 	type PlayerView,
 	type SetupAttempt,
 	type SetupRejection,
@@ -26,6 +25,8 @@ import { HttpClient } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { Command, Component } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { cuesForChange } from "../audio/cues"
+import { audioCommands, PlaySounds, SetMuted, StopSound } from "../audio/player"
 import {
 	isNewer,
 	RoomSocket,
@@ -34,7 +35,7 @@ import {
 	socketUrl,
 	type ConnectionRequest,
 } from "../connections/room"
-import { absenceLines, appendLog, describeChange, LogEntry, rollOf } from "./log"
+import { absenceLines, appendLog, describeChange, LogEntry, rollOf, waitsOnViewer } from "./log"
 import { BuildKind, Message } from "./message"
 import {
 	ActionPanel,
@@ -49,6 +50,8 @@ import {
 	TurnStatus,
 	VictimButton,
 } from "./refs"
+
+export { waitsOnViewer } from "./log"
 
 const UiFields = {
 	placementError: Schema.Option(Schema.String),
@@ -146,6 +149,8 @@ export const AppModel = Schema.Struct({
 	 * claim since the last open returned this browser's own seat.
 	 */
 	refusals: Schema.Struct({ unopened: Schema.Int, confirmed: Schema.Boolean }),
+	/** Whether audio playback is muted for this tab. */
+	muted: Schema.Boolean,
 })
 
 export type AppModel = typeof AppModel.Type
@@ -176,6 +181,7 @@ export const initApp = ({
 	pending: Option.none(),
 	notice: Option.none(),
 	refusals: noRefusals,
+	muted: false,
 })
 
 /** What the room connection needs from the model, if anything. */
@@ -469,13 +475,14 @@ export const copyInviteLayer = CopyInvite.toLayer(
 	),
 )
 
-/** The Layers the app's Commands run with, given the platform's HttpClient, Clipboard and WebSocket. */
+/** The Layers the app's Commands run with, given the platform's HttpClient, Clipboard, WebSocket and AudioPlayer. */
 export const appCommands = Layer.mergeAll(
 	createRoomLayer,
 	claimSeatLayer,
 	probeSeatLayer,
 	sendFrameLayer,
 	copyInviteLayer,
+	audioCommands,
 ).pipe(Layer.provideMerge(roomSocketLayer))
 
 /**
@@ -484,7 +491,11 @@ export const appCommands = Layer.mergeAll(
  */
 export const AppDef = Html.component({
 	name: "App",
-	props: Schema.Struct({ origin: Schema.String, code: Schema.Option(RoomCode) }),
+	props: Schema.Struct({
+		origin: Schema.String,
+		code: Schema.Option(RoomCode),
+		muted: Schema.Boolean,
+	}),
 	model: AppModel,
 	message: Message,
 })
@@ -672,22 +683,6 @@ const submit = (step: Next, attempt: SetupAttempt | TurnAttempt) => {
 	return send(step, id => ({ kind: "submit", id, attempt }))
 }
 
-/** The part of a seat's view that says what it must do. */
-type WaitingView =
-	| { readonly kind: "lobby" }
-	| { readonly kind: "placing"; readonly view: Pick<PlacementView, "progress"> }
-	| { readonly kind: "playing"; readonly view: Pick<PlayerView, "turn"> }
-
-/** Whether the game waits on this seat: it must place, roll, act, discard, move the robber, steal, or answer an offer. */
-export const waitsOnViewer = (view: WaitingView) =>
-	view.kind === "placing"
-		? view.view.progress.kind === "settlement" || view.view.progress.kind === "road"
-		: view.kind === "playing" &&
-			view.view.turn.kind !== "none" &&
-			view.view.turn.kind !== "unavailable" &&
-			view.view.turn.kind !== "proposing" &&
-			view.view.turn.kind !== "offering"
-
 const focusFor = (view: RoomView) => {
 	if (view.kind === "lobby") return focusOn(StatusBanner)
 
@@ -713,6 +708,15 @@ const focusFor = (view: RoomView) => {
 	}
 }
 
+/** Whether the held view had a running clock for its viewer, so `timer-ending` may be playing. */
+const hadViewerClock = (held: Option.Option<View>) =>
+	Option.exists(held, ({ clocks, view }) =>
+		Array.some(
+			clocks,
+			({ seats, timer }) => timer.kind === "running" && Array.contains(seats, view.viewer),
+		),
+	)
+
 /** Replaces the held view and drops the piece chosen on the one it replaces. */
 const receive = (step: Next, frame: View) => {
 	const model = step.model
@@ -734,19 +738,30 @@ const receive = (step: Next, frame: View) => {
 		after: frame.absent,
 	})
 
-	if (!isNewer({ held: model.held, incoming: frame }))
+	const hadTimer = hadViewerClock(model.held)
+
+	if (!isNewer({ held: model.held, incoming: frame })) {
 		// The room rearms clocks without a new version when it reloads an older room, retries a move
 		// it could not make, or a seat joins again; the held view keeps its state and takes the new
 		// clocks and absent seats.
-		return Option.exists(
-			model.held,
-			held => !isNewer({ held: Option.some(frame), incoming: held }) && !sameStatus(held, frame),
+		if (
+			!Option.exists(
+				model.held,
+				held => !isNewer({ held: Option.some(frame), incoming: held }) && !sameStatus(held, frame),
+			)
 		)
-			? step.evolve({
-					held: Option.map(held => ({ ...held, clocks: frame.clocks, absent: frame.absent })),
-					log: appendLog(absence),
-				})
-			: step
+			return step
+
+		const clockReset = Option.exists(model.held, held => !clocksEqual(held.clocks, frame.clocks))
+
+		const updated = step.evolve({
+			held: Option.map(held => ({ ...held, clocks: frame.clocks, absent: frame.absent })),
+			log: appendLog(absence),
+		})
+
+		return hadTimer && clockReset ? updated.run(StopSound.make({ sound: "timer-ending" })) : updated
+	}
+
 	const before = Option.map(model.held, held => held.view)
 
 	const action =
@@ -761,6 +776,8 @@ const receive = (step: Next, frame: View) => {
 		Option.isNone(model.pending) &&
 		Option.exists(before, view => !waitsOnViewer(view)) &&
 		waitsOnViewer(frame.view)
+
+	const cues = cuesForChange({ before, after: frame.view, action })
 
 	const next = step.evolve({
 		seat: Option.some(viewer),
@@ -791,7 +808,11 @@ const receive = (step: Next, frame: View) => {
 		),
 	})
 
-	return decided ? next.run(focusFor(frame.view)) : next
+	return next.run(
+		...(decided ? [focusFor(frame.view)] : []),
+		...(hadTimer ? [StopSound.make({ sound: "timer-ending" })] : []),
+		...(cues.length > 0 ? [PlaySounds.make({ sounds: cues })] : []),
+	)
 }
 
 const clocksEqual = Schema.toEquivalence(View.fields.clocks)
@@ -964,6 +985,11 @@ export const updateApp = AppDef.update({
 			onNone: () => $.model,
 			onSome: link => $.run(CopyInvite.make({ link })),
 		}),
+	ClickedToggleMute: $ => {
+		const muted = !$.model.muted
+
+		return $.evolve({ muted }).run(SetMuted.make({ muted }))
+	},
 	CopiedInvite: ($, { copied }) =>
 		// A copy that finishes after the host removed this player must not hide why they left.
 		$.model.connection.kind === "stopped" && $.model.connection.reason === "removed"

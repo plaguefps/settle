@@ -26,10 +26,11 @@ import {
 	type View,
 } from "@settle/protocol"
 import { Array, Option, Result, Schema, String as Str } from "effect"
-import { Renderer } from "effect/ui"
+import { Component, Renderer } from "effect/ui"
 import { HtmlCommand } from "effect/ui/html"
 import { Message } from "../src/app/message"
 import { AwaitReply, SendFrame, type AppModel } from "../src/app/root"
+import { PlaySounds, StopSound } from "../src/audio/player"
 import { fold, type Issued } from "./fold"
 import { seatedWith } from "./room-fixture"
 import { refOf, type Tab } from "./scene"
@@ -228,8 +229,15 @@ export const rollingRoom = ({
 			Array.findFirst(s.current.subscriptions(), key => Str.startsWith("roomSocket")(key)),
 		)
 
-		for (const frame of frames)
+		for (const frame of frames) {
 			s.subscription(socket, Message.ReceivedFrame({ epoch, message: frame }))
+
+			for (const { command } of s.pending) {
+				if (command.name === StopSound.key) s.resolve(StopSound, Component.noop)
+
+				if (command.name === PlaySounds.key) s.resolve(PlaySounds, Component.noop)
+			}
+		}
 
 		return s
 	}

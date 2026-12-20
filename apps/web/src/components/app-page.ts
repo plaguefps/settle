@@ -2,7 +2,7 @@ import type { Html } from "effect/ui/html"
 import { type SeatId } from "@settle/game-engine"
 import { type DecisionClock, type LobbyView } from "@settle/protocol"
 import { Array, Option, pipe, String as Str } from "effect"
-import { type Message } from "../app/message"
+import { Message } from "../app/message"
 import { type AppModel } from "../app/root"
 import { screenOf } from "../app/screen"
 import { cn } from "../cn"
@@ -42,6 +42,23 @@ const newRoom = (model: AppModel, h: Html.H<Message>) =>
 		Option.toArray,
 	)
 
+const muteToggle = (model: AppModel, h: Html.H<Message>) =>
+	h.button
+		.id("mute-toggle")
+		.attr("type", "button")
+		.attr("aria-pressed", model.muted ? "true" : "false")
+		.class(
+			cn(
+				focusRing,
+				"cursor-pointer text-13 font-semibold whitespace-nowrap text-muted underline underline-offset-3 hover:text-ink",
+			),
+		)
+		.on("click", Message.ClickedToggleMute())
+		.children(model.muted ? "Unmute" : "Mute")
+
+const isRemoved = (model: AppModel) =>
+	model.connection.kind === "stopped" && model.connection.reason === "removed"
+
 const roomControls = (model: AppModel, h: Html.H<Message>) => [
 	...roomCode(model, h),
 	...model.held.pipe(
@@ -50,6 +67,7 @@ const roomControls = (model: AppModel, h: Html.H<Message>) => [
 		),
 		Option.toArray,
 	),
+	...(isRemoved(model) ? [] : [muteToggle(model, h)]),
 	...newRoom(model, h),
 ]
 
@@ -80,8 +98,11 @@ const clockKey = (version: number, clocks: ReadonlyArray<DecisionClock>) =>
 const clockPanel = (model: AppModel, h: Html.H<Message>) =>
 	Option.match(model.held, {
 		onNone: () => h.span.id("clock-status"),
-		onSome: ({ clocks, version }) =>
-			ClockPanel(h, { key: clockKey(version, clocks), props: { clocks } }),
+		onSome: ({ clocks, version, view }) =>
+			ClockPanel(h, {
+				key: clockKey(version, clocks),
+				props: { clocks, viewer: Option.some(view.viewer) },
+			}),
 	})
 
 /** The document title: the room's code while the table is up, the lobby's name otherwise. */
@@ -96,7 +117,7 @@ export const appView = (model: AppModel, h: Html.H<Message>) =>
 		onSome: screen =>
 			tablePage({
 				h,
-				controls: [...roomCode(model, h), ...newRoom(model, h)],
+				controls: [...roomCode(model, h), muteToggle(model, h), ...newRoom(model, h)],
 				content: [
 					tableSection({
 						screen,
@@ -137,9 +158,7 @@ export const appView = (model: AppModel, h: Html.H<Message>) =>
 							onNone: () => entryPanel({ model, h }),
 							onSome: ({ lobby, bots }) => lobbyPanel({ model, lobby, bots, h }),
 						}),
-						...(model.connection.kind === "stopped" && model.connection.reason === "removed"
-							? []
-							: [invitePanel({ model, h })]),
+						...(isRemoved(model) ? [] : [invitePanel({ model, h })]),
 					),
 				],
 			}),

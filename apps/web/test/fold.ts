@@ -26,7 +26,11 @@ export const fold = (start: AppModel, messages: ReadonlyArray<Message>) =>
 		messages,
 		{ model: start, commands: Array.empty<Issued>() },
 		({ model, commands }, message) => {
-			const next = AppNoDeps.update(model, message, { origin: model.origin, code: model.code })
+			const next = AppNoDeps.update(model, message, {
+				origin: model.origin,
+				code: model.code,
+				muted: model.muted,
+			})
 
 			return { model: next.model, commands: [...commands, ...Array.map(next.commands, issued)] }
 		},

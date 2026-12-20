@@ -26,7 +26,7 @@ const boardBox = ({ screen, h }: { readonly screen: Screen; readonly h: Html.H<M
  * The game screen. A wide window puts the actions and the log to the left of
  * the board; a narrow one stacks status, players, board, hand, actions, log.
  */
-export const tableSection = ({
+export const tableSection = <R = never>({
 	screen,
 	banner,
 	clock,
@@ -34,7 +34,7 @@ export const tableSection = ({
 }: {
 	readonly screen: Screen
 	readonly banner: View.Content<Message>
-	readonly clock: View.Content<Message>
+	readonly clock: View.Content<Message, R>
 	readonly h: Html.H<Message>
 }) => {
 	const { table, ui } = screen

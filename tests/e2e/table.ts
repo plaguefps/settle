@@ -4,6 +4,7 @@ import { type RoomCode, roomPaths } from "@settle/protocol"
 import { defaultClockRules } from "@settle/server/src/durable-objects/game-room/clock"
 import { inProcessRoom, type PageEnd, upgraded } from "@settle/server/test/in-process"
 import { App, codeOf } from "@settle/web/src/app/application"
+import { type AudioEvent } from "@settle/web/src/audio/player"
 import site from "@settle/web/src/worker"
 import { fakeSocket, type FakeSocket } from "@settle/web/test/fake-socket"
 import { browser as browserLayer, byId, everyFlush, flushes } from "@settle/web/test/play"
@@ -78,6 +79,7 @@ const openTable = Effect.gen(function* () {
 		Effect.gen(function* () {
 			const dials: Array<Dial> = []
 			const focused: Array<string> = []
+			const sounds: Array<AudioEvent> = []
 			let failing = false
 
 			/** Sends `request` as this browser does, with its origin and its cookies, and keeps what it sets. */
@@ -163,12 +165,13 @@ const openTable = Effect.gen(function* () {
 			// The tab ends with the table, or when its player closes it.
 			const scope = yield* Effect.flatMap(Effect.scope, Scope.fork)
 
-			const page = yield* HtmlPlay.make(App, { origin, code: codeOf(path) }).pipe(
+			const page = yield* HtmlPlay.make(App, { origin, code: codeOf(path), muted: false }).pipe(
 				Effect.provide(
 					browserLayer({
 						fetch: (input, init) => runPromise(browse(new Request(input, init))),
 						dial,
 						focused,
+						sounds,
 					}),
 				),
 				Scope.provide(scope),

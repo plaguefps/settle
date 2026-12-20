@@ -169,7 +169,7 @@ export const actionPanel = ({
 	const { at, busy } = screen
 	const { turn } = view
 	const offer = view.phase.kind === "actions" ? view.phase.offer : Option.none()
-	const options = tradeOptions({ turn, offer })
+	const options = tradeOptions({ turn, offer, bank: view.bank })
 
 	return TradeDraft(h, {
 		props: { at, busy, hand: view.own.hand, ...options },

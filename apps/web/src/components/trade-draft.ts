@@ -1,4 +1,6 @@
 import {
+	BankRates,
+	bankPays,
 	CardVector,
 	MaritimeAttempt,
 	PlayerTurn,
@@ -12,7 +14,7 @@ import { Resource } from "@settle/game-model"
 import { Array, Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
-import { addCard, takeCard, cardsOf, noCards, totalOf } from "../app/cards"
+import { addCard, takeCard, cardsOf, covers, noCards, totalOf } from "../app/cards"
 import { focusOn } from "../app/refs"
 
 const TradeSide = Schema.Literals(["give", "receive"])
@@ -34,9 +36,11 @@ const TradeDraftProps = Schema.Struct({
 	busy: Schema.Boolean,
 	hand: CardVector,
 	/** How many of each resource the bank takes for one card. */
-	rates: Schema.Option(Schema.Record(Resource, Schema.Int)),
-	/** The bank and port exchanges open to this seat. */
+	rates: Schema.Option(BankRates),
+	/** The bank and port exchanges for one card open to this seat. */
 	maritime: Schema.Array(MaritimeAttempt),
+	/** The cards the bank holds. */
+	bank: CardVector,
 	/** The seats this seat may offer a trade, each with the token to send. */
 	proposals: Schema.Array(ProposalContext),
 	/** The offer this seat may answer with another, as this seat would give and receive. */
@@ -74,18 +78,25 @@ const fits = (
 		? terms.give[resource] < hand[resource] && terms.receive[resource] === 0
 		: terms.give[resource] === 0 && terms.receive[resource] < 19
 
-/** The bank or port exchange that is exactly these terms, if this seat may make it. */
-const exchangeOf = (terms: TradeTerms, { rates, maritime }: Pick<Props, "rates" | "maritime">) =>
-	Option.flatMap(rates, rates =>
-		Array.findFirst(
-			maritime,
-			({ give, receive }) =>
-				terms.give[give] === rates[give] &&
-				totalOf(terms.give) === rates[give] &&
-				terms.receive[receive] === 1 &&
-				totalOf(terms.receive) === 1,
-		),
+/** How many cards the bank pays for what is given, if that is worth any. */
+const bankOffer = ({ give }: TradeTerms, { rates }: Pick<Props, "rates">) =>
+	rates.pipe(
+		Option.flatMap(rates => bankPays({ rates, give })),
+		Option.filter(cards => cards > 0),
 	)
+
+/**
+ * The exchange with the bank that is exactly these terms, if this seat may make
+ * it. Exchanges for one card stack, so it carries their common token.
+ */
+const exchangeOf = (
+	terms: TradeTerms,
+	props: Pick<Props, "rates" | "maritime" | "bank">,
+): Option.Option<TurnAttempt> =>
+	Option.contains(bankOffer(terms, props), totalOf(terms.receive)) &&
+	covers(terms.receive)(props.bank)
+		? Option.map(Array.head(props.maritime), exchange => ({ ...exchange, terms }))
+		: Option.none()
 
 const isComplete = (terms: TradeTerms) => totalOf(terms.give) > 0 && totalOf(terms.receive) > 0
 
@@ -194,6 +205,8 @@ export const TradeDraft = Html.component({
 		return {
 			/** The terms entered so far, while the builder is open. */
 			terms,
+			/** How many cards the bank pays for the ones given, once they fit its rates. */
+			bankOffer: Option.flatMap(terms, terms => bankOffer(terms, p.props)),
 			open: p.part("button", b =>
 				b
 					.ref(TradeOpener)
@@ -240,10 +253,13 @@ export const TradeDraft = Html.component({
 export const tradeOptions = ({
 	turn,
 	offer,
+	bank,
 }: {
 	readonly turn: PlayerTurn
+	readonly bank: CardVector
 	readonly offer: Option.Option<{ readonly from: SeatId; readonly terms: TradeTerms }>
-}): Pick<Props, "rates" | "maritime" | "proposals" | "counter"> => ({
+}): Pick<Props, "rates" | "maritime" | "bank" | "proposals" | "counter"> => ({
+	bank,
 	rates: turn.kind === "actions" ? Option.some(turn.rates) : Option.none(),
 	maritime: turn.kind === "actions" ? turn.maritime : [],
 	proposals: turn.kind === "actions" || turn.kind === "proposing" ? turn.proposals : [],

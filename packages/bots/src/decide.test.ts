@@ -220,7 +220,12 @@ const allTrades = (expected: Actions["endTurn"]["expected"]) =>
 	Array.flatMap(Resource.literals, give =>
 		Array.map(
 			Array.filter(Resource.literals, receive => receive !== give),
-			receive => ({ kind: "maritime", expected, give, receive }) as const,
+			receive =>
+				({
+					kind: "maritime",
+					expected,
+					terms: { give: { ...empty, [give]: 4 }, receive: { ...empty, [receive]: 1 } },
+				}) as const,
 		),
 	)
 
@@ -413,8 +418,7 @@ describe("after the roll", () => {
 
 		expect(act(actionsView({ maritime }, { own }))).toMatchObject({
 			kind: "maritime",
-			give: "lumber",
-			receive: "grain",
+			terms: { give: { lumber: 4 }, receive: { grain: 1 } },
 		})
 
 		// Without spare cards it keeps its hand rather than trade away ore it needs.
@@ -447,8 +451,7 @@ describe("after the roll", () => {
 
 		expect(act(actionsView({ maritime }, { own, buildings, roads }))).toMatchObject({
 			kind: "maritime",
-			give: "brick",
-			receive: "ore",
+			terms: { give: { brick: 4 }, receive: { ore: 1 } },
 		})
 	})
 

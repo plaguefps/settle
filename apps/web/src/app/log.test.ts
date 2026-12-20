@@ -15,8 +15,9 @@ import {
 } from "@settle/game-engine"
 import { Array, Option, String as Str } from "effect"
 import { describe, expect, it } from "vite-plus/test"
+import { developmentGame } from "../../test/development-fixture"
 import { completedSetup, purchaseGame } from "../../test/game-fixture"
-import { frameOf, offerGame, robberGame, rollGame } from "../../test/room-fixture"
+import { frameOf, offerGame, robberGame, rollGame, victimGame } from "../../test/room-fixture"
 import { absenceLines, appendLog, describeChange, logLimit } from "./log"
 
 const viewers = ["A", "B", "C"] as const
@@ -180,6 +181,58 @@ describe("the game log", () => {
 			["You bought a Knight"],
 			["Seat A bought a development card"],
 			["Seat A bought a development card"],
+		])
+	})
+
+	it("tells the thief and its victim which card moved, and nobody else", () => {
+		const game = victimGame()
+		const { turn } = projectFor({ game, viewer: "A" })
+
+		// Abort the test when the fixture does not reach the required state.
+		if (turn.kind !== "choosing-victim") throw new Error("Expected a victim choice")
+		const choice = Option.getOrThrow(Array.head(turn.choices))
+		const { lines } = linesOf(game, choice)
+
+		Array.forEach(lines, (said, index) => {
+			const viewer = Array.getUnsafe(viewers, index)
+			const thief = viewer === "A" ? "You" : "Seat A"
+			const victim = viewer === choice.victim ? "you" : `Seat ${choice.victim}`
+			const told = viewer === "A" || viewer === choice.victim
+
+			expect(said).toHaveLength(1)
+			expect(Array.getUnsafe(said, 0)).toMatch(
+				new RegExp(
+					`^${thief} stole ${told ? "1 (lumber|wool|grain|brick|ore)" : "a card"} from ${victim}$`,
+				),
+			)
+		})
+	})
+
+	it("says how many cards a Monopoly took from the viewer", () => {
+		const base = developmentGame({ card: "monopoly", beforeRoll: false })
+
+		const game = Game.make({
+			...base,
+			seats: Array.map(base.seats, seat => ({
+				...seat,
+				hand: { ...seat.hand, ore: seat.id === "B" ? 4 : 0 },
+			})),
+		})
+
+		const { turn } = projectFor({ game, viewer: "A" })
+
+		// Abort the test if the fixture offers no ore monopoly.
+		const ore = Option.getOrThrow(
+			Array.findFirst(
+				turn.kind === "actions" ? turn.plays : [],
+				play => play.kind === "play-monopoly" && play.resource === "ore",
+			),
+		)
+
+		expect(linesOf(game, ore).lines).toEqual([
+			["You played Monopoly", "You got 4 ore"],
+			["Seat A played Monopoly", "Seat A took all your ore (4)"],
+			["Seat A played Monopoly"],
 		])
 	})
 

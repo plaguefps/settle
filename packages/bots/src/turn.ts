@@ -164,6 +164,10 @@ const choosePlay = (
 	return knight
 }
 
+/** The resource on one side of a projected bank exchange, which holds exactly one. */
+const soleResource = (cards: Hand) =>
+	Option.getOrThrow(Array.findFirst(Resource.literals, resource => cards[resource] > 0))
+
 /**
  * Trades with the bank toward the goal. It receives only a resource the goal
  * still lacks and gives only cards above `reserve`, preferring the resource
@@ -191,19 +195,22 @@ const chooseMaritime = (
 
 	if (trades < shortfall && total(hand) <= Weights.crowdedHand) return Option.none()
 
-	const usable = Array.filter(
-		turn.maritime,
-		trade =>
-			hand[trade.receive] < cost[trade.receive] && spare(trade.give) >= turn.rates[trade.give],
-	)
+	const usable = Array.filter(turn.maritime, ({ terms }) => {
+		const give = soleResource(terms.give)
+		const receive = soleResource(terms.receive)
+
+		return hand[receive] < cost[receive] && spare(give) >= turn.rates[give]
+	})
 
 	return best(
 		usable,
 		// The largest shortfall first, then the give with the most left over after paying.
-		trade =>
-			100 * (cost[trade.receive] - hand[trade.receive]) +
-			spare(trade.give) -
-			turn.rates[trade.give],
+		({ terms }) => {
+			const give = soleResource(terms.give)
+			const receive = soleResource(terms.receive)
+
+			return 100 * (cost[receive] - hand[receive]) + spare(give) - turn.rates[give]
+		},
 	)
 }
 

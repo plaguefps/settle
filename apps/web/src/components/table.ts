@@ -10,31 +10,34 @@ import { boardTargets } from "./board-targets"
 import { gameLog } from "./game-log"
 import { handSection } from "./hand"
 import { seatSummaries } from "./seat-summaries"
+import { bankStock, piecesLeft } from "./stock"
 import { turnStatus } from "./turn-status"
 
 const boardBox = ({ screen, h }: { readonly screen: Screen; readonly h: Html.H<Message> }) => {
 	const { table, ui } = screen
 
-	return h.div.class(cn("relative mx-auto w-full max-w-board narrow:max-w-none")).children(
-		boardView({
-			board: table.board,
-			animations: { generation: table.view.generation, requests: ui.animationRequests },
-			pieces: screenPieces(screen),
-			onAnimationFinished: Message.FinishedBoardAnimation,
-			h,
-			onFailure: Message.FailedBoardRendering,
-		}),
-		boardTargets({ screen, h }),
-		...ui.renderError.pipe(
-			Option.map(error =>
-				h.p
-					.attr("role", "alert")
-					.class(cn("absolute inset-x-1/5 top-2/5 text-center"))
-					.children(error),
+	return h.div
+		.class(cn("relative mx-auto w-full max-w-board narrow:-order-1 narrow:max-w-none"))
+		.children(
+			boardView({
+				board: table.board,
+				animations: { generation: table.view.generation, requests: ui.animationRequests },
+				pieces: screenPieces(screen),
+				onAnimationFinished: Message.FinishedBoardAnimation,
+				h,
+				onFailure: Message.FailedBoardRendering,
+			}),
+			boardTargets({ screen, h }),
+			...ui.renderError.pipe(
+				Option.map(error =>
+					h.p
+						.attr("role", "alert")
+						.class(cn("absolute inset-x-1/5 top-2/5 text-center"))
+						.children(error),
+				),
+				Option.toArray,
 			),
-			Option.toArray,
-		),
-	)
+		)
 }
 
 /**
@@ -72,7 +75,13 @@ export const tableSection = ({
 					.children(
 						turnStatus({ screen, clock, h }),
 						seatSummaries({ screen, h }),
-						boardBox({ screen, h }),
+						h.div
+							.class(
+								cn(
+									"grid grid-cols-board items-center gap-3 narrow:grid-cols-1 narrow:items-stretch narrow:gap-1.5",
+								),
+							)
+							.children(bankStock({ table, h }), boardBox({ screen, h }), piecesLeft({ table, h })),
 						handSection({ screen, h }),
 					),
 				h.aside

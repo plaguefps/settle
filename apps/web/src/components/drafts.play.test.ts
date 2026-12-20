@@ -1,4 +1,11 @@
-import { attemptTurn, projectFor, type Game, type TurnAttempt } from "@settle/game-engine"
+import {
+	attemptTurn,
+	type CardVector,
+	projectFor,
+	type Game,
+	type TurnAttempt,
+} from "@settle/game-engine"
+import { Resource } from "@settle/game-model"
 import { Array, Effect, Option } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import { developmentGame, scarcePlentyGame } from "../../test/development-fixture"
@@ -131,11 +138,15 @@ describe("trade builder", () => {
 		Array.head(view.turn.kind === "actions" ? view.turn.maritime : []),
 	)
 
-	const rate = view.turn.kind === "actions" ? view.turn.rates[exchange.give] : 0
+	const pressing = (part: "give" | "get", cards: CardVector) =>
+		Array.flatMap(
+			Array.filter(Resource.literals, resource => cards[resource] > 0),
+			(resource: Resource) => Array.makeBy(cards[resource], () => `trade-${part}-${resource}`),
+		)
 
 	const enterExchange = [
-		...Array.makeBy(rate, () => `trade-give-${exchange.give}`),
-		`trade-get-${exchange.receive}`,
+		...pressing("give", exchange.terms.give),
+		...pressing("get", exchange.terms.receive),
 	]
 
 	it("sends a bank exchange, only once the cards are exactly the bank's rate", () =>
@@ -143,10 +154,34 @@ describe("trade builder", () => {
 			Effect.gen(function* () {
 				yield* press(page, "trade-open", ...Array.drop(enterExchange, 1))
 				yield* page.expect(css("#trade-bank")).toBeDisabled()
-				yield* press(page, `trade-give-${exchange.give}`, "trade-bank")
+				yield* press(page, ...Array.take(enterExchange, 1), "trade-bank")
 				expect(attempts()).toEqual([exchange])
 			}),
 		))
+
+	it("stacks full sets of two resources into one exchange, and says what the bank gives", () => {
+		const rates = view.turn.kind === "actions" ? view.turn.rates : none
+
+		const terms = {
+			give: { ...none, brick: rates.brick, ore: rates.ore },
+			receive: { ...none, lumber: 2 },
+		}
+
+		const offer = css("#bank-offer")
+
+		return playTable(tab(game, "A"), ({ page, attempts }) =>
+			Effect.gen(function* () {
+				yield* press(page, "trade-open")
+				yield* page.expect(offer).toHaveText(/^Give full sets/)
+				yield* press(page, ...pressing("give", terms.give))
+				yield* page.expect(offer).toHaveText("The bank gives 2 cards for these.")
+				yield* press(page, "trade-get-lumber")
+				yield* page.expect(css("#trade-bank")).toBeDisabled()
+				yield* press(page, "trade-get-lumber", "trade-bank")
+				expect(attempts()).toEqual([{ kind: "maritime", expected, terms }])
+			}),
+		)
+	})
 
 	it("offers the same terms to the player it names instead, focusing the builder when it opens", () =>
 		playTable(tab(game, "A"), ({ page, attempts, focused }) =>

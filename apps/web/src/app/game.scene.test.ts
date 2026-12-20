@@ -30,13 +30,14 @@ import {
 	type Table,
 } from "../../test/fake-room"
 import { completedSetup, purchaseGame } from "../../test/game-fixture"
-import { discardGame, offerGame, robberGame, victimGame } from "../../test/room-fixture"
+import { discardGame, offerGame, robberGame, rollGame, victimGame } from "../../test/room-fixture"
 import { css, refOf, sceneOf, text, type Tab } from "../../test/scene"
 import { victoryGame, winningRoadPurchase } from "../../test/victory-fixture"
 import { BoardElement } from "../components/board"
 import { CardChoice, CardChoiceEvents } from "../components/card-choice"
 import { DiscardDraft, DiscardDraftEvents } from "../components/discard-draft"
 import { TradeDraft, TradeDraftEvents } from "../components/trade-draft"
+import { cardsOf } from "./cards"
 import {
 	ActionPanel,
 	BoardTargets,
@@ -49,6 +50,7 @@ import {
 	VictimButton,
 } from "./refs"
 import { SendFrame } from "./root"
+import { formatCards } from "./wording"
 
 const playing = (game: GameState): Table => ({ kind: "playing", game })
 
@@ -561,7 +563,7 @@ describe("turns", () => {
 		if (turn.kind !== "actions") throw new Error("Expected actions")
 		// Abort the test if the fixture has no required candidate.
 		const attempt = Option.getOrThrow(Array.head(turn.maritime))
-		const rate = turn.rates[attempt.give]
+		const { give, receive } = attempt.terms
 		const before = handOf(game, "A")
 		const room = fakeRoom(playing(game))
 
@@ -571,11 +573,7 @@ describe("turns", () => {
 				.pipe(seatRoom.answers(1))
 				.expect(ownHand)
 				.toHaveText(
-					handText({
-						...before,
-						[attempt.give]: before[attempt.give] - rate,
-						[attempt.receive]: before[attempt.receive] + 1,
-					}),
+					handText(cardsOf(resource => before[resource] - give[resource] + receive[resource])),
 				)
 				.click(role("button", { name: "End turn" }))
 				.pipe(seatRoom.answers(2))
@@ -717,7 +715,7 @@ describe("seven", () => {
 		)
 	})
 
-	it("moves the robber and steals one card, named only to the thief, then resumes the roller's actions", () => {
+	it("moves the robber and steals one card, named only to the thief and its victim, then resumes the roller's actions", () => {
 		const robber = robberGame()
 
 		const target = Option.getOrThrow(
@@ -740,6 +738,56 @@ describe("seven", () => {
 				.toExist()
 				.expect(role("button", { name: "Roll dice" }))
 				.toHaveCount(0),
+		)
+	})
+})
+
+describe("the bank and the pieces left", () => {
+	const bank = css('[data-slot="bank"] dl')
+	const left = css('[data-slot="pieces-left"] dl')
+
+	it("shows both on every seat's screen, during placement and on any turn", () => {
+		const setup = createSetup({ board: rollGame.board, seatCount: 3, generation: 0 })
+
+		for (const seat of everySeat)
+			tab(fakeRoom({ kind: "placing", setup }), seat, s =>
+				s
+					.expect(bank)
+					.toHaveText(`${handText(cardsOf(() => 19))}dev cards25`)
+					.expect(left)
+					.toHaveText("roads15settlements5cities4"),
+			)
+
+		const game = purchaseGame()
+		const { bank: cards, deck } = projectFor({ game, viewer: "B" })
+
+		for (const seat of everySeat)
+			tab(fakeRoom(playing(game)), seat, s =>
+				s
+					.expect(bank)
+					.toHaveText(`${handText(cards)}dev cards${deck}`)
+					.expect(left)
+					.toHaveText("roads13settlements3cities4"),
+			)
+	})
+
+	it("counts a piece down when it is built", () => {
+		const game = purchaseGame()
+		const turn = projectFor({ game, viewer: "A" }).turn
+
+		// An unexpected turn phase invalidates the fixture and must fail the test.
+		if (turn.kind !== "actions") throw new Error("Expected actions")
+
+		const city = Option.getOrThrow(
+			Array.findFirst(turn.builds, ({ target }) => target.kind === "city"),
+		)
+
+		const built = attemptTurn({ game, attempt: city })
+
+		// A rejected fixture action must abort the test.
+		if (built.kind !== "accepted") throw new Error(built.reason.kind)
+		tab(fakeRoom(playing(built.game)), "A", s =>
+			s.expect(left).toHaveText("roads13settlements4cities3"),
 		)
 	})
 })
@@ -1243,7 +1291,7 @@ describe("log in every tab", () => {
 		)
 
 		logsRead(room, everySeat, viewer => [
-			`${named(viewer, "A")} traded ${turn.rates[attempt.give]} ${attempt.give} for 1 ${attempt.receive} with the bank`,
+			`${named(viewer, "A")} traded ${formatCards(attempt.terms.give)} for ${formatCards(attempt.terms.receive)} with the bank`,
 		])
 	})
 
@@ -1302,18 +1350,13 @@ describe("log in every tab", () => {
 				const old = handOf(game, viewer)
 				const now = handOf(after.game, viewer)
 
-				const part = (from: Hand, to: Hand) =>
-					Array.join(
-						Array.map(
-							Array.filter(Resource.literals, resource => to[resource] > from[resource]),
-							resource => `${to[resource] - from[resource]} ${resource}`,
-						),
-						", ",
-					)
+				const gained = cardsOf(resource => Math.max(0, now[resource] - old[resource]))
+
+				const lost = Array.filter(Resource.literals, resource => now[resource] < old[resource])
 
 				return [
-					...(cardCount(now) > cardCount(old) ? [`You got ${part(old, now)}`] : []),
-					...(cardCount(now) < cardCount(old) ? [`You lost ${part(now, old)}`] : []),
+					...(cardCount(gained) > 0 ? [`You got ${formatCards(gained)}`] : []),
+					...Array.map(lost, resource => `Seat A took all your ${resource} (${old[resource]})`),
 				]
 			}
 

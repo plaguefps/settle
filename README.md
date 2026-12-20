@@ -37,15 +37,15 @@ Seats place in forward order, then reverse order. Each seat places two settlemen
 
 After the final road, seat A can **Roll dice**. Non-seven rolls produce resources from matching hexes. Press **Road**, **Settlement** or **City** to mark its legal places on the board, then click one. Press the piece again, or Escape, to put it back. Each button shows its cost, and says why you cannot use it when you can afford it. **End turn** passes play to the next seat.
 
-A seven grants no resources. Each seat holding more than seven cards discards half, rounded down, in its own browser, all at the same time. Press cards in your hand to pick them, then **Discard**. The roller then clicks a different hex for the robber and chooses who to steal from, including an opponent with an empty hand. A nonempty hand yields one random card, which only the thief reads in its log. Play returns to building and ending the turn without another roll.
+A seven grants no resources. Each seat holding more than seven cards discards half, rounded down, in its own browser, all at the same time. Press cards in your hand to pick them, then **Discard**. The roller then clicks a different hex for the robber and chooses who to steal from, including an opponent with an empty hand. A nonempty hand yields one random card, which only the thief and the victim can read in their logs. Play returns to building and ending the turn without another roll.
 
-The game log lists what everyone did, newest first. It never names a place on the board.
+Beside the board you always see what the bank holds, with the development cards left to buy, and how many roads, settlements and cities you can still build. The game log lists what everyone did, newest first. It never names a place on the board.
 
 ## Trades
 
 After you roll, choose **Trade**. Press the resources you give and the ones you want, one press for each card; the minus below a resource takes one back. Then send the same trade where you like:
 
-- **Trade with the bank** takes one card for four equal ones, three with an owned generic port, or two of the resource of an owned matching port. The builder shows your rate under each resource. A settlement or city at either end of the port gives you its rate; roads do not.
+- **Trade with the bank** takes one card for four equal ones, three with an owned generic port, or two of the resource of an owned matching port. The builder shows your rate under each resource. Trades stack: at three for one, three brick and three ore buy two lumber at once. A settlement or city at either end of the port gives you its rate; roads do not.
 - **Offer to Seat B** asks a player. While no offer is open, the active seat can propose to any other seat, and every other seat can propose to the active one.
 
 The other player can accept, decline, or counter. **Counter** opens the same builder filled in with the offer. You can cancel your own offer while it waits. Only acceptance moves cards, and an offer that asks for cards you do not hold can still be countered or declined. Ordinary actions resume after acceptance or close. When any seat acts, a trade that you are still putting together is cleared.

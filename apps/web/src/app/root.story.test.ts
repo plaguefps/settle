@@ -547,7 +547,7 @@ describe("log", () => {
 		ore,
 	})
 
-	it("names thief and victim to everyone, and the card only to the thief", () => {
+	it("names thief and victim to everyone, and the card only to those two", () => {
 		const timing = { kind: "after-roll", dice: [3, 4] } as const
 		const choosing = { kind: "choosing-victim", seat: "A", timing, cause: "seven" } as const
 		const actions = { kind: "actions", seat: "A", dice: [3, 4], offer: Option.none() } as const
@@ -569,7 +569,7 @@ describe("log", () => {
 
 		expect(lines).toEqual([
 			["You stole 1 ore from Seat B"],
-			["Seat A stole a card from you"],
+			["Seat A stole 1 ore from you"],
 			["Seat A stole a card from Seat B"],
 		])
 	})

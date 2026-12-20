@@ -4,7 +4,7 @@ import { Resource } from "@settle/game-model"
 import { Array, Option } from "effect"
 import { Message } from "../app/message"
 import { TradeClose } from "../app/refs"
-import { formatCards } from "../app/wording"
+import { formatCards, formatCount } from "../app/wording"
 import { cn } from "../cn"
 import { action, resourceCard, tightRing } from "./styles"
 import { type TradeDraft } from "./trade-draft"
@@ -115,6 +115,21 @@ export const tradeBuilder = ({
 							}),
 						),
 					),
+			),
+			...rates.pipe(
+				Option.map(() =>
+					h.p
+						.id("bank-offer")
+						.attr("aria-live", "polite")
+						.class(cn("text-13 text-muted-strong"))
+						.children(
+							Option.match(draft.bankOffer, {
+								onNone: () => "Give full sets to trade with the bank. Sets can be mixed.",
+								onSome: cards => `The bank gives ${formatCount("card")(cards)} for these.`,
+							}),
+						),
+				),
+				Option.toArray,
 			),
 			...Option.match(counter, {
 				onSome: ({ to }) => [

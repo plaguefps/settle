@@ -62,7 +62,7 @@ const offerOf = (view: PlayerView) =>
 
 const offerEqual = Schema.toEquivalence(TradeOffer)
 
-/** What the viewer's hand gained from `before` to `after`, or lost with the two swapped. */
+/** What a hand or the bank gained from `before` to `after`, or lost with the two swapped. */
 const gained = (before: CardVector, after: CardVector) => {
 	const cards = cardsOf(resource => Math.max(0, after[resource] - before[resource]))
 
@@ -122,7 +122,10 @@ const offerLines = ({ old, next, viewer, absent }: Change, action: Option.Option
 const handCounts = (view: PlayerView) =>
 	Array.map(view.seats, seat => ({ id: seat.id, count: seat.handCount }))
 
-/** Discards and thefts are public as counts. Only a thief learns which card it took, from its own hand. */
+/**
+ * Discards and thefts are public as counts. Only the thief and its victim learn
+ * which card moved, each from its own hand.
+ */
 const countLines = ({ old, next, viewer }: Change) => {
 	const name = nameFor(viewer)
 	const before = handCounts(old)
@@ -149,18 +152,23 @@ const countLines = ({ old, next, viewer }: Change) => {
 	if (old.phase.kind === "choosing-victim" && next.phase.kind !== "choosing-victim") {
 		const thief = old.phase.seat
 
-		const card =
-			thief === viewer
-				? Option.getOrElse(gained(old.own.hand, next.own.hand), () => "a card")
-				: "a card"
-
 		return [
 			Option.match(
 				Array.findFirst(changes, change => change.delta === -1),
 				{
 					onNone: () => `${name(thief)} stole nothing`,
-					onSome: victim =>
-						`${name(thief)} stole ${card} from ${victim.id === viewer ? "you" : name(victim.id)}`,
+					onSome: ({ id: victim }) => {
+						const moved =
+							thief === viewer
+								? gained(old.own.hand, next.own.hand)
+								: victim === viewer
+									? gained(next.own.hand, old.own.hand)
+									: Option.none()
+
+						const card = Option.getOrElse(moved, () => "a card")
+
+						return `${name(thief)} stole ${card} from ${victim === viewer ? "you" : name(victim)}`
+					},
 				},
 			),
 		]
@@ -213,19 +221,19 @@ const actionLines = ({ old, next, viewer }: Change, { seat, kind }: LastAction) 
 			return [
 				`${name(seat)} played ${developmentWords[cardKinds[kind]].one}`,
 				...gainLines(old.own.hand, next.own.hand),
-				...gained(next.own.hand, old.own.hand).pipe(
-					Option.map(cards => `You lost ${cards}`),
-					Option.toArray,
+				// Only a Monopoly takes cards, and it takes every one of its resource.
+				...Array.map(
+					Array.filter(
+						Resource.literals,
+						resource => next.own.hand[resource] < old.own.hand[resource],
+					),
+					resource => `${name(seat)} took all your ${resource} (${old.own.hand[resource]})`,
 				),
 			]
 		case "maritime":
-			return Option.all([
-				Array.findFirst(Resource.literals, resource => next.bank[resource] > old.bank[resource]),
-				Array.findFirst(Resource.literals, resource => next.bank[resource] < old.bank[resource]),
-			]).pipe(
+			return Option.all([gained(old.bank, next.bank), gained(next.bank, old.bank)]).pipe(
 				Option.map(
-					([give, receive]) =>
-						`${name(seat)} traded ${next.bank[give] - old.bank[give]} ${give} for 1 ${receive} with the bank`,
+					([give, receive]) => `${name(seat)} traded ${give} for ${receive} with the bank`,
 				),
 				Option.toArray,
 			)

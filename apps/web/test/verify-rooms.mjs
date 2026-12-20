@@ -862,6 +862,9 @@ const enterTrade = (page, opener, give, get) =>
 					yield* p(() => page.locator(`#trade-${side}-${resource}`).click())
 	})
 
+/** The resource on one side of an exchange for one card. */
+const only = cards => Option.getOrThrow(Array.findFirst(resources, r => cards[r] > 0))
+
 const exchange = (page, hand, goal) =>
 	Effect.gen(function* () {
 		const { turn } = viewOf(page)
@@ -869,14 +872,15 @@ const exchange = (page, hand, goal) =>
 		if (turn.kind !== "actions") return false
 		const missing = Array.filter(resources, r => hand[r] < goal[r])
 
-		const choice = Array.findFirst(
-			turn.maritime,
-			({ give, receive }) =>
-				missing.includes(receive) && hand[give] - goal[give] >= turn.rates[give],
-		)
+		const choice = Array.findFirst(turn.maritime, ({ terms }) => {
+			const give = only(terms.give)
+
+			return missing.includes(only(terms.receive)) && hand[give] - goal[give] >= turn.rates[give]
+		})
 
 		if (Option.isNone(choice)) return false
-		const { give, receive } = choice.value
+		const give = only(choice.value.terms.give)
+		const receive = only(choice.value.terms.receive)
 		const rate = turn.rates[give]
 
 		yield* enterTrade(page, "#trade-open", { [give]: rate }, { [receive]: 1 })

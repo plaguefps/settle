@@ -70,6 +70,9 @@
 	--aspect-board: 720 / 660;
 	--shadow-target: 0 1px 4px #17313d80;
 	--drop-shadow-board: 0 13px 11px #193d4724;
+	/* The bank on the left of the board and the player's pieces on its right. */
+	--grid-template-columns-board: 92px minmax(0, 1fr) 92px;
+	--grid-template-columns-stock: 76px minmax(0, 1fr);
 	--grid-template-columns-table: minmax(250px, 300px) minmax(0, 1fr);
 }
 

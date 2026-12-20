@@ -6,8 +6,8 @@ One builder makes every trade. In a room, complete legal setup and roll real dic
 
 ## Bank and ports
 
-1. Record your hand from `[data-slot=resources]`. Enter exactly one rate of one resource and one card of another. **Trade with the bank** (`#trade-bank`) is enabled only then.
-2. Require the exact payment and one new card, unchanged pieces and dice, and every other tab showing your card count change by `1 - N`. Your log reads `You traded 4 wool for 1 ore with the bank`; the others read `Seat A traded ...`.
+1. Record your hand from `[data-slot=resources]`. Enter full sets at the bank's rates, of one resource or several; `#bank-offer` then says how many cards the bank gives for them. Enter that many cards to get. **Trade with the bank** (`#trade-bank`) is enabled only then. At 3 for 1, three brick and three ore buy two lumber in one trade.
+2. Require the exact payment and the cards bought, the `[data-slot=bank]` counts moving the other way, unchanged pieces and dice, and every other tab showing your card count change by the difference. Your log reads `You traded 4 wool for 1 ore with the bank`; the others read `Seat A traded ...`.
 3. Own a settlement or city at an end of a generic port and of a matching resource port. Record 3 for 1 and 2 for 1 payments separately. Roads or nearby buildings grant no rate. Report unobserved exchanges explicitly.
 
 ## Players

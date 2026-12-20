@@ -260,7 +260,8 @@ export type ServerMessage = typeof ServerMessage.Type
 export const removedClose = { code: 4001, reason: "removed" } as const
 
 /**
- * The close the room sends every socket of a seat whose turn clock ran out.
+ * The close the room sends every socket of a seat whose player did nothing for
+ * two of their turns in a row.
  * The seat is absent: the bot plays it until the player joins again, which a
  * client does only when the player asks, never on its own.
  */

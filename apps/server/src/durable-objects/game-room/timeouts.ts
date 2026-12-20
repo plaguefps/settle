@@ -9,8 +9,11 @@ import {
 	clockOf,
 	type Due,
 	dueOf,
+	idleTurnLimit,
+	idleTurns,
 	mainOf,
 	type MainKey,
+	markActive,
 	reconcile,
 	resume,
 	RoomClocks,
@@ -197,10 +200,9 @@ const move = Effect.fn(function* (
  * choices the bot may not make there. Everything that asks the bot goes
  * through here.
  *
- * - On a turn whose clock ran out it plays no development card.
- * - Only a seat the host gave to a bot trades. For a player who is away, or out
- *   of time, the bot cannot accept an offer or make one, so nobody returns to
- *   find their cards traded.
+ * - Only a seat the host gave to a bot trades. For a player who is away the bot
+ *   cannot accept an offer or make one, so nobody returns to find their cards
+ *   traded.
  * - A bot asks each seat at most once a turn. It remembers nothing itself.
  */
 export const botView = ({
@@ -215,7 +217,6 @@ export const botView = ({
 	if (view.kind !== "playing") return view
 	const trades = botsOf(room).includes(seat)
 	const playout = Option.filter(clockOf(room).bot, ({ key }) => key.seat === seat)
-	const plays = Option.match(playout, { onNone: () => true, onSome: ({ cards }) => cards })
 
 	const asked = Option.match(playout, {
 		onNone: (): ReadonlyArray<SeatId> => [],
@@ -224,12 +225,9 @@ export const botView = ({
 
 	const narrowed = (turn: PlayerTurn): PlayerTurn => {
 		switch (turn.kind) {
-			case "awaiting-roll":
-				return plays ? turn : { ...turn, plays: [] }
 			case "actions":
 				return {
 					...turn,
-					plays: plays ? turn.plays : [],
 					proposals: trades ? Array.filter(turn.proposals, ({ to }) => !asked.includes(to)) : [],
 				}
 			case "responding":
@@ -271,35 +269,47 @@ const cancelOffer = Effect.fn(function* (room: RoomState, cause: MoveCause) {
 	return Option.some(made)
 })
 
-/**
- * Hands a main decision that ran out to the bot, which moves at once or after
- * a pace. A turn or placement clock running out also marks its seat absent:
- * the room closes that seat's sockets, and the bot plays every later decision
- * it owes until the player joins again.
- */
+/** `room` with `seat` marked absent if its player has done nothing for `idleTurnLimit` turns in a row. */
+const noteAbsence = (room: RoomState, seat: SeatId): RoomState =>
+	idleTurns({ clock: clockOf(room), seat }) >= idleTurnLimit
+		? withAbsent({ room, absent: [...absentOf(room), seat] })
+		: room
+
+/** Hands a placement turn that ran out to the bot, which places the first piece at once. */
 const startPlayout = Effect.fn(function* (room: RoomState, key: MainKey) {
 	const now = yield* Clock.currentTimeMillis
-	const clock = clockOf(room)
 
-	const playing = withClock({
-		room: withAbsent({ room, absent: [...absentOf(room), key.seat] }),
-		clock: {
-			...clock,
-			main: Option.none(),
-			// The turn that ran out ends without a card play, as if the player never chose one.
-			bot: Option.some({
-				key,
-				next: Option.some(now),
-				cards: key.decision !== "turn",
-				asked: [],
-			}),
-		},
-	})
+	return nothing(
+		withClock({
+			room,
+			clock: {
+				...clockOf(room),
+				main: Option.none(),
+				bot: Option.some({ key, next: Option.some(now), asked: [] }),
+			},
+		}),
+	)
+})
 
-	// An offer still open when the turn runs out is cancelled first; the bot then waits a pace.
-	const cancelled = yield* cancelOffer(playing, "main")
+/**
+ * Ends a turn that ran out, cancelling an offer still open first. The room
+ * makes no other move: what the player did not do stays undone, and their cards
+ * stay theirs.
+ */
+const endTurn = Effect.fn(function* (room: RoomState, seat: SeatId) {
+	const cancelled = yield* cancelOffer(room, "main")
+	const { room: ready, moves } = Option.getOrElse(cancelled, () => nothing(room))
+	const view = viewFor({ room: ready, viewer: seat })
 
-	return Option.getOrElse(cancelled, () => nothing(playing))
+	if (view.kind !== "playing" || view.view.turn.kind !== "actions") {
+		const later = yield* retryLater(ready, "main")
+
+		return { room: later, moves }
+	}
+
+	const ended = yield* move(ready, seat, view.view.turn.endTurn, "main")
+
+	return { room: ended.room, moves: [...moves, ...ended.moves] }
 })
 
 /** A sub-decision ran out: the offer is cancelled, or the bot decides for every seat owing it. */
@@ -330,18 +340,27 @@ const expireSide = Effect.fn(function* (room: RoomState) {
 	return moves.length === 0 ? yield* retried(current, "side") : { room: current, moves }
 })
 
-/** The placement, roll, or turn clock ran out. */
+/**
+ * The placement, roll, or turn clock ran out. The room makes the move the
+ * seat owed: it places, rolls, or ends the turn. A seat whose player has been
+ * idle too long also becomes absent when its placement or turn runs out: the
+ * room closes its sockets, and the bot plays every later decision it owes until
+ * the player joins again.
+ */
 const expireMain = Effect.fn(function* (room: RoomState) {
 	const main = mainOf(room)
 
 	if (Option.isNone(main)) return nothing(room)
+	const { decision, seat } = main.value
 
-	if (main.value.decision !== "roll") return yield* startPlayout(room, main.value)
-	const view = viewFor({ room, viewer: main.value.seat })
+	if (decision === "placement") return yield* startPlayout(noteAbsence(room, seat), main.value)
+
+	if (decision === "turn") return yield* endTurn(noteAbsence(room, seat), seat)
+	const view = viewFor({ room, viewer: seat })
 
 	// The seat rolls: the room submits the roll its own view projects.
 	if (view.kind === "playing" && view.view.turn.kind === "awaiting-roll")
-		return yield* move(room, main.value.seat, view.view.turn.roll, "main")
+		return yield* move(room, seat, view.view.turn.roll, "main")
 
 	return yield* retried(room, "main")
 })
@@ -458,9 +477,10 @@ const bonusFor = (rules: ClockRules, room: RoomState, seat: SeatId, message: Cli
 /**
  * One seat's message as the room handles it: first every room move already
  * due, then the seat's own move against the result. `caught` is the room
- * after those room moves, whether or not the seat's move is accepted. An
- * absent seat's message is refused: the bot plays that seat until its player
- * joins again.
+ * after those room moves, whether or not the seat's move is accepted. Sending
+ * anything shows the player is there, even a move the room refuses or one that
+ * came too late. An absent seat's message is refused: the bot plays that seat
+ * until its player joins again.
  */
 export const handle = Effect.fn("GameRoom.handle")(function* ({
 	room,
@@ -471,7 +491,9 @@ export const handle = Effect.fn("GameRoom.handle")(function* ({
 	readonly seat: SeatId
 	readonly message: ClientMessage
 }) {
-	const caught = yield* attendedBy({ room, seat, join: false }).pipe(Effect.flatMap(catchUp))
+	const caught = yield* attendedBy({ room: markActive({ room, seat }), seat, join: false }).pipe(
+		Effect.flatMap(catchUp),
+	)
 
 	if (absentOf(caught.room).includes(seat)) {
 		const outcome: Result.Result<RoomState, Rejection> = Result.fail({ kind: "absent" })
@@ -518,7 +540,7 @@ export const admit = Effect.fn("GameRoom.admit")(function* ({
 	const rules = yield* RoomClocks
 
 	const back = withAbsent({
-		room: caught.room,
+		room: markActive({ room: caught.room, seat }),
 		absent: Array.filter(absent, other => other !== seat),
 	})
 

@@ -22,7 +22,7 @@ export const codeOf = (pathname: string): Option.Option<RoomCode> =>
  */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a component's call signature is Effect UI's.
 export const AppNoDeps = AppDef.make({
-	init: $ => initApp({ origin: $.props.origin, code: $.props.code }),
+	init: $ => ({ ...initApp({ origin: $.props.origin, code: $.props.code }), muted: $.props.muted }),
 	update: updateApp,
 	subscriptions: ({ model }) => [
 		roomSubscription(connectionRequest(model)),

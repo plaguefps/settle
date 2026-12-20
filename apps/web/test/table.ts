@@ -6,6 +6,7 @@ import { HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
 import { Message } from "../src/app/message"
 import { AppModel } from "../src/app/root"
+import { audioCommands, silentAudioLayer } from "../src/audio/player"
 import { appView } from "../src/components/app-page"
 
 const TableEvents = UiSchema.TaggedEnum({ Attempted: { attempt: TurnAttempt } })
@@ -84,5 +85,9 @@ export const playTable = <E>(
 			focused: () => focused,
 			show: next => page.root.setProps({ model: next }),
 		})
-	}).pipe(Effect.scoped, Effect.provide([TestHost.layer(), host]), Effect.runPromise)
+	}).pipe(
+		Effect.scoped,
+		Effect.provide([TestHost.layer(), host, audioCommands.pipe(Layer.provide(silentAudioLayer))]),
+		Effect.runPromise,
+	)
 }

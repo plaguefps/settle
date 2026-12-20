@@ -60,7 +60,7 @@ type Steps = Story.Steps<typeof AppNoDeps>
 /** A story of the page from `start`, run to its end check. */
 const story = (start: AppModel, steps: (s: Steps) => void) =>
 	(
-		Effect.map(Story.make(AppNoDeps, { origin, code: Option.some(code) }), s =>
+		Effect.map(Story.make(AppNoDeps, { origin, code: Option.some(code), muted: false }), s =>
 			steps(s.given(start)),
 		) satisfies Effect.Effect<void, never, Scope.Scope>
 	).pipe(Effect.scoped, Effect.runSync)

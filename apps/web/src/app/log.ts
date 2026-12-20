@@ -1,6 +1,7 @@
 import {
 	type CardVector,
 	type DevelopmentCard,
+	type PlacementView,
 	type PlayerView,
 	type SeatId,
 	TradeOffer,
@@ -34,6 +35,22 @@ export const appendLog = (lines: ReadonlyArray<string>) => (log: ReadonlyArray<L
 
 type PlayView = Exclude<RoomView, { kind: "lobby" }>
 
+/** The part of a seat's view that says what it must do. */
+type WaitingView =
+	| { readonly kind: "lobby" }
+	| { readonly kind: "placing"; readonly view: Pick<PlacementView, "progress"> }
+	| { readonly kind: "playing"; readonly view: Pick<PlayerView, "turn"> }
+
+/** Whether the game waits on this seat: it must place, roll, act, discard, move the robber, steal, or answer an offer. */
+export const waitsOnViewer = (view: WaitingView) =>
+	view.kind === "placing"
+		? view.view.progress.kind === "settlement" || view.view.progress.kind === "road"
+		: view.kind === "playing" &&
+			view.view.turn.kind !== "none" &&
+			view.view.turn.kind !== "unavailable" &&
+			view.view.turn.kind !== "proposing" &&
+			view.view.turn.kind !== "offering"
+
 /** The dice a view shows and the seat that rolled them: the active seat, after its roll. */
 export const rollOf = ({ phase }: PlayerView) =>
 	phase.kind === "actions" || phase.kind === "discarding"
@@ -57,7 +74,7 @@ const playView = (view: Option.Option<RoomView>) =>
 const playerOf = (view: RoomView) =>
 	view.kind === "playing" ? Option.some(view.view) : Option.none()
 
-const offerOf = (view: PlayerView) =>
+export const offerOf = (view: PlayerView) =>
 	view.phase.kind === "actions" ? view.phase.offer : Option.none<TradeOffer>()
 
 const offerEqual = Schema.toEquivalence(TradeOffer)

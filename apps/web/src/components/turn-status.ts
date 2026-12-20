@@ -107,14 +107,14 @@ const die = cn(
  * One sentence on what happens now or what this seat must do, with the last
  * dice and the time left. It stands out while the game waits on this seat.
  */
-export const turnStatus = ({
+export const turnStatus = <R = never>({
 	screen,
 	clock,
 	h,
 }: {
 	readonly screen: Screen
 	/** The countdown of the decision on screen. */
-	readonly clock: View.Content<Message>
+	readonly clock: View.Content<Message, R>
 	readonly h: Html.H<Message>
 }) => {
 	const { table, ui } = screen

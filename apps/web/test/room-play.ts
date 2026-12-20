@@ -4,6 +4,7 @@ import { TestClock } from "effect/testing"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
 import { App } from "../src/app/application"
+import { type AudioEvent } from "../src/audio/player"
 import { server, type Sent } from "./fake-server"
 import { fakeSocket, type FakeSocket } from "./fake-socket"
 import { browser, everyFlush, flushes, happens } from "./play"
@@ -22,12 +23,15 @@ export type ScriptedRoom = {
 	readonly replies: Array<Effect.Effect<Response>>
 	/** The ids of the rendered elements the page focused, oldest first. */
 	readonly focused: ReadonlyArray<string>
+	/** The audio events played, stopped, or muted by the page, oldest first. */
+	readonly sounds: ReadonlyArray<AudioEvent>
 }
 
 const scripted = (flush: TestHost.Flush) => {
 	const sockets: Array<FakeSocket> = []
 	const replies: Array<Effect.Effect<Response>> = []
 	const focused: Array<string> = []
+	const sounds: Array<AudioEvent> = []
 
 	const { sent, fetch } = server(
 		Effect.suspend(() =>
@@ -47,6 +51,7 @@ const scripted = (flush: TestHost.Flush) => {
 			return fake.socket
 		},
 		focused,
+		sounds,
 	})
 
 	const room: ScriptedRoom = {
@@ -59,6 +64,7 @@ const scripted = (flush: TestHost.Flush) => {
 		requests: sent,
 		replies,
 		focused,
+		sounds,
 	}
 
 	return {
@@ -72,7 +78,8 @@ const scripted = (flush: TestHost.Flush) => {
 }
 
 /** Mounts the real app, as a tab at `/` or at a room's invite link. */
-export const openTab = (code: Option.Option<RoomCode>) => HtmlPlay.make(App, { origin, code })
+export const openTab = (code: Option.Option<RoomCode>) =>
+	HtmlPlay.make(App, { origin, code, muted: false })
 
 /** The room sends `messages` on `socket`, in order. */
 export const says = (socket: FakeSocket, ...messages: ReadonlyArray<ServerMessage>) =>

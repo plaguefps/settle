@@ -6,6 +6,7 @@ import { WebSocketConstructor } from "effect/socket/Socket"
 import { Html } from "effect/ui/html"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vite-plus/test"
+import { recordingAudioLayer, type AudioEvent } from "../src/audio/player"
 
 const isIdentified = Schema.is(Schema.Struct({ attrs: Schema.Struct({ id: Schema.String }) }))
 
@@ -19,14 +20,17 @@ export const browser = ({
 	fetch,
 	dial,
 	focused,
+	sounds,
 }: {
 	readonly fetch: typeof globalThis.fetch
 	readonly dial: (url: string) => Socket.WebSocketLike
 	readonly focused: Array<string>
+	readonly sounds: Array<AudioEvent>
 }) =>
 	Layer.mergeAll(
 		FetchHttpClient.layer.pipe(Layer.provideMerge(Layer.succeed(FetchHttpClient.Fetch, fetch))),
 		Clipboard.layer,
+		recordingAudioLayer(sounds),
 		Layer.succeed(Html.Host, {
 			focus: element => {
 				focused.push(isIdentified(element) ? element.attrs.id : "an element without an id")

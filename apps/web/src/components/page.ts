@@ -46,13 +46,13 @@ export const page = ({
 	)
 
 /** The game screen's frame: a short bar with the room, so the table fits the window. */
-export const tablePage = ({
+export const tablePage = <R = never>({
 	controls,
 	content,
 	h,
 }: {
 	readonly controls: ReadonlyArray<View.Content<Message>>
-	readonly content: ReadonlyArray<View.Content<Message>>
+	readonly content: ReadonlyArray<View.Content<Message, R>>
 	readonly h: Html.H<Message>
 }) =>
 	h.div

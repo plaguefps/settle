@@ -17,7 +17,7 @@ type Steps = Story.Steps<typeof AppNoDeps>
 const story = (room: FakeRoom, steps: (s: Steps) => void) =>
 	(
 		Effect.map(
-			Story.make(AppNoDeps, { origin, code: Option.some(code) }),
+			Story.make(AppNoDeps, { origin, code: Option.some(code), muted: false }),
 			steps,
 		) satisfies Effect.Effect<void, never, Scope.Scope>
 	).pipe(Effect.scoped, Effect.runSync)

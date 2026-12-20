@@ -24,7 +24,7 @@ export const sceneOf = ({
 	readonly steps: (tab: Tab) => Tab
 }) =>
 	Effect.gen(function* () {
-		const tab = yield* HtmlScene.make(AppNoDeps, { origin, code: Option.some(code) })
+		const tab = yield* HtmlScene.make(AppNoDeps, { origin, code: Option.some(code), muted: false })
 
 		steps(tab.given(model))
 	}).pipe(Effect.scoped, Effect.runSync)

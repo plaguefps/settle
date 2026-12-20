@@ -7,7 +7,7 @@ This page says what Settle's bot does, what it does not do, and where it is goin
 Bots have two jobs, built in two milestones.
 
 - **Stand-in for an absent player (milestone eight).** A bot keeps a game moving when a player is away and another player is still there. It aims to play legal, sensible base Catan so that the absent player's seat is not wrecked and nobody else is handed a win. It is not meant to be strong.
-- **Opponent chosen on purpose (milestone nine, started).** The host adds bots to a room so one person can play a complete game alone. The seats exist today, and the bots in them trade. Otherwise they play as the stand-in does. The finished milestone also needs them to be a fair challenge. They are much stronger than they were, but no measurement against people shows that yet. Both are required before release.
+- **Opponent chosen on purpose (milestone nine, complete).** The host adds bots to a room so one person can play a complete game alone. The bots in those seats trade. Otherwise they play as the stand-in does. The one person who has played them so far lost, and asked for them to stay this strong.
 
 ## What a bot sees
 
@@ -121,7 +121,7 @@ An offer to you is the first thing in the turn panel. It reads, for example, `Se
 
 Numbers come from 1,200 bot-only games for each table size, the same games as under [how strong it is](#how-strong-it-is).
 
-- **Strength against people is not measured.** Bot-only games show that this bot beats the one before it. They do not show that it is a fair challenge for a person. Only a person playing can settle that.
+- **Strength against people is not measured.** Bot-only games show that this bot beats the one before it. One person has played it, lost, and wanted it kept this strong. One game does not show how often people win.
 - **It does not look ahead.** It judges a move by averages, not by playing out what could follow. It does not see that another seat is about to take a spot or win.
 - **It does not defend an award it holds.** It takes Longest Road and Largest Army back, but it does not build ahead to keep them. Building ahead was tried and did not win more games.
 - **It sometimes keeps a large hand.** About 2% of its turns end with more than seven cards. It was 12% at a table of three and 9% at a table of four. It keeps them when a trade would cost more than a seven is likely to.
@@ -190,7 +190,7 @@ To measure a change to how the bot plays, compare it with the bot of another che
 
 Milestone nine needs a bot that is a fair opponent. These are the known gaps.
 
-- **Games against people.** Find out whether a person finds the bots a fair challenge, and what they exploit.
+- **Games against people.** Find out how often people win, and what they exploit.
 - **Bargaining.** Counter an offer that is close to fair, and stop asking a player for a card they have shown they do not hold.
 - **Card tracking.** Remember what opponents have revealed through trades, steals, and Monopoly.
 - **Other seats' plans.** Notice a spot or an award that another seat is about to take.

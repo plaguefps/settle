@@ -1,6 +1,6 @@
 import { inactiveClose } from "@settle/protocol"
 import { byId } from "@settle/web/test/play"
-import { Array, Clock, Effect, Option } from "effect"
+import { Clock, Effect, Option } from "effect"
 import { describe, expect } from "vite-plus/test"
 import {
 	addBot,
@@ -14,7 +14,6 @@ import {
 	drops,
 	expectConverged,
 	holds,
-	idlesOut,
 	joinRoom,
 	logged,
 	marked,
@@ -25,13 +24,12 @@ import {
 	play,
 	reopens,
 	sleeps,
-	startAtSeatC,
+	startGame,
 	startPlaying,
 	startSolo,
 	status,
 	staysPaused,
 	storedRoom,
-	untilShown,
 } from "./table"
 
 const roll = byId("roll")
@@ -116,11 +114,11 @@ describe("a player alone with two bots", () => {
 			const asleep = yield* startSolo(table)
 
 			yield* sleeps(asleep)
-			yield* passes(table, idlesOut)
+			yield* passes(table, 180_000)
 
 			const room = yield* staysPaused(table, "50 minutes")
 
-			expect(room).toMatchObject({ absent: ["A"], emptySince: Option.some(idlesOut) })
+			expect(room).toMatchObject({ absent: ["A"], emptySince: Option.some(180_000) })
 
 			const A = yield* reopens(table, asleep)
 
@@ -133,7 +131,7 @@ describe("a player alone with two bots", () => {
 		Effect.gen(function* () {
 			const A = yield* startSolo(table)
 
-			yield* passes(table, idlesOut)
+			yield* passes(table, 180_000)
 			expect(closed(A)).toEqual([Option.some(inactiveClose.code)])
 			yield* A.page.expect(status).toHaveText(/otherwise the game waits for you\./)
 
@@ -148,7 +146,8 @@ describe("a player alone with two bots", () => {
 			yield* A.page.expect(clock).toHaveText("Seat A to place a settlement and road: 180 s left.")
 			yield* holds(table, { version: room.version, absent: [] })
 			yield* places(A, "road")
-			yield* A.page.expect(clock).toHaveText("Seat A to roll: 10 s left.")
+			yield* passes(table, pace)
+			yield* A.page.expect(logged("Seat B placed a settlement")).toExist()
 			yield* expectConverged(table, [A])
 		}),
 	)
@@ -164,28 +163,20 @@ describe("two players with a bot", () => {
 			yield* A.page.click("Start game with 3 seats")
 			yield* closes(A)
 
-			// Seat A's first turn runs out without its player, and the bot places for it.
-			yield* passes(table, 180_000 + pace)
-			yield* B.page.expect(away("A")).toBeAbsent()
-			yield* places(B, "settlement")
-			yield* places(B, "road")
-			yield* passes(table, 4 * pace)
-			yield* places(B, "settlement")
-			yield* places(B, "road")
-
-			// So does its second. From then on the bot plays seat A, and its turn passes to seat B.
+			// Seat A's clock runs out without its player, and the bot places for it.
 			yield* passes(table, 180_000 + pace)
 			yield* B.page.expect(away("A")).toExist()
-			yield* untilShown(table, B, roll)
-			yield* B.page.expect(clock).toHaveText(/^Seat B to roll: 10 s left\./)
+			yield* B.page.expect(clock).toHaveText(/^Seat B to place a settlement and road: 180 s left\./)
 
-			yield* passes(table, "4 seconds")
+			yield* passes(table, "30 seconds")
 			yield* closes(B)
 			yield* staysPaused(table, "50 minutes")
 
 			const back = yield* reopens(table, B)
 
-			yield* back.page.expect(clock).toHaveText(/^Seat B to roll: 6 s left\./)
+			yield* back.page
+				.expect(clock)
+				.toHaveText(/^Seat B to place a settlement and road: 150 s left\./)
 			yield* back.page.expect(away("A")).toExist()
 
 			// Seat A's player comes back too, to a game that never waited for them.
@@ -201,28 +192,27 @@ describe("two players with a bot", () => {
 describe("a paused game", () => {
 	play("is not resumed by an absent seat's tab reconnecting on its own", table =>
 		Effect.gen(function* () {
-			const { A, B, C } = yield* startAtSeatC(table)
+			const { A, B, C } = yield* startGame(table)
 
-			// Seat C's connection drops, its second turn runs out, and the others leave, all before it redials.
-			yield* passes(table, 180_000 + pace)
+			// Seat A's connection drops, its clock runs out, and the others leave, all before it redials.
 			yield* passes(table, 179_800)
-			yield* drops(C)
+			yield* drops(A)
 			yield* passes(table, 250)
-			yield* closes(A)
 			yield* closes(B)
+			yield* closes(C)
 
 			const before = yield* storedRoom(table)
 
-			expect(before).toMatchObject({ absent: ["C"], emptySince: Option.some(360_550) })
+			expect(before).toMatchObject({ absent: ["A"], emptySince: Option.some(180_050) })
 			yield* passes(table, 250)
-			expect(Array.last(dialed(C))).toEqual(Option.some(plain(table)))
-			expect(Array.last(closed(C))).toEqual(Option.some(Option.some(inactiveClose.code)))
+			expect(dialed(A)).toEqual([plain(table), plain(table)])
+			expect(closed(A)).toEqual([Option.none(), Option.some(inactiveClose.code)])
 			yield* holds(table, before)
 			yield* staysPaused(table, "50 minutes")
 
-			yield* C.page.click(rejoin)
-			expect(Array.last(dialed(C))).toEqual(Option.some(marked(table)))
-			yield* C.page.expect(status).toHaveText(/Connected\./)
+			yield* A.page.click(rejoin)
+			expect(dialed(A)).toEqual([plain(table), plain(table), marked(table)])
+			yield* A.page.expect(status).toHaveText(/Connected\./)
 			yield* holds(table, { absent: [], emptySince: Option.none() })
 		}),
 	)

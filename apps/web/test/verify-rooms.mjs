@@ -1660,8 +1660,9 @@ const clocksJourney = browser =>
 		proof.placement = bPieces
 		yield* record("placed-for-idle-seat", { pieces: bPieces })
 
-		// Both of seat B's placement turns ran out with nothing from its player, which marked it
-		// absent: its tab was disconnected for inactivity. It joins again for the clocks below.
+		// Seat B's placement clock running out with nothing done marked it absent: its tab was
+		// disconnected for inactivity and the bot placed its second turn. It joins again for the
+		// clocks below.
 		proof.placementAway = yield* clockText(a.page)
 		assert.match(proof.placementAway, /Seat B is away/)
 		yield* shows(
@@ -1772,7 +1773,7 @@ const clocksJourney = browser =>
 			yield* record("final-log", { seat: seat.id, log: yield* logOf(seat.page) })
 
 		process.stdout.write(
-			`PASS clocks: idle seat B placed and disconnected as absent after two turns, then rolled and ended for by the room while connected; offer expired; discard expired (${proof.discard})\n`,
+			`PASS clocks: idle seat B placed and disconnected as absent, then rolled and ended for by the room while connected; offer expired; discard expired (${proof.discard})\n`,
 		)
 		yield* closeRoom(seats)
 	})

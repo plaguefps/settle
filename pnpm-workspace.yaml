@@ -10,12 +10,7 @@ overrides:
 # pnpm 12 refuses versions published less than a day ago. These exact versions were that new when
 # they were locked; remove each line at its next upgrade.
 minimumReleaseAgeExclude:
-  - pixi.js@8.24.0
   - "@cloudflare/workers-types@5.20261217.1"
-
-permissions:
-  pixi.js:
-    skills: false
 
 allowBuilds:
   workerd: false

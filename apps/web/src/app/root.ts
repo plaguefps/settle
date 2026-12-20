@@ -26,7 +26,6 @@ import { HttpClient } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { Command, Component } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { BoardAnimation } from "../canvas/board-renderer"
 import {
 	isNewer,
 	RoomSocket,
@@ -52,23 +51,19 @@ import {
 } from "./refs"
 
 const UiFields = {
-	animationRequests: Schema.Array(BoardAnimation),
 	placementError: Schema.Option(Schema.String),
 	/** The piece the player chose to build, whose legal places the board shows. Any newer view clears it. */
 	buildKind: Schema.Option(BuildKind),
 	/** The latest roll this tab has seen. Views drop the dice when the turn passes. */
 	lastRoll: Schema.Option(Dice),
 	log: Schema.Array(LogEntry),
-	renderError: Schema.Option(Schema.String),
 }
 
 const initialUi = {
-	animationRequests: [],
 	placementError: Option.none(),
 	buildKind: Option.none(),
 	lastRoll: Option.none(),
 	log: [],
-	renderError: Option.none(),
 } as const
 
 /** The room socket's state as this browser sees it. */
@@ -1197,7 +1192,4 @@ export const updateApp = AppDef.update({
 			onNone: () => $.model,
 			onSome: kind => $.evolve({ buildKind: Option.none() }).run(focusOn(PieceButton.at(kind))),
 		}),
-	FailedBoardRendering: ($, { message }) => $.evolve({ renderError: Option.some(message) }),
-	FinishedBoardAnimation: ($, { id }) =>
-		$.evolve({ animationRequests: Array.filter(request => request.id !== id) }),
 })

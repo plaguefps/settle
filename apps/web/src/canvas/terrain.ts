@@ -1,8 +1,8 @@
 import type { HexFace } from "@settle/game-model"
 import { Array } from "effect"
-import { artwork, artworkSvg, type Artwork } from "./terrain-art"
+import { artwork, type Artwork } from "./terrain-art"
 
-type Terrain = HexFace["terrain"]
+export type Terrain = HexFace["terrain"]
 
 const palettes = {
 	forest: { base: "#527b4d", dark: "#244f43", light: "#86aa5a" },
@@ -16,7 +16,7 @@ const palettes = {
 	{ readonly base: string; readonly dark: string; readonly light: string }
 >
 
-const terrainPoints =
+export const terrainPoints =
 	"0,-58 50.22947341949744,-29 50.22947341949744,29 0,58 -50.22947341949744,29 -50.22947341949744,-29"
 
 const scattered = ({
@@ -88,7 +88,7 @@ const mountainPositions = [
 	[-18, 49, 0.9],
 ] as const
 
-const terrainArtwork = ({
+export const terrainArtwork = ({
 	terrain,
 	clipId,
 }: {
@@ -222,7 +222,6 @@ const terrainArtwork = ({
 	return h.g(
 		[h.DataAttribute("terrain", terrain)],
 		[
-			h.defs([], [h.clipPath([h.Id(clipId)], [h.polygon([h.Points(terrainPoints)], [])])]),
 			h.g(
 				[h.ClipPath(`url(#${clipId})`)],
 				[
@@ -254,6 +253,3 @@ const terrainArtwork = ({
 		],
 	)
 }
-
-export const terrainSvg = (terrain: Terrain) =>
-	`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="-60 -60 120 120">${artworkSvg(terrainArtwork({ terrain, clipId: `texture-${terrain}` }))}</svg>`

@@ -1,4 +1,4 @@
-import { artwork, artworkSvg } from "./terrain-art"
+import { artwork } from "./terrain-art"
 
 /** Each seat color as its pieces are painted. */
 export const pieceColors = {
@@ -8,7 +8,7 @@ export const pieceColors = {
 	white: "#ede8d9",
 } as const
 
-const robberArtwork = () => {
+export const robberArtwork = () => {
 	const h = artwork
 
 	return h.g(
@@ -42,6 +42,3 @@ const robberArtwork = () => {
 		],
 	)
 }
-
-export const robberSvg = () =>
-	`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="-30 -30 60 60">${artworkSvg(robberArtwork())}</svg>`

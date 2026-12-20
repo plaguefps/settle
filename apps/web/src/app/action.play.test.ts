@@ -2,7 +2,7 @@ import { Effect, Option } from "effect"
 import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
 import { purchaseGame } from "../../test/game-fixture"
-import { code, frameOf, offerGame, rollGame } from "../../test/room-fixture"
+import { code, frameOf, offerGame, robberGame, rollGame } from "../../test/room-fixture"
 import { byId, opens, openTab, play, says } from "../../test/room-play"
 
 const toRoll = (version: number) => frameOf({ game: rollGame, viewer: "A", version })
@@ -76,7 +76,7 @@ describe("a pushed view", () => {
 			const tab = yield* openTab(Option.some(code))
 
 			yield* opens(room.dial(0), frameOf({ game: rollGame, viewer: "C", version: 7 }))
-			yield* says(room.dial(0), frameOf({ game: offerGame(), viewer: "C", version: 8 }))
+			yield* says(room.dial(0), frameOf({ game: robberGame(), viewer: "C", version: 8 }))
 			yield* tab.expect(byId("trade-close-recipient")).toBeAbsent()
 			expect(room.focused).toEqual([])
 		}),

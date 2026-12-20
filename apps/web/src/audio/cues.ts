@@ -1,4 +1,4 @@
-import { type PlayerView, TradeOffer } from "@settle/game-engine"
+import { type PlayerView, type TradeOffer, TradeResponse } from "@settle/game-engine"
 import { type LastAction, type RoomView } from "@settle/protocol"
 import { Array, Option, Schema } from "effect"
 import { offerOf, rollOf, waitsOnViewer } from "../app/log"
@@ -17,7 +17,16 @@ const piecesOf = (view: PlayView) =>
 			}
 		: { roads: view.view.roads, buildings: view.view.buildings }
 
-const offerEqual = Schema.toEquivalence(TradeOffer)
+const tradeResponseEqual = Schema.toEquivalence(TradeResponse)
+
+const hasNewCounter = (oldOffer: TradeOffer, nextOffer: TradeOffer) =>
+	Array.some(nextOffer.responses, entry => {
+		if (entry.response.kind !== "countered") return false
+
+		const previous = Array.findFirst(oldOffer.responses, item => item.seat === entry.seat)
+
+		return !Option.exists(previous, item => tradeResponseEqual(item.response, entry.response))
+	})
 
 const gainedBonus = (old: PlayerView, next: PlayerView) =>
 	(Option.isNone(old.winner) && Option.isSome(next.winner)) ||
@@ -90,11 +99,13 @@ export const cuesForChange = ({
 
 		if (
 			Option.isSome(nextOffer) &&
-			!Option.exists(oldOffer, prev => offerEqual(prev, nextOffer.value))
+			(Option.isNone(oldOffer) ||
+				oldOffer.value.openedRevision !== nextOffer.value.openedRevision ||
+				hasNewCounter(oldOffer.value, nextOffer.value))
 		)
 			cues.push("trade-offered")
 
-		if (Option.exists(action, ({ kind }) => kind === "accept-trade" || kind === "maritime"))
+		if (Option.exists(action, ({ kind }) => kind === "confirm-trade" || kind === "maritime"))
 			cues.push("trade-completed")
 
 		if (gainedBonus(old, next)) cues.push("bonus-earned")

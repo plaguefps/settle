@@ -81,9 +81,10 @@ before projecting.
 `turn` holds executable attempts only for a viewer who may act now. The active
 seat gets roll, build, maritime, proposal, development, end-turn, free-road,
 robber, and victim attempts. Every seat that still owes a discard gets its own discard token.
-During actions, another seat may propose to the active seat. During an offer, the
-recipient gets accept or its rejection, counter, and close, and the proposer gets
-close. Every other viewer gets `none`. `unavailable` reports revision exhaustion.
+During an open offer, every other seat gets its current response, accept or its
+rejection, decline, and counter, while the offeror gets executable confirmations
+for accepted or countered seats, optional replace, and close. Every other viewer
+gets `none`. `unavailable` reports revision exhaustion.
 Roll attempts reserve N+8 increments. Builds require two and end turn one.
 Acceptance and projection share the same private build predicate.
 
@@ -93,7 +94,8 @@ returns the pending deck, roll, or theft request, or the failed draw's recovery,
 for the room, which owns randomness. The room resolves every draw itself and
 never sends a `DrawView`. `actingSeat({ game })` names a seat
 whose input the game awaits: the first owing seat in roster order during
-discards, the offer recipient, or the active seat.
+discards, the first pending respondent (or offeror when none is pending) during
+an open offer, or the active seat.
 
 `projectSetup` derives the whole setup, which the room reads to detect completion. `projectPlacement({ setup,
 viewer })` returns a schema-backed `PlacementView` for one seated viewer. Only
@@ -123,15 +125,15 @@ Acceptance pays exactly the cards given and receives one card for each full set.
 
 `CardVector` is the exported exact five-resource integer codec, with each count between zero and nineteen. It retains unknown keys until the exact-key check, then decodes to the hand fields. Discards and game hands use this same codec.
 
-## Bilateral negotiation
+## Open-table negotiation
 
-`actions` requires `offer: Option<TradeOffer>`. `TradeTerms` contains strict `CardVector` give and receive bundles. Both must be positive with disjoint resource support. `TradeOffer` contains from, to, and terms. One participant must be the active seat.
+`actions` requires `offer: Option<TradeOffer>`. `TradeTerms` contains strict `CardVector` give and receive bundles. Both must be positive with disjoint resource support. `TradeOffer` contains `from` (always the active seat), `terms`, `openedRevision`, and `responses` (one `SeatTradeResponse` per non-offeror seat in roster order, initialized to `pending`). Every `countered` response carries terms in `offer.from`'s orientation (`give` = what the offeror gives, `receive` = what the respondent gives).
 
-`ProposeTradeAttempt` captures expected, to, and terms. `CounterTradeAttempt` captures expected and terms; the recipient becomes the new proposer. `AcceptTradeAttempt` and `CloseTradeAttempt` carry only expected. All use the existing pure `attemptTurn`. The recipient alone accepts or counters. Either participant closes. No cards move on proposal, counter, or close. Acceptance rechecks both hands, transfers both bundles atomically, and clears the offer. The bank is unchanged.
+`ProposeTradeAttempt` captures `expected` and `terms` and is active-seat only. When no offer is open it opens one; when an offer is open it replaces it atomically using `openedRevision`, resetting all responses to `pending`. `RespondTradeAttempt` captures `expected` (at `openedRevision`) and `response` (`accepted`, `declined`, or `countered`), allowing simultaneous responses and response changes; if every non-offeror seat is `declined`, the offer closes immediately. `ConfirmTradeAttempt` captures `expected` (at `openedRevision`), `partner`, and `terms`, verifies bait-and-switch protection against the partner's current accepted/countered terms, rechecks both hands, transfers both bundles atomically, and closes the offer. `CloseTradeAttempt` closes the offer for the offeror with no card movement. The bank is unchanged.
 
-`projectFor` gives each viewer its own proposal editing contexts in ordinary actions. The public status carries an open offer with canonical terms. The recipient's `responding` turn holds executable accept or its rejection, optional counter context, and close. The proposer's `offering` turn holds close. Neither holds ordinary capabilities. The engine also rejects direct build, maritime, roll, and end-turn attempts while an offer is open. Requests may exceed recipient holdings; safe close remains available.
+`projectFor` gives the active seat `proposal: Option<TurnToken>` in ordinary actions; non-active seats get `none`. While an offer is open, the public status carries `offer` with every seat's current response. Each non-offeror seat's `responding` turn holds its `current` response, executable `accept` or `rejection`, `decline`, and optional `counter` token. The offeror's `offering` turn holds executable `confirmations` for each accepted or countered seat whose transfer succeeds, optional `replace` token, and `close`. Neither holds ordinary capabilities, and the engine rejects direct build, maritime, roll, development, and end-turn attempts while an offer is open.
 
-Every accepted transition advances global revision. Proposal and counter reserve three increments; acceptance and close reserve two. Offered snapshots require two remaining increments. Closing preserves the original active seat and dice and leaves capacity to end turn. Captured stale responses cannot affect a replacement offer.
+Every accepted transition advances global revision. Opening, replacing, and non-closing responses reserve three increments; confirming, closing, and auto-closing final declines reserve two. Offered snapshots require two remaining increments. Closing preserves the original active seat and dice and leaves capacity to end turn. Captured stale responses cannot affect a replacement offer.
 
 ### Longest Road and victory
 

@@ -209,8 +209,6 @@ export const actionPanel = ({
 								.on("click", Message.AttemptedTurn({ attempt: turn.endTurn }))
 								.children("End turn"),
 						]
-					case "proposing":
-						return turn.proposals.length === 0 ? [] : [trade()]
 					case "responding":
 					case "offering":
 						return Option.match(offer, {

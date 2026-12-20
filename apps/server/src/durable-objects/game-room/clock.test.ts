@@ -242,7 +242,7 @@ describe("clock rules", () => {
 			robber: 10_000,
 			victim: 10_000,
 			freeRoad: 10_000,
-			trade: 10_000,
+			trade: 15_000,
 			discard: 15_000,
 			pace: 750,
 			cleanup: 3_600_000,
@@ -258,7 +258,7 @@ describe("clock rules", () => {
 			"choose-victim",
 			"free-road",
 			"propose-trade",
-			"counter-trade",
+			"respond-trade",
 			"close-trade",
 		] as const)
 			expect(rules.actionBonus[kind]).toBe(0)
@@ -268,7 +268,7 @@ describe("clock rules", () => {
 			"buy-development",
 			"maritime",
 			"play-knight",
-			"accept-trade",
+			"confirm-trade",
 		] as const)
 			expect(rules.actionBonus[kind]).toBe(15_000)
 
@@ -508,7 +508,7 @@ describe("turn clock", () => {
 
 					room = yield* play(room, "A", {
 						kind: "propose-trade",
-						...Option.getOrThrow(Array.findFirst(turn.proposals, ({ to }) => to === "B")),
+						expected: Option.getOrThrow(turn.proposal),
 						terms: { give: one("lumber"), receive: one("ore") },
 					})
 					const offering = turnOf(room, "A")
@@ -529,19 +529,23 @@ describe("turn clock", () => {
 		run(
 			Effect.gen(function* () {
 				const base = yield* placed(["A", "B", "C"])
-				let room = yield* rolled(rig(base, { B: hand({ ore: 2 }) }))
+				let room = yield* rolled(rig(base, { A: hand({ lumber: 2 }), B: hand({ ore: 2 }) }))
 				const before = mainTimer(room)
-				const turn = turnOf(room, "B")
+				const turn = turnOf(room, "A")
 
-				// A seat other than the active one may offer the active seat a trade.
-				if (turn.kind !== "proposing") throw new Error("Expected a proposal")
+				if (turn.kind !== "actions") throw new Error("Expected actions")
 				yield* at(1_000)
 
-				room = yield* play(room, "B", {
+				room = yield* play(room, "A", {
 					kind: "propose-trade",
-					...Array.getUnsafe(turn.proposals, 0),
-					terms: { give: one("ore"), receive: one("lumber") },
+					expected: Option.getOrThrow(turn.proposal),
+					terms: { give: one("lumber"), receive: one("ore") },
 				})
+				const responding = turnOf(room, "B")
+
+				if (responding.kind !== "responding") throw new Error("Expected a response")
+				yield* at(2_000)
+				room = yield* play(room, "B", Option.getOrThrow(responding.accept))
 
 				return [before, mainTimer(room)]
 			}),
@@ -705,16 +709,20 @@ describe("idle players", () => {
 				// Seat B is about to roll after seat A sat its turn out.
 				if (turn.kind !== "awaiting-roll") throw new Error("Expected a roll")
 				const acting = yield* play(once, "B", turn.roll)
-				const asking = turnOf(acting, "A")
+				const bActions = turnOf(acting, "B")
 
-				// A seat other than the active one may offer the active seat a trade.
-				if (asking.kind !== "proposing") throw new Error("Expected a proposal")
+				if (bActions.kind !== "actions") throw new Error("Expected actions")
 
-				const offered = yield* play(acting, "A", {
+				const proposed = yield* play(acting, "B", {
 					kind: "propose-trade",
-					...Array.getUnsafe(asking.proposals, 0),
+					expected: Option.getOrThrow(bActions.proposal),
 					terms: { give: one("ore"), receive: one("lumber") },
 				})
+
+				const asking = turnOf(proposed, "A")
+
+				if (asking.kind !== "responding") throw new Error("Expected a response")
+				const offered = yield* play(proposed, "A", asking.decline)
 
 				const second = yield* roundToA(once)
 				const rolledFor = (yield* alarm(second)).room
@@ -902,7 +910,7 @@ describe("absent seats", () => {
 			expect(socketFate({ room: back.room, ...hashOfSeat("C") })).toBe("view")
 		}))
 
-	it("declines an offer to an absent seat one pace after it arrives, not when the offer's clock would run out", () =>
+	it("declines an offer for an absent seat one pace after it arrives, while the trade clock runs for present seats", () =>
 		run(
 			Effect.gen(function* () {
 				const base = yield* placed(["A", "B", "C"])
@@ -913,13 +921,9 @@ describe("absent seats", () => {
 				// Seat A holds ordinary actions after its roll.
 				if (turn.kind !== "actions") throw new Error("Expected actions")
 
-				const context = Option.getOrThrow(
-					Array.findFirst(turn.proposals, proposal => proposal.to === "B"),
-				)
-
 				room = yield* play(room, "A", {
 					kind: "propose-trade",
-					...context,
+					expected: Option.getOrThrow(turn.proposal),
 					terms: { give: one("lumber"), receive: one("ore") },
 				})
 				const offered = room
@@ -928,26 +932,33 @@ describe("absent seats", () => {
 				return { offered, declined }
 			}),
 		).then(({ offered, declined }) => {
-			expect(clockOf(offered).side).toEqual(Option.none())
+			expect(sideDeadline(offered)).toBe(rules.trade)
 			expect(publicClocks({ room: offered, now: 0 })).toEqual([
-				{ decision: "trade", seats: ["B"], timer: { kind: "bot" } },
+				{
+					decision: "trade",
+					seats: ["B", "C", "A"],
+					timer: { kind: "running", deadline: 15_000, left: 15_000 },
+				},
 				{
 					decision: "turn",
 					seats: ["A"],
 					timer: { kind: "running", deadline: 60_000, left: 60_000 },
 				},
 			])
+			expect(dueOf(clockOf(offered))).toEqual(Option.some({ at: rules.pace, which: "stand" }))
 			expect(declined.moves).toEqual([
-				{ seat: "B", kind: "close-trade", cause: "stand", accepted: true },
+				{ seat: "B", kind: "respond-trade", cause: "stand", accepted: true },
 			])
 			expect(actionOf(declined.room)).toEqual(
-				Option.some({ seat: "B", kind: "close-trade", auto: true }),
+				Option.some({ seat: "B", kind: "respond-trade", auto: true }),
 			)
-			expect(sideOf(declined.room)).toEqual(Option.none())
+			expect(Option.map(sideOf(declined.room), ({ seats }) => seats)).toEqual(
+				Option.some(["C", "A"]),
+			)
 			expect(mainTimer(declined.room)).toEqual({ kind: "running", deadline: 60_000 })
 		}))
 
-	it("declines a second offer to an absent seat one pace after that offer arrives, not after the first", () =>
+	it("declines a second offer for an absent seat one pace after that offer arrives, not after the first", () =>
 		run(
 			Effect.gen(function* () {
 				const base = yield* placed(["A", "B", "C"])
@@ -960,13 +971,9 @@ describe("absent seats", () => {
 					// Seat A holds ordinary actions after its roll.
 					if (turn.kind !== "actions") throw new Error("Expected actions")
 
-					const context = Option.getOrThrow(
-						Array.findFirst(turn.proposals, proposal => proposal.to === "B"),
-					)
-
 					return play(current, "A", {
 						kind: "propose-trade",
-						...context,
+						expected: Option.getOrThrow(turn.proposal),
 						terms: { give: one("lumber"), receive: one("ore") },
 					})
 				}
@@ -997,7 +1004,7 @@ describe("absent seats", () => {
 			expect(clockOf(second).standIn).toEqual(Option.some(rules.pace - 50 + rules.pace))
 			expect(after).toBe(rules.pace - 50 + rules.pace)
 			expect(declined.moves).toEqual([
-				{ seat: "B", kind: "close-trade", cause: "stand", accepted: true },
+				{ seat: "B", kind: "respond-trade", cause: "stand", accepted: true },
 			])
 		}))
 
@@ -1348,7 +1355,7 @@ describe("bot seats", () => {
 			expect(absentOf(own)).toEqual([])
 		}))
 
-	it("decline an offer that does not help them a pace after it arrives, as their own move, on the player's turn and on theirs", () =>
+	it("decline an offer that does not help them one pace apart, as their own moves, auto-closing once every seat declines", () =>
 		run(
 			Effect.gen(function* () {
 				const base = yield* placedWith(["A"], 2)
@@ -1357,56 +1364,42 @@ describe("bot seats", () => {
 					rig(base, { A: hand({ lumber: 4 }), B: hand({ lumber: 2, ore: 1 }), C: zero }),
 				)
 
-				const offer = (current: RoomState) => {
-					const turn = turnOf(current, "A")
+				const turn = turnOf(room, "A")
 
-					// Seat A may propose on its own turn and on seat B's.
-					if (turn.kind !== "actions" && turn.kind !== "proposing")
-						throw new Error("Expected a proposal")
-
-					return play(current, "A", {
-						kind: "propose-trade",
-						...Option.getOrThrow(Array.findFirst(turn.proposals, ({ to }) => to === "B")),
-						// One ore of a city's three is worth more to seat B than a third lumber.
-						terms: { give: one("lumber"), receive: one("ore") },
-					})
-				}
+				if (turn.kind !== "actions") throw new Error("Expected actions")
 
 				const from = yield* now
-				room = yield* offer(room)
+
+				room = yield* play(room, "A", {
+					kind: "propose-trade",
+					expected: Option.getOrThrow(turn.proposal),
+					// One ore of a city's three is worth more to seat B than a third lumber.
+					terms: { give: one("lumber"), receive: one("ore") },
+				})
 				const offered = room
-				const declined = yield* alarm(room)
-				room = yield* playThrough(declined.room, "A")
+				const first = yield* alarm(room)
+				const second = yield* alarm(first.room)
 
-				// Seat B has rolled and owes the rest of its turn.
-				room = (yield* alarm(room)).room
-				room = yield* offer(
-					rig(room, { A: hand({ lumber: 1 }), B: hand({ lumber: 2, ore: 1 }), C: zero }),
-				)
-				const during = room
-				const again = yield* alarm(room)
-
-				return { from, offered, declined, during, again }
+				return { from, offered, first, second }
 			}),
-		).then(({ from, offered, declined, during, again }) => {
-			expect(clockOf(offered).side).toEqual(Option.none())
+		).then(({ from, offered, first, second }) => {
+			expect(sideDeadline(offered)).toBe(from + rules.trade)
 			expect(dueOf(clockOf(offered))).toEqual(
 				Option.some({ at: from + rules.pace, which: "stand" }),
 			)
-			expect(declined.moves).toEqual([
-				{ seat: "B", kind: "close-trade", cause: "stand", accepted: true },
+			expect(first.moves).toEqual([
+				{ seat: "B", kind: "respond-trade", cause: "stand", accepted: true },
 			])
-			expect(actionOf(declined.room)).toEqual(
-				Option.some({ seat: "B", kind: "close-trade", auto: false }),
+			expect(actionOf(first.room)).toEqual(
+				Option.some({ seat: "B", kind: "respond-trade", auto: false }),
 			)
-
-			expect(clockOf(during).side).toEqual(Option.none())
-			expect(again.moves).toEqual([
-				{ seat: "B", kind: "close-trade", cause: "bot", accepted: true },
+			expect(second.moves).toEqual([
+				{ seat: "C", kind: "respond-trade", cause: "stand", accepted: true },
 			])
-			expect(actionOf(again.room)).toEqual(
-				Option.some({ seat: "B", kind: "close-trade", auto: false }),
+			expect(actionOf(second.room)).toEqual(
+				Option.some({ seat: "C", kind: "respond-trade", auto: false }),
 			)
+			expect(sideOf(second.room)).toEqual(Option.none())
 		}))
 
 	it("are never absent beside a player who is, whose moves stay marked as the room's", () =>
@@ -1447,8 +1440,8 @@ describe("bot seats that trade", () => {
 			return rig(room, hands)
 		})
 
-	/** Seat B is a grain short of a city with wool to spare; seats A and C hold grain. */
-	const asks = botTurn({ A: hand({ grain: 2 }), B: nearCity, C: hand({ ore: 1, grain: 1 }) })
+	/** Seat B is a grain short of a city with wool to spare; seat A holds grain and seat C holds nothing. */
+	const asks = botTurn({ A: hand({ grain: 2 }), B: nearCity, C: zero })
 
 	const asking = Effect.flatMap(asks, alarm)
 
@@ -1465,13 +1458,13 @@ describe("bot seats that trade", () => {
 		Option.match(clockOf(room).bot, { onNone: () => [], onSome: ({ asked }) => asked })
 
 	/** Seat A's answer to the offer open to it. */
-	const answer = (room: RoomState, kind: "accept" | "close") => {
+	const answer = (room: RoomState, kind: "accept" | "decline") => {
 		const turn = turnOf(room, "A")
 
 		// The offer is seat A's to answer.
 		if (turn.kind !== "responding") throw new Error("Expected an offer")
 
-		return play(room, "A", kind === "close" ? turn.close : Option.getOrThrow(turn.accept))
+		return play(room, "A", kind === "decline" ? turn.decline : Option.getOrThrow(turn.accept))
 	}
 
 	const handOf = (room: RoomState, seat: SeatId) => {
@@ -1483,16 +1476,15 @@ describe("bot seats that trade", () => {
 		return view.view.own.hand
 	}
 
-	/** Seat A's offer to seat B, on either seat's turn. */
+	/** Seat A's open offer on its own turn. */
 	const proposes = (room: RoomState, offered: typeof terms) => {
 		const turn = turnOf(room, "A")
 
-		// Seat A may propose on its own turn and on seat B's.
-		if (turn.kind !== "actions" && turn.kind !== "proposing") throw new Error("Expected a proposal")
+		if (turn.kind !== "actions") throw new Error("Expected actions")
 
 		return play(room, "A", {
 			kind: "propose-trade",
-			...Option.getOrThrow(Array.findFirst(turn.proposals, ({ to }) => to === "B")),
+			expected: Option.getOrThrow(turn.proposal),
 			terms: offered,
 		})
 	}
@@ -1509,42 +1501,72 @@ describe("bot seats that trade", () => {
 		}
 	})
 
-	it("propose a trade to a player on the player's ordinary trade clock, and play on a pace after the player accepts", () =>
+	it("propose an open trade on the trade clock, confirm a pace after the player accepts, and play on", () =>
 		run(
 			Effect.gen(function* () {
 				const before = yield* asks
 				const offered = yield* alarm(before)
 				const time = yield* now
+				// Bot C declines one pace later via stand-in.
+				const cDeclined = yield* alarm(offered.room)
 				yield* at(time + 3_000)
-				const accepted = yield* answer(offered.room, "accept")
-				const next = yield* alarm(accepted)
+				const accepted = yield* answer(cDeclined.room, "accept")
+				const confirmed = yield* alarm(accepted)
+				const confirmedAt = yield* now
+				const next = yield* alarm(confirmed.room)
 
-				return { before, offered, time, accepted, next, after: yield* now }
+				return {
+					before,
+					offered,
+					cDeclined,
+					time,
+					accepted,
+					confirmed,
+					confirmedAt,
+					next,
+					after: yield* now,
+				}
 			}),
-		).then(({ before, offered, time, accepted, next, after }) => {
+		).then(({ before, offered, cDeclined, time, confirmed, confirmedAt, next, after }) => {
 			expect(offered.moves).toEqual([
 				{ seat: "B", kind: "propose-trade", cause: "bot", accepted: true },
 			])
-			expect(offerOf(offered.room)).toEqual(Option.some({ from: "B", to: "A", terms }))
+			expect(
+				Option.map(offerOf(offered.room), ({ from, terms: t }) => ({ from, terms: t })),
+			).toEqual(Option.some({ from: "B", terms }))
 			expect(actionOf(offered.room)).toEqual(
 				Option.some({ seat: "B", kind: "propose-trade", auto: false }),
 			)
 			expect(sideDeadline(offered.room)).toBe(time + rules.trade)
 			expect(askedOf(before)).toEqual([])
-			expect(askedOf(offered.room)).toEqual(["A"])
+			expect(askedOf(offered.room)).toEqual(["B"])
 
-			expect(handOf(accepted, "A")).toEqual(hand({ grain: 1, wool: 2 }))
-			expect(handOf(accepted, "B")).toEqual(hand({ wool: 1, grain: 2, ore: 3 }))
-			expect(askedOf(accepted)).toEqual(["A"])
-			expect(after).toBe(time + 3_000 + rules.pace)
+			// Bot C declined via stand-in; trade clock deadline stays unchanged.
+			expect(cDeclined.moves).toEqual([
+				{ seat: "C", kind: "respond-trade", cause: "stand", accepted: true },
+			])
+			expect(sideDeadline(cDeclined.room)).toBe(time + rules.trade)
+
+			// Seat B confirms seat A's acceptance one pace later, transferring the cards.
+			expect(confirmedAt).toBe(time + 3_000 + rules.pace)
+			expect(confirmed.moves).toEqual([
+				{ seat: "B", kind: "confirm-trade", cause: "bot", accepted: true },
+			])
+			expect(handOf(confirmed.room, "A")).toEqual(hand({ grain: 1, wool: 2 }))
+			expect(handOf(confirmed.room, "B")).toEqual(hand({ wool: 1, grain: 2, ore: 3 }))
+			expect(askedOf(confirmed.room)).toEqual(["B"])
+
 			// The grain was the last card of its city.
+			expect(after).toBe(time + 3_000 + 2 * rules.pace)
 			expect(next.moves).toEqual([{ seat: "B", kind: "build", cause: "bot", accepted: true }])
 		}))
 
-	it("ask each seat once a turn, whether the player declines, lets it run out, or counters, and through storage", () =>
+	it("make at most one offer a turn, whether the player declines, lets it run out, or counters badly, and through storage", () =>
 		run(
 			Effect.gen(function* () {
-				const offered = (yield* asking).room
+				const proposed = (yield* asking).room
+				// Let bot C decline first so only seat A remains pending.
+				const offered = (yield* alarm(proposed)).room
 				const time = yield* now
 				const turn = turnOf(offered, "A")
 
@@ -1552,12 +1574,13 @@ describe("bot seats that trade", () => {
 				if (turn.kind !== "responding") throw new Error("Expected an offer")
 
 				const ends = {
-					declined: answer(offered, "close"),
+					declined: answer(offered, "decline"),
 					expired: Effect.map(alarm(offered), ({ room }) => room),
 					countered: play(offered, "A", {
-						kind: "counter-trade",
+						kind: "respond-trade",
 						expected: Option.getOrThrow(turn.counter),
-						terms: { give: one("grain"), receive: one("ore") },
+						// In B's orientation: B gives 1 ore (for its city!) to get 1 grain.
+						response: { kind: "countered", terms: { give: one("ore"), receive: one("grain") } },
 					}),
 					stored: Effect.gen(function* () {
 						const written = yield* writeStored(offered)
@@ -1566,7 +1589,7 @@ describe("bot seats that trade", () => {
 						// A room this code stored always reads.
 						if (read.kind !== "ready") throw new Error("Expected a stored room")
 
-						return yield* Effect.flatMap(arm(read.room), room => answer(room, "close"))
+						return yield* Effect.flatMap(arm(read.room), room => answer(room, "decline"))
 					}),
 				}
 
@@ -1584,19 +1607,24 @@ describe("bot seats that trade", () => {
 			expect(results).toHaveLength(4)
 
 			for (const [name, { offers, rejected, last, room }] of results) {
-				// Seat C alone is left to ask.
-				expect(offers, name).toBe(1)
+				// No second offer is made on the same turn.
+				expect(offers, name).toBe(0)
 				expect(rejected, name).toEqual([])
 				expect(Option.map(last, ({ kind }) => kind)).toEqual(Option.some("end-turn"))
 				expect(askedOf(room), name).toEqual([])
 			}
 		}))
 
-	it("may ask the same seat again on their next turn", () =>
+	it("may offer again on their next turn", () =>
 		run(
 			Effect.gen(function* () {
-				const first = (yield* asking).room
-				const ended = yield* Effect.flatMap(answer(first, "close"), room => botThrough(room, "B"))
+				const proposed = (yield* asking).room
+				const afterC = (yield* alarm(proposed)).room
+
+				const ended = yield* Effect.flatMap(answer(afterC, "decline"), room =>
+					botThrough(room, "B"),
+				)
+
 				const round = yield* botThrough(ended.room, "C")
 				const own = yield* playThrough(round.room, "A")
 				const roll = yield* alarm(own)
@@ -1606,30 +1634,36 @@ describe("bot seats that trade", () => {
 			}),
 		).then(({ room, moves }) => {
 			expect(moves).toMatchObject([{ seat: "B", kind: "propose-trade", accepted: true }])
-			expect(Option.map(offerOf(room), ({ to }) => to)).toEqual(Option.some("A"))
-			expect(askedOf(room)).toEqual(["A"])
+			expect(Option.map(offerOf(room), ({ from }) => from)).toEqual(Option.some("B"))
+			expect(askedOf(room)).toEqual(["B"])
 		}))
 
-	it("give another bot's offer an answer a pace after it arrives, with no trade clock", () =>
+	it("answer another bot's offer a pace after it arrives, with no trade clock when no present player owes it", () =>
 		run(
 			Effect.gen(function* () {
-				const offered = yield* Effect.flatMap(
-					botTurn({ A: zero, B: nearCity, C: hand({ grain: 2, ore: 3 }) }),
-					alarm,
-				)
-
+				const base = yield* botTurn({ A: zero, B: nearCity, C: hand({ grain: 2, ore: 3 }) })
+				const noHuman = yield* away(base, ["A"])
+				const offered = yield* alarm(noHuman)
 				const time = yield* now
+				// Stand-in answers in seat order: absent A first, then bot C.
+				const aDeclined = yield* alarm(offered.room)
+				const cAnswered = yield* alarm(aDeclined.room)
 
-				return { offered, time, answered: yield* alarm(offered.room), after: yield* now }
+				return { offered, time, aDeclined, cAnswered, after: yield* now }
 			}),
-		).then(({ offered, time, answered, after }) => {
-			expect(Option.map(offerOf(offered.room), ({ to }) => to)).toEqual(Option.some("C"))
+		).then(({ offered, time, aDeclined, cAnswered, after }) => {
+			expect(Option.map(offerOf(offered.room), ({ from }) => from)).toEqual(Option.some("B"))
 			expect(clockOf(offered.room).side).toEqual(Option.none())
-			expect(after).toBe(time + rules.pace)
-			expect(answered.moves).toMatchObject([{ seat: "C", cause: "stand", accepted: true }])
+			expect(aDeclined.moves).toEqual([
+				{ seat: "A", kind: "respond-trade", cause: "stand", accepted: true },
+			])
+			expect(after).toBe(time + 2 * rules.pace)
+			expect(cAnswered.moves).toMatchObject([
+				{ seat: "C", kind: "respond-trade", cause: "stand", accepted: true },
+			])
 		}))
 
-	it("accept a player's fair offer a pace after it arrives, on the player's turn and on their own", () =>
+	it("accept a player's fair offer a pace after it arrives, and confirming earns the turn bonus", () =>
 		run(
 			Effect.gen(function* () {
 				const fair = { give: one("grain"), receive: one("wool") }
@@ -1641,61 +1675,72 @@ describe("bot seats that trade", () => {
 				)
 
 				const from = yield* now
-				const off = yield* alarm(offered)
-				const offAt = yield* now
+				const answered = yield* alarm(offered)
+				const answeredAt = yield* now
+				const offering = turnOf(answered.room, "A")
 
-				const own = yield* botTurn(hands)
-				const start = yield* now
-				const on = yield* Effect.flatMap(proposes(own, fair), alarm)
+				if (offering.kind !== "offering") throw new Error("Expected offering")
 
-				return { off, waited: offAt - from, on, onWaited: (yield* now) - start }
-			}),
-		).then(({ off, waited, on, onWaited }) => {
-			expect(waited).toBe(rules.pace)
-			expect(onWaited).toBe(rules.pace)
-			expect(off.moves).toEqual([
-				{ seat: "B", kind: "accept-trade", cause: "stand", accepted: true },
-			])
-			expect(on.moves).toEqual([{ seat: "B", kind: "accept-trade", cause: "bot", accepted: true }])
-
-			for (const { room } of [off, on]) {
-				expect(handOf(room, "A")).toEqual(hand({ grain: 1, wool: 1 }))
-				expect(handOf(room, "B")).toEqual(hand({ grain: 2, wool: 2, ore: 3 }))
-				expect(actionOf(room)).toEqual(
-					Option.some({ seat: "B", kind: "accept-trade", auto: false }),
+				const confirmB = Option.getOrThrow(
+					Array.findFirst(offering.confirmations, ({ partner }) => partner === "B"),
 				)
-			}
+
+				const confirmed = yield* play(answered.room, "A", confirmB)
+
+				return { from, answered, waited: answeredAt - from, confirmed }
+			}),
+		).then(({ from, answered, waited, confirmed }) => {
+			expect(waited).toBe(rules.pace)
+			expect(answered.moves).toEqual([
+				{ seat: "B", kind: "respond-trade", cause: "stand", accepted: true },
+			])
+			expect(actionOf(answered.room)).toEqual(
+				Option.some({ seat: "B", kind: "respond-trade", auto: false }),
+			)
+			expect(handOf(confirmed, "A")).toEqual(hand({ grain: 1, wool: 1 }))
+			expect(handOf(confirmed, "B")).toEqual(hand({ grain: 2, wool: 2, ore: 3 }))
+			expect(actionOf(confirmed)).toEqual(
+				Option.some({ seat: "A", kind: "confirm-trade", auto: false }),
+			)
+			// Confirming earns the 15 s turn bonus.
+			expect(mainTimer(confirmed)).toEqual({ kind: "running", deadline: from + 60_000 + 15_000 })
 		}))
 
 	it("never trade for a player who is away", () =>
 		run(
 			Effect.gen(function* () {
-				const hands = { A: nearCity, B: nearCity, C: hand({ grain: 3 }) }
+				const hands = { A: hand({ grain: 2 }), B: nearCity, C: zero }
 				const base = yield* placed(["A", "B", "C"])
 
-				// Seat B is away when seat C's fair offer reaches it, on seat B's own turn.
-				const absent = yield* Effect.flatMap(playThrough(base, "A"), room => away(room, ["B"]))
-				const acting = rig((yield* alarm(absent)).room, hands)
-				const turn = turnOf(acting, "C")
+				// Seat B is away when seat A's fair offer reaches it.
+				const absentA = yield* Effect.flatMap(rolled(rig(base, hands)), room => away(room, ["B"]))
+				const offered = yield* proposes(absentA, { give: one("grain"), receive: one("wool") })
+				const refused = yield* alarm(offered)
 
-				// Seat C may offer the active seat a trade.
-				if (turn.kind !== "proposing") throw new Error("Expected a proposal")
+				// Seat B is also away on its own turn and never proposes a trade.
+				const next = yield* playThrough(base, "A")
+				const absentB = yield* away(next, ["B"])
 
-				const offered = yield* play(acting, "C", {
-					kind: "propose-trade",
-					...Array.getUnsafe(turn.proposals, 0),
-					terms: { give: one("grain"), receive: one("wool") },
+				const acting = rig((yield* alarm(absentB)).room, {
+					A: hand({ grain: 3 }),
+					B: nearCity,
+					C: hand({ grain: 3 }),
 				})
 
-				const refused = yield* alarm(offered)
 				const rest = yield* botThrough(acting, "B")
 
 				return { refused, moves: rest.moves }
 			}),
 		).then(({ refused, moves }) => {
 			expect(refused.moves).toEqual([
-				{ seat: "B", kind: "close-trade", cause: "bot", accepted: true },
+				{ seat: "B", kind: "respond-trade", cause: "stand", accepted: true },
 			])
+			// Seat B declined, so no confirmation is available to seat A.
+			const offering = turnOf(refused.room, "A")
+
+			if (offering.kind !== "offering") throw new Error("Expected offering")
+			expect(offering.confirmations).toEqual([])
+
 			expect(Array.map(moves, ({ kind }) => kind)).not.toContain("propose-trade")
 			expect(Array.every(moves, ({ accepted }) => accepted)).toBe(true)
 			expect(Array.map(moves, ({ kind }) => kind)).toContain("end-turn")
@@ -1704,7 +1749,8 @@ describe("bot seats that trade", () => {
 	it("keep an offer open to a player for as long as nobody is connected, with the time it had left", () =>
 		run(
 			Effect.gen(function* () {
-				const offered = (yield* asking).room
+				const proposed = (yield* asking).room
+				const offered = (yield* alarm(proposed)).room
 				const time = yield* now
 				const empty = pause({ room: offered, now: time + 4_000 })
 				yield* at(time + 30 * 60_000)
@@ -1715,9 +1761,11 @@ describe("bot seats that trade", () => {
 			}),
 		).then(({ empty, idle, back, returned }) => {
 			expect(idle.room).toBe(empty)
-			expect(offerOf(back.room)).toEqual(Option.some({ from: "B", to: "A", terms }))
-			expect(sideDeadline(back.room)).toBe(returned + rules.trade - 4_000)
-			expect(askedOf(back.room)).toEqual(["A"])
+			expect(Option.map(offerOf(back.room), ({ from, terms: t }) => ({ from, terms: t }))).toEqual(
+				Option.some({ from: "B", terms }),
+			)
+			expect(sideDeadline(back.room)).toBe(returned + rules.trade - rules.pace - 4_000)
+			expect(askedOf(back.room)).toEqual(["B"])
 		}))
 })
 
@@ -1846,7 +1894,7 @@ describe("seven clocks", () => {
 })
 
 describe("trade clock", () => {
-	it("runs 10 s, starts fresh for a counter, does not pause the turn, and cancels the offer", () =>
+	it("runs 15 s, keeps its deadline across responses, resets on replacement, does not pause the turn, and cancels the offer", () =>
 		run(
 			Effect.gen(function* () {
 				const base = yield* placed(["A", "B", "C"])
@@ -1857,13 +1905,9 @@ describe("trade clock", () => {
 				// Seat A holds ordinary actions after its roll.
 				if (turn.kind !== "actions") throw new Error("Expected actions")
 
-				const context = Option.getOrThrow(
-					Array.findFirst(turn.proposals, proposal => proposal.to === "B"),
-				)
-
 				room = yield* play(room, "A", {
 					kind: "propose-trade",
-					...context,
+					expected: Option.getOrThrow(turn.proposal),
 					terms: { give: one("lumber"), receive: one("ore") },
 				})
 				const offered = room
@@ -1871,43 +1915,63 @@ describe("trade clock", () => {
 				yield* at(5_000)
 				const response = turnOf(room, "B")
 
-				// Seat B answers the offer.
+				// Seat B answers the offer with a counter (terms in A's orientation).
 				if (response.kind !== "responding") throw new Error("Expected a response")
 
 				room = yield* play(room, "B", {
-					kind: "counter-trade",
+					kind: "respond-trade",
 					expected: Option.getOrThrow(response.counter),
-					terms: { give: one("ore"), receive: hand({ lumber: 2 }) },
+					response: {
+						kind: "countered",
+						terms: { give: hand({ lumber: 2 }), receive: one("ore") },
+					},
 				})
 				const countered = room
+
+				// Seat A replaces the offer at 7 s, opening a fresh 15 s clock.
+				yield* at(7_000)
+				const offering = turnOf(room, "A")
+
+				if (offering.kind !== "offering") throw new Error("Expected offering")
+
+				room = yield* play(room, "A", {
+					kind: "propose-trade",
+					expected: Option.getOrThrow(offering.replace),
+					terms: { give: hand({ lumber: 2 }), receive: one("ore") },
+				})
+				const replaced = room
 				const expired = yield* alarm(room)
 
-				return { offered, countered, expired }
+				return { offered, countered, replaced, expired }
 			}),
 		).then(result => {
-			const { offered, countered, expired } = result
+			const { offered, countered, replaced, expired } = result
 
 			// Seat A's proposal earned no time; the offer runs beside the turn clock.
 			expect(mainTimer(offered)).toEqual({ kind: "running", deadline: 60_000 })
-			expect(sideDeadline(offered)).toBe(10_000)
+			expect(sideDeadline(offered)).toBe(15_000)
 			expect(publicClocks({ room: offered, now: 0 })[0]).toEqual({
 				decision: "trade",
-				seats: ["B"],
-				timer: { kind: "running", deadline: 10_000, left: 10_000 },
+				seats: ["B", "C", "A"],
+				timer: { kind: "running", deadline: 15_000, left: 15_000 },
 			})
-			expect(dueOf(clockOf(offered))).toEqual(Option.some({ at: 10_000, which: "side" }))
+			expect(dueOf(clockOf(offered))).toEqual(Option.some({ at: 15_000, which: "side" }))
 
-			// The counter is a new offer with a fresh clock, now owed by seat A.
+			// A response does not reset the trade clock; only pending seats and offeror remain.
 			expect(sideDeadline(countered)).toBe(15_000)
-			expect(publicClocks({ room: countered, now: 5_000 })[0]?.seats).toEqual(["A"])
+			expect(publicClocks({ room: countered, now: 5_000 })[0]?.seats).toEqual(["C", "A"])
 			expect(mainTimer(countered)).toEqual({ kind: "running", deadline: 60_000 })
+
+			// Replacing the offer gets a new openedRevision and a fresh 15 s clock.
+			expect(sideDeadline(replaced)).toBe(22_000)
+			expect(publicClocks({ room: replaced, now: 7_000 })[0]?.seats).toEqual(["B", "C", "A"])
 
 			// The offer is cancelled by the room, not answered by the bot.
 			expect(expired.moves).toEqual([
-				{ seat: "B", kind: "close-trade", cause: "side", accepted: true },
+				{ seat: "A", kind: "close-trade", cause: "side", accepted: true },
 			])
 			expect(actionOf(expired.room)).toEqual(
-				Option.some({ seat: "B", kind: "close-trade", auto: true }),
+				Option.some({ seat: "A", kind: "close-trade", auto: true }),
 			)
 			expect(sideOf(expired.room)).toEqual(Option.none())
 			expect(mainTimer(expired.room)).toEqual({ kind: "running", deadline: 60_000 })
@@ -1919,17 +1983,16 @@ describe("trade clock", () => {
 		run(
 			Effect.gen(function* () {
 				const base = yield* placed(["A", "B", "C"])
-				let room = yield* rolled(rig(base, { B: hand({ ore: 2 }) }))
+				let room = yield* rolled(rig(base, { A: hand({ lumber: 2 }), B: hand({ ore: 2 }) }))
 				yield* at(55_000)
-				const turn = turnOf(room, "B")
+				const turn = turnOf(room, "A")
 
-				// Seat B may offer the active seat a trade.
-				if (turn.kind !== "proposing") throw new Error("Expected a proposal")
+				if (turn.kind !== "actions") throw new Error("Expected actions")
 
-				room = yield* play(room, "B", {
+				room = yield* play(room, "A", {
 					kind: "propose-trade",
-					...Array.getUnsafe(turn.proposals, 0),
-					terms: { give: one("ore"), receive: one("lumber") },
+					expected: Option.getOrThrow(turn.proposal),
+					terms: { give: one("lumber"), receive: one("ore") },
 				})
 				const offered = room
 				const expired = yield* alarm(room)
@@ -1937,10 +2000,10 @@ describe("trade clock", () => {
 				return { offered, expired }
 			}),
 		).then(({ offered, expired }) => {
-			// The turn clock runs out at 60 s, before the offer's 65 s.
+			// The turn clock runs out at 60 s, before the offer's 70 s.
 			expect(dueOf(clockOf(offered))).toEqual(Option.some({ at: 60_000, which: "main" }))
 			expect(expired.moves).toEqual([
-				{ seat: "B", kind: "close-trade", cause: "main", accepted: true },
+				{ seat: "A", kind: "close-trade", cause: "main", accepted: true },
 				{ seat: "A", kind: "end-turn", cause: "main", accepted: true },
 			])
 			expect(Option.getOrThrow(mainOf(expired.room))).toMatchObject({ decision: "roll", seat: "B" })
@@ -2014,7 +2077,7 @@ describe("paused rooms", () => {
 
 		return yield* play(room, "A", {
 			kind: "propose-trade",
-			...Option.getOrThrow(Array.findFirst(turn.proposals, ({ to }) => to === "B")),
+			expected: Option.getOrThrow(turn.proposal),
 			terms: { give: one("lumber"), receive: one("ore") },
 		})
 	})
@@ -2200,7 +2263,7 @@ describe("arming", () => {
 
 				room = yield* play(room, "A", {
 					kind: "propose-trade",
-					...Option.getOrThrow(Array.findFirst(turn.proposals, ({ to }) => to === "B")),
+					expected: Option.getOrThrow(turn.proposal),
 					terms: { give: one("lumber"), receive: one("ore") },
 				})
 

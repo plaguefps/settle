@@ -10,6 +10,7 @@ import {
 	SeatId,
 	TurnResult,
 	attemptTurn,
+	projectFor,
 	resolveRoll,
 	failRoll,
 	resolveTheft,
@@ -579,17 +580,18 @@ describe("own-turn victory and terminal freeze", () => {
 			{
 				kind: "propose-trade",
 				expected,
-				to: "B",
 				terms,
 			},
 			{
-				kind: "counter-trade",
+				kind: "respond-trade",
 				expected,
-				terms,
+				response: { kind: "accepted" },
 			},
 			{
-				kind: "accept-trade",
+				kind: "confirm-trade",
 				expected,
+				partner: "B",
+				terms,
 			},
 			{
 				kind: "close-trade",
@@ -967,7 +969,6 @@ it("defers a cut-induced off-turn award victory and a trade responder until turn
 			attempt: {
 				kind: "propose-trade",
 				expected,
-				to: "B",
 				terms: {
 					give: { lumber: 1, brick: 0, wool: 0, grain: 0, ore: 0 },
 					receive: { lumber: 0, brick: 1, wool: 0, grain: 0, ore: 0 },
@@ -981,7 +982,16 @@ it("defers a cut-induced off-turn award victory and a trade responder until turn
 	// An unexpected turn phase invalidates the fixture and must fail the test.
 	if (turn.kind !== "responding") throw new Error("Expected offer")
 	// Abort the test if the fixture offer lacks the required response.
-	const traded = accepted(attemptTurn({ game: offered, attempt: Option.getOrThrow(turn.accept) }))
+	const agreed = accepted(attemptTurn({ game: offered, attempt: Option.getOrThrow(turn.accept) }))
+	const offering = projectFor({ game: agreed, viewer: "A" }).turn
+
+	// An unexpected turn phase invalidates the fixture and must fail the test.
+	if (offering.kind !== "offering") throw new Error("Expected offering")
+
+	const traded = accepted(
+		attemptTurn({ game: agreed, attempt: Option.getOrThrow(Array.head(offering.confirmations)) }),
+	)
+
 	expect(actingView(traded).phase.kind).toBe("actions")
 	const actions = actingView(traded).turn
 

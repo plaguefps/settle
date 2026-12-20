@@ -183,21 +183,20 @@ describe("trade builder", () => {
 		)
 	})
 
-	it("offers the same terms to the player it names instead, focusing the builder when it opens", () =>
+	it("offers the same terms to the table, focusing the builder when it opens", () =>
 		playTable(tab(game, "A"), ({ page, attempts, focused }) =>
 			Effect.gen(function* () {
 				yield* page.expect(css("#trade-builder")).toHaveCount(0)
 				yield* press(page, "trade-open")
 				expect(focused()).toEqual(["trade-builder"])
 				yield* press(page, "trade-give-brick")
-				yield* page.expect(css("#trade-to-B")).toBeDisabled()
-				yield* press(page, "trade-get-ore", "trade-get-ore", "trade-to-B")
+				yield* page.expect(css("#trade-offer")).toBeDisabled()
+				yield* press(page, "trade-get-ore", "trade-get-ore", "trade-offer")
 
 				expect(attempts()).toEqual([
 					{
 						kind: "propose-trade",
 						expected,
-						to: "B",
 						terms: { give: { ...none, brick: 1 }, receive: { ...none, ore: 2 } },
 					},
 				])
@@ -220,30 +219,83 @@ describe("trade builder", () => {
 			}),
 		))
 
-	it("starts a counter from the offer it answers and sends it under the responder's own token", () => {
+	it("starts a respondent counter flipped from the offer and submits in the offeror's orientation", () => {
 		const offered = offerGame()
 		const { phase } = projectFor({ game: offered, viewer: "B" })
 
 		// Abort the test if the fixture has no open offer.
-		const { terms } = Option.getOrThrow(
-			phase.kind === "actions" ? phase.offer : Option.none<never>(),
-		)
+		const offer = Option.getOrThrow(phase.kind === "actions" ? phase.offer : Option.none<never>())
 
 		return playTable(tab(offered, "B"), ({ page, attempts }) =>
 			Effect.gen(function* () {
-				yield* press(page, "trade-counter", "trade-get-wool", "trade-to-A")
+				yield* press(page, "trade-counter", "trade-get-wool", "trade-send-counter")
 
 				expect(attempts()).toEqual([
 					{
-						kind: "counter-trade",
+						kind: "respond-trade",
 						expected: {
 							generation: offered.generation,
-							revision: offered.revision,
+							revision: offer.openedRevision,
 							seat: "B",
 						},
+						response: {
+							kind: "countered",
+							terms: {
+								give: { ...offer.terms.give, wool: offer.terms.give.wool + 1 },
+								receive: offer.terms.receive,
+							},
+						},
+					},
+				])
+			}),
+		)
+	})
+
+	it("lets the offeror counter a seat's counteroffer to replace the open offer", () => {
+		const offered = offerGame()
+		const turnB = projectFor({ game: offered, viewer: "B" }).turn
+
+		// Abort the test if seat B cannot counter.
+		if (turnB.kind !== "responding") throw new Error("Expected responding")
+
+		const countered = accepted(offered, {
+			kind: "respond-trade",
+			expected: Option.getOrThrow(turnB.counter),
+			response: {
+				kind: "countered",
+				terms: { give: { ...none, brick: 2 }, receive: { ...none, ore: 1 } },
+			},
+		})
+
+		const { phase } = projectFor({ game: countered, viewer: "A" })
+
+		// Abort the test if the offer closed unexpectedly.
+		const offer = Option.getOrThrow(phase.kind === "actions" ? phase.offer : Option.none<never>())
+
+		return playTable(tab(countered, "A"), ({ page, attempts, focused }) =>
+			Effect.gen(function* () {
+				yield* press(page, "trade-counter-B", "trade-cancel")
+				expect(focused()).toEqual(["trade-builder", "trade-counter-B"])
+
+				yield* press(
+					page,
+					"trade-counter-B",
+					"trade-give-brick-less",
+					"trade-give-lumber",
+					"trade-offer",
+				)
+
+				expect(attempts()).toEqual([
+					{
+						kind: "propose-trade",
+						expected: {
+							generation: countered.generation,
+							revision: offer.openedRevision,
+							seat: "A",
+						},
 						terms: {
-							give: terms.receive,
-							receive: { ...terms.give, wool: terms.give.wool + 1 },
+							give: { ...none, brick: 1, lumber: 1 },
+							receive: { ...none, ore: 1 },
 						},
 					},
 				])

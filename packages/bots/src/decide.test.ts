@@ -1,10 +1,12 @@
-import type { PlayingBotView } from "./view"
+import type { BotAttempt, PlayingBotView } from "./view"
 import {
 	attemptPlacement,
 	type BuildAttempt,
+	type ConfirmTradeAttempt,
 	type PlayerView,
-	type ProposalContext,
 	type SeatId,
+	type TradeOffer,
+	type TradeResponse,
 	type TurnAttempt,
 } from "@settle/game-engine"
 import { type EdgeId, Resource, type HexId, type VertexId } from "@settle/game-model"
@@ -548,19 +550,21 @@ describe("trades with seats", () => {
 	const pointsOf = (view: PlayerView, id: SeatId, points: number) =>
 		Array.map(view.seats, seat => (seat.id === id ? { ...seat, points } : seat))
 
-	/** Seat A answering seat B's offer to give `gets` for `pays`. */
+	/** Seat A answering seat B's open offer to give `gets` for `pays`. */
 	const answering = ({
 		hand,
 		pays,
 		gets,
 		points,
 		affordable,
+		current,
 	}: {
 		readonly hand: Hand
 		readonly pays: Hand
 		readonly gets: Hand
 		readonly points: number
 		readonly affordable: boolean
+		readonly current: TradeResponse
 	}) => {
 		const base = holding(hand)
 		const expected = tokenOf(base)
@@ -568,62 +572,99 @@ describe("trades with seats", () => {
 		// The fixture's phase is seat A's actions.
 		if (base.view.phase.kind !== "actions") throw new Error("Expected actions")
 
-		return act(
+		const offer: TradeOffer = {
+			from: "B",
+			terms: { give: gets, receive: pays },
+			openedRevision: expected.revision,
+			responses: [
+				{ seat: "A", response: current },
+				{ seat: "C", response: { kind: "pending" } },
+			],
+		}
+
+		return run(
 			withTurn(
 				base,
 				{
 					kind: "responding",
-					accept: affordable ? Option.some({ kind: "accept-trade", expected }) : Option.none(),
+					current,
+					accept: affordable
+						? Option.some({ kind: "respond-trade", expected, response: { kind: "accepted" } })
+						: Option.none(),
 					rejection: affordable ? Option.none() : Option.some({ kind: "unaffordable" }),
+					decline: { kind: "respond-trade", expected, response: { kind: "declined" } },
 					counter: Option.some(expected),
-					close: { kind: "close-trade", expected },
 				},
 				{
-					phase: {
-						...base.view.phase,
-						offer: Option.some({ from: "B", to: "A", terms: { give: gets, receive: pays } }),
-					},
+					phase: { ...base.view.phase, offer: Option.some(offer) },
 					seats: pointsOf(base.view, "B", points),
 				},
 			),
-		).kind
+		)
+	}
+
+	const answerKind = (result: Option.Option<BotAttempt>) => {
+		const chosen = Option.getOrThrow(result)
+
+		if ("placement" in chosen || chosen.kind !== "respond-trade")
+			throw new Error("Expected respond-trade")
+
+		return chosen.response.kind
 	}
 
 	/** A city's worth but one grain, with lumber to spare, and a partner far from winning. */
-	const near = { hand: cards({ ore: 3, grain: 1, lumber: 3 }), points: 2, affordable: true }
+	const near = {
+		hand: cards({ ore: 3, grain: 1, lumber: 3 }),
+		points: 2,
+		affordable: true,
+		current: { kind: "pending" } as const,
+	}
 
 	it("accepts a fair trade that brings its goal closer, for one card or for two", () => {
 		const gets = cards({ grain: 1 })
 
-		expect(answering({ ...near, pays: cards({ lumber: 1 }), gets })).toBe("accept-trade")
-		expect(answering({ ...near, pays: cards({ lumber: 2 }), gets })).toBe("accept-trade")
+		expect(answerKind(answering({ ...near, pays: cards({ lumber: 1 }), gets }))).toBe("accepted")
+		expect(answerKind(answering({ ...near, pays: cards({ lumber: 2 }), gets }))).toBe("accepted")
 	})
 
 	it("declines a trade that does not help, and one that costs its goal as much as it brings", () => {
 		const brick = { pays: cards({ lumber: 1 }), gets: cards({ brick: 1 }) }
 		const ore = { pays: cards({ ore: 1 }), gets: cards({ grain: 1 }) }
 
-		expect(answering({ ...near, ...brick })).toBe("close-trade")
-		expect(answering({ ...near, ...ore })).toBe("close-trade")
+		expect(answerKind(answering({ ...near, ...brick }))).toBe("declined")
+		expect(answerKind(answering({ ...near, ...ore }))).toBe("declined")
 	})
 
 	it("declines a trade that costs two cards more than it brings", () => {
 		const terms = { pays: cards({ lumber: 3 }), gets: cards({ grain: 1 }) }
 
-		expect(answering({ ...near, ...terms })).toBe("close-trade")
+		expect(answerKind(answering({ ...near, ...terms }))).toBe("declined")
 	})
 
 	it("declines an offer it cannot pay", () => {
 		const terms = { pays: cards({ wool: 1 }), gets: cards({ grain: 1 }) }
 
-		expect(answering({ ...near, ...terms, affordable: false })).toBe("close-trade")
+		expect(answerKind(answering({ ...near, ...terms, affordable: false }))).toBe("declined")
 	})
 
 	it("declines a seat that shows as many points as the limit", () => {
 		const fair = { ...near, pays: cards({ lumber: 1 }), gets: cards({ grain: 1 }) }
 
-		expect(answering({ ...fair, points: Weights.tradePointsLimit - 1 })).toBe("accept-trade")
-		expect(answering({ ...fair, points: Weights.tradePointsLimit })).toBe("close-trade")
+		expect(answerKind(answering({ ...fair, points: Weights.tradePointsLimit - 1 }))).toBe(
+			"accepted",
+		)
+		expect(answerKind(answering({ ...fair, points: Weights.tradePointsLimit }))).toBe("declined")
+	})
+
+	it("says nothing once it has already answered an open offer", () => {
+		const fair = { ...near, pays: cards({ lumber: 1 }), gets: cards({ grain: 1 }) }
+
+		for (const current of [
+			{ kind: "accepted" },
+			{ kind: "declined" },
+			{ kind: "countered", terms: { give: fair.gets, receive: fair.pays } },
+		] as const satisfies ReadonlyArray<TradeResponse>)
+			expect(answering({ ...fair, current })).toEqual(Option.none())
 	})
 
 	/** The cards seat A and its partner could swap: up to three of one resource each way. */
@@ -679,28 +720,24 @@ describe("trades with seats", () => {
 		expect(agreed).toBeGreaterThan(40)
 	})
 
-	const asking = (view: PlayingBotView) => {
-		const expected = tokenOf(view)
-
-		return Array.map(["B", "C"] as const, (to): ProposalContext => ({ expected, to }))
-	}
-
-	const proposals = asking(actionsView({}))
+	const proposal = Option.some(tokenOf(actionsView({})))
 
 	it("offers spare cards for the one its goal lacks, and the offer passes its own test", () => {
-		const view = holding(near.hand, { proposals })
+		const view = holding(near.hand, { proposal })
 		const offer = act(view)
 
 		// One grain is missing and three lumber are spare.
 		if (offer.kind !== "propose-trade") throw new Error(`Expected an offer, not ${offer.kind}`)
 		expect(offer.terms).toEqual({ give: cards({ lumber: 2 }), receive: cards({ grain: 1 }) })
 		expect(
-			agrees({
-				context: contextOf(view),
-				partner: offer.to,
-				give: offer.terms.give,
-				receive: offer.terms.receive,
-			}),
+			Array.some(["B", "C"] as const, partner =>
+				agrees({
+					context: contextOf(view),
+					partner,
+					give: offer.terms.give,
+					receive: offer.terms.receive,
+				}),
+			),
 		).toBe(true)
 	})
 
@@ -715,14 +752,18 @@ describe("trades with seats", () => {
 					[4, 2],
 				] as const) {
 					const hand = pipe(cards({ ore: 2, grain: 1 }), plus(cards({ [a]: more })))
-					const view = holding(plus(cards({ [b]: less }))(hand), { proposals })
+					const view = holding(plus(cards({ [b]: less }))(hand), { proposal })
 					const offer = act(view)
 
 					if (offer.kind !== "propose-trade") continue
 					offered++
 					const { give, receive } = offer.terms
 					expect(holds(view.view.own.hand, give)).toBe(true)
-					expect(agrees({ context: contextOf(view), partner: offer.to, give, receive })).toBe(true)
+					expect(
+						Array.some(["B", "C"] as const, partner =>
+							agrees({ context: contextOf(view), partner, give, receive }),
+						),
+					).toBe(true)
 				}
 
 		expect(offered).toBeGreaterThan(5)
@@ -740,7 +781,7 @@ describe("trades with seats", () => {
 			Array.findFirst(board.edges, ({ id }) => id === port.edge),
 		)
 
-		const view = holding(near.hand, { proposals })
+		const view = holding(near.hand, { proposal })
 
 		const buildings = [
 			...view.view.buildings,
@@ -754,34 +795,35 @@ describe("trades with seats", () => {
 	})
 
 	it("makes no offer with nothing to spare, or while its goal is far", () => {
-		expect(act(holding(cards({ ore: 1, grain: 1 }), { proposals })).kind).toBe("end-turn")
-		expect(act(holding(cards({ lumber: 3 }), { proposals })).kind).toBe("end-turn")
+		expect(act(holding(cards({ ore: 1, grain: 1 }), { proposal })).kind).toBe("end-turn")
+		expect(act(holding(cards({ lumber: 3 }), { proposal })).kind).toBe("end-turn")
 	})
 
-	it("asks only seats its view lets it ask, below the points limit, that hold a card and produce the one it wants", () => {
-		const view = holding(near.hand, { proposals })
+	it("offers only when the view allows a proposal and at least one other seat can trade for the wanted card", () => {
+		const view = holding(near.hand, { proposal })
 
-		const asked = (
+		const proposed = (
 			seats: PlayerView["seats"],
-			offered: ReadonlyArray<ProposalContext> = proposals,
-		) => {
-			const attempt = act(withTurn(view, { ...turnOf(view), proposals: offered }, { seats }))
+			offered: Option.Option<ReturnType<typeof tokenOf>> = proposal,
+		) => act(withTurn(view, { ...turnOf(view), proposal: offered }, { seats })).kind
 
-			return attempt.kind === "propose-trade" ? Option.some(attempt.to) : Option.none()
-		}
+		expect(proposed(view.view.seats)).toBe("propose-trade")
+		expect(proposed(view.view.seats, Option.none())).toBe("end-turn")
 
-		const first = Option.getOrThrow(asked(view.view.seats))
-		const others = Array.filter(proposals, ({ to }) => to !== first)
+		// Still offers if one opponent is at the points limit while another is below it.
+		const oneHigh = pointsOf(view.view, "B", Weights.tradePointsLimit)
+		expect(proposed(oneHigh)).toBe("propose-trade")
 
-		const other = Option.map(Array.head(others), ({ to }) => to)
-		expect(asked(view.view.seats, others)).toEqual(other)
-		expect(asked(view.view.seats, [])).toEqual(Option.none())
-		expect(asked(pointsOf(view.view, first, Weights.tradePointsLimit))).toEqual(other)
+		// Stops offering once every opponent is at the points limit.
+		const allHigh = pointsOf({ ...view.view, seats: oneHigh }, "C", Weights.tradePointsLimit)
+		expect(proposed(allHigh)).toBe("end-turn")
 
-		const without = (id: SeatId) =>
-			Array.map(view.view.seats, seat => (seat.id === id ? { ...seat, handCount: 0 } : seat))
+		// Stops offering once no opponent holds a card.
+		const emptyOpponents = Array.map(view.view.seats, seat =>
+			seat.id === "A" ? seat : { ...seat, handCount: 0 },
+		)
 
-		expect(asked(without(first))).toEqual(other)
+		expect(proposed(emptyOpponents)).toBe("end-turn")
 
 		// With no building on the board but its own, nobody produces anything.
 		const buildings = Array.filter(view.view.buildings, ({ seat }) => seat === "A")
@@ -792,8 +834,121 @@ describe("trades with seats", () => {
 		const hand = cards({ ore: 3, grain: 1, lumber: 5 })
 		const maritime = allTrades(tokenOf(actionsView({})))
 
-		expect(act(holding(hand, { proposals, maritime })).kind).toBe("propose-trade")
+		expect(act(holding(hand, { proposal, maritime })).kind).toBe("propose-trade")
 		expect(act(holding(hand, { maritime })).kind).toBe("maritime")
+	})
+
+	it("confirms the agreeable partner with the highest hand-worth gain, closes when all answered badly, and waits while pending", () => {
+		const base = holding(near.hand)
+		const expected = tokenOf(base)
+		const { phase } = base.view
+
+		if (phase.kind !== "actions") throw new Error("Expected actions")
+
+		const offerTerms = { give: cards({ lumber: 2 }), receive: cards({ grain: 1 }) }
+		const betterCounter = { give: cards({ lumber: 1 }), receive: cards({ grain: 1 }) }
+		const badCounter = { give: cards({ ore: 1 }), receive: cards({ brick: 1 }) }
+
+		const offeringView = (
+			confirmations: ReadonlyArray<ConfirmTradeAttempt>,
+			responses: TradeOffer["responses"],
+			seats: PlayerView["seats"] = base.view.seats,
+		) =>
+			withTurn(
+				base,
+				{
+					kind: "offering",
+					confirmations,
+					replace: Option.some(expected),
+					close: { kind: "close-trade", expected },
+				},
+				{
+					phase: {
+						...phase,
+						offer: Option.some({
+							from: "A",
+							terms: offerTerms,
+							openedRevision: expected.revision,
+							responses,
+						}),
+					},
+					seats,
+				},
+			)
+
+		const acceptB: ConfirmTradeAttempt = {
+			kind: "confirm-trade",
+			expected,
+			partner: "B",
+			terms: offerTerms,
+		}
+
+		const counterC: ConfirmTradeAttempt = {
+			kind: "confirm-trade",
+			expected,
+			partner: "C",
+			terms: betterCounter,
+		}
+
+		const badB: ConfirmTradeAttempt = {
+			kind: "confirm-trade",
+			expected,
+			partner: "B",
+			terms: badCounter,
+		}
+
+		// Prefers C's 1-lumber counter over B's 2-lumber acceptance (higher hand-worth gain).
+		expect(
+			act(
+				offeringView(
+					[acceptB, counterC],
+					[
+						{ seat: "B", response: { kind: "accepted" } },
+						{ seat: "C", response: { kind: "countered", terms: betterCounter } },
+					],
+				),
+			),
+		).toEqual(counterC)
+
+		// Skips a leader at the points limit and picks the other agreeable partner.
+		expect(
+			act(
+				offeringView(
+					[counterC, acceptB],
+					[
+						{ seat: "B", response: { kind: "accepted" } },
+						{ seat: "C", response: { kind: "countered", terms: betterCounter } },
+					],
+					pointsOf(base.view, "C", Weights.tradePointsLimit),
+				),
+			),
+		).toEqual(acceptB)
+
+		// Waits while someone is still pending and no confirmation passes agrees.
+		expect(
+			run(
+				offeringView(
+					[badB],
+					[
+						{ seat: "B", response: { kind: "countered", terms: badCounter } },
+						{ seat: "C", response: { kind: "pending" } },
+					],
+				),
+			),
+		).toEqual(Option.none())
+
+		// Closes once everyone has answered and no confirmation passes agrees.
+		expect(
+			act(
+				offeringView(
+					[badB],
+					[
+						{ seat: "B", response: { kind: "countered", terms: badCounter } },
+						{ seat: "C", response: { kind: "declined" } },
+					],
+				),
+			),
+		).toEqual({ kind: "close-trade", expected })
 	})
 
 	function turnOf(view: PlayingBotView) {
@@ -805,15 +960,38 @@ describe("trades with seats", () => {
 })
 
 describe("idle seats", () => {
-	it("offers nothing on another seat's turn, and waits for the answer to its own offer", () => {
+	it("waits on its own offer while seats are still pending", () => {
 		const view = actionsView({})
 		const expected = tokenOf(view)
 
-		expect(run(withTurn(view, { kind: "proposing", proposals: [{ expected, to: "A" }] }))).toEqual(
-			Option.none(),
-		)
+		if (view.view.phase.kind !== "actions") throw new Error("Expected actions")
+
 		expect(
-			run(withTurn(view, { kind: "offering", close: { kind: "close-trade", expected } })),
+			run(
+				withTurn(
+					view,
+					{
+						kind: "offering",
+						confirmations: [],
+						replace: Option.some(expected),
+						close: { kind: "close-trade", expected },
+					},
+					{
+						phase: {
+							...view.view.phase,
+							offer: Option.some({
+								from: "A",
+								terms: { give: { ...empty, lumber: 1 }, receive: { ...empty, grain: 1 } },
+								openedRevision: expected.revision,
+								responses: [
+									{ seat: "B", response: { kind: "pending" } },
+									{ seat: "C", response: { kind: "pending" } },
+								],
+							}),
+						},
+					},
+				),
+			),
 		).toEqual(Option.none())
 	})
 

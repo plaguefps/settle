@@ -34,10 +34,12 @@ export const refusesTrades: Policy = view => {
 		decide({ ...view, view: { ...view.view, turn: narrowed } })
 
 	return turn.kind === "actions"
-		? withTurn({ ...turn, proposals: [] })
+		? withTurn({ ...turn, proposal: Option.none() })
 		: turn.kind === "responding"
-			? withTurn({ ...turn, accept: Option.none() })
-			: decide(view)
+			? withTurn({ ...turn, accept: Option.none(), counter: Option.none() })
+			: turn.kind === "offering"
+				? withTurn({ ...turn, confirmations: [], replace: Option.none() })
+				: decide(view)
 }
 
 /**
@@ -46,11 +48,11 @@ export const refusesTrades: Policy = view => {
  */
 export const maxTurns = 400
 
-/** One offer a bot made, and what the seat it asked did with it. */
+/** One open offer a bot made, and whether it was confirmed with a partner. */
 type Offer = {
 	readonly turn: number
 	readonly from: SeatId
-	readonly to: SeatId
+	readonly partner: Option.Option<SeatId>
 	readonly terms: TradeTerms
 	readonly accepted: boolean
 }
@@ -177,15 +179,20 @@ export const playTable = ({
 			offers.push({
 				turn: turns,
 				from: seat,
-				to: attempt.to,
+				partner: Option.none(),
 				terms: attempt.terms,
 				accepted: false,
 			})
 
-		if (attempt.kind === "accept-trade") {
-			// Only the last offer can be open, and only its recipient accepts it.
+		if (attempt.kind === "confirm-trade") {
+			// Only the last offer can be open, and only its offeror confirms it.
 			const open = Option.getOrThrow(Array.last(offers))
-			offers.splice(-1, 1, { ...open, accepted: true })
+			offers.splice(-1, 1, {
+				...open,
+				partner: Option.some(attempt.partner),
+				terms: attempt.terms,
+				accepted: true,
+			})
 		}
 	}
 
@@ -225,7 +232,7 @@ export const playTable = ({
 			// Nothing waits on a seat that will never act.
 			if (moves.length === 0) return yield* Effect.die(new Error(`Seed ${seed}: the room stalled`))
 			rejected += Array.filter(moves, ({ accepted }) => !accepted).length
-			const traded = Array.some(moves, ({ kind }) => kind === "accept-trade")
+			const traded = Array.some(moves, ({ kind }) => kind === "confirm-trade")
 
 			if (
 				!cardsConserved(after) ||

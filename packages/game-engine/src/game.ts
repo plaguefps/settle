@@ -77,13 +77,38 @@ export const TradeTerms = Schema.Struct({ give: CardVector, receive: CardVector 
 
 export type TradeTerms = typeof TradeTerms.Type
 
-export const TradeOffer = Schema.Struct({ from: SeatId, to: SeatId, terms: TradeTerms })
+export const TradeAnswer = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("accepted") }),
+	Schema.Struct({ kind: Schema.Literal("declined") }),
+	Schema.Struct({ kind: Schema.Literal("countered"), terms: TradeTerms }),
+])
+
+export type TradeAnswer = typeof TradeAnswer.Type
+
+export const TradeResponse = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("pending") }),
+	Schema.Struct({ kind: Schema.Literal("accepted") }),
+	Schema.Struct({ kind: Schema.Literal("declined") }),
+	Schema.Struct({ kind: Schema.Literal("countered"), terms: TradeTerms }),
+])
+
+export type TradeResponse = typeof TradeResponse.Type
+
+export const SeatTradeResponse = Schema.Struct({
+	seat: SeatId,
+	response: TradeResponse,
+})
+
+export type SeatTradeResponse = typeof SeatTradeResponse.Type
+
+export const TradeOffer = Schema.Struct({
+	from: SeatId,
+	terms: TradeTerms,
+	openedRevision: GameRevision,
+	responses: Schema.Array(SeatTradeResponse),
+})
 
 export type TradeOffer = typeof TradeOffer.Type
-
-export const ProposalContext = Schema.Struct({ expected: TurnToken, to: SeatId })
-
-export type ProposalContext = typeof ProposalContext.Type
 
 export const TurnTiming = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("before-roll") }),
@@ -348,9 +373,12 @@ const rollReserve = (game: Snapshot) => game.seatCount + 8
 const incrementsFor = (game: Snapshot, kind: TurnAttempt["kind"]) =>
 	kind === "roll"
 		? rollReserve(game)
-		: kind === "propose-trade" || kind === "counter-trade"
+		: kind === "propose-trade" || kind === "respond-trade"
 			? 3
-			: kind === "build" || kind === "maritime" || kind === "accept-trade" || kind === "close-trade"
+			: kind === "build" ||
+				  kind === "maritime" ||
+				  kind === "confirm-trade" ||
+				  kind === "close-trade"
 				? 2
 				: kind === "retry-theft"
 					? 2 + continuation(game)
@@ -515,14 +543,20 @@ function isValidGame(snapshot: Snapshot): boolean {
 
 	if (phase.kind === "ready" && Option.isSome(phase.offer)) {
 		const offer = phase.offer.value
+		const others = Array.filter(roster, seat => seat !== offer.from)
 
 		if (
-			!active(offer.from) ||
-			!active(offer.to) ||
-			offer.from === offer.to ||
-			(turn.seat !== offer.from && turn.seat !== offer.to) ||
+			offer.from !== turn.seat ||
+			offer.openedRevision > snapshot.revision ||
+			offer.responses.length !== others.length ||
+			!Array.every(offer.responses, (entry, index) => entry.seat === others[index]) ||
+			Array.every(offer.responses, entry => entry.response.kind === "declined") ||
 			!validTerms(offer.terms) ||
-			!holds(player(snapshot, offer.from).hand, offer.terms.give)
+			!holds(player(snapshot, offer.from).hand, offer.terms.give) ||
+			!Array.every(
+				offer.responses,
+				entry => entry.response.kind !== "countered" || validTerms(entry.response.terms),
+			)
 		)
 			return false
 	}
@@ -720,26 +754,28 @@ export type MaritimeAttempt = typeof MaritimeAttempt.Type
 
 export const ProposeTradeAttempt = Schema.Struct({
 	kind: Schema.Literal("propose-trade"),
-	...ProposalContext.fields,
+	expected: TurnToken,
 	terms: TradeTerms,
 })
 
 export type ProposeTradeAttempt = typeof ProposeTradeAttempt.Type
 
-export const CounterTradeAttempt = Schema.Struct({
-	kind: Schema.Literal("counter-trade"),
+export const RespondTradeAttempt = Schema.Struct({
+	kind: Schema.Literal("respond-trade"),
 	expected: TurnToken,
+	response: TradeAnswer,
+})
+
+export type RespondTradeAttempt = typeof RespondTradeAttempt.Type
+
+export const ConfirmTradeAttempt = Schema.Struct({
+	kind: Schema.Literal("confirm-trade"),
+	expected: TurnToken,
+	partner: SeatId,
 	terms: TradeTerms,
 })
 
-export type CounterTradeAttempt = typeof CounterTradeAttempt.Type
-
-export const AcceptTradeAttempt = Schema.Struct({
-	kind: Schema.Literal("accept-trade"),
-	expected: TurnToken,
-})
-
-export type AcceptTradeAttempt = typeof AcceptTradeAttempt.Type
+export type ConfirmTradeAttempt = typeof ConfirmTradeAttempt.Type
 
 export const CloseTradeAttempt = Schema.Struct({
 	kind: Schema.Literal("close-trade"),
@@ -846,8 +882,8 @@ export const TurnAttempt = Schema.Union([
 	FreeRoadAttempt,
 	RollAttempt,
 	ProposeTradeAttempt,
-	CounterTradeAttempt,
-	AcceptTradeAttempt,
+	RespondTradeAttempt,
+	ConfirmTradeAttempt,
 	CloseTradeAttempt,
 	MaritimeAttempt,
 	EndTurnAttempt,
@@ -1193,13 +1229,13 @@ export const attemptTurn = ({
 	)
 		return developmentAttempt(game, attempt)
 
-	const bilateral =
+	const negotiation =
 		attempt.kind === "propose-trade" ||
-		attempt.kind === "counter-trade" ||
-		attempt.kind === "accept-trade" ||
+		attempt.kind === "respond-trade" ||
+		attempt.kind === "confirm-trade" ||
 		attempt.kind === "close-trade"
 
-	if (bilateral) return trade(game, attempt)
+	if (negotiation) return trade(game, attempt)
 
 	const { turn, activity } = game.progress
 
@@ -1460,7 +1496,7 @@ export const PlayerTurn = Schema.Union([
 	}),
 	Schema.Struct({
 		kind: Schema.Literal("actions"),
-		proposals: Schema.Array(ProposalContext),
+		proposal: Schema.Option(TurnToken),
 		builds: Schema.Array(BuildAttempt),
 		rates: BankRates,
 		/** Every exchange for one card this seat may make. Their terms may be added up into one attempt. */
@@ -1469,15 +1505,20 @@ export const PlayerTurn = Schema.Union([
 		buy: Schema.Option(BuyDevelopmentAttempt),
 		plays: Schema.Array(PlayDevelopmentAttempt),
 	}),
-	Schema.Struct({ kind: Schema.Literal("proposing"), proposals: Schema.Array(ProposalContext) }),
 	Schema.Struct({
 		kind: Schema.Literal("responding"),
-		accept: Schema.Option(AcceptTradeAttempt),
+		current: TradeResponse,
+		accept: Schema.Option(RespondTradeAttempt),
 		rejection: Schema.Option(TurnRejection),
+		decline: RespondTradeAttempt,
 		counter: Schema.Option(TurnToken),
+	}),
+	Schema.Struct({
+		kind: Schema.Literal("offering"),
+		confirmations: Schema.Array(ConfirmTradeAttempt),
+		replace: Schema.Option(TurnToken),
 		close: CloseTradeAttempt,
 	}),
-	Schema.Struct({ kind: Schema.Literal("offering"), close: CloseTradeAttempt }),
 	Schema.Struct({ kind: Schema.Literal("discarding"), expected: TurnToken, required: Schema.Int }),
 	Schema.Struct({ kind: Schema.Literal("moving-robber"), moves: Schema.Array(MoveRobberAttempt) }),
 	Schema.Struct({
@@ -1663,29 +1704,82 @@ function readyTurn(
 	}
 
 	if (Option.isSome(offer)) {
-		if (viewer !== offer.value.from && viewer !== offer.value.to) return { kind: "none" }
+		const openOffer = offer.value
 
-		if (game.revision === Number.MAX_SAFE_INTEGER)
+		const offerToken: TurnToken = {
+			generation: game.generation,
+			revision: openOffer.openedRevision,
+			seat: viewer,
+		}
+
+		if (viewer === openOffer.from) {
+			if (!capacity(game, 2)) return { kind: "unavailable", reason: "revision-exhausted" }
+			const close: CloseTradeAttempt = { kind: "close-trade", expected: offerToken }
+
+			const confirmations = Array.flatMap(openOffer.responses, entry => {
+				const terms =
+					entry.response.kind === "accepted"
+						? Option.some(openOffer.terms)
+						: entry.response.kind === "countered"
+							? Option.some(entry.response.terms)
+							: Option.none()
+
+				return terms.pipe(
+					Option.flatMap(terms => {
+						const confirm: ConfirmTradeAttempt = {
+							kind: "confirm-trade",
+							expected: offerToken,
+							partner: entry.seat,
+							terms,
+						}
+
+						return trade(game, confirm).kind === "accepted" ? Option.some(confirm) : Option.none()
+					}),
+					Option.toArray,
+				)
+			})
+
+			return {
+				kind: "offering",
+				confirmations,
+				replace: capacity(game, 3) ? Option.some(offerToken) : Option.none(),
+				close,
+			}
+		}
+
+		// Game validation guarantees every non-offeror seat appears in `responses`.
+		const entry = Option.getOrThrow(
+			Array.findFirst(openOffer.responses, response => response.seat === viewer),
+		)
+
+		const decline: RespondTradeAttempt = {
+			kind: "respond-trade",
+			expected: offerToken,
+			response: { kind: "declined" },
+		}
+
+		if (trade(game, decline).kind !== "accepted")
 			return { kind: "unavailable", reason: "revision-exhausted" }
-		const close: CloseTradeAttempt = { kind: "close-trade", expected }
 
-		if (viewer === offer.value.from) return { kind: "offering", close }
-		const accept: AcceptTradeAttempt = { kind: "accept-trade", expected }
+		const accept: RespondTradeAttempt = {
+			kind: "respond-trade",
+			expected: offerToken,
+			response: { kind: "accepted" },
+		}
+
 		const result = trade(game, accept)
 
 		return {
 			kind: "responding",
+			current: entry.response,
 			accept: result.kind === "accepted" ? Option.some(accept) : Option.none(),
 			rejection: result.kind === "rejected" ? Option.some(result.reason) : Option.none(),
-			counter: capacity(game, 3) ? Option.some(expected) : Option.none(),
-			close,
+			decline,
+			counter: capacity(game, 3) ? Option.some(offerToken) : Option.none(),
 		}
 	}
 
-	if (viewer !== turn.seat)
-		return capacity(game, 3)
-			? { kind: "proposing", proposals: [{ expected, to: turn.seat }] }
-			: { kind: "none" }
+	if (viewer !== turn.seat) return { kind: "none" }
 
 	if (game.revision === Number.MAX_SAFE_INTEGER)
 		return { kind: "unavailable", reason: "revision-exhausted" }
@@ -1718,12 +1812,7 @@ function readyTurn(
 
 	return {
 		kind: "actions",
-		proposals: capacity(game, 3)
-			? Array.map(
-					Array.filter(game.seats, seat => seat.id !== viewer),
-					seat => ({ expected, to: seat.id }),
-				)
-			: [],
+		proposal: capacity(game, 3) ? Option.some(expected) : Option.none(),
 		builds,
 		rates,
 		maritime: Array.filter(
@@ -1798,13 +1887,22 @@ function turnFor(game: Game, viewer: SeatId): PlayerTurn {
 
 /**
  * A seat the game waits on. During a discard window every owing seat may act;
- * this returns the first in roster order.
+ * this returns the first in roster order. During an open offer every other
+ * seat may respond and the offeror may confirm or close; this returns the
+ * first pending respondent in roster order, or the offeror when none is pending.
  */
 export const actingSeat = ({ game: { progress } }: { readonly game: Game }): SeatId => {
 	if (progress.kind !== "running") return progress.turn.seat
 	const { activity } = progress
 
-	if (activity.kind === "ready" && Option.isSome(activity.offer)) return activity.offer.value.to
+	if (activity.kind === "ready" && Option.isSome(activity.offer)) {
+		const pending = Array.findFirst(
+			activity.offer.value.responses,
+			entry => entry.response.kind === "pending",
+		)
+
+		return Option.isSome(pending) ? pending.value.seat : activity.offer.value.from
+	}
 
 	// The window schema requires at least one owing seat.
 	return activity.kind === "discarding"
@@ -2178,9 +2276,11 @@ const validTerms = (terms: TradeTerms) =>
 const holds = (hand: CardVector, cards: CardVector) =>
 	Array.every(Resource.literals, resource => hand[resource] >= cards[resource])
 
+const termsEqual = Schema.toEquivalence(TradeTerms)
+
 function trade(
 	game: Game,
-	attempt: ProposeTradeAttempt | CounterTradeAttempt | AcceptTradeAttempt | CloseTradeAttempt,
+	attempt: ProposeTradeAttempt | RespondTradeAttempt | ConfirmTradeAttempt | CloseTradeAttempt,
 ): TurnResult {
 	const reject = (kind: TurnRejection["kind"]): TurnResult => ({
 		kind: "rejected",
@@ -2189,69 +2289,153 @@ function trade(
 
 	const { expected } = attempt
 
-	if (expected.generation !== game.generation || expected.revision !== game.revision)
-		return reject("stale-token")
-	const phase = game.progress.kind === "running" ? game.progress.activity : game.progress
+	if (expected.generation !== game.generation) return reject("stale-token")
 
-	const { turn } = game.progress
+	if (game.progress.kind !== "running") return reject("wrong-phase")
+	const { turn, activity } = game.progress
 
-	if (
-		game.progress.kind !== "running" ||
-		phase.kind !== "ready" ||
-		turn.timing.kind !== "after-roll"
-	)
+	if (activity.kind !== "ready" || turn.timing.kind !== "after-roll") {
+		if (expected.revision !== game.revision) return reject("stale-token")
+
 		return reject("wrong-phase")
+	}
+
+	const requiredRevision = Option.isSome(activity.offer)
+		? activity.offer.value.openedRevision
+		: game.revision
+
+	if (expected.revision !== requiredRevision) return reject("stale-token")
 
 	if (!Array.some(game.seats, seat => seat.id === expected.seat)) return reject("wrong-seat")
-	let offer: TradeOffer
 
 	if (attempt.kind === "propose-trade") {
-		if (Option.isSome(phase.offer)) return reject("negotiation-busy")
+		if (expected.seat !== turn.seat) return reject("wrong-seat")
 
-		if (
-			attempt.to === expected.seat ||
-			!Array.some(game.seats, seat => seat.id === attempt.to) ||
-			(turn.seat !== expected.seat && turn.seat !== attempt.to)
-		)
-			return reject("invalid-participant")
-		offer = { from: expected.seat, to: attempt.to, terms: attempt.terms }
-	} else {
-		if (Option.isNone(phase.offer)) return reject("no-active-negotiation")
-		offer = phase.offer.value
+		if (!capacity(game, 3)) return reject("revision-exhausted")
 
-		if (
-			attempt.kind === "close-trade"
-				? expected.seat !== offer.from && expected.seat !== offer.to
-				: expected.seat !== offer.to
-		)
-			return reject("wrong-seat")
+		if (!Schema.is(TradeTerms)(attempt.terms) || !validTerms(attempt.terms))
+			return reject("invalid-trade")
 
-		if (attempt.kind === "counter-trade")
-			offer = { from: offer.to, to: offer.from, terms: attempt.terms }
+		if (!holds(player(game, turn.seat).hand, attempt.terms.give)) return reject("unaffordable")
+		const revision = GameRevision.make(game.revision + 1)
+
+		const offer: TradeOffer = {
+			from: turn.seat,
+			terms: attempt.terms,
+			openedRevision: revision,
+			responses: Array.map(
+				Array.filter(game.seats, seat => seat.id !== turn.seat),
+				seat => ({ seat: seat.id, response: { kind: "pending" as const } }),
+			),
+		}
+
+		return {
+			kind: "accepted",
+			game: Game.make({
+				...game,
+				revision,
+				progress: { ...game.progress, activity: { kind: "ready", offer: Option.some(offer) } },
+			}),
+		}
 	}
 
-	if (!capacity(game, incrementsFor(game, attempt.kind))) return reject("revision-exhausted")
+	if (Option.isNone(activity.offer)) return reject("no-active-negotiation")
+	const offer = activity.offer.value
 
-	if (!Schema.is(TradeTerms)(offer.terms) || !validTerms(offer.terms))
+	if (attempt.kind === "respond-trade") {
+		if (expected.seat === offer.from) return reject("wrong-seat")
+
+		if (!Schema.is(TradeAnswer)(attempt.response)) return reject("invalid-trade")
+
+		const closing =
+			attempt.response.kind === "declined" &&
+			Array.every(
+				offer.responses,
+				entry => entry.seat === expected.seat || entry.response.kind === "declined",
+			)
+
+		if (!capacity(game, closing ? 2 : 3)) return reject("revision-exhausted")
+
+		if (attempt.response.kind === "accepted") {
+			if (!holds(player(game, expected.seat).hand, offer.terms.receive))
+				return reject("unaffordable")
+		} else if (attempt.response.kind === "countered") {
+			if (!validTerms(attempt.response.terms)) return reject("invalid-trade")
+
+			if (!holds(player(game, expected.seat).hand, attempt.response.terms.receive))
+				return reject("unaffordable")
+		}
+
+		const responses = Array.map(offer.responses, entry =>
+			entry.seat === expected.seat ? { seat: entry.seat, response: attempt.response } : entry,
+		)
+
+		return {
+			kind: "accepted",
+			game: Game.make({
+				...game,
+				revision: GameRevision.make(game.revision + 1),
+				progress: {
+					...game.progress,
+					activity: {
+						kind: "ready",
+						offer: closing ? Option.none() : Option.some({ ...offer, responses }),
+					},
+				},
+			}),
+		}
+	}
+
+	if (expected.seat !== offer.from) return reject("wrong-seat")
+
+	if (!capacity(game, 2)) return reject("revision-exhausted")
+
+	if (attempt.kind === "close-trade")
+		return {
+			kind: "accepted",
+			game: Game.make({
+				...game,
+				revision: GameRevision.make(game.revision + 1),
+				progress: { ...game.progress, activity: { kind: "ready", offer: Option.none() } },
+			}),
+		}
+
+	const partnerEntry = Array.findFirst(offer.responses, entry => entry.seat === attempt.partner)
+
+	if (Option.isNone(partnerEntry)) return reject("invalid-participant")
+
+	if (!Schema.is(TradeTerms)(attempt.terms) || !validTerms(attempt.terms))
 		return reject("invalid-trade")
 
-	if (!holds(player(game, offer.from).hand, offer.terms.give)) return reject("unaffordable")
-	let seats = game.seats
+	const partnerResponse = partnerEntry.value.response
 
-	if (attempt.kind === "accept-trade") {
-		if (!holds(player(game, offer.to).hand, offer.terms.receive)) return reject("unaffordable")
-		seats = Array.map(game.seats, seat => {
-			if (seat.id !== offer.from && seat.id !== offer.to) return seat
-			const hand = { ...seat.hand }
+	const agreedTerms =
+		partnerResponse.kind === "accepted"
+			? Option.some(offer.terms)
+			: partnerResponse.kind === "countered"
+				? Option.some(partnerResponse.terms)
+				: Option.none()
 
-			for (const resource of Resource.literals)
-				hand[resource] +=
-					(seat.id === offer.from ? -1 : 1) *
-					(offer.terms.give[resource] - offer.terms.receive[resource])
+	if (Option.isNone(agreedTerms) || !termsEqual(attempt.terms, agreedTerms.value))
+		return reject("stale-token")
 
-			return { ...seat, hand }
-		})
-	}
+	if (
+		!holds(player(game, offer.from).hand, attempt.terms.give) ||
+		!holds(player(game, attempt.partner).hand, attempt.terms.receive)
+	)
+		return reject("unaffordable")
+
+	const seats = Array.map(game.seats, seat => {
+		if (seat.id !== offer.from && seat.id !== attempt.partner) return seat
+		const hand = { ...seat.hand }
+
+		for (const resource of Resource.literals)
+			hand[resource] +=
+				(seat.id === offer.from ? -1 : 1) *
+				(attempt.terms.give[resource] - attempt.terms.receive[resource])
+
+		return { ...seat, hand }
+	})
 
 	return {
 		kind: "accepted",
@@ -2259,18 +2443,7 @@ function trade(
 			...game,
 			seats,
 			revision: GameRevision.make(game.revision + 1),
-			progress: {
-				kind: "running",
-				remaining: game.progress.remaining,
-				turn,
-				activity: {
-					...phase,
-					offer:
-						attempt.kind === "accept-trade" || attempt.kind === "close-trade"
-							? Option.none()
-							: Option.some(offer),
-				},
-			},
+			progress: { ...game.progress, activity: { kind: "ready", offer: Option.none() } },
 		}),
 	}
 }

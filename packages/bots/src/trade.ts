@@ -1,7 +1,13 @@
-import type { ProposalContext, ProposeTradeAttempt, SeatId, TradeTerms } from "@settle/game-engine"
+import type {
+	ConfirmTradeAttempt,
+	ProposeTradeAttempt,
+	SeatId,
+	TradeTerms,
+	TurnToken,
+} from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { Array, Option, pipe } from "effect"
-import { nearBest } from "./board"
+import { Array, Option, Order, pipe } from "effect"
+import { best, nearBest } from "./board"
 import { type Context, type Plan, publicSeat, worth } from "./goal"
 import { deficit, type Hand, minus, none, plus, total } from "./hand"
 import { Weights } from "./weights"
@@ -34,21 +40,21 @@ export const agrees = ({
 }
 
 /**
- * The offers about equally good, if any: one card the goal lacks, for two spare
- * cards where the bank rate is worse, or for one. Spare cards are the ones the
- * goal does not need. It offers only near its goal, and asks a seat only when
- * that seat holds a card and its buildings produce the one it wants. It prefers
- * the likeliest to have that card and the least likely to have the one it
- * offers; the choices are the seats about as likely.
+ * The open-table offers about equally good, if any: one card the goal lacks,
+ * for two spare cards where the bank rate is worse, or for one. Spare cards are
+ * the ones the goal does not need. It offers only near its goal, and only when
+ * at least one other seat holds a card, passes `agrees`, and has buildings that
+ * produce the wanted resource. It prefers the terms with the best-matching
+ * partner at the table.
  */
 export const chooseOffer = ({
 	context,
 	goal: { cost },
-	proposals,
+	proposal,
 }: {
 	readonly context: Context
 	readonly goal: Plan
-	readonly proposals: ReadonlyArray<ProposalContext>
+	readonly proposal: TurnToken
 }): ReadonlyArray<ProposeTradeAttempt> => {
 	const { hand, board, income } = context
 
@@ -66,40 +72,75 @@ export const chooseOffer = ({
 		),
 	)
 
-	const offers = Array.flatMap(proposals, ({ expected, to }) => {
-		const { cards: produces } = board.incomeOf(board.occupancy.buildings, to)
+	const partners = Array.map(
+		Array.filter(context.view.seats, seat => seat.id !== board.seat && seat.handCount >= 1),
+		seat => ({
+			seat: seat.id,
+			produces: board.incomeOf(board.occupancy.buildings, seat.id).cards,
+		}),
+	)
 
-		const asked = Option.exists(publicSeat(to)(context), seat => seat.handCount >= 1)
-			? Array.filter(wanted, resource => produces[resource] > 0)
-			: []
+	const offers = Array.flatMap(wanted, receive =>
+		Array.flatMap(gives, ({ resource, count }) => {
+			const terms: TradeTerms = {
+				give: { ...none, [resource]: count },
+				receive: { ...none, [receive]: 1 },
+			}
 
-		return Array.flatMap(asked, receive =>
-			Array.map(gives, ({ resource, count }) => ({
-				attempt: {
-					kind: "propose-trade" as const,
-					expected,
-					to,
-					terms: {
-						give: { ...none, [resource]: count },
-						receive: { ...none, [receive]: 1 },
-					} satisfies TradeTerms,
-				},
-				score:
+			const scores = Array.map(
+				Array.filter(
+					partners,
+					({ seat, produces }) =>
+						produces[receive] > 0 &&
+						agrees({ context, partner: seat, give: terms.give, receive: terms.receive }),
+				),
+				({ produces }) =>
 					produces[receive] -
 					Weights.offerProduced * produces[resource] +
 					Weights.offerSpare * spare(resource) +
 					(count === 1 ? 0 : Weights.offerTwo),
-			})),
-		)
-	})
+			)
+
+			return Array.isReadonlyArrayNonEmpty(scores)
+				? [
+						{
+							attempt: {
+								kind: "propose-trade" as const,
+								expected: proposal,
+								terms,
+							},
+							score: Array.max(scores, Order.Number),
+						},
+					]
+				: []
+		}),
+	)
 
 	return Array.map(
-		nearBest(
-			Array.filter(offers, ({ attempt: { to, terms } }) =>
-				agrees({ context, partner: to, give: terms.give, receive: terms.receive }),
-			),
-			{ within: Weights.nearEqual, score: ({ score }) => score },
-		),
+		nearBest(offers, { within: Weights.nearEqual, score: ({ score }) => score }),
 		({ attempt }) => attempt,
+	)
+}
+
+/**
+ * The best confirmation the bot agrees to, preferring the highest gain in hand
+ * worth; none if no partner's terms pass `agrees`.
+ */
+export const chooseConfirmation = ({
+	context,
+	confirmations,
+}: {
+	readonly context: Context
+	readonly confirmations: ReadonlyArray<ConfirmTradeAttempt>
+}): Option.Option<ConfirmTradeAttempt> => {
+	const value = worth(context)
+	const { hand } = context
+	const current = value(hand)
+
+	return best(
+		Array.filter(confirmations, ({ partner, terms }) =>
+			agrees({ context, partner, give: terms.give, receive: terms.receive }),
+		),
+		({ terms }) => value(pipe(hand, minus(terms.give), plus(terms.receive))) - current,
 	)
 }

@@ -266,8 +266,11 @@ export const handSection = ({
 	return h.section
 		.attr("data-slot", "hand")
 		.attr("aria-label", "Your hand")
-		.class(cn("flex flex-wrap items-center gap-x-5 gap-y-2 narrow:gap-y-1.5"))
+		.class(cn("flex flex-wrap items-center gap-x-5 gap-y-1.5"))
 		.children(
+			h.h2
+				.class(cn("-mb-0.5 w-full text-12 leading-tight font-semibold text-muted-strong"))
+				.children("Your hand"),
 			table.kind === "playing" && table.view.turn.kind === "discarding"
 				? discardTiles({ screen, view: table.view, turn: table.view.turn, h })
 				: resourceTiles(table.view.own.hand, h),

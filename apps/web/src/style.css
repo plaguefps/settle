@@ -66,7 +66,7 @@
 	--container-page: 1200px;
 	--container-table: 1360px;
 	/* As wide as the window's height allows, so the status, players and hand fit around the board. */
-	--container-board: max(340px, calc((100dvh - 292px) * 720 / 660));
+	--container-board: max(340px, calc((100dvh - 312px) * 720 / 660));
 	--aspect-board: 720 / 660;
 	--shadow-target: 0 1px 4px #17313d80;
 	--drop-shadow-board: 0 13px 11px #193d4724;

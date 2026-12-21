@@ -8,7 +8,7 @@ const choicesFor = (bot: BotView): ReadonlyArray<BotAttempt> => {
 	switch (bot.kind) {
 		case "lobby":
 			return []
-		case "placing":
+		case "setup":
 			return decidePlacement(bot)
 		case "playing":
 			return Option.isSome(bot.view.winner) ? [] : decideTurn(bot)

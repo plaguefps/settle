@@ -110,7 +110,7 @@ const SetupSupply = Schema.Struct({
 	cities: Schema.Literal(4),
 })
 
-export const SetupView = Schema.Struct({
+export const SetupProjection = Schema.Struct({
 	generation: SetupGeneration,
 	progress: SetupProgress,
 	seats: Schema.Array(
@@ -129,7 +129,7 @@ export const SetupView = Schema.Struct({
 	),
 })
 
-export type SetupView = typeof SetupView.Type
+export type SetupProjection = typeof SetupProjection.Type
 
 const owner = (seatCount: SeatCount, step: number): SeatId => {
 	const pair = Math.floor(step / 2)
@@ -252,10 +252,10 @@ const terrainResource = {
 	mountains: "ore",
 } satisfies Record<"forest" | "pasture" | "fields" | "hills" | "mountains", Resource>
 
-export const projectSetup = (setup: Setup): SetupView => {
+export const projectSetup = (setup: Setup): SetupProjection => {
 	const progress = progressAt(setup)
-	const settlements: Array<SetupView["settlements"][number]> = []
-	const roads: Array<SetupView["roads"][number]> = []
+	const settlements: Array<SetupProjection["settlements"][number]> = []
+	const roads: Array<SetupProjection["roads"][number]> = []
 
 	const projectedSeats = Array.map(seats.slice(0, setup.seatCount), seat => {
 		const hand = { lumber: 0, wool: 0, grain: 0, brick: 0, ore: 0 }
@@ -285,7 +285,7 @@ export const projectSetup = (setup: Setup): SetupView => {
 			...seat,
 			supply: { settlements: 5 - settlementCount, roads: 15 - roadCount, cities: 4 },
 			hand,
-		} satisfies SetupView["seats"][number]
+		} satisfies SetupProjection["seats"][number]
 	})
 
 	let legalProgress = progress
@@ -331,7 +331,7 @@ export const PlacementProgress = Schema.Union([
 
 export type PlacementProgress = typeof PlacementProgress.Type
 
-export const PlacementView = Schema.Struct({
+export const SetupView = Schema.Struct({
 	generation: SetupGeneration,
 	progress: PlacementProgress,
 	own: Schema.Struct({ id: SeatId, hand: ResourceHand }),
@@ -345,11 +345,11 @@ export const PlacementView = Schema.Struct({
 			handCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 		}),
 	).check(Schema.isBetweenLength(3, 4)),
-	settlements: SetupView.fields.settlements,
-	roads: SetupView.fields.roads,
+	settlements: SetupProjection.fields.settlements,
+	roads: SetupProjection.fields.roads,
 })
 
-export type PlacementView = typeof PlacementView.Type
+export type SetupView = typeof SetupView.Type
 
 /**
  * Projects setup for one seated viewer. Only `own` holds a resource hand, and
@@ -362,7 +362,7 @@ export const projectPlacement = ({
 }: {
 	readonly setup: Setup
 	readonly viewer: SeatId
-}): PlacementView => {
+}): SetupView => {
 	const view = projectSetup(setup)
 	const own = Array.findFirst(view.seats, seat => seat.id === viewer)
 

@@ -106,8 +106,8 @@ type Cards = Partial<Record.ReadonlyRecord<Resource, number>>
 const turnOf = (room: FakeRoom, seat: SeatId) =>
 	// Abort the test when the room is not in play.
 	room.tab(seat).held.pipe(
-		Option.flatMap(({ view }) =>
-			view.kind === "playing" ? Option.some(view.view.turn) : Option.none(),
+		Option.flatMap(({ stage }) =>
+			stage.kind === "playing" ? Option.some(stage.view.turn) : Option.none(),
 		),
 		Option.getOrThrow,
 	)

@@ -11,12 +11,12 @@ import {
 	CreatedRoom,
 	removedClose,
 	RoomRefusal,
+	type RoomSnapshot,
 	roomPaths,
 	RoomsApi,
 	ServerFrame,
 	type ServerMessage,
 	type Submit,
-	type View,
 } from "@settle/protocol"
 import * as Alchemy from "alchemy"
 import { Array, Effect, identity, Option, Predicate, Schedule, Schema, String as Str } from "effect"
@@ -156,12 +156,12 @@ const settled = (seats: readonly Seat[], counts: readonly number[]) =>
 			: Effect.fail("pending"),
 	).pipe(Effect.retry({ times: 100, schedule: Schedule.spaced("50 millis") }), Effect.orDie)
 
-const latest = (seat: Seat): View =>
-	// Every connected socket receives a view on connect.
+const latest = (seat: Seat): RoomSnapshot =>
+	// Every connected socket receives a snapshot on connect.
 	Option.getOrThrow(
-		Array.findFirst(Array.reverse(seat.frames), frame => frame.message.kind === "view").pipe(
+		Array.findFirst(Array.reverse(seat.frames), frame => frame.message.kind === "snapshot").pipe(
 			Option.flatMap(frame =>
-				frame.message.kind === "view" ? Option.some(frame.message) : Option.none(),
+				frame.message.kind === "snapshot" ? Option.some(frame.message) : Option.none(),
 			),
 		),
 	)
@@ -169,10 +169,10 @@ const latest = (seat: Seat): View =>
 let id = 1
 
 const placement = (seat: Seat): Option.Option<Submit["attempt"]> => {
-	const { view } = latest(seat)
+	const { stage } = latest(seat)
 
-	if (view.kind !== "placing") return Option.none()
-	const { progress } = view.view
+	if (stage.kind !== "setup") return Option.none()
+	const { progress } = stage.view
 
 	if (progress.kind === "settlement")
 		return Option.map(Array.head(progress.legalVertices), vertex => ({
@@ -192,10 +192,10 @@ const placement = (seat: Seat): Option.Option<Submit["attempt"]> => {
 }
 
 const roll = (seat: Seat): Option.Option<Submit["attempt"]> => {
-	const { view } = latest(seat)
+	const { stage } = latest(seat)
 
-	return view.kind === "playing" && view.view.turn.kind === "awaiting-roll"
-		? Option.some(view.view.turn.roll)
+	return stage.kind === "playing" && stage.view.turn.kind === "awaiting-roll"
+		? Option.some(stage.view.turn.roll)
 		: Option.none()
 }
 
@@ -248,36 +248,36 @@ test(
 		const attempt = Option.getOrThrow(roll(seatA))
 		yield* send(seats, seatA, { kind: "submit", id: id++, attempt })
 
-		expect(latest(seatB).view.kind).toBe("playing")
+		expect(latest(seatB).stage.kind).toBe("playing")
 		expect(seatA.frames.length).toBeGreaterThan(10)
 
 		for (const frame of seatA.frames) {
-			if (frame.message.kind !== "view") continue
-			const { view } = frame.message
-			expect(view.viewer).toBe("A")
+			if (frame.message.kind !== "snapshot") continue
+			const { stage } = frame.message
+			expect(stage.viewer).toBe("A")
 
-			if (view.kind !== "lobby") expect(view.view.own.id).toBe("A")
+			if (stage.kind !== "lobby") expect(stage.view.own.id).toBe("A")
 			expect(occurrences(frame.text, '"hand"')).toBeLessThanOrEqual(1)
 			expect(frame.text).not.toContain('"remaining":[')
 		}
 
 		for (const frame of seatB.frames)
-			if (frame.message.kind === "view") expect(frame.message.view.viewer).toBe("B")
+			if (frame.message.kind === "snapshot") expect(frame.message.stage.viewer).toBe("B")
 
 		for (const seat of seats) seat.socket.close(1000, "done")
 
-		// Reconnect after every socket closed: the room serves B's current view from its record.
+		// Reconnect after every socket closed: the room serves B's current snapshot from its record.
 		const before = latest(seatB)
 		yield* Effect.sleep("500 millis")
 		const again = yield* connect(origin, code, "B", b.cookie)
 		yield* settled([again], [0])
 		const first = latest(again)
 		expect(first.version).toBe(before.version)
-		expect(first.view.viewer).toBe("B")
+		expect(first.stage.viewer).toBe("B")
 
-		if (first.view.kind === "playing" && before.view.kind === "playing")
-			expect(first.view.view.revision).toBe(before.view.view.revision)
-		else expect.unreachable("Expected a playing view after reconnect")
+		if (first.stage.kind === "playing" && before.stage.kind === "playing")
+			expect(first.stage.view.revision).toBe(before.stage.view.revision)
+		else expect.unreachable("Expected a playing snapshot after reconnect")
 		again.socket.close(1000, "done")
 	}),
 	180_000,
@@ -340,13 +340,13 @@ test(
 		expect(shadowed.cookie).toBe("")
 		const both = yield* connect(origin, code, "A", `${stale}; ${created.cookie}`)
 		yield* settled([both], [0])
-		expect(latest(both).view.viewer).toBe("A")
+		expect(latest(both).stage.viewer).toBe("A")
 		both.socket.close(1000, "done")
 
 		// The host's cookie still opens seat A, and seat B is still free for someone else.
 		const host = yield* connect(origin, code, "A", created.cookie)
 		yield* settled([host], [0])
-		const lobby = latest(host).view
+		const lobby = latest(host).stage
 		expect(lobby.viewer).toBe("A")
 
 		if (lobby.kind === "lobby")
@@ -409,10 +409,10 @@ const ask = (from: Seat, message: ClientMessage) =>
 
 const closeOf = (seat: Seat) => until(() => Array.head(seat.closes))
 
-const claimedSeats = (view: View) =>
-	view.view.kind === "lobby"
+const claimedSeats = (snapshot: RoomSnapshot) =>
+	snapshot.stage.kind === "lobby"
 		? Array.map(
-				Array.filter(view.view.seats, seat => seat.claimed),
+				Array.filter(snapshot.stage.seats, seat => seat.claimed),
 				seat => seat.id,
 			)
 		: []
@@ -480,10 +480,10 @@ test(
 		// Nothing reached a removed socket after the removal.
 		expect([firstB.frames.length, secondB.frames.length]).toEqual(bFrames)
 
-		// The host's own view comes before its Accepted, and shows seat B open; so does C's.
+		// The host's own snapshot comes before its Accepted, and shows seat B open; so does C's.
 		const hostFrames = Array.map(room.host.frames, ({ message }) => message)
 		const accepted = Array.findFirstIndex(hostFrames, message => message.kind === "accepted")
-		const lastView = Array.findLastIndex(hostFrames, message => message.kind === "view")
+		const lastView = Array.findLastIndex(hostFrames, message => message.kind === "snapshot")
 		expect(Option.getOrThrow(lastView)).toBeLessThan(Option.getOrThrow(accepted))
 		expect(claimedSeats(latest(room.host))).toEqual(["A", "C"])
 		yield* settled([seatC], [cFrames])
@@ -509,7 +509,7 @@ test(
 		expect(stillRefused).toBe(true)
 		const rejoined = yield* connect(origin, room.code, "B", again.cookie)
 		yield* settled([rejoined], [0])
-		expect(latest(rejoined).view.viewer).toBe("B")
+		expect(latest(rejoined).stage.viewer).toBe("B")
 		yield* closeAll([...room.seats, rejoined])
 	}),
 	60_000,
@@ -579,7 +579,7 @@ test(
 				(seat, index) =>
 					Array.filter(
 						seat.frames.slice(Option.getOrElse(Array.get(counts, index), () => 0)),
-						({ message }) => message.kind === "view",
+						({ message }) => message.kind === "snapshot",
 					).length,
 			),
 		).toEqual([0, 0, 0])
@@ -617,7 +617,7 @@ test(
 			id: Option.some(startAfter),
 			reason: { kind: "roster" },
 		})
-		expect(latest(gap.host).view.kind).toBe("lobby")
+		expect(latest(gap.host).stage.kind).toBe("lobby")
 		yield* closeAll(gap.seats)
 
 		// Start first: the removal that follows is refused, and every seat stays in the game.
@@ -638,7 +638,7 @@ test(
 		})
 		const startedC = Option.getOrThrow(Array.get(full.seats, 2))
 		yield* until(() =>
-			latest(startedC).view.kind === "placing" ? Option.some(true) : Option.none(),
+			latest(startedC).stage.kind === "setup" ? Option.some(true) : Option.none(),
 		)
 		const cStillIn = yield* upgradeRefused(origin, full.code, full.cookieOf("C"))
 		expect(cStillIn).toBe(false)
@@ -659,8 +659,8 @@ test(
 			kind: "accepted",
 			id: startThree,
 		})
-		const placing = latest(four.host).view
-		expect(placing.kind === "placing" ? placing.view.seats.length : 0).toBe(3)
+		const setup = latest(four.host).stage
+		expect(setup.kind === "setup" ? setup.view.seats.length : 0).toBe(3)
 		const dRefused = yield* upgradeRefused(origin, four.code, four.cookieOf("D"))
 		expect(dRefused).toBe(true)
 		const dClaim = yield* claimStatus(origin, four.code, four.cookieOf("D"))
@@ -694,7 +694,7 @@ test(
 
 			const strangerSeat = yield* connect(origin, room.code, stranger.body.seat, stranger.cookie)
 			yield* settled([strangerSeat], [0])
-			expect(latest(strangerSeat).view.viewer).toBe(stranger.body.seat)
+			expect(latest(strangerSeat).stage.viewer).toBe(stranger.body.seat)
 			expect(claimedSeats(latest(strangerSeat))).toEqual(["A", stranger.body.seat])
 
 			const removedRefused = yield* upgradeRefused(origin, room.code, room.cookieOf("B"))
@@ -891,7 +891,7 @@ test(
 			yield* Effect.sleep("1 second")
 
 			expect(Array.map(live, seat => seat.frames.length)).toEqual(counts)
-			expect(Array.filter(old.frames, frame => frame.kind !== "view")).toEqual([])
+			expect(Array.filter(old.frames, frame => frame.kind !== "snapshot")).toEqual([])
 
 			// The placement is still open: the stranger's own submit of it applies, one version on.
 			const own = id++

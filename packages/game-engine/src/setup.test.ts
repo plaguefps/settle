@@ -9,7 +9,7 @@ import {
 	projectSetup,
 	Setup,
 	SetupGeneration,
-	SetupView,
+	SetupProjection,
 } from "./index"
 
 const boards = await Effect.runPromise(
@@ -201,7 +201,7 @@ describe("initial placement", () => {
 							)
 
 							expect(restored).toEqual(setup)
-							const validatedView = yield* Schema.decodeEffect(SetupView)(projectSetup(setup))
+							const validatedView = yield* Schema.decodeEffect(SetupProjection)(projectSetup(setup))
 							expect(validatedView).toEqual(projectSetup(setup))
 						}
 

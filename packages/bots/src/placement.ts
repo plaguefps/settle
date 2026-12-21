@@ -1,4 +1,4 @@
-import type { PlacingBotView } from "./view"
+import type { SetupBotView } from "./view"
 import type { SetupAttempt } from "@settle/game-engine"
 import type { VertexId } from "@settle/game-model"
 import { Array } from "effect"
@@ -13,7 +13,7 @@ import { Weights } from "./weights"
  * the spot that would speed that up the most, each further road counting a spot
  * down by `Weights.roadRisk`.
  */
-export const decidePlacement = (bot: PlacingBotView): ReadonlyArray<SetupAttempt> => {
+export const decidePlacement = (bot: SetupBotView): ReadonlyArray<SetupAttempt> => {
 	const { progress, settlements, roads, seats } = bot.view
 	const seat = bot.viewer
 

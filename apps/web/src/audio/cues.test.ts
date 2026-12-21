@@ -1,4 +1,4 @@
-import type { LastAction, RoomView } from "@settle/protocol"
+import type { LastAction, RoomStage } from "@settle/protocol"
 import {
 	attemptPlacement,
 	attemptTurn,
@@ -24,16 +24,17 @@ import { victoryGame, winningRoadPurchase } from "../../test/victory-fixture"
 import { soundCatalog, SoundId } from "./catalog"
 import { cuesForChange } from "./cues"
 
-const playing = (game: Game, viewer: SeatId): RoomView => frameOf({ game, viewer, version: 5 }).view
+const playing = (game: Game, viewer: SeatId): RoomStage =>
+	frameOf({ game, viewer, version: 5 }).stage
 
-const placing = (setup: Setup, viewer: SeatId): RoomView => ({
-	kind: "placing",
+const placing = (setup: Setup, viewer: SeatId): RoomStage => ({
+	kind: "setup",
 	viewer,
 	board: setup.board,
 	view: projectPlacement({ setup, viewer }),
 })
 
-const lobbyOf = (viewer: SeatId): RoomView => ({
+const lobbyOf = (viewer: SeatId): RoomStage => ({
 	kind: "lobby",
 	viewer,
 	host: "A",
@@ -465,7 +466,7 @@ describe("cuesForChange", () => {
 
 		if (beforeView.kind !== "playing") throw new Error("Expected playing view")
 
-		const withRoadAward: RoomView = {
+		const withRoadAward: RoomStage = {
 			...beforeView,
 			view: {
 				...beforeView.view,
@@ -483,7 +484,7 @@ describe("cuesForChange", () => {
 			}),
 		).toEqual(["bonus-earned"])
 
-		const withArmyAward: RoomView = {
+		const withArmyAward: RoomStage = {
 			...beforeView,
 			view: {
 				...beforeView.view,

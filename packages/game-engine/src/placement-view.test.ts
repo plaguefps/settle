@@ -4,7 +4,7 @@ import { describe, expect, it } from "vite-plus/test"
 import {
 	attemptPlacement,
 	createSetup,
-	PlacementView,
+	SetupView,
 	projectPlacement,
 	projectSetup,
 	type Setup,
@@ -43,7 +43,7 @@ const prefixes = (() => {
 	}
 })()
 
-const encode = Schema.encodeSync(Schema.fromJsonString(Schema.toCodecJson(PlacementView)))
+const encode = Schema.encodeSync(Schema.fromJsonString(Schema.toCodecJson(SetupView)))
 
 describe("placement view", () => {
 	it("gives the token and legal targets only to the seat that must place", () => {

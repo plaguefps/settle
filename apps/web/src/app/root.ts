@@ -17,8 +17,8 @@ import {
 	removedClose,
 	RoomCode,
 	RoomsApi,
-	View,
-	type RoomView,
+	RoomSnapshot,
+	type RoomStage,
 } from "@settle/protocol"
 import { Array, type Cause, Duration, Effect, Match, Option, Layer, Schema } from "effect"
 import { HttpClient } from "effect/http"
@@ -138,7 +138,7 @@ export const AppModel = Schema.Struct({
 	joining: Schema.Literals(["none", "asked", "opened"]),
 	/** This browser's seat in the room, once a claim, the creation, or a view has named it. */
 	seat: Schema.Option(SeatId),
-	held: Schema.Option(View),
+	held: Schema.Option(RoomSnapshot),
 	nextId: MessageId,
 	/** The submit awaiting `Accepted` or `Rejected`. Controls stay disabled until it resolves. */
 	pending: Schema.Option(MessageId),
@@ -206,8 +206,8 @@ export const inviteLink = (model: AppModel) =>
 
 /** The player view this browser holds, while the room is in play. */
 export const heldPlayer = (model: AppModel): Option.Option<PlayerView> =>
-	Option.flatMap(model.held, frame =>
-		frame.view.kind === "playing" ? Option.some(frame.view.view) : Option.none(),
+	Option.flatMap(model.held, snapshot =>
+		snapshot.stage.kind === "playing" ? Option.some(snapshot.stage.view) : Option.none(),
 	)
 
 const reconnectDelay = (attempt: number) =>
@@ -603,7 +603,7 @@ const seated = (step: Next, seat: SeatId) =>
 	step.evolve({
 		requesting: false,
 		seat: Option.some(seat),
-		held: Option.filter(frame => frame.view.viewer === seat),
+		held: Option.filter(snapshot => snapshot.stage.viewer === seat),
 		refusals: noRefusals,
 	})
 
@@ -683,21 +683,21 @@ const submit = (step: Next, attempt: SetupAttempt | TurnAttempt) => {
 	return send(step, id => ({ kind: "submit", id, attempt }))
 }
 
-const focusFor = (view: RoomView) => {
-	if (view.kind === "lobby") return focusOn(StatusBanner)
+const focusFor = (stage: RoomStage) => {
+	if (stage.kind === "lobby") return focusOn(StatusBanner)
 
-	if (view.kind === "placing")
-		return view.view.progress.kind === "waiting" ? focusOn(TurnStatus) : focusOn(BoardTargets)
+	if (stage.kind === "setup")
+		return stage.view.progress.kind === "waiting" ? focusOn(TurnStatus) : focusOn(BoardTargets)
 
-	switch (view.view.turn.kind) {
+	switch (stage.view.turn.kind) {
 		case "actions":
 			return focusOn(ActionPanel)
 		case "offering":
-			return view.view.turn.confirmations.length > 0
+			return stage.view.turn.confirmations.length > 0
 				? focusInSight(ActionPanel)
 				: focusOn(TurnStatus)
 		case "responding":
-			return view.view.turn.current.kind === "pending"
+			return stage.view.turn.current.kind === "pending"
 				? focusInSight(TradeClose.at("recipient"))
 				: focusOn(ActionPanel)
 		case "awaiting-roll":
@@ -714,21 +714,21 @@ const focusFor = (view: RoomView) => {
 	}
 }
 
-/** Whether the held view had a running clock for its viewer, so `timer-ending` may be playing. */
-const hadViewerClock = (held: Option.Option<View>) =>
-	Option.exists(held, ({ clocks, view }) =>
+/** Whether the held snapshot had a running clock for its viewer, so `timer-ending` may be playing. */
+const hadViewerClock = (held: Option.Option<RoomSnapshot>) =>
+	Option.exists(held, ({ clocks, stage }) =>
 		Array.some(
 			clocks,
-			({ seats, timer }) => timer.kind === "running" && Array.contains(seats, view.viewer),
+			({ seats, timer }) => timer.kind === "running" && Array.contains(seats, stage.viewer),
 		),
 	)
 
-/** Replaces the held view and drops the piece chosen on the one it replaces. */
-const receive = (step: Next, frame: View) => {
+/** Replaces the held snapshot and drops the piece chosen on the one it replaces. */
+const receive = (step: Next, snapshot: RoomSnapshot) => {
 	const model = step.model
-	const viewer = frame.view.viewer
+	const viewer = snapshot.stage.viewer
 
-	// A view for another seat is never shown. The socket is dropped and the player decides.
+	// A snapshot for another seat is never shown. The socket is dropped and the player decides.
 	if (Option.isSome(model.seat) && model.seat.value !== viewer)
 		return step.evolve({
 			connection: { kind: "stopped", reason: "seat-mismatch" },
@@ -741,57 +741,58 @@ const receive = (step: Next, frame: View) => {
 	const absence = absenceLines({
 		viewer,
 		before: Option.match(model.held, { onNone: () => [], onSome: held => held.absent }),
-		after: frame.absent,
+		after: snapshot.absent,
 	})
 
 	const hadTimer = hadViewerClock(model.held)
 
-	if (!isNewer({ held: model.held, incoming: frame })) {
+	if (!isNewer({ held: model.held, incoming: snapshot })) {
 		// The room rearms clocks without a new version when it reloads an older room, retries a move
-		// it could not make, or a seat joins again; the held view keeps its state and takes the new
+		// it could not make, or a seat joins again; the held snapshot keeps its state and takes the new
 		// clocks and absent seats.
 		if (
 			!Option.exists(
 				model.held,
-				held => !isNewer({ held: Option.some(frame), incoming: held }) && !sameStatus(held, frame),
+				held =>
+					!isNewer({ held: Option.some(snapshot), incoming: held }) && !sameStatus(held, snapshot),
 			)
 		)
 			return step
 
-		const clockReset = Option.exists(model.held, held => !clocksEqual(held.clocks, frame.clocks))
+		const clockReset = Option.exists(model.held, held => !clocksEqual(held.clocks, snapshot.clocks))
 
 		const updated = step.evolve({
-			held: Option.map(held => ({ ...held, clocks: frame.clocks, absent: frame.absent })),
+			held: Option.map(held => ({ ...held, clocks: snapshot.clocks, absent: snapshot.absent })),
 			log: appendLog(absence),
 		})
 
 		return hadTimer && clockReset ? updated.run(StopSound.make({ sound: "timer-ending" })) : updated
 	}
 
-	const before = Option.map(model.held, held => held.view)
+	const before = Option.map(model.held, held => held.stage)
 
 	const action =
-		frame.view.kind === "playing" &&
-		Option.exists(model.held, held => held.version + 1 === frame.version)
-			? frame.view.action
+		snapshot.stage.kind === "playing" &&
+		Option.exists(model.held, held => held.version + 1 === snapshot.version)
+			? snapshot.stage.action
 			: Option.none()
 
-	// A pushed view takes focus only when it hands this seat a decision its held view did not.
+	// A pushed snapshot takes focus only when it hands this seat a decision its held snapshot did not.
 	// While this tab's own action awaits its answer, `Accepted` moves focus instead.
 	const decided =
 		Option.isNone(model.pending) &&
-		Option.exists(before, view => !waitsOnViewer(view)) &&
-		waitsOnViewer(frame.view)
+		Option.exists(before, stage => !waitsOnViewer(stage)) &&
+		waitsOnViewer(snapshot.stage)
 
-	const cues = cuesForChange({ before, after: frame.view, action })
+	const cues = cuesForChange({ before, after: snapshot.stage, action })
 
 	const next = step.evolve({
 		seat: Option.some(viewer),
-		held: Option.some(frame),
+		held: Option.some(snapshot),
 		buildKind: Option.none(),
 		lastRoll: lastRoll =>
-			frame.view.kind === "playing"
-				? rollOf(frame.view.view).pipe(
+			snapshot.stage.kind === "playing"
+				? rollOf(snapshot.stage.view).pipe(
 						Option.map(({ dice }) => dice),
 						Option.orElse(() => lastRoll),
 					)
@@ -799,35 +800,35 @@ const receive = (step: Next, frame: View) => {
 		placementError: Option.none(),
 		// What the lobby had to say, such as a copied invite, ends with it.
 		notice: notice =>
-			frame.view.kind !== "lobby" && Option.exists(before, view => view.kind === "lobby")
+			snapshot.stage.kind !== "lobby" && Option.exists(before, stage => stage.kind === "lobby")
 				? Option.none()
 				: notice,
 		log: appendLog(
-			Option.isNone(before) && frame.view.kind !== "lobby"
-				? // A first view after a load is adopted as it stands; diffing it against an empty
+			Option.isNone(before) && snapshot.stage.kind !== "lobby"
+				? // A first snapshot after a load is adopted as it stands; diffing it against an empty
 					// board would list every piece already placed as if it had just been placed.
 					["You rejoined the game"]
 				: [
 						...absence,
-						...describeChange({ before, after: frame.view, action, absent: frame.absent }),
+						...describeChange({ before, after: snapshot.stage, action, absent: snapshot.absent }),
 					],
 		),
 	})
 
 	return next.run(
-		...(decided ? [focusFor(frame.view)] : []),
+		...(decided ? [focusFor(snapshot.stage)] : []),
 		...(hadTimer ? [StopSound.make({ sound: "timer-ending" })] : []),
 		...(cues.length > 0 ? [PlaySounds.make({ sounds: cues })] : []),
 	)
 }
 
-const clocksEqual = Schema.toEquivalence(View.fields.clocks)
+const clocksEqual = Schema.toEquivalence(RoomSnapshot.fields.clocks)
 
-const absentEqual = Schema.toEquivalence(View.fields.absent)
+const absentEqual = Schema.toEquivalence(RoomSnapshot.fields.absent)
 
-/** The public room status a view carries beside its game state: the clocks and the absent seats. */
-const sameStatus = (held: View, frame: View) =>
-	clocksEqual(held.clocks, frame.clocks) && absentEqual(held.absent, frame.absent)
+/** The public room status a snapshot carries beside its game state: the clocks and the absent seats. */
+const sameStatus = (held: RoomSnapshot, incoming: RoomSnapshot) =>
+	clocksEqual(held.clocks, incoming.clocks) && absentEqual(held.absent, incoming.absent)
 
 const reply = (model: AppModel, id: Option.Option<number>) =>
 	Option.isSome(id) && Option.exists(model.pending, pending => pending === id.value)
@@ -945,7 +946,10 @@ export const updateApp = AppDef.update({
 	ClickedStart: $ =>
 		Option.isSome($.model.pending) ||
 		$.model.connection.kind !== "open" ||
-		!Option.exists($.model.held, frame => frame.view.kind === "lobby" && frame.view.viewer === host)
+		!Option.exists(
+			$.model.held,
+			snapshot => snapshot.stage.kind === "lobby" && snapshot.stage.viewer === host,
+		)
 			? $.model
 			: send($.evolve({ notice: Option.none() }), id => ({ kind: "start", id })),
 	ClickedRemove: ($, { seat }) =>
@@ -954,10 +958,10 @@ export const updateApp = AppDef.update({
 		seat === host ||
 		!Option.exists(
 			$.model.held,
-			frame =>
-				frame.view.kind === "lobby" &&
-				frame.view.viewer === host &&
-				Array.some(frame.view.seats, shown => shown.id === seat && shown.claimed),
+			snapshot =>
+				snapshot.stage.kind === "lobby" &&
+				snapshot.stage.viewer === host &&
+				Array.some(snapshot.stage.seats, shown => shown.id === seat && shown.claimed),
 		)
 			? $.model
 			: send($.evolve({ notice: Option.none() }), id => ({ kind: "remove", id, seat })),
@@ -966,10 +970,10 @@ export const updateApp = AppDef.update({
 		$.model.connection.kind !== "open" ||
 		!Option.exists(
 			$.model.held,
-			frame =>
-				frame.view.kind === "lobby" &&
-				frame.view.viewer === host &&
-				Array.some(frame.view.seats, shown => !shown.claimed),
+			snapshot =>
+				snapshot.stage.kind === "lobby" &&
+				snapshot.stage.viewer === host &&
+				Array.some(snapshot.stage.seats, shown => !shown.claimed),
 		)
 			? $.model
 			: send($.evolve({ notice: Option.none() }), id => ({ kind: "add-bot", id })),
@@ -1072,7 +1076,7 @@ export const updateApp = AppDef.update({
 			Option.isNone(model.code) ||
 			model.requesting ||
 			Option.isSome(model.pending) ||
-			!Option.exists(model.held, frame => frame.view.kind !== "lobby")
+			!Option.exists(model.held, snapshot => snapshot.stage.kind !== "lobby")
 		)
 			return wait(counted, attempt, unreachable(attempt))
 
@@ -1152,14 +1156,14 @@ export const updateApp = AppDef.update({
 		if (model.connection.kind !== "open" || model.connection.epoch !== epoch) return model
 
 		switch (message.kind) {
-			case "view":
+			case "snapshot":
 				return receive($, message)
 			case "accepted":
 				if (!reply(model, Option.some(message.id))) return model
 
 				return $.evolve({ pending: Option.none() }).run(
 					...model.held.pipe(
-						Option.map(frame => focusFor(frame.view)),
+						Option.map(snapshot => focusFor(snapshot.stage)),
 						Option.toArray,
 					),
 				)

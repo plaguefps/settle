@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html"
 import { type SeatId } from "@settle/game-engine"
-import { type DecisionClock, type LobbyView } from "@settle/protocol"
+import { type DecisionClock, type LobbyStage } from "@settle/protocol"
 import { Array, Option, pipe, String as Str } from "effect"
 import { Message } from "../app/message"
 import { type AppModel } from "../app/root"
@@ -16,9 +16,9 @@ import { tableSection } from "./table"
 /** The held lobby, and the seats in it the host gave to bots. */
 const lobbyOf = (
 	model: AppModel,
-): Option.Option<{ readonly lobby: LobbyView; readonly bots: ReadonlyArray<SeatId> }> =>
-	Option.flatMap(model.held, ({ view, bots }) =>
-		view.kind === "lobby" ? Option.some({ lobby: view, bots }) : Option.none(),
+): Option.Option<{ readonly lobby: LobbyStage; readonly bots: ReadonlyArray<SeatId> }> =>
+	Option.flatMap(model.held, ({ stage, bots }) =>
+		stage.kind === "lobby" ? Option.some({ lobby: stage, bots }) : Option.none(),
 	)
 
 const roomLabel = cn(microLabel, "whitespace-nowrap text-muted narrow:text-9")
@@ -62,8 +62,8 @@ const isRemoved = (model: AppModel) =>
 const roomControls = (model: AppModel, h: Html.H<Message>) => [
 	...roomCode(model, h),
 	...model.held.pipe(
-		Option.map(({ view }) =>
-			h.span.class(cn(roomLabel, "text-ink")).children(`You are seat ${view.viewer}`),
+		Option.map(({ stage }) =>
+			h.span.class(cn(roomLabel, "text-ink")).children(`You are seat ${stage.viewer}`),
 		),
 		Option.toArray,
 	),
@@ -98,10 +98,10 @@ const clockKey = (version: number, clocks: ReadonlyArray<DecisionClock>) =>
 const clockPanel = (model: AppModel, h: Html.H<Message>) =>
 	Option.match(model.held, {
 		onNone: () => h.span.id("clock-status"),
-		onSome: ({ clocks, version, view }) =>
+		onSome: ({ clocks, version, stage }) =>
 			ClockPanel(h, {
 				key: clockKey(version, clocks),
-				props: { clocks, viewer: Option.some(view.viewer) },
+				props: { clocks, viewer: Option.some(stage.viewer) },
 			}),
 	})
 

@@ -1,15 +1,15 @@
 import {
 	CardVector,
 	type DevelopmentCard,
-	type PlacementView,
 	type PlayerView,
 	type SeatId,
+	type SetupView,
 	type TradeOffer,
 	TradeResponse,
 	type TradeTerms,
 } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { type LastAction, type RoomView, type View } from "@settle/protocol"
+import { type LastAction, type RoomSnapshot, type RoomStage } from "@settle/protocol"
 import { Array, Option, Result, Schema } from "effect"
 import { cardsOf, totalOf } from "./cards"
 import { developmentWords, formatCards, formatCount, nameFor } from "./wording"
@@ -35,29 +35,29 @@ export const appendLog = (lines: ReadonlyArray<string>) => (log: ReadonlyArray<L
 	)
 }
 
-type PlayView = Exclude<RoomView, { kind: "lobby" }>
+type PlayStage = Exclude<RoomStage, { kind: "lobby" }>
 
-/** The part of a seat's view that says what it must do. */
-type WaitingView =
+/** The part of a seat's stage that says what it must do. */
+type WaitingStage =
 	| { readonly kind: "lobby" }
-	| { readonly kind: "placing"; readonly view: Pick<PlacementView, "progress"> }
+	| { readonly kind: "setup"; readonly view: Pick<SetupView, "progress"> }
 	| { readonly kind: "playing"; readonly view: Pick<PlayerView, "turn"> }
 
 /** Whether the game waits on this seat: it must place, roll, act, discard, move the robber, steal, answer a pending offer, or review responses. */
-export const waitsOnViewer = (view: WaitingView) => {
-	if (view.kind === "placing")
-		return view.view.progress.kind === "settlement" || view.view.progress.kind === "road"
+export const waitsOnViewer = (stage: WaitingStage) => {
+	if (stage.kind === "setup")
+		return stage.view.progress.kind === "settlement" || stage.view.progress.kind === "road"
 
-	if (view.kind !== "playing") return false
+	if (stage.kind !== "playing") return false
 
-	switch (view.view.turn.kind) {
+	switch (stage.view.turn.kind) {
 		case "none":
 		case "unavailable":
 			return false
 		case "responding":
-			return view.view.turn.current.kind === "pending"
+			return stage.view.turn.current.kind === "pending"
 		case "offering":
-			return view.view.turn.confirmations.length > 0
+			return stage.view.turn.confirmations.length > 0
 		default:
 			return true
 	}
@@ -72,19 +72,19 @@ export const rollOf = ({ phase }: PlayerView) =>
 			? Option.some({ seat: phase.seat, dice: phase.timing.dice })
 			: Option.none()
 
-const piecesOf = (view: PlayView) =>
-	view.kind === "placing"
+const piecesOf = (stage: PlayStage) =>
+	stage.kind === "setup"
 		? {
-				roads: view.view.roads,
-				buildings: Array.map(view.view.settlements, piece => ({ ...piece, kind: "settlement" })),
+				roads: stage.view.roads,
+				buildings: Array.map(stage.view.settlements, piece => ({ ...piece, kind: "settlement" })),
 			}
-		: { roads: view.view.roads, buildings: view.view.buildings }
+		: { roads: stage.view.roads, buildings: stage.view.buildings }
 
-const playView = (view: Option.Option<RoomView>) =>
-	Option.filter(view, (view): view is PlayView => view.kind !== "lobby")
+const playStage = (stage: Option.Option<RoomStage>) =>
+	Option.filter(stage, (stage): stage is PlayStage => stage.kind !== "lobby")
 
-const playerOf = (view: RoomView) =>
-	view.kind === "playing" ? Option.some(view.view) : Option.none()
+const playerOf = (stage: RoomStage) =>
+	stage.kind === "playing" ? Option.some(stage.view) : Option.none()
 
 export const offerOf = (view: PlayerView) =>
 	view.phase.kind === "actions" ? view.phase.offer : Option.none<TradeOffer>()
@@ -487,17 +487,17 @@ export const describeChange = ({
 	action,
 	absent,
 }: {
-	readonly before: Option.Option<RoomView>
-	readonly after: RoomView
+	readonly before: Option.Option<RoomStage>
+	readonly after: RoomStage
 	readonly action: Option.Option<LastAction>
-	/** The seats absent in the room's frame for `after`. */
-	readonly absent: View["absent"]
+	/** The seats absent in the room's snapshot for `after`. */
+	readonly absent: RoomSnapshot["absent"]
 }): ReadonlyArray<string> => {
 	if (after.kind === "lobby") return []
 
 	const viewer = after.viewer
 	const name = nameFor(viewer)
-	const played = playView(before)
+	const played = playStage(before)
 
 	const was = Option.match(played, {
 		onNone: () => ({ roads: [], buildings: [] }),

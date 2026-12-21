@@ -1,5 +1,5 @@
 import { projectFor, startGame } from "@settle/game-engine"
-import { ServerFrame, type View } from "@settle/protocol"
+import { ServerFrame, type RoomSnapshot } from "@settle/protocol"
 import { Array, Duration, Effect, Fiber, Layer, Option, Ref, Result, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
 import { describe, expect, it } from "vite-plus/test"
@@ -20,13 +20,13 @@ import {
 // Abort the fixture if completed setup cannot start a game.
 const game = startGame({ setup: completedSetup(3) }).pipe(Result.getOrThrow, initializeFixtureDeck)
 
-const view = (version: number): View => ({
-	kind: "view",
+const view = (version: number): RoomSnapshot => ({
+	kind: "snapshot",
 	clocks: [],
 	absent: [],
 	bots: [],
 	version,
-	view: {
+	stage: {
 		kind: "playing",
 		viewer: "A",
 		board: game.board,
@@ -178,7 +178,7 @@ describe("room socket", () => {
 				const fiber = yield* connected(fake, 1)
 
 				fake.message(new ArrayBuffer(4))
-				fake.message('{"kind":"view","game":{}}')
+				fake.message('{"kind":"snapshot","game":{}}')
 				fake.fail()
 
 				const messages = yield* Fiber.join(fiber)

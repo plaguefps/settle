@@ -1,5 +1,5 @@
 import { attemptTurn, projectFor, type PlayerView } from "@settle/game-engine"
-import { roomPaths, type View } from "@settle/protocol"
+import { roomPaths, type RoomSnapshot } from "@settle/protocol"
 import { Array, Effect, Option, Record, type Scope } from "effect"
 import { Story } from "effect/ui/testing"
 import { describe, expect, it } from "vite-plus/test"
@@ -25,17 +25,17 @@ import {
 	type AppModel,
 } from "./root"
 
-const frame = (version: number, viewer: "A" | "B" | "C" = "A"): View =>
+const frame = (version: number, viewer: "A" | "B" | "C" = "A"): RoomSnapshot =>
 	frameOf({ game: rollGame, viewer, version })
 
 const holding = (version: number): AppModel => seatedWith(frame(version))
 
-const rollOf = (view: View) => {
+const rollOf = (snapshot: RoomSnapshot) => {
 	// The fixture opens on seat A's roll; any other turn invalidates it.
-	if (view.view.kind !== "playing" || view.view.view.turn.kind !== "awaiting-roll")
+	if (snapshot.stage.kind !== "playing" || snapshot.stage.view.turn.kind !== "awaiting-roll")
 		throw new Error("Expected seat A to roll")
 
-	return view.view.view.turn.roll
+	return snapshot.stage.view.turn.roll
 }
 
 /** Sends messages to the page in order, collecting each Command's name and args. */
@@ -53,7 +53,8 @@ const names = (commands: ReadonlyArray<{ readonly name: string }>) =>
 /** Whether a Command asks the room for a seat, by the player's claim or the tab's own probe. */
 const claims = (name: string) => name === "rooms/ClaimSeat" || name === "rooms/ProbeSeat"
 
-const frameMessage = (epoch: number, view: View) => Message.ReceivedFrame({ epoch, message: view })
+const frameMessage = (epoch: number, snapshot: RoomSnapshot) =>
+	Message.ReceivedFrame({ epoch, message: snapshot })
 
 type Steps = Story.Steps<typeof AppNoDeps>
 
@@ -74,16 +75,16 @@ describe("views", () => {
 	})
 
 	it("logs the room's last action only for a view exactly one version newer than the held one", () => {
-		const bought = (version: number): View => {
+		const bought = (version: number): RoomSnapshot => {
 			const pushed = frame(version, "B")
 
-			// The fixture is a playing view.
-			if (pushed.view.kind !== "playing") throw new Error("Expected play")
+			// The fixture is a playing snapshot.
+			if (pushed.stage.kind !== "playing") throw new Error("Expected play")
 
 			return {
 				...pushed,
-				view: {
-					...pushed.view,
+				stage: {
+					...pushed.stage,
 					action: Option.some({ seat: "A", kind: "buy-development", auto: false }),
 				},
 			}
@@ -507,8 +508,8 @@ describe("log", () => {
 		})),
 	})
 
-	const playing = (frame: View, view: PlayerView) =>
-		frame.view.kind === "playing" ? { ...frame.view, view } : frame.view
+	const playing = (snapshot: RoomSnapshot, view: PlayerView) =>
+		snapshot.stage.kind === "playing" ? { ...snapshot.stage, view } : snapshot.stage
 
 	const linesFor = (
 		viewer: "A" | "B" | "C",
@@ -523,17 +524,17 @@ describe("log", () => {
 			hand: PlayerView["own"]["hand"]
 		},
 	) => {
-		const frame = base(viewer)
+		const snapshot = base(viewer)
 
-		// The fixture is a playing view for every seat.
-		if (frame.view.kind !== "playing") throw new Error("Expected play")
-		const view = frame.view.view
+		// The fixture is a playing snapshot for every seat.
+		if (snapshot.stage.kind !== "playing") throw new Error("Expected play")
+		const view = snapshot.stage.view
 
 		return describeChange({
 			before: Option.some(
-				playing(frame, withCounts(view, before.phase, before.counts, before.hand)),
+				playing(snapshot, withCounts(view, before.phase, before.counts, before.hand)),
 			),
-			after: playing(frame, withCounts(view, after.phase, after.counts, after.hand)),
+			after: playing(snapshot, withCounts(view, after.phase, after.counts, after.hand)),
 			action: Option.none(),
 			absent: [],
 		})
@@ -821,18 +822,18 @@ describe("refused sockets", () => {
 
 		expect(moved.model.notice).toEqual(reseated)
 
-		// The explanation outlasts the socket opening and the first view for the new seat.
-		const lobby: View = {
-			kind: "view",
+		// The explanation outlasts the socket opening and the first snapshot for the new seat.
+		const lobby: RoomSnapshot = {
+			kind: "snapshot",
 			clocks: [],
 			absent: [],
 			bots: [],
 			version: 3,
-			view: {
+			stage: {
 				kind: "lobby",
 				viewer: "C",
 				host: "A",
-				board: frame(5).view.board,
+				board: frame(5).stage.board,
 				seats: [
 					{ id: "A", claimed: true },
 					{ id: "B", claimed: true },
@@ -918,13 +919,13 @@ describe("reload", () => {
 	})
 
 	it("keeps the lobby, whose seats are on screen, out of the game log", () => {
-		const lobby: View = {
-			kind: "view",
+		const lobby: RoomSnapshot = {
+			kind: "snapshot",
 			clocks: [],
 			absent: [],
 			bots: [],
 			version: 2,
-			view: {
+			stage: {
 				kind: "lobby",
 				viewer: "B",
 				host: "A",
@@ -1058,17 +1059,17 @@ describe("cookie planted on the socket path", () => {
 })
 
 describe("seat removal", () => {
-	const lobbyFrame = (viewer: "A" | "B" | "C", claimed: ReadonlyArray<string>): View => ({
-		kind: "view",
+	const lobbyFrame = (viewer: "A" | "B" | "C", claimed: ReadonlyArray<string>): RoomSnapshot => ({
+		kind: "snapshot",
 		clocks: [],
 		absent: [],
 		bots: [],
 		version: 4,
-		view: {
+		stage: {
 			kind: "lobby",
 			viewer,
 			host: "A",
-			board: frame(5).view.board,
+			board: frame(5).stage.board,
 			seats: Array.map(["A", "B", "C", "D"] as const, id => ({
 				id,
 				claimed: claimed.includes(id),
@@ -1255,7 +1256,7 @@ describe("seat removal", () => {
 })
 
 describe("inactivity", () => {
-	const ticking: View = {
+	const ticking: RoomSnapshot = {
 		...frame(5),
 		clocks: [
 			{
@@ -1349,7 +1350,7 @@ describe("inactivity", () => {
 	})
 
 	it("logs a seat going away and joining again, even from views of the same version", () => {
-		const away: View = { ...frame(5), absent: ["B"] }
+		const away: RoomSnapshot = { ...frame(5), absent: ["B"] }
 
 		const { model } = run(holding(5), [
 			frameMessage(1, away),

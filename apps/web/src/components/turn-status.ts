@@ -1,4 +1,4 @@
-import type { PlacementView, PlayerView, SeatId } from "@settle/game-engine"
+import type { PlayerView, SeatId, SetupView } from "@settle/game-engine"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { cva } from "class-variance-authority"
@@ -20,7 +20,7 @@ const owingText = (owing: ReadonlyArray<SeatId>) =>
 				: `Seats ${Array.join(Array.dropRight(owing, 1), ", ")} and ${last} must discard`,
 	})
 
-const placingText = ({ progress }: PlacementView) => {
+const placingText = ({ progress }: SetupView) => {
 	switch (progress.kind) {
 		case "settlement":
 			return "Place a settlement"
@@ -147,7 +147,7 @@ export const turnStatus = <R = never>({
 						),
 					)
 					.children(
-						table.kind === "placing" ? placingText(table.view) : playingText(table.view, screen),
+						table.kind === "setup" ? placingText(table.view) : playingText(table.view, screen),
 					),
 				...ui.placementError.pipe(
 					Option.map(text =>

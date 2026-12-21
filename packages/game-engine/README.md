@@ -98,10 +98,10 @@ discards, the first pending respondent (or offeror when none is pending) during
 an open offer, or the active seat.
 
 `projectSetup` derives the whole setup, which the room reads to detect completion. `projectPlacement({ setup,
-viewer })` returns a schema-backed `PlacementView` for one seated viewer. Only
+viewer })` returns a schema-backed `SetupView` for one seated viewer. Only
 `own` holds a resource hand; every seat shows a card count. Only the seat that
 must place receives the captured token and legal targets; every other viewer
-gets `waiting`. Networked rooms send `PlacementView`, never `SetupView`.
+gets `waiting`. Networked rooms send `SetupView`, never `SetupProjection`.
 
 The player-view suite states the privacy guarantee as a property: a view reveals
 nothing beyond what public play reveals. Games that differ only in other seats'

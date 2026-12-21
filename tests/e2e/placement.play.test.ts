@@ -65,10 +65,10 @@ describe("a game", () => {
 
 					expect(Str.split('"hand"')(text).length - 1).toBeLessThanOrEqual(1)
 
-					if (message.kind !== "view") continue
-					expect(message.view.viewer).toBe(seat)
+					if (message.kind !== "snapshot") continue
+					expect(message.stage.viewer).toBe(seat)
 
-					if (message.view.kind !== "lobby") expect(message.view.view.own.id).toBe(seat)
+					if (message.stage.kind !== "lobby") expect(message.stage.view.own.id).toBe(seat)
 				}
 			}
 		}),

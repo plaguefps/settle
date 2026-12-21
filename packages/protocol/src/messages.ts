@@ -1,9 +1,9 @@
 import {
-	PlacementView,
 	PlayerView,
 	SeatId,
 	SetupAttempt,
 	SetupRejection,
+	SetupView,
 	TurnAttempt,
 	TurnRejection,
 } from "@settle/game-engine"
@@ -24,7 +24,7 @@ export const RoomVersion = Schema.Int.check(
 
 export type RoomVersion = typeof RoomVersion.Type
 
-export const LobbyView = Schema.Struct({
+export const LobbyStage = Schema.Struct({
 	kind: Schema.Literal("lobby"),
 	viewer: SeatId,
 	host: SeatId,
@@ -34,26 +34,26 @@ export const LobbyView = Schema.Struct({
 	),
 })
 
-export type LobbyView = typeof LobbyView.Type
+export type LobbyStage = typeof LobbyStage.Type
 
 const ownedBy = <
-	Frame extends {
+	Stage extends {
 		readonly viewer: SeatId
 		readonly view: { readonly own: { readonly id: SeatId } }
 	},
 >(
-	frame: Frame,
-) => frame.viewer === frame.view.own.id
+	stage: Stage,
+) => stage.viewer === stage.view.own.id
 
 /** Setup as one seat sees it. Its only hand is the viewer's own. */
-export const PlacingView = Schema.Struct({
-	kind: Schema.Literal("placing"),
+export const SetupStage = Schema.Struct({
+	kind: Schema.Literal("setup"),
 	viewer: SeatId,
 	board: Board,
-	view: PlacementView,
+	view: SetupView,
 }).check(Schema.makeFilter(ownedBy))
 
-export type PlacingView = typeof PlacingView.Type
+export type SetupStage = typeof SetupStage.Type
 
 /** Every engine turn attempt kind. The type fails the build if the engine adds, drops or renames one. */
 const turnKinds = {
@@ -96,7 +96,7 @@ export const LastAction = Schema.Struct({
 export type LastAction = typeof LastAction.Type
 
 /** Normal play as one seat sees it. Its only hand and development cards are the viewer's own. */
-export const PlayingView = Schema.Struct({
+export const PlayingStage = Schema.Struct({
 	kind: Schema.Literal("playing"),
 	viewer: SeatId,
 	board: Board,
@@ -105,12 +105,12 @@ export const PlayingView = Schema.Struct({
 	action: Schema.Option(LastAction),
 }).check(Schema.makeFilter(ownedBy))
 
-export type PlayingView = typeof PlayingView.Type
+export type PlayingStage = typeof PlayingStage.Type
 
-/** Every view a socket can receive. Each variant is projected for its `viewer` alone. */
-export const RoomView = Schema.Union([LobbyView, PlacingView, PlayingView])
+/** Every room stage a socket can receive. Each variant is projected for its `viewer` alone. */
+export const RoomStage = Schema.Union([LobbyStage, SetupStage, PlayingStage])
 
-export type RoomView = typeof RoomView.Type
+export type RoomStage = typeof RoomStage.Type
 
 export const Submit = Schema.Struct({
 	kind: Schema.Literal("submit"),
@@ -211,26 +211,26 @@ export const DecisionClock = Schema.Struct({
 export type DecisionClock = typeof DecisionClock.Type
 
 /**
- * A seat's view and the room's public clocks, absent seats, and bot seats. All
- * three are public: every seat receives the same ones. The decision on screen
- * comes first; the turn clock follows when a sub-decision pauses it or a trade
- * offer runs beside it. `absent` lists the players' seats the bot plays because
- * their turn or placement clock ran out, until each joins again. `bots` lists
- * the seats the host gave to bots, in every phase; it is the only place a
- * client learns which they are, and none of them is ever absent. Lobbies have
- * no clocks and no absent seats; a finished game has no clocks and keeps its
- * absent seats.
+ * A seat's room snapshot: its stage projection plus the room's public clocks,
+ * absent seats, and bot seats. All three are public: every seat receives the
+ * same ones. The decision on screen comes first; the turn clock follows when a
+ * sub-decision pauses it or a trade offer runs beside it. `absent` lists the
+ * players' seats the bot plays because their turn or placement clock ran out,
+ * until each joins again. `bots` lists the seats the host gave to bots, in
+ * every phase; it is the only place a client learns which they are, and none of
+ * them is ever absent. Lobbies have no clocks and no absent seats; a finished
+ * game has no clocks and keeps its absent seats.
  */
-export const View = Schema.Struct({
-	kind: Schema.Literal("view"),
+export const RoomSnapshot = Schema.Struct({
+	kind: Schema.Literal("snapshot"),
 	version: RoomVersion,
-	view: RoomView,
+	stage: RoomStage,
 	clocks: Schema.Array(DecisionClock).check(Schema.isMaxLength(3)),
 	absent: Schema.Array(SeatId).check(Schema.isMaxLength(4)),
 	bots: Schema.Array(SeatId).check(Schema.isMaxLength(4)),
 })
 
-export type View = typeof View.Type
+export type RoomSnapshot = typeof RoomSnapshot.Type
 
 export const Accepted = Schema.Struct({ kind: Schema.Literal("accepted"), id: MessageId })
 
@@ -245,11 +245,11 @@ export const Rejected = Schema.Struct({
 export type Rejected = typeof Rejected.Type
 
 /**
- * Every frame the room sends. Only `View` carries game state. After an
- * accepted submit the caller receives both its new `View` and `Accepted`, in
- * either order; clients must not depend on the order.
+ * Every frame the room sends. Only `RoomSnapshot` carries game state. After an
+ * accepted submit the caller receives both its new `RoomSnapshot` and
+ * `Accepted`, in either order; clients must not depend on the order.
  */
-export const ServerMessage = Schema.Union([View, Accepted, Rejected])
+export const ServerMessage = Schema.Union([RoomSnapshot, Accepted, Rejected])
 
 export type ServerMessage = typeof ServerMessage.Type
 

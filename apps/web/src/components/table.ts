@@ -45,7 +45,7 @@ export const tableSection = <R = never>({
 		.children(
 			h.h1
 				.class(cn("sr-only"))
-				.children(table.kind === "placing" ? "Initial placement" : "Game in play"),
+				.children(table.kind === "setup" ? "Initial placement" : "Game in play"),
 			banner,
 			h.div.class(cn("grid grid-cols-table gap-4 narrow:grid-cols-1 narrow:gap-2.5")).children(
 				h.div

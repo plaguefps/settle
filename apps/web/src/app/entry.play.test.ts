@@ -1,5 +1,5 @@
 import type { SeatId } from "@settle/game-engine"
-import { roomPaths, type View } from "@settle/protocol"
+import { roomPaths, type RoomSnapshot } from "@settle/protocol"
 import { Array, Deferred, Effect, Option } from "effect"
 import { Locator } from "effect/ui/testing"
 import { afterEach, beforeEach, describe, expect, vi } from "vite-plus/test"
@@ -11,13 +11,13 @@ const lobby = (
 	viewer: SeatId,
 	claimed: ReadonlyArray<SeatId>,
 	bots: ReadonlyArray<SeatId> = [],
-): View => ({
-	kind: "view",
+): RoomSnapshot => ({
+	kind: "snapshot",
 	clocks: [],
 	absent: [],
 	bots,
 	version: 3,
-	view: {
+	stage: {
 		kind: "lobby",
 		viewer,
 		host: "A",
@@ -76,8 +76,8 @@ describe("entry", () => {
 			const seats = Locator.attr("aria-label", "Seats")
 			const add = byId("add-bot")
 
-			const answers = (id: number, view: View) =>
-				says(room.dial(0), { ...view, version: 3 + id }, { kind: "accepted", id })
+			const answers = (id: number, snapshot: RoomSnapshot) =>
+				says(room.dial(0), { ...snapshot, version: 3 + id }, { kind: "accepted", id })
 
 			yield* opens(room.dial(0), lobby("A", ["A"]))
 			yield* tab.click(add)

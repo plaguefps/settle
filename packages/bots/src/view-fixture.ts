@@ -1,6 +1,6 @@
 import type { Hand } from "./hand"
 /* oxlint-disable effecttsgo/missing-pipeable-signature -- test helpers, read in the order a test calls them. */
-import type { BotAttempt, BotView, PlacingBotView, PlayingBotView } from "./view"
+import type { BotAttempt, BotView, PlayingBotView, SetupBotView } from "./view"
 import {
 	attemptPlacement,
 	attemptTurn,
@@ -41,8 +41,8 @@ export const placing = ({
 }: {
 	readonly setup: Setup
 	readonly viewer: SeatId
-}): PlacingBotView => ({
-	kind: "placing",
+}): SetupBotView => ({
+	kind: "setup",
 	viewer,
 	board: setup.board,
 	view: projectPlacement({ setup, viewer }),

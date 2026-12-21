@@ -11,12 +11,12 @@ export {
 	PlacementResult,
 	ResourceHand,
 	SetupProgress,
-	SetupView,
+	SetupProjection,
 	createSetup,
 	attemptPlacement,
 	projectSetup,
 	PlacementProgress,
-	PlacementView,
+	SetupView,
 	projectPlacement,
 } from "./setup"
 

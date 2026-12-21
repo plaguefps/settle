@@ -1,5 +1,5 @@
 import type { Component } from "effect/ui"
-import { type DecisionClock, type View } from "@settle/protocol"
+import { type DecisionClock, type RoomSnapshot } from "@settle/protocol"
 import { Effect, Option, type Scope } from "effect"
 import { Story } from "effect/ui/testing"
 import { describe, expect, it } from "vite-plus/test"
@@ -14,12 +14,13 @@ const roll: DecisionClock = {
 	timer: { kind: "running", deadline: 1_000_010_000, left: 10_000 },
 }
 
-const withClocks = (version: number, clocks: ReadonlyArray<DecisionClock>): View => ({
+const withClocks = (version: number, clocks: ReadonlyArray<DecisionClock>): RoomSnapshot => ({
 	...frameOf({ game: rollGame, viewer: "B", version }),
 	clocks,
 })
 
-const frameMessage = (view: View) => Message.ReceivedFrame({ epoch: 1, message: view })
+const frameMessage = (snapshot: RoomSnapshot) =>
+	Message.ReceivedFrame({ epoch: 1, message: snapshot })
 
 const App = AppNoDeps
 
@@ -126,7 +127,7 @@ describe("clock countdown", () => {
 	it("takes new absent seats from a view of the same version, as when a seat joins again", () =>
 		run(
 			Effect.gen(function* () {
-				const away: View = { ...withClocks(5, [roll]), absent: ["C"] }
+				const away: RoomSnapshot = { ...withClocks(5, [roll]), absent: ["C"] }
 				const back = withClocks(5, [roll])
 				const s = yield* Story.make(App, { origin, code: Option.some(code), muted: false })
 

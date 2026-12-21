@@ -6,7 +6,7 @@ import {
 	startGame,
 	type SeatId,
 } from "@settle/game-engine"
-import { RoomCode, type View } from "@settle/protocol"
+import { RoomCode, type RoomSnapshot } from "@settle/protocol"
 import { Array, Option, Result } from "effect"
 import { initializeFixtureDeck } from "../../../packages/game-engine/src/deck-fixture"
 import { initApp, type AppModel } from "../src/app/root"
@@ -31,13 +31,13 @@ export const frameOf = ({
 	readonly game: Game
 	readonly viewer: SeatId
 	readonly version: number
-}): View => ({
-	kind: "view",
+}): RoomSnapshot => ({
+	kind: "snapshot",
 	clocks: [],
 	absent: [],
 	bots: [],
 	version,
-	view: {
+	stage: {
 		kind: "playing",
 		viewer,
 		board: game.board,
@@ -46,13 +46,13 @@ export const frameOf = ({
 	},
 })
 
-/** An open connection for `seat` holding `frame`. */
-export const seatedWith = (frame: View): AppModel => ({
+/** An open connection for `seat` holding `snapshot`. */
+export const seatedWith = (snapshot: RoomSnapshot): AppModel => ({
 	...initApp({ origin, code: Option.some(code) }),
 	connection: { kind: "open", epoch: 1, attempt: 0 },
 	joining: "opened",
-	seat: Option.some(frame.view.viewer),
-	held: Option.some(frame),
+	seat: Option.some(snapshot.stage.viewer),
+	held: Option.some(snapshot),
 })
 
 const afterSeven = { kind: "after-roll", dice: [3, 4] } as const

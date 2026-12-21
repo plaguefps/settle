@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html"
 import { type SeatId } from "@settle/game-engine"
-import { type LobbyView } from "@settle/protocol"
+import { type LobbyStage } from "@settle/protocol"
 import { Array, Option } from "effect"
 import { Message } from "../app/message"
 import { ClaimSeat, CreateRoom, inviteLink, type AppModel } from "../app/root"
@@ -14,7 +14,7 @@ const contiguous = (claimed: ReadonlyArray<string>) =>
 	Array.every(claimed, (seat, index) => seat === "ABCD"[index])
 
 /** The first open seat that a taken seat follows: the gap a removal leaves, which the next joiner fills. */
-const firstGap = (lobby: LobbyView) =>
+const firstGap = (lobby: LobbyStage) =>
 	Option.flatMap(
 		Array.findFirstIndex(lobby.seats, seat => !seat.claimed),
 		index =>
@@ -30,7 +30,7 @@ export const lobbyPanel = ({
 	h,
 }: {
 	readonly model: AppModel
-	readonly lobby: LobbyView
+	readonly lobby: LobbyStage
 	/** The seats the host gave to bots. */
 	readonly bots: ReadonlyArray<SeatId>
 	readonly h: Html.H<Message>

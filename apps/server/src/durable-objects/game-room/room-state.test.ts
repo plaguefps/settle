@@ -103,10 +103,10 @@ type Offer = { readonly seat: SeatId; readonly attempt: SetupAttempt | TurnAttem
 
 const offered = (room: RoomState): ReadonlyArray<Offer> =>
 	Array.flatMap(seatsOf(room), (seat): ReadonlyArray<Offer> => {
-		const view = viewFor({ room, viewer: seat })
+		const stage = viewFor({ room, viewer: seat })
 
-		if (view.kind === "placing") {
-			const { progress } = view.view
+		if (stage.kind === "setup") {
+			const { progress } = stage.view
 
 			if (progress.kind === "settlement")
 				return Array.map(progress.legalVertices.slice(0, 3), vertex => ({
@@ -123,8 +123,8 @@ const offered = (room: RoomState): ReadonlyArray<Offer> =>
 			return []
 		}
 
-		if (view.kind !== "playing") return []
-		const { turn, own } = view.view
+		if (stage.kind !== "playing") return []
+		const { turn, own } = stage.view
 
 		const attempts: TurnAttempt[] = (() => {
 			switch (turn.kind) {
@@ -386,35 +386,35 @@ describe("room view values", () => {
 
 		for (const { states: walked, taken } of walks)
 			for (const [index, room] of walked.entries()) {
-				const views = Array.map(seatsOf(room), viewer =>
+				const snapshots = Array.map(seatsOf(room), viewer =>
 					decodeFrame(
 						encodeFrame({
-							kind: "view",
+							kind: "snapshot",
 							clocks: [],
 							absent: [],
 							bots: [],
 							version: room.version,
-							view: viewFor({ room, viewer }),
+							stage: viewFor({ room, viewer }),
 						}),
 					),
 				)
 
-				for (const view of views) {
-					if (view.kind !== "view" || view.view.kind !== "playing") continue
+				for (const snapshot of snapshots) {
+					if (snapshot.kind !== "snapshot" || snapshot.stage.kind !== "playing") continue
 					const cause = Array.get(taken, index - 1)
 					const placed = Option.exists(cause, ({ kind }) => Str.startsWith("place-")(kind))
 
-					expect(view.view.action).toEqual(
+					expect(snapshot.stage.action).toEqual(
 						placed
 							? Option.none()
 							: Option.map(cause, ({ seat, kind }) => ({ seat, kind, auto: false })),
 					)
 
 					// The encoded field holds the actor, kind, and flag alone: no card, resource or hand.
-					expect(Option.map(view.view.action, Record.keys)).toEqual(
-						Option.map(view.view.action, () => ["seat", "kind", "auto"]),
+					expect(Option.map(snapshot.stage.action, Record.keys)).toEqual(
+						Option.map(snapshot.stage.action, () => ["seat", "kind", "auto"]),
 					)
-					Option.map(view.view.action, ({ kind }) => seen.add(kind))
+					Option.map(snapshot.stage.action, ({ kind }) => seen.add(kind))
 				}
 			}
 
@@ -431,20 +431,20 @@ describe("room view values", () => {
 			for (const viewer of seatsOf(room)) {
 				const received = decodeFrame(
 					encodeFrame({
-						kind: "view",
+						kind: "snapshot",
 						clocks: [],
 						absent: [],
 						bots: [],
 						version: room.version,
-						view: viewFor({ room, viewer }),
+						stage: viewFor({ room, viewer }),
 					}),
 				)
 
-				// Every frame built here is a view.
-				if (received.kind !== "view") throw new Error("Expected a view frame")
-				const { view } = received
+				// Every frame built here is a snapshot.
+				if (received.kind !== "snapshot") throw new Error("Expected a snapshot frame")
+				const { stage } = received
 
-				if (view.kind === "lobby") continue
+				if (stage.kind === "lobby") continue
 
 				const truth =
 					room.kind === "playing"
@@ -465,12 +465,12 @@ describe("room view values", () => {
 
 				// The roster holds the viewer.
 				const own = Option.getOrThrow(Array.findFirst(truth, seat => seat.id === viewer))
-				expect(view.view.own.hand).toEqual(own.hand)
+				expect(stage.view.own.hand).toEqual(own.hand)
 				compared++
 
-				if (view.kind === "playing") {
-					expect(view.view.own.development.ready).toEqual(own.ready)
-					expect(view.view.own.development.new).toEqual(own.fresh)
+				if (stage.kind === "playing") {
+					expect(stage.view.own.development.ready).toEqual(own.ready)
+					expect(stage.view.own.development.new).toEqual(own.fresh)
 
 					if (own.ready.length + own.fresh.length > 0) held++
 				}
@@ -479,7 +479,7 @@ describe("room view values", () => {
 					const count = Array.reduce(Resource.literals, 0, (sum, r) => sum + other.hand[r])
 
 					const listedSeats: ReadonlyArray<{ readonly id: SeatId; readonly handCount: number }> =
-						view.view.seats
+						stage.view.seats
 
 					const listed = Option.getOrThrow(
 						Array.findFirst(listedSeats, seat => seat.id === other.id),
@@ -490,7 +490,7 @@ describe("room view values", () => {
 					if (other.id === viewer || handEqual(other.hand, own.hand)) continue
 					differing++
 					// Where hands differ, the frame matches only the viewer's own hand.
-					expect(handEqual(view.view.own.hand, other.hand)).toBe(false)
+					expect(handEqual(stage.view.own.hand, other.hand)).toBe(false)
 				}
 			}
 
@@ -530,12 +530,12 @@ describe("room discards", () => {
 			}
 
 			const encoded = Schema.encodeSync(ServerFrame)({
-				kind: "view",
+				kind: "snapshot",
 				clocks: [],
 				absent: [],
 				bots: [],
 				version: room.version,
-				view,
+				stage: view,
 			})
 
 			expect(occurrencesOf(encoded, '"hand"')).toBe(1)
@@ -747,12 +747,19 @@ describe("room seat authority", () => {
 
 		for (const room of states.slice(0, 80))
 			for (const viewer of seatsOf(room)) {
-				const view = viewFor({ room, viewer })
-				expect(view.viewer).toBe(viewer)
+				const stage = viewFor({ room, viewer })
+				expect(stage.viewer).toBe(viewer)
 
-				if (view.kind !== "lobby") expect(view.view.own.id).toBe(viewer)
+				if (stage.kind !== "lobby") expect(stage.view.own.id).toBe(viewer)
 				expect(() =>
-					encode({ kind: "view", clocks: [], absent: [], bots: [], version: room.version, view }),
+					encode({
+						kind: "snapshot",
+						clocks: [],
+						absent: [],
+						bots: [],
+						version: room.version,
+						stage,
+					}),
 				).not.toThrow()
 			}
 	})
@@ -1451,21 +1458,21 @@ describe("room storage", () => {
 				expect(rebuilt.room.version).toBe(live.version)
 				expect(
 					encode({
-						kind: "view",
+						kind: "snapshot",
 						clocks: [],
 						absent: [],
 						bots: [],
 						version: rebuilt.room.version,
-						view: after,
+						stage: after,
 					}),
 				).toBe(
 					encode({
-						kind: "view",
+						kind: "snapshot",
 						clocks: [],
 						absent: [],
 						bots: [],
 						version: live.version,
-						view: before,
+						stage: before,
 					}),
 				)
 			}

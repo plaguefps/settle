@@ -1,4 +1,4 @@
-import type { DecisionClock, LastAction, View } from "@settle/protocol"
+import type { DecisionClock, LastAction, RoomSnapshot } from "@settle/protocol"
 import {
 	attemptTurn,
 	projectDraw,
@@ -36,13 +36,13 @@ const viewWith = ({
 	readonly version: number
 	readonly clocks: ReadonlyArray<DecisionClock>
 	readonly action: Option.Option<LastAction>
-}): View => {
+}): RoomSnapshot => {
 	const base = frameOf({ game, viewer, version })
 
 	return {
 		...base,
 		clocks,
-		view: base.view.kind === "playing" ? { ...base.view, action } : base.view,
+		stage: base.stage.kind === "playing" ? { ...base.stage, action } : base.stage,
 	}
 }
 

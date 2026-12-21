@@ -19,7 +19,7 @@ const stat = cva("flex flex-col items-center rounded-sm px-0.5", {
 
 /** The seats the game waits for now. */
 const activeSeats = (table: Table): ReadonlyArray<SeatId> => {
-	if (table.kind === "placing")
+	if (table.kind === "setup")
 		return table.view.progress.kind === "complete" ? [] : [table.view.progress.seat]
 
 	const { phase } = table.view

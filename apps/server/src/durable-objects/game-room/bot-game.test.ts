@@ -1,5 +1,11 @@
 import type { SeatId } from "@settle/game-engine"
-import type { ClientMessage, LobbyView, PlacingView, PlayingView, RoomView } from "@settle/protocol"
+import type {
+	ClientMessage,
+	LobbyStage,
+	PlayingStage,
+	RoomStage,
+	SetupStage,
+} from "@settle/protocol"
 import { decide, type BotAttempt, type BotView } from "@settle/bots"
 import { createBaseBoard } from "@settle/game-model"
 import { Array, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
@@ -249,21 +255,18 @@ describe("bot input", () => {
 		// Each line fails type checking unless the bot's variant is within the sent view.
 		const playing: WithinSeatView<
 			Extract<BotView, { readonly kind: "playing" }>,
-			PlayingView
+			PlayingStage
 		> = true
 
-		const placing: WithinSeatView<
-			Extract<BotView, { readonly kind: "placing" }>,
-			PlacingView
-		> = true
+		const placing: WithinSeatView<Extract<BotView, { readonly kind: "setup" }>, SetupStage> = true
 
-		const lobby: WithinSeatView<Extract<BotView, { readonly kind: "lobby" }>, LobbyView> = true
-		const kinds: Same<BotView["kind"], RoomView["kind"]> = true
+		const lobby: WithinSeatView<Extract<BotView, { readonly kind: "lobby" }>, LobbyStage> = true
+		const kinds: Same<BotView["kind"], RoomStage["kind"]> = true
 
 		// The checker itself refuses a variant carrying an extra optional field.
 		const widened: WithinSeatView<
 			Extract<BotView, { readonly kind: "playing" }> & Partial<{ readonly game: unknown }>,
-			PlayingView
+			PlayingStage
 		> = false
 
 		expect([playing, placing, lobby, kinds, widened]).toEqual([true, true, true, true, false])

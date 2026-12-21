@@ -1,21 +1,21 @@
 import { type PlayerView, type TradeOffer, TradeResponse } from "@settle/game-engine"
-import { type LastAction, type RoomView } from "@settle/protocol"
+import { type LastAction, type RoomStage } from "@settle/protocol"
 import { Array, Option, Schema } from "effect"
 import { offerOf, rollOf, waitsOnViewer } from "../app/log"
 import { type SoundId } from "./catalog"
 
-type PlayView = Exclude<RoomView, { kind: "lobby" }>
+type PlayStage = Exclude<RoomStage, { kind: "lobby" }>
 
-const piecesOf = (view: PlayView) =>
-	view.kind === "placing"
+const piecesOf = (stage: PlayStage) =>
+	stage.kind === "setup"
 		? {
-				roads: view.view.roads,
-				buildings: Array.map(view.view.settlements, piece => ({
+				roads: stage.view.roads,
+				buildings: Array.map(stage.view.settlements, piece => ({
 					...piece,
 					kind: "settlement" as const,
 				})),
 			}
-		: { roads: view.view.roads, buildings: view.view.buildings }
+		: { roads: stage.view.roads, buildings: stage.view.buildings }
 
 const tradeResponseEqual = Schema.toEquivalence(TradeResponse)
 
@@ -49,8 +49,8 @@ export const cuesForChange = ({
 	after,
 	action,
 }: {
-	readonly before: Option.Option<RoomView>
-	readonly after: RoomView
+	readonly before: Option.Option<RoomStage>
+	readonly after: RoomStage
 	readonly action: Option.Option<LastAction>
 }): ReadonlyArray<SoundId> => {
 	if (Option.isNone(before) || after.kind === "lobby") return []

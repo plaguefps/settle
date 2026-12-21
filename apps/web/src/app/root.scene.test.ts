@@ -48,12 +48,12 @@ describe("lobby", () => {
 			connection: { kind: "open", epoch: 1, attempt: 0 },
 			seat: Option.some("A"),
 			held: Option.some({
-				kind: "view",
+				kind: "snapshot",
 				clocks: [],
 				absent: [],
 				bots: [],
 				version: 3,
-				view: {
+				stage: {
 					kind: "lobby",
 					viewer: "A",
 					host: "A",
@@ -110,12 +110,12 @@ describe("seat removal", () => {
 		connection: { kind: "open", epoch: 1, attempt: 0 },
 		seat: Option.some(viewer),
 		held: Option.some({
-			kind: "view",
+			kind: "snapshot",
 			clocks: [],
 			absent: [],
 			bots,
 			version: 3,
-			view: {
+			stage: {
 				kind: "lobby",
 				viewer,
 				host: "A",

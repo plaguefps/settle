@@ -89,10 +89,10 @@ const finish = (log, path) => {
 }
 
 const elideBoard = frame => {
-	if (frame.kind !== "view") return frame
-	const { board, ...view } = frame.view
+	if (frame.kind !== "snapshot") return frame
+	const { board, ...stage } = frame.stage
 
-	return { ...frame, view: { ...view, board: `sha256:${sha256(JSON.stringify(board))}` } }
+	return { ...frame, stage: { ...stage, board: `sha256:${sha256(JSON.stringify(board))}` } }
 }
 
 // HTTP ------------------------------------------------------------------------
@@ -219,7 +219,7 @@ const connect = (log, code, seat, cookie) =>
 			Object.defineProperty(entry, "raw", { value: frame, enumerable: false })
 			client.frames.push(entry)
 
-			if (frame.kind === "view") client.latest = frame
+			if (frame.kind === "snapshot") client.latest = frame
 
 			for (const listener of client.listeners) listener()
 		}
@@ -274,7 +274,7 @@ const waitFrame = (client, predicate, from, timeout = frameTimeout) =>
 		scan()
 	})
 
-const firstView = client => waitFrame(client, frame => frame.kind === "view", 0)
+const firstView = client => waitFrame(client, frame => frame.kind === "snapshot", 0)
 
 const replyId = frame => (frame.kind === "accepted" ? frame.id : someValue(frame.id))
 
@@ -298,7 +298,7 @@ const send = async (log, client, clients, message, label = message.kind) => {
 
 	if (reply.raw.kind === "accepted")
 		views = await Promise.all(
-			opened.map(each => waitFrame(each, frame => frame.kind === "view", marks.get(each))),
+			opened.map(each => waitFrame(each, frame => frame.kind === "snapshot", marks.get(each))),
 		)
 
 	// The plan's metric: submit to the last socket's View. A rejection has no Views, so it times the reply.
@@ -316,7 +316,7 @@ const send = async (log, client, clients, message, label = message.kind) => {
 		seat: client.seat,
 		id: message.id,
 		reply: reply.frame,
-		views: views.map(view => ({ version: view.raw.version, viewer: view.raw.view.viewer })),
+		views: views.map(view => ({ version: view.raw.version, viewer: view.raw.stage.viewer })),
 		elapsedMs: Number(elapsed.toFixed(3)),
 	})
 
@@ -369,13 +369,13 @@ const isVector = value =>
 const audit = (frame, seat) => {
 	const problems = []
 
-	if (frame.kind !== "view") return problems
-	const view = frame.view
+	if (frame.kind !== "snapshot") return problems
+	const stage = frame.stage
 
-	if (view.viewer !== seat) problems.push(`viewer ${view.viewer} on ${seat}'s socket`)
+	if (stage.viewer !== seat) problems.push(`viewer ${stage.viewer} on ${seat}'s socket`)
 
-	if (view.kind !== "lobby" && view.view.own.id !== seat)
-		problems.push(`own seat ${view.view.own.id} on ${seat}'s socket`)
+	if (stage.kind !== "lobby" && stage.view.own.id !== seat)
+		problems.push(`own seat ${stage.view.own.id} on ${seat}'s socket`)
 
 	const walk = (value, path) => {
 		if (!value || typeof value !== "object") return
@@ -403,7 +403,7 @@ const audit = (frame, seat) => {
 		}
 	}
 
-	const { board: _board, ...rest } = view
+	const { board: _board, ...rest } = stage
 	walk(rest, "")
 
 	return problems
@@ -441,31 +441,31 @@ const discardFrom = (hand, required) => {
 
 /** The attempt this viewer would take now, or undefined when its view offers none. */
 const chooseAttempt = (frame, { build = false } = {}) => {
-	if (!frame || frame.kind !== "view") return undefined
-	const { view } = frame
+	if (!frame || frame.kind !== "snapshot") return undefined
+	const { stage } = frame
 
-	if (view.kind === "placing") {
-		const progress = view.view.progress
+	if (stage.kind === "setup") {
+		const progress = stage.view.progress
 
 		if (progress.kind === "settlement")
 			return {
 				expected: progress.expected,
-				seat: view.viewer,
+				seat: stage.viewer,
 				placement: { kind: "settlement", vertex: progress.legalVertices[0] },
 			}
 
 		if (progress.kind === "road")
 			return {
 				expected: progress.expected,
-				seat: view.viewer,
+				seat: stage.viewer,
 				placement: { kind: "road", edge: progress.legalEdges[0] },
 			}
 
 		return undefined
 	}
 
-	if (view.kind !== "playing") return undefined
-	const turn = view.view.turn
+	if (stage.kind !== "playing") return undefined
+	const turn = stage.view.turn
 
 	switch (turn.kind) {
 		case "awaiting-roll":
@@ -476,7 +476,7 @@ const chooseAttempt = (frame, { build = false } = {}) => {
 			return {
 				kind: "discard",
 				expected: turn.expected,
-				cards: discardFrom(view.view.own.hand, turn.required),
+				cards: discardFrom(stage.view.own.hand, turn.required),
 			}
 		case "moving-robber":
 			return turn.moves[0]
@@ -512,7 +512,7 @@ const playOne = async (log, clients, options) => {
 }
 
 const phaseOf = client =>
-	client.latest?.view.kind === "playing" ? client.latest.view.view.phase : undefined
+	client.latest?.stage.kind === "playing" ? client.latest.stage.view.phase : undefined
 
 const activeSeat = clients => phaseOf(clients[0])?.seat
 
@@ -547,9 +547,9 @@ const openRoom = async (log, count) => {
 			waitFrame(
 				client,
 				frame =>
-					frame.kind === "view" &&
-					frame.view.kind === "lobby" &&
-					frame.view.seats.filter(each => each.claimed).length === count,
+					frame.kind === "snapshot" &&
+					frame.stage.kind === "lobby" &&
+					frame.stage.seats.filter(each => each.claimed).length === count,
 				0,
 			),
 		),
@@ -561,7 +561,7 @@ const openRoom = async (log, count) => {
 const startRoom = (log, clients) => send(log, clients[0], clients, { kind: "start", id: nextId++ })
 
 const playSetup = async (log, clients) => {
-	while (clients[0].latest.view.kind === "placing") await playOne(log, clients)
+	while (clients[0].latest.stage.kind === "setup") await playOne(log, clients)
 }
 
 const closeAll = async clients => {
@@ -572,7 +572,7 @@ const closeAll = async clients => {
 const versionOf = client => client.latest?.version
 
 const revisionOf = client =>
-	client.latest?.view.kind === "playing" ? client.latest.view.view.revision : undefined
+	client.latest?.stage.kind === "playing" ? client.latest.stage.view.revision : undefined
 
 const quiet = async (clients, marks, ms = 1000) => {
 	await sleep(ms)
@@ -593,7 +593,7 @@ const lanes = {
 		const { reply } = await startRoom(log, clients)
 
 		const views = clients.map(client =>
-			client.frames.slice(marks.get(client)).filter(entry => entry.raw.kind === "view"),
+			client.frames.slice(marks.get(client)).filter(entry => entry.raw.kind === "snapshot"),
 		)
 
 		const accepted = clients[0].frames
@@ -604,7 +604,7 @@ const lanes = {
 
 		for (const [index, client] of clients.entries())
 			console.log(
-				`view on ${client.seat}: ${views[index].map(entry => `viewer=${entry.raw.view.viewer} kind=${entry.raw.view.kind}`).join(", ")}`,
+				`view on ${client.seat}: ${views[index].map(entry => `viewer=${entry.raw.stage.viewer} kind=${entry.raw.stage.kind}`).join(", ")}`,
 			)
 
 		check(
@@ -616,7 +616,7 @@ const lanes = {
 			log,
 			"each socket receives one view for its own seat",
 			views.every(
-				(list, index) => list.length === 1 && list[0].raw.view.viewer === clients[index].seat,
+				(list, index) => list.length === 1 && list[0].raw.stage.viewer === clients[index].seat,
 			),
 		)
 		await closeAll(clients)
@@ -802,8 +802,8 @@ const lanes = {
 
 		// Control: the auditor must flag a planted opponent hand, viewer mismatch, and deck.
 		const planted = structuredClone(clients[0].latest)
-		planted.view.view.seats[1].hand = clients[1].latest.view.view.own.hand
-		planted.view.view.remaining = ["knight"]
+		planted.stage.view.seats[1].hand = clients[1].latest.stage.view.own.hand
+		planted.stage.view.remaining = ["knight"]
 		const plantedProblems = audit(planted, "B")
 		check(log, "control: the auditor flags a planted leak", plantedProblems.length >= 3, {
 			plantedProblems,
@@ -811,8 +811,8 @@ const lanes = {
 
 		const ownHands = clients.map(client => ({
 			seat: client.seat,
-			own: client.latest.view.view.own.hand,
-			counts: client.latest.view.view.seats.map(seat => [seat.id, seat.handCount]),
+			own: client.latest.stage.view.own.hand,
+			counts: client.latest.stage.view.seats.map(seat => [seat.id, seat.handCount]),
 		}))
 
 		const consistent = ownHands.every(({ seat, own }) =>
@@ -834,7 +834,7 @@ const lanes = {
 		await startRoom(log, clients)
 		await playSetup(log, clients)
 		const [a, b] = clients
-		const roll = a.latest.view.view.turn
+		const roll = a.latest.stage.view.turn
 		check(log, "seat A holds a captured roll attempt", roll.kind === "awaiting-roll", {
 			turn: roll.kind,
 		})
@@ -852,7 +852,7 @@ const lanes = {
 		check(
 			log,
 			"no socket receives a new view",
-			extra.every(entry => entry.frame.kind !== "view"),
+			extra.every(entry => entry.frame.kind !== "snapshot"),
 			{ frames: extra },
 		)
 		check(
@@ -890,7 +890,7 @@ const lanes = {
 			a = clients[0]
 
 			for (let guard = 0; guard < 300 && !attempt; guard++) {
-				const turn = a.latest.view.view.turn
+				const turn = a.latest.stage.view.turn
 
 				if (turn.kind === "actions")
 					attempt = turn.builds.find(build => build.target.kind === "road") ?? turn.builds[0]
@@ -898,7 +898,7 @@ const lanes = {
 				if (attempt) break
 
 				// Trade with the bank for whichever road resource seat A lacks, when its view offers one.
-				const hand = a.latest.view.view.own.hand
+				const hand = a.latest.stage.view.own.hand
 				const missing = ["brick", "lumber"].find(resource => hand[resource] === 0)
 
 				const trade =
@@ -916,15 +916,16 @@ const lanes = {
 		check(log, "seat A reaches a turn with a build attempt", Boolean(attempt), { attempt })
 
 		if (attempt) {
-			const roads = view => view.view.roads.length
-			const before = roads(a.latest.view)
+			const roads = stage => stage.view.roads.length
+			const before = roads(a.latest.stage)
 			const first = await submit(log, a, clients, attempt, `build-${attempt.target.kind} #1`)
 			const second = await submit(log, a, clients, attempt, `build-${attempt.target.kind} #2`)
 
-			const pieces = view =>
+			const pieces = stage =>
 				attempt.target.kind === "road"
-					? view.view.roads.filter(road => road.edge === attempt.target.edge).length
-					: view.view.buildings.filter(building => building.vertex === attempt.target.vertex).length
+					? stage.view.roads.filter(road => road.edge === attempt.target.edge).length
+					: stage.view.buildings.filter(building => building.vertex === attempt.target.vertex)
+							.length
 
 			check(log, "the first submit is accepted", first.reply.kind === "accepted", {
 				reply: first.reply,
@@ -940,8 +941,8 @@ const lanes = {
 			check(
 				log,
 				"exactly one piece exists at the target",
-				clients.every(client => pieces(client.latest.view) === 1),
-				{ target: attempt.target, roadsBefore: before, roadsAfter: roads(a.latest.view) },
+				clients.every(client => pieces(client.latest.stage) === 1),
+				{ target: attempt.target, roadsBefore: before, roadsAfter: roads(a.latest.stage) },
 			)
 		}
 
@@ -1016,13 +1017,16 @@ const lanes = {
 		check(
 			log,
 			"it is seat B's view",
-			first.raw.view.viewer === "B" && first.raw.view.view.own.id === "B",
+			first.raw.stage.viewer === "B" && first.raw.stage.view.own.id === "B",
 		)
 		check(
 			log,
 			"it is at the current version and revision",
-			first.raw.version === current.version && first.raw.view.view.revision === current.revision,
-			{ current, received: { version: first.raw.version, revision: first.raw.view.view.revision } },
+			first.raw.version === current.version && first.raw.stage.view.revision === current.revision,
+			{
+				current,
+				received: { version: first.raw.version, revision: first.raw.stage.view.revision },
+			},
 		)
 		check(
 			log,
@@ -1091,7 +1095,7 @@ const lanes = {
 			log,
 			"no bad frame produced a view",
 			[json, unknown, large].every(entry =>
-				entry.extra.every(frame => frame.frame.kind !== "view"),
+				entry.extra.every(frame => frame.frame.kind !== "snapshot"),
 			),
 		)
 		const again = await connect(log, code, "C", cookies.C)

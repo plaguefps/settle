@@ -12,7 +12,7 @@ import {
 	resolveDevelopmentDeck,
 	resolveRoll,
 	Setup,
-	SetupView,
+	SetupProjection,
 	standardDeck,
 	startGame,
 	TurnResult,
@@ -26,12 +26,12 @@ import {
 	ClientFrame,
 	ClientMessage,
 	joinRequested,
-	PlayingView,
+	PlayingStage,
 	RoomCode,
 	roomPaths,
 	ServerFrame,
 	ServerMessage,
-	type RoomView,
+	type RoomStage,
 } from "./index"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
@@ -102,7 +102,7 @@ const game = (() => {
 	)
 })()
 
-const playing = (viewer: SeatId): RoomView => ({
+const playing = (viewer: SeatId): RoomStage => ({
 	kind: "playing",
 	viewer,
 	board,
@@ -131,12 +131,12 @@ const endTurn = (() => {
 
 const serverMessages: readonly ServerMessage[] = [
 	{
-		kind: "view",
+		kind: "snapshot",
 		clocks: [],
 		absent: [],
 		bots: [],
 		version: 0,
-		view: {
+		stage: {
 			kind: "lobby",
 			viewer: "B",
 			host: "A",
@@ -150,36 +150,36 @@ const serverMessages: readonly ServerMessage[] = [
 		},
 	},
 	{
-		kind: "view",
+		kind: "snapshot",
 		clocks: [],
 		absent: [],
 		bots: [],
 		version: 3,
-		view: {
-			kind: "placing",
+		stage: {
+			kind: "setup",
 			viewer: "A",
 			board,
 			view: projectPlacement({ setup: placed.first, viewer: "A" }),
 		},
 	},
 	{
-		kind: "view",
+		kind: "snapshot",
 		clocks: [],
 		absent: [],
 		bots: [],
 		version: 3,
-		view: {
-			kind: "placing",
+		stage: {
+			kind: "setup",
 			viewer: "C",
 			board,
 			view: projectPlacement({ setup: placed.first, viewer: "C" }),
 		},
 	},
-	{ kind: "view", clocks: [], absent: [], bots: [], version: 20, view: playing("A") },
+	{ kind: "snapshot", clocks: [], absent: [], bots: [], version: 20, stage: playing("A") },
 	{
-		kind: "view",
+		kind: "snapshot",
 		version: 20,
-		view: playing("C"),
+		stage: playing("C"),
 		absent: ["D"],
 		bots: ["B"],
 		clocks: [
@@ -267,19 +267,19 @@ describe("server messages", () => {
 		}
 	})
 
-	it("refuse an encoded Game wherever a view could appear", () => {
+	it("refuse an encoded Game wherever a stage could appear", () => {
 		const encoded = Schema.encodeSync(Schema.toCodecJson(Game))(game)
 
 		for (const candidate of [
 			encoded,
-			{ kind: "view", clocks: [], absent: [], bots: [], version: 1, view: encoded },
+			{ kind: "snapshot", clocks: [], absent: [], bots: [], version: 1, stage: encoded },
 			{
-				kind: "view",
+				kind: "snapshot",
 				clocks: [],
 				absent: [],
 				bots: [],
 				version: 1,
-				view: { kind: "playing", viewer: "A", board, view: encoded },
+				stage: { kind: "playing", viewer: "A", board, view: encoded },
 			},
 		])
 			expect(Result.isFailure(Schema.decodeUnknownResult(ServerMessage)(candidate))).toBe(true)
@@ -287,34 +287,34 @@ describe("server messages", () => {
 
 	it("cannot carry another seat's hand", () => {
 		const own = encodeServer({
-			kind: "view",
+			kind: "snapshot",
 			clocks: [],
 			absent: [],
 			bots: [],
 			version: 1,
-			view: playing("A"),
+			stage: playing("A"),
 		})
 
-		// Seat B's projection relabelled for seat A: the frame's viewer and its only hand disagree.
+		// Seat B's projection relabelled for seat A: the stage's viewer and its only hand disagree.
 		const relabelled = {
-			kind: "view",
+			kind: "snapshot",
 			clocks: [],
 			absent: [],
 			bots: [],
 			version: 1,
-			view: { ...playing("B"), viewer: "A" },
+			stage: { ...playing("B"), viewer: "A" },
 		}
 
 		expect(Result.isFailure(Schema.decodeUnknownResult(ServerMessage)(relabelled))).toBe(true)
 
 		expect(() =>
 			Schema.encodeSync(ServerMessage)({
-				kind: "view",
+				kind: "snapshot",
 				clocks: [],
 				absent: [],
 				bots: [],
 				version: 1,
-				view: { ...playing("B"), viewer: "A" },
+				stage: { ...playing("B"), viewer: "A" },
 			}),
 		).toThrow()
 
@@ -328,12 +328,12 @@ describe("server messages", () => {
 		}
 
 		const text = encodeServer({
-			kind: "view",
+			kind: "snapshot",
 			clocks: [],
 			absent: [],
 			bots: [],
 			version: 1,
-			view: { kind: "playing", viewer: "A", board, view: leaky, action: Option.none() },
+			stage: { kind: "playing", viewer: "A", board, view: leaky, action: Option.none() },
 		})
 
 		expect(occurrences(text, '"hand"')).toBe(1)
@@ -360,11 +360,19 @@ describe("server messages", () => {
 	it("reaches no server-only engine schema", () => {
 		const { nodes } = reachable(ServerMessage.ast)
 
-		for (const forbidden of [Game, GameProgress, Activity, TurnResult, Setup, SetupView, DrawView])
+		for (const forbidden of [
+			Game,
+			GameProgress,
+			Activity,
+			TurnResult,
+			Setup,
+			SetupProjection,
+			DrawView,
+		])
 			expect(nodes.has(forbidden.ast)).toBe(false)
 
-		// The walk does reach the schemas a view is built from.
-		expect(nodes.has(PlayingView.ast)).toBe(true)
+		// The walk does reach the schemas a snapshot is built from.
+		expect(nodes.has(PlayingStage.ast)).toBe(true)
 	})
 })
 

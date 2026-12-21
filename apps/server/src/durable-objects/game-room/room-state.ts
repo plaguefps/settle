@@ -29,7 +29,7 @@ import {
 	type Rejection,
 	type RoomRefusal,
 	RoomVersion,
-	type RoomView,
+	type RoomStage,
 } from "@settle/protocol"
 import { Array, Context, Effect, Option, Result, Schema } from "effect"
 import { Mac } from "effect/crypto"
@@ -669,14 +669,14 @@ export const settle = Effect.fn(function* (room: RoomState) {
 	}
 })
 
-/** Projects the room for one seat. This is the only source of `View` content. */
+/** Projects the room for one seat. This is the only source of `RoomSnapshot` stage content. */
 export const viewFor = ({
 	room,
 	viewer,
 }: {
 	readonly room: RoomState
 	readonly viewer: SeatId
-}): RoomView => {
+}): RoomStage => {
 	switch (room.kind) {
 		case "lobby":
 			return {
@@ -691,7 +691,7 @@ export const viewFor = ({
 			}
 		case "placing":
 			return {
-				kind: "placing",
+				kind: "setup",
 				viewer,
 				board: room.setup.board,
 				view: projectPlacement({ setup: room.setup, viewer }),

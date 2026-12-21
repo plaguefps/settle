@@ -68,17 +68,17 @@ describe("a player alone with two bots", () => {
 			for (const text of received(A)) {
 				const message = yield* Schema.decodeEffect(ServerFrame)(text)
 
-				if (message.kind !== "view") continue
+				if (message.kind !== "snapshot") continue
 				expect(message.absent).toEqual([])
 
-				if (message.view.kind === "lobby") continue
+				if (message.stage.kind === "lobby") continue
 				expect(message.bots).toEqual(["B", "C"])
-				expect(message.view.view.own.id).toBe("A")
+				expect(message.stage.view.own.id).toBe("A")
 
 				// What a bot does is its own move, never the room's for a player.
-				if (message.view.kind !== "playing") continue
-				expect(Option.exists(message.view.action, ({ auto }) => auto)).toBe(false)
-				Option.map(message.view.action, ({ seat, kind }) => kind === "roll" && rolled.add(seat))
+				if (message.stage.kind !== "playing") continue
+				expect(Option.exists(message.stage.action, ({ auto }) => auto)).toBe(false)
+				Option.map(message.stage.action, ({ seat, kind }) => kind === "roll" && rolled.add(seat))
 			}
 
 			expect([...rolled]).toEqual(["A", "B", "C"])

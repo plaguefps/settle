@@ -21,9 +21,9 @@ import {
 import {
 	ClientMessage,
 	type LastAction,
-	type RoomView,
+	type RoomSnapshot,
+	type RoomStage,
 	type ServerMessage,
-	type View,
 } from "@settle/protocol"
 import { Array, Option, Result, Schema, String as Str } from "effect"
 import { Component, Renderer } from "effect/ui"
@@ -44,10 +44,10 @@ type Return = { readonly model: AppModel; readonly commands: ReadonlyArray<Issue
 
 const isSend = Schema.is(Schema.Struct({ message: ClientMessage }))
 
-const viewOf = (table: Table, viewer: SeatId, action: Option.Option<LastAction>): RoomView =>
+const stageOf = (table: Table, viewer: SeatId, action: Option.Option<LastAction>): RoomStage =>
 	table.kind === "placing"
 		? {
-				kind: "placing",
+				kind: "setup",
 				viewer,
 				board: table.setup.board,
 				view: projectPlacement({ setup: table.setup, viewer }),
@@ -138,17 +138,17 @@ export const rollingRoom = ({
 	let rolls = dice
 	let action = Option.none<LastAction>()
 
-	const frameFor = (viewer: SeatId): View => ({
-		kind: "view",
+	const frameFor = (viewer: SeatId): RoomSnapshot => ({
+		kind: "snapshot",
 		clocks: [],
 		absent: [],
 		bots: [],
 		version,
-		view: viewOf(table, viewer, action),
+		stage: stageOf(table, viewer, action),
 	})
 
-	// Each watched seat's tab, as the room found it, and every view pushed to it since.
-	const watched = new Map<SeatId, { readonly start: AppModel; frames: Array<View> }>(
+	// Each watched seat's tab, as the room found it, and every snapshot pushed to it since.
+	const watched = new Map<SeatId, { readonly start: AppModel; frames: Array<RoomSnapshot> }>(
 		Array.map(watching, seat => [seat, { start: seatedWith(frameFor(seat)), frames: [] }] as const),
 	)
 

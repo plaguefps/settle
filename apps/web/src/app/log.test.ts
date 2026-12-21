@@ -1,4 +1,4 @@
-import type { LastAction, RoomView } from "@settle/protocol"
+import type { LastAction, RoomStage } from "@settle/protocol"
 import {
 	attemptPlacement,
 	attemptTurn,
@@ -22,10 +22,10 @@ import { absenceLines, appendLog, describeChange, logLimit, waitsOnViewer } from
 
 const viewers = ["A", "B", "C"] as const
 
-const playing = (game: Game, viewer: SeatId) => frameOf({ game, viewer, version: 5 }).view
+const playing = (game: Game, viewer: SeatId) => frameOf({ game, viewer, version: 5 }).stage
 
-const placing = (setup: Setup, viewer: SeatId): RoomView => ({
-	kind: "placing",
+const placing = (setup: Setup, viewer: SeatId): RoomStage => ({
+	kind: "setup",
 	viewer,
 	board: setup.board,
 	view: projectPlacement({ setup, viewer }),
@@ -37,8 +37,8 @@ const told = ({
 	action,
 	absent,
 }: {
-	readonly before: RoomView
-	readonly after: RoomView
+	readonly before: RoomStage
+	readonly after: RoomStage
 	readonly action: Option.Option<LastAction>
 	readonly absent: ReadonlyArray<SeatId>
 }) => describeChange({ before: Option.some(before), after, action, absent })

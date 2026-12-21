@@ -78,7 +78,7 @@ const track = page => {
 		socket.on("framereceived", ({ payload }) => {
 			const frame = decode(String(payload))
 
-			if (frame.kind === "view") wire.last = Option.some(frame)
+			if (frame.kind === "snapshot") wire.last = Option.some(frame)
 			else wire.replies.push(frame)
 		})
 	})
@@ -87,7 +87,7 @@ const track = page => {
 const lastFrame = page => Option.getOrThrow(wires.get(page).last)
 
 /** The seat's own view, as the room last sent it. */
-const viewOf = page => lastFrame(page).view.view
+const viewOf = page => lastFrame(page).stage.view
 
 const until = (what, ready) =>
 	Effect.gen(function* () {
@@ -2224,7 +2224,7 @@ const soloJourney = browser =>
 		const connection = yield* p(() => page.locator("#status-banner").textContent())
 		assert.match(connection, /^Connected\./)
 
-		const views = Array.filter(frames, Str.includes('"kind":"view"'))
+		const views = Array.filter(frames, Str.includes('"kind":"snapshot"'))
 		assert.ok(views.length > 100, "the runner read the room's frames")
 
 		for (const frame of views) {
@@ -2253,7 +2253,7 @@ const openTab = context =>
 			socket.on("framereceived", ({ payload }) => {
 				const frame = decode(String(payload))
 
-				if (frame.kind === "view") views.push(frame)
+				if (frame.kind === "snapshot") views.push(frame)
 			})
 		})
 
@@ -2329,12 +2329,12 @@ const pauseJourney = browser =>
 				yield* record(name, {
 					awayMillis: opened - closed,
 					versions: [before.version, after.version],
-					progress: after.view.view.progress.kind,
+					progress: after.stage.view.progress.kind,
 					clocks: [before.clocks, after.clocks],
 					shown: [clockBefore, clockAfter],
 				})
 				assert.equal(after.version, before.version, "the room made no move while nobody was there")
-				assert.deepEqual(after.view, before.view)
+				assert.deepEqual(after.stage, before.stage)
 
 				return { before, after, tab: back }
 			})
@@ -2342,8 +2342,8 @@ const pauseJourney = browser =>
 		// Seat B's bot has placed its settlement and pauses before its road.
 		yield* logShows(lobby.page, "^Seat B built a settlement$")
 		const mid = yield* leaveAndReturn(lobby, "pause-bot-turn")
-		assert.equal(mid.after.view.view.progress.seat, "B")
-		assert.equal(mid.after.view.view.progress.kind, "waiting")
+		assert.equal(mid.after.stage.view.progress.seat, "B")
+		assert.equal(mid.after.stage.view.progress.kind, "waiting")
 		assert.deepEqual(mid.after.clocks, mid.before.clocks)
 
 		// The bots go on once the player is back, and hand over the player's second placement.

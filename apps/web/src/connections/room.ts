@@ -4,7 +4,7 @@ import {
 	ServerFrame,
 	type ClientMessage,
 	type RoomCode,
-	type View,
+	type RoomSnapshot,
 } from "@settle/protocol"
 import {
 	Array,
@@ -240,33 +240,34 @@ export const sendMessage = (message: ClientMessage) =>
 		),
 	)
 
-/** A frame's place in the order the room sent them: its version, generation and revision. */
-const viewOrder = (frame: View) => {
-	const { view } = frame
+/** A snapshot's place in the order the room sent them: its version, generation and revision. */
+const viewOrder = (snapshot: RoomSnapshot) => {
+	const { stage } = snapshot
 
 	return [
-		frame.version,
-		view.kind === "lobby" ? -1 : view.view.generation,
-		view.kind === "playing" ? view.view.revision : -1,
+		snapshot.version,
+		stage.kind === "lobby" ? -1 : stage.view.generation,
+		stage.kind === "playing" ? stage.view.revision : -1,
 	] as const
 }
 
-/** Names a view. A newer view has another name; new clocks for the same view do not. */
-export const viewName = (frame: View) => Array.join(Array.map(viewOrder(frame), String), ":")
+/** Names a snapshot. A newer snapshot has another name; new clocks for the same snapshot do not. */
+export const viewName = (snapshot: RoomSnapshot) =>
+	Array.join(Array.map(viewOrder(snapshot), String), ":")
 
 const keyOrder = Order.Tuple([Order.Number, Order.Number, Order.Number])
 
 /**
- * True when `incoming` is newer than the view held. Views are ordered by the
- * room version, then generation and revision; an equal or older view is a
+ * True when `incoming` is newer than the snapshot held. Snapshots are ordered by the
+ * room version, then generation and revision; an equal or older snapshot is a
  * duplicate or arrived out of order, and is dropped.
  */
 export const isNewer = ({
 	held,
 	incoming,
 }: {
-	readonly held: Option.Option<View>
-	readonly incoming: View
+	readonly held: Option.Option<RoomSnapshot>
+	readonly incoming: RoomSnapshot
 }) =>
 	Option.match(held, {
 		onNone: () => true,

@@ -44,10 +44,10 @@ const started = (seats: ReadonlyArray<SeatId>) => {
 const nextPlacement = (room: RoomState): Option.Option<SetupAttempt> =>
 	Array.findFirst(
 		Array.map(room.seats, ({ seat }) => viewFor({ room, viewer: seat })),
-		view => {
-			if (view.kind !== "placing") return Option.none()
-			const { progress } = view.view
-			const seat = view.viewer
+		stage => {
+			if (stage.kind !== "setup") return Option.none()
+			const { progress } = stage.view
+			const seat = stage.viewer
 
 			if (progress.kind === "settlement")
 				return Option.map(Array.head(progress.legalVertices), vertex => ({

@@ -1,5 +1,5 @@
 import type { Pieces } from "../canvas/board-renderer"
-import type { PlacementView, PlayerView, PublicSeat, SeatId } from "@settle/game-engine"
+import type { PlayerView, PublicSeat, SeatId, SetupView } from "@settle/game-engine"
 import type { Board, HexId } from "@settle/game-model"
 import { Array, Option } from "effect"
 import { viewName } from "../connections/room"
@@ -9,10 +9,10 @@ import { type AppModel } from "./root"
 /** What one screen shows of the table, from the latest view the room sent this browser's seat. */
 export type Table =
 	| {
-			readonly kind: "placing"
+			readonly kind: "setup"
 			readonly board: Board
 			readonly robber: HexId
-			readonly view: PlacementView
+			readonly view: SetupView
 	  }
 	| {
 			readonly kind: "playing"
@@ -39,31 +39,31 @@ export type Screen = {
 
 /** The screen for the view the room last sent this seat. It holds only that seat's own projection. */
 export const screenOf = (model: AppModel): Option.Option<Screen> =>
-	Option.flatMap(model.held, frame => {
-		const { view, bots, absent } = frame
+	Option.flatMap(model.held, snapshot => {
+		const { stage, bots, absent } = snapshot
 
 		const rest = {
 			bots,
 			absent,
 			ui: model,
-			at: viewName(frame),
+			at: viewName(snapshot),
 			busy: Option.isSome(model.pending) || model.connection.kind !== "open",
 		}
 
-		if (view.kind === "placing")
+		if (stage.kind === "setup")
 			return Option.some({
 				...rest,
-				table: { kind: "placing", board: view.board, robber: view.board.robber, view: view.view },
+				table: { kind: "setup", board: stage.board, robber: stage.board.robber, view: stage.view },
 			})
 
-		if (view.kind === "playing")
+		if (stage.kind === "playing")
 			return Option.some({
 				...rest,
 				table: {
 					kind: "playing",
-					board: view.board,
-					view: view.view,
-					running: view.view.phase.kind !== "terminal",
+					board: stage.board,
+					view: stage.view,
+					running: stage.view.phase.kind !== "terminal",
 				},
 			})
 
@@ -78,7 +78,7 @@ export const setupPieces = ({
 	setup,
 	robber,
 }: {
-	readonly setup: Pick<PlacementView, "generation" | "roads" | "settlements"> & {
+	readonly setup: Pick<SetupView, "generation" | "roads" | "settlements"> & {
 		readonly seats: SeatColors
 	}
 	readonly robber: HexId
@@ -99,7 +99,7 @@ export const gamePieces = (game: PlayerView): Pieces => ({
 })
 
 export const screenPieces = ({ table }: Screen): Pieces =>
-	table.kind === "placing"
+	table.kind === "setup"
 		? setupPieces({ setup: table.view, robber: table.robber })
 		: gamePieces(table.view)
 
@@ -112,7 +112,7 @@ export const screenPieces = ({ table }: Screen): Pieces =>
 export const targetsOf = ({ table, ui, busy }: Screen): ReadonlyArray<BoardAttempt> => {
 	if (busy) return []
 
-	if (table.kind === "placing") {
+	if (table.kind === "setup") {
 		const { progress } = table.view
 
 		if (progress.kind === "complete" || progress.kind === "waiting") return []

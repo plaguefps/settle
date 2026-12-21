@@ -208,7 +208,7 @@ export const gameRoom = Effect.map(
 				closeSocket(socket, inactiveClose.code, inactiveClose.reason)
 
 			/**
-			 * The only writer of `View` frames. The seat comes from the socket's own
+			 * The only writer of `RoomSnapshot` frames. The seat comes from the socket's own
 			 * attachment, and only while its credential is still the room's for that
 			 * seat: a removed seat's socket is closed and gets nothing more. So is an
 			 * absent seat's: every save is followed by a broadcast, so the event that
@@ -231,9 +231,9 @@ export const gameRoom = Effect.map(
 				const now = yield* Clock.currentTimeMillis
 
 				yield* send(socket, {
-					kind: "view",
+					kind: "snapshot",
 					version: read.room.version,
-					view: viewFor({ room: read.room, viewer: attachment.value.seat }),
+					stage: viewFor({ room: read.room, viewer: attachment.value.seat }),
 					clocks: publicClocks({ room: read.room, now }),
 					absent: absentOf(read.room),
 					bots: botsOf(read.room),

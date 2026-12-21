@@ -1,24 +1,24 @@
 const labels = {
 	ready: "Your turn after rolling",
-	offered: "An offer awaits a response",
-	accepted: "Both hands update together",
+	offered: "An open offer is on the table",
+	confirmed: "Both hands update together",
 	closed: "Offer closed; hands unchanged",
 }
 
 const steps = {
-	Propose: "a participant proposes a trade",
-	Counter: "the recipient counters",
-	Accept: "the recipient accepts",
-	Close: "a participant closes the offer",
+	Propose: "the active seat opens or replaces an offer",
+	Respond: "a table seat responds or changes its response",
+	Confirm: "the offeror confirms one agreed partner",
+	Close: "the offeror closes the offer",
 }
 
-export const title = "Trade with another seat"
+export const title = "Open-table trade"
 
 export const state = v =>
 	v.phase === "offered"
-		? v.to === 1
-			? "You consider the offer"
-			: "The other seat considers your offer"
+		? Object.values(v.responses ?? {}).some(r => r === "accepted" || r.startsWith("counter"))
+			? "Responses are ready to confirm"
+			: "Waiting for table responses"
 		: labels[v.phase]
 
 export const step = action => steps[action.replace(/\(.*/, "")] ?? null

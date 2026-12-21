@@ -133,21 +133,22 @@ const offered = (room: RoomState): ReadonlyArray<Offer> =>
 				case "actions":
 					return [
 						...turn.builds,
-						...turn.maritime.slice(0, 2),
+						...turn.maritime.slice(0, 4),
 						turn.endTurn,
 						...Option.toArray(turn.buy),
 						...turn.plays,
-						...Array.flatMap(turn.proposals.slice(0, 1), context =>
-							Array.map(
-								Array.filter(Resource.literals, resource => own.hand[resource] > 0).slice(0, 1),
-								give => ({
-									kind: "propose-trade" as const,
-									expected: context.expected,
-									to: context.to,
-									terms: { give: one(give), receive: one(give === "ore" ? "grain" : "ore") },
-								}),
-							),
-						),
+						...Option.match(turn.proposal, {
+							onNone: () => [],
+							onSome: expected =>
+								Array.map(
+									Array.filter(Resource.literals, resource => own.hand[resource] > 0).slice(0, 1),
+									give => ({
+										kind: "propose-trade" as const,
+										expected,
+										terms: { give: one(give), receive: one(give === "ore" ? "grain" : "ore") },
+									}),
+								),
+						}),
 					]
 				case "discarding": {
 					const left = { ...own.hand }
@@ -176,9 +177,11 @@ const offered = (room: RoomState): ReadonlyArray<Offer> =>
 				case "free-roads":
 					return turn.roads.slice(0, 2)
 				case "responding":
-					return [...Option.toArray(turn.accept), turn.close]
+					return turn.current.kind === "pending"
+						? [...Option.toArray(turn.accept), turn.decline]
+						: []
 				case "offering":
-					return [turn.close]
+					return [...turn.confirmations, turn.close]
 				default:
 					return []
 			}
@@ -206,9 +209,17 @@ const walk = (seed: number, seatCount: 3 | 4, steps: number) => {
 	const attempted = new Set<string>()
 	const accepted = new Set<string>()
 	const draws = new Set<string>()
+	let offeredThisTurn = false
 
 	for (let count = 0; count < steps; count++) {
-		const options = offered(room)
+		const raw = offered(room)
+
+		const options = offeredThisTurn
+			? Array.filter(
+					raw,
+					({ attempt }) => "placement" in attempt || attempt.kind !== "propose-trade",
+				)
+			: raw
 
 		if (options.length === 0) break
 		// Uniform play almost never holds wool, grain, and ore together, so the walk
@@ -225,7 +236,7 @@ const walk = (seed: number, seatCount: 3 | 4, steps: number) => {
 
 		const choice = Option.isSome(buy)
 			? buy.value
-			: Option.isSome(toward) && next(2) === 0
+			: Option.isSome(toward) && next(3) === 0
 				? toward.value
 				: // The option list is nonempty.
 					Option.getOrThrow(Array.get(options, next(options.length)))
@@ -236,6 +247,10 @@ const walk = (seed: number, seatCount: 3 | 4, steps: number) => {
 
 		if (Result.isFailure(result)) continue
 		accepted.add(kind)
+
+		if (kind === "propose-trade") offeredThisTurn = true
+
+		if (kind === "roll") offeredThisTurn = false
 
 		if (result.success.kind === "playing")
 			Option.map(projectDraw({ game: result.success.game }), draw => draws.add(draw.kind))
@@ -659,6 +674,18 @@ describe("room seat authority", () => {
 			for (const [index, { seat, attempt }] of taken.entries()) {
 				// Each taken attempt produced the state after it.
 				const following = Array.getUnsafe(walked, index + 1)
+
+				// Open-table responses use `openedRevision` and may be revised while the offer stays open.
+				if (
+					!("placement" in attempt) &&
+					attempt.kind === "respond-trade" &&
+					following.kind === "playing" &&
+					following.game.progress.kind === "running" &&
+					following.game.progress.activity.kind === "ready" &&
+					Option.isSome(following.game.progress.activity.offer)
+				)
+					continue
+
 				const before = Effect.runSync(writeStored(following))
 				const again = step({ room: following, seat, message: message(attempt) })
 				expect(Result.isFailure(again)).toBe(true)

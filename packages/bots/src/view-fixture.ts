@@ -167,7 +167,7 @@ export const actionsView = (
 			...view,
 			turn: {
 				...base.view.turn,
-				proposals: [],
+				proposal: Option.none(),
 				builds: [],
 				maritime: [],
 				buy: Option.none(),

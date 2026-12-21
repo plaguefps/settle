@@ -692,8 +692,14 @@ const focusFor = (view: RoomView) => {
 	switch (view.view.turn.kind) {
 		case "actions":
 			return focusOn(ActionPanel)
+		case "offering":
+			return view.view.turn.confirmations.length > 0
+				? focusInSight(ActionPanel)
+				: focusOn(TurnStatus)
 		case "responding":
-			return focusInSight(TradeClose.at("recipient"))
+			return view.view.turn.current.kind === "pending"
+				? focusInSight(TradeClose.at("recipient"))
+				: focusOn(ActionPanel)
 		case "awaiting-roll":
 			return focusOn(RollButton)
 		case "discarding":

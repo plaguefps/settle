@@ -1,6 +1,6 @@
 import type { TradeTerms } from "@settle/game-engine"
 import { byId } from "@settle/web/test/play"
-import { Array, Effect, Option, Record } from "effect"
+import { Array, Effect, Option, Record, String as Str } from "effect"
 import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
 import {
@@ -93,16 +93,28 @@ const showsHand = ({ page }: Tab, hand: Hand) =>
 		),
 	)
 
-/** Lets the bots move until a bot asks seat A for cards it holds. Seat A turns down any other offer and idles through its own turns. */
+/** Lets the bots move until a bot opens an offer asking for cards seat A holds. Seat A declines any other offer and idles through its own turns. */
 const untilAsked = (table: Table, A: Tab) =>
 	Effect.gen(function* () {
 		const { page } = A
 
 		for (let moves = 0; moves < 2000; moves++) {
-			if (page.root.all(accept).length > 0) return
+			if (page.root.all(accept).length > 0 && page.root.all(turn).length > 0) {
+				const text = Locator.textOf(page.root.all(turn)[0]!)
 
-			if (page.root.all(decline).length > 0) yield* page.click(decline)
-			else if (page.root.all(roll).length > 0) yield* page.click(roll)
+				if (Str.endsWith("offers a trade")(text)) return
+			}
+
+			if (page.root.all(decline).length > 0 && page.root.all(turn).length > 0) {
+				const text = Locator.textOf(page.root.all(turn)[0]!)
+
+				if (Str.endsWith("offers a trade")(text)) {
+					yield* page.click(decline)
+					continue
+				}
+			}
+
+			if (page.root.all(roll).length > 0) yield* page.click(roll)
 			else if (page.root.all(endTurn).length > 0) yield* page.click(endTurn)
 			else yield* passes(table, pace)
 		}
@@ -125,13 +137,16 @@ describe("a player trading with two bots", () => {
 				const mine = yield* handOf(table, "A")
 				const theirs = yield* handOf(table, from)
 
-				yield* page.expect(turn).toHaveText(`Seat ${from} offers you a trade`)
-				yield* page.expect(logged(`Seat ${from} offered you ${written(terms)}`)).toExist()
-				yield* page.expect(clock).toHaveText("10s")
+				yield* page.expect(turn).toHaveText(`Seat ${from} offers a trade`)
+				yield* page.expect(logged(`Seat ${from} offered ${written(terms)}`)).toExist()
+				yield* page.expect(clock).toHaveText("15s")
 				expect(Array.last(A.focused)).toEqual(Option.some("trade-close-recipient"))
 
 				yield* page.click(answer === "accepted" ? accept : decline)
-				expect(newest(A)).toEqual(Option.some(`You ${answer}`))
+
+				// Let the other bot respond and the offering bot confirm (or close) the open offer.
+				for (let step = 0; step < 4 && page.root.all(decline).length > 0; step++)
+					yield* passes(table, pace)
 
 				const paid = answer === "accepted"
 				const hand = paid ? swapped(mine, terms.receive, terms.give) : mine
@@ -140,7 +155,6 @@ describe("a player trading with two bots", () => {
 				yield* holds(table, from, paid ? swapped(theirs, terms.give, terms.receive) : theirs)
 				yield* showsHand(A, hand)
 				yield* page.expect(decline).toBeAbsent()
-				expect(Array.last(A.focused)).toEqual(Option.some("turn-status"))
 				yield* page.expect(turn).toHaveText(`Seat ${from} is playing`)
 				yield* page.expect(clock).toHaveText("")
 				yield* expectConverged(table, [A])
@@ -153,13 +167,13 @@ describe("a player trading with two bots", () => {
 		}),
 	)
 
-	play("has its own offer taken by a bot a pace later", table =>
+	play("has its own open offer accepted by a bot and confirms the trade", table =>
 		Effect.gen(function* () {
 			const A = yield* startPlaying(table)
 			const { page } = A
 			const none = { lumber: 0, wool: 0, grain: 0, brick: 0, ore: 0 }
 
-			/** Offers seat B one `give` for one `receive`; true once the bot took it. */
+			/** Offers the table one `give` for one `receive`, then confirms if a bot accepts. */
 			const offers = (give: Resource, receive: Resource) =>
 				Effect.gen(function* () {
 					const terms = { give: { ...none, [give]: 1 }, receive: { ...none, [receive]: 1 } }
@@ -168,21 +182,38 @@ describe("a player trading with two bots", () => {
 					yield* page.click(byId("trade-open"))
 					yield* page.click(byId(`trade-give-${give}`))
 					yield* page.click(byId(`trade-get-${receive}`))
-					yield* page.click(byId("trade-to-B"))
-					expect(newest(A)).toEqual(Option.some(`You offered Seat B ${written(terms)}`))
-					yield* page.expect(turn).toHaveText("Waiting for Seat B to answer")
+					yield* page.click(byId("trade-offer"))
+					expect(newest(A)).toEqual(Option.some(`You offered ${written(terms)}`))
+					yield* page.expect(turn).toHaveText("Waiting for trade responses")
 					yield* passes(table, pace - 1)
 					yield* page.expect(byId("trade-close-proposer")).toExist()
+					// Let both bots respond (one pace each).
 					yield* passes(table, 1)
+					yield* passes(table, pace)
+
+					const partner = Array.findFirst(
+						["B", "C"] as const,
+						seat => page.root.all(byId(`trade-confirm-${seat}`)).length > 0,
+					)
+
+					if (Option.isNone(partner)) {
+						// Both bots declined, so the open offer auto-closed.
+						yield* page.expect(byId("trade-close-proposer")).toBeAbsent()
+						yield* holds(table, "A", mine)
+
+						return false
+					}
+
+					yield* page.expect(turn).toHaveText("Review trade responses")
+					yield* page.click(byId(`trade-confirm-${partner.value}`))
 					yield* page.expect(byId("trade-close-proposer")).toBeAbsent()
 
-					const taken = Option.contains(newest(A), "Seat B accepted")
-					const hand = taken ? swapped(mine, terms.give, terms.receive) : mine
+					const hand = swapped(mine, terms.give, terms.receive)
 
 					yield* holds(table, "A", hand)
 					yield* showsHand(A, hand)
 
-					return taken
+					return true
 				})
 
 			for (let turns = 0; turns < 12; turns++) {

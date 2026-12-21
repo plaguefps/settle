@@ -1,13 +1,13 @@
 ---
 name: verify-trade-formal
-description: Use when changing Settle's bilateral trading state machine or its guards, effects, or tests. Check the bounded TLA+ model and real engine behavior.
+description: Use when changing Settle's open-table trading state machine or its guards, effects, or tests. Check the bounded TLA+ model and real engine behavior.
 ---
 
-# Verify bilateral trading
+# Verify open-table trading
 
-Promise: An offer changes hands only when its current recipient accepts, and the transfer conserves each resource.
+Promise: Cards change hands only when the offeror confirms an agreed partner's current terms, all-decline closes the offer automatically, and every transfer conserves each resource.
 
-User harm: An unauthorized acceptance or incorrect debit could create cards or spend another seat’s hand.
+User harm: An unauthorized confirm, bait-and-switch term mismatch, stale replacement response, or incorrect debit could create cards or execute terms a partner no longer agrees to.
 
 ## Run
 
@@ -21,15 +21,13 @@ Read every TLA+ result with `/statechart`. Use that skill's current instructions
 
 ## Coverage and correspondence
 
-Last confirmed source commit: `f9d835fe3edfcfc73b28bf17e270d967d46c3f5e`.
+`packages/game-engine/src/game.ts`: `trade`, `validTerms`, `holds`, `readyTurn`, `isValidGame`; `attemptTurn` dispatch and negotiation blocking. `packages/game-engine/src/negotiation.test.ts` exercises open-table offers, simultaneous responses, response changes, counters in offeror orientation, offer replacement, auto-close on all-decline, bait-and-switch protection, affordability, revision boundaries, and three/four seats.
 
-`packages/game-engine/src/game.ts`: `trade`, `validTerms`, `holds`; `attemptTurn` dispatch and negotiation blocking. `packages/game-engine/src/negotiation.test.ts` exercises response permissions, both participant directions, three/four seats, stale tokens, affordability, and all five resources.
+Engine only. On the room path, `step` in `apps/server/src/durable-objects/game-room/room-state.ts` rejects any trade attempt whose token names a seat other than the socket's, so the model's acting seat is the socket's seat. Each seat's view shows only its own hand (requests skill). Room seat binding and freshness are covered by the requests skill.
 
-Engine only. On the room path, `step` in `apps/server/src/durable-objects/game-room/room-state.ts` rejects any proposal, counter, acceptance, or close whose token names a seat other than the socket's, so the model's participant `a` is the socket's seat. Each seat's view shows only its own hand (requests skill). Room seat binding and freshness are covered by the requests skill.
+`Propose` lets only the active seat (seat 1) open a new offer or atomically replace an open offer (resetting all other seats' responses to `pending` and advancing `openedRevision`). `Respond` lets any non-offeror seat reply simultaneously against `openedRevision` (`accepted`, `declined`, or `counter1`/`counter2`), change its response freely while open, and auto-closes the offer when every non-offeror seat is `declined`. `Confirm` lets only the offeror execute a transfer with one non-offeror partner whose current response matches the confirmed terms (`AgreedTerm(p)`), conserving cards and closing the offer. `Close` lets only the offeror close the offer with no hand changes. The active turn owner stays fixed.
 
-`Propose` installs an offer containing the active seat. `Counter` is recipient-only and swaps participants. `Accept` checks recipient and captured revision, transfers the projected resource atomically, and closes the offer. `Close` is participant-only and changes no hand. The active turn owner stays fixed.
-
-Bounds and assumptions: Three seats, seat 1 active; a single negotiation with up to two counters; two cards per seat for one projected resource; a one-card give leg of a valid two-resource trade. The opposite leg and affordability are assumed valid in the model.
+Bounds and assumptions: Three seats, seat 1 active; up to one offer replacement and `MaxRev = 5`; two cards per seat for one projected resource; two distinct valid trade terms (`OfferTerms = {1, 2}`) representing the give leg in the offeror's orientation. The opposite leg and respondent affordability are assumed valid in the model.
 
 Outside the model: Invalid terms, local draft parsing, maritime rates, second-resource quantities, repeated negotiations across turns, and room socket handling (see the requests skill).
 
@@ -37,14 +35,14 @@ All models permit unchanged steps to represent rejected inputs and idle users. T
 
 ## Prove the check can fail
 
-Run `node .agents/skills/verify-trade-formal/scripts/check.mjs --mutations`. This copies the workspace into a temporary directory and installs its pinned dependencies there. The model mutation must make TLC report an invariant violation. The source mutation changes the copied engine file, requires every named test to fail, and restores the file; the restored model and suite must then pass again. Working source is never changed, including on SIGINT, SIGTERM, or SIGKILL. The all-checks entry point runs subsystems serially. Cancellation can leave a disposable temporary directory, but cannot leave working source mutated. Set `FORMAL_KEEP_SCRATCH=1` to retain mutation test logs.
+Run `node .agents/skills/verify-trade-formal/scripts/check.mjs --mutations`. This copies the workspace into a temporary directory and installs its pinned dependencies there. Each model mutation must make TLC report an invariant violation. Each source mutation changes the copied engine file, requires every named test to fail, and restores the file; the restored model and suite must then pass again. Working source is never changed, including on SIGINT, SIGTERM, or SIGKILL. The all-checks entry point runs subsystems serially. Cancellation can leave a disposable temporary directory, but cannot leave working source mutated. Set `FORMAL_KEEP_SCRATCH=1` to retain mutation test logs.
 
-Credit the proposer instead of debiting it in `trade`; `negotiation.test.ts` must fail “supports both active orientations for three and four seats with atomic multi-resource payments”. The model mutation makes the same change and violates `ConservedAndAuthorized`.
+- Credit the offeror instead of debiting it in `trade`; `negotiation.test.ts` must fail “supports open-table offers, acceptance, and atomic multi-resource payments for three and four seats”. The model mutation makes the same change and violates `ConservedAndAuthorized`.
+- Skip the bait-and-switch term equality check in `confirm-trade`; `negotiation.test.ts` must fail “protects against bait-and-switch on confirm and replaces offers atomically”. The model mutation drops `t = AgreedTerm(p)` and violates `ConservedAndAuthorized`.
+- Skip auto-close on all-decline in the model; TLC violates `ConservedAndAuthorized`.
 
 ## Handle changes and failures
 
-Compare covered files against the sync commit with `git diff f9d835fe3edfcfc73b28bf17e270d967d46c3f5e -- packages/game-engine/src/game.ts packages/game-engine/src/negotiation.test.ts apps/server/src/durable-objects/game-room/room-state.ts`. Review the named functions, not just the model. Update the model when behavior intentionally changes. Keep atomic actions aligned with synchronous engine calls.
+Review `packages/game-engine/src/game.ts`, `packages/game-engine/src/negotiation.test.ts`, and `apps/server/src/durable-objects/game-room/room-state.ts` whenever trading rules change. Update the model when behavior intentionally changes. Keep atomic actions aligned with synchronous engine calls.
 
 On a violation, read `/statechart` and replay each action against the real engine using its public API or the existing fixture tests. Treat a path that does not reproduce as a modeling error until evidence shows otherwise. Report confirmed code findings without changing product code or weakening invariants. Tool or parsing failures are not verification passes.
-
-Move the sync commit forward only after confirming correspondence, rerunning baseline and mutation checks, and regenerating charts. Use `/maintain-formal-verification-skill` after covered code changes without a corresponding verification update.

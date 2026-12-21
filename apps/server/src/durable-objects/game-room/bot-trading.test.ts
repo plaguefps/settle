@@ -9,7 +9,7 @@ import { cardsIn, playTable, trades } from "../../../test/bot-table"
 describe("bot-only games whose seats trade", () => {
 	for (const seats of [3, 4])
 		for (const seed of [1, 2, 3])
-			it(`reach a winner with no rejected move and one offer to a seat a turn (${seats} seats, seed ${seed})`, () =>
+			it(`reach a winner with no rejected move and at most one offer a turn (${seats} seats, seed ${seed})`, () =>
 				Effect.runPromise(
 					Effect.gen(function* () {
 						// The table itself fails if a card appears or is lost, or if no seat wins.
@@ -21,7 +21,7 @@ describe("bot-only games whose seats trade", () => {
 						expect(rejected).toBe(0)
 						expect(Array.filter(offers, ({ accepted }) => accepted).length).toBeGreaterThan(0)
 
-						const asked = Array.map(offers, ({ turn, to }) => `turn ${turn}: ${to}`)
+						const asked = Array.map(offers, ({ turn, from }) => `turn ${turn}: ${from}`)
 						expect(asked).toEqual(Array.dedupe(asked))
 
 						for (const { terms } of offers) {

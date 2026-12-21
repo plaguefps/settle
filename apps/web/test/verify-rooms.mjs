@@ -1128,11 +1128,11 @@ const logged = (seats, event, lineFor) =>
 		return lines
 	})
 
-/** Sends an offer of one card for one, or for `asks`, from `from`'s tab to seat `to`. */
-const sendOffer = (from, to, give, receive, asks = 1) =>
+/** Sends an open-table offer of one card for one, or for `asks`, from `from`'s tab. */
+const sendOffer = (from, _to, give, receive, asks = 1) =>
 	Effect.gen(function* () {
 		yield* enterTrade(from.page, "#trade-open", { [give]: 1 }, { [receive]: asks })
-		yield* act(from.page, () => from.page.locator(`#trade-to-${to}`).click())
+		yield* act(from.page, () => from.page.locator("#trade-offer").click())
 	})
 
 const proposeTrade = (from, to, give, receive) =>
@@ -1173,11 +1173,11 @@ const offerLogs = (seats, actor) =>
 		outcomes.offered = yield* logged(
 			seats,
 			"offered",
-			seat =>
-				`${said(seat, actor.id)} offered ${seat === to ? "you" : `Seat ${to.id}`} 1 ${give} for 1 ${receive}`,
+			seat => `${said(seat, actor.id)} offered 1 ${give} for 1 ${receive}`,
 		)
 		yield* act(to.page, () => to.page.locator("#trade-close-recipient").click())
 		outcomes.declined = yield* logged(seats, "declined", seat => `${said(seat, to.id)} declined`)
+		yield* act(actor.page, () => actor.page.locator("#trade-close-proposer").click())
 		yield* sync(seats)
 
 		yield* proposeTrade(actor, to, give, receive)
@@ -1189,18 +1189,17 @@ const offerLogs = (seats, actor) =>
 		)
 		yield* sync(seats)
 
-		// The counter opens on the offer's own terms, so sending it at once asks the same trade back.
+		// The counter opens on the offer's own terms, so sending it at once counters with the same trade.
 		yield* proposeTrade(actor, to, give, receive)
 		yield* p(() => to.page.locator("#trade-counter").click())
-		yield* act(to.page, () => to.page.locator(`#trade-to-${actor.id}`).click())
+		yield* act(to.page, () => to.page.locator("#trade-send-counter").click())
 		outcomes.countered = yield* logged(
 			seats,
 			"countered",
-			seat =>
-				`${said(seat, to.id)} offered ${seat === actor ? "you" : `Seat ${actor.id}`} 1 ${receive} for 1 ${give}`,
+			seat => `${said(seat, to.id)} countered: 1 ${give} for 1 ${receive}`,
 		)
 		yield* sync(seats)
-		yield* act(actor.page, () => actor.page.locator("#trade-close-recipient").click())
+		yield* act(actor.page, () => actor.page.locator("#trade-close-proposer").click())
 		yield* sync(seats)
 
 		yield* proposeTrade(actor, to, give, receive)
@@ -1208,7 +1207,12 @@ const offerLogs = (seats, actor) =>
 		const reached = yield* recordFocus(seats, "offer reached its recipient")
 		outcomes.focus.push(reached)
 		yield* act(to.page, () => to.page.locator("#trade-accept").click())
-		outcomes.accepted = yield* logged(seats, "accepted", seat => `${said(seat, to.id)} accepted`)
+		outcomes.accepted = yield* logged(
+			seats,
+			"accepted",
+			seat => `${said(seat, to.id)} accepted the offer`,
+		)
+		yield* act(actor.page, () => actor.page.locator(`#trade-confirm-${to.id}`).click())
 		yield* sync(seats)
 		const paid = yield* ownHand(actor.page)
 		assert.equal(paid[give], mine[give] - 1, "the accepted trade took the card offered")
@@ -1878,7 +1882,7 @@ const absentJourney = browser =>
 					{ [give === "ore" ? "grain" : "ore"]: 1 },
 				)
 				const sent = yield* Clock.currentTimeMillis
-				yield* p(() => a.page.locator("#trade-to-B").click())
+				yield* p(() => a.page.locator("#trade-offer").click())
 				offered = true
 				proof.declined = yield* logShows(
 					a.page,

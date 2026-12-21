@@ -19,11 +19,13 @@ import {
 import { covers, type Hand, minus, total } from "./hand"
 import { payable, roundsTo } from "./income"
 import { robberValue, stealValue } from "./robber"
-import { agrees, chooseOffer } from "./trade"
+import { agrees, chooseConfirmation, chooseOffer } from "./trade"
 import { Weights } from "./weights"
 import { knightWins, winningRoads, winNow } from "./win"
 
 type Responding = Extract<PlayerTurn, { readonly kind: "responding" }>
+
+type Offering = Extract<PlayerTurn, { readonly kind: "offering" }>
 
 /** True when the robber blocks a producing hex where the bot has a building. */
 const robberOnOwnHex = ({ board, view }: Context) =>
@@ -112,20 +114,39 @@ const choosePlay = (context: Context, turn: Actions): Option.Option<TurnAttempt>
 	)
 }
 
-/** The bot's answer to the offer made to it: it accepts exactly what it agrees to, or declines. */
-const answerOffer = (context: Context, turn: Responding): TurnAttempt => {
+/** The bot's answer to an open offer: it accepts when pending and `agrees`, declines otherwise, and says nothing once answered. */
+const answerOffer = (context: Context, turn: Responding): Option.Option<TurnAttempt> => {
+	if (turn.current.kind !== "pending") return Option.none()
 	const { phase } = context.view
 
-	return turn.accept.pipe(
-		Option.filter(
-			() =>
-				phase.kind === "actions" &&
-				Option.exists(phase.offer, ({ from, terms }) =>
-					agrees({ context, partner: from, give: terms.receive, receive: terms.give }),
-				),
+	return Option.some(
+		turn.accept.pipe(
+			Option.filter(
+				() =>
+					phase.kind === "actions" &&
+					Option.exists(phase.offer, ({ from, terms }) =>
+						agrees({ context, partner: from, give: terms.receive, receive: terms.give }),
+					),
+			),
+			Option.getOrElse((): TurnAttempt => turn.decline),
 		),
-		Option.getOrElse((): TurnAttempt => turn.close),
 	)
+}
+
+/** The bot's follow-up to its own open offer: confirm the best agreeable response, close once everyone has answered, or wait. */
+const handleOffer = (context: Context, turn: Offering): Option.Option<TurnAttempt> => {
+	const confirmed = chooseConfirmation({ context, confirmations: turn.confirmations })
+
+	if (Option.isSome(confirmed)) return confirmed
+	const { phase } = context.view
+
+	const allAnswered =
+		phase.kind === "actions" &&
+		Option.exists(phase.offer, offer =>
+			Array.every(offer.responses, ({ response }) => response.kind !== "pending"),
+		)
+
+	return allAnswered ? Option.some(turn.close) : Option.none()
 }
 
 /** `choices`, or what `next` gives when there is none. */
@@ -145,7 +166,14 @@ const decideActions = (context: Context, turn: Actions): ReadonlyArray<TurnAttem
 		Option.toArray(winNow({ context, turn })),
 		orElse(() => Option.toArray(choosePlay(context, turn))),
 		orElse(towardGoal(plan => choosePurchase(context, turn, plan))),
-		orElse(towardGoal(plan => chooseOffer({ context, goal: plan, proposals: turn.proposals }))),
+		orElse(
+			towardGoal(plan =>
+				Option.match(turn.proposal, {
+					onNone: () => [],
+					onSome: proposal => chooseOffer({ context, goal: plan, proposal }),
+				}),
+			),
+		),
 		orElse(towardGoal(plan => Option.toArray(chooseMaritime({ context, goal: plan, turn })))),
 		orElse(() => [turn.endTurn]),
 	)
@@ -211,10 +239,10 @@ const discardCards = (context: Context, required: number): CardVector => {
 
 /**
  * The attempts for the decision the seat owes during normal play that are about
- * equally good; none when it owes nothing. The bot answers offers and, on its
- * own turn, proposes to the seats its view lets it ask. It has no memory, so it
- * would ask the same seat again: whoever hands it the view takes out the seats
- * already asked.
+ * equally good; none when it owes nothing. The bot answers open offers, confirms
+ * or closes its own offers, and on its own turn proposes an open-table trade
+ * when its view leaves `proposal`. It has no memory, so whoever hands it the
+ * view removes `proposal` once it has offered this turn.
  */
 export const decideTurn = (bot: PlayingBotView): ReadonlyArray<TurnAttempt> => {
 	const context = contextOf(bot)
@@ -223,12 +251,11 @@ export const decideTurn = (bot: PlayingBotView): ReadonlyArray<TurnAttempt> => {
 	switch (turn.kind) {
 		case "none":
 		case "unavailable":
-		// It offers nothing on another seat's turn, and waits for the answer to its own offer.
-		case "proposing":
-		case "offering":
 			return []
+		case "offering":
+			return Option.toArray(handleOffer(context, turn))
 		case "responding":
-			return [answerOffer(context, turn)]
+			return Option.toArray(answerOffer(context, turn))
 		case "awaiting-roll": {
 			// A Knight before the roll only when it wins, or the robber blocks the bot's own production.
 			const knight = Array.filter(turn.plays, play => play.kind === "play-knight")

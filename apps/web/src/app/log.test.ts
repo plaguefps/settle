@@ -18,7 +18,7 @@ import { describe, expect, it } from "vite-plus/test"
 import { developmentGame } from "../../test/development-fixture"
 import { completedSetup, purchaseGame } from "../../test/game-fixture"
 import { frameOf, offerGame, robberGame, rollGame, victimGame } from "../../test/room-fixture"
-import { absenceLines, appendLog, describeChange, logLimit } from "./log"
+import { absenceLines, appendLog, describeChange, logLimit, waitsOnViewer } from "./log"
 
 const viewers = ["A", "B", "C"] as const
 
@@ -268,10 +268,10 @@ describe("moves the room made", () => {
 		])
 	})
 
-	it("tells an offer that ran out of time from one that was declined", () => {
+	it("tells an offer that ran out of time from one that was cancelled or declined", () => {
 		const offered = playing(offerGame(), "C")
 
-		// Seat A's offer to seat B is open.
+		// Seat A's offer is open.
 		if (offered.kind !== "playing" || offered.view.phase.kind !== "actions")
 			throw new Error("Expected an open offer")
 
@@ -289,10 +289,73 @@ describe("moves the room made", () => {
 		expect(lines({ seat: "A", kind: "close-trade", auto: false }, [])).toEqual([
 			"Seat A cancelled the offer",
 		])
-		expect(lines({ seat: "B", kind: "close-trade", auto: false }, [])).toEqual(["Seat B declined"])
-		expect(lines({ seat: "B", kind: "close-trade", auto: true }, ["B"])).toEqual([
-			"Seat B declined (played by a bot)",
+		expect(lines({ seat: "B", kind: "respond-trade", auto: false }, [])).toEqual([
+			"Seat B declined",
+			"Everyone declined the offer",
 		])
+		expect(lines({ seat: "B", kind: "respond-trade", auto: true }, ["B"])).toEqual([
+			"Seat B declined (played by a bot)",
+			"Everyone declined the offer",
+		])
+	})
+
+	it("logs live response updates, replaced offers, and waitsOnViewer transitions", () => {
+		const offered = offerGame()
+
+		expect(waitsOnViewer(playing(offered, "A"))).toBe(false)
+		expect(waitsOnViewer(playing(offered, "B"))).toBe(true)
+		expect(waitsOnViewer(playing(offered, "C"))).toBe(true)
+
+		const turnB = projectFor({ game: offered, viewer: "B" }).turn
+
+		if (turnB.kind !== "responding") throw new Error("Expected responding")
+
+		const countered = played(offered, {
+			kind: "respond-trade",
+			expected: Option.getOrThrow(turnB.counter),
+			response: {
+				kind: "countered",
+				terms: {
+					give: { lumber: 0, wool: 0, grain: 0, brick: 2, ore: 0 },
+					receive: { lumber: 0, wool: 0, grain: 0, brick: 0, ore: 1 },
+				},
+			},
+		})
+
+		expect(waitsOnViewer(playing(countered, "A"))).toBe(true)
+		expect(waitsOnViewer(playing(countered, "B"))).toBe(false)
+		expect(waitsOnViewer(playing(countered, "C"))).toBe(true)
+
+		expect(
+			told({
+				before: playing(offered, "A"),
+				after: playing(countered, "A"),
+				action: Option.some({ seat: "B", kind: "respond-trade", auto: false }),
+				absent: [],
+			}),
+		).toEqual(["Seat B countered: 2 brick for 1 ore"])
+
+		const turnA = projectFor({ game: countered, viewer: "A" }).turn
+
+		if (turnA.kind !== "offering") throw new Error("Expected offering")
+
+		const replaced = played(countered, {
+			kind: "propose-trade",
+			expected: Option.getOrThrow(turnA.replace),
+			terms: {
+				give: { lumber: 1, wool: 0, grain: 0, brick: 0, ore: 0 },
+				receive: { lumber: 0, wool: 0, grain: 0, brick: 0, ore: 1 },
+			},
+		})
+
+		expect(
+			told({
+				before: playing(countered, "B"),
+				after: playing(replaced, "B"),
+				action: Option.some({ seat: "A", kind: "propose-trade", auto: false }),
+				absent: [],
+			}),
+		).toEqual(["Seat A offered 1 lumber for 1 ore"])
 	})
 
 	it("says when a seat became inactive and when its player came back", () => {

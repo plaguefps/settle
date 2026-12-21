@@ -102,23 +102,30 @@ const discard = (next: Random, hand: CardVector, required: number) => {
 	return cards
 }
 
+const counterTerms = (next: Random, receiveHand: CardVector) =>
+	Option.map(oneCard(next, receiveHand), resource => ({
+		give: {
+			...zero,
+			[pick(
+				next,
+				Array.filter(Resource.literals, other => other !== resource),
+			)]: 1,
+		},
+		receive: { ...zero, [resource]: 1 },
+	}))
+
 const choices = (next: Random, game: Game, seat: SeatId, turn: PlayerTurn): TurnAttempt[][] => {
 	const own = handOf(game, seat)
 
-	const proposals = (contexts: readonly { expected: TurnToken; to: SeatId }[]) =>
-		Array.flatMap(contexts, context =>
-			terms(next, own).pipe(
+	const proposal = (token: Option.Option<TurnToken>) =>
+		token.pipe(
+			Option.flatMap(expected =>
 				Option.map(
-					terms =>
-						({
-							kind: "propose-trade",
-							expected: context.expected,
-							to: context.to,
-							terms,
-						}) satisfies TurnAttempt,
+					terms(next, own),
+					terms => ({ kind: "propose-trade", expected, terms }) satisfies TurnAttempt,
 				),
-				Option.toArray,
 			),
+			Option.toArray,
 		)
 
 	switch (turn.kind) {
@@ -132,26 +139,29 @@ const choices = (next: Random, game: Game, seat: SeatId, turn: PlayerTurn): Turn
 				[turn.endTurn],
 				[...Option.toArray(turn.buy)],
 				[...turn.plays],
-				proposals(turn.proposals),
+				proposal(turn.proposal),
 			]
-		case "proposing":
-			return [proposals(turn.proposals)]
 		case "responding":
 			return [
 				[...Option.toArray(turn.accept)],
-				[turn.close],
+				[turn.decline],
 				turn.counter.pipe(
 					Option.flatMap(expected =>
 						Option.map(
-							terms(next, own),
-							terms => ({ kind: "counter-trade", expected, terms }) satisfies TurnAttempt,
+							counterTerms(next, own),
+							terms =>
+								({
+									kind: "respond-trade",
+									expected,
+									response: { kind: "countered", terms },
+								}) satisfies TurnAttempt,
 						),
 					),
 					Option.toArray,
 				),
 			]
 		case "offering":
-			return [[turn.close]]
+			return [[...turn.confirmations], [turn.close], proposal(turn.replace)]
 		case "discarding":
 			return [
 				[{ kind: "discard", expected: turn.expected, cards: discard(next, own, turn.required) }],
@@ -319,6 +329,20 @@ const variantFor = (next: Random, game: Game, viewer: SeatId): Option.Option<Gam
 			const proposer = Option.getOrThrow(Array.findFirst(seats, seat => seat.id === offer.from))
 
 			if (Array.some(Resource.literals, r => proposer.hand[r] < offer.terms.give[r])) continue
+
+			// Accepted and countered responses publicly revealed that those seats hold their promised cards.
+			const violatesResponse = Array.some(offer.responses, entry => {
+				if (entry.response.kind !== "accepted" && entry.response.kind !== "countered") return false
+
+				const needed =
+					entry.response.kind === "accepted" ? offer.terms.receive : entry.response.terms.receive
+
+				const seat = Option.getOrThrow(Array.findFirst(seats, item => item.id === entry.seat))
+
+				return Array.some(Resource.literals, r => seat.hand[r] < needed[r])
+			})
+
+			if (violatesResponse) continue
 		}
 
 		return Option.some(shuffleHiddenDevelopment(next, game, viewer, seats))
@@ -346,7 +370,7 @@ const attemptsIn = (turn: PlayerTurn): readonly TurnToken[] => {
 			return [turn.roll.expected, ...Array.map(turn.plays, attempt => attempt.expected)]
 		case "actions":
 			return [
-				...Array.map(turn.proposals, context => context.expected),
+				...Option.toArray(turn.proposal),
 				...Array.map(turn.builds, attempt => attempt.expected),
 				...Array.map(turn.maritime, attempt => attempt.expected),
 				turn.endTurn.expected,
@@ -356,19 +380,21 @@ const attemptsIn = (turn: PlayerTurn): readonly TurnToken[] => {
 				),
 				...Array.map(turn.plays, attempt => attempt.expected),
 			]
-		case "proposing":
-			return Array.map(turn.proposals, context => context.expected)
 		case "responding":
 			return [
 				...turn.accept.pipe(
 					Option.map(attempt => attempt.expected),
 					Option.toArray,
 				),
+				turn.decline.expected,
 				...Option.toArray(turn.counter),
-				turn.close.expected,
 			]
 		case "offering":
-			return [turn.close.expected]
+			return [
+				...Array.map(turn.confirmations, attempt => attempt.expected),
+				...Option.toArray(turn.replace),
+				turn.close.expected,
+			]
 		case "discarding":
 			return [turn.expected]
 		case "moving-robber":
@@ -663,33 +689,44 @@ describe("player view capabilities", () => {
 		}
 	})
 
-	it("gives the trade recipient its response, the proposer its close, and other seats nothing", () => {
+	it("gives the offeror confirmations, replace, and close, and every other seat its open-table response", () => {
 		const game = findState(candidate => phaseOf(candidate) === "offer")
 		const phase = view(game, actingSeat({ game })).phase
 
 		// The fixture search guarantees an open offer.
 		if (phase.kind !== "actions" || Option.isNone(phase.offer)) throw new Error("Expected offer")
 		const offer = phase.offer.value
-		const token = (seat: SeatId) => ({ generation: game.generation, revision: game.revision, seat })
+
+		const offerToken = (seat: SeatId) => ({
+			generation: game.generation,
+			revision: offer.openedRevision,
+			seat,
+		})
 
 		for (const viewer of seated(game)) {
 			const turn = view(game, viewer).turn
 			expect(view(game, viewer).phase).toEqual(phase)
 
-			if (viewer === offer.to) {
+			if (viewer === offer.from) {
+				expect(turn.kind).toBe("offering")
+
+				// The offeror's turn is narrowed by the assertion above.
+				if (turn.kind !== "offering") throw new Error("Expected offering")
+				expect(turn.close).toEqual({ kind: "close-trade", expected: offerToken(viewer) })
+				expect(attemptTurn({ game, attempt: turn.close }).kind).toBe("accepted")
+			} else {
 				expect(turn.kind).toBe("responding")
 
-				// The recipient's turn is narrowed by the assertion above.
+				// Each non-offeror's turn is narrowed by the assertion above.
 				if (turn.kind !== "responding") throw new Error("Expected response")
-				expect(turn.close).toEqual({ kind: "close-trade", expected: token(viewer) })
-				expect(Option.isSome(turn.accept) || Option.isSome(turn.rejection)).toBe(true)
-				expect(attemptTurn({ game, attempt: turn.close }).kind).toBe("accepted")
-			} else if (viewer === offer.from)
-				expect(turn).toEqual({
-					kind: "offering",
-					close: { kind: "close-trade", expected: token(viewer) },
+				expect(turn.decline).toEqual({
+					kind: "respond-trade",
+					expected: offerToken(viewer),
+					response: { kind: "declined" },
 				})
-			else expect(turn).toEqual({ kind: "none" })
+				expect(Option.isSome(turn.accept) || Option.isSome(turn.rejection)).toBe(true)
+				expect(attemptTurn({ game, attempt: turn.decline }).kind).toBe("accepted")
+			}
 		}
 	})
 })

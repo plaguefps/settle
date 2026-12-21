@@ -20,7 +20,7 @@ export type ClockRules = {
 	readonly victim: number
 	/** Each free road from Road Building gets its own clock. */
 	readonly freeRoad: number
-	/** Fresh for each offer and each counter. On expiry the offer is cancelled. */
+	/** Fresh for each offer and each replacement. On expiry the offer is cancelled. */
 	readonly trade: number
 	/** One shared window for every seat that owes a discard after a seven. */
 	readonly discard: number
@@ -31,8 +31,8 @@ export type ClockRules = {
 	/**
 	 * Time an accepted action by the active seat adds to its turn clock. Only
 	 * actions the seat chooses on its own turn earn time: building, buying,
-	 * playing a card, bank trades, and accepting a trade. Offers, counters, and
-	 * closing an offer add nothing, so offering again cannot stretch a turn.
+	 * playing a card, bank trades, and confirming a trade. Offers, responses,
+	 * and closing an offer add nothing, so offering again cannot stretch a turn.
 	 * Rolling, ending the turn, and moves a seven or a card forces (discards,
 	 * the robber, the victim, free roads, retries) add nothing either. Kept per
 	 * kind so an action may later differ.
@@ -51,7 +51,7 @@ export const defaultClockRules: ClockRules = {
 	robber: 10_000,
 	victim: 10_000,
 	freeRoad: 10_000,
-	trade: 10_000,
+	trade: 15_000,
 	discard: 15_000,
 	pace: 750,
 	cleanup: 3_600_000,
@@ -65,8 +65,8 @@ export const defaultClockRules: ClockRules = {
 		"free-road": 0,
 		roll: 0,
 		"propose-trade": 0,
-		"counter-trade": 0,
-		"accept-trade": bonus,
+		"respond-trade": 0,
+		"confirm-trade": bonus,
 		"close-trade": 0,
 		maritime: bonus,
 		"end-turn": 0,
@@ -121,9 +121,9 @@ export type MainKey = typeof MainKey.Type
 
 /**
  * Which sub-decision a clock belongs to. `mark` is the game revision that
- * opened it; a discard window keeps the revision the seven opened, so every
- * owing seat shares one clock, while each offer, counter, and free road opens
- * a fresh one.
+ * opened it; a discard window keeps the revision the seven opened, an open
+ * trade keeps its `openedRevision` across responses, and each replacement or
+ * free road opens a fresh one.
  */
 export const SideKey = Schema.Struct({ decision: SideDecision, mark: Schema.Int })
 
@@ -359,10 +359,17 @@ export const sideOf = (
 
 	switch (activity.kind) {
 		case "ready":
-			return Option.map(activity.offer, offer => ({
-				key: { decision: "trade", mark: game.revision },
-				seats: [offer.to],
-			}))
+			return Option.map(activity.offer, offer => {
+				const pending = Array.map(
+					Array.filter(offer.responses, ({ response }) => response.kind === "pending"),
+					({ seat }) => seat,
+				)
+
+				return {
+					key: { decision: "trade", mark: offer.openedRevision },
+					seats: [...pending, offer.from],
+				}
+			})
 		case "discarding":
 			return Option.some({
 				key: { decision: "discard", mark: activity.window.opened },
@@ -402,6 +409,26 @@ const botPlays = ({
 }) =>
 	Option.exists(clock.bot, playing => mainEqual(playing.key, main)) ||
 	playedByBot(room).includes(main.seat)
+
+/**
+ * True when an open trade has an answer the offeror can confirm or every seat
+ * has answered so the offeror can close it. While seats are still pending and
+ * none has accepted or countered, a bot offeror waits.
+ */
+const tradeWaitsOnOfferor = (room: RoomState): boolean => {
+	if (room.kind !== "playing" || room.game.progress.kind !== "running") return false
+	const { activity } = room.game.progress
+
+	if (activity.kind !== "ready" || Option.isNone(activity.offer)) return false
+	const { responses } = activity.offer.value
+
+	return (
+		Array.some(
+			responses,
+			({ response }) => response.kind === "accepted" || response.kind === "countered",
+		) || Array.every(responses, ({ response }) => response.kind !== "pending")
+	)
+}
 
 /**
  * The seats the bot plays that owe a sub-decision outside a playout: a discard
@@ -513,10 +540,14 @@ export const reconcile = ({
 		const playing = Option.filter(clock.bot, stored => same(stored.key))
 
 		// The seat owes its main decision unless a sub-decision it does not owe is open, such as
-		// another seat's discard; the bot then sleeps until the next transition wakes it.
+		// another seat's discard, or its own open offer while respondents are pending and none has
+		// accepted or countered yet; the bot then sleeps until the next transition wakes it.
 		const owes = Option.match(side, {
 			onNone: () => true,
-			onSome: current => current.seats.includes(main.value.seat),
+			onSome: current =>
+				current.key.decision === "trade"
+					? current.seats.includes(main.value.seat) && tradeWaitsOnOfferor(room)
+					: current.seats.includes(main.value.seat),
 		})
 
 		return {

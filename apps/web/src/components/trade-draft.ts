@@ -4,8 +4,8 @@ import {
 	CardVector,
 	MaritimeAttempt,
 	PlayerTurn,
-	ProposalContext,
 	SeatId,
+	type TradeOffer,
 	TradeTerms,
 	TurnAttempt,
 	TurnToken,
@@ -20,11 +20,11 @@ import { focusOn } from "../app/refs"
 const TradeSide = Schema.Literals(["give", "receive"])
 
 const TradeDraftMessage = UiSchema.TaggedEnum({
-	ClickedOpen: {},
+	ClickedOpen: { key: Schema.String, terms: Schema.Option(TradeTerms) },
 	ClickedAdd: { side: TradeSide, resource: Resource },
 	ClickedRemove: { side: TradeSide, resource: Resource },
 	ClickedBank: {},
-	ClickedSend: { to: SeatId },
+	ClickedSend: {},
 	ClickedCancel: {},
 })
 
@@ -41,16 +41,18 @@ const TradeDraftProps = Schema.Struct({
 	maritime: Schema.Array(MaritimeAttempt),
 	/** The cards the bank holds. */
 	bank: CardVector,
-	/** The seats this seat may offer a trade, each with the token to send. */
-	proposals: Schema.Array(ProposalContext),
-	/** The offer this seat may answer with another, as this seat would give and receive. */
-	counter: Schema.Option(Schema.Struct({ expected: TurnToken, to: SeatId, terms: TradeTerms })),
+	/** The token to open or replace a table trade offer. */
+	proposal: Schema.Option(TurnToken),
+	/** The open offer this seat may counter, in this seat's own give/receive orientation. */
+	counter: Schema.Option(Schema.Struct({ expected: TurnToken, from: SeatId, terms: TradeTerms })),
 })
 
 type Props = typeof TradeDraftProps.Type
 
 const TradeDraftModel = Schema.Struct({
-	opened: Schema.Option(Schema.Struct({ at: Schema.String, terms: TradeTerms })),
+	opened: Schema.Option(
+		Schema.Struct({ at: Schema.String, key: Schema.String, terms: TradeTerms }),
+	),
 })
 
 const TradeBuilder = Html.ref("TradeBuilder", "div")
@@ -100,37 +102,55 @@ const exchangeOf = (
 
 const isComplete = (terms: TradeTerms) => totalOf(terms.give) > 0 && totalOf(terms.receive) > 0
 
-/** The attempt that sends these terms to a seat: the answer to its offer, or a new offer. */
-const offerTo = (
+/**
+ * The attempt that sends these terms: a respondent's counter (flipped back to
+ * the offeror's orientation) or the active seat's table offer.
+ */
+const offerAttempt = (
 	terms: TradeTerms,
-	to: SeatId,
-	{ counter, proposals }: Pick<Props, "counter" | "proposals">,
+	{ counter, proposal }: Pick<Props, "counter" | "proposal">,
 ): Option.Option<TurnAttempt> =>
 	isComplete(terms)
 		? counter.pipe(
-				Option.filter(counter => counter.to === to),
-				Option.map(({ expected }): TurnAttempt => ({ kind: "counter-trade", expected, terms })),
+				Option.map(({ expected }): TurnAttempt => ({
+					kind: "respond-trade",
+					expected,
+					response: {
+						kind: "countered",
+						terms: { give: terms.receive, receive: terms.give },
+					},
+				})),
 				Option.orElse(() =>
-					Option.map(
-						Array.findFirst(proposals, proposal => proposal.to === to),
-						({ expected }): TurnAttempt => ({ kind: "propose-trade", expected, to, terms }),
-					),
+					Option.map(proposal, (expected): TurnAttempt => ({
+						kind: "propose-trade",
+						expected,
+						terms,
+					})),
 				),
 			)
 		: Option.none()
 
-/** A counter starts from the offer it answers, less the cards this seat does not hold. */
-const startOf = ({ counter, hand }: Pick<Props, "counter" | "hand">): TradeTerms =>
-	Option.match(counter, {
-		onNone: () => ({ give: noCards, receive: noCards }),
-		onSome: ({ terms }) => ({
-			give: cardsOf(resource => Math.min(terms.give[resource], hand[resource])),
-			receive: terms.receive,
+/** Clamps the given side of a starting trade to the cards this seat holds. */
+const clampToHand = (terms: TradeTerms, hand: CardVector): TradeTerms => ({
+	give: cardsOf(resource => Math.min(terms.give[resource], hand[resource])),
+	receive: terms.receive,
+})
+
+/** A counter starts from the terms it answers, less the cards this seat does not hold. */
+const startOf = (
+	initial: Option.Option<TradeTerms>,
+	{ counter, hand }: Pick<Props, "counter" | "hand">,
+): TradeTerms =>
+	initial.pipe(
+		Option.orElse(() => Option.map(counter, ({ terms }) => terms)),
+		Option.match({
+			onNone: () => ({ give: noCards, receive: noCards }),
+			onSome: terms => clampToHand(terms, hand),
 		}),
-	})
+	)
 
 /**
- * One trade this seat is putting together, for the bank, a port or a player.
+ * One trade this seat is putting together, for the bank, a port or the table.
  * The consumer draws the opener and the builder. The draft is not keyed by the
  * view: that would remount the opener on every pushed view and drop its focus.
  */
@@ -144,34 +164,36 @@ export const TradeDraft = Html.component({
 }).make({
 	init: () => ({ opened: Option.none() }),
 	update: {
-		ClickedOpen: $ =>
+		ClickedOpen: ($, { key, terms }) =>
 			$.evolve({
-				opened: Option.some({ at: $.props.at, terms: startOf($.props) }),
+				opened: Option.some({ at: $.props.at, key, terms: startOf(terms, $.props) }),
 			}).run(focusOn(TradeBuilder)),
 		ClickedAdd: ($, { side, resource }) =>
-			shown($.model, $.props).pipe(
-				Option.filter(terms => fits(terms, $.props.hand, side, resource)),
+			$.model.opened.pipe(
+				Option.filter(
+					opened => opened.at === $.props.at && fits(opened.terms, $.props.hand, side, resource),
+				),
 				Option.match({
 					onNone: () => $.model,
-					onSome: terms =>
+					onSome: opened =>
 						$.evolve({
 							opened: Option.some({
-								at: $.props.at,
-								terms: { ...terms, [side]: addCard(resource)(terms[side]) },
+								...opened,
+								terms: { ...opened.terms, [side]: addCard(resource)(opened.terms[side]) },
 							}),
 						}),
 				}),
 			),
 		ClickedRemove: ($, { side, resource }) =>
-			shown($.model, $.props).pipe(
-				Option.filter(terms => terms[side][resource] > 0),
+			$.model.opened.pipe(
+				Option.filter(opened => opened.at === $.props.at && opened.terms[side][resource] > 0),
 				Option.match({
 					onNone: () => $.model,
-					onSome: terms =>
+					onSome: opened =>
 						$.evolve({
 							opened: Option.some({
-								at: $.props.at,
-								terms: { ...terms, [side]: takeCard(resource)(terms[side]) },
+								...opened,
+								terms: { ...opened.terms, [side]: takeCard(resource)(opened.terms[side]) },
 							}),
 						}),
 				}),
@@ -184,15 +206,22 @@ export const TradeDraft = Html.component({
 					onSome: attempt => $.emit(TradeDraftEvents.Submitted({ attempt })),
 				}),
 			),
-		ClickedSend: ($, { to }) =>
+		ClickedSend: $ =>
 			shown($.model, $.props).pipe(
-				Option.flatMap(terms => offerTo(terms, to, $.props)),
+				Option.flatMap(terms => offerAttempt(terms, $.props)),
 				Option.match({
 					onNone: () => $.model,
 					onSome: attempt => $.emit(TradeDraftEvents.Submitted({ attempt })),
 				}),
 			),
-		ClickedCancel: $ => $.evolve({ opened: Option.none() }).run(focusOn(TradeOpener)),
+		ClickedCancel: $ => {
+			const key = Option.match($.model.opened, {
+				onNone: () => "default",
+				onSome: opened => opened.key,
+			})
+
+			return $.evolve({ opened: Option.none() }).run(focusOn(TradeOpener.at(key)))
+		},
 	},
 	subscriptions: ({ model, props }) => [
 		Option.isSome(shown(model, props)) &&
@@ -209,9 +238,15 @@ export const TradeDraft = Html.component({
 			bankOffer: Option.flatMap(terms, terms => bankOffer(terms, p.props)),
 			open: p.part("button", b =>
 				b
-					.ref(TradeOpener)
+					.ref(TradeOpener.at("default"))
 					.disabled(busy || totalOf(hand) === 0)
-					.on("click", TradeDraftMessage.ClickedOpen()),
+					.on("click", TradeDraftMessage.ClickedOpen({ key: "default", terms: Option.none() })),
+			),
+			openWith: p.part("button", (b, key: string, initial: TradeTerms) =>
+				b
+					.ref(TradeOpener.at(key))
+					.disabled(busy || totalOf(hand) === 0)
+					.on("click", TradeDraftMessage.ClickedOpen({ key, terms: Option.some(initial) })),
 			),
 			builder: p.part("div", b => b.ref(TradeBuilder).attr("tabindex", String(-1))),
 			add: p.part("button", (b, side: typeof TradeSide.Type, resource: Resource) =>
@@ -233,16 +268,16 @@ export const TradeDraft = Html.component({
 					)
 					.on("click", TradeDraftMessage.ClickedBank()),
 			),
-			send: p.part("button", (b, to: SeatId) =>
+			send: p.part("button", b =>
 				b
 					.disabled(
 						busy ||
 							terms.pipe(
-								Option.flatMap(terms => offerTo(terms, to, p.props)),
+								Option.flatMap(terms => offerAttempt(terms, p.props)),
 								Option.isNone,
 							),
 					)
-					.on("click", TradeDraftMessage.ClickedSend({ to })),
+					.on("click", TradeDraftMessage.ClickedSend()),
 			),
 			cancel: p.part("button", b => b.on("click", TradeDraftMessage.ClickedCancel())),
 		}
@@ -257,19 +292,24 @@ export const tradeOptions = ({
 }: {
 	readonly turn: PlayerTurn
 	readonly bank: CardVector
-	readonly offer: Option.Option<{ readonly from: SeatId; readonly terms: TradeTerms }>
-}): Pick<Props, "rates" | "maritime" | "bank" | "proposals" | "counter"> => ({
+	readonly offer: Option.Option<TradeOffer>
+}): Pick<Props, "rates" | "maritime" | "bank" | "proposal" | "counter"> => ({
 	bank,
 	rates: turn.kind === "actions" ? Option.some(turn.rates) : Option.none(),
 	maritime: turn.kind === "actions" ? turn.maritime : [],
-	proposals: turn.kind === "actions" || turn.kind === "proposing" ? turn.proposals : [],
+	proposal:
+		turn.kind === "actions"
+			? turn.proposal
+			: turn.kind === "offering"
+				? turn.replace
+				: Option.none(),
 	counter:
 		turn.kind === "responding"
 			? Option.map(
 					Option.all({ expected: turn.counter, offer }),
 					({ expected, offer: { from, terms } }) => ({
 						expected,
-						to: from,
+						from,
 						terms: { give: terms.receive, receive: terms.give },
 					}),
 				)

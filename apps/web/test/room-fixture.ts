@@ -131,7 +131,7 @@ export const victimGame = () => {
 	})
 }
 
-/** Seat A, rich, offers seat B one brick for one ore. */
+/** Seat A, rich, offers one brick for one ore to the table. */
 export const offerGame = () => {
 	const base = purchaseGame()
 
@@ -144,19 +144,16 @@ export const offerGame = () => {
 
 	const turn = projectFor({ game, viewer: "A" }).turn
 
-	// Abort the fixture if seat A cannot propose to seat B.
+	// Abort the fixture if seat A cannot propose to the table.
 	if (turn.kind !== "actions") throw new Error("Expected actions")
 
-	const context = Option.getOrThrow(
-		Array.findFirst(turn.proposals, proposal => proposal.to === "B"),
-	)
+	const expected = Option.getOrThrow(turn.proposal)
 
 	const offered = attemptTurn({
 		game,
 		attempt: {
 			kind: "propose-trade",
-			expected: context.expected,
-			to: "B",
+			expected,
 			terms: { give: hand(0, 0, 0, 1, 0), receive: hand(0, 0, 0, 0, 1) },
 		},
 	})

@@ -485,6 +485,7 @@ const chooseAttempt = (frame, { build = false } = {}) => {
 		case "free-roads":
 			return turn.roads[0]
 		case "responding":
+			return turn.decline
 		case "offering":
 			return turn.close
 		default:

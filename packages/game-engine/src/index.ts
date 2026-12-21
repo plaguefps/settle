@@ -73,11 +73,13 @@ export {
 
 export {
 	TradeTerms,
+	TradeAnswer,
+	TradeResponse,
+	SeatTradeResponse,
 	TradeOffer,
-	ProposalContext,
 	ProposeTradeAttempt,
-	CounterTradeAttempt,
-	AcceptTradeAttempt,
+	RespondTradeAttempt,
+	ConfirmTradeAttempt,
 	CloseTradeAttempt,
 } from "./game"
 

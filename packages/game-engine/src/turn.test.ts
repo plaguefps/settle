@@ -721,7 +721,11 @@ it("rejects invalid timing, seven context, offers and request ownership at the G
 
 	const offer = {
 		from: "A",
-		to: "B",
+		openedRevision: pending.revision,
+		responses: [
+			{ seat: "B", response: { kind: "pending" } },
+			{ seat: "C", response: { kind: "pending" } },
+		],
 		terms: {
 			give: { lumber: 1, wool: 0, grain: 0, brick: 0, ore: 0 },
 			receive: { lumber: 0, wool: 1, grain: 0, brick: 0, ore: 0 },

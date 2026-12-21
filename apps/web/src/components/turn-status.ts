@@ -45,7 +45,6 @@ export const winnerText = (view: PlayerView) =>
 
 const playingText = (view: PlayerView, { ui }: Screen) => {
 	const { turn, own } = view
-	const name = nameFor(own.id)
 
 	if (turn.kind === "unavailable") return "This game cannot continue"
 
@@ -75,12 +74,25 @@ const playingText = (view: PlayerView, { ui }: Screen) => {
 									onNone: () => "Your turn: build, trade or end your turn",
 									onSome: kind => `Choose a place for your ${kind}`,
 								}),
-					onSome: offer =>
-						offer.to === own.id
-							? `Seat ${offer.from} offers you a trade`
-							: offer.from === own.id
-								? `Waiting for ${name(offer.to)} to answer`
-								: `Seat ${offer.from} is trading with ${name(offer.to)}`,
+					onSome: offer => {
+						if (offer.from === own.id)
+							return turn.kind === "offering" && turn.confirmations.length > 0
+								? "Review trade responses"
+								: "Waiting for trade responses"
+
+						if (turn.kind !== "responding") return `Seat ${offer.from} is trading`
+
+						switch (turn.current.kind) {
+							case "pending":
+								return `Seat ${offer.from} offers a trade`
+							case "accepted":
+								return `Waiting for Seat ${offer.from} to confirm your trade`
+							case "countered":
+								return `Waiting for Seat ${offer.from} to answer your counter`
+							case "declined":
+								return `Seat ${offer.from} is trading`
+						}
+					},
 				}),
 		}),
 	)

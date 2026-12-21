@@ -686,13 +686,17 @@ describe("seven", () => {
 })
 
 describe("trade", () => {
-	it("lets the responder accept, counter, or decline, the proposer cancel, and the third seat only read", () => {
+	it("lets respondents accept, counter, or decline, and shows the proposer live responses and cancel", () => {
 		const game = offerGame()
 
 		run(at(game, "B"), s =>
 			s
 				.expect(text("Seat A gives you 1 brick for your 1 ore"))
 				.toExist()
+				.expect(css('[data-slot="trade-status"]'))
+				.toHaveText("Waiting")
+				.expect(css("#trade-accept"))
+				.toHaveText("Accept")
 				.expect(css("#trade-close-recipient"))
 				.toHaveText("Decline")
 				.expect(css("#trade-counter"))
@@ -703,6 +707,12 @@ describe("trade", () => {
 
 		run(at(game, "A"), s =>
 			s
+				.expect(text("You offered 1 brick for 1 ore"))
+				.toExist()
+				.expect(text("Seat B: Waiting…"))
+				.toExist()
+				.expect(text("Seat C: Waiting…"))
+				.toExist()
 				.expect(css("#trade-close-proposer"))
 				.toHaveText("Cancel offer")
 				.expect(css("#trade-close-recipient"))
@@ -712,9 +722,11 @@ describe("trade", () => {
 		run(at(game, "C"), s =>
 			s
 				.expect(css("#turn-status"))
-				.toHaveText("Seat A is trading with Seat B")
-				.expect(css("#actions button"))
-				.toHaveCount(0),
+				.toHaveText("Seat A offers a trade")
+				.expect(text("Seat A gives you 1 brick for your 1 ore"))
+				.toExist()
+				.expect(css("#trade-close-recipient"))
+				.toHaveText("Decline"),
 		)
 	})
 

@@ -1,10 +1,12 @@
 import {
-	type CardVector,
+	CardVector,
 	type DevelopmentCard,
 	type PlacementView,
 	type PlayerView,
 	type SeatId,
-	TradeOffer,
+	type TradeOffer,
+	TradeResponse,
+	type TradeTerms,
 } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { type LastAction, type RoomView, type View } from "@settle/protocol"
@@ -41,15 +43,25 @@ type WaitingView =
 	| { readonly kind: "placing"; readonly view: Pick<PlacementView, "progress"> }
 	| { readonly kind: "playing"; readonly view: Pick<PlayerView, "turn"> }
 
-/** Whether the game waits on this seat: it must place, roll, act, discard, move the robber, steal, or answer an offer. */
-export const waitsOnViewer = (view: WaitingView) =>
-	view.kind === "placing"
-		? view.view.progress.kind === "settlement" || view.view.progress.kind === "road"
-		: view.kind === "playing" &&
-			view.view.turn.kind !== "none" &&
-			view.view.turn.kind !== "unavailable" &&
-			view.view.turn.kind !== "proposing" &&
-			view.view.turn.kind !== "offering"
+/** Whether the game waits on this seat: it must place, roll, act, discard, move the robber, steal, answer a pending offer, or review responses. */
+export const waitsOnViewer = (view: WaitingView) => {
+	if (view.kind === "placing")
+		return view.view.progress.kind === "settlement" || view.view.progress.kind === "road"
+
+	if (view.kind !== "playing") return false
+
+	switch (view.view.turn.kind) {
+		case "none":
+		case "unavailable":
+			return false
+		case "responding":
+			return view.view.turn.current.kind === "pending"
+		case "offering":
+			return view.view.turn.confirmations.length > 0
+		default:
+			return true
+	}
+}
 
 /** The dice a view shows and the seat that rolled them: the active seat, after its roll. */
 export const rollOf = ({ phase }: PlayerView) =>
@@ -77,7 +89,101 @@ const playerOf = (view: RoomView) =>
 export const offerOf = (view: PlayerView) =>
 	view.phase.kind === "actions" ? view.phase.offer : Option.none<TradeOffer>()
 
-const offerEqual = Schema.toEquivalence(TradeOffer)
+const tradeResponseEqual = Schema.toEquivalence(TradeResponse)
+
+const cardsEqual = Schema.toEquivalence(CardVector)
+
+const seatHandCount = (view: PlayerView, seat: SeatId) =>
+	Array.findFirst(view.seats, item => item.id === seat).pipe(
+		Option.map(item => item.handCount),
+		Option.getOrElse(() => 0),
+	)
+
+const candidateTerms = (
+	offer: TradeOffer,
+	entry: TradeOffer["responses"][number],
+): Option.Option<{ readonly partner: SeatId; readonly terms: TradeTerms }> =>
+	entry.response.kind === "accepted"
+		? Option.some({ partner: entry.seat, terms: offer.terms })
+		: entry.response.kind === "countered"
+			? Option.some({ partner: entry.seat, terms: entry.response.terms })
+			: Option.none()
+
+const matchesConfirmedTrade = (
+	{ old, next, viewer }: Pick<Change, "old" | "next" | "viewer">,
+	from: SeatId,
+	partner: SeatId,
+	terms: TradeTerms,
+) => {
+	const giveCount = totalOf(terms.give)
+	const receiveCount = totalOf(terms.receive)
+
+	if (
+		!Array.every(next.seats, seat => {
+			const delta = seat.handCount - seatHandCount(old, seat.id)
+
+			if (seat.id === from) return delta === receiveCount - giveCount
+
+			if (seat.id === partner) return delta === giveCount - receiveCount
+
+			return delta === 0
+		})
+	)
+		return false
+
+	if (viewer === from)
+		return cardsEqual(
+			next.own.hand,
+			cardsOf(resource => old.own.hand[resource] - terms.give[resource] + terms.receive[resource]),
+		)
+
+	if (viewer === partner)
+		return cardsEqual(
+			next.own.hand,
+			cardsOf(resource => old.own.hand[resource] + terms.give[resource] - terms.receive[resource]),
+		)
+
+	return cardsEqual(next.own.hand, old.own.hand)
+}
+
+const confirmLine = (change: Change, offer: TradeOffer, actor: SeatId) => {
+	const name = nameFor(change.viewer)
+
+	const candidates = Array.flatMap(offer.responses, entry =>
+		Option.toArray(candidateTerms(offer, entry)),
+	)
+
+	const matching = Array.filter(candidates, ({ partner, terms }) =>
+		matchesConfirmedTrade(change, offer.from, partner, terms),
+	)
+
+	if (matching.length === 1) {
+		const { partner, terms } = Array.getUnsafe(matching, 0)
+
+		return `${name(offer.from)} traded ${formatCards(terms.give)} for ${formatCards(terms.receive)} with ${partner === change.viewer ? "you" : name(partner)}`
+	}
+
+	return `${name(actor)} completed the trade`
+}
+
+const responseLine = (
+	name: (seat: SeatId) => string,
+	seat: SeatId,
+	response: TradeResponse,
+): Option.Option<string> => {
+	switch (response.kind) {
+		case "pending":
+			return Option.none()
+		case "accepted":
+			return Option.some(`${name(seat)} accepted the offer`)
+		case "declined":
+			return Option.some(`${name(seat)} declined`)
+		case "countered":
+			return Option.some(
+				`${name(seat)} countered: ${formatCards(response.terms.give)} for ${formatCards(response.terms.receive)}`,
+			)
+	}
+}
 
 /** What a hand or the bank gained from `before` to `after`, or lost with the two swapped. */
 const gained = (before: CardVector, after: CardVector) => {
@@ -101,8 +207,9 @@ type Change = {
 	readonly absent: ReadonlyArray<SeatId>
 }
 
-/** Offers are public: a new or changed offer is logged with its terms, and a closed one by who closed it. */
-const offerLines = ({ old, next, viewer, absent }: Change, action: Option.Option<LastAction>) => {
+/** Offers and their live responses are public: new offers, response updates, and closures are logged. */
+const offerLines = (change: Change, action: Option.Option<LastAction>) => {
+	const { old, next, viewer, absent } = change
 	const name = nameFor(viewer)
 	const before = offerOf(old)
 
@@ -110,29 +217,50 @@ const offerLines = ({ old, next, viewer, absent }: Change, action: Option.Option
 		onNone: () =>
 			Option.match(before, {
 				onNone: () => [],
-				onSome: ({ from }) => [
+				onSome: prev =>
 					action.pipe(
-						Option.filter(({ kind }) => kind === "accept-trade" || kind === "close-trade"),
 						Option.match({
-							onNone: () => "The offer closed",
-							onSome: ({ seat, kind, auto }) =>
-								kind === "accept-trade"
-									? `${name(seat)} accepted`
-									: auto && !absent.includes(seat)
-										? "The offer ran out of time"
-										: seat === from
-											? `${name(seat)} cancelled the offer`
-											: `${name(seat)} declined`,
+							onNone: () => ["The offer closed"],
+							onSome: ({ seat, kind, auto }) => {
+								switch (kind) {
+									case "confirm-trade":
+										return [confirmLine(change, prev, seat)]
+									case "respond-trade":
+										return [`${name(seat)} declined`, "Everyone declined the offer"]
+									case "close-trade":
+										return [
+											auto && !absent.includes(seat)
+												? "The offer ran out of time"
+												: `${name(seat)} cancelled the offer`,
+										]
+									default:
+										return ["The offer closed"]
+								}
+							},
 						}),
 					),
-				],
 			}),
 		onSome: offer =>
-			Option.exists(before, previous => offerEqual(previous, offer))
-				? []
-				: [
-						`${name(offer.from)} offered ${offer.to === viewer ? "you" : name(offer.to)} ${formatCards(offer.terms.give)} for ${formatCards(offer.terms.receive)}`,
-					],
+			Option.match(before, {
+				onNone: () => [
+					`${name(offer.from)} offered ${formatCards(offer.terms.give)} for ${formatCards(offer.terms.receive)}`,
+				],
+				onSome: prev =>
+					prev.openedRevision !== offer.openedRevision
+						? [
+								`${name(offer.from)} offered ${formatCards(offer.terms.give)} for ${formatCards(offer.terms.receive)}`,
+							]
+						: Array.flatMap(offer.responses, entry => {
+								const previous = Array.findFirst(prev.responses, item => item.seat === entry.seat)
+
+								if (
+									Option.exists(previous, item => tradeResponseEqual(item.response, entry.response))
+								)
+									return []
+
+								return Option.toArray(responseLine(name, entry.seat, entry.response))
+							}),
+			}),
 	})
 }
 

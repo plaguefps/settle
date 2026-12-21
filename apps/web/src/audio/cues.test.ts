@@ -319,7 +319,7 @@ describe("cuesForChange", () => {
 		).toEqual(["move-robber"])
 	})
 
-	it("cues trade-offered without double-triggering your-turn on incoming trade offers", () => {
+	it("cues trade-offered on new, replaced, and countered offers without double-triggering your-turn on respondents", () => {
 		const base = purchaseGame()
 
 		const rich = Game.make({
@@ -333,7 +333,7 @@ describe("cuesForChange", () => {
 
 		const offered = offerGame()
 
-		// For seat B (recipient): turn becomes "responding", so only "trade-offered", NOT "your-turn".
+		// For seat B and seat C (respondents): turn becomes "responding", so only "trade-offered", NOT "your-turn".
 		expect(
 			cuesForChange({
 				before: Option.some(playing(rich, "B")),
@@ -342,7 +342,6 @@ describe("cuesForChange", () => {
 			}),
 		).toEqual(["trade-offered"])
 
-		// For seat C (observer): also hears "trade-offered".
 		expect(
 			cuesForChange({
 				before: Option.some(playing(rich, "C")),
@@ -350,29 +349,106 @@ describe("cuesForChange", () => {
 				action: Option.some({ seat: "A", kind: "propose-trade", auto: false }),
 			}),
 		).toEqual(["trade-offered"])
+
+		// When B counters, trade-offered plays; for offeror A, confirmations go 0 -> 1 so your-turn also cues.
+		const turnB = projectFor({ game: offered, viewer: "B" }).turn
+
+		if (turnB.kind !== "responding") throw new Error("Expected responding")
+
+		const countered = applied(offered, {
+			kind: "respond-trade",
+			expected: Option.getOrThrow(turnB.counter),
+			response: {
+				kind: "countered",
+				terms: {
+					give: { lumber: 0, wool: 0, grain: 0, brick: 2, ore: 0 },
+					receive: { lumber: 0, wool: 0, grain: 0, brick: 0, ore: 1 },
+				},
+			},
+		})
+
+		expect(
+			cuesForChange({
+				before: Option.some(playing(offered, "C")),
+				after: playing(countered, "C"),
+				action: Option.some({ seat: "B", kind: "respond-trade", auto: false }),
+			}),
+		).toEqual(["trade-offered"])
+
+		expect(
+			cuesForChange({
+				before: Option.some(playing(offered, "A")),
+				after: playing(countered, "A"),
+				action: Option.some({ seat: "B", kind: "respond-trade", auto: false }),
+			}),
+		).toEqual(["trade-offered", "your-turn"])
+
+		// When A replaces the open offer, trade-offered plays again.
+		const turnA = projectFor({ game: countered, viewer: "A" }).turn
+
+		if (turnA.kind !== "offering") throw new Error("Expected offering")
+
+		const replaced = applied(countered, {
+			kind: "propose-trade",
+			expected: Option.getOrThrow(turnA.replace),
+			terms: {
+				give: { lumber: 1, wool: 0, grain: 0, brick: 0, ore: 0 },
+				receive: { lumber: 0, wool: 0, grain: 0, brick: 0, ore: 1 },
+			},
+		})
+
+		expect(
+			cuesForChange({
+				before: Option.some(playing(countered, "B")),
+				after: playing(replaced, "B"),
+				action: Option.some({ seat: "A", kind: "propose-trade", auto: false }),
+			}),
+		).toEqual(["trade-offered"])
 	})
 
-	it("cues trade-completed for accepted bilateral trades and maritime exchanges", () => {
+	it("cues trade-completed for confirmed table trades and maritime exchanges", () => {
 		const offered = offerGame()
 		const turnB = projectFor({ game: offered, viewer: "B" }).turn
 
 		if (turnB.kind !== "responding") throw new Error("Expected responding")
 		const accepted = applied(offered, Option.getOrThrow(turnB.accept))
 
+		// Accepting an open offer does not complete the trade yet; offeror gets your-turn.
 		expect(
 			cuesForChange({
 				before: Option.some(playing(offered, "B")),
 				after: playing(accepted, "B"),
-				action: Option.some({ seat: "B", kind: "accept-trade", auto: false }),
+				action: Option.some({ seat: "B", kind: "respond-trade", auto: false }),
+			}),
+		).toEqual([])
+
+		expect(
+			cuesForChange({
+				before: Option.some(playing(offered, "A")),
+				after: playing(accepted, "A"),
+				action: Option.some({ seat: "B", kind: "respond-trade", auto: false }),
+			}),
+		).toEqual(["your-turn"])
+
+		const turnA = projectFor({ game: accepted, viewer: "A" }).turn
+
+		if (turnA.kind !== "offering") throw new Error("Expected offering")
+		const confirmed = applied(accepted, Option.getOrThrow(Array.head(turnA.confirmations)))
+
+		expect(
+			cuesForChange({
+				before: Option.some(playing(accepted, "B")),
+				after: playing(confirmed, "B"),
+				action: Option.some({ seat: "A", kind: "confirm-trade", auto: false }),
 			}),
 		).toEqual(["trade-completed"])
 
 		// Maritime exchange.
 		const game = purchaseGame()
-		const turnA = projectFor({ game, viewer: "A" }).turn
+		const actionsA = projectFor({ game, viewer: "A" }).turn
 
-		if (turnA.kind !== "actions") throw new Error("Expected actions")
-		const maritime = Option.getOrThrow(Array.head(turnA.maritime))
+		if (actionsA.kind !== "actions") throw new Error("Expected actions")
+		const maritime = Option.getOrThrow(Array.head(actionsA.maritime))
 		const afterMaritime = applied(game, maritime)
 
 		expect(

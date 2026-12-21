@@ -155,7 +155,7 @@ const madeByRoom = (room: RoomState, seat: SeatId): RoomState =>
 		? { ...room, action: Option.map(room.action, action => ({ ...action, auto: true })) }
 		: room
 
-/** `room` with the seat a playout just offered a trade to recorded, so the bot asks it only once a turn. */
+/** `room` with the bot's open offer this turn recorded, so the bot makes at most one offer a turn. */
 const noteOffer = (room: RoomState, attempt: BotAttempt): RoomState => {
 	if (isSetupAttempt(attempt) || attempt.kind !== "propose-trade") return room
 	const clock = clockOf(room)
@@ -166,7 +166,7 @@ const noteOffer = (room: RoomState, attempt: BotAttempt): RoomState => {
 			...clock,
 			bot: Option.map(clock.bot, playing => ({
 				...playing,
-				asked: [...playing.asked, attempt.to],
+				asked: [...playing.asked, attempt.expected.seat],
 			})),
 		},
 	})
@@ -226,12 +226,13 @@ export const botView = ({
 	const narrowed = (turn: PlayerTurn): PlayerTurn => {
 		switch (turn.kind) {
 			case "actions":
-				return {
-					...turn,
-					proposals: trades ? Array.filter(turn.proposals, ({ to }) => !asked.includes(to)) : [],
-				}
+				return !trades || asked.length > 0 ? { ...turn, proposal: Option.none() } : turn
+			case "offering":
+				return trades
+					? { ...turn, replace: Option.none() }
+					: { ...turn, confirmations: [], replace: Option.none() }
 			case "responding":
-				return trades ? turn : { ...turn, accept: Option.none() }
+				return trades ? turn : { ...turn, accept: Option.none(), counter: Option.none() }
 			default:
 				return turn
 		}

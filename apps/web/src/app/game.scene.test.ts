@@ -129,33 +129,32 @@ const discards = (room: FakeRoom, seat: SeatId, cards: Cards) => (s: Tab) => {
 	)
 }
 
-/** The trade draft reports an offer from `seat` to `to`. */
-const proposes =
-	(room: FakeRoom, seat: SeatId, to: SeatId, give: Cards, receive: Cards) => (s: Tab) => {
-		const turn = turnOf(room, seat)
+/** The trade draft reports a table offer from `seat`. */
+const proposes = (room: FakeRoom, seat: SeatId, give: Cards, receive: Cards) => (s: Tab) => {
+	const turn = turnOf(room, seat)
 
-		// Abort the test when the seat cannot propose to `to`.
-		const { expected } = Option.getOrThrow(
-			Array.findFirst(
-				turn.kind === "actions" || turn.kind === "proposing" ? turn.proposals : [],
-				proposal => proposal.to === to,
-			),
-		)
+	// Abort the test when the seat cannot propose or replace an offer.
+	const expected = Option.getOrThrow(
+		turn.kind === "actions"
+			? turn.proposal
+			: turn.kind === "offering"
+				? turn.replace
+				: Option.none(),
+	)
 
-		return s.childEmit(
-			TradeDraft,
-			TradeDraftEvents.Submitted({
-				attempt: {
-					kind: "propose-trade",
-					expected,
-					to,
-					terms: { give: { ...noCards, ...give }, receive: { ...noCards, ...receive } },
-				},
-			}),
-		)
-	}
+	return s.childEmit(
+		TradeDraft,
+		TradeDraftEvents.Submitted({
+			attempt: {
+				kind: "propose-trade",
+				expected,
+				terms: { give: { ...noCards, ...give }, receive: { ...noCards, ...receive } },
+			},
+		}),
+	)
+}
 
-/** The trade draft reports a counteroffer from `seat`. */
+/** The trade draft reports a respondent counteroffer from `seat` (in offeror's give/receive orientation). */
 const counters = (room: FakeRoom, seat: SeatId, give: Cards, receive: Cards) => (s: Tab) => {
 	const turn = turnOf(room, seat)
 
@@ -166,9 +165,12 @@ const counters = (room: FakeRoom, seat: SeatId, give: Cards, receive: Cards) => 
 		TradeDraft,
 		TradeDraftEvents.Submitted({
 			attempt: {
-				kind: "counter-trade",
+				kind: "respond-trade",
 				expected: Option.getOrThrow(turn.counter),
-				terms: { give: { ...noCards, ...give }, receive: { ...noCards, ...receive } },
+				response: {
+					kind: "countered",
+					terms: { give: { ...noCards, ...give }, receive: { ...noCards, ...receive } },
+				},
 			},
 		}),
 	)
@@ -788,7 +790,7 @@ describe("the bank and the pieces left", () => {
 })
 
 describe("negotiation", () => {
-	it("proposes to the active seat, counters with reversed roles, and accepts in the responder's tab", () => {
+	it("opens a table offer, collects live accepts and counters, and lets the offeror confirm a partner", () => {
 		const base = purchaseGame()
 
 		const game = Game.make({
@@ -801,75 +803,164 @@ describe("negotiation", () => {
 
 		const room = fakeRoom(playing(game))
 
+		tab(room, "A", (s, seatRoom) =>
+			s
+				.pipe(proposes(room, "A", { brick: 1 }, { ore: 1 }), seatRoom.answers(1))
+				.expect(text("You offered 1 brick for 1 ore"))
+				.toExist()
+				.expect(text("Seat B: Waiting…"))
+				.toExist()
+				.expect(text("Seat C: Waiting…"))
+				.toExist(),
+		)
+
 		tab(room, "B", (s, seatRoom) =>
 			s
-				.pipe(proposes(room, "B", "A", { brick: 1 }, { ore: 1 }), seatRoom.answers(1))
-				.expect(text("You offered Seat A 1 brick for 1 ore"))
+				.pipe(counters(room, "B", { brick: 2 }, { ore: 1 }), seatRoom.answers(1))
+				.expect(css('[data-slot="trade-status"]'))
+				.toHaveText("You countered: your 1 ore for 2 brick"),
+		)
+
+		tab(room, "C", (s, seatRoom) =>
+			s
+				.click(css("#trade-accept"))
+				.pipe(seatRoom.answers(1))
+				.expect(css('[data-slot="trade-status"]'))
+				.toHaveText("You accepted")
+				.expect(css("#trade-accept"))
+				.toBeDisabled()
+				.expect(css("#trade-close-recipient"))
+				.toBeDisabled(false),
+		)
+
+		tab(room, "A", (s, seatRoom) =>
+			s
+				.expect(text("Seat B countered: you give 2 brick for 1 ore"))
+				.toExist()
+				.expect(css("#trade-confirm-B"))
+				.toHaveText("Accept Seat B's counter")
+				.expect(css("#trade-counter-B"))
+				.toHaveText("Counter")
+				.expect(text("Seat C: Accepted"))
+				.toExist()
+				.expect(css("#trade-confirm-C"))
+				.toHaveText("Trade with Seat C")
+				.click(css("#trade-confirm-B"))
+				.pipe(seatRoom.answers(1))
+				.expect(role("button", { name: "End turn" }))
+				.toExist()
+				.expect(ownHand)
+				.toHaveText(handText({ lumber: 3, wool: 3, grain: 3, brick: 1, ore: 4 })),
+		)
+
+		tab(room, "B", s =>
+			s.expect(ownHand).toHaveText(handText({ lumber: 3, wool: 3, grain: 3, brick: 5, ore: 2 })),
+		)
+
+		tab(room, "C", s =>
+			s.expect(ownHand).toHaveText(handText({ lumber: 3, wool: 3, grain: 3, brick: 3, ore: 3 })),
+		)
+	})
+
+	it("lets respondents switch between accept, decline, and counter while the offer stays open", () => {
+		const room = fakeRoom(playing(stockedGame()))
+
+		tab(room, "A", (s, seatRoom) =>
+			s.pipe(proposes(room, "A", { brick: 1 }, { ore: 1 }), seatRoom.answers(1)),
+		)
+
+		tab(room, "B", (s, seatRoom) =>
+			s
+				.click(css("#trade-close-recipient"))
+				.pipe(seatRoom.answers(1))
+				.expect(css('[data-slot="trade-status"]'))
+				.toHaveText("You declined")
+				.expect(css("#trade-close-recipient"))
+				.toBeDisabled()
+				.expect(css("#trade-accept"))
+				.toBeDisabled(false)
+				.click(css("#trade-accept"))
+				.pipe(seatRoom.answers(2))
+				.expect(css('[data-slot="trade-status"]'))
+				.toHaveText("You accepted")
+				.expect(css("#trade-accept"))
+				.toBeDisabled()
+				.expect(css("#trade-close-recipient"))
+				.toBeDisabled(false),
+		)
+	})
+
+	it("disables accepting an unaffordable counteroffer and lets the offeror replace the offer", () => {
+		const base = purchaseGame()
+
+		const game = Game.make({
+			...base,
+			seats: Array.map(base.seats, seat =>
+				seat.id === "B"
+					? { ...seat, hand: { brick: 1, lumber: 1, wool: 1, grain: 1, ore: 1 } }
+					: seat,
+			),
+		})
+
+		const room = fakeRoom(playing(game))
+
+		tab(room, "A", (s, seatRoom) =>
+			s.pipe(proposes(room, "A", { brick: 1 }, { ore: 1 }), seatRoom.answers(1)),
+		)
+
+		tab(room, "B", (s, seatRoom) =>
+			s.pipe(counters(room, "B", { brick: 10 }, { ore: 1 }), seatRoom.answers(1)),
+		)
+
+		tab(room, "A", (s, seatRoom) =>
+			s
+				.expect(css("#trade-confirm-B"))
+				.toBeDisabled()
+				.expect(text("You do not have those cards."))
+				.toExist()
+				.pipe(proposes(room, "A", { lumber: 1 }, { ore: 1 }), seatRoom.answers(1))
+				.expect(text("You offered 1 lumber for 1 ore"))
+				.toExist()
+				.expect(text("Seat B: Waiting…"))
 				.toExist(),
+		)
+	})
+
+	it("explains an unaffordable offer, closes when everyone declines, and lets the offeror cancel", () => {
+		const game = purchaseGame()
+		const room = fakeRoom(playing(game))
+
+		tab(room, "A", (s, seatRoom) =>
+			s.pipe(proposes(room, "A", { brick: 1 }, { ore: 19 }), seatRoom.answers(1)),
+		)
+
+		tab(room, "B", (s, seatRoom) =>
+			s
+				.expect(text("You do not have those cards."))
+				.toExist()
+				.expect(css("#trade-accept"))
+				.toHaveCount(0)
+				.click(css("#trade-close-recipient"))
+				.pipe(seatRoom.answers(1)),
+		)
+
+		tab(room, "C", (s, seatRoom) =>
+			s.click(css("#trade-close-recipient")).pipe(seatRoom.answers(1)),
 		)
 
 		tab(room, "A", (s, seatRoom) =>
 			s
 				.expect(role("button", { name: "End turn" }))
-				.toHaveCount(0)
-				.pipe(counters(room, "A", { ore: 2 }, { brick: 1 }), seatRoom.answers(1))
-				.expect(css("#trade-accept"))
-				.toHaveCount(0),
-		)
-
-		tab(room, "C", s => s.expect(css("#actions button")).toHaveCount(0))
-
-		tab(room, "B", (s, seatRoom) =>
-			s
-				.click(css("#trade-accept"))
-				.pipe(seatRoom.answers(1))
-				.expect(text("You accepted"))
 				.toExist()
 				.expect(ownHand)
-				.toHaveText(handText({ lumber: 3, wool: 3, grain: 3, brick: 2, ore: 5 })),
-		)
-
-		tab(room, "A", s =>
-			s
+				.toHaveText(handText(handOf(game, "A")))
+				.pipe(proposes(room, "A", { brick: 1 }, { ore: 19 }), seatRoom.answers(1))
+				.click(css("#trade-close-proposer"))
+				.pipe(seatRoom.answers(2))
 				.expect(role("button", { name: "End turn" }))
-				.toExist()
-				.expect(css("#trade-open"))
-				.toExist()
-				.expect(ownHand)
-				.toHaveText(handText({ lumber: 3, wool: 3, grain: 3, brick: 4, ore: 1 })),
+				.toExist(),
 		)
 	})
-
-	for (const [closer, label] of [
-		["B", "#trade-close-recipient"],
-		["A", "#trade-close-proposer"],
-	] as const)
-		it(`explains an unaffordable request and lets ${closer === "B" ? "the responder decline" : "the proposer cancel"}`, () => {
-			const game = purchaseGame()
-			const room = fakeRoom(playing(game))
-
-			tab(room, "A", (s, seatRoom) =>
-				s.pipe(proposes(room, "A", "B", { brick: 1 }, { ore: 19 }), seatRoom.answers(1)),
-			)
-
-			tab(room, "B", s =>
-				s
-					.expect(text("You do not have those cards."))
-					.toExist()
-					.expect(css("#trade-accept"))
-					.toHaveCount(0),
-			)
-
-			tab(room, closer, (s, seatRoom) => s.click(css(label)).pipe(seatRoom.answers(1)))
-
-			tab(room, "A", s =>
-				s
-					.expect(role("button", { name: "End turn" }))
-					.toExist()
-					.expect(ownHand)
-					.toHaveText(handText(handOf(game, "A"))),
-			)
-		})
 })
 
 /** A tab whose seat holds no development card names none, in its log or anywhere else. */
@@ -1250,27 +1341,28 @@ describe("focus on views the room pushes", () => {
 		])
 	})
 
-	it("focuses an offer's recipient, not the active seat that could already act or a third seat", () => {
+	it("focuses pending respondents on an open offer and focuses the offeror once someone accepts", () => {
 		const room = rollingRoom({ table: playing(stockedGame()), dice: [], watching: everySeat })
 
 		tab(room, "A", (s, seatRoom) =>
-			s.pipe(proposes(room, "A", "B", { brick: 1 }, { ore: 19 }), seatRoom.answers(1)),
+			s.pipe(proposes(room, "A", { brick: 1 }, { ore: 1 }), seatRoom.answers(1)),
 		)
 
 		assert(pushedFocus(room, "B")).toEqual([TradeClose.at("recipient").key])
-		assert(pushedFocus(room, "C")).toEqual([])
+		assert(pushedFocus(room, "C")).toEqual([TradeClose.at("recipient").key])
+		assert(pushedFocus(room, "A")).toEqual([])
 
 		tab(room, "B", (s, seatRoom) =>
 			s.click(css("#trade-close-recipient")).pipe(seatRoom.answers(1)),
 		)
 
-		assert(pushedFocus(room, "A")).toEqual([ActionPanel.key])
-		assert(pushedFocus(room, "C")).toEqual([])
+		// Seat B declining leaves C already waiting and gives A no confirmations yet.
+		assert(pushedFocus(room, "A")).toEqual([])
+		assert(pushedFocus(room, "C")).toEqual([TradeClose.at("recipient").key])
 
-		tab(room, "C", (s, seatRoom) =>
-			s.pipe(proposes(room, "C", "A", { brick: 1 }, { ore: 1 }), seatRoom.answers(1)),
-		)
+		tab(room, "C", (s, seatRoom) => s.click(css("#trade-accept")).pipe(seatRoom.answers(1)))
 
+		// Seat C accepting hands A a confirmation, so A's panel takes focus; B already responded.
 		assert(pushedFocus(room, "A")).toEqual([ActionPanel.key])
 		assert(pushedFocus(room, "B")).toEqual([TradeClose.at("recipient").key])
 	})
@@ -1369,37 +1461,59 @@ describe("log in every tab", () => {
 			])
 		})
 
-	for (const [closer, label, outcome] of [
-		["B", "#trade-close-recipient", "declined"],
-		["A", "#trade-close-proposer", "cancelled"],
-	] as const)
-		it(`logs a ${outcome} offer by who closed it in every tab`, () => {
-			const room = rollingRoom({ table: playing(purchaseGame()), dice: [], watching: everySeat })
+	it("logs a cancelled offer in every tab", () => {
+		const room = rollingRoom({ table: playing(purchaseGame()), dice: [], watching: everySeat })
 
-			tab(room, "A", (s, seatRoom) =>
-				s.pipe(proposes(room, "A", "B", { brick: 1 }, { ore: 19 }), seatRoom.answers(1)),
-			)
+		tab(room, "A", (s, seatRoom) =>
+			s.pipe(proposes(room, "A", { brick: 1 }, { ore: 19 }), seatRoom.answers(1)),
+		)
 
-			tab(room, closer, (s, seatRoom) => s.click(css(label)).pipe(seatRoom.answers(1)))
+		tab(room, "A", (s, seatRoom) => s.click(css("#trade-close-proposer")).pipe(seatRoom.answers(1)))
 
-			logsRead(room, everySeat, viewer => [
-				`${named(viewer, "A")} offered ${viewer === "B" ? "you" : "Seat B"} 1 brick for 19 ore`,
-				`${named(viewer, closer)} ${closer === "B" ? "declined" : "cancelled the offer"}`,
-			])
-		})
+		logsRead(room, everySeat, viewer => [
+			`${named(viewer, "A")} offered 1 brick for 19 ore`,
+			`${named(viewer, "A")} cancelled the offer`,
+		])
+	})
 
-	it("logs an accepted offer, distinct from a closed one, in every tab", () => {
+	it("logs each decline and the auto-close when everyone declines in every tab", () => {
+		const room = rollingRoom({ table: playing(purchaseGame()), dice: [], watching: everySeat })
+
+		tab(room, "A", (s, seatRoom) =>
+			s.pipe(proposes(room, "A", { brick: 1 }, { ore: 19 }), seatRoom.answers(1)),
+		)
+
+		tab(room, "B", (s, seatRoom) =>
+			s.click(css("#trade-close-recipient")).pipe(seatRoom.answers(1)),
+		)
+
+		tab(room, "C", (s, seatRoom) =>
+			s.click(css("#trade-close-recipient")).pipe(seatRoom.answers(1)),
+		)
+
+		logsRead(room, everySeat, viewer => [
+			`${named(viewer, "A")} offered 1 brick for 19 ore`,
+			`${named(viewer, "B")} declined`,
+			`${named(viewer, "C")} declined`,
+			"Everyone declined the offer",
+		])
+	})
+
+	it("logs an accepted and confirmed trade in every tab", () => {
 		const room = rollingRoom({ table: playing(stockedGame()), dice: [], watching: everySeat })
 
 		tab(room, "A", (s, seatRoom) =>
-			s.pipe(proposes(room, "A", "B", { brick: 1 }, { ore: 1 }), seatRoom.answers(1)),
+			s.pipe(proposes(room, "A", { brick: 1 }, { ore: 1 }), seatRoom.answers(1)),
 		)
 
 		tab(room, "B", (s, seatRoom) => s.click(css("#trade-accept")).pipe(seatRoom.answers(1)))
 
+		tab(room, "A", (s, seatRoom) => s.click(css("#trade-confirm-B")).pipe(seatRoom.answers(1)))
+
 		logsRead(room, everySeat, viewer => [
-			`${named(viewer, "A")} offered ${viewer === "B" ? "you" : "Seat B"} 1 brick for 1 ore`,
-			`${named(viewer, "B")} accepted`,
+			`${named(viewer, "A")} offered 1 brick for 1 ore`,
+			`${named(viewer, "B")} accepted the offer`,
+			`${named(viewer, "A")} traded 1 brick for 1 ore with ${viewer === "B" ? "you" : "Seat B"}`,
 		])
 	})
 })

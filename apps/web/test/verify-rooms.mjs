@@ -1916,6 +1916,12 @@ const absentJourney = browser =>
 				)
 			}
 
+			// The offer is still open to seat C, so seat A takes it back unless its clock closed it.
+			yield* p(() => a.page.locator("#trade-close-proposer").click({ timeout: 1000 })).pipe(
+				Effect.catchDefect(() => Effect.void),
+			)
+			yield* shows(a.page, "#turn-status", "^Your turn: build", 30000)
+
 			// Seat A ends its turn; the bot rolls for absent seat B at once, not after B's roll clock.
 			// Lines from an earlier round do not count.
 			const earlier = yield* logOf(a.page)

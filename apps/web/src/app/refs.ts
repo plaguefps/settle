@@ -13,7 +13,7 @@ export const TurnStatus = Html.ref("TurnStatus", "p")
 
 export const RollButton = Html.ref("RollButton", "button")
 
-/** The group of this turn's buttons. Focus lands on the group, so no key press acts by accident. */
+/** This seat's side of the table, with this turn's buttons. Focus lands on the group, so no key press acts by accident. */
 export const ActionPanel = Html.ref("ActionPanel", "div")
 
 /** The group of legal places drawn over the board. */
@@ -30,6 +30,9 @@ export const VictimButton = Html.ref("VictimButton", "button")
 
 /** One per end of the offer: `recipient` declines it and `proposer` cancels it. */
 export const TradeClose = Html.ref("TradeClose", "button")
+
+/** One per seat: its answer to this seat's offer. Focus lands beside the button that trades, not on it. */
+export const TradeAnswer = Html.ref("TradeAnswer", "div")
 
 /**
  * Focuses `ref` once the render the update caused has committed, and scrolls only if it is out of

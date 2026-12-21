@@ -27,7 +27,7 @@ describe("a lobby", () => {
 		Effect.gen(function* () {
 			const A = yield* createRoom(table)
 
-			yield* A.page.expect(Locator.text("You are seat A, the host.")).toExist()
+			yield* A.page.expect(Locator.text("You are Red")).toExist()
 
 			const B = yield* joinRoom(table)
 			const C = yield* joinRoom(table)
@@ -37,20 +37,20 @@ describe("a lobby", () => {
 			expect(dialed(B)).toEqual([marked(table), marked(table)])
 			expect(dialed(C)).toEqual([marked(table), marked(table)])
 
-			yield* B.page.expect(Locator.text("You are seat B.")).toExist()
-			yield* C.page.expect(Locator.text("You are seat C.")).toExist()
+			yield* B.page.expect(Locator.text("You are Blue")).toExist()
+			yield* C.page.expect(Locator.text("You are Orange")).toExist()
 
 			for (const { page } of [A, B, C]) {
 				yield* page.expect(status).toHaveText(/Connected\./)
-				yield* page.expect(seats).toHaveText(/Seat C: taken.*Seat D: open/)
+				yield* page.expect(seats).toHaveText(/Orange(?! bot).*Empty chair$/)
 			}
 
 			yield* expectConverged(table, [A, B, C])
 
-			yield* A.page.click("Start game with 3 seats")
+			yield* A.page.click("Start game with 3 players")
 			yield* A.page.expect(turn).toHaveText("Place a settlement")
-			yield* B.page.expect(turn).toHaveText("Seat A is placing a settlement")
-			yield* C.page.expect(turn).toHaveText("Seat A is placing a settlement")
+			yield* B.page.expect(turn).toHaveText("Red is placing a settlement")
+			yield* C.page.expect(turn).toHaveText("Red is placing a settlement")
 
 			for (const { page } of [A, B, C]) yield* page.expect(clock).toHaveText("180s")
 
@@ -67,8 +67,8 @@ describe("a lobby", () => {
 			yield* A.page.click(byId("remove-seat-B"))
 			expect(closed(removed)).toEqual([Option.none(), Option.some(removedClose.code)])
 			yield* removed.page.expect(status).toHaveText(/The host removed you from the room\./)
-			yield* A.page.expect(seats).toHaveText(/Seat B: open/)
-			yield* C.page.expect(seats).toHaveText(/Seat B: open/)
+			yield* A.page.expect(seats).toHaveText(/Red.*Empty chair.*Orange/)
+			yield* C.page.expect(seats).toHaveText(/Red.*Empty chair.*Orange/)
 
 			const before = received(removed).length
 
@@ -77,9 +77,9 @@ describe("a lobby", () => {
 
 			const B = yield* joinRoom(table)
 
-			yield* B.page.expect(Locator.text("You are seat B.")).toExist()
-			yield* A.page.click("Start game with 3 seats")
-			yield* B.page.expect(turn).toHaveText("Seat A is placing a settlement")
+			yield* B.page.expect(Locator.text("You are Blue")).toExist()
+			yield* A.page.click("Start game with 3 players")
+			yield* B.page.expect(turn).toHaveText("Red is placing a settlement")
 			yield* expectConverged(table, [A, B, C])
 
 			expect(received(removed)).toHaveLength(before)
@@ -94,10 +94,10 @@ describe("a lobby", () => {
 
 			yield* addBot(A)
 			yield* addBot(A)
-			yield* A.page.expect(byId("add-bot")).toBeDisabled()
+			yield* A.page.expect(byId("add-bot")).toBeAbsent()
 
 			for (const { page } of [A, B])
-				yield* page.expect(seats).toHaveText(/Seat B: taken.*Seat C: bot.*Seat D: bot/)
+				yield* page.expect(seats).toHaveText(/Blue(?! bot).*Orange bot.*White bot/)
 
 			const late = yield* joinRoom(table)
 
@@ -107,11 +107,11 @@ describe("a lobby", () => {
 			// No socket belonged to the bot, so removing it closes none.
 			yield* A.page.click(byId("remove-seat-C"))
 			yield* late.page.click("Join this room")
-			yield* late.page.expect(Locator.text("You are seat C.")).toExist()
+			yield* late.page.expect(Locator.text("You are Orange")).toExist()
 			expect(closed(B)).toEqual([Option.none(), Option.none()])
 
 			for (const { page } of [A, B, late])
-				yield* page.expect(seats).toHaveText(/Seat C: taken.*Seat D: bot/)
+				yield* page.expect(seats).toHaveText(/Orange(?! bot).*White bot/)
 
 			yield* expectConverged(table, [A, B, late])
 		}),

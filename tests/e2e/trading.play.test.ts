@@ -1,4 +1,5 @@
 import type { TradeTerms } from "@settle/game-engine"
+import { seatName } from "@settle/web/src/app/wording"
 import { byId } from "@settle/web/test/play"
 import { Array, Effect, Option, Record, String as Str } from "effect"
 import { Locator } from "effect/ui/testing"
@@ -88,7 +89,10 @@ const ownHand = Locator.attr("data-slot", "resources")
 const showsHand = ({ page }: Tab, hand: Hand) =>
 	page.expect(ownHand).toHaveText(
 		Array.join(
-			Array.map(resources, each => `${each}${hand[each]}`),
+			Array.map(
+				Array.filter(resources, each => hand[each] > 0),
+				each => `${hand[each]} ${each}`,
+			),
 			"",
 		),
 	)
@@ -137,8 +141,8 @@ describe("a player trading with two bots", () => {
 				const mine = yield* handOf(table, "A")
 				const theirs = yield* handOf(table, from)
 
-				yield* page.expect(turn).toHaveText(`Seat ${from} offers a trade`)
-				yield* page.expect(logged(`Seat ${from} offered ${written(terms)}`)).toExist()
+				yield* page.expect(turn).toHaveText(`${seatName(from)} offers a trade`)
+				yield* page.expect(logged(`${seatName(from)} offered ${written(terms)}`)).toExist()
 				yield* page.expect(clock).toHaveText("15s")
 				expect(Array.last(A.focused)).toEqual(Option.some("trade-close-recipient"))
 
@@ -155,7 +159,7 @@ describe("a player trading with two bots", () => {
 				yield* holds(table, from, paid ? swapped(theirs, terms.give, terms.receive) : theirs)
 				yield* showsHand(A, hand)
 				yield* page.expect(decline).toBeAbsent()
-				yield* page.expect(turn).toHaveText(`Seat ${from} is playing`)
+				yield* page.expect(turn).toHaveText(`${seatName(from)} is playing`)
 				yield* page.expect(clock).toHaveText("")
 				yield* expectConverged(table, [A])
 			}

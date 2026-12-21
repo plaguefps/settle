@@ -216,7 +216,7 @@ New players can understand how to join and play without developer help. Onboardi
 
 ### Current progress
 
-The game has terrain and building artwork and a pure SVG rendered board. It has no completed onboarding, sound experience, or verified production deployment. Another seat's action clears a trade or a card choice that is being filled in. Layout is checked only at 390px and 360px in the setup journey, all browser proof is from Chromium, and whole-game accessibility is not verified. Absent players are handled in milestone eight. The first Cloudflare deploy is this milestone's final step. The existing production bundle-size warning remains.
+The home page, lobby and game share one look, a table seen from your own chair: the players sit round the board, and their cards, points, spare pieces and awards stay in sight. The game has terrain and building artwork and a pure SVG rendered board. It has no completed onboarding, sound experience, or verified production deployment. Another seat's action clears a trade or a card choice that is being filled in. Layout is checked only at 390px and 360px in the setup journey, all browser proof is from Chromium, and whole-game accessibility is not verified. Absent players are handled in milestone eight. The first Cloudflare deploy is this milestone's final step. The existing production bundle-size warning remains.
 
 ## Scope beyond these milestones
 

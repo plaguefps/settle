@@ -30,11 +30,11 @@ In both cases it plays only while some player is connected. When the last player
 
 ### Bots the host adds
 
-In the lobby the host sees **Add a bot** while a seat is free. Each press gives the lowest free seat to a bot, and every player sees `Seat B: bot`. **Remove** frees it again. A bot counts toward the three or four seats a game needs, so one player and two bots can start.
+In the lobby the host sees **Seat a bot** on the next empty chair. Each press gives the lowest free seat to a bot, and every player sees `Blue bot`. The × beside it frees it again. A bot counts toward the three or four seats a game needs, so one player and two bots can start.
 
 - A bot keeps its seat for the whole game. Nobody can join into it, and a room whose last seats are bots is full until the host removes one.
 - No clock runs for it. It makes each move about half a second after the decision arrives, so players can follow.
-- It is never absent and never away. Seat panels mark it `(bot)`, and the clock line says the bot is playing.
+- It is never absent and never away. Its place at the table is marked `Bot`.
 - Its moves appear in the log like any other seat's. The wording for moves the room made because a player ran out of time is kept for players.
 - It plays as described below. Unlike a stand-in, it [trades](#trading).
 
@@ -115,7 +115,7 @@ Every trade it accepts must raise the worth of its hand. So nobody can drain it 
 - It asks each seat at most once in a turn, whatever the answer was. An offer to a player runs the usual 10 second clock, and the bot plays on after the answer or the expiry.
 - It makes no offer it would not accept itself, so it makes none to a seat with 8 points or more.
 
-An offer to you is the first thing in the turn panel. It reads, for example, `Seat C offers you 1 grain for your 1 brick.`
+An offer to you is a slip pushed over from the player who made it. It reads, for example, `Orange gives you 1 grain for your 1 brick`.
 
 ## Known limits
 

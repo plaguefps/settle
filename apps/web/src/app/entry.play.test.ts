@@ -64,7 +64,7 @@ describe("entry", () => {
 
 			yield* opens(room.dial(0), lobby("A", ["A", "B", "C"]))
 			yield* tab.expect(byId("invite-link")).toHaveValue(`${origin}/r/${code}`)
-			yield* tab.click("Start game with 3 seats")
+			yield* tab.click("Start game with 3 players")
 			expect(room.dial(0).state.sent).toEqual(['{"kind":"start","id":1}'])
 			yield* tab.expect(byId("start-game")).toBeDisabled()
 		}),
@@ -83,15 +83,15 @@ describe("entry", () => {
 			yield* tab.click(add)
 			yield* tab.expect(add).toBeDisabled()
 			yield* answers(1, lobby("A", ["A", "B"], ["B"]))
-			yield* tab.expect(seats).toHaveText(/Seat B: bot/)
+			yield* tab.expect(seats).toHaveText(/Blue bot/)
 			yield* tab.click(byId("remove-seat-B"))
 			yield* answers(2, lobby("A", ["A"]))
-			yield* tab.expect(seats).toHaveText(/Seat B: open/)
+			yield* tab.expect(seats).toHaveText(/^(?!.*Blue)/)
 			yield* tab.click(add)
 			yield* answers(3, lobby("A", ["A", "B"], ["B"]))
 			yield* tab.click(add)
 			yield* answers(4, lobby("A", ["A", "B", "C"], ["B", "C"]))
-			yield* tab.click("Start game with 3 seats")
+			yield* tab.click("Start game with 3 players")
 			expect(room.dial(0).state.sent).toEqual([
 				'{"kind":"add-bot","id":1}',
 				'{"kind":"remove","id":2,"seat":"B"}',
@@ -124,7 +124,7 @@ describe("entry", () => {
 			yield* opens(room.dial(1), lobby("C", ["A", "B", "C"]))
 			yield* tab.expect(byId("status-banner")).toHaveText(/Connected\./)
 			yield* tab.expect(byId("start-game")).toBeAbsent()
-			yield* tab.expect(Locator.text("You are seat C.")).toExist()
+			yield* tab.expect(Locator.text("You are Orange")).toExist()
 			expect(room.dial(1).state.sent).toEqual([])
 			expect(replaced.mock.calls).toEqual([])
 		}),

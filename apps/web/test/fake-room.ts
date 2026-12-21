@@ -29,6 +29,7 @@ import { Array, Option, Result, Schema, String as Str } from "effect"
 import { Component, Renderer } from "effect/ui"
 import { HtmlCommand } from "effect/ui/html"
 import { Message } from "../src/app/message"
+import { ShowNews } from "../src/app/news"
 import { AwaitReply, SendFrame, type AppModel } from "../src/app/root"
 import { PlaySounds, StopSound } from "../src/audio/player"
 import { fold, type Issued } from "./fold"
@@ -240,6 +241,8 @@ export const rollingRoom = ({ table: initial, dice, watching }: RollingRoomInput
 				if (command.name === StopSound.key) s.resolve(StopSound, Component.noop)
 
 				if (command.name === PlaySounds.key) s.resolve(PlaySounds, Component.noop)
+
+				if (command.name === ShowNews.key) s.resolve(ShowNews, Component.noop)
 			}
 		}
 

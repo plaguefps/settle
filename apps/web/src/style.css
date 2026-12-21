@@ -1,82 +1,535 @@
 @import "tailwindcss";
 
-@custom-variant narrow (@media (width <= 760px));
+@font-face {
+	font-family: "Gabarito";
+	src: url("./fonts/Gabarito.woff2") format("woff2");
+	font-weight: 400 900;
+	font-display: swap;
+}
+
+/* A small laptop, then a tablet, then a short window, then a phone: a later one wins. */
+@custom-variant laptop (@media (960px < width <= 1340px));
+@custom-variant tablet (@media (960px < width <= 1180px));
+@custom-variant phone (@media (width <= 960px));
 
 @theme {
-	--font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+	--font-sans: "Gabarito", system-ui, sans-serif;
 
-	--color-ink: #17313d;
-	--color-muted: #627680;
-	--color-subtle: #5e7480;
-	--color-canvas: #e8edf0;
-	--color-panel: #f2f5f5;
-	--color-line: #cbd5da;
-	--color-line-strong: #8b9da5;
-	--color-brand: #173f50;
-	--color-brand-hover: #245a70;
-	--color-cream: #f7f4e9;
-	--color-ok: #3f7a52;
-	--color-warning: #af752b;
-	--color-danger: #a2432f;
-	--color-danger-soft: #f7ece9;
-	--color-muted-strong: #526872;
-	--color-faint: #74858d;
-	--color-gold: #997c42;
-	--color-bronze: #7c704f;
-	--color-award: #f1dfae;
-	--color-award-ink: #6d5210;
-	/* A place on the board that can be pressed, and the one under the pointer. */
-	--color-target: #fff8dc;
-	--color-target-active: #ffd257;
-	--color-lumber: #bcd6b0;
-	--color-wool: #dfeec4;
-	--color-grain: #f4dc95;
-	--color-brick: #ebbda6;
-	--color-ore: #c9d0da;
+	/* A butter-yellow cloth, dark plum ink, and paper that lies on it. */
+	--color-cloth: #fbd45f;
+	--color-ink: #3b1f2b;
+	--color-soft: #6d4d4b;
+	--color-faded: #5d3b32;
+	--color-paper: #fffaf0;
+	--color-paper-edge: #d9b15a;
+	--color-focus: #1f4ca3;
+
+	/* The painted buttons, and one that cannot be pressed. */
+	--color-main: #cf3a26;
+	--color-main-low: #97230f;
+	--color-plain: #fff3d6;
+	--color-off: #ead9b4;
+	--color-off-ink: #6b5548;
+
+	/* Each resource's card, what is drawn on it, and its colour as a small glyph on the cloth. */
+	--color-lumber: #3f8a4d;
+	--color-lumber-on: #ffffff;
+	--color-lumber-glyph: #2e6b3b;
+	--color-wool: #a5d65f;
+	--color-wool-on: #33521a;
+	--color-wool-glyph: #5b7f22;
+	--color-grain: #ffd23f;
+	--color-grain-on: #7a4b00;
+	--color-grain-glyph: #a86f00;
+	--color-brick: #d9683a;
+	--color-brick-on: #ffffff;
+	--color-brick-glyph: #b1481f;
+	--color-ore: #8792ab;
+	--color-ore-on: #ffffff;
+	--color-ore-glyph: #56617b;
+
+	/* Seats, as they are painted. */
+	--color-seat-red: #e24a3b;
+	--color-seat-blue: #2f6cd6;
+	--color-seat-orange: #f58a1f;
+	--color-seat-white: #ffffff;
+	--color-podium-white: #e2dcea;
+
+	/* The backs of resource cards, and development cards. */
+	--color-back: #2f8fcb;
+	--color-back-low: #1f6fa5;
+	--color-dev: #7c4fc4;
+	--color-dev-low: #6438ad;
+	--color-dev-rest: #a48cc9;
+	--color-dev-ink: #2a1450;
+
+	/* An award's engraved plaque. */
+	--color-plaque: #7a3410;
+	--color-plaque-ink: #ffe28a;
+	--color-gain: #2e7d43;
+	--color-short: #a3200d;
+	--color-robber: #46303c;
+	--color-lit: #ffe9a8;
+	--color-dusk: #5a2c0a;
 
 	/* Font sizes set no line height, so text keeps the line height it inherits. */
-	--text-8: 8px;
-	--text-9: 9px;
-	--text-10: 10px;
 	--text-11: 11px;
 	--text-12: 12px;
 	--text-13: 13px;
 	--text-14: 14px;
 	--text-15: 15px;
+	--text-16: 16px;
 	--text-17: 17px;
+	--text-18: 18px;
 	--text-19: 19px;
-	--text-25: 25px;
-	--text-27: 27px;
-	--text-29: 29px;
-	--text-39: 39px;
-	--text-display: clamp(26px, 3.4vw, 38px);
+	--text-20: 20px;
+	--text-21: 21px;
+	--text-22: 22px;
+	--text-23: 23px;
+	--text-24: 24px;
+	--text-26: 26px;
+	--text-56: 56px;
+	--text-lead: clamp(21px, 1.9vw, 27px);
+	--text-display: clamp(88px, 12vw, 184px);
 
-	--leading-display: 1.2;
-	--leading-panel: 1.6;
+	--leading-base: 1.3;
+	--leading-display: 0.82;
+	--tracking-display: -0.045em;
 
-	--tracking-display: -1.7px;
-	--tracking-title: -1px;
-	--tracking-heading: -0.4px;
-	--tracking-footer-narrow: 0.6px;
-	--tracking-label-narrow: 1px;
-	--tracking-footer: 1.2px;
-	--tracking-label: 1.8px;
+	--ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+	--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 
-	--container-lobby: 560px;
-	--container-page: 1200px;
-	--container-table: 1360px;
-	/* As wide as the window's height allows, so the status, players and hand fit around the board. */
-	--container-board: max(340px, calc((100dvh - 312px) * 720 / 660));
-	--aspect-board: 720 / 660;
-	--shadow-target: 0 1px 4px #17313d80;
-	--drop-shadow-board: 0 13px 11px #193d4724;
-	/* The bank on the left of the board and the player's pieces on its right. */
-	--grid-template-columns-board: 92px minmax(0, 1fr) 92px;
-	--grid-template-columns-stock: 76px minmax(0, 1fr);
-	--grid-template-columns-table: minmax(250px, 300px) minmax(0, 1fr);
+	/* Everything on the table is lit from the top left, and has an edge rather than a glow. */
+	--shadow-tag: 0 3px 0 #c9983048;
+	--shadow-dot: inset 0 0 0 1.5px #3b1f2b30, 0 2px 0 #3b1f2b40;
+	--shadow-plain: 0 4px 0 #cfae7b;
+	--shadow-plain-down: 0 1px 0 #cfae7b;
+	--shadow-main: 0 4px 0 #97230f;
+	--shadow-main-down: 0 1px 0 #97230f;
+	--shadow-off: 0 4px 0 #cdb88c;
+	--shadow-paper: 0 5px 0 #d9b15a, 10px 14px 0 #7a4a1026;
+	--shadow-mat: 0 6px 0 #d9b15a, 14px 20px 0 #7a4a1026;
+	--shadow-card: -1px 2px 0 #3b1f2b30;
+	--shadow-back: 1px 1px 0 #3b1f2b38;
+	--shadow-pile: 2px 2px 0 #ffffff, 3px 4px 0 #3b1f2b38;
+	--shadow-lifted: 0 4px 0 #c9983060;
+	--shadow-mark: 0 3px 0 #3b1f2b40;
+	--shadow-die: 0 0.09em 0 #c9983080;
+	--shadow-timer: 0 4px 0 #c9983070;
+	--shadow-plaque: inset 0 0 0 2px #7a3410, inset 0 0 0 3.5px #e9b44c, 2px 3px 0 #7a4a1040;
+
+	--animate-set: set 340ms var(--ease-out);
+	--animate-paid: paid 420ms var(--ease-out);
+	--animate-mark: appear 200ms var(--ease-out);
+	--animate-slip: slip 240ms var(--ease-out);
+	--animate-throw: throw 480ms var(--ease-out);
+	--animate-throw-late: throw 580ms var(--ease-out);
+	--animate-ready: ready 1.7s ease-in-out infinite;
+	--animate-gain: gain 1900ms var(--ease-out) forwards;
+	--animate-think: think 1s ease-in-out infinite;
+	--animate-rise: rise 620ms var(--ease-out) backwards;
+
+	/* A piece put down on the board, or a card on the table. */
+	@keyframes set {
+		from {
+			transform: translateY(-26px);
+			opacity: 0;
+		}
+	}
+	@keyframes paid {
+		from {
+			transform: scale(1.14);
+			opacity: 0;
+		}
+	}
+	@keyframes appear {
+		from {
+			transform: scale(0.92);
+			opacity: 0;
+		}
+	}
+	@keyframes slip {
+		from {
+			transform: translateY(20px) scale(0.97);
+			opacity: 0;
+		}
+	}
+	@keyframes throw {
+		from {
+			transform: translate(120px, -30px) rotate(300deg);
+			opacity: 0;
+		}
+	}
+	/* The dice are yours to throw. */
+	@keyframes ready {
+		0%,
+		62%,
+		100% {
+			transform: none;
+		}
+		70% {
+			transform: rotate(-5deg);
+		}
+		78% {
+			transform: rotate(5deg);
+		}
+		86% {
+			transform: rotate(-3deg);
+		}
+		94% {
+			transform: rotate(2deg);
+		}
+	}
+	@keyframes gain {
+		0% {
+			transform: translateY(14px) scale(0.92);
+			opacity: 0;
+		}
+		14%,
+		78% {
+			transform: none;
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+		}
+	}
+	@keyframes think {
+		0%,
+		60%,
+		100% {
+			opacity: 0.25;
+		}
+		30% {
+			opacity: 1;
+		}
+	}
+	@keyframes rise {
+		from {
+			clip-path: inset(100% 0 0 0);
+		}
+	}
+}
+
+@layer base {
+	button:not(:disabled),
+	a {
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+		touch-action: manipulation;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		*::before,
+		*::after {
+			animation-duration: 1ms !important;
+			animation-delay: 0ms !important;
+			animation-iteration-count: 1 !important;
+			transition-property: opacity, color, background-color !important;
+		}
+	}
+}
+
+/* The checked cloth. */
+@utility checked {
+	background-image:
+		repeating-linear-gradient(90deg, #f0b52c40 0 56px, #0000 56px 112px),
+		repeating-linear-gradient(0deg, #f0b52c40 0 56px, #0000 56px 112px);
 }
 
 /* A road target's area: a hexagon with its points on the edge's two ends. */
 @utility clip-edge {
 	clip-path: polygon(0 50%, 25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%);
+}
+
+/* The home page: the name on the left, and an island too large for the window on the right. */
+@utility home-grid {
+	grid-template-columns: minmax(300px, 0.72fr) 1.28fr;
+	@media (width <= 960px) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+@utility home-island {
+	width: min(122%, (100dvh - 56px) * 692 / 616);
+	aspect-ratio: 692 / 616;
+	margin-left: -2%;
+	@media (width <= 960px) {
+		width: 116%;
+		margin-left: -8%;
+	}
+}
+
+/* The table: the board in the middle, a place on each side, and yours nearest. */
+@utility table-grid {
+	grid-template:
+		"north north north" 84px "west board east" minmax(0, 1fr) "mine mine mine" 206px /
+		minmax(205px, 1fr) minmax(0, 960px) minmax(205px, 1fr);
+	@media (960px < width <= 1180px) {
+		grid-template-columns: 190px minmax(0, 1fr) 190px;
+	}
+	@media (width <= 960px) {
+		grid-template:
+			"west north east" auto "board board board" auto "mine mine mine" auto
+			"bank bank bank" auto "corner corner corner" 1fr / minmax(0, 1fr) minmax(0, 1fr) minmax(
+				0,
+				1fr
+			);
+	}
+}
+@utility area-north {
+	grid-area: north;
+}
+@utility area-west {
+	grid-area: west;
+}
+@utility area-east {
+	grid-area: east;
+}
+@utility area-board {
+	grid-area: board;
+}
+@utility area-mine {
+	grid-area: mine;
+}
+@utility area-bank {
+	grid-area: bank;
+}
+@utility area-corner {
+	grid-area: corner;
+}
+/* The board fills the height between the seats, and reaches a little under them. */
+@utility board-size {
+	aspect-ratio: 692 / 616;
+	width: min(100%, (max(100dvh, 560px) - 264px) * 692 / 616);
+	margin: -10px 0 -24px;
+	@media (width <= 960px) {
+		width: 100%;
+		margin: 6px 0 0;
+	}
+}
+/* A mat may be wider than your side, but not than the window. */
+@utility mat-width {
+	max-width: calc(100vw - 24px);
+}
+/* Your side: your pieces, your cards, and your points. */
+@utility mine-grid {
+	grid-template-columns: minmax(300px, 1fr) minmax(0, 580px) minmax(300px, 1fr);
+	@media (960px < width <= 1340px) {
+		grid-template-columns: minmax(340px, 1fr) minmax(0, 460px) minmax(340px, 1fr);
+	}
+	@media (960px < width <= 1180px) {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+	}
+	@media (width <= 960px) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+/* The dice and their timer lie by whoever plays, so the turn is where the dice are. */
+@utility dice-spot {
+	--x: 0px;
+	--y: 0px;
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	transform: translate(-50%, -50%) translate(var(--x), var(--y));
+	transition: transform 620ms var(--ease-in-out);
+	@media (width <= 960px) {
+		position: relative;
+		left: auto;
+		top: auto;
+		transform: none;
+	}
+}
+@utility dice-mine {
+	--x: calc(50vw - 130px);
+	--y: calc(50dvh - 112px);
+	@media (960px < width <= 1180px) {
+		--x: calc(50vw - 100px);
+		--y: calc(50dvh - 262px);
+	}
+}
+@utility dice-west {
+	--x: calc(-50vw + 118px);
+	--y: -210px;
+	@media (height <= 820px) {
+		--y: -234px;
+	}
+}
+/* The board is six-sided, so its upper corners leave room for the dice of the two players beside them. */
+@utility dice-north {
+	--x: calc((100dvh - 264px) * -0.57);
+	--y: calc(-50dvh + 150px);
+}
+@utility dice-east {
+	--x: calc((100dvh - 264px) * 0.57);
+	--y: calc(-50dvh + 150px);
+	@media (960px < width <= 1180px) {
+		--y: calc(-50dvh + 200px);
+	}
+}
+
+/* The dice are sized by their font: larger on the table than in a phone's narrow row. */
+@utility dice-size {
+	font-size: 54px;
+	@media (width <= 960px) {
+		font-size: 38px;
+	}
+}
+@utility home-dice {
+	font-size: 66px;
+}
+@utility grid-cols-dice {
+	grid-template-columns: auto auto;
+}
+@utility die {
+	width: 1em;
+	height: 1em;
+	padding: 0.14em;
+	border-radius: 0.24em;
+	rotate: -7deg;
+	grid-template: "p1 p2 p3" 1fr "p4 p5 p6" 1fr "p7 p8 p9" 1fr / 1fr 1fr 1fr;
+	&:last-child {
+		rotate: 5deg;
+		translate: 0 0.08em;
+	}
+}
+@utility pip {
+	width: 0.17em;
+	height: 0.17em;
+}
+
+/* An egg timer: the wedge is the time left. The consumer sets `--left`. */
+@utility wedge {
+	background: conic-gradient(var(--color-main) var(--left), #f6e3b5 0);
+}
+
+/* Card backs in another player's hand. The consumer sets each one's `--index` of `--total`. */
+@utility back-fan {
+	--spread: min(13deg, 74deg / var(--total));
+	left: calc(50% - 17px);
+	transform-origin: 50% 170%;
+	transform: rotate(calc((var(--index) - (var(--total) - 1) / 2) * var(--spread)));
+	@media (width <= 960px) {
+		left: calc(50% - 13px);
+	}
+}
+
+/* Your hand, fanned. The consumer sets each stack's `--from-middle` and `--count`. */
+@utility held {
+	--lift: 0px;
+	transform: translateY(calc(var(--from-middle) * var(--from-middle) * 1.3px - var(--lift)))
+		rotate(calc(var(--from-middle) * 2.6deg));
+	transform-origin: 50% 160%;
+	transition: transform 220ms var(--ease-out);
+	@media (hover: hover) and (pointer: fine) {
+		&:has(button:hover:not(:disabled)) {
+			--lift: 14px;
+		}
+	}
+}
+@utility stack {
+	--card: 78px;
+	--step: 13px;
+	width: calc(var(--card) + (min(var(--count), 5) - 1) * var(--step));
+	@media (960px < width <= 1340px) {
+		--card: 60px;
+		--step: 9px;
+	}
+	@media (width <= 960px) {
+		--card: 54px;
+		--step: 7px;
+	}
+}
+/* One card of a stack. The consumer sets its `--layer`. */
+@utility stacked {
+	left: calc(var(--layer) * var(--step));
+	width: var(--card);
+}
+
+/* A step of the final podium. The consumer sets `--points`. */
+@utility podium-step {
+	height: calc(var(--points) * 15px);
+	transform-origin: bottom;
+}
+
+/* The news: postcards in a stack, which spreads while the pointer is over it. */
+/* News piles up above your pieces, and hangs from the top on a phone. `--grow` is the way the pile goes. */
+@utility news-stack {
+	--grow: -1;
+	inset: auto auto 214px 16px;
+	@media (width <= 960px) {
+		--grow: 1;
+		inset: 10px 12px auto;
+		margin-inline: auto;
+	}
+	width: min(340px, calc(100vw - 24px));
+	overflow: visible;
+	border: 0;
+	background: none;
+	padding: 0;
+}
+@utility news-card {
+	position: absolute;
+	inset: auto 0 0;
+	z-index: calc(10 - var(--toast-index, 0));
+	transform: translate(
+			var(--toast-swipe-movement-x, 0),
+			calc(var(--toast-index, 0) * var(--grow) * 10px)
+		)
+		scale(calc(1 - var(--toast-index, 0) * 0.05));
+	transform-origin: bottom;
+	@media (width <= 960px) {
+		inset: 0 0 auto;
+		transform-origin: top;
+	}
+	transition:
+		transform 280ms var(--ease-out),
+		opacity 200ms ease;
+	&::after {
+		content: "";
+		position: absolute;
+		inset: -12px 0;
+		z-index: -1;
+	}
+	[data-expanded] > & {
+		transform: translate(
+			var(--toast-swipe-movement-x, 0),
+			calc((var(--toast-offset-y, 0px) + var(--toast-index, 0) * 10px) * var(--grow))
+		);
+	}
+	&[data-starting-style] {
+		opacity: 0;
+		transform: translateY(calc(var(--grow) * -60%));
+	}
+	&[data-ending-style] {
+		opacity: 0;
+		transition-duration: 160ms;
+	}
+	&[data-ending-style][data-swipe-direction="right"] {
+		transform: translateX(110%);
+	}
+	&[data-ending-style][data-swipe-direction="left"] {
+		transform: translateX(-110%);
+	}
+	&[data-limited] {
+		opacity: 0;
+	}
+}
+
+/* A popup grows out of the control that opened it. */
+@utility popup {
+	transform-origin: var(--transform-origin);
+	transition:
+		transform 200ms var(--ease-out),
+		opacity 160ms ease;
+	&[data-starting-style],
+	&[data-ending-style] {
+		opacity: 0;
+		transform: scale(0.95);
+	}
+	&[data-ending-style] {
+		transition-duration: 120ms;
+	}
 }

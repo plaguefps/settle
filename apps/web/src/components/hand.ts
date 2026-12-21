@@ -1,3 +1,4 @@
+import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import {
 	type CardVector,
@@ -5,269 +6,274 @@ import {
 	type PlayDevelopmentAttempt,
 	type PlayerView,
 } from "@settle/game-engine"
-import { Resource } from "@settle/game-model"
+import { type Resource } from "@settle/game-model"
+import { cva } from "class-variance-authority"
 import { Array, Option } from "effect"
+import { addCard, noCards } from "../app/cards"
 import { Message } from "../app/message"
-import { DiscardHand } from "../app/refs"
 import { type Screen } from "../app/screen"
 import { developmentWords } from "../app/wording"
 import { cn } from "../cn"
-import { CardChoice } from "./card-choice"
-import { DiscardDraft } from "./discard-draft"
-import { action, resourceCard, tag, tightRing } from "./styles"
-
-const tiles = cn("grid w-100 max-w-full grid-cols-5 gap-1.5")
-
-const tileCount = cn("text-17 leading-tight font-bold tabular-nums")
-
-const resourceTiles = (hand: CardVector, h: Html.H<Message>) =>
-	h.dl
-		.attr("data-slot", "resources")
-		.class(tiles)
-		.children(
-			Array.map(Resource.literals, resource =>
-				h.div
-					.key(resource)
-					.class(resourceCard({ resource }))
-					.children(
-						h.dt.children(resource),
-						h.dd.class(tileCount).children(String(hand[resource])),
-					),
-			),
-		)
+import { glyph } from "./glyph"
+import { type Choice } from "./mats"
+import { cardFace, countChip, focusRing, held } from "./styles"
+import { type Draft } from "./trade"
 
 type PlayKind = PlayDevelopmentAttempt["kind"]
 
-const playKinds = {
-	knight: Option.some<PlayKind>("play-knight"),
-	"road-building": Option.some<PlayKind>("play-road-building"),
-	"year-of-plenty": Option.some<PlayKind>("play-year-of-plenty"),
-	monopoly: Option.some<PlayKind>("play-monopoly"),
-	"victory-point": Option.none<PlayKind>(),
-} as const satisfies { readonly [Card in DevelopmentCard]: Option.Option<PlayKind> }
+type CardWords = { readonly play: Option.Option<PlayKind>; readonly does: string }
+
+/** What each development card does, in the few words that fit on it. */
+const cardWords = {
+	knight: { play: Option.some("play-knight"), does: "Move the robber" },
+	"road-building": { play: Option.some("play-road-building"), does: "Place 2 free roads" },
+	"year-of-plenty": { play: Option.some("play-year-of-plenty"), does: "Take any 2 cards" },
+	monopoly: { play: Option.some("play-monopoly"), does: "Take all of one kind" },
+	"victory-point": { play: Option.none(), does: "1 point" },
+} as const satisfies { readonly [Card in DevelopmentCard]: CardWords }
+
+type Fan = { readonly from: number; readonly count: number }
+
+const holder = (h: Html.H<Message>, key: string, { from, count }: Fan) =>
+	h.li
+		.key(key)
+		.class(cn("held -mx-1.25 phone:-mx-1.5"))
+		.style({ "--from-middle": String(from), "--count": String(count) })
+
+const stackClass = cn(
+	focusRing,
+	"stack relative block h-28 rounded-xl transition-transform duration-160 ease-out laptop:h-23 phone:h-20.5",
+)
+
+const cardBadge = cn(
+	countChip,
+	"absolute -top-2.5 -right-1 h-7.5 min-w-7.5 text-18 phone:h-6 phone:min-w-6 phone:text-15",
+)
+
+/** The cards of one resource, as a stack with its count. A single card needs no number. */
+const stackFace = (h: Html.H<Message>, resource: Resource, count: number) => [
+	...Array.makeBy(Math.min(count, 5), layer =>
+		h.span
+			.key(String(layer))
+			.class(
+				cn(
+					cardFace({ resource }),
+					"stacked absolute top-0 grid h-full place-items-center rounded-xl border-5 border-white shadow-card laptop:border-4 phone:rounded-lg phone:border-3",
+				),
+			)
+			.style({ "--layer": String(layer) })
+			.children(
+				h.span.class(cn("size-11.5 laptop:size-9 phone:size-8")).children(glyph(h, resource)),
+			),
+	),
+	h.span
+		.key("count")
+		.class(count > 1 ? cardBadge : cn("sr-only"))
+		.children(h.span.children(String(count), h.span.class(cn("sr-only")).children(` ${resource}`))),
+]
+
+type ResourceStacksInput = {
+	readonly screen: Screen
+	readonly hand: CardVector
+	/** The trade this seat may put together, on a view that lets it. */
+	readonly draft: Option.Option<Draft>
+	readonly place: (index: number) => number
+	readonly h: Html.H<Message>
+}
+
+const resourceStacks = ({ screen: { table }, hand, draft, place, h }: ResourceStacksInput) => {
+	const mayOpen = table.kind === "playing" && table.view.turn.kind === "actions"
+
+	const stack = (resource: Resource): View.Content<Message> => {
+		const face = stackFace(h, resource, hand[resource])
+
+		const button = () =>
+			h.button
+				.key("press")
+				.id(`hand-${resource}`)
+				.attr("type", "button")
+				.attr("title", "Trade one")
+				.class(cn(stackClass, "text-left enabled:active:scale-98"))
+
+		return Option.match(draft, {
+			onNone: () =>
+				h.span
+					.key("lying")
+					.class(stackClass)
+					.children(...face),
+			onSome: draft =>
+				Option.isSome(draft.terms)
+					? draft.add(button(), "give", resource).children(...face)
+					: mayOpen
+						? draft
+								.openWith(button(), resource, {
+									give: addCard(resource)(noCards),
+									receive: noCards,
+								})
+								.children(...face)
+						: h.span
+								.key("lying")
+								.class(stackClass)
+								.children(...face),
+		})
+	}
+
+	return h.ul
+		.attr("data-slot", "resources")
+		.attr("aria-label", "Your resources")
+		.class(cn("flex items-end empty:hidden"))
+		.children(
+			...Array.map(held(hand), (resource, index) =>
+				holder(h, resource, { from: place(index), count: hand[resource] }).children(
+					stack(resource),
+				),
+			),
+		)
+}
+
+const developmentFace = cva(
+	"relative flex h-28 w-23 flex-col justify-between rounded-xl border-5 border-white px-1.75 py-2 text-left shadow-card laptop:h-23 laptop:w-19 laptop:border-4 laptop:px-1.25 laptop:py-1.5 phone:h-20.5 phone:w-17 phone:rounded-lg phone:border-3 phone:p-1.25",
+	{
+		variants: {
+			playable: {
+				true: cn(
+					focusRing,
+					"bg-dev text-white transition-transform duration-160 ease-out enabled:active:scale-98",
+				),
+				false: "bg-dev-rest text-dev-ink",
+			},
+		},
+	},
+)
+
+type Held = { readonly card: DevelopmentCard; readonly count: number; readonly fresh: boolean }
+
+const grouped = (cards: ReadonlyArray<DevelopmentCard>, fresh: boolean): ReadonlyArray<Held> =>
+	Array.filter(
+		Array.map(DevelopmentCard.literals, card => ({
+			card,
+			fresh,
+			count: Array.filter(cards, held => held === card).length,
+		})),
+		({ count }) => count > 0,
+	)
 
 const playsOf = (view: PlayerView) =>
 	view.turn.kind === "actions" || view.turn.kind === "awaiting-roll" ? view.turn.plays : []
 
-const times = (name: string, count: number) => (count > 1 ? `${name} ×${count}` : name)
-
-const cardLabel = cn(
-	"flex min-h-11 items-center gap-1.5 rounded-md border border-line-strong bg-panel px-3 text-14 font-semibold",
-)
-
 type DevelopmentCardsInput = {
+	readonly cards: ReadonlyArray<Held>
 	readonly screen: Screen
 	readonly view: PlayerView
+	readonly choice: Choice
+	readonly place: (index: number) => number
 	readonly h: Html.H<Message>
 }
 
-/**
- * The development cards this seat holds, always in sight. A card it may play
- * now is a button. A card bought this turn says
- * that it waits for the next one.
- */
-const developmentCards = ({ screen, view, h }: DevelopmentCardsInput) => {
-	const { at, busy } = screen
-	const { development } = view.own
+/** The development cards this seat holds. One it may play now is a button. */
+const developmentCards = ({ cards, screen, view, choice, place, h }: DevelopmentCardsInput) => {
 	const plays = playsOf(view)
 
-	return CardChoice(h, {
-		props: { at, plays, busy },
-		onEmit: { Submitted: ({ attempt }) => Message.AttemptedTurn({ attempt }) },
-		view: draft => {
-			if (Option.isSome(draft.choice)) {
-				const { kind, cards } = draft.choice.value
-				const first = Array.findFirst(Resource.literals, resource => cards[resource] > 0)
+	const drawn = ({ card, count, fresh }: Held): View.Content<Message> => {
+		const { play, does } = cardWords[card]
+		const { name } = developmentWords[card]
 
-				const title =
-					kind === "play-monopoly"
-						? "Monopoly: take every card of which resource?"
-						: Option.match(first, {
-								onNone: () => "Year of Plenty: take which two cards?",
-								onSome: resource => `Year of Plenty: 1 ${resource}, and which other card?`,
-							})
-
-				return draft
-					.picker(
-						h.div
-							.id("card-choice")
-							.attr("role", "group")
-							.attr("aria-label", title)
-							.class(cn(tightRing, "grid gap-1.5 rounded-md")),
-					)
-					.children(
-						h.p.class(cn("text-14 font-semibold")).attr("aria-live", "polite").children(title),
-						h.div.class(cn("flex flex-wrap gap-1.5")).children(
-							...Array.map(Resource.literals, resource =>
-								draft
-									.resource(
-										h.button
-											.key(resource)
-											.id(`choose-${resource}`)
-											.attr("type", "button")
-											.class(cn(resourceCard({ resource, pressable: true }), "px-2.5 text-14")),
-										resource,
-									)
-									.children(resource),
-							),
-							draft
-								.cancel(h.button.id("choose-cancel").attr("type", "button").class(action()))
-								.children("Cancel"),
-						),
-					)
-			}
-
-			const ready = Array.flatMap(DevelopmentCard.literals, card => {
-				const count = Array.filter(development.ready, held => held === card).length
-
-				if (count === 0) return []
-				const label = times(developmentWords[card].name, count)
-
-				const play = Option.flatMap(playKinds[card], kind =>
-					Array.findFirst(plays, play => play.kind === kind),
+		const face = [
+			h.span
+				.class(
+					cn("text-15 leading-tight font-extrabold tracking-tight laptop:text-13 phone:text-13"),
 				)
+				.children(count > 1 ? `${name} ×${count}` : name),
+			h.span.class(cn("sr-only")).children(". "),
+			h.span
+				.class(cn("text-13 leading-tight font-medium laptop:text-12 phone:text-11"))
+				.children(fresh && Option.isSome(play) ? "Next turn" : does),
+		]
 
-				const button = h.button
-					.attr("type", "button")
-					.class(cn(action(), "min-h-11"))
-					.children(`Play ${label}`)
+		return play.pipe(
+			Option.filter(() => !fresh),
+			Option.flatMap(kind => Array.findFirst(plays, play => play.kind === kind)),
+			Option.match({
+				onNone: () =>
+					h.span
+						.key("lying")
+						.class(developmentFace({ playable: false }))
+						.children(...face),
+				onSome: attempt => {
+					const button = h.button
+						.key("press")
+						.id(attempt.kind)
+						.attr("type", "button")
+						.attr("aria-label", `Play ${name}`)
+						.class(developmentFace({ playable: true }))
+						.children(...face)
 
-				return [
-					h.li.key(card).children(
-						Option.match(play, {
-							onNone: () => h.span.class(cardLabel).children(label),
-							onSome: attempt =>
-								attempt.kind === "play-monopoly" || attempt.kind === "play-year-of-plenty"
-									? draft.open(button.id(attempt.kind), attempt.kind)
-									: button
-											.id(attempt.kind)
-											.disabled(busy)
-											.on("click", Message.AttemptedTurn({ attempt })),
-						}),
-					),
-				]
-			})
+					return attempt.kind === "play-monopoly" || attempt.kind === "play-year-of-plenty"
+						? choice.open(button, attempt.kind)
+						: button.disabled(screen.busy).on("click", Message.AttemptedTurn({ attempt }))
+				},
+			}),
+		)
+	}
 
-			const bought = Array.flatMap(DevelopmentCard.literals, card => {
-				const count = Array.filter(development.new, held => held === card).length
-
-				return count === 0
-					? []
-					: [
-							h.li
-								.key(`new-${card}`)
-								.class(cardLabel)
-								.children(
-									times(developmentWords[card].name, count),
-									...(Option.isSome(playKinds[card])
-										? [h.span.class(tag()).children("next turn")]
-										: []),
-								),
-						]
-			})
-
-			return h.ul
-				.attr("data-slot", "development-cards")
-				.attr("aria-label", "Your development cards")
-				.class(cn("flex flex-wrap gap-1.5 empty:hidden"))
-				.children(...ready, ...bought)
-		},
-	})
+	return h.ul
+		.attr("data-slot", "development-cards")
+		.attr("aria-label", "Your development cards")
+		.class(cn("flex items-end empty:hidden"))
+		.children(
+			...Array.map(cards, (item, index) =>
+				holder(h, `${item.card}-${item.fresh ? "new" : "ready"}`, {
+					from: place(index),
+					count: 1,
+				}).children(drawn(item)),
+			),
+		)
 }
 
-type DiscardTilesInput = {
+type HandInput = {
 	readonly screen: Screen
-	readonly view: PlayerView
-	readonly turn: Extract<PlayerView["turn"], { kind: "discarding" }>
+	readonly draft: Option.Option<Draft>
+	/** The choice a card may ask for. During placement nobody holds one. */
+	readonly choice: Option.Option<Choice>
 	readonly h: Html.H<Message>
 }
 
-const discardTiles = ({ screen, view, turn, h }: DiscardTilesInput) => {
-	const { expected, required } = turn
-	const { hand } = view.own
-
-	return DiscardDraft(h, {
-		// Another seat's discard leaves this seat's token unchanged, so its picks stay.
-		key: `${expected.generation}:${expected.revision}:${expected.seat}`,
-		props: { expected, required, hand, busy: screen.busy },
-		onEmit: { Submitted: ({ attempt }) => Message.AttemptedTurn({ attempt }) },
-		view: draft =>
-			h.div
-				.ref(DiscardHand)
-				.id("discard-hand")
-				.attr("role", "group")
-				.attr("aria-label", "Cards to discard")
-				.attr("tabindex", String(-1))
-				.class(cn(tightRing, "flex min-w-0 flex-wrap gap-x-5 gap-y-2 rounded-md"))
-				.children(
-					h.div.class(tiles).children(
-						Array.map(Resource.literals, resource =>
-							draft
-								.pick(
-									h.button
-										.key(resource)
-										.id(`discard-${resource}`)
-										.attr("type", "button")
-										.class(resourceCard({ resource, pressable: true })),
-									resource,
-								)
-								.children(
-									h.span.children(resource),
-									h.span.class(tileCount).children(String(hand[resource] - draft.picked[resource])),
-								),
-						),
-					),
-					h.div.class(cn("flex flex-wrap items-center gap-1.5")).children(
-						...Array.flatMap(Resource.literals, resource =>
-							draft.picked[resource] === 0
-								? []
-								: [
-										draft
-											.keep(
-												h.button
-													.key(resource)
-													.id(`keep-${resource}`)
-													.attr("type", "button")
-													.attr("aria-label", `Keep one ${resource}`)
-													.class(cn(resourceCard({ resource, pressable: true }), "px-2.5 text-14")),
-												resource,
-											)
-											.children(`−${draft.picked[resource]} ${resource}`),
-									],
-						),
-						draft
-							.submit(
-								h.button
-									.id("discard-cards")
-									.attr("type", "button")
-									.class(action({ tone: "primary" })),
-							)
-							.children(`Discard ${draft.total} of ${required}`),
-					),
-				),
-	})
-}
-
-type HandSectionInput = {
-	readonly screen: Screen
-	readonly h: Html.H<Message>
-}
-
-/** This seat's own cards. While it owes a discard, its resources are the buttons that pick them. */
-export const handSection = ({ screen, h }: HandSectionInput) => {
+/** This seat's own cards, fanned. On its turn, pressing a resource starts a trade with it. */
+export const handFan = ({ screen, draft, choice, h }: HandInput) => {
 	const { table } = screen
+	const { hand } = table.view.own
+	const stacks = held(hand).length
+
+	const cards =
+		table.kind === "playing"
+			? [
+					...grouped(table.view.own.development.ready, false),
+					...grouped(table.view.own.development.new, true),
+				]
+			: []
+
+	const middle = (stacks + cards.length - 1) / 2
 
 	return h.section
 		.attr("data-slot", "hand")
 		.attr("aria-label", "Your hand")
-		.class(cn("flex flex-wrap items-center gap-x-5 gap-y-1.5"))
+		.class(cn("mb-2 flex min-h-29.5 max-w-full items-end justify-center phone:min-h-24"))
 		.children(
-			h.h2
-				.class(cn("-mb-0.5 w-full text-12 leading-tight font-semibold text-muted-strong"))
-				.children("Your hand"),
-			table.kind === "playing" && table.view.turn.kind === "discarding"
-				? discardTiles({ screen, view: table.view, turn: table.view.turn, h })
-				: resourceTiles(table.view.own.hand, h),
-			...(table.kind === "playing" ? [developmentCards({ screen, view: table.view, h })] : []),
+			resourceStacks({ screen, hand, draft, place: index => index - middle, h }),
+			...(table.kind === "playing"
+				? Option.match(choice, {
+						onNone: () => [],
+						onSome: choice => [
+							developmentCards({
+								cards,
+								screen,
+								view: table.view,
+								choice,
+								place: index => stacks + index - middle,
+								h,
+							}),
+						],
+					})
+				: []),
 		)
 }

@@ -12,13 +12,16 @@ export const hexName = ({ face }: Board["hexes"][number]) =>
 type BoardViewInput = {
 	readonly pieces: Pieces
 	readonly board: Board
+	/** The roll that is paying, whose tiles light up. */
+	readonly rolled: Option.Option<number>
 	readonly h: Html.H<Message>
 }
 
-export const boardView = ({ board, pieces, h }: BoardViewInput) =>
+export const boardView = ({ board, pieces, rolled, h }: BoardViewInput) =>
 	svgBoard({
 		board,
 		pieces,
+		rolled,
 		ariaLabel: Option.match(
 			Array.findFirst(board.hexes, hex => hex.id === pieces.robber),
 			{ onNone: () => "Board.", onSome: hex => `Board. The robber is on ${hexName(hex)}.` },

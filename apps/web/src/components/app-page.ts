@@ -7,10 +7,10 @@ import { type AppModel } from "../app/root"
 import { screenOf } from "../app/screen"
 import { cn } from "../cn"
 import { ClockPanel } from "./clock"
-import { entryPanel, invitePanel, lobbyPanel } from "./lobby"
-import { page, sectionHeading, tablePage } from "./page"
+import { cornerButton, gameLog, historyPopover } from "./history"
+import { homePage } from "./home"
+import { lobbyPage } from "./lobby"
 import { statusBanner } from "./status-banner"
-import { focusRing, microLabel } from "./styles"
 import { tableSection } from "./table"
 
 type HeldLobby = { readonly lobby: LobbyStage; readonly bots: ReadonlyArray<SeatId> }
@@ -21,55 +21,29 @@ const lobbyOf = (model: AppModel): Option.Option<HeldLobby> =>
 		stage.kind === "lobby" ? Option.some({ lobby: stage, bots }) : Option.none(),
 	)
 
-const roomLabel = cn(microLabel, "whitespace-nowrap text-muted narrow:text-9")
-
-const roomCode = (model: AppModel, h: Html.H<Message>) =>
-	model.code.pipe(
-		Option.map(code => h.span.class(roomLabel).children(`Room ${Str.slice(0, 6)(code)}`)),
-		Option.toArray,
-	)
-
-const newRoom = (model: AppModel, h: Html.H<Message>) =>
-	model.code.pipe(
-		Option.map(() =>
-			h.a
-				.attr("href", "/")
-				.class(
-					cn(focusRing, "text-13 font-semibold whitespace-nowrap underline underline-offset-3"),
-				)
-				.children("New room"),
-		),
-		Option.toArray,
-	)
-
-const muteToggle = (model: AppModel, h: Html.H<Message>) =>
-	h.button
-		.id("mute-toggle")
-		.attr("type", "button")
-		.attr("aria-pressed", model.muted ? "true" : "false")
+/** The room's own controls: what happened so far, the sound, and the way to another room. */
+const corner = (model: AppModel, h: Html.H<Message>) =>
+	h.div
+		.attr("data-slot", "corner")
 		.class(
 			cn(
-				focusRing,
-				"cursor-pointer text-13 font-semibold whitespace-nowrap text-muted underline underline-offset-3 hover:text-ink",
+				"absolute top-3.5 left-3.5 z-3 flex items-center tablet:max-w-50 tablet:flex-wrap phone:static phone:area-corner phone:self-end phone:justify-self-center phone:pb-3",
 			),
 		)
-		.on("click", Message.ClickedToggleMute())
-		.children(model.muted ? "Unmute" : "Mute")
-
-const isRemoved = (model: AppModel) =>
-	model.connection.kind === "stopped" && model.connection.reason === "removed"
-
-const roomControls = (model: AppModel, h: Html.H<Message>) => [
-	...roomCode(model, h),
-	...model.held.pipe(
-		Option.map(({ stage }) =>
-			h.span.class(cn(roomLabel, "text-ink")).children(`You are seat ${stage.viewer}`),
-		),
-		Option.toArray,
-	),
-	...(isRemoved(model) ? [] : [muteToggle(model, h)]),
-	...newRoom(model, h),
-]
+		.children(
+			...(Option.isSome(screenOf(model))
+				? [historyPopover({ log: model.log, open: model.historyOpen, h })]
+				: []),
+			h.button
+				.key("mute")
+				.id("mute-toggle")
+				.attr("type", "button")
+				.attr("aria-pressed", model.muted ? "true" : "false")
+				.class(cornerButton)
+				.on("click", Message.ClickedToggleMute())
+				.children(model.muted ? "Unmute" : "Mute"),
+			h.a.key("new-room").attr("href", "/").class(cornerButton).children("New room"),
+		)
 
 const timerPart = (timer: DecisionClock["timer"]) => {
 	switch (timer.kind) {
@@ -113,53 +87,31 @@ export const appTitle = (model: AppModel) =>
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Effect UI owns the view's (model, h) shape.
 export const appView = (model: AppModel, h: Html.H<Message>) =>
-	Option.match(screenOf(model), {
-		onSome: screen =>
-			tablePage({
-				h,
-				controls: [...roomCode(model, h), muteToggle(model, h), ...newRoom(model, h)],
-				content: [
-					tableSection({
-						screen,
+	h.div.children(
+		screenOf(model).pipe(
+			Option.map(screen =>
+				tableSection({
+					screen,
+					h,
+					banner: statusBanner({ model, over: "table", h }),
+					corner: h.div.class(cn("contents")).children(corner(model, h), gameLog(model.log, h)),
+					clock: clockPanel(model, h),
+				}),
+			),
+			Option.orElse(() =>
+				Option.map(lobbyOf(model), ({ lobby, bots }) =>
+					lobbyPage({
+						model,
+						lobby,
+						bots,
 						h,
-						banner: statusBanner({ model, quiet: true, h }),
-						clock: clockPanel(model, h),
+						banner: statusBanner({ model, over: "table", h }),
+						corner: corner(model, h),
 					}),
-				],
-			}),
-		onNone: () =>
-			page({
-				footer: "Base CATAN",
-				h,
-				content: [
-					h.section.attr("aria-label", "Game room").children(
-						sectionHeading({
-							eyebrow: "Private game",
-							heading: Option.isSome(lobbyOf(model)) ? "Room lobby" : "Game room",
-							controls: roomControls(model, h),
-							h,
-						}),
-						statusBanner({ model, quiet: false, h }),
-						...model.placementError.pipe(
-							Option.map(text =>
-								h.p
-									.id("lobby-error")
-									.attr("role", "alert")
-									.class(
-										cn(
-											"mt-3.5 rounded-sm border-l-4 border-danger bg-danger-soft px-3.5 py-2.5 text-14",
-										),
-									)
-									.children(text),
-							),
-							Option.toArray,
-						),
-						Option.match(lobbyOf(model), {
-							onNone: () => entryPanel({ model, h }),
-							onSome: ({ lobby, bots }) => lobbyPanel({ model, lobby, bots, h }),
-						}),
-						...(isRemoved(model) ? [] : [invitePanel({ model, h })]),
-					),
-				],
-			}),
-	})
+				),
+			),
+			Option.getOrElse(() =>
+				homePage({ model, banner: statusBanner({ model, over: "page", h }), h }),
+			),
+		),
+	)

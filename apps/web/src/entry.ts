@@ -2,8 +2,9 @@ import { BrowserKeyValueStore, BrowserSocket, Clipboard } from "@effect/platform
 import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { BrowserHost } from "effect/ui/html"
-import { App, codeOf } from "./app/application"
+import { codeOf } from "./app/application"
 import { browserAudioLayer, readMuted } from "./audio/player"
+import { Shell } from "./components/shell"
 import "./style.css"
 
 const platform = Layer.mergeAll(
@@ -16,7 +17,7 @@ const platform = Layer.mergeAll(
 const Main = readMuted.pipe(
 	Effect.map(muted =>
 		BrowserHost.mount(
-			App,
+			Shell,
 			{ origin: window.location.origin, code: codeOf(window.location.pathname), muted },
 			document.getElementById("root")!,
 		),

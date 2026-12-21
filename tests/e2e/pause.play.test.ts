@@ -76,13 +76,13 @@ describe("a player alone with two bots", () => {
 			const room = yield* staysPaused(table, "50 minutes")
 			const A = yield* reopens(table, left)
 
-			yield* A.page.expect(turn).toHaveText("Seat C is placing a settlement")
+			yield* A.page.expect(turn).toHaveText("Orange is placing a settlement")
 			yield* A.page.expect(clock).toHaveText("")
 			yield* passes(table, pace - 201)
 			yield* holds(table, { version: room.version })
 			yield* passes(table, 1)
 			yield* holds(table, { version: room.version + 1 })
-			yield* A.page.expect(logged("Seat C built a settlement")).toExist()
+			yield* A.page.expect(logged("Orange built a settlement")).toExist()
 			yield* expectConverged(table, [A])
 		}),
 	)
@@ -149,7 +149,7 @@ describe("a player alone with two bots", () => {
 			yield* holds(table, { version: room.version, absent: [] })
 			yield* places(A, "road")
 			yield* passes(table, pace)
-			yield* A.page.expect(logged("Seat B built a settlement")).toExist()
+			yield* A.page.expect(logged("Blue built a settlement")).toExist()
 			yield* expectConverged(table, [A])
 		}),
 	)
@@ -162,7 +162,7 @@ describe("two players with a bot", () => {
 			const B = yield* joinRoom(table)
 
 			yield* addBot(A)
-			yield* A.page.click("Start game with 3 seats")
+			yield* A.page.click("Start game with 3 players")
 			yield* closes(A)
 
 			// Seat A's clock runs out without its player, and the bot places for it.
@@ -184,7 +184,7 @@ describe("two players with a bot", () => {
 			const again = yield* reopens(table, A)
 
 			yield* again.page.expect(status).toHaveText(/Connected\./)
-			yield* back.page.expect(logged("Seat A came back")).toExist()
+			yield* back.page.expect(logged("Red came back")).toExist()
 			yield* expectConverged(table, [back, again])
 		}),
 	)

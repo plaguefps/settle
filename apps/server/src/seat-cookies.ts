@@ -1,19 +1,18 @@
 import { SeatSecret, seatCookie } from "@settle/protocol"
 import { Array, Effect, Option, Result, Schema, String as Str } from "effect"
-import { hashSecret } from "./secrets"
+import { hashSecret, type RequestHeaders } from "./secrets"
+
+type CookieLookup = {
+	readonly header: string
+	readonly name: string
+}
 
 /**
  * Every value of the cookie `name` in a `Cookie` header, in header order. A
  * browser may send several cookies with one name when their paths or domains
  * differ; a record of cookies keeps only one of them.
  */
-export const cookieValues = ({
-	header,
-	name,
-}: {
-	readonly header: string
-	readonly name: string
-}) =>
+export const cookieValues = ({ header, name }: CookieLookup) =>
 	Array.filterMap(Str.split(";")(header), pair => {
 		const parts = Str.split("=")(pair)
 
@@ -23,7 +22,7 @@ export const cookieValues = ({
 	})
 
 /** Hashes of every well-formed seat secret the request carries, in header order. */
-export const heldHashes = (headers: { readonly [name: string]: string }) =>
+export const heldHashes = (headers: RequestHeaders) =>
 	Effect.forEach(
 		Array.getSomes(
 			Array.map(

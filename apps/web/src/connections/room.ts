@@ -36,15 +36,16 @@ export type RoomChannel = {
 	readonly alive: Ref.Ref<boolean>
 }
 
+type RoomSocketService = { readonly current: Ref.Ref<Option.Option<RoomChannel>> }
+
 /**
  * The socket the room Subscription holds open, for Commands that send on it.
  * Only the Subscription writes it: it sets the channel once open and clears
  * it when the socket ends or the Subscription stops.
  */
-export class RoomSocket extends Context.Service<
-	RoomSocket,
-	{ readonly current: Ref.Ref<Option.Option<RoomChannel>> }
->()("@settle/web/connections/room/RoomSocket") {}
+export class RoomSocket extends Context.Service<RoomSocket, RoomSocketService>()(
+	"@settle/web/connections/room/RoomSocket",
+) {}
 
 export const roomSocketLayer = Option.none<RoomChannel>().pipe(
 	Ref.make,
@@ -52,13 +53,15 @@ export const roomSocketLayer = Option.none<RoomChannel>().pipe(
 	Layer.effect(RoomSocket),
 )
 
+type SocketRefusedBrand = { readonly brand: unique symbol }
+
 /** The browser refused or lost the upgrade before it opened. It reports no HTTP status. */
-export class SocketRefused extends Schema.TaggedError<
-	SocketRefused,
-	{ readonly brand: unique symbol }
->()("SocketRefused", {
-	epoch: Schema.Int,
-}) {}
+export class SocketRefused extends Schema.TaggedError<SocketRefused, SocketRefusedBrand>()(
+	"SocketRefused",
+	{
+		epoch: Schema.Int,
+	},
+) {}
 
 /** What the model asks of the connection: a socket at `url` for `epoch`. */
 export const ConnectionRequest = Schema.Struct({
@@ -68,21 +71,20 @@ export const ConnectionRequest = Schema.Struct({
 
 export type ConnectionRequest = typeof ConnectionRequest.Type
 
+type SocketUrlInput = {
+	readonly origin: string
+	readonly code: RoomCode
+	readonly join: boolean
+}
+
 /**
  * The socket URL for a room on the site origin, such as `http://127.0.0.1:5199`.
  * `join` adds the protocol's join marker: only a join the player chose, or a
  * retry of one that has not opened, carries it, so only that socket takes back
  * a seat the bot is playing.
  */
-export const socketUrl = ({
-	origin,
-	code,
-	join,
-}: {
-	readonly origin: string
-	readonly code: RoomCode
-	readonly join: boolean
-}) => `${Str.replace(/^http/, "ws")(origin)}${join ? roomPaths.join(code) : roomPaths.socket(code)}`
+export const socketUrl = ({ origin, code, join }: SocketUrlInput) =>
+	`${Str.replace(/^http/, "ws")(origin)}${join ? roomPaths.join(code) : roomPaths.socket(code)}`
 
 /** How long an upgrade may take before it counts as refused. */
 const openTimeout = Duration.seconds(10)
@@ -94,7 +96,7 @@ const openTimeout = Duration.seconds(10)
  * subscription. The browser sends the HttpOnly seat cookie with the upgrade;
  * this code never reads it.
  */
-export const openChannel = ({ url, epoch }: { readonly url: string; readonly epoch: number }) =>
+export const openChannel = ({ url, epoch }: ConnectionRequest) =>
 	Effect.gen(function* () {
 		const scope = yield* Scope.make()
 
@@ -200,18 +202,17 @@ export const roomSubscription = (request: Option.Option<ConnectionRequest>) =>
 /** How long a send may wait on the socket's writer before it counts as not connected. */
 const writeWait = Duration.seconds(2)
 
+type SendOnInput = {
+	readonly channel: RoomChannel
+	readonly message: ClientMessage
+}
+
 /**
  * Sends one client message on the open socket. Fails when no socket is open:
  * the Socket writer waits for an open socket rather than failing, so a socket
  * that has ended is refused here, and a write that cannot start times out.
  */
-export const sendOn = ({
-	channel,
-	message,
-}: {
-	readonly channel: RoomChannel
-	readonly message: ClientMessage
-}) =>
+export const sendOn = ({ channel, message }: SendOnInput) =>
 	Effect.gen(function* () {
 		const frame = yield* Schema.encodeEffect(ClientFrame)(message)
 		const alive = yield* Ref.get(channel.alive)
@@ -257,18 +258,17 @@ export const viewName = (snapshot: RoomSnapshot) =>
 
 const keyOrder = Order.Tuple([Order.Number, Order.Number, Order.Number])
 
+type IsNewerInput = {
+	readonly held: Option.Option<RoomSnapshot>
+	readonly incoming: RoomSnapshot
+}
+
 /**
  * True when `incoming` is newer than the snapshot held. Snapshots are ordered by the
  * room version, then generation and revision; an equal or older snapshot is a
  * duplicate or arrived out of order, and is dropped.
  */
-export const isNewer = ({
-	held,
-	incoming,
-}: {
-	readonly held: Option.Option<RoomSnapshot>
-	readonly incoming: RoomSnapshot
-}) =>
+export const isNewer = ({ held, incoming }: IsNewerInput) =>
 	Option.match(held, {
 		onNone: () => true,
 		onSome: held => Order.isGreaterThan(keyOrder)(viewOrder(incoming), viewOrder(held)),

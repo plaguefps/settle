@@ -39,6 +39,12 @@ const gainedBonus = (old: PlayerView, next: PlayerView) =>
 		),
 	)
 
+type CuesForChangeInput = {
+	readonly before: Option.Option<RoomStage>
+	readonly after: RoomStage
+	readonly action: Option.Option<LastAction>
+}
+
 /**
  * Sound cues to play for the transition from `before` to `after`.
  * Returns `[]` on initial load / rejoin (`before` is `None`) or in the lobby.
@@ -48,11 +54,7 @@ export const cuesForChange = ({
 	before,
 	after,
 	action,
-}: {
-	readonly before: Option.Option<RoomStage>
-	readonly after: RoomStage
-	readonly action: Option.Option<LastAction>
-}): ReadonlyArray<SoundId> => {
+}: CuesForChangeInput): ReadonlyArray<SoundId> => {
 	if (Option.isNone(before) || after.kind === "lobby") return []
 
 	const previous = before.value

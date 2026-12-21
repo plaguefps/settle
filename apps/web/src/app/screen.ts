@@ -74,15 +74,14 @@ type SeatColors = ReadonlyArray<Pieces["seats"][number]>
 
 const seatColors = (seats: SeatColors) => Array.map(seats, ({ id, color }) => ({ id, color }))
 
-export const setupPieces = ({
-	setup,
-	robber,
-}: {
+type SetupPiecesInput = {
 	readonly setup: Pick<SetupView, "generation" | "roads" | "settlements"> & {
 		readonly seats: SeatColors
 	}
 	readonly robber: HexId
-}): Pieces => ({
+}
+
+export const setupPieces = ({ setup, robber }: SetupPiecesInput): Pieces => ({
 	generation: setup.generation,
 	robber,
 	roads: setup.roads,

@@ -21,6 +21,13 @@ import { TradeDraft, tradeOptions } from "./trade-draft"
 
 type ActionsTurn = Extract<PlayerTurn, { kind: "actions" }>
 
+type ActionsControlInput = {
+	readonly turn: ActionsTurn
+	readonly view: PlayerView
+	readonly screen: Screen
+	readonly h: Html.H<Message>
+}
+
 const pieces = [
 	{ kind: "road", name: "Road", supply: "roads" },
 	{ kind: "settlement", name: "Settlement", supply: "settlements" },
@@ -42,17 +49,7 @@ const purchase = cn("flex items-center justify-between gap-3 text-left")
 
 const purchaseNote = cn("text-right text-12 font-normal")
 
-const pieceButtons = ({
-	turn,
-	view,
-	screen,
-	h,
-}: {
-	readonly turn: ActionsTurn
-	readonly view: PlayerView
-	readonly screen: Screen
-	readonly h: Html.H<Message>
-}) =>
+const pieceButtons = ({ turn, view, screen, h }: ActionsControlInput) =>
 	Array.map(pieces, ({ kind, name, supply }) => {
 		const chosen = Option.contains(screen.ui.buildKind, kind)
 		const buildable = Array.some(turn.builds, ({ target }) => target.kind === kind)
@@ -87,17 +84,7 @@ const pieceButtons = ({
 			)
 	})
 
-const buyButton = ({
-	turn,
-	view,
-	screen,
-	h,
-}: {
-	readonly turn: ActionsTurn
-	readonly view: PlayerView
-	readonly screen: Screen
-	readonly h: Html.H<Message>
-}) => {
+const buyButton = ({ turn, view, screen, h }: ActionsControlInput) => {
 	const button = h.button
 		.id("buy-development")
 		.attr("type", "button")
@@ -152,20 +139,18 @@ const result = (view: PlayerView, h: Html.H<Message>) => {
 	]
 }
 
+type ActionPanelInput = {
+	readonly screen: Screen
+	readonly view: PlayerView
+	readonly h: Html.H<Message>
+}
+
 /**
  * Everything this seat may do now, as buttons, and nothing else: on another
  * seat's turn the panel holds at most a trade. The trade builder and an offer
  * take the panel over while they are open.
  */
-export const actionPanel = ({
-	screen,
-	view,
-	h,
-}: {
-	readonly screen: Screen
-	readonly view: PlayerView
-	readonly h: Html.H<Message>
-}) => {
+export const actionPanel = ({ screen, view, h }: ActionPanelInput) => {
 	const { at, busy } = screen
 	const { turn } = view
 	const offer = view.phase.kind === "actions" ? view.phase.offer : Option.none()

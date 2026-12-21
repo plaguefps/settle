@@ -27,6 +27,12 @@ export const afterPlay =
 		}
 	}
 
+type BankTowardInput = {
+	readonly hand: Hand
+	readonly turn: Actions
+	readonly cost: Hand
+}
+
 /**
  * A bank trade toward `cost`, if any: it receives a card the cost still lacks,
  * and gives only cards the cost does not need. The largest shortfall comes
@@ -36,11 +42,7 @@ export const bankToward = ({
 	hand,
 	turn,
 	cost,
-}: {
-	readonly hand: Hand
-	readonly turn: Actions
-	readonly cost: Hand
-}): Option.Option<MaritimeAttempt> => {
+}: BankTowardInput): Option.Option<MaritimeAttempt> => {
 	const left = ({ terms }: MaritimeAttempt) => {
 		const give = resourceIn(terms.give)
 
@@ -59,6 +61,12 @@ export const bankToward = ({
 	)
 }
 
+type ChooseMaritimeInput = {
+	readonly context: Context
+	readonly goal: Plan
+	readonly turn: Actions
+}
+
 /**
  * A trade with the bank: toward the goal when the bank makes up for everything
  * missing; otherwise, with more cards than a seven allows, whichever trade
@@ -69,11 +77,7 @@ export const chooseMaritime = ({
 	context,
 	goal: { cost },
 	turn,
-}: {
-	readonly context: Context
-	readonly goal: Plan
-	readonly turn: Actions
-}): Option.Option<MaritimeAttempt> => {
+}: ChooseMaritimeInput): Option.Option<MaritimeAttempt> => {
 	const { hand, income } = context
 
 	if (covers(cost)(hand)) return Option.none()

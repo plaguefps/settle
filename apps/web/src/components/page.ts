@@ -4,16 +4,14 @@ import { type Message } from "../app/message"
 import { cn } from "../cn"
 import { focusRing, microLabel } from "./styles"
 
-/** The page frame shared by the lobby and the table. */
-export const page = ({
-	footer,
-	content,
-	h,
-}: {
+type PageInput = {
 	readonly footer: string
 	readonly content: ReadonlyArray<View.Content<Message>>
 	readonly h: Html.H<Message>
-}) =>
+}
+
+/** The page frame shared by the lobby and the table. */
+export const page = ({ footer, content, h }: PageInput) =>
 	h.div.class(cn("mx-auto max-w-page px-12 narrow:px-5.5")).children(
 		h.header
 			.class(cn("flex h-24 items-center justify-between border-b border-line narrow:h-19"))
@@ -45,16 +43,14 @@ export const page = ({
 			),
 	)
 
-/** The game screen's frame: a short bar with the room, so the table fits the window. */
-export const tablePage = <R = never>({
-	controls,
-	content,
-	h,
-}: {
+type TablePageInput<R> = {
 	readonly controls: ReadonlyArray<View.Content<Message>>
 	readonly content: ReadonlyArray<View.Content<Message, R>>
 	readonly h: Html.H<Message>
-}) =>
+}
+
+/** The game screen's frame: a short bar with the room, so the table fits the window. */
+export const tablePage = <R = never>({ controls, content, h }: TablePageInput<R>) =>
 	h.div
 		.class(cn("mx-auto max-w-table px-5 pb-4 narrow:px-3"))
 		.children(
@@ -67,18 +63,15 @@ export const tablePage = <R = never>({
 			h.main.children(...content),
 		)
 
-/** A section's eyebrow and heading, with the room bar beside them. */
-export const sectionHeading = ({
-	eyebrow,
-	heading,
-	controls,
-	h,
-}: {
+type SectionHeadingInput = {
 	readonly eyebrow: string
 	readonly heading: string
 	readonly controls: ReadonlyArray<View.Content<Message>>
 	readonly h: Html.H<Message>
-}) =>
+}
+
+/** A section's eyebrow and heading, with the room bar beside them. */
+export const sectionHeading = ({ eyebrow, heading, controls, h }: SectionHeadingInput) =>
 	h.div
 		.class(cn("flex items-center justify-between gap-5 narrow:items-start"))
 		.children(

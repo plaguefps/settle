@@ -35,26 +35,24 @@ import { decide } from "./decide"
 /** Fixtures from real engine projections; each test narrows one to the decision under test. */
 export const board: Board = await Effect.runPromise(createBaseBoard({ seed: 31 }))
 
-export const placing = ({
-	setup,
-	viewer,
-}: {
+type PlacingInput = {
 	readonly setup: Setup
 	readonly viewer: SeatId
-}): SetupBotView => ({
+}
+
+export const placing = ({ setup, viewer }: PlacingInput): SetupBotView => ({
 	kind: "setup",
 	viewer,
 	board: setup.board,
 	view: projectPlacement({ setup, viewer }),
 })
 
-export const playing = ({
-	game,
-	viewer,
-}: {
+type PlayingInput = {
 	readonly game: Game
 	readonly viewer: SeatId
-}): PlayingBotView => ({
+}
+
+export const playing = ({ game, viewer }: PlayingInput): PlayingBotView => ({
 	kind: "playing",
 	viewer,
 	board: game.board,

@@ -23,15 +23,13 @@ export const rollGame = startGame({ setup: completedSetup(3) }).pipe(
 	initializeFixtureDeck,
 )
 
-export const frameOf = ({
-	game,
-	viewer,
-	version,
-}: {
+type FrameOfInput = {
 	readonly game: Game
 	readonly viewer: SeatId
 	readonly version: number
-}): RoomSnapshot => ({
+}
+
+export const frameOf = ({ game, viewer, version }: FrameOfInput): RoomSnapshot => ({
 	kind: "snapshot",
 	clocks: [],
 	absent: [],

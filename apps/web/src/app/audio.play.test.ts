@@ -24,19 +24,15 @@ const rollClock = (
 	timer: { kind: "running", deadline, left },
 })
 
-const viewWith = ({
-	game,
-	viewer,
-	version,
-	clocks,
-	action,
-}: {
+type ViewWithInput = {
 	readonly game: Game
 	readonly viewer: SeatId
 	readonly version: number
 	readonly clocks: ReadonlyArray<DecisionClock>
 	readonly action: Option.Option<LastAction>
-}): RoomSnapshot => {
+}
+
+const viewWith = ({ game, viewer, version, clocks, action }: ViewWithInput): RoomSnapshot => {
 	const base = frameOf({ game, viewer, version })
 
 	return {

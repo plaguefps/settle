@@ -159,13 +159,12 @@ const host: SeatId = "A"
 
 const noRefusals = { unopened: 0, confirmed: false }
 
-export const initApp = ({
-	origin,
-	code,
-}: {
+type InitAppInput = {
 	readonly origin: string
 	readonly code: Option.Option<RoomCode>
-}): AppModel => ({
+}
+
+export const initApp = ({ origin, code }: InitAppInput): AppModel => ({
 	...initialUi,
 	origin,
 	code,

@@ -9,15 +9,13 @@ import { svgBoard } from "../canvas/svg-board"
 export const hexName = ({ face }: Board["hexes"][number]) =>
 	face.terrain === "desert" ? "desert" : `${face.terrain} ${face.number}`
 
-export const boardView = ({
-	board,
-	pieces,
-	h,
-}: {
+type BoardViewInput = {
 	readonly pieces: Pieces
 	readonly board: Board
 	readonly h: Html.H<Message>
-}) =>
+}
+
+export const boardView = ({ board, pieces, h }: BoardViewInput) =>
 	svgBoard({
 		board,
 		pieces,

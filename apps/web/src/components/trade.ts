@@ -21,23 +21,18 @@ const sides = [
 
 const idPart = { give: "give", receive: "get" } as const
 
+type TradeBuilderInput = {
+	readonly draft: Draft
+	readonly hand: CardVector
+	readonly h: Html.H<Message>
+} & Pick<Parameters<typeof TradeDraft>[1]["props"], "rates" | "proposal" | "counter">
+
 /**
  * The one trade builder, for the bank, ports and the table. A press on a
  * resource adds a card and its minus takes one back. One button per way to
  * send the trade follows.
  */
-export const tradeBuilder = ({
-	draft,
-	hand,
-	rates,
-	proposal,
-	counter,
-	h,
-}: {
-	readonly draft: Draft
-	readonly hand: CardVector
-	readonly h: Html.H<Message>
-} & Pick<Parameters<typeof TradeDraft>[1]["props"], "rates" | "proposal" | "counter">) =>
+export const tradeBuilder = ({ draft, hand, rates, proposal, counter, h }: TradeBuilderInput) =>
 	draft
 		.builder(
 			h.div
@@ -184,20 +179,16 @@ const respondentStatus = (response: TradeResponse) => {
 	}
 }
 
-/** One seat's live response inside the offeror's open-table panel. */
-const seatResponse = ({
-	entry,
-	turn,
-	draft,
-	busy,
-	h,
-}: {
+type SeatResponseInput = {
 	readonly entry: TradeOffer["responses"][number]
 	readonly turn: Extract<PlayerTurn, { kind: "offering" }>
 	readonly draft: Draft
 	readonly busy: boolean
 	readonly h: Html.H<Message>
-}) => {
+}
+
+/** One seat's live response inside the offeror's open-table panel. */
+const seatResponse = ({ entry, turn, draft, busy, h }: SeatResponseInput) => {
 	const { seat, response } = entry
 
 	const confirmation = Array.findFirst(turn.confirmations, attempt => attempt.partner === seat)
@@ -281,20 +272,16 @@ const seatResponse = ({
 		.children(...body())
 }
 
-/** An open table offer, with each seat's live response for the offeror or response controls for respondents. */
-export const offerPanel = ({
-	offer,
-	turn,
-	draft,
-	busy,
-	h,
-}: {
+type OfferPanelInput = {
 	readonly offer: TradeOffer
 	readonly turn: Extract<PlayerTurn, { kind: "responding" | "offering" }>
 	readonly draft: Draft
 	readonly busy: boolean
 	readonly h: Html.H<Message>
-}) =>
+}
+
+/** An open table offer, with each seat's live response for the offeror or response controls for respondents. */
+export const offerPanel = ({ offer, turn, draft, busy, h }: OfferPanelInput) =>
 	turn.kind === "offering"
 		? h.div.class(cn("grid gap-2")).children(
 				h.p

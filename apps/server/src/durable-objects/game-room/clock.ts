@@ -3,6 +3,21 @@ import { projectSetup, SeatId, type TurnAttempt } from "@settle/game-engine"
 import { type DecisionClock, Millis } from "@settle/protocol"
 import { Array, Context, Effect, Number as Num, Option, Order, Record, Schema } from "effect"
 
+type RoomAtTime = {
+	readonly room: RoomState
+	readonly now: number
+}
+
+type RoomWithClock = {
+	readonly room: RoomState
+	readonly clock: RoomClock
+}
+
+type PendingSide = {
+	readonly key: SideKey
+	readonly seats: ReadonlyArray<SeatId>
+}
+
 /**
  * The operator's clock rules, in milliseconds. Every decision a seat owes runs
  * against one of these; when it runs out the room acts for the seat.
@@ -185,14 +200,13 @@ export const idleClock: RoomClock = {
 
 const clockEqual = Schema.toEquivalence(RoomClock)
 
-/** True when two clock states differ, such as a stored room's before and after rearming. */
-export const clockChanged = ({
-	before,
-	after,
-}: {
+type ClockComparison = {
 	readonly before: RoomClock
 	readonly after: RoomClock
-}) => !clockEqual(before, after)
+}
+
+/** True when two clock states differ, such as a stored room's before and after rearming. */
+export const clockChanged = ({ before, after }: ClockComparison) => !clockEqual(before, after)
 
 const mainEqual = Schema.toEquivalence(MainKey)
 
@@ -225,13 +239,12 @@ export const playedByBot = (room: RoomState): ReadonlyArray<SeatId> => [
 	...absentOf(room),
 ]
 
-export const withAbsent = ({
-	room,
-	absent,
-}: {
+type WithAbsentInput = {
 	readonly room: RoomState
 	readonly absent: ReadonlyArray<SeatId>
-}): RoomState =>
+}
+
+export const withAbsent = ({ room, absent }: WithAbsentInput): RoomState =>
 	room.kind === "lobby"
 		? room
 		: { ...room, absent: Array.filter(SeatId.literals, seat => absent.includes(seat)) }
@@ -242,31 +255,30 @@ export const withAbsent = ({
  */
 export const idleTurnLimit = { placement: 1, turn: 2 } as const
 
+type IdleTurnsInput = {
+	readonly clock: RoomClock
+	readonly seat: SeatId
+}
+
 /** How many of `seat`'s turns have begun since its player last did anything. */
-export const idleTurns = ({ clock, seat }: { readonly clock: RoomClock; readonly seat: SeatId }) =>
+export const idleTurns = ({ clock, seat }: IdleTurnsInput) =>
 	Array.findFirst(clock.idle, idle => idle.seat === seat).pipe(
 		Option.match({ onNone: () => 0, onSome: ({ turns }) => turns }),
 	)
 
-export const withClock = ({
-	room,
-	clock,
-}: {
-	readonly room: RoomState
-	readonly clock: RoomClock
-}): RoomState => (room.kind === "lobby" ? room : { ...room, clock })
+export const withClock = ({ room, clock }: RoomWithClock): RoomState =>
+	room.kind === "lobby" ? room : { ...room, clock }
 
 const without = (clock: RoomClock, seat: SeatId) =>
 	Array.filter(clock.idle, idle => idle.seat !== seat)
 
-/** `room` after `seat`'s player did something, on any turn. Unchanged when they were not idle. */
-export const markActive = ({
-	room,
-	seat,
-}: {
+type MarkActiveInput = {
 	readonly room: RoomState
 	readonly seat: SeatId
-}): RoomState => {
+}
+
+/** `room` after `seat`'s player did something, on any turn. Unchanged when they were not idle. */
+export const markActive = ({ room, seat }: MarkActiveInput): RoomState => {
 	const clock = clockOf(room)
 
 	return idleTurns({ clock, seat }) === 0
@@ -293,26 +305,15 @@ const shifted = (clock: RoomClock, by: number): RoomClock => ({
  * The room with nobody connected since `now`. Its clocks stand still until
  * `resume`. A room already paused keeps its time, so its hour never restarts.
  */
-export const pause = ({
-	room,
-	now,
-}: {
-	readonly room: RoomState
-	readonly now: number
-}): RoomState => (Option.isSome(room.emptySince) ? room : { ...room, emptySince: Option.some(now) })
+export const pause = ({ room, now }: RoomAtTime): RoomState =>
+	Option.isSome(room.emptySince) ? room : { ...room, emptySince: Option.some(now) }
 
 /**
  * The room with somebody connected again. Every deadline moves later by the
  * time the room was empty, so each clock continues with exactly the time it
  * had left. A room that was not paused is returned unchanged.
  */
-export const resume = ({
-	room,
-	now,
-}: {
-	readonly room: RoomState
-	readonly now: number
-}): RoomState =>
+export const resume = ({ room, now }: RoomAtTime): RoomState =>
 	Option.match(room.emptySince, {
 		onNone: () => room,
 		onSome: since =>
@@ -347,9 +348,7 @@ export const mainOf = (room: RoomState): Option.Option<MainKey> => {
 }
 
 /** The sub-decision the room waits on, with the seats that owe it. */
-export const sideOf = (
-	room: RoomState,
-): Option.Option<{ readonly key: SideKey; readonly seats: ReadonlyArray<SeatId> }> => {
+export const sideOf = (room: RoomState): Option.Option<PendingSide> => {
 	if (room.kind !== "playing" || room.game.progress.kind !== "running") return Option.none()
 	const { game } = room
 	const { activity, turn } = room.game.progress
@@ -394,19 +393,17 @@ export const sideBudget = (rules: ClockRules) => (decision: SideDecision) =>
 const left = (timer: Timer, now: number) =>
 	timer.kind === "paused" ? timer.left : Math.max(0, timer.deadline - now)
 
+type BotPlaysInput = {
+	readonly room: RoomState
+	readonly clock: RoomClock
+	readonly main: MainKey
+}
+
 /**
  * Whether the bot plays the main decision of `room`: its placement clock ran
  * out and the bot is playing it out, or the bot plays the seat that owes it.
  */
-const botPlays = ({
-	room,
-	clock,
-	main,
-}: {
-	readonly room: RoomState
-	readonly clock: RoomClock
-	readonly main: MainKey
-}) =>
+const botPlays = ({ room, clock, main }: BotPlaysInput) =>
 	Option.exists(clock.bot, playing => mainEqual(playing.key, main)) ||
 	playedByBot(room).includes(main.seat)
 
@@ -435,13 +432,7 @@ const tradeWaitsOnOfferor = (room: RoomState): boolean => {
  * or a reply to an offer. The seat the bot plays out answers its own
  * sub-decisions as part of that playout.
  */
-export const standInSeats = ({
-	room,
-	clock,
-}: {
-	readonly room: RoomState
-	readonly clock: RoomClock
-}): ReadonlyArray<SeatId> => {
+export const standInSeats = ({ room, clock }: RoomWithClock): ReadonlyArray<SeatId> => {
 	const main = mainOf(room)
 	const played = playedByBot(room)
 
@@ -452,6 +443,15 @@ export const standInSeats = ({
 		onNone: () => [],
 		onSome: ({ seats }) => Array.filter(seats, seat => played.includes(seat) && !playedOut(seat)),
 	})
+}
+
+type ReconcileInput = {
+	readonly room: RoomState
+	readonly clock: RoomClock
+	readonly now: number
+	readonly rules: ClockRules
+	readonly moved: boolean
+	readonly bonus: number
 }
 
 /**
@@ -471,21 +471,7 @@ export const standInSeats = ({
  * A placement turn or a roll that a transition brings up is a new turn of that
  * seat, so it adds one to the seat's `idle` count until its player acts.
  */
-export const reconcile = ({
-	room,
-	clock,
-	now,
-	rules,
-	moved,
-	bonus,
-}: {
-	readonly room: RoomState
-	readonly clock: RoomClock
-	readonly now: number
-	readonly rules: ClockRules
-	readonly moved: boolean
-	readonly bonus: number
-}): RoomClock => {
+export const reconcile = ({ room, clock, now, rules, moved, bonus }: ReconcileInput): RoomClock => {
 	const main = mainOf(room)
 
 	if (Option.isNone(main)) return idleClock
@@ -497,7 +483,7 @@ export const reconcile = ({
 	// Seats the bot answers for: the ones it plays, and the seat whose main decision it plays out.
 	const covered = (seat: SeatId) => played.includes(seat) || (bot && seat === main.value.seat)
 
-	const armSide = (current: { readonly key: SideKey }) =>
+	const armSide = (current: PendingSide) =>
 		clock.side.pipe(
 			Option.filter(stored => sideEqual(stored.key, current.key)),
 			Option.match({
@@ -635,30 +621,23 @@ export const dueOf = (clock: RoomClock): Option.Option<Due> =>
 		),
 	)
 
+type WakeOfInput = {
+	readonly room: RoomState
+	readonly rules: ClockRules
+}
+
 /**
  * When the room must wake by itself: at its earliest deadline, or, while
  * nobody is connected, only when its time to be deleted comes.
  */
-export const wakeOf = ({
-	room,
-	rules,
-}: {
-	readonly room: RoomState
-	readonly rules: ClockRules
-}): Option.Option<number> =>
+export const wakeOf = ({ room, rules }: WakeOfInput): Option.Option<number> =>
 	Option.match(room.emptySince, {
 		onNone: () => Option.map(dueOf(clockOf(room)), ({ at }) => at),
 		onSome: since => Option.some(since + rules.cleanup),
 	})
 
 /** The public clocks of `room` at `now`, the decision on screen first. */
-export const publicClocks = ({
-	room,
-	now,
-}: {
-	readonly room: RoomState
-	readonly now: number
-}): ReadonlyArray<DecisionClock> => {
+export const publicClocks = ({ room, now }: RoomAtTime): ReadonlyArray<DecisionClock> => {
 	const clock = clockOf(room)
 
 	const sideClock = Option.flatMap(clock.side, ({ key, deadline }) =>

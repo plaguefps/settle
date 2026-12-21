@@ -8,6 +8,8 @@ import { pieceColors } from "../canvas/art"
 import { cn } from "../cn"
 import { resourceCard } from "./styles"
 
+type StockInput = { readonly table: Table; readonly h: Html.H<Message> }
+
 const panel = cn("grid gap-1 narrow:grid-cols-stock narrow:items-center")
 
 const title = cn("text-center text-12 font-semibold text-muted-strong narrow:text-left")
@@ -22,7 +24,7 @@ const plainCard = cn(
 )
 
 /** What the bank still holds: every resource, and the development cards left to buy. */
-export const bankStock = ({ table, h }: { readonly table: Table; readonly h: Html.H<Message> }) => {
+export const bankStock = ({ table, h }: StockInput) => {
 	const deck = table.kind === "playing" ? table.view.deck : standardDeck().length
 
 	return h.section
@@ -56,13 +58,7 @@ const pieces = [
 ] as const
 
 /** The roads, settlements and cities this seat has not built yet. */
-export const piecesLeft = ({
-	table,
-	h,
-}: {
-	readonly table: Table
-	readonly h: Html.H<Message>
-}) => {
+export const piecesLeft = ({ table, h }: StockInput) => {
 	const seats: ReadonlyArray<Pick<(typeof table.view.seats)[number], "id" | "color" | "supply">> =
 		table.view.seats
 

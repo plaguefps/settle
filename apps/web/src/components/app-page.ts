@@ -13,10 +13,10 @@ import { statusBanner } from "./status-banner"
 import { focusRing, microLabel } from "./styles"
 import { tableSection } from "./table"
 
+type HeldLobby = { readonly lobby: LobbyStage; readonly bots: ReadonlyArray<SeatId> }
+
 /** The held lobby, and the seats in it the host gave to bots. */
-const lobbyOf = (
-	model: AppModel,
-): Option.Option<{ readonly lobby: LobbyStage; readonly bots: ReadonlyArray<SeatId> }> =>
+const lobbyOf = (model: AppModel): Option.Option<HeldLobby> =>
 	Option.flatMap(model.held, ({ stage, bots }) =>
 		stage.kind === "lobby" ? Option.some({ lobby: stage, bots }) : Option.none(),
 	)

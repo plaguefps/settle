@@ -11,6 +11,8 @@ import {
 import { SeatColor, seats } from "./roster"
 import { SeatCount, SeatId, Setup, SetupGeneration, projectSetup } from "./setup"
 
+type GameInput = { readonly game: Game }
+
 export const GameRevision = Schema.Int.check(
 	Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
 ).pipe(Schema.brand("GameRevision"))
@@ -250,14 +252,13 @@ type Snapshot = typeof Snapshot.Type
 /** The public pieces that road lengths and bank rates follow from. A `PlayerView` carries them too. */
 export type PublicPieces = Pick<Snapshot, "board" | "roads" | "buildings">
 
-/** The length of the seat's longest road: no edge twice, and not through another seat's building. */
-export function roadLength({
-	pieces,
-	seat,
-}: {
+type RoadLengthInput = {
 	readonly pieces: PublicPieces
 	readonly seat: SeatId
-}): number {
+}
+
+/** The length of the seat's longest road: no edge twice, and not through another seat's building. */
+export function roadLength({ pieces, seat }: RoadLengthInput): number {
 	const edges = Array.filter(pieces.board.edges, edge =>
 		Array.some(pieces.roads, road => road.seat === seat && road.edge === edge.id),
 	)
@@ -704,12 +705,10 @@ export const StartRejection = Schema.Struct({ kind: Schema.Literal("incomplete-s
 
 export type StartRejection = typeof StartRejection.Type
 
+type StartGameInput = { readonly setup: Setup }
+
 /** Transfers a completed setup without retaining its placement prefix. */
-export const startGame = ({
-	setup,
-}: {
-	readonly setup: Setup
-}): Result.Result<Game, StartRejection> => {
+export const startGame = ({ setup }: StartGameInput): Result.Result<Game, StartRejection> => {
 	const view = projectSetup(setup)
 
 	if (view.progress.kind !== "complete") return Result.fail({ kind: "incomplete-setup" })
@@ -1094,14 +1093,16 @@ function build(game: Game, attempt: BuildAttempt, revision: GameRevision): Game 
 	return settleTransition({ ...game, ...occupancy, seats, revision })
 }
 
+type BestRatesInput = {
+	readonly pieces: Pick<PublicPieces, "board" | "buildings">
+	readonly seat: SeatId
+}
+
 /** How many cards of each resource the bank takes from the seat for one, from the ports it has. */
 export function bestRates({
 	pieces,
 	seat,
-}: {
-	readonly pieces: Pick<PublicPieces, "board" | "buildings">
-	readonly seat: SeatId
-}): globalThis.Record<Resource, 2 | 3 | 4> {
+}: BestRatesInput): globalThis.Record<Resource, 2 | 3 | 4> {
 	const rates: globalThis.Record<Resource, 2 | 3 | 4> = {
 		lumber: 4,
 		wool: 4,
@@ -1138,18 +1139,17 @@ export const BankRates = Schema.Record(Resource, Schema.Literals([2, 3, 4]))
 
 export type BankRates = typeof BankRates.Type
 
+type BankPaysInput = {
+	readonly rates: BankRates
+	readonly give: CardVector
+}
+
 /**
  * How many cards the bank pays for `give` at `rates`, or none when some
  * resource is not a multiple of its rate. Several exchanges stack into one:
  * at 3:1, three brick and three ore buy two cards.
  */
-export const bankPays = ({
-	rates,
-	give,
-}: {
-	readonly rates: BankRates
-	readonly give: CardVector
-}): Option.Option<number> =>
+export const bankPays = ({ rates, give }: BankPaysInput): Option.Option<number> =>
 	Array.every(Resource.literals, resource => give[resource] % rates[resource] === 0)
 		? Option.some(
 				Array.reduce(
@@ -1185,13 +1185,12 @@ function rejectMaritime(
 	return Option.none()
 }
 
-export const attemptTurn = ({
-	game,
-	attempt,
-}: {
+type AttemptTurnInput = {
 	readonly game: Game
 	readonly attempt: TurnAttempt
-}): TurnResult => {
+}
+
+export const attemptTurn = ({ game, attempt }: AttemptTurnInput): TurnResult => {
 	if (attempt.kind === "retry-deck") {
 		const token = rejectToken(game, attempt.expected)
 
@@ -1464,23 +1463,22 @@ function completeRoll(game: Game, request: RollRequest, dice: Option.Option<Dice
 	}
 }
 
-export const resolveRoll = ({
-	game,
-	request,
-	dice,
-}: {
+type ResolveRollInput = {
 	readonly game: Game
 	readonly request: RollRequest
 	readonly dice: Dice
-}): TurnResult => completeRoll(game, request, Option.some(dice))
+}
 
-export const failRoll = ({
-	game,
-	request,
-}: {
+export const resolveRoll = ({ game, request, dice }: ResolveRollInput): TurnResult =>
+	completeRoll(game, request, Option.some(dice))
+
+type FailRollInput = {
 	readonly game: Game
 	readonly request: RollRequest
-}): TurnResult => completeRoll(game, request, Option.none())
+}
+
+export const failRoll = ({ game, request }: FailRollInput): TurnResult =>
+	completeRoll(game, request, Option.none())
 
 export const PlayerTurn = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("none") }),
@@ -1891,7 +1889,7 @@ function turnFor(game: Game, viewer: SeatId): PlayerTurn {
  * seat may respond and the offeror may confirm or close; this returns the
  * first pending respondent in roster order, or the offeror when none is pending.
  */
-export const actingSeat = ({ game: { progress } }: { readonly game: Game }): SeatId => {
+export const actingSeat = ({ game: { progress } }: GameInput): SeatId => {
 	if (progress.kind !== "running") return progress.turn.seat
 	const { activity } = progress
 
@@ -1910,13 +1908,12 @@ export const actingSeat = ({ game: { progress } }: { readonly game: Game }): Sea
 		: progress.turn.seat
 }
 
-export const projectFor = ({
-	game,
-	viewer,
-}: {
+type ProjectForInput = {
 	readonly game: Game
 	readonly viewer: SeatId
-}): PlayerView => {
+}
+
+export const projectFor = ({ game, viewer }: ProjectForInput): PlayerView => {
 	const own = Array.findFirst(game.seats, seat => seat.id === viewer)
 
 	// Callers authorize the viewer against the seated roster before projecting.
@@ -2001,7 +1998,7 @@ export type DrawView = typeof DrawView.Type
  * Its requests carry server-only state, so the room must never send a
  * `DrawView`; it resolves draws itself and sends `projectFor` views instead.
  */
-export const projectDraw = ({ game }: { readonly game: Game }): Option.Option<DrawView> => {
+export const projectDraw = ({ game }: GameInput): Option.Option<DrawView> => {
 	const { progress } = game
 
 	if (progress.kind === "deck-pending")
@@ -2040,6 +2037,8 @@ function tokenFor(game: Game): TurnToken {
 	return { generation: game.generation, revision: game.revision, seat: game.progress.turn.seat }
 }
 
+type RunningProgress = Extract<GameProgress, { readonly kind: "running" }>
+
 /**
  * One owing seat's discard. Tokens carry the window's opening revision rather
  * than the current one, so discards land in any order. A seat that already
@@ -2047,7 +2046,7 @@ function tokenFor(game: Game): TurnToken {
  */
 function discard(
 	game: Game,
-	progress: Extract<GameProgress, { readonly kind: "running" }>,
+	progress: RunningProgress,
 	window: DiscardWindow,
 	attempt: DiscardAttempt,
 ): TurnResult {
@@ -2096,6 +2095,10 @@ function discard(
 	}
 }
 
+type RobberCauseContext = {
+	readonly cause: "seven" | "knight"
+}
+
 function sevenAttempt(
 	game: Game,
 	attempt: MoveRobberAttempt | ChooseVictimAttempt | RetryTheftAttempt,
@@ -2111,9 +2114,9 @@ function sevenAttempt(
 
 	if (game.progress.kind !== "running") return reject("wrong-phase")
 
-	const context = { cause: "cause" in phase ? phase.cause : "seven" } satisfies {
-		cause: "seven" | "knight"
-	}
+	const context = {
+		cause: "cause" in phase ? phase.cause : "seven",
+	} satisfies RobberCauseContext
 
 	const actions = { kind: "ready", offer: Option.none() } satisfies Activity
 
@@ -2247,23 +2250,22 @@ function completeTheft(
 	}
 }
 
-export const resolveTheft = ({
-	game,
-	request,
-	cardIndex,
-}: {
+type ResolveTheftInput = {
 	readonly game: Game
 	readonly request: TheftRequest
 	readonly cardIndex: TheftIndex
-}): TurnResult => completeTheft(game, request, Option.some(cardIndex))
+}
 
-export const failTheft = ({
-	game,
-	request,
-}: {
+export const resolveTheft = ({ game, request, cardIndex }: ResolveTheftInput): TurnResult =>
+	completeTheft(game, request, Option.some(cardIndex))
+
+type FailTheftInput = {
 	readonly game: Game
 	readonly request: TheftRequest
-}): TurnResult => completeTheft(game, request, Option.none())
+}
+
+export const failTheft = ({ game, request }: FailTheftInput): TurnResult =>
+	completeTheft(game, request, Option.none())
 
 const validTerms = (terms: TradeTerms) =>
 	total(terms.give) > 0 &&
@@ -2479,23 +2481,26 @@ function completeDevelopmentDeck(
 	}
 }
 
+type ResolveDevelopmentDeckInput = {
+	readonly game: Game
+	readonly request: DeckRequest
+	readonly deck: readonly DevelopmentCard[]
+}
+
 export const resolveDevelopmentDeck = ({
 	game,
 	request,
 	deck,
-}: {
-	readonly game: Game
-	readonly request: DeckRequest
-	readonly deck: readonly DevelopmentCard[]
-}): TurnResult => completeDevelopmentDeck(game, request, Option.some(deck))
+}: ResolveDevelopmentDeckInput): TurnResult =>
+	completeDevelopmentDeck(game, request, Option.some(deck))
 
-export const failDevelopmentDeck = ({
-	game,
-	request,
-}: {
+type FailDevelopmentDeckInput = {
 	readonly game: Game
 	readonly request: DeckRequest
-}): TurnResult => completeDevelopmentDeck(game, request, Option.none())
+}
+
+export const failDevelopmentDeck = ({ game, request }: FailDevelopmentDeckInput): TurnResult =>
+	completeDevelopmentDeck(game, request, Option.none())
 
 function freeRoads(game: Game): readonly FreeRoadAttempt[] {
 	return Array.map(

@@ -25,14 +25,24 @@ import {
 } from "./clock"
 import { type RoomState, settle, step, viewFor } from "./room-state"
 
+/** Decision-maker service interface for bot seats and expired decisions. */
+export type BotService = {
+	readonly decide: (view: BotView) => Effect.Effect<Option.Option<BotAttempt>>
+}
+
+type SeatArrival = {
+	readonly room: RoomState
+	readonly seat: SeatId
+	readonly join: boolean
+}
+
 /**
  * The decision-maker the room hands a bot seat's decisions and expired ones to. It receives only
  * `botView` of the seat it plays, never the room.
  */
-export class Bot extends Context.Service<
-	Bot,
-	{ readonly decide: (view: BotView) => Effect.Effect<Option.Option<BotAttempt>> }
->()("@settle/server/durable-objects/game-room/timeouts/Bot") {}
+export class Bot extends Context.Service<Bot, BotService>()(
+	"@settle/server/durable-objects/game-room/timeouts/Bot",
+) {}
 
 /** The heuristic bot from `@settle/bots`. */
 export const heuristicBot = Layer.succeed(Bot, { decide })
@@ -195,6 +205,11 @@ const move = Effect.fn(function* (
 	return { room: committed, moves: [{ ...made, accepted: true }] } satisfies Step
 })
 
+type BotViewInput = {
+	readonly room: RoomState
+	readonly seat: SeatId
+}
+
 /**
  * What the bot is shown to decide for `seat`: that seat's own view, less the
  * choices the bot may not make there. Everything that asks the bot goes
@@ -205,13 +220,7 @@ const move = Effect.fn(function* (
  *   traded.
  * - A bot asks each seat at most once a turn. It remembers nothing itself.
  */
-export const botView = ({
-	room,
-	seat,
-}: {
-	readonly room: RoomState
-	readonly seat: SeatId
-}): BotView => {
+export const botView = ({ room, seat }: BotViewInput): BotView => {
 	const view = viewFor({ room, viewer: seat })
 
 	if (view.kind !== "playing") return view
@@ -454,15 +463,7 @@ export const catchUp = Effect.fn("GameRoom.catchUp")(function* (room: RoomState)
  * that is absent and did not choose to join is nobody's return, so its room
  * stays paused.
  */
-const attendedBy = Effect.fn(function* ({
-	room,
-	seat,
-	join,
-}: {
-	readonly room: RoomState
-	readonly seat: SeatId
-	readonly join: boolean
-}) {
+const attendedBy = Effect.fn(function* ({ room, seat, join }: SeatArrival) {
 	if (!join && absentOf(room).includes(seat)) return room
 	const now = yield* Clock.currentTimeMillis
 
@@ -480,6 +481,12 @@ const bonusFor = (rules: ClockRules, room: RoomState, seat: SeatId, message: Cli
 		? rules.actionBonus[message.attempt.kind]
 		: 0
 
+type HandleInput = {
+	readonly room: RoomState
+	readonly seat: SeatId
+	readonly message: ClientMessage
+}
+
 /**
  * One seat's message as the room handles it: first every room move already
  * due, then the seat's own move against the result. `caught` is the room
@@ -492,11 +499,7 @@ export const handle = Effect.fn("GameRoom.handle")(function* ({
 	room,
 	seat,
 	message,
-}: {
-	readonly room: RoomState
-	readonly seat: SeatId
-	readonly message: ClientMessage
-}) {
+}: HandleInput) {
 	const caught = yield* attendedBy({ room: markActive({ room, seat }), seat, join: false }).pipe(
 		Effect.flatMap(catchUp),
 	)
@@ -529,15 +532,7 @@ export const handle = Effect.fn("GameRoom.handle")(function* ({
  * on its own after a drop, finds the seat still absent and is closed for
  * inactivity.
  */
-export const admit = Effect.fn("GameRoom.admit")(function* ({
-	room,
-	seat,
-	join,
-}: {
-	readonly room: RoomState
-	readonly seat: SeatId
-	readonly join: boolean
-}) {
+export const admit = Effect.fn("GameRoom.admit")(function* ({ room, seat, join }: SeatArrival) {
 	const caught = yield* attendedBy({ room, seat, join }).pipe(Effect.flatMap(catchUp))
 	const absent = absentOf(caught.room)
 

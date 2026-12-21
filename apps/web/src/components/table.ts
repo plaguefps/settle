@@ -12,7 +12,9 @@ import { seatSummaries } from "./seat-summaries"
 import { bankStock, piecesLeft } from "./stock"
 import { turnStatus } from "./turn-status"
 
-const boardBox = ({ screen, h }: { readonly screen: Screen; readonly h: Html.H<Message> }) =>
+type BoardBoxInput = { readonly screen: Screen; readonly h: Html.H<Message> }
+
+const boardBox = ({ screen, h }: BoardBoxInput) =>
 	h.div.class(cn("relative mx-auto w-full max-w-board narrow:-order-1 narrow:max-w-none")).children(
 		boardView({
 			board: screen.table.board,
@@ -22,21 +24,18 @@ const boardBox = ({ screen, h }: { readonly screen: Screen; readonly h: Html.H<M
 		boardTargets({ screen, h }),
 	)
 
-/**
- * The game screen. A wide window puts the actions and the log to the left of
- * the board; a narrow one stacks status, players, board, hand, actions, log.
- */
-export const tableSection = <R = never>({
-	screen,
-	banner,
-	clock,
-	h,
-}: {
+type TableSectionInput<R> = {
 	readonly screen: Screen
 	readonly banner: View.Content<Message>
 	readonly clock: View.Content<Message, R>
 	readonly h: Html.H<Message>
-}) => {
+}
+
+/**
+ * The game screen. A wide window puts the actions and the log to the left of
+ * the board; a narrow one stacks status, players, board, hand, actions, log.
+ */
+export const tableSection = <R = never>({ screen, banner, clock, h }: TableSectionInput<R>) => {
 	const { table, ui } = screen
 
 	return h.section

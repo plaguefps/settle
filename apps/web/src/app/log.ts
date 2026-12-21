@@ -99,10 +99,12 @@ const seatHandCount = (view: PlayerView, seat: SeatId) =>
 		Option.getOrElse(() => 0),
 	)
 
+type CandidateTradeTerms = { readonly partner: SeatId; readonly terms: TradeTerms }
+
 const candidateTerms = (
 	offer: TradeOffer,
 	entry: TradeOffer["responses"][number],
-): Option.Option<{ readonly partner: SeatId; readonly terms: TradeTerms }> =>
+): Option.Option<CandidateTradeTerms> =>
 	entry.response.kind === "accepted"
 		? Option.some({ partner: entry.seat, terms: offer.terms })
 		: entry.response.kind === "countered"
@@ -455,16 +457,14 @@ const markAuto =
 			}),
 		)
 
-/** Seats that went away or came back since the held view. */
-export const absenceLines = ({
-	viewer,
-	before,
-	after,
-}: {
+type AbsenceLinesInput = {
 	readonly viewer: SeatId
 	readonly before: ReadonlyArray<SeatId>
 	readonly after: ReadonlyArray<SeatId>
-}) => [
+}
+
+/** Seats that went away or came back since the held view. */
+export const absenceLines = ({ viewer, before, after }: AbsenceLinesInput) => [
 	...Array.map(
 		Array.filter(after, seat => !before.includes(seat)),
 		seat => `${nameFor(viewer)(seat)} became inactive; a bot plays for now`,
@@ -474,6 +474,14 @@ export const absenceLines = ({
 		seat => `${nameFor(viewer)(seat)} came back`,
 	),
 ]
+
+type DescribeChangeInput = {
+	readonly before: Option.Option<RoomStage>
+	readonly after: RoomStage
+	readonly action: Option.Option<LastAction>
+	/** The seats absent in the room's snapshot for `after`. */
+	readonly absent: RoomSnapshot["absent"]
+}
 
 /**
  * The log lines for the change between two views of the same room, in the
@@ -486,13 +494,7 @@ export const describeChange = ({
 	after,
 	action,
 	absent,
-}: {
-	readonly before: Option.Option<RoomStage>
-	readonly after: RoomStage
-	readonly action: Option.Option<LastAction>
-	/** The seats absent in the room's snapshot for `after`. */
-	readonly absent: RoomSnapshot["absent"]
-}): ReadonlyArray<string> => {
+}: DescribeChangeInput): ReadonlyArray<string> => {
 	if (after.kind === "lobby") return []
 
 	const viewer = after.viewer

@@ -10,41 +10,47 @@ import {
 	type RoomRefusal,
 } from "./room"
 
+type RoomNotFoundBrand = { readonly brand: unique symbol }
+
+type MalformedRequestBrand = { readonly brand: unique symbol }
+
+type ForbiddenOriginBrand = { readonly brand: unique symbol }
+
+type RoomConflictBrand = { readonly brand: unique symbol }
+
+type RoomUnavailableBrand = { readonly brand: unique symbol }
+
 /*
  * Each refusal travels as exactly `{ "kind": ... }`; the class only picks the status.
  * Together the classes cover every `RoomRefusal` kind.
  */
 
 /** 404: no room has this code, or no route matches the request. */
-export class RoomNotFound extends Schema.Error<RoomNotFound, { readonly brand: unique symbol }>(
-	"RoomNotFound",
-)({ kind: Schema.Literals(["no-room", "not-found"]) }, { httpApiStatus: 404 }) {}
+export class RoomNotFound extends Schema.Error<RoomNotFound, RoomNotFoundBrand>("RoomNotFound")(
+	{ kind: Schema.Literals(["no-room", "not-found"]) },
+	{ httpApiStatus: 404 },
+) {}
 
 /** 400: the request or the stored secret it produced cannot be read. */
-export class MalformedRequest extends Schema.Error<
-	MalformedRequest,
-	{ readonly brand: unique symbol }
->("MalformedRequest")({ kind: Schema.Literal("malformed") }, { httpApiStatus: 400 }) {}
+export class MalformedRequest extends Schema.Error<MalformedRequest, MalformedRequestBrand>(
+	"MalformedRequest",
+)({ kind: Schema.Literal("malformed") }, { httpApiStatus: 400 }) {}
 
 /** 403: the request's `Origin` is not the site it was sent to. */
-export class ForbiddenOrigin extends Schema.Error<
-	ForbiddenOrigin,
-	{ readonly brand: unique symbol }
->("ForbiddenOrigin")({ kind: Schema.Literal("forbidden-origin") }, { httpApiStatus: 403 }) {}
+export class ForbiddenOrigin extends Schema.Error<ForbiddenOrigin, ForbiddenOriginBrand>(
+	"ForbiddenOrigin",
+)({ kind: Schema.Literal("forbidden-origin") }, { httpApiStatus: 403 }) {}
 
 /** 409: the room's state refuses the request. */
-export class RoomConflict extends Schema.Error<RoomConflict, { readonly brand: unique symbol }>(
-	"RoomConflict",
-)(
+export class RoomConflict extends Schema.Error<RoomConflict, RoomConflictBrand>("RoomConflict")(
 	{ kind: Schema.Literals(["room-exists", "seat-taken", "started", "ambiguous-seat", "no-seat"]) },
 	{ httpApiStatus: 409 },
 ) {}
 
 /** 503: the room's stored record cannot be read. */
-export class RoomUnavailable extends Schema.Error<
-	RoomUnavailable,
-	{ readonly brand: unique symbol }
->("RoomUnavailable")({ kind: Schema.Literal("room-unavailable") }, { httpApiStatus: 503 }) {}
+export class RoomUnavailable extends Schema.Error<RoomUnavailable, RoomUnavailableBrand>(
+	"RoomUnavailable",
+)({ kind: Schema.Literal("room-unavailable") }, { httpApiStatus: 503 }) {}
 
 /** The error for each refusal kind, which also fixes its status. */
 export const refusalError = ({ kind }: RoomRefusal) =>

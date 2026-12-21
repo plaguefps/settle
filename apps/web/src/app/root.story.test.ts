@@ -47,7 +47,9 @@ const run = (start: AppModel, messages: ReadonlyArray<Message>) => {
 
 const logged = (model: AppModel) => Array.map(model.log, ({ text }) => text)
 
-const names = (commands: ReadonlyArray<{ readonly name: string }>) =>
+type NamedCommand = { readonly name: string }
+
+const names = (commands: ReadonlyArray<NamedCommand>) =>
 	Array.map(commands, command => command.name)
 
 /** Whether a Command asks the room for a seat, by the player's claim or the tab's own probe. */
@@ -485,10 +487,12 @@ describe("connection", () => {
 describe("log", () => {
 	const base = (viewer: "A" | "B" | "C") => frameOf({ game: purchaseGame(), viewer, version: 1 })
 
+	type SeatHandCounts = { readonly A: number; readonly B: number; readonly C: number }
+
 	const withCounts = (
 		view: PlayerView,
 		phase: PlayerView["phase"],
-		counts: { readonly A: number; readonly B: number; readonly C: number },
+		counts: SeatHandCounts,
 		ownHand: PlayerView["own"]["hand"],
 	): PlayerView => ({
 		...view,
@@ -511,19 +515,13 @@ describe("log", () => {
 	const playing = (snapshot: RoomSnapshot, view: PlayerView) =>
 		snapshot.stage.kind === "playing" ? { ...snapshot.stage, view } : snapshot.stage
 
-	const linesFor = (
-		viewer: "A" | "B" | "C",
-		before: {
-			phase: PlayerView["phase"]
-			counts: Record<"A" | "B" | "C", number>
-			hand: PlayerView["own"]["hand"]
-		},
-		after: {
-			phase: PlayerView["phase"]
-			counts: Record<"A" | "B" | "C", number>
-			hand: PlayerView["own"]["hand"]
-		},
-	) => {
+	type LogSnapshotState = {
+		readonly phase: PlayerView["phase"]
+		readonly counts: Record<"A" | "B" | "C", number>
+		readonly hand: PlayerView["own"]["hand"]
+	}
+
+	const linesFor = (viewer: "A" | "B" | "C", before: LogSnapshotState, after: LogSnapshotState) => {
 		const snapshot = base(viewer)
 
 		// The fixture is a playing snapshot for every seat.

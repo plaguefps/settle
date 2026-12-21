@@ -19,6 +19,17 @@ const sides = (view: PlayerView) => ({
 const taking = (fromRival: boolean) =>
 	Weights.awardValue * (1 + (fromRival ? Weights.awardTaken : 0))
 
+type LongestRoadInput = {
+	readonly view: PlayerView
+	readonly board: Reading
+	readonly most: number
+}
+
+type RoadExtension = {
+	readonly path: ReadonlyArray<EdgeId>
+	readonly value: number
+}
+
 /**
  * The roads that take Longest Road, when at most `most` do, and what that is
  * worth. None while the bot holds it.
@@ -27,14 +38,7 @@ export const longestRoad = ({
 	view,
 	board,
 	most,
-}: {
-	readonly view: PlayerView
-	readonly board: Reading
-	readonly most: number
-}): Option.Option<{
-	readonly path: ReadonlyArray<EdgeId>
-	readonly value: number
-}> => {
+}: LongestRoadInput): Option.Option<RoadExtension> => {
 	const { own, rivals } = sides(view)
 
 	return own.pipe(

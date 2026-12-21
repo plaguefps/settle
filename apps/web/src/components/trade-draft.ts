@@ -284,16 +284,18 @@ export const TradeDraft = Html.component({
 	},
 })
 
+type TradeOptionsInput = {
+	readonly turn: PlayerTurn
+	readonly bank: CardVector
+	readonly offer: Option.Option<TradeOffer>
+}
+
 /** What this seat may trade on the view shown, as the draft's props. */
 export const tradeOptions = ({
 	turn,
 	offer,
 	bank,
-}: {
-	readonly turn: PlayerTurn
-	readonly bank: CardVector
-	readonly offer: Option.Option<TradeOffer>
-}): Pick<Props, "rates" | "maritime" | "bank" | "proposal" | "counter"> => ({
+}: TradeOptionsInput): Pick<Props, "rates" | "maritime" | "bank" | "proposal" | "counter"> => ({
 	bank,
 	rates: turn.kind === "actions" ? Option.some(turn.rates) : Option.none(),
 	maritime: turn.kind === "actions" ? turn.maritime : [],

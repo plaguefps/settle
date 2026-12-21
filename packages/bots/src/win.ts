@@ -37,6 +37,12 @@ const runOf =
 		}
 	}
 
+type RunBudget = {
+	readonly hand: Hand
+	readonly free: number
+	readonly points: number
+}
+
 /**
  * The run that brings the points still needed, from `hand` with the least help
  * from the bank; the cheapest of those. A development card may first bring
@@ -44,7 +50,7 @@ const runOf =
  */
 const winningRun = (
 	{ view, income, need, scoring }: Context,
-	{ hand, free, points }: { readonly hand: Hand; readonly free: number; readonly points: number },
+	{ hand, free, points }: RunBudget,
 ): Option.Option<Run> => {
 	const pays = ({ cost }: Run) =>
 		payable(income)(cost)(hand) &&
@@ -76,18 +82,17 @@ const winsAfter =
 			}),
 		)
 
+type WinNowInput = {
+	readonly context: Context
+	readonly turn: Actions
+}
+
 /**
  * The next move of a run that wins this turn, if there is one: buildings,
  * Longest Road and Largest Army that bring every point still needed, paid from
  * the hand with the bank's help and at most one development card.
  */
-export const winNow = ({
-	context,
-	turn,
-}: {
-	readonly context: Context
-	readonly turn: Actions
-}): Option.Option<TurnAttempt> => {
+export const winNow = ({ context, turn }: WinNowInput): Option.Option<TurnAttempt> => {
 	const { hand } = context
 
 	return winningRun(context, { hand, free: 0, points: 0 }).pipe(

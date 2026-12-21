@@ -4,13 +4,12 @@ import { actingView } from "../../../packages/game-engine/src/view-fixture"
 import { purchaseGame } from "./game-fixture"
 import { winningRoadPurchase } from "./victory-fixture"
 
-export const developmentGame = ({
-	card,
-	beforeRoll,
-}: {
+type DevelopmentGameInput = {
 	readonly card: DevelopmentCard
 	readonly beforeRoll: boolean
-}) => {
+}
+
+export const developmentGame = ({ card, beforeRoll }: DevelopmentGameInput) => {
 	const base = purchaseGame()
 
 	// An unexpected game phase invalidates the fixture and must fail the test.

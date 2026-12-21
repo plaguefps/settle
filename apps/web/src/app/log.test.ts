@@ -31,17 +31,15 @@ const placing = (setup: Setup, viewer: SeatId): RoomStage => ({
 	view: projectPlacement({ setup, viewer }),
 })
 
-const told = ({
-	before,
-	after,
-	action,
-	absent,
-}: {
+type ToldInput = {
 	readonly before: RoomStage
 	readonly after: RoomStage
 	readonly action: Option.Option<LastAction>
 	readonly absent: ReadonlyArray<SeatId>
-}) => describeChange({ before: Option.some(before), after, action, absent })
+}
+
+const told = ({ before, after, action, absent }: ToldInput) =>
+	describeChange({ before: Option.some(before), after, action, absent })
 
 /** The game after `attempt`, with the theft it may leave resolved. */
 const played = (game: Game, attempt: TurnAttempt) => {
@@ -65,8 +63,10 @@ const played = (game: Game, attempt: TurnAttempt) => {
 	return drawn.game
 }
 
+type LoggedAttempt = TurnAttempt & { readonly kind: LastAction["kind"] }
+
 /** What each viewer's log says of one seat's move. */
-const linesOf = (game: Game, attempt: TurnAttempt & { readonly kind: LastAction["kind"] }) => {
+const linesOf = (game: Game, attempt: LoggedAttempt) => {
 	const after = played(game, attempt)
 
 	return {

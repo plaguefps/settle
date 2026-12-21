@@ -36,14 +36,12 @@ export const LobbyStage = Schema.Struct({
 
 export type LobbyStage = typeof LobbyStage.Type
 
-const ownedBy = <
-	Stage extends {
-		readonly viewer: SeatId
-		readonly view: { readonly own: { readonly id: SeatId } }
-	},
->(
-	stage: Stage,
-) => stage.viewer === stage.view.own.id
+type ViewerOwnedStage = {
+	readonly viewer: SeatId
+	readonly view: { readonly own: { readonly id: SeatId } }
+}
+
+const ownedBy = <Stage extends ViewerOwnedStage>(stage: Stage) => stage.viewer === stage.view.own.id
 
 /** Setup as one seat sees it. Its only hand is the viewer's own. */
 export const SetupStage = Schema.Struct({

@@ -11,18 +11,17 @@ type App = typeof AppNoDeps
 /** A scene of the whole page, as one tab shows it. */
 export type Tab = HtmlScene.Steps<App>
 
+type SceneOfInput = {
+	readonly model: AppModel
+	readonly steps: (tab: Tab) => Tab
+}
+
 /**
  * Runs `steps` on the page, starting from `model`. The scene's
  * end check runs once `steps` returns: nothing may be left pending or
  * unacknowledged.
  */
-export const sceneOf = ({
-	model,
-	steps,
-}: {
-	readonly model: AppModel
-	readonly steps: (tab: Tab) => Tab
-}) =>
+export const sceneOf = ({ model, steps }: SceneOfInput) =>
 	Effect.gen(function* () {
 		const tab = yield* HtmlScene.make(AppNoDeps, { origin, code: Option.some(code), muted: false })
 
@@ -132,8 +131,10 @@ export const css = (selector: string): Locate.Locator => {
 	})
 }
 
+type RefKey = { readonly key: string }
+
 /** The element the view gave `ref`, matched by key as a focus Command finds it. */
-export const refOf = ({ key }: { readonly key: string }): Locate.Locator =>
+export const refOf = ({ key }: RefKey): Locate.Locator =>
 	Locator.make(`ref "${key}"`, root =>
 		Array.filter(
 			Locator.elements(root),

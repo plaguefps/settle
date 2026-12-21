@@ -2,13 +2,12 @@ import { artwork } from "./terrain-art"
 
 export type PieceKind = "road" | "settlement" | "city"
 
-export const pieceArtwork = ({
-	kind,
-	color,
-}: {
+type PieceArtworkInput = {
 	readonly kind: PieceKind
 	readonly color: string
-}) => {
+}
+
+export const pieceArtwork = ({ kind, color }: PieceArtworkInput) => {
 	const h = artwork
 	const outline = [h.Stroke("#17313d"), h.StrokeWidth("1.5"), h.StrokeLinejoin("round")]
 

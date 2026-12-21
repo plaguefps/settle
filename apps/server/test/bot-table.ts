@@ -1,4 +1,4 @@
-import type { SeatId, TradeTerms } from "@settle/game-engine"
+import type { Game, SeatId, TradeTerms } from "@settle/game-engine"
 import { type BotAttempt, type BotView, decide } from "@settle/bots"
 import { createBaseBoard, Resource } from "@settle/game-model"
 import { Array, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
@@ -117,7 +117,7 @@ export const cardsConserved = (room: RoomState): boolean => {
 }
 
 /** What `seat` scores by at the end of a game, its hidden victory cards included. */
-const pointsOf = (game: Extract<RoomState, { kind: "playing" }>["game"], seat: SeatId): Points => {
+const pointsOf = (game: Game, seat: SeatId): Points => {
 	const standing = (kind: "settlement" | "city") =>
 		Array.filter(game.buildings, building => building.seat === seat && building.kind === kind)
 			.length
@@ -149,18 +149,17 @@ const unwrap = <A, E>(result: Result.Result<A, E>): A => {
 
 const roster = ["A", "B", "C", "D"] as const satisfies ReadonlyArray<SeatId>
 
+type PlayTableInput = {
+	readonly policies: ReadonlyArray<Policy>
+	readonly seed: number
+}
+
 /**
  * Plays one game to its winner, seat A by the first of `policies` and so on.
  * Fails when a move is made out of turn, a card appears or is lost, or no seat
  * wins within `maxTurns`.
  */
-export const playTable = ({
-	policies,
-	seed,
-}: {
-	readonly policies: ReadonlyArray<Policy>
-	readonly seed: number
-}): Effect.Effect<TableResult> => {
+export const playTable = ({ policies, seed }: PlayTableInput): Effect.Effect<TableResult> => {
 	const offers: Array<Offer> = []
 	let turns = 0
 	let bankTrades = 0

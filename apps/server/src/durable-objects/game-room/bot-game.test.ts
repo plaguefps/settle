@@ -78,14 +78,18 @@ const kindOf = (attempt: BotAttempt) => {
 	return attempt.kind === "build" ? `build-${attempt.target.kind}` : attempt.kind
 }
 
-/** Plays one bot-only game to its winner. Fails if a seat's attempt is rejected or the bound is hit. */
-const playBotGame = ({
-	seats,
-	seed,
-}: {
+type BotGameConfig = {
 	readonly seats: ReadonlyArray<SeatId>
 	readonly seed: number
-}) =>
+}
+
+type OwedAttempt = {
+	readonly seat: SeatId
+	readonly attempt: BotAttempt
+}
+
+/** Plays one bot-only game to its winner. Fails if a seat's attempt is rejected or the bound is hit. */
+const playBotGame = ({ seats, seed }: BotGameConfig) =>
 	Effect.gen(function* () {
 		const board = yield* createBaseBoard({ seed })
 
@@ -107,7 +111,7 @@ const playBotGame = ({
 		for (let round = 0; round < maxDecisions; round++) {
 			if (room.kind === "playing" && room.game.progress.kind === "finished") break
 
-			const owed: Array<{ readonly seat: SeatId; readonly attempt: BotAttempt }> = []
+			const owed: Array<OwedAttempt> = []
 
 			for (const seat of seats) {
 				// The bot sees no more than the room would send this seat's socket.
@@ -250,24 +254,26 @@ type WithinSeatView<Bot, Sent> = [Exclude<keyof Bot, keyof Sent>] extends [never
 		>
 	: false
 
+type PlayingBotView = Extract<BotView, { readonly kind: "playing" }>
+
+type SetupBotView = Extract<BotView, { readonly kind: "setup" }>
+
+type LobbyBotView = Extract<BotView, { readonly kind: "lobby" }>
+
+type ExtraGameField = { readonly game: unknown }
+
 describe("bot input", () => {
 	it("reads only fields the room sends that seat's socket, checked on the type level", () => {
 		// Each line fails type checking unless the bot's variant is within the sent view.
-		const playing: WithinSeatView<
-			Extract<BotView, { readonly kind: "playing" }>,
-			PlayingStage
-		> = true
+		const playing: WithinSeatView<PlayingBotView, PlayingStage> = true
 
-		const placing: WithinSeatView<Extract<BotView, { readonly kind: "setup" }>, SetupStage> = true
+		const placing: WithinSeatView<SetupBotView, SetupStage> = true
 
-		const lobby: WithinSeatView<Extract<BotView, { readonly kind: "lobby" }>, LobbyStage> = true
+		const lobby: WithinSeatView<LobbyBotView, LobbyStage> = true
 		const kinds: Same<BotView["kind"], RoomStage["kind"]> = true
 
 		// The checker itself refuses a variant carrying an extra optional field.
-		const widened: WithinSeatView<
-			Extract<BotView, { readonly kind: "playing" }> & Partial<{ readonly game: unknown }>,
-			PlayingStage
-		> = false
+		const widened: WithinSeatView<PlayingBotView & Partial<ExtraGameField>, PlayingStage> = false
 
 		expect([playing, placing, lobby, kinds, widened]).toEqual([true, true, true, true, false])
 	})
@@ -320,6 +326,17 @@ const expectClockInvariants = (room: RoomState) => {
 	expect(Option.isSome(clock.standIn)).toBe(standInSeats({ room, clock }).length > 0)
 }
 
+type IdleGameConfig = {
+	readonly seats: ReadonlyArray<SeatId>
+	readonly seed: number
+	readonly rejoins: boolean
+}
+
+type SeenDecision = {
+	readonly viewer: SeatId
+	readonly owner: SeatId
+}
+
 /**
  * Whole games where no seat ever acts: the host starts the room, and from then
  * on only the room's clocks move it, exactly as the Durable Object's alarm
@@ -327,17 +344,9 @@ const expectClockInvariants = (room: RoomState) => {
  * an absent seat sometimes joins again between alarms, then idles through its
  * turns until it is absent again.
  */
-const playIdleGame = ({
-	seats,
-	seed,
-	rejoins,
-}: {
-	readonly seats: ReadonlyArray<SeatId>
-	readonly seed: number
-	readonly rejoins: boolean
-}) => {
+const playIdleGame = ({ seats, seed, rejoins }: IdleGameConfig) => {
 	/** Every view the bot received, with the seat that owned the attempt it returned. */
-	const seen: Array<{ readonly viewer: SeatId; readonly owner: SeatId }> = []
+	const seen: Array<SeenDecision> = []
 
 	const spy = Layer.succeed(Bot, {
 		decide: view =>
@@ -495,13 +504,18 @@ describe("clock-driven games with seats joining again", () => {
 				))
 })
 
+type SoloGameConfig = {
+	readonly bots: number
+	readonly seed: number
+}
+
 /**
  * Whole games of one player and the bots the host added. Seat A's moves are
  * `decide`'s, sent through `handle` as soon as its own view owes one, as its
  * browser would; everything else comes from the room's alarms. Seat A answers
  * the bots' offers and makes none.
  */
-const playSoloGame = ({ bots, seed }: { readonly bots: number; readonly seed: number }) =>
+const playSoloGame = ({ bots, seed }: SoloGameConfig) =>
 	Effect.gen(function* () {
 		const board = yield* createBaseBoard({ seed })
 		let room: RoomState = createRoom({ board, hash: hashOf("A") })

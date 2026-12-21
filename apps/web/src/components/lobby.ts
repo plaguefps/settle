@@ -7,6 +7,11 @@ import { ClaimSeat, CreateRoom, inviteLink, type AppModel } from "../app/root"
 import { cn } from "../cn"
 import { button } from "./styles"
 
+type RoomPanelInput = {
+	readonly model: AppModel
+	readonly h: Html.H<Message>
+}
+
 const panel = cn("mt-6 grid max-w-lobby gap-3 text-15 leading-normal")
 
 const contiguous = (claimed: ReadonlyArray<string>) =>
@@ -23,18 +28,15 @@ const firstGap = (lobby: LobbyStage) =>
 				: Option.none(),
 	)
 
-export const lobbyPanel = ({
-	model,
-	lobby,
-	bots,
-	h,
-}: {
+type LobbyPanelInput = {
 	readonly model: AppModel
 	readonly lobby: LobbyStage
 	/** The seats the host gave to bots. */
 	readonly bots: ReadonlyArray<SeatId>
 	readonly h: Html.H<Message>
-}) => {
+}
+
+export const lobbyPanel = ({ model, lobby, bots, h }: LobbyPanelInput) => {
 	const claimed = Array.map(
 		Array.filter(lobby.seats, seat => seat.claimed),
 		seat => seat.id,
@@ -110,13 +112,7 @@ export const lobbyPanel = ({
 	)
 }
 
-export const invitePanel = ({
-	model,
-	h,
-}: {
-	readonly model: AppModel
-	readonly h: Html.H<Message>
-}) =>
+export const invitePanel = ({ model, h }: RoomPanelInput) =>
 	Option.match(inviteLink(model), {
 		onNone: () => h.div,
 		onSome: link =>
@@ -144,13 +140,7 @@ export const invitePanel = ({
 			),
 	})
 
-export const entryPanel = ({
-	model,
-	h,
-}: {
-	readonly model: AppModel
-	readonly h: Html.H<Message>
-}) => {
+export const entryPanel = ({ model, h }: RoomPanelInput) => {
 	if (Option.isNone(model.code))
 		return h.div.class(panel).children(
 			h.p.children(

@@ -35,7 +35,7 @@ Seats place in forward order, then reverse order. Each seat places two settlemen
 
 ## Turns
 
-After the final road, Red rolls: press the dice. They lie beside the player whose turn it is. Non-seven rolls produce resources from matching hexes. Your spare pieces lie beside your hand, each with how many are left and what it costs. Press **Road**, **Settlement** or **City** to mark its legal places on the board, then click one. Press the piece again, or Escape, to put it back. A piece you can afford but cannot use says why. **Pass the dice** ends your turn.
+After the final road, Red rolls: press the dice. They lie beside the player whose turn it is. Non-seven rolls produce resources from matching hexes. Your spare pieces lie beside your hand, each with how many are left and what it costs. Press **Road**, **Settlement** or **City** to mark its legal places on the board, then click one. Press the piece again, or Escape, to put it back. A piece you can afford but cannot use says why. **End turn** passes play to the next seat.
 
 A seven grants no resources. Each seat holding more than seven cards discards half, rounded down, in its own browser, all at the same time. Press the cards to put back, then **Discard**. The roller then clicks a different hex for the robber and chooses who to steal from, including an opponent with an empty hand. A nonempty hand yields one random card, which only the thief and the victim can read in their logs. Play returns to building and ending the turn without another roll.
 

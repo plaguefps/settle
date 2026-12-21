@@ -593,7 +593,7 @@ describe("card controls", () => {
 	it("enables buy and every play while connected and idle, with the roll and end-turn controls", () => {
 		run(at(purchaseGame(), "A"), s => s.expect(css("#buy-development")).toBeDisabled(false))
 		run(knight, s => s.expect(role("button", { name: "Play Knight" })).toBeDisabled(false))
-		run(knight, s => s.expect(role("button", { name: "Pass the dice" })).toBeDisabled(false))
+		run(knight, s => s.expect(role("button", { name: "End turn" })).toBeDisabled(false))
 	})
 
 	for (const [label, model] of blocked(at(purchaseGame(), "A")))
@@ -602,7 +602,7 @@ describe("card controls", () => {
 				s
 					.expect(css("#buy-development"))
 					.toBeDisabled()
-					.expect(role("button", { name: "Pass the dice" }))
+					.expect(role("button", { name: "End turn" }))
 					.toBeDisabled(),
 			)
 		})

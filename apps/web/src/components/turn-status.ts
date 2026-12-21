@@ -65,7 +65,7 @@ const playingText = (view: PlayerView, { ui }: Screen) => {
 						phase.seat !== own.id
 							? `${seatName(phase.seat)} is playing`
 							: Option.match(ui.buildKind, {
-									onNone: () => "Your turn: build, trade or pass the dice",
+									onNone: () => "Your turn: build, trade or end your turn",
 									onSome: kind => `Choose a place for your ${kind}`,
 								}),
 					onSome: offer => {

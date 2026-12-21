@@ -149,7 +149,7 @@ export const diceSpot = <R = never>({ screen, place, clock, h }: DiceSpotInput<R
 						)
 						.disabled(busy)
 						.on("click", Message.AttemptedTurn({ attempt: endTurn }))
-						.children("Pass the dice"),
+						.children("End turn"),
 				),
 				Option.toArray,
 			),

@@ -1,6 +1,33 @@
 import { effectNative, recommended, style } from "@effect/tsgo/oxlint-presets"
 import { defineConfig } from "vite-plus"
 
+const webCnRestriction = {
+	name: "cn",
+	message:
+		"Import `cn` from `src/cn.ts` instead of stock `cn`, which drops `--text-*` size tokens beside colors.",
+}
+
+const webEngineRestriction = {
+	name: "@settle/game-engine",
+	importNames: [
+		"Game",
+		"Setup",
+		"attemptPlacement",
+		"attemptTurn",
+		"createSetup",
+		"projectDraw",
+		"projectFor",
+		"projectPlacement",
+		"projectSetup",
+		"resolveDevelopmentDeck",
+		"resolveRoll",
+		"resolveTheft",
+		"startGame",
+	],
+	message:
+		"The browser never runs engine rules or holds `Game`/`Setup`; render from protocol views instead.",
+}
+
 export default defineConfig({
 	lint: {
 		options: { typeAware: true, typeCheck: true },
@@ -62,6 +89,47 @@ export default defineConfig({
 					"shadcn/no-raw-colors": "error",
 					"shadcn/no-unknown-classes": "error",
 					"shadcn/require-static-classes": "error",
+					"eslint/no-restricted-imports": ["error", { paths: [webCnRestriction] }],
+				},
+			},
+			{
+				// The browser never runs engine rules or holds Game/Setup; it renders from protocol views.
+				files: ["apps/web/src/**"],
+				excludeFiles: ["apps/web/src/**/*.test.ts"],
+				rules: {
+					"eslint/no-restricted-imports": [
+						"error",
+						{ paths: [webCnRestriction, webEngineRestriction] },
+					],
+				},
+			},
+			{
+				// `canvas/` is a pure SVG board renderer and imports nothing from the other web directories.
+				files: ["apps/web/src/canvas/**"],
+				excludeFiles: ["apps/web/src/canvas/**/*.test.ts"],
+				rules: {
+					"eslint/no-restricted-imports": [
+						"error",
+						{
+							paths: [webCnRestriction, webEngineRestriction],
+							patterns: [
+								{
+									group: [
+										"../app",
+										"../app/*",
+										"../components",
+										"../components/*",
+										"../connections",
+										"../connections/*",
+										"../audio",
+										"../audio/*",
+									],
+									message:
+										"`apps/web/src/canvas/` is a pure SVG board renderer and must not import from `app/`, `components/`, `connections/`, or `audio/`.",
+								},
+							],
+						},
+					],
 				},
 			},
 		],
@@ -125,7 +193,6 @@ export default defineConfig({
 			".agents/**",
 			"public/**",
 			"pnpm-lock.yaml",
-			"skills-lock.json",
 			"**/node_modules/**",
 			"**/dist/**",
 			"**/coverage/**",

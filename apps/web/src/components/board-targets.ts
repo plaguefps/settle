@@ -12,6 +12,8 @@ import { hexName } from "./board"
 
 type Target = ReturnType<typeof targetOf>
 
+type TargetAreaSize = { readonly width: number; readonly height: number }
+
 /**
  * Each target's clickable area in board units. Neighbouring vertices are 58
  * units apart, so vertex areas just fail to touch. A road's area is a
@@ -24,7 +26,7 @@ const areas = {
 	road: { width: 58, height: 56 },
 	hex: { width: 84, height: 84 },
 } as const satisfies {
-	readonly [Kind in Target["kind"]]: { readonly width: number; readonly height: number }
+	readonly [Kind in Target["kind"]]: TargetAreaSize
 }
 
 const names = { settlement: "Settlement", city: "City", road: "Road", hex: "Robber" } as const
@@ -124,14 +126,13 @@ const targetButton = (board: Board, attempt: BoardAttempt, h: Html.H<Message>) =
 		.children(h.span.class(mark({ kind: target.kind })).attr("aria-hidden", "true"))
 }
 
-/** The legal places as buttons over the board. Each sends the attempt of the view it was drawn for. */
-export const boardTargets = ({
-	screen,
-	h,
-}: {
+type BoardTargetsInput = {
 	readonly screen: Screen
 	readonly h: Html.H<Message>
-}) => {
+}
+
+/** The legal places as buttons over the board. Each sends the attempt of the view it was drawn for. */
+export const boardTargets = ({ screen, h }: BoardTargetsInput) => {
 	const targets = targetsOf(screen)
 
 	return h.div

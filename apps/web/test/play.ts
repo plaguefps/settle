@@ -15,18 +15,15 @@ const unused = () => {
 	throw new Error("The Play's host only records focus")
 }
 
-/** The browser one tab runs in: `focused` gets the id of each rendered element the page focuses. */
-export const browser = ({
-	fetch,
-	dial,
-	focused,
-	sounds,
-}: {
+type BrowserInput = {
 	readonly fetch: typeof globalThis.fetch
 	readonly dial: (url: string) => Socket.WebSocketLike
 	readonly focused: Array<string>
 	readonly sounds: Array<AudioEvent>
-}) =>
+}
+
+/** The browser one tab runs in: `focused` gets the id of each rendered element the page focuses. */
+export const browser = ({ fetch, dial, focused, sounds }: BrowserInput) =>
 	Layer.mergeAll(
 		FetchHttpClient.layer.pipe(Layer.provideMerge(Layer.succeed(FetchHttpClient.Fetch, fetch))),
 		Clipboard.layer,
@@ -61,16 +58,14 @@ export const flushes: ReadonlyArray<NamedFlush> = [
 	["at seed 2", { seed: 2 }],
 ]
 
-/** One test per render flush in `flushes`. */
-export const everyFlush = ({
-	name,
-	flushes,
-	run,
-}: {
+type EveryFlushInput = {
 	readonly name: string
 	readonly flushes: ReadonlyArray<NamedFlush>
 	readonly run: (flush: TestHost.Flush) => Promise<void>
-}) =>
+}
+
+/** One test per render flush in `flushes`. */
+export const everyFlush = ({ name, flushes, run }: EveryFlushInput) =>
 	describe(name, () => {
 		it.each(flushes)("rendering %s", (_, flush) => run(flush))
 	})

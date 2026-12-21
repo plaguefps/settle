@@ -550,22 +550,17 @@ describe("trades with seats", () => {
 	const pointsOf = (view: PlayerView, id: SeatId, points: number) =>
 		Array.map(view.seats, seat => (seat.id === id ? { ...seat, points } : seat))
 
-	/** Seat A answering seat B's open offer to give `gets` for `pays`. */
-	const answering = ({
-		hand,
-		pays,
-		gets,
-		points,
-		affordable,
-		current,
-	}: {
+	type TradeAnswerCase = {
 		readonly hand: Hand
 		readonly pays: Hand
 		readonly gets: Hand
 		readonly points: number
 		readonly affordable: boolean
 		readonly current: TradeResponse
-	}) => {
+	}
+
+	/** Seat A answering seat B's open offer to give `gets` for `pays`. */
+	const answering = ({ hand, pays, gets, points, affordable, current }: TradeAnswerCase) => {
 		const base = holding(hand)
 		const expected = tokenOf(base)
 

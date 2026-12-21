@@ -5,14 +5,13 @@ import { type Message } from "../app/message"
 import { cn } from "../cn"
 import { tightRing } from "./styles"
 
-/** The game log, newest line first. It scrolls on its own, so the page does not grow with it. */
-export const gameLog = ({
-	log,
-	h,
-}: {
+type GameLogInput = {
 	readonly log: ReadonlyArray<LogEntry>
 	readonly h: Html.H<Message>
-}) =>
+}
+
+/** The game log, newest line first. It scrolls on its own, so the page does not grow with it. */
+export const gameLog = ({ log, h }: GameLogInput) =>
 	h.section
 		.attr("aria-label", "Log")
 		.class(cn("flex min-h-40 flex-1 flex-col gap-1.5"))

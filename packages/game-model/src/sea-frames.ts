@@ -42,13 +42,12 @@ const catalogue: readonly FrameDefinition[] = [
 	},
 ]
 
-export const createSeaFrames = ({
-	seed,
-	coast,
-}: {
+type CreateSeaFramesInput = {
 	readonly seed: number
 	readonly coast: readonly EdgeId[]
-}) =>
+}
+
+export const createSeaFrames = ({ seed, coast }: CreateSeaFramesInput) =>
 	Effect.gen(function* () {
 		const ports: Port[] = []
 		const frames: SeaFrame[] = []

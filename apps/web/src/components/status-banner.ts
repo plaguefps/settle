@@ -62,20 +62,18 @@ const banner = cva(
 	},
 )
 
+type StatusBannerInput = {
+	readonly model: AppModel
+	readonly quiet: boolean
+	readonly h: Html.H<Message>
+}
+
 /**
  * Connection state, room notices, and the manual retry. Always in the page,
  * since it is a live region and a focus target. The game screen asks for it
  * `quiet`: out of sight while connected with nothing to say.
  */
-export const statusBanner = ({
-	model,
-	quiet,
-	h,
-}: {
-	readonly model: AppModel
-	readonly quiet: boolean
-	readonly h: Html.H<Message>
-}) =>
+export const statusBanner = ({ model, quiet, h }: StatusBannerInput) =>
 	h.div
 		.ref(StatusBanner)
 		.id("status-banner")

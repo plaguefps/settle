@@ -35,6 +35,17 @@ import { Array, Context, Effect, Option, Result, Schema } from "effect"
 import { Mac } from "effect/crypto"
 import { absentOf, idleClock, LegacyRoomClock, RoomClock } from "./clock"
 
+/** Uniform server randomness service interface. */
+export type EntropyService = {
+	readonly below: (bound: number) => Effect.Effect<number>
+}
+
+type SocketCredential = {
+	readonly room: RoomState
+	readonly seat: SeatId
+	readonly hash: SecretHash
+}
+
 /** Lowercase hex SHA-256 of a seat secret. The room never stores the secret itself. */
 export const SecretHash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))
 
@@ -328,13 +339,12 @@ const roster = ["A", "B", "C", "D"] as const satisfies readonly SeatId[]
 
 const next = (version: RoomVersion) => version + 1
 
-export const createRoom = ({
-	board,
-	hash,
-}: {
+type CreateRoomInput = {
 	readonly board: Board
 	readonly hash: SecretHash
-}): RoomState => ({
+}
+
+export const createRoom = ({ board, hash }: CreateRoomInput): RoomState => ({
 	kind: "lobby",
 	version: 0,
 	emptySince: Option.none(),
@@ -350,6 +360,18 @@ export const playersOf = (room: RoomState): ReadonlyArray<PlayerSeat> =>
 const lowestFreeSeat = (room: RoomState): Option.Option<SeatId> =>
 	Array.findFirst(roster, seat => !Array.some(room.seats, taken => taken.seat === seat))
 
+type ClaimSeatInput = {
+	readonly room: RoomState
+	readonly hash: SecretHash
+	readonly held: ReadonlyArray<SecretHash>
+}
+
+type ClaimedSeat = {
+	readonly room: RoomState
+	readonly seat: SeatId
+	readonly fresh: boolean
+}
+
 /**
  * Claims the lowest free seat for a new secret, unless the caller already
  * holds a seat in this room. The room assigns the seat itself, whatever seat
@@ -362,14 +384,7 @@ export const claimSeat = ({
 	room,
 	hash,
 	held,
-}: {
-	readonly room: RoomState
-	readonly hash: SecretHash
-	readonly held: ReadonlyArray<SecretHash>
-}): Result.Result<
-	{ readonly room: RoomState; readonly seat: SeatId; readonly fresh: boolean },
-	RoomRefusal
-> => {
+}: ClaimSeatInput): Result.Result<ClaimedSeat, RoomRefusal> => {
 	const holding = heldSeat({ room, held })
 
 	if (Result.isFailure(holding)) return Result.fail(holding.failure)
@@ -400,15 +415,8 @@ export const claimSeat = ({
  * carries the hash it was accepted with; once the host removes the seat, or
  * the seat is claimed again by someone else, its sockets hold nothing.
  */
-export const holds = ({
-	room,
-	seat,
-	hash,
-}: {
-	readonly room: RoomState
-	readonly seat: SeatId
-	readonly hash: SecretHash
-}) => Array.some(playersOf(room), player => player.seat === seat && sameHash(player.hash, hash))
+export const holds = ({ room, seat, hash }: SocketCredential) =>
+	Array.some(playersOf(room), player => player.seat === seat && sameHash(player.hash, hash))
 
 /**
  * What the room does with a socket before it sends anything: `view` sends
@@ -419,24 +427,26 @@ export const socketFate = ({
 	room,
 	seat,
 	hash,
-}: {
-	readonly room: RoomState
-	readonly seat: SeatId
-	readonly hash: SecretHash
-}): "view" | "removed" | "inactive" =>
+}: SocketCredential): "view" | "removed" | "inactive" =>
 	!holds({ room, seat, hash }) ? "removed" : absentOf(room).includes(seat) ? "inactive" : "view"
 
-export const seatOf = ({
-	room,
-	hash,
-}: {
+type SeatLookup = {
 	readonly room: RoomState
 	readonly hash: SecretHash
-}): Option.Option<SeatId> =>
+}
+
+export const seatOf = ({ room, hash }: SeatLookup): Option.Option<SeatId> =>
 	Option.map(
 		Array.findFirst(playersOf(room), player => sameHash(player.hash, hash)),
 		player => player.seat,
 	)
+
+type HeldSeatLookup = {
+	readonly room: RoomState
+	readonly held: ReadonlyArray<SecretHash>
+}
+
+type AmbiguousSeat = { readonly kind: "ambiguous-seat" }
 
 /**
  * The seat in this room that `held` belongs to. A request may carry several
@@ -447,10 +457,7 @@ export const seatOf = ({
 export const heldSeat = ({
 	room,
 	held,
-}: {
-	readonly room: RoomState
-	readonly held: ReadonlyArray<SecretHash>
-}): Result.Result<Option.Option<SeatId>, { readonly kind: "ambiguous-seat" }> => {
+}: HeldSeatLookup): Result.Result<Option.Option<SeatId>, AmbiguousSeat> => {
 	const seats = Array.dedupe(Array.getSomes(Array.map(held, hash => seatOf({ room, hash }))))
 
 	return seats.length > 1
@@ -460,21 +467,19 @@ export const heldSeat = ({
 
 const isSetupAttempt = Schema.is(SetupAttempt)
 
+type StepInput = {
+	readonly room: RoomState
+	readonly seat: SeatId
+	readonly message: ClientMessage
+}
+
 /**
  * Applies one decoded client message from `seat`. Every attempt that names a
  * seat other than the caller's is rejected before the engine sees it. Accepted
  * results may hold a pending draw; `settle` resolves it before anything is
  * stored or sent.
  */
-export const step = ({
-	room,
-	seat,
-	message,
-}: {
-	readonly room: RoomState
-	readonly seat: SeatId
-	readonly message: ClientMessage
-}): Result.Result<RoomState, Rejection> => {
+export const step = ({ room, seat, message }: StepInput): Result.Result<RoomState, Rejection> => {
 	if (message.kind === "start") {
 		if (room.kind !== "lobby") return Result.fail({ kind: "wrong-phase" })
 
@@ -582,10 +587,9 @@ export const step = ({
 }
 
 /** Uniform server randomness. `below(bound)` returns an integer in `[0, bound)`. */
-export class Entropy extends Context.Service<
-	Entropy,
-	{ readonly below: (bound: number) => Effect.Effect<number> }
->()("@settle/server/durable-objects/game-room/room-state/Entropy") {}
+export class Entropy extends Context.Service<Entropy, EntropyService>()(
+	"@settle/server/durable-objects/game-room/room-state/Entropy",
+) {}
 
 const faces = [1, 2, 3, 4, 5, 6] as const
 
@@ -669,14 +673,13 @@ export const settle = Effect.fn(function* (room: RoomState) {
 	}
 })
 
-/** Projects the room for one seat. This is the only source of `RoomSnapshot` stage content. */
-export const viewFor = ({
-	room,
-	viewer,
-}: {
+type ViewForInput = {
 	readonly room: RoomState
 	readonly viewer: SeatId
-}): RoomStage => {
+}
+
+/** Projects the room for one seat. This is the only source of `RoomSnapshot` stage content. */
+export const viewFor = ({ room, viewer }: ViewForInput): RoomStage => {
 	switch (room.kind) {
 		case "lobby":
 			return {

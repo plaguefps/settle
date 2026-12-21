@@ -193,6 +193,8 @@ const offered = (room: RoomState): ReadonlyArray<Offer> =>
 const kindOf = (attempt: SetupAttempt | TurnAttempt) =>
 	"placement" in attempt ? `place-${attempt.placement.kind}` : attempt.kind
 
+type TakenOffer = Offer & { readonly kind: string }
+
 /**
  * A deterministic walk through lobby, placement, and play, applying offered
  * attempts. It records which kinds were attempted and accepted, so a kind the
@@ -205,7 +207,7 @@ const walk = (seed: number, seatCount: 3 | 4, steps: number) => {
 	let room = unwrap(step({ room: lobby(seats), seat: "A", message: { kind: "start", id: 0 } }))
 	const states = [room]
 	/** The seat, kind, and attempt that produced each state after the first. */
-	const taken: Array<Offer & { readonly kind: string }> = []
+	const taken: Array<TakenOffer> = []
 	const attempted = new Set<string>()
 	const accepted = new Set<string>()
 	const draws = new Set<string>()
@@ -376,6 +378,11 @@ describe("room walk", () => {
 	})
 })
 
+type ListedSeat = {
+	readonly id: SeatId
+	readonly handCount: number
+}
+
 describe("room view values", () => {
 	const encodeFrame = Schema.encodeSync(ServerFrame)
 	const decodeFrame = Schema.decodeSync(ServerFrame)
@@ -478,8 +485,7 @@ describe("room view values", () => {
 				for (const other of truth) {
 					const count = Array.reduce(Resource.literals, 0, (sum, r) => sum + other.hand[r])
 
-					const listedSeats: ReadonlyArray<{ readonly id: SeatId; readonly handCount: number }> =
-						stage.view.seats
+					const listedSeats: ReadonlyArray<ListedSeat> = stage.view.seats
 
 					const listed = Option.getOrThrow(
 						Array.findFirst(listedSeats, seat => seat.id === other.id),

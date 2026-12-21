@@ -68,8 +68,10 @@ const isFocus = Schema.is(Schema.Struct({ ref: Schema.toType(Renderer.Ref) }))
 /** A ref, compared by key as the runtime does: each `at` call makes a new ref. */
 export type FocusTarget = { readonly key: string }
 
+type IssuedCommand = { readonly name: string; readonly args: unknown }
+
 /** The ref an issued Command focuses, if it is one. */
-export const focusOf = ({ name, args }: { readonly name: string; readonly args: unknown }) =>
+export const focusOf = ({ name, args }: IssuedCommand) =>
 	name === HtmlCommand.Focus.name && isFocus(args) ? Option.some(args.ref.key) : Option.none()
 
 /** Settles the pending focus Command, which must target `ref`, and requires the view to show it. */
@@ -119,20 +121,22 @@ export type FakeRoom = {
 /** A room whose tests never roll. */
 export const fakeRoom = (table: Table) => rollingRoom({ table, dice: [], watching: [] })
 
+type RollingRoomInput = {
+	readonly table: Table
+	readonly dice: ReadonlyArray<Dice>
+	readonly watching: ReadonlyArray<SeatId>
+}
+
+type WatchedTab = { readonly start: AppModel; frames: Array<RoomSnapshot> }
+
+type RejectionReason = Extract<ServerMessage, { kind: "rejected" }>["reason"]
+
 /**
  * A room that resolves each roll with the next of `dice`, in order. Each seat in
  * `watching` has a tab of its own, apart from the tabs a test drives, that
  * receives every view the room pushes, as the room broadcasts to every socket.
  */
-export const rollingRoom = ({
-	table: initial,
-	dice,
-	watching,
-}: {
-	readonly table: Table
-	readonly dice: ReadonlyArray<Dice>
-	readonly watching: ReadonlyArray<SeatId>
-}): FakeRoom => {
+export const rollingRoom = ({ table: initial, dice, watching }: RollingRoomInput): FakeRoom => {
 	let table = initial
 	let version = 7
 	let rolls = dice
@@ -148,7 +152,7 @@ export const rollingRoom = ({
 	})
 
 	// Each watched seat's tab, as the room found it, and every snapshot pushed to it since.
-	const watched = new Map<SeatId, { readonly start: AppModel; frames: Array<RoomSnapshot> }>(
+	const watched = new Map<SeatId, WatchedTab>(
 		Array.map(watching, seat => [seat, { start: seatedWith(frameFor(seat)), frames: [] }] as const),
 	)
 
@@ -185,7 +189,7 @@ export const rollingRoom = ({
 	}
 
 	const apply = (message: ClientMessage, seat: SeatId): Result.Result<Table, ServerMessage> => {
-		const reject = (reason: Extract<ServerMessage, { kind: "rejected" }>["reason"]) =>
+		const reject = (reason: RejectionReason) =>
 			Result.fail<ServerMessage>({ kind: "rejected", id: Option.some(message.id), reason })
 
 		if (message.kind !== "submit") return reject({ kind: "wrong-phase" })

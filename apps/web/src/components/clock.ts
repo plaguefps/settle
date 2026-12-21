@@ -17,19 +17,18 @@ const viewerRunning = (clocks: ReadonlyArray<DecisionClock>, viewer: Option.Opti
 		Option.exists(firstRunning(clocks), ({ seats }) => Array.contains(seats, seat)),
 	)
 
+type SecondsLeftInput = {
+	readonly clocks: ReadonlyArray<DecisionClock>
+	readonly countdown: Pick<Countdown, "now" | "anchor">
+}
+
 /**
  * The whole seconds left to the first running clock, which is the one of the
  * decision on screen. A clock counts down from the `left` the room sent, by
  * the local time elapsed since `anchor`. Paused clocks and bots have no
  * countdown.
  */
-export const secondsLeft = ({
-	clocks,
-	countdown,
-}: {
-	readonly clocks: ReadonlyArray<DecisionClock>
-	readonly countdown: Pick<Countdown, "now" | "anchor">
-}): Option.Option<number> => {
+export const secondsLeft = ({ clocks, countdown }: SecondsLeftInput): Option.Option<number> => {
 	const elapsed = Option.match(countdown.anchor, {
 		onNone: () => 0,
 		onSome: anchor => Math.max(0, countdown.now - anchor),

@@ -12,23 +12,20 @@ import { type Context, type Plan, publicSeat, worth } from "./goal"
 import { deficit, type Hand, minus, none, plus, total } from "./hand"
 import { Weights } from "./weights"
 
+type AgreesInput = {
+	readonly context: Context
+	readonly partner: SeatId
+	readonly give: Hand
+	readonly receive: Hand
+}
+
 /**
  * Whether the bot takes a trade with `partner` in which it gives `give` and
  * receives `receive`. The bot's own offers pass the same test. It agrees only
  * to a trade that raises what its hand is worth, so no run of trades can leave
  * it worse off by its own measure.
  */
-export const agrees = ({
-	context,
-	partner,
-	give,
-	receive,
-}: {
-	readonly context: Context
-	readonly partner: SeatId
-	readonly give: Hand
-	readonly receive: Hand
-}): boolean => {
+export const agrees = ({ context, partner, give, receive }: AgreesInput): boolean => {
 	const { hand } = context
 	const value = worth(context)
 
@@ -37,6 +34,12 @@ export const agrees = ({
 		Option.exists(publicSeat(partner)(context), seat => seat.points < Weights.tradePointsLimit) &&
 		value(pipe(hand, minus(give), plus(receive))) > value(hand)
 	)
+}
+
+type ChooseOfferInput = {
+	readonly context: Context
+	readonly goal: Plan
+	readonly proposal: TurnToken
 }
 
 /**
@@ -51,11 +54,7 @@ export const chooseOffer = ({
 	context,
 	goal: { cost },
 	proposal,
-}: {
-	readonly context: Context
-	readonly goal: Plan
-	readonly proposal: TurnToken
-}): ReadonlyArray<ProposeTradeAttempt> => {
+}: ChooseOfferInput): ReadonlyArray<ProposeTradeAttempt> => {
 	const { hand, board, income } = context
 
 	if (deficit(cost)(hand) > Weights.offerShortfall) return []
@@ -122,6 +121,11 @@ export const chooseOffer = ({
 	)
 }
 
+type ChooseConfirmationInput = {
+	readonly context: Context
+	readonly confirmations: ReadonlyArray<ConfirmTradeAttempt>
+}
+
 /**
  * The best confirmation the bot agrees to, preferring the highest gain in hand
  * worth; none if no partner's terms pass `agrees`.
@@ -129,10 +133,7 @@ export const chooseOffer = ({
 export const chooseConfirmation = ({
 	context,
 	confirmations,
-}: {
-	readonly context: Context
-	readonly confirmations: ReadonlyArray<ConfirmTradeAttempt>
-}): Option.Option<ConfirmTradeAttempt> => {
+}: ChooseConfirmationInput): Option.Option<ConfirmTradeAttempt> => {
 	const value = worth(context)
 	const { hand } = context
 	const current = value(hand)

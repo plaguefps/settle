@@ -50,13 +50,12 @@ export const spiral = (rotation: Rotation): readonly Axial[] => {
 	})
 }
 
-export const createFaces = ({
-	seed,
-	rotation: requestedRotation,
-}: {
+type CreateFacesInput = {
 	readonly seed: number
 	readonly rotation: Option.Option<Rotation>
-}) =>
+}
+
+export const createFaces = ({ seed, rotation: requestedRotation }: CreateFacesInput) =>
 	Effect.gen(function* () {
 		const rotation = yield* Option.match(requestedRotation, {
 			onSome: Effect.succeed,

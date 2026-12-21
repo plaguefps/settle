@@ -7,6 +7,7 @@ import {
 	hashSecret,
 	randomRoomCode,
 	randomSecret,
+	type RequestHeaders,
 	requestOrigin,
 	uniformBelow,
 } from "./secrets"
@@ -144,14 +145,16 @@ describe("uniform draw", () => {
 	})
 })
 
+type OriginCase = {
+	readonly row: string
+	readonly headers: RequestHeaders
+	readonly expected: boolean
+}
+
 describe("same-origin check", () => {
 	const host = "localhost:5199"
 
-	const rows: ReadonlyArray<{
-		readonly row: string
-		readonly headers: { readonly [name: string]: string }
-		readonly expected: boolean
-	}> = [
+	const rows: ReadonlyArray<OriginCase> = [
 		{ row: "same http origin", headers: { origin: "http://localhost:5199", host }, expected: true },
 		{
 			row: "same https origin",

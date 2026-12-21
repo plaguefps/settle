@@ -7,6 +7,9 @@ import * as Url from "effect/http/Url"
 /** The services room code, seat secret, hash, and server dice draw from. */
 export type Crypto = SecureRandom.SecureRandom | Digest.Digest
 
+/** A case-normalized HTTP header record as supplied by `HttpServerRequest`. */
+export type RequestHeaders = { readonly [name: string]: string }
+
 /** Web Crypto backed services, provided once at each worker's composition root. */
 export const cryptoLayer: Layer.Layer<Crypto> = Layer.mergeAll(
 	SecureRandom.layerWebCrypto,
@@ -80,7 +83,7 @@ const sameOrigin = (origin: string, host: string) =>
 	})
 
 /** Reads `Origin` and `Host` from a header record and checks them with {@link sameOrigin}. */
-export const requestOrigin = (headers: { readonly [name: string]: string }) =>
+export const requestOrigin = (headers: RequestHeaders) =>
 	sameOrigin(
 		Option.getOrElse(Option.fromNullishOr(headers.origin), () => ""),
 		Option.getOrElse(Option.fromNullishOr(headers.host), () => ""),

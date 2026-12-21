@@ -2,6 +2,8 @@ import type { CardVector, DevelopmentCard, SeatId } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array } from "effect"
 
+type DevelopmentCardWords = { readonly name: string; readonly one: string }
+
 /** Cards as a list, such as `2 wool, 1 ore`. */
 export const formatCards = (cards: CardVector) =>
 	Array.join(
@@ -26,4 +28,4 @@ export const developmentWords = {
 	"year-of-plenty": { name: "Year of Plenty", one: "Year of Plenty" },
 	monopoly: { name: "Monopoly", one: "Monopoly" },
 	"victory-point": { name: "Victory Point", one: "a Victory Point" },
-} as const satisfies Record<DevelopmentCard, { readonly name: string; readonly one: string }>
+} as const satisfies Record<DevelopmentCard, DevelopmentCardWords>

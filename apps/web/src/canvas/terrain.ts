@@ -4,6 +4,8 @@ import { artwork, type Artwork } from "./terrain-art"
 
 export type Terrain = HexFace["terrain"]
 
+type TerrainPalette = { readonly base: string; readonly dark: string; readonly light: string }
+
 const palettes = {
 	forest: { base: "#527b4d", dark: "#244f43", light: "#86aa5a" },
 	pasture: { base: "#a9bd75", dark: "#7c9e61", light: "#d4df9b" },
@@ -11,29 +13,21 @@ const palettes = {
 	hills: { base: "#bd795c", dark: "#965840", light: "#dfaa7b" },
 	mountains: { base: "#81929a", dark: "#526976", light: "#c5cecb" },
 	desert: { base: "#e1c38c", dark: "#c6a16a", light: "#f3dfa8" },
-} satisfies Record<
-	Terrain,
-	{ readonly base: string; readonly dark: string; readonly light: string }
->
+} satisfies Record<Terrain, TerrainPalette>
 
 export const terrainPoints =
 	"0,-58 50.22947341949744,-29 50.22947341949744,29 0,58 -50.22947341949744,29 -50.22947341949744,-29"
 
-const scattered = ({
-	seed,
-	count,
-	width,
-	height,
-	scale,
-	spread,
-}: {
+type ScatterConfig = {
 	readonly seed: number
 	readonly count: number
 	readonly width: number
 	readonly height: number
 	readonly scale: number
 	readonly spread: number
-}) => {
+}
+
+const scattered = ({ seed, count, width, height, scale, spread }: ScatterConfig) => {
 	const values = Array.scan(
 		Array.range(1, count * 3),
 		seed,
@@ -88,13 +82,12 @@ const mountainPositions = [
 	[-18, 49, 0.9],
 ] as const
 
-export const terrainArtwork = ({
-	terrain,
-	clipId,
-}: {
+type TerrainArtworkInput = {
 	readonly terrain: Terrain
 	readonly clipId: string
-}) => {
+}
+
+export const terrainArtwork = ({ terrain, clipId }: TerrainArtworkInput) => {
 	const h = artwork
 	const art = palettes[terrain]
 	const path = (d: string, fill: string) => h.path([h.D(d), h.Fill(fill)], [])

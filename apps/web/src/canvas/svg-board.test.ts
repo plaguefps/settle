@@ -47,12 +47,14 @@ const slot = (name: string) =>
 		Array.filter(Locator.elements(root), node => node.attrs?.["data-slot"] === name),
 	)
 
+type BoardHarnessProps = {
+	readonly board: Board
+	readonly pieces: Pieces
+	readonly ariaLabel: string
+}
+
 const withBoard = (
-	props: {
-		readonly board: Board
-		readonly pieces: Pieces
-		readonly ariaLabel: string
-	},
+	props: BoardHarnessProps,
 	run: (scene: HtmlScene.Steps<typeof BoardHarness>) => void,
 ) =>
 	Effect.gen(function* () {

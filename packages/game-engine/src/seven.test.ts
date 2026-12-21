@@ -27,6 +27,12 @@ import {
 } from "./index"
 import { actingView } from "./view-fixture"
 
+type DiscardWindowCase = {
+	readonly count: 3 | 4
+	readonly totals: readonly number[]
+	readonly owing: readonly SeatId[]
+}
+
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
 // Abort the test if a fixture has no candidate to select.
@@ -198,11 +204,7 @@ const discardOf = (game: Game, id: SeatId) => {
 	}
 }
 
-const windows: ReadonlyArray<{
-	readonly count: 3 | 4
-	readonly totals: readonly number[]
-	readonly owing: readonly SeatId[]
-}> = [
+const windows: ReadonlyArray<DiscardWindowCase> = [
 	{ count: 3, totals: [9, 7, 12], owing: ["A", "C"] },
 	{ count: 3, totals: [19, 8, 9], owing: ["A", "B", "C"] },
 	{ count: 4, totals: [7, 10, 3, 8], owing: ["B", "D"] },

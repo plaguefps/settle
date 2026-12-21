@@ -39,8 +39,10 @@ const seatedTab = (room: ScriptedRoom) =>
 		return tab
 	})
 
+type DialsAfterInput = { readonly room: ScriptedRoom; readonly millis: number }
+
 /** Lets `millis` pass, and checks that the tab dials once, at the very end of it. */
-const dialsAfter = ({ room, millis }: { readonly room: ScriptedRoom; readonly millis: number }) =>
+const dialsAfter = ({ room, millis }: DialsAfterInput) =>
 	Effect.gen(function* () {
 		const before = room.dialed().length
 

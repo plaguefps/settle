@@ -9,6 +9,12 @@ import {
 	type SetupGeneration,
 } from "./setup"
 
+type FixtureGameInput = {
+	readonly board: Board
+	readonly seatCount: SeatCount
+	readonly generation: SetupGeneration
+}
+
 export function initializeFixtureDeck(game: Game): Game {
 	// An unexpected game phase invalidates the fixture and must fail the test.
 	if (game.progress.kind !== "deck-pending") throw new Error("Fixture must start with pending deck")
@@ -26,15 +32,7 @@ export function initializeFixtureDeck(game: Game): Game {
 }
 
 /** Plays setup with the first legal targets and starts the game, still deck-pending. */
-export function createStartedFixtureGame({
-	board,
-	seatCount,
-	generation,
-}: {
-	readonly board: Board
-	readonly seatCount: SeatCount
-	readonly generation: SetupGeneration
-}): Game {
+export function createStartedFixtureGame({ board, seatCount, generation }: FixtureGameInput): Game {
 	let setup = createSetup({ board, seatCount, generation })
 
 	for (;;) {
@@ -68,10 +66,6 @@ export function createInitializedFixtureGame({
 	board,
 	seatCount,
 	generation,
-}: {
-	readonly board: Board
-	readonly seatCount: SeatCount
-	readonly generation: SetupGeneration
-}): Game {
+}: FixtureGameInput): Game {
 	return initializeFixtureDeck(createStartedFixtureGame({ board, seatCount, generation }))
 }

@@ -55,20 +55,18 @@ const cardLabel = cn(
 	"flex min-h-11 items-center gap-1.5 rounded-md border border-line-strong bg-panel px-3 text-14 font-semibold",
 )
 
+type DevelopmentCardsInput = {
+	readonly screen: Screen
+	readonly view: PlayerView
+	readonly h: Html.H<Message>
+}
+
 /**
  * The development cards this seat holds, always in sight. A card it may play
  * now is a button. A card bought this turn says
  * that it waits for the next one.
  */
-const developmentCards = ({
-	screen,
-	view,
-	h,
-}: {
-	readonly screen: Screen
-	readonly view: PlayerView
-	readonly h: Html.H<Message>
-}) => {
+const developmentCards = ({ screen, view, h }: DevelopmentCardsInput) => {
 	const { at, busy } = screen
 	const { development } = view.own
 	const plays = playsOf(view)
@@ -177,17 +175,14 @@ const developmentCards = ({
 	})
 }
 
-const discardTiles = ({
-	screen,
-	view,
-	turn,
-	h,
-}: {
+type DiscardTilesInput = {
 	readonly screen: Screen
 	readonly view: PlayerView
 	readonly turn: Extract<PlayerView["turn"], { kind: "discarding" }>
 	readonly h: Html.H<Message>
-}) => {
+}
+
+const discardTiles = ({ screen, view, turn, h }: DiscardTilesInput) => {
 	const { expected, required } = turn
 	const { hand } = view.own
 
@@ -253,14 +248,13 @@ const discardTiles = ({
 	})
 }
 
-/** This seat's own cards. While it owes a discard, its resources are the buttons that pick them. */
-export const handSection = ({
-	screen,
-	h,
-}: {
+type HandSectionInput = {
 	readonly screen: Screen
 	readonly h: Html.H<Message>
-}) => {
+}
+
+/** This seat's own cards. While it owes a discard, its resources are the buttons that pick them. */
+export const handSection = ({ screen, h }: HandSectionInput) => {
 	const { table } = screen
 
 	return h.section

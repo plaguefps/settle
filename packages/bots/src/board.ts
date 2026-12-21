@@ -37,23 +37,25 @@ export const pips = (face: HexFace): number =>
 export const resourceOf = (face: HexFace): Option.Option<Resource> =>
 	face.terrain === "desert" ? Option.none() : Option.some(terrainResource[face.terrain])
 
-/** The highest-scoring item; ties keep the earliest. */
-export const best: {
+type Best = {
 	<A>(score: (item: A) => number): (items: ReadonlyArray<A>) => Option.Option<A>
 	<A>(items: ReadonlyArray<A>, score: (item: A) => number): Option.Option<A>
-} = dual(2, <A>(items: ReadonlyArray<A>, score: (item: A) => number): Option.Option<A> =>
-	Option.map(
-		Array.reduce(
-			items,
-			Option.none<{ readonly item: A; readonly value: number }>(),
-			(top, item) => {
+}
+
+type ScoredItem<A> = { readonly item: A; readonly value: number }
+
+/** The highest-scoring item; ties keep the earliest. */
+export const best: Best = dual(
+	2,
+	<A>(items: ReadonlyArray<A>, score: (item: A) => number): Option.Option<A> =>
+		Option.map(
+			Array.reduce(items, Option.none<ScoredItem<A>>(), (top, item) => {
 				const value = score(item)
 
 				return Option.isSome(top) && top.value.value >= value ? top : Option.some({ item, value })
-			},
+			}),
+			top => top.item,
 		),
-		top => top.item,
-	),
 )
 
 type Near<A> = {
@@ -62,39 +64,41 @@ type Near<A> = {
 	readonly within: number
 }
 
+type NearBest = {
+	<A>(near: Near<A>): (items: ReadonlyArray<A>) => ReadonlyArray<A>
+	<A>(items: ReadonlyArray<A>, near: Near<A>): ReadonlyArray<A>
+}
+
 /**
  * Every item that scores about as well as the best one, so a pick among them is
  * never clearly worse.
  */
-export const nearBest: {
-	<A>(near: Near<A>): (items: ReadonlyArray<A>) => ReadonlyArray<A>
-	<A>(items: ReadonlyArray<A>, near: Near<A>): ReadonlyArray<A>
-} = dual(2, <A>(items: ReadonlyArray<A>, { score, within }: Near<A>): ReadonlyArray<A> => {
-	const scored = Array.map(items, item => ({ item, value: score(item) }))
-	const top = Array.reduce(scored, -Infinity, (most, { value }) => Math.max(most, value))
+export const nearBest: NearBest = dual(
+	2,
+	<A>(items: ReadonlyArray<A>, { score, within }: Near<A>): ReadonlyArray<A> => {
+		const scored = Array.map(items, item => ({ item, value: score(item) }))
+		const top = Array.reduce(scored, -Infinity, (most, { value }) => Math.max(most, value))
 
-	return Array.map(
-		Array.filter(scored, ({ value }) => value >= top - within * Math.abs(top)),
-		({ item }) => item,
-	)
-})
+		return Array.map(
+			Array.filter(scored, ({ value }) => value >= top - within * Math.abs(top)),
+			({ item }) => item,
+		)
+	},
+)
 
 /** An open vertex the seat could settle, and the roads it still needs to get there, in order. */
 export type Spot = { readonly vertex: VertexId; readonly path: ReadonlyArray<EdgeId> }
 
-/** One seat's reading of the board for one decision, with its lookups computed once. */
-export const reading = ({
-	board,
-	occupancy,
-	seat,
-	seats,
-}: {
+type ReadingInput = {
 	readonly board: Board
 	readonly occupancy: Occupancy
 	readonly seat: SeatId
 	/** Seats at the table, so dice rolled in a round. */
 	readonly seats: number
-}) => {
+}
+
+/** One seat's reading of the board for one decision, with its lookups computed once. */
+export const reading = ({ board, occupancy, seat, seats }: ReadingInput) => {
 	const hexes = HashMap.fromIterable(Array.map(board.hexes, hex => [hex.id, hex] as const))
 	const edges = HashMap.fromIterable(Array.map(board.edges, edge => [edge.id, edge] as const))
 

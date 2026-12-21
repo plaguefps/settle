@@ -91,23 +91,27 @@ const fixtureDefaults: FixtureDefaults = {
 	aBuildings: 2,
 }
 
-const fixture = (
-	options: {
-		readonly networks: readonly {
-			readonly seat: SeatId
-			readonly edges: readonly EdgeId[]
-		}[]
-	} & Partial<typeof fixtureDefaults>,
-): Game => {
+type RoadNetwork = {
+	readonly seat: SeatId
+	readonly edges: readonly EdgeId[]
+}
+
+type FixtureOptions = {
+	readonly networks: readonly RoadNetwork[]
+} & Partial<typeof fixtureDefaults>
+
+type FixtureRoad = {
+	edge: EdgeId
+	seat: SeatId
+}
+
+const fixture = (options: FixtureOptions): Game => {
 	const { networks, holder, buildings, count, reserved, aBuildings } = {
 		...fixtureDefaults,
 		...options,
 	}
 
-	const roads: {
-		edge: EdgeId
-		seat: SeatId
-	}[] = Array.flatMap(networks, network =>
+	const roads: FixtureRoad[] = Array.flatMap(networks, network =>
 		Array.map(network.edges, edge => ({
 			edge,
 			seat: network.seat,

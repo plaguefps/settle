@@ -251,19 +251,18 @@ const staticBoardLayer = <M>(h: Html.H<M>, board: Board) => {
 	return h.g.attr("data-slot", "board-static").children(seaFrame, hexes, ports)
 }
 
-const buildingByY = Order.mapInput(Order.Number, (item: { readonly y: number }) => item.y)
+type PositionedY = { readonly y: number }
 
-export const svgBoard = <M>({
-	board,
-	pieces,
-	ariaLabel,
-	h,
-}: {
+const buildingByY = Order.mapInput(Order.Number, (item: PositionedY) => item.y)
+
+type SvgBoardInput<M> = {
 	readonly board: Board
 	readonly pieces: Pieces
 	readonly ariaLabel: string
 	readonly h: Html.H<M>
-}) => {
+}
+
+export const svgBoard = <M>({ board, pieces, ariaLabel, h }: SvgBoardInput<M>) => {
 	const colorOf = (seat: Pieces["seats"][number]["id"]) =>
 		// Engine projections include every piece owner; absence means a mismatched projection.
 		Option.getOrThrow(Array.findFirst(pieces.seats, item => item.id === seat)).color

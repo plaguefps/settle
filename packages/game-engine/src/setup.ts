@@ -210,19 +210,21 @@ function isValidPrefix(snapshot: Snapshot): boolean {
 	return true
 }
 
-export const createSetup = (args: {
+type CreateSetupInput = {
 	readonly board: Board
 	readonly seatCount: SeatCount
 	readonly generation: SetupGeneration
-}): Setup => Setup.make({ ...args, placements: [] })
+}
 
-export const attemptPlacement = ({
-	setup,
-	attempt,
-}: {
+export const createSetup = (args: CreateSetupInput): Setup =>
+	Setup.make({ ...args, placements: [] })
+
+type AttemptPlacementInput = {
 	readonly setup: Setup
 	readonly attempt: SetupAttempt
-}): PlacementResult => {
+}
+
+export const attemptPlacement = ({ setup, attempt }: AttemptPlacementInput): PlacementResult => {
 	const progress = progressAt(setup)
 
 	if (progress.kind === "complete") return { kind: "rejected", reason: { kind: "complete" } }
@@ -351,18 +353,17 @@ export const SetupView = Schema.Struct({
 
 export type SetupView = typeof SetupView.Type
 
+type ProjectPlacementInput = {
+	readonly setup: Setup
+	readonly viewer: SeatId
+}
+
 /**
  * Projects setup for one seated viewer. Only `own` holds a resource hand, and
  * only the seat that must place receives the captured token and legal targets.
  * Callers authorize the viewer against the roster before projecting.
  */
-export const projectPlacement = ({
-	setup,
-	viewer,
-}: {
-	readonly setup: Setup
-	readonly viewer: SeatId
-}): SetupView => {
+export const projectPlacement = ({ setup, viewer }: ProjectPlacementInput): SetupView => {
 	const view = projectSetup(setup)
 	const own = Array.findFirst(view.seats, seat => seat.id === viewer)
 

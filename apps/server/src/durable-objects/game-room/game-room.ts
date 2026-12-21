@@ -7,6 +7,7 @@ import {
 	inactiveClose,
 	joinRequested,
 	maxClientFrame,
+	type Rejection,
 	removedClose,
 	type RoomRefusal,
 	ServerFrame,
@@ -269,11 +270,8 @@ export const gameRoom = Effect.map(
 					if (read.kind === "ready") yield* proceed(read.room)
 				})
 
-			const reject = (
-				socket: Cloudflare.WebSocket,
-				id: Option.Option<number>,
-				reason: Extract<ServerMessage, { kind: "rejected" }>["reason"],
-			) => send(socket, { kind: "rejected", id, reason })
+			const reject = (socket: Cloudflare.WebSocket, id: Option.Option<number>, reason: Rejection) =>
+				send(socket, { kind: "rejected", id, reason })
 
 			return {
 				create: (hash: string) =>

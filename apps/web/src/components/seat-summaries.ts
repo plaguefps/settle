@@ -36,7 +36,9 @@ const tagOf = ({ table, bots, absent }: Screen, seat: SeatId) =>
 				? Option.some("Away")
 				: Option.none()
 
-const statsOf = (seat: { readonly handCount: number } | PublicSeat) => [
+type SeatStatsTarget = { readonly handCount: number } | PublicSeat
+
+const statsOf = (seat: SeatStatsTarget) => [
 	{ slot: "cards", name: "Cards", value: seat.handCount, award: Option.none() },
 	...("points" in seat
 		? [
@@ -57,14 +59,13 @@ const statsOf = (seat: { readonly handCount: number } | PublicSeat) => [
 		: []),
 ]
 
-/** One compact card per seat. The seat whose turn it is stands out. */
-export const seatSummaries = ({
-	screen,
-	h,
-}: {
+type SeatSummariesInput = {
 	readonly screen: Screen
 	readonly h: Html.H<Message>
-}) => {
+}
+
+/** One compact card per seat. The seat whose turn it is stands out. */
+export const seatSummaries = ({ screen, h }: SeatSummariesInput) => {
 	const { table } = screen
 	const active = activeSeats(table)
 	const seats: ReadonlyArray<PublicSeat | (typeof table.view.seats)[number]> = table.view.seats

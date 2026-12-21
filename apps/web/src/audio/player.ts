@@ -4,6 +4,12 @@ import { KeyValueStore } from "effect/persistence"
 import { Command, Component } from "effect/ui"
 import { soundCatalog, SoundId, type SpriteSlice } from "./catalog"
 
+type AudioPlayerService = {
+	readonly play: (sound: SoundId) => Effect.Effect<void>
+	readonly stop: (sound: SoundId) => Effect.Effect<void>
+	readonly setMuted: (muted: boolean) => Effect.Effect<void>
+}
+
 const mutedStorageKey = "settle:muted"
 
 const mutedStore = (kvs: KeyValueStore.KeyValueStore) =>
@@ -19,14 +25,9 @@ export const readMuted: Effect.Effect<boolean, never, KeyValueStore.KeyValueStor
 	)
 
 /** Browser-facing audio playback service. */
-export class AudioPlayer extends Context.Service<
-	AudioPlayer,
-	{
-		readonly play: (sound: SoundId) => Effect.Effect<void>
-		readonly stop: (sound: SoundId) => Effect.Effect<void>
-		readonly setMuted: (muted: boolean) => Effect.Effect<void>
-	}
->()("@settle/web/audio/player/AudioPlayer") {}
+export class AudioPlayer extends Context.Service<AudioPlayer, AudioPlayerService>()(
+	"@settle/web/audio/player/AudioPlayer",
+) {}
 
 /** Plays one or more sound cues in order. */
 export class PlaySounds extends Command.Service<PlaySounds>()("audio/PlaySounds", {

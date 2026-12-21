@@ -115,20 +115,18 @@ const die = cn(
 	"grid size-8 place-items-center rounded-md border border-ink bg-white text-17 font-bold text-ink",
 )
 
-/**
- * One sentence on what happens now or what this seat must do, with the last
- * dice and the time left. It stands out while the game waits on this seat.
- */
-export const turnStatus = <R = never>({
-	screen,
-	clock,
-	h,
-}: {
+type TurnStatusInput<R> = {
 	readonly screen: Screen
 	/** The countdown of the decision on screen. */
 	readonly clock: View.Content<Message, R>
 	readonly h: Html.H<Message>
-}) => {
+}
+
+/**
+ * One sentence on what happens now or what this seat must do, with the last
+ * dice and the time left. It stands out while the game waits on this seat.
+ */
+export const turnStatus = <R = never>({ screen, clock, h }: TurnStatusInput<R>) => {
 	const { table, ui } = screen
 
 	return h.div

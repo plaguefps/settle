@@ -286,6 +286,10 @@ export const rollingRoom = ({ table: initial, dice, watching }: RollingRoomInput
 										frame.attempt.kind === "confirm-trade"
 											? Option.some(frame.attempt.partner)
 											: Option.none(),
+									resource:
+										frame.attempt.kind === "play-monopoly"
+											? Option.some(frame.attempt.resource)
+											: Option.none(),
 								})
 							: Option.none()
 

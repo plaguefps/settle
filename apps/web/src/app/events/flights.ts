@@ -174,21 +174,27 @@ type PlayingStage = Extract<RoomStage, { kind: "playing" }>
 type TakenInput = {
 	readonly old: PlayingStage
 	readonly next: PlayingStage
-	readonly taker: SeatId
+	/** Who took them. For a Monopoly, it names the resource. */
+	readonly action: LastAction
 }
 
 /**
  * The cards one player took out of the others' hands, by a theft or a Monopoly. Every seat sees how
- * many moved. Which they were shows only in a hand that gained or lost them.
+ * many moved. A Monopoly names its resource to all, and a stolen card shows only in a hand that
+ * gained or lost it.
  */
-const taken = ({ old, next, taker }: TakenInput): ReadonlyArray<ReadonlyArray<Route>> => {
-	const card = Option.getOrElse(
-		Array.findFirst(
-			Resource.literals,
-			resource => old.view.own.hand[resource] !== next.view.own.hand[resource],
+const taken = ({ old, next, action }: TakenInput): ReadonlyArray<ReadonlyArray<Route>> => {
+	const card = action.resource.pipe(
+		Option.orElse(() =>
+			Array.findFirst(
+				Resource.literals,
+				resource => old.view.own.hand[resource] !== next.view.own.hand[resource],
+			),
 		),
-		() => "unknown" as const,
+		Option.getOrElse(() => "unknown" as const),
 	)
+
+	const taker = action.seat
 
 	return Array.map(next.view.seats, ({ id, handCount }) => {
 		const lost = Option.match(
@@ -268,13 +274,10 @@ const exchanged = ({ old, next, action, paid }: ExchangedInput): ReadonlyArray<L
 			return inTurn(0)(carry({ from: bankSpot, to: seat })(paid))
 		case "play-monopoly":
 			// Every hand gives at once, and openly, for the resource was named aloud.
-			return Array.map(
-				Array.flatMap(taken({ old, next, taker: action.seat }), inTurn(0)),
-				leaving => ({ ...leaving, faceDown: leaving.card === "unknown" }),
-			)
+			return Array.flatMap(taken({ old, next, action }), inTurn(0))
 		case "choose-victim":
 		case "retry-theft":
-			return faceDown(Array.flatMap(taken({ old, next, taker: action.seat }), inTurn(0)))
+			return faceDown(Array.flatMap(taken({ old, next, action }), inTurn(0)))
 		case "maritime":
 			return [
 				...inTurn(0)(toBank),

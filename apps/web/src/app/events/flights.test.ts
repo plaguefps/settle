@@ -49,7 +49,13 @@ const flightsFor = (before: Game, after: Game, viewer: SeatId) =>
 	flightsOf({
 		before: Option.some(stageFor(before, viewer)),
 		after: stageFor(after, viewer),
-		action: Option.some({ seat: "A", kind: "roll", auto: false, partner: Option.none() }),
+		action: Option.some({
+			seat: "A",
+			kind: "roll",
+			auto: false,
+			partner: Option.none(),
+			resource: Option.none(),
+		}),
 		version: 5,
 	})
 
@@ -131,7 +137,13 @@ describe("the cards a roll pays", () => {
 			flightsOf({
 				before: Option.some(unpaid),
 				after: { ...next, view: { ...next.view, bank: unpaid.view.bank } },
-				action: Option.some({ seat: "A", kind: "roll", auto: false, partner: Option.none() }),
+				action: Option.some({
+					seat: "A",
+					kind: "roll",
+					auto: false,
+					partner: Option.none(),
+					resource: Option.none(),
+				}),
 				version: 5,
 			}),
 		).toEqual([])
@@ -145,7 +157,13 @@ describe("the cards a roll pays", () => {
 			flightsOf({
 				...common,
 				before: Option.none(),
-				action: Option.some({ seat: "A", kind: "roll", auto: false, partner: Option.none() }),
+				action: Option.some({
+					seat: "A",
+					kind: "roll",
+					auto: false,
+					partner: Option.none(),
+					resource: Option.none(),
+				}),
 			}),
 		).toEqual([])
 		expect(
@@ -317,7 +335,13 @@ describe("the cards a move gives away", () => {
 			settlesUp({
 				before,
 				after,
-				action: { seat: "A", kind: "discard", auto: false, partner: Option.none() },
+				action: {
+					seat: "A",
+					kind: "discard",
+					auto: false,
+					partner: Option.none(),
+					resource: Option.none(),
+				},
 			}),
 		).toEqual([
 			...Array.makeBy(3, () => ({ card: "wool", from: seatA, to: bank })),
@@ -344,7 +368,13 @@ describe("the cards a move gives away", () => {
 			settlesUp({
 				before,
 				after,
-				action: { seat: "A", kind: "confirm-trade", auto: false, partner: Option.some("B") },
+				action: {
+					seat: "A",
+					kind: "confirm-trade",
+					auto: false,
+					partner: Option.some("B"),
+					resource: Option.none(),
+				},
 			}),
 		).toEqual([
 			{ card: "brick", from: seatA, to: seatB },
@@ -368,7 +398,13 @@ describe("the cards a move gives away", () => {
 			settlesUp({
 				before,
 				after,
-				action: { seat: "A", kind: "maritime", auto: false, partner: Option.none() },
+				action: {
+					seat: "A",
+					kind: "maritime",
+					auto: false,
+					partner: Option.none(),
+					resource: Option.none(),
+				},
 			}),
 		).toEqual([
 			...Array.makeBy(4, () => ({ card: "grain", from: seatA, to: bank })),
@@ -390,7 +426,13 @@ describe("the cards a move gives away", () => {
 			settlesUp({
 				before,
 				after: built,
-				action: { seat: "A", kind: "build", auto: false, partner: Option.none() },
+				action: {
+					seat: "A",
+					kind: "build",
+					auto: false,
+					partner: Option.none(),
+					resource: Option.none(),
+				},
 			}),
 		).toEqual([
 			{ card: "lumber", from: seatA, to: bank },
@@ -410,7 +452,13 @@ describe("the cards a move gives away", () => {
 		const move = {
 			before,
 			after,
-			action: { seat: "A", kind: "buy-development", auto: false, partner: Option.none() },
+			action: {
+				seat: "A",
+				kind: "buy-development",
+				auto: false,
+				partner: Option.none(),
+				resource: Option.none(),
+			},
 		} as const
 
 		for (const viewer of seats)
@@ -446,7 +494,13 @@ describe("the cards a move gives away", () => {
 		const cards = settlesUp({
 			before,
 			after,
-			action: { seat: "A", kind: "play-year-of-plenty", auto: false, partner: Option.none() },
+			action: {
+				seat: "A",
+				kind: "play-year-of-plenty",
+				auto: false,
+				partner: Option.none(),
+				resource: Option.none(),
+			},
 		})
 
 		expect(cards).toHaveLength(2)
@@ -493,7 +547,13 @@ describe("the cards one player takes from another", () => {
 		const move = {
 			before,
 			after,
-			action: { seat: "A", kind: "choose-victim", auto: false, partner: Option.none() },
+			action: {
+				seat: "A",
+				kind: "choose-victim",
+				auto: false,
+				partner: Option.none(),
+				resource: Option.none(),
+			},
 		} as const
 
 		const stolen = Option.getOrThrow(
@@ -510,7 +570,7 @@ describe("the cards one player takes from another", () => {
 		expect(seenBy(move, bystander)).toEqual([{ card: "unknown", faceDown: true, from }])
 	})
 
-	it("fly from every hand a Monopoly empties, face up for who held or got them", () => {
+	it("fly from every hand a Monopoly empties, face up for every seat", () => {
 		const before = holding(developmentGame({ card: "monopoly", beforeRoll: false }), {
 			B: { ore: 2, wool: 1 },
 			C: { grain: 1 },
@@ -530,16 +590,19 @@ describe("the cards one player takes from another", () => {
 		const move = {
 			before,
 			after,
-			action: { seat: "A", kind: "play-monopoly", auto: false, partner: Option.none() },
+			action: {
+				seat: "A",
+				kind: "play-monopoly",
+				auto: false,
+				partner: Option.none(),
+				resource: Option.some("ore" as const),
+			},
 		} as const
 
-		const both = (card: string, faceDown: boolean) =>
-			Array.makeBy(2, () => ({ card, faceDown, from: seatB }))
+		const both = Array.makeBy(2, () => ({ card: "ore", faceDown: false, from: seatB }))
 
-		expect(seenBy(move, "A")).toEqual(both("ore", false))
-		expect(seenBy(move, "B")).toEqual(both("ore", false))
-		// The view names no resource to a seat that held none of it.
-		expect(seenBy(move, "C")).toEqual(both("unknown", true))
+		// Its player names the resource aloud, so a seat that held none of it sees it too.
+		for (const viewer of seats) expect(seenBy(move, viewer)).toEqual(both)
 	})
 })
 
@@ -569,7 +632,13 @@ describe("the plaque of an award", () => {
 			flightsOf({
 				before: Option.some(before),
 				after: heldBy(to),
-				action: Option.some({ seat: "A", kind: "build", auto: false, partner: Option.none() }),
+				action: Option.some({
+					seat: "A",
+					kind: "build",
+					auto: false,
+					partner: Option.none(),
+					resource: Option.none(),
+				}),
 				version: 5,
 			}),
 			({ card, from, to }) => ({ card, from, to }),

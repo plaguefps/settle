@@ -92,6 +92,7 @@ describe("views", () => {
 						kind: "buy-development",
 						auto: false,
 						partner: Option.none(),
+						resource: Option.none(),
 					}),
 				},
 			}

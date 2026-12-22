@@ -219,7 +219,13 @@ describe("cuesForChange", () => {
 				cuesForChange({
 					before: Option.some(playing(game, "A")),
 					after: playing(next, "A"),
-					action: Option.some({ seat: "A", kind: "build", auto: false, partner: Option.none() }),
+					action: Option.some({
+						seat: "A",
+						kind: "build",
+						auto: false,
+						partner: Option.none(),
+						resource: Option.none(),
+					}),
 				}),
 			).toEqual([kind === "road" ? "road-built" : "building-built"])
 		}
@@ -246,7 +252,13 @@ describe("cuesForChange", () => {
 				cuesForChange({
 					before: Option.some(playing(withRoad, "A")),
 					after: playing(next, "A"),
-					action: Option.some({ seat: "A", kind: "build", auto: false, partner: Option.none() }),
+					action: Option.some({
+						seat: "A",
+						kind: "build",
+						auto: false,
+						partner: Option.none(),
+						resource: Option.none(),
+					}),
 				}),
 			).toEqual(["building-built"])
 		}
@@ -272,7 +284,13 @@ describe("cuesForChange", () => {
 			cuesForChange({
 				before: Option.some(playing(placingFree, "A")),
 				after: playing(afterFree, "A"),
-				action: Option.some({ seat: "A", kind: "free-road", auto: false, partner: Option.none() }),
+				action: Option.some({
+					seat: "A",
+					kind: "free-road",
+					auto: false,
+					partner: Option.none(),
+					resource: Option.none(),
+				}),
 			}),
 		).toEqual(["road-built"])
 	})
@@ -288,7 +306,13 @@ describe("cuesForChange", () => {
 			cuesForChange({
 				before: Option.some(playing(rollGame, "A")),
 				after: playing(normal, "A"),
-				action: Option.some({ seat: "A", kind: "roll", auto: false, partner: Option.none() }),
+				action: Option.some({
+					seat: "A",
+					kind: "roll",
+					auto: false,
+					partner: Option.none(),
+					resource: Option.none(),
+				}),
 			}),
 		).toEqual(["dice-roll"])
 
@@ -298,7 +322,13 @@ describe("cuesForChange", () => {
 			cuesForChange({
 				before: Option.some(playing(rollGame, "A")),
 				after: playing(seven, "A"),
-				action: Option.some({ seat: "A", kind: "roll", auto: false, partner: Option.none() }),
+				action: Option.some({
+					seat: "A",
+					kind: "roll",
+					auto: false,
+					partner: Option.none(),
+					resource: Option.none(),
+				}),
 			}),
 		).toEqual(["dice-roll", "robber"])
 	})
@@ -320,6 +350,7 @@ describe("cuesForChange", () => {
 					kind: "move-robber",
 					auto: false,
 					partner: Option.none(),
+					resource: Option.none(),
 				}),
 			}),
 		).toEqual(["move-robber"])
@@ -349,6 +380,7 @@ describe("cuesForChange", () => {
 					kind: "propose-trade",
 					auto: false,
 					partner: Option.none(),
+					resource: Option.none(),
 				}),
 			}),
 		).toEqual(["trade-offered"])
@@ -362,6 +394,7 @@ describe("cuesForChange", () => {
 					kind: "propose-trade",
 					auto: false,
 					partner: Option.none(),
+					resource: Option.none(),
 				}),
 			}),
 		).toEqual(["trade-offered"])
@@ -392,6 +425,7 @@ describe("cuesForChange", () => {
 					kind: "respond-trade",
 					auto: false,
 					partner: Option.none(),
+					resource: Option.none(),
 				}),
 			}),
 		).toEqual(["trade-offered"])
@@ -405,6 +439,7 @@ describe("cuesForChange", () => {
 					kind: "respond-trade",
 					auto: false,
 					partner: Option.none(),
+					resource: Option.none(),
 				}),
 			}),
 		).toEqual(["trade-offered", "your-turn"])
@@ -432,6 +467,7 @@ describe("cuesForChange", () => {
 					kind: "propose-trade",
 					auto: false,
 					partner: Option.none(),
+					resource: Option.none(),
 				}),
 			}),
 		).toEqual(["trade-offered"])
@@ -454,6 +490,7 @@ describe("cuesForChange", () => {
 					kind: "respond-trade",
 					auto: false,
 					partner: Option.none(),
+					resource: Option.none(),
 				}),
 			}),
 		).toEqual([])
@@ -467,6 +504,7 @@ describe("cuesForChange", () => {
 					kind: "respond-trade",
 					auto: false,
 					partner: Option.none(),
+					resource: Option.none(),
 				}),
 			}),
 		).toEqual(["your-turn"])
@@ -485,6 +523,7 @@ describe("cuesForChange", () => {
 					kind: "confirm-trade",
 					auto: false,
 					partner: Option.none(),
+					resource: Option.none(),
 				}),
 			}),
 		).toEqual(["trade-completed"])
@@ -501,7 +540,13 @@ describe("cuesForChange", () => {
 			cuesForChange({
 				before: Option.some(playing(game, "A")),
 				after: playing(afterMaritime, "A"),
-				action: Option.some({ seat: "A", kind: "maritime", auto: false, partner: Option.none() }),
+				action: Option.some({
+					seat: "A",
+					kind: "maritime",
+					auto: false,
+					partner: Option.none(),
+					resource: Option.none(),
+				}),
 			}),
 		).toEqual(["trade-completed"])
 	})
@@ -549,7 +594,14 @@ describe("cuesForChange", () => {
 
 		const preWin = winningRoadPurchase()
 		const won = victoryGame()
-		const action: LastAction = { seat: "A", kind: "build", auto: false, partner: Option.none() }
+
+		const action: LastAction = {
+			seat: "A",
+			kind: "build",
+			auto: false,
+			partner: Option.none(),
+			resource: Option.none(),
+		}
 
 		expect(
 			cuesForChange({
@@ -571,7 +623,13 @@ describe("cuesForChange", () => {
 			cuesForChange({
 				before: Option.some(playing(game, "B")),
 				after: playing(next, "B"),
-				action: Option.some({ seat: "A", kind: "end-turn", auto: false, partner: Option.none() }),
+				action: Option.some({
+					seat: "A",
+					kind: "end-turn",
+					auto: false,
+					partner: Option.none(),
+					resource: Option.none(),
+				}),
 			}),
 		).toEqual(["your-turn"])
 
@@ -579,7 +637,13 @@ describe("cuesForChange", () => {
 			cuesForChange({
 				before: Option.some(playing(game, "C")),
 				after: playing(next, "C"),
-				action: Option.some({ seat: "A", kind: "end-turn", auto: false, partner: Option.none() }),
+				action: Option.some({
+					seat: "A",
+					kind: "end-turn",
+					auto: false,
+					partner: Option.none(),
+					resource: Option.none(),
+				}),
 			}),
 		).toEqual([])
 	})

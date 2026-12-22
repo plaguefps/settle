@@ -107,11 +107,38 @@ const lossNews = ({ old, next, action }: Views): Option.Option<News> => {
 		case "move-robber":
 		case "choose-victim":
 			return Option.some({ title: `${seatName(seat)} took a card from you`, note, seat, wait: 0 })
-		case "play-monopoly":
-			return Option.some({ title: `${seatName(seat)} played Monopoly`, note, seat, wait: 0 })
 		default:
 			return Option.none()
 	}
+}
+
+/** The cards a Monopoly took have landed by now. On a phone the news lies over the hands they cross. */
+const untilTaken = 1100
+
+/** A Monopoly touches every hand, so all but its player read what it named and what it took. */
+const monopolyNews = ({ old, next, action }: Views): Option.Option<News> => {
+	const { seat, resource } = action
+
+	const countIn = (view: PlayerView) =>
+		Array.findFirst(view.seats, ({ id }) => id === seat).pipe(
+			Option.match({ onNone: () => 0, onSome: ({ handCount }) => handCount }),
+		)
+
+	return resource.pipe(
+		Option.filter(() => action.kind === "play-monopoly" && seat !== next.own.id),
+		Option.map(named => {
+			const lost = old.own.hand[named] - next.own.hand[named]
+			const taken = countIn(next) - countIn(old)
+			const others = taken === 0 ? `Nobody had any ${named}.` : `They took ${taken} ${named}.`
+
+			return {
+				title: `${seatName(seat)} played Monopoly`,
+				note: lost > 0 ? `You lost ${lost} ${named}.` : others,
+				seat,
+				wait: untilTaken,
+			}
+		}),
+	)
 }
 
 const awardNews = ({ old, next }: Views): Option.Option<News> =>
@@ -157,6 +184,7 @@ export const newsOf = ({ wasAbsent, absent, ...change }: NewsOfInput): Option.Op
 		Option.flatMap(views =>
 			Option.firstSomeOf([
 				lossNews(views),
+				monopolyNews(views),
 				awardNews(views),
 				drawnNews(views),
 				Array.findFirst(

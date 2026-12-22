@@ -17,11 +17,17 @@ type ChangeInput = {
 	readonly kind: LastAction["kind"]
 }
 
-/** One move by seat A, as `viewer`'s browser sees it. */
+/** One move by seat A, as `viewer`'s browser sees it. Every Monopoly here names ore. */
 const change = ({ before, after, viewer, kind }: ChangeInput) => ({
 	before: Option.some(playing(before, viewer)),
 	after: playing(after, viewer),
-	action: Option.some({ seat: "A" as const, kind, auto: false, partner: Option.none() }),
+	action: Option.some({
+		seat: "A" as const,
+		kind,
+		auto: false,
+		partner: Option.none(),
+		resource: kind === "play-monopoly" ? Option.some("ore" as const) : Option.none(),
+	}),
 })
 
 const newsFor = (input: ChangeInput) => newsOf({ ...change(input), wasAbsent: [], absent: [] })
@@ -52,28 +58,41 @@ const withOre = (game: Game, seat: SeatId, ore: number): Game =>
 	})
 
 describe("news", () => {
-	it("tells a player what a Monopoly took from them, and nobody else", () => {
-		const game = withOre(
-			withOre(developmentGame({ card: "monopoly", beforeRoll: false }), "B", 4),
-			"C",
-			0,
-		)
+	it("tells every other player what a Monopoly named, and what it took", () => {
+		/** What each seat reads when A names ore and B holds `held` of it. */
+		const told = (held: number) => {
+			const game = withOre(
+				withOre(developmentGame({ card: "monopoly", beforeRoll: false }), "B", held),
+				"C",
+				0,
+			)
 
-		const ore = Option.getOrThrow(
-			Array.findFirst(
-				turnOf(playing(game, "A")).plays,
-				play => play.kind === "play-monopoly" && play.resource === "ore",
-			),
-		)
+			const ore = Option.getOrThrow(
+				Array.findFirst(
+					turnOf(playing(game, "A")).plays,
+					play => play.kind === "play-monopoly" && play.resource === "ore",
+				),
+			)
 
-		const told = (viewer: SeatId) =>
-			newsFor({ before: game, after: after(game, ore), viewer, kind: "play-monopoly" })
+			return Array.map(["A", "B", "C"] as const, viewer =>
+				newsFor({
+					before: game,
+					after: after(game, ore),
+					viewer,
+					kind: "play-monopoly",
+				}),
+			)
+		}
 
-		expect(told("B")).toEqual(
-			Option.some({ title: "Red played Monopoly", note: "You lost 4 ore.", seat: "A", wait: 0 }),
-		)
-		expect(told("A")).toEqual(Option.none())
-		expect(told("C")).toEqual(Option.none())
+		const news = (note: string) =>
+			Option.some({ title: "Red played Monopoly", note, seat: "A", wait: 1100 })
+
+		expect(told(4)).toEqual([Option.none(), news("You lost 4 ore."), news("They took 4 ore.")])
+		expect(told(0)).toEqual([
+			Option.none(),
+			news("Nobody had any ore."),
+			news("Nobody had any ore."),
+		])
 	})
 
 	it("names a drawn card to its buyer alone", () => {
@@ -106,6 +125,7 @@ describe("news", () => {
 				kind: "roll" as const,
 				auto: true,
 				partner: Option.none(),
+				resource: Option.none(),
 			}),
 			absent: ["B"] as const,
 		}

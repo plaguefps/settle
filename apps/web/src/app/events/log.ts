@@ -324,7 +324,7 @@ const cardKinds = {
  * Lines for a purchase, a played card or a bank exchange. Only the buyer reads
  * which card it bought. An exchange reads its counts from the public bank.
  */
-const actionLines = ({ old, next, viewer }: Change, { seat, kind }: LastAction) => {
+const actionLines = ({ old, next, viewer }: Change, { seat, kind, resource }: LastAction) => {
 	const name = nameFor(viewer)
 
 	switch (kind) {
@@ -344,7 +344,10 @@ const actionLines = ({ old, next, viewer }: Change, { seat, kind }: LastAction) 
 		case "play-monopoly":
 		case "play-year-of-plenty":
 			return [
-				`${name(seat)} played ${developmentWords[cardKinds[kind]].one}`,
+				`${name(seat)} played ${developmentWords[cardKinds[kind]].one}${Option.match(resource, {
+					onNone: () => "",
+					onSome: named => ` on ${named}`,
+				})}`,
 				...gainLines(old.own.hand, next.own.hand),
 				// Only a Monopoly takes cards, and it takes every one of its resource.
 				...Array.map(

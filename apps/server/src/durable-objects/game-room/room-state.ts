@@ -233,7 +233,12 @@ const openQueuedDiscards = (room: Schema.Json): Schema.Json =>
 	})
 
 /** Layouts 1 to 3 predate clocks, and their last action has no `auto` flag. */
-const { auto: _auto, partner: _partner, ...legacyActionFields } = LastAction.fields
+const {
+	auto: _auto,
+	partner: _partner,
+	resource: _resource,
+	...legacyActionFields
+} = LastAction.fields
 
 const LegacyPlacing = Schema.Struct(placingFields)
 
@@ -292,6 +297,7 @@ const upgradeLegacy = (room: LegacyRoom): RoomState => {
 								...action,
 								auto: false,
 								partner: Option.none(),
+								resource: Option.none(),
 							}))
 						: Option.none(),
 				clock: idleClock,
@@ -591,6 +597,7 @@ export const step = ({ room, seat, message }: StepInput): Result.Result<RoomStat
 			kind: attempt.kind,
 			auto: false,
 			partner: attempt.kind === "confirm-trade" ? Option.some(attempt.partner) : Option.none(),
+			resource: attempt.kind === "play-monopoly" ? Option.some(attempt.resource) : Option.none(),
 		}),
 	})
 }

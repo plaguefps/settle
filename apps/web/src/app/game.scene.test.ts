@@ -1629,7 +1629,9 @@ describe("log in every tab", () => {
 			assert(cardCount(handOf(after.game, "A"))).toBeGreaterThan(cardCount(before))
 
 			logsRead(room, everySeat, viewer => [
-				`${named(viewer, "A")} played ${card === "monopoly" ? "Monopoly" : "Year of Plenty"}`,
+				`${named(viewer, "A")} played ${
+					attempt.kind === "play-monopoly" ? `Monopoly on ${attempt.resource}` : "Year of Plenty"
+				}`,
 				...changeOf(viewer),
 			])
 		})

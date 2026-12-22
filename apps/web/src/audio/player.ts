@@ -1,4 +1,15 @@
-import { Array, Context, Deferred, Effect, Layer, Option, Random, Result, Schema } from "effect"
+import {
+	Array,
+	Context,
+	Deferred,
+	Effect,
+	Layer,
+	Option,
+	Predicate,
+	Random,
+	Result,
+	Schema,
+} from "effect"
 import { HttpClient } from "effect/http"
 import { KeyValueStore } from "effect/persistence"
 import { Command, Component } from "effect/ui"
@@ -82,10 +93,38 @@ export const setMutedLayer = SetMuted.toLayer(
 /** All audio Command implementations, requiring {@link AudioPlayer}. */
 export const audioCommands = Layer.mergeAll(playSoundsLayer, stopSoundLayer, setMutedLayer)
 
+/**
+ * Tells an iPhone what the game's sound is. As `playback` it is heard with the
+ * phone on silent, as a video's is, but stops music from another app. So a
+ * muted game asks for `ambient`, which leaves that music alone. Only Safari
+ * has an audio session.
+ */
+const declareSession = (muted: boolean) => {
+	const { navigator } = globalThis
+
+	if (!Predicate.hasProperty(navigator, "audioSession")) return
+	const { audioSession } = navigator
+
+	if (Predicate.hasProperty(audioSession, "type"))
+		audioSession.type = muted ? "ambient" : "playback"
+}
+
+/** Read through a function, since awaiting `resume` changes it. */
+const isRunning = ({ state }: AudioContext) => state === "running"
+
 type AudioNodes = {
 	readonly context: AudioContext
 	readonly gain: GainNode
 }
+
+/**
+ * What may start audio. A browser takes a mouse's `pointerdown` as the user's
+ * act, but a finger's only once it lifts, so `touchend` and `click` are here too.
+ */
+const gestures = ["pointerdown", "touchend", "click", "keydown"] as const
+
+/** How long a sound waits for audio to start. After that its moment has passed. */
+const patience = "300 millis"
 
 /**
  * Web Audio API implementation of {@link AudioPlayer}.
@@ -127,6 +166,8 @@ export const browserAudioLayer: Layer.Layer<
 
 			return Result.match(
 				Result.try(() => {
+					declareSession(muted)
+
 					const context = new Ctor.value()
 					const gain = context.createGain()
 
@@ -152,7 +193,8 @@ export const browserAudioLayer: Layer.Layer<
 			Option.map(ensureContext(), ({ context }) => {
 				Deferred.doneUnsafe(unlocked, Effect.succeed(context))
 
-				if (context.state === "suspended")
+				// A phone also interrupts audio for a call or another app, and the next gesture brings it back.
+				if (context.state !== "running" && context.state !== "closed")
 					void context.resume().then(
 						() => true,
 						() => false,
@@ -163,16 +205,16 @@ export const browserAudioLayer: Layer.Layer<
 		yield* Effect.acquireRelease(
 			Effect.sync(() => {
 				Option.map(Option.fromNullishOr(globalThis.window), win => {
-					win.addEventListener("pointerdown", unlock, { passive: true })
-					win.addEventListener("keydown", unlock, { passive: true })
+					for (const gesture of gestures)
+						win.addEventListener(gesture, unlock, { passive: true, capture: true })
 				})
 			}),
 			() =>
 				Effect.sync(() => {
 					closed = true
 					Option.map(Option.fromNullishOr(globalThis.window), win => {
-						win.removeEventListener("pointerdown", unlock)
-						win.removeEventListener("keydown", unlock)
+						for (const gesture of gestures)
+							win.removeEventListener(gesture, unlock, { capture: true })
 					})
 
 					for (const sources of active.values())
@@ -267,10 +309,14 @@ export const browserAudioLayer: Layer.Layer<
 				const { after } = soundCatalog[sound]
 				const due = context.currentTime + after / 1000
 
-				if (context.state === "suspended")
-					yield* Effect.tryPromise(() => context.resume()).pipe(Effect.ignore)
+				// Before the first gesture `resume` may never answer, and its sounds would then all play at once.
+				if (context.state !== "running")
+					yield* Effect.tryPromise(() => context.resume()).pipe(
+						Effect.timeout(patience),
+						Effect.ignore,
+					)
 
-				if (muted || closed) return
+				if (muted || closed || !isRunning(context)) return
 				const spec = soundCatalog[sound]
 				const buffer = yield* loadBuffer(context, spec.src)
 
@@ -318,6 +364,7 @@ export const browserAudioLayer: Layer.Layer<
 			Effect.sync(() => {
 				muted = nextMuted
 				Option.map(audio, ({ gain }) => {
+					declareSession(nextMuted)
 					gain.gain.value = nextMuted ? 0 : 1
 				})
 			}).pipe(Effect.andThen(store.set(mutedStorageKey, nextMuted).pipe(Effect.ignore)))

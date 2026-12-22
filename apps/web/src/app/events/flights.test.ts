@@ -1,5 +1,5 @@
-import type { Dice, SeatId } from "@settle/game-engine"
-import type { RoomSnapshot } from "@settle/protocol"
+import type { CardVector, Dice, PlayerView, SeatId, TurnAttempt } from "@settle/game-engine"
+import type { LastAction, RoomSnapshot } from "@settle/protocol"
 import {
 	attemptPlacement,
 	attemptTurn,
@@ -14,8 +14,10 @@ import {
 } from "@settle/game-engine"
 import { Array, Option } from "effect"
 import { describe, expect, it } from "vite-plus/test"
-import { frameOf, rollGame } from "../../../test/fixtures/room-fixture"
-import { arrivingAt, type Flight, flightsOf, landedHand } from "./flights"
+import { purchaseGame } from "../../../test/fixtures/game-fixture"
+import { frameOf, offerGame, rollGame } from "../../../test/fixtures/room-fixture"
+import { cardsOf } from "../../lib/cards"
+import { arrivingAt, type Flight, flightsOf, landedBank, landedHand } from "./flights"
 
 const stageFor = (game: Game, viewer: SeatId) => frameOf({ game, viewer, version: 5 }).stage
 
@@ -226,6 +228,147 @@ describe("the cards of a second settlement", () => {
 			true,
 			false,
 			true,
+		])
+	})
+})
+
+/** The game after seat `by` made the move that `find` picks from its own view. */
+const moved = (game: Game, by: SeatId, find: (view: PlayerView) => TurnAttempt) => {
+	const result = attemptTurn({ game, attempt: find(viewOf(game, by)) })
+
+	if (result.kind !== "accepted") throw new Error(result.reason.kind)
+
+	return result.game
+}
+
+type Move = { readonly before: Game; readonly after: Game; readonly action: LastAction }
+
+const flightsAfter = ({ before, after, action }: Move, viewer: SeatId) =>
+	flightsOf({
+		before: Option.some(stageFor(before, viewer)),
+		after: stageFor(after, viewer),
+		action: Option.some(action),
+		version: 5,
+	})
+
+/** Every tab sees the same cards leave, and without them every count is what it was, or less what was given. */
+const settlesUp = (move: Move) => {
+	const flights = flightsAfter(move, "A")
+
+	for (const seat of seats) {
+		expect(flightsAfter(move, seat)).toEqual(flights)
+
+		const left = Array.filter(flights, ({ from }) => from.kind === "seat" && from.seat === seat)
+		const old = viewOf(move.before, seat).own.hand
+
+		expect(landedHand({ flights, seat })(viewOf(move.after, seat).own.hand)).toEqual(
+			cardsOf(
+				resource => old[resource] - Array.filter(left, ({ card }) => card === resource).length,
+			),
+		)
+	}
+
+	const drawn = Array.filter(flights, ({ from }) => from.kind === "bank")
+	const { bank } = viewOf(move.before, "A")
+
+	expect(landedBank(flights)(viewOf(move.after, "A").bank)).toEqual(
+		cardsOf(
+			resource => bank[resource] - Array.filter(drawn, ({ card }) => card === resource).length,
+		),
+	)
+
+	return Array.map(flights, ({ card, from, to }) => ({ card, from, to }))
+}
+
+const seatA = { kind: "seat", seat: "A" } as const
+
+const seatB = { kind: "seat", seat: "B" } as const
+
+const bank = { kind: "bank" } as const
+
+const holding = (game: Game, hands: Partial<Record<SeatId, Partial<CardVector>>>) =>
+	Game.make({
+		...game,
+		seats: Array.map(game.seats, seat => ({
+			...seat,
+			hand: cardsOf(resource => hands[seat.id]?.[resource] ?? 0),
+		})),
+	})
+
+describe("the cards a move gives away", () => {
+	it("fly from the hand that discards them to the bank", () => {
+		const before = rolled(holding(rollGame, { A: { wool: 5, ore: 3 }, B: { brick: 2 } }), [3, 4])
+
+		const after = moved(before, "A", ({ turn }) => {
+			if (turn.kind !== "discarding") throw new Error("Expected a discard")
+
+			return {
+				kind: "discard",
+				expected: turn.expected,
+				cards: cardsOf(resource => ({ lumber: 0, wool: 3, grain: 0, brick: 0, ore: 1 })[resource]),
+			}
+		})
+
+		expect(
+			settlesUp({
+				before,
+				after,
+				action: { seat: "A", kind: "discard", auto: false, partner: Option.none() },
+			}),
+		).toEqual([
+			...Array.makeBy(3, () => ({ card: "wool", from: seatA, to: bank })),
+			{ card: "ore", from: seatA, to: bank },
+		])
+	})
+
+	it("fly both ways between the players of a trade", () => {
+		const offered = offerGame()
+
+		const before = moved(offered, "B", ({ turn }) => {
+			if (turn.kind !== "responding") throw new Error("Expected an offer")
+
+			return Option.getOrThrow(turn.accept)
+		})
+
+		const after = moved(before, "A", ({ turn }) => {
+			if (turn.kind !== "offering") throw new Error("Expected an answer")
+
+			return Array.getUnsafe(turn.confirmations, 0)
+		})
+
+		expect(
+			settlesUp({
+				before,
+				after,
+				action: { seat: "A", kind: "confirm-trade", auto: false, partner: Option.some("B") },
+			}),
+		).toEqual([
+			{ card: "brick", from: seatA, to: seatB },
+			{ card: "ore", from: seatB, to: seatA },
+		])
+	})
+
+	it("fly to the bank in a trade with it, and what it gives flies back", () => {
+		const before = holding(purchaseGame(), { A: { grain: 4 } })
+
+		const after = moved(before, "A", ({ turn }) => {
+			if (turn.kind !== "actions") throw new Error("Expected actions")
+
+			// The fixture has no port, so the bank asks four for one.
+			return Option.getOrThrow(
+				Array.findFirst(turn.maritime, ({ terms }) => terms.receive.ore === 1),
+			)
+		})
+
+		expect(
+			settlesUp({
+				before,
+				after,
+				action: { seat: "A", kind: "maritime", auto: false, partner: Option.none() },
+			}),
+		).toEqual([
+			...Array.makeBy(4, () => ({ card: "grain", from: seatA, to: bank })),
+			{ card: "ore", from: bank, to: seatA },
 		])
 	})
 })

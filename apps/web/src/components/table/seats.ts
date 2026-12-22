@@ -3,7 +3,13 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { cva } from "class-variance-authority"
 import { Array, Option } from "effect"
-import { arrivingAt, isDevelopment } from "../../app/events/flights"
+import {
+	arrivingAt,
+	type AwardCard,
+	type FlightCard,
+	isAward,
+	isDevelopment,
+} from "../../app/events/flights"
 import { type Message } from "../../app/message"
 import { type Place } from "../../app/table/places"
 import { pointsOf, type Screen, type Table } from "../../app/table/screen"
@@ -57,10 +63,18 @@ export const playersOf = ({ table, bots, absent, ui }: Screen): ReadonlyArray<Pl
 	/** How many cards of each back are still on their way to a seat. */
 	const arriving = (seat: SeatId) => {
 		const flights = arrivingAt({ flights: ui.flights, seat })
-		const development = Array.filter(flights, ({ card }) => isDevelopment(card)).length
 
-		return { development, cards: flights.length - development }
+		const count = (kind: (card: FlightCard) => boolean) =>
+			Array.filter(flights, ({ card }) => kind(card)).length
+
+		const development = count(isDevelopment)
+
+		return { development, cards: flights.length - development - count(isAward) }
 	}
+
+	/** Whether a plaque has yet to reach the seat that won it. */
+	const awaits = (seat: SeatId, award: AwardCard) =>
+		Array.some(arrivingAt({ flights: ui.flights, seat }), ({ card }) => card === award)
 
 	/** Whether the tiles still owe a seat cards. A trade that lands later is no part of the roll. */
 	const owed = (seat: SeatId) =>
@@ -107,9 +121,9 @@ export const playersOf = ({ table, bots, absent, ui }: Screen): ReadonlyArray<Pl
 		development: Math.max(0, seat.developmentCount - arriving(seat.id).development),
 		points: pointsOf(table.view)(seat),
 		roadLength: seat.roadLength,
-		longestRoad: seat.longestRoad,
+		longestRoad: seat.longestRoad && !awaits(seat.id, "longest-road"),
 		playedKnights: seat.playedKnights,
-		largestArmy: seat.largestArmy,
+		largestArmy: seat.largestArmy && !awaits(seat.id, "largest-army"),
 	}))
 }
 

@@ -85,6 +85,9 @@ export const harvestOf = (change: Change, version: number): Option.Option<typeof
 		})),
 	)
 
+/** The plaque has reached its new holder by now. */
+const untilAwarded = 950
+
 type Award = { readonly key: "longestRoad" | "largestArmy"; readonly name: string }
 
 const awards = [
@@ -121,7 +124,7 @@ const awardNews = ({ old, next }: Views): Option.Option<News> =>
 				title: id === next.own.id ? `You have ${name}` : `${seatName(id)} has ${name}`,
 				note: "It is worth 2 points.",
 				seat: id,
-				wait: 0,
+				wait: untilAwarded,
 			})),
 		),
 	)

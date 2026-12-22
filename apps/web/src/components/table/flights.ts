@@ -2,13 +2,14 @@ import type { SeatId } from "@settle/game-engine"
 import type { Html } from "effect/ui/html"
 import { Array, Effect, Option, Schema } from "effect"
 import { Mount } from "effect/ui"
-import { type Flight, FlightCard, isDevelopment, Spot } from "../../app/events/flights"
+import { type Flight, FlightCard, isAward, isDevelopment, Spot } from "../../app/events/flights"
 import { Message } from "../../app/message"
 import { type Screen } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
 import { developmentCard, developmentFace, developmentSize } from "../hand/development-card"
 import { glyph } from "../ui/glyph"
 import { cardFace } from "../ui/styles"
+import { flyingPlaque } from "./awards"
 import { flightMillis, flightPath, type Pose, turning } from "./flight-path"
 
 const find = (root: ParentNode, selector: string) =>
@@ -16,8 +17,14 @@ const find = (root: ParentNode, selector: string) =>
 
 const backsOf = (page: Document, seat: SeatId) => find(page, `#seat-${seat} [data-slot="backs"]`)
 
-/** What a card lands on: a pile of the bank, another player's fan of backs, or this hand's stack of its kind. */
+/** What a card lands on: a plaque's place, a pile of the bank, another player's fan of backs, or this hand's stack of its kind. */
 const landingOf = (page: Document, spot: Spot, card: FlightCard) => {
+	if (isAward(card))
+		return Option.orElse(
+			spot.kind === "seat" ? find(page, `#seat-${spot.seat} [data-race="${card}"]`) : Option.none(),
+			() => find(page, `[data-slot="bank"] [data-race="${card}"]`),
+		)
+
 	switch (spot.kind) {
 		case "hex":
 			return Option.none()
@@ -38,8 +45,9 @@ const landingOf = (page: Document, spot: Spot, card: FlightCard) => {
 }
 
 /** The side a card shows at a spot. Only its own player reads a hand, and nobody the pile. */
-const sideAt = (page: Document, spot: Spot) =>
-	spot.kind === "deck" || (spot.kind === "seat" && Option.isSome(backsOf(page, spot.seat)))
+const sideAt = (page: Document, spot: Spot, card: FlightCard) =>
+	!isAward(card) &&
+	(spot.kind === "deck" || (spot.kind === "seat" && Option.isSome(backsOf(page, spot.seat))))
 		? "back"
 		: "face"
 
@@ -60,6 +68,14 @@ type PoseInput = { readonly spot: Spot; readonly card: FlightCard; readonly node
 
 const poseOf = ({ spot, card, node }: PoseInput): Option.Option<Pose> => {
 	const page = node.ownerDocument
+
+	// A plaque is one size everywhere, and lies straight.
+	if (isAward(card))
+		return Option.map(landingOf(page, spot, card), landing => ({
+			...middleOf(landing),
+			scale: 1,
+			tilt: 0,
+		}))
 
 	if (spot.kind === "hex")
 		return Option.fromNullishOr(
@@ -153,7 +169,10 @@ export const FlyCard = Mount.make(
 			const page = node.ownerDocument
 
 			if (!isWatched(page)) return
-			yield* Effect.sleep(wait)
+			// A plaque lies in sight where it was until it leaves, for nothing else lies there.
+			const delay = isAward(card) ? wait : 0
+
+			yield* Effect.sleep(wait - delay)
 			const landing = landingOf(page, to, card)
 
 			const ends = Option.all({
@@ -163,7 +182,7 @@ export const FlyCard = Mount.make(
 
 			if (Option.isNone(ends)) return
 
-			const timing = { duration: flightMillis, fill: "both" } as const
+			const timing = { duration: flightMillis, delay, fill: "both" } as const
 
 			const flight = yield* Effect.acquireRelease(
 				Effect.sync(() =>
@@ -177,8 +196,8 @@ export const FlyCard = Mount.make(
 				faces.animate(
 					[
 						...turning({
-							from: sideAt(page, from),
-							to: sideAt(page, to),
+							from: sideAt(page, from, card),
+							to: sideAt(page, to, card),
 							over: faceDown ? "back" : "face",
 						}),
 					],
@@ -188,7 +207,7 @@ export const FlyCard = Mount.make(
 
 			yield* Effect.tryPromise(() => flight.finished).pipe(
 				// A tab put away mid-flight stops its animations. The card still lands.
-				Effect.timeout(flightMillis * 2),
+				Effect.timeout(delay + flightMillis * 2),
 				Effect.ignore,
 			)
 			Option.map(landing, element => absorb(element, card))
@@ -196,6 +215,12 @@ export const FlyCard = Mount.make(
 )
 
 const size = cn("h-28 w-19.5 laptop:h-23 laptop:w-15 phone:h-20.5 phone:w-13.5")
+
+const sizeOf = (card: FlightCard) => {
+	if (isAward(card)) return cn("h-8 w-34.5 phone:h-7 phone:w-25")
+
+	return isDevelopment(card) ? developmentSize : size
+}
 
 const side = cn(
 	"absolute inset-0 grid place-items-center rounded-xl border-5 border-white shadow-card backface-hidden laptop:border-4 phone:rounded-lg phone:border-3",
@@ -206,6 +231,8 @@ const faceOf = (h: Html.H<Message>, card: FlightCard) => {
 	if (card === "unknown") return h.span.class(cn(side, "bg-back"))
 
 	if (card === "unknown-development") return h.span.class(cn(side, "bg-dev"))
+
+	if (isAward(card)) return flyingPlaque({ card, h })
 
 	if (isDevelopment(card))
 		return h.span
@@ -221,12 +248,7 @@ const flyingCard = (h: Html.H<Message>, { id, card, from, to, wait, faceDown }: 
 	h.div
 		.key(id)
 		.attrs({ "data-slot": "flying-card", "data-flight-id": id })
-		.class(
-			cn(
-				isDevelopment(card) ? developmentSize : size,
-				"absolute top-0 left-0 opacity-0 will-change-transform",
-			),
-		)
+		.class(cn(sizeOf(card), "absolute top-0 left-0 opacity-0 will-change-transform"))
 		.onMount(FlyCard({ id, card, from, to, wait, faceDown }))
 		.children(
 			h.div

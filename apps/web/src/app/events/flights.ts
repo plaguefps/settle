@@ -7,7 +7,7 @@ import {
 	terrainResource,
 } from "@settle/game-engine"
 import { type Board, HexId, Resource } from "@settle/game-model"
-import { Array, Option, Schema } from "effect"
+import { Array, Equal, Option, Schema } from "effect"
 import { cardsOf } from "../../lib/cards"
 import { boughtCard, offerOf, tradeOf } from "./log"
 
@@ -23,13 +23,25 @@ export type Spot = typeof Spot.Type
 
 const DrawnCard = Schema.Literals([...DevelopmentCard.literals, "unknown-development"])
 
-/** What flies: a resource or a development card, or one this seat may not know. */
-export const FlightCard = Schema.Literals([...Resource.literals, "unknown", ...DrawnCard.literals])
+export const AwardCard = Schema.Literals(["longest-road", "largest-army"])
+
+export type AwardCard = typeof AwardCard.Type
+
+/** What flies: a resource or a development card, one this seat may not know, or the plaque of an award. */
+export const FlightCard = Schema.Literals([
+	...Resource.literals,
+	"unknown",
+	...DrawnCard.literals,
+	...AwardCard.literals,
+])
 
 export type FlightCard = typeof FlightCard.Type
 
 /** Whether a card is a development card, which has its own back and its own count. */
 export const isDevelopment = Schema.is(DrawnCard)
+
+/** Whether it is the plaque of an award, which no hand or count holds. */
+export const isAward = Schema.is(AwardCard)
 
 /** One card on its way over the table. Until it lands, the counts at its end leave it out. */
 export const Flight = Schema.Struct({
@@ -206,6 +218,28 @@ const drawn = ({ old, next, buyer }: DrawnInput): Route => ({
 	to: seatSpot(buyer),
 })
 
+const awardKeys = [
+	{ card: "longest-road", key: "longestRoad" },
+	{ card: "largest-army", key: "largestArmy" },
+] as const
+
+type PlaquesInput = Pick<TakenInput, "old" | "next">
+
+/** The awards that changed hands. One that nobody holds lies by the bank. */
+const plaques = ({ old, next }: PlaquesInput): ReadonlyArray<Route> =>
+	Array.flatMap(awardKeys, ({ card, key }) => {
+		const holder = (stage: PlayingStage) =>
+			Option.map(
+				Array.findFirst(stage.view.seats, seat => seat[key]),
+				({ id }) => id,
+			)
+
+		const spotOf = Option.match({ onNone: () => bankSpot, onSome: seatSpot })
+		const [from, to] = [holder(old), holder(next)]
+
+		return Equal.equals(from, to) ? [] : [{ card, from: spotOf(from), to: spotOf(to) }]
+	})
+
 type ExchangedInput = {
 	readonly old: PlayingStage
 	readonly next: PlayingStage
@@ -287,7 +321,12 @@ const leavingBetween = ({
 			Option.match(action, {
 				onNone: () => [],
 				onSome: action =>
-					after.kind === "playing" ? exchanged({ old, next: after, action, paid }) : [],
+					after.kind === "playing"
+						? [
+								...exchanged({ old, next: after, action, paid }),
+								...inTurn(afterLanding)(plaques({ old, next: after })),
+							]
+						: [],
 			}),
 		onSome: number =>
 			inTurn(afterDice)(
@@ -309,7 +348,8 @@ const leavingBetween = ({
 /**
  * The cards that changed hands between two views: what the tiles paid for a roll or a second
  * settlement in setup, what a player discarded or paid for what they built or bought, both sides of
- * a trade, and what a theft, a Monopoly or a Year of Plenty brought.
+ * a trade, and what a theft, a Monopoly or a Year of Plenty brought. An award that changed holders
+ * goes with them.
  */
 export const flightsOf = ({ version, ...change }: FlightsOfInput): ReadonlyArray<Flight> =>
 	Array.map(leavingBetween(change), (leaving, index) => ({

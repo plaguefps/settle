@@ -58,6 +58,6 @@ export const bank = ({ screen: { table, ui }, seats, h }: BankInput) => {
 						)
 				}),
 			),
-			...openAwards({ seats, h }),
+			...openAwards({ seats, flights: ui.flights, h }),
 		)
 }

@@ -82,10 +82,22 @@ export const setMutedLayer = SetMuted.toLayer(
 /** All audio Command implementations, requiring {@link AudioPlayer}. */
 export const audioCommands = Layer.mergeAll(playSoundsLayer, stopSoundLayer, setMutedLayer)
 
+/** Read through a function, since awaiting `resume` changes it. */
+const isRunning = ({ state }: AudioContext) => state === "running"
+
 type AudioNodes = {
 	readonly context: AudioContext
 	readonly gain: GainNode
 }
+
+/**
+ * What may start audio. A browser takes a mouse's `pointerdown` as the user's
+ * act, but a finger's only once it lifts, so `touchend` and `click` are here too.
+ */
+const gestures = ["pointerdown", "touchend", "click", "keydown"] as const
+
+/** How long a sound waits for audio to start. After that its moment has passed. */
+const patience = "300 millis"
 
 /**
  * Web Audio API implementation of {@link AudioPlayer}.
@@ -152,7 +164,8 @@ export const browserAudioLayer: Layer.Layer<
 			Option.map(ensureContext(), ({ context }) => {
 				Deferred.doneUnsafe(unlocked, Effect.succeed(context))
 
-				if (context.state === "suspended")
+				// A phone also interrupts audio for a call or another app, and the next gesture brings it back.
+				if (context.state !== "running" && context.state !== "closed")
 					void context.resume().then(
 						() => true,
 						() => false,
@@ -163,16 +176,16 @@ export const browserAudioLayer: Layer.Layer<
 		yield* Effect.acquireRelease(
 			Effect.sync(() => {
 				Option.map(Option.fromNullishOr(globalThis.window), win => {
-					win.addEventListener("pointerdown", unlock, { passive: true })
-					win.addEventListener("keydown", unlock, { passive: true })
+					for (const gesture of gestures)
+						win.addEventListener(gesture, unlock, { passive: true, capture: true })
 				})
 			}),
 			() =>
 				Effect.sync(() => {
 					closed = true
 					Option.map(Option.fromNullishOr(globalThis.window), win => {
-						win.removeEventListener("pointerdown", unlock)
-						win.removeEventListener("keydown", unlock)
+						for (const gesture of gestures)
+							win.removeEventListener(gesture, unlock, { capture: true })
 					})
 
 					for (const sources of active.values())
@@ -267,10 +280,14 @@ export const browserAudioLayer: Layer.Layer<
 				const { after } = soundCatalog[sound]
 				const due = context.currentTime + after / 1000
 
-				if (context.state === "suspended")
-					yield* Effect.tryPromise(() => context.resume()).pipe(Effect.ignore)
+				// Before the first gesture `resume` may never answer, and its sounds would then all play at once.
+				if (context.state !== "running")
+					yield* Effect.tryPromise(() => context.resume()).pipe(
+						Effect.timeout(patience),
+						Effect.ignore,
+					)
 
-				if (muted || closed) return
+				if (muted || closed || !isRunning(context)) return
 				const spec = soundCatalog[sound]
 				const buffer = yield* loadBuffer(context, spec.src)
 

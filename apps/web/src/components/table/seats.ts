@@ -354,7 +354,12 @@ export const seat = ({ player, place, speech, h }: SeatInput) =>
 				),
 			...speech.pipe(
 				Option.map(({ kind, words }) =>
-					h.div.key(kind).class(speechAt({ place, kind })).children(words),
+					h.div
+						.key(kind)
+						.attr("data-slot", "speech")
+						.attr("data-place", place)
+						.class(speechAt({ place, kind }))
+						.children(words),
 				),
 				Option.toArray,
 			),

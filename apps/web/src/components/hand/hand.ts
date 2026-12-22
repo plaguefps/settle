@@ -15,13 +15,27 @@ import { playsOf } from "./card-choice"
 import { developmentCard, developmentFace } from "./development-card"
 import { type Choice, playOf } from "./mats"
 
-type Fan = { readonly from: number; readonly count: number }
+type Fan = {
+	/** Its place in the hand, from the left. */
+	readonly index: number
+	/** How far that is from the middle of the hand. */
+	readonly from: number
+	readonly count: number
+}
 
-const holder = (h: Html.H<Message>, key: string, { from, count }: Fan) =>
+/**
+ * One stack or card. A hand too wide for its place closes up: each but the first gives way, and slides
+ * under the one before it, so its count stays in sight.
+ */
+const holder = (h: Html.H<Message>, key: string, { index, from, count }: Fan) =>
 	h.li
 		.key(key)
-		.class(cn("held -mx-1.25 phone:-mx-1.5"))
-		.style({ "--from-middle": String(from), "--count": String(count) })
+		.class(cn("held -mx-1.25 flex justify-end *:shrink-0 phone:-mx-1.5", index > 0 && "min-w-0"))
+		.style({
+			"--index": String(index),
+			"--from-middle": String(from),
+			"--count": String(count),
+		})
 
 const stackClass = cn(
 	focusRing,
@@ -59,7 +73,7 @@ type ResourceStacksInput = {
 	readonly landed: CardVector
 	/** The trade this seat may put together, on a view that lets it. */
 	readonly draft: Option.Option<Draft>
-	readonly place: (index: number) => number
+	readonly place: (index: number) => Pick<Fan, "index" | "from">
 	readonly h: Html.H<Message>
 }
 
@@ -113,10 +127,10 @@ const resourceStacks = ({
 	return h.ul
 		.attr("data-slot", "resources")
 		.attr("aria-label", "Your resources")
-		.class(cn("flex items-end empty:hidden"))
+		.class(cn("contents"))
 		.children(
 			...Array.map(held(hand), (resource, index) =>
-				holder(h, resource, { from: place(index), count: Math.max(1, landed[resource]) })
+				holder(h, resource, { ...place(index), count: Math.max(1, landed[resource]) })
 					.attr("data-resource", resource)
 					.attr("aria-hidden", landed[resource] === 0 ? "true" : "false")
 					.children(stack(resource)),
@@ -141,7 +155,7 @@ type DevelopmentCardsInput = {
 	readonly screen: Screen
 	readonly view: PlayerView
 	readonly choice: Choice
-	readonly place: (index: number) => number
+	readonly place: (index: number) => Pick<Fan, "index" | "from">
 	readonly h: Html.H<Message>
 }
 
@@ -173,11 +187,11 @@ const developmentCards = ({ cards, screen, view, choice, place, h }: Development
 	return h.ul
 		.attr("data-slot", "development-cards")
 		.attr("aria-label", "Your development cards")
-		.class(cn("flex items-end empty:hidden"))
+		.class(cn("contents"))
 		.children(
 			...Array.map(cards, (item, index) =>
 				holder(h, `${item.card}-${item.fresh ? "new" : "ready"}`, {
-					from: place(index),
+					...place(index),
 					count: 1,
 				})
 					.attr("data-card", item.card)
@@ -212,12 +226,18 @@ export const handFan = ({ screen, draft, choice, h }: HandInput) => {
 
 	const middle = (stacks + cards.length - 1) / 2
 
+	const place = (index: number) => ({ index, from: index - middle })
+
 	return h.section
 		.attr("data-slot", "hand")
 		.attr("aria-label", "Your hand")
-		.class(cn("mb-2 flex min-h-29.5 max-w-full items-end justify-center phone:min-h-24"))
+		.class(
+			cn(
+				"isolate mb-2 flex min-h-29.5 max-w-full items-end justify-center px-10 phone:min-h-24 phone:px-6",
+			),
+		)
 		.children(
-			resourceStacks({ screen, hand, landed, draft, place: index => index - middle, h }),
+			resourceStacks({ screen, hand, landed, draft, place, h }),
 			...(table.kind === "playing"
 				? Option.match(choice, {
 						onNone: () => [],
@@ -227,7 +247,7 @@ export const handFan = ({ screen, draft, choice, h }: HandInput) => {
 								screen,
 								view: table.view,
 								choice,
-								place: index => stacks + index - middle,
+								place: index => place(stacks + index),
 								h,
 							}),
 						],

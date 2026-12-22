@@ -114,7 +114,9 @@ const middle = <R = never>({ screen, mat, hand, h }: MiddleInput<R>) => {
 
 	return h.div
 		.class(
-			cn("pointer-events-none relative grid min-w-0 justify-items-center *:pointer-events-auto"),
+			cn(
+				"pointer-events-none relative grid min-w-0 grid-cols-1 justify-items-center *:pointer-events-auto",
+			),
 		)
 		.children(
 			h.div

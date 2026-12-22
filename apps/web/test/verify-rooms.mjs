@@ -860,6 +860,13 @@ const chooseResources = (page, press) =>
 		yield* act(page, () => press(wanted))
 	})
 
+/** Presses a card in the hand by its right side: in a full hand the left lies under the card before it. */
+const pressHeld = held =>
+	Effect.gen(function* () {
+		const { width, height } = yield* p(() => held.boundingBox())
+		yield* p(() => held.click({ position: { x: width - 14, y: height / 2 } }))
+	})
+
 const playCard = (seat, tally) =>
 	Effect.gen(function* () {
 		const page = seat.page
@@ -868,7 +875,7 @@ const playCard = (seat, tally) =>
 			const held = page.locator(`#card-${card}`)
 
 			if (!(yield* usable(held))) continue
-			yield* p(() => held.click())
+			yield* pressHeld(held)
 			const play = page.locator(`#play-${card}`)
 
 			if (!(yield* usable(play))) {
@@ -1362,7 +1369,7 @@ const plentyReady = page =>
 		const held = page.locator("#card-year-of-plenty")
 
 		if (!(yield* usable(held))) return false
-		yield* p(() => held.click())
+		yield* pressHeld(held)
 		const ready = yield* usable(page.locator("#play-year-of-plenty"))
 		yield* p(() => page.keyboard.press("Escape"))
 

@@ -152,7 +152,7 @@ const developmentPile = ({ screen, h }: TrayInput) => {
 			.children(
 				h.i.class(cn(pileCard, "translate-x-1 translate-y-0.75")),
 				h.i.class(cn(pileCard, "translate-x-0.5 translate-y-0.5")),
-				h.i.class(pileCard),
+				h.i.attr("data-slot", "card").class(pileCard),
 			),
 		left(h, deck),
 		h.span

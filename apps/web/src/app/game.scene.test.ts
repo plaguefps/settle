@@ -39,7 +39,7 @@ import {
 	victimGame,
 } from "../../test/fixtures/room-fixture"
 import { victoryGame, winningRoadPurchase } from "../../test/fixtures/victory-fixture"
-import { css, refOf, sceneOf, text, type Tab } from "../../test/harness/scene"
+import { css, landCards, refOf, sceneOf, text, type Tab } from "../../test/harness/scene"
 import { PlaySounds, StopSound } from "../audio/player"
 import { CardChoice, CardChoiceEvents } from "../components/hand/card-choice"
 import { DiscardDraft, DiscardDraftEvents } from "../components/hand/discard-draft"
@@ -1089,6 +1089,42 @@ describe("development cards", () => {
 		)
 
 		for (const seat of ["B", "C"] as const) watching(seat, s => s.pipe(namesNoCard))
+	})
+
+	it("keeps a bought card out of the hand until it has flown there", () => {
+		const room = rollingRoom({ table: playing(purchaseGame()), dice: [], watching: everySeat })
+
+		tab(room, "A", (s, seatRoom) => s.click(css("#buy-development")).pipe(seatRoom.answers(1)))
+
+		const { model } = room.watched("A")
+
+		const drawn = {
+			id: "9-3",
+			card: "knight",
+			from: { kind: "deck" },
+			to: { kind: "seat", seat: "A" },
+			wait: 0,
+			faceDown: true,
+		} as const
+
+		const held = css('[data-slot="development-cards"] li')
+
+		sceneOf({
+			model: { ...model, flights: [drawn] },
+			steps: s =>
+				s.expect(held).toHaveText("").pipe(landCards).expect(held).toHaveText("Knight. Next turn"),
+		})
+
+		sceneOf({
+			model: { ...room.watched("B").model, flights: [{ ...drawn, card: "unknown-development" }] },
+			steps: s =>
+				s
+					.expect(css(`${panel("A")} [data-slot="development"]`))
+					.toHaveText("0")
+					.pipe(landCards)
+					.expect(css(`${panel("A")} [data-slot="development"]`))
+					.toHaveText("1"),
+		})
 	})
 
 	for (const beforeRoll of [true, false])

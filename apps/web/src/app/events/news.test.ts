@@ -70,7 +70,7 @@ describe("news", () => {
 			newsFor({ before: game, after: after(game, ore), viewer, kind: "play-monopoly" })
 
 		expect(told("B")).toEqual(
-			Option.some({ title: "Red played Monopoly", note: "You lost 4 ore.", seat: "A" }),
+			Option.some({ title: "Red played Monopoly", note: "You lost 4 ore.", seat: "A", wait: 0 }),
 		)
 		expect(told("A")).toEqual(Option.none())
 		expect(told("C")).toEqual(Option.none())
@@ -84,7 +84,12 @@ describe("news", () => {
 			newsFor({ before: game, after: after(game, buy), viewer, kind: "buy-development" })
 
 		expect(told("A")).toEqual(
-			Option.some({ title: "You drew a Knight", note: "You can play it next turn.", seat: "A" }),
+			Option.some({
+				title: "You drew a Knight",
+				note: "You can play it next turn.",
+				seat: "A",
+				wait: 850,
+			}),
 		)
 		expect(told("B")).toEqual(Option.none())
 	})

@@ -1,23 +1,35 @@
 import type { LastAction, RoomStage } from "@settle/protocol"
-import { type CardVector, SeatId, terrainResource } from "@settle/game-engine"
+import {
+	type CardVector,
+	DevelopmentCard,
+	type PlayerView,
+	SeatId,
+	terrainResource,
+} from "@settle/game-engine"
 import { type Board, HexId, Resource } from "@settle/game-model"
 import { Array, Option, Schema } from "effect"
 import { cardsOf } from "../../lib/cards"
-import { offerOf, tradeOf } from "./log"
+import { boughtCard, offerOf, tradeOf } from "./log"
 
 /** Where a card leaves from or lands. */
 export const Spot = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("hex"), hex: HexId }),
 	Schema.Struct({ kind: Schema.Literal("seat"), seat: SeatId }),
 	Schema.Struct({ kind: Schema.Literal("bank") }),
+	Schema.Struct({ kind: Schema.Literal("deck") }),
 ])
 
 export type Spot = typeof Spot.Type
 
-/** What flies: a resource card, or one this seat may not know. */
-export const FlightCard = Schema.Literals([...Resource.literals, "unknown"])
+const DrawnCard = Schema.Literals([...DevelopmentCard.literals, "unknown-development"])
+
+/** What flies: a resource or a development card, or one this seat may not know. */
+export const FlightCard = Schema.Literals([...Resource.literals, "unknown", ...DrawnCard.literals])
 
 export type FlightCard = typeof FlightCard.Type
+
+/** Whether a card is a development card, which has its own back and its own count. */
+export const isDevelopment = Schema.is(DrawnCard)
 
 /** One card on its way over the table. Until it lands, the counts at its end leave it out. */
 export const Flight = Schema.Struct({
@@ -63,6 +75,9 @@ const inTurn =
 			wait: Math.round(after + index * gap),
 		}))
 	}
+
+const faceDown = (leaving: ReadonlyArray<Leaving>) =>
+	Array.map(leaving, card => ({ ...card, faceDown: true }))
 
 type PlayStage = Exclude<RoomStage, { kind: "lobby" }>
 
@@ -111,6 +126,8 @@ const paidOf = (claims: ReadonlyArray<Route>, paid: CardVector) =>
 	)
 
 const bankSpot: Spot = { kind: "bank" }
+
+const deckSpot: Spot = { kind: "deck" }
 
 const seatSpot = (seat: SeatId): Spot => ({ kind: "seat", seat })
 
@@ -173,6 +190,22 @@ const taken = ({ old, next, taker }: TakenInput): ReadonlyArray<ReadonlyArray<Ro
 	})
 }
 
+type DrawnInput = {
+	readonly old: PlayerView
+	readonly next: PlayerView
+	readonly buyer: SeatId
+}
+
+/** The card a player bought, off the pile. Only the buyer may know which it is. */
+const drawn = ({ old, next, buyer }: DrawnInput): Route => ({
+	card: Option.getOrElse(
+		buyer === next.own.id ? boughtCard(old, next) : Option.none(),
+		() => "unknown-development" as const,
+	),
+	from: deckSpot,
+	to: seatSpot(buyer),
+})
+
 type ExchangedInput = {
 	readonly old: PlayingStage
 	readonly next: PlayingStage
@@ -189,8 +222,14 @@ const exchanged = ({ old, next, action, paid }: ExchangedInput): ReadonlyArray<L
 	switch (action.kind) {
 		case "discard":
 		case "build":
-		case "buy-development":
 			return inTurn(0)(toBank)
+		case "buy-development":
+			return [
+				...inTurn(0)(toBank),
+				...faceDown(
+					inTurn(afterPayment)([drawn({ old: old.view, next: next.view, buyer: action.seat })]),
+				),
+			]
 		case "play-year-of-plenty":
 			return inTurn(0)(carry({ from: bankSpot, to: seat })(paid))
 		case "play-monopoly":
@@ -201,10 +240,7 @@ const exchanged = ({ old, next, action, paid }: ExchangedInput): ReadonlyArray<L
 			)
 		case "choose-victim":
 		case "retry-theft":
-			return Array.map(
-				Array.flatMap(taken({ old, next, taker: action.seat }), inTurn(0)),
-				leaving => ({ ...leaving, faceDown: true }),
-			)
+			return faceDown(Array.flatMap(taken({ old, next, taker: action.seat }), inTurn(0)))
 		case "maritime":
 			return [
 				...inTurn(0)(toBank),

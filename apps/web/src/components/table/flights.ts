@@ -2,10 +2,11 @@ import type { SeatId } from "@settle/game-engine"
 import type { Html } from "effect/ui/html"
 import { Array, Effect, Option, Schema } from "effect"
 import { Mount } from "effect/ui"
-import { type Flight, FlightCard, Spot } from "../../app/events/flights"
+import { type Flight, FlightCard, isDevelopment, Spot } from "../../app/events/flights"
 import { Message } from "../../app/message"
 import { type Screen } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
+import { developmentCard, developmentFace, developmentSize } from "../hand/development-card"
 import { glyph } from "../ui/glyph"
 import { cardFace } from "../ui/styles"
 import { flightMillis, flightPath, type Pose, turning } from "./flight-path"
@@ -22,16 +23,25 @@ const landingOf = (page: Document, spot: Spot, card: FlightCard) => {
 			return Option.none()
 		case "bank":
 			return find(page, `[data-slot="bank"] [data-resource="${card}"]`)
+		case "deck":
+			return find(page, '[data-slot="tray"] [data-piece="development"]')
 		case "seat":
 			return Option.orElse(backsOf(page, spot.seat), () =>
-				find(page, `[data-slot="resources"] [data-resource="${card}"] > *`),
+				find(
+					page,
+					isDevelopment(card)
+						? `[data-slot="development-cards"] [data-card="${card}"][data-fresh="true"] > *`
+						: `[data-slot="resources"] [data-resource="${card}"] > *`,
+				),
 			)
 	}
 }
 
-/** The side a card shows at a spot. Only its own player reads a hand. */
+/** The side a card shows at a spot. Only its own player reads a hand, and nobody the pile. */
 const sideAt = (page: Document, spot: Spot) =>
-	spot.kind === "seat" && Option.isSome(backsOf(page, spot.seat)) ? "back" : "face"
+	spot.kind === "deck" || (spot.kind === "seat" && Option.isSome(backsOf(page, spot.seat)))
+		? "back"
+		: "face"
 
 const middleOf = (element: Element) => {
 	const { left, top, width, height } = element.getBoundingClientRect()
@@ -105,9 +115,13 @@ const swell = (element: HTMLElement, peak: number) => {
 }
 
 /** The hand takes the card in: the stack swells as if it had swallowed it, and its count jumps. */
-const absorb = (landing: HTMLElement) => {
+const absorb = (landing: HTMLElement, card: FlightCard) => {
+	const count = isDevelopment(card)
+		? '[data-slot="development"]'
+		: '[data-slot="count"], [data-slot="cards"]'
+
 	swell(landing, 1.08)
-	Option.map(find(landing, '[data-slot="count"], [data-slot="cards"]'), count => swell(count, 1.4))
+	Option.map(find(landing, count), count => swell(count, 1.4))
 }
 
 /** Whether a card should be shown on its way at all, or only be where it ends. */
@@ -177,7 +191,7 @@ export const FlyCard = Mount.make(
 				Effect.timeout(flightMillis * 2),
 				Effect.ignore,
 			)
-			Option.map(landing, absorb)
+			Option.map(landing, element => absorb(element, card))
 		}).pipe(Effect.scoped, Effect.as(Message.LandedCard({ id }))),
 )
 
@@ -187,25 +201,40 @@ const side = cn(
 	"absolute inset-0 grid place-items-center rounded-xl border-5 border-white shadow-card backface-hidden laptop:border-4 phone:rounded-lg phone:border-3",
 )
 
+/** The face a card turns up, or its back again where this seat may not know it. */
+const faceOf = (h: Html.H<Message>, card: FlightCard) => {
+	if (card === "unknown") return h.span.class(cn(side, "bg-back"))
+
+	if (card === "unknown-development") return h.span.class(cn(side, "bg-dev"))
+
+	if (isDevelopment(card))
+		return h.span
+			.class(cn(developmentCard({ playable: false }), "absolute inset-0 backface-hidden"))
+			.children(...developmentFace({ card, count: 1, fresh: true, h }))
+
+	return h.span
+		.class(cn(cardFace({ resource: card }), side))
+		.children(h.span.class(cn("size-16 laptop:size-12 phone:size-11")).children(glyph(h, card)))
+}
+
 const flyingCard = (h: Html.H<Message>, { id, card, from, to, wait, faceDown }: Flight) =>
 	h.div
 		.key(id)
 		.attrs({ "data-slot": "flying-card", "data-flight-id": id })
-		.class(cn(size, "absolute top-0 left-0 opacity-0 will-change-transform"))
+		.class(
+			cn(
+				isDevelopment(card) ? developmentSize : size,
+				"absolute top-0 left-0 opacity-0 will-change-transform",
+			),
+		)
 		.onMount(FlyCard({ id, card, from, to, wait, faceDown }))
 		.children(
 			h.div
 				.attr("data-slot", "faces")
 				.class(cn("absolute inset-0 transform-3d"))
 				.children(
-					card === "unknown"
-						? h.span.class(cn(side, "bg-back"))
-						: h.span
-								.class(cn(cardFace({ resource: card }), side))
-								.children(
-									h.span.class(cn("size-16 laptop:size-12 phone:size-11")).children(glyph(h, card)),
-								),
-					h.span.class(cn(side, "rotate-y-180 bg-back")),
+					faceOf(h, card),
+					h.span.class(cn(side, "rotate-y-180", isDevelopment(card) ? "bg-dev" : "bg-back")),
 				),
 		)
 

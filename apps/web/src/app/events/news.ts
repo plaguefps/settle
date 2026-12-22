@@ -21,6 +21,8 @@ export const News = Schema.Struct({
 	note: Schema.String,
 	/** The seat it is about, whose colour marks it. */
 	seat: SeatId,
+	/** Milliseconds it waits, so that it does not name a card still face down in the air. */
+	wait: Schema.Int,
 })
 
 export type News = typeof News.Type
@@ -35,8 +37,10 @@ export const showNewsLayer = ShowNews.toLayer(
 		Effect.service,
 		Effect.map(
 			toaster =>
-				({ id, news: { title, note, seat } }) =>
-					toaster.add({ id, title, description: note, type: seatColors[seat] }),
+				({ id, news: { title, note, seat, wait } }) =>
+					toaster
+						.add({ id, title, description: note, type: seatColors[seat] })
+						.pipe(Effect.delay(wait)),
 		),
 	),
 )
@@ -99,9 +103,9 @@ const lossNews = ({ old, next, action }: Views): Option.Option<News> => {
 	switch (kind) {
 		case "move-robber":
 		case "choose-victim":
-			return Option.some({ title: `${seatName(seat)} took a card from you`, note, seat })
+			return Option.some({ title: `${seatName(seat)} took a card from you`, note, seat, wait: 0 })
 		case "play-monopoly":
-			return Option.some({ title: `${seatName(seat)} played Monopoly`, note, seat })
+			return Option.some({ title: `${seatName(seat)} played Monopoly`, note, seat, wait: 0 })
 		default:
 			return Option.none()
 	}
@@ -117,9 +121,13 @@ const awardNews = ({ old, next }: Views): Option.Option<News> =>
 				title: id === next.own.id ? `You have ${name}` : `${seatName(id)} has ${name}`,
 				note: "It is worth 2 points.",
 				seat: id,
+				wait: 0,
 			})),
 		),
 	)
+
+/** A bought card has flown from the pile and turned over in the hand by now. */
+const untilDrawn = 850
 
 const drawnNote = (card: DevelopmentCard) =>
 	card === "victory-point" ? "Only you can see this point." : "You can play it next turn."
@@ -130,6 +138,7 @@ const drawnNews = ({ old, next, action }: Views): Option.Option<News> =>
 				title: `You drew ${developmentWords[card].one}`,
 				note: drawnNote(card),
 				seat: next.own.id,
+				wait: untilDrawn,
 			}))
 		: Option.none()
 
@@ -155,6 +164,7 @@ export const newsOf = ({ wasAbsent, absent, ...change }: NewsOfInput): Option.Op
 						title: `${seatName(seat)} went quiet`,
 						note: "A bot plays for them until they are back.",
 						seat,
+						wait: 0,
 					})),
 				),
 			]),

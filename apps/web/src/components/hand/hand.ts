@@ -2,18 +2,17 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { type CardVector, DevelopmentCard, type PlayerView } from "@settle/game-engine"
 import { type Resource } from "@settle/game-model"
-import { cva } from "class-variance-authority"
 import { Array, Option } from "effect"
-import { landedHand } from "../../app/events/flights"
+import { arrivingAt, landedHand } from "../../app/events/flights"
 import { Message } from "../../app/message"
 import { type Screen } from "../../app/table/screen"
 import { addCard, noCards } from "../../lib/cards"
 import { cn } from "../../lib/cn"
-import { developmentWords } from "../../lib/wording"
 import { type Draft } from "../trade/trade"
-import { developmentPicture, glyph } from "../ui/glyph"
-import { cardFace, countChip, focusRing, held } from "../ui/styles"
+import { glyph } from "../ui/glyph"
+import { cardBadge, cardFace, focusRing, held } from "../ui/styles"
 import { playsOf } from "./card-choice"
+import { developmentCard, developmentFace } from "./development-card"
 import { type Choice, playOf } from "./mats"
 
 type Fan = { readonly from: number; readonly count: number }
@@ -27,11 +26,6 @@ const holder = (h: Html.H<Message>, key: string, { from, count }: Fan) =>
 const stackClass = cn(
 	focusRing,
 	"stack relative block h-28 rounded-xl transition-transform duration-160 ease-out laptop:h-23 phone:h-20.5",
-)
-
-const cardBadge = cn(
-	countChip,
-	"absolute -top-2.5 -right-1 h-7.5 min-w-7.5 text-18 phone:h-6 phone:min-w-6 phone:text-15",
 )
 
 /** The cards of one resource, as a stack with its count. A single card needs no number. */
@@ -130,15 +124,6 @@ const resourceStacks = ({
 		)
 }
 
-/** A development card's frame, by whether this seat may play it now. */
-const developmentCard = cva(
-	cn(
-		focusRing,
-		"relative block h-28 w-23 rounded-xl transition-transform duration-160 ease-out enabled:active:scale-98 laptop:h-23 laptop:w-19 phone:h-20.5 phone:w-17 phone:rounded-lg",
-	),
-	{ variants: { playable: { true: "shadow-playable", false: "shadow-card" } } },
-)
-
 type Held = { readonly card: DevelopmentCard; readonly count: number; readonly fresh: boolean }
 
 const grouped = (cards: ReadonlyArray<DevelopmentCard>, fresh: boolean): ReadonlyArray<Held> =>
@@ -153,6 +138,7 @@ const grouped = (cards: ReadonlyArray<DevelopmentCard>, fresh: boolean): Readonl
 
 type DevelopmentCardsInput = {
 	readonly cards: ReadonlyArray<Held>
+	readonly screen: Screen
 	readonly view: PlayerView
 	readonly choice: Choice
 	readonly place: (index: number) => number
@@ -160,13 +146,17 @@ type DevelopmentCardsInput = {
 }
 
 /** The development cards this seat holds. Pressing one opens what it does, and the button that plays it. */
-const developmentCards = ({ cards, view, choice, place, h }: DevelopmentCardsInput) => {
+const developmentCards = ({ cards, screen, view, choice, place, h }: DevelopmentCardsInput) => {
 	const plays = playsOf(view)
+	const arriving = arrivingAt({ flights: screen.ui.flights, seat: view.own.id })
 
-	const drawn = ({ card, count, fresh }: Held) => {
-		const { name, does } = developmentWords[card]
-		const soon = fresh && card !== "victory-point"
+	const drawn = ({ card, count, fresh }: Held): View.Content<Message> => {
 		const playable = !fresh && Option.isSome(playOf(card)(plays))
+		const onWay = fresh ? Array.filter(arriving, flight => flight.card === card).length : 0
+
+		// The hand has made room for a first card that is still on its way.
+		if (onWay >= count)
+			return h.span.key("room").class(cn("invisible", developmentCard({ playable: false })))
 
 		return choice
 			.open(
@@ -177,44 +167,7 @@ const developmentCards = ({ cards, view, choice, place, h }: DevelopmentCardsInp
 					.class(developmentCard({ playable })),
 				{ card, fresh },
 			)
-			.children(
-				h.span
-					.class(
-						cn(
-							"flex size-full flex-col overflow-hidden rounded-xl border-5 border-white bg-white laptop:border-4 phone:rounded-lg phone:border-3",
-						),
-					)
-					.children(
-						h.span
-							.class(cn("block min-h-0 flex-1", soon && "opacity-75 saturate-35"))
-							.children(developmentPicture(h, card)),
-						h.span
-							.class(
-								cn(
-									"grid min-h-5.5 flex-none place-items-center border-t-2 border-ink bg-paper px-1.5 text-13 leading-none font-extrabold tracking-tight text-balance text-ink laptop:min-h-5 laptop:text-12 phone:min-h-4.5 phone:px-1 phone:text-11",
-								),
-							)
-							.children(
-								h.span.children(
-									name,
-									...(count > 1 ? [h.span.class(cn("sr-only")).children(` ×${count}`)] : []),
-								),
-							),
-					),
-				h.span.class(cn("sr-only")).children(". "),
-				h.span
-					.class(
-						soon
-							? cn(
-									"absolute top-2 left-1/2 -translate-x-1/2 rounded-md bg-ink px-1.5 py-1 text-11 leading-none font-bold whitespace-nowrap text-white",
-								)
-							: cn("sr-only"),
-					)
-					.children(soon ? "Next turn" : does),
-				...(count > 1
-					? [h.span.attr("aria-hidden", "true").class(cardBadge).children(String(count))]
-					: []),
-			)
+			.children(...developmentFace({ card, count: count - onWay, fresh, h }))
 	}
 
 	return h.ul
@@ -226,7 +179,10 @@ const developmentCards = ({ cards, view, choice, place, h }: DevelopmentCardsInp
 				holder(h, `${item.card}-${item.fresh ? "new" : "ready"}`, {
 					from: place(index),
 					count: 1,
-				}).children(drawn(item)),
+				})
+					.attr("data-card", item.card)
+					.attr("data-fresh", item.fresh ? "true" : "false")
+					.children(drawn(item)),
 			),
 		)
 }
@@ -268,6 +224,7 @@ export const handFan = ({ screen, draft, choice, h }: HandInput) => {
 						onSome: choice => [
 							developmentCards({
 								cards,
+								screen,
 								view: table.view,
 								choice,
 								place: index => stacks + index - middle,

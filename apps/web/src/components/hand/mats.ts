@@ -1,16 +1,21 @@
 import type { Html } from "effect/ui/html"
-import { type PlayerTurn, type PlayerView } from "@settle/game-engine"
+import {
+	type DevelopmentCard,
+	type PlayDevelopmentAttempt,
+	type PlayerTurn,
+	type PlayerView,
+} from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Option } from "effect"
 import { Message } from "../../app/message"
 import { DiscardHand, VictimButton } from "../../app/refs"
 import { type Screen } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
-import { formatCount, seatColors, seatName } from "../../lib/wording"
-import { glyph } from "../ui/glyph"
+import { developmentWords, formatCount, seatColors, seatName } from "../../lib/wording"
+import { developmentPicture, glyph } from "../ui/glyph"
 import { addClass, addFace, lessClass, stepper, stepRow } from "../ui/stepper"
 import { button, cardFace, dot, focusRing, held, mat, matActions, matTitle } from "../ui/styles"
-import { type CardChoice } from "./card-choice"
+import { type CardChoice, playsOf } from "./card-choice"
 import { DiscardDraft } from "./discard-draft"
 
 type TurnOf<Kind extends PlayerTurn["kind"]> = Extract<PlayerTurn, { kind: Kind }>
@@ -126,6 +131,98 @@ export const discardMat = ({ screen, view, turn, h }: DiscardMatInput) => {
 					),
 				),
 	})
+}
+
+/** The first play of a kind of card, if this seat may play one now. */
+export const playOf = (card: DevelopmentCard) => (plays: ReadonlyArray<PlayDevelopmentAttempt>) =>
+	Array.findFirst(plays, play => play.kind === `play-${card}`)
+
+type HeldCard = Option.Option.Value<Choice["reading"]>
+
+/** Why a card has no button, when it is one that is played. */
+const restingNote = ({ card, fresh }: HeldCard, { turn }: PlayerView) => {
+	if (card === "victory-point" || turn.kind === "none") return Option.none()
+
+	if (fresh) return Option.some("You bought it this turn, so it can be played from your next one.")
+
+	return Option.some(
+		turn.kind === "actions" || turn.kind === "awaiting-roll"
+			? "You can't play it now. You may play one card each turn."
+			: "You can play it on your turn.",
+	)
+}
+
+type ReadingMatInput = {
+	readonly choice: Choice
+	readonly held: HeldCard
+	readonly view: PlayerView
+	readonly h: Html.H<Message>
+}
+
+/** A development card put up to read: what it does, and the button that plays it. */
+export const readingMat = ({ choice, held, view, h }: ReadingMatInput) => {
+	const { card, fresh } = held
+	const { name, rule } = developmentWords[card]
+	const play = fresh ? Option.none() : playOf(card)(playsOf(view))
+
+	return choice
+		.reader(
+			h.div
+				.key("reading")
+				.id("card-reader")
+				.attr("role", "group")
+				.attr("aria-label", name)
+				.attr("aria-describedby", "card-rule")
+				.class(cn(mat, focusRing, "flex animate-slip items-center gap-4.5 phone:gap-3.5")),
+		)
+		.children(
+			h.span
+				.class(
+					cn(
+						"block h-34 w-28 flex-none overflow-hidden rounded-xl border-5 border-white shadow-card phone:h-27 phone:w-22 phone:border-4",
+					),
+				)
+				.children(developmentPicture(h, card)),
+			h.div.class(cn("grid w-64 justify-items-start gap-2 phone:w-auto phone:max-w-56")).children(
+				h.p.class(cn("text-20 leading-none font-extrabold")).children(name),
+				h.p.id("card-rule").class(cn("text-16")).children(rule),
+				...Option.match(play, {
+					onNone: () =>
+						Option.match(restingNote(held, view), {
+							onNone: () => [],
+							onSome: words => [h.p.class(cn("text-15 text-soft")).children(words)],
+						}),
+					onSome: () => [],
+				}),
+				h.div.class(cn("mt-1 flex items-center gap-2.5")).children(
+					...Option.match(play, {
+						onNone: () => [],
+						onSome: attempt => [
+							choice
+								.play(
+									h.button
+										.key("play")
+										.id(attempt.kind)
+										.attr("type", "button")
+										.attr("aria-label", `Play ${name}`)
+										.class(button({ tone: "main" })),
+									attempt,
+								)
+								.children("Play"),
+						],
+					}),
+					choice
+						.cancel(
+							h.button
+								.key("close")
+								.id("card-close")
+								.attr("type", "button")
+								.class(button({ tone: "quiet", size: "tight" })),
+						)
+						.children("Close"),
+				),
+			),
+		)
 }
 
 type CardMatInput = {

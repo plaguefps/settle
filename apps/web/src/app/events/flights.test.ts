@@ -10,12 +10,16 @@ import {
 	projectPlacement,
 	projectSetup,
 	resolveRoll,
+	resolveTheft,
 	type Setup,
+	TheftIndex,
 } from "@settle/game-engine"
+import { Resource } from "@settle/game-model"
 import { Array, Option } from "effect"
 import { describe, expect, it } from "vite-plus/test"
+import { developmentGame } from "../../../test/fixtures/development-fixture"
 import { purchaseGame } from "../../../test/fixtures/game-fixture"
-import { frameOf, offerGame, rollGame } from "../../../test/fixtures/room-fixture"
+import { frameOf, offerGame, rollGame, victimGame } from "../../../test/fixtures/room-fixture"
 import { cardsOf } from "../../lib/cards"
 import { arrivingAt, type Flight, flightsOf, landedBank, landedHand } from "./flights"
 
@@ -370,5 +374,140 @@ describe("the cards a move gives away", () => {
 			...Array.makeBy(4, () => ({ card: "grain", from: seatA, to: bank })),
 			{ card: "ore", from: bank, to: seatA },
 		])
+	})
+
+	it("fly to the bank for a piece or a development card", () => {
+		const hands = { A: { lumber: 1, brick: 1, wool: 1, grain: 1, ore: 1 } }
+		const before = holding(purchaseGame(), hands)
+
+		const built = moved(before, "A", ({ turn }) => {
+			if (turn.kind !== "actions") throw new Error("Expected actions")
+
+			return Option.getOrThrow(Array.findFirst(turn.builds, ({ target }) => target.kind === "road"))
+		})
+
+		expect(
+			settlesUp({
+				before,
+				after: built,
+				action: { seat: "A", kind: "build", auto: false, partner: Option.none() },
+			}),
+		).toEqual([
+			{ card: "lumber", from: seatA, to: bank },
+			{ card: "brick", from: seatA, to: bank },
+		])
+	})
+
+	it("fly from the bank for a Year of Plenty", () => {
+		const before = developmentGame({ card: "year-of-plenty", beforeRoll: false })
+
+		const after = moved(before, "A", ({ turn }) => {
+			if (turn.kind !== "actions") throw new Error("Expected actions")
+
+			return Option.getOrThrow(
+				Array.findFirst(
+					turn.plays,
+					play => play.kind === "play-year-of-plenty" && play.cards.wool + play.cards.ore === 2,
+				),
+			)
+		})
+
+		const cards = settlesUp({
+			before,
+			after,
+			action: { seat: "A", kind: "play-year-of-plenty", auto: false, partner: Option.none() },
+		})
+
+		expect(cards).toHaveLength(2)
+
+		for (const { from, to } of cards) expect({ from, to }).toEqual({ from: bank, to: seatA })
+	})
+})
+
+/** What one tab sees leave: the card, whether it is face down, and whose hand it leaves. */
+const seenBy = (move: Move, viewer: SeatId) =>
+	Array.map(flightsAfter(move, viewer), ({ card, faceDown, from }) => ({ card, faceDown, from }))
+
+describe("the cards one player takes from another", () => {
+	it("are named by a theft only to the thief and its victim, and cross face down", () => {
+		const before = victimGame()
+
+		const asked = moved(before, "A", ({ turn }) => {
+			if (turn.kind !== "choosing-victim") throw new Error("Expected a victim")
+
+			return Array.getUnsafe(turn.choices, 0)
+		})
+
+		const draw = Option.getOrThrow(projectDraw({ game: asked }))
+
+		if (draw.kind !== "theft-pending") throw new Error("Expected a theft")
+
+		const result = resolveTheft({
+			game: asked,
+			request: draw.request,
+			cardIndex: TheftIndex.make(0),
+		})
+
+		if (result.kind !== "accepted") throw new Error(result.reason.kind)
+		const after = result.game
+
+		const victim = Option.getOrThrow(
+			Array.findFirst(seats, seat => gainOf(before, after, seat) === -1),
+		)
+
+		const bystander = Option.getOrThrow(
+			Array.findFirst(seats, seat => seat !== "A" && seat !== victim),
+		)
+
+		const move = {
+			before,
+			after,
+			action: { seat: "A", kind: "choose-victim", auto: false, partner: Option.none() },
+		} as const
+
+		const stolen = Option.getOrThrow(
+			Array.findFirst(
+				Resource.literals,
+				resource => viewOf(after, "A").own.hand[resource] > viewOf(before, "A").own.hand[resource],
+			),
+		)
+
+		const from = { kind: "seat", seat: victim }
+
+		expect(seenBy(move, "A")).toEqual([{ card: stolen, faceDown: true, from }])
+		expect(seenBy(move, victim)).toEqual([{ card: stolen, faceDown: true, from }])
+		expect(seenBy(move, bystander)).toEqual([{ card: "unknown", faceDown: true, from }])
+	})
+
+	it("fly from every hand a Monopoly empties, face up for who held or got them", () => {
+		const before = holding(developmentGame({ card: "monopoly", beforeRoll: false }), {
+			B: { ore: 2, wool: 1 },
+			C: { grain: 1 },
+		})
+
+		const after = moved(before, "A", ({ turn }) => {
+			if (turn.kind !== "actions") throw new Error("Expected actions")
+
+			return Option.getOrThrow(
+				Array.findFirst(
+					turn.plays,
+					play => play.kind === "play-monopoly" && play.resource === "ore",
+				),
+			)
+		})
+
+		const move = {
+			before,
+			after,
+			action: { seat: "A", kind: "play-monopoly", auto: false, partner: Option.none() },
+		} as const
+
+		const both = (card: string, faceDown: boolean) =>
+			Array.makeBy(2, () => ({ card, faceDown, from: seatB }))
+
+		expect(seenBy(move, "A")).toEqual(both("ore", false))
+		expect(seenBy(move, "B")).toEqual(both("ore", false))
+		// The view names no resource to a seat that held none of it.
+		expect(seenBy(move, "C")).toEqual(both("unknown", true))
 	})
 })

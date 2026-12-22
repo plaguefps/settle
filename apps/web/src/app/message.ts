@@ -10,6 +10,9 @@ export type BuildKind = typeof BuildKind.Type
 
 export const Message = UiSchema.TaggedEnum({
 	ClickedPiece: { kind: BuildKind },
+	/** The first tap on a place nothing marks. The second one builds. */
+	TappedPlace: { id: Schema.String },
+	TappedAside: {},
 	PressedEscape: {},
 	ToggledHistory: { open: Schema.Boolean },
 	ToggledScore: { open: Schema.Boolean },

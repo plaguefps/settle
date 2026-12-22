@@ -529,6 +529,60 @@ describe("turns", () => {
 		)
 	})
 
+	it("shows a finger the piece at its first tap, and builds at the second, on the place or on the piece", () => {
+		const game = stockedGame()
+		const { turn } = projectFor({ game, viewer: "A" })
+
+		// An unexpected turn phase invalidates the fixture and must fail the test.
+		if (turn.kind !== "actions") throw new Error("Expected actions")
+		const roads = Array.filter(turn.builds, ({ target }) => target.kind === "road")
+		const [attempt, other] = [Array.getUnsafe(roads, 0), Array.getUnsafe(roads, 1)]
+
+		// The filter above keeps only roads.
+		if (attempt.target.kind !== "road" || other.target.kind !== "road")
+			throw new Error("Expected roads")
+
+		const wanted = place(attempt.target.edge)
+		const elsewhere = place(other.target.edge)
+		const piece = css("#build-here")
+		const tap = { pointerType: "touch" }
+
+		for (const second of [wanted, piece])
+			tab(fakeRoom(playing(game)), "A", (s, seatRoom) =>
+				s
+					.fire(elsewhere, "click", tap)
+					.expect(piece)
+					.toHaveAttribute("aria-label", "Build a road here")
+					// A tap beside the places, or Escape, lets go. A tap on another place moves the choice there.
+					.click(css('[data-slot="aside"]'))
+					.expect(piece)
+					.toBeAbsent()
+					.fire(elsewhere, "click", tap)
+					.fireDocument("keydown", { key: "Escape" })
+					.expect(piece)
+					.toBeAbsent()
+					.fire(elsewhere, "click", tap)
+					.fire(wanted, "click", tap)
+					.expect(piece)
+					.toHaveCount(1)
+					.fire(second, "click", tap)
+					.expectHas(SendFrame.make({ message: { kind: "submit", id: 1, attempt } }))
+					.pipe(seatRoom.answers(1))
+					.expect(piece)
+					.toBeAbsent(),
+			)
+
+		// The places of a chosen piece are marked already, so one tap builds.
+		tab(fakeRoom(playing(game)), "A", (s, seatRoom) =>
+			s
+				.click(css("#build-road"))
+				.pipe(focusing(BoardTargets))
+				.fire(wanted, "click", tap)
+				.expectHas(SendFrame.make({ message: { kind: "submit", id: 1, attempt } }))
+				.pipe(seatRoom.answers(1)),
+		)
+	})
+
 	it("sends exactly the attempt of the place that was pressed", () => {
 		const game = stockedGame()
 		const { turn } = projectFor({ game, viewer: "A" })

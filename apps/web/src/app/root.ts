@@ -69,6 +69,8 @@ const UiFields = {
 	placementError: Schema.Option(Schema.String),
 	/** The piece the player chose to build, whose legal places the board shows. Any newer view clears it. */
 	buildKind: Schema.Option(BuildKind),
+	/** The place a finger picked, by its target id, until a second tap builds there. Any newer view clears it. */
+	tapped: Schema.Option(Schema.String),
 	/** The latest roll this tab has seen. Views drop the dice when the turn passes. */
 	lastRoll: Schema.Option(Dice),
 	/** The keys of the pieces put down while this tab watched. Those it found on the board just stand there. */
@@ -87,6 +89,7 @@ const UiFields = {
 const initialUi = {
 	placementError: Option.none(),
 	buildKind: Option.none(),
+	tapped: Option.none(),
 	lastRoll: Option.none(),
 	placed: [],
 	log: [],
@@ -825,6 +828,7 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 		seat: Option.some(viewer),
 		held: Option.some(snapshot),
 		buildKind: Option.none(),
+		tapped: Option.none(),
 		lastRoll: lastRoll =>
 			snapshot.stage.kind === "playing"
 				? rollOf(snapshot.stage.view).pipe(
@@ -1278,12 +1282,16 @@ export const updateApp = AppDef.update({
 	ClickedPiece: ($, { kind }) =>
 		Option.contains($.model.buildKind, kind)
 			? $.evolve({ buildKind: Option.none() })
-			: $.evolve({ buildKind: Option.some(kind) }).run(focusInSight(BoardTargets)),
+			: $.evolve({ buildKind: Option.some(kind), tapped: Option.none() }).run(
+					focusInSight(BoardTargets),
+				),
+	TappedPlace: ($, { id }) => $.evolve({ tapped: Option.some(id) }),
+	TappedAside: $ => $.evolve({ tapped: Option.none() }),
 	ToggledHistory: ($, { open }) => $.evolve({ historyOpen: open }),
 	ToggledScore: ($, { open }) => $.evolve({ scoreOpen: open }),
 	PressedEscape: $ =>
 		Option.match($.model.buildKind, {
-			onNone: () => $.model,
+			onNone: () => $.evolve({ tapped: Option.none() }),
 			onSome: kind => $.evolve({ buildKind: Option.none() }).run(focusOn(PieceButton.at(kind))),
 		}),
 })

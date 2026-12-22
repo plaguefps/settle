@@ -119,6 +119,7 @@
 	--animate-crushed: crushed 300ms;
 	--animate-puff: puff 520ms 232ms var(--ease-out);
 	--animate-mark: appear 200ms var(--ease-out), pulse 2s 200ms ease-in-out infinite;
+	--animate-bubble: appear 160ms var(--ease-out);
 	--animate-slip: slip 240ms var(--ease-out);
 	--animate-throw: throw 480ms var(--ease-out);
 	--animate-throw-late: throw 580ms var(--ease-out);
@@ -372,6 +373,21 @@
 /* A road target's area: a hexagon with its points on the edge's two ends. */
 @utility clip-edge {
 	clip-path: polygon(0 50%, 25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%);
+}
+
+/* The point of a bubble, on the thing it speaks of. */
+@utility bubble-tail {
+	&::after {
+		content: "";
+		position: absolute;
+		top: calc(100% - 1px);
+		left: 50%;
+		width: 18px;
+		height: 10px;
+		translate: -50% 0;
+		background: var(--color-paper);
+		clip-path: polygon(0 0, 100% 0, 50% 100%);
+	}
 }
 
 /* The home page: the name on the left, and an island too large for the window on the right. */

@@ -10,9 +10,9 @@ import { screenPieces, type Screen } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
 import { boardView } from "../board/board"
 import { boardTargets } from "../board/board-targets"
-import { CardChoice } from "../hand/card-choice"
+import { CardChoice, playsOf } from "../hand/card-choice"
 import { handFan } from "../hand/hand"
-import { cardMat, type Choice, discardMat, victimMat } from "../hand/mats"
+import { cardMat, type Choice, discardMat, readingMat, victimMat } from "../hand/mats"
 import { pieceTray } from "../hand/tray"
 import { answerBubble, type Draft, offerSlip, ownOffer, tradeMat } from "../trade/trade"
 import { TradeDraft, tradeOptions } from "../trade/trade-draft"
@@ -76,6 +76,9 @@ const matOf = (input: PlayingInput, choice: Choice) => {
 
 	if (Option.isSome(choice.choice))
 		return Option.some(cardMat({ choice, picked: choice.choice.value, h }))
+
+	if (Option.isSome(choice.reading))
+		return Option.some(readingMat({ choice, held: choice.reading.value, view, h }))
 
 	if (Option.isSome(draft.terms))
 		return Option.some(
@@ -232,8 +235,9 @@ const playingSides = ({ screen, view, h }: PlayingSidesInput) => {
 				center: CardChoice(h, {
 					props: {
 						at,
-						plays: turn.kind === "actions" || turn.kind === "awaiting-roll" ? turn.plays : [],
+						plays: playsOf(view),
 						busy,
+						beside: { turn: turn.kind, piece: screen.ui.buildKind, trade: draft.terms },
 					},
 					onEmit: { Submitted: ({ attempt }) => Message.AttemptedTurn({ attempt }) },
 					view: choice =>

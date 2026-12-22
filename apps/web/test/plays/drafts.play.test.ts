@@ -9,6 +9,7 @@ import { Resource } from "@settle/game-model"
 import { Array, Effect, Option } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import { type AppModel } from "../../src/app/root"
+import { developmentWords } from "../../src/lib/wording"
 import { fakeRoom } from "../fakes/fake-room"
 import { developmentGame, scarcePlentyGame } from "../fixtures/development-fixture"
 import { purchaseGame } from "../fixtures/game-fixture"
@@ -347,8 +348,8 @@ describe("card choice", () => {
 
 		return playTable(tab(game, "A"), ({ page, attempts, focused }) =>
 			Effect.gen(function* () {
-				yield* press(page, "play-monopoly")
-				expect(focused()).toEqual(["card-choice"])
+				yield* press(page, "card-monopoly", "play-monopoly")
+				expect(focused()).toEqual(["card-reader", "card-choice"])
 				expect(attempts()).toEqual([])
 				yield* press(page, "choose-ore")
 				expect(attempts()).toEqual([ore])
@@ -359,7 +360,7 @@ describe("card choice", () => {
 	it("offers only the resources the bank holds", () =>
 		playTable(tab(scarcePlentyGame(1), "A"), ({ page, attempts }) =>
 			Effect.gen(function* () {
-				yield* press(page, "play-year-of-plenty")
+				yield* press(page, "card-year-of-plenty", "play-year-of-plenty")
 
 				for (const resource of ["lumber", "wool", "grain", "brick"])
 					yield* page.expect(css(`#choose-${resource}`)).toBeDisabled()
@@ -373,7 +374,7 @@ describe("card choice", () => {
 			tab(developmentGame({ card: "year-of-plenty", beforeRoll: false }), "A"),
 			({ page, attempts }) =>
 				Effect.gen(function* () {
-					yield* press(page, "play-year-of-plenty", "choose-ore")
+					yield* press(page, "card-year-of-plenty", "play-year-of-plenty", "choose-ore")
 					expect(attempts()).toEqual([])
 					yield* press(page, "choose-brick")
 					expect(attempts()).toMatchObject([
@@ -385,9 +386,9 @@ describe("card choice", () => {
 	it("cancels without sending and returns focus to the opener", () =>
 		playTable(tab(game, "A"), ({ page, attempts, focused }) =>
 			Effect.gen(function* () {
-				yield* press(page, "play-monopoly", "choose-cancel")
+				yield* press(page, "card-monopoly", "play-monopoly", "choose-cancel")
 				yield* page.expect(css("#card-choice")).toHaveCount(0)
-				expect(focused()).toEqual(["card-choice", "play-monopoly"])
+				expect(focused()).toEqual(["card-reader", "card-choice", "card-monopoly"])
 				expect(attempts()).toEqual([])
 			}),
 		))
@@ -395,10 +396,10 @@ describe("card choice", () => {
 	it("drops the choice on a newer view", () =>
 		playTable(tab(game, "A"), ({ page, show }) =>
 			Effect.gen(function* () {
-				yield* press(page, "play-monopoly")
+				yield* press(page, "card-monopoly", "play-monopoly")
 				show(tab(game, "A", 1))
 				yield* page.expect(css("#card-choice")).toHaveCount(0)
-				yield* page.expect(css("#play-monopoly")).toExist()
+				yield* page.expect(css("#card-monopoly")).toExist()
 			}),
 		))
 
@@ -407,7 +408,7 @@ describe("card choice", () => {
 
 		return playTable(model, ({ page, show }) =>
 			Effect.gen(function* () {
-				yield* press(page, "play-monopoly")
+				yield* press(page, "card-monopoly", "play-monopoly")
 				yield* page.expect(css("#choose-ore")).toBeDisabled(false)
 
 				for (const blocked of [
@@ -424,4 +425,78 @@ describe("card choice", () => {
 			}),
 		)
 	})
+
+	const knights = developmentGame({ card: "knight", beforeRoll: false })
+	const reader = css("#card-reader")
+
+	it("opens what a card does before playing it, and closes back onto the card", () =>
+		playTable(tab(knights, "A"), ({ page, attempts, focused }) =>
+			Effect.gen(function* () {
+				yield* press(page, "card-knight")
+				yield* page.expect(css("#card-rule")).toHaveText(developmentWords.knight.rule)
+				expect(attempts()).toEqual([])
+				yield* press(page, "card-close")
+				yield* page.expect(reader).toHaveCount(0)
+				expect(focused()).toEqual(["card-reader", "card-knight"])
+				yield* press(page, "card-knight", "play-knight")
+				expect(Array.map(attempts(), ({ kind }) => kind)).toEqual(["play-knight"])
+			}),
+		))
+
+	it("explains a card bought this turn, with no way to play it yet", () => {
+		const { turn } = projectFor({ game: purchaseGame(), viewer: "A" })
+
+		// Abort the test if the fixture cannot buy a card.
+		if (turn.kind !== "actions") throw new Error("Expected actions")
+		const bought = accepted(purchaseGame(), Option.getOrThrow(turn.buy))
+
+		return playTable(tab(bought, "A"), ({ page }) =>
+			Effect.gen(function* () {
+				yield* press(page, "card-knight-new")
+				yield* page.expect(reader).toExist()
+				yield* page.expect(css("#play-knight")).toHaveCount(0)
+			}),
+		)
+	})
+
+	it("keeps a card open while the others play, and puts it back once this seat's turn changes", () => {
+		const { turn } = projectFor({ game: knights, viewer: "A" })
+
+		// Abort the test if the fixture cannot end its turn.
+		if (turn.kind !== "actions") throw new Error("Expected actions")
+		const ended = accepted(knights, turn.endTurn)
+
+		return playTable(tab(knights, "A"), ({ page, show }) =>
+			Effect.gen(function* () {
+				yield* press(page, "card-knight")
+				show(tab(knights, "A", 1))
+				yield* page.expect(reader).toExist()
+				show(tab(ended, "A", 2))
+				yield* page.expect(reader).toHaveCount(0)
+				show(tab(knights, "A", 3))
+				yield* page.expect(reader).toHaveCount(0)
+			}),
+		)
+	})
+
+	it("puts an open card back when a piece is chosen", () => {
+		const model = tab(knights, "A")
+
+		return playTable(model, ({ page, show }) =>
+			Effect.gen(function* () {
+				yield* press(page, "card-knight")
+				show({ ...model, buildKind: Option.some("road") })
+				yield* page.expect(reader).toHaveCount(0)
+			}),
+		)
+	})
+
+	it("reads a card but does not play it while an action awaits the room", () =>
+		playTable({ ...tab(knights, "A"), pending: Option.some(4) }, ({ page }) =>
+			Effect.gen(function* () {
+				yield* press(page, "card-knight")
+				yield* page.expect(css("#play-knight")).toBeDisabled()
+				yield* page.expect(css("#card-close")).toBeDisabled(false)
+			}),
+		))
 })

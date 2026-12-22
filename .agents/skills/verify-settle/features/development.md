@@ -4,11 +4,13 @@ Use the parent launch, doctor, native input, recording and cleanup procedures. P
 
 ## Purchase and hand
 
-Every tab lists its own seat's cards beside its resources (`[data-slot=development-cards]`), on and off turn. A card it may play now is a button, `Play Knight`; one bought this turn reads `Next turn`; a Victory Point is plain text. No tab ever shows another seat's kinds, only the count of backs at that seat's place. The card pile beside the pieces shows its cost and how many are left, and is a button (`#buy-development`) in the acting seat's tab only. Record the before/after resource hands and each tab's listed cards. A purchase logs `You bought a Knight` to the buyer, the newest line of its log, and `Blue bought a development card` to everyone else.
+Every tab lists its own seat's cards beside its resources (`[data-slot=development-cards]`), on and off turn. Every card is a button (`#card-<kind>`, or `#card-<kind>-new` when bought this turn) that opens `#card-reader`: what the card does, and `Play Knight` (`#play-knight`) when it may be played now. Otherwise it says why not. One bought this turn is muted and reads `Next turn`. The words stay open while the others play, and close with **Close** (`#card-close`), Escape, a trade, a chosen piece, or a change of what this seat's turn asks. The cards cannot be opened during a discard or a choice of victim. No tab ever shows another seat's kinds, only the count of backs at that seat's place. The card pile beside the pieces shows its cost and how many are left, and is a button (`#buy-development`) in the acting seat's tab only. Record the before/after resource hands and each tab's listed cards. A purchase logs `You bought a Knight` to the buyer, the newest line of its log, and `Blue bought a development card` to everyone else.
 
 A new room view drops an open card choice; the cards stay listed.
 
 ## Effects
+
+Open the card first, then press its Play button.
 
 Card effects run in the acting seat's tab. Every tab logs who played which card, such as `Blue played Monopoly`, and each seat then reads what its own hand gained or lost: `You got 3 ore`, `Blue took all your ore (2)`.
 

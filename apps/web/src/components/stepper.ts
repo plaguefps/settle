@@ -25,13 +25,13 @@ export const lessClass = cn(
 
 type AddFaceInput<M> = {
 	readonly resource: Resource
-	/** What stands under the glyph, such as the bank's rate. */
+	/** What stands under the picture, such as the bank's rate. */
 	readonly note: string
 	readonly h: Html.H<M>
 }
 
 export const addFace = <M>({ resource, note, h }: AddFaceInput<M>) => [
-	h.span.class(cn("size-8", note !== "" && "-translate-y-1.75")).children(glyph(h, resource)),
+	h.span.class(cn("size-11", note !== "" && "-translate-y-2")).children(glyph(h, resource)),
 	h.span.class(cn("sr-only")).children(`${resource} `),
 	h.span.class(cn("absolute bottom-1 text-12 font-bold")).children(note),
 ]

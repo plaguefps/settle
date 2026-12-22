@@ -63,7 +63,7 @@ const stackFace = (h: Html.H<Message>, resource: Resource, count: number) => [
 			)
 			.style({ "--layer": String(layer) })
 			.children(
-				h.span.class(cn("size-11.5 laptop:size-9 phone:size-8")).children(glyph(h, resource)),
+				h.span.class(cn("size-16 laptop:size-12 phone:size-11")).children(glyph(h, resource)),
 			),
 	),
 	h.span

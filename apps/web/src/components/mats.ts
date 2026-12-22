@@ -166,12 +166,12 @@ export const cardMat = ({ choice, picked: { kind, cards }, h }: CardMatInput) =>
 									cn(
 										cardFace({ resource }),
 										focusRing,
-										"grid h-23 w-19.5 content-center justify-items-center gap-2 rounded-xl font-bold capitalize transition duration-140 ease-out enabled:active:scale-95 disabled:opacity-35 phone:w-15.5",
+										"grid h-23 w-19.5 content-center justify-items-center gap-1 rounded-xl font-bold capitalize transition duration-140 ease-out enabled:active:scale-95 disabled:opacity-35 phone:w-15.5",
 									),
 								),
 							resource,
 						)
-						.children(h.span.class(cn("size-10")).children(glyph(h, resource)), resource),
+						.children(h.span.class(cn("size-14")).children(glyph(h, resource)), resource),
 				),
 			),
 			h.div.class(matActions).children(

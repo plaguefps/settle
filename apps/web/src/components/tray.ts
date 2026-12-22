@@ -16,7 +16,7 @@ import { pieceArt } from "../canvas/solids"
 import { cn } from "../cn"
 import { glyph } from "./glyph"
 import { type Player, pieces } from "./seats"
-import { countChip, focusRing, glyphInk, held } from "./styles"
+import { cardFace, countChip, focusRing, held } from "./styles"
 
 type ActionsTurn = Extract<PlayerTurn, { kind: "actions" }>
 
@@ -42,7 +42,7 @@ const supplyName = cva("text-16 font-bold", {
 	variants: { resting: { true: "text-faded", false: "" } },
 })
 
-/** A price as glyphs. The cards this hand lacks are faint. */
+/** A price as tiny cards. The cards this hand lacks are faint. */
 const price = (h: Html.H<Message>, cost: CardVector, hand: CardVector) =>
 	h.span.class(cn("mt-1 flex h-4 gap-px")).children(
 		h.span.class(cn("sr-only")).children(
@@ -57,8 +57,8 @@ const price = (h: Html.H<Message>, cost: CardVector, hand: CardVector) =>
 					.key(`${resource}-${index}`)
 					.class(
 						cn(
-							glyphInk({ resource }),
-							"size-3.75 tablet:size-3",
+							cardFace({ resource }),
+							"size-4 rounded-sm tablet:size-3",
 							hand[resource] <= index && "opacity-40",
 						),
 					)

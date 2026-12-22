@@ -39,8 +39,8 @@ export const button = cva(
 	},
 )
 
-/** A resource card's colour, and the ink its glyph is drawn in. The consumer gives it a size. */
-export const cardFace = cva("", {
+/** A resource card's colour, lit from the upper left, and the ink for words on it. The consumer gives it a size. */
+export const cardFace = cva("sheen", {
 	variants: {
 		resource: {
 			lumber: "bg-lumber text-lumber-on",
@@ -48,19 +48,6 @@ export const cardFace = cva("", {
 			grain: "bg-grain text-grain-on",
 			brick: "bg-brick text-brick-on",
 			ore: "bg-ore text-ore-on",
-		} satisfies { readonly [Name in Resource]: string },
-	},
-})
-
-/** A resource as a small glyph on the cloth, in a colour that reads there. */
-export const glyphInk = cva("", {
-	variants: {
-		resource: {
-			lumber: "text-lumber-glyph",
-			wool: "text-wool-glyph",
-			grain: "text-grain-glyph",
-			brick: "text-brick-glyph",
-			ore: "text-ore-glyph",
 		} satisfies { readonly [Name in Resource]: string },
 	},
 })
@@ -117,7 +104,7 @@ export const cardRow = <M>(h: Html.H<M>, cards: CardVector) =>
 						h.span
 							.key(`${resource}-${index}`)
 							.class(
-								cn(cardFace({ resource }), "grid h-9.5 w-7 place-items-center rounded-md p-0.75"),
+								cn(cardFace({ resource }), "grid h-9.5 w-7 place-items-center rounded-md p-px"),
 							)
 							.children(glyph(h, resource)),
 					)

@@ -31,22 +31,17 @@
 	--color-off: #ead9b4;
 	--color-off-ink: #6b5548;
 
-	/* Each resource's card, what is drawn on it, and its colour as a small glyph on the cloth. */
+	/* Each resource's card, chosen so its picture stands out on it, and the ink for words on it. */
 	--color-lumber: #3f8a4d;
 	--color-lumber-on: #ffffff;
-	--color-lumber-glyph: #2e6b3b;
-	--color-wool: #a5d65f;
-	--color-wool-on: #33521a;
-	--color-wool-glyph: #5b7f22;
-	--color-grain: #ffd23f;
-	--color-grain-on: #7a4b00;
-	--color-grain-glyph: #a86f00;
-	--color-brick: #d9683a;
-	--color-brick-on: #ffffff;
-	--color-brick-glyph: #b1481f;
-	--color-ore: #8792ab;
-	--color-ore-on: #ffffff;
-	--color-ore-glyph: #56617b;
+	--color-wool: #8cc64a;
+	--color-wool-on: #24400f;
+	--color-grain: #ffdf70;
+	--color-grain-on: #6b4100;
+	--color-brick: #f2b185;
+	--color-brick-on: #5e210c;
+	--color-ore: #bcc6da;
+	--color-ore-on: #2e384f;
 
 	/* Seats, as they are painted. */
 	--color-seat-red: #e24a3b;
@@ -236,6 +231,11 @@
 	background-image:
 		repeating-linear-gradient(90deg, #f0b52c40 0 56px, #0000 56px 112px),
 		repeating-linear-gradient(0deg, #f0b52c40 0 56px, #0000 56px 112px);
+}
+
+/* Light on a resource card, from the upper left. */
+@utility sheen {
+	background-image: radial-gradient(circle at 35% 25%, #ffffff73, #ffffff00 75%);
 }
 
 /* A road target's area: a hexagon with its points on the edge's two ends. */

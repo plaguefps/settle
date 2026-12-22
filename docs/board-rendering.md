@@ -4,9 +4,9 @@ The shared game model owns integer geometry and seeded setup. The browser projec
 
 ## Rendering choice
 
-Effect UI owns the application Model, controls, and board rendering. `svgBoard` (`apps/web/src/canvas/svg-board.ts`) renders the board directly as pure vector SVG inside the Effect UI view tree. The places a player may click are DOM buttons over the board (`apps/web/src/components/board-targets.ts`), which Effect UI renders in the same coordinate space (`boardView` in `canvas/board-geometry.ts`).
+Effect UI owns the application Model, controls, and board rendering. `svgBoard` (`apps/web/src/canvas/svg-board.ts`) renders the board as SVG inside the Effect UI view tree. The places a player may click are DOM buttons over the board (`apps/web/src/components/board-targets.ts`), which Effect UI renders in the same coordinate space (`boardView` in `canvas/board-geometry.ts`).
 
-The tiles are flat and seen from straight above, each scattered with its terrain's own symbols (`canvas/tiles.ts`). They use centered, radius-58 hex coordinates. The pieces are small solids standing on them (`canvas/solids.ts`). The sea, the 19 hexes with their number discs, and the 9 ports render in an `h.lazy` layer keyed by the `Board` reference, so a move never redraws them.
+Each terrain is one vector drawing (`canvas/terrain.ts`), kept once in the board's `defs`; every tile points at it with a `use` clipped to its hex (`canvas/tiles.ts`). They use centered, radius-58 hex coordinates. The pieces are pure vector solids standing on them (`canvas/solids.ts`). The sea, the 19 hexes with their number discs, and the 9 ports render in an `h.lazy` layer keyed by the `Board` reference, so a move never redraws them.
 
 Roads, buildings, and the robber reconcile directly from the `Pieces` projection on every view update, with no idle animation loop and no separate canvas lifecycle.
 
@@ -49,9 +49,17 @@ The SVG renderer memoizes the static terrain and ports layer by the `Board` refe
 
 End-to-end browser verification runs through `apps/web/test/verify-rooms.mjs` against `vpr dev` with Playwright. `PLAYWRIGHT_MODULE` can name an existing absolute Playwright installation and `CHROMIUM_PATH` can select its Chromium executable. `BOARD_TEST_ORIGIN` must be the `url` that `vpr dev` printed.
 
+## Ports
+
+A port's token stands square to the middle of its edge, so the two wooden docks from the edge's ends (`canvas/dock.ts`) are one length. A token on the lower coast stands farther out by as much as the sand's thickness hides.
+
+## Resource pictures
+
+Each resource has one SVG in `apps/web/src/art`, shown on its cards, in build prices and on its port's token. It has a clear ground, so `cardFace` in `components/styles.ts` gives its colour. It is drawn as the tiles and pieces are: a dark outline, flat shades, and light from the left.
+
 ## Building artwork coordinates
 
-`pieceArt` in `canvas/solids.ts` draws a road, settlement or city by itself, for the tray of spare pieces and the seats. The board draws the same shapes at their board coordinates: a road between its edge's two ends, a building on its vertex. A piece's `Paint` is its color in three shades, for the lit, front and shaded faces. These shapes place artwork. The engine determines legal placement.
+`pieceArt` in `canvas/solids.ts` draws a road, settlement or city by itself, for the tray of spare pieces and the seats. The board draws the same shapes at their board coordinates: a road between its edge's two ends, a building on its vertex. A piece's `Paint` is its color in three shades, for the lit, front and shaded faces. Every finer mark, such as a roof tile or a plank's seam, is translucent light or ink over that paint, so a new seat needs only those three colors. These shapes place artwork. The engine determines legal placement.
 
 ## Places to click
 

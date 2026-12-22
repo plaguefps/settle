@@ -278,7 +278,15 @@ export const rollingRoom = ({ table: initial, dice, watching }: RollingRoomInput
 					version += 1
 					action =
 						frame.kind === "submit" && !("placement" in frame.attempt)
-							? Option.some({ seat: viewer, kind: frame.attempt.kind, auto: false })
+							? Option.some({
+									seat: viewer,
+									kind: frame.attempt.kind,
+									auto: false,
+									partner:
+										frame.attempt.kind === "confirm-trade"
+											? Option.some(frame.attempt.partner)
+											: Option.none(),
+								})
 							: Option.none()
 
 					for (const [seat, tab] of watched) tab.frames.push(frameFor(seat))

@@ -21,7 +21,7 @@ type ChangeInput = {
 const change = ({ before, after, viewer, kind }: ChangeInput) => ({
 	before: Option.some(playing(before, viewer)),
 	after: playing(after, viewer),
-	action: Option.some({ seat: "A" as const, kind, auto: false }),
+	action: Option.some({ seat: "A" as const, kind, auto: false, partner: Option.none() }),
 })
 
 const newsFor = (input: ChangeInput) => newsOf({ ...change(input), wasAbsent: [], absent: [] })
@@ -96,7 +96,12 @@ describe("news", () => {
 		const quiet = {
 			before: Option.some(still),
 			after: still,
-			action: Option.some({ seat: "B" as const, kind: "roll" as const, auto: true }),
+			action: Option.some({
+				seat: "B" as const,
+				kind: "roll" as const,
+				auto: true,
+				partner: Option.none(),
+			}),
 			absent: ["B"] as const,
 		}
 

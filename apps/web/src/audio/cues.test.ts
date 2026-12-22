@@ -86,8 +86,8 @@ const applied = (game: Game, attempt: TurnAttempt, dice: Option.Option<Dice> = O
 }
 
 describe("sound catalog", () => {
-	it("registers all 12 sounds and 9 measured dice-roll sprite slices", () => {
-		expect(SoundId.literals).toHaveLength(12)
+	it("registers all 13 sounds and 9 measured dice-roll sprite slices", () => {
+		expect(SoundId.literals).toHaveLength(13)
 
 		for (const id of SoundId.literals) {
 			const spec = soundCatalog[id]

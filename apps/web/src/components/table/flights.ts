@@ -168,7 +168,7 @@ export const FlyCard = Mount.make(
 		Effect.gen(function* () {
 			const page = node.ownerDocument
 
-			if (!isWatched(page)) return
+			if (!isWatched(page)) return false
 			// A plaque lies in sight where it was until it leaves, for nothing else lies there.
 			const delay = isAward(card) ? wait : 0
 
@@ -180,7 +180,7 @@ export const FlyCard = Mount.make(
 				to: poseOf({ spot: to, card, node }),
 			})
 
-			if (Option.isNone(ends)) return
+			if (Option.isNone(ends)) return false
 
 			const timing = { duration: flightMillis, delay, fill: "both" } as const
 
@@ -211,7 +211,12 @@ export const FlyCard = Mount.make(
 				Effect.ignore,
 			)
 			Option.map(landing, element => absorb(element, card))
-		}).pipe(Effect.scoped, Effect.as(Message.LandedCard({ id }))),
+
+			return true
+		}).pipe(
+			Effect.scoped,
+			Effect.map(flown => Message.LandedCard({ id, flown })),
+		),
 )
 
 const size = cn("h-28 w-19.5 laptop:h-23 laptop:w-15 phone:h-20.5 phone:w-13.5")

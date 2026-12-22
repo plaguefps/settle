@@ -141,7 +141,11 @@ export const landingOf = (card: Locate.Node) => {
 	// The view names every card it flies.
 	const id = Option.getOrThrow(attrOf(card, "data-flight-id"))
 
-	return [css(`[data-flight-id="${id}"]`), FlyCard, Message.LandedCard({ id })] as const
+	return [
+		css(`[data-flight-id="${id}"]`),
+		FlyCard,
+		Message.LandedCard({ id, flown: false }),
+	] as const
 }
 
 /** Lands every card in the air, as the browser does once each has flown. */

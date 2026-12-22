@@ -36,7 +36,7 @@ import {
 	type ConnectionRequest,
 } from "../connections/room"
 import { listed, seatName } from "../lib/wording"
-import { Flight, flightsOf } from "./events/flights"
+import { Flight, flightsOf, isAward } from "./events/flights"
 import {
 	absenceLines,
 	appendLog,
@@ -1264,7 +1264,15 @@ export const updateApp = AppDef.update({
 				)
 			: $.evolve({ pending: Option.none() })
 	},
-	LandedCard: ($, { id }) => $.evolve({ flights: Array.filter(flight => flight.id !== id) }),
+	LandedCard: ($, { id, flown }) => {
+		// A plaque has the fanfare of its award. A card that nobody saw land makes no sound.
+		const ticks =
+			flown && Array.some($.model.flights, flight => flight.id === id && !isAward(flight.card))
+
+		const landed = $.evolve({ flights: Array.filter(flight => flight.id !== id) })
+
+		return ticks ? landed.run(PlaySounds.make({ sounds: ["card-landed"] })) : landed
+	},
 	AttemptedTurn: ($, { attempt }) => submit($, attempt),
 	AttemptedPlacement: ($, { attempt }) => submit($, attempt.attempt),
 	ClickedPiece: ($, { kind }) =>

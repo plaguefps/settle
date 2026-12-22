@@ -114,6 +114,11 @@
 	--shadow-plaque: inset 0 0 0 2px #7a3410, inset 0 0 0 3.5px #e9b44c, 2px 3px 0 #7a4a1040;
 
 	--animate-set: set 340ms var(--ease-out);
+	--animate-drop: drop 620ms;
+	--animate-drop-flat: drop-flat 620ms;
+	--animate-loom: loom 240ms;
+	--animate-crushed: crushed 300ms;
+	--animate-puff: puff 520ms 232ms var(--ease-out);
 	--animate-mark: appear 200ms var(--ease-out);
 	--animate-slip: slip 240ms var(--ease-out);
 	--animate-throw: throw 480ms var(--ease-out);
@@ -123,7 +128,90 @@
 	--animate-think: think 1s ease-in-out infinite;
 	--animate-rise: rise 620ms var(--ease-out) backwards;
 
-	/* A piece put down on the board, or a card on the table. */
+	/*
+	 * A piece falls onto the board. It lands at 38% of `drop`, which `loom`, `crushed` and `puff`
+	 * are timed to: it speeds up as it falls, squashes, and settles.
+	 */
+	@keyframes drop {
+		0% {
+			transform: translateY(-160px) scale(0.96, 1.06);
+			opacity: 0;
+			animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.55);
+		}
+		14% {
+			opacity: 1;
+		}
+		38% {
+			transform: scale(0.96, 1.08);
+			animation-timing-function: var(--ease-out);
+		}
+		52% {
+			transform: scale(1.14, 0.8);
+			animation-timing-function: ease-in-out;
+		}
+		74% {
+			transform: translateY(-3px) scale(0.97, 1.05);
+			animation-timing-function: ease-in-out;
+		}
+		100% {
+			transform: none;
+		}
+	}
+	/* A road lands on one end first and rocks onto the other. */
+	@keyframes drop-flat {
+		0% {
+			transform: translateY(-160px) rotate(-14deg);
+			opacity: 0;
+			animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.55);
+		}
+		14% {
+			opacity: 1;
+		}
+		38% {
+			transform: rotate(-5deg);
+			animation-timing-function: var(--ease-out);
+		}
+		56% {
+			transform: translateY(-4px) rotate(4deg);
+			animation-timing-function: ease-in-out;
+		}
+		78% {
+			transform: rotate(-1.5deg);
+			animation-timing-function: ease-in-out;
+		}
+		100% {
+			transform: none;
+		}
+	}
+	@keyframes loom {
+		from {
+			transform: scale(0.4);
+			opacity: 0;
+		}
+	}
+	/* What stood where the piece comes down. */
+	@keyframes crushed {
+		0%,
+		78% {
+			transform: none;
+			opacity: 1;
+		}
+		100% {
+			transform: scale(1.2, 0.3);
+			opacity: 0;
+		}
+	}
+	@keyframes puff {
+		from {
+			transform: scale(0.5);
+			opacity: 0.95;
+		}
+		to {
+			transform: translate(var(--puff-x), var(--puff-y)) scale(1.5);
+			opacity: 0;
+		}
+	}
+	/* A card put on the table. */
 	@keyframes set {
 		from {
 			transform: translateY(-26px);
@@ -251,6 +339,16 @@
 	to {
 		transform: translateX(100px) skewX(-18deg);
 	}
+}
+
+/* A part of a drawing that moves on its own: from the ground it stands on, or from its middle. */
+@utility on-ground {
+	transform-box: fill-box;
+	transform-origin: 50% 100%;
+}
+@utility on-middle {
+	transform-box: fill-box;
+	transform-origin: 50% 50%;
 }
 
 /* The checked cloth. */

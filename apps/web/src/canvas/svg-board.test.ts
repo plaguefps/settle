@@ -14,6 +14,7 @@ const HarnessMessage = UiSchema.TaggedEnum({})
 const HarnessModel = Schema.Struct({
 	board: Board,
 	pieces: Pieces,
+	placed: Schema.Array(Schema.String),
 	rolled: Schema.Option(Schema.Int),
 	ariaLabel: Schema.String,
 })
@@ -25,6 +26,7 @@ const BoardHarness = Html.component({
 	props: Schema.Struct({
 		board: Board,
 		pieces: Pieces,
+		placed: Schema.Array(Schema.String),
 		rolled: Schema.Option(Schema.Int),
 		ariaLabel: Schema.String,
 	}),
@@ -32,6 +34,7 @@ const BoardHarness = Html.component({
 	init: $ => ({
 		board: $.props.board,
 		pieces: $.props.pieces,
+		placed: $.props.placed,
 		rolled: $.props.rolled,
 		ariaLabel: $.props.ariaLabel,
 	}),
@@ -40,6 +43,7 @@ const BoardHarness = Html.component({
 		svgBoard({
 			board: model.board,
 			pieces: model.pieces,
+			placed: model.placed,
 			rolled: model.rolled,
 			ariaLabel: model.ariaLabel,
 			h,
@@ -54,6 +58,7 @@ const slot = (name: string) =>
 type BoardHarnessProps = {
 	readonly board: Board
 	readonly pieces: Pieces
+	readonly placed: ReadonlyArray<string>
 	readonly rolled: Option.Option<number>
 	readonly ariaLabel: string
 }
@@ -109,7 +114,7 @@ describe("svgBoard", () => {
 
 		const ariaLabel = `Board. The robber is on ${robberHex.face.terrain}.`
 
-		withBoard({ board, pieces, rolled: Option.none(), ariaLabel }, s => {
+		withBoard({ board, pieces, placed: [], rolled: Option.none(), ariaLabel }, s => {
 			s.expect(slot("board"))
 				.toHaveCount(1)
 				.expect(slot("board-hex"))
@@ -142,12 +147,42 @@ describe("svgBoard", () => {
 		})
 	})
 
+	it("drops a piece put down while the tab watched, and leaves the others standing", () => {
+		const road = Array.getUnsafe(board.edges, 0)
+		const other = Array.getUnsafe(board.edges, 1)
+		const corner = Array.getUnsafe(board.vertices, 0)
+
+		const pieces = emptyPieces({
+			roads: [
+				{ edge: road.id, seat: "A" },
+				{ edge: other.id, seat: "B" },
+			],
+			buildings: [{ vertex: corner.id, seat: "A", kind: "city" }],
+		})
+
+		const dropping = (placed: ReadonlyArray<string>, count: number) =>
+			withBoard({ board, pieces, placed, rolled: Option.none(), ariaLabel: "Board." }, s => {
+				s.expect(slot("board-road"))
+					.toHaveCount(2)
+					.expect(slot("board-building"))
+					.toHaveCount(1)
+					.expect(slot("board-dust"))
+					.toHaveCount(count)
+			})
+
+		dropping([], 0)
+		dropping([road.id], 1)
+		dropping([road.id, `${corner.id}:city`], 2)
+		// The settlement that stood there before the city came down is not the city.
+		dropping([`${corner.id}:settlement`], 0)
+	})
+
 	it("omits the robber when pieces.robber is not on the board", () => {
 		const missingHex = Schema.decodeSync(HexId)("h:99:99")
 
 		const pieces = emptyPieces({ robber: missingHex })
 
-		withBoard({ board, pieces, rolled: Option.none(), ariaLabel: "Board." }, s => {
+		withBoard({ board, pieces, placed: [], rolled: Option.none(), ariaLabel: "Board." }, s => {
 			s.expect(slot("board-robber"))
 				.toHaveCount(0)
 				.expect(HtmlLocator.role("img", { name: "Board." }))
@@ -156,26 +191,29 @@ describe("svgBoard", () => {
 	})
 
 	it("gives every port two docks of one length", () => {
-		withBoard({ board, pieces: emptyPieces(), rolled: Option.none(), ariaLabel: "Board." }, s => {
-			const ports = s.all(slot("board-port"))
+		withBoard(
+			{ board, pieces: emptyPieces(), placed: [], rolled: Option.none(), ariaLabel: "Board." },
+			s => {
+				const ports = s.all(slot("board-port"))
 
-			assert(ports).toHaveLength(9)
+				assert(ports).toHaveLength(9)
 
-			for (const port of ports) {
-				const reaches = Array.map(
-					Array.filter(
-						Locator.elements(port),
-						({ attrs }) => attrs?.["data-slot"] === "board-dock",
-					),
-					({ attrs }) => Number(attrs?.["data-length"]),
-				)
+				for (const port of ports) {
+					const reaches = Array.map(
+						Array.filter(
+							Locator.elements(port),
+							({ attrs }) => attrs?.["data-slot"] === "board-dock",
+						),
+						({ attrs }) => Number(attrs?.["data-length"]),
+					)
 
-				assert(reaches).toHaveLength(2)
-				assert(Array.getUnsafe(reaches, 0)).toBeGreaterThan(0)
-				// The drawing rounds its coordinates.
-				assert(Array.getUnsafe(reaches, 0)).toBeCloseTo(Array.getUnsafe(reaches, 1), 0)
-			}
-		})
+					assert(reaches).toHaveLength(2)
+					assert(Array.getUnsafe(reaches, 0)).toBeGreaterThan(0)
+					// The drawing rounds its coordinates.
+					assert(Array.getUnsafe(reaches, 0)).toBeCloseTo(Array.getUnsafe(reaches, 1), 0)
+				}
+			},
+		)
 	})
 
 	it("lights the tiles that pay a roll, and not the one the robber blocks", () => {
@@ -190,7 +228,7 @@ describe("svgBoard", () => {
 		const rolled = Option.some(number)
 		const lit = Locator.and(slot("board-glow"), Locator.attr("data-lit", "true"))
 
-		withBoard({ board, pieces: emptyPieces(), rolled, ariaLabel: "Board." }, s => {
+		withBoard({ board, pieces: emptyPieces(), placed: [], rolled, ariaLabel: "Board." }, s => {
 			s.expect(lit).toHaveCount(paying.length)
 		})
 
@@ -198,6 +236,7 @@ describe("svgBoard", () => {
 			{
 				board,
 				pieces: emptyPieces({ robber: Array.getUnsafe(paying, 0).id }),
+				placed: [],
 				rolled,
 				ariaLabel: "Board.",
 			},

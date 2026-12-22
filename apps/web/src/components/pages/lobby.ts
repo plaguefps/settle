@@ -237,6 +237,7 @@ export const lobbyPage = ({ model, lobby, bots, banner, corner, h }: LobbyInput)
 						},
 						robber: lobby.board.robber,
 					}),
+					placed: [],
 					rolled: Option.none(),
 					h,
 				}),

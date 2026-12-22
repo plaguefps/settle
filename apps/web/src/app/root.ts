@@ -42,6 +42,7 @@ import {
 	appendLog,
 	describeChange,
 	LogEntry,
+	placedKeys,
 	rollOf,
 	waitsOnViewer,
 } from "./events/log"
@@ -70,6 +71,8 @@ const UiFields = {
 	buildKind: Schema.Option(BuildKind),
 	/** The latest roll this tab has seen. Views drop the dice when the turn passes. */
 	lastRoll: Schema.Option(Dice),
+	/** The keys of the pieces put down while this tab watched. Those it found on the board just stand there. */
+	placed: Schema.Array(Schema.String),
 	log: Schema.Array(LogEntry),
 	/** What the latest roll paid. It stands until the next, so a quick turn does not cut short what each seat reads. */
 	harvest: Schema.Option(Harvest),
@@ -85,6 +88,7 @@ const initialUi = {
 	placementError: Option.none(),
 	buildKind: Option.none(),
 	lastRoll: Option.none(),
+	placed: [],
 	log: [],
 	harvest: Option.none(),
 	flights: [],
@@ -834,6 +838,11 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 			Option.isNone(before)
 				? []
 				: [...flights, ...flightsOf({ ...change, version: snapshot.version })],
+		placed: placed =>
+			Option.match(before, {
+				onNone: () => [],
+				onSome: old => [...placed, ...placedKeys({ before: old, after: snapshot.stage })],
+			}),
 		placementError: Option.none(),
 		// What the lobby had to say, such as a copied invite, ends with it.
 		notice: notice =>

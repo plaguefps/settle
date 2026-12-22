@@ -11,6 +11,7 @@ import {
 import { Resource } from "@settle/game-model"
 import { type LastAction, type RoomSnapshot, type RoomStage } from "@settle/protocol"
 import { Array, Option, Result, Schema } from "effect"
+import { buildingKey } from "../../canvas/board-renderer"
 import { cardsOf, totalOf } from "../../lib/cards"
 import { developmentWords, formatCards, formatCount, nameFor } from "../../lib/wording"
 
@@ -72,13 +73,35 @@ export const rollOf = ({ phase }: PlayerView) =>
 			? Option.some({ seat: phase.seat, dice: phase.timing.dice })
 			: Option.none()
 
-const piecesOf = (stage: PlayStage) =>
+const piecesOf = (stage: PlayStage): StagePieces =>
 	stage.kind === "setup"
 		? {
 				roads: stage.view.roads,
 				buildings: Array.map(stage.view.settlements, piece => ({ ...piece, kind: "settlement" })),
 			}
 		: { roads: stage.view.roads, buildings: stage.view.buildings }
+
+type StagePieces = Pick<PlayerView, "roads" | "buildings">
+
+/** What stands on `now` that did not on `was`. A city is another piece than the settlement it replaced. */
+const addedTo = (was: StagePieces, now: StagePieces): StagePieces => ({
+	roads: Array.filter(now.roads, piece => !Array.some(was.roads, old => old.edge === piece.edge)),
+	buildings: Array.filter(
+		now.buildings,
+		piece =>
+			!Array.some(was.buildings, old => old.vertex === piece.vertex && old.kind === piece.kind),
+	),
+})
+
+type PlacedInput = { readonly before: RoomStage; readonly after: RoomStage }
+
+/** The keys of the pieces put down between two views of a game, as the board names them. */
+export const placedKeys = ({ before, after }: PlacedInput): ReadonlyArray<string> => {
+	if (before.kind === "lobby" || after.kind === "lobby") return []
+	const { roads, buildings } = addedTo(piecesOf(before), piecesOf(after))
+
+	return [...Array.map(roads, ({ edge }) => edge), ...Array.map(buildings, buildingKey)]
+}
 
 const playStage = (stage: Option.Option<RoomStage>) =>
 	Option.filter(stage, (stage): stage is PlayStage => stage.kind !== "lobby")
@@ -461,21 +484,11 @@ export const describeChange = ({
 		onSome: piecesOf,
 	})
 
-	const now = piecesOf(after)
+	const added = addedTo(was, piecesOf(after))
 
 	const built = [
-		...Array.map(
-			Array.filter(
-				now.buildings,
-				piece =>
-					!Array.some(was.buildings, old => old.vertex === piece.vertex && old.kind === piece.kind),
-			),
-			piece => `${name(piece.seat)} built a ${piece.kind}`,
-		),
-		...Array.map(
-			Array.filter(now.roads, piece => !Array.some(was.roads, old => old.edge === piece.edge)),
-			piece => `${name(piece.seat)} built a road`,
-		),
+		...Array.map(added.buildings, piece => `${name(piece.seat)} built a ${piece.kind}`),
+		...Array.map(added.roads, piece => `${name(piece.seat)} built a road`),
 	]
 
 	const turn = Option.match(Option.all([Option.flatMap(before, playerOf), playerOf(after)]), {

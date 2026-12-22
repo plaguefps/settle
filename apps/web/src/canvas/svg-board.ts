@@ -1,4 +1,3 @@
-import type { Pieces } from "./board-renderer"
 import type { Board } from "@settle/game-model"
 import type { Html } from "effect/ui/html"
 import { Array, Option, Order } from "effect"
@@ -14,7 +13,9 @@ import {
 	show,
 	vertexPoint,
 } from "./board-geometry"
+import { buildingKey, type Pieces } from "./board-renderer"
 import { dock } from "./dock"
+import { dust } from "./dust"
 import { city, road, robber, seatPaint, settlement } from "./solids"
 import { terrainArt } from "./terrain"
 import { hexPath, scenery } from "./tiles"
@@ -291,6 +292,8 @@ const byDepth = Order.mapInput(Order.Number, ({ y }: Standing) => y)
 type SvgBoardInput<M> = {
 	readonly board: Board
 	readonly pieces: Pieces
+	/** The keys of the pieces put down while this board was on the screen: these drop onto it. */
+	readonly placed: ReadonlyArray<string>
 	/** The number just rolled, whose tiles glow. */
 	readonly rolled: Option.Option<number>
 	readonly ariaLabel: string
@@ -298,7 +301,7 @@ type SvgBoardInput<M> = {
 }
 
 /** The board laid flat on the table, with wooden pieces standing on it. */
-export const svgBoard = <M>({ board, pieces, rolled, ariaLabel, h }: SvgBoardInput<M>) => {
+export const svgBoard = <M>({ board, pieces, placed, rolled, ariaLabel, h }: SvgBoardInput<M>) => {
 	const paintOf = (seat: Pieces["seats"][number]["id"]) =>
 		// Engine projections include every piece owner; absence means a mismatched projection.
 		seatPaint[Option.getOrThrow(Array.findFirst(pieces.seats, item => item.id === seat)).color]
@@ -315,11 +318,17 @@ export const svgBoard = <M>({ board, pieces, rolled, ariaLabel, h }: SvgBoardInp
 		[
 			...Array.map(pieces.buildings, piece => {
 				const at = vertexPoint(board, piece.vertex)
+				const key = buildingKey(piece)
+				const isCity = piece.kind === "city"
+				const paint = paintOf(piece.seat)
+				const origin = { x: 0, y: 0 }
+				const { shadow, body } = (isCity ? city : settlement)(h, origin, paint)
+				const lands = placed.includes(key)
 
 				return {
 					y: at.y,
 					node: h.g
-						.key(`${piece.vertex}:${piece.kind}`)
+						.key(key)
 						.attrs({
 							"data-slot": "board-building",
 							"data-vertex-id": piece.vertex,
@@ -327,15 +336,25 @@ export const svgBoard = <M>({ board, pieces, rolled, ariaLabel, h }: SvgBoardInp
 							transform: translate(at),
 						})
 						.children(
-							h.g
-								.class(cn("animate-set"))
-								.children(
-									...(piece.kind === "city" ? city : settlement)(
-										h,
-										{ x: 0, y: 0 },
-										paintOf(piece.seat),
-									),
-								),
+							// The settlement a city replaces stands until the city comes down on it.
+							...(lands && isCity
+								? [
+										h.g
+											.class(cn("on-ground animate-crushed opacity-0"))
+											.children(...settlement(h, origin, paint).body),
+									]
+								: []),
+							h.g.class(cn(lands && "on-middle animate-loom")).children(...shadow),
+							h.g.class(cn(lands && "on-ground animate-drop")).children(...body),
+							...(lands
+								? [
+										dust(h, {
+											at: { x: 0, y: 9 },
+											reach: { x: isCity ? 21 : 14, y: 0 },
+											bothSides: false,
+										}),
+									]
+								: []),
 						),
 				}
 			}),
@@ -378,13 +397,29 @@ export const svgBoard = <M>({ board, pieces, rolled, ariaLabel, h }: SvgBoardInp
 			),
 			...glows,
 			h.g.attr("data-slot", "board-roads").children(
-				...Array.map(pieces.roads, piece =>
-					h.g
+				...Array.map(pieces.roads, piece => {
+					const ends = edgeEnds(board, piece.edge)
+					const [a, b] = ends
+					const { shadow, body } = road(h, ends, paintOf(piece.seat))
+					const lands = placed.includes(piece.edge)
+
+					return h.g
 						.key(piece.edge)
-						.class(cn("animate-set"))
 						.attrs({ "data-slot": "board-road", "data-edge-id": piece.edge })
-						.children(...road(h, edgeEnds(board, piece.edge), paintOf(piece.seat))),
-				),
+						.children(
+							h.g.class(cn(lands && "on-middle animate-loom")).children(...shadow),
+							...(lands
+								? [
+										dust(h, {
+											at: middle(ends),
+											reach: { x: (b.x - a.x) * 0.33, y: (b.y - a.y) * 0.33 },
+											bothSides: true,
+										}),
+									]
+								: []),
+							h.g.class(cn(lands && "on-middle animate-drop-flat")).children(...body),
+						)
+				}),
 			),
 			h.g.attr("data-slot", "board-buildings").children(...Array.map(standing, ({ node }) => node)),
 		)

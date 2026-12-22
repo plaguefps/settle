@@ -11,16 +11,19 @@ export const hexName = ({ face }: Board["hexes"][number]) =>
 
 type BoardViewInput = {
 	readonly pieces: Pieces
+	/** The keys of the pieces put down while this tab watched. */
+	readonly placed: ReadonlyArray<string>
 	readonly board: Board
 	/** The roll that is paying, whose tiles light up. */
 	readonly rolled: Option.Option<number>
 	readonly h: Html.H<Message>
 }
 
-export const boardView = ({ board, pieces, rolled, h }: BoardViewInput) =>
+export const boardView = ({ board, pieces, placed, rolled, h }: BoardViewInput) =>
 	svgBoard({
 		board,
 		pieces,
+		placed,
 		rolled,
 		ariaLabel: Option.match(
 			Array.findFirst(board.hexes, hex => hex.id === pieces.robber),

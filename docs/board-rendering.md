@@ -83,4 +83,4 @@ The app Model holds the latest view the room sent its seat and derives minimal c
 
 `Pieces` carries complete roads, buildings with settlement or city kind, generation, seat colors, and the robber's hex. It contains no hands, targets or GameView. The renderer projects model topology without another adjacency graph.
 
-Roads retain identity by edge key. Buildings retain identity by vertex and kind key, so a city replaces the settlement it was built on. The room owns Setup or Game and every random draw. Every view includes the live robber position.
+Roads retain identity by edge key. Buildings retain identity by vertex and kind key, so a city replaces the settlement it was built on. The app Model's `placed` lists the keys of the pieces put down while the tab watched, and only those drop onto the board (`animate-drop` in `style.css`), so a reload or a newer view never replays the others. The room owns Setup or Game and every random draw. Every view includes the live robber position.

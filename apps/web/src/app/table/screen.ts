@@ -24,6 +24,7 @@ export type Table =
 
 type Ui = Pick<
 	AppModel,
+	| "placed"
 	| "placementError"
 	| "buildKind"
 	| "lastRoll"

@@ -388,7 +388,7 @@ describe("room view values", () => {
 	const decodeFrame = Schema.decodeSync(ServerFrame)
 	const handEqual = Schema.toEquivalence(CardVector)
 
-	it("sends every seat the same last action: only who acted, the public kind of action, whether the room made it, and a trade's partner", () => {
+	it("sends every seat the same last action: only who acted, the public kind of action, whether the room made it, a trade's partner, and the resource a Monopoly names", () => {
 		const seen = new Set<string>()
 
 		for (const { states: walked, taken } of walks)
@@ -419,12 +419,19 @@ describe("room view values", () => {
 									kind,
 									auto: false,
 									partner: "partner" in attempt ? Option.some(attempt.partner) : Option.none(),
+									resource: "resource" in attempt ? Option.some(attempt.resource) : Option.none(),
 								})),
 					)
 
-					// The field holds the actor, kind, flag, and partner alone: no card, resource or hand.
+					// The field holds the actor, kind, flag, partner and named resource alone: no hand, and no card a seat may not know.
 					expect(Option.map(snapshot.stage.action, Record.keys)).toEqual(
-						Option.map(snapshot.stage.action, () => ["seat", "kind", "auto", "partner"]),
+						Option.map(snapshot.stage.action, () => [
+							"seat",
+							"kind",
+							"auto",
+							"partner",
+							"resource",
+						]),
 					)
 					Option.map(snapshot.stage.action, ({ kind }) => seen.add(kind))
 				}
@@ -595,7 +602,13 @@ describe("room discards", () => {
 					owing: [first.seat],
 				})
 				expect(view.action).toEqual(
-					Option.some({ seat: second.seat, kind: "discard", auto: false, partner: Option.none() }),
+					Option.some({
+						seat: second.seat,
+						kind: "discard",
+						auto: false,
+						partner: Option.none(),
+						resource: Option.none(),
+					}),
 				)
 
 				if (view.viewer === first.seat)

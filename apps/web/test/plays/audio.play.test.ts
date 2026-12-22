@@ -104,7 +104,13 @@ describe("audio cues and controls", () => {
 					viewer: "A",
 					version: 8,
 					clocks: [],
-					action: Option.some({ seat: "A", kind: "roll", auto: false, partner: Option.none() }),
+					action: Option.some({
+						seat: "A",
+						kind: "roll",
+						auto: false,
+						partner: Option.none(),
+						resource: Option.none(),
+					}),
 				}),
 			)
 			expect(room.sounds).toEqual([
@@ -138,7 +144,13 @@ describe("audio cues and controls", () => {
 					viewer: "A",
 					version: 11,
 					clocks: [],
-					action: Option.some({ seat: "A", kind: "build", auto: false, partner: Option.none() }),
+					action: Option.some({
+						seat: "A",
+						kind: "build",
+						auto: false,
+						partner: Option.none(),
+						resource: Option.none(),
+					}),
 				}),
 			)
 			expect(room.sounds).toEqual([{ kind: "play", sound: "building-built" }])
@@ -180,7 +192,13 @@ describe("audio cues and controls", () => {
 					viewer: "A",
 					version: 8,
 					clocks: [],
-					action: Option.some({ seat: "A", kind: "roll", auto: false, partner: Option.none() }),
+					action: Option.some({
+						seat: "A",
+						kind: "roll",
+						auto: false,
+						partner: Option.none(),
+						resource: Option.none(),
+					}),
 				}),
 			)
 			expect(room.sounds).toEqual([

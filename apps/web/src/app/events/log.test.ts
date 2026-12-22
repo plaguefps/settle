@@ -82,7 +82,14 @@ const linesOf = (game: Game, attempt: LoggedAttempt) => {
 			told({
 				before: playing(game, viewer),
 				after: playing(after, viewer),
-				action: Option.some({ seat: "A", kind: attempt.kind, auto: false, partner: Option.none() }),
+				action: Option.some({
+					seat: "A",
+					kind: attempt.kind,
+					auto: false,
+					partner: Option.none(),
+					resource:
+						attempt.kind === "play-monopoly" ? Option.some(attempt.resource) : Option.none(),
+				}),
 				absent: [],
 			}),
 		),
@@ -237,9 +244,9 @@ describe("the game log", () => {
 		)
 
 		expect(linesOf(game, ore).lines).toEqual([
-			["You played Monopoly", "You got 4 ore"],
-			["Red played Monopoly", "Red took all your ore (4)"],
-			["Red played Monopoly"],
+			["You played Monopoly on ore", "You got 4 ore"],
+			["Red played Monopoly on ore", "Red took all your ore (4)"],
+			["Red played Monopoly on ore"],
 		])
 	})
 
@@ -260,20 +267,56 @@ describe("moves the room made", () => {
 		told({ before, after: before, action: Option.some(action), absent })
 
 	it("says when a clock ran out, and nothing of a turn its player ended", () => {
-		expect(moved({ seat: "A", kind: "end-turn", auto: true, partner: Option.none() }, [])).toEqual([
-			"Red ran out of time",
-		])
-		expect(moved({ seat: "A", kind: "end-turn", auto: false, partner: Option.none() }, [])).toEqual(
-			[],
-		)
+		expect(
+			moved(
+				{
+					seat: "A",
+					kind: "end-turn",
+					auto: true,
+					partner: Option.none(),
+					resource: Option.none(),
+				},
+				[],
+			),
+		).toEqual(["Red ran out of time"])
+		expect(
+			moved(
+				{
+					seat: "A",
+					kind: "end-turn",
+					auto: false,
+					partner: Option.none(),
+					resource: Option.none(),
+				},
+				[],
+			),
+		).toEqual([])
 	})
 
 	it("marks a move a bot made for an absent seat, and not a bot seat's own", () => {
 		expect(
-			moved({ seat: "A", kind: "buy-development", auto: true, partner: Option.none() }, ["A"]),
+			moved(
+				{
+					seat: "A",
+					kind: "buy-development",
+					auto: true,
+					partner: Option.none(),
+					resource: Option.none(),
+				},
+				["A"],
+			),
 		).toEqual(["Red bought a development card (played by a bot)"])
 		expect(
-			moved({ seat: "A", kind: "buy-development", auto: false, partner: Option.none() }, []),
+			moved(
+				{
+					seat: "A",
+					kind: "buy-development",
+					auto: false,
+					partner: Option.none(),
+					resource: Option.none(),
+				},
+				[],
+			),
 		).toEqual(["Red bought a development card"])
 	})
 
@@ -293,16 +336,52 @@ describe("moves the room made", () => {
 			told({ before: offered, after: closed, action: Option.some(action), absent })
 
 		expect(
-			lines({ seat: "A", kind: "close-trade", auto: true, partner: Option.none() }, []),
+			lines(
+				{
+					seat: "A",
+					kind: "close-trade",
+					auto: true,
+					partner: Option.none(),
+					resource: Option.none(),
+				},
+				[],
+			),
 		).toEqual(["The offer ran out of time"])
 		expect(
-			lines({ seat: "A", kind: "close-trade", auto: false, partner: Option.none() }, []),
+			lines(
+				{
+					seat: "A",
+					kind: "close-trade",
+					auto: false,
+					partner: Option.none(),
+					resource: Option.none(),
+				},
+				[],
+			),
 		).toEqual(["Red cancelled the offer"])
 		expect(
-			lines({ seat: "B", kind: "respond-trade", auto: false, partner: Option.none() }, []),
+			lines(
+				{
+					seat: "B",
+					kind: "respond-trade",
+					auto: false,
+					partner: Option.none(),
+					resource: Option.none(),
+				},
+				[],
+			),
 		).toEqual(["Blue declined", "Everyone declined the offer"])
 		expect(
-			lines({ seat: "B", kind: "respond-trade", auto: true, partner: Option.none() }, ["B"]),
+			lines(
+				{
+					seat: "B",
+					kind: "respond-trade",
+					auto: true,
+					partner: Option.none(),
+					resource: Option.none(),
+				},
+				["B"],
+			),
 		).toEqual(["Blue declined (played by a bot)", "Everyone declined the offer"])
 	})
 
@@ -342,6 +421,7 @@ describe("moves the room made", () => {
 					kind: "respond-trade",
 					auto: false,
 					partner: Option.none(),
+					resource: Option.none(),
 				}),
 				absent: [],
 			}),
@@ -369,6 +449,7 @@ describe("moves the room made", () => {
 					kind: "propose-trade",
 					auto: false,
 					partner: Option.none(),
+					resource: Option.none(),
 				}),
 				absent: [],
 			}),
@@ -419,6 +500,7 @@ describe("moves the room made", () => {
 					kind: "confirm-trade",
 					auto: false,
 					partner: Option.some("C"),
+					resource: Option.none(),
 				}),
 				absent: [],
 			}),

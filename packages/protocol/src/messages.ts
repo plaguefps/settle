@@ -7,7 +7,7 @@ import {
 	TurnAttempt,
 	TurnRejection,
 } from "@settle/game-engine"
-import { Board } from "@settle/game-model"
+import { Board, Resource } from "@settle/game-model"
 import { Record, Schema } from "effect"
 
 /** Client-chosen correlation number echoed by `Accepted` and `Rejected`. */
@@ -92,6 +92,8 @@ export const LastAction = Schema.Struct({
 	auto: Schema.Boolean,
 	/** The seat a `confirm-trade` traded with, and none for any other move. Both ends of a trade are public. */
 	partner: Schema.OptionFromOptionalKey(SeatId),
+	/** The resource a `play-monopoly` named, and none for any other move. Its player says it aloud. */
+	resource: Schema.OptionFromOptionalKey(Resource),
 })
 
 export type LastAction = typeof LastAction.Type

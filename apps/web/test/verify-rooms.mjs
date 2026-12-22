@@ -828,9 +828,16 @@ const playCard = (seat, tally) =>
 		const page = seat.page
 
 		for (const card of ["knight", "road-building", "monopoly", "year-of-plenty"]) {
+			const held = page.locator(`#card-${card}`)
+
+			if (!(yield* usable(held))) continue
+			yield* p(() => held.click())
 			const play = page.locator(`#play-${card}`)
 
-			if (!(yield* usable(play))) continue
+			if (!(yield* usable(play))) {
+				yield* p(() => page.keyboard.press("Escape"))
+				continue
+			}
 
 			if (card === "monopoly" || card === "year-of-plenty") {
 				yield* p(() => play.click())
@@ -1312,20 +1319,40 @@ const keyboardSeven = (seats, actor) =>
 		return { rolled, proven: true, steps }
 	})
 
+/** Whether the tab may play a Year of Plenty now, read from the card itself. */
+const plentyReady = page =>
+	Effect.gen(function* () {
+		const held = page.locator("#card-year-of-plenty")
+
+		if (!(yield* usable(held))) return false
+		yield* p(() => held.click())
+		const ready = yield* usable(page.locator("#play-year-of-plenty"))
+		yield* p(() => page.keyboard.press("Escape"))
+
+		return ready
+	})
+
 /** Plays a ready Year of Plenty by keyboard: choose, cancel with Escape, choose again, play. */
 const keyboardPlenty = (seats, actor) =>
 	Effect.gen(function* () {
 		const page = actor.page
 
-		yield* tabTo(page, "play-year-of-plenty")
-		yield* p(() => page.keyboard.press("Enter"))
-		yield* waitFocus(page, "card-choice")
+		/** Opens the card, then presses the Play button in it. */
+		const openChoice = Effect.gen(function* () {
+			yield* p(() => page.keyboard.press("Enter"))
+			yield* waitFocus(page, "card-reader")
+			yield* tabTo(page, "play-year-of-plenty")
+			yield* p(() => page.keyboard.press("Enter"))
+			yield* waitFocus(page, "card-choice")
+		})
+
+		yield* tabTo(page, "card-year-of-plenty")
+		yield* openChoice
 		const chose = yield* recordFocus(seats, "chose year-of-plenty")
 		yield* p(() => page.keyboard.press("Escape"))
-		yield* waitFocus(page, "play-year-of-plenty")
+		yield* waitFocus(page, "card-year-of-plenty")
 		const cancelled = yield* recordFocus(seats, "cancelled the choice")
-		yield* p(() => page.keyboard.press("Enter"))
-		yield* waitFocus(page, "card-choice")
+		yield* openChoice
 		const again = yield* recordFocus(seats, "chose again")
 		yield* p(() => page.keyboard.press("Tab"))
 		yield* chooseResources(page, () => page.keyboard.press("Enter"))
@@ -1437,7 +1464,7 @@ const parityJourney = browser =>
 				}
 			}
 
-			if (Option.isNone(proof.plenty) && (yield* usable(page.locator("#play-year-of-plenty")))) {
+			if (Option.isNone(proof.plenty) && (yield* plentyReady(page))) {
 				const plenty = yield* keyboardPlenty(seats, actor)
 				proof.plenty = Option.some(plenty)
 				yield* logged(seats, "played", seat => `${said(seat, actor.id)} played Year of Plenty`)

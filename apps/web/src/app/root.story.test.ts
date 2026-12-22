@@ -87,7 +87,12 @@ describe("views", () => {
 				...pushed,
 				stage: {
 					...pushed.stage,
-					action: Option.some({ seat: "A", kind: "buy-development", auto: false }),
+					action: Option.some({
+						seat: "A",
+						kind: "buy-development",
+						auto: false,
+						partner: Option.none(),
+					}),
 				},
 			}
 		}

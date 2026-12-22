@@ -79,7 +79,8 @@ const turnKinds = {
 /**
  * Who made the turn attempt the room last accepted, and its kind. Both are
  * public at the table. The attempt itself is not sent: a discard names its cards.
- * Views alone cannot tell an accepted trade from a closed one, or who closed it.
+ * Views alone cannot tell an accepted trade from a closed one, who closed it, or which of the
+ * seats that agreed to it traded.
  */
 export const LastAction = Schema.Struct({
 	seat: SeatId,
@@ -89,6 +90,8 @@ export const LastAction = Schema.Struct({
 	 * their seat is absent. A bot seat's moves are its own, so theirs is false.
 	 */
 	auto: Schema.Boolean,
+	/** The seat a `confirm-trade` traded with, and none for any other move. Both ends of a trade are public. */
+	partner: Schema.OptionFromOptionalKey(SeatId),
 })
 
 export type LastAction = typeof LastAction.Type

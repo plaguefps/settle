@@ -388,7 +388,7 @@ describe("room view values", () => {
 	const decodeFrame = Schema.decodeSync(ServerFrame)
 	const handEqual = Schema.toEquivalence(CardVector)
 
-	it("sends every seat the same last action: only who acted, the public kind of action, and whether the room made it", () => {
+	it("sends every seat the same last action: only who acted, the public kind of action, whether the room made it, and a trade's partner", () => {
 		const seen = new Set<string>()
 
 		for (const { states: walked, taken } of walks)
@@ -414,12 +414,17 @@ describe("room view values", () => {
 					expect(snapshot.stage.action).toEqual(
 						placed
 							? Option.none()
-							: Option.map(cause, ({ seat, kind }) => ({ seat, kind, auto: false })),
+							: Option.map(cause, ({ seat, kind, attempt }) => ({
+									seat,
+									kind,
+									auto: false,
+									partner: "partner" in attempt ? Option.some(attempt.partner) : Option.none(),
+								})),
 					)
 
-					// The encoded field holds the actor, kind, and flag alone: no card, resource or hand.
+					// The field holds the actor, kind, flag, and partner alone: no card, resource or hand.
 					expect(Option.map(snapshot.stage.action, Record.keys)).toEqual(
-						Option.map(snapshot.stage.action, () => ["seat", "kind", "auto"]),
+						Option.map(snapshot.stage.action, () => ["seat", "kind", "auto", "partner"]),
 					)
 					Option.map(snapshot.stage.action, ({ kind }) => seen.add(kind))
 				}
@@ -590,7 +595,7 @@ describe("room discards", () => {
 					owing: [first.seat],
 				})
 				expect(view.action).toEqual(
-					Option.some({ seat: second.seat, kind: "discard", auto: false }),
+					Option.some({ seat: second.seat, kind: "discard", auto: false, partner: Option.none() }),
 				)
 
 				if (view.viewer === first.seat)

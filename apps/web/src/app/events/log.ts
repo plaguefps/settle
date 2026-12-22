@@ -91,81 +91,33 @@ export const offerOf = (view: PlayerView) =>
 
 const tradeResponseEqual = Schema.toEquivalence(TradeResponse)
 
-const cardsEqual = Schema.toEquivalence(CardVector)
+type Trade = { readonly partner: SeatId; readonly terms: TradeTerms }
 
-const seatHandCount = (view: PlayerView, seat: SeatId) =>
-	Array.findFirst(view.seats, item => item.id === seat).pipe(
-		Option.map(item => item.handCount),
-		Option.getOrElse(() => 0),
+/** The trade a `confirm-trade` made of `offer`: with whom, and on the offer's terms or their counter's. */
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- an offer and the move that closed it are read together, never piped.
+export const tradeOf = (offer: TradeOffer, action: LastAction): Option.Option<Trade> =>
+	Array.findFirst(offer.responses, ({ seat }) => Option.contains(action.partner, seat)).pipe(
+		Option.flatMap(({ seat: partner, response }) => {
+			switch (response.kind) {
+				case "accepted":
+					return Option.some({ partner, terms: offer.terms })
+				case "countered":
+					return Option.some({ partner, terms: response.terms })
+				default:
+					return Option.none()
+			}
+		}),
 	)
 
-type CandidateTradeTerms = { readonly partner: SeatId; readonly terms: TradeTerms }
+const confirmLine = ({ viewer }: Change, offer: TradeOffer, action: LastAction) => {
+	const name = nameFor(viewer)
 
-const candidateTerms = (
-	offer: TradeOffer,
-	entry: TradeOffer["responses"][number],
-): Option.Option<CandidateTradeTerms> =>
-	entry.response.kind === "accepted"
-		? Option.some({ partner: entry.seat, terms: offer.terms })
-		: entry.response.kind === "countered"
-			? Option.some({ partner: entry.seat, terms: entry.response.terms })
-			: Option.none()
-
-const matchesConfirmedTrade = (
-	{ old, next, viewer }: Pick<Change, "old" | "next" | "viewer">,
-	from: SeatId,
-	partner: SeatId,
-	terms: TradeTerms,
-) => {
-	const giveCount = totalOf(terms.give)
-	const receiveCount = totalOf(terms.receive)
-
-	if (
-		!Array.every(next.seats, seat => {
-			const delta = seat.handCount - seatHandCount(old, seat.id)
-
-			if (seat.id === from) return delta === receiveCount - giveCount
-
-			if (seat.id === partner) return delta === giveCount - receiveCount
-
-			return delta === 0
-		})
-	)
-		return false
-
-	if (viewer === from)
-		return cardsEqual(
-			next.own.hand,
-			cardsOf(resource => old.own.hand[resource] - terms.give[resource] + terms.receive[resource]),
-		)
-
-	if (viewer === partner)
-		return cardsEqual(
-			next.own.hand,
-			cardsOf(resource => old.own.hand[resource] + terms.give[resource] - terms.receive[resource]),
-		)
-
-	return cardsEqual(next.own.hand, old.own.hand)
-}
-
-const confirmLine = (change: Change, offer: TradeOffer, actor: SeatId) => {
-	const name = nameFor(change.viewer)
-
-	const candidates = Array.flatMap(offer.responses, entry =>
-		Option.toArray(candidateTerms(offer, entry)),
-	)
-
-	const matching = Array.filter(candidates, ({ partner, terms }) =>
-		matchesConfirmedTrade(change, offer.from, partner, terms),
-	)
-
-	if (matching.length === 1) {
-		const { partner, terms } = Array.getUnsafe(matching, 0)
-
-		return `${name(offer.from)} traded ${formatCards(terms.give)} for ${formatCards(terms.receive)} with ${partner === change.viewer ? "you" : name(partner)}`
-	}
-
-	return `${name(actor)} completed the trade`
+	return Option.match(tradeOf(offer, action), {
+		// A room from before trades named their partner.
+		onNone: () => `${name(action.seat)} completed the trade`,
+		onSome: ({ partner, terms }) =>
+			`${name(offer.from)} traded ${formatCards(terms.give)} for ${formatCards(terms.receive)} with ${partner === viewer ? "you" : name(partner)}`,
+	})
 }
 
 const responseLine = (
@@ -223,10 +175,12 @@ const offerLines = (change: Change, action: Option.Option<LastAction>) => {
 					action.pipe(
 						Option.match({
 							onNone: () => ["The offer closed"],
-							onSome: ({ seat, kind, auto }) => {
+							onSome: last => {
+								const { seat, kind, auto } = last
+
 								switch (kind) {
 									case "confirm-trade":
-										return [confirmLine(change, prev, seat)]
+										return [confirmLine(change, prev, last)]
 									case "respond-trade":
 										return [`${name(seat)} declined`, "Everyone declined the offer"]
 									case "close-trade":

@@ -82,7 +82,7 @@ const linesOf = (game: Game, attempt: LoggedAttempt) => {
 			told({
 				before: playing(game, viewer),
 				after: playing(after, viewer),
-				action: Option.some({ seat: "A", kind: attempt.kind, auto: false }),
+				action: Option.some({ seat: "A", kind: attempt.kind, auto: false, partner: Option.none() }),
 				absent: [],
 			}),
 		),
@@ -260,17 +260,21 @@ describe("moves the room made", () => {
 		told({ before, after: before, action: Option.some(action), absent })
 
 	it("says when a clock ran out, and nothing of a turn its player ended", () => {
-		expect(moved({ seat: "A", kind: "end-turn", auto: true }, [])).toEqual(["Red ran out of time"])
-		expect(moved({ seat: "A", kind: "end-turn", auto: false }, [])).toEqual([])
+		expect(moved({ seat: "A", kind: "end-turn", auto: true, partner: Option.none() }, [])).toEqual([
+			"Red ran out of time",
+		])
+		expect(moved({ seat: "A", kind: "end-turn", auto: false, partner: Option.none() }, [])).toEqual(
+			[],
+		)
 	})
 
 	it("marks a move a bot made for an absent seat, and not a bot seat's own", () => {
-		expect(moved({ seat: "A", kind: "buy-development", auto: true }, ["A"])).toEqual([
-			"Red bought a development card (played by a bot)",
-		])
-		expect(moved({ seat: "A", kind: "buy-development", auto: false }, [])).toEqual([
-			"Red bought a development card",
-		])
+		expect(
+			moved({ seat: "A", kind: "buy-development", auto: true, partner: Option.none() }, ["A"]),
+		).toEqual(["Red bought a development card (played by a bot)"])
+		expect(
+			moved({ seat: "A", kind: "buy-development", auto: false, partner: Option.none() }, []),
+		).toEqual(["Red bought a development card"])
 	})
 
 	it("tells an offer that ran out of time from one that was cancelled or declined", () => {
@@ -288,20 +292,18 @@ describe("moves the room made", () => {
 		const lines = (action: LastAction, absent: ReadonlyArray<SeatId>) =>
 			told({ before: offered, after: closed, action: Option.some(action), absent })
 
-		expect(lines({ seat: "A", kind: "close-trade", auto: true }, [])).toEqual([
-			"The offer ran out of time",
-		])
-		expect(lines({ seat: "A", kind: "close-trade", auto: false }, [])).toEqual([
-			"Red cancelled the offer",
-		])
-		expect(lines({ seat: "B", kind: "respond-trade", auto: false }, [])).toEqual([
-			"Blue declined",
-			"Everyone declined the offer",
-		])
-		expect(lines({ seat: "B", kind: "respond-trade", auto: true }, ["B"])).toEqual([
-			"Blue declined (played by a bot)",
-			"Everyone declined the offer",
-		])
+		expect(
+			lines({ seat: "A", kind: "close-trade", auto: true, partner: Option.none() }, []),
+		).toEqual(["The offer ran out of time"])
+		expect(
+			lines({ seat: "A", kind: "close-trade", auto: false, partner: Option.none() }, []),
+		).toEqual(["Red cancelled the offer"])
+		expect(
+			lines({ seat: "B", kind: "respond-trade", auto: false, partner: Option.none() }, []),
+		).toEqual(["Blue declined", "Everyone declined the offer"])
+		expect(
+			lines({ seat: "B", kind: "respond-trade", auto: true, partner: Option.none() }, ["B"]),
+		).toEqual(["Blue declined (played by a bot)", "Everyone declined the offer"])
 	})
 
 	it("logs live response updates, replaced offers, and waitsOnViewer transitions", () => {
@@ -335,7 +337,12 @@ describe("moves the room made", () => {
 			told({
 				before: playing(offered, "A"),
 				after: playing(countered, "A"),
-				action: Option.some({ seat: "B", kind: "respond-trade", auto: false }),
+				action: Option.some({
+					seat: "B",
+					kind: "respond-trade",
+					auto: false,
+					partner: Option.none(),
+				}),
 				absent: [],
 			}),
 		).toEqual(["Blue countered: 2 brick for 1 ore"])
@@ -357,10 +364,71 @@ describe("moves the room made", () => {
 			told({
 				before: playing(countered, "B"),
 				after: playing(replaced, "B"),
-				action: Option.some({ seat: "A", kind: "propose-trade", auto: false }),
+				action: Option.some({
+					seat: "A",
+					kind: "propose-trade",
+					auto: false,
+					partner: Option.none(),
+				}),
 				absent: [],
 			}),
 		).toEqual(["Red offered 1 lumber for 1 ore"])
+	})
+
+	it("names the partner of a trade when several seats accepted the same offer", () => {
+		const base = offerGame()
+
+		const accepts = (game: Game, viewer: "B" | "C") => {
+			const { turn } = projectFor({ game, viewer })
+
+			if (turn.kind !== "responding") throw new Error("Expected responding")
+
+			return played(game, Option.getOrThrow(turn.accept))
+		}
+
+		const both = accepts(
+			accepts(
+				Game.make({
+					...base,
+					seats: Array.map(base.seats, seat =>
+						seat.id === "C"
+							? { ...seat, hand: { lumber: 0, wool: 0, grain: 0, brick: 0, ore: 1 } }
+							: seat,
+					),
+				}),
+				"B",
+			),
+			"C",
+		)
+
+		const { turn } = projectFor({ game: both, viewer: "A" })
+
+		if (turn.kind !== "offering") throw new Error("Expected offering")
+
+		const closed = played(
+			both,
+			Option.getOrThrow(Array.findFirst(turn.confirmations, each => each.partner === "C")),
+		)
+
+		const lines = Array.map(viewers, viewer =>
+			told({
+				before: playing(both, viewer),
+				after: playing(closed, viewer),
+				action: Option.some({
+					seat: "A",
+					kind: "confirm-trade",
+					auto: false,
+					partner: Option.some("C"),
+				}),
+				absent: [],
+			}),
+		)
+
+		expect(lines).toEqual([
+			["You traded 1 brick for 1 ore with Orange"],
+			["Red traded 1 brick for 1 ore with Orange"],
+			["Red traded 1 brick for 1 ore with you"],
+		])
 	})
 
 	it("says when a seat became inactive and when its player came back", () => {

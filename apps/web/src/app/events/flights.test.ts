@@ -43,7 +43,7 @@ const flightsFor = (before: Game, after: Game, viewer: SeatId) =>
 	flightsOf({
 		before: Option.some(stageFor(before, viewer)),
 		after: stageFor(after, viewer),
-		action: Option.some({ seat: "A", kind: "roll", auto: false }),
+		action: Option.some({ seat: "A", kind: "roll", auto: false, partner: Option.none() }),
 		version: 5,
 	})
 
@@ -125,7 +125,7 @@ describe("the cards a roll pays", () => {
 			flightsOf({
 				before: Option.some(unpaid),
 				after: { ...next, view: { ...next.view, bank: unpaid.view.bank } },
-				action: Option.some({ seat: "A", kind: "roll", auto: false }),
+				action: Option.some({ seat: "A", kind: "roll", auto: false, partner: Option.none() }),
 				version: 5,
 			}),
 		).toEqual([])
@@ -139,7 +139,7 @@ describe("the cards a roll pays", () => {
 			flightsOf({
 				...common,
 				before: Option.none(),
-				action: Option.some({ seat: "A", kind: "roll", auto: false }),
+				action: Option.some({ seat: "A", kind: "roll", auto: false, partner: Option.none() }),
 			}),
 		).toEqual([])
 		expect(

@@ -113,7 +113,6 @@
 	--shadow-plaque: inset 0 0 0 2px #7a3410, inset 0 0 0 3.5px #e9b44c, 2px 3px 0 #7a4a1040;
 
 	--animate-set: set 340ms var(--ease-out);
-	--animate-paid: paid 420ms var(--ease-out);
 	--animate-mark: appear 200ms var(--ease-out);
 	--animate-slip: slip 240ms var(--ease-out);
 	--animate-throw: throw 480ms var(--ease-out);
@@ -127,12 +126,6 @@
 	@keyframes set {
 		from {
 			transform: translateY(-26px);
-			opacity: 0;
-		}
-	}
-	@keyframes paid {
-		from {
-			transform: scale(1.14);
 			opacity: 0;
 		}
 	}
@@ -222,6 +215,40 @@
 			animation-iteration-count: 1 !important;
 			transition-property: opacity, color, background-color !important;
 		}
+	}
+}
+
+/* The light on a tile whose number was rolled. It waits for the dice to land, and goes out faster than it came. */
+@utility tile-glow {
+	opacity: 0;
+	visibility: hidden;
+	transition:
+		opacity 240ms ease,
+		visibility 240ms;
+	&[data-lit="true"] {
+		opacity: 1;
+		visibility: visible;
+		transition:
+			opacity 420ms var(--ease-out) 220ms,
+			visibility 0ms 220ms;
+	}
+}
+@utility glow-halo {
+	filter: blur(6px);
+}
+@utility glow-line {
+	filter: blur(1.2px);
+}
+/* One band of light across it, left to right, as over a foil card. */
+@utility tile-shimmer {
+	transform: translateX(-100px) skewX(-18deg);
+	[data-lit="true"] & {
+		animation: shimmer 760ms var(--ease-in-out) 280ms;
+	}
+}
+@keyframes shimmer {
+	to {
+		transform: translateX(100px) skewX(-18deg);
 	}
 }
 

@@ -178,7 +178,7 @@ describe("svgBoard", () => {
 		})
 	})
 
-	it("rings the tiles that pay a roll, and not the one the robber blocks", () => {
+	it("lights the tiles that pay a roll, and not the one the robber blocks", () => {
 		// Every number but 2 and 12 is on two tiles.
 		const number = 8
 
@@ -188,10 +188,10 @@ describe("svgBoard", () => {
 		)
 
 		const rolled = Option.some(number)
-		const ringed = slot("board-paid")
+		const lit = Locator.and(slot("board-glow"), Locator.attr("data-lit", "true"))
 
 		withBoard({ board, pieces: emptyPieces(), rolled, ariaLabel: "Board." }, s => {
-			s.expect(ringed).toHaveCount(paying.length)
+			s.expect(lit).toHaveCount(paying.length)
 		})
 
 		withBoard(
@@ -202,7 +202,7 @@ describe("svgBoard", () => {
 				ariaLabel: "Board.",
 			},
 			s => {
-				s.expect(ringed).toHaveCount(paying.length - 1)
+				s.expect(lit).toHaveCount(paying.length - 1)
 			},
 		)
 	})

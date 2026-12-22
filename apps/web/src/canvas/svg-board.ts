@@ -25,6 +25,8 @@ type Port = Board["ports"][number]
 
 const clipId = "board-hex-clip"
 
+const glowIds = { rim: "board-glow-rim", band: "board-glow-band" } as const
+
 const outlineOf = (points: ReadonlyArray<Point>, down = 0) =>
 	Array.join(
 		Array.map(points, ({ x, y }) => `${show(x)},${show(y + down)}`),
@@ -212,32 +214,72 @@ const land = <M>(h: Html.H<M>, board: Board) =>
 	h.g
 		.attr("data-slot", "board-static")
 		.children(
-			h.defs.children(h.clipPath.id(clipId).children(h.path.attr("d", hexPath)), ...terrainArt(h)),
+			h.defs.children(
+				h.clipPath.id(clipId).children(h.path.attr("d", hexPath)),
+				...terrainArt(h),
+				...glowArt(h),
+			),
 			h.g.children(...Array.map(board.ports, port => portMark(h, board, port))),
 			sand(h, board),
 			...Array.map(board.hexes, hex => tile(h, hex)),
 			...Array.flatMap(board.hexes, hex => token(h, hex)),
 		)
 
-/** The tiles that just paid, ringed in white over ink so the ring reads on every ground. */
-const paidRing = <M>(h: Html.H<M>, hex: Hex) =>
-	h.g
-		.key(`paid-${hex.id}`)
-		.attrs({ "data-slot": "board-paid", transform: translate(hexCenter(hex)) })
+/** What the glow is made of: light gathered at a tile's rim, and the band that crosses it. */
+const glowArt = <M>(h: Html.H<M>) => [
+	h.radialGradient
+		.id(glowIds.rim)
 		.children(
-			...Array.map(
-				[
-					{ stroke: "#3b1f2b", width: "13" },
-					{ stroke: "#ffffff", width: "7" },
-				],
-				({ stroke, width }) =>
-					h.path.class(cn("animate-paid")).attrs({
-						d: hexPath,
-						fill: "none",
-						stroke,
-						"stroke-width": width,
-						"stroke-linejoin": "round",
-					}),
+			h.stop.attrs({ offset: "0.5", "stop-color": "#ffe58a", "stop-opacity": "0" }),
+			h.stop.attrs({ offset: "1", "stop-color": "#ffe58a", "stop-opacity": "0.42" }),
+		),
+	h.linearGradient
+		.id(glowIds.band)
+		.children(
+			h.stop.attrs({ offset: "0", "stop-color": "#ffffff", "stop-opacity": "0" }),
+			h.stop.attrs({ offset: "0.5", "stop-color": "#ffffff", "stop-opacity": "0.8" }),
+			h.stop.attrs({ offset: "1", "stop-color": "#ffffff", "stop-opacity": "0" }),
+		),
+]
+
+/** A wide golden halo that spills onto the sand, and a fine hot line inside it. */
+const glowStrokes = [
+	{ look: cn("glow-halo"), stroke: "#ffc21a", width: "20" },
+	{ look: cn("glow-line"), stroke: "#fffbe6", width: "4.5" },
+] as const
+
+/**
+ * The light on a tile whose number was rolled. Every numbered tile keeps one, out until its roll, so
+ * the light fades both in and out. Its middle is clear, so the number and the ground stay readable.
+ */
+const glow = <M>(h: Html.H<M>, hex: Hex, lit: boolean) =>
+	h.g
+		.key(`glow-${hex.id}`)
+		.class(cn("tile-glow"))
+		.attrs({
+			"data-slot": "board-glow",
+			"data-lit": String(lit),
+			transform: `${translate(hexCenter(hex))} scale(.93)`,
+		})
+		.children(
+			...Array.map(glowStrokes, ({ look, stroke, width }) =>
+				h.path.class(look).attrs({
+					d: hexPath,
+					fill: "none",
+					stroke,
+					"stroke-width": width,
+					"stroke-linejoin": "round",
+				}),
+			),
+			h.path.attrs({ d: hexPath, fill: `url(#${glowIds.rim})` }),
+			h.g.attr("clip-path", `url(#${clipId})`).children(
+				h.rect.class(cn("tile-shimmer")).attrs({
+					x: "-24",
+					y: "-70",
+					width: "48",
+					height: "140",
+					fill: `url(#${glowIds.band})`,
+				}),
 			),
 		)
 
@@ -249,7 +291,7 @@ const byDepth = Order.mapInput(Order.Number, ({ y }: Standing) => y)
 type SvgBoardInput<M> = {
 	readonly board: Board
 	readonly pieces: Pieces
-	/** The number just rolled, whose tiles are ringed. */
+	/** The number just rolled, whose tiles glow. */
 	readonly rolled: Option.Option<number>
 	readonly ariaLabel: string
 	readonly h: Html.H<M>
@@ -263,10 +305,10 @@ export const svgBoard = <M>({ board, pieces, rolled, ariaLabel, h }: SvgBoardInp
 
 	const robbed = Array.filter(board.hexes, hex => hex.id === pieces.robber)
 
-	const paid = Array.filter(
-		board.hexes,
-		({ id, face }) =>
-			"number" in face && Option.contains(rolled, face.number) && id !== pieces.robber,
+	const glows = Array.flatMap(board.hexes, hex =>
+		"number" in hex.face
+			? [glow(h, hex, Option.contains(rolled, hex.face.number) && hex.id !== pieces.robber)]
+			: [],
 	)
 
 	const standing = Array.sort(
@@ -334,7 +376,7 @@ export const svgBoard = <M>({ board, pieces, rolled, ariaLabel, h }: SvgBoardInp
 					"fill-opacity": "0.42",
 				}),
 			),
-			...Array.map(paid, hex => paidRing(h, hex)),
+			...glows,
 			h.g.attr("data-slot", "board-roads").children(
 				...Array.map(pieces.roads, piece =>
 					h.g

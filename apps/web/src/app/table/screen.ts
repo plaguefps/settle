@@ -27,6 +27,7 @@ type Ui = Pick<
 	| "placed"
 	| "placementError"
 	| "buildKind"
+	| "tapped"
 	| "lastRoll"
 	| "log"
 	| "harvest"

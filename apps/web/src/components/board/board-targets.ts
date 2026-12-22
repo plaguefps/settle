@@ -1,3 +1,4 @@
+import type { PublicSeat } from "@settle/game-engine"
 import type { Board, HexId } from "@settle/game-model"
 import type { Html } from "effect/ui/html"
 import { cva } from "class-variance-authority"
@@ -5,9 +6,11 @@ import { Array, Option, Result } from "effect"
 import { Message } from "../../app/message"
 import { BoardTargets } from "../../app/refs"
 import { type BoardAttempt, targetId, targetOf } from "../../app/table/board-attempt"
-import { marksOnHover, targetsOf, type Screen } from "../../app/table/screen"
+import { marksOnHover, targetsOf, type Screen, type Table } from "../../app/table/screen"
 import { boardView, edgeEnds, hexCenter, middle, vertexPoint } from "../../canvas/board-geometry"
+import { pieceArt } from "../../canvas/solids"
 import { cn } from "../../lib/cn"
+import { focusRing, paper } from "../ui/styles"
 import { hexName } from "./board"
 
 type Target = ReturnType<typeof targetOf>
@@ -60,9 +63,9 @@ const mark = cva(
 			},
 			/** Whether roads are offered around it. The mark is as large either way. */
 			amongRoads: { true: "", false: "" },
-			/** A finger cannot hover, so its press shows the mark. */
+			/** Whether it waits for the pointer. */
 			onHover: {
-				true: "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 group-active:opacity-100",
+				true: "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
 				false: "",
 			},
 		},
@@ -117,10 +120,12 @@ type TargetInput = {
 	/** Whether the places offered are for roads and for other pieces at once. */
 	readonly mixed: boolean
 	readonly onHover: boolean
+	/** Whether a first tap picked it. */
+	readonly tapped: boolean
 	readonly h: Html.H<Message>
 }
 
-const targetButton = ({ board, attempt, mixed, onHover, h }: TargetInput) => {
+const targetButton = ({ board, attempt, mixed, onHover, tapped, h }: TargetInput) => {
 	const target = targetOf(attempt)
 	const amongRoads = mixed && target.kind !== "road"
 	const { x, y, angle } = placeOf(board, target)
@@ -143,11 +148,66 @@ const targetButton = ({ board, attempt, mixed, onHover, h }: TargetInput) => {
 				height: percent(height, boardView.height),
 				transform: `translate(-50%, -50%) rotate(${angle}rad)`,
 			})
-			.on("click", Message.AttemptedPlacement({ attempt }))
+			// A finger cannot hover, so its first tap shows what it would build, and where.
+			.on("click", ({ pointerType }) =>
+				onHover && !tapped && pointerType === "touch"
+					? Message.TappedPlace({ id })
+					: Message.AttemptedPlacement({ attempt }),
+			)
 			.children(
-				h.span.class(mark({ kind: target.kind, amongRoads, onHover })).attr("aria-hidden", "true"),
+				h.span
+					.class(mark({ kind: target.kind, amongRoads, onHover: onHover && !tapped }))
+					.attr("aria-hidden", "true"),
 			)
 	)
+}
+
+type BubbleInput = {
+	readonly table: Table
+	readonly attempt: BoardAttempt
+	readonly h: Html.H<Message>
+}
+
+const ownColor = ({ view: { own, seats } }: Table) =>
+	Option.getOrThrow(
+		// A view always seats its viewer.
+		Array.findFirst<Pick<PublicSeat, "id" | "color">>(seats, ({ id }) => id === own.id),
+	).color
+
+/** The piece a second tap builds, over the place the first one picked. A tap on it builds too. */
+const pieceBubble = ({ table, attempt, h }: BubbleInput) => {
+	const target = targetOf(attempt)
+
+	// The robber is never offered this way.
+	if (target.kind === "hex") return []
+	const { x, y } = placeOf(table.board, target)
+
+	return [
+		h.div
+			.key(`bubble-${targetId(attempt)}`)
+			.class(cn("absolute -translate-x-1/2 -translate-y-full pb-6"))
+			.style({
+				left: percent(x - boardView.x, boardView.width),
+				top: percent(y - boardView.y, boardView.height),
+			})
+			.children(
+				h.button
+					.id("build-here")
+					.attr("type", "button")
+					.attr("aria-label", `Build a ${target.kind} here`)
+					.class(
+						cn(
+							paper,
+							focusRing,
+							"relative bubble-tail block origin-bottom animate-bubble p-1.5 transition duration-160 ease-out active:scale-95",
+						),
+					)
+					.on("click", Message.AttemptedPlacement({ attempt }))
+					.children(
+						h.span.class(cn("block h-13 w-14")).children(pieceArt(h, target.kind, ownColor(table))),
+					),
+			),
+	]
 }
 
 type BoardTargetsInput = {
@@ -166,6 +226,11 @@ export const boardTargets = ({ screen, h }: BoardTargetsInput) => {
 	const mixed = roads.length > 0 && others.length > 0
 	const onHover = marksOnHover(screen)
 
+	const picked = Array.filter(
+		targets,
+		attempt => onHover && Option.contains(screen.ui.tapped, targetId(attempt)),
+	)
+
 	return h.div
 		.ref(BoardTargets)
 		.id("board-targets")
@@ -180,8 +245,24 @@ export const boardTargets = ({ screen, h }: BoardTargetsInput) => {
 			),
 		)
 		.children(
-			Array.map(targets, attempt =>
-				targetButton({ board: screen.table.board, attempt, mixed, onHover, h }),
+			// A tap beside every place lets go of the picked one.
+			...Array.map(picked, () =>
+				h.div
+					.key("aside")
+					.attr("data-slot", "aside")
+					.class(cn("absolute inset-0"))
+					.on("click", Message.TappedAside()),
 			),
+			...Array.map(targets, attempt =>
+				targetButton({
+					board: screen.table.board,
+					attempt,
+					mixed,
+					onHover,
+					tapped: picked.includes(attempt),
+					h,
+				}),
+			),
+			...Array.flatMap(picked, attempt => pieceBubble({ table: screen.table, attempt, h })),
 		)
 }

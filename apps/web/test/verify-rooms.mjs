@@ -11,15 +11,28 @@ import {
 	Schema,
 	String as Str,
 } from "effect"
+import { httpsFront } from "./harness/https-front.mjs"
 
 const require = createRequire(import.meta.url)
 
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright")
+const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright-core")
 
-const origin = process.env.BOARD_TEST_ORIGIN
+const browserName = process.env.ROOM_BROWSER || "chromium"
+
+const browserType = {
+	chromium: playwright.chromium,
+	firefox: playwright.firefox,
+	webkit: playwright.webkit,
+}[browserName]
+
+assert.ok(browserType, `ROOM_BROWSER is chromium, firefox or webkit, not ${browserName}`)
+
+const stack = process.env.BOARD_TEST_ORIGIN
 
 // No default: another checkout's stack may hold any port.
-assert.ok(origin, "Set BOARD_TEST_ORIGIN to the url that vpr dev printed.")
+assert.ok(stack, "Set BOARD_TEST_ORIGIN to the url that vpr dev printed.")
+
+const origin = browserName === "webkit" ? await httpsFront(stack) : stack
 
 const evidence = process.env.ROOM_EVIDENCE || "/tmp/settle-room-evidence"
 
@@ -268,15 +281,11 @@ const openRoom = (browser, count) =>
 		const seats = []
 
 		for (const id of Array.take(ids, count)) {
-			const context = yield* p(() =>
-				browser.newContext({
-					// A journey reads each hand as soon as its view arrives, so no card may still be in the air.
-					reducedMotion: "reduce",
-					viewport: { width: 1280, height: 800 },
-					hasTouch: true,
-					recordVideo: { dir: `${evidence}/${journey}-${count}-seat-${id}` },
-				}),
-			)
+			const context = yield* newPlayer(browser, {
+				viewport: { width: 1280, height: 800 },
+				hasTouch: true,
+				recordVideo: { dir: `${evidence}/${journey}-${count}-seat-${id}` },
+			})
 
 			const page = yield* p(() => context.newPage())
 			page.setDefaultTimeout(20000)
@@ -368,18 +377,44 @@ const canvasPoint = (page, id) =>
 		}
 	})
 
+/** One player's browser: a cookie jar of its own. */
+const newPlayer = (browser, options) =>
+	Effect.gen(function* () {
+		const context = yield* p(() =>
+			browser.newContext({
+				// WebKit reaches the stack through a certificate made for this run.
+				ignoreHTTPSErrors: browserName === "webkit",
+				// A journey reads each hand as soon as its view arrives, so no card may still be in the air.
+				reducedMotion: "reduce",
+				...options,
+			}),
+		)
+
+		// Players have no DevTools panel. In Firefox, Tab goes into its iframe and does not come out.
+		yield* p(() =>
+			context.route("**/@effect-ui/devtools", route =>
+				route.fulfill({ contentType: "text/javascript", body: "" }),
+			),
+		)
+
+		return context
+	})
+
 const focusedId = page => p(() => page.evaluate(() => document.activeElement?.id ?? ""))
 
 const tabTo = (page, id) =>
 	Effect.gen(function* () {
+		const visited = []
+
 		for (let i = 0; i < 120; i++) {
 			const focused = yield* focusedId(page)
 
 			if (focused === id) return
+			visited.push(focused || "-")
 			yield* p(() => page.keyboard.press("Tab"))
 		}
 
-		assert.fail(`Could not tab to ${id}`)
+		assert.fail(`Could not tab to ${id}; focus went ${Array.join(visited, " ")}`)
 	})
 
 const waitFocus = (page, id) =>
@@ -2002,6 +2037,8 @@ const absentJourney = browser =>
 		yield* shows(b.page, "#status-banner [data-slot=connection]", "^Connected\\.$")
 		proof.joined = yield* logShows(a.page, "^Blue came back$")
 		yield* tagShows(a.page, "B", "")
+		// Long enough for a second one to open, and for Playwright to report the first.
+		yield* pause(1000)
 		assert.equal(sockets, 1, "Join again opened exactly one socket")
 
 		// Seats C and A play their turns; seat B's roll then runs B's own clock, and B plays it itself.
@@ -2172,14 +2209,10 @@ const offerToBots = (player, turn, trades) =>
  */
 const soloJourney = browser =>
 	Effect.gen(function* () {
-		const context = yield* p(() =>
-			browser.newContext({
-				// A journey reads each hand as soon as its view arrives, so no card may still be in the air.
-				reducedMotion: "reduce",
-				viewport: { width: 1280, height: 800 },
-				recordVideo: { dir: `${evidence}/solo` },
-			}),
-		)
+		const context = yield* newPlayer(browser, {
+			viewport: { width: 1280, height: 800 },
+			recordVideo: { dir: `${evidence}/solo` },
+		})
 
 		const tabs = []
 		const sockets = []
@@ -2341,14 +2374,10 @@ const openTab = context =>
 /** A player's own browser with one tab, on the page of a room it just created. */
 const hostRoom = (browser, name) =>
 	Effect.gen(function* () {
-		const context = yield* p(() =>
-			browser.newContext({
-				// A journey reads each hand as soon as its view arrives, so no card may still be in the air.
-				reducedMotion: "reduce",
-				viewport: { width: 1280, height: 900 },
-				recordVideo: { dir: `${evidence}/${name}` },
-			}),
-		)
+		const context = yield* newPlayer(browser, {
+			viewport: { width: 1280, height: 900 },
+			recordVideo: { dir: `${evidence}/${name}` },
+		})
 
 		const tab = yield* openTab(context)
 		const { page } = tab
@@ -2505,10 +2534,16 @@ const deleteJourney = browser =>
 
 const verify = Effect.acquireUseRelease(
 	p(() =>
-		chromium.launch({
-			executablePath: process.env.CHROMIUM_PATH || chromium.executablePath(),
+		browserType.launch({
 			headless: true,
-			args: ["--no-sandbox", "--enable-unsafe-swiftshader"],
+			// Playwright would close the browser and leave this script waiting for it.
+			handleSIGTERM: false,
+			// Headless Firefox and WebKit play the game's sounds on this machine's speakers, so no sound server is in reach.
+			env: { ...process.env, PULSE_SERVER: "unix:/dev/null", PIPEWIRE_REMOTE: "none" },
+			...(browserName === "chromium" && {
+				executablePath: process.env.CHROMIUM_PATH || browserType.executablePath(),
+				args: ["--no-sandbox", "--enable-unsafe-swiftshader"],
+			}),
 		}),
 	),
 	browser =>

@@ -4,8 +4,8 @@ import { Array, Effect, Option } from "effect"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { Scene } from "effect/ui/testing"
 import { expect as assert, describe, it } from "vite-plus/test"
-import { developmentGame } from "../../test/development-fixture"
-import { purchaseGame } from "../../test/game-fixture"
+import { developmentGame } from "../../test/fixtures/development-fixture"
+import { purchaseGame } from "../../test/fixtures/game-fixture"
 import {
 	code,
 	discardGame,
@@ -16,9 +16,10 @@ import {
 	rollGame,
 	seatedWith,
 	victimGame,
-} from "../../test/room-fixture"
-import { css, sceneOf, text, type Tab } from "../../test/scene"
-import { ClockPanel } from "../components/clock"
+} from "../../test/fixtures/room-fixture"
+import { css, sceneOf, text, type Tab } from "../../test/harness/scene"
+import { ClockPanel } from "../components/table/clock"
+import { seatName } from "../lib/wording"
 import { Message } from "./message"
 import {
 	ClaimSeat,
@@ -30,7 +31,6 @@ import {
 	removedText,
 	type AppModel,
 } from "./root"
-import { seatName } from "./wording"
 
 const seats = ["A", "B", "C"] as const satisfies ReadonlyArray<SeatId>
 

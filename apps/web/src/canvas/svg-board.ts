@@ -3,7 +3,7 @@ import type { Board } from "@settle/game-model"
 import type { Html } from "effect/ui/html"
 import { Array, Option, Order } from "effect"
 import { resourcePictures } from "../art/resources"
-import { cn } from "../cn"
+import { cn } from "../lib/cn"
 import {
 	boardView,
 	coastOf,

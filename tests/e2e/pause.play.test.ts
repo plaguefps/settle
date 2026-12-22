@@ -1,5 +1,5 @@
 import { inactiveClose } from "@settle/protocol"
-import { byId } from "@settle/web/test/play"
+import { byId } from "@settle/web/test/harness/play"
 import { Clock, Effect, Option } from "effect"
 import { describe, expect } from "vite-plus/test"
 import {

@@ -1,0 +1,84 @@
+import { Effect, Option } from "effect"
+import { Locator } from "effect/ui/testing"
+import { describe, expect } from "vite-plus/test"
+import { purchaseGame } from "../fixtures/game-fixture"
+import { code, frameOf, offerGame, robberGame, rollGame } from "../fixtures/room-fixture"
+import { byId, opens, openTab, play, says } from "../harness/room-play"
+
+const toRoll = (version: number) => frameOf({ game: rollGame, viewer: "A", version })
+
+const refusal = byId("turn-error")
+
+const gameLog = Locator.attr("aria-label", "Game log")
+
+describe("an action", () => {
+	play("sends the displayed roll, shows the answer, and moves focus to what comes next", room =>
+		Effect.gen(function* () {
+			const tab = yield* openTab(Option.some(code))
+
+			yield* opens(room.dial(0), toRoll(7))
+			yield* tab.click(byId("roll"))
+
+			expect(room.dial(0).state.sent).toEqual([
+				'{"kind":"submit","id":1,"attempt":{"kind":"roll","expected":{"generation":0,"revision":1,"seat":"A"}}}',
+			])
+			yield* tab.expect(byId("roll")).toBeDisabled()
+			expect(room.focused).toEqual([])
+
+			yield* says(room.dial(0), frameOf({ game: purchaseGame(), viewer: "A", version: 8 }))
+			expect(room.focused).toEqual([])
+
+			yield* says(room.dial(0), { kind: "accepted", id: 1 })
+			yield* tab.expect(byId("roll")).toBeAbsent()
+			yield* tab.expect(byId("end-turn")).toBeDisabled(false)
+			yield* tab.expect(gameLog).toHaveText(/You rolled 2/)
+			expect(room.focused).toEqual(["actions"])
+		}),
+	)
+
+	play("that the room refuses says why, and can be tried again", room =>
+		Effect.gen(function* () {
+			const tab = yield* openTab(Option.some(code))
+
+			yield* opens(room.dial(0), toRoll(7))
+			yield* tab.click(byId("roll"))
+			yield* says(room.dial(0), {
+				kind: "rejected",
+				id: Option.some(1),
+				reason: { kind: "absent" },
+			})
+			yield* tab.expect(refusal).toHaveText(/you are away\. Join again to take your seat back\./)
+			yield* tab.expect(byId("roll")).toBeDisabled(false)
+			expect(room.focused).toEqual([])
+
+			yield* tab.click(byId("roll"))
+			expect(room.dial(0).state.sent).toHaveLength(2)
+		}),
+	)
+})
+
+describe("a pushed view", () => {
+	play("moves focus to the decision it hands this seat", room =>
+		Effect.gen(function* () {
+			const tab = yield* openTab(Option.some(code))
+
+			yield* opens(room.dial(0), frameOf({ game: rollGame, viewer: "B", version: 7 }))
+			expect(room.focused).toEqual([])
+
+			yield* says(room.dial(0), frameOf({ game: offerGame(), viewer: "B", version: 8 }))
+			yield* tab.expect(byId("trade-close-recipient")).toBeDisabled(false)
+			expect(room.focused).toEqual(["trade-close-recipient"])
+		}),
+	)
+
+	play("leaves focus alone when the decision is another seat's", room =>
+		Effect.gen(function* () {
+			const tab = yield* openTab(Option.some(code))
+
+			yield* opens(room.dial(0), frameOf({ game: rollGame, viewer: "C", version: 7 }))
+			yield* says(room.dial(0), frameOf({ game: robberGame(), viewer: "C", version: 8 }))
+			yield* tab.expect(byId("trade-close-recipient")).toBeAbsent()
+			expect(room.focused).toEqual([])
+		}),
+	)
+})

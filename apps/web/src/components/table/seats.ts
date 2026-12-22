@@ -1,0 +1,353 @@
+import type { PublicSeat, SeatId, SetupView } from "@settle/game-engine"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { cva } from "class-variance-authority"
+import { Array, Option } from "effect"
+import { type Message } from "../../app/message"
+import { type Place } from "../../app/table/places"
+import { pointsOf, type Screen, type Table } from "../../app/table/screen"
+import { pieceArt } from "../../canvas/solids"
+import { cn } from "../../lib/cn"
+import { nameFor } from "../../lib/wording"
+import { countChip, dot } from "../ui/styles"
+import { racesOf, type Races } from "./awards"
+
+/** One player as the table shows them, in placement and in play alike. */
+export type Player = Races & {
+	readonly id: SeatId
+	readonly color: SetupView["seats"][number]["color"]
+	readonly name: string
+	/** Whether the game waits on this seat. */
+	readonly active: boolean
+	readonly mark: Option.Option<"Bot" | "Away">
+	readonly points: number
+	readonly cards: number
+	readonly development: number
+	/** Pieces not yet on the board. */
+	readonly supply: PublicSeat["supply"]
+	/** The cards the roll of this turn just paid, and the roll that names it. */
+	readonly gain: Option.Option<Gain>
+}
+
+type Gain = { readonly at: number; readonly count: number }
+
+/** The seats the game waits for now. */
+const activeSeats = (table: Table): ReadonlyArray<SeatId> => {
+	if (table.kind === "setup")
+		return table.view.progress.kind === "complete" ? [] : [table.view.progress.seat]
+
+	const { phase } = table.view
+
+	switch (phase.kind) {
+		case "terminal":
+			return [phase.winner]
+		case "discarding":
+			return phase.owing
+		default:
+			return [phase.seat]
+	}
+}
+
+/** Every player, in roster order. */
+export const playersOf = ({ table, bots, absent, ui }: Screen): ReadonlyArray<Player> => {
+	const active = activeSeats(table)
+	const name = nameFor(table.view.own.id)
+
+	const shared = (id: SeatId) => ({
+		name: name(id),
+		active: active.includes(id),
+		mark: bots.includes(id)
+			? Option.some("Bot" as const)
+			: absent.includes(id)
+				? Option.some("Away" as const)
+				: Option.none(),
+		gain: Option.flatMap(ui.harvest, ({ at, gains }) =>
+			Array.findFirst(gains, ({ seat }) => seat === id).pipe(
+				Option.map(({ count }) => ({ at, count })),
+			),
+		),
+	})
+
+	if (table.kind === "setup")
+		return Array.map(table.view.seats, ({ id, color, handCount, supply }) => ({
+			...shared(id),
+			id,
+			color,
+			supply,
+			cards: handCount,
+			development: 0,
+			// During placement every point is a settlement on the board.
+			points: Array.filter(table.view.settlements, ({ seat }) => seat === id).length,
+			roadLength: 0,
+			longestRoad: false,
+			playedKnights: 0,
+			largestArmy: false,
+		}))
+
+	return Array.map(table.view.seats, seat => ({
+		...shared(seat.id),
+		id: seat.id,
+		color: seat.color,
+		supply: seat.supply,
+		cards: seat.handCount,
+		development: seat.developmentCount,
+		points: pointsOf(table.view)(seat),
+		roadLength: seat.roadLength,
+		longestRoad: seat.longestRoad,
+		playedKnights: seat.playedKnights,
+		largestArmy: seat.largestArmy,
+	}))
+}
+
+const nameTag = cva(
+	"inline-flex h-9.5 items-center gap-2 rounded-xl pr-1.5 pl-2.75 text-18 font-bold shadow-tag transition-colors duration-200 phone:h-8.5 phone:gap-1.5 phone:pl-2.25 phone:text-16",
+	{ variants: { active: { true: "bg-ink text-white", false: "bg-paper" } } },
+)
+
+const pointsChip = cva(
+	"grid h-7 min-w-7 place-items-center rounded-lg px-1.5 font-extrabold tabular-nums",
+	{ variants: { active: { true: "bg-white/15", false: "bg-ink/7" } } },
+)
+
+/** What the roll just paid a seat, for as long as it takes to read. */
+const gainBadge = (h: Html.H<Message>, { gain }: Player) =>
+	gain.pipe(
+		Option.map(({ at, count }) =>
+			h.span
+				.key(`gain-${at}`)
+				.attr("data-slot", "gain")
+				.class(
+					cn(
+						"absolute top-0 -left-2 z-1 animate-gain rounded-lg bg-gain px-2.5 py-0.5 text-20 font-extrabold text-white",
+					),
+				)
+				.children(`+${count}`),
+		),
+		Option.toArray,
+	)
+
+/** A player's name in their paint, and their points. It turns dark while the game waits on them. */
+const tag = (h: Html.H<Message>, player: Player) =>
+	h.div.class(nameTag({ active: player.active })).children(
+		h.span.class(dot({ color: player.color })).attr("aria-hidden", "true"),
+		h.h2.class(cn("font-bold")).children(player.name),
+		...player.mark.pipe(
+			Option.map(mark =>
+				h.span
+					.attr("data-slot", "tag")
+					.class(cn("text-15 font-medium opacity-75", mark === "Bot" && "phone:sr-only"))
+					.children(mark),
+			),
+			Option.toArray,
+		),
+		h.span
+			.attr("data-slot", "points")
+			.class(pointsChip({ active: player.active }))
+			.children(
+				h.span.children(
+					String(player.points),
+					h.span.class(cn("sr-only")).children(player.points === 1 ? " point" : " points"),
+				),
+			),
+	)
+
+/** Enough card backs for any hand. `Array.makeBy(0)` still makes one, so a hand takes from these. */
+const slots = Array.makeBy(95, index => index)
+
+const back = cva(
+	"back-fan absolute bottom-3 h-12.5 w-8.5 rounded-md border-3 border-white shadow-back transition-transform duration-300 ease-out phone:bottom-1.5 phone:h-9.5 phone:w-6.5 phone:border-2",
+	{ variants: { development: { true: "bg-dev", false: "bg-back" } } },
+)
+
+const backCount = cn(
+	countChip,
+	"absolute h-6 min-w-6 text-15 phone:h-5.25 phone:min-w-5.25 phone:text-13",
+)
+
+type CountInput = {
+	readonly slot: string
+	readonly value: number
+	readonly noun: string
+	readonly tone: string
+	readonly h: Html.H<Message>
+}
+
+/** A count of card backs. With none there is nothing to count, so only a screen reader hears it. */
+const cardCount = ({ slot, value, noun, tone, h }: CountInput) =>
+	h.span
+		.key(slot)
+		.class(value === 0 ? cn("sr-only") : tone)
+		.children(
+			h.span.attr("data-slot", slot).children(String(value)),
+			h.span.class(cn("sr-only")).children(` ${noun}`),
+		)
+
+/** Another player's hand, as its backs show it: how many cards, and how many of them are development cards. */
+const backs = (h: Html.H<Message>, { cards, development }: Player) =>
+	h.div
+		.class(cn("relative h-16.5 w-30 phone:h-11.5 phone:w-25"))
+		.style({ "--total": String(cards + development) })
+		.children(
+			...Array.map(Array.take(slots, cards), index =>
+				h.i
+					.key(`card-${index}`)
+					.class(back({ development: false }))
+					.style({ "--index": String(index) }),
+			),
+			...Array.map(Array.take(slots, development), index =>
+				h.i
+					.key(`development-${index}`)
+					.class(back({ development: true }))
+					.style({ "--index": String(cards + index) }),
+			),
+			cardCount({
+				slot: "cards",
+				value: cards,
+				noun: "cards",
+				// A seven takes half of more than seven.
+				tone: cn(backCount, "top-0 right-0.5 bg-back-low phone:-right-0.5", cards > 7 && "bg-main"),
+				h,
+			}),
+			cardCount({
+				slot: "development",
+				value: development,
+				noun: "development cards",
+				tone: cn(backCount, "top-7 -right-1.5 bg-dev-low phone:top-5.75"),
+				h,
+			}),
+		)
+
+/** The pieces a seat builds, as the tray and each place list them. */
+export const pieces = [
+	{ kind: "road", name: "Road", supply: "roads" },
+	{ kind: "settlement", name: "Settlement", supply: "settlements" },
+	{ kind: "city", name: "City", supply: "cities" },
+] as const
+
+/** The pieces a player has yet to build, as they lie in front of them. */
+const spares = (h: Html.H<Message>, { color, supply }: Player) =>
+	h.ul
+		.attr("data-slot", "pieces-left")
+		.attr("aria-label", "Pieces left")
+		.class(cn("mt-1 flex gap-2 tablet:gap-1 phone:gap-0.75"))
+		.children(
+			...Array.map(pieces, piece => {
+				const left = supply[piece.supply]
+
+				return h.li
+					.key(piece.kind)
+					.class(cn("flex items-center gap-px text-17 font-extrabold tabular-nums phone:text-15"))
+					.children(
+						h.span
+							.class(cn("h-7.25 w-8 phone:h-5.5 phone:w-6", left === 0 && "opacity-35 grayscale"))
+							.children(pieceArt(h, piece.kind, color)),
+						h.span.class(cn(left === 0 && "text-short")).children(String(left)),
+						h.span.class(cn("sr-only")).children(` ${piece.supply}`),
+					)
+			}),
+		)
+
+const seatAt = cva(
+	"relative grid justify-items-center self-center justify-self-center phone:w-full phone:self-start phone:px-0.75",
+	{
+		variants: {
+			place: {
+				west: "area-west",
+				north: "area-north tablet:-translate-x-8.5",
+				east: "area-east",
+			},
+			/** What they say lies over your side and the dice. */
+			speaking: { true: "z-6", false: "z-2" },
+		},
+	},
+)
+
+const setting = cva(
+	"relative grid w-full justify-items-center gap-1 p-1.5 phone:gap-0.5 phone:p-0.5",
+	{
+		variants: {
+			place: {
+				west: "",
+				north: "grid-flow-col items-center gap-4 tablet:gap-2.5 phone:grid-flow-row phone:gap-0.5",
+				east: "",
+			},
+		},
+	},
+)
+
+/** What a player says about the offer on the table: their own offer, or an answer to yours. */
+export type Speech = {
+	readonly kind: "offer" | "answer"
+	readonly words: View.Content<Message>
+}
+
+/** It hangs under their place, and stays inside the window. */
+const speechAt = cva("absolute top-full z-10 mt-1 animate-mark", {
+	variants: {
+		place: {
+			west: "left-0 origin-top-left",
+			north: "origin-top",
+			east: "right-0 origin-top-right",
+		},
+		kind: {
+			offer: "",
+			/** Three may answer side by side on a phone, so each keeps to its own third. */
+			answer: "phone:inset-x-0.5",
+		},
+	},
+})
+
+type SeatInput = {
+	readonly player: Player
+	readonly place: Exclude<Place, "mine">
+	readonly speech: Option.Option<Speech>
+	readonly h: Html.H<Message>
+}
+
+/** Another player's place: their cards, points, spare pieces and awards, all in sight as at a real table. */
+export const seat = ({ player, place, speech, h }: SeatInput) =>
+	h.article
+		.key(player.id)
+		.id(`seat-${player.id}`)
+		.attr("data-slot", "seat-summary")
+		.attr("aria-label", player.name)
+		.attr("aria-current", player.active ? "true" : "false")
+		.class(seatAt({ place, speaking: Option.isSome(speech) }))
+		.children(
+			h.div
+				.class(setting({ place }))
+				.children(
+					backs(h, player),
+					tag(h, player),
+					spares(h, player),
+					racesOf({ seat: player, h }),
+					...gainBadge(h, player),
+				),
+			...speech.pipe(
+				Option.map(({ kind, words }) =>
+					h.div.key(kind).class(speechAt({ place, kind })).children(words),
+				),
+				Option.toArray,
+			),
+		)
+
+type OwnSeatInput<R> = {
+	readonly player: Player
+	/** The button that starts a trade, when this seat may. */
+	readonly trade: ReadonlyArray<View.Content<Message, R>>
+	readonly h: Html.H<Message>
+}
+
+/** Your own points and awards. Your cards and pieces lie open beside them. */
+export const ownSeat = <R = never>({ player, trade, h }: OwnSeatInput<R>) =>
+	h.article
+		.id(`seat-${player.id}`)
+		.attr("data-slot", "seat-summary")
+		.attr("aria-label", "You")
+		.attr("aria-current", player.active ? "true" : "false")
+		.class(
+			cn(
+				"relative flex flex-col-reverse items-start gap-3.5 self-end justify-self-start pb-1.5 pl-6.5 laptop:pl-2.5 phone:-order-1 phone:min-h-12 phone:flex-row phone:items-center phone:gap-2 phone:p-0",
+			),
+		)
+		.children(tag(h, player), racesOf({ seat: player, h }), ...trade, ...gainBadge(h, player))

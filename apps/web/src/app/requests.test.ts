@@ -2,7 +2,7 @@ import { Effect, Fiber, Layer } from "effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
-import { reply, server } from "../../test/fake-server"
+import { reply, server } from "../../test/fakes/fake-server"
 import { Message } from "./message"
 import {
 	ClaimSeat,

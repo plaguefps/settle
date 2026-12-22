@@ -1,7 +1,7 @@
 import { Clipboard } from "@effect/platform-browser"
 import { Array, Effect, Ref } from "effect"
 import { describe, expect, it } from "vite-plus/test"
-import { code, origin } from "../../test/room-fixture"
+import { code, origin } from "../../test/fixtures/room-fixture"
 import { Message } from "./message"
 import { CopyInvite, copyInviteLayer } from "./root"
 

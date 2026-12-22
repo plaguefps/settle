@@ -1,6 +1,6 @@
 import type { TradeTerms } from "@settle/game-engine"
-import { seatName } from "@settle/web/src/app/wording"
-import { byId } from "@settle/web/test/play"
+import { seatName } from "@settle/web/src/lib/wording"
+import { byId } from "@settle/web/test/harness/play"
 import { Array, Effect, Option, Record, String as Str } from "effect"
 import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"

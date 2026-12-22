@@ -15,13 +15,6 @@ import { Dialog } from "effect/ui/kit"
 import { Locator } from "effect/ui/testing"
 import { describe, expect as assert, it } from "vite-plus/test"
 import {
-	developmentGame,
-	limitedRoadGame,
-	scarcePlentyGame,
-	winningDevelopmentAction,
-	winningDevelopmentPurchase,
-} from "../../test/development-fixture"
-import {
 	fakeRoom,
 	focusing,
 	focusOf,
@@ -29,17 +22,31 @@ import {
 	type FakeRoom,
 	type SeatRoom,
 	type Table,
-} from "../../test/fake-room"
-import { completedSetup, purchaseGame } from "../../test/game-fixture"
-import { discardGame, offerGame, robberGame, rollGame, victimGame } from "../../test/room-fixture"
-import { css, refOf, sceneOf, text, type Tab } from "../../test/scene"
-import { victoryGame, winningRoadPurchase } from "../../test/victory-fixture"
+} from "../../test/fakes/fake-room"
+import {
+	developmentGame,
+	limitedRoadGame,
+	scarcePlentyGame,
+	winningDevelopmentAction,
+	winningDevelopmentPurchase,
+} from "../../test/fixtures/development-fixture"
+import { completedSetup, purchaseGame } from "../../test/fixtures/game-fixture"
+import {
+	discardGame,
+	offerGame,
+	robberGame,
+	rollGame,
+	victimGame,
+} from "../../test/fixtures/room-fixture"
+import { victoryGame, winningRoadPurchase } from "../../test/fixtures/victory-fixture"
+import { css, refOf, sceneOf, text, type Tab } from "../../test/harness/scene"
 import { PlaySounds, StopSound } from "../audio/player"
-import { CardChoice, CardChoiceEvents } from "../components/card-choice"
-import { DiscardDraft, DiscardDraftEvents } from "../components/discard-draft"
-import { TradeDraft, TradeDraftEvents } from "../components/trade-draft"
-import { cardsOf } from "./cards"
-import { ShowNews } from "./news"
+import { CardChoice, CardChoiceEvents } from "../components/hand/card-choice"
+import { DiscardDraft, DiscardDraftEvents } from "../components/hand/discard-draft"
+import { TradeDraft, TradeDraftEvents } from "../components/trade/trade-draft"
+import { cardsOf } from "../lib/cards"
+import { formatCards, seatName } from "../lib/wording"
+import { ShowNews } from "./events/news"
 import {
 	ActionPanel,
 	BoardTargets,
@@ -53,7 +60,6 @@ import {
 	VictimButton,
 } from "./refs"
 import { SendFrame } from "./root"
-import { formatCards, seatName } from "./wording"
 
 const playing = (game: GameState): Table => ({ kind: "playing", game })
 

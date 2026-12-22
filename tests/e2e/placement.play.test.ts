@@ -1,5 +1,5 @@
 import { ServerFrame } from "@settle/protocol"
-import { seatName } from "@settle/web/src/app/wording"
+import { seatName } from "@settle/web/src/lib/wording"
 import { Effect, Schema, String as Str } from "effect"
 import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"

@@ -1,7 +1,7 @@
 import { type PlayerView, type TradeOffer, TradeResponse } from "@settle/game-engine"
 import { type LastAction, type RoomStage } from "@settle/protocol"
 import { Array, Option, Schema } from "effect"
-import { offerOf, rollOf, waitsOnViewer } from "../app/log"
+import { offerOf, rollOf, waitsOnViewer } from "../app/events/log"
 import { type SoundId } from "./catalog"
 
 type PlayStage = Exclude<RoomStage, { kind: "lobby" }>

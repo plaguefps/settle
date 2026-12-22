@@ -4,7 +4,7 @@ The shared game model owns integer geometry and seeded setup. The browser projec
 
 ## Rendering choice
 
-Effect UI owns the application Model, controls, and board rendering. `svgBoard` (`apps/web/src/canvas/svg-board.ts`) renders the board as SVG inside the Effect UI view tree. The places a player may click are DOM buttons over the board (`apps/web/src/components/board-targets.ts`), which Effect UI renders in the same coordinate space (`boardView` in `canvas/board-geometry.ts`).
+Effect UI owns the application Model, controls, and board rendering. `svgBoard` (`apps/web/src/canvas/svg-board.ts`) renders the board as SVG inside the Effect UI view tree. The places a player may click are DOM buttons over the board (`apps/web/src/components/board/board-targets.ts`), which Effect UI renders in the same coordinate space (`boardView` in `canvas/board-geometry.ts`).
 
 Each terrain is one vector drawing (`canvas/terrain.ts`), kept once in the board's `defs`; every tile points at it with a `use` clipped to its hex (`canvas/tiles.ts`). They use centered, radius-58 hex coordinates. The pieces are pure vector solids standing on them (`canvas/solids.ts`). The sea, the 19 hexes with their number discs, and the 9 ports render in an `h.lazy` layer keyed by the `Board` reference, so a move never redraws them.
 
@@ -55,7 +55,7 @@ A port's token stands square to the middle of its edge, so the two wooden docks 
 
 ## Resource pictures
 
-Each resource has one SVG in `apps/web/src/art`, shown on its cards, in build prices and on its port's token. It has a clear ground, so `cardFace` in `components/styles.ts` gives its colour. It is drawn as the tiles and pieces are: a dark outline, flat shades, and light from the left.
+Each resource has one SVG in `apps/web/src/art`, shown on its cards, in build prices and on its port's token. It has a clear ground, so `cardFace` in `components/ui/styles.ts` gives its colour. It is drawn as the tiles and pieces are: a dark outline, flat shades, and light from the left.
 
 ## Building artwork coordinates
 
@@ -63,7 +63,7 @@ Each resource has one SVG in `apps/web/src/art`, shown on its cards, in build pr
 
 ## Places to click
 
-`components/board-targets.ts` draws one real `button` over the board for each legal place, and only while the player may use it: always in setup, for free roads and for the robber, and in a normal turn only for the piece the player chose (`buildKind` in the app Model). `targetsOf` in `app/screen.ts` is the one answer to which those are. Each button holds the complete engine attempt of the view it was drawn for, in a `BoardAttempt` envelope that says which kind of attempt it is. A click sends that value unchanged, and the engine stays the final authority on a stale one. While a sent action awaits the room there are no places at all.
+`components/board/board-targets.ts` draws one real `button` over the board for each legal place, and only while the player may use it: always in setup, for free roads and for the robber, and in a normal turn only for the piece the player chose (`buildKind` in the app Model). `targetsOf` in `app/table/screen.ts` is the one answer to which those are. Each button holds the complete engine attempt of the view it was drawn for, in a `BoardAttempt` envelope that says which kind of attempt it is. A click sends that value unchanged, and the engine stays the final authority on a stale one. While a sent action awaits the room there are no places at all.
 
 A place is found by its engine id, as `id="target-<id>"`, and named by the terrain beside it, such as `Settlement: forest 8, hills 5`. No player reads an id.
 

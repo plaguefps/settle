@@ -4,7 +4,7 @@ import { defineConfig } from "vite-plus"
 const webCnRestriction = {
 	name: "cn",
 	message:
-		"Import `cn` from `src/cn.ts` instead of stock `cn`, which drops `--text-*` size tokens beside colors.",
+		"Import `cn` from `src/lib/cn.ts` instead of stock `cn`, which drops `--text-*` size tokens beside colors.",
 }
 
 const webEngineRestriction = {
@@ -104,7 +104,8 @@ export default defineConfig({
 				},
 			},
 			{
-				// `canvas/` is a pure SVG board renderer and imports nothing from the other web directories.
+				// `canvas/` is a pure SVG board renderer and imports only `art/` and `lib/cn` from the other
+				// web directories.
 				files: ["apps/web/src/canvas/**"],
 				excludeFiles: ["apps/web/src/canvas/**/*.test.ts"],
 				rules: {
@@ -116,16 +117,18 @@ export default defineConfig({
 								{
 									group: [
 										"../app",
-										"../app/*",
+										"../app/**",
 										"../components",
-										"../components/*",
+										"../components/**",
 										"../connections",
-										"../connections/*",
+										"../connections/**",
 										"../audio",
-										"../audio/*",
+										"../audio/**",
+										"../lib/**",
+										"!../lib/cn",
 									],
 									message:
-										"`apps/web/src/canvas/` is a pure SVG board renderer and must not import from `app/`, `components/`, `connections/`, or `audio/`.",
+										"`apps/web/src/canvas/` is a pure SVG board renderer and must not import from `app/`, `components/`, `connections/`, `audio/`, or `lib/` beyond `cn`.",
 								},
 							],
 						},

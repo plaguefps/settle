@@ -70,16 +70,19 @@ export const soundCatalog: Record<SoundId, SoundSpec> = {
 	"timer-ending": { kind: "full", src: "/sounds/timer_ending.mp3", after: 0 },
 	"achievement-earned": { kind: "full", src: "/sounds/achievement_earned.mp3", after: 0 },
 	"chat-message": { kind: "full", src: "/sounds/chat_message.mp3", after: 0 },
-	// Four soft ticks, so that a row of landing cards does not sound like a machine.
+	// Six page flicks, cut from the end of `trade_completed.mp3` at different speeds. Cards land closer
+	// together than one lasts, so many of them run into the sound of pages flipping.
 	"card-landed": {
 		kind: "sprite",
 		src: "/sounds/card_landed.mp3",
 		after: 0,
 		slices: [
-			{ start: 0.045, duration: 0.15 },
-			{ start: 0.345, duration: 0.15 },
-			{ start: 0.645, duration: 0.15 },
-			{ start: 0.945, duration: 0.15 },
+			{ start: 0.048, duration: 0.15 },
+			{ start: 0.298, duration: 0.15 },
+			{ start: 0.548, duration: 0.15 },
+			{ start: 0.798, duration: 0.15 },
+			{ start: 1.048, duration: 0.15 },
+			{ start: 1.298, duration: 0.15 },
 		],
 	},
 }

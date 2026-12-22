@@ -4,7 +4,7 @@ import { FetchHttpClient } from "effect/http"
 import { BrowserHost } from "effect/ui/html"
 import { codeOf } from "./app/application"
 import { browserAudioLayer, readMuted } from "./audio/player"
-import { Shell } from "./components/shell"
+import { Shell } from "./components/layout/shell"
 import "./style.css"
 
 const platform = Layer.mergeAll(

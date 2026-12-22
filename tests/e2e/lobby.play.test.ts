@@ -1,5 +1,5 @@
 import { removedClose } from "@settle/protocol"
-import { byId } from "@settle/web/test/play"
+import { byId } from "@settle/web/test/harness/play"
 import { Effect, Option } from "effect"
 import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"

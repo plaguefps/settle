@@ -4,8 +4,8 @@ import { Array, Duration, Effect, Fiber, Layer, Option, Ref, Result, Schema, Str
 import * as Socket from "effect/socket/Socket"
 import { describe, expect, it } from "vite-plus/test"
 import { initializeFixtureDeck } from "../../../../packages/game-engine/src/deck-fixture"
-import { fakeSocket, type FakeSocket } from "../../test/fake-socket"
-import { completedSetup } from "../../test/game-fixture"
+import { fakeSocket, type FakeSocket } from "../../test/fakes/fake-socket"
+import { completedSetup } from "../../test/fixtures/game-fixture"
 import { Message } from "../app/message"
 import {
 	connect,

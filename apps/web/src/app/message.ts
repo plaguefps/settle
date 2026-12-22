@@ -2,7 +2,7 @@ import { SeatId, TurnAttempt } from "@settle/game-engine"
 import { MessageId, RoomCode, ServerMessage } from "@settle/protocol"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
-import { BoardAttempt } from "./board-attempt"
+import { BoardAttempt } from "./table/board-attempt"
 
 export const BuildKind = Schema.Literals(["road", "settlement", "city"])
 

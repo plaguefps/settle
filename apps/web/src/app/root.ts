@@ -35,9 +35,17 @@ import {
 	socketUrl,
 	type ConnectionRequest,
 } from "../connections/room"
-import { absenceLines, appendLog, describeChange, LogEntry, rollOf, waitsOnViewer } from "./log"
+import { listed, seatName } from "../lib/wording"
+import {
+	absenceLines,
+	appendLog,
+	describeChange,
+	LogEntry,
+	rollOf,
+	waitsOnViewer,
+} from "./events/log"
+import { Harvest, harvestOf, newsOf, ShowNews, showNewsLayer } from "./events/news"
 import { BuildKind, Message } from "./message"
-import { Harvest, harvestOf, newsOf, ShowNews, showNewsLayer } from "./news"
 import {
 	ActionPanel,
 	BoardTargets,
@@ -52,9 +60,8 @@ import {
 	TurnStatus,
 	VictimButton,
 } from "./refs"
-import { listed, seatName } from "./wording"
 
-export { waitsOnViewer } from "./log"
+export { waitsOnViewer } from "./events/log"
 
 const UiFields = {
 	placementError: Schema.Option(Schema.String),

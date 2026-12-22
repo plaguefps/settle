@@ -6,8 +6,8 @@ import { inProcessRoom, type PageEnd, upgraded } from "@settle/server/test/in-pr
 import { App, codeOf } from "@settle/web/src/app/application"
 import { type AudioEvent } from "@settle/web/src/audio/player"
 import site from "@settle/web/src/worker"
-import { fakeSocket, type FakeSocket } from "@settle/web/test/fake-socket"
-import { browser as browserLayer, byId, everyFlush, flushes } from "@settle/web/test/play"
+import { fakeSocket, type FakeSocket } from "@settle/web/test/fakes/fake-socket"
+import { browser as browserLayer, byId, everyFlush, flushes } from "@settle/web/test/harness/play"
 import {
 	Array,
 	Clock,

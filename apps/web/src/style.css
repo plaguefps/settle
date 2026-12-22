@@ -563,9 +563,10 @@
 	}
 }
 
-/* Your hand, fanned. The consumer sets each stack's `--from-middle` and `--count`. */
+/* Your hand, fanned. The consumer sets each stack's `--index`, `--from-middle` and `--count`. */
 @utility held {
 	--lift: 0px;
+	z-index: calc(20 - var(--index));
 	transform: translateY(calc(var(--from-middle) * var(--from-middle) * 1.3px - var(--lift)))
 		rotate(calc(var(--from-middle) * 2.6deg));
 	transform-origin: 50% 160%;
@@ -573,7 +574,11 @@
 	@media (hover: hover) and (pointer: fine) {
 		&:has(button:hover:not(:disabled)) {
 			--lift: 14px;
+			z-index: 21;
 		}
+	}
+	&:has(:focus-visible) {
+		z-index: 21;
 	}
 }
 @utility stack {
@@ -606,6 +611,13 @@
 @utility news-stack {
 	--grow: -1;
 	inset: auto auto 214px 16px;
+	transition: bottom 280ms var(--ease-out);
+	/* What the player on your left says about an offer hangs there, and your pieces wait for its answer. */
+	@media (width > 960px) {
+		:root:has([data-slot="speech"][data-place="west"]) & {
+			bottom: 16px;
+		}
+	}
 	@media (width <= 960px) {
 		--grow: 1;
 		inset: 10px 12px auto;

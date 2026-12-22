@@ -89,6 +89,7 @@ export const homePage = ({ model, banner, h }: HomeInput) =>
 				svgBoard({
 					board: showcaseBoard,
 					pieces: showcasePieces,
+					placed: [],
 					rolled: Option.none(),
 					ariaLabel: "An island of nineteen tiles, with towns and roads in four colours",
 					h,

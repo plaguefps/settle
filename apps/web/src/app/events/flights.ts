@@ -31,6 +31,9 @@ type Route = Pick<Flight, "card" | "from" | "to">
 /** The dice land and the tiles light up before their cards rise. */
 const afterDice = 260
 
+/** A settlement comes down on its corner before its tiles pay for it. */
+const afterLanding = 300
+
 /** Cards leave this far apart, or closer when there are many, so a rich roll takes no longer. */
 const apart = 70
 
@@ -182,7 +185,7 @@ const leavingBetween = ({
 
 		const placed = Array.filter(buildingsOf(after), ({ vertex }) => !standing.includes(vertex))
 
-		return inTurn(0)(paidOf(claimsOn(hexes, placed), paid))
+		return inTurn(afterLanding)(paidOf(claimsOn(hexes, placed), paid))
 	}
 
 	return Option.match(rolledIn(after, action), {

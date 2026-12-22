@@ -438,18 +438,22 @@ const tower = <M>(h: Html.H<M>, { at, tall, paint }: TowerInput) => {
 }
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a drawing, called with the parent's h as every view is.
-export const settlement = <M>(h: Html.H<M>, at: Point, paint: Paint) => [
-	...shadow(h, at, 16),
-	...house(h, { at, size: 1, tall: 8.5, paint }),
-	...chimney(h, { x: at.x + 4.8, y: at.y - 3 }, [12.5, 17.5]),
-]
+export const settlement = <M>(h: Html.H<M>, at: Point, paint: Paint) => ({
+	shadow: shadow(h, at, 16),
+	body: [
+		...house(h, { at, size: 1, tall: 8.5, paint }),
+		...chimney(h, { x: at.x + 4.8, y: at.y - 3 }, [12.5, 17.5]),
+	],
+})
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a drawing, called with the parent's h as every view is.
-export const city = <M>(h: Html.H<M>, at: Point, paint: Paint) => [
-	...shadow(h, at, 23),
-	...tower(h, { at: { x: at.x - 9, y: at.y - 2 }, tall: 19, paint }),
-	...house(h, { at: { x: at.x + 7.5, y: at.y + 4 }, size: 0.95, tall: 8.5, paint }),
-]
+export const city = <M>(h: Html.H<M>, at: Point, paint: Paint) => ({
+	shadow: shadow(h, at, 23),
+	body: [
+		...tower(h, { at: { x: at.x - 9, y: at.y - 2 }, tall: 19, paint }),
+		...house(h, { at: { x: at.x + 7.5, y: at.y + 4 }, size: 0.95, tall: 8.5, paint }),
+	],
+})
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a drawing, called with the parent's h as every view is.
 export const road = <M>(h: Html.H<M>, [a, b]: readonly [Point, Point], paint: Paint) => {
@@ -479,12 +483,15 @@ export const road = <M>(h: Html.H<M>, [a, b]: readonly [Point, Point], paint: Pa
 	const upper = along.x > 0 ? w : -w
 	const planks = 5
 
-	return [
+	const shadow = [
 		h.polygon.attrs({
 			points: text(Array.map(outline, ({ x, y }) => ({ x: x + 3.5, y: y + 4 }))),
 			fill: ink,
 			"fill-opacity": "0.32",
 		}),
+	]
+
+	const body = [
 		...solid(h, prism({ outline: lying, from: 0, to: thick, paint })),
 		// Planks laid across, every other one a little paler, and pegged at both ends.
 		...Array.flatMap(Array.range(0, planks - 1), index => {
@@ -532,6 +539,8 @@ export const road = <M>(h: Html.H<M>, [a, b]: readonly [Point, Point], paint: Pa
 			width: 1.1,
 		}),
 	]
+
+	return { shadow, body }
 }
 
 /** A hooded thief in a long cloak. */
@@ -612,11 +621,13 @@ const lyingRoad = [
 
 /** One piece on its own, off the board. The consumer sizes it. */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a drawing, called with the parent's h as every view is.
-export const pieceArt = <M>(h: Html.H<M>, kind: PieceKind, color: SeatColor) =>
-	h.svg
+export const pieceArt = <M>(h: Html.H<M>, kind: PieceKind, color: SeatColor) => {
+	const { shadow, body } =
+		kind === "road"
+			? road(h, lyingRoad, seatPaint[color])
+			: (kind === "city" ? city : settlement)(h, { x: 0, y: 0 }, seatPaint[color])
+
+	return h.svg
 		.attrs({ viewBox: "-31 -42 64 60", "aria-hidden": "true" })
-		.children(
-			...(kind === "road"
-				? road(h, lyingRoad, seatPaint[color])
-				: (kind === "city" ? city : settlement)(h, { x: 0, y: 0 }, seatPaint[color])),
-		)
+		.children(...shadow, ...body)
+}

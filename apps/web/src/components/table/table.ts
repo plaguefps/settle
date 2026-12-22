@@ -37,6 +37,7 @@ const boardBox = ({ screen, h }: SeenInput) =>
 		boardView({
 			board: screen.table.board,
 			pieces: screenPieces(screen),
+			placed: screen.ui.placed,
 			rolled: paidRoll(screen),
 			h,
 		}),

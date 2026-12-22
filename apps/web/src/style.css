@@ -107,7 +107,7 @@
 	--shadow-back: 1px 1px 0 #3b1f2b38;
 	--shadow-pile: 2px 2px 0 #ffffff, 3px 4px 0 #3b1f2b38;
 	--shadow-lifted: 0 4px 0 #c9983060;
-	--shadow-mark: 0 3px 0 #3b1f2b40;
+	--shadow-mark: 0 0 0 1.5px #3b1f2b59;
 	--shadow-die: 0 0.09em 0 #c9983080;
 	--shadow-timer: 0 4px 0 #c9983070;
 	--shadow-plaque: inset 0 0 0 2px #7a3410, inset 0 0 0 3.5px #e9b44c, 2px 3px 0 #7a4a1040;
@@ -118,7 +118,7 @@
 	--animate-loom: loom 240ms;
 	--animate-crushed: crushed 300ms;
 	--animate-puff: puff 520ms 232ms var(--ease-out);
-	--animate-mark: appear 200ms var(--ease-out);
+	--animate-mark: appear 200ms var(--ease-out), pulse 2s 200ms ease-in-out infinite;
 	--animate-bubble: appear 160ms var(--ease-out);
 	--animate-slip: slip 240ms var(--ease-out);
 	--animate-throw: throw 480ms var(--ease-out);
@@ -224,6 +224,13 @@
 			opacity: 0;
 		}
 	}
+	/* A mark grows under the pointer by `scale`, which this `transform` adds to. */
+	@keyframes pulse {
+		50% {
+			transform: scale(1.14);
+		}
+	}
+
 	@keyframes slip {
 		from {
 			transform: translateY(20px) scale(0.97);

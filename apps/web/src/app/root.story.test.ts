@@ -93,7 +93,7 @@ describe("views", () => {
 		}
 
 		for (const [version, log] of [
-			[6, ["Seat A bought a development card"]],
+			[6, ["Red bought a development card"]],
 			[7, []],
 		] as const)
 			story(seatedWith(frame(5, "B")), s => {
@@ -132,7 +132,7 @@ describe("views", () => {
 		expect(after.model.connection).toEqual({ kind: "stopped", reason: "seat-mismatch" })
 		expect(after.model.notice).toEqual(
 			Option.some(
-				"The room sent a view for seat B, but this browser holds seat A. It was not shown. Reload the room to start over.",
+				"The room sent Blue's view, but this browser plays Red. It was not shown. Reload the room to start over.",
 			),
 		)
 
@@ -567,9 +567,9 @@ describe("log", () => {
 		)
 
 		expect(lines).toEqual([
-			["You stole 1 ore from Seat B"],
-			["Seat A stole 1 ore from you"],
-			["Seat A stole a card from Seat B"],
+			["You stole 1 ore from Blue"],
+			["Red stole 1 ore from you"],
+			["Red stole a card from Blue"],
 		])
 	})
 
@@ -586,7 +586,7 @@ describe("log", () => {
 			{ phase: rolled, counts, hand: own },
 		)
 
-		expect(skipped).toEqual(["Seat C rolled 7"])
+		expect(skipped).toEqual(["Orange rolled 7"])
 
 		// The same seat's roll, seen as one step, is logged once and named the same way.
 		const step = linesFor(
@@ -595,7 +595,7 @@ describe("log", () => {
 			{ phase: rolled, counts, hand: own },
 		)
 
-		expect(step).toEqual(["Seat C rolled 7"])
+		expect(step).toEqual(["Orange rolled 7"])
 
 		// Another seat's turn already after its roll, then seat C's: a gap that skipped C's roll view.
 		const later = linesFor(
@@ -608,7 +608,7 @@ describe("log", () => {
 			{ phase: rolled, counts, hand: own },
 		)
 
-		expect(later).toEqual(["Seat C rolled 7"])
+		expect(later).toEqual(["Orange rolled 7"])
 
 		// A move within seat C's turn logs no roll.
 		const within = linesFor(
@@ -639,9 +639,9 @@ describe("log", () => {
 		)
 
 		expect(lines).toEqual([
-			["Seat B discarded 5 cards"],
+			["Blue discarded 5 cards"],
 			["You discarded 5 cards"],
-			["Seat B discarded 5 cards"],
+			["Blue discarded 5 cards"],
 		])
 	})
 })
@@ -785,7 +785,7 @@ describe("refused sockets", () => {
 		expect(stopped.model.connection).toEqual({ kind: "stopped", reason: "socket-refused" })
 		expect(stopped.model.notice).toEqual(
 			Option.some(
-				"The room refuses this browser's connection, although it still holds seat A for it. Reconnect to try again, or join again.",
+				"The room refuses this browser's connection, although it still holds Red for it. Reconnect to try again, or join again.",
 			),
 		)
 		expect(offersJoin(stopped.model)).toBe(true)
@@ -815,7 +815,7 @@ describe("refused sockets", () => {
 		})
 
 		const reseated = Option.some(
-			"The room no longer knew this browser's seat, so it gave this browser seat C.",
+			"The room no longer knew this browser's seat, so this browser now plays Orange.",
 		)
 
 		expect(moved.model.notice).toEqual(reseated)
@@ -1356,10 +1356,7 @@ describe("inactivity", () => {
 			frameMessage(1, frame(6)),
 		])
 
-		expect(logged(model)).toEqual([
-			"Seat B became inactive; a bot plays for now",
-			"Seat B came back",
-		])
+		expect(logged(model)).toEqual(["Blue became inactive; a bot plays for now", "Blue came back"])
 	})
 
 	describe("join marker", () => {

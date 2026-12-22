@@ -5,7 +5,7 @@ description: Drive Settle's private rooms from placement through victory, plus f
 
 # Verify Settle
 
-Verify complete room games or focused journeys. `/` is the create-room page and `/r/<code>` is a room's invite link. A room seats three or four, each a player with their own browser and cookie jar or a bot the host added, on the local worker. Each tab shows its own five resource counts and development cards below the board (`[data-slot=hand]`), and only a card count for every other seat (`[data-slot=cards]` in its card, `[aria-label="Seat B"]`). Seven resolves through simultaneous discards by every owing seat, in any order, then a different hex, explicit victim choice, and one resource draw by the room.
+Verify complete room games or focused journeys. `/` is the create-room page and `/r/<code>` is a room's invite link. A room seats three or four, each a player with their own browser and cookie jar or a bot the host added, on the local worker. The page names seats A to D by color: Red, Blue, Orange and White. Each tab shows its own cards below the board (`[data-slot=hand]`, only the kinds it holds), and only a card count for every other seat (`[data-slot=cards]` in its place, `#seat-B`). Seven resolves through simultaneous discards by every owing seat, in any order, then a different hex, explicit victim choice, and one resource draw by the room.
 
 ## Launch
 
@@ -34,7 +34,7 @@ Discover live tool schemas through `ALL_TOOLS` for `preview_status`, `preview_op
 
 This read-only check verifies process identity and cwd, owning process group of the listening socket, unchanged git HEAD, dirty state and tracked/untracked file contents, Node and Vite+ versions, and that `/` serves the Settle app shell. Run it again whenever the instance looks wrong. Source edits after launch require a fresh launch record.
 
-Finish doctor with `preview_snapshot({tabId,save:true})` at `/`. Require title `Settle · Game room`, heading `Game room`, the status `No room yet.`, and an enabled `#create-room` button reading `Create a room`. No board and no gallery render on this page. Read-only `preview_evaluate` may inspect `document.title` and DOM text. HTTP success alone does not pass doctor. Record browser errors as failures. On the stack, the same page at `http://localhost:5199/` is the room journey's entry.
+Finish doctor with `preview_snapshot({tabId,save:true})` at `/`. Require title `Settle · Game room`, heading `Settle`, the status `No room yet.`, and an enabled `#create-room` button reading `Create a room`. No board and no gallery render on this page. Read-only `preview_evaluate` may inspect `document.title` and DOM text. HTTP success alone does not pass doctor. Record browser errors as failures. On the stack, the same page at `http://localhost:5199/` is the room journey's entry.
 
 ## Drive
 

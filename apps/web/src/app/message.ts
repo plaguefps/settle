@@ -11,6 +11,8 @@ export type BuildKind = typeof BuildKind.Type
 export const Message = UiSchema.TaggedEnum({
 	ClickedPiece: { kind: BuildKind },
 	PressedEscape: {},
+	ToggledHistory: { open: Schema.Boolean },
+	ToggledScore: { open: Schema.Boolean },
 	AttemptedPlacement: { attempt: BoardAttempt },
 	AttemptedTurn: { attempt: TurnAttempt },
 	ClickedCreateRoom: {},

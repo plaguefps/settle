@@ -1,4 +1,4 @@
-import type { Board, EdgeId, HexId, LatticePoint, VertexId } from "@settle/game-model"
+import type { Board, HexId } from "@settle/game-model"
 import type { Html } from "effect/ui/html"
 import { cva } from "class-variance-authority"
 import { Array, Option } from "effect"
@@ -6,7 +6,7 @@ import { type BoardAttempt, targetId, targetOf } from "../app/board-attempt"
 import { Message } from "../app/message"
 import { BoardTargets } from "../app/refs"
 import { targetsOf, type Screen } from "../app/screen"
-import { boardSize, hexCenter, projectLattice } from "../canvas/board-geometry"
+import { boardView, edgeEnds, hexCenter, middle, vertexPoint } from "../canvas/board-geometry"
 import { cn } from "../cn"
 import { hexName } from "./board"
 
@@ -43,14 +43,15 @@ const area = cva("group absolute cursor-pointer focus-visible:outline-none", {
 })
 
 const mark = cva(
-	"absolute inset-0 m-auto border-2 border-ink bg-target shadow-target transition-transform duration-100 group-hover:scale-125 group-hover:bg-target-active group-focus-visible:scale-125 group-focus-visible:bg-target-active group-focus-visible:outline-3 group-focus-visible:outline-warning group-active:scale-100",
+	"absolute inset-0 m-auto animate-mark border-3 transition-transform duration-160 ease-out group-hover:scale-125 group-focus-visible:scale-125 group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus group-active:scale-95",
 	{
 		variants: {
 			kind: {
-				settlement: "size-5/12 rounded-full",
-				city: "size-5/12 rounded-full",
-				hex: "size-9/12 rounded-full border-3 bg-target/20",
-				road: "h-1/5 w-7/12 rounded-sm",
+				settlement:
+					"size-5/12 rounded-full border-main bg-white shadow-mark group-hover:bg-lit group-focus-visible:bg-lit",
+				city: "size-5/12 rounded-full border-main bg-white shadow-mark group-hover:bg-lit group-focus-visible:bg-lit",
+				road: "h-1/5 w-7/12 rounded-sm border-main bg-white shadow-mark group-hover:bg-lit group-focus-visible:bg-lit",
+				hex: "size-9/12 rounded-full border-dashed border-robber bg-robber/20 group-hover:bg-robber/50 group-focus-visible:bg-robber/50",
 			},
 		},
 	},
@@ -60,31 +61,20 @@ const mark = cva(
 const hexOf = (board: Board, id: HexId) =>
 	Option.getOrThrow(Array.findFirst(board.hexes, hex => hex.id === id))
 
-const pointOf = (board: Board, id: VertexId): LatticePoint =>
-	Option.getOrThrow(Array.findFirst(board.vertices, vertex => vertex.id === id)).point
-
-const edgeOf = (board: Board, id: EdgeId) =>
-	Option.getOrThrow(Array.findFirst(board.edges, edge => edge.id === id))
-
 /** A target's centre in board units, and its angle: a road lies along its edge. */
 const placeOf = (board: Board, target: Target) => {
 	switch (target.kind) {
 		case "hex":
 			return { ...hexCenter(hexOf(board, target.hex)), angle: 0 }
 		case "road": {
-			const [from, to] = edgeOf(board, target.edge).vertices
-			const a = projectLattice(pointOf(board, from))
-			const b = projectLattice(pointOf(board, to))
+			const ends = edgeEnds(board, target.edge)
+			const [a, b] = ends
 
-			return {
-				x: (a.x + b.x) / 2,
-				y: (a.y + b.y) / 2,
-				angle: Math.atan2(b.y - a.y, b.x - a.x),
-			}
+			return { ...middle(ends), angle: Math.atan2(b.y - a.y, b.x - a.x) }
 		}
 
 		default:
-			return { ...projectLattice(pointOf(board, target.vertex)), angle: 0 }
+			return { ...vertexPoint(board, target.vertex), angle: 0 }
 	}
 }
 
@@ -116,10 +106,10 @@ const targetButton = (board: Board, attempt: BoardAttempt, h: Html.H<Message>) =
 		.attr("aria-label", targetLabel(board)(target))
 		.class(area({ kind: target.kind }))
 		.style({
-			left: percent(x + boardSize.width / 2, boardSize.width),
-			top: percent(y + boardSize.height / 2, boardSize.height),
-			width: percent(width, boardSize.width),
-			height: percent(height, boardSize.height),
+			left: percent(x - boardView.x, boardView.width),
+			top: percent(y - boardView.y, boardView.height),
+			width: percent(width, boardView.width),
+			height: percent(height, boardView.height),
 			transform: `translate(-50%, -50%) rotate(${angle}rad)`,
 		})
 		.on("click", Message.AttemptedPlacement({ attempt }))
@@ -143,7 +133,7 @@ export const boardTargets = ({ screen, h }: BoardTargetsInput) => {
 		.attr("tabindex", String(-1))
 		.class(
 			cn(
-				"absolute inset-0 rounded-lg focus-visible:outline-3 focus-visible:outline-warning",
+				"absolute inset-0 rounded-lg focus-visible:outline-3 focus-visible:outline-focus",
 				targets.length === 0 && "pointer-events-none",
 			),
 		)

@@ -1,0 +1,132 @@
+import type { LastAction, RoomStage } from "@settle/protocol"
+import { attemptTurn, Game, type SeatId, type TurnAttempt } from "@settle/game-engine"
+import { Array, Option } from "effect"
+import { describe, expect, it } from "vite-plus/test"
+import { developmentGame } from "../../test/development-fixture"
+import { purchaseGame } from "../../test/game-fixture"
+import { frameOf, rollGame } from "../../test/room-fixture"
+import { harvestOf, newsOf } from "./news"
+import { seatColors } from "./wording"
+
+const playing = (game: Game, viewer: SeatId) => frameOf({ game, viewer, version: 5 }).stage
+
+type ChangeInput = {
+	readonly before: Game
+	readonly after: Game
+	readonly viewer: SeatId
+	readonly kind: LastAction["kind"]
+}
+
+/** One move by seat A, as `viewer`'s browser sees it. */
+const change = ({ before, after, viewer, kind }: ChangeInput) => ({
+	before: Option.some(playing(before, viewer)),
+	after: playing(after, viewer),
+	action: Option.some({ seat: "A" as const, kind, auto: false }),
+})
+
+const newsFor = (input: ChangeInput) => newsOf({ ...change(input), wasAbsent: [], absent: [] })
+
+const after = (game: Game, attempt: TurnAttempt) => {
+	const result = attemptTurn({ game, attempt })
+
+	// A rejected fixture action must abort the test.
+	if (result.kind !== "accepted") throw new Error(result.reason.kind)
+
+	return result.game
+}
+
+/** The turn seat A may take, which the fixtures leave open. */
+const turnOf = (stage: RoomStage) => {
+	if (stage.kind !== "playing" || stage.view.turn.kind !== "actions")
+		throw new Error("Expected seat A's actions")
+
+	return stage.view.turn
+}
+
+const withOre = (game: Game, seat: SeatId, ore: number): Game =>
+	Game.make({
+		...game,
+		seats: Array.map(game.seats, item =>
+			item.id === seat ? { ...item, hand: { ...item.hand, ore } } : item,
+		),
+	})
+
+describe("news", () => {
+	it("tells a player what a Monopoly took from them, and nobody else", () => {
+		const game = withOre(
+			withOre(developmentGame({ card: "monopoly", beforeRoll: false }), "B", 4),
+			"C",
+			0,
+		)
+
+		const ore = Option.getOrThrow(
+			Array.findFirst(
+				turnOf(playing(game, "A")).plays,
+				play => play.kind === "play-monopoly" && play.resource === "ore",
+			),
+		)
+
+		const told = (viewer: SeatId) =>
+			newsFor({ before: game, after: after(game, ore), viewer, kind: "play-monopoly" })
+
+		expect(told("B")).toEqual(
+			Option.some({ title: "Red played Monopoly", note: "You lost 4 ore.", seat: "A" }),
+		)
+		expect(told("A")).toEqual(Option.none())
+		expect(told("C")).toEqual(Option.none())
+	})
+
+	it("names a drawn card to its buyer alone", () => {
+		const game = purchaseGame()
+		const buy = Option.getOrThrow(turnOf(playing(game, "A")).buy)
+
+		const told = (viewer: SeatId) =>
+			newsFor({ before: game, after: after(game, buy), viewer, kind: "buy-development" })
+
+		expect(told("A")).toEqual(
+			Option.some({ title: "You drew a Knight", note: "You can play it next turn.", seat: "A" }),
+		)
+		expect(told("B")).toEqual(Option.none())
+	})
+
+	it("says once that a player went quiet", () => {
+		const still = playing(rollGame, "A")
+
+		// The room plays for the player it stopped waiting for, so its move and the news come together.
+		const quiet = {
+			before: Option.some(still),
+			after: still,
+			action: Option.some({ seat: "B" as const, kind: "roll" as const, auto: true }),
+			absent: ["B"] as const,
+		}
+
+		expect(Option.map(newsOf({ ...quiet, wasAbsent: [] }), ({ title }) => title)).toEqual(
+			Option.some("Blue went quiet"),
+		)
+		expect(newsOf({ ...quiet, wasAbsent: ["B"] })).toEqual(Option.none())
+	})
+})
+
+describe("the harvest", () => {
+	it("counts what a roll paid every seat, and nothing for any other move", () => {
+		const paid = withOre(purchaseGame(), "B", 0)
+		const richer = withOre(purchaseGame(), "B", 2)
+
+		const at = (kind: LastAction["kind"]) =>
+			harvestOf(change({ before: paid, after: richer, viewer: "A", kind }), 9)
+
+		expect(at("roll")).toEqual(Option.some({ at: 9, gains: [{ seat: "B", count: 2 }] }))
+		expect(at("play-monopoly")).toEqual(Option.none())
+	})
+})
+
+describe("seat colours", () => {
+	it("are the ones the engine deals", () => {
+		const stage = playing(rollGame, "A")
+
+		// The fixture is a game in play.
+		if (stage.kind !== "playing") throw new Error("Expected play")
+
+		for (const { id, color } of stage.view.seats) expect(seatColors[id]).toBe(color)
+	})
+})

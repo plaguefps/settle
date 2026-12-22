@@ -37,6 +37,7 @@ import {
 } from "../connections/room"
 import { absenceLines, appendLog, describeChange, LogEntry, rollOf, waitsOnViewer } from "./log"
 import { BuildKind, Message } from "./message"
+import { Harvest, harvestOf, newsOf, ShowNews, showNewsLayer } from "./news"
 import {
 	ActionPanel,
 	BoardTargets,
@@ -46,10 +47,12 @@ import {
 	PieceButton,
 	StatusBanner,
 	RollButton,
+	TradeAnswer,
 	TradeClose,
 	TurnStatus,
 	VictimButton,
 } from "./refs"
+import { listed, seatName } from "./wording"
 
 export { waitsOnViewer } from "./log"
 
@@ -60,6 +63,12 @@ const UiFields = {
 	/** The latest roll this tab has seen. Views drop the dice when the turn passes. */
 	lastRoll: Schema.Option(Dice),
 	log: Schema.Array(LogEntry),
+	/** What the roll of this turn paid. It stands while the seat that rolled acts, and then goes. */
+	harvest: Schema.Option(Harvest),
+	/** Whether the log is open to read. */
+	historyOpen: Schema.Boolean,
+	/** Whether the final score lies over the table. The player may put it aside to see the board. */
+	scoreOpen: Schema.Boolean,
 }
 
 const initialUi = {
@@ -67,6 +76,9 @@ const initialUi = {
 	buildKind: Option.none(),
 	lastRoll: Option.none(),
 	log: [],
+	harvest: Option.none(),
+	historyOpen: false,
+	scoreOpen: true,
 } as const
 
 /** The room socket's state as this browser sees it. */
@@ -474,7 +486,7 @@ export const copyInviteLayer = CopyInvite.toLayer(
 	),
 )
 
-/** The Layers the app's Commands run with, given the platform's HttpClient, Clipboard, WebSocket and AudioPlayer. */
+/** The Layers the app's Commands run with, given the platform's HttpClient, Clipboard, WebSocket, AudioPlayer and Toaster. */
 export const appCommands = Layer.mergeAll(
 	createRoomLayer,
 	claimSeatLayer,
@@ -482,6 +494,7 @@ export const appCommands = Layer.mergeAll(
 	sendFrameLayer,
 	copyInviteLayer,
 	audioCommands,
+	showNewsLayer,
 ).pipe(Layer.provideMerge(roomSocketLayer))
 
 /**
@@ -573,10 +586,11 @@ const rejectionText = (reason: Rejection) =>
 			setup: ({ reason }) => refusedMove(reason),
 			turn: ({ reason }) => refusedMove(reason),
 			"wrong-seat": () => "That was not your move to make.",
-			"not-host": () => "Only seat A, the host, can do that.",
+			"not-host": () => `Only ${seatName(host)}, the host, can do that.`,
 			"not-removable": () => "Only another taken seat can be removed.",
 			full: () => "Every seat in this room is taken, so no bot can join.",
-			roster: () => "The game needs seats A to C or A to D claimed before it can start.",
+			roster: () =>
+				`${listed(Array.map(["A", "B", "C"] as const, seatName))} must be taken before the game can start.`,
 			"wrong-phase": () => movedOnText,
 			malformed: () => "The room could not read that message.",
 			"too-large": () => "That message was too large for the room.",
@@ -692,9 +706,10 @@ const focusFor = (stage: RoomStage) => {
 		case "actions":
 			return focusOn(ActionPanel)
 		case "offering":
-			return stage.view.turn.confirmations.length > 0
-				? focusInSight(ActionPanel)
-				: focusOn(TurnStatus)
+			return Option.match(Array.head(stage.view.turn.confirmations), {
+				onNone: () => focusOn(TurnStatus),
+				onSome: ({ partner }) => focusInSight(TradeAnswer.at(partner)),
+			})
 		case "responding":
 			return stage.view.turn.current.kind === "pending"
 				? focusInSight(TradeClose.at("recipient"))
@@ -733,7 +748,7 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 			connection: { kind: "stopped", reason: "seat-mismatch" },
 			pending: Option.none(),
 			notice: Option.some(
-				`The room sent a view for seat ${viewer}, but this browser holds seat ${model.seat.value}. It was not shown. Reload the room to start over.`,
+				`The room sent ${seatName(viewer)}'s view, but this browser plays ${seatName(model.seat.value)}. It was not shown. Reload the room to start over.`,
 			),
 		})
 
@@ -784,6 +799,12 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 		waitsOnViewer(snapshot.stage)
 
 	const cues = cuesForChange({ before, after: snapshot.stage, action })
+	const change = { before, after: snapshot.stage, action, absent: snapshot.absent }
+
+	const news = newsOf({
+		...change,
+		wasAbsent: Option.match(model.held, { onNone: () => [], onSome: held => held.absent }),
+	})
 
 	const next = step.evolve({
 		seat: Option.some(viewer),
@@ -796,6 +817,10 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 						Option.orElse(() => lastRoll),
 					)
 				: lastRoll,
+		harvest: harvest =>
+			Option.orElse(harvestOf(change, snapshot.version), () =>
+				isActing(snapshot.stage) ? harvest : Option.none(),
+			),
 		placementError: Option.none(),
 		// What the lobby had to say, such as a copied invite, ends with it.
 		notice: notice =>
@@ -807,10 +832,7 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 				? // A first snapshot after a load is adopted as it stands; diffing it against an empty
 					// board would list every piece already placed as if it had just been placed.
 					["You rejoined the game"]
-				: [
-						...absence,
-						...describeChange({ before, after: snapshot.stage, action, absent: snapshot.absent }),
-					],
+				: [...absence, ...describeChange(change)],
 		),
 	})
 
@@ -818,8 +840,16 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 		...(decided ? [focusFor(snapshot.stage)] : []),
 		...(hadTimer ? [StopSound.make({ sound: "timer-ending" })] : []),
 		...(cues.length > 0 ? [PlaySounds.make({ sounds: cues })] : []),
+		...Option.match(news, {
+			onNone: () => [],
+			onSome: item => [ShowNews.make({ id: `news-${snapshot.version}`, news: item })],
+		}),
 	)
 }
+
+/** Whether some seat has rolled and is now building and trading. */
+const isActing = (stage: RoomStage) =>
+	stage.kind === "playing" && stage.view.phase.kind === "actions"
 
 const clocksEqual = Schema.toEquivalence(RoomSnapshot.fields.clocks)
 
@@ -901,7 +931,7 @@ export const updateApp = AppDef.update({
 			return wait(
 				$.evolve({ requesting: false, refusals: { unopened: 0, confirmed: true } }),
 				failedAttempts(model.connection),
-				`The room still holds seat ${seat} for this browser but did not open its connection. Retrying (attempt ${failedAttempts(model.connection)}).`,
+				`The room still holds ${seatName(seat)} for this browser but did not open its connection. Retrying (attempt ${failedAttempts(model.connection)}).`,
 			)
 
 		// Only a lobby claim can hand a browser a seat it did not hold; say so. The probe
@@ -909,7 +939,7 @@ export const updateApp = AppDef.update({
 		return connect(
 			seated($, seat).evolve({
 				notice: Option.some(
-					`The room no longer knew this browser's seat, so it gave this browser seat ${seat}.`,
+					`The room no longer knew this browser's seat, so this browser now plays ${seatName(seat)}.`,
 				),
 			}),
 			0,
@@ -1060,7 +1090,7 @@ export const updateApp = AppDef.update({
 				connection: { kind: "stopped", reason: "socket-refused" },
 				pending: Option.none(),
 				notice: Option.some(
-					`The room refuses this browser's connection, although it still holds seat ${Option.getOrElse(model.seat, () => "?")} for it. Reconnect to try again, or join again.`,
+					`The room refuses this browser's connection, although it still holds ${Option.match(model.seat, { onNone: () => "a seat", onSome: seatName })} for it. Reconnect to try again, or join again.`,
 				),
 			})
 
@@ -1222,6 +1252,8 @@ export const updateApp = AppDef.update({
 		Option.contains($.model.buildKind, kind)
 			? $.evolve({ buildKind: Option.none() })
 			: $.evolve({ buildKind: Option.some(kind) }).run(focusInSight(BoardTargets)),
+	ToggledHistory: ($, { open }) => $.evolve({ historyOpen: open }),
+	ToggledScore: ($, { open }) => $.evolve({ scoreOpen: open }),
 	PressedEscape: $ =>
 		Option.match($.model.buildKind, {
 			onNone: () => $.model,

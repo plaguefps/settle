@@ -1,337 +1,308 @@
 import type { Pieces } from "./board-renderer"
-import type { Artwork } from "./terrain-art"
-import type { Board, EdgeId, VertexId } from "@settle/game-model"
-import type { View } from "effect/ui"
+import type { Board } from "@settle/game-model"
 import type { Html } from "effect/ui/html"
-import { Array, Match, Option, Order, Record } from "effect"
+import { Array, Option, Order } from "effect"
 import { cn } from "../cn"
-import { pieceColors, robberArtwork } from "./art"
-import { boardSize, hexCenter, projectLattice as project } from "./board-geometry"
-import { pieceArtwork, type PieceKind } from "./piece-art"
-import { terrainArtwork, terrainPoints, type Terrain } from "./terrain"
+import {
+	boardView,
+	coastOf,
+	edgeEnds,
+	hexCenter,
+	middle,
+	type Point,
+	show,
+	vertexPoint,
+} from "./board-geometry"
+import { city, road, robber, seatPaint, settlement } from "./solids"
+import { ground, hexPath, symbols } from "./tiles"
 
-const terrains: readonly Terrain[] = ["forest", "pasture", "fields", "hills", "mountains", "desert"]
+type Hex = Board["hexes"][number]
 
-const pieceKinds: readonly PieceKind[] = ["road", "settlement", "city"]
+type Port = Board["ports"][number]
 
-const seatColorEntries = Record.toEntries(pieceColors)
+const clipId = "board-hex-clip"
 
-const terrainClipId = "terrain-hex-clip"
-
-const viewBox = `${-boardSize.width / 2} ${-boardSize.height / 2} ${boardSize.width} ${boardSize.height}`
-
-const vertex = (board: Board, id: VertexId) =>
-	// Generated edge endpoints reference board vertices; absence means corrupt topology.
-	project(Option.getOrThrow(Array.findFirst(board.vertices, item => item.id === id)).point)
-
-const edge = (board: Board, id: EdgeId) =>
-	// Generated coast, port, and road IDs reference board edges; absence means corrupt topology.
-	Option.getOrThrow(Array.findFirst(board.edges, item => item.id === id))
-
-const edgePoints = (board: Board, id: EdgeId) => {
-	const [a, b] = edge(board, id).vertices
-	const p = vertex(board, a)
-	const q = vertex(board, b)
-
-	return {
-		x: (p.x + q.x) / 2,
-		y: (p.y + q.y) / 2,
-		deg: (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI,
-	}
-}
-
-const renderArtwork = <M>(h: Html.H<M>, node: Artwork): View.Content<M> => {
-	const attrs = Record.fromEntries(node.attributes)
-	const children = Array.map(node.children, child => renderArtwork(h, child))
-
-	return Match.value(node.tag).pipe(
-		Match.when("g", () => h.g.attrs(attrs).children(...children)),
-		Match.when("path", () => h.path.attrs(attrs).children(...children)),
-		Match.when("ellipse", () => h.ellipse.attrs(attrs).children(...children)),
-		Match.when("polygon", () => h.polygon.attrs(attrs).children(...children)),
-		Match.when("defs", () => h.defs.attrs(attrs).children(...children)),
-		Match.when("clipPath", () => h.clipPath.attrs(attrs).children(...children)),
-		Match.exhaustive,
-	)
-}
-
-const boardDefs = <M>(h: Html.H<M>, _key: string) =>
-	h.defs.children(
-		h.clipPath.id(terrainClipId).children(h.polygon.attr("points", terrainPoints)),
-		...Array.map(terrains, terrain =>
-			h.g
-				.id(`terrain-${terrain}`)
-				.children(renderArtwork(h, terrainArtwork({ terrain, clipId: terrainClipId }))),
-		),
-		...Array.flatMap(seatColorEntries, ([name, color]) =>
-			Array.map(pieceKinds, kind =>
-				h.g.id(`piece-${name}-${kind}`).children(renderArtwork(h, pieceArtwork({ kind, color }))),
-			),
-		),
-		h.g.id("piece-robber").children(renderArtwork(h, robberArtwork())),
-	)
-
-const numberToken = <M>(h: Html.H<M>, number: number) => {
-	const ink = number === 6 || number === 8 ? "#ad382b" : "#30342b"
-	const pips = 6 - Math.abs(7 - number)
-
-	return h.g.attr("data-slot", "board-number").children(
-		h.circle.attrs({ cx: "0", cy: "2", r: "20", fill: "#172d24", "fill-opacity": "0.25" }),
-		h.circle.attrs({
-			cx: "0",
-			cy: "0",
-			r: "20",
-			fill: "#f3e5bd",
-			stroke: "#b39a63",
-			"stroke-width": "1.5",
-		}),
-		h.circle.attrs({
-			cx: "0",
-			cy: "0",
-			r: "17",
-			fill: "none",
-			stroke: "#d5bd86",
-			"stroke-width": "0.7",
-		}),
-		...Array.makeBy(pips, i =>
-			h.circle.attrs({
-				cx: String((i - (pips - 1) / 2) * 4.8),
-				cy: "12",
-				r: "1.5",
-				fill: ink,
-			}),
-		),
-		h.svgText
-			.attrs({
-				x: "0",
-				y: "-3",
-				fill: ink,
-				"font-family": "Georgia, serif",
-				"font-size": "25",
-				"font-weight": "bold",
-				"text-anchor": "middle",
-				"dominant-baseline": "central",
-			})
-			.children(String(number)),
-	)
-}
-
-const staticBoardLayer = <M>(h: Html.H<M>, board: Board) => {
-	const coast = Array.map(board.coast, id => {
-		const [a, b] = edge(board, id).vertices
-		const p = vertex(board, a)
-		const q = vertex(board, b)
-
-		return { x: ((p.x + q.x) / 2) * 1.23, y: ((p.y + q.y) / 2) * 1.23 }
-	})
-
-	const seaPoints = Array.join(
-		Array.map(coast, p => `${p.x},${p.y}`),
+const outlineOf = (points: ReadonlyArray<Point>, down = 0) =>
+	Array.join(
+		Array.map(points, ({ x, y }) => `${show(x)},${show(y + down)}`),
 		" ",
 	)
 
-	const seaFrame = h.g.attr("data-slot", "board-sea").children(
+const hexagon = (radius: number) =>
+	Array.makeBy(6, index => ({
+		x: radius * Math.cos((index * Math.PI) / 3),
+		y: radius * Math.sin((index * Math.PI) / 3),
+	}))
+
+const translate = ({ x, y }: Point) => `translate(${show(x)} ${show(y)})`
+
+/** The frame of sea the island is laid in. */
+const sea = <M>(h: Html.H<M>, _key: string) =>
+	h.g.attr("data-slot", "board-sea").children(
 		h.polygon.attrs({
-			points: seaPoints,
-			fill: "#113f54",
-			stroke: "#0b3043",
-			"stroke-width": "20",
-			"stroke-linejoin": "round",
+			points: outlineOf(hexagon(336), 26),
+			transform: "translate(18 0)",
+			fill: "#7a4a10",
+			"fill-opacity": "0.2",
 		}),
-		h.polygon.attrs({
-			points: seaPoints,
-			fill: "none",
-			stroke: "#6995a2",
-			"stroke-opacity": "0.4",
-			"stroke-width": "1.5",
-			"stroke-linejoin": "round",
-		}),
-		...Array.map(board.frames, frame => {
-			const firstCoast = Array.getUnsafe(frame.coast, 0)
-
-			// Generated frames contain coast edges from this board; missing IDs mean corrupt topology.
-			const coastIndex = Option.getOrThrow(
-				Array.findFirstIndex(board.coast, id => id === firstCoast),
-			)
-
-			const p = Array.getUnsafe(coast, coastIndex)
-
-			return h.line.attrs({
-				x1: String(p.x * 0.93),
-				y1: String(p.y * 0.93),
-				x2: String(p.x * 1.025),
-				y2: String(p.y * 1.025),
-				stroke: "#7ca1ad",
-				"stroke-opacity": "0.35",
-				"stroke-width": "2",
-			})
-		}),
+		h.polygon.attrs({ points: outlineOf(hexagon(338), 14), fill: "#1f6fa5" }),
+		h.polygon.attrs({ points: outlineOf(hexagon(338)), fill: "#2f8fcb" }),
+		h.polygon.attrs({ points: outlineOf(hexagon(327)), fill: "#58b7ea" }),
+		h.polygon.attrs({ points: outlineOf(hexagon(300)), fill: "#7cccf2" }),
 	)
 
-	const hexes = h.g.attr("data-slot", "board-hexes").children(
-		...Array.map(board.hexes, hex => {
-			const pos = hexCenter(hex)
+/** A port's sign: its resource's colour, or paper for one that takes anything. */
+const signs = {
+	lumber: { fill: "#3f8a4d", ink: "#fff" },
+	wool: { fill: "#8bbf47", ink: "#3b1f2b" },
+	grain: { fill: "#eab92c", ink: "#3b1f2b" },
+	brick: { fill: "#d67544", ink: "#fff" },
+	ore: { fill: "#8f99b0", ink: "#fff" },
+	generic: { fill: "#fff8e6", ink: "#3b1f2b" },
+} as const
 
-			return h.g
-				.key(hex.id)
+const portMark = <M>(h: Html.H<M>, board: Board, port: Port) => {
+	const ends = edgeEnds(board, port.edge)
+	const mid = middle(ends)
+	const length = Math.hypot(mid.x, mid.y)
+	const out = { x: mid.x / length, y: mid.y / length }
+	const sign = { x: mid.x + out.x * 34, y: mid.y + out.y * 34 }
+	const { fill, ink } = signs[port.trade.kind === "resource" ? port.trade.resource : "generic"]
+
+	return h.g
+		.key(port.id)
+		.attrs({ "data-slot": "board-port", "data-port-id": port.id })
+		.children(
+			...Array.map(ends, end =>
+				h.line.attrs({
+					x1: show(end.x + out.x * 5),
+					y1: show(end.y + out.y * 5),
+					x2: show(end.x + (sign.x - end.x) * 0.6 + out.x * 4),
+					y2: show(end.y + (sign.y - end.y) * 0.6 + out.y * 4),
+					stroke: "#b9743c",
+					"stroke-width": "6.5",
+					"stroke-linecap": "round",
+				}),
+			),
+			h.circle.attrs({ cx: show(sign.x), cy: show(sign.y + 4), r: "17", fill: "#1f6fa5" }),
+			h.circle.attrs({ cx: show(sign.x), cy: show(sign.y), r: "17", fill }),
+			h.svgText
 				.attrs({
-					"data-slot": "board-hex",
-					"data-hex-id": hex.id,
-					transform: `translate(${pos.x} ${pos.y})`,
+					x: show(sign.x),
+					y: show(sign.y + 5),
+					fill: ink,
+					"font-size": "14.5",
+					"font-weight": "800",
+					"text-anchor": "middle",
 				})
-				.children(
-					h.use.attr("href", `#terrain-${hex.face.terrain}`),
-					...("number" in hex.face ? [numberToken(h, hex.face.number)] : []),
-				)
-		}),
-	)
-
-	const ports = h.g.attr("data-slot", "board-ports").children(
-		...Array.map(board.ports, port => {
-			const [a, b] = edge(board, port.edge).vertices
-			const p = vertex(board, a)
-			const q = vertex(board, b)
-			const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }
-			const length = Math.hypot(mid.x, mid.y)
-			const dx = mid.x / length
-			const dy = mid.y / length
-			const x = mid.x + dx * 44
-			const y = mid.y + dy * 44
-
-			return h.g
-				.key(port.id)
-				.attrs({ "data-slot": "board-port", "data-port-id": port.id })
-				.children(
-					...Array.map([p, q], point =>
-						h.line.attrs({
-							x1: String(point.x),
-							y1: String(point.y),
-							x2: String(point.x + dx * 25),
-							y2: String(point.y + dy * 25),
-							stroke: "#c5ae7a",
-							"stroke-width": "6",
-							"stroke-linecap": "round",
-						}),
-					),
-					h.circle.attrs({
-						cx: String(x),
-						cy: String(y),
-						r: "21",
-						fill: "#efe0b9",
-						stroke: "#b99b5e",
-						"stroke-width": "2",
-					}),
-					h.svgText
-						.attrs({
-							x: String(x),
-							y: String(y - 5),
-							fill: "#17313d",
-							"font-family": "system-ui",
-							"font-size": "13",
-							"font-weight": "bold",
-							"text-anchor": "middle",
-							"dominant-baseline": "central",
-						})
-						.children(`${port.trade.ratio}:1`),
-					h.svgText
-						.attrs({
-							x: String(x),
-							y: String(y + 8),
-							fill: "#17313d",
-							"font-family": "system-ui",
-							"font-size": "8",
-							"text-anchor": "middle",
-							"dominant-baseline": "central",
-						})
-						.children(port.trade.kind === "generic" ? "Any" : port.trade.resource),
-				)
-		}),
-	)
-
-	return h.g.attr("data-slot", "board-static").children(seaFrame, hexes, ports)
+				.children(`${port.trade.ratio}:1`),
+		)
 }
 
-type PositionedY = { readonly y: number }
+/** One card of sand under every tile, so the seams are where roads go. */
+const sand = <M>(h: Html.H<M>, board: Board) => {
+	const coast = coastOf(board)
+	const card = { "stroke-width": "13", "stroke-linejoin": "round" } as const
 
-const buildingByY = Order.mapInput(Order.Number, (item: PositionedY) => item.y)
+	return h.g.children(
+		h.polygon.attrs({ ...card, points: outlineOf(coast, 7), fill: "#3a93c4", stroke: "#3a93c4" }),
+		h.polygon.attrs({ ...card, points: outlineOf(coast, 4), fill: "#c9a866", stroke: "#c9a866" }),
+		h.polygon.attrs({ ...card, points: outlineOf(coast), fill: "#f7e6ba", stroke: "#f7e6ba" }),
+	)
+}
+
+const tile = <M>(h: Html.H<M>, hex: Hex, index: number) =>
+	h.g
+		.key(hex.id)
+		.attrs({
+			"data-slot": "board-hex",
+			"data-hex-id": hex.id,
+			transform: translate(hexCenter(hex)),
+		})
+		.children(
+			h.g
+				.attrs({ transform: "scale(.93)", "clip-path": `url(#${clipId})` })
+				.children(
+					h.path.attrs({ d: hexPath, fill: ground[hex.face.terrain] }),
+					...symbols(h, hex.face.terrain, index * 17),
+				),
+		)
+
+/** How many of the 36 rolls give this number. */
+const oddsOf = (number: number) => 6 - Math.abs(7 - number)
+
+const token = <M>(h: Html.H<M>, hex: Hex) => {
+	const { face } = hex
+
+	if (!("number" in face)) return []
+	const pips = oddsOf(face.number)
+	const ink = pips === 5 ? "#d0291f" : "#3b1f2b"
+
+	return [
+		h.g
+			.key(`number-${hex.id}`)
+			.attrs({ "data-slot": "board-number", transform: translate(hexCenter(hex)) })
+			.children(
+				h.circle.attrs({ cy: "3", r: "18", fill: "#3b1f2b", "fill-opacity": "0.3" }),
+				h.circle.attrs({ r: "18", fill: "#fff8e6" }),
+				h.svgText
+					.attrs({
+						y: "4.5",
+						fill: ink,
+						"font-size": "20",
+						"font-weight": "800",
+						"text-anchor": "middle",
+					})
+					.children(String(face.number)),
+				...Array.makeBy(pips, index =>
+					h.circle.attrs({
+						cx: show((index - (pips - 1) / 2) * 4.2),
+						cy: "10",
+						r: "1.4",
+						fill: ink,
+					}),
+				),
+			),
+	]
+}
+
+/** Everything that never changes in a game, so the renderer skips it between moves. */
+const land = <M>(h: Html.H<M>, board: Board) =>
+	h.g
+		.attr("data-slot", "board-static")
+		.children(
+			h.defs.children(h.clipPath.id(clipId).children(h.path.attr("d", hexPath))),
+			h.g.children(...Array.map(board.ports, port => portMark(h, board, port))),
+			sand(h, board),
+			...Array.map(board.hexes, (hex, index) => tile(h, hex, index)),
+			...Array.flatMap(board.hexes, hex => token(h, hex)),
+		)
+
+/** The tiles that just paid, ringed in white over ink so the ring reads on every ground. */
+const paidRing = <M>(h: Html.H<M>, hex: Hex) =>
+	h.g
+		.key(`paid-${hex.id}`)
+		.attrs({ "data-slot": "board-paid", transform: translate(hexCenter(hex)) })
+		.children(
+			...Array.map(
+				[
+					{ stroke: "#3b1f2b", width: "13" },
+					{ stroke: "#ffffff", width: "7" },
+				],
+				({ stroke, width }) =>
+					h.path.class(cn("animate-paid")).attrs({
+						d: hexPath,
+						fill: "none",
+						stroke,
+						"stroke-width": width,
+						"stroke-linejoin": "round",
+					}),
+			),
+		)
+
+type Standing = { readonly y: number }
+
+/** What stands nearer the player is drawn over what stands behind it. */
+const byDepth = Order.mapInput(Order.Number, ({ y }: Standing) => y)
 
 type SvgBoardInput<M> = {
 	readonly board: Board
 	readonly pieces: Pieces
+	/** The number just rolled, whose tiles are ringed. */
+	readonly rolled: Option.Option<number>
 	readonly ariaLabel: string
 	readonly h: Html.H<M>
 }
 
-export const svgBoard = <M>({ board, pieces, ariaLabel, h }: SvgBoardInput<M>) => {
-	const colorOf = (seat: Pieces["seats"][number]["id"]) =>
+/** The board laid flat on the table, with wooden pieces standing on it. */
+export const svgBoard = <M>({ board, pieces, rolled, ariaLabel, h }: SvgBoardInput<M>) => {
+	const paintOf = (seat: Pieces["seats"][number]["id"]) =>
 		// Engine projections include every piece owner; absence means a mismatched projection.
-		Option.getOrThrow(Array.findFirst(pieces.seats, item => item.id === seat)).color
+		seatPaint[Option.getOrThrow(Array.findFirst(pieces.seats, item => item.id === seat)).color]
 
-	const roads = h.g.attr("data-slot", "board-roads").children(
-		...Array.map(pieces.roads, piece => {
-			const { x, y, deg } = edgePoints(board, piece.edge)
-			const color = colorOf(piece.seat)
+	const robbed = Array.filter(board.hexes, hex => hex.id === pieces.robber)
 
-			return h.use.key(piece.edge).attrs({
-				href: `#piece-${color}-road`,
-				transform: `translate(${x} ${y}) rotate(${deg}) scale(0.72) translate(-1 -2)`,
-				"data-slot": "board-road",
-				"data-edge-id": piece.edge,
-			})
-		}),
+	const paid = Array.filter(
+		board.hexes,
+		({ id, face }) =>
+			"number" in face && Option.contains(rolled, face.number) && id !== pieces.robber,
 	)
 
-	const sortedBuildings = Array.sort(
-		Array.map(pieces.buildings, piece => ({ piece, ...vertex(board, piece.vertex) })),
-		buildingByY,
+	const standing = Array.sort(
+		[
+			...Array.map(pieces.buildings, piece => {
+				const at = vertexPoint(board, piece.vertex)
+
+				return {
+					y: at.y,
+					node: h.g
+						.key(`${piece.vertex}:${piece.kind}`)
+						.attrs({
+							"data-slot": "board-building",
+							"data-vertex-id": piece.vertex,
+							"data-kind": piece.kind,
+							transform: translate(at),
+						})
+						.children(
+							h.g
+								.class(cn("animate-set"))
+								.children(
+									...(piece.kind === "city" ? city : settlement)(
+										h,
+										{ x: 0, y: 0 },
+										paintOf(piece.seat),
+									),
+								),
+						),
+				}
+			}),
+			...Array.map(robbed, hex => {
+				const { x, y } = hexCenter(hex)
+
+				return {
+					y: y + 24,
+					node: h.g
+						.key("robber")
+						.class(cn("transition-transform duration-500 ease-in-out"))
+						.attrs({ "data-slot": "board-robber", "data-hex-id": hex.id })
+						// Beside the number, so the tile it blocks can still be read.
+						.style({ transform: `translate(${show(x + 29)}px, ${show(y + 13)}px)` })
+						.children(...robber(h, { x: 0, y: 0 })),
+				}
+			}),
+		],
+		byDepth,
 	)
-
-	const buildings = h.g.attr("data-slot", "board-buildings").children(
-		...Array.map(sortedBuildings, ({ piece, x, y }) => {
-			const scale = piece.kind === "city" ? 0.6 : 0.66
-			const color = colorOf(piece.seat)
-
-			return h.use.key(`${piece.vertex}:${piece.kind}`).attrs({
-				href: `#piece-${color}-${piece.kind}`,
-				transform: `translate(${x} ${y}) scale(${scale})`,
-				"data-slot": "board-building",
-				"data-vertex-id": piece.vertex,
-				"data-kind": piece.kind,
-			})
-		}),
-	)
-
-	const robberHex = Array.findFirst(board.hexes, hex => hex.id === pieces.robber)
-
-	const robber = Option.match(robberHex, {
-		onNone: () => [],
-		onSome: hex => {
-			const pos = hexCenter(hex)
-
-			return [
-				h.use.attrs({
-					href: "#piece-robber",
-					transform: `translate(${pos.x} ${pos.y})`,
-					"data-slot": "board-robber",
-					"data-hex-id": pieces.robber,
-				}),
-			]
-		},
-	})
 
 	return h.svg
-		.class(cn("block aspect-board h-auto w-full min-w-0 select-none drop-shadow-board"))
+		.class(cn("block size-full overflow-visible select-none"))
 		.attrs({
-			viewBox,
+			viewBox: `${boardView.x} ${boardView.y} ${boardView.width} ${boardView.height}`,
 			"data-slot": "board",
 			role: "img",
 			"aria-label": ariaLabel,
 		})
 		.children(
-			h.lazy(boardDefs, "board-defs"),
-			h.lazy(staticBoardLayer, board),
-			roads,
-			buildings,
-			...robber,
+			h.lazy(sea, "sea"),
+			h.lazy(land, board),
+			...Array.map(robbed, hex =>
+				h.path.key("robbed").attrs({
+					d: hexPath,
+					transform: `${translate(hexCenter(hex))} scale(.93)`,
+					fill: "#2c1b24",
+					"fill-opacity": "0.42",
+				}),
+			),
+			...Array.map(paid, hex => paidRing(h, hex)),
+			h.g.attr("data-slot", "board-roads").children(
+				...Array.map(pieces.roads, piece =>
+					h.g
+						.key(piece.edge)
+						.class(cn("animate-set"))
+						.attrs({ "data-slot": "board-road", "data-edge-id": piece.edge })
+						.children(...road(h, edgeEnds(board, piece.edge), paintOf(piece.seat))),
+				),
+			),
+			h.g.attr("data-slot", "board-buildings").children(...Array.map(standing, ({ node }) => node)),
 		)
 }

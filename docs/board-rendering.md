@@ -4,9 +4,9 @@ The shared game model owns integer geometry and seeded setup. The browser projec
 
 ## Rendering choice
 
-Effect UI owns the application Model, controls, and board rendering. `svgBoard` (`apps/web/src/canvas/svg-board.ts`) renders the board directly as pure vector SVG inside the Effect UI view tree. The places a player may click are DOM buttons over the board (`apps/web/src/components/board-targets.ts`), which Effect UI renders in the same 720 by 660 coordinate space.
+Effect UI owns the application Model, controls, and board rendering. `svgBoard` (`apps/web/src/canvas/svg-board.ts`) renders the board directly as pure vector SVG inside the Effect UI view tree. The places a player may click are DOM buttons over the board (`apps/web/src/components/board-targets.ts`), which Effect UI renders in the same coordinate space (`boardView` in `canvas/board-geometry.ts`).
 
-The board uses the Woodland atlas artwork. Terrain uses centered, radius-58 hex coordinates. Shared `<defs>` hold the hex clip path, the six terrain symbols, all twelve seat piece symbols, and the robber symbol, memoized with `h.lazy`. The static sea frame, 19 hexes with number discs, and 9 ports render in a second `h.lazy` layer keyed by the `Board` reference.
+The tiles are flat and seen from straight above, each scattered with its terrain's own symbols (`canvas/tiles.ts`). They use centered, radius-58 hex coordinates. The pieces are small solids standing on them (`canvas/solids.ts`). The sea, the 19 hexes with their number discs, and the 9 ports render in an `h.lazy` layer keyed by the `Board` reference, so a move never redraws them.
 
 Roads, buildings, and the robber reconcile directly from the `Pieces` projection on every view update, with no idle animation loop and no separate canvas lifecycle.
 
@@ -41,7 +41,7 @@ The same seed and rotation reproduce the same layout regardless of ambient rando
 
 `createBaseBoard` is a lazy `Effect.fn`. It decodes input and yields topology, terrain, and frame generation when executed. Its optional encoded rotation becomes an `Option` through `Schema.OptionFromOptionalKey`. Internal lookups remain Options and impossible graph failures become Effect defects. Invalid input remains a typed Schema error for the caller to handle.
 
-The SVG renderer memoizes the static terrain and ports layer by the `Board` reference and places the robber `<use>` from the mandatory `Pieces.robber` projection on every render. Setup supplies `Board.robber` explicitly; play supplies `GameView.robber`. The generated `Board` remains unchanged when the live robber position changes.
+The SVG renderer memoizes the static terrain and ports layer by the `Board` reference and places the robber from the mandatory `Pieces.robber` projection on every render. Setup supplies `Board.robber` explicitly; play supplies `GameView.robber`. The generated `Board` remains unchanged when the live robber position changes.
 
 ## Verification
 
@@ -51,9 +51,7 @@ End-to-end browser verification runs through `apps/web/test/verify-rooms.mjs` ag
 
 ## Building artwork coordinates
 
-`pieceArtwork({ kind, color })` builds the building geometry through the shared `Artwork` AST adapters (`apps/web/src/canvas/terrain-art.ts` and `apps/web/src/canvas/piece-art.ts`). It supplies the body fill explicitly.
-
-Each piece symbol is rendered once into the SVG `<defs>` and instanced via `<use>` at its board coordinate. The road extends from x=-27 to 29 and y=-5 to 9 before its stroke, so its bounding-box center is `(1, 2)`, not the artwork origin; `svgBoard` applies `translate(-1 -2)` before rotation and scaling so each road centers on its edge. These coordinates place artwork. The engine determines legal placement.
+`pieceArt` in `canvas/solids.ts` draws a road, settlement or city by itself, for the tray of spare pieces and the seats. The board draws the same shapes at their board coordinates: a road between its edge's two ends, a building on its vertex. A piece's `Paint` is its color in three shades, for the lit, front and shaded faces. These shapes place artwork. The engine determines legal placement.
 
 ## Places to click
 
@@ -61,16 +59,16 @@ Each piece symbol is rendered once into the SVG `<defs>` and instanced via `<use
 
 A place is found by its engine id, as `id="target-<id>"`, and named by the terrain beside it, such as `Settlement: forest 8, hills 5`. No player reads an id.
 
-The buttons are positioned in percentages of the board's 720 by 660 unit space, with the projection the renderer uses, so they follow every resize without measuring. The SVG keeps that aspect ratio (`viewBox="-360 -330 720 660"` and `aspect-board`). Neighbouring vertices are 58 units apart and a vertex button is 56 wide, so vertices never overlap. A road button is a hexagon with its points on the edge's two ends, so roads that meet share no area.
+The buttons are positioned in percentages of `boardView`, with the projection the renderer uses, so they follow every resize without measuring. The board's box keeps that aspect ratio (`board-size` in `style.css`). Neighbouring vertices are 58 units apart and a vertex button is 56 wide, so vertices never overlap. A road button is a hexagon with its points on the edge's two ends, so roads that meet share no area.
 
 A newer view, a second press of the piece, or Escape hides the places. Focus moves to their group when the player chooses a piece or must place something, and Tab goes through them.
 
 ## Pieces
 
-The app Model holds the latest view the room sent its seat and derives minimal complete `Pieces` (`apps/web/src/canvas/board-renderer.ts`) for each render. Semantic seat colors map once to the piece palette (`pieceColors` in `canvas/art.ts`), which the seat cards and stock panel share. `svgBoard` defines all twelve road, settlement, and city symbols once in `<defs>` and reconciles road and building `<use>` elements by edge and vertex ID, sorting buildings by y-coordinate for overlap order.
+The app Model holds the latest view the room sent its seat and derives minimal complete `Pieces` (`apps/web/src/canvas/board-renderer.ts`) for each render. `svgBoard` paints each seat's pieces from its semantic color, reconciles roads and buildings by edge and vertex ID, and sorts buildings by y-coordinate for overlap order.
 
 ## Session and normal pieces
 
 `Pieces` carries complete roads, buildings with settlement or city kind, generation, seat colors, and the robber's hex. It contains no hands, targets or GameView. The renderer projects model topology without another adjacency graph.
 
-Roads retain identity by edge key. Buildings retain identity by vertex and kind key, so upgrading a settlement to a city replaces the `<use>` href and scale directly. The room owns Setup or Game and every random draw. Every view includes the live robber position.
+Roads retain identity by edge key. Buildings retain identity by vertex and kind key, so a city replaces the settlement it was built on. The room owns Setup or Game and every random draw. Every view includes the live robber position.

@@ -339,7 +339,7 @@ export const startGame = (table: Table) =>
 		const B = yield* joinRoom(table)
 		const C = yield* joinRoom(table)
 
-		yield* A.page.click("Start game with 3 seats")
+		yield* A.page.click("Start game with 3 players")
 
 		return { A, B, C }
 	})
@@ -359,7 +359,7 @@ export const logged = (line: string) =>
 export const turn = byId("turn-status")
 
 /** The card of `seat` beside the board. */
-export const seatCard = (seat: SeatId) => Locator.attr("aria-label", `Seat ${seat}`)
+export const seatCard = (seat: SeatId) => byId(`seat-${seat}`)
 
 /** The tag that says the bot plays `seat` until its player joins again. */
 export const away = (seat: SeatId) =>
@@ -449,7 +449,7 @@ export const startSolo = (table: Table) =>
 
 		yield* addBot(A)
 		yield* addBot(A)
-		yield* A.page.click("Start game with 3 seats")
+		yield* A.page.click("Start game with 3 players")
 
 		return A
 	})

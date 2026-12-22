@@ -31,17 +31,17 @@ describe("a player alone with two bots", () => {
 
 			yield* addBot(A)
 			yield* addBot(A)
-			yield* page.expect(Locator.attr("aria-label", "Seats")).toHaveText(/Seat C: bot/)
-			yield* page.click("Start game with 3 seats")
+			yield* page.expect(Locator.attr("aria-label", "Seats")).toHaveText(/Orange bot/)
+			yield* page.click("Start game with 3 players")
 
 			yield* places(A, "settlement")
 			yield* places(A, "road")
-			yield* page.expect(turn).toHaveText("Seat B is placing a settlement")
+			yield* page.expect(turn).toHaveText("Blue is placing a settlement")
 			yield* page.expect(clock).toHaveText("")
 
 			// The bots place four settlements and roads between them, one pace apart.
 			yield* passes(table, 8 * pace - 1)
-			yield* page.expect(turn).toHaveText("Seat B is placing a road")
+			yield* page.expect(turn).toHaveText("Blue is placing a road")
 			yield* passes(table, 1)
 			yield* page.expect(clock).toHaveText("180s")
 			yield* expectConverged(table, [A])
@@ -49,10 +49,10 @@ describe("a player alone with two bots", () => {
 			yield* places(A, "settlement")
 			yield* places(A, "road")
 			yield* takesTurn(A)
-			yield* page.expect(turn).toHaveText("Seat B is about to roll")
+			yield* page.expect(turn).toHaveText("Blue is about to roll")
 			yield* untilShown(table, A, roll)
 
-			yield* page.expect(logged("Seat C rolled")).toExist()
+			yield* page.expect(logged("Orange rolled")).toExist()
 			yield* page.expect(turn).toHaveText("Your turn: roll the dice")
 			yield* page.expect(clock).toHaveText("10s")
 			yield* takesTurn(A)

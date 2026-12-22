@@ -1,0 +1,56 @@
+import type { Html } from "effect/ui/html"
+import { Resource } from "@settle/game-model"
+import { Array } from "effect"
+import { type Message } from "../app/message"
+import { type Table } from "../app/screen"
+import { cn } from "../cn"
+import { openAwards, type Races } from "./awards"
+import { glyph } from "./glyph"
+import { cardFace } from "./styles"
+
+type BankInput = {
+	readonly table: Table
+	readonly seats: ReadonlyArray<Races>
+	readonly h: Html.H<Message>
+}
+
+/** The bank's side of the table: the cards it still holds, and the awards nobody has won yet. */
+export const bank = ({ table, seats, h }: BankInput) =>
+	h.section
+		.attr("data-slot", "bank")
+		.attr("aria-label", "Bank")
+		.class(
+			cn(
+				"absolute top-4 right-4.5 z-1 flex max-w-73 flex-wrap justify-end gap-x-3 gap-y-2.25 tablet:right-3 tablet:max-w-50 phone:static phone:area-bank phone:max-w-none phone:justify-center phone:self-start phone:px-2.5 phone:pt-1 phone:pb-2",
+			),
+		)
+		.children(
+			h.h2.class(cn("pt-2.25 font-bold tablet:sr-only")).children("Bank"),
+			h.dl.class(cn("flex gap-1.75 tablet:gap-1.25")).children(
+				...Array.map(Resource.literals, resource => {
+					const left = table.view.bank[resource]
+
+					return h.div
+						.key(resource)
+						.class(cn("grid justify-items-center gap-1.25"))
+						.children(
+							h.dt.children(
+								h.span
+									.class(
+										cn(
+											cardFace({ resource }),
+											"grid h-10 w-7.5 place-items-center rounded-md border-2 border-white p-0.75",
+											left === 0 ? "opacity-35" : "shadow-pile",
+										),
+									)
+									.children(glyph(h, resource)),
+								h.span.class(cn("sr-only")).children(resource),
+							),
+							h.dd
+								.class(cn("text-15 leading-none font-extrabold tabular-nums"))
+								.children(String(left)),
+						)
+				}),
+			),
+			...openAwards({ seats, h }),
+		)

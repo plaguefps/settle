@@ -4,6 +4,7 @@ import { Effect, Layer, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { WebSocketConstructor } from "effect/socket/Socket"
 import { Html } from "effect/ui/html"
+import { Toaster } from "effect/ui/kit"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vite-plus/test"
 import { recordingAudioLayer, type AudioEvent } from "../src/audio/player"
@@ -27,6 +28,7 @@ export const browser = ({ fetch, dial, focused, sounds }: BrowserInput) =>
 	Layer.mergeAll(
 		FetchHttpClient.layer.pipe(Layer.provideMerge(Layer.succeed(FetchHttpClient.Fetch, fetch))),
 		Clipboard.layer,
+		Toaster.layer,
 		recordingAudioLayer(sounds),
 		Layer.succeed(Html.Host, {
 			focus: element => {

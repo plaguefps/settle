@@ -328,7 +328,8 @@ const heldCards = ({ own: { development } }: PlayerView) =>
 	Array.appendAll(development.ready, development.new)
 
 /** The card the viewer holds now and did not before, which only its own views name. */
-const boughtCard = (old: PlayerView, next: PlayerView): Option.Option<DevelopmentCard> => {
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- compares the views before and after, in that order.
+export const boughtCard = (old: PlayerView, next: PlayerView): Option.Option<DevelopmentCard> => {
 	const count = (view: PlayerView, kind: DevelopmentCard) =>
 		Array.filter(heldCards(view), card => card === kind).length
 

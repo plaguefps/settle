@@ -19,6 +19,7 @@ import { developmentGame } from "../../test/development-fixture"
 import { completedSetup, purchaseGame } from "../../test/game-fixture"
 import { frameOf, offerGame, robberGame, rollGame, victimGame } from "../../test/room-fixture"
 import { absenceLines, appendLog, describeChange, logLimit, waitsOnViewer } from "./log"
+import { seatName } from "./wording"
 
 const viewers = ["A", "B", "C"] as const
 
@@ -116,7 +117,7 @@ describe("the game log", () => {
 			})
 
 			expect(Array.getUnsafe(said, 0)).toBe(
-				`${seat === "A" ? "You" : `Seat ${seat}`} built a ${placement.kind}`,
+				`${seat === "A" ? "You" : seatName(seat)} built a ${placement.kind}`,
 			)
 			lines.push(...said)
 			setup = result.setup
@@ -141,8 +142,8 @@ describe("the game log", () => {
 
 			expect(linesOf(game, attempt).lines).toEqual([
 				[`You built a ${kind}`],
-				[`Seat A built a ${kind}`],
-				[`Seat A built a ${kind}`],
+				[`Red built a ${kind}`],
+				[`Red built a ${kind}`],
 			])
 		}
 
@@ -165,7 +166,7 @@ describe("the game log", () => {
 		})
 
 		expect(said).toContain("You moved the robber")
-		expect(said).toContain("Seat A moved the robber")
+		expect(said).toContain("Red moved the robber")
 		expect(Array.filter(said, line => / stole /.test(line)).length).toBeGreaterThan(0)
 		expect(Array.join(said, "\n")).not.toMatch(place)
 	})
@@ -179,8 +180,8 @@ describe("the game log", () => {
 
 		expect(linesOf(game, Option.getOrThrow(turn.buy)).lines).toEqual([
 			["You bought a Knight"],
-			["Seat A bought a development card"],
-			["Seat A bought a development card"],
+			["Red bought a development card"],
+			["Red bought a development card"],
 		])
 	})
 
@@ -195,8 +196,8 @@ describe("the game log", () => {
 
 		Array.forEach(lines, (said, index) => {
 			const viewer = Array.getUnsafe(viewers, index)
-			const thief = viewer === "A" ? "You" : "Seat A"
-			const victim = viewer === choice.victim ? "you" : `Seat ${choice.victim}`
+			const thief = viewer === "A" ? "You" : "Red"
+			const victim = viewer === choice.victim ? "you" : seatName(choice.victim)
 			const told = viewer === "A" || viewer === choice.victim
 
 			expect(said).toHaveLength(1)
@@ -231,8 +232,8 @@ describe("the game log", () => {
 
 		expect(linesOf(game, ore).lines).toEqual([
 			["You played Monopoly", "You got 4 ore"],
-			["Seat A played Monopoly", "Seat A took all your ore (4)"],
-			["Seat A played Monopoly"],
+			["Red played Monopoly", "Red took all your ore (4)"],
+			["Red played Monopoly"],
 		])
 	})
 
@@ -253,18 +254,16 @@ describe("moves the room made", () => {
 		told({ before, after: before, action: Option.some(action), absent })
 
 	it("says when a clock ran out, and nothing of a turn its player ended", () => {
-		expect(moved({ seat: "A", kind: "end-turn", auto: true }, [])).toEqual([
-			"Seat A ran out of time",
-		])
+		expect(moved({ seat: "A", kind: "end-turn", auto: true }, [])).toEqual(["Red ran out of time"])
 		expect(moved({ seat: "A", kind: "end-turn", auto: false }, [])).toEqual([])
 	})
 
 	it("marks a move a bot made for an absent seat, and not a bot seat's own", () => {
 		expect(moved({ seat: "A", kind: "buy-development", auto: true }, ["A"])).toEqual([
-			"Seat A bought a development card (played by a bot)",
+			"Red bought a development card (played by a bot)",
 		])
 		expect(moved({ seat: "A", kind: "buy-development", auto: false }, [])).toEqual([
-			"Seat A bought a development card",
+			"Red bought a development card",
 		])
 	})
 
@@ -287,14 +286,14 @@ describe("moves the room made", () => {
 			"The offer ran out of time",
 		])
 		expect(lines({ seat: "A", kind: "close-trade", auto: false }, [])).toEqual([
-			"Seat A cancelled the offer",
+			"Red cancelled the offer",
 		])
 		expect(lines({ seat: "B", kind: "respond-trade", auto: false }, [])).toEqual([
-			"Seat B declined",
+			"Blue declined",
 			"Everyone declined the offer",
 		])
 		expect(lines({ seat: "B", kind: "respond-trade", auto: true }, ["B"])).toEqual([
-			"Seat B declined (played by a bot)",
+			"Blue declined (played by a bot)",
 			"Everyone declined the offer",
 		])
 	})
@@ -333,7 +332,7 @@ describe("moves the room made", () => {
 				action: Option.some({ seat: "B", kind: "respond-trade", auto: false }),
 				absent: [],
 			}),
-		).toEqual(["Seat B countered: 2 brick for 1 ore"])
+		).toEqual(["Blue countered: 2 brick for 1 ore"])
 
 		const turnA = projectFor({ game: countered, viewer: "A" }).turn
 
@@ -355,13 +354,13 @@ describe("moves the room made", () => {
 				action: Option.some({ seat: "A", kind: "propose-trade", auto: false }),
 				absent: [],
 			}),
-		).toEqual(["Seat A offered 1 lumber for 1 ore"])
+		).toEqual(["Red offered 1 lumber for 1 ore"])
 	})
 
 	it("says when a seat became inactive and when its player came back", () => {
 		expect(absenceLines({ viewer: "B", before: ["A"], after: ["C"] })).toEqual([
-			"Seat C became inactive; a bot plays for now",
-			"Seat A came back",
+			"Orange became inactive; a bot plays for now",
+			"Red came back",
 		])
 	})
 })

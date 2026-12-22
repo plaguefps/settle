@@ -30,6 +30,7 @@ import {
 	removedText,
 	type AppModel,
 } from "./root"
+import { seatName } from "./wording"
 
 const seats = ["A", "B", "C"] as const satisfies ReadonlyArray<SeatId>
 
@@ -66,9 +67,7 @@ describe("lobby", () => {
 					],
 				},
 			}),
-			placementError: Option.some(
-				"The game needs seats A to C or A to D claimed before it can start.",
-			),
+			placementError: Option.some("Red, Blue and Orange must be taken before the game can start."),
 		}
 
 		run(lobby, s =>
@@ -76,9 +75,9 @@ describe("lobby", () => {
 				.expect(role("heading", { name: "Room lobby" }))
 				.toExist()
 				.expect(css("#lobby-error"))
-				.toHaveText("The game needs seats A to C or A to D claimed before it can start.")
+				.toHaveText("Red, Blue and Orange must be taken before the game can start.")
 				.expect(css("#start-game"))
-				.toHaveText("Start game with 3 seats"),
+				.toHaveText("Start game with 3 players"),
 		)
 	})
 
@@ -131,9 +130,9 @@ describe("seat removal", () => {
 	it("gives the host a Remove control beside every other taken seat", () => {
 		run(lobbyAs("A", ["A", "B", "C"]), s =>
 			s
-				.expect(role("button", { name: "Remove seat B" }))
+				.expect(role("button", { name: "Remove Blue" }))
 				.toBeDisabled(false)
-				.expect(role("button", { name: "Remove seat C" }))
+				.expect(role("button", { name: "Remove Orange" }))
 				.toBeDisabled(false)
 				.expect(css("#remove-seat-A"))
 				.toBeAbsent()
@@ -157,7 +156,7 @@ describe("seat removal", () => {
 		it(`disables Remove, like Start, while ${label}`, () => {
 			run(model, s =>
 				s
-					.expect(role("button", { name: "Remove seat B" }))
+					.expect(role("button", { name: "Remove Blue" }))
 					.toBeDisabled()
 					.expect(css("#start-game"))
 					.toBeDisabled(),
@@ -168,24 +167,24 @@ describe("seat removal", () => {
 		run(lobbyAs("A", ["A", "B", "C"], ["B"]), s =>
 			s
 				.expect(css("#add-bot"))
-				.toHaveText("Add a bot")
+				.toHaveText("Seat a bot")
 				.expect(css("#add-bot"))
 				.toBeDisabled(false)
-				.expect(text("Seat B: bot"))
+				.expect(css("#seat-B"))
+				.toHaveText("Blue bot×")
+				.expect(text("Orange"))
 				.toExist()
-				.expect(text("Seat C: taken"))
-				.toExist()
-				.expect(role("button", { name: "Remove seat B" }))
+				.expect(role("button", { name: "Remove Blue" }))
 				.toBeDisabled(false)
 				.expect(css("#start-game"))
-				.toHaveText("Start game with 3 seats"),
+				.toHaveText("Start game with 3 players"),
 		)
 		run(lobbyAs("A", ["A", "B", "C", "D"], ["B", "C", "D"]), s =>
 			s
 				.expect(css("#add-bot"))
-				.toBeDisabled()
+				.toBeAbsent()
 				.expect(css("#start-game"))
-				.toHaveText("Start game with 4 seats"),
+				.toHaveText("Start game with 4 players"),
 		)
 		run({ ...lobbyAs("A", ["A"]), pending: Option.some(2) }, s =>
 			s.expect(css("#add-bot")).toBeDisabled(),
@@ -194,7 +193,7 @@ describe("seat removal", () => {
 
 	it("shows a guest which seats are bots, with no control to add one", () => {
 		run(lobbyAs("C", ["A", "B", "C"], ["B"]), s =>
-			s.expect(text("Seat B: bot")).toExist().expect(css("#add-bot")).toBeAbsent(),
+			s.expect(text("Blue bot")).toExist().expect(css("#add-bot")).toBeAbsent(),
 		)
 	})
 
@@ -203,7 +202,7 @@ describe("seat removal", () => {
 			s
 				.expect(
 					text(
-						"Create a private room, then invite friends with its link, or fill the other seats with bots and play alone. Each browser plays its own seat and sees only its own hand.",
+						"Clear the table and deal an island. Three or four can play, and bots take any empty chair.",
 					),
 				)
 				.toExist(),
@@ -218,7 +217,6 @@ describe("seat removal", () => {
 
 	for (const [claimed, open] of [
 		[["A", "C", "D"], "B"],
-		[["A", "C"], "B"],
 		[["A", "B", "D"], "C"],
 	] as const)
 		it(`names the open seat a removal left between taken seats (${Array.join(claimed, ", ")})`, () => {
@@ -226,24 +224,14 @@ describe("seat removal", () => {
 				s
 					.expect(css("#start-game"))
 					.toBeDisabled()
-					.expect(
-						text(
-							`Seat ${open} is open; the next player to join takes it, or a bot can fill it. A game needs seats A to C or A to D taken.`,
-						),
-					)
+					.expect(text(`${seatName(open)}'s chair must be filled before you can start.`))
 					.toExist(),
 			)
 		})
 
 	it("keeps the plain player-count hint when no seat is skipped", () => {
 		run(lobbyAs("A", ["A", "B"]), s =>
-			s
-				.expect(
-					text(
-						"A game needs three or four seats taken. Share the invite link below, or add bots and play alone.",
-					),
-				)
-				.toExist(),
+			s.expect(text("Send the link to friends, or seat bots. You need 1 more.")).toExist(),
 		)
 	})
 
@@ -346,8 +334,8 @@ describe("dead ends", () => {
 		assert(keyAt(7, 9_000)).not.toEqual(keyAt(7, 10_000))
 	})
 
-	it("tags this seat, the bots and the seats whose player is away", () => {
-		const tag = (seat: SeatId) => css(`[aria-label="Seat ${seat}"] [data-slot="tag"]`)
+	it("marks the bots and the seats whose player is away", () => {
+		const tag = (seat: SeatId) => css(`[aria-label="${seatName(seat)}"] [data-slot="tag"]`)
 
 		run(
 			seatedWith({
@@ -357,8 +345,8 @@ describe("dead ends", () => {
 			}),
 			s =>
 				s
-					.expect(tag("A"))
-					.toHaveText("You")
+					.expect(css('[aria-label="You"] [data-slot="tag"]'))
+					.toBeAbsent()
 					.expect(tag("B"))
 					.toHaveText("Away")
 					.expect(tag("C"))
@@ -571,7 +559,7 @@ describe("card controls", () => {
 				.toExist()
 				.expect(css("#actions button"))
 				.toHaveCount(1)
-				.expect(css('[data-slot="resources"] dd'))
+				.expect(css('[data-slot="resources"] li'))
 				.toHaveCount(5),
 		)
 	})
@@ -678,7 +666,7 @@ describe("seven", () => {
 
 			run(at(victimGame(), viewer), s =>
 				viewer === "A"
-					? s.expect(css("#victim-0")).toHaveText("Seat B, 5 cards")
+					? s.expect(css("#victim-0")).toHaveText("Blue, 5 cards")
 					: s.expect(css("#victim-0")).toBeAbsent(),
 			)
 		}
@@ -691,8 +679,8 @@ describe("trade", () => {
 
 		run(at(game, "B"), s =>
 			s
-				.expect(text("Seat A gives you 1 brick for your 1 ore"))
-				.toExist()
+				.expect(css('[data-slot="trade-slip"] [aria-live]'))
+				.toHaveText("Red gives you 1 brickfor your 1 ore")
 				.expect(css('[data-slot="trade-status"]'))
 				.toHaveText("Waiting")
 				.expect(css("#trade-accept"))
@@ -707,14 +695,14 @@ describe("trade", () => {
 
 		run(at(game, "A"), s =>
 			s
-				.expect(text("You offered 1 brick for 1 ore"))
+				.expect(text("You offer 1 brick for 1 ore"))
 				.toExist()
-				.expect(text("Seat B: Waiting…"))
+				.expect(text("Blue is thinking"))
 				.toExist()
-				.expect(text("Seat C: Waiting…"))
+				.expect(text("Orange is thinking"))
 				.toExist()
 				.expect(css("#trade-close-proposer"))
-				.toHaveText("Cancel offer")
+				.toHaveText("Take it back")
 				.expect(css("#trade-close-recipient"))
 				.toBeAbsent(),
 		)
@@ -722,9 +710,9 @@ describe("trade", () => {
 		run(at(game, "C"), s =>
 			s
 				.expect(css("#turn-status"))
-				.toHaveText("Seat A offers a trade")
-				.expect(text("Seat A gives you 1 brick for your 1 ore"))
-				.toExist()
+				.toHaveText("Red offers a trade")
+				.expect(css('[data-slot="trade-slip"] [aria-live]'))
+				.toHaveText("Red gives you 1 brickfor your 1 ore")
 				.expect(css("#trade-close-recipient"))
 				.toHaveText("Decline"),
 		)

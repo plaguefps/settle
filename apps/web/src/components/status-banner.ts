@@ -12,7 +12,7 @@ import {
 	refusedControl,
 } from "../app/root"
 import { cn } from "../cn"
-import { button, focusRing } from "./styles"
+import { button, focusRing, paper } from "./styles"
 
 const connectionText = (model: AppModel) => {
 	const { connection } = model
@@ -46,50 +46,46 @@ const connectionText = (model: AppModel) => {
 }
 
 const banner = cva(
-	"mt-4.5 grid gap-1.5 rounded-md border border-l-4 border-line bg-panel px-4 py-3 text-14",
+	cn(paper, "z-20 grid w-max justify-items-start gap-1.5 px-4.5 pt-3 pb-4 text-16"),
 	{
 		variants: {
-			connection: {
-				idle: "border-l-danger",
-				connecting: "border-l-warning",
-				open: "border-l-ok",
-				waiting: "border-l-warning",
-				unavailable: "border-l-danger",
-				stopped: "border-l-ok",
-				refused: "border-l-ok",
+			/** Over the table it lies on top, and on a page it is part of the text. */
+			over: {
+				table: "fixed top-3 left-1/2 max-w-90 -translate-x-1/2 phone:w-11/12",
+				page: "max-w-full",
 			},
 		},
 	},
 )
 
+/** Whether all is as it should be, so there is nothing to show. */
+const isQuiet = ({ connection, notice }: AppModel) =>
+	Option.isNone(notice) &&
+	(connection.kind === "open" ||
+		connection.kind === "idle" ||
+		(connection.kind === "connecting" && connection.attempt === 0))
+
 type StatusBannerInput = {
 	readonly model: AppModel
-	readonly quiet: boolean
+	readonly over: "table" | "page"
 	readonly h: Html.H<Message>
 }
 
 /**
  * Connection state, room notices, and the manual retry. Always in the page,
- * since it is a live region and a focus target. The game screen asks for it
- * `quiet`: out of sight while connected with nothing to say.
+ * since it is a live region and a focus target, but out of sight while the
+ * connection is well and there is nothing to say.
  */
-export const statusBanner = ({ model, quiet, h }: StatusBannerInput) =>
+export const statusBanner = ({ model, over, h }: StatusBannerInput) =>
 	h.div
 		.ref(StatusBanner)
 		.id("status-banner")
-		.class(
-			quiet && model.connection.kind === "open" && Option.isNone(model.notice)
-				? cn("sr-only")
-				: banner({ connection: model.connection.kind }),
-		)
+		.class(isQuiet(model) ? cn("sr-only") : banner({ over }))
 		.attr("role", "status")
 		.attr("aria-live", "polite")
 		.attr("tabindex", String(-1))
 		.children(
-			h.p
-				.attr("data-slot", "connection")
-				.class(cn("font-semibold"))
-				.children(connectionText(model)),
+			h.p.attr("data-slot", "connection").class(cn("font-bold")).children(connectionText(model)),
 			...model.notice.pipe(
 				Option.map(notice => h.p.attr("data-slot", "notice").children(notice)),
 				Option.toArray,
@@ -97,7 +93,7 @@ export const statusBanner = ({ model, quiet, h }: StatusBannerInput) =>
 			...(offersReconnect(model.connection)
 				? [
 						h.button
-							.class(button({ intent: "outline", size: "regular" }))
+							.class(button())
 							.id("reconnect")
 							.disabled(model.requesting)
 							.on("click", Message.ClickedReconnect())
@@ -108,7 +104,7 @@ export const statusBanner = ({ model, quiet, h }: StatusBannerInput) =>
 			Option.contains(refusedControl(model.connection), "reload")
 				? [
 						h.button
-							.class(button({ intent: "outline", size: "regular" }))
+							.class(button())
 							.id("reload-room")
 							.on("click", Message.ClickedReloadRoom())
 							.children("Reload the room"),
@@ -117,7 +113,7 @@ export const statusBanner = ({ model, quiet, h }: StatusBannerInput) =>
 			...(offersJoin(model)
 				? [
 						h.button
-							.class(button({ intent: "outline", size: "regular" }))
+							.class(button())
 							.id("rejoin-room")
 							.disabled(model.requesting)
 							.on("click", Message.ClickedJoin())
@@ -125,6 +121,12 @@ export const statusBanner = ({ model, quiet, h }: StatusBannerInput) =>
 					]
 				: []),
 			...(offersLeave(model.connection)
-				? [h.a.id("new-room").class(focusRing).attr("href", "/").children("Start a new room")]
+				? [
+						h.a
+							.id("new-room")
+							.class(cn(focusRing, "font-bold underline underline-offset-4"))
+							.attr("href", "/")
+							.children("Start a new room"),
+					]
 				: []),
 		)

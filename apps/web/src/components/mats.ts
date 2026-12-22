@@ -1,0 +1,188 @@
+import type { Html } from "effect/ui/html"
+import { type PlayerTurn, type PlayerView } from "@settle/game-engine"
+import { Resource } from "@settle/game-model"
+import { Array, Option } from "effect"
+import { Message } from "../app/message"
+import { DiscardHand, VictimButton } from "../app/refs"
+import { type Screen } from "../app/screen"
+import { formatCount, seatColors, seatName } from "../app/wording"
+import { cn } from "../cn"
+import { type CardChoice } from "./card-choice"
+import { DiscardDraft } from "./discard-draft"
+import { glyph } from "./glyph"
+import { addClass, addFace, lessClass, stepper, stepRow } from "./stepper"
+import { button, cardFace, dot, focusRing, held, mat, matActions, matTitle } from "./styles"
+
+type TurnOf<Kind extends PlayerTurn["kind"]> = Extract<PlayerTurn, { kind: Kind }>
+
+/** The card choice's parts, as the picker draws them. */
+export type Choice = Parameters<Parameters<typeof CardChoice>[1]["view"]>[0]
+
+type VictimMatInput = {
+	readonly turn: TurnOf<"choosing-victim">
+	readonly view: PlayerView
+	readonly busy: boolean
+	readonly h: Html.H<Message>
+}
+
+/** Whom to rob, once the robber stands by more than one player. */
+export const victimMat = ({ turn, view, busy, h }: VictimMatInput) =>
+	h.div
+		.key("victims")
+		.class(cn(mat, "animate-slip"))
+		.children(
+			h.p.class(matTitle).children("Take a card from"),
+			h.div.class(matActions).children(
+				...Array.map(turn.choices, (attempt, index) =>
+					h.button
+						.key(attempt.victim)
+						.ref(VictimButton.at(index))
+						.id(`victim-${index}`)
+						.attr("type", "button")
+						.class(button())
+						.disabled(busy)
+						.on("click", Message.AttemptedTurn({ attempt }))
+						.children(
+							h.span.class(dot({ color: seatColors[attempt.victim] })).attr("aria-hidden", "true"),
+							Option.match(
+								Array.findFirst(view.seats, ({ id }) => id === attempt.victim),
+								{
+									onNone: () => seatName(attempt.victim),
+									onSome: ({ handCount }) =>
+										`${seatName(attempt.victim)}, ${formatCount("card")(handCount)}`,
+								},
+							),
+						),
+				),
+			),
+		)
+
+type DiscardMatInput = {
+	readonly screen: Screen
+	readonly view: PlayerView
+	readonly turn: TurnOf<"discarding">
+	readonly h: Html.H<Message>
+}
+
+/** A seven with too many cards: which ones go back to the bank. */
+export const discardMat = ({ screen, view, turn, h }: DiscardMatInput) => {
+	const { expected, required } = turn
+	const { hand } = view.own
+
+	return DiscardDraft(h, {
+		// Another seat's discard leaves this seat's token unchanged, so its picks stay.
+		key: `${expected.generation}:${expected.revision}:${expected.seat}`,
+		props: { expected, required, hand, busy: screen.busy },
+		onEmit: { Submitted: ({ attempt }) => Message.AttemptedTurn({ attempt }) },
+		view: draft =>
+			h.div
+				.ref(DiscardHand)
+				.id("discard-hand")
+				.attr("role", "group")
+				.attr("aria-label", "Cards to discard")
+				.attr("tabindex", String(-1))
+				.class(cn(mat, focusRing, "animate-slip"))
+				.children(
+					h.p.class(matTitle).children(`A seven! Put ${formatCount("card")(required)} back`),
+					h.div.class(stepRow).children(
+						...Array.map(held(hand), resource => {
+							const count = draft.picked[resource]
+
+							return stepper({
+								resource,
+								count,
+								add: draft
+									.pick(
+										h.button
+											.id(`discard-${resource}`)
+											.attr("type", "button")
+											.class(addClass({ resource, count })),
+										resource,
+									)
+									.children(...addFace({ resource, note: `of ${hand[resource]}`, h })),
+								less: draft
+									.keep(
+										h.button
+											.id(`keep-${resource}`)
+											.attr("type", "button")
+											.attr("aria-label", `Keep one ${resource}`)
+											.class(lessClass),
+										resource,
+									)
+									.children("−"),
+								h,
+							})
+						}),
+					),
+					h.div.class(matActions).children(
+						draft
+							.submit(
+								h.button
+									.id("discard-cards")
+									.attr("type", "button")
+									.class(button({ tone: "main" })),
+							)
+							.children(`Discard ${draft.total} of ${required}`),
+					),
+				),
+	})
+}
+
+type CardMatInput = {
+	readonly choice: Choice
+	readonly picked: Option.Option.Value<Choice["choice"]>
+	readonly h: Html.H<Message>
+}
+
+/** The resource a Monopoly or a Year of Plenty names. */
+export const cardMat = ({ choice, picked: { kind, cards }, h }: CardMatInput) => {
+	const title =
+		kind === "play-monopoly"
+			? "Take every card of one kind"
+			: Option.match(Array.head(held(cards)), {
+					onNone: () => "Take two cards from the bank",
+					onSome: resource => `1 ${resource}, and one more`,
+				})
+
+	return choice
+		.picker(
+			h.div
+				.id("card-choice")
+				.attr("role", "group")
+				.attr("aria-label", title)
+				.class(cn(mat, focusRing, "animate-slip")),
+		)
+		.children(
+			h.p.class(matTitle).attr("aria-live", "polite").children(title),
+			h.div.class(stepRow).children(
+				...Array.map(Resource.literals, resource =>
+					choice
+						.resource(
+							h.button
+								.key(resource)
+								.id(`choose-${resource}`)
+								.attr("type", "button")
+								.class(
+									cn(
+										cardFace({ resource }),
+										focusRing,
+										"grid h-23 w-19.5 content-center justify-items-center gap-2 rounded-xl font-bold capitalize transition duration-140 ease-out enabled:active:scale-95 disabled:opacity-35 phone:w-15.5",
+									),
+								),
+							resource,
+						)
+						.children(h.span.class(cn("size-10")).children(glyph(h, resource)), resource),
+				),
+			),
+			h.div.class(matActions).children(
+				choice
+					.cancel(
+						h.button
+							.id("choose-cancel")
+							.attr("type", "button")
+							.class(button({ tone: "quiet" })),
+					)
+					.children("Keep the card"),
+			),
+		)
+}

@@ -1,5 +1,5 @@
 import { SeatId } from "@settle/game-engine"
-import { DecisionClock } from "@settle/protocol"
+import { type ClockDecision, DecisionClock } from "@settle/protocol"
 import { Array, Clock, Duration, Effect, Option, Schedule, Schema, Stream } from "effect"
 import { Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -23,21 +23,47 @@ type SecondsLeftInput = {
 }
 
 /**
- * The whole seconds left to the first running clock, which is the one of the
- * decision on screen. A clock counts down from the `left` the room sent, by
- * the local time elapsed since `anchor`. Paused clocks and bots have no
- * countdown.
+ * The time left to the first running clock, in milliseconds, which is the one
+ * of the decision on screen. A clock counts down from the `left` the room
+ * sent, by the local time elapsed since `anchor`. Paused clocks and bots have
+ * no countdown.
  */
-export const secondsLeft = ({ clocks, countdown }: SecondsLeftInput): Option.Option<number> => {
+const millisLeft = ({ clocks, countdown }: SecondsLeftInput): Option.Option<number> => {
 	const elapsed = Option.match(countdown.anchor, {
 		onNone: () => 0,
 		onSome: anchor => Math.max(0, countdown.now - anchor),
 	})
 
-	return Array.findFirst(clocks, runningLeft).pipe(
-		Option.map(left => Math.ceil(Math.max(0, left - elapsed) / 1000)),
-	)
+	return Array.findFirst(clocks, runningLeft).pipe(Option.map(left => Math.max(0, left - elapsed)))
 }
+
+/** The whole seconds left for the decision on screen. */
+export const secondsLeft = (input: SecondsLeftInput): Option.Option<number> =>
+	Option.map(millisLeft(input), left => Math.ceil(left / 1000))
+
+/** The seconds each decision usually gets, which fill the timer. A clock with more shows it full. */
+const fullSeconds = {
+	placement: 180,
+	roll: 10,
+	turn: 60,
+	robber: 10,
+	victim: 10,
+	"free-road": 10,
+	trade: 15,
+	discard: 15,
+} as const satisfies Record<ClockDecision, number>
+
+/** How much of the timer is left, as a percentage. */
+const shareLeft = (input: SecondsLeftInput) =>
+	Option.all({ left: millisLeft(input), clock: firstRunning(input.clocks) }).pipe(
+		Option.match({
+			onNone: () => 0,
+			onSome: ({ left, clock }) => Math.min(100, left / fullSeconds[clock.decision] / 10),
+		}),
+	)
+
+/** Under this the timer says the seconds too. Before that its wedge is enough. */
+const urgentSeconds = 15
 
 /**
  * The countdown. `now` is the latest local tick. `anchor` is the local time
@@ -110,16 +136,36 @@ export const ClockPanel = Html.component({
 	subscriptions: ({ props }) => [
 		Option.isSome(Array.findFirst(props.clocks, runningLeft)) && Subscription.make("tick", ticks),
 	],
-	view: (h, model) =>
-		h.span
+	view: (h, model) => {
+		const input = { clocks: h.props.clocks, countdown: model }
+
+		return h.span
 			.id("clock-status")
 			.attr("role", "timer")
 			.attr("aria-label", "Time left")
-			.class(cn("min-w-12 text-right text-19 font-semibold tabular-nums empty:hidden"))
+			.style({ "--left": `${shareLeft(input).toFixed(1)}%` })
+			.class(
+				cn(
+					"wedge grid size-9.5 place-items-center rounded-full border-4 border-paper shadow-timer empty:hidden",
+				),
+			)
 			.children(
-				...secondsLeft({ clocks: h.props.clocks, countdown: model }).pipe(
-					Option.map(seconds => `${seconds}s`),
+				...secondsLeft(input).pipe(
+					Option.map(seconds =>
+						h.span
+							.class(
+								seconds > urgentSeconds
+									? cn("sr-only")
+									: cn(
+											"grid size-6 place-items-center rounded-full bg-paper text-14 font-extrabold tabular-nums",
+										),
+							)
+							.children(
+								h.span.children(String(seconds), h.span.class(cn("sr-only")).children("s")),
+							),
+					),
 					Option.toArray,
 				),
-			),
+			)
+	},
 })

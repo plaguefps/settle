@@ -25,7 +25,7 @@ For every effect, use the currently projected controls rather than reconstructin
 
 ## Account for every transition
 
-For each action preserve before/after hands, selected target and cost, active seat, status, dice, public scores, road lengths, awards, and played Knights. The bank is not on screen. Keep hidden kinds separate and record them only from the owning seat's own tab or the final announcement. The app's bounded log cannot replace this transcript.
+For each action preserve before/after hands, selected target and cost, active seat, status, dice, public scores, road lengths, awards, and played Knights. The bank's counts are in `[data-slot=bank]`. Keep hidden kinds separate and record them only from the owning seat's own tab or the final announcement. The app's bounded log cannot replace this transcript.
 
 Check each resource independently. Each tab shows card counts only for the other seats, so track each seat's resources from its own tab and check every displayed count. Setup grants, production, discards, purchases, and maritime trades move cards between bank and hands. Bilateral trades and theft move cards between hands without changing the bank. Preserve a rerunnable read-only ledger audit and its results outside the checkout. Investigate mismatches against the captured transitions rather than filling gaps with assumed state.
 
@@ -33,7 +33,7 @@ Check each resource independently. Each tab shows card counts only for the other
 
 Before the likely winning action, save the active seat, public points, hidden contribution listed in the active seat's tab, hand, selected target, expected cost, and award ownership. Submit the actual native action and save its result.
 
-Require the final announcement in every tab to identify the winner, exact total, and hidden contribution. Recalculate the total from settlements, cities, both awards, and hidden VP. Compare the winning payment and resulting hand and board. **Final score** lists every seat, the winner first. Check focus on `#turn-status` in the winner's tab, no actionable roll, build, trade, development, or robber controls in any tab, and zero legal board targets. No remaining robber or free-road step may follow a winning intermediate step. Board inspection remains available.
+Require the final announcement in every tab to identify the winner, exact total, and hidden contribution. Recalculate the total from settlements, cities, both awards, and hidden VP. Compare the winning payment and resulting hand and board. The final score lists every seat, the winner first. Check focus on `#turn-status` in the winner's tab, no actionable roll, build, trade, development, or robber controls in any tab, and zero legal board targets. No remaining robber or free-road step may follow a winning intermediate step. Board inspection remains available.
 
 Preserve the terminal board. Run the final doctor. Stop and copy recording files before closing owned tabs and stopping the stack. Retain `report.md`, transcript, complete video per seat, key screenshots, ledger audit and results, launch identity, doctor output, and the stack stop record outside the checkout. A new run passes only on its own observed victory and evidence. Prior recordings and fixture wins cannot pass it.
 

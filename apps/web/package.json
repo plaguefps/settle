@@ -5,6 +5,7 @@
 	"description": "Effect UI client for private base CATAN rooms.",
 	"type": "module",
 	"scripts": {
+		"browsers:install": "playwright-core install",
 		"typecheck": "vp check --no-fmt --no-lint",
 		"dev": "vp dev",
 		"build": "vp build",
@@ -25,6 +26,7 @@
 		"@effect/ui-devtools": "4.2.1",
 		"@settle/tsconfig": "workspace:*",
 		"@tailwindcss/vite": "4.3.5",
+		"playwright-core": "1.66.0",
 		"tailwindcss": "4.3.5",
 		"vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
 		"vite-plus": "1.10.0"

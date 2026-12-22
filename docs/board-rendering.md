@@ -47,7 +47,7 @@ The SVG renderer memoizes the static terrain and ports layer by the `Board` refe
 
 `apps/web/src/canvas/svg-board.test.ts` runs in `vpr test` via Effect UI `HtmlScene` and verifies all 19 hexes, 18 number discs, 9 ports, road placement, y-sorted buildings, robber placement and omission, and the accessible image label.
 
-End-to-end browser verification runs through `apps/web/test/verify-rooms.mjs` against `vpr dev` with Playwright. `PLAYWRIGHT_MODULE` can name an existing absolute Playwright installation and `CHROMIUM_PATH` can select its Chromium executable. `BOARD_TEST_ORIGIN` must be the `url` that `vpr dev` printed.
+End-to-end browser verification runs through `apps/web/test/verify-rooms.mjs` against `vpr dev` with Playwright. `vpr test:chromium` starts a stack and runs it in Chromium, and `vpr test:browsers` in Chromium, Firefox and WebKit. To run it on a stack of your own, `ROOM_BROWSER` names the browser. `PLAYWRIGHT_MODULE` can name an existing absolute Playwright installation and `CHROMIUM_PATH` can select its Chromium executable. `BOARD_TEST_ORIGIN` must be the `url` that `vpr dev` printed.
 
 ## Ports
 

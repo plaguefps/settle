@@ -37,3 +37,31 @@ jobs:
           run-install: false
       - run: vp install --frozen-lockfile
       - run: ${{ matrix.run }}
+
+  browsers:
+    name: Browser (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@v1.23.1
+        with:
+          cache: true
+          run-install: false
+      - run: vp install --frozen-lockfile
+      - run: vp run --filter @settle/web browsers:install --with-deps ${{ matrix.browser }}
+      - run: vpr test:browsers ${{ matrix.browser }}
+        env:
+          ROOM_EVIDENCE: ${{ runner.temp }}/browsers
+      - uses: actions/upload-artifact@v7.0.2
+        if: failure()
+        with:
+          name: browser-${{ matrix.browser }}
+          path: ${{ runner.temp }}/browsers
+          retention-days: 7

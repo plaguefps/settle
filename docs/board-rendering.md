@@ -75,6 +75,10 @@ A newer view, a second press of the piece, or Escape hides the places. Focus mov
 
 The app Model holds the latest view the room sent its seat and derives minimal complete `Pieces` (`apps/web/src/canvas/board-renderer.ts`) for each render. `svgBoard` paints each seat's pieces from its semantic color, reconciles roads and buildings by edge and vertex ID, and sorts buildings by y-coordinate for overlap order.
 
+## Cards in the air
+
+`flightsOf` in `app/events/flights.ts` compares two views and names each card that crosses the table, with the places it leaves and lands. The app Model holds these `flights`, and the hand and seat counts leave out a card until its flight ends. `FlyCard` in `components/table/flights.ts` measures both ends, runs the flight with the Web Animations API, swells what the card lands on, and reports `LandedCard`. With reduced motion, or in a hidden tab, every card lands at once.
+
 ## Session and normal pieces
 
 `Pieces` carries complete roads, buildings with settlement or city kind, generation, seat colors, and the robber's hex. It contains no hands, targets or GameView. The renderer projects model topology without another adjacency graph.

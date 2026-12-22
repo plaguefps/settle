@@ -52,6 +52,7 @@ export {
 	BuildTarget,
 	BuildAttempt,
 	BuildingCosts,
+	terrainResource,
 	PlayerTurn,
 	PublicSeat,
 	OwnSeat,

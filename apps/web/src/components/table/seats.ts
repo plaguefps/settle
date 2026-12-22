@@ -3,6 +3,7 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { cva } from "class-variance-authority"
 import { Array, Option } from "effect"
+import { arrivingAt } from "../../app/events/flights"
 import { type Message } from "../../app/message"
 import { type Place } from "../../app/table/places"
 import { pointsOf, type Screen, type Table } from "../../app/table/screen"
@@ -53,6 +54,8 @@ export const playersOf = ({ table, bots, absent, ui }: Screen): ReadonlyArray<Pl
 	const active = activeSeats(table)
 	const name = nameFor(table.view.own.id)
 
+	const arriving = (seat: SeatId) => arrivingAt({ flights: ui.flights, seat }).length
+
 	const shared = (id: SeatId) => ({
 		name: name(id),
 		active: active.includes(id),
@@ -61,7 +64,8 @@ export const playersOf = ({ table, bots, absent, ui }: Screen): ReadonlyArray<Pl
 			: absent.includes(id)
 				? Option.some("Away" as const)
 				: Option.none(),
-		gain: Option.flatMap(ui.harvest, ({ at, gains }) =>
+		// It adds up the cards once the last of them has landed.
+		gain: Option.flatMap(arriving(id) > 0 ? Option.none() : ui.harvest, ({ at, gains }) =>
 			Array.findFirst(gains, ({ seat }) => seat === id).pipe(
 				Option.map(({ count }) => ({ at, count })),
 			),
@@ -74,7 +78,7 @@ export const playersOf = ({ table, bots, absent, ui }: Screen): ReadonlyArray<Pl
 			id,
 			color,
 			supply,
-			cards: handCount,
+			cards: Math.max(0, handCount - arriving(id)),
 			development: 0,
 			// During placement every point is a settlement on the board.
 			points: Array.filter(table.view.settlements, ({ seat }) => seat === id).length,
@@ -89,7 +93,7 @@ export const playersOf = ({ table, bots, absent, ui }: Screen): ReadonlyArray<Pl
 		id: seat.id,
 		color: seat.color,
 		supply: seat.supply,
-		cards: seat.handCount,
+		cards: Math.max(0, seat.handCount - arriving(seat.id)),
 		development: seat.developmentCount,
 		points: pointsOf(table.view)(seat),
 		roadLength: seat.roadLength,
@@ -185,6 +189,7 @@ const cardCount = ({ slot, value, noun, tone, h }: CountInput) =>
 /** Another player's hand, as its backs show it: how many cards, and how many of them are development cards. */
 const backs = (h: Html.H<Message>, { cards, development }: Player) =>
 	h.div
+		.attr("data-slot", "backs")
 		.class(cn("relative h-16.5 w-30 phone:h-11.5 phone:w-25"))
 		.style({ "--total": String(cards + development) })
 		.children(

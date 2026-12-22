@@ -1353,7 +1353,8 @@ export const attemptTurn = ({ game, attempt }: AttemptTurnInput): TurnResult => 
 	return { kind: "accepted", game: settleTransition({ ...game, seats, revision, progress }) }
 }
 
-const terrainResource = {
+/** The card each terrain pays. */
+export const terrainResource = {
 	forest: "lumber",
 	pasture: "wool",
 	fields: "grain",

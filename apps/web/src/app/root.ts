@@ -36,6 +36,7 @@ import {
 	type ConnectionRequest,
 } from "../connections/room"
 import { listed, seatName } from "../lib/wording"
+import { Flight, flightsOf } from "./events/flights"
 import {
 	absenceLines,
 	appendLog,
@@ -70,8 +71,10 @@ const UiFields = {
 	/** The latest roll this tab has seen. Views drop the dice when the turn passes. */
 	lastRoll: Schema.Option(Dice),
 	log: Schema.Array(LogEntry),
-	/** What the roll of this turn paid. It stands while the seat that rolled acts, and then goes. */
+	/** What the latest roll paid. It stands until the next, so a quick turn does not cut short what each seat reads. */
 	harvest: Schema.Option(Harvest),
+	/** The cards in the air. Each leaves the list as it lands. */
+	flights: Schema.Array(Flight),
 	/** Whether the log is open to read. */
 	historyOpen: Schema.Boolean,
 	/** Whether the final score lies over the table. The player may put it aside to see the board. */
@@ -84,6 +87,7 @@ const initialUi = {
 	lastRoll: Option.none(),
 	log: [],
 	harvest: Option.none(),
+	flights: [],
 	historyOpen: false,
 	scoreOpen: true,
 } as const
@@ -824,10 +828,12 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 						Option.orElse(() => lastRoll),
 					)
 				: lastRoll,
-		harvest: harvest =>
-			Option.orElse(harvestOf(change, snapshot.version), () =>
-				isActing(snapshot.stage) ? harvest : Option.none(),
-			),
+		harvest: harvest => Option.orElse(harvestOf(change, snapshot.version), () => harvest),
+		// A first view says where every card is, so none is on its way.
+		flights: flights =>
+			Option.isNone(before)
+				? []
+				: [...flights, ...flightsOf({ ...change, version: snapshot.version })],
 		placementError: Option.none(),
 		// What the lobby had to say, such as a copied invite, ends with it.
 		notice: notice =>
@@ -853,10 +859,6 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 		}),
 	)
 }
-
-/** Whether some seat has rolled and is now building and trading. */
-const isActing = (stage: RoomStage) =>
-	stage.kind === "playing" && stage.view.phase.kind === "actions"
 
 const clocksEqual = Schema.toEquivalence(RoomSnapshot.fields.clocks)
 
@@ -1253,6 +1255,7 @@ export const updateApp = AppDef.update({
 				)
 			: $.evolve({ pending: Option.none() })
 	},
+	LandedCard: ($, { id }) => $.evolve({ flights: Array.filter(flight => flight.id !== id) }),
 	AttemptedTurn: ($, { attempt }) => submit($, attempt),
 	AttemptedPlacement: ($, { attempt }) => submit($, attempt.attempt),
 	ClickedPiece: ($, { kind }) =>

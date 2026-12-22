@@ -1379,8 +1379,8 @@ const keyboardPiece = page =>
 		assert.equal(offered, buildsOf(page, piece.value), "the board offers every legal place")
 		yield* p(() => page.keyboard.press("Escape"))
 		yield* waitFocus(page, button)
-		const left = yield* p(() => page.locator("#board-targets button").count())
-		assert.equal(left, 0, "Escape takes the places away")
+		const marks = yield* p(() => page.locator("#board-targets").getAttribute("data-marks"))
+		assert.equal(marks, "hover", "Escape takes the marks away")
 
 		return true
 	})

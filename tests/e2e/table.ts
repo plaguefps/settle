@@ -414,7 +414,8 @@ export const takesTurn = (tab: Tab) =>
 
 		yield* page.click(roll)
 
-		if (page.root.all(targets).length > 0) {
+		// The board also offers places for every piece the roll paid for.
+		if (page.root.all(Locator.attr("aria-label", /^Robber: /)).length > 0) {
 			yield* page.expect(turn).toHaveText("Move the robber")
 			yield* pressesFirstTarget(tab)
 

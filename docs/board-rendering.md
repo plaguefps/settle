@@ -67,13 +67,13 @@ Each development card has one scene in `apps/web/src/art`, 80 by 100, listed in 
 
 ## Places to click
 
-`components/board/board-targets.ts` draws one real `button` over the board for each legal place, and only while the player may use it: always in setup, for free roads and for the robber, and in a normal turn only for the piece the player chose (`buildKind` in the app Model). `targetsOf` in `app/table/screen.ts` is the one answer to which those are. Each button holds the complete engine attempt of the view it was drawn for, in a `BoardAttempt` envelope that says which kind of attempt it is. A click sends that value unchanged, and the engine stays the final authority on a stale one. While a sent action awaits the room there are no places at all.
+`components/board/board-targets.ts` draws one real `button` over the board for each legal place, and only while the player may use it: always in setup, for free roads and for the robber, and in a normal turn for every piece the seat can pay for. Those are marked only under the pointer (`marksOnHover`), and a click builds there at once. Once the player chooses a piece (`buildKind` in the app Model), only its places are offered, and all are marked. `targetsOf` in `app/table/screen.ts` is the one answer to which those are. Each button holds the complete engine attempt of the view it was drawn for, in a `BoardAttempt` envelope that says which kind of attempt it is. A click sends that value unchanged, and the engine stays the final authority on a stale one. While a sent action awaits the room there are no places at all.
 
 A place is found by its engine id, as `id="target-<id>"`, and named by the terrain beside it, such as `Settlement: forest 8, hills 5`. No player reads an id.
 
-The buttons are positioned in percentages of `boardView`, with the projection the renderer uses, so they follow every resize without measuring. The board's box keeps that aspect ratio (`board-size` in `style.css`). Neighbouring vertices are 58 units apart and a vertex button is 56 wide, so vertices never overlap. A road button is a hexagon with its points on the edge's two ends, so roads that meet share no area.
+The buttons are positioned in percentages of `boardView`, with the projection the renderer uses, so they follow every resize without measuring. The board's box keeps that aspect ratio (`board-size` in `style.css`). Neighbouring vertices are 58 units apart and a vertex button is 56 wide, so vertices never overlap. A road button is a hexagon with its points on the edge's two ends, so roads that meet share no area. Where roads and vertices are offered together, a vertex button is 40 wide and lies over the roads, which keep the middle of their edges.
 
-A newer view, a second press of the piece, or Escape hides the places. Focus moves to their group when the player chooses a piece or must place something, and Tab goes through them.
+A newer view, a second press of the piece, or Escape hides the marks. Tab skips the places of a piece nobody chose; the piece buttons lead to them. Focus moves to their group when the player chooses a piece or must place something, and Tab goes through them.
 
 ## Pieces
 

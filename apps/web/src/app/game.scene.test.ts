@@ -9,7 +9,7 @@ import {
 	type SeatId,
 } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { Array, Number as Num, Option, Record, Schema } from "effect"
+import { Array, Number as Num, Option, Record, Schema, String as Str } from "effect"
 import { Component } from "effect/ui"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { Dialog } from "effect/ui/kit"
@@ -201,6 +201,33 @@ const counters = (room: FakeRoom, seat: SeatId, give: Cards, receive: Cards) => 
 }
 
 const noTargets = (s: Tab) => s.expect(places).toHaveCount(0)
+
+/** The board marks no place until the pointer reaches one, and Tab passes them all by. */
+const marksHidden = (s: Tab) =>
+	s
+		.expect(css("#board-targets"))
+		.toHaveAttribute("data-marks", "hover")
+		.expect(css('#board-targets button[tabindex="0"]'))
+		.toHaveCount(0)
+
+const marksShown = (s: Tab) =>
+	s
+		.expect(css("#board-targets"))
+		.toHaveAttribute("data-marks", "shown")
+		.expect(css('#board-targets button[tabindex="-1"]'))
+		.toHaveCount(0)
+
+/** A later button lies over an earlier one, so a press on a corner must not find a road that meets it there. */
+const roadsBelow = (s: Tab) => {
+	const names = Array.map(Locator.all(s.root, places), ({ attrs }) => String(attrs?.["aria-label"]))
+	const [roads, others] = Array.span(names, Str.startsWith("Road: "))
+
+	assert(roads.length).toBeGreaterThan(0)
+	assert(others.length).toBeGreaterThan(0)
+	assert(Array.filter(others, Str.startsWith("Road: "))).toEqual([])
+
+	return s
+}
 
 const turnControls = /^(Roll dice|End turn|Trade|Road|Settlement|City|Development card)/
 
@@ -435,29 +462,33 @@ describe("turns", () => {
 			)
 
 			const target = build.target.kind === "road" ? build.target.edge : build.target.vertex
-			const room = fakeRoom(playing(game))
 			const before = handOf(game, "A")
 			const paid = Record.map(before, (cards, resource) => cards - (costs[kind][resource] ?? 0))
 
-			tab(room, "A", (s, seatRoom) =>
-				s
-					.pipe(noTargets)
-					.click(css(`#build-${kind}`))
-					.pipe(focusing(BoardTargets))
-					.click(place(target))
-					.pipe(seatRoom.answers(1), noTargets)
-					.expect(text(`You built a ${kind}`))
-					.toExist()
-					.expect(ownHand)
-					.toHaveText(handText(paid)),
-			)
+			const choose = (s: Tab) => s.click(css(`#build-${kind}`)).pipe(focusing(BoardTargets))
 
-			tab(room, "B", s =>
-				s.expect(css(`${panel("A")} [data-slot="cards"]`)).toHaveText(String(cardCount(paid))),
-			)
+			// The player may choose the piece first, or press the place at once.
+			for (const ready of [choose, marksHidden]) {
+				const room = fakeRoom(playing(game))
+
+				tab(room, "A", (s, seatRoom) =>
+					s
+						.pipe(ready)
+						.click(place(target))
+						.pipe(seatRoom.answers(1))
+						.expect(text(`You built a ${kind}`))
+						.toExist()
+						.expect(ownHand)
+						.toHaveText(handText(paid)),
+				)
+
+				tab(room, "B", s =>
+					s.expect(css(`${panel("A")} [data-slot="cards"]`)).toHaveText(String(cardCount(paid))),
+				)
+			}
 		})
 
-	it("shows no place until a piece is chosen, and hides them on a second press, Escape or a newer view", () => {
+	it("marks the places of a chosen piece alone, and hides the marks again on a second press, Escape or a newer view", () => {
 		const game = stockedGame()
 		const { turn } = projectFor({ game, viewer: "A" })
 
@@ -469,7 +500,9 @@ describe("turns", () => {
 
 		tab(room, "A", (s, seatRoom) =>
 			s
-				.pipe(noTargets)
+				.expect(places)
+				.toHaveCount(turn.builds.length)
+				.pipe(marksHidden, roadsBelow)
 				.expect(road)
 				.toHaveAttribute("aria-pressed", "false")
 				.click(road)
@@ -480,16 +513,19 @@ describe("turns", () => {
 				.toHaveText("Choose a place for your road")
 				.expect(css('#board-targets button[aria-label^="Road: "]'))
 				.toHaveCount(roads.length)
+				.expect(places)
+				.toHaveCount(roads.length)
+				.pipe(marksShown)
 				.click(road)
-				.pipe(noTargets)
+				.pipe(marksHidden)
 				.click(road)
 				.pipe(focusing(BoardTargets))
 				.fireDocument("keydown", { key: "Escape" })
-				.pipe(focusing(PieceButton.at("road")), noTargets)
+				.pipe(focusing(PieceButton.at("road")), marksHidden)
 				.click(road)
 				.pipe(focusing(BoardTargets))
 				.click(css("#buy-development"))
-				.pipe(noTargets, seatRoom.answers(1), noTargets),
+				.pipe(noTargets, seatRoom.answers(1), marksHidden),
 		)
 	})
 

@@ -41,7 +41,7 @@ export const Message = UiSchema.TaggedEnum({
 	FailedSend: { id: MessageId, reason: Schema.Literals(["not-connected", "encode"]) },
 	TimedOutReply: { id: MessageId },
 	/** A card reached the end of its flight. */
-	LandedCard: { id: Schema.String },
+	LandedCard: { id: Schema.String, flown: Schema.Boolean },
 	HeldConnection: { epoch: Schema.Int },
 })
 

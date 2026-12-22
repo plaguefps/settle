@@ -146,8 +146,12 @@ export const browserAudioLayer: Layer.Layer<
 			)
 		}
 
+		const unlocked = Deferred.makeUnsafe<AudioContext>()
+
 		const unlock = () => {
 			Option.map(ensureContext(), ({ context }) => {
+				Deferred.doneUnsafe(unlocked, Effect.succeed(context))
+
 				if (context.state === "suspended")
 					void context.resume().then(
 						() => true,
@@ -222,6 +226,12 @@ export const browserAudioLayer: Layer.Layer<
 				return decoded
 			})
 
+		// The first cards land close together, so their tick is ready before they do.
+		yield* Deferred.await(unlocked).pipe(
+			Effect.flatMap(context => loadBuffer(context, soundCatalog["card-landed"].src)),
+			Effect.forkScoped,
+		)
+
 		const pickSlice = (sound: SoundId, slices: ReadonlyArray<SpriteSlice>) =>
 			Effect.gen(function* () {
 				const count = slices.length
@@ -254,6 +264,8 @@ export const browserAudioLayer: Layer.Layer<
 
 				if (Option.isNone(nodes)) return
 				const { context, gain } = nodes.value
+				const { after } = soundCatalog[sound]
+				const due = context.currentTime + after / 1000
 
 				if (context.state === "suspended")
 					yield* Effect.tryPromise(() => context.resume()).pipe(Effect.ignore)
@@ -288,8 +300,9 @@ export const browserAudioLayer: Layer.Layer<
 						group.delete(source)
 					})
 
-					if (Option.isSome(slice)) source.start(0, slice.value.start, slice.value.duration)
-					else source.start(0)
+					// A sound that took long to load is heard at once.
+					if (Option.isSome(slice)) source.start(due, slice.value.start, slice.value.duration)
+					else source.start(due)
 				}).pipe(Effect.ignore)
 			})
 

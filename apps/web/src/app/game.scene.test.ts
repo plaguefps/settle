@@ -10,6 +10,7 @@ import {
 } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array, Number as Num, Option, Record, Schema } from "effect"
+import { Component } from "effect/ui"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { Dialog } from "effect/ui/kit"
 import { Locator } from "effect/ui/testing"
@@ -39,14 +40,25 @@ import {
 	victimGame,
 } from "../../test/fixtures/room-fixture"
 import { victoryGame, winningRoadPurchase } from "../../test/fixtures/victory-fixture"
-import { css, landCards, refOf, sceneOf, text, type Tab } from "../../test/harness/scene"
+import {
+	css,
+	flyingCards,
+	landCards,
+	refOf,
+	sceneOf,
+	text,
+	type Tab,
+} from "../../test/harness/scene"
 import { PlaySounds, StopSound } from "../audio/player"
 import { CardChoice, CardChoiceEvents } from "../components/hand/card-choice"
 import { DiscardDraft, DiscardDraftEvents } from "../components/hand/discard-draft"
+import { FlyCard } from "../components/table/flights"
 import { TradeDraft, TradeDraftEvents } from "../components/trade/trade-draft"
 import { cardsOf } from "../lib/cards"
 import { formatCards, seatName } from "../lib/wording"
+import { type Flight } from "./events/flights"
 import { ShowNews } from "./events/news"
+import { Message } from "./message"
 import {
 	ActionPanel,
 	BoardTargets,
@@ -704,6 +716,39 @@ describe("turns", () => {
 			model: { ...model, flights: [plaque] },
 			steps: s => s.expect(won).toBeAbsent().pipe(landCards).expect(won).toExist(),
 		})
+	})
+
+	it("ticks for a card seen to land, and for no other", () => {
+		const { model } = rollingRoom({
+			table: playing(rollGame),
+			dice: [],
+			watching: everySeat,
+		}).watched("A")
+
+		const flight = {
+			id: "9-0",
+			card: "wool",
+			from: { kind: "bank" },
+			to: { kind: "seat", seat: "A" },
+			wait: 0,
+			faceDown: false,
+		} as const
+
+		const lands = (card: Flight["card"], flown: boolean, steps: (s: Tab) => Tab = s => s) =>
+			sceneOf({
+				model: { ...model, flights: [{ ...flight, card }] },
+				steps: s =>
+					s
+						.mounted(flyingCards, FlyCard, Message.LandedCard({ id: flight.id, flown }))
+						.pipe(steps)
+						.expect(flyingCards)
+						.toBeAbsent(),
+			})
+
+		// A scene ends with nothing pending, so the two that play no sound need no answer.
+		lands("wool", true, s => s.resolve(PlaySounds, Component.noop))
+		lands("wool", false)
+		lands("longest-road", true)
 	})
 
 	it("wins on a road bought through the room, focusing the announcement", () => {

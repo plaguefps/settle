@@ -14,6 +14,7 @@ export const SoundId = Schema.Literals([
 	"timer-ending",
 	"achievement-earned",
 	"chat-message",
+	"card-landed",
 ])
 
 export type SoundId = typeof SoundId.Type
@@ -25,18 +26,27 @@ export type SpriteSlice = {
 }
 
 /** How a sound bite is stored: either a full file or a multi-variation sprite. */
-export type SoundSpec =
-	| { readonly kind: "full"; readonly src: string }
-	| { readonly kind: "sprite"; readonly src: string; readonly slices: ReadonlyArray<SpriteSlice> }
+export type SoundSpec = {
+	readonly src: string
+	/**
+	 * Milliseconds between the change and the sound, so that it is heard as its piece hits the board
+	 * or its plaque arrives. It allows for the quiet at the start of the file.
+	 */
+	readonly after: number
+} & (
+	| { readonly kind: "full" }
+	| { readonly kind: "sprite"; readonly slices: ReadonlyArray<SpriteSlice> }
+)
 
 /**
- * The catalog of all 12 sound assets served from `/sounds/*.mp3`.
+ * The catalog of all 13 sound assets served from `/sounds/*.mp3`.
  * `dice-roll` slices were measured with ffmpeg `-42dB` silence detection.
  */
 export const soundCatalog: Record<SoundId, SoundSpec> = {
 	"dice-roll": {
 		kind: "sprite",
 		src: "/sounds/dice_rolls.mp3",
+		after: 0,
 		slices: [
 			{ start: 0.14, duration: 1.05 },
 			{ start: 1.56, duration: 0.77 },
@@ -49,15 +59,27 @@ export const soundCatalog: Record<SoundId, SoundSpec> = {
 			{ start: 10.7, duration: 0.87 },
 		],
 	},
-	"road-built": { kind: "full", src: "/sounds/road_built.mp3" },
-	"building-built": { kind: "full", src: "/sounds/building_built.mp3" },
-	robber: { kind: "full", src: "/sounds/robber.mp3" },
-	"move-robber": { kind: "full", src: "/sounds/move_robber.mp3" },
-	"trade-offered": { kind: "full", src: "/sounds/trade_offered.mp3" },
-	"trade-completed": { kind: "full", src: "/sounds/trade_completed.mp3" },
-	"bonus-earned": { kind: "full", src: "/sounds/bonus_earned.mp3" },
-	"your-turn": { kind: "full", src: "/sounds/your_turn.mp3" },
-	"timer-ending": { kind: "full", src: "/sounds/timer_ending.mp3" },
-	"achievement-earned": { kind: "full", src: "/sounds/achievement_earned.mp3" },
-	"chat-message": { kind: "full", src: "/sounds/chat_message.mp3" },
+	"road-built": { kind: "full", src: "/sounds/road_built.mp3", after: 190 },
+	"building-built": { kind: "full", src: "/sounds/building_built.mp3", after: 205 },
+	robber: { kind: "full", src: "/sounds/robber.mp3", after: 0 },
+	"move-robber": { kind: "full", src: "/sounds/move_robber.mp3", after: 0 },
+	"trade-offered": { kind: "full", src: "/sounds/trade_offered.mp3", after: 0 },
+	"trade-completed": { kind: "full", src: "/sounds/trade_completed.mp3", after: 0 },
+	"bonus-earned": { kind: "full", src: "/sounds/bonus_earned.mp3", after: 835 },
+	"your-turn": { kind: "full", src: "/sounds/your_turn.mp3", after: 0 },
+	"timer-ending": { kind: "full", src: "/sounds/timer_ending.mp3", after: 0 },
+	"achievement-earned": { kind: "full", src: "/sounds/achievement_earned.mp3", after: 0 },
+	"chat-message": { kind: "full", src: "/sounds/chat_message.mp3", after: 0 },
+	// Four soft ticks, so that a row of landing cards does not sound like a machine.
+	"card-landed": {
+		kind: "sprite",
+		src: "/sounds/card_landed.mp3",
+		after: 0,
+		slices: [
+			{ start: 0.045, duration: 0.15 },
+			{ start: 0.345, duration: 0.15 },
+			{ start: 0.645, duration: 0.15 },
+			{ start: 0.945, duration: 0.15 },
+		],
+	},
 }

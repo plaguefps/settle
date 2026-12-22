@@ -2,7 +2,14 @@ import type { CardVector, DevelopmentCard, PublicSeat, SeatId } from "@settle/ga
 import { Resource } from "@settle/game-model"
 import { Array, Option } from "effect"
 
-type DevelopmentCardWords = { readonly name: string; readonly one: string }
+type DevelopmentCardWords = {
+	readonly name: string
+	readonly one: string
+	/** What it does, in a few words. */
+	readonly does: string
+	/** What it does, in full. */
+	readonly rule: string
+}
 
 /** Cards as a list, such as `2 wool, 1 ore`. */
 export const formatCards = (cards: CardVector) =>
@@ -42,11 +49,36 @@ export const listed = (names: ReadonlyArray<string>) =>
 			names.length === 1 ? last : `${Array.join(Array.dropRight(names, 1), ", ")} and ${last}`,
 	})
 
-/** A development card by name, and as it reads after "bought" or "played". */
+/** A development card by name, as it reads after "bought" or "played", and what it does. */
 export const developmentWords = {
-	knight: { name: "Knight", one: "a Knight" },
-	"road-building": { name: "Road Building", one: "Road Building" },
-	"year-of-plenty": { name: "Year of Plenty", one: "Year of Plenty" },
-	monopoly: { name: "Monopoly", one: "Monopoly" },
-	"victory-point": { name: "Victory Point", one: "a Victory Point" },
+	knight: {
+		name: "Knight",
+		one: "a Knight",
+		does: "Move the robber",
+		rule: "Move the robber to another tile, then take a card from a player beside it.",
+	},
+	"road-building": {
+		name: "Road Building",
+		one: "Road Building",
+		does: "Place 2 free roads",
+		rule: "Place 2 roads for free.",
+	},
+	"year-of-plenty": {
+		name: "Year of Plenty",
+		one: "Year of Plenty",
+		does: "Take any 2 cards",
+		rule: "Take any 2 resource cards from the bank.",
+	},
+	monopoly: {
+		name: "Monopoly",
+		one: "Monopoly",
+		does: "Take all of one kind",
+		rule: "Name a resource. Every other player gives you all they have of it.",
+	},
+	"victory-point": {
+		name: "Victory Point",
+		one: "a Victory Point",
+		does: "1 point",
+		rule: "Worth 1 point. It counts by itself, and the others see it only when you win.",
+	},
 } as const satisfies Record<DevelopmentCard, DevelopmentCardWords>

@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html"
 import { cva } from "class-variance-authority"
-import { Array } from "effect"
+import { Array, Option } from "effect"
+import { type AwardCard, type Flight } from "../../app/events/flights"
 import { cn } from "../../lib/cn"
 
 /** Where a seat stands in both races. During placement nobody has started either. */
@@ -12,6 +13,8 @@ export type Races = {
 }
 
 type Award = {
+	/** The plaque as it flies. */
+	readonly card: AwardCard
 	readonly slot: string
 	readonly title: string
 	/** What the count is of, while the award is not this seat's. */
@@ -23,6 +26,7 @@ type Award = {
 
 const awards: ReadonlyArray<Award> = [
 	{
+		card: "longest-road",
 		slot: "road-length",
 		title: "Longest Road",
 		plain: "Road",
@@ -31,6 +35,7 @@ const awards: ReadonlyArray<Award> = [
 		count: seat => seat.roadLength,
 	},
 	{
+		card: "largest-army",
 		slot: "knights",
 		title: "Largest Army",
 		plain: "Knights",
@@ -46,7 +51,7 @@ const race = cva(
 	{
 		variants: {
 			won: {
-				true: "min-h-8 animate-set rounded-md bg-plaque font-bold text-plaque-ink shadow-plaque phone:min-h-7",
+				true: "min-h-8 rounded-md bg-plaque font-bold text-plaque-ink shadow-plaque phone:min-h-7",
 				false: "min-h-6.5 font-semibold text-faded phone:min-h-6",
 			},
 		},
@@ -65,7 +70,8 @@ export const racesOf = <M>({ seat, h }: RacesOfInput<M>) =>
 				const won = award.heldBy(seat)
 
 				return h.li
-					.key(`${award.slot}-${won ? "won" : "open"}`)
+					.key(award.slot)
+					.attr("data-race", award.card)
 					.attr("data-award", won ? "won" : "open")
 					.class(race({ won }))
 					.children(
@@ -78,19 +84,48 @@ export const racesOf = <M>({ seat, h }: RacesOfInput<M>) =>
 			}),
 		)
 
-type OpenAwardsInput<M> = { readonly seats: ReadonlyArray<Races>; readonly h: Html.H<M> }
+type FlyingPlaqueInput<M> = { readonly card: AwardCard; readonly h: Html.H<M> }
 
-/** The awards nobody has won yet, which lie by the bank with what each takes. */
-export const openAwards = <M>({ seats, h }: OpenAwardsInput<M>) =>
-	Array.map(
-		Array.filter(awards, award => !Array.some(seats, award.heldBy)),
-		award =>
-			h.p
-				.key(award.slot)
-				.attr("data-slot", "open-award")
-				.class(race({ won: true }))
-				.children(
-					h.span.children(award.title),
-					h.span.class(cn("font-medium")).children(`from ${award.from}`),
-				),
+/** A plaque on its way to whoever leads now, with the name of its award. */
+export const flyingPlaque = <M>({ card, h }: FlyingPlaqueInput<M>) =>
+	h.span.class(cn(race({ won: true }), "absolute inset-0")).children(
+		...Array.map(
+			Array.filter(awards, award => award.card === card),
+			({ title }) => title,
+		),
 	)
+
+type OpenAwardsInput<M> = {
+	readonly seats: ReadonlyArray<Races>
+	readonly flights: ReadonlyArray<Flight>
+	readonly h: Html.H<M>
+}
+
+/**
+ * The awards nobody has won yet, which lie by the bank with what each takes. One that is leaving the
+ * bank, or coming back to it, keeps its room there while it is in the air.
+ */
+export const openAwards = <M>({ seats, flights, h }: OpenAwardsInput<M>) =>
+	Array.flatMap(awards, award => {
+		const flight = Array.findFirst(flights, ({ card }) => card === award.card)
+		const away = Option.isSome(flight)
+
+		const here = Option.match(flight, {
+			onNone: () => !Array.some(seats, award.heldBy),
+			onSome: ({ from, to }) => from.kind === "bank" || to.kind === "bank",
+		})
+
+		return here
+			? [
+					h.p
+						.key(award.slot)
+						.attr("data-slot", "open-award")
+						.attr("data-race", award.card)
+						.class(cn(race({ won: true }), away && "invisible"))
+						.children(
+							h.span.children(award.title),
+							h.span.class(cn("font-medium")).children(`from ${award.from}`),
+						),
+				]
+			: []
+	})

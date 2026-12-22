@@ -1,5 +1,5 @@
 import type { CardVector, Dice, PlayerView, SeatId, TurnAttempt } from "@settle/game-engine"
-import type { LastAction, RoomSnapshot } from "@settle/protocol"
+import type { LastAction, RoomSnapshot, RoomStage } from "@settle/protocol"
 import {
 	attemptPlacement,
 	attemptTurn,
@@ -540,5 +540,50 @@ describe("the cards one player takes from another", () => {
 		expect(seenBy(move, "B")).toEqual(both("ore", false))
 		// The view names no resource to a seat that held none of it.
 		expect(seenBy(move, "C")).toEqual(both("unknown", true))
+	})
+})
+
+describe("the plaque of an award", () => {
+	/** The table with the Longest Road at `holder`, or by the bank. */
+	const heldBy = (holder: Option.Option<SeatId>): RoomStage => {
+		const stage = stageFor(rollGame, "A")
+
+		if (stage.kind !== "playing") throw new Error("Expected play")
+
+		return {
+			...stage,
+			view: {
+				...stage.view,
+				seats: Array.map(stage.view.seats, seat => ({
+					...seat,
+					longestRoad: Option.contains(holder, seat.id),
+				})),
+			},
+		}
+	}
+
+	const flown = (from: Option.Option<SeatId>, to: Option.Option<SeatId>) => {
+		const before = heldBy(from)
+
+		return Array.map(
+			flightsOf({
+				before: Option.some(before),
+				after: heldBy(to),
+				action: Option.some({ seat: "A", kind: "build", auto: false, partner: Option.none() }),
+				version: 5,
+			}),
+			({ card, from, to }) => ({ card, from, to }),
+		)
+	}
+
+	const card = "longest-road"
+
+	it("goes from the bank to its first holder, on to the next, and back when nobody holds it", () => {
+		const [a, b] = [Option.some("A" as const), Option.some("B" as const)]
+
+		expect(flown(Option.none(), a)).toEqual([{ card, from: bank, to: seatA }])
+		expect(flown(a, b)).toEqual([{ card, from: seatA, to: seatB }])
+		expect(flown(b, Option.none())).toEqual([{ card, from: seatB, to: bank }])
+		expect(flown(b, b)).toEqual([])
 	})
 })

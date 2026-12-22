@@ -682,6 +682,30 @@ describe("turns", () => {
 		)
 	})
 
+	it("shows an award with its new holder once its plaque has flown there", () => {
+		const { model } = rollingRoom({
+			table: playing(victoryGame()),
+			dice: [],
+			watching: everySeat,
+		}).watched("A")
+
+		const won = css('#seat-A [data-race="longest-road"][data-award="won"]')
+
+		const plaque = {
+			id: "9-0",
+			card: "longest-road",
+			from: { kind: "bank" },
+			to: { kind: "seat", seat: "A" },
+			wait: 0,
+			faceDown: false,
+		} as const
+
+		sceneOf({
+			model: { ...model, flights: [plaque] },
+			steps: s => s.expect(won).toBeAbsent().pipe(landCards).expect(won).toExist(),
+		})
+	})
+
 	it("wins on a road bought through the room, focusing the announcement", () => {
 		const { game, attempt } = winningRoadPurchase()
 

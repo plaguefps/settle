@@ -4,7 +4,6 @@ import {
 	type CardVector,
 	DevelopmentCost,
 	type PlayerTurn,
-	standardDeck,
 } from "@settle/game-engine"
 import { cva } from "class-variance-authority"
 import { Array, Option } from "effect"
@@ -137,40 +136,32 @@ const pieceSupply = ({ screen, player, h }: TrayInput) =>
 		})
 	})
 
-const pileCard = cn(
-	"absolute top-1.5 left-3.5 h-11.5 w-8.5 rounded-md border-3 border-white bg-dev shadow-back",
-)
-
-const developmentPile = ({ screen, h }: TrayInput) => {
+/** Buys a development card. The pile it comes off lies in the bank, with the count of what is left. */
+const developmentCard = ({ screen, h }: TrayInput) => {
 	const { table, busy } = screen
-	const deck = table.kind === "playing" ? table.view.deck : standardDeck().length
+	const soldOut = table.kind === "playing" && table.view.deck === 0
 
 	const face = (state: "ready" | "resting") => [
 		h.span
-			.class(cn("relative", art({ state })))
+			.class(cn("grid place-items-center", art({ state })))
 			.attr("aria-hidden", "true")
-			.children(
-				h.i.class(cn(pileCard, "translate-x-1 translate-y-0.75")),
-				h.i.class(cn(pileCard, "translate-x-0.5 translate-y-0.5")),
-				h.i.attr("data-slot", "card").class(pileCard),
-			),
-		left(h, deck),
+			.children(h.i.class(cn("h-11.5 w-8.5 rounded-md border-3 border-white bg-dev shadow-back"))),
 		h.span
 			.class(supplyName({ resting: state === "resting" }))
 			.children(h.span.class(cn("sr-only")).children("Development "), "Card"),
-		deck === 0 ? why(h, "none left") : price(h, DevelopmentCost, table.view.own.hand),
+		soldOut ? why(h, "none left") : price(h, DevelopmentCost, table.view.own.hand),
 	]
 
 	return Option.match(actionsOf(screen), {
 		onNone: () =>
 			h.div
-				.key("deck-lying")
+				.key("card-lying")
 				.attr("data-piece", "development")
 				.class(supply({ chosen: false }))
 				.children(...face("resting")),
 		onSome: turn => {
 			const button = h.button
-				.key("deck")
+				.key("card")
 				.id("buy-development")
 				.attr("data-piece", "development")
 				.attr("type", "button")
@@ -188,11 +179,11 @@ const developmentPile = ({ screen, h }: TrayInput) => {
 	})
 }
 
-/** This seat's spare pieces and the card pile, each with its price. Pick a piece up, then put it on the board. */
+/** This seat's spare pieces and the card it may buy, each with its price. Pick a piece up, then put it on the board. */
 export const pieceTray = (input: TrayInput) =>
 	input.h.div
 		.attr("data-slot", "tray")
 		.attr("role", "group")
 		.attr("aria-label", "Pieces and prices")
 		.class(cn("flex gap-1 justify-self-start phone:order-1 phone:justify-self-center"))
-		.children(...pieceSupply(input), developmentPile(input))
+		.children(...pieceSupply(input), developmentCard(input))

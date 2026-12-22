@@ -854,14 +854,13 @@ describe("seven", () => {
 describe("the bank and the pieces left", () => {
 	const bank = css('[data-slot="bank"] dl')
 
-	/** What this seat's tray says it has yet to build, road first, and the cards left to buy. */
-	const showsLeft = (road: number, settlement: number, city: number, deck: number) => (s: Tab) =>
+	/** What this seat's tray says it has yet to build, road first. */
+	const showsLeft = (road: number, settlement: number, city: number) => (s: Tab) =>
 		Array.reduce(
 			[
 				["road", road],
 				["settlement", settlement],
 				["city", city],
-				["development", deck],
 			] as const,
 			s,
 			(at, [piece, count]) =>
@@ -875,8 +874,8 @@ describe("the bank and the pieces left", () => {
 			tab(fakeRoom({ kind: "placing", setup }), seat, s =>
 				s
 					.expect(bank)
-					.toHaveText("lumber19wool19grain19brick19ore19")
-					.pipe(showsLeft(15, 5, 4, 25)),
+					.toHaveText("lumber19wool19grain19brick19ore19development cards25")
+					.pipe(showsLeft(15, 5, 4)),
 			)
 
 		const game = purchaseGame()
@@ -887,12 +886,12 @@ describe("the bank and the pieces left", () => {
 				s
 					.expect(bank)
 					.toHaveText(
-						Array.join(
+						`${Array.join(
 							Array.map(Resource.literals, resource => `${resource}${cards[resource]}`),
 							"",
-						),
+						)}development cards${deck}`,
 					)
-					.pipe(showsLeft(13, 3, 4, deck)),
+					.pipe(showsLeft(13, 3, 4)),
 			)
 	})
 
@@ -912,9 +911,8 @@ describe("the bank and the pieces left", () => {
 		// A rejected fixture action must abort the test.
 		if (built.kind !== "accepted") throw new Error(built.reason.kind)
 		const room = fakeRoom(playing(built.game))
-		const { deck } = projectFor({ game: built.game, viewer: "A" })
 
-		tab(room, "A", s => s.pipe(showsLeft(13, 4, 3, deck)))
+		tab(room, "A", s => s.pipe(showsLeft(13, 4, 3)))
 
 		// The others read the same counts at that seat's place.
 		tab(room, "B", s =>

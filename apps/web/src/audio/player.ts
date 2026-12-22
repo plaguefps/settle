@@ -1,4 +1,15 @@
-import { Array, Context, Deferred, Effect, Layer, Option, Random, Result, Schema } from "effect"
+import {
+	Array,
+	Context,
+	Deferred,
+	Effect,
+	Layer,
+	Option,
+	Predicate,
+	Random,
+	Result,
+	Schema,
+} from "effect"
 import { HttpClient } from "effect/http"
 import { KeyValueStore } from "effect/persistence"
 import { Command, Component } from "effect/ui"
@@ -82,6 +93,22 @@ export const setMutedLayer = SetMuted.toLayer(
 /** All audio Command implementations, requiring {@link AudioPlayer}. */
 export const audioCommands = Layer.mergeAll(playSoundsLayer, stopSoundLayer, setMutedLayer)
 
+/**
+ * Tells an iPhone what the game's sound is. As `playback` it is heard with the
+ * phone on silent, as a video's is, but stops music from another app. So a
+ * muted game asks for `ambient`, which leaves that music alone. Only Safari
+ * has an audio session.
+ */
+const declareSession = (muted: boolean) => {
+	const { navigator } = globalThis
+
+	if (!Predicate.hasProperty(navigator, "audioSession")) return
+	const { audioSession } = navigator
+
+	if (Predicate.hasProperty(audioSession, "type"))
+		audioSession.type = muted ? "ambient" : "playback"
+}
+
 /** Read through a function, since awaiting `resume` changes it. */
 const isRunning = ({ state }: AudioContext) => state === "running"
 
@@ -139,6 +166,8 @@ export const browserAudioLayer: Layer.Layer<
 
 			return Result.match(
 				Result.try(() => {
+					declareSession(muted)
+
 					const context = new Ctor.value()
 					const gain = context.createGain()
 
@@ -335,6 +364,7 @@ export const browserAudioLayer: Layer.Layer<
 			Effect.sync(() => {
 				muted = nextMuted
 				Option.map(audio, ({ gain }) => {
+					declareSession(nextMuted)
 					gain.gain.value = nextMuted ? 0 : 1
 				})
 			}).pipe(Effect.andThen(store.set(mutedStorageKey, nextMuted).pipe(Effect.ignore)))

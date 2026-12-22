@@ -46,6 +46,7 @@ describe("audio mute persistence", () => {
 const phone = () => {
 	const state = { acting: false, started: 0 }
 	const window = new EventTarget()
+	const audioSession = { type: "auto" }
 
 	class PhoneAudio {
 		state = "suspended"
@@ -92,12 +93,14 @@ const phone = () => {
 	}
 
 	vi.stubGlobal("window", window)
+	vi.stubGlobal("navigator", { audioSession })
 	// The sounds have paths, which a page completes with its own address.
 	vi.stubGlobal("location", new URL("http://localhost/"))
 	vi.stubGlobal("AudioContext", PhoneAudio)
 
 	return {
 		started: () => state.started,
+		session: () => audioSession.type,
 		/** A finger's press is not yet the user's act. Lifting it is. */
 		tap: Effect.sync(() => {
 			window.dispatchEvent(new Event("pointerdown"))
@@ -135,6 +138,28 @@ describe("audio on a phone", () => {
 
 			yield* player.play("your-turn")
 			expect(started()).toBe(1)
+		}).pipe(
+			Effect.provide(
+				browserAudioLayer.pipe(Layer.provide(Layer.mergeAll(anySound, KeyValueStore.layerMemory))),
+			),
+			Effect.runPromise,
+		)
+	})
+
+	it("is heard with the phone on silent, and leaves another app's music alone while muted", () => {
+		const { session, tap } = phone()
+
+		return Effect.gen(function* () {
+			const player = yield* AudioPlayer
+
+			yield* tap
+			expect(session()).toBe("playback")
+
+			yield* player.setMuted(true)
+			expect(session()).toBe("ambient")
+
+			yield* player.setMuted(false)
+			expect(session()).toBe("playback")
 		}).pipe(
 			Effect.provide(
 				browserAudioLayer.pipe(Layer.provide(Layer.mergeAll(anySound, KeyValueStore.layerMemory))),

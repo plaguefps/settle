@@ -1,4 +1,5 @@
 import type { Html } from "effect/ui/html"
+import { standardDeck } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { Array } from "effect"
 import { landedBank } from "../../app/events/flights"
@@ -15,16 +16,23 @@ type BankInput = {
 	readonly h: Html.H<Message>
 }
 
-/** The bank's side of the table: the cards it still holds, and the awards nobody has won yet. */
+const pile = cn("grid justify-items-center gap-1.25")
+
+const pileCount = cn("text-15 leading-none font-extrabold tabular-nums")
+
+const deckCard = cn("absolute inset-0 rounded-md border-2 border-white bg-dev shadow-pile")
+
+/** The bank's side of the table: the cards it still holds, the development cards nobody has bought, and the awards nobody has won yet. */
 export const bank = ({ screen: { table, ui }, seats, h }: BankInput) => {
 	const landed = landedBank(ui.flights)(table.view.bank)
+	const deck = table.kind === "playing" ? table.view.deck : standardDeck().length
 
 	return h.section
 		.attr("data-slot", "bank")
 		.attr("aria-label", "Bank")
 		.class(
 			cn(
-				"absolute top-4 right-4.5 z-1 flex max-w-73 flex-wrap justify-end gap-x-3 gap-y-2.25 tablet:right-3 tablet:max-w-50 phone:static phone:area-bank phone:max-w-none phone:justify-center phone:self-start phone:px-2.5 phone:pt-1 phone:pb-2",
+				"absolute top-4 right-4.5 z-1 flex max-w-73 flex-wrap justify-end gap-x-3 gap-y-2.25 tablet:right-3 tablet:max-w-56 phone:static phone:area-bank phone:max-w-none phone:justify-center phone:self-start phone:px-2.5 phone:pt-1 phone:pb-2",
 			),
 		)
 		.children(
@@ -36,7 +44,7 @@ export const bank = ({ screen: { table, ui }, seats, h }: BankInput) => {
 					return h.div
 						.key(resource)
 						.attr("data-resource", resource)
-						.class(cn("grid justify-items-center gap-1.25"))
+						.class(pile)
 						.children(
 							h.dt.children(
 								h.span
@@ -51,12 +59,25 @@ export const bank = ({ screen: { table, ui }, seats, h }: BankInput) => {
 									.children(glyph(h, resource)),
 								h.span.class(cn("sr-only")).children(resource),
 							),
-							h.dd
-								.attr("data-slot", "count")
-								.class(cn("text-15 leading-none font-extrabold tabular-nums"))
-								.children(String(left)),
+							h.dd.attr("data-slot", "count").class(pileCount).children(String(left)),
 						)
 				}),
+				h.div
+					.key("development")
+					.attr("data-pile", "development")
+					.class(pile)
+					.children(
+						h.dt.children(
+							h.span
+								.class(cn("relative block h-10 w-7.5", deck === 0 && "opacity-35"))
+								.children(
+									...(deck > 1 ? [h.i.class(cn(deckCard, "translate-x-0.5 translate-y-0.5"))] : []),
+									h.i.attr("data-slot", "card").class(deckCard),
+								),
+							h.span.class(cn("sr-only")).children("development cards"),
+						),
+						h.dd.attr("data-slot", "count").class(pileCount).children(String(deck)),
+					),
 			),
 			...openAwards({ seats, flights: ui.flights, h }),
 		)

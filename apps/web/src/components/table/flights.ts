@@ -31,7 +31,7 @@ const landingOf = (page: Document, spot: Spot, card: FlightCard) => {
 		case "bank":
 			return find(page, `[data-slot="bank"] [data-resource="${card}"]`)
 		case "deck":
-			return find(page, '[data-slot="tray"] [data-piece="development"]')
+			return find(page, '[data-slot="bank"] [data-pile="development"]')
 		case "seat":
 			return Option.orElse(backsOf(page, spot.seat), () =>
 				find(

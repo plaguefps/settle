@@ -4,7 +4,7 @@ Use the parent launch, doctor, native input, recording and cleanup procedures. P
 
 ## Purchase and hand
 
-Every tab lists its own seat's cards beside its resources (`[data-slot=development-cards]`), on and off turn. A card it may play now is a button, `Play Knight`; one bought this turn reads `Next turn`; a Victory Point is plain text. No tab ever shows another seat's kinds, only the count of backs at that seat's place. The card pile beside the pieces shows its cost and how many are left, and is a button (`#buy-development`) in the acting seat's tab only. Record the before/after resource hands and each tab's listed cards. A purchase logs `You bought a Knight` to the buyer, the newest line of its log, and `Blue bought a development card` to everyone else.
+Every tab lists its own seat's cards beside its resources (`[data-slot=development-cards]`), on and off turn. A card it may play now is a button, `Play Knight`; one bought this turn reads `Next turn`; a Victory Point is plain text. No tab ever shows another seat's kinds, only the count of backs at that seat's place. The pile nobody has bought lies in the bank (`[data-pile=development]`) with how many are left. The card beside the pieces shows its cost, and is a button (`#buy-development`) in the acting seat's tab only. Record the before/after resource hands and each tab's listed cards. A purchase logs `You bought a Knight` to the buyer, the newest line of its log, and `Blue bought a development card` to everyone else.
 
 A new room view drops an open card choice; the cards stay listed.
 

@@ -15,6 +15,8 @@ import { hexName } from "./board"
 
 type Target = ReturnType<typeof targetOf>
 
+type SeatColor = PublicSeat["color"]
+
 type TargetAreaSize = { readonly width: number; readonly height: number }
 
 /**
@@ -49,8 +51,26 @@ const area = cva("group absolute cursor-pointer focus-visible:outline-none", {
 })
 
 /** Faint enough to read the board through, until the pointer or the focus picks it. */
-const pieceMark =
-	"border-white bg-white/45 shadow-mark group-hover:border-main group-hover:bg-lit group-focus-visible:border-main group-focus-visible:bg-lit group-active:border-main group-active:bg-lit"
+const pieceMark = "border-white bg-white/45 shadow-mark"
+
+/** The seat's paint, which fills the mark the player is about to press. */
+const pickedFill = cva("", {
+	variants: {
+		color: {
+			red: "group-hover:bg-seat-red group-focus-visible:bg-seat-red",
+			blue: "group-hover:bg-seat-blue group-focus-visible:bg-seat-blue",
+			orange: "group-hover:bg-seat-orange group-focus-visible:bg-seat-orange",
+			white: "group-hover:bg-seat-white group-focus-visible:bg-seat-white",
+		} satisfies { readonly [Name in SeatColor]: string },
+		tapped: { true: "scale-125", false: "" },
+	},
+	compoundVariants: [
+		{ tapped: true, color: "red", class: "bg-seat-red" },
+		{ tapped: true, color: "blue", class: "bg-seat-blue" },
+		{ tapped: true, color: "orange", class: "bg-seat-orange" },
+		{ tapped: true, color: "white", class: "bg-seat-white" },
+	],
+})
 
 const vertexMark = cn("rounded-full", pieceMark)
 
@@ -125,10 +145,12 @@ type TargetInput = {
 	readonly onHover: boolean
 	/** Whether a first tap picked it. */
 	readonly tapped: boolean
+	/** The paint of the seat that places. */
+	readonly color: SeatColor
 	readonly h: Html.H<Message>
 }
 
-const targetButton = ({ board, attempt, mixed, onHover, tapped, h }: TargetInput) => {
+const targetButton = ({ board, attempt, mixed, onHover, tapped, color, h }: TargetInput) => {
 	const target = targetOf(attempt)
 	const amongRoads = mixed && target.kind !== "road"
 	const { x, y, angle } = placeOf(board, target)
@@ -159,7 +181,12 @@ const targetButton = ({ board, attempt, mixed, onHover, tapped, h }: TargetInput
 			)
 			.children(
 				h.span
-					.class(mark({ kind: target.kind, amongRoads, onHover: onHover && !tapped }))
+					.class(
+						cn(
+							mark({ kind: target.kind, amongRoads, onHover: onHover && !tapped }),
+							target.kind !== "hex" && pickedFill({ color, tapped }),
+						),
+					)
 					.attr("aria-hidden", "true"),
 			)
 	)
@@ -263,6 +290,7 @@ export const boardTargets = ({ screen, h }: BoardTargetsInput) => {
 					mixed,
 					onHover,
 					tapped: picked.includes(attempt),
+					color: ownColor(screen.table),
 					h,
 				}),
 			),

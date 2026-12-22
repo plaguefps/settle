@@ -3,11 +3,13 @@ import { type CardVector, SeatId, terrainResource } from "@settle/game-engine"
 import { type Board, HexId, Resource } from "@settle/game-model"
 import { Array, Option, Schema } from "effect"
 import { cardsOf } from "../../lib/cards"
+import { offerOf, tradeOf } from "./log"
 
 /** Where a card leaves from or lands. */
 export const Spot = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("hex"), hex: HexId }),
 	Schema.Struct({ kind: Schema.Literal("seat"), seat: SeatId }),
+	Schema.Struct({ kind: Schema.Literal("bank") }),
 ])
 
 export type Spot = typeof Spot.Type
@@ -34,21 +36,22 @@ const apart = 70
 
 const longestWait = 420
 
-type InTurnInput = {
-	readonly version: number
-	readonly after: number
-	readonly routes: ReadonlyArray<Route>
-}
+/** The bank answers a trade once the cards it is paid with are on their way. */
+const afterPayment = 200
 
-const inTurn = ({ version, after, routes }: InTurnInput): ReadonlyArray<Flight> => {
-	const gap = Math.min(apart, longestWait / routes.length)
+type Leaving = Omit<Flight, "id">
 
-	return Array.map(routes, (route, index) => ({
-		...route,
-		id: `${version}-${index}`,
-		wait: Math.round(after + index * gap),
-	}))
-}
+/** Sends `routes` off one after another, the first of them `after` milliseconds from now. */
+const inTurn =
+	(after: number) =>
+	(routes: ReadonlyArray<Route>): ReadonlyArray<Leaving> => {
+		const gap = Math.min(apart, longestWait / routes.length)
+
+		return Array.map(routes, (route, index) => ({
+			...route,
+			wait: Math.round(after + index * gap),
+		}))
+	}
 
 type PlayStage = Exclude<RoomStage, { kind: "lobby" }>
 
@@ -96,6 +99,21 @@ const paidOf = (claims: ReadonlyArray<Route>, paid: CardVector) =>
 		),
 	)
 
+const bankSpot: Spot = { kind: "bank" }
+
+const seatSpot = (seat: SeatId): Spot => ({ kind: "seat", seat })
+
+type CarryInput = { readonly from: Spot; readonly to: Spot }
+
+/** A route for each of `cards`. Counts below zero carry nothing. */
+const carry =
+	({ from, to }: CarryInput) =>
+	(cards: CardVector): ReadonlyArray<Route> =>
+		Array.flatMap(Resource.literals, card =>
+			// `Array.replicate` makes one at least.
+			cards[card] > 0 ? Array.replicate({ card, from, to }, cards[card]) : [],
+		)
+
 type FlightsOfInput = {
 	readonly before: Option.Option<RoomStage>
 	readonly after: RoomStage
@@ -111,13 +129,48 @@ const rolledIn = (stage: PlayStage, action: Option.Option<LastAction>) =>
 		? Option.some(stage.view.phase.dice[0] + stage.view.phase.dice[1])
 		: Option.none()
 
-/** The cards the tiles paid between two views: for a roll, or for a second settlement in setup. */
-export const flightsOf = ({
+type ExchangedInput = {
+	readonly old: Extract<RoomStage, { kind: "playing" }>
+	readonly action: LastAction
+	/** What the bank paid, below zero where it was paid. */
+	readonly paid: CardVector
+}
+
+/** The cards a player's move sent to the bank or to another player. */
+const exchanged = ({ old, action, paid }: ExchangedInput): ReadonlyArray<Leaving> => {
+	const seat = seatSpot(action.seat)
+	const toBank = carry({ from: seat, to: bankSpot })(cardsOf(resource => -paid[resource]))
+
+	switch (action.kind) {
+		case "discard":
+			return inTurn(0)(toBank)
+		case "maritime":
+			return [
+				...inTurn(0)(toBank),
+				...inTurn(afterPayment)(carry({ from: bankSpot, to: seat })(paid)),
+			]
+		case "confirm-trade":
+			return offerOf(old.view).pipe(
+				Option.flatMap(offer => tradeOf(offer, action)),
+				Option.match({
+					onNone: () => [],
+					// Both hands give at once.
+					onSome: ({ partner, terms }) => [
+						...inTurn(0)(carry({ from: seat, to: seatSpot(partner) })(terms.give)),
+						...inTurn(0)(carry({ from: seatSpot(partner), to: seat })(terms.receive)),
+					],
+				}),
+			)
+		default:
+			return []
+	}
+}
+
+const leavingBetween = ({
 	before,
 	after,
 	action,
-	version,
-}: FlightsOfInput): ReadonlyArray<Flight> => {
+}: Omit<FlightsOfInput, "version">): ReadonlyArray<Leaving> => {
 	if (Option.isNone(before) || before.value.kind === "lobby" || after.kind === "lobby") return []
 
 	const old = before.value
@@ -129,16 +182,18 @@ export const flightsOf = ({
 
 		const placed = Array.filter(buildingsOf(after), ({ vertex }) => !standing.includes(vertex))
 
-		return inTurn({ version, after: 0, routes: paidOf(claimsOn(hexes, placed), paid) })
+		return inTurn(0)(paidOf(claimsOn(hexes, placed), paid))
 	}
 
 	return Option.match(rolledIn(after, action), {
-		onNone: () => [],
+		onNone: () =>
+			Option.match(action, {
+				onNone: () => [],
+				onSome: action => exchanged({ old, action, paid }),
+			}),
 		onSome: number =>
-			inTurn({
-				version,
-				after: afterDice,
-				routes: paidOf(
+			inTurn(afterDice)(
+				paidOf(
 					claimsOn(
 						Array.filter(
 							hexes,
@@ -149,9 +204,31 @@ export const flightsOf = ({
 					),
 					paid,
 				),
-			}),
+			),
 	})
 }
+
+/**
+ * The cards that changed hands between two views: what the tiles paid for a roll or a second
+ * settlement in setup, what a player discarded, and both sides of a trade.
+ */
+export const flightsOf = ({ version, ...change }: FlightsOfInput): ReadonlyArray<Flight> =>
+	Array.map(leavingBetween(change), (leaving, index) => ({
+		...leaving,
+		id: `${version}-${index}`,
+	}))
+
+const countOf = (flights: ReadonlyArray<Flight>, resource: Resource) =>
+	Array.filter(flights, ({ card }) => card === resource).length
+
+/** The bank as its piles lie on the table: without the cards still on their way to it. */
+export const landedBank =
+	(flights: ReadonlyArray<Flight>) =>
+	(bank: CardVector): CardVector => {
+		const arriving = Array.filter(flights, ({ to }) => to.kind === "bank")
+
+		return cardsOf(resource => Math.max(0, bank[resource] - countOf(arriving, resource)))
+	}
 
 type Arrivals = { readonly flights: ReadonlyArray<Flight>; readonly seat: SeatId }
 
@@ -165,7 +242,5 @@ export const landedHand =
 	(hand: CardVector): CardVector => {
 		const arriving = arrivingAt(arrivals)
 
-		return cardsOf(resource =>
-			Math.max(0, hand[resource] - Array.filter(arriving, ({ card }) => card === resource).length),
-		)
+		return cardsOf(resource => Math.max(0, hand[resource] - countOf(arriving, resource)))
 	}

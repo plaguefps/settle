@@ -1,3 +1,4 @@
+import type { SeatId } from "@settle/game-engine"
 import type { Html } from "effect/ui/html"
 import { Resource } from "@settle/game-model"
 import { Array, Effect, Option, Schema } from "effect"
@@ -8,18 +9,30 @@ import { type Screen } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
 import { glyph } from "../ui/glyph"
 import { cardFace } from "../ui/styles"
-import { flightMillis, flightPath, type Pose, turnOver } from "./flight-path"
+import { flightMillis, flightPath, type Pose, turning } from "./flight-path"
 
 const find = (root: ParentNode, selector: string) =>
 	Option.fromNullishOr(root.querySelector<HTMLElement>(selector))
 
-/** What a card lands on: another player's fan of backs, or this hand's stack of its kind. */
-const landingOf = (page: Document, spot: Spot, card: Resource) =>
-	spot.kind === "hex"
-		? Option.none()
-		: Option.orElse(find(page, `#seat-${spot.seat} [data-slot="backs"]`), () =>
+const backsOf = (page: Document, seat: SeatId) => find(page, `#seat-${seat} [data-slot="backs"]`)
+
+/** What a card lands on: a pile of the bank, another player's fan of backs, or this hand's stack of its kind. */
+const landingOf = (page: Document, spot: Spot, card: Resource) => {
+	switch (spot.kind) {
+		case "hex":
+			return Option.none()
+		case "bank":
+			return find(page, `[data-slot="bank"] [data-resource="${card}"]`)
+		case "seat":
+			return Option.orElse(backsOf(page, spot.seat), () =>
 				find(page, `[data-slot="resources"] [data-resource="${card}"] > *`),
 			)
+	}
+}
+
+/** The side a card shows at a spot. Only its own player reads a hand. */
+const sideAt = (page: Document, spot: Spot) =>
+	spot.kind === "seat" && Option.isSome(backsOf(page, spot.seat)) ? "back" : "face"
 
 const middleOf = (element: Element) => {
 	const { left, top, width, height } = element.getBoundingClientRect()
@@ -48,18 +61,21 @@ const poseOf = ({ spot, card, node }: PoseInput): Option.Option<Pose> => {
 			Option.map(({ e, f }) => ({ x: e, y: f, scale: 0.34, tilt: 0 })),
 		)
 
-	return Option.map(landingOf(page, spot, card), landing => {
+	// A hand's last card of a kind takes its stack with it, so it leaves from the middle of the hand.
+	const holder = Option.orElse(landingOf(page, spot, card), () => find(page, '[data-slot="hand"]'))
+
+	return Option.map(holder, landing => {
 		// It joins the top of the stack, or the middle of the fan.
 		const place = Option.getOrElse(
 			Array.last(Array.fromIterable(landing.querySelectorAll('[data-slot="card"]'))),
 			() => landing,
 		)
 
-		const back = find(landing, "i")
+		const drawn = find(landing, '[data-slot="card"], i')
 
 		return {
 			...middleOf(place),
-			scale: Option.match(back, {
+			scale: Option.match(drawn, {
 				onNone: () => 1,
 				onSome: ({ offsetWidth }) => offsetWidth / node.offsetWidth,
 			}),
@@ -128,13 +144,16 @@ export const FlyCard = Mount.make(
 			const timing = { duration: flightMillis, fill: "both" } as const
 
 			const flight = yield* Effect.acquireRelease(
-				Effect.sync(() => node.animate([...flightPath(ends.value)], timing)),
+				Effect.sync(() =>
+					node.animate([...flightPath({ ...ends.value, emerges: from.kind === "hex" })], timing),
+				),
 				animation => Effect.sync(() => animation.cancel()),
 			)
 
-			if (Option.exists(landing, item => item.matches('[data-slot="backs"]')))
-				// The faces turn inside the card that flies: fading an element flattens what it holds.
-				Option.map(find(node, '[data-slot="faces"]'), faces => faces.animate([...turnOver], timing))
+			// The faces turn inside the card that flies: fading an element flattens what it holds.
+			Option.map(find(node, '[data-slot="faces"]'), faces =>
+				faces.animate([...turning({ from: sideAt(page, from), to: sideAt(page, to) })], timing),
+			)
 
 			yield* Effect.tryPromise(() => flight.finished).pipe(
 				// A tab put away mid-flight stops its animations. The card still lands.

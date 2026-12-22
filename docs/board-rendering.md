@@ -77,7 +77,7 @@ The app Model holds the latest view the room sent its seat and derives minimal c
 
 ## Cards in the air
 
-`flightsOf` in `app/events/flights.ts` compares two views and names each card that crosses the table, with the places it leaves and lands. The app Model holds these `flights`, and the hand and seat counts leave out a card until its flight ends. `FlyCard` in `components/table/flights.ts` measures both ends, runs the flight with the Web Animations API, swells what the card lands on, and reports `LandedCard`. With reduced motion, or in a hidden tab, every card lands at once.
+`flightsOf` in `app/events/flights.ts` compares two views and names each card that crosses the table, with the places it leaves and lands: tiles, hands and the bank's piles. The app Model holds these `flights`, and the hand, seat and bank counts leave out a card until its flight ends. `FlyCard` in `components/table/flights.ts` measures both ends, runs the flight with the Web Animations API, swells what the card lands on, and reports `LandedCard`. With reduced motion, or in a hidden tab, every card lands at once.
 
 ## Session and normal pieces
 

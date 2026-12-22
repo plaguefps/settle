@@ -56,6 +56,10 @@ export const playersOf = ({ table, bots, absent, ui }: Screen): ReadonlyArray<Pl
 
 	const arriving = (seat: SeatId) => arrivingAt({ flights: ui.flights, seat }).length
 
+	/** Whether the tiles still owe a seat cards. A trade that lands later is no part of the roll. */
+	const owed = (seat: SeatId) =>
+		Array.some(arrivingAt({ flights: ui.flights, seat }), ({ from }) => from.kind === "hex")
+
 	const shared = (id: SeatId) => ({
 		name: name(id),
 		active: active.includes(id),
@@ -65,7 +69,7 @@ export const playersOf = ({ table, bots, absent, ui }: Screen): ReadonlyArray<Pl
 				? Option.some("Away" as const)
 				: Option.none(),
 		// It adds up the cards once the last of them has landed.
-		gain: Option.flatMap(arriving(id) > 0 ? Option.none() : ui.harvest, ({ at, gains }) =>
+		gain: Option.flatMap(owed(id) ? Option.none() : ui.harvest, ({ at, gains }) =>
 			Array.findFirst(gains, ({ seat }) => seat === id).pipe(
 				Option.map(({ count }) => ({ at, count })),
 			),

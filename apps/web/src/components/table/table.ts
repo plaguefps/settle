@@ -307,7 +307,7 @@ export const tableSection = <R = never>({ screen, banner, corner, clock, h }: Ta
 				clock,
 				h,
 			}),
-			bank({ table, seats: players, h }),
+			bank({ screen, seats: players, h }),
 			corner,
 			flyingCards({ screen, h }),
 			...(table.kind === "playing"

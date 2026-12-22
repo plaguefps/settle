@@ -39,7 +39,7 @@ export const bank = ({ table, seats, h }: BankInput) =>
 									.class(
 										cn(
 											cardFace({ resource }),
-											"grid h-10 w-7.5 place-items-center rounded-md border-2 border-white p-0.75",
+											"grid h-10 w-7.5 place-items-center rounded-md border-2 border-white",
 											left === 0 ? "opacity-35" : "shadow-pile",
 										),
 									)

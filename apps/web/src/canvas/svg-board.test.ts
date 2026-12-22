@@ -154,6 +154,30 @@ describe("svgBoard", () => {
 				.toExist()
 		})
 	})
+
+	it("gives every port two docks of one length", () => {
+		withBoard({ board, pieces: emptyPieces(), rolled: Option.none(), ariaLabel: "Board." }, s => {
+			const ports = s.all(slot("board-port"))
+
+			assert(ports).toHaveLength(9)
+
+			for (const port of ports) {
+				const reaches = Array.map(
+					Array.filter(
+						Locator.elements(port),
+						({ attrs }) => attrs?.["data-slot"] === "board-dock",
+					),
+					({ attrs }) => Number(attrs?.["data-length"]),
+				)
+
+				assert(reaches).toHaveLength(2)
+				assert(Array.getUnsafe(reaches, 0)).toBeGreaterThan(0)
+				// The drawing rounds its coordinates.
+				assert(Array.getUnsafe(reaches, 0)).toBeCloseTo(Array.getUnsafe(reaches, 1), 0)
+			}
+		})
+	})
+
 	it("rings the tiles that pay a roll, and not the one the robber blocks", () => {
 		// Every number but 2 and 12 is on two tiles.
 		const number = 8

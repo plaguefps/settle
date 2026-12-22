@@ -2,6 +2,7 @@ import type { Pieces } from "./board-renderer"
 import type { Board } from "@settle/game-model"
 import type { Html } from "effect/ui/html"
 import { Array, Option, Order } from "effect"
+import { resourcePictures } from "../art/resources"
 import { cn } from "../cn"
 import {
 	boardView,
@@ -13,8 +14,10 @@ import {
 	show,
 	vertexPoint,
 } from "./board-geometry"
+import { dock } from "./dock"
 import { city, road, robber, seatPaint, settlement } from "./solids"
-import { ground, hexPath, symbols } from "./tiles"
+import { terrainArt } from "./terrain"
+import { hexPath, scenery } from "./tiles"
 
 type Hex = Board["hexes"][number]
 
@@ -51,22 +54,48 @@ const sea = <M>(h: Html.H<M>, _key: string) =>
 		h.polygon.attrs({ points: outlineOf(hexagon(300)), fill: "#7cccf2" }),
 	)
 
-/** A port's sign: its resource's colour, or paper for one that takes anything. */
+/** A port's token: its resource's card colours, or paper for one that takes anything. */
 const signs = {
-	lumber: { fill: "#3f8a4d", ink: "#fff" },
-	wool: { fill: "#8bbf47", ink: "#3b1f2b" },
-	grain: { fill: "#eab92c", ink: "#3b1f2b" },
-	brick: { fill: "#d67544", ink: "#fff" },
-	ore: { fill: "#8f99b0", ink: "#fff" },
-	generic: { fill: "#fff8e6", ink: "#3b1f2b" },
+	lumber: { fill: "fill-lumber", ink: "fill-lumber-on" },
+	wool: { fill: "fill-wool", ink: "fill-wool-on" },
+	grain: { fill: "fill-grain", ink: "fill-grain-on" },
+	brick: { fill: "fill-brick", ink: "fill-brick-on" },
+	ore: { fill: "fill-ore", ink: "fill-ore-on" },
+	generic: { fill: "fill-paper", ink: "fill-ink" },
 } as const
+
+const signRadius = 22
+
+/** How far down the sand and the water's shade show under the island. */
+const sandDepth = 7
+
+/** What a port takes, over its ratio: the resource's picture, or a question mark for anything. */
+const portGoods = <M>(h: Html.H<M>, { trade }: Port) =>
+	trade.kind === "resource"
+		? h.image.attrs({
+				href: resourcePictures[trade.resource],
+				x: "-14",
+				y: "-21.5",
+				width: "28",
+				height: "28",
+			})
+		: h.svgText
+				.class(cn(signs.generic.ink))
+				.attrs({ y: "2", "font-size": "22", "font-weight": "800", "text-anchor": "middle" })
+				.children("?")
 
 const portMark = <M>(h: Html.H<M>, board: Board, port: Port) => {
 	const ends = edgeEnds(board, port.edge)
 	const mid = middle(ends)
-	const length = Math.hypot(mid.x, mid.y)
-	const out = { x: mid.x / length, y: mid.y / length }
-	const sign = { x: mid.x + out.x * 34, y: mid.y + out.y * 34 }
+	const [a, b] = ends
+	const length = Math.hypot(b.x - a.x, b.y - a.y)
+	// Square to its own side of the tile, so both docks are as long; of the two ways, the one out to sea.
+	const square = { x: (b.y - a.y) / length, y: (a.x - b.x) / length }
+	const seaward = Math.sign(square.x * mid.x + square.y * mid.y)
+	const out = { x: square.x * seaward, y: square.y * seaward }
+	// The sand's thickness shows below the island, so a port there stands that much farther out.
+	const reach = 42 + Math.max(0, out.y) * sandDepth
+	const sign = { x: mid.x + out.x * reach, y: mid.y + out.y * reach }
 	const { fill, ink } = signs[port.trade.kind === "resource" ? port.trade.resource : "generic"]
 
 	return h.g
@@ -74,28 +103,31 @@ const portMark = <M>(h: Html.H<M>, board: Board, port: Port) => {
 		.attrs({ "data-slot": "board-port", "data-port-id": port.id })
 		.children(
 			...Array.map(ends, end =>
-				h.line.attrs({
-					x1: show(end.x + out.x * 5),
-					y1: show(end.y + out.y * 5),
-					x2: show(end.x + (sign.x - end.x) * 0.6 + out.x * 4),
-					y2: show(end.y + (sign.y - end.y) * 0.6 + out.y * 4),
-					stroke: "#b9743c",
-					"stroke-width": "6.5",
-					"stroke-linecap": "round",
+				dock(h, {
+					// In from the corner, so the sand covers all of its shore end.
+					from: {
+						x: end.x + (mid.x - end.x) * 0.22 + out.x * 3,
+						y: end.y + (mid.y - end.y) * 0.22 + out.y * 3,
+					},
+					to: { x: end.x + (sign.x - end.x) * 0.7, y: end.y + (sign.y - end.y) * 0.7 },
 				}),
 			),
-			h.circle.attrs({ cx: show(sign.x), cy: show(sign.y + 4), r: "17", fill: "#1f6fa5" }),
-			h.circle.attrs({ cx: show(sign.x), cy: show(sign.y), r: "17", fill }),
-			h.svgText
-				.attrs({
-					x: show(sign.x),
-					y: show(sign.y + 5),
-					fill: ink,
-					"font-size": "14.5",
-					"font-weight": "800",
-					"text-anchor": "middle",
-				})
-				.children(`${port.trade.ratio}:1`),
+			h.g.attr("transform", translate(sign)).children(
+				h.circle.attrs({ cy: "3.5", r: String(signRadius), fill: "#1f6fa5" }),
+				h.circle.class(cn(fill)).attrs({ r: String(signRadius) }),
+				h.circle.attrs({
+					r: String(signRadius - 1),
+					fill: "none",
+					stroke: "#ffffff",
+					"stroke-opacity": "0.6",
+					"stroke-width": "2",
+				}),
+				portGoods(h, port),
+				h.svgText
+					.class(cn(ink))
+					.attrs({ y: "15", "font-size": "13", "font-weight": "800", "text-anchor": "middle" })
+					.children(`${port.trade.ratio}:1`),
+			),
 		)
 }
 
@@ -105,13 +137,18 @@ const sand = <M>(h: Html.H<M>, board: Board) => {
 	const card = { "stroke-width": "13", "stroke-linejoin": "round" } as const
 
 	return h.g.children(
-		h.polygon.attrs({ ...card, points: outlineOf(coast, 7), fill: "#3a93c4", stroke: "#3a93c4" }),
+		h.polygon.attrs({
+			...card,
+			points: outlineOf(coast, sandDepth),
+			fill: "#3a93c4",
+			stroke: "#3a93c4",
+		}),
 		h.polygon.attrs({ ...card, points: outlineOf(coast, 4), fill: "#c9a866", stroke: "#c9a866" }),
 		h.polygon.attrs({ ...card, points: outlineOf(coast), fill: "#f7e6ba", stroke: "#f7e6ba" }),
 	)
 }
 
-const tile = <M>(h: Html.H<M>, hex: Hex, index: number) =>
+const tile = <M>(h: Html.H<M>, hex: Hex) =>
 	h.g
 		.key(hex.id)
 		.attrs({
@@ -122,10 +159,7 @@ const tile = <M>(h: Html.H<M>, hex: Hex, index: number) =>
 		.children(
 			h.g
 				.attrs({ transform: "scale(.93)", "clip-path": `url(#${clipId})` })
-				.children(
-					h.path.attrs({ d: hexPath, fill: ground[hex.face.terrain] }),
-					...symbols(h, hex.face.terrain, index * 17),
-				),
+				.children(...scenery(h, hex.face.terrain)),
 		)
 
 /** How many of the 36 rolls give this number. */
@@ -143,8 +177,15 @@ const token = <M>(h: Html.H<M>, hex: Hex) => {
 			.key(`number-${hex.id}`)
 			.attrs({ "data-slot": "board-number", transform: translate(hexCenter(hex)) })
 			.children(
-				h.circle.attrs({ cy: "3", r: "18", fill: "#3b1f2b", "fill-opacity": "0.3" }),
+				h.circle.attrs({ cx: "1.5", cy: "3", r: "18.6", fill: "#2b1420", "fill-opacity": "0.45" }),
 				h.circle.attrs({ r: "18", fill: "#fff8e6" }),
+				h.circle.attrs({
+					r: "16.4",
+					fill: "none",
+					stroke: "#c9a866",
+					"stroke-opacity": "0.55",
+					"stroke-width": "1",
+				}),
 				h.svgText
 					.attrs({
 						y: "4.5",
@@ -171,10 +212,10 @@ const land = <M>(h: Html.H<M>, board: Board) =>
 	h.g
 		.attr("data-slot", "board-static")
 		.children(
-			h.defs.children(h.clipPath.id(clipId).children(h.path.attr("d", hexPath))),
+			h.defs.children(h.clipPath.id(clipId).children(h.path.attr("d", hexPath)), ...terrainArt(h)),
 			h.g.children(...Array.map(board.ports, port => portMark(h, board, port))),
 			sand(h, board),
-			...Array.map(board.hexes, (hex, index) => tile(h, hex, index)),
+			...Array.map(board.hexes, hex => tile(h, hex)),
 			...Array.flatMap(board.hexes, hex => token(h, hex)),
 		)
 

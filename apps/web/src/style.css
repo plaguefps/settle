@@ -114,11 +114,12 @@
 	--shadow-plaque: inset 0 0 0 2px #7a3410, inset 0 0 0 3.5px #e9b44c, 2px 3px 0 #7a4a1040;
 
 	--animate-set: set 340ms var(--ease-out);
-	--animate-drop: drop 620ms;
-	--animate-drop-flat: drop-flat 620ms;
-	--animate-loom: loom 240ms;
-	--animate-crushed: crushed 300ms;
-	--animate-puff: puff 520ms 232ms var(--ease-out);
+	--animate-raise: raise 620ms backwards;
+	--animate-topped: topped 260ms 620ms ease-in-out;
+	--animate-sink: sink 260ms var(--ease-out);
+	--animate-lay: lay 240ms var(--ease-out) backwards;
+	--animate-loom: loom 420ms var(--ease-out);
+	--animate-puff: puff 420ms var(--ease-out);
 	--animate-mark: appear 200ms var(--ease-out);
 	--animate-slip: slip 240ms var(--ease-out);
 	--animate-throw: throw 480ms var(--ease-out);
@@ -128,76 +129,61 @@
 	--animate-think: think 1s ease-in-out infinite;
 	--animate-rise: rise 620ms var(--ease-out) backwards;
 
-	/*
-	 * A piece falls onto the board. It lands at 38% of `drop`, which `loom`, `crushed` and `puff`
-	 * are timed to: it speeds up as it falls, squashes, and settles.
-	 */
-	@keyframes drop {
+	/* A building comes up out of the ground in three pushes. What is still under it is cut off. */
+	@keyframes raise {
 		0% {
-			transform: translateY(-160px) scale(0.96, 1.06);
-			opacity: 0;
-			animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.55);
-		}
-		14% {
-			opacity: 1;
-		}
-		38% {
-			transform: scale(0.96, 1.08);
+			transform: translateY(100%);
+			clip-path: inset(-10% -10% 100% -10%);
 			animation-timing-function: var(--ease-out);
 		}
-		52% {
-			transform: scale(1.14, 0.8);
-			animation-timing-function: ease-in-out;
+		30% {
+			transform: translateY(62%);
+			clip-path: inset(-10% -10% 62% -10%);
+			animation-timing-function: var(--ease-out);
 		}
-		74% {
-			transform: translateY(-3px) scale(0.97, 1.05);
-			animation-timing-function: ease-in-out;
+		62% {
+			transform: translateY(26%);
+			clip-path: inset(-10% -10% 26% -10%);
+			animation-timing-function: var(--ease-out);
 		}
 		100% {
 			transform: none;
+			clip-path: inset(-10% -10% 0% -10%);
 		}
 	}
-	/* A road lands on one end first and rocks onto the other. */
-	@keyframes drop-flat {
-		0% {
-			transform: translateY(-160px) rotate(-14deg);
-			opacity: 0;
-			animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.55);
+	@keyframes topped {
+		35% {
+			transform: scale(1.07, 0.92);
 		}
-		14% {
+		70% {
+			transform: scale(0.98, 1.03);
+		}
+	}
+	@keyframes sink {
+		from {
+			transform: none;
+			clip-path: inset(-10% -10% 0% -10%);
 			opacity: 1;
 		}
-		38% {
-			transform: rotate(-5deg);
-			animation-timing-function: var(--ease-out);
+		to {
+			transform: translateY(100%);
+			clip-path: inset(-10% -10% 100% -10%);
+			opacity: 1;
 		}
-		56% {
-			transform: translateY(-4px) rotate(4deg);
-			animation-timing-function: ease-in-out;
+	}
+	/* One plank of a road. */
+	@keyframes lay {
+		from {
+			transform: translateY(-18px) scale(1.25);
+			opacity: 0;
 		}
-		78% {
-			transform: rotate(-1.5deg);
-			animation-timing-function: ease-in-out;
-		}
-		100% {
-			transform: none;
+		60% {
+			opacity: 1;
 		}
 	}
 	@keyframes loom {
 		from {
 			transform: scale(0.4);
-			opacity: 0;
-		}
-	}
-	/* What stood where the piece comes down. */
-	@keyframes crushed {
-		0%,
-		78% {
-			transform: none;
-			opacity: 1;
-		}
-		100% {
-			transform: scale(1.2, 0.3);
 			opacity: 0;
 		}
 	}

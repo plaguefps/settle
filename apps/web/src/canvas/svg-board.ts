@@ -322,8 +322,8 @@ export const svgBoard = <M>({ board, pieces, placed, rolled, ariaLabel, h }: Svg
 				const isCity = piece.kind === "city"
 				const paint = paintOf(piece.seat)
 				const origin = { x: 0, y: 0 }
-				const { shadow, body } = (isCity ? city : settlement)(h, origin, paint)
-				const lands = placed.includes(key)
+				const { shadow, parts } = (isCity ? city : settlement)(h, origin, paint)
+				const rises = placed.includes(key)
 
 				return {
 					y: at.y,
@@ -336,17 +336,25 @@ export const svgBoard = <M>({ board, pieces, placed, rolled, ariaLabel, h }: Svg
 							transform: translate(at),
 						})
 						.children(
-							// The settlement a city replaces stands until the city comes down on it.
-							...(lands && isCity
+							h.g.class(cn(rises && "on-middle animate-loom")).children(...shadow),
+							// The settlement a city replaces goes into the ground as the city comes out of it.
+							...(rises && isCity
 								? [
 										h.g
-											.class(cn("on-ground animate-crushed opacity-0"))
-											.children(...settlement(h, origin, paint).body),
+											.class(cn("on-ground animate-sink opacity-0"))
+											.children(...Array.flatten(settlement(h, origin, paint).parts)),
 									]
 								: []),
-							h.g.class(cn(lands && "on-middle animate-loom")).children(...shadow),
-							h.g.class(cn(lands && "on-ground animate-drop")).children(...body),
-							...(lands
+							h.g.class(cn(rises && "on-ground animate-topped")).children(
+								...Array.map(parts, (part, index) =>
+									h.g
+										.class(cn(rises && "on-ground animate-raise"))
+										// A city's house comes first, and its tower after.
+										.style({ animationDelay: `${(parts.length - 1 - index) * 160}ms` })
+										.children(...part),
+								),
+							),
+							...(rises
 								? [
 										dust(h, {
 											at: { x: 0, y: 9 },
@@ -397,28 +405,31 @@ export const svgBoard = <M>({ board, pieces, placed, rolled, ariaLabel, h }: Svg
 			),
 			...glows,
 			h.g.attr("data-slot", "board-roads").children(
-				...Array.map(pieces.roads, piece => {
+				...Array.map(pieces.roads, (piece, roadIndex) => {
 					const ends = edgeEnds(board, piece.edge)
-					const [a, b] = ends
-					const { shadow, body } = road(h, ends, paintOf(piece.seat))
-					const lands = placed.includes(piece.edge)
+					const { shadow, body, planksAt } = road(h, ends, paintOf(piece.seat))
 
-					return h.g
+					const drawn = h.g
 						.key(piece.edge)
 						.attrs({ "data-slot": "board-road", "data-edge-id": piece.edge })
-						.children(
-							h.g.class(cn(lands && "on-middle animate-loom")).children(...shadow),
-							...(lands
-								? [
-										dust(h, {
-											at: middle(ends),
-											reach: { x: (b.x - a.x) * 0.33, y: (b.y - a.y) * 0.33 },
-											bothSides: true,
-										}),
-									]
-								: []),
-							h.g.class(cn(lands && "on-middle animate-drop-flat")).children(...body),
-						)
+
+					if (!placed.includes(piece.edge)) return drawn.children(...shadow, ...body)
+
+					// The road is drawn once for each plank and cut to it, so the planks can be laid one by one.
+					return drawn.children(
+						h.g.class(cn("on-middle animate-loom")).children(...shadow),
+						...Array.flatMap(planksAt, (points, index) => {
+							const id = `plank-${roadIndex}-${index}`
+
+							return [
+								h.clipPath.id(id).children(h.polygon.attrs({ points })),
+								h.g
+									.class(cn("on-middle animate-lay"))
+									.style({ animationDelay: `${index * 75}ms` })
+									.children(h.g.attr("clip-path", `url(#${id})`).children(...body)),
+							]
+						}),
+					)
 				}),
 			),
 			h.g.attr("data-slot", "board-buildings").children(...Array.map(standing, ({ node }) => node)),

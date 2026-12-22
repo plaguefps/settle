@@ -440,18 +440,22 @@ const tower = <M>(h: Html.H<M>, { at, tall, paint }: TowerInput) => {
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a drawing, called with the parent's h as every view is.
 export const settlement = <M>(h: Html.H<M>, at: Point, paint: Paint) => ({
 	shadow: shadow(h, at, 16),
-	body: [
-		...house(h, { at, size: 1, tall: 8.5, paint }),
-		...chimney(h, { x: at.x + 4.8, y: at.y - 3 }, [12.5, 17.5]),
+	/** Its parts, in the order they are drawn. */
+	parts: [
+		[
+			...house(h, { at, size: 1, tall: 8.5, paint }),
+			...chimney(h, { x: at.x + 4.8, y: at.y - 3 }, [12.5, 17.5]),
+		],
 	],
 })
 
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a drawing, called with the parent's h as every view is.
 export const city = <M>(h: Html.H<M>, at: Point, paint: Paint) => ({
 	shadow: shadow(h, at, 23),
-	body: [
-		...tower(h, { at: { x: at.x - 9, y: at.y - 2 }, tall: 19, paint }),
-		...house(h, { at: { x: at.x + 7.5, y: at.y + 4 }, size: 0.95, tall: 8.5, paint }),
+	/** Its parts, in the order they are drawn. */
+	parts: [
+		tower(h, { at: { x: at.x - 9, y: at.y - 2 }, tall: 19, paint }),
+		house(h, { at: { x: at.x + 7.5, y: at.y + 4 }, size: 0.95, tall: 8.5, paint }),
 	],
 })
 
@@ -540,7 +544,15 @@ export const road = <M>(h: Html.H<M>, [a, b]: readonly [Point, Point], paint: Pa
 		}),
 	]
 
-	return { shadow, body }
+	/** The part of the board each plank covers, with room for its thickness and its ink. */
+	const planksAt = Array.map(Array.range(0, planks - 1), index => {
+		const start = index === 0 ? -l - 4 : -l + (index / planks) * l * 2
+		const end = index === planks - 1 ? l + 4 : -l + ((index + 1) / planks) * l * 2
+
+		return text([on(start, 16), on(end, 16), on(end, -16), on(start, -16)])
+	})
+
+	return { shadow, body, planksAt }
 }
 
 /** A hooded thief in a long cloak. */
@@ -622,12 +634,19 @@ const lyingRoad = [
 /** One piece on its own, off the board. The consumer sizes it. */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a drawing, called with the parent's h as every view is.
 export const pieceArt = <M>(h: Html.H<M>, kind: PieceKind, color: SeatColor) => {
-	const { shadow, body } =
-		kind === "road"
-			? road(h, lyingRoad, seatPaint[color])
-			: (kind === "city" ? city : settlement)(h, { x: 0, y: 0 }, seatPaint[color])
+	const art = h.svg.attrs({ viewBox: "-31 -42 64 60", "aria-hidden": "true" })
 
-	return h.svg
-		.attrs({ viewBox: "-31 -42 64 60", "aria-hidden": "true" })
-		.children(...shadow, ...body)
+	if (kind === "road") {
+		const { shadow, body } = road(h, lyingRoad, seatPaint[color])
+
+		return art.children(...shadow, ...body)
+	}
+
+	const { shadow, parts } = (kind === "city" ? city : settlement)(
+		h,
+		{ x: 0, y: 0 },
+		seatPaint[color],
+	)
+
+	return art.children(...shadow, ...Array.flatten(parts))
 }

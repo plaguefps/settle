@@ -45,7 +45,11 @@ export const dust = <M>(h: Html.H<M>, { at, reach, bothSides }: DustInput) => {
 				return h.circle
 					.class(cn("on-middle animate-puff opacity-0"))
 					.attrs({ cx: show(from.x), cy: show(from.y), r: String(size), fill: "#fff3d2" })
-					.style({ "--puff-x": `${show(move.x)}px`, "--puff-y": `${show(move.y)}px` })
+					.style({
+						animationDelay: `${(index % 3) * 190}ms`,
+						"--puff-x": `${show(move.x)}px`,
+						"--puff-y": `${show(move.y)}px`,
+					})
 			}),
 		)
 }

@@ -147,7 +147,7 @@ describe("svgBoard", () => {
 		})
 	})
 
-	it("drops a piece put down while the tab watched, and leaves the others standing", () => {
+	it("raises a building put up while the tab watched, and leaves the others standing", () => {
 		const road = Array.getUnsafe(board.edges, 0)
 		const other = Array.getUnsafe(board.edges, 1)
 		const corner = Array.getUnsafe(board.vertices, 0)
@@ -171,8 +171,8 @@ describe("svgBoard", () => {
 			})
 
 		dropping([], 0)
-		dropping([road.id], 1)
-		dropping([road.id, `${corner.id}:city`], 2)
+		dropping([road.id], 0)
+		dropping([road.id, `${corner.id}:city`], 1)
 		// The settlement that stood there before the city came down is not the city.
 		dropping([`${corner.id}:settlement`], 0)
 	})

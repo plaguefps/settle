@@ -4,6 +4,8 @@ import { Array, Effect, Option, Predicate, String as Str } from "effect"
 import { HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { AppNoDeps } from "../../src/app/application"
+import { Message } from "../../src/app/message"
+import { FlyCard } from "../../src/components/table/flights"
 import { code, origin } from "../fixtures/room-fixture"
 
 type App = typeof AppNoDeps
@@ -130,6 +132,21 @@ export const css = (selector: string): Locate.Locator => {
 		return Array.filter(Locator.elements(root), node => found.has(node))
 	})
 }
+
+/** The cards in the air. */
+export const flyingCards = css('[data-slot="flying-card"]')
+
+/** Lands one of {@link flyingCards}: the element, its mount, and what it reports. */
+export const landingOf = (card: Locate.Node) => {
+	// The view names every card it flies.
+	const id = Option.getOrThrow(attrOf(card, "data-flight-id"))
+
+	return [css(`[data-flight-id="${id}"]`), FlyCard, Message.LandedCard({ id })] as const
+}
+
+/** Lands every card in the air, as the browser does once each has flown. */
+export const landCards = (s: Tab): Tab =>
+	Array.reduce(s.all(flyingCards), s, (tab, card) => tab.mounted(...landingOf(card)))
 
 type RefKey = { readonly key: string }
 

@@ -24,7 +24,14 @@ export type Table =
 
 type Ui = Pick<
 	AppModel,
-	"placementError" | "buildKind" | "lastRoll" | "log" | "harvest" | "historyOpen" | "scoreOpen"
+	| "placementError"
+	| "buildKind"
+	| "lastRoll"
+	| "log"
+	| "harvest"
+	| "flights"
+	| "historyOpen"
+	| "scoreOpen"
 >
 
 export type Screen = {

@@ -19,6 +19,7 @@ import { TradeDraft, tradeOptions } from "../trade/trade-draft"
 import { button } from "../ui/styles"
 import { bank } from "./bank"
 import { diceSpot } from "./dice"
+import { flyingCards } from "./flights"
 import { finalScore } from "./score"
 import { type Player, playersOf, ownSeat, seat, type Speech } from "./seats"
 import { turnError, turnStatus } from "./turn-status"
@@ -312,6 +313,7 @@ export const tableSection = <R = never>({ screen, banner, corner, clock, h }: Ta
 			}),
 			bank({ table, seats: players, h }),
 			corner,
+			flyingCards({ screen, h }),
 			...(table.kind === "playing"
 				? [finalScore({ view: table.view, open: ui.scoreOpen, h })]
 				: []),

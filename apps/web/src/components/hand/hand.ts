@@ -4,6 +4,7 @@ import { type CardVector, DevelopmentCard, type PlayerView } from "@settle/game-
 import { type Resource } from "@settle/game-model"
 import { cva } from "class-variance-authority"
 import { Array, Option } from "effect"
+import { landedHand } from "../../app/events/flights"
 import { Message } from "../../app/message"
 import { type Screen } from "../../app/table/screen"
 import { addCard, noCards } from "../../lib/cards"
@@ -38,6 +39,7 @@ const stackFace = (h: Html.H<Message>, resource: Resource, count: number) => [
 	...Array.makeBy(Math.min(count, 5), layer =>
 		h.span
 			.key(String(layer))
+			.attr("data-slot", "card")
 			.class(
 				cn(
 					cardFace({ resource }),
@@ -51,6 +53,7 @@ const stackFace = (h: Html.H<Message>, resource: Resource, count: number) => [
 	),
 	h.span
 		.key("count")
+		.attr("data-slot", "count")
 		.class(count > 1 ? cardBadge : cn("sr-only"))
 		.children(h.span.children(String(count), h.span.class(cn("sr-only")).children(` ${resource}`))),
 ]
@@ -58,17 +61,29 @@ const stackFace = (h: Html.H<Message>, resource: Resource, count: number) => [
 type ResourceStacksInput = {
 	readonly screen: Screen
 	readonly hand: CardVector
+	/** The same hand without the cards still in the air. */
+	readonly landed: CardVector
 	/** The trade this seat may put together, on a view that lets it. */
 	readonly draft: Option.Option<Draft>
 	readonly place: (index: number) => number
 	readonly h: Html.H<Message>
 }
 
-const resourceStacks = ({ screen: { table }, hand, draft, place, h }: ResourceStacksInput) => {
+const resourceStacks = ({
+	screen: { table },
+	hand,
+	landed,
+	draft,
+	place,
+	h,
+}: ResourceStacksInput) => {
 	const mayOpen = table.kind === "playing" && table.view.turn.kind === "actions"
 
 	const stack = (resource: Resource): View.Content<Message> => {
-		const face = stackFace(h, resource, hand[resource])
+		// The hand has made room for a first card that is still on its way.
+		if (landed[resource] === 0) return h.span.key("room").class(stackClass)
+
+		const face = stackFace(h, resource, landed[resource])
 
 		const button = () =>
 			h.button
@@ -107,9 +122,10 @@ const resourceStacks = ({ screen: { table }, hand, draft, place, h }: ResourceSt
 		.class(cn("flex items-end empty:hidden"))
 		.children(
 			...Array.map(held(hand), (resource, index) =>
-				holder(h, resource, { from: place(index), count: hand[resource] }).children(
-					stack(resource),
-				),
+				holder(h, resource, { from: place(index), count: Math.max(1, landed[resource]) })
+					.attr("data-resource", resource)
+					.attr("aria-hidden", landed[resource] === 0 ? "true" : "false")
+					.children(stack(resource)),
 			),
 		)
 }
@@ -226,7 +242,8 @@ type HandInput = {
 /** This seat's own cards, fanned. On its turn, pressing a resource starts a trade with it. */
 export const handFan = ({ screen, draft, choice, h }: HandInput) => {
 	const { table } = screen
-	const { hand } = table.view.own
+	const { id, hand } = table.view.own
+	const landed = landedHand({ flights: screen.ui.flights, seat: id })(hand)
 	const stacks = held(hand).length
 
 	const cards =
@@ -244,7 +261,7 @@ export const handFan = ({ screen, draft, choice, h }: HandInput) => {
 		.attr("aria-label", "Your hand")
 		.class(cn("mb-2 flex min-h-29.5 max-w-full items-end justify-center phone:min-h-24"))
 		.children(
-			resourceStacks({ screen, hand, draft, place: index => index - middle, h }),
+			resourceStacks({ screen, hand, landed, draft, place: index => index - middle, h }),
 			...(table.kind === "playing"
 				? Option.match(choice, {
 						onNone: () => [],

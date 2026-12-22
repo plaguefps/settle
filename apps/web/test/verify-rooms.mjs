@@ -270,6 +270,8 @@ const openRoom = (browser, count) =>
 		for (const id of Array.take(ids, count)) {
 			const context = yield* p(() =>
 				browser.newContext({
+					// A journey reads each hand as soon as its view arrives, so no card may still be in the air.
+					reducedMotion: "reduce",
 					viewport: { width: 1280, height: 800 },
 					hasTouch: true,
 					recordVideo: { dir: `${evidence}/${journey}-${count}-seat-${id}` },
@@ -2165,6 +2167,8 @@ const soloJourney = browser =>
 	Effect.gen(function* () {
 		const context = yield* p(() =>
 			browser.newContext({
+				// A journey reads each hand as soon as its view arrives, so no card may still be in the air.
+				reducedMotion: "reduce",
 				viewport: { width: 1280, height: 800 },
 				recordVideo: { dir: `${evidence}/solo` },
 			}),
@@ -2332,6 +2336,8 @@ const hostRoom = (browser, name) =>
 	Effect.gen(function* () {
 		const context = yield* p(() =>
 			browser.newContext({
+				// A journey reads each hand as soon as its view arrives, so no card may still be in the air.
+				reducedMotion: "reduce",
 				viewport: { width: 1280, height: 900 },
 				recordVideo: { dir: `${evidence}/${name}` },
 			}),

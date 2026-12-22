@@ -1,6 +1,7 @@
 import type { TradeTerms } from "@settle/game-engine"
 import { seatName } from "@settle/web/src/lib/wording"
 import { byId } from "@settle/web/test/harness/play"
+import { flyingCards, landingOf } from "@settle/web/test/harness/scene"
 import { Array, Effect, Option, Record, String as Str } from "effect"
 import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
@@ -87,15 +88,22 @@ const ownHand = Locator.attr("data-slot", "resources")
 
 /** The page lists `hand` as the player's own. */
 const showsHand = ({ page }: Tab, hand: Hand) =>
-	page.expect(ownHand).toHaveText(
-		Array.join(
-			Array.map(
-				Array.filter(resources, each => hand[each] > 0),
-				each => `${hand[each]} ${each}`,
+	Effect.gen(function* () {
+		// The test host runs no animation, so the cards of earlier rolls land here.
+		yield* Effect.forEach(page.root.all(flyingCards), card => page.mounted(...landingOf(card)), {
+			concurrency: 1,
+			discard: true,
+		})
+		yield* page.expect(ownHand).toHaveText(
+			Array.join(
+				Array.map(
+					Array.filter(resources, each => hand[each] > 0),
+					each => `${hand[each]} ${each}`,
+				),
+				"",
 			),
-			"",
-		),
-	)
+		)
+	})
 
 /** Lets the bots move until a bot opens an offer asking for cards seat A holds. Seat A declines any other offer and idles through its own turns. */
 const untilAsked = (table: Table, A: Tab) =>

@@ -25,7 +25,7 @@ import {
 	type RoomStage,
 	type ServerMessage,
 } from "@settle/protocol"
-import { Array, Option, Result, Schema, String as Str } from "effect"
+import { Array, Option, Predicate, Result, Schema, String as Str } from "effect"
 import { Component, Renderer } from "effect/ui"
 import { HtmlCommand } from "effect/ui/html"
 import { ShowNews } from "../../src/app/events/news"
@@ -34,7 +34,7 @@ import { AwaitReply, SendFrame, type AppModel } from "../../src/app/root"
 import { PlaySounds, StopSound } from "../../src/audio/player"
 import { seatedWith } from "../fixtures/room-fixture"
 import { fold, type Issued } from "../harness/fold"
-import { refOf, type Tab } from "../harness/scene"
+import { landCards, refOf, type Tab } from "../harness/scene"
 
 export type Table =
 	| { readonly kind: "placing"; readonly setup: Setup }
@@ -60,6 +60,9 @@ const stageOf = (table: Table, viewer: SeatId, action: Option.Option<LastAction>
 				view: projectFor({ game: table.game, viewer }),
 				action,
 			}
+
+/** Only a scene draws the cards in the air, and holds them until a step lands them. */
+const isTab = (s: Steps.Steps.Any | Tab): s is Tab => Predicate.hasProperty(s, "mounted")
 
 /** A step a story or scene pipes through, keeping the caller's cursor type. */
 type Step = <S extends Steps.Steps.Any>(s: S) => S
@@ -244,6 +247,8 @@ export const rollingRoom = ({ table: initial, dice, watching }: RollingRoomInput
 
 				if (command.name === ShowNews.key) s.resolve(ShowNews, Component.noop)
 			}
+
+			if (isTab(s)) landCards(s)
 		}
 
 		return s
@@ -300,12 +305,15 @@ export const rollingRoom = ({ table: initial, dice, watching }: RollingRoomInput
 		watched: viewer => {
 			const tab = Option.getOrThrow(Option.fromNullishOr(watched.get(viewer)))
 
-			return fold(
+			const { model, commands } = fold(
 				tab.start,
 				Array.map(tab.frames, frame =>
 					Message.ReceivedFrame({ epoch: tab.start.epoch, message: frame }),
 				),
 			)
+
+			// Read once every card has landed.
+			return { model: { ...model, flights: [] }, commands }
 		},
 	}
 }

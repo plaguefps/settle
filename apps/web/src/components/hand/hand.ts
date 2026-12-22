@@ -1,11 +1,6 @@
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
-import {
-	type CardVector,
-	DevelopmentCard,
-	type PlayDevelopmentAttempt,
-	type PlayerView,
-} from "@settle/game-engine"
+import { type CardVector, DevelopmentCard, type PlayerView } from "@settle/game-engine"
 import { type Resource } from "@settle/game-model"
 import { cva } from "class-variance-authority"
 import { Array, Option } from "effect"
@@ -15,22 +10,10 @@ import { addCard, noCards } from "../../lib/cards"
 import { cn } from "../../lib/cn"
 import { developmentWords } from "../../lib/wording"
 import { type Draft } from "../trade/trade"
-import { glyph } from "../ui/glyph"
+import { developmentPicture, glyph } from "../ui/glyph"
 import { cardFace, countChip, focusRing, held } from "../ui/styles"
-import { type Choice } from "./mats"
-
-type PlayKind = PlayDevelopmentAttempt["kind"]
-
-type CardWords = { readonly play: Option.Option<PlayKind>; readonly does: string }
-
-/** What each development card does, in the few words that fit on it. */
-const cardWords = {
-	knight: { play: Option.some("play-knight"), does: "Move the robber" },
-	"road-building": { play: Option.some("play-road-building"), does: "Place 2 free roads" },
-	"year-of-plenty": { play: Option.some("play-year-of-plenty"), does: "Take any 2 cards" },
-	monopoly: { play: Option.some("play-monopoly"), does: "Take all of one kind" },
-	"victory-point": { play: Option.none(), does: "1 point" },
-} as const satisfies { readonly [Card in DevelopmentCard]: CardWords }
+import { playsOf } from "./card-choice"
+import { type Choice, playOf } from "./mats"
 
 type Fan = { readonly from: number; readonly count: number }
 
@@ -131,19 +114,13 @@ const resourceStacks = ({ screen: { table }, hand, draft, place, h }: ResourceSt
 		)
 }
 
-const developmentFace = cva(
-	"relative flex h-28 w-23 flex-col justify-between rounded-xl border-5 border-white px-1.75 py-2 text-left shadow-card laptop:h-23 laptop:w-19 laptop:border-4 laptop:px-1.25 laptop:py-1.5 phone:h-20.5 phone:w-17 phone:rounded-lg phone:border-3 phone:p-1.25",
-	{
-		variants: {
-			playable: {
-				true: cn(
-					focusRing,
-					"bg-dev text-white transition-transform duration-160 ease-out enabled:active:scale-98",
-				),
-				false: "bg-dev-rest text-dev-ink",
-			},
-		},
-	},
+/** A development card's frame, by whether this seat may play it now. */
+const developmentCard = cva(
+	cn(
+		focusRing,
+		"relative block h-28 w-23 rounded-xl transition-transform duration-160 ease-out enabled:active:scale-98 laptop:h-23 laptop:w-19 phone:h-20.5 phone:w-17 phone:rounded-lg",
+	),
+	{ variants: { playable: { true: "shadow-playable", false: "shadow-card" } } },
 )
 
 type Held = { readonly card: DevelopmentCard; readonly count: number; readonly fresh: boolean }
@@ -158,62 +135,70 @@ const grouped = (cards: ReadonlyArray<DevelopmentCard>, fresh: boolean): Readonl
 		({ count }) => count > 0,
 	)
 
-const playsOf = (view: PlayerView) =>
-	view.turn.kind === "actions" || view.turn.kind === "awaiting-roll" ? view.turn.plays : []
-
 type DevelopmentCardsInput = {
 	readonly cards: ReadonlyArray<Held>
-	readonly screen: Screen
 	readonly view: PlayerView
 	readonly choice: Choice
 	readonly place: (index: number) => number
 	readonly h: Html.H<Message>
 }
 
-/** The development cards this seat holds. One it may play now is a button. */
-const developmentCards = ({ cards, screen, view, choice, place, h }: DevelopmentCardsInput) => {
+/** The development cards this seat holds. Pressing one opens what it does, and the button that plays it. */
+const developmentCards = ({ cards, view, choice, place, h }: DevelopmentCardsInput) => {
 	const plays = playsOf(view)
 
-	const drawn = ({ card, count, fresh }: Held): View.Content<Message> => {
-		const { play, does } = cardWords[card]
-		const { name } = developmentWords[card]
+	const drawn = ({ card, count, fresh }: Held) => {
+		const { name, does } = developmentWords[card]
+		const soon = fresh && card !== "victory-point"
+		const playable = !fresh && Option.isSome(playOf(card)(plays))
 
-		const face = [
-			h.span
-				.class(
-					cn("text-15 leading-tight font-extrabold tracking-tight laptop:text-13 phone:text-13"),
-				)
-				.children(count > 1 ? `${name} ×${count}` : name),
-			h.span.class(cn("sr-only")).children(". "),
-			h.span
-				.class(cn("text-13 leading-tight font-medium laptop:text-12 phone:text-11"))
-				.children(fresh && Option.isSome(play) ? "Next turn" : does),
-		]
-
-		return play.pipe(
-			Option.filter(() => !fresh),
-			Option.flatMap(kind => Array.findFirst(plays, play => play.kind === kind)),
-			Option.match({
-				onNone: () =>
-					h.span
-						.key("lying")
-						.class(developmentFace({ playable: false }))
-						.children(...face),
-				onSome: attempt => {
-					const button = h.button
-						.key("press")
-						.id(attempt.kind)
-						.attr("type", "button")
-						.attr("aria-label", `Play ${name}`)
-						.class(developmentFace({ playable: true }))
-						.children(...face)
-
-					return attempt.kind === "play-monopoly" || attempt.kind === "play-year-of-plenty"
-						? choice.open(button, attempt.kind)
-						: button.disabled(screen.busy).on("click", Message.AttemptedTurn({ attempt }))
-				},
-			}),
-		)
+		return choice
+			.open(
+				h.button
+					.key("press")
+					.id(`card-${card}${fresh ? "-new" : ""}`)
+					.attr("type", "button")
+					.class(developmentCard({ playable })),
+				{ card, fresh },
+			)
+			.children(
+				h.span
+					.class(
+						cn(
+							"flex size-full flex-col overflow-hidden rounded-xl border-5 border-white bg-white laptop:border-4 phone:rounded-lg phone:border-3",
+						),
+					)
+					.children(
+						h.span
+							.class(cn("block min-h-0 flex-1", soon && "opacity-75 saturate-35"))
+							.children(developmentPicture(h, card)),
+						h.span
+							.class(
+								cn(
+									"grid min-h-5.5 flex-none place-items-center border-t-2 border-ink bg-paper px-1.5 text-13 leading-none font-extrabold tracking-tight text-balance text-ink laptop:min-h-5 laptop:text-12 phone:min-h-4.5 phone:px-1 phone:text-11",
+								),
+							)
+							.children(
+								h.span.children(
+									name,
+									...(count > 1 ? [h.span.class(cn("sr-only")).children(` ×${count}`)] : []),
+								),
+							),
+					),
+				h.span.class(cn("sr-only")).children(". "),
+				h.span
+					.class(
+						soon
+							? cn(
+									"absolute top-2 left-1/2 -translate-x-1/2 rounded-md bg-ink px-1.5 py-1 text-11 leading-none font-bold whitespace-nowrap text-white",
+								)
+							: cn("sr-only"),
+					)
+					.children(soon ? "Next turn" : does),
+				...(count > 1
+					? [h.span.attr("aria-hidden", "true").class(cardBadge).children(String(count))]
+					: []),
+			)
 	}
 
 	return h.ul
@@ -266,7 +251,6 @@ export const handFan = ({ screen, draft, choice, h }: HandInput) => {
 						onSome: choice => [
 							developmentCards({
 								cards,
-								screen,
 								view: table.view,
 								choice,
 								place: index => stacks + index - middle,

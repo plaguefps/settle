@@ -38,6 +38,9 @@ const evidence = process.env.ROOM_EVIDENCE || "/tmp/settle-room-evidence"
 
 const journey = process.env.ROOM_JOURNEY || "setup"
 
+/** Recording a video of each tab halves the speed of a journey, so it is asked for. */
+const videos = process.env.ROOM_VIDEO === "1"
+
 const ids = ["A", "B", "C", "D"]
 
 /** What the page calls each seat: the colour it plays. */
@@ -267,13 +270,17 @@ const sync = seats =>
 			Array.every(seats, seat => versionOf(seat) === versionOf(seats[0])),
 		)
 
-		for (const { page } of seats)
-			yield* p(() =>
-				page.evaluate(
-					// oxlint-disable-next-line effecttsgo/new-promise -- Runs in the page, where effect is not loaded.
-					() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+		yield* p(() =>
+			Promise.all(
+				Array.map(seats, ({ page }) =>
+					page.evaluate(
+						() =>
+							// oxlint-disable-next-line effecttsgo/new-promise -- Runs in the page, where effect is not loaded.
+							new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+					),
 				),
-			)
+			),
+		)
 	})
 
 const openRoom = (browser, count) =>
@@ -284,7 +291,7 @@ const openRoom = (browser, count) =>
 			const context = yield* newPlayer(browser, {
 				viewport: { width: 1280, height: 800 },
 				hasTouch: true,
-				recordVideo: { dir: `${evidence}/${journey}-${count}-seat-${id}` },
+				video: `${journey}-${count}-seat-${id}`,
 			})
 
 			const page = yield* p(() => context.newPage())
@@ -377,8 +384,10 @@ const canvasPoint = (page, id) =>
 		}
 	})
 
-/** One player's browser: a cookie jar of its own. */
-const newPlayer = (browser, options) =>
+const players = []
+
+/** One player's browser: a cookie jar of its own. `video` names the folder for its video. */
+const newPlayer = (browser, { video, ...options }) =>
 	Effect.gen(function* () {
 		const context = yield* p(() =>
 			browser.newContext({
@@ -386,9 +395,12 @@ const newPlayer = (browser, options) =>
 				ignoreHTTPSErrors: browserName === "webkit",
 				// A journey reads each hand as soon as its view arrives, so no card may still be in the air.
 				reducedMotion: "reduce",
+				...(videos && { recordVideo: { dir: `${evidence}/${video}` } }),
 				...options,
 			}),
 		)
+
+		players.push(context)
 
 		// Players have no DevTools panel. In Firefox, Tab goes into its iframe and does not come out.
 		yield* p(() =>
@@ -811,13 +823,11 @@ const supplyOf = (page, id) =>
 
 const won = seats =>
 	Effect.gen(function* () {
-		for (const seat of seats) {
-			const text = yield* status(seat.page)
+		const texts = yield* p(() =>
+			Promise.all(Array.map(seats, ({ page }) => page.locator("#turn-status").textContent())),
+		)
 
-			if (/ won with /.test(text)) return true
-		}
-
-		return false
+		return Array.some(texts, text => / won with /.test(text))
 	})
 
 const freeRoads = (page, tally) =>
@@ -2211,7 +2221,7 @@ const soloJourney = browser =>
 	Effect.gen(function* () {
 		const context = yield* newPlayer(browser, {
 			viewport: { width: 1280, height: 800 },
-			recordVideo: { dir: `${evidence}/solo` },
+			video: "solo",
 		})
 
 		const tabs = []
@@ -2376,7 +2386,7 @@ const hostRoom = (browser, name) =>
 	Effect.gen(function* () {
 		const context = yield* newPlayer(browser, {
 			viewport: { width: 1280, height: 900 },
-			recordVideo: { dir: `${evidence}/${name}` },
+			video: name,
 		})
 
 		const tab = yield* openTab(context)
@@ -2532,6 +2542,16 @@ const deleteJourney = browser =>
 		yield* p(() => kept.context.close())
 	})
 
+/** Captures every open tab, as a failed journey left it. */
+const captureFailure = p(() =>
+	Promise.allSettled(
+		Array.map(
+			Array.flatMap(players, context => context.pages()),
+			(page, index) => page.screenshot({ path: `${evidence}/failed-${index}.png`, timeout: 10000 }),
+		),
+	),
+)
+
 const verify = Effect.acquireUseRelease(
 	p(() =>
 		browserType.launch({
@@ -2564,7 +2584,7 @@ const verify = Effect.acquireUseRelease(
 										? deleteJourney(browser)
 										: setupJourney(browser)
 			assert.deepEqual(errors, [])
-		}),
+		}).pipe(Effect.onError(() => captureFailure)),
 	browser => p(() => browser.close()),
 )
 

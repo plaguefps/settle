@@ -24,7 +24,9 @@ jobs:
           - name: Check
             run: vp check --deny-warnings
           - name: Test
-            run: vpr test
+            run: vpr test:unit
+          - name: Test (e2e)
+            run: vpr test:e2e
           - name: Build
             run: vpr build
     steps:
@@ -39,13 +41,15 @@ jobs:
       - run: ${{ matrix.run }}
 
   browsers:
-    name: Browser (${{ matrix.browser }})
+    name: Browser (${{ matrix.browser }}, ${{ matrix.journeys }})
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
+        # A runner has two cores, enough for one journey at a time. The whole game takes as long as the rest.
+        journeys: [game, setup parity]
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -56,12 +60,12 @@ jobs:
           run-install: false
       - run: vp install --frozen-lockfile
       - run: vp run --filter @settle/web browsers:install --with-deps ${{ matrix.browser }}
-      - run: vpr test:browsers ${{ matrix.browser }}
+      - run: vpr test:browsers ${{ matrix.browser }} ${{ matrix.journeys }}
         env:
           ROOM_EVIDENCE: ${{ runner.temp }}/browsers
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
-          name: browser-${{ matrix.browser }}
+          name: browser-${{ matrix.browser }}-${{ matrix.journeys }}
           path: ${{ runner.temp }}/browsers
           retention-days: 7

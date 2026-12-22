@@ -1,15 +1,9 @@
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
-import {
-	type CardVector,
-	DevelopmentCard,
-	type PlayDevelopmentAttempt,
-	type PlayerView,
-} from "@settle/game-engine"
+import { type CardVector, DevelopmentCard, type PlayerView } from "@settle/game-engine"
 import { type Resource } from "@settle/game-model"
-import { cva } from "class-variance-authority"
 import { Array, Option } from "effect"
-import { landedHand } from "../../app/events/flights"
+import { arrivingAt, landedHand } from "../../app/events/flights"
 import { Message } from "../../app/message"
 import { type Screen } from "../../app/table/screen"
 import { addCard, noCards } from "../../lib/cards"
@@ -18,20 +12,8 @@ import { developmentWords } from "../../lib/wording"
 import { type Draft } from "../trade/trade"
 import { glyph } from "../ui/glyph"
 import { cardFace, countChip, focusRing, held } from "../ui/styles"
+import { cardWords, developmentFace, developmentText } from "./development-card"
 import { type Choice } from "./mats"
-
-type PlayKind = PlayDevelopmentAttempt["kind"]
-
-type CardWords = { readonly play: Option.Option<PlayKind>; readonly does: string }
-
-/** What each development card does, in the few words that fit on it. */
-const cardWords = {
-	knight: { play: Option.some("play-knight"), does: "Move the robber" },
-	"road-building": { play: Option.some("play-road-building"), does: "Place 2 free roads" },
-	"year-of-plenty": { play: Option.some("play-year-of-plenty"), does: "Take any 2 cards" },
-	monopoly: { play: Option.some("play-monopoly"), does: "Take all of one kind" },
-	"victory-point": { play: Option.none(), does: "1 point" },
-} as const satisfies { readonly [Card in DevelopmentCard]: CardWords }
 
 type Fan = { readonly from: number; readonly count: number }
 
@@ -147,21 +129,6 @@ const resourceStacks = ({
 		)
 }
 
-const developmentFace = cva(
-	"relative flex h-28 w-23 flex-col justify-between rounded-xl border-5 border-white px-1.75 py-2 text-left shadow-card laptop:h-23 laptop:w-19 laptop:border-4 laptop:px-1.25 laptop:py-1.5 phone:h-20.5 phone:w-17 phone:rounded-lg phone:border-3 phone:p-1.25",
-	{
-		variants: {
-			playable: {
-				true: cn(
-					focusRing,
-					"bg-dev text-white transition-transform duration-160 ease-out enabled:active:scale-98",
-				),
-				false: "bg-dev-rest text-dev-ink",
-			},
-		},
-	},
-)
-
 type Held = { readonly card: DevelopmentCard; readonly count: number; readonly fresh: boolean }
 
 const grouped = (cards: ReadonlyArray<DevelopmentCard>, fresh: boolean): ReadonlyArray<Held> =>
@@ -189,22 +156,18 @@ type DevelopmentCardsInput = {
 /** The development cards this seat holds. One it may play now is a button. */
 const developmentCards = ({ cards, screen, view, choice, place, h }: DevelopmentCardsInput) => {
 	const plays = playsOf(view)
+	const arriving = arrivingAt({ flights: screen.ui.flights, seat: view.own.id })
 
 	const drawn = ({ card, count, fresh }: Held): View.Content<Message> => {
-		const { play, does } = cardWords[card]
+		const { play } = cardWords[card]
 		const { name } = developmentWords[card]
+		const onWay = fresh ? Array.filter(arriving, flight => flight.card === card).length : 0
 
-		const face = [
-			h.span
-				.class(
-					cn("text-15 leading-tight font-extrabold tracking-tight laptop:text-13 phone:text-13"),
-				)
-				.children(count > 1 ? `${name} ×${count}` : name),
-			h.span.class(cn("sr-only")).children(". "),
-			h.span
-				.class(cn("text-13 leading-tight font-medium laptop:text-12 phone:text-11"))
-				.children(fresh && Option.isSome(play) ? "Next turn" : does),
-		]
+		// The hand has made room for a first card that is still on its way.
+		if (onWay >= count)
+			return h.span.key("room").class(cn("invisible", developmentFace({ playable: false })))
+
+		const face = developmentText({ card, count: count - onWay, fresh, h })
 
 		return play.pipe(
 			Option.filter(() => !fresh),
@@ -241,7 +204,10 @@ const developmentCards = ({ cards, screen, view, choice, place, h }: Development
 				holder(h, `${item.card}-${item.fresh ? "new" : "ready"}`, {
 					from: place(index),
 					count: 1,
-				}).children(drawn(item)),
+				})
+					.attr("data-card", item.card)
+					.attr("data-fresh", item.fresh ? "true" : "false")
+					.children(drawn(item)),
 			),
 		)
 }

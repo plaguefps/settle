@@ -398,6 +398,37 @@ describe("the cards a move gives away", () => {
 		])
 	})
 
+	it("pay for a development card, which flies from the pile and is named to its buyer alone", () => {
+		const before = purchaseGame()
+
+		const after = moved(before, "A", ({ turn }) => {
+			if (turn.kind !== "actions") throw new Error("Expected actions")
+
+			return Option.getOrThrow(turn.buy)
+		})
+
+		const move = {
+			before,
+			after,
+			action: { seat: "A", kind: "buy-development", auto: false, partner: Option.none() },
+		} as const
+
+		for (const viewer of seats)
+			expect(
+				Array.map(Array.take(flightsAfter(move, viewer), 3), ({ card, to }) => ({ card, to })),
+			).toEqual(Array.map(["wool", "grain", "ore"], card => ({ card, to: bank })))
+
+		expect(flightsAfter(move, "A").at(-1)).toMatchObject({
+			card: "knight",
+			from: { kind: "deck" },
+			faceDown: true,
+		})
+		expect(flightsAfter(move, "B").at(-1)).toMatchObject({
+			card: "unknown-development",
+			faceDown: true,
+		})
+	})
+
 	it("fly from the bank for a Year of Plenty", () => {
 		const before = developmentGame({ card: "year-of-plenty", beforeRoll: false })
 

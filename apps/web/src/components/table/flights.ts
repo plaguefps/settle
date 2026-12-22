@@ -1,9 +1,8 @@
 import type { SeatId } from "@settle/game-engine"
 import type { Html } from "effect/ui/html"
-import { Resource } from "@settle/game-model"
 import { Array, Effect, Option, Schema } from "effect"
 import { Mount } from "effect/ui"
-import { type Flight, Spot } from "../../app/events/flights"
+import { type Flight, FlightCard, Spot } from "../../app/events/flights"
 import { Message } from "../../app/message"
 import { type Screen } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
@@ -17,7 +16,7 @@ const find = (root: ParentNode, selector: string) =>
 const backsOf = (page: Document, seat: SeatId) => find(page, `#seat-${seat} [data-slot="backs"]`)
 
 /** What a card lands on: a pile of the bank, another player's fan of backs, or this hand's stack of its kind. */
-const landingOf = (page: Document, spot: Spot, card: Resource) => {
+const landingOf = (page: Document, spot: Spot, card: FlightCard) => {
 	switch (spot.kind) {
 		case "hex":
 			return Option.none()
@@ -47,7 +46,7 @@ const tiltOf = (element: Element) => {
 	return (Math.atan2(b, a) * 180) / Math.PI
 }
 
-type PoseInput = { readonly spot: Spot; readonly card: Resource; readonly node: HTMLElement }
+type PoseInput = { readonly spot: Spot; readonly card: FlightCard; readonly node: HTMLElement }
 
 const poseOf = ({ spot, card, node }: PoseInput): Option.Option<Pose> => {
 	const page = node.ownerDocument
@@ -125,8 +124,17 @@ const isWatched = ({ hidden, defaultView }: Document) =>
  */
 export const FlyCard = Mount.make(
 	"FlyCard",
-	{ args: { id: Schema.String, card: Resource, from: Spot, to: Spot, wait: Schema.Int } },
-	(node: HTMLElement, { id, card, from, to, wait }) =>
+	{
+		args: {
+			id: Schema.String,
+			card: FlightCard,
+			from: Spot,
+			to: Spot,
+			wait: Schema.Int,
+			faceDown: Schema.Boolean,
+		},
+	},
+	(node: HTMLElement, { id, card, from, to, wait, faceDown }) =>
 		Effect.gen(function* () {
 			const page = node.ownerDocument
 
@@ -152,7 +160,16 @@ export const FlyCard = Mount.make(
 
 			// The faces turn inside the card that flies: fading an element flattens what it holds.
 			Option.map(find(node, '[data-slot="faces"]'), faces =>
-				faces.animate([...turning({ from: sideAt(page, from), to: sideAt(page, to) })], timing),
+				faces.animate(
+					[
+						...turning({
+							from: sideAt(page, from),
+							to: sideAt(page, to),
+							over: faceDown ? "back" : "face",
+						}),
+					],
+					timing,
+				),
 			)
 
 			yield* Effect.tryPromise(() => flight.finished).pipe(
@@ -170,22 +187,24 @@ const side = cn(
 	"absolute inset-0 grid place-items-center rounded-xl border-5 border-white shadow-card backface-hidden laptop:border-4 phone:rounded-lg phone:border-3",
 )
 
-const flyingCard = (h: Html.H<Message>, { id, card, from, to, wait }: Flight) =>
+const flyingCard = (h: Html.H<Message>, { id, card, from, to, wait, faceDown }: Flight) =>
 	h.div
 		.key(id)
 		.attrs({ "data-slot": "flying-card", "data-flight-id": id })
 		.class(cn(size, "absolute top-0 left-0 opacity-0 will-change-transform"))
-		.onMount(FlyCard({ id, card, from, to, wait }))
+		.onMount(FlyCard({ id, card, from, to, wait, faceDown }))
 		.children(
 			h.div
 				.attr("data-slot", "faces")
 				.class(cn("absolute inset-0 transform-3d"))
 				.children(
-					h.span
-						.class(cn(cardFace({ resource: card }), side))
-						.children(
-							h.span.class(cn("size-16 laptop:size-12 phone:size-11")).children(glyph(h, card)),
-						),
+					card === "unknown"
+						? h.span.class(cn(side, "bg-back"))
+						: h.span
+								.class(cn(cardFace({ resource: card }), side))
+								.children(
+									h.span.class(cn("size-16 laptop:size-12 phone:size-11")).children(glyph(h, card)),
+								),
 					h.span.class(cn(side, "rotate-y-180 bg-back")),
 				),
 		)

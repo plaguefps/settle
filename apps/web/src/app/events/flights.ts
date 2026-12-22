@@ -14,14 +14,21 @@ export const Spot = Schema.Union([
 
 export type Spot = typeof Spot.Type
 
+/** What flies: a resource card, or one this seat may not know. */
+export const FlightCard = Schema.Literals([...Resource.literals, "unknown"])
+
+export type FlightCard = typeof FlightCard.Type
+
 /** One card on its way over the table. Until it lands, the counts at its end leave it out. */
 export const Flight = Schema.Struct({
 	id: Schema.String,
-	card: Resource,
+	card: FlightCard,
 	from: Spot,
 	to: Spot,
 	/** Milliseconds it waits before it leaves, so cards go one after another. */
 	wait: Schema.Int,
+	/** Whether it crosses the table face down, as a stolen card does. */
+	faceDown: Schema.Boolean,
 })
 
 export type Flight = typeof Flight.Type
@@ -52,6 +59,7 @@ const inTurn =
 
 		return Array.map(routes, (route, index) => ({
 			...route,
+			faceDown: false,
 			wait: Math.round(after + index * gap),
 		}))
 	}
@@ -132,21 +140,71 @@ const rolledIn = (stage: PlayStage, action: Option.Option<LastAction>) =>
 		? Option.some(stage.view.phase.dice[0] + stage.view.phase.dice[1])
 		: Option.none()
 
+type PlayingStage = Extract<RoomStage, { kind: "playing" }>
+
+type TakenInput = {
+	readonly old: PlayingStage
+	readonly next: PlayingStage
+	readonly taker: SeatId
+}
+
+/**
+ * The cards one player took out of the others' hands, by a theft or a Monopoly. Every seat sees how
+ * many moved. Which they were shows only in a hand that gained or lost them.
+ */
+const taken = ({ old, next, taker }: TakenInput): ReadonlyArray<ReadonlyArray<Route>> => {
+	const card = Option.getOrElse(
+		Array.findFirst(
+			Resource.literals,
+			resource => old.view.own.hand[resource] !== next.view.own.hand[resource],
+		),
+		() => "unknown" as const,
+	)
+
+	return Array.map(next.view.seats, ({ id, handCount }) => {
+		const lost = Option.match(
+			Array.findFirst(old.view.seats, seat => seat.id === id),
+			{ onNone: () => 0, onSome: seat => seat.handCount - handCount },
+		)
+
+		return id === taker || lost <= 0
+			? []
+			: Array.replicate({ card, from: seatSpot(id), to: seatSpot(taker) }, lost)
+	})
+}
+
 type ExchangedInput = {
-	readonly old: Extract<RoomStage, { kind: "playing" }>
+	readonly old: PlayingStage
+	readonly next: PlayingStage
 	readonly action: LastAction
 	/** What the bank paid, below zero where it was paid. */
 	readonly paid: CardVector
 }
 
-/** The cards a player's move sent to the bank or to another player. */
-const exchanged = ({ old, action, paid }: ExchangedInput): ReadonlyArray<Leaving> => {
+/** The cards a player's move sent to or from the bank, or from one player to another. */
+const exchanged = ({ old, next, action, paid }: ExchangedInput): ReadonlyArray<Leaving> => {
 	const seat = seatSpot(action.seat)
 	const toBank = carry({ from: seat, to: bankSpot })(cardsOf(resource => -paid[resource]))
 
 	switch (action.kind) {
 		case "discard":
+		case "build":
+		case "buy-development":
 			return inTurn(0)(toBank)
+		case "play-year-of-plenty":
+			return inTurn(0)(carry({ from: bankSpot, to: seat })(paid))
+		case "play-monopoly":
+			// Every hand gives at once, and openly, for the resource was named aloud.
+			return Array.map(
+				Array.flatMap(taken({ old, next, taker: action.seat }), inTurn(0)),
+				leaving => ({ ...leaving, faceDown: leaving.card === "unknown" }),
+			)
+		case "choose-victim":
+		case "retry-theft":
+			return Array.map(
+				Array.flatMap(taken({ old, next, taker: action.seat }), inTurn(0)),
+				leaving => ({ ...leaving, faceDown: true }),
+			)
 		case "maritime":
 			return [
 				...inTurn(0)(toBank),
@@ -192,7 +250,8 @@ const leavingBetween = ({
 		onNone: () =>
 			Option.match(action, {
 				onNone: () => [],
-				onSome: action => exchanged({ old, action, paid }),
+				onSome: action =>
+					after.kind === "playing" ? exchanged({ old, next: after, action, paid }) : [],
 			}),
 		onSome: number =>
 			inTurn(afterDice)(
@@ -213,7 +272,8 @@ const leavingBetween = ({
 
 /**
  * The cards that changed hands between two views: what the tiles paid for a roll or a second
- * settlement in setup, what a player discarded, and both sides of a trade.
+ * settlement in setup, what a player discarded or paid for what they built or bought, both sides of
+ * a trade, and what a theft, a Monopoly or a Year of Plenty brought.
  */
 export const flightsOf = ({ version, ...change }: FlightsOfInput): ReadonlyArray<Flight> =>
 	Array.map(leavingBetween(change), (leaving, index) => ({

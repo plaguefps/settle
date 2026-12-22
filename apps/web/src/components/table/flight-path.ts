@@ -89,19 +89,30 @@ export const flightPath = ({ from, to, emerges }: FlightPathInput): ReadonlyArra
 
 export type Side = "face" | "back"
 
-type TurningInput = { readonly from: Side; readonly to: Side }
+type TurningInput = {
+	readonly from: Side
+	readonly to: Side
+	/** The side it shows as it crosses the table. */
+	readonly over: Side
+}
 
 const turned = (degrees: number) => ({ transform: `perspective(700px) rotateY(${degrees}deg)` })
 
 /**
- * How a card turns on its way. Its face shows as it crosses the table, and it is face down where
- * only its own player may read it: as it leaves another player's hand, and as it joins one.
+ * How a card turns on its way: from the side it showed where it lay, to the side it crosses the
+ * table on, to the side it shows where it lands. It always turns the same way round.
  */
-export const turning = ({ from, to }: TurningInput): ReadonlyArray<Keyframe> => [
-	{ offset: 0, ...turned(from === "back" ? -180 : 0) },
-	{ offset: 0.14, ...turned(from === "back" ? -180 : 0), easing: "ease-in-out" },
-	{ offset: 0.46, ...turned(0) },
-	{ offset: 0.54, ...turned(0), easing: "ease-in-out" },
-	{ offset: 0.88, ...turned(to === "back" ? 180 : 0) },
-	{ offset: 1, ...turned(to === "back" ? 180 : 0) },
-]
+export const turning = ({ from, to, over }: TurningInput): ReadonlyArray<Keyframe> => {
+	const middle = over === "back" ? 180 : 0
+	const start = from === over ? middle : middle - 180
+	const end = to === over ? middle : middle + 180
+
+	return [
+		{ offset: 0, ...turned(start) },
+		{ offset: 0.14, ...turned(start), easing: "ease-in-out" },
+		{ offset: 0.46, ...turned(middle) },
+		{ offset: 0.54, ...turned(middle), easing: "ease-in-out" },
+		{ offset: 0.88, ...turned(end) },
+		{ offset: 1, ...turned(end) },
+	]
+}

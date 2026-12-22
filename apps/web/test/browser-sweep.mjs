@@ -125,7 +125,7 @@ const started = async () => {
 
 const origin = await started()
 
-console.log(`Stack at ${origin}. Logs, screenshots and videos in ${evidence}`)
+console.log(`Stack at ${origin}. Logs and screenshots in ${evidence}`)
 
 /** Plays one journey in one browser, and says whether it passed. */
 const play = async ({ browser, journey }) => {

@@ -48,7 +48,7 @@ type FinalScoreInput = {
 export const finalScore = ({ view, open, h }: FinalScoreInput) =>
 	Dialog(h, {
 		key: "score",
-		props: { open: open && Option.isSome(view.winner), initialFocus: false },
+		props: { open: open && Option.isSome(view.winner) },
 		onEmit: {
 			RequestedOpen: () => Message.ToggledScore({ open: true }),
 			RequestedClose: () => Message.ToggledScore({ open: false }),
@@ -83,11 +83,14 @@ export const finalScore = ({ view, open, h }: FinalScoreInput) =>
 												seat === view.own.id ? "You win!" : `${nameFor(view.own.id)(seat)} wins!`,
 										}),
 									),
-								h.p
-									.ref(TurnStatus)
-									.id("turn-status")
-									.attr("tabindex", String(-1))
-									.class(cn(focusRing, "-mt-2 rounded-md text-center text-soft"))
+								dialog
+									.initialFocus(
+										h.p
+											.ref(TurnStatus)
+											.id("turn-status")
+											.attr("tabindex", String(-1))
+											.class(cn(focusRing, "-mt-2 rounded-md text-center text-soft")),
+									)
 									.children(winnerText(view)),
 								h.ol
 									.attr("data-slot", "score")

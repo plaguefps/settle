@@ -54,9 +54,9 @@ That acceptance established complete play of the rules within milestone five's s
 
 ## Scripted driver
 
-`apps/web/test/verify-rooms.mjs` with `ROOM_JOURNEY=game` is the scripted driver for this journey. It creates a room, joins B and C by the invite link in their own contexts, places setup at the highest-pip legal targets, and then plays real rolls through the page's own controls only, with each piece clicked on the board: builds cities, settlements, and roads at projected targets, buys and plays development cards, makes bank and port exchanges, resolves every seven in the owing tabs, and ends turns. It stops at the first win, then requires every tab to name the same winner and total, focus on `#turn-status` in the winner's tab, no turn controls or targets in any tab, a final score, one hand per tab, and no place named in any log. It records one JSON line per action, a video per seat, and screenshots every ten turns. It does not negotiate between players. Report negotiation from the [trading map](trading.md#players).
+`apps/web/test/verify-rooms.mjs` with `ROOM_JOURNEY=game` is the scripted driver for this journey. It creates a room, joins B and C by the invite link in their own contexts, places setup at the highest-pip legal targets, and then plays real rolls through the page's own controls only, with each piece clicked on the board: builds cities, settlements, and roads at projected targets, buys and plays development cards, makes bank and port exchanges, resolves every seven in the owing tabs, and ends turns. It stops at the first win, then requires every tab to name the same winner and total, focus on `#turn-status` in the winner's tab, no turn controls or targets in any tab, a final score, one hand per tab, and no place named in any log. It records one JSON line per action, a video per seat with `ROOM_VIDEO=1`, and screenshots every ten turns. It does not negotiate between players. Report negotiation from the [trading map](trading.md#players).
 
 ```sh
-ROOM_EVIDENCE="$RUN" vpr test:chromium game
+ROOM_VIDEO=1 ROOM_EVIDENCE="$RUN" vpr test:chromium game
 ```
 

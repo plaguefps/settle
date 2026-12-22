@@ -27,6 +27,7 @@ type Ui = Pick<
 	| "placed"
 	| "placementError"
 	| "buildKind"
+	| "tapped"
 	| "lastRoll"
 	| "log"
 	| "harvest"
@@ -115,9 +116,8 @@ export const screenPieces = ({ table }: Screen): Pieces =>
 
 /**
  * The places this seat may press on the board now, each with the attempt it
- * sends. Setup, free roads and the robber are forced, so theirs always show.
- * A piece to buy shows its places only once the player chose it. Nothing
- * shows while a sent action awaits its reply.
+ * sends. In a normal turn that is every piece the seat can pay for, or only
+ * the kind it chose. There are none while a sent action awaits its reply.
  */
 export const targetsOf = ({ table, ui, busy }: Screen): ReadonlyArray<BoardAttempt> => {
 	if (busy) return []
@@ -143,7 +143,9 @@ export const targetsOf = ({ table, ui, busy }: Screen): ReadonlyArray<BoardAttem
 	switch (turn.kind) {
 		case "actions":
 			return Array.map(
-				Array.filter(turn.builds, ({ target }) => Option.contains(ui.buildKind, target.kind)),
+				Array.filter(turn.builds, ({ target }) =>
+					Option.match(ui.buildKind, { onNone: () => true, onSome: kind => kind === target.kind }),
+				),
 				attempt => ({ kind: "build", attempt }),
 			)
 		case "free-roads":
@@ -154,6 +156,14 @@ export const targetsOf = ({ table, ui, busy }: Screen): ReadonlyArray<BoardAttem
 			return []
 	}
 }
+
+/**
+ * Whether the board marks each place only as the pointer reaches it. It does
+ * for a piece the player has not chosen, which it may never want to buy.
+ * Everything else asks for a place, so all of them show.
+ */
+export const marksOnHover = ({ table, ui }: Screen) =>
+	table.kind === "playing" && table.view.turn.kind === "actions" && Option.isNone(ui.buildKind)
 
 /**
  * A seat's points. The others' hidden Victory Point cards are not known, but

@@ -26,7 +26,7 @@ export const AppNoDeps = AppDef.make({
 	update: updateApp,
 	subscriptions: ({ model }) => [
 		roomSubscription(connectionRequest(model)),
-		Option.isSome(model.buildKind) &&
+		(Option.isSome(model.buildKind) || Option.isSome(model.tapped)) &&
 			HtmlSubscription.shortcuts([{ key: "Escape", message: Message.PressedEscape() }]),
 	],
 	head: ({ model }) => [Head.title(appTitle(model))],

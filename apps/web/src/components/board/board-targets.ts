@@ -1,13 +1,16 @@
+import type { PublicSeat } from "@settle/game-engine"
 import type { Board, HexId } from "@settle/game-model"
 import type { Html } from "effect/ui/html"
 import { cva } from "class-variance-authority"
-import { Array, Option } from "effect"
+import { Array, Option, Result } from "effect"
 import { Message } from "../../app/message"
 import { BoardTargets } from "../../app/refs"
 import { type BoardAttempt, targetId, targetOf } from "../../app/table/board-attempt"
-import { targetsOf, type Screen } from "../../app/table/screen"
+import { marksOnHover, targetsOf, type Screen, type Table } from "../../app/table/screen"
 import { boardView, edgeEnds, hexCenter, middle, vertexPoint } from "../../canvas/board-geometry"
+import { pieceArt } from "../../canvas/solids"
 import { cn } from "../../lib/cn"
+import { focusRing, paper } from "../ui/styles"
 import { hexName } from "./board"
 
 type Target = ReturnType<typeof targetOf>
@@ -29,6 +32,9 @@ const areas = {
 	readonly [Kind in Target["kind"]]: TargetAreaSize
 }
 
+/** A vertex's area among roads. It is smaller, so the road between two open vertices keeps its middle. */
+const vertexAmongRoads: TargetAreaSize = { width: 40, height: 40 }
+
 const names = { settlement: "Settlement", city: "City", road: "Road", hex: "Robber" } as const
 
 const area = cva("group absolute cursor-pointer focus-visible:outline-none", {
@@ -42,18 +48,31 @@ const area = cva("group absolute cursor-pointer focus-visible:outline-none", {
 	},
 })
 
+const vertexMark =
+	"rounded-full border-main bg-white shadow-mark group-hover:bg-lit group-focus-visible:bg-lit"
+
 const mark = cva(
-	"absolute inset-0 m-auto animate-mark border-3 transition-transform duration-160 ease-out group-hover:scale-125 group-focus-visible:scale-125 group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus group-active:scale-95",
+	"absolute inset-0 m-auto animate-mark border-3 transition duration-160 ease-out group-hover:scale-125 group-focus-visible:scale-125 group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus group-active:scale-95",
 	{
 		variants: {
 			kind: {
-				settlement:
-					"size-5/12 rounded-full border-main bg-white shadow-mark group-hover:bg-lit group-focus-visible:bg-lit",
-				city: "size-5/12 rounded-full border-main bg-white shadow-mark group-hover:bg-lit group-focus-visible:bg-lit",
+				settlement: vertexMark,
+				city: vertexMark,
 				road: "h-1/5 w-7/12 rounded-sm border-main bg-white shadow-mark group-hover:bg-lit group-focus-visible:bg-lit",
 				hex: "size-9/12 rounded-full border-dashed border-robber bg-robber/20 group-hover:bg-robber/50 group-focus-visible:bg-robber/50",
 			},
+			/** Whether roads are offered around it. The mark is as large either way. */
+			amongRoads: { true: "", false: "" },
+			/** Whether it waits for the pointer. */
+			onHover: {
+				true: "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
+				false: "",
+			},
 		},
+		compoundVariants: [
+			{ kind: ["settlement", "city"], amongRoads: false, class: "size-5/12" },
+			{ kind: ["settlement", "city"], amongRoads: true, class: "size-7/12" },
+		],
 	},
 )
 
@@ -93,27 +112,102 @@ export const targetLabel = (board: Board) => (target: Target) => {
 
 const percent = (part: number, whole: number) => `${(part / whole) * 100}%`
 
-const targetButton = (board: Board, attempt: BoardAttempt, h: Html.H<Message>) => {
+const isRoad = (attempt: BoardAttempt) => targetOf(attempt).kind === "road"
+
+type TargetInput = {
+	readonly board: Board
+	readonly attempt: BoardAttempt
+	/** Whether the places offered are for roads and for other pieces at once. */
+	readonly mixed: boolean
+	readonly onHover: boolean
+	/** Whether a first tap picked it. */
+	readonly tapped: boolean
+	readonly h: Html.H<Message>
+}
+
+const targetButton = ({ board, attempt, mixed, onHover, tapped, h }: TargetInput) => {
 	const target = targetOf(attempt)
+	const amongRoads = mixed && target.kind !== "road"
 	const { x, y, angle } = placeOf(board, target)
-	const { width, height } = areas[target.kind]
+	const { width, height } = amongRoads ? vertexAmongRoads : areas[target.kind]
 	const id = targetId(attempt)
 
-	return h.button
-		.key(id)
-		.id(`target-${id}`)
-		.attr("type", "button")
-		.attr("aria-label", targetLabel(board)(target))
-		.class(area({ kind: target.kind }))
-		.style({
-			left: percent(x - boardView.x, boardView.width),
-			top: percent(y - boardView.y, boardView.height),
-			width: percent(width, boardView.width),
-			height: percent(height, boardView.height),
-			transform: `translate(-50%, -50%) rotate(${angle}rad)`,
-		})
-		.on("click", Message.AttemptedPlacement({ attempt }))
-		.children(h.span.class(mark({ kind: target.kind })).attr("aria-hidden", "true"))
+	return (
+		h.button
+			.key(id)
+			.id(`target-${id}`)
+			.attr("type", "button")
+			.attr("aria-label", targetLabel(board)(target))
+			// The piece buttons are the way in by keyboard, so Tab does not walk places nobody asked for.
+			.attr("tabindex", onHover ? "-1" : "0")
+			.class(area({ kind: target.kind }))
+			.style({
+				left: percent(x - boardView.x, boardView.width),
+				top: percent(y - boardView.y, boardView.height),
+				width: percent(width, boardView.width),
+				height: percent(height, boardView.height),
+				transform: `translate(-50%, -50%) rotate(${angle}rad)`,
+			})
+			// A finger cannot hover, so its first tap shows what it would build, and where.
+			.on("click", ({ pointerType }) =>
+				onHover && !tapped && pointerType === "touch"
+					? Message.TappedPlace({ id })
+					: Message.AttemptedPlacement({ attempt }),
+			)
+			.children(
+				h.span
+					.class(mark({ kind: target.kind, amongRoads, onHover: onHover && !tapped }))
+					.attr("aria-hidden", "true"),
+			)
+	)
+}
+
+type BubbleInput = {
+	readonly table: Table
+	readonly attempt: BoardAttempt
+	readonly h: Html.H<Message>
+}
+
+const ownColor = ({ view: { own, seats } }: Table) =>
+	Option.getOrThrow(
+		// A view always seats its viewer.
+		Array.findFirst<Pick<PublicSeat, "id" | "color">>(seats, ({ id }) => id === own.id),
+	).color
+
+/** The piece a second tap builds, over the place the first one picked. A tap on it builds too. */
+const pieceBubble = ({ table, attempt, h }: BubbleInput) => {
+	const target = targetOf(attempt)
+
+	// The robber is never offered this way.
+	if (target.kind === "hex") return []
+	const { x, y } = placeOf(table.board, target)
+
+	return [
+		h.div
+			.key(`bubble-${targetId(attempt)}`)
+			.class(cn("absolute -translate-x-1/2 -translate-y-full pb-6"))
+			.style({
+				left: percent(x - boardView.x, boardView.width),
+				top: percent(y - boardView.y, boardView.height),
+			})
+			.children(
+				h.button
+					.id("build-here")
+					.attr("type", "button")
+					.attr("aria-label", `Build a ${target.kind} here`)
+					.class(
+						cn(
+							paper,
+							focusRing,
+							"relative bubble-tail block origin-bottom animate-bubble p-1.5 transition duration-160 ease-out active:scale-95",
+						),
+					)
+					.on("click", Message.AttemptedPlacement({ attempt }))
+					.children(
+						h.span.class(cn("block h-13 w-14")).children(pieceArt(h, target.kind, ownColor(table))),
+					),
+			),
+	]
 }
 
 type BoardTargetsInput = {
@@ -123,7 +217,19 @@ type BoardTargetsInput = {
 
 /** The legal places as buttons over the board. Each sends the attempt of the view it was drawn for. */
 export const boardTargets = ({ screen, h }: BoardTargetsInput) => {
-	const targets = targetsOf(screen)
+	// A later button lies over an earlier one, so a vertex wins where it meets a road.
+	const [roads, others] = Array.partition(targetsOf(screen), attempt =>
+		isRoad(attempt) ? Result.succeed(attempt) : Result.fail(attempt),
+	)
+
+	const targets = [...roads, ...others]
+	const mixed = roads.length > 0 && others.length > 0
+	const onHover = marksOnHover(screen)
+
+	const picked = Array.filter(
+		targets,
+		attempt => onHover && Option.contains(screen.ui.tapped, targetId(attempt)),
+	)
 
 	return h.div
 		.ref(BoardTargets)
@@ -131,11 +237,32 @@ export const boardTargets = ({ screen, h }: BoardTargetsInput) => {
 		.attr("role", "group")
 		.attr("aria-label", "Places you can choose")
 		.attr("tabindex", String(-1))
+		.attr("data-marks", onHover ? "hover" : "shown")
 		.class(
 			cn(
 				"absolute inset-0 rounded-lg focus-visible:outline-3 focus-visible:outline-focus",
 				targets.length === 0 && "pointer-events-none",
 			),
 		)
-		.children(Array.map(targets, attempt => targetButton(screen.table.board, attempt, h)))
+		.children(
+			// A tap beside every place lets go of the picked one.
+			...Array.map(picked, () =>
+				h.div
+					.key("aside")
+					.attr("data-slot", "aside")
+					.class(cn("absolute inset-0"))
+					.on("click", Message.TappedAside()),
+			),
+			...Array.map(targets, attempt =>
+				targetButton({
+					board: screen.table.board,
+					attempt,
+					mixed,
+					onHover,
+					tapped: picked.includes(attempt),
+					h,
+				}),
+			),
+			...Array.flatMap(picked, attempt => pieceBubble({ table: screen.table, attempt, h })),
+		)
 }

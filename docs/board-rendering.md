@@ -57,6 +57,10 @@ A port's token stands square to the middle of its edge, so the two wooden docks 
 
 Each resource has one SVG in `apps/web/src/art`, shown on its cards, in build prices and on its port's token. It has a clear ground, so `cardFace` in `components/ui/styles.ts` gives its colour. It is drawn as the tiles and pieces are: a dark outline, flat shades, and light from the left.
 
+## Development card pictures
+
+Each development card has one scene in `apps/web/src/art`, 80 by 100, listed in `development.ts` and drawn in the same style. It fills the card's face from the top, and the name covers its lowest part, so what matters stands in the upper three quarters.
+
 ## Building artwork coordinates
 
 `pieceArt` in `canvas/solids.ts` draws a road, settlement or city by itself, for the tray of spare pieces and the seats. The board draws the same shapes at their board coordinates: a road between its edge's two ends, a building on its vertex. A piece's `Paint` is its color in three shades, for the lit, front and shaded faces. Every finer mark, such as a roof tile or a plank's seam, is translucent light or ink over that paint, so a new seat needs only those three colors. These shapes place artwork. The engine determines legal placement.

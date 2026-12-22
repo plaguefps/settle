@@ -121,3 +121,8 @@ export const cardRow = <M>(h: Html.H<M>, cards: CardVector) =>
 				}),
 			),
 	)
+
+export const cardBadge = cn(
+	countChip,
+	"absolute -top-2.5 -right-1 h-7.5 min-w-7.5 text-18 phone:h-6 phone:min-w-6 phone:text-15",
+)

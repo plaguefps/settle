@@ -6,7 +6,7 @@ import { type Flight, FlightCard, isAward, isDevelopment, Spot } from "../../app
 import { Message } from "../../app/message"
 import { type Screen } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
-import { developmentFace, developmentSize, developmentText } from "../hand/development-card"
+import { developmentCard, developmentFace, developmentSize } from "../hand/development-card"
 import { glyph } from "../ui/glyph"
 import { cardFace } from "../ui/styles"
 import { flyingPlaque } from "./awards"
@@ -241,8 +241,8 @@ const faceOf = (h: Html.H<Message>, card: FlightCard) => {
 
 	if (isDevelopment(card))
 		return h.span
-			.class(cn(developmentFace({ playable: false }), "absolute inset-0 backface-hidden"))
-			.children(...developmentText({ card, count: 1, fresh: true, h }))
+			.class(cn(developmentCard({ playable: false }), "absolute inset-0 backface-hidden"))
+			.children(...developmentFace({ card, count: 1, fresh: true, h }))
 
 	return h.span
 		.class(cn(cardFace({ resource: card }), side))

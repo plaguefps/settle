@@ -45,18 +45,21 @@ const area = cva("group absolute cursor-pointer focus-visible:outline-none", {
 	},
 })
 
-const vertexMark =
-	"rounded-full border-main bg-white shadow-mark group-hover:bg-lit group-focus-visible:bg-lit"
+/** Faint enough to read the board through, until the pointer or the focus picks it. */
+const pieceMark =
+	"border-white bg-white/45 shadow-mark group-hover:border-main group-hover:bg-lit group-focus-visible:border-main group-focus-visible:bg-lit group-active:border-main group-active:bg-lit"
+
+const vertexMark = cn("rounded-full", pieceMark)
 
 const mark = cva(
-	"absolute inset-0 m-auto animate-mark border-3 transition duration-160 ease-out group-hover:scale-125 group-focus-visible:scale-125 group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus group-active:scale-95",
+	"absolute inset-0 m-auto animate-mark border-2 transition duration-160 ease-out group-hover:scale-125 group-focus-visible:scale-125 group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus group-active:scale-95",
 	{
 		variants: {
 			kind: {
 				settlement: vertexMark,
 				city: vertexMark,
-				road: "h-1/5 w-7/12 rounded-sm border-main bg-white shadow-mark group-hover:bg-lit group-focus-visible:bg-lit",
-				hex: "size-9/12 rounded-full border-dashed border-robber bg-robber/20 group-hover:bg-robber/50 group-focus-visible:bg-robber/50",
+				road: cn("h-1/6 w-6/12 rounded-sm", pieceMark),
+				hex: "size-9/12 rounded-full border-dashed border-robber/60 bg-robber/10 group-hover:border-robber group-hover:bg-robber/50 group-focus-visible:bg-robber/50",
 			},
 			/** Whether roads are offered around it. The mark is as large either way. */
 			amongRoads: { true: "", false: "" },
@@ -67,8 +70,8 @@ const mark = cva(
 			},
 		},
 		compoundVariants: [
-			{ kind: ["settlement", "city"], amongRoads: false, class: "size-5/12" },
-			{ kind: ["settlement", "city"], amongRoads: true, class: "size-7/12" },
+			{ kind: ["settlement", "city"], amongRoads: false, class: "size-4/12" },
+			{ kind: ["settlement", "city"], amongRoads: true, class: "size-6/12" },
 		],
 	},
 )

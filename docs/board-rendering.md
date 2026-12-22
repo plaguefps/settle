@@ -71,6 +71,8 @@ Each development card has one scene in `apps/web/src/art`, 80 by 100, listed in 
 
 A place is found by its engine id, as `id="target-<id>"`, and named by the terrain beside it, such as `Settlement: forest 8, hills 5`. No player reads an id.
 
+The marks are translucent, so the board reads through them, and they pulse slowly (`animate-mark` in `style.css`). The one under the pointer or the focus turns solid. With reduced motion they stand still.
+
 The buttons are positioned in percentages of `boardView`, with the projection the renderer uses, so they follow every resize without measuring. The board's box keeps that aspect ratio (`board-size` in `style.css`). Neighbouring vertices are 58 units apart and a vertex button is 56 wide, so vertices never overlap. A road button is a hexagon with its points on the edge's two ends, so roads that meet share no area. Where roads and vertices are offered together, a vertex button is 40 wide and lies over the roads, which keep the middle of their edges.
 
 A newer view, a second press of the piece, or Escape hides the marks. Tab skips the places of a piece nobody chose; the piece buttons lead to them. Focus moves to their group when the player chooses a piece or must place something, and Tab goes through them.

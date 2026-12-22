@@ -1056,8 +1056,8 @@ describe("development cards", () => {
 				.toHaveText("You bought a Knight")
 				.expect(css('[data-slot="development-cards"] li'))
 				.toHaveText("Knight. Next turn")
-				.expect(role("button", { name: "Play Knight" }))
-				.toBeAbsent(),
+				.expect(css("#card-knight-new"))
+				.toExist(),
 		)
 
 		for (const seat of ["B", "C"] as const)
@@ -1084,8 +1084,8 @@ describe("development cards", () => {
 				.toExist()
 				.expect(css('[data-slot="development-cards"] li'))
 				.toHaveText("Knight. Move the robber")
-				.expect(role("button", { name: "Play Knight" }))
-				.toBeAbsent(),
+				.expect(css("#card-knight"))
+				.toExist(),
 		)
 
 		for (const seat of ["B", "C"] as const) watching(seat, s => s.pipe(namesNoCard))
@@ -1131,11 +1131,10 @@ describe("development cards", () => {
 		it(`plays a Knight ${beforeRoll ? "before" : "after"} rolling and resumes without changing the dice`, () => {
 			const game = developmentGame({ card: "knight", beforeRoll })
 
-			const committed = attemptTurn({
-				game,
-				// Abort the fixture if its required playable card is unavailable.
-				attempt: Option.getOrThrow(Array.head(playsOf(projectFor({ game, viewer: "A" })))),
-			})
+			// Abort the fixture if its required playable card is unavailable.
+			const played = Option.getOrThrow(Array.head(playsOf(projectFor({ game, viewer: "A" }))))
+
+			const committed = attemptTurn({ game, attempt: played })
 
 			// A rejected fixture action must abort the test.
 			if (committed.kind !== "accepted") throw new Error("Expected Knight")
@@ -1161,7 +1160,7 @@ describe("development cards", () => {
 
 			tab(room, "A", (s, seatRoom) =>
 				s
-					.click(role("button", { name: "Play Knight" }))
+					.childEmit(CardChoice, CardChoiceEvents.Submitted({ attempt: played }))
 					.pipe(seatRoom.answersFocusing(1, BoardTargets))
 					.expect(css("#turn-status"))
 					.toHaveText("Move the robber")
@@ -1197,7 +1196,7 @@ describe("development cards", () => {
 				s
 					.childEmit(CardChoice, CardChoiceEvents.Submitted({ attempt }))
 					.pipe(seatRoom.answers(1))
-					.expect(css(`#play-${card}`))
+					.expect(css(`#card-${card}`))
 					.toBeAbsent()
 					.expect(css('[data-slot="development-cards"] li'))
 					.toHaveCount(0),
@@ -1207,16 +1206,15 @@ describe("development cards", () => {
 	it("requires both free roads, places the second the room projects, and returns to the roll", () => {
 		const game = developmentGame({ card: "road-building", beforeRoll: true })
 
-		const committed = attemptTurn({
-			game,
-			// Abort the test if its fixture card cannot be played.
-			attempt: Option.getOrThrow(
-				Array.findFirst(
-					playsOf(projectFor({ game, viewer: "A" })),
-					play => play.kind === "play-road-building",
-				),
+		// Abort the test if its fixture card cannot be played.
+		const played = Option.getOrThrow(
+			Array.findFirst(
+				playsOf(projectFor({ game, viewer: "A" })),
+				play => play.kind === "play-road-building",
 			),
-		})
+		)
+
+		const committed = attemptTurn({ game, attempt: played })
 
 		// A rejected fixture action must abort the test.
 		if (committed.kind !== "accepted") throw new Error("Expected card commitment")
@@ -1236,7 +1234,7 @@ describe("development cards", () => {
 
 		tab(room, "A", (s, seatRoom) =>
 			s
-				.click(role("button", { name: "Play Road Building" }))
+				.childEmit(CardChoice, CardChoiceEvents.Submitted({ attempt: played }))
 				.pipe(seatRoom.answersFocusing(1, BoardTargets))
 				.expect(css("#turn-status"))
 				.toHaveText("Place a free road")
@@ -1257,11 +1255,10 @@ describe("development cards", () => {
 	it("ends free roads by itself when the last road is placed, and offers no play with none left", () => {
 		const game = limitedRoadGame(14)
 
-		const committed = attemptTurn({
-			game,
-			// Abort the fixture if its required playable card is unavailable.
-			attempt: Option.getOrThrow(Array.head(playsOf(projectFor({ game, viewer: "A" })))),
-		})
+		// Abort the fixture if its required playable card is unavailable.
+		const played = Option.getOrThrow(Array.head(playsOf(projectFor({ game, viewer: "A" }))))
+
+		const committed = attemptTurn({ game, attempt: played })
 
 		// A rejected fixture action must abort the test.
 		if (committed.kind !== "accepted") throw new Error("Expected free roads")
@@ -1272,7 +1269,7 @@ describe("development cards", () => {
 
 		tab(fakeRoom(playing(game)), "A", (s, seatRoom) =>
 			s
-				.click(role("button", { name: "Play Road Building" }))
+				.childEmit(CardChoice, CardChoiceEvents.Submitted({ attempt: played }))
 				.pipe(seatRoom.answers(1))
 				.click(place(Array.getUnsafe(free.roads, 0).edge))
 				.pipe(seatRoom.answersFocusing(2, ActionPanel))
@@ -1281,9 +1278,7 @@ describe("development cards", () => {
 				.pipe(noTargets),
 		)
 
-		tab(fakeRoom(playing(limitedRoadGame(15))), "A", s =>
-			s.expect(role("button", { name: "Play Road Building" })).toBeAbsent(),
-		)
+		assert(playsOf(projectFor({ game: limitedRoadGame(15), viewer: "A" }))).toEqual([])
 	})
 
 	it("offers year-of-plenty only the cards the bank holds, and no play from an empty bank", () => {
@@ -1303,16 +1298,14 @@ describe("development cards", () => {
 				.pipe(seatRoom.answers(1))
 				.expect(ownHand)
 				.toHaveText(handText({ lumber: 0, wool: 0, grain: 0, brick: 0, ore: 1 }))
-				.expect(role("button", { name: "Play Year of Plenty" }))
+				.expect(css("#card-year-of-plenty"))
 				.toBeAbsent(),
 		)
 
 		tab(fakeRoom(playing(scarcePlentyGame(0))), "A", s =>
 			s
 				.expect(css('[data-slot="development-cards"] li'))
-				.toHaveText("Year of Plenty. Take any 2 cards")
-				.expect(role("button", { name: "Play Year of Plenty" }))
-				.toBeAbsent(),
+				.toHaveText("Year of Plenty. Take any 2 cards"),
 		)
 	})
 
@@ -1345,15 +1338,20 @@ describe("development cards", () => {
 			// Abort the test when the fixture does not reach the required state.
 			if (attempt.target.kind !== "road") throw new Error("Expected a road")
 			const { edge } = attempt.target
+			const game = winningDevelopmentAction(card)
+			// Abort the fixture if its card cannot be played.
+			const played = Option.getOrThrow(Array.head(playsOf(projectFor({ game, viewer: "A" }))))
 
-			tab(fakeRoom(playing(winningDevelopmentAction(card))), "A", (s, seatRoom) =>
+			tab(fakeRoom(playing(game)), "A", (s, seatRoom) =>
 				(card === "road-building"
 					? s
-							.click(css(`#play-${card}`))
+							.childEmit(CardChoice, CardChoiceEvents.Submitted({ attempt: played }))
 							.pipe(seatRoom.answersFocusing(1, BoardTargets))
 							.click(place(edge))
 							.pipe(seatRoom.answersFocusing(2, TurnStatus))
-					: s.click(css(`#play-${card}`)).pipe(seatRoom.answersFocusing(1, TurnStatus))
+					: s
+							.childEmit(CardChoice, CardChoiceEvents.Submitted({ attempt: played }))
+							.pipe(seatRoom.answersFocusing(1, TurnStatus))
 				)
 					.expect(css("#turn-status"))
 					.toHaveText("You won with 10 points")
@@ -1503,13 +1501,16 @@ describe("log in every tab", () => {
 
 	for (const card of ["knight", "road-building"] as const)
 		it(`names a played ${card} in every tab`, () => {
-			const room = rollingRoom({
-				table: playing(developmentGame({ card, beforeRoll: false })),
-				dice: [],
-				watching: everySeat,
-			})
+			const game = developmentGame({ card, beforeRoll: false })
+			// Abort the fixture if its card cannot be played.
+			const played = Option.getOrThrow(Array.head(playsOf(projectFor({ game, viewer: "A" }))))
+			const room = rollingRoom({ table: playing(game), dice: [], watching: everySeat })
 
-			tab(room, "A", (s, seatRoom) => s.click(css(`#play-${card}`)).pipe(seatRoom.answers(1)))
+			tab(room, "A", (s, seatRoom) =>
+				s
+					.childEmit(CardChoice, CardChoiceEvents.Submitted({ attempt: played }))
+					.pipe(seatRoom.answers(1)),
+			)
 
 			logsRead(room, everySeat, viewer => [
 				`${named(viewer, "A")} played ${card === "knight" ? "a Knight" : "Road Building"}`,

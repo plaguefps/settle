@@ -8,12 +8,12 @@ import { Message } from "../../app/message"
 import { type Screen } from "../../app/table/screen"
 import { addCard, noCards } from "../../lib/cards"
 import { cn } from "../../lib/cn"
-import { developmentWords } from "../../lib/wording"
 import { type Draft } from "../trade/trade"
 import { glyph } from "../ui/glyph"
-import { cardFace, countChip, focusRing, held } from "../ui/styles"
-import { cardWords, developmentFace, developmentText } from "./development-card"
-import { type Choice } from "./mats"
+import { cardBadge, cardFace, focusRing, held } from "../ui/styles"
+import { playsOf } from "./card-choice"
+import { developmentCard, developmentFace } from "./development-card"
+import { type Choice, playOf } from "./mats"
 
 type Fan = { readonly from: number; readonly count: number }
 
@@ -26,11 +26,6 @@ const holder = (h: Html.H<Message>, key: string, { from, count }: Fan) =>
 const stackClass = cn(
 	focusRing,
 	"stack relative block h-28 rounded-xl transition-transform duration-160 ease-out laptop:h-23 phone:h-20.5",
-)
-
-const cardBadge = cn(
-	countChip,
-	"absolute -top-2.5 -right-1 h-7.5 min-w-7.5 text-18 phone:h-6 phone:min-w-6 phone:text-15",
 )
 
 /** The cards of one resource, as a stack with its count. A single card needs no number. */
@@ -141,9 +136,6 @@ const grouped = (cards: ReadonlyArray<DevelopmentCard>, fresh: boolean): Readonl
 		({ count }) => count > 0,
 	)
 
-const playsOf = (view: PlayerView) =>
-	view.turn.kind === "actions" || view.turn.kind === "awaiting-roll" ? view.turn.plays : []
-
 type DevelopmentCardsInput = {
 	readonly cards: ReadonlyArray<Held>
 	readonly screen: Screen
@@ -153,46 +145,29 @@ type DevelopmentCardsInput = {
 	readonly h: Html.H<Message>
 }
 
-/** The development cards this seat holds. One it may play now is a button. */
+/** The development cards this seat holds. Pressing one opens what it does, and the button that plays it. */
 const developmentCards = ({ cards, screen, view, choice, place, h }: DevelopmentCardsInput) => {
 	const plays = playsOf(view)
 	const arriving = arrivingAt({ flights: screen.ui.flights, seat: view.own.id })
 
 	const drawn = ({ card, count, fresh }: Held): View.Content<Message> => {
-		const { play } = cardWords[card]
-		const { name } = developmentWords[card]
+		const playable = !fresh && Option.isSome(playOf(card)(plays))
 		const onWay = fresh ? Array.filter(arriving, flight => flight.card === card).length : 0
 
 		// The hand has made room for a first card that is still on its way.
 		if (onWay >= count)
-			return h.span.key("room").class(cn("invisible", developmentFace({ playable: false })))
+			return h.span.key("room").class(cn("invisible", developmentCard({ playable: false })))
 
-		const face = developmentText({ card, count: count - onWay, fresh, h })
-
-		return play.pipe(
-			Option.filter(() => !fresh),
-			Option.flatMap(kind => Array.findFirst(plays, play => play.kind === kind)),
-			Option.match({
-				onNone: () =>
-					h.span
-						.key("lying")
-						.class(developmentFace({ playable: false }))
-						.children(...face),
-				onSome: attempt => {
-					const button = h.button
-						.key("press")
-						.id(attempt.kind)
-						.attr("type", "button")
-						.attr("aria-label", `Play ${name}`)
-						.class(developmentFace({ playable: true }))
-						.children(...face)
-
-					return attempt.kind === "play-monopoly" || attempt.kind === "play-year-of-plenty"
-						? choice.open(button, attempt.kind)
-						: button.disabled(screen.busy).on("click", Message.AttemptedTurn({ attempt }))
-				},
-			}),
-		)
+		return choice
+			.open(
+				h.button
+					.key("press")
+					.id(`card-${card}${fresh ? "-new" : ""}`)
+					.attr("type", "button")
+					.class(developmentCard({ playable })),
+				{ card, fresh },
+			)
+			.children(...developmentFace({ card, count: count - onWay, fresh, h }))
 	}
 
 	return h.ul

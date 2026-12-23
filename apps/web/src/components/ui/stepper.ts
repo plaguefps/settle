@@ -14,13 +14,13 @@ export const addClass = ({ resource, count }: AddClassInput) =>
 	cn(
 		cardFace({ resource }),
 		focusRing,
-		"relative grid h-16.5 w-13.5 phone:w-full lying:h-12.5 place-items-center rounded-xl transition duration-140 ease-out enabled:active:scale-95",
+		"relative grid h-16.5 w-13.5 phone:w-full lying:h-12.5 place-items-center rounded-xl transition-press duration-140 ease-out enabled:active:scale-95",
 		count === 0 && "disabled:opacity-35",
 	)
 
 export const lessClass = cn(
 	focusRing,
-	"h-11 w-6.5 phone:size-9 phone:bg-ink/7 rounded-lg text-22 leading-none font-extrabold enabled:active:scale-95",
+	"h-11 w-6.5 relative phone:size-9 phone:bg-ink/7 phone:after:absolute phone:after:-inset-1 rounded-lg text-22 leading-none font-extrabold enabled:active:scale-95",
 )
 
 type AddFaceInput<M> = {
@@ -41,9 +41,8 @@ export const addFace = <M>({ resource, note, left, h }: AddFaceInput<M>) => [
 	...(left > 0
 		? [
 				h.span
-					.attr("aria-hidden", "true")
 					.class(cn(cardBadge, "hidden phone:grid"))
-					.children(String(left)),
+					.children(h.span.children(String(left), h.span.class(cn("sr-only")).children(" left"))),
 			]
 		: []),
 ]

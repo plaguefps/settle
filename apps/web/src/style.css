@@ -34,7 +34,7 @@
 	--color-off-ink: #6b5548;
 
 	/* Each resource's card, chosen so its picture stands out on it, and the ink for words on it. */
-	--color-lumber: #3f8a4d;
+	--color-lumber: #387e45;
 	--color-lumber-on: #ffffff;
 	--color-wool: #8cc64a;
 	--color-wool-on: #24400f;
@@ -464,13 +464,50 @@
 		}
 	}
 }
+/*
+ * On a phone a sheet covers these, so the keyboard and a screen reader must not reach them under it.
+ * They go once the sheet lies over them, and are back at once. A taller phone shows them over the lower sheets.
+ */
+@utility under-sheet {
+	@media (width <= 960px) {
+		main:has(#trade-builder) & {
+			visibility: hidden;
+			transition: visibility 0s 200ms;
+		}
+	}
+	@media (width <= 960px) and (height <= 760px) {
+		main:has(#discard-hand, #card-reader, #card-choice) & {
+			visibility: hidden;
+			transition: visibility 0s 200ms;
+		}
+	}
+}
+/* Your row of buttons, which only the taller sheets cover. */
+@utility under-tall-sheet {
+	@media (width <= 960px) {
+		main:has(#trade-builder) & {
+			visibility: hidden;
+			transition: visibility 0s 200ms;
+		}
+	}
+	@media (width <= 960px) and (height <= 760px) {
+		main:has(#card-choice) & {
+			visibility: hidden;
+			transition: visibility 0s 200ms;
+		}
+	}
+}
+/* What a press moves or paints. An outline is not among them, so the focus shows at once. */
+@utility transition-press {
+	transition-property: translate, scale, box-shadow, background-color, opacity;
+}
 /* Clear of the notch and the home bar. */
 @utility table-inset {
 	padding: calc(8px + env(safe-area-inset-top, 0px)) env(safe-area-inset-right, 0px)
 		env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
-	/* The smallest phones show the same table, drawn smaller. Cards in the air are placed in window pixels. */
+	/* The smallest phones show the same table, drawn smaller but for the board, whose places are small already. Cards in the air are placed in window pixels. */
 	@media (width <= 350px) {
-		& > :not([data-slot="flights"]) {
+		& > :not([data-slot="flights"], .area-board) {
 			zoom: 0.89;
 		}
 	}
@@ -530,7 +567,7 @@
 	@media (width <= 960px) {
 		width: clamp(
 			80vw,
-			(100svh - 366px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) * 692 /
+			(100svh - 368px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) * 692 /
 				616,
 			100%
 		);

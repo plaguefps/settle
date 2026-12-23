@@ -263,7 +263,7 @@ export const cardMat = ({ choice, picked: { kind, cards }, h }: CardMatInput) =>
 									cn(
 										cardFace({ resource }),
 										focusRing,
-										"grid h-23 w-19.5 content-center justify-items-center gap-1 rounded-xl font-bold capitalize transition duration-140 ease-out enabled:active:scale-95 disabled:opacity-35 phone:w-15.5",
+										"grid h-23 w-19.5 content-center justify-items-center gap-1 rounded-xl font-bold capitalize transition-press duration-140 ease-out enabled:active:scale-95 disabled:opacity-35 phone:w-15.5",
 									),
 								),
 							resource,

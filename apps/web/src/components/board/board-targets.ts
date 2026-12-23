@@ -75,7 +75,7 @@ const pickedFill = cva("", {
 const vertexMark = cn("rounded-full", pieceMark)
 
 const mark = cva(
-	"absolute inset-0 m-auto animate-mark border-2 transition duration-160 ease-out group-hover:scale-125 group-focus-visible:scale-125 group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus group-active:scale-95",
+	"absolute inset-0 m-auto border-2 transition duration-160 ease-out group-hover:scale-125 group-focus-visible:scale-125 group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus group-active:scale-95",
 	{
 		variants: {
 			kind: {
@@ -89,7 +89,7 @@ const mark = cva(
 			/** Whether it waits for the pointer. */
 			onHover: {
 				true: "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
-				false: "",
+				false: "animate-mark",
 			},
 		},
 		compoundVariants: [

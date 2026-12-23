@@ -17,7 +17,7 @@ export const focusRing = cn(
 export const button = cva(
 	cn(
 		focusRing,
-		"inline-flex items-center justify-center gap-2 font-bold whitespace-nowrap transition duration-120 ease-out",
+		"inline-flex items-center justify-center gap-2 font-bold whitespace-nowrap transition-press duration-120 ease-out",
 	),
 	{
 		variants: {
@@ -126,5 +126,5 @@ export const cardRow = <M>(h: Html.H<M>, cards: CardVector) =>
 
 export const cardBadge = cn(
 	countChip,
-	"absolute -top-2.5 -right-1 h-7.5 min-w-7.5 text-18 phone:h-6 phone:min-w-6 phone:text-15",
+	"absolute -top-2.5 -right-1 h-7.5 min-w-7.5 text-18 phone:-top-1.5 phone:h-6 phone:min-w-6 phone:text-15",
 )

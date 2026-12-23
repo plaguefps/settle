@@ -138,7 +138,7 @@ const pointsChip = cva(
 )
 
 /** What the roll just paid a seat, for as long as it takes to read. */
-const gainBadge = (h: Html.H<Message>, { gain }: Player) =>
+const gainBadge = (h: Html.H<Message>, { gain }: Player, place: string) =>
 	gain.pipe(
 		Option.map(({ at, count }) =>
 			h.span
@@ -146,7 +146,8 @@ const gainBadge = (h: Html.H<Message>, { gain }: Player) =>
 				.attr("data-slot", "gain")
 				.class(
 					cn(
-						"absolute top-0 -left-2 z-1 phone:left-0.5 phone:px-1.5 phone:text-17 animate-gain rounded-lg bg-gain px-2.5 py-0.5 text-20 font-extrabold text-white",
+						"absolute top-0 -left-2 z-1 animate-gain rounded-lg bg-gain px-2.5 py-0.5 text-20 font-extrabold text-white phone:px-1.5 phone:text-17",
+						place,
 					),
 				)
 				.children(`+${count}`),
@@ -268,7 +269,7 @@ const spares = (h: Html.H<Message>, { color, supply }: Player) =>
 	h.ul
 		.attr("data-slot", "pieces-left")
 		.attr("aria-label", "Pieces left")
-		.class(cn("mt-1 flex gap-2 tablet:gap-1 phone:mt-0.5 phone:gap-1"))
+		.class(cn("mt-1 flex gap-2 tablet:gap-1 phone:mt-0.5 phone:gap-0.5"))
 		.children(
 			...Array.map(pieces, piece => {
 				const left = supply[piece.supply]
@@ -362,7 +363,7 @@ export const seat = ({ player, place, speech, h }: SeatInput) =>
 					tag(h, player),
 					spares(h, player),
 					racesOf({ seat: player, abreast: true, h }),
-					...gainBadge(h, player),
+					...gainBadge(h, player, cn("phone:left-1/2 phone:-ml-14")),
 				),
 			...speech.pipe(
 				Option.map(({ kind, words }) =>
@@ -400,5 +401,5 @@ export const ownSeat = <R = never>({ player, trade, h }: OwnSeatInput<R>) =>
 			tag(h, player),
 			racesOf({ seat: player, abreast: false, h }),
 			...trade,
-			...gainBadge(h, player),
+			...gainBadge(h, player, cn("phone:-top-2.5 phone:left-0.5")),
 		)

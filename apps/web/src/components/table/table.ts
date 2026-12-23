@@ -33,16 +33,24 @@ const paidRoll = ({ table, ui }: Screen) =>
 		: Option.none()
 
 const boardBox = ({ screen, h }: SeenInput) =>
-	h.div.class(cn("relative area-board board-size self-center justify-self-center")).children(
-		boardView({
-			board: screen.table.board,
-			pieces: screenPieces(screen),
-			placed: screen.ui.placed,
-			rolled: paidRoll(screen),
-			h,
-		}),
-		boardTargets({ screen, h }),
-	)
+	h.div
+		.class(
+			cn(
+				"relative area-board board-size self-center justify-self-center",
+				// The piece over a place at the top reaches over the seats.
+				Option.isSome(screen.ui.tapped) && "z-5",
+			),
+		)
+		.children(
+			boardView({
+				board: screen.table.board,
+				pieces: screenPieces(screen),
+				placed: screen.ui.placed,
+				rolled: paidRoll(screen),
+				h,
+			}),
+			boardTargets({ screen, h }),
+		)
 
 const offerOf = (view: PlayerView) =>
 	view.phase.kind === "actions" ? view.phase.offer : Option.none()
@@ -236,7 +244,7 @@ const playingSides = ({ screen, view, h }: PlayingSidesInput) => {
 											.key("trade")
 											.id("trade-open")
 											.attr("type", "button")
-											.class(cn(button(), "phone:ml-auto phone:px-3")),
+											.class(cn(button(), "under-tall-sheet phone:ml-auto phone:px-3")),
 									)
 									.children("Trade"),
 							]
@@ -291,7 +299,7 @@ export const tableSection = <R = never>({ screen, banner, corner, clock, h }: Ta
 		.attr("aria-label", "Game")
 		.class(
 			cn(
-				"relative grid h-dvh min-h-140 table-grid overflow-x-clip phone:h-auto select-none phone:min-h-dvh phone:table-inset",
+				"relative grid h-dvh min-h-140 table-grid overflow-x-clip phone:h-auto phone:min-h-dvh phone:table-inset",
 			),
 		)
 		.children(

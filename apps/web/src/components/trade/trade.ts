@@ -35,7 +35,7 @@ const tradeSide = ({ side, title, draft, hand, rates, h }: TradeSideInput) =>
 		.attr("aria-label", title)
 		.class(cn("phone:w-full"))
 		.children(
-			h.p.class(cn(matTitle, "phone:mb-3 lying:mb-1.5")).children(title),
+			h.p.class(cn(matTitle, "phone:mb-3 lying:mb-2.5")).children(title),
 			h.div.class(stepRow).children(
 				...Array.map(
 					// You give only what you hold, so your side lists only that.
@@ -177,7 +177,7 @@ export const tradeMat = ({ draft, hand, rates, proposal, counter, h }: TradeMatI
 							.class(
 								cn(
 									button({ tone: "quiet", size: "tight" }),
-									"phone:absolute phone:top-0 phone:right-1.5",
+									"phone:absolute phone:top-0 phone:right-1.5 phone:min-h-10",
 								),
 							),
 					)

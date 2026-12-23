@@ -22,7 +22,7 @@ type ActionsTurn = Extract<PlayerTurn, { kind: "actions" }>
 const supply = cva(
 	cn(
 		focusRing,
-		"group relative grid w-20.5 justify-items-center rounded-2xl px-0.5 pt-1.5 pb-2 transition duration-160 ease-out enabled:active:scale-96 tablet:w-16.5 phone:w-auto phone:flex-1 phone:pt-1 phone:pb-1.5",
+		"group relative grid w-20.5 justify-items-center rounded-2xl px-0.5 pt-1.5 pb-2 transition-press duration-160 ease-out enabled:active:scale-96 tablet:w-16.5 phone:w-auto phone:flex-1 phone:pt-1 phone:pb-1.5",
 	),
 	{ variants: { chosen: { true: "bg-paper shadow-lifted", false: "" } } },
 )
@@ -200,7 +200,7 @@ export const pieceTray = (input: TrayInput) =>
 		.attr("aria-label", "Pieces and prices")
 		.class(
 			cn(
-				"flex gap-1 justify-self-start phone:order-1 phone:w-full phone:max-w-105 phone:justify-self-center",
+				"flex gap-1 under-sheet select-none justify-self-start phone:order-1 phone:w-full phone:max-w-105 phone:justify-self-center",
 			),
 		)
 		.children(...pieceSupply(input), developmentCard(input))

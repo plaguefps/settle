@@ -912,13 +912,17 @@ const playCard = (seat, tally) =>
 		}
 	})
 
-/** What the seat saves for next: a settlement where one fits, else a city on a settlement it owns, else a card. */
-const goalFor = (supply, settlementTargets) =>
-	supply.settlements > 0 && settlementTargets > 0
-		? costs.settlement
-		: supply.cities > 0 && supply.settlements < 5
-			? costs.city
-			: costs.development
+/**
+ * What the seat saves for next: a settlement where one fits, else a city on a settlement it owns, else a card.
+ * Once the deck is empty it saves for a road to a new settlement, or a table of cities would never finish.
+ */
+const goalFor = (supply, settlementTargets, deck) => {
+	if (supply.settlements > 0 && settlementTargets > 0) return costs.settlement
+
+	if (supply.cities > 0 && supply.settlements < 5) return costs.city
+
+	return deck === 0 && supply.settlements > 0 && supply.roads > 0 ? costs.road : costs.development
+}
 
 /** Opens the trade builder and enters `give` and `get`, one press for each card. */
 const enterTrade = (page, opener, give, get) =>
@@ -1016,7 +1020,11 @@ const actions = (seat, tally) =>
 				continue
 			}
 
-			const exchanged = yield* exchange(page, hand, goalFor(supply, settlementTargets))
+			const exchanged = yield* exchange(
+				page,
+				hand,
+				goalFor(supply, settlementTargets, viewOf(page).deck),
+			)
 
 			if (exchanged) {
 				tally.exchanges++

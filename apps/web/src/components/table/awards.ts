@@ -45,7 +45,7 @@ const awards: ReadonlyArray<Award> = [
 		title: "Largest Army",
 		lead: "Largest ",
 		short: "Army",
-		plain: "Knights",
+		plain: "Army",
 		from: "3 knights",
 		heldBy: seat => seat.largestArmy,
 		count: seat => seat.playedKnights,

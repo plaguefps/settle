@@ -479,11 +479,15 @@
 }
 /*
  * On a phone a sheet covers what lies at the bottom, so the keyboard and a screen reader must not reach it there.
- * It goes once the sheet lies over it, and is back at once.
+ * It fades as the sheet comes up, since a low sheet leaves its top in sight, and is back at once, under the sheet
+ * that slides away.
  */
 @utility covered {
+	opacity: 0;
 	visibility: hidden;
-	transition: visibility 0s 200ms;
+	transition:
+		opacity 180ms ease-out,
+		visibility 0s 200ms;
 }
 /* The hand. A tall phone still shows it over the lower sheets. */
 @utility hand-under-sheet {

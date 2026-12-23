@@ -35,6 +35,7 @@ export const victimMat = ({ turn, view, busy, h }: VictimMatInput) =>
 	h.div
 		.key("victims")
 		.attr("data-slot", "victims")
+		.attr("data-sheet", "")
 		.class(cn(mat, "animate-slip"))
 		.children(
 			h.p.class(matTitle).children("Take a card from"),
@@ -84,6 +85,7 @@ export const discardMat = ({ screen, view, turn, h }: DiscardMatInput) => {
 			h.div
 				.ref(DiscardHand)
 				.id("discard-hand")
+				.attr("data-sheet", "")
 				.attr("role", "group")
 				.attr("aria-label", "Cards to discard")
 				.attr("tabindex", String(-1))
@@ -171,6 +173,7 @@ export const readingMat = ({ choice, held, view, h }: ReadingMatInput) => {
 			h.div
 				.key("reading")
 				.id("card-reader")
+				.attr("data-sheet", "")
 				.attr("role", "group")
 				.attr("aria-label", name)
 				.attr("aria-describedby", "card-rule")
@@ -246,6 +249,7 @@ export const cardMat = ({ choice, picked: { kind, cards }, h }: CardMatInput) =>
 		.picker(
 			h.div
 				.id("card-choice")
+				.attr("data-sheet", "")
 				.attr("role", "group")
 				.attr("aria-label", title)
 				.class(cn(mat, focusRing, "animate-slip")),

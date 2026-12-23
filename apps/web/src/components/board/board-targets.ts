@@ -82,7 +82,7 @@ const mark = cva(
 				settlement: vertexMark,
 				city: vertexMark,
 				road: cn("h-1/6 w-6/12 rounded-sm", pieceMark),
-				hex: "size-9/12 rounded-full border-dashed border-robber/60 bg-robber/10 group-hover:border-robber group-hover:bg-robber/50 group-focus-visible:bg-robber/50",
+				hex: "size-9/12 rounded-full border-4 border-white bg-white/10 shadow-mark group-hover:bg-robber/60 group-focus-visible:bg-robber/60",
 			},
 			/** Whether roads are offered around it. The mark is as large either way. */
 			amongRoads: { true: "", false: "" },

@@ -117,6 +117,7 @@ export const tradeMat = ({ draft, hand, rates, proposal, counter, h }: TradeMatI
 			h.div
 				.key("trade")
 				.id("trade-builder")
+				.attr("data-sheet", "")
 				.attr("role", "group")
 				.attr("aria-label", "Trade")
 				.class(cn(mat, focusRing, "animate-slip")),
@@ -213,6 +214,7 @@ export const ownOffer = ({ offer, turn, busy, h }: OwnOfferInput) =>
 	h.div
 		.key("own-offer")
 		.attr("data-slot", "own-offer")
+		.attr("data-sheet", "")
 		.class(
 			cn(
 				paper,
@@ -380,6 +382,7 @@ export const offerSlip = (input: OfferSlipInput) => {
 
 	return h.div
 		.attr("data-slot", "trade-slip")
+		.attr("data-sheet", "")
 		.attr("role", "group")
 		.attr("aria-label", `${seatName(offer.from)}'s offer`)
 		.class(cn(paper, "w-max max-w-85 px-4 pt-3 pb-4.5 phone:sheet"))

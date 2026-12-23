@@ -13,6 +13,8 @@
 @custom-variant phone (@media (width <= 960px));
 /* Where even a low sheet covers the hand: a phone, but not a tall and narrow one. */
 @custom-variant low (@media (width <= 960px) and ((height <= 760px) or (width > 500px)));
+/* The smallest phones. */
+@custom-variant tiny (@media (width <= 350px));
 /* A phone on its side. */
 @custom-variant lying (@media (width <= 960px) and (height <= 500px) and (orientation: landscape));
 
@@ -496,7 +498,7 @@
 		}
 	}
 }
-/* The pieces, which every sheet covers but your own offer. */
+/* The pieces. Only a tall phone shows them over your own offer. */
 @utility tray-under-sheet {
 	@variant phone {
 		main:has(
@@ -508,6 +510,11 @@
 				[data-slot="trade-slip"]
 			)
 			& {
+			@apply covered;
+		}
+	}
+	@variant low {
+		main:has([data-slot="own-offer"]) & {
 			@apply covered;
 		}
 	}
@@ -546,7 +553,8 @@
 				#card-choice,
 				#card-reader,
 				[data-slot="victims"],
-				[data-slot="trade-slip"]
+				[data-slot="trade-slip"],
+				[data-slot="own-offer"]
 			)
 			& {
 			position: fixed;

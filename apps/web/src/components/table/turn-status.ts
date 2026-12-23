@@ -93,7 +93,7 @@ const playingText = (view: PlayerView, { ui }: Screen) => {
 }
 
 const line = cva(
-	"rounded-xl px-4.5 py-1.75 text-19 font-bold focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-focus phone:max-w-46 max-[350px]:max-w-38 phone:px-3 phone:py-1.25 phone:text-15 phone:leading-tight phone:text-balance",
+	"rounded-xl px-4.5 py-1.75 text-19 font-bold focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-focus phone:max-w-46 tiny:max-w-38 phone:px-3 phone:py-1.25 phone:text-15 phone:leading-tight phone:text-balance",
 	{
 		variants: {
 			/** Whether the game waits on this seat. */

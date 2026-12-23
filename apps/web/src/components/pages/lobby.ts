@@ -27,7 +27,7 @@ const emptyBoard = SetupGeneration.make(0)
 
 const placeCard = cn(
 	paper,
-	"inline-flex min-h-15.5 animate-set items-center gap-2.75 px-4.5 text-23 font-extrabold phone:min-h-13.5 phone:gap-1.75 phone:px-2.25 phone:text-17 max-[350px]:px-1.5 max-[350px]:text-15",
+	"inline-flex min-h-15.5 animate-set items-center gap-2.75 px-4.5 text-23 font-extrabold phone:min-h-13.5 phone:gap-1.75 phone:px-2.25 phone:text-17 tiny:px-1.5 tiny:gap-1 tiny:text-15",
 )
 
 const chair = cn(

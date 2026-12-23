@@ -297,7 +297,7 @@ const seatAt = cva(
 				east: "area-east",
 			},
 			/** What they say lies over your side and the dice. */
-			speaking: { true: "z-6 phone:z-7", false: "z-2" },
+			speaking: { true: "z-6 phone:z-auto", false: "z-2" },
 		},
 	},
 )

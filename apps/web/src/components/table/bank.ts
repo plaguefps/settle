@@ -16,11 +16,15 @@ type BankInput = {
 	readonly h: Html.H<Message>
 }
 
-const pile = cn("grid justify-items-center gap-1.25")
+const pile = cn(
+	"grid justify-items-center gap-1.25 phone:grid-flow-col phone:items-center phone:gap-1.5",
+)
 
 const pileCount = cn("text-15 leading-none font-extrabold tabular-nums")
 
-const deckCard = cn("absolute inset-0 rounded-md border-2 border-white bg-dev shadow-pile")
+const deckCard = cn(
+	"absolute inset-0 rounded-md border-2 border-white bg-dev shadow-pile phone:rounded-sm",
+)
 
 /** The bank's side of the table: the cards it still holds, the development cards nobody has bought, and the awards nobody has won yet. */
 export const bank = ({ screen: { table, ui }, seats, h }: BankInput) => {
@@ -32,12 +36,12 @@ export const bank = ({ screen: { table, ui }, seats, h }: BankInput) => {
 		.attr("aria-label", "Bank")
 		.class(
 			cn(
-				"absolute top-4 right-4.5 z-1 flex max-w-73 flex-wrap justify-end gap-x-3 gap-y-2.25 tablet:right-3 tablet:max-w-56 phone:static phone:area-bank phone:max-w-none phone:justify-center phone:self-start phone:px-2.5 phone:pt-1 phone:pb-2",
+				"absolute top-4 right-4.5 z-1 flex max-w-73 flex-wrap justify-end gap-x-3 gap-y-2.25 tablet:right-3 tablet:max-w-56 phone:static phone:area-bank phone:max-w-none phone:justify-center phone:gap-y-1.5 phone:self-start phone:px-2 phone:pt-1.5",
 			),
 		)
 		.children(
-			h.h2.class(cn("pt-2.25 font-bold tablet:sr-only")).children("Bank"),
-			h.dl.class(cn("flex gap-1.75 tablet:gap-1.25")).children(
+			h.h2.class(cn("pt-2.25 font-bold tablet:sr-only phone:sr-only")).children("Bank"),
+			h.dl.class(cn("flex gap-1.75 tablet:gap-1.25 phone:gap-3")).children(
 				...Array.map(Resource.literals, resource => {
 					const left = landed[resource]
 
@@ -52,7 +56,7 @@ export const bank = ({ screen: { table, ui }, seats, h }: BankInput) => {
 									.class(
 										cn(
 											cardFace({ resource }),
-											"grid h-10 w-7.5 place-items-center rounded-md border-2 border-white",
+											"grid h-10 w-7.5 place-items-center rounded-md border-2 border-white phone:h-7 phone:w-5.5 phone:rounded-sm",
 											left === 0 ? "opacity-35" : "shadow-pile",
 										),
 									)
@@ -69,7 +73,9 @@ export const bank = ({ screen: { table, ui }, seats, h }: BankInput) => {
 					.children(
 						h.dt.children(
 							h.span
-								.class(cn("relative block h-10 w-7.5", deck === 0 && "opacity-35"))
+								.class(
+									cn("relative block h-10 w-7.5 phone:h-7 phone:w-5.5", deck === 0 && "opacity-35"),
+								)
 								.children(
 									...(deck > 1 ? [h.i.class(cn(deckCard, "translate-x-0.5 translate-y-0.5"))] : []),
 									h.i.attr("data-slot", "card").class(deckCard),

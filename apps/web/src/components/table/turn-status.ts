@@ -93,7 +93,7 @@ const playingText = (view: PlayerView, { ui }: Screen) => {
 }
 
 const line = cva(
-	"rounded-xl px-4.5 py-1.75 text-19 font-bold focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-focus phone:text-17",
+	"rounded-xl px-4.5 py-1.75 text-19 font-bold focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-focus phone:max-w-46 phone:px-3 phone:py-1.25 phone:text-15 phone:leading-tight phone:text-balance",
 	{
 		variants: {
 			/** Whether the game waits on this seat. */
@@ -128,7 +128,15 @@ export const turnStatus = ({ screen, covered, h }: TurnStatusInput) =>
 		.id("turn-status")
 		.attr("tabindex", String(-1))
 		.attr("aria-live", "polite")
-		.class(covered || isPlain(screen) ? cn("sr-only") : line({ mine: waitsOnViewer(screen.table) }))
+		.class(
+			covered || isPlain(screen)
+				? cn("sr-only")
+				: cn(
+						line({ mine: waitsOnViewer(screen.table) }),
+						// Trade and End turn have its place on a phone, and the raised piece says as much.
+						Option.isSome(screen.ui.buildKind) && "phone:sr-only",
+					),
+		)
 		.children(
 			screen.table.kind === "setup"
 				? placingText(screen.table.view)
@@ -144,7 +152,12 @@ export const turnError = ({ ui }: Screen, h: Html.H<Message>) =>
 				.key("turn-error")
 				.id("turn-error")
 				.attr("role", "alert")
-				.class(cn(paper, "animate-slip px-4 py-2 font-semibold text-short"))
+				.class(
+					cn(
+						paper,
+						"animate-slip px-4 py-2 font-semibold text-short phone:absolute phone:inset-x-0 phone:bottom-full phone:z-11 phone:mx-auto phone:mb-1 phone:w-fit",
+					),
+				)
 				.children(text),
 		),
 		Option.toArray,

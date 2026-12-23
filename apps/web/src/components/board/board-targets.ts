@@ -143,6 +143,8 @@ type TargetInput = {
 	/** Whether the places offered are for roads and for other pieces at once. */
 	readonly mixed: boolean
 	readonly onHover: boolean
+	/** Whether a finger's first tap only picks the place. */
+	readonly previews: boolean
 	/** Whether a first tap picked it. */
 	readonly tapped: boolean
 	/** The paint of the seat that places. */
@@ -150,7 +152,16 @@ type TargetInput = {
 	readonly h: Html.H<Message>
 }
 
-const targetButton = ({ board, attempt, mixed, onHover, tapped, color, h }: TargetInput) => {
+const targetButton = ({
+	board,
+	attempt,
+	mixed,
+	onHover,
+	previews,
+	tapped,
+	color,
+	h,
+}: TargetInput) => {
 	const target = targetOf(attempt)
 	const amongRoads = mixed && target.kind !== "road"
 	const { x, y, angle } = placeOf(board, target)
@@ -173,9 +184,9 @@ const targetButton = ({ board, attempt, mixed, onHover, tapped, color, h }: Targ
 				height: percent(height, boardView.height),
 				transform: `translate(-50%, -50%) rotate(${angle}rad)`,
 			})
-			// A finger cannot hover, so its first tap shows what it would build, and where.
+			// A finger cannot hover and covers what it presses, so its first tap shows what it would build, and where.
 			.on("click", ({ pointerType }) =>
-				onHover && !tapped && pointerType === "touch"
+				previews && !tapped && pointerType === "touch"
 					? Message.TappedPlace({ id })
 					: Message.AttemptedPlacement({ attempt }),
 			)
@@ -255,10 +266,12 @@ export const boardTargets = ({ screen, h }: BoardTargetsInput) => {
 	const targets = [...roads, ...others]
 	const mixed = roads.length > 0 && others.length > 0
 	const onHover = marksOnHover(screen)
+	// A placement at the start decides the game, and its places lie closest together.
+	const previews = onHover || screen.table.kind === "setup"
 
 	const picked = Array.filter(
 		targets,
-		attempt => onHover && Option.contains(screen.ui.tapped, targetId(attempt)),
+		attempt => previews && Option.contains(screen.ui.tapped, targetId(attempt)),
 	)
 
 	return h.div
@@ -289,6 +302,7 @@ export const boardTargets = ({ screen, h }: BoardTargetsInput) => {
 					attempt,
 					mixed,
 					onHover,
+					previews,
 					tapped: picked.includes(attempt),
 					color: ownColor(screen.table),
 					h,

@@ -3,9 +3,9 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { cn } from "../../lib/cn"
 import { glyph } from "./glyph"
-import { cardFace, focusRing } from "./styles"
+import { cardBadge, cardFace, focusRing } from "./styles"
 
-export const stepRow = cn("flex justify-center gap-1.75 phone:gap-1.5")
+export const stepRow = cn("flex justify-center gap-1.75 phone:gap-1")
 
 type AddClassInput = { readonly resource: Resource; readonly count: number }
 
@@ -14,26 +14,38 @@ export const addClass = ({ resource, count }: AddClassInput) =>
 	cn(
 		cardFace({ resource }),
 		focusRing,
-		"relative grid h-16.5 w-13.5 place-items-center rounded-xl transition duration-140 ease-out enabled:active:scale-95",
+		"relative grid h-16.5 w-13.5 phone:w-full lying:h-12.5 place-items-center rounded-xl transition duration-140 ease-out enabled:active:scale-95",
 		count === 0 && "disabled:opacity-35",
 	)
 
 export const lessClass = cn(
 	focusRing,
-	"h-11 w-6.5 rounded-lg text-22 leading-none font-extrabold enabled:active:scale-95",
+	"h-11 w-6.5 phone:size-9 phone:bg-ink/7 rounded-lg text-22 leading-none font-extrabold enabled:active:scale-95",
 )
 
 type AddFaceInput<M> = {
 	readonly resource: Resource
 	/** What stands under the picture, such as the bank's rate. */
 	readonly note: string
+	/** How many of the hand are not picked yet. A phone says so here, since its hand lies under the sheet. */
+	readonly left: number
 	readonly h: Html.H<M>
 }
 
-export const addFace = <M>({ resource, note, h }: AddFaceInput<M>) => [
-	h.span.class(cn("size-11", note !== "" && "-translate-y-2")).children(glyph(h, resource)),
+export const addFace = <M>({ resource, note, left, h }: AddFaceInput<M>) => [
+	h.span
+		.class(cn("size-11 lying:size-8", note !== "" && "-translate-y-2"))
+		.children(glyph(h, resource)),
 	h.span.class(cn("sr-only")).children(`${resource} `),
 	h.span.class(cn("absolute bottom-1 text-12 font-bold")).children(note),
+	...(left > 0
+		? [
+				h.span
+					.attr("aria-hidden", "true")
+					.class(cn(cardBadge, "hidden phone:grid"))
+					.children(String(left)),
+			]
+		: []),
 ]
 
 type StepperInput<M, R> = {
@@ -51,11 +63,11 @@ type StepperInput<M, R> = {
 export const stepper = <M, R = never>({ resource, count, add, less, h }: StepperInput<M, R>) =>
 	h.div
 		.key(resource)
-		.class(cn("grid w-13.5"))
+		.class(cn("grid w-13.5 phone:w-16 phone:min-w-0"))
 		.children(
 			add,
 			h.div
-				.class(cn("flex h-11 items-center justify-center"))
+				.class(cn("flex h-11 items-center justify-center lying:h-9.5"))
 				.children(
 					...(count > 0 ? [less] : []),
 					h.span

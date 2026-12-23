@@ -51,7 +51,7 @@ const banner = cva(
 		variants: {
 			/** Over the table it lies on top, and on a page it is part of the text. */
 			over: {
-				table: "fixed top-3 left-1/2 max-w-90 -translate-x-1/2 phone:w-11/12",
+				table: "fixed top-3 left-1/2 max-w-90 -translate-x-1/2 phone:top-inset phone:w-11/12",
 				page: "max-w-full",
 			},
 		},

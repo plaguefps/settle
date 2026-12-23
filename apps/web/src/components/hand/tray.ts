@@ -22,28 +22,28 @@ type ActionsTurn = Extract<PlayerTurn, { kind: "actions" }>
 const supply = cva(
 	cn(
 		focusRing,
-		"group relative grid w-20.5 justify-items-center rounded-2xl px-0.5 pt-1.5 pb-2 transition duration-160 ease-out enabled:active:scale-96 tablet:w-16.5",
+		"group relative grid w-20.5 justify-items-center rounded-2xl px-0.5 pt-1.5 pb-2 transition duration-160 ease-out enabled:active:scale-96 tablet:w-16.5 phone:w-auto phone:flex-1 phone:pt-1 phone:pb-1.5",
 	),
 	{ variants: { chosen: { true: "bg-paper shadow-lifted", false: "" } } },
 )
 
-const art = cva("h-14 w-15.5 transition-transform duration-200 ease-out", {
+const art = cva("h-14 w-15.5 phone:h-9.5 phone:w-10.5 transition-transform duration-200 ease-out", {
 	variants: {
 		state: {
-			chosen: "-translate-y-2.25 scale-108",
+			chosen: "-translate-y-2.25 scale-108 phone:-translate-y-1",
 			ready: "group-hover:-translate-y-1.25",
 			resting: "opacity-40 grayscale",
 		},
 	},
 })
 
-const supplyName = cva("text-16 font-bold", {
+const supplyName = cva("text-16 font-bold phone:text-15 phone:leading-tight", {
 	variants: { resting: { true: "text-faded", false: "" } },
 })
 
 /** A price as tiny cards. The cards this hand lacks are faint. */
 const price = (h: Html.H<Message>, cost: CardVector, hand: CardVector) =>
-	h.span.class(cn("mt-1 flex h-4 gap-px")).children(
+	h.span.class(cn("mt-1 flex h-4 gap-px phone:mt-0.5")).children(
 		h.span.class(cn("sr-only")).children(
 			`costs ${Array.join(
 				Array.map(held(cost), resource => `${cost[resource]} ${resource}`),
@@ -68,7 +68,12 @@ const price = (h: Html.H<Message>, cost: CardVector, hand: CardVector) =>
 
 const left = (h: Html.H<Message>, count: number) =>
 	h.span
-		.class(cn(countChip, "absolute top-0 right-1.5 h-6.25 min-w-6.25 text-15"))
+		.class(
+			cn(
+				countChip,
+				"absolute top-0 right-1.5 h-6.25 min-w-6.25 text-15 phone:right-2.5 phone:h-5 phone:min-w-5 phone:rounded-md phone:px-1 phone:text-13",
+			),
+		)
 		.children(
 			h.span.children(
 				h.span.attr("data-slot", "left").children(String(count)),
@@ -77,7 +82,9 @@ const left = (h: Html.H<Message>, count: number) =>
 		)
 
 const why = (h: Html.H<Message>, text: string) =>
-	h.span.class(cn("mt-1 h-4 text-13 leading-none font-semibold text-faded")).children(text)
+	h.span
+		.class(cn("mt-1 h-4 phone:mt-0.5 text-13 leading-none font-semibold text-faded"))
+		.children(text)
 
 type TrayInput = {
 	readonly screen: Screen
@@ -145,7 +152,13 @@ const developmentCard = ({ screen, h }: TrayInput) => {
 		h.span
 			.class(cn("grid place-items-center", art({ state })))
 			.attr("aria-hidden", "true")
-			.children(h.i.class(cn("h-11.5 w-8.5 rounded-md border-3 border-white bg-dev shadow-back"))),
+			.children(
+				h.i.class(
+					cn(
+						"h-11.5 w-8.5 phone:h-8.5 phone:w-6.25 phone:border-2 rounded-md border-3 border-white bg-dev shadow-back",
+					),
+				),
+			),
 		h.span
 			.class(supplyName({ resting: state === "resting" }))
 			.children(h.span.class(cn("sr-only")).children("Development "), "Card"),
@@ -185,5 +198,9 @@ export const pieceTray = (input: TrayInput) =>
 		.attr("data-slot", "tray")
 		.attr("role", "group")
 		.attr("aria-label", "Pieces and prices")
-		.class(cn("flex gap-1 justify-self-start phone:order-1 phone:justify-self-center"))
+		.class(
+			cn(
+				"flex gap-1 justify-self-start phone:order-1 phone:w-full phone:max-w-105 phone:justify-self-center",
+			),
+		)
 		.children(...pieceSupply(input), developmentCard(input))

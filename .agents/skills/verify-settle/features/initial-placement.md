@@ -12,7 +12,7 @@ Seats place two settlements and two touching roads each. The second settlement g
 ## How to get to it (user POV)
 
 - Start a room per [the room map](room.md) with three or four joined seats. The host's `Start game with N players` sets the count.
-- In the placing seat's tab, click or tap a marked place for the settlement, then one beside it for the road.
+- In the placing seat's tab, click a marked place for the settlement, then one beside it for the road. By touch, the first tap shows the piece over the place (`#build-here`), and a second tap on either builds.
 - By keyboard, focus is on the places (`#board-targets`) when they appear. Press Tab to reach one, then Enter or Space.
 
 ## Driving it with `preview_*`

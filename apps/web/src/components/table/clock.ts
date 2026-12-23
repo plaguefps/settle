@@ -146,7 +146,7 @@ export const ClockPanel = Html.component({
 			.style({ "--left": `${shareLeft(input).toFixed(1)}%` })
 			.class(
 				cn(
-					"wedge grid size-9.5 place-items-center rounded-full border-4 border-paper shadow-timer empty:hidden",
+					"wedge grid size-9.5 place-items-center rounded-full border-4 border-paper shadow-timer empty:hidden phone:area-board phone:z-3 phone:mb-2.5 phone:ml-2.5 phone:self-end phone:justify-self-start",
 				),
 			)
 			.children(

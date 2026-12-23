@@ -219,7 +219,7 @@ export const lobbyPage = ({ model, lobby, bots, banner, corner, h }: LobbyInput)
 		.attr("aria-label", "Game room")
 		.class(
 			cn(
-				"relative grid h-dvh min-h-140 table-grid overflow-x-clip phone:h-auto phone:min-h-dvh phone:gap-y-1.5 phone:pt-4.5",
+				"relative grid h-dvh min-h-140 table-grid overflow-x-clip phone:h-auto phone:min-h-dvh phone:gap-y-1.5 phone:table-inset",
 			),
 		)
 		.children(

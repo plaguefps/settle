@@ -104,7 +104,7 @@ export const discardMat = ({ screen, view, turn, h }: DiscardMatInput) => {
 											.class(addClass({ resource, count })),
 										resource,
 									)
-									.children(...addFace({ resource, note: `of ${hand[resource]}`, h })),
+									.children(...addFace({ resource, note: `of ${hand[resource]}`, left: 0, h })),
 								less: draft
 									.keep(
 										h.button

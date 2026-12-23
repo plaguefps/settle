@@ -115,7 +115,7 @@ const middle = <R = never>({ screen, mat, hand, h }: MiddleInput<R>) => {
 	return h.div
 		.class(
 			cn(
-				"pointer-events-none relative grid min-w-0 grid-cols-1 justify-items-center *:pointer-events-auto",
+				"pointer-events-none relative phone:static grid min-w-0 grid-cols-1 justify-items-center *:pointer-events-auto",
 			),
 		)
 		.children(
@@ -124,8 +124,10 @@ const middle = <R = never>({ screen, mat, hand, h }: MiddleInput<R>) => {
 					cn(
 						"grid justify-items-center gap-2.5",
 						Option.isSome(mat)
-							? "absolute bottom-full left-1/2 z-5 mb-1 w-max -translate-x-1/2 phone:static phone:mb-3.5 phone:translate-x-0"
-							: "mb-3 min-h-10 content-end phone:mb-2",
+							? "absolute bottom-full left-1/2 z-5 mb-1 w-max -translate-x-1/2"
+							: "mb-3 min-h-10 content-end",
+						// On a phone the line stands beside your name, where the buttons are when it has nothing to say.
+						"phone:pointer-events-none phone:absolute phone:inset-x-2.5 phone:top-0 phone:bottom-auto phone:m-0 phone:h-12 phone:w-auto phone:translate-none phone:content-center phone:justify-items-end phone:*:pointer-events-auto",
 					),
 				)
 				.children(
@@ -192,7 +194,7 @@ const sides = <R = never>({ screen, speech, center, trade, h }: SidesInput<R>) =
 			.attr("tabindex", String(-1))
 			.class(
 				cn(
-					"pointer-events-none area-mine z-4 grid mine-grid items-end px-5.5 pb-4.5 outline-none *:pointer-events-auto tablet:px-3 phone:content-start phone:gap-2 phone:px-2.5 phone:pt-16.5 phone:pb-3",
+					"pointer-events-none area-mine z-4 phone:relative phone:z-6 grid mine-grid items-end px-5.5 pb-4.5 outline-none *:pointer-events-auto tablet:px-3 phone:content-start phone:gap-0 phone:px-2.5 phone:pb-0",
 				),
 			)
 			.children(
@@ -230,7 +232,11 @@ const playingSides = ({ screen, view, h }: PlayingSidesInput) => {
 						? [
 								draft
 									.open(
-										h.button.key("trade").id("trade-open").attr("type", "button").class(button()),
+										h.button
+											.key("trade")
+											.id("trade-open")
+											.attr("type", "button")
+											.class(cn(button(), "phone:ml-auto phone:px-3")),
 									)
 									.children("Trade"),
 							]
@@ -285,7 +291,7 @@ export const tableSection = <R = never>({ screen, banner, corner, clock, h }: Ta
 		.attr("aria-label", "Game")
 		.class(
 			cn(
-				"relative grid h-dvh min-h-140 table-grid overflow-x-clip phone:h-auto phone:min-h-dvh phone:gap-y-1.5 phone:pt-4.5",
+				"relative grid h-dvh min-h-140 table-grid overflow-x-clip phone:h-auto select-none phone:min-h-dvh phone:table-inset",
 			),
 		)
 		.children(

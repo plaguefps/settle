@@ -539,7 +539,9 @@ const placeSetup = (seats, count, input) =>
 				)
 			} else if (step === 2) {
 				const point = yield* canvasPoint(page, target)
-				yield* act(page, () => page.touchscreen.tap(point.x, point.y))
+				// A finger's first tap only shows the piece there, and the second one builds it.
+				yield* p(() => page.touchscreen.tap(point.x, point.y))
+				yield* act(page, () => page.locator("#build-here").tap())
 			} else yield* clickBoard(page, target)
 
 			yield* sync(seats)

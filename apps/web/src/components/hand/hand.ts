@@ -233,7 +233,7 @@ export const handFan = ({ screen, draft, choice, h }: HandInput) => {
 		.attr("aria-label", "Your hand")
 		.class(
 			cn(
-				"isolate mb-2 flex min-h-29.5 max-w-full items-end justify-center px-10 phone:min-h-24 phone:px-6",
+				"isolate phone:relative phone:z-1 mb-2 flex min-h-29.5 max-w-full items-end justify-center px-10 phone:mb-1 phone:min-h-21.5 phone:px-6",
 			),
 		)
 		.children(

@@ -75,7 +75,7 @@ const pickedFill = cva("", {
 const vertexMark = cn("rounded-full", pieceMark)
 
 const mark = cva(
-	"absolute inset-0 m-auto border-2 transition duration-160 ease-out group-hover:scale-125 group-focus-visible:scale-125 group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus group-active:scale-95",
+	"absolute inset-0 m-auto border-2 transition-mark duration-160 ease-out group-hover:scale-125 group-focus-visible:scale-125 group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus group-active:scale-95",
 	{
 		variants: {
 			kind: {
@@ -222,11 +222,18 @@ const pieceBubble = ({ table, attempt, h }: BubbleInput) => {
 	// The robber is never offered this way.
 	if (target.kind === "hex") return []
 	const { x, y } = placeOf(table.board, target)
+	// A phone on its side has no room over the board, so the bubble hangs under the top places.
+	const hangs = y - boardView.y < boardView.height / 4
 
 	return [
 		h.div
 			.key(`bubble-${targetId(attempt)}`)
-			.class(cn("absolute -translate-x-1/2 -translate-y-full pb-6"))
+			.class(
+				cn(
+					"absolute -translate-x-1/2 -translate-y-full pb-6",
+					hangs && "lying:translate-y-0 lying:pt-6 lying:pb-0",
+				),
+			)
 			.style({
 				left: percent(x - boardView.x, boardView.width),
 				top: percent(y - boardView.y, boardView.height),
@@ -240,7 +247,8 @@ const pieceBubble = ({ table, attempt, h }: BubbleInput) => {
 						cn(
 							paper,
 							focusRing,
-							"relative bubble-tail block origin-bottom animate-bubble p-1.5 transition duration-160 ease-out active:scale-95",
+							"relative bubble-tail block origin-bottom animate-bubble p-1.5 transition-press duration-160 ease-out active:scale-95",
+							hangs && "lying:bubble-tail-up lying:origin-top",
 						),
 					)
 					.on("click", Message.AttemptedPlacement({ attempt }))

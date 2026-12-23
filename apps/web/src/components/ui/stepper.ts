@@ -42,7 +42,13 @@ export const addFace = <M>({ resource, note, left, h }: AddFaceInput<M>) => [
 		? [
 				h.span
 					.class(cn(cardBadge, "hidden phone:grid"))
-					.children(h.span.children(String(left), h.span.class(cn("sr-only")).children(" left"))),
+					.children(
+						h.span.children(
+							h.span.class(cn("sr-only")).children(", "),
+							String(left),
+							h.span.class(cn("sr-only")).children(" left"),
+						),
+					),
 			]
 		: []),
 ]

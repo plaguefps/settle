@@ -34,6 +34,7 @@ type VictimMatInput = {
 export const victimMat = ({ turn, view, busy, h }: VictimMatInput) =>
 	h.div
 		.key("victims")
+		.attr("data-slot", "victims")
 		.class(cn(mat, "animate-slip"))
 		.children(
 			h.p.class(matTitle).children("Take a card from"),

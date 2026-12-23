@@ -11,6 +11,8 @@
 @custom-variant laptop (@media (960px < width <= 1340px));
 @custom-variant tablet (@media (960px < width <= 1180px));
 @custom-variant phone (@media (width <= 960px));
+/* Where even a low sheet covers the hand: a phone, but not a tall and narrow one. */
+@custom-variant low (@media (width <= 960px) and ((height <= 760px) or (width > 500px)));
 /* A phone on its side. */
 @custom-variant lying (@media (width <= 960px) and (height <= 500px) and (orientation: landscape));
 
@@ -414,6 +416,15 @@
 	}
 }
 
+/* The same tail on a bubble that hangs under its place. */
+@utility bubble-tail-up {
+	&::after {
+		top: auto;
+		bottom: calc(100% - 1px);
+		clip-path: polygon(50% 0, 100% 100%, 0 100%);
+	}
+}
+
 /* The home page: the name on the left, and an island too large for the window on the right. */
 @utility home-grid {
 	grid-template-columns: minmax(300px, 0.72fr) 1.28fr;
@@ -465,41 +476,91 @@
 	}
 }
 /*
- * On a phone a sheet covers these, so the keyboard and a screen reader must not reach them under it.
- * They go once the sheet lies over them, and are back at once. A taller phone shows them over the lower sheets.
+ * On a phone a sheet covers what lies at the bottom, so the keyboard and a screen reader must not reach it there.
+ * It goes once the sheet lies over it, and is back at once.
  */
-@utility under-sheet {
-	@media (width <= 960px) {
-		main:has(#trade-builder) & {
-			visibility: hidden;
-			transition: visibility 0s 200ms;
+@utility covered {
+	visibility: hidden;
+	transition: visibility 0s 200ms;
+}
+/* The hand. A tall phone still shows it over the lower sheets. */
+@utility hand-under-sheet {
+	@variant phone {
+		main:has(#trade-builder, #discard-hand, #card-choice) & {
+			@apply covered;
 		}
 	}
-	@media (width <= 960px) and (height <= 760px) {
-		main:has(#discard-hand, #card-reader, #card-choice) & {
-			visibility: hidden;
-			transition: visibility 0s 200ms;
+	@variant low {
+		main:has(#card-reader, [data-slot="victims"], [data-slot="trade-slip"]) & {
+			@apply covered;
 		}
 	}
 }
-/* Your row of buttons, which only the taller sheets cover. */
-@utility under-tall-sheet {
-	@media (width <= 960px) {
-		main:has(#trade-builder) & {
-			visibility: hidden;
-			transition: visibility 0s 200ms;
+/* The pieces, which every sheet covers but your own offer. */
+@utility tray-under-sheet {
+	@variant phone {
+		main:has(
+				#trade-builder,
+				#discard-hand,
+				#card-choice,
+				#card-reader,
+				[data-slot="victims"],
+				[data-slot="trade-slip"]
+			)
+			& {
+			@apply covered;
 		}
 	}
-	@media (width <= 960px) and (height <= 760px) {
-		main:has(#card-choice) & {
-			visibility: hidden;
-			transition: visibility 0s 200ms;
+}
+/* The room's own links, at the very bottom. */
+@utility links-under-sheet {
+	@variant phone {
+		main:has(
+				#trade-builder,
+				#discard-hand,
+				#card-choice,
+				#card-reader,
+				[data-slot="victims"],
+				[data-slot="trade-slip"],
+				[data-slot="own-offer"]
+			)
+			& {
+			@apply covered;
+		}
+	}
+}
+/* Your row of buttons, which only the tallest sheets cover. */
+@utility buttons-under-sheet {
+	@variant phone {
+		main:has(#trade-builder, #card-choice) & {
+			@apply covered;
+		}
+	}
+}
+/* A refused move is told at the top while a sheet is up, clear of the sheet's own controls. */
+@utility error-over-sheet {
+	@variant phone {
+		main:has(
+				#trade-builder,
+				#discard-hand,
+				#card-choice,
+				#card-reader,
+				[data-slot="victims"],
+				[data-slot="trade-slip"]
+			)
+			& {
+			position: fixed;
+			inset: calc(10px + env(safe-area-inset-top, 0px)) 10px auto;
 		}
 	}
 }
 /* What a press moves or paints. An outline is not among them, so the focus shows at once. */
 @utility transition-press {
 	transition-property: translate, scale, box-shadow, background-color, opacity;
+}
+/* The same for a place on the board, whose border may light up. */
+@utility transition-mark {
+	transition-property: scale, opacity, background-color, border-color;
 }
 /* Clear of the notch and the home bar. */
 @utility table-inset {
@@ -567,7 +628,7 @@
 	@media (width <= 960px) {
 		width: clamp(
 			80vw,
-			(100svh - 368px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) * 692 /
+			(100svh - 374px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) * 692 /
 				616,
 			100%
 		);

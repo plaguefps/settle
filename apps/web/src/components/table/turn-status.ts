@@ -133,8 +133,10 @@ export const turnStatus = ({ screen, covered, h }: TurnStatusInput) =>
 				? cn("sr-only")
 				: cn(
 						line({ mine: waitsOnViewer(screen.table) }),
-						// Trade and End turn have its place on a phone, and the raised piece says as much.
-						Option.isSome(screen.ui.buildKind) && "phone:sr-only",
+						// On a phone a button has its place: Trade and End turn beside a raised piece, or the final score.
+						(Option.isSome(screen.ui.buildKind) ||
+							(screen.table.kind === "playing" && !screen.table.running)) &&
+							"phone:sr-only",
 					),
 		)
 		.children(
@@ -155,7 +157,7 @@ export const turnError = ({ ui }: Screen, h: Html.H<Message>) =>
 				.class(
 					cn(
 						paper,
-						"animate-slip px-4 py-2 font-semibold text-short phone:absolute phone:inset-x-0 phone:bottom-full phone:z-11 phone:mx-auto phone:mb-1 phone:w-fit",
+						"animate-slip px-4 py-2 font-semibold text-short error-over-sheet phone:absolute phone:inset-x-0 phone:bottom-full phone:z-11 phone:mx-auto phone:mb-1 phone:w-fit",
 					),
 				)
 				.children(text),

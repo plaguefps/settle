@@ -5,9 +5,21 @@ import { Array, Option } from "effect"
 import { Message } from "../../app/message"
 import { TradeAnswer, TradeClose } from "../../app/refs"
 import { cn } from "../../lib/cn"
-import { formatCount, seatName } from "../../lib/wording"
+import { formatCards, formatCount, seatName } from "../../lib/wording"
+import { glyph } from "../ui/glyph"
 import { addClass, addFace, lessClass, stepper, stepRow } from "../ui/stepper"
-import { button, cardRow, focusRing, mat, matActions, matTitle, note, paper } from "../ui/styles"
+import {
+	button,
+	cardFace,
+	cardRow,
+	focusRing,
+	held,
+	mat,
+	matActions,
+	matTitle,
+	note,
+	paper,
+} from "../ui/styles"
 import { type TradeDraft } from "./trade-draft"
 
 /** The trade draft's parts, as the table draws them. */
@@ -322,6 +334,7 @@ export const answerBubble = ({ entry: { seat, response }, turn, draft, busy, h }
 type OfferSlipInput = {
 	readonly offer: TradeOffer
 	readonly turn: TurnOf<"responding">
+	readonly hand: CardVector
 	readonly draft: Draft
 	readonly busy: boolean
 	readonly h: Html.H<Message>
@@ -363,7 +376,7 @@ const ownAnswer = ({ offer, turn: { current }, h }: OfferSlipInput) => {
 
 /** An offer to this seat, on a slip pushed over from the player who made it. */
 export const offerSlip = (input: OfferSlipInput) => {
-	const { offer, turn, draft, busy, h } = input
+	const { offer, turn, hand, draft, busy, h } = input
 
 	return h.div
 		.attr("data-slot", "trade-slip")
@@ -396,7 +409,36 @@ export const offerSlip = (input: OfferSlipInput) => {
 							),
 					]
 				: []),
-			h.div.class(cn("mt-3 flex items-center gap-2 phone:*:flex-1")).children(
+			// The slip covers the hand there, and the answer depends on it.
+			...(held(hand).length > 0
+				? [
+						h.p
+							.attr("data-slot", "slip-hand")
+							.class(cn(slipLine, "hidden min-h-8 justify-center text-16 low:flex"))
+							.children(
+								h.span.class(cn("sr-only")).children(`You have ${formatCards(hand)}`),
+								h.span.attr("aria-hidden", "true").children("You have"),
+								...Array.map(held(hand), resource =>
+									h.span
+										.key(resource)
+										.attr("aria-hidden", "true")
+										.class(cn("inline-flex items-center gap-1 font-extrabold tabular-nums"))
+										.children(
+											h.span
+												.class(
+													cn(
+														cardFace({ resource }),
+														"grid h-7.5 w-5.5 place-items-center rounded p-px",
+													),
+												)
+												.children(glyph(h, resource)),
+											String(hand[resource]),
+										),
+								),
+							),
+					]
+				: []),
+			h.div.class(cn("mt-3 flex items-center gap-2 low:mt-2 phone:*:flex-1")).children(
 				...turn.accept.pipe(
 					Option.map(attempt =>
 						h.button

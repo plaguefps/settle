@@ -65,7 +65,10 @@ const speechOf = ({ screen: { busy }, view, draft, h }: PlayingInput, { id }: Pl
 		// The trade mat holds the same cards, so the slip makes room for it.
 		if (turn.kind === "responding")
 			return offer.from === id && Option.isNone(draft.terms)
-				? Option.some({ kind: "offer", words: offerSlip({ offer, turn, draft, busy, h }) })
+				? Option.some({
+						kind: "offer",
+						words: offerSlip({ offer, turn, hand: view.own.hand, draft, busy, h }),
+					})
 				: Option.none()
 
 		if (turn.kind !== "offering") return Option.none()
@@ -244,7 +247,7 @@ const playingSides = ({ screen, view, h }: PlayingSidesInput) => {
 											.key("trade")
 											.id("trade-open")
 											.attr("type", "button")
-											.class(cn(button(), "under-tall-sheet phone:ml-auto phone:px-3")),
+											.class(cn(button(), "buttons-under-sheet phone:ml-auto phone:px-3")),
 									)
 									.children("Trade"),
 							]

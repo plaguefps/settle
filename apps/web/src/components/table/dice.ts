@@ -152,7 +152,7 @@ export const diceSpot = <R = never>({ screen, place, clock, h }: DiceSpotInput<R
 						.class(
 							cn(
 								button({ tone: "main" }),
-								"col-span-full under-tall-sheet phone:area-mine phone:z-3 phone:mt-0.5 phone:mr-2.5 phone:self-start phone:justify-self-end phone:px-3",
+								"col-span-full buttons-under-sheet phone:area-mine phone:z-3 phone:mt-0.5 phone:mr-2.5 phone:self-start phone:justify-self-end phone:px-3",
 							),
 						)
 						.disabled(busy)

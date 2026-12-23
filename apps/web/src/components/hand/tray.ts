@@ -200,7 +200,7 @@ export const pieceTray = (input: TrayInput) =>
 		.attr("aria-label", "Pieces and prices")
 		.class(
 			cn(
-				"flex gap-1 under-sheet select-none justify-self-start phone:order-1 phone:w-full phone:max-w-105 phone:justify-self-center",
+				"flex gap-1 tray-under-sheet select-none justify-self-start phone:order-1 phone:w-full phone:max-w-105 phone:justify-self-center",
 			),
 		)
 		.children(...pieceSupply(input), developmentCard(input))

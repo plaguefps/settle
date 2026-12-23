@@ -10,6 +10,7 @@ const labels = {
 const steps = {
 	Discard: "an owing seat discards half",
 	Move: "you move the robber",
+	MoveAndTake: "you move the robber to its only victim",
 	Choose: "you choose a victim",
 	Fail: "the draw fails",
 	Retry: "you retry the same victim",

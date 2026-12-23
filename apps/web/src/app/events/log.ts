@@ -273,29 +273,25 @@ const countLines = ({ old, next, viewer }: Change) => {
 			change => `${name(change.id)} discarded ${formatCount("card")(-change.delta)}`,
 		)
 
-	if (old.phase.kind === "choosing-victim" && next.phase.kind !== "choosing-victim") {
+	// The robber steals as it moves where there is nobody to choose between.
+	if (old.phase.kind === "choosing-victim" || old.phase.kind === "moving-robber") {
 		const thief = old.phase.seat
 
-		return [
-			Option.match(
-				Array.findFirst(changes, change => change.delta === -1),
-				{
-					onNone: () => `${name(thief)} stole nothing`,
-					onSome: ({ id: victim }) => {
-						const moved =
-							thief === viewer
-								? gained(old.own.hand, next.own.hand)
-								: victim === viewer
-									? gained(next.own.hand, old.own.hand)
-									: Option.none()
+		return Array.findFirst(changes, change => change.delta === -1).pipe(
+			Option.map(({ id: victim }) => {
+				const moved =
+					thief === viewer
+						? gained(old.own.hand, next.own.hand)
+						: victim === viewer
+							? gained(next.own.hand, old.own.hand)
+							: Option.none()
 
-						const card = Option.getOrElse(moved, () => "a card")
+				const card = Option.getOrElse(moved, () => "a card")
 
-						return `${name(thief)} stole ${card} from ${victim === viewer ? "you" : name(victim)}`
-					},
-				},
-			),
-		]
+				return `${name(thief)} stole ${card} from ${victim === viewer ? "you" : name(victim)}`
+			}),
+			Option.toArray,
+		)
 	}
 
 	return []
@@ -396,12 +392,13 @@ const turnLines = (change: Change, action: Option.Option<LastAction>) => {
 
 	return [
 		...Option.match(action, { onNone: () => [], onSome: action => actionLines(change, action) }),
-		...countLines(change),
-		...rollLines(change, action),
-		...offerLines(change, action),
+		// It moves before it steals.
 		...(old.robber !== next.robber
 			? ["seat" in next.phase ? `${name(next.phase.seat)} moved the robber` : "The robber moved"]
 			: []),
+		...countLines(change),
+		...rollLines(change, action),
+		...offerLines(change, action),
 		...next.winner.pipe(
 			Option.filter(() => Option.isNone(old.winner)),
 			Option.map(winner => `${name(winner.seat)} won with ${winner.total} points`),

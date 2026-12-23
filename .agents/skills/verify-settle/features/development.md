@@ -14,7 +14,7 @@ Open the card first, then press its Play button.
 
 Card effects run in the acting seat's tab. Every tab logs who played which card, such as `Blue played Monopoly on ore`, and each seat then reads what its own hand gained or lost: `You got 3 ore`, `Blue took all your ore (2)`.
 
-- **Play Knight** (`#play-knight`) marks every other hex for the robber, and focus moves to `#board-targets`. Follow the normal-turn robber and theft journey. Before-roll play resumes at `#roll`; after-roll play keeps the real dice and resumes at `#actions`. Knight does not require discards.
+- **Play Knight** (`#play-knight`) marks the hexes the robber may go to, and focus moves to `#board-targets`. Follow the normal-turn robber and theft journey. Before-roll play resumes at `#roll`; after-roll play keeps the real dice and resumes at `#actions`. Knight does not require discards.
 - **Play Road Building** (`#play-road-building`) marks the free roads. Click one, then one of the newly marked second ones. A second legal road is mandatory, and no other action is offered until it is placed.
 - **Play Year of Plenty** and **Play Monopoly** open `#card-choice`, five resource buttons (`#choose-<resource>`) with those the bank cannot give disabled. Monopoly plays on the first press and Year of Plenty on the second. **Keep the card** (`#choose-cancel`) or Escape spends nothing and returns focus to the card.
 

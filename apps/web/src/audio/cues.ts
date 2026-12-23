@@ -94,6 +94,14 @@ export const cuesForChange = ({
 			if (newRoll.value.dice[0] + newRoll.value.dice[1] === 7) cues.push("robber")
 		}
 
+		// A Knight brings the robber out as a seven does.
+		if (
+			next.phase.kind === "moving-robber" &&
+			next.phase.cause === "knight" &&
+			old.phase.kind !== "moving-robber"
+		)
+			cues.push("robber")
+
 		if (old.robber !== next.robber) cues.push("move-robber")
 
 		const oldOffer = offerOf(old)

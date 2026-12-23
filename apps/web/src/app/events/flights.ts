@@ -275,6 +275,8 @@ const exchanged = ({ old, next, action, paid }: ExchangedInput): ReadonlyArray<L
 		case "play-monopoly":
 			// Every hand gives at once, and openly, for the resource was named aloud.
 			return Array.flatMap(taken({ old, next, action }), inTurn(0))
+		// The robber steals at once where there is nobody to choose between.
+		case "move-robber":
 		case "choose-victim":
 		case "retry-theft":
 			return faceDown(Array.flatMap(taken({ old, next, action }), inTurn(0)))

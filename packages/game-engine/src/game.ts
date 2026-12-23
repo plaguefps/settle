@@ -385,20 +385,33 @@ const incrementsFor = (game: Snapshot, kind: TurnAttempt["kind"]) =>
 					? 2 + continuation(game)
 					: 1
 
-const victims = (game: Snapshot, roller: SeatId) => {
-	const hex = Array.findFirst(game.board.hexes, hex => hex.id === game.robber)
-
-	return Array.filter(
-		game.seats,
-		seat =>
-			seat.id !== roller &&
-			Option.isSome(hex) &&
-			Array.some(
-				game.buildings,
-				building => building.seat === seat.id && hex.value.vertices.includes(building.vertex),
-			),
+/** The seats with a settlement or a city on a hex. */
+const seatsOn = (game: Snapshot, { vertices }: Board["hexes"][number]) =>
+	Array.filter(game.seats, seat =>
+		Array.some(
+			game.buildings,
+			building => building.seat === seat.id && vertices.includes(building.vertex),
+		),
 	)
-}
+
+/** The opponents beside the robber who hold a card to steal. */
+const victims = (game: Snapshot, roller: SeatId) =>
+	Array.filter(
+		Array.findFirst(game.board.hexes, hex => hex.id === game.robber).pipe(
+			Option.match({ onNone: () => [], onSome: hex => seatsOn(game, hex) }),
+		),
+		seat => seat.id !== roller && total(seat.hand) > 0,
+	)
+
+/** Where the robber may go: any other hex, but for one where it would block nobody but the seat that moves it. */
+const robberHexes = (game: Snapshot, roller: SeatId) =>
+	Array.filter(game.board.hexes, hex => {
+		const seats = seatsOn(game, hex)
+
+		return (
+			hex.id !== game.robber && (seats.length === 0 || Array.some(seats, ({ id }) => id !== roller))
+		)
+	})
 
 function activityFloor(game: Snapshot): number {
 	const phase = game.progress.kind === "running" ? game.progress.activity : game.progress
@@ -587,10 +600,7 @@ function isValidGame(snapshot: Snapshot): boolean {
 	if (phase.kind === "theft-pending" || phase.kind === "theft-failed") {
 		const victim = phase.kind === "theft-pending" ? phase.request.victim : phase.victim
 
-		if (
-			!Array.some(victims(snapshot, turn.seat), seat => seat.id === victim && total(seat.hand) > 0)
-		)
-			return false
+		if (!Array.some(victims(snapshot, turn.seat), seat => seat.id === victim)) return false
 
 		if (phase.kind === "theft-pending") {
 			const request = phase.request
@@ -1863,10 +1873,11 @@ function turnFor(game: Game, viewer: SeatId): PlayerTurn {
 				active
 					? {
 							kind: "moving-robber",
-							moves: Array.map(
-								Array.filter(game.board.hexes, hex => hex.id !== game.robber),
-								hex => ({ kind: "move-robber", expected, target: { kind: "hex", hex: hex.id } }),
-							),
+							moves: Array.map(robberHexes(game, viewer), hex => ({
+								kind: "move-robber",
+								expected,
+								target: { kind: "hex", hex: hex.id },
+							})),
 						}
 					: { kind: "none" },
 			"choosing-victim": (): PlayerTurn =>
@@ -2121,13 +2132,21 @@ function sevenAttempt(
 
 	const actions = { kind: "ready", offer: Option.none() } satisfies Activity
 
+	const theftFrom = (victim: SeatId): Activity => ({
+		kind: "theft-pending",
+		...context,
+		request: {
+			expected: { ...attempt.expected, revision },
+			victim,
+			cardCount: CardCount.make(total(player(game, victim).hand)),
+		},
+	})
+
 	if (attempt.kind === "move-robber") {
-		if (
-			attempt.target.hex === game.robber ||
-			!Array.some(game.board.hexes, hex => hex.id === attempt.target.hex)
-		)
+		if (!Array.some(robberHexes(game, turn.seat), hex => hex.id === attempt.target.hex))
 			return reject("invalid-hex")
 		const moved = { ...game, robber: attempt.target.hex }
+		const choices = victims(moved, turn.seat)
 
 		return {
 			kind: "accepted",
@@ -2138,10 +2157,14 @@ function sevenAttempt(
 					kind: "running",
 					remaining: game.progress.remaining,
 					turn,
+					// One victim is no choice, so the theft follows at once.
 					activity:
-						victims(moved, turn.seat).length > 0
+						choices.length > 1
 							? { kind: "choosing-victim", ...context }
-							: actions,
+							: Option.match(Array.head(choices), {
+									onNone: () => actions,
+									onSome: ({ id }) => theftFrom(id),
+								}),
 				},
 			}),
 		}
@@ -2157,27 +2180,18 @@ function sevenAttempt(
 
 		if (!Array.some(victims(game, turn.seat), seat => seat.id === victim))
 			return reject("invalid-victim")
-		const count = total(player(game, victim).hand)
-
-		const next: Activity =
-			count === 0
-				? actions
-				: {
-						kind: "theft-pending",
-						...context,
-						request: {
-							expected: { ...attempt.expected, revision },
-							victim,
-							cardCount: CardCount.make(count),
-						},
-					}
 
 		return {
 			kind: "accepted",
 			game: Game.make({
 				...game,
 				revision,
-				progress: { kind: "running", remaining: game.progress.remaining, turn, activity: next },
+				progress: {
+					kind: "running",
+					remaining: game.progress.remaining,
+					turn,
+					activity: theftFrom(victim),
+				},
 			}),
 		}
 	}

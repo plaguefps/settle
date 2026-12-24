@@ -7,6 +7,21 @@ import { cardBadge, cardFace, focusRing } from "./styles"
 
 export const stepRow = cn("flex justify-center gap-1.75 phone:gap-1")
 
+/** A disabled button takes no right click, and in some browsers neither does what it lies in, so it lets it through. */
+export const rightClickable = cn("disabled:pointer-events-none")
+
+type RightClickInput<M> = { readonly message: M; readonly busy: boolean }
+
+/** Sends `message` on a right click. A long press on a touch screen is reported as one too, and does nothing. */
+export const onRightClick =
+	<M>({ message, busy }: RightClickInput<M>) =>
+	({ pointerType }: Html.PointerPayload) =>
+		// oxlint-disable-next-line anti-slop-effect/no-nullish-absence -- Effect UI reads `undefined` as no message.
+		busy || pointerType === "touch" ? undefined : message
+
+/** Keeps the browser's own menu closed over the cards, even with none left to take back. */
+export const noMenu = { preventDefault: "always" } as const
+
 type AddClassInput = { readonly resource: Resource; readonly count: number }
 
 /** The card that adds one more of its kind. Once some are picked it stays bright, even with no more to add. */
@@ -14,6 +29,7 @@ export const addClass = ({ resource, count }: AddClassInput) =>
 	cn(
 		cardFace({ resource }),
 		focusRing,
+		rightClickable,
 		"relative grid h-16.5 w-13.5 phone:w-full lying:h-12.5 place-items-center rounded-xl transition-press duration-140 ease-out enabled:active:scale-95",
 		count === 0 && "disabled:opacity-35",
 	)
@@ -54,7 +70,6 @@ export const addFace = <M>({ resource, note, left, h }: AddFaceInput<M>) => [
 ]
 
 type StepperInput<M, R> = {
-	readonly resource: Resource
 	/** How many are picked. */
 	readonly count: number
 	/** The button that adds one card, drawn with `addClass` and `addFace`. */
@@ -64,24 +79,22 @@ type StepperInput<M, R> = {
 	readonly h: Html.H<M>
 }
 
-/** One kind of card to pick from, with how many are picked under it. */
-export const stepper = <M, R = never>({ resource, count, add, less, h }: StepperInput<M, R>) =>
+export const stepperClass = cn("grid w-13.5 phone:w-16 phone:min-w-0")
+
+/** One kind of card to pick from, with how many are picked under it. The consumer puts it in a `stepperClass` box. */
+export const stepper = <M, R = never>({ count, add, less, h }: StepperInput<M, R>) => [
+	add,
 	h.div
-		.key(resource)
-		.class(cn("grid w-13.5 phone:w-16 phone:min-w-0"))
+		.class(cn("flex h-11 items-center justify-center lying:h-9.5"))
 		.children(
-			add,
-			h.div
-				.class(cn("flex h-11 items-center justify-center lying:h-9.5"))
-				.children(
-					...(count > 0 ? [less] : []),
-					h.span
-						.class(
-							cn(
-								"min-w-6.5 text-center text-20 font-extrabold tabular-nums",
-								count === 0 && "text-soft",
-							),
-						)
-						.children(String(count)),
-				),
-		)
+			...(count > 0 ? [less] : []),
+			h.span
+				.class(
+					cn(
+						"min-w-6.5 text-center text-20 font-extrabold tabular-nums",
+						count === 0 && "text-soft",
+					),
+				)
+				.children(String(count)),
+		),
+]

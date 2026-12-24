@@ -11,7 +11,8 @@ import { Array, Equal, Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { focusOn } from "../../app/refs"
-import { addCard, cardsOf, covers, noCards } from "../../lib/cards"
+import { addCard, cardsOf, covers, noCards, takeCard } from "../../lib/cards"
+import { noMenu, onRightClick } from "../ui/stepper"
 
 /** The cards this seat may play now, one play per kind of card and resources. */
 export const playsOf = ({ turn }: PlayerView) =>
@@ -32,6 +33,7 @@ const CardChoiceMessage = UiSchema.TaggedEnum({
 	ClickedPlay: { attempt: PlayDevelopmentAttempt },
 	ChangedTable: {},
 	ClickedResource: { resource: Resource },
+	ClickedReturn: { resource: Resource },
 	ClickedCancel: {},
 })
 
@@ -152,6 +154,20 @@ export const CardChoice = Html.component({
 							})
 				},
 			}),
+		ClickedReturn: ($, { resource }) =>
+			shown($.model, $.props).pipe(
+				Option.filter(({ cards }) => cards[resource] > 0),
+				Option.match({
+					onNone: () => $.model,
+					onSome: ({ kind, cards }) =>
+						$.evolve({
+							chosen: Option.some({
+								at: $.props.at,
+								choice: { kind, cards: takeCard(resource)(cards) },
+							}),
+						}),
+				}),
+			),
 		ClickedCancel: $ =>
 			shown($.model, $.props).pipe(
 				Option.map(({ kind }): HeldCard => ({ card: chosenCard[kind], fresh: false })),
@@ -188,6 +204,14 @@ export const CardChoice = Html.component({
 				b.disabled(busy).on("click", CardChoiceMessage.ClickedPlay({ attempt })),
 			),
 			picker: p.part("div", b => b.ref(CardPicker).attr("tabindex", String(-1))),
+			/** Holds a resource's button. A right click on it takes a picked card back. */
+			kind: p.part("div", (b, resource: Resource) =>
+				b.on(
+					"contextmenu",
+					onRightClick({ message: CardChoiceMessage.ClickedReturn({ resource }), busy }),
+					noMenu,
+				),
+			),
 			resource: p.part("button", (b, resource: Resource) =>
 				b
 					.disabled(

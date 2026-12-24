@@ -7,7 +7,7 @@ import { TradeAnswer, TradeClose } from "../../app/refs"
 import { cn } from "../../lib/cn"
 import { formatCards, formatCount, seatName } from "../../lib/wording"
 import { glyph } from "../ui/glyph"
-import { addClass, addFace, lessClass, stepper, stepRow } from "../ui/stepper"
+import { addClass, addFace, lessClass, stepper, stepperClass, stepRow } from "../ui/stepper"
 import {
 	button,
 	cardFace,
@@ -68,36 +68,37 @@ const tradeSide = ({ side, title, draft, hand, rates, h }: TradeSideInput) =>
 									})
 								: ""
 
-						return stepper({
-							resource,
-							count,
-							add: draft
-								.add(
-									h.button.id(id).attr("type", "button").class(addClass({ resource, count })),
-									side,
-									resource,
-								)
-								.children(
-									...addFace({
+						return draft.kind(h.div.key(resource).class(stepperClass), side, resource).children(
+							...stepper({
+								count,
+								add: draft
+									.add(
+										h.button.id(id).attr("type", "button").class(addClass({ resource, count })),
+										side,
 										resource,
-										note: rate,
-										left: side === "give" ? hand[resource] - count : 0,
-										h,
-									}),
-								),
-							less: draft
-								.remove(
-									h.button
-										.id(`${id}-less`)
-										.attr("type", "button")
-										.attr("aria-label", `One ${resource} less`)
-										.class(lessClass),
-									side,
-									resource,
-								)
-								.children("−"),
-							h,
-						})
+									)
+									.children(
+										...addFace({
+											resource,
+											note: rate,
+											left: side === "give" ? hand[resource] - count : 0,
+											h,
+										}),
+									),
+								less: draft
+									.remove(
+										h.button
+											.id(`${id}-less`)
+											.attr("type", "button")
+											.attr("aria-label", `One ${resource} less`)
+											.class(lessClass),
+										side,
+										resource,
+									)
+									.children("−"),
+								h,
+							}),
+						)
 					},
 				),
 			),

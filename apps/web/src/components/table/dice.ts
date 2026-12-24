@@ -26,7 +26,7 @@ const die = cva("die grid bg-white shadow-die", {
 
 type DicePairInput<M> = {
 	readonly dice: Dice
-	/** Whether they were just rolled, so they land rather than lie there. */
+	/** Whether they were just rolled, so they turn rather than lie there. */
 	readonly thrown: boolean
 	readonly h: Html.H<M>
 }
@@ -152,7 +152,7 @@ export const diceSpot = <R = never>({ screen, place, clock, h }: DiceSpotInput<R
 						.class(
 							cn(
 								button({ tone: "main" }),
-								"col-span-full buttons-under-sheet phone:area-mine phone:z-3 phone:mt-0.5 phone:mr-2.5 phone:self-start phone:justify-self-end phone:px-3",
+								"absolute inset-x-0 top-full mx-auto mt-3.5 w-max buttons-under-sheet phone:static phone:area-mine phone:mx-0 phone:w-auto phone:z-3 phone:mt-0.5 phone:mr-2.5 phone:self-start phone:justify-self-end phone:px-3",
 							),
 						)
 						.disabled(busy)

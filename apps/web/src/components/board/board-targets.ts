@@ -9,6 +9,7 @@ import { type BoardAttempt, targetId, targetOf } from "../../app/table/board-att
 import { marksOnHover, targetsOf, type Screen, type Table } from "../../app/table/screen"
 import { boardView, edgeEnds, hexCenter, middle, vertexPoint } from "../../canvas/board-geometry"
 import { pieceArt } from "../../canvas/solids"
+import { robberPreview } from "../../canvas/svg-board"
 import { cn } from "../../lib/cn"
 import { focusRing, paper } from "../ui/styles"
 import { hexName } from "./board"
@@ -44,7 +45,8 @@ const area = cva("group absolute cursor-pointer focus-visible:outline-none", {
 		kind: {
 			settlement: "rounded-full",
 			city: "rounded-full",
-			hex: "rounded-full",
+			// The picked tile lies over the halos beside it.
+			hex: "rounded-full hover:z-1 focus-visible:z-1 active:z-1",
 			road: "clip-edge",
 		},
 	},
@@ -82,7 +84,8 @@ const mark = cva(
 				settlement: vertexMark,
 				city: vertexMark,
 				road: cn("h-1/6 w-6/12 rounded-sm", pieceMark),
-				hex: "size-9/12 rounded-full border-4 border-white bg-white/10 shadow-mark group-hover:bg-robber/60 group-focus-visible:bg-robber/60",
+				// A halo around the number, which gives way to the robber itself.
+				hex: "size-5/8 rounded-full border-3 phone:border-2 border-white shadow-mark group-hover:opacity-0 group-focus-visible:opacity-0 group-active:opacity-0",
 			},
 			/** Whether roads are offered around it. The mark is as large either way. */
 			amongRoads: { true: "", false: "" },
@@ -199,6 +202,17 @@ const targetButton = ({
 						),
 					)
 					.attr("aria-hidden", "true"),
+				...(target.kind === "hex"
+					? [
+							h.span
+								.class(
+									cn(
+										"pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-160 ease-out group-hover:opacity-90 group-focus-visible:opacity-90 group-active:opacity-90",
+									),
+								)
+								.children(robberPreview(h, width)),
+						]
+					: []),
 			)
 	)
 }

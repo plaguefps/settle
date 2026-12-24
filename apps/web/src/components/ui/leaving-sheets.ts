@@ -2,10 +2,11 @@ import { Array, Effect, Layer, Option } from "effect"
 
 const sheet = "[data-sheet]"
 
-/** Down past the edge by its own height and its shadow's. It goes faster than it came. */
+/** Down past the edge by its own height and its shadow's. */
 const goesDown = [{ transform: "none" }, { transform: "translateY(calc(100% + 16px))" }]
 
-const timing = { duration: 220, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }
+/** The curve it came on would have it out of sight in a third of the time, which looks like no slide at all. */
+const timing = { duration: 280, easing: "cubic-bezier(0.4, 0, 0.6, 1)" }
 
 /** Only a phone has sheets. A larger window lays the same mats on the table. */
 const slides = "(width <= 960px) and (prefers-reduced-motion: no-preference)"
@@ -37,7 +38,16 @@ const slideAway = (page: Document, left: HTMLElement) => {
 			}
 
 			table.append(picture)
-			picture.animate(goesDown, timing).finished.then(gone, gone)
+			const slide = picture.animate(goesDown, timing)
+
+			slide.pause()
+			slide.finished.then(gone, gone)
+			// Taking the sheet away redraws the table, and a phone would spend the slide on that one frame.
+			window.requestAnimationFrame(() => {
+				window.requestAnimationFrame(() => {
+					slide.play()
+				})
+			})
 		}
 }
 

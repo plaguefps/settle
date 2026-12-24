@@ -69,7 +69,7 @@ export const finalScore = ({ view, open, h }: FinalScoreInput) =>
 							.popup(
 								h.div.class(
 									cn(
-										"grid justify-items-center gap-5 rounded-3xl bg-paper px-11 pt-8 pb-9 shadow-mat transition duration-420 ease-out outline-none data-ending-style:opacity-0 data-ending-style:duration-160 data-starting-style:translate-y-7.5 data-starting-style:scale-96 data-starting-style:opacity-0 phone:px-4.5 phone:pt-7 phone:pb-8",
+										"grid justify-items-center gap-5 rounded-3xl bg-paper px-11 pt-8 pb-9 shadow-mat transition duration-420 ease-out outline-none data-ending-style:opacity-0 data-ending-style:duration-160 data-starting-style:translate-y-7.5 data-starting-style:scale-96 data-starting-style:opacity-0 mat-width phone:px-4.5 phone:pt-7 phone:pb-8",
 									),
 								),
 							)
@@ -89,7 +89,7 @@ export const finalScore = ({ view, open, h }: FinalScoreInput) =>
 											.ref(TurnStatus)
 											.id("turn-status")
 											.attr("tabindex", String(-1))
-											.class(cn(focusRing, "-mt-2 rounded-md text-center text-soft")),
+											.class(cn(focusRing, "-mt-2 rounded-md text-center text-balance text-soft")),
 									)
 									.children(winnerText(view)),
 								h.ol

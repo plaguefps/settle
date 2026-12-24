@@ -284,6 +284,20 @@ const glow = <M>(h: Html.H<M>, hex: Hex, lit: boolean) =>
 			),
 		)
 
+/** How far below a tile's centre the robber's feet are, so that it stands on the number it blocks. */
+const robberFoot = 19
+
+const robbedShade = <M>(h: Html.H<M>) =>
+	h.path.attrs({ d: hexPath, transform: "scale(.93)", fill: "#2c1b24", "fill-opacity": "0.42" })
+
+/** A tile as the robber would leave it. The consumer sizes it to `side` board units. */
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a drawing, called with the parent's h as every view is.
+export const robberPreview = <M>(h: Html.H<M>, side: number) =>
+	h.svg
+		.class(cn("size-full overflow-visible"))
+		.attrs({ viewBox: `${-side / 2} ${-side / 2} ${side} ${side}`, "aria-hidden": "true" })
+		.children(robbedShade(h), ...robber(h, { x: 0, y: robberFoot }))
+
 type Standing = { readonly y: number }
 
 /** What stands nearer the player is drawn over what stands behind it. */
@@ -362,13 +376,12 @@ export const svgBoard = <M>({ board, pieces, placed, rolled, ariaLabel, h }: Svg
 				const { x, y } = hexCenter(hex)
 
 				return {
-					y: y + 24,
+					y: y + robberFoot,
 					node: h.g
 						.key("robber")
 						.class(cn("transition-transform duration-500 ease-in-out"))
 						.attrs({ "data-slot": "board-robber", "data-hex-id": hex.id })
-						// Beside the number, so the tile it blocks can still be read.
-						.style({ transform: `translate(${show(x + 29)}px, ${show(y + 13)}px)` })
+						.style({ transform: `translate(${show(x)}px, ${show(y + robberFoot)}px)` })
 						.children(...robber(h, { x: 0, y: 0 })),
 				}
 			}),
@@ -388,12 +401,10 @@ export const svgBoard = <M>({ board, pieces, placed, rolled, ariaLabel, h }: Svg
 			h.lazy(sea, "sea"),
 			h.lazy(land, board),
 			...Array.map(robbed, hex =>
-				h.path.key("robbed").attrs({
-					d: hexPath,
-					transform: `${translate(hexCenter(hex))} scale(.93)`,
-					fill: "#2c1b24",
-					"fill-opacity": "0.42",
-				}),
+				h.g
+					.key("robbed")
+					.attr("transform", translate(hexCenter(hex)))
+					.children(robbedShade(h)),
 			),
 			...glows,
 			h.g.attr("data-slot", "board-roads").children(

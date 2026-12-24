@@ -5,9 +5,21 @@ import { Array, Option } from "effect"
 import { Message } from "../../app/message"
 import { TradeAnswer, TradeClose } from "../../app/refs"
 import { cn } from "../../lib/cn"
-import { formatCount, seatName } from "../../lib/wording"
+import { formatCards, formatCount, seatName } from "../../lib/wording"
+import { glyph } from "../ui/glyph"
 import { addClass, addFace, lessClass, stepper, stepRow } from "../ui/stepper"
-import { button, cardRow, focusRing, mat, matActions, matTitle, note, paper } from "../ui/styles"
+import {
+	button,
+	cardFace,
+	cardRow,
+	focusRing,
+	held,
+	mat,
+	matActions,
+	matTitle,
+	note,
+	paper,
+} from "../ui/styles"
 import { type TradeDraft } from "./trade-draft"
 
 /** The trade draft's parts, as the table draws them. */
@@ -33,8 +45,9 @@ const tradeSide = ({ side, title, draft, hand, rates, h }: TradeSideInput) =>
 		.key(side)
 		.attr("role", "group")
 		.attr("aria-label", title)
+		.class(cn("phone:w-full"))
 		.children(
-			h.p.class(cn(matTitle, "phone:mb-1.5")).children(title),
+			h.p.class(cn(matTitle, "phone:mb-3 lying:mb-2.5")).children(title),
 			h.div.class(stepRow).children(
 				...Array.map(
 					// You give only what you hold, so your side lists only that.
@@ -64,7 +77,14 @@ const tradeSide = ({ side, title, draft, hand, rates, h }: TradeSideInput) =>
 									side,
 									resource,
 								)
-								.children(...addFace({ resource, note: rate, h })),
+								.children(
+									...addFace({
+										resource,
+										note: rate,
+										left: side === "give" ? hand[resource] - count : 0,
+										h,
+									}),
+								),
 							less: draft
 								.remove(
 									h.button
@@ -83,6 +103,9 @@ const tradeSide = ({ side, title, draft, hand, rates, h }: TradeSideInput) =>
 			),
 		)
 
+/** Buttons that share the width of a phone's sheet. */
+const inSheet = cn("phone:flex-1 phone:px-2 phone:text-16")
+
 /**
  * The one mat every trade is made on, with the bank, the ports and the table.
  * A press on a card adds one and its minus takes one back. One button per way
@@ -94,6 +117,7 @@ export const tradeMat = ({ draft, hand, rates, proposal, counter, h }: TradeMatI
 			h.div
 				.key("trade")
 				.id("trade-builder")
+				.attr("data-sheet", "")
 				.attr("role", "group")
 				.attr("aria-label", "Trade")
 				.class(cn(mat, focusRing, "animate-slip")),
@@ -101,7 +125,7 @@ export const tradeMat = ({ draft, hand, rates, proposal, counter, h }: TradeMatI
 		.children(
 			h.div
 				.class(
-					cn("flex items-start justify-center gap-6 phone:flex-col phone:items-center phone:gap-1"),
+					cn("flex items-start justify-center gap-6 phone:flex-col phone:items-center phone:gap-0"),
 				)
 				.children(...Array.map(sides, side => tradeSide({ ...side, draft, hand, rates, h }))),
 			...rates.pipe(
@@ -109,10 +133,10 @@ export const tradeMat = ({ draft, hand, rates, proposal, counter, h }: TradeMatI
 					h.p
 						.id("bank-offer")
 						.attr("aria-live", "polite")
-						.class(cn(note, "text-center"))
+						.class(cn(note, "text-center phone:text-15"))
 						.children(
 							Option.match(draft.bankOffer, {
-								onNone: () => "Give full sets to trade with the bank. Sets can be mixed.",
+								onNone: () => "The bank takes full sets, which can be mixed.",
 								onSome: cards => `The bank gives ${formatCount("card")(cards)} for these.`,
 							}),
 						),
@@ -139,7 +163,7 @@ export const tradeMat = ({ draft, hand, rates, proposal, counter, h }: TradeMatI
 										h.button
 											.id("trade-offer")
 											.attr("type", "button")
-											.class(button({ tone: "main" })),
+											.class(cn(button({ tone: "main" }), inSheet)),
 									)
 									.children("Offer to everyone"),
 							),
@@ -148,7 +172,9 @@ export const tradeMat = ({ draft, hand, rates, proposal, counter, h }: TradeMatI
 						...rates.pipe(
 							Option.map(() =>
 								draft
-									.bank(h.button.id("trade-bank").attr("type", "button").class(button()))
+									.bank(
+										h.button.id("trade-bank").attr("type", "button").class(cn(button(), inSheet)),
+									)
 									.children("Trade with the bank"),
 							),
 							Option.toArray,
@@ -160,7 +186,13 @@ export const tradeMat = ({ draft, hand, rates, proposal, counter, h }: TradeMatI
 						h.button
 							.id("trade-cancel")
 							.attr("type", "button")
-							.class(button({ tone: "quiet", size: "tight" })),
+							// The corner of a phone's sheet, so the ways to trade fit on one line.
+							.class(
+								cn(
+									button({ tone: "quiet", size: "tight" }),
+									"phone:absolute phone:top-0 phone:right-1.5 phone:min-h-10",
+								),
+							),
 					)
 					.children("Never mind"),
 			),
@@ -182,10 +214,11 @@ export const ownOffer = ({ offer, turn, busy, h }: OwnOfferInput) =>
 	h.div
 		.key("own-offer")
 		.attr("data-slot", "own-offer")
+		.attr("data-sheet", "")
 		.class(
 			cn(
 				paper,
-				"flex animate-slip items-center gap-2 py-2 pr-2 pl-4.5 phone:flex-wrap phone:justify-center",
+				"flex animate-slip items-center gap-2 py-2 pr-2 pl-4.5 phone:sheet phone:justify-center",
 			),
 		)
 		.children(
@@ -294,7 +327,7 @@ export const answerBubble = ({ entry: { seat, response }, turn, draft, busy, h }
 			cn(
 				paper,
 				focusRing,
-				"grid w-max max-w-75 justify-items-start gap-2 px-4 pt-3 pb-4 text-18 phone:w-auto phone:px-2.5 phone:pt-2.5 phone:pb-3.5 phone:text-16",
+				"grid w-max max-w-75 justify-items-start gap-2 px-4 pt-3 pb-4 text-18 phone:w-auto phone:justify-items-center phone:px-2.5 phone:pt-2.5 phone:pb-3.5 phone:text-16",
 			),
 		)
 		.children(...says())
@@ -303,6 +336,7 @@ export const answerBubble = ({ entry: { seat, response }, turn, draft, busy, h }
 type OfferSlipInput = {
 	readonly offer: TradeOffer
 	readonly turn: TurnOf<"responding">
+	readonly hand: CardVector
 	readonly draft: Draft
 	readonly busy: boolean
 	readonly h: Html.H<Message>
@@ -344,16 +378,18 @@ const ownAnswer = ({ offer, turn: { current }, h }: OfferSlipInput) => {
 
 /** An offer to this seat, on a slip pushed over from the player who made it. */
 export const offerSlip = (input: OfferSlipInput) => {
-	const { offer, turn, draft, busy, h } = input
+	const { offer, turn, hand, draft, busy, h } = input
 
 	return h.div
 		.attr("data-slot", "trade-slip")
+		.attr("data-sheet", "")
 		.attr("role", "group")
 		.attr("aria-label", `${seatName(offer.from)}'s offer`)
-		.class(cn(paper, "w-max max-w-85 px-4 pt-3 pb-4.5"))
+		.class(cn(paper, "w-max max-w-85 px-4 pt-3 pb-4.5 phone:sheet"))
 		.children(
 			h.div
 				.attr("aria-live", "polite")
+				.class(cn("phone:flex phone:flex-wrap phone:justify-center phone:gap-x-1.75"))
 				.children(
 					h.p
 						.class(slipLine)
@@ -364,11 +400,11 @@ export const offerSlip = (input: OfferSlipInput) => {
 						),
 					h.p.class(slipLine).children("for your ", cardRow(h, offer.terms.receive)),
 				),
-			ownAnswer(input),
+			h.div.class(cn("phone:text-center phone:*:justify-center")).children(ownAnswer(input)),
 			...(Option.isNone(turn.accept)
 				? [
 						h.p
-							.class(note)
+							.class(cn(note, "phone:text-center"))
 							.children(
 								Option.exists(turn.rejection, ({ kind }) => kind === "unaffordable")
 									? "You don't have those cards."
@@ -376,7 +412,36 @@ export const offerSlip = (input: OfferSlipInput) => {
 							),
 					]
 				: []),
-			h.div.class(cn("mt-3 flex items-center gap-2")).children(
+			// The slip covers the hand there, and the answer depends on it.
+			...(held(hand).length > 0
+				? [
+						h.p
+							.attr("data-slot", "slip-hand")
+							.class(cn(slipLine, "hidden min-h-8 justify-center text-16 low:flex"))
+							.children(
+								h.span.class(cn("sr-only")).children(`You have ${formatCards(hand)}`),
+								h.span.attr("aria-hidden", "true").children("You have"),
+								...Array.map(held(hand), resource =>
+									h.span
+										.key(resource)
+										.attr("aria-hidden", "true")
+										.class(cn("inline-flex items-center gap-1 font-extrabold tabular-nums"))
+										.children(
+											h.span
+												.class(
+													cn(
+														cardFace({ resource }),
+														"grid h-7.5 w-5.5 place-items-center rounded p-px",
+													),
+												)
+												.children(glyph(h, resource)),
+											String(hand[resource]),
+										),
+								),
+							),
+					]
+				: []),
+			h.div.class(cn("mt-3 flex items-center gap-2 low:mt-2 phone:*:flex-1")).children(
 				...turn.accept.pipe(
 					Option.map(attempt =>
 						h.button

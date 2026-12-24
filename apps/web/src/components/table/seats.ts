@@ -128,17 +128,17 @@ export const playersOf = ({ table, bots, absent, ui }: Screen): ReadonlyArray<Pl
 }
 
 const nameTag = cva(
-	"inline-flex h-9.5 items-center gap-2 rounded-xl pr-1.5 pl-2.75 text-18 font-bold shadow-tag transition-colors duration-200 phone:h-8.5 phone:gap-1.5 phone:pl-2.25 phone:text-16",
+	"relative inline-flex h-9.5 items-center gap-2 rounded-xl pr-1.5 pl-2.75 text-18 font-bold shadow-tag transition-colors duration-200 phone:h-8 phone:gap-1.5 phone:rounded-lg phone:pr-1 phone:pl-1.75 phone:text-15",
 	{ variants: { active: { true: "bg-ink text-white", false: "bg-paper" } } },
 )
 
 const pointsChip = cva(
-	"grid h-7 min-w-7 place-items-center rounded-lg px-1.5 font-extrabold tabular-nums",
+	"grid h-7 min-w-7 place-items-center rounded-lg px-1.5 phone:h-6 phone:min-w-6 phone:rounded-md phone:px-1 font-extrabold tabular-nums",
 	{ variants: { active: { true: "bg-white/15", false: "bg-ink/7" } } },
 )
 
 /** What the roll just paid a seat, for as long as it takes to read. */
-const gainBadge = (h: Html.H<Message>, { gain }: Player) =>
+const gainBadge = (h: Html.H<Message>, { gain }: Player, place: string) =>
 	gain.pipe(
 		Option.map(({ at, count }) =>
 			h.span
@@ -146,7 +146,8 @@ const gainBadge = (h: Html.H<Message>, { gain }: Player) =>
 				.attr("data-slot", "gain")
 				.class(
 					cn(
-						"absolute top-0 -left-2 z-1 animate-gain rounded-lg bg-gain px-2.5 py-0.5 text-20 font-extrabold text-white",
+						"absolute top-0 -left-2 z-1 animate-gain rounded-lg bg-gain px-2.5 py-0.5 text-20 font-extrabold text-white phone:px-1.5 phone:text-17",
+						place,
 					),
 				)
 				.children(`+${count}`),
@@ -163,7 +164,14 @@ const tag = (h: Html.H<Message>, player: Player) =>
 			Option.map(mark =>
 				h.span
 					.attr("data-slot", "tag")
-					.class(cn("text-15 font-medium opacity-75", mark === "Bot" && "phone:sr-only"))
+					.class(
+						cn(
+							"text-15 font-medium opacity-75",
+							mark === "Bot"
+								? "phone:sr-only"
+								: "phone:absolute phone:-top-2.5 phone:left-1 phone:rounded-md phone:bg-ink phone:px-1.25 phone:text-12 phone:text-white phone:opacity-100",
+						),
+					)
 					.children(mark),
 			),
 			Option.toArray,
@@ -183,7 +191,7 @@ const tag = (h: Html.H<Message>, player: Player) =>
 const slots = Array.makeBy(95, index => index)
 
 const back = cva(
-	"back-fan absolute bottom-3 h-12.5 w-8.5 rounded-md border-3 border-white shadow-back transition-transform duration-300 ease-out phone:bottom-1.5 phone:h-9.5 phone:w-6.5 phone:border-2",
+	"back-fan absolute bottom-3 h-12.5 w-8.5 rounded-md border-3 border-white shadow-back transition-transform duration-300 ease-out phone:bottom-1 phone:h-8 phone:w-5.5 phone:rounded-sm phone:border-2",
 	{ variants: { development: { true: "bg-dev", false: "bg-back" } } },
 )
 
@@ -214,7 +222,7 @@ const cardCount = ({ slot, value, noun, tone, h }: CountInput) =>
 const backs = (h: Html.H<Message>, { cards, development }: Player) =>
 	h.div
 		.attr("data-slot", "backs")
-		.class(cn("relative h-16.5 w-30 phone:h-11.5 phone:w-25"))
+		.class(cn("relative h-16.5 w-30 phone:-mb-2.5 phone:h-9.5 phone:w-22"))
 		.style({ "--total": String(cards + development) })
 		.children(
 			...Array.map(Array.take(slots, cards), index =>
@@ -241,7 +249,10 @@ const backs = (h: Html.H<Message>, { cards, development }: Player) =>
 				slot: "development",
 				value: development,
 				noun: "development cards",
-				tone: cn(backCount, "top-7 -right-1.5 bg-dev-low phone:top-5.75"),
+				tone: cn(
+					backCount,
+					"top-7 -right-1.5 bg-dev-low phone:top-0 phone:right-auto phone:-left-1",
+				),
 				h,
 			}),
 		)
@@ -258,17 +269,17 @@ const spares = (h: Html.H<Message>, { color, supply }: Player) =>
 	h.ul
 		.attr("data-slot", "pieces-left")
 		.attr("aria-label", "Pieces left")
-		.class(cn("mt-1 flex gap-2 tablet:gap-1 phone:gap-0.75"))
+		.class(cn("mt-1 flex gap-2 tablet:gap-1 phone:mt-0.5 phone:gap-0.5"))
 		.children(
 			...Array.map(pieces, piece => {
 				const left = supply[piece.supply]
 
 				return h.li
 					.key(piece.kind)
-					.class(cn("flex items-center gap-px text-17 font-extrabold tabular-nums phone:text-15"))
+					.class(cn("flex items-center gap-px text-17 font-extrabold tabular-nums phone:text-14"))
 					.children(
 						h.span
-							.class(cn("h-7.25 w-8 phone:h-5.5 phone:w-6", left === 0 && "opacity-35 grayscale"))
+							.class(cn("h-7.25 w-8 phone:h-5 phone:w-5.5", left === 0 && "opacity-35 grayscale"))
 							.children(pieceArt(h, piece.kind, color)),
 						h.span.class(cn(left === 0 && "text-short")).children(String(left)),
 						h.span.class(cn("sr-only")).children(` ${piece.supply}`),
@@ -286,7 +297,7 @@ const seatAt = cva(
 				east: "area-east",
 			},
 			/** What they say lies over your side and the dice. */
-			speaking: { true: "z-6", false: "z-2" },
+			speaking: { true: "z-6 phone:z-auto", false: "z-2" },
 		},
 	},
 )
@@ -311,7 +322,7 @@ export type Speech = {
 }
 
 /** It hangs under their place, and stays inside the window. */
-const speechAt = cva("absolute top-full z-10 mt-1 animate-mark", {
+const speechAt = cva("absolute top-full z-10 mt-1 animate-bubble", {
 	variants: {
 		place: {
 			west: "left-0 origin-top-left",
@@ -319,9 +330,10 @@ const speechAt = cva("absolute top-full z-10 mt-1 animate-mark", {
 			east: "right-0 origin-top-right",
 		},
 		kind: {
-			offer: "",
+			/** An offer runs out in seconds, so a phone brings it down to the thumbs. */
+			offer: "phone:static phone:mt-0 phone:animate-none",
 			/** Three may answer side by side on a phone, so each keeps to its own third. */
-			answer: "phone:inset-x-0.5",
+			answer: "phone:inset-x-1",
 		},
 	},
 })
@@ -339,6 +351,7 @@ export const seat = ({ player, place, speech, h }: SeatInput) =>
 		.key(player.id)
 		.id(`seat-${player.id}`)
 		.attr("data-slot", "seat-summary")
+		.attr("data-place", place)
 		.attr("aria-label", player.name)
 		.attr("aria-current", player.active ? "true" : "false")
 		.class(seatAt({ place, speaking: Option.isSome(speech) }))
@@ -349,8 +362,8 @@ export const seat = ({ player, place, speech, h }: SeatInput) =>
 					backs(h, player),
 					tag(h, player),
 					spares(h, player),
-					racesOf({ seat: player, h }),
-					...gainBadge(h, player),
+					racesOf({ seat: player, abreast: true, h }),
+					...gainBadge(h, player, cn("phone:left-1/2 phone:-ml-14")),
 				),
 			...speech.pipe(
 				Option.map(({ kind, words }) =>
@@ -381,7 +394,12 @@ export const ownSeat = <R = never>({ player, trade, h }: OwnSeatInput<R>) =>
 		.attr("aria-current", player.active ? "true" : "false")
 		.class(
 			cn(
-				"relative flex flex-col-reverse items-start gap-3.5 self-end justify-self-start pb-1.5 pl-6.5 laptop:pl-2.5 phone:-order-1 phone:min-h-12 phone:flex-row phone:items-center phone:gap-2 phone:p-0",
+				"relative flex flex-col-reverse items-start gap-3.5 self-end justify-self-start pb-1.5 pl-6.5 laptop:pl-2.5 phone:pointer-events-none phone:-order-1 phone:min-h-12 phone:w-full phone:flex-row phone:items-center phone:gap-1.5 phone:p-0 phone:pr-25 phone:*:pointer-events-auto",
 			),
 		)
-		.children(tag(h, player), racesOf({ seat: player, h }), ...trade, ...gainBadge(h, player))
+		.children(
+			tag(h, player),
+			racesOf({ seat: player, abreast: false, h }),
+			...trade,
+			...gainBadge(h, player, cn("phone:-top-2.5 phone:left-0.5")),
+		)

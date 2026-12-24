@@ -27,7 +27,7 @@ const emptyBoard = SetupGeneration.make(0)
 
 const placeCard = cn(
 	paper,
-	"inline-flex min-h-15.5 animate-set items-center gap-2.75 px-4.5 text-23 font-extrabold phone:min-h-13.5 phone:gap-1.75 phone:px-2.25 phone:text-17",
+	"inline-flex min-h-15.5 animate-set items-center gap-2.75 px-4.5 text-23 font-extrabold phone:min-h-13.5 phone:gap-1.75 phone:px-2.25 phone:text-17 tiny:px-1.5 tiny:gap-1 tiny:text-15",
 )
 
 const chair = cn(
@@ -138,7 +138,7 @@ const addBot = ({ lobby, busy, placeOf, h }: AddBotInput) =>
 									cn(
 										chair,
 										focusRing,
-										"bg-paper/50 transition duration-140 ease-out hover:bg-paper/80 enabled:active:scale-97 disabled:text-off-ink",
+										"bg-paper/50 transition-press duration-140 ease-out hover:bg-paper/80 enabled:active:scale-97 disabled:text-off-ink",
 									),
 								)
 								.disabled(busy)
@@ -219,7 +219,7 @@ export const lobbyPage = ({ model, lobby, bots, banner, corner, h }: LobbyInput)
 		.attr("aria-label", "Game room")
 		.class(
 			cn(
-				"relative grid h-dvh min-h-140 table-grid overflow-x-clip phone:h-auto phone:min-h-dvh phone:gap-y-1.5 phone:pt-4.5",
+				"relative grid h-dvh min-h-140 table-grid overflow-x-clip phone:h-auto phone:min-h-dvh phone:gap-y-1.5 phone:table-inset",
 			),
 		)
 		.children(

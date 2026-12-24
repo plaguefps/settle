@@ -173,7 +173,7 @@ describe("trade builder", () => {
 		return playTable(tab(game, "A"), ({ page, attempts }) =>
 			Effect.gen(function* () {
 				yield* press(page, "trade-open")
-				yield* page.expect(offer).toHaveText(/^Give full sets/)
+				yield* page.expect(offer).toHaveText(/^The bank takes full sets/)
 				yield* press(page, ...pressing("give", terms.give))
 				yield* page.expect(offer).toHaveText("The bank gives 2 cards for these.")
 				yield* press(page, "trade-get-lumber")

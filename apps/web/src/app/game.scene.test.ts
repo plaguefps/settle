@@ -261,6 +261,37 @@ describe("setup", () => {
 		)
 	})
 
+	it("shows a finger's first tap where it would build, and builds on the second", () => {
+		const setup = createSetup({ board: purchaseGame().board, seatCount: 3, generation: 0 })
+		const { progress } = projectSetup(setup)
+
+		// The first step of a fresh setup is seat A's settlement.
+		if (progress.kind !== "settlement") throw new Error("Expected a settlement")
+		const wanted = place(Array.getUnsafe(progress.legalVertices, 0))
+		const elsewhere = place(Array.getUnsafe(progress.legalVertices, 1))
+		const piece = css("#build-here")
+		const tap = { pointerType: "touch" }
+
+		tab(fakeRoom({ kind: "placing", setup }), "A", (s, seatRoom) =>
+			s
+				.fire(elsewhere, "click", tap)
+				.expect(piece)
+				.toHaveAttribute("aria-label", "Build a settlement here")
+				.expect(css("#turn-status"))
+				.toHaveText("Place a settlement")
+				.click(css('[data-slot="aside"]'))
+				.expect(piece)
+				.toBeAbsent()
+				.fire(wanted, "click", tap)
+				.fire(wanted, "click", tap)
+				.pipe(seatRoom.answers(1))
+				.expect(css("#turn-status"))
+				.toHaveText("Place a road next to it")
+				.expect(piece)
+				.toBeAbsent(),
+		)
+	})
+
 	for (const count of [3, 4] as const)
 		it(`hands ${count} seats from the final setup road to seat A's roll`, () => {
 			const full = completedSetup(count)

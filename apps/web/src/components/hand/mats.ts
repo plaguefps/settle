@@ -34,6 +34,8 @@ type VictimMatInput = {
 export const victimMat = ({ turn, view, busy, h }: VictimMatInput) =>
 	h.div
 		.key("victims")
+		.attr("data-slot", "victims")
+		.attr("data-sheet", "")
 		.class(cn(mat, "animate-slip"))
 		.children(
 			h.p.class(matTitle).children("Take a card from"),
@@ -83,6 +85,7 @@ export const discardMat = ({ screen, view, turn, h }: DiscardMatInput) => {
 			h.div
 				.ref(DiscardHand)
 				.id("discard-hand")
+				.attr("data-sheet", "")
 				.attr("role", "group")
 				.attr("aria-label", "Cards to discard")
 				.attr("tabindex", String(-1))
@@ -104,7 +107,7 @@ export const discardMat = ({ screen, view, turn, h }: DiscardMatInput) => {
 											.class(addClass({ resource, count })),
 										resource,
 									)
-									.children(...addFace({ resource, note: `of ${hand[resource]}`, h })),
+									.children(...addFace({ resource, note: `of ${hand[resource]}`, left: 0, h })),
 								less: draft
 									.keep(
 										h.button
@@ -170,6 +173,7 @@ export const readingMat = ({ choice, held, view, h }: ReadingMatInput) => {
 			h.div
 				.key("reading")
 				.id("card-reader")
+				.attr("data-sheet", "")
 				.attr("role", "group")
 				.attr("aria-label", name)
 				.attr("aria-describedby", "card-rule")
@@ -245,6 +249,7 @@ export const cardMat = ({ choice, picked: { kind, cards }, h }: CardMatInput) =>
 		.picker(
 			h.div
 				.id("card-choice")
+				.attr("data-sheet", "")
 				.attr("role", "group")
 				.attr("aria-label", title)
 				.class(cn(mat, focusRing, "animate-slip")),
@@ -263,7 +268,7 @@ export const cardMat = ({ choice, picked: { kind, cards }, h }: CardMatInput) =>
 									cn(
 										cardFace({ resource }),
 										focusRing,
-										"grid h-23 w-19.5 content-center justify-items-center gap-1 rounded-xl font-bold capitalize transition duration-140 ease-out enabled:active:scale-95 disabled:opacity-35 phone:w-15.5",
+										"grid h-23 w-19.5 content-center justify-items-center gap-1 rounded-xl font-bold capitalize transition-press duration-140 ease-out enabled:active:scale-95 disabled:opacity-35 phone:w-15.5",
 									),
 								),
 							resource,

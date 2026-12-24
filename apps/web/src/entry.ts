@@ -5,6 +5,7 @@ import { BrowserHost } from "effect/ui/html"
 import { codeOf } from "./app/application"
 import { browserAudioLayer, readMuted } from "./audio/player"
 import { Shell } from "./components/layout/shell"
+import { leavingSheetsLayer } from "./components/ui/leaving-sheets"
 import "./style.css"
 
 const platform = Layer.mergeAll(
@@ -27,4 +28,4 @@ const Main = readMuted.pipe(
 	Layer.provide(platform),
 )
 
-Layer.launch(Main).pipe(Effect.runFork)
+Main.pipe(Layer.merge(leavingSheetsLayer(document)), Layer.launch, Effect.runFork)

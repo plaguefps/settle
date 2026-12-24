@@ -9,6 +9,7 @@ import { type BoardAttempt, targetId, targetOf } from "../../app/table/board-att
 import { marksOnHover, targetsOf, type Screen, type Table } from "../../app/table/screen"
 import { boardView, edgeEnds, hexCenter, middle, vertexPoint } from "../../canvas/board-geometry"
 import { pieceArt } from "../../canvas/solids"
+import { robberPreview } from "../../canvas/svg-board"
 import { cn } from "../../lib/cn"
 import { focusRing, paper } from "../ui/styles"
 import { hexName } from "./board"
@@ -44,7 +45,8 @@ const area = cva("group absolute cursor-pointer focus-visible:outline-none", {
 		kind: {
 			settlement: "rounded-full",
 			city: "rounded-full",
-			hex: "rounded-full",
+			// The picked tile lies over the halos beside it.
+			hex: "rounded-full hover:z-1 focus-visible:z-1 active:z-1",
 			road: "clip-edge",
 		},
 	},
@@ -75,21 +77,22 @@ const pickedFill = cva("", {
 const vertexMark = cn("rounded-full", pieceMark)
 
 const mark = cva(
-	"absolute inset-0 m-auto animate-mark border-2 transition duration-160 ease-out group-hover:scale-125 group-focus-visible:scale-125 group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus group-active:scale-95",
+	"absolute inset-0 m-auto border-2 transition-mark duration-160 ease-out group-hover:scale-125 group-focus-visible:scale-125 group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus group-active:scale-95",
 	{
 		variants: {
 			kind: {
 				settlement: vertexMark,
 				city: vertexMark,
 				road: cn("h-1/6 w-6/12 rounded-sm", pieceMark),
-				hex: "size-9/12 rounded-full border-dashed border-robber/60 bg-robber/10 group-hover:border-robber group-hover:bg-robber/50 group-focus-visible:bg-robber/50",
+				// A halo around the number, which gives way to the robber itself.
+				hex: "size-5/8 rounded-full border-3 phone:border-2 border-white shadow-mark group-hover:opacity-0 group-focus-visible:opacity-0 group-active:opacity-0",
 			},
 			/** Whether roads are offered around it. The mark is as large either way. */
 			amongRoads: { true: "", false: "" },
 			/** Whether it waits for the pointer. */
 			onHover: {
 				true: "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
-				false: "",
+				false: "animate-mark",
 			},
 		},
 		compoundVariants: [
@@ -143,6 +146,8 @@ type TargetInput = {
 	/** Whether the places offered are for roads and for other pieces at once. */
 	readonly mixed: boolean
 	readonly onHover: boolean
+	/** Whether a finger's first tap only picks the place. */
+	readonly previews: boolean
 	/** Whether a first tap picked it. */
 	readonly tapped: boolean
 	/** The paint of the seat that places. */
@@ -150,7 +155,16 @@ type TargetInput = {
 	readonly h: Html.H<Message>
 }
 
-const targetButton = ({ board, attempt, mixed, onHover, tapped, color, h }: TargetInput) => {
+const targetButton = ({
+	board,
+	attempt,
+	mixed,
+	onHover,
+	previews,
+	tapped,
+	color,
+	h,
+}: TargetInput) => {
 	const target = targetOf(attempt)
 	const amongRoads = mixed && target.kind !== "road"
 	const { x, y, angle } = placeOf(board, target)
@@ -173,9 +187,9 @@ const targetButton = ({ board, attempt, mixed, onHover, tapped, color, h }: Targ
 				height: percent(height, boardView.height),
 				transform: `translate(-50%, -50%) rotate(${angle}rad)`,
 			})
-			// A finger cannot hover, so its first tap shows what it would build, and where.
+			// A finger cannot hover and covers what it presses, so its first tap shows what it would build, and where.
 			.on("click", ({ pointerType }) =>
-				onHover && !tapped && pointerType === "touch"
+				previews && !tapped && pointerType === "touch"
 					? Message.TappedPlace({ id })
 					: Message.AttemptedPlacement({ attempt }),
 			)
@@ -188,6 +202,17 @@ const targetButton = ({ board, attempt, mixed, onHover, tapped, color, h }: Targ
 						),
 					)
 					.attr("aria-hidden", "true"),
+				...(target.kind === "hex"
+					? [
+							h.span
+								.class(
+									cn(
+										"pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-160 ease-out group-hover:opacity-90 group-focus-visible:opacity-90 group-active:opacity-90",
+									),
+								)
+								.children(robberPreview(h, width)),
+						]
+					: []),
 			)
 	)
 }
@@ -211,11 +236,18 @@ const pieceBubble = ({ table, attempt, h }: BubbleInput) => {
 	// The robber is never offered this way.
 	if (target.kind === "hex") return []
 	const { x, y } = placeOf(table.board, target)
+	// A phone on its side has no room over the board, so the bubble hangs under the top places.
+	const hangs = y - boardView.y < boardView.height / 4
 
 	return [
 		h.div
 			.key(`bubble-${targetId(attempt)}`)
-			.class(cn("absolute -translate-x-1/2 -translate-y-full pb-6"))
+			.class(
+				cn(
+					"absolute -translate-x-1/2 -translate-y-full pb-6",
+					hangs && "lying:translate-y-0 lying:pt-6 lying:pb-0",
+				),
+			)
 			.style({
 				left: percent(x - boardView.x, boardView.width),
 				top: percent(y - boardView.y, boardView.height),
@@ -229,7 +261,8 @@ const pieceBubble = ({ table, attempt, h }: BubbleInput) => {
 						cn(
 							paper,
 							focusRing,
-							"relative bubble-tail block origin-bottom animate-bubble p-1.5 transition duration-160 ease-out active:scale-95",
+							"relative bubble-tail block origin-bottom animate-bubble p-1.5 transition-press duration-160 ease-out active:scale-95",
+							hangs && "lying:bubble-tail-up lying:origin-top",
 						),
 					)
 					.on("click", Message.AttemptedPlacement({ attempt }))
@@ -255,10 +288,12 @@ export const boardTargets = ({ screen, h }: BoardTargetsInput) => {
 	const targets = [...roads, ...others]
 	const mixed = roads.length > 0 && others.length > 0
 	const onHover = marksOnHover(screen)
+	// A placement at the start decides the game, and its places lie closest together.
+	const previews = onHover || screen.table.kind === "setup"
 
 	const picked = Array.filter(
 		targets,
-		attempt => onHover && Option.contains(screen.ui.tapped, targetId(attempt)),
+		attempt => previews && Option.contains(screen.ui.tapped, targetId(attempt)),
 	)
 
 	return h.div
@@ -289,6 +324,7 @@ export const boardTargets = ({ screen, h }: BoardTargetsInput) => {
 					attempt,
 					mixed,
 					onHover,
+					previews,
 					tapped: picked.includes(attempt),
 					color: ownColor(screen.table),
 					h,

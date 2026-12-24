@@ -46,10 +46,13 @@ export const dicePair = <M>({ dice, thrown, h }: DicePairInput<M>) =>
 			),
 	)
 
+/** On a phone the dice lie in the board's lower right corner, where there is no sea. */
+const inCorner = cn("phone:area-board phone:z-3 phone:self-end phone:justify-self-end")
+
 const pair = cn("inline-flex gap-3 dice-size phone:gap-2")
 
 const spot = cva(
-	"dice-spot z-3 grid grid-cols-dice items-center justify-items-center gap-x-6.5 gap-y-3.5 tablet:gap-x-4 phone:area-mine phone:z-5 phone:min-h-15 phone:grid-flow-col phone:grid-cols-none phone:gap-4 phone:self-start phone:justify-self-end phone:pr-3.5",
+	"dice-spot z-3 grid grid-cols-dice items-center justify-items-center gap-x-6.5 gap-y-3.5 tablet:gap-x-4 phone:contents",
 	{
 		variants: {
 			place: { mine: "dice-mine", west: "dice-west", north: "dice-north", east: "dice-east" },
@@ -104,7 +107,8 @@ export const diceSpot = <R = never>({ screen, place, clock, h }: DiceSpotInput<R
 							.class(
 								cn(
 									focusRing,
-									"-mx-3.5 -mt-3 -mb-5 rounded-3xl px-3.5 pt-3 pb-5 transition-transform duration-160 ease-out active:scale-96",
+									inCorner,
+									"-mx-3.5 -mt-3 -mb-5 rounded-3xl px-3.5 pt-3 pb-5 transition-transform duration-160 ease-out active:scale-96 phone:m-0 phone:px-2.5 phone:pt-6 phone:pb-2.5",
 								),
 							)
 							.disabled(busy)
@@ -119,13 +123,17 @@ export const diceSpot = <R = never>({ screen, place, clock, h }: DiceSpotInput<R
 							onNone: () =>
 								h.span
 									.key("dice")
-									.class(cn("inline-flex"))
+									.class(
+										cn(inCorner, "inline-flex phone:pointer-events-none phone:px-2.5 phone:pb-2.5"),
+									)
 									.attr("aria-hidden", "true")
 									.children(lying),
 							onSome: ([first, second]) =>
 								h.span
 									.key("dice")
-									.class(cn("inline-flex"))
+									.class(
+										cn(inCorner, "inline-flex phone:pointer-events-none phone:px-2.5 phone:pb-2.5"),
+									)
 									.attr("data-slot", "dice")
 									.attr("role", "img")
 									.attr("aria-label", `Last roll: ${first} and ${second}`)
@@ -144,7 +152,7 @@ export const diceSpot = <R = never>({ screen, place, clock, h }: DiceSpotInput<R
 						.class(
 							cn(
 								button({ tone: "main" }),
-								"col-span-full phone:col-span-1 phone:-order-1 phone:px-3",
+								"col-span-full buttons-under-sheet phone:area-mine phone:z-3 phone:mt-0.5 phone:mr-2.5 phone:self-start phone:justify-self-end phone:px-3",
 							),
 						)
 						.disabled(busy)

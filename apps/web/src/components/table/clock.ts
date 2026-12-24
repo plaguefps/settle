@@ -5,6 +5,7 @@ import { Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { PlaySounds, StopSound } from "../../audio/player"
 import { cn } from "../../lib/cn"
+import { rolling } from "../ui/rolling"
 
 const firstRunning = (clocks: ReadonlyArray<DecisionClock>) =>
 	Array.findFirst(clocks, ({ timer }) => timer.kind === "running")
@@ -161,7 +162,8 @@ export const ClockPanel = Html.component({
 										),
 							)
 							.children(
-								h.span.children(String(seconds), h.span.class(cn("sr-only")).children("s")),
+								...(seconds > urgentSeconds ? [] : [rolling(h, seconds)]),
+								h.span.class(cn("sr-only")).children(`${seconds}s`),
 							),
 					),
 					Option.toArray,

@@ -11,6 +11,7 @@ import { boardView, edgeEnds, hexCenter, middle, vertexPoint } from "../../canva
 import { pieceArt } from "../../canvas/solids"
 import { robberPreview } from "../../canvas/svg-board"
 import { cn } from "../../lib/cn"
+import { pressable } from "../ui/pressable"
 import { focusRing, paper } from "../ui/styles"
 import { hexName } from "./board"
 
@@ -171,11 +172,10 @@ const targetButton = ({
 	const { width, height } = amongRoads ? vertexAmongRoads : areas[target.kind]
 	const id = targetId(attempt)
 
-	return (
-		h.button
+	return pressable({
+		element: h.button
 			.key(id)
 			.id(`target-${id}`)
-			.attr("type", "button")
 			.attr("aria-label", targetLabel(board)(target))
 			// The piece buttons are the way in by keyboard, so Tab does not walk places nobody asked for.
 			.attr("tabindex", onHover ? "-1" : "0")
@@ -186,34 +186,33 @@ const targetButton = ({
 				width: percent(width, boardView.width),
 				height: percent(height, boardView.height),
 				transform: `translate(-50%, -50%) rotate(${angle}rad)`,
-			})
-			// A finger cannot hover and covers what it presses, so its first tap shows what it would build, and where.
-			.on("click", ({ pointerType }) =>
-				previews && !tapped && pointerType === "touch"
-					? Message.TappedPlace({ id })
-					: Message.AttemptedPlacement({ attempt }),
+			}),
+		// A finger cannot hover and covers what it presses, so its first tap shows what it would build, and where.
+		disabled: false,
+		onPress: ({ pointerType }) =>
+			previews && !tapped && pointerType === "touch"
+				? Message.TappedPlace({ id })
+				: Message.AttemptedPlacement({ attempt }),
+	}).children(
+		h.span
+			.class(
+				cn(
+					mark({ kind: target.kind, amongRoads, onHover: onHover && !tapped }),
+					target.kind !== "hex" && pickedFill({ color, tapped }),
+				),
 			)
-			.children(
-				h.span
-					.class(
-						cn(
-							mark({ kind: target.kind, amongRoads, onHover: onHover && !tapped }),
-							target.kind !== "hex" && pickedFill({ color, tapped }),
-						),
-					)
-					.attr("aria-hidden", "true"),
-				...(target.kind === "hex"
-					? [
-							h.span
-								.class(
-									cn(
-										"pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-160 ease-out group-hover:opacity-90 group-focus-visible:opacity-90 group-active:opacity-90",
-									),
-								)
-								.children(robberPreview(h, width)),
-						]
-					: []),
-			)
+			.attr("aria-hidden", "true"),
+		...(target.kind === "hex"
+			? [
+					h.span
+						.class(
+							cn(
+								"pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-160 ease-out group-hover:opacity-90 group-focus-visible:opacity-90 group-active:opacity-90",
+							),
+						)
+						.children(robberPreview(h, width)),
+				]
+			: []),
 	)
 }
 
@@ -253,22 +252,23 @@ const pieceBubble = ({ table, attempt, h }: BubbleInput) => {
 				top: percent(y - boardView.y, boardView.height),
 			})
 			.children(
-				h.button
-					.id("build-here")
-					.attr("type", "button")
-					.attr("aria-label", `Build a ${target.kind} here`)
-					.class(
-						cn(
-							paper,
-							focusRing,
-							"relative bubble-tail block origin-bottom animate-bubble p-1.5 transition-press duration-160 ease-out active:scale-95",
-							hangs && "lying:bubble-tail-up lying:origin-top",
+				pressable({
+					element: h.button
+						.id("build-here")
+						.attr("aria-label", `Build a ${target.kind} here`)
+						.class(
+							cn(
+								paper,
+								focusRing,
+								"relative bubble-tail block origin-bottom animate-bubble p-1.5 transition-press duration-160 ease-out active:scale-95",
+								hangs && "lying:bubble-tail-up lying:origin-top",
+							),
 						),
-					)
-					.on("click", Message.AttemptedPlacement({ attempt }))
-					.children(
-						h.span.class(cn("block h-13 w-14")).children(pieceArt(h, target.kind, ownColor(table))),
-					),
+					disabled: false,
+					onPress: Message.AttemptedPlacement({ attempt }),
+				}).children(
+					h.span.class(cn("block h-13 w-14")).children(pieceArt(h, target.kind, ownColor(table))),
+				),
 			),
 	]
 }

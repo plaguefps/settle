@@ -16,6 +16,7 @@ import { cardMat, discardMat, readingMat, victimMat } from "../hand/mats"
 import { pieceTray } from "../hand/tray"
 import { answerBubble, type Draft, offerOf, offerSlip, ownOffer, tradeMat } from "../trade/trade"
 import { TradeDraft, tradeOptions } from "../trade/trade-draft"
+import { pressable } from "../ui/pressable"
 import { button } from "../ui/styles"
 import { bank } from "./bank"
 import { diceSpot } from "./dice"
@@ -109,13 +110,14 @@ const middle = <R = never>({ screen, mats, covered, hand, h }: MiddleInput<R>) =
 					...mats,
 					...(isOver && !screen.ui.scoreOpen
 						? [
-								h.button
-									.key("final-score")
-									.id("final-score")
-									.attr("type", "button")
-									.class(button({ tone: "main" }))
-									.on("click", Message.ToggledScore({ open: true }))
-									.children("Final score"),
+								pressable({
+									element: h.button
+										.key("final-score")
+										.id("final-score")
+										.class(button({ tone: "main" })),
+									disabled: false,
+									onPress: Message.ToggledScore({ open: true }),
+								}).children("Final score"),
 							]
 						: []),
 				),
@@ -205,7 +207,6 @@ const playingSides = ({ screen, view, h }: PlayingSidesInput) => {
 										h.button
 											.key("trade")
 											.id("trade-open")
-											.attr("type", "button")
 											.class(cn(button(), "buttons-under-sheet phone:ml-auto phone:px-3")),
 									)
 									.children("Trade"),

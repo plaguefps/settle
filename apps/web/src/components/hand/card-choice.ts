@@ -13,8 +13,8 @@ import { Html } from "effect/ui/html"
 import { Drawer } from "effect/ui/kit"
 import { focusOn } from "../../app/refs"
 import { addCard, cardsOf, covers, noCards, takeCard } from "../../lib/cards"
+import { pressable } from "../ui/pressable"
 import { isKeyPress, sheetEvents, sheetProps } from "../ui/sheet"
-import { noMenu, onRightClick } from "../ui/stepper"
 
 /** The cards this seat may play now, one play per kind of card and resources. */
 export const playsOf = ({ turn }: PlayerView) =>
@@ -245,41 +245,44 @@ export const CardChoice = Html.component({
 			drawnReading,
 			drawnChoice,
 			open: p.part("button", (b, held: HeldCard) =>
-				b
-					.ref(CardOpener.at(openerKey(held)))
-					.disabled(isAsked(p.props))
-					.on("click", event => CardChoiceMessage.ClickedCard({ held, byKey: isKeyPress(event) })),
+				pressable({
+					element: b.ref(CardOpener.at(openerKey(held))),
+					disabled: isAsked(p.props),
+					onPress: event => CardChoiceMessage.ClickedCard({ held, byKey: isKeyPress(event) }),
+				}),
 			),
 			play: p.part("button", (b, attempt: PlayDevelopmentAttempt) =>
-				b
-					.disabled(Option.exists(drawnReading, ({ on }) => on.busy))
-					.on("click", event =>
-						CardChoiceMessage.ClickedPlay({ attempt, byKey: isKeyPress(event) }),
-					),
+				pressable({
+					element: b,
+					disabled: Option.exists(drawnReading, ({ on }) => on.busy),
+					onPress: event => CardChoiceMessage.ClickedPlay({ attempt, byKey: isKeyPress(event) }),
+				}),
 			),
 			/** Holds a resource's button. A right click on it takes a picked card back. */
 			kind: p.part("div", (b, resource: Resource) =>
 				b.on(
 					"contextmenu",
-					onRightClick({
-						message: CardChoiceMessage.ClickedReturn({ resource }),
-						busy: Option.exists(drawnChoice, ({ on }) => on.busy),
-					}),
-					noMenu,
+					({ pointerType }) =>
+						// A long press on a touch screen is reported as a right click too.
+						pointerType === "touch" || Option.exists(drawnChoice, ({ on }) => on.busy)
+							? // oxlint-disable-next-line anti-slop-effect/no-nullish-absence -- Effect UI reads `undefined` as no message.
+								undefined
+							: CardChoiceMessage.ClickedReturn({ resource }),
+					// Keeps the browser's own menu closed over the cards, even with none left to take back.
+					{ preventDefault: "always" },
 				),
 			),
 			resource: p.part("button", (b, resource: Resource) =>
-				b
-					.disabled(
-						!Option.exists(
-							drawnChoice,
-							({ on, choice }) =>
-								!on.busy &&
-								matching({ ...choice, cards: addCard(resource)(choice.cards) }, on.plays).length >
-									0,
-						),
-					)
-					.on("click", CardChoiceMessage.ClickedResource({ resource })),
+				pressable({
+					element: b,
+					disabled: !Option.exists(
+						drawnChoice,
+						({ on, choice }) =>
+							!on.busy &&
+							matching({ ...choice, cards: addCard(resource)(choice.cards) }, on.plays).length > 0,
+					),
+					onPress: CardChoiceMessage.ClickedResource({ resource }),
+				}),
 			),
 		}
 

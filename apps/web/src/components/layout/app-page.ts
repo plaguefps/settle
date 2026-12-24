@@ -10,6 +10,7 @@ import { homePage } from "../pages/home"
 import { lobbyPage } from "../pages/lobby"
 import { ClockPanel } from "../table/clock"
 import { tableSection } from "../table/table"
+import { pressable } from "../ui/pressable"
 import { cornerButton, gameLog, historyPopover } from "./history"
 import { statusBanner } from "./status-banner"
 
@@ -35,13 +36,11 @@ const corner = (model: AppModel, h: Html.H<Message>) =>
 				? [historyPopover({ log: model.log, open: model.historyOpen, h })]
 				: []),
 			// Its name says what a press does, so it reports no pressed state beside it.
-			h.button
-				.key("mute")
-				.id("mute-toggle")
-				.attr("type", "button")
-				.class(cornerButton)
-				.on("click", Message.ClickedToggleMute())
-				.children(model.muted ? "Unmute" : "Mute"),
+			pressable({
+				element: h.button.key("mute").id("mute-toggle").class(cornerButton),
+				disabled: false,
+				onPress: Message.ClickedToggleMute(),
+			}).children(model.muted ? "Unmute" : "Mute"),
 			h.a.key("new-room").attr("href", "/").class(cornerButton).children("New room"),
 		)
 

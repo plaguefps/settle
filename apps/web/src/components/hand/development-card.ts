@@ -14,7 +14,7 @@ export const developmentCard = cva(
 	cn(
 		developmentSize,
 		focusRing,
-		"relative block rounded-xl transition-transform duration-160 ease-out enabled:active:scale-98 phone:rounded-lg",
+		"relative block rounded-xl transition-transform duration-160 ease-out not-data-disabled:active:scale-98 phone:rounded-lg",
 	),
 	{ variants: { playable: { true: "shadow-playable", false: "shadow-card" } } },
 )

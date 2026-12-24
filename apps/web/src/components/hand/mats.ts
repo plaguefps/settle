@@ -11,16 +11,9 @@ import { DiscardHand, VictimButton } from "../../app/refs"
 import { cn } from "../../lib/cn"
 import { developmentWords, formatCount, seatColors, seatName } from "../../lib/wording"
 import { developmentPicture, glyph } from "../ui/glyph"
+import { pressable } from "../ui/pressable"
 import { Prompt, sheetView } from "../ui/sheet"
-import {
-	addClass,
-	addFace,
-	lessClass,
-	rightClickable,
-	stepper,
-	stepperClass,
-	stepRow,
-} from "../ui/stepper"
+import { stepper, stepRow } from "../ui/stepper"
 import { button, cardFace, dot, focusRing, held, mat, matActions, matTitle } from "../ui/styles"
 import { type CardChoice } from "./card-choice"
 import { DiscardDraft } from "./discard-draft"
@@ -55,27 +48,27 @@ export const victimMat = ({ view, busy, aside, h }: PromptInput) =>
 									sheet.title(h.h2.class(matTitle)).children("Take a card from"),
 									h.div.class(matActions).children(
 										...Array.map(turn.choices, (attempt, index) =>
-											h.button
-												.key(attempt.victim)
-												.ref(VictimButton.at(index))
-												.id(`victim-${index}`)
-												.attr("type", "button")
-												.class(button())
-												.disabled(busy)
-												.on("click", Message.AttemptedTurn({ attempt }))
-												.children(
-													h.span
-														.class(dot({ color: seatColors[attempt.victim] }))
-														.attr("aria-hidden", "true"),
-													Option.match(
-														Array.findFirst(seats, ({ id }) => id === attempt.victim),
-														{
-															onNone: () => seatName(attempt.victim),
-															onSome: ({ handCount }) =>
-																`${seatName(attempt.victim)}, ${formatCount("card")(handCount)}`,
-														},
-													),
+											pressable({
+												element: h.button
+													.key(attempt.victim)
+													.ref(VictimButton.at(index))
+													.id(`victim-${index}`)
+													.class(button()),
+												disabled: busy,
+												onPress: Message.AttemptedTurn({ attempt }),
+											}).children(
+												h.span
+													.class(dot({ color: seatColors[attempt.victim] }))
+													.attr("aria-hidden", "true"),
+												Option.match(
+													Array.findFirst(seats, ({ id }) => id === attempt.victim),
+													{
+														onNone: () => seatName(attempt.victim),
+														onSome: ({ handCount }) =>
+															`${seatName(attempt.victim)}, ${formatCount("card")(handCount)}`,
+													},
 												),
+											),
 										),
 									),
 								]
@@ -102,46 +95,24 @@ const discardCards = ({ view: { turn, own }, busy, h }: DiscardInput) => {
 			view: draft =>
 				h.div.class(cn("contents")).children(
 					h.div.class(stepRow).children(
-						...Array.map(held(hand), resource => {
-							const count = draft.picked[resource]
-
-							return draft.kind(h.div.key(resource).class(stepperClass), resource).children(
-								...stepper({
-									count,
-									add: draft
-										.pick(
-											h.button
-												.id(`discard-${resource}`)
-												.attr("type", "button")
-												.class(addClass({ resource, count })),
-											resource,
-										)
-										.children(...addFace({ resource, note: `of ${hand[resource]}`, left: 0, h })),
-									less: draft
-										.keep(
-											h.button
-												.id(`keep-${resource}`)
-												.attr("type", "button")
-												.attr("aria-label", `Keep one ${resource}`)
-												.class(lessClass),
-											resource,
-										)
-										.children("−"),
-									h,
-								}),
-							)
-						}),
+						...Array.map(held(hand), resource =>
+							stepper({
+								steppers: draft.steppers,
+								resource,
+								ids: { add: `discard-${resource}`, less: `keep-${resource}` },
+								note: `of ${hand[resource]}`,
+								left: 0,
+								h,
+							}),
+						),
 					),
-					h.div.class(matActions).children(
-						draft
-							.submit(
-								h.button
-									.id("discard-cards")
-									.attr("type", "button")
-									.class(button({ tone: "main" })),
-							)
-							.children(`Discard ${draft.total} of ${required}`),
-					),
+					h.div
+						.class(matActions)
+						.children(
+							draft
+								.submit(h.button.id("discard-cards").class(button({ tone: "main" })))
+								.children(`Discard ${draft.total} of ${required}`),
+						),
 				),
 		}),
 	]
@@ -232,7 +203,6 @@ const readingWords = ({
 								h.button
 									.key("play")
 									.id(attempt.kind)
-									.attr("type", "button")
 									.attr("aria-label", `Play ${name}`)
 									.class(button({ tone: "main" })),
 								attempt,
@@ -286,28 +256,30 @@ export const cardMat = ({ choice, h }: CardMatInput) =>
 				choice.picker
 					.title(h.h2.class(matTitle).attr("aria-live", "polite"))
 					.children(choiceTitle(picked)),
-				h.div.class(stepRow).children(
-					...Array.map(Resource.literals, resource =>
-						choice.kind(h.div.key(resource), resource).children(
+				h.div
+					.class(stepRow)
+					.children(
+						...Array.map(Resource.literals, resource =>
 							choice
-								.resource(
-									h.button
-										.id(`choose-${resource}`)
-										.attr("type", "button")
-										.class(
-											cn(
-												cardFace({ resource }),
-												focusRing,
-												rightClickable,
-												"grid h-23 w-19.5 content-center justify-items-center gap-1 rounded-xl font-bold capitalize transition-press duration-140 ease-out enabled:active:scale-95 disabled:opacity-35 phone:w-15.5",
-											),
-										),
-									resource,
-								)
-								.children(h.span.class(cn("size-14")).children(glyph(h, resource)), resource),
+								.kind(h.div.key(resource), resource)
+								.children(
+									choice
+										.resource(
+											h.button
+												.id(`choose-${resource}`)
+												.class(
+													cn(
+														cardFace({ resource }),
+														focusRing,
+														"grid h-23 w-19.5 content-center justify-items-center gap-1 rounded-xl font-bold capitalize transition-press duration-140 ease-out not-data-disabled:active:scale-95 data-disabled:opacity-35 phone:w-15.5",
+													),
+												),
+											resource,
+										)
+										.children(h.span.class(cn("size-14")).children(glyph(h, resource)), resource),
+								),
 						),
 					),
-				),
 				h.div
 					.class(matActions)
 					.children(

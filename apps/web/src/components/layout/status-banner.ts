@@ -12,6 +12,7 @@ import {
 	refusedControl,
 } from "../../app/root"
 import { cn } from "../../lib/cn"
+import { pressable } from "../ui/pressable"
 import { button, focusRing, paper } from "../ui/styles"
 
 const connectionText = (model: AppModel) => {
@@ -92,32 +93,30 @@ export const statusBanner = ({ model, over, h }: StatusBannerInput) =>
 			),
 			...(offersReconnect(model.connection)
 				? [
-						h.button
-							.class(button())
-							.id("reconnect")
-							.disabled(model.requesting)
-							.on("click", Message.ClickedReconnect())
-							.children("Reconnect now"),
+						pressable({
+							element: h.button.class(button()).id("reconnect"),
+							disabled: model.requesting,
+							onPress: Message.ClickedReconnect(),
+						}).children("Reconnect now"),
 					]
 				: []),
 			...((model.connection.kind === "stopped" && model.connection.reason === "seat-mismatch") ||
 			Option.contains(refusedControl(model.connection), "reload")
 				? [
-						h.button
-							.class(button())
-							.id("reload-room")
-							.on("click", Message.ClickedReloadRoom())
-							.children("Reload the room"),
+						pressable({
+							element: h.button.class(button()).id("reload-room"),
+							disabled: false,
+							onPress: Message.ClickedReloadRoom(),
+						}).children("Reload the room"),
 					]
 				: []),
 			...(offersJoin(model)
 				? [
-						h.button
-							.class(button())
-							.id("rejoin-room")
-							.disabled(model.requesting)
-							.on("click", Message.ClickedJoin())
-							.children(h.isRunning(ClaimSeat) ? "Joining…" : "Join again"),
+						pressable({
+							element: h.button.class(button()).id("rejoin-room"),
+							disabled: model.requesting,
+							onPress: Message.ClickedJoin(),
+						}).children(h.isRunning(ClaimSeat) ? "Joining…" : "Join again"),
 					]
 				: []),
 			...(offersLeave(model.connection)

@@ -3,12 +3,12 @@ import { Resource } from "@settle/game-model"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { addCard, takeCard, noCards, totalOf } from "../../lib/cards"
-import { noMenu, onRightClick } from "../ui/stepper"
+import { cardsOf, noCards, totalOf } from "../../lib/cards"
+import { pressable } from "../ui/pressable"
+import { Steppers } from "../ui/steppers"
 
 const DiscardDraftMessage = UiSchema.TaggedEnum({
-	ClickedPick: { resource: Resource },
-	ClickedKeep: { resource: Resource },
+	UpdatedCount: { resource: Resource, count: Schema.Int },
 	ClickedDiscard: {},
 })
 
@@ -22,12 +22,14 @@ const DiscardDraftProps = Schema.Struct({
 	busy: Schema.Boolean,
 })
 
-/** Whether one more card of this resource may be picked. */
-const fits = (
+/** The most of each resource that may be picked, with the others as they are. */
+const mostOf = (
 	picked: CardVector,
-	resource: Resource,
 	{ hand, required }: Pick<typeof DiscardDraftProps.Type, "hand" | "required">,
-) => picked[resource] < hand[resource] && totalOf(picked) < required
+) =>
+	cardsOf(resource =>
+		Math.min(hand[resource], picked[resource] + Math.max(0, required - totalOf(picked))),
+	)
 
 /** The cards a seat picks from its hand to discard on a seven. The consumer draws them. */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a component is called with the parent's h, as Effect UI defines it.
@@ -40,10 +42,13 @@ export const DiscardDraft = Html.component({
 }).make({
 	init: () => ({ picked: noCards }),
 	update: {
-		ClickedPick: ($, { resource }) =>
-			fits($.model.picked, resource, $.props) ? $.evolve({ picked: addCard(resource) }) : $.model,
-		ClickedKeep: ($, { resource }) =>
-			$.model.picked[resource] > 0 ? $.evolve({ picked: takeCard(resource) }) : $.model,
+		UpdatedCount: ($, { resource, count }) =>
+			$.evolve({
+				picked: {
+					...$.model.picked,
+					[resource]: Math.min(count, mostOf($.model.picked, $.props)[resource]),
+				},
+			}),
 		ClickedDiscard: $ =>
 			totalOf($.model.picked) === $.props.required
 				? $.emit(
@@ -60,30 +65,20 @@ export const DiscardDraft = Html.component({
 	parts: (p, { picked }) => {
 		const { busy, required } = p.props
 
-		return {
-			picked,
-			total: totalOf(picked),
-			/** Holds a card's buttons. A right click anywhere on it takes one back. */
-			kind: p.part("div", (b, resource: Resource) =>
-				b.on(
-					"contextmenu",
-					onRightClick({ message: DiscardDraftMessage.ClickedKeep({ resource }), busy }),
-					noMenu,
+		return p.child(Steppers, {
+			props: { counts: picked, most: mostOf(picked, p.props), busy },
+			onEmit: { Updated: update => DiscardDraftMessage.UpdatedCount(update) },
+			parts: steppers => ({
+				steppers,
+				total: totalOf(picked),
+				submit: p.part("button", b =>
+					pressable({
+						element: b,
+						disabled: busy || totalOf(picked) !== required,
+						onPress: DiscardDraftMessage.ClickedDiscard(),
+					}),
 				),
-			),
-			pick: p.part("button", (b, resource: Resource) =>
-				b
-					.disabled(busy || !fits(picked, resource, p.props))
-					.on("click", DiscardDraftMessage.ClickedPick({ resource })),
-			),
-			keep: p.part("button", (b, resource: Resource) =>
-				b.disabled(busy).on("click", DiscardDraftMessage.ClickedKeep({ resource })),
-			),
-			submit: p.part("button", b =>
-				b
-					.disabled(busy || totalOf(picked) !== required)
-					.on("click", DiscardDraftMessage.ClickedDiscard()),
-			),
-		}
+			}),
+		})
 	},
 })

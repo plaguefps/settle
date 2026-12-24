@@ -97,9 +97,8 @@ const resourceStacks = ({
 			h.button
 				.key("press")
 				.id(`hand-${resource}`)
-				.attr("type", "button")
 				.attr("title", "Trade one")
-				.class(cn(stackClass, "text-left enabled:active:scale-98"))
+				.class(cn(stackClass, "text-left not-data-disabled:active:scale-98"))
 
 		return Option.match(draft, {
 			onNone: () =>
@@ -177,7 +176,6 @@ const developmentCards = ({ cards, screen, view, choice, place, h }: Development
 				h.button
 					.key("press")
 					.id(`card-${card}${fresh ? "-new" : ""}`)
-					.attr("type", "button")
 					.class(developmentCard({ playable })),
 				{ card, fresh },
 			)

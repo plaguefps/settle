@@ -318,7 +318,7 @@
 		-webkit-touch-callout: none;
 	}
 
-	button:not(:disabled),
+	button:not([data-disabled]),
 	a {
 		cursor: pointer;
 	}
@@ -397,6 +397,19 @@
 }
 
 /* The point of a bubble, on the thing it speaks of. */
+/* A number that rolls like a counter's wheel to the one in `--value`. The wheel holds 0 to 19. */
+@utility rolling {
+	display: block;
+	height: 1lh;
+	overflow: clip;
+	&::before {
+		content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 10\A 11\A 12\A 13\A 14\A 15\A 16\A 17\A 18\A 19";
+		display: block;
+		white-space: pre;
+		transform: translateY(calc(var(--value) * -1lh));
+		transition: transform 220ms var(--ease-out);
+	}
+}
 @utility bubble-tail {
 	&::after {
 		content: "";
@@ -787,7 +800,7 @@
 	transform-origin: 50% 160%;
 	transition: transform 220ms var(--ease-out);
 	@media (hover: hover) and (pointer: fine) {
-		&:has(button:hover:not(:disabled)) {
+		&:has(button:hover:not([data-disabled])) {
 			--lift: 14px;
 			z-index: 21;
 		}

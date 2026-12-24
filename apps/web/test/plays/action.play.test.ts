@@ -22,7 +22,7 @@ describe("an action", () => {
 			expect(room.dial(0).state.sent).toEqual([
 				'{"kind":"submit","id":1,"attempt":{"kind":"roll","expected":{"generation":0,"revision":1,"seat":"A"}}}',
 			])
-			yield* tab.expect(byId("roll")).toBeDisabled()
+			yield* tab.expect(byId("roll")).toHaveAttribute("aria-disabled", "true")
 			expect(room.focused).toEqual([])
 
 			yield* says(room.dial(0), frameOf({ game: purchaseGame(), viewer: "A", version: 8 }))
@@ -30,7 +30,7 @@ describe("an action", () => {
 
 			yield* says(room.dial(0), { kind: "accepted", id: 1 })
 			yield* tab.expect(byId("roll")).toBeAbsent()
-			yield* tab.expect(byId("end-turn")).toBeDisabled(false)
+			yield* tab.expect(byId("end-turn")).toHaveAttribute("aria-disabled", false)
 			yield* tab.expect(gameLog).toHaveText(/You rolled 2/)
 			expect(room.focused).toEqual(["actions"])
 		}),
@@ -48,7 +48,7 @@ describe("an action", () => {
 				reason: { kind: "absent" },
 			})
 			yield* tab.expect(refusal).toHaveText(/you are away\. Join again to take your seat back\./)
-			yield* tab.expect(byId("roll")).toBeDisabled(false)
+			yield* tab.expect(byId("roll")).toHaveAttribute("aria-disabled", false)
 			expect(room.focused).toEqual([])
 
 			yield* tab.click(byId("roll"))
@@ -66,7 +66,7 @@ describe("a pushed view", () => {
 			expect(room.focused).toEqual([])
 
 			yield* says(room.dial(0), frameOf({ game: offerGame(), viewer: "B", version: 8 }))
-			yield* tab.expect(byId("trade-close-recipient")).toBeDisabled(false)
+			yield* tab.expect(byId("trade-close-recipient")).toHaveAttribute("aria-disabled", false)
 			expect(room.focused).toEqual(["trade-close-recipient"])
 		}),
 	)

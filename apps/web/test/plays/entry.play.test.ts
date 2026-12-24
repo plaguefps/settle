@@ -66,7 +66,7 @@ describe("entry", () => {
 			yield* tab.expect(byId("invite-link")).toHaveValue(`${origin}/r/${code}`)
 			yield* tab.click("Start game with 3 players")
 			expect(room.dial(0).state.sent).toEqual(['{"kind":"start","id":1}'])
-			yield* tab.expect(byId("start-game")).toBeDisabled()
+			yield* tab.expect(byId("start-game")).toHaveAttribute("aria-disabled", "true")
 		}),
 	)
 
@@ -81,7 +81,7 @@ describe("entry", () => {
 
 			yield* opens(room.dial(0), lobby("A", ["A"]))
 			yield* tab.click(add)
-			yield* tab.expect(add).toBeDisabled()
+			yield* tab.expect(add).toHaveAttribute("aria-disabled", "true")
 			yield* answers(1, lobby("A", ["A", "B"], ["B"]))
 			yield* tab.expect(seats).toHaveText(/Blue bot/)
 			yield* tab.click(byId("remove-seat-B"))

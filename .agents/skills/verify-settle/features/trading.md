@@ -2,7 +2,7 @@
 
 One builder makes every trade. In a room, complete legal setup and roll real dice; a seven must finish first. The acting seat's tab has **Trade** (`#trade-open`) after its roll. Pressing a card in the hand (`#hand-<resource>`) opens the same mat with that card on it.
 
-`#trade-builder` lists the resources you hold under **You give** and all five under **You get**. A press on one (`#trade-give-<resource>`, `#trade-get-<resource>`) adds a card; the minus below it (`…-less`) or a right click on it takes one back. A card on one side disables its resource on the other. The bank's rate stands under each resource, such as `3:1`. **Never mind** (`#trade-cancel`) or Escape closes the mat and sends nothing, as does dragging the sheet down on a phone. Any newer view closes it too.
+`#trade-builder` lists the resources you hold under **You give** and all five under **You get**. A press on one (`#trade-give-<resource>`, `#trade-get-<resource>`) adds a card, and holding it adds more; the minus below it (`…-less`) or a right click on it takes one back. The number between them is a text box (`…-count`) and each card's one Tab stop: type a count there, or press Up and Down. It rolls to its new value. A card on one side disables its resource on the other. The bank's rate stands under each resource, such as `3:1`. **Never mind** (`#trade-cancel`) or Escape closes the mat and sends nothing, as does dragging the sheet down on a phone. Any newer view closes it too.
 
 ## Bank and ports
 

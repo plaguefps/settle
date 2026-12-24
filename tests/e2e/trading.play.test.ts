@@ -192,8 +192,9 @@ describe("a player trading with two bots", () => {
 					const mine = yield* handOf(table, "A")
 
 					yield* page.click(byId("trade-open"))
-					yield* page.click(byId(`trade-give-${give}`))
-					yield* page.click(byId(`trade-get-${receive}`))
+					// The steppers' buttons need a real pointer, so their arrow keys stand in.
+					yield* page.keydown(byId(`trade-give-${give}-count`), "ArrowUp")
+					yield* page.keydown(byId(`trade-get-${receive}-count`), "ArrowUp")
 					yield* page.click(byId("trade-offer"))
 					expect(newest(A)).toEqual(Option.some(`You offered ${written(terms)}`))
 					yield* page.expect(turn).toHaveText("Waiting for trade responses")

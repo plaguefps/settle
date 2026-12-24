@@ -99,6 +99,48 @@ const roundTrip = (game: Game) => {
 	expect(Schema.decodeSync(PlayerView)(Schema.encodeSync(PlayerView)(view))).toEqual(view)
 }
 
+/** The seats with a building on a hex, other than one. */
+const othersOn = (game: Game, hex: string, mover: SeatId) => {
+	const { vertices } = first(Array.filter(game.board.hexes, h => h.id === hex))
+
+	return Array.map(
+		Array.filter(
+			game.seats,
+			s =>
+				s.id !== mover &&
+				Array.some(game.buildings, b => b.seat === s.id && vertices.includes(b.vertex)),
+		),
+		s => s.id,
+	)
+}
+
+/** Seat C is to move the robber, and each seat holds `cards[i]` brick. */
+const movingRobber = (count: 3 | 4, cards: readonly number[]) => {
+	const base = initial(count)
+
+	return Game.make({
+		...base,
+		progress: {
+			kind: "running",
+			remaining: standardDeck(),
+			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
+			activity: { kind: "moving-robber", cause: "seven" },
+		},
+		// Two buildings of a seat on one hex are still one victim, and cities count as settlements do.
+		buildings: Array.map(base.buildings, b => ({ ...b, kind: "city" })),
+		seats: Array.map(base.seats, (s, i) => ({ ...s, hand: { ...empty, brick: cards[i] ?? 0 } })),
+	})
+}
+
+const robberMoves = (game: Game) => {
+	const turn = actingView(game).turn
+
+	// An unexpected turn phase invalidates the fixture and must fail the test.
+	if (turn.kind !== "moving-robber") throw new Error("moves")
+
+	return turn.moves
+}
+
 const pendingTheft = (count = 25) => {
 	const base = initial(3)
 
@@ -134,13 +176,8 @@ const pendingTheft = (count = 25) => {
 		),
 	)
 
-	const moved = submit(game, move)
-	const choices = actingView(moved).turn
-
-	// Abort the test when the fixture does not reach the required state.
-	if (choices.kind !== "choosing-victim") throw new Error("victim")
-
-	return submit(moved, first(Array.filter(choices.choices, a => a.victim === "A")))
+	// Only A holds cards, so the move robs A at once.
+	return submit(game, move)
 }
 
 const permutations = <T>(items: readonly T[]): ReadonlyArray<readonly T[]> =>
@@ -566,7 +603,6 @@ it("finishes the exact N+8 longest path with all obligations and one failed draw
 
 		// Abort the test when the fixture does not reach the required state.
 		if (moves.kind !== "moving-robber") throw new Error("moves")
-		expect(moves.moves).toHaveLength(18)
 		expect(
 			attemptTurn({
 				game,
@@ -574,17 +610,13 @@ it("finishes the exact N+8 longest path with all obligations and one failed draw
 			}).kind,
 		).toBe("rejected")
 
+		// Every hand still holds cards, so a hex beside A and another opponent asks whom to rob.
 		const move = first(
-			Array.filter(moves.moves, m =>
-				Array.some(
-					game.buildings,
-					b =>
-						b.seat === "A" &&
-						first(Array.filter(board.hexes, h => h.id === m.target.hex)).vertices.includes(
-							b.vertex,
-						),
-				),
-			),
+			Array.filter(moves.moves, m => {
+				const others = othersOn(game, m.target.hex, "C")
+
+				return others.includes("A") && others.length > 1
+			}),
 		)
 
 		game = submit(game, move)
@@ -635,74 +667,119 @@ it("finishes the exact N+8 longest path with all obligations and one failed draw
 	}
 })
 
-it("projects deduplicated owners including cities and empty victims, and permits desert", () => {
-	const base = initial(4)
+it("lets the robber go to any other hex, desert included, but not where only its mover has built", () => {
+	let own = 0
+	let shared = 0
+	let desert = false
 
-	const game = Game.make({
-		...base,
-		progress: {
-			kind: "running",
-			remaining: standardDeck(),
-			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
-			activity: { kind: "moving-robber", cause: "seven" },
-		},
-		buildings: Array.map(base.buildings, b => ({ ...b, kind: "city" })),
-		seats: Array.map(base.seats, s => ({ ...s, hand: empty })),
-	})
+	for (const count of [3, 4] as const) {
+		const start = movingRobber(count, [1, 1, 1, 1])
 
-	const turn = actingView(game).turn
+		for (const robber of [board.robber, first(robberMoves(start)).target.hex]) {
+			const game = Game.make({ ...start, robber })
+			const offered = Array.map(robberMoves(game), move => move.target.hex)
 
-	// An unexpected turn phase invalidates the fixture and must fail the test.
-	if (turn.kind !== "moving-robber") throw new Error("moves")
+			const refused = Array.filter(board.hexes, hex => {
+				const own = Array.some(
+					game.buildings,
+					b => b.seat === "C" && hex.vertices.includes(b.vertex),
+				)
 
-	for (const move of turn.moves) {
-		const hex = first(Array.filter(board.hexes, h => h.id === move.target.hex))
+				return hex.id === robber || (own && othersOn(game, hex.id, "C").length === 0)
+			})
 
-		const owners = Array.filter(
-			game.seats,
-			s =>
-				s.id !== "C" &&
-				Array.some(game.buildings, b => b.seat === s.id && hex.vertices.includes(b.vertex)),
-		)
+			own += refused.length - 1
+			shared += Array.filter(
+				board.hexes,
+				hex =>
+					offered.includes(hex.id) &&
+					Array.some(game.buildings, b => b.seat === "C" && hex.vertices.includes(b.vertex)),
+			).length
+			expect([...offered, ...Array.map(refused, hex => hex.id)].sort()).toEqual(
+				Array.map(board.hexes, hex => hex.id).sort(),
+			)
+			desert ||= offered.includes(board.robber)
 
-		const moved = submit(game, move)
-		expect(moved.board).toEqual(board)
-		const choices = actingView(moved).turn
-
-		if (owners.length === 0) expect(choices.kind).toBe("actions")
-		else {
-			// Abort the test when the fixture does not reach the required state.
-			if (choices.kind !== "choosing-victim") throw new Error("victims")
-			expect(Array.map(choices.choices, a => a.victim)).toEqual(Array.map(owners, s => s.id))
-
-			for (const choice of choices.choices)
-				expect(actingView(submit(moved, choice)).phase).toEqual({
-					kind: "actions",
-					offer: Option.none(),
-					seat: "C",
-					dice: [3, 4],
-				})
+			for (const { id: hex } of refused)
+				expect(
+					attemptTurn({
+						game,
+						attempt: { ...first(robberMoves(game)), target: { kind: "hex", hex } },
+					}),
+				).toEqual({ kind: "rejected", reason: { kind: "invalid-hex" } })
 		}
 	}
 
-	const other = first(turn.moves)
-	const away = submit(game, other)
+	// The fixtures cover a hex of C's alone, and one it shares with an opponent.
+	expect(own).toBeGreaterThan(0)
+	expect(shared).toBeGreaterThan(0)
+	expect(desert).toBe(true)
+})
 
-	const desertGame = Game.make({
-		...away,
-		progress: {
-			kind: "running",
-			remaining: standardDeck(),
-			turn: { seat: "C", timing: { kind: "after-roll", dice: [3, 4] }, actionCardUsed: false },
-			activity: { kind: "moving-robber", cause: "seven" },
-		},
-	})
+it("robs the only opponent there with cards at once, asks between several, and robs nobody without cards", () => {
+	const seen = new Set<string>()
 
-	const desert = actingView(desertGame).turn
+	for (const cards of [
+		[1, 1, 1, 1],
+		[0, 1, 1, 1],
+		[1, 0, 1, 0],
+		[0, 0, 1, 0],
+	]) {
+		const game = movingRobber(4, cards)
 
-	// Abort the test when the fixture does not reach the required state.
-	if (desert.kind !== "moving-robber") throw new Error("moves")
-	expect(Array.some(desert.moves, m => m.target.hex === board.robber)).toBe(true)
+		for (const move of robberMoves(game)) {
+			const owners = othersOn(game, move.target.hex, "C")
+			const robbable = Array.filter(owners, id => total(seatOf(game, id).hand) > 0)
+			const moved = submit(game, move)
+
+			expect(moved.board).toEqual(board)
+			roundTrip(moved)
+			seen.add(`${Math.min(owners.length, 2)} there, ${Math.min(robbable.length, 2)} with cards`)
+
+			if (moved.progress.kind !== "running") throw new Error("running")
+			const { activity } = moved.progress
+
+			if (robbable.length === 0) expect(activity).toEqual({ kind: "ready", offer: Option.none() })
+			else if (robbable.length === 1)
+				expect(activity).toMatchObject({
+					kind: "theft-pending",
+					cause: "seven",
+					request: { victim: robbable[0], cardCount: 1, expected: { revision: moved.revision } },
+				})
+			else {
+				const { turn } = actingView(moved)
+
+				// Abort the test when the fixture does not reach the required state.
+				if (turn.kind !== "choosing-victim") throw new Error("victims")
+				expect(Array.map(turn.choices, a => a.victim)).toEqual(robbable)
+
+				for (const choice of turn.choices)
+					expect(submit(moved, choice).progress).toMatchObject({
+						activity: { kind: "theft-pending", request: { victim: choice.victim } },
+					})
+
+				for (const victim of Array.filter(
+					["A", "B", "C", "D"] as const,
+					id => !robbable.includes(id),
+				))
+					expect(attemptTurn({ game: moved, attempt: { ...first(turn.choices), victim } })).toEqual(
+						{
+							kind: "rejected",
+							reason: { kind: "invalid-victim" },
+						},
+					)
+			}
+		}
+	}
+
+	expect([...seen].sort()).toEqual([
+		"0 there, 0 with cards",
+		"1 there, 0 with cards",
+		"1 there, 1 with cards",
+		"2 there, 0 with cards",
+		"2 there, 1 with cards",
+		"2 there, 2 with cards",
+	])
 })
 
 it("rejects corrupt seven snapshots equally through make and decode", () => {

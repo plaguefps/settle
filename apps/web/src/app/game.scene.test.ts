@@ -945,7 +945,7 @@ describe("seven", () => {
 		)
 	})
 
-	it("moves the robber and steals one card, named only to the thief and its victim, then resumes the roller's actions", () => {
+	it("steals at once where one opponent has cards, named only to the thief and its victim, then resumes the roller's actions", () => {
 		const robber = robberGame()
 
 		const target = Option.getOrThrow(
@@ -957,17 +957,52 @@ describe("seven", () => {
 		tab(room, "A", (s, seatRoom) =>
 			s
 				.click(place(target))
-				.pipe(seatRoom.answersFocusing(1, VictimButton.at(0)))
+				.pipe(seatRoom.answersFocusing(1, ActionPanel))
+				.expect(css("#victim-0"))
+				.toBeAbsent()
 				.expect(text("You moved the robber"))
 				.toExist()
-				.click(role("button", { name: /^Blue, \d+ cards?$/ }))
-				.pipe(seatRoom.answersFocusing(2, ActionPanel))
 				.expect(text(/^You stole 1 \w+ from Blue$/))
 				.toExist()
 				.expect(role("button", { name: "End turn" }))
 				.toExist()
 				.expect(role("button", { name: "Roll dice" }))
 				.toHaveCount(0),
+		)
+	})
+
+	it("asks whom to rob where two opponents have cards", () => {
+		const base = robberGame()
+
+		const robber = Game.make({
+			...base,
+			seats: Array.map(base.seats, seat => ({
+				...seat,
+				hand: { lumber: 0, wool: 0, grain: 0, brick: 1, ore: 1 },
+			})),
+		})
+
+		const target = Option.getOrThrow(
+			Array.findFirst(
+				robber.board.hexes,
+				hex =>
+					hex.id !== robber.robber &&
+					Array.every(["B", "C"] as const, seat =>
+						Array.some(robber.buildings, b => b.seat === seat && hex.vertices.includes(b.vertex)),
+					),
+			),
+		).id
+
+		tab(fakeRoom(playing(robber)), "A", (s, seatRoom) =>
+			s
+				.click(place(target))
+				.pipe(seatRoom.answersFocusing(1, VictimButton.at(0)))
+				.expect(text("You moved the robber"))
+				.toExist()
+				.click(role("button", { name: "Orange, 2 cards" }))
+				.pipe(seatRoom.answersFocusing(2, ActionPanel))
+				.expect(text(/^You stole 1 \w+ from Orange$/))
+				.toExist(),
 		)
 	})
 })

@@ -551,7 +551,9 @@ for (const after of [false, true])
 			expected: token(game),
 			target: { kind: "hex", hex: hex.id },
 		})
-		game = apply(game, { kind: "choose-victim", expected: token(game), victim: "B" })
+
+		if (actingView(game).turn.kind === "choosing-victim")
+			game = apply(game, { kind: "choose-victim", expected: token(game), victim: "B" })
 
 		if (game.progress.kind !== "running" || game.progress.activity.kind !== "theft-pending")
 			// Abort the test when the fixture does not reach the required state.
@@ -736,7 +738,10 @@ for (const count of [3, 4] as const)
 				expected: token(game),
 				target: { kind: "hex", hex: hex.id },
 			})
-			game = apply(game, { kind: "choose-victim", expected: token(game), victim: "B" })
+
+			if (actingView(game).turn.kind === "choosing-victim")
+				if (actingView(game).turn.kind === "choosing-victim")
+					game = apply(game, { kind: "choose-victim", expected: token(game), victim: "B" })
 
 			if (game.progress.kind !== "running" || game.progress.activity.kind !== "theft-pending")
 				// Abort the test when the fixture does not reach the required state.

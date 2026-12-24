@@ -184,6 +184,37 @@ describe("the game log", () => {
 		expect(Array.join(said, "\n")).not.toMatch(place)
 	})
 
+	it("says the robber moved, then whom it robbed, when one move does both", () => {
+		const base = robberGame()
+
+		const game = Game.make({
+			...base,
+			seats: Array.map(base.seats, seat => ({
+				...seat,
+				hand: { lumber: 0, wool: 0, grain: 0, brick: 0, ore: seat.id === "B" ? 2 : 0 },
+			})),
+		})
+
+		const { turn } = projectFor({ game, viewer: "A" })
+
+		// Abort the test when the fixture does not reach the required state.
+		if (turn.kind !== "moving-robber") throw new Error("Expected the robber")
+
+		const thefts = Array.filter(
+			Array.map(turn.moves, move => linesOf(game, move).lines),
+			lines => Array.some(Array.flatten(lines), line => / stole /.test(line)),
+		)
+
+		expect(thefts.length).toBeGreaterThan(0)
+
+		for (const lines of thefts)
+			expect(lines).toEqual([
+				["You moved the robber", "You stole 1 ore from Blue"],
+				["Red moved the robber", "Red stole 1 ore from you"],
+				["Red moved the robber", "Red stole a card from Blue"],
+			])
+	})
+
 	it("names a bought card to its buyer alone", () => {
 		const game = purchaseGame()
 		const { turn } = projectFor({ game, viewer: "A" })

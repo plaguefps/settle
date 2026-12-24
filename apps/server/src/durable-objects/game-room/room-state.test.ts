@@ -726,11 +726,10 @@ describe("room seat authority", () => {
 			}
 
 		expect(duplicates).toBeGreaterThan(states.length / 2)
-		// Replays of placements and turn attempts fail on their captured tokens; a replayed
-		// discard fails because its seat no longer owes one, or the window has closed.
+		// Replays of placements and turn attempts fail on their captured tokens. The shared discard
+		// window's own test replays a discard while another seat still owes one.
 		expect(reasons).toContain("stale")
 		expect(reasons).toContain("stale-token")
-		expect(reasons).toContain("wrong-seat")
 	})
 
 	it("rejects a repeated build as stale and keeps one road", () => {

@@ -333,6 +333,36 @@ describe("cuesForChange", () => {
 		).toEqual(["dice-roll", "robber"])
 	})
 
+	it("cues the robber when a Knight brings it out, before the roll and after it", () => {
+		for (const beforeRoll of [true, false]) {
+			const game = developmentGame({ card: "knight", beforeRoll })
+			const { turn } = projectFor({ game, viewer: "A" })
+
+			if (turn.kind !== "awaiting-roll" && turn.kind !== "actions")
+				throw new Error("Expected a turn that can play a card")
+
+			const knight = Option.getOrThrow(
+				Array.findFirst(turn.plays, ({ kind }) => kind === "play-knight"),
+			)
+
+			const next = applied(game, knight)
+
+			expect(
+				cuesForChange({
+					before: Option.some(playing(game, "A")),
+					after: playing(next, "A"),
+					action: Option.some({
+						seat: "A",
+						kind: "play-knight",
+						auto: false,
+						partner: Option.none(),
+						resource: Option.none(),
+					}),
+				}),
+			).toEqual(["robber"])
+		}
+	})
+
 	it("cues move-robber when the robber hex changes", () => {
 		const game = robberGame()
 		const turn = projectFor({ game, viewer: "A" }).turn

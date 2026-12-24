@@ -21,6 +21,29 @@ import { playTable, type TablePlay } from "../harness/table"
 const press = (page: TablePlay["page"], ...ids: ReadonlyArray<string>) =>
 	Effect.forEach(ids, id => page.click(css(`#${id}`)), { concurrency: 1, discard: true })
 
+/** Right-clicks each button in turn, by id, or holds a finger on it. */
+const rightClick = (
+	page: TablePlay["page"],
+	ids: ReadonlyArray<string>,
+	pointerType: "mouse" | "touch" = "mouse",
+) =>
+	Effect.forEach(
+		ids,
+		id =>
+			page.fire(css(`#${id}`), "contextmenu", {
+				button: 2,
+				x: 0,
+				y: 0,
+				shift: false,
+				ctrl: false,
+				alt: false,
+				meta: false,
+				pointerId: 1,
+				pointerType,
+			}),
+		{ concurrency: 1, discard: true },
+	)
+
 const none = { lumber: 0, wool: 0, grain: 0, brick: 0, ore: 0 }
 
 /** `viewer`'s tab of `game`, after `version` views, as the room numbers them. */
@@ -81,6 +104,19 @@ describe("discard draft", () => {
 				yield* press(page, "keep-lumber")
 				yield* page.expect(all).toBeDisabled()
 				yield* page.expect(css("#discard-grain")).toBeDisabled(false)
+			}),
+		))
+
+	it("puts a picked card back on a right click, also where no more may be picked", () =>
+		playTable(tab(discardGame(), "B"), ({ page }) =>
+			Effect.gen(function* () {
+				yield* press(page, "discard-lumber", "discard-lumber", "discard-wool")
+				yield* page.expect(css("#discard-lumber")).toBeDisabled()
+				yield* rightClick(page, ["discard-lumber"])
+				yield* page.expect(all).toHaveText("Discard 2 of 5")
+				yield* rightClick(page, ["discard-wool"])
+				yield* page.expect(css("#keep-wool")).toHaveCount(0)
+				yield* page.expect(all).toHaveText("Discard 1 of 5")
 			}),
 		))
 
@@ -217,6 +253,26 @@ describe("trade builder", () => {
 				yield* press(page, ...Array.makeBy(view.own.hand.brick, () => "trade-give-brick-less"))
 				yield* page.expect(css("#trade-give-brick-less")).toHaveCount(0)
 				yield* page.expect(css("#trade-get-brick")).toBeDisabled(false)
+			}),
+		))
+
+	it("takes a card back from either side on a right click, and not on a long press", () =>
+		playTable(tab(game, "A"), ({ page, attempts }) =>
+			Effect.gen(function* () {
+				yield* press(page, "trade-open", "trade-give-brick", "trade-give-brick")
+				yield* press(page, "trade-get-ore", "trade-get-ore")
+				yield* rightClick(page, ["trade-give-brick", "trade-get-ore"])
+				yield* rightClick(page, ["trade-give-brick"], "touch")
+				yield* page.expectIgnored()
+				yield* press(page, "trade-offer")
+
+				expect(attempts()).toEqual([
+					{
+						kind: "propose-trade",
+						expected,
+						terms: { give: { ...none, brick: 1 }, receive: { ...none, ore: 1 } },
+					},
+				])
 			}),
 		))
 
@@ -379,6 +435,22 @@ describe("card choice", () => {
 					yield* press(page, "choose-brick")
 					expect(attempts()).toMatchObject([
 						{ kind: "play-year-of-plenty", cards: { ...none, ore: 1, brick: 1 } },
+					])
+				}),
+		))
+
+	it("takes back the first card of a year of plenty on a right click", () =>
+		playTable(
+			tab(developmentGame({ card: "year-of-plenty", beforeRoll: false }), "A"),
+			({ page, attempts }) =>
+				Effect.gen(function* () {
+					yield* press(page, "card-year-of-plenty", "play-year-of-plenty", "choose-ore")
+					yield* rightClick(page, ["choose-ore"])
+					yield* press(page, "choose-brick")
+					expect(attempts()).toEqual([])
+					yield* press(page, "choose-brick")
+					expect(attempts()).toMatchObject([
+						{ kind: "play-year-of-plenty", cards: { ...none, brick: 2 } },
 					])
 				}),
 		))

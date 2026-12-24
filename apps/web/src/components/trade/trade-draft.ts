@@ -16,6 +16,7 @@ import { UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { focusOn } from "../../app/refs"
 import { addCard, takeCard, cardsOf, covers, noCards, totalOf } from "../../lib/cards"
+import { noMenu, onRightClick } from "../ui/stepper"
 
 const TradeSide = Schema.Literals(["give", "receive"])
 
@@ -249,6 +250,14 @@ export const TradeDraft = Html.component({
 					.on("click", TradeDraftMessage.ClickedOpen({ key, terms: Option.some(initial) })),
 			),
 			builder: p.part("div", b => b.ref(TradeBuilder).attr("tabindex", String(-1))),
+			/** Holds a card's buttons. A right click anywhere on it takes one back. */
+			kind: p.part("div", (b, side: typeof TradeSide.Type, resource: Resource) =>
+				b.on(
+					"contextmenu",
+					onRightClick({ message: TradeDraftMessage.ClickedRemove({ side, resource }), busy }),
+					noMenu,
+				),
+			),
 			add: p.part("button", (b, side: typeof TradeSide.Type, resource: Resource) =>
 				b
 					.disabled(busy || !Option.exists(terms, terms => fits(terms, hand, side, resource)))

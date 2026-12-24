@@ -4,6 +4,7 @@ import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { addCard, takeCard, noCards, totalOf } from "../../lib/cards"
+import { noMenu, onRightClick } from "../ui/stepper"
 
 const DiscardDraftMessage = UiSchema.TaggedEnum({
 	ClickedPick: { resource: Resource },
@@ -62,6 +63,14 @@ export const DiscardDraft = Html.component({
 		return {
 			picked,
 			total: totalOf(picked),
+			/** Holds a card's buttons. A right click anywhere on it takes one back. */
+			kind: p.part("div", (b, resource: Resource) =>
+				b.on(
+					"contextmenu",
+					onRightClick({ message: DiscardDraftMessage.ClickedKeep({ resource }), busy }),
+					noMenu,
+				),
+			),
 			pick: p.part("button", (b, resource: Resource) =>
 				b
 					.disabled(busy || !fits(picked, resource, p.props))

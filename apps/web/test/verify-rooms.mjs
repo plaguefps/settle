@@ -666,7 +666,18 @@ const discardFrom = seat =>
 	Effect.gen(function* () {
 		const { page } = seat
 
-		for (const id of owedPicks(seat)) yield* p(() => page.locator(`#${id}`).click())
+		const picks = owedPicks(seat)
+
+		for (const id of picks) yield* p(() => page.locator(`#${id}`).click())
+
+		// With all picked, every card is disabled. A right click still takes one back.
+		const last = page.locator(`#${Option.getOrThrow(Array.last(picks))}`)
+		const full = yield* p(() => last.isDisabled())
+		assert.equal(full, true, "no more cards may be picked")
+		// Forced, since the disabled button lets the press through to what it lies in.
+		yield* p(() => last.click({ button: "right", force: true }))
+		yield* p(() => page.locator("#discard-cards:disabled").waitFor())
+		yield* p(() => last.click())
 		yield* act(page, () => page.locator("#discard-cards").click())
 		yield* record("discard", { seat: seat.id })
 	})

@@ -12,8 +12,9 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Drawer } from "effect/ui/kit"
 import { focusOn } from "../../app/refs"
-import { addCard, cardsOf, covers, noCards } from "../../lib/cards"
+import { addCard, cardsOf, covers, noCards, takeCard } from "../../lib/cards"
 import { isKeyPress, sheetEvents, sheetProps } from "../ui/sheet"
+import { noMenu, onRightClick } from "../ui/stepper"
 
 /** The cards this seat may play now, one play per kind of card and resources. */
 export const playsOf = ({ turn }: PlayerView) =>
@@ -51,6 +52,7 @@ const CardChoiceMessage = UiSchema.TaggedEnum({
 	/** The table changed around an open card or choice, which was open on `on`. */
 	ChangedTable: { on: CardChoiceProps },
 	ClickedResource: { resource: Resource },
+	ClickedReturn: { resource: Resource },
 	ClickedCancel: {},
 })
 
@@ -195,6 +197,20 @@ export const CardChoice = Html.component({
 							})
 				},
 			}),
+		ClickedReturn: ($, { resource }) =>
+			shown($.model, $.props).pipe(
+				Option.filter(({ cards }) => cards[resource] > 0),
+				Option.match({
+					onNone: () => $.model,
+					onSome: ({ kind, cards }) =>
+						$.evolve({
+							chosen: Option.some({
+								at: $.props.at,
+								choice: { kind, cards: takeCard(resource)(cards) },
+							}),
+						}),
+				}),
+			),
 		ClickedCancel: $ =>
 			shown($.model, $.props).pipe(
 				Option.map(({ kind }): HeldCard => ({ card: chosenCard[kind], fresh: false })),
@@ -240,6 +256,17 @@ export const CardChoice = Html.component({
 					.on("click", event =>
 						CardChoiceMessage.ClickedPlay({ attempt, byKey: isKeyPress(event) }),
 					),
+			),
+			/** Holds a resource's button. A right click on it takes a picked card back. */
+			kind: p.part("div", (b, resource: Resource) =>
+				b.on(
+					"contextmenu",
+					onRightClick({
+						message: CardChoiceMessage.ClickedReturn({ resource }),
+						busy: Option.exists(drawnChoice, ({ on }) => on.busy),
+					}),
+					noMenu,
+				),
 			),
 			resource: p.part("button", (b, resource: Resource) =>
 				b

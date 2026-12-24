@@ -12,7 +12,15 @@ import { cn } from "../../lib/cn"
 import { developmentWords, formatCount, seatColors, seatName } from "../../lib/wording"
 import { developmentPicture, glyph } from "../ui/glyph"
 import { Prompt, sheetView } from "../ui/sheet"
-import { addClass, addFace, lessClass, stepper, stepRow } from "../ui/stepper"
+import {
+	addClass,
+	addFace,
+	lessClass,
+	rightClickable,
+	stepper,
+	stepperClass,
+	stepRow,
+} from "../ui/stepper"
 import { button, cardFace, dot, focusRing, held, mat, matActions, matTitle } from "../ui/styles"
 import { type CardChoice } from "./card-choice"
 import { DiscardDraft } from "./discard-draft"
@@ -97,30 +105,31 @@ const discardCards = ({ view: { turn, own }, busy, h }: DiscardInput) => {
 						...Array.map(held(hand), resource => {
 							const count = draft.picked[resource]
 
-							return stepper({
-								resource,
-								count,
-								add: draft
-									.pick(
-										h.button
-											.id(`discard-${resource}`)
-											.attr("type", "button")
-											.class(addClass({ resource, count })),
-										resource,
-									)
-									.children(...addFace({ resource, note: `of ${hand[resource]}`, left: 0, h })),
-								less: draft
-									.keep(
-										h.button
-											.id(`keep-${resource}`)
-											.attr("type", "button")
-											.attr("aria-label", `Keep one ${resource}`)
-											.class(lessClass),
-										resource,
-									)
-									.children("−"),
-								h,
-							})
+							return draft.kind(h.div.key(resource).class(stepperClass), resource).children(
+								...stepper({
+									count,
+									add: draft
+										.pick(
+											h.button
+												.id(`discard-${resource}`)
+												.attr("type", "button")
+												.class(addClass({ resource, count })),
+											resource,
+										)
+										.children(...addFace({ resource, note: `of ${hand[resource]}`, left: 0, h })),
+									less: draft
+										.keep(
+											h.button
+												.id(`keep-${resource}`)
+												.attr("type", "button")
+												.attr("aria-label", `Keep one ${resource}`)
+												.class(lessClass),
+											resource,
+										)
+										.children("−"),
+									h,
+								}),
+							)
 						}),
 					),
 					h.div.class(matActions).children(
@@ -279,22 +288,24 @@ export const cardMat = ({ choice, h }: CardMatInput) =>
 					.children(choiceTitle(picked)),
 				h.div.class(stepRow).children(
 					...Array.map(Resource.literals, resource =>
-						choice
-							.resource(
-								h.button
-									.key(resource)
-									.id(`choose-${resource}`)
-									.attr("type", "button")
-									.class(
-										cn(
-											cardFace({ resource }),
-											focusRing,
-											"grid h-23 w-19.5 content-center justify-items-center gap-1 rounded-xl font-bold capitalize transition-press duration-140 ease-out enabled:active:scale-95 disabled:opacity-35 phone:w-15.5",
+						choice.kind(h.div.key(resource), resource).children(
+							choice
+								.resource(
+									h.button
+										.id(`choose-${resource}`)
+										.attr("type", "button")
+										.class(
+											cn(
+												cardFace({ resource }),
+												focusRing,
+												rightClickable,
+												"grid h-23 w-19.5 content-center justify-items-center gap-1 rounded-xl font-bold capitalize transition-press duration-140 ease-out enabled:active:scale-95 disabled:opacity-35 phone:w-15.5",
+											),
 										),
-									),
-								resource,
-							)
-							.children(h.span.class(cn("size-14")).children(glyph(h, resource)), resource),
+									resource,
+								)
+								.children(h.span.class(cn("size-14")).children(glyph(h, resource)), resource),
+						),
 					),
 				),
 				h.div

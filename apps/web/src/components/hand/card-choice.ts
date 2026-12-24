@@ -9,9 +9,11 @@ import {
 import { Resource } from "@settle/game-model"
 import { Array, Equal, Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
-import { Html, HtmlSubscription } from "effect/ui/html"
+import { Html } from "effect/ui/html"
+import { Drawer } from "effect/ui/kit"
 import { focusOn } from "../../app/refs"
 import { addCard, cardsOf, covers, noCards } from "../../lib/cards"
+import { isKeyPress, sheetEvents, sheetProps } from "../ui/sheet"
 
 /** The cards this seat may play now, one play per kind of card and resources. */
 export const playsOf = ({ turn }: PlayerView) =>
@@ -26,14 +28,6 @@ type ChoiceKind = typeof ChoiceKind.Type
 const HeldCard = Schema.Struct({ card: DevelopmentCard, fresh: Schema.Boolean })
 
 type HeldCard = typeof HeldCard.Type
-
-const CardChoiceMessage = UiSchema.TaggedEnum({
-	ClickedCard: { held: HeldCard },
-	ClickedPlay: { attempt: PlayDevelopmentAttempt },
-	ChangedTable: {},
-	ClickedResource: { resource: Resource },
-	ClickedCancel: {},
-})
 
 export const CardChoiceEvents = UiSchema.TaggedEnum({ Submitted: { attempt: TurnAttempt } })
 
@@ -51,12 +45,26 @@ const CardChoiceProps = Schema.Struct({
 	}),
 })
 
+const CardChoiceMessage = UiSchema.TaggedEnum({
+	ClickedCard: { held: HeldCard, byKey: Schema.Boolean },
+	ClickedPlay: { attempt: PlayDevelopmentAttempt, byKey: Schema.Boolean },
+	/** The table changed around an open card or choice, which was open on `on`. */
+	ChangedTable: { on: CardChoiceProps },
+	ClickedResource: { resource: Resource },
+	ClickedCancel: {},
+})
+
 const Choice = Schema.Struct({ kind: ChoiceKind, cards: CardVector })
 
 const CardChoiceModel = Schema.Struct({
 	/** The card whose words are open. */
 	reading: Schema.Option(HeldCard),
 	chosen: Schema.Option(Schema.Struct({ at: Schema.String, choice: Choice })),
+	/** Whether a key opened the sheet that is up, or was last. */
+	byKey: Schema.Boolean,
+	/** What each sheet last held, which it still shows while it slides away. */
+	leftReading: Schema.Option(Schema.Struct({ on: CardChoiceProps, held: HeldCard })),
+	leftChoice: Schema.Option(Schema.Struct({ on: CardChoiceProps, choice: Choice })),
 })
 
 /** One per card in the hand. */
@@ -65,10 +73,6 @@ const CardOpener = Html.ref("CardOpener", "button")
 const openerKey = ({ card, fresh }: HeldCard) => (fresh ? `${card}-new` : card)
 
 const chosenCard = { "play-monopoly": "monopoly", "play-year-of-plenty": "year-of-plenty" } as const
-
-const CardReader = Html.ref("CardReader", "div")
-
-const CardPicker = Html.ref("CardPicker", "div")
 
 /** The choice made on the view still shown, if any. */
 const shown = (
@@ -79,6 +83,23 @@ const shown = (
 		Option.filter(chosen => chosen.at === at),
 		Option.map(chosen => chosen.choice),
 	)
+
+/** The model once whatever was open on `on` is away. */
+const putAway = (
+	model: typeof CardChoiceModel.Type,
+	on: typeof CardChoiceProps.Type,
+): Omit<typeof CardChoiceModel.Type, "byKey"> => ({
+	reading: Option.none(),
+	chosen: Option.none(),
+	leftReading: model.reading.pipe(
+		Option.map(held => ({ on, held })),
+		Option.orElse(() => model.leftReading),
+	),
+	leftChoice: shown(model, on).pipe(
+		Option.map(choice => ({ on, choice })),
+		Option.orElse(() => model.leftChoice),
+	),
+})
 
 /** Whether the turn asks for something in the place where a card would open. */
 const isAsked = ({ beside: { turn } }: Pick<typeof CardChoiceProps.Type, "beside">) =>
@@ -116,24 +137,46 @@ export const CardChoice = Html.component({
 	message: CardChoiceMessage,
 	events: CardChoiceEvents,
 }).make({
-	init: () => ({ reading: Option.none(), chosen: Option.none() }),
+	init: () => ({
+		reading: Option.none(),
+		chosen: Option.none(),
+		byKey: false,
+		leftReading: Option.none(),
+		leftChoice: Option.none(),
+	}),
 	onPropsChange: (props, previous) =>
-		// oxlint-disable-next-line anti-slop-effect/no-nullish-absence -- Effect UI reads `undefined` as no message.
-		Equal.equals(props.beside, previous.beside) ? undefined : CardChoiceMessage.ChangedTable(),
+		// A choice counts only on the view it was made on. An open card stays while the others play.
+		props.at === previous.at && Equal.equals(props.beside, previous.beside)
+			? // oxlint-disable-next-line anti-slop-effect/no-nullish-absence -- Effect UI reads `undefined` as no message.
+				undefined
+			: CardChoiceMessage.ChangedTable({ on: previous }),
 	update: {
-		ClickedCard: ($, { held }) =>
-			$.evolve({ reading: Option.some(held), chosen: Option.none() }).run(focusOn(CardReader)),
-		ClickedPlay: ($, { attempt }) =>
+		ClickedCard: ($, { held, byKey }) =>
+			$.evolve({
+				...putAway($.model, $.props),
+				reading: Option.some(held),
+				byKey,
+			}),
+		ClickedPlay: ($, { attempt, byKey }) =>
 			attempt.kind === "play-monopoly" || attempt.kind === "play-year-of-plenty"
 				? $.evolve({
-						reading: Option.none(),
+						...putAway($.model, $.props),
+						byKey,
 						chosen: Option.some({
 							at: $.props.at,
 							choice: { kind: attempt.kind, cards: noCards },
 						}),
-					}).run(focusOn(CardPicker))
+					})
 				: $.emit(CardChoiceEvents.Submitted({ attempt })),
-		ChangedTable: $ => $.evolve({ reading: Option.none(), chosen: Option.none() }),
+		ChangedTable: ($, { on }) => {
+			const away = putAway($.model, on)
+
+			return $.evolve(
+				Equal.equals($.props.beside, on.beside)
+					? { ...away, reading: $.model.reading, leftReading: $.model.leftReading }
+					: away,
+			)
+		},
 		ClickedResource: ($, { resource }) =>
 			Option.match(shown($.model, $.props), {
 				onNone: () => $.model,
@@ -159,48 +202,79 @@ export const CardChoice = Html.component({
 				Option.match({
 					onNone: () => $.model,
 					onSome: held =>
-						$.evolve({ reading: Option.none(), chosen: Option.none() }).run(
-							focusOn(CardOpener.at(openerKey(held))),
-						),
+						$.evolve(putAway($.model, $.props)).run(focusOn(CardOpener.at(openerKey(held)))),
 				}),
 			),
 	},
-	subscriptions: ({ model, props }) => [
-		(Option.isSome(model.reading) || Option.isSome(shown(model, props))) &&
-			HtmlSubscription.shortcuts([{ key: "Escape", message: CardChoiceMessage.ClickedCancel() }]),
-	],
 	parts: (p, model) => {
-		const { busy, plays } = p.props
 		const choice = shown(model, p.props)
 
-		return {
+		/** What each sheet shows: what is open, or what last was while it slides away. */
+		const drawnReading = model.reading.pipe(
+			Option.map(held => ({ on: p.props, held })),
+			Option.orElse(() => model.leftReading),
+		)
+
+		const drawnChoice = choice.pipe(
+			Option.map(choice => ({ on: p.props, choice })),
+			Option.orElse(() => model.leftChoice),
+		)
+
+		const onEmit = sheetEvents(() => CardChoiceMessage.ClickedCancel())
+
+		const common = {
 			/** The card whose words are open, if any. */
 			reading: model.reading,
 			choice,
+			drawnReading,
+			drawnChoice,
 			open: p.part("button", (b, held: HeldCard) =>
 				b
 					.ref(CardOpener.at(openerKey(held)))
 					.disabled(isAsked(p.props))
-					.on("click", CardChoiceMessage.ClickedCard({ held })),
+					.on("click", event => CardChoiceMessage.ClickedCard({ held, byKey: isKeyPress(event) })),
 			),
-			reader: p.part("div", b => b.ref(CardReader).attr("tabindex", String(-1))),
 			play: p.part("button", (b, attempt: PlayDevelopmentAttempt) =>
-				b.disabled(busy).on("click", CardChoiceMessage.ClickedPlay({ attempt })),
+				b
+					.disabled(Option.exists(drawnReading, ({ on }) => on.busy))
+					.on("click", event =>
+						CardChoiceMessage.ClickedPlay({ attempt, byKey: isKeyPress(event) }),
+					),
 			),
-			picker: p.part("div", b => b.ref(CardPicker).attr("tabindex", String(-1))),
 			resource: p.part("button", (b, resource: Resource) =>
 				b
 					.disabled(
-						busy ||
-							!Option.exists(
-								choice,
-								choice =>
-									matching({ ...choice, cards: addCard(resource)(choice.cards) }, plays).length > 0,
-							),
+						!Option.exists(
+							drawnChoice,
+							({ on, choice }) =>
+								!on.busy &&
+								matching({ ...choice, cards: addCard(resource)(choice.cards) }, on.plays).length >
+									0,
+						),
 					)
 					.on("click", CardChoiceMessage.ClickedResource({ resource })),
 			),
-			cancel: p.part("button", b => b.on("click", CardChoiceMessage.ClickedCancel())),
 		}
+
+		return p.child(Drawer, {
+			key: "reader",
+			props: sheetProps({
+				id: "card-reader",
+				open: Option.isSome(model.reading),
+				focusedBy: model.byKey ? "keyboard" : "pointer",
+			}),
+			onEmit,
+			parts: reader =>
+				p.child(Drawer, {
+					key: "picker",
+					props: sheetProps({
+						id: "card-choice",
+						open: Option.isSome(choice),
+						focusedBy: model.byKey ? "keyboard" : "pointer",
+					}),
+					onEmit,
+					parts: picker => ({ ...common, reader, picker }),
+				}),
+		})
 	},
 })

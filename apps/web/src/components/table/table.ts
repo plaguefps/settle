@@ -12,16 +12,16 @@ import { boardView } from "../board/board"
 import { boardTargets } from "../board/board-targets"
 import { CardChoice, playsOf } from "../hand/card-choice"
 import { handFan } from "../hand/hand"
-import { cardMat, type Choice, discardMat, readingMat, victimMat } from "../hand/mats"
+import { cardMat, discardMat, readingMat, victimMat } from "../hand/mats"
 import { pieceTray } from "../hand/tray"
-import { answerBubble, type Draft, offerSlip, ownOffer, tradeMat } from "../trade/trade"
+import { answerBubble, type Draft, offerOf, offerSlip, ownOffer, tradeMat } from "../trade/trade"
 import { TradeDraft, tradeOptions } from "../trade/trade-draft"
 import { button } from "../ui/styles"
 import { bank } from "./bank"
 import { diceSpot } from "./dice"
 import { flyingCards } from "./flights"
 import { finalScore } from "./score"
-import { type Player, playersOf, ownSeat, seat, type Speech } from "./seats"
+import { type Player, playersOf, ownSeat, seat, silent, type Speech } from "./seats"
 import { turnError, turnStatus } from "./turn-status"
 
 type SeenInput = { readonly screen: Screen; readonly h: Html.H<Message> }
@@ -52,75 +52,36 @@ const boardBox = ({ screen, h }: SeenInput) =>
 			boardTargets({ screen, h }),
 		)
 
-const offerOf = (view: PlayerView) =>
-	view.phase.kind === "actions" ? view.phase.offer : Option.none()
-
 type PlayingInput = SeenInput & { readonly view: PlayerView; readonly draft: Draft }
 
 /** What a player says about the offer on the table, from their own place. */
-const speechOf = ({ screen: { busy }, view, draft, h }: PlayingInput, { id }: Player) => {
-	const { turn } = view
+const speechOf = ({ screen: { busy }, view, draft, h }: PlayingInput, { id }: Player): Speech => ({
+	answer:
+		view.turn.kind === "offering"
+			? offerOf(view).pipe(
+					Option.flatMap(({ responses }) => Array.findFirst(responses, ({ seat }) => seat === id)),
+					Option.zipWith(Option.some(view.turn), (entry, turn) =>
+						answerBubble({ entry, turn, draft, busy, h }),
+					),
+				)
+			: Option.none(),
+	offer: Option.some(bubble => offerSlip({ view, from: id, draft, busy, bubble, h })),
+})
 
-	return Option.flatMap(offerOf(view), (offer): Option.Option<Speech> => {
-		// The trade mat holds the same cards, so the slip makes room for it.
-		if (turn.kind === "responding")
-			return offer.from === id && Option.isNone(draft.terms)
-				? Option.some({
-						kind: "offer",
-						words: offerSlip({ offer, turn, hand: view.own.hand, draft, busy, h }),
-					})
-				: Option.none()
-
-		if (turn.kind !== "offering") return Option.none()
-
-		return Option.map(
-			Array.findFirst(offer.responses, ({ seat }) => seat === id),
-			entry => ({ kind: "answer", words: answerBubble({ entry, turn, draft, busy, h }) }),
-		)
-	})
-}
-
-/** The question on the table, if one is open: it lies over the hand until it is answered. */
-const matOf = (input: PlayingInput, choice: Choice) => {
-	const { screen, view, draft, h } = input
-	const { busy } = screen
-	const { turn, own } = view
-
-	if (Option.isSome(choice.choice))
-		return Option.some(cardMat({ choice, picked: choice.choice.value, h }))
-
-	if (Option.isSome(choice.reading))
-		return Option.some(readingMat({ choice, held: choice.reading.value, view, h }))
-
-	if (Option.isSome(draft.terms))
-		return Option.some(
-			tradeMat({
-				draft,
-				hand: own.hand,
-				...tradeOptions({ turn, offer: offerOf(view), bank: view.bank }),
-				h,
-			}),
-		)
-
-	switch (turn.kind) {
-		case "discarding":
-			return Option.some(discardMat({ screen, view, turn, h }))
-		case "choosing-victim":
-			return Option.some(victimMat({ turn, view, busy, h }))
-		case "offering":
-			return Option.map(offerOf(view), offer => ownOffer({ offer, turn, busy, h }))
-		default:
-			return Option.none()
-	}
-}
+/** Whether the game asks something of this seat in the place over its hand. */
+const isAsked = ({ turn }: PlayerView) =>
+	turn.kind === "discarding" || turn.kind === "choosing-victim" || turn.kind === "offering"
 
 type MiddleInput<R> = SeenInput & {
-	readonly mat: Option.Option<View.Content<Message, R>>
+	/** The questions that may lie over the hand. Each is there to slide away once it is answered. */
+	readonly mats: ReadonlyArray<View.Content<Message, R>>
+	/** Whether one of them is open. */
+	readonly covered: boolean
 	readonly hand: View.Content<Message, R>
 }
 
 /** The middle of your side: your cards, and over them what the game asks of you. */
-const middle = <R = never>({ screen, mat, hand, h }: MiddleInput<R>) => {
+const middle = <R = never>({ screen, mats, covered, hand, h }: MiddleInput<R>) => {
 	const isOver = screen.table.kind === "playing" && !screen.table.running
 
 	return h.div
@@ -134,7 +95,7 @@ const middle = <R = never>({ screen, mat, hand, h }: MiddleInput<R>) => {
 				.class(
 					cn(
 						"grid justify-items-center gap-2.5",
-						Option.isSome(mat)
+						covered
 							? "absolute bottom-full left-1/2 z-5 mb-1 w-max -translate-x-1/2"
 							: "mb-3 min-h-10 content-end",
 						// On a phone the line stands beside your name, where the buttons are when it has nothing to say.
@@ -144,10 +105,8 @@ const middle = <R = never>({ screen, mat, hand, h }: MiddleInput<R>) => {
 				.children(
 					...turnError(screen, h),
 					// The final score says who won while it lies over the table.
-					...(isOver && screen.ui.scoreOpen
-						? []
-						: [turnStatus({ screen, covered: Option.isSome(mat), h })]),
-					...Option.toArray(mat),
+					...(isOver && screen.ui.scoreOpen ? [] : [turnStatus({ screen, covered, h })]),
+					...mats,
 					...(isOver && !screen.ui.scoreOpen
 						? [
 								h.button
@@ -165,7 +124,7 @@ const middle = <R = never>({ screen, mat, hand, h }: MiddleInput<R>) => {
 }
 
 type SidesInput<R> = SeenInput & {
-	readonly speech: (player: Player) => Option.Option<Speech>
+	readonly speech: (player: Player) => Speech
 	readonly center: View.Content<Message, R>
 	readonly trade: ReadonlyArray<View.Content<Message, R>>
 }
@@ -260,10 +219,22 @@ const playingSides = ({ screen, view, h }: PlayingSidesInput) => {
 						beside: { turn: turn.kind, piece: screen.ui.buildKind, trade: draft.terms },
 					},
 					onEmit: { Submitted: ({ attempt }) => Message.AttemptedTurn({ attempt }) },
-					view: choice =>
-						middle({
+					view: choice => {
+						const isReading = Option.isSome(choice.reading) || Option.isSome(choice.choice)
+						const isTrading = Option.isSome(draft.terms)
+						const asked = { view, busy, aside: isReading || isTrading, h }
+
+						return middle({
 							screen,
-							mat: matOf(input, choice),
+							mats: [
+								victimMat(asked),
+								discardMat(asked),
+								ownOffer(asked),
+								tradeMat({ draft, aside: isReading, h }),
+								readingMat({ choice, h }),
+								cardMat({ choice, h }),
+							],
+							covered: isReading || isTrading || isAsked(view),
 							hand: handFan({
 								screen,
 								draft: Option.some(draft),
@@ -271,7 +242,8 @@ const playingSides = ({ screen, view, h }: PlayingSidesInput) => {
 								h,
 							}),
 							h,
-						}),
+						})
+					},
 				}),
 			})
 		},
@@ -315,11 +287,12 @@ export const tableSection = <R = never>({ screen, banner, corner, clock, h }: Ta
 				? playingSides({ screen, view: table.view, h })
 				: sides({
 						screen,
-						speech: () => Option.none(),
+						speech: () => silent,
 						trade: [],
 						center: middle({
 							screen,
-							mat: Option.none(),
+							mats: [],
+							covered: false,
 							hand: handFan({ screen, draft: Option.none(), choice: Option.none(), h }),
 							h,
 						}),

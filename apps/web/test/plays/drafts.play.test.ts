@@ -17,6 +17,15 @@ import { discardGame, offerGame } from "../fixtures/room-fixture"
 import { css } from "../harness/scene"
 import { playTable, type TablePlay } from "../harness/table"
 
+/** The sheet is up and named. The kit moves focus to it, which only a browser does: the room journeys see to that. */
+const opensOn = (page: TablePlay["page"], id: string, name: string) =>
+	Effect.gen(function* () {
+		const sheet = css(`#${id}[role="dialog"]`)
+
+		yield* page.expect(sheet).toHaveAttribute("data-open", "")
+		yield* page.expect(sheet).toHaveAccessibleName(name)
+	})
+
 /** Presses each button in turn, by id. A resource's button is pressed once for each card. */
 const press = (page: TablePlay["page"], ...ids: ReadonlyArray<string>) =>
 	Effect.forEach(ids, id => page.click(css(`#${id}`)), { concurrency: 1, discard: true })
@@ -184,12 +193,12 @@ describe("trade builder", () => {
 		)
 	})
 
-	it("offers the same terms to the table, focusing the builder when it opens", () =>
-		playTable(tab(game, "A"), ({ page, attempts, focused }) =>
+	it("offers the same terms to the table, once the builder is open", () =>
+		playTable(tab(game, "A"), ({ page, attempts }) =>
 			Effect.gen(function* () {
 				yield* page.expect(css("#trade-builder")).toHaveCount(0)
 				yield* press(page, "trade-open")
-				expect(focused()).toEqual(["trade-builder"])
+				yield* opensOn(page, "trade-builder", "Trade")
 				yield* press(page, "trade-give-brick")
 				yield* page.expect(css("#trade-offer")).toBeDisabled()
 				yield* press(page, "trade-get-ore", "trade-get-ore", "trade-offer")
@@ -276,7 +285,7 @@ describe("trade builder", () => {
 		return playTable(tab(countered, "A"), ({ page, attempts, focused }) =>
 			Effect.gen(function* () {
 				yield* press(page, "trade-counter-B", "trade-cancel")
-				expect(focused()).toEqual(["trade-builder", "trade-counter-B"])
+				expect(focused()).toEqual(["trade-counter-B"])
 
 				yield* press(
 					page,
@@ -340,16 +349,17 @@ describe("card choice", () => {
 	const { turn } = projectFor({ game, viewer: "A" })
 	const plays = turn.kind === "actions" ? turn.plays : []
 
-	it("plays a monopoly on the resource pressed, focusing the picker", () => {
+	it("plays a monopoly on the resource pressed in the picker", () => {
 		// Abort the test if the fixture offers no ore monopoly.
 		const ore = Option.getOrThrow(
 			Array.findFirst(plays, play => play.kind === "play-monopoly" && play.resource === "ore"),
 		)
 
-		return playTable(tab(game, "A"), ({ page, attempts, focused }) =>
+		return playTable(tab(game, "A"), ({ page, attempts }) =>
 			Effect.gen(function* () {
 				yield* press(page, "card-monopoly", "play-monopoly")
-				expect(focused()).toEqual(["card-reader", "card-choice"])
+				yield* page.expect(css("#card-reader")).toHaveCount(0)
+				yield* opensOn(page, "card-choice", "Take every card of one kind")
 				expect(attempts()).toEqual([])
 				yield* press(page, "choose-ore")
 				expect(attempts()).toEqual([ore])
@@ -388,7 +398,7 @@ describe("card choice", () => {
 			Effect.gen(function* () {
 				yield* press(page, "card-monopoly", "play-monopoly", "choose-cancel")
 				yield* page.expect(css("#card-choice")).toHaveCount(0)
-				expect(focused()).toEqual(["card-reader", "card-choice", "card-monopoly"])
+				expect(focused()).toEqual(["card-monopoly"])
 				expect(attempts()).toEqual([])
 			}),
 		))
@@ -433,11 +443,12 @@ describe("card choice", () => {
 		playTable(tab(knights, "A"), ({ page, attempts, focused }) =>
 			Effect.gen(function* () {
 				yield* press(page, "card-knight")
+				yield* opensOn(page, "card-reader", "Knight")
 				yield* page.expect(css("#card-rule")).toHaveText(developmentWords.knight.rule)
 				expect(attempts()).toEqual([])
 				yield* press(page, "card-close")
 				yield* page.expect(reader).toHaveCount(0)
-				expect(focused()).toEqual(["card-reader", "card-knight"])
+				expect(focused()).toEqual(["card-knight"])
 				yield* press(page, "card-knight", "play-knight")
 				expect(Array.map(attempts(), ({ kind }) => kind)).toEqual(["play-knight"])
 			}),

@@ -129,7 +129,6 @@
 	--animate-mark: appear 200ms var(--ease-out), pulse 2s 200ms ease-in-out infinite;
 	--animate-bubble: appear 160ms var(--ease-out);
 	--animate-slip: slip 240ms var(--ease-out);
-	--animate-sheet: sheet 300ms var(--ease-sheet);
 	--animate-throw: throw 480ms var(--ease-out);
 	--animate-throw-late: throw 580ms var(--ease-out);
 	--animate-ready: ready 1.7s ease-in-out infinite;
@@ -244,12 +243,6 @@
 		from {
 			transform: translateY(20px) scale(0.97);
 			opacity: 0;
-		}
-	}
-	/* A sheet comes up from the edge it stands on. */
-	@keyframes sheet {
-		from {
-			transform: translateY(100%);
 		}
 	}
 	@keyframes throw {
@@ -492,12 +485,12 @@
 /* The hand. A tall phone still shows it over the lower sheets. */
 @utility hand-under-sheet {
 	@variant phone {
-		main:has(#trade-builder, #discard-hand, #card-choice) & {
+		main:has(:is(#trade-builder, #discard-hand, #card-choice)[data-open]) & {
 			@apply covered;
 		}
 	}
 	@variant low {
-		main:has(#card-reader, [data-slot="victims"], [data-slot="trade-slip"]) & {
+		main:has(:is(#card-reader, [data-slot="victims"], [data-slot="trade-slip"])[data-open]) & {
 			@apply covered;
 		}
 	}
@@ -506,19 +499,21 @@
 @utility tray-under-sheet {
 	@variant phone {
 		main:has(
-				#trade-builder,
-				#discard-hand,
-				#card-choice,
-				#card-reader,
-				[data-slot="victims"],
-				[data-slot="trade-slip"]
+				:is(
+					#trade-builder,
+					#discard-hand,
+					#card-choice,
+					#card-reader,
+					[data-slot="victims"],
+					[data-slot="trade-slip"]
+				)[data-open]
 			)
 			& {
 			@apply covered;
 		}
 	}
 	@variant low {
-		main:has([data-slot="own-offer"]) & {
+		main:has([data-slot="own-offer"][data-open]) & {
 			@apply covered;
 		}
 	}
@@ -527,13 +522,15 @@
 @utility links-under-sheet {
 	@variant phone {
 		main:has(
-				#trade-builder,
-				#discard-hand,
-				#card-choice,
-				#card-reader,
-				[data-slot="victims"],
-				[data-slot="trade-slip"],
-				[data-slot="own-offer"]
+				:is(
+					#trade-builder,
+					#discard-hand,
+					#card-choice,
+					#card-reader,
+					[data-slot="victims"],
+					[data-slot="trade-slip"],
+					[data-slot="own-offer"]
+				)[data-open]
 			)
 			& {
 			@apply covered;
@@ -543,7 +540,7 @@
 /* Your row of buttons, which only the tallest sheets cover. */
 @utility buttons-under-sheet {
 	@variant phone {
-		main:has(#trade-builder, #card-choice) & {
+		main:has(:is(#trade-builder, #card-choice)[data-open]) & {
 			@apply covered;
 		}
 	}
@@ -552,13 +549,15 @@
 @utility error-over-sheet {
 	@variant phone {
 		main:has(
-				#trade-builder,
-				#discard-hand,
-				#card-choice,
-				#card-reader,
-				[data-slot="victims"],
-				[data-slot="trade-slip"],
-				[data-slot="own-offer"]
+				:is(
+					#trade-builder,
+					#discard-hand,
+					#card-choice,
+					#card-reader,
+					[data-slot="victims"],
+					[data-slot="trade-slip"],
+					[data-slot="own-offer"]
+				)[data-open]
 			)
 			& {
 			position: fixed;
@@ -588,6 +587,11 @@
 @utility top-inset {
 	top: calc(10px + env(safe-area-inset-top, 0px));
 }
+/* A mat or a sheet follows the finger that drags it, and goes back when it is let go. */
+@utility dragged {
+	transform: translateY(var(--drawer-swipe-movement-y, 0px));
+	transition: transform 200ms var(--ease-out);
+}
 /* On a phone a question comes up from the bottom edge, by the thumbs, and the table stays where it is. */
 @utility sheet {
 	position: fixed;
@@ -602,7 +606,28 @@
 	overscroll-behavior: contain;
 	border-radius: 24px 24px 0 0;
 	box-shadow: var(--shadow-sheet);
-	animation: var(--animate-sheet);
+	transform: translateY(var(--drawer-swipe-movement-y, 0px));
+	transition: transform 300ms var(--ease-sheet);
+	&[data-starting-style] {
+		transform: translateY(100%);
+	}
+	/*
+	 * Down past the edge by its own height and its shadow's, and under a sheet that takes its place. The
+	 * curve it came on would have it out of sight in a third of the time, which looks like no slide at all.
+	 */
+	&[data-ending-style] {
+		z-index: 9;
+		transform: translateY(calc(100% + 16px));
+		/*
+		 * It waits for the redraw that closing brings, which a phone would otherwise spend the slide on. The kit stops
+		 * transitions on the sheet itself while a finger drags it, and may still do so on the first frame of the way out.
+		 */
+		transition: transform 280ms cubic-bezier(0.4, 0, 0.6, 1) 50ms !important;
+	}
+	/* Thrown away it is moving already, and a faster throw is over sooner. */
+	&[data-swipe-dismiss] {
+		transition: transform max(120ms, calc(var(--drawer-swipe-strength) * 280ms)) ease-out !important;
+	}
 	/* On its side a phone has the board on the left, which stays in sight. */
 	@media (height <= 500px) and (orientation: landscape) {
 		max-width: 420px;

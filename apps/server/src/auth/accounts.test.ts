@@ -1,14 +1,16 @@
 // oxlint-disable effecttsgo/unstable-api-usage -- the tests send effect/http requests through the accounts.
-import { BetterAuth, Database } from "@alchemy.run/better-auth"
+import { BetterAuth } from "@alchemy.run/better-auth"
+import { Drizzle } from "@alchemy.run/better-auth/Drizzle"
 import { type Client, createClient } from "@libsql/client"
 import { RuntimeContext } from "alchemy"
-import { getMigrations } from "better-auth/db/migration"
 import { testUtils } from "better-auth/plugins"
+import { drizzle } from "drizzle-orm/libsql"
+import { migrate } from "drizzle-orm/libsql/migrator"
 import { Array, Effect, Option, Predicate, String as Str } from "effect"
 import * as HttpEffect from "effect/http/HttpEffect"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { describe, expect, it } from "vite-plus/test"
-import { libsqlDialect } from "../persistence/libsql-dialect"
+import * as schema from "../persistence/auth-schema"
 import { accountsOf, authOptions, type SignedInAccount } from "./accounts"
 
 const host = "settle.plague.workers.dev"
@@ -16,7 +18,8 @@ const host = "settle.plague.workers.dev"
 const options = {
 	...authOptions,
 	secret: "a secret for these tests alone, long enough",
-	migrate: false,
+	// Fails if `auth-schema.ts` lacks anything Better Auth needs.
+	advanced: { ...authOptions.advanced, database: { validateSchema: true } },
 	plugins: [testUtils()],
 }
 
@@ -38,13 +41,14 @@ const setUp = Effect.gen(function* () {
 		},
 	})
 
-	const database = { dialect: libsqlDialect(counted), type: "sqlite" as const }
-	const { runMigrations } = yield* Effect.promise(() => getMigrations({ ...options, database }))
+	const db = drizzle({ client: counted, relations: schema.authRelations })
 
-	yield* Effect.promise(runMigrations)
+	yield* Effect.promise(() =>
+		migrate(db, { migrationsFolder: `${import.meta.dirname}/../../migrations` }),
+	)
 
 	const better = yield* BetterAuth(options).pipe(
-		Effect.provideService(Database, { provider: "sqlite", runtime: Effect.succeed(database) }),
+		Effect.provide(Drizzle(db, { provider: "sqlite", schema })),
 	)
 
 	const accounts = accountsOf(better)

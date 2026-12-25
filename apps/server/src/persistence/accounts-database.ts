@@ -1,68 +1,95 @@
-import type { Provisioned } from "./provision"
-import { Database, type DatabaseService } from "@alchemy.run/better-auth"
+import { Drizzle } from "@alchemy.run/better-auth/Drizzle"
+import * as Turso from "@alchemy.run/turso"
 import { createClient } from "@libsql/client/web"
-import { RuntimeContext } from "alchemy"
+import { Action, RuntimeContext } from "alchemy"
+import { AlchemyContext } from "alchemy/AlchemyContext"
+import * as Command from "alchemy/Command"
+import * as Output from "alchemy/Output"
+import { drizzle } from "drizzle-orm/libsql/web"
 import { Effect, Layer, Option, Redacted } from "effect"
-import { libsqlDialect } from "./libsql-dialect"
+import * as schema from "./auth-schema"
 
-/** The names that the deploy writes the address and token under in the environment. */
+/** The names that the deploy writes the address and token under in the worker's environment. */
 const urlKey = "ACCOUNTS_DATABASE_URL"
 
 const tokenKey = "ACCOUNTS_DATABASE_TOKEN"
 
-/** The environment of whichever hosts this: the worker, or the deploy's migration. Each has one. */
-const environment = Effect.serviceOption(RuntimeContext).pipe(Effect.map(Option.getOrThrow))
-
 /** A client for one event's queries, closed when the event ends. It speaks HTTP and holds no socket. */
-const connect = Effect.map(environment, env =>
-	Effect.gen(function* () {
-		const url = yield* env.get<string>(urlKey)
-		const token = yield* env.get<Redacted.Redacted<string>>(tokenKey)
+const connect = (url: string, token: Redacted.Redacted<string>) =>
+	Effect.acquireRelease(
+		Effect.sync(() => createClient({ url, authToken: Redacted.value(token) })),
+		client => Effect.sync(() => client.close()),
+	).pipe(Effect.map(client => drizzle({ client, relations: schema.authRelations })))
 
-		const client = yield* Effect.acquireRelease(
-			Effect.sync(() =>
-				createClient({
-					url: Option.fromUndefinedOr(url).pipe(Option.getOrThrow),
-					authToken: Option.fromUndefinedOr(token).pipe(Option.getOrThrow, Redacted.value),
-				}),
-			),
-			client => Effect.sync(() => client.close()),
-		)
+/** The database, from the address and token in the worker's environment. */
+const database = Effect.gen(function* () {
+	const env = yield* RuntimeContext
+	const url = yield* env.get<string>(urlKey)
+	const token = yield* env.get<Redacted.Redacted<string>>(tokenKey)
 
-		return { dialect: libsqlDialect(client), type: "sqlite" as const }
-	}),
-)
+	return yield* connect(
+		Option.getOrThrow(Option.fromUndefinedOr(url)),
+		Option.getOrThrow(Option.fromUndefinedOr(token)),
+	)
+})
 
-/** Binds the database into the host's environment, where `connect` reads it once it exists. */
-const bind = ({ url, token }: Provisioned) =>
-	Effect.gen(function* () {
-		const env = yield* environment
+/**
+ * Declares the database, migrates it, and puts its address in the worker's environment: Turso once
+ * deployed, a server over a local SQLite file under `vpr dev`.
+ */
+const provision = Effect.gen(function* () {
+	// The worker's bundle drops the rest.
+	if (globalThis.__ALCHEMY_RUNTIME__ === true) return
 
-		yield* env.set(urlKey, url)
+	const { dev } = yield* AlchemyContext
+	const env = yield* Effect.serviceOption(RuntimeContext).pipe(Effect.map(Option.getOrThrow))
+	const migrationsFolder = `${import.meta.dirname}/../../migrations`
+
+	if (!dev) {
+		// The free plan has one group, named "default".
+		const turso = yield* Turso.Database("Accounts", {
+			group: "default",
+			migrations: migrationsFolder,
+		})
+
+		const { token } = yield* Turso.DatabaseToken("AccountsToken", { database: turso.name })
+
+		yield* env.set(urlKey, turso.httpUrl)
 		yield* env.set(tokenKey, token)
+
+		return
+	}
+
+	const { freePort } = yield* Effect.promise(() => import("../../../../tools/devtools/servers.mjs"))
+	const port = yield* Effect.promise(freePort)
+	const address = `127.0.0.1:${port}`
+
+	// It asks for no password, so it listens to this machine alone. `turso dev` runs the same server,
+	// but opens it to the network.
+	const server = yield* Command.Dev("AccountsServer", {
+		command: `sqld --no-welcome --http-listen-addr ${address} --db-path .alchemy/accounts`,
+		port,
 	})
 
-/** The accounts database for Better Auth: Turso once deployed, a local SQLite file under `vpr dev`. */
-export const accountsDatabase = Layer.effect(
-	Database,
-	Effect.gen(function* () {
-		const service: DatabaseService = { provider: "sqlite", runtime: yield* connect }
+	const noToken = Redacted.make("")
 
-		// The worker's bundle drops the rest, and `provision.ts` with it.
-		if (globalThis.__ALCHEMY_RUNTIME__ === true) return service
+	const migrate = Action("AccountsMigration", ({ url }: { readonly url: string }) =>
+		Effect.gen(function* () {
+			const { migrate } = yield* Effect.promise(() => import("drizzle-orm/libsql/migrator"))
+			const db = yield* connect(url, noToken)
+			yield* Effect.promise(() => migrate(db, { migrationsFolder }))
 
-		const { provision } = yield* Effect.promise(() => import("./provision"))
-		const provisioned = yield* provision
+			return { url }
+		}).pipe(Effect.scoped),
+	)
 
-		yield* bind(provisioned)
+	const migrated = yield* migrate({ url: Output.map(server.url, () => `http://${address}`) })
 
-		return {
-			...service,
-			migrate: {
-				// Under `vpr dev` each start has a new address, so a file that was deleted is migrated again.
-				identity: { url: provisioned.url },
-				connect: Effect.andThen(bind(provisioned), connect),
-			},
-		}
-	}),
+	yield* env.set(urlKey, migrated.url)
+	yield* env.set(tokenKey, Output.literal(noToken))
+})
+
+/** The accounts database, for Better Auth. */
+export const accountsDatabase = Drizzle(database, { provider: "sqlite", schema }).pipe(
+	Layer.merge(Layer.effectDiscard(provision)),
 )

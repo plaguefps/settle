@@ -29,6 +29,13 @@ The game goes on without you only while another player is connected. When the la
 
 Nobody needs an account. The server can keep them, with [Better Auth](https://better-auth.com) over a [Turso](https://turso.tech) database, but there is no way to sign in yet. A seat belongs to the browser that joined, signed in or not, and the game goes on if the accounts database is down.
 
+The tables are defined with [Drizzle](https://orm.drizzle.team), and each start or deploy applies the migrations in `apps/server/migrations`. Better Auth's own tables are generated. After changing its options, plugins or version, run these in `apps/server` and commit the result:
+
+```sh
+vpr schema:auth
+vpr schema:migration
+```
+
 ## Initial placement
 
 On your turn the board marks every place you may build. Click or tap one to place your settlement, then one beside it for its road. The line above your hand always says what to do next.

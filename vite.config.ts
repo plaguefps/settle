@@ -69,6 +69,11 @@ export default defineConfig({
 		},
 		overrides: [
 			{
+				// Better Auth writes this file, and `vpr schema:auth` would undo a change to it.
+				files: ["apps/server/src/persistence/auth-schema.ts"],
+				rules: { "effecttsgo/global-date": "off" },
+			},
+			{
 				// Every effect/ui export is marked experimental, and the web client's HTTP, socket and
 				// clipboard modules are marked unstable in effect 4.2.1, so both rules would flag each use.
 				// The pinned effect version in apps/web/package.json is the guard.

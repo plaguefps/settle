@@ -37,7 +37,13 @@ const areas = {
 }
 
 /** A vertex's area among roads. It is smaller, so the road between two open vertices keeps its middle. */
-const vertexAmongRoads: TargetAreaSize = { width: 40, height: 40 }
+const smallVertex: TargetAreaSize = { width: 40, height: 40 }
+
+/**
+ * A road's area once a place is picked. Every area is smaller then, so a tap
+ * in the middle of a hex lets go of the place and does not pick another.
+ */
+const slimRoad: TargetAreaSize = { width: 58, height: 30 }
 
 const names = { settlement: "Settlement", city: "City", road: "Road", hex: "Robber" } as const
 
@@ -84,12 +90,12 @@ const mark = cva(
 			kind: {
 				settlement: vertexMark,
 				city: vertexMark,
-				road: cn("h-1/6 w-6/12 rounded-sm", pieceMark),
+				road: cn("w-6/12 rounded-sm", pieceMark),
 				// A halo around the number, which gives way to the robber itself.
 				hex: "size-5/8 rounded-full border-3 phone:border-2 border-white shadow-mark group-hover:opacity-0 group-focus-visible:opacity-0 group-active:opacity-0",
 			},
-			/** Whether roads are offered around it. The mark is as large either way. */
-			amongRoads: { true: "", false: "" },
+			/** Whether its area is the smaller one. The mark is as large either way. */
+			small: { true: "", false: "" },
 			/** Whether it waits for the pointer. */
 			onHover: {
 				true: "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
@@ -97,8 +103,10 @@ const mark = cva(
 			},
 		},
 		compoundVariants: [
-			{ kind: ["settlement", "city"], amongRoads: false, class: "size-4/12" },
-			{ kind: ["settlement", "city"], amongRoads: true, class: "size-6/12" },
+			{ kind: ["settlement", "city"], small: false, class: "size-4/12" },
+			{ kind: ["settlement", "city"], small: true, class: "size-6/12" },
+			{ kind: "road", small: false, class: "h-1/6" },
+			{ kind: "road", small: true, class: "h-5/16" },
 		],
 	},
 )
@@ -151,6 +159,8 @@ type TargetInput = {
 	readonly previews: boolean
 	/** Whether a first tap picked it. */
 	readonly tapped: boolean
+	/** Whether a first tap picked any place. */
+	readonly picking: boolean
 	/** The paint of the seat that places. */
 	readonly color: SeatColor
 	readonly h: Html.H<Message>
@@ -163,13 +173,18 @@ const targetButton = ({
 	onHover,
 	previews,
 	tapped,
+	picking,
 	color,
 	h,
 }: TargetInput) => {
 	const target = targetOf(attempt)
-	const amongRoads = mixed && target.kind !== "road"
+	const isRoad = target.kind === "road"
+	const small = picking || (mixed && !isRoad)
 	const { x, y, angle } = placeOf(board, target)
-	const { width, height } = amongRoads ? vertexAmongRoads : areas[target.kind]
+
+	const { width, height } =
+		!small || target.kind === "hex" ? areas[target.kind] : isRoad ? slimRoad : smallVertex
+
 	const id = targetId(attempt)
 
 	return pressable({
@@ -197,7 +212,7 @@ const targetButton = ({
 		h.span
 			.class(
 				cn(
-					mark({ kind: target.kind, amongRoads, onHover: onHover && !tapped }),
+					mark({ kind: target.kind, small, onHover: onHover && !tapped }),
 					target.kind !== "hex" && pickedFill({ color, tapped }),
 				),
 			)
@@ -243,7 +258,7 @@ const pieceBubble = ({ table, attempt, h }: BubbleInput) => {
 			.key(`bubble-${targetId(attempt)}`)
 			.class(
 				cn(
-					"absolute -translate-x-1/2 -translate-y-full pb-6",
+					"pointer-events-none absolute -translate-x-1/2 -translate-y-full pb-6",
 					hangs && "lying:translate-y-0 lying:pt-6 lying:pb-0",
 				),
 			)
@@ -260,7 +275,7 @@ const pieceBubble = ({ table, attempt, h }: BubbleInput) => {
 							cn(
 								paper,
 								focusRing,
-								"relative bubble-tail block origin-bottom animate-bubble p-1.5 transition-press duration-160 ease-out active:scale-95",
+								"pointer-events-auto relative bubble-tail block origin-bottom animate-bubble p-1.5 transition-press duration-160 ease-out active:scale-95",
 								hangs && "lying:bubble-tail-up lying:origin-top",
 							),
 						),
@@ -310,13 +325,19 @@ export const boardTargets = ({ screen, h }: BoardTargetsInput) => {
 			),
 		)
 		.children(
-			// A tap beside every place lets go of the picked one.
+			// A tap beside every place lets go of the picked one. A touch browser hands a tap to the nearest
+			// control, so this has to be one, or the tap would build on the place beside it.
 			...Array.map(picked, () =>
-				h.div
-					.key("aside")
-					.attr("data-slot", "aside")
-					.class(cn("absolute inset-0"))
-					.on("click", Message.TappedAside()),
+				pressable({
+					element: h.button
+						.key("aside")
+						.attr("data-slot", "aside")
+						.attr("aria-label", "Let go of the place")
+						.attr("tabindex", "-1")
+						.class(cn("absolute inset-0 cursor-default")),
+					disabled: false,
+					onPress: Message.TappedAside(),
+				}),
 			),
 			...Array.map(targets, attempt =>
 				targetButton({
@@ -326,6 +347,7 @@ export const boardTargets = ({ screen, h }: BoardTargetsInput) => {
 					onHover,
 					previews,
 					tapped: picked.includes(attempt),
+					picking: picked.length > 0,
 					color: ownColor(screen.table),
 					h,
 				}),

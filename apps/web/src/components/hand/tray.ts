@@ -16,6 +16,7 @@ import { covers } from "../../lib/cards"
 import { cn } from "../../lib/cn"
 import { type Player, pieces } from "../table/seats"
 import { glyph } from "../ui/glyph"
+import { pressable, unavailable } from "../ui/pressable"
 import { cardFace, countChip, focusRing, held } from "../ui/styles"
 
 type ActionsTurn = Extract<PlayerTurn, { kind: "actions" }>
@@ -23,7 +24,7 @@ type ActionsTurn = Extract<PlayerTurn, { kind: "actions" }>
 const supply = cva(
 	cn(
 		focusRing,
-		"group relative grid w-20.5 justify-items-center rounded-2xl px-0.5 pt-1.5 pb-2 transition-press duration-160 ease-out enabled:active:scale-96 tablet:w-16.5 phone:w-auto phone:flex-1 phone:pt-1 phone:pb-1.5",
+		"group relative grid w-20.5 justify-items-center rounded-2xl px-0.5 pt-1.5 pb-2 transition-press duration-160 ease-out not-data-disabled:active:scale-96 tablet:w-16.5 phone:w-auto phone:flex-1 phone:pt-1 phone:pb-1.5",
 	),
 	{ variants: { chosen: { true: "bg-paper shadow-lifted", false: "" } } },
 )
@@ -171,20 +172,20 @@ const developmentCard = ({ screen, h }: TrayInput) => {
 				.class(supply({ chosen: false }))
 				.children(...face("resting")),
 		onSome: turn => {
-			const button = h.button
+			const element = h.button
 				.key("card")
 				.id("buy-development")
 				.attr("data-piece", "development")
-				.attr("type", "button")
 				.class(supply({ chosen: false }))
 
 			return Option.match(turn.buy, {
-				onNone: () => button.disabled(true).children(...face("resting")),
+				onNone: () => unavailable(element).children(...face("resting")),
 				onSome: attempt =>
-					button
-						.disabled(busy)
-						.on("click", Message.AttemptedTurn({ attempt }))
-						.children(...face("ready")),
+					pressable({
+						element,
+						disabled: busy,
+						onPress: Message.AttemptedTurn({ attempt }),
+					}).children(...face("ready")),
 			})
 		},
 	})

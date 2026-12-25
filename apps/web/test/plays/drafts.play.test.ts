@@ -6,7 +6,7 @@ import {
 	type TurnAttempt,
 } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { Array, Effect, Option } from "effect"
+import { Array, Effect, Option, pipe, String as Str } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import { type AppModel } from "../../src/app/root"
 import { developmentWords } from "../../src/lib/wording"
@@ -26,9 +26,32 @@ const opensOn = (page: TablePlay["page"], id: string, name: string) =>
 		yield* page.expect(sheet).toHaveAccessibleName(name)
 	})
 
-/** Presses each button in turn, by id. A resource's button is pressed once for each card. */
+/** The text box that a card or its minus steps, and the arrow that does the same there. */
+const stepOf = (id: string) => {
+	const box = `${pipe(id, Str.replace(/^keep-/, "discard-"), Str.replace(/-less$/, ""))}-count`
+
+	if (/^keep-|-less$/.test(id)) return Option.some({ box, key: "ArrowDown" })
+
+	return /^(?:discard-(?!cards)|trade-(?:give|get)-)/.test(id)
+		? Option.some({ box, key: "ArrowUp" })
+		: Option.none()
+}
+
+/**
+ * Presses each button in turn, by id. A resource's button is pressed once for
+ * each card. A stepper's buttons listen for a real pointer, which the room
+ * journeys have, so here their arrow keys are pressed.
+ */
 const press = (page: TablePlay["page"], ...ids: ReadonlyArray<string>) =>
-	Effect.forEach(ids, id => page.click(css(`#${id}`)), { concurrency: 1, discard: true })
+	Effect.forEach(
+		ids,
+		id =>
+			Option.match(stepOf(id), {
+				onNone: () => page.click(css(`#${id}`)),
+				onSome: ({ box, key }) => page.keydown(css(`#${box}`), key),
+			}),
+		{ concurrency: 1, discard: true },
+	)
 
 /** Right-clicks each button in turn, by id, or holds a finger on it. */
 const rightClick = (
@@ -88,10 +111,10 @@ describe("discard draft", () => {
 
 		return playTable(tab(discardGame(), "B"), ({ page, attempts }) =>
 			Effect.gen(function* () {
-				yield* page.expect(all).toBeDisabled()
+				yield* page.expect(all).toHaveAttribute("aria-disabled", "true")
 				yield* press(page, "discard-lumber", "discard-lumber", "discard-wool", "discard-wool")
 				yield* page.expect(all).toHaveText("Discard 4 of 5")
-				yield* page.expect(all).toBeDisabled()
+				yield* page.expect(all).toHaveAttribute("aria-disabled", "true")
 				yield* press(page, "discard-grain", "discard-cards")
 
 				expect(attempts()).toEqual([
@@ -106,13 +129,28 @@ describe("discard draft", () => {
 		playTable(tab(discardGame(), "B"), ({ page }) =>
 			Effect.gen(function* () {
 				yield* press(page, "discard-lumber", "discard-lumber")
-				yield* page.expect(css("#discard-lumber")).toBeDisabled()
+				yield* page.expect(css("#discard-lumber")).toHaveAttribute("aria-disabled", "true")
 				yield* press(page, "discard-wool", "discard-wool", "discard-ore")
-				yield* page.expect(css("#discard-grain")).toBeDisabled()
-				yield* page.expect(all).toBeDisabled(false)
+				yield* page.expect(css("#discard-grain")).toHaveAttribute("aria-disabled", "true")
+				yield* page.expect(all).toHaveAttribute("aria-disabled", false)
 				yield* press(page, "keep-lumber")
-				yield* page.expect(all).toBeDisabled()
-				yield* page.expect(css("#discard-grain")).toBeDisabled(false)
+				yield* page.expect(all).toHaveAttribute("aria-disabled", "true")
+				yield* page.expect(css("#discard-grain")).toHaveAttribute("aria-disabled", false)
+			}),
+		))
+
+	it("takes a typed number of cards, up to what may be picked, and none for an empty box", () =>
+		playTable(tab(discardGame(), "B"), ({ page }) =>
+			Effect.gen(function* () {
+				const box = css("#discard-lumber-count")
+
+				yield* page.expect(box).toHaveAccessibleName("lumber")
+				yield* page.type(box, "1")
+				yield* page.expect(all).toHaveText("Discard 1 of 5")
+				yield* page.type(box, "9")
+				yield* page.expect(all).toHaveText("Discard 2 of 5")
+				yield* page.type(box, "")
+				yield* page.expect(all).toHaveText("Discard 0 of 5")
 			}),
 		))
 
@@ -120,7 +158,7 @@ describe("discard draft", () => {
 		playTable(tab(discardGame(), "B"), ({ page }) =>
 			Effect.gen(function* () {
 				yield* press(page, "discard-lumber", "discard-lumber", "discard-wool")
-				yield* page.expect(css("#discard-lumber")).toBeDisabled()
+				yield* page.expect(css("#discard-lumber")).toHaveAttribute("aria-disabled", "true")
 				yield* rightClick(page, ["discard-lumber"])
 				yield* page.expect(all).toHaveText("Discard 2 of 5")
 				yield* rightClick(page, ["discard-wool"])
@@ -168,7 +206,10 @@ describe("discard draft", () => {
 				yield* press(page, "discard-lumber", "discard-lumber")
 				show({ ...model, pending: Option.some(1) })
 				yield* page.expect(all).toHaveText("Discard 2 of 5")
-				yield* page.expect(css("#discard-wool")).toBeDisabled()
+				yield* page.expect(all).toHaveAttribute("aria-disabled", "true")
+				yield* page.expect(css("#discard-wool")).toHaveAttribute("aria-disabled", "true")
+				// The box keeps the focus, so it is not disabled.
+				yield* page.expect(css("#discard-lumber-count")).toBeDisabled(false)
 			}),
 		)
 	})
@@ -199,7 +240,7 @@ describe("trade builder", () => {
 		playTable(tab(game, "A"), ({ page, attempts }) =>
 			Effect.gen(function* () {
 				yield* press(page, "trade-open", ...Array.drop(enterExchange, 1))
-				yield* page.expect(css("#trade-bank")).toBeDisabled()
+				yield* page.expect(css("#trade-bank")).toHaveAttribute("aria-disabled", "true")
 				yield* press(page, ...Array.take(enterExchange, 1), "trade-bank")
 				expect(attempts()).toEqual([exchange])
 			}),
@@ -222,7 +263,7 @@ describe("trade builder", () => {
 				yield* press(page, ...pressing("give", terms.give))
 				yield* page.expect(offer).toHaveText("The bank gives 2 cards for these.")
 				yield* press(page, "trade-get-lumber")
-				yield* page.expect(css("#trade-bank")).toBeDisabled()
+				yield* page.expect(css("#trade-bank")).toHaveAttribute("aria-disabled", "true")
 				yield* press(page, "trade-get-lumber", "trade-bank")
 				expect(attempts()).toEqual([{ kind: "maritime", expected, terms }])
 			}),
@@ -236,7 +277,7 @@ describe("trade builder", () => {
 				yield* press(page, "trade-open")
 				yield* opensOn(page, "trade-builder", "Trade")
 				yield* press(page, "trade-give-brick")
-				yield* page.expect(css("#trade-offer")).toBeDisabled()
+				yield* page.expect(css("#trade-offer")).toHaveAttribute("aria-disabled", "true")
 				yield* press(page, "trade-get-ore", "trade-get-ore", "trade-offer")
 
 				expect(attempts()).toEqual([
@@ -257,11 +298,11 @@ describe("trade builder", () => {
 					"trade-open",
 					...Array.makeBy(view.own.hand.brick, () => "trade-give-brick"),
 				)
-				yield* page.expect(css("#trade-give-brick")).toBeDisabled()
-				yield* page.expect(css("#trade-get-brick")).toBeDisabled()
+				yield* page.expect(css("#trade-give-brick")).toHaveAttribute("aria-disabled", "true")
+				yield* page.expect(css("#trade-get-brick")).toHaveAttribute("aria-disabled", "true")
 				yield* press(page, ...Array.makeBy(view.own.hand.brick, () => "trade-give-brick-less"))
 				yield* page.expect(css("#trade-give-brick-less")).toHaveCount(0)
-				yield* page.expect(css("#trade-get-brick")).toBeDisabled(false)
+				yield* page.expect(css("#trade-get-brick")).toHaveAttribute("aria-disabled", false)
 			}),
 		))
 
@@ -429,7 +470,7 @@ describe("card choice", () => {
 				yield* press(page, "card-year-of-plenty", "play-year-of-plenty")
 
 				for (const resource of ["lumber", "wool", "grain", "brick"])
-					yield* page.expect(css(`#choose-${resource}`)).toBeDisabled()
+					yield* page.expect(css(`#choose-${resource}`)).toHaveAttribute("aria-disabled", "true")
 				yield* press(page, "choose-ore")
 				expect(Array.map(attempts(), ({ kind }) => kind)).toEqual(["play-year-of-plenty"])
 			}),
@@ -491,7 +532,7 @@ describe("card choice", () => {
 		return playTable(model, ({ page, show }) =>
 			Effect.gen(function* () {
 				yield* press(page, "card-monopoly", "play-monopoly")
-				yield* page.expect(css("#choose-ore")).toBeDisabled(false)
+				yield* page.expect(css("#choose-ore")).toHaveAttribute("aria-disabled", false)
 
 				for (const blocked of [
 					{ ...model, pending: Option.some(4) },
@@ -501,8 +542,8 @@ describe("card choice", () => {
 					{ ...model, connection: { kind: "stopped", reason: "seat-unknown" } },
 				] satisfies ReadonlyArray<AppModel>) {
 					show(blocked)
-					yield* page.expect(css("#choose-ore")).toBeDisabled()
-					yield* page.expect(css("#choose-cancel")).toBeDisabled(false)
+					yield* page.expect(css("#choose-ore")).toHaveAttribute("aria-disabled", "true")
+					yield* page.expect(css("#choose-cancel")).toHaveAttribute("aria-disabled", false)
 				}
 			}),
 		)
@@ -578,8 +619,8 @@ describe("card choice", () => {
 		playTable({ ...tab(knights, "A"), pending: Option.some(4) }, ({ page }) =>
 			Effect.gen(function* () {
 				yield* press(page, "card-knight")
-				yield* page.expect(css("#play-knight")).toBeDisabled()
-				yield* page.expect(css("#card-close")).toBeDisabled(false)
+				yield* page.expect(css("#play-knight")).toHaveAttribute("aria-disabled", "true")
+				yield* page.expect(css("#card-close")).toHaveAttribute("aria-disabled", false)
 			}),
 		))
 })

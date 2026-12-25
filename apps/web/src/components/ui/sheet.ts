@@ -91,13 +91,23 @@ export const sheetView = <R = never>({ sheet, surface, frame, children, h }: She
 }
 
 const PromptMessage = UiSchema.TaggedEnum({
+	SwipedAway: { question: Schema.String },
 	Answered: { view: PlayerView, busy: Schema.Boolean },
 })
 
+export const PromptEvents = UiSchema.TaggedEnum({
+	/** A swipe put away a question that allows it. The consumer gives the room its answer. */
+	SwipedAway: {},
+})
+
+/** For a sheet whose question no swipe answers. */
+export const staysUp = { SwipedAway: Function.constUndefined }
+
 /**
  * A sheet the game puts up: it asks something of this seat, and leaves once the room has the answer.
- * It cannot be put away, so a swipe or Escape brings it back. While it leaves it still shows what it
- * asked, which the view on screen no longer holds.
+ * Escape does not put it away, and a swipe does only where `swipeable` names the question; otherwise
+ * the sheet slides back. While it leaves it still shows what it asked, which the view on screen no
+ * longer holds.
  */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a component is called with the parent's h, as Effect UI defines it.
 export const Prompt = HtmlModule.component({
@@ -108,32 +118,56 @@ export const Prompt = HtmlModule.component({
 		asks: Schema.Boolean,
 		view: PlayerView,
 		busy: Schema.Boolean,
+		/** What tells this question from the next one, if a swipe may put it away. */
+		swipeable: Schema.Option(Schema.String),
 	}),
 	model: Schema.Struct({
+		/** The question a swipe put away. The next one comes up again. */
+		away: Schema.Option(Schema.String),
 		last: Schema.Option(Schema.Struct({ view: PlayerView, busy: Schema.Boolean })),
 	}),
 	message: PromptMessage,
+	events: PromptEvents,
 }).make({
-	init: () => ({ last: Option.none() }),
+	init: () => ({ away: Option.none(), last: Option.none() }),
 	onPropsChange: (props, previous) =>
 		previous.asks && !props.asks
 			? PromptMessage.Answered({ view: previous.view, busy: previous.busy })
 			: // oxlint-disable-next-line anti-slop-effect/no-nullish-absence -- Effect UI reads `undefined` as no message.
 				undefined,
 	update: {
+		SwipedAway: ($, { question }) =>
+			// An answer on its way to the room stands.
+			$.props.busy
+				? $.model
+				: $.evolve({
+						away: Option.some(question),
+						last: Option.some({ view: $.props.view, busy: true }),
+					}).emit(PromptEvents.SwipedAway()),
 		Answered: ($, { view, busy }) => $.evolve({ last: Option.some({ view, busy }) }),
 	},
 	parts: (p, model) => {
-		const { id, asks, view, busy } = p.props
+		const { id, asks, view, busy, swipeable } = p.props
+
+		const open =
+			asks && !Option.exists(swipeable, question => Option.contains(model.away, question))
 
 		return p.child(Drawer, {
-			props: sheetProps({ id, open: asks, focusedBy: "page" }),
-			// The game waits for an answer, so the sheet stays and slides back.
-			onEmit: sheetEvents(Function.constUndefined),
+			props: sheetProps({ id, open, focusedBy: "page" }),
+			onEmit: {
+				...sheetEvents(Function.constUndefined),
+				RequestedClose: ({ reason }) =>
+					swipeable.pipe(
+						Option.filter(() => reason === "swipe"),
+						Option.map(question => PromptMessage.SwipedAway({ question })),
+						// oxlint-disable-next-line anti-slop-effect/no-nullish-absence -- Effect UI reads `undefined` as no message.
+						Option.getOrUndefined,
+					),
+			},
 			parts: sheet => ({
 				...sheet,
 				/** The view that asks, or the one that last did. */
-				asked: asks ? Option.some({ view, busy }) : model.last,
+				asked: open ? Option.some({ view, busy }) : model.last,
 			}),
 		})
 	},

@@ -9,6 +9,7 @@ import { RollButton } from "../../app/refs"
 import { type Place } from "../../app/table/places"
 import { type Screen } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
+import { pressable } from "../ui/pressable"
 import { button, focusRing } from "../ui/styles"
 
 const pips = {
@@ -98,26 +99,26 @@ export const diceSpot = <R = never>({ screen, place, clock, h }: DiceSpotInput<R
 				Option.filter(turn => turn.kind === "awaiting-roll"),
 				Option.match({
 					onSome: ({ roll }) =>
-						h.button
-							.key("roll")
-							.ref(RollButton)
-							.id("roll")
-							.attr("type", "button")
-							.attr("aria-label", "Roll dice")
-							.class(
-								cn(
-									focusRing,
-									inCorner,
-									"-mx-3.5 -mt-3 -mb-5 rounded-3xl px-3.5 pt-3 pb-5 transition-transform duration-160 ease-out active:scale-96 phone:m-0 phone:px-2.5 phone:pt-6 phone:pb-2.5",
+						pressable({
+							element: h.button
+								.key("roll")
+								.ref(RollButton)
+								.id("roll")
+								.attr("aria-label", "Roll dice")
+								.class(
+									cn(
+										focusRing,
+										inCorner,
+										"-mx-3.5 -mt-3 -mb-5 rounded-3xl px-3.5 pt-3 pb-5 transition-transform duration-160 ease-out not-data-disabled:active:scale-96 phone:m-0 phone:px-2.5 phone:pt-6 phone:pb-2.5",
+									),
 								),
-							)
-							.disabled(busy)
-							.on("click", Message.AttemptedTurn({ attempt: roll }))
-							.children(
-								h.span
-									.class(cn(pair, "animate-ready"))
-									.children(...dicePair({ dice, thrown: false, h })),
-							),
+							disabled: busy,
+							onPress: Message.AttemptedTurn({ attempt: roll }),
+						}).children(
+							h.span
+								.class(cn(pair, "animate-ready"))
+								.children(...dicePair({ dice, thrown: false, h })),
+						),
 					onNone: () =>
 						Option.match(ui.lastRoll, {
 							onNone: () =>
@@ -145,19 +146,19 @@ export const diceSpot = <R = never>({ screen, place, clock, h }: DiceSpotInput<R
 			...turn.pipe(
 				Option.filter(turn => turn.kind === "actions"),
 				Option.map(({ endTurn }) =>
-					h.button
-						.key("end-turn")
-						.id("end-turn")
-						.attr("type", "button")
-						.class(
-							cn(
-								button({ tone: "main" }),
-								"absolute inset-x-0 top-full mx-auto mt-3.5 w-max buttons-under-sheet phone:static phone:area-mine phone:mx-0 phone:w-auto phone:z-3 phone:mt-0.5 phone:mr-2.5 phone:self-start phone:justify-self-end phone:px-3",
+					pressable({
+						element: h.button
+							.key("end-turn")
+							.id("end-turn")
+							.class(
+								cn(
+									button({ tone: "main" }),
+									"absolute inset-x-0 top-full mx-auto mt-3.5 w-max buttons-under-sheet phone:static phone:area-mine phone:mx-0 phone:w-auto phone:z-3 phone:mt-0.5 phone:mr-2.5 phone:self-start phone:justify-self-end phone:px-3",
+								),
 							),
-						)
-						.disabled(busy)
-						.on("click", Message.AttemptedTurn({ attempt: endTurn }))
-						.children("End turn"),
+						disabled: busy,
+						onPress: Message.AttemptedTurn({ attempt: endTurn }),
+					}).children("End turn"),
 				),
 				Option.toArray,
 			),

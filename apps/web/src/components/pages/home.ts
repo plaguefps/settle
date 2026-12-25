@@ -7,6 +7,7 @@ import { showcaseBoard, showcasePieces } from "../../canvas/showcase"
 import { svgBoard } from "../../canvas/svg-board"
 import { cn } from "../../lib/cn"
 import { dicePair } from "../table/dice"
+import { pressable } from "../ui/pressable"
 import { button } from "../ui/styles"
 
 type HomeInput = {
@@ -29,27 +30,27 @@ const invitation = (model: AppModel, h: Html.H<Message>) => {
 				.children(
 					"Clear the table and deal an island. Three or four can play, and bots take any empty chair.",
 				),
-			h.button
-				.key("create")
-				.id("create-room")
-				.attr("type", "button")
-				.class(button({ tone: "main", size: "large" }))
-				.disabled(model.requesting)
-				.on("click", Message.ClickedCreateRoom())
-				.children(h.isRunning(CreateRoom) ? "Creating room…" : "Create a room"),
+			pressable({
+				element: h.button
+					.key("create")
+					.id("create-room")
+					.class(button({ tone: "main", size: "large" })),
+				disabled: model.requesting,
+				onPress: Message.ClickedCreateRoom(),
+			}).children(h.isRunning(CreateRoom) ? "Creating room…" : "Create a room"),
 		]
 
 	if (model.connection.kind === "idle")
 		return [
 			h.p.key("lead").class(lead).children("There is a chair for you at this table."),
-			h.button
-				.key("join")
-				.id("join-room")
-				.attr("type", "button")
-				.class(button({ tone: "main", size: "large" }))
-				.disabled(model.requesting)
-				.on("click", Message.ClickedJoin())
-				.children(h.isRunning(ClaimSeat) ? "Joining…" : "Join this room"),
+			pressable({
+				element: h.button
+					.key("join")
+					.id("join-room")
+					.class(button({ tone: "main", size: "large" })),
+				disabled: model.requesting,
+				onPress: Message.ClickedJoin(),
+			}).children(h.isRunning(ClaimSeat) ? "Joining…" : "Join this room"),
 		]
 
 	return [

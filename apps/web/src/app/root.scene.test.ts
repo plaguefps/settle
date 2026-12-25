@@ -131,9 +131,9 @@ describe("seat removal", () => {
 		run(lobbyAs("A", ["A", "B", "C"]), s =>
 			s
 				.expect(role("button", { name: "Remove Blue" }))
-				.toBeDisabled(false)
+				.toHaveAttribute("aria-disabled", false)
 				.expect(role("button", { name: "Remove Orange" }))
-				.toBeDisabled(false)
+				.toHaveAttribute("aria-disabled", false)
 				.expect(css("#remove-seat-A"))
 				.toBeAbsent()
 				.expect(css("#remove-seat-D"))
@@ -157,9 +157,9 @@ describe("seat removal", () => {
 			run(model, s =>
 				s
 					.expect(role("button", { name: "Remove Blue" }))
-					.toBeDisabled()
+					.toHaveAttribute("aria-disabled", "true")
 					.expect(css("#start-game"))
-					.toBeDisabled(),
+					.toHaveAttribute("aria-disabled", "true"),
 			)
 		})
 
@@ -169,13 +169,13 @@ describe("seat removal", () => {
 				.expect(css("#add-bot"))
 				.toHaveText("Seat a bot")
 				.expect(css("#add-bot"))
-				.toBeDisabled(false)
+				.toHaveAttribute("aria-disabled", false)
 				.expect(css("#seat-B"))
 				.toHaveText("Blue bot×")
 				.expect(text("Orange"))
 				.toExist()
 				.expect(role("button", { name: "Remove Blue" }))
-				.toBeDisabled(false)
+				.toHaveAttribute("aria-disabled", false)
 				.expect(css("#start-game"))
 				.toHaveText("Start game with 3 players"),
 		)
@@ -187,7 +187,7 @@ describe("seat removal", () => {
 				.toHaveText("Start game with 4 players"),
 		)
 		run({ ...lobbyAs("A", ["A"]), pending: Option.some(2) }, s =>
-			s.expect(css("#add-bot")).toBeDisabled(),
+			s.expect(css("#add-bot")).toHaveAttribute("aria-disabled", "true"),
 		)
 	})
 
@@ -223,7 +223,7 @@ describe("seat removal", () => {
 			run(lobbyAs("A", claimed), s =>
 				s
 					.expect(css("#start-game"))
-					.toBeDisabled()
+					.toHaveAttribute("aria-disabled", "true")
 					.expect(text(`${seatName(open)}'s chair must be filled before you can start.`))
 					.toExist(),
 			)
@@ -291,7 +291,7 @@ describe("dead ends", () => {
 					.expect(css("#rejoin-room"))
 					.toHaveText("Join again")
 					.expect(css("#rejoin-room"))
-					.toBeDisabled(false)
+					.toHaveAttribute("aria-disabled", false)
 					.expect(css("#reconnect"))
 					.toBeAbsent()
 					.expect(css("#reload-room"))
@@ -377,9 +377,9 @@ describe("dead ends", () => {
 		run(refused, s =>
 			s
 				.expect(css("#reconnect"))
-				.toBeDisabled(false)
+				.toHaveAttribute("aria-disabled", false)
 				.expect(css("#rejoin-room"))
-				.toBeDisabled(false),
+				.toHaveAttribute("aria-disabled", false),
 		)
 	})
 
@@ -413,9 +413,9 @@ describe("refused rooms", () => {
 				.expect(css('#status-banner [data-slot="connection"]'))
 				.toHaveText("The room refused this browser.")
 				.expect(css("#rejoin-room"))
-				.toBeDisabled(false)
+				.toHaveAttribute("aria-disabled", false)
 				.expect(css("#reconnect"))
-				.toBeDisabled(false)
+				.toHaveAttribute("aria-disabled", false)
 				.expect(css("#reload-room"))
 				.toBeAbsent()
 				.expect(css("#new-room"))
@@ -460,7 +460,7 @@ describe("refused rooms", () => {
 				.expect(css('#status-banner [data-slot="connection"]'))
 				.toHaveText("Disconnected: the room refuses this browser's connection.")
 				.expect(css("#reconnect"))
-				.toBeDisabled(false)
+				.toHaveAttribute("aria-disabled", false)
 				.expect(css("#rejoin-room"))
 				.toHaveText("Join again")
 				.expect(css("#reload-room"))
@@ -475,7 +475,12 @@ describe("refused rooms", () => {
 				connection: { kind: "waiting", epoch: 4, attempt: 4 },
 				requesting: true,
 			},
-			s => s.expect(css("#reconnect")).toBeDisabled().expect(css("#rejoin-room")).toBeDisabled(),
+			s =>
+				s
+					.expect(css("#reconnect"))
+					.toHaveAttribute("aria-disabled", "true")
+					.expect(css("#rejoin-room"))
+					.toHaveAttribute("aria-disabled", "true"),
 		)
 	})
 })
@@ -490,12 +495,12 @@ describe("requests in flight", () => {
 				.expect(css("#create-room"))
 				.toHaveText("Creating room…")
 				.expect(css("#create-room"))
-				.toBeDisabled()
+				.toHaveAttribute("aria-disabled", "true")
 				.resolve(CreateRoom, Message.FailedCreateRoom({ reason: "network" }))
 				.expect(css("#create-room"))
 				.toHaveText("Create a room")
 				.expect(css("#create-room"))
-				.toBeDisabled(false),
+				.toHaveAttribute("aria-disabled", false),
 		)
 	})
 
@@ -508,12 +513,12 @@ describe("requests in flight", () => {
 				.expect(css("#join-room"))
 				.toHaveText("Joining…")
 				.expect(css("#join-room"))
-				.toBeDisabled()
+				.toHaveAttribute("aria-disabled", "true")
 				.resolve(ClaimSeat, Message.RefusedClaim({ reason: "started" }))
 				.expect(css("#join-room"))
 				.toHaveText("Join this room")
 				.expect(css("#join-room"))
-				.toBeDisabled(false),
+				.toHaveAttribute("aria-disabled", false),
 		)
 	})
 
@@ -542,7 +547,7 @@ describe("requests in flight", () => {
 					.expect(css("#rejoin-room"))
 					.toHaveText("Join again")
 					.expect(css("#rejoin-room"))
-					.toBeDisabled()
+					.toHaveAttribute("aria-disabled", "true")
 					.resolve(ProbeSeat, Message.RefusedProbe({ reason: "started" }))
 					.expect(css('#status-banner [data-slot="connection"]'))
 					.toHaveText("The room refused this browser.")
@@ -567,9 +572,9 @@ describe("card controls", () => {
 	it("disables buying while an action awaits the room", () => {
 		const actions = at(purchaseGame(), "A")
 
-		run(actions, s => s.expect(css("#buy-development")).toBeDisabled(false))
+		run(actions, s => s.expect(css("#buy-development")).toHaveAttribute("aria-disabled", false))
 		run({ ...actions, pending: Option.some(4) }, s =>
-			s.expect(css("#buy-development")).toBeDisabled(),
+			s.expect(css("#buy-development")).toHaveAttribute("aria-disabled", "true"),
 		)
 	})
 
@@ -591,8 +596,12 @@ describe("card controls", () => {
 	const knight = at(developmentGame({ card: "knight", beforeRoll: false }), "A")
 
 	it("enables buying and ending the turn while connected and idle", () => {
-		run(at(purchaseGame(), "A"), s => s.expect(css("#buy-development")).toBeDisabled(false))
-		run(knight, s => s.expect(role("button", { name: "End turn" })).toBeDisabled(false))
+		run(at(purchaseGame(), "A"), s =>
+			s.expect(css("#buy-development")).toHaveAttribute("aria-disabled", false),
+		)
+		run(knight, s =>
+			s.expect(role("button", { name: "End turn" })).toHaveAttribute("aria-disabled", false),
+		)
 	})
 
 	for (const [label, model] of blocked(at(purchaseGame(), "A")))
@@ -600,15 +609,15 @@ describe("card controls", () => {
 			run(model, s =>
 				s
 					.expect(css("#buy-development"))
-					.toBeDisabled()
+					.toHaveAttribute("aria-disabled", "true")
 					.expect(role("button", { name: "End turn" }))
-					.toBeDisabled(),
+					.toHaveAttribute("aria-disabled", "true"),
 			)
 		})
 
 	for (const [label, model] of blocked(knight))
 		it(`leaves a card open to read while ${label}`, () => {
-			run(model, s => s.expect(css("#card-knight")).toBeDisabled(false))
+			run(model, s => s.expect(css("#card-knight")).toHaveAttribute("aria-disabled", false))
 		})
 })
 

@@ -1118,9 +1118,9 @@ describe("negotiation", () => {
 				.expect(css('[data-slot="trade-status"]'))
 				.toHaveText("You accepted. Red has the last word.")
 				.expect(css("#trade-accept"))
-				.toBeDisabled()
+				.toHaveAttribute("aria-disabled", "true")
 				.expect(css("#trade-close-recipient"))
-				.toBeDisabled(false),
+				.toHaveAttribute("aria-disabled", false),
 		)
 
 		tab(room, "A", (s, seatRoom) =>
@@ -1166,17 +1166,17 @@ describe("negotiation", () => {
 				.expect(css('[data-slot="trade-status"]'))
 				.toHaveText("You declined")
 				.expect(css("#trade-close-recipient"))
-				.toBeDisabled()
+				.toHaveAttribute("aria-disabled", "true")
 				.expect(css("#trade-accept"))
-				.toBeDisabled(false)
+				.toHaveAttribute("aria-disabled", false)
 				.click(css("#trade-accept"))
 				.pipe(seatRoom.answers(2))
 				.expect(css('[data-slot="trade-status"]'))
 				.toHaveText("You accepted. Red has the last word.")
 				.expect(css("#trade-accept"))
-				.toBeDisabled()
+				.toHaveAttribute("aria-disabled", "true")
 				.expect(css("#trade-close-recipient"))
-				.toBeDisabled(false),
+				.toHaveAttribute("aria-disabled", false),
 		)
 	})
 
@@ -1205,7 +1205,7 @@ describe("negotiation", () => {
 		tab(room, "A", (s, seatRoom) =>
 			s
 				.expect(css("#trade-confirm-B"))
-				.toBeDisabled()
+				.toHaveAttribute("aria-disabled", "true")
 				.expect(text("You don't have those cards."))
 				.toExist()
 				.pipe(proposes(room, "A", { lumber: 1 }, { ore: 1 }), seatRoom.answers(1))

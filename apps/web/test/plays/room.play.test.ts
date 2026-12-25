@@ -98,7 +98,7 @@ describe("reconnect", () => {
 			yield* dialsAfter({ room, millis: 500 })
 			yield* opens(room.dial(1), toRoll(7))
 			yield* says(room.dial(0), rolled(99))
-			yield* tab.expect(byId("roll")).toBeDisabled(false)
+			yield* tab.expect(byId("roll")).toHaveAttribute("aria-disabled", false)
 			expect(room.dial(1).state.sent).toEqual([])
 
 			// The player acts again on the new socket.
@@ -121,12 +121,12 @@ describe("reconnect", () => {
 
 			yield* opens(room.dial(1), rolled(99))
 			yield* tab.expect(status).toHaveText(/Connection lost\. Retrying \(attempt 2\)\./)
-			yield* tab.expect(byId("roll")).toBeDisabled()
+			yield* tab.expect(byId("roll")).toHaveAttribute("aria-disabled", "true")
 
 			yield* dialsAfter({ room, millis: 1000 })
 			yield* opens(room.dial(2), toRoll(7))
 			yield* tab.expect(status).toHaveText(/Connected\./)
-			yield* tab.expect(byId("roll")).toBeDisabled(false)
+			yield* tab.expect(byId("roll")).toHaveAttribute("aria-disabled", false)
 		}),
 	)
 })

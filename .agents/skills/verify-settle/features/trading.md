@@ -2,7 +2,7 @@
 
 One builder makes every trade. In a room, complete legal setup and roll real dice; a seven must finish first. The acting seat's tab has **Trade** (`#trade-open`) after its roll. Pressing a card in the hand (`#hand-<resource>`) opens the same mat with that card on it.
 
-`#trade-builder` lists the resources you hold under **You give** and all five under **You get**. A press on one (`#trade-give-<resource>`, `#trade-get-<resource>`) adds a card; the minus below it (`…-less`) or a right click on it takes one back. A card on one side disables its resource on the other. The bank's rate stands under each resource, such as `3:1`. **Never mind** (`#trade-cancel`) or Escape closes the mat and sends nothing, as does dragging the sheet down on a phone. Any newer view closes it too.
+`#trade-builder` lists the resources you hold under **You give** and all five under **You get**. A press on one (`#trade-give-<resource>`, `#trade-get-<resource>`) adds a card, and holding it adds more; the minus below it (`…-less`) or a right click on it takes one back. The number between them is a text box (`…-count`) and each card's one Tab stop: type a count there, or press Up and Down. It rolls to its new value. A card on one side disables its resource on the other. The bank's rate stands under each resource, such as `3:1`. **Never mind** (`#trade-cancel`) or Escape closes the mat and sends nothing, as does dragging the sheet down on a phone. Any newer view closes it too.
 
 ## Bank and ports
 
@@ -13,7 +13,7 @@ One builder makes every trade. In a room, complete legal setup and roll real dic
 ## Players
 
 1. Enter both sides and press **Offer to everyone** (`#trade-offer`). No cards move yet. Every log reads `Red offered 1 wool for 1 ore`, with `You` in the proposer's tab. The proposer's hand is covered by the offer and **Take it back** (`#trade-close-proposer`), and each other player's place shows their answer, or three dots while they think.
-2. Every other tab shows the offer on a slip at the proposer's place (`[data-slot=trade-slip]`) with **Accept** (`#trade-accept`), **Counter** (`#trade-counter`) and **Decline** (`#trade-close-recipient`). Focus moves to Decline and the slip scrolls into sight. Without the cards it asks for, the slip says so and has no Accept.
+2. Every other tab shows the offer on a slip at the proposer's place (`[data-slot=trade-slip]`) with **Accept** (`#trade-accept`), **Counter** (`#trade-counter`) and **Decline** (`#trade-close-recipient`). Focus moves to Decline and the slip scrolls into sight. Without the cards it asks for, the slip says so and has no Accept. Dragging the slip down, which on a phone is a sheet, declines the offer and puts it away; the next offer comes up again. Once you have answered, the drag only puts it away.
 3. **Counter** opens the mat with the offer's own terms. Change them and press **Send counter** (`#trade-send-counter`). The proposer can take it, counter it, or leave it.
 4. The logs read `Blue accepted the offer`, `Blue declined`, `Blue countered: ...`, or `Red cancelled the offer`. The trade is made when the proposer presses **Trade with Blue** (`#trade-confirm-B`). Only that moves cards, and the bank never changes.
 

@@ -11,6 +11,7 @@ import { setupPieces } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
 import { listed, seatColors, seatName } from "../../lib/wording"
 import { boardView } from "../board/board"
+import { pressable } from "../ui/pressable"
 import { button, dot, focusRing, note, paper } from "../ui/styles"
 
 /** Whether the taken seats can start a game: the first three, or all four. */
@@ -99,19 +100,19 @@ const seatCard = ({ seat: { id, claimed }, lobby, bots, busy, h }: SeatCardInput
 			),
 			...(isHost && !you
 				? [
-						h.button
-							.id(`remove-seat-${id}`)
-							.attr("type", "button")
-							.class(
-								cn(
-									focusRing,
-									"-mr-3 grid size-11 place-items-center rounded-full text-24 leading-none text-soft enabled:active:scale-95 phone:-mr-2 phone:-ml-1.5 phone:w-8",
-								),
-							)
-							.attr("aria-label", `Remove ${seatName(id)}`)
-							.disabled(busy)
-							.on("click", Message.ClickedRemove({ seat: id }))
-							.children("×"),
+						pressable({
+							element: h.button
+								.id(`remove-seat-${id}`)
+								.class(
+									cn(
+										focusRing,
+										"-mr-3 grid size-11 place-items-center rounded-full text-24 leading-none text-soft not-data-disabled:active:scale-95 phone:-mr-2 phone:-ml-1.5 phone:w-8",
+									),
+								)
+								.attr("aria-label", `Remove ${seatName(id)}`),
+							disabled: busy,
+							onPress: Message.ClickedRemove({ seat: id }),
+						}).children("×"),
 					]
 				: []),
 		)
@@ -131,19 +132,19 @@ const addBot = ({ lobby, busy, placeOf, h }: AddBotInput) =>
 						.key("add-bot")
 						.class(chairAt({ place: placeOf(seat) }))
 						.children(
-							h.button
-								.id("add-bot")
-								.attr("type", "button")
-								.class(
-									cn(
-										chair,
-										focusRing,
-										"bg-paper/50 transition-press duration-140 ease-out hover:bg-paper/80 enabled:active:scale-97 disabled:text-off-ink",
+							pressable({
+								element: h.button
+									.id("add-bot")
+									.class(
+										cn(
+											chair,
+											focusRing,
+											"bg-paper/50 transition-press duration-140 ease-out hover:bg-paper/80 not-data-disabled:active:scale-97 data-disabled:text-off-ink",
+										),
 									),
-								)
-								.disabled(busy)
-								.on("click", Message.ClickedAddBot())
-								.children("Seat a bot"),
+								disabled: busy,
+								onPress: Message.ClickedAddBot(),
+							}).children("Seat a bot"),
 						),
 				),
 				Option.toArray,
@@ -153,27 +154,24 @@ const addBot = ({ lobby, busy, placeOf, h }: AddBotInput) =>
 const invite = (model: AppModel, h: Html.H<Message>) =>
 	inviteLink(model).pipe(
 		Option.map(link =>
-			h.div
-				.class(cn("flex min-w-0 items-center gap-2.5"))
-				.children(
-					h.label.class(cn("sr-only")).attr("for", "invite-link").children("Invite link"),
-					h.input
-						.id("invite-link")
-						.class(
-							cn(
-								focusRing,
-								"min-h-11 w-64 min-w-0 phone:w-50 rounded-lg bg-paper/60 px-3 text-16 font-semibold text-ellipsis tablet:w-44",
-							),
-						)
-						.value(link)
-						.attr("readonly", ""),
-					h.button
-						.id("copy-invite")
-						.attr("type", "button")
-						.class(button())
-						.on("click", Message.ClickedCopyInvite())
-						.children("Copy link"),
-				),
+			h.div.class(cn("flex min-w-0 items-center gap-2.5")).children(
+				h.label.class(cn("sr-only")).attr("for", "invite-link").children("Invite link"),
+				h.input
+					.id("invite-link")
+					.class(
+						cn(
+							focusRing,
+							"min-h-11 w-64 min-w-0 phone:w-50 rounded-lg bg-paper/60 px-3 text-16 font-semibold text-ellipsis tablet:w-44",
+						),
+					)
+					.value(link)
+					.attr("readonly", ""),
+				pressable({
+					element: h.button.id("copy-invite").class(button()),
+					disabled: false,
+					onPress: Message.ClickedCopyInvite(),
+				}).children("Copy link"),
+			),
 		),
 		Option.toArray,
 	)
@@ -272,13 +270,13 @@ export const lobbyPage = ({ model, lobby, bots, banner, corner, h }: LobbyInput)
 							...invite(model, h),
 							...(lobby.viewer === lobby.host
 								? [
-										h.button
-											.id("start-game")
-											.attr("type", "button")
-											.class(button({ tone: "main", size: "large" }))
-											.disabled(busy || !ready)
-											.on("click", Message.ClickedStart())
-											.children(ready ? `Start game with ${claimed.length} players` : "Start game"),
+										pressable({
+											element: h.button
+												.id("start-game")
+												.class(button({ tone: "main", size: "large" })),
+											disabled: busy || !ready,
+											onPress: Message.ClickedStart(),
+										}).children(ready ? `Start game with ${claimed.length} players` : "Start game"),
 									]
 								: []),
 						),

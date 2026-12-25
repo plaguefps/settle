@@ -22,12 +22,12 @@ export const button = cva(
 	{
 		variants: {
 			tone: {
-				main: "bg-main text-white shadow-main not-disabled:active:translate-y-0.75 not-disabled:active:shadow-main-down disabled:bg-off disabled:text-off-ink disabled:shadow-off",
+				main: "bg-main text-white shadow-main not-data-disabled:active:translate-y-0.75 not-data-disabled:active:shadow-main-down data-disabled:bg-off data-disabled:text-off-ink data-disabled:shadow-off",
 				plain:
-					"bg-plain text-ink shadow-plain not-disabled:active:translate-y-0.75 not-disabled:active:shadow-plain-down disabled:bg-off disabled:text-off-ink disabled:shadow-off",
+					"bg-plain text-ink shadow-plain not-data-disabled:active:translate-y-0.75 not-data-disabled:active:shadow-plain-down data-disabled:bg-off data-disabled:text-off-ink data-disabled:shadow-off",
 				/** No side at all, for the way out. */
 				quiet:
-					"underline decoration-ink/30 decoration-2 underline-offset-4 not-disabled:active:scale-97 disabled:text-off-ink",
+					"underline decoration-ink/30 decoration-2 underline-offset-4 not-data-disabled:active:scale-97 data-disabled:text-off-ink",
 			},
 			size: {
 				regular: "min-h-11 rounded-xl px-5 text-17",

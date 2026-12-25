@@ -207,8 +207,7 @@ const watched = [
 ]
 
 /** Controls that are disabled only while an action awaits the room's answer. */
-const busy =
-	"#roll:disabled, #end-turn:disabled, [id^=victim-]:disabled, #trade-close-proposer:disabled"
+const busy = ":is(#roll, #end-turn, [id^=victim-], #trade-close-proposer)[data-disabled]"
 
 const signature = page =>
 	p(() =>
@@ -672,11 +671,12 @@ const discardFrom = seat =>
 
 		// With all picked, every card is disabled. A right click still takes one back.
 		const last = page.locator(`#${Option.getOrThrow(Array.last(picks))}`)
-		const full = yield* p(() => last.isDisabled())
-		assert.equal(full, true, "no more cards may be picked")
-		// Forced, since the disabled button lets the press through to what it lies in.
+		yield* p(() =>
+			page.locator(`#${Option.getOrThrow(Array.last(picks))}[data-disabled]`).waitFor(),
+		)
+		// Forced, since Playwright waits for a disabled button to be enabled.
 		yield* p(() => last.click({ button: "right", force: true }))
-		yield* p(() => page.locator("#discard-cards:disabled").waitFor())
+		yield* p(() => page.locator("#discard-cards[data-disabled]").waitFor())
 		yield* p(() => last.click())
 		yield* act(page, () => page.locator("#discard-cards").click())
 		yield* record("discard", { seat: seat.id })
@@ -865,7 +865,7 @@ const handSize = page =>
 /** Asks in one query: a clock may take the button away between two. */
 const usable = button =>
 	Effect.map(
-		p(() => button.and(button.page().locator(":enabled")).count()),
+		p(() => button.and(button.page().locator(":not([data-disabled])")).count()),
 		count => count > 0,
 	)
 
@@ -874,7 +874,7 @@ const isOwnActions = text => Str.startsWith("Your turn: build")(text)
 /** Picks resources for an open Monopoly or Year of Plenty until the last one plays it. */
 const chooseResources = (page, press) =>
 	Effect.gen(function* () {
-		const wanted = page.locator("[id^=choose-]:not(#choose-cancel):enabled").first()
+		const wanted = page.locator("[id^=choose-]:not(#choose-cancel, [data-disabled])").first()
 
 		const asked = yield* p(() => page.locator("#card-choice h2").textContent())
 
@@ -1250,7 +1250,19 @@ const most = hand =>
 		hand[resource] > hand[best] ? resource : best,
 	)
 
-/** Proposes from the actor to the next seat four times: declined, cancelled, countered, accepted. */
+/** Drags a sheet down by its top edge, which is where a mouse holds it, and lets go. */
+const dragDown = (page, sheet) =>
+	Effect.gen(function* () {
+		const { x, y, width } = yield* p(() => page.locator(sheet).boundingBox())
+		const middle = x + width / 2
+
+		yield* p(() => page.mouse.move(middle, y + 5))
+		yield* p(() => page.mouse.down())
+		yield* p(() => page.mouse.move(middle, y + 205, { steps: 8 }))
+		yield* p(() => page.mouse.up())
+	})
+
+/** Proposes from the actor to the next seat four times: declined by a drag, cancelled, countered, accepted. */
 const offerLogs = (seats, actor) =>
 	Effect.gen(function* () {
 		const to = Option.getOrThrow(
@@ -1276,7 +1288,8 @@ const offerLogs = (seats, actor) =>
 			"offered",
 			seat => `${said(seat, actor.id)} offered 1 ${give} for 1 ${receive}`,
 		)
-		yield* act(to.page, () => to.page.locator("#trade-close-recipient").click())
+		yield* dragDown(to.page, "[data-slot=trade-slip]")
+		yield* p(() => to.page.locator("[data-slot=trade-slip]").waitFor({ state: "hidden" }))
 		outcomes.declined = yield* logged(seats, "declined", seat => `${said(seat, to.id)} declined`)
 		yield* act(actor.page, () => actor.page.locator("#trade-close-proposer").click())
 		yield* sync(seats)
@@ -1366,9 +1379,18 @@ const keyboardSeven = (seats, actor) =>
 			const owes = yield* recordFocus(seats, `seat ${seat.id} owes a discard`)
 			steps.push(owes)
 
-			for (const id of owedPicks(seat)) {
-				yield* tabTo(seat.page, id)
-				yield* p(() => seat.page.keyboard.press("Enter"))
+			const picks = owedPicks(seat)
+
+			// From left to right, so Tab need not go round the page. In Firefox it comes back in at the last
+			// text box it was in, on any page, and only Shift+Tab reaches the ones before.
+			const inOrder = Array.flatMap(resources, resource =>
+				Array.filter(picks, id => id === `discard-${resource}`),
+			)
+
+			for (const id of inOrder) {
+				// One stop for each kind of card, where the arrows step it.
+				yield* tabTo(seat.page, `${id}-count`)
+				yield* p(() => seat.page.keyboard.press("ArrowUp"))
 			}
 
 			yield* tabTo(seat.page, "discard-cards")
@@ -2138,9 +2160,9 @@ const nextDecision = page =>
 						return "won"
 
 					for (const [decision, control] of [
-						["roll", "#roll:enabled"],
-						["discard", "#discard-hand button:enabled"],
-						["offer", "#trade-close-recipient:enabled"],
+						["roll", "#roll:not([data-disabled])"],
+						["discard", "#discard-hand button:not([data-disabled])"],
+						["offer", "#trade-close-recipient:not([data-disabled])"],
 						["place", "#board-targets button"],
 					])
 						if (
@@ -2229,7 +2251,7 @@ const offerToBots = (player, turn, trades) =>
 				return true
 			}),
 		)
-		const confirm = page.locator("[id^=trade-confirm-]:enabled").first()
+		const confirm = page.locator("[id^=trade-confirm-]:not([data-disabled])").first()
 		const taken = (yield* p(() => confirm.count())) > 0
 		assert.ok(asks === 1 || !taken, "no bot gives three cards for one")
 		trades[taken ? "taken" : "refused"]++

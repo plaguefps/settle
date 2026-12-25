@@ -7,8 +7,9 @@ import { TradeAnswer, TradeClose } from "../../app/refs"
 import { cn } from "../../lib/cn"
 import { formatCards, formatCount, seatName } from "../../lib/wording"
 import { glyph } from "../ui/glyph"
-import { type Div, Prompt, sheetView } from "../ui/sheet"
-import { addClass, addFace, lessClass, stepper, stepperClass, stepRow } from "../ui/stepper"
+import { pressable, unavailable } from "../ui/pressable"
+import { type Div, Prompt, sheetView, staysUp } from "../ui/sheet"
+import { stepper, stepRow } from "../ui/stepper"
 import {
 	button,
 	cardFace,
@@ -85,37 +86,14 @@ const tradeSide = ({
 									})
 								: ""
 
-						return draft.kind(h.div.key(resource).class(stepperClass), side, resource).children(
-							...stepper({
-								count,
-								add: draft
-									.add(
-										h.button.id(id).attr("type", "button").class(addClass({ resource, count })),
-										side,
-										resource,
-									)
-									.children(
-										...addFace({
-											resource,
-											note: rate,
-											left: side === "give" ? hand[resource] - count : 0,
-											h,
-										}),
-									),
-								less: draft
-									.remove(
-										h.button
-											.id(`${id}-less`)
-											.attr("type", "button")
-											.attr("aria-label", `One ${resource} less`)
-											.class(lessClass),
-										side,
-										resource,
-									)
-									.children("−"),
-								h,
-							}),
-						)
+						return stepper({
+							steppers: draft.steppers[side],
+							resource,
+							ids: { add: id, less: `${id}-less` },
+							note: rate,
+							left: side === "give" ? hand[resource] - count : 0,
+							h,
+						})
 					},
 				),
 			),
@@ -152,24 +130,14 @@ const tradeWords = ({ draft, drawn, h }: TradeDrawnInput) => {
 			...Option.match(counter, {
 				onSome: () => [
 					draft
-						.send(
-							h.button
-								.id("trade-send-counter")
-								.attr("type", "button")
-								.class(button({ tone: "main" })),
-						)
+						.send(h.button.id("trade-send-counter").class(button({ tone: "main" })))
 						.children("Send counter"),
 				],
 				onNone: () => [
 					...proposal.pipe(
 						Option.map(() =>
 							draft
-								.send(
-									h.button
-										.id("trade-offer")
-										.attr("type", "button")
-										.class(cn(button({ tone: "main" }), inSheet)),
-								)
+								.send(h.button.id("trade-offer").class(cn(button({ tone: "main" }), inSheet)))
 								.children("Offer to everyone"),
 						),
 						Option.toArray,
@@ -177,7 +145,7 @@ const tradeWords = ({ draft, drawn, h }: TradeDrawnInput) => {
 					...rates.pipe(
 						Option.map(() =>
 							draft
-								.bank(h.button.id("trade-bank").attr("type", "button").class(cn(button(), inSheet)))
+								.bank(h.button.id("trade-bank").class(cn(button(), inSheet)))
 								.children("Trade with the bank"),
 						),
 						Option.toArray,
@@ -238,7 +206,14 @@ type OwnOfferInput = {
 export const ownOffer = ({ view, busy, aside, h }: OwnOfferInput) =>
 	Prompt(h, {
 		key: "own-offer",
-		props: { id: "own-offer", asks: view.turn.kind === "offering" && !aside, view, busy },
+		props: {
+			id: "own-offer",
+			asks: view.turn.kind === "offering" && !aside,
+			view,
+			busy,
+			swipeable: Option.none(),
+		},
+		onEmit: staysUp,
 		view: sheet =>
 			sheetView({
 				sheet,
@@ -270,14 +245,14 @@ export const ownOffer = ({ view, busy, aside, h }: OwnOfferInput) =>
 												" for ",
 												cardRow(h, terms.receive),
 											),
-										h.button
-											.ref(TradeClose.at("proposer"))
-											.id("trade-close-proposer")
-											.attr("type", "button")
-											.class(button({ tone: "quiet", size: "tight" }))
-											.disabled(busy)
-											.on("click", Message.AttemptedTurn({ attempt: turn.close }))
-											.children("Take it back"),
+										pressable({
+											element: h.button
+												.ref(TradeClose.at("proposer"))
+												.id("trade-close-proposer")
+												.class(button({ tone: "quiet", size: "tight" })),
+											disabled: busy,
+											onPress: Message.AttemptedTurn({ attempt: turn.close }),
+										}).children("Take it back"),
 									]
 								: [],
 					}),
@@ -300,7 +275,6 @@ export const answerBubble = ({ entry: { seat, response }, turn, draft, busy, h }
 
 	const accept = h.button
 		.id(`trade-confirm-${seat}`)
-		.attr("type", "button")
 		.class(
 			cn(
 				button({ tone: "main", size: "tight" }),
@@ -310,8 +284,14 @@ export const answerBubble = ({ entry: { seat, response }, turn, draft, busy, h }
 		.children(`Trade with ${name}`)
 
 	const deal = Option.match(confirmation, {
-		onNone: () => [accept.disabled(true), h.p.class(note).children("You don't have those cards.")],
-		onSome: attempt => [accept.disabled(busy).on("click", Message.AttemptedTurn({ attempt }))],
+		onNone: () => [unavailable(accept), h.p.class(note).children("You don't have those cards.")],
+		onSome: attempt => [
+			pressable({
+				element: accept,
+				disabled: busy,
+				onPress: Message.AttemptedTurn({ attempt }),
+			}),
+		],
 	})
 
 	const says = () => {
@@ -349,7 +329,6 @@ export const answerBubble = ({ entry: { seat, response }, turn, draft, busy, h }
 								.openWith(
 									h.button
 										.id(`trade-counter-${seat}`)
-										.attr("type", "button")
 										.class(button({ tone: "quiet", size: "tight" })),
 									seat,
 									response.terms,
@@ -482,37 +461,30 @@ const offerWords = (input: OfferSlipInput) => {
 		h.div.class(cn("mt-3 flex items-center gap-2 low:mt-2 phone:*:flex-1")).children(
 			...turn.accept.pipe(
 				Option.map(attempt =>
-					h.button
-						.id("trade-accept")
-						.attr("type", "button")
-						.class(button({ tone: "main", size: "tight" }))
-						.disabled(busy || turn.current.kind === "accepted")
-						.on("click", Message.AttemptedTurn({ attempt }))
-						.children(turn.current.kind === "accepted" ? "Accepted" : "Accept"),
+					pressable({
+						element: h.button.id("trade-accept").class(button({ tone: "main", size: "tight" })),
+						disabled: busy || turn.current.kind === "accepted",
+						onPress: Message.AttemptedTurn({ attempt }),
+					}).children(turn.current.kind === "accepted" ? "Accepted" : "Accept"),
 				),
 				Option.toArray,
 			),
 			...turn.counter.pipe(
 				Option.map(() =>
 					draft
-						.open(
-							h.button
-								.id("trade-counter")
-								.attr("type", "button")
-								.class(button({ size: "tight" })),
-						)
+						.open(h.button.id("trade-counter").class(button({ size: "tight" })))
 						.children("Counter"),
 				),
 				Option.toArray,
 			),
-			h.button
-				.ref(TradeClose.at("recipient"))
-				.id("trade-close-recipient")
-				.attr("type", "button")
-				.class(button({ tone: "quiet", size: "tight" }))
-				.disabled(busy || turn.current.kind === "declined")
-				.on("click", Message.AttemptedTurn({ attempt: turn.decline }))
-				.children("Decline"),
+			pressable({
+				element: h.button
+					.ref(TradeClose.at("recipient"))
+					.id("trade-close-recipient")
+					.class(button({ tone: "quiet", size: "tight" })),
+				disabled: busy || turn.current.kind === "declined",
+				onPress: Message.AttemptedTurn({ attempt: turn.decline }),
+			}).children("Decline"),
 		),
 	]
 }
@@ -543,7 +515,21 @@ export const isOffering = ({
 export const offerSlip = ({ view, from, draft, busy, bubble, h }: OfferPromptInput) =>
 	Prompt(h, {
 		key: `offer-${from}`,
-		props: { id: `offer-${from}`, asks: isOffering({ view, from, draft }), view, busy },
+		props: {
+			id: `offer-${from}`,
+			asks: isOffering({ view, from, draft }),
+			view,
+			busy,
+			swipeable: Option.map(offerOf(view), ({ openedRevision }) => String(openedRevision)),
+		},
+		onEmit: {
+			SwipedAway: () =>
+				// An answer already given stands, and the swipe only clears the slip away.
+				view.turn.kind === "responding" && view.turn.current.kind === "pending"
+					? Message.AttemptedTurn({ attempt: view.turn.decline })
+					: // oxlint-disable-next-line anti-slop-effect/no-nullish-absence -- Effect UI reads `undefined` as no message.
+						undefined,
+		},
 		view: sheet =>
 			sheetView({
 				sheet,

@@ -8,7 +8,7 @@ import { cn } from "../../lib/cn"
 import { formatCards, formatCount, seatName } from "../../lib/wording"
 import { glyph } from "../ui/glyph"
 import { pressable, unavailable } from "../ui/pressable"
-import { type Div, Prompt, sheetView } from "../ui/sheet"
+import { type Div, Prompt, sheetView, staysUp } from "../ui/sheet"
 import { stepper, stepRow } from "../ui/stepper"
 import {
 	button,
@@ -206,7 +206,14 @@ type OwnOfferInput = {
 export const ownOffer = ({ view, busy, aside, h }: OwnOfferInput) =>
 	Prompt(h, {
 		key: "own-offer",
-		props: { id: "own-offer", asks: view.turn.kind === "offering" && !aside, view, busy },
+		props: {
+			id: "own-offer",
+			asks: view.turn.kind === "offering" && !aside,
+			view,
+			busy,
+			swipeable: Option.none(),
+		},
+		onEmit: staysUp,
 		view: sheet =>
 			sheetView({
 				sheet,
@@ -508,7 +515,21 @@ export const isOffering = ({
 export const offerSlip = ({ view, from, draft, busy, bubble, h }: OfferPromptInput) =>
 	Prompt(h, {
 		key: `offer-${from}`,
-		props: { id: `offer-${from}`, asks: isOffering({ view, from, draft }), view, busy },
+		props: {
+			id: `offer-${from}`,
+			asks: isOffering({ view, from, draft }),
+			view,
+			busy,
+			swipeable: Option.map(offerOf(view), ({ openedRevision }) => String(openedRevision)),
+		},
+		onEmit: {
+			SwipedAway: () =>
+				// An answer already given stands, and the swipe only clears the slip away.
+				view.turn.kind === "responding" && view.turn.current.kind === "pending"
+					? Message.AttemptedTurn({ attempt: view.turn.decline })
+					: // oxlint-disable-next-line anti-slop-effect/no-nullish-absence -- Effect UI reads `undefined` as no message.
+						undefined,
+		},
 		view: sheet =>
 			sheetView({
 				sheet,

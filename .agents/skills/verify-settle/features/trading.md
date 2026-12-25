@@ -13,7 +13,7 @@ One builder makes every trade. In a room, complete legal setup and roll real dic
 ## Players
 
 1. Enter both sides and press **Offer to everyone** (`#trade-offer`). No cards move yet. Every log reads `Red offered 1 wool for 1 ore`, with `You` in the proposer's tab. The proposer's hand is covered by the offer and **Take it back** (`#trade-close-proposer`), and each other player's place shows their answer, or three dots while they think.
-2. Every other tab shows the offer on a slip at the proposer's place (`[data-slot=trade-slip]`) with **Accept** (`#trade-accept`), **Counter** (`#trade-counter`) and **Decline** (`#trade-close-recipient`). Focus moves to Decline and the slip scrolls into sight. Without the cards it asks for, the slip says so and has no Accept.
+2. Every other tab shows the offer on a slip at the proposer's place (`[data-slot=trade-slip]`) with **Accept** (`#trade-accept`), **Counter** (`#trade-counter`) and **Decline** (`#trade-close-recipient`). Focus moves to Decline and the slip scrolls into sight. Without the cards it asks for, the slip says so and has no Accept. Dragging the slip down, which on a phone is a sheet, declines the offer and puts it away; the next offer comes up again. Once you have answered, the drag only puts it away.
 3. **Counter** opens the mat with the offer's own terms. Change them and press **Send counter** (`#trade-send-counter`). The proposer can take it, counter it, or leave it.
 4. The logs read `Blue accepted the offer`, `Blue declined`, `Blue countered: ...`, or `Red cancelled the offer`. The trade is made when the proposer presses **Trade with Blue** (`#trade-confirm-B`). Only that moves cards, and the bank never changes.
 

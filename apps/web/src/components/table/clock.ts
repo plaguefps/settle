@@ -158,7 +158,7 @@ export const ClockPanel = Html.component({
 								seconds > urgentSeconds
 									? cn("sr-only")
 									: cn(
-											"grid size-6 place-items-center rounded-full bg-paper text-14 font-extrabold tabular-nums",
+											"block size-6 roll-seconds overflow-clip rounded-full bg-paper text-center text-14 leading-6 font-extrabold tabular-nums",
 										),
 							)
 							.children(

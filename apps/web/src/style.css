@@ -396,8 +396,10 @@
 	clip-path: polygon(0 50%, 25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%);
 }
 
-/* The point of a bubble, on the thing it speaks of. */
-/* A number that rolls like a counter's wheel to the one in `--value`. The wheel holds 0 to 19. */
+/*
+ * A number that rolls like a counter's wheel to the one in `--value`. The wheel holds 0 to 19, one to a
+ * line, so the line height is how far it rolls. `--roll` can give it another pace.
+ */
 @utility rolling {
 	display: block;
 	height: 1lh;
@@ -405,11 +407,17 @@
 	&::before {
 		content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 10\A 11\A 12\A 13\A 14\A 15\A 16\A 17\A 18\A 19";
 		display: block;
+		text-align: center;
 		white-space: pre;
 		transform: translateY(calc(var(--value) * -1lh));
-		transition: transform 220ms var(--ease-out);
+		transition: transform var(--roll, 220ms var(--ease-out));
 	}
 }
+/* Slow and even enough to see one number go and the next one come. */
+@utility roll-seconds {
+	--roll: 420ms var(--ease-in-out);
+}
+/* The point of a bubble, on the thing it speaks of. */
 @utility bubble-tail {
 	&::after {
 		content: "";

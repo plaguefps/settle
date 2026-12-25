@@ -12,7 +12,7 @@ import { cn } from "../../lib/cn"
 import { developmentWords, formatCount, seatColors, seatName } from "../../lib/wording"
 import { developmentPicture, glyph } from "../ui/glyph"
 import { pressable } from "../ui/pressable"
-import { Prompt, sheetView } from "../ui/sheet"
+import { Prompt, sheetView, staysUp } from "../ui/sheet"
 import { stepper, stepRow } from "../ui/stepper"
 import { button, cardFace, dot, focusRing, held, mat, matActions, matTitle } from "../ui/styles"
 import { type CardChoice } from "./card-choice"
@@ -33,7 +33,14 @@ type PromptInput = {
 export const victimMat = ({ view, busy, aside, h }: PromptInput) =>
 	Prompt(h, {
 		key: "victims",
-		props: { id: "victims", asks: view.turn.kind === "choosing-victim" && !aside, view, busy },
+		props: {
+			id: "victims",
+			asks: view.turn.kind === "choosing-victim" && !aside,
+			view,
+			busy,
+			swipeable: Option.none(),
+		},
+		onEmit: staysUp,
 		view: sheet =>
 			sheetView({
 				sheet,
@@ -122,7 +129,14 @@ const discardCards = ({ view: { turn, own }, busy, h }: DiscardInput) => {
 export const discardMat = ({ view, busy, aside, h }: PromptInput) =>
 	Prompt(h, {
 		key: "discard",
-		props: { id: "discard-hand", asks: view.turn.kind === "discarding" && !aside, view, busy },
+		props: {
+			id: "discard-hand",
+			asks: view.turn.kind === "discarding" && !aside,
+			view,
+			busy,
+			swipeable: Option.none(),
+		},
+		onEmit: staysUp,
 		view: sheet =>
 			sheetView({
 				sheet,

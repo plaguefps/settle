@@ -1250,7 +1250,19 @@ const most = hand =>
 		hand[resource] > hand[best] ? resource : best,
 	)
 
-/** Proposes from the actor to the next seat four times: declined, cancelled, countered, accepted. */
+/** Drags a sheet down by its top edge, which is where a mouse holds it, and lets go. */
+const dragDown = (page, sheet) =>
+	Effect.gen(function* () {
+		const { x, y, width } = yield* p(() => page.locator(sheet).boundingBox())
+		const middle = x + width / 2
+
+		yield* p(() => page.mouse.move(middle, y + 5))
+		yield* p(() => page.mouse.down())
+		yield* p(() => page.mouse.move(middle, y + 205, { steps: 8 }))
+		yield* p(() => page.mouse.up())
+	})
+
+/** Proposes from the actor to the next seat four times: declined by a drag, cancelled, countered, accepted. */
 const offerLogs = (seats, actor) =>
 	Effect.gen(function* () {
 		const to = Option.getOrThrow(
@@ -1276,7 +1288,8 @@ const offerLogs = (seats, actor) =>
 			"offered",
 			seat => `${said(seat, actor.id)} offered 1 ${give} for 1 ${receive}`,
 		)
-		yield* act(to.page, () => to.page.locator("#trade-close-recipient").click())
+		yield* dragDown(to.page, "[data-slot=trade-slip]")
+		yield* p(() => to.page.locator("[data-slot=trade-slip]").waitFor({ state: "hidden" }))
 		outcomes.declined = yield* logged(seats, "declined", seat => `${said(seat, to.id)} declined`)
 		yield* act(actor.page, () => actor.page.locator("#trade-close-proposer").click())
 		yield* sync(seats)

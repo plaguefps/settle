@@ -6,7 +6,7 @@ This page says what Settle's bot does, what it does not do, and where it is goin
 
 Bots have two jobs, built in two milestones.
 
-- **Stand-in for an absent player (milestone eight).** A bot keeps a game moving when a player is away and another player is still there. It aims to play legal, sensible base Catan so that the absent player's seat is not wrecked and nobody else is handed a win. It is not meant to be strong.
+- **Stand-in for an absent player (milestone eight).** A bot keeps a game moving when a player is away and another player is still there. It aims to play legal, sensible games so that the absent player's seat is not wrecked and nobody else is handed a win. It is not meant to be strong.
 - **Opponent chosen on purpose (milestone nine, complete).** The host adds bots to a room so one person can play a complete game alone. The bots in those seats trade. Otherwise they play as the stand-in does. The one person who has played them so far lost, and asked for them to stay this strong.
 
 ## What a bot sees

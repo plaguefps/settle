@@ -1,6 +1,6 @@
 # Settle
 
-Private-room base Catan for 3–4 seats (`/` creates a room, `/r/<code>` is the invite link). There is no local game mode.
+A free, browser-based alternative to Settlers of Catan for 3–4 seats in private rooms (`/` creates a room, `/r/<code>` is the invite link). There is no local game mode.
 
 ## Guardrails
 

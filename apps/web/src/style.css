@@ -127,6 +127,7 @@
 	--animate-crushed: crushed 300ms;
 	--animate-puff: puff 520ms 232ms var(--ease-out);
 	--animate-mark: appear 200ms var(--ease-out), pulse 2s 200ms ease-in-out infinite;
+	--animate-cover: cover 180ms ease-out;
 	--animate-bubble: appear 160ms var(--ease-out);
 	--animate-slip: slip 240ms var(--ease-out);
 	--animate-throw: throw 480ms var(--ease-out);
@@ -135,6 +136,16 @@
 	--animate-gain: gain 1900ms var(--ease-out) forwards;
 	--animate-think: think 1s ease-in-out infinite;
 	--animate-rise: rise 620ms var(--ease-out) backwards;
+
+	@keyframes cover {
+		from {
+			visibility: visible;
+		}
+		to {
+			opacity: 0;
+			visibility: hidden;
+		}
+	}
 
 	/*
 	 * A piece falls onto the board. It lands at 38% of `drop`, which `loom`, `crushed` and `puff`
@@ -494,14 +505,12 @@
 /*
  * On a phone a sheet covers what lies at the bottom, so the keyboard and a screen reader must not reach it there.
  * It fades as the sheet comes up, since a low sheet leaves its top in sight, and is back at once, under the sheet
- * that slides away.
+ * that slides away. Once faded it is only hidden, and not transparent too: Safari takes a tenth of a second to end
+ * a transparency, which would fall in the frame the sheet leaves on and use up most of its slide.
  */
 @utility covered {
-	opacity: 0;
 	visibility: hidden;
-	transition:
-		opacity 180ms ease-out,
-		visibility 0s 200ms;
+	animation: var(--animate-cover);
 }
 /* The hand. A tall phone still shows it over the lower sheets. */
 @utility hand-under-sheet {
@@ -645,9 +654,9 @@
 		 */
 		transition: transform 280ms cubic-bezier(0.4, 0, 0.6, 1) 50ms !important;
 	}
-	/* Thrown away it is moving already, and a faster throw is over sooner. */
+	/* Thrown away it is moving already, and a faster throw is over sooner, but never too soon to be seen leaving. */
 	&[data-swipe-dismiss] {
-		transition: transform max(120ms, calc(var(--drawer-swipe-strength) * 280ms)) ease-out !important;
+		transition: transform max(240ms, calc(var(--drawer-swipe-strength) * 320ms)) ease-out !important;
 	}
 	/* On its side a phone has the board on the left, which stays in sight. */
 	@media (height <= 500px) and (orientation: landscape) {

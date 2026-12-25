@@ -92,13 +92,20 @@ export const sheetView = <R = never>({ sheet, surface, frame, children, h }: She
 
 const PromptMessage = UiSchema.TaggedEnum({
 	SwipedAway: { question: Schema.String },
+	SlidAway: {},
 	Answered: { view: PlayerView, busy: Schema.Boolean },
 })
 
 export const PromptEvents = UiSchema.TaggedEnum({
-	/** A swipe put away a question that allows it. The consumer gives the room its answer. */
+	/** A swipe put away a question that allows it, and its sheet is out of sight. The consumer gives the room its answer. */
 	SwipedAway: {},
 })
+
+/** Whether a swipe put away the question that is asked now. */
+const isAway = (
+	{ swipeable }: { readonly swipeable: Option.Option<string> },
+	{ away }: { readonly away: Option.Option<string> },
+) => Option.exists(swipeable, question => Option.contains(away, question))
 
 /** For a sheet whose question no swipe answers. */
 export const staysUp = { SwipedAway: Function.constUndefined }
@@ -124,12 +131,14 @@ export const Prompt = HtmlModule.component({
 	model: Schema.Struct({
 		/** The question a swipe put away. The next one comes up again. */
 		away: Schema.Option(Schema.String),
+		/** Whether the room has yet to be told of it. */
+		untold: Schema.Boolean,
 		last: Schema.Option(Schema.Struct({ view: PlayerView, busy: Schema.Boolean })),
 	}),
 	message: PromptMessage,
 	events: PromptEvents,
 }).make({
-	init: () => ({ away: Option.none(), last: Option.none() }),
+	init: () => ({ away: Option.none(), untold: false, last: Option.none() }),
 	onPropsChange: (props, previous) =>
 		previous.asks && !props.asks
 			? PromptMessage.Answered({ view: previous.view, busy: previous.busy })
@@ -142,15 +151,23 @@ export const Prompt = HtmlModule.component({
 				? $.model
 				: $.evolve({
 						away: Option.some(question),
+						untold: true,
 						last: Option.some({ view: $.props.view, busy: true }),
-					}).emit(PromptEvents.SwipedAway()),
+					}),
+		// The answer redraws the table, which would hold up the frames of a slide still under way.
+		SlidAway: $ => {
+			const told = $.evolve({ untold: false })
+
+			// The question may have run out meanwhile, and the answer is not for the next one.
+			return $.model.untold && isAway($.props, $.model)
+				? told.emit(PromptEvents.SwipedAway())
+				: told
+		},
 		Answered: ($, { view, busy }) => $.evolve({ last: Option.some({ view, busy }) }),
 	},
 	parts: (p, model) => {
 		const { id, asks, view, busy, swipeable } = p.props
-
-		const open =
-			asks && !Option.exists(swipeable, question => Option.contains(model.away, question))
+		const open = asks && !isAway(p.props, model)
 
 		return p.child(Drawer, {
 			props: sheetProps({ id, open, focusedBy: "page" }),
@@ -163,6 +180,9 @@ export const Prompt = HtmlModule.component({
 						// oxlint-disable-next-line anti-slop-effect/no-nullish-absence -- Effect UI reads `undefined` as no message.
 						Option.getOrUndefined,
 					),
+				Settled: ({ open }) =>
+					// oxlint-disable-next-line anti-slop-effect/no-nullish-absence -- Effect UI reads `undefined` as no message.
+					open ? undefined : PromptMessage.SlidAway(),
 			},
 			parts: sheet => ({
 				...sheet,

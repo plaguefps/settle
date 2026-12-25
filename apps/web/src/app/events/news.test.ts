@@ -1,5 +1,12 @@
 import type { LastAction, RoomStage } from "@settle/protocol"
-import { attemptTurn, Game, type SeatId, type TurnAttempt } from "@settle/game-engine"
+import {
+	attemptTurn,
+	createSetup,
+	Game,
+	projectPlacement,
+	type SeatId,
+	type TurnAttempt,
+} from "@settle/game-engine"
 import { Array, Option } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import { developmentGame } from "../../../test/fixtures/development-fixture"
@@ -134,6 +141,29 @@ describe("news", () => {
 			Option.some("Blue went quiet"),
 		)
 		expect(newsOf({ ...quiet, wasAbsent: ["B"] })).toEqual(Option.none())
+		// A page that has just loaded finds the seat away.
+		expect(newsOf({ ...quiet, before: Option.none(), wasAbsent: [] })).toEqual(Option.none())
+	})
+
+	it("says that a player went quiet while the pieces are still being placed", () => {
+		const setup = createSetup({ board: rollGame.board, seatCount: 3, generation: 0 })
+
+		const stage: RoomStage = {
+			kind: "setup",
+			viewer: "A",
+			board: setup.board,
+			view: projectPlacement({ setup, viewer: "A" }),
+		}
+
+		const quiet = {
+			before: Option.some(stage),
+			after: stage,
+			action: Option.none(),
+			wasAbsent: [],
+			absent: ["B"] as const,
+		}
+
+		expect(Option.map(newsOf(quiet), ({ title }) => title)).toEqual(Option.some("Blue went quiet"))
 	})
 })
 

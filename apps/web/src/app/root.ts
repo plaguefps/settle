@@ -46,7 +46,7 @@ import {
 	rollOf,
 	waitsOnViewer,
 } from "./events/log"
-import { Harvest, harvestOf, newsOf, ShowNews, showNewsLayer } from "./events/news"
+import { Harvest, harvestOf, newsOf, quietNews, ShowNews, showNewsLayer } from "./events/news"
 import { BuildKind, Message } from "./message"
 import {
 	ActionPanel,
@@ -770,11 +770,8 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 			),
 		})
 
-	const absence = absenceLines({
-		viewer,
-		before: Option.match(model.held, { onNone: () => [], onSome: held => held.absent }),
-		after: snapshot.absent,
-	})
+	const wasAbsent = Option.match(model.held, { onNone: () => [], onSome: held => held.absent })
+	const absence = absenceLines({ viewer, before: wasAbsent, after: snapshot.absent })
 
 	const hadTimer = hadViewerClock(model.held)
 
@@ -798,7 +795,18 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 			log: appendLog(absence),
 		})
 
-		return hadTimer && clockReset ? updated.run(StopSound.make({ sound: "timer-ending" })) : updated
+		const quiet = quietNews({ stage: snapshot.stage, wasAbsent, absent: snapshot.absent })
+
+		return updated.run(
+			...(hadTimer && clockReset ? [StopSound.make({ sound: "timer-ending" })] : []),
+			...Option.match(quiet, {
+				onNone: () => [],
+				// The move that made this version may have news of its own, under the version alone.
+				onSome: item => [
+					ShowNews.make({ id: `news-${snapshot.version}-${item.seat}`, news: item }),
+				],
+			}),
+		)
 	}
 
 	const before = Option.map(model.held, held => held.stage)
@@ -819,10 +827,7 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 	const cues = cuesForChange({ before, after: snapshot.stage, action })
 	const change = { before, after: snapshot.stage, action, absent: snapshot.absent }
 
-	const news = newsOf({
-		...change,
-		wasAbsent: Option.match(model.held, { onNone: () => [], onSome: held => held.absent }),
-	})
+	const news = newsOf({ ...change, wasAbsent })
 
 	const next = step.evolve({
 		seat: Option.some(viewer),

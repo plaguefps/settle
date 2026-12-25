@@ -172,10 +172,30 @@ const drawnNews = ({ old, next, action }: Views): Option.Option<News> =>
 			}))
 		: Option.none()
 
-type NewsOfInput = Change & {
+type Absence = {
 	readonly wasAbsent: ReadonlyArray<SeatId>
 	readonly absent: ReadonlyArray<SeatId>
 }
+
+type QuietNewsInput = Absence & { readonly stage: RoomStage }
+
+/** Whether the game is on: its pieces are being placed, or it is in play and nobody has won. */
+const isOn = (stage: RoomStage) =>
+	stage.kind === "setup" || (stage.kind === "playing" && Option.isNone(stage.view.winner))
+
+/** A player the room stopped waiting for. It may say so before the bot moves, in a view of the same version. */
+export const quietNews = ({ stage, wasAbsent, absent }: QuietNewsInput): Option.Option<News> =>
+	Array.findFirst(absent, seat => seat !== stage.viewer && !wasAbsent.includes(seat)).pipe(
+		Option.filter(() => isOn(stage)),
+		Option.map(seat => ({
+			title: `${seatName(seat)} went quiet`,
+			note: "A bot plays for them until they are back.",
+			seat,
+			wait: 0,
+		})),
+	)
+
+type NewsOfInput = Change & Absence
 
 /** The one piece of news in a change, if any: a second card would only bury the first. */
 export const newsOf = ({ wasAbsent, absent, ...change }: NewsOfInput): Option.Option<News> =>
@@ -187,17 +207,10 @@ export const newsOf = ({ wasAbsent, absent, ...change }: NewsOfInput): Option.Op
 				monopolyNews(views),
 				awardNews(views),
 				drawnNews(views),
-				Array.findFirst(
-					absent,
-					seat => seat !== views.next.own.id && !wasAbsent.includes(seat),
-				).pipe(
-					Option.map(seat => ({
-						title: `${seatName(seat)} went quiet`,
-						note: "A bot plays for them until they are back.",
-						seat,
-						wait: 0,
-					})),
-				),
 			]),
+		),
+		Option.orElse(() =>
+			// A first view only says who is away already.
+			Option.flatMap(change.before, () => quietNews({ stage: change.after, wasAbsent, absent })),
 		),
 	)

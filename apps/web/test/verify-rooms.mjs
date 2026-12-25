@@ -1404,7 +1404,15 @@ const keyboardSeven = (seats, actor) =>
 			const owes = yield* recordFocus(seats, `seat ${seat.id} owes a discard`)
 			steps.push(owes)
 
-			for (const id of owedPicks(seat)) {
+			const picks = owedPicks(seat)
+
+			// From left to right, so Tab need not go round the page. In Firefox it comes back in at the last
+			// text box it was in, on any page, and only Shift+Tab reaches the ones before.
+			const inOrder = Array.flatMap(resources, resource =>
+				Array.filter(picks, id => id === `discard-${resource}`),
+			)
+
+			for (const id of inOrder) {
 				// One stop for each kind of card, where the arrows step it.
 				yield* tabTo(seat.page, `${id}-count`)
 				yield* p(() => seat.page.keyboard.press("ArrowUp"))

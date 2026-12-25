@@ -1287,7 +1287,7 @@ const dragDown = (page, sheet) =>
 		yield* p(() => page.mouse.up())
 	})
 
-/** Proposes from the actor to the next seat four times: declined by a drag, cancelled, countered, accepted. */
+/** Proposes from the actor to the next seat four times: declined and then cancelled, each by a drag, countered, and accepted. */
 const offerLogs = (seats, actor) =>
 	Effect.gen(function* () {
 		const to = Option.getOrThrow(
@@ -1320,7 +1320,8 @@ const offerLogs = (seats, actor) =>
 		yield* sync(seats)
 
 		yield* proposeTrade(actor, to, give, receive)
-		yield* act(actor.page, () => actor.page.locator("#trade-close-proposer").click())
+		yield* dragDown(actor.page, "[data-slot=own-offer]")
+		yield* p(() => actor.page.locator("[data-slot=own-offer]").waitFor({ state: "hidden" }))
 		outcomes.cancelled = yield* logged(
 			seats,
 			"cancelled",

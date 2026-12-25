@@ -8,7 +8,7 @@ import { cn } from "../../lib/cn"
 import { formatCards, formatCount, seatName } from "../../lib/wording"
 import { glyph } from "../ui/glyph"
 import { pressable, unavailable } from "../ui/pressable"
-import { type Div, Prompt, sheetView, staysUp } from "../ui/sheet"
+import { type Div, Prompt, sheetView } from "../ui/sheet"
 import { stepper, stepRow } from "../ui/stepper"
 import {
 	button,
@@ -194,6 +194,10 @@ type TurnOf<Kind extends PlayerTurn["kind"]> = Extract<PlayerTurn, { kind: Kind 
 export const offerOf = ({ phase }: PlayerView) =>
 	phase.kind === "actions" ? phase.offer : Option.none()
 
+/** What tells the open offer from the next one, for the sheet that a swipe puts away. */
+const questionOf = (view: PlayerView) =>
+	Option.map(offerOf(view), ({ openedRevision }) => String(openedRevision))
+
 type OwnOfferInput = {
 	readonly view: PlayerView
 	readonly busy: boolean
@@ -211,9 +215,15 @@ export const ownOffer = ({ view, busy, aside, h }: OwnOfferInput) =>
 			asks: view.turn.kind === "offering" && !aside,
 			view,
 			busy,
-			swipeable: Option.none(),
+			swipeable: questionOf(view),
 		},
-		onEmit: staysUp,
+		onEmit: {
+			SwipedAway: () =>
+				view.turn.kind === "offering"
+					? Message.AttemptedTurn({ attempt: view.turn.close })
+					: // oxlint-disable-next-line anti-slop-effect/no-nullish-absence -- Effect UI reads `undefined` as no message.
+						undefined,
+		},
 		view: sheet =>
 			sheetView({
 				sheet,
@@ -520,7 +530,7 @@ export const offerSlip = ({ view, from, draft, busy, bubble, h }: OfferPromptInp
 			asks: isOffering({ view, from, draft }),
 			view,
 			busy,
-			swipeable: Option.map(offerOf(view), ({ openedRevision }) => String(openedRevision)),
+			swipeable: questionOf(view),
 		},
 		onEmit: {
 			SwipedAway: () =>

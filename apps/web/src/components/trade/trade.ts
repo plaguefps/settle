@@ -1,4 +1,4 @@
-import type { CardVector, PlayerTurn, TradeOffer } from "@settle/game-engine"
+import type { CardVector, PlayerTurn, PlayerView, SeatId, TradeOffer } from "@settle/game-engine"
 import type { Html } from "effect/ui/html"
 import { Resource } from "@settle/game-model"
 import { Array, Option } from "effect"
@@ -7,6 +7,7 @@ import { TradeAnswer, TradeClose } from "../../app/refs"
 import { cn } from "../../lib/cn"
 import { formatCards, formatCount, seatName } from "../../lib/wording"
 import { glyph } from "../ui/glyph"
+import { type Div, Prompt, sheetView } from "../ui/sheet"
 import { addClass, addFace, lessClass, stepper, stepperClass, stepRow } from "../ui/stepper"
 import {
 	button,
@@ -34,13 +35,32 @@ const idPart = { give: "give", receive: "get" } as const
 
 type TradeMatInput = {
 	readonly draft: Draft
-	readonly hand: CardVector
+	/** Whether a card this seat opened lies in its place. */
+	readonly aside: boolean
 	readonly h: Html.H<Message>
-} & Pick<Parameters<typeof TradeDraft>[1]["props"], "rates" | "proposal" | "counter">
+}
 
-type TradeSideInput = Pick<TradeMatInput, "draft" | "hand" | "rates" | "h"> & (typeof sides)[number]
+/** The terms on the mat, and what the table was when they were put together. */
+type Drawn = Option.Option.Value<Draft["drawn"]>
 
-const tradeSide = ({ side, title, draft, hand, rates, h }: TradeSideInput) =>
+type TradeDrawnInput = {
+	readonly draft: Draft
+	readonly drawn: Drawn
+	readonly h: Html.H<Message>
+}
+
+type TradeSideInput = TradeDrawnInput & (typeof sides)[number]
+
+const tradeSide = ({
+	side,
+	title,
+	draft,
+	drawn: {
+		on: { hand, rates },
+		terms,
+	},
+	h,
+}: TradeSideInput) =>
 	h.div
 		.key(side)
 		.attr("role", "group")
@@ -55,10 +75,7 @@ const tradeSide = ({ side, title, draft, hand, rates, h }: TradeSideInput) =>
 					resource => {
 						const id = `trade-${idPart[side]}-${resource}`
 
-						const count = Option.match(draft.terms, {
-							onNone: () => 0,
-							onSome: terms => terms[side][resource],
-						})
+						const count = terms[side][resource]
 
 						const rate =
 							side === "give"
@@ -107,139 +124,166 @@ const tradeSide = ({ side, title, draft, hand, rates, h }: TradeSideInput) =>
 /** Buttons that share the width of a phone's sheet. */
 const inSheet = cn("phone:flex-1 phone:px-2 phone:text-16")
 
+const tradeWords = ({ draft, drawn, h }: TradeDrawnInput) => {
+	const { rates, proposal, counter } = drawn.on
+
+	return [
+		h.div
+			.class(
+				cn("flex items-start justify-center gap-6 phone:flex-col phone:items-center phone:gap-0"),
+			)
+			.children(...Array.map(sides, side => tradeSide({ ...side, draft, drawn, h }))),
+		...rates.pipe(
+			Option.map(() =>
+				h.p
+					.id("bank-offer")
+					.attr("aria-live", "polite")
+					.class(cn(note, "text-center phone:text-15"))
+					.children(
+						Option.match(draft.bankOffer, {
+							onNone: () => "The bank takes full sets, which can be mixed.",
+							onSome: cards => `The bank gives ${formatCount("card")(cards)} for these.`,
+						}),
+					),
+			),
+			Option.toArray,
+		),
+		h.div.class(matActions).children(
+			...Option.match(counter, {
+				onSome: () => [
+					draft
+						.send(
+							h.button
+								.id("trade-send-counter")
+								.attr("type", "button")
+								.class(button({ tone: "main" })),
+						)
+						.children("Send counter"),
+				],
+				onNone: () => [
+					...proposal.pipe(
+						Option.map(() =>
+							draft
+								.send(
+									h.button
+										.id("trade-offer")
+										.attr("type", "button")
+										.class(cn(button({ tone: "main" }), inSheet)),
+								)
+								.children("Offer to everyone"),
+						),
+						Option.toArray,
+					),
+					...rates.pipe(
+						Option.map(() =>
+							draft
+								.bank(h.button.id("trade-bank").attr("type", "button").class(cn(button(), inSheet)))
+								.children("Trade with the bank"),
+						),
+						Option.toArray,
+					),
+				],
+			}),
+			draft.sheet
+				.close(
+					h.button
+						.id("trade-cancel")
+						// The corner of a phone's sheet, so the ways to trade fit on one line.
+						.class(
+							cn(
+								button({ tone: "quiet", size: "tight" }),
+								"phone:absolute phone:top-0 phone:right-1.5 phone:min-h-10",
+							),
+						),
+				)
+				.children("Never mind"),
+		),
+	]
+}
+
 /**
  * The one mat every trade is made on, with the bank, the ports and the table.
  * A press on a card adds one and its minus takes one back. One button per way
  * to send the trade follows.
  */
-export const tradeMat = ({ draft, hand, rates, proposal, counter, h }: TradeMatInput) =>
-	draft
-		.builder(
-			h.div
-				.key("trade")
-				.id("trade-builder")
-				.attr("data-sheet", "")
-				.attr("role", "group")
-				.attr("aria-label", "Trade")
-				.class(cn(mat, focusRing, "animate-slip")),
-		)
-		.children(
-			h.div
-				.class(
-					cn("flex items-start justify-center gap-6 phone:flex-col phone:items-center phone:gap-0"),
-				)
-				.children(...Array.map(sides, side => tradeSide({ ...side, draft, hand, rates, h }))),
-			...rates.pipe(
-				Option.map(() =>
-					h.p
-						.id("bank-offer")
-						.attr("aria-live", "polite")
-						.class(cn(note, "text-center phone:text-15"))
-						.children(
-							Option.match(draft.bankOffer, {
-								onNone: () => "The bank takes full sets, which can be mixed.",
-								onSome: cards => `The bank gives ${formatCount("card")(cards)} for these.`,
-							}),
-						),
-				),
-				Option.toArray,
-			),
-			h.div.class(matActions).children(
-				...Option.match(counter, {
-					onSome: () => [
-						draft
-							.send(
-								h.button
-									.id("trade-send-counter")
-									.attr("type", "button")
-									.class(button({ tone: "main" })),
-							)
-							.children("Send counter"),
-					],
-					onNone: () => [
-						...proposal.pipe(
-							Option.map(() =>
-								draft
-									.send(
-										h.button
-											.id("trade-offer")
-											.attr("type", "button")
-											.class(cn(button({ tone: "main" }), inSheet)),
-									)
-									.children("Offer to everyone"),
-							),
-							Option.toArray,
-						),
-						...rates.pipe(
-							Option.map(() =>
-								draft
-									.bank(
-										h.button.id("trade-bank").attr("type", "button").class(cn(button(), inSheet)),
-									)
-									.children("Trade with the bank"),
-							),
-							Option.toArray,
-						),
-					],
-				}),
-				draft
-					.cancel(
-						h.button
-							.id("trade-cancel")
-							.attr("type", "button")
-							// The corner of a phone's sheet, so the ways to trade fit on one line.
-							.class(
-								cn(
-									button({ tone: "quiet", size: "tight" }),
-									"phone:absolute phone:top-0 phone:right-1.5 phone:min-h-10",
-								),
-							),
-					)
-					.children("Never mind"),
-			),
-		)
+export const tradeMat = ({ draft, aside, h }: TradeMatInput) =>
+	sheetView({
+		sheet: draft.sheet,
+		frame: Option.none(),
+		surface: h.div.attr("aria-label", "Trade").class(cn(mat, focusRing, aside && "hidden")),
+		children: Option.match(draft.drawn, {
+			onNone: () => [],
+			onSome: drawn => tradeWords({ draft, drawn, h }),
+		}),
+		h,
+	})
 
 const slipLine = cn("flex min-h-10.5 flex-wrap items-center gap-1.75")
 
 type TurnOf<Kind extends PlayerTurn["kind"]> = Extract<PlayerTurn, { kind: Kind }>
 
+/** The offer open on the table, if there is one. */
+export const offerOf = ({ phase }: PlayerView) =>
+	phase.kind === "actions" ? phase.offer : Option.none()
+
 type OwnOfferInput = {
-	readonly offer: TradeOffer
-	readonly turn: TurnOf<"offering">
+	readonly view: PlayerView
 	readonly busy: boolean
+	/** Whether something else this seat opened lies in its place. */
+	readonly aside: boolean
 	readonly h: Html.H<Message>
 }
 
 /** This seat's own offer while it lies on the table. The answers come from the others' places. */
-export const ownOffer = ({ offer, turn, busy, h }: OwnOfferInput) =>
-	h.div
-		.key("own-offer")
-		.attr("data-slot", "own-offer")
-		.attr("data-sheet", "")
-		.class(
-			cn(
-				paper,
-				"flex animate-slip items-center gap-2 py-2 pr-2 pl-4.5 phone:sheet phone:justify-center",
-			),
-		)
-		.children(
-			h.p
-				.class(slipLine)
-				.children(
-					"You offer ",
-					cardRow(h, offer.terms.give),
-					" for ",
-					cardRow(h, offer.terms.receive),
+export const ownOffer = ({ view, busy, aside, h }: OwnOfferInput) =>
+	Prompt(h, {
+		key: "own-offer",
+		props: { id: "own-offer", asks: view.turn.kind === "offering" && !aside, view, busy },
+		view: sheet =>
+			sheetView({
+				sheet,
+				frame: Option.none(),
+				surface: h.div
+					.attr("data-slot", "own-offer")
+					.attr("aria-label", "Your offer")
+					.class(
+						cn(
+							paper,
+							"flex items-center not-phone:animate-slip gap-2 py-2 pr-2 pl-4.5 phone:sheet phone:justify-center",
+						),
+					),
+				h,
+				children: sheet.asked.pipe(
+					Option.flatMap(({ view, busy }) =>
+						Option.map(offerOf(view), ({ terms }) => ({ terms, turn: view.turn, busy })),
+					),
+					Option.match({
+						onNone: () => [],
+						onSome: ({ terms, turn, busy }) =>
+							turn.kind === "offering"
+								? [
+										h.p
+											.class(slipLine)
+											.children(
+												"You offer ",
+												cardRow(h, terms.give),
+												" for ",
+												cardRow(h, terms.receive),
+											),
+										h.button
+											.ref(TradeClose.at("proposer"))
+											.id("trade-close-proposer")
+											.attr("type", "button")
+											.class(button({ tone: "quiet", size: "tight" }))
+											.disabled(busy)
+											.on("click", Message.AttemptedTurn({ attempt: turn.close }))
+											.children("Take it back"),
+									]
+								: [],
+					}),
 				),
-			h.button
-				.ref(TradeClose.at("proposer"))
-				.id("trade-close-proposer")
-				.attr("type", "button")
-				.class(button({ tone: "quiet", size: "tight" }))
-				.disabled(busy)
-				.on("click", Message.AttemptedTurn({ attempt: turn.close }))
-				.children("Take it back"),
-		)
+			}),
+	})
 
 type AnswerInput = {
 	readonly entry: TradeOffer["responses"][number]
@@ -377,105 +421,149 @@ const ownAnswer = ({ offer, turn: { current }, h }: OfferSlipInput) => {
 	}
 }
 
-/** An offer to this seat, on a slip pushed over from the player who made it. */
-export const offerSlip = (input: OfferSlipInput) => {
+const offerWords = (input: OfferSlipInput) => {
 	const { offer, turn, hand, draft, busy, h } = input
 
-	return h.div
-		.attr("data-slot", "trade-slip")
-		.attr("data-sheet", "")
-		.attr("role", "group")
-		.attr("aria-label", `${seatName(offer.from)}'s offer`)
-		.class(cn(paper, "w-max max-w-85 px-4 pt-3 pb-4.5 phone:sheet"))
-		.children(
-			h.div
-				.attr("aria-live", "polite")
-				.class(cn("phone:flex phone:flex-wrap phone:justify-center phone:gap-x-1.75"))
-				.children(
-					h.p
-						.class(slipLine)
-						.children(
-							h.strong.children(seatName(offer.from)),
-							" gives you ",
-							cardRow(h, offer.terms.give),
-						),
-					h.p.class(slipLine).children("for your ", cardRow(h, offer.terms.receive)),
-				),
-			h.div.class(cn("phone:text-center phone:*:justify-center")).children(ownAnswer(input)),
-			...(Option.isNone(turn.accept)
-				? [
-						h.p
-							.class(cn(note, "phone:text-center"))
-							.children(
-								Option.exists(turn.rejection, ({ kind }) => kind === "unaffordable")
-									? "You don't have those cards."
-									: "You cannot accept this offer.",
-							),
-					]
-				: []),
-			// The slip covers the hand there, and the answer depends on it.
-			...(held(hand).length > 0
-				? [
-						h.p
-							.attr("data-slot", "slip-hand")
-							.class(cn(slipLine, "hidden min-h-8 justify-center text-16 low:flex"))
-							.children(
-								h.span.class(cn("sr-only")).children(`You have ${formatCards(hand)}`),
-								h.span.attr("aria-hidden", "true").children("You have"),
-								...Array.map(held(hand), resource =>
-									h.span
-										.key(resource)
-										.attr("aria-hidden", "true")
-										.class(cn("inline-flex items-center gap-1 font-extrabold tabular-nums"))
-										.children(
-											h.span
-												.class(
-													cn(
-														cardFace({ resource }),
-														"grid h-7.5 w-5.5 place-items-center rounded p-px",
-													),
-												)
-												.children(glyph(h, resource)),
-											String(hand[resource]),
-										),
-								),
-							),
-					]
-				: []),
-			h.div.class(cn("mt-3 flex items-center gap-2 low:mt-2 phone:*:flex-1")).children(
-				...turn.accept.pipe(
-					Option.map(attempt =>
-						h.button
-							.id("trade-accept")
-							.attr("type", "button")
-							.class(button({ tone: "main", size: "tight" }))
-							.disabled(busy || turn.current.kind === "accepted")
-							.on("click", Message.AttemptedTurn({ attempt }))
-							.children(turn.current.kind === "accepted" ? "Accepted" : "Accept"),
+	return [
+		h.div
+			.attr("aria-live", "polite")
+			.class(cn("phone:flex phone:flex-wrap phone:justify-center phone:gap-x-1.75"))
+			.children(
+				h.p
+					.class(slipLine)
+					.children(
+						h.strong.children(seatName(offer.from)),
+						" gives you ",
+						cardRow(h, offer.terms.give),
 					),
-					Option.toArray,
-				),
-				...turn.counter.pipe(
-					Option.map(() =>
-						draft
-							.open(
-								h.button
-									.id("trade-counter")
-									.attr("type", "button")
-									.class(button({ size: "tight" })),
-							)
-							.children("Counter"),
-					),
-					Option.toArray,
-				),
-				h.button
-					.ref(TradeClose.at("recipient"))
-					.id("trade-close-recipient")
-					.attr("type", "button")
-					.class(button({ tone: "quiet", size: "tight" }))
-					.disabled(busy || turn.current.kind === "declined")
-					.on("click", Message.AttemptedTurn({ attempt: turn.decline }))
-					.children("Decline"),
+				h.p.class(slipLine).children("for your ", cardRow(h, offer.terms.receive)),
 			),
-		)
+		h.div.class(cn("phone:text-center phone:*:justify-center")).children(ownAnswer(input)),
+		...(Option.isNone(turn.accept)
+			? [
+					h.p
+						.class(cn(note, "phone:text-center"))
+						.children(
+							Option.exists(turn.rejection, ({ kind }) => kind === "unaffordable")
+								? "You don't have those cards."
+								: "You cannot accept this offer.",
+						),
+				]
+			: []),
+		// The slip covers the hand there, and the answer depends on it.
+		...(held(hand).length > 0
+			? [
+					h.p
+						.attr("data-slot", "slip-hand")
+						.class(cn(slipLine, "hidden min-h-8 justify-center text-16 low:flex"))
+						.children(
+							h.span.class(cn("sr-only")).children(`You have ${formatCards(hand)}`),
+							h.span.attr("aria-hidden", "true").children("You have"),
+							...Array.map(held(hand), resource =>
+								h.span
+									.key(resource)
+									.attr("aria-hidden", "true")
+									.class(cn("inline-flex items-center gap-1 font-extrabold tabular-nums"))
+									.children(
+										h.span
+											.class(
+												cn(
+													cardFace({ resource }),
+													"grid h-7.5 w-5.5 place-items-center rounded p-px",
+												),
+											)
+											.children(glyph(h, resource)),
+										String(hand[resource]),
+									),
+							),
+						),
+				]
+			: []),
+		h.div.class(cn("mt-3 flex items-center gap-2 low:mt-2 phone:*:flex-1")).children(
+			...turn.accept.pipe(
+				Option.map(attempt =>
+					h.button
+						.id("trade-accept")
+						.attr("type", "button")
+						.class(button({ tone: "main", size: "tight" }))
+						.disabled(busy || turn.current.kind === "accepted")
+						.on("click", Message.AttemptedTurn({ attempt }))
+						.children(turn.current.kind === "accepted" ? "Accepted" : "Accept"),
+				),
+				Option.toArray,
+			),
+			...turn.counter.pipe(
+				Option.map(() =>
+					draft
+						.open(
+							h.button
+								.id("trade-counter")
+								.attr("type", "button")
+								.class(button({ size: "tight" })),
+						)
+						.children("Counter"),
+				),
+				Option.toArray,
+			),
+			h.button
+				.ref(TradeClose.at("recipient"))
+				.id("trade-close-recipient")
+				.attr("type", "button")
+				.class(button({ tone: "quiet", size: "tight" }))
+				.disabled(busy || turn.current.kind === "declined")
+				.on("click", Message.AttemptedTurn({ attempt: turn.decline }))
+				.children("Decline"),
+		),
+	]
 }
+
+type OfferPromptInput = {
+	readonly view: PlayerView
+	/** The player whose place this is. */
+	readonly from: SeatId
+	readonly draft: Draft
+	readonly busy: boolean
+	/** The bubble at that player's place. A phone brings the slip down to the thumbs instead. */
+	readonly bubble: Div
+	readonly h: Html.H<Message>
+}
+
+/** Whether the offer on the table is `from`'s, and this seat has yet to put its own trade over it. */
+export const isOffering = ({
+	view,
+	from,
+	draft,
+}: Pick<OfferPromptInput, "view" | "from" | "draft">) =>
+	view.turn.kind === "responding" &&
+	Option.exists(offerOf(view), offer => offer.from === from) &&
+	// The trade mat holds the same cards, so the slip makes room for it.
+	Option.isNone(draft.terms)
+
+/** An offer to this seat, on a slip pushed over from the player who made it. */
+export const offerSlip = ({ view, from, draft, busy, bubble, h }: OfferPromptInput) =>
+	Prompt(h, {
+		key: `offer-${from}`,
+		props: { id: `offer-${from}`, asks: isOffering({ view, from, draft }), view, busy },
+		view: sheet =>
+			sheetView({
+				sheet,
+				frame: Option.some(bubble),
+				surface: h.div
+					.attr("data-slot", "trade-slip")
+					.attr("aria-label", `${seatName(from)}'s offer`)
+					.class(cn(paper, "w-max max-w-85 px-4 pt-3 pb-4.5 phone:sheet")),
+				h,
+				children: sheet.asked.pipe(
+					Option.flatMap(({ view, busy }) =>
+						Option.map(offerOf(view), offer => ({ view, busy, offer })),
+					),
+					Option.match({
+						onNone: () => [],
+						onSome: ({ view: { turn, own }, busy, offer }) =>
+							turn.kind === "responding"
+								? offerWords({ offer, turn, hand: own.hand, draft, busy, h })
+								: [],
+					}),
+				),
+			}),
+	})

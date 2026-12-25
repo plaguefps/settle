@@ -290,15 +290,12 @@ describe("audio cues and controls", () => {
 			)
 
 			yield* tab.expect(muteToggle).toHaveText("Mute")
-			yield* tab.expect(muteToggle).toHaveAttribute("aria-pressed", "false")
 
 			yield* tab.click(muteToggle)
 			yield* tab.expect(muteToggle).toHaveText("Unmute")
-			yield* tab.expect(muteToggle).toHaveAttribute("aria-pressed", "true")
 
 			yield* tab.click(muteToggle)
 			yield* tab.expect(muteToggle).toHaveText("Mute")
-			yield* tab.expect(muteToggle).toHaveAttribute("aria-pressed", "false")
 
 			expect(room.sounds).toEqual([
 				{ kind: "mute", muted: true },

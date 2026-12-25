@@ -34,11 +34,11 @@ const corner = (model: AppModel, h: Html.H<Message>) =>
 			...(Option.isSome(screenOf(model))
 				? [historyPopover({ log: model.log, open: model.historyOpen, h })]
 				: []),
+			// Its name says what a press does, so it reports no pressed state beside it.
 			h.button
 				.key("mute")
 				.id("mute-toggle")
 				.attr("type", "button")
-				.attr("aria-pressed", model.muted ? "true" : "false")
 				.class(cornerButton)
 				.on("click", Message.ClickedToggleMute())
 				.children(model.muted ? "Unmute" : "Mute"),

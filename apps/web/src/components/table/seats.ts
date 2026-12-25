@@ -16,6 +16,7 @@ import { pointsOf, type Screen, type Table } from "../../app/table/screen"
 import { pieceArt } from "../../canvas/solids"
 import { cn } from "../../lib/cn"
 import { nameFor } from "../../lib/wording"
+import { type Div } from "../ui/sheet"
 import { countChip, dot } from "../ui/styles"
 import { racesOf, type Races } from "./awards"
 
@@ -287,8 +288,9 @@ const spares = (h: Html.H<Message>, { color, supply }: Player) =>
 			}),
 		)
 
+/** What they say lies over your side and the dice, as long as it is in sight. */
 const seatAt = cva(
-	"relative grid justify-items-center self-center justify-self-center phone:w-full phone:self-start phone:px-0.75",
+	"relative grid justify-items-center self-center justify-self-center phone:w-full phone:self-start phone:px-0.75 z-2 has-data-[slot=speech]:z-6 phone:has-data-[slot=speech]:z-auto",
 	{
 		variants: {
 			place: {
@@ -296,8 +298,6 @@ const seatAt = cva(
 				north: "area-north tablet:-translate-x-8.5",
 				east: "area-east",
 			},
-			/** What they say lies over your side and the dice. */
-			speaking: { true: "z-6 phone:z-auto", false: "z-2" },
 		},
 	},
 )
@@ -317,9 +317,13 @@ const setting = cva(
 
 /** What a player says about the offer on the table: their own offer, or an answer to yours. */
 export type Speech = {
-	readonly kind: "offer" | "answer"
-	readonly words: View.Content<Message>
+	/** Their answer to this seat's offer. */
+	readonly answer: Option.Option<View.Content<Message>>
+	/** Their own offer, drawn in the bubble it is given. It is there to slide away once it is over. */
+	readonly offer: Option.Option<(bubble: Div) => View.Content<Message>>
 }
+
+export const silent: Speech = { answer: Option.none(), offer: Option.none() }
 
 /** It hangs under their place, and stays inside the window. */
 const speechAt = cva("absolute top-full z-10 mt-1 animate-bubble", {
@@ -338,10 +342,23 @@ const speechAt = cva("absolute top-full z-10 mt-1 animate-bubble", {
 	},
 })
 
+type BubbleInput = {
+	readonly place: SeatInput["place"]
+	readonly kind: "answer" | "offer"
+	readonly h: Html.H<Message>
+}
+
+const bubble = ({ place, kind, h }: BubbleInput) =>
+	h.div
+		.key(kind)
+		.attr("data-slot", "speech")
+		.attr("data-place", place)
+		.class(speechAt({ place, kind }))
+
 type SeatInput = {
 	readonly player: Player
 	readonly place: Exclude<Place, "mine">
-	readonly speech: Option.Option<Speech>
+	readonly speech: Speech
 	readonly h: Html.H<Message>
 }
 
@@ -354,7 +371,7 @@ export const seat = ({ player, place, speech, h }: SeatInput) =>
 		.attr("data-place", place)
 		.attr("aria-label", player.name)
 		.attr("aria-current", player.active ? "true" : "false")
-		.class(seatAt({ place, speaking: Option.isSome(speech) }))
+		.class(seatAt({ place }))
 		.children(
 			h.div
 				.class(setting({ place }))
@@ -365,15 +382,12 @@ export const seat = ({ player, place, speech, h }: SeatInput) =>
 					racesOf({ seat: player, abreast: true, h }),
 					...gainBadge(h, player, cn("phone:left-1/2 phone:-ml-14")),
 				),
-			...speech.pipe(
-				Option.map(({ kind, words }) =>
-					h.div
-						.key(kind)
-						.attr("data-slot", "speech")
-						.attr("data-place", place)
-						.class(speechAt({ place, kind }))
-						.children(words),
-				),
+			...speech.answer.pipe(
+				Option.map(words => bubble({ place, kind: "answer", h }).children(words)),
+				Option.toArray,
+			),
+			...speech.offer.pipe(
+				Option.map(offer => offer(bubble({ place, kind: "offer", h }))),
 				Option.toArray,
 			),
 		)

@@ -7,6 +7,7 @@ import {
 } from "@settle/game-engine"
 import { cva } from "class-variance-authority"
 import { Array, Option } from "effect"
+import { Toggle } from "effect/ui/kit"
 import { Message } from "../../app/message"
 import { PieceButton } from "../../app/refs"
 import { type Screen } from "../../app/table/screen"
@@ -122,16 +123,13 @@ const pieceSupply = ({ screen, player, h }: TrayInput) =>
 			onSome: turn => {
 				const buildable = Array.some(turn.builds, ({ target }) => target.kind === kind)
 
-				return h.button
-					.key(kind)
-					.ref(PieceButton.at(kind))
-					.id(`build-${kind}`)
+				return Toggle(h, {
+					element: h.button.key(kind).ref(PieceButton.at(kind)).id(`build-${kind}`),
+					props: { pressed: chosen, disabled: screen.busy || !buildable },
+					onToggle: () => Message.ClickedPiece({ kind }),
+				})
 					.attr("data-piece", kind)
-					.attr("type", "button")
-					.attr("aria-pressed", chosen ? "true" : "false")
 					.class(supply({ chosen }))
-					.disabled(screen.busy || !buildable)
-					.on("click", Message.ClickedPiece({ kind }))
 					.children(
 						...(buildable
 							? face(chosen ? "chosen" : "ready")

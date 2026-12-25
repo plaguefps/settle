@@ -876,11 +876,18 @@ const chooseResources = (page, press) =>
 	Effect.gen(function* () {
 		const wanted = page.locator("[id^=choose-]:not(#choose-cancel):enabled").first()
 
-		const asked = yield* p(() => page.locator("#card-choice p").textContent())
+		const asked = yield* p(() => page.locator("#card-choice h2").textContent())
 
 		// A Year of Plenty takes two cards, and only the second one plays it.
 		if (Str.startsWith("Take two cards")(asked)) yield* p(() => press(wanted))
 		yield* act(page, () => press(wanted))
+	})
+
+/** Puts an open card back with Escape, and waits until it has gone, as a player would before the next key. */
+const putCardBack = page =>
+	Effect.gen(function* () {
+		yield* p(() => page.keyboard.press("Escape"))
+		yield* p(() => page.locator("#card-reader").waitFor({ state: "detached" }))
 	})
 
 /** Presses a card in the hand by its right side: in a full hand the left lies under the card before it. */
@@ -902,7 +909,7 @@ const playCard = (seat, tally) =>
 			const play = page.locator(`#play-${card}`)
 
 			if (!(yield* usable(play))) {
-				yield* p(() => page.keyboard.press("Escape"))
+				yield* putCardBack(page)
 				continue
 			}
 
@@ -939,6 +946,7 @@ const goalFor = (supply, settlementTargets, deck) => {
 const enterTrade = (page, opener, give, get) =>
 	Effect.gen(function* () {
 		yield* p(() => page.locator(opener).click())
+		yield* waitFocus(page, "trade-builder")
 
 		for (const [side, cards] of [
 			["give", give],
@@ -1352,6 +1360,9 @@ const keyboardSeven = (seats, actor) =>
 
 			const seat = owing[owing.length - 1]
 			yield* waitFocus(seat.page, "discard-hand")
+			// The game waits for these cards, so the sheet that asks for them cannot be put away.
+			yield* p(() => seat.page.keyboard.press("Escape"))
+			yield* waitFocus(seat.page, "discard-hand")
 			const owes = yield* recordFocus(seats, `seat ${seat.id} owes a discard`)
 			steps.push(owes)
 
@@ -1402,7 +1413,7 @@ const plentyReady = page =>
 		if (!(yield* usable(held))) return false
 		yield* pressHeld(held)
 		const ready = yield* usable(page.locator("#play-year-of-plenty"))
-		yield* p(() => page.keyboard.press("Escape"))
+		yield* putCardBack(page)
 
 		return ready
 	})

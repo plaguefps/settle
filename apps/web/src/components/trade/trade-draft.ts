@@ -13,21 +13,14 @@ import {
 import { Resource } from "@settle/game-model"
 import { Array, Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
-import { Html, HtmlSubscription } from "effect/ui/html"
+import { Html } from "effect/ui/html"
+import { Drawer } from "effect/ui/kit"
 import { focusOn } from "../../app/refs"
 import { addCard, takeCard, cardsOf, covers, noCards, totalOf } from "../../lib/cards"
+import { isKeyPress, sheetEvents, sheetProps } from "../ui/sheet"
 import { noMenu, onRightClick } from "../ui/stepper"
 
 const TradeSide = Schema.Literals(["give", "receive"])
-
-const TradeDraftMessage = UiSchema.TaggedEnum({
-	ClickedOpen: { key: Schema.String, terms: Schema.Option(TradeTerms) },
-	ClickedAdd: { side: TradeSide, resource: Resource },
-	ClickedRemove: { side: TradeSide, resource: Resource },
-	ClickedBank: {},
-	ClickedSend: {},
-	ClickedCancel: {},
-})
 
 export const TradeDraftEvents = UiSchema.TaggedEnum({ Submitted: { attempt: TurnAttempt } })
 
@@ -50,13 +43,29 @@ const TradeDraftProps = Schema.Struct({
 
 type Props = typeof TradeDraftProps.Type
 
-const TradeDraftModel = Schema.Struct({
-	opened: Schema.Option(
-		Schema.Struct({ at: Schema.String, key: Schema.String, terms: TradeTerms }),
-	),
+const TradeDraftMessage = UiSchema.TaggedEnum({
+	ClickedOpen: { key: Schema.String, terms: Schema.Option(TradeTerms), byKey: Schema.Boolean },
+	ClickedAdd: { side: TradeSide, resource: Resource },
+	ClickedRemove: { side: TradeSide, resource: Resource },
+	ClickedBank: {},
+	ClickedSend: {},
+	ClickedCancel: {},
+	/** A newer view put the builder away, which was open on `on`. */
+	ChangedView: { on: TradeDraftProps },
 })
 
-const TradeBuilder = Html.ref("TradeBuilder", "div")
+const TradeDraftModel = Schema.Struct({
+	opened: Schema.Option(
+		Schema.Struct({
+			at: Schema.String,
+			key: Schema.String,
+			terms: TradeTerms,
+			byKey: Schema.Boolean,
+		}),
+	),
+	/** What the builder last held, which it still shows while it slides away. */
+	left: Schema.Option(Schema.Struct({ on: TradeDraftProps, terms: TradeTerms })),
+})
 
 const TradeOpener = Html.ref("TradeOpener", "button")
 
@@ -66,6 +75,15 @@ const shown = (model: typeof TradeDraftModel.Type, { at }: Pick<Props, "at">) =>
 		Option.filter(opened => opened.at === at),
 		Option.map(opened => opened.terms),
 	)
+
+/** The model once the builder that was open on `on` is away. */
+const putAway = (
+	model: typeof TradeDraftModel.Type,
+	on: Props,
+): Partial<typeof TradeDraftModel.Type> => ({
+	opened: Option.none(),
+	left: Option.map(shown(model, on), terms => ({ on, terms })),
+})
 
 /**
  * Whether one more card fits a side. A seat gives only cards it holds. No
@@ -163,12 +181,15 @@ export const TradeDraft = Html.component({
 	message: TradeDraftMessage,
 	events: TradeDraftEvents,
 }).make({
-	init: () => ({ opened: Option.none() }),
+	init: () => ({ opened: Option.none(), left: Option.none() }),
+	onPropsChange: (props, previous) =>
+		// oxlint-disable-next-line anti-slop-effect/no-nullish-absence -- Effect UI reads `undefined` as no message.
+		props.at === previous.at ? undefined : TradeDraftMessage.ChangedView({ on: previous }),
 	update: {
-		ClickedOpen: ($, { key, terms }) =>
+		ClickedOpen: ($, { key, terms, byKey }) =>
 			$.evolve({
-				opened: Option.some({ at: $.props.at, key, terms: startOf(terms, $.props) }),
-			}).run(focusOn(TradeBuilder)),
+				opened: Option.some({ at: $.props.at, key, terms: startOf(terms, $.props), byKey }),
+			}),
 		ClickedAdd: ($, { side, resource }) =>
 			$.model.opened.pipe(
 				Option.filter(
@@ -221,75 +242,107 @@ export const TradeDraft = Html.component({
 				onSome: opened => opened.key,
 			})
 
-			return $.evolve({ opened: Option.none() }).run(focusOn(TradeOpener.at(key)))
+			return $.evolve(putAway($.model, $.props)).run(focusOn(TradeOpener.at(key)))
 		},
+		ChangedView: ($, { on }) =>
+			Option.isSome(shown($.model, on)) ? $.evolve(putAway($.model, on)) : $.model,
 	},
-	subscriptions: ({ model, props }) => [
-		Option.isSome(shown(model, props)) &&
-			HtmlSubscription.shortcuts([{ key: "Escape", message: TradeDraftMessage.ClickedCancel() }]),
-	],
 	parts: (p, model) => {
 		const { busy, hand } = p.props
 		const terms = shown(model, p.props)
 
-		return {
-			/** The terms entered so far, while the builder is open. */
-			terms,
-			/** How many cards the bank pays for the ones given, once they fit its rates. */
-			bankOffer: Option.flatMap(terms, terms => bankOffer(terms, p.props)),
-			open: p.part("button", b =>
-				b
-					.ref(TradeOpener.at("default"))
-					.disabled(busy || totalOf(hand) === 0)
-					.on("click", TradeDraftMessage.ClickedOpen({ key: "default", terms: Option.none() })),
-			),
-			openWith: p.part("button", (b, key: string, initial: TradeTerms) =>
-				b
-					.ref(TradeOpener.at(key))
-					.disabled(busy || totalOf(hand) === 0)
-					.on("click", TradeDraftMessage.ClickedOpen({ key, terms: Option.some(initial) })),
-			),
-			builder: p.part("div", b => b.ref(TradeBuilder).attr("tabindex", String(-1))),
-			/** Holds a card's buttons. A right click anywhere on it takes one back. */
-			kind: p.part("div", (b, side: typeof TradeSide.Type, resource: Resource) =>
-				b.on(
-					"contextmenu",
-					onRightClick({ message: TradeDraftMessage.ClickedRemove({ side, resource }), busy }),
-					noMenu,
+		/** What the builder shows: the open terms, or the last ones while it slides away. */
+		const drawn = terms.pipe(
+			Option.map(terms => ({ on: p.props, terms })),
+			Option.orElse(() => model.left),
+		)
+
+		return p.child(Drawer, {
+			props: sheetProps({
+				id: "trade-builder",
+				open: Option.isSome(terms),
+				focusedBy: Option.exists(model.opened, ({ byKey }) => byKey) ? "keyboard" : "pointer",
+			}),
+			onEmit: sheetEvents(() => TradeDraftMessage.ClickedCancel()),
+			parts: sheet => ({
+				/** The terms entered so far, while the builder is open. */
+				terms,
+				sheet,
+				drawn,
+				/** How many cards the bank pays for the ones given, once they fit its rates. */
+				bankOffer: Option.flatMap(drawn, ({ on, terms }) => bankOffer(terms, on)),
+				open: p.part("button", b =>
+					b
+						.ref(TradeOpener.at("default"))
+						.disabled(busy || totalOf(hand) === 0)
+						.on("click", event =>
+							TradeDraftMessage.ClickedOpen({
+								key: "default",
+								terms: Option.none(),
+								byKey: isKeyPress(event),
+							}),
+						),
 				),
-			),
-			add: p.part("button", (b, side: typeof TradeSide.Type, resource: Resource) =>
-				b
-					.disabled(busy || !Option.exists(terms, terms => fits(terms, hand, side, resource)))
-					.on("click", TradeDraftMessage.ClickedAdd({ side, resource })),
-			),
-			remove: p.part("button", (b, side: typeof TradeSide.Type, resource: Resource) =>
-				b.disabled(busy).on("click", TradeDraftMessage.ClickedRemove({ side, resource })),
-			),
-			bank: p.part("button", b =>
-				b
-					.disabled(
-						busy ||
-							terms.pipe(
-								Option.flatMap(terms => exchangeOf(terms, p.props)),
-								Option.isNone,
+				openWith: p.part("button", (b, key: string, initial: TradeTerms) =>
+					b
+						.ref(TradeOpener.at(key))
+						.disabled(busy || totalOf(hand) === 0)
+						.on("click", event =>
+							TradeDraftMessage.ClickedOpen({
+								key,
+								terms: Option.some(initial),
+								byKey: isKeyPress(event),
+							}),
+						),
+				),
+				/** Holds a card's buttons. A right click anywhere on it takes one back. */
+				kind: p.part("div", (b, side: typeof TradeSide.Type, resource: Resource) =>
+					b.on(
+						"contextmenu",
+						onRightClick({
+							message: TradeDraftMessage.ClickedRemove({ side, resource }),
+							busy: Option.exists(drawn, ({ on }) => on.busy),
+						}),
+						noMenu,
+					),
+				),
+				add: p.part("button", (b, side: typeof TradeSide.Type, resource: Resource) =>
+					b
+						.disabled(
+							!Option.exists(
+								drawn,
+								({ on, terms }) => !on.busy && fits(terms, on.hand, side, resource),
 							),
-					)
-					.on("click", TradeDraftMessage.ClickedBank()),
-			),
-			send: p.part("button", b =>
-				b
-					.disabled(
-						busy ||
-							terms.pipe(
-								Option.flatMap(terms => offerAttempt(terms, p.props)),
-								Option.isNone,
+						)
+						.on("click", TradeDraftMessage.ClickedAdd({ side, resource })),
+				),
+				remove: p.part("button", (b, side: typeof TradeSide.Type, resource: Resource) =>
+					b
+						.disabled(Option.exists(drawn, ({ on }) => on.busy))
+						.on("click", TradeDraftMessage.ClickedRemove({ side, resource })),
+				),
+				bank: p.part("button", b =>
+					b
+						.disabled(
+							!Option.exists(
+								drawn,
+								({ on, terms }) => !on.busy && Option.isSome(exchangeOf(terms, on)),
 							),
-					)
-					.on("click", TradeDraftMessage.ClickedSend()),
-			),
-			cancel: p.part("button", b => b.on("click", TradeDraftMessage.ClickedCancel())),
-		}
+						)
+						.on("click", TradeDraftMessage.ClickedBank()),
+				),
+				send: p.part("button", b =>
+					b
+						.disabled(
+							!Option.exists(
+								drawn,
+								({ on, terms }) => !on.busy && Option.isSome(offerAttempt(terms, on)),
+							),
+						)
+						.on("click", TradeDraftMessage.ClickedSend()),
+				),
+			}),
+		})
 	},
 })
 

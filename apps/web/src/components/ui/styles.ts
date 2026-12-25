@@ -69,7 +69,7 @@ export const paper = cn("rounded-2xl bg-paper text-ink shadow-paper")
 
 /** The larger sheet a player works on, such as a trade. */
 export const mat = cn(
-	"mat-width w-max rounded-3xl bg-paper px-4.5 pt-4 pb-5 text-ink shadow-mat phone:sheet",
+	"mat-width w-max rounded-3xl bg-paper px-4.5 pt-4 pb-5 text-ink shadow-mat not-phone:animate-slip phone:sheet",
 )
 
 export const matTitle = cn("mb-2.5 text-center text-18 font-bold phone:mb-1.5")

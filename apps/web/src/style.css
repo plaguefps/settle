@@ -869,11 +869,11 @@
 	position: absolute;
 	inset: auto 0 0;
 	z-index: calc(10 - var(--toast-index, 0));
-	transform: translate(
-			var(--toast-swipe-movement-x, 0),
-			calc(var(--toast-index, 0) * var(--grow) * 10px)
-		)
-		scale(calc(1 - var(--toast-index, 0) * 0.05));
+	/* Its place in the pile, which a finger moves it from. */
+	--place: calc(var(--toast-index, 0) * var(--grow) * 10px);
+	--held-x: var(--toast-swipe-movement-x, 0px);
+	--held-y: calc(var(--place) + var(--toast-swipe-movement-y, 0px));
+	transform: translate(var(--held-x), var(--held-y)) scale(calc(1 - var(--toast-index, 0) * 0.05));
 	transform-origin: bottom;
 	@media (width <= 960px) {
 		inset: 0 0 auto;
@@ -889,10 +889,8 @@
 		z-index: -1;
 	}
 	[data-expanded] > & {
-		transform: translate(
-			var(--toast-swipe-movement-x, 0),
-			calc((var(--toast-offset-y, 0px) + var(--toast-index, 0) * 10px) * var(--grow))
-		);
+		--place: calc((var(--toast-offset-y, 0px) + var(--toast-index, 0) * 10px) * var(--grow));
+		transform: translate(var(--held-x), var(--held-y));
 	}
 	&[data-starting-style] {
 		opacity: 0;
@@ -903,10 +901,13 @@
 		transition-duration: 160ms;
 	}
 	&[data-ending-style][data-swipe-direction="right"] {
-		transform: translateX(110%);
+		transform: translate(110%, var(--held-y));
 	}
 	&[data-ending-style][data-swipe-direction="left"] {
-		transform: translateX(-110%);
+		transform: translate(-110%, var(--held-y));
+	}
+	&[data-ending-style][data-swipe-direction="up"] {
+		transform: translateY(calc(var(--held-y) - 110%));
 	}
 	&[data-limited] {
 		opacity: 0;

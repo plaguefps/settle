@@ -372,58 +372,119 @@ const hills = <M>(h: Html.H<M>) => [
 
 const slate = "#2c3448"
 
-const peak = <M>(h: Html.H<M>, spot: Spot) =>
+/** The faces of a mountain, from the sunny side round to the shadow. */
+const rock = { bright: "#c3cde0", lit: "#a9b5cd", mid: "#7f8caa", dark: "#606c8a" } as const
+
+const snow = { lit: "#ffffff", dark: "#c6d5ee" } as const
+
+/** A mountain with one high summit. */
+const summit = <M>(h: Html.H<M>, spot: Spot) =>
 	standing(h, spot, [
 		outlined(h, {
-			d: "M-30 2-23-11-18-15-11-31-6-36 0-46 7-35 12-31 19-15 24-10 30 2",
-			fill: "#a3afc8",
+			d: "M-34 4-25-14-20-17-13-33-8-37 0-54 6-43 11-39 17-24 23-19 35 4",
+			fill: rock.lit,
 			line: slate,
 			width: 2,
 		}),
-		patch(h, { d: "M0-46 7-35 12-31 19-15 24-10 30 2H4L8-9 1-17 5-28-1-35Z", fill: "#66728f" }),
-		patch(h, { d: "M4 2 8-9 1-17 5-28 11-19 13-8 18 2Z", fill: "#7b88a6" }),
-		line(h, { d: "M-14-15-9-7-13 0M-7-20-3-12", color: "#7d8aa8", width: 1.4 }),
-		// Snow, whiter on the sunny side.
+		patch(h, { d: "M-13-33-20-17-25-14-33 3H-24L-16-10-12-14-9-24Z", fill: rock.bright }),
 		patch(h, {
-			d: "M0-46 7-35 12-31 14.500-25 9-28 6-21 1-27-3-19-7-26-13.500-24.500-11-31-6-36Z",
-			fill: "#ffffff",
+			d: "M0-54 6-43 11-39 17-24 23-19 34.500 3.500H6L10-10 2-19 6-31-1-42Z",
+			fill: rock.dark,
 		}),
-		patch(h, { d: "M0-46 7-35 12-31 14.500-25 9-28 6-21 3-25 4-31-1-36Z", fill: "#c6d5ee" }),
+		patch(h, { d: "M6-31 2-19 10-10 6 4H18L15-8 19-13 11-21 12-29Z", fill: rock.mid }),
+		line(h, { d: "M-6-16-2-9-6-1M-14-2-11 2", color: rock.mid, width: 1.4 }),
+		patch(h, {
+			d: "M0-54 6-43 11-39 14.500-30 10-33 6-25 1-33-3-23-7-30-14-29.500-13-33-8-37Z",
+			fill: snow.lit,
+		}),
+		patch(h, {
+			d: "M0-54 6-43 11-39 14.500-30 10-33 6-25 3-30 4-37-1-42Z",
+			fill: snow.dark,
+		}),
 	])
 
-/** Blue crystals in a boulder, as the ore card has them. */
-const crystals = <M>(h: Html.H<M>, spot: Spot) =>
+/** A mountain with a lower peak on its sunny shoulder. */
+const twinPeaks = <M>(h: Html.H<M>, spot: Spot) =>
 	standing(h, spot, [
-		shade(h, slate, 12),
 		outlined(h, {
-			d: "M-6-3-8-13-5-17-2-13-1-4ZM-1-4 0-18 3.500-22 7-17 5-4ZM5-4 9-12 12.500-13 12-8 9-3Z",
-			fill: "#7fd3f7",
+			d: "M-30 4-22-14-16-19-11-33-5-27 3-47 9-36 13-33 18-17 23-12 30 4",
+			fill: rock.lit,
 			line: slate,
-			width: 1.5,
+			width: 2,
+		}),
+		patch(h, { d: "M-11-33-16-19-22-14-29 3H-20L-14-9-9-13-8-22Z", fill: rock.bright }),
+		patch(h, {
+			d: "M3-47 9-36 13-33 18-17 23-12 29.500 3.500H7L11-9 4-17 7-27 2-36Z",
+			fill: rock.dark,
 		}),
 		patch(h, {
-			d: "M3.500-22 7-17 5-4H3ZM-5-17-2-13-1-4H-4ZM12.500-13 12-8 9-3 7-4Z",
-			fill: "#3f97d3",
+			d: "M-11-33-5-27-2-20-5-12-9-17-8-24ZM7-27 4-17 11-9 7 4H16L15-7 18-11 12-18Z",
+			fill: rock.mid,
 		}),
+		line(h, { d: "M0-12-3-5 0 1M-14-3-12 1", color: rock.mid, width: 1.4 }),
+		patch(h, {
+			d: "M3-47 9-36 13-33 15-26.500 10-29 7-22 3-28-1-21-3.500-24-5-27ZM-11-33-5-27-6-23-9-26-13.500-25Z",
+			fill: snow.lit,
+		}),
+		patch(h, {
+			d: "M3-47 9-36 13-33 15-26.500 10-29 7-22 5-26 6-32 2-36Z",
+			fill: snow.dark,
+		}),
+	])
+
+/** A bare hill at the mountains' feet. */
+const foothill = <M>(h: Html.H<M>, spot: Spot) =>
+	standing(h, spot, [
 		outlined(h, {
-			d: "M-12 1-10-5-4-7 3-5 9-7 14-2 14 2Q0 5-12 1Z",
-			fill: "#5a6580",
+			d: "M-26 5-19-8-12-11-6-20 2-23 9-16 15-13 26 5",
+			fill: rock.lit,
+			line: slate,
+			width: 2,
+		}),
+		patch(h, { d: "M-6-20-12-11-19-8-25 4H-15L-10-5-5-9Z", fill: rock.bright }),
+		patch(h, { d: "M2-23 9-16 15-13 25.500 4.500H6L9-5 2-10 4-17Z", fill: rock.dark }),
+		line(h, { d: "M-3-6-6 0M13-6 16 0", color: "#7683a1", width: 1.4 }),
+	])
+
+const fallenStone = <M>(h: Html.H<M>, spot: Spot) =>
+	standing(h, spot, [
+		shade(h, slate, 8),
+		outlined(h, {
+			d: "M-7 0-6-5-2-8 3-7 7-3 7 0Z",
+			fill: "#8f9bb7",
 			line: slate,
 			width: 1.5,
 		}),
-		patch(h, { d: "M-10-5-4-7 3-5 0-1-8 0Z", fill: "#8b97b3" }),
+		patch(h, { d: "M-6-5-2-8 3-7 0-4Z", fill: rock.bright }),
+		patch(h, { d: "M3-7 7-3 7 0H2L0-4Z", fill: rock.dark }),
 	])
 
 const mountains = <M>(h: Html.H<M>) => [
-	patch(h, { d: "M-52-60H52V60H-52Z", fill: "#8593b0" }),
-	patch(h, { d: "M-52 22Q-20 10 10 20T52 14V60H-52Z", fill: "#75839f" }),
-	peak(h, [0, -14, 0.95]),
-	peak(h, [-32, 5, 0.95]),
-	peak(h, [32, 6, 1]),
-	peak(h, [-1, 27, 1.05]),
-	peak(h, [-36, 45, 0.9]),
-	peak(h, [35, 45, 0.85]),
-	crystals(h, [-1, 47, 1.05]),
+	patch(h, { d: "M-52-60H52V60H-52Z", fill: "#93a1bd" }),
+	// A far ridge.
+	patch(h, {
+		d: "M-52-22-40-34-30-26-18-44-8-34 2-50 14-36 24-46 36-30 44-36 52-26V20H-52Z",
+		fill: "#a9b7d0",
+	}),
+	summit(h, [1, -9, 0.9]),
+	twinPeaks(h, [-35, 10, 1]),
+	summit(h, [36, 11, 0.92]),
+	// Broken slopes, over the feet of the back row.
+	patch(h, {
+		d: "M-52 5-45 11-37 3-27 13-19 7-8 17 2 9 12 17 21 7 29 14 38 4 46 12 52 6V60H-52Z",
+		fill: "#7986a4",
+	}),
+	patch(h, {
+		d: "M-52 5-45 11-50 30H-52ZM-37 3-27 13-32 30-44 22ZM-19 7-8 17-12 34-26 24ZM2 9 12 17 8 34-4 24ZM21 7 29 14 26 34 14 24ZM38 4 46 12 44 34 32 22Z",
+		fill: "#8f9cb8",
+	}),
+	foothill(h, [-3, 44, 1.05]),
+	summit(h, [-34, 50, 0.86]),
+	twinPeaks(h, [33, 50, 0.92]),
+	patch(h, { d: "M-52 47-36 43-18 48 0 44 20 49 38 43 52 47V60H-52Z", fill: "#8290ae" }),
+	patch(h, { d: "M-52 53Q-20 47 6 53T52 52V60H-52Z", fill: "#9aa7c1" }),
+	fallenStone(h, [-9, 54, 0.75]),
+	fallenStone(h, [8, 51, 0.95]),
 ]
 
 const dune = "#8a5a22"

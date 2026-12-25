@@ -453,6 +453,21 @@ const targetsOf = page =>
 /** The button of one place. Its id holds colons, so it is found by attribute. */
 const targetButton = (page, id) => page.locator(`[id="target-${id}"]`)
 
+/** A point 22 board units under the middle of a road, or beside an upright one, where a hex begins. A road is 58 long. */
+const besideRoad = (page, id) =>
+	Effect.gen(function* () {
+		const [a, b] = yield* Effect.forEach(
+			id.match(/v:-?\d+:-?\d+/g),
+			vertex => canvasPoint(page, vertex),
+			{ concurrency: 1 },
+		)
+
+		return {
+			x: (a.x + b.x) / 2 - Math.sign(b.x - a.x || 1) * (b.y - a.y) * (22 / 58),
+			y: (a.y + b.y) / 2 + Math.abs(b.x - a.x) * (22 / 58),
+		}
+	})
+
 /** Places by a click on the board itself, at the point where the piece will stand. */
 const clickBoard = (page, id) =>
 	Effect.gen(function* () {
@@ -536,8 +551,18 @@ const placeSetup = (seats, count, input) =>
 						button.click()
 					}),
 				)
-			} else if (step === 2) {
+			} else if (step === 2 || step === 3) {
 				const point = yield* canvasPoint(page, target)
+
+				if (step === 3) {
+					yield* p(() => page.touchscreen.tap(point.x, point.y))
+					yield* p(() => page.locator("#build-here").waitFor())
+					// A tap beside the road, a little into the hex, lets go of it and neither builds nor picks another.
+					const beside = yield* besideRoad(page, target)
+					yield* p(() => page.touchscreen.tap(beside.x, beside.y))
+					yield* p(() => page.locator("#build-here").waitFor({ state: "detached" }))
+				}
+
 				// A finger's first tap only shows the piece there, and the second one builds it.
 				yield* p(() => page.touchscreen.tap(point.x, point.y))
 				yield* act(page, () => page.locator("#build-here").tap())

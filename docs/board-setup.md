@@ -1,6 +1,6 @@
-# Base CATAN board setup
+# Settle board setup
 
-Verified on November 9, 2026 against the publisher's [2025 sixth-edition English rulebook](https://www.catan.com/sites/default/files/2025-03/CN3081%20CATAN%E2%80%93The%20Game%20Rulebook%20secure%20%281%29.pdf), pages 3, 7, 8, 11, and 12. This reference covers the base game for three or four players.
+This reference covers Settle's board layout and setup for three or four players.
 
 ## Components
 

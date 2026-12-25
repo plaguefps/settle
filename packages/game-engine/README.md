@@ -1,6 +1,6 @@
 # Game engine
 
-`createSetup({ board, seatCount, generation })` starts local base Catan setup for
+`createSetup({ board, seatCount, generation })` starts Settle board setup for
 three or four fixed seats. `attemptPlacement({ setup, attempt })` returns an
 accepted setup or a rejection reason. `projectSetup(setup)` derives pieces,
 legal targets, supplies, resource hands, and progress.

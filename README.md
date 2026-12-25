@@ -1,6 +1,6 @@
 # Settle
 
-Settle is a browser-based adaptation of base Catan for three or four players. Friends play a complete game in a private room, each from their own browser, from initial placement through own-turn victory. Bots can fill empty seats, so one person can also play alone. The room runs on a local worker. It is not deployed yet.
+Settle is a free, browser-based alternative to Settlers of Catan for three or four players. Friends play a complete game in a private room, each from their own browser, from initial placement through own-turn victory. Bots can fill empty seats, so one person can also play alone. It is not deployed yet.
 
 ## Run locally
 

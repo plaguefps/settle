@@ -1,8 +1,13 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
+import * as Turso from "@alchemy.run/turso"
 import * as Alchemy from "alchemy"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
+import * as Layer from "effect/Layer"
 import Backend from "../apps/server/src/index.ts"
+
+/** Turso asks for a token only when a deploy reaches its database, never under `vpr dev`. */
+export const providers = Layer.merge(Cloudflare.providers(), Turso.providers())
 
 /**
  * Local and future cloud composition for rooms. The Vite site owns
@@ -11,7 +16,7 @@ import Backend from "../apps/server/src/index.ts"
  */
 export default Alchemy.Stack(
 	"Settle",
-	{ providers: Cloudflare.providers(), state: Alchemy.localState() },
+	{ providers, state: Alchemy.localState() },
 	Effect.gen(function* () {
 		const port = yield* Config.Port("SETTLE_DEV_PORT").pipe(Config.withDefault(5199))
 		// Relative to the working directory; the server integration suite runs from apps/server.

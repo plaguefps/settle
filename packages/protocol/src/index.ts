@@ -51,3 +51,5 @@ export {
 	RoomsGroup,
 	RoomsApi,
 } from "./rooms-api"
+
+export { Account, AccountsGroup, AccountsApi, authPath } from "./accounts-api"

@@ -1,9 +1,9 @@
 // oxlint-disable effecttsgo/unstable-api-usage -- the suite talks to the stack through effect/http and builds room paths from effect/http-api.
-import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as Test from "@alchemy.run/test/Vitest"
 import { NodeSocket } from "@effect/platform-node"
 import { type SeatId } from "@settle/game-engine"
 import {
+	AccountsApi,
 	type ClaimSeat,
 	ClaimedSeat,
 	ClientFrame,
@@ -28,9 +28,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Url from "effect/http/Url"
 import { expect } from "vite-plus/test"
-import Stack from "../../../infra/alchemy.run"
-
-const providers = Cloudflare.providers()
+import Stack, { providers } from "../../../infra/alchemy.run"
 
 const { test, beforeAll, afterAll, deploy, destroy } = Test.make({ providers, dev: true })
 
@@ -668,6 +666,25 @@ test(
 		yield* closeAll(four.seats)
 	}),
 	90_000,
+)
+
+test(
+	"a browser with no account, or a forged session, is a guest's",
+	Effect.gen(function* () {
+		const { url } = yield* stack
+		const origin = Option.getOrThrow(Option.fromNullishOr(url))
+
+		for (const cookie of ["", "__Secure-better-auth.session_token=forged.signature"]) {
+			const client = yield* HttpApiClient.make(AccountsApi, {
+				baseUrl: origin,
+				transformClient: HttpClient.mapRequest(HttpClientRequest.setHeader("Cookie", cookie)),
+			})
+
+			const guest = yield* client.accounts.current()
+			expect(guest).toEqual({ account: Option.none() })
+		}
+	}).pipe(Effect.provide(FetchHttpClient.layer), Effect.orDie),
+	60_000,
 )
 
 test(

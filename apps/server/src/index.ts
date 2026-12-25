@@ -1,6 +1,8 @@
 // oxlint-disable effecttsgo/unstable-api-usage -- Alchemy types Worker fetch handlers on effect/http, and the room endpoints are served from effect/http-api.
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import {
+	AccountsApi,
+	authPath,
 	ClaimSeat,
 	ForbiddenOrigin,
 	MalformedRequest,
@@ -23,7 +25,9 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Url from "effect/http/Url"
 import * as Path from "effect/Path"
+import { type Accounts, makeAccounts } from "./auth/accounts"
 import GameRoom, { clockScale } from "./durable-objects/game-room/game-room"
+import { accountsDatabase } from "./persistence/accounts-database"
 import { heldHashes } from "./seat-cookies"
 import {
 	type Crypto,
@@ -98,8 +102,8 @@ export type Rooms = {
 	) => Cloudflare.DurableObjectStub<Pick<GameRoom, "create" | "claim">>
 }
 
-/** The worker's handlers over `rooms`. Tests run it in-process over their own rooms. */
-export const roomRoutes = Effect.fnUntraced(function* (rooms: Rooms) {
+/** The worker's handlers over `rooms` and `accounts`. Tests run it in-process over their own. */
+export const workerRoutes = Effect.fnUntraced(function* (rooms: Rooms, accounts: Accounts) {
 	const crypto = yield* Effect.context<Crypto>()
 
 	const handlers = HttpApiBuilder.group(RoomsApi, "rooms", handlers =>
@@ -139,6 +143,13 @@ export const roomRoutes = Effect.fnUntraced(function* (rooms: Rooms) {
 			),
 	)
 
+	const accountHandlers = HttpApiBuilder.group(AccountsApi, "accounts", handlers =>
+		handlers.handle("current", () => Effect.map(accounts.current, account => ({ account }))),
+	)
+
+	/** Better Auth checks the origin and method of its own requests. */
+	const auth = HttpRouter.add("*", `${authPath}/*`, accounts.routes)
+
 	/**
 	 * The socket upgrade is not an API endpoint: the raw request, cookies and
 	 * upgrade headers included, goes to the room, which checks its origin and
@@ -163,8 +174,11 @@ export const roomRoutes = Effect.fnUntraced(function* (rooms: Rooms) {
 	const isolate = yield* Scope.make()
 
 	const routed = yield* HttpApiBuilder.layer(RoomsApi).pipe(
+		Layer.merge(HttpApiBuilder.layer(AccountsApi)),
 		Layer.merge(socket),
+		Layer.merge(auth),
 		Layer.provide(handlers),
+		Layer.provide(accountHandlers),
 		Layer.provide(sameOrigin),
 		Layer.provide(platform),
 		HttpRouter.toHttpEffect,
@@ -187,18 +201,24 @@ export const roomRoutes = Effect.fnUntraced(function* (rooms: Rooms) {
 })
 
 /**
- * HTTP entry for rooms. The site worker forwards `/api/*` here over a
+ * HTTP entry for rooms and accounts. The site worker forwards `/api/*` here over a
  * service binding; this worker has no public URL of its own.
  */
 export default class Backend extends Cloudflare.Worker<Backend>()(
 	"Backend",
-	{ main: import.meta.url, workersDev: false },
+	{
+		main: import.meta.url,
+		workersDev: false,
+		compatibility: { flags: ["nodejs_compat"] },
+	},
 	Effect.gen(function* () {
 		const rooms = yield* GameRoom
 		// Read during init so the deploy binds it into this worker's environment, where the
 		// rooms it hosts read it. Only the environment the stack runs in sets it.
 		yield* clockScale
 
-		return yield* roomRoutes(rooms)
-	}).pipe(Effect.provide(cryptoLayer)),
+		const accounts = yield* makeAccounts
+
+		return yield* workerRoutes(rooms, accounts)
+	}).pipe(Effect.provide(Layer.merge(cryptoLayer, accountsDatabase))),
 ) {}

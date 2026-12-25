@@ -4,14 +4,14 @@ Settle is a browser-based adaptation of base Catan for three or four players. Fr
 
 ## Run locally
 
-Use Node.js 26 or another version supported by `engines.node` in [package.json](package.json), and the Vite+ `vp` CLI.
+Use Node.js 26 or another version supported by `engines.node` in [package.json](package.json), the Vite+ `vp` CLI, and `sqld`, the local database server that comes with the [Turso CLI](https://docs.turso.tech/cli/installation). You need no Turso account.
 
 ```sh
 vp install --frozen-lockfile
 vpr dev
 ```
 
-Open the `url` it prints, [localhost:5199](http://localhost:5199) unless that port is taken. `vpr dev` starts the web site and the room worker together. `vpr dev:web` starts the site alone, which cannot create a room.
+Open the `url` it prints, [localhost:5199](http://localhost:5199) unless that port is taken. `vpr dev` starts the web site, the room worker and a local accounts database together. The database is a SQLite file under `.alchemy/accounts`; delete that directory while the stack is stopped to start over. `vpr dev:web` starts the site alone, which cannot create a room.
 
 ## Rooms and seats
 
@@ -24,6 +24,10 @@ Each browser shows only its own resources and development cards. Other seats app
 Every decision runs on a clock that every seat can see. When a clock runs out, the room makes that decision for the seat. If your turn runs out of time, it ends and you keep your cards. If you do nothing at all for two of your turns in a row, or for a whole turn of the initial placement, the room disconnects you for inactivity and a bot plays your seat from then on; every seat sees that you are away. Choose **Join again**, or open the invite link, to take your seat back where the bot left off. The page never reconnects on its own after an inactivity disconnect, and a page that lost its network while you were away does not take your seat back when the network returns: it shows the disconnect and waits for **Join again**.
 
 The game goes on without you only while another player is connected. When the last player leaves, alone with bots or not, the game pauses: no clock runs and no bot moves. The room stays open for one hour. Open the invite link within it and the game continues where it stopped, with the time each clock had left. After an hour with nobody connected the room is deleted, whether it is a lobby, a running game, or a finished one.
+
+## Accounts
+
+Nobody needs an account. The server can keep them, with [Better Auth](https://better-auth.com) over a [Turso](https://turso.tech) database, but there is no way to sign in yet. A seat belongs to the browser that joined, signed in or not, and the game goes on if the accounts database is down.
 
 ## Initial placement
 

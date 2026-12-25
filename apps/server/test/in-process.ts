@@ -1,4 +1,5 @@
 // oxlint-disable effecttsgo/unstable-api-usage -- the worker is served through effect/http, and its random bytes come from effect/crypto.
+import type { Accounts } from "../src/auth/accounts"
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { NodeCrypto } from "@effect/platform-node"
 import { RuntimeContext } from "alchemy/RuntimeContext"
@@ -19,7 +20,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import { vi } from "vite-plus/test"
 import { gameRoom } from "../src/durable-objects/game-room/game-room"
 import { readStored, type SocketSeat } from "../src/durable-objects/game-room/room-state"
-import { roomRoutes } from "../src/index"
+import { workerRoutes } from "../src/index"
 
 /** The page's side of a connection, as the network calls it. */
 export type Page = {
@@ -140,6 +141,12 @@ function WebSocketPair() {
 	const room = new RoomEnd()
 
 	return [new PageEnd(room), room]
+}
+
+/** Nobody here signs in, and nothing asks for Better Auth's own routes. */
+const guests: Accounts = {
+	routes: Effect.die(new Error("No sign-in here")),
+	current: Effect.succeedNone,
 }
 
 const switchingProtocols = 101
@@ -307,21 +314,24 @@ export const inProcessRoom = Effect.gen(function* () {
 
 	let named = Option.none<string>()
 
-	const { fetch } = yield* roomRoutes({
-		getByName: code => {
-			const only = Option.getOrElse(named, () => code)
+	const { fetch } = yield* workerRoutes(
+		{
+			getByName: code => {
+				const only = Option.getOrElse(named, () => code)
 
-			if (only !== code) throw new Error(`Only room ${only} runs here, not ${code}`)
-			named = Option.some(only)
+				if (only !== code) throw new Error(`Only room ${only} runs here, not ${code}`)
+				named = Option.some(only)
 
-			return {
-				create: hash => ask(room => room.create(hash)),
-				claim: (hash, held) => ask(room => room.claim(hash, held)),
-				fetch: request =>
-					ask(room => room.fetch.pipe(Effect.provideService(HttpServerRequest, request))),
-			}
+				return {
+					create: hash => ask(room => room.create(hash)),
+					claim: (hash, held) => ask(room => room.claim(hash, held)),
+					fetch: request =>
+						ask(room => room.fetch.pipe(Effect.provideService(HttpServerRequest, request))),
+				}
+			},
 		},
-	}).pipe(Effect.provideContext(services))
+		guests,
+	).pipe(Effect.provideContext(services))
 
 	const context = yield* Effect.context<never>()
 

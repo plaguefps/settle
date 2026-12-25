@@ -220,4 +220,4 @@ The home page, lobby and game share one look, a table seen from your own chair: 
 
 ## Scope beyond these milestones
 
-Public matchmaking, rankings, profiles, spectators, chat, advanced replays, expansions, and house rules remain deferred. They are not requirements for the first complete private base game.
+Accounts have begun: the server can keep them, but nobody can sign in yet, and guests play without one. Public matchmaking, rankings, profiles, spectators, chat, advanced replays, expansions, and house rules remain deferred. They are not requirements for the first complete private base game.

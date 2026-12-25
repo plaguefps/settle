@@ -10,13 +10,18 @@
 		"sweep": "node --import ./test/load-source.mjs test/sweep.mjs"
 	},
 	"dependencies": {
+		"@alchemy.run/better-auth": "2.0.0-beta.88",
 		"@alchemy.run/cloudflare": "2.0.0-beta.88",
+		"@alchemy.run/turso": "2.0.0-beta.88",
+		"@libsql/client": "0.18.0",
 		"@settle/bots": "workspace:*",
 		"@settle/game-engine": "workspace:*",
 		"@settle/game-model": "workspace:*",
 		"@settle/protocol": "workspace:*",
 		"alchemy": "2.0.0-beta.88",
-		"effect": "4.2.1"
+		"better-auth": "1.7.32",
+		"effect": "4.2.1",
+		"kysely": "0.29.10"
 	},
 	"devDependencies": {
 		"@alchemy.run/test": "2.0.0-beta.88",

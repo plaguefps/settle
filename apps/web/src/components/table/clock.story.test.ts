@@ -1,10 +1,11 @@
-import type { Component } from "effect/ui"
 import { type DecisionClock, type RoomSnapshot } from "@settle/protocol"
 import { Effect, Option, type Scope } from "effect"
+import { Component } from "effect/ui"
 import { Story } from "effect/ui/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { code, frameOf, origin, rollGame, seatedWith } from "../../../test/fixtures/room-fixture"
 import { AppNoDeps } from "../../app/application"
+import { ShowNews } from "../../app/events/news"
 import { Message } from "../../app/message"
 import { ClockPanel, secondsLeft } from "./clock"
 
@@ -133,6 +134,7 @@ describe("clock countdown", () => {
 
 				s.given(seatedWith(withClocks(5, [roll]))).send(frameMessage(away))
 				expect(s.model.held).toEqual(Option.some(away))
+				s.resolve(ShowNews, Component.noop)
 				s.send(frameMessage(back))
 				expect(s.model.held).toEqual(Option.some(back))
 			}),

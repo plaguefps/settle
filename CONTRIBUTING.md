@@ -1,0 +1,90 @@
+# Contributing to Settle
+
+> **Note:** Settle is in active pre-release development and is not accepting external pull requests yet. An open-source license will be added prior to launch.
+
+This guide covers local setup, repository layout, checks, and browser tests.
+
+## Prerequisites
+
+- Node.js matching `engines.node` in [package.json](package.json) (Node.js 26 recommended)
+- The [Vite+](https://viteplus.dev) `vp` / `vpr` CLI
+- `sqld`, the local database server that comes with the [Turso CLI](https://docs.turso.tech/cli/installation); you need no Turso account
+
+## Local development
+
+Install dependencies and start the full local stack (web app, Cloudflare room worker, and accounts database):
+
+```sh
+vp install --frozen-lockfile
+vpr dev
+```
+
+Open the URL it prints (`http://localhost:5199` unless that port is taken).
+
+- `vpr dev` starts the web client, the room worker and a local accounts database together. The database is a SQLite file under `.alchemy/accounts`; delete that directory while the stack is stopped to start over.
+- `vpr dev:web` starts the web client alone (useful for UI work, though it cannot create rooms).
+
+### Testing multiple seats on one machine
+
+A seat belongs to the browser origin and profile that joined. To play multiple seats locally, open each seat in a separate browser profile, or use `b.localhost`, `c.localhost`, and `d.localhost` on the same port.
+
+### Changing the accounts tables
+
+The tables are defined with [Drizzle](https://orm.drizzle.team), and each start or deploy applies the migrations in `apps/server/migrations`. Better Auth's own tables are generated. After changing its options, plugins or version, run these in `apps/server` and commit the result:
+
+```sh
+vpr schema:auth
+vpr schema:migration
+```
+
+### Previewing a production build
+
+```sh
+vpr build
+vp -C apps/web preview
+```
+
+Open the local URL printed by the preview command. The preview serves the built site alone, without the room worker.
+
+## Repository layout
+
+- `apps/web` — Browser client (Effect UI, board renderer, audio)
+- `apps/server` — Cloudflare Worker and `GameRoom` Durable Object
+- `packages/game-model` — Shared domain types and board geometry
+- `packages/game-engine` — Pure game rules and state transitions
+- `packages/protocol` — Client/server message schemas
+- `packages/bots` — Bot player decision logic
+- `infra` — Alchemy stack configuration (`infra/alchemy.run.ts`)
+- `tests/e2e` — End-to-end game play tests
+- `docs` — Design docs, [roadmap](docs/roadmap.md), [bot behavior](docs/bots.md), [board setup](docs/board-setup.md), [board rendering](docs/board-rendering.md), and [formal TLA+ models](docs/formal/README.md)
+
+## Checks and tests
+
+Run the standard checks before opening a pull request:
+
+```sh
+vp check --deny-warnings   # formatting, lint, and typecheck
+vpr test                   # unit + e2e suites (no browser)
+vpr build                  # production build across all workspaces
+```
+
+### Browser tests
+
+Room journeys (`apps/web/test/verify-rooms.mjs`) start their own local stack, drive real browser input, and stop the stack when finished:
+
+```sh
+vpr test:chromium          # iterate quickly in Chromium
+vpr test:chromium parity   # run a single named journey
+vpr test:browsers          # full sweep across Chromium, Firefox, and WebKit
+```
+
+CI runs `vp check --deny-warnings`, `vpr test:unit`, `vpr test:e2e`, `vpr build`, and `vpr test:browsers` on every pull request.
+
+### Testing conventions
+
+- Never use CSS classes as test hooks; tests and browser journeys use ARIA roles, ids, and `data-slot`.
+- When changing a core state machine (`development`, `requests`, `session`, `seven`, or `trade`), check the corresponding bounded TLA+ model under `docs/formal/`.
+
+## Further reference
+
+- [AGENTS.md](AGENTS.md) — Guardrails, toolchain constraints, and agent workflow references.

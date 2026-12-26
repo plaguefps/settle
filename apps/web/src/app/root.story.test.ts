@@ -8,6 +8,7 @@ import { code, frameOf, origin, rollGame, seatedWith } from "../../test/fixtures
 import { fold } from "../../test/harness/fold"
 import { AppNoDeps } from "./application"
 import { describeChange, logLimit } from "./events/log"
+import { ShowNews } from "./events/news"
 import { Message } from "./message"
 import {
 	ClaimSeat,
@@ -1363,6 +1364,35 @@ describe("inactivity", () => {
 		])
 
 		expect(logged(model)).toEqual(["Blue became inactive; a bot plays for now", "Blue came back"])
+	})
+
+	it("shows once that a seat went quiet, when its view has the version already held", () => {
+		const away: RoomSnapshot = { ...frame(5), absent: ["B"] }
+
+		const quiet = run(holding(5), [frameMessage(1, away)])
+
+		expect(quiet.commands).toEqual([
+			{
+				name: ShowNews.key,
+				args: {
+					id: "news-5-B",
+					news: {
+						title: "Blue went quiet",
+						note: "A bot plays for them until they are back.",
+						seat: "B",
+						wait: 0,
+					},
+				},
+			},
+		])
+
+		const after = run(quiet.model, [
+			frameMessage(1, away),
+			frameMessage(1, { ...frame(6), absent: ["B"] }),
+			frameMessage(1, frame(6)),
+		])
+
+		expect(names(after.commands)).not.toContain(ShowNews.key)
 	})
 
 	describe("join marker", () => {

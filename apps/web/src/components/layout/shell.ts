@@ -17,7 +17,7 @@ const newsColor = (toast: ToastData) =>
 	)
 
 const card = cn(
-	"news-card flex min-h-16.5 items-center gap-3 rounded-2xl bg-paper pt-2.5 pr-2 pb-3 pl-4 text-16 leading-tight text-ink shadow-paper",
+	"news-card select-none flex min-h-16.5 items-center gap-3 rounded-2xl bg-paper pt-2.5 pr-2 pb-3 pl-4 text-16 leading-tight text-ink shadow-paper",
 )
 
 /** The root: the app, and the news it lays on the table. */
@@ -33,7 +33,7 @@ export const Shell = Html.component({
 		update: $ => $.model,
 		view: h =>
 			ToastProvider(h, {
-				props: { limit: 3, timeout: 6000, swipeDirections: ["left", "right"] },
+				props: { limit: 3, timeout: 6000, swipeDirections: ["up", "left", "right"] },
 				view: toastProvider =>
 					h.div.children(
 						App(h, { props: h.props }),

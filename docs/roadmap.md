@@ -1,6 +1,6 @@
-# Base Catan roadmap
+# Settle roadmap
 
-The goal is a browser version of base Catan for three or four players. These ten milestones are in implementation order.
+The goal is Settle, a free browser-based alternative to Settlers of Catan for three or four players. These ten milestones are in implementation order.
 
 Progress describes the rewrite on `effect-rewrite`. Milestones one through five are complete and were independently verified within their stated scope. Milestones six through nine run private rooms on the local worker. Milestone ten is next. A cloud deploy is the final step of milestone ten, the last one.
 
@@ -138,7 +138,7 @@ Known limits:
 
 ### Finish line
 
-A game in progress never stalls or ends because a player left while another player is still connected. When nobody is connected the game pauses, and the room is deleted after an hour; milestone nine added that. Every decision a seat owes has a clock that the room keeps. When a clock runs out, the room acts for that seat. It rolls, cancels the offer, or lets a bot decide. The player can rejoin at any time and take the seat back. A bot receives only its own seat's view, exactly as a browser does, and never reads another seat's hand or the deck. The bot plays legal, sensible base Catan through every decision a seat can owe: placement, rolling, building, discards, the robber, development cards, and trade responses.
+A game in progress never stalls or ends because a player left while another player is still connected. When nobody is connected the game pauses, and the room is deleted after an hour; milestone nine added that. Every decision a seat owes has a clock that the room keeps. When a clock runs out, the room acts for that seat. It rolls, cancels the offer, or lets a bot decide. The player can rejoin at any time and take the seat back. A bot receives only its own seat's view, exactly as a browser does, and never reads another seat's hand or the deck. The bot plays legal, sensible games through every decision a seat can owe: placement, rolling, building, discards, the robber, development cards, and trade responses.
 
 The agreed clocks apply to every player:
 

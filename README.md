@@ -1,23 +1,23 @@
 # Settle
 
-Settle is a browser-based adaptation of base Catan for three or four players. Friends play a complete game in a private room, each from their own browser, from initial placement through own-turn victory. Bots can fill empty seats, so one person can also play alone. The room runs on a local worker. It is not deployed yet.
+Settle is a free, browser-based alternative to Settlers of Catan for three or four players. Friends play a complete game in a private room, each from their own browser, from initial placement through own-turn victory. Bots can fill empty seats, so one person can also play alone. It is not deployed yet.
 
 ## Run locally
 
-Use Node.js 26 or another version supported by `engines.node` in [package.json](package.json), the Vite+ `vp` CLI, and `sqld`, the local database server that comes with the [Turso CLI](https://docs.turso.tech/cli/installation). You need no Turso account.
+To run Settle on your machine, install Node.js (22.18+, 24.11+, or 26+), the [Vite+](https://viteplus.dev) `vp` CLI, and `sqld`, the local database server that comes with the [Turso CLI](https://docs.turso.tech/cli/installation). You need no Turso account. Then run:
 
 ```sh
 vp install --frozen-lockfile
 vpr dev
 ```
 
-Open the `url` it prints, [localhost:5199](http://localhost:5199) unless that port is taken. `vpr dev` starts the web site, the room worker and a local accounts database together. The database is a SQLite file under `.alchemy/accounts`; delete that directory while the stack is stopped to start over. `vpr dev:web` starts the site alone, which cannot create a room.
+Open the URL it prints (`http://localhost:5199` unless that port is taken). See [CONTRIBUTING.md](CONTRIBUTING.md) for development workflows, tests, and architecture details.
 
 ## Rooms and seats
 
 Choose **Create a room**. You become Red, the host, and the address becomes the invite link `/r/<code>`. Share it. Each player who opens the link and joins takes the next open seat. Players are named by the color they play: Red, Blue, Orange and White, in seat order. Before the game starts, the host can choose **Seat a bot** to give the next empty chair to a bot, and can remove a player or a bot. Start once the first three chairs or all four are taken. After that nobody can join, and no player or bot can be removed. To play alone, add two or three bots. Bots play the whole game, answer your trade offers and make their own; [Bots](docs/bots.md) says how they play.
 
-A seat belongs to the browser that joined. Reloading or reconnecting returns to the same seat. To play several seats on one machine, open each in a separate browser profile, or use the hosts `b.localhost`, `c.localhost`, and `d.localhost` on the same port.
+A seat belongs to the browser that joined. Reloading or reconnecting returns to the same seat. To play several seats on one machine, open each in a separate browser profile.
 
 Each browser shows only its own resources and development cards. Other seats appear round the board with their card counts, points, spare pieces, road length and Knights. The room rolls the dice, shuffles the deck, and draws stolen cards.
 
@@ -28,13 +28,6 @@ The game goes on without you only while another player is connected. When the la
 ## Accounts
 
 Nobody needs an account. The server can keep them, with [Better Auth](https://better-auth.com) over a [Turso](https://turso.tech) database, but there is no way to sign in yet. A seat belongs to the browser that joined, signed in or not, and the game goes on if the accounts database is down.
-
-The tables are defined with [Drizzle](https://orm.drizzle.team), and each start or deploy applies the migrations in `apps/server/migrations`. Better Auth's own tables are generated. After changing its options, plugins or version, run these in `apps/server` and commit the result:
-
-```sh
-vpr schema:auth
-vpr schema:migration
-```
 
 ## Initial placement
 
@@ -67,15 +60,8 @@ Buy a development card during actions for one ore, wool, and grain. Your log nam
 
 Play one ready action card before or after rolling, by pressing it in your hand. Knight moves the robber and steals. Road Building marks the places for two free roads. Year of Plenty and Monopoly ask for resources, and the last one you press plays the card; **Keep the card** or Escape spends nothing. When someone wins, the final score lists every player and says how many of the winner's points were hidden. **See the board** puts it aside.
 
-## Preview a production build
+## Project status and contributing
 
-```sh
-vpr build
-vp -C apps/web preview
-```
+The [roadmap](docs/roadmap.md) tracks the project's milestones and current progress, and [Bots](docs/bots.md) describes how bot opponents play.
 
-Open the local URL printed by the preview command. The preview serves the site alone, without the room worker.
-
-## Project status
-
-The [roadmap](docs/roadmap.md) lists the ten milestones, their finish lines, and current progress. [Bots](docs/bots.md) describes what a bot does when it stands in for an absent player. [AGENTS.md](AGENTS.md) contains package responsibilities, architecture, and development checks.
+Want to contribute or work on the codebase? See [CONTRIBUTING.md](CONTRIBUTING.md).

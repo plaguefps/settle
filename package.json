@@ -1,6 +1,7 @@
 {
 	"name": "settle",
 	"private": true,
+	"license": "UNLICENSED",
 	"type": "module",
 	"scripts": {
 		"build": "vp run -r build",

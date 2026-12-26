@@ -525,6 +525,8 @@ export const AppDef = Html.component({
 		origin: Schema.String,
 		code: Schema.Option(RoomCode),
 		muted: Schema.Boolean,
+		/** What Better Auth called the failure of the sign-in that led back here, if one did. */
+		signInError: Schema.Option(Schema.String),
 	}),
 	model: AppModel,
 	message: Message,
@@ -1056,6 +1058,7 @@ export const updateApp = AppDef.update({
 
 		return $.evolve({ muted }).run(SetMuted.make({ muted }))
 	},
+	FailedAccount: ($, { text }) => $.evolve({ notice: Option.some(text) }),
 	CopiedInvite: ($, { copied }) =>
 		// A copy that finishes after the host removed this player must not hide why they left.
 		$.model.connection.kind === "stopped" && $.model.connection.reason === "removed"

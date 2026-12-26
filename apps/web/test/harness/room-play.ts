@@ -5,7 +5,7 @@ import { HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
 import { App } from "../../src/app/application"
 import { type AudioEvent } from "../../src/audio/player"
-import { server, type Sent } from "../fakes/fake-server"
+import { reply, server, type Sent } from "../fakes/fake-server"
 import { fakeSocket, type FakeSocket } from "../fakes/fake-socket"
 import { origin } from "../fixtures/room-fixture"
 import { browser, everyFlush, flushes, happens } from "./play"
@@ -21,6 +21,8 @@ export type ScriptedRoom = {
 	/** The HTTP requests sent, oldest first. Each takes the next of `replies`. */
 	readonly requests: ReadonlyArray<Sent>
 	readonly replies: Array<Effect.Effect<Response>>
+	/** The answers to who is signed in, asked for apart from `requests`. The last one stands. */
+	readonly accounts: Array<Effect.Effect<Response>>
 	/** The ids of the rendered elements the page focused, oldest first. */
 	readonly focused: ReadonlyArray<string>
 	/** The audio events played, stopped, or muted by the page, oldest first. */
@@ -41,8 +43,21 @@ const scripted = (flush: TestHost.Flush) => {
 		),
 	)
 
+	const accounts = [reply(200, '{"account":null,"providers":[]}')]
+
+	const whoami = server(
+		Effect.suspend(() =>
+			accounts.length > 1
+				? Array.getUnsafe(accounts.splice(0, 1), 0)
+				: Array.getUnsafe(accounts, 0),
+		),
+	)
+
 	const platform = browser({
-		fetch,
+		fetch: (input, init) =>
+			(new URL(input instanceof Request ? input.url : input).pathname === "/api/account"
+				? whoami.fetch
+				: fetch)(input, init),
 		dial: url => {
 			const fake = fakeSocket()
 			fake.state.url = Option.some(url)
@@ -63,6 +78,7 @@ const scripted = (flush: TestHost.Flush) => {
 		dialed: () => Array.flatMap(sockets, ({ state }) => Option.toArray(state.url)),
 		requests: sent,
 		replies,
+		accounts,
 		focused,
 		sounds,
 	}
@@ -78,8 +94,9 @@ const scripted = (flush: TestHost.Flush) => {
 }
 
 /** Mounts the real app, as a tab at `/` or at a room's invite link. */
-export const openTab = (code: Option.Option<RoomCode>) =>
-	HtmlPlay.make(App, { origin, code, muted: false })
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a fixture, called with both arguments.
+export const openTab = (code: Option.Option<RoomCode>, signInError = Option.none<string>()) =>
+	HtmlPlay.make(App, { origin, code, muted: false, signInError })
 
 /** The room sends `messages` on `socket`, in order. */
 export const says = (socket: FakeSocket, ...messages: ReadonlyArray<ServerMessage>) =>

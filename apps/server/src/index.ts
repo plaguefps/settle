@@ -144,7 +144,9 @@ export const workerRoutes = Effect.fnUntraced(function* (rooms: Rooms, accounts:
 	)
 
 	const accountHandlers = HttpApiBuilder.group(AccountsApi, "accounts", handlers =>
-		handlers.handle("current", () => Effect.map(accounts.current, account => ({ account }))),
+		handlers.handle("current", () =>
+			Effect.map(accounts.current, account => ({ account, providers: accounts.providers })),
+		),
 	)
 
 	/** Better Auth checks the origin and method of its own requests. */

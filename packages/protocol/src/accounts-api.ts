@@ -10,10 +10,19 @@ export const Account = Schema.Struct({
 
 export type Account = typeof Account.Type
 
+/** Whom a player may sign in with. */
+export const SignInProvider = Schema.Literals(["discord"])
+
+export type SignInProvider = typeof SignInProvider.Type
+
 export class AccountsGroup extends HttpApiGroup.make("accounts").add(
-	/** The account the browser is signed in to, or null for a guest. */
+	/** The account the browser is signed in to, or null for a guest, and the ways to sign in. */
 	HttpApiEndpoint.get("current", "/api/account", {
-		success: Schema.Struct({ account: Schema.OptionFromNullOr(Account) }),
+		success: Schema.Struct({
+			account: Schema.OptionFromNullOr(Account),
+			/** Only those this server holds credentials for. */
+			providers: Schema.Array(SignInProvider),
+		}),
 	}),
 ) {}
 

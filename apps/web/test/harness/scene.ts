@@ -25,7 +25,12 @@ type SceneOfInput = {
  */
 export const sceneOf = ({ model, steps }: SceneOfInput) =>
 	Effect.gen(function* () {
-		const tab = yield* HtmlScene.make(AppNoDeps, { origin, code: Option.some(code), muted: false })
+		const tab = yield* HtmlScene.make(AppNoDeps, {
+			origin,
+			code: Option.some(code),
+			muted: false,
+			signInError: Option.none(),
+		})
 
 		steps(tab.given(model))
 	}).pipe(Effect.scoped, Effect.runSync)

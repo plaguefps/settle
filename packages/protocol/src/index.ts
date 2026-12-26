@@ -52,4 +52,4 @@ export {
 	RoomsApi,
 } from "./rooms-api"
 
-export { Account, AccountsGroup, AccountsApi, authPath } from "./accounts-api"
+export { Account, AccountsGroup, AccountsApi, authPath, SignInProvider } from "./accounts-api"

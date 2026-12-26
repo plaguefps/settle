@@ -147,6 +147,7 @@ function WebSocketPair() {
 const guests: Accounts = {
 	routes: Effect.die(new Error("No sign-in here")),
 	current: Effect.succeedNone,
+	providers: [],
 }
 
 const switchingProtocols = 101

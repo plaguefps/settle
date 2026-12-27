@@ -165,7 +165,12 @@ const openTable = Effect.gen(function* () {
 			// The tab ends with the table, or when its player closes it.
 			const scope = yield* Effect.flatMap(Effect.scope, Scope.fork)
 
-			const page = yield* HtmlPlay.make(App, { origin, code: codeOf(path), muted: false }).pipe(
+			const page = yield* HtmlPlay.make(App, {
+				origin,
+				code: codeOf(path),
+				muted: false,
+				signInError: Option.none(),
+			}).pipe(
 				Effect.provide(
 					browserLayer({
 						fetch: (input, init) => runPromise(browse(new Request(input, init))),

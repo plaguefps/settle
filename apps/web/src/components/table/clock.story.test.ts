@@ -118,7 +118,13 @@ describe("clock countdown", () => {
 		run(
 			Effect.gen(function* () {
 				const rearmed = withClocks(5, [roll])
-				const s = yield* Story.make(App, { origin, code: Option.some(code), muted: false })
+
+				const s = yield* Story.make(App, {
+					origin,
+					code: Option.some(code),
+					muted: false,
+					signInError: Option.none(),
+				})
 
 				s.given(seatedWith(withClocks(5, []))).send(frameMessage(rearmed))
 				expect(s.model.held).toEqual(Option.some(rearmed))
@@ -130,7 +136,13 @@ describe("clock countdown", () => {
 			Effect.gen(function* () {
 				const away: RoomSnapshot = { ...withClocks(5, [roll]), absent: ["C"] }
 				const back = withClocks(5, [roll])
-				const s = yield* Story.make(App, { origin, code: Option.some(code), muted: false })
+
+				const s = yield* Story.make(App, {
+					origin,
+					code: Option.some(code),
+					muted: false,
+					signInError: Option.none(),
+				})
 
 				s.given(seatedWith(withClocks(5, [roll]))).send(frameMessage(away))
 				expect(s.model.held).toEqual(Option.some(away))

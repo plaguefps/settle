@@ -28,6 +28,17 @@ Open the URL it prints (`http://localhost:5199` unless that port is taken).
 
 A seat belongs to the browser origin and profile that joined. To play multiple seats locally, open each seat in a separate browser profile, or use `b.localhost`, `c.localhost`, and `d.localhost` on the same port.
 
+### Signing in locally
+
+The page offers to sign in with Discord only when the server has the credentials of a Discord app. Without them everyone is a guest, and everything else works. To sign in, add `http://localhost:5199/api/auth/callback/discord` to the redirects of an app in the [Discord Developer Portal](https://discord.com/developers/applications), and put its credentials in `.env` at the root of the repository, which Git ignores:
+
+```sh
+DISCORD_CLIENT_ID=…
+DISCORD_CLIENT_SECRET=…
+```
+
+Discord accepts only the redirects it knows, so signing in needs the stack on port 5199. A deploy reads the same two values from the machine it runs on.
+
 ### Changing the accounts tables
 
 The tables are defined with [Drizzle](https://orm.drizzle.team), and each start or deploy applies the migrations in `apps/server/migrations`. Better Auth's own tables are generated. After changing its options, plugins or version, run these in `apps/server` and commit the result:

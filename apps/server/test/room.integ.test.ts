@@ -681,7 +681,7 @@ test(
 			})
 
 			const guest = yield* client.accounts.current()
-			expect(guest).toEqual({ account: Option.none() })
+			expect(guest.account).toEqual(Option.none())
 		}
 	}).pipe(Effect.provide(FetchHttpClient.layer), Effect.orDie),
 	60_000,

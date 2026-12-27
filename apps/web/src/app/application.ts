@@ -3,6 +3,7 @@ import { Option, Schema } from "effect"
 import { Component, Head } from "effect/ui"
 import { HtmlSubscription } from "effect/ui/html"
 import { appTitle, appView } from "../components/layout/app-page"
+import { signInErrorText } from "../components/pages/account"
 import { roomSubscription } from "../connections/room"
 import { Message } from "./message"
 import { connectionRequest, initApp, appCommands, AppDef, updateApp } from "./root"
@@ -22,7 +23,11 @@ export const codeOf = (pathname: string): Option.Option<RoomCode> =>
  */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a component's call signature is Effect UI's.
 export const AppNoDeps = AppDef.make({
-	init: $ => ({ ...initApp({ origin: $.props.origin, code: $.props.code }), muted: $.props.muted }),
+	init: $ => ({
+		...initApp({ origin: $.props.origin, code: $.props.code }),
+		muted: $.props.muted,
+		notice: Option.map($.props.signInError, signInErrorText),
+	}),
 	update: updateApp,
 	subscriptions: ({ model }) => [
 		roomSubscription(connectionRequest(model)),

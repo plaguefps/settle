@@ -27,7 +27,7 @@ The game goes on without you only while another player is connected. When the la
 
 ## Accounts
 
-Nobody needs an account. The server can keep them, with [Better Auth](https://better-auth.com) over a [Turso](https://turso.tech) database, but there is no way to sign in yet. A seat belongs to the browser that joined, signed in or not, and the game goes on if the accounts database is down.
+Nobody needs an account. A player can sign in with Discord from the front page or from an invite, before they take a seat. The server keeps accounts with [Better Auth](https://better-auth.com) over a [Turso](https://turso.tech) database. A seat belongs to the browser that joined, signed in or not, and the game goes on if the accounts database is down.
 
 ## Initial placement
 

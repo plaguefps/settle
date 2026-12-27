@@ -2,9 +2,9 @@
 import type { RuntimeContext } from "alchemy"
 import type { HttpEffect } from "alchemy/Http"
 import { BetterAuth, type BetterAuthProps } from "@alchemy.run/better-auth"
-import { type Account, authPath } from "@settle/protocol"
+import { type Account, authPath, type SignInProvider } from "@settle/protocol"
 import { getSessionCookie } from "better-auth/cookies"
-import { Effect, Option } from "effect"
+import { Config, Effect, Option, Redacted } from "effect"
 import * as Cookies from "effect/http/Cookies"
 import * as HttpEffects from "effect/http/HttpEffect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
@@ -13,7 +13,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 /** How long a request waits to learn who sent it before it goes on as a guest's. */
 const patience = "3 seconds"
 
-/** Better Auth for Settle. It has no sign-in provider yet, so nobody can start a session. */
+/** Better Auth for Settle, without the providers, whose credentials come from the environment. */
 export const authOptions = {
 	basePath: authPath,
 	// Better Auth builds redirects from the request's host, so it must be one of these.
@@ -24,6 +24,10 @@ export const authOptions = {
 		// A signed copy of the session in a second cookie spares most requests the database.
 		cookieCache: { enabled: true, maxAge: 5 * 60 },
 	},
+	// Settle keeps the tokens a provider hands out, but never uses them.
+	account: { encryptOAuthTokens: true },
+	// Where a sign-in ends that failed before Better Auth could tell which page it came from.
+	onAPIError: { errorURL: "/" },
 	advanced: {
 		// As the seat cookie is, on localhost too.
 		useSecureCookies: true,
@@ -42,6 +46,8 @@ export interface SignedInAccount extends Account {
 export interface Accounts {
 	/** Better Auth's own routes, under `authPath`. */
 	readonly routes: HttpEffect<RuntimeContext>
+	/** The ways to sign in that this server holds credentials for. */
+	readonly providers: ReadonlyArray<SignInProvider>
 	/** The account the request is signed in to, or none for a guest. It never fails. */
 	readonly current: Effect.Effect<
 		Option.Option<SignedInAccount>,
@@ -71,8 +77,12 @@ interface Sessions {
 	>
 }
 
-/** The accounts that `better` keeps. */
-export const accountsOf = (better: Sessions): Accounts => {
+/** The accounts that `better` keeps, for players who sign in with `providers`. */
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- called with both arguments.
+export const accountsOf = (
+	better: Sessions,
+	providers: ReadonlyArray<SignInProvider>,
+): Accounts => {
 	const session = Effect.gen(function* () {
 		const request = yield* HttpServerRequest.HttpServerRequest
 		const { headers } = yield* HttpServerRequest.toWeb(request)
@@ -101,6 +111,7 @@ export const accountsOf = (better: Sessions): Accounts => {
 
 	return {
 		routes: better.fetch,
+		providers,
 		current: session.pipe(
 			Effect.timeout(patience),
 			// A database that is down must not stop anyone playing.
@@ -113,5 +124,27 @@ export const accountsOf = (better: Sessions): Accounts => {
 	}
 }
 
-/** Accounts over the `Database` that the caller provides. */
-export const makeAccounts = Effect.map(BetterAuth(authOptions), accountsOf)
+/** Settle's Discord app. Read during init, so the deploy binds both into the worker's environment. */
+const discordApp = Config.all({
+	clientId: Config.String("DISCORD_CLIENT_ID"),
+	clientSecret: Config.Redacted("DISCORD_CLIENT_SECRET"),
+}).pipe(Config.option)
+
+/** Accounts over the `Database` that the caller provides. Without credentials, nobody can sign in. */
+export const makeAccounts = Effect.gen(function* () {
+	const discord = yield* discordApp
+
+	return yield* Option.match(discord, {
+		onNone: () => Effect.map(BetterAuth(authOptions), better => accountsOf(better, [])),
+		onSome: ({ clientId, clientSecret }) =>
+			Effect.map(
+				BetterAuth({
+					...authOptions,
+					socialProviders: {
+						discord: { clientId, clientSecret: Redacted.value(clientSecret) },
+					},
+				}),
+				better => accountsOf(better, ["discord"]),
+			),
+	})
+})

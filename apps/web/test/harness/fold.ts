@@ -1,7 +1,7 @@
 import type { Message } from "../../src/app/message"
 import type { AppModel } from "../../src/app/root"
 import type { Command } from "effect/ui"
-import { Array } from "effect"
+import { Array, Option } from "effect"
 import { AppNoDeps } from "../../src/app/application"
 
 type Next = ReturnType<typeof AppNoDeps.update>
@@ -30,6 +30,7 @@ export const fold = (start: AppModel, messages: ReadonlyArray<Message>) =>
 				origin: model.origin,
 				code: model.code,
 				muted: model.muted,
+				signInError: Option.none(),
 			})
 
 			return { model: next.model, commands: [...commands, ...Array.map(next.commands, issued)] }

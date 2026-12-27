@@ -33,6 +33,8 @@ export const Message = UiSchema.TaggedEnum({
 	ClickedReloadRoom: {},
 	ClickedCopyInvite: {},
 	ClickedToggleMute: {},
+	/** Signing in or out went wrong, and why. */
+	FailedAccount: { text: Schema.String },
 	CopiedInvite: { copied: Schema.Boolean },
 	OpenedSocket: { epoch: Schema.Int },
 	FailedSocket: { epoch: Schema.Int },

@@ -1,5 +1,6 @@
 import { TurnAttempt } from "@settle/game-engine"
 import { Array, Effect, Layer, Predicate, Schema } from "effect"
+import { FetchHttpClient } from "effect/http"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
@@ -87,7 +88,13 @@ export const playTable = <E>(
 		})
 	}).pipe(
 		Effect.scoped,
-		Effect.provide([TestHost.layer(), host, audioCommands.pipe(Layer.provide(silentAudioLayer))]),
+		Effect.provide([
+			TestHost.layer(),
+			host,
+			audioCommands.pipe(Layer.provide(silentAudioLayer)),
+			// The front page asks for the account. A table never shows that page.
+			FetchHttpClient.layer,
+		]),
 		Effect.runPromise,
 	)
 }

@@ -9,6 +9,7 @@ import { cn } from "../../lib/cn"
 import { dicePair } from "../table/dice"
 import { pressable } from "../ui/pressable"
 import { button } from "../ui/styles"
+import { AccountStatus } from "./account"
 
 type HomeInput = {
 	readonly model: AppModel
@@ -77,15 +78,17 @@ export const homePage = ({ model, banner, h }: HomeInput) =>
 			),
 		)
 		.children(
-			h.div
-				.class(cn("relative z-1"))
-				.children(
-					h.h1
-						.class(cn("text-display leading-display font-black tracking-display"))
-						.children("Settle"),
-					...invitation(model, h),
-					h.div.class(cn("mt-6 max-w-90")).children(banner),
-				),
+			h.div.class(cn("relative z-1")).children(
+				h.h1
+					.class(cn("text-display leading-display font-black tracking-display"))
+					.children("Settle"),
+				...invitation(model, h),
+				AccountStatus(h, {
+					props: { origin: model.origin, code: model.code },
+					onEmit: { Failed: ({ text }) => Message.FailedAccount({ text }) },
+				}),
+				h.div.class(cn("mt-6 max-w-90")).children(banner),
+			),
 			h.div.class(cn("relative home-island")).children(
 				svgBoard({
 					board: showcaseBoard,

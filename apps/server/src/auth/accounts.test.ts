@@ -9,7 +9,7 @@ import { migrate } from "drizzle-orm/libsql/migrator"
 import { Array, Effect, Option, Predicate, String as Str } from "effect"
 import * as HttpEffect from "effect/http/HttpEffect"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import { describe, expect, it } from "vite-plus/test"
+import { afterEach, describe, expect, it, vi } from "vite-plus/test"
 import * as schema from "../persistence/auth-schema"
 import { accountsOf, authOptions, type SignedInAccount } from "./accounts"
 
@@ -17,6 +17,7 @@ const host = "settle.plague.workers.dev"
 
 const options = {
 	...authOptions,
+	socialProviders: { discord: { clientId: "settle", clientSecret: "hush" } },
 	secret: "a secret for these tests alone, long enough",
 	// Fails if `auth-schema.ts` lacks anything Better Auth needs.
 	advanced: { ...authOptions.advanced, database: { validateSchema: true } },
@@ -51,7 +52,16 @@ const setUp = Effect.gen(function* () {
 		Effect.provide(Drizzle(db, { provider: "sqlite", schema })),
 	)
 
-	const accounts = accountsOf(better)
+	const accounts = accountsOf(better, ["discord"])
+
+	/** Sends `request` to Better Auth's own routes. */
+	const send = (request: Request) => {
+		const handler = HttpEffect.toWebHandler(
+			accounts.routes.pipe(Effect.provide(RuntimeContext.phantom)),
+		)
+
+		return Effect.promise(() => handler(request))
+	}
 
 	/** Asks who `cookie` belongs to, as a route does, and returns the cookies it set too. */
 	const ask = (cookie: string) =>
@@ -89,7 +99,7 @@ const setUp = Effect.gen(function* () {
 		}
 	})
 
-	return { client, ask, signIn, queries: () => queries }
+	return { client, db, ask, send, signIn, queries: () => queries }
 }).pipe(Effect.provide(RuntimeContext.phantom))
 
 type SetUp = Effect.Success<typeof setUp>
@@ -151,6 +161,142 @@ describe("current account", () => {
 				const { found } = yield* ask(cookie)
 
 				expect(found).toEqual(Option.none())
+			}),
+		),
+	)
+})
+
+/** Discord, which knows one player and gives out one token. A phone-only account has no email address. */
+const discord =
+	(email: Option.Option<string>): typeof globalThis.fetch =>
+	input => {
+		const { href } = new URL(input instanceof Request ? input.url : input)
+
+		if (href === "https://discord.com/api/oauth2/token")
+			return Promise.resolve(Response.json({ access_token: "discord-token", token_type: "Bearer" }))
+
+		if (href === "https://discord.com/api/users/%40me")
+			return Promise.resolve(
+				Response.json({
+					id: "80351110224678912",
+					username: "ada.l",
+					global_name: "Ada Lovelace",
+					discriminator: "0",
+					avatar: "a1b2",
+					verified: true,
+					...Option.match(email, { onNone: () => ({}), onSome: email => ({ email }) }),
+				}),
+			)
+
+		return Promise.reject(new Error(`Nothing answers at ${href}`))
+	}
+
+/** The cookies a browser would send back after `response`. */
+const kept = (response: Response) =>
+	Array.join(
+		Array.map(response.headers.getSetCookie(), cookie =>
+			Array.headNonEmpty(Str.split(";")(cookie)),
+		),
+		"; ",
+	)
+
+const to = (response: Response) =>
+	new URL(
+		Option.getOrThrow(Option.fromNullishOr(response.headers.get("location"))),
+		`https://${host}`,
+	)
+
+/** Goes to Discord from the page at `path` and comes back with `answer`. */
+const throughDiscord = ({ send }: SetUp, answer: Readonly<Record<string, string>>) =>
+	Effect.gen(function* () {
+		const started = yield* send(
+			new Request(`https://${host}/api/auth/sign-in/social`, {
+				method: "POST",
+				headers: { host, origin: `https://${host}`, "content-type": "application/json" },
+				body: '{"provider":"discord","callbackURL":"/r/room","errorCallbackURL":"/r/room"}',
+			}),
+		)
+
+		const { url } = yield* Effect.promise(() => started.json())
+		const asked = new URL(url)
+		const back = new URL(`https://${host}/api/auth/callback/discord`)
+
+		back.search = new URLSearchParams({
+			...answer,
+			state: Option.getOrThrow(Option.fromNullishOr(asked.searchParams.get("state"))),
+		}).toString()
+
+		const returned = yield* send(new Request(back, { headers: { host, cookie: kept(started) } }))
+
+		return { asked, returned }
+	})
+
+describe("signing in with Discord", () => {
+	afterEach(() => {
+		vi.unstubAllGlobals()
+	})
+
+	it(
+		"names the player as Discord shows them, and returns to the page they left",
+		test(setUp =>
+			Effect.gen(function* () {
+				vi.stubGlobal("fetch", discord(Option.some("ada@example.com")))
+				const { asked, returned } = yield* throughDiscord(setUp, { code: "one-time" })
+
+				expect(asked.origin).toBe("https://discord.com")
+				expect(asked.searchParams.get("redirect_uri")).toBe(
+					`https://${host}/api/auth/callback/discord`,
+				)
+				expect(to(returned).href).toBe(`https://${host}/r/room`)
+
+				const { found } = yield* setUp.ask(kept(returned))
+				expect(Option.map(found, ({ name }) => name)).toEqual(Option.some("Ada Lovelace"))
+
+				const [linked] = yield* Effect.promise(() => setUp.db.query.account.findMany())
+				expect(linked?.accessToken).toBeTruthy()
+				expect(linked?.accessToken).not.toContain("discord-token")
+			}),
+		),
+	)
+
+	it(
+		"returns a player who changed their mind to the page they left, as a guest",
+		test(setUp =>
+			Effect.gen(function* () {
+				const { returned } = yield* throughDiscord(setUp, { error: "access_denied" })
+
+				expect(to(returned).pathname).toBe("/r/room")
+				expect(to(returned).searchParams.get("error")).toBe("access_denied")
+				const { found } = yield* setUp.ask(kept(returned))
+				expect(found).toEqual(Option.none())
+			}),
+		),
+	)
+
+	it(
+		"turns away a Discord account without an email address",
+		test(setUp =>
+			Effect.gen(function* () {
+				vi.stubGlobal("fetch", discord(Option.none()))
+				const { returned } = yield* throughDiscord(setUp, { code: "one-time" })
+
+				expect(to(returned).searchParams.get("error")).toBe("email_not_found")
+			}),
+		),
+	)
+
+	it(
+		"sends a sign-in it knows nothing of to the front page",
+		test(({ send }) =>
+			Effect.gen(function* () {
+				const returned = yield* send(
+					new Request(`https://${host}/api/auth/callback/discord?code=x&state=unknown`, {
+						headers: { host },
+					}),
+				)
+
+				expect(to(returned).pathname).toBe("/")
+				expect(to(returned).searchParams.has("error")).toBe(true)
 			}),
 		),
 	)

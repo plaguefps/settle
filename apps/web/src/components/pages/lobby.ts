@@ -111,7 +111,7 @@ const seatCard = ({
 				.class(
 					cn(
 						"grid gap-0.5",
-						!you && "phone:justify-items-center phone:text-center",
+						!you && "phone:w-full phone:grid-cols-1 phone:justify-items-center phone:text-center",
 						named && "tablet:justify-items-center tablet:text-center",
 					),
 				)

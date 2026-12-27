@@ -470,30 +470,44 @@
 }
 
 /* The table: the board in the middle, a place on each side, and yours nearest. */
-/* A signed-in player's name in their tag. A colour always fits, but a name may not, so it takes what there is beside the picture and the points, on two lines if one is too short. A phone puts it under them. */
-@utility tag-name {
+/* A player's name takes a second line if one is too short. On a phone players sit side by side, so each name keeps to one line and their places stay the same size. */
+@utility name-lines {
 	@apply line-clamp-2 leading-[1.1] text-balance wrap-anywhere;
+	@media (width <= 960px) {
+		display: block;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		/* A line may break here even where text does not wrap. */
+		& > wbr {
+			display: none;
+		}
+	}
+}
+
+/* A signed-in player's name in their tag. A colour always fits, but a name may not, so it takes what there is beside the picture and the points. A phone puts it under them. */
+@utility tag-name {
+	@apply name-lines;
 	max-width: calc(var(--side) - 111px - var(--beside, 0px));
 	@media (width <= 960px) {
-		max-width: calc(var(--side) - 24px);
+		max-width: 100%;
 	}
 }
 
 /* The same on a chair in the lobby, beside the picture and the host's button. A small window puts it under the picture. */
 @utility chair-name {
-	@apply line-clamp-2 leading-[1.1] text-balance wrap-anywhere;
+	@apply name-lines;
 	max-width: calc(var(--side) - 124px);
 	@media (width <= 1180px) {
 		max-width: calc(var(--side) - 40px);
 	}
 	@media (width <= 960px) {
-		max-width: calc(var(--side) - 20px);
+		max-width: 100%;
 	}
 }
 
 /* Your own, between the window's edge and the invite link. */
 @utility own-name {
-	@apply line-clamp-2 leading-[1.1] text-balance wrap-anywhere;
+	@apply name-lines;
 	max-width: calc((100vw - 740px) / 2 - 130px);
 	@media (960px < width <= 1180px) {
 		max-width: calc(100vw - 740px);
@@ -506,7 +520,7 @@
 /* A name under the picture and whatever stands beside it. */
 @utility name-under {
 	display: grid;
-	grid-template-columns: 1fr 1fr;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	justify-items: center;
 	/* The two above it meet in the middle, however wide the name is. */
 	& > :first-child {

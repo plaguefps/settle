@@ -139,9 +139,9 @@ const nameTag = cva(
 	{
 		variants: {
 			active: { true: "bg-ink text-white", false: "bg-paper" },
-			/** Under the picture and the points on a phone, where a name does not fit beside them. */
-			named: {
-				true: "phone:name-under phone:gap-y-1 phone:px-2 phone:pt-1.25 phone:pb-1.5",
+			/** On a phone the others sit side by side, each on a tag of the same size, with their name under their picture and points. */
+			other: {
+				true: "phone:name-under phone:w-full phone:max-w-36 phone:gap-y-1 phone:px-1.5 phone:pt-1.25 phone:pb-1.5",
 				false: "",
 			},
 		},
@@ -172,14 +172,16 @@ const gainBadge = (h: Html.H<Message>, { gain }: Player, place: string) =>
 	)
 
 /** A player's name in their paint, and their points. It turns dark while the game waits on them. */
-const tag = (h: Html.H<Message>, player: Player, named: boolean) =>
-	h.div.class(nameTag({ active: player.active, named })).children(
+const tag = (h: Html.H<Message>, player: Player, other: boolean) =>
+	h.div.class(nameTag({ active: player.active, other })).children(
 		seatMark({ color: player.color, picture: player.picture, over: false, h }),
 		h.h2
 			.class(
 				cn(
 					"font-bold",
-					named && "tag-name phone:order-last phone:col-span-2 phone:text-center phone:text-14",
+					other &&
+						"phone:name-lines phone:order-last phone:col-span-2 phone:text-center phone:text-14",
+					other && player.isNamed && "tag-name",
 				),
 			)
 			// Its mark takes some of the room, except on a phone, where it lies over the edge.
@@ -401,7 +403,7 @@ export const seat = ({ player, place, speech, h }: SeatInput) =>
 				.class(setting({ place }))
 				.children(
 					backs(h, player),
-					tag(h, player, player.isNamed),
+					tag(h, player, true),
 					spares(h, player),
 					racesOf({ seat: player, abreast: true, h }),
 					...gainBadge(h, player, cn("phone:left-1/2 phone:-ml-14")),

@@ -9,6 +9,7 @@ import * as Cookies from "effect/http/Cookies"
 import * as HttpEffects from "effect/http/HttpEffect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import { type Avatar, avatarAt } from "./profile"
 
 /** How long a request waits to learn who sent it before it goes on as a guest's. */
 const patience = "3 seconds"
@@ -24,6 +25,8 @@ export const authOptions = {
 		// A signed copy of the session in a second cookie spares most requests the database.
 		cookieCache: { enabled: true, maxAge: 5 * 60 },
 	},
+	// A player's name and picture are Discord's, so nobody picks either by asking Better Auth.
+	disabledPaths: ["/update-user"],
 	// Settle keeps the tokens a provider hands out, but never uses them.
 	account: { encryptOAuthTokens: true },
 	// Where a sign-in ends that failed before Better Auth could tell which page it came from.
@@ -37,9 +40,13 @@ export const authOptions = {
 	},
 } satisfies BetterAuthProps
 
-/** An account as the server knows it. Its id never leaves the server. */
+/** Each sign-in brings the name and picture up to date. Discord drops a picture that was replaced. */
+export const discordOptions = { overrideUserInfoOnSignIn: true } as const
+
+/** An account as the server knows it. Its id and its picture's address never leave the server. */
 export interface SignedInAccount extends Account {
 	readonly id: string
+	readonly avatar: Option.Option<Avatar>
 }
 
 /** The accounts the worker's routes reach. */
@@ -56,6 +63,13 @@ export interface Accounts {
 	>
 }
 
+/** A player as Better Auth keeps them. */
+type User = Account & {
+	readonly id: string
+	// oxlint-disable-next-line anti-slop-effect/no-nullish-absence -- Better Auth's own type; `current` turns it into an Option at once.
+	readonly image?: string | null | undefined
+}
+
 /** The part of Better Auth that accounts are read through. */
 interface Sessions {
 	readonly fetch: Accounts["routes"]
@@ -68,7 +82,7 @@ interface Sessions {
 				}) => Promise<{
 					readonly headers: Headers
 					// oxlint-disable-next-line anti-slop-effect/no-nullish-absence -- Better Auth answers null for no session; `current` turns it into an Option at once.
-					readonly response: { readonly user: SignedInAccount } | null
+					readonly response: { readonly user: User } | null
 				}>
 			}
 		},
@@ -106,6 +120,7 @@ export const accountsOf = (
 		return Option.map(Option.fromNullishOr(found.response), ({ user }) => ({
 			id: user.id,
 			name: user.name,
+			avatar: Option.flatMap(Option.fromNullishOr(user.image), avatarAt),
 		}))
 	})
 
@@ -141,7 +156,11 @@ export const makeAccounts = Effect.gen(function* () {
 				BetterAuth({
 					...authOptions,
 					socialProviders: {
-						discord: { clientId, clientSecret: Redacted.value(clientSecret) },
+						discord: {
+							...discordOptions,
+							clientId,
+							clientSecret: Redacted.value(clientSecret),
+						},
 					},
 				}),
 				better => accountsOf(better, ["discord"]),

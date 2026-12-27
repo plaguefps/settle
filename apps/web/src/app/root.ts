@@ -35,7 +35,7 @@ import {
 	socketUrl,
 	type ConnectionRequest,
 } from "../connections/room"
-import { listed, seatName } from "../lib/wording"
+import { colorName, listed, namesOf } from "../lib/wording"
 import { Flight, flightsOf, isAward } from "./events/flights"
 import {
 	absenceLines,
@@ -606,11 +606,11 @@ const rejectionText = (reason: Rejection) =>
 			setup: ({ reason }) => refusedMove(reason),
 			turn: ({ reason }) => refusedMove(reason),
 			"wrong-seat": () => "That was not your move to make.",
-			"not-host": () => `Only ${seatName(host)}, the host, can do that.`,
+			"not-host": () => `Only ${colorName(host)}, the host, can do that.`,
 			"not-removable": () => "Only another taken seat can be removed.",
 			full: () => "Every seat in this room is taken, so no bot can join.",
 			roster: () =>
-				`${listed(Array.map(["A", "B", "C"] as const, seatName))} must be taken before the game can start.`,
+				`${listed(Array.map(["A", "B", "C"] as const, colorName))} must be taken before the game can start.`,
 			"wrong-phase": () => movedOnText,
 			malformed: () => "The room could not read that message.",
 			"too-large": () => "That message was too large for the room.",
@@ -768,12 +768,13 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 			connection: { kind: "stopped", reason: "seat-mismatch" },
 			pending: Option.none(),
 			notice: Option.some(
-				`The room sent ${seatName(viewer)}'s view, but this browser plays ${seatName(model.seat.value)}. It was not shown. Reload the room to start over.`,
+				`The room sent ${colorName(viewer)}'s view, but this browser plays ${colorName(model.seat.value)}. It was not shown. Reload the room to start over.`,
 			),
 		})
 
 	const wasAbsent = Option.match(model.held, { onNone: () => [], onSome: held => held.absent })
-	const absence = absenceLines({ viewer, before: wasAbsent, after: snapshot.absent })
+	const names = namesOf(snapshot.profiles)
+	const absence = absenceLines({ viewer, before: wasAbsent, after: snapshot.absent, names })
 
 	const hadTimer = hadViewerClock(model.held)
 
@@ -797,7 +798,12 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 			log: appendLog(absence),
 		})
 
-		const quiet = quietNews({ stage: snapshot.stage, wasAbsent, absent: snapshot.absent })
+		const quiet = quietNews({
+			stage: snapshot.stage,
+			wasAbsent,
+			absent: snapshot.absent,
+			names,
+		})
 
 		return updated.run(
 			...(hadTimer && clockReset ? [StopSound.make({ sound: "timer-ending" })] : []),
@@ -827,7 +833,7 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 		waitsOnViewer(snapshot.stage)
 
 	const cues = cuesForChange({ before, after: snapshot.stage, action })
-	const change = { before, after: snapshot.stage, action, absent: snapshot.absent }
+	const change = { before, after: snapshot.stage, action, absent: snapshot.absent, names }
 
 	const news = newsOf({ ...change, wasAbsent })
 
@@ -960,7 +966,7 @@ export const updateApp = AppDef.update({
 			return wait(
 				$.evolve({ requesting: false, refusals: { unopened: 0, confirmed: true } }),
 				failedAttempts(model.connection),
-				`The room still holds ${seatName(seat)} for this browser but did not open its connection. Retrying (attempt ${failedAttempts(model.connection)}).`,
+				`The room still holds ${colorName(seat)} for this browser but did not open its connection. Retrying (attempt ${failedAttempts(model.connection)}).`,
 			)
 
 		// Only a lobby claim can hand a browser a seat it did not hold; say so. The probe
@@ -968,7 +974,7 @@ export const updateApp = AppDef.update({
 		return connect(
 			seated($, seat).evolve({
 				notice: Option.some(
-					`The room no longer knew this browser's seat, so this browser now plays ${seatName(seat)}.`,
+					`The room no longer knew this browser's seat, so this browser now plays ${colorName(seat)}.`,
 				),
 			}),
 			0,
@@ -1120,7 +1126,7 @@ export const updateApp = AppDef.update({
 				connection: { kind: "stopped", reason: "socket-refused" },
 				pending: Option.none(),
 				notice: Option.some(
-					`The room refuses this browser's connection, although it still holds ${Option.match(model.seat, { onNone: () => "a seat", onSome: seatName })} for it. Reconnect to try again, or join again.`,
+					`The room refuses this browser's connection, although it still holds ${Option.match(model.seat, { onNone: () => "a seat", onSome: colorName })} for it. Reconnect to try again, or join again.`,
 				),
 			})
 

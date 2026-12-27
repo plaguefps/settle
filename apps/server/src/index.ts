@@ -3,6 +3,8 @@ import * as Cloudflare from "@alchemy.run/cloudflare"
 import {
 	AccountsApi,
 	authPath,
+	AvatarKey,
+	avatarKeyPattern,
 	ClaimSeat,
 	ForbiddenOrigin,
 	MalformedRequest,
@@ -19,6 +21,9 @@ import { Effect, Layer, Option, Result, Schema, Scope, String as Str } from "eff
 import * as FileSystem from "effect/FileSystem"
 import { HttpApiBuilder, HttpApiSecurity } from "effect/http-api"
 import * as Etag from "effect/http/Etag"
+import * as FetchHttpClient from "effect/http/FetchHttpClient"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as HttpPlatform from "effect/http/HttpPlatform"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
@@ -26,6 +31,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Url from "effect/http/Url"
 import * as Path from "effect/Path"
 import { type Accounts, makeAccounts } from "./auth/accounts"
+import { avatarType, avatarUrl, profileOf, ProfileText } from "./auth/profile"
 import GameRoom, { clockScale } from "./durable-objects/game-room/game-room"
 import { accountsDatabase } from "./persistence/accounts-database"
 import { heldHashes } from "./seat-cookies"
@@ -99,12 +105,23 @@ const sameOrigin = Layer.succeed(SameOrigin, httpEffect =>
 export type Rooms = {
 	readonly getByName: (
 		code: string,
-	) => Cloudflare.DurableObjectStub<Pick<GameRoom, "create" | "claim">>
+	) => Cloudflare.DurableObjectStub<Pick<GameRoom, "create" | "claim" | "avatar">>
 }
+
+/** How long Discord may take to hand over a picture. */
+const picturePatience = "5 seconds"
 
 /** The worker's handlers over `rooms` and `accounts`. Tests run it in-process over their own. */
 export const workerRoutes = Effect.fnUntraced(function* (rooms: Rooms, accounts: Accounts) {
 	const crypto = yield* Effect.context<Crypto>()
+	const web = yield* HttpClient.HttpClient
+
+	/** The sender as the table will show them. Their seat keeps it, whatever becomes of the account. */
+	const sender = accounts.current.pipe(
+		Effect.map(Option.flatMap(profileOf)),
+		Effect.flatMap(Schema.encodeEffect(ProfileText)),
+		Effect.orDie,
+	)
 
 	const handlers = HttpApiBuilder.group(RoomsApi, "rooms", handlers =>
 		handlers
@@ -113,7 +130,8 @@ export const workerRoutes = Effect.fnUntraced(function* (rooms: Rooms, accounts:
 					const code = yield* randomRoomCode
 					const secret = yield* randomSecret
 					const hash = yield* hashSecret(secret)
-					const outcome = yield* rooms.getByName(code).create(hash)
+					const profile = yield* sender
+					const outcome = yield* rooms.getByName(code).create(hash, profile)
 
 					if (outcome.kind !== "created") return yield* refusalError(outcome)
 					yield* withSeat(code, secret)
@@ -130,8 +148,9 @@ export const workerRoutes = Effect.fnUntraced(function* (rooms: Rooms, accounts:
 					const held = yield* heldHashes(request.headers)
 					const secret = yield* randomSecret
 					const hash = yield* hashSecret(secret)
+					const profile = yield* sender
 					// The body still names a seat for older clients; the room assigns the lowest free one.
-					const outcome = yield* rooms.getByName(code).claim(hash, held)
+					const outcome = yield* rooms.getByName(code).claim(hash, held, profile)
 
 					if (outcome.kind !== "claimed") return yield* refusalError(outcome)
 
@@ -171,6 +190,45 @@ export const workerRoutes = Effect.fnUntraced(function* (rooms: Rooms, accounts:
 		}).pipe(Effect.orDie),
 	)
 
+	/**
+	 * A player's picture. It passes through here because Discord's own address for it names the
+	 * player's account, and would show Discord the address of everyone at the table. A picture's
+	 * key is its hash, so a browser may keep it.
+	 */
+	const avatar = HttpRouter.add(
+		"GET",
+		`/api/rooms/:code(${roomCodePattern})/avatars/:key(${avatarKeyPattern})`,
+		Effect.gen(function* () {
+			const { code, key } = yield* HttpRouter.schemaParams(
+				Schema.Struct({ code: RoomCode, key: AvatarKey }),
+			).pipe(Effect.orDie)
+
+			const outcome = yield* rooms.getByName(code).avatar(key)
+
+			if (outcome.kind !== "avatar") return notFound
+
+			return yield* web.get(avatarUrl(outcome.avatar)).pipe(
+				Effect.flatMap(HttpClientResponse.filterStatusOk),
+				Effect.flatMap(response =>
+					Effect.map(response.arrayBuffer, picture =>
+						HttpServerResponse.uint8Array(new Uint8Array(picture), {
+							contentType: avatarType(outcome.avatar),
+							headers: {
+								"cache-control": "private, max-age=86400",
+								"x-content-type-options": "nosniff",
+							},
+						}),
+					),
+				),
+				Effect.timeout(picturePatience),
+				// The page shows the seat's colour alone instead.
+				Effect.catch(error =>
+					Effect.logWarning("Could not fetch a picture", error).pipe(Effect.as(notFound)),
+				),
+			)
+		}),
+	)
+
 	// Init runs once per isolate, so the router is built once. Its scope lives as
 	// long as the isolate, which has no teardown; nothing it holds needs closing.
 	const isolate = yield* Scope.make()
@@ -179,6 +237,7 @@ export const workerRoutes = Effect.fnUntraced(function* (rooms: Rooms, accounts:
 		Layer.merge(HttpApiBuilder.layer(AccountsApi)),
 		Layer.merge(socket),
 		Layer.merge(auth),
+		Layer.merge(avatar),
 		Layer.provide(handlers),
 		Layer.provide(accountHandlers),
 		Layer.provide(sameOrigin),
@@ -222,5 +281,5 @@ export default class Backend extends Cloudflare.Worker<Backend>()(
 		const accounts = yield* makeAccounts
 
 		return yield* workerRoutes(rooms, accounts)
-	}).pipe(Effect.provide(Layer.merge(cryptoLayer, accountsDatabase))),
+	}).pipe(Effect.provide([cryptoLayer, accountsDatabase, FetchHttpClient.layer])),
 ) {}

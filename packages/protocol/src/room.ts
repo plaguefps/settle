@@ -2,6 +2,7 @@
 import { SeatId } from "@settle/game-engine"
 import { Result, Schema } from "effect"
 import * as Url from "effect/http/Url"
+import { type AvatarKey } from "./messages"
 
 /** Unanchored pattern of a room code, shared with the room routes. */
 export const roomCodePattern = "[a-z2-7]{26}"
@@ -20,12 +21,13 @@ export type SeatSecret = typeof SeatSecret.Type
 export const seatCookie = "settle-seat"
 
 /**
- * Paths built by hand: the seat cookie's scope and the socket upgrade, which
- * are not `RoomsApi` endpoints.
+ * Paths built by hand: the seat cookie's scope, the socket upgrade and the
+ * players' pictures, which are not `RoomsApi` endpoints.
  */
 export const roomPaths = {
 	scope: (code: RoomCode) => `/api/rooms/${code}`,
 	socket: (code: RoomCode) => `/api/rooms/${code}/socket`,
+	avatar: (code: RoomCode, key: AvatarKey) => `/api/rooms/${code}/avatars/${key}`,
 	/** The socket upgrade with the {@link joinQuery} marker. */
 	join: (code: RoomCode) => `/api/rooms/${code}/socket?${joinQuery.name}=${joinQuery.value}`,
 } as const

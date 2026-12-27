@@ -15,6 +15,8 @@ import {
 	type Scope,
 } from "effect"
 import { SecureRandom } from "effect/crypto"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as HttpEffect from "effect/http/HttpEffect"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import { vi } from "vite-plus/test"
@@ -143,12 +145,38 @@ function WebSocketPair() {
 	return [new PageEnd(room), room]
 }
 
-/** Nobody here signs in, and nothing asks for Better Auth's own routes. */
-const guests: Accounts = {
+/** The cookie that signs a browser in here. Its value is the player's name. */
+export const accountCookie = "account"
+
+/** Accounts without Better Auth, whose own routes nothing here asks for. */
+const accounts: Accounts = {
 	routes: Effect.die(new Error("No sign-in here")),
-	current: Effect.succeedNone,
+	current: Effect.map(HttpServerRequest, ({ cookies }) =>
+		Option.map(Option.fromUndefinedOr(cookies[accountCookie]), name => ({
+			id: name,
+			name,
+			avatar: Option.some("avatars/80351110224678912/a1b2"),
+		})),
+	),
 	providers: [],
 }
+
+/** The one picture Discord has, and its address. */
+export const picture = { bytes: Uint8Array.of(82, 73, 70, 70), key: "a1b2" } as const
+
+const pictureUrl = `https://cdn.discordapp.com/avatars/80351110224678912/${picture.key}.webp?size=128`
+
+const discord = Layer.succeed(
+	HttpClient.HttpClient,
+	HttpClient.make((request, url) =>
+		Effect.succeed(
+			HttpClientResponse.fromWeb(
+				request,
+				url.href === pictureUrl ? new Response(picture.bytes) : new Response("", { status: 404 }),
+			),
+		),
+	),
+)
 
 const switchingProtocols = 101
 
@@ -324,15 +352,16 @@ export const inProcessRoom = Effect.gen(function* () {
 				named = Option.some(only)
 
 				return {
-					create: hash => ask(room => room.create(hash)),
-					claim: (hash, held) => ask(room => room.claim(hash, held)),
+					create: (hash, profile) => ask(room => room.create(hash, profile)),
+					claim: (hash, held, profile) => ask(room => room.claim(hash, held, profile)),
+					avatar: key => ask(room => room.avatar(key)),
 					fetch: request =>
 						ask(room => room.fetch.pipe(Effect.provideService(HttpServerRequest, request))),
 				}
 			},
 		},
-		guests,
-	).pipe(Effect.provideContext(services))
+		accounts,
+	).pipe(Effect.provideContext(services), Effect.provide(discord))
 
 	const context = yield* Effect.context<never>()
 

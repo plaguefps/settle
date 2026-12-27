@@ -210,7 +210,7 @@ export const playTable = ({ policies, seed }: PlayTableInput): Effect.Effect<Tab
 	return Effect.gen(function* () {
 		// A seed always makes a board.
 		const board = yield* Effect.orDie(createBaseBoard({ seed }))
-		let room = createRoom({ board, hash: Str.repeat(64)("a") })
+		let room = createRoom({ board, hash: Str.repeat(64)("a"), profile: Option.none() })
 
 		for (let id = 1; id < policies.length; id++)
 			room = unwrap((yield* handle({ room, seat: "A", message: { kind: "add-bot", id } })).outcome)

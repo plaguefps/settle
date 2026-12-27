@@ -4,6 +4,7 @@ import { SeatId } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import {
 	ClientFrame,
+	type AvatarKey,
 	inactiveClose,
 	joinRequested,
 	maxClientFrame,
@@ -28,6 +29,7 @@ import {
 } from "effect"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import { type Avatar, avatarKey, ProfileText } from "../../auth/profile"
 import { heldHashes } from "../../seat-cookies"
 import { type Crypto, cryptoLayer, requestOrigin, uniformBelow } from "../../secrets"
 import {
@@ -49,6 +51,7 @@ import {
 	heldSeat,
 	holds,
 	playersOf,
+	profilesOf,
 	readStored,
 	type RoomState,
 	SecretHash,
@@ -82,6 +85,11 @@ export type CreateOutcome = { readonly kind: "created" } | RoomRefusal
 export type ClaimOutcome =
 	| { readonly kind: "claimed"; readonly seat: SeatId; readonly fresh: boolean }
 	| RoomRefusal
+
+export type AvatarOutcome = { readonly kind: "avatar"; readonly avatar: Avatar } | RoomRefusal
+
+/** The profile a request came with. One that cannot be read leaves its player a guest. */
+const readProfile = (text: string) => Option.flatten(Schema.decodeOption(ProfileText)(text))
 
 /** A socket's `readyState` while it is open. */
 const openState = 1
@@ -238,6 +246,7 @@ export const gameRoom = Effect.map(
 					clocks: publicClocks({ room: read.room, now }),
 					absent: absentOf(read.room),
 					bots: botsOf(read.room),
+					profiles: profilesOf(read.room),
 				})
 			})
 
@@ -274,7 +283,8 @@ export const gameRoom = Effect.map(
 				send(socket, { kind: "rejected", id, reason })
 
 			return {
-				create: (hash: string) =>
+				/** `profile` is the creator's, as {@link ProfileText}. */
+				create: (hash: string, profile: string) =>
 					atomic(
 						Effect.gen(function* () {
 							const decoded = Schema.decodeOption(SecretHash)(hash)
@@ -288,7 +298,7 @@ export const gameRoom = Effect.map(
 							if (read.kind === "ready") return { kind: "room-exists" } satisfies CreateOutcome
 							const seed = yield* uniformBelow(2 ** 32)
 							const board = yield* createBaseBoard({ seed }).pipe(Effect.orDie)
-							yield* save(createRoom({ board, hash: decoded.value }))
+							yield* save(createRoom({ board, hash: decoded.value, profile: readProfile(profile) }))
 
 							return { kind: "created" } satisfies CreateOutcome
 						}),
@@ -296,9 +306,9 @@ export const gameRoom = Effect.map(
 
 				/**
 				 * Claims the lowest free seat for `hash`. `held` holds the hash of every seat
-				 * cookie the request already carried.
+				 * cookie the request already carried, and `profile` who sent it, as {@link ProfileText}.
 				 */
-				claim: (hash: string, held: ReadonlyArray<string>) =>
+				claim: (hash: string, held: ReadonlyArray<string>, profile: string) =>
 					atomic(
 						Effect.gen(function* () {
 							const decoded = Schema.decodeOption(Schema.Struct({ hash: SecretHash }))({ hash })
@@ -314,6 +324,7 @@ export const gameRoom = Effect.map(
 							const claimed = claimSeat({
 								room: read.room,
 								...decoded.value,
+								profile: readProfile(profile),
 								held: Array.getSomes(
 									Array.map(held, candidate => Schema.decodeOption(SecretHash)(candidate)),
 								),
@@ -331,6 +342,31 @@ export const gameRoom = Effect.map(
 								seat: claimed.success.seat,
 								fresh: claimed.success.fresh,
 							} satisfies ClaimOutcome
+						}),
+					),
+
+				/** Where the picture that the room's views call `key` is kept. */
+				avatar: (key: AvatarKey) =>
+					atomic(
+						Effect.gen(function* () {
+							const read = yield* load
+
+							if (read.kind !== "ready") return { kind: "not-found" } satisfies AvatarOutcome
+
+							return Array.findFirst(
+								Array.flatMap(playersOf(read.room), ({ profile }) =>
+									profile.pipe(
+										Option.flatMap(({ avatar }) => avatar),
+										Option.toArray,
+									),
+								),
+								avatar => avatarKey(avatar) === key,
+							).pipe(
+								Option.match({
+									onNone: (): AvatarOutcome => ({ kind: "not-found" }),
+									onSome: (avatar): AvatarOutcome => ({ kind: "avatar", avatar }),
+								}),
+							)
 						}),
 					),
 

@@ -12,7 +12,7 @@ import { describe, expect, it } from "vite-plus/test"
 import { developmentGame } from "../../../test/fixtures/development-fixture"
 import { purchaseGame } from "../../../test/fixtures/game-fixture"
 import { frameOf, rollGame } from "../../../test/fixtures/room-fixture"
-import { seatColors } from "../../lib/wording"
+import { colorName, seatColors } from "../../lib/wording"
 import { harvestOf, newsOf } from "./news"
 
 const playing = (game: Game, viewer: SeatId) => frameOf({ game, viewer, version: 5 }).stage
@@ -35,6 +35,7 @@ const change = ({ before, after, viewer, kind }: ChangeInput) => ({
 		partner: Option.none(),
 		resource: kind === "play-monopoly" ? Option.some("ore" as const) : Option.none(),
 	}),
+	names: colorName,
 })
 
 const newsFor = (input: ChangeInput) => newsOf({ ...change(input), wasAbsent: [], absent: [] })
@@ -135,6 +136,7 @@ describe("news", () => {
 				resource: Option.none(),
 			}),
 			absent: ["B"] as const,
+			names: colorName,
 		}
 
 		expect(Option.map(newsOf({ ...quiet, wasAbsent: [] }), ({ title }) => title)).toEqual(
@@ -161,6 +163,7 @@ describe("news", () => {
 			action: Option.none(),
 			wasAbsent: [],
 			absent: ["B"] as const,
+			names: colorName,
 		}
 
 		expect(Option.map(newsOf(quiet), ({ title }) => title)).toEqual(Option.some("Blue went quiet"))

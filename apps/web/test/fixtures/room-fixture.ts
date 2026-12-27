@@ -34,6 +34,7 @@ export const frameOf = ({ game, viewer, version }: FrameOfInput): RoomSnapshot =
 	clocks: [],
 	absent: [],
 	bots: [],
+	profiles: [],
 	version,
 	stage: {
 		kind: "playing",

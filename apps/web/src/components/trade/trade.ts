@@ -5,7 +5,7 @@ import { Array, Option } from "effect"
 import { Message } from "../../app/message"
 import { TradeAnswer, TradeClose } from "../../app/refs"
 import { cn } from "../../lib/cn"
-import { formatCards, formatCount, seatName } from "../../lib/wording"
+import { formatCards, formatCount, type Names } from "../../lib/wording"
 import { glyph } from "../ui/glyph"
 import { pressable, unavailable } from "../ui/pressable"
 import { type Div, Prompt, sheetView } from "../ui/sheet"
@@ -273,14 +273,22 @@ export const ownOffer = ({ view, busy, aside, h }: OwnOfferInput) =>
 type AnswerInput = {
 	readonly entry: TradeOffer["responses"][number]
 	readonly turn: TurnOf<"offering">
+	readonly names: Names
 	readonly draft: Draft
 	readonly busy: boolean
 	readonly h: Html.H<Message>
 }
 
 /** One player's answer to this seat's offer, said from their side of the table. */
-export const answerBubble = ({ entry: { seat, response }, turn, draft, busy, h }: AnswerInput) => {
-	const name = seatName(seat)
+export const answerBubble = ({
+	entry: { seat, response },
+	turn,
+	names,
+	draft,
+	busy,
+	h,
+}: AnswerInput) => {
+	const name = names(seat)
 	const confirmation = Array.findFirst(turn.confirmations, ({ partner }) => partner === seat)
 
 	const accept = h.button
@@ -288,7 +296,7 @@ export const answerBubble = ({ entry: { seat, response }, turn, draft, busy, h }
 		.class(
 			cn(
 				button({ tone: "main", size: "tight" }),
-				"phone:px-2 phone:text-15 phone:whitespace-normal",
+				"phone:px-2 phone:text-15 phone:wrap-anywhere phone:whitespace-normal",
 			),
 		)
 		.children(`Trade with ${name}`)
@@ -369,6 +377,7 @@ export const answerBubble = ({ entry: { seat, response }, turn, draft, busy, h }
 
 type OfferSlipInput = {
 	readonly offer: TradeOffer
+	readonly names: Names
 	readonly turn: TurnOf<"responding">
 	readonly hand: CardVector
 	readonly draft: Draft
@@ -376,7 +385,7 @@ type OfferSlipInput = {
 	readonly h: Html.H<Message>
 }
 
-const ownAnswer = ({ offer, turn: { current }, h }: OfferSlipInput) => {
+const ownAnswer = ({ offer, names, turn: { current }, h }: OfferSlipInput) => {
 	switch (current.kind) {
 		case "pending":
 			return h.p
@@ -389,7 +398,7 @@ const ownAnswer = ({ offer, turn: { current }, h }: OfferSlipInput) => {
 				.key("status")
 				.attr("data-slot", "trade-status")
 				.class(note)
-				.children(`You accepted. ${seatName(offer.from)} has the last word.`)
+				.children(`You accepted. ${names(offer.from)} has the last word.`)
 		case "declined":
 			return h.p
 				.key("status")
@@ -411,7 +420,7 @@ const ownAnswer = ({ offer, turn: { current }, h }: OfferSlipInput) => {
 }
 
 const offerWords = (input: OfferSlipInput) => {
-	const { offer, turn, hand, draft, busy, h } = input
+	const { offer, names, turn, hand, draft, busy, h } = input
 
 	return [
 		h.div
@@ -421,7 +430,7 @@ const offerWords = (input: OfferSlipInput) => {
 				h.p
 					.class(slipLine)
 					.children(
-						h.strong.children(seatName(offer.from)),
+						h.strong.children(names(offer.from)),
 						" gives you ",
 						cardRow(h, offer.terms.give),
 					),
@@ -503,6 +512,7 @@ type OfferPromptInput = {
 	readonly view: PlayerView
 	/** The player whose place this is. */
 	readonly from: SeatId
+	readonly names: Names
 	readonly draft: Draft
 	readonly busy: boolean
 	/** The bubble at that player's place. A phone brings the slip down to the thumbs instead. */
@@ -522,7 +532,7 @@ export const isOffering = ({
 	Option.isNone(draft.terms)
 
 /** An offer to this seat, on a slip pushed over from the player who made it. */
-export const offerSlip = ({ view, from, draft, busy, bubble, h }: OfferPromptInput) =>
+export const offerSlip = ({ view, from, names, draft, busy, bubble, h }: OfferPromptInput) =>
 	Prompt(h, {
 		key: `offer-${from}`,
 		props: {
@@ -546,7 +556,7 @@ export const offerSlip = ({ view, from, draft, busy, bubble, h }: OfferPromptInp
 				frame: Option.some(bubble),
 				surface: h.div
 					.attr("data-slot", "trade-slip")
-					.attr("aria-label", `${seatName(from)}'s offer`)
+					.attr("aria-label", `${names(from)}'s offer`)
 					.class(cn(paper, "w-max max-w-85 px-4 pt-3 pb-4.5 phone:sheet")),
 				h,
 				children: sheet.asked.pipe(
@@ -557,7 +567,7 @@ export const offerSlip = ({ view, from, draft, busy, bubble, h }: OfferPromptInp
 						onNone: () => [],
 						onSome: ({ view: { turn, own }, busy, offer }) =>
 							turn.kind === "responding"
-								? offerWords({ offer, turn, hand: own.hand, draft, busy, h })
+								? offerWords({ offer, names, turn, hand: own.hand, draft, busy, h })
 								: [],
 					}),
 				),

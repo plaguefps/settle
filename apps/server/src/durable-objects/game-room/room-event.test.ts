@@ -33,8 +33,9 @@ const event = (room: RoomState, seat: SeatId, message: ClientMessage) => {
 const started = (seats: ReadonlyArray<SeatId>) => {
 	const lobby = Array.reduce(
 		seats.slice(1),
-		createRoom({ board, hash: hashOf("A") }),
-		(room, seat) => unwrap(claimSeat({ room, hash: hashOf(seat), held: [] })).room,
+		createRoom({ board, hash: hashOf("A"), profile: Option.none() }),
+		(room, seat) =>
+			unwrap(claimSeat({ room, hash: hashOf(seat), held: [], profile: Option.none() })).room,
 	)
 
 	return event(lobby, "A", { kind: "start", id: 0 }).stored

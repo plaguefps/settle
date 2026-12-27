@@ -16,8 +16,9 @@ import { pointsOf, type Screen, type Table } from "../../app/table/screen"
 import { pieceArt } from "../../canvas/solids"
 import { cn } from "../../lib/cn"
 import { nameFor } from "../../lib/wording"
+import { seatMark } from "../ui/seat-mark"
 import { type Div } from "../ui/sheet"
-import { countChip, dot } from "../ui/styles"
+import { countChip } from "../ui/styles"
 import { racesOf, type Races } from "./awards"
 
 /** One player as the table shows them, in placement and in play alike. */
@@ -25,6 +26,8 @@ export type Player = Races & {
 	readonly id: SeatId
 	readonly color: SetupView["seats"][number]["color"]
 	readonly name: string
+	readonly isNamed: boolean
+	readonly picture: Option.Option<string>
 	/** Whether the game waits on this seat. */
 	readonly active: boolean
 	readonly mark: Option.Option<"Bot" | "Away">
@@ -57,9 +60,9 @@ const activeSeats = (table: Table): ReadonlyArray<SeatId> => {
 }
 
 /** Every player, in roster order. */
-export const playersOf = ({ table, bots, absent, ui }: Screen): ReadonlyArray<Player> => {
+export const playersOf = ({ table, bots, absent, people, ui }: Screen): ReadonlyArray<Player> => {
 	const active = activeSeats(table)
-	const name = nameFor(table.view.own.id)
+	const name = nameFor(table.view.own.id, people.names)
 
 	/** How many cards of each back are still on their way to a seat. */
 	const arriving = (seat: SeatId) => {
@@ -83,6 +86,8 @@ export const playersOf = ({ table, bots, absent, ui }: Screen): ReadonlyArray<Pl
 
 	const shared = (id: SeatId) => ({
 		name: name(id),
+		isNamed: people.isNamed(id),
+		picture: people.picture(id),
 		active: active.includes(id),
 		mark: bots.includes(id)
 			? Option.some("Bot" as const)
@@ -159,8 +164,12 @@ const gainBadge = (h: Html.H<Message>, { gain }: Player, place: string) =>
 /** A player's name in their paint, and their points. It turns dark while the game waits on them. */
 const tag = (h: Html.H<Message>, player: Player) =>
 	h.div.class(nameTag({ active: player.active })).children(
-		h.span.class(dot({ color: player.color })).attr("aria-hidden", "true"),
-		h.h2.class(cn("font-bold")).children(player.name),
+		seatMark({ color: player.color, picture: player.picture, h }),
+		h.h2
+			.class(cn("font-bold", player.isNamed && "tag-name truncate"))
+			// Its mark takes some of the room, except on a phone, where it lies over the edge.
+			.style({ "--beside": Option.isSome(player.mark) ? "48px" : "0px" })
+			.children(player.name),
 		...player.mark.pipe(
 			Option.map(mark =>
 				h.span

@@ -1,6 +1,7 @@
 import type { CardVector, DevelopmentCard, PublicSeat, SeatId } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { Array, Option } from "effect"
+import { type RoomSnapshot } from "@settle/protocol"
+import { Array, Option, Record, String as Str } from "effect"
 
 type DevelopmentCardWords = {
 	readonly name: string
@@ -34,12 +35,42 @@ export const seatColors = {
 
 const colorNames = { red: "Red", blue: "Blue", orange: "Orange", white: "White" } as const
 
-/** A player by their colour, which is how a table names its players. */
-export const seatName = (seat: SeatId) => colorNames[seatColors[seat]]
+/** A seat by its colour, which is how a table names a guest or a bot. */
+export const colorName = (seat: SeatId) => colorNames[seatColors[seat]]
+
+/** What one room calls each of its seats. */
+export type Names = (seat: SeatId) => string
+
+/** What a name must not be on its own: the words the table already uses for its seats. */
+const taken = Array.map(["You", ...Record.values(colorNames)], Str.toLowerCase)
+
+/**
+ * The seats of a room by their players' names, and by colour where there is none. A name that
+ * could mean another seat too says its colour beside it.
+ */
+export const namesOf = (profiles: RoomSnapshot["profiles"]): Names => {
+	const alike = (left: string) => (right: string) =>
+		Str.toLowerCase(left) === Str.toLowerCase(right)
+
+	return seat =>
+		Array.findFirst(profiles, profile => profile.seat === seat).pipe(
+			Option.match({
+				onNone: () => colorName(seat),
+				onSome: ({ name }) =>
+					taken.includes(Str.toLowerCase(name)) ||
+					Array.filter(profiles, other => alike(name)(other.name)).length > 1
+						? `${name} (${colorName(seat)})`
+						: name,
+			}),
+		)
+}
 
 /** A seat as the subject of a sentence this viewer reads. */
-export const nameFor = (viewer: SeatId) => (seat: SeatId) =>
-	seat === viewer ? "You" : seatName(seat)
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- it makes a function of the seat, which is what gets passed on.
+export const nameFor =
+	(viewer: SeatId, names: Names): Names =>
+	seat =>
+		seat === viewer ? "You" : names(seat)
 
 /** Names as a list in a sentence, such as `Blue, Orange and White`. */
 export const listed = (names: ReadonlyArray<string>) =>

@@ -24,7 +24,7 @@ import {
 	rollGame,
 	victimGame,
 } from "../../../test/fixtures/room-fixture"
-import { seatName } from "../../lib/wording"
+import { colorName } from "../../lib/wording"
 import { absenceLines, appendLog, describeChange, logLimit, waitsOnViewer } from "./log"
 
 const viewers = ["A", "B", "C"] as const
@@ -46,7 +46,7 @@ type ToldInput = {
 }
 
 const told = ({ before, after, action, absent }: ToldInput) =>
-	describeChange({ before: Option.some(before), after, action, absent })
+	describeChange({ before: Option.some(before), after, action, absent, names: colorName })
 
 /** The game after `attempt`, with the theft it may leave resolved. */
 const played = (game: Game, attempt: TurnAttempt) => {
@@ -130,7 +130,7 @@ describe("the game log", () => {
 			})
 
 			expect(Array.getUnsafe(said, 0)).toBe(
-				`${seat === "A" ? "You" : seatName(seat)} built a ${placement.kind}`,
+				`${seat === "A" ? "You" : colorName(seat)} built a ${placement.kind}`,
 			)
 			lines.push(...said)
 			setup = result.setup
@@ -241,7 +241,7 @@ describe("the game log", () => {
 		Array.forEach(lines, (said, index) => {
 			const viewer = Array.getUnsafe(viewers, index)
 			const thief = viewer === "A" ? "You" : "Red"
-			const victim = viewer === choice.victim ? "you" : seatName(choice.victim)
+			const victim = viewer === choice.victim ? "you" : colorName(choice.victim)
 			const told = viewer === "A" || viewer === choice.victim
 
 			expect(said).toHaveLength(1)
@@ -545,7 +545,7 @@ describe("moves the room made", () => {
 	})
 
 	it("says when a seat became inactive and when its player came back", () => {
-		expect(absenceLines({ viewer: "B", before: ["A"], after: ["C"] })).toEqual([
+		expect(absenceLines({ viewer: "B", before: ["A"], after: ["C"], names: colorName })).toEqual([
 			"Orange became inactive; a bot plays for now",
 			"Red came back",
 		])

@@ -7,7 +7,7 @@ import { Message } from "../../app/message"
 import { TurnStatus } from "../../app/refs"
 import { pointsOf } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
-import { nameFor } from "../../lib/wording"
+import { nameFor, type Names } from "../../lib/wording"
 import { button, focusRing } from "../ui/styles"
 import { winnerText } from "./turn-status"
 
@@ -40,12 +40,13 @@ const standing = (view: PlayerView) => {
 
 type FinalScoreInput = {
 	readonly view: PlayerView
+	readonly names: Names
 	readonly open: boolean
 	readonly h: Html.H<Message>
 }
 
 /** The end of the game: who won, how everyone stood, and the way to the next one. */
-export const finalScore = ({ view, open, h }: FinalScoreInput) =>
+export const finalScore = ({ view, names, open, h }: FinalScoreInput) =>
 	Dialog(h, {
 		key: "score",
 		props: { open: open && Option.isSome(view.winner) },
@@ -80,7 +81,9 @@ export const finalScore = ({ view, open, h }: FinalScoreInput) =>
 										Option.match(view.winner, {
 											onNone: () => "",
 											onSome: ({ seat }) =>
-												seat === view.own.id ? "You win!" : `${nameFor(view.own.id)(seat)} wins!`,
+												seat === view.own.id
+													? "You win!"
+													: `${nameFor(view.own.id, names)(seat)} wins!`,
 										}),
 									),
 								dialog
@@ -91,7 +94,7 @@ export const finalScore = ({ view, open, h }: FinalScoreInput) =>
 											.attr("tabindex", String(-1))
 											.class(cn(focusRing, "-mt-2 rounded-md text-center text-balance text-soft")),
 									)
-									.children(winnerText(view)),
+									.children(winnerText(view, names)),
 								h.ol
 									.attr("data-slot", "score")
 									.attr("aria-label", "Final score")
@@ -105,7 +108,9 @@ export const finalScore = ({ view, open, h }: FinalScoreInput) =>
 												.style({ "--points": String(points) })
 												.class(cn("grid w-20.5 gap-1.5 text-center font-bold phone:w-17"))
 												.children(
-													h.span.children(nameFor(view.own.id)(seat.id)),
+													h.span
+														.class(cn("truncate"))
+														.children(nameFor(view.own.id, names)(seat.id)),
 													h.span.class(cn("sr-only")).children(" "),
 													h.span
 														.class(step({ color: seat.color }))

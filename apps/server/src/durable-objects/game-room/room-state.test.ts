@@ -73,20 +73,25 @@ const unwrap = <A, E>(result: Result.Result<A, E>): A => {
 
 /** A lobby holding exactly `seats`, built directly so a test can hold a roster claims cannot reach. */
 const lobby = (seats: readonly SeatId[]): RoomState => {
-	const room = createRoom({ board, hash: hashOf("A") })
+	const room = createRoom({ board, hash: hashOf("A"), profile: Option.none() })
 
 	return room.kind !== "lobby"
 		? room
 		: {
 				...room,
 				version: seats.length - 1,
-				seats: Array.map(seats, seat => ({ kind: "player", seat, hash: hashOf(seat) })),
+				seats: Array.map(seats, seat => ({
+					kind: "player",
+					seat,
+					hash: hashOf(seat),
+					profile: Option.none(),
+				})),
 			}
 }
 
 /** `seat` names the seat the request asks for; the room assigns the lowest free one. */
 const claim = (room: RoomState, _seat: SeatId, hash: string, held: ReadonlyArray<string> = []) =>
-	claimSeat({ room, hash, held })
+	claimSeat({ room, hash, held, profile: Option.none() })
 
 let nextId = 1
 
@@ -400,6 +405,7 @@ describe("room view values", () => {
 							clocks: [],
 							absent: [],
 							bots: [],
+							profiles: [],
 							version: room.version,
 							stage: viewFor({ room, viewer }),
 						}),
@@ -454,6 +460,7 @@ describe("room view values", () => {
 						clocks: [],
 						absent: [],
 						bots: [],
+						profiles: [],
 						version: room.version,
 						stage: viewFor({ room, viewer }),
 					}),
@@ -552,6 +559,7 @@ describe("room discards", () => {
 				clocks: [],
 				absent: [],
 				bots: [],
+				profiles: [],
 				version: room.version,
 				stage: view,
 			})
@@ -780,6 +788,7 @@ describe("room seat authority", () => {
 						clocks: [],
 						absent: [],
 						bots: [],
+						profiles: [],
 						version: room.version,
 						stage,
 					}),
@@ -790,7 +799,7 @@ describe("room seat authority", () => {
 
 describe("room lobby", () => {
 	it("assigns the lowest free seat whatever seat a claim names, so no gap can form", () => {
-		const host = createRoom({ board, hash: hashOf("A") })
+		const host = createRoom({ board, hash: hashOf("A"), profile: Option.none() })
 
 		const assigned = Array.reduce(
 			["D", "D", "B"] as const,
@@ -825,7 +834,7 @@ describe("room lobby", () => {
 	})
 
 	it("keeps the host's seat when the host claims again from the same browser", () => {
-		const room = createRoom({ board, hash: hashOf("A") })
+		const room = createRoom({ board, hash: hashOf("A"), profile: Option.none() })
 
 		// Before the fix, this claim issued a new secret for seat B. The browser's
 		// cookie was overwritten, seat A became unreachable, and start was impossible.
@@ -1485,6 +1494,7 @@ describe("room storage", () => {
 						clocks: [],
 						absent: [],
 						bots: [],
+						profiles: [],
 						version: rebuilt.room.version,
 						stage: after,
 					}),
@@ -1494,6 +1504,7 @@ describe("room storage", () => {
 						clocks: [],
 						absent: [],
 						bots: [],
+						profiles: [],
 						version: live.version,
 						stage: before,
 					}),

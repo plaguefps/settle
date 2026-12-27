@@ -5,14 +5,16 @@ import { type LobbyStage } from "@settle/protocol"
 import { cva } from "class-variance-authority"
 import { Array, Option } from "effect"
 import { Message } from "../../app/message"
+import { type People } from "../../app/people"
 import { inviteLink, type AppModel } from "../../app/root"
 import { type Place, placesFor } from "../../app/table/places"
 import { setupPieces } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
-import { listed, seatColors, seatName } from "../../lib/wording"
+import { colorName, listed, type Names, seatColors } from "../../lib/wording"
 import { boardView } from "../board/board"
 import { pressable } from "../ui/pressable"
-import { button, dot, focusRing, note, paper } from "../ui/styles"
+import { seatMark } from "../ui/seat-mark"
+import { button, focusRing, note, paper } from "../ui/styles"
 
 /** Whether the taken seats can start a game: the first three, or all four. */
 const contiguous = (claimed: ReadonlyArray<string>) =>
@@ -51,19 +53,27 @@ type LobbyInput = {
 	readonly lobby: LobbyStage
 	/** The seats the host gave to bots. */
 	readonly bots: ReadonlyArray<SeatId>
+	readonly people: People
 	readonly banner: View.Content<Message>
 	/** The room's own controls, in the corner. */
 	readonly corner: View.Content<Message>
 	readonly h: Html.H<Message>
 }
 
-type SeatCardInput = Pick<LobbyInput, "lobby" | "bots" | "h"> & {
+type SeatCardInput = Pick<LobbyInput, "lobby" | "bots" | "people" | "h"> & {
 	readonly seat: LobbyStage["seats"][number]
 	readonly busy: boolean
 }
 
 /** One chair: who sits there, or the way to fill it. */
-const seatCard = ({ seat: { id, claimed }, lobby, bots, busy, h }: SeatCardInput) => {
+const seatCard = ({
+	seat: { id, claimed },
+	lobby,
+	bots,
+	people: { names, isNamed, picture },
+	busy,
+	h,
+}: SeatCardInput) => {
 	const isHost = lobby.viewer === lobby.host
 
 	if (!claimed)
@@ -86,10 +96,16 @@ const seatCard = ({ seat: { id, claimed }, lobby, bots, busy, h }: SeatCardInput
 		.key("taken")
 		.class(placeCard)
 		.children(
-			h.span.class(dot({ color: seatColors[id] })).attr("aria-hidden", "true"),
+			seatMark({ color: seatColors[id], picture: picture(id), h }),
 			h.span
 				.attr("data-slot", you ? "you" : "player")
-				.children(you ? `You are ${seatName(id)}` : seatName(id)),
+				.class(
+					cn(
+						isNamed(id) && "truncate",
+						isNamed(id) && (you ? "max-w-90 phone:max-w-60" : "chair-name"),
+					),
+				)
+				.children(you ? `You are ${names(id)}` : names(id)),
 			...role.pipe(
 				Option.map(role =>
 					h.span
@@ -109,7 +125,7 @@ const seatCard = ({ seat: { id, claimed }, lobby, bots, busy, h }: SeatCardInput
 										"-mr-3 grid size-11 place-items-center rounded-full text-24 leading-none text-soft not-data-disabled:active:scale-95 phone:-mr-2 phone:-ml-1.5 phone:w-8",
 									),
 								)
-								.attr("aria-label", `Remove ${seatName(id)}`),
+								.attr("aria-label", `Remove ${names(id)}`),
 							disabled: busy,
 							onPress: Message.ClickedRemove({ seat: id }),
 						}).children("×"),
@@ -177,8 +193,8 @@ const invite = (model: AppModel, h: Html.H<Message>) =>
 	)
 
 /** What the host still needs, or what everyone else waits for. */
-const hint = (lobby: LobbyStage, claimed: ReadonlyArray<SeatId>) => {
-	if (lobby.viewer !== lobby.host) return `Waiting for ${seatName(lobby.host)} to start the game.`
+const hint = (lobby: LobbyStage, claimed: ReadonlyArray<SeatId>, names: Names) => {
+	if (lobby.viewer !== lobby.host) return `Waiting for ${names(lobby.host)} to start the game.`
 
 	if (claimed.length === 4) return "Everyone is here."
 
@@ -188,12 +204,12 @@ const hint = (lobby: LobbyStage, claimed: ReadonlyArray<SeatId>) => {
 
 	// A removal can leave a gap before a taken seat, and play goes round without one.
 	return claimed.length >= 3
-		? `${listed(Array.map(needed, seatName))}'s chair must be filled before you can start.`
+		? `${listed(Array.map(needed, colorName))}'s chair must be filled before you can start.`
 		: `Send the link to friends, or seat bots. You need ${needed.length} more.`
 }
 
 /** The table before the game: the island it will be played on, and a chair on each side. */
-export const lobbyPage = ({ model, lobby, bots, banner, corner, h }: LobbyInput) => {
+export const lobbyPage = ({ model, lobby, bots, people, banner, corner, h }: LobbyInput) => {
 	const claimed = Array.map(
 		Array.filter(lobby.seats, seat => seat.claimed),
 		seat => seat.id,
@@ -249,7 +265,7 @@ export const lobbyPage = ({ model, lobby, bots, banner, corner, h }: LobbyInput)
 							.key(seat.id)
 							.id(`seat-${seat.id}`)
 							.class(chairAt({ place: placeOf(seat.id) }))
-							.children(seatCard({ seat, lobby, bots, busy, h })),
+							.children(seatCard({ seat, lobby, bots, people, busy, h })),
 					),
 				),
 			...addBot({ lobby, busy, placeOf, h }),
@@ -283,7 +299,7 @@ export const lobbyPage = ({ model, lobby, bots, banner, corner, h }: LobbyInput)
 					h.p
 						.attr("data-slot", "hint")
 						.class(cn(note, "text-center text-faded"))
-						.children(hint(lobby, claimed)),
+						.children(hint(lobby, claimed, people.names)),
 					...model.placementError.pipe(
 						Option.map(text =>
 							h.p

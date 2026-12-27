@@ -72,6 +72,22 @@ export const nameFor =
 	seat =>
 		seat === viewer ? "You" : names(seat)
 
+const halves = (word: string) => {
+	const characters = Array.fromIterable(word)
+
+	return Array.map(Array.split(characters, 2), half => Array.join(half, ""))
+}
+
+/**
+ * A name in the parts it may be broken between, besides its spaces, when a line is too short:
+ * `xXDragonSlayer99` reads better as `xXDragon` and `Slayer99` than broken wherever the line ends.
+ * One long word breaks in the middle, so that no letter or two is left alone.
+ */
+export const nameParts = (name: string): ReadonlyArray<string> =>
+	Array.flatMap(Str.split(/(?<=\p{Ll}{2})(?=\p{Lu})|(?<=[_.-])(?=[^\s_.-])/u)(name), part =>
+		/^[\p{L}\p{N}]{13,}$/u.test(part) ? halves(part) : [part],
+	)
+
 /** Names as a list in a sentence, such as `Blue, Orange and White`. */
 export const listed = (names: ReadonlyArray<string>) =>
 	Option.match(Array.last(names), {

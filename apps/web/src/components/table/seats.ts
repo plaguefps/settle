@@ -17,6 +17,7 @@ import { pieceArt } from "../../canvas/solids"
 import { cn } from "../../lib/cn"
 import { nameFor } from "../../lib/wording"
 import { seatMark } from "../ui/seat-mark"
+import { seatName } from "../ui/seat-name"
 import { type Div } from "../ui/sheet"
 import { countChip } from "../ui/styles"
 import { racesOf, type Races } from "./awards"
@@ -138,9 +139,9 @@ const nameTag = cva(
 	{
 		variants: {
 			active: { true: "bg-ink text-white", false: "bg-paper" },
-			/** Over the picture and the points on a phone, where a name does not fit beside them. */
+			/** Under the picture and the points on a phone, where a name does not fit beside them. */
 			named: {
-				true: "phone:name-over phone:gap-y-0.5 phone:py-1 phone:pr-1.75",
+				true: "phone:name-under phone:gap-y-1 phone:px-2 phone:pt-1.25 phone:pb-1.5",
 				false: "",
 			},
 		},
@@ -173,17 +174,17 @@ const gainBadge = (h: Html.H<Message>, { gain }: Player, place: string) =>
 /** A player's name in their paint, and their points. It turns dark while the game waits on them. */
 const tag = (h: Html.H<Message>, player: Player, named: boolean) =>
 	h.div.class(nameTag({ active: player.active, named })).children(
-		seatMark({ color: player.color, picture: player.picture, h }),
+		seatMark({ color: player.color, picture: player.picture, over: false, h }),
 		h.h2
 			.class(
 				cn(
 					"font-bold",
-					named && "tag-name phone:order-first phone:col-span-2 phone:text-center phone:text-14",
+					named && "tag-name phone:order-last phone:col-span-2 phone:text-center phone:text-14",
 				),
 			)
 			// Its mark takes some of the room, except on a phone, where it lies over the edge.
 			.style({ "--beside": Option.isSome(player.mark) ? "48px" : "0px" })
-			.children(player.name),
+			.children(...seatName({ name: player.name, h })),
 		...player.mark.pipe(
 			Option.map(mark =>
 				h.span
@@ -313,7 +314,7 @@ const spares = (h: Html.H<Message>, { color, supply }: Player) =>
 
 /** What they say lies over your side and the dice, as long as it is in sight. */
 const seatAt = cva(
-	"relative grid justify-items-center self-center justify-self-center phone:w-full phone:self-start phone:px-0.75 z-2 has-data-[slot=speech]:z-6 phone:has-data-[slot=speech]:z-auto",
+	"relative grid justify-items-center self-center justify-self-center phone:w-full phone:self-end phone:px-0.75 z-2 has-data-[slot=speech]:z-6 phone:has-data-[slot=speech]:z-auto",
 	{
 		variants: {
 			place: {

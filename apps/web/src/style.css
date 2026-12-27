@@ -470,30 +470,30 @@
 }
 
 /* The table: the board in the middle, a place on each side, and yours nearest. */
-/* A signed-in player's name in their tag. A colour always fits, but a name may not, so it takes what there is beside the picture and the points, on two lines if one is too short. A phone gives it a row of its own. */
+/* A signed-in player's name in their tag. A colour always fits, but a name may not, so it takes what there is beside the picture and the points, on two lines if one is too short. A phone puts it under them. */
 @utility tag-name {
-	@apply line-clamp-2 leading-[1.1] wrap-anywhere;
+	@apply line-clamp-2 leading-[1.1] text-balance wrap-anywhere;
 	max-width: calc(var(--side) - 111px - var(--beside, 0px));
 	@media (width <= 960px) {
 		max-width: calc(var(--side) - 24px);
 	}
 }
 
-/* The same on a chair in the lobby, beside the picture and the host's button. A small window gives it a row of its own. */
+/* The same on a chair in the lobby, beside the picture and the host's button. A small window puts it under the picture. */
 @utility chair-name {
-	@apply line-clamp-2 leading-[1.1] wrap-anywhere;
+	@apply line-clamp-2 leading-[1.1] text-balance wrap-anywhere;
 	max-width: calc(var(--side) - 124px);
 	@media (width <= 1180px) {
 		max-width: calc(var(--side) - 40px);
 	}
 	@media (width <= 960px) {
-		max-width: calc(var(--side) - 24px);
+		max-width: calc(var(--side) - 20px);
 	}
 }
 
 /* Your own, between the window's edge and the invite link. */
 @utility own-name {
-	@apply line-clamp-2 leading-[1.1] wrap-anywhere;
+	@apply line-clamp-2 leading-[1.1] text-balance wrap-anywhere;
 	max-width: calc((100vw - 740px) / 2 - 130px);
 	@media (960px < width <= 1180px) {
 		max-width: calc(100vw - 740px);
@@ -503,11 +503,15 @@
 	}
 }
 
-/* A name over the picture and whatever stands beside it. */
-@utility name-over {
+/* A name under the picture and whatever stands beside it. */
+@utility name-under {
 	display: grid;
-	grid-template-columns: auto auto;
-	justify-content: center;
+	grid-template-columns: 1fr 1fr;
+	justify-items: center;
+	/* The two above it meet in the middle, however wide the name is. */
+	& > :first-child {
+		justify-self: end;
+	}
 }
 
 /* A place wider than its column grows toward the board, and not out of the window. */

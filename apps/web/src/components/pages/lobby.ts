@@ -14,6 +14,7 @@ import { colorName, listed, type Names, seatColors } from "../../lib/wording"
 import { boardView } from "../board/board"
 import { pressable } from "../ui/pressable"
 import { seatMark } from "../ui/seat-mark"
+import { seatName } from "../ui/seat-name"
 import { button, focusRing, note, paper } from "../ui/styles"
 
 /** Whether the taken seats can start a game: the first three, or all four. */
@@ -34,15 +35,23 @@ const placeCard = cn(
 )
 
 const chair = cn(
-	"grid min-h-15.5 min-w-37 place-items-center rounded-2xl border-3 border-dashed border-ink/40 px-4.5 text-18 font-bold phone:min-h-13.5 phone:w-27 phone:min-w-0 phone:px-1.5 phone:text-16",
+	"grid min-h-15.5 min-w-37 place-items-center rounded-2xl border-3 border-dashed border-ink/40 px-4.5 text-18 font-bold phone:min-h-24 phone:w-full phone:max-w-36 phone:min-w-0 phone:self-stretch phone:px-1.5 phone:text-16",
 )
+
+/** On a phone the others sit side by side, each on a card of the same size, with their picture over their name. */
+const otherCard =
+	"relative phone:min-h-24 phone:w-full phone:max-w-36 phone:flex-col phone:justify-start phone:gap-1.5 phone:self-stretch phone:px-1.5 phone:py-2.5 phone:text-16"
+
+/** Where a side column is narrow, a name goes under the picture too. */
+const namedCard =
+	"px-3 py-1.5 text-19 tablet:min-w-30 tablet:flex-col tablet:justify-center tablet:gap-0.5 tablet:py-1 tablet:text-18"
 
 const chairAt = cva("relative z-2 grid place-items-center gap-2", {
 	variants: {
 		place: {
-			west: "area-west grow-east justify-self-center px-2 phone:px-0",
-			north: "area-north",
-			east: "area-east grow-west justify-self-center px-2 phone:px-0",
+			west: "area-west grow-east justify-self-center px-2 phone:px-1 phone:justify-self-stretch",
+			north: "area-north phone:px-1",
+			east: "area-east grow-west justify-self-center px-2 phone:px-1 phone:justify-self-stretch",
 			mine: "area-mine self-center justify-self-start pl-8 tablet:pl-4 phone:self-start phone:justify-self-center phone:pt-3 phone:pl-0",
 		} satisfies { readonly [Name in Place]: string },
 	},
@@ -95,21 +104,15 @@ const seatCard = ({
 
 	return h.div
 		.key("taken")
-		.class(
-			cn(
-				placeCard,
-				named &&
-					"px-3 py-1.5 text-19 tablet:name-over tablet:gap-y-0 phone:name-over phone:gap-y-0 phone:text-16",
-			),
-		)
+		.class(cn(placeCard, !you && otherCard, named && namedCard))
 		.children(
-			seatMark({ color: seatColors[id], picture: picture(id), h }),
+			seatMark({ color: seatColors[id], picture: picture(id), over: !you, h }),
 			h.span
 				.class(
 					cn(
 						"grid gap-0.5",
-						named &&
-							"tablet:order-first tablet:col-span-2 tablet:justify-items-center tablet:text-center phone:order-first phone:col-span-2 phone:justify-items-center phone:text-center",
+						!you && "phone:justify-items-center phone:text-center",
+						named && "tablet:justify-items-center tablet:text-center",
 					),
 				)
 				.children(
@@ -119,7 +122,7 @@ const seatCard = ({
 						.children(
 							// Everyone sees which chair is theirs by where it is, but a screen reader does not.
 							...(you ? [h.span.class(cn("sr-only")).children("You are ")] : []),
-							names(id),
+							...seatName({ name: names(id), h }),
 						),
 					...role.pipe(
 						Option.map(role =>
@@ -138,7 +141,9 @@ const seatCard = ({
 								.class(
 									cn(
 										focusRing,
-										"-mr-3 grid size-11 place-items-center rounded-full text-24 leading-none text-soft not-data-disabled:active:scale-95 phone:-mr-2 phone:-ml-1.5 phone:w-8",
+										"-mr-3 grid size-11 place-items-center rounded-full text-24 leading-none text-soft not-data-disabled:active:scale-95 phone:absolute phone:top-0 phone:right-0 phone:mr-0 phone:place-items-start phone:justify-items-end phone:pt-1.5 phone:pr-2",
+										named &&
+											"tablet:absolute tablet:top-0 tablet:right-0 tablet:mr-0 tablet:place-items-start tablet:justify-items-end tablet:pt-1.5 tablet:pr-2",
 									),
 								)
 								.attr("aria-label", `Remove ${names(id)}`),

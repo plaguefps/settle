@@ -75,6 +75,7 @@ export const victimMat = ({
 												seatMark({
 													color: seatColors[attempt.victim],
 													picture: picture(attempt.victim),
+													over: false,
 													h,
 												}),
 												Option.match(

@@ -31,7 +31,7 @@ Open each with `preview_open({url, reuseExistingTab:false, open:false})` and kee
 
 ## Journey
 
-1. Seat A opens `http://localhost:5199/` and clicks `#create-room`. The URL becomes `/r/<code>`, the lobby shows four chairs round the table: `You are Red host`, and three empty ones.
+1. Seat A opens `http://localhost:5199/` and clicks `#create-room`. The URL becomes `/r/<code>`, the lobby shows four chairs round the table: your own, `Red` with `host` under it (its text also says `You are`, for screen readers), and three empty ones.
 2. Read the code from the URL. Seats B and C open `http://<seat>.localhost:5199/r/<code>`. Each sees `Not seated in this room.` and `#join-room`. Click it once; the button reads `Joining…` and stays disabled until the reply. The room assigns the lowest free seat.
 3. In the lobby, seat A sees × (`#remove-seat-<X>`, named `Remove Blue`) beside every other taken seat. Removing one closes that seat's tabs with `Removed from the room.` and `The host removed you from the room.`, with only `Start a new room` (`#new-room`, a link to `/`): no `Join again`, no `Reconnect now`, no retry. Inside a room, the corner's `New room` link also leads to `/`. Every other tab's lobby shows the chair empty, and the next joiner takes it. A removed player rejoins only by opening the invite link again, which shows the normal join screen. Remove after Start is refused.
 4. Seat A's `#start-game` reads `Start game with 3 players` once A to C are taken. Click it. Every tab shows the board; only the placing seat's tab marks places, others read `Red is placing a settlement`.

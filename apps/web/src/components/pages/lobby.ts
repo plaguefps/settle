@@ -40,9 +40,9 @@ const chair = cn(
 const chairAt = cva("relative z-2 grid place-items-center gap-2", {
 	variants: {
 		place: {
-			west: "area-west",
+			west: "area-west grow-east justify-self-center px-2 phone:px-0",
 			north: "area-north",
-			east: "area-east",
+			east: "area-east grow-west justify-self-center px-2 phone:px-0",
 			mine: "area-mine self-center justify-self-start pl-8 tablet:pl-4 phone:self-start phone:justify-self-center phone:pt-3 phone:pl-0",
 		} satisfies { readonly [Name in Place]: string },
 	},
@@ -88,32 +88,48 @@ const seatCard = ({
 		)
 
 	const you = id === lobby.viewer
+	const named = isNamed(id) && !you
 
 	const role =
 		id === lobby.host ? Option.some("host") : bots.includes(id) ? Option.some("bot") : Option.none()
 
 	return h.div
 		.key("taken")
-		.class(placeCard)
+		.class(
+			cn(
+				placeCard,
+				named &&
+					"px-3 py-1.5 text-19 tablet:name-over tablet:gap-y-0 phone:name-over phone:gap-y-0 phone:text-16",
+			),
+		)
 		.children(
 			seatMark({ color: seatColors[id], picture: picture(id), h }),
 			h.span
-				.attr("data-slot", you ? "you" : "player")
 				.class(
 					cn(
-						isNamed(id) && "truncate",
-						isNamed(id) && (you ? "max-w-90 phone:max-w-60" : "chair-name"),
+						"grid gap-0.5",
+						named &&
+							"tablet:order-first tablet:col-span-2 tablet:justify-items-center tablet:text-center phone:order-first phone:col-span-2 phone:justify-items-center phone:text-center",
 					),
 				)
-				.children(you ? `You are ${names(id)}` : names(id)),
-			...role.pipe(
-				Option.map(role =>
+				.children(
 					h.span
-						.class(cn("-ml-1 font-medium text-soft phone:text-15", !you && "phone:sr-only"))
-						.children(` ${role}`),
+						.attr("data-slot", you ? "you" : "player")
+						.class(cn(isNamed(id) && (you ? "own-name" : "chair-name")))
+						.children(
+							// Everyone sees which chair is theirs by where it is, but a screen reader does not.
+							...(you ? [h.span.class(cn("sr-only")).children("You are ")] : []),
+							names(id),
+						),
+					...role.pipe(
+						Option.map(role =>
+							h.span
+								.class(cn("text-16 leading-none font-medium text-soft phone:text-14"))
+								.children(` ${role}`),
+						),
+						Option.toArray,
+					),
 				),
-				Option.toArray,
-			),
 			...(isHost && !you
 				? [
 						pressable({

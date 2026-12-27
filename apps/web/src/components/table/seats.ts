@@ -134,12 +134,21 @@ export const playersOf = ({ table, bots, absent, people, ui }: Screen): Readonly
 }
 
 const nameTag = cva(
-	"relative inline-flex h-9.5 items-center gap-2 rounded-xl pr-1.5 pl-2.75 text-18 font-bold shadow-tag transition-colors duration-200 phone:h-8 phone:gap-1.5 phone:rounded-lg phone:pr-1 phone:pl-1.75 phone:text-15",
-	{ variants: { active: { true: "bg-ink text-white", false: "bg-paper" } } },
+	"relative inline-flex min-h-9.5 items-center gap-2 rounded-xl py-0.5 pr-1.5 pl-2.75 text-18 font-bold shadow-tag transition-colors duration-200 phone:min-h-8 phone:gap-1.5 phone:rounded-lg phone:pr-1 phone:pl-1.75 phone:text-15",
+	{
+		variants: {
+			active: { true: "bg-ink text-white", false: "bg-paper" },
+			/** Over the picture and the points on a phone, where a name does not fit beside them. */
+			named: {
+				true: "phone:name-over phone:gap-y-0.5 phone:py-1 phone:pr-1.75",
+				false: "",
+			},
+		},
+	},
 )
 
 const pointsChip = cva(
-	"grid h-7 min-w-7 place-items-center rounded-lg px-1.5 phone:h-6 phone:min-w-6 phone:rounded-md phone:px-1 font-extrabold tabular-nums",
+	"grid h-7 min-w-7 place-items-center rounded-lg px-1.5 phone:h-6 phone:min-w-6 phone:justify-self-start phone:rounded-md phone:px-1 font-extrabold tabular-nums",
 	{ variants: { active: { true: "bg-white/15", false: "bg-ink/7" } } },
 )
 
@@ -162,11 +171,16 @@ const gainBadge = (h: Html.H<Message>, { gain }: Player, place: string) =>
 	)
 
 /** A player's name in their paint, and their points. It turns dark while the game waits on them. */
-const tag = (h: Html.H<Message>, player: Player) =>
-	h.div.class(nameTag({ active: player.active })).children(
+const tag = (h: Html.H<Message>, player: Player, named: boolean) =>
+	h.div.class(nameTag({ active: player.active, named })).children(
 		seatMark({ color: player.color, picture: player.picture, h }),
 		h.h2
-			.class(cn("font-bold", player.isNamed && "tag-name truncate"))
+			.class(
+				cn(
+					"font-bold",
+					named && "tag-name phone:order-first phone:col-span-2 phone:text-center phone:text-14",
+				),
+			)
 			// Its mark takes some of the room, except on a phone, where it lies over the edge.
 			.style({ "--beside": Option.isSome(player.mark) ? "48px" : "0px" })
 			.children(player.name),
@@ -303,9 +317,9 @@ const seatAt = cva(
 	{
 		variants: {
 			place: {
-				west: "area-west",
+				west: "area-west grow-east",
 				north: "area-north tablet:-translate-x-8.5",
-				east: "area-east",
+				east: "area-east grow-west",
 			},
 		},
 	},
@@ -386,7 +400,7 @@ export const seat = ({ player, place, speech, h }: SeatInput) =>
 				.class(setting({ place }))
 				.children(
 					backs(h, player),
-					tag(h, player),
+					tag(h, player, player.isNamed),
 					spares(h, player),
 					racesOf({ seat: player, abreast: true, h }),
 					...gainBadge(h, player, cn("phone:left-1/2 phone:-ml-14")),
@@ -421,7 +435,8 @@ export const ownSeat = <R = never>({ player, trade, h }: OwnSeatInput<R>) =>
 			),
 		)
 		.children(
-			tag(h, player),
+			// It says "You", which always fits.
+			tag(h, player, false),
 			racesOf({ seat: player, abreast: false, h }),
 			...trade,
 			...gainBadge(h, player, cn("phone:-top-2.5 phone:left-0.5")),

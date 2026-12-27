@@ -109,7 +109,7 @@ export const finalScore = ({ view, names, open, h }: FinalScoreInput) =>
 												.class(cn("grid w-20.5 gap-1.5 text-center font-bold phone:w-17"))
 												.children(
 													h.span
-														.class(cn("truncate"))
+														.class(cn("line-clamp-2 leading-tight wrap-anywhere"))
 														.children(nameFor(view.own.id, names)(seat.id)),
 													h.span.class(cn("sr-only")).children(" "),
 													h.span

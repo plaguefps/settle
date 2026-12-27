@@ -11,13 +11,13 @@ import * as HttpEffect from "effect/http/HttpEffect"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { afterEach, describe, expect, it, vi } from "vite-plus/test"
 import * as schema from "../persistence/auth-schema"
-import { accountsOf, authOptions, type SignedInAccount } from "./accounts"
+import { accountsOf, authOptions, discordOptions, type SignedInAccount } from "./accounts"
 
 const host = "settle.plague.workers.dev"
 
 const options = {
 	...authOptions,
-	socialProviders: { discord: { clientId: "settle", clientSecret: "hush" } },
+	socialProviders: { discord: { ...discordOptions, clientId: "settle", clientSecret: "hush" } },
 	secret: "a secret for these tests alone, long enough",
 	// Fails if `auth-schema.ts` lacks anything Better Auth needs.
 	advanced: { ...authOptions.advanced, database: { validateSchema: true } },
@@ -133,7 +133,7 @@ describe("current account", () => {
 				const { id, cookie } = yield* signIn
 				const { found, setCookie } = yield* ask(cookie)
 
-				expect(found).toEqual(Option.some({ id, name: "Ada" }))
+				expect(found).toEqual(Option.some({ id, name: "Ada", avatar: Option.none() }))
 				expect(Array.some(setCookie, Str.includes("session_data="))).toBe(true)
 				expect(Array.every(setCookie, Str.includes("Secure"))).toBe(true)
 			}),
@@ -168,7 +168,7 @@ describe("current account", () => {
 
 /** Discord, which knows one player and gives out one token. A phone-only account has no email address. */
 const discord =
-	(email: Option.Option<string>): typeof globalThis.fetch =>
+	(email: Option.Option<string>, picture = "a1b2"): typeof globalThis.fetch =>
 	input => {
 		const { href } = new URL(input instanceof Request ? input.url : input)
 
@@ -182,7 +182,7 @@ const discord =
 					username: "ada.l",
 					global_name: "Ada Lovelace",
 					discriminator: "0",
-					avatar: "a1b2",
+					avatar: picture,
 					verified: true,
 					...Option.match(email, { onNone: () => ({}), onSome: email => ({ email }) }),
 				}),
@@ -255,6 +255,49 @@ describe("signing in with Discord", () => {
 				const [linked] = yield* Effect.promise(() => setUp.db.query.account.findMany())
 				expect(linked?.accessToken).toBeTruthy()
 				expect(linked?.accessToken).not.toContain("discord-token")
+			}),
+		),
+	)
+
+	it(
+		"brings the picture up to date at the next sign-in, and lets nobody choose their own",
+		test(setUp =>
+			Effect.gen(function* () {
+				const email = Option.some("ada@example.com")
+
+				const avatars = yield* Effect.forEach(
+					["a1b2", "c3d4"],
+					picture =>
+						Effect.gen(function* () {
+							vi.stubGlobal("fetch", discord(email, picture))
+							const { returned } = yield* throughDiscord(setUp, { code: "one-time" })
+							const cookie = kept(returned)
+
+							const refused = yield* setUp.send(
+								new Request(`https://${host}/api/auth/update-user`, {
+									method: "POST",
+									headers: {
+										host,
+										cookie,
+										origin: `https://${host}`,
+										"content-type": "application/json",
+									},
+									body: '{"name":"Red","image":"https://example.com/a.png"}',
+								}),
+							)
+
+							expect(refused.status).toBe(404)
+							const { found } = yield* setUp.ask(cookie)
+
+							return Option.flatMap(found, ({ avatar }) => avatar)
+						}),
+					{ concurrency: 1 },
+				)
+
+				expect(avatars).toEqual([
+					Option.some("avatars/80351110224678912/a1b2"),
+					Option.some("avatars/80351110224678912/c3d4"),
+				])
 			}),
 		),
 	)

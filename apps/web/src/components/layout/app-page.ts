@@ -3,6 +3,7 @@ import { type SeatId } from "@settle/game-engine"
 import { type DecisionClock, type LobbyStage } from "@settle/protocol"
 import { Array, Option, pipe, String as Str } from "effect"
 import { Message } from "../../app/message"
+import { type People, peopleOf } from "../../app/people"
 import { type AppModel } from "../../app/root"
 import { screenOf } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
@@ -14,12 +15,18 @@ import { pressable } from "../ui/pressable"
 import { cornerButton, gameLog, historyPopover } from "./history"
 import { statusBanner } from "./status-banner"
 
-type HeldLobby = { readonly lobby: LobbyStage; readonly bots: ReadonlyArray<SeatId> }
+type HeldLobby = {
+	readonly lobby: LobbyStage
+	readonly bots: ReadonlyArray<SeatId>
+	readonly people: People
+}
 
-/** The held lobby, and the seats in it the host gave to bots. */
+/** The held lobby, the seats in it the host gave to bots, and who sits in the others. */
 const lobbyOf = (model: AppModel): Option.Option<HeldLobby> =>
-	Option.flatMap(model.held, ({ stage, bots }) =>
-		stage.kind === "lobby" ? Option.some({ lobby: stage, bots }) : Option.none(),
+	Option.flatMap(model.held, ({ stage, bots, profiles }) =>
+		stage.kind === "lobby"
+			? Option.some({ lobby: stage, bots, people: peopleOf({ code: model.code, profiles }) })
+			: Option.none(),
 	)
 
 /** The room's own controls: what happened so far, the sound, and the way to another room. */
@@ -98,11 +105,12 @@ export const appView = (model: AppModel, h: Html.H<Message>) =>
 				}),
 			),
 			Option.orElse(() =>
-				Option.map(lobbyOf(model), ({ lobby, bots }) =>
+				Option.map(lobbyOf(model), ({ lobby, bots, people }) =>
 					lobbyPage({
 						model,
 						lobby,
 						bots,
+						people,
 						h,
 						banner: statusBanner({ model, over: "table", h }),
 						corner: corner(model, h),

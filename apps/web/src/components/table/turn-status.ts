@@ -7,63 +7,62 @@ import { TurnStatus } from "../../app/refs"
 import { waitsOnViewer } from "../../app/root"
 import { type Screen } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
-import { formatCount, listed, nameFor, seatName } from "../../lib/wording"
+import { formatCount, listed, nameFor, type Names } from "../../lib/wording"
 import { paper } from "../ui/styles"
 
-const placingText = ({ progress }: SetupView) => {
+const placingText = ({ progress }: SetupView, names: Names) => {
 	switch (progress.kind) {
 		case "settlement":
 			return "Place a settlement"
 		case "road":
 			return "Place a road next to it"
 		case "waiting":
-			return `${seatName(progress.seat)} is placing a ${progress.placement}`
+			return `${names(progress.seat)} is placing a ${progress.placement}`
 		case "complete":
 			return "The game is starting"
 	}
 }
 
 /** Who won and by how much. Points from hidden cards are named, since no one saw them coming. */
-export const winnerText = (view: PlayerView) =>
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a view and its names are read together, never piped.
+export const winnerText = (view: PlayerView, names: Names) =>
 	Option.match(view.winner, {
 		onNone: () => "The game is over",
 		onSome: ({ seat, total, hidden }) =>
-			`${nameFor(view.own.id)(seat)} won with ${total} points${
+			`${nameFor(view.own.id, names)(seat)} won with ${total} points${
 				hidden > 0 ? `, ${hidden} from Victory Point cards` : ""
 			}`,
 	})
 
-const playingText = (view: PlayerView, { ui }: Screen) => {
+const playingText = (view: PlayerView, { ui, people: { names } }: Screen) => {
 	const { turn, own } = view
 
 	if (turn.kind === "unavailable") return "This game cannot continue"
 
 	return Match.value(view.phase).pipe(
 		Match.discriminatorsExhaustive("kind")({
-			terminal: () => winnerText(view),
+			terminal: () => winnerText(view, names),
 			"free-roads": phase =>
-				phase.seat === own.id
-					? "Place a free road"
-					: `${seatName(phase.seat)} is placing free roads`,
+				phase.seat === own.id ? "Place a free road" : `${names(phase.seat)} is placing free roads`,
 			discarding: phase =>
 				turn.kind === "discarding"
 					? `Discard ${formatCount("card")(turn.required)} from your hand`
-					: `${listed(Array.map(phase.owing, seatName))} must discard`,
+					: `${listed(Array.map(phase.owing, names))} must discard`,
 			"moving-robber": phase =>
-				phase.seat === own.id ? "Move the robber" : `${seatName(phase.seat)} is moving the robber`,
+				phase.seat === own.id ? "Move the robber" : `${names(phase.seat)} is moving the robber`,
 			"choosing-victim": phase =>
 				phase.seat === own.id
 					? "Choose who to steal from"
-					: `${seatName(phase.seat)} is choosing who to steal from`,
+					: `${names(phase.seat)} is choosing who to steal from`,
 			"awaiting-roll": phase =>
 				phase.seat === own.id
 					? "Your turn: roll the dice"
-					: `${seatName(phase.seat)} is about to roll`,
+					: `${names(phase.seat)} is about to roll`,
 			actions: phase =>
 				Option.match(phase.offer, {
 					onNone: () =>
 						phase.seat !== own.id
-							? `${seatName(phase.seat)} is playing`
+							? `${names(phase.seat)} is playing`
 							: Option.match(ui.buildKind, {
 									onNone: () => "Your turn: build, trade or end your turn",
 									onSome: kind => `Choose a place for your ${kind}`,
@@ -74,17 +73,17 @@ const playingText = (view: PlayerView, { ui }: Screen) => {
 								? "Review trade responses"
 								: "Waiting for trade responses"
 
-						if (turn.kind !== "responding") return `${seatName(offer.from)} is trading`
+						if (turn.kind !== "responding") return `${names(offer.from)} is trading`
 
 						switch (turn.current.kind) {
 							case "pending":
-								return `${seatName(offer.from)} offers a trade`
+								return `${names(offer.from)} offers a trade`
 							case "accepted":
-								return `Waiting for ${seatName(offer.from)} to confirm your trade`
+								return `Waiting for ${names(offer.from)} to confirm your trade`
 							case "countered":
-								return `Waiting for ${seatName(offer.from)} to answer your counter`
+								return `Waiting for ${names(offer.from)} to answer your counter`
 							case "declined":
-								return `${seatName(offer.from)} is trading`
+								return `${names(offer.from)} is trading`
 						}
 					},
 				}),
@@ -141,7 +140,7 @@ export const turnStatus = ({ screen, covered, h }: TurnStatusInput) =>
 		)
 		.children(
 			screen.table.kind === "setup"
-				? placingText(screen.table.view)
+				? placingText(screen.table.view, screen.people.names)
 				: playingText(screen.table.view, screen),
 		)
 

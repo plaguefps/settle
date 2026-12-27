@@ -13,7 +13,7 @@ import { type LastAction, type RoomSnapshot, type RoomStage } from "@settle/prot
 import { Array, Option, Result, Schema } from "effect"
 import { buildingKey } from "../../canvas/board-renderer"
 import { cardsOf, totalOf } from "../../lib/cards"
-import { developmentWords, formatCards, formatCount, nameFor } from "../../lib/wording"
+import { developmentWords, formatCards, formatCount, nameFor, type Names } from "../../lib/wording"
 
 /** One line of the game log. `id` counts lines from the tab's first, so a line keeps its element. */
 export const LogEntry = Schema.Struct({ id: Schema.Int, text: Schema.String })
@@ -132,8 +132,8 @@ export const tradeOf = (offer: TradeOffer, action: LastAction): Option.Option<Tr
 		}),
 	)
 
-const confirmLine = ({ viewer }: Change, offer: TradeOffer, action: LastAction) => {
-	const name = nameFor(viewer)
+const confirmLine = ({ viewer, names }: Change, offer: TradeOffer, action: LastAction) => {
+	const name = nameFor(viewer, names)
 
 	return Option.match(tradeOf(offer, action), {
 		// A room from before trades named their partner.
@@ -182,12 +182,13 @@ type Change = {
 	readonly viewer: SeatId
 	/** The seats away from the table, which a bot plays. */
 	readonly absent: ReadonlyArray<SeatId>
+	readonly names: Names
 }
 
 /** Offers and their live responses are public: new offers, response updates, and closures are logged. */
 const offerLines = (change: Change, action: Option.Option<LastAction>) => {
-	const { old, next, viewer, absent } = change
-	const name = nameFor(viewer)
+	const { old, next, viewer, absent, names } = change
+	const name = nameFor(viewer, names)
 	const before = offerOf(old)
 
 	return Option.match(offerOf(next), {
@@ -250,8 +251,8 @@ const handCounts = (view: PlayerView) =>
  * Discards and thefts are public as counts. Only the thief and its victim learn
  * which card moved, each from its own hand.
  */
-const countLines = ({ old, next, viewer }: Change) => {
-	const name = nameFor(viewer)
+const countLines = ({ old, next, viewer, names }: Change) => {
+	const name = nameFor(viewer, names)
 	const before = handCounts(old)
 
 	const changes = Array.filterMap(handCounts(next), seat =>
@@ -320,8 +321,11 @@ const cardKinds = {
  * Lines for a purchase, a played card or a bank exchange. Only the buyer reads
  * which card it bought. An exchange reads its counts from the public bank.
  */
-const actionLines = ({ old, next, viewer }: Change, { seat, kind, resource }: LastAction) => {
-	const name = nameFor(viewer)
+const actionLines = (
+	{ old, next, viewer, names }: Change,
+	{ seat, kind, resource }: LastAction,
+) => {
+	const name = nameFor(viewer, names)
 
 	switch (kind) {
 		case "buy-development":
@@ -366,7 +370,7 @@ const actionLines = ({ old, next, viewer }: Change, { seat, kind, resource }: La
 	}
 }
 
-const rollLines = ({ old, next, viewer }: Change, action: Option.Option<LastAction>) =>
+const rollLines = ({ old, next, viewer, names }: Change, action: Option.Option<LastAction>) =>
 	rollOf(next).pipe(
 		// The roll is new when the held view still awaited a roll, or showed another seat's turn: a tab
 		// catching up over skipped views names the seat that rolled, not the one that was due.
@@ -378,7 +382,7 @@ const rollLines = ({ old, next, viewer }: Change, action: Option.Option<LastActi
 		Option.match({
 			onNone: () => [],
 			onSome: ({ seat, dice }) => [
-				`${nameFor(viewer)(seat)} rolled ${dice[0] + dice[1]}`,
+				`${nameFor(viewer, names)(seat)} rolled ${dice[0] + dice[1]}`,
 				...(Option.exists(action, ({ kind }) => kind === "roll")
 					? gainLines(old.own.hand, next.own.hand)
 					: []),
@@ -387,8 +391,8 @@ const rollLines = ({ old, next, viewer }: Change, action: Option.Option<LastActi
 	)
 
 const turnLines = (change: Change, action: Option.Option<LastAction>) => {
-	const { old, next, viewer } = change
-	const name = nameFor(viewer)
+	const { old, next, viewer, names } = change
+	const name = nameFor(viewer, names)
 
 	return [
 		...Option.match(action, { onNone: () => [], onSome: action => actionLines(change, action) }),
@@ -412,7 +416,10 @@ const turnLines = (change: Change, action: Option.Option<LastAction>) => {
  * is away and a bot plays it. An offer that ran out says so in its own line.
  */
 const markAuto =
-	({ viewer, absent }: Pick<Change, "viewer" | "absent">, action: Option.Option<LastAction>) =>
+	(
+		{ viewer, absent, names }: Pick<Change, "viewer" | "absent" | "names">,
+		action: Option.Option<LastAction>,
+	) =>
 	(lines: ReadonlyArray<string>): ReadonlyArray<string> =>
 		action.pipe(
 			Option.filter(({ auto }) => auto),
@@ -425,7 +432,7 @@ const markAuto =
 
 					return Option.match(Array.head(lines), {
 						// A bot ending an away seat's turn is no news; the next seat's roll follows.
-						onNone: () => (away ? [] : [`${nameFor(viewer)(seat)} ran out of time`]),
+						onNone: () => (away ? [] : [`${nameFor(viewer, names)(seat)} ran out of time`]),
 						onSome: first => [
 							`${first} (${away ? "played by a bot" : "ran out of time"})`,
 							...Array.drop(lines, 1),
@@ -439,17 +446,18 @@ type AbsenceLinesInput = {
 	readonly viewer: SeatId
 	readonly before: ReadonlyArray<SeatId>
 	readonly after: ReadonlyArray<SeatId>
+	readonly names: Names
 }
 
 /** Seats that went away or came back since the held view. */
-export const absenceLines = ({ viewer, before, after }: AbsenceLinesInput) => [
+export const absenceLines = ({ viewer, before, after, names }: AbsenceLinesInput) => [
 	...Array.map(
 		Array.filter(after, seat => !before.includes(seat)),
-		seat => `${nameFor(viewer)(seat)} became inactive; a bot plays for now`,
+		seat => `${nameFor(viewer, names)(seat)} became inactive; a bot plays for now`,
 	),
 	...Array.map(
 		Array.filter(before, seat => !after.includes(seat)),
-		seat => `${nameFor(viewer)(seat)} came back`,
+		seat => `${nameFor(viewer, names)(seat)} came back`,
 	),
 ]
 
@@ -459,6 +467,7 @@ type DescribeChangeInput = {
 	readonly action: Option.Option<LastAction>
 	/** The seats absent in the room's snapshot for `after`. */
 	readonly absent: RoomSnapshot["absent"]
+	readonly names: Names
 }
 
 /**
@@ -472,11 +481,12 @@ export const describeChange = ({
 	after,
 	action,
 	absent,
+	names,
 }: DescribeChangeInput): ReadonlyArray<string> => {
 	if (after.kind === "lobby") return []
 
 	const viewer = after.viewer
-	const name = nameFor(viewer)
+	const name = nameFor(viewer, names)
 	const played = playStage(before)
 
 	const was = Option.match(played, {
@@ -498,11 +508,11 @@ export const describeChange = ({
 				onNone: () => [],
 				onSome: old => gainLines(old.view.own.hand, after.view.own.hand),
 			}),
-		onSome: ([old, next]) => turnLines({ old, next, viewer, absent }, action),
+		onSome: ([old, next]) => turnLines({ old, next, viewer, absent, names }, action),
 	})
 
 	return [
 		...(Option.exists(before, view => view.kind === "lobby") ? ["The game started"] : []),
-		...markAuto({ viewer, absent }, action)([...built, ...turn]),
+		...markAuto({ viewer, absent, names }, action)([...built, ...turn]),
 	]
 }

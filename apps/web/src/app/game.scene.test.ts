@@ -55,7 +55,7 @@ import { DiscardDraft, DiscardDraftEvents } from "../components/hand/discard-dra
 import { FlyCard } from "../components/table/flights"
 import { TradeDraft, TradeDraftEvents } from "../components/trade/trade-draft"
 import { cardsOf } from "../lib/cards"
-import { formatCards, seatName } from "../lib/wording"
+import { formatCards, colorName } from "../lib/wording"
 import { type Flight } from "./events/flights"
 import { ShowNews } from "./events/news"
 import { Message } from "./message"
@@ -76,7 +76,7 @@ import { SendFrame } from "./root"
 const playing = (game: GameState): Table => ({ kind: "playing", game })
 
 /** A seat's card. */
-const panel = (seat: SeatId) => `[aria-label="${seatName(seat)}"]`
+const panel = (seat: SeatId) => `[aria-label="${colorName(seat)}"]`
 
 /** The tab's own resource cards. */
 const ownHand = css('[data-slot="resources"]')
@@ -1589,7 +1589,7 @@ describe("development cards", () => {
 const gameLog = css('[aria-label="Game log"]')
 
 /** A seat as a viewer's log names it at the start of a line. */
-const named = (viewer: SeatId, seat: SeatId) => (viewer === seat ? "You" : seatName(seat))
+const named = (viewer: SeatId, seat: SeatId) => (viewer === seat ? "You" : colorName(seat))
 
 /** Each watched seat's tab shows exactly `lines(seat)` in its game log, the newest on top. */
 const logsRead = (

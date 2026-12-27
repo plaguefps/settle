@@ -16,6 +16,7 @@ const lobby = (
 	clocks: [],
 	absent: [],
 	bots,
+	profiles: [],
 	version: 3,
 	stage: {
 		kind: "lobby",

@@ -1,0 +1,74 @@
+import { AvatarKey } from "@settle/protocol"
+import { Array, Option, pipe, Schema, String as Str } from "effect"
+
+/**
+ * Where Discord keeps a player's picture, below its image host and without the extension. It names
+ * the player's Discord account, so it never leaves the server.
+ */
+export const Avatar = Schema.String.check(
+	Schema.isPattern(/^(?:avatars\/\d+\/(?:a_)?[0-9a-f]+|embed\/avatars\/\d)$/),
+)
+
+export type Avatar = typeof Avatar.Type
+
+/** A player as the others at the table see them, copied from their account as they sit down. */
+export const Profile = Schema.Struct({
+	name: Schema.NonEmptyString,
+	avatar: Schema.Option(Avatar),
+})
+
+export type Profile = typeof Profile.Type
+
+/** A profile, or none for a guest, as text: an RPC to a Durable Object carries only plain data. */
+export const ProfileText = Schema.Option(Profile).pipe(Schema.toCodecJson, Schema.fromJsonString)
+
+const host = "https://cdn.discordapp.com/"
+
+/** The picture at `image`, if it is one of Discord's. Nothing else is ever fetched. */
+export const avatarAt = (image: string): Option.Option<Avatar> =>
+	Option.liftPredicate(image, Str.startsWith(host)).pipe(
+		Option.map(address => Str.replace(/\.\w+$/, "")(Str.slice(host.length)(address))),
+		Option.flatMap(Schema.decodeOption(Avatar)),
+	)
+
+/** What the players' browsers know a picture by: its hash alone. */
+export const avatarKey = (avatar: Avatar): AvatarKey =>
+	AvatarKey.make(Array.lastNonEmpty(Str.split("/")(avatar)))
+
+/** Discord's own pictures, for players without one, come as PNG only. */
+const isStock = Str.startsWith("embed/")
+
+export const avatarType = (avatar: Avatar) => (isStock(avatar) ? "image/png" : "image/webp")
+
+/** Where to fetch a picture from. An animated one stands still. */
+export const avatarUrl = (avatar: Avatar) =>
+	isStock(avatar) ? `${host}${avatar}.png` : `${host}${avatar}.webp?size=128`
+
+/** How many characters of a name the table shows. */
+const nameLimit = 20
+
+/** `name` without what could garble the words around it, and cut to fit a seat. */
+const seatName = (name: string) => {
+	const clean = pipe(
+		name,
+		// Line breaks, and marks that are invisible or turn the text around.
+		Str.replaceAll(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " "),
+		Str.replaceAll(/\p{Cf}/gu, ""),
+		// Accents piled up until they cover the lines above and below.
+		Str.replaceAll(/(\p{M}{2})\p{M}+/gu, "$1"),
+		Str.replaceAll(/\s+/gu, " "),
+		Str.trim,
+	)
+
+	const characters = Array.fromIterable(clean)
+
+	return characters.length > nameLimit
+		? `${Str.trimEnd(Array.join(Array.take(characters, nameLimit - 1), ""))}…`
+		: clean
+}
+
+type Known = { readonly name: string; readonly avatar: Option.Option<Avatar> }
+
+/** How `account` shows at the table. A name with nothing to read leaves the player a guest there. */
+export const profileOf = ({ name, avatar }: Known): Option.Option<Profile> =>
+	Option.map(Option.liftPredicate(seatName(name), Str.isNonEmpty), name => ({ name, avatar }))

@@ -470,7 +470,97 @@
 }
 
 /* The table: the board in the middle, a place on each side, and yours nearest. */
+/* A player's name takes a second line if one is too short. On a phone players sit side by side, so each name keeps to one line and their places stay the same size. */
+@utility name-lines {
+	@apply line-clamp-2 leading-[1.1] text-balance wrap-anywhere;
+	@media (width <= 960px) {
+		display: block;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		/* A line may break here even where text does not wrap. */
+		& > wbr {
+			display: none;
+		}
+	}
+}
+
+/* A signed-in player's name in their tag. A colour always fits, but a name may not, so it takes what there is beside the picture and the points. A phone puts it under them. */
+@utility tag-name {
+	@apply name-lines;
+	max-width: calc(var(--side) - 111px - var(--beside, 0px));
+	@media (width <= 960px) {
+		max-width: 100%;
+	}
+}
+
+/* The same on a chair in the lobby, beside the picture and the host's button. A small window puts it under the picture. */
+@utility chair-name {
+	@apply name-lines;
+	max-width: calc(var(--side) - 124px);
+	@media (width <= 1180px) {
+		max-width: calc(var(--side) - 40px);
+	}
+	@media (width <= 960px) {
+		max-width: 100%;
+	}
+}
+
+/* Your own, between the window's edge and the invite link. */
+@utility own-name {
+	@apply name-lines;
+	max-width: calc((100vw - 740px) / 2 - 130px);
+	@media (960px < width <= 1180px) {
+		max-width: calc(100vw - 740px);
+	}
+	@media (width <= 960px) {
+		max-width: 240px;
+	}
+}
+
+/* A name under the picture and whatever stands beside it. */
+@utility name-under {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	justify-items: center;
+	/* The two above it meet in the middle, however wide the name is. */
+	& > :first-child {
+		justify-self: end;
+	}
+}
+
+/* A place wider than its column grows toward the board, and not out of the window. */
+@utility grow-east {
+	@media (width > 960px) {
+		width: max-content;
+		translate: max(0px, (100% - var(--column)) / 2);
+	}
+}
+@utility grow-west {
+	@media (width > 960px) {
+		width: max-content;
+		translate: min(0px, (var(--column) - 100%) / 2);
+	}
+}
+
 @utility table-grid {
+	/* The widest board the window's height allows, a side column, and the room from the window's edge to the board. */
+	--board: calc((max(100dvh, 560px) - 264px) * 692 / 616);
+	--column: max(205px, (100vw - 960px) / 2);
+	--side: max(var(--column), (100vw - var(--board)) / 2);
+	@media (960px < width <= 1180px) {
+		--column: 190px;
+	}
+	@media (width <= 960px) {
+		--side: calc(100vw / 3);
+	}
+	/* These are drawn smaller, so more fits. */
+	@media (width <= 350px) {
+		--side: calc(100vw / 3 / 0.89);
+	}
+	@media (width <= 960px) and (height <= 500px) and (orientation: landscape) {
+		--board: min(100vw - 372px, (100svh - 16px) * 692 / 616);
+		--side: calc((100vw - var(--board)) / 3);
+	}
 	grid-template:
 		"north north north" 84px "west board east" minmax(0, 1fr) "mine mine mine" 206px /
 		minmax(205px, 1fr) minmax(0, 960px) minmax(205px, 1fr);
@@ -495,9 +585,11 @@
 	/* With three players nobody sits on the right, so on a phone the other two share the row. */
 	&:has([data-slot="seat-summary"]):not(:has([data-slot="seat-summary"][data-place="east"])) {
 		@media (width <= 960px) {
+			--side: 50vw;
 			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 0;
 		}
 		@media (width <= 960px) and (height <= 500px) and (orientation: landscape) {
+			--side: calc((100vw - var(--board)) / 2);
 			grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) 0;
 		}
 	}
@@ -689,7 +781,7 @@
 /* The board fills the height between the seats, and reaches a little under them. */
 @utility board-size {
 	aspect-ratio: 692 / 616;
-	width: min(100%, (max(100dvh, 560px) - 264px) * 692 / 616);
+	width: min(100%, var(--board));
 	margin: -10px 0 -24px;
 	/* On a phone it leaves room for the seats above it and your side below, down to a size a finger can use. */
 	@media (width <= 960px) {
@@ -702,7 +794,7 @@
 		margin: 0;
 	}
 	@media (width <= 960px) and (height <= 500px) and (orientation: landscape) {
-		width: min(100vw - 372px, (100svh - 16px) * 692 / 616);
+		width: var(--board);
 	}
 }
 /* A mat may be wider than your side, but not than the window. */

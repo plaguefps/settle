@@ -1,5 +1,5 @@
 import { ServerFrame } from "@settle/protocol"
-import { seatName } from "@settle/web/src/lib/wording"
+import { colorName } from "@settle/web/src/lib/wording"
 import { Effect, Schema, String as Str } from "effect"
 import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
@@ -31,7 +31,7 @@ describe("a game", () => {
 					// Seats place in order and then back again, so the second half is each one's second piece.
 					for (const each of tabs)
 						yield* each.page
-							.expect(logged(`${each === tab ? "You" : `${seatName(seat)}`} built a ${piece}`))
+							.expect(logged(`${each === tab ? "You" : `${colorName(seat)}`} built a ${piece}`))
 							.toHaveCount(turn < 3 ? 1 : 2)
 
 					yield* expectConverged(table, tabs)

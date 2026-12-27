@@ -135,6 +135,7 @@ const serverMessages: readonly ServerMessage[] = [
 		clocks: [],
 		absent: [],
 		bots: [],
+		profiles: [],
 		version: 0,
 		stage: {
 			kind: "lobby",
@@ -154,6 +155,7 @@ const serverMessages: readonly ServerMessage[] = [
 		clocks: [],
 		absent: [],
 		bots: [],
+		profiles: [],
 		version: 3,
 		stage: {
 			kind: "setup",
@@ -167,6 +169,7 @@ const serverMessages: readonly ServerMessage[] = [
 		clocks: [],
 		absent: [],
 		bots: [],
+		profiles: [],
 		version: 3,
 		stage: {
 			kind: "setup",
@@ -175,13 +178,22 @@ const serverMessages: readonly ServerMessage[] = [
 			view: projectPlacement({ setup: placed.first, viewer: "C" }),
 		},
 	},
-	{ kind: "snapshot", clocks: [], absent: [], bots: [], version: 20, stage: playing("A") },
+	{
+		kind: "snapshot",
+		clocks: [],
+		absent: [],
+		bots: [],
+		profiles: [],
+		version: 20,
+		stage: playing("A"),
+	},
 	{
 		kind: "snapshot",
 		version: 20,
 		stage: playing("C"),
 		absent: ["D"],
 		bots: ["B"],
+		profiles: [],
 		clocks: [
 			{
 				decision: "discard",
@@ -272,12 +284,21 @@ describe("server messages", () => {
 
 		for (const candidate of [
 			encoded,
-			{ kind: "snapshot", clocks: [], absent: [], bots: [], version: 1, stage: encoded },
 			{
 				kind: "snapshot",
 				clocks: [],
 				absent: [],
 				bots: [],
+				profiles: [],
+				version: 1,
+				stage: encoded,
+			},
+			{
+				kind: "snapshot",
+				clocks: [],
+				absent: [],
+				bots: [],
+				profiles: [],
 				version: 1,
 				stage: { kind: "playing", viewer: "A", board, view: encoded },
 			},
@@ -291,6 +312,7 @@ describe("server messages", () => {
 			clocks: [],
 			absent: [],
 			bots: [],
+			profiles: [],
 			version: 1,
 			stage: playing("A"),
 		})
@@ -301,6 +323,7 @@ describe("server messages", () => {
 			clocks: [],
 			absent: [],
 			bots: [],
+			profiles: [],
 			version: 1,
 			stage: { ...playing("B"), viewer: "A" },
 		}
@@ -313,6 +336,7 @@ describe("server messages", () => {
 				clocks: [],
 				absent: [],
 				bots: [],
+				profiles: [],
 				version: 1,
 				stage: { ...playing("B"), viewer: "A" },
 			}),
@@ -332,6 +356,7 @@ describe("server messages", () => {
 			clocks: [],
 			absent: [],
 			bots: [],
+			profiles: [],
 			version: 1,
 			stage: { kind: "playing", viewer: "A", board, view: leaky, action: Option.none() },
 		})

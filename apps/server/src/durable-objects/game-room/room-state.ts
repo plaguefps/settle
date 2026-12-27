@@ -30,9 +30,11 @@ import {
 	type RoomRefusal,
 	RoomVersion,
 	type RoomStage,
+	type SeatProfile,
 } from "@settle/protocol"
 import { Array, Context, Effect, Option, Result, Schema } from "effect"
 import { Mac } from "effect/crypto"
+import { avatarKey, Profile } from "../../auth/profile"
 import { absentOf, idleClock, LegacyRoomClock, RoomClock } from "./clock"
 
 /** Uniform server randomness service interface. */
@@ -54,12 +56,14 @@ export type SecretHash = typeof SecretHash.Type
 /**
  * A seat a player claimed, with the only hash its cookie matches. Records
  * written before bots could hold a seat have no `kind`; every seat in them is
- * a player's.
+ * a player's. Nor do records from before players could sign in have a `profile`.
  */
 export const PlayerSeat = Schema.Struct({
 	kind: Schema.Literal("player").pipe(Schema.withDecodingDefaultKey(Effect.succeed("player"))),
 	seat: SeatId,
 	hash: SecretHash,
+	/** The player's account as they sat down, or none for a guest. */
+	profile: Schema.Option(Profile).pipe(Schema.withDecodingDefaultKey(Effect.succeedNone)),
 })
 
 export type PlayerSeat = typeof PlayerSeat.Type
@@ -352,19 +356,29 @@ const next = (version: RoomVersion) => version + 1
 type CreateRoomInput = {
 	readonly board: Board
 	readonly hash: SecretHash
+	readonly profile: Option.Option<Profile>
 }
 
-export const createRoom = ({ board, hash }: CreateRoomInput): RoomState => ({
+export const createRoom = ({ board, hash, profile }: CreateRoomInput): RoomState => ({
 	kind: "lobby",
 	version: 0,
 	emptySince: Option.none(),
 	board,
-	seats: [{ kind: "player", seat: host, hash }],
+	seats: [{ kind: "player", seat: host, hash, profile }],
 })
 
 /** The seats players hold. Only these have a credential. */
 export const playersOf = (room: RoomState): ReadonlyArray<PlayerSeat> =>
 	Array.filter(room.seats, isPlayer)
+
+/** The players who were signed in as they sat down, as every seat sees them. */
+export const profilesOf = (room: RoomState): ReadonlyArray<SeatProfile> =>
+	Array.flatMap(playersOf(room), ({ seat, profile }) =>
+		profile.pipe(
+			Option.map(({ name, avatar }) => ({ seat, name, avatar: Option.map(avatar, avatarKey) })),
+			Option.toArray,
+		),
+	)
 
 /** The seat the next player or bot takes. */
 const lowestFreeSeat = (room: RoomState): Option.Option<SeatId> =>
@@ -374,6 +388,7 @@ type ClaimSeatInput = {
 	readonly room: RoomState
 	readonly hash: SecretHash
 	readonly held: ReadonlyArray<SecretHash>
+	readonly profile: Option.Option<Profile>
 }
 
 type ClaimedSeat = {
@@ -394,6 +409,7 @@ export const claimSeat = ({
 	room,
 	hash,
 	held,
+	profile,
 }: ClaimSeatInput): Result.Result<ClaimedSeat, RoomRefusal> => {
 	const holding = heldSeat({ room, held })
 
@@ -413,7 +429,7 @@ export const claimSeat = ({
 		room: {
 			...room,
 			version: next(room.version),
-			seats: [...room.seats, { kind: "player", seat: free.value, hash }],
+			seats: [...room.seats, { kind: "player", seat: free.value, hash, profile }],
 		},
 		seat: free.value,
 		fresh: true,

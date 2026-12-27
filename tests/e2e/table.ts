@@ -2,7 +2,12 @@ import type { SeatId } from "@settle/game-engine"
 import type { RoomState } from "@settle/server/src/durable-objects/game-room/room-state"
 import { type RoomCode, roomPaths } from "@settle/protocol"
 import { defaultClockRules } from "@settle/server/src/durable-objects/game-room/clock"
-import { inProcessRoom, type PageEnd, upgraded } from "@settle/server/test/in-process"
+import {
+	accountCookie,
+	inProcessRoom,
+	type PageEnd,
+	upgraded,
+} from "@settle/server/test/in-process"
 import { App, codeOf } from "@settle/web/src/app/application"
 import { type AudioEvent } from "@settle/web/src/audio/player"
 import site from "@settle/web/src/worker"
@@ -199,7 +204,21 @@ const openTable = Effect.gen(function* () {
 	/** A browser of its own, with its own cookies, that opens the page at `path`. */
 	const open = (path: string) => openIn({ jar: [] }, path)
 
-	return { room, background, addresses, open, openIn }
+	/** The same for a browser signed in to the account of `name`. */
+	const openAs = (name: string, path: string) =>
+		openIn(
+			{
+				jar: Cookies.mergeIntoArray(
+					[],
+					origin,
+					Cookies.fromSetCookie(`${accountCookie}=${encodeURIComponent(name)}; Path=/`),
+					0,
+				),
+			},
+			path,
+		)
+
+	return { room, background, addresses, open, openAs, openIn }
 })
 
 export type Table = Effect.Success<typeof openTable>
@@ -266,10 +285,13 @@ export const sleeps = (tab: Tab) =>
 export const closes = (tab: Tab) => tab.close.pipe(Effect.andThen(TestHost.settle))
 
 /** The path of the room's invite link. */
-const invitePath = ({ addresses }: Table) => Option.getOrThrow(Array.last(addresses))
+/** The room's invite link, as a path. */
+export const invitePath = ({ addresses }: Table) => Option.getOrThrow(Array.last(addresses))
+
+export const roomCode = (table: Table) => Option.getOrThrow(codeOf(invitePath(table)))
 
 const roomUrl = (path: (code: RoomCode) => string) => (table: Table) =>
-	`${Str.replace(/^http/, "ws")(origin)}${path(Option.getOrThrow(codeOf(invitePath(table))))}`
+	`${Str.replace(/^http/, "ws")(origin)}${path(roomCode(table))}`
 
 /** The room's socket URL, as a tab dials it on its own. */
 export const plain = roomUrl(roomPaths.socket)

@@ -3,6 +3,7 @@ import type { PlayerView, PublicSeat, SeatId, SetupView } from "@settle/game-eng
 import type { Board, HexId } from "@settle/game-model"
 import { Array, Option } from "effect"
 import { viewName } from "../../connections/room"
+import { type People, peopleOf } from "../people"
 import { type AppModel } from "../root"
 import { type BoardAttempt } from "./board-attempt"
 
@@ -42,6 +43,7 @@ export type Screen = {
 	readonly bots: ReadonlyArray<SeatId>
 	/** The seats whose player is away. */
 	readonly absent: ReadonlyArray<SeatId>
+	readonly people: People
 	readonly ui: Ui
 	/** Names the view on screen. It changes with every newer view, and not with the room's clocks. */
 	readonly at: string
@@ -57,6 +59,7 @@ export const screenOf = (model: AppModel): Option.Option<Screen> =>
 		const rest = {
 			bots,
 			absent,
+			people: peopleOf({ code: model.code, profiles: snapshot.profiles }),
 			ui: model,
 			at: viewName(snapshot),
 			busy: Option.isSome(model.pending) || model.connection.kind !== "open",

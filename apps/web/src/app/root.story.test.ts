@@ -6,6 +6,7 @@ import { describe, expect, it } from "vite-plus/test"
 import { purchaseGame } from "../../test/fixtures/game-fixture"
 import { code, frameOf, origin, rollGame, seatedWith } from "../../test/fixtures/room-fixture"
 import { fold } from "../../test/harness/fold"
+import { colorName } from "../lib/wording"
 import { AppNoDeps } from "./application"
 import { describeChange, logLimit } from "./events/log"
 import { ShowNews } from "./events/news"
@@ -548,6 +549,7 @@ describe("log", () => {
 			after: playing(snapshot, withCounts(view, after.phase, after.counts, after.hand)),
 			action: Option.none(),
 			absent: [],
+			names: colorName,
 		})
 	}
 
@@ -839,6 +841,7 @@ describe("refused sockets", () => {
 			clocks: [],
 			absent: [],
 			bots: [],
+			profiles: [],
 			version: 3,
 			stage: {
 				kind: "lobby",
@@ -935,6 +938,7 @@ describe("reload", () => {
 			clocks: [],
 			absent: [],
 			bots: [],
+			profiles: [],
 			version: 2,
 			stage: {
 				kind: "lobby",
@@ -1075,6 +1079,7 @@ describe("seat removal", () => {
 		clocks: [],
 		absent: [],
 		bots: [],
+		profiles: [],
 		version: 4,
 		stage: {
 			kind: "lobby",

@@ -19,7 +19,7 @@ import {
 } from "../../test/fixtures/room-fixture"
 import { css, sceneOf, text, type Tab } from "../../test/harness/scene"
 import { ClockPanel } from "../components/table/clock"
-import { seatName } from "../lib/wording"
+import { colorName } from "../lib/wording"
 import { Message } from "./message"
 import {
 	ClaimSeat,
@@ -53,6 +53,7 @@ describe("lobby", () => {
 				clocks: [],
 				absent: [],
 				bots: [],
+				profiles: [],
 				version: 3,
 				stage: {
 					kind: "lobby",
@@ -113,6 +114,7 @@ describe("seat removal", () => {
 			clocks: [],
 			absent: [],
 			bots,
+			profiles: [],
 			version: 3,
 			stage: {
 				kind: "lobby",
@@ -224,7 +226,7 @@ describe("seat removal", () => {
 				s
 					.expect(css("#start-game"))
 					.toHaveAttribute("aria-disabled", "true")
-					.expect(text(`${seatName(open)}'s chair must be filled before you can start.`))
+					.expect(text(`${colorName(open)}'s chair must be filled before you can start.`))
 					.toExist(),
 			)
 		})
@@ -335,13 +337,14 @@ describe("dead ends", () => {
 	})
 
 	it("marks the bots and the seats whose player is away", () => {
-		const tag = (seat: SeatId) => css(`[aria-label="${seatName(seat)}"] [data-slot="tag"]`)
+		const tag = (seat: SeatId) => css(`[aria-label="${colorName(seat)}"] [data-slot="tag"]`)
 
 		run(
 			seatedWith({
 				...frameOf({ game: rollGame, viewer: "A", version: 7 }),
 				absent: ["B"],
 				bots: ["C"],
+				profiles: [],
 			}),
 			s =>
 				s

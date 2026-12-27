@@ -151,6 +151,7 @@ export const rollingRoom = ({ table: initial, dice, watching }: RollingRoomInput
 		clocks: [],
 		absent: [],
 		bots: [],
+		profiles: [],
 		version,
 		stage: stageOf(table, viewer, action),
 	})

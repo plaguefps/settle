@@ -1,5 +1,5 @@
 import type { TradeTerms } from "@settle/game-engine"
-import { seatName } from "@settle/web/src/lib/wording"
+import { colorName } from "@settle/web/src/lib/wording"
 import { byId } from "@settle/web/test/harness/play"
 import { flyingCards, landingOf } from "@settle/web/test/harness/scene"
 import { Array, Effect, Option, Record, String as Str } from "effect"
@@ -149,8 +149,8 @@ describe("a player trading with two bots", () => {
 				const mine = yield* handOf(table, "A")
 				const theirs = yield* handOf(table, from)
 
-				yield* page.expect(turn).toHaveText(`${seatName(from)} offers a trade`)
-				yield* page.expect(logged(`${seatName(from)} offered ${written(terms)}`)).toExist()
+				yield* page.expect(turn).toHaveText(`${colorName(from)} offers a trade`)
+				yield* page.expect(logged(`${colorName(from)} offered ${written(terms)}`)).toExist()
 				yield* page.expect(clock).toHaveText("15s")
 				expect(Array.last(A.focused)).toEqual(Option.some("trade-close-recipient"))
 
@@ -167,7 +167,7 @@ describe("a player trading with two bots", () => {
 				yield* holds(table, from, paid ? swapped(theirs, terms.give, terms.receive) : theirs)
 				yield* showsHand(A, hand)
 				yield* page.expect(decline).toBeAbsent()
-				yield* page.expect(turn).toHaveText(`${seatName(from)} is playing`)
+				yield* page.expect(turn).toHaveText(`${colorName(from)} is playing`)
 				yield* page.expect(clock).toHaveText("")
 				yield* expectConverged(table, [A])
 			}

@@ -7,14 +7,16 @@ import {
 import { Resource } from "@settle/game-model"
 import { Array, Option } from "effect"
 import { Message } from "../../app/message"
+import { type People } from "../../app/people"
 import { DiscardHand, VictimButton } from "../../app/refs"
 import { cn } from "../../lib/cn"
-import { developmentWords, formatCount, seatColors, seatName } from "../../lib/wording"
+import { developmentWords, formatCount, seatColors } from "../../lib/wording"
 import { developmentPicture, glyph } from "../ui/glyph"
 import { pressable } from "../ui/pressable"
+import { seatMark } from "../ui/seat-mark"
 import { Prompt, sheetView, staysUp } from "../ui/sheet"
 import { stepper, stepRow } from "../ui/stepper"
-import { button, cardFace, dot, focusRing, held, mat, matActions, matTitle } from "../ui/styles"
+import { button, cardFace, focusRing, held, mat, matActions, matTitle } from "../ui/styles"
 import { type CardChoice } from "./card-choice"
 import { DiscardDraft } from "./discard-draft"
 
@@ -30,7 +32,13 @@ type PromptInput = {
 }
 
 /** Whom to rob, once the robber stands by more than one player. */
-export const victimMat = ({ view, busy, aside, h }: PromptInput) =>
+export const victimMat = ({
+	view,
+	busy,
+	aside,
+	people: { names, picture },
+	h,
+}: PromptInput & { readonly people: People }) =>
 	Prompt(h, {
 		key: "victims",
 		props: {
@@ -64,15 +72,18 @@ export const victimMat = ({ view, busy, aside, h }: PromptInput) =>
 												disabled: busy,
 												onPress: Message.AttemptedTurn({ attempt }),
 											}).children(
-												h.span
-													.class(dot({ color: seatColors[attempt.victim] }))
-													.attr("aria-hidden", "true"),
+												seatMark({
+													color: seatColors[attempt.victim],
+													picture: picture(attempt.victim),
+													over: false,
+													h,
+												}),
 												Option.match(
 													Array.findFirst(seats, ({ id }) => id === attempt.victim),
 													{
-														onNone: () => seatName(attempt.victim),
+														onNone: () => names(attempt.victim),
 														onSome: ({ handCount }) =>
-															`${seatName(attempt.victim)}, ${formatCount("card")(handCount)}`,
+															`${names(attempt.victim)}, ${formatCount("card")(handCount)}`,
 													},
 												),
 											),

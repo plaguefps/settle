@@ -56,17 +56,22 @@ const boardBox = ({ screen, h }: SeenInput) =>
 type PlayingInput = SeenInput & { readonly view: PlayerView; readonly draft: Draft }
 
 /** What a player says about the offer on the table, from their own place. */
-const speechOf = ({ screen: { busy }, view, draft, h }: PlayingInput, { id }: Player): Speech => ({
+const speechOf = (
+	{ screen: { busy, people }, view, draft, h }: PlayingInput,
+	{ id }: Player,
+): Speech => ({
 	answer:
 		view.turn.kind === "offering"
 			? offerOf(view).pipe(
 					Option.flatMap(({ responses }) => Array.findFirst(responses, ({ seat }) => seat === id)),
 					Option.zipWith(Option.some(view.turn), (entry, turn) =>
-						answerBubble({ entry, turn, draft, busy, h }),
+						answerBubble({ entry, turn, names: people.names, draft, busy, h }),
 					),
 				)
 			: Option.none(),
-	offer: Option.some(bubble => offerSlip({ view, from: id, draft, busy, bubble, h })),
+	offer: Option.some(bubble =>
+		offerSlip({ view, from: id, names: people.names, draft, busy, bubble, h }),
+	),
 })
 
 /** Whether the game asks something of this seat in the place over its hand. */
@@ -228,7 +233,7 @@ const playingSides = ({ screen, view, h }: PlayingSidesInput) => {
 						return middle({
 							screen,
 							mats: [
-								victimMat(asked),
+								victimMat({ ...asked, people: screen.people }),
 								discardMat(asked),
 								ownOffer(asked),
 								tradeMat({ draft, aside: isReading, h }),
@@ -309,7 +314,7 @@ export const tableSection = <R = never>({ screen, banner, corner, clock, h }: Ta
 			corner,
 			flyingCards({ screen, h }),
 			...(table.kind === "playing"
-				? [finalScore({ view: table.view, open: ui.scoreOpen, h })]
+				? [finalScore({ view: table.view, names: screen.people.names, open: ui.scoreOpen, h })]
 				: []),
 		)
 }

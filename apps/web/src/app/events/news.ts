@@ -4,7 +4,7 @@ import { Array, Effect, Option, Schema } from "effect"
 import { Command } from "effect/ui"
 import { Toaster } from "effect/ui/kit"
 import { cardsOf, totalOf } from "../../lib/cards"
-import { developmentWords, formatCards, seatColors, seatName } from "../../lib/wording"
+import { developmentWords, formatCards, type Names, seatColors } from "../../lib/wording"
 import { boughtCard } from "./log"
 
 /** What one roll paid. The tiles that paid light up, and each seat's gain shows at its place. */
@@ -50,12 +50,18 @@ type Change = {
 	readonly after: RoomStage
 	/** The one move between the two views, when they are one version apart. */
 	readonly action: Option.Option<LastAction>
+	readonly names: Names
 }
 
-type Views = { readonly old: PlayerView; readonly next: PlayerView; readonly action: LastAction }
+type Views = {
+	readonly old: PlayerView
+	readonly next: PlayerView
+	readonly action: LastAction
+	readonly names: Names
+}
 
 /** Both views of a change in play, with the one move that made it. */
-const viewsOf = ({ before, after, action }: Change): Option.Option<Views> =>
+const viewsOf = ({ before, after, action, names }: Change): Option.Option<Views> =>
 	after.kind === "playing"
 		? Option.map(
 				Option.all({
@@ -64,7 +70,7 @@ const viewsOf = ({ before, after, action }: Change): Option.Option<Views> =>
 					),
 					action,
 				}),
-				({ old, action }) => ({ old, next: after.view, action }),
+				({ old, action }) => ({ old, next: after.view, action, names }),
 			)
 		: Option.none()
 
@@ -95,7 +101,7 @@ const awards = [
 	{ key: "largestArmy", name: "the Largest Army" },
 ] as const satisfies ReadonlyArray<Award>
 
-const lossNews = ({ old, next, action }: Views): Option.Option<News> => {
+const lossNews = ({ old, next, action, names }: Views): Option.Option<News> => {
 	const { seat, kind } = action
 
 	const lost = cardsOf(resource => Math.max(0, old.own.hand[resource] - next.own.hand[resource]))
@@ -106,7 +112,7 @@ const lossNews = ({ old, next, action }: Views): Option.Option<News> => {
 	switch (kind) {
 		case "move-robber":
 		case "choose-victim":
-			return Option.some({ title: `${seatName(seat)} took a card from you`, note, seat, wait: 0 })
+			return Option.some({ title: `${names(seat)} took a card from you`, note, seat, wait: 0 })
 		default:
 			return Option.none()
 	}
@@ -116,7 +122,7 @@ const lossNews = ({ old, next, action }: Views): Option.Option<News> => {
 const untilTaken = 1100
 
 /** A Monopoly touches every hand, so all but its player read what it named and what it took. */
-const monopolyNews = ({ old, next, action }: Views): Option.Option<News> => {
+const monopolyNews = ({ old, next, action, names }: Views): Option.Option<News> => {
 	const { seat, resource } = action
 
 	const countIn = (view: PlayerView) =>
@@ -132,7 +138,7 @@ const monopolyNews = ({ old, next, action }: Views): Option.Option<News> => {
 			const others = taken === 0 ? `Nobody had any ${named}.` : `They took ${taken} ${named}.`
 
 			return {
-				title: `${seatName(seat)} played Monopoly`,
+				title: `${names(seat)} played Monopoly`,
 				note: lost > 0 ? `You lost ${lost} ${named}.` : others,
 				seat,
 				wait: untilTaken,
@@ -141,14 +147,14 @@ const monopolyNews = ({ old, next, action }: Views): Option.Option<News> => {
 	)
 }
 
-const awardNews = ({ old, next }: Views): Option.Option<News> =>
+const awardNews = ({ old, next, names }: Views): Option.Option<News> =>
 	Array.findFirst(awards, ({ key, name }) =>
 		Array.findFirst(
 			next.seats,
 			seat => seat[key] && !Array.some(old.seats, item => item.id === seat.id && item[key]),
 		).pipe(
 			Option.map(({ id }) => ({
-				title: id === next.own.id ? `You have ${name}` : `${seatName(id)} has ${name}`,
+				title: id === next.own.id ? `You have ${name}` : `${names(id)} has ${name}`,
 				note: "It is worth 2 points.",
 				seat: id,
 				wait: untilAwarded,
@@ -177,18 +183,23 @@ type Absence = {
 	readonly absent: ReadonlyArray<SeatId>
 }
 
-type QuietNewsInput = Absence & { readonly stage: RoomStage }
+type QuietNewsInput = Absence & { readonly stage: RoomStage; readonly names: Names }
 
 /** Whether the game is on: its pieces are being placed, or it is in play and nobody has won. */
 const isOn = (stage: RoomStage) =>
 	stage.kind === "setup" || (stage.kind === "playing" && Option.isNone(stage.view.winner))
 
 /** A player the room stopped waiting for. It may say so before the bot moves, in a view of the same version. */
-export const quietNews = ({ stage, wasAbsent, absent }: QuietNewsInput): Option.Option<News> =>
+export const quietNews = ({
+	stage,
+	wasAbsent,
+	absent,
+	names,
+}: QuietNewsInput): Option.Option<News> =>
 	Array.findFirst(absent, seat => seat !== stage.viewer && !wasAbsent.includes(seat)).pipe(
 		Option.filter(() => isOn(stage)),
 		Option.map(seat => ({
-			title: `${seatName(seat)} went quiet`,
+			title: `${names(seat)} went quiet`,
 			note: "A bot plays for them until they are back.",
 			seat,
 			wait: 0,
@@ -211,6 +222,8 @@ export const newsOf = ({ wasAbsent, absent, ...change }: NewsOfInput): Option.Op
 		),
 		Option.orElse(() =>
 			// A first view only says who is away already.
-			Option.flatMap(change.before, () => quietNews({ stage: change.after, wasAbsent, absent })),
+			Option.flatMap(change.before, () =>
+				quietNews({ stage: change.after, wasAbsent, absent, names: change.names }),
+			),
 		),
 	)

@@ -8,10 +8,11 @@ This guide covers local setup, repository layout, checks, and browser tests.
 
 - Node.js matching `engines.node` in [package.json](package.json) (Node.js 26 recommended)
 - The [Vite+](https://viteplus.dev) `vp` / `vpr` CLI
+- `sqld`, the local database server that comes with the [Turso CLI](https://docs.turso.tech/cli/installation); you need no Turso account
 
 ## Local development
 
-Install dependencies and start the full local stack (web app + Cloudflare room worker):
+Install dependencies and start the full local stack (web app, Cloudflare room worker, and accounts database):
 
 ```sh
 vp install --frozen-lockfile
@@ -20,12 +21,21 @@ vpr dev
 
 Open the URL it prints (`http://localhost:5199` unless that port is taken).
 
-- `vpr dev` starts both the web client and the room worker together.
+- `vpr dev` starts the web client, the room worker and a local accounts database together. The database is a SQLite file under `.alchemy/accounts`; delete that directory while the stack is stopped to start over.
 - `vpr dev:web` starts the web client alone (useful for UI work, though it cannot create rooms).
 
 ### Testing multiple seats on one machine
 
 A seat belongs to the browser origin and profile that joined. To play multiple seats locally, open each seat in a separate browser profile, or use `b.localhost`, `c.localhost`, and `d.localhost` on the same port.
+
+### Changing the accounts tables
+
+The tables are defined with [Drizzle](https://orm.drizzle.team), and each start or deploy applies the migrations in `apps/server/migrations`. Better Auth's own tables are generated. After changing its options, plugins or version, run these in `apps/server` and commit the result:
+
+```sh
+vpr schema:auth
+vpr schema:migration
+```
 
 ### Previewing a production build
 

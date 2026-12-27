@@ -38,6 +38,9 @@ jobs:
           cache: true
           run-install: false
       - run: vp install --frozen-lockfile
+      # The server's tests start the whole stack, whose accounts live in a local database.
+      - if: matrix.name == 'Test'
+        run: tools/ci/install-sqld.sh
       - run: ${{ matrix.run }}
 
   browsers:
@@ -60,6 +63,7 @@ jobs:
           run-install: false
       - run: vp install --frozen-lockfile
       - run: vp run --filter @settle/web browsers:install --with-deps ${{ matrix.browser }}
+      - run: tools/ci/install-sqld.sh
       - run: vpr test:browsers ${{ matrix.browser }} ${{ matrix.journeys }}
         env:
           ROOM_EVIDENCE: ${{ runner.temp }}/browsers

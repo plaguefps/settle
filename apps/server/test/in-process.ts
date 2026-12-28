@@ -153,7 +153,7 @@ const accounts: Accounts = {
 	routes: Effect.die(new Error("No sign-in here")),
 	current: Effect.map(HttpServerRequest, ({ cookies }) =>
 		Option.map(Option.fromUndefinedOr(cookies[accountCookie]), name => ({
-			id: name,
+			id: `account-${name}`,
 			name,
 			avatar: Option.some("avatars/80351110224678912/a1b2"),
 		})),

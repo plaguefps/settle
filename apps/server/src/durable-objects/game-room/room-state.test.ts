@@ -1334,7 +1334,7 @@ describe("room storage", () => {
 
 			const older = Str.replace(/"emptySince":[^}]*},?/, "")(text)
 			expect(older).not.toContain("emptySince")
-			expect(read(Option.some(older))).toEqual({ kind: "ready", room: live })
+			expect(Effect.runSync(readStored(Option.some(older)))).toEqual({ kind: "ready", room: live })
 		}
 	})
 
@@ -1553,6 +1553,16 @@ describe("one seat for each account", () => {
 		const other = unwrap(join(joined, hashOf("C"), { ...ada, account: Option.some("grace") })).room
 
 		expect(seatsOf(unwrap(join(other, hashOf("D"), guest)).room)).toEqual(["A", "B", "C", "D"])
+	})
+
+	it("reads a room stored before seats knew their accounts", () => {
+		const room = lobby(["A", "B"])
+		const written = Effect.runSync(writeStored(room))
+		const older = Str.replaceAll(/,"account":\{[^{}]*\}/g, "")(written)
+
+		expect(written).toContain('"account"')
+		expect(older).not.toContain('"account"')
+		expect(Effect.runSync(readStored(Option.some(older)))).toEqual({ kind: "ready", room })
 	})
 
 	it("answers a probe without seating anyone", () => {

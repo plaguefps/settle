@@ -721,7 +721,7 @@ describe("refused sockets", () => {
 		["started", "leave", "This game has started, so its seats are closed."],
 		["seat-taken", "leave", "Every seat in this room is taken."],
 		["forbidden-origin", "reload", "The room refused this page's origin."],
-		["no-seat", "reload", "The room refused the request (no-seat)."],
+		["no-seat", "join", "This browser no longer has a seat in this room."],
 	] as const)
 		it(`stops on a ${refusal} probe and offers ${control}`, () => {
 			const after = run(probing.model, [Message.RefusedProbe({ reason: refusal })])
@@ -1243,12 +1243,14 @@ describe("seat removal", () => {
 			]),
 		])
 
-		expect(Array.filter(names(offline.commands), claims)).toEqual([])
-		expect(offline.model.requesting).toBe(false)
-		expect(offline.model.connection.kind).toBe("waiting")
-		expect(offline.model.seat).toEqual(Option.some("B"))
+		// It only asks, which seats nobody.
+		expect(Array.filter(names(offline.commands), claims)).toEqual(["rooms/ProbeSeat"])
+
+		const told = run(offline.model, [Message.RefusedProbe({ reason: "no-seat" })])
+
+		expect(told.commands).toEqual([])
 		// Joining stays the player's own choice.
-		expect(offersJoin(offline.model)).toBe(true)
+		expect(offersJoin(told.model)).toBe(true)
 	})
 
 	it("keeps the removal notice when a copy finishes afterwards", () => {
@@ -1304,6 +1306,33 @@ describe("joining from another browser", () => {
 
 		expect(back.model.connection.kind).toBe("connecting")
 		expect(back.model.joining).toBe("asked")
+	})
+
+	it("drops the action it was waiting for, its clocks, and their sound", () => {
+		const clocked: RoomSnapshot = {
+			...frame(5),
+			clocks: [
+				{
+					decision: "turn",
+					seats: ["A"],
+					timer: { kind: "running", deadline: 1_000_060_000, left: 60_000 },
+				},
+			],
+		}
+
+		const closed = run(seatedWith(clocked), [
+			Message.AttemptedTurn({ attempt: rollOf(frame(5)) }),
+			moved,
+		])
+
+		expect(Array.takeRight(closed.commands, 1)).toEqual([
+			{ name: "audio/StopSound", args: { sound: "timer-ending" } },
+		])
+		expect(closed.model.pending).toEqual(Option.none())
+		expect(Option.map(closed.model.held, held => held.clocks)).toEqual(Option.some([]))
+		expect(closed.model.notice).toEqual(
+			Option.some(`${movedText} Your last action was not applied.`),
+		)
 	})
 
 	it("stops as well when it was offline and learns only from its probe", () => {

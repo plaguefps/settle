@@ -262,9 +262,9 @@ export const probeAfter = 3
  */
 const refusalControl = (refusal: string) =>
 	Match.value(refusal).pipe(
-		Match.when("ambiguous-seat", () => Option.some("join" as const)),
+		Match.whenOr("ambiguous-seat", "no-seat", () => Option.some("join" as const)),
 		Match.whenOr("no-room", "started", "seat-taken", () => Option.some("leave" as const)),
-		Match.whenOr("forbidden-origin", "malformed", "not-found", "no-seat", "room-exists", () =>
+		Match.whenOr("forbidden-origin", "malformed", "not-found", "room-exists", () =>
 			Option.some("reload" as const),
 		),
 		Match.orElse(() => Option.none()),
@@ -549,6 +549,7 @@ const refusalText = (reason: string) =>
 	Match.value(reason).pipe(
 		Match.when("no-room", () => "This room does not exist. Check the invite link."),
 		Match.when("started", () => "This game has started, so its seats are closed."),
+		Match.when("no-seat", () => "This browser no longer has a seat in this room."),
 		Match.when("seat-taken", () => "Every seat in this room is taken."),
 		Match.when("room-unavailable", () => "This room is unavailable right now. Try again later."),
 		Match.when("forbidden-origin", () => "The room refused this page's origin."),
@@ -708,8 +709,8 @@ const send = (step: Next, message: (id: number) => ClientMessage) => {
 }
 
 /** Stops a tab whose seat went on in another browser. The board stays; its clocks no longer apply. */
-const moved = (step: Next) =>
-	step.evolve({
+const moved = (step: Next) => {
+	const stopped = step.evolve({
 		connection: { kind: "stopped", reason: "moved" },
 		held: Option.map(held => ({ ...held, clocks: [] })),
 		pending: Option.none(),
@@ -720,6 +721,11 @@ const moved = (step: Next) =>
 				: movedText,
 		),
 	})
+
+	return hadViewerClock(step.model.held)
+		? stopped.run(StopSound.make({ sound: "timer-ending" }))
+		: stopped
+}
 
 const error = (step: Next, text: string) => step.evolve({ placementError: Option.some(text) })
 
@@ -1160,14 +1166,12 @@ export const updateApp = AppDef.update({
 
 		// The browser cannot read why an upgrade failed. One claim asks the room: with this
 		// browser's cookie it returns the held seat, and it never takes one. A tab that holds no
-		// seat, or has a request in flight, does not ask. Neither does a tab in the lobby, which
-		// keeps offering Join again.
+		// seat, or has a request in flight, does not ask.
 		if (
 			Option.isNone(model.seat) ||
 			Option.isNone(model.code) ||
 			model.requesting ||
-			Option.isSome(model.pending) ||
-			!Option.exists(model.held, snapshot => snapshot.stage.kind !== "lobby")
+			Option.isSome(model.pending)
 		)
 			return wait(counted, attempt, unreachable(attempt))
 

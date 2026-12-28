@@ -351,9 +351,11 @@ export const gameRoom = Effect.map(
 
 							if (claimed.success.fresh) {
 								yield* save(claimed.success.room)
-								// Only a seat taken over from another browser has any.
-								yield* closeSeat(claimed.success.seat, movedClose)
-								yield* broadcast
+
+								// A seat taken over from another browser looks the same to everyone else.
+								if (claimed.success.room.version === read.room.version)
+									yield* closeSeat(claimed.success.seat, movedClose)
+								else yield* broadcast
 							}
 
 							return {

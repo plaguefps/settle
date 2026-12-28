@@ -5,7 +5,9 @@ import { Array, Effect, Option } from "effect"
 import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
 import {
+	away,
 	closed,
+	closes,
 	createRoom,
 	dialed,
 	drops,
@@ -109,6 +111,59 @@ describe("signed-in players", () => {
 		}),
 	)
 
+	play("tell a browser that was offline in the lobby where they went", table =>
+		Effect.gen(function* () {
+			yield* createRoom(table)
+			const laptop = yield* table.openAs("Grace Hopper", invitePath(table))
+			yield* laptop.page.click("Join this room")
+			yield* drops(laptop)
+
+			const phone = yield* table.openAs("Grace Hopper", invitePath(table))
+			yield* phone.page.click("Join this room")
+
+			yield* passes(table, "20 seconds")
+			yield* laptop.page.expect(status).toHaveText(/Playing in another browser\./)
+			expect(closed(phone)).toEqual([Option.none(), Option.none()])
+		}),
+	)
+
+	play("keep the host's seat, alone in the room, from another browser", table =>
+		Effect.gen(function* () {
+			const laptop = yield* table.openAs("Ada", "/")
+			yield* laptop.page.click("Create a room")
+			const phone = yield* table.openAs("Ada", invitePath(table))
+			yield* phone.page.click("Join this room")
+
+			yield* laptop.page.expect(status).toHaveText(/Playing in another browser\./)
+			yield* phone.page.expect(seats).toHaveText(/Ada host/)
+
+			// The browser left behind closes, and the room stays the phone's.
+			yield* closes(laptop)
+			yield* joinRoom(table)
+			yield* joinRoom(table)
+			yield* phone.page.click("Start game with 3 players")
+			yield* phone.page.expect(turn).toHaveText(/settlement/)
+		}),
+	)
+
+	play("take back a seat that a bot plays, from another browser", table =>
+		Effect.gen(function* () {
+			const laptop = yield* table.openAs("Ada", "/")
+			yield* laptop.page.click("Create a room")
+			const B = yield* joinRoom(table)
+			yield* joinRoom(table)
+			yield* laptop.page.click("Start game with 3 players")
+			yield* passes(table, "3 minutes")
+			yield* laptop.page.expect(status).toHaveText(/Disconnected for inactivity\./)
+			yield* B.page.expect(away("A")).toExist()
+
+			const phone = yield* table.openAs("Ada", invitePath(table))
+			yield* phone.page.click("Join this room")
+			yield* B.page.expect(away("A")).toBeAbsent()
+			yield* phone.page.expect(turn).toExist()
+		}),
+	)
+
 	play("show a picture to those who know the room, and never whose account it is", table =>
 		Effect.gen(function* () {
 			const A = yield* table.openAs("Ada", "/")
@@ -133,7 +188,7 @@ describe("signed-in players", () => {
 					Array.flatMap(A.dials, ({ frames }) => frames),
 					"",
 				),
-			).not.toContain("80351110224678912")
+			).not.toMatch(/80351110224678912|account-/)
 		}),
 	)
 })

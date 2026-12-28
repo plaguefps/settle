@@ -37,7 +37,7 @@ DISCORD_CLIENT_ID=…
 DISCORD_CLIENT_SECRET=…
 ```
 
-Discord accepts only the redirects it knows, so signing in needs the stack on port 5199. A deploy reads the same two values from the machine it runs on.
+Discord accepts only the redirects it knows, so signing in needs the stack on port 5199.
 
 ### Changing the accounts tables
 
@@ -56,6 +56,25 @@ vp -C apps/web preview
 ```
 
 Open the local URL printed by the preview command. The preview serves the built site alone, without the room worker.
+
+## Deployments
+
+`.github/workflows/deploy.yml` deploys with [Alchemy](https://alchemy.run). Each deployment is a stage with its own workers, rooms and accounts database.
+
+| When                                | Stage         | Address                                         |
+| ----------------------------------- | ------------- | ----------------------------------------------- |
+| A pull request is opened or updated | `pr-<number>` | `https://settle-pr-<number>.plague.workers.dev` |
+| A commit reaches `main`             | `prod`        | `https://settle.plague.workers.dev`             |
+
+Closing or merging a pull request destroys its stage. GitHub runs no workflow for a pull request that conflicts with its base, so closing one of those leaves its stage behind. Destroy it by hand:
+
+```sh
+vp exec alchemy destroy --stage pr-<number> infra/alchemy.run.ts
+```
+
+Previews have no sign-in yet, so everyone there is a guest. The production database has delete protection, so destroying `prod` fails until that is turned off in `apps/server/src/persistence/accounts-database.ts` and deployed.
+
+The workflow reads these repository secrets: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `TURSO_API_TOKEN`, `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`.
 
 ## Repository layout
 

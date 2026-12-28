@@ -1,12 +1,13 @@
 import { Drizzle } from "@alchemy.run/better-auth/Drizzle"
 import * as Turso from "@alchemy.run/turso"
 import { createClient } from "@libsql/client/web"
-import { Action, RuntimeContext } from "alchemy"
+import { Action, RuntimeContext, Stage } from "alchemy"
 import { AlchemyContext } from "alchemy/AlchemyContext"
 import * as Command from "alchemy/Command"
 import * as Output from "alchemy/Output"
 import { drizzle } from "drizzle-orm/libsql/web"
 import { Effect, Layer, Option, Redacted } from "effect"
+import { productionStage } from "../stage"
 import * as schema from "./auth-schema"
 
 /** The names that the deploy writes the address and token under in the worker's environment. */
@@ -50,6 +51,8 @@ const provision = Effect.gen(function* () {
 		const turso = yield* Turso.Database("Accounts", {
 			group: "default",
 			migrations: migrationsFolder,
+			// Only the players' own accounts outlive their stage.
+			deleteProtection: (yield* Stage) === productionStage,
 		})
 
 		const { token } = yield* Turso.DatabaseToken("AccountsToken", { database: turso.name })

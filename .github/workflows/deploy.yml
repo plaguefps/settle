@@ -2,7 +2,8 @@ name: Deploy
 
 on:
   push:
-    branches: [main]
+    # `effect-rewrite` is the base of pull requests until it reaches `main`.
+    branches: [main, effect-rewrite]
   pull_request:
     types: [opened, reopened, synchronize, closed]
 
@@ -38,6 +39,9 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           TURSO_API_TOKEN: ${{ secrets.TURSO_API_TOKEN }}
+          DISCORD_CLIENT_ID: ${{ secrets.PREVIEW_DISCORD_CLIENT_ID }}
+          DISCORD_CLIENT_SECRET: ${{ secrets.PREVIEW_DISCORD_CLIENT_SECRET }}
+          SIGN_IN_RELAY: https://settle-preview.plague.workers.dev
 
   clean-up:
     name: Clean up the preview
@@ -61,9 +65,33 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           TURSO_API_TOKEN: ${{ secrets.TURSO_API_TOKEN }}
 
+  # Discord returns the players of every preview here, and this sends them on. See CONTRIBUTING.md.
+  relay:
+    name: Sign-in relay
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@v1.23.1
+        with:
+          cache: true
+          run-install: false
+      - run: vp install --frozen-lockfile
+      - run: vp exec alchemy deploy --yes --stage preview infra/alchemy.run.ts
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TURSO_API_TOKEN: ${{ secrets.TURSO_API_TOKEN }}
+          DISCORD_CLIENT_ID: ${{ secrets.PREVIEW_DISCORD_CLIENT_ID }}
+          DISCORD_CLIENT_SECRET: ${{ secrets.PREVIEW_DISCORD_CLIENT_SECRET }}
+          SIGN_IN_RELAY: https://settle-preview.plague.workers.dev
+
   production:
     name: Production
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:

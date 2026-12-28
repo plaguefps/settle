@@ -87,8 +87,9 @@ export const signInLayer = SignIn.toLayer(
 		return ({ origin, page, provider }) =>
 			post(`${origin}${authPath}/sign-in/social`, {
 				provider,
-				callbackURL: page,
-				errorCallbackURL: page,
+				callbackURL: `${origin}${page}`,
+				// In full, because on a preview it is another site that sends the browser back.
+				errorCallbackURL: `${origin}${page}`,
 			}).pipe(
 				Effect.flatMap(HttpClientResponse.schemaBodyJson(Schema.Struct({ url: Schema.String }))),
 				Effect.flatMap(({ url }) => Effect.sync(() => window.location.assign(url))),

@@ -72,7 +72,7 @@ Closing or merging a pull request destroys its stage. GitHub runs no workflow fo
 vp exec alchemy destroy --stage pr-<number> infra/alchemy.run.ts
 ```
 
-Previews have no sign-in yet, so everyone there is a guest. The production database has delete protection, so destroying `prod` fails until that is turned off in `apps/server/src/persistence/accounts-database.ts` and deployed.
+Previews have no sign-in yet, so everyone there is a guest. The production database is protected, so Alchemy refuses to destroy `prod` and deletes nothing. To destroy it on purpose, first deploy without the two protections in `apps/server/src/persistence/accounts-database.ts`.
 
 The workflow reads these repository secrets: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `TURSO_API_TOKEN`, `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`.
 

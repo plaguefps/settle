@@ -1,7 +1,7 @@
 import { Drizzle } from "@alchemy.run/better-auth/Drizzle"
 import * as Turso from "@alchemy.run/turso"
 import { createClient } from "@libsql/client/web"
-import { Action, AdoptPolicy, RuntimeContext, Stage } from "alchemy"
+import { Action, AdoptPolicy, RemovalPolicy, RuntimeContext, Stage } from "alchemy"
 import { AlchemyContext } from "alchemy/AlchemyContext"
 import * as Command from "alchemy/Command"
 import * as Output from "alchemy/Output"
@@ -48,18 +48,20 @@ const provision = Effect.gen(function* () {
 
 	if (!dev) {
 		const stage = yield* Stage
+		// The group every Turso account starts with.
+		const props = { group: "default", migrations: migrationsFolder }
 
-		const turso = yield* Turso.Database("Accounts", {
-			name: `settle-${stage}`,
-			// The group every Turso account starts with.
-			group: "default",
-			migrations: migrationsFolder,
-			// Only the players' own accounts outlive their stage.
-			deleteProtection: stage === productionStage,
-		}).pipe(
-			// Turso does not record who made a database, so one that has the stage's name is the stage's.
-			AdoptPolicy.adopt(),
-		)
+		const turso = yield* stage === productionStage
+			? Turso.Database("Accounts", { ...props, name: "settle-prod", deleteProtection: true }).pipe(
+					// The database was there before the first deploy.
+					AdoptPolicy.adopt(),
+					// Refuses to destroy production before anything is deleted. Turso's own protection is
+					// only reached once the site and rooms are gone.
+					RemovalPolicy.protect(),
+				)
+			: // Its name is generated, which is how Alchemy knows that it may delete a database whose first
+				// deploy was cut short.
+				Turso.Database("Accounts", props)
 
 		const { token } = yield* Turso.DatabaseToken("AccountsToken", { database: turso.name })
 

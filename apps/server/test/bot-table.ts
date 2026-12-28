@@ -3,6 +3,7 @@ import { type BotAttempt, type BotView, decide } from "@settle/bots"
 import { createBaseBoard, Resource } from "@settle/game-model"
 import { Array, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
 import { TestClock } from "effect/testing"
+import { guest } from "../src/auth/profile"
 import {
 	clockOf,
 	defaultClockRules,
@@ -210,7 +211,7 @@ export const playTable = ({ policies, seed }: PlayTableInput): Effect.Effect<Tab
 	return Effect.gen(function* () {
 		// A seed always makes a board.
 		const board = yield* Effect.orDie(createBaseBoard({ seed }))
-		let room = createRoom({ board, hash: Str.repeat(64)("a"), profile: Option.none() })
+		let room = createRoom({ board, hash: Str.repeat(64)("a"), sender: guest })
 
 		for (let id = 1; id < policies.length; id++)
 			room = unwrap((yield* handle({ room, seat: "A", message: { kind: "add-bot", id } })).outcome)

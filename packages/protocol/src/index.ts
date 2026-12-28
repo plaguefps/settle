@@ -25,6 +25,7 @@ export {
 	maxClientFrame,
 	removedClose,
 	inactiveClose,
+	movedClose,
 	ClientFrame,
 	ServerFrame,
 } from "./messages"

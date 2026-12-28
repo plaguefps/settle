@@ -287,6 +287,13 @@ export const removedClose = { code: 4001, reason: "removed" } as const
  */
 export const inactiveClose = { code: 4002, reason: "inactive" } as const
 
+/**
+ * The close the room sends every socket of a seat whose player took it over from
+ * another browser. Like {@link inactiveClose}, only the player's own choice
+ * brings the seat back, or two browsers would take it from each other for ever.
+ */
+export const movedClose = { code: 4003, reason: "moved" } as const
+
 /** Largest client frame the room reads, in UTF-16 code units. */
 export const maxClientFrame = 16_384
 

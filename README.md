@@ -17,7 +17,7 @@ Open the URL it prints (`http://localhost:5199` unless that port is taken). See 
 
 Choose **Create a room**. You become Red, the host, and the address becomes the invite link `/r/<code>`. Share it. Each player who opens the link and joins takes the next open seat. Players are named by the color they play: Red, Blue, Orange and White, in seat order. Before the game starts, the host can choose **Seat a bot** to give the next empty chair to a bot, and can remove a player or a bot. Start once the first three chairs or all four are taken. After that nobody can join, and no player or bot can be removed. To play alone, add two or three bots. Bots play the whole game, answer your trade offers and make their own; [Bots](docs/bots.md) says how they play.
 
-A seat belongs to the browser that joined. Reloading or reconnecting returns to the same seat. To play several seats on one machine, open each in a separate browser profile.
+A seat belongs to the browser that joined. Reloading or reconnecting returns to the same seat. A signed-in player has one seat in a room: when they join from another browser, during a game too, that browser takes their seat over and the first one stops. To play several seats on one machine, open each in a separate browser profile.
 
 Each browser shows only its own resources and development cards. Other seats appear round the board with their card counts, points, spare pieces, road length and Knights. The room rolls the dice, shuffles the deck, and draws stolen cards.
 
@@ -29,7 +29,7 @@ The game goes on without you only while another player is connected. When the la
 
 Nobody needs an account. A player can sign in with Discord from the front page or from an invite, before they take a seat. The table then shows their Discord name and picture, as they were when they sat down, and guests go by their color. The server passes the pictures on, so other players never contact Discord or see a Discord ID.
 
-The server keeps accounts with [Better Auth](https://better-auth.com) over a [Turso](https://turso.tech) database. A seat belongs to the browser that joined, signed in or not, and the game goes on if the accounts database is down.
+The server keeps accounts with [Better Auth](https://better-auth.com) over a [Turso](https://turso.tech) database. A seat remembers the account that took it, but the browser holds the key to it, so the game goes on if the accounts database is down.
 
 ## Initial placement
 

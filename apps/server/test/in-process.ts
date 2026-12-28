@@ -153,7 +153,7 @@ const accounts: Accounts = {
 	routes: Effect.die(new Error("No sign-in here")),
 	current: Effect.map(HttpServerRequest, ({ cookies }) =>
 		Option.map(Option.fromUndefinedOr(cookies[accountCookie]), name => ({
-			id: name,
+			id: `account-${name}`,
 			name,
 			avatar: Option.some("avatars/80351110224678912/a1b2"),
 		})),
@@ -352,8 +352,8 @@ export const inProcessRoom = Effect.gen(function* () {
 				named = Option.some(only)
 
 				return {
-					create: (hash, profile) => ask(room => room.create(hash, profile)),
-					claim: (hash, held, profile) => ask(room => room.claim(hash, held, profile)),
+					create: (hash, sender) => ask(room => room.create(hash, sender)),
+					claim: (hash, held, sender, probe) => ask(room => room.claim(hash, held, sender, probe)),
 					avatar: key => ask(room => room.avatar(key)),
 					fetch: request =>
 						ask(room => room.fetch.pipe(Effect.provideService(HttpServerRequest, request))),

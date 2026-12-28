@@ -31,7 +31,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Url from "effect/http/Url"
 import * as Path from "effect/Path"
 import { type Accounts, makeAccounts } from "./auth/accounts"
-import { avatarType, avatarUrl, profileOf, ProfileText } from "./auth/profile"
+import { avatarType, avatarUrl, guest, profileOf, SenderText } from "./auth/profile"
 import GameRoom, { clockScale } from "./durable-objects/game-room/game-room"
 import { accountsDatabase } from "./persistence/accounts-database"
 import { heldHashes } from "./seat-cookies"
@@ -116,10 +116,15 @@ export const workerRoutes = Effect.fnUntraced(function* (rooms: Rooms, accounts:
 	const crypto = yield* Effect.context<Crypto>()
 	const web = yield* HttpClient.HttpClient
 
-	/** The sender as the table will show them. Their seat keeps it, whatever becomes of the account. */
+	/** Who sent the request. Their seat keeps it, whatever becomes of the account. */
 	const sender = accounts.current.pipe(
-		Effect.map(Option.flatMap(profileOf)),
-		Effect.flatMap(Schema.encodeEffect(ProfileText)),
+		Effect.map(
+			Option.match({
+				onNone: () => guest,
+				onSome: account => ({ account: Option.some(account.id), profile: profileOf(account) }),
+			}),
+		),
+		Effect.flatMap(Schema.encodeEffect(SenderText)),
 		Effect.orDie,
 	)
 
@@ -130,8 +135,8 @@ export const workerRoutes = Effect.fnUntraced(function* (rooms: Rooms, accounts:
 					const code = yield* randomRoomCode
 					const secret = yield* randomSecret
 					const hash = yield* hashSecret(secret)
-					const profile = yield* sender
-					const outcome = yield* rooms.getByName(code).create(hash, profile)
+					const from = yield* sender
+					const outcome = yield* rooms.getByName(code).create(hash, from)
 
 					if (outcome.kind !== "created") return yield* refusalError(outcome)
 					yield* withSeat(code, secret)
@@ -148,9 +153,9 @@ export const workerRoutes = Effect.fnUntraced(function* (rooms: Rooms, accounts:
 					const held = yield* heldHashes(request.headers)
 					const secret = yield* randomSecret
 					const hash = yield* hashSecret(secret)
-					const profile = yield* sender
+					const from = yield* sender
 					// The body still names a seat for older clients; the room assigns the lowest free one.
-					const outcome = yield* rooms.getByName(code).claim(hash, held, profile)
+					const outcome = yield* rooms.getByName(code).claim(hash, held, from, body.value.probe)
 
 					if (outcome.kind !== "claimed") return yield* refusalError(outcome)
 

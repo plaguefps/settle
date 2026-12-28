@@ -11,6 +11,7 @@ import { type ClientMessage, LastAction } from "@settle/protocol"
 import { Array, Clock, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
 import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
+import { guest } from "../../auth/profile"
 import {
 	absentOf,
 	botsOf,
@@ -139,10 +140,9 @@ const turnOf = (room: RoomState, seat: SeatId) => {
 const lobbyOf = (seats: ReadonlyArray<SeatId>) =>
 	Array.reduce(
 		seats.slice(1),
-		createRoom({ board, hash: hashOf("A"), profile: Option.none() }),
+		createRoom({ board, hash: hashOf("A"), sender: guest }),
 		(room, seat) =>
-			Result.getOrThrow(claimSeat({ room, hash: hashOf(seat), held: [], profile: Option.none() }))
-				.room,
+			Result.getOrThrow(claimSeat({ room, hash: hashOf(seat), held: [], sender: guest })).room,
 	)
 
 /** A started room: the host starts it at the current time. */

@@ -34,7 +34,7 @@ import {
 } from "@settle/protocol"
 import { Array, Context, Effect, Option, Result, Schema } from "effect"
 import { Mac } from "effect/crypto"
-import { avatarKey, Profile } from "../../auth/profile"
+import { avatarKey, Profile, type Sender } from "../../auth/profile"
 import { absentOf, idleClock, LegacyRoomClock, RoomClock } from "./clock"
 
 /** Uniform server randomness service interface. */
@@ -56,12 +56,15 @@ export type SecretHash = typeof SecretHash.Type
 /**
  * A seat a player claimed, with the only hash its cookie matches. Records
  * written before bots could hold a seat have no `kind`; every seat in them is
- * a player's. Nor do records from before players could sign in have a `profile`.
+ * a player's. Nor do records from before players could sign in have a `profile`,
+ * or those from before an account was held to one seat an `account`.
  */
 export const PlayerSeat = Schema.Struct({
 	kind: Schema.Literal("player").pipe(Schema.withDecodingDefaultKey(Effect.succeed("player"))),
 	seat: SeatId,
 	hash: SecretHash,
+	/** The id of the player's account, or none for a guest. It is in no view. */
+	account: Schema.Option(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeedNone)),
 	/** The player's account as they sat down, or none for a guest. */
 	profile: Schema.Option(Profile).pipe(Schema.withDecodingDefaultKey(Effect.succeedNone)),
 })
@@ -356,15 +359,15 @@ const next = (version: RoomVersion) => version + 1
 type CreateRoomInput = {
 	readonly board: Board
 	readonly hash: SecretHash
-	readonly profile: Option.Option<Profile>
+	readonly sender: Sender
 }
 
-export const createRoom = ({ board, hash, profile }: CreateRoomInput): RoomState => ({
+export const createRoom = ({ board, hash, sender }: CreateRoomInput): RoomState => ({
 	kind: "lobby",
 	version: 0,
 	emptySince: Option.none(),
 	board,
-	seats: [{ kind: "player", seat: host, hash, profile }],
+	seats: [{ kind: "player", seat: host, hash, ...sender }],
 })
 
 /** The seats players hold. Only these have a credential. */
@@ -388,7 +391,7 @@ type ClaimSeatInput = {
 	readonly room: RoomState
 	readonly hash: SecretHash
 	readonly held: ReadonlyArray<SecretHash>
-	readonly profile: Option.Option<Profile>
+	readonly sender: Sender
 }
 
 type ClaimedSeat = {
@@ -397,6 +400,12 @@ type ClaimedSeat = {
 	readonly fresh: boolean
 }
 
+/** The seat whose player signed in to the sender's account. A guest has none. */
+const accountSeat = ({ room, sender }: Pick<ClaimSeatInput, "room" | "sender">) =>
+	Option.flatMap(sender.account, id =>
+		Array.findFirst(playersOf(room), ({ account }) => Option.contains(account, id)),
+	)
+
 /**
  * Claims the lowest free seat for a new secret, unless the caller already
  * holds a seat in this room. The room assigns the seat itself, whatever seat
@@ -404,12 +413,16 @@ type ClaimedSeat = {
  * can never hold a gap that blocks the start. One browser holds one seat per
  * room: a request carrying any valid seat cookie gets that seat back and no
  * new secret. Stale or foreign cookies do not count as held.
+ *
+ * An account holds one seat per room too. From a browser without its cookie, the
+ * account takes that seat over, in a running game as well: the new secret
+ * replaces the old one, so the browser that had the seat no longer holds it.
  */
 export const claimSeat = ({
 	room,
 	hash,
 	held,
-	profile,
+	sender,
 }: ClaimSeatInput): Result.Result<ClaimedSeat, RoomRefusal> => {
 	const holding = heldSeat({ room, held })
 
@@ -417,6 +430,21 @@ export const claimSeat = ({
 
 	if (Option.isSome(holding.success))
 		return Result.succeed({ room, seat: holding.success.value, fresh: false })
+
+	const own = accountSeat({ room, sender })
+
+	if (Option.isSome(own))
+		return Result.succeed({
+			// Nobody's view changes, so neither does the version.
+			room: {
+				...room,
+				seats: Array.map(room.seats, taken =>
+					taken === own.value ? { ...own.value, hash } : taken,
+				),
+			},
+			seat: own.value.seat,
+			fresh: true,
+		})
 
 	if (room.kind !== "lobby") return Result.fail({ kind: "started" })
 
@@ -429,7 +457,7 @@ export const claimSeat = ({
 		room: {
 			...room,
 			version: next(room.version),
-			seats: [...room.seats, { kind: "player", seat: free.value, hash, profile }],
+			seats: [...room.seats, { kind: "player", seat: free.value, hash, ...sender }],
 		},
 		seat: free.value,
 		fresh: true,
@@ -437,9 +465,33 @@ export const claimSeat = ({
 }
 
 /**
+ * Answers a tab that asks by itself why its socket fails. It changes nothing: a
+ * tab left open on one device must not take the seat back from another.
+ */
+export const probeSeat = ({
+	room,
+	held,
+	sender,
+}: Omit<ClaimSeatInput, "hash">): Result.Result<ClaimedSeat, RoomRefusal> =>
+	Result.flatMap(
+		heldSeat({ room, held }),
+		Option.match({
+			onNone: () =>
+				Result.fail({
+					kind: Option.isSome(accountSeat({ room, sender }))
+						? "moved"
+						: room.kind === "lobby"
+							? "no-seat"
+							: "started",
+				}),
+			onSome: seat => Result.succeed({ room, seat, fresh: false }),
+		}),
+	)
+
+/**
  * True while `hash` is still the credential stored for `seat`. A socket
  * carries the hash it was accepted with; once the host removes the seat, or
- * the seat is claimed again by someone else, its sockets hold nothing.
+ * another browser claims the seat, its sockets hold nothing.
  */
 export const holds = ({ room, seat, hash }: SocketCredential) =>
 	Array.some(playersOf(room), player => player.seat === seat && sameHash(player.hash, hash))

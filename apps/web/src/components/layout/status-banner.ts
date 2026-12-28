@@ -5,6 +5,7 @@ import { Message } from "../../app/message"
 import { StatusBanner } from "../../app/refs"
 import {
 	ClaimSeat,
+	isMoved,
 	offersJoin,
 	offersLeave,
 	offersReconnect,
@@ -40,7 +41,9 @@ const connectionText = (model: AppModel) => {
 						? "Removed from the room."
 						: connection.reason === "inactive"
 							? "Disconnected for inactivity."
-							: "Disconnected: the room sent a view for another seat."
+							: connection.reason === "moved"
+								? "Playing in another browser."
+								: "Disconnected: the room sent a view for another seat."
 		case "refused":
 			return "The room refused this browser."
 	}
@@ -116,7 +119,13 @@ export const statusBanner = ({ model, over, h }: StatusBannerInput) =>
 							element: h.button.class(button()).id("rejoin-room"),
 							disabled: model.requesting,
 							onPress: Message.ClickedJoin(),
-						}).children(h.isRunning(ClaimSeat) ? "Joining…" : "Join again"),
+						}).children(
+							h.isRunning(ClaimSeat)
+								? "Joining…"
+								: isMoved(model.connection)
+									? "Play here"
+									: "Join again",
+						),
 					]
 				: []),
 			...(offersLeave(model.connection)

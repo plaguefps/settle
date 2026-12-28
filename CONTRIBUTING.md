@@ -26,7 +26,7 @@ Open the URL it prints (`http://localhost:5199` unless that port is taken).
 
 ### Testing multiple seats on one machine
 
-A seat belongs to the browser origin and profile that joined. To play multiple seats locally, open each seat in a separate browser profile, or use `b.localhost`, `c.localhost`, and `d.localhost` on the same port.
+A seat belongs to the browser origin and profile that joined, and an account holds only one seat in a room. To play multiple seats locally, join as a guest: open each seat in a separate browser profile, or use `b.localhost`, `c.localhost`, and `d.localhost` on the same port.
 
 ### Signing in locally
 

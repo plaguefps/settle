@@ -1,6 +1,6 @@
 // oxlint-disable effecttsgo/unstable-api-usage -- Url parses socket request URLs safely; marked unstable in effect 4.2.1.
 import { SeatId } from "@settle/game-engine"
-import { Result, Schema } from "effect"
+import { Effect, Result, Schema } from "effect"
 import * as Url from "effect/http/Url"
 import { type AvatarKey } from "./messages"
 
@@ -54,8 +54,15 @@ export const CreatedRoom = Schema.Struct({ code: RoomCode, seat: SeatId })
 
 export type CreatedRoom = typeof CreatedRoom.Type
 
-/** `RoomsApi` claim body. */
-export const ClaimSeat = Schema.Struct({ seat: SeatId })
+/**
+ * `RoomsApi` claim body. A `probe` is a question a tab asks by itself, to learn
+ * why its socket fails: it names the seat the browser holds, or refuses, and
+ * never seats anyone.
+ */
+export const ClaimSeat = Schema.Struct({
+	seat: SeatId,
+	probe: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+})
 
 export type ClaimSeat = typeof ClaimSeat.Type
 
@@ -76,6 +83,7 @@ export const RoomRefusal = Schema.Struct({
 		"not-found",
 		"room-unavailable",
 		"ambiguous-seat",
+		"moved",
 	]),
 })
 

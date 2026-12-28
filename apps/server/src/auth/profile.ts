@@ -19,8 +19,18 @@ export const Profile = Schema.Struct({
 
 export type Profile = typeof Profile.Type
 
-/** A profile, or none for a guest, as text: an RPC to a Durable Object carries only plain data. */
-export const ProfileText = Schema.Option(Profile).pipe(Schema.toCodecJson, Schema.fromJsonString)
+/** Who asks for a seat: the id of their account, which never leaves the server, and how they show. */
+export const Sender = Schema.Struct({
+	account: Schema.Option(Schema.String),
+	profile: Schema.Option(Profile),
+})
+
+export type Sender = typeof Sender.Type
+
+export const guest: Sender = { account: Option.none(), profile: Option.none() }
+
+/** A sender as text: an RPC to a Durable Object carries only plain data. */
+export const SenderText = Sender.pipe(Schema.toCodecJson, Schema.fromJsonString)
 
 const host = "https://cdn.discordapp.com/"
 

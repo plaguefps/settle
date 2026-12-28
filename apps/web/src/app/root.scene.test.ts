@@ -25,6 +25,7 @@ import {
 	ClaimSeat,
 	CreateRoom,
 	inactiveText,
+	movedText,
 	initApp,
 	probeAfter,
 	ProbeSeat,
@@ -303,6 +304,26 @@ describe("dead ends", () => {
 					.click(css("#rejoin-room"))
 					.expect(css('#status-banner [data-slot="connection"]'))
 					.toHaveText("Connecting to the room."),
+		)
+	})
+
+	it("tells a player who went on in another browser, and offers to play here", () => {
+		run(
+			{
+				...at(rollGame, "A"),
+				connection: { kind: "stopped", reason: "moved" },
+				notice: Option.some(movedText),
+			},
+			s =>
+				s
+					.expect(css('#status-banner [data-slot="connection"]'))
+					.toHaveText("Playing in another browser.")
+					.expect(css('#status-banner [data-slot="notice"]'))
+					.toHaveText(movedText)
+					.expect(css("#rejoin-room"))
+					.toHaveText("Play here")
+					.expect(css("#reconnect"))
+					.toBeAbsent(),
 		)
 	})
 

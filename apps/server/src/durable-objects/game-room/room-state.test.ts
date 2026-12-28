@@ -12,9 +12,11 @@ import { Board, createBaseBoard, Resource } from "@settle/game-model"
 import { type ClientMessage, LastAction, ServerFrame, ServerMessage } from "@settle/protocol"
 import { Array, Effect, Layer, Option, Record, Result, Schema, String as Str } from "effect"
 import { describe, expect, it } from "vite-plus/test"
+import { guest, type Sender } from "../../auth/profile"
 import { absentOf, botsOf, LegacyRoomClock } from "./clock"
 import {
 	claimSeat,
+	probeSeat,
 	heldSeat,
 	holds,
 	createRoom,
@@ -73,7 +75,7 @@ const unwrap = <A, E>(result: Result.Result<A, E>): A => {
 
 /** A lobby holding exactly `seats`, built directly so a test can hold a roster claims cannot reach. */
 const lobby = (seats: readonly SeatId[]): RoomState => {
-	const room = createRoom({ board, hash: hashOf("A"), profile: Option.none() })
+	const room = createRoom({ board, hash: hashOf("A"), sender: guest })
 
 	return room.kind !== "lobby"
 		? room
@@ -84,14 +86,14 @@ const lobby = (seats: readonly SeatId[]): RoomState => {
 					kind: "player",
 					seat,
 					hash: hashOf(seat),
-					profile: Option.none(),
+					...guest,
 				})),
 			}
 }
 
 /** `seat` names the seat the request asks for; the room assigns the lowest free one. */
 const claim = (room: RoomState, _seat: SeatId, hash: string, held: ReadonlyArray<string> = []) =>
-	claimSeat({ room, hash, held, profile: Option.none() })
+	claimSeat({ room, hash, held, sender: guest })
 
 let nextId = 1
 
@@ -799,7 +801,7 @@ describe("room seat authority", () => {
 
 describe("room lobby", () => {
 	it("assigns the lowest free seat whatever seat a claim names, so no gap can form", () => {
-		const host = createRoom({ board, hash: hashOf("A"), profile: Option.none() })
+		const host = createRoom({ board, hash: hashOf("A"), sender: guest })
 
 		const assigned = Array.reduce(
 			["D", "D", "B"] as const,
@@ -834,7 +836,7 @@ describe("room lobby", () => {
 	})
 
 	it("keeps the host's seat when the host claims again from the same browser", () => {
-		const room = createRoom({ board, hash: hashOf("A"), profile: Option.none() })
+		const room = createRoom({ board, hash: hashOf("A"), sender: guest })
 
 		// Before the fix, this claim issued a new secret for seat B. The browser's
 		// cookie was overwritten, seat A became unreachable, and start was impossible.
@@ -1511,5 +1513,59 @@ describe("room storage", () => {
 				)
 			}
 		}
+	})
+})
+
+describe("one seat for each account", () => {
+	const ada: Sender = {
+		account: Option.some("ada"),
+		profile: Option.some({ name: "Ada", avatar: Option.none() }),
+	}
+
+	const join = (room: RoomState, hash: string, sender: Sender, held: ReadonlyArray<string> = []) =>
+		claimSeat({ room, hash, held, sender })
+
+	const joined = unwrap(join(lobby(["A"]), hashOf("B"), ada)).room
+
+	it("gives the account its own seat back from another browser, which alone holds it then", () => {
+		const { room, seat, fresh } = unwrap(join(joined, hashOf("C"), ada))
+
+		expect([seat, fresh]).toEqual(["B", true])
+		expect(seatsOf(room)).toEqual(["A", "B"])
+		expect(room.version).toBe(joined.version)
+		expect(holds({ room, seat: "B", hash: hashOf("C") })).toBe(true)
+		expect(holds({ room, seat: "B", hash: hashOf("B") })).toBe(false)
+	})
+
+	it("does so in a running game, which is closed to everyone else", () => {
+		const three = unwrap(join(joined, hashOf("C"), guest)).room
+		const running = unwrap(step({ room: three, seat: "A", message: { kind: "start", id: 1 } }))
+
+		expect(unwrap(join(running, hashOf("D"), ada)).seat).toBe("B")
+		expect(join(running, hashOf("D"), guest)).toEqual(Result.fail({ kind: "started" }))
+
+		expect(join(running, hashOf("D"), { ...ada, account: Option.some("grace") })).toEqual(
+			Result.fail({ kind: "started" }),
+		)
+	})
+
+	it("leaves guests and other accounts their own seats", () => {
+		const other = unwrap(join(joined, hashOf("C"), { ...ada, account: Option.some("grace") })).room
+
+		expect(seatsOf(unwrap(join(other, hashOf("D"), guest)).room)).toEqual(["A", "B", "C", "D"])
+	})
+
+	it("answers a probe without seating anyone", () => {
+		const ask = (room: RoomState, sender: Sender, held: ReadonlyArray<string> = []) =>
+			probeSeat({ room, held, sender })
+
+		expect(unwrap(ask(joined, ada, [hashOf("B")]))).toEqual({
+			room: joined,
+			seat: "B",
+			fresh: false,
+		})
+
+		expect(ask(joined, ada)).toEqual(Result.fail({ kind: "moved" }))
+		expect(ask(joined, guest)).toEqual(Result.fail({ kind: "no-seat" }))
 	})
 })

@@ -59,7 +59,7 @@ const post = <A, I>(
 	origin: string,
 	path: string,
 	schema: Schema.Codec<A, I>,
-	body: ClaimSeat | Record<string, never>,
+	body: Pick<ClaimSeat, "seat"> | Record<string, never>,
 	cookie = "",
 ) =>
 	Effect.gen(function* () {

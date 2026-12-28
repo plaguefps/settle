@@ -43,7 +43,16 @@ export class ForbiddenOrigin extends Schema.Error<ForbiddenOrigin, ForbiddenOrig
 
 /** 409: the room's state refuses the request. */
 export class RoomConflict extends Schema.Error<RoomConflict, RoomConflictBrand>("RoomConflict")(
-	{ kind: Schema.Literals(["room-exists", "seat-taken", "started", "ambiguous-seat", "no-seat"]) },
+	{
+		kind: Schema.Literals([
+			"room-exists",
+			"seat-taken",
+			"started",
+			"ambiguous-seat",
+			"no-seat",
+			"moved",
+		]),
+	},
 	{ httpApiStatus: 409 },
 ) {}
 
@@ -92,7 +101,8 @@ export class RoomsGroup extends HttpApiGroup.make("rooms")
 	.add(
 		/**
 		 * Claims the lowest free seat. The body still names a seat for older
-		 * clients; a browser that already holds a seat here gets it back.
+		 * clients; a browser that already holds a seat here gets it back, and so does
+		 * an account, whichever browser it joins from.
 		 */
 		HttpApiEndpoint.post("claim", `/api/rooms/${code}/seats`, {
 			params: { code: RoomCode },

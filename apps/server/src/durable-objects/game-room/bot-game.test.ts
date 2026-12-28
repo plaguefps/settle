@@ -12,6 +12,7 @@ import { Array, Effect, Layer, Option, Random, Record, Result, String as Str } f
 import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { seeded } from "../../../test/bot-table"
+import { guest } from "../../auth/profile"
 import {
 	absentOf,
 	botsOf,
@@ -95,9 +96,8 @@ const playBotGame = ({ seats, seed }: BotGameConfig) =>
 
 		const lobby = Array.reduce(
 			seats.slice(1),
-			createRoom({ board, hash: hashOf("A"), profile: Option.none() }),
-			(room, seat) =>
-				unwrap(claimSeat({ room, hash: hashOf(seat), held: [], profile: Option.none() })).room,
+			createRoom({ board, hash: hashOf("A"), sender: guest }),
+			(room, seat) => unwrap(claimSeat({ room, hash: hashOf(seat), held: [], sender: guest })).room,
 		)
 
 		const started = unwrap(step({ room: lobby, seat: "A", message: { kind: "start", id: 0 } }))
@@ -281,7 +281,7 @@ describe("bot input", () => {
 
 	it("is a seat view, never the authoritative room", () => {
 		const board = Effect.runSync(createBaseBoard({ seed: 1 }))
-		const room: RoomState = createRoom({ board, hash: hashOf("A"), profile: Option.none() })
+		const room: RoomState = createRoom({ board, hash: hashOf("A"), sender: guest })
 
 		// @ts-expect-error The room record holds seat credentials and, once playing, the whole game.
 		const fromRoom = () => decide(room)
@@ -374,9 +374,8 @@ const playIdleGame = ({ seats, seed, rejoins }: IdleGameConfig) => {
 
 		const lobby = Array.reduce(
 			seats.slice(1),
-			createRoom({ board, hash: hashOf("A"), profile: Option.none() }),
-			(room, seat) =>
-				unwrap(claimSeat({ room, hash: hashOf(seat), held: [], profile: Option.none() })).room,
+			createRoom({ board, hash: hashOf("A"), sender: guest }),
+			(room, seat) => unwrap(claimSeat({ room, hash: hashOf(seat), held: [], sender: guest })).room,
 		)
 
 		const { outcome } = yield* handle({
@@ -520,7 +519,7 @@ type SoloGameConfig = {
 const playSoloGame = ({ bots, seed }: SoloGameConfig) =>
 	Effect.gen(function* () {
 		const board = yield* createBaseBoard({ seed })
-		let room: RoomState = createRoom({ board, hash: hashOf("A"), profile: Option.none() })
+		let room: RoomState = createRoom({ board, hash: hashOf("A"), sender: guest })
 		const moves: Array<RoomMove> = []
 		const answers: Array<string> = []
 		let own = 0

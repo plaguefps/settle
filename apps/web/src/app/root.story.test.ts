@@ -15,6 +15,7 @@ import {
 	ClaimSeat,
 	connectionRequest,
 	inactiveText,
+	movedText,
 	initApp,
 	notConnectedText,
 	notSentText,
@@ -1268,6 +1269,59 @@ describe("seat removal", () => {
 		expect(reloaded.model.connection).toEqual({ kind: "idle" })
 		expect(reloaded.commands).toEqual([])
 		expect(reloaded.model.requesting).toBe(false)
+	})
+})
+
+describe("joining from another browser", () => {
+	const moved = Message.ClosedSocket({ epoch: 1, code: 4003, reason: "moved" })
+
+	it("stops the browser that had the seat, and never takes it back on its own", () => {
+		const closed = run(holding(5), [moved])
+
+		expect(closed.commands).toEqual([])
+		expect(closed.model.connection).toEqual({ kind: "stopped", reason: "moved" })
+		expect(closed.model.notice).toEqual(Option.some(movedText))
+		expect(offersJoin(closed.model)).toBe(true)
+		expect(offersReconnect(closed.model.connection)).toBe(false)
+
+		const later = run(closed.model, [
+			Message.ElapsedReconnectDelay({ epoch: 1 }),
+			Message.FailedSocket({ epoch: 1 }),
+			Message.ClickedReconnect(),
+		])
+
+		expect(later.commands).toEqual([])
+		expect(later.model).toEqual(closed.model)
+	})
+
+	it("takes the seat back when the player asks, with a claim", () => {
+		const asked = run(run(holding(5), [moved]).model, [Message.ClickedJoin()])
+
+		expect(names(asked.commands)).toEqual(["rooms/ClaimSeat"])
+		expect(asked.model.connection).toEqual({ kind: "stopped", reason: "moved" })
+
+		const back = run(asked.model, [Message.ClaimedSeat({ seat: "A" })])
+
+		expect(back.model.connection.kind).toBe("connecting")
+		expect(back.model.joining).toBe("asked")
+	})
+
+	it("stops as well when it was offline and learns only from its probe", () => {
+		const offline = run(holding(5), [
+			Message.ClosedSocket({ epoch: 1, code: 1006, reason: "" }),
+			...Array.flatMap(Array.range(1, probeAfter), epoch => [
+				Message.ElapsedReconnectDelay({ epoch }),
+				Message.FailedSocket({ epoch: epoch + 1 }),
+			]),
+		])
+
+		expect(Array.filter(names(offline.commands), claims)).toEqual(["rooms/ProbeSeat"])
+
+		const told = run(offline.model, [Message.RefusedProbe({ reason: "moved" })])
+
+		expect(told.commands).toEqual([])
+		expect(told.model.connection).toEqual({ kind: "stopped", reason: "moved" })
+		expect(told.model.notice).toEqual(Option.some(movedText))
 	})
 })
 

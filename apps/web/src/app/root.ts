@@ -14,6 +14,7 @@ import {
 	MessageId,
 	type Rejection,
 	inactiveClose,
+	movedClose,
 	removedClose,
 	RoomCode,
 	RoomsApi,
@@ -123,6 +124,7 @@ export const Connection = Schema.Union([
 	 * refusing its socket. `removed`: the host removed this browser's seat; only
 	 * opening the invite link again can seat it. `inactive`: the player went
 	 * idle, so the room disconnected them, and a bot plays the seat while any player is connected; Join again takes it back.
+	 * `moved`: the player's account took the seat over from another browser; Play here takes it back.
 	 */
 	Schema.Struct({
 		kind: Schema.Literal("stopped"),
@@ -132,6 +134,7 @@ export const Connection = Schema.Union([
 			"socket-refused",
 			"removed",
 			"inactive",
+			"moved",
 		]),
 	}),
 	/** A probe claim was refused with this room refusal kind. Retrying would not help. */
@@ -283,6 +286,13 @@ export const removedText = "The host removed you from the room."
 export const inactiveText =
 	"You were disconnected for inactivity. While another player is connected, a bot plays your seat; otherwise the game waits for you. Join again to take it back."
 
+/** Shown when the player went on from another browser. */
+export const movedText = "You joined this room from another browser, so this one stopped."
+
+/** Whether the player's account took this browser's seat over. Only Play here takes it back. */
+export const isMoved = (connection: Connection) =>
+	connection.kind === "stopped" && connection.reason === "moved"
+
 /** Whether the room disconnected this browser for inactivity. Only the player's Join again reconnects it. */
 export const isInactive = (connection: Connection) =>
 	connection.kind === "stopped" && connection.reason === "inactive"
@@ -359,11 +369,11 @@ export const createRoomLayer = CreateRoom.toLayer(
 
 const ClaimArgs = Schema.Struct({ origin: Schema.String, code: RoomCode, seat: SeatId })
 
-/** One claim: the seat the room assigned, or why it gave none. */
-const claim = ({ origin, code, seat }: typeof ClaimArgs.Type) =>
+/** One claim: the seat the room assigned, or why it gave none. A `probe` never takes a seat. */
+const claim = ({ origin, code, seat }: typeof ClaimArgs.Type, probe: boolean) =>
 	Effect.gen(function* () {
 		const rooms = yield* roomsClient(origin)
-		const claimed = yield* rooms.claim({ params: { code }, payload: { seat } })
+		const claimed = yield* rooms.claim({ params: { code }, payload: { seat, probe } })
 
 		return claimed.seat
 	}).pipe(
@@ -383,7 +393,7 @@ export const claimSeatLayer = ClaimSeat.toLayer(
 		const client = yield* HttpClient.HttpClient
 
 		return args =>
-			claim(args).pipe(
+			claim(args, false).pipe(
 				Effect.match({
 					onSuccess: seat => Message.ClaimedSeat({ seat }),
 					onFailure: reason => Message.RefusedClaim({ reason }),
@@ -408,7 +418,7 @@ export const probeSeatLayer = ProbeSeat.toLayer(
 		const client = yield* HttpClient.HttpClient
 
 		return args =>
-			claim(args).pipe(
+			claim(args, true).pipe(
 				Effect.match({
 					onSuccess: seat => Message.ProbedSeat({ seat }),
 					onFailure: reason => Message.RefusedProbe({ reason }),
@@ -674,6 +684,7 @@ const failedAttempts = (connection: Connection) =>
 export const offersJoin = (model: AppModel) =>
 	Option.isSome(model.code) &&
 	(isInactive(model.connection) ||
+		isMoved(model.connection) ||
 		(model.connection.kind === "stopped" &&
 			(model.connection.reason === "seat-unknown" ||
 				model.connection.reason === "socket-refused")) ||
@@ -695,6 +706,20 @@ const send = (step: Next, message: (id: number) => ClientMessage) => {
 		.evolve({ nextId: id + 1, pending: Option.some(id), placementError: Option.none() })
 		.run(SendFrame.make({ message: message(id) }), AwaitReply.make({ id }))
 }
+
+/** Stops a tab whose seat went on in another browser. The board stays; its clocks no longer apply. */
+const moved = (step: Next) =>
+	step.evolve({
+		connection: { kind: "stopped", reason: "moved" },
+		held: Option.map(held => ({ ...held, clocks: [] })),
+		pending: Option.none(),
+		placementError: Option.none(),
+		notice: Option.some(
+			Option.isSome(step.model.pending)
+				? `${movedText} Your last action was not applied.`
+				: movedText,
+		),
+	})
 
 const error = (step: Next, text: string) => step.evolve({ placementError: Option.some(text) })
 
@@ -938,7 +963,7 @@ export const updateApp = AppDef.update({
 		// seated stays stopped, so a failed claim still shows Reconnect and Join again.
 		return $.evolve({
 			connection:
-				model.connection.kind === "idle"
+				model.connection.kind === "idle" || isMoved(model.connection)
 					? model.connection
 					: { kind: "stopped", reason: "seat-unknown" },
 			requesting: true,
@@ -969,7 +994,7 @@ export const updateApp = AppDef.update({
 				`The room still holds ${colorName(seat)} for this browser but did not open its connection. Retrying (attempt ${failedAttempts(model.connection)}).`,
 			)
 
-		// Only a lobby claim can hand a browser a seat it did not hold; say so. The probe
+		// Another tab of this browser may have joined a different seat since; say so. The probe
 		// is not a join: its socket carries the marker only if the player's own join has not opened.
 		return connect(
 			seated($, seat).evolve({
@@ -991,6 +1016,9 @@ export const updateApp = AppDef.update({
 				connection: { kind: "unavailable" },
 				notice: Option.some(refusalText(reason)),
 			})
+
+		// The other browser took the seat while this one was offline.
+		if (reason === "moved") return moved(settled)
 
 		if (Option.isSome(refusalControl(reason)))
 			return settled.evolve({
@@ -1131,11 +1159,9 @@ export const updateApp = AppDef.update({
 			})
 
 		// The browser cannot read why an upgrade failed. One claim asks the room: with this
-		// browser's cookie it returns the held seat and sets no new one. A tab that holds no
-		// seat, or has a request in flight, does not probe. Neither does a tab in the lobby:
-		// there a claim whose cookie matches nothing takes a fresh seat, which would quietly
-		// re-seat a player the host removed while their socket was down. Once the game has
-		// started, a claim can only return a held seat or be refused.
+		// browser's cookie it returns the held seat, and it never takes one. A tab that holds no
+		// seat, or has a request in flight, does not ask. Neither does a tab in the lobby, which
+		// keeps offering Join again.
 		if (
 			Option.isNone(model.seat) ||
 			Option.isNone(model.code) ||
@@ -1190,6 +1216,10 @@ export const updateApp = AppDef.update({
 						: inactiveText,
 				),
 			})
+
+		// The same account joined elsewhere. Nothing retries, or two browsers would take the seat
+		// from each other for ever.
+		if (code === movedClose.code) return moved($)
 
 		if (reason === "room-unavailable")
 			return $.evolve({

@@ -3,6 +3,7 @@ import { createBaseBoard } from "@settle/game-model"
 import { type ClientMessage } from "@settle/protocol"
 import { Array, Effect, Layer, Option, Result, String as Str } from "effect"
 import { describe, expect, it } from "vite-plus/test"
+import { guest } from "../../auth/profile"
 import { claimSeat, createRoom, Entropy, type RoomState, settle, step, viewFor } from "./room-state"
 
 /**
@@ -33,9 +34,8 @@ const event = (room: RoomState, seat: SeatId, message: ClientMessage) => {
 const started = (seats: ReadonlyArray<SeatId>) => {
 	const lobby = Array.reduce(
 		seats.slice(1),
-		createRoom({ board, hash: hashOf("A"), profile: Option.none() }),
-		(room, seat) =>
-			unwrap(claimSeat({ room, hash: hashOf(seat), held: [], profile: Option.none() })).room,
+		createRoom({ board, hash: hashOf("A"), sender: guest }),
+		(room, seat) => unwrap(claimSeat({ room, hash: hashOf(seat), held: [], sender: guest })).room,
 	)
 
 	return event(lobby, "A", { kind: "start", id: 0 }).stored

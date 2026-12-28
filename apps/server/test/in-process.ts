@@ -352,8 +352,8 @@ export const inProcessRoom = Effect.gen(function* () {
 				named = Option.some(only)
 
 				return {
-					create: (hash, profile) => ask(room => room.create(hash, profile)),
-					claim: (hash, held, profile) => ask(room => room.claim(hash, held, profile)),
+					create: (hash, sender) => ask(room => room.create(hash, sender)),
+					claim: (hash, held, sender, probe) => ask(room => room.claim(hash, held, sender, probe)),
 					avatar: key => ask(room => room.avatar(key)),
 					fetch: request =>
 						ask(room => room.fetch.pipe(Effect.provideService(HttpServerRequest, request))),

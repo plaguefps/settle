@@ -77,7 +77,11 @@ describe("create and claim requests", () => {
 			expect(message).toEqual(Message.ClaimedSeat({ seat: "C" }))
 
 			expect(sent).toEqual([
-				{ method: "POST", url: `${origin}/api/rooms/${code}/seats`, body: '{"seat":"B"}' },
+				{
+					method: "POST",
+					url: `${origin}/api/rooms/${code}/seats`,
+					body: '{"seat":"B","probe":false}',
+				},
 			])
 		})
 	})
@@ -89,7 +93,11 @@ describe("create and claim requests", () => {
 			expect(message).toEqual(Message.ProbedSeat({ seat: "C" }))
 
 			expect(sent).toEqual([
-				{ method: "POST", url: `${origin}/api/rooms/${code}/seats`, body: '{"seat":"A"}' },
+				{
+					method: "POST",
+					url: `${origin}/api/rooms/${code}/seats`,
+					body: '{"seat":"A","probe":true}',
+				},
 			])
 		})
 	})

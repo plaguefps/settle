@@ -6,6 +6,7 @@ import {
 	ClientFrame,
 	type AvatarKey,
 	inactiveClose,
+	movedClose,
 	joinRequested,
 	maxClientFrame,
 	type Rejection,
@@ -29,7 +30,7 @@ import {
 } from "effect"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import { type Avatar, avatarKey, ProfileText } from "../../auth/profile"
+import { type Avatar, avatarKey, guest, SenderText } from "../../auth/profile"
 import { heldHashes } from "../../seat-cookies"
 import { type Crypto, cryptoLayer, requestOrigin, uniformBelow } from "../../secrets"
 import {
@@ -51,6 +52,7 @@ import {
 	heldSeat,
 	holds,
 	playersOf,
+	probeSeat,
 	profilesOf,
 	readStored,
 	type RoomState,
@@ -88,8 +90,9 @@ export type ClaimOutcome =
 
 export type AvatarOutcome = { readonly kind: "avatar"; readonly avatar: Avatar } | RoomRefusal
 
-/** The profile a request came with. One that cannot be read leaves its player a guest. */
-const readProfile = (text: string) => Option.flatten(Schema.decodeOption(ProfileText)(text))
+/** Who a request came from. One that cannot be read leaves its player a guest. */
+const readSender = (text: string) =>
+	Option.getOrElse(Schema.decodeOption(SenderText)(text), () => guest)
 
 /** A socket's `readyState` while it is open. */
 const openState = 1
@@ -210,6 +213,17 @@ export const gameRoom = Effect.map(
 			const closeSocket = (socket: Cloudflare.WebSocket, code: number, reason: string) =>
 				Effect.try(() => socket.ws.close(code, reason)).pipe(Effect.ignore)
 
+			/** Closes every socket that `seat` has, before anyone sees the room without it. */
+			const closeSeat = (seat: SeatId, { code, reason }: { code: number; reason: string }) =>
+				Effect.gen(function* () {
+					for (const socket of yield* state.getWebSockets()) {
+						const seated = yield* socket.getAttachment(SocketSeat).pipe(Effect.option)
+
+						if (Option.exists(seated, held => held.seat === seat))
+							yield* closeSocket(socket, code, reason)
+					}
+				})
+
 			const closeRemoved = (socket: Cloudflare.WebSocket) =>
 				closeSocket(socket, removedClose.code, removedClose.reason)
 
@@ -283,8 +297,8 @@ export const gameRoom = Effect.map(
 				send(socket, { kind: "rejected", id, reason })
 
 			return {
-				/** `profile` is the creator's, as {@link ProfileText}. */
-				create: (hash: string, profile: string) =>
+				/** `sender` is the creator, as {@link SenderText}. */
+				create: (hash: string, sender: string) =>
 					atomic(
 						Effect.gen(function* () {
 							const decoded = Schema.decodeOption(SecretHash)(hash)
@@ -298,7 +312,7 @@ export const gameRoom = Effect.map(
 							if (read.kind === "ready") return { kind: "room-exists" } satisfies CreateOutcome
 							const seed = yield* uniformBelow(2 ** 32)
 							const board = yield* createBaseBoard({ seed }).pipe(Effect.orDie)
-							yield* save(createRoom({ board, hash: decoded.value, profile: readProfile(profile) }))
+							yield* save(createRoom({ board, hash: decoded.value, sender: readSender(sender) }))
 
 							return { kind: "created" } satisfies CreateOutcome
 						}),
@@ -306,9 +320,10 @@ export const gameRoom = Effect.map(
 
 				/**
 				 * Claims the lowest free seat for `hash`. `held` holds the hash of every seat
-				 * cookie the request already carried, and `profile` who sent it, as {@link ProfileText}.
+				 * cookie the request already carried, and `sender` who sent it, as {@link SenderText}.
+				 * A `probe` only asks which seat the request holds.
 				 */
-				claim: (hash: string, held: ReadonlyArray<string>, profile: string) =>
+				claim: (hash: string, held: ReadonlyArray<string>, sender: string, probe: boolean) =>
 					atomic(
 						Effect.gen(function* () {
 							const decoded = Schema.decodeOption(Schema.Struct({ hash: SecretHash }))({ hash })
@@ -321,19 +336,23 @@ export const gameRoom = Effect.map(
 							if (read.kind === "unavailable")
 								return { kind: "room-unavailable" } satisfies ClaimOutcome
 
-							const claimed = claimSeat({
+							const asked = {
 								room: read.room,
 								...decoded.value,
-								profile: readProfile(profile),
+								sender: readSender(sender),
 								held: Array.getSomes(
 									Array.map(held, candidate => Schema.decodeOption(SecretHash)(candidate)),
 								),
-							})
+							}
+
+							const claimed = probe ? probeSeat(asked) : claimSeat(asked)
 
 							if (Result.isFailure(claimed)) return claimed.failure satisfies ClaimOutcome
 
 							if (claimed.success.fresh) {
 								yield* save(claimed.success.room)
+								// Only a seat taken over from another browser has any.
+								yield* closeSeat(claimed.success.seat, movedClose)
 								yield* broadcast
 							}
 
@@ -491,13 +510,7 @@ export const gameRoom = Effect.map(
 
 					// A removed seat's sockets close before anyone sees the new lobby, so none of
 					// them can receive a later frame; `sendView` would refuse them anyway.
-					if (command.kind === "remove")
-						for (const other of yield* state.getWebSockets()) {
-							const seated = yield* other.getAttachment(SocketSeat).pipe(Effect.option)
-
-							if (Option.exists(seated, ({ seat }) => seat === command.seat))
-								yield* closeRemoved(other)
-						}
+					if (command.kind === "remove") yield* closeSeat(command.seat, removedClose)
 
 					// The caller's View goes before its Accepted. On loopback the reverse order left
 					// the larger View waiting about 40 ms behind the small Accepted frame (TCP

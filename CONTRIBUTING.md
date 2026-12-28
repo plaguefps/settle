@@ -61,10 +61,11 @@ Open the local URL printed by the preview command. The preview serves the built 
 
 `.github/workflows/deploy.yml` deploys with [Alchemy](https://alchemy.run). Each deployment is a stage with its own workers, rooms and accounts database.
 
-| When                                | Stage         | Address                                         |
-| ----------------------------------- | ------------- | ----------------------------------------------- |
-| A pull request is opened or updated | `pr-<number>` | `https://settle-pr-<number>.plague.workers.dev` |
-| A commit reaches `main`             | `prod`        | `https://settle.plague.workers.dev`             |
+| When                                        | Stage         | Address                                         |
+| ------------------------------------------- | ------------- | ----------------------------------------------- |
+| A pull request is opened or updated         | `pr-<number>` | `https://settle-pr-<number>.plague.workers.dev` |
+| A commit reaches `effect-rewrite` or `main` | `preview`     | `https://settle-preview.plague.workers.dev`     |
+| A commit reaches `main`                     | `prod`        | `https://settle.plague.workers.dev`             |
 
 Closing or merging a pull request destroys its stage. GitHub runs no workflow for a pull request that conflicts with its base, so closing one of those leaves its stage behind. Destroy it by hand:
 
@@ -72,9 +73,11 @@ Closing or merging a pull request destroys its stage. GitHub runs no workflow fo
 vp exec alchemy destroy --stage pr-<number> infra/alchemy.run.ts
 ```
 
-Previews have no sign-in yet, so everyone there is a guest. The production database is protected, so Alchemy refuses to destroy `prod` and deletes nothing. To destroy it on purpose, first deploy without the two protections in `apps/server/src/persistence/accounts-database.ts`.
+Discord returns players only to addresses that its app lists, and a pull request's site is not one. So previews ask Discord to return them to `settle-preview`, the one preview that stays, and it sends them on, using Better Auth's [OAuth proxy](https://better-auth.com/docs/plugins/oauth-proxy). It keeps nothing of the player: their account is made in the pull request's own database. Previews and `localhost` share one Discord app, and production has its own.
 
-The workflow reads these repository secrets: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `TURSO_API_TOKEN`, `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`.
+The production database is protected, so Alchemy refuses to destroy `prod` and deletes nothing. To destroy it on purpose, first deploy without the two protections in `apps/server/src/persistence/accounts-database.ts`.
+
+The workflow reads these repository secrets: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `TURSO_API_TOKEN`, `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` for production, and `PREVIEW_DISCORD_CLIENT_ID` and `PREVIEW_DISCORD_CLIENT_SECRET` for previews.
 
 ## Repository layout
 

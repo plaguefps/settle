@@ -4,6 +4,7 @@ import type { HttpEffect } from "alchemy/Http"
 import { BetterAuth, type BetterAuthProps } from "@alchemy.run/better-auth"
 import { type Account, authPath, type SignInProvider } from "@settle/protocol"
 import { getSessionCookie } from "better-auth/cookies"
+import { oAuthProxy } from "better-auth/plugins"
 import { Config, Effect, Option, Redacted } from "effect"
 import * as Cookies from "effect/http/Cookies"
 import * as HttpEffects from "effect/http/HttpEffect"
@@ -139,6 +140,25 @@ export const accountsOf = (
 	}
 }
 
+/**
+ * What a preview needs besides `authOptions`. Discord returns players only to addresses it was told
+ * of, which a pull request's site is not. So it returns them to `relay`, one preview that stays, and
+ * that sends them on. The two trust each other by `secret`.
+ */
+export const previewOptions = ({
+	relay,
+	secret,
+}: {
+	readonly relay: string
+	readonly secret: string
+}) => ({
+	baseURL: { allowedHosts: ["settle-*.plague.workers.dev"] },
+	plugins: [oAuthProxy({ productionURL: relay, secret })],
+})
+
+/** The relay's address. Only the deploy of a preview sets it. */
+const signInRelay = Config.String("SIGN_IN_RELAY").pipe(Config.option)
+
 /** Settle's Discord app. Read during init, so the deploy binds both into the worker's environment. */
 const discordApp = Config.all({
 	clientId: Config.String("DISCORD_CLIENT_ID"),
@@ -148,6 +168,7 @@ const discordApp = Config.all({
 /** Accounts over the `Database` that the caller provides. Without credentials, nobody can sign in. */
 export const makeAccounts = Effect.gen(function* () {
 	const discord = yield* discordApp
+	const relay = yield* signInRelay
 
 	return yield* Option.match(discord, {
 		onNone: () => Effect.map(BetterAuth(authOptions), better => accountsOf(better, [])),
@@ -155,6 +176,11 @@ export const makeAccounts = Effect.gen(function* () {
 			Effect.map(
 				BetterAuth({
 					...authOptions,
+					...Option.match(relay, {
+						onNone: () => ({}),
+						// Previews and the relay share the Discord app, so its secret is theirs alone.
+						onSome: relay => previewOptions({ relay, secret: Redacted.value(clientSecret) }),
+					}),
 					socialProviders: {
 						discord: {
 							...discordOptions,

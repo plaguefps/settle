@@ -58,7 +58,7 @@ describe("account", () => {
 				{
 					method: "POST",
 					url: `${origin}/api/auth/sign-in/social`,
-					body: `{"provider":"discord","callbackURL":"/r/${code}","errorCallbackURL":"/r/${code}"}`,
+					body: `{"provider":"discord","callbackURL":"${origin}/r/${code}","errorCallbackURL":"${origin}/r/${code}"}`,
 				},
 			])
 			expect(left.mock.calls).toEqual([[discord]])

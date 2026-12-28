@@ -38,11 +38,14 @@ export default Alchemy.Stack(
 		// Relative to the working directory; the server integration suite runs from apps/server.
 		const rootDir = yield* Config.String("SETTLE_WEB_ROOT").pipe(Config.withDefault("apps/web"))
 
+		// Declared here once. The site's build would run the class itself again, and fail on its routes.
+		const backend = yield* Backend
+
 		const web = yield* Cloudflare.Website.Vite("Web", {
 			name: yield* siteName,
 			rootDir,
 			main: "src/worker.ts",
-			env: { BACKEND: Backend },
+			env: { BACKEND: backend },
 			// Website.Foldkit added this fallback for a client-only build; Website.Vite does not.
 			assets: { runWorkerFirst: ["/api/*"], notFoundHandling: "single-page-application" },
 			// Takes the next free port when another checkout's stack holds this one.

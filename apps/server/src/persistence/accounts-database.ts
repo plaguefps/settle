@@ -1,7 +1,7 @@
 import { Drizzle } from "@alchemy.run/better-auth/Drizzle"
 import * as Turso from "@alchemy.run/turso"
 import { createClient } from "@libsql/client/web"
-import { Action, RuntimeContext, Stage } from "alchemy"
+import { Action, AdoptPolicy, RuntimeContext, Stage } from "alchemy"
 import { AlchemyContext } from "alchemy/AlchemyContext"
 import * as Command from "alchemy/Command"
 import * as Output from "alchemy/Output"
@@ -47,13 +47,19 @@ const provision = Effect.gen(function* () {
 	const migrationsFolder = `${import.meta.dirname}/../../migrations`
 
 	if (!dev) {
-		// The free plan has one group, named "default".
+		const stage = yield* Stage
+
 		const turso = yield* Turso.Database("Accounts", {
+			name: `settle-${stage}`,
+			// The group every Turso account starts with.
 			group: "default",
 			migrations: migrationsFolder,
 			// Only the players' own accounts outlive their stage.
-			deleteProtection: (yield* Stage) === productionStage,
-		})
+			deleteProtection: stage === productionStage,
+		}).pipe(
+			// Turso does not record who made a database, so one that has the stage's name is the stage's.
+			AdoptPolicy.adopt(),
+		)
 
 		const { token } = yield* Turso.DatabaseToken("AccountsToken", { database: turso.name })
 

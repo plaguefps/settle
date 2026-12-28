@@ -7,3 +7,8 @@ export const developmentAttempts = (view: PlayerView) =>
 	view.turn.kind === "actions"
 		? { buy: view.turn.buy, plays: view.turn.plays }
 		: { buy: Option.none(), plays: view.turn.kind === "awaiting-roll" ? view.turn.plays : [] }
+
+/** The bank as the acting seat sees it. */
+export const bankOf = (game: Game) =>
+	// These tables play with the bank in sight.
+	Option.getOrThrow(actingView(game).bank)

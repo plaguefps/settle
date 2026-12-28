@@ -6,6 +6,7 @@ import {
 	projectSetup,
 	attemptPlacement,
 	type SeatCount,
+	type Setup,
 	type SetupGeneration,
 } from "./setup"
 
@@ -31,15 +32,14 @@ export function initializeFixtureDeck(game: Game): Game {
 	return result.game
 }
 
-/** Plays setup with the first legal targets and starts the game, still deck-pending. */
-export function createStartedFixtureGame({ board, seatCount, generation }: FixtureGameInput): Game {
-	let setup = createSetup({ board, seatCount, generation })
+/** Plays setup to its end with the first legal targets. */
+export function completeFixtureSetup(empty: Setup): Setup {
+	let setup = empty
 
 	for (;;) {
 		const progress = projectSetup(setup).progress
 
-		// Abort the fixture if completed setup cannot start a game.
-		if (progress.kind === "complete") return Result.getOrThrow(startGame({ setup }))
+		if (progress.kind === "complete") return setup
 
 		const placement =
 			progress.kind === "settlement"
@@ -62,10 +62,12 @@ export function createStartedFixtureGame({ board, seatCount, generation }: Fixtu
 	}
 }
 
-export function createInitializedFixtureGame({
-	board,
-	seatCount,
-	generation,
-}: FixtureGameInput): Game {
-	return initializeFixtureDeck(createStartedFixtureGame({ board, seatCount, generation }))
+/** A game after a setup played that way, still deck-pending. */
+export function createStartedFixtureGame(input: FixtureGameInput): Game {
+	// Abort the fixture if completed setup cannot start a game.
+	return Result.getOrThrow(startGame({ setup: completeFixtureSetup(createSetup(input)) }))
+}
+
+export function createInitializedFixtureGame(input: FixtureGameInput): Game {
+	return initializeFixtureDeck(createStartedFixtureGame(input))
 }

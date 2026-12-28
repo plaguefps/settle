@@ -2,7 +2,7 @@ import type { PlayingBotView } from "./view"
 import type { CardVector, FreeRoadAttempt, PlayerTurn, TurnAttempt } from "@settle/game-engine"
 import { type EdgeId, Resource } from "@settle/game-model"
 import { Array, Option, pipe } from "effect"
-import { afterPlay, chooseMaritime } from "./bank"
+import { afterPlay, chooseMaritime, surelyPaid } from "./bank"
 import { best, nearBest, pips } from "./board"
 import {
 	type Actions,
@@ -156,7 +156,8 @@ const orElse =
 		choices.length > 0 ? choices : next()
 
 /** One decision during the roller's actions. Ends the turn when nothing else applies. */
-const decideActions = (context: Context, turn: Actions): ReadonlyArray<TurnAttempt> => {
+const decideActions = (context: Context, offered: Actions): ReadonlyArray<TurnAttempt> => {
+	const turn = { ...offered, plays: Array.filter(offered.plays, surelyPaid(context)) }
 	const goal = goalOf(context)(context.hand)
 
 	const towardGoal = (choose: (plan: Plan) => ReadonlyArray<TurnAttempt>) => () =>

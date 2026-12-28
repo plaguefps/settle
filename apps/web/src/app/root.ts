@@ -18,6 +18,7 @@ import {
 	removedClose,
 	RoomCode,
 	RoomsApi,
+	RoomSettings,
 	RoomSnapshot,
 	type RoomStage,
 } from "@settle/protocol"
@@ -48,7 +49,7 @@ import {
 	waitsOnViewer,
 } from "./events/log"
 import { Harvest, harvestOf, newsOf, quietNews, ShowNews, showNewsLayer } from "./events/news"
-import { BuildKind, Message } from "./message"
+import { BuildKind, Message, SliderSetting } from "./message"
 import {
 	ActionPanel,
 	BoardTargets,
@@ -175,6 +176,16 @@ export const AppModel = Schema.Struct({
 	nextId: MessageId,
 	/** The submit awaiting `Accepted` or `Rejected`. Controls stay disabled until it resolves. */
 	pending: Schema.Option(MessageId),
+	/** The last start the host asked for. While it is `pending`, the rules stay as they were asked for. */
+	starting: Schema.Option(MessageId),
+	/** The settings the host is choosing, until a view shows that the room has them and nothing asks for others. */
+	settingsDraft: Schema.Option(RoomSettings),
+	/** The settings the pending action asks for, when it changes them. */
+	configuring: Schema.Option(RoomSettings),
+	/** The value under each finger the host has on a slider, which is no choice until they let go of it. */
+	sliding: Schema.Array(Schema.Struct({ setting: SliderSetting, value: Schema.Int })),
+	/** The sliders whose touch was cancelled, and which may still report moves and a release of it. */
+	cancelled: Schema.Array(SliderSetting),
 	/** Room-level status: connection loss, refusals, and copy results. */
 	notice: Schema.Option(Schema.String),
 	/**
@@ -191,6 +202,29 @@ export type AppModel = typeof AppModel.Type
 const host: SeatId = "A"
 
 const noRefusals = { unopened: 0, confirmed: false }
+
+/** The host chooses nothing. The page shows the settings the room last sent. */
+const noChoice = { settingsDraft: Option.none(), configuring: Option.none() } as const
+
+/** The same for a tab that lost its socket, where no slider moves any more. */
+const noSettings = { ...noChoice, sliding: [], cancelled: [] } as const
+
+type SettingsInHand = {
+	readonly model: Pick<AppModel, "settingsDraft" | "sliding">
+	/** The settings of the last view. */
+	readonly room: RoomSettings
+}
+
+/** The settings the host chose, whether or not the room has them yet. */
+const chosenSettings = ({ model, room }: SettingsInHand): RoomSettings =>
+	Option.getOrElse(model.settingsDraft, () => room)
+
+/** The settings the page shows: the chosen ones, with the value under each finger. */
+export const shownSettings = ({ model, room }: SettingsInHand): RoomSettings =>
+	Array.reduce(model.sliding, chosenSettings({ model, room }), (settings, { setting, value }) => ({
+		...settings,
+		[setting]: value,
+	}))
 
 type InitAppInput = {
 	readonly origin: string
@@ -210,7 +244,9 @@ export const initApp = ({ origin, code }: InitAppInput): AppModel => ({
 	seat: Option.none(),
 	held: Option.none(),
 	nextId: 1,
+	starting: Option.none(),
 	pending: Option.none(),
+	...noSettings,
 	notice: Option.none(),
 	refusals: noRefusals,
 	muted: false,
@@ -580,7 +616,7 @@ const refusedMove = ({ kind }: SetupRejection | TurnRejection) => {
 		case "piece-supply":
 			return "You have no pieces of that kind left."
 		case "bank-shortage":
-			return "The bank has no more of that card."
+			return "The bank does not have enough cards for that."
 		case "deck-empty":
 			return "There are no development cards left to buy."
 		case "distance":
@@ -619,6 +655,8 @@ const rejectionText = (reason: Rejection) =>
 			"wrong-seat": () => "That was not your move to make.",
 			"not-host": () => `Only ${colorName(host)}, the host, can do that.`,
 			"not-removable": () => "Only another taken seat can be removed.",
+			"settings-changed": () =>
+				"The rules changed just before you started. Check them, then start again.",
 			full: () => "Every seat in this room is taken, so no bot can join.",
 			roster: () =>
 				`${listed(Array.map(["A", "B", "C"] as const, colorName))} must be taken before the game can start.`,
@@ -666,6 +704,7 @@ const wait = (step: Next, attempt: number, notice: string) =>
 		.evolve({
 			connection: { kind: "waiting", epoch: step.model.epoch, attempt },
 			pending: Option.none(),
+			...noSettings,
 			notice: Option.some(notice),
 		})
 		.run(WaitToReconnect.make({ epoch: step.model.epoch, attempt }))
@@ -708,12 +747,65 @@ const send = (step: Next, message: (id: number) => ClientMessage) => {
 		.run(SendFrame.make({ message: message(id) }), AwaitReply.make({ id }))
 }
 
+const settingsEqual = Schema.toEquivalence(RoomSettings)
+
+/** Whether this tab's player may change the settings now. Not once they asked to start by them. */
+export const mayConfigure = ({ connection, held, pending, starting }: AppModel) =>
+	connection.kind === "open" &&
+	!Option.exists(pending, id => Option.contains(starting, id)) &&
+	Option.exists(held, ({ stage }) => stage.kind === "lobby" && stage.viewer === host)
+
+/**
+ * Asks the room for the settings the host chose, unless it has them. While
+ * another action awaits its answer the choice waits too, and the answer sends it.
+ */
+const configure = (step: Next) => {
+	const { settingsDraft, pending, held } = step.model
+
+	if (Option.isNone(settingsDraft) || Option.isSome(pending) || !mayConfigure(step.model))
+		return step
+	const settings = settingsDraft.value
+
+	return Option.exists(held, held => settingsEqual(held.settings, settings))
+		? step.evolve(noChoice)
+		: send(step.evolve({ configuring: Option.some(settings) }), id => ({
+				kind: "configure",
+				id,
+				settings,
+			}))
+}
+
+/** Changes the settings the host chose. A value still under their finger is no part of them. */
+const choose = (step: Next, change: (chosen: RoomSettings) => RoomSettings) =>
+	Option.match(step.model.held, {
+		onNone: () => step,
+		onSome: ({ settings }) =>
+			mayConfigure(step.model)
+				? configure(
+						step.evolve({
+							settingsDraft: Option.some(
+								change(chosenSettings({ model: step.model, room: settings })),
+							),
+						}),
+					)
+				: step,
+	})
+
+/** Listens to a slider again, whose cancelled touch is over. */
+const again = (step: Next, setting: SliderSetting) =>
+	step.evolve({ cancelled: Array.filter(other => other !== setting) })
+
+/** The sliders the host still has a finger on, once they let go of `setting`. */
+const without = (sliding: AppModel["sliding"], setting: SliderSetting) =>
+	Array.filter(sliding, slider => slider.setting !== setting)
+
 /** Stops a tab whose seat went on in another browser. The board stays; its clocks no longer apply. */
 const moved = (step: Next) => {
 	const stopped = step.evolve({
 		connection: { kind: "stopped", reason: "moved" },
 		held: Option.map(held => ({ ...held, clocks: [] })),
 		pending: Option.none(),
+		...noSettings,
 		placementError: Option.none(),
 		notice: Option.some(
 			Option.isSome(step.model.pending)
@@ -798,6 +890,7 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 		return step.evolve({
 			connection: { kind: "stopped", reason: "seat-mismatch" },
 			pending: Option.none(),
+			...noSettings,
 			notice: Option.some(
 				`The room sent ${colorName(viewer)}'s view, but this browser plays ${colorName(model.seat.value)}. It was not shown. Reload the room to start over.`,
 			),
@@ -871,6 +964,14 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 	const next = step.evolve({
 		seat: Option.some(viewer),
 		held: Option.some(snapshot),
+		settingsDraft: Option.filter(
+			settings =>
+				snapshot.stage.kind === "lobby" &&
+				(!settingsEqual(settings, snapshot.settings) ||
+					// A request for other settings is still on its way, and would undo this choice.
+					Option.exists(model.configuring, asked => !settingsEqual(asked, settings))),
+		),
+		sliding: sliding => (snapshot.stage.kind === "lobby" ? sliding : []),
 		buildKind: Option.none(),
 		tapped: Option.none(),
 		lastRoll: lastRoll =>
@@ -1041,15 +1142,23 @@ export const updateApp = AppDef.update({
 			unreachable(attempt),
 		)
 	},
-	ClickedStart: $ =>
-		Option.isSome($.model.pending) ||
-		$.model.connection.kind !== "open" ||
-		!Option.exists(
-			$.model.held,
-			snapshot => snapshot.stage.kind === "lobby" && snapshot.stage.viewer === host,
-		)
-			? $.model
-			: send($.evolve({ notice: Option.none() }), id => ({ kind: "start", id })),
+	ClickedStart: $ => {
+		const { pending, connection, held, sliding } = $.model
+
+		if (Option.isSome(pending) || connection.kind !== "open" || Option.isNone(held)) return $.model
+		const { stage, settings } = held.value
+
+		if (stage.kind !== "lobby" || stage.viewer !== host) return $.model
+
+		// Another finger pressed Start: the page shows a value that is no choice yet.
+		if (sliding.length > 0) return error($, "Let go of the slider first, then start.")
+
+		return send($.evolve({ notice: Option.none(), starting: Option.some($.model.nextId) }), id => ({
+			kind: "start",
+			id,
+			settings: Option.some(settings),
+		}))
+	},
 	ClickedRemove: ($, { seat }) =>
 		Option.isSome($.model.pending) ||
 		$.model.connection.kind !== "open" ||
@@ -1075,6 +1184,28 @@ export const updateApp = AppDef.update({
 		)
 			? $.model
 			: send($.evolve({ notice: Option.none() }), id => ({ kind: "add-bot", id })),
+	MovedSlider: ($, { setting, value }) =>
+		mayConfigure($.model) && !$.model.cancelled.includes(setting)
+			? $.evolve({ sliding: sliding => [...without(sliding, setting), { setting, value }] })
+			: $.model,
+	ReleasedSlider: ($, { setting, value }) => {
+		if ($.model.cancelled.includes(setting)) return again($, setting)
+
+		return Array.some($.model.sliding, slider => slider.setting === setting)
+			? choose($.evolve({ sliding: sliding => without(sliding, setting) }), chosen => ({
+					...chosen,
+					[setting]: value,
+				}))
+			: $.model
+	},
+	SettledSlider: ($, { setting }) => again($, setting),
+	CancelledSlider: ($, { setting }) =>
+		$.evolve({
+			sliding: sliding => without(sliding, setting),
+			cancelled: cancelled => [...cancelled, setting],
+		}),
+	ToggledSetting: ($, { setting, on }) => choose($, chosen => ({ ...chosen, [setting]: on })),
+	ChoseSettings: ($, { settings }) => choose($, () => settings),
 	ClickedReconnect: $ =>
 		// Reconnecting cannot change the seat a cookie maps to, and must not race a claim.
 		!$.model.requesting && offersReconnect($.model.connection)
@@ -1159,6 +1290,7 @@ export const updateApp = AppDef.update({
 			return counted.evolve({
 				connection: { kind: "stopped", reason: "socket-refused" },
 				pending: Option.none(),
+				...noSettings,
 				notice: Option.some(
 					`The room refuses this browser's connection, although it still holds ${Option.match(model.seat, { onNone: () => "a seat", onSome: colorName })} for it. Reconnect to try again, or join again.`,
 				),
@@ -1198,6 +1330,7 @@ export const updateApp = AppDef.update({
 				seat: Option.none(),
 				held: Option.none(),
 				pending: Option.none(),
+				...noSettings,
 				placementError: Option.none(),
 				notice: Option.some(
 					Option.isSome(model.pending)
@@ -1213,6 +1346,7 @@ export const updateApp = AppDef.update({
 				connection: { kind: "stopped", reason: "inactive" },
 				held: Option.map(held => ({ ...held, clocks: [] })),
 				pending: Option.none(),
+				...noSettings,
 				placementError: Option.none(),
 				notice: Option.some(
 					Option.isSome(model.pending)
@@ -1229,6 +1363,7 @@ export const updateApp = AppDef.update({
 			return $.evolve({
 				connection: { kind: "unavailable" },
 				pending: Option.none(),
+				...noSettings,
 				notice: Option.some(refusalText("room-unavailable")),
 			})
 
@@ -1236,6 +1371,7 @@ export const updateApp = AppDef.update({
 			return $.evolve({
 				connection: { kind: "stopped", reason: "seat-unknown" },
 				pending: Option.none(),
+				...noSettings,
 				notice: Option.some(
 					"The room no longer recognises this browser's seat. Reconnect to try again, or join to take an open seat.",
 				),
@@ -1257,23 +1393,48 @@ export const updateApp = AppDef.update({
 		switch (message.kind) {
 			case "snapshot":
 				return receive($, message)
-			case "accepted":
+			case "accepted": {
 				if (!reply(model, Option.some(message.id))) return model
 
-				return $.evolve({ pending: Option.none() }).run(
+				const answered = $.evolve({
+					pending: Option.none(),
+					configuring: Option.none(),
+					// The room has the settings asked for now, even where the view that shows them has yet to come.
+					held: Option.map(held => ({
+						...held,
+						settings: Option.getOrElse(model.configuring, () => held.settings),
+					})),
+				})
+
+				// A host who is choosing settings stays on the control they are using.
+				if (
+					Option.isSome(model.configuring) ||
+					Option.isSome(model.settingsDraft) ||
+					model.sliding.length > 0
+				)
+					return configure(answered)
+
+				return answered.run(
 					...model.held.pipe(
 						Option.map(snapshot => focusFor(snapshot.stage)),
 						Option.toArray,
 					),
 				)
+			}
+
 			case "rejected": {
 				// A rejection without an id answers the one pending action: the room could not read it.
 				const answers = reply(model, message.id) || Option.isNone(message.id)
 
-				const settled = $.evolve({
-					pending: answers ? Option.none() : model.pending,
-					placementError: Option.some(rejectionText(message.reason)),
-				})
+				const refused = { placementError: Option.some(rejectionText(message.reason)) }
+
+				// Settings chosen while another action waited were not refused with it, so they go out now.
+				const answered = () =>
+					Option.isNone(model.configuring) && message.reason.kind !== "room-unavailable"
+						? configure($.evolve({ pending: Option.none() }))
+						: $.evolve({ pending: Option.none(), ...noSettings })
+
+				const settled = (answers ? answered() : $).evolve(refused)
 
 				return message.reason.kind === "room-unavailable"
 					? settled.evolve({
@@ -1296,7 +1457,7 @@ export const updateApp = AppDef.update({
 				: notSentText
 
 		if (reply($.model, Option.some(id)))
-			return error($.evolve({ pending: Option.none() }), sendText)
+			return error($.evolve({ pending: Option.none(), ...noSettings }), sendText)
 
 		// A drop processed first already abandoned this action; its failed send still proves the
 		// room never saw it, so say so. An older action's late failure is not news.

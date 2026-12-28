@@ -38,7 +38,7 @@ const started = (seats: ReadonlyArray<SeatId>) => {
 		(room, seat) => unwrap(claimSeat({ room, hash: hashOf(seat), held: [], sender: guest })).room,
 	)
 
-	return event(lobby, "A", { kind: "start", id: 0 }).stored
+	return event(lobby, "A", { kind: "start", id: 0, settings: Option.none() }).stored
 }
 
 /** The first legal placement offered to whichever seat must place, as its own view shows it. */

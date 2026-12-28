@@ -19,7 +19,7 @@ const labels = [
 
 const descriptions = [
 	"The room finishes each event before the next: it applies the engine step, draws any pending deck or dice with its own entropy, then saves and sends each seat its view. The final placement starts the game in the same event. Paid actions require a roll; a winning Knight can finish the game before rolling.",
-	"Every owing seat discards at once, in any order; after the last discard, move the robber, choose a victim, and draw one card. The engine also keeps a failed-draw retry with the victim locked; the room never takes it, because it settles every draw inside the same event.",
+	"Every owing seat discards at once, in any order; after the last discard, move the robber, choose a victim, and draw one card. When a friendly robber has no open hex, the turn resumes at once. The engine also keeps a failed-draw retry with the victim locked; the room never takes it, because it settles every draw inside the same event.",
 	"Only the recipient accepts or counters. A counter swaps the participants. Hands change together on acceptance.",
 	"Scroll across this chart to follow all branches. Play one ready action card per turn. Its effect and a dice roll preserve that allowance; newly bought cards wait for a later turn.",
 	"One tab of one seat. The room accepts a command only for the socket's own seat and only from the current state. The tab adopts only strictly newer views, and never resends an action whose answer was lost.",

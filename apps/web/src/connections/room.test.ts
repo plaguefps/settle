@@ -1,5 +1,5 @@
 import { projectFor, startGame } from "@settle/game-engine"
-import { ServerFrame, type RoomSnapshot } from "@settle/protocol"
+import { ServerFrame, type RoomSnapshot, standardSettings } from "@settle/protocol"
 import { Array, Duration, Effect, Fiber, Layer, Option, Ref, Result, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
 import { describe, expect, it } from "vite-plus/test"
@@ -26,6 +26,7 @@ const view = (version: number): RoomSnapshot => ({
 	absent: [],
 	bots: [],
 	profiles: [],
+	settings: standardSettings,
 	version,
 	stage: {
 		kind: "playing",
@@ -127,7 +128,7 @@ describe("room socket", () => {
 					connectOver(fake, 1).pipe(
 						Stream.runForEach(message =>
 							message._tag === "ClosedSocket"
-								? sendMessage({ kind: "start", id: 1 }).pipe(
+								? sendMessage({ kind: "start", id: 1, settings: Option.none() }).pipe(
 										Effect.flip,
 										// At once: well before a write that cannot start would time out.
 										Effect.timeout(Duration.millis(500)),
@@ -218,30 +219,36 @@ describe("room socket", () => {
 				Effect.gen(function* () {
 					const fake = fakeSocket()
 
-					const before = yield* sendMessage({ kind: "start", id: 1 }).pipe(Effect.flip)
+					const before = yield* sendMessage({ kind: "start", id: 1, settings: Option.none() }).pipe(
+						Effect.flip,
+					)
 
 					expect(before).toEqual(SocketRefused.make({ epoch: -1 }))
 
 					const fiber = yield* connected(fake, 1)
 					const channel = yield* Effect.map(held, Option.getOrThrow)
 
-					yield* sendMessage({ kind: "start", id: 2 })
+					yield* sendMessage({ kind: "start", id: 2, settings: Option.none() })
 					expect(fake.state.sent).toEqual(['{"kind":"start","id":2}'])
 
 					// The model stopped asking for the socket, so the Subscription stops.
 					yield* Fiber.interrupt(fiber)
 					expect(fake.state.closedWith).toEqual(Option.some(1000))
 
-					const released = yield* sendMessage({ kind: "start", id: 3 }).pipe(Effect.flip)
+					const released = yield* sendMessage({
+						kind: "start",
+						id: 3,
+						settings: Option.none(),
+					}).pipe(Effect.flip)
 
 					expect(released).toEqual(SocketRefused.make({ epoch: -1 }))
 
 					// A send that read the channel just before the release would wait for a socket
 					// forever; it times out instead.
-					const raced = yield* sendOn({ channel, message: { kind: "start", id: 4 } }).pipe(
-						Effect.flip,
-						Effect.timeout(Duration.seconds(5)),
-					)
+					const raced = yield* sendOn({
+						channel,
+						message: { kind: "start", id: 4, settings: Option.none() },
+					}).pipe(Effect.flip, Effect.timeout(Duration.seconds(5)))
 
 					expect(raced).toEqual(SocketRefused.make({ epoch: 1 }))
 					expect(fake.state.sent).toHaveLength(1)
@@ -275,7 +282,7 @@ describe("room connections", () => {
 
 				expect(Option.map(kept, channel => channel.epoch)).toEqual(Option.some(2))
 
-				yield* sendMessage({ kind: "start", id: 1 })
+				yield* sendMessage({ kind: "start", id: 1, settings: Option.none() })
 				expect(newer.state.sent).toEqual(['{"kind":"start","id":1}'])
 				expect(older.state.sent).toEqual([])
 

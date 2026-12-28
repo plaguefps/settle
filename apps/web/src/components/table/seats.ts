@@ -34,6 +34,8 @@ export type Player = Races & {
 	readonly mark: Option.Option<"Bot" | "Away">
 	readonly points: number
 	readonly cards: number
+	/** How many cards a seven lets a player keep. */
+	readonly cardLimit: number
 	readonly development: number
 	/** Pieces not yet on the board. */
 	readonly supply: PublicSeat["supply"]
@@ -61,7 +63,14 @@ const activeSeats = (table: Table): ReadonlyArray<SeatId> => {
 }
 
 /** Every player, in roster order. */
-export const playersOf = ({ table, bots, absent, people, ui }: Screen): ReadonlyArray<Player> => {
+export const playersOf = ({
+	table,
+	bots,
+	absent,
+	people,
+	cardLimit,
+	ui,
+}: Screen): ReadonlyArray<Player> => {
 	const active = activeSeats(table)
 	const name = nameFor(table.view.own.id, people.names)
 
@@ -89,6 +98,7 @@ export const playersOf = ({ table, bots, absent, people, ui }: Screen): Readonly
 		name: name(id),
 		isNamed: people.isNamed(id),
 		picture: people.picture(id),
+		cardLimit,
 		active: active.includes(id),
 		mark: bots.includes(id)
 			? Option.some("Bot" as const)
@@ -246,7 +256,7 @@ const cardCount = ({ slot, value, noun, tone, h }: CountInput) =>
 		)
 
 /** Another player's hand, as its backs show it: how many cards, and how many of them are development cards. */
-const backs = (h: Html.H<Message>, { cards, development }: Player) =>
+const backs = (h: Html.H<Message>, { cards, development, cardLimit }: Player) =>
 	h.div
 		.attr("data-slot", "backs")
 		.class(cn("relative h-16.5 w-30 phone:-mb-2.5 phone:h-9.5 phone:w-22"))
@@ -268,8 +278,12 @@ const backs = (h: Html.H<Message>, { cards, development }: Player) =>
 				slot: "cards",
 				value: cards,
 				noun: "cards",
-				// A seven takes half of more than seven.
-				tone: cn(backCount, "top-0 right-0.5 bg-back-low phone:-right-0.5", cards > 7 && "bg-main"),
+				// A seven takes half of more than the limit.
+				tone: cn(
+					backCount,
+					"top-0 right-0.5 bg-back-low phone:-right-0.5",
+					cards > cardLimit && "bg-main",
+				),
 				h,
 			}),
 			cardCount({

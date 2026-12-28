@@ -14,9 +14,10 @@ Bots have two jobs, built in two milestones.
 A bot sees exactly what that seat's browser would see, and nothing more:
 
 - its own resources and development cards;
-- the public board, buildings, robber, and bank counts;
+- the public board, buildings, robber, and the rules the host chose;
+- the bank's counts, unless the host hid them. Then it knows only how thick each pile looks, and plays as if the other seats' cards were an even mix of resources;
 - for every other seat, only public facts: card counts, development card counts, points, and remaining pieces;
-- the deck as a count.
+- how many development cards are left, unless the host hid the bank's cards.
 
 It never sees another seat's hand, another seat's development cards, or the order of the deck. Tests check that the bot cannot be handed the full game.
 
@@ -33,7 +34,7 @@ In both cases it plays only while some player is connected. When the last player
 In the lobby the host sees **Seat a bot** on the next empty chair. Each press gives the lowest free seat to a bot, and every player sees `Blue bot`. The × beside it frees it again. A bot counts toward the three or four seats a game needs, so one player and two bots can start.
 
 - A bot keeps its seat for the whole game. Nobody can join into it, and a room whose last seats are bots is full until the host removes one.
-- No clock runs for it. It makes each move about half a second after the decision arrives, so players can follow.
+- No clock runs for it. It makes each move about three quarters of a second after the decision arrives, so players can follow.
 - It is never absent and never away. Its place at the table is marked `Bot`.
 - Its moves appear in the log like any other seat's. The wording for moves the room made because a player ran out of time is kept for players.
 - It plays as described below. Unlike a stand-in, it [trades](#trading).
@@ -47,23 +48,23 @@ The clocks, the takeover, and rejoining are set out under milestone eight in the
 - the bot makes only the decision whose clock ran out, or plays out a placement whose clock ran out;
 - a turn that runs out simply ends, and the player keeps their cards and their seat;
 - a player who does nothing for a whole placement turn, or for two of their turns in a row once play has begun, becomes absent: the room disconnects them for inactivity, and, while another player is connected, the bot plays every later decision that seat owes as soon as it arrives;
-- the bot waits about half a second before each move, so players can follow;
+- the bot waits about three quarters of a second before each move, so players can follow;
 - the player takes the seat back by joining again and continues from wherever the bot left off, with normal clocks.
 
 **Status.** Rooms keep a clock for every decision a seat owes, and the bot plays when one runs out:
 
-| Decision                                             | Clock                                                                                                          | When it runs out                                    |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| A seat's initial placement turn                      | 180 s                                                                                                          | The bot places the settlement and the road.         |
-| Before the roll                                      | 10 s                                                                                                           | The room rolls for the seat.                        |
-| The turn after the roll                              | 60 s; each action that seat chooses (build, buy, card play, bank trade, acceptance) adds 15 s, up to 90 s left | The room ends the turn.                             |
-| Moving the robber, choosing a victim, each free road | 10 s each                                                                                                      | The bot makes that choice.                          |
-| A trade offer or counter                             | 10 s, fresh for each                                                                                           | The offer is cancelled; the bot does not answer it. |
-| A discard window                                     | 15 s, shared by every owing seat                                                                               | The bot discards for every seat still owing.        |
+| Decision                                             | Clock                                                                                                                                                    | When it runs out                                    |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| A seat's initial placement turn                      | 180 s                                                                                                                                                    | The bot places the settlement and the road.         |
+| Before the roll                                      | 10 s                                                                                                                                                     | The room rolls for the seat.                        |
+| The turn after the roll                              | The host's turn timer, usually 60 s; each action that seat chooses (build, buy, card play, bank trade, acceptance) adds 15 s, up to 30 s above the timer | The room ends the turn.                             |
+| Moving the robber, choosing a victim, each free road | 10 s each                                                                                                                                                | The bot makes that choice.                          |
+| A trade offer                                        | 15 s, fresh for each new offer; a counter leaves it running, and it ends with the turn                                                                   | The offer is cancelled; the bot does not answer it. |
+| A discard window                                     | 15 s, shared by every owing seat                                                                                                                         | The bot discards for every seat still owing.        |
 
-The turn clock pauses during a discard window and while a robber, victim, or free-road clock runs, but not during a trade offer, and offers add no time. Year of Plenty and Monopoly are chosen as the card is played, so they run on the turn clock. When playing out a placement, the bot waits half a second between moves and reads the seat's view again after each wait, so a move the player makes meanwhile counts. Deadlines are kept by the room and survive it sleeping or restarting. Every seat sees every clock as a countdown.
+The turn clock pauses during a discard window and while a robber, victim, or free-road clock runs, but not during a trade offer, and offers add no time. Year of Plenty and Monopoly are chosen as the card is played, so they run on the turn clock. When playing out a placement, the bot waits three quarters of a second between moves and reads the seat's view again after each wait, so a move the player makes meanwhile counts. Deadlines are kept by the room and survive it sleeping or restarting. Every seat sees every clock as a countdown.
 
-**Absent seats.** A seat becomes absent when its placement clock runs out and its player did nothing in that turn, or when its turn clock runs out and they did nothing in that turn or the one before. The room counts, for each player, the turns that began since they last sent an action. Any action starts the count again: on their own turn or another's, accepted or refused, or sent just after a clock ran out. So a player who acts but is too slow is never disconnected, however often their turn runs out. The room closes every socket of an absent seat with close code 4002 (`inactive`), refuses any move from it, and lists it as absent in every seat's view. While a seat is absent, no clock runs for it. As long as some player is connected, the bot plays its placement, roll, whole turn, robber, victim, and free roads, and its discards, half a second after each arrives. It declines an offer made to the absent seat half a second after the offer arrives instead of letting it expire, and proposes none, so nobody returns to find their cards traded. A discard window that a present seat also owes keeps its clock for that seat. Only the player's own choice ends the absence: the page's **Join again** button, or opening the invite link (a page load). Those sockets carry a join marker, and so does each retry of one that has not opened. A reconnect after an open socket drops does not carry it, and the room closes it for inactivity instead of handing the seat back. The bot then stops, and the decision the seat owes starts a fresh clock. The page never reconnects on its own after an inactivity close. A won game still lists its absent seats.
+**Absent seats.** A seat becomes absent when its placement clock runs out and its player did nothing in that turn, or when its turn clock runs out and they did nothing in that turn or the one before. The room counts, for each player, the turns that began since they last sent an action. Any action starts the count again: on their own turn or another's, accepted or refused, or sent just after a clock ran out. So a player who acts but is too slow is never disconnected, however often their turn runs out. The room closes every socket of an absent seat with close code 4002 (`inactive`), refuses any move from it, and lists it as absent in every seat's view. While a seat is absent, no clock runs for it. As long as some player is connected, the bot plays its placement, roll, whole turn, robber, victim, and free roads, and its discards, three quarters of a second after each arrives. It declines an offer made to the absent seat three quarters of a second after the offer arrives instead of letting it expire, and proposes none, so nobody returns to find their cards traded. A discard window that a present seat also owes keeps its clock for that seat. Only the player's own choice ends the absence: the page's **Join again** button, or opening the invite link (a page load). Those sockets carry a join marker, and so does each retry of one that has not opened. A reconnect after an open socket drops does not carry it, and the room closes it for inactivity instead of handing the seat back. The bot then stops, and the decision the seat owes starts a fresh clock. The page never reconnects on its own after an inactivity close. A won game still lists its absent seats.
 
 ### When nobody is connected
 
@@ -87,9 +88,9 @@ A bot plans by time. For each thing it could build or buy, it works out how many
 | Awards            | Builds roads for Longest Road when one or two would take it. Development cards are worth more to it the fewer Knights it lacks for Largest Army. An award counts for more when a rival loses it. Rivals' roads and Knights move both targets.                       |
 | Development cards | Plays a Knight when the robber blocks it, Year of Plenty or Monopoly when it pays for its plan or brings four cards or more, and Road Building when it has a road to build. Otherwise it plays a Knight when it has one.                                            |
 | Bank and ports    | Trades spare cards for cards its plan needs, once the bank can make up all that is missing. Every trade leaves it fewer cards, so its turn always ends.                                                                                                             |
-| Sevens            | With more than seven cards it spends or trades down when that costs less than a seven would.                                                                                                                                                                        |
+| Sevens            | With more cards than the card limit it spends or trades down when that costs less than a seven would.                                                                                                                                                               |
 | Discards          | Discards exactly the required number, always the card its plans miss least. What it is saving for goes last.                                                                                                                                                        |
-| Robber            | Blocks the hex that costs its rivals the most, and counts a rival for more the closer it is to winning. Never blocks its own buildings.                                                                                                                             |
+| Robber            | Blocks the hex that costs its rivals the most, and counts a rival for more the closer it is to winning. Keeps off its own buildings while any other hex is open. Under the friendly robber, only hexes with no seat below 3 points are open to it.                  |
 | Stealing          | Steals from the seat closest to winning, leaning toward one that makes a card its plan lacks. Never from an empty hand while another seat holds cards.                                                                                                              |
 | Trades with seats | A bot the host added judges offers and makes its own; see [trading](#trading). A stand-in declines every offer and makes none.                                                                                                                                      |
 | Variety           | When several moves are about equally good, it picks one at random: where to place, where a road goes, where the robber goes, whom to steal from and whom to ask for a trade. The others score almost as well as the best by its own sums. It never passes up a win. |
@@ -98,12 +99,12 @@ A bot plans by time. For each thing it could build or buy, it works out how many
 
 Only a bot the host added trades. It trades with players and with other bots by the same rules.
 
-**Answering.** Half a second after an offer arrives, the bot accepts it or declines it. It never counters. It accepts when all of these hold:
+**Answering.** Three quarters of a second after an offer arrives, the bot accepts it or declines it. It never counters. It accepts when all of these hold:
 
 - it holds the cards asked for;
 - the trade leaves its hand worth more to it than before, by the sum described above. The plan it saves for counts most, its other plans count a little, and so does every spare card;
 - it gives at most one card more than it gets;
-- the other seat shows fewer than 8 points.
+- the other seat still needs more than 2 points to win by what it shows: fewer than 8 points in a game to 10.
 
 Every trade it accepts must raise the worth of its hand. So nobody can drain it with a run of small trades.
 
@@ -111,9 +112,9 @@ Every trade it accepts must raise the worth of its hand. So nobody can drain it 
 
 - It offers only when one or two cards are missing for what it is saving for. It asks for one of those.
 - It gives spare cards only: two for one when it can and the bank would ask for more, otherwise one for one.
-- It asks a seat that holds at least one card and has a building on a hex that makes the wanted resource. Among seats about as likely to agree it picks one at random. It does not know whether the seat holds that card, so a player may be asked for a card they do not have.
-- It asks each seat at most once in a turn, whatever the answer was. An offer to a player runs the usual 10 second clock, and the bot plays on after the answer or the expiry.
-- It makes no offer it would not accept itself, so it makes none to a seat with 8 points or more.
+- It needs one seat that may agree: one that holds at least one card and has a building on a hex that makes the wanted resource. It picks the terms by the likeliest such seat, and among terms about equally good it picks at random. It does not know whether anyone holds that card, so a player may be asked for a card they do not have.
+- The offer is open to the whole table, so every seat sees it and may answer. The bot makes at most one in a turn, whatever the answers were. The offer runs the usual 15 second clock, and the bot plays on after the answer or the expiry.
+- It makes no offer it would not accept itself, and it never trades with a seat that shows 2 points or fewer short of winning: 8 or more in a game to 10. Such a seat sees an offer meant for the others, but the bot does not close the trade with it.
 
 An offer to you is a slip pushed over from the player who made it. It reads, for example, `Orange gives you 1 grain for your 1 brick`.
 
@@ -125,7 +126,7 @@ Numbers come from 1,200 bot-only games for each table size, the same games as un
 - **It does not look ahead.** It judges a move by averages, not by playing out what could follow. It does not see that another seat is about to take a spot or win.
 - **It does not defend an award it holds.** It takes Longest Road and Largest Army back, but it does not build ahead to keep them. Building ahead was tried and did not win more games.
 - **It sometimes keeps a large hand.** About 2% of its turns end with more than seven cards. It was 12% at a table of three and 9% at a table of four. It keeps them when a trade would cost more than a seven is likely to.
-- **It does not bargain.** It never counters, and it does not say why it declines. It offers the same terms to every seat that makes the card.
+- **It does not bargain.** It never counters, and it does not say why it declines. Its offer has the same terms for every seat.
 - **It may ask for a card you do not have.** It knows only what your buildings can make, so some offers can only be countered or declined. Other bots take about one offer in six.
 - **A stand-in does not trade.** It declines a fair offer too, because the cards belong to a player who may come back.
 - **It has no memory.** Each move is chosen from the current view alone. It does not track which cards were stolen or traded.

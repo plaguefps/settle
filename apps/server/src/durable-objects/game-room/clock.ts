@@ -27,10 +27,13 @@ export type ClockRules = {
 	readonly placement: number
 	/** Before the roll. On expiry the room submits the seat's projected roll. */
 	readonly roll: number
-	/** The turn after the roll. On expiry the room ends the turn. */
-	readonly turn: number
-	/** The turn clock never holds more than this after an action adds time. */
-	readonly turnCap: number
+	/**
+	 * What each second of the table's turn timer lasts. The timer starts after
+	 * the roll. On expiry the room ends the turn.
+	 */
+	readonly turnSecond: number
+	/** After an action adds time, the turn clock never holds more than this above the timer. */
+	readonly turnExtra: number
 	readonly robber: number
 	readonly victim: number
 	/** Each free road from Road Building gets its own clock. */
@@ -61,8 +64,8 @@ const bonus = 15_000
 export const defaultClockRules: ClockRules = {
 	placement: 180_000,
 	roll: 10_000,
-	turn: 60_000,
-	turnCap: 90_000,
+	turnSecond: 1_000,
+	turnExtra: 30_000,
 	robber: 10_000,
 	victim: 10_000,
 	freeRoad: 10_000,
@@ -386,6 +389,14 @@ export const sideOf = (room: RoomState): Option.Option<PendingSide> => {
 	}
 }
 
+/** How long a turn of `room` starts with, by the timer its host chose. */
+export const turnBudget = (rules: ClockRules) => (room: RoomState) =>
+	room.settings.turnSeconds * rules.turnSecond
+
+/** A fresh clock for a turn-level decision of `room`. */
+export const mainBudget = (rules: ClockRules) => (room: RoomState) => (decision: MainDecision) =>
+	decision === "turn" ? turnBudget(rules)(room) : rules[decision]
+
 /** A fresh clock for a sub-decision. */
 export const sideBudget = (rules: ClockRules) => (decision: SideDecision) =>
 	decision === "free-road" ? rules.freeRoad : rules[decision]
@@ -557,12 +568,16 @@ export const reconcile = ({ room, clock, now, rules, moved, bonus }: ReconcileIn
 	const stored = Option.filter(clock.main, ({ key }) => same(key))
 
 	const remaining = Option.match(stored, {
-		onNone: () => rules[main.value.decision],
+		onNone: () => mainBudget(rules)(room)(main.value.decision),
 		onSome: ({ timer }) => {
 			const before = left(timer, now)
 
 			return main.value.decision === "turn" && bonus > 0
-				? before + Num.clamp(rules.turnCap - before, { minimum: 0, maximum: bonus })
+				? before +
+						Num.clamp(turnBudget(rules)(room) + rules.turnExtra - before, {
+							minimum: 0,
+							maximum: bonus,
+						})
 				: before
 		},
 	})

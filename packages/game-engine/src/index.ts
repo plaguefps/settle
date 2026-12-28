@@ -1,3 +1,7 @@
+export { friendlyPoints, GameRules, ruleLimits, standardRules } from "./rules"
+
+export { BankPiles, deckSize, PileSize, pileSize } from "./bank"
+
 export {
 	SeatCount,
 	SeatId,
@@ -13,6 +17,7 @@ export {
 	SetupProgress,
 	SetupProjection,
 	createSetup,
+	withRules,
 	attemptPlacement,
 	projectSetup,
 	PlacementProgress,

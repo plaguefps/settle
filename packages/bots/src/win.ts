@@ -54,10 +54,15 @@ const winningRun = (
 ): Option.Option<Run> => {
 	const pays = ({ cost }: Run) =>
 		payable(income)(cost)(hand) &&
-		Array.every(
-			Resource.literals,
-			resource => cost[resource] - hand[resource] <= view.bank[resource],
-		)
+		// A hidden bank may turn out to be short; the engine then offers no such trade.
+		Option.match(view.bank, {
+			onNone: () => true,
+			onSome: bank =>
+				Array.every(
+					Resource.literals,
+					resource => cost[resource] - hand[resource] <= bank[resource],
+				),
+		})
 
 	return best(
 		Array.filter(Array.map(setsOf(scoring, need - points), runOf(free)), pays),

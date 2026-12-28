@@ -47,8 +47,6 @@ export const Weights = {
 	winReach: 4,
 	/** Awards: how much of Largest Army a development card counts for while one Knight is missing. */
 	armyShare: 0.8,
-	/** Hands: a seven takes half of a hand larger than this. */
-	safeHand: 7,
 	/** Hands: what each card a seven would take is worth, before the chance of one. */
 	discarded: 0.1,
 	/** Choices: a move within this share of the best one's score counts as equally good. */
@@ -63,8 +61,8 @@ export const Weights = {
 	stealWanted: 1,
 	/** Trades with seats: the bot gives at most this many cards more than it receives. */
 	tradeOverpay: 1,
-	/** Trades with seats: no trade with a seat that shows this many points or more. Ten win. */
-	tradePointsLimit: 8,
+	/** Trades with seats: no trade with a seat that shows this few points short of a win, or fewer. */
+	tradePointsShort: 2,
 	/** Offers: the bot asks only while its goal lacks at most this many cards. */
 	offerShortfall: 2,
 	/**

@@ -4,15 +4,17 @@ title: "Resolve a seven"
 stateDiagram-v2
   s0: Owing seats discard, any order
   s1: Move the robber
-  s2: Choose a victim
-  s3: Resume your turn
+  s2: Resume your turn
+  s3: Choose a victim
   s4: Draw a resource
   s5: Draw failed#59; victim locked
   [*] --> s0
   s0 --> s1: the last owing seat discards half
+  s0 --> s2: the last owing seat discards half, and no hex is open to the robber
   s1 --> s2: you move the robber
   s1 --> s3: you move the robber
-  s2 --> s4: you choose a victim
-  s4 --> s3: the matching draw transfers one card
+  s1 --> s4: you move the robber to its only victim
+  s3 --> s4: you choose a victim
+  s4 --> s2: the matching draw transfers one card
   s4 --> s5: the draw fails
   s5 --> s4: you retry the same victim

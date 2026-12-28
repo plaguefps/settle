@@ -1,5 +1,6 @@
 import type { MaritimeAttempt, PlayDevelopmentAttempt } from "@settle/game-engine"
-import { Array, Option, pipe } from "effect"
+import { Resource } from "@settle/game-model"
+import { Array, Number as Num, Option, pipe } from "effect"
 import { best } from "./board"
 import { type Actions, type Context, exposure, type Plan, worth } from "./goal"
 import { covers, type Hand, minus, plus, resourceIn } from "./hand"
@@ -7,6 +8,25 @@ import { payable } from "./income"
 
 /** Copies of each resource in the game; the bank holds whatever no hand holds. */
 const copies = 19
+
+/**
+ * What the seat would hold of `resource` with every other hand's. Where the
+ * bank is hidden, the other hands count as an even mix.
+ */
+const allHeld = ({ view, hand }: Pick<Context, "view" | "hand">, resource: Resource): number =>
+	Option.match(view.bank, {
+		onSome: bank => copies - bank[resource],
+		onNone: () => {
+			const others = Num.sumAll(
+				Array.map(
+					Array.filter(view.seats, ({ id }) => id !== view.own.id),
+					({ handCount }) => handCount,
+				),
+			)
+
+			return hand[resource] + Math.floor(others / Resource.literals.length)
+		},
+	})
 
 /**
  * The hand a development card leaves. Monopoly brings every card of its resource
@@ -20,12 +40,23 @@ export const afterPlay =
 			case "play-year-of-plenty":
 				return plus(play.cards)(hand)
 			case "play-monopoly":
-				return { ...hand, [play.resource]: copies - view.bank[play.resource] }
+				return { ...hand, [play.resource]: allHeld({ view, hand }, play.resource) }
 			case "play-road-building":
 			case "play-knight":
 				return hand
 		}
 	}
+
+/**
+ * Whether the bank surely holds the cards a play takes. A thin pile of a hidden bank may hold only
+ * one, and a bot that asked for two would be refused, and ask again.
+ */
+export const surelyPaid =
+	({ view }: Pick<Context, "view">) =>
+	(play: PlayDevelopmentAttempt): boolean =>
+		play.kind !== "play-year-of-plenty" ||
+		Option.isSome(view.bank) ||
+		Array.every(Resource.literals, resource => play.cards[resource] < 2 || view.piles[resource] > 1)
 
 type BankTowardInput = {
 	readonly hand: Hand

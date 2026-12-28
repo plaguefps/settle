@@ -218,7 +218,13 @@ export const playTable = ({ policies, seed }: PlayTableInput): Effect.Effect<Tab
 
 		// Only a player can start a game; a bot plays the host's seat in it.
 		room = { ...room, seats: Array.map(room.seats, ({ seat }) => ({ kind: "bot", seat })) }
-		room = unwrap((yield* handle({ room, seat: "A", message: { kind: "start", id: 0 } })).outcome)
+		room = unwrap(
+			(yield* handle({
+				room,
+				seat: "A",
+				message: { kind: "start", id: 0, settings: Option.none() },
+			})).outcome,
+		)
 		let rejected = 0
 
 		for (;;) {

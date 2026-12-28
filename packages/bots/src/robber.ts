@@ -14,7 +14,11 @@ const threat = (context: Context, seat: SeatId): number =>
 	Option.match(publicSeat(seat)(context), {
 		onNone: () => 0,
 		onSome: ({ points, developmentCount }) =>
-			8 / Math.max(1.5, 10.5 - points - Weights.hiddenPoint * developmentCount),
+			8 /
+			Math.max(
+				1.5,
+				context.view.rules.pointsToWin + 0.5 - points - Weights.hiddenPoint * developmentCount,
+			),
 	})
 
 /**

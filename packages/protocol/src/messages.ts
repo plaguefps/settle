@@ -1,9 +1,12 @@
 import {
+	GameRules,
 	PlayerView,
 	SeatId,
 	SetupAttempt,
 	SetupRejection,
 	SetupView,
+	standardRules,
+	TradeTerms,
 	TurnAttempt,
 	TurnRejection,
 } from "@settle/game-engine"
@@ -23,6 +26,24 @@ export const RoomVersion = Schema.Int.check(
 )
 
 export type RoomVersion = typeof RoomVersion.Type
+
+/** The shortest and longest turn timer, and how far apart its choices are, in seconds. */
+export const turnSecondsLimit = { minimum: 10, maximum: 240, step: 5 } as const
+
+/** What the host chooses in the lobby: the rules of the game, and how long a turn lasts. */
+export const RoomSettings = Schema.Struct({
+	...GameRules.fields,
+	/** The time a turn starts with once its dice are rolled. Some actions add to it. */
+	turnSeconds: Schema.Int.check(
+		Schema.isBetween(turnSecondsLimit),
+		Schema.isMultipleOf(turnSecondsLimit.step),
+	),
+})
+
+export type RoomSettings = typeof RoomSettings.Type
+
+/** What a new room starts with. */
+export const standardSettings: RoomSettings = { ...standardRules, turnSeconds: 60 }
 
 export const LobbyStage = Schema.Struct({
 	kind: Schema.Literal("lobby"),
@@ -78,7 +99,7 @@ const turnKinds = {
 
 /**
  * Who made the turn attempt the room last accepted, and its kind. Both are
- * public at the table. The attempt itself is not sent: a discard names its cards.
+ * public at the table. The attempt itself is not sent, only what the fields below say of it.
  * Views alone cannot tell an accepted trade from a closed one, who closed it, or which of the
  * seats that agreed to it traded.
  */
@@ -94,6 +115,13 @@ export const LastAction = Schema.Struct({
 	partner: Schema.OptionFromOptionalKey(SeatId),
 	/** The resource a `play-monopoly` named, and none for any other move. Its player says it aloud. */
 	resource: Schema.OptionFromOptionalKey(Resource),
+	/**
+	 * What a `roll`, `maritime`, `play-year-of-plenty` or `discard` gave the bank and took from it, for
+	 * all seats together, and none for any other move. These cards are public even where the bank is
+	 * hidden, as a table sees each one go to or leave its pile. A payment that empties a pile can so
+	 * tell what that pile held.
+	 */
+	exchange: Schema.OptionFromOptionalKey(TradeTerms),
 })
 
 export type LastAction = typeof LastAction.Type
@@ -123,7 +151,16 @@ export const Submit = Schema.Struct({
 
 export type Submit = typeof Submit.Type
 
-export const Start = Schema.Struct({ kind: Schema.Literal("start"), id: MessageId })
+/**
+ * The host starts the game. `settings` are the ones their page showed: a room that has others by
+ * then refuses, so nobody starts a game by rules they did not see. A page from before there were
+ * settings names none.
+ */
+export const Start = Schema.Struct({
+	kind: Schema.Literal("start"),
+	id: MessageId,
+	settings: Schema.OptionFromOptionalKey(RoomSettings),
+})
 
 export type Start = typeof Start.Type
 
@@ -141,7 +178,16 @@ export const AddBot = Schema.Struct({ kind: Schema.Literal("add-bot"), id: Messa
 
 export type AddBot = typeof AddBot.Type
 
-export const ClientMessage = Schema.Union([Submit, Start, Remove, AddBot])
+/** The host changes the room's settings, in the lobby. It carries all of them, so the last one sent stands. */
+export const Configure = Schema.Struct({
+	kind: Schema.Literal("configure"),
+	id: MessageId,
+	settings: RoomSettings,
+})
+
+export type Configure = typeof Configure.Type
+
+export const ClientMessage = Schema.Union([Submit, Start, Remove, AddBot, Configure])
 
 export type ClientMessage = typeof ClientMessage.Type
 
@@ -157,6 +203,8 @@ export const Rejection = Schema.Union([
 			/** No seat is free for a bot. */
 			"full",
 			"wrong-phase",
+			/** A start named other settings than the room has. */
+			"settings-changed",
 			"malformed",
 			"too-large",
 			"room-unavailable",
@@ -239,7 +287,8 @@ export type SeatProfile = typeof SeatProfile.Type
  * every phase; it is the only place a client learns which they are, and none of
  * them is ever absent. Lobbies have no clocks and no absent seats; a finished
  * game has no clocks and keeps its absent seats. `profiles` lists the players
- * who were signed in when they took their seat.
+ * who were signed in when they took their seat. `settings` are the ones the
+ * host chose, which stand once the game starts.
  */
 export const RoomSnapshot = Schema.Struct({
 	kind: Schema.Literal("snapshot"),
@@ -249,6 +298,7 @@ export const RoomSnapshot = Schema.Struct({
 	absent: Schema.Array(SeatId).check(Schema.isMaxLength(4)),
 	bots: Schema.Array(SeatId).check(Schema.isMaxLength(4)),
 	profiles: Schema.Array(SeatProfile).check(Schema.isMaxLength(4)),
+	settings: RoomSettings,
 })
 
 export type RoomSnapshot = typeof RoomSnapshot.Type

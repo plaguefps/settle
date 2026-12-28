@@ -1,5 +1,6 @@
 import { Board, EdgeId, HexId, Resource, VertexId } from "@settle/game-model"
-import { Array, Match, Option, pipe, Record, Result, Schema } from "effect"
+import { Array, Effect, Match, Option, pipe, Record, Result, Schema } from "effect"
+import { bankInView, BankPiles } from "./bank"
 import {
 	ActionCard,
 	CardCollection,
@@ -9,6 +10,7 @@ import {
 	completeDeck,
 } from "./development"
 import { SeatColor, seats } from "./roster"
+import { GameRules, spared, standardRules } from "./rules"
 import { SeatCount, SeatId, Setup, SetupGeneration, projectSetup } from "./setup"
 
 type GameInput = { readonly game: Game }
@@ -226,6 +228,8 @@ const noCards: CardVector = { brick: 0, lumber: 0, wool: 0, grain: 0, ore: 0 }
 
 const Snapshot = Schema.Struct({
 	board: Board,
+	/** Games stored before tables chose their rules have the usual ones. */
+	rules: GameRules.pipe(Schema.withDecodingDefaultKey(Effect.succeed(standardRules))),
 	robber: HexId,
 	seatCount: SeatCount,
 	generation: SetupGeneration,
@@ -342,7 +346,7 @@ function checkVictory(game: Snapshot): Snapshot {
 	const { turn } = game.progress
 
 	return (game.progress.kind === "running" || game.progress.kind === "finished") &&
-		points(game, turn.seat) + hiddenPoints(game, turn.seat) >= 10
+		points(game, turn.seat) + hiddenPoints(game, turn.seat) >= game.rules.pointsToWin
 		? {
 				...game,
 				progress: { kind: "finished", winner: turn.seat, turn, remaining: game.progress.remaining },
@@ -394,7 +398,7 @@ const seatsOn = (game: Snapshot, { vertices }: Board["hexes"][number]) =>
 		),
 	)
 
-/** The opponents beside the robber who hold a card to steal. */
+/** The opponents beside the robber who hold a card to steal. A friendly robber never comes to a seat it spares. */
 const victims = (game: Snapshot, roller: SeatId) =>
 	Array.filter(
 		Array.findFirst(game.board.hexes, hex => hex.id === game.robber).pipe(
@@ -403,15 +407,31 @@ const victims = (game: Snapshot, roller: SeatId) =>
 		seat => seat.id !== roller && total(seat.hand) > 0,
 	)
 
-/** Where the robber may go: any other hex, but for one where it would block nobody but the seat that moves it. */
+/**
+ * Where the robber may go: any other hex, but for one where it would block nobody but the seat that
+ * moves it, and one beside a building of any seat that a friendly robber spares.
+ */
 const robberHexes = (game: Snapshot, roller: SeatId) =>
 	Array.filter(game.board.hexes, hex => {
 		const seats = seatsOn(game, hex)
 
 		return (
-			hex.id !== game.robber && (seats.length === 0 || Array.some(seats, ({ id }) => id !== roller))
+			hex.id !== game.robber &&
+			(seats.length === 0 || Array.some(seats, ({ id }) => id !== roller)) &&
+			!Array.some(seats, ({ id }) => spared({ rules: game.rules, points: points(game, id) }))
 		)
 	})
+
+/** Goes on with the turn when the robber is to move and no hex is open to it. It then stays where it is. */
+const pastStuckRobber = (game: Game): Game =>
+	game.progress.kind === "running" &&
+	game.progress.activity.kind === "moving-robber" &&
+	robberHexes(game, game.progress.turn.seat).length === 0
+		? Game.make({
+				...game,
+				progress: { ...game.progress, activity: { kind: "ready", offer: Option.none() } },
+			})
+		: game
 
 function activityFloor(game: Snapshot): number {
 	const phase = game.progress.kind === "running" ? game.progress.activity : game.progress
@@ -583,7 +603,7 @@ function isValidGame(snapshot: Snapshot): boolean {
 				owing,
 				(id, index) =>
 					active(id) &&
-					total(player(snapshot, id).hand) > 7 &&
+					total(player(snapshot, id).hand) > snapshot.rules.cardLimit &&
 					// Short-circuiting excludes index zero before reading the preceding owing seat.
 					(index === 0 || roster.indexOf(id) > roster.indexOf(Array.getUnsafe(owing, index - 1))),
 			)
@@ -686,7 +706,8 @@ function isValidGame(snapshot: Snapshot): boolean {
 
 	if (
 		phase.kind === "finished" &&
-		points(snapshot, phase.winner) + hiddenPoints(snapshot, phase.winner) < 10
+		points(snapshot, phase.winner) + hiddenPoints(snapshot, phase.winner) <
+			snapshot.rules.pointsToWin
 	)
 		return false
 
@@ -726,6 +747,7 @@ export const startGame = ({ setup }: StartGameInput): Result.Result<Game, StartR
 	return Result.succeed(
 		Game.make({
 			board: setup.board,
+			rules: setup.rules,
 			robber: setup.board.robber,
 			seatCount: setup.seatCount,
 			generation: setup.generation,
@@ -1445,7 +1467,7 @@ function completeRoll(game: Game, request: RollRequest, dice: Option.Option<Dice
 			if (rolled[0] + rolled[1] !== 7) return { kind: "ready", offer: Option.none() }
 
 			const outstanding = Array.map(
-				Array.filter(game.seats, seat => total(seat.hand) > 7),
+				Array.filter(game.seats, seat => total(seat.hand) > game.rules.cardLimit),
 				seat => seat.id,
 			)
 
@@ -1465,12 +1487,14 @@ function completeRoll(game: Game, request: RollRequest, dice: Option.Option<Dice
 
 	return {
 		kind: "accepted",
-		game: Game.make({
-			...game,
-			revision: GameRevision.make(game.revision + 1),
-			progress: { kind: "running", remaining: game.progress.remaining, turn, activity },
-			seats,
-		}),
+		game: pastStuckRobber(
+			Game.make({
+				...game,
+				revision: GameRevision.make(game.revision + 1),
+				progress: { kind: "running", remaining: game.progress.remaining, turn, activity },
+				seats,
+			}),
+		),
 	}
 }
 
@@ -1568,6 +1592,7 @@ export type OwnSeat = typeof OwnSeat.Type
 
 export const PlayerView = Schema.Struct({
 	own: OwnSeat,
+	rules: GameRules,
 	robber: HexId,
 	generation: SetupGeneration,
 	revision: GameRevision,
@@ -1575,8 +1600,11 @@ export const PlayerView = Schema.Struct({
 	turn: PlayerTurn,
 	roads: Snapshot.fields.roads,
 	buildings: Snapshot.fields.buildings,
-	bank: Hand,
-	deck: Schema.Int,
+	/** The cards left in the bank, or none where the rules hide them. */
+	bank: Schema.Option(Hand),
+	/** The development cards nobody has bought, or none where the rules hide them. */
+	deck: Schema.Option(Schema.Int),
+	piles: BankPiles,
 	winner: Schema.Option(Schema.Struct({ seat: SeatId, total: Schema.Int, hidden: Schema.Int })),
 	seats: Schema.Array(PublicSeat).check(Schema.isBetweenLength(3, 4)),
 })
@@ -1659,7 +1687,18 @@ function developmentPlays(game: Game): readonly PlayDevelopmentAttempt[] {
 		),
 	]
 
-	const quantity = Math.min(2, total(bankOf(game)))
+	const bank = bankOf(game)
+	const { bankHidden } = game.rules
+	const quantity = Math.min(2, total(bank))
+
+	/**
+	 * A hidden bank offers any cards whose piles are not empty, as every seat can see. Two of a kind
+	 * may be more than the pile holds, which only playing the card tells.
+	 */
+	const mayBeShort = (attempt: PlayDevelopmentAttempt) =>
+		bankHidden &&
+		attempt.kind === "play-year-of-plenty" &&
+		Array.every(Resource.literals, resource => attempt.cards[resource] === 0 || bank[resource] > 0)
 
 	if (quantity > 0) {
 		for (const first of Resource.literals) {
@@ -1688,7 +1727,13 @@ function developmentPlays(game: Game): readonly PlayDevelopmentAttempt[] {
 		}
 	}
 
-	return Array.filter(candidates, attempt => developmentAttempt(game, attempt).kind === "accepted")
+	return Array.filter(candidates, attempt => {
+		const result = developmentAttempt(game, attempt)
+
+		return (
+			result.kind === "accepted" || (result.reason.kind === "bank-shortage" && mayBeShort(attempt))
+		)
+	})
 }
 
 function readyTurn(
@@ -1937,16 +1982,20 @@ export const projectFor = ({ game, viewer }: ProjectForInput): PlayerView => {
 			hand: own.value.hand,
 			development: { ready: own.value.development.ready, new: own.value.development.new },
 		},
+		rules: game.rules,
 		robber: game.robber,
 		generation: game.generation,
 		revision: game.revision,
 		phase: statusOf(game),
 		turn: turnFor(game, viewer),
-		bank: bankOf(game),
-		deck:
-			game.progress.kind === "running" || game.progress.kind === "finished"
-				? game.progress.remaining.length
-				: 0,
+		...bankInView({
+			rules: game.rules,
+			cards: bankOf(game),
+			deck:
+				game.progress.kind === "running" || game.progress.kind === "finished"
+					? game.progress.remaining.length
+					: 0,
+		}),
 		winner:
 			game.progress.kind === "finished"
 				? Option.some({
@@ -2096,14 +2145,16 @@ function discard(
 
 	return {
 		kind: "accepted",
-		game: Game.make({
-			...game,
-			revision: GameRevision.make(game.revision + 1),
-			progress: { ...progress, activity },
-			seats: Array.map(game.seats, seat =>
-				seat.id === expected.seat ? { ...seat, hand: nextHand } : seat,
-			),
-		}),
+		game: pastStuckRobber(
+			Game.make({
+				...game,
+				revision: GameRevision.make(game.revision + 1),
+				progress: { ...progress, activity },
+				seats: Array.map(game.seats, seat =>
+					seat.id === expected.seat ? { ...seat, hand: nextHand } : seat,
+				),
+			}),
+		),
 	}
 }
 
@@ -2702,15 +2753,17 @@ function developmentAttempt(
 
 	return {
 		kind: "accepted",
-		game: settleTransition({
-			...game,
-			seats,
-			revision: revision(),
-			progress: {
-				...game.progress,
-				turn: { ...turn, actionCardUsed: true },
-				activity: nextActivity,
-			},
-		}),
+		game: pastStuckRobber(
+			settleTransition({
+				...game,
+				seats,
+				revision: revision(),
+				progress: {
+					...game.progress,
+					turn: { ...turn, actionCardUsed: true },
+					activity: nextActivity,
+				},
+			}),
+		),
 	}
 }

@@ -1,21 +1,20 @@
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
-import { type SeatId, SetupGeneration } from "@settle/game-engine"
-import { type LobbyStage } from "@settle/protocol"
+import { type SeatId } from "@settle/game-engine"
+import { type LobbyStage, type RoomSettings, standardSettings } from "@settle/protocol"
 import { cva } from "class-variance-authority"
 import { Array, Option } from "effect"
 import { Message } from "../../app/message"
 import { type People } from "../../app/people"
-import { inviteLink, type AppModel } from "../../app/root"
-import { type Place, placesFor } from "../../app/table/places"
-import { setupPieces } from "../../app/table/screen"
+import { inviteLink, mayConfigure, type AppModel } from "../../app/root"
+import { type SeatColor } from "../../canvas/solids"
 import { cn } from "../../lib/cn"
 import { colorName, listed, type Names, seatColors } from "../../lib/wording"
-import { boardView } from "../board/board"
 import { pressable } from "../ui/pressable"
 import { seatMark } from "../ui/seat-mark"
 import { seatName } from "../ui/seat-name"
 import { button, focusRing, note, paper } from "../ui/styles"
+import { isStandard, settingTiles } from "./settings"
 
 /** Whether the taken seats can start a game: the first three, or all four. */
 const contiguous = (claimed: ReadonlyArray<string>) =>
@@ -26,40 +25,45 @@ const contiguous = (claimed: ReadonlyArray<string>) =>
 const firstOpen = (lobby: LobbyStage) =>
 	Array.findFirst(lobby.seats, seat => !seat.claimed).pipe(Option.map(({ id }) => id))
 
-/** Nothing is placed yet, so the first generation names the empty board. */
-const emptyBoard = SetupGeneration.make(0)
-
-const placeCard = cn(
-	paper,
-	"inline-flex min-h-15.5 animate-set items-center gap-2.75 px-4.5 text-23 font-extrabold phone:min-h-13.5 phone:gap-1.75 phone:px-2.25 phone:text-17 tiny:px-1.5 tiny:gap-1 tiny:text-15",
-)
-
 const chair = cn(
-	"grid min-h-15.5 min-w-37 place-items-center rounded-2xl border-3 border-dashed border-ink/40 px-4.5 text-18 font-bold phone:min-h-24 phone:w-full phone:max-w-36 phone:min-w-0 phone:self-stretch phone:px-1.5 phone:text-16",
+	"grid size-full place-items-center rounded-2xl border-3 border-dashed border-ink/40 px-4 text-18 font-bold phone:px-2 phone:text-16",
 )
 
-/** On a phone the others sit side by side, each on a card of the same size, with their picture over their name. */
-const otherCard =
-	"relative phone:min-h-24 phone:w-full phone:max-w-36 phone:flex-col phone:justify-start phone:gap-1.5 phone:self-stretch phone:px-1.5 phone:py-2.5 phone:text-16"
+/** Someone's place: a slip of paper with an edge in their seat's paint. */
+const seatCard = cva(
+	cn(
+		paper,
+		"flex size-full animate-set items-center gap-3 border-l-12 pr-4 pl-3.5 text-20 font-extrabold phone:gap-2 phone:border-l-8 phone:pr-2.5 phone:pl-2.5 phone:text-17 tiny:text-15",
+	),
+	{
+		variants: {
+			color: {
+				red: "border-seat-red",
+				blue: "border-seat-blue",
+				orange: "border-seat-orange",
+				// White paint would not show on paper.
+				white: "border-podium-white",
+			} satisfies { readonly [Name in SeatColor]: string },
+		},
+	},
+)
 
-/** Where a side column is narrow, a name goes under the picture too. */
-const namedCard =
-	"px-3 py-1.5 text-19 tablet:min-w-30 tablet:flex-col tablet:justify-center tablet:gap-0.5 tablet:py-1 tablet:text-18"
-
-const chairAt = cva("relative z-2 grid place-items-center gap-2", {
+/** The chairs stand in seat order: a row of four, or two by two on a phone. */
+const seatPlace = cva("h-18 min-w-0 phone:h-16", {
 	variants: {
-		place: {
-			west: "area-west grow-east justify-self-center px-2 phone:px-1 phone:justify-self-stretch",
-			north: "area-north phone:px-1",
-			east: "area-east grow-west justify-self-center px-2 phone:px-1 phone:justify-self-stretch",
-			mine: "area-mine self-center justify-self-start pl-8 tablet:pl-4 phone:self-start phone:justify-self-center phone:pt-3 phone:pl-0",
-		} satisfies { readonly [Name in Place]: string },
+		seat: {
+			A: "col-start-1 row-start-1",
+			B: "col-start-2 row-start-1",
+			C: "col-start-3 row-start-1 phone:col-start-1 phone:row-start-2",
+			D: "col-start-4 row-start-1 phone:col-start-2 phone:row-start-2",
+		} satisfies { readonly [Name in SeatId]: string },
 	},
 })
 
 type LobbyInput = {
 	readonly model: AppModel
 	readonly lobby: LobbyStage
+	readonly settings: RoomSettings
 	/** The seats the host gave to bots. */
 	readonly bots: ReadonlyArray<SeatId>
 	readonly people: People
@@ -69,71 +73,53 @@ type LobbyInput = {
 	readonly h: Html.H<Message>
 }
 
-type SeatCardInput = Pick<LobbyInput, "lobby" | "bots" | "people" | "h"> & {
+type SeatInput = Pick<LobbyInput, "lobby" | "bots" | "people" | "h"> & {
 	readonly seat: LobbyStage["seats"][number]
 	readonly busy: boolean
 }
 
-/** One chair: who sits there, or the way to fill it. */
-const seatCard = ({
-	seat: { id, claimed },
-	lobby,
-	bots,
-	people: { names, isNamed, picture },
-	busy,
-	h,
-}: SeatCardInput) => {
-	const isHost = lobby.viewer === lobby.host
-
-	if (!claimed)
-		return (
-			h.span
-				.key("open")
-				// The button that seats a bot lies over the next chair.
-				.class(
-					cn(chair, "text-faded", isHost && Option.contains(firstOpen(lobby), id) && "opacity-0"),
-				)
-				.children("Empty chair")
-		)
-
+/** Who sits in a chair. */
+const taken = ({ seat: { id }, lobby, bots, people: { names, picture }, busy, h }: SeatInput) => {
 	const you = id === lobby.viewer
-	const named = isNamed(id) && !you
 
 	const role =
 		id === lobby.host ? Option.some("host") : bots.includes(id) ? Option.some("bot") : Option.none()
 
+	// Yours stands beside your name, which has a line over it already.
+	const shownRole = role.pipe(
+		Option.map(role =>
+			h.span
+				.class(cn("text-16 leading-none font-medium text-soft phone:text-14"))
+				.children(` ${role}`),
+		),
+		Option.toArray,
+	)
+
 	return h.div
 		.key("taken")
-		.class(cn(placeCard, !you && otherCard, named && namedCard))
+		.class(seatCard({ color: seatColors[id] }))
 		.children(
-			seatMark({ color: seatColors[id], picture: picture(id), over: !you, h }),
-			h.span
-				.class(
-					cn(
-						"grid gap-0.5",
-						!you && "phone:w-full phone:grid-cols-1 phone:justify-items-center phone:text-center",
-						named && "tablet:justify-items-center tablet:text-center",
+			...(Option.isSome(picture(id))
+				? [seatMark({ color: seatColors[id], picture: picture(id), over: false, h })]
+				: []),
+			h.span.class(cn("grid min-w-0 flex-1 gap-0.5")).children(
+				h.span
+					.attr("data-slot", you ? "you" : "player")
+					.class(cn("line-clamp-2 leading-tight wrap-anywhere"))
+					.children(
+						...(you
+							? [
+									h.span
+										.class(cn("block text-14 leading-tight font-medium text-soft"))
+										.children("You are "),
+								]
+							: []),
+						...seatName({ name: names(id), h }),
 					),
-				)
-				.children(
-					h.span
-						.attr("data-slot", you ? "you" : "player")
-						.class(cn(isNamed(id) && (you ? "own-name" : "chair-name")))
-						.children(
-							// Everyone sees which chair is theirs by where it is, but a screen reader does not.
-							...(you ? [h.span.class(cn("sr-only")).children("You are ")] : []),
-							...seatName({ name: names(id), h }),
-						),
-					...role.pipe(
-						Option.map(role =>
-							h.span
-								.class(cn("text-16 leading-none font-medium text-soft phone:text-14"))
-								.children(` ${role}`),
-						),
-						Option.toArray,
-					),
-				),
-			...(isHost && !you
+				...(you ? [] : shownRole),
+			),
+			...(you ? shownRole : []),
+			...(lobby.viewer === lobby.host && !you
 				? [
 						pressable({
 							element: h.button
@@ -141,9 +127,7 @@ const seatCard = ({
 								.class(
 									cn(
 										focusRing,
-										"-mr-3 grid size-11 place-items-center rounded-full text-24 leading-none text-soft not-data-disabled:active:scale-95 phone:absolute phone:top-0 phone:right-0 phone:mr-0 phone:place-items-start phone:justify-items-end phone:pt-1.5 phone:pr-2",
-										named &&
-											"tablet:absolute tablet:top-0 tablet:right-0 tablet:mr-0 tablet:place-items-start tablet:justify-items-end tablet:pt-1.5 tablet:pr-2",
+										"-mr-3 grid size-11 flex-none place-items-center rounded-full text-24 leading-none text-soft not-data-disabled:active:scale-95 phone:-mr-2",
 									),
 								)
 								.attr("aria-label", `Remove ${names(id)}`),
@@ -155,19 +139,19 @@ const seatCard = ({
 		)
 }
 
-type AddBotInput = Pick<LobbyInput, "lobby" | "h"> & {
-	readonly busy: boolean
-	readonly placeOf: (seat: SeatId) => Place
-}
+type AddBotInput = Pick<LobbyInput, "lobby" | "h"> & { readonly busy: boolean }
 
-/** One button for the next empty chair. It moves with the chairs, so it keeps its focus from bot to bot. */
-const addBot = ({ lobby, busy, placeOf, h }: AddBotInput) =>
+/**
+ * One button for the next empty chair, which it lies over. It moves from chair to chair, so it
+ * keeps its focus from bot to bot.
+ */
+const addBot = ({ lobby, busy, h }: AddBotInput) =>
 	lobby.viewer === lobby.host
 		? firstOpen(lobby).pipe(
 				Option.map(seat =>
 					h.div
 						.key("add-bot")
-						.class(chairAt({ place: placeOf(seat) }))
+						.class(cn(seatPlace({ seat }), "z-1"))
 						.children(
 							pressable({
 								element: h.button
@@ -191,24 +175,27 @@ const addBot = ({ lobby, busy, placeOf, h }: AddBotInput) =>
 const invite = (model: AppModel, h: Html.H<Message>) =>
 	inviteLink(model).pipe(
 		Option.map(link =>
-			h.div.class(cn("flex min-w-0 items-center gap-2.5")).children(
-				h.label.class(cn("sr-only")).attr("for", "invite-link").children("Invite link"),
-				h.input
-					.id("invite-link")
-					.class(
-						cn(
-							focusRing,
-							"min-h-11 w-64 min-w-0 phone:w-50 rounded-lg bg-paper/60 px-3 text-16 font-semibold text-ellipsis tablet:w-44",
-						),
-					)
-					.value(link)
-					.attr("readonly", ""),
-				pressable({
-					element: h.button.id("copy-invite").class(button()),
-					disabled: false,
-					onPress: Message.ClickedCopyInvite(),
-				}).children("Copy link"),
-			),
+			h.div
+				.key("invite")
+				.class(cn("flex min-w-0 items-center gap-2.5"))
+				.children(
+					h.label.class(cn("sr-only")).attr("for", "invite-link").children("Invite link"),
+					h.input
+						.id("invite-link")
+						.class(
+							cn(
+								focusRing,
+								"min-h-11 w-58 min-w-0 rounded-lg bg-paper/60 px-3 text-16 font-semibold text-ellipsis tablet:w-44 phone:w-0 phone:flex-1",
+							),
+						)
+						.value(link)
+						.attr("readonly", ""),
+					pressable({
+						element: h.button.id("copy-invite").class(button()),
+						disabled: false,
+						onPress: Message.ClickedCopyInvite(),
+					}).children("Copy link"),
+				),
 		),
 		Option.toArray,
 	)
@@ -229,109 +216,127 @@ const hint = (lobby: LobbyStage, claimed: ReadonlyArray<SeatId>, names: Names) =
 		: `Send the link to friends, or seat bots. You need ${needed.length} more.`
 }
 
-/** The table before the game: the island it will be played on, and a chair on each side. */
-export const lobbyPage = ({ model, lobby, bots, people, banner, corner, h }: LobbyInput) => {
+/** Before the game: who plays, and the rules they play by. */
+export const lobbyPage = ({
+	model,
+	lobby,
+	settings,
+	bots,
+	people,
+	banner,
+	corner,
+	h,
+}: LobbyInput) => {
 	const claimed = Array.map(
 		Array.filter(lobby.seats, seat => seat.claimed),
 		seat => seat.id,
 	)
 
 	const ready = contiguous(claimed)
+	const isHost = lobby.viewer === lobby.host
 	const busy = Option.isSome(model.pending) || model.connection.kind !== "open"
-
-	const placed = placesFor(
-		lobby.viewer,
-		Array.map(lobby.seats, ({ id }) => id),
-	)
-
-	const placeOf = (seat: SeatId): Place =>
-		Option.match(
-			Array.findFirst(placed, ({ seat: id }) => id === seat),
-			{ onNone: () => "mine", onSome: ({ place }) => place },
-		)
 
 	return h.main
 		.attr("aria-label", "Game room")
 		.class(
 			cn(
-				"relative grid h-dvh min-h-140 table-grid overflow-x-clip phone:h-auto phone:min-h-dvh phone:gap-y-1.5 phone:table-inset",
+				"relative mx-auto flex min-h-dvh max-w-295 flex-col justify-center gap-4 px-6 pt-14 pb-4 phone:justify-start phone:gap-4.5 phone:lobby-inset",
 			),
 		)
 		.children(
 			h.h1.class(cn("sr-only")).children("Room lobby"),
 			banner,
-			h.div.class(cn("relative area-board board-size self-center justify-self-center")).children(
-				boardView({
-					board: lobby.board,
-					pieces: setupPieces({
-						setup: {
-							generation: emptyBoard,
-							roads: [],
-							settlements: [],
-							seats: [],
-						},
-						robber: lobby.board.robber,
-					}),
-					placed: [],
-					rolled: Option.none(),
-					h,
-				}),
-			),
-			h.ul
-				.attr("aria-label", "Seats")
-				.class(cn("contents"))
+			h.div
+				.class(cn("grid grid-cols-4 gap-4 phone:grid-cols-2 phone:gap-x-2.5 phone:gap-y-3"))
 				.children(
-					...Array.map(lobby.seats, seat =>
-						h.li
-							.key(seat.id)
-							.id(`seat-${seat.id}`)
-							.class(chairAt({ place: placeOf(seat.id) }))
-							.children(seatCard({ seat, lobby, bots, people, busy, h })),
-					),
+					h.ul
+						.attr("aria-label", "Seats")
+						.class(cn("contents"))
+						.children(
+							...Array.map(lobby.seats, seat =>
+								h.li
+									.key(seat.id)
+									.id(`seat-${seat.id}`)
+									.class(seatPlace({ seat: seat.id }))
+									.children(
+										seat.claimed
+											? taken({ seat, lobby, bots, people, busy, h })
+											: h.span
+													.key("open")
+													.class(
+														cn(
+															chair,
+															"text-faded",
+															// The button that seats a bot lies over the next chair.
+															isHost && Option.contains(firstOpen(lobby), seat.id) && "opacity-0",
+														),
+													)
+													.children("Empty chair"),
+									),
+							),
+						),
+					...addBot({ lobby, busy, h }),
 				),
-			...addBot({ lobby, busy, placeOf, h }),
+			settingTiles({
+				settings,
+				access: !isHost ? "read" : mayConfigure(model) ? "change" : "wait",
+				cancelled: model.cancelled,
+				h,
+			}),
 			h.div
 				.class(
 					cn(
-						"area-mine z-2 grid justify-items-center gap-3 self-center justify-self-center tablet:justify-self-end tablet:pr-6 phone:justify-self-center phone:self-start phone:px-4 phone:pt-22",
+						"flex flex-wrap items-center gap-x-6 gap-y-4 phone:flex-col phone:flex-nowrap phone:items-stretch",
 					),
 				)
 				.children(
-					h.div
+					...invite(model, h),
+					...(isHost
+						? [
+								pressable({
+									element: h.button
+										.key("usual-rules")
+										.id("usual-rules")
+										.class(button({ tone: "quiet", size: "tight" })),
+									// It stays in its place, and so keeps the focus, once there is nothing to put back.
+									disabled: !mayConfigure(model) || isStandard(settings),
+									onPress: Message.ChoseSettings({ settings: standardSettings }),
+								}).children("Usual rules"),
+							]
+						: []),
+					h.p
+						.key("hint")
+						.attr("data-slot", "hint")
+						.class(cn(note, "flex-1 text-right text-pretty text-faded phone:text-center"))
+						.children(hint(lobby, claimed, people.names)),
+					...(isHost
+						? [
+								pressable({
+									element: h.button
+										.key("start-game")
+										.id("start-game")
+										.class(button({ tone: "main", size: "large" })),
+									disabled: busy || !ready,
+									onPress: Message.ClickedStart(),
+								}).children(ready ? `Start game with ${claimed.length} players` : "Start game"),
+							]
+						: []),
+				),
+			...model.placementError.pipe(
+				Option.map(text =>
+					h.p
+						.id("lobby-error")
+						.attr("role", "alert")
 						.class(
 							cn(
-								"flex items-center justify-center gap-6.5 tablet:gap-4 phone:flex-col phone:gap-4",
+								paper,
+								"animate-slip self-end px-4 py-2 font-semibold text-short phone:self-center",
 							),
 						)
-						.children(
-							...invite(model, h),
-							...(lobby.viewer === lobby.host
-								? [
-										pressable({
-											element: h.button
-												.id("start-game")
-												.class(button({ tone: "main", size: "large" })),
-											disabled: busy || !ready,
-											onPress: Message.ClickedStart(),
-										}).children(ready ? `Start game with ${claimed.length} players` : "Start game"),
-									]
-								: []),
-						),
-					h.p
-						.attr("data-slot", "hint")
-						.class(cn(note, "text-center text-faded"))
-						.children(hint(lobby, claimed, people.names)),
-					...model.placementError.pipe(
-						Option.map(text =>
-							h.p
-								.id("lobby-error")
-								.attr("role", "alert")
-								.class(cn(paper, "animate-slip px-4 py-2 font-semibold text-short"))
-								.children(text),
-						),
-						Option.toArray,
-					),
+						.children(text),
 				),
-			corner,
+				Option.toArray,
+			),
+			h.div.class(cn("grid justify-center")).children(corner),
 		)
 }

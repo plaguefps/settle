@@ -23,7 +23,7 @@ import {
 	resolveTheft,
 	TheftIndex,
 } from "./index"
-import { actingView, developmentAttempts } from "./view-fixture"
+import { actingView, developmentAttempts, bankOf } from "./view-fixture"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
@@ -502,7 +502,7 @@ it("takes the last bank card with Plenty and rejects zero bank or oversized aggr
 		cards: { brick: 0, lumber: 0, wool: 0, grain: 0, ore: 1 },
 	})
 
-	expect(actingView(done).bank).toEqual({
+	expect(bankOf(done)).toEqual({
 		brick: 0,
 		lumber: 0,
 		wool: 0,

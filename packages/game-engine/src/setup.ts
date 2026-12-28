@@ -1,6 +1,8 @@
 import { Board, EdgeId, Resource, VertexId } from "@settle/game-model"
-import { Array, Option, Record, Result, Schema } from "effect"
+import { Array, Effect, Option, Record, Result, Schema } from "effect"
+import { bankInView, BankPiles, deckSize } from "./bank"
 import { SeatColor, seats } from "./roster"
+import { GameRules, standardRules } from "./rules"
 
 export const SeatCount = Schema.Literals([3, 4])
 
@@ -41,6 +43,8 @@ export type SetupAttempt = typeof SetupAttempt.Type
 
 const Snapshot = Schema.Struct({
 	board: Board,
+	/** What the game after this placement is played by. Setups stored before tables chose have the usual rules. */
+	rules: GameRules.pipe(Schema.withDecodingDefaultKey(Effect.succeed(standardRules))),
 	seatCount: SeatCount,
 	generation: SetupGeneration,
 	placements: Schema.Array(SetupPlacement).check(Schema.isBetweenLength(0, 16)),
@@ -216,8 +220,15 @@ type CreateSetupInput = {
 	readonly generation: SetupGeneration
 }
 
+/** An empty setup for the usual game. */
 export const createSetup = (args: CreateSetupInput): Setup =>
-	Setup.make({ ...args, placements: [] })
+	Setup.make({ ...args, rules: standardRules, placements: [] })
+
+/** The same setup, for a game by the rules a table chose. */
+export const withRules =
+	(rules: GameRules) =>
+	(setup: Setup): Setup =>
+		Setup.make({ ...setup, rules })
 
 type AttemptPlacementInput = {
 	readonly setup: Setup
@@ -337,8 +348,11 @@ export const SetupView = Schema.Struct({
 	generation: SetupGeneration,
 	progress: PlacementProgress,
 	own: Schema.Struct({ id: SeatId, hand: ResourceHand }),
-	/** The cards left in the bank. */
-	bank: ResourceHand,
+	/** The cards left in the bank, or none where the rules hide them. */
+	bank: Schema.Option(ResourceHand),
+	/** The development cards nobody has bought, or none where the rules hide them. */
+	deck: Schema.Option(Schema.Int),
+	piles: BankPiles,
 	seats: Schema.Array(
 		Schema.Struct({
 			id: SeatId,
@@ -379,11 +393,15 @@ export const projectPlacement = ({ setup, viewer }: ProjectPlacementInput): Setu
 				? progress
 				: { kind: "waiting", seat: progress.seat, round: progress.round, placement: progress.kind },
 		own: { id: viewer, hand: own.value.hand },
-		bank: Record.map(
-			{ brick: 19, lumber: 19, wool: 19, grain: 19, ore: 19 },
-			(count, resource) =>
-				count - Array.reduce(view.seats, 0, (sum, seat) => sum + seat.hand[resource]),
-		),
+		...bankInView({
+			rules: setup.rules,
+			cards: Record.map(
+				{ brick: 19, lumber: 19, wool: 19, grain: 19, ore: 19 },
+				(count, resource) =>
+					count - Array.reduce(view.seats, 0, (sum, seat) => sum + seat.hand[resource]),
+			),
+			deck: deckSize,
+		}),
 		seats: Array.map(view.seats, seat => ({
 			id: seat.id,
 			color: seat.color,

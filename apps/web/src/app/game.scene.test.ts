@@ -1035,7 +1035,9 @@ describe("the bank and the pieces left", () => {
 			)
 
 		const game = purchaseGame()
-		const { bank: cards, deck } = projectFor({ game, viewer: "B" })
+		const { bank: held, deck } = projectFor({ game, viewer: "B" })
+		const cards = Option.getOrThrow(held)
+		const unsold = Option.getOrThrow(deck)
 
 		for (const seat of everySeat)
 			tab(fakeRoom(playing(game)), seat, s =>
@@ -1045,10 +1047,35 @@ describe("the bank and the pieces left", () => {
 						`${Array.join(
 							Array.map(Resource.literals, resource => `${resource}${cards[resource]}`),
 							"",
-						)}development cards${deck}`,
+						)}development cards${unsold}`,
 					)
 					.pipe(showsLeft(13, 3, 4)),
 			)
+	})
+
+	it("shows how thick each pile is, and no count where the rules hide them", () => {
+		const game = purchaseGame()
+		const { piles } = projectFor({ game, viewer: "B" })
+
+		const hidden = Game.make({ ...game, rules: { ...game.rules, bankHidden: true } })
+
+		for (const table of [game, hidden])
+			for (const seat of everySeat)
+				tab(fakeRoom(playing(table)), seat, s => {
+					for (const resource of Resource.literals)
+						s.expect(css(`[data-resource="${resource}"] [data-pile-size]`)).toHaveAttribute(
+							"data-pile-size",
+							String(piles[resource]),
+						)
+
+					return s
+						.expect(css('[data-pile="development"] [data-pile-size]'))
+						.toHaveAttribute("data-pile-size", String(piles.development))
+				})
+
+		tab(fakeRoom(playing(hidden)), "B", s =>
+			s.expect(bank).toHaveText(/^lumber[^\d?]*development cardsa thick pile$/),
+		)
 	})
 
 	it("counts a piece down when it is built", () => {

@@ -1,14 +1,16 @@
 import type { LastAction, RoomStage } from "@settle/protocol"
 import {
+	BuildingCosts,
 	type CardVector,
 	DevelopmentCard,
+	DevelopmentCost,
 	type PlayerView,
 	SeatId,
 	terrainResource,
 } from "@settle/game-engine"
 import { type Board, HexId, Resource } from "@settle/game-model"
 import { Array, Equal, Option, Schema } from "effect"
-import { cardsOf } from "../../lib/cards"
+import { cardsOf, noCards } from "../../lib/cards"
 import { boughtCard, offerOf, tradeOf } from "./log"
 
 /** Where a card leaves from or lands. */
@@ -254,6 +256,67 @@ type ExchangedInput = {
 	readonly paid: CardVector
 }
 
+type PaidInput = Pick<FlightsOfInput, "action"> & {
+	readonly old: PlayStage
+	readonly next: PlayStage
+	/** What the tiles owe for the move, if anything. */
+	readonly claims: ReadonlyArray<Route>
+}
+
+/** What a player paid for the pieces that `next` has and `old` does not. */
+const builtFor = (old: PlayerView, next: PlayerView): CardVector => {
+	const cities = (view: PlayerView) =>
+		Array.filter(view.buildings, ({ kind }) => kind === "city").length
+
+	const built =
+		next.roads.length > old.roads.length
+			? "road"
+			: cities(next) > cities(old)
+				? "city"
+				: "settlement"
+
+	return BuildingCosts[built]
+}
+
+/**
+ * What a hidden bank paid, below zero where it was paid, from what every seat sees: what the move
+ * itself says it gave and took, the price of a purchase, and the cards the tiles owe for a second
+ * settlement, which the bank can always pay.
+ */
+const paidUnseen = ({ old, next, claims, action }: PaidInput): CardVector => {
+	const said = Option.flatMap(action, ({ exchange }) => exchange)
+
+	if (Option.isSome(said))
+		return cardsOf(resource => said.value.receive[resource] - said.value.give[resource])
+
+	if (claims.length > 0)
+		return cardsOf(resource => Array.filter(claims, ({ card }) => card === resource).length)
+
+	if (Option.isNone(action) || old.kind !== "playing" || next.kind !== "playing") return noCards
+
+	switch (action.value.kind) {
+		case "build": {
+			const cost = builtFor(old.view, next.view)
+
+			return cardsOf(resource => -cost[resource])
+		}
+
+		case "buy-development":
+			return cardsOf(resource => -DevelopmentCost[resource])
+		default:
+			return noCards
+	}
+}
+
+/** What the bank paid between two views, below zero where it was paid. */
+const paidBetween = (input: PaidInput): CardVector =>
+	Option.all([input.old.view.bank, input.next.view.bank]).pipe(
+		Option.match({
+			onNone: () => paidUnseen(input),
+			onSome: ([before, after]) => cardsOf(resource => before[resource] - after[resource]),
+		}),
+	)
+
 /** The cards a player's move sent to or from the bank, or from one player to another. */
 const exchanged = ({ old, next, action, paid }: ExchangedInput): ReadonlyArray<Leaving> => {
 	const seat = seatSpot(action.seat)
@@ -310,15 +373,21 @@ const leavingBetween = ({
 	if (Option.isNone(before) || before.value.kind === "lobby" || after.kind === "lobby") return []
 
 	const old = before.value
-	const paid = cardsOf(resource => old.view.bank[resource] - after.view.bank[resource])
 	const { hexes } = after.board
 
 	if (old.kind === "setup") {
 		const standing = Array.map(old.view.settlements, ({ vertex }) => vertex)
 
-		const placed = Array.filter(buildingsOf(after), ({ vertex }) => !standing.includes(vertex))
+		// Only a seat's second settlement pays.
+		const placed = Array.filter(
+			buildingsOf(after),
+			({ vertex, seat }) =>
+				!standing.includes(vertex) && Array.some(old.view.settlements, held => held.seat === seat),
+		)
 
-		return inTurn(afterLanding)(paidOf(claimsOn(hexes, placed), paid))
+		const claims = claimsOn(hexes, placed)
+
+		return inTurn(afterLanding)(paidOf(claims, paidBetween({ old, next: after, action, claims })))
 	}
 
 	return Option.match(rolledIn(after, action), {
@@ -328,25 +397,32 @@ const leavingBetween = ({
 				onSome: action =>
 					after.kind === "playing"
 						? [
-								...exchanged({ old, next: after, action, paid }),
+								...exchanged({
+									old,
+									next: after,
+									action,
+									paid: paidBetween({
+										old,
+										next: after,
+										action: Option.some(action),
+										claims: [],
+									}),
+								}),
 								...inTurn(afterLanding)(plaques({ old, next: after })),
 							]
 						: [],
 			}),
-		onSome: number =>
-			inTurn(afterDice)(
-				paidOf(
-					claimsOn(
-						Array.filter(
-							hexes,
-							({ id, face }) =>
-								"number" in face && face.number === number && id !== old.view.robber,
-						),
-						buildingsOf(after),
-					),
-					paid,
+		onSome: number => {
+			const claims = claimsOn(
+				Array.filter(
+					hexes,
+					({ id, face }) => "number" in face && face.number === number && id !== old.view.robber,
 				),
-			),
+				buildingsOf(after),
+			)
+
+			return inTurn(afterDice)(paidOf(claims, paidBetween({ old, next: after, action, claims })))
+		},
 	})
 }
 

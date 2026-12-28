@@ -9,8 +9,15 @@ import {
 	type TurnAttempt,
 } from "@settle/game-engine"
 import { Board, createBaseBoard, Resource } from "@settle/game-model"
-import { type ClientMessage, LastAction, ServerFrame, ServerMessage } from "@settle/protocol"
-import { Array, Effect, Layer, Option, Record, Result, Schema, String as Str } from "effect"
+import {
+	type ClientMessage,
+	LastAction,
+	ServerFrame,
+	ServerMessage,
+	type RoomSettings,
+	standardSettings,
+} from "@settle/protocol"
+import { Array, Effect, Layer, Option, pipe, Record, Result, Schema, String as Str } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import { guest, type Sender } from "../../auth/profile"
 import { absentOf, botsOf, LegacyRoomClock } from "./clock"
@@ -211,7 +218,15 @@ const walk = (seed: number, seatCount: 3 | 4, steps: number) => {
 	const next = random(seed)
 	const layer = entropy(seed)
 	const seats = (["A", "B", "C", "D"] as const).slice(0, seatCount)
-	let room = unwrap(step({ room: lobby(seats), seat: "A", message: { kind: "start", id: 0 } }))
+
+	let room = unwrap(
+		step({
+			room: lobby(seats),
+			seat: "A",
+			message: { kind: "start", id: 0, settings: Option.none() },
+		}),
+	)
+
 	const states = [room]
 	/** The seat, kind, and attempt that produced each state after the first. */
 	const taken: Array<TakenOffer> = []
@@ -390,12 +405,45 @@ type ListedSeat = {
 	readonly handCount: number
 }
 
+/** What an attempt gives the bank and takes from it in front of the whole table. */
+const openly = (attempt: SetupAttempt | TurnAttempt) => {
+	if (!("kind" in attempt)) return Option.none()
+
+	switch (attempt.kind) {
+		case "maritime":
+			return Option.some(attempt.terms)
+		case "play-year-of-plenty":
+			return Option.some({ give: zero, receive: attempt.cards })
+		case "discard":
+			return Option.some({ give: attempt.cards, receive: zero })
+		default:
+			return Option.none()
+	}
+}
+
+/** What a roll says the bank paid all seats together. */
+const paidBy = (before: RoomState, after: RoomState) => {
+	// Only a playing room rolls.
+	if (before.kind !== "playing" || after.kind !== "playing") throw new Error("Expected play")
+
+	const held = (game: Game, resource: Resource) =>
+		Array.reduce(game.seats, 0, (sum, seat) => sum + seat.hand[resource])
+
+	return Option.some({
+		give: zero,
+		receive: Record.map(
+			zero,
+			(_, resource) => held(after.game, resource) - held(before.game, resource),
+		),
+	})
+}
+
 describe("room view values", () => {
 	const encodeFrame = Schema.encodeSync(ServerFrame)
 	const decodeFrame = Schema.decodeSync(ServerFrame)
 	const handEqual = Schema.toEquivalence(CardVector)
 
-	it("sends every seat the same last action: only who acted, the public kind of action, whether the room made it, a trade's partner, and the resource a Monopoly names", () => {
+	it("sends every seat the same last action: only who acted, the public kind of action, whether the room made it, a trade's partner, the resource a Monopoly names, and what a move openly gave the bank or took from it", () => {
 		const seen = new Set<string>()
 
 		for (const { states: walked, taken } of walks)
@@ -408,6 +456,7 @@ describe("room view values", () => {
 							absent: [],
 							bots: [],
 							profiles: [],
+							settings: standardSettings,
 							version: room.version,
 							stage: viewFor({ room, viewer }),
 						}),
@@ -428,10 +477,14 @@ describe("room view values", () => {
 									auto: false,
 									partner: "partner" in attempt ? Option.some(attempt.partner) : Option.none(),
 									resource: "resource" in attempt ? Option.some(attempt.resource) : Option.none(),
+									exchange:
+										kind === "roll"
+											? paidBy(Array.getUnsafe(walked, index - 1), room)
+											: openly(attempt),
 								})),
 					)
 
-					// The field holds the actor, kind, flag, partner and named resource alone: no hand, and no card a seat may not know.
+					// The field holds the actor, kind, flag, partner, named resource and open exchange alone: no hand, and no card a seat may not know.
 					expect(Option.map(snapshot.stage.action, Record.keys)).toEqual(
 						Option.map(snapshot.stage.action, () => [
 							"seat",
@@ -439,6 +492,7 @@ describe("room view values", () => {
 							"auto",
 							"partner",
 							"resource",
+							"exchange",
 						]),
 					)
 					Option.map(snapshot.stage.action, ({ kind }) => seen.add(kind))
@@ -463,6 +517,7 @@ describe("room view values", () => {
 						absent: [],
 						bots: [],
 						profiles: [],
+						settings: standardSettings,
 						version: room.version,
 						stage: viewFor({ room, viewer }),
 					}),
@@ -562,6 +617,7 @@ describe("room discards", () => {
 				absent: [],
 				bots: [],
 				profiles: [],
+				settings: standardSettings,
 				version: room.version,
 				stage: view,
 			})
@@ -618,6 +674,7 @@ describe("room discards", () => {
 						auto: false,
 						partner: Option.none(),
 						resource: Option.none(),
+						exchange: openly(second.attempt),
 					}),
 				)
 
@@ -791,6 +848,7 @@ describe("room seat authority", () => {
 						absent: [],
 						bots: [],
 						profiles: [],
+						settings: standardSettings,
 						version: room.version,
 						stage,
 					}),
@@ -818,7 +876,13 @@ describe("room lobby", () => {
 			Result.fail({ kind: "seat-taken" }),
 		)
 		expect(
-			Result.isSuccess(step({ room: assigned.room, seat: "A", message: { kind: "start", id: 1 } })),
+			Result.isSuccess(
+				step({
+					room: assigned.room,
+					seat: "A",
+					message: { kind: "start", id: 1, settings: Option.none() },
+				}),
+			),
 		).toBe(true)
 	})
 
@@ -852,7 +916,13 @@ describe("room lobby", () => {
 		})
 
 		expect(
-			Result.isSuccess(step({ room: others, seat: "A", message: { kind: "start", id: 2 } })),
+			Result.isSuccess(
+				step({
+					room: others,
+					seat: "A",
+					message: { kind: "start", id: 2, settings: Option.none() },
+				}),
+			),
 		).toBe(true)
 	})
 
@@ -894,7 +964,11 @@ describe("room lobby", () => {
 		expect(claim(room, "C", hashOf("C"), [hashOf("B"), hashOf("A")])).toEqual(ambiguous)
 
 		const started = unwrap(
-			step({ room: lobby(["A", "B", "C"]), seat: "A", message: { kind: "start", id: 4 } }),
+			step({
+				room: lobby(["A", "B", "C"]),
+				seat: "A",
+				message: { kind: "start", id: 4, settings: Option.none() },
+			}),
 		)
 
 		expect(claim(started, "D", hashOf("D"), [hashOf("A"), hashOf("C")])).toEqual(ambiguous)
@@ -902,7 +976,11 @@ describe("room lobby", () => {
 
 	it("returns a held seat after the game starts", () => {
 		const started = unwrap(
-			step({ room: lobby(["A", "B", "C"]), seat: "A", message: { kind: "start", id: 3 } }),
+			step({
+				room: lobby(["A", "B", "C"]),
+				seat: "A",
+				message: { kind: "start", id: 3, settings: Option.none() },
+			}),
 		)
 
 		expect(claim(started, "D", hashOf("D"), [hashOf("B")])).toEqual(
@@ -912,7 +990,7 @@ describe("room lobby", () => {
 	})
 
 	it("starts only with three or four claimed seats, by the host", () => {
-		const start = { kind: "start", id: 1 } as const
+		const start = { kind: "start", id: 1, settings: Option.none() } as const
 		expect(step({ room: lobby(["A"]), seat: "A", message: start })).toEqual(
 			Result.fail({ kind: "roster" }),
 		)
@@ -941,6 +1019,27 @@ describe("room lobby", () => {
 		}
 	})
 
+	it("starts only by the settings the host's page showed", () => {
+		const settings = { ...standardSettings, pointsToWin: 5 }
+
+		const configured = unwrap(
+			step({
+				room: lobby(["A", "B", "C"]),
+				seat: "A",
+				message: { kind: "configure", id: 1, settings },
+			}),
+		)
+
+		const start = (seen: Option.Option<RoomSettings>) =>
+			step({ room: configured, seat: "A", message: { kind: "start", id: 2, settings: seen } })
+
+		// A page that has yet to see the change, such as one that just reconnected.
+		expect(start(Option.some(standardSettings))).toEqual(Result.fail({ kind: "settings-changed" }))
+		expect(unwrap(start(Option.some(settings)))).toMatchObject({ kind: "placing", settings })
+		// A page from before there were settings names none.
+		expect(unwrap(start(Option.none()))).toMatchObject({ kind: "placing", settings })
+	})
+
 	it("decodes a persisted state back to an equal state", () => {
 		const roundTrip = (room: RoomState) =>
 			writeStored(room).pipe(
@@ -966,7 +1065,8 @@ describe("room seat removal", () => {
 	const remove = (room: RoomState, seat: SeatId, target: SeatId) =>
 		step({ room, seat, message: { kind: "remove", id: 1, seat: target } })
 
-	const start = (room: RoomState) => step({ room, seat: "A", message: { kind: "start", id: 2 } })
+	const start = (room: RoomState) =>
+		step({ room, seat: "A", message: { kind: "start", id: 2, settings: Option.none() } })
 
 	const placing = unwrap(start(lobby(["A", "B", "C"])))
 
@@ -1099,7 +1199,8 @@ describe("room bots", () => {
 	const remove = (room: RoomState, target: SeatId) =>
 		step({ room, seat: "A", message: { kind: "remove", id: 2, seat: target } })
 
-	const start = (room: RoomState) => step({ room, seat: "A", message: { kind: "start", id: 3 } })
+	const start = (room: RoomState) =>
+		step({ room, seat: "A", message: { kind: "start", id: 3, settings: Option.none() } })
 
 	const newcomer = Str.padStart(64, "0")("e9")
 
@@ -1194,6 +1295,53 @@ describe("room bots", () => {
 			Result.succeed(Option.some("D")),
 		)
 		expect(claim(unwrap(start(room)), "B", newcomer)).toEqual(Result.fail({ kind: "started" }))
+	})
+})
+
+describe("room settings", () => {
+	const chosen: RoomSettings = {
+		pointsToWin: 12,
+		cardLimit: 9,
+		friendlyRobber: true,
+		bankHidden: true,
+		turnSeconds: 90,
+	}
+
+	const configure = (room: RoomState, seat: SeatId = "A") =>
+		step({ room, seat, message: { kind: "configure", id: 1, settings: chosen } })
+
+	const start = (room: RoomState) =>
+		step({ room, seat: "A", message: { kind: "start", id: 2, settings: Option.none() } })
+
+	it("starts with the usual ones, and takes the host's as the next version", () => {
+		const room = lobby(["A", "B", "C"])
+		expect(room.settings).toEqual(standardSettings)
+
+		const configured = unwrap(configure(room))
+		expect(configured).toEqual({ ...room, version: room.version + 1, settings: chosen })
+	})
+
+	it("refuses a guest's, and any once the game has started", () => {
+		const room = lobby(["A", "B", "C"])
+		expect(configure(room, "B")).toEqual(Result.fail({ kind: "not-host" }))
+
+		const started = unwrap(start(room))
+		expect(configure(started)).toEqual(Result.fail({ kind: "wrong-phase" }))
+		expect(configure(started, "B")).toEqual(Result.fail({ kind: "wrong-phase" }))
+	})
+
+	it("plays the game by them, and hides the bank from every seat's view", () => {
+		const configured = unwrap(configure(lobby(["A", "B", "C"])))
+		const placing = unwrap(start(configured))
+
+		// The start above leads to placement.
+		if (placing.kind !== "placing") throw new Error("Expected placement")
+		const { turnSeconds: _turnSeconds, ...rules } = chosen
+		expect(placing.settings).toEqual(chosen)
+		expect(placing.setup.rules).toEqual(rules)
+
+		for (const viewer of ["A", "B", "C"] as const)
+			expect(viewFor({ room: placing, viewer })).toMatchObject({ view: { bank: Option.none() } })
 	})
 })
 
@@ -1306,7 +1454,9 @@ describe("room storage", () => {
 			}),
 		)
 
-		const started = unwrap(step({ room: bots, seat: "A", message: { kind: "start", id: 3 } }))
+		const started = unwrap(
+			step({ room: bots, seat: "A", message: { kind: "start", id: 3, settings: Option.none() } }),
+		)
 
 		for (const seated of [bots, started]) {
 			const text = Effect.runSync(writeStored(seated))
@@ -1410,6 +1560,49 @@ describe("room storage", () => {
 		})
 	})
 
+	it("loads a record written before hosts chose settings with the usual ones", () => {
+		const paid = Option.getOrThrow(
+			Array.findFirst(
+				states,
+				state =>
+					state.kind === "playing" && Option.exists(state.action, ({ kind }) => kind === "roll"),
+			),
+		)
+
+		// A playing state was found above.
+		if (paid.kind !== "playing") throw new Error("Expected a playing room")
+
+		for (const [stored, loaded] of [
+			[room, room],
+			...Array.map(["placing", "playing"] as const, kind => {
+				const first = Option.getOrThrow(Array.findFirst(states, state => state.kind === kind))
+
+				return [first, first] as const
+			}),
+			// Its last action did not yet say what the bank paid.
+			[
+				paid,
+				{
+					...paid,
+					action: Option.map(paid.action, action => ({ ...action, exchange: Option.none() })),
+				},
+			],
+		] as const) {
+			const written = Effect.runSync(writeStored(stored))
+
+			const older = pipe(
+				written,
+				Str.replaceAll(/,?"exchange":\{"give":\{[^{}]*\},"receive":\{[^{}]*\}\}/g, ""),
+				Str.replaceAll(/,?"(?:settings|rules)":\{[^{}]*\}/g, ""),
+			)
+
+			expect(written).toContain('"settings"')
+			expect(Str.includes('"exchange"')(written)).toBe(stored === paid)
+			expect(older).not.toMatch(/"settings"|"rules"|"exchange"/)
+			expect(read(Option.some(older))).toEqual({ kind: "ready", room: loaded })
+		}
+	})
+
 	it("loads a layout 1 record, written before the last action, with no last action", () => {
 		const live = Option.getOrThrow(
 			Array.findFirst(states, state => state.kind === "playing" && Option.isSome(state.action)),
@@ -1439,6 +1632,12 @@ describe("room storage", () => {
 		if (opened.kind !== "playing") throw new Error("Expected a playing room")
 		const { game } = opened
 
+		// Those layouts did not say what a roll paid.
+		const loaded = {
+			...opened,
+			action: Option.map(opened.action, action => ({ ...action, exchange: Option.none() })),
+		}
+
 		// The fixture opens a window that two seats owe.
 		if (game.progress.kind !== "running" || game.progress.activity.kind !== "discarding")
 			throw new Error("Expected a discard window")
@@ -1456,11 +1655,11 @@ describe("room storage", () => {
 		for (const text of [layoutTwo, layoutOne]) expect(occurrencesOf(text, windowText)).toBe(1)
 		const legacy = Str.replace(windowText, queueText)
 
-		expect(read(Option.some(legacy(layoutTwo)))).toEqual({ kind: "ready", room: opened })
+		expect(read(Option.some(legacy(layoutTwo)))).toEqual({ kind: "ready", room: loaded })
 		// Layout 3 already stores the window; it reads with idle clocks and no `auto` move.
 		expect(read(Option.some(reencode({ schema: 3, room: encodeLayoutTwo(opened) })))).toEqual({
 			kind: "ready",
-			room: opened,
+			room: loaded,
 		})
 		expect(read(Option.some(legacy(layoutOne)))).toEqual({
 			kind: "ready",
@@ -1497,6 +1696,7 @@ describe("room storage", () => {
 						absent: [],
 						bots: [],
 						profiles: [],
+						settings: standardSettings,
 						version: rebuilt.room.version,
 						stage: after,
 					}),
@@ -1507,6 +1707,7 @@ describe("room storage", () => {
 						absent: [],
 						bots: [],
 						profiles: [],
+						settings: standardSettings,
 						version: live.version,
 						stage: before,
 					}),
@@ -1539,7 +1740,10 @@ describe("one seat for each account", () => {
 
 	it("does so in a running game, which is closed to everyone else", () => {
 		const three = unwrap(join(joined, hashOf("C"), guest)).room
-		const running = unwrap(step({ room: three, seat: "A", message: { kind: "start", id: 1 } }))
+
+		const running = unwrap(
+			step({ room: three, seat: "A", message: { kind: "start", id: 1, settings: Option.none() } }),
+		)
 
 		expect(unwrap(join(running, hashOf("D"), ada)).seat).toBe("B")
 		expect(join(running, hashOf("D"), guest)).toEqual(Result.fail({ kind: "started" }))

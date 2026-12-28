@@ -4,7 +4,7 @@ Source correspondence baseline: `f9d835fe3edfcfc73b28bf17e270d967d46c3f5e`. Loca
 
 ## Passing checks
 
-- `node .agents/skills/verify-session-formal/scripts/check-all.mjs`: five bounded models pass with their engine, room, and client suites. TLC reports 85 session, 372 request, 17 seven, 37 trade, and 84 development distinct states. These are separate graphs, not an exhaustive combined-game graph.
+- `node .agents/skills/verify-session-formal/scripts/check-all.mjs`: five bounded models pass with their engine, room, and client suites. TLC reports 85 session, 372 request, 18 seven, 37 trade, and 84 development distinct states. These are separate graphs, not an exhaustive combined-game graph.
 - `FORMAL_KEEP_SCRATCH=1 node .agents/skills/verify-session-formal/scripts/check-all.mjs --mutations`: nine model controls violate their invariants, ten source controls fail every named test, and the restored baselines pass.
 - `node .agents/skills/verify-session-formal/scripts/test-cancellation.mjs`: real SIGINT and SIGTERM interruptions leave the working engine (`game.ts`), room (`room-state.ts`), and client (`connections/room.ts`) sources byte-identical.
 - `node .agents/skills/verify-session-formal/scripts/test-install-failure.mjs`: an injected installer failure leaves no temporary workspace.

@@ -1,11 +1,19 @@
 import type { SeatId } from "@settle/game-engine"
-import { roomPaths, type RoomSnapshot } from "@settle/protocol"
-import { Array, Deferred, Effect, Option } from "effect"
+import { ClientFrame, roomPaths, type RoomSnapshot, standardSettings } from "@settle/protocol"
+import { Array, Deferred, Effect, Option, Schema } from "effect"
 import { Locator } from "effect/ui/testing"
 import { afterEach, beforeEach, describe, expect, vi } from "vite-plus/test"
 import { reply } from "../fakes/fake-server"
 import { code, origin, rollGame } from "../fixtures/room-fixture"
 import { byId, happens, opens, openTab, play, refuses, says } from "../harness/room-play"
+
+/** The host starts by the settings the page shows. */
+const startFrame = (id: number) =>
+	Schema.encodeSync(ClientFrame)({
+		kind: "start",
+		id,
+		settings: Option.some(standardSettings),
+	})
 
 const lobby = (
 	viewer: SeatId,
@@ -17,6 +25,7 @@ const lobby = (
 	absent: [],
 	bots,
 	profiles: [],
+	settings: standardSettings,
 	version: 3,
 	stage: {
 		kind: "lobby",
@@ -66,7 +75,7 @@ describe("entry", () => {
 			yield* opens(room.dial(0), lobby("A", ["A", "B", "C"]))
 			yield* tab.expect(byId("invite-link")).toHaveValue(`${origin}/r/${code}`)
 			yield* tab.click("Start game with 3 players")
-			expect(room.dial(0).state.sent).toEqual(['{"kind":"start","id":1}'])
+			expect(room.dial(0).state.sent).toEqual([startFrame(1)])
 			yield* tab.expect(byId("start-game")).toHaveAttribute("aria-disabled", "true")
 		}),
 	)
@@ -98,7 +107,7 @@ describe("entry", () => {
 				'{"kind":"remove","id":2,"seat":"B"}',
 				'{"kind":"add-bot","id":3}',
 				'{"kind":"add-bot","id":4}',
-				'{"kind":"start","id":5}',
+				startFrame(5),
 			])
 		}),
 	)

@@ -145,7 +145,7 @@ const pieceSupply = ({ screen, player, h }: TrayInput) =>
 /** Buys a development card. The pile it comes off lies in the bank, with the count of what is left. */
 const developmentCard = ({ screen, h }: TrayInput) => {
 	const { table, busy } = screen
-	const soldOut = table.kind === "playing" && table.view.deck === 0
+	const soldOut = table.kind === "playing" && table.view.piles.development === 0
 
 	const face = (state: "ready" | "resting") => [
 		h.span

@@ -17,7 +17,7 @@ import {
 	type TurnAttempt,
 	type TurnResult,
 } from "./index"
-import { actingView } from "./view-fixture"
+import { actingView, bankOf } from "./view-fixture"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
@@ -150,7 +150,6 @@ describe("maritime exchanges", () => {
 
 			for (const attempt of actions(game).maritime) {
 				const next = accepted(attemptTurn({ game, attempt }))
-				const before = actingView(game)
 				const after = actingView(next)
 				expect(next.revision).toBe(game.revision + 1)
 				expect(actingView(next).phase).toEqual(actingView(game).phase)
@@ -162,11 +161,11 @@ describe("maritime exchanges", () => {
 					const delta = attempt.terms.receive[resource] - attempt.terms.give[resource]
 					expect([-4, 0, 1]).toContain(delta)
 					expect(next.seats[0]!.hand[resource]).toBe(game.seats[0]!.hand[resource] + delta)
-					expect(after.bank[resource]).toBe(before.bank[resource] - delta)
+					expect(bankOf(next)[resource]).toBe(bankOf(game)[resource] - delta)
 				}
 
 				expect(Array.map(after.seats, seat => seat.supply)).toEqual(
-					Array.map(before.seats, seat => seat.supply),
+					Array.map(actingView(game).seats, seat => seat.supply),
 				)
 				expect(Schema.decodeSync(Game)(Schema.encodeSync(Game)(next))).toEqual(next)
 				expect(Schema.decodeSync(PlayerView)(Schema.encodeSync(PlayerView)(after))).toEqual(after)
@@ -325,7 +324,7 @@ describe("maritime exchanges", () => {
 		reject(empty, trade(empty), "bank-shortage")
 		expect(Array.some(actions(empty).maritime, ({ terms }) => terms.receive.ore > 0)).toBe(false)
 		const last = funds(base, 4, 18)
-		expect(actingView(accepted(attemptTurn({ game: last, attempt: trade(last) }))).bank.ore).toBe(0)
+		expect(bankOf(accepted(attemptTurn({ game: last, attempt: trade(last) }))).ore).toBe(0)
 	})
 	it("stacks exchanges of several resources, each in full sets of its own rate", () => {
 		const generic = first(Array.filter(board.ports, port => port.trade.kind === "generic"))

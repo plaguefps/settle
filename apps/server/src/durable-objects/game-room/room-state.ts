@@ -18,21 +18,27 @@ import {
 	standardDeck,
 	startGame,
 	TheftIndex,
+	withRules,
 	type Dice,
+	type GameRules,
+	type TradeTerms,
+	type TurnAttempt,
 	type TurnResult,
 } from "@settle/game-engine"
-import { Board } from "@settle/game-model"
+import { Board, type Resource } from "@settle/game-model"
 import {
 	type ClientMessage,
 	LastAction,
 	Millis,
 	type Rejection,
 	type RoomRefusal,
+	RoomSettings,
 	RoomVersion,
 	type RoomStage,
 	type SeatProfile,
+	standardSettings,
 } from "@settle/protocol"
-import { Array, Context, Effect, Option, Result, Schema } from "effect"
+import { Array, Context, Effect, Number as Num, Option, Record, Result, Schema } from "effect"
 import { Mac } from "effect/crypto"
 import { avatarKey, Profile, type Sender } from "../../auth/profile"
 import { absentOf, idleClock, LegacyRoomClock, RoomClock } from "./clock"
@@ -115,10 +121,14 @@ const Seats = Schema.Array(Occupant).check(
  */
 const EmptySince = Schema.Option(Millis).pipe(Schema.withDecodingDefaultKey(Effect.succeedNone))
 
+/** What the host chose. Rooms stored before the host could choose have the usual settings. */
+const Settings = RoomSettings.pipe(Schema.withDecodingDefaultKey(Effect.succeed(standardSettings)))
+
 export const Lobby = Schema.Struct({
 	kind: Schema.Literal("lobby"),
 	version: RoomVersion,
 	emptySince: EmptySince,
+	settings: Settings,
 	board: Board,
 	seats: Seats,
 })
@@ -135,6 +145,7 @@ const placingFields = {
 	kind: Schema.Literal("placing"),
 	version: RoomVersion,
 	emptySince: EmptySince,
+	settings: Settings,
 	seats: Seats,
 	setup: Setup,
 }
@@ -145,6 +156,7 @@ const playingFields = {
 	kind: Schema.Literal("playing"),
 	version: RoomVersion,
 	emptySince: EmptySince,
+	settings: Settings,
 	seats: Seats,
 	game: Game,
 }
@@ -244,6 +256,7 @@ const {
 	auto: _auto,
 	partner: _partner,
 	resource: _resource,
+	exchange: _exchange,
 	...legacyActionFields
 } = LastAction.fields
 
@@ -305,6 +318,7 @@ const upgradeLegacy = (room: LegacyRoom): RoomState => {
 								auto: false,
 								partner: Option.none(),
 								resource: Option.none(),
+								exchange: Option.none(),
 							}))
 						: Option.none(),
 				clock: idleClock,
@@ -366,6 +380,7 @@ export const createRoom = ({ board, hash, sender }: CreateRoomInput): RoomState 
 	kind: "lobby",
 	version: 0,
 	emptySince: Option.none(),
+	settings: standardSettings,
 	board,
 	seats: [{ kind: "player", seat: host, hash, ...sender }],
 })
@@ -545,6 +560,27 @@ export const heldSeat = ({
 
 const isSetupAttempt = Schema.is(SetupAttempt)
 
+const settingsEqual = Schema.toEquivalence(RoomSettings)
+
+/** The part of the settings the engine plays by. */
+const rulesOf = ({ turnSeconds: _turnSeconds, ...rules }: RoomSettings): GameRules => rules
+
+const none = { brick: 0, lumber: 0, wool: 0, grain: 0, ore: 0 }
+
+/** What a move openly gave the bank and took from it. */
+const exchangeOf = (attempt: TurnAttempt): Option.Option<TradeTerms> => {
+	switch (attempt.kind) {
+		case "maritime":
+			return Option.some(attempt.terms)
+		case "play-year-of-plenty":
+			return Option.some({ give: none, receive: attempt.cards })
+		case "discard":
+			return Option.some({ give: attempt.cards, receive: none })
+		default:
+			return Option.none()
+	}
+}
+
 type StepInput = {
 	readonly room: RoomState
 	readonly seat: SeatId
@@ -562,6 +598,9 @@ export const step = ({ room, seat, message }: StepInput): Result.Result<RoomStat
 		if (room.kind !== "lobby") return Result.fail({ kind: "wrong-phase" })
 
 		if (seat !== host) return Result.fail({ kind: "not-host" })
+
+		if (Option.exists(message.settings, seen => !settingsEqual(seen, room.settings)))
+			return Result.fail({ kind: "settings-changed" })
 		const claimed = Array.map(room.seats, occupant => occupant.seat)
 
 		const seated = (seatCount: 3 | 4) =>
@@ -580,10 +619,25 @@ export const step = ({ room, seat, message }: StepInput): Result.Result<RoomStat
 			kind: "placing",
 			version: next(room.version),
 			emptySince: room.emptySince,
+			settings: room.settings,
 			seats: room.seats,
-			setup: createSetup({ board: room.board, seatCount: seatCount.value, generation: 0 }),
+			setup: withRules(rulesOf(room.settings))(
+				createSetup({ board: room.board, seatCount: seatCount.value, generation: 0 }),
+			),
 			clock: idleClock,
 			absent: [],
+		})
+	}
+
+	if (message.kind === "configure") {
+		if (room.kind !== "lobby") return Result.fail({ kind: "wrong-phase" })
+
+		if (seat !== host) return Result.fail({ kind: "not-host" })
+
+		return Result.succeed({
+			...room,
+			version: next(room.version),
+			settings: message.settings,
 		})
 	}
 
@@ -639,6 +693,7 @@ export const step = ({ room, seat, message }: StepInput): Result.Result<RoomStat
 					kind: "playing",
 					version: next(room.version),
 					emptySince: room.emptySince,
+					settings: room.settings,
 					seats: room.seats,
 					game,
 					action: Option.none(),
@@ -666,6 +721,7 @@ export const step = ({ room, seat, message }: StepInput): Result.Result<RoomStat
 			auto: false,
 			partner: attempt.kind === "confirm-trade" ? Option.some(attempt.partner) : Option.none(),
 			resource: attempt.kind === "play-monopoly" ? Option.some(attempt.resource) : Option.none(),
+			exchange: exchangeOf(attempt),
 		}),
 	})
 }
@@ -741,6 +797,23 @@ const drawOnce = Effect.fn(function* (game: Game) {
 	return Option.some(result.game)
 })
 
+type PlayingRoom = Extract<RoomState, { kind: "playing" }>
+
+/** The room's last action, with what the bank paid when it was a roll. Only the dice tell that. */
+const withPayment = (before: PlayingRoom, after: Game) => {
+	const held = (game: Game, resource: Resource) =>
+		Num.sumAll(Array.map(game.seats, ({ hand }) => hand[resource]))
+
+	const receive = Record.map(
+		none,
+		(_, resource) => held(after, resource) - held(before.game, resource),
+	)
+
+	return Option.map(before.action, action =>
+		action.kind === "roll" ? { ...action, exchange: Option.some({ give: none, receive }) } : action,
+	)
+}
+
 /**
  * Resolves every pending draw inside the current event, so no pending or
  * failed entropy state is ever stored or sent.
@@ -752,7 +825,7 @@ export const settle = Effect.fn(function* (room: RoomState) {
 	for (;;) {
 		const resolved = yield* drawOnce(game)
 
-		if (Option.isNone(resolved)) return { ...room, game }
+		if (Option.isNone(resolved)) return { ...room, game, action: withPayment(room, game) }
 		game = resolved.value
 	}
 })

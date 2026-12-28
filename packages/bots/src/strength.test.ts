@@ -181,7 +181,7 @@ describe("winning this turn", () => {
 
 	it("starts no run that the bank cannot finish", () => {
 		const view = nine({ ore: 3, grain: 1, wool: 4 })
-		const bank = { ...view.view.bank, grain: 0 }
+		const bank = Option.map(view.view.bank, cards => ({ ...cards, grain: 0 }))
 
 		expect(act({ ...view, view: { ...view.view, bank } })).not.toMatchObject({
 			terms: { receive: { grain: 1 } },
@@ -271,6 +271,15 @@ describe("sevens", () => {
 
 		expect(risk(cards({ wool: 7 }))).toBe(0)
 		expect(risk(cards({ wool: 12 }))).toBeGreaterThan(risk(cards({ wool: 8 })))
+	})
+
+	it("counts the limit the table chose", () => {
+		const view = laidOut({})
+		const rules = { ...view.view.rules, cardLimit: 12 }
+		const risk = exposure(contextOf({ ...view, view: { ...view.view, rules } }))
+
+		expect(risk(cards({ wool: 12 }))).toBe(0)
+		expect(risk(cards({ wool: 13 }))).toBeGreaterThan(0)
 	})
 })
 

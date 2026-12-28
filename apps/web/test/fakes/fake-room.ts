@@ -24,6 +24,7 @@ import {
 	type RoomSnapshot,
 	type RoomStage,
 	type ServerMessage,
+	standardSettings,
 } from "@settle/protocol"
 import { Array, Option, Predicate, Result, Schema, String as Str } from "effect"
 import { Component, Renderer } from "effect/ui"
@@ -32,6 +33,7 @@ import { ShowNews } from "../../src/app/events/news"
 import { Message } from "../../src/app/message"
 import { AwaitReply, SendFrame, type AppModel } from "../../src/app/root"
 import { PlaySounds, StopSound } from "../../src/audio/player"
+import { noCards } from "../../src/lib/cards"
 import { seatedWith } from "../fixtures/room-fixture"
 import { fold, type Issued } from "../harness/fold"
 import { landCards, refOf, type Tab } from "../harness/scene"
@@ -152,6 +154,7 @@ export const rollingRoom = ({ table: initial, dice, watching }: RollingRoomInput
 		absent: [],
 		bots: [],
 		profiles: [],
+		settings: standardSettings,
 		version,
 		stage: stageOf(table, viewer, action),
 	})
@@ -291,6 +294,12 @@ export const rollingRoom = ({ table: initial, dice, watching }: RollingRoomInput
 										frame.attempt.kind === "play-monopoly"
 											? Option.some(frame.attempt.resource)
 											: Option.none(),
+									exchange:
+										frame.attempt.kind === "maritime"
+											? Option.some(frame.attempt.terms)
+											: frame.attempt.kind === "discard"
+												? Option.some({ give: frame.attempt.cards, receive: noCards })
+												: Option.none(),
 								})
 							: Option.none()
 

@@ -13,6 +13,7 @@ import { describe, expect, it } from "vite-plus/test"
 import { purchaseGame } from "../../test/fixtures/game-fixture"
 import { code, frameOf, origin, rollGame, seatedWith } from "../../test/fixtures/room-fixture"
 import { fold } from "../../test/harness/fold"
+import { standardSound } from "../audio/settings"
 import { AppNoDeps } from "./application"
 import { describeChange, line, lineText, logLimit } from "./events/log"
 import { ShowNews } from "./events/news"
@@ -86,7 +87,7 @@ const story = (start: AppModel, steps: (s: Steps) => void) =>
 			Story.make(AppNoDeps, {
 				origin,
 				code: Option.some(code),
-				muted: false,
+				sound: standardSound,
 				signInError: Option.none(),
 			}),
 			s => steps(s.given(start)),

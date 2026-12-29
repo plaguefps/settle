@@ -49,6 +49,8 @@ On your turn the board marks every place you may build. Click or tap one to plac
 
 For keyboard play, focus moves to the board's places when it is your turn. Press Tab to go through them, and Enter or Space to choose one. A screen reader hears each place by the terrain around it, such as `Settlement: forest 8, hills 5`.
 
+The loudspeaker in the corner opens the volume of the sound effects and a mute. ArrowUp and ArrowDown change the volume from anywhere in a room.
+
 Seats place in forward order, then reverse order. Each seat places two settlements and two roads. The second settlement grants resources from adjacent productive hexes immediately.
 
 ## Turns

@@ -13,6 +13,12 @@ export const focusRing = cn(
 	"focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-focus",
 )
 
+/** A quiet control in the table's corner. */
+export const cornerButton = cn(
+	focusRing,
+	"inline-flex min-h-11 items-center rounded-lg px-2 font-bold whitespace-nowrap underline decoration-ink/30 decoration-2 underline-offset-4 active:scale-97",
+)
+
 /** Painted wood: a button has a side, and a press pushes it into the table. */
 export const button = cva(
 	cn(

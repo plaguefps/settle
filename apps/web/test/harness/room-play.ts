@@ -5,6 +5,7 @@ import { HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
 import { App } from "../../src/app/application"
 import { type AudioEvent } from "../../src/audio/player"
+import { standardSound } from "../../src/audio/settings"
 import { reply, server, type Sent } from "../fakes/fake-server"
 import { fakeSocket, type FakeSocket } from "../fakes/fake-socket"
 import { origin } from "../fixtures/room-fixture"
@@ -25,7 +26,7 @@ export type ScriptedRoom = {
 	readonly accounts: Array<Effect.Effect<Response>>
 	/** The ids of the rendered elements the page focused, oldest first. */
 	readonly focused: ReadonlyArray<string>
-	/** The audio events played, stopped, or muted by the page, oldest first. */
+	/** The audio events played and stopped, and the volumes set, by the page, oldest first. */
 	readonly sounds: ReadonlyArray<AudioEvent>
 }
 
@@ -95,8 +96,11 @@ const scripted = (flush: TestHost.Flush) => {
 
 /** Mounts the real app, as a tab at `/` or at a room's invite link. */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a fixture, called with both arguments.
-export const openTab = (code: Option.Option<RoomCode>, signInError = Option.none<string>()) =>
-	HtmlPlay.make(App, { origin, code, muted: false, signInError })
+export const openTab = (
+	code: Option.Option<RoomCode>,
+	signInError = Option.none<string>(),
+	sound = standardSound,
+) => HtmlPlay.make(App, { origin, code, sound, signInError })
 
 /** The room sends `messages` on `socket`, in order. */
 export const says = (socket: FakeSocket, ...messages: ReadonlyArray<ServerMessage>) =>

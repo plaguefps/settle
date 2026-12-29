@@ -45,6 +45,12 @@ Open each with `preview_open({url, reuseExistingTab:false, open:false})` and kee
 - Reload: reloading a tab mid-game returns the same seat, board, and hand with no join step. Its log restarts with `You rejoined the game` and lists nothing earlier; the next move adds its own lines.
 - Idle: after 40 seconds idle, an action still applies in every tab, with no reconnect notice.
 
+## Sound
+
+The corner of the lobby and of the table has `#sound-open`, a loudspeaker with the volume beside it (`[data-slot=volume]`: `80%`, or `Off` while muted). It opens a slip with the slider `#volume`, in steps of 10, and the switch `#mute`. A new browser starts at 80%. The browser keeps both in `localStorage` under `settle:sound`, and one that was muted before that key existed (`settle:muted`) stays muted.
+
+Anywhere in a room, ArrowUp and ArrowDown change the volume by one step, also where the page scrolls (Page Up, Page Down, Space, Home and End still scroll it). They leave it alone on a focused slider, which they move, while the Game Log is open, which they scroll, and with Shift, Ctrl, Alt or Meta held. ArrowUp ends a mute at the volume from before. Once a change stands, one card tick plays at the new volume, and `#volume-status` says it to a screen reader, except while the slip is open, where the slider does. The page that starts a room has no corner and no such keys. `apps/web/test/verify-rooms.mjs` with `ROOM_JOURNEY=setup` drives the keys, the mute and a reload in the lobby.
+
 ## Clocks
 
 `#clock-status` beside the dice is the time left for what the status says. It is a shrinking wedge, with the seconds in figures once few are left; its text always reads such as `7s`. While a discard or robber clock runs it shows that one, and the paused turn clock is not shown. During an offer the turn clock runs on, and it shows whichever of the two ends first. Every tab shows the same time. It is empty while a bot decides, and after the game.

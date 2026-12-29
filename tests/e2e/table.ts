@@ -10,6 +10,7 @@ import {
 } from "@settle/server/test/in-process"
 import { App, codeOf } from "@settle/web/src/app/application"
 import { type AudioEvent } from "@settle/web/src/audio/player"
+import { standardSound } from "@settle/web/src/audio/settings"
 import site from "@settle/web/src/worker"
 import { fakeSocket, type FakeSocket } from "@settle/web/test/fakes/fake-socket"
 import { browser as browserLayer, byId, everyFlush, flushes } from "@settle/web/test/harness/play"
@@ -173,7 +174,7 @@ const openTable = Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(App, {
 				origin,
 				code: codeOf(path),
-				muted: false,
+				sound: standardSound,
 				signInError: Option.none(),
 			}).pipe(
 				Effect.provide(

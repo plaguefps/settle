@@ -2,6 +2,7 @@ import { SeatId, TurnAttempt } from "@settle/game-engine"
 import { MessageId, RoomCode, RoomSettings, ServerMessage } from "@settle/protocol"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
+import { Volume } from "../audio/settings"
 import { BoardAttempt } from "./table/board-attempt"
 
 export const BuildKind = Schema.Literals(["road", "settlement", "city"])
@@ -50,7 +51,14 @@ export const Message = UiSchema.TaggedEnum({
 	ClickedReconnect: {},
 	ClickedReloadRoom: {},
 	ClickedCopyInvite: {},
-	ClickedToggleMute: {},
+	ToggledSound: { open: Schema.Boolean },
+	/** An arrow key, from anywhere in a room. */
+	PressedLouder: {},
+	PressedQuieter: {},
+	MovedVolume: { volume: Volume },
+	/** The slider was let go, so its volume is heard once. */
+	ReleasedVolume: {},
+	ToggledMute: { muted: Schema.Boolean },
 	/** Signing in or out went wrong, and why. */
 	FailedAccount: { text: Schema.String },
 	CopiedInvite: { copied: Schema.Boolean },

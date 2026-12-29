@@ -7,6 +7,7 @@ import { code, frameOf, origin, rollGame, seatedWith } from "../../../test/fixtu
 import { AppNoDeps } from "../../app/application"
 import { ShowNews } from "../../app/events/news"
 import { Message } from "../../app/message"
+import { standardSound } from "../../audio/settings"
 import { ClockPanel, secondsLeft } from "./clock"
 
 const roll: DecisionClock = {
@@ -142,7 +143,7 @@ describe("clock countdown", () => {
 				const s = yield* Story.make(App, {
 					origin,
 					code: Option.some(code),
-					muted: false,
+					sound: standardSound,
 					signInError: Option.none(),
 				})
 
@@ -160,7 +161,7 @@ describe("clock countdown", () => {
 				const s = yield* Story.make(App, {
 					origin,
 					code: Option.some(code),
-					muted: false,
+					sound: standardSound,
 					signInError: Option.none(),
 				})
 

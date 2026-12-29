@@ -14,13 +14,7 @@ import { dicePair } from "../table/dice"
 import { developmentPicture } from "../ui/glyph"
 import { seatMark } from "../ui/seat-mark"
 import { seatName } from "../ui/seat-name"
-import { cardFaces, focusRing, matTitle, paper } from "../ui/styles"
-
-/** A quiet control in the table's corner. */
-export const cornerButton = cn(
-	focusRing,
-	"inline-flex min-h-11 items-center rounded-lg px-2.5 font-bold whitespace-nowrap underline decoration-ink/30 decoration-2 underline-offset-4 active:scale-97",
-)
+import { cardFaces, cornerButton, focusRing, matTitle, paper } from "../ui/styles"
 
 type GameLogInput = {
 	readonly log: ReadonlyArray<LogEntry>
@@ -30,7 +24,7 @@ type GameLogInput = {
 }
 
 /** Every card in the log is this high. */
-const cardSize = cn("h-8")
+const cardSize = cn("h-7.5")
 
 const back = cn(cardSize, "aspect-card flex-none rounded-md border-2 border-white shadow-card")
 
@@ -49,17 +43,19 @@ type PartInput = Omit<GameLogInput, "log"> & {
 /** Something in a line: words, or an element. */
 type Drawn = View.Content<Message> | string
 
-/** A picture beside its word, on one line with it. */
-const beside = cn("inline-flex items-center gap-1.5 align-middle font-semibold text-ink")
+/** A picture beside its word, on one line with it. The picture is as high as a line, and the word keeps to its own. */
+const beside = cn("font-semibold whitespace-nowrap text-ink")
+
+const picture = cn("ml-1.5 inline-flex align-middle")
 
 /** A picture in place of its words. */
-const drawn = ({ said, h }: Pick<PartInput, "said" | "h">, picture: ReadonlyArray<Drawn>) =>
+const drawn = ({ said, h }: Pick<PartInput, "said" | "h">, art: ReadonlyArray<Drawn>) =>
 	h.span.children(
 		h.span.class(cn("sr-only")).children(said),
 		h.span
 			.attr("aria-hidden", "true")
 			.class(cn("inline-flex flex-wrap items-center gap-0.75 align-middle"))
-			.children(...picture),
+			.children(...art),
 	)
 
 const partView = ({ part, said, people, h }: PartInput): Drawn => {
@@ -87,20 +83,26 @@ const partView = ({ part, said, people, h }: PartInput): Drawn => {
 		case "hidden":
 			return drawn({ said, h }, backs(h, part.count))
 		case "piece":
-			return h.span
-				.class(beside)
-				.children(
-					said,
-					h.span
-						.class(cn("block h-8 w-8.5"))
-						.children(pieceArt(h, part.piece, seatColors[part.seat])),
-				)
+			return h.span.class(beside).children(
+				said,
+				h.span
+					.class(
+						cn(
+							picture,
+							// A road lies low in the box the pieces share, and is the smallest in it.
+							part.piece === "road" ? "-my-1 h-9.5 w-10 -translate-y-1" : "h-7.5 w-8",
+						),
+					)
+					.children(pieceArt(h, part.piece, seatColors[part.seat])),
+			)
 		case "development":
-			return h.span.class(cn(beside, "whitespace-nowrap")).children(
+			return h.span.class(beside).children(
 				said,
 				h.span
 					.attr("aria-hidden", "true")
-					.class(cn(back, "overflow-hidden", part.card === "unknown" ? "dev-back" : "bg-ink"))
+					.class(
+						cn(picture, back, "overflow-hidden", part.card === "unknown" ? "dev-back" : "bg-ink"),
+					)
 					.children(...(part.card === "unknown" ? [] : [developmentPicture(h, part.card)])),
 			)
 		case "dice":
@@ -108,13 +110,13 @@ const partView = ({ part, said, people, h }: PartInput): Drawn => {
 				said,
 				h.span
 					.attr("aria-hidden", "true")
-					.class(cn("inline-flex gap-1.5 text-24 leading-none"))
+					.class(cn(picture, "gap-1.5 text-22 leading-none"))
 					.children(...dicePair({ dice: part.dice, thrown: false, h })),
 			)
 		case "robber":
 			return h.span
 				.class(beside)
-				.children(said, h.span.class(cn("block h-8 w-6")).children(robberArt(h)))
+				.children(said, h.span.class(cn(picture, "h-7.5 w-6")).children(robberArt(h)))
 		case "award":
 			return drawn({ said, h }, [awardPlaque({ card: part.award, h })])
 	}
@@ -129,7 +131,7 @@ const logRow = ({ parts, viewer, people, h }: Omit<GameLogInput, "log"> & { part
 	const subject = Option.filter(Array.head(parts), part => part.kind === "seat")
 
 	return [
-		h.span.class(cn("grid h-9 w-7.5 flex-none place-items-center")).children(
+		h.span.class(cn("grid h-8.5 w-7.5 flex-none place-items-center")).children(
 			...subject.pipe(
 				Option.map(({ seat }) =>
 					seatMark({ color: seatColors[seat], picture: people.picture(seat), over: false, h }),
@@ -137,7 +139,7 @@ const logRow = ({ parts, viewer, people, h }: Omit<GameLogInput, "log"> & { part
 				Option.toArray,
 			),
 		),
-		h.span.class(cn("min-w-0 flex-1 leading-9 wrap-anywhere")).children(
+		h.span.class(cn("min-w-0 flex-1 leading-8.5 wrap-anywhere")).children(
 			...Array.flatMap(parts, (part, index): ReadonlyArray<Drawn> => {
 				const said = says(part, index)
 

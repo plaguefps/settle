@@ -378,6 +378,42 @@ const scrollsOverSliders = (page, guest) =>
 		yield* p(() => page.setViewportSize(desktop))
 	})
 
+/** The arrow keys set the volume, except on a slider, which they move, and the next visit keeps it. */
+const arrowsSetVolume = (page, guest) =>
+	Effect.gen(function* () {
+		const shows = level =>
+			p(() => page.locator(`#sound-open [data-slot=volume]:text-is("${level}")`).waitFor())
+
+		const press = key => p(() => page.keyboard.press(key))
+
+		yield* shows("80%")
+		yield* press("ArrowDown")
+		yield* shows("70%")
+
+		const points = page.locator("#points-to-win")
+		yield* p(() => points.focus())
+		yield* press("ArrowUp")
+		yield* p(() =>
+			guest.locator('#points-to-win-name + [data-slot=setting]:text-is("11 points")').waitFor(),
+		)
+		yield* shows("70%")
+		yield* press("End")
+		yield* press("ArrowUp")
+		yield* shows("70%")
+		yield* p(() => page.locator("#usual-rules").click())
+
+		yield* p(() => page.locator("#sound-open").click())
+		yield* p(() => page.locator("#mute").click())
+		yield* shows("Off")
+		yield* press("Escape")
+		yield* p(() => page.reload())
+		yield* shows("Off")
+		yield* press("ArrowUp")
+		yield* shows("70%")
+		yield* press("ArrowUp")
+		yield* shows("80%")
+	})
+
 const openRoom = (browser, count) =>
 	Effect.gen(function* () {
 		const seats = []
@@ -413,6 +449,8 @@ const openRoom = (browser, count) =>
 
 		if (browserName === "chromium" && journey === "setup" && count === 3)
 			yield* scrollsOverSliders(host, seats[1].page)
+
+		if (journey === "setup" && count === 3) yield* arrowsSetVolume(host, seats[1].page)
 
 		yield* p(() =>
 			host.getByRole("button", { name: `Start game with ${count} players`, exact: true }).click(),

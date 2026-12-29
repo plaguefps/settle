@@ -14,21 +14,9 @@ concurrency:
 
 jobs:
   verify:
-    name: ${{ matrix.name }}
+    name: Verify
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Check
-            run: vp check --deny-warnings
-          - name: Test
-            run: vpr test:unit
-          - name: Test (e2e)
-            run: vpr test:e2e
-          - name: Build
-            run: vpr build
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -38,45 +26,36 @@ jobs:
           cache: true
           run-install: false
       - run: vp install --frozen-lockfile
+      - run: vp check --deny-warnings
+      # Each of these runs even when one before it fails, so that one run shows every failure.
+      - if: ${{ !cancelled() }}
+        run: vpr build
       # The server's tests start the whole stack, whose accounts live in a local database.
-      - if: matrix.name == 'Test'
+      - if: ${{ !cancelled() }}
         run: tools/ci/install-sqld.sh
-      - run: ${{ matrix.run }}
-
-  # The image the browser jobs run in has no `xz` to unpack the database server with.
-  sqld:
-    name: Database server
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - run: tools/ci/install-sqld.sh
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: sqld
-          path: ~/.turso/sqld
-          if-no-files-found: error
-          retention-days: 1
+      - if: ${{ !cancelled() }}
+        run: vpr test:unit
+      - if: ${{ !cancelled() }}
+        run: vpr test:e2e
 
   browsers:
-    needs: sqld
-    name: Browser (${{ matrix.browser }}, ${{ matrix.journeys }})
+    name: Browser (${{ matrix.browsers }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
-        # A runner has two cores, enough for one journey at a time. The whole game takes as long as the rest.
-        journeys: [game, setup parity]
+        # A runner has four cores, enough for two journeys at a time. WebKit takes as long as the others together.
+        browsers: [chromium firefox, webkit]
     # The browsers and the system packages they need, already installed: Ubuntu's package mirror is at times
     # too slow to finish in the job's time. The version must be the one of `playwright-core`.
     container:
-      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      image: mcr.microsoft.com/playwright:v1.66.0-resolute
       # The runner's own user, who owns the home folder. Firefox does not start as root in another user's.
       options: --user 1001 --ipc=host
+      # The image has no `xz`, which unpacks the database server, so it borrows the runner's. Both are Ubuntu 26.04.
+      volumes:
+        - /usr/bin/xz:/usr/bin/xz:ro
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -86,18 +65,13 @@ jobs:
           cache: true
           run-install: false
       - run: vp install --frozen-lockfile
-      - uses: actions/download-artifact@v8.0.2
-        with:
-          name: sqld
-          path: /tmp/sqld
-      # An artifact does not keep the file's permission to run.
-      - run: chmod +x /tmp/sqld/sqld && echo /tmp/sqld >> "$GITHUB_PATH"
-      - run: vpr test:browsers ${{ matrix.browser }} ${{ matrix.journeys }}
+      - run: tools/ci/install-sqld.sh
+      - run: vpr test:browsers ${{ matrix.browsers }}
         env:
           ROOM_EVIDENCE: /tmp/browsers
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
-          name: browser-${{ matrix.browser }}-${{ matrix.journeys }}
+          name: browser-${{ matrix.browsers }}
           path: /tmp/browsers
           retention-days: 7

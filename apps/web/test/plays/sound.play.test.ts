@@ -30,7 +30,7 @@ const settingsHeard = ({ sounds }: ScriptedRoom) =>
 	Array.flatMap(sounds, event => (event.kind === "sound" ? [event.settings] : []))
 
 const ticks = ({ sounds }: ScriptedRoom) =>
-	Array.filter(sounds, event => event.kind === "play" && event.sound === "trade-proposed").length
+	Array.filter(sounds, event => event.kind === "play" && event.sound === "card-landed").length
 
 const at = (volume: number, muted = false): SoundSettings => ({ volume, muted })
 

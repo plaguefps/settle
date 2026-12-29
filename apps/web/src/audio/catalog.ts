@@ -1,35 +1,19 @@
 import { Schema } from "effect"
-import { measured } from "./measured"
 
-/** All sound effects available in `public/sounds/`, which `tools/sounds/` makes. */
+/** All sound effects available in `public/sounds/`. */
 export const SoundId = Schema.Literals([
-	"road-built",
-	"settlement-built",
-	"city-built",
 	"dice-roll",
-	"robber-out",
-	"robber-moved",
-	"card-stolen",
-	"card-discarded",
-	"development-bought",
-	"knight-played",
-	"road-building-played",
-	"year-of-plenty-played",
-	"monopoly-played",
-	"bank-traded",
+	"road-built",
+	"building-built",
+	"robber",
+	"move-robber",
 	"trade-offered",
-	"trade-proposed",
-	"trade-accepted",
-	"trade-declined",
-	"trade-countered",
-	"trade-closed",
 	"trade-completed",
-	"turn-ended",
-	"award-earned",
-	"game-won",
-	"game-started",
+	"bonus-earned",
 	"your-turn",
 	"timer-ending",
+	"achievement-earned",
+	"chat-message",
 	"card-landed",
 ])
 
@@ -54,53 +38,51 @@ export type SoundSpec = {
 	| { readonly kind: "sprite"; readonly slices: ReadonlyArray<SpriteSlice> }
 )
 
-/** When a piece is heard to hit the board: as `--animate-drop` squashes it, and a frame or so later. */
-const pieceLands = 255
-
-/** When the plaque of an award reaches its new holder. */
-const plaqueArrives = 938
-
-/** When the dice have come to rest. */
-const diceRest = 560
-
-const soundOf = (id: SoundId, after = 0): SoundSpec => {
-	const { src, slices } = measured[id]
-
-	return slices.length > 0 ? { kind: "sprite", src, after, slices } : { kind: "full", src, after }
-}
-
-/** A sound whose first contact is heard `moment` milliseconds after the change. */
-const heardAt = (id: SoundId, moment: number) => soundOf(id, moment - measured[id].contact)
-
+/**
+ * The catalog of all 13 sound assets served from `/sounds/*.mp3`.
+ * `dice-roll` slices were measured with ffmpeg `-42dB` silence detection.
+ */
 export const soundCatalog: Record<SoundId, SoundSpec> = {
-	"road-built": heardAt("road-built", pieceLands),
-	"settlement-built": heardAt("settlement-built", pieceLands),
-	"city-built": heardAt("city-built", pieceLands),
-	"dice-roll": soundOf("dice-roll"),
-	"robber-out": soundOf("robber-out", diceRest),
-	"robber-moved": soundOf("robber-moved"),
-	"card-stolen": soundOf("card-stolen"),
-	"card-discarded": soundOf("card-discarded"),
-	"development-bought": soundOf("development-bought"),
-	"knight-played": soundOf("knight-played"),
-	"road-building-played": soundOf("road-building-played"),
-	"year-of-plenty-played": soundOf("year-of-plenty-played"),
-	"monopoly-played": soundOf("monopoly-played"),
-	"bank-traded": soundOf("bank-traded"),
-	"trade-offered": soundOf("trade-offered"),
-	"trade-proposed": soundOf("trade-proposed"),
-	"trade-accepted": soundOf("trade-accepted"),
-	"trade-declined": soundOf("trade-declined"),
-	"trade-countered": soundOf("trade-countered"),
-	"trade-closed": soundOf("trade-closed"),
-	"trade-completed": soundOf("trade-completed"),
-	"turn-ended": soundOf("turn-ended"),
-	"award-earned": heardAt("award-earned", plaqueArrives),
-	// The piece or card that won comes down first.
-	"game-won": soundOf("game-won", 600),
-	"game-started": soundOf("game-started"),
-	// It follows the contact of the move that passed the turn.
-	"your-turn": soundOf("your-turn", 300),
-	"timer-ending": soundOf("timer-ending"),
-	"card-landed": soundOf("card-landed"),
+	"dice-roll": {
+		kind: "sprite",
+		src: "/sounds/dice_rolls.mp3",
+		after: 0,
+		slices: [
+			{ start: 0.14, duration: 1.05 },
+			{ start: 1.56, duration: 0.77 },
+			{ start: 3.06, duration: 0.76 },
+			{ start: 4.46, duration: 0.88 },
+			{ start: 5.55, duration: 0.71 },
+			{ start: 6.85, duration: 1.01 },
+			{ start: 8.38, duration: 0.8 },
+			{ start: 9.5, duration: 0.82 },
+			{ start: 10.7, duration: 0.87 },
+		],
+	},
+	"road-built": { kind: "full", src: "/sounds/road_built.mp3", after: 190 },
+	"building-built": { kind: "full", src: "/sounds/building_built.mp3", after: 205 },
+	robber: { kind: "full", src: "/sounds/robber.mp3", after: 0 },
+	"move-robber": { kind: "full", src: "/sounds/move_robber.mp3", after: 0 },
+	"trade-offered": { kind: "full", src: "/sounds/trade_offered.mp3", after: 0 },
+	"trade-completed": { kind: "full", src: "/sounds/trade_completed.mp3", after: 0 },
+	"bonus-earned": { kind: "full", src: "/sounds/bonus_earned.mp3", after: 835 },
+	"your-turn": { kind: "full", src: "/sounds/your_turn.mp3", after: 0 },
+	"timer-ending": { kind: "full", src: "/sounds/timer_ending.mp3", after: 0 },
+	"achievement-earned": { kind: "full", src: "/sounds/achievement_earned.mp3", after: 0 },
+	"chat-message": { kind: "full", src: "/sounds/chat_message.mp3", after: 0 },
+	// Six page flicks, cut from the end of `trade_completed.mp3` at different speeds. Cards land closer
+	// together than one lasts, so many of them run into the sound of pages flipping.
+	"card-landed": {
+		kind: "sprite",
+		src: "/sounds/card_landed.mp3",
+		after: 0,
+		slices: [
+			{ start: 0.048, duration: 0.15 },
+			{ start: 0.298, duration: 0.15 },
+			{ start: 0.548, duration: 0.15 },
+			{ start: 0.798, duration: 0.15 },
+			{ start: 1.048, duration: 0.15 },
+			{ start: 1.298, duration: 0.15 },
+		],
+	},
 }

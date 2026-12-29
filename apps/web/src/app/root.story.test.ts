@@ -8,11 +8,13 @@ import {
 	standardSettings,
 } from "@settle/protocol"
 import { Array, Effect, Option, Record, type Scope } from "effect"
+import { Component } from "effect/ui"
 import { Story } from "effect/ui/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { purchaseGame } from "../../test/fixtures/game-fixture"
 import { code, frameOf, origin, rollGame, seatedWith } from "../../test/fixtures/room-fixture"
 import { fold } from "../../test/harness/fold"
+import { PlaySounds } from "../audio/player"
 import { colorName } from "../lib/wording"
 import { AppNoDeps } from "./application"
 import { describeChange, logLimit } from "./events/log"
@@ -123,6 +125,9 @@ describe("views", () => {
 			story(seatedWith(frame(5, "B")), s => {
 				s.send(frameMessage(1, bought(version)))
 				expect(logged(s.model)).toEqual(log)
+
+				// The purchase is heard where it is logged.
+				if (version === 6) s.resolve(PlaySounds, Component.noop)
 			})
 	})
 

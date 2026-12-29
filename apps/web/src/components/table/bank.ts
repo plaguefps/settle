@@ -25,7 +25,7 @@ const pile = cn(
 const pileCount = cn("text-15 leading-none font-extrabold tabular-nums")
 
 /** A card of a pile, small beside those of a hand. */
-const pileCard = cn("h-10 w-7 rounded-md phone:h-7 phone:w-5.5 phone:rounded-sm")
+const pileCard = cn("aspect-card h-10 rounded-md phone:h-7 phone:rounded-sm")
 
 type PileInput = {
 	readonly name: string
@@ -66,7 +66,7 @@ export const bank = ({ screen: { table, ui }, seats, h }: BankInput) => {
 			h.h2.class(cn("pt-2.25 font-bold tablet:sr-only phone:sr-only")).children("Bank"),
 			h.dl
 				.attr("data-slot", "piles")
-				.class(cn("flex gap-1 tablet:gap-0.5 phone:gap-2.5"))
+				.class(cn("flex gap-1 laptop:gap-0.5 phone:gap-2.5"))
 				.children(
 					...Array.map(Resource.literals, resource => {
 						const count = Option.map(landed, cards => cards[resource])

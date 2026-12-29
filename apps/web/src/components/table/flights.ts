@@ -6,9 +6,9 @@ import { type Flight, FlightCard, isAward, isDevelopment, Spot } from "../../app
 import { Message } from "../../app/message"
 import { type Screen } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
-import { developmentCard, developmentFace, developmentSize } from "../hand/development-card"
+import { developmentCard, developmentFace } from "../hand/development-card"
 import { glyph } from "../ui/glyph"
-import { cardFace } from "../ui/styles"
+import { cardFace, handCard } from "../ui/styles"
 import { flyingPlaque } from "./awards"
 import { flightMillis, flightPath, type Pose, turning } from "./flight-path"
 
@@ -219,13 +219,8 @@ export const FlyCard = Mount.make(
 		),
 )
 
-const size = cn("h-28 w-19.5 laptop:h-23 laptop:w-15 phone:h-20.5 phone:w-13.5")
-
-const sizeOf = (card: FlightCard) => {
-	if (isAward(card)) return cn("h-8 w-34.5 phone:h-7 phone:w-25")
-
-	return isDevelopment(card) ? developmentSize : size
-}
+const sizeOf = (card: FlightCard) =>
+	isAward(card) ? cn("h-8 w-34.5 phone:h-7 phone:w-25") : handCard
 
 const side = cn(
 	"absolute inset-0 grid place-items-center rounded-xl border-5 border-white shadow-card backface-hidden laptop:border-4 phone:rounded-lg phone:border-3",

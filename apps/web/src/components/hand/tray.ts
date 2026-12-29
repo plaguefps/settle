@@ -154,7 +154,7 @@ const developmentCard = ({ screen, h }: TrayInput) => {
 			.children(
 				h.i.class(
 					cn(
-						"h-11.5 w-8.5 phone:h-8.5 phone:w-6.25 phone:border-2 rounded-md border-3 border-white dev-back shadow-back",
+						"aspect-card h-11.5 phone:h-8.5 phone:border-2 rounded-md border-3 border-white dev-back shadow-back",
 					),
 				),
 			),

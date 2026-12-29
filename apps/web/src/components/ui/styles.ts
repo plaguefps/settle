@@ -85,6 +85,9 @@ export const countChip = cn(
 	"grid place-items-center rounded-lg bg-ink px-1.25 font-extrabold text-white tabular-nums",
 )
 
+/** The size of a card in your hand, and of one on its way there. */
+export const handCard = cn("aspect-card h-28 laptop:h-23 phone:h-20.5")
+
 /** The resources in a bundle of cards, in one order everywhere. */
 export const held = (cards: CardVector) =>
 	Array.filter(Resource.literals, resource => cards[resource] > 0)
@@ -106,7 +109,10 @@ export const cardRow = <M>(h: Html.H<M>, cards: CardVector) =>
 						h.span
 							.key(`${resource}-${index}`)
 							.class(
-								cn(cardFace({ resource }), "grid h-9.5 w-7 place-items-center rounded-md p-px"),
+								cn(
+									cardFace({ resource }),
+									"grid aspect-card h-9.5 place-items-center rounded-md p-px",
+								),
 							)
 							.children(glyph(h, resource)),
 					)

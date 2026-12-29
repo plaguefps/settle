@@ -59,7 +59,7 @@ Each resource has one SVG in `apps/web/src/art`, shown on its cards, in build pr
 
 ## Development card pictures
 
-Each development card has one scene in `apps/web/src/art`, 80 by 100, listed in `development.ts` and drawn in the same style. It fills the card's face from the top, and the name covers its lowest part, so what matters stands in the upper three quarters.
+Each development card has one scene in `apps/web/src/art`, 80 by 100, listed in `development.ts` and drawn in the same style. It fills the whole face, and the name is written over its darkened foot, so what matters stands in the upper three quarters. Every card, of either kind and at any size, is three wide to four high (`aspect-card`).
 
 ## Building artwork coordinates
 

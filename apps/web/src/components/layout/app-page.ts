@@ -2,14 +2,14 @@ import type { Message } from "../../app/message"
 import type { Html } from "effect/ui/html"
 import { type SeatId } from "@settle/game-engine"
 import { type DecisionClock, type LobbyStage, type RoomSettings } from "@settle/protocol"
-import { Array, Option, pipe, String as Str } from "effect"
+import { Option, String as Str } from "effect"
 import { type People, peopleOf } from "../../app/people"
 import { type AppModel, shownSettings } from "../../app/root"
 import { screenOf } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
 import { homePage } from "../pages/home"
 import { lobbyPage } from "../pages/lobby"
-import { ClockPanel } from "../table/clock"
+import { ClockPanel, clocksKey } from "../table/clock"
 import { tableSection } from "../table/table"
 import { cornerButton } from "../ui/styles"
 import { gameLog, gameLogPopover } from "./game-log"
@@ -63,25 +63,9 @@ const corner = (model: AppModel, h: Html.H<Message>) =>
 			h.a.key("leave-room").attr("href", "/").class(cornerButton).children("Leave Room"),
 		)
 
-const timerPart = (timer: DecisionClock["timer"]) => {
-	switch (timer.kind) {
-		case "running":
-			// A clock the room rearmed may have the same time left as before, but not the same deadline.
-			return `${timer.kind}:${timer.deadline}:${timer.left}`
-		case "paused":
-			return `${timer.kind}:${timer.left}`
-		case "bot":
-			return timer.kind
-	}
-}
-
-/** One clock's part of the panel key: its decision, seats, and timer. */
-const clockPart = ({ decision, seats, timer }: DecisionClock) =>
-	pipe([decision, Array.join(seats, ""), timerPart(timer)], Array.join(":"))
-
 /** One key per view and clock set: a new one remounts the panel's countdown. */
 const clockKey = (version: number, clocks: ReadonlyArray<DecisionClock>) =>
-	pipe(clocks, Array.map(clockPart), Array.prepend(String(version)), Array.join("|"))
+	`${version}|${clocksKey(clocks)}`
 
 /**
  * The held view's clocks. A new view or new clocks remount the panel, so its

@@ -13,7 +13,6 @@ import { cn } from "../../lib/cn"
 import { nameFor } from "../../lib/wording"
 import { seatMark } from "../ui/seat-mark"
 import { seatName } from "../ui/seat-name"
-import { type Div } from "../ui/sheet"
 import { countChip } from "../ui/styles"
 import { racesOf, type Races } from "./awards"
 
@@ -350,45 +349,19 @@ const setting = cva(
 	},
 )
 
-/** What a player says about the offer on the table: their own offer, or an answer to yours. */
-export type Speech = {
-	/** Their answer to this seat's offer. */
-	readonly answer: Option.Option<View.Content<Message>>
-	/** Their own offer, drawn in the bubble it is given. It is there to slide away once it is over. */
-	readonly offer: Option.Option<(bubble: Div) => View.Content<Message>>
-}
+/** What a player says about this seat's offer, if they have been asked. */
+export type Speech = Option.Option<View.Content<Message>>
 
-export const silent: Speech = { answer: Option.none(), offer: Option.none() }
-
-/** It hangs under their place, and stays inside the window. */
-const speechAt = cva("absolute top-full z-10 mt-1 animate-bubble", {
+/** It hangs under their place, inside the window. Three may answer side by side on a phone, so each keeps to its own third. */
+const speechAt = cva("absolute top-full z-10 mt-1 animate-bubble phone:inset-x-1", {
 	variants: {
 		place: {
 			west: "left-0 origin-top-left",
 			north: "origin-top",
 			east: "right-0 origin-top-right",
 		},
-		kind: {
-			/** An offer runs out in seconds, so a phone brings it down to the thumbs. */
-			offer: "phone:static phone:mt-0 phone:animate-none",
-			/** Three may answer side by side on a phone, so each keeps to its own third. */
-			answer: "phone:inset-x-1",
-		},
 	},
 })
-
-type BubbleInput = {
-	readonly place: SeatInput["place"]
-	readonly kind: "answer" | "offer"
-	readonly h: Html.H<Message>
-}
-
-const bubble = ({ place, kind, h }: BubbleInput) =>
-	h.div
-		.key(kind)
-		.attr("data-slot", "speech")
-		.attr("data-place", place)
-		.class(speechAt({ place, kind }))
 
 type SeatInput = {
 	readonly player: Player
@@ -417,12 +390,15 @@ export const seat = ({ player, place, speech, h }: SeatInput) =>
 					racesOf({ seat: player, abreast: true, h }),
 					...gainBadge(h, player, cn("phone:left-1/2 phone:-ml-14")),
 				),
-			...speech.answer.pipe(
-				Option.map(words => bubble({ place, kind: "answer", h }).children(words)),
-				Option.toArray,
-			),
-			...speech.offer.pipe(
-				Option.map(offer => offer(bubble({ place, kind: "offer", h }))),
+			...speech.pipe(
+				Option.map(words =>
+					h.div
+						.key("answer")
+						.attr("data-slot", "speech")
+						.attr("data-place", place)
+						.class(speechAt({ place }))
+						.children(words),
+				),
 				Option.toArray,
 			),
 		)

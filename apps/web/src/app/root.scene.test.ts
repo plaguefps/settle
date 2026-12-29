@@ -1,4 +1,10 @@
-import { attemptTurn, projectFor, type Game, type SeatId } from "@settle/game-engine"
+import {
+	attemptTurn,
+	projectFor,
+	type Game,
+	type SeatId,
+	type TradeResponse,
+} from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
 import { type RoomSettings, standardSettings } from "@settle/protocol"
 import { Array, Effect, Option } from "effect"
@@ -821,8 +827,8 @@ describe("trade", () => {
 
 		run(at(game, "B"), s =>
 			s
-				.expect(css('[data-slot="trade-slip"] [aria-live]'))
-				.toHaveText("Red gives you 1 brickfor your 1 ore")
+				.expect(css('[data-slot="offer-terms"]'))
+				.toHaveText("You get1 brickYou give1 oreYou have 1")
 				.expect(css('[data-slot="trade-status"]'))
 				.toHaveText("Waiting")
 				.expect(css("#trade-accept"))
@@ -853,12 +859,133 @@ describe("trade", () => {
 			s
 				.expect(css("#turn-status"))
 				.toHaveText("Red offers a trade")
-				.expect(css('[data-slot="trade-slip"] [aria-live]'))
-				.toHaveText("Red gives you 1 brickfor your 1 ore")
+				.expect(css('[data-slot="offer-terms"]'))
+				.toHaveText(/^You get1 brickYou give1 ore/)
 				.expect(css("#trade-close-recipient"))
 				.toHaveText("Decline"),
 		)
 	})
+
+	const slip = css('[data-slot="trade-slip"]')
+	const status = css('[data-slot="trade-status"]')
+	const terms = css('[data-slot="offer-terms"]')
+	const wanted = css('[data-slot="resources"] [data-wanted="true"]')
+
+	/** What seat B sees of the offer of a brick for an ore once it has answered. */
+	const answeredBy = (response: Exclude<TradeResponse, { kind: "pending" }>) => {
+		const game = offerGame()
+		const { turn } = projectFor({ game, viewer: "B" })
+
+		// Abort the test when the fixture's offer is not open to seat B.
+		if (turn.kind !== "responding") throw new Error("Expected seat B to respond")
+
+		const result = attemptTurn({ game, attempt: { ...turn.decline, response } })
+
+		// Abort the test when the engine refuses the answer.
+		if (result.kind !== "accepted") throw new Error(result.reason.kind)
+
+		return at(result.game, "B")
+	}
+
+	it("lays an offer this seat can pay over its hand, and raises the cards it asks for", () => {
+		run(at(offerGame(), "B"), s =>
+			s
+				.expect(css('#actions [data-slot="trade-slip"]'))
+				.toExist()
+				.expect(css('[data-slot="speech"]'))
+				.toBeAbsent()
+				.expect(slip)
+				.toHaveText(/^Red wants to trade/)
+				.expect(css('[data-slot="missing-card"]'))
+				.toBeAbsent()
+				.expect(css('[data-slot="lacking"]'))
+				.toBeAbsent()
+				.expect(wanted)
+				.toHaveCount(1)
+				.expect(wanted)
+				.toHaveAttribute("data-resource", "ore")
+				// The clocks of this view do not run.
+				.expect(css('[data-slot="offer-clock"]'))
+				.toBeAbsent(),
+		)
+	})
+
+	it("shows the time left on an offer while its clock runs", () => {
+		run(
+			seatedWith({
+				...frameOf({ game: offerGame(), viewer: "B", version: 7 }),
+				clocks: [
+					{
+						decision: "trade",
+						seats: ["B", "C"],
+						timer: { kind: "running", deadline: 0, left: 6_000 },
+					},
+				],
+			}),
+			s => s.expect(css('[data-slot="offer-clock"]')).toHaveCount(1),
+		)
+	})
+
+	it("leaves an empty place for a card this seat lacks, says so, and offers no Accept", () => {
+		const game = offerGame()
+
+		const poor: Game = {
+			...game,
+			seats: Array.map(game.seats, seat =>
+				seat.id === "B" ? { ...seat, hand: { ...seat.hand, ore: 0 } } : seat,
+			),
+		}
+
+		run(at(poor, "B"), s =>
+			s
+				.expect(css('[data-slot="missing-card"]'))
+				.toHaveCount(1)
+				.expect(css('[data-slot="lacking"]'))
+				.toHaveText("You have no ore to give.")
+				.expect(css("#trade-accept"))
+				.toBeAbsent()
+				.expect(css("#trade-counter"))
+				.toExist()
+				.expect(css("#trade-close-recipient"))
+				.toExist()
+				.expect(wanted)
+				.toHaveCount(0),
+		)
+	})
+
+	const wool = { lumber: 0, wool: 1, grain: 0, brick: 0, ore: 0 }
+	const brick = { lumber: 0, wool: 0, grain: 0, brick: 1, ore: 0 }
+
+	for (const [response, words, left] of [
+		[
+			{ kind: "accepted" },
+			"You accepted. Red has the last word.",
+			["trade-counter", "trade-close-recipient"],
+		],
+		[{ kind: "declined" }, "You declined", ["trade-accept", "trade-counter"]],
+		[
+			{ kind: "countered", terms: { give: brick, receive: wool } },
+			"You countered: your 1 wool for 1 brick",
+			["trade-accept", "trade-counter", "trade-close-recipient"],
+		],
+	] as const)
+		it(`puts the mat away once this seat ${response.kind}, and keeps the answers still open`, () => {
+			run(answeredBy(response), s =>
+				Array.reduce(
+					left,
+					s
+						.expect(status)
+						.toHaveText(words)
+						.expect(terms)
+						.toBeAbsent()
+						.expect(wanted)
+						.toHaveCount(0)
+						.expect(css('[data-slot="trade-slip"] button'))
+						.toHaveCount(left.length),
+					(s, id) => s.expect(css(`#${id}`)).toExist(),
+				),
+			)
+		})
 
 	it("keeps every fixture view to its own seat", () => {
 		for (const game of [discardGame(), robberGame(), victimGame(), offerGame()])

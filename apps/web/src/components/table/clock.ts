@@ -1,6 +1,17 @@
 import { SeatId } from "@settle/game-engine"
 import { type ClockDecision, DecisionClock } from "@settle/protocol"
-import { Array, Clock, Duration, Effect, Option, Order, Schedule, Schema, Stream } from "effect"
+import {
+	Array,
+	Clock,
+	Duration,
+	Effect,
+	Option,
+	Order,
+	pipe,
+	Schedule,
+	Schema,
+	Stream,
+} from "effect"
 import { Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { PlaySounds, StopSound } from "../../audio/player"
@@ -12,6 +23,26 @@ const firstRunning = (clocks: ReadonlyArray<DecisionClock>) =>
 
 const runningLeft = ({ timer }: DecisionClock) =>
 	timer.kind === "running" ? Option.some(timer.left) : Option.none()
+
+const timerPart = (timer: DecisionClock["timer"]) => {
+	switch (timer.kind) {
+		case "running":
+			// A clock the room rearmed may have the same time left as before, but not the same deadline.
+			return `${timer.kind}:${timer.deadline}:${timer.left}`
+		case "paused":
+			return `${timer.kind}:${timer.left}`
+		case "bot":
+			return timer.kind
+	}
+}
+
+/** One clock's part of the panel key: its decision, seats, and timer. */
+const clockPart = ({ decision, seats, timer }: DecisionClock) =>
+	pipe([decision, Array.join(seats, ""), timerPart(timer)], Array.join(":"))
+
+/** What tells one set of clocks from the next. */
+export const clocksKey = (clocks: ReadonlyArray<DecisionClock>) =>
+	pipe(clocks, Array.map(clockPart), Array.join("|"))
 
 const viewerRunning = (clocks: ReadonlyArray<DecisionClock>, viewer: Option.Option<SeatId>) =>
 	Option.exists(viewer, seat =>
@@ -57,14 +88,12 @@ const fullSeconds = {
 	discard: 15,
 } as const satisfies Record<Exclude<ClockDecision, "turn">, number>
 
-/** How much of the timer is left, as a percentage. A turn with more than it began with shows it full. */
-const shareLeft = (input: SecondsLeftInput, turnSeconds: number) =>
+/** How much of the timer is left, from 0 to 1. A turn with more than it began with shows it full. */
+const shareLeft = (input: SecondsLeftInput, turnSeconds: number): Option.Option<number> =>
 	Option.all({ left: millisLeft(input), clock: firstRunning(input.clocks) }).pipe(
-		Option.match({
-			onNone: () => 0,
-			onSome: ({ left, clock: { decision } }) =>
-				Math.min(100, left / (decision === "turn" ? turnSeconds : fullSeconds[decision]) / 10),
-		}),
+		Option.map(({ left, clock: { decision } }) =>
+			Math.min(1, left / 1000 / (decision === "turn" ? turnSeconds : fullSeconds[decision])),
+		),
 	)
 
 /** Under this the timer says the seconds too. Before that its wedge is enough. */
@@ -150,7 +179,9 @@ export const ClockPanel = Html.component({
 			.id("clock-status")
 			.attr("role", "timer")
 			.attr("aria-label", "Time left")
-			.style({ "--left": `${shareLeft(input, h.props.turnSeconds).toFixed(1)}%` })
+			.style({
+				"--left": `${(100 * Option.getOrElse(shareLeft(input, h.props.turnSeconds), () => 0)).toFixed(1)}%`,
+			})
 			.class(
 				cn(
 					"wedge grid size-9.5 place-items-center rounded-full border-4 border-paper shadow-timer empty:hidden phone:area-board phone:z-3 phone:mb-2.5 phone:ml-2.5 phone:self-end phone:justify-self-start",
@@ -176,4 +207,78 @@ export const ClockPanel = Html.component({
 				),
 			)
 	},
+})
+
+const sameClocks = Schema.toEquivalence(Schema.Array(DecisionClock))
+
+const CountdownProps = Schema.Struct({
+	clocks: Schema.Array(DecisionClock),
+	/** What a turn starts with at this table. */
+	turnSeconds: Schema.Int,
+})
+
+const CountdownModel = Schema.Struct({
+	now: Schema.Finite,
+	/** Which clocks it counts, and the local time it first did. */
+	counted: Schema.Option(
+		Schema.Struct({ clocks: Schema.Array(DecisionClock), anchor: Schema.Finite }),
+	),
+})
+
+const CountdownMessage = UiSchema.TaggedEnum({
+	/** The local time, in milliseconds. */
+	Ticked: { now: Schema.Finite },
+})
+
+/** The count of these clocks, if it has begun. That of the ones before them says nothing about them. */
+const countOf = (
+	{ counted }: typeof CountdownModel.Type,
+	{ clocks }: Pick<typeof CountdownProps.Type, "clocks">,
+) => Option.filter(counted, counted => sameClocks(counted.clocks, clocks))
+
+type CountdownInput = {
+	readonly props: typeof CountdownProps.Type
+	readonly model: typeof CountdownModel.Type
+}
+
+/** How much of the time is left, from 0 to 1. None while no clock runs. */
+export const countdownLeft = ({ props, model }: CountdownInput) =>
+	shareLeft(
+		{
+			clocks: props.clocks,
+			countdown: {
+				now: model.now,
+				anchor: Option.map(countOf(model, props), ({ anchor }) => anchor),
+			},
+		},
+		props.turnSeconds,
+	)
+
+/**
+ * The share of the time left, for a view that draws it in its own way. Unlike the panel it keeps
+ * its place when the room sends new clocks, so that what it holds is not drawn anew.
+ */
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a component is called with the parent's h, as Effect UI defines it.
+export const Countdown = Html.component({
+	name: "Countdown",
+	props: CountdownProps,
+	model: CountdownModel,
+	message: CountdownMessage,
+}).make({
+	init: () => ({ now: 0, counted: Option.none() }),
+	update: {
+		Ticked: ($, { now }) =>
+			$.evolve({
+				now,
+				counted: Option.orElse(countOf($.model, $.props), () =>
+					Option.some({ clocks: $.props.clocks, anchor: now }),
+				),
+			}),
+	},
+	subscriptions: ({ props }) => [
+		Option.isSome(Array.findFirst(props.clocks, runningLeft)) &&
+			// New clocks tick at once, which is when their count starts.
+			Subscription.make("tick", clocksKey(props.clocks), () => ticks),
+	],
+	parts: (p, model) => ({ left: countdownLeft({ props: p.props, model }) }),
 })

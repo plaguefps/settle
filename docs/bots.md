@@ -116,7 +116,7 @@ Every trade it accepts must raise the worth of its hand. So nobody can drain it 
 - The offer is open to the whole table, so every seat sees it and may answer. The bot makes at most one in a turn, whatever the answers were. The offer runs the usual 15 second clock, and the bot plays on after the answer or the expiry.
 - It makes no offer it would not accept itself, and it never trades with a seat that shows 2 points or fewer short of winning: 8 or more in a game to 10. Such a seat sees an offer meant for the others, but the bot does not close the trade with it.
 
-An offer to you is a slip pushed over from the player who made it. It reads, for example, `Orange gives you 1 grain for your 1 brick`.
+An offer to you comes over the table from the player who made it and lies on a mat above your hand. It reads, for example, `Orange wants to trade`, with the cards under `You get` and `You give`.
 
 ## Known limits
 

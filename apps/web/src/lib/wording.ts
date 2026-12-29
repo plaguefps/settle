@@ -88,13 +88,38 @@ export const nameParts = (name: string): ReadonlyArray<string> =>
 		/^[\p{L}\p{N}]{13,}$/u.test(part) ? halves(part) : [part],
 	)
 
-/** Names as a list in a sentence, such as `Blue, Orange and White`. */
-export const listed = (names: ReadonlyArray<string>) =>
+const joined = (word: "and" | "or") => (names: ReadonlyArray<string>) =>
 	Option.match(Array.last(names), {
 		onNone: () => "",
 		onSome: last =>
-			names.length === 1 ? last : `${Array.join(Array.dropRight(names, 1), ", ")} and ${last}`,
+			names.length === 1 ? last : `${Array.join(Array.dropRight(names, 1), ", ")} ${word} ${last}`,
 	})
+
+/** Names as a list in a sentence, such as `Blue, Orange and White`. */
+export const listed = joined("and")
+
+type LackingInput = { readonly asked: CardVector; readonly hand: CardVector }
+
+/** Which of the cards asked for a hand lacks, a sentence each, such as `You have no lumber or ore to give.` */
+export const lackingWords = ({ asked, hand }: LackingInput): ReadonlyArray<string> => {
+	const none = Array.filter(
+		Resource.literals,
+		resource => asked[resource] > 0 && hand[resource] === 0,
+	)
+
+	const some = Array.filter(
+		Resource.literals,
+		resource => hand[resource] > 0 && hand[resource] < asked[resource],
+	)
+
+	return [
+		...(none.length > 0 ? [`You have no ${joined("or")(none)} to give.`] : []),
+		...Array.map(
+			some,
+			resource => `You need ${asked[resource]} ${resource} and have ${hand[resource]}.`,
+		),
+	]
+}
 
 /** A development card by name, as it reads after "bought" or "played", and what it does. */
 export const developmentWords = {

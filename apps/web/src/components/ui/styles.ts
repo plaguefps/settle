@@ -139,6 +139,9 @@ export const cardRow = <M>(h: Html.H<M>, cards: CardVector) =>
 			.children(...cardFaces(h, cards, cn("h-9.5"))),
 	)
 
+/** A line of a few words with cards between them, as on a slip about a trade. */
+export const slipLine = cn("flex min-h-10.5 flex-wrap items-center gap-1.75")
+
 export const cardBadge = cn(
 	countChip,
 	"absolute -top-2.5 -right-1 h-7.5 min-w-7.5 text-18 phone:-top-1.5 phone:h-6 phone:min-w-6 phone:text-15",

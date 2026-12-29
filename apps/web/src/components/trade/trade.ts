@@ -1,26 +1,24 @@
-import type { CardVector, PlayerTurn, PlayerView, SeatId, TradeOffer } from "@settle/game-engine"
+import type { PlayerTurn, PlayerView, TradeOffer } from "@settle/game-engine"
 import type { Html } from "effect/ui/html"
 import { Resource } from "@settle/game-model"
 import { Array, Option } from "effect"
 import { Message } from "../../app/message"
 import { TradeAnswer, TradeClose } from "../../app/refs"
 import { cn } from "../../lib/cn"
-import { formatCards, formatCount, type Names } from "../../lib/wording"
-import { glyph } from "../ui/glyph"
+import { formatCount, type Names } from "../../lib/wording"
 import { pressable, unavailable } from "../ui/pressable"
-import { type Div, Prompt, sheetView } from "../ui/sheet"
+import { Prompt, sheetView } from "../ui/sheet"
 import { stepper, stepRow } from "../ui/stepper"
 import {
 	button,
-	cardFace,
 	cardRow,
 	focusRing,
-	held,
 	mat,
 	matActions,
 	matTitle,
 	note,
 	paper,
+	slipLine,
 } from "../ui/styles"
 import { type TradeDraft } from "./trade-draft"
 
@@ -177,7 +175,6 @@ const tradeWords = ({ draft, drawn, h }: TradeDrawnInput) => {
 export const tradeMat = ({ draft, aside, h }: TradeMatInput) =>
 	sheetView({
 		sheet: draft.sheet,
-		frame: Option.none(),
 		surface: h.div.attr("aria-label", "Trade").class(cn(mat, focusRing, aside && "hidden")),
 		children: Option.match(draft.drawn, {
 			onNone: () => [],
@@ -186,8 +183,6 @@ export const tradeMat = ({ draft, aside, h }: TradeMatInput) =>
 		h,
 	})
 
-const slipLine = cn("flex min-h-10.5 flex-wrap items-center gap-1.75")
-
 type TurnOf<Kind extends PlayerTurn["kind"]> = Extract<PlayerTurn, { kind: Kind }>
 
 /** The offer open on the table, if there is one. */
@@ -195,7 +190,7 @@ export const offerOf = ({ phase }: PlayerView) =>
 	phase.kind === "actions" ? phase.offer : Option.none()
 
 /** What tells the open offer from the next one, for the sheet that a swipe puts away. */
-const questionOf = (view: PlayerView) =>
+export const questionOf = (view: PlayerView) =>
 	Option.map(offerOf(view), ({ openedRevision }) => String(openedRevision))
 
 type OwnOfferInput = {
@@ -227,13 +222,13 @@ export const ownOffer = ({ view, busy, aside, h }: OwnOfferInput) =>
 		view: sheet =>
 			sheetView({
 				sheet,
-				frame: Option.none(),
 				surface: h.div
 					.attr("data-slot", "own-offer")
 					.attr("aria-label", "Your offer")
 					.class(
 						cn(
 							paper,
+							slipLine,
 							"flex items-center not-phone:animate-slip gap-2 py-2 pr-2 pl-4.5 phone:sheet phone:justify-center",
 						),
 					),
@@ -368,208 +363,10 @@ export const answerBubble = ({
 		.class(
 			cn(
 				paper,
+				slipLine,
 				focusRing,
 				"grid w-max max-w-75 justify-items-start gap-2 px-4 pt-3 pb-4 text-18 phone:w-auto phone:justify-items-center phone:px-2.5 phone:pt-2.5 phone:pb-3.5 phone:text-16",
 			),
 		)
 		.children(...says())
 }
-
-type OfferSlipInput = {
-	readonly offer: TradeOffer
-	readonly names: Names
-	readonly turn: TurnOf<"responding">
-	readonly hand: CardVector
-	readonly draft: Draft
-	readonly busy: boolean
-	readonly h: Html.H<Message>
-}
-
-const ownAnswer = ({ offer, names, turn: { current }, h }: OfferSlipInput) => {
-	switch (current.kind) {
-		case "pending":
-			return h.p
-				.key("status")
-				.attr("data-slot", "trade-status")
-				.class(cn("sr-only"))
-				.children("Waiting")
-		case "accepted":
-			return h.p
-				.key("status")
-				.attr("data-slot", "trade-status")
-				.class(note)
-				.children(`You accepted. ${names(offer.from)} has the last word.`)
-		case "declined":
-			return h.p
-				.key("status")
-				.attr("data-slot", "trade-status")
-				.class(note)
-				.children("You declined")
-		case "countered":
-			return h.p
-				.key("status")
-				.attr("data-slot", "trade-status")
-				.class(slipLine)
-				.children(
-					"You countered: your ",
-					cardRow(h, current.terms.receive),
-					" for ",
-					cardRow(h, current.terms.give),
-				)
-	}
-}
-
-const offerWords = (input: OfferSlipInput) => {
-	const { offer, names, turn, hand, draft, busy, h } = input
-
-	return [
-		h.div
-			.attr("aria-live", "polite")
-			.class(cn("phone:flex phone:flex-wrap phone:justify-center phone:gap-x-1.75"))
-			.children(
-				h.p
-					.class(slipLine)
-					.children(
-						h.strong.children(names(offer.from)),
-						" gives you ",
-						cardRow(h, offer.terms.give),
-					),
-				h.p.class(slipLine).children("for your ", cardRow(h, offer.terms.receive)),
-			),
-		h.div.class(cn("phone:text-center phone:*:justify-center")).children(ownAnswer(input)),
-		...(Option.isNone(turn.accept)
-			? [
-					h.p
-						.class(cn(note, "phone:text-center"))
-						.children(
-							Option.exists(turn.rejection, ({ kind }) => kind === "unaffordable")
-								? "You don't have those cards."
-								: "You cannot accept this offer.",
-						),
-				]
-			: []),
-		// The slip covers the hand there, and the answer depends on it.
-		...(held(hand).length > 0
-			? [
-					h.p
-						.attr("data-slot", "slip-hand")
-						.class(cn(slipLine, "hidden min-h-8 justify-center text-16 low:flex"))
-						.children(
-							h.span.class(cn("sr-only")).children(`You have ${formatCards(hand)}`),
-							h.span.attr("aria-hidden", "true").children("You have"),
-							...Array.map(held(hand), resource =>
-								h.span
-									.key(resource)
-									.attr("aria-hidden", "true")
-									.class(cn("inline-flex items-center gap-1 font-extrabold tabular-nums"))
-									.children(
-										h.span
-											.class(
-												cn(
-													cardFace({ resource }),
-													"grid aspect-card h-7.5 place-items-center rounded p-px",
-												),
-											)
-											.children(glyph(h, resource)),
-										String(hand[resource]),
-									),
-							),
-						),
-				]
-			: []),
-		h.div.class(cn("mt-3 flex items-center gap-2 low:mt-2 phone:*:flex-1")).children(
-			...turn.accept.pipe(
-				Option.map(attempt =>
-					pressable({
-						element: h.button.id("trade-accept").class(button({ tone: "main", size: "tight" })),
-						disabled: busy || turn.current.kind === "accepted",
-						onPress: Message.AttemptedTurn({ attempt }),
-					}).children(turn.current.kind === "accepted" ? "Accepted" : "Accept"),
-				),
-				Option.toArray,
-			),
-			...turn.counter.pipe(
-				Option.map(() =>
-					draft
-						.open(h.button.id("trade-counter").class(button({ size: "tight" })))
-						.children("Counter"),
-				),
-				Option.toArray,
-			),
-			pressable({
-				element: h.button
-					.ref(TradeClose.at("recipient"))
-					.id("trade-close-recipient")
-					.class(button({ tone: "quiet", size: "tight" })),
-				disabled: busy || turn.current.kind === "declined",
-				onPress: Message.AttemptedTurn({ attempt: turn.decline }),
-			}).children("Decline"),
-		),
-	]
-}
-
-type OfferPromptInput = {
-	readonly view: PlayerView
-	/** The player whose place this is. */
-	readonly from: SeatId
-	readonly names: Names
-	readonly draft: Draft
-	readonly busy: boolean
-	/** The bubble at that player's place. A phone brings the slip down to the thumbs instead. */
-	readonly bubble: Div
-	readonly h: Html.H<Message>
-}
-
-/** Whether the offer on the table is `from`'s, and this seat has yet to put its own trade over it. */
-export const isOffering = ({
-	view,
-	from,
-	draft,
-}: Pick<OfferPromptInput, "view" | "from" | "draft">) =>
-	view.turn.kind === "responding" &&
-	Option.exists(offerOf(view), offer => offer.from === from) &&
-	// The trade mat holds the same cards, so the slip makes room for it.
-	Option.isNone(draft.terms)
-
-/** An offer to this seat, on a slip pushed over from the player who made it. */
-export const offerSlip = ({ view, from, names, draft, busy, bubble, h }: OfferPromptInput) =>
-	Prompt(h, {
-		key: `offer-${from}`,
-		props: {
-			id: `offer-${from}`,
-			asks: isOffering({ view, from, draft }),
-			view,
-			busy,
-			swipeable: questionOf(view),
-		},
-		onEmit: {
-			SwipedAway: () =>
-				// An answer already given stands, and the swipe only clears the slip away.
-				view.turn.kind === "responding" && view.turn.current.kind === "pending"
-					? Message.AttemptedTurn({ attempt: view.turn.decline })
-					: // oxlint-disable-next-line anti-slop-effect/no-nullish-absence -- Effect UI reads `undefined` as no message.
-						undefined,
-		},
-		view: sheet =>
-			sheetView({
-				sheet,
-				frame: Option.some(bubble),
-				surface: h.div
-					.attr("data-slot", "trade-slip")
-					.attr("aria-label", `${names(from)}'s offer`)
-					.class(cn(paper, "w-max max-w-85 px-4 pt-3 pb-4.5 phone:sheet")),
-				h,
-				children: sheet.asked.pipe(
-					Option.flatMap(({ view, busy }) =>
-						Option.map(offerOf(view), offer => ({ view, busy, offer })),
-					),
-					Option.match({
-						onNone: () => [],
-						onSome: ({ view: { turn, own }, busy, offer }) =>
-							turn.kind === "responding"
-								? offerWords({ offer, names, turn, hand: own.hand, draft, busy, h })
-								: [],
-					}),
-				),
-			}),
-	})

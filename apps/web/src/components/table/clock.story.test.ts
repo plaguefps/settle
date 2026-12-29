@@ -8,7 +8,7 @@ import { AppNoDeps } from "../../app/application"
 import { ShowNews } from "../../app/events/news"
 import { Message } from "../../app/message"
 import { standardSound } from "../../audio/settings"
-import { ClockPanel, secondsLeft } from "./clock"
+import { ClockPanel, clocksKey, Countdown, countdownLeft, secondsLeft } from "./clock"
 
 const roll: DecisionClock = {
 	decision: "roll",
@@ -170,6 +170,58 @@ describe("clock countdown", () => {
 				s.resolve(ShowNews, Component.noop)
 				s.send(frameMessage(back))
 				expect(s.model.held).toEqual(Option.some(back))
+			}),
+		))
+})
+
+describe("the share of the time left on an offer", () => {
+	const offer = (left: number, turn: number = 60_000): ReadonlyArray<DecisionClock> => [
+		{ decision: "trade", seats: ["B"], timer: { kind: "running", deadline: 20_000, left } },
+		{ decision: "turn", seats: ["A"], timer: { kind: "running", deadline: 90_000, left: turn } },
+	]
+
+	const props = (clocks: ReadonlyArray<DecisionClock>) => ({ clocks, turnSeconds: 60 })
+
+	const counting = (clocks: ReadonlyArray<DecisionClock>) => `tick:"${clocksKey(clocks)}"`
+
+	const at = (now: number): Component.Message<typeof Countdown> => ({ _tag: "Ticked", now })
+
+	it("goes on from what the room says is left when a new view comes, and not from full", () =>
+		run(
+			Effect.gen(function* () {
+				const s = yield* Story.make(Countdown, props(offer(15_000)))
+
+				const share = (left: number) => countdownLeft({ props: props(offer(left)), model: s.model })
+
+				s.subscription(counting(offer(15_000)), at(1_000))
+				expect(share(15_000)).toEqual(Option.some(1))
+				s.subscription(counting(offer(15_000)), at(4_000))
+				expect(share(15_000)).toEqual(Option.some(0.8))
+
+				// Another player answered, and the same offer has nine seconds left.
+				s.props(props(offer(9_000)))
+				expect(share(9_000)).toEqual(Option.some(0.6))
+				s.subscription(counting(offer(9_000)), at(4_200))
+				s.subscription(counting(offer(9_000)), at(7_200))
+				expect(share(9_000)).toEqual(Option.some(0.4))
+			}),
+		))
+
+	it("ends with the turn, and stops while the clocks are paused", () =>
+		run(
+			Effect.gen(function* () {
+				const short = props(offer(15_000, 3_000))
+
+				const paused = props([
+					{ decision: "trade", seats: ["B"], timer: { kind: "paused", left: 15_000 } },
+				])
+
+				const s = yield* Story.make(Countdown, short)
+
+				expect(countdownLeft({ props: short, model: s.model })).toEqual(Option.some(0.2))
+				s.props(paused)
+				expect(countdownLeft({ props: paused, model: s.model })).toEqual(Option.none())
+				expect(s.subscriptions).toEqual([])
 			}),
 		))
 })

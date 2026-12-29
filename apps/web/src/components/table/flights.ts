@@ -235,7 +235,7 @@ const side = cn(
 const faceOf = (h: Html.H<Message>, card: FlightCard) => {
 	if (card === "unknown") return h.span.class(cn(side, "bg-back"))
 
-	if (card === "unknown-development") return h.span.class(cn(side, "bg-dev"))
+	if (card === "unknown-development") return h.span.class(cn(side, "dev-back"))
 
 	if (isAward(card)) return flyingPlaque({ card, h })
 
@@ -261,7 +261,7 @@ const flyingCard = (h: Html.H<Message>, { id, card, from, to, wait, faceDown }: 
 				.class(cn("absolute inset-0 transform-3d"))
 				.children(
 					faceOf(h, card),
-					h.span.class(cn(side, "rotate-y-180", isDevelopment(card) ? "bg-dev" : "bg-back")),
+					h.span.class(cn(side, "rotate-y-180", isDevelopment(card) ? "dev-back" : "bg-back")),
 				),
 		)
 

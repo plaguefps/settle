@@ -24,24 +24,22 @@ const pile = cn(
 
 const pileCount = cn("text-15 leading-none font-extrabold tabular-nums")
 
-/** The card on top, small beside those of a hand. */
-const topCard = cn(
-	"h-10 w-7.5 rounded-md border-2 border-white phone:h-7 phone:w-5.5 phone:rounded-sm",
-)
+/** A card of a pile, small beside those of a hand. */
+const pileCard = cn("h-10 w-7 rounded-md phone:h-7 phone:w-5.5 phone:rounded-sm")
 
 type PileInput = {
 	readonly name: string
 	readonly size: PileSize
 	/** How many cards it holds, or none where the rules hide that. */
 	readonly count: Option.Option<number>
-	readonly face: string
+	readonly paint: string
 	readonly children: ReadonlyArray<View.Content<Message>>
 	readonly h: Html.H<Message>
 }
 
-const pileParts = ({ name, size, count, face, children, h }: PileInput) => [
+const pileParts = ({ name, size, count, paint, children, h }: PileInput) => [
 	h.dt.children(
-		cardPile({ size, face: cn(topCard, face), children, h }),
+		cardPile({ size, format: pileCard, paint, children, h }),
 		h.span.class(cn("sr-only")).children(name),
 	),
 	// Where the count is hidden the cards say it all, and a screen reader hears how thick they lie.
@@ -68,7 +66,7 @@ export const bank = ({ screen: { table, ui }, seats, h }: BankInput) => {
 			h.h2.class(cn("pt-2.25 font-bold tablet:sr-only phone:sr-only")).children("Bank"),
 			h.dl
 				.attr("data-slot", "piles")
-				.class(cn("flex gap-1.75 tablet:gap-1.25 phone:gap-3"))
+				.class(cn("flex gap-1 tablet:gap-0.5 phone:gap-2.5"))
 				.children(
 					...Array.map(Resource.literals, resource => {
 						const count = Option.map(landed, cards => cards[resource])
@@ -86,7 +84,7 @@ export const bank = ({ screen: { table, ui }, seats, h }: BankInput) => {
 										onSome: count => pileSize({ pile: resource, count }),
 									}),
 									count,
-									face: cardFace({ resource }),
+									paint: cardFace({ resource }),
 									children: [glyph(h, resource)],
 									h,
 								}),
@@ -101,7 +99,7 @@ export const bank = ({ screen: { table, ui }, seats, h }: BankInput) => {
 								name: "development cards",
 								size: piles.development,
 								count: deck,
-								face: "bg-dev",
+								paint: "dev-back",
 								children: [],
 								h,
 							}),

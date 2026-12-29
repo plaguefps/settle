@@ -486,13 +486,15 @@ const bankTile = (input: SettingsInput) => {
 		flagRow({ ...input, setting: "bankHidden" }),
 		h.div
 			.attr("aria-hidden", "true")
-			.class(cn(picture, "flex justify-center gap-2.25 pt-2.5"))
+			.style({ "--step": "3.5px" })
+			.class(cn(picture, "flex justify-center gap-1 pt-2.5"))
 			.children(
 				...Array.map(Resource.literals, resource =>
 					h.span.key(resource).children(
 						cardPile({
 							size: pileSize({ pile: resource, count: sampleBank[resource] }),
-							face: cn(cardFace({ resource }), "h-17 w-12.5 rounded-lg p-1"),
+							format: "h-17 w-12.5 rounded-lg",
+							paint: cardFace({ resource }),
 							children: [
 								glyph(h, resource),
 								...(bankHidden

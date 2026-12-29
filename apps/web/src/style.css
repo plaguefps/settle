@@ -909,33 +909,30 @@
 }
 
 /*
- * A pile of cards seen a little from the front. It keeps the room of a full one, so its foot never
- * moves: `--pile`, from 0 to 4, is how far the edges below lift the card on top.
+ * A pile of cards seen from above. It keeps the room of a full one, so the card at its foot never
+ * moves. Each card sets `--at`, from 0 to 3: how many steps up and to the left it lies.
+ * The consumer can set `--step`.
  */
 @utility card-pile {
-	--step: 3px;
-	position: relative;
-	display: block;
-	padding-top: calc(4 * var(--step));
-
-	@variant phone {
-		--step: 2px;
-	}
+	display: grid;
+	padding: calc(3 * var(--step, 2px)) 0 0 calc(3 * var(--step, 2px));
 }
 
-@utility pile-top {
+@utility pile-card {
+	grid-area: 1 / 1;
 	position: relative;
-	translate: 0 calc(var(--pile) * -1 * var(--step));
+	/* A little less than a step, so a line of each card's colour shows inside its white edge. */
+	border-width: calc(var(--step, 2px) - 0.5px);
+	box-shadow: 1px 1px 0 #3b1f2b4d;
+	translate: calc(var(--at) * -1 * var(--step, 2px)) calc(var(--at) * -1 * var(--step, 2px));
 	transition: translate 200ms var(--ease-out);
 }
 
-@utility pile-edges {
-	position: absolute;
-	inset: calc((4 - var(--pile)) * var(--step)) 0 0;
-	border-radius: 7px;
-	background: repeating-linear-gradient(to top, #ffffff 0 2px, #c9b48c 2px 3px);
-	box-shadow: 2px 2px 0 #3b1f2b38;
-	transition: inset 200ms var(--ease-out);
+/* The back of a development card: a frame round a gold stone. */
+@utility dev-back {
+	background: var(--color-dev)
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 40'%3E%3Crect x='3' y='3' width='22' height='34' rx='2.5' fill='none' stroke='%23fff' stroke-opacity='.45' stroke-width='1.5'/%3E%3Cpath d='m14 13.5 6.5 6.5-6.5 6.5L7.5 20z' fill='%23ffe28a'/%3E%3C/svg%3E")
+		center / 100% 100% no-repeat;
 }
 
 /* The robber stands by the house it may rob: the poor one, or with a friendly robber the next. */

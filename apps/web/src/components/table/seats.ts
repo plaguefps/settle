@@ -229,7 +229,7 @@ const slots = Array.makeBy(95, index => index)
 
 const back = cva(
 	"back-fan absolute bottom-3 h-12.5 w-8.5 rounded-md border-3 border-white shadow-back transition-transform duration-300 ease-out phone:bottom-1 phone:h-8 phone:w-5.5 phone:rounded-sm phone:border-2",
-	{ variants: { development: { true: "bg-dev", false: "bg-back" } } },
+	{ variants: { development: { true: "dev-back", false: "bg-back" } } },
 )
 
 const backCount = cn(

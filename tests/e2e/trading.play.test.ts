@@ -26,6 +26,9 @@ const accept = byId("trade-accept")
 
 const decline = byId("trade-close-recipient")
 
+/** What the player answered, which the page shows for as long as the offer is open. */
+const answered = Locator.attr("data-slot", "trade-status")
+
 /** Every resource, in the order the page lists them. */
 const resources = ["lumber", "wool", "grain", "brick", "ore"] as const
 
@@ -157,7 +160,7 @@ describe("a player trading with two bots", () => {
 				yield* page.click(answer === "accepted" ? accept : decline)
 
 				// Let the other bot respond and the offering bot confirm (or close) the open offer.
-				for (let step = 0; step < 4 && page.root.all(decline).length > 0; step++)
+				for (let step = 0; step < 4 && page.root.all(answered).length > 0; step++)
 					yield* passes(table, pace)
 
 				const paid = answer === "accepted"
@@ -166,6 +169,7 @@ describe("a player trading with two bots", () => {
 				yield* holds(table, "A", hand)
 				yield* holds(table, from, paid ? swapped(theirs, terms.give, terms.receive) : theirs)
 				yield* showsHand(A, hand)
+				yield* page.expect(answered).toBeAbsent()
 				yield* page.expect(decline).toBeAbsent()
 				yield* page.expect(turn).toHaveText(`${colorName(from)} is playing`)
 				yield* page.expect(clock).toHaveText("")

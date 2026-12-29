@@ -23,7 +23,7 @@ export const Message = UiSchema.TaggedEnum({
 	TappedPlace: { id: Schema.String },
 	TappedAside: {},
 	PressedEscape: {},
-	ToggledHistory: { open: Schema.Boolean },
+	ToggledGameLog: { open: Schema.Boolean },
 	ToggledScore: { open: Schema.Boolean },
 	AttemptedPlacement: { attempt: BoardAttempt },
 	AttemptedTurn: { attempt: TurnAttempt },

@@ -43,6 +43,7 @@ import {
 	absenceLines,
 	appendLog,
 	describeChange,
+	line,
 	LogEntry,
 	placedKeys,
 	rollOf,
@@ -83,7 +84,7 @@ const UiFields = {
 	/** The cards in the air. Each leaves the list as it lands. */
 	flights: Schema.Array(Flight),
 	/** Whether the log is open to read. */
-	historyOpen: Schema.Boolean,
+	gameLogOpen: Schema.Boolean,
 	/** Whether the final score lies over the table. The player may put it aside to see the board. */
 	scoreOpen: Schema.Boolean,
 }
@@ -97,7 +98,7 @@ const initialUi = {
 	log: [],
 	harvest: Option.none(),
 	flights: [],
-	historyOpen: false,
+	gameLogOpen: false,
 	scoreOpen: true,
 } as const
 
@@ -898,7 +899,7 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 
 	const wasAbsent = Option.match(model.held, { onNone: () => [], onSome: held => held.absent })
 	const names = namesOf(snapshot.profiles)
-	const absence = absenceLines({ viewer, before: wasAbsent, after: snapshot.absent, names })
+	const absence = absenceLines({ before: wasAbsent, after: snapshot.absent })
 
 	const hadTimer = hadViewerClock(model.held)
 
@@ -957,9 +958,9 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 		waitsOnViewer(snapshot.stage)
 
 	const cues = cuesForChange({ before, after: snapshot.stage, action })
-	const change = { before, after: snapshot.stage, action, absent: snapshot.absent, names }
+	const change = { before, after: snapshot.stage, action, absent: snapshot.absent }
 
-	const news = newsOf({ ...change, wasAbsent })
+	const news = newsOf({ ...change, wasAbsent, names })
 
 	const next = step.evolve({
 		seat: Option.some(viewer),
@@ -981,7 +982,8 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 						Option.orElse(() => lastRoll),
 					)
 				: lastRoll,
-		harvest: harvest => Option.orElse(harvestOf(change, snapshot.version), () => harvest),
+		harvest: harvest =>
+			Option.orElse(harvestOf({ ...change, names }, snapshot.version), () => harvest),
 		// A first view says where every card is, so none is on its way.
 		flights: flights =>
 			Option.isNone(before)
@@ -1002,7 +1004,7 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 			Option.isNone(before) && snapshot.stage.kind !== "lobby"
 				? // A first snapshot after a load is adopted as it stands; diffing it against an empty
 					// board would list every piece already placed as if it had just been placed.
-					["You rejoined the game"]
+					[line("You rejoined the game")]
 				: [...absence, ...describeChange(change)],
 		),
 	})
@@ -1496,7 +1498,7 @@ export const updateApp = AppDef.update({
 				),
 	TappedPlace: ($, { id }) => $.evolve({ tapped: Option.some(id) }),
 	TappedAside: $ => $.evolve({ tapped: Option.none() }),
-	ToggledHistory: ($, { open }) => $.evolve({ historyOpen: open }),
+	ToggledGameLog: ($, { open }) => $.evolve({ gameLogOpen: open }),
 	ToggledScore: ($, { open }) => $.evolve({ scoreOpen: open }),
 	PressedEscape: $ =>
 		Option.match($.model.buildKind, {

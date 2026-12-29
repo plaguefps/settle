@@ -92,6 +92,36 @@ export const handCard = cn("aspect-card h-28 laptop:h-23 phone:h-20.5")
 export const held = (cards: CardVector) =>
 	Array.filter(Resource.literals, resource => cards[resource] > 0)
 
+/** Cards face up, each of the height `size` gives. More than four of a kind stack up as a number, so many keep to their line. */
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a view, called with the parent's h as every view is.
+export const cardFaces = <M>(h: Html.H<M>, cards: CardVector, size: string) =>
+	Array.flatMap(held(cards), resource => {
+		const count = cards[resource]
+
+		const drawn = Array.makeBy(count > 4 ? 1 : count, index =>
+			h.span
+				.key(`${resource}-${index}`)
+				.class(
+					cn(
+						cardFace({ resource }),
+						"grid aspect-card flex-none place-items-center rounded-md p-px",
+						size,
+					),
+				)
+				.children(glyph(h, resource)),
+		)
+
+		return count > 4
+			? [
+					...drawn,
+					h.span
+						.key(`${resource}-count`)
+						.class(cn("self-center font-extrabold"))
+						.children(`×${count}`),
+				]
+			: drawn
+	})
+
 /** Cards face up in a row, small: what an offer is made of. A screen reader hears them as a list. */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a view, called with the parent's h as every view is.
 export const cardRow = <M>(h: Html.H<M>, cards: CardVector) =>
@@ -100,34 +130,7 @@ export const cardRow = <M>(h: Html.H<M>, cards: CardVector) =>
 		h.span
 			.attr("aria-hidden", "true")
 			.class(cn("inline-flex flex-wrap gap-0.75 align-middle"))
-			.children(
-				...Array.flatMap(held(cards), resource => {
-					const count = cards[resource]
-
-					// More than four of a kind stack up as a number, so a big offer keeps to its slip.
-					const drawn = Array.makeBy(count > 4 ? 1 : count, index =>
-						h.span
-							.key(`${resource}-${index}`)
-							.class(
-								cn(
-									cardFace({ resource }),
-									"grid aspect-card h-9.5 place-items-center rounded-md p-px",
-								),
-							)
-							.children(glyph(h, resource)),
-					)
-
-					return count > 4
-						? [
-								...drawn,
-								h.span
-									.key(`${resource}-count`)
-									.class(cn("self-center font-extrabold"))
-									.children(`×${count}`),
-							]
-						: drawn
-				}),
-			),
+			.children(...cardFaces(h, cards, cn("h-9.5"))),
 	)
 
 export const cardBadge = cn(

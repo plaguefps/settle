@@ -683,8 +683,8 @@ const placeSetup = (seats, count, input) =>
 				const newest = yield* p(() => seat.page.locator("#game-log p").allTextContents())
 				const who = seat === actor ? "You" : names[actor.id]
 				assert.ok(
-					Array.some(Array.take(newest, 2), Str.startsWith(`${who} built a `)),
-					`seat ${seat.id}'s log says who built: ${toJson(Array.take(newest, 2))}`,
+					Array.some(Array.take(newest, 2), Str.startsWith(`${who} placed a `)),
+					`seat ${seat.id}'s log says who placed it: ${toJson(Array.take(newest, 2))}`,
 				)
 				const hand = yield* ownHand(seat.page)
 				assert.deepEqual(hand, totals[seat.id], `seat ${seat.id}'s own grants at step ${step}`)
@@ -1322,8 +1322,8 @@ const recordFocus = (seats, step) =>
 		return focus
 	})
 
-/** Tabs to the history button, as a player who has read it leaves the focus there. */
-const parkFocus = page => tabTo(page, "history")
+/** Tabs to the Game Log button, as a player who has read it leaves the focus there. */
+const parkFocus = page => tabTo(page, "game-log-open")
 
 /** A seat as the subject of a line in the log of `reader`'s tab. */
 const said = (reader, id) => (reader.id === id ? "You" : names[id])
@@ -1991,7 +1991,7 @@ const clocksJourney = browser =>
 
 			// Seats A and C never discard, so theirs ran out.
 			const line = Array.findLast(log, line =>
-				/^(You|Orange) discarded \d+ cards? \(ran out of time\)$/.test(line),
+				/^(You|Orange) discarded (a card|\d+ cards) \(ran out of time\)$/.test(line),
 			)
 
 			if (Option.isSome(line)) {
@@ -2640,7 +2640,7 @@ const pauseJourney = browser =>
 			})
 
 		// Seat B's bot has placed its settlement and pauses before its road.
-		yield* logShows(lobby.page, "^Blue built a settlement$")
+		yield* logShows(lobby.page, "^Blue placed a Settlement$")
 		const mid = yield* leaveAndReturn(lobby, "pause-bot-turn")
 		assert.equal(mid.after.stage.view.progress.seat, "B")
 		assert.equal(mid.after.stage.view.progress.kind, "waiting")
@@ -2663,7 +2663,7 @@ const pauseJourney = browser =>
 		// The seat is still the player's: its own piece is accepted.
 		yield* p(() => own.tab.page.locator('[data-slot="board"]').waitFor())
 		yield* placeCentral(own.tab.page)
-		yield* logShows(own.tab.page, "^You built a settlement$")
+		yield* logShows(own.tab.page, "^You placed a Settlement$")
 		process.stdout.write(
 			`PASS pause: the only tab closed for ${gone / 1000} s mid bot turn and again on its own turn; the room stayed at versions ${mid.after.version} and ${own.after.version}, and the player's clock spent ${spent} ms\n`,
 		)

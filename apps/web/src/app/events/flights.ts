@@ -1,17 +1,10 @@
 import type { LastAction, RoomStage } from "@settle/protocol"
-import {
-	BuildingCosts,
-	type CardVector,
-	DevelopmentCard,
-	DevelopmentCost,
-	type PlayerView,
-	SeatId,
-	terrainResource,
-} from "@settle/game-engine"
-import { type Board, HexId, Resource } from "@settle/game-model"
+import { type CardVector, DevelopmentCard, type PlayerView, SeatId } from "@settle/game-engine"
+import { HexId, Resource } from "@settle/game-model"
 import { Array, Equal, Option, Schema } from "effect"
-import { cardsOf, noCards } from "../../lib/cards"
-import { boughtCard, offerOf, tradeOf } from "./log"
+import { cardsOf } from "../../lib/cards"
+import { AwardCard, boughtCard, offerOf, tradeOf } from "./log"
+import { paidBetween, type Payment, yieldOf } from "./payout"
 
 /** Where a card leaves from or lands. */
 export const Spot = Schema.Union([
@@ -24,10 +17,6 @@ export const Spot = Schema.Union([
 export type Spot = typeof Spot.Type
 
 const DrawnCard = Schema.Literals([...DevelopmentCard.literals, "unknown-development"])
-
-export const AwardCard = Schema.Literals(["longest-road", "largest-army"])
-
-export type AwardCard = typeof AwardCard.Type
 
 /** What flies: a resource or a development card, one this seat may not know, or the plaque of an award. */
 export const FlightCard = Schema.Literals([
@@ -93,52 +82,6 @@ const inTurn =
 const faceDown = (leaving: ReadonlyArray<Leaving>) =>
 	Array.map(leaving, card => ({ ...card, faceDown: true }))
 
-type PlayStage = Exclude<RoomStage, { kind: "lobby" }>
-
-type Building = {
-	readonly vertex: Board["vertices"][number]["id"]
-	readonly seat: SeatId
-	readonly cards: number
-}
-
-const buildingsOf = (stage: PlayStage): ReadonlyArray<Building> =>
-	stage.kind === "setup"
-		? Array.map(stage.view.settlements, piece => ({ ...piece, cards: 1 }))
-		: Array.map(stage.view.buildings, piece => ({
-				...piece,
-				cards: piece.kind === "city" ? 2 : 1,
-			}))
-
-type Hex = Board["hexes"][number]
-
-const claimsOn = (hexes: ReadonlyArray<Hex>, buildings: ReadonlyArray<Building>) =>
-	Array.flatMap(hexes, ({ id, face, vertices }): ReadonlyArray<Route> => {
-		if (face.terrain === "desert") return []
-
-		const card = terrainResource[face.terrain]
-		const beside = Array.filter(buildings, ({ vertex }) => vertices.includes(vertex))
-
-		return Array.flatMap(beside, ({ seat, cards }) =>
-			Array.makeBy(cards, () => ({
-				card,
-				from: { kind: "hex" as const, hex: id },
-				to: { kind: "seat" as const, seat },
-			})),
-		)
-	})
-
-/**
- * What the bank paid of what the tiles owe. It pays a resource in full, or what it has left to the
- * one seat owed any, or nobody, so the first cards of each kind are the ones it paid.
- */
-const paidOf = (claims: ReadonlyArray<Route>, paid: CardVector) =>
-	Array.flatMap(Resource.literals, resource =>
-		Array.take(
-			Array.filter(claims, ({ card }) => card === resource),
-			Math.max(0, paid[resource]),
-		),
-	)
-
 const bankSpot: Spot = { kind: "bank" }
 
 const deckSpot: Spot = { kind: "deck" }
@@ -163,13 +106,6 @@ type FlightsOfInput = {
 	readonly action: Option.Option<LastAction>
 	readonly version: number
 }
-
-const rolledIn = (stage: PlayStage, action: Option.Option<LastAction>) =>
-	stage.kind === "playing" &&
-	stage.view.phase.kind === "actions" &&
-	Option.exists(action, ({ kind }) => kind === "roll")
-		? Option.some(stage.view.phase.dice[0] + stage.view.phase.dice[1])
-		: Option.none()
 
 type PlayingStage = Extract<RoomStage, { kind: "playing" }>
 
@@ -256,67 +192,6 @@ type ExchangedInput = {
 	readonly paid: CardVector
 }
 
-type PaidInput = Pick<FlightsOfInput, "action"> & {
-	readonly old: PlayStage
-	readonly next: PlayStage
-	/** What the tiles owe for the move, if anything. */
-	readonly claims: ReadonlyArray<Route>
-}
-
-/** What a player paid for the pieces that `next` has and `old` does not. */
-const builtFor = (old: PlayerView, next: PlayerView): CardVector => {
-	const cities = (view: PlayerView) =>
-		Array.filter(view.buildings, ({ kind }) => kind === "city").length
-
-	const built =
-		next.roads.length > old.roads.length
-			? "road"
-			: cities(next) > cities(old)
-				? "city"
-				: "settlement"
-
-	return BuildingCosts[built]
-}
-
-/**
- * What a hidden bank paid, below zero where it was paid, from what every seat sees: what the move
- * itself says it gave and took, the price of a purchase, and the cards the tiles owe for a second
- * settlement, which the bank can always pay.
- */
-const paidUnseen = ({ old, next, claims, action }: PaidInput): CardVector => {
-	const said = Option.flatMap(action, ({ exchange }) => exchange)
-
-	if (Option.isSome(said))
-		return cardsOf(resource => said.value.receive[resource] - said.value.give[resource])
-
-	if (claims.length > 0)
-		return cardsOf(resource => Array.filter(claims, ({ card }) => card === resource).length)
-
-	if (Option.isNone(action) || old.kind !== "playing" || next.kind !== "playing") return noCards
-
-	switch (action.value.kind) {
-		case "build": {
-			const cost = builtFor(old.view, next.view)
-
-			return cardsOf(resource => -cost[resource])
-		}
-
-		case "buy-development":
-			return cardsOf(resource => -DevelopmentCost[resource])
-		default:
-			return noCards
-	}
-}
-
-/** What the bank paid between two views, below zero where it was paid. */
-const paidBetween = (input: PaidInput): CardVector =>
-	Option.all([input.old.view.bank, input.next.view.bank]).pipe(
-		Option.match({
-			onNone: () => paidUnseen(input),
-			onSome: ([before, after]) => cardsOf(resource => before[resource] - after[resource]),
-		}),
-	)
-
 /** The cards a player's move sent to or from the bank, or from one player to another. */
 const exchanged = ({ old, next, action, paid }: ExchangedInput): ReadonlyArray<Leaving> => {
 	const seat = seatSpot(action.seat)
@@ -365,65 +240,37 @@ const exchanged = ({ old, next, action, paid }: ExchangedInput): ReadonlyArray<L
 	}
 }
 
-const leavingBetween = ({
-	before,
-	after,
-	action,
-}: Omit<FlightsOfInput, "version">): ReadonlyArray<Leaving> => {
+const tileRoute = ({ card, hex, seat }: Payment): Route => ({
+	card,
+	from: { kind: "hex", hex },
+	to: seatSpot(seat),
+})
+
+const leavingBetween = (change: Omit<FlightsOfInput, "version">): ReadonlyArray<Leaving> => {
+	const { before, after, action } = change
+
 	if (Option.isNone(before) || before.value.kind === "lobby" || after.kind === "lobby") return []
 
 	const old = before.value
-	const { hexes } = after.board
+	const tiles = Array.map(yieldOf(change), tileRoute)
 
-	if (old.kind === "setup") {
-		const standing = Array.map(old.view.settlements, ({ vertex }) => vertex)
+	if (old.kind === "setup" || after.kind === "setup") return inTurn(afterLanding)(tiles)
 
-		// Only a seat's second settlement pays.
-		const placed = Array.filter(
-			buildingsOf(after),
-			({ vertex, seat }) =>
-				!standing.includes(vertex) && Array.some(old.view.settlements, held => held.seat === seat),
-		)
-
-		const claims = claimsOn(hexes, placed)
-
-		return inTurn(afterLanding)(paidOf(claims, paidBetween({ old, next: after, action, claims })))
-	}
-
-	return Option.match(rolledIn(after, action), {
-		onNone: () =>
-			Option.match(action, {
-				onNone: () => [],
-				onSome: action =>
-					after.kind === "playing"
-						? [
-								...exchanged({
-									old,
-									next: after,
-									action,
-									paid: paidBetween({
-										old,
-										next: after,
-										action: Option.some(action),
-										claims: [],
-									}),
-								}),
-								...inTurn(afterLanding)(plaques({ old, next: after })),
-							]
-						: [],
-			}),
-		onSome: number => {
-			const claims = claimsOn(
-				Array.filter(
-					hexes,
-					({ id, face }) => "number" in face && face.number === number && id !== old.view.robber,
-				),
-				buildingsOf(after),
-			)
-
-			return inTurn(afterDice)(paidOf(claims, paidBetween({ old, next: after, action, claims })))
-		},
-	})
+	return [
+		...inTurn(afterDice)(tiles),
+		...Option.match(action, {
+			onNone: () => [],
+			onSome: action => [
+				...exchanged({
+					old,
+					next: after,
+					action,
+					paid: paidBetween({ old, next: after, action: Option.some(action), owed: [] }),
+				}),
+				...inTurn(afterLanding)(plaques({ old, next: after })),
+			],
+		}),
+	]
 }
 
 /**

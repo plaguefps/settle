@@ -12,6 +12,16 @@ export type People = {
 	readonly picture: (seat: SeatId) => Option.Option<string>
 }
 
+/**
+ * What the game log calls each seat. A player with a name reads it in their own log too, and a
+ * guest or a bot goes by its colour, but for the guest who reads it.
+ */
+export const logNames =
+	(viewer: SeatId) =>
+	({ names, isNamed }: People): Names =>
+	seat =>
+		seat === viewer && !isNamed(seat) ? "You" : names(seat)
+
 type PeopleOfInput = Pick<RoomSnapshot, "profiles"> & { readonly code: Option.Option<RoomCode> }
 
 export const peopleOf = ({ code, profiles }: PeopleOfInput): People => ({

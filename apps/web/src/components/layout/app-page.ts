@@ -12,7 +12,7 @@ import { lobbyPage } from "../pages/lobby"
 import { ClockPanel } from "../table/clock"
 import { tableSection } from "../table/table"
 import { pressable } from "../ui/pressable"
-import { cornerButton, gameLog, historyPopover } from "./history"
+import { cornerButton, gameLog, gameLogPopover } from "./game-log"
 import { statusBanner } from "./status-banner"
 
 type HeldLobby = {
@@ -46,9 +46,18 @@ const corner = (model: AppModel, h: Html.H<Message>) =>
 			),
 		)
 		.children(
-			...(Option.isSome(screenOf(model))
-				? [historyPopover({ log: model.log, open: model.historyOpen, h })]
-				: []),
+			...screenOf(model).pipe(
+				Option.map(({ table, people }) =>
+					gameLogPopover({
+						log: model.log,
+						viewer: table.view.own.id,
+						people,
+						open: model.gameLogOpen,
+						h,
+					}),
+				),
+				Option.toArray,
+			),
 			// Its name says what a press does, so it reports no pressed state beside it.
 			pressable({
 				element: h.button.key("mute").id("mute-toggle").class(cornerButton),
@@ -111,7 +120,15 @@ export const appView = (model: AppModel, h: Html.H<Message>) =>
 					screen,
 					h,
 					banner: statusBanner({ model, over: "table", h }),
-					corner: h.div.class(cn("contents")).children(corner(model, h), gameLog(model.log, h)),
+					corner: h.div.class(cn("contents")).children(
+						corner(model, h),
+						gameLog({
+							log: model.log,
+							viewer: screen.table.view.own.id,
+							people: screen.people,
+							h,
+						}),
+					),
 					clock: clockPanel(model, h),
 				}),
 			),

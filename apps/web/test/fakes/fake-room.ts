@@ -299,7 +299,9 @@ export const rollingRoom = ({ table: initial, dice, watching }: RollingRoomInput
 											? Option.some(frame.attempt.terms)
 											: frame.attempt.kind === "discard"
 												? Option.some({ give: frame.attempt.cards, receive: noCards })
-												: Option.none(),
+												: frame.attempt.kind === "play-year-of-plenty"
+													? Option.some({ give: noCards, receive: frame.attempt.cards })
+													: Option.none(),
 								})
 							: Option.none()
 

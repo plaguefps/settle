@@ -250,7 +250,7 @@ describe("setup", () => {
 				.toHaveCount(progress.legalVertices.length)
 				.click(place(Array.getUnsafe(progress.legalVertices, 0)))
 				.pipe(seatRoom.answers(1))
-				.expect(text("You built a settlement"))
+				.expect(text("You placed a Settlement"))
 				.toExist()
 				.expect(css("#turn-status"))
 				.toHaveText("Place a road next to it"),
@@ -311,7 +311,7 @@ describe("setup", () => {
 				s
 					.click(place(last.edge))
 					.pipe(seatRoom.answersFocusing(1, RollButton))
-					.expect(text("You built a road"))
+					.expect(text("You placed a Road"))
 					.toExist()
 					.expect(role("button", { name: "Roll dice" }))
 					.toExist()
@@ -507,7 +507,9 @@ describe("turns", () => {
 						.pipe(ready)
 						.click(place(target))
 						.pipe(seatRoom.answers(1))
-						.expect(text(`You built a ${kind}`))
+						.expect(
+							text(kind === "city" ? "You built a City" : `You placed a ${Str.capitalize(kind)}`),
+						)
 						.toExist()
 						.expect(ownHand)
 						.toHaveText(handText(paid)),
@@ -886,8 +888,8 @@ describe("turns", () => {
 				.pipe(focusing(BoardTargets))
 				.click(place(edge))
 				.pipe(seatRoom.answersFocusing(1, TurnStatus))
-				.expect(css('[aria-label="Game log"] p'))
-				.toHaveCount(2)
+				.expect(css('[aria-label="Game log"]'))
+				.toHaveText("You won with 10 pointsYou won the Longest RoadYou placed a Road")
 				.expect(css("#turn-status"))
 				.toHaveText("You won with 10 points")
 				.expect(css("#play-again"))
@@ -1768,7 +1770,7 @@ describe("log in every tab", () => {
 		})
 
 	for (const card of ["year-of-plenty", "monopoly"] as const)
-		it(`names a played ${card} in every tab, and what each seat's own hand gained or lost`, () => {
+		it(`names a played ${card} in every tab, and the cards it brought`, () => {
 			const game = developmentGame({ card, beforeRoll: false })
 
 			// Abort the test if its fixture card cannot be played.
@@ -1792,20 +1794,23 @@ describe("log in every tab", () => {
 			// Abort the test when the room left the game.
 			if (after.kind !== "playing") throw new Error("Expected a game")
 
-			/** What playing the card changed in a seat's own hand, as its log says it. */
-			const changeOf = (viewer: SeatId) => {
-				const old = handOf(game, viewer)
-				const now = handOf(after.game, viewer)
+			/** The cards a seat gave up or gained. */
+			const moved = (seat: SeatId, sign: 1 | -1) => {
+				const old = handOf(game, seat)
+				const now = handOf(after.game, seat)
 
-				const gained = cardsOf(resource => Math.max(0, now[resource] - old[resource]))
-
-				const lost = Array.filter(Resource.literals, resource => now[resource] < old[resource])
-
-				return [
-					...(cardCount(gained) > 0 ? [`You got ${formatCards(gained)}`] : []),
-					...Array.map(lost, resource => `Red took all your ${resource} (${old[resource]})`),
-				]
+				return cardsOf(resource => Math.max(0, sign * (now[resource] - old[resource])))
 			}
+
+			/** What playing the card brought, as each log says it. */
+			const brought = (viewer: SeatId) =>
+				card === "year-of-plenty"
+					? [`${named(viewer, "A")} got ${formatCards(moved("A", 1))}`]
+					: Array.map(
+							Array.filter(["B", "C"] as const, seat => cardCount(moved(seat, -1)) > 0),
+							seat =>
+								`${named(viewer, "A")} took ${formatCards(moved(seat, -1))} from ${viewer === seat ? "you" : colorName(seat)}`,
+						)
 
 			assert(cardCount(handOf(after.game, "A"))).toBeGreaterThan(cardCount(before))
 
@@ -1813,7 +1818,7 @@ describe("log in every tab", () => {
 				`${named(viewer, "A")} played ${
 					attempt.kind === "play-monopoly" ? `Monopoly on ${attempt.resource}` : "Year of Plenty"
 				}`,
-				...changeOf(viewer),
+				...brought(viewer),
 			])
 		})
 

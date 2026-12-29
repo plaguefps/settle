@@ -6,7 +6,7 @@ The shared game model owns integer geometry and seeded setup. The browser projec
 
 Effect UI owns the application Model, controls, and board rendering. `svgBoard` (`apps/web/src/canvas/svg-board.ts`) renders the board as SVG inside the Effect UI view tree. The places a player may click are DOM buttons over the board (`apps/web/src/components/board/board-targets.ts`), which Effect UI renders in the same coordinate space (`boardView` in `canvas/board-geometry.ts`).
 
-Each terrain is one vector drawing (`canvas/terrain.ts`), kept once in the board's `defs`; every tile points at it with a `use` clipped to its hex (`canvas/tiles.ts`). They use centered, radius-58 hex coordinates. The pieces are pure vector solids standing on them (`canvas/solids.ts`). The sea, the 19 hexes with their number discs, and the 9 ports render in an `h.lazy` layer keyed by the `Board` reference, so a move never redraws them.
+Each terrain is one vector drawing (`canvas/terrain.ts`), kept once in the board's `defs`; every tile points at it with a `use` clipped to its hex (`canvas/tiles.ts`). They use centered, radius-58 hex coordinates. The pieces are pure vector solids standing on them (`canvas/solids.ts`). The sea, the 19 hexes with their number discs, and the 9 ports render in an `h.lazy` layer keyed by the `Board` reference, so a move never redraws them. The board is a layer of its own (`will-change-transform`), so a change beside it does not paint it again, which is slow in WebKit.
 
 Roads, buildings, and the robber reconcile directly from the `Pieces` projection on every view update, with no idle animation loop and no separate canvas lifecycle.
 

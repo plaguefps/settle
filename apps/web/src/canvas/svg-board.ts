@@ -389,8 +389,9 @@ export const svgBoard = <M>({ board, pieces, placed, rolled, ariaLabel, h }: Svg
 		byDepth,
 	)
 
+	// A layer of its own, or WebKit paints the whole board again when anything near it changes.
 	return h.svg
-		.class(cn("block size-full overflow-visible select-none"))
+		.class(cn("block size-full overflow-visible select-none will-change-transform"))
 		.attrs({
 			viewBox: `${boardView.x} ${boardView.y} ${boardView.width} ${boardView.height}`,
 			"data-slot": "board",

@@ -282,6 +282,102 @@ const sync = seats =>
 		)
 	})
 
+/**
+ * A finger that starts on a slider and moves up the screen scrolls the page, and one that moves along
+ * the slider sets it. Only Chromium lets a test move a finger as the system does.
+ */
+const scrollsOverSliders = (page, guest) =>
+	Effect.gen(function* () {
+		const desktop = page.viewportSize()
+		const cdp = yield* p(() => page.context().newCDPSession(page))
+
+		const touch = (type, touchPoints) =>
+			p(() => cdp.send("Input.dispatchTouchEvent", { type, touchPoints }))
+
+		const swipe = ({ slider, from, dx, dy }) =>
+			Effect.gen(function* () {
+				yield* p(() =>
+					slider.evaluate(input => {
+						input.scrollIntoView({ block: "center" })
+					}),
+				)
+
+				const knob = yield* p(() => slider.boundingBox())
+				const start = { x: knob.x + knob.width / 2 + from, y: knob.y + knob.height / 2 }
+				const before = yield* p(() => page.evaluate(() => window.scrollY))
+
+				yield* touch("touchStart", [start])
+
+				for (const step of Array.range(1, 10)) {
+					yield* touch("touchMove", [{ x: start.x + dx * step, y: start.y + dy * step }])
+					yield* p(() => page.waitForTimeout(16))
+				}
+
+				yield* touch("touchEnd", [])
+				yield* p(() => page.waitForTimeout(300))
+
+				return (yield* p(() => page.evaluate(() => window.scrollY))) - before
+			})
+
+		yield* p(() => page.setViewportSize({ width: 390, height: 844 }))
+
+		// Written out, not read from the page, which could be wrong everywhere alike.
+		const sliders = [
+			{ id: "points-to-win", usual: 10, step: 1, unit: "points" },
+			{ id: "turn-timer", usual: 60, step: 5, unit: "seconds" },
+			{ id: "card-limit", usual: 7, step: 1, unit: "cards" },
+		]
+
+		// The guest sees what the room has, not what the host's slider shows.
+		const hears = ({ id, unit }, number) =>
+			p(() =>
+				guest.locator(`#${id}-name + [data-slot=setting]:text-is("${number} ${unit}")`).waitFor(),
+			)
+
+		// All of them before any is touched, for "Usual rules" would put a wrong one right.
+		for (const setting of sliders) {
+			const first = yield* p(() => page.locator(`#${setting.id}`).inputValue())
+			assert.equal(Number(first), setting.usual, `${setting.id} starts at the usual value`)
+			yield* hears(setting, setting.usual)
+		}
+
+		for (const setting of sliders) {
+			const { id, usual, step, unit } = setting
+			const slider = page.locator(`#${id}`)
+			const shown = guest.locator(`#${id}-name + [data-slot=setting]`)
+			const value = p(() => slider.inputValue()).pipe(Effect.map(Number))
+
+			const reset = Effect.gen(function* () {
+				yield* p(() => page.locator("#usual-rules").click())
+				yield* hears(setting, usual)
+			})
+
+			// On the groove, away from the knob, where a press alone already moves it, and on the knob.
+			for (const from of [100, 0]) {
+				const scrolled = yield* swipe({ slider, from, dx: 0, dy: -12 })
+				assert.ok(scrolled > 0, `a finger moving up over ${id} scrolls the page`)
+				const kept = yield* value
+				assert.equal(kept, usual, `scrolling does not change ${id}`)
+				const heard = yield* p(() => shown.textContent())
+				assert.equal(heard, `${usual} ${unit}`, `scrolling sends no ${id}`)
+			}
+
+			// The first key counts, though the scroll from the knob had not moved the slider.
+			yield* p(() => slider.press("ArrowRight"))
+			yield* hears(setting, usual + step)
+			yield* reset
+
+			// From the knob, where the press alone sets nothing: only the finger's way along does.
+			yield* swipe({ slider, from: 0, dx: 6, dy: 0 })
+			const dragged = yield* value
+			assert.ok(dragged > usual, `a finger to the right raises ${id}`)
+			yield* hears(setting, dragged)
+			yield* reset
+		}
+
+		yield* p(() => page.setViewportSize(desktop))
+	})
+
 const openRoom = (browser, count) =>
 	Effect.gen(function* () {
 		const seats = []
@@ -314,6 +410,9 @@ const openRoom = (browser, count) =>
 			const you = yield* p(() => seat.page.locator("[data-slot=you]").textContent())
 			assert.equal(you, `You are ${names[seat.id]}`, "the room assigns the lowest free seat")
 		}
+
+		if (browserName === "chromium" && journey === "setup" && count === 3)
+			yield* scrollsOverSliders(host, seats[1].page)
 
 		yield* p(() =>
 			host.getByRole("button", { name: `Start game with ${count} players`, exact: true }).click(),
@@ -959,12 +1058,14 @@ const playCard = (seat, tally) =>
  * What the seat saves for next: a settlement where one fits, else a city on a settlement it owns, else a card.
  * Once the deck is empty it saves for a road to a new settlement, or a table of cities would never finish.
  */
-const goalFor = (supply, settlementTargets, deck) => {
+const goalFor = (supply, settlementTargets, deckPile) => {
 	if (supply.settlements > 0 && settlementTargets > 0) return costs.settlement
 
 	if (supply.cities > 0 && supply.settlements < 5) return costs.city
 
-	return deck === 0 && supply.settlements > 0 && supply.roads > 0 ? costs.road : costs.development
+	return deckPile === 0 && supply.settlements > 0 && supply.roads > 0
+		? costs.road
+		: costs.development
 }
 
 /** Opens the trade builder and enters `give` and `get`, one press for each card. */
@@ -1067,7 +1168,7 @@ const actions = (seat, tally) =>
 			const exchanged = yield* exchange(
 				page,
 				hand,
-				goalFor(supply, settlementTargets, viewOf(page).deck),
+				goalFor(supply, settlementTargets, viewOf(page).piles.development),
 			)
 
 			if (exchanged) {

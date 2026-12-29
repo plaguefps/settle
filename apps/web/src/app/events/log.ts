@@ -319,11 +319,11 @@ const cardKinds = {
 
 /**
  * Lines for a purchase, a played card or a bank exchange. Only the buyer reads
- * which card it bought. An exchange reads its counts from the public bank.
+ * which card it bought.
  */
 const actionLines = (
 	{ old, next, viewer, names }: Change,
-	{ seat, kind, resource }: LastAction,
+	{ seat, kind, resource, exchange }: LastAction,
 ) => {
 	const name = nameFor(viewer, names)
 
@@ -359,9 +359,10 @@ const actionLines = (
 				),
 			]
 		case "maritime":
-			return Option.all([gained(old.bank, next.bank), gained(next.bank, old.bank)]).pipe(
+			return exchange.pipe(
 				Option.map(
-					([give, receive]) => `${name(seat)} traded ${give} for ${receive} with the bank`,
+					({ give, receive }) =>
+						`${name(seat)} traded ${formatCards(give)} for ${formatCards(receive)} with the bank`,
 				),
 				Option.toArray,
 			)

@@ -237,15 +237,12 @@ export const gameRoom = Effect.map(
 			 * absent seat's: every save is followed by a broadcast, so the event that
 			 * marks a seat absent closes its sockets for inactivity.
 			 */
-			const sendView = Effect.fn(function* (socket: Cloudflare.WebSocket) {
-				const attachment = yield* socket.getAttachment(SocketSeat).pipe(Effect.option)
-
-				if (Option.isNone(attachment)) return yield* closeSocket(socket, 1008, "no seat")
-				const read = yield* load
-
-				if (read.kind !== "ready") return yield* closeSocket(socket, 1011, "room-unavailable")
-
-				const fate = socketFate({ room: read.room, ...attachment.value })
+			const sendViewOf = Effect.fn(function* (
+				socket: Cloudflare.WebSocket,
+				room: RoomState,
+				seat: typeof SocketSeat.Type,
+			) {
+				const fate = socketFate({ room, ...seat })
 
 				if (fate === "removed") return yield* closeRemoved(socket)
 
@@ -255,17 +252,44 @@ export const gameRoom = Effect.map(
 
 				yield* send(socket, {
 					kind: "snapshot",
-					version: read.room.version,
-					stage: viewFor({ room: read.room, viewer: attachment.value.seat }),
-					clocks: publicClocks({ room: read.room, now }),
-					absent: absentOf(read.room),
-					bots: botsOf(read.room),
-					profiles: profilesOf(read.room),
+					version: room.version,
+					stage: viewFor({ room: room, viewer: seat.seat }),
+					clocks: publicClocks({ room: room, now }),
+					absent: absentOf(room),
+					bots: botsOf(room),
+					profiles: profilesOf(room),
+					settings: room.settings,
 				})
+			})
+
+			/** Sends a socket the stored room as its seat sees it. */
+			const sendView = Effect.fn(function* (socket: Cloudflare.WebSocket) {
+				const attachment = yield* socket.getAttachment(SocketSeat).pipe(Effect.option)
+
+				if (Option.isNone(attachment)) return yield* closeSocket(socket, 1008, "no seat")
+				const read = yield* load
+
+				if (read.kind !== "ready") return yield* closeSocket(socket, 1011, "room-unavailable")
+
+				yield* sendViewOf(socket, read.room, attachment.value)
 			})
 
 			const broadcast = Effect.gen(function* () {
 				for (const socket of yield* state.getWebSockets()) yield* sendView(socket)
+			})
+
+			/**
+			 * Shows every seat the versions a room went through before the one now stored. It closes no
+			 * socket: a seat that was absent then may be back by now, so the stored room decides that.
+			 */
+			const showPassed = Effect.fn(function* (passed: ReadonlyArray<RoomState>) {
+				for (const room of passed)
+					for (const socket of yield* state.getWebSockets()) {
+						const attachment = yield* socket.getAttachment(SocketSeat).pipe(Effect.option)
+
+						if (Option.isSome(attachment) && socketFate({ room, ...attachment.value }) === "view")
+							yield* sendViewOf(socket, room, attachment.value)
+					}
 			})
 
 			/**
@@ -281,7 +305,10 @@ export const gameRoom = Effect.map(
 
 				yield* save(caught.room)
 
-				if (moved) yield* broadcast
+				if (moved) {
+					yield* showPassed(caught.passed)
+					yield* broadcast
+				}
 			})
 
 			/** A socket ended, which may leave nobody connected. */
@@ -447,6 +474,7 @@ export const gameRoom = Effect.map(
 							// seat back, and any room move made on the way.
 							if (joined.room !== read.room) {
 								yield* save(joined.room)
+								yield* showPassed(joined.passed)
 								yield* broadcast
 							} else yield* sendView(socket)
 
@@ -497,6 +525,7 @@ export const gameRoom = Effect.map(
 					if (Result.isFailure(outcome)) {
 						if (caught.room !== read.room) {
 							yield* save(caught.room)
+							yield* showPassed(caught.passed)
 							yield* broadcast
 						}
 
@@ -509,6 +538,9 @@ export const gameRoom = Effect.map(
 					}
 
 					yield* save(outcome.success)
+
+					// Room moves made first are versions of their own, which the seat's move came after.
+					if (caught.moves.length > 0) yield* showPassed([...caught.passed, caught.room])
 
 					// A removed seat's sockets close before anyone sees the new lobby, so none of
 					// them can receive a later frame; `sendView` would refuse them anyway.

@@ -23,7 +23,7 @@ import {
 	TurnResult,
 	TurnToken,
 } from "./index"
-import { actingView } from "./view-fixture"
+import { actingView, bankOf } from "./view-fixture"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
@@ -226,7 +226,7 @@ describe("construction after real setup handoff", () => {
 			[settlement.game, settlement.target],
 			[rich, targetOf(rich, "city")],
 		] as const) {
-			const before = actingView(game)
+			const before = bankOf(game)
 			const after = apply(game, target)
 			expect(after.revision).toBe(game.revision + 1)
 			expect(actingView(after).phase).toEqual(actingView(game).phase)
@@ -235,8 +235,8 @@ describe("construction after real setup handoff", () => {
 				expect(aView(after).hand[resource]).toBe(
 					aView(game).hand[resource] - BuildingCosts[target.kind][resource],
 				)
-				expect(actingView(after).bank[resource]).toBe(
-					before.bank[resource] + BuildingCosts[target.kind][resource],
+				expect(bankOf(after)[resource]).toBe(
+					before[resource] + BuildingCosts[target.kind][resource],
 				)
 			}
 

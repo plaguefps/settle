@@ -60,7 +60,7 @@ describe("a placement clock that runs out", () => {
 
 			yield* expectConverged(table, [B, C])
 
-			// Half a second on the bot would place the road too. The player is back first.
+			// Three quarters of a second on the bot would place the road too. The player is back first.
 			yield* passes(table, 200)
 			yield* A.page.click(rejoin)
 			expect(dialed(A)).toEqual([plain(table), marked(table)])

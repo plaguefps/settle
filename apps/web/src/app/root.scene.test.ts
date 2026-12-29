@@ -1,5 +1,6 @@
 import { attemptTurn, projectFor, type Game, type SeatId } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
+import { type RoomSettings, standardSettings } from "@settle/protocol"
 import { Array, Effect, Option } from "effect"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { Scene } from "effect/ui/testing"
@@ -55,6 +56,7 @@ describe("lobby", () => {
 				absent: [],
 				bots: [],
 				profiles: [],
+				settings: standardSettings,
 				version: 3,
 				stage: {
 					kind: "lobby",
@@ -116,6 +118,7 @@ describe("seat removal", () => {
 			absent: [],
 			bots,
 			profiles: [],
+			settings: standardSettings,
 			version: 3,
 			stage: {
 				kind: "lobby",
@@ -209,6 +212,113 @@ describe("seat removal", () => {
 					),
 				)
 				.toExist(),
+		)
+	})
+
+	it("shows every seat the settings, and only the host the means to change them", () => {
+		const controls = [
+			"points-to-win",
+			"turn-timer",
+			"card-limit",
+			"friendly-robber",
+			"hide-bank-cards",
+		]
+
+		const shows = (settings: RoomSettings, viewer: SeatId) => {
+			const model = lobbyAs(viewer, ["A", "B", "C"])
+
+			return {
+				...model,
+				held: Option.map(model.held, held => ({ ...held, settings })),
+			}
+		}
+
+		run(shows(standardSettings, "A"), s => {
+			s.expect(role("slider", { name: "Points to win" }))
+				.toHaveAttribute("aria-valuetext", "10 points")
+				.expect(role("slider", { name: "Turn timer" }))
+				.toHaveAttribute("aria-valuetext", "60 seconds")
+				.expect(role("slider", { name: "Card limit" }))
+				.toHaveAttribute("aria-valuetext", "7 cards")
+				.expect(role("switch", { name: "Friendly robber" }))
+				.toHaveAttribute("aria-checked", "false")
+				.expect(role("switch", { name: "Hide bank cards" }))
+				.toHaveAttribute("aria-checked", "false")
+				// There is nothing to put back.
+				.expect(css("#usual-rules"))
+				.toHaveAttribute("aria-disabled", "true")
+
+			return s
+		})
+
+		const chosen = {
+			pointsToWin: 14,
+			cardLimit: 9,
+			friendlyRobber: true,
+			bankHidden: false,
+			turnSeconds: 45,
+		}
+
+		run(shows(chosen, "A"), s =>
+			s.expect(css("#usual-rules")).toHaveAttribute("aria-disabled", false),
+		)
+
+		run(shows(chosen, "B"), s => {
+			for (const id of [...controls, "usual-rules"]) s.expect(css(`#${id}`)).toBeAbsent()
+
+			for (const said of [
+				"14 points",
+				"More than buildings can give: it takes an award or a victory point card.",
+				"45 seconds",
+				"9 cards",
+				"When a 7 is rolled, anyone with 10 or more discards half.",
+				"The robber keeps off the tiles of players with fewer than 3 points.",
+				"Everyone sees how many cards the bank has left.",
+			])
+				s.expect(text(said)).toExist()
+
+			return s
+		})
+	})
+
+	/** The host's lobby with a rule changed, so there is something to put back. */
+	const changedLobby = (): AppModel => {
+		const lobby = lobbyAs("A", ["A", "B", "C"])
+
+		return {
+			...lobby,
+			held: Option.map(lobby.held, held => ({
+				...held,
+				settings: { ...standardSettings, turnSeconds: 90 },
+			})),
+		}
+	}
+
+	it("holds the settings still while the room is away or answers a start", () => {
+		for (const state of [
+			{ connection: { kind: "waiting", epoch: 1, attempt: 1 } },
+			{ pending: Option.some(3), starting: Option.some(3) },
+		] as const)
+			run({ ...changedLobby(), ...state }, s =>
+				s
+					.expect(css("#turn-timer"))
+					.toHaveAttribute("disabled", "")
+					.expect(css("#friendly-robber"))
+					.toHaveAttribute("aria-readonly", "true")
+					.expect(css("#usual-rules"))
+					.toHaveAttribute("aria-disabled", "true"),
+			)
+	})
+
+	it("leaves the settings open while the room answers anything else", () => {
+		run({ ...changedLobby(), pending: Option.some(3), starting: Option.some(2) }, s =>
+			s
+				.expect(css('#friendly-robber[aria-readonly="true"]'))
+				.toHaveCount(0)
+				.expect(css('#turn-timer[disabled=""]'))
+				.toHaveCount(0)
+				.expect(css("#usual-rules"))
+				.toHaveAttribute("aria-disabled", false),
 		)
 	})
 

@@ -225,6 +225,7 @@ describe("cuesForChange", () => {
 						auto: false,
 						partner: Option.none(),
 						resource: Option.none(),
+						exchange: Option.none(),
 					}),
 				}),
 			).toEqual([kind === "road" ? "road-built" : "building-built"])
@@ -258,6 +259,7 @@ describe("cuesForChange", () => {
 						auto: false,
 						partner: Option.none(),
 						resource: Option.none(),
+						exchange: Option.none(),
 					}),
 				}),
 			).toEqual(["building-built"])
@@ -290,6 +292,7 @@ describe("cuesForChange", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			}),
 		).toEqual(["road-built"])
@@ -312,6 +315,7 @@ describe("cuesForChange", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			}),
 		).toEqual(["dice-roll"])
@@ -328,6 +332,7 @@ describe("cuesForChange", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			}),
 		).toEqual(["dice-roll", "robber"])
@@ -357,6 +362,7 @@ describe("cuesForChange", () => {
 						auto: false,
 						partner: Option.none(),
 						resource: Option.none(),
+						exchange: Option.none(),
 					}),
 				}),
 			).toEqual(["robber"])
@@ -381,6 +387,7 @@ describe("cuesForChange", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			}),
 		).toEqual(["move-robber"])
@@ -411,6 +418,7 @@ describe("cuesForChange", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			}),
 		).toEqual(["trade-offered"])
@@ -425,6 +433,7 @@ describe("cuesForChange", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			}),
 		).toEqual(["trade-offered"])
@@ -456,6 +465,7 @@ describe("cuesForChange", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			}),
 		).toEqual(["trade-offered"])
@@ -470,6 +480,7 @@ describe("cuesForChange", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			}),
 		).toEqual(["trade-offered", "your-turn"])
@@ -498,6 +509,7 @@ describe("cuesForChange", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			}),
 		).toEqual(["trade-offered"])
@@ -521,6 +533,7 @@ describe("cuesForChange", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			}),
 		).toEqual([])
@@ -535,6 +548,7 @@ describe("cuesForChange", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			}),
 		).toEqual(["your-turn"])
@@ -554,6 +568,7 @@ describe("cuesForChange", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			}),
 		).toEqual(["trade-completed"])
@@ -576,6 +591,7 @@ describe("cuesForChange", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			}),
 		).toEqual(["trade-completed"])
@@ -631,6 +647,7 @@ describe("cuesForChange", () => {
 			auto: false,
 			partner: Option.none(),
 			resource: Option.none(),
+			exchange: Option.none(),
 		}
 
 		expect(
@@ -659,6 +676,7 @@ describe("cuesForChange", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			}),
 		).toEqual(["your-turn"])
@@ -673,6 +691,7 @@ describe("cuesForChange", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			}),
 		).toEqual([])

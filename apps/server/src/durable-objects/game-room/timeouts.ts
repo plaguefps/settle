@@ -14,9 +14,11 @@ import {
 	mainOf,
 	type MainKey,
 	markActive,
+	mainBudget,
 	reconcile,
 	resume,
 	RoomClocks,
+	turnBudget,
 	sideBudget,
 	sideOf,
 	standInSeats,
@@ -118,14 +120,17 @@ const retryLater = Effect.fn(function* (room: RoomState, cause: MoveCause) {
 					// would leave nothing due and stall the room.
 					bot: Option.map(clock.bot, playing => ({
 						...playing,
-						next: Option.some(now + rules.turn),
+						next: Option.some(now + turnBudget(rules)(room)),
 					})),
 				},
 			})
 		case "stand":
 			return withClock({
 				room,
-				clock: { ...clock, standIn: Option.map(clock.standIn, () => now + rules.turn) },
+				clock: {
+					...clock,
+					standIn: Option.map(clock.standIn, () => now + turnBudget(rules)(room)),
+				},
 			})
 		case "side":
 			return withClock({
@@ -145,7 +150,10 @@ const retryLater = Effect.fn(function* (room: RoomState, cause: MoveCause) {
 					...clock,
 					main: Option.map(clock.main, ({ key }) => ({
 						key,
-						timer: { kind: "running" as const, deadline: now + rules[key.decision] },
+						timer: {
+							kind: "running" as const,
+							deadline: now + mainBudget(rules)(room)(key.decision),
+						},
 					})),
 				},
 			})
@@ -326,7 +334,7 @@ const endTurn = Effect.fn(function* (room: RoomState, seat: SeatId) {
 	return { room: ended.room, moves: [...moves, ...ended.moves] }
 })
 
-/** A sub-decision ran out: the offer is cancelled, or the bot decides for every seat owing it. */
+/** A sub-decision ran out: the offer is cancelled, or the bot decides for the first seat owing it. */
 const expireSide = Effect.fn(function* (room: RoomState) {
 	const side = sideOf(room)
 
@@ -338,20 +346,15 @@ const expireSide = Effect.fn(function* (room: RoomState) {
 		return Option.getOrElse(cancelled, () => nothing(room))
 	}
 
-	let current = room
-	const moves: Array<RoomMove> = []
-
-	// A discard window expires for every seat still owing; the others belong to one seat.
+	// A discard window expires for every seat still owing, one after another: its deadline stays past,
+	// so the next seat is due at once, and each discard is a step of its own that every seat sees.
 	for (const seat of side.value.seats) {
-		const made = yield* botMove(current, seat, "side")
+		const made = yield* botMove(room, seat, "side")
 
-		if (Option.isSome(made)) {
-			current = made.value.room
-			moves.push(...made.value.moves)
-		}
+		if (Option.isSome(made)) return made.value
 	}
 
-	return moves.length === 0 ? yield* retried(current, "side") : { room: current, moves }
+	return yield* retried(room, "side")
 })
 
 /**
@@ -435,27 +438,38 @@ const maxExpiries = 64
  * time. Nothing is due in a paused room, however long it has waited. Deadlines
  * are authoritative: the alarm runs this, and so does every incoming event
  * before its own move, so a move that arrives after its deadline finds the
- * decision already made.
+ * decision already made. `passed` holds the room at each version on the way to
+ * `room`, for a seat that skips one cannot tell what its move did.
  */
 export const catchUp = Effect.fn("GameRoom.catchUp")(function* (room: RoomState) {
 	let current = room
 	const moves: Array<RoomMove> = []
 
-	if (Option.isSome(room.emptySince)) return { room, moves }
+	const stages: Array<RoomState> = []
+
+	const caughtUp = () => ({
+		room: current,
+		moves,
+		passed: Array.filter(stages, ({ version }) => version !== current.version),
+	})
+
+	if (Option.isSome(room.emptySince)) return caughtUp()
 
 	for (let round = 0; round < maxExpiries; round++) {
 		const now = yield* Clock.currentTimeMillis
 		const due = dueOf(clockOf(current))
 
-		if (Option.isNone(due) || due.value.at > now) return { room: current, moves }
+		if (Option.isNone(due) || due.value.at > now) return caughtUp()
 		const made = yield* expire(current, due.value.which)
 		current = made.room
 		moves.push(...made.moves)
+
+		if (made.moves.length > 0) stages.push(made.room)
 	}
 
 	yield* Effect.logError("GameRoom clock catch-up did not settle")
 
-	return { room: current, moves }
+	return caughtUp()
 })
 
 /**
@@ -557,5 +571,5 @@ export const admit = Effect.fn("GameRoom.admit")(function* ({ room, seat, join }
 		bonus: 0,
 	})
 
-	return { room: withClock({ room: back, clock: rearmed }), moves: caught.moves }
+	return { ...caught, room: withClock({ room: back, clock: rearmed }) }
 })

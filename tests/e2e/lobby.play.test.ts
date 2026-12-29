@@ -58,6 +58,31 @@ describe("a lobby", () => {
 		}),
 	)
 
+	play("plays the game by the rules the host chose, which every browser sees", table =>
+		Effect.gen(function* () {
+			const A = yield* createRoom(table)
+			const B = yield* joinRoom(table)
+			const C = yield* joinRoom(table)
+			const rules = Locator.attr("aria-label", "Rules")
+
+			yield* B.page.expect(rules).toHaveText(/10 points.*Hide bank cardsOff/)
+			yield* A.page.click(byId("hide-bank-cards"))
+			yield* A.page.click(byId("friendly-robber"))
+
+			for (const { page } of [B, C])
+				yield* page.expect(rules).toHaveText(/Friendly robberOn.*Hide bank cardsOn/)
+
+			yield* A.page.click("Start game with 3 players")
+
+			for (const { page } of [A, B, C])
+				yield* page
+					.expect(Locator.attr("aria-label", "Bank"))
+					.toHaveText(/^(Bank)?lumbera thick pile[^\d?]*development cardsa thick pile/)
+
+			yield* expectConverged(table, [A, B, C])
+		}),
+	)
+
 	play("closes a removed seat for good, and gives it to the next browser that joins", table =>
 		Effect.gen(function* () {
 			const A = yield* createRoom(table)

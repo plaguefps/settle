@@ -17,6 +17,18 @@ Open the URL it prints (`http://localhost:5199` unless that port is taken). See 
 
 Choose **Create a room**. You become Red, the host, and the address becomes the invite link `/r/<code>`. Share it. Each player who opens the link and joins takes the next open seat. Players are named by the color they play: Red, Blue, Orange and White, in seat order. Before the game starts, the host can choose **Seat a bot** to give the next empty chair to a bot, and can remove a player or a bot. Start once the first three chairs or all four are taken. After that nobody can join, and no player or bot can be removed. To play alone, add two or three bots. Bots play the whole game, answer your trade offers and make their own; [Bots](docs/bots.md) says how they play.
 
+In the lobby the host also sets the rules of the game, and everyone in the room sees them change:
+
+| Setting         | What it does                                                                                                                                                  | Range                       | Usual |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ----- |
+| Points to win   | The points that win the game.                                                                                                                                 | 3 to 14                     | 10    |
+| Turn timer      | The time a turn starts with after the roll. Building, buying, playing a card and making a trade each add 15 seconds, up to 30 seconds above the timer.        | 10 to 240 seconds, in fives | 60    |
+| Card limit      | The most cards a player can hold when a seven is rolled without discarding.                                                                                   | 5 to 18                     | 7     |
+| Friendly robber | The robber cannot go to a hex beside a settlement or city of a player who shows fewer than 3 points.                                                          | On or off                   | Off   |
+| Hide bank cards | Nobody sees how many resource or development cards the bank holds, only how thick each pile is. Cards the bank pays or takes back are still seen by everyone. | On or off                   | Off   |
+
+**Usual rules** puts them all back. The rules are fixed once the game starts.
+
 A seat belongs to the browser that joined. Reloading or reconnecting returns to the same seat. A signed-in player has one seat in a room: when they join from another browser, during a game too, that browser takes their seat over and the first one stops. To play several seats on one machine, open each in a separate browser profile.
 
 Each browser shows only its own resources and development cards. Other seats appear round the board with their card counts, points, spare pieces, road length and Knights. The room rolls the dice, shuffles the deck, and draws stolen cards.
@@ -43,9 +55,9 @@ Seats place in forward order, then reverse order. Each seat places two settlemen
 
 After the final road, Red rolls: press the dice. They lie beside the player whose turn it is. Non-seven rolls produce resources from matching hexes. Your spare pieces lie beside your hand, each with how many are left and what it costs. Press **Road**, **Settlement** or **City** to mark its legal places on the board, then click one. Press the piece again, or Escape, to put it back. A piece you can afford but cannot use says why. **End turn** passes play to the next seat.
 
-A seven grants no resources. Each seat holding more than seven cards discards half, rounded down, in its own browser, all at the same time. Press the cards to put back, then **Discard**. The roller then clicks a different hex for the robber, though not one where only they have built. It steals one random card from an opponent there who holds any. With two or more to rob, the roller chooses who. Only the thief and the victim can read in their logs which card it was. Play returns to building and ending the turn without another roll.
+A seven grants no resources. Each seat holding more cards than the card limit, usually seven, discards half, rounded down, in its own browser, all at the same time. Press the cards to put back, then **Discard**. The roller then clicks a different hex for the robber, though not one where only they have built. Under the friendly robber, the hexes of players who show fewer than 3 points are closed to it, and if every other hex is closed it stays where it is. It steals one random card from an opponent there who holds any. With two or more to rob, the roller chooses who. Only the thief and the victim can read in their logs which card it was. Play returns to building and ending the turn without another roll.
 
-Around the board you always see what the bank holds, the development cards left to buy, how many roads, settlements and cities each player can still build, and who holds Longest Road and Largest Army. **History** lists what everyone did, newest first. It never names a place on the board.
+Around the board you always see the bank's piles, which get thinner as they empty, with their counts unless the host hid them, how many roads, settlements and cities each player can still build, and who holds Longest Road and Largest Army. **History** lists what everyone did, newest first. It never names a place on the board.
 
 ## Trades
 

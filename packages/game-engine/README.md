@@ -20,6 +20,26 @@ assumes valid board geometry from `@settle/game-model`. The engine does not repa
 arbitrary topology. Callers decode external input with Effect Schema before
 calling the typed synchronous functions.
 
+## Rules a table chooses
+
+`GameRules` holds what a table chooses before its game: `pointsToWin` (3 to 14),
+`cardLimit` (5 to 18), `friendlyRobber`, and `bankHidden`. `ruleLimits` exports the
+ranges and `standardRules` the usual game, which `createSetup` starts with.
+`withRules(rules)(setup)` returns the setup with other rules, and `startGame` carries
+them into the `Game`, where they never change.
+
+Under `friendlyRobber` the robber may not go to a hex beside a building of any seat,
+the mover's included, that shows fewer than `friendlyPoints`. Hidden points do not
+count, because opening a hex would reveal them. When no other hex is open, the robber
+stays and the turn goes on without a `moving-robber` activity, after a seven, the last
+discard, or a Knight.
+
+A projection's `piles` says how thick each pile of the bank looks, from 0 (empty) to 4,
+a quarter of a full pile at a time. With `bankHidden`, its `bank` and `deck` are `None`
+and `piles` is all it tells. A `bank-shortage` rejection still says that the bank
+cannot pay, so a hidden bank offers a Year of Plenty for any piles that are not empty,
+and playing it for two of a kind may be refused. The cards the bank pays or takes back stay public, as at a table.
+
 ## Normal turns
 
 `startGame({ setup })` transfers a complete setup to a validated `Game` at
@@ -47,7 +67,7 @@ Cities produce two cards. The bank is nineteen minus all hands for that resource
 If supply covers demand, everyone receives their claim. Otherwise multiple
 entitled seats receive nothing, while a sole entitled seat receives the remaining
 cards up to its claim. Each resource pays independently from pre-roll hands.
-Roads and desert produce nothing. Seven grants nothing and enters `discarding` or `moving-robber`. Every seat holding more than seven cards owes one discard, and all owing seats discard at the same time, in any order. Each exact five-resource vector must equal half that seat's hand, rounded down. The robber moves only after the last owing seat has discarded. The robber may go to any other hex, but not to one where the mover has the only buildings. Movement changes only Game.robber. Adjacent opposing building owners who hold a card are the victims: with none the turn goes on, a single one is robbed at once, and two or more become explicit choices. Either way a TheftRequest is committed before entropy. resolveTheft maps a bounded card index cumulatively in Resource.literals order and transfers one card; failTheft consumes the request into theft-failed. Retry preserves the victim with fresh identity. Completion returns actions with the original seven.
+Roads and desert produce nothing. Seven grants nothing and enters `discarding` or `moving-robber`, or goes straight to actions when `friendlyRobber` leaves the robber no hex. Every seat holding more cards than `rules.cardLimit` owes one discard, and all owing seats discard at the same time, in any order. Each exact five-resource vector must equal half that seat's hand, rounded down. The robber moves only after the last owing seat has discarded. The robber may go to any other hex, but not to one where the mover has the only buildings. Movement changes only Game.robber. Adjacent opposing building owners who hold a card are the victims: with none the turn goes on, a single one is robbed at once, and two or more become explicit choices. Either way a TheftRequest is committed before entropy. resolveTheft maps a bounded card index cumulatively in Resource.literals order and transfers one card; failTheft consumes the request into theft-failed. Retry preserves the victim with fresh identity. Completion returns actions with the original seven.
 Game.robber owns the live hex location and starts at Board.robber on setup handoff. Production excludes that hex before resource claims and finite-bank shortages are calculated. Board.robber remains the generated starting location.
 
 End turn rotates A, B, C, optionally D, then A. It increments revision and enters
@@ -71,7 +91,7 @@ cost.
 
 `projectFor({ game, viewer })` returns a schema-backed `PlayerView` for one
 seated viewer. It carries complete roads and buildings, generation, revision,
-public status, bank, deck count, and one public summary per seat with colors,
+public status, the bank and deck counts unless the rules hide them, the bank's piles, and one public summary per seat with colors,
 card counts, supplies, and scores. Only `own` holds a resource hand and ready
 and new development cards, and it always belongs to the viewer. No field can
 hold another seat's hand, development cards, the deck order, or hidden victory
@@ -141,7 +161,7 @@ Every accepted transition advances global revision. Opening, replacing, and non-
 
 A unique leader at five or more takes Longest Road. A qualified incumbent retains a maximum tie. Tied new leaders leave it unheld. Roads and settlements reconcile ownership within their accepted revision. Settlements give one point, cities two, and Longest Road two.
 
-At ten points on the active seat's turn, construction enters `terminal` immediately. End turn checks the incoming seat before rolling. Off-turn players may have ten points. Terminal projections contain only the winner, no executable actions. Attempts and delayed entropy completions reject without changing the snapshot. Restart remains an application action.
+At `rules.pointsToWin` points on the active seat's turn, construction enters `terminal` immediately. End turn checks the incoming seat before rolling. Off-turn players may have that many points. Terminal projections contain only the winner, no executable actions. Attempts and delayed entropy completions reject without changing the snapshot. Restart remains an application action.
 
 ## Turn ownership
 
@@ -168,10 +188,11 @@ as `wrong-seat` when the seat is not in `owing`: a seat that already discarded,
 or one that never owed. Removing the seat from `owing` is what makes a
 discard single-use. Wrong counts or cards the seat does not hold are
 `invalid-discard`. Ordinary attempts during the window, including the
-roller's robber move, are refused. The last discard enters `moving-robber`.
+roller's robber move, are refused. The last discard enters `moving-robber`,
+or returns to actions when `friendlyRobber` leaves the robber no hex.
 
 Validation keeps `owing` nonempty, distinct, in roster order, and limited to
-seats holding more than seven cards. Only discards advance the revision inside
+seats holding more cards than the card limit. Only discards advance the revision inside
 a window, so `revision - opened + owing.length` never exceeds the seat count.
 The window floor reserves one increment per owing seat plus the robber move.
 
@@ -239,4 +260,4 @@ placements+C. Automatic completion and victory add no revision. Deck pending
 requires one increment, retry two, and failed zero. Ready does not impose a
 future-card floor.
 
-`PlayerView.deck` exposes the public deck count and `DevelopmentCost` the purchase cost.
+`PlayerView.deck` exposes the public deck count, or none under `bankHidden`, and `DevelopmentCost` the purchase cost.

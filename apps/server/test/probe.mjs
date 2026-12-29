@@ -344,7 +344,9 @@ const attemptLabel = attempt =>
 const allowedVectors = [
 	/^view\.own\./,
 	/^view\.own$/,
-	/^view\.bank$/,
+	/^view\.bank(\.|$)/,
+	/^view\.piles$/,
+	/^action\..*exchange\./,
 	/^view\.phase\.offer\./,
 	/^view\.turn\./,
 ]

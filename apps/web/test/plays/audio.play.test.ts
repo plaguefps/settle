@@ -110,6 +110,7 @@ describe("audio cues and controls", () => {
 						auto: false,
 						partner: Option.none(),
 						resource: Option.none(),
+						exchange: Option.none(),
 					}),
 				}),
 			)
@@ -150,6 +151,7 @@ describe("audio cues and controls", () => {
 						auto: false,
 						partner: Option.none(),
 						resource: Option.none(),
+						exchange: Option.none(),
 					}),
 				}),
 			)
@@ -198,6 +200,7 @@ describe("audio cues and controls", () => {
 						auto: false,
 						partner: Option.none(),
 						resource: Option.none(),
+						exchange: Option.none(),
 					}),
 				}),
 			)

@@ -76,8 +76,8 @@ const pointsToWin = (view: PlayerView): number => {
 	const hidden = Array.filter([...ready, ...fresh], card => card === "victory-point").length
 
 	return Option.match(publicSeat(view.own.id)({ view }), {
-		onNone: () => 10,
-		onSome: ({ points }) => 10 - points - hidden,
+		onNone: () => view.rules.pointsToWin,
+		onSome: ({ points }) => view.rules.pointsToWin - points - hidden,
 	})
 }
 
@@ -186,7 +186,7 @@ const plansOf = ({
 	)
 
 	const development: ReadonlyArray<Plan> =
-		view.deck === 0
+		view.piles.development === 0
 			? []
 			: [
 					{
@@ -268,7 +268,7 @@ export const exposure =
 	(hand: Hand): number => {
 		const cards = total(hand)
 
-		return cards <= Weights.safeHand
+		return cards <= view.rules.cardLimit
 			? 0
 			: Weights.discarded * (1 - (5 / 6) ** view.seats.length) * (cards / 2)
 	}

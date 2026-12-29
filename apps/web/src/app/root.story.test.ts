@@ -1,5 +1,12 @@
 import { attemptTurn, projectFor, type PlayerView } from "@settle/game-engine"
-import { roomPaths, type RoomSnapshot } from "@settle/protocol"
+import {
+	inactiveClose,
+	movedClose,
+	roomPaths,
+	type RoomSettings,
+	type RoomSnapshot,
+	standardSettings,
+} from "@settle/protocol"
 import { Array, Effect, Option, Record, type Scope } from "effect"
 import { Story } from "effect/ui/testing"
 import { describe, expect, it } from "vite-plus/test"
@@ -25,6 +32,7 @@ import {
 	probeAfter,
 	refusedControl,
 	removedText,
+	shownSettings,
 	type AppModel,
 } from "./root"
 
@@ -102,6 +110,7 @@ describe("views", () => {
 						auto: false,
 						partner: Option.none(),
 						resource: Option.none(),
+						exchange: Option.none(),
 					}),
 				},
 			}
@@ -843,6 +852,7 @@ describe("refused sockets", () => {
 			absent: [],
 			bots: [],
 			profiles: [],
+			settings: standardSettings,
 			version: 3,
 			stage: {
 				kind: "lobby",
@@ -940,6 +950,7 @@ describe("reload", () => {
 			absent: [],
 			bots: [],
 			profiles: [],
+			settings: standardSettings,
 			version: 2,
 			stage: {
 				kind: "lobby",
@@ -1081,6 +1092,7 @@ describe("seat removal", () => {
 		absent: [],
 		bots: [],
 		profiles: [],
+		settings: standardSettings,
 		version: 4,
 		stage: {
 			kind: "lobby",
@@ -1155,6 +1167,352 @@ describe("seat removal", () => {
 		expect(removed.commands[0]).toEqual({
 			name: "rooms/SendFrame",
 			args: { message: { kind: "remove", id: 2, seat: "B" } },
+		})
+	})
+
+	describe("settings", () => {
+		const longer = { ...standardSettings, turnSeconds: 90 }
+		const longest = { ...standardSettings, turnSeconds: 120 }
+
+		/** The turn timer's slider, at the value it has in `settings`. */
+		const timer = ({ turnSeconds }: RoomSettings) => ({
+			setting: "turnSeconds" as const,
+			value: turnSeconds,
+		})
+
+		const configured = (id: number, settings: RoomSettings) => [
+			{ name: "rooms/SendFrame", args: { message: { kind: "configure", id, settings } } },
+			{ name: "AwaitReply", args: { id } },
+		]
+
+		const accepted = (id: number) =>
+			Message.ReceivedFrame({ epoch: 1, message: { kind: "accepted", id } })
+
+		const viewWith = (version: number, settings: RoomSettings) =>
+			frameMessage(1, { ...lobbyFrame("A", ["A", "B", "C"]), version, settings })
+
+		it("shows a value while the host drags it, and asks the room once they let go", () => {
+			const dragged = run(hostLobby, [Message.MovedSlider(timer(longer))])
+			expect(dragged.commands).toEqual([])
+			expect(dragged.model.sliding).toEqual([timer(longer)])
+			expect(dragged.model.settingsDraft).toEqual(Option.none())
+
+			const chosen = run(dragged.model, [Message.ReleasedSlider(timer(longer))])
+			expect(chosen.model.sliding).toEqual([])
+			expect(chosen.commands).toEqual(configured(1, longer))
+
+			// The host's focus stays on the slider, and the draft goes once the view has it.
+			const settled = run(chosen.model, [viewWith(5, longer), accepted(1)])
+			expect(settled.commands).toEqual([])
+			expect(settled.model.settingsDraft).toEqual(Option.none())
+			expect(settled.model.pending).toEqual(Option.none())
+		})
+
+		it("keeps a choice made while another action waits, and sends the last one after the answer", () => {
+			const waiting = run(hostLobby, [
+				Message.ChoseSettings({ settings: longer }),
+				Message.ChoseSettings({ settings: longest }),
+			])
+
+			expect(waiting.commands).toEqual(configured(1, longer))
+			expect(waiting.model.settingsDraft).toEqual(Option.some(longest))
+
+			const next = run(waiting.model, [viewWith(5, longer), accepted(1)])
+			expect(next.commands).toEqual(configured(2, longest))
+		})
+
+		it("keeps a choice to go back while the first is on its way, whatever view comes between", () => {
+			const back = run(hostLobby, [
+				Message.ChoseSettings({ settings: longer }),
+				Message.ChoseSettings({ settings: standardSettings }),
+			])
+
+			// Somebody joined before the room read the first choice.
+			const joined = run(back.model, [viewWith(5, standardSettings)])
+			expect(joined.model.settingsDraft).toEqual(Option.some(standardSettings))
+
+			const answered = run(joined.model, [viewWith(6, longer), accepted(1)])
+			expect(answered.commands).toEqual(configured(2, standardSettings))
+
+			const settled = run(answered.model, [viewWith(7, standardSettings), accepted(2)])
+			expect(settled.commands).toEqual([])
+			expect(settled.model.settingsDraft).toEqual(Option.none())
+		})
+
+		it("keeps a choice to go back when the room answers before its view shows the first", () => {
+			const longerAsked = run(hostLobby, [Message.ChoseSettings({ settings: longer })])
+			const back = Message.ChoseSettings({ settings: standardSettings })
+
+			for (const [label, messages] of [
+				["chosen before the answer", [back, accepted(1), viewWith(5, longer)]],
+				["chosen after the answer", [accepted(1), back, viewWith(5, longer)]],
+			] as const) {
+				const after = run(longerAsked.model, messages)
+
+				expect({ label, commands: after.commands, draft: after.model.settingsDraft }).toEqual({
+					label,
+					commands: configured(2, standardSettings),
+					draft: Option.some(standardSettings),
+				})
+			}
+
+			// With nothing else chosen, the page shows what the room accepted.
+			const answered = run(longerAsked.model, [accepted(1)])
+			expect(answered.commands).toEqual([])
+			expect(Option.map(answered.model.held, ({ settings }) => settings)).toEqual(
+				Option.some(longer),
+			)
+		})
+
+		it("sends a choice that waited for another action, even when that action is refused", () => {
+			const waiting = run(hostLobby, [
+				Message.ClickedAddBot(),
+				Message.ChoseSettings({ settings: longer }),
+			])
+
+			// A player took the last chair first.
+			const refused = run(waiting.model, [
+				Message.ReceivedFrame({
+					epoch: 1,
+					message: { kind: "rejected", id: Option.some(1), reason: { kind: "full" } },
+				}),
+			])
+
+			expect(refused.commands).toEqual(configured(2, longer))
+			expect(refused.model.settingsDraft).toEqual(Option.some(longer))
+			expect(refused.model.placementError).toEqual(
+				Option.some("Every seat in this room is taken, so no bot can join."),
+			)
+		})
+
+		it("sends no value the host still drags, whatever another action's answer is", () => {
+			for (const answer of [
+				{ kind: "accepted", id: 1 },
+				{ kind: "rejected", id: Option.some(1), reason: { kind: "full" } },
+			] as const) {
+				const dragged = run(hostLobby, [
+					Message.ClickedAddBot(),
+					Message.MovedSlider(timer(longer)),
+					Message.ReceivedFrame({ epoch: 1, message: answer }),
+				])
+
+				expect(Array.map(dragged.commands, ({ name }) => name)).toEqual([
+					"rooms/SendFrame",
+					"AwaitReply",
+				])
+				expect(dragged.model.sliding).toEqual([timer(longer)])
+
+				const released = run(dragged.model, [Message.ReleasedSlider(timer(longest))])
+				expect(released.commands).toEqual(configured(2, longest))
+			}
+		})
+
+		it("drops the value under a touch the browser takes to scroll, and keeps what was chosen before", () => {
+			// The slider may still move and let go, after the page heard that the touch was cancelled.
+			const scrolled = [
+				Message.MovedSlider(timer(longest)),
+				Message.CancelledSlider({ setting: "turnSeconds" }),
+				Message.MovedSlider(timer(longest)),
+				Message.ReleasedSlider(timer(longest)),
+			]
+
+			const idle = run(hostLobby, scrolled)
+			expect(idle.commands).toEqual([])
+			expect(idle.model.sliding).toEqual([])
+			expect(idle.model.settingsDraft).toEqual(Option.none())
+
+			// The next key or press counts, also after a touch that never moved the slider, so set no value.
+			for (const before of [
+				scrolled,
+				[
+					Message.CancelledSlider({ setting: "turnSeconds" }),
+					Message.SettledSlider({ setting: "turnSeconds" }),
+				],
+			])
+				expect(
+					run(hostLobby, [
+						...before,
+						Message.MovedSlider(timer(longer)),
+						Message.ReleasedSlider(timer(longer)),
+					]).commands,
+				).toEqual(configured(1, longer))
+
+			const waiting = run(hostLobby, [
+				Message.ClickedAddBot(),
+				Message.ChoseSettings({ settings: longer }),
+				...scrolled,
+			])
+
+			expect(waiting.model.settingsDraft).toEqual(Option.some(longer))
+			expect(run(waiting.model, [accepted(1)]).commands).toEqual(configured(2, longer))
+		})
+
+		it("leaves a value under one finger out of what another finger chooses", () => {
+			const friendly = { ...standardSettings, friendlyRobber: true }
+
+			const toggled = run(hostLobby, [
+				Message.MovedSlider(timer(longer)),
+				Message.ToggledSetting({ setting: "friendlyRobber", on: true }),
+			])
+
+			expect(toggled.commands).toEqual(configured(1, friendly))
+
+			// The slider stays where the finger is, through the answer too, and Start still waits for it.
+			const answered = run(toggled.model, [viewWith(5, friendly), accepted(1)])
+			expect(answered.commands).toEqual([])
+			expect(shownSettings({ model: answered.model, room: friendly })).toEqual({
+				...longer,
+				friendlyRobber: true,
+			})
+			expect(run(answered.model, [Message.ClickedStart()]).commands).toEqual([])
+
+			const cancelled = run(answered.model, [
+				Message.CancelledSlider({ setting: "turnSeconds" }),
+				Message.ReleasedSlider(timer(longer)),
+			])
+
+			expect(cancelled.commands).toEqual([])
+			expect(shownSettings({ model: cancelled.model, room: friendly })).toEqual(friendly)
+
+			const released = run(answered.model, [Message.ReleasedSlider(timer(longer))])
+			expect(released.commands).toEqual(configured(2, { ...longer, friendlyRobber: true }))
+
+			// Two sliders at once are two choices.
+			const both = run(answered.model, [
+				Message.MovedSlider({ setting: "cardLimit", value: 9 }),
+				Message.ReleasedSlider(timer(longer)),
+			])
+
+			expect(both.commands).toEqual(configured(2, { ...longer, friendlyRobber: true }))
+			expect(both.model.sliding).toEqual([{ setting: "cardLimit", value: 9 }])
+		})
+
+		it("starts with the settings the page shows, and not while the host drags one", () => {
+			const { model } = run(hostLobby, [viewWith(5, longer)])
+
+			expect(run(model, [Message.ClickedStart()]).commands).toEqual([
+				{
+					name: "rooms/SendFrame",
+					args: { message: { kind: "start", id: 1, settings: Option.some(longer) } },
+				},
+				{ name: "AwaitReply", args: { id: 1 } },
+			])
+
+			const dragged = run(model, [Message.MovedSlider(timer(longest)), Message.ClickedStart()])
+
+			expect(dragged.commands).toEqual([])
+			expect(dragged.model.placementError).toEqual(
+				Option.some("Let go of the slider first, then start."),
+			)
+		})
+
+		it("keeps the rules as they are while the room answers a start", () => {
+			const starting = run(hostLobby, [Message.ClickedStart()])
+
+			const changed = run(starting.model, [
+				Message.ToggledSetting({ setting: "friendlyRobber", on: true }),
+				Message.MovedSlider(timer(longer)),
+				Message.ReleasedSlider(timer(longer)),
+				Message.ChoseSettings({ settings: longest }),
+			])
+
+			expect(changed.commands).toEqual([])
+			expect(shownSettings({ model: changed.model, room: standardSettings })).toEqual(
+				standardSettings,
+			)
+
+			// The room refused: the host may change them again.
+			const refused = run(changed.model, [
+				Message.ReceivedFrame({
+					epoch: 1,
+					message: {
+						kind: "rejected",
+						id: Option.some(1),
+						reason: { kind: "settings-changed" },
+					},
+				}),
+				Message.ChoseSettings({ settings: longer }),
+			])
+
+			expect(refused.commands).toEqual(configured(2, longer))
+		})
+
+		it("forgets an unsent choice with the socket, so a host who comes back sees the room's", () => {
+			const busy = run(hostLobby, [
+				Message.ChoseSettings({ settings: longer }),
+				Message.MovedSlider(timer(longest)),
+			])
+
+			for (const [code, reason] of [
+				[movedClose.code, movedClose.reason],
+				[inactiveClose.code, inactiveClose.reason],
+				[1008, "no seat"],
+				[1011, "room-unavailable"],
+				[1006, ""],
+			] as const) {
+				const { model } = run(busy.model, [Message.ClosedSocket({ epoch: 1, code, reason })])
+
+				expect({
+					code,
+					draft: model.settingsDraft,
+					asked: model.configuring,
+					sliding: model.sliding,
+				}).toEqual({
+					code,
+					draft: Option.none(),
+					asked: Option.none(),
+					sliding: [],
+				})
+			}
+		})
+
+		it("asks nothing when the host lets go where the value was", () => {
+			const back = run(hostLobby, [
+				Message.MovedSlider(timer(longer)),
+				Message.ReleasedSlider(timer(standardSettings)),
+			])
+
+			expect(back.commands).toEqual([])
+			expect(back.model.settingsDraft).toEqual(Option.none())
+		})
+
+		it("goes back to the room's settings when the room refuses, or the game starts", () => {
+			const asked = run(hostLobby, [Message.ChoseSettings({ settings: longer })])
+
+			const refused = run(asked.model, [
+				Message.ReceivedFrame({
+					epoch: 1,
+					message: { kind: "rejected", id: Option.some(1), reason: { kind: "wrong-phase" } },
+				}),
+			])
+
+			expect(refused.model.settingsDraft).toEqual(Option.none())
+			expect(run(asked.model, [frameMessage(1, frame(9))]).model.settingsDraft).toEqual(
+				Option.none(),
+			)
+		})
+
+		it("sends nothing for a guest, once the game starts, or while not connected", () => {
+			for (const [label, model] of [
+				["a guest", guestLobby],
+				["a started game", holding(5)],
+				[
+					"a dropped socket",
+					{ ...hostLobby, connection: { kind: "waiting", epoch: 1, attempt: 1 } },
+				],
+			] as const) {
+				const after = run(model, [
+					Message.MovedSlider(timer(longer)),
+					Message.ReleasedSlider(timer(longer)),
+					Message.ChoseSettings({ settings: longer }),
+				])
+
+				expect({ label, commands: after.commands, draft: after.model.settingsDraft }).toEqual({
+					label,
+					commands: [],
+					draft: Option.none(),
+				})
+			}
 		})
 	})
 

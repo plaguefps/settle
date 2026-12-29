@@ -16,6 +16,7 @@ import {
 	resolveTheft,
 	failTheft,
 	TheftIndex,
+	standardRules,
 } from "./index"
 import { actingView } from "./view-fixture"
 
@@ -235,6 +236,7 @@ const fixture = (options: FixtureOptions): Game => {
 	if (initialized.progress.kind !== "running") throw new Error("Expected initialized fixture")
 
 	return Game.make({
+		rules: standardRules,
 		board,
 		robber: board.robber,
 		generation: SetupGeneration.make(0),

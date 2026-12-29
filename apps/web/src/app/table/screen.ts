@@ -44,6 +44,8 @@ export type Screen = {
 	/** The seats whose player is away. */
 	readonly absent: ReadonlyArray<SeatId>
 	readonly people: People
+	/** The most cards a seat may hold through a seven. */
+	readonly cardLimit: number
 	readonly ui: Ui
 	/** Names the view on screen. It changes with every newer view, and not with the room's clocks. */
 	readonly at: string
@@ -60,6 +62,7 @@ export const screenOf = (model: AppModel): Option.Option<Screen> =>
 			bots,
 			absent,
 			people: peopleOf({ code: model.code, profiles: snapshot.profiles }),
+			cardLimit: snapshot.settings.cardLimit,
 			ui: model,
 			at: viewName(snapshot),
 			busy: Option.isSome(model.pending) || model.connection.kind !== "open",
@@ -96,7 +99,7 @@ type SetupPiecesInput = {
 	readonly robber: HexId
 }
 
-export const setupPieces = ({ setup, robber }: SetupPiecesInput): Pieces => ({
+const setupPieces = ({ setup, robber }: SetupPiecesInput): Pieces => ({
 	generation: setup.generation,
 	robber,
 	roads: setup.roads,

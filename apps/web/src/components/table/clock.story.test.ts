@@ -32,6 +32,7 @@ const run = (story: Effect.Effect<void, never, Scope.Scope>) =>
 const panel = (clocks: ReadonlyArray<DecisionClock>) => ({
 	clocks,
 	viewer: Option.none<"A">(),
+	turnSeconds: 60,
 })
 
 /** The panel's local tick Subscription. */
@@ -69,6 +70,25 @@ describe("clock countdown", () => {
 				countdown: start,
 			}),
 		).toEqual(Option.none())
+	})
+
+	it("gives an offer no longer than the turn it was made in", () => {
+		const left = (offer: number, turn: number) =>
+			secondsLeft({
+				clocks: [
+					{
+						decision: "trade",
+						seats: ["B", "C", "A"],
+						timer: { kind: "running", deadline: 0, left: offer },
+					},
+					{ decision: "turn", seats: ["A"], timer: { kind: "running", deadline: 0, left: turn } },
+				],
+				countdown: { now: 3_000, anchor: Option.some(1_000) },
+			})
+
+		// A turn of ten seconds, and then one with time to spare.
+		expect(left(15_000, 10_000)).toEqual(Option.some(8))
+		expect(left(15_000, 60_000)).toEqual(Option.some(13))
 	})
 
 	it("ticks only while a clock runs", () => {

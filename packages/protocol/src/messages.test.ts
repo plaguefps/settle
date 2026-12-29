@@ -27,7 +27,9 @@ import {
 	ClientMessage,
 	joinRequested,
 	PlayingStage,
+	standardSettings,
 	RoomCode,
+	RoomSettings,
 	roomPaths,
 	ServerFrame,
 	ServerMessage,
@@ -136,6 +138,7 @@ const serverMessages: readonly ServerMessage[] = [
 		absent: [],
 		bots: [],
 		profiles: [],
+		settings: standardSettings,
 		version: 0,
 		stage: {
 			kind: "lobby",
@@ -156,6 +159,7 @@ const serverMessages: readonly ServerMessage[] = [
 		absent: [],
 		bots: [],
 		profiles: [],
+		settings: standardSettings,
 		version: 3,
 		stage: {
 			kind: "setup",
@@ -170,6 +174,7 @@ const serverMessages: readonly ServerMessage[] = [
 		absent: [],
 		bots: [],
 		profiles: [],
+		settings: standardSettings,
 		version: 3,
 		stage: {
 			kind: "setup",
@@ -184,6 +189,7 @@ const serverMessages: readonly ServerMessage[] = [
 		absent: [],
 		bots: [],
 		profiles: [],
+		settings: standardSettings,
 		version: 20,
 		stage: playing("A"),
 	},
@@ -194,6 +200,7 @@ const serverMessages: readonly ServerMessage[] = [
 		absent: ["D"],
 		bots: ["B"],
 		profiles: [],
+		settings: standardSettings,
 		clocks: [
 			{
 				decision: "discard",
@@ -215,10 +222,12 @@ const serverMessages: readonly ServerMessage[] = [
 	},
 	{ kind: "rejected", id: Option.some(11), reason: { kind: "not-removable" } },
 	{ kind: "rejected", id: Option.some(12), reason: { kind: "full" } },
+	{ kind: "rejected", id: Option.some(13), reason: { kind: "settings-changed" } },
 ]
 
 const clientMessages: readonly ClientMessage[] = [
-	{ kind: "start", id: 1 },
+	{ kind: "start", id: 1, settings: Option.none() },
+	{ kind: "start", id: 1, settings: Option.some(standardSettings) },
 	{
 		kind: "submit",
 		id: 2,
@@ -269,6 +278,32 @@ const reachable = (root: SchemaAST.AST) => {
 	return { nodes, paths }
 }
 
+describe("room settings", () => {
+	const accepts = Schema.is(RoomSettings)
+
+	it("take a turn timer in steps of five seconds, from 10 to 240", () => {
+		for (const [turnSeconds, good] of [
+			[10, true],
+			[15, true],
+			[240, true],
+			[5, false],
+			[12, false],
+			[245, false],
+		] as const)
+			expect(accepts({ ...standardSettings, turnSeconds })).toBe(good)
+	})
+
+	it("travel whole in the host's message, which a wrong value makes unreadable", () => {
+		const message = { kind: "configure", id: 1, settings: standardSettings } as const
+		const read = Schema.decodeUnknownOption(ClientMessage)
+
+		expect(read(message)).toEqual(Option.some(message))
+		expect(read({ ...message, settings: { ...standardSettings, pointsToWin: 15 } })).toEqual(
+			Option.none(),
+		)
+	})
+})
+
 describe("server messages", () => {
 	it("round-trip every variant through the JSON frame codec", () => {
 		for (const message of serverMessages) {
@@ -290,6 +325,7 @@ describe("server messages", () => {
 				absent: [],
 				bots: [],
 				profiles: [],
+				settings: standardSettings,
 				version: 1,
 				stage: encoded,
 			},
@@ -299,6 +335,7 @@ describe("server messages", () => {
 				absent: [],
 				bots: [],
 				profiles: [],
+				settings: standardSettings,
 				version: 1,
 				stage: { kind: "playing", viewer: "A", board, view: encoded },
 			},
@@ -313,6 +350,7 @@ describe("server messages", () => {
 			absent: [],
 			bots: [],
 			profiles: [],
+			settings: standardSettings,
 			version: 1,
 			stage: playing("A"),
 		})
@@ -324,6 +362,7 @@ describe("server messages", () => {
 			absent: [],
 			bots: [],
 			profiles: [],
+			settings: standardSettings,
 			version: 1,
 			stage: { ...playing("B"), viewer: "A" },
 		}
@@ -337,6 +376,7 @@ describe("server messages", () => {
 				absent: [],
 				bots: [],
 				profiles: [],
+				settings: standardSettings,
 				version: 1,
 				stage: { ...playing("B"), viewer: "A" },
 			}),
@@ -357,6 +397,7 @@ describe("server messages", () => {
 			absent: [],
 			bots: [],
 			profiles: [],
+			settings: standardSettings,
 			version: 1,
 			stage: { kind: "playing", viewer: "A", board, view: leaky, action: Option.none() },
 		})

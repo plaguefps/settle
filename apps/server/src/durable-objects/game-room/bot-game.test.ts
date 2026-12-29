@@ -3,11 +3,13 @@ import type {
 	ClientMessage,
 	LobbyStage,
 	PlayingStage,
+	RoomSettings,
 	RoomStage,
 	SetupStage,
 } from "@settle/protocol"
 import { decide, type BotAttempt, type BotView } from "@settle/bots"
 import { createBaseBoard } from "@settle/game-model"
+import { standardSettings } from "@settle/protocol"
 import { Array, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
 import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
@@ -82,6 +84,7 @@ const kindOf = (attempt: BotAttempt) => {
 type BotGameConfig = {
 	readonly seats: ReadonlyArray<SeatId>
 	readonly seed: number
+	readonly settings: RoomSettings
 }
 
 type OwedAttempt = {
@@ -90,7 +93,7 @@ type OwedAttempt = {
 }
 
 /** Plays one bot-only game to its winner. Fails if a seat's attempt is rejected or the bound is hit. */
-const playBotGame = ({ seats, seed }: BotGameConfig) =>
+const playBotGame = ({ seats, seed, settings }: BotGameConfig) =>
 	Effect.gen(function* () {
 		const board = yield* createBaseBoard({ seed })
 
@@ -100,7 +103,18 @@ const playBotGame = ({ seats, seed }: BotGameConfig) =>
 			(room, seat) => unwrap(claimSeat({ room, hash: hashOf(seat), held: [], sender: guest })).room,
 		)
 
-		const started = unwrap(step({ room: lobby, seat: "A", message: { kind: "start", id: 0 } }))
+		const configured = unwrap(
+			step({ room: lobby, seat: "A", message: { kind: "configure", id: 0, settings } }),
+		)
+
+		const started = unwrap(
+			step({
+				room: configured,
+				seat: "A",
+				message: { kind: "start", id: 0, settings: Option.none() },
+			}),
+		)
+
 		let room: RoomState = yield* settle(started)
 		const kinds: Record<string, number> = {}
 		let turns = 0
@@ -205,7 +219,8 @@ const played = new Map<string, GameStats>()
 /** Plays each game once however many tests read it, so any test also runs alone. */
 const playedGame = (seats: ReadonlyArray<SeatId>, seed: number) => {
 	const stats =
-		played.get(`${seats.length}:${seed}`) ?? Effect.runSync(playBotGame({ seats, seed }))
+		played.get(`${seats.length}:${seed}`) ??
+		Effect.runSync(playBotGame({ seats, seed, settings: standardSettings }))
 
 	played.set(`${seats.length}:${seed}`, stats)
 
@@ -238,6 +253,19 @@ describe("bot-only games through the room", () => {
 		expect(Array.reduce(games, 0, (sum, stats) => sum + stats.laterFirst)).toBeGreaterThan(0)
 		expect(Array.reduce(games, 0, (sum, stats) => sum + stats.robberMoves)).toBeGreaterThan(0)
 	}, 60_000)
+})
+
+describe("bot-only games with a hidden bank and a friendly robber", () => {
+	const settings = { ...standardSettings, bankHidden: true, friendlyRobber: true }
+
+	for (const seats of rosters)
+		for (const seed of seeds)
+			// A bot asks again for whatever it is refused, so one refusal would stall its game.
+			it(`reaches a winner with no rejected attempt (${seats.length} seats, seed ${seed})`, () => {
+				const stats = Effect.runSync(playBotGame({ seats, seed, settings }))
+
+				expect(seats).toContain(stats.winner)
+			})
 })
 
 /** Two types are the same when each is assignable to the other. */
@@ -381,7 +409,7 @@ const playIdleGame = ({ seats, seed, rejoins }: IdleGameConfig) => {
 		const { outcome } = yield* handle({
 			room: lobby,
 			seat: "A",
-			message: { kind: "start", id: 0 },
+			message: { kind: "start", id: 0, settings: Option.none() },
 		})
 
 		let room = unwrap(outcome)
@@ -533,7 +561,7 @@ const playSoloGame = ({ bots, seed }: SoloGameConfig) =>
 		})
 
 		for (let id = 0; id < bots; id++) room = yield* send({ kind: "add-bot", id })
-		room = yield* send({ kind: "start", id: bots })
+		room = yield* send({ kind: "start", id: bots, settings: Option.none() })
 
 		for (let round = 0; round < maxDecisions; round++) {
 			expectClockInvariants(room)

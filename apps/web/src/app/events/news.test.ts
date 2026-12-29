@@ -34,6 +34,7 @@ const change = ({ before, after, viewer, kind }: ChangeInput) => ({
 		auto: false,
 		partner: Option.none(),
 		resource: kind === "play-monopoly" ? Option.some("ore" as const) : Option.none(),
+		exchange: Option.none(),
 	}),
 	names: colorName,
 })
@@ -134,6 +135,7 @@ describe("news", () => {
 				auto: true,
 				partner: Option.none(),
 				resource: Option.none(),
+				exchange: Option.none(),
 			}),
 			absent: ["B"] as const,
 			names: colorName,

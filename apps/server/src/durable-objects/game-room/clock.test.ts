@@ -7,7 +7,7 @@ import {
 	type TurnAttempt,
 } from "@settle/game-engine"
 import { createBaseBoard, Resource } from "@settle/game-model"
-import { type ClientMessage, LastAction } from "@settle/protocol"
+import { type ClientMessage, LastAction, standardSettings } from "@settle/protocol"
 import { Array, Clock, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
 import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
@@ -147,7 +147,7 @@ const lobbyOf = (seats: ReadonlyArray<SeatId>) =>
 
 /** A started room: the host starts it at the current time. */
 const started = (seats: ReadonlyArray<SeatId>) =>
-	human(lobbyOf(seats), "A", { kind: "start", id: nextId++ })
+	human(lobbyOf(seats), "A", { kind: "start", id: nextId++, settings: Option.none() })
 
 /** Placement finished by each seat's own quick moves, so play starts with seat A to roll. */
 const placed = Effect.fn(function* (seats: ReadonlyArray<SeatId>) {
@@ -222,6 +222,9 @@ const ownOf = (room: RoomState, seat: SeatId) =>
 		? Array.findFirst(room.game.seats, each => each.id === seat)
 		: Option.none()
 
+/** What a turn starts with at a table whose host left the timer alone. */
+const turnTime = standardSettings.turnSeconds * rules.turnSecond
+
 const actionOf = (room: RoomState) =>
 	room.kind === "playing" ? room.action : Option.none<LastAction>()
 
@@ -239,8 +242,8 @@ describe("clock rules", () => {
 		expect(rules).toMatchObject({
 			placement: 180_000,
 			roll: 10_000,
-			turn: 60_000,
-			turnCap: 90_000,
+			turnSecond: 1_000,
+			turnExtra: 30_000,
 			robber: 10_000,
 			victim: 10_000,
 			freeRoad: 10_000,
@@ -277,7 +280,8 @@ describe("clock rules", () => {
 		const short = scaledClockRules(0.1)
 		expect(short).toMatchObject({
 			roll: 1_000,
-			turn: 6_000,
+			turnSecond: 100,
+			turnExtra: 3_000,
 			pace: 75,
 			discard: 1_500,
 			cleanup: 360_000,
@@ -398,6 +402,20 @@ describe("placement clock", () => {
 		}))
 })
 
+/** The cards all hands together gained between two rooms. */
+const gained = (before: RoomState, after: RoomState) => {
+	const held = (room: RoomState, resource: Resource) =>
+		room.kind === "playing"
+			? Array.reduce(room.game.seats, 0, (sum, seat) => sum + seat.hand[resource])
+			: 0
+
+	return Record.map(hand({}), (_, resource) => held(after, resource) - held(before, resource))
+}
+
+/** The last action without what it paid, where a test is about who made it. */
+const unpaid = (room: RoomState) =>
+	Option.map(actionOf(room), action => ({ ...action, exchange: Option.none() }))
+
 describe("roll clock", () => {
 	it("rolls for the seat after 10 s with the roll its own view projects", () =>
 		run(
@@ -416,6 +434,7 @@ describe("roll clock", () => {
 					auto: true,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.some({ give: hand({}), receive: gained(room, expired.room) }),
 				}),
 			)
 
@@ -438,13 +457,14 @@ describe("roll clock", () => {
 				return { room: own, late: yield* catchUp(own) }
 			}),
 		).then(({ room, late }) => {
-			expect(actionOf(room)).toEqual(
+			expect(unpaid(room)).toEqual(
 				Option.some({
 					seat: "A",
 					kind: "roll",
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			)
 			expect(late.moves).toEqual([])
@@ -469,13 +489,14 @@ describe("roll clock", () => {
 		).then(({ caught, outcome }) => {
 			expect(caught.moves).toEqual([{ seat: "A", kind: "roll", cause: "main", accepted: true }])
 			expect(Result.isFailure(outcome)).toBe(true)
-			expect(actionOf(caught.room)).toEqual(
+			expect(unpaid(caught.room)).toEqual(
 				Option.some({
 					seat: "A",
 					kind: "roll",
 					auto: true,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			)
 		}))
@@ -516,6 +537,45 @@ describe("turn clock", () => {
 				// Ending the turn hands seat B its roll clock.
 				{ kind: "running", deadline: 10_000 + 10_000 },
 			])
+		}))
+
+	it("follows the timer the host chose, and never goes more than 30 seconds above it", () =>
+		run(
+			Effect.gen(function* () {
+				const base = yield* placed(["A", "B", "C"])
+
+				return yield* Effect.forEach(
+					[10, 240],
+					turnSeconds =>
+						Effect.gen(function* () {
+							yield* at(0)
+							const settings = { ...base.settings, turnSeconds }
+
+							let room = yield* rolled(
+								rig({ ...base, settings }, { A: hand({ brick: 12 }), B: hand({}), C: hand({}) }),
+							)
+
+							const timers = [mainTimer(room)]
+
+							for (let action = 0; action < 3; action++) {
+								room = yield* play(room, "A", maritime(room))
+								timers.push(mainTimer(room))
+							}
+
+							return timers
+						}),
+					{ concurrency: 1 },
+				)
+			}),
+		).then(tables => {
+			expect(tables).toEqual(
+				Array.map([10_000, 240_000], turn =>
+					Array.map([0, 15_000, 30_000, 30_000], extra => ({
+						kind: "running",
+						deadline: turn + extra,
+					})),
+				),
+			)
 		}))
 
 	it("adds nothing for an offer the active seat proposes and closes again", () =>
@@ -609,6 +669,7 @@ describe("turn clock", () => {
 					auto: true,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			)
 			expect(ownOf(expired.room, "A")).toEqual(ownOf(room, "A"))
@@ -988,6 +1049,7 @@ describe("absent seats", () => {
 					auto: true,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			)
 			expect(Option.map(sideOf(declined.room), ({ seats }) => seats)).toEqual(
@@ -1056,12 +1118,13 @@ describe("absent seats", () => {
 				yield* at(200)
 				const back = yield* admit({ room: room, seat: "A", join: true })
 				room = back.room
-				const own = yield* play(room, "A", maritime(room))
+				const moved = maritime(room)
+				const own = yield* play(room, "A", moved)
 				const unchanged = yield* admit({ room: own, seat: "B", join: true })
 
-				return { playing, back, own, unchanged }
+				return { playing, back, own, unchanged, moved }
 			}),
-		).then(({ playing, back, own, unchanged }) => {
+		).then(({ playing, back, own, unchanged, moved }) => {
 			expect(clockOf(playing).bot).toEqual(
 				Option.some({
 					key: { decision: "turn", seat: "A", mark: 0 },
@@ -1074,10 +1137,8 @@ describe("absent seats", () => {
 			expect(back.moves).toEqual([])
 			expect(absentOf(back.room)).toEqual([])
 			expect(clockOf(back.room).bot).toEqual(Option.none())
-			expect(mainTimer(back.room)).toEqual({ kind: "running", deadline: 200 + rules.turn })
-			expect(dueOf(clockOf(back.room))).toEqual(
-				Option.some({ at: 200 + rules.turn, which: "main" }),
-			)
+			expect(mainTimer(back.room)).toEqual({ kind: "running", deadline: 200 + turnTime })
+			expect(dueOf(clockOf(back.room))).toEqual(Option.some({ at: 200 + turnTime, which: "main" }))
 			expect(socketFate({ room: back.room, ...hashOfSeat("A") })).toBe("view")
 
 			// The player's own move is accepted and earns time as usual.
@@ -1088,9 +1149,10 @@ describe("absent seats", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.some(moved.terms),
 				}),
 			)
-			expect(mainTimer(own)).toEqual({ kind: "running", deadline: 200 + rules.turn + 15_000 })
+			expect(mainTimer(own)).toEqual({ kind: "running", deadline: 200 + turnTime + 15_000 })
 
 			// A seat that was not absent joins again without changing the room.
 			expect(unchanged.room).toBe(own)
@@ -1136,7 +1198,7 @@ describe("absent seats", () => {
 			// With it, seat A takes its turn back and its socket gets a view.
 			expect(absentOf(joined.room)).toEqual([])
 			expect(clockOf(joined.room).bot).toEqual(Option.none())
-			expect(mainTimer(joined.room)).toEqual({ kind: "running", deadline: 200 + rules.turn })
+			expect(mainTimer(joined.room)).toEqual({ kind: "running", deadline: 200 + turnTime })
 			expect(socketFate({ room: joined.room, ...hashOfSeat("A") })).toBe("view")
 
 			// A present seat connects as before, marked or not.
@@ -1211,7 +1273,7 @@ const startedWith = (players: ReadonlyArray<SeatId>, count: number) =>
 				Result.getOrThrow(step({ room, seat: "A", message: { kind: "add-bot", id: nextId++ } })),
 		),
 		"A",
-		{ kind: "start", id: nextId++ },
+		{ kind: "start", id: nextId++, settings: Option.none() },
 	)
 
 /** `seat`'s own move, chosen as the bot would choose it. */
@@ -1322,13 +1384,18 @@ describe("bot seats", () => {
 			expect(Array.every(moves, move => move.cause === "bot" && move.accepted)).toBe(true)
 
 			// The room does not act for a bot: its moves carry no `auto` mark.
-			expect(actions).toEqual(
+			expect(
+				Array.map(actions, action =>
+					action.kind === "roll" ? { ...action, exchange: Option.none() } : action,
+				),
+			).toEqual(
 				Array.map(moves, ({ seat, kind }) => ({
 					seat,
 					kind,
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				})),
 			)
 			expect(absentOf(room)).toEqual([])
@@ -1405,6 +1472,7 @@ describe("bot seats", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.some({ give: hand({ wool: 4 }), receive: hand({}) }),
 				}),
 			)
 
@@ -1457,6 +1525,7 @@ describe("bot seats", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			)
 			expect(second.moves).toEqual([
@@ -1469,6 +1538,7 @@ describe("bot seats", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			)
 			expect(sideOf(second.room)).toEqual(Option.none())
@@ -1497,6 +1567,7 @@ describe("bot seats", () => {
 					auto: true,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			)
 			expect(actionOf(bots.room)).toEqual(
@@ -1506,6 +1577,7 @@ describe("bot seats", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			)
 			expect(absentOf(back.room)).toEqual([])
@@ -1629,6 +1701,7 @@ describe("bot seats that trade", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			)
 			expect(sideDeadline(offered.room)).toBe(time + rules.trade)
@@ -1795,6 +1868,7 @@ describe("bot seats that trade", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			)
 			expect(handOf(confirmed, "A")).toEqual(hand({ grain: 1, wool: 1 }))
@@ -1806,6 +1880,7 @@ describe("bot seats that trade", () => {
 					auto: false,
 					partner: Option.some("B"),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			)
 			// Confirming earns the 15 s turn bonus.
@@ -1914,7 +1989,7 @@ describe("rejected room moves", () => {
 			),
 		).then(result => {
 			expect(result.first).toEqual([{ seat: "A", kind: "roll", cause: "bot", accepted: false }])
-			expect(result.retryAt).toBe(rules.pace + rules.turn)
+			expect(result.retryAt).toBe(rules.pace + turnTime)
 			expect(result.second.length).toBeGreaterThan(0)
 			expect(Array.every(result.second, move => move.accepted)).toBe(true)
 		})
@@ -1980,6 +2055,16 @@ describe("seven clocks", () => {
 			expect(expired.moves).toEqual([
 				{ seat: "C", kind: "discard", cause: "side", accepted: true },
 				{ seat: "D", kind: "discard", cause: "side", accepted: true },
+			])
+			// Each discard is a version of its own, so every seat is shown whose cards went back.
+			expect(
+				Array.map([...expired.passed, expired.room], room => ({
+					version: room.version,
+					seat: Option.getOrThrow(actionOf(room)).seat,
+				})),
+			).toEqual([
+				{ version: afterOwn.version + 1, seat: "C" },
+				{ version: afterOwn.version + 2, seat: "D" },
 			])
 			expect(Option.getOrThrow(sideOf(robber)).key.decision).toBe("robber")
 			expect(sideDeadline(robber)).toBe(15_000 + 10_000)
@@ -2083,6 +2168,7 @@ describe("trade clock", () => {
 					auto: true,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			)
 			expect(sideOf(expired.room)).toEqual(Option.none())
@@ -2325,7 +2411,7 @@ describe("paused rooms", () => {
 			expect(joined.room.emptySince).toEqual(Option.none())
 			expect(mainTimer(joined.room)).toEqual({
 				kind: "running",
-				deadline: since + gap + rules.turn,
+				deadline: since + gap + turnTime,
 			})
 		}))
 

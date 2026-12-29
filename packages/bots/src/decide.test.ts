@@ -5,6 +5,7 @@ import {
 	type ConfirmTradeAttempt,
 	type PlayerView,
 	type SeatId,
+	standardRules,
 	type TradeOffer,
 	type TradeResponse,
 	type TurnAttempt,
@@ -41,6 +42,9 @@ import {
 	allTrades,
 } from "./view-fixture"
 import { Weights } from "./weights"
+
+/** The points from which an opponent is too close to winning to trade with. */
+const tradePointsLimit = standardRules.pointsToWin - Weights.tradePointsShort
 
 describe("initial placement", () => {
 	it("settles on the richer of two offered vertices, whichever is listed first", () => {
@@ -333,6 +337,44 @@ describe("development cards", () => {
 		expect(act(actionsView({ plays: [bricks, grain] }, { own }))).toEqual(grain)
 	})
 
+	it("asks a hidden bank for two of a kind only from a pile that surely holds them", () => {
+		const view = actionsView({})
+		const expected = tokenOf(view)
+		const { piles, rules } = view.view
+		const own = { ...view.view.own, hand: { ...empty, ore: 3 } }
+		const grain = { kind: "play-year-of-plenty", expected, cards: { ...empty, grain: 2 } } as const
+
+		const thin = (pile: 1 | 2) =>
+			act(
+				actionsView(
+					{ plays: [grain] },
+					{ own, bank: Option.none(), piles: { ...piles, grain: pile } },
+				),
+			)
+
+		// One point short, a city paid for by the card wins at once, which is a decision of its own.
+		const pointsToWin = rules.pointsToWin - contextOf(view).need + 1
+
+		const wins = (pile: 1 | 2) =>
+			act(
+				actionsView(
+					{ plays: [grain] },
+					{
+						own,
+						bank: Option.none(),
+						piles: { ...piles, grain: pile },
+						rules: { ...rules, pointsToWin },
+					},
+				),
+			)
+
+		expect(wins(2)).toEqual(grain)
+		expect(wins(1)).not.toEqual(grain)
+
+		expect(thin(2)).toEqual(grain)
+		expect(thin(1)).toMatchObject({ kind: "end-turn" })
+	})
+
 	it("plays Monopoly only when opponents hold enough of the resource", () => {
 		const view = actionsView({})
 		const expected = tokenOf(view)
@@ -343,11 +385,13 @@ describe("development cards", () => {
 		// Nineteen of each exist: a bank of 12 ore and an empty hand leave 7 with opponents.
 		const bank = { lumber: 19, wool: 18, grain: 19, brick: 19, ore: 12 }
 
-		expect(act(actionsView({ plays: [wool, ore] }, { own, bank }))).toEqual(ore)
+		expect(act(actionsView({ plays: [wool, ore] }, { own, bank: Option.some(bank) }))).toEqual(ore)
 
 		const scarce = { ...bank, ore: 17 }
 
-		expect(act(actionsView({ plays: [wool, ore] }, { own, bank: scarce }))).toMatchObject({
+		expect(
+			act(actionsView({ plays: [wool, ore] }, { own, bank: Option.some(scarce) })),
+		).toMatchObject({
 			kind: "end-turn",
 		})
 	})
@@ -362,7 +406,9 @@ describe("development cards", () => {
 		// Opponents hold 3 grain, fewer than Monopoly needs for its own sake, and 4 wool.
 		const bank = { lumber: 19, wool: 15, grain: 15, brick: 19, ore: 16 }
 
-		expect(act(actionsView({ plays: [grain, wool] }, { own, bank }))).toEqual(grain)
+		expect(act(actionsView({ plays: [grain, wool] }, { own, bank: Option.some(bank) }))).toEqual(
+			grain,
+		)
 	})
 
 	it("plays Road Building and then places its free roads from the projected edges", () => {
@@ -645,10 +691,8 @@ describe("trades with seats", () => {
 	it("declines a seat that shows as many points as the limit", () => {
 		const fair = { ...near, pays: cards({ lumber: 1 }), gets: cards({ grain: 1 }) }
 
-		expect(answerKind(answering({ ...fair, points: Weights.tradePointsLimit - 1 }))).toBe(
-			"accepted",
-		)
-		expect(answerKind(answering({ ...fair, points: Weights.tradePointsLimit }))).toBe("declined")
+		expect(answerKind(answering({ ...fair, points: tradePointsLimit - 1 }))).toBe("accepted")
+		expect(answerKind(answering({ ...fair, points: tradePointsLimit }))).toBe("declined")
 	})
 
 	it("says nothing once it has already answered an open offer", () => {
@@ -806,11 +850,11 @@ describe("trades with seats", () => {
 		expect(proposed(view.view.seats, Option.none())).toBe("end-turn")
 
 		// Still offers if one opponent is at the points limit while another is below it.
-		const oneHigh = pointsOf(view.view, "B", Weights.tradePointsLimit)
+		const oneHigh = pointsOf(view.view, "B", tradePointsLimit)
 		expect(proposed(oneHigh)).toBe("propose-trade")
 
 		// Stops offering once every opponent is at the points limit.
-		const allHigh = pointsOf({ ...view.view, seats: oneHigh }, "C", Weights.tradePointsLimit)
+		const allHigh = pointsOf({ ...view.view, seats: oneHigh }, "C", tradePointsLimit)
 		expect(proposed(allHigh)).toBe("end-turn")
 
 		// Stops offering once no opponent holds a card.
@@ -914,7 +958,7 @@ describe("trades with seats", () => {
 						{ seat: "B", response: { kind: "accepted" } },
 						{ seat: "C", response: { kind: "countered", terms: betterCounter } },
 					],
-					pointsOf(base.view, "C", Weights.tradePointsLimit),
+					pointsOf(base.view, "C", tradePointsLimit),
 				),
 			),
 		).toEqual(acceptB)

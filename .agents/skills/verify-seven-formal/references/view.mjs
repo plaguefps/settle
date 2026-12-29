@@ -23,5 +23,7 @@ export const state = v => labels[v.phase]
 
 export const step = (action, _from, to) =>
 	action.startsWith("Discard") && to.phase !== "discarding"
-		? "the last owing seat discards half"
+		? to.phase === "ready"
+			? "the last owing seat discards half, and no hex is open to the robber"
+			: "the last owing seat discards half"
 		: (steps[action.replace(/\(.*/, "")] ?? null)

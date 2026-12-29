@@ -1,10 +1,10 @@
 import type { Html } from "effect/ui/html"
 import { type SeatId } from "@settle/game-engine"
-import { type DecisionClock, type LobbyStage } from "@settle/protocol"
+import { type DecisionClock, type LobbyStage, type RoomSettings } from "@settle/protocol"
 import { Array, Option, pipe, String as Str } from "effect"
 import { Message } from "../../app/message"
 import { type People, peopleOf } from "../../app/people"
-import { type AppModel } from "../../app/root"
+import { type AppModel, shownSettings } from "../../app/root"
 import { screenOf } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
 import { homePage } from "../pages/home"
@@ -17,15 +17,22 @@ import { statusBanner } from "./status-banner"
 
 type HeldLobby = {
 	readonly lobby: LobbyStage
+	readonly settings: RoomSettings
 	readonly bots: ReadonlyArray<SeatId>
 	readonly people: People
 }
 
 /** The held lobby, the seats in it the host gave to bots, and who sits in the others. */
 const lobbyOf = (model: AppModel): Option.Option<HeldLobby> =>
-	Option.flatMap(model.held, ({ stage, bots, profiles }) =>
+	Option.flatMap(model.held, ({ stage, bots, profiles, settings }) =>
 		stage.kind === "lobby"
-			? Option.some({ lobby: stage, bots, people: peopleOf({ code: model.code, profiles }) })
+			? Option.some({
+					lobby: stage,
+					// What the host is choosing shows before the room has it.
+					settings: shownSettings({ model, room: settings }),
+					bots,
+					people: peopleOf({ code: model.code, profiles }),
+				})
 			: Option.none(),
 	)
 
@@ -78,10 +85,14 @@ const clockKey = (version: number, clocks: ReadonlyArray<DecisionClock>) =>
 const clockPanel = (model: AppModel, h: Html.H<Message>) =>
 	Option.match(model.held, {
 		onNone: () => h.span.id("clock-status"),
-		onSome: ({ clocks, version, stage }) =>
+		onSome: ({ clocks, version, stage, settings }) =>
 			ClockPanel(h, {
 				key: clockKey(version, clocks),
-				props: { clocks, viewer: Option.some(stage.viewer) },
+				props: {
+					clocks,
+					viewer: Option.some(stage.viewer),
+					turnSeconds: settings.turnSeconds,
+				},
 			}),
 	})
 
@@ -105,10 +116,11 @@ export const appView = (model: AppModel, h: Html.H<Message>) =>
 				}),
 			),
 			Option.orElse(() =>
-				Option.map(lobbyOf(model), ({ lobby, bots, people }) =>
+				Option.map(lobbyOf(model), ({ lobby, settings, bots, people }) =>
 					lobbyPage({
 						model,
 						lobby,
+						settings,
 						bots,
 						people,
 						h,

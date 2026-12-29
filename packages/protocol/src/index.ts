@@ -1,6 +1,9 @@
 export {
 	MessageId,
 	RoomVersion,
+	turnSecondsLimit,
+	RoomSettings,
+	standardSettings,
 	LobbyStage,
 	SetupStage,
 	LastAction,
@@ -10,6 +13,7 @@ export {
 	Start,
 	Remove,
 	AddBot,
+	Configure,
 	ClientMessage,
 	Rejection,
 	Millis,

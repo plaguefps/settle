@@ -6,7 +6,7 @@ import {
 	startGame,
 	type SeatId,
 } from "@settle/game-engine"
-import { RoomCode, type RoomSnapshot } from "@settle/protocol"
+import { RoomCode, type RoomSnapshot, standardSettings } from "@settle/protocol"
 import { Array, Option, Result } from "effect"
 import { initializeFixtureDeck } from "../../../../packages/game-engine/src/deck-fixture"
 import { initApp, type AppModel } from "../../src/app/root"
@@ -35,6 +35,7 @@ export const frameOf = ({ game, viewer, version }: FrameOfInput): RoomSnapshot =
 	absent: [],
 	bots: [],
 	profiles: [],
+	settings: standardSettings,
 	version,
 	stage: {
 		kind: "playing",

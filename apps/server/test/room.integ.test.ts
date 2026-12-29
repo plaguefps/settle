@@ -233,7 +233,7 @@ test(
 		const seatA = seatAt(seats, 0)
 		const seatB = seatAt(seats, 1)
 		yield* settled(seats, [0, 0, 0])
-		yield* send(seats, seatA, { kind: "start", id: id++ })
+		yield* send(seats, seatA, { kind: "start", id: id++, settings: Option.none() })
 
 		for (let guard = 0; guard < 40; guard++) {
 			const actor = Array.findFirst(seats, seat => Option.isSome(placement(seat)))
@@ -603,7 +603,7 @@ test(
 		const gap = yield* lobbyWith(origin, ["B", "C"])
 		const [removeC, startAfter] = [id++, id++]
 		gap.host.socket.send(encodeMessage({ kind: "remove", id: removeC, seat: "C" }))
-		gap.host.socket.send(encodeMessage({ kind: "start", id: startAfter }))
+		gap.host.socket.send(encodeMessage({ kind: "start", id: startAfter, settings: Option.none() }))
 		const reply1 = yield* until(() => replyTo(gap.host, removeC))
 		expect(reply1).toEqual({
 			kind: "accepted",
@@ -621,7 +621,7 @@ test(
 		// Start first: the removal that follows is refused, and every seat stays in the game.
 		const full = yield* lobbyWith(origin, ["B", "C"])
 		const [startFirst, removeAfter] = [id++, id++]
-		full.host.socket.send(encodeMessage({ kind: "start", id: startFirst }))
+		full.host.socket.send(encodeMessage({ kind: "start", id: startFirst, settings: Option.none() }))
 		full.host.socket.send(encodeMessage({ kind: "remove", id: removeAfter, seat: "C" }))
 		const reply3 = yield* until(() => replyTo(full.host, startFirst))
 		expect(reply3).toEqual({
@@ -646,7 +646,7 @@ test(
 		const four = yield* lobbyWith(origin, ["B", "C", "D"])
 		const [removeD, startThree] = [id++, id++]
 		four.host.socket.send(encodeMessage({ kind: "remove", id: removeD, seat: "D" }))
-		four.host.socket.send(encodeMessage({ kind: "start", id: startThree }))
+		four.host.socket.send(encodeMessage({ kind: "start", id: startThree, settings: Option.none() }))
 		const reply5 = yield* until(() => replyTo(four.host, removeD))
 		expect(reply5).toEqual({
 			kind: "accepted",
@@ -887,7 +887,7 @@ test(
 			const seatC = seatAt(room.seats, 2)
 			const live = [room.host, strangerSeat, seatC]
 
-			yield* send(live, room.host, { kind: "start", id: id++ })
+			yield* send(live, room.host, { kind: "start", id: id++, settings: Option.none() })
 
 			// Seat A places its settlement and road; then seat B, now the stranger, is to place.
 			for (const step of [0, 1]) {
@@ -902,7 +902,7 @@ test(
 			const counts = Array.map(live, seat => seat.frames.length)
 
 			// The old socket still holds seat B's attachment. Nothing it sends may act.
-			yield* old.send({ kind: "start", id: id++ })
+			yield* old.send({ kind: "start", id: id++, settings: Option.none() })
 			yield* old.send({ kind: "remove", id: id++, seat: "C" })
 			yield* old.send({ kind: "submit", id: id++, attempt })
 			yield* Effect.sleep("1 second")
@@ -1213,7 +1213,7 @@ test(
 		yield* post(site, startedSeats, ClaimedSeat, { seat: "C" })
 		const starter = yield* connect(site, started.body.code, "A", started.cookie)
 		yield* settled([starter], [0])
-		yield* send([starter], starter, { kind: "start", id: id++ })
+		yield* send([starter], starter, { kind: "start", id: id++, settings: Option.none() })
 		starter.socket.close(1000, "done")
 		const late = yield* exchange(site, seatB(request("POST", startedSeats)))
 		expect(late).toEqual(refused(409, "started"))

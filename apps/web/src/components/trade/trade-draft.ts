@@ -34,8 +34,8 @@ const TradeDraftProps = Schema.Struct({
 	rates: Schema.Option(BankRates),
 	/** The bank and port exchanges for one card open to this seat. */
 	maritime: Schema.Array(MaritimeAttempt),
-	/** The cards the bank holds. */
-	bank: CardVector,
+	/** The cards the bank holds, or none where they are hidden. The room then says if it is short. */
+	bank: Schema.Option(CardVector),
 	/** The token to open or replace a table trade offer. */
 	proposal: Schema.Option(TurnToken),
 	/** The open offer this seat may counter, in this seat's own give/receive orientation. */
@@ -123,7 +123,7 @@ const exchangeOf = (
 	props: Pick<Props, "rates" | "maritime" | "bank">,
 ): Option.Option<TurnAttempt> =>
 	Option.contains(bankOffer(terms, props), totalOf(terms.receive)) &&
-	covers(terms.receive)(props.bank)
+	Option.match(props.bank, { onNone: () => true, onSome: covers(terms.receive) })
 		? Option.map(Array.head(props.maritime), exchange => ({ ...exchange, terms }))
 		: Option.none()
 
@@ -374,7 +374,7 @@ export const TradeDraft = Html.component({
 
 type TradeOptionsInput = {
 	readonly turn: PlayerTurn
-	readonly bank: CardVector
+	readonly bank: Option.Option<CardVector>
 	readonly offer: Option.Option<TradeOffer>
 }
 

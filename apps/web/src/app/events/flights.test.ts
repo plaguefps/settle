@@ -12,6 +12,7 @@ import {
 	resolveRoll,
 	resolveTheft,
 	type Setup,
+	terrainResource,
 	TheftIndex,
 } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
@@ -20,7 +21,7 @@ import { describe, expect, it } from "vite-plus/test"
 import { developmentGame } from "../../../test/fixtures/development-fixture"
 import { purchaseGame } from "../../../test/fixtures/game-fixture"
 import { frameOf, offerGame, rollGame, victimGame } from "../../../test/fixtures/room-fixture"
-import { cardsOf } from "../../lib/cards"
+import { cardsOf, noCards } from "../../lib/cards"
 import { arrivingAt, type Flight, flightsOf, landedBank, landedHand } from "./flights"
 
 const stageFor = (game: Game, viewer: SeatId) => frameOf({ game, viewer, version: 5 }).stage
@@ -45,6 +46,14 @@ const rolled = (game: Game, dice: Dice) => {
 	return result.game
 }
 
+/** What the bank paid for a roll, which the roll says as every seat sees it. */
+const rollPaid = (before: Game, after: Game) => {
+	const held = (game: Game, resource: Resource) =>
+		Array.reduce(game.seats, 0, (sum, seat) => sum + seat.hand[resource])
+
+	return cardsOf(resource => held(after, resource) - held(before, resource))
+}
+
 const flightsFor = (before: Game, after: Game, viewer: SeatId) =>
 	flightsOf({
 		before: Option.some(stageFor(before, viewer)),
@@ -55,11 +64,15 @@ const flightsFor = (before: Game, after: Game, viewer: SeatId) =>
 			auto: false,
 			partner: Option.none(),
 			resource: Option.none(),
+			exchange: Option.some({ give: noCards, receive: rollPaid(before, after) }),
 		}),
 		version: 5,
 	})
 
 const seats = ["A", "B", "C"] as const
+
+/** The same game at a table that hides its bank. */
+const unseen = (game: Game) => Game.make({ ...game, rules: { ...game.rules, bankHidden: true } })
 
 const gainOf = (before: Game, after: Game, seat: SeatId) => {
 	const count = (game: Game) =>
@@ -104,6 +117,10 @@ describe("the cards a roll pays", () => {
 				}
 
 				expect(flightsFor(game, after, "C")).toEqual(flights)
+
+				// Every tab can tell what the tiles owe without the bank's counts.
+				for (const seat of seats)
+					expect(flightsFor(unseen(game), unseen(after), seat)).toEqual(flights)
 			}
 		})
 
@@ -143,10 +160,72 @@ describe("the cards a roll pays", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 				version: 5,
 			}),
 		).toEqual([])
+	})
+
+	it("fly only from the piles that could pay, when a hidden bank runs short of one", () => {
+		const vertices = Array.map(cities.buildings, ({ vertex }) => vertex)
+
+		// The tiles beside a city, with what they pay.
+		const beside = Array.flatMap(cities.board.hexes, ({ id, face, vertices: corners }) =>
+			face.terrain === "desert" || !Array.some(vertices, vertex => corners.includes(vertex))
+				? []
+				: [{ id, number: face.number, card: terrainResource[face.terrain] }],
+		)
+
+		const one = Array.getUnsafe(beside, 0)
+
+		const other = Option.getOrThrow(
+			Array.findFirst(beside, tile => tile.card !== one.card && tile.number !== one.number),
+		)
+
+		const twin = Option.getOrThrow(
+			Array.findFirst(
+				cities.board.hexes,
+				({ id, face }) => id !== one.id && "number" in face && face.number === one.number,
+			),
+		)
+
+		// The second tile trades numbers with the twin of the first, so one roll pays for both.
+		const numbers = new Map([
+			[other.id, one.number],
+			[twin.id, other.number],
+		])
+
+		const game = holding(
+			Game.make({
+				...cities,
+				board: {
+					...cities.board,
+					hexes: Array.map(cities.board.hexes, hex =>
+						hex.face.terrain === "desert"
+							? hex
+							: {
+									...hex,
+									face: { ...hex.face, number: numbers.get(hex.id) ?? hex.face.number },
+								},
+					),
+				},
+			}),
+			{ A: { [one.card]: 19 } },
+		)
+
+		const dice = Option.getOrThrow(
+			Array.findFirst(everyDice, ([first, second]) => first + second === one.number),
+		)
+
+		const after = rolled(game, dice)
+		const flights = flightsFor(game, after, "A")
+		const cards = Array.map(flights, ({ card }) => card)
+
+		expect(cards).toContain(other.card)
+		expect(cards).not.toContain(one.card)
+
+		for (const seat of seats) expect(flightsFor(unseen(game), unseen(after), seat)).toEqual(flights)
 	})
 
 	it("do not fly on a first view, or for a change the tab did not see happen", () => {
@@ -163,6 +242,7 @@ describe("the cards a roll pays", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 			}),
 		).toEqual([])
@@ -198,6 +278,11 @@ const placeFirst = (setup: Setup) => {
 	return result.setup
 }
 
+const hidesBank = (setup: Setup): Setup => ({
+	...setup,
+	rules: { ...setup.rules, bankHidden: true },
+})
+
 const setupStage = (setup: Setup): RoomSnapshot["stage"] => ({
 	kind: "setup",
 	viewer: "A",
@@ -221,6 +306,16 @@ describe("the cards of a second settlement", () => {
 					version: step,
 				}),
 			)
+
+			// A hidden bank changes nothing: every seat sees which settlement is a second one.
+			expect(
+				flightsOf({
+					before: Option.some(setupStage(hidesBank(setup))),
+					after: setupStage(hidesBank(next)),
+					action: Option.none(),
+					version: step,
+				}),
+			).toEqual(flown[step])
 
 			const standing = Array.map(projectSetup(setup).settlements, ({ vertex }) => vertex)
 			const flights = Array.getUnsafe(flown, step)
@@ -277,6 +372,11 @@ const flightsAfter = ({ before, after, action }: Move, viewer: SeatId) =>
 const settlesUp = (move: Move) => {
 	const flights = flightsAfter(move, "A")
 
+	// Whoever makes a move knows its cards, so a hidden bank changes nothing on their screen.
+	expect(
+		flightsAfter({ ...move, before: unseen(move.before), after: unseen(move.after) }, "A"),
+	).toEqual(flights)
+
 	for (const seat of seats) {
 		expect(flightsAfter(move, seat)).toEqual(flights)
 
@@ -291,9 +391,11 @@ const settlesUp = (move: Move) => {
 	}
 
 	const drawn = Array.filter(flights, ({ from }) => from.kind === "bank")
-	const { bank } = viewOf(move.before, "A")
+	// Every bank here is in sight.
+	const bankIn = (stage: typeof move.after) => Option.getOrThrow(viewOf(stage, "A").bank)
+	const bank = bankIn(move.before)
 
-	expect(landedBank(flights)(viewOf(move.after, "A").bank)).toEqual(
+	expect(landedBank(flights)(bankIn(move.after))).toEqual(
 		cardsOf(
 			resource => bank[resource] - Array.filter(drawn, ({ card }) => card === resource).length,
 		),
@@ -341,12 +443,61 @@ describe("the cards a move gives away", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.some({
+						give: cardsOf(
+							resource => ({ lumber: 0, wool: 3, grain: 0, brick: 0, ore: 1 })[resource],
+						),
+						receive: cardsOf(() => 0),
+					}),
 				},
 			}),
 		).toEqual([
 			...Array.makeBy(3, () => ({ card: "wool", from: seatA, to: bank })),
 			{ card: "ore", from: seatA, to: bank },
 		])
+	})
+
+	it("go to their own piles of a hidden bank, on every screen", () => {
+		const before = unseen(rolled(holding(rollGame, { A: { wool: 8 } }), [3, 4]))
+
+		const after = moved(before, "A", ({ turn }) => {
+			if (turn.kind !== "discarding") throw new Error("Expected a discard")
+
+			return {
+				kind: "discard",
+				expected: turn.expected,
+				cards: cardsOf(resource => (resource === "wool" ? 4 : 0)),
+			}
+		})
+
+		const move: Move = {
+			before,
+			after,
+			action: {
+				seat: "A",
+				kind: "discard",
+				auto: false,
+				partner: Option.none(),
+				resource: Option.none(),
+				exchange: Option.some({
+					give: cardsOf(resource => (resource === "wool" ? 4 : 0)),
+					receive: cardsOf(() => 0),
+				}),
+			},
+		}
+
+		const sent = (viewer: SeatId) =>
+			Array.map(flightsAfter(move, viewer), ({ card, from, to, faceDown }) => ({
+				card,
+				from,
+				to,
+				faceDown,
+			}))
+
+		for (const seat of seats)
+			expect(sent(seat)).toEqual(
+				Array.replicate({ card: "wool", from: seatA, to: bank, faceDown: false }, 4),
+			)
 	})
 
 	it("fly both ways between the players of a trade", () => {
@@ -374,6 +525,7 @@ describe("the cards a move gives away", () => {
 					auto: false,
 					partner: Option.some("B"),
 					resource: Option.none(),
+					exchange: Option.none(),
 				},
 			}),
 		).toEqual([
@@ -404,6 +556,10 @@ describe("the cards a move gives away", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.some({
+						give: cardsOf(resource => (resource === "grain" ? 4 : 0)),
+						receive: cardsOf(resource => (resource === "ore" ? 1 : 0)),
+					}),
 				},
 			}),
 		).toEqual([
@@ -432,6 +588,7 @@ describe("the cards a move gives away", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				},
 			}),
 		).toEqual([
@@ -458,6 +615,7 @@ describe("the cards a move gives away", () => {
 				auto: false,
 				partner: Option.none(),
 				resource: Option.none(),
+				exchange: Option.none(),
 			},
 		} as const
 
@@ -500,6 +658,10 @@ describe("the cards a move gives away", () => {
 				auto: false,
 				partner: Option.none(),
 				resource: Option.none(),
+				exchange: Option.some({
+					give: noCards,
+					receive: cardsOf(resource => (resource === "wool" ? 2 : 0)),
+				}),
 			},
 		})
 
@@ -553,6 +715,7 @@ describe("the cards one player takes from another", () => {
 				auto: false,
 				partner: Option.none(),
 				resource: Option.none(),
+				exchange: Option.none(),
 			},
 		} as const
 
@@ -596,6 +759,7 @@ describe("the cards one player takes from another", () => {
 				auto: false,
 				partner: Option.none(),
 				resource: Option.some("ore" as const),
+				exchange: Option.none(),
 			},
 		} as const
 
@@ -638,6 +802,7 @@ describe("the plaque of an award", () => {
 					auto: false,
 					partner: Option.none(),
 					resource: Option.none(),
+					exchange: Option.none(),
 				}),
 				version: 5,
 			}),

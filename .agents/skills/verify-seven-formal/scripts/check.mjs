@@ -16,7 +16,7 @@ await verify("seven", {
 		},
 		{
 			name: "robber moves before the last discard",
-			before: `phase' = IF owing' = {} THEN "moving-robber" ELSE phase`,
+			before: `phase' \\in IF owing' = {} THEN {"moving-robber","ready"} ELSE {phase}`,
 			after: `phase' = "moving-robber"`,
 		},
 		{

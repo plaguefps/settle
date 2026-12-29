@@ -1,6 +1,6 @@
 import { SeatId } from "@settle/game-engine"
 import { type ClockDecision, DecisionClock } from "@settle/protocol"
-import { Array, Clock, Duration, Effect, Option, Schedule, Schema, Stream } from "effect"
+import { Array, Clock, Duration, Effect, Option, Order, Schedule, Schema, Stream } from "effect"
 import { Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { PlaySounds, StopSound } from "../../audio/player"
@@ -24,10 +24,11 @@ type SecondsLeftInput = {
 }
 
 /**
- * The time left to the first running clock, in milliseconds, which is the one
- * of the decision on screen. A clock counts down from the `left` the room
- * sent, by the local time elapsed since `anchor`. Paused clocks and bots have
- * no countdown.
+ * The time left for the decision on screen, in milliseconds. That is the first
+ * running clock's, or less when another runs out before it: an offer ends with
+ * the turn it was made in. A clock counts down from the `left` the room sent,
+ * by the local time elapsed since `anchor`. Paused clocks and bots have no
+ * countdown.
  */
 const millisLeft = ({ clocks, countdown }: SecondsLeftInput): Option.Option<number> => {
 	const elapsed = Option.match(countdown.anchor, {
@@ -35,31 +36,34 @@ const millisLeft = ({ clocks, countdown }: SecondsLeftInput): Option.Option<numb
 		onSome: anchor => Math.max(0, countdown.now - anchor),
 	})
 
-	return Array.findFirst(clocks, runningLeft).pipe(Option.map(left => Math.max(0, left - elapsed)))
+	return Array.match(Array.getSomes(Array.map(clocks, runningLeft)), {
+		onEmpty: () => Option.none(),
+		onNonEmpty: lefts => Option.some(Math.max(0, Array.min(lefts, Order.Number) - elapsed)),
+	})
 }
 
 /** The whole seconds left for the decision on screen. */
 export const secondsLeft = (input: SecondsLeftInput): Option.Option<number> =>
 	Option.map(millisLeft(input), left => Math.ceil(left / 1000))
 
-/** The seconds each decision usually gets, which fill the timer. A clock with more shows it full. */
+/** The seconds each decision but a turn gets, which fill the timer. */
 const fullSeconds = {
 	placement: 180,
 	roll: 10,
-	turn: 60,
 	robber: 10,
 	victim: 10,
 	"free-road": 10,
 	trade: 15,
 	discard: 15,
-} as const satisfies Record<ClockDecision, number>
+} as const satisfies Record<Exclude<ClockDecision, "turn">, number>
 
-/** How much of the timer is left, as a percentage. */
-const shareLeft = (input: SecondsLeftInput) =>
+/** How much of the timer is left, as a percentage. A turn with more than it began with shows it full. */
+const shareLeft = (input: SecondsLeftInput, turnSeconds: number) =>
 	Option.all({ left: millisLeft(input), clock: firstRunning(input.clocks) }).pipe(
 		Option.match({
 			onNone: () => 0,
-			onSome: ({ left, clock }) => Math.min(100, left / fullSeconds[clock.decision] / 10),
+			onSome: ({ left, clock: { decision } }) =>
+				Math.min(100, left / (decision === "turn" ? turnSeconds : fullSeconds[decision]) / 10),
 		}),
 	)
 
@@ -106,6 +110,8 @@ export const ClockPanel = Html.component({
 	props: Schema.Struct({
 		clocks: Schema.Array(DecisionClock),
 		viewer: Schema.Option(SeatId),
+		/** What a turn starts with at this table. */
+		turnSeconds: Schema.Int,
 	}),
 	model: ClockPanelModel,
 	message: ClockPanelMessage,
@@ -144,7 +150,7 @@ export const ClockPanel = Html.component({
 			.id("clock-status")
 			.attr("role", "timer")
 			.attr("aria-label", "Time left")
-			.style({ "--left": `${shareLeft(input).toFixed(1)}%` })
+			.style({ "--left": `${shareLeft(input, h.props.turnSeconds).toFixed(1)}%` })
 			.class(
 				cn(
 					"wedge grid size-9.5 place-items-center rounded-full border-4 border-paper shadow-timer empty:hidden phone:area-board phone:z-3 phone:mb-2.5 phone:ml-2.5 phone:self-end phone:justify-self-start",

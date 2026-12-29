@@ -10,7 +10,7 @@ Discard(s, t) == /\ phase = "discarding" /\ s \in owing /\ t = opened
                  /\ hands' = [hands EXCEPT ![s] = @ - 4] /\ bank' = bank + 4
                  /\ times' = [times EXCEPT ![s] = @ + 1] /\ owing' = owing \ {s}
                  /\ revision' = revision + 1
-                 /\ phase' = IF owing' = {} THEN "moving-robber" ELSE phase
+                 /\ phase' \in IF owing' = {} THEN {"moving-robber","ready"} ELSE {phase}
                  /\ UNCHANGED <<opened,victim,locked,request,stolen>>
 Take(v) == /\ v \in {1,2}
            /\ victim' = v /\ locked' = v /\ phase' = "theft-pending"

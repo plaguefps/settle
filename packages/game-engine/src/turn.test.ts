@@ -20,7 +20,7 @@ import {
 	TurnResult,
 	TurnToken,
 } from "./index"
-import { actingView } from "./view-fixture"
+import { actingView, bankOf } from "./view-fixture"
 
 const board = await Effect.runPromise(createBaseBoard({ seed: 2025 }))
 
@@ -619,7 +619,7 @@ describe("moved-live robber fixture production", () => {
 
 			for (const resource of Resource.literals)
 				expect(
-					actingView(after).bank[resource] +
+					bankOf(after)[resource] +
 						Array.reduce(after.seats, 0, (sum, seat) => sum + seat.hand[resource]),
 				).toBe(19)
 			expect(snapshot).toEqual(before)
@@ -673,7 +673,7 @@ describe("moved-live robber fixture production", () => {
 			expect(first(Array.filter(after.seats, player => player.id === seat.id)).hand.lumber).toBe(
 				seat.hand.lumber + (seat.id === owner ? 1 : 0),
 			)
-		expect(actingView(after).bank.lumber).toBe(0)
+		expect(bankOf(after).lumber).toBe(0)
 		expect(after.board).toEqual(initial.board)
 	})
 })

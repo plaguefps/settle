@@ -21,7 +21,12 @@ import * as HttpEffect from "effect/http/HttpEffect"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import { vi } from "vite-plus/test"
 import { gameRoom } from "../src/durable-objects/game-room/game-room"
-import { readStored, type SocketSeat } from "../src/durable-objects/game-room/room-state"
+import {
+	readStored,
+	type RoomState,
+	type SocketSeat,
+	writeStored,
+} from "../src/durable-objects/game-room/room-state"
 import { workerRoutes } from "../src/index"
 
 /** The page's side of a connection, as the network calls it. */
@@ -246,6 +251,9 @@ const durableObject = (heard: (socket: Cloudflare.RawWebSocket) => Heard) => {
 	return {
 		native,
 		stored: () => Option.liftPredicate(Predicate.isString)(stored.get("room")),
+		put: (room: string) => {
+			stored.set("room", room)
+		},
 		forget: (socket: Cloudflare.RawWebSocket) => accepted.delete(socket),
 		alarm: () => alarm,
 		/** workerd clears the alarm before it runs the handler. */
@@ -309,7 +317,9 @@ export const inProcessRoom = Effect.gen(function* () {
 		),
 	)
 
-	const handlers = yield* Effect.flatten(gameRoom).pipe(Effect.provideContext(services))
+	const started = Effect.flatten(gameRoom).pipe(Effect.provideContext(services))
+
+	let handlers = yield* started
 
 	type Event<A, E, R = RuntimeContext> = (room: typeof handlers) => Effect.Effect<A, E, R>
 
@@ -382,5 +392,13 @@ export const inProcessRoom = Effect.gen(function* () {
 		}),
 		/** The room as the Durable Object stored it. */
 		stored: Effect.suspend(() => readStored(object.stored())),
+		/** The Durable Object sleeps, and wakes with `room` stored: a state play reaches only by chance. */
+		wakeWith: (room: RoomState) =>
+			Effect.gen(function* () {
+				const text = yield* writeStored(room)
+				object.put(text)
+				handlers = yield* started
+				yield* ask(woken => woken.alarm())
+			}),
 	}
 })

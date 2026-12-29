@@ -1,5 +1,5 @@
 import { SeatId, TurnAttempt } from "@settle/game-engine"
-import { MessageId, RoomCode, ServerMessage } from "@settle/protocol"
+import { MessageId, RoomCode, RoomSettings, ServerMessage } from "@settle/protocol"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { BoardAttempt } from "./table/board-attempt"
@@ -7,6 +7,15 @@ import { BoardAttempt } from "./table/board-attempt"
 export const BuildKind = Schema.Literals(["road", "settlement", "city"])
 
 export type BuildKind = typeof BuildKind.Type
+
+/** The settings a slider sets, and those a switch does. */
+export const SliderSetting = Schema.Literals(["pointsToWin", "turnSeconds", "cardLimit"])
+
+export type SliderSetting = typeof SliderSetting.Type
+
+export const SwitchSetting = Schema.Literals(["friendlyRobber", "bankHidden"])
+
+export type SwitchSetting = typeof SwitchSetting.Type
 
 export const Message = UiSchema.TaggedEnum({
 	ClickedPiece: { kind: BuildKind },
@@ -29,6 +38,15 @@ export const Message = UiSchema.TaggedEnum({
 	ClickedStart: {},
 	ClickedRemove: { seat: SeatId },
 	ClickedAddBot: {},
+	/** The host is still dragging a slider, so the room does not hear of it yet. */
+	MovedSlider: { setting: SliderSetting, value: Schema.Int },
+	ReleasedSlider: { setting: SliderSetting, value: Schema.Int },
+	/** The browser took the touch from the slider, to scroll the page. */
+	CancelledSlider: { setting: SliderSetting },
+	/** The slider let go of that touch, and reports nothing more of it. */
+	SettledSlider: { setting: SliderSetting },
+	ToggledSetting: { setting: SwitchSetting, on: Schema.Boolean },
+	ChoseSettings: { settings: RoomSettings },
 	ClickedReconnect: {},
 	ClickedReloadRoom: {},
 	ClickedCopyInvite: {},

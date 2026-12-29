@@ -31,7 +31,10 @@ export const agrees = ({ context, partner, give, receive }: AgreesInput): boolea
 
 	return (
 		total(give) - total(receive) <= Weights.tradeOverpay &&
-		Option.exists(publicSeat(partner)(context), seat => seat.points < Weights.tradePointsLimit) &&
+		Option.exists(
+			publicSeat(partner)(context),
+			seat => context.view.rules.pointsToWin - seat.points > Weights.tradePointsShort,
+		) &&
 		value(pipe(hand, minus(give), plus(receive))) > value(hand)
 	)
 }

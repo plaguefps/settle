@@ -68,6 +68,10 @@
 	--color-gain: #2e7d43;
 	--color-short: #a3200d;
 	--color-robber: #46303c;
+	/* What a slider or a switch moves in, and a peg not reached. */
+	--color-groove: #ecd9ae;
+	--color-groove-low: #d8c08d;
+	--color-peg: #f3e5c3;
 	--color-lit: #ffe9a8;
 	--color-dusk: #5a2c0a;
 
@@ -113,10 +117,11 @@
 	--shadow-card: -1px 2px 0 #3b1f2b30;
 	--shadow-playable: -1px 4px 0 #b4761c;
 	--shadow-back: 1px 1px 0 #3b1f2b38;
-	--shadow-pile: 2px 2px 0 #ffffff, 3px 4px 0 #3b1f2b38;
 	--shadow-lifted: 0 4px 0 #c9983060;
 	--shadow-mark: 0 0 0 1.5px #3b1f2b59;
 	--shadow-die: 0 0.09em 0 #c9983080;
+	--shadow-knob: 0 0 0 1.5px #3b1f2b59, 0 4px 0 #3b1f2b59;
+	--shadow-peg: 0 6px 0 #3b1f2b;
 	--shadow-timer: 0 4px 0 #c9983070;
 	--shadow-plaque: inset 0 0 0 2px #7a3410, inset 0 0 0 3.5px #e9b44c, 2px 3px 0 #7a4a1040;
 
@@ -493,30 +498,6 @@
 	}
 }
 
-/* The same on a chair in the lobby, beside the picture and the host's button. A small window puts it under the picture. */
-@utility chair-name {
-	@apply name-lines;
-	max-width: calc(var(--side) - 124px);
-	@media (width <= 1180px) {
-		max-width: calc(var(--side) - 40px);
-	}
-	@media (width <= 960px) {
-		max-width: 100%;
-	}
-}
-
-/* Your own, between the window's edge and the invite link. */
-@utility own-name {
-	@apply name-lines;
-	max-width: calc((100vw - 740px) / 2 - 130px);
-	@media (960px < width <= 1180px) {
-		max-width: calc(100vw - 740px);
-	}
-	@media (width <= 960px) {
-		max-width: 240px;
-	}
-}
-
 /* A name under the picture and whatever stands beside it. */
 @utility name-under {
 	display: grid;
@@ -882,6 +863,85 @@
 @utility pip {
 	width: 0.17em;
 	height: 0.17em;
+}
+
+/* The lobby on a phone, clear of the notch and the home bar. */
+@utility lobby-inset {
+	padding: calc(14px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px))
+		env(safe-area-inset-bottom, 0px) calc(14px + env(safe-area-inset-left, 0px));
+}
+
+/*
+ * The points to win, as a row of 12 pegs. The slider over them runs from the middle of the first peg to
+ * the middle of the last, so a press lands on the peg under it. Its thumb is as wide as a peg.
+ */
+@utility peg-control {
+	padding-inline: calc(100% / 24);
+}
+@utility peg-thumb {
+	left: var(--slider-thumb-position);
+	width: calc(100% / 11);
+	translate: -50% 0;
+}
+
+/* A slider's groove and knob. The knob stops short of the ends by half its width, and the paint starts there. */
+@utility groove-paint {
+	left: -14px;
+	width: calc(var(--slider-indicator-size) + 14px);
+}
+@utility groove-knob {
+	left: var(--slider-thumb-position);
+	translate: -50% -50%;
+}
+
+/* The cards a player may keep on a seven, fanned. The consumer sets each one's `--index` and the `--limit`. */
+@utility limit-fan {
+	--spread: min(8deg, 80deg / var(--limit));
+	left: calc(50% - 21px);
+	transform-origin: 50% 230%;
+	/* A card past the limit waits under the last one. */
+	transform: rotate(
+		calc((min(var(--index), var(--limit) - 1) - (var(--limit) - 1) / 2) * var(--spread))
+	);
+	transition:
+		transform 200ms var(--ease-out),
+		opacity 120ms ease;
+}
+
+/*
+ * A pile of cards seen from above. It keeps the room of a full one, so the card at its foot never
+ * moves. Each card sets `--at`, from 0 to 3: how many steps up and to the left it lies.
+ * The consumer can set `--step`.
+ */
+@utility card-pile {
+	display: grid;
+	padding: calc(3 * var(--step, 2px)) 0 0 calc(3 * var(--step, 2px));
+}
+
+@utility pile-card {
+	grid-area: 1 / 1;
+	position: relative;
+	/* A little less than a step, so a line of each card's colour shows inside its white edge. */
+	border-width: calc(var(--step, 2px) - 0.5px);
+	box-shadow: 1px 1px 0 #3b1f2b4d;
+	translate: calc(var(--at) * -1 * var(--step, 2px)) calc(var(--at) * -1 * var(--step, 2px));
+	transition: translate 200ms var(--ease-out);
+}
+
+/* The back of a development card: a frame round a gold stone. */
+@utility dev-back {
+	background: var(--color-dev)
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 40'%3E%3Crect x='3' y='3' width='22' height='34' rx='2.5' fill='none' stroke='%23fff' stroke-opacity='.45' stroke-width='1.5'/%3E%3Cpath d='m14 13.5 6.5 6.5-6.5 6.5L7.5 20z' fill='%23ffe28a'/%3E%3C/svg%3E")
+		center / 100% 100% no-repeat;
+}
+
+/* The robber stands by the house it may rob: the poor one, or with a friendly robber the next. */
+@utility robber-spot {
+	transform: translateX(62px);
+	transition: transform 420ms var(--ease-in-out);
+	[data-friendly="true"] & {
+		transform: translateX(212px);
+	}
 }
 
 /* An egg timer: the wedge is the time left. The consumer sets `--left`. */

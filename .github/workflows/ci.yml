@@ -53,6 +53,12 @@ jobs:
         browser: [chromium, firefox, webkit]
         # A runner has two cores, enough for one journey at a time. The whole game takes as long as the rest.
         journeys: [game, setup parity]
+    # The browsers and the system packages they need, already installed: Ubuntu's package mirror is at times
+    # too slow to finish in the job's time. The version must be the one of `playwright-core`.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      # The runner's own user, who owns the home folder. Firefox does not start as root in another user's.
+      options: --user 1001 --ipc=host
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -62,7 +68,6 @@ jobs:
           cache: true
           run-install: false
       - run: vp install --frozen-lockfile
-      - run: vp run --filter @settle/web browsers:install --with-deps ${{ matrix.browser }}
       - run: tools/ci/install-sqld.sh
       - run: vpr test:browsers ${{ matrix.browser }} ${{ matrix.journeys }}
         env:

@@ -79,7 +79,7 @@ const builtCityGame = () => {
 }
 
 describe("audio cues and controls", () => {
-	play("plays dice-roll and robber-out cues on incoming views, never on initial load", room =>
+	play("plays dice-roll and robber cues on incoming views, never on initial load", room =>
 		Effect.gen(function* () {
 			yield* openTab(Option.some(code))
 
@@ -114,12 +114,12 @@ describe("audio cues and controls", () => {
 			)
 			expect(room.sounds).toEqual([
 				{ kind: "play", sound: "dice-roll" },
-				{ kind: "play", sound: "robber-out" },
+				{ kind: "play", sound: "robber" },
 			])
 		}),
 	)
 
-	play("plays city-built when a piece is constructed", room =>
+	play("plays building-built when a piece is constructed", room =>
 		Effect.gen(function* () {
 			const { before, after } = builtCityGame()
 
@@ -153,7 +153,7 @@ describe("audio cues and controls", () => {
 					}),
 				}),
 			)
-			expect(room.sounds).toEqual([{ kind: "play", sound: "city-built" }])
+			expect(room.sounds).toEqual([{ kind: "play", sound: "building-built" }])
 		}),
 	)
 

@@ -92,7 +92,7 @@ export const tryVolumeLayer = TryVolume.toLayer(
 		Effect.map(
 			player => () =>
 				Effect.sleep(settled).pipe(
-					Effect.andThen(player.play("trade-proposed")),
+					Effect.andThen(player.play("card-landed")),
 					Effect.as(Component.noop),
 				),
 		),
@@ -280,16 +280,9 @@ export const browserAudioLayer: Layer.Layer<
 				return decoded
 			})
 
-		// A sound that loads only when it is due is late the first time. The cards' tick comes first, as
-		// the cards land close together.
+		// The first cards land close together, so their tick is ready before they do.
 		yield* Deferred.await(unlocked).pipe(
-			Effect.flatMap(context =>
-				Effect.forEach(
-					["card-landed", ...SoundId.literals] as const,
-					sound => loadBuffer(context, soundCatalog[sound].src),
-					{ concurrency: 4, discard: true },
-				),
-			),
+			Effect.flatMap(context => loadBuffer(context, soundCatalog["card-landed"].src)),
 			Effect.forkScoped,
 		)
 

@@ -4,15 +4,12 @@ import { cva } from "class-variance-authority"
 import { cn } from "../../lib/cn"
 import { developmentWords } from "../../lib/wording"
 import { developmentPicture } from "../ui/glyph"
-import { cardBadge, focusRing } from "../ui/styles"
-
-/** The size of a development card in the hand, and of one on its way there. */
-export const developmentSize = cn("h-28 w-23 laptop:h-23 laptop:w-19 phone:h-20.5 phone:w-17")
+import { cardBadge, focusRing, handCard } from "../ui/styles"
 
 /** A development card's frame, by whether this seat may play it now. */
 export const developmentCard = cva(
 	cn(
-		developmentSize,
+		handCard,
 		focusRing,
 		"relative block rounded-xl transition-transform duration-160 ease-out not-data-disabled:active:scale-98 phone:rounded-lg",
 	),
@@ -36,24 +33,26 @@ export const developmentFace = <M>({ card, count, fresh, h }: FaceInput<M>) => {
 		h.span
 			.class(
 				cn(
-					"flex size-full flex-col overflow-hidden rounded-xl border-5 border-white bg-white laptop:border-4 phone:rounded-lg phone:border-3",
+					"relative block size-full overflow-hidden rounded-xl border-5 border-white bg-ink laptop:border-4 phone:rounded-lg phone:border-3",
 				),
 			)
 			.children(
 				h.span
-					.class(cn("block min-h-0 flex-1", soon && "opacity-75 saturate-35"))
+					.class(cn("absolute inset-0", soon && "saturate-35"))
 					.children(developmentPicture(h, card)),
 				h.span
 					.class(
 						cn(
-							"grid min-h-5.5 flex-none place-items-center border-t-2 border-ink bg-paper px-1.5 text-13 leading-none font-extrabold tracking-tight text-balance text-ink laptop:min-h-5 laptop:text-12 phone:min-h-4.5 phone:px-1 phone:text-11",
+							"absolute inset-x-0 bottom-0 grid h-1/2 place-items-center content-end name-shade pb-1.5 text-14 leading-none font-extrabold tracking-tight text-white laptop:pb-1 laptop:text-12 phone:pb-1 phone:text-11",
 						),
 					)
 					.children(
-						h.span.children(
-							name,
-							...(count > 1 ? [h.span.class(cn("sr-only")).children(` ×${count}`)] : []),
-						),
+						h.span
+							.class(cn("scene-name grid place-items-center text-center text-balance"))
+							.children(
+								name,
+								...(count > 1 ? [h.span.class(cn("sr-only")).children(` ×${count}`)] : []),
+							),
 					),
 			),
 		h.span.class(cn("sr-only")).children(". "),

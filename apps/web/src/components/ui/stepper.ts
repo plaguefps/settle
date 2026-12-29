@@ -15,7 +15,7 @@ const addClass = ({ resource, count }: AddClassInput) =>
 	cn(
 		cardFace({ resource }),
 		focusRing,
-		"relative grid h-16.5 w-13.5 phone:w-full lying:h-12.5 place-items-center rounded-xl transition-press duration-140 ease-out not-data-disabled:active:scale-95",
+		"relative grid aspect-card h-18 justify-self-center phone:h-16.5 phone:after:absolute phone:after:-inset-x-2 phone:after:inset-y-0 lying:h-12.5 place-items-center rounded-xl transition-press duration-140 ease-out not-data-disabled:active:scale-95",
 		count === 0 && "data-disabled:opacity-35",
 	)
 

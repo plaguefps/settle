@@ -467,7 +467,7 @@ const offerWords = (input: OfferSlipInput) => {
 											.class(
 												cn(
 													cardFace({ resource }),
-													"grid h-7.5 w-5.5 place-items-center rounded p-px",
+													"grid aspect-card h-7.5 place-items-center rounded p-px",
 												),
 											)
 											.children(glyph(h, resource)),

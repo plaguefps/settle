@@ -204,7 +204,7 @@ const readingWords = ({
 		h.span
 			.class(
 				cn(
-					"block h-34 w-28 flex-none overflow-hidden rounded-xl border-5 border-white shadow-card phone:h-27 phone:w-22 phone:border-4",
+					"block aspect-card h-34 flex-none overflow-hidden rounded-xl border-5 border-white shadow-card phone:h-27 phone:border-4",
 				),
 			)
 			.children(developmentPicture(h, card)),
@@ -296,7 +296,7 @@ export const cardMat = ({ choice, h }: CardMatInput) =>
 													cn(
 														cardFace({ resource }),
 														focusRing,
-														"grid h-23 w-19.5 content-center justify-items-center gap-1 rounded-xl font-bold capitalize transition-press duration-140 ease-out not-data-disabled:active:scale-95 data-disabled:opacity-35 phone:w-15.5",
+														"grid aspect-card h-26 content-center justify-items-center gap-1 rounded-xl font-bold capitalize transition-press duration-140 ease-out not-data-disabled:active:scale-95 data-disabled:opacity-35 phone:h-20.5",
 													),
 												),
 											resource,

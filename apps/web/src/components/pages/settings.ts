@@ -315,7 +315,7 @@ const cardsTile = (input: SettingsInput) => {
 						.class(
 							cn(
 								cardFace({ resource }),
-								"absolute top-4 limit-fan grid h-14.5 w-10.5 place-items-center rounded-md border-2 border-paper p-0.5 shadow-card",
+								"absolute top-4 limit-fan grid aspect-card h-14.5 place-items-center rounded-md border-2 border-paper p-0.5 shadow-card",
 								index >= cardLimit && "opacity-0",
 							),
 						)
@@ -493,7 +493,7 @@ const bankTile = (input: SettingsInput) => {
 					h.span.key(resource).children(
 						cardPile({
 							size: pileSize({ pile: resource, count: sampleBank[resource] }),
-							format: "h-17 w-12.5 rounded-lg",
+							format: "aspect-card h-17 rounded-lg",
 							paint: cardFace({ resource }),
 							children: [
 								glyph(h, resource),

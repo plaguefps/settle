@@ -36,7 +36,7 @@ const lobbyOf = (model: AppModel): Option.Option<HeldLobby> =>
 			: Option.none(),
 	)
 
-/** The room's own controls: what happened so far, the sound, and the way to another room. */
+/** The room's own controls: what happened so far, the sound, and the way out. */
 const corner = (model: AppModel, h: Html.H<Message>) =>
 	h.div
 		.attr("data-slot", "corner")
@@ -64,7 +64,7 @@ const corner = (model: AppModel, h: Html.H<Message>) =>
 				disabled: false,
 				onPress: Message.ClickedToggleMute(),
 			}).children(model.muted ? "Unmute" : "Mute"),
-			h.a.key("new-room").attr("href", "/").class(cornerButton).children("New room"),
+			h.a.key("leave-room").attr("href", "/").class(cornerButton).children("Leave Room"),
 		)
 
 const timerPart = (timer: DecisionClock["timer"]) => {

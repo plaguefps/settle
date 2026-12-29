@@ -5,6 +5,7 @@ import { describe, expect, it } from "vite-plus/test"
 import { fakeRoom, type FakeRoom } from "../../test/fakes/fake-room"
 import { purchaseGame } from "../../test/fixtures/game-fixture"
 import { code, origin } from "../../test/fixtures/room-fixture"
+import { standardSound } from "../audio/settings"
 import { AppNoDeps } from "./application"
 import { Message } from "./message"
 import { SendFrame } from "./root"
@@ -20,7 +21,7 @@ const story = (room: FakeRoom, steps: (s: Steps) => void) =>
 			Story.make(AppNoDeps, {
 				origin,
 				code: Option.some(code),
-				muted: false,
+				sound: standardSound,
 				signInError: Option.none(),
 			}),
 			steps,

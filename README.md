@@ -49,6 +49,8 @@ On your turn the board marks every place you may build. Click or tap one to plac
 
 For keyboard play, focus moves to the board's places when it is your turn. Press Tab to go through them, and Enter or Space to choose one. A screen reader hears each place by the terrain around it, such as `Settlement: forest 8, hills 5`.
 
+The loudspeaker in the corner opens the volume of the sound effects and a mute. ArrowUp and ArrowDown change the volume from anywhere in a room.
+
 Seats place in forward order, then reverse order. Each seat places two settlements and two roads. The second settlement grants resources from adjacent productive hexes immediately.
 
 ## Turns
@@ -57,7 +59,7 @@ After the final road, Red rolls: press the dice. They lie beside the player whos
 
 A seven grants no resources. Each seat holding more cards than the card limit, usually seven, discards half, rounded down, in its own browser, all at the same time. Press the cards to put back, then **Discard**. The roller then clicks a different hex for the robber, though not one where only they have built. Under the friendly robber, the hexes of players who show fewer than 3 points are closed to it, and if every other hex is closed it stays where it is. It steals one random card from an opponent there who holds any. With two or more to rob, the roller chooses who. Only the thief and the victim can read in their logs which card it was. Play returns to building and ending the turn without another roll.
 
-Around the board you always see the bank's piles, which get thinner as they empty, with their counts unless the host hid them, how many roads, settlements and cities each player can still build, and who holds Longest Road and Largest Army. **History** lists what everyone did, newest first. It never names a place on the board.
+Around the board you always see the bank's piles, which get thinner as they empty, with their counts unless the host hid them, how many roads, settlements and cities each player can still build, and who holds Longest Road and Largest Army. **Game Log** shows what everyone did, newest first, with the pieces and cards it was done with, and what each roll paid to whom. It never names a place on the board.
 
 ## Trades
 

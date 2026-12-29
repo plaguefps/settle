@@ -1,6 +1,7 @@
 import type { PublicSeat } from "@settle/game-engine"
 import type { Html } from "effect/ui/html"
 import { Array } from "effect"
+import { cn } from "../lib/cn"
 import { type Point, show } from "./board-geometry"
 
 export type SeatColor = PublicSeat["color"]
@@ -610,6 +611,13 @@ export const robber = <M>(h: Html.H<M>, at: Point) => {
 		),
 	]
 }
+
+/** The robber on its own, off the board. The consumer sizes it. */
+export const robberArt = <M>(h: Html.H<M>) =>
+	h.svg
+		.attrs({ viewBox: "-19 -50 38 64", "aria-hidden": "true" })
+		.class(cn("size-full"))
+		.children(...robber(h, { x: 0, y: 0 }))
 
 /** The pieces a seat builds. */
 export type PieceKind = "road" | "settlement" | "city"

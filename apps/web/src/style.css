@@ -1091,6 +1091,11 @@
 	}
 }
 
+/* The open log: a few turns at once, and no taller than the room its popup has beside the title. */
+@utility log-height {
+	max-height: min(432px, var(--available-height, 100dvh) - 68px);
+}
+
 /* A popup grows out of the control that opened it. */
 @utility popup {
 	transform-origin: var(--transform-origin);

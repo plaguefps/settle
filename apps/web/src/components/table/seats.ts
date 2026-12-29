@@ -3,13 +3,8 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { cva } from "class-variance-authority"
 import { Array, Option } from "effect"
-import {
-	arrivingAt,
-	type AwardCard,
-	type FlightCard,
-	isAward,
-	isDevelopment,
-} from "../../app/events/flights"
+import { arrivingAt, type FlightCard, isAward, isDevelopment } from "../../app/events/flights"
+import { type AwardCard } from "../../app/events/log"
 import { type Message } from "../../app/message"
 import { type Place } from "../../app/table/places"
 import { pointsOf, type Screen, type Table } from "../../app/table/screen"

@@ -12,7 +12,7 @@ import { Array, Effect, Option } from "effect"
 import { describe, expect } from "vite-plus/test"
 import { purchaseGame } from "../fixtures/game-fixture"
 import { code, frameOf, rollGame } from "../fixtures/room-fixture"
-import { byId, opens, openTab, passes, play, says } from "../harness/room-play"
+import { opens, openTab, passes, play, says } from "../harness/room-play"
 
 const rollClock = (
 	seats: ReadonlyArray<SeatId>,
@@ -77,8 +77,6 @@ const builtCityGame = () => {
 
 	return { before: game, after: result.game }
 }
-
-const muteToggle = byId("mute-toggle")
 
 describe("audio cues and controls", () => {
 	play("plays dice-roll and robber-out cues on incoming views, never on initial load", room =>
@@ -274,36 +272,6 @@ describe("audio cues and controls", () => {
 
 			yield* passes("8 seconds")
 			expect(room.sounds).toEqual([])
-		}),
-	)
-
-	play("toggles mute from the header button and notifies AudioPlayer", room =>
-		Effect.gen(function* () {
-			const tab = yield* openTab(Option.some(code))
-
-			yield* opens(
-				room.dial(0),
-				viewWith({
-					game: rollGame,
-					viewer: "A",
-					version: 7,
-					clocks: [],
-					action: Option.none(),
-				}),
-			)
-
-			yield* tab.expect(muteToggle).toHaveText("Mute")
-
-			yield* tab.click(muteToggle)
-			yield* tab.expect(muteToggle).toHaveText("Unmute")
-
-			yield* tab.click(muteToggle)
-			yield* tab.expect(muteToggle).toHaveText("Mute")
-
-			expect(room.sounds).toEqual([
-				{ kind: "mute", muted: true },
-				{ kind: "mute", muted: false },
-			])
 		}),
 	)
 })

@@ -25,13 +25,16 @@ describe("a game", () => {
 			] as const
 
 			for (const [turn, [seat, tab]] of order.entries())
-				for (const piece of ["settlement", "road"] as const) {
+				for (const [piece, named] of [
+					["settlement", "Settlement"],
+					["road", "Road"],
+				] as const) {
 					yield* places(tab, piece)
 
 					// Seats place in order and then back again, so the second half is each one's second piece.
 					for (const each of tabs)
 						yield* each.page
-							.expect(logged(`${each === tab ? "You" : `${colorName(seat)}`} built a ${piece}`))
+							.expect(logged(`${each === tab ? "You" : `${colorName(seat)}`} placed a ${named}`))
 							.toHaveCount(turn < 3 ? 1 : 2)
 
 					yield* expectConverged(table, tabs)

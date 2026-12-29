@@ -1,8 +1,8 @@
+import type { Message } from "../../app/message"
 import type { Html } from "effect/ui/html"
 import { type SeatId } from "@settle/game-engine"
 import { type DecisionClock, type LobbyStage, type RoomSettings } from "@settle/protocol"
 import { Array, Option, pipe, String as Str } from "effect"
-import { Message } from "../../app/message"
 import { type People, peopleOf } from "../../app/people"
 import { type AppModel, shownSettings } from "../../app/root"
 import { screenOf } from "../../app/table/screen"
@@ -11,8 +11,9 @@ import { homePage } from "../pages/home"
 import { lobbyPage } from "../pages/lobby"
 import { ClockPanel } from "../table/clock"
 import { tableSection } from "../table/table"
-import { pressable } from "../ui/pressable"
-import { cornerButton, gameLog, historyPopover } from "./history"
+import { cornerButton } from "../ui/styles"
+import { gameLog, gameLogPopover } from "./game-log"
+import { soundPopover } from "./sound"
 import { statusBanner } from "./status-banner"
 
 type HeldLobby = {
@@ -36,26 +37,30 @@ const lobbyOf = (model: AppModel): Option.Option<HeldLobby> =>
 			: Option.none(),
 	)
 
-/** The room's own controls: what happened so far, the sound, and the way to another room. */
+/** The room's own controls: what happened so far, the sound, and the way out. */
 const corner = (model: AppModel, h: Html.H<Message>) =>
 	h.div
 		.attr("data-slot", "corner")
 		.class(
 			cn(
-				"absolute top-3.5 left-3.5 z-3 flex items-center links-under-sheet tablet:max-w-50 tablet:flex-wrap phone:static phone:area-corner phone:self-end phone:justify-self-center phone:pb-3",
+				"absolute top-3.5 left-3.5 z-3 flex items-center links-under-sheet tablet:max-w-40 tablet:flex-wrap phone:static phone:area-corner phone:self-end phone:justify-self-center phone:pb-3",
 			),
 		)
 		.children(
-			...(Option.isSome(screenOf(model))
-				? [historyPopover({ log: model.log, open: model.historyOpen, h })]
-				: []),
-			// Its name says what a press does, so it reports no pressed state beside it.
-			pressable({
-				element: h.button.key("mute").id("mute-toggle").class(cornerButton),
-				disabled: false,
-				onPress: Message.ClickedToggleMute(),
-			}).children(model.muted ? "Unmute" : "Mute"),
-			h.a.key("new-room").attr("href", "/").class(cornerButton).children("New room"),
+			...screenOf(model).pipe(
+				Option.map(({ table, people }) =>
+					gameLogPopover({
+						log: model.log,
+						viewer: table.view.own.id,
+						people,
+						open: model.gameLogOpen,
+						h,
+					}),
+				),
+				Option.toArray,
+			),
+			soundPopover({ sound: model.sound, open: model.soundOpen, h }),
+			h.a.key("leave-room").attr("href", "/").class(cornerButton).children("Leave Room"),
 		)
 
 const timerPart = (timer: DecisionClock["timer"]) => {
@@ -111,7 +116,15 @@ export const appView = (model: AppModel, h: Html.H<Message>) =>
 					screen,
 					h,
 					banner: statusBanner({ model, over: "table", h }),
-					corner: h.div.class(cn("contents")).children(corner(model, h), gameLog(model.log, h)),
+					corner: h.div.class(cn("contents")).children(
+						corner(model, h),
+						gameLog({
+							log: model.log,
+							viewer: screen.table.view.own.id,
+							people: screen.people,
+							h,
+						}),
+					),
 					clock: clockPanel(model, h),
 				}),
 			),

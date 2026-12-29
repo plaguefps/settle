@@ -14,26 +14,14 @@ import { HttpClient } from "effect/http"
 import { KeyValueStore } from "effect/persistence"
 import { Command, Component } from "effect/ui"
 import { soundCatalog, SoundId, type SpriteSlice } from "./catalog"
+import { gainOf, isAudible, readSound, saveSound, SoundSettings } from "./settings"
 
 type AudioPlayerService = {
 	readonly play: (sound: SoundId) => Effect.Effect<void>
 	readonly stop: (sound: SoundId) => Effect.Effect<void>
-	readonly setMuted: (muted: boolean) => Effect.Effect<void>
+	/** Plays by `settings` from now on, and keeps them. */
+	readonly setSound: (settings: SoundSettings) => Effect.Effect<void>
 }
-
-const mutedStorageKey = "settle:muted"
-
-const mutedStore = (kvs: KeyValueStore.KeyValueStore) =>
-	KeyValueStore.toSchemaStore(kvs, Schema.Boolean)
-
-/** Reads the persisted mute preference through `KeyValueStore` using `Schema.Boolean`, defaulting to unmuted on any failure. */
-export const readMuted: Effect.Effect<boolean, never, KeyValueStore.KeyValueStore> =
-	KeyValueStore.KeyValueStore.pipe(
-		Effect.service,
-		Effect.flatMap(kvs => mutedStore(kvs).get(mutedStorageKey)),
-		Effect.map(Option.getOrElse(() => false)),
-		Effect.orElseSucceed(() => false),
-	)
 
 /** Browser-facing audio playback service. */
 export class AudioPlayer extends Context.Service<AudioPlayer, AudioPlayerService>()(
@@ -50,9 +38,14 @@ export class StopSound extends Command.Service<StopSound>()("audio/StopSound", {
 	args: { sound: SoundId },
 }) {}
 
-/** Updates the player's mute state and persists it. */
-export class SetMuted extends Command.Service<SetMuted>()("audio/SetMuted", {
-	args: { muted: Schema.Boolean },
+/** Sets how loud the player is, and persists it. */
+export class SetSound extends Command.Service<SetSound>()("audio/SetSound", {
+	args: { settings: SoundSettings },
+}) {}
+
+/** Plays one short sound at the new volume. While it still changes, only the last is heard. */
+export class TryVolume extends Command.Service<TryVolume>()("audio/TryVolume", {
+	mode: "switch",
 }) {}
 
 export const playSoundsLayer = PlaySounds.toLayer(
@@ -79,34 +72,55 @@ export const stopSoundLayer = StopSound.toLayer(
 	),
 )
 
-export const setMutedLayer = SetMuted.toLayer(
+export const setSoundLayer = SetSound.toLayer(
 	AudioPlayer.pipe(
 		Effect.service,
 		Effect.map(
 			player =>
-				({ muted }) =>
-					player.setMuted(muted).pipe(Effect.as(Component.noop)),
+				({ settings }) =>
+					player.setSound(settings).pipe(Effect.as(Component.noop)),
+		),
+	),
+)
+
+/** How long the volume must stand before it is heard, longer than a held key takes to repeat. */
+const settled = "120 millis"
+
+export const tryVolumeLayer = TryVolume.toLayer(
+	AudioPlayer.pipe(
+		Effect.service,
+		Effect.map(
+			player => () =>
+				Effect.sleep(settled).pipe(
+					Effect.andThen(player.play("trade-proposed")),
+					Effect.as(Component.noop),
+				),
 		),
 	),
 )
 
 /** All audio Command implementations, requiring {@link AudioPlayer}. */
-export const audioCommands = Layer.mergeAll(playSoundsLayer, stopSoundLayer, setMutedLayer)
+export const audioCommands = Layer.mergeAll(
+	playSoundsLayer,
+	stopSoundLayer,
+	setSoundLayer,
+	tryVolumeLayer,
+)
 
 /**
  * Tells an iPhone what the game's sound is. As `playback` it is heard with the
  * phone on silent, as a video's is, but stops music from another app. So a
- * muted game asks for `ambient`, which leaves that music alone. Only Safari
+ * silent game asks for `ambient`, which leaves that music alone. Only Safari
  * has an audio session.
  */
-const declareSession = (muted: boolean) => {
+const declareSession = (settings: SoundSettings) => {
 	const { navigator } = globalThis
 
 	if (!Predicate.hasProperty(navigator, "audioSession")) return
 	const { audioSession } = navigator
 
 	if (Predicate.hasProperty(audioSession, "type"))
-		audioSession.type = muted ? "ambient" : "playback"
+		audioSession.type = isAudible(settings) ? "playback" : "ambient"
 }
 
 /** Read through a function, since awaiting `resume` changes it. */
@@ -126,6 +140,9 @@ const gestures = ["pointerdown", "touchend", "click", "keydown"] as const
 /** How long a sound waits for audio to start. After that its moment has passed. */
 const patience = "300 millis"
 
+/** The time constant of a change of volume, in seconds. */
+const ramp = 0.015
+
 /**
  * Web Audio API implementation of {@link AudioPlayer}.
  * Lazily initializes and unlocks `AudioContext` on user gesture or first play,
@@ -141,13 +158,8 @@ export const browserAudioLayer: Layer.Layer<
 	Effect.gen(function* () {
 		const http = yield* HttpClient.HttpClient
 		const kvs = yield* KeyValueStore.KeyValueStore
-		const store = mutedStore(kvs)
 
-		let muted = yield* store.get(mutedStorageKey).pipe(
-			Effect.map(Option.getOrElse(() => false)),
-			Effect.orElseSucceed(() => false),
-		)
-
+		let settings = yield* readSound
 		let closed = false
 		let audio: Option.Option<AudioNodes> = Option.none()
 		const buffers = new Map<string, AudioBuffer>()
@@ -166,12 +178,12 @@ export const browserAudioLayer: Layer.Layer<
 
 			return Result.match(
 				Result.try(() => {
-					declareSession(muted)
+					declareSession(settings)
 
 					const context = new Ctor.value()
 					const gain = context.createGain()
 
-					gain.gain.value = muted ? 0 : 1
+					gain.gain.value = gainOf(settings)
 					gain.connect(context.destination)
 
 					return { context, gain }
@@ -268,9 +280,16 @@ export const browserAudioLayer: Layer.Layer<
 				return decoded
 			})
 
-		// The first cards land close together, so their tick is ready before they do.
+		// A sound that loads only when it is due is late the first time. The cards' tick comes first, as
+		// the cards land close together.
 		yield* Deferred.await(unlocked).pipe(
-			Effect.flatMap(context => loadBuffer(context, soundCatalog["card-landed"].src)),
+			Effect.flatMap(context =>
+				Effect.forEach(
+					["card-landed", ...SoundId.literals] as const,
+					sound => loadBuffer(context, soundCatalog[sound].src),
+					{ concurrency: 4, discard: true },
+				),
+			),
 			Effect.forkScoped,
 		)
 
@@ -301,7 +320,7 @@ export const browserAudioLayer: Layer.Layer<
 
 		const play = (sound: SoundId): Effect.Effect<void> =>
 			Effect.gen(function* () {
-				if (muted || closed) return
+				if (!isAudible(settings) || closed) return
 				const nodes = ensureContext()
 
 				if (Option.isNone(nodes)) return
@@ -316,11 +335,11 @@ export const browserAudioLayer: Layer.Layer<
 						Effect.ignore,
 					)
 
-				if (muted || closed || !isRunning(context)) return
+				if (!isAudible(settings) || closed || !isRunning(context)) return
 				const spec = soundCatalog[sound]
 				const buffer = yield* loadBuffer(context, spec.src)
 
-				if (muted || closed || Option.isNone(buffer)) return
+				if (!isAudible(settings) || closed || Option.isNone(buffer)) return
 
 				const slice =
 					spec.kind === "sprite" ? yield* pickSlice(sound, spec.slices) : Option.none<SpriteSlice>()
@@ -360,16 +379,20 @@ export const browserAudioLayer: Layer.Layer<
 				})
 			})
 
-		const setMuted = (nextMuted: boolean): Effect.Effect<void> =>
+		const setSound = (next: SoundSettings): Effect.Effect<void> =>
 			Effect.sync(() => {
-				muted = nextMuted
-				Option.map(audio, ({ gain }) => {
-					declareSession(nextMuted)
-					gain.gain.value = nextMuted ? 0 : 1
+				settings = next
+				Option.map(audio, ({ context, gain }) => {
+					declareSession(next)
+					// A jump would click in a sound that is playing.
+					gain.gain.setTargetAtTime(gainOf(next), context.currentTime, ramp)
 				})
-			}).pipe(Effect.andThen(store.set(mutedStorageKey, nextMuted).pipe(Effect.ignore)))
+			}).pipe(
+				Effect.andThen(saveSound(next)),
+				Effect.provideService(KeyValueStore.KeyValueStore, kvs),
+			)
 
-		return { play, stop, setMuted }
+		return { play, stop, setSound }
 	}),
 )
 
@@ -377,13 +400,13 @@ export const browserAudioLayer: Layer.Layer<
 export type AudioEvent =
 	| { readonly kind: "play"; readonly sound: SoundId }
 	| { readonly kind: "stop"; readonly sound: SoundId }
-	| { readonly kind: "mute"; readonly muted: boolean }
+	| { readonly kind: "sound"; readonly settings: SoundSettings }
 
 /** No-op audio player for tests that do not inspect audio events. */
 export const silentAudioLayer: Layer.Layer<AudioPlayer> = Layer.succeed(AudioPlayer, {
 	play: () => Effect.void,
 	stop: () => Effect.void,
-	setMuted: () => Effect.void,
+	setSound: () => Effect.void,
 })
 
 /** Records every audio call into `events` in order, for play tests. */
@@ -397,8 +420,8 @@ export const recordingAudioLayer = (events: Array<AudioEvent>): Layer.Layer<Audi
 			Effect.sync(() => {
 				events.push({ kind: "stop", sound })
 			}),
-		setMuted: muted =>
+		setSound: settings =>
 			Effect.sync(() => {
-				events.push({ kind: "mute", muted })
+				events.push({ kind: "sound", settings })
 			}),
 	})

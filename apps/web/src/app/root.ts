@@ -28,7 +28,16 @@ import { HttpApiClient } from "effect/http-api"
 import { Command, Component } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { cuesForChange } from "../audio/cues"
-import { audioCommands, PlaySounds, SetMuted, StopSound } from "../audio/player"
+import { audioCommands, PlaySounds, SetSound, StopSound, TryVolume } from "../audio/player"
+import {
+	isAudible,
+	louder,
+	quieter,
+	setVolume,
+	SoundSettings,
+	standardSound,
+	unmuted,
+} from "../audio/settings"
 import {
 	isNewer,
 	RoomSocket,
@@ -43,6 +52,7 @@ import {
 	absenceLines,
 	appendLog,
 	describeChange,
+	line,
 	LogEntry,
 	placedKeys,
 	rollOf,
@@ -83,7 +93,9 @@ const UiFields = {
 	/** The cards in the air. Each leaves the list as it lands. */
 	flights: Schema.Array(Flight),
 	/** Whether the log is open to read. */
-	historyOpen: Schema.Boolean,
+	gameLogOpen: Schema.Boolean,
+	/** Whether the volume is open to change. */
+	soundOpen: Schema.Boolean,
 	/** Whether the final score lies over the table. The player may put it aside to see the board. */
 	scoreOpen: Schema.Boolean,
 }
@@ -97,7 +109,8 @@ const initialUi = {
 	log: [],
 	harvest: Option.none(),
 	flights: [],
-	historyOpen: false,
+	gameLogOpen: false,
+	soundOpen: false,
 	scoreOpen: true,
 } as const
 
@@ -193,8 +206,8 @@ export const AppModel = Schema.Struct({
 	 * claim since the last open returned this browser's own seat.
 	 */
 	refusals: Schema.Struct({ unopened: Schema.Int, confirmed: Schema.Boolean }),
-	/** Whether audio playback is muted for this tab. */
-	muted: Schema.Boolean,
+	/** How loud this browser plays the sound effects. */
+	sound: SoundSettings,
 })
 
 export type AppModel = typeof AppModel.Type
@@ -249,7 +262,7 @@ export const initApp = ({ origin, code }: InitAppInput): AppModel => ({
 	...noSettings,
 	notice: Option.none(),
 	refusals: noRefusals,
-	muted: false,
+	sound: standardSound,
 })
 
 /** What the room connection needs from the model, if anything. */
@@ -570,7 +583,7 @@ export const AppDef = Html.component({
 	props: Schema.Struct({
 		origin: Schema.String,
 		code: Schema.Option(RoomCode),
-		muted: Schema.Boolean,
+		sound: SoundSettings,
 		/** What Better Auth called the failure of the sign-in that led back here, if one did. */
 		signInError: Schema.Option(Schema.String),
 	}),
@@ -898,7 +911,7 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 
 	const wasAbsent = Option.match(model.held, { onNone: () => [], onSome: held => held.absent })
 	const names = namesOf(snapshot.profiles)
-	const absence = absenceLines({ viewer, before: wasAbsent, after: snapshot.absent, names })
+	const absence = absenceLines({ before: wasAbsent, after: snapshot.absent })
 
 	const hadTimer = hadViewerClock(model.held)
 
@@ -957,9 +970,9 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 		waitsOnViewer(snapshot.stage)
 
 	const cues = cuesForChange({ before, after: snapshot.stage, action })
-	const change = { before, after: snapshot.stage, action, absent: snapshot.absent, names }
+	const change = { before, after: snapshot.stage, action, absent: snapshot.absent }
 
-	const news = newsOf({ ...change, wasAbsent })
+	const news = newsOf({ ...change, wasAbsent, names })
 
 	const next = step.evolve({
 		seat: Option.some(viewer),
@@ -981,7 +994,8 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 						Option.orElse(() => lastRoll),
 					)
 				: lastRoll,
-		harvest: harvest => Option.orElse(harvestOf(change, snapshot.version), () => harvest),
+		harvest: harvest =>
+			Option.orElse(harvestOf({ ...change, names }, snapshot.version), () => harvest),
 		// A first view says where every card is, so none is on its way.
 		flights: flights =>
 			Option.isNone(before)
@@ -1002,7 +1016,7 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 			Option.isNone(before) && snapshot.stage.kind !== "lobby"
 				? // A first snapshot after a load is adopted as it stands; diffing it against an empty
 					// board would list every piece already placed as if it had just been placed.
-					["You rejoined the game"]
+					[line("You rejoined the game")]
 				: [...absence, ...describeChange(change)],
 		),
 	})
@@ -1028,6 +1042,13 @@ const sameStatus = (held: RoomSnapshot, incoming: RoomSnapshot) =>
 
 const reply = (model: AppModel, id: Option.Option<number>) =>
 	Option.isSome(id) && Option.exists(model.pending, pending => pending === id.value)
+
+/** Plays one sound at the volume now, if there is anything to hear. */
+const audition = (sound: SoundSettings) => (isAudible(sound) ? [TryVolume.make()] : [])
+
+/** Plays by the sound settings one key or press chose, keeps them, and lets the player hear them. */
+const chooseSound = (step: Next, sound: SoundSettings) =>
+	step.evolve({ sound }).run(SetSound.make({ settings: sound }), ...audition(sound))
 
 /** The root's update: one handler per message, each returning the next Model or a step. */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Effect UI calls an update with its `$` and message.
@@ -1224,11 +1245,17 @@ export const updateApp = AppDef.update({
 			onNone: () => $.model,
 			onSome: link => $.run(CopyInvite.make({ link })),
 		}),
-	ClickedToggleMute: $ => {
-		const muted = !$.model.muted
+	ToggledSound: ($, { open }) => $.evolve({ soundOpen: open }),
+	PressedLouder: $ => chooseSound($, louder($.model.sound)),
+	PressedQuieter: $ => chooseSound($, quieter($.model.sound)),
+	MovedVolume: ($, { volume }) => {
+		const sound = setVolume(volume)
 
-		return $.evolve({ muted }).run(SetMuted.make({ muted }))
+		return $.evolve({ sound }).run(SetSound.make({ settings: sound }))
 	},
+	ReleasedVolume: $ => $.run(...audition($.model.sound)),
+	ToggledMute: ($, { muted }) =>
+		chooseSound($, muted ? { ...$.model.sound, muted } : unmuted($.model.sound)),
 	FailedAccount: ($, { text }) => $.evolve({ notice: Option.some(text) }),
 	CopiedInvite: ($, { copied }) =>
 		// A copy that finishes after the host removed this player must not hide why they left.
@@ -1496,7 +1523,7 @@ export const updateApp = AppDef.update({
 				),
 	TappedPlace: ($, { id }) => $.evolve({ tapped: Option.some(id) }),
 	TappedAside: $ => $.evolve({ tapped: Option.none() }),
-	ToggledHistory: ($, { open }) => $.evolve({ historyOpen: open }),
+	ToggledGameLog: ($, { open }) => $.evolve({ gameLogOpen: open }),
 	ToggledScore: ($, { open }) => $.evolve({ scoreOpen: open }),
 	PressedEscape: $ =>
 		Option.match($.model.buildKind, {

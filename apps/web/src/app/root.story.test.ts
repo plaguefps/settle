@@ -15,11 +15,12 @@ import { purchaseGame } from "../../test/fixtures/game-fixture"
 import { code, frameOf, origin, rollGame, seatedWith } from "../../test/fixtures/room-fixture"
 import { fold } from "../../test/harness/fold"
 import { PlaySounds } from "../audio/player"
-import { colorName } from "../lib/wording"
+import { standardSound } from "../audio/settings"
 import { AppNoDeps } from "./application"
-import { describeChange, logLimit } from "./events/log"
+import { describeChange, line, lineText, logLimit } from "./events/log"
 import { ShowNews } from "./events/news"
 import { Message } from "./message"
+import { logNames, peopleOf } from "./people"
 import {
 	ClaimSeat,
 	connectionRequest,
@@ -58,7 +59,15 @@ const run = (start: AppModel, messages: ReadonlyArray<Message>) => {
 	return { model, commands: Array.map(commands, ({ name, args }) => ({ name, args })) }
 }
 
-const logged = (model: AppModel) => Array.map(model.log, ({ text }) => text)
+/** The log as a guest in this tab's seat hears it. */
+const logged = (model: AppModel) => {
+	const viewer = Option.getOrElse(model.seat, () => "A" as const)
+
+	return Array.map(model.log, ({ parts }) => lineText(logNames(viewer)(guests))(parts))
+}
+
+/** A table of guests and bots, which a log names by colour. */
+const guests = peopleOf({ code: Option.none(), profiles: [] })
 
 type NamedCommand = { readonly name: string }
 
@@ -80,7 +89,7 @@ const story = (start: AppModel, steps: (s: Steps) => void) =>
 			Story.make(AppNoDeps, {
 				origin,
 				code: Option.some(code),
-				muted: false,
+				sound: standardSound,
 				signInError: Option.none(),
 			}),
 			s => steps(s.given(start)),
@@ -557,15 +566,16 @@ describe("log", () => {
 		if (snapshot.stage.kind !== "playing") throw new Error("Expected play")
 		const view = snapshot.stage.view
 
-		return describeChange({
+		const lines = describeChange({
 			before: Option.some(
 				playing(snapshot, withCounts(view, before.phase, before.counts, before.hand)),
 			),
 			after: playing(snapshot, withCounts(view, after.phase, after.counts, after.hand)),
 			action: Option.none(),
 			absent: [],
-			names: colorName,
 		})
+
+		return Array.map(lines, lineText(logNames(viewer)(guests)))
 	}
 
 	const cards = (lumber: number, wool: number, grain: number, brick: number, ore: number) => ({
@@ -934,17 +944,24 @@ describe("reload", () => {
 			frameMessage(1, frameOf({ game: built.game, viewer: "A", version: 10 })),
 		])
 
-		expect(logged(next.model)).toEqual(["You rejoined the game", "You built a road"])
+		expect(logged(next.model)).toEqual(["You rejoined the game", "You placed a Road"])
 	})
 
 	it("drops the oldest lines past the log's limit", () => {
-		const full = { ...holding(5), log: Array.makeBy(logLimit, id => ({ id, text: `line ${id}` })) }
+		const full = {
+			...holding(5),
+			log: Array.makeBy(logLimit, id => ({
+				id,
+				parts: line(`line ${id}`),
+			})),
+		}
+
 		const after = run({ ...full, held: Option.none() }, [frameMessage(1, frame(6))])
 
 		expect(after.model.log).toHaveLength(logLimit)
 		expect(logged(after.model)[0]).toBe("line 1")
 		expect(Array.last(after.model.log)).toEqual(
-			Option.some({ id: logLimit, text: "You rejoined the game" }),
+			Option.some({ id: logLimit, parts: line("You rejoined the game") }),
 		)
 	})
 

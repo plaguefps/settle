@@ -33,7 +33,7 @@ type Ui = Pick<
 	| "log"
 	| "harvest"
 	| "flights"
-	| "historyOpen"
+	| "gameLogOpen"
 	| "scoreOpen"
 >
 

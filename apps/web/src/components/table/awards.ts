@@ -1,7 +1,8 @@
 import type { Html } from "effect/ui/html"
 import { cva } from "class-variance-authority"
 import { Array, Option } from "effect"
-import { type AwardCard, type Flight } from "../../app/events/flights"
+import { type Flight } from "../../app/events/flights"
+import { type AwardCard } from "../../app/events/log"
 import { cn } from "../../lib/cn"
 
 /** Where a seat stands in both races. During placement nobody has started either. */
@@ -105,16 +106,20 @@ export const racesOf = <M>({ seat, abreast, h }: RacesOfInput<M>) =>
 			}),
 		)
 
-type FlyingPlaqueInput<M> = { readonly card: AwardCard; readonly h: Html.H<M> }
+type PlaqueInput<M> = { readonly card: AwardCard; readonly h: Html.H<M> }
 
-/** A plaque on its way to whoever leads now, with the name of its award. */
-export const flyingPlaque = <M>({ card, h }: FlyingPlaqueInput<M>) =>
-	h.span.class(cn(race({ won: true }), "absolute inset-0")).children(
+/** The plaque of an award, with its name. */
+export const awardPlaque = <M>({ card, h }: PlaqueInput<M>) =>
+	h.span.class(cn(race({ won: true }), "inline-flex")).children(
 		...Array.map(
 			Array.filter(awards, award => award.card === card),
 			({ title }) => title,
 		),
 	)
+
+/** A plaque on its way to whoever leads now, with the name of its award. */
+export const flyingPlaque = <M>(plaque: PlaqueInput<M>) =>
+	awardPlaque(plaque).class(cn("absolute inset-0 flex"))
 
 type OpenAwardsInput<M> = {
 	readonly seats: ReadonlyArray<Races>

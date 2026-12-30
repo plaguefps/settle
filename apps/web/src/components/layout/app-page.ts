@@ -2,7 +2,10 @@ import type { Message } from "../../app/message"
 import type { Html } from "effect/ui/html"
 import { type SeatId } from "@settle/game-engine"
 import { type DecisionClock, type LobbyStage, type RoomSettings } from "@settle/protocol"
+import { cva } from "class-variance-authority"
 import { Option, String as Str } from "effect"
+import { TooltipProvider } from "effect/ui/kit"
+import { type CornerControl } from "../../app/corner"
 import { type People, peopleOf } from "../../app/people"
 import { type AppModel, shownSettings } from "../../app/root"
 import { screenOf } from "../../app/table/screen"
@@ -11,7 +14,7 @@ import { homePage } from "../pages/home"
 import { lobbyPage } from "../pages/lobby"
 import { ClockPanel, clocksKey } from "../table/clock"
 import { tableSection } from "../table/table"
-import { cornerButton } from "../ui/styles"
+import { cornerButton, cornerIcon, cornerTip } from "./corner-button"
 import { gameLog, gameLogPopover } from "./game-log"
 import { soundPopover } from "./sound"
 import { statusBanner } from "./status-banner"
@@ -37,31 +40,73 @@ const lobbyOf = (model: AppModel): Option.Option<HeldLobby> =>
 			: Option.none(),
 	)
 
-/** The room's own controls: what happened so far, the sound, and the way out. */
-const corner = (model: AppModel, h: Html.H<Message>) =>
-	h.div
-		.attr("data-slot", "corner")
-		.class(
-			cn(
-				"absolute top-3.5 left-3.5 z-3 flex items-center links-under-sheet tablet:max-w-40 tablet:flex-wrap phone:static phone:flex-wrap phone:justify-center phone:area-corner phone:self-end phone:justify-self-center phone:pb-3",
-			),
-		)
-		.children(
-			...screenOf(model).pipe(
-				Option.map(({ table, people }) =>
-					gameLogPopover({
-						log: model.log,
-						viewer: table.view.own.id,
-						people,
-						open: model.gameLogOpen,
+const cornerPlace = cva("absolute z-3", {
+	variants: {
+		over: {
+			table: "top-3.5 left-3.5 corner-flow phone:static phone:area-board phone:self-start",
+			/** In line with the seats, and just above them. */
+			lobby: "top-1.75 left-6 flex gap-2 phone:static phone:justify-center phone:pb-3",
+		},
+	},
+})
+
+type CornerInput = {
+	readonly model: AppModel
+	readonly over: "table" | "lobby"
+	readonly h: Html.H<Message>
+}
+
+/** The room's own controls: the way out, the sound, and what happened so far. */
+const corner = ({ model, over, h }: CornerInput) => {
+	const tipOn = (control: CornerControl) => Option.contains(model.cornerTip, control)
+
+	// Once one name has shown, the next comes at once.
+	return TooltipProvider(h, {
+		props: {},
+		view: () =>
+			h.div
+				.attr("data-slot", "corner")
+				.class(cornerPlace({ over }))
+				.children(
+					cornerTip({
+						control: "leave",
+						label: "Leave Room",
+						shown: tipOn("leave"),
+						open: false,
 						h,
+						view: trigger =>
+							trigger(
+								h.a
+									.id("leave-room")
+									.attr("href", "/")
+									.class(cornerButton({ open: false })),
+							).children(
+								// Out through the door.
+								cornerIcon({
+									solids: [],
+									lines: ["M10.5 4H5v16h5.5", "M10 12h9.5M15.5 7.5 20 12l-4.5 4.5"],
+									h,
+								}),
+								h.span.class(cn("sr-only")).children("Leave Room"),
+							),
 					}),
+					soundPopover({ sound: model.sound, open: model.soundOpen, tip: tipOn("sound"), h }),
+					...screenOf(model).pipe(
+						Option.map(({ table, people }) =>
+							gameLogPopover({
+								log: model.log,
+								viewer: table.view.own.id,
+								people,
+								open: model.gameLogOpen,
+								tip: tipOn("game-log"),
+								h,
+							}),
+						),
+						Option.toArray,
+					),
 				),
-				Option.toArray,
-			),
-			soundPopover({ sound: model.sound, open: model.soundOpen, h }),
-			h.a.key("leave-room").attr("href", "/").class(cornerButton).children("Leave Room"),
-		)
+	})
+}
 
 /** One key per view and clock set: a new one remounts the panel's countdown. */
 const clockKey = (version: number, clocks: ReadonlyArray<DecisionClock>) =>
@@ -101,7 +146,7 @@ export const appView = (model: AppModel, h: Html.H<Message>) =>
 					h,
 					banner: statusBanner({ model, over: "table", h }),
 					corner: h.div.class(cn("contents")).children(
-						corner(model, h),
+						corner({ model, over: "table", h }),
 						gameLog({
 							log: model.log,
 							viewer: screen.table.view.own.id,
@@ -122,7 +167,7 @@ export const appView = (model: AppModel, h: Html.H<Message>) =>
 						people,
 						h,
 						banner: statusBanner({ model, over: "table", h }),
-						corner: corner(model, h),
+						corner: corner({ model, over: "lobby", h }),
 					}),
 				),
 			),

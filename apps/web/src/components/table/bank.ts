@@ -59,7 +59,7 @@ export const bank = ({ screen: { table, ui }, seats, h }: BankInput) => {
 		.attr("aria-label", "Bank")
 		.class(
 			cn(
-				"absolute top-4 right-4.5 z-1 flex max-w-73 flex-wrap justify-end gap-x-3 gap-y-2.25 tablet:right-3 tablet:max-w-56 phone:static phone:area-bank phone:max-w-none phone:justify-center phone:gap-y-1.5 phone:self-start phone:px-2 phone:pt-1.5",
+				"absolute top-4 right-4.5 z-1 flex max-w-73 flex-wrap justify-end gap-x-3 gap-y-2.25 tablet:right-3 tablet:max-w-56 phone:static phone:area-bank phone:max-w-none phone:justify-center phone:gap-y-1.5 phone:self-start phone:px-2 phone:pt-1.5 phone:pb-3",
 			),
 		)
 		.children(

@@ -5,7 +5,8 @@ import { Message } from "../../app/message"
 import { heardVolume, type SoundSettings, volumeLimit } from "../../audio/settings"
 import { cn } from "../../lib/cn"
 import { groove, switchFace } from "../ui/controls"
-import { cornerButton, focusRing, matTitle, paper } from "../ui/styles"
+import { focusRing, matTitle, paper } from "../ui/styles"
+import { cornerButton, cornerIcon, cornerTip } from "./corner-button"
 
 type SoundInput = {
 	readonly sound: SoundSettings
@@ -24,22 +25,23 @@ const speaker = ({ sound, h }: SoundInput) => {
 			? ["m16 9.5 5 5m0-5-5 5"]
 			: ["M15.5 9.3a3.8 3.8 0 0 1 0 5.4", ...(heard > 50 ? ["M18 6.8a7.4 7.4 0 0 1 0 10.4"] : [])]
 
-	return h.svg
-		.attrs({ viewBox: "0 0 24 24", "aria-hidden": "true" })
-		.class(cn("size-6 flex-none"))
-		.children(
-			h.path.attrs({ d: "M4 9.5h3.5L12.5 5v14l-5-4.5H4z" }).class(cn("fill-current")),
-			...Array.map(lines, d =>
-				h.path.attrs({
-					d,
-					fill: "none",
-					stroke: "currentColor",
-					"stroke-width": "2",
-					"stroke-linecap": "round",
-				}),
+	return cornerIcon({ solids: ["M4 9.5h3.5L12.5 5v14l-5-4.5H4z"], lines, h })
+}
+
+/** How loud it is, along the foot of the tile. It moves at once, since the arrow keys move it from anywhere. */
+const levelBar = ({ sound, h }: SoundInput) =>
+	h.span
+		.attr("aria-hidden", "true")
+		.class(
+			cn(
+				"absolute inset-x-2.5 bottom-1.25 h-0.75 phone:bottom-0.75 overflow-hidden rounded-full bg-current/20",
 			),
 		)
-}
+		.children(
+			h.span
+				.class(cn("block size-full origin-left rounded-full bg-current"))
+				.style({ transform: `scaleX(${heardVolume(sound) / volumeLimit.maximum})` }),
+		)
 
 const volumeSlider = ({ sound, h }: SoundInput) =>
 	Slider(h, {
@@ -86,10 +88,15 @@ const muteSwitch = ({ sound, h }: SoundInput) =>
 	})
 
 /** The volume at a glance, and one press away the slider and the switch that set it. */
-export const soundPopover = ({ sound, open, h }: SoundInput & { readonly open: boolean }) =>
+export const soundPopover = ({
+	sound,
+	open,
+	tip,
+	h,
+}: SoundInput & { readonly open: boolean; readonly tip: boolean }) =>
 	Popover(h, {
 		key: "sound",
-		props: { open, side: "bottom", align: "start", sideOffset: 8, collisionPadding: 12 },
+		props: { open, side: "right", align: "start", sideOffset: 8, collisionPadding: 12 },
 		onEmit: {
 			RequestedOpen: () => Message.ToggledSound({ open: true }),
 			RequestedClose: () => Message.ToggledSound({ open: false }),
@@ -97,17 +104,25 @@ export const soundPopover = ({ sound, open, h }: SoundInput & { readonly open: b
 		},
 		view: popover =>
 			h.div.children(
-				popover
-					.trigger({ element: h.button.id("sound-open").class(cn(cornerButton, "gap-1.5")) })
-					.children(
-						speaker({ sound, h }),
-						h.span.class(cn("sr-only")).children("Sound "),
-						// As wide as its longest, so the link beside it stays put.
-						h.span
-							.attr("data-slot", "volume")
-							.class(cn("inline-block min-w-11 text-left tabular-nums"))
-							.children(level(sound)),
-					),
+				cornerTip({
+					control: "sound",
+					label: `Sound ${level(sound)}`,
+					shown: tip,
+					open,
+					h,
+					view: trigger =>
+						popover
+							.trigger({
+								element: trigger(h.button.id("sound-open").class(cornerButton({ open }))),
+							})
+							.children(
+								speaker({ sound, h }),
+								levelBar({ sound, h }),
+								h.span
+									.class(cn("sr-only"))
+									.children("Sound ", h.span.attr("data-slot", "volume").children(level(sound))),
+							),
+				}),
 				// The arrow keys set the volume from anywhere, so it is said here. The open slider says its own.
 				h.span
 					.id("volume-status")

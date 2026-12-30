@@ -30,6 +30,10 @@ export const Message = UiSchema.TaggedEnum({
 	AttemptedTurn: { attempt: TurnAttempt },
 	/** This player stops the offers of these seats from reaching them, or lets them through again. */
 	BlockedTrades: { seats: Schema.Array(SeatId), blocked: Schema.Boolean },
+	/** A guest changes their name, in the lobby. */
+	ToggledRename: { open: Schema.Boolean },
+	TypedRename: { text: Schema.String },
+	SubmittedRename: {},
 	ClickedCreateRoom: {},
 	CreatedRoom: { code: RoomCode },
 	FailedCreateRoom: { reason: Schema.String },

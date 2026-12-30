@@ -1,7 +1,7 @@
-import { movedClose, roomPaths } from "@settle/protocol"
+import { chosenPart, movedClose, roomPaths } from "@settle/protocol"
 import { picture } from "@settle/server/test/in-process"
 import { byId } from "@settle/web/test/harness/play"
-import { Array, Effect, Option } from "effect"
+import { Array, Effect, Option, String as Str } from "effect"
 import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
 import {
@@ -198,6 +198,54 @@ describe("signed-in players", () => {
 					"",
 				),
 			).not.toMatch(/80351110224678912|account-/)
+		}),
+	)
+})
+
+describe("guests", () => {
+	const open = byId("rename-open")
+	const rename = byId("rename")
+
+	play("change their name in the lobby, keep their number, and are held to it in the game", table =>
+		Effect.gen(function* () {
+			const A = yield* createRoom(table)
+			const B = yield* joinRoom(table)
+			const C = yield* joinRoom(table)
+			const before = yield* namesAt(table)
+			const number = Str.slice(chosenPart(before("B")).length)(before("B"))
+
+			yield* B.page.click(open)
+			yield* B.page.expect(rename).toHaveValue(chosenPart(before("B")))
+			yield* B.page.type(rename, "Bob#1")
+			yield* B.page.click(byId("rename-save"))
+			yield* B.page.expect(byId("rename-problem")).toHaveText(/Leave out the #/)
+			yield* B.page.type(rename, "Bob")
+			yield* B.page.submit(rename)
+			yield* B.page.expect(rename).toBeAbsent()
+
+			for (const { page } of [A, B, C])
+				yield* page.expect(seats).toHaveText(new RegExp(`Bob${number}`))
+
+			// A slip still open as the host starts goes with the lobby.
+			yield* C.page.click(open)
+			yield* C.page.type(rename, "Too late")
+			yield* A.page.click("Start game with 3 players")
+			yield* C.page.expect(rename).toBeAbsent()
+			yield* C.page.expect(open).toBeAbsent()
+			const names = yield* namesAt(table)
+			expect(names("B")).toBe(`Bob${number}`)
+			expect(names("C")).toBe(before("C"))
+			yield* expectConverged(table, [A, B, C])
+		}),
+	)
+
+	play("alone may change their name, as an account has one of its own", table =>
+		Effect.gen(function* () {
+			const A = yield* table.openAs("Ada", "/")
+
+			yield* A.page.click("Create a room")
+			yield* A.page.expect(Locator.text("You are Ada")).toExist()
+			yield* A.page.expect(open).toBeAbsent()
 		}),
 	)
 })

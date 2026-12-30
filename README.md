@@ -39,7 +39,7 @@ The game goes on without you only while another player is connected. When the la
 
 ## Accounts
 
-Nobody needs an account. A player can sign in with Discord from the front page or from an invite, before they take a seat. The table then shows their Discord name and picture, as they were when they sat down, and a guest gets a random name with a number, such as `Bob#1234`, each time they take a seat. Bots go by their color. The server passes the pictures on, so other players never contact Discord or see a Discord ID.
+Nobody needs an account. A player can sign in with Discord from the front page or from an invite, before they take a seat. The table then shows their Discord name and picture, as they were when they sat down, and a guest gets a random name with a number, such as `Bob#1234`, each time they take a seat. In the lobby a guest can change their name, but not the number, by pressing it on their own chair. Once the game starts it stays. Bots go by their color. The server passes the pictures on, so other players never contact Discord or see a Discord ID.
 
 The server keeps accounts with [Better Auth](https://better-auth.com) over a [Turso](https://turso.tech) database. A seat remembers the account that took it, but the browser holds the key to it, so the game goes on if the accounts database is down.
 

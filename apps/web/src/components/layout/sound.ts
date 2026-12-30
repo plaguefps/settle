@@ -34,7 +34,7 @@ const levelBar = ({ sound, h }: SoundInput) =>
 		.attr("aria-hidden", "true")
 		.class(
 			cn(
-				"absolute inset-x-2.5 bottom-1.25 h-0.75 phone:bottom-0.5 overflow-hidden rounded-full bg-current/20",
+				"absolute inset-x-2.5 bottom-1.25 h-0.75 phone:bottom-0.75 overflow-hidden rounded-full bg-current/20",
 			),
 		)
 		.children(

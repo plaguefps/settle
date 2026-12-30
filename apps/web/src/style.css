@@ -565,16 +565,13 @@
 	@media (width <= 960px) {
 		grid-template:
 			"west north east" auto "board board board" auto "mine mine mine" auto
-			"bank bank bank" auto "corner corner corner" 1fr / minmax(0, 1fr) minmax(0, 1fr) minmax(
-				0,
-				1fr
-			);
+			"bank bank bank" 1fr / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
 	}
 	/* A phone on its side: the board on the left, and what lies round it on the right. */
 	@media (width <= 960px) and (height <= 500px) and (orientation: landscape) {
 		grid-template:
 			"board west north east" auto "board mine mine mine" 1fr
-			"bank bank bank bank" auto "corner corner corner corner" auto / auto minmax(0, 1fr)
+			"bank bank bank bank" auto / auto minmax(0, 1fr)
 			minmax(0, 1fr) minmax(0, 1fr);
 	}
 	/* With three players nobody sits on the right, so on a phone the other two share the row. */
@@ -623,25 +620,6 @@
 }
 /* The pieces. */
 @utility tray-under-sheet {
-	@variant phone {
-		main:has(
-				:is(
-					#trade-builder,
-					#discard-hand,
-					#card-choice,
-					#card-reader,
-					[data-slot="victims"],
-					[data-slot="trade-slip"],
-					[data-slot="own-offer"]
-				)[data-open]
-			)
-			& {
-			@apply covered;
-		}
-	}
-}
-/* The room's own links, at the very bottom. */
-@utility links-under-sheet {
 	@variant phone {
 		main:has(
 				:is(
@@ -778,9 +756,6 @@
 }
 @utility area-bank {
 	grid-area: bank;
-}
-@utility area-corner {
-	grid-area: corner;
 }
 /* The board fills the height between the seats, and reaches a little under them. */
 @utility board-size {
@@ -1181,19 +1156,30 @@
 }
 
 /*
- * The room's own controls stand in a column beside the table. They lie in a row where the player on the left reaches
- * up to them, and in the lobby, just above the seats.
+ * The room's own controls stand in a column beside the table, or lie in a row where the player on the left reaches up
+ * to them. On a phone they lie in the board's two upper corners, where there is no sea: the way out and the sound on
+ * the left, and the log on the right.
  */
 @utility corner-flow {
+	display: flex;
+	gap: 8px;
 	@media (width > 960px) and (height > 700px) {
-		main:has([data-slot="seat-summary"]) & {
-			flex-direction: column;
-		}
+		flex-direction: column;
 	}
-	@media (width > 960px) {
-		main:not(:has([data-slot="seat-summary"])) & {
-			top: 7px;
-			left: 26px;
+	@media (width <= 960px) {
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		gap: 6px;
+		padding: 2px 6px 0;
+		pointer-events: none;
+		& > * {
+			pointer-events: auto;
+		}
+		& > :nth-child(2) {
+			grid-area: 2 / 1;
+		}
+		& > :nth-child(3) {
+			grid-area: 1 / 3;
 		}
 	}
 }

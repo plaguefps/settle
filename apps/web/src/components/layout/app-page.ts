@@ -2,6 +2,7 @@ import type { Message } from "../../app/message"
 import type { Html } from "effect/ui/html"
 import { type SeatId } from "@settle/game-engine"
 import { type DecisionClock, type LobbyStage, type RoomSettings } from "@settle/protocol"
+import { cva } from "class-variance-authority"
 import { Option, String as Str } from "effect"
 import { TooltipProvider } from "effect/ui/kit"
 import { type CornerControl } from "../../app/corner"
@@ -39,8 +40,24 @@ const lobbyOf = (model: AppModel): Option.Option<HeldLobby> =>
 			: Option.none(),
 	)
 
+const cornerPlace = cva("absolute z-3", {
+	variants: {
+		over: {
+			table: "top-3.5 left-3.5 corner-flow phone:static phone:area-board phone:self-start",
+			/** In line with the seats, and just above them. */
+			lobby: "top-1.75 left-6 flex gap-2 phone:static phone:justify-center phone:pb-3",
+		},
+	},
+})
+
+type CornerInput = {
+	readonly model: AppModel
+	readonly over: "table" | "lobby"
+	readonly h: Html.H<Message>
+}
+
 /** The room's own controls: the way out, the sound, and what happened so far. */
-const corner = (model: AppModel, h: Html.H<Message>) => {
+const corner = ({ model, over, h }: CornerInput) => {
 	const tipOn = (control: CornerControl) => Option.contains(model.cornerTip, control)
 
 	// Once one name has shown, the next comes at once.
@@ -49,11 +66,7 @@ const corner = (model: AppModel, h: Html.H<Message>) => {
 		view: () =>
 			h.div
 				.attr("data-slot", "corner")
-				.class(
-					cn(
-						"absolute top-3.5 left-3.5 z-3 flex corner-flow gap-2 links-under-sheet phone:static phone:justify-center phone:area-corner phone:self-end phone:justify-self-center phone:pb-1",
-					),
-				)
+				.class(cornerPlace({ over }))
 				.children(
 					cornerTip({
 						control: "leave",
@@ -133,7 +146,7 @@ export const appView = (model: AppModel, h: Html.H<Message>) =>
 					h,
 					banner: statusBanner({ model, over: "table", h }),
 					corner: h.div.class(cn("contents")).children(
-						corner(model, h),
+						corner({ model, over: "table", h }),
 						gameLog({
 							log: model.log,
 							viewer: screen.table.view.own.id,
@@ -154,7 +167,7 @@ export const appView = (model: AppModel, h: Html.H<Message>) =>
 						people,
 						h,
 						banner: statusBanner({ model, over: "table", h }),
-						corner: corner(model, h),
+						corner: corner({ model, over: "lobby", h }),
 					}),
 				),
 			),

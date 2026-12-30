@@ -662,6 +662,22 @@ describe("requests in flight", () => {
 		)
 	})
 
+	it("asks a loaded tab to join only once the room says it holds no seat", () => {
+		run(initApp({ origin, code: Option.some(code) }), s => {
+			const socket = Option.getOrThrow(Array.head(s.current.subscriptions()))
+
+			return s
+				.subscription(socket, Message.FailedSocket({ epoch: 1 }))
+				.expect(css("#join-room"))
+				.toBeAbsent()
+				.expect(css('#status-banner [data-slot="connection"]'))
+				.toHaveText("Connecting to the room.")
+				.resolve(ProbeSeat, Message.RefusedProbe({ reason: "no-seat" }))
+				.expect(css("#join-room"))
+				.toHaveText("Join this room")
+		})
+	})
+
 	it("names a running claim on Join again, and never a probe the tab sent by itself", () => {
 		run({ ...at(rollGame, "A"), connection: { kind: "stopped", reason: "seat-unknown" } }, s =>
 			s
@@ -676,7 +692,7 @@ describe("requests in flight", () => {
 		run(
 			{
 				...at(rollGame, "A"),
-				connection: { kind: "connecting", epoch: 4, attempt: 3, seated: true },
+				connection: { kind: "connecting", epoch: 4, attempt: 3 },
 				refusals: { unopened: probeAfter - 1, confirmed: false },
 			},
 			s => {
@@ -727,7 +743,7 @@ describe("card controls", () => {
 		],
 		[
 			"the socket is connecting",
-			{ ...model, connection: { kind: "connecting", epoch: 2, attempt: 1, seated: true } },
+			{ ...model, connection: { kind: "connecting", epoch: 2, attempt: 1 } },
 		],
 		["the room is unavailable", { ...model, connection: { kind: "unavailable" } }],
 		["the tab has stopped", { ...model, connection: { kind: "stopped", reason: "seat-unknown" } }],

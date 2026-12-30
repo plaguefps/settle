@@ -26,6 +26,8 @@ const connectionText = (model: AppModel) => {
 			return connection.attempt > 0
 				? `Reconnecting to the room (attempt ${connection.attempt}).`
 				: "Connecting to the room."
+		case "checking":
+			return "Connecting to the room."
 		case "open":
 			return "Connected."
 		case "waiting":
@@ -67,7 +69,8 @@ const isQuiet = ({ connection, notice }: AppModel) =>
 	Option.isNone(notice) &&
 	(connection.kind === "open" ||
 		connection.kind === "idle" ||
-		(connection.kind === "connecting" && connection.attempt === 0))
+		(connection.kind === "connecting" && connection.attempt === 0) ||
+		(connection.kind === "checking" && connection.attempt === 1))
 
 type StatusBannerInput = {
 	readonly model: AppModel

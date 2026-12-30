@@ -50,11 +50,14 @@ describe("account", () => {
 			room.accounts.splice(0, 1, guest)
 			const tab = yield* openTab(Option.some(code))
 
+			room.replies.push(
+				reply(409, '{"kind":"no-seat"}'),
+				reply(200, `{"url":"${discord}","redirect":true}`),
+			)
 			yield* refuses(room.dial(0))
-			room.replies.push(reply(200, `{"url":"${discord}","redirect":true}`))
 			yield* tab.click("Sign in with Discord")
 
-			expect(room.requests).toEqual([
+			expect(Array.drop(room.requests, 1)).toEqual([
 				{
 					method: "POST",
 					url: `${origin}/api/auth/sign-in/social`,

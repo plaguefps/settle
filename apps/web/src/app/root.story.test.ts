@@ -97,7 +97,7 @@ const story = (start: AppModel, steps: (s: Steps) => void) =>
 describe("views", () => {
 	it("starts by connecting to an invite link and holds no game of its own", () => {
 		const fresh = initApp({ origin, code: Option.some(code) })
-		expect(fresh.connection).toEqual({ kind: "connecting", epoch: 1, attempt: 0, seated: false })
+		expect(fresh.connection).toEqual({ kind: "connecting", epoch: 1, attempt: 0 })
 		expect(fresh.held).toEqual(Option.none())
 		expect(Record.keys(fresh)).not.toContain("session")
 	})
@@ -366,7 +366,6 @@ describe("connection", () => {
 				kind: "connecting",
 				epoch: 2,
 				attempt: 0,
-				seated: true,
 			})
 		})
 	})
@@ -374,6 +373,7 @@ describe("connection", () => {
 	it("shows the join screen when a first connection has no seat, and refusals in words", () => {
 		const idle = run(initApp({ origin, code: Option.some(code) }), [
 			Message.FailedSocket({ epoch: 1 }),
+			Message.RefusedProbe({ reason: "no-seat" }),
 		])
 
 		expect(idle.model.connection).toEqual({ kind: "idle" })
@@ -715,14 +715,6 @@ describe("refused sockets", () => {
 		)
 	})
 
-	it("does not probe for a browser that holds no seat", () => {
-		const unseated = failing(probeAfter, { ...holding(5), seat: Option.none() })
-
-		expect(Array.filter(names(unseated.commands), claims)).toEqual([])
-		expect(unseated.model.requesting).toBe(false)
-		expect(unseated.model.connection.kind).toBe("waiting")
-	})
-
 	it("never probes while a claim is already in flight", () => {
 		const claiming = failing(probeAfter, { ...holding(5), requesting: true })
 
@@ -832,7 +824,6 @@ describe("refused sockets", () => {
 			kind: "connecting",
 			epoch: 8,
 			attempt: 0,
-			seated: true,
 		})
 		expect(retried.model.refusals).toEqual({ unopened: 0, confirmed: false })
 	})
@@ -846,7 +837,6 @@ describe("refused sockets", () => {
 			kind: "connecting",
 			epoch: 5,
 			attempt: 0,
-			seated: true,
 		})
 
 		const reseated = Option.some(
@@ -1052,6 +1042,117 @@ describe("connection notices", () => {
 		])
 
 		expect(unsent.model.placementError).toEqual(Option.some(notSentText))
+	})
+})
+
+describe("a first socket that fails after a load", () => {
+	const loaded = initApp({ origin, code: Option.some(code) })
+	const failed = run(loaded, [Message.FailedSocket({ epoch: 1 })])
+
+	it("asks the room at once whether this browser holds a seat, and says nothing yet", () => {
+		expect(failed.model.connection).toEqual({ kind: "checking", attempt: 1 })
+		expect(failed.model.notice).toEqual(Option.none())
+		expect(connectionRequest(failed.model)).toEqual(Option.none())
+		expect(failed.commands).toEqual([
+			{ name: "rooms/ProbeSeat", args: { origin, code, seat: "B" } },
+		])
+	})
+
+	it("returns a seated browser to its game without a join", () => {
+		const found = run(failed.model, [Message.ProbedSeat({ seat: "A" })])
+
+		expect(found.commands).toEqual([])
+		expect(found.model.connection).toEqual({ kind: "connecting", epoch: 2, attempt: 0 })
+		// Loading the page is still the player's own join, which no socket has carried yet.
+		expect(found.model.joining).toBe("asked")
+
+		const back = run(found.model, [Message.OpenedSocket({ epoch: 2 }), frameMessage(2, frame(5))])
+
+		expect(back.model.held).toEqual(Option.some(frame(5)))
+		expect(back.model.notice).toEqual(Option.none())
+	})
+
+	it("retries a seat the room confirmed, however often its socket fails", () => {
+		const again = run(failed.model, [
+			Message.ProbedSeat({ seat: "A" }),
+			Message.FailedSocket({ epoch: 2 }),
+		])
+
+		expect(again.model.connection).toEqual({ kind: "waiting", epoch: 2, attempt: 1 })
+		expect(names(again.commands)).toEqual(["WaitToReconnect"])
+	})
+
+	for (const reason of ["no-seat", "started", "moved", "no-room", "ambiguous-seat"])
+		it(`shows the join page when the room answers ${reason}`, () => {
+			const unseated = run(failed.model, [Message.RefusedProbe({ reason })])
+
+			expect(unseated.model.connection).toEqual({ kind: "idle" })
+			expect(unseated.model.requesting).toBe(false)
+			expect(unseated.model.notice).toEqual(Option.none())
+			expect(unseated.commands).toEqual([])
+		})
+
+	it("offers Reconnect when the room is unavailable, and asks again after it", () => {
+		const unavailable = run(failed.model, [Message.RefusedProbe({ reason: "room-unavailable" })])
+
+		expect(unavailable.model.connection).toEqual({ kind: "unavailable" })
+		expect(offersReconnect(unavailable.model.connection)).toBe(true)
+
+		const again = run(unavailable.model, [
+			Message.ClickedReconnect(),
+			Message.FailedSocket({ epoch: 2 }),
+		])
+
+		expect(names(again.commands)).toEqual(["rooms/ProbeSeat"])
+	})
+
+	it("keeps retrying while the server is down, then seats or asks to join as the room answers", () => {
+		const down = run(failed.model, [
+			Message.RefusedProbe({ reason: "network" }),
+			Message.ElapsedReconnectDelay({ epoch: 1 }),
+			Message.FailedSocket({ epoch: 2 }),
+			Message.RefusedProbe({ reason: "network" }),
+		])
+
+		expect(down.model.connection).toEqual({ kind: "waiting", epoch: 2, attempt: 2 })
+		expect(down.model.notice).toEqual(
+			Option.some("Could not reach the room. Retrying (attempt 2)."),
+		)
+		expect(down.commands).toEqual([
+			{ name: "WaitToReconnect", args: { epoch: 1, attempt: 1 } },
+			{ name: "rooms/ProbeSeat", args: { origin, code, seat: "B" } },
+			{ name: "WaitToReconnect", args: { epoch: 2, attempt: 2 } },
+		])
+
+		const asked = run(down.model, [
+			Message.ElapsedReconnectDelay({ epoch: 2 }),
+			Message.FailedSocket({ epoch: 3 }),
+		]).model
+
+		const unseated = run(asked, [Message.RefusedProbe({ reason: "no-seat" })]).model
+
+		expect(unseated.connection).toEqual({ kind: "idle" })
+		expect(unseated.notice).toEqual(Option.none())
+
+		const seated = run(asked, [
+			Message.ProbedSeat({ seat: "A" }),
+			Message.OpenedSocket({ epoch: 4 }),
+			frameMessage(4, frame(5)),
+		]).model
+
+		expect(seated.held).toEqual(Option.some(frame(5)))
+		expect(seated.notice).toEqual(Option.none())
+	})
+
+	it("keeps what the page already had to say, such as a failed sign-in", () => {
+		const notice = Option.some("Could not sign in.")
+
+		const told = run({ ...loaded, notice }, [
+			Message.FailedSocket({ epoch: 1 }),
+			Message.RefusedProbe({ reason: "no-seat" }),
+		])
+
+		expect(told.model.notice).toEqual(notice)
 	})
 })
 
@@ -1641,10 +1742,12 @@ describe("seat removal", () => {
 	it("shows the join screen on a fresh load without claiming a seat", () => {
 		const reloaded = run(initApp({ origin, code: Option.some(code) }), [
 			Message.FailedSocket({ epoch: 1 }),
+			Message.RefusedProbe({ reason: "no-seat" }),
 		])
 
 		expect(reloaded.model.connection).toEqual({ kind: "idle" })
-		expect(reloaded.commands).toEqual([])
+		// It only asks, which seats nobody.
+		expect(names(reloaded.commands)).toEqual(["rooms/ProbeSeat"])
 		expect(reloaded.model.requesting).toBe(false)
 	})
 })
@@ -1796,7 +1899,6 @@ describe("inactivity", () => {
 			kind: "connecting",
 			epoch: 2,
 			attempt: 0,
-			seated: true,
 		})
 		expect(join.model.notice).toEqual(Option.none())
 
@@ -1888,7 +1990,6 @@ describe("inactivity", () => {
 				kind: "connecting",
 				epoch: 2,
 				attempt: 1,
-				seated: true,
 			})
 			expect(url(dropped.model)).toEqual(Option.some(plain))
 

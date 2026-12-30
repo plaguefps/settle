@@ -3,7 +3,7 @@ import type { Html } from "effect/ui/html"
 import { friendlyPoints, pileSize, ruleLimits } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { RoomSettings, standardSettings, turnSecondsLimit } from "@settle/protocol"
-import { Array, Effect, Schema } from "effect"
+import { Array, Effect, Order, Record, Schema } from "effect"
 import { Mount } from "effect/ui"
 import { Slider, Switch } from "effect/ui/kit"
 import { Message, type SliderSetting, type SwitchSetting } from "../../app/message"
@@ -35,6 +35,9 @@ const title = cn("text-18 font-bold")
 
 /** What a setting is now. */
 const said = cn("text-24 font-extrabold whitespace-nowrap tabular-nums")
+
+/** A tile's name, and what its setting is now. */
+const headingLine = cn("flex items-baseline justify-between gap-3")
 
 const picture = cn("relative mt-1 h-26")
 
@@ -79,7 +82,7 @@ const words = ({ settings, setting }: Pick<NumberInput, "settings" | "setting">)
 
 const heading = ({ settings, setting, h }: NumberInput) =>
 	h.div
-		.class(cn("flex items-baseline justify-between gap-3"))
+		.class(headingLine)
 		.children(
 			h.h2.id(`${numbers[setting].id}-name`).class(title).children(numbers[setting].name),
 			h.span.attr("data-slot", "setting").class(said).children(words({ settings, setting })),
@@ -156,24 +159,53 @@ const grooveSlider = (input: NumberInput) =>
 				}),
 			]
 
-const settingNote = (h: Html.H<Message>, id: string, text: string) =>
-	h.p.id(`${id}-note`).class(cn(note, "mt-auto pt-1.5 text-15 text-pretty")).children(text)
+type NoteInput = {
+	readonly id: string
+	readonly text: string
+	/** Everything the note can say. It keeps the room of the longest, so no change moves the page. */
+	readonly texts: ReadonlyArray<string>
+	/** A note with another key fades in. */
+	readonly key: string
+	readonly h: Html.H<Message>
+}
+
+const longer = Order.mapInput(Order.Number, (text: string) => text.length)
+
+const settingNote = ({ id, text, texts, key, h }: NoteInput) =>
+	h.p
+		.id(`${id}-note`)
+		.attr("data-longest", Array.reduce(texts, text, Order.max(longer)))
+		.class(cn(note, "mt-auto longest-note pt-1.5 text-15 text-pretty tabular-nums"))
+		.children(
+			h.span
+				.key(key)
+				.class(
+					cn("col-start-1 row-start-1 transition-opacity duration-160 ease-out starting:opacity-0"),
+				)
+				.children(text),
+		)
 
 /** The most points settlements and cities give: five of one and four of the other. */
 const mostBuilt = 13
 
-const pointsNote = ({ pointsToWin, friendlyRobber }: RoomSettings) => {
-	if (pointsToWin > mostBuilt)
-		return "More than buildings can give: it takes an award or a victory point card."
+const pointsNotes = {
+	built: "More than buildings can give: it takes an award or a victory point card.",
+	spared: "With the friendly robber on, nobody can be robbed in a game to 3.",
+	usual: "The usual game.",
+	shorter: "A shorter game than usual.",
+	longer: "A longer game than usual.",
+} as const
 
-	if (pointsToWin <= friendlyPoints && friendlyRobber)
-		return "With the friendly robber on, nobody can be robbed in a game to 3."
+const pointsNote = ({ pointsToWin, friendlyRobber }: RoomSettings) => {
+	if (pointsToWin > mostBuilt) return pointsNotes.built
+
+	if (pointsToWin <= friendlyPoints && friendlyRobber) return pointsNotes.spared
 
 	return pointsToWin === standardSettings.pointsToWin
-		? "The usual game."
+		? pointsNotes.usual
 		: pointsToWin < standardSettings.pointsToWin
-			? "A shorter game than usual."
-			: "A longer game than usual."
+			? pointsNotes.shorter
+			: pointsNotes.longer
 }
 
 const pegs = ({ settings: { pointsToWin }, h }: SettingsInput) =>
@@ -233,7 +265,13 @@ const pointsTile = (input: SettingsInput) => {
 						}),
 					]),
 		),
-		settingNote(h, numbers.pointsToWin.id, pointsNote(settings)),
+		settingNote({
+			id: numbers.pointsToWin.id,
+			text: pointsNote(settings),
+			texts: Record.values(pointsNotes),
+			key: pointsNote(settings),
+			h,
+		}),
 	)
 }
 
@@ -260,13 +298,18 @@ const timerTile = (input: SettingsInput) => {
 						.class(cn("-mt-1.5 flex justify-between text-14 font-semibold text-soft tabular-nums"))
 						.children(h.span.children(String(minimum)), h.span.children(String(maximum))),
 				]),
-		settingNote(
+		settingNote({
+			id: numbers.turnSeconds.id,
+			text: "Some actions add 15 seconds, up to 30 above the timer.",
+			texts: [],
+			key: "note",
 			h,
-			numbers.turnSeconds.id,
-			"Some actions add 15 seconds, up to 30 above the timer.",
-		),
+		}),
 	)
 }
+
+const cardsNote = (cardLimit: number) =>
+	`When a 7 is rolled, anyone with ${cardLimit + 1} or more discards half.`
 
 const cardsTile = (input: SettingsInput) => {
 	const {
@@ -298,11 +341,14 @@ const cardsTile = (input: SettingsInput) => {
 				}),
 			),
 		...grooveSlider({ ...input, setting: "cardLimit" }),
-		settingNote(
+		settingNote({
+			id: numbers.cardLimit.id,
+			text: cardsNote(cardLimit),
+			texts: [cardsNote(ruleLimits.cardLimit.maximum)],
+			// Only its number changes, which should keep up with the slider.
+			key: "note",
 			h,
-			numbers.cardLimit.id,
-			`When a 7 is rolled, anyone with ${cardLimit + 1} or more discards half.`,
-		),
+		}),
 	)
 }
 
@@ -333,10 +379,9 @@ type FlagInput = SettingsInput & { readonly setting: SwitchSetting }
 
 const flagRow = ({ settings, setting, access, h }: FlagInput) => {
 	const { id, name } = flags[setting]
-	const row = cn("flex min-h-11 w-full items-center justify-between gap-3 text-left")
 
 	return access === "read"
-		? h.div.class(row).children(
+		? h.div.class(headingLine).children(
 				h.h2.class(title).children(name),
 				h.span
 					.attr("data-slot", "setting")
@@ -353,7 +398,14 @@ const flagRow = ({ settings, setting, access, h }: FlagInput) => {
 							.root(h.button)
 							.id(id)
 							.attr("aria-describedby", `${id}-note`)
-							.class(cn(row, focusRing, title, "group rounded-lg data-readonly:opacity-60"))
+							// As tall as a finger needs, but its name is in line with those of the other tiles.
+							.class(
+								cn(
+									focusRing,
+									title,
+									"group -mt-1 -mb-2.5 flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-left data-readonly:opacity-60",
+								),
+							)
 							.children(name, switchFace(h, parts)),
 					),
 			})
@@ -362,7 +414,9 @@ const flagRow = ({ settings, setting, access, h }: FlagInput) => {
 const flagNote = ({ settings, setting, h }: FlagInput) => {
 	const { id, on, off } = flags[setting]
 
-	return settingNote(h, id, settings[setting] ? on : off)
+	const text = settings[setting] ? on : off
+
+	return settingNote({ id, text, texts: [on, off], key: text, h })
 }
 
 type HouseInput = {
@@ -428,10 +482,9 @@ const robberTile = (input: SettingsInput) => {
 }
 
 /** What a bank might hold, for the picture. */
-const sampleBank = { lumber: 14, wool: 4, grain: 17, brick: 9, ore: 12 } as const satisfies Record<
-	Resource,
-	number
->
+const sampleBank = { lumber: 14, wool: 4, grain: 17, brick: 9, ore: 12 } as const satisfies {
+	readonly [Name in Resource]: number
+}
 
 const bankTile = (input: SettingsInput) => {
 	const {
@@ -454,13 +507,15 @@ const bankTile = (input: SettingsInput) => {
 							paint: cardFace({ resource }),
 							children: [
 								glyph(h, resource),
-								...(bankHidden
-									? []
-									: [
-											h.span
-												.class(cn(countChip, "absolute -top-2.5 -right-1.25 h-6.5 min-w-7 text-15"))
-												.children(String(sampleBank[resource])),
-										]),
+								h.span
+									.class(
+										cn(
+											countChip,
+											"absolute -top-2.5 -right-1.25 h-6.5 min-w-7 text-15 transition-opacity duration-160 ease-out",
+											bankHidden && "opacity-0",
+										),
+									)
+									.children(String(sampleBank[resource])),
 							],
 							h,
 						}),

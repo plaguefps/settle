@@ -385,6 +385,55 @@ const scrollsOverSliders = (page, guest) =>
 		yield* p(() => page.setViewportSize(desktop))
 	})
 
+/**
+ * The host changes every rule that has words of its own, and nothing moves in either tab. A guest's
+ * tiles have no sliders, so a longer note would show there first. On a phone each tile has its own row.
+ */
+const settingsKeepTheLayout = (page, guest) =>
+	Effect.gen(function* () {
+		const desktop = page.viewportSize()
+
+		const tops = tab =>
+			p(() =>
+				tab.evaluate(() =>
+					globalThis.Array.from(
+						document.querySelectorAll(
+							"[aria-label=Seats] li, [aria-label=Rules] h2, [aria-label=Rules] p, #invite-link",
+						),
+						element => Math.round(element.getBoundingClientRect().top + window.scrollY),
+					),
+				),
+			)
+
+		const says = (id, words) => p(() => guest.locator(`#${id}-note`, { hasText: words }).waitFor())
+
+		const changes = [
+			["friendly-robber", "Space", "The robber keeps off"],
+			["hide-bank-cards", "Space", "Nobody sees"],
+			["points-to-win", "Home", "With the friendly robber on"],
+			["points-to-win", "End", "More than buildings can give"],
+			["card-limit", "End", "or more discards half"],
+		]
+
+		for (const size of [desktop, { width: 390, height: 844 }]) {
+			for (const tab of [page, guest]) yield* p(() => tab.setViewportSize(size))
+			const before = [yield* tops(page), yield* tops(guest)]
+
+			for (const [id, key, words] of changes) {
+				yield* p(() => page.locator(`#${id}`).press(key))
+				yield* says(id, words)
+				const now = [yield* tops(page), yield* tops(guest)]
+				assert.deepEqual(now, before, `${key} on ${id} moves nothing at ${size.width}px`)
+			}
+
+			yield* p(() => page.locator("#usual-rules").click())
+			yield* says("points-to-win", "The usual game.")
+			yield* says("friendly-robber", "The robber can go")
+		}
+
+		for (const tab of [page, guest]) yield* p(() => tab.setViewportSize(desktop))
+	})
+
 /** The arrow keys set the volume, except on a slider, which they move, and the next visit keeps it. */
 const arrowsSetVolume = (page, guest) =>
 	Effect.gen(function* () {
@@ -546,6 +595,7 @@ const openRoom = (browser, count, prepare = () => Effect.void) =>
 			yield* scrollsOverSliders(host, seats[1].page)
 
 		if (journey === "setup" && count === 3) {
+			yield* settingsKeepTheLayout(host, seats[1].page)
 			yield* arrowsSetVolume(host, seats[1].page)
 			yield* reloadWithoutFirstSocket(host)
 			yield* renames(seats[2].page, host)

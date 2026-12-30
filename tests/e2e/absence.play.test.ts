@@ -12,6 +12,7 @@ import {
 	expectConverged,
 	logged,
 	marked,
+	namesAt,
 	passes,
 	places,
 	plain,
@@ -43,10 +44,11 @@ describe("a placement clock that runs out", () => {
 	play("hands the seat to the bot, until its player joins again", table =>
 		Effect.gen(function* () {
 			const { A, B, C } = yield* startGame(table)
+			const names = yield* namesAt(table)
 
 			yield* passes(table, 179_999)
 			yield* A.page.expect(status).toHaveText(/Connected\./)
-			yield* B.page.expect(logged("Red built")).toBeAbsent()
+			yield* B.page.expect(logged(`${names("A")} built`)).toBeAbsent()
 
 			yield* passes(table, 1)
 			expect(closed(A)).toEqual([inactive])
@@ -54,8 +56,8 @@ describe("a placement clock that runs out", () => {
 
 			for (const { page } of [B, C]) {
 				yield* page.expect(away("A")).toExist()
-				yield* page.expect(logged("Red placed a Settlement")).toExist()
-				yield* page.expect(logged("Red became inactive; a bot plays for now")).toExist()
+				yield* page.expect(logged(`${names("A")} placed a Settlement`)).toExist()
+				yield* page.expect(logged(`${names("A")} became inactive; a bot plays for now`)).toExist()
 			}
 
 			yield* expectConverged(table, [B, C])
@@ -71,15 +73,15 @@ describe("a placement clock that runs out", () => {
 				yield* page.expect(clock).toHaveText("180s")
 			}
 
-			for (const { page } of [B, C]) yield* page.expect(logged("Red came back")).toExist()
+			for (const { page } of [B, C]) yield* page.expect(logged(`${names("A")} came back`)).toExist()
 
 			yield* passes(table, 179_000)
-			yield* B.page.expect(logged("Red placed a Road")).toBeAbsent()
+			yield* B.page.expect(logged(`${names("A")} placed a Road`)).toBeAbsent()
 			yield* places(A, "road")
 
 			yield* A.page.expect(logged("You placed a Road")).toExist()
-			yield* A.page.expect(turn).toHaveText("Blue is placing a settlement")
-			yield* B.page.expect(logged("Red placed a Road")).toExist()
+			yield* A.page.expect(turn).toHaveText(`${names("B")} is placing a settlement`)
+			yield* B.page.expect(logged(`${names("A")} placed a Road`)).toExist()
 			yield* B.page.expect(turn).toHaveText("Place a settlement")
 
 			for (const { page } of [A, B, C]) yield* page.expect(clock).toHaveText("180s")
@@ -91,6 +93,7 @@ describe("a placement clock that runs out", () => {
 	play("is taken back by a Join again whose first dial fails", table =>
 		Effect.gen(function* () {
 			const { A, B, C } = yield* withoutSeatA(table)
+			const names = yield* namesAt(table)
 
 			A.failNextDial()
 			yield* A.page.click(rejoin)
@@ -103,7 +106,7 @@ describe("a placement clock that runs out", () => {
 			yield* A.page.expect(status).toHaveText(/Connected\./)
 
 			for (const { page } of [B, C]) {
-				yield* page.expect(logged("Red came back")).toExist()
+				yield* page.expect(logged(`${names("A")} came back`)).toExist()
 				yield* page.expect(away("A")).toBeAbsent()
 			}
 
@@ -114,6 +117,7 @@ describe("a placement clock that runs out", () => {
 	play("is not taken back by a tab that reconnects on its own", table =>
 		Effect.gen(function* () {
 			const { A, B, C } = yield* startGame(table)
+			const names = yield* namesAt(table)
 
 			yield* places(A, "settlement")
 			yield* places(A, "road")
@@ -138,7 +142,7 @@ describe("a placement clock that runs out", () => {
 			yield* expectConverged(table, [A, C])
 
 			yield* B.page.click(rejoin)
-			yield* A.page.expect(logged("Blue came back")).toExist()
+			yield* A.page.expect(logged(`${names("B")} came back`)).toExist()
 			yield* expectConverged(table, [A, B, C])
 		}),
 	)

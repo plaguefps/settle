@@ -35,11 +35,12 @@ import { heldHashes } from "../../seat-cookies"
 import { type Crypto, cryptoLayer, requestOrigin, uniformBelow } from "../../secrets"
 import {
 	absentOf,
+	blockedBy,
 	botsOf,
 	clockChanged,
 	clockOf,
+	clocksFor,
 	pause,
-	publicClocks,
 	resume,
 	RoomClocks,
 	scaledClockRules,
@@ -90,7 +91,7 @@ export type ClaimOutcome =
 
 export type AvatarOutcome = { readonly kind: "avatar"; readonly avatar: Avatar } | RoomRefusal
 
-/** Who a request came from. One that cannot be read leaves its player a guest. */
+/** Who a request came from. One that cannot be read leaves its player without a name. */
 const readSender = (text: string) =>
 	Option.getOrElse(Schema.decodeOption(SenderText)(text), () => guest)
 
@@ -254,11 +255,12 @@ export const gameRoom = Effect.map(
 					kind: "snapshot",
 					version: room.version,
 					stage: viewFor({ room: room, viewer: seat.seat }),
-					clocks: publicClocks({ room: room, now }),
+					clocks: clocksFor({ room, now, viewer: seat.seat }),
 					absent: absentOf(room),
 					bots: botsOf(room),
 					profiles: profilesOf(room),
 					settings: room.settings,
+					blocked: blockedBy({ room, seat: seat.seat }),
 				})
 			})
 
@@ -552,8 +554,16 @@ export const gameRoom = Effect.map(
 					yield* sendView(socket)
 					yield* send(socket, { kind: "accepted", id: command.id })
 
-					for (const other of yield* state.getWebSockets())
-						if (other.ws !== socket.ws) yield* sendView(other)
+					// Without a new version only the seat's own view changed, and the others are not told of it.
+					const isPrivate = outcome.success.version === read.room.version
+
+					for (const other of yield* state.getWebSockets()) {
+						if (other.ws === socket.ws) continue
+						const seated = yield* other.getAttachment(SocketSeat).pipe(Effect.option)
+
+						if (!isPrivate || Option.exists(seated, held => held.seat === attachment.value.seat))
+							yield* sendView(other)
+					}
 				}, atomic),
 
 				/**

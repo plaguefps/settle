@@ -107,7 +107,9 @@ export const cuesForChange = ({
 		const oldOffer = offerOf(old)
 		const nextOffer = offerOf(next)
 
+		// An offer this seat blocks asks nothing of it.
 		if (
+			next.turn.kind !== "none" &&
 			Option.isSome(nextOffer) &&
 			(Option.isNone(oldOffer) ||
 				oldOffer.value.openedRevision !== nextOffer.value.openedRevision ||

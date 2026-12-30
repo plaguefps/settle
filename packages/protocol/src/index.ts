@@ -14,6 +14,7 @@ export {
 	Remove,
 	AddBot,
 	Configure,
+	BlockTrades,
 	ClientMessage,
 	Rejection,
 	Millis,

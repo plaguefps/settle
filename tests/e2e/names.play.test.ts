@@ -14,6 +14,7 @@ import {
 	expectConverged,
 	invitePath,
 	joinRoom,
+	namesAt,
 	passes,
 	play,
 	roomCode,
@@ -35,9 +36,10 @@ describe("signed-in players", () => {
 			const B = yield* table.openAs("Grace Hopper", invitePath(table))
 			yield* B.page.click("Join this room")
 			const C = yield* joinRoom(table)
+			const names = yield* namesAt(table)
 
-			yield* A.page.expect(seats).toHaveText(/Grace Hopper.*Orange/)
-			yield* C.page.expect(Locator.text("You are Orange")).toExist()
+			yield* A.page.expect(seats).toHaveText(new RegExp(`Grace Hopper.*${names("C")}`))
+			yield* C.page.expect(Locator.text(`You are ${names("C")}`)).toExist()
 			yield* C.page.expect(seats).toHaveText(/Ada host.*Grace Hopper|Grace Hopper.*Ada host/)
 			yield* C.page.expect(avatars).toHaveCount(2)
 
@@ -56,7 +58,10 @@ describe("signed-in players", () => {
 			yield* B.page.click("Join this room")
 			yield* A.page.click(byId("remove-seat-B"))
 			yield* joinRoom(table)
-			yield* A.page.expect(seats).toHaveText(/Blue/)
+			const names = yield* namesAt(table)
+
+			expect(names("B")).toMatch(/^[A-Z][a-z]+#\d{4}$/)
+			yield* A.page.expect(seats).toHaveText(new RegExp(names("B")))
 			yield* A.page.expect(avatars).toHaveCount(0)
 		}),
 	)
@@ -67,11 +72,14 @@ describe("signed-in players", () => {
 			const laptop = yield* table.openAs("Grace Hopper", invitePath(table))
 			yield* laptop.page.click("Join this room")
 			const C = yield* joinRoom(table)
+			const names = yield* namesAt(table)
 
 			const phone = yield* table.openAs("Grace Hopper", invitePath(table))
 			yield* phone.page.click("Join this room")
 			yield* phone.page.expect(Locator.text("You are Grace Hopper")).toExist()
-			yield* A.page.expect(seats).toHaveText(/Red.*Grace Hopper.*Orange/)
+			yield* A.page
+				.expect(seats)
+				.toHaveText(new RegExp(`${names("A")}.*Grace Hopper.*${names("C")}`))
 			yield* A.page.expect(byId("add-bot")).toExist()
 
 			const moved = Option.some(movedClose.code)
@@ -84,9 +92,9 @@ describe("signed-in players", () => {
 
 			// A running game is closed to newcomers, but not to its own players.
 			yield* A.page.click("Start game with 3 players")
-			yield* phone.page.expect(turn).toHaveText("Red is placing a settlement")
+			yield* phone.page.expect(turn).toHaveText(`${names("A")} is placing a settlement`)
 			yield* laptop.page.click("Play here")
-			yield* laptop.page.expect(turn).toHaveText("Red is placing a settlement")
+			yield* laptop.page.expect(turn).toHaveText(`${names("A")} is placing a settlement`)
 			yield* phone.page.expect(status).toHaveText(/Playing in another browser\./)
 			yield* expectConverged(table, [A, laptop, C])
 		}),
@@ -99,11 +107,12 @@ describe("signed-in players", () => {
 			yield* laptop.page.click("Join this room")
 			yield* joinRoom(table)
 			yield* A.page.click("Start game with 3 players")
+			const names = yield* namesAt(table)
 
 			yield* drops(laptop)
 			const phone = yield* table.openAs("Grace Hopper", invitePath(table))
 			yield* phone.page.click("Join this room")
-			yield* phone.page.expect(turn).toHaveText("Red is placing a settlement")
+			yield* phone.page.expect(turn).toHaveText(`${names("A")} is placing a settlement`)
 
 			yield* passes(table, "20 seconds")
 			yield* laptop.page.expect(status).toHaveText(/Playing in another browser\./)

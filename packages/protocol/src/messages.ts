@@ -187,7 +187,20 @@ export const Configure = Schema.Struct({
 
 export type Configure = typeof Configure.Type
 
-export const ClientMessage = Schema.Union([Submit, Start, Remove, AddBot, Configure])
+/**
+ * A player stops offers from `seats` reaching them, or lets them through again. It adds or takes
+ * away the seats it names, so sending it twice changes nothing more.
+ */
+export const BlockTrades = Schema.Struct({
+	kind: Schema.Literal("block-trades"),
+	id: MessageId,
+	seats: Schema.Array(SeatId).check(Schema.isBetweenLength(1, 4)),
+	blocked: Schema.Boolean,
+})
+
+export type BlockTrades = typeof BlockTrades.Type
+
+export const ClientMessage = Schema.Union([Submit, Start, Remove, AddBot, Configure, BlockTrades])
 
 export type ClientMessage = typeof ClientMessage.Type
 
@@ -268,11 +281,13 @@ export const AvatarKey = Schema.String.check(Schema.isPattern(new RegExp(`^${ava
 
 export type AvatarKey = typeof AvatarKey.Type
 
-/** A signed-in player as the table shows them. A guest and a bot have none, and go by their colour. */
+/** A player as the table shows them: by their account, or by the name a guest was given. A bot has none, and goes by its colour. */
 export const SeatProfile = Schema.Struct({
 	seat: SeatId,
 	name: Schema.String.check(Schema.isBetweenLength(1, 64)),
 	avatar: Schema.Option(AvatarKey),
+	/** Whether the name was drawn for a player without an account. */
+	guest: Schema.Boolean,
 })
 
 export type SeatProfile = typeof SeatProfile.Type
@@ -280,15 +295,17 @@ export type SeatProfile = typeof SeatProfile.Type
 /**
  * A seat's room snapshot: its stage projection plus the room's public clocks,
  * absent seats, bot seats, and profiles. All four are public: every seat receives the
- * same ones. The decision on screen comes first; the turn clock follows when a
+ * same ones, except that a seat whose block answers an offer is not told that it owes one.
+ * The decision on screen comes first; the turn clock follows when a
  * sub-decision pauses it or a trade offer runs beside it. `absent` lists the
  * players' seats the bot plays because their turn or placement clock ran out,
  * until each joins again. `bots` lists the seats the host gave to bots, in
  * every phase; it is the only place a client learns which they are, and none of
  * them is ever absent. Lobbies have no clocks and no absent seats; a finished
  * game has no clocks and keeps its absent seats. `profiles` lists the players
- * who were signed in when they took their seat. `settings` are the ones the
- * host chose, which stand once the game starts.
+ * by name; a guest's was drawn when they took their seat. `settings` are the ones the
+ * host chose, which stand once the game starts. `blocked` is private: the seats whose
+ * trade offers this viewer blocks, which no other seat is told.
  */
 export const RoomSnapshot = Schema.Struct({
 	kind: Schema.Literal("snapshot"),
@@ -299,6 +316,7 @@ export const RoomSnapshot = Schema.Struct({
 	bots: Schema.Array(SeatId).check(Schema.isMaxLength(4)),
 	profiles: Schema.Array(SeatProfile).check(Schema.isMaxLength(4)),
 	settings: RoomSettings,
+	blocked: Schema.Array(SeatId).check(Schema.isMaxLength(4)),
 })
 
 export type RoomSnapshot = typeof RoomSnapshot.Type

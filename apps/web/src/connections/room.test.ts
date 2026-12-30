@@ -27,6 +27,7 @@ const view = (version: number): RoomSnapshot => ({
 	bots: [],
 	profiles: [],
 	settings: standardSettings,
+	blocked: [],
 	version,
 	stage: {
 		kind: "playing",

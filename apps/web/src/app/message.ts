@@ -28,6 +28,8 @@ export const Message = UiSchema.TaggedEnum({
 	ToggledScore: { open: Schema.Boolean },
 	AttemptedPlacement: { attempt: BoardAttempt },
 	AttemptedTurn: { attempt: TurnAttempt },
+	/** This player stops the offers of these seats from reaching them, or lets them through again. */
+	BlockedTrades: { seats: Schema.Array(SeatId), blocked: Schema.Boolean },
 	ClickedCreateRoom: {},
 	CreatedRoom: { code: RoomCode },
 	FailedCreateRoom: { reason: Schema.String },

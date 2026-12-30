@@ -11,7 +11,14 @@ import { Array, Effect, Option, Record, type Scope } from "effect"
 import { Story } from "effect/ui/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { purchaseGame } from "../../test/fixtures/game-fixture"
-import { code, frameOf, origin, rollGame, seatedWith } from "../../test/fixtures/room-fixture"
+import {
+	code,
+	frameOf,
+	offerGame,
+	origin,
+	rollGame,
+	seatedWith,
+} from "../../test/fixtures/room-fixture"
 import { fold } from "../../test/harness/fold"
 import { standardSound } from "../audio/settings"
 import { AppNoDeps } from "./application"
@@ -863,6 +870,7 @@ describe("refused sockets", () => {
 			bots: [],
 			profiles: [],
 			settings: standardSettings,
+			blocked: [],
 			version: 3,
 			stage: {
 				kind: "lobby",
@@ -968,6 +976,7 @@ describe("reload", () => {
 			bots: [],
 			profiles: [],
 			settings: standardSettings,
+			blocked: [],
 			version: 2,
 			stage: {
 				kind: "lobby",
@@ -1110,6 +1119,7 @@ describe("seat removal", () => {
 		bots: [],
 		profiles: [],
 		settings: standardSettings,
+		blocked: [],
 		version: 4,
 		stage: {
 			kind: "lobby",
@@ -1726,6 +1736,97 @@ describe("joining from another browser", () => {
 		expect(told.commands).toEqual([])
 		expect(told.model.connection).toEqual({ kind: "stopped", reason: "moved" })
 		expect(told.model.notice).toEqual(Option.some(movedText))
+	})
+})
+
+describe("blocked trades", () => {
+	const block = (seats: ReadonlyArray<"A" | "C">, blocked: boolean = true) =>
+		Message.BlockedTrades({ seats, blocked })
+
+	const clocks = (left: number): RoomSnapshot["clocks"] => [
+		{ decision: "turn", seats: ["A"], timer: { kind: "running", deadline: 1_000_060_000, left } },
+	]
+
+	const asked = frameOf({ game: offerGame(), viewer: "B", version: 5 })
+
+	/** The same view once seat B blocks the player who offers. */
+	const quiet = (): RoomSnapshot => {
+		// The fixture is a playing snapshot.
+		if (asked.stage.kind !== "playing") throw new Error("Expected play")
+
+		return {
+			...asked,
+			blocked: ["A"],
+			stage: { ...asked.stage, view: { ...asked.stage.view, turn: { kind: "none" } } },
+		}
+	}
+
+	it("go to the room beside a move that waits for its answer, and hold up nothing", () => {
+		const moving = run(holding(5), [Message.AttemptedTurn({ attempt: rollOf(frame(5)) })])
+		const blocking = run(moving.model, [block(["C"]), block(["C"], false)])
+
+		expect(blocking.commands).toEqual([
+			{
+				name: "rooms/SendFrame",
+				args: { message: { kind: "block-trades", id: 2, seats: ["C"], blocked: true } },
+			},
+			{
+				name: "rooms/SendFrame",
+				args: { message: { kind: "block-trades", id: 3, seats: ["C"], blocked: false } },
+			},
+		])
+		expect(blocking.model.pending).toEqual(Option.some(1))
+
+		const answered = run(blocking.model, [
+			Message.ReceivedFrame({ epoch: 1, message: { kind: "accepted", id: 2 } }),
+		])
+
+		expect(answered.commands).toEqual([])
+		expect(answered.model.pending).toEqual(Option.some(1))
+	})
+
+	it("say so when they do not reach the room", () => {
+		const offline = run({ ...holding(5), connection: { kind: "waiting", epoch: 1, attempt: 1 } }, [
+			block(["C"]),
+		])
+
+		expect(offline.commands).toEqual([])
+		expect(offline.model.placementError).toEqual(Option.some(notConnectedText))
+
+		const lost = run(holding(5), [
+			block(["C"]),
+			Message.FailedSend({ id: 1, reason: "not-connected" }),
+		])
+
+		expect(lost.model.placementError).toEqual(Option.some(notSentText))
+	})
+
+	it("show in a view of the same version, without a line, a sound, or a clock that starts over", () => {
+		const held = seatedWith({ ...frame(5), clocks: clocks(60_000) })
+
+		const after = run(held, [
+			frameMessage(1, { ...frame(5), clocks: clocks(9_000), blocked: ["C"] }),
+		])
+
+		expect(after.commands).toEqual([])
+		expect(after.model).toEqual({
+			...held,
+			held: Option.some({ ...frame(5), clocks: clocks(60_000), blocked: ["C"] }),
+		})
+	})
+
+	it("move focus off the offer they take away, and to one they let through again", () => {
+		expect(names(run(seatedWith(asked), [block(["C"])]).commands)).toEqual(["rooms/SendFrame"])
+
+		const blocking = run(seatedWith(asked), [block(["A"])])
+		expect(blocking.commands).toMatchObject([
+			{ name: "rooms/SendFrame" },
+			{ args: { ref: { name: "ActionPanel" } } },
+		])
+
+		const freed = run(seatedWith(quiet()), [frameMessage(1, asked)])
+		expect(freed.commands).toMatchObject([{ args: { ref: { name: "TradeClose" } } }])
+		expect(Option.map(freed.model.held, held => held.stage)).toEqual(Option.some(asked.stage))
 	})
 })
 

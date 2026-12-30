@@ -8,7 +8,7 @@ export type People = {
 	readonly names: Names
 	/** Whether a seat goes by its player's name, which may be long. */
 	readonly isNamed: (seat: SeatId) => boolean
-	/** Whether its player is signed in to an account, whose name they chose themselves. */
+	/** Whether its player is signed in to an account, whose name the log then uses for them as well. */
 	readonly isSignedIn: (seat: SeatId) => boolean
 	/** None for a guest or a bot, whom the seat's colour alone marks. */
 	readonly picture: (seat: SeatId) => Option.Option<string>
@@ -16,7 +16,7 @@ export type People = {
 
 /**
  * What the game log calls each seat. A signed-in player reads their name in their own log too, and
- * a guest, whose name was drawn for them, reads "You".
+ * a guest reads "You".
  */
 export const logNames =
 	(viewer: SeatId) =>

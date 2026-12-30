@@ -1,5 +1,5 @@
-import { AvatarKey } from "@settle/protocol"
-import { Array, Option, pipe, Schema, String as Str } from "effect"
+import { AvatarKey, cleanName } from "@settle/protocol"
+import { Array, Option, Schema, String as Str } from "effect"
 
 /**
  * Where Discord keeps a player's picture, below its image host and without the extension. It names
@@ -11,7 +11,7 @@ export const Avatar = Schema.String.check(
 
 export type Avatar = typeof Avatar.Type
 
-/** A player as the others at the table see them, set as they sit down: from their account, or drawn for a guest. */
+/** A player as the others at the table see them, set as they sit down. A guest may change their name until the game starts. */
 export const Profile = Schema.Struct({
 	name: Schema.NonEmptyString,
 	avatar: Schema.Option(Avatar),
@@ -60,17 +60,7 @@ const nameLimit = 20
 
 /** `name` without what could garble the words around it, and cut to fit a seat. */
 const seatName = (name: string) => {
-	const clean = pipe(
-		name,
-		// Line breaks, and marks that are invisible or turn the text around.
-		Str.replaceAll(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " "),
-		Str.replaceAll(/\p{Cf}/gu, ""),
-		// Accents piled up until they cover the lines above and below.
-		Str.replaceAll(/(\p{M}{2})\p{M}+/gu, "$1"),
-		Str.replaceAll(/\s+/gu, " "),
-		Str.trim,
-	)
-
+	const clean = cleanName(name)
 	const characters = Array.fromIterable(clean)
 
 	return characters.length > nameLimit

@@ -12,6 +12,7 @@ import {
 } from "@settle/game-engine"
 import { Board, Resource } from "@settle/game-model"
 import { Record, Schema } from "effect"
+import { GuestName } from "./guest-name"
 
 /** Client-chosen correlation number echoed by `Accepted` and `Rejected`. */
 export const MessageId = Schema.Int.check(
@@ -200,7 +201,24 @@ export const BlockTrades = Schema.Struct({
 
 export type BlockTrades = typeof BlockTrades.Type
 
-export const ClientMessage = Schema.Union([Submit, Start, Remove, AddBot, Configure, BlockTrades])
+/** A guest changes their name, in the lobby. The room keeps the number they have. */
+export const Rename = Schema.Struct({
+	kind: Schema.Literal("rename"),
+	id: MessageId,
+	name: GuestName,
+})
+
+export type Rename = typeof Rename.Type
+
+export const ClientMessage = Schema.Union([
+	Submit,
+	Start,
+	Remove,
+	AddBot,
+	Configure,
+	BlockTrades,
+	Rename,
+])
 
 export type ClientMessage = typeof ClientMessage.Type
 
@@ -213,6 +231,8 @@ export const Rejection = Schema.Union([
 			"not-host",
 			"roster",
 			"not-removable",
+			/** A rename from a player whose name is their account's. */
+			"not-guest",
 			/** No seat is free for a bot. */
 			"full",
 			"wrong-phase",
@@ -281,12 +301,12 @@ export const AvatarKey = Schema.String.check(Schema.isPattern(new RegExp(`^${ava
 
 export type AvatarKey = typeof AvatarKey.Type
 
-/** A player as the table shows them: by their account, or by the name a guest was given. A bot has none, and goes by its colour. */
+/** A player as the table shows them: by their account, or by a guest's name and number, such as `Bob#1234`. A bot has none, and goes by its colour. */
 export const SeatProfile = Schema.Struct({
 	seat: SeatId,
 	name: Schema.String.check(Schema.isBetweenLength(1, 64)),
 	avatar: Schema.Option(AvatarKey),
-	/** Whether the name was drawn for a player without an account. */
+	/** Whether the player has no account. Only such a player may change their name, in the lobby. */
 	guest: Schema.Boolean,
 })
 
@@ -303,7 +323,7 @@ export type SeatProfile = typeof SeatProfile.Type
  * every phase; it is the only place a client learns which they are, and none of
  * them is ever absent. Lobbies have no clocks and no absent seats; a finished
  * game has no clocks and keeps its absent seats. `profiles` lists the players
- * by name; a guest's was drawn when they took their seat. `settings` are the ones the
+ * by name; a guest may change theirs until the game starts. `settings` are the ones the
  * host chose, which stand once the game starts. `blocked` is private: the seats whose
  * trade offers this viewer blocks, which no other seat is told.
  */

@@ -3,7 +3,7 @@ import { Array, Effect, Layer } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { describe, expect, it } from "vite-plus/test"
 import { cryptoLayer } from "../secrets"
-import { randomGuestName } from "./guest-name"
+import { randomGuestName, renumbered } from "./guest-name"
 
 /** Every random byte is `byte`. */
 const always = (byte: number) =>
@@ -30,4 +30,10 @@ describe("a guest's name", () => {
 			Effect.provide(always(0)),
 			Effect.runPromise,
 		))
+
+	it("keeps its number unless another in the room has the same name and number", () => {
+		expect(renumbered({ name: "Bob#1234", others: ["Bob#1235", "Ada#1234"] })).toBe("Bob#1234")
+		expect(renumbered({ name: "Bob#1234", others: ["bob#1234", "Bob#1235"] })).toBe("Bob#1236")
+		expect(renumbered({ name: "Bob#9999", others: ["Bob#9999"] })).toBe("Bob#0000")
+	})
 })

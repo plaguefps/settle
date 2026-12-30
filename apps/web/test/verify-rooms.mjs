@@ -457,6 +457,25 @@ const reloadWithoutFirstSocket = page =>
 		yield* record("reload-without-first-socket", { you })
 	})
 
+/**
+ * A guest changes their name in the lobby, and everyone sees it.
+ * The name is plain ASCII: Playwright misreads any other letter in the frames of a Firefox page.
+ */
+const renames = (page, host) =>
+	Effect.gen(function* () {
+		const number = nameOf(page, "C").slice(-5)
+		yield* p(() => page.locator("#rename-open").click())
+		yield* p(() => page.locator("#rename").fill("Zoe"))
+		yield* p(() => page.keyboard.press("Enter"))
+		yield* p(() => page.locator("#rename").waitFor({ state: "detached" }))
+		yield* p(() =>
+			host.locator("#seat-C [data-slot=player]", { hasText: `Zoe${number}` }).waitFor(),
+		)
+		yield* until("the guest sees their new name", () => nameOf(page, "C") === `Zoe${number}`)
+		const focused = yield* p(() => page.evaluate(() => document.activeElement?.id))
+		assert.equal(focused, "rename-open", "the focus is back on the name")
+	})
+
 /** The host sets how many points win, with the slider's keys, and waits until every guest is told. */
 const choosePoints = (seats, points) =>
 	Effect.gen(function* () {
@@ -517,6 +536,7 @@ const openRoom = (browser, count, prepare = () => Effect.void) =>
 		if (journey === "setup" && count === 3) {
 			yield* arrowsSetVolume(host, seats[1].page)
 			yield* reloadWithoutFirstSocket(host)
+			yield* renames(seats[2].page, host)
 		}
 
 		yield* prepare(seats)

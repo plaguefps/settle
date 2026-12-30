@@ -27,6 +27,7 @@ import {
 } from "@settle/game-engine"
 import { Board, type Resource } from "@settle/game-model"
 import {
+	chosenPart,
 	type ClientMessage,
 	LastAction,
 	Millis,
@@ -38,8 +39,19 @@ import {
 	type SeatProfile,
 	standardSettings,
 } from "@settle/protocol"
-import { Array, Context, Effect, Number as Num, Option, Record, Result, Schema } from "effect"
+import {
+	Array,
+	Context,
+	Effect,
+	Number as Num,
+	Option,
+	Record,
+	Result,
+	Schema,
+	String as Str,
+} from "effect"
 import { Mac } from "effect/crypto"
+import { renumbered } from "../../auth/guest-name"
 import { avatarKey, Profile, type Sender } from "../../auth/profile"
 import { absentOf, blockedBy, idleClock, LegacyRoomClock, openOffer, RoomClock } from "./clock"
 
@@ -72,7 +84,7 @@ export const PlayerSeat = Schema.Struct({
 	hash: SecretHash,
 	/** The id of the player's account, or none for a guest. It is in no view. */
 	account: Schema.Option(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeedNone)),
-	/** How the player shows, set as they sat down. None in records from before guests had names. */
+	/** How the player shows, set as they sat down, or by a guest in the lobby since. None in records from before guests had names. */
 	profile: Schema.Option(Profile).pipe(Schema.withDecodingDefaultKey(Effect.succeedNone)),
 	/** The seats whose trade offers the room declines for this player. Only their own view tells. */
 	blocked: Schema.Array(SeatId).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
@@ -406,6 +418,17 @@ export const profilesOf = (room: RoomState): ReadonlyArray<SeatProfile> =>
 		),
 	)
 
+/** What every player but the one in `seat` is called. */
+const othersNames = (room: RoomState, seat: SeatId) =>
+	Array.flatMap(playersOf(room), player =>
+		player.seat === seat
+			? []
+			: player.profile.pipe(
+					Option.map(({ name }) => name),
+					Option.toArray,
+				),
+	)
+
 /** The seat the next player or bot takes. */
 const lowestFreeSeat = (room: RoomState): Option.Option<SeatId> =>
 	Array.findFirst(roster, seat => !Array.some(room.seats, taken => taken.seat === seat))
@@ -476,11 +499,21 @@ export const claimSeat = ({
 	if (Option.isNone(free) || Array.some(playersOf(room), player => sameHash(player.hash, hash)))
 		return Result.fail({ kind: "seat-taken" })
 
+	const profile = Option.isSome(sender.account)
+		? sender.profile
+		: Option.map(sender.profile, profile => ({
+				...profile,
+				name: renumbered({ name: profile.name, others: othersNames(room, free.value) }),
+			}))
+
 	return Result.succeed({
 		room: {
 			...room,
 			version: next(room.version),
-			seats: [...room.seats, { kind: "player", seat: free.value, hash, blocked: [], ...sender }],
+			seats: [
+				...room.seats,
+				{ kind: "player", seat: free.value, hash, blocked: [], ...sender, profile },
+			],
 		},
 		seat: free.value,
 		fresh: true,
@@ -693,6 +726,39 @@ export const step = ({ room, seat, message }: StepInput): Result.Result<RoomStat
 			...room,
 			version: next(room.version),
 			seats: Array.filter(room.seats, claimed => claimed.seat !== message.seat),
+		})
+	}
+
+	if (message.kind === "rename") {
+		if (room.kind !== "lobby") return Result.fail({ kind: "wrong-phase" })
+
+		const guest = Array.findFirst(
+			playersOf(room),
+			player => player.seat === seat && Option.isNone(player.account),
+		)
+
+		if (Option.isNone(guest)) return Result.fail({ kind: "not-guest" })
+
+		// A guest seated before guests had names has no number to keep.
+		const number = guest.value.profile.pipe(
+			Option.map(({ name }) => Str.slice(chosenPart(name).length)(name)),
+			Option.filter(Str.isNonEmpty),
+			Option.getOrElse(() => "#0001"),
+		)
+
+		const name = renumbered({
+			name: `${message.name}${number}`,
+			others: othersNames(room, seat),
+		})
+
+		return Result.succeed({
+			...room,
+			version: next(room.version),
+			seats: Array.map(room.seats, taken =>
+				taken === guest.value
+					? { ...guest.value, profile: Option.some({ avatar: Option.none(), name }) }
+					: taken,
+			),
 		})
 	}
 

@@ -15,6 +15,7 @@ export {
 	AddBot,
 	Configure,
 	BlockTrades,
+	Rename,
 	ClientMessage,
 	Rejection,
 	Millis,
@@ -60,5 +61,14 @@ export {
 	RoomsGroup,
 	RoomsApi,
 } from "./rooms-api"
+
+export {
+	chosenPart,
+	cleanName,
+	GuestName,
+	guestNameIn,
+	guestNameLimit,
+	type GuestNameProblem,
+} from "./guest-name"
 
 export { Account, AccountsGroup, AccountsApi, authPath, SignInProvider } from "./accounts-api"

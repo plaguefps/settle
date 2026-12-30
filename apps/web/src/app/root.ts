@@ -10,7 +10,9 @@ import {
 	type TurnRejection,
 } from "@settle/game-engine"
 import {
+	chosenPart,
 	ClientMessage,
+	guestNameIn,
 	MessageId,
 	type Rejection,
 	inactiveClose,
@@ -22,7 +24,7 @@ import {
 	RoomSnapshot,
 	type RoomStage,
 } from "@settle/protocol"
-import { Array, type Cause, Duration, Effect, Match, Option, Layer, Schema } from "effect"
+import { Array, type Cause, Duration, Effect, Match, Option, Layer, Result, Schema } from "effect"
 import { HttpClient } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { Command, Component } from "effect/ui"
@@ -60,6 +62,7 @@ import {
 	waitsOnViewer,
 } from "./events/log"
 import { Harvest, harvestOf, newsOf, quietNews, ShowNews, showNewsLayer } from "./events/news"
+import { problemText } from "./guest-name"
 import { BuildKind, Message, SliderSetting } from "./message"
 import {
 	ActionPanel,
@@ -212,6 +215,10 @@ export const AppModel = Schema.Struct({
 	refusals: Schema.Struct({ unopened: Schema.Int, confirmed: Schema.Boolean }),
 	/** How loud this browser plays the sound effects. */
 	sound: SoundSettings,
+	/** What a guest in the lobby typed as their new name, while they change it. */
+	renaming: Schema.Option(
+		Schema.Struct({ text: Schema.String, problem: Schema.Option(Schema.String) }),
+	),
 })
 
 export type AppModel = typeof AppModel.Type
@@ -265,6 +272,7 @@ export const initApp = ({ origin, code }: InitAppInput): AppModel => ({
 	notice: Option.none(),
 	refusals: noRefusals,
 	sound: standardSound,
+	renaming: Option.none(),
 })
 
 /** What the room connection needs from the model, if anything. */
@@ -675,6 +683,7 @@ const rejectionText = (reason: Rejection, names: Names) =>
 			"wrong-seat": () => "That was not your move to make.",
 			"not-host": () => `Only ${names(host)}, the host, can do that.`,
 			"not-removable": () => "Only another taken seat can be removed.",
+			"not-guest": () => "You go by your account's name.",
 			"settings-changed": () =>
 				"The rules changed just before you started. Check them, then start again.",
 			full: () => "Every seat in this room is taken, so no bot can join.",
@@ -1008,6 +1017,8 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 					Option.exists(model.configuring, asked => !settingsEqual(asked, settings))),
 		),
 		sliding: sliding => (snapshot.stage.kind === "lobby" ? sliding : []),
+		// The names stand once the game starts.
+		renaming: Option.filter(() => snapshot.stage.kind === "lobby"),
 		buildKind: Option.none(),
 		tapped: Option.none(),
 		lastRoll: lastRoll =>
@@ -1087,9 +1098,54 @@ const audition = (sound: SoundSettings) => (isAudible(sound) ? [TryVolume.make()
 const chooseSound = (step: Next, sound: SoundSettings) =>
 	step.evolve({ sound }).run(SetSound.make({ settings: sound }), ...audition(sound))
 
+/** What the seat of this tab's player is called now, without the number. */
+const ownName = ({ held }: AppModel) =>
+	held.pipe(
+		Option.flatMap(({ profiles, stage }) =>
+			Array.findFirst(profiles, ({ seat }) => seat === stage.viewer),
+		),
+		Option.map(({ name }) => chosenPart(name)),
+		Option.getOrElse(() => ""),
+	)
+
 /** The root's update: one handler per message, each returning the next Model or a step. */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- Effect UI calls an update with its `$` and message.
 export const updateApp = AppDef.update({
+	ToggledRename: ($, { open }) =>
+		// The slip reports again once it has opened, by when the player may have typed.
+		open && Option.isSome($.model.renaming)
+			? $.model
+			: $.evolve({
+					renaming: open
+						? Option.some({ text: ownName($.model), problem: Option.none() })
+						: Option.none(),
+				}),
+	TypedRename: ($, { text }) =>
+		$.evolve({ renaming: Option.map(() => ({ text, problem: Option.none() })) }),
+	SubmittedRename: $ => {
+		const { renaming, connection, nextId } = $.model
+
+		if (Option.isNone(renaming)) return $.model
+
+		const refuse = (problem: string) =>
+			$.evolve({ renaming: Option.map(slip => ({ ...slip, problem: Option.some(problem) })) })
+
+		return Result.match(guestNameIn(renaming.value.text), {
+			onFailure: problem => refuse(problemText(problem)),
+			onSuccess: name => {
+				if (name === ownName($.model)) return $.evolve({ renaming: Option.none() })
+
+				if (connection.kind !== "open") return refuse(notConnectedText)
+
+				// Nothing waits for its answer: the next view shows the name.
+				return $.evolve({
+					nextId: nextId + 1,
+					placementError: Option.none(),
+					renaming: Option.none(),
+				}).run(SendFrame.make({ message: { kind: "rename", id: nextId, name } }))
+			},
+		})
+	},
 	ClickedCreateRoom: $ =>
 		Option.isSome($.model.code) || $.model.requesting
 			? $.model
@@ -1413,6 +1469,7 @@ export const updateApp = AppDef.update({
 				connection: { kind: "stopped", reason: "removed" },
 				seat: Option.none(),
 				held: Option.none(),
+				renaming: Option.none(),
 				pending: Option.none(),
 				...noSettings,
 				placementError: Option.none(),

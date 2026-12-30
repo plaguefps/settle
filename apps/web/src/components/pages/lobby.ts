@@ -14,6 +14,7 @@ import { pressable } from "../ui/pressable"
 import { seatMark } from "../ui/seat-mark"
 import { seatName } from "../ui/seat-name"
 import { button, focusRing, note, paper } from "../ui/styles"
+import { renamePopover, youAre } from "./rename"
 import { isStandard, settingTiles } from "./settings"
 
 /** Whether the taken seats can start a game: the first three, or all four. */
@@ -74,12 +75,14 @@ type LobbyInput = {
 }
 
 type SeatInput = Pick<LobbyInput, "lobby" | "bots" | "people" | "h"> & {
+	readonly renaming: AppModel["renaming"]
 	readonly seat: LobbyStage["seats"][number]
 	readonly busy: boolean
 }
 
 /** Who sits in a chair. */
-const taken = ({ seat: { id }, lobby, bots, people: { names, picture }, busy, h }: SeatInput) => {
+const taken = ({ seat: { id }, lobby, bots, people, renaming, busy, h }: SeatInput) => {
+	const { names, picture, isSignedIn } = people
 	const you = id === lobby.viewer
 
 	const role =
@@ -102,22 +105,17 @@ const taken = ({ seat: { id }, lobby, bots, people: { names, picture }, busy, h 
 			...(Option.isSome(picture(id))
 				? [seatMark({ color: seatColors[id], picture: picture(id), over: false, h })]
 				: []),
-			h.span.class(cn("grid min-w-0 flex-1 gap-0.5")).children(
-				h.span
-					.attr("data-slot", you ? "you" : "player")
-					.class(cn("line-clamp-2 leading-tight wrap-anywhere"))
-					.children(
-						...(you
-							? [
-									h.span
-										.class(cn("block text-14 leading-tight font-medium text-soft"))
-										.children("You are "),
-								]
-							: []),
-						...seatName({ name: names(id), h }),
-					),
-				...(you ? [] : shownRole),
-			),
+			!you
+				? h.span.class(cn("grid min-w-0 flex-1 gap-0.5")).children(
+						h.span
+							.attr("data-slot", "player")
+							.class(cn("line-clamp-2 leading-tight wrap-anywhere"))
+							.children(...seatName({ name: names(id), h })),
+						...shownRole,
+					)
+				: isSignedIn(id)
+					? h.span.class(cn("min-w-0 flex-1")).children(youAre({ name: names(id), h }))
+					: renamePopover({ name: names(id), renaming, h }),
 			...(you ? shownRole : []),
 			...(lobby.viewer === lobby.host && !you
 				? [
@@ -260,7 +258,7 @@ export const lobbyPage = ({
 									.class(seatPlace({ seat: seat.id }))
 									.children(
 										seat.claimed
-											? taken({ seat, lobby, bots, people, busy, h })
+											? taken({ seat, lobby, bots, people, renaming: model.renaming, busy, h })
 											: h.span
 													.key("open")
 													.class(

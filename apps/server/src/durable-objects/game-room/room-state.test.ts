@@ -27,6 +27,7 @@ import {
 	heldSeat,
 	holds,
 	createRoom,
+	profilesOf,
 	Entropy,
 	readStored,
 	Playing,
@@ -1788,5 +1789,62 @@ describe("one seat for each account", () => {
 
 		expect(ask(joined, ada)).toEqual(Result.fail({ kind: "moved" }))
 		expect(ask(joined, guest)).toEqual(Result.fail({ kind: "no-seat" }))
+	})
+})
+
+describe("a guest's name", () => {
+	const seated = (name: string, account = Option.none<string>()) => ({
+		account,
+		profile: Option.some({ name, avatar: Option.none() }),
+	})
+
+	const hashes = Array.map(["a", "b", "c", "d"], Str.repeat(64))
+
+	const roomOf = (...senders: ReadonlyArray<ReturnType<typeof seated>>) =>
+		Array.reduce(
+			Array.drop(senders, 1),
+			createRoom({ board, hash: hashes[0]!, sender: senders[0]! }),
+			(room, sender, index) =>
+				unwrap(claimSeat({ room, hash: hashes[index + 1]!, held: [], sender })).room,
+		)
+
+	const named = (room: RoomState) => Array.map(profilesOf(room), ({ name }) => name)
+
+	const rename = (room: RoomState, seat: SeatId, name: string) =>
+		step({ room, seat, message: { kind: "rename", id: 1, name } })
+
+	it("gets another number where someone has the same name and number", () => {
+		expect(named(roomOf(seated("Bob#0007"), seated("bob#0007"), seated("Ada#0007")))).toEqual([
+			"Bob#0007",
+			"bob#0008",
+			"Ada#0007",
+		])
+	})
+
+	it("changes in the lobby as the next version, and keeps its number", () => {
+		const room = roomOf(seated("Bob#0007"), seated("Ada#1234"))
+		const renamed = unwrap(rename(room, "B", "Zoë"))
+
+		expect(named(renamed)).toEqual(["Bob#0007", "Zoë#1234"])
+		expect(renamed.version).toBe(room.version + 1)
+		expect(
+			named(unwrap(rename(roomOf(seated("Bob#0007"), seated("Ada#0007")), "B", "Bob"))),
+		).toEqual(["Bob#0007", "Bob#0008"])
+		// Their own name in other letters is no clash.
+		expect(named(unwrap(rename(room, "A", "BOB")))).toEqual(["BOB#0007", "Ada#1234"])
+	})
+
+	it("does not change for an account, a bot's seat, or a running game", () => {
+		const room = roomOf(seated("Bob#0007"), seated("Ada", Option.some("account-ada")))
+		const full = unwrap(step({ room, seat: "A", message: { kind: "add-bot", id: 1 } }))
+
+		expect(rename(full, "B", "Zoë")).toEqual(Result.fail({ kind: "not-guest" }))
+		expect(rename(full, "C", "Zoë")).toEqual(Result.fail({ kind: "not-guest" }))
+
+		const started = unwrap(
+			step({ room: full, seat: "A", message: { kind: "start", id: 2, settings: Option.none() } }),
+		)
+
+		expect(rename(started, "A", "Zoë")).toEqual(Result.fail({ kind: "wrong-phase" }))
 	})
 })

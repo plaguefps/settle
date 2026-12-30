@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: voidzero-dev/setup-vp@v1.23.1
+      - uses: voidzero-dev/setup-vp@v1.23.3
         with:
           cache: true
           run-install: false
@@ -50,7 +50,7 @@ jobs:
     # The browsers and the system packages they need, already installed: Ubuntu's package mirror is at times
     # too slow to finish in the job's time. The version must be the one of `playwright-core`.
     container:
-      image: mcr.microsoft.com/playwright:v1.66.0-resolute
+      image: mcr.microsoft.com/playwright:v1.66.1-resolute
       # The runner's own user, who owns the home folder. Firefox does not start as root in another user's.
       options: --user 1001 --ipc=host
       # The image has no `xz`, which unpacks the database server, so it borrows the runner's. Both are Ubuntu 26.04.
@@ -60,7 +60,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: voidzero-dev/setup-vp@v1.23.1
+      - uses: voidzero-dev/setup-vp@v1.23.3
         with:
           cache: true
           run-install: false

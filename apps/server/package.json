@@ -31,6 +31,6 @@
 		"@effect/vitest": "4.2.3",
 		"@settle/tsconfig": "workspace:*",
 		"drizzle-kit": "1.0.0-rc.5",
-		"vite-plus": "1.10.0"
+		"vite-plus": "1.12.0"
 	}
 }

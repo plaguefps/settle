@@ -526,13 +526,10 @@ export const reconcile = ({ room, clock, now, rules, moved, bonus }: ReconcileIn
 	const armSide = (current: PendingSide) =>
 		clock.side.pipe(
 			Option.filter(stored => sideEqual(stored.key, current.key)),
-			Option.match({
-				onNone: () => ({
-					key: current.key,
-					deadline: now + sideBudget(rules)(current.key.decision),
-				}),
-				onSome: stored => stored,
-			}),
+			Option.getOrElse(() => ({
+				key: current.key,
+				deadline: now + sideBudget(rules)(current.key.decision),
+			})),
 		)
 
 	// A sub-decision runs a clock only while some seat the bot does not answer for owes it.

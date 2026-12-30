@@ -54,6 +54,7 @@ import {
 	describeChange,
 	line,
 	LogEntry,
+	offerOf,
 	placedKeys,
 	rollOf,
 	waitsOnViewer,
@@ -918,7 +919,8 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 	if (!isNewer({ held: model.held, incoming: snapshot })) {
 		// The room rearms clocks without a new version when it reloads an older room, retries a move
 		// it could not make, or a seat joins again; the held snapshot keeps its state and takes the new
-		// clocks and absent seats.
+		// clocks and absent seats. Nor has a block one: it takes an open offer from this seat's own
+		// view, or gives it back.
 		if (
 			!Option.exists(
 				model.held,
@@ -928,10 +930,21 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 		)
 			return step
 
-		const clockReset = Option.exists(model.held, held => !clocksEqual(held.clocks, snapshot.clocks))
+		const clockReset = Option.exists(model.held, held => !sameClocks(held.clocks, snapshot.clocks))
+
+		const asked =
+			Option.exists(model.held, ({ stage }) => !waitsOnViewer(stage)) &&
+			waitsOnViewer(snapshot.stage)
 
 		const updated = step.evolve({
-			held: Option.map(held => ({ ...held, clocks: snapshot.clocks, absent: snapshot.absent })),
+			held: Option.map(held => ({
+				...held,
+				stage: snapshot.stage,
+				// A clock that was not set anew goes on where the page has it.
+				clocks: clockReset ? snapshot.clocks : held.clocks,
+				absent: snapshot.absent,
+				blocked: snapshot.blocked,
+			})),
 			log: appendLog(absence),
 		})
 
@@ -943,6 +956,7 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 		})
 
 		return updated.run(
+			...(asked ? [focusFor(snapshot.stage)] : []),
 			...(hadTimer && clockReset ? [StopSound.make({ sound: "timer-ending" })] : []),
 			...Option.match(quiet, {
 				onNone: () => [],
@@ -1034,11 +1048,25 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 
 const clocksEqual = Schema.toEquivalence(RoomSnapshot.fields.clocks)
 
+/** Whether the clocks run out when they did before. The time left is always less by the next view. */
+const sameClocks = (held: RoomSnapshot["clocks"], incoming: RoomSnapshot["clocks"]) => {
+	const settled = Array.map(({ timer, ...clock }: RoomSnapshot["clocks"][number]) => ({
+		...clock,
+		timer: timer.kind === "running" ? { ...timer, left: 0 } : timer,
+	}))
+
+	return clocksEqual(settled(held), settled(incoming))
+}
+
 const absentEqual = Schema.toEquivalence(RoomSnapshot.fields.absent)
 
-/** The public room status a snapshot carries beside its game state: the clocks and the absent seats. */
+const blockedEqual = Schema.toEquivalence(RoomSnapshot.fields.blocked)
+
+/** What a snapshot carries beside its game state: the clocks, the absent seats and the blocked ones. */
 const sameStatus = (held: RoomSnapshot, incoming: RoomSnapshot) =>
-	clocksEqual(held.clocks, incoming.clocks) && absentEqual(held.absent, incoming.absent)
+	sameClocks(held.clocks, incoming.clocks) &&
+	absentEqual(held.absent, incoming.absent) &&
+	blockedEqual(held.blocked, incoming.blocked)
 
 const reply = (model: AppModel, id: Option.Option<number>) =>
 	Option.isSome(id) && Option.exists(model.pending, pending => pending === id.value)
@@ -1515,6 +1543,29 @@ export const updateApp = AppDef.update({
 	},
 	AttemptedTurn: ($, { attempt }) => submit($, attempt),
 	AttemptedPlacement: ($, { attempt }) => submit($, attempt.attempt),
+	BlockedTrades: ($, { seats, blocked }) => {
+		const { connection, held, nextId } = $.model
+
+		if (connection.kind !== "open") return error($, notConnectedText)
+
+		// No move of the game, so nothing waits for its answer: the next view shows the block.
+		const sent = $.evolve({ nextId: nextId + 1, placementError: Option.none() }).run(
+			SendFrame.make({ message: { kind: "block-trades", id: nextId, seats, blocked } }),
+		)
+
+		const closesOffer =
+			blocked &&
+			Option.exists(
+				held,
+				({ stage }) =>
+					stage.kind === "playing" &&
+					stage.view.turn.kind === "responding" &&
+					Option.exists(offerOf(stage.view), ({ from }) => seats.includes(from)),
+			)
+
+		// The offer goes, and with it the button that was pressed on it.
+		return closesOffer ? sent.run(focusOn(ActionPanel)) : sent
+	},
 	ClickedPiece: ($, { kind }) =>
 		Option.contains($.model.buildKind, kind)
 			? $.evolve({ buildKind: Option.none() })

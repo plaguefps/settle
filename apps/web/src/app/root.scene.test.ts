@@ -1,6 +1,8 @@
 import {
 	attemptTurn,
+	createSetup,
 	projectFor,
+	projectPlacement,
 	type Game,
 	type SeatId,
 	type TradeResponse,
@@ -11,6 +13,7 @@ import { Array, Effect, Option } from "effect"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { Scene } from "effect/ui/testing"
 import { expect as assert, describe, it } from "vite-plus/test"
+import { focusing } from "../../test/fakes/fake-room"
 import { developmentGame } from "../../test/fixtures/development-fixture"
 import { purchaseGame } from "../../test/fixtures/game-fixture"
 import {
@@ -24,10 +27,12 @@ import {
 	seatedWith,
 	victimGame,
 } from "../../test/fixtures/room-fixture"
+import { victoryGame } from "../../test/fixtures/victory-fixture"
 import { css, sceneOf, text, type Tab } from "../../test/harness/scene"
 import { ClockPanel } from "../components/table/clock"
 import { colorName } from "../lib/wording"
 import { Message } from "./message"
+import { ActionPanel } from "./refs"
 import {
 	ClaimSeat,
 	CreateRoom,
@@ -37,6 +42,7 @@ import {
 	probeAfter,
 	ProbeSeat,
 	removedText,
+	SendFrame,
 	type AppModel,
 } from "./root"
 
@@ -990,6 +996,82 @@ describe("trade", () => {
 				),
 			)
 		})
+
+	const sends = (seats: ReadonlyArray<SeatId>, blocked: boolean) => (s: Tab) =>
+		s
+			.expectHas(SendFrame.make({ message: { kind: "block-trades", id: 1, seats, blocked } }))
+			.resolve(SendFrame, Message.SentFrame({ id: 1 }))
+
+	/** Seat B's page while it blocks `blocked`. */
+	const blocking = (game: Game, blocked: ReadonlyArray<SeatId>) =>
+		seatedWith({ ...frameOf({ game, viewer: "B", version: 7 }), blocked })
+
+	it("blocks one player from their place, and everyone from the corner, with one press each", () => {
+		run(blocking(purchaseGame(), []), s =>
+			s
+				.expect(css("#block-B"))
+				.toBeAbsent()
+				.expect(css("#block-C"))
+				.toHaveAttribute("aria-label", "Block Orange's trades")
+				.click(css("#block-A"))
+				.pipe(sends(["A"], true)),
+		)
+
+		// The rest are blocked too, not the one let through.
+		run(blocking(purchaseGame(), ["A"]), s =>
+			s
+				.expect(css("#block-C"))
+				.toHaveAttribute("aria-label", "Block Orange's trades")
+				.expect(css("#block-all"))
+				.toHaveText("Block all trades")
+				.click(css("#block-all"))
+				.pipe(sends(["A", "C"], true)),
+		)
+
+		run(blocking(purchaseGame(), ["A"]), s =>
+			s
+				.expect(css("#block-A"))
+				.toHaveAttribute("aria-label", "Unblock Red's trades")
+				.click(css("#block-A"))
+				.pipe(sends(["A"], false)),
+		)
+
+		run(blocking(purchaseGame(), ["A", "C"]), s =>
+			s
+				.expect(css("#block-all"))
+				.toHaveText("Unblock all trades")
+				.click(css("#block-all"))
+				.pipe(sends(["A", "C"], false)),
+		)
+	})
+
+	it("blocks from the offer itself, while it waits for an answer", () => {
+		for (const [id, words, seats] of [
+			["offer-block", "Block Red", ["A"]],
+			["offer-block-all", "Block everyone", ["A", "C"]],
+		] as const)
+			run(at(offerGame(), "B"), s =>
+				s
+					.expect(css(`#${id}`))
+					.toHaveText(words)
+					.click(css(`#${id}`))
+					.pipe(sends(seats, true), focusing(ActionPanel)),
+			)
+
+		run(answeredBy({ kind: "declined" }), s => s.expect(css("#offer-block")).toBeAbsent())
+	})
+
+	it("has nothing to block before play and after it", () => {
+		const setup = createSetup({ board, seatCount: 3, generation: 0 })
+
+		const placing = seatedWith({
+			...frameOf({ game: rollGame, viewer: "B", version: 7 }),
+			stage: { kind: "setup", viewer: "B", board, view: projectPlacement({ setup, viewer: "B" }) },
+		})
+
+		for (const model of [placing, at(victoryGame(), "B")])
+			run(model, s => s.expect(css("#block-A")).toBeAbsent().expect(css("#block-all")).toBeAbsent())
+	})
 
 	it("keeps every fixture view to its own seat", () => {
 		for (const game of [discardGame(), robberGame(), victimGame(), offerGame()])

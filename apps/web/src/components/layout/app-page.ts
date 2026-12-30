@@ -1,16 +1,17 @@
-import type { Message } from "../../app/message"
 import type { Html } from "effect/ui/html"
 import { type SeatId } from "@settle/game-engine"
 import { type DecisionClock, type LobbyStage, type RoomSettings } from "@settle/protocol"
-import { Option, String as Str } from "effect"
+import { Array, Option, String as Str } from "effect"
+import { Message } from "../../app/message"
 import { type People, peopleOf } from "../../app/people"
 import { type AppModel, shownSettings } from "../../app/root"
-import { screenOf } from "../../app/table/screen"
+import { othersOf, screenOf, type Screen } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
 import { homePage } from "../pages/home"
 import { lobbyPage } from "../pages/lobby"
 import { ClockPanel, clocksKey } from "../table/clock"
 import { tableSection } from "../table/table"
+import { pressable } from "../ui/pressable"
 import { cornerButton } from "../ui/styles"
 import { gameLog, gameLogPopover } from "./game-log"
 import { soundPopover } from "./sound"
@@ -37,13 +38,35 @@ const lobbyOf = (model: AppModel): Option.Option<HeldLobby> =>
 			: Option.none(),
 	)
 
+/** Stops every offer from reaching this player, or lets them all through again, while the game runs. */
+const blockAll = ({ table, blocked }: Screen, h: Html.H<Message>) => {
+	if (table.kind !== "playing" || !table.running) return []
+
+	const seats = othersOf(table.view)
+	const all = Array.every(seats, seat => blocked.includes(seat))
+
+	return [
+		pressable({
+			element: h.button
+				.key("block-all")
+				.id("block-all")
+				// A line of its own, clear of the player across the table.
+				.class(
+					cn(cornerButton, "not-phone:absolute not-phone:top-full not-phone:left-0 tablet:-mt-1.5"),
+				),
+			disabled: false,
+			onPress: Message.BlockedTrades({ seats, blocked: !all }),
+		}).children(all ? "Unblock all trades" : "Block all trades"),
+	]
+}
+
 /** The room's own controls: what happened so far, the sound, and the way out. */
 const corner = (model: AppModel, h: Html.H<Message>) =>
 	h.div
 		.attr("data-slot", "corner")
 		.class(
 			cn(
-				"absolute top-3.5 left-3.5 z-3 flex items-center links-under-sheet tablet:max-w-40 tablet:flex-wrap phone:static phone:area-corner phone:self-end phone:justify-self-center phone:pb-3",
+				"absolute top-3.5 left-3.5 z-3 flex items-center links-under-sheet tablet:max-w-40 tablet:flex-wrap phone:static phone:flex-wrap phone:justify-center phone:area-corner phone:self-end phone:justify-self-center phone:pb-3",
 			),
 		)
 		.children(
@@ -61,6 +84,7 @@ const corner = (model: AppModel, h: Html.H<Message>) =>
 			),
 			soundPopover({ sound: model.sound, open: model.soundOpen, h }),
 			h.a.key("leave-room").attr("href", "/").class(cornerButton).children("Leave Room"),
+			...Array.flatMap(Option.toArray(screenOf(model)), screen => blockAll(screen, h)),
 		)
 
 /** One key per view and clock set: a new one remounts the panel's countdown. */

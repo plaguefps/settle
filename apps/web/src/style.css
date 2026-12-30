@@ -509,11 +509,14 @@
 	}
 }
 
-/* A name under the picture and whatever stands beside it. */
+/* A name under the picture and whatever stands beside it. A button there keeps to the right. */
 @utility name-under {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	justify-items: center;
+	&:has(> button) {
+		grid-template-columns: repeat(2, minmax(0, 1fr)) 24px;
+	}
 	/* The two above it meet in the middle, however wide the name is. */
 	& > :first-child {
 		justify-self: end;

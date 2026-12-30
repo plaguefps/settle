@@ -6,7 +6,7 @@ import { Array, Option } from "effect"
 import { Message } from "../../app/message"
 import { TradeClose } from "../../app/refs"
 import { type Place } from "../../app/table/places"
-import { type Screen } from "../../app/table/screen"
+import { othersOf, type Screen } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
 import { formatCards, lackingWords, seatColors } from "../../lib/wording"
 import { Countdown } from "../table/clock"
@@ -25,6 +25,7 @@ import {
 	paper,
 	slipLine,
 } from "../ui/styles"
+import { swapSign } from "../ui/swap-sign"
 import { type Draft, offerOf, questionOf } from "./trade"
 
 type Responding = Extract<PlayerTurn, { kind: "responding" }>
@@ -178,25 +179,6 @@ const side = ({ title, cards, hand, most, h }: SideInput) => {
 		)
 }
 
-const swapSign = (h: Html.H<Message>) =>
-	h.span
-		.key("swap")
-		.class(cn("offer-swap mt-8 grid flex-none place-items-center text-soft"))
-		.attr("aria-hidden", "true")
-		.children(
-			h.svg
-				.attrs({
-					viewBox: "0 0 24 24",
-					fill: "none",
-					stroke: "currentColor",
-					"stroke-width": "2.5",
-					"stroke-linecap": "round",
-					"stroke-linejoin": "round",
-				})
-				.class(cn("size-6"))
-				.children(h.path.attr("d", "M4 8h16M16 4l4 4-4 4M20 16H4M8 12l-4 4 4 4")),
-		)
-
 type WordsInput = {
 	readonly asked: Asked
 	/** What the table calls the player who offers. */
@@ -232,7 +214,10 @@ const terms = ({ asked, h }: Pick<WordsInput, "asked" | "h">) => {
 				.style({ "--units": String(units) })
 				.children(
 					side({ title: "You get", cards: give, hand: Option.none(), most, h }),
-					swapSign(h),
+					h.span
+						.key("swap")
+						.class(cn("offer-swap mt-8 grid flex-none place-items-center text-soft"))
+						.children(swapSign({ struck: false, h })),
 					side({ title: "You give", cards: receive, hand: Option.some(hand), most, h }),
 				),
 			...(reasons.length > 0
@@ -285,6 +270,41 @@ const answers = ({ asked: { turn, busy }, draft, h }: WordsInput) => [
 				}).children("Decline"),
 			]),
 ]
+
+type BlocksInput = Pick<WordsInput, "asked" | "name" | "h"> & {
+	/** Every other seat at the table. */
+	readonly others: ReadonlyArray<SeatId>
+}
+
+/** The way out of more offers like this one. Either turns this one down too. */
+const blocks = ({ asked: { offer }, name, others, h }: BlocksInput) =>
+	h.div
+		.key("blocks")
+		.class(cn("mt-1.5 flex items-center justify-center gap-1 lying:mt-0.5"))
+		.children(
+			...Array.map(
+				[
+					{ id: "offer-block", seats: [offer.from], who: name },
+					{ id: "offer-block-all", seats: others, who: "everyone" },
+				],
+				({ id, seats, who }) =>
+					pressable({
+						element: h.button
+							.key(id)
+							.id(id)
+							.class(
+								cn(
+									button({ tone: "quiet", size: "tight" }),
+									"text-16 text-soft",
+									// A long name gives way to the other button.
+									id === "offer-block" ? "min-w-0" : "flex-none",
+								),
+							),
+						disabled: false,
+						onPress: Message.BlockedTrades({ seats, blocked: true }),
+					}).children(h.span.class(cn("block truncate")).children(`Block ${who}`)),
+			),
+		)
 
 const band = cva(
 	// The pointer goes through to the mat's own edge, which a mouse drags it by.
@@ -494,6 +514,7 @@ export const offerMat = ({
 												.key("answers")
 												.class(cn(matActions, "flex-nowrap phone:*:flex-1"))
 												.children(...answers(input)),
+											blocks({ asked, name, others: othersOf(view), h }),
 										]
 									: answered(input)
 							},

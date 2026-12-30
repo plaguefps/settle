@@ -942,10 +942,20 @@
 	max-width: 5.4em;
 }
 
+/* A note keeps the room of the longest one it can show, which the consumer gives in `data-longest`. */
+@utility longest-note {
+	display: grid;
+	&::after {
+		content: attr(data-longest);
+		grid-area: 1 / 1;
+		visibility: hidden;
+	}
+}
+
 /* The robber stands by the house it may rob: the poor one, or with a friendly robber the next. */
 @utility robber-spot {
 	transform: translateX(62px);
-	transition: transform 420ms var(--ease-in-out);
+	transition: transform 280ms var(--ease-in-out);
 	[data-friendly="true"] & {
 		transform: translateX(212px);
 	}

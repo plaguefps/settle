@@ -421,6 +421,42 @@ const arrowsSetVolume = (page, guest) =>
 		yield* shows("80%")
 	})
 
+/**
+ * Reloads a seated tab, and has the server refuse the first socket it opens. The browser learns no
+ * more of that than of a lost network, and the tab returns to its seat without joining again.
+ */
+const reloadWithoutFirstSocket = page =>
+	Effect.gen(function* () {
+		const seated = yield* p(() => page.locator("[data-slot=you]").textContent())
+
+		yield* p(() =>
+			page.addInitScript(() => {
+				const Real = window.WebSocket
+
+				window.WebSocket = class extends Real {
+					constructor(url, protocols) {
+						const refuse =
+							/\/api\/rooms\//.test(url) && sessionStorage.getItem("refuse-socket") === "1"
+
+						if (refuse) sessionStorage.setItem("refuse-socket", "done")
+						// No room has this path, so the upgrade gets a 404.
+						super(refuse ? new URL("/api/refused", url) : url, protocols)
+					}
+				}
+			}),
+		)
+		yield* p(() => page.evaluate(() => sessionStorage.setItem("refuse-socket", "1")))
+		yield* p(() => page.reload())
+		yield* p(() => page.locator("[data-slot=you], #join-room").first().waitFor())
+		const refused = yield* p(() => page.evaluate(() => sessionStorage.getItem("refuse-socket")))
+		assert.equal(refused, "done", "the first socket after the reload was refused")
+		const joins = yield* p(() => page.locator("#join-room").count())
+		assert.equal(joins, 0, "a seated tab is not asked to join after its first socket fails")
+		const you = yield* p(() => page.locator("[data-slot=you]").textContent())
+		assert.equal(you, seated, "the tab has its seat back")
+		yield* record("reload-without-first-socket", { you })
+	})
+
 /** The host sets how many points win, with the slider's keys, and waits until every guest is told. */
 const choosePoints = (seats, points) =>
 	Effect.gen(function* () {
@@ -478,7 +514,10 @@ const openRoom = (browser, count, prepare = () => Effect.void) =>
 		if (browserName === "chromium" && journey === "setup" && count === 3)
 			yield* scrollsOverSliders(host, seats[1].page)
 
-		if (journey === "setup" && count === 3) yield* arrowsSetVolume(host, seats[1].page)
+		if (journey === "setup" && count === 3) {
+			yield* arrowsSetVolume(host, seats[1].page)
+			yield* reloadWithoutFirstSocket(host)
+		}
 
 		yield* prepare(seats)
 

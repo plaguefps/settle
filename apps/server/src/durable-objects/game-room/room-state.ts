@@ -394,9 +394,14 @@ export const playersOf = (room: RoomState): ReadonlyArray<PlayerSeat> =>
 
 /** The players' names and pictures, as every seat sees them. */
 export const profilesOf = (room: RoomState): ReadonlyArray<SeatProfile> =>
-	Array.flatMap(playersOf(room), ({ seat, profile }) =>
+	Array.flatMap(playersOf(room), ({ seat, account, profile }) =>
 		profile.pipe(
-			Option.map(({ name, avatar }) => ({ seat, name, avatar: Option.map(avatar, avatarKey) })),
+			Option.map(({ name, avatar }) => ({
+				seat,
+				name,
+				avatar: Option.map(avatar, avatarKey),
+				guest: Option.isNone(account),
+			})),
 			Option.toArray,
 		),
 	)

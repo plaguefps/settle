@@ -286,6 +286,8 @@ export const SeatProfile = Schema.Struct({
 	seat: SeatId,
 	name: Schema.String.check(Schema.isBetweenLength(1, 64)),
 	avatar: Schema.Option(AvatarKey),
+	/** Whether the name was drawn for a player without an account. */
+	guest: Schema.Boolean,
 })
 
 export type SeatProfile = typeof SeatProfile.Type

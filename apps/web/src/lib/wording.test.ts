@@ -11,7 +11,7 @@ const called = (names: Partial<Record<(typeof roster)[number], string>>) =>
 		namesOf(
 			Array.flatMap(roster, seat =>
 				Option.fromUndefinedOr(names[seat]).pipe(
-					Option.map(name => ({ seat, name, avatar: Option.none() })),
+					Option.map(name => ({ seat, name, avatar: Option.none(), guest: false })),
 					Option.toArray,
 				),
 			),

@@ -24,7 +24,7 @@ import { bank } from "./bank"
 import { diceSpot } from "./dice"
 import { flyingCards } from "./flights"
 import { finalScore } from "./score"
-import { playersOf, ownSeat, seat } from "./seats"
+import { blockAll, playersOf, ownSeat, seat } from "./seats"
 import { turnError, turnStatus } from "./turn-status"
 
 type SeenInput = { readonly screen: Screen; readonly h: Html.H<Message> }
@@ -176,7 +176,9 @@ const sides = <R = never>({ screen, center, trade, h }: SidesInput<R>) => {
 			.children(
 				...Array.map(own, player => pieceTray({ screen, player, h })),
 				center,
-				...Array.map(own, player => ownSeat({ player, trade, h })),
+				...Array.map(own, player =>
+					ownSeat({ player, trade, block: blockAll({ screen, beside: trade.length > 0, h }), h }),
+				),
 			),
 	)
 }

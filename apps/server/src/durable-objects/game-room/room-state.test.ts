@@ -93,6 +93,7 @@ const lobby = (seats: readonly SeatId[]): RoomState => {
 					kind: "player",
 					seat,
 					hash: hashOf(seat),
+					blocked: [],
 					...guest,
 				})),
 			}
@@ -457,6 +458,7 @@ describe("room view values", () => {
 							bots: [],
 							profiles: [],
 							settings: standardSettings,
+							blocked: [],
 							version: room.version,
 							stage: viewFor({ room, viewer }),
 						}),
@@ -518,6 +520,7 @@ describe("room view values", () => {
 						bots: [],
 						profiles: [],
 						settings: standardSettings,
+						blocked: [],
 						version: room.version,
 						stage: viewFor({ room, viewer }),
 					}),
@@ -618,6 +621,7 @@ describe("room discards", () => {
 				bots: [],
 				profiles: [],
 				settings: standardSettings,
+				blocked: [],
 				version: room.version,
 				stage: view,
 			})
@@ -849,6 +853,7 @@ describe("room seat authority", () => {
 						bots: [],
 						profiles: [],
 						settings: standardSettings,
+						blocked: [],
 						version: room.version,
 						stage,
 					}),
@@ -1517,7 +1522,7 @@ describe("room storage", () => {
 	})
 
 	it("fails closed on a record whose seats are not one player or bot each", () => {
-		const seated = (seats: string) => Str.replace(/"seats":\[.*?\]/, `"seats":${seats}`)(valid)
+		const seated = (seats: string) => Str.replace(/"seats":\[.*\]/, `"seats":${seats}`)(valid)
 
 		// The same splice with a sound roster still reads.
 		expect(
@@ -1697,6 +1702,7 @@ describe("room storage", () => {
 						bots: [],
 						profiles: [],
 						settings: standardSettings,
+						blocked: [],
 						version: rebuilt.room.version,
 						stage: after,
 					}),
@@ -1708,6 +1714,7 @@ describe("room storage", () => {
 						bots: [],
 						profiles: [],
 						settings: standardSettings,
+						blocked: [],
 						version: live.version,
 						stage: before,
 					}),

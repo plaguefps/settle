@@ -43,7 +43,7 @@ const corner = (model: AppModel, h: Html.H<Message>) =>
 		.attr("data-slot", "corner")
 		.class(
 			cn(
-				"absolute top-3.5 left-3.5 z-3 flex items-center links-under-sheet tablet:max-w-40 tablet:flex-wrap phone:static phone:area-corner phone:self-end phone:justify-self-center phone:pb-3",
+				"absolute top-3.5 left-3.5 z-3 flex items-center links-under-sheet tablet:max-w-40 tablet:flex-wrap phone:static phone:flex-wrap phone:justify-center phone:area-corner phone:self-end phone:justify-self-center phone:pb-3",
 			),
 		)
 		.children(

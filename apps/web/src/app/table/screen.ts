@@ -44,6 +44,8 @@ export type Screen = {
 	readonly bots: ReadonlyArray<SeatId>
 	/** The seats whose player is away. */
 	readonly absent: ReadonlyArray<SeatId>
+	/** The seats whose trade offers this player blocks. */
+	readonly blocked: ReadonlyArray<SeatId>
 	readonly people: People
 	/** The most cards a seat may hold through a seven. */
 	readonly cardLimit: number
@@ -66,6 +68,7 @@ export const screenOf = (model: AppModel): Option.Option<Screen> =>
 		const rest = {
 			bots,
 			absent,
+			blocked: snapshot.blocked,
 			people: peopleOf({ code: model.code, profiles: snapshot.profiles }),
 			cardLimit: snapshot.settings.cardLimit,
 			ui: model,
@@ -197,3 +200,10 @@ export const pointsOf =
 			).length
 		)
 	}
+
+/** The seats of the other players, whose offers this one may block. */
+export const othersOf = ({ own, seats }: PlayerView): ReadonlyArray<SeatId> =>
+	Array.filter(
+		Array.map(seats, ({ id }) => id),
+		id => id !== own.id,
+	)

@@ -1,5 +1,5 @@
 import type { RoomState } from "./room-state"
-import { projectSetup, SeatId, type TurnAttempt } from "@settle/game-engine"
+import { projectSetup, SeatId, type TradeOffer, type TurnAttempt } from "@settle/game-engine"
 import { type DecisionClock, Millis } from "@settle/protocol"
 import { Array, Context, Effect, Number as Num, Option, Order, Record, Schema } from "effect"
 
@@ -165,7 +165,8 @@ export type Timer = typeof Timer.Type
  * offered a trade to this turn: it asks each at most once, so its turn ends.
  * Rooms stored before it have asked none. `standIn` is when the bot next
  * answers a sub-decision a bot seat or an absent seat owes outside its own
- * turn: a discard or a reply to an offer. `idle` counts, for each player, the
+ * turn, a discard or a reply to an offer, or the room next declines an offer
+ * for a seat that blocks it. `idle` counts, for each player, the
  * turns of theirs that began since they last did anything; a seat not listed
  * has none. Rooms stored before it start counting from their next turn.
  */
@@ -242,6 +243,34 @@ export const playedByBot = (room: RoomState): ReadonlyArray<SeatId> => [
 	...absentOf(room),
 ]
 
+type SeatInRoom = {
+	readonly room: RoomState
+	readonly seat: SeatId
+}
+
+/** The seats whose trade offers the room declines for `seat`. A bot blocks nobody. */
+export const blockedBy = ({ room, seat }: SeatInRoom): ReadonlyArray<SeatId> =>
+	Array.flatMap(room.seats, taken =>
+		taken.kind === "player" && taken.seat === seat ? taken.blocked : [],
+	)
+
+/** The trade offer on the table, if there is one. */
+export const openOffer = (room: RoomState): Option.Option<TradeOffer> =>
+	room.kind === "playing" &&
+	room.game.progress.kind === "running" &&
+	room.game.progress.activity.kind === "ready"
+		? room.game.progress.activity.offer
+		: Option.none()
+
+/** Whether the room is about to decline the open offer for `seat`, which blocks the seat that made it. */
+export const blocksOffer = ({ room, seat }: SeatInRoom): boolean =>
+	Option.exists(
+		openOffer(room),
+		({ from, responses }) =>
+			blockedBy({ room, seat }).includes(from) &&
+			Array.some(responses, entry => entry.seat === seat && entry.response.kind === "pending"),
+	)
+
 type WithAbsentInput = {
 	readonly room: RoomState
 	readonly absent: ReadonlyArray<SeatId>
@@ -275,13 +304,8 @@ export const withClock = ({ room, clock }: RoomWithClock): RoomState =>
 const without = (clock: RoomClock, seat: SeatId) =>
 	Array.filter(clock.idle, idle => idle.seat !== seat)
 
-type MarkActiveInput = {
-	readonly room: RoomState
-	readonly seat: SeatId
-}
-
 /** `room` after `seat`'s player did something, on any turn. Unchanged when they were not idle. */
-export const markActive = ({ room, seat }: MarkActiveInput): RoomState => {
+export const markActive = ({ room, seat }: SeatInRoom): RoomState => {
 	const clock = clockOf(room)
 
 	return idleTurns({ clock, seat }) === 0
@@ -439,8 +463,9 @@ const tradeWaitsOnOfferor = (room: RoomState): boolean => {
 }
 
 /**
- * The seats the bot plays that owe a sub-decision outside a playout: a discard
- * or a reply to an offer. The seat the bot plays out answers its own
+ * The seats the room answers a sub-decision for outside a playout: the ones the
+ * bot plays, which owe a discard or a reply to an offer, and the ones that block
+ * the offer they owe a reply to. The seat the bot plays out answers its own
  * sub-decisions as part of that playout.
  */
 export const standInSeats = ({ room, clock }: RoomWithClock): ReadonlyArray<SeatId> => {
@@ -452,7 +477,11 @@ export const standInSeats = ({ room, clock }: RoomWithClock): ReadonlyArray<Seat
 
 	return Option.match(sideOf(room), {
 		onNone: () => [],
-		onSome: ({ seats }) => Array.filter(seats, seat => played.includes(seat) && !playedOut(seat)),
+		onSome: ({ seats }) =>
+			Array.filter(
+				seats,
+				seat => blocksOffer({ room, seat }) || (played.includes(seat) && !playedOut(seat)),
+			),
 	})
 }
 
@@ -696,4 +725,23 @@ export const publicClocks = ({ room, now }: RoomAtTime): ReadonlyArray<DecisionC
 	}))
 
 	return Array.getSomes([sideClock, standInClock, botClock, mainClock])
+}
+
+type ClocksForInput = RoomAtTime & { readonly viewer: SeatId }
+
+/**
+ * The public clocks as `viewer` gets them. A seat whose block answers the open
+ * offer does not owe that answer itself. Only its own player learns so: to the
+ * others it looks like any seat that has yet to answer.
+ */
+export const clocksFor = ({ room, now, viewer }: ClocksForInput): ReadonlyArray<DecisionClock> => {
+	const clocks = publicClocks({ room, now })
+
+	return blocksOffer({ room, seat: viewer })
+		? Array.map(clocks, clock =>
+				clock.decision === "trade"
+					? { ...clock, seats: Array.filter(clock.seats, seat => seat !== viewer) }
+					: clock,
+			)
+		: clocks
 }

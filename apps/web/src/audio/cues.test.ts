@@ -515,6 +515,21 @@ describe("cuesForChange", () => {
 		).toEqual(["trade-offered"])
 	})
 
+	it("cues nothing for an offer from a player this seat blocks", () => {
+		const offered = playing(offerGame(), "B")
+
+		// The room keeps the offer on the table, and asks nothing of this seat.
+		if (offered.kind !== "playing") throw new Error("Expected play")
+
+		expect(
+			cuesForChange({
+				before: Option.some(playing(purchaseGame(), "B")),
+				after: { ...offered, view: { ...offered.view, turn: { kind: "none" } } },
+				action: Option.none(),
+			}),
+		).toEqual([])
+	})
+
 	it("cues trade-completed for confirmed table trades and maritime exchanges", () => {
 		const offered = offerGame()
 		const turnB = projectFor({ game: offered, viewer: "B" }).turn

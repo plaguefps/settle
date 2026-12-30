@@ -12,8 +12,11 @@ import {
 	logged,
 	pace,
 	passes,
+	places,
 	play,
+	received,
 	roll,
+	startGame,
 	startPlaying,
 	storedRoom,
 	type Tab,
@@ -263,6 +266,79 @@ describe("a player trading with two bots", () => {
 			}
 
 			expect.unreachable("No bot took an offer")
+		}),
+	)
+})
+
+describe("a player who blocks another's trades", () => {
+	play("sees none of their offers until they let them through again", table =>
+		Effect.gen(function* () {
+			const { A, B, C } = yield* startGame(table)
+
+			for (const tab of [A, B, C, C, B, A]) {
+				yield* places(tab, "settlement")
+				yield* places(tab, "road")
+			}
+
+			const counter = byId("trade-counter")
+			const block = byId("block-A")
+			const answer = Locator.attr("aria-label", "Blue's answer")
+			const heard = [received(A).length, received(C).length]
+
+			yield* B.page.click(block)
+			yield* B.page.expect(block).toHaveAttribute("aria-label", "Unblock Red's trades")
+
+			// Nobody else is told, or sent anything that would let them guess.
+			expect([received(A).length, received(C).length]).toEqual(heard)
+			yield* A.page.click(roll)
+			yield* untilShown(table, A, endTurn)
+
+			/** Seat A offers the table a card it holds. */
+			const offers = Effect.gen(function* () {
+				const hand = yield* handOf(table, "A")
+
+				const give = Option.getOrThrow(Array.findFirst(resources, each => hand[each] > 0))
+				const receive = give === "ore" ? "wool" : "ore"
+
+				yield* A.page.click(byId("trade-open"))
+				yield* A.page.keydown(byId(`trade-give-${give}-count`), "ArrowUp")
+				yield* A.page.keydown(byId(`trade-get-${receive}-count`), "ArrowUp")
+				yield* A.page.click(byId("trade-offer"))
+			})
+
+			yield* offers
+			yield* C.page.expect(counter).toExist()
+			yield* B.page.expect(counter).toBeAbsent()
+			yield* A.page.expect(answer).toHaveAttribute("data-answer", "pending")
+			yield* passes(table, pace)
+			yield* A.page.expect(answer).toHaveAttribute("data-answer", "declined")
+			yield* A.page.expect(logged("Blue declined")).toExist()
+			yield* B.page.expect(counter).toBeAbsent()
+			yield* C.page.click(decline)
+			yield* A.page.expect(byId("trade-close-proposer")).toBeAbsent()
+
+			yield* B.page.click(block)
+			yield* B.page.expect(block).toHaveAttribute("aria-label", "Block Red's trades")
+			yield* offers
+			yield* B.page.expect(counter).toExist()
+
+			// One press on the offer itself turns it down, and blocks what comes after it.
+			yield* B.page.click(byId("offer-block"))
+			yield* B.page.expect(counter).toBeAbsent()
+			yield* B.page.expect(block).toHaveAttribute("aria-label", "Unblock Red's trades")
+			yield* A.page.expect(answer).toHaveAttribute("data-answer", "declined")
+
+			// Let through again, it can still be countered. A block puts that counter away with it.
+			yield* B.page.click(block)
+			yield* B.page.click(counter)
+			yield* B.page.expect(byId("trade-send-counter")).toExist()
+			yield* B.page.click(block)
+			yield* B.page.expect(byId("trade-send-counter")).toBeAbsent()
+
+			const tells = (tab: Tab) => Array.some(received(tab), Str.includes('"blocked":["'))
+
+			expect([tells(A), tells(B), tells(C)]).toEqual([false, true, false])
+			yield* expectConverged(table, [A, B, C])
 		}),
 	)
 })

@@ -596,7 +596,7 @@
 	visibility: hidden;
 	animation: var(--animate-cover);
 }
-/* The hand. A tall phone still shows it over the lower sheets, but an offer that waits for its answer is not one. */
+/* The hand. A tall phone still shows it over the lower sheets, but an open offer is not one. */
 @utility hand-under-sheet {
 	@variant phone {
 		main:has(
@@ -604,6 +604,7 @@
 					#trade-builder,
 					#discard-hand,
 					#card-choice,
+					[data-slot="own-offer"],
 					[data-slot="trade-slip"][data-asks="true"]
 				)[data-open]
 			)
@@ -617,7 +618,7 @@
 		}
 	}
 }
-/* The pieces. Only a tall phone shows them over your own offer. */
+/* The pieces. */
 @utility tray-under-sheet {
 	@variant phone {
 		main:has(
@@ -627,15 +628,11 @@
 					#card-choice,
 					#card-reader,
 					[data-slot="victims"],
-					[data-slot="trade-slip"]
+					[data-slot="trade-slip"],
+					[data-slot="own-offer"]
 				)[data-open]
 			)
 			& {
-			@apply covered;
-		}
-	}
-	@variant low {
-		main:has([data-slot="own-offer"][data-open]) & {
 			@apply covered;
 		}
 	}
@@ -1088,12 +1085,6 @@
 	--grow: -1;
 	inset: auto auto 214px 16px;
 	transition: bottom 280ms var(--ease-out);
-	/* What the player on your left says about your offer hangs there, and your pieces wait for its answer. */
-	@media (width > 960px) {
-		:root:has([data-slot="speech"][data-place="west"]) & {
-			bottom: 16px;
-		}
-	}
 	@media (width <= 960px) {
 		--grow: 1;
 		inset: calc(10px + env(safe-area-inset-top, 0px)) 12px auto;

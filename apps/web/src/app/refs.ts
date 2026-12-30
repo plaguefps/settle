@@ -32,7 +32,7 @@ export const VictimButton = Html.ref("VictimButton", "button")
 export const TradeClose = Html.ref("TradeClose", "button")
 
 /** One per seat: its answer to this seat's offer. Focus lands beside the button that trades, not on it. */
-export const TradeAnswer = Html.ref("TradeAnswer", "div")
+export const TradeAnswer = Html.ref("TradeAnswer", "li")
 
 /**
  * Focuses `ref` once the render the update caused has committed, and scrolls only if it is out of

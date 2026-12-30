@@ -302,7 +302,8 @@ const band = cva(
 	},
 )
 
-type HeaderInput = Pick<WordsInput, "name" | "h"> & {
+type HeaderInput = Pick<WordsInput, "h"> & {
+	readonly words: string
 	readonly from: SeatId
 	readonly picture: Option.Option<string>
 	/** How much of the time to answer is left, from 0 to 1, while a clock runs. */
@@ -310,7 +311,7 @@ type HeaderInput = Pick<WordsInput, "name" | "h"> & {
 }
 
 /** Who asks, in their paint, and over the mat's upper edge the time there is to answer. */
-const header = ({ from, name, picture, left, h }: HeaderInput) =>
+export const offerHeader = ({ from, words, picture, left, h }: HeaderInput) =>
 	h.div
 		.key("header")
 		.class(band({ color: seatColors[from] }))
@@ -319,9 +320,7 @@ const header = ({ from, name, picture, left, h }: HeaderInput) =>
 				// Paper round the mark, which is painted like the band.
 				.class(cn("grid flex-none place-items-center rounded-full bg-paper p-1 phone:p-1.25"))
 				.children(seatMark({ color: seatColors[from], picture, over: false, h })),
-			h.p
-				.class(cn("line-clamp-3 max-w-85 text-center text-balance wrap-anywhere"))
-				.children(`${name} wants to trade`),
+			h.p.class(cn("line-clamp-3 max-w-85 text-center text-balance wrap-anywhere")).children(words),
 			...left.pipe(
 				Option.map(left =>
 					h.span
@@ -478,7 +477,13 @@ export const offerMat = ({
 
 								return asks
 									? [
-											header({ from, name, picture: people.picture(from), left, h }),
+											offerHeader({
+												from,
+												words: `${name} wants to trade`,
+												picture: people.picture(from),
+												left,
+												h,
+											}),
 											terms({ asked, h }),
 											h.p
 												.key("status")

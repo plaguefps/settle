@@ -15,7 +15,8 @@ import { handFan } from "../hand/hand"
 import { cardMat, discardMat, readingMat, victimMat } from "../hand/mats"
 import { pieceTray } from "../hand/tray"
 import { offerMat, pendingOffer } from "../trade/offer-mat"
-import { answerBubble, type Draft, offerOf, ownOffer, tradeMat } from "../trade/trade"
+import { ownOffer } from "../trade/own-offer"
+import { type Draft, offerOf, tradeMat } from "../trade/trade"
 import { TradeDraft, tradeOptions } from "../trade/trade-draft"
 import { pressable } from "../ui/pressable"
 import { button } from "../ui/styles"
@@ -23,7 +24,7 @@ import { bank } from "./bank"
 import { diceSpot } from "./dice"
 import { flyingCards } from "./flights"
 import { finalScore } from "./score"
-import { type Player, playersOf, ownSeat, seat, type Speech } from "./seats"
+import { playersOf, ownSeat, seat } from "./seats"
 import { turnError, turnStatus } from "./turn-status"
 
 type SeenInput = { readonly screen: Screen; readonly h: Html.H<Message> }
@@ -55,20 +56,6 @@ const boardBox = ({ screen, h }: SeenInput) =>
 		)
 
 type PlayingInput = SeenInput & { readonly view: PlayerView; readonly draft: Draft }
-
-/** What a player says about this seat's offer, from their own place. */
-const speechOf = (
-	{ screen: { busy, people }, view, draft, h }: PlayingInput,
-	{ id }: Player,
-): Speech =>
-	view.turn.kind === "offering"
-		? offerOf(view).pipe(
-				Option.flatMap(({ responses }) => Array.findFirst(responses, ({ seat }) => seat === id)),
-				Option.zipWith(Option.some(view.turn), (entry, turn) =>
-					answerBubble({ entry, turn, names: people.names, draft, busy, h }),
-				),
-			)
-		: Option.none()
 
 /** One mat for each of the others, on which their offer may lie. */
 const offerMats = ({
@@ -144,13 +131,12 @@ const middle = <R = never>({ screen, mats, covered, hand, h }: MiddleInput<R>) =
 }
 
 type SidesInput<R> = SeenInput & {
-	readonly speech: (player: Player) => Speech
 	readonly center: View.Content<Message, R>
 	readonly trade: ReadonlyArray<View.Content<Message, R>>
 }
 
 /** Every player at their place round the board, and this one nearest. */
-const sides = <R = never>({ screen, speech, center, trade, h }: SidesInput<R>) => {
+const sides = <R = never>({ screen, center, trade, h }: SidesInput<R>) => {
 	const { id: viewer } = screen.table.view.own
 	const players = playersOf(screen)
 
@@ -172,7 +158,7 @@ const sides = <R = never>({ screen, speech, center, trade, h }: SidesInput<R>) =
 						? []
 						: Array.map(
 								Array.filter(players, player => player.id === id),
-								player => seat({ player, place, speech: speech(player), h }),
+								player => seat({ player, place, h }),
 							),
 				),
 			),
@@ -197,7 +183,7 @@ const sides = <R = never>({ screen, speech, center, trade, h }: SidesInput<R>) =
 
 type PlayingSidesInput = SeenInput & { readonly view: PlayerView }
 
-/** The table while the game runs. A trade is put together from the hand and countered from the seats, so its draft wraps both. */
+/** The table while the game runs. A trade is put together from the hand and countered from a mat, so its draft wraps both. */
 const playingSides = ({ screen, view, h }: PlayingSidesInput) => {
 	const { at, busy } = screen
 	const { turn, own } = view
@@ -216,7 +202,6 @@ const playingSides = ({ screen, view, h }: PlayingSidesInput) => {
 			return sides({
 				screen,
 				h,
-				speech: player => speechOf(input, player),
 				trade:
 					turn.kind === "actions" && Option.isNone(draft.terms)
 						? [
@@ -249,7 +234,7 @@ const playingSides = ({ screen, view, h }: PlayingSidesInput) => {
 							mats: [
 								victimMat({ ...asked, people: screen.people }),
 								discardMat(asked),
-								ownOffer(asked),
+								ownOffer({ ...input, aside }),
 								...offerMats({ ...input, aside }),
 								tradeMat({ draft, aside: isReading, h }),
 								readingMat({ choice, h }),
@@ -309,7 +294,6 @@ export const tableSection = <R = never>({ screen, banner, corner, clock, h }: Ta
 				? playingSides({ screen, view: table.view, h })
 				: sides({
 						screen,
-						speech: () => Option.none(),
 						trade: [],
 						center: middle({
 							screen,

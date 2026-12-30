@@ -1154,9 +1154,9 @@ describe("negotiation", () => {
 
 		tab(room, "A", (s, seatRoom) =>
 			s
-				.expect(text("I give 1 ore for 2 brick"))
+				.expect(text("Wants 2 brick for 1 ore"))
 				.toExist()
-				.expect(css("#trade-confirm-B"))
+				.expect(css("#own-offer #trade-confirm-B"))
 				.toHaveText("Trade with Blue")
 				.expect(css("#trade-counter-B"))
 				.toHaveText("Counter")

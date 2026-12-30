@@ -849,7 +849,11 @@ describe("trade", () => {
 				.toExist()
 				.expect(text("Orange is thinking"))
 				.toExist()
-				.expect(css("#trade-close-proposer"))
+				.expect(css('#own-offer [data-slot="trade-response"][data-answer="pending"]'))
+				.toHaveCount(2)
+				.expect(css('[data-slot="seat-summary"] [data-slot="trade-response"]'))
+				.toBeAbsent()
+				.expect(css("#own-offer #trade-close-proposer"))
 				.toHaveText("Take it back")
 				.expect(css("#trade-close-recipient"))
 				.toBeAbsent(),
@@ -892,8 +896,6 @@ describe("trade", () => {
 			s
 				.expect(css('#actions [data-slot="trade-slip"]'))
 				.toExist()
-				.expect(css('[data-slot="speech"]'))
-				.toBeAbsent()
 				.expect(slip)
 				.toHaveText(/^Red wants to trade/)
 				.expect(css('[data-slot="missing-card"]'))

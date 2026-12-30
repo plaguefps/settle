@@ -1,25 +1,13 @@
-import type { PlayerTurn, PlayerView, TradeOffer } from "@settle/game-engine"
+import type { Message } from "../../app/message"
+import type { PlayerView } from "@settle/game-engine"
 import type { Html } from "effect/ui/html"
 import { Resource } from "@settle/game-model"
 import { Array, Option } from "effect"
-import { Message } from "../../app/message"
-import { TradeAnswer, TradeClose } from "../../app/refs"
 import { cn } from "../../lib/cn"
-import { formatCount, type Names } from "../../lib/wording"
-import { pressable, unavailable } from "../ui/pressable"
-import { Prompt, sheetView } from "../ui/sheet"
+import { formatCount } from "../../lib/wording"
+import { sheetView } from "../ui/sheet"
 import { stepper, stepRow } from "../ui/stepper"
-import {
-	button,
-	cardRow,
-	focusRing,
-	mat,
-	matActions,
-	matTitle,
-	note,
-	paper,
-	slipLine,
-} from "../ui/styles"
+import { button, focusRing, mat, matActions, matTitle, note } from "../ui/styles"
 import { type TradeDraft } from "./trade-draft"
 
 /** The trade draft's parts, as the table draws them. */
@@ -183,8 +171,6 @@ export const tradeMat = ({ draft, aside, h }: TradeMatInput) =>
 		h,
 	})
 
-type TurnOf<Kind extends PlayerTurn["kind"]> = Extract<PlayerTurn, { kind: Kind }>
-
 /** The offer open on the table, if there is one. */
 export const offerOf = ({ phase }: PlayerView) =>
 	phase.kind === "actions" ? phase.offer : Option.none()
@@ -192,181 +178,3 @@ export const offerOf = ({ phase }: PlayerView) =>
 /** What tells the open offer from the next one, for the sheet that a swipe puts away. */
 export const questionOf = (view: PlayerView) =>
 	Option.map(offerOf(view), ({ openedRevision }) => String(openedRevision))
-
-type OwnOfferInput = {
-	readonly view: PlayerView
-	readonly busy: boolean
-	/** Whether something else this seat opened lies in its place. */
-	readonly aside: boolean
-	readonly h: Html.H<Message>
-}
-
-/** This seat's own offer while it lies on the table. The answers come from the others' places. */
-export const ownOffer = ({ view, busy, aside, h }: OwnOfferInput) =>
-	Prompt(h, {
-		key: "own-offer",
-		props: {
-			id: "own-offer",
-			asks: view.turn.kind === "offering" && !aside,
-			view,
-			busy,
-			swipeable: questionOf(view),
-		},
-		onEmit: {
-			SwipedAway: () =>
-				view.turn.kind === "offering"
-					? Message.AttemptedTurn({ attempt: view.turn.close })
-					: // oxlint-disable-next-line anti-slop-effect/no-nullish-absence -- Effect UI reads `undefined` as no message.
-						undefined,
-		},
-		view: sheet =>
-			sheetView({
-				sheet,
-				surface: h.div
-					.attr("data-slot", "own-offer")
-					.attr("aria-label", "Your offer")
-					.class(
-						cn(
-							paper,
-							slipLine,
-							"flex items-center not-phone:animate-slip gap-2 py-2 pr-2 pl-4.5 phone:sheet phone:justify-center",
-						),
-					),
-				h,
-				children: sheet.asked.pipe(
-					Option.flatMap(({ view, busy }) =>
-						Option.map(offerOf(view), ({ terms }) => ({ terms, turn: view.turn, busy })),
-					),
-					Option.match({
-						onNone: () => [],
-						onSome: ({ terms, turn, busy }) =>
-							turn.kind === "offering"
-								? [
-										h.p
-											.class(slipLine)
-											.children(
-												"You offer ",
-												cardRow(h, terms.give),
-												" for ",
-												cardRow(h, terms.receive),
-											),
-										pressable({
-											element: h.button
-												.ref(TradeClose.at("proposer"))
-												.id("trade-close-proposer")
-												.class(button({ tone: "quiet", size: "tight" })),
-											disabled: busy,
-											onPress: Message.AttemptedTurn({ attempt: turn.close }),
-										}).children("Take it back"),
-									]
-								: [],
-					}),
-				),
-			}),
-	})
-
-type AnswerInput = {
-	readonly entry: TradeOffer["responses"][number]
-	readonly turn: TurnOf<"offering">
-	readonly names: Names
-	readonly draft: Draft
-	readonly busy: boolean
-	readonly h: Html.H<Message>
-}
-
-/** One player's answer to this seat's offer, said from their side of the table. */
-export const answerBubble = ({
-	entry: { seat, response },
-	turn,
-	names,
-	draft,
-	busy,
-	h,
-}: AnswerInput) => {
-	const name = names(seat)
-	const confirmation = Array.findFirst(turn.confirmations, ({ partner }) => partner === seat)
-
-	const accept = h.button
-		.id(`trade-confirm-${seat}`)
-		.class(
-			cn(
-				button({ tone: "main", size: "tight" }),
-				"phone:px-2 phone:text-15 phone:wrap-anywhere phone:whitespace-normal",
-			),
-		)
-		.children(`Trade with ${name}`)
-
-	const deal = Option.match(confirmation, {
-		onNone: () => [unavailable(accept), h.p.class(note).children("You don't have those cards.")],
-		onSome: attempt => [
-			pressable({
-				element: accept,
-				disabled: busy,
-				onPress: Message.AttemptedTurn({ attempt }),
-			}),
-		],
-	})
-
-	const says = () => {
-		switch (response.kind) {
-			case "pending":
-				return [
-					h.p.class(cn("sr-only")).children(`${name} is thinking`),
-					h.span
-						.attr("aria-hidden", "true")
-						.class(cn("flex gap-1.25 px-0.5 py-1.25"))
-						.children(
-							...Array.makeBy(3, index =>
-								h.i.key(String(index)).class(cn("size-2 animate-think rounded-full bg-ink")),
-							),
-						),
-				]
-			case "declined":
-				return [h.p.children("No thanks")]
-			case "accepted":
-				return [h.p.class(cn("font-bold")).children("Deal!"), ...deal]
-			case "countered":
-				return [
-					h.p
-						.class(slipLine)
-						.children(
-							"I give ",
-							cardRow(h, response.terms.receive),
-							" for ",
-							cardRow(h, response.terms.give),
-						),
-					...deal,
-					...turn.replace.pipe(
-						Option.map(() =>
-							draft
-								.openWith(
-									h.button
-										.id(`trade-counter-${seat}`)
-										.class(button({ tone: "quiet", size: "tight" })),
-									seat,
-									response.terms,
-								)
-								.children("Counter"),
-						),
-						Option.toArray,
-					),
-				]
-		}
-	}
-
-	return h.div
-		.ref(TradeAnswer.at(seat))
-		.attr("data-slot", "trade-response")
-		.attr("role", "group")
-		.attr("aria-label", `${name}'s answer`)
-		.attr("tabindex", String(-1))
-		.class(
-			cn(
-				paper,
-				slipLine,
-				focusRing,
-				"grid w-max max-w-75 justify-items-start gap-2 px-4 pt-3 pb-4 text-18 phone:w-auto phone:justify-items-center phone:px-2.5 phone:pt-2.5 phone:pb-3.5 phone:text-16",
-			),
-		)
-		.children(...says())
-}

@@ -322,9 +322,8 @@ const spares = (h: Html.H<Message>, { color, supply }: Player) =>
 			}),
 		)
 
-/** What they say lies over your side and the dice, as long as it is in sight. */
 const seatAt = cva(
-	"relative grid justify-items-center self-center justify-self-center phone:w-full phone:self-end phone:px-0.75 z-2 has-data-[slot=speech]:z-6 phone:has-data-[slot=speech]:z-auto",
+	"relative grid justify-items-center self-center justify-self-center phone:w-full phone:self-end phone:px-0.75 z-2",
 	{
 		variants: {
 			place: {
@@ -349,29 +348,14 @@ const setting = cva(
 	},
 )
 
-/** What a player says about this seat's offer, if they have been asked. */
-export type Speech = Option.Option<View.Content<Message>>
-
-/** It hangs under their place, inside the window. Three may answer side by side on a phone, so each keeps to its own third. */
-const speechAt = cva("absolute top-full z-10 mt-1 animate-bubble phone:inset-x-1", {
-	variants: {
-		place: {
-			west: "left-0 origin-top-left",
-			north: "origin-top",
-			east: "right-0 origin-top-right",
-		},
-	},
-})
-
 type SeatInput = {
 	readonly player: Player
 	readonly place: Exclude<Place, "mine">
-	readonly speech: Speech
 	readonly h: Html.H<Message>
 }
 
 /** Another player's place: their cards, points, spare pieces and awards, all in sight as at a real table. */
-export const seat = ({ player, place, speech, h }: SeatInput) =>
+export const seat = ({ player, place, h }: SeatInput) =>
 	h.article
 		.key(player.id)
 		.id(`seat-${player.id}`)
@@ -390,17 +374,6 @@ export const seat = ({ player, place, speech, h }: SeatInput) =>
 					racesOf({ seat: player, abreast: true, h }),
 					...gainBadge(h, player, cn("phone:left-1/2 phone:-ml-14")),
 				),
-			...speech.pipe(
-				Option.map(words =>
-					h.div
-						.key("answer")
-						.attr("data-slot", "speech")
-						.attr("data-place", place)
-						.class(speechAt({ place }))
-						.children(words),
-				),
-				Option.toArray,
-			),
 		)
 
 type OwnSeatInput<R> = {

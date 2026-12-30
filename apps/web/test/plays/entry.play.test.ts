@@ -118,17 +118,17 @@ describe("entry", () => {
 			const tab = yield* openTab(Option.some(code))
 			const answer = yield* Deferred.make<Response>()
 
+			room.replies.push(reply(409, '{"kind":"no-seat"}'), Deferred.await(answer))
 			yield* refuses(room.dial(0))
-			room.replies.push(Deferred.await(answer))
 			yield* tab.click("Join this room")
 			yield* tab.expect(byId("join-room")).toHaveText("Joining…")
-			expect(room.requests).toEqual([
-				{
+			expect(room.requests).toEqual(
+				Array.map([true, false], probe => ({
 					method: "POST",
 					url: `${origin}/api/rooms/${code}/seats`,
-					body: '{"seat":"B","probe":false}',
-				},
-			])
+					body: `{"seat":"B","probe":${probe}}`,
+				})),
+			)
 			expect(room.dialed()).toEqual([joinUrl])
 
 			const claimed = yield* reply(200, `{"code":"${code}","seat":"C"}`)

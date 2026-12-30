@@ -537,7 +537,7 @@ describe("card choice", () => {
 				for (const blocked of [
 					{ ...model, pending: Option.some(4) },
 					{ ...model, connection: { kind: "waiting", epoch: 1, attempt: 1 } },
-					{ ...model, connection: { kind: "connecting", epoch: 2, attempt: 1, seated: true } },
+					{ ...model, connection: { kind: "connecting", epoch: 2, attempt: 1 } },
 					{ ...model, connection: { kind: "unavailable" } },
 					{ ...model, connection: { kind: "stopped", reason: "seat-unknown" } },
 				] satisfies ReadonlyArray<AppModel>) {

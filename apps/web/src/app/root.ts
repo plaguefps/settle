@@ -127,9 +127,12 @@ export const Connection = Schema.Union([
 		kind: Schema.Literal("connecting"),
 		epoch: Schema.Int,
 		attempt: Schema.Int,
-		/** True once this browser is known to hold a seat, so a failure means retry, not join. */
-		seated: Schema.Boolean,
 	}),
+	/**
+	 * The socket failed before this browser knew of a seat, as after a reload, and a probe asks
+	 * the room whether it holds one. `attempt` counts the failures so far.
+	 */
+	Schema.Struct({ kind: Schema.Literal("checking"), attempt: Schema.Int }),
 	/** `attempt` counts the failures before this open; it resets once the socket has held. */
 	Schema.Struct({ kind: Schema.Literal("open"), epoch: Schema.Int, attempt: Schema.Int }),
 	Schema.Struct({ kind: Schema.Literal("waiting"), epoch: Schema.Int, attempt: Schema.Int }),
@@ -254,9 +257,7 @@ export const initApp = ({ origin, code }: InitAppInput): AppModel => ({
 	origin,
 	code,
 	requesting: false,
-	connection: Option.isSome(code)
-		? { kind: "connecting", epoch: 1, attempt: 0, seated: false }
-		: { kind: "idle" },
+	connection: Option.isSome(code) ? { kind: "connecting", epoch: 1, attempt: 0 } : { kind: "idle" },
 	epoch: Option.isSome(code) ? 1 : 0,
 	joining: Option.isSome(code) ? "asked" : "none",
 	seat: Option.none(),
@@ -303,8 +304,9 @@ const reconnectDelay = (attempt: number) =>
 export const joinOfferAttempts = 3
 
 /**
- * After this many socket attempts in a row fail before opening, the tab sends
- * one claim to learn why: a browser cannot read the upgrade's HTTP status.
+ * After this many socket attempts in a row fail before opening, a tab that
+ * knows its seat sends one claim to learn why: a browser cannot read the
+ * upgrade's HTTP status. A tab that knows of no seat asks after each failure.
  * After a probe returns this browser's own seat, this many more failures stop
  * retrying.
  */
@@ -699,7 +701,7 @@ const connect = (step: Next, attempt: number, join = false) =>
 	step.evolve({
 		epoch: step.model.epoch + 1,
 		joining: join || step.model.joining === "asked" ? "asked" : "none",
-		connection: { kind: "connecting", epoch: step.model.epoch + 1, attempt, seated: true },
+		connection: { kind: "connecting", epoch: step.model.epoch + 1, attempt },
 	})
 
 /** Takes the seat a claim returned. A view held for a seat this browser lost no longer applies. */
@@ -738,7 +740,10 @@ const unreachable = (attempt: number) =>
 		: `Could not reach the room. Retrying (attempt ${attempt}).`
 
 const failedAttempts = (connection: Connection) =>
-	connection.kind === "open" || connection.kind === "waiting" || connection.kind === "connecting"
+	connection.kind === "open" ||
+	connection.kind === "waiting" ||
+	connection.kind === "connecting" ||
+	connection.kind === "checking"
 		? connection.attempt
 		: 0
 
@@ -1149,6 +1154,9 @@ export const updateApp = AppDef.update({
 
 		if (!model.requesting) return model
 
+		// This browser had a seat all along, and only its first socket failed.
+		if (model.connection.kind === "checking") return connect(seated($, seat), 0)
+
 		if (Option.contains(model.seat, seat))
 			// The room still maps this browser's cookie to its seat, so the socket is refused for
 			// another reason. Keep retrying; after {@link probeAfter} more failures, stop.
@@ -1180,6 +1188,13 @@ export const updateApp = AppDef.update({
 				connection: { kind: "unavailable" },
 				notice: Option.some(refusalText(reason)),
 			})
+
+		// The room answered that this browser holds no seat, so it must join.
+		if (
+			model.connection.kind === "checking" &&
+			(reason === "moved" || Option.isSome(refusalControl(reason)))
+		)
+			return settled.evolve({ connection: { kind: "idle" } })
 
 		// The other browser took the seat while this one was offline.
 		if (reason === "moved") return moved(settled)
@@ -1341,11 +1356,22 @@ export const updateApp = AppDef.update({
 
 		if (model.connection.kind !== "connecting" || model.connection.epoch !== epoch) return model
 
-		// A first connection without a seat cookie for this room fails; this browser must join.
-		if (!model.connection.seated && Option.isNone(model.held))
-			return $.evolve({ connection: { kind: "idle" } })
-
 		const attempt = model.connection.attempt + 1
+
+		// The browser cannot read why an upgrade failed, and a claim that only probes never takes a
+		// seat. After a reload the tab does not know its seat: the room may refuse a browser that
+		// holds none, or the network may have failed one that does, so the first failure asks.
+		if (Option.isNone(model.seat) && Option.isSome(model.code) && !model.requesting)
+			return $.evolve({
+				connection: { kind: "checking", attempt },
+				requesting: true,
+				// The notice of an earlier failure is out of date; any other stays.
+				notice: attempt > 1 ? Option.none() : model.notice,
+			}).run(
+				// The probe names no seat of its own; this one is a placeholder.
+				ProbeSeat.make({ origin: model.origin, code: model.code.value, seat: "B" }),
+			)
+
 		const unopened = model.refusals.unopened + 1
 		const counted = $.evolve({ refusals: { ...model.refusals, unopened } })
 
@@ -1362,9 +1388,8 @@ export const updateApp = AppDef.update({
 				),
 			})
 
-		// The browser cannot read why an upgrade failed. One claim asks the room: with this
-		// browser's cookie it returns the held seat, and it never takes one. A tab that holds no
-		// seat, or has a request in flight, does not ask.
+		// One probe asks the room whether it still holds this browser's seat. A tab that has a
+		// request in flight does not ask.
 		if (
 			Option.isNone(model.seat) ||
 			Option.isNone(model.code) ||

@@ -1,5 +1,5 @@
 import { roomPaths } from "@settle/protocol"
-import { Effect, Option } from "effect"
+import { Array, Effect, Option } from "effect"
 import { describe, expect } from "vite-plus/test"
 import { reply } from "../fakes/fake-server"
 import { purchaseGame } from "../fixtures/game-fixture"
@@ -186,15 +186,17 @@ describe("join marker", () => {
 		Effect.gen(function* () {
 			const tab = yield* openTab(Option.some(code))
 
-			// The browser cannot tell a lost dial from a missing seat cookie, so the page asks to join.
-			yield* refuses(room.dial(0))
+			// The browser cannot tell a lost dial from a missing seat cookie, so the tab asks the room.
 			room.replies.push(reply(200, `{"code":"${code}","seat":"A"}`))
-			yield* tab.click(byId("join-room"))
+			yield* refuses(room.dial(0))
+			expect(Array.map(room.requests, ({ body }) => body)).toEqual(['{"seat":"B","probe":true}'])
 			yield* refuses(room.dial(1))
 			yield* dialsAfter({ room, millis: 500 })
 			expect(room.dialed()).toEqual([marked, marked, marked])
 
 			yield* opens(room.dial(2), toRoll(7))
+			yield* tab.expect(byId("join-room")).toBeAbsent()
+			yield* tab.expect(byId("roll")).toExist()
 			yield* passes("5 seconds")
 			yield* drops(room.dial(2))
 			yield* dialsAfter({ room, millis: 500 })

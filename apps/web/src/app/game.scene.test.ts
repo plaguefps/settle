@@ -902,6 +902,23 @@ describe("turns", () => {
 })
 
 describe("seven", () => {
+	it("tells a seat how far its hand is over the limit, until it is not", () => {
+		const room = fakeRoom(playing(discardGame()))
+		const overLimit = css('[data-slot="over-limit"]')
+
+		tab(room, "C", (s, seatRoom) =>
+			s
+				.expect(overLimit)
+				.toHaveText("9 cards, 2 over the limit")
+				.pipe(discards(room, "C", { lumber: 2, wool: 2 }), seatRoom.answersFocusing(1, TurnStatus))
+				.expect(overLimit)
+				.toHaveCount(0),
+		)
+
+		// Five cards are under it.
+		tab(room, "A", s => s.expect(overLimit).toHaveCount(0))
+	})
+
 	it("takes each discard in its own seat's tab, the later roster seat first, then hands the robber to the roller", () => {
 		const room = fakeRoom(playing(discardGame()))
 

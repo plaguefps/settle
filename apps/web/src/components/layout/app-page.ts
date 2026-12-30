@@ -3,6 +3,8 @@ import type { Html } from "effect/ui/html"
 import { type SeatId } from "@settle/game-engine"
 import { type DecisionClock, type LobbyStage, type RoomSettings } from "@settle/protocol"
 import { Option, String as Str } from "effect"
+import { TooltipProvider } from "effect/ui/kit"
+import { type CornerControl } from "../../app/corner"
 import { type People, peopleOf } from "../../app/people"
 import { type AppModel, shownSettings } from "../../app/root"
 import { screenOf } from "../../app/table/screen"
@@ -11,7 +13,7 @@ import { homePage } from "../pages/home"
 import { lobbyPage } from "../pages/lobby"
 import { ClockPanel, clocksKey } from "../table/clock"
 import { tableSection } from "../table/table"
-import { cornerButton } from "../ui/styles"
+import { cornerButton, cornerIcon, cornerTip } from "./corner-button"
 import { gameLog, gameLogPopover } from "./game-log"
 import { soundPopover } from "./sound"
 import { statusBanner } from "./status-banner"
@@ -38,30 +40,60 @@ const lobbyOf = (model: AppModel): Option.Option<HeldLobby> =>
 	)
 
 /** The room's own controls: what happened so far, the sound, and the way out. */
-const corner = (model: AppModel, h: Html.H<Message>) =>
-	h.div
-		.attr("data-slot", "corner")
-		.class(
-			cn(
-				"absolute top-3.5 left-3.5 z-3 flex items-center links-under-sheet tablet:max-w-40 tablet:flex-wrap phone:static phone:flex-wrap phone:justify-center phone:area-corner phone:self-end phone:justify-self-center phone:pb-3",
-			),
-		)
-		.children(
-			...screenOf(model).pipe(
-				Option.map(({ table, people }) =>
-					gameLogPopover({
-						log: model.log,
-						viewer: table.view.own.id,
-						people,
-						open: model.gameLogOpen,
+const corner = (model: AppModel, h: Html.H<Message>) => {
+	const tipOn = (control: CornerControl) => Option.contains(model.cornerTip, control)
+
+	// Once one name has shown, the next comes at once.
+	return TooltipProvider(h, {
+		props: {},
+		view: () =>
+			h.div
+				.attr("data-slot", "corner")
+				.class(
+					cn(
+						"absolute top-3.5 left-3.5 z-3 flex corner-flow gap-2 links-under-sheet phone:static phone:justify-center phone:area-corner phone:self-end phone:justify-self-center phone:pb-3",
+					),
+				)
+				.children(
+					...screenOf(model).pipe(
+						Option.map(({ table, people }) =>
+							gameLogPopover({
+								log: model.log,
+								viewer: table.view.own.id,
+								people,
+								open: model.gameLogOpen,
+								tip: tipOn("game-log"),
+								h,
+							}),
+						),
+						Option.toArray,
+					),
+					soundPopover({ sound: model.sound, open: model.soundOpen, tip: tipOn("sound"), h }),
+					cornerTip({
+						control: "leave",
+						label: "Leave Room",
+						shown: tipOn("leave"),
+						open: false,
 						h,
+						view: trigger =>
+							trigger(
+								h.a
+									.id("leave-room")
+									.attr("href", "/")
+									.class(cornerButton({ open: false })),
+							).children(
+								// Out through the door.
+								cornerIcon({
+									solids: [],
+									lines: ["M10.5 4H5v16h5.5", "M10 12h9.5M15.5 7.5 20 12l-4.5 4.5"],
+									h,
+								}),
+								h.span.class(cn("sr-only")).children("Leave Room"),
+							),
 					}),
 				),
-				Option.toArray,
-			),
-			soundPopover({ sound: model.sound, open: model.soundOpen, h }),
-			h.a.key("leave-room").attr("href", "/").class(cornerButton).children("Leave Room"),
-		)
+	})
+}
 
 /** One key per view and clock set: a new one remounts the panel's countdown. */
 const clockKey = (version: number, clocks: ReadonlyArray<DecisionClock>) =>

@@ -47,6 +47,7 @@ import {
 	type ConnectionRequest,
 } from "../connections/room"
 import { colorName, listed, type Names, namesOf } from "../lib/wording"
+import { CornerControl } from "./corner"
 import { Flight, flightsOf, isAward } from "./events/flights"
 import {
 	absenceLines,
@@ -97,6 +98,8 @@ const UiFields = {
 	gameLogOpen: Schema.Boolean,
 	/** Whether the volume is open to change. */
 	soundOpen: Schema.Boolean,
+	/** The corner control whose name shows. */
+	cornerTip: Schema.Option(CornerControl),
 	/** Whether the final score lies over the table. The player may put it aside to see the board. */
 	scoreOpen: Schema.Boolean,
 }
@@ -112,6 +115,7 @@ const initialUi = {
 	flights: [],
 	gameLogOpen: false,
 	soundOpen: false,
+	cornerTip: Option.none(),
 	scoreOpen: true,
 } as const
 
@@ -1278,6 +1282,9 @@ export const updateApp = AppDef.update({
 			onSome: link => $.run(CopyInvite.make({ link })),
 		}),
 	ToggledSound: ($, { open }) => $.evolve({ soundOpen: open }),
+	ShowedTip: ($, { control }) => $.evolve({ cornerTip: Option.some(control) }),
+	// The next control's name may show already, and the one before it leaves that alone.
+	HidTip: ($, { control }) => $.evolve({ cornerTip: Option.filter(shown => shown !== control) }),
 	PressedLouder: $ => chooseSound($, louder($.model.sound)),
 	PressedQuieter: $ => chooseSound($, quieter($.model.sound)),
 	MovedVolume: ($, { volume }) => {

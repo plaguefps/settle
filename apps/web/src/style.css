@@ -851,9 +851,9 @@
 @utility dice-north {
 	--x: calc(var(--board) * -0.245 - 143px);
 	--y: calc(-50dvh + 125px);
-	/* The side columns may leave the board less than its height would, and the room's links hang in rows on the left. */
+	/* The side columns may leave the board less than its height would. */
 	@media (960px < width <= 1180px) {
-		--x: max(min(var(--board), 100vw - 380px) * -0.245 - 155px, 218px - 50vw);
+		--x: calc(min(var(--board), 100vw - 380px) * -0.245 - 155px);
 		--y: calc(-50dvh + 150px);
 	}
 }
@@ -1178,6 +1178,40 @@
 /* The open log: a few turns at once, and no taller than the room its popup has beside the title. */
 @utility log-height {
 	max-height: min(432px, var(--available-height, 100dvh) - 68px);
+}
+
+/*
+ * The room's own controls stand in a column beside the table. They lie in a row where the player on the left reaches
+ * up to them, and in the lobby, just above the seats.
+ */
+@utility corner-flow {
+	@media (width > 960px) and (height > 700px) {
+		main:has([data-slot="seat-summary"]) & {
+			flex-direction: column;
+		}
+	}
+	@media (width > 960px) {
+		main:not(:has([data-slot="seat-summary"])) & {
+			top: 7px;
+			left: 26px;
+		}
+	}
+}
+
+/* The name of a control. Once one has shown, the next comes at once. */
+@utility tip {
+	transform-origin: var(--transform-origin);
+	transition:
+		transform 125ms var(--ease-out),
+		opacity 125ms ease;
+	&[data-starting-style],
+	&[data-ending-style] {
+		opacity: 0;
+		transform: scale(0.97);
+	}
+	&[data-instant] {
+		transition-duration: 0ms;
+	}
 }
 
 /* A popup grows out of the control that opened it. */

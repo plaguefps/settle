@@ -14,7 +14,8 @@ import { dicePair } from "../table/dice"
 import { developmentPicture } from "../ui/glyph"
 import { seatMark } from "../ui/seat-mark"
 import { seatName } from "../ui/seat-name"
-import { cardFaces, cornerButton, focusRing, matTitle, paper } from "../ui/styles"
+import { cardFaces, focusRing, matTitle, paper } from "../ui/styles"
+import { cornerButton, cornerIcon, cornerTip } from "./corner-button"
 
 type GameLogInput = {
 	readonly log: ReadonlyArray<LogEntry>
@@ -157,11 +158,12 @@ export const gameLogPopover = ({
 	viewer,
 	people,
 	open,
+	tip,
 	h,
-}: GameLogInput & { readonly open: boolean }) =>
+}: GameLogInput & { readonly open: boolean; readonly tip: boolean }) =>
 	Popover(h, {
 		key: "game-log",
-		props: { open, side: "bottom", align: "start", sideOffset: 8, collisionPadding: 12 },
+		props: { open, side: "right", align: "start", sideOffset: 8, collisionPadding: 12 },
 		onEmit: {
 			RequestedOpen: () => Message.ToggledGameLog({ open: true }),
 			RequestedClose: () => Message.ToggledGameLog({ open: false }),
@@ -169,9 +171,27 @@ export const gameLogPopover = ({
 		},
 		view: popover =>
 			h.div.children(
-				popover
-					.trigger({ element: h.button.id("game-log-open").class(cornerButton) })
-					.children("Game Log"),
+				cornerTip({
+					control: "game-log",
+					label: "Game Log",
+					shown: tip,
+					open,
+					h,
+					view: trigger =>
+						popover
+							.trigger({
+								element: trigger(h.button.id("game-log-open").class(cornerButton({ open }))),
+							})
+							.children(
+								// A written page.
+								cornerIcon({
+									solids: [],
+									lines: ["M5.5 3.5h13v17h-13z", "M9 8.5h6M9 12h6M9 15.5h3.5"],
+									h,
+								}),
+								h.span.class(cn("sr-only")).children("Game Log"),
+							),
+				}),
 				popover.portal(h.div)?.children(
 					popover.positioner(h.div.class(cn("z-10"))).children(
 						popover

@@ -394,7 +394,19 @@ const arrowsSetVolume = (page, guest) =>
 		const press = key => p(() => page.keyboard.press(key))
 
 		yield* shows("80%")
+
+		// The corner's pictures say their names to a pointer that rests on them.
+		const names = name =>
+			p(() => page.locator(`[data-slot=corner-tip]:text-is("${name}"):visible`).waitFor())
+
+		yield* p(() => page.locator("#sound-open").hover())
+		yield* names("Sound 80%")
 		yield* press("ArrowDown")
+		yield* names("Sound 70%")
+		yield* p(() => page.locator("#leave-room").hover())
+		yield* names("Leave Room")
+		yield* p(() => page.mouse.move(0, 0))
+		yield* p(() => page.locator("[data-slot=corner-tip]:visible").waitFor({ state: "detached" }))
 		yield* shows("70%")
 
 		const points = page.locator("#points-to-win")

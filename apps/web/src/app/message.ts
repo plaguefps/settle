@@ -3,6 +3,7 @@ import { MessageId, RoomCode, RoomSettings, ServerMessage } from "@settle/protoc
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Volume } from "../audio/settings"
+import { CornerControl } from "./corner"
 import { BoardAttempt } from "./table/board-attempt"
 
 export const BuildKind = Schema.Literals(["road", "settlement", "city"])
@@ -54,6 +55,9 @@ export const Message = UiSchema.TaggedEnum({
 	ClickedReloadRoom: {},
 	ClickedCopyInvite: {},
 	ToggledSound: { open: Schema.Boolean },
+	/** A pointer rests on one of the corner's controls, or the keyboard is on it. */
+	ShowedTip: { control: CornerControl },
+	HidTip: { control: CornerControl },
 	/** An arrow key, from anywhere in a room. */
 	PressedLouder: {},
 	PressedQuieter: {},

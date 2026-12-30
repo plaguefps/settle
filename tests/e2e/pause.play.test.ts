@@ -17,6 +17,7 @@ import {
 	joinRoom,
 	logged,
 	marked,
+	namesAt,
 	pace,
 	passes,
 	places,
@@ -163,6 +164,7 @@ describe("two players with a bot", () => {
 
 			yield* addBot(A)
 			yield* A.page.click("Start game with 3 players")
+			const names = yield* namesAt(table)
 			yield* closes(A)
 
 			// Seat A's clock runs out without its player, and the bot places for it.
@@ -184,7 +186,7 @@ describe("two players with a bot", () => {
 			const again = yield* reopens(table, A)
 
 			yield* again.page.expect(status).toHaveText(/Connected\./)
-			yield* back.page.expect(logged("Red came back")).toExist()
+			yield* back.page.expect(logged(`${names("A")} came back`)).toExist()
 			yield* expectConverged(table, [back, again])
 		}),
 	)

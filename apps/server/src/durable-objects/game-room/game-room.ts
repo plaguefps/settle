@@ -91,7 +91,7 @@ export type ClaimOutcome =
 
 export type AvatarOutcome = { readonly kind: "avatar"; readonly avatar: Avatar } | RoomRefusal
 
-/** Who a request came from. One that cannot be read leaves its player a guest. */
+/** Who a request came from. One that cannot be read leaves its player without a name. */
 const readSender = (text: string) =>
 	Option.getOrElse(Schema.decodeOption(SenderText)(text), () => guest)
 

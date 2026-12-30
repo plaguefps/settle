@@ -11,7 +11,7 @@ export const Avatar = Schema.String.check(
 
 export type Avatar = typeof Avatar.Type
 
-/** A player as the others at the table see them, copied from their account as they sit down. */
+/** A player as the others at the table see them, set as they sit down: from their account, or drawn for a guest. */
 export const Profile = Schema.Struct({
 	name: Schema.NonEmptyString,
 	avatar: Schema.Option(Avatar),
@@ -27,6 +27,7 @@ export const Sender = Schema.Struct({
 
 export type Sender = typeof Sender.Type
 
+/** A sender nothing is known of, whose seat goes by its colour. */
 export const guest: Sender = { account: Option.none(), profile: Option.none() }
 
 /** A sender as text: an RPC to a Durable Object carries only plain data. */
@@ -79,6 +80,6 @@ const seatName = (name: string) => {
 
 type Known = { readonly name: string; readonly avatar: Option.Option<Avatar> }
 
-/** How `account` shows at the table. A name with nothing to read leaves the player a guest there. */
+/** How `account` shows at the table. None if there is nothing to read in the name. */
 export const profileOf = ({ name, avatar }: Known): Option.Option<Profile> =>
 	Option.map(Option.liftPredicate(seatName(name), Str.isNonEmpty), name => ({ name, avatar }))

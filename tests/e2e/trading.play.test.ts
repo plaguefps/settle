@@ -10,6 +10,7 @@ import {
 	endTurn,
 	expectConverged,
 	logged,
+	namesAt,
 	pace,
 	passes,
 	places,
@@ -274,6 +275,7 @@ describe("a player who blocks another's trades", () => {
 	play("sees none of their offers until they let them through again", table =>
 		Effect.gen(function* () {
 			const { A, B, C } = yield* startGame(table)
+			const names = yield* namesAt(table)
 
 			for (const tab of [A, B, C, C, B, A]) {
 				yield* places(tab, "settlement")
@@ -282,11 +284,11 @@ describe("a player who blocks another's trades", () => {
 
 			const counter = byId("trade-counter")
 			const block = byId("block-A")
-			const answer = Locator.attr("aria-label", "Blue's answer")
+			const answer = Locator.attr("aria-label", `${names("B")}'s answer`)
 			const heard = [received(A).length, received(C).length]
 
 			yield* B.page.click(block)
-			yield* B.page.expect(block).toHaveAttribute("aria-label", "Unblock Red's trades")
+			yield* B.page.expect(block).toHaveAttribute("aria-label", `Unblock ${names("A")}'s trades`)
 
 			// Nobody else is told, or sent anything that would let them guess.
 			expect([received(A).length, received(C).length]).toEqual(heard)
@@ -312,20 +314,20 @@ describe("a player who blocks another's trades", () => {
 			yield* A.page.expect(answer).toHaveAttribute("data-answer", "pending")
 			yield* passes(table, pace)
 			yield* A.page.expect(answer).toHaveAttribute("data-answer", "declined")
-			yield* A.page.expect(logged("Blue declined")).toExist()
+			yield* A.page.expect(logged(`${names("B")} declined`)).toExist()
 			yield* B.page.expect(counter).toBeAbsent()
 			yield* C.page.click(decline)
 			yield* A.page.expect(byId("trade-close-proposer")).toBeAbsent()
 
 			yield* B.page.click(block)
-			yield* B.page.expect(block).toHaveAttribute("aria-label", "Block Red's trades")
+			yield* B.page.expect(block).toHaveAttribute("aria-label", `Block ${names("A")}'s trades`)
 			yield* offers
 			yield* B.page.expect(counter).toExist()
 
 			// One press on the offer itself turns it down, and blocks what comes after it.
 			yield* B.page.click(byId("offer-block"))
 			yield* B.page.expect(counter).toBeAbsent()
-			yield* B.page.expect(block).toHaveAttribute("aria-label", "Unblock Red's trades")
+			yield* B.page.expect(block).toHaveAttribute("aria-label", `Unblock ${names("A")}'s trades`)
 			yield* A.page.expect(answer).toHaveAttribute("data-answer", "declined")
 
 			// Let through again, it can still be countered. A block puts that counter away with it.

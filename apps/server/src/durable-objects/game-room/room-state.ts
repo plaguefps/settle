@@ -72,7 +72,7 @@ export const PlayerSeat = Schema.Struct({
 	hash: SecretHash,
 	/** The id of the player's account, or none for a guest. It is in no view. */
 	account: Schema.Option(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeedNone)),
-	/** The player's account as they sat down, or none for a guest. */
+	/** How the player shows, set as they sat down. None in records from before guests had names. */
 	profile: Schema.Option(Profile).pipe(Schema.withDecodingDefaultKey(Effect.succeedNone)),
 	/** The seats whose trade offers the room declines for this player. Only their own view tells. */
 	blocked: Schema.Array(SeatId).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
@@ -392,11 +392,16 @@ export const createRoom = ({ board, hash, sender }: CreateRoomInput): RoomState 
 export const playersOf = (room: RoomState): ReadonlyArray<PlayerSeat> =>
 	Array.filter(room.seats, isPlayer)
 
-/** The players who were signed in as they sat down, as every seat sees them. */
+/** The players' names and pictures, as every seat sees them. */
 export const profilesOf = (room: RoomState): ReadonlyArray<SeatProfile> =>
-	Array.flatMap(playersOf(room), ({ seat, profile }) =>
+	Array.flatMap(playersOf(room), ({ seat, account, profile }) =>
 		profile.pipe(
-			Option.map(({ name, avatar }) => ({ seat, name, avatar: Option.map(avatar, avatarKey) })),
+			Option.map(({ name, avatar }) => ({
+				seat,
+				name,
+				avatar: Option.map(avatar, avatarKey),
+				guest: Option.isNone(account),
+			})),
 			Option.toArray,
 		),
 	)

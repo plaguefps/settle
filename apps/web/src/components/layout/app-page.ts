@@ -39,7 +39,7 @@ const lobbyOf = (model: AppModel): Option.Option<HeldLobby> =>
 			: Option.none(),
 	)
 
-/** The room's own controls: what happened so far, the sound, and the way out. */
+/** The room's own controls: the way out, the sound, and what happened so far. */
 const corner = (model: AppModel, h: Html.H<Message>) => {
 	const tipOn = (control: CornerControl) => Option.contains(model.cornerTip, control)
 
@@ -55,20 +55,6 @@ const corner = (model: AppModel, h: Html.H<Message>) => {
 					),
 				)
 				.children(
-					...screenOf(model).pipe(
-						Option.map(({ table, people }) =>
-							gameLogPopover({
-								log: model.log,
-								viewer: table.view.own.id,
-								people,
-								open: model.gameLogOpen,
-								tip: tipOn("game-log"),
-								h,
-							}),
-						),
-						Option.toArray,
-					),
-					soundPopover({ sound: model.sound, open: model.soundOpen, tip: tipOn("sound"), h }),
 					cornerTip({
 						control: "leave",
 						label: "Leave Room",
@@ -91,6 +77,20 @@ const corner = (model: AppModel, h: Html.H<Message>) => {
 								h.span.class(cn("sr-only")).children("Leave Room"),
 							),
 					}),
+					soundPopover({ sound: model.sound, open: model.soundOpen, tip: tipOn("sound"), h }),
+					...screenOf(model).pipe(
+						Option.map(({ table, people }) =>
+							gameLogPopover({
+								log: model.log,
+								viewer: table.view.own.id,
+								people,
+								open: model.gameLogOpen,
+								tip: tipOn("game-log"),
+								h,
+							}),
+						),
+						Option.toArray,
+					),
 				),
 	})
 }

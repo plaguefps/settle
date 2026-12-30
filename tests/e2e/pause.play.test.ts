@@ -82,7 +82,7 @@ describe("a player alone with two bots", () => {
 			yield* holds(table, { version: room.version })
 			yield* passes(table, 1)
 			yield* holds(table, { version: room.version + 1 })
-			yield* A.page.expect(logged("Orange built a settlement")).toExist()
+			yield* A.page.expect(logged("Orange placed a Settlement")).toExist()
 			yield* expectConverged(table, [A])
 		}),
 	)
@@ -149,7 +149,7 @@ describe("a player alone with two bots", () => {
 			yield* holds(table, { version: room.version, absent: [] })
 			yield* places(A, "road")
 			yield* passes(table, pace)
-			yield* A.page.expect(logged("Blue built a settlement")).toExist()
+			yield* A.page.expect(logged("Blue placed a Settlement")).toExist()
 			yield* expectConverged(table, [A])
 		}),
 	)

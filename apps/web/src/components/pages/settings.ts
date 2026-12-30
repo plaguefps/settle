@@ -9,6 +9,7 @@ import { Slider, Switch } from "effect/ui/kit"
 import { Message, type SliderSetting, type SwitchSetting } from "../../app/message"
 import { robber, type SeatColor, seatPaint, settlement } from "../../canvas/solids"
 import { cn } from "../../lib/cn"
+import { groove, knobRing, type SliderInput, type SliderParts, switchFace } from "../ui/controls"
 import { glyph } from "../ui/glyph"
 import { cardPile } from "../ui/pile"
 import { cardFace, countChip, focusRing, note } from "../ui/styles"
@@ -84,14 +85,12 @@ const heading = ({ settings, setting, h }: NumberInput) =>
 			h.span.attr("data-slot", "setting").class(said).children(words({ settings, setting })),
 		)
 
-type SliderParts = Parameters<Parameters<typeof Slider>[1]["view"]>[0]
-
 type SettingSliderInput = NumberInput & {
 	/** `control` goes round the track. It is given with the way it lets go of a touch that scrolls. */
 	readonly view: (
 		parts: SliderParts,
 		control: ReturnType<SliderParts["control"]>,
-		input: Html.VoidElement<Message, never, Html.EventsOf<"input">, HTMLInputElement, "input">,
+		input: SliderInput,
 	) => View.Content<Message>
 }
 
@@ -141,9 +140,6 @@ const settingSlider = ({ settings, setting, access, cancelled, view, h }: Settin
 	})
 }
 
-const knobRing = cn("has-focus-visible:outline-3 has-focus-visible:outline-offset-3 outline-focus")
-
-/** A groove in the table with a painted knob in it. */
 const grooveSlider = (input: NumberInput) =>
 	input.access === "read"
 		? []
@@ -151,34 +147,12 @@ const grooveSlider = (input: NumberInput) =>
 				settingSlider({
 					...input,
 					view: (parts, control, knob) =>
-						control
-							.class(
-								cn(
-									"flex h-11 cursor-pointer touch-pan-y items-center px-3.5 data-disabled:opacity-60",
-								),
-							)
-							.children(
-								parts
-									.track(input.h.div)
-									.class(
-										cn(
-											"relative h-3 flex-1 before:absolute before:-inset-x-3.5 before:inset-y-0 before:rounded-lg before:bg-groove",
-										),
-									)
-									.children(
-										parts
-											.indicator(input.h.div)
-											.class(cn("absolute inset-y-0 groove-paint rounded-lg bg-ink")),
-										parts
-											.thumb({ element: input.h.div, input: knob })
-											.class(
-												cn(
-													knobRing,
-													"absolute top-1/2 groove-knob size-7 rounded-lg border-3 border-paper bg-main shadow-knob transition-press duration-120 ease-out data-dragging:scale-110",
-												),
-											),
-									),
-							),
+						groove({
+							parts,
+							control: control.class(cn("touch-pan-y")),
+							input: knob,
+							h: input.h,
+						}),
 				}),
 			]
 
@@ -380,24 +354,7 @@ const flagRow = ({ settings, setting, access, h }: FlagInput) => {
 							.id(id)
 							.attr("aria-describedby", `${id}-note`)
 							.class(cn(row, focusRing, title, "group rounded-lg data-readonly:opacity-60"))
-							.children(
-								name,
-								h.span
-									.class(
-										cn(
-											"flex h-8 w-13.5 flex-none rounded-xl bg-groove-low p-1 transition-colors duration-140 group-data-checked:bg-lumber",
-										),
-									)
-									.children(
-										parts
-											.thumb(h.span)
-											.class(
-												cn(
-													"size-6 rounded-lg bg-paper shadow-dot transition-transform duration-180 ease-out data-checked:translate-x-5.5",
-												),
-											),
-									),
-							),
+							.children(name, switchFace(h, parts)),
 					),
 			})
 }

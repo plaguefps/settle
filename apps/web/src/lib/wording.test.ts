@@ -1,6 +1,7 @@
 import { Array, Option } from "effect"
 import { describe, expect, it } from "vite-plus/test"
-import { nameParts, namesOf } from "./wording"
+import { cardsOf } from "./cards"
+import { lackingWords, nameParts, namesOf } from "./wording"
 
 const roster = ["A", "B", "C", "D"] as const
 
@@ -44,5 +45,24 @@ describe("a name too long for its line", () => {
 		["__", ["__"]],
 	])("breaks %s between its words", (name, parts) => {
 		expect(nameParts(name)).toEqual(parts)
+	})
+})
+
+describe("what a hand lacks for an offer", () => {
+	const hand = { ...cardsOf(() => 0), wool: 1, ore: 2 }
+
+	const lacks = (asked: Partial<typeof hand>) =>
+		lackingWords({ asked: { ...cardsOf(() => 0), ...asked }, hand })
+
+	it("says nothing when it holds every card asked for", () => {
+		expect(lacks({ wool: 1, ore: 2 })).toEqual([])
+	})
+
+	it("names the kinds it has none of together, and counts each it has too few of", () => {
+		expect(lacks({ lumber: 1 })).toEqual(["You have no lumber to give."])
+		expect(lacks({ lumber: 2, grain: 1, brick: 1, wool: 2, ore: 1 })).toEqual([
+			"You have no lumber, grain or brick to give.",
+			"You need 2 wool and have 1.",
+		])
 	})
 })

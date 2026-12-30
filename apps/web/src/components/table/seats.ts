@@ -3,13 +3,8 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { cva } from "class-variance-authority"
 import { Array, Option } from "effect"
-import {
-	arrivingAt,
-	type AwardCard,
-	type FlightCard,
-	isAward,
-	isDevelopment,
-} from "../../app/events/flights"
+import { arrivingAt, type FlightCard, isAward, isDevelopment } from "../../app/events/flights"
+import { type AwardCard } from "../../app/events/log"
 import { type Message } from "../../app/message"
 import { type Place } from "../../app/table/places"
 import { pointsOf, type Screen, type Table } from "../../app/table/screen"
@@ -18,7 +13,6 @@ import { cn } from "../../lib/cn"
 import { nameFor } from "../../lib/wording"
 import { seatMark } from "../ui/seat-mark"
 import { seatName } from "../ui/seat-name"
-import { type Div } from "../ui/sheet"
 import { countChip } from "../ui/styles"
 import { racesOf, type Races } from "./awards"
 
@@ -328,9 +322,8 @@ const spares = (h: Html.H<Message>, { color, supply }: Player) =>
 			}),
 		)
 
-/** What they say lies over your side, as long as it is in sight. */
 const seatAt = cva(
-	"relative grid justify-items-center self-center justify-self-center phone:w-full phone:self-end phone:px-0.75 z-2 has-data-[slot=speech]:z-6 phone:has-data-[slot=speech]:z-auto",
+	"relative grid justify-items-center self-center justify-self-center phone:w-full phone:self-end phone:px-0.75 z-2",
 	{
 		variants: {
 			place: {
@@ -355,56 +348,14 @@ const setting = cva(
 	},
 )
 
-/** What a player says about the offer on the table: their own offer, or an answer to yours. */
-export type Speech = {
-	/** Their answer to this seat's offer. */
-	readonly answer: Option.Option<View.Content<Message>>
-	/** Their own offer, drawn in the bubble it is given. It is there to slide away once it is over. */
-	readonly offer: Option.Option<(bubble: Div) => View.Content<Message>>
-}
-
-export const silent: Speech = { answer: Option.none(), offer: Option.none() }
-
-/** It hangs under their place, and stays inside the window. */
-const speechAt = cva("absolute top-full z-10 mt-1 animate-bubble", {
-	variants: {
-		place: {
-			west: "left-0 origin-top-left",
-			north: "origin-top",
-			east: "right-0 origin-top-right",
-		},
-		kind: {
-			/** An offer runs out in seconds, so a phone brings it down to the thumbs. */
-			offer: "phone:static phone:mt-0 phone:animate-none",
-			/** Three may answer side by side on a phone, so each keeps to its own third. */
-			answer: "phone:inset-x-1",
-		},
-	},
-	compoundVariants: [{ place: ["west", "east"], kind: "offer", class: "offer-under-dice" }],
-})
-
-type BubbleInput = {
-	readonly place: SeatInput["place"]
-	readonly kind: "answer" | "offer"
-	readonly h: Html.H<Message>
-}
-
-const bubble = ({ place, kind, h }: BubbleInput) =>
-	h.div
-		.key(kind)
-		.attr("data-slot", "speech")
-		.attr("data-place", place)
-		.class(speechAt({ place, kind }))
-
 type SeatInput = {
 	readonly player: Player
 	readonly place: Exclude<Place, "mine">
-	readonly speech: Speech
 	readonly h: Html.H<Message>
 }
 
 /** Another player's place: their cards, points, spare pieces and awards, all in sight as at a real table. */
-export const seat = ({ player, place, speech, h }: SeatInput) =>
+export const seat = ({ player, place, h }: SeatInput) =>
 	h.article
 		.key(player.id)
 		.id(`seat-${player.id}`)
@@ -423,14 +374,6 @@ export const seat = ({ player, place, speech, h }: SeatInput) =>
 					racesOf({ seat: player, abreast: true, h }),
 					...gainBadge(h, player, cn("phone:left-1/2 phone:-ml-14")),
 				),
-			...speech.answer.pipe(
-				Option.map(words => bubble({ place, kind: "answer", h }).children(words)),
-				Option.toArray,
-			),
-			...speech.offer.pipe(
-				Option.map(offer => offer(bubble({ place, kind: "offer", h }))),
-				Option.toArray,
-			),
 		)
 
 type OwnSeatInput<R> = {

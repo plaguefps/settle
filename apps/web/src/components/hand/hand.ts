@@ -1,6 +1,11 @@
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
-import { type CardVector, DevelopmentCard, type PlayerView } from "@settle/game-engine"
+import {
+	type CardVector,
+	DevelopmentCard,
+	type PlayerView,
+	type TradeOffer,
+} from "@settle/game-engine"
 import { type Resource } from "@settle/game-model"
 import { Array, Option } from "effect"
 import { arrivingAt, landedHand } from "../../app/events/flights"
@@ -8,6 +13,7 @@ import { Message } from "../../app/message"
 import { type Screen } from "../../app/table/screen"
 import { addCard, noCards } from "../../lib/cards"
 import { cn } from "../../lib/cn"
+import { seatColors } from "../../lib/wording"
 import { type Draft } from "../trade/trade"
 import { glyph } from "../ui/glyph"
 import { cardBadge, cardFace, focusRing, held } from "../ui/styles"
@@ -73,6 +79,7 @@ type ResourceStacksInput = {
 	readonly landed: CardVector
 	/** The trade this seat may put together, on a view that lets it. */
 	readonly draft: Option.Option<Draft>
+	readonly wanted: Option.Option<TradeOffer>
 	readonly place: (index: number) => Pick<Fan, "index" | "from">
 	readonly h: Html.H<Message>
 }
@@ -82,6 +89,7 @@ const resourceStacks = ({
 	hand,
 	landed,
 	draft,
+	wanted,
 	place,
 	h,
 }: ResourceStacksInput) => {
@@ -127,10 +135,20 @@ const resourceStacks = ({
 		.attr("data-slot", "resources")
 		.attr("aria-label", "Your resources")
 		.class(cn("contents"))
+		.style(
+			Option.match(wanted, {
+				onNone: () => ({}),
+				onSome: ({ from }) => ({ "--paint": `var(--color-seat-${seatColors[from]})` }),
+			}),
+		)
 		.children(
 			...Array.map(held(hand), (resource, index) =>
 				holder(h, resource, { ...place(index), count: Math.max(1, landed[resource]) })
 					.attr("data-resource", resource)
+					.attr(
+						"data-wanted",
+						String(Option.exists(wanted, ({ terms }) => terms.receive[resource] > 0)),
+					)
 					.attr("aria-hidden", landed[resource] === 0 ? "true" : "false")
 					.children(stack(resource)),
 			),
@@ -204,11 +222,13 @@ type HandInput = {
 	readonly draft: Option.Option<Draft>
 	/** The choice a card may ask for. During placement nobody holds one. */
 	readonly choice: Option.Option<Choice>
+	/** The offer that waits for this seat's answer. The cards it asks for rise from the rest. */
+	readonly wanted: Option.Option<TradeOffer>
 	readonly h: Html.H<Message>
 }
 
 /** This seat's own cards, fanned. On its turn, pressing a resource starts a trade with it. */
-export const handFan = ({ screen, draft, choice, h }: HandInput) => {
+export const handFan = ({ screen, draft, choice, wanted, h }: HandInput) => {
 	const { table } = screen
 	const { id, hand } = table.view.own
 	const landed = landedHand({ flights: screen.ui.flights, seat: id })(hand)
@@ -235,7 +255,7 @@ export const handFan = ({ screen, draft, choice, h }: HandInput) => {
 			),
 		)
 		.children(
-			resourceStacks({ screen, hand, landed, draft, place, h }),
+			resourceStacks({ screen, hand, landed, draft, wanted, place, h }),
 			...(table.kind === "playing"
 				? Option.match(choice, {
 						onNone: () => [],

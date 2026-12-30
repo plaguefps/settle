@@ -93,6 +93,7 @@ export const diceSpot = <R = never>({ screen, place, clock, h }: DiceSpotInput<R
 
 	return h.div
 		.attr("data-slot", "dice-spot")
+		.attr("data-place", place)
 		.class(spot({ place }))
 		.children(
 			turn.pipe(

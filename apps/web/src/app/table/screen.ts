@@ -1,6 +1,7 @@
 import type { Pieces } from "../../canvas/board-renderer"
 import type { PlayerView, PublicSeat, SeatId, SetupView } from "@settle/game-engine"
 import type { Board, HexId } from "@settle/game-model"
+import type { RoomSnapshot } from "@settle/protocol"
 import { Array, Option } from "effect"
 import { viewName } from "../../connections/room"
 import { type People, peopleOf } from "../people"
@@ -33,7 +34,7 @@ type Ui = Pick<
 	| "log"
 	| "harvest"
 	| "flights"
-	| "historyOpen"
+	| "gameLogOpen"
 	| "scoreOpen"
 >
 
@@ -49,6 +50,10 @@ export type Screen = {
 	readonly ui: Ui
 	/** Names the view on screen. It changes with every newer view, and not with the room's clocks. */
 	readonly at: string
+	/** The room's clocks, as the room last sent them. */
+	readonly clocks: RoomSnapshot["clocks"]
+	/** What a turn starts with at this table. */
+	readonly turnSeconds: number
 	/** Inputs are disabled while a sent action awaits its reply or the socket is down. */
 	readonly busy: boolean
 }
@@ -65,6 +70,8 @@ export const screenOf = (model: AppModel): Option.Option<Screen> =>
 			cardLimit: snapshot.settings.cardLimit,
 			ui: model,
 			at: viewName(snapshot),
+			clocks: snapshot.clocks,
+			turnSeconds: snapshot.settings.turnSeconds,
 			busy: Option.isSome(model.pending) || model.connection.kind !== "open",
 		}
 

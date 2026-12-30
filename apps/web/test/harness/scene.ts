@@ -5,6 +5,7 @@ import { HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { AppNoDeps } from "../../src/app/application"
 import { Message } from "../../src/app/message"
+import { standardSound } from "../../src/audio/settings"
 import { FlyCard } from "../../src/components/table/flights"
 import { code, origin } from "../fixtures/room-fixture"
 
@@ -28,7 +29,7 @@ export const sceneOf = ({ model, steps }: SceneOfInput) =>
 		const tab = yield* HtmlScene.make(AppNoDeps, {
 			origin,
 			code: Option.some(code),
-			muted: false,
+			sound: standardSound,
 			signInError: Option.none(),
 		})
 

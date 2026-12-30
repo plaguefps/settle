@@ -54,7 +54,7 @@ describe("a placement clock that runs out", () => {
 
 			for (const { page } of [B, C]) {
 				yield* page.expect(away("A")).toExist()
-				yield* page.expect(logged("Red built a settlement")).toExist()
+				yield* page.expect(logged("Red placed a Settlement")).toExist()
 				yield* page.expect(logged("Red became inactive; a bot plays for now")).toExist()
 			}
 
@@ -74,12 +74,12 @@ describe("a placement clock that runs out", () => {
 			for (const { page } of [B, C]) yield* page.expect(logged("Red came back")).toExist()
 
 			yield* passes(table, 179_000)
-			yield* B.page.expect(logged("Red built a road")).toBeAbsent()
+			yield* B.page.expect(logged("Red placed a Road")).toBeAbsent()
 			yield* places(A, "road")
 
-			yield* A.page.expect(logged("You built a road")).toExist()
+			yield* A.page.expect(logged("You placed a Road")).toExist()
 			yield* A.page.expect(turn).toHaveText("Blue is placing a settlement")
-			yield* B.page.expect(logged("Red built a road")).toExist()
+			yield* B.page.expect(logged("Red placed a Road")).toExist()
 			yield* B.page.expect(turn).toHaveText("Place a settlement")
 
 			for (const { page } of [A, B, C]) yield* page.expect(clock).toHaveText("180s")

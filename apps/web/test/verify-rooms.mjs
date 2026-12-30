@@ -378,7 +378,25 @@ const scrollsOverSliders = (page, guest) =>
 		yield* p(() => page.setViewportSize(desktop))
 	})
 
-const openRoom = (browser, count) =>
+/** The host sets how many points win, with the slider's keys, and waits until every guest is told. */
+const choosePoints = (seats, points) =>
+	Effect.gen(function* () {
+		const slider = seats[0].page.locator("#points-to-win")
+
+		const usual = yield* p(() => slider.inputValue())
+
+		for (let at = Number(usual); at > points; at--) yield* p(() => slider.press("ArrowLeft"))
+
+		for (const { page } of Array.drop(seats, 1))
+			yield* p(() =>
+				page
+					.locator(`#points-to-win-name + [data-slot=setting]:text-is("${points} points")`)
+					.waitFor(),
+			)
+	})
+
+/** Opens a room and starts its game. `prepare` acts in the full lobby first. */
+const openRoom = (browser, count, prepare = () => Effect.void) =>
 	Effect.gen(function* () {
 		const seats = []
 
@@ -413,6 +431,8 @@ const openRoom = (browser, count) =>
 
 		if (browserName === "chromium" && journey === "setup" && count === 3)
 			yield* scrollsOverSliders(host, seats[1].page)
+
+		yield* prepare(seats)
 
 		yield* p(() =>
 			host.getByRole("button", { name: `Start game with ${count} players`, exact: true }).click(),
@@ -1208,9 +1228,12 @@ const finishTurn = (seats, actor, tally) =>
 		return false
 	})
 
+/** Fewer than the usual ten: a game is then about half as long, and still ends the same way. */
+const pointsToWin = 7
+
 const gameJourney = browser =>
 	Effect.gen(function* () {
-		const seats = yield* openRoom(browser, 3)
+		const seats = yield* openRoom(browser, 3, seats => choosePoints(seats, pointsToWin))
 
 		for (let step = 0; step < 12; step++) {
 			const actor = yield* actorOf(seats)
@@ -1257,8 +1280,10 @@ const gameJourney = browser =>
 
 		yield* sync(seats)
 		const finished = yield* won(seats)
-		assert.ok(finished, `a seat reaches ten within 400 turns: ${toJson(tally)}`)
+		assert.ok(finished, `a seat reaches ${pointsToWin} within 400 turns: ${toJson(tally)}`)
 		const { seat: winner, total } = Option.getOrThrow(Option.fromNullishOr(wonBy(seats[0].page)))
+		// One action gives three points at most, so a game that went on to ten did not use the host's number.
+		assert.ok(total >= pointsToWin && total < 10, `the game ends at ${pointsToWin}, not ${total}`)
 
 		for (const seat of seats) {
 			const shown = yield* status(seat.page)

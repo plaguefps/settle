@@ -13,6 +13,8 @@ export const cornerButton = cva(
 	cn(
 		focusRing,
 		"relative grid size-11 flex-none place-items-center rounded-xl shadow-tag transition-press duration-120 ease-out active:translate-y-0.5 active:shadow-none",
+		// Low on a phone, so it fits under the bank. A finger may still land just beside it.
+		"phone:h-8.5 phone:w-12 phone:after:absolute phone:after:-inset-1",
 	),
 	{
 		variants: {

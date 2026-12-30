@@ -749,14 +749,17 @@ describe("names in the log", () => {
 				logNames(viewer)(
 					peopleOf({
 						code: Option.none(),
-						profiles: [{ seat: "A", name: "Plague", avatar: Option.none() }],
+						profiles: [
+							{ seat: "A", name: "Plague", avatar: Option.none(), guest: false },
+							{ seat: "C", name: "Bob#1234", avatar: Option.none(), guest: true },
+						],
 					}),
 				),
 			),
 		)
 
 	it("calls a signed-in player by name in their own log too, and a guest You", () => {
-		expect(heard("A")).toEqual(["Plague rolled 4", "Plague got 1 brick", "Orange got 1 brick"])
+		expect(heard("A")).toEqual(["Plague rolled 4", "Plague got 1 brick", "Bob#1234 got 1 brick"])
 		expect(heard("C")).toEqual(["Plague rolled 4", "Plague got 1 brick", "You got 1 brick"])
 	})
 })

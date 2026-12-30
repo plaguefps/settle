@@ -53,7 +53,7 @@ const seen = ({ game, version, kind }: SeenInput): RoomSnapshot => {
 
 	return {
 		...frame,
-		profiles: [{ seat: "A", name: "Plague", avatar: Option.some("a1") }],
+		profiles: [{ seat: "A", name: "Plague", avatar: Option.some("a1"), guest: false }],
 		stage: {
 			...frame.stage,
 			action: Option.map(kind, kind => ({

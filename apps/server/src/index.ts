@@ -31,7 +31,8 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Url from "effect/http/Url"
 import * as Path from "effect/Path"
 import { type Accounts, makeAccounts } from "./auth/accounts"
-import { avatarType, avatarUrl, guest, profileOf, SenderText } from "./auth/profile"
+import { randomGuestName } from "./auth/guest-name"
+import { avatarType, avatarUrl, profileOf, SenderText } from "./auth/profile"
 import GameRoom, { clockScale } from "./durable-objects/game-room/game-room"
 import { accountsDatabase } from "./persistence/accounts-database"
 import { heldHashes } from "./seat-cookies"
@@ -116,17 +117,22 @@ export const workerRoutes = Effect.fnUntraced(function* (rooms: Rooms, accounts:
 	const crypto = yield* Effect.context<Crypto>()
 	const web = yield* HttpClient.HttpClient
 
-	/** Who sent the request. Their seat keeps it, whatever becomes of the account. */
-	const sender = accounts.current.pipe(
-		Effect.map(
-			Option.match({
-				onNone: () => guest,
-				onSome: account => ({ account: Option.some(account.id), profile: profileOf(account) }),
-			}),
-		),
-		Effect.flatMap(Schema.encodeEffect(SenderText)),
-		Effect.orDie,
-	)
+	/**
+	 * Who sent the request. Their seat keeps it, whatever becomes of the account. A guest, or a
+	 * player whose own name shows nothing, gets a name drawn for them.
+	 */
+	const sender = Effect.gen(function* () {
+		const account = yield* accounts.current
+		const drawn = yield* randomGuestName
+
+		return yield* Schema.encodeEffect(SenderText)({
+			account: Option.map(account, ({ id }) => id),
+			profile: account.pipe(
+				Option.flatMap(profileOf),
+				Option.orElseSome(() => ({ name: drawn, avatar: Option.none() })),
+			),
+		})
+	}).pipe(Effect.orDie)
 
 	const handlers = HttpApiBuilder.group(RoomsApi, "rooms", handlers =>
 		handlers

@@ -5,15 +5,17 @@ import { cva } from "class-variance-authority"
 import { Array, Option } from "effect"
 import { arrivingAt, type FlightCard, isAward, isDevelopment } from "../../app/events/flights"
 import { type AwardCard } from "../../app/events/log"
-import { type Message } from "../../app/message"
+import { Message } from "../../app/message"
 import { type Place } from "../../app/table/places"
-import { pointsOf, type Screen, type Table } from "../../app/table/screen"
+import { othersOf, pointsOf, type Screen, type Table } from "../../app/table/screen"
 import { pieceArt } from "../../canvas/solids"
 import { cn } from "../../lib/cn"
 import { nameFor } from "../../lib/wording"
+import { pressable } from "../ui/pressable"
 import { seatMark } from "../ui/seat-mark"
 import { seatName } from "../ui/seat-name"
-import { countChip } from "../ui/styles"
+import { countChip, focusRing } from "../ui/styles"
+import { swapSign } from "../ui/swap-sign"
 import { racesOf, type Races } from "./awards"
 
 /** One player as the table shows them, in placement and in play alike. */
@@ -33,6 +35,8 @@ export type Player = Races & {
 	readonly development: number
 	/** Pieces not yet on the board. */
 	readonly supply: PublicSeat["supply"]
+	/** Whether you block their trade offers. None where nobody trades. */
+	readonly block: Option.Option<boolean>
 	/** The cards the roll of this turn just paid, and the roll that names it. */
 	readonly gain: Option.Option<Gain>
 }
@@ -61,6 +65,7 @@ export const playersOf = ({
 	table,
 	bots,
 	absent,
+	blocked,
 	people,
 	cardLimit,
 	ui,
@@ -98,6 +103,10 @@ export const playersOf = ({
 			? Option.some("Bot" as const)
 			: absent.includes(id)
 				? Option.some("Away" as const)
+				: Option.none(),
+		block:
+			table.kind === "playing" && table.running && id !== table.view.own.id
+				? Option.some(blocked.includes(id))
 				: Option.none(),
 		// It adds up the cards once the last of them has landed.
 		gain: Option.flatMap(owed(id) ? Option.none() : ui.harvest, ({ at, gains }) =>
@@ -175,6 +184,92 @@ const gainBadge = (h: Html.H<Message>, { gain }: Player, place: string) =>
 		Option.toArray,
 	)
 
+const blockChip = cva(
+	"grid size-8 place-items-center rounded-lg laptop:size-7 phone:size-6 phone:rounded-md",
+	{
+		variants: {
+			blocked: {
+				true: "bg-short text-white outline-2 outline-white",
+				false: "opacity-55 transition-opacity duration-160 group-hover:opacity-100",
+			},
+		},
+	},
+)
+
+/** Whether trades come through, as every button that blocks them shows it. */
+const blockSign = (h: Html.H<Message>, blocked: boolean) =>
+	h.span
+		.class(blockChip({ blocked }))
+		.children(
+			h.span.class(cn("grid *:size-5 phone:*:size-4.5")).children(swapSign({ struck: blocked, h })),
+		)
+
+/** Stops a player's offers from reaching you, or lets them through again. A finger has more room than it shows. */
+const blockToggle = (h: Html.H<Message>, { id, name, block }: Player) =>
+	block.pipe(
+		Option.map(blocked => {
+			const words = `${blocked ? "Unblock" : "Block"} ${name}'s trades`
+
+			return pressable({
+				element: h.button
+					.key("block")
+					.id(`block-${id}`)
+					.attr("aria-label", words)
+					.attr("title", words)
+					.class(
+						cn(
+							focusRing,
+							"group -m-1.5 grid size-11 flex-none place-items-center rounded-xl transition-press duration-120 ease-out active:scale-94 laptop:-m-2 phone:-m-2.5",
+						),
+					),
+				disabled: false,
+				onPress: Message.BlockedTrades({ seats: [id], blocked: !blocked }),
+			}).children(blockSign(h, blocked))
+		}),
+		Option.toArray,
+	)
+
+type BlockAllInput = {
+	readonly screen: Screen
+	/** Whether the button that starts a trade is beside it. */
+	readonly beside: boolean
+	readonly h: Html.H<Message>
+}
+
+/**
+ * Stops everyone's offers from reaching you, or lets them all through again. It has the sign of the
+ * button at each player's place. Beside the button that starts a trade there is room for the sign
+ * alone, and none where the dice lie close by or on a phone: nobody can make you an offer then.
+ */
+export const blockAll = ({ screen: { table, blocked }, beside, h }: BlockAllInput) => {
+	if (table.kind !== "playing" || !table.running) return []
+
+	const seats = othersOf(table.view)
+	const all = Array.every(seats, seat => blocked.includes(seat))
+	const words = `${all ? "Unblock" : "Block"} all trades`
+
+	return [
+		pressable({
+			element: h.button
+				.key("block-all")
+				.id("block-all")
+				.attr("title", words)
+				.class(
+					cn(
+						focusRing,
+						"group buttons-under-sheet relative inline-flex min-h-11 flex-none items-center gap-1.5 rounded-xl bg-paper text-16 font-bold whitespace-nowrap shadow-tag transition-press duration-120 ease-out active:scale-97 phone:min-h-8 phone:rounded-lg phone:p-1 phone:after:absolute phone:after:-inset-1.5",
+						beside ? "px-1.5 laptop:hidden tablet:inline-flex phone:hidden" : "pr-3.5 pl-1.5",
+					),
+				),
+			disabled: false,
+			onPress: Message.BlockedTrades({ seats, blocked: !all }),
+		}).children(
+			blockSign(h, all),
+			h.span.class(cn(beside ? "sr-only" : "phone:sr-only")).children(words),
+		),
+	]
+}
+
 /** A player's name in their paint, and their points. It turns dark while the game waits on them. */
 const tag = (h: Html.H<Message>, player: Player, other: boolean) =>
 	h.div.class(nameTag({ active: player.active, other })).children(
@@ -184,12 +279,14 @@ const tag = (h: Html.H<Message>, player: Player, other: boolean) =>
 				cn(
 					"font-bold",
 					other &&
-						"phone:name-lines phone:order-last phone:col-span-2 phone:text-center phone:text-14",
+						"phone:name-lines phone:order-last phone:col-span-full phone:text-center phone:text-14",
 					other && player.isNamed && "tag-name",
 				),
 			)
-			// Its mark takes some of the room, except on a phone, where it lies over the edge.
-			.style({ "--beside": Option.isSome(player.mark) ? "48px" : "0px" })
+			// Its mark and its button take some of the room, except on a phone, where they lie over the edge.
+			.style({
+				"--beside": `${(Option.isSome(player.mark) ? 48 : 0) + (Option.isSome(player.block) ? 40 : 0)}px`,
+			})
 			.children(...seatName({ name: player.name, h })),
 		...player.mark.pipe(
 			Option.map(mark =>
@@ -216,6 +313,7 @@ const tag = (h: Html.H<Message>, player: Player, other: boolean) =>
 					h.span.class(cn("sr-only")).children(player.points === 1 ? " point" : " points"),
 				),
 			),
+		...blockToggle(h, player),
 	)
 
 /** Enough card backs for any hand. `Array.makeBy(0)` still makes one, so a hand takes from these. */
@@ -341,7 +439,8 @@ const setting = cva(
 		variants: {
 			place: {
 				west: "",
-				north: "grid-flow-col items-center gap-4 tablet:gap-2.5 phone:grid-flow-row phone:gap-0.5",
+				north:
+					"grid-flow-col items-center gap-4 laptop:gap-1.5 tablet:gap-1 phone:grid-flow-row phone:gap-0.5",
 				east: "",
 			},
 		},
@@ -380,11 +479,13 @@ type OwnSeatInput<R> = {
 	readonly player: Player
 	/** The button that starts a trade, when this seat may. */
 	readonly trade: ReadonlyArray<View.Content<Message, R>>
+	/** The button that blocks every trade, while there is a game to trade in. */
+	readonly block: ReadonlyArray<View.Content<Message>>
 	readonly h: Html.H<Message>
 }
 
 /** Your own points and awards. Your cards and pieces lie open beside them. */
-export const ownSeat = <R = never>({ player, trade, h }: OwnSeatInput<R>) =>
+export const ownSeat = <R = never>({ player, trade, block, h }: OwnSeatInput<R>) =>
 	h.article
 		.id(`seat-${player.id}`)
 		.attr("data-slot", "seat-summary")
@@ -399,6 +500,9 @@ export const ownSeat = <R = never>({ player, trade, h }: OwnSeatInput<R>) =>
 			// It says "You", which always fits.
 			tag(h, player, false),
 			racesOf({ seat: player, abreast: false, h }),
-			...trade,
+			h.div
+				.key("trades")
+				.class(cn("flex items-center gap-2 phone:contents"))
+				.children(...block, ...trade),
 			...gainBadge(h, player, cn("phone:-top-2.5 phone:left-0.5")),
 		)

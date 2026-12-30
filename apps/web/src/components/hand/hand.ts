@@ -11,9 +11,9 @@ import { Array, Option } from "effect"
 import { arrivingAt, landedHand } from "../../app/events/flights"
 import { Message } from "../../app/message"
 import { type Screen } from "../../app/table/screen"
-import { addCard, noCards } from "../../lib/cards"
+import { addCard, noCards, totalOf } from "../../lib/cards"
 import { cn } from "../../lib/cn"
-import { seatColors } from "../../lib/wording"
+import { formatCount, seatColors } from "../../lib/wording"
 import { type Draft } from "../trade/trade"
 import { glyph } from "../ui/glyph"
 import { cardBadge, cardFace, focusRing, held } from "../ui/styles"
@@ -57,7 +57,7 @@ const stackFace = (h: Html.H<Message>, resource: Resource, count: number) => [
 			.class(
 				cn(
 					cardFace({ resource }),
-					"stacked absolute top-0 grid h-full place-items-center rounded-xl border-5 border-white shadow-card laptop:border-4 phone:rounded-lg phone:border-3",
+					"stacked absolute top-0 grid h-full place-items-center rounded-xl border-5 border-white shadow-card transition-colors duration-200 ease-out in-data-[over=true]:border-main laptop:border-4 phone:rounded-lg phone:border-3",
 				),
 			)
 			.style({ "--layer": String(layer) })
@@ -217,6 +217,34 @@ const developmentCards = ({ cards, screen, view, choice, place, h }: Development
 		)
 }
 
+type OverLimitInput = {
+	readonly count: number
+	readonly limit: number
+	readonly h: Html.H<Message>
+}
+
+/**
+ * Says how many cards to spend before a seven would take half of the hand. It takes no room, and starts
+ * at the left edge of the hand: resources lie there, so it hides no development card's name.
+ */
+const overLimit = ({ count, limit, h }: OverLimitInput) =>
+	h.div
+		.key("over-limit")
+		.class(cn("pointer-events-none relative z-22 w-0"))
+		.children(
+			h.p
+				.attr("data-slot", "over-limit")
+				.class(
+					cn(
+						"absolute -bottom-3 -left-4 over-limit rounded-lg bg-main px-2.5 py-0.5 text-17 font-bold whitespace-nowrap text-white shadow-card phone:-bottom-1 phone:px-2 phone:text-14",
+					),
+				)
+				.children(
+					h.span.class(cn("sr-only")).children(`${formatCount("card")(count)}, `),
+					`${count - limit} over the limit`,
+				),
+		)
+
 type HandInput = {
 	readonly screen: Screen
 	readonly draft: Option.Option<Draft>
@@ -233,6 +261,9 @@ export const handFan = ({ screen, draft, choice, wanted, h }: HandInput) => {
 	const { id, hand } = table.view.own
 	const landed = landedHand({ flights: screen.ui.flights, seat: id })(hand)
 	const stacks = held(hand).length
+	// Cards in the air do not count yet, as at the other places.
+	const count = totalOf(landed)
+	const isOver = count > screen.cardLimit && (table.kind === "setup" || table.running)
 
 	const cards =
 		table.kind === "playing"
@@ -249,12 +280,14 @@ export const handFan = ({ screen, draft, choice, wanted, h }: HandInput) => {
 	return h.section
 		.attr("data-slot", "hand")
 		.attr("aria-label", "Your hand")
+		.attr("data-over", isOver ? "true" : "false")
 		.class(
 			cn(
-				"isolate hand-under-sheet phone:relative phone:z-1 mb-2 flex min-h-29.5 max-w-full items-end justify-center px-10 phone:mb-1 select-none phone:min-h-21.5 phone:pt-2.5 phone:px-6",
+				"relative isolate hand-under-sheet phone:z-1 mb-2 flex min-h-29.5 max-w-full items-end justify-center px-10 phone:mb-1 select-none phone:min-h-21.5 phone:pt-2.5 phone:px-6",
 			),
 		)
 		.children(
+			...(isOver ? [overLimit({ count, limit: screen.cardLimit, h })] : []),
 			resourceStacks({ screen, hand, landed, draft, wanted, place, h }),
 			...(table.kind === "playing"
 				? Option.match(choice, {

@@ -1,7 +1,7 @@
 import type { SeatId } from "@settle/game-engine"
-import type { RoomState } from "@settle/server/src/durable-objects/game-room/room-state"
 import { type RoomCode, roomPaths } from "@settle/protocol"
 import { defaultClockRules } from "@settle/server/src/durable-objects/game-room/clock"
+import { profilesOf, type RoomState } from "@settle/server/src/durable-objects/game-room/room-state"
 import {
 	accountCookie,
 	inProcessRoom,
@@ -11,6 +11,7 @@ import {
 import { App, codeOf } from "@settle/web/src/app/application"
 import { type AudioEvent } from "@settle/web/src/audio/player"
 import { standardSound } from "@settle/web/src/audio/settings"
+import { namesOf } from "@settle/web/src/lib/wording"
 import site from "@settle/web/src/worker"
 import { fakeSocket, type FakeSocket } from "@settle/web/test/fakes/fake-socket"
 import { browser as browserLayer, byId, everyFlush, flushes } from "@settle/web/test/harness/play"
@@ -458,6 +459,10 @@ export const storedRoom = ({ room }: Table) =>
 	Effect.map(room.stored, read =>
 		read.kind === "ready" ? read.room : expect.unreachable(`The room is ${read.kind}`),
 	)
+
+/** What the table calls each of its seats now: a guest's name is drawn as they sit down. */
+export const namesAt = (table: Table) =>
+	Effect.map(storedRoom(table), room => namesOf(profilesOf(room)))
 
 /** The stored room has the fields of `expected`. */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a step, called with its table as every step is.

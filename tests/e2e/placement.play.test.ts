@@ -1,9 +1,18 @@
 import { ServerFrame } from "@settle/protocol"
-import { colorName } from "@settle/web/src/lib/wording"
 import { Effect, Schema, String as Str } from "effect"
 import { Locator } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
-import { expectConverged, logged, places, play, received, roll, seatCard, startGame } from "./table"
+import {
+	expectConverged,
+	logged,
+	namesAt,
+	places,
+	play,
+	received,
+	roll,
+	seatCard,
+	startGame,
+} from "./table"
 
 /** The resource lists a tab shows: one for each hand it can see. */
 const hands = Locator.attr("data-slot", "resources")
@@ -12,6 +21,7 @@ describe("a game", () => {
 	play("is placed and rolled from three tabs, which agree after every move", table =>
 		Effect.gen(function* () {
 			const { A, B, C } = yield* startGame(table)
+			const names = yield* namesAt(table)
 
 			const tabs = [A, B, C]
 
@@ -34,7 +44,7 @@ describe("a game", () => {
 					// Seats place in order and then back again, so the second half is each one's second piece.
 					for (const each of tabs)
 						yield* each.page
-							.expect(logged(`${each === tab ? "You" : `${colorName(seat)}`} placed a ${named}`))
+							.expect(logged(`${each === tab ? "You" : names(seat)} placed a ${named}`))
 							.toHaveCount(turn < 3 ? 1 : 2)
 
 					yield* expectConverged(table, tabs)
@@ -46,8 +56,8 @@ describe("a game", () => {
 
 			const [, rolled] = yield* Effect.fromNullishOr(/You rolled (\d+)/.exec(A.page.root.text()))
 
-			yield* B.page.expect(logged(`Red rolled ${rolled}`)).toExist()
-			yield* C.page.expect(logged(`Red rolled ${rolled}`)).toExist()
+			yield* B.page.expect(logged(`${names("A")} rolled ${rolled}`)).toExist()
+			yield* C.page.expect(logged(`${names("A")} rolled ${rolled}`)).toExist()
 			yield* expectConverged(table, tabs)
 
 			for (const [seat, tab] of [

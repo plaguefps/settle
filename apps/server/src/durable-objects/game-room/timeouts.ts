@@ -4,6 +4,7 @@ import { type BotAttempt, type BotView, decide } from "@settle/bots"
 import { Array, Clock, Context, Effect, Layer, Option, Result } from "effect"
 import {
 	absentOf,
+	blocksOffer,
 	botsOf,
 	type ClockRules,
 	clockOf,
@@ -25,7 +26,7 @@ import {
 	withAbsent,
 	withClock,
 } from "./clock"
-import { type RoomState, settle, step, viewFor } from "./room-state"
+import { declineOf, type RoomState, settle, step, viewFor } from "./room-state"
 
 /** Decision-maker service interface for bot seats and expired decisions. */
 export type BotService = {
@@ -52,7 +53,7 @@ export const heuristicBot = Layer.succeed(Bot, { decide })
 /**
  * What made a room move: a sub-decision's clock, the main clock, the bot
  * playing out a main decision, or the bot answering a bot seat's or an absent
- * seat's discard or offer.
+ * seat's discard or offer, which the room does too for a seat that blocks it.
  */
 export type MoveCause = Due["which"]
 
@@ -164,12 +165,23 @@ const nothing = (room: RoomState): Step => ({ room, moves: [] })
 
 const retried = (room: RoomState, cause: MoveCause) => Effect.map(retryLater(room, cause), nothing)
 
+type MadeByRoomInput = {
+	/** The room before the move, and after it. */
+	readonly before: RoomState
+	readonly room: RoomState
+	readonly seat: SeatId
+}
+
 /**
  * The last action of a room that just moved `seat` itself. For a player's seat
- * it is marked as made for the player; a bot seat's move is its own.
+ * it is marked as made for the player; a bot seat's move is its own. So is a
+ * decline a player at the table asked for by a block, or the mark would tell the
+ * others of it.
  */
-const madeByRoom = (room: RoomState, seat: SeatId): RoomState =>
-	room.kind === "playing" && !botsOf(room).includes(seat)
+const madeByRoom = ({ before, room, seat }: MadeByRoomInput): RoomState =>
+	room.kind === "playing" &&
+	!botsOf(room).includes(seat) &&
+	(absentOf(room).includes(seat) || !blocksOffer({ room: before, seat }))
 		? { ...room, action: Option.map(room.action, action => ({ ...action, auto: true })) }
 		: room
 
@@ -208,7 +220,10 @@ const move = Effect.fn(function* (
 		return { room: later, moves: [{ ...made, accepted: false }] } satisfies Step
 	}
 
-	const committed = yield* commit(noteOffer(madeByRoom(stepped.success, seat), attempt), 0)
+	const committed = yield* commit(
+		noteOffer(madeByRoom({ before: room, room: stepped.success, seat }), attempt),
+		0,
+	)
 
 	return { room: committed, moves: [{ ...made, accepted: true }] } satisfies Step
 })
@@ -405,11 +420,20 @@ const playOn = Effect.fn(function* (room: RoomState) {
 
 /**
  * The bot answers a sub-decision for a bot seat or an absent seat outside its
- * own turn: it discards, or answers an offer. One move per pace, in seat order.
+ * own turn: it discards, or answers an offer. An offer that a seat blocks is
+ * declined without asking the bot. One move per pace, in seat order.
  */
 const standIn = Effect.fn(function* (room: RoomState) {
 	for (const seat of standInSeats({ room, clock: clockOf(room) })) {
-		const made = yield* botMove(room, seat, "stand")
+		const decline =
+			room.kind === "playing" && blocksOffer({ room, seat })
+				? declineOf({ room, seat })
+				: Option.none()
+
+		const made = yield* Option.match(decline, {
+			onNone: () => botMove(room, seat, "stand"),
+			onSome: attempt => Effect.asSome(move(room, seat, attempt, "stand")),
+		})
 
 		if (Option.isSome(made)) return made.value
 	}
@@ -531,7 +555,13 @@ export const handle = Effect.fn("GameRoom.handle")(function* ({
 	const outcome: Result.Result<RoomState, Rejection> = yield* Result.match(stepped, {
 		onFailure: rejection => Effect.succeed(Result.fail(rejection)),
 		onSuccess: next =>
-			Effect.map(commit(next, bonusFor(rules, caught.room, seat, message)), Result.succeed),
+			Effect.map(
+				// Nothing moved, so a bot's next move keeps its time.
+				next.version === caught.room.version
+					? arm(next)
+					: commit(next, bonusFor(rules, caught.room, seat, message)),
+				Result.succeed,
+			),
 	})
 
 	return { caught, outcome }

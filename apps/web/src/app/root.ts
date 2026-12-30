@@ -46,7 +46,7 @@ import {
 	socketUrl,
 	type ConnectionRequest,
 } from "../connections/room"
-import { colorName, listed, namesOf } from "../lib/wording"
+import { colorName, listed, type Names, namesOf } from "../lib/wording"
 import { Flight, flightsOf, isAward } from "./events/flights"
 import {
 	absenceLines,
@@ -54,6 +54,7 @@ import {
 	describeChange,
 	line,
 	LogEntry,
+	offerOf,
 	placedKeys,
 	rollOf,
 	waitsOnViewer,
@@ -662,13 +663,17 @@ const refusedMove = ({ kind }: SetupRejection | TurnRejection) => {
 	}
 }
 
-const rejectionText = (reason: Rejection) =>
+/** What the room this tab holds calls its seats. */
+const heldNames = ({ held }: AppModel): Names =>
+	namesOf(Option.match(held, { onNone: () => [], onSome: ({ profiles }) => profiles }))
+
+const rejectionText = (reason: Rejection, names: Names) =>
 	Match.value(reason).pipe(
 		Match.discriminatorsExhaustive("kind")({
 			setup: ({ reason }) => refusedMove(reason),
 			turn: ({ reason }) => refusedMove(reason),
 			"wrong-seat": () => "That was not your move to make.",
-			"not-host": () => `Only ${colorName(host)}, the host, can do that.`,
+			"not-host": () => `Only ${names(host)}, the host, can do that.`,
 			"not-removable": () => "Only another taken seat can be removed.",
 			"settings-changed": () =>
 				"The rules changed just before you started. Check them, then start again.",
@@ -923,7 +928,8 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 	if (!isNewer({ held: model.held, incoming: snapshot })) {
 		// The room rearms clocks without a new version when it reloads an older room, retries a move
 		// it could not make, or a seat joins again; the held snapshot keeps its state and takes the new
-		// clocks and absent seats.
+		// clocks and absent seats. Nor has a block one: it takes an open offer from this seat's own
+		// view, or gives it back.
 		if (
 			!Option.exists(
 				model.held,
@@ -933,10 +939,21 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 		)
 			return step
 
-		const clockReset = Option.exists(model.held, held => !clocksEqual(held.clocks, snapshot.clocks))
+		const clockReset = Option.exists(model.held, held => !sameClocks(held.clocks, snapshot.clocks))
+
+		const asked =
+			Option.exists(model.held, ({ stage }) => !waitsOnViewer(stage)) &&
+			waitsOnViewer(snapshot.stage)
 
 		const updated = step.evolve({
-			held: Option.map(held => ({ ...held, clocks: snapshot.clocks, absent: snapshot.absent })),
+			held: Option.map(held => ({
+				...held,
+				stage: snapshot.stage,
+				// A clock that was not set anew goes on where the page has it.
+				clocks: clockReset ? snapshot.clocks : held.clocks,
+				absent: snapshot.absent,
+				blocked: snapshot.blocked,
+			})),
 			log: appendLog(absence),
 		})
 
@@ -948,6 +965,7 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 		})
 
 		return updated.run(
+			...(asked ? [focusFor(snapshot.stage)] : []),
 			...(hadTimer && clockReset ? [StopSound.make({ sound: "timer-ending" })] : []),
 			...Option.match(quiet, {
 				onNone: () => [],
@@ -1039,11 +1057,25 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 
 const clocksEqual = Schema.toEquivalence(RoomSnapshot.fields.clocks)
 
+/** Whether the clocks run out when they did before. The time left is always less by the next view. */
+const sameClocks = (held: RoomSnapshot["clocks"], incoming: RoomSnapshot["clocks"]) => {
+	const settled = Array.map(({ timer, ...clock }: RoomSnapshot["clocks"][number]) => ({
+		...clock,
+		timer: timer.kind === "running" ? { ...timer, left: 0 } : timer,
+	}))
+
+	return clocksEqual(settled(held), settled(incoming))
+}
+
 const absentEqual = Schema.toEquivalence(RoomSnapshot.fields.absent)
 
-/** The public room status a snapshot carries beside its game state: the clocks and the absent seats. */
+const blockedEqual = Schema.toEquivalence(RoomSnapshot.fields.blocked)
+
+/** What a snapshot carries beside its game state: the clocks, the absent seats and the blocked ones. */
 const sameStatus = (held: RoomSnapshot, incoming: RoomSnapshot) =>
-	clocksEqual(held.clocks, incoming.clocks) && absentEqual(held.absent, incoming.absent)
+	sameClocks(held.clocks, incoming.clocks) &&
+	absentEqual(held.absent, incoming.absent) &&
+	blockedEqual(held.blocked, incoming.blocked)
 
 const reply = (model: AppModel, id: Option.Option<number>) =>
 	Option.isSome(id) && Option.exists(model.pending, pending => pending === id.value)
@@ -1127,7 +1159,7 @@ export const updateApp = AppDef.update({
 			return wait(
 				$.evolve({ requesting: false, refusals: { unopened: 0, confirmed: true } }),
 				failedAttempts(model.connection),
-				`The room still holds ${colorName(seat)} for this browser but did not open its connection. Retrying (attempt ${failedAttempts(model.connection)}).`,
+				`The room still holds ${heldNames(model)(seat)} for this browser but did not open its connection. Retrying (attempt ${failedAttempts(model.connection)}).`,
 			)
 
 		// Another tab of this browser may have joined a different seat since; say so. The probe
@@ -1345,7 +1377,7 @@ export const updateApp = AppDef.update({
 				pending: Option.none(),
 				...noSettings,
 				notice: Option.some(
-					`The room refuses this browser's connection, although it still holds ${Option.match(model.seat, { onNone: () => "a seat", onSome: colorName })} for it. Reconnect to try again, or join again.`,
+					`The room refuses this browser's connection, although it still holds ${Option.match(model.seat, { onNone: () => "a seat", onSome: heldNames(model) })} for it. Reconnect to try again, or join again.`,
 				),
 			})
 
@@ -1478,7 +1510,9 @@ export const updateApp = AppDef.update({
 				// A rejection without an id answers the one pending action: the room could not read it.
 				const answers = reply(model, message.id) || Option.isNone(message.id)
 
-				const refused = { placementError: Option.some(rejectionText(message.reason)) }
+				const refused = {
+					placementError: Option.some(rejectionText(message.reason, heldNames(model))),
+				}
 
 				// Settings chosen while another action waited were not refused with it, so they go out now.
 				const answered = () =>
@@ -1540,6 +1574,29 @@ export const updateApp = AppDef.update({
 	},
 	AttemptedTurn: ($, { attempt }) => submit($, attempt),
 	AttemptedPlacement: ($, { attempt }) => submit($, attempt.attempt),
+	BlockedTrades: ($, { seats, blocked }) => {
+		const { connection, held, nextId } = $.model
+
+		if (connection.kind !== "open") return error($, notConnectedText)
+
+		// No move of the game, so nothing waits for its answer: the next view shows the block.
+		const sent = $.evolve({ nextId: nextId + 1, placementError: Option.none() }).run(
+			SendFrame.make({ message: { kind: "block-trades", id: nextId, seats, blocked } }),
+		)
+
+		const closesOffer =
+			blocked &&
+			Option.exists(
+				held,
+				({ stage }) =>
+					stage.kind === "playing" &&
+					stage.view.turn.kind === "responding" &&
+					Option.exists(offerOf(stage.view), ({ from }) => seats.includes(from)),
+			)
+
+		// The offer goes, and with it the button that was pressed on it.
+		return closesOffer ? sent.run(focusOn(ActionPanel)) : sent
+	},
 	ClickedPiece: ($, { kind }) =>
 		Option.contains($.model.buildKind, kind)
 			? $.evolve({ buildKind: Option.none() })

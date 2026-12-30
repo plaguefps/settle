@@ -35,7 +35,7 @@ export const seatColors = {
 
 const colorNames = { red: "Red", blue: "Blue", orange: "Orange", white: "White" } as const
 
-/** A seat by its colour, which is how a table names a guest or a bot. */
+/** A seat by its colour, which is how a table names a bot. */
 export const colorName = (seat: SeatId) => colorNames[seatColors[seat]]
 
 /** What one room calls each of its seats. */
@@ -81,11 +81,13 @@ const halves = (word: string) => {
 /**
  * A name in the parts it may be broken between, besides its spaces, when a line is too short:
  * `xXDragonSlayer99` reads better as `xXDragon` and `Slayer99` than broken wherever the line ends.
+ * A guest's `Bob#1234` breaks before its number.
  * One long word breaks in the middle, so that no letter or two is left alone.
  */
 export const nameParts = (name: string): ReadonlyArray<string> =>
-	Array.flatMap(Str.split(/(?<=\p{Ll}{2})(?=\p{Lu})|(?<=[_.-])(?=[^\s_.-])/u)(name), part =>
-		/^[\p{L}\p{N}]{13,}$/u.test(part) ? halves(part) : [part],
+	Array.flatMap(
+		Str.split(/(?<=\p{Ll}{2})(?=\p{Lu})|(?<=[_.-])(?=[^\s_.-])|(?<=[^\s#])(?=#\d)/u)(name),
+		part => (/^[\p{L}\p{N}]{13,}$/u.test(part) ? halves(part) : [part]),
 	)
 
 const joined = (word: "and" | "or") => (names: ReadonlyArray<string>) =>

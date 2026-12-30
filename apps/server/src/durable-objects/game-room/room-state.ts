@@ -41,7 +41,7 @@ import {
 import { Array, Context, Effect, Number as Num, Option, Record, Result, Schema } from "effect"
 import { Mac } from "effect/crypto"
 import { avatarKey, Profile, type Sender } from "../../auth/profile"
-import { absentOf, idleClock, LegacyRoomClock, RoomClock } from "./clock"
+import { absentOf, blockedBy, idleClock, LegacyRoomClock, openOffer, RoomClock } from "./clock"
 
 /** Uniform server randomness service interface. */
 export type EntropyService = {
@@ -63,7 +63,8 @@ export type SecretHash = typeof SecretHash.Type
  * A seat a player claimed, with the only hash its cookie matches. Records
  * written before bots could hold a seat have no `kind`; every seat in them is
  * a player's. Nor do records from before players could sign in have a `profile`,
- * or those from before an account was held to one seat an `account`.
+ * or those from before an account was held to one seat an `account`, or those
+ * from before a player could block trades a `blocked`.
  */
 export const PlayerSeat = Schema.Struct({
 	kind: Schema.Literal("player").pipe(Schema.withDecodingDefaultKey(Effect.succeed("player"))),
@@ -71,8 +72,10 @@ export const PlayerSeat = Schema.Struct({
 	hash: SecretHash,
 	/** The id of the player's account, or none for a guest. It is in no view. */
 	account: Schema.Option(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeedNone)),
-	/** The player's account as they sat down, or none for a guest. */
+	/** How the player shows, set as they sat down. None in records from before guests had names. */
 	profile: Schema.Option(Profile).pipe(Schema.withDecodingDefaultKey(Effect.succeedNone)),
+	/** The seats whose trade offers the room declines for this player. Only their own view tells. */
+	blocked: Schema.Array(SeatId).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 
 export type PlayerSeat = typeof PlayerSeat.Type
@@ -382,18 +385,23 @@ export const createRoom = ({ board, hash, sender }: CreateRoomInput): RoomState 
 	emptySince: Option.none(),
 	settings: standardSettings,
 	board,
-	seats: [{ kind: "player", seat: host, hash, ...sender }],
+	seats: [{ kind: "player", seat: host, hash, blocked: [], ...sender }],
 })
 
 /** The seats players hold. Only these have a credential. */
 export const playersOf = (room: RoomState): ReadonlyArray<PlayerSeat> =>
 	Array.filter(room.seats, isPlayer)
 
-/** The players who were signed in as they sat down, as every seat sees them. */
+/** The players' names and pictures, as every seat sees them. */
 export const profilesOf = (room: RoomState): ReadonlyArray<SeatProfile> =>
-	Array.flatMap(playersOf(room), ({ seat, profile }) =>
+	Array.flatMap(playersOf(room), ({ seat, account, profile }) =>
 		profile.pipe(
-			Option.map(({ name, avatar }) => ({ seat, name, avatar: Option.map(avatar, avatarKey) })),
+			Option.map(({ name, avatar }) => ({
+				seat,
+				name,
+				avatar: Option.map(avatar, avatarKey),
+				guest: Option.isNone(account),
+			})),
 			Option.toArray,
 		),
 	)
@@ -472,7 +480,7 @@ export const claimSeat = ({
 		room: {
 			...room,
 			version: next(room.version),
-			seats: [...room.seats, { kind: "player", seat: free.value, hash, ...sender }],
+			seats: [...room.seats, { kind: "player", seat: free.value, hash, blocked: [], ...sender }],
 		},
 		seat: free.value,
 		fresh: true,
@@ -581,6 +589,22 @@ const exchangeOf = (attempt: TurnAttempt): Option.Option<TradeTerms> => {
 	}
 }
 
+type PlayingRoom = Extract<RoomState, { kind: "playing" }>
+
+type RespondingInput = {
+	readonly room: PlayingRoom
+	readonly seat: SeatId
+}
+
+/** The decline `seat` may send now, unless no offer waits for it or it declined already. */
+export const declineOf = ({ room, seat }: RespondingInput): Option.Option<TurnAttempt> => {
+	const { turn } = projectFor({ game: room.game, viewer: seat })
+
+	return turn.kind === "responding" && turn.current.kind !== "declined"
+		? Option.some(turn.decline)
+		: Option.none()
+}
+
 type StepInput = {
 	readonly room: RoomState
 	readonly seat: SeatId
@@ -670,6 +694,39 @@ export const step = ({ room, seat, message }: StepInput): Result.Result<RoomStat
 			version: next(room.version),
 			seats: Array.filter(room.seats, claimed => claimed.seat !== message.seat),
 		})
+	}
+
+	if (message.kind === "block-trades") {
+		if (room.kind !== "playing") return Result.fail({ kind: "wrong-phase" })
+
+		const named = Array.filter(message.seats, id => id !== seat)
+
+		// Nobody's table changes, so neither does the version.
+		const updated: PlayingRoom = {
+			...room,
+			seats: Array.map(room.seats, taken =>
+				taken.kind === "player" && taken.seat === seat
+					? {
+							...taken,
+							blocked: Array.filter(
+								Array.map(room.game.seats, ({ id }) => id),
+								id => (named.includes(id) ? message.blocked : taken.blocked.includes(id)),
+							),
+						}
+					: taken,
+			),
+		}
+
+		// An offer already on the table is answered at once, whatever this seat said to it before.
+		return openOffer(updated).pipe(
+			Option.filter(({ from }) => blockedBy({ room: updated, seat }).includes(from)),
+			Option.flatMap(() => declineOf({ room: updated, seat })),
+			Option.match({
+				onNone: () => Result.succeed(updated),
+				onSome: attempt =>
+					step({ room: updated, seat, message: { kind: "submit", id: message.id, attempt } }),
+			}),
+		)
 	}
 
 	const { attempt } = message
@@ -797,8 +854,6 @@ const drawOnce = Effect.fn(function* (game: Game) {
 	return Option.some(result.game)
 })
 
-type PlayingRoom = Extract<RoomState, { kind: "playing" }>
-
 /** The room's last action, with what the bank paid when it was a roll. Only the dice tell that. */
 const withPayment = (before: PlayingRoom, after: Game) => {
 	const held = (game: Game, resource: Resource) =>
@@ -835,6 +890,17 @@ type ViewForInput = {
 	readonly viewer: SeatId
 }
 
+/** `viewer`'s view of the game. An offer from a seat it blocks asks nothing of it. */
+const playerView = ({ room, viewer }: { readonly room: PlayingRoom; readonly viewer: SeatId }) => {
+	const view = projectFor({ game: room.game, viewer })
+
+	const isBlocked = Option.exists(openOffer(room), ({ from }) =>
+		blockedBy({ room, seat: viewer }).includes(from),
+	)
+
+	return isBlocked ? { ...view, turn: { kind: "none" } as const } : view
+}
+
 /** Projects the room for one seat. This is the only source of `RoomSnapshot` stage content. */
 export const viewFor = ({ room, viewer }: ViewForInput): RoomStage => {
 	switch (room.kind) {
@@ -861,7 +927,7 @@ export const viewFor = ({ room, viewer }: ViewForInput): RoomStage => {
 				kind: "playing",
 				viewer,
 				board: room.game.board,
-				view: projectFor({ game: room.game, viewer }),
+				view: playerView({ room, viewer }),
 				action: room.action,
 			}
 	}

@@ -11,7 +11,7 @@ const called = (names: Partial<Record<(typeof roster)[number], string>>) =>
 		namesOf(
 			Array.flatMap(roster, seat =>
 				Option.fromUndefinedOr(names[seat]).pipe(
-					Option.map(name => ({ seat, name, avatar: Option.none() })),
+					Option.map(name => ({ seat, name, avatar: Option.none(), guest: false })),
 					Option.toArray,
 				),
 			),
@@ -43,6 +43,7 @@ describe("a name too long for its line", () => {
 		["thunderstormchaser", ["thunderst", "ormchaser"]],
 		["Bartholomew Finnegan", ["Bartholomew Finnegan"]],
 		["__", ["__"]],
+		["Bob#1234", ["Bob", "#1234"]],
 	])("breaks %s between its words", (name, parts) => {
 		expect(nameParts(name)).toEqual(parts)
 	})

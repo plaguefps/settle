@@ -818,23 +818,29 @@
 		--y: calc(50dvh - 293px);
 	}
 }
+/* Under the player beside the board, in the middle of their column, and clear of their place at its tallest. */
 @utility dice-west {
-	--x: calc(-50vw + 118px);
-	--y: -210px;
-	@media (height <= 820px) {
-		--y: -234px;
-	}
-}
-/* The board is six-sided, so its upper corners leave room for the dice of the two players beside them. */
-@utility dice-north {
-	--x: calc((100dvh - 264px) * -0.57);
-	--y: calc(-50dvh + 150px);
+	--x: calc((var(--column) - 100vw) / 2);
+	--y: 104px;
 }
 @utility dice-east {
-	--x: calc((100dvh - 264px) * 0.57);
-	--y: calc(-50dvh + 150px);
+	--x: calc((100vw - var(--column)) / 2);
+	--y: 104px;
+}
+/* The board reaches up to the player at the top, so theirs lie under the left end of their place, along its slope. */
+@utility dice-north {
+	--x: calc(var(--board) * -0.245 - 143px);
+	--y: calc(-50dvh + 125px);
+	/* The room's links take a second row there, and the side columns may leave the board less than its height would. */
 	@media (960px < width <= 1180px) {
-		--y: calc(-50dvh + 200px);
+		--x: calc(min(var(--board), 100vw - 380px) * -0.245 - 155px);
+		--y: calc(-50dvh + 150px);
+	}
+}
+/* An offer hangs under the dice of whoever makes it, since the time to answer lies there. In a low window it moves up to stay inside. */
+@utility offer-under-dice {
+	@media (width > 960px) {
+		margin-top: min(86px, 50dvh - 240px);
 	}
 }
 

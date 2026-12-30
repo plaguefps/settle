@@ -328,7 +328,7 @@ const spares = (h: Html.H<Message>, { color, supply }: Player) =>
 			}),
 		)
 
-/** What they say lies over your side and the dice, as long as it is in sight. */
+/** What they say lies over your side, as long as it is in sight. */
 const seatAt = cva(
 	"relative grid justify-items-center self-center justify-self-center phone:w-full phone:self-end phone:px-0.75 z-2 has-data-[slot=speech]:z-6 phone:has-data-[slot=speech]:z-auto",
 	{
@@ -380,6 +380,7 @@ const speechAt = cva("absolute top-full z-10 mt-1 animate-bubble", {
 			answer: "phone:inset-x-1",
 		},
 	},
+	compoundVariants: [{ place: ["west", "east"], kind: "offer", class: "offer-under-dice" }],
 })
 
 type BubbleInput = {

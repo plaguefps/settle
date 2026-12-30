@@ -17,6 +17,12 @@ One builder makes every trade. In a room, complete legal setup and roll real dic
 3. **Counter** opens the mat with the offer's own terms. Change them and press **Send counter** (`#trade-send-counter`). The proposer can take it, counter it, or leave it.
 4. The logs read `Blue accepted the offer`, `Blue declined`, `Blue countered: ...`, or `Red cancelled the offer`. The trade is made when the proposer presses **Trade** on Blue's line (`#trade-confirm-B`). Only that moves cards, and the bank never changes.
 
+## Blocked players
+
+1. During the main phase of play each other player's place has a button by its points (`#block-<seat>`, `Block Red's trades`), and **Block all trades** (`#block-all`) sits in the top corner. An open offer's mat has both too: **Block Red** (`#offer-block`) and **Block everyone** (`#offer-block-all`). One press blocks, and a press on a place or corner button once more unblocks. No table state changes: only the presser's tab shows it, and nothing is logged.
+2. While Blue blocks Red, Red's offer never comes up in Blue's tab and makes no sound there. Red sees Blue think for a moment, then `No thanks`, and every log reads `Blue declined`, as if Blue had pressed Decline. A block pressed on the open offer declines it at once and moves focus to the action buttons. Unblocking before the decline brings the open offer up.
+3. Your own offers still go to everybody, those you block included. A reload keeps the blocks.
+
 Use keyboard-only input for one negotiation and pointer input for another. Include a four-seat response. Keep the launch, doctor, recording, screenshots, transcript, and cleanup required by the parent skill. Never inject hands, dice, state, or events into public proof. Scarcity, capacity and stale replay are separate fixture proof.
 
 `verify-rooms.mjs` (journey `game`) makes bank exchanges in a full room game and records each pair and rate. Its journey `parity` drives a declined, a cancelled, a countered and an accepted offer and records each tab's log. Its journey `solo` trades with bots.

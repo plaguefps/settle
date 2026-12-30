@@ -139,6 +139,7 @@ const serverMessages: readonly ServerMessage[] = [
 		bots: [],
 		profiles: [],
 		settings: standardSettings,
+		blocked: [],
 		version: 0,
 		stage: {
 			kind: "lobby",
@@ -160,6 +161,7 @@ const serverMessages: readonly ServerMessage[] = [
 		bots: [],
 		profiles: [],
 		settings: standardSettings,
+		blocked: [],
 		version: 3,
 		stage: {
 			kind: "setup",
@@ -175,6 +177,7 @@ const serverMessages: readonly ServerMessage[] = [
 		bots: [],
 		profiles: [],
 		settings: standardSettings,
+		blocked: [],
 		version: 3,
 		stage: {
 			kind: "setup",
@@ -190,6 +193,7 @@ const serverMessages: readonly ServerMessage[] = [
 		bots: [],
 		profiles: [],
 		settings: standardSettings,
+		blocked: [],
 		version: 20,
 		stage: playing("A"),
 	},
@@ -201,6 +205,7 @@ const serverMessages: readonly ServerMessage[] = [
 		bots: ["B"],
 		profiles: [],
 		settings: standardSettings,
+		blocked: ["A", "B"],
 		clocks: [
 			{
 				decision: "discard",
@@ -243,6 +248,7 @@ const clientMessages: readonly ClientMessage[] = [
 	{ kind: "submit", id: 3, attempt: endTurn },
 	{ kind: "remove", id: 4, seat: "B" },
 	{ kind: "add-bot", id: 5 },
+	{ kind: "block-trades", id: 6, seats: ["A", "D"], blocked: true },
 ]
 
 /** Every property path reachable from a schema, with each AST node reached. */
@@ -326,6 +332,7 @@ describe("server messages", () => {
 				bots: [],
 				profiles: [],
 				settings: standardSettings,
+				blocked: [],
 				version: 1,
 				stage: encoded,
 			},
@@ -336,6 +343,7 @@ describe("server messages", () => {
 				bots: [],
 				profiles: [],
 				settings: standardSettings,
+				blocked: [],
 				version: 1,
 				stage: { kind: "playing", viewer: "A", board, view: encoded },
 			},
@@ -351,6 +359,7 @@ describe("server messages", () => {
 			bots: [],
 			profiles: [],
 			settings: standardSettings,
+			blocked: [],
 			version: 1,
 			stage: playing("A"),
 		})
@@ -363,6 +372,7 @@ describe("server messages", () => {
 			bots: [],
 			profiles: [],
 			settings: standardSettings,
+			blocked: [],
 			version: 1,
 			stage: { ...playing("B"), viewer: "A" },
 		}
@@ -377,6 +387,7 @@ describe("server messages", () => {
 				bots: [],
 				profiles: [],
 				settings: standardSettings,
+				blocked: [],
 				version: 1,
 				stage: { ...playing("B"), viewer: "A" },
 			}),
@@ -398,6 +409,7 @@ describe("server messages", () => {
 			bots: [],
 			profiles: [],
 			settings: standardSettings,
+			blocked: [],
 			version: 1,
 			stage: { kind: "playing", viewer: "A", board, view: leaky, action: Option.none() },
 		})

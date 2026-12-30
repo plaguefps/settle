@@ -63,6 +63,7 @@ describe("lobby", () => {
 				bots: [],
 				profiles: [],
 				settings: standardSettings,
+				blocked: [],
 				version: 3,
 				stage: {
 					kind: "lobby",
@@ -125,6 +126,7 @@ describe("seat removal", () => {
 			bots,
 			profiles: [],
 			settings: standardSettings,
+			blocked: [],
 			version: 3,
 			stage: {
 				kind: "lobby",

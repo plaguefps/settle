@@ -14,9 +14,11 @@ import { describe, expect, it } from "vite-plus/test"
 import { guest } from "../../auth/profile"
 import {
 	absentOf,
+	blockedBy,
 	botsOf,
 	clockChanged,
 	clockOf,
+	clocksFor,
 	defaultClockRules,
 	dueOf,
 	idleClock,
@@ -1887,6 +1889,35 @@ describe("bot seats that trade", () => {
 			expect(mainTimer(confirmed)).toEqual({ kind: "running", deadline: from + 60_000 + 15_000 })
 		}))
 
+	it("have their offer declined by a player who blocks them, whose block does not hold up their next move", () =>
+		run(
+			Effect.gen(function* () {
+				const waiting = yield* asks
+				yield* TestClock.adjust(rules.pace / 2)
+
+				const blocked = yield* human(waiting, "A", {
+					kind: "block-trades",
+					id: nextId++,
+					seats: ["B", "C"],
+					blocked: true,
+				})
+
+				const offered = yield* alarm(blocked)
+				const time = yield* now
+				const declined = yield* alarm(offered.room)
+
+				return { waiting, blocked, offered, time, declined, after: yield* now }
+			}),
+		).then(({ waiting, blocked, offered, time, declined, after }) => {
+			expect(dueOf(clockOf(blocked))).toEqual(dueOf(clockOf(waiting)))
+			expect(Option.map(offerOf(offered.room), ({ from }) => from)).toEqual(Option.some("B"))
+			expect(turnOf(offered.room, "A")).toEqual({ kind: "none" })
+			expect(after).toBe(time + rules.pace)
+			expect(declined.moves).toEqual([
+				{ seat: "A", kind: "respond-trade", cause: "stand", accepted: true },
+			])
+		}))
+
 	it("never trade for a player who is away", () =>
 		run(
 			Effect.gen(function* () {
@@ -1947,6 +1978,187 @@ describe("bot seats that trade", () => {
 			)
 			expect(sideDeadline(back.room)).toBe(returned + rules.trade - rules.pace - 4_000)
 			expect(askedOf(back.room)).toEqual(["B"])
+		}))
+})
+
+describe("blocked trades", () => {
+	const terms = { give: one("lumber"), receive: one("ore") }
+
+	const blocks = (
+		room: RoomState,
+		seat: SeatId,
+		seats: ReadonlyArray<SeatId>,
+		blocked: boolean = true,
+	) => human(room, seat, { kind: "block-trades", id: nextId++, seats, blocked })
+
+	const proposes = (room: RoomState) => {
+		const turn = turnOf(room, "A")
+
+		// Every caller has seat A free to trade.
+		if (turn.kind !== "actions") throw new Error("Expected actions")
+
+		return play(room, "A", {
+			kind: "propose-trade",
+			expected: Option.getOrThrow(turn.proposal),
+			terms,
+		})
+	}
+
+	/** Seat A after its roll, with lumber to give. Seats B and C can both pay. */
+	const table = Effect.gen(function* () {
+		const base = yield* placed(["A", "B", "C"])
+
+		return yield* rolled(
+			rig(base, { A: hand({ lumber: 4 }), B: hand({ ore: 2 }), C: hand({ ore: 2 }) }),
+		)
+	})
+
+	/** What each of the others answered to the open offer; none once it closed. */
+	const answersOf = (room: RoomState) => {
+		const view = viewFor({ room, viewer: "A" })
+
+		return view.kind === "playing" && view.view.phase.kind === "actions"
+			? Option.map(view.view.phase.offer, ({ responses }) =>
+					Array.map(responses, ({ seat, response }) => `${seat} ${response.kind}`),
+				)
+			: Option.none()
+	}
+
+	it("ask nothing of the player who blocks, whose decline follows a pace later and looks like any other", () =>
+		run(
+			Effect.gen(function* () {
+				const offered = yield* Effect.flatMap(table, room => blocks(room, "B", ["A"])).pipe(
+					Effect.flatMap(proposes),
+				)
+
+				return { offered, declined: yield* alarm(offered), time: yield* now }
+			}),
+		).then(({ offered, declined, time }) => {
+			expect(turnOf(offered, "B")).toEqual({ kind: "none" })
+			expect(turnOf(offered, "C")).toMatchObject({
+				kind: "responding",
+				current: { kind: "pending" },
+			})
+			expect(answersOf(offered)).toEqual(Option.some(["B pending", "C pending"]))
+
+			// Only the player who blocks is told that they do not owe an answer.
+			expect(clocksFor({ room: offered, now: 0, viewer: "B" })[0]?.seats).toEqual(["C", "A"])
+
+			for (const viewer of ["A", "C"] as const)
+				expect(clocksFor({ room: offered, now: 0, viewer })[0]?.seats).toEqual(["B", "C", "A"])
+
+			expect(time).toBe(rules.pace)
+			expect(declined.moves).toEqual([
+				{ seat: "B", kind: "respond-trade", cause: "stand", accepted: true },
+			])
+			expect(declined.room.version).toBe(offered.version + 1)
+			expect(Option.map(actionOf(declined.room), ({ seat, auto }) => ({ seat, auto }))).toEqual(
+				Option.some({ seat: "B", auto: false }),
+			)
+			expect(answersOf(declined.room)).toEqual(Option.some(["B declined", "C pending"]))
+			expect(turnOf(declined.room, "B")).toEqual({ kind: "none" })
+		}))
+
+	it("close an offer that every other player blocks", () =>
+		run(
+			Effect.gen(function* () {
+				let room = yield* table
+				room = yield* blocks(room, "B", ["A", "C"])
+				room = yield* blocks(room, "C", ["A", "B"])
+				const offered = yield* proposes(room)
+				const first = yield* alarm(offered)
+				const second = yield* alarm(first.room)
+
+				return { second, time: yield* now }
+			}),
+		).then(({ second, time }) => {
+			expect(time).toBe(2 * rules.pace)
+			expect(answersOf(second.room)).toEqual(Option.none())
+			expect(turnOf(second.room, "A").kind).toBe("actions")
+		}))
+
+	it("decline an offer already on the table at once, even one the player accepted", () =>
+		run(
+			Effect.gen(function* () {
+				const offered = yield* Effect.flatMap(table, proposes)
+				const turn = turnOf(offered, "B")
+
+				if (turn.kind !== "responding") throw new Error("Expected an offer")
+				const accepted = yield* play(offered, "B", Option.getOrThrow(turn.accept))
+				const declined = yield* play(offered, "B", turn.decline)
+
+				return Array.map(
+					[
+						[offered, yield* blocks(offered, "B", ["A"])],
+						[accepted, yield* blocks(accepted, "B", ["A"])],
+						// An answer that already says no is not given twice.
+						[declined, yield* blocks(declined, "B", ["A"])],
+					] as const,
+					([before, after]) => ({
+						versions: after.version - before.version,
+						answers: answersOf(after),
+						turn: turnOf(after, "B").kind,
+						moved: Option.map(actionOf(after), ({ seat, kind, auto }) => ({ seat, kind, auto })),
+					}),
+				)
+			}),
+		).then(results => {
+			const declined = {
+				answers: Option.some(["B declined", "C pending"]),
+				turn: "none",
+				moved: Option.some({ seat: "B", kind: "respond-trade", auto: false }),
+			}
+
+			expect(results).toEqual([
+				{ ...declined, versions: 1 },
+				{ ...declined, versions: 1 },
+				{ ...declined, versions: 0 },
+			])
+		}))
+
+	it("add up press by press, never move the table, and let offers through again", () =>
+		run(
+			Effect.gen(function* () {
+				const room = yield* table
+				const one = yield* blocks(room, "B", ["A"])
+				const both = yield* blocks(one, "B", ["C", "B"])
+				const again = yield* blocks(both, "B", ["C"])
+				const open = yield* blocks(again, "B", ["A"], false)
+
+				return { room, one, both, again, open, offered: yield* proposes(open) }
+			}),
+		).then(({ room, one, both, again, open, offered }) => {
+			const blocked = (of: RoomState) => blockedBy({ room: of, seat: "B" })
+
+			expect(Array.map([room, one, both, again, open], blocked)).toEqual([
+				[],
+				["A"],
+				["A", "C"],
+				["A", "C"],
+				["C"],
+			])
+			expect(open.version).toBe(room.version)
+			expect(clockOf(open)).toEqual(clockOf(room))
+
+			for (const viewer of ["A", "C"] as const)
+				expect(viewFor({ room: both, viewer })).toEqual(viewFor({ room, viewer }))
+			expect(turnOf(offered, "B").kind).toBe("responding")
+		}))
+
+	it("wait for the game to start", () =>
+		run(
+			Effect.gen(function* () {
+				const message: ClientMessage = {
+					kind: "block-trades",
+					id: nextId++,
+					seats: ["A"],
+					blocked: true,
+				}
+
+				return (yield* handle({ room: lobbyOf(["A", "B"]), seat: "B", message })).outcome
+			}),
+		).then(outcome => {
+			expect(outcome).toEqual(Result.fail({ kind: "wrong-phase" }))
 		}))
 })
 

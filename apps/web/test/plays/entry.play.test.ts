@@ -26,6 +26,7 @@ const lobby = (
 	bots,
 	profiles: [],
 	settings: standardSettings,
+	blocked: [],
 	version: 3,
 	stage: {
 		kind: "lobby",

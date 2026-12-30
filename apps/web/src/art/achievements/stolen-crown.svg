@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<g transform="translate(31 46) rotate(-6) scale(1.25)">
+	<path d="M-17 8L-20 -9L-9 -1L0 -15L9 -1L20 -9L17 8Z" fill="#ffd24a"/>
+	<clipPath id="stolen-crown-1">
+	<path d="M-17 8L-20 -9L-9 -1L0 -15L9 -1L20 -9L17 8Z"/>
+	</clipPath>
+	<g clip-path="url(#stolen-crown-1)">
+	<path d="M1 -40H140V140H1Z" fill="#e79a22"/>
+	</g>
+	<path d="M-17 8L-20 -9L-9 -1L0 -15L9 -1L20 -9L17 8Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-17 8H17V14Q0 17 -17 14Z" fill="#ffe28a"/>
+	<clipPath id="stolen-crown-2">
+	<path d="M-17 8H17V14Q0 17 -17 14Z"/>
+	</clipPath>
+	<g clip-path="url(#stolen-crown-2)">
+	<path d="M3 -40H140V140H3Z" fill="#e79a22"/>
+	</g>
+	<path d="M-17 8H17V14Q0 17 -17 14Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-22.6 -10a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z" fill="#e8503f"/>
+	<clipPath id="stolen-crown-3">
+	<path d="M-22.6 -10a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z"/>
+	</clipPath>
+	<g clip-path="url(#stolen-crown-3)">
+	<path d="M-19.4 -40H140V140H-19.4Z" fill="#a22e22"/>
+	</g>
+	<path d="M-22.6 -10a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z" fill="none" stroke="#2b1420" stroke-width="1.7600000000000002" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-2.6 -16a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z" fill="#e8503f"/>
+	<clipPath id="stolen-crown-4">
+	<path d="M-2.6 -16a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z"/>
+	</clipPath>
+	<g clip-path="url(#stolen-crown-4)">
+	<path d="M0.6 -40H140V140H0.6Z" fill="#a22e22"/>
+	</g>
+	<path d="M-2.6 -16a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z" fill="none" stroke="#2b1420" stroke-width="1.7600000000000002" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M17.4 -10a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z" fill="#e8503f"/>
+	<clipPath id="stolen-crown-5">
+	<path d="M17.4 -10a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z"/>
+	</clipPath>
+	<g clip-path="url(#stolen-crown-5)">
+	<path d="M20.6 -40H140V140H20.6Z" fill="#a22e22"/>
+	</g>
+	<path d="M17.4 -10a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z" fill="none" stroke="#2b1420" stroke-width="1.7600000000000002" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M0 -4L3.500 1L0 6L-3.500 1Z" fill="#6fd0f6"/>
+	<clipPath id="stolen-crown-6">
+	<path d="M0 -4L3.500 1L0 6L-3.500 1Z"/>
+	</clipPath>
+	<g clip-path="url(#stolen-crown-6)">
+	<path d="M0 -40H140V140H0Z" fill="#3b93d2"/>
+	</g>
+	<path d="M0 -4L3.500 1L0 6L-3.500 1Z" fill="none" stroke="#2b1420" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<path d="M33 8L45 8L46 22L32 22Z" fill="none" stroke="#2b1420" stroke-width="9.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M33 8L45 8L46 22L32 22Z" fill="#2b1420"/>
+	<path d="M30 20V31" fill="none" stroke="#2b1420" stroke-width="10.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M37 22V34" fill="none" stroke="#2b1420" stroke-width="10.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M44 22V34" fill="none" stroke="#2b1420" stroke-width="10.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M50 14L52 28" fill="none" stroke="#2b1420" stroke-width="10.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M33 8L45 8L46 22L32 22Z" fill="#f6c08f"/>
+	<path d="M33 8L45 8L46 22L32 22Z" fill="none" stroke="#f6c08f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M30 20V31" fill="none" stroke="#f6c08f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M37 22V34" fill="none" stroke="#f6c08f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M44 22V34" fill="none" stroke="#f6c08f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M50 14L52 28" fill="none" stroke="#f6c08f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M33.500 24V30M40.500 25V32M47.500 22V29" fill="none" stroke="#d99763" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M28 -4H50L49 9H30Z" fill="#4d3c5a"/>
+	<clipPath id="stolen-crown-7">
+	<path d="M28 -4H50L49 9H30Z"/>
+	</clipPath>
+	<g clip-path="url(#stolen-crown-7)">
+	<path d="M41 -40H140V140H41Z" fill="#2f2338"/>
+	</g>
+	<path d="M28 -4H50L49 9H30Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M8 24L12 28M4 34L9 35M56 40L60 38" fill="none" stroke="#fff3d6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M15 7H49L55 60H37L32 31L27 60H9Z" fill="#3f7fe6"/>
+	<clipPath id="nothing-to-see-here-1">
+	<path d="M15 7H49L55 60H37L32 31L27 60H9Z"/>
+	</clipPath>
+	<g clip-path="url(#nothing-to-see-here-1)">
+	<path d="M36 7Q46 30 44 62H60V7ZM27 60L32 31L24 34L20 62Z" fill="#1f4ca3"/>
+	</g>
+	<path d="M15 7H49L55 60H37L32 31L27 60H9Z" fill="none" stroke="#2b1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M16 5h32a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-32a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2Z" fill="#c98246"/>
+	<clipPath id="nothing-to-see-here-2">
+	<path d="M16 5h32a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-32a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2Z"/>
+	</clipPath>
+	<g clip-path="url(#nothing-to-see-here-2)">
+	<path d="M36 -40H140V140H36Z" fill="#8a4f26"/>
+	</g>
+	<path d="M16 5h32a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-32a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M29.5 4h5a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1 -1.5 1.5h-5a1.5 1.5 0 0 1 -1.5 -1.5v-7a1.5 1.5 0 0 1 1.5 -1.5Z" fill="#ffd24a"/>
+	<clipPath id="nothing-to-see-here-3">
+	<path d="M29.5 4h5a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1 -1.5 1.5h-5a1.5 1.5 0 0 1 -1.5 -1.5v-7a1.5 1.5 0 0 1 1.5 -1.5Z"/>
+	</clipPath>
+	<g clip-path="url(#nothing-to-see-here-3)">
+	<path d="M32 -40H140V140H32Z" fill="#e79a22"/>
+	</g>
+	<path d="M29.5 4h5a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1 -1.5 1.5h-5a1.5 1.5 0 0 1 -1.5 -1.5v-7a1.5 1.5 0 0 1 1.5 -1.5Z" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M32 14V28" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M17 18Q6 18 2 27Q1 36 8 35Q15 33 17 24Z" fill="#ffffff"/>
+	<clipPath id="nothing-to-see-here-4">
+	<path d="M17 18Q6 18 2 27Q1 36 8 35Q15 33 17 24Z"/>
+	</clipPath>
+	<g clip-path="url(#nothing-to-see-here-4)">
+	<path d="M4 34Q12 30 17 20V38H4Z" fill="#cdd2e0"/>
+	</g>
+	<path d="M17 18Q6 18 2 27Q1 36 8 35Q15 33 17 24Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M47 18Q58 18 62 27Q63 36 56 35Q49 33 47 24Z" fill="#ffffff"/>
+	<clipPath id="nothing-to-see-here-5">
+	<path d="M47 18Q58 18 62 27Q63 36 56 35Q49 33 47 24Z"/>
+	</clipPath>
+	<g clip-path="url(#nothing-to-see-here-5)">
+	<path d="M50 32Q60 32 58 20H66V38H50Z" fill="#cdd2e0"/>
+	</g>
+	<path d="M47 18Q58 18 62 27Q63 36 56 35Q49 33 47 24Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M5 40V43M59 40V43" fill="none" stroke="#fff3d6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M13 50H25M39 50H51" fill="none" stroke="#a9c8f8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2.5 3"/>
+</svg>

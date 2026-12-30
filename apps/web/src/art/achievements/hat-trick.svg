@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M12 10L14.26 14.89L19.61 15.53L15.65 19.19L16.7 24.47L12 21.84L7.3 24.47L8.35 19.19L4.39 15.53L9.74 14.89Z" fill="#ffd24a"/>
+	<clipPath id="hat-trick-1">
+	<path d="M12 10L14.26 14.89L19.61 15.53L15.65 19.19L16.7 24.47L12 21.84L7.3 24.47L8.35 19.19L4.39 15.53L9.74 14.89Z"/>
+	</clipPath>
+	<g clip-path="url(#hat-trick-1)">
+	<path d="M12 -40H140V140H12Z" fill="#e79a22"/>
+	</g>
+	<path d="M12 10L14.26 14.89L19.61 15.53L15.65 19.19L16.7 24.47L12 21.84L7.3 24.47L8.35 19.19L4.39 15.53L9.74 14.89Z" fill="none" stroke="#2b1420" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M32 1L34.54 6.51L40.56 7.22L36.11 11.33L37.29 17.28L32 14.32L26.71 17.28L27.89 11.33L23.44 7.22L29.46 6.51Z" fill="#ffd24a"/>
+	<clipPath id="hat-trick-2">
+	<path d="M32 1L34.54 6.51L40.56 7.22L36.11 11.33L37.29 17.28L32 14.32L26.71 17.28L27.89 11.33L23.44 7.22L29.46 6.51Z"/>
+	</clipPath>
+	<g clip-path="url(#hat-trick-2)">
+	<path d="M32 -40H140V140H32Z" fill="#e79a22"/>
+	</g>
+	<path d="M32 1L34.54 6.51L40.56 7.22L36.11 11.33L37.29 17.28L32 14.32L26.71 17.28L27.89 11.33L23.44 7.22L29.46 6.51Z" fill="none" stroke="#2b1420" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M52 10L54.26 14.89L59.61 15.53L55.65 19.19L56.7 24.47L52 21.84L47.3 24.47L48.35 19.19L44.39 15.53L49.74 14.89Z" fill="#ffd24a"/>
+	<clipPath id="hat-trick-3">
+	<path d="M52 10L54.26 14.89L59.61 15.53L55.65 19.19L56.7 24.47L52 21.84L47.3 24.47L48.35 19.19L44.39 15.53L49.74 14.89Z"/>
+	</clipPath>
+	<g clip-path="url(#hat-trick-3)">
+	<path d="M52 -40H140V140H52Z" fill="#e79a22"/>
+	</g>
+	<path d="M52 10L54.26 14.89L59.61 15.53L55.65 19.19L56.7 24.47L52 21.84L47.3 24.47L48.35 19.19L44.39 15.53L49.74 14.89Z" fill="none" stroke="#2b1420" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M18 27Q32 22 46 27L43 50H21Z" fill="#4d3c5a"/>
+	<clipPath id="hat-trick-4">
+	<path d="M18 27Q32 22 46 27L43 50H21Z"/>
+	</clipPath>
+	<g clip-path="url(#hat-trick-4)">
+	<path d="M35 -40H140V140H35Z" fill="#2f2338"/>
+	</g>
+	<path d="M18 27Q32 22 46 27L43 50H21Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M19.500 36Q32 40.500 44.500 36L43.700 44Q32 48 20.300 44Z" fill="#e8503f"/>
+	<clipPath id="hat-trick-5">
+	<path d="M19.500 36Q32 40.500 44.500 36L43.700 44Q32 48 20.300 44Z"/>
+	</clipPath>
+	<g clip-path="url(#hat-trick-5)">
+	<path d="M35 -40H140V140H35Z" fill="#a22e22"/>
+	</g>
+	<path d="M19.500 36Q32 40.500 44.500 36L43.700 44Q32 48 20.300 44Z" fill="none" stroke="#2b1420" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M8 52a24 6.5 0 1 0 48 0a24 6.5 0 1 0 -48 0Z" fill="#4d3c5a"/>
+	<clipPath id="hat-trick-6">
+	<path d="M8 52a24 6.5 0 1 0 48 0a24 6.5 0 1 0 -48 0Z"/>
+	</clipPath>
+	<g clip-path="url(#hat-trick-6)">
+	<path d="M20 60Q50 57 56 46V62Z" fill="#2f2338"/>
+	</g>
+	<path d="M8 52a24 6.5 0 1 0 48 0a24 6.5 0 1 0 -48 0Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M21 49Q32 53.500 43 49V50.500Q32 55.500 21 50.500Z" fill="#241a2e"/>
+</svg>

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M14 6H50Q60 6 60 16V34Q60 44 50 44H32L17 59L19 44H14Q4 44 4 34V16Q4 6 14 6Z" fill="#ffffff"/>
+	<clipPath id="silver-tongue-1">
+	<path d="M14 6H50Q60 6 60 16V34Q60 44 50 44H32L17 59L19 44H14Q4 44 4 34V16Q4 6 14 6Z"/>
+	</clipPath>
+	<g clip-path="url(#silver-tongue-1)">
+	<path d="M52 6Q56 38 10 38L6 60H64V6Z" fill="#d3d8e8"/>
+	</g>
+	<path d="M14 6H50Q60 6 60 16V34Q60 44 50 44H32L17 59L19 44H14Q4 44 4 34V16Q4 6 14 6Z" fill="none" stroke="#2b1420" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+	<g transform="translate(32 25) rotate(0) scale(1)">
+	<path d="M-13.5 0a13.5 13.5 0 1 0 27 0a13.5 13.5 0 1 0 -27 0Z" fill="#e6ecf5"/>
+	<clipPath id="silver-tongue-2">
+	<path d="M-13.5 0a13.5 13.5 0 1 0 27 0a13.5 13.5 0 1 0 -27 0Z"/>
+	</clipPath>
+	<g clip-path="url(#silver-tongue-2)">
+	<path d="M12 -12Q12 10 -8 11L0 18L18 10V-12Z" fill="#9ba8c0"/>
+	</g>
+	<path d="M-13.5 0a13.5 13.5 0 1 0 27 0a13.5 13.5 0 1 0 -27 0Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0Z" fill="none" stroke="#74819b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M0 -6.2L1.83 -2.22L6.18 -1.71L2.97 1.26L3.82 5.56L0 3.42L-3.82 5.56L-2.97 1.26L-6.18 -1.71L-1.83 -2.22Z" fill="#74819b"/>
+	</g>
+	<path d="M51 52L54 57M57 47L62 50" fill="none" stroke="#fff3d6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

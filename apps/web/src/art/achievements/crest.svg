@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 54 38">
+	<g transform="translate(27 23) scale(1 1)">
+	<path d="M6 9Q9 -1 20 -3Q19 9 6 9ZM10 -2Q12 -11 23 -14Q23 -4 10 -2Z" fill="#ffd24a"/>
+	<clipPath id="crest-1">
+	<path d="M6 9Q9 -1 20 -3Q19 9 6 9ZM10 -2Q12 -11 23 -14Q23 -4 10 -2Z"/>
+	</clipPath>
+	<g clip-path="url(#crest-1)">
+	<path d="M6 9Q15 6 20 -3V12H6ZM10 -2Q18 -5 23 -14V0H10Z" fill="#e79a22"/>
+	</g>
+	<path d="M6 9Q9 -1 20 -3Q19 9 6 9ZM10 -2Q12 -11 23 -14Q23 -4 10 -2Z" fill="none" stroke="#2b1420" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="translate(27 23) scale(-1 1)">
+	<path d="M6 9Q9 -1 20 -3Q19 9 6 9ZM10 -2Q12 -11 23 -14Q23 -4 10 -2Z" fill="#ffd24a"/>
+	<clipPath id="crest-2">
+	<path d="M6 9Q9 -1 20 -3Q19 9 6 9ZM10 -2Q12 -11 23 -14Q23 -4 10 -2Z"/>
+	</clipPath>
+	<g clip-path="url(#crest-2)">
+	<path d="M6 9Q15 6 20 -3V12H6ZM10 -2Q18 -5 23 -14V0H10Z" fill="#e79a22"/>
+	</g>
+	<path d="M6 9Q9 -1 20 -3Q19 9 6 9ZM10 -2Q12 -11 23 -14Q23 -4 10 -2Z" fill="none" stroke="#2b1420" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="translate(27 19) rotate(0) scale(1.22)">
+	<path d="M-8 -8H8L13 -2L0 12L-13 -2Z" fill="#c9f6ff"/>
+	<clipPath id="crest-3">
+	<path d="M-8 -8H8L13 -2L0 12L-13 -2Z"/>
+	</clipPath>
+	<g clip-path="url(#crest-3)">
+	<path d="M0 -40H140V140H0Z" fill="#4fbfe6"/>
+	</g>
+	<path d="M-8 -8H8L13 -2L0 12L-13 -2Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-13 -2H13M-5 -2L0 11L5 -2L0 -8Z" fill="none" stroke="#1f7fae" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-8 -8H8L13 -2L0 12L-13 -2Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+</svg>

@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M32 10L53.65 22.5L53.65 47.5L32 60L10.35 47.5L10.35 22.5Z" fill="#ffdf70"/>
+	<clipPath id="company-town-1">
+	<path d="M32 10L53.65 22.5L53.65 47.5L32 60L10.35 47.5L10.35 22.5Z"/>
+	</clipPath>
+	<g clip-path="url(#company-town-1)">
+	<path d="M44 8Q50 44 10 50L32 64L60 50V8Z" fill="#e8b23c"/>
+	</g>
+	<path d="M32 10L53.65 22.5L53.65 47.5L32 60L10.35 47.5L10.35 22.5Z" fill="none" stroke="#2b1420" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M24 31v-5M21.5 27l2.500 2.500l2.500 -2.500" fill="none" stroke="#b57a17" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M34 28v-5M31.5 24l2.500 2.500l2.500 -2.500" fill="none" stroke="#b57a17" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M43 33v-5M40.5 29l2.500 2.500l2.500 -2.500" fill="none" stroke="#b57a17" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M28 42v-5M25.5 38l2.500 2.500l2.500 -2.500" fill="none" stroke="#b57a17" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M38 43v-5M35.5 39l2.500 2.500l2.500 -2.500" fill="none" stroke="#b57a17" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+	<g transform="translate(32 21) rotate(0) scale(0.88)">
+	<path d="M-9 0V-11L0 -19L9 -11V0Z" fill="#fff3d6"/>
+	<clipPath id="company-town-2">
+	<path d="M-9 0V-11L0 -19L9 -11V0Z"/>
+	</clipPath>
+	<g clip-path="url(#company-town-2)">
+	<path d="M1 -40H140V140H1Z" fill="#dcc297"/>
+	</g>
+	<path d="M-9 0V-11L0 -19L9 -11V0Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z" fill="#e8503f"/>
+	<clipPath id="company-town-3">
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z"/>
+	</clipPath>
+	<g clip-path="url(#company-town-3)">
+	<path d="M0 -40H140V140H0Z" fill="#a22e22"/>
+	</g>
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z" fill="#c98246"/>
+	<clipPath id="company-town-4">
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z"/>
+	</clipPath>
+	<g clip-path="url(#company-town-4)">
+	<path d="M0 -40H140V140H0Z" fill="#8a4f26"/>
+	</g>
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z" fill="none" stroke="#2b1420" stroke-width="1.7600000000000002" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="translate(11 56) rotate(0) scale(0.88)">
+	<path d="M-9 0V-11L0 -19L9 -11V0Z" fill="#fff3d6"/>
+	<clipPath id="company-town-5">
+	<path d="M-9 0V-11L0 -19L9 -11V0Z"/>
+	</clipPath>
+	<g clip-path="url(#company-town-5)">
+	<path d="M1 -40H140V140H1Z" fill="#dcc297"/>
+	</g>
+	<path d="M-9 0V-11L0 -19L9 -11V0Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z" fill="#e8503f"/>
+	<clipPath id="company-town-6">
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z"/>
+	</clipPath>
+	<g clip-path="url(#company-town-6)">
+	<path d="M0 -40H140V140H0Z" fill="#a22e22"/>
+	</g>
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z" fill="#c98246"/>
+	<clipPath id="company-town-7">
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z"/>
+	</clipPath>
+	<g clip-path="url(#company-town-7)">
+	<path d="M0 -40H140V140H0Z" fill="#8a4f26"/>
+	</g>
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z" fill="none" stroke="#2b1420" stroke-width="1.7600000000000002" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="translate(53 56) rotate(0) scale(0.88)">
+	<path d="M-9 0V-11L0 -19L9 -11V0Z" fill="#fff3d6"/>
+	<clipPath id="company-town-8">
+	<path d="M-9 0V-11L0 -19L9 -11V0Z"/>
+	</clipPath>
+	<g clip-path="url(#company-town-8)">
+	<path d="M1 -40H140V140H1Z" fill="#dcc297"/>
+	</g>
+	<path d="M-9 0V-11L0 -19L9 -11V0Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z" fill="#e8503f"/>
+	<clipPath id="company-town-9">
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z"/>
+	</clipPath>
+	<g clip-path="url(#company-town-9)">
+	<path d="M0 -40H140V140H0Z" fill="#a22e22"/>
+	</g>
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z" fill="#c98246"/>
+	<clipPath id="company-town-10">
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z"/>
+	</clipPath>
+	<g clip-path="url(#company-town-10)">
+	<path d="M0 -40H140V140H0Z" fill="#8a4f26"/>
+	</g>
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z" fill="none" stroke="#2b1420" stroke-width="1.7600000000000002" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+</svg>

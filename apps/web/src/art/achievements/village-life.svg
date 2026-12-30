@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M4 55Q32 46 60 55Q50 62 32 62T4 55Z" fill="#6cb653"/>
+	<clipPath id="village-life-1">
+	<path d="M4 55Q32 46 60 55Q50 62 32 62T4 55Z"/>
+	</clipPath>
+	<g clip-path="url(#village-life-1)">
+	<path d="M20 63Q50 59 60 49V65Z" fill="#3f7a40"/>
+	</g>
+	<path d="M4 55Q32 46 60 55Q50 62 32 62T4 55Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M50 54V38" fill="none" stroke="#2b1420" stroke-width="8.0" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M50 54V38" fill="none" stroke="#c98246" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M50 10Q58 12 58 20Q63 27 58 33Q54 40 47 38Q38 38 39 29Q36 21 42 17Q44 10 50 10Z" fill="#6cb653"/>
+	<clipPath id="village-life-2">
+	<path d="M50 10Q58 12 58 20Q63 27 58 33Q54 40 47 38Q38 38 39 29Q36 21 42 17Q44 10 50 10Z"/>
+	</clipPath>
+	<g clip-path="url(#village-life-2)">
+	<path d="M52 8Q56 24 42 39H66V8Z" fill="#3f7a40"/>
+	</g>
+	<path d="M50 10Q58 12 58 20Q63 27 58 33Q54 40 47 38Q38 38 39 29Q36 21 42 17Q44 10 50 10Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M8 24H14V36H8Z" fill="#fff3d6"/>
+	<clipPath id="village-life-3">
+	<path d="M8 24H14V36H8Z"/>
+	</clipPath>
+	<g clip-path="url(#village-life-3)">
+	<path d="M11 -40H140V140H11Z" fill="#dcc297"/>
+	</g>
+	<path d="M8 24H14V36H8Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M11 18Q7 14 11 11T11 4" fill="none" stroke="#fff3d6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+	<g transform="translate(24 57) rotate(0) scale(1.65)">
+	<path d="M-9 0V-11L0 -19L9 -11V0Z" fill="#fff3d6"/>
+	<clipPath id="village-life-4">
+	<path d="M-9 0V-11L0 -19L9 -11V0Z"/>
+	</clipPath>
+	<g clip-path="url(#village-life-4)">
+	<path d="M1 -40H140V140H1Z" fill="#dcc297"/>
+	</g>
+	<path d="M-9 0V-11L0 -19L9 -11V0Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z" fill="#e2a93f"/>
+	<clipPath id="village-life-5">
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z"/>
+	</clipPath>
+	<g clip-path="url(#village-life-5)">
+	<path d="M0 -40H140V140H0Z" fill="#a96f1c"/>
+	</g>
+	<path d="M-13 -9L0 -21L13 -9L10 -5.5L0 -14.5L-10 -5.5Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z" fill="#c98246"/>
+	<clipPath id="village-life-6">
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z"/>
+	</clipPath>
+	<g clip-path="url(#village-life-6)">
+	<path d="M0 -40H140V140H0Z" fill="#8a4f26"/>
+	</g>
+	<path d="M-3 0V-6Q-3 -8.500 0 -8.500T3 -6V0Z" fill="none" stroke="#2b1420" stroke-width="1.7600000000000002" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+</svg>

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M9 6h46a3 3 0 0 1 3 3v46a3 3 0 0 1 -3 3h-46a3 3 0 0 1 -3 -3v-46a3 3 0 0 1 3 -3Z" fill="#c98246"/>
+	<clipPath id="empty-shelves-1">
+	<path d="M9 6h46a3 3 0 0 1 3 3v46a3 3 0 0 1 -3 3h-46a3 3 0 0 1 -3 -3v-46a3 3 0 0 1 3 -3Z"/>
+	</clipPath>
+	<g clip-path="url(#empty-shelves-1)">
+	<path d="M53 -40H140V140H53Z" fill="#8a4f26"/>
+	</g>
+	<path d="M9 6h46a3 3 0 0 1 3 3v46a3 3 0 0 1 -3 3h-46a3 3 0 0 1 -3 -3v-46a3 3 0 0 1 3 -3Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M12 11h40a1 1 0 0 1 1 1v16a1 1 0 0 1 -1 1h-40a1 1 0 0 1 -1 -1v-16a1 1 0 0 1 1 -1Z" fill="#5b3018"/>
+	<path d="M12 34h40a1 1 0 0 1 1 1v17a1 1 0 0 1 -1 1h-40a1 1 0 0 1 -1 -1v-17a1 1 0 0 1 1 -1Z" fill="#5b3018"/>
+	<path d="M11 11H53V14H11ZM11 34H53V37H11Z" fill="#3f1f10"/>
+	<path d="M12 11h40a1 1 0 0 1 1 1v16a1 1 0 0 1 -1 1h-40a1 1 0 0 1 -1 -1v-16a1 1 0 0 1 1 -1Z" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M12 34h40a1 1 0 0 1 1 1v17a1 1 0 0 1 -1 1h-40a1 1 0 0 1 -1 -1v-17a1 1 0 0 1 1 -1Z" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M11 24Q20 24 26 11M11 19Q17 19 20 11M11 11L25 24M11 11L18 27M11 11L28 17" fill="none" stroke="#e9e2f0" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M41 11V41" fill="none" stroke="#e9e2f0" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M35 40Q38 41 41 45Q44 41 47 40M34 46Q38 44 41 46Q44 44 48 46M36 51Q38 47 41 47Q44 47 46 51" fill="none" stroke="#2b1420" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M35 40Q38 41 41 45Q44 41 47 40M34 46Q38 44 41 46Q44 44 48 46M36 51Q38 47 41 47Q44 47 46 51" fill="none" stroke="#b9a6cc" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M36.4 45a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0 -9.2 0Z" fill="#b9a6cc"/>
+	<clipPath id="empty-shelves-2">
+	<path d="M36.4 45a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0 -9.2 0Z"/>
+	</clipPath>
+	<g clip-path="url(#empty-shelves-2)">
+	<path d="M42 -40H140V140H42Z" fill="#7c6595"/>
+	</g>
+	<path d="M36.4 45a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0 -9.2 0Z" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M38.4 45a1 1 0 1 0 2 0a1 1 0 1 0 -2 0ZM41.6 45a1 1 0 1 0 2 0a1 1 0 1 0 -2 0Z" fill="#2b1420"/>
+	<path d="M15 51.500Q20 49 26 51.500Z" fill="#9b7a5a"/>
+</svg>

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M24 6H40L60 60H4Z" fill="#6b6472"/>
+	<clipPath id="fast-lane-1">
+	<path d="M24 6H40L60 60H4Z"/>
+	</clipPath>
+	<g clip-path="url(#fast-lane-1)">
+	<path d="M36 6L44 62H64V6Z" fill="#4b4553"/>
+	<path d="M22 6H26L13 60H7ZM38 6H42L58 60H52Z" fill="#fff3d6"/>
+	</g>
+	<path d="M24 6H40L60 60H4Z" fill="none" stroke="#2b1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M36 8L18 36H29L24 58L47 27H35L42 8Z" fill="#ffd24a"/>
+	<clipPath id="fast-lane-2">
+	<path d="M36 8L18 36H29L24 58L47 27H35L42 8Z"/>
+	</clipPath>
+	<g clip-path="url(#fast-lane-2)">
+	<path d="M39 8L30 34L24 58L50 27V8Z" fill="#e79a22"/>
+	</g>
+	<path d="M36 8L18 36H29L24 58L47 27H35L42 8Z" fill="none" stroke="#2b1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M12 12V22M5 22V36M52 10V20M59 20V34" fill="none" stroke="#fff3d6" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

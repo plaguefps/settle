@@ -93,6 +93,7 @@
 	--text-26: 26px;
 	--text-56: 56px;
 	--text-lead: clamp(21px, 1.9vw, 27px);
+	--text-title: clamp(46px, 7vw, 92px);
 	--text-display: clamp(88px, 12vw, 184px);
 
 	/* Every card on the table has this shape, whatever its size. */
@@ -1193,5 +1194,59 @@
 	}
 	&[data-ending-style] {
 		transition-duration: 120ms;
+	}
+}
+
+/* The achievements page: hexagons, and the badge held up over it. */
+@utility clip-hex {
+	clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+/* The outline of a badge within its box, which leaves room for the rim's shadow. */
+@utility clip-badge {
+	clip-path: polygon(50% 3%, 94% 26%, 94% 72%, 50% 95%, 6% 72%, 6% 26%);
+}
+/* As many columns as fit, and one on a phone. */
+@utility badge-grid {
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+}
+/* Browsers that can follow the scroll light up the category in view. */
+@utility category-nav {
+	scroll-target-group: auto;
+	scrollbar-width: none;
+}
+@utility category-link {
+	transition: background-color 160ms ease;
+	&:target-current {
+		background-color: var(--color-lit);
+	}
+}
+@utility tier-plate {
+	transform: translateX(calc(var(--index) * 100%));
+}
+/* On a wide window the badge comes up in the middle, and goes faster than it came. */
+@utility badge-mat {
+	transform: translateY(var(--drawer-swipe-movement-y, 0px));
+	transition:
+		transform 240ms var(--ease-out),
+		opacity 180ms ease;
+	&[data-starting-style] {
+		opacity: 0;
+		transform: translateY(12px) scale(0.96);
+	}
+	&[data-ending-style] {
+		opacity: 0;
+		transform: scale(0.98);
+		transition-duration: 140ms;
+	}
+}
+/* One band of light across the badge as it is held up, as over a foil card. */
+@utility badge-gleam {
+	background: linear-gradient(90deg, #ffffff00, #ffffff99, #ffffff00);
+	transform: translateX(-120%) skewX(-18deg);
+	animation: gleam 720ms var(--ease-in-out) 140ms;
+}
+@keyframes gleam {
+	to {
+		transform: translateX(260%) skewX(-18deg);
 	}
 }

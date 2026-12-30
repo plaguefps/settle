@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<g transform="translate(50 55) rotate(0) scale(1)">
+	<path d="M-7.5 0V-29H-4.5V-25H-1.5V-29H1.5V-25H4.5V-29H7.5V0Z" fill="#ffd0b8"/>
+	<clipPath id="metropolis-1">
+	<path d="M-7.5 0V-29H-4.5V-25H-1.5V-29H1.5V-25H4.5V-29H7.5V0Z"/>
+	</clipPath>
+	<g clip-path="url(#metropolis-1)">
+	<path d="M1 -40H140V140H1Z" fill="#d58c75"/>
+	</g>
+	<path d="M-7.5 0V-29H-4.5V-25H-1.5V-29H1.5V-25H4.5V-29H7.5V0Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-2 -15V-18Q-2 -20.5 0 -20.5T2 -18V-15Z" fill="#ffe08a"/>
+	<path d="M-2 -15V-18Q-2 -20.5 0 -20.5T2 -18V-15Z" fill="none" stroke="#2b1420" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-2 -7V-10Q-2 -12.5 0 -12.5T2 -10V-7Z" fill="#ffe08a"/>
+	<path d="M-2 -7V-10Q-2 -12.5 0 -12.5T2 -10V-7Z" fill="none" stroke="#2b1420" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="translate(12 55) rotate(0) scale(1)">
+	<path d="M-7.5 0V-33H-4.5V-29H-1.5V-33H1.5V-29H4.5V-33H7.5V0Z" fill="#bfe0f5"/>
+	<clipPath id="metropolis-2">
+	<path d="M-7.5 0V-33H-4.5V-29H-1.5V-33H1.5V-29H4.5V-33H7.5V0Z"/>
+	</clipPath>
+	<g clip-path="url(#metropolis-2)">
+	<path d="M1 -40H140V140H1Z" fill="#6ea7cf"/>
+	</g>
+	<path d="M-7.5 0V-33H-4.5V-29H-1.5V-33H1.5V-29H4.5V-33H7.5V0Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-2 -19V-22Q-2 -24.5 0 -24.5T2 -22V-19Z" fill="#ffe08a"/>
+	<path d="M-2 -19V-22Q-2 -24.5 0 -24.5T2 -22V-19Z" fill="none" stroke="#2b1420" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-2 -11V-14Q-2 -16.5 0 -16.5T2 -14V-11Z" fill="#ffe08a"/>
+	<path d="M-2 -11V-14Q-2 -16.5 0 -16.5T2 -14V-11Z" fill="none" stroke="#2b1420" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="translate(24 56) rotate(0) scale(1)">
+	<path d="M-8.5 0V-46H-5.1V-42H-1.7V-46H1.7V-42H5.1V-46H8.5V0Z" fill="#f7d58c"/>
+	<clipPath id="metropolis-3">
+	<path d="M-8.5 0V-46H-5.1V-42H-1.7V-46H1.7V-42H5.1V-46H8.5V0Z"/>
+	</clipPath>
+	<g clip-path="url(#metropolis-3)">
+	<path d="M1 -40H140V140H1Z" fill="#cf9a3e"/>
+	</g>
+	<path d="M-8.5 0V-46H-5.1V-42H-1.7V-46H1.7V-42H5.1V-46H8.5V0Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-2 -32V-35Q-2 -37.5 0 -37.5T2 -35V-32Z" fill="#ffe08a"/>
+	<path d="M-2 -32V-35Q-2 -37.5 0 -37.5T2 -35V-32Z" fill="none" stroke="#2b1420" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-2 -24V-27Q-2 -29.5 0 -29.5T2 -27V-24Z" fill="#ffe08a"/>
+	<path d="M-2 -24V-27Q-2 -29.5 0 -29.5T2 -27V-24Z" fill="none" stroke="#2b1420" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-2 -16V-19Q-2 -21.5 0 -21.5T2 -19V-16Z" fill="#ffe08a"/>
+	<path d="M-2 -16V-19Q-2 -21.5 0 -21.5T2 -19V-16Z" fill="none" stroke="#2b1420" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="translate(39 57) rotate(0) scale(1)">
+	<path d="M-8.5 0V-54H-5.1V-50H-1.7V-54H1.7V-50H5.1V-54H8.5V0Z" fill="#dbe3ee"/>
+	<clipPath id="metropolis-4">
+	<path d="M-8.5 0V-54H-5.1V-50H-1.7V-54H1.7V-50H5.1V-54H8.5V0Z"/>
+	</clipPath>
+	<g clip-path="url(#metropolis-4)">
+	<path d="M1 -40H140V140H1Z" fill="#9ba8c0"/>
+	</g>
+	<path d="M-8.5 0V-54H-5.1V-50H-1.7V-54H1.7V-50H5.1V-54H8.5V0Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-2 -40V-43Q-2 -45.5 0 -45.5T2 -43V-40Z" fill="#ffe08a"/>
+	<path d="M-2 -40V-43Q-2 -45.5 0 -45.5T2 -43V-40Z" fill="none" stroke="#2b1420" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-2 -32V-35Q-2 -37.5 0 -37.5T2 -35V-32Z" fill="#ffe08a"/>
+	<path d="M-2 -32V-35Q-2 -37.5 0 -37.5T2 -35V-32Z" fill="none" stroke="#2b1420" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-2 -24V-27Q-2 -29.5 0 -29.5T2 -27V-24Z" fill="#ffe08a"/>
+	<path d="M-2 -24V-27Q-2 -29.5 0 -29.5T2 -27V-24Z" fill="none" stroke="#2b1420" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-2 -16V-19Q-2 -21.5 0 -21.5T2 -19V-16Z" fill="#ffe08a"/>
+	<path d="M-2 -16V-19Q-2 -21.5 0 -21.5T2 -19V-16Z" fill="none" stroke="#2b1420" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<path d="M4 54h56a3 3 0 0 1 3 3v1a3 3 0 0 1 -3 3h-56a3 3 0 0 1 -3 -3v-1a3 3 0 0 1 3 -3Z" fill="#6cb653"/>
+	<clipPath id="metropolis-5">
+	<path d="M4 54h56a3 3 0 0 1 3 3v1a3 3 0 0 1 -3 3h-56a3 3 0 0 1 -3 -3v-1a3 3 0 0 1 3 -3Z"/>
+	</clipPath>
+	<g clip-path="url(#metropolis-5)">
+	<path d="M40 -40H140V140H40Z" fill="#3f7a40"/>
+	</g>
+	<path d="M4 54h56a3 3 0 0 1 3 3v1a3 3 0 0 1 -3 3h-56a3 3 0 0 1 -3 -3v-1a3 3 0 0 1 3 -3Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

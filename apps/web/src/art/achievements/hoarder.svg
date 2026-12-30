@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M8 30V16Q8 6 18 6H46Q56 6 56 16V30Z" fill="#8a4f26"/>
+	<clipPath id="hoarder-1">
+	<path d="M8 30V16Q8 6 18 6H46Q56 6 56 16V30Z"/>
+	</clipPath>
+	<g clip-path="url(#hoarder-1)">
+	<path d="M40 -40H140V140H40Z" fill="#5b3018"/>
+	</g>
+	<path d="M8 30V16Q8 6 18 6H46Q56 6 56 16V30Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M18 6V28M46 6V28" fill="none" stroke="#2b1420" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M18 6V28M46 6V28" fill="none" stroke="#ffd24a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+	<g transform="translate(16 31) rotate(0) scale(0.62)">
+	<path d="M-12 2L-7 -9L5 -12L13 -2L8 10L-6 11Z" fill="#6fd0f6"/>
+	<clipPath id="hoarder-2">
+	<path d="M-12 2L-7 -9L5 -12L13 -2L8 10L-6 11Z"/>
+	</clipPath>
+	<g clip-path="url(#hoarder-2)">
+	<path d="M5 -12L3 0L8 12H16V-12Z" fill="#3b93d2"/>
+	</g>
+	<path d="M-12 2L-7 -9L5 -12L13 -2L8 10L-6 11Z" fill="none" stroke="#2b1420" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-12 2L3 0L5 -12M3 0L8 10" fill="none" stroke="#e8fbff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="translate(48 31) rotate(30) scale(0.62)">
+	<path d="M-12 2L-7 -9L5 -12L13 -2L8 10L-6 11Z" fill="#6fd0f6"/>
+	<clipPath id="hoarder-3">
+	<path d="M-12 2L-7 -9L5 -12L13 -2L8 10L-6 11Z"/>
+	</clipPath>
+	<g clip-path="url(#hoarder-3)">
+	<path d="M5 -12L3 0L8 12H16V-12Z" fill="#3b93d2"/>
+	</g>
+	<path d="M-12 2L-7 -9L5 -12L13 -2L8 10L-6 11Z" fill="none" stroke="#2b1420" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-12 2L3 0L5 -12M3 0L8 10" fill="none" stroke="#e8fbff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="translate(26 26) rotate(-10) scale(0.72)">
+	<path d="M-12 2L-7 -9L5 -12L13 -2L8 10L-6 11Z" fill="#6fd0f6"/>
+	<clipPath id="hoarder-4">
+	<path d="M-12 2L-7 -9L5 -12L13 -2L8 10L-6 11Z"/>
+	</clipPath>
+	<g clip-path="url(#hoarder-4)">
+	<path d="M5 -12L3 0L8 12H16V-12Z" fill="#3b93d2"/>
+	</g>
+	<path d="M-12 2L-7 -9L5 -12L13 -2L8 10L-6 11Z" fill="none" stroke="#2b1420" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-12 2L3 0L5 -12M3 0L8 10" fill="none" stroke="#e8fbff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="translate(39 25) rotate(20) scale(0.76)">
+	<path d="M-12 2L-7 -9L5 -12L13 -2L8 10L-6 11Z" fill="#6fd0f6"/>
+	<clipPath id="hoarder-5">
+	<path d="M-12 2L-7 -9L5 -12L13 -2L8 10L-6 11Z"/>
+	</clipPath>
+	<g clip-path="url(#hoarder-5)">
+	<path d="M5 -12L3 0L8 12H16V-12Z" fill="#3b93d2"/>
+	</g>
+	<path d="M-12 2L-7 -9L5 -12L13 -2L8 10L-6 11Z" fill="none" stroke="#2b1420" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-12 2L3 0L5 -12M3 0L8 10" fill="none" stroke="#e8fbff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="translate(32 17) rotate(0) scale(0.72)">
+	<path d="M-12 2L-7 -9L5 -12L13 -2L8 10L-6 11Z" fill="#6fd0f6"/>
+	<clipPath id="hoarder-6">
+	<path d="M-12 2L-7 -9L5 -12L13 -2L8 10L-6 11Z"/>
+	</clipPath>
+	<g clip-path="url(#hoarder-6)">
+	<path d="M5 -12L3 0L8 12H16V-12Z" fill="#3b93d2"/>
+	</g>
+	<path d="M-12 2L-7 -9L5 -12L13 -2L8 10L-6 11Z" fill="none" stroke="#2b1420" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-12 2L3 0L5 -12M3 0L8 10" fill="none" stroke="#e8fbff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<path d="M9 33h46a3 3 0 0 1 3 3v20a3 3 0 0 1 -3 3h-46a3 3 0 0 1 -3 -3v-20a3 3 0 0 1 3 -3Z" fill="#c98246"/>
+	<clipPath id="hoarder-7">
+	<path d="M9 33h46a3 3 0 0 1 3 3v20a3 3 0 0 1 -3 3h-46a3 3 0 0 1 -3 -3v-20a3 3 0 0 1 3 -3Z"/>
+	</clipPath>
+	<g clip-path="url(#hoarder-7)">
+	<path d="M6 48H58V60H6Z" fill="#8a4f26"/>
+	</g>
+	<path d="M9 33h46a3 3 0 0 1 3 3v20a3 3 0 0 1 -3 3h-46a3 3 0 0 1 -3 -3v-20a3 3 0 0 1 3 -3Z" fill="none" stroke="#2b1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M17 34V58M47 34V58" fill="none" stroke="#2b1420" stroke-width="7.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M17 34V58M47 34V58" fill="none" stroke="#ffd24a" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M28.5 30h7a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1 -2.5 2.5h-7a2.5 2.5 0 0 1 -2.5 -2.5v-9a2.5 2.5 0 0 1 2.5 -2.5Z" fill="#ffd24a"/>
+	<clipPath id="hoarder-8">
+	<path d="M28.5 30h7a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1 -2.5 2.5h-7a2.5 2.5 0 0 1 -2.5 -2.5v-9a2.5 2.5 0 0 1 2.5 -2.5Z"/>
+	</clipPath>
+	<g clip-path="url(#hoarder-8)">
+	<path d="M33 -40H140V140H33Z" fill="#e79a22"/>
+	</g>
+	<path d="M28.5 30h7a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1 -2.5 2.5h-7a2.5 2.5 0 0 1 -2.5 -2.5v-9a2.5 2.5 0 0 1 2.5 -2.5Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M30 36a2 2 0 1 0 4 0a2 2 0 1 0 -4 0ZM31 36H33V41H31Z" fill="#2b1420"/>
+</svg>

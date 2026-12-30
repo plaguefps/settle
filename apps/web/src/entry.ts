@@ -25,7 +25,7 @@ const takeSignInError = Effect.sync(() => {
 	return error
 })
 
-const Main = Effect.all(
+const Game = Effect.all(
 	{ sound: readSound, signInError: takeSignInError },
 	{ concurrency: 1 },
 ).pipe(
@@ -45,5 +45,15 @@ const Main = Effect.all(
 	Layer.provide(browserAudioLayer),
 	Layer.provide(platform),
 )
+
+/** Loaded on its own, so that a game never waits for sixty badges. */
+const Achievements = Effect.promise(() => import("./components/pages/achievements")).pipe(
+	Effect.map(({ AchievementsPage }) =>
+		BrowserHost.mount(AchievementsPage, {}, document.getElementById("root")!),
+	),
+	Layer.unwrap,
+)
+
+const Main = /^\/achievements\/?$/.test(window.location.pathname) ? Achievements : Game
 
 Main.pipe(Layer.launch, Effect.runFork)

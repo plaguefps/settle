@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M32 12V7" fill="none" stroke="#2b1420" stroke-width="10.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M32 12V7" fill="none" stroke="#74819b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M27.5 1h9a2.5 2.5 0 0 1 2.5 2.5v2a2.5 2.5 0 0 1 -2.5 2.5h-9a2.5 2.5 0 0 1 -2.5 -2.5v-2a2.5 2.5 0 0 1 2.5 -2.5Z" fill="#ffd24a"/>
+	<clipPath id="perfect-timing-1">
+	<path d="M27.5 1h9a2.5 2.5 0 0 1 2.5 2.5v2a2.5 2.5 0 0 1 -2.5 2.5h-9a2.5 2.5 0 0 1 -2.5 -2.5v-2a2.5 2.5 0 0 1 2.5 -2.5Z"/>
+	</clipPath>
+	<g clip-path="url(#perfect-timing-1)">
+	<path d="M33 -40H140V140H33Z" fill="#e79a22"/>
+	</g>
+	<path d="M27.5 1h9a2.5 2.5 0 0 1 2.5 2.5v2a2.5 2.5 0 0 1 -2.5 2.5h-9a2.5 2.5 0 0 1 -2.5 -2.5v-2a2.5 2.5 0 0 1 2.5 -2.5Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M49 18L53 14" fill="none" stroke="#2b1420" stroke-width="8.0" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M49 18L53 14" fill="none" stroke="#74819b" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M8 37a24 24 0 1 0 48 0a24 24 0 1 0 -48 0Z" fill="#ffd24a"/>
+	<clipPath id="perfect-timing-2">
+	<path d="M8 37a24 24 0 1 0 48 0a24 24 0 1 0 -48 0Z"/>
+	</clipPath>
+	<g clip-path="url(#perfect-timing-2)">
+	<path d="M48 14Q58 44 18 58H60V14Z" fill="#e79a22"/>
+	</g>
+	<path d="M8 37a24 24 0 1 0 48 0a24 24 0 1 0 -48 0Z" fill="none" stroke="#2b1420" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M14.5 37a17.5 17.5 0 1 0 35 0a17.5 17.5 0 1 0 -35 0Z" fill="#ffffff"/>
+	<clipPath id="perfect-timing-3">
+	<path d="M14.5 37a17.5 17.5 0 1 0 35 0a17.5 17.5 0 1 0 -35 0Z"/>
+	</clipPath>
+	<g clip-path="url(#perfect-timing-3)">
+	<path d="M44 20Q50 42 22 53H54V20Z" fill="#d8dceb"/>
+	</g>
+	<path d="M14.5 37a17.5 17.5 0 1 0 35 0a17.5 17.5 0 1 0 -35 0Z" fill="none" stroke="#2b1420" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M32 37V20.500A16.500 16.500 0 0 1 48.500 37Z" fill="#8fd67a"/>
+	<g transform="rotate(0 32 37)">
+	<path d="M32 23V21.500" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="rotate(30 32 37)">
+	<path d="M32 23V21.500" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="rotate(60 32 37)">
+	<path d="M32 23V21.500" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="rotate(90 32 37)">
+	<path d="M32 23V21.500" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="rotate(120 32 37)">
+	<path d="M32 23V21.500" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="rotate(150 32 37)">
+	<path d="M32 23V21.500" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="rotate(180 32 37)">
+	<path d="M32 23V21.500" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="rotate(210 32 37)">
+	<path d="M32 23V21.500" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="rotate(240 32 37)">
+	<path d="M32 23V21.500" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="rotate(270 32 37)">
+	<path d="M32 23V21.500" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="rotate(300 32 37)">
+	<path d="M32 23V21.500" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="rotate(330 32 37)">
+	<path d="M32 23V21.500" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="rotate(42 32 37)">
+	<path d="M29.500 37V24L32 19L34.500 24V37Z" fill="#dbe3ee"/>
+	<clipPath id="perfect-timing-4">
+	<path d="M29.500 37V24L32 19L34.500 24V37Z"/>
+	</clipPath>
+	<g clip-path="url(#perfect-timing-4)">
+	<path d="M32 -40H140V140H32Z" fill="#9ba8c0"/>
+	</g>
+	<path d="M29.500 37V24L32 19L34.500 24V37Z" fill="none" stroke="#2b1420" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M26 38H38" fill="none" stroke="#2b1420" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M26 38H38" fill="none" stroke="#e8503f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M32 40V45" fill="none" stroke="#2b1420" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M32 40V45" fill="none" stroke="#c98246" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+</svg>

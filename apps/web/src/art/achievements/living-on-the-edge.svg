@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M0 38H33Q36 40 34 43L30 47L32 54L26 63H4Q0 52 0 38Z" fill="#c98a55"/>
+	<clipPath id="living-on-the-edge-1">
+	<path d="M0 38H33Q36 40 34 43L30 47L32 54L26 63H4Q0 52 0 38Z"/>
+	</clipPath>
+	<g clip-path="url(#living-on-the-edge-1)">
+	<path d="M22 38L36 38V64H16Q24 52 22 38Z" fill="#8a4f26"/>
+	</g>
+	<path d="M0 38H33Q36 40 34 43L30 47L32 54L26 63H4Q0 52 0 38Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M0 34H34Q38 36 35 40Q30 44 26 41Q22 46 17 42Q12 46 8 42Q4 44 0 42Z" fill="#6cb653"/>
+	<clipPath id="living-on-the-edge-2">
+	<path d="M0 34H34Q38 36 35 40Q30 44 26 41Q22 46 17 42Q12 46 8 42Q4 44 0 42Z"/>
+	</clipPath>
+	<g clip-path="url(#living-on-the-edge-2)">
+	<path d="M24 -40H140V140H24Z" fill="#3f7a40"/>
+	</g>
+	<path d="M0 34H34Q38 36 35 40Q30 44 26 41Q22 46 17 42Q12 46 8 42Q4 44 0 42Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M40 48L42 51M44 40L47 42M38 58L40 60" fill="none" stroke="#fff3d6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+	<g transform="translate(47 57) rotate(0) scale(0.3)">
+	<path d="M-13 5L-11 -7L-2 -13L9 -10L14 1L9 11L-6 12Z" fill="#a9b4cc"/>
+	<clipPath id="living-on-the-edge-3">
+	<path d="M-13 5L-11 -7L-2 -13L9 -10L14 1L9 11L-6 12Z"/>
+	</clipPath>
+	<g clip-path="url(#living-on-the-edge-3)">
+	<path d="M9 -10L4 -1L6 14H20V-12Z" fill="#56617d"/>
+	</g>
+	<path d="M-13 5L-11 -7L-2 -13L9 -10L14 1L9 11L-6 12Z" fill="none" stroke="#2b1420" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-11 -7L4 -1L9 -10M4 -1L6 11" fill="none" stroke="#39425a" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="translate(31 21) rotate(14) scale(0.98)">
+	<path d="M-8 1L-19 -8M8 1L20 -4" fill="none" stroke="#2b1420" stroke-width="8.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-8 1L-19 -8M8 1L20 -4" fill="none" stroke="#3f7fe6" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" />
+	<g transform="translate(0 0) rotate(0) scale(1)">
+	<path d="M-11 14Q-10 2 -5 -4H5Q10 2 11 14Z" fill="#3f7fe6"/>
+	<clipPath id="living-on-the-edge-4">
+	<path d="M-11 14Q-10 2 -5 -4H5Q10 2 11 14Z"/>
+	</clipPath>
+	<g clip-path="url(#living-on-the-edge-4)">
+	<path d="M1 -40H140V140H1Z" fill="#1f4ca3"/>
+	</g>
+	<path d="M-11 14Q-10 2 -5 -4H5Q10 2 11 14Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-8.5 -10a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0Z" fill="#f6c08f"/>
+	<clipPath id="living-on-the-edge-5">
+	<path d="M-8.5 -10a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0Z"/>
+	</clipPath>
+	<g clip-path="url(#living-on-the-edge-5)">
+	<path d="M3 -40H140V140H3Z" fill="#d99763"/>
+	</g>
+	<path d="M-8.5 -10a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-2.4 -11a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0ZM3.6 -11a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0Z" fill="#2b1420"/>
+	<path d="M0.7 -6a1.8 2.2 0 1 0 3.6 0a1.8 2.2 0 1 0 -3.6 0Z" fill="#7a1c1c"/>
+	<path d="M0.7 -6a1.8 2.2 0 1 0 3.6 0a1.8 2.2 0 1 0 -3.6 0Z" fill="none" stroke="#2b1420" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	</g>
+	<path d="M10 7Q6 11 8 16M54 5Q59 8 58 13" fill="none" stroke="#fff3d6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

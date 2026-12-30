@@ -89,7 +89,7 @@ The workflow reads these repository secrets: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLAR
 - `packages/bots` — Bot player decision logic
 - `infra` — Alchemy stack configuration (`infra/alchemy.run.ts`)
 - `tests/e2e` — End-to-end game play tests
-- `docs` — Design docs, [roadmap](docs/roadmap.md), [bot behavior](docs/bots.md), [board setup](docs/board-setup.md), [board rendering](docs/board-rendering.md), and [formal TLA+ models](docs/formal/README.md)
+- `docs` — Design docs, [roadmap](docs/roadmap.md), [bot behavior](docs/bots.md), [board setup](docs/board-setup.md), [board rendering](docs/board-rendering.md), [achievements](docs/achievements.md), and [formal TLA+ models](docs/formal/README.md)
 
 ## Checks and tests
 

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M13 26C14 2 50 2 51 26" fill="none" stroke="#2b1420" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M13 26C14 2 50 2 51 26" fill="none" stroke="#6b6472" stroke-width="7.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M13 26C14 2 50 2 51 26" fill="none" stroke="#ffd24a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 4.500"/>
+	<path d="M2 50Q8 45 14 50T26 50T38 50T50 50T62 50V57Q48 64 32 64T2 57Z" fill="#6fd0f6"/>
+	<clipPath id="coast-to-coast-1">
+	<path d="M2 50Q8 45 14 50T26 50T38 50T50 50T62 50V57Q48 64 32 64T2 57Z"/>
+	</clipPath>
+	<g clip-path="url(#coast-to-coast-1)">
+	<path d="M2 58Q30 62 62 52V66H2Z" fill="#3b93d2"/>
+	</g>
+	<path d="M2 50Q8 45 14 50T26 50T38 50T50 50T62 50V57Q48 64 32 64T2 57Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<g transform="translate(14 40) rotate(0) scale(0.95)">
+	<path d="M0 -10V13M-6 -5H6M-11 4Q-10 13 0 13T11 4" fill="none" stroke="#2b1420" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-3.6 -14a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0Z" fill="none" stroke="#2b1420" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M0 -10V13M-6 -5H6M-11 4Q-10 13 0 13T11 4" fill="none" stroke="#dbe3ee" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-3.6 -14a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0Z" fill="none" stroke="#dbe3ee" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-15 6L-11 -1L-6 5Z" fill="#dbe3ee"/>
+	<path d="M-15 6L-11 -1L-6 5Z" fill="none" stroke="#2b1420" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M15 6L11 -1L6 5Z" fill="#9ba8c0"/>
+	<path d="M15 6L11 -1L6 5Z" fill="none" stroke="#2b1420" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="translate(50 40) rotate(0) scale(0.95)">
+	<path d="M0 -10V13M-6 -5H6M-11 4Q-10 13 0 13T11 4" fill="none" stroke="#2b1420" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-3.6 -14a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0Z" fill="none" stroke="#2b1420" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M0 -10V13M-6 -5H6M-11 4Q-10 13 0 13T11 4" fill="none" stroke="#dbe3ee" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-3.6 -14a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0Z" fill="none" stroke="#dbe3ee" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-15 6L-11 -1L-6 5Z" fill="#dbe3ee"/>
+	<path d="M-15 6L-11 -1L-6 5Z" fill="none" stroke="#2b1420" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M15 6L11 -1L6 5Z" fill="#9ba8c0"/>
+	<path d="M15 6L11 -1L6 5Z" fill="none" stroke="#2b1420" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+</svg>

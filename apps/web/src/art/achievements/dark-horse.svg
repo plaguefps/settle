@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M19 52Q17 43 25 36Q18 36 13 41Q6 42 6 34Q9 24 20 15L21 5L28 11Q50 12 51 34Q51 45 48 52Z" fill="#5b4a6b"/>
+	<clipPath id="dark-horse-1">
+	<path d="M19 52Q17 43 25 36Q18 36 13 41Q6 42 6 34Q9 24 20 15L21 5L28 11Q50 12 51 34Q51 45 48 52Z"/>
+	</clipPath>
+	<g clip-path="url(#dark-horse-1)">
+	<path d="M36 8Q46 24 36 52H60V8Z" fill="#392c47"/>
+	</g>
+	<path d="M19 52Q17 43 25 36Q18 36 13 41Q6 42 6 34Q9 24 20 15L21 5L28 11Q50 12 51 34Q51 45 48 52Z" fill="none" stroke="#2b1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M28 11Q50 12 51 34Q51 45 48 52H42Q48 28 28 11Z" fill="#241a2e"/>
+	<path d="M28 11Q50 12 51 34Q51 45 48 52H42Q48 28 28 11Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M16.5 51h35a2.5 2.5 0 0 1 2.5 2.5v3a2.5 2.5 0 0 1 -2.5 2.5h-35a2.5 2.5 0 0 1 -2.5 -2.5v-3a2.5 2.5 0 0 1 2.5 -2.5Z" fill="#ffd24a"/>
+	<clipPath id="dark-horse-2">
+	<path d="M16.5 51h35a2.5 2.5 0 0 1 2.5 2.5v3a2.5 2.5 0 0 1 -2.5 2.5h-35a2.5 2.5 0 0 1 -2.5 -2.5v-3a2.5 2.5 0 0 1 2.5 -2.5Z"/>
+	</clipPath>
+	<g clip-path="url(#dark-horse-2)">
+	<path d="M36 -40H140V140H36Z" fill="#e79a22"/>
+	</g>
+	<path d="M16.5 51h35a2.5 2.5 0 0 1 2.5 2.5v3a2.5 2.5 0 0 1 -2.5 2.5h-35a2.5 2.5 0 0 1 -2.5 -2.5v-3a2.5 2.5 0 0 1 2.5 -2.5Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M19.6 23a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0Z" fill="#ffd24a"/>
+	<path d="M21.3 23a1.1 1.1 0 1 0 2.2 0a1.1 1.1 0 1 0 -2.2 0Z" fill="#2b1420"/>
+	<path d="M9.3 35a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0Z" fill="#2b1420"/>
+	<path d="M27 32Q33 30 34 24" fill="none" stroke="#8b77a0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

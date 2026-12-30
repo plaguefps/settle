@@ -6,5 +6,5 @@ import { createCn, validators } from "cn/config"
  * drops one that stands beside a color.
  */
 export const cn = createCn({
-	extend: { theme: { text: [validators.isNumber, "lead", "display"] } },
+	extend: { theme: { text: [validators.isNumber, "lead", "title", "display"] } },
 })

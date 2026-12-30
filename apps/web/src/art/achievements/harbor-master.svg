@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<g transform="rotate(0 32 32)">
+	<path d="M32 32V5" fill="none" stroke="#2b1420" stroke-width="8.0" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M32 32V5" fill="none" stroke="#c98246" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="rotate(45 32 32)">
+	<path d="M32 32V5" fill="none" stroke="#2b1420" stroke-width="8.0" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M32 32V5" fill="none" stroke="#b06c35" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="rotate(90 32 32)">
+	<path d="M32 32V5" fill="none" stroke="#2b1420" stroke-width="8.0" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M32 32V5" fill="none" stroke="#b06c35" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="rotate(135 32 32)">
+	<path d="M32 32V5" fill="none" stroke="#2b1420" stroke-width="8.0" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M32 32V5" fill="none" stroke="#b06c35" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="rotate(180 32 32)">
+	<path d="M32 32V5" fill="none" stroke="#2b1420" stroke-width="8.0" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M32 32V5" fill="none" stroke="#b06c35" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="rotate(225 32 32)">
+	<path d="M32 32V5" fill="none" stroke="#2b1420" stroke-width="8.0" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M32 32V5" fill="none" stroke="#c98246" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="rotate(270 32 32)">
+	<path d="M32 32V5" fill="none" stroke="#2b1420" stroke-width="8.0" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M32 32V5" fill="none" stroke="#c98246" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<g transform="rotate(315 32 32)">
+	<path d="M32 32V5" fill="none" stroke="#2b1420" stroke-width="8.0" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M32 32V5" fill="none" stroke="#c98246" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<path d="M15 32a17 17 0 1 0 34 0a17 17 0 1 0 -34 0Z" fill="none" stroke="#2b1420" stroke-width="10.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M15 32a17 17 0 1 0 34 0a17 17 0 1 0 -34 0Z" fill="none" stroke="#c98246" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M49 32A17 17 0 0 1 20 44" fill="none" stroke="#8a4f26" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M16.500 28A16 16 0 0 1 28 16.500" fill="none" stroke="#eab37a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M25 32a7 7 0 1 0 14 0a7 7 0 1 0 -14 0Z" fill="#ffd24a"/>
+	<clipPath id="harbor-master-1">
+	<path d="M25 32a7 7 0 1 0 14 0a7 7 0 1 0 -14 0Z"/>
+	</clipPath>
+	<g clip-path="url(#harbor-master-1)">
+	<path d="M33 -40H140V140H33Z" fill="#e79a22"/>
+	</g>
+	<path d="M25 32a7 7 0 1 0 14 0a7 7 0 1 0 -14 0Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M30 32a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z" fill="#2b1420"/>
+</svg>

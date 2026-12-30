@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M32 44V5" fill="none" stroke="#2b1420" stroke-width="7.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M32 44V5" fill="none" stroke="#c98246" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M33.500 5Q40 2 47 6L43 9L46 12Q40 10 33.500 12Z" fill="#e8503f"/>
+	<clipPath id="import-export-1">
+	<path d="M33.500 5Q40 2 47 6L43 9L46 12Q40 10 33.500 12Z"/>
+	</clipPath>
+	<g clip-path="url(#import-export-1)">
+	<path d="M33 9H50V14H33Z" fill="#a22e22"/>
+	</g>
+	<path d="M33.500 5Q40 2 47 6L43 9L46 12Q40 10 33.500 12Z" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M34 14Q58 22 55 39H34Z" fill="#ffffff"/>
+	<clipPath id="import-export-2">
+	<path d="M34 14Q58 22 55 39H34Z"/>
+	</clipPath>
+	<g clip-path="url(#import-export-2)">
+	<path d="M46 16Q52 28 46 40H60V16Z" fill="#cdd2e0"/>
+	</g>
+	<path d="M34 14Q58 22 55 39H34Z" fill="none" stroke="#2b1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M29 11Q8 22 10 39H29Q25 24 29 11Z" fill="#e8503f"/>
+	<clipPath id="import-export-3">
+	<path d="M29 11Q8 22 10 39H29Q25 24 29 11Z"/>
+	</clipPath>
+	<g clip-path="url(#import-export-3)">
+	<path d="M10 34Q22 34 27 24L30 40H10Z" fill="#a22e22"/>
+	</g>
+	<path d="M29 11Q8 22 10 39H29Q25 24 29 11Z" fill="none" stroke="#2b1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M38 37h9v7h-9Z" fill="#e2b877"/>
+	<clipPath id="import-export-4">
+	<path d="M38 37h9v7h-9Z"/>
+	</clipPath>
+	<g clip-path="url(#import-export-4)">
+	<path d="M43 -40H140V140H43Z" fill="#a87538"/>
+	</g>
+	<path d="M38 37h9v7h-9Z" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M18 38h8v6h-8Z" fill="#e2b877"/>
+	<clipPath id="import-export-5">
+	<path d="M18 38h8v6h-8Z"/>
+	</clipPath>
+	<g clip-path="url(#import-export-5)">
+	<path d="M22 -40H140V140H22Z" fill="#a87538"/>
+	</g>
+	<path d="M18 38h8v6h-8Z" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M4 42H60Q57 56 47 58H17Q7 55 4 42Z" fill="#c98246"/>
+	<clipPath id="import-export-6">
+	<path d="M4 42H60Q57 56 47 58H17Q7 55 4 42Z"/>
+	</clipPath>
+	<g clip-path="url(#import-export-6)">
+	<path d="M4 50H60V60H4Z" fill="#8a4f26"/>
+	</g>
+	<path d="M4 42H60Q57 56 47 58H17Q7 55 4 42Z" fill="none" stroke="#2b1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M8 48H56" fill="none" stroke="#6a3a18" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M0 55Q5 50 11 55T22 55T33 55T44 55T55 55T64 54V60Q50 65 32 65T0 60Z" fill="#6fd0f6"/>
+	<clipPath id="import-export-7">
+	<path d="M0 55Q5 50 11 55T22 55T33 55T44 55T55 55T64 54V60Q50 65 32 65T0 60Z"/>
+	</clipPath>
+	<g clip-path="url(#import-export-7)">
+	<path d="M0 60Q32 64 64 57V68H0Z" fill="#3b93d2"/>
+	</g>
+	<path d="M0 55Q5 50 11 55T22 55T33 55T44 55T55 55T64 54V60Q50 65 32 65T0 60Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

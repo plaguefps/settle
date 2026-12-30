@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M24 25a18 18 0 1 0 36 0a18 18 0 1 0 -36 0Z" fill="#ffe08a"/>
+	<clipPath id="desert-bloom-1">
+	<path d="M24 25a18 18 0 1 0 36 0a18 18 0 1 0 -36 0Z"/>
+	</clipPath>
+	<g clip-path="url(#desert-bloom-1)">
+	<path d="M50 6Q56 34 30 44H64V6Z" fill="#f5b23c"/>
+	</g>
+	<path d="M24 25a18 18 0 1 0 36 0a18 18 0 1 0 -36 0Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M2 55Q18 44 36 50T62 50Q56 62 32 62T2 55Z" fill="#f0cf8a"/>
+	<clipPath id="desert-bloom-2">
+	<path d="M2 55Q18 44 36 50T62 50Q56 62 32 62T2 55Z"/>
+	</clipPath>
+	<g clip-path="url(#desert-bloom-2)">
+	<path d="M10 60Q40 58 62 48V64H10Z" fill="#cf9f55"/>
+	</g>
+	<path d="M2 55Q18 44 36 50T62 50Q56 62 32 62T2 55Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M30 53V20" fill="none" stroke="#2b1420" stroke-width="15.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M30 40H18Q15 40 15 36V30" fill="none" stroke="#2b1420" stroke-width="10.9" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M30 34H43Q46 34 46 30V26" fill="none" stroke="#2b1420" stroke-width="10.9" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M30 53V20" fill="none" stroke="#6cb653" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M30 40H18Q15 40 15 36V30" fill="none" stroke="#6cb653" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M30 34H43Q46 34 46 30V26" fill="none" stroke="#6cb653" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M34 53V20M46 30V26" fill="none" stroke="#3f7a40" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M28 48V44M28 38V34M28 28V24M15 34V32M38 35H40" fill="none" stroke="#d6f2b0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M25.4 6a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0 -9.2 0Z" fill="#ff8fb0"/>
+	<path d="M25.4 6a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0 -9.2 0Z" fill="none" stroke="#2b1420" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M31.11 10.15a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0 -9.2 0Z" fill="#ff8fb0"/>
+	<path d="M31.11 10.15a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0 -9.2 0Z" fill="none" stroke="#2b1420" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M28.93 16.85a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0 -9.2 0Z" fill="#ff8fb0"/>
+	<path d="M28.93 16.85a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0 -9.2 0Z" fill="none" stroke="#2b1420" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M21.87 16.85a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0 -9.2 0Z" fill="#ff8fb0"/>
+	<path d="M21.87 16.85a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0 -9.2 0Z" fill="none" stroke="#2b1420" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M19.69 10.15a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0 -9.2 0Z" fill="#ff8fb0"/>
+	<path d="M19.69 10.15a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0 -9.2 0Z" fill="none" stroke="#2b1420" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M25 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z" fill="#ff8fb0"/>
+	<path d="M26.6 12a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0 -6.8 0Z" fill="#ffd24a"/>
+	<path d="M26.6 12a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0 -6.8 0Z" fill="none" stroke="#2b1420" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

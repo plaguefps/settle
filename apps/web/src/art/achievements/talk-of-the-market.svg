@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M11 24V60M53 24V60" fill="none" stroke="#2b1420" stroke-width="8.0" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M11 24V60M53 24V60" fill="none" stroke="#c98246" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M15.5 39a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0Z" fill="#e8503f"/>
+	<path d="M15.5 39a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0Z" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M23.5 38a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0Z" fill="#e8503f"/>
+	<clipPath id="talk-of-the-market-1">
+	<path d="M23.5 38a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0Z"/>
+	</clipPath>
+	<g clip-path="url(#talk-of-the-market-1)">
+	<path d="M30 -40H140V140H30Z" fill="#a22e22"/>
+	</g>
+	<path d="M23.5 38a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0Z" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M19.5 33a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0Z" fill="#e8503f"/>
+	<clipPath id="talk-of-the-market-2">
+	<path d="M19.5 33a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0Z"/>
+	</clipPath>
+	<g clip-path="url(#talk-of-the-market-2)">
+	<path d="M26 -40H140V140H26Z" fill="#a22e22"/>
+	</g>
+	<path d="M19.5 33a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0Z" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	<g transform="translate(41 37) rotate(0) scale(0.55)">
+	<path d="M-13 5L-11 -7L-2 -13L9 -10L14 1L9 11L-6 12Z" fill="#a9b4cc"/>
+	<clipPath id="talk-of-the-market-3">
+	<path d="M-13 5L-11 -7L-2 -13L9 -10L14 1L9 11L-6 12Z"/>
+	</clipPath>
+	<g clip-path="url(#talk-of-the-market-3)">
+	<path d="M9 -10L4 -1L6 14H20V-12Z" fill="#56617d"/>
+	</g>
+	<path d="M-13 5L-11 -7L-2 -13L9 -10L14 1L9 11L-6 12Z" fill="none" stroke="#2b1420" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M-11 -7L4 -1L9 -10M4 -1L6 11" fill="none" stroke="#39425a" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+	</g>
+	<path d="M7.5 42h49a2.5 2.5 0 0 1 2.5 2.5v13a2.5 2.5 0 0 1 -2.5 2.5h-49a2.5 2.5 0 0 1 -2.5 -2.5v-13a2.5 2.5 0 0 1 2.5 -2.5Z" fill="#c98246"/>
+	<clipPath id="talk-of-the-market-4">
+	<path d="M7.5 42h49a2.5 2.5 0 0 1 2.5 2.5v13a2.5 2.5 0 0 1 -2.5 2.5h-49a2.5 2.5 0 0 1 -2.5 -2.5v-13a2.5 2.5 0 0 1 2.5 -2.5Z"/>
+	</clipPath>
+	<g clip-path="url(#talk-of-the-market-4)">
+	<path d="M5 50H59V62H5Z" fill="#8a4f26"/>
+	</g>
+	<path d="M7.5 42h49a2.5 2.5 0 0 1 2.5 2.5v13a2.5 2.5 0 0 1 -2.5 2.5h-49a2.5 2.5 0 0 1 -2.5 -2.5v-13a2.5 2.5 0 0 1 2.5 -2.5Z" fill="none" stroke="#2b1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M8 50H56" fill="none" stroke="#6a3a18" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M26.5 51a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0Z" fill="#ffd24a"/>
+	<clipPath id="talk-of-the-market-5">
+	<path d="M26.5 51a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0Z"/>
+	</clipPath>
+	<g clip-path="url(#talk-of-the-market-5)">
+	<path d="M37.5 45.5V56.5H28.7Q36.4 54.3 34.75 45.5Z" fill="#e79a22"/>
+	</g>
+	<path d="M26.5 51a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0Z" fill="none" stroke="#2b1420" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M28.59 51a3.41 3.41 0 1 0 6.82 0a3.41 3.41 0 1 0 -6.82 0Z" fill="none" stroke="#b86f12" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M12 5H52L61 21V25Q56 31 50.500 25Q45 31 38.500 25Q32 31 25.500 25Q19 31 13.500 25Q8 31 3 25V21Z" fill="#ffffff"/>
+	<clipPath id="talk-of-the-market-6">
+	<path d="M12 5H52L61 21V25Q56 31 50.500 25Q45 31 38.500 25Q32 31 25.500 25Q19 31 13.500 25Q8 31 3 25V21Z"/>
+	</clipPath>
+	<g clip-path="url(#talk-of-the-market-6)">
+	<path d="M12 5h8L14.6 21v10H3.0V21Z" fill="#e8503f"/>
+	<path d="M28 5h8L37.8 21v10H26.2V21Z" fill="#e8503f"/>
+	<path d="M44 5h8L61.0 21v10H49.4V21Z" fill="#e8503f"/>
+	<path d="M0 21H64V32H0Z" fill="#2b142026"/>
+	</g>
+	<path d="M12 5H52L61 21V25Q56 31 50.500 25Q45 31 38.500 25Q32 31 25.500 25Q19 31 13.500 25Q8 31 3 25V21Z" fill="none" stroke="#2b1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

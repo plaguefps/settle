@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -5 70 72">
+	<path d="M10 49L32 43L56 49V54L32 61L10 54Z" fill="#4b4553"/>
+	<clipPath id="out-of-asphalt-1">
+	<path d="M10 49L32 43L56 49V54L32 61L10 54Z"/>
+	</clipPath>
+	<g clip-path="url(#out-of-asphalt-1)">
+	<path d="M32 54L56 49V56L32 62Z" fill="#2f2a36"/>
+	</g>
+	<path d="M10 49L32 43L56 49V54L32 61L10 54Z" fill="none" stroke="#2b1420" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M27 7Q32 4 37 7L49 49Q32 57 16 49Z" fill="#f58a1f"/>
+	<clipPath id="out-of-asphalt-2">
+	<path d="M27 7Q32 4 37 7L49 49Q32 57 16 49Z"/>
+	</clipPath>
+	<g clip-path="url(#out-of-asphalt-2)">
+	<path d="M34 3Q42 30 36 58H60V3Z" fill="#bf5c0c"/>
+	<path d="M21.500 20Q32 25 44 20L46 30Q32 36 18.500 30Z" fill="#ffffff"/>
+	<path d="M36 23Q40 22 44 20L46 30Q42 33 38 33.500Z" fill="#cdd2e0"/>
+	<path d="M17 38Q32 45 48 38L50 45Q32 52 15 45Z" fill="#ffffff"/>
+	<path d="M38 42Q44 41 48 38L50 45Q44 48 38 49Z" fill="#cdd2e0"/>
+	</g>
+	<path d="M27 7Q32 4 37 7L49 49Q32 57 16 49Z" fill="none" stroke="#2b1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+	<path d="M29 11L26 19" fill="none" stroke="#ffc07a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

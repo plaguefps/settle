@@ -6,13 +6,13 @@ interface Env {
 	readonly BACKEND: { readonly fetch: (request: Request) => Promise<Response> }
 }
 
-/** The client route the app shell renders besides `/`: an invite link. */
-const appRoute = /^\/r\/[a-z2-7]{26}\/?$/
+/** The client routes the app shell renders besides `/`: an invite link and the achievements. */
+const appRoute = /^\/(?:r\/[a-z2-7]{26}|achievements)\/?$/
 
 /**
  * Site entry. Room traffic goes to the Backend worker over its service
- * binding, cookies and socket upgrades included. An invite link gets the app
- * shell at `/`. Everything else is a static asset.
+ * binding, cookies and socket upgrades included. An invite link and
+ * `/achievements` get the app shell at `/`. Everything else is a static asset.
  */
 export default {
 	fetch: (request: Request, env: Env): Promise<Response> => {

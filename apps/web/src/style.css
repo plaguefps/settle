@@ -500,7 +500,7 @@
 	}
 }
 
-/* A signed-in player's name in their tag. A colour always fits, but a name may not, so it takes what there is beside the picture and the points. A phone puts it under them. */
+/* A player's name in their tag. A colour always fits, but a name may not, so it takes what there is beside the picture and the points. A phone puts it under them. */
 @utility tag-name {
 	@apply name-lines;
 	max-width: calc(var(--side) - 111px - var(--beside, 0px));

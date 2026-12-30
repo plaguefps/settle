@@ -5,7 +5,7 @@ description: Drive Settle's private rooms from placement through victory, plus f
 
 # Verify Settle
 
-Verify complete room games or focused journeys. `/` is the create-room page and `/r/<code>` is a room's invite link. A room seats three or four, each a player with their own browser and cookie jar or a bot the host added, on the local worker. The page names seats A to D by color: Red, Blue, Orange and White. Each tab shows its own cards below the board (`[data-slot=hand]`, only the kinds it holds), and only a card count for every other seat (`[data-slot=cards]` in its place, `#seat-B`). Seven resolves through simultaneous discards by every owing seat, in any order, then a different hex, a choice of victim where there are two or more, and one resource draw by the room.
+Verify complete room games or focused journeys. `/` is the create-room page and `/r/<code>` is a room's invite link. A room seats three or four, each a player with their own browser and cookie jar or a bot the host added, on the local worker. Seats A to D are red, blue, orange and white. The page calls a guest by a random name such as `Bob#1234`, which each snapshot lists under `profiles`, and a bot by its color. Each tab shows its own cards below the board (`[data-slot=hand]`, only the kinds it holds), and only a card count for every other seat (`[data-slot=cards]` in its place, `#seat-B`). Seven resolves through simultaneous discards by every owing seat, in any order, then a different hex, a choice of victim where there are two or more, and one resource draw by the room.
 
 ## Launch
 

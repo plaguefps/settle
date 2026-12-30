@@ -46,7 +46,7 @@ import {
 	socketUrl,
 	type ConnectionRequest,
 } from "../connections/room"
-import { colorName, listed, namesOf } from "../lib/wording"
+import { colorName, listed, type Names, namesOf } from "../lib/wording"
 import { Flight, flightsOf, isAward } from "./events/flights"
 import {
 	absenceLines,
@@ -661,13 +661,17 @@ const refusedMove = ({ kind }: SetupRejection | TurnRejection) => {
 	}
 }
 
-const rejectionText = (reason: Rejection) =>
+/** What the room this tab holds calls its seats. */
+const heldNames = ({ held }: AppModel): Names =>
+	namesOf(Option.match(held, { onNone: () => [], onSome: ({ profiles }) => profiles }))
+
+const rejectionText = (reason: Rejection, names: Names) =>
 	Match.value(reason).pipe(
 		Match.discriminatorsExhaustive("kind")({
 			setup: ({ reason }) => refusedMove(reason),
 			turn: ({ reason }) => refusedMove(reason),
 			"wrong-seat": () => "That was not your move to make.",
-			"not-host": () => `Only ${colorName(host)}, the host, can do that.`,
+			"not-host": () => `Only ${names(host)}, the host, can do that.`,
 			"not-removable": () => "Only another taken seat can be removed.",
 			"settings-changed": () =>
 				"The rules changed just before you started. Check them, then start again.",
@@ -1147,7 +1151,7 @@ export const updateApp = AppDef.update({
 			return wait(
 				$.evolve({ requesting: false, refusals: { unopened: 0, confirmed: true } }),
 				failedAttempts(model.connection),
-				`The room still holds ${colorName(seat)} for this browser but did not open its connection. Retrying (attempt ${failedAttempts(model.connection)}).`,
+				`The room still holds ${heldNames(model)(seat)} for this browser but did not open its connection. Retrying (attempt ${failedAttempts(model.connection)}).`,
 			)
 
 		// Another tab of this browser may have joined a different seat since; say so. The probe
@@ -1347,7 +1351,7 @@ export const updateApp = AppDef.update({
 				pending: Option.none(),
 				...noSettings,
 				notice: Option.some(
-					`The room refuses this browser's connection, although it still holds ${Option.match(model.seat, { onNone: () => "a seat", onSome: colorName })} for it. Reconnect to try again, or join again.`,
+					`The room refuses this browser's connection, although it still holds ${Option.match(model.seat, { onNone: () => "a seat", onSome: heldNames(model) })} for it. Reconnect to try again, or join again.`,
 				),
 			})
 
@@ -1481,7 +1485,9 @@ export const updateApp = AppDef.update({
 				// A rejection without an id answers the one pending action: the room could not read it.
 				const answers = reply(model, message.id) || Option.isNone(message.id)
 
-				const refused = { placementError: Option.some(rejectionText(message.reason)) }
+				const refused = {
+					placementError: Option.some(rejectionText(message.reason, heldNames(model))),
+				}
 
 				// Settings chosen while another action waited were not refused with it, so they go out now.
 				const answered = () =>

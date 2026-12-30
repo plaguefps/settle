@@ -281,7 +281,7 @@ export const AvatarKey = Schema.String.check(Schema.isPattern(new RegExp(`^${ava
 
 export type AvatarKey = typeof AvatarKey.Type
 
-/** A signed-in player as the table shows them. A guest and a bot have none, and go by their colour. */
+/** A player as the table shows them: by their account, or by the name a guest was given. A bot has none, and goes by its colour. */
 export const SeatProfile = Schema.Struct({
 	seat: SeatId,
 	name: Schema.String.check(Schema.isBetweenLength(1, 64)),
@@ -301,7 +301,7 @@ export type SeatProfile = typeof SeatProfile.Type
  * every phase; it is the only place a client learns which they are, and none of
  * them is ever absent. Lobbies have no clocks and no absent seats; a finished
  * game has no clocks and keeps its absent seats. `profiles` lists the players
- * who were signed in when they took their seat. `settings` are the ones the
+ * by name; a guest's was drawn when they took their seat. `settings` are the ones the
  * host chose, which stand once the game starts. `blocked` is private: the seats whose
  * trade offers this viewer blocks, which no other seat is told.
  */

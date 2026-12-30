@@ -18,7 +18,7 @@ describe("a player's name at the table", () => {
 		expect(nameOf(name)).toEqual(Option.some(shown))
 	})
 
-	it("leaves a player whose name shows nothing a guest", () => {
+	it("takes no name that shows nothing", () => {
 		expect(nameOf(" \u200B\u200D ")).toEqual(Option.none())
 	})
 })

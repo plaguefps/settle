@@ -1079,15 +1079,25 @@
 }
 
 /* The news: postcards in a stack, which spreads while the pointer is over it. */
-/* News piles up above your pieces, and hangs from the top on a phone. `--grow` is the way the pile goes. */
+/* News piles up at the side of the table, and hangs from the top on a phone. `--grow` is the way the pile goes. */
 @utility news-stack {
 	--grow: -1;
-	inset: auto auto 214px 16px;
+	/* On the right, just above where your own dice lie. */
+	inset: auto 16px 194px auto;
 	transition: bottom 280ms var(--ease-out);
-	/* In a lower window the dice of the player on your left lie there, and your pieces wait for your turn. */
-	@media (width > 960px) and (height <= 900px) {
-		:root:has([data-slot="dice-spot"][data-place="west"]) & {
-			bottom: 16px;
+	/* In a lower window the dice of the player on your right reach down there, and yours are gone for their turn. */
+	@media (width > 1180px) {
+		:root:has([data-slot="dice-spot"][data-place="east"]) & {
+			bottom: min(194px, 50dvh - 240px);
+		}
+	}
+	/* In a narrow one your dice and your place fill the right side, so the news lies on the left. */
+	@media (960px < width <= 1180px) {
+		inset: auto auto 214px 16px;
+		@media (height <= 900px) {
+			:root:has([data-slot="dice-spot"][data-place="west"]) & {
+				bottom: 16px;
+			}
 		}
 	}
 	@media (width <= 960px) {

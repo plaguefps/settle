@@ -13,17 +13,17 @@
 		"test": "vp test run"
 	},
 	"dependencies": {
-		"@effect/platform-browser": "4.2.1",
+		"@effect/platform-browser": "4.2.3",
 		"@settle/game-engine": "workspace:*",
 		"@settle/game-model": "workspace:*",
 		"@settle/protocol": "workspace:*",
 		"class-variance-authority": "0.7.1",
 		"cn": "0.5.2",
-		"effect": "4.2.1"
+		"effect": "4.2.3"
 	},
 	"devDependencies": {
-		"@effect/platform-node": "4.2.1",
-		"@effect/ui-devtools": "4.2.1",
+		"@effect/platform-node": "4.2.3",
+		"@effect/ui-devtools": "4.2.3",
 		"@settle/tsconfig": "workspace:*",
 		"@tailwindcss/vite": "4.3.5",
 		"playwright-core": "1.66.0",

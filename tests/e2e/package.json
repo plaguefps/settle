@@ -14,7 +14,7 @@
 		"@settle/server": "workspace:*",
 		"@settle/tsconfig": "workspace:*",
 		"@settle/web": "workspace:*",
-		"effect": "4.2.1",
+		"effect": "4.2.3",
 		"vite-plus": "1.10.0"
 	}
 }

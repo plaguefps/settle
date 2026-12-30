@@ -98,7 +98,7 @@ export const staysUp = { SwipedAway: Function.constUndefined }
 /**
  * A sheet the game puts up: it asks something of this seat, and leaves once the room has the answer.
  * Escape does not put it away, and a swipe does only where `swipeable` names the question; otherwise
- * the sheet slides back. While it leaves it still shows what it asked, which the view on screen no
+ * the sheet resists the swipe. While it leaves it still shows what it asked, which the view on screen no
  * longer holds.
  */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a component is called with the parent's h, as Effect UI defines it.
@@ -155,7 +155,10 @@ export const Prompt = HtmlModule.component({
 		const open = asks && !isAway(p.props, model)
 
 		return p.child(Drawer, {
-			props: sheetProps({ id, open, focusedBy: "page" }),
+			props: {
+				...sheetProps({ id, open, focusedBy: "page" }),
+				disableSwipeDismissal: Option.isNone(swipeable),
+			},
 			onEmit: {
 				...sheetEvents(Function.constUndefined),
 				RequestedClose: ({ reason }) =>

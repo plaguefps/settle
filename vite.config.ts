@@ -75,7 +75,7 @@ export default defineConfig({
 			},
 			{
 				// Every effect/ui export is marked experimental, and the web client's HTTP, socket and
-				// clipboard modules are marked unstable in effect 4.2.1, so both rules would flag each use.
+				// clipboard modules are marked unstable in effect 4.2.3, so both rules would flag each use.
 				// The pinned effect version in apps/web/package.json is the guard.
 				// The plays in tests/e2e drive that client, and the worker through effect/http.
 				files: ["apps/web/**", "tests/e2e/**"],

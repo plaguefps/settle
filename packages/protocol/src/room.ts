@@ -1,4 +1,4 @@
-// oxlint-disable effecttsgo/unstable-api-usage -- Url parses socket request URLs safely; marked unstable in effect 4.2.1.
+// oxlint-disable effecttsgo/unstable-api-usage -- Url parses socket request URLs safely; marked unstable in effect 4.2.3.
 import { SeatId } from "@settle/game-engine"
 import { Effect, Result, Schema } from "effect"
 import * as Url from "effect/http/Url"

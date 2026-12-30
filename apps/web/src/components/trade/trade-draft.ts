@@ -51,7 +51,7 @@ const TradeDraftMessage = UiSchema.TaggedEnum({
 	ClickedBank: {},
 	ClickedSend: {},
 	ClickedCancel: {},
-	/** A newer view put the builder away, which was open on `on`. */
+	/** A newer view, or the loss of the offer it answers, put the builder away, which was open on `on`. */
 	ChangedView: { on: TradeDraftProps },
 })
 
@@ -191,8 +191,11 @@ export const TradeDraft = Html.component({
 }).make({
 	init: () => ({ opened: Option.none(), left: Option.none() }),
 	onPropsChange: (props, previous) =>
-		// oxlint-disable-next-line anti-slop-effect/no-nullish-absence -- Effect UI reads `undefined` as no message.
-		props.at === previous.at ? undefined : TradeDraftMessage.ChangedView({ on: previous }),
+		// A block takes the offer away on the view already shown, and a counter to it goes too.
+		props.at === previous.at && (Option.isSome(props.counter) || Option.isNone(previous.counter))
+			? // oxlint-disable-next-line anti-slop-effect/no-nullish-absence -- Effect UI reads `undefined` as no message.
+				undefined
+			: TradeDraftMessage.ChangedView({ on: previous }),
 	update: {
 		ClickedOpen: ($, { key, terms, byKey }) =>
 			$.evolve({

@@ -705,13 +705,15 @@ describe("requests in flight", () => {
 })
 
 describe("card controls", () => {
-	it("shows only the cards and the way to cancel behind this seat's own open offer", () => {
+	it("shows only the cards, the block and the way to cancel behind this seat's own open offer", () => {
 		run(at(offerGame(), "A"), s =>
 			s
 				.expect(css("#trade-close-proposer"))
 				.toExist()
+				.expect(css("#block-all"))
+				.toExist()
 				.expect(css("#actions button"))
-				.toHaveCount(1)
+				.toHaveCount(2)
 				.expect(css('[data-slot="resources"] li'))
 				.toHaveCount(5),
 		)
@@ -1006,7 +1008,7 @@ describe("trade", () => {
 	const blocking = (game: Game, blocked: ReadonlyArray<SeatId>) =>
 		seatedWith({ ...frameOf({ game, viewer: "B", version: 7 }), blocked })
 
-	it("blocks one player from their place, and everyone from the corner, with one press each", () => {
+	it("blocks one player from their place, and everyone from your own, with one press each", () => {
 		run(blocking(purchaseGame(), []), s =>
 			s
 				.expect(css("#block-B"))
@@ -1022,7 +1024,7 @@ describe("trade", () => {
 			s
 				.expect(css("#block-C"))
 				.toHaveAttribute("aria-label", "Block Orange's trades")
-				.expect(css("#block-all"))
+				.expect(css("#seat-B #block-all"))
 				.toHaveText("Block all trades")
 				.click(css("#block-all"))
 				.pipe(sends(["A", "C"], true)),

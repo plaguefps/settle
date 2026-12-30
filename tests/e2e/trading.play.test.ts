@@ -328,6 +328,13 @@ describe("a player who blocks another's trades", () => {
 			yield* B.page.expect(block).toHaveAttribute("aria-label", "Unblock Red's trades")
 			yield* A.page.expect(answer).toHaveAttribute("data-answer", "declined")
 
+			// Let through again, it can still be countered. A block puts that counter away with it.
+			yield* B.page.click(block)
+			yield* B.page.click(counter)
+			yield* B.page.expect(byId("trade-send-counter")).toExist()
+			yield* B.page.click(block)
+			yield* B.page.expect(byId("trade-send-counter")).toBeAbsent()
+
 			const tells = (tab: Tab) => Array.some(received(tab), Str.includes('"blocked":["'))
 
 			expect([tells(A), tells(B), tells(C)]).toEqual([false, true, false])

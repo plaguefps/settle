@@ -15,7 +15,7 @@ Open the URL it prints (`http://localhost:5199` unless that port is taken). See 
 
 ## Rooms and seats
 
-Choose **Create a room**. You become the host, in the red seat, and the address becomes the invite link `/r/<code>`. Share it. Each player who opens the link and joins takes the next open seat. The seats are red, blue, orange and white, in that order. Before the game starts, the host can choose **Seat a bot** to give the next empty chair to a bot, and can remove a player or a bot. Start once the first three chairs or all four are taken. After that nobody can join, and no player or bot can be removed. To play alone, add two or three bots. Bots play the whole game, answer your trade offers and make their own; [Bots](docs/bots.md) says how they play.
+Choose **Create a room**. You become the host, and the address becomes the invite link `/r/<code>`. Share it. Each player who opens the link and joins takes the next open seat. The room deals red, blue, orange and white to its seats at random when it is created, so the host has any of them. Before the game starts, the host can choose **Seat a bot** to give the next empty chair to a bot, and can remove a player or a bot. Start once the first three chairs or all four are taken. After that nobody can join, and no player or bot can be removed. To play alone, add two or three bots. Bots play the whole game, answer your trade offers and make their own; [Bots](docs/bots.md) says how they play.
 
 In the lobby the host also sets the rules of the game, and everyone in the room sees them change:
 
@@ -55,7 +55,7 @@ Seats place in forward order, then reverse order. Each seat places two settlemen
 
 ## Turns
 
-After the final road, the red seat rolls: press the dice. They lie beside the player whose turn it is. Non-seven rolls produce resources from matching hexes. Your spare pieces lie beside your hand, each with how many are left and what it costs. Press **Road**, **Settlement** or **City** to mark its legal places on the board, then click one. Press the piece again, or Escape, to put it back. A piece you can afford but cannot use says why. **End turn** passes play to the next seat.
+After the final road, the player who placed first rolls: press the dice. They lie beside the player whose turn it is. Non-seven rolls produce resources from matching hexes. Your spare pieces lie beside your hand, each with how many are left and what it costs. Press **Road**, **Settlement** or **City** to mark its legal places on the board, then click one. Press the piece again, or Escape, to put it back. A piece you can afford but cannot use says why. **End turn** passes play to the next seat.
 
 A seven grants no resources. Each seat holding more cards than the card limit, usually seven, discards half, rounded down, in its own browser, all at the same time. Press the cards to put back, then **Discard**. The roller then clicks a different hex for the robber, though not one where only they have built. Under the friendly robber, the hexes of players who show fewer than 3 points are closed to it, and if every other hex is closed it stays where it is. It steals one random card from an opponent there who holds any. With two or more to rob, the roller chooses who. Only the thief and the victim can read in their logs which card it was. Play returns to building and ending the turn without another roll.
 

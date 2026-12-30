@@ -1,6 +1,7 @@
 import type { Pieces } from "./board-renderer"
 import { SetupGeneration } from "@settle/game-engine"
 import { createBaseBoard, EdgeId, HexId, VertexId } from "@settle/game-model"
+import { standardColors } from "@settle/protocol"
 import { Effect } from "effect"
 
 /** The island on the front page, which is the same one on every visit. */
@@ -10,12 +11,7 @@ export const showcaseBoard = Effect.runSync(createBaseBoard({ seed: 5 }))
 export const showcasePieces: Pieces = {
 	generation: SetupGeneration.make(0),
 	robber: HexId.make("h:-1:2"),
-	seats: [
-		{ id: "A", color: "red" },
-		{ id: "B", color: "blue" },
-		{ id: "C", color: "orange" },
-		{ id: "D", color: "white" },
-	],
+	colors: standardColors,
 	roads: [
 		{ edge: EdgeId.make("e:v:2:2|v:3:1"), seat: "A" },
 		{ edge: EdgeId.make("e:v:-2:-4|v:-1:-5"), seat: "A" },

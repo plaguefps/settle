@@ -6,10 +6,11 @@ import {
 	startGame,
 	type SeatId,
 } from "@settle/game-engine"
-import { RoomCode, type RoomSnapshot, standardSettings } from "@settle/protocol"
+import { standardColors, RoomCode, type RoomSnapshot, standardSettings } from "@settle/protocol"
 import { Array, Option, Result } from "effect"
 import { initializeFixtureDeck } from "../../../../packages/game-engine/src/deck-fixture"
 import { initApp, type AppModel } from "../../src/app/root"
+import { colorNameOf } from "../../src/lib/wording"
 import { completedSetup, purchaseGame } from "./game-fixture"
 
 export const code = RoomCode.make("abcdefghijklmnopqrstuvwxyz")
@@ -23,6 +24,9 @@ export const rollGame = startGame({ setup: completedSetup(3) }).pipe(
 	initializeFixtureDeck,
 )
 
+/** A seat by its colour, at a table with the usual colours. */
+export const colorName = (seat: SeatId) => colorNameOf(standardColors[seat])
+
 type FrameOfInput = {
 	readonly game: Game
 	readonly viewer: SeatId
@@ -35,6 +39,7 @@ export const frameOf = ({ game, viewer, version }: FrameOfInput): RoomSnapshot =
 	absent: [],
 	bots: [],
 	profiles: [],
+	colors: standardColors,
 	settings: standardSettings,
 	blocked: [],
 	version,

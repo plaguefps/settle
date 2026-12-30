@@ -7,7 +7,7 @@ import {
 	type TurnAttempt,
 } from "@settle/game-engine"
 import { createBaseBoard, Resource } from "@settle/game-model"
-import { type ClientMessage, LastAction, standardSettings } from "@settle/protocol"
+import { standardColors, type ClientMessage, LastAction, standardSettings } from "@settle/protocol"
 import { Array, Clock, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
 import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
@@ -142,7 +142,7 @@ const turnOf = (room: RoomState, seat: SeatId) => {
 const lobbyOf = (seats: ReadonlyArray<SeatId>) =>
 	Array.reduce(
 		seats.slice(1),
-		createRoom({ board, hash: hashOf("A"), sender: guest }),
+		createRoom({ board, colors: standardColors, hash: hashOf("A"), sender: guest }),
 		(room, seat) =>
 			Result.getOrThrow(claimSeat({ room, hash: hashOf(seat), held: [], sender: guest })).room,
 	)
@@ -304,6 +304,30 @@ describe("no clocks", () => {
 		expect(dueOf(clockOf(lobby))).toEqual(Option.none())
 		expect(publicClocks({ room: lobby, now: 0 })).toEqual([])
 	})
+})
+
+describe("the seat that goes first", () => {
+	it.each([
+		[["A", "B", "C"], 0, "A"],
+		[["A", "B", "C"], 2, "C"],
+		[["A", "B", "C", "D"], 3, "D"],
+	] as const)("is drawn as the game starts: of %j, draw %i is seat %s", (seats, draw, first) =>
+		run(
+			Effect.gen(function* () {
+				draws.push(draw)
+				let room = yield* started(seats)
+				expect(Option.map(mainOf(room), ({ seat }) => seat)).toEqual(Option.some(first))
+
+				while (room.kind === "placing") {
+					const { seat } = Option.getOrThrow(mainOf(room))
+					const attempt = yield* choice(room, seat)
+					room = yield* play(room, seat, attempt)
+				}
+
+				expect(turnOf(room, first).kind).toBe("awaiting-roll")
+			}),
+		),
+	)
 })
 
 describe("placement clock", () => {

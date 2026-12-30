@@ -85,7 +85,6 @@ describe("placement view", () => {
 				expect(Array.findFirst(view.seats, entry => entry.id === other.id)).toEqual(
 					Option.some({
 						id: other.id,
-						color: other.color,
 						supply: other.supply,
 						handCount: Array.reduce(Resource.literals, 0, (sum, r) => sum + other.hand[r]),
 					}),

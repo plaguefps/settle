@@ -1,11 +1,11 @@
-import type { PublicSeat } from "@settle/game-engine"
+import type { SeatColor } from "@settle/protocol"
 import type { Html } from "effect/ui/html"
 import { Option } from "effect"
 import { cn } from "../../lib/cn"
 import { dot } from "./styles"
 
 type SeatMarkInput<M> = {
-	readonly color: PublicSeat["color"]
+	readonly color: SeatColor
 	/** Where the player's picture is, if they have one. */
 	readonly picture: Option.Option<string>
 	/** Whether it stands over the name on a phone, large, as in the lobby. */

@@ -11,8 +11,7 @@ import { Array, Option } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import { developmentGame } from "../../../test/fixtures/development-fixture"
 import { purchaseGame } from "../../../test/fixtures/game-fixture"
-import { frameOf, rollGame } from "../../../test/fixtures/room-fixture"
-import { colorName, seatColors } from "../../lib/wording"
+import { colorName, frameOf, rollGame } from "../../../test/fixtures/room-fixture"
 import { harvestOf, newsOf } from "./news"
 
 const playing = (game: Game, viewer: SeatId) => frameOf({ game, viewer, version: 5 }).stage
@@ -182,16 +181,5 @@ describe("the harvest", () => {
 
 		expect(at("roll")).toEqual(Option.some({ at: 9, gains: [{ seat: "B", count: 2 }] }))
 		expect(at("play-monopoly")).toEqual(Option.none())
-	})
-})
-
-describe("seat colours", () => {
-	it("are the ones the engine deals", () => {
-		const stage = playing(rollGame, "A")
-
-		// The fixture is a game in play.
-		if (stage.kind !== "playing") throw new Error("Expected play")
-
-		for (const { id, color } of stage.view.seats) expect(seatColors[id]).toBe(color)
 	})
 })

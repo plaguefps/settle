@@ -20,7 +20,7 @@ Place the discs in alphabetical order, starting at any corner and proceeding cou
 
 Roads occupy edges. Settlements and cities occupy intersections. A city replaces a settlement. Buildings must remain at least two edges apart.
 
-Starting placement runs forward around the table, then backward. Each placement adds a settlement and an adjacent road.
+The room draws at random who goes first. Starting placement runs forward around the table from that player, then backward, and the same player takes the first turn. Each placement adds a settlement and an adjacent road.
 
 ## Preview scope
 

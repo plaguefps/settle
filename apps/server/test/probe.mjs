@@ -562,8 +562,13 @@ const openRoom = async (log, count) => {
 
 const startRoom = (log, clients) => send(log, clients[0], clients, { kind: "start", id: nextId++ })
 
+/** Plays the whole placement, and says which seat the room drew to go first. */
 const playSetup = async (log, clients) => {
+	const { seat } = actor(clients)
+
 	while (clients[0].latest.stage.kind === "setup") await playOne(log, clients)
+
+	return seat
 }
 
 const closeAll = async clients => {
@@ -779,19 +784,19 @@ const lanes = {
 	async turns(log) {
 		const { clients } = await openRoom(log, 3)
 		await startRoom(log, clients)
-		await playSetup(log, clients)
+		const first = await playSetup(log, clients)
 		check(
 			log,
-			"setup hands off to seat A awaiting roll",
-			phaseOf(clients[0])?.kind === "awaiting-roll" && phaseOf(clients[0])?.seat === "A",
-			{ phase: phaseOf(clients[0]) },
+			"setup hands off to the seat that placed first, awaiting its roll",
+			phaseOf(clients[0])?.kind === "awaiting-roll" && phaseOf(clients[0])?.seat === first,
+			{ first, phase: phaseOf(clients[0]) },
 		)
 		await playTurns(log, clients, 2)
 		const phase = phaseOf(clients[0])
 		check(
 			log,
-			"two full turns end with seat C awaiting roll",
-			phase?.kind === "awaiting-roll" && phase.seat === "C",
+			"two full turns end with the third seat in turn awaiting roll",
+			phase?.kind === "awaiting-roll" && phase.seat === seats[(seats.indexOf(first) + 2) % 3],
 			{ phase },
 		)
 		const { frames, problems } = auditAll(log, clients)
@@ -1004,13 +1009,14 @@ const lanes = {
 		await startRoom(log, clients)
 		await playSetup(log, clients)
 		await playOne(log, clients)
-		const b = clients[1]
+		// A seat with nothing to do now, so the others can play on while it is gone.
+		const b = clients.find(client => !chooseAttempt(client.latest))
 		b.ws.close(1000, "probe reconnect")
 		await sleep(300)
 		const others = clients.filter(client => client !== b)
 		await playOne(log, others)
 		const current = { version: versionOf(clients[0]), revision: revisionOf(clients[0]) }
-		const again = await connect(log, code, "B", cookies.B)
+		const again = await connect(log, code, b.seat, cookies[b.seat])
 		const first = await firstView(again)
 		const firstFrame = again.frames[0]
 		check(log, "the first frame after reconnect is a view", firstFrame === first, {
@@ -1018,8 +1024,8 @@ const lanes = {
 		})
 		check(
 			log,
-			"it is seat B's view",
-			first.raw.stage.viewer === "B" && first.raw.stage.view.own.id === "B",
+			"it is that seat's view",
+			first.raw.stage.viewer === b.seat && first.raw.stage.view.own.id === b.seat,
 		)
 		check(
 			log,
@@ -1032,7 +1038,7 @@ const lanes = {
 		)
 		check(
 			log,
-			"the reconnected view is not stale relative to what B missed",
+			"the reconnected view is not stale relative to what that seat missed",
 			first.raw.version > versionOf(b),
 			{ missedFrom: versionOf(b) },
 		)

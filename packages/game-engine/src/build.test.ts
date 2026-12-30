@@ -205,8 +205,8 @@ describe("construction after real setup handoff", () => {
 
 			const setupView = projectSetup(createSetup({ board, seatCount: count, generation: 7 }))
 
-			expect(Array.map(actingView(game).seats, seat => seat.color)).toEqual(
-				Array.map(setupView.seats, seat => seat.color),
+			expect(Array.map(actingView(game).seats, ({ id }) => id)).toEqual(
+				Array.map(setupView.seats, ({ id }) => id),
 			)
 			const actions = roll(game)
 			expect(actingView(actions).turn.kind).toBe("actions")

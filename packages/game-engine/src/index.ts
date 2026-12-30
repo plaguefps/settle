@@ -17,6 +17,7 @@ export {
 	SetupProgress,
 	SetupProjection,
 	createSetup,
+	withFirst,
 	withRules,
 	attemptPlacement,
 	projectSetup,

@@ -1,4 +1,5 @@
-import type { PublicSeat, SeatId, SetupView } from "@settle/game-engine"
+import type { PublicSeat, SeatId } from "@settle/game-engine"
+import type { SeatColor } from "@settle/protocol"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { cva } from "class-variance-authority"
@@ -21,7 +22,7 @@ import { racesOf, type Races } from "./awards"
 /** One player as the table shows them, in placement and in play alike. */
 export type Player = Races & {
 	readonly id: SeatId
-	readonly color: SetupView["seats"][number]["color"]
+	readonly color: SeatColor
 	readonly name: string
 	readonly isNamed: boolean
 	readonly picture: Option.Option<string>
@@ -95,6 +96,7 @@ export const playersOf = ({
 
 	const shared = (id: SeatId) => ({
 		name: name(id),
+		color: people.color(id),
 		isNamed: people.isNamed(id),
 		picture: people.picture(id),
 		cardLimit,
@@ -117,10 +119,9 @@ export const playersOf = ({
 	})
 
 	if (table.kind === "setup")
-		return Array.map(table.view.seats, ({ id, color, handCount, supply }) => ({
+		return Array.map(table.view.seats, ({ id, handCount, supply }) => ({
 			...shared(id),
 			id,
-			color,
 			supply,
 			cards: Math.max(0, handCount - arriving(id).cards),
 			development: 0,
@@ -135,7 +136,6 @@ export const playersOf = ({
 	return Array.map(table.view.seats, seat => ({
 		...shared(seat.id),
 		id: seat.id,
-		color: seat.color,
 		supply: seat.supply,
 		cards: Math.max(0, seat.handCount - arriving(seat.id).cards),
 		development: Math.max(0, seat.developmentCount - arriving(seat.id).development),

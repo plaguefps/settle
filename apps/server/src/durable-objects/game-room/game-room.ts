@@ -49,6 +49,7 @@ import {
 import {
 	claimSeat,
 	createRoom,
+	drawColors,
 	Entropy,
 	heldSeat,
 	holds,
@@ -259,6 +260,7 @@ export const gameRoom = Effect.map(
 					absent: absentOf(room),
 					bots: botsOf(room),
 					profiles: profilesOf(room),
+					colors: room.colors,
 					settings: room.settings,
 					blocked: blockedBy({ room, seat: seat.seat }),
 				})
@@ -341,7 +343,10 @@ export const gameRoom = Effect.map(
 							if (read.kind === "ready") return { kind: "room-exists" } satisfies CreateOutcome
 							const seed = yield* uniformBelow(2 ** 32)
 							const board = yield* createBaseBoard({ seed }).pipe(Effect.orDie)
-							yield* save(createRoom({ board, hash: decoded.value, sender: readSender(sender) }))
+							const colors = yield* drawColors().pipe(Effect.provide(services))
+							yield* save(
+								createRoom({ board, colors, hash: decoded.value, sender: readSender(sender) }),
+							)
 
 							return { kind: "created" } satisfies CreateOutcome
 						}),

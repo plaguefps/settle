@@ -1,10 +1,8 @@
-import type { PublicSeat } from "@settle/game-engine"
+import type { SeatColor } from "@settle/protocol"
 import type { Html } from "effect/ui/html"
 import { Array } from "effect"
 import { cn } from "../lib/cn"
 import { type Point, show } from "./board-geometry"
-
-export type SeatColor = PublicSeat["color"]
 
 /** How much a piece's own depth is squashed. The board lies flat; only what stands on it has sides. */
 const depth = 0.72

@@ -10,6 +10,7 @@ import {
 } from "@settle/game-engine"
 import { Board, createBaseBoard, Resource } from "@settle/game-model"
 import {
+	standardColors,
 	type ClientMessage,
 	LastAction,
 	ServerFrame,
@@ -27,6 +28,7 @@ import {
 	heldSeat,
 	holds,
 	createRoom,
+	drawColors,
 	profilesOf,
 	Entropy,
 	readStored,
@@ -83,7 +85,7 @@ const unwrap = <A, E>(result: Result.Result<A, E>): A => {
 
 /** A lobby holding exactly `seats`, built directly so a test can hold a roster claims cannot reach. */
 const lobby = (seats: readonly SeatId[]): RoomState => {
-	const room = createRoom({ board, hash: hashOf("A"), sender: guest })
+	const room = createRoom({ board, colors: standardColors, hash: hashOf("A"), sender: guest })
 
 	return room.kind !== "lobby"
 		? room
@@ -458,6 +460,7 @@ describe("room view values", () => {
 							absent: [],
 							bots: [],
 							profiles: [],
+							colors: standardColors,
 							settings: standardSettings,
 							blocked: [],
 							version: room.version,
@@ -520,6 +523,7 @@ describe("room view values", () => {
 						absent: [],
 						bots: [],
 						profiles: [],
+						colors: standardColors,
 						settings: standardSettings,
 						blocked: [],
 						version: room.version,
@@ -621,6 +625,7 @@ describe("room discards", () => {
 				absent: [],
 				bots: [],
 				profiles: [],
+				colors: standardColors,
 				settings: standardSettings,
 				blocked: [],
 				version: room.version,
@@ -853,6 +858,7 @@ describe("room seat authority", () => {
 						absent: [],
 						bots: [],
 						profiles: [],
+						colors: standardColors,
 						settings: standardSettings,
 						blocked: [],
 						version: room.version,
@@ -865,7 +871,7 @@ describe("room seat authority", () => {
 
 describe("room lobby", () => {
 	it("assigns the lowest free seat whatever seat a claim names, so no gap can form", () => {
-		const host = createRoom({ board, hash: hashOf("A"), sender: guest })
+		const host = createRoom({ board, colors: standardColors, hash: hashOf("A"), sender: guest })
 
 		const assigned = Array.reduce(
 			["D", "D", "B"] as const,
@@ -906,7 +912,7 @@ describe("room lobby", () => {
 	})
 
 	it("keeps the host's seat when the host claims again from the same browser", () => {
-		const room = createRoom({ board, hash: hashOf("A"), sender: guest })
+		const room = createRoom({ board, colors: standardColors, hash: hashOf("A"), sender: guest })
 
 		// Before the fix, this claim issued a new secret for seat B. The browser's
 		// cookie was overwritten, seat A became unreachable, and start was impossible.
@@ -1064,6 +1070,44 @@ describe("room lobby", () => {
 
 		const read = roundTrip(lobby(["A", "B"]))
 		expect(read.kind === "ready" && roomEqual(read.room, lobby(["A", "B"]))).toBe(true)
+	})
+})
+
+describe("seat colors", () => {
+	const drawn = (draws: ReadonlyArray<number>) => {
+		const left = [...draws]
+
+		return Effect.runSync(
+			drawColors().pipe(
+				Effect.provideService(Entropy, { below: () => Effect.sync(() => left.shift() ?? 0) }),
+			),
+		)
+	}
+
+	it("deals each color once, and the host's from all four", () => {
+		expect(drawn([0, 0, 0, 0])).toEqual(standardColors)
+		expect(drawn([3, 1, 1, 0])).toEqual({ A: "white", B: "blue", C: "orange", D: "red" })
+		expect(Array.map([0, 1, 2, 3], first => drawn([first]).A)).toEqual([
+			"red",
+			"blue",
+			"orange",
+			"white",
+		])
+	})
+
+	it("keeps them from the lobby through placement, and reads a room stored before they were drawn", () => {
+		const colors = drawn([2, 2, 0, 0])
+		const room = { ...lobby(["A", "B", "C"]), colors }
+		const start = { kind: "start", id: 2, settings: Option.none() } as const
+		expect(unwrap(step({ room, seat: "A", message: start })).colors).toEqual(colors)
+
+		const text = Effect.runSync(writeStored(room))
+		const older = Str.replace(/"colors":\{[^}]*\},?/, "")(text)
+		expect(older).not.toBe(text)
+		expect(Effect.runSync(readStored(Option.some(older)))).toMatchObject({
+			kind: "ready",
+			room: { colors: standardColors },
+		})
 	})
 })
 
@@ -1702,6 +1746,7 @@ describe("room storage", () => {
 						absent: [],
 						bots: [],
 						profiles: [],
+						colors: standardColors,
 						settings: standardSettings,
 						blocked: [],
 						version: rebuilt.room.version,
@@ -1714,6 +1759,7 @@ describe("room storage", () => {
 						absent: [],
 						bots: [],
 						profiles: [],
+						colors: standardColors,
 						settings: standardSettings,
 						blocked: [],
 						version: live.version,
@@ -1803,7 +1849,7 @@ describe("a guest's name", () => {
 	const roomOf = (...senders: ReadonlyArray<ReturnType<typeof seated>>) =>
 		Array.reduce(
 			Array.drop(senders, 1),
-			createRoom({ board, hash: hashes[0]!, sender: senders[0]! }),
+			createRoom({ board, colors: standardColors, hash: hashes[0]!, sender: senders[0]! }),
 			(room, sender, index) =>
 				unwrap(claimSeat({ room, hash: hashes[index + 1]!, held: [], sender })).room,
 		)

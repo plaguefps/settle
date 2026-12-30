@@ -243,8 +243,10 @@ test(
 			yield* send(seats, actor.value, { kind: "submit", id: id++, attempt })
 		}
 
-		const attempt = Option.getOrThrow(roll(seatA))
-		yield* send(seats, seatA, { kind: "submit", id: id++, attempt })
+		// The seat that the room drew to go first.
+		const roller = Option.getOrThrow(Array.findFirst(seats, seat => Option.isSome(roll(seat))))
+		const attempt = Option.getOrThrow(roll(roller))
+		yield* send(seats, roller, { kind: "submit", id: id++, attempt })
 
 		expect(latest(seatB).stage.kind).toBe("playing")
 		expect(seatA.frames.length).toBeGreaterThan(10)
@@ -889,11 +891,14 @@ test(
 
 			yield* send(live, room.host, { kind: "start", id: id++, settings: Option.none() })
 
-			// Seat A places its settlement and road; then seat B, now the stranger, is to place.
-			for (const step of [0, 1]) {
-				const attempt = Option.getOrThrow(placement(room.host))
-				expect({ step, attempt }).toMatchObject({ step, attempt: { seat: "A" } })
-				yield* send(live, room.host, { kind: "submit", id: id++, attempt })
+			// The room draws who goes first. The others place until seat B, now the stranger, is to place.
+			while (Option.isNone(placement(strangerSeat))) {
+				const seat = Option.getOrThrow(
+					Array.findFirst(live, each => Option.isSome(placement(each))),
+				)
+
+				const attempt = Option.getOrThrow(placement(seat))
+				yield* send(live, seat, { kind: "submit", id: id++, attempt })
 			}
 
 			const attempt = Option.getOrThrow(placement(strangerSeat))

@@ -1,4 +1,5 @@
-import type { CardVector, PublicSeat } from "@settle/game-engine"
+import type { CardVector } from "@settle/game-engine"
+import type { SeatColor } from "@settle/protocol"
 import type { Html } from "effect/ui/html"
 import { Resource } from "@settle/game-model"
 import { cva } from "class-variance-authority"
@@ -6,8 +7,6 @@ import { Array } from "effect"
 import { cn } from "../../lib/cn"
 import { formatCards } from "../../lib/wording"
 import { glyph } from "./glyph"
-
-type SeatColor = PublicSeat["color"]
 
 export const focusRing = cn(
 	"focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-focus",

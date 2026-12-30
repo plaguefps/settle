@@ -9,7 +9,6 @@ import {
 	DevelopmentHand,
 	completeDeck,
 } from "./development"
-import { SeatColor, seats } from "./roster"
 import { GameRules, spared, standardRules } from "./rules"
 import { SeatCount, SeatId, Setup, SetupGeneration, projectSetup } from "./setup"
 
@@ -492,14 +491,14 @@ function isValidGame(snapshot: Snapshot): boolean {
 		)
 			return false
 
-		if (turn.seat !== "A" || turn.timing.kind !== "before-roll" || turn.actionCardUsed) return false
+		if (turn.timing.kind !== "before-roll" || turn.actionCardUsed) return false
 
 		if (
 			progress.kind === "deck-pending" &&
 			!Schema.toEquivalence(TurnToken)(progress.request.expected, {
 				generation: snapshot.generation,
 				revision: snapshot.revision,
-				seat: "A",
+				seat: turn.seat,
 			})
 		)
 			return false
@@ -763,9 +762,13 @@ export const startGame = ({ setup }: StartGameInput): Result.Result<Game, StartR
 			progress: {
 				kind: "deck-pending",
 				request: {
-					expected: { generation: setup.generation, revision: GameRevision.make(0), seat: "A" },
+					expected: {
+						generation: setup.generation,
+						revision: GameRevision.make(0),
+						seat: setup.first,
+					},
 				},
-				turn: { seat: "A", timing: { kind: "before-roll" }, actionCardUsed: false },
+				turn: { seat: setup.first, timing: { kind: "before-roll" }, actionCardUsed: false },
 			},
 		}),
 	)
@@ -1564,7 +1567,6 @@ export type PlayerTurn = typeof PlayerTurn.Type
 
 export const PublicSeat = Schema.Struct({
 	id: SeatId,
-	color: SeatColor,
 	handCount: Schema.Int,
 	developmentCount: Schema.Int,
 	roadLength: Schema.Int,
@@ -2016,8 +2018,6 @@ export const projectFor = ({ game, viewer }: ProjectForInput): PlayerView => {
 			largestArmy: Option.contains(game.awards.largestArmy, seat.id),
 			playedKnights: Array.filter(seat.development.played, card => card === "knight").length,
 			points: points(game, seat.id),
-			// Game validation restricts seat IDs to the fixed roster.
-			color: Option.getOrThrow(Array.findFirst(seats, player => player.id === seat.id)).color,
 			supply: {
 				roads: 15 - Array.filter(game.roads, road => road.seat === seat.id).length,
 				settlements:

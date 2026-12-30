@@ -13,7 +13,7 @@ import { Message } from "../../app/message"
 import { type Screen } from "../../app/table/screen"
 import { addCard, noCards, totalOf } from "../../lib/cards"
 import { cn } from "../../lib/cn"
-import { formatCount, seatColors } from "../../lib/wording"
+import { formatCount } from "../../lib/wording"
 import { type Draft } from "../trade/trade"
 import { glyph } from "../ui/glyph"
 import { cardBadge, cardFace, focusRing, held } from "../ui/styles"
@@ -85,7 +85,7 @@ type ResourceStacksInput = {
 }
 
 const resourceStacks = ({
-	screen: { table },
+	screen: { table, people },
 	hand,
 	landed,
 	draft,
@@ -138,7 +138,7 @@ const resourceStacks = ({
 		.style(
 			Option.match(wanted, {
 				onNone: () => ({}),
-				onSome: ({ from }) => ({ "--paint": `var(--color-seat-${seatColors[from]})` }),
+				onSome: ({ from }) => ({ "--paint": `var(--color-seat-${people.color(from)})` }),
 			}),
 		)
 		.children(

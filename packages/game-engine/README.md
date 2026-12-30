@@ -6,8 +6,10 @@ accepted setup or a rejection reason. `projectSetup(setup)` derives pieces,
 legal targets, supplies, resource hands, and progress.
 
 The accepted placement prefix is the only rule state beside the board, seat
-count, and generation. Each settlement is followed by a road touching that
-settlement. Seats follow the snake order. A second settlement grants its adjacent
+count, first seat, rules, and generation. Each settlement is followed by a road touching that
+settlement. Seats follow the snake order from the setup's
+`first` seat, which also rolls first in the game. `createSetup` starts with seat A;
+`withFirst(seat)(setup)` returns an empty setup that another seat starts. A second settlement grants its adjacent
 productive resources immediately. Setup ends after two pairs per seat.
 
 Capture an attempt's expected generation and step from the displayed progress.
@@ -91,7 +93,7 @@ cost.
 
 `projectFor({ game, viewer })` returns a schema-backed `PlayerView` for one
 seated viewer. It carries complete roads and buildings, generation, revision,
-public status, the bank and deck counts unless the rules hide them, the bank's piles, and one public summary per seat with colors,
+public status, the bank and deck counts unless the rules hide them, the bank's piles, and one public summary per seat with
 card counts, supplies, and scores. Only `own` holds a resource hand and ready
 and new development cards, and it always belongs to the viewer. No field can
 hold another seat's hand, development cards, the deck order, or hidden victory

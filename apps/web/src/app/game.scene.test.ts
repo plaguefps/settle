@@ -33,6 +33,7 @@ import {
 } from "../../test/fixtures/development-fixture"
 import { completedSetup, purchaseGame } from "../../test/fixtures/game-fixture"
 import {
+	colorName,
 	discardGame,
 	offerGame,
 	robberGame,
@@ -55,7 +56,7 @@ import { DiscardDraft, DiscardDraftEvents } from "../components/hand/discard-dra
 import { FlyCard } from "../components/table/flights"
 import { TradeDraft, TradeDraftEvents } from "../components/trade/trade-draft"
 import { cardsOf } from "../lib/cards"
-import { formatCards, colorName } from "../lib/wording"
+import { formatCards } from "../lib/wording"
 import { type Flight } from "./events/flights"
 import { ShowNews } from "./events/news"
 import { Message } from "./message"

@@ -15,11 +15,13 @@ import {
 	TheftIndex,
 	type TurnAttempt,
 } from "@settle/game-engine"
+import { standardColors } from "@settle/protocol"
 import { Array, Option, String as Str } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import { developmentGame } from "../../../test/fixtures/development-fixture"
 import { completedSetup, purchaseGame } from "../../../test/fixtures/game-fixture"
 import {
+	colorName,
 	frameOf,
 	offerGame,
 	robberGame,
@@ -27,7 +29,7 @@ import {
 	victimGame,
 } from "../../../test/fixtures/room-fixture"
 import { cardsOf, noCards, totalOf } from "../../lib/cards"
-import { colorName, formatCards } from "../../lib/wording"
+import { formatCards } from "../../lib/wording"
 import { logNames, peopleOf } from "../people"
 import {
 	absenceLines,
@@ -43,7 +45,7 @@ import {
 const viewers = ["A", "B", "C"] as const
 
 /** A table of guests and bots, which a log names by colour. */
-const guests = peopleOf({ code: Option.none(), profiles: [] })
+const guests = peopleOf({ code: Option.none(), profiles: [], colors: standardColors })
 
 /** Lines as `viewer`, a guest, hears them. */
 const sentences = (viewer: SeatId) => (lines: ReadonlyArray<LogLine>) =>
@@ -749,6 +751,7 @@ describe("names in the log", () => {
 				logNames(viewer)(
 					peopleOf({
 						code: Option.none(),
+						colors: standardColors,
 						profiles: [
 							{ seat: "A", name: "Plague", avatar: Option.none(), guest: false },
 							{ seat: "C", name: "Bob#1234", avatar: Option.none(), guest: true },

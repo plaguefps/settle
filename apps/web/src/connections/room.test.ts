@@ -1,5 +1,5 @@
 import { projectFor, startGame } from "@settle/game-engine"
-import { ServerFrame, type RoomSnapshot, standardSettings } from "@settle/protocol"
+import { standardColors, ServerFrame, type RoomSnapshot, standardSettings } from "@settle/protocol"
 import { Array, Duration, Effect, Fiber, Layer, Option, Ref, Result, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
 import { describe, expect, it } from "vite-plus/test"
@@ -26,6 +26,7 @@ const view = (version: number): RoomSnapshot => ({
 	absent: [],
 	bots: [],
 	profiles: [],
+	colors: standardColors,
 	settings: standardSettings,
 	blocked: [],
 	version,

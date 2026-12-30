@@ -8,7 +8,6 @@ import { Message } from "../../app/message"
 import { logNames, type People } from "../../app/people"
 import { pieceArt, robberArt } from "../../canvas/solids"
 import { cn } from "../../lib/cn"
-import { seatColors } from "../../lib/wording"
 import { awardPlaque } from "../table/awards"
 import { dicePair } from "../table/dice"
 import { developmentPicture } from "../ui/glyph"
@@ -65,7 +64,7 @@ const partView = ({ part, said, people, h }: PartInput): Drawn => {
 			return said
 		case "seat": {
 			const mark = seatMark({
-				color: seatColors[part.seat],
+				color: people.color(part.seat),
 				picture: people.picture(part.seat),
 				over: false,
 				h,
@@ -94,7 +93,7 @@ const partView = ({ part, said, people, h }: PartInput): Drawn => {
 							part.piece === "road" ? "-my-1 h-9.5 w-10 -translate-y-1" : "h-7.5 w-8",
 						),
 					)
-					.children(pieceArt(h, part.piece, seatColors[part.seat])),
+					.children(pieceArt(h, part.piece, people.color(part.seat))),
 			)
 		case "development":
 			return h.span.class(beside).children(
@@ -135,7 +134,7 @@ const logRow = ({ parts, viewer, people, h }: Omit<GameLogInput, "log"> & { part
 		h.span.class(cn("grid h-8.5 w-7.5 flex-none place-items-center")).children(
 			...subject.pipe(
 				Option.map(({ seat }) =>
-					seatMark({ color: seatColors[seat], picture: people.picture(seat), over: false, h }),
+					seatMark({ color: people.color(seat), picture: people.picture(seat), over: false, h }),
 				),
 				Option.toArray,
 			),

@@ -1,4 +1,5 @@
 import { Board, createBaseBoard, HexId } from "@settle/game-model"
+import { standardColors } from "@settle/protocol"
 import { Array, Effect, Option, Order, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -75,18 +76,12 @@ const withBoard = (
 
 const board = Effect.runSync(createBaseBoard({ seed: 2025 }))
 
-const baseSeats: Pieces["seats"] = [
-	{ id: "A", color: "red" },
-	{ id: "B", color: "blue" },
-	{ id: "C", color: "orange" },
-]
-
 const emptyPieces = (overrides: Partial<Pieces> = {}): Pieces => ({
 	robber: board.robber,
 	generation: 0,
 	roads: [],
 	buildings: [],
-	seats: baseSeats,
+	colors: standardColors,
 	...overrides,
 })
 

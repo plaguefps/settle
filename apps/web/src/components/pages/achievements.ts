@@ -11,7 +11,7 @@ import {
 } from "../../lib/achievements"
 import { cn } from "../../lib/cn"
 import { badge, tierMark } from "../ui/badge"
-import { cornerButton, focusRing, note } from "../ui/styles"
+import { focusRing, note } from "../ui/styles"
 
 const TierName = Schema.Literals(tiers)
 
@@ -358,7 +358,15 @@ export const AchievementsPage = Html.component({
 		h.main
 			.class(cn("mx-auto max-w-310 px-8 pt-6 pb-20 phone:px-4.5 phone:pt-3 phone:pb-14"))
 			.children(
-				h.a.attr("href", "/").class(cn(cornerButton, "-ml-2")).children("Back to Settle"),
+				h.a
+					.attr("href", "/")
+					.class(
+						cn(
+							focusRing,
+							"-ml-2 inline-flex min-h-11 items-center rounded-lg px-2 font-bold whitespace-nowrap underline decoration-ink/30 decoration-2 underline-offset-4 active:scale-97",
+						),
+					)
+					.children("Back to Settle"),
 				h.h1
 					.class(cn("mt-3 text-title leading-none font-black tracking-display"))
 					.children("Achievements"),

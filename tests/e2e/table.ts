@@ -380,9 +380,9 @@ export const status = byId("status-banner")
 
 export const clock = byId("clock-status")
 
-/** The entry of the game log that holds `line`. */
+/** The entry of the game log that holds `line`, which may be a part of it. */
 export const logged = (line: string) =>
-	Locator.inside(Locator.attr("aria-label", "Game log"), Locator.text(line))
+	Locator.inside(Locator.attr("aria-label", "Game log"), Locator.text(line, { exact: false }))
 
 /** The sentence that says what happens now, or what this seat must do. */
 export const turn = byId("turn-status")
@@ -391,8 +391,7 @@ export const turn = byId("turn-status")
 export const seatCard = (seat: SeatId) => byId(`seat-${seat}`)
 
 /** The tag that says the bot plays `seat` until its player joins again. */
-export const away = (seat: SeatId) =>
-	Locator.inside(seatCard(seat), Locator.text("Away", { exact: true }))
+export const away = (seat: SeatId) => Locator.inside(seatCard(seat), Locator.text("Away"))
 
 /** The clocks every room here runs with. */
 export const { pace, cleanup } = defaultClockRules

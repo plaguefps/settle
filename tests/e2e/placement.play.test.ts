@@ -66,9 +66,7 @@ describe("a game", () => {
 				["C", C],
 			] as const) {
 				yield* tab.page.expect(hands).toHaveCount(1)
-				yield* tab.page
-					.expect(Locator.inside(seatCard(seat), Locator.text("You", { exact: true })))
-					.toExist()
+				yield* tab.page.expect(Locator.inside(seatCard(seat), Locator.text("You"))).toExist()
 
 				const frames = received(tab)
 

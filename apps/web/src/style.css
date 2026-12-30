@@ -719,15 +719,12 @@
 	&[data-ending-style] {
 		z-index: 9;
 		transform: translateY(calc(100% + 16px));
-		/*
-		 * It waits for the redraw that closing brings, which a phone would otherwise spend the slide on. The kit stops
-		 * transitions on the sheet itself while a finger drags it, and may still do so on the first frame of the way out.
-		 */
-		transition: transform 280ms cubic-bezier(0.4, 0, 0.6, 1) 50ms !important;
+		/* It waits for the redraw that closing brings, which a phone would otherwise spend the slide on. */
+		transition: transform 280ms cubic-bezier(0.4, 0, 0.6, 1) 50ms;
 	}
 	/* Thrown away it is moving already, and a faster throw is over sooner, but never too soon to be seen leaving. */
 	&[data-swipe-dismiss] {
-		transition: transform max(240ms, calc(var(--drawer-swipe-strength) * 320ms)) ease-out !important;
+		transition: transform max(240ms, calc(var(--drawer-swipe-strength) * 320ms)) ease-out;
 	}
 	/* On its side a phone has the board on the left, which stays in sight. */
 	@media (height <= 500px) and (orientation: landscape) {

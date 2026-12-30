@@ -1,4 +1,4 @@
-// oxlint-disable effecttsgo/unstable-api-usage -- Mac.timingSafeEqual lives in the unstable effect/crypto module in effect 4.2.1.
+// oxlint-disable effecttsgo/unstable-api-usage -- Mac.timingSafeEqual lives in the unstable effect/crypto module in effect 4.2.3.
 import {
 	attemptPlacement,
 	attemptTurn,

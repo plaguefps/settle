@@ -24,13 +24,13 @@
 		"alchemy": "2.0.0-beta.88",
 		"better-auth": "1.7.32",
 		"drizzle-orm": "1.0.0-rc.5",
-		"effect": "4.2.1"
+		"effect": "4.2.3"
 	},
 	"devDependencies": {
 		"@alchemy.run/test": "2.0.0-beta.88",
-		"@effect/vitest": "4.2.1",
+		"@effect/vitest": "4.2.3",
 		"@settle/tsconfig": "workspace:*",
 		"drizzle-kit": "1.0.0-rc.5",
-		"vite-plus": "1.10.0"
+		"vite-plus": "1.12.0"
 	}
 }

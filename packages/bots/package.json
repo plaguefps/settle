@@ -14,10 +14,10 @@
 	"dependencies": {
 		"@settle/game-engine": "workspace:*",
 		"@settle/game-model": "workspace:*",
-		"effect": "4.2.1"
+		"effect": "4.2.3"
 	},
 	"devDependencies": {
 		"@settle/tsconfig": "workspace:*",
-		"vite-plus": "1.10.0"
+		"vite-plus": "1.12.0"
 	}
 }

@@ -12,7 +12,7 @@ A new room view drops an open card choice; the cards stay listed.
 
 Open the card first, then press its Play button.
 
-Card effects run in the acting seat's tab. Every tab logs who played which card, such as `Blue played Monopoly on ore`, and each seat then reads what its own hand gained or lost: `You got 3 ore`, `Blue took all your ore (2)`.
+Card effects run in the acting seat's tab. Every tab logs who played which card, such as `Blue played Monopoly on ore`, and then the cards it brought: `Blue got 2 ore` for a Year of Plenty, or for a Monopoly a line for each hand it took from, `Blue took 2 ore from you`.
 
 - **Play Knight** (`#play-knight`) marks the hexes the robber may go to, and focus moves to `#board-targets`. Follow the normal-turn robber and theft journey. Before-roll play resumes at `#roll`; after-roll play keeps the real dice and resumes at `#actions`. Knight does not require discards.
 - **Play Road Building** (`#play-road-building`) marks the free roads. Click one, then one of the newly marked second ones. A second legal road is mandatory, and no other action is offered until it is placed.

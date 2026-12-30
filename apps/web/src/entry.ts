@@ -3,7 +3,8 @@ import { Effect, Layer, Option } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { BrowserHost } from "effect/ui/html"
 import { codeOf } from "./app/application"
-import { browserAudioLayer, readMuted } from "./audio/player"
+import { browserAudioLayer } from "./audio/player"
+import { readSound } from "./audio/settings"
 import { Shell } from "./components/layout/shell"
 import "./style.css"
 
@@ -25,16 +26,16 @@ const takeSignInError = Effect.sync(() => {
 })
 
 const Main = Effect.all(
-	{ muted: readMuted, signInError: takeSignInError },
+	{ sound: readSound, signInError: takeSignInError },
 	{ concurrency: 1 },
 ).pipe(
-	Effect.map(({ muted, signInError }) =>
+	Effect.map(({ sound, signInError }) =>
 		BrowserHost.mount(
 			Shell,
 			{
 				origin: window.location.origin,
 				code: codeOf(window.location.pathname),
-				muted,
+				sound,
 				signInError,
 			},
 			document.getElementById("root")!,

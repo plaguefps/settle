@@ -11,15 +11,7 @@ import { cn } from "../../lib/cn"
 /** The kit drawer's parts, as a sheet uses them. */
 export type SheetParts = Pick<
 	Parameters<Parameters<typeof Drawer>[1]["view"]>[0],
-	| "portal"
-	| "viewport"
-	| "popup"
-	| "content"
-	| "title"
-	| "description"
-	| "close"
-	| "initialFocus"
-	| "openMethod"
+	"portal" | "popup" | "content" | "title" | "description" | "close" | "initialFocus" | "openMethod"
 >
 
 /** Whether a click came from the keyboard, which names no pointer. */
@@ -58,20 +50,18 @@ export const sheetEvents = <A>(requestedClose: () => A) => ({
 })
 
 /** A `div` with its classes and attributes, still without children. */
-export type Div = ReturnType<Html.H<Message>["div"]["class"]>
+type Div = ReturnType<Html.H<Message>["div"]["class"]>
 
 type SheetViewInput<R> = {
 	readonly sheet: SheetParts
 	/** The sheet's own surface. */
 	readonly surface: Div
-	/** What the sheet hangs in where the window is wide enough, if anything, such as a speech bubble. */
-	readonly frame: Option.Option<Div>
 	readonly children: ReadonlyArray<View.Content<Message, R>>
 	readonly h: Html.H<Message>
 }
 
 /** A sheet with its content, or nothing while it is away. A mouse drags it only by its edge. */
-export const sheetView = <R = never>({ sheet, surface, frame, children, h }: SheetViewInput<R>) => {
+export const sheetView = <R = never>({ sheet, surface, children, h }: SheetViewInput<R>) => {
 	// Only a phone's sheet slides away. A mat on the table is gone at once.
 	const bare = sheet.popup(surface.class(cn("dragged not-phone:data-ending-style:hidden")))
 
@@ -80,14 +70,9 @@ export const sheetView = <R = never>({ sheet, surface, frame, children, h }: She
 		sheet.content(h.div.class(cn("contents"))).children(...children),
 	)
 
-	return h.div.class(cn("contents")).children(
-		sheet.portal(h.div.class(cn("contents")))?.children(
-			Option.match(frame, {
-				onNone: () => popup,
-				onSome: frame => sheet.viewport(frame).children(popup),
-			}),
-		),
-	)
+	return h.div
+		.class(cn("contents"))
+		.children(sheet.portal(h.div.class(cn("contents")))?.children(popup))
 }
 
 const PromptMessage = UiSchema.TaggedEnum({

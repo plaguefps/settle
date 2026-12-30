@@ -138,6 +138,7 @@
 	--animate-cover: cover 180ms ease-out;
 	--animate-bubble: appear 160ms var(--ease-out);
 	--animate-slip: slip 240ms var(--ease-out);
+	--animate-deal: deal 300ms var(--ease-out);
 	--animate-throw: throw 480ms var(--ease-out);
 	--animate-throw-late: throw 580ms var(--ease-out);
 	--animate-ready: ready 1.7s ease-in-out infinite;
@@ -261,6 +262,13 @@
 	@keyframes slip {
 		from {
 			transform: translateY(20px) scale(0.97);
+			opacity: 0;
+		}
+	}
+	/* An offer comes over the table from whoever makes it. The consumer says from where, with `from-west` and the like. */
+	@keyframes deal {
+		from {
+			transform: translate(var(--from-x), var(--from-y)) scale(0.6);
 			opacity: 0;
 		}
 	}
@@ -588,10 +596,19 @@
 	visibility: hidden;
 	animation: var(--animate-cover);
 }
-/* The hand. A tall phone still shows it over the lower sheets. */
+/* The hand. A tall phone still shows it over the lower sheets, but an open offer is not one. */
 @utility hand-under-sheet {
 	@variant phone {
-		main:has(:is(#trade-builder, #discard-hand, #card-choice)[data-open]) & {
+		main:has(
+				:is(
+					#trade-builder,
+					#discard-hand,
+					#card-choice,
+					[data-slot="own-offer"],
+					[data-slot="trade-slip"][data-asks="true"]
+				)[data-open]
+			)
+			& {
 			@apply covered;
 		}
 	}
@@ -601,7 +618,7 @@
 		}
 	}
 }
-/* The pieces. Only a tall phone shows them over your own offer. */
+/* The pieces. */
 @utility tray-under-sheet {
 	@variant phone {
 		main:has(
@@ -611,15 +628,11 @@
 					#card-choice,
 					#card-reader,
 					[data-slot="victims"],
-					[data-slot="trade-slip"]
+					[data-slot="trade-slip"],
+					[data-slot="own-offer"]
 				)[data-open]
 			)
 			& {
-			@apply covered;
-		}
-	}
-	@variant low {
-		main:has([data-slot="own-offer"][data-open]) & {
 			@apply covered;
 		}
 	}
@@ -740,6 +753,10 @@
 		max-height: 96dvh;
 		margin-right: env(safe-area-inset-right, 0px);
 	}
+}
+/* A band across the top of a sheet, out to its edges. */
+@utility sheet-band {
+	margin: -14px -12px 0;
 }
 @utility area-north {
 	grid-area: north;
@@ -989,6 +1006,15 @@
 			z-index: 21;
 		}
 	}
+	/* An offer asks for these cards. Each is edged in `--paint`, the paint of the player who asks. */
+	&[data-wanted="true"] {
+		--lift: 14px;
+		& .stacked {
+			box-shadow:
+				0 0 0 4px var(--paint),
+				0 0 0 5.5px #3b1f2b59;
+		}
+	}
 	&:has(:focus-visible) {
 		z-index: 21;
 	}
@@ -1013,6 +1039,40 @@
 	width: var(--card);
 }
 
+/* Where the player who offers sits, from the mat that their offer lands as. */
+@utility from-west {
+	--from-x: -40vw;
+	--from-y: -24vh;
+}
+@utility from-north {
+	--from-x: 0px;
+	--from-y: -56vh;
+}
+@utility from-east {
+	--from-x: 40vw;
+	--from-y: -24vh;
+}
+/*
+ * The cards of an offer, about as large as those in the hand. Where the window is narrow or low they
+ * shrink until all fit side by side: the consumer sets `--units`, how many card widths they take.
+ */
+@utility offer-cards {
+	--card-height: min(104px, 22dvh);
+	@media (width <= 960px) {
+		--card-height: min(90px, 22dvh, (min(100vw, 420px) - 104px) / var(--units) * 4 / 3);
+	}
+}
+@utility offer-card {
+	height: var(--card-height);
+	/* Half a card's width shows of the one underneath. */
+	& + & {
+		margin-left: calc(var(--card-height) * -3 / 8);
+	}
+}
+@utility offer-swap {
+	height: var(--card-height);
+}
+
 /* A step of the final podium. The consumer sets `--points`. */
 @utility podium-step {
 	height: calc(var(--points) * 15px);
@@ -1025,12 +1085,6 @@
 	--grow: -1;
 	inset: auto auto 214px 16px;
 	transition: bottom 280ms var(--ease-out);
-	/* What the player on your left says about an offer hangs there, and your pieces wait for its answer. */
-	@media (width > 960px) {
-		:root:has([data-slot="speech"][data-place="west"]) & {
-			bottom: 16px;
-		}
-	}
 	@media (width <= 960px) {
 		--grow: 1;
 		inset: calc(10px + env(safe-area-inset-top, 0px)) 12px auto;
@@ -1089,6 +1143,11 @@
 	&[data-limited] {
 		opacity: 0;
 	}
+}
+
+/* The open log: a few turns at once, and no taller than the room its popup has beside the title. */
+@utility log-height {
+	max-height: min(432px, var(--available-height, 100dvh) - 68px);
 }
 
 /* A popup grows out of the control that opened it. */

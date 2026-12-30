@@ -1,42 +1,123 @@
 import {
 	CardVector,
-	type DevelopmentCard,
+	Dice,
+	DevelopmentCard,
 	type PlayerView,
-	type SeatId,
+	SeatId,
 	type SetupView,
 	type TradeOffer,
 	TradeResponse,
 	type TradeTerms,
 } from "@settle/game-engine"
-import { Resource } from "@settle/game-model"
+import { type Resource } from "@settle/game-model"
 import { type LastAction, type RoomSnapshot, type RoomStage } from "@settle/protocol"
-import { Array, Option, Result, Schema } from "effect"
+import { Array, Option, Predicate, Result, Schema } from "effect"
 import { buildingKey } from "../../canvas/board-renderer"
 import { cardsOf, totalOf } from "../../lib/cards"
-import { developmentWords, formatCards, formatCount, nameFor, type Names } from "../../lib/wording"
+import { developmentWords, formatCards, formatCount, type Names } from "../../lib/wording"
+import { BuildKind } from "../message"
+import { type PlayStage, yieldOf } from "./payout"
+
+export const AwardCard = Schema.Literals(["longest-road", "largest-army"])
+
+export type AwardCard = typeof AwardCard.Type
+
+/** One word or thing in a line of the log. The page draws each, and a screen reader hears its words. */
+export const LogPart = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("text"), text: Schema.String }),
+	Schema.Struct({ kind: Schema.Literal("seat"), seat: SeatId }),
+	Schema.Struct({ kind: Schema.Literal("cards"), cards: CardVector }),
+	/** Resource cards this viewer may not name. */
+	Schema.Struct({ kind: Schema.Literal("hidden"), count: Schema.Int }),
+	/** A piece in the paint of `seat`. */
+	Schema.Struct({ kind: Schema.Literal("piece"), piece: BuildKind, seat: SeatId }),
+	Schema.Struct({
+		kind: Schema.Literal("development"),
+		card: Schema.Literals([...DevelopmentCard.literals, "unknown"]),
+	}),
+	Schema.Struct({ kind: Schema.Literal("dice"), dice: Dice }),
+	Schema.Struct({ kind: Schema.Literal("robber") }),
+	Schema.Struct({ kind: Schema.Literal("award"), award: AwardCard }),
+])
+
+export type LogPart = typeof LogPart.Type
+
+/** What one line says, in order. */
+export type LogLine = ReadonlyArray<LogPart>
 
 /** One line of the game log. `id` counts lines from the tab's first, so a line keeps its element. */
-export const LogEntry = Schema.Struct({ id: Schema.Int, text: Schema.String })
+export const LogEntry = Schema.Struct({ id: Schema.Int, parts: Schema.Array(LogPart) })
 
 export type LogEntry = typeof LogEntry.Type
+
+/** A line of the log. A string is plain words. */
+export const line = (...parts: ReadonlyArray<LogPart | string>): LogLine =>
+	Array.map(parts, part => (Predicate.isString(part) ? { kind: "text", text: part } : part))
+
+const by = (seat: SeatId) => ({ kind: "seat", seat }) as const
+
+const bundle = (cards: CardVector) => ({ kind: "cards", cards }) as const
+
+const awardNames = {
+	"longest-road": "the Longest Road",
+	"largest-army": "the Largest Army",
+} as const satisfies Record<AwardCard, string>
+
+const pieceNames = {
+	road: "Road",
+	settlement: "Settlement",
+	city: "City",
+} as const satisfies Record<BuildKind, string>
+
+/** What a part is called. `names` calls each seat as the subject of a sentence. */
+export const partText =
+	(names: Names) =>
+	(part: LogPart, index: number): string => {
+		switch (part.kind) {
+			case "text":
+				return part.text
+			case "seat": {
+				const name = names(part.seat)
+
+				return index > 0 && name === "You" ? "you" : name
+			}
+
+			case "cards":
+				return formatCards(part.cards)
+			case "hidden":
+				return part.count === 1 ? "a card" : formatCount("card")(part.count)
+			case "piece":
+				return pieceNames[part.piece]
+			case "development":
+				return part.card === "unknown" ? "a development card" : developmentWords[part.card].one
+			case "dice":
+				return String(part.dice[0] + part.dice[1])
+			case "robber":
+				return "the robber"
+			case "award":
+				return awardNames[part.award]
+		}
+	}
+
+/** A line as a plain sentence. */
+export const lineText = (names: Names) => (parts: LogLine) =>
+	Array.join(Array.map(parts, partText(names)), " ")
 
 /** How many lines the log keeps. */
 export const logLimit = 50
 
 /** Appends `lines` to the log, oldest first. */
-export const appendLog = (lines: ReadonlyArray<string>) => (log: ReadonlyArray<LogEntry>) => {
+export const appendLog = (lines: ReadonlyArray<LogLine>) => (log: ReadonlyArray<LogEntry>) => {
 	const next = Option.match(Array.last(log), { onNone: () => 0, onSome: entry => entry.id + 1 })
 
 	return Array.takeRight(
 		Array.appendAll(
 			log,
-			Array.map(lines, (text, index) => ({ id: next + index, text })),
+			Array.map(lines, (parts, index) => ({ id: next + index, parts })),
 		),
 		logLimit,
 	)
 }
-
-type PlayStage = Exclude<RoomStage, { kind: "lobby" }>
 
 /** The part of a seat's stage that says what it must do. */
 type WaitingStage =
@@ -132,48 +213,71 @@ export const tradeOf = (offer: TradeOffer, action: LastAction): Option.Option<Tr
 		}),
 	)
 
-const confirmLine = ({ viewer, names }: Change, offer: TradeOffer, action: LastAction) => {
-	const name = nameFor(viewer, names)
-
-	return Option.match(tradeOf(offer, action), {
+const confirmLine = (offer: TradeOffer, action: LastAction) =>
+	Option.match(tradeOf(offer, action), {
 		// A room from before trades named their partner.
-		onNone: () => `${name(action.seat)} completed the trade`,
+		onNone: () => line(by(action.seat), "completed the trade"),
 		onSome: ({ partner, terms }) =>
-			`${name(offer.from)} traded ${formatCards(terms.give)} for ${formatCards(terms.receive)} with ${partner === viewer ? "you" : name(partner)}`,
+			line(
+				by(offer.from),
+				"traded",
+				bundle(terms.give),
+				"for",
+				bundle(terms.receive),
+				"with",
+				by(partner),
+			),
 	})
-}
 
-const responseLine = (
-	name: (seat: SeatId) => string,
-	seat: SeatId,
-	response: TradeResponse,
-): Option.Option<string> => {
+const responseLine = (seat: SeatId, response: TradeResponse): Option.Option<LogLine> => {
 	switch (response.kind) {
 		case "pending":
 			return Option.none()
 		case "accepted":
-			return Option.some(`${name(seat)} accepted the offer`)
+			return Option.some(line(by(seat), "accepted the offer"))
 		case "declined":
-			return Option.some(`${name(seat)} declined`)
+			return Option.some(line(by(seat), "declined"))
 		case "countered":
 			return Option.some(
-				`${name(seat)} countered: ${formatCards(response.terms.give)} for ${formatCards(response.terms.receive)}`,
+				line(
+					by(seat),
+					"countered:",
+					bundle(response.terms.give),
+					"for",
+					bundle(response.terms.receive),
+				),
 			)
 	}
 }
 
-/** What a hand or the bank gained from `before` to `after`, or lost with the two swapped. */
-const gained = (before: CardVector, after: CardVector) => {
-	const cards = cardsOf(resource => Math.max(0, after[resource] - before[resource]))
+const offerLine = ({ from, terms }: TradeOffer) =>
+	line(by(from), "offered", bundle(terms.give), "for", bundle(terms.receive))
 
-	return totalOf(cards) > 0 ? Option.some(formatCards(cards)) : Option.none()
-}
-
-const gainLines = (before: CardVector, after: CardVector) =>
-	gained(before, after).pipe(
-		Option.map(cards => `You got ${cards}`),
-		Option.toArray,
+/** What a hand gained from `before` to `after`, or lost with the two swapped. */
+const gained = (before: CardVector, after: CardVector) =>
+	Option.some(cardsOf(resource => Math.max(0, after[resource] - before[resource]))).pipe(
+		Option.filter(cards => totalOf(cards) > 0),
 	)
+
+/** What the tiles paid each seat, in roster order. */
+const yieldLines = (change: Parameters<typeof yieldOf>[0]) => {
+	const paid = yieldOf(change)
+
+	return Array.map(
+		Array.filter(SeatId.literals, id => Array.some(paid, ({ seat }) => seat === id)),
+		id =>
+			line(
+				by(id),
+				"got",
+				bundle(
+					cardsOf(
+						resource =>
+							Array.filter(paid, ({ seat, card }) => seat === id && card === resource).length,
+					),
+				),
+			),
+	)
+}
 
 /** A change between two views in play, as the viewer's log tells it. */
 type Change = {
@@ -182,13 +286,13 @@ type Change = {
 	readonly viewer: SeatId
 	/** The seats away from the table, which a bot plays. */
 	readonly absent: ReadonlyArray<SeatId>
-	readonly names: Names
 }
 
 /** Offers and their live responses are public: new offers, response updates, and closures are logged. */
-const offerLines = (change: Change, action: Option.Option<LastAction>) => {
-	const { old, next, viewer, absent, names } = change
-	const name = nameFor(viewer, names)
+const offerLines = (
+	{ old, next, absent }: Change,
+	action: Option.Option<LastAction>,
+): ReadonlyArray<LogLine> => {
 	const before = offerOf(old)
 
 	return Option.match(offerOf(next), {
@@ -198,23 +302,23 @@ const offerLines = (change: Change, action: Option.Option<LastAction>) => {
 				onSome: prev =>
 					action.pipe(
 						Option.match({
-							onNone: () => ["The offer closed"],
+							onNone: () => [line("The offer closed")],
 							onSome: last => {
 								const { seat, kind, auto } = last
 
 								switch (kind) {
 									case "confirm-trade":
-										return [confirmLine(change, prev, last)]
+										return [confirmLine(prev, last)]
 									case "respond-trade":
-										return [`${name(seat)} declined`, "Everyone declined the offer"]
+										return [line(by(seat), "declined"), line("Everyone declined the offer")]
 									case "close-trade":
 										return [
 											auto && !absent.includes(seat)
-												? "The offer ran out of time"
-												: `${name(seat)} cancelled the offer`,
+												? line("The offer ran out of time")
+												: line(by(seat), "cancelled the offer"),
 										]
 									default:
-										return ["The offer closed"]
+										return [line("The offer closed")]
 								}
 							},
 						}),
@@ -222,14 +326,10 @@ const offerLines = (change: Change, action: Option.Option<LastAction>) => {
 			}),
 		onSome: offer =>
 			Option.match(before, {
-				onNone: () => [
-					`${name(offer.from)} offered ${formatCards(offer.terms.give)} for ${formatCards(offer.terms.receive)}`,
-				],
+				onNone: () => [offerLine(offer)],
 				onSome: prev =>
 					prev.openedRevision !== offer.openedRevision
-						? [
-								`${name(offer.from)} offered ${formatCards(offer.terms.give)} for ${formatCards(offer.terms.receive)}`,
-							]
+						? [offerLine(offer)]
 						: Array.flatMap(offer.responses, entry => {
 								const previous = Array.findFirst(prev.responses, item => item.seat === entry.seat)
 
@@ -238,7 +338,7 @@ const offerLines = (change: Change, action: Option.Option<LastAction>) => {
 								)
 									return []
 
-								return Option.toArray(responseLine(name, entry.seat, entry.response))
+								return Option.toArray(responseLine(entry.seat, entry.response))
 							}),
 			}),
 	})
@@ -247,15 +347,11 @@ const offerLines = (change: Change, action: Option.Option<LastAction>) => {
 const handCounts = (view: PlayerView) =>
 	Array.map(view.seats, seat => ({ id: seat.id, count: seat.handCount }))
 
-/**
- * Discards and thefts are public as counts. Only the thief and its victim learn
- * which card moved, each from its own hand.
- */
-const countLines = ({ old, next, viewer, names }: Change) => {
-	const name = nameFor(viewer, names)
+/** The seats whose card count changed, and by how many. */
+const countChanges = ({ old, next }: Pick<Change, "old" | "next">) => {
 	const before = handCounts(old)
 
-	const changes = Array.filterMap(handCounts(next), seat =>
+	return Array.filterMap(handCounts(next), seat =>
 		Option.match(
 			Array.findFirst(before, previous => previous.id === seat.id),
 			{
@@ -267,11 +363,19 @@ const countLines = ({ old, next, viewer, names }: Change) => {
 			},
 		),
 	)
+}
+
+/**
+ * Discards and thefts are public as counts. Only the thief and its victim learn
+ * which card moved, each from its own hand.
+ */
+const countLines = ({ old, next, viewer }: Change): ReadonlyArray<LogLine> => {
+	const changes = countChanges({ old, next })
 
 	if (old.phase.kind === "discarding")
 		return Array.map(
 			Array.filter(changes, change => change.delta < 0),
-			change => `${name(change.id)} discarded ${formatCount("card")(-change.delta)}`,
+			({ id, delta }) => line(by(id), "discarded", { kind: "hidden", count: -delta }),
 		)
 
 	// The robber steals as it moves where there is nobody to choose between.
@@ -287,9 +391,16 @@ const countLines = ({ old, next, viewer, names }: Change) => {
 							? gained(next.own.hand, old.own.hand)
 							: Option.none()
 
-				const card = Option.getOrElse(moved, () => "a card")
-
-				return `${name(thief)} stole ${card} from ${victim === viewer ? "you" : name(victim)}`
+				return line(
+					by(thief),
+					"stole",
+					Option.match(moved, {
+						onNone: () => ({ kind: "hidden", count: 1 }) as const,
+						onSome: bundle,
+					}),
+					"from",
+					by(victim),
+				)
 			}),
 			Option.toArray,
 		)
@@ -317,52 +428,66 @@ const cardKinds = {
 	"play-year-of-plenty": "year-of-plenty",
 } as const
 
+/** What a Monopoly took from each hand. It names its resource aloud, and every hand's count is public. */
+const monopolyLines = ({ old, next }: Change, seat: SeatId, resource: Resource) =>
+	Array.map(
+		Array.filter(countChanges({ old, next }), ({ id, delta }) => id !== seat && delta < 0),
+		({ id, delta }) =>
+			line(
+				by(seat),
+				"took",
+				bundle(cardsOf(each => (each === resource ? -delta : 0))),
+				"from",
+				by(id),
+			),
+	)
+
 /**
  * Lines for a purchase, a played card or a bank exchange. Only the buyer reads
  * which card it bought.
  */
 const actionLines = (
-	{ old, next, viewer, names }: Change,
+	change: Change,
 	{ seat, kind, resource, exchange }: LastAction,
-) => {
-	const name = nameFor(viewer, names)
+): ReadonlyArray<LogLine> => {
+	const { old, next, viewer } = change
 
 	switch (kind) {
 		case "buy-development":
 			return [
-				`${name(seat)} bought ${
-					seat === viewer
-						? Option.match(boughtCard(old, next), {
-								onNone: () => "a development card",
-								onSome: card => developmentWords[card].one,
-							})
-						: "a development card"
-				}`,
+				line(by(seat), "bought", {
+					kind: "development",
+					card: Option.getOrElse(
+						seat === viewer ? boughtCard(old, next) : Option.none(),
+						() => "unknown" as const,
+					),
+				}),
 			]
 		case "play-knight":
 		case "play-road-building":
 		case "play-monopoly":
 		case "play-year-of-plenty":
 			return [
-				`${name(seat)} played ${developmentWords[cardKinds[kind]].one}${Option.match(resource, {
-					onNone: () => "",
-					onSome: named => ` on ${named}`,
-				})}`,
-				...gainLines(old.own.hand, next.own.hand),
-				// Only a Monopoly takes cards, and it takes every one of its resource.
-				...Array.map(
-					Array.filter(
-						Resource.literals,
-						resource => next.own.hand[resource] < old.own.hand[resource],
-					),
-					resource => `${name(seat)} took all your ${resource} (${old.own.hand[resource]})`,
+				line(
+					by(seat),
+					"played",
+					{ kind: "development", card: cardKinds[kind] },
+					...Option.match(resource, { onNone: () => [], onSome: named => [`on ${named}`] }),
 				),
+				...Option.match(resource, {
+					onNone: () => [],
+					onSome: named => monopolyLines(change, seat, named),
+				}),
+				// What a Year of Plenty took from the bank.
+				...Option.match(exchange, {
+					onNone: () => [],
+					onSome: ({ receive }) => [line(by(seat), "got", bundle(receive))],
+				}),
 			]
 		case "maritime":
 			return exchange.pipe(
-				Option.map(
-					({ give, receive }) =>
-						`${name(seat)} traded ${formatCards(give)} for ${formatCards(receive)} with the bank`,
+				Option.map(({ give, receive }) =>
+					line(by(seat), "traded", bundle(give), "for", bundle(receive), "with the bank"),
 				),
 				Option.toArray,
 			)
@@ -371,7 +496,7 @@ const actionLines = (
 	}
 }
 
-const rollLines = ({ old, next, viewer, names }: Change, action: Option.Option<LastAction>) =>
+const rollLines = ({ old, next }: Change) =>
 	rollOf(next).pipe(
 		// The roll is new when the held view still awaited a roll, or showed another seat's turn: a tab
 		// catching up over skipped views names the seat that rolled, not the one that was due.
@@ -380,33 +505,53 @@ const rollLines = ({ old, next, viewer, names }: Change, action: Option.Option<L
 				old.phase.kind === "awaiting-roll" ||
 				(old.phase.kind !== "terminal" && old.phase.seat !== seat),
 		),
-		Option.match({
-			onNone: () => [],
-			onSome: ({ seat, dice }) => [
-				`${nameFor(viewer, names)(seat)} rolled ${dice[0] + dice[1]}`,
-				...(Option.exists(action, ({ kind }) => kind === "roll")
-					? gainLines(old.own.hand, next.own.hand)
-					: []),
-			],
-		}),
+		Option.map(({ seat, dice }) => line(by(seat), "rolled", { kind: "dice", dice })),
+		Option.toArray,
 	)
 
-const turnLines = (change: Change, action: Option.Option<LastAction>) => {
-	const { old, next, viewer, names } = change
-	const name = nameFor(viewer, names)
+const awards = [
+	{ award: "longest-road", key: "longestRoad" },
+	{ award: "largest-army", key: "largestArmy" },
+] as const
+
+/** Who won an award, or lost it to nobody. */
+const awardLines = ({ old, next }: Change) =>
+	Array.flatMap(awards, ({ award, key }) => {
+		const holder = ({ seats }: PlayerView) => Array.findFirst(seats, seat => seat[key])
+
+		return Option.match(holder(next), {
+			onNone: () =>
+				holder(old).pipe(
+					Option.map(({ id }) => line(by(id), "lost", { kind: "award", award })),
+					Option.toArray,
+				),
+			onSome: ({ id }) =>
+				Option.exists(holder(old), held => held.id === id)
+					? []
+					: [line(by(id), "won", { kind: "award", award })],
+		})
+	})
+
+const turnLines = (change: Change, action: Option.Option<LastAction>): ReadonlyArray<LogLine> => {
+	const { old, next } = change
 
 	return [
 		...Option.match(action, { onNone: () => [], onSome: action => actionLines(change, action) }),
 		// It moves before it steals.
 		...(old.robber !== next.robber
-			? ["seat" in next.phase ? `${name(next.phase.seat)} moved the robber` : "The robber moved"]
+			? [
+					"seat" in next.phase
+						? line(by(next.phase.seat), "moved", { kind: "robber" })
+						: line("The robber moved"),
+				]
 			: []),
 		...countLines(change),
-		...rollLines(change, action),
+		...rollLines(change),
 		...offerLines(change, action),
+		...awardLines(change),
 		...next.winner.pipe(
 			Option.filter(() => Option.isNone(old.winner)),
-			Option.map(winner => `${name(winner.seat)} won with ${winner.total} points`),
+			Option.map(winner => line(by(winner.seat), `won with ${winner.total} points`)),
 			Option.toArray,
 		),
 	]
@@ -417,11 +562,8 @@ const turnLines = (change: Change, action: Option.Option<LastAction>) => {
  * is away and a bot plays it. An offer that ran out says so in its own line.
  */
 const markAuto =
-	(
-		{ viewer, absent, names }: Pick<Change, "viewer" | "absent" | "names">,
-		action: Option.Option<LastAction>,
-	) =>
-	(lines: ReadonlyArray<string>): ReadonlyArray<string> =>
+	(absent: ReadonlyArray<SeatId>, action: Option.Option<LastAction>) =>
+	(lines: ReadonlyArray<LogLine>): ReadonlyArray<LogLine> =>
 		action.pipe(
 			Option.filter(({ auto }) => auto),
 			Option.match({
@@ -433,9 +575,9 @@ const markAuto =
 
 					return Option.match(Array.head(lines), {
 						// A bot ending an away seat's turn is no news; the next seat's roll follows.
-						onNone: () => (away ? [] : [`${nameFor(viewer, names)(seat)} ran out of time`]),
+						onNone: () => (away ? [] : [line(by(seat), "ran out of time")]),
 						onSome: first => [
-							`${first} (${away ? "played by a bot" : "ran out of time"})`,
+							[...first, ...line(away ? "(played by a bot)" : "(ran out of time)")],
 							...Array.drop(lines, 1),
 						],
 					})
@@ -444,21 +586,19 @@ const markAuto =
 		)
 
 type AbsenceLinesInput = {
-	readonly viewer: SeatId
 	readonly before: ReadonlyArray<SeatId>
 	readonly after: ReadonlyArray<SeatId>
-	readonly names: Names
 }
 
 /** Seats that went away or came back since the held view. */
-export const absenceLines = ({ viewer, before, after, names }: AbsenceLinesInput) => [
+export const absenceLines = ({ before, after }: AbsenceLinesInput) => [
 	...Array.map(
 		Array.filter(after, seat => !before.includes(seat)),
-		seat => `${nameFor(viewer, names)(seat)} became inactive; a bot plays for now`,
+		seat => line(by(seat), "became inactive; a bot plays for now"),
 	),
 	...Array.map(
 		Array.filter(before, seat => !after.includes(seat)),
-		seat => `${nameFor(viewer, names)(seat)} came back`,
+		seat => line(by(seat), "came back"),
 	),
 ]
 
@@ -468,12 +608,11 @@ type DescribeChangeInput = {
 	readonly action: Option.Option<LastAction>
 	/** The seats absent in the room's snapshot for `after`. */
 	readonly absent: RoomSnapshot["absent"]
-	readonly names: Names
 }
 
 /**
- * The log lines for the change between two views of the same room, in the
- * words of the seat that holds them. `action` is the room's last accepted
+ * The log lines for the change between two views of the same room, with what
+ * the seat that holds them may know. `action` is the room's last accepted
  * action, given only when `after` is exactly one room version newer than
  * `before`, so it describes that change. No line names a place on the board.
  */
@@ -482,38 +621,36 @@ export const describeChange = ({
 	after,
 	action,
 	absent,
-	names,
-}: DescribeChangeInput): ReadonlyArray<string> => {
+}: DescribeChangeInput): ReadonlyArray<LogLine> => {
 	if (after.kind === "lobby") return []
 
-	const viewer = after.viewer
-	const name = nameFor(viewer, names)
-	const played = playStage(before)
-
-	const was = Option.match(played, {
-		onNone: () => ({ roads: [], buildings: [] }),
-		onSome: piecesOf,
-	})
+	const was = before.pipe(
+		playStage,
+		Option.match({ onNone: () => ({ roads: [], buildings: [] }), onSome: piecesOf }),
+	)
 
 	const added = addedTo(was, piecesOf(after))
 
 	const built = [
-		...Array.map(added.buildings, piece => `${name(piece.seat)} built a ${piece.kind}`),
-		...Array.map(added.roads, piece => `${name(piece.seat)} built a road`),
+		...Array.map(added.buildings, ({ seat, kind }) =>
+			line(by(seat), kind === "city" ? "built a" : "placed a", {
+				kind: "piece",
+				piece: kind,
+				seat,
+			}),
+		),
+		...Array.map(added.roads, ({ seat }) =>
+			line(by(seat), "placed a", { kind: "piece", piece: "road", seat }),
+		),
 	]
 
 	const turn = Option.match(Option.all([Option.flatMap(before, playerOf), playerOf(after)]), {
-		// The second settlement of setup pays its owner at once.
-		onNone: () =>
-			Option.match(played, {
-				onNone: () => [],
-				onSome: old => gainLines(old.view.own.hand, after.view.own.hand),
-			}),
-		onSome: ([old, next]) => turnLines({ old, next, viewer, absent, names }, action),
+		onNone: () => [],
+		onSome: ([old, next]) => turnLines({ old, next, viewer: after.viewer, absent }, action),
 	})
 
 	return [
-		...(Option.exists(before, view => view.kind === "lobby") ? ["The game started"] : []),
-		...markAuto({ viewer, absent, names }, action)([...built, ...turn]),
+		...(Option.exists(before, view => view.kind === "lobby") ? [line("The game started")] : []),
+		...markAuto(absent, action)([...built, ...turn, ...yieldLines({ before, after, action })]),
 	]
 }

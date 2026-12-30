@@ -378,6 +378,42 @@ const scrollsOverSliders = (page, guest) =>
 		yield* p(() => page.setViewportSize(desktop))
 	})
 
+/** The arrow keys set the volume, except on a slider, which they move, and the next visit keeps it. */
+const arrowsSetVolume = (page, guest) =>
+	Effect.gen(function* () {
+		const shows = level =>
+			p(() => page.locator(`#sound-open [data-slot=volume]:text-is("${level}")`).waitFor())
+
+		const press = key => p(() => page.keyboard.press(key))
+
+		yield* shows("80%")
+		yield* press("ArrowDown")
+		yield* shows("70%")
+
+		const points = page.locator("#points-to-win")
+		yield* p(() => points.focus())
+		yield* press("ArrowUp")
+		yield* p(() =>
+			guest.locator('#points-to-win-name + [data-slot=setting]:text-is("11 points")').waitFor(),
+		)
+		yield* shows("70%")
+		yield* press("End")
+		yield* press("ArrowUp")
+		yield* shows("70%")
+		yield* p(() => page.locator("#usual-rules").click())
+
+		yield* p(() => page.locator("#sound-open").click())
+		yield* p(() => page.locator("#mute").click())
+		yield* shows("Off")
+		yield* press("Escape")
+		yield* p(() => page.reload())
+		yield* shows("Off")
+		yield* press("ArrowUp")
+		yield* shows("70%")
+		yield* press("ArrowUp")
+		yield* shows("80%")
+	})
+
 /** The host sets how many points win, with the slider's keys, and waits until every guest is told. */
 const choosePoints = (seats, points) =>
 	Effect.gen(function* () {
@@ -431,6 +467,8 @@ const openRoom = (browser, count, prepare = () => Effect.void) =>
 
 		if (browserName === "chromium" && journey === "setup" && count === 3)
 			yield* scrollsOverSliders(host, seats[1].page)
+
+		if (journey === "setup" && count === 3) yield* arrowsSetVolume(host, seats[1].page)
 
 		yield* prepare(seats)
 
@@ -703,8 +741,8 @@ const placeSetup = (seats, count, input) =>
 				const newest = yield* p(() => seat.page.locator("#game-log p").allTextContents())
 				const who = seat === actor ? "You" : names[actor.id]
 				assert.ok(
-					Array.some(Array.take(newest, 2), Str.startsWith(`${who} built a `)),
-					`seat ${seat.id}'s log says who built: ${toJson(Array.take(newest, 2))}`,
+					Array.some(Array.take(newest, 2), Str.startsWith(`${who} placed a `)),
+					`seat ${seat.id}'s log says who placed it: ${toJson(Array.take(newest, 2))}`,
 				)
 				const hand = yield* ownHand(seat.page)
 				assert.deepEqual(hand, totals[seat.id], `seat ${seat.id}'s own grants at step ${step}`)
@@ -1347,8 +1385,8 @@ const recordFocus = (seats, step) =>
 		return focus
 	})
 
-/** Tabs to the history button, as a player who has read it leaves the focus there. */
-const parkFocus = page => tabTo(page, "history")
+/** Tabs to the Game Log button, as a player who has read it leaves the focus there. */
+const parkFocus = page => tabTo(page, "game-log-open")
 
 /** A seat as the subject of a line in the log of `reader`'s tab. */
 const said = (reader, id) => (reader.id === id ? "You" : names[id])
@@ -2016,7 +2054,7 @@ const clocksJourney = browser =>
 
 			// Seats A and C never discard, so theirs ran out.
 			const line = Array.findLast(log, line =>
-				/^(You|Orange) discarded \d+ cards? \(ran out of time\)$/.test(line),
+				/^(You|Orange) discarded (a card|\d+ cards) \(ran out of time\)$/.test(line),
 			)
 
 			if (Option.isSome(line)) {
@@ -2665,7 +2703,7 @@ const pauseJourney = browser =>
 			})
 
 		// Seat B's bot has placed its settlement and pauses before its road.
-		yield* logShows(lobby.page, "^Blue built a settlement$")
+		yield* logShows(lobby.page, "^Blue placed a Settlement$")
 		const mid = yield* leaveAndReturn(lobby, "pause-bot-turn")
 		assert.equal(mid.after.stage.view.progress.seat, "B")
 		assert.equal(mid.after.stage.view.progress.kind, "waiting")
@@ -2688,7 +2726,7 @@ const pauseJourney = browser =>
 		// The seat is still the player's: its own piece is accepted.
 		yield* p(() => own.tab.page.locator('[data-slot="board"]').waitFor())
 		yield* placeCentral(own.tab.page)
-		yield* logShows(own.tab.page, "^You built a settlement$")
+		yield* logShows(own.tab.page, "^You placed a Settlement$")
 		process.stdout.write(
 			`PASS pause: the only tab closed for ${gone / 1000} s mid bot turn and again on its own turn; the room stayed at versions ${mid.after.version} and ${own.after.version}, and the player's clock spent ${spent} ms\n`,
 		)

@@ -8,6 +8,15 @@ import { roomSubscription } from "../connections/room"
 import { Message } from "./message"
 import { connectionRequest, initApp, appCommands, AppDef, updateApp } from "./root"
 
+/**
+ * The arrows set the volume wherever they have nothing else to do. A slider
+ * takes its own, a text field keeps them, and the open log scrolls by them.
+ */
+const volumeKeys = [
+	{ key: "ArrowUp", shift: false, repeat: true, message: Message.PressedLouder() },
+	{ key: "ArrowDown", shift: false, repeat: true, message: Message.PressedQuieter() },
+]
+
 const roomPath = /^\/r\/([^/]+)\/?$/
 
 /** `/r/<code>` is an invite link; every other path starts a room. */
@@ -25,14 +34,19 @@ export const codeOf = (pathname: string): Option.Option<RoomCode> =>
 export const AppNoDeps = AppDef.make({
 	init: $ => ({
 		...initApp({ origin: $.props.origin, code: $.props.code }),
-		muted: $.props.muted,
+		sound: $.props.sound,
 		notice: Option.map($.props.signInError, signInErrorText),
 	}),
 	update: updateApp,
 	subscriptions: ({ model }) => [
 		roomSubscription(connectionRequest(model)),
-		(Option.isSome(model.buildKind) || Option.isSome(model.tapped)) &&
-			HtmlSubscription.shortcuts([{ key: "Escape", message: Message.PressedEscape() }]),
+		// The page may have only one table of keys.
+		HtmlSubscription.shortcuts([
+			...(Option.isSome(model.buildKind) || Option.isSome(model.tapped)
+				? [{ key: "Escape", message: Message.PressedEscape() }]
+				: []),
+			...(Option.isSome(model.held) && !model.gameLogOpen ? volumeKeys : []),
+		]),
 	],
 	head: ({ model }) => [Head.title(appTitle(model))],
 	view: (h, model) => appView(model, h),

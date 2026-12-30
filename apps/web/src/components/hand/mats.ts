@@ -52,7 +52,6 @@ export const victimMat = ({
 		view: sheet =>
 			sheetView({
 				sheet,
-				frame: Option.none(),
 				surface: h.div.attr("data-slot", "victims").class(mat),
 				h,
 				children: Option.match(sheet.asked, {
@@ -151,7 +150,6 @@ export const discardMat = ({ view, busy, aside, h }: PromptInput) =>
 		view: sheet =>
 			sheetView({
 				sheet,
-				frame: Option.none(),
 				surface: h.div.ref(DiscardHand).class(cn(mat, focusRing)),
 				h,
 				children: Option.match(sheet.asked, {
@@ -252,7 +250,6 @@ const readingWords = ({
 export const readingMat = ({ choice, h }: CardMatInput) =>
 	sheetView({
 		sheet: choice.reader,
-		frame: Option.none(),
 		surface: h.div.class(cn(mat, focusRing, "flex items-center gap-4.5 phone:gap-3.5")),
 		children: Option.match(choice.drawnReading, {
 			onNone: () => [],
@@ -273,7 +270,6 @@ const choiceTitle = ({ kind, cards }: Option.Option.Value<Choice["choice"]>) =>
 export const cardMat = ({ choice, h }: CardMatInput) =>
 	sheetView({
 		sheet: choice.picker,
-		frame: Option.none(),
 		surface: h.div.class(cn(mat, focusRing)),
 		children: Option.match(choice.drawnChoice, {
 			onNone: () => [],

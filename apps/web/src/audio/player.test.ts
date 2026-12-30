@@ -2,48 +2,73 @@ import { Deferred, Effect, Layer } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http"
 import { KeyValueStore } from "effect/persistence"
 import { afterEach, describe, expect, it, vi } from "vite-plus/test"
-import { AudioPlayer, browserAudioLayer, readMuted } from "./player"
+import { AudioPlayer, browserAudioLayer } from "./player"
+import { readSound, standardSound } from "./settings"
 
-describe("audio mute persistence", () => {
-	it("defaults to unmuted, persists Schema-encoded booleans, and falls back on malformed values", () =>
+const stored = Layer.mergeAll(FetchHttpClient.layer, KeyValueStore.layerMemory)
+
+/** Runs `body` with a browser that keeps nothing yet. */
+const inBrowser = <A, E>(
+	body: Effect.Effect<A, E, AudioPlayer | KeyValueStore.KeyValueStore>,
+): Promise<A> =>
+	body.pipe(Effect.provide(browserAudioLayer.pipe(Layer.provideMerge(stored))), Effect.runPromise)
+
+describe("the sound settings a browser keeps", () => {
+	it("starts at 80%, and keeps what the player sets", () =>
+		Effect.gen(function* () {
+			const player = yield* AudioPlayer
+
+			const first = yield* readSound
+
+			expect(first).toEqual({ volume: 80, muted: false })
+
+			yield* player.setSound({ volume: 30, muted: true })
+			const kept = yield* readSound
+
+			expect(kept).toEqual({ volume: 30, muted: true })
+		}).pipe(inBrowser))
+
+	it("leaves a player muted who had muted the first version, until they choose again", () =>
 		Effect.gen(function* () {
 			const kvs = yield* KeyValueStore.KeyValueStore
 			const player = yield* AudioPlayer
 
-			const initial = yield* readMuted
+			yield* kvs.set("settle:muted", "true")
+			const before = yield* readSound
 
-			expect(initial).toBe(false)
+			expect(before).toEqual({ volume: 80, muted: true })
 
-			yield* player.setMuted(true)
-			const afterMute = yield* readMuted
-			const rawMuted = yield* kvs.get("settle:muted")
+			yield* player.setSound({ volume: 80, muted: false })
+			const after = yield* readSound
 
-			expect(afterMute).toBe(true)
-			expect(rawMuted).toBe("true")
+			expect(after).toEqual({ volume: 80, muted: false })
+		}).pipe(inBrowser))
 
-			yield* player.setMuted(false)
-			const afterUnmute = yield* readMuted
-			const rawUnmuted = yield* kvs.get("settle:muted")
+	it.each(["loud", "80", '{"volume":85,"muted":false}', '{"volume":200,"muted":false}'])(
+		"falls back to the standard ones from %s",
+		text =>
+			Effect.gen(function* () {
+				const kvs = yield* KeyValueStore.KeyValueStore
 
-			expect(afterUnmute).toBe(false)
-			expect(rawUnmuted).toBe("false")
+				yield* kvs.set("settle:sound", text)
+				yield* kvs.set("settle:muted", "not-a-boolean")
 
-			yield* kvs.set("settle:muted", "not-a-boolean")
-			const afterMalformed = yield* readMuted
+				const fallen = yield* readSound
 
-			expect(afterMalformed).toBe(false)
-		}).pipe(
-			Effect.provide(
-				browserAudioLayer.pipe(
-					Layer.provideMerge(Layer.mergeAll(FetchHttpClient.layer, KeyValueStore.layerMemory)),
-				),
-			),
-			Effect.runPromise,
-		))
+				expect(fallen).toEqual(standardSound)
+			}).pipe(inBrowser),
+	)
 })
 
 /** A phone's audio: it starts only while the user acts, and until then `resume` never answers. */
 const phone = () => {
+	const gain = {
+		value: 1,
+		setTargetAtTime: (value: number) => {
+			gain.value = value
+		},
+	}
+
 	const state = { acting: false, started: 0 }
 	const window = new EventTarget()
 	const audioSession = { type: "auto" }
@@ -55,7 +80,7 @@ const phone = () => {
 		private readonly waiting: Array<Deferred.Deferred<void>> = []
 
 		createGain() {
-			return { gain: { value: 1 }, connect: () => {} }
+			return { gain, connect: () => {} }
 		}
 
 		createBufferSource() {
@@ -101,6 +126,8 @@ const phone = () => {
 	return {
 		started: () => state.started,
 		session: () => audioSession.type,
+		/** What the sounds are multiplied by. */
+		gain: () => gain.value,
 		/** A finger's press is not yet the user's act. Lifting it is. */
 		tap: Effect.sync(() => {
 			window.dispatchEvent(new Event("pointerdown"))
@@ -146,7 +173,7 @@ describe("audio on a phone", () => {
 		)
 	})
 
-	it("is heard with the phone on silent, and leaves another app's music alone while muted", () => {
+	it("is heard with the phone on silent, and leaves another app's music alone while silent", () => {
 		const { session, tap } = phone()
 
 		return Effect.gen(function* () {
@@ -155,11 +182,46 @@ describe("audio on a phone", () => {
 			yield* tap
 			expect(session()).toBe("playback")
 
-			yield* player.setMuted(true)
+			yield* player.setSound({ volume: 80, muted: true })
 			expect(session()).toBe("ambient")
 
-			yield* player.setMuted(false)
+			yield* player.setSound({ volume: 80, muted: false })
 			expect(session()).toBe("playback")
+
+			yield* player.setSound({ volume: 0, muted: false })
+			expect(session()).toBe("ambient")
+		}).pipe(
+			Effect.provide(
+				browserAudioLayer.pipe(Layer.provide(Layer.mergeAll(anySound, KeyValueStore.layerMemory))),
+			),
+			Effect.runPromise,
+		)
+	})
+
+	it("plays at the volume the player set, and nothing while there is nothing to hear", () => {
+		const { gain, started, tap } = phone()
+
+		return Effect.gen(function* () {
+			const player = yield* AudioPlayer
+
+			yield* tap
+			expect(gain()).toBeCloseTo(0.64)
+
+			yield* player.setSound({ volume: 50, muted: false })
+			expect(gain()).toBeCloseTo(0.25)
+
+			yield* player.play("your-turn")
+			expect(started()).toBe(1)
+
+			for (const settings of [
+				{ volume: 50, muted: true },
+				{ volume: 0, muted: false },
+			]) {
+				yield* player.setSound(settings)
+				yield* player.play("your-turn")
+				expect(gain()).toBe(0)
+				expect(started()).toBe(1)
+			}
 		}).pipe(
 			Effect.provide(
 				browserAudioLayer.pipe(Layer.provide(Layer.mergeAll(anySound, KeyValueStore.layerMemory))),

@@ -29,7 +29,7 @@ export const fold = (start: AppModel, messages: ReadonlyArray<Message>) =>
 			const next = AppNoDeps.update(model, message, {
 				origin: model.origin,
 				code: model.code,
-				muted: model.muted,
+				sound: model.sound,
 				signInError: Option.none(),
 			})
 

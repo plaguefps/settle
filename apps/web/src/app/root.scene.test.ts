@@ -8,7 +8,7 @@ import {
 	type TradeResponse,
 } from "@settle/game-engine"
 import { createBaseBoard } from "@settle/game-model"
-import { type RoomSettings, standardSettings } from "@settle/protocol"
+import { standardColors, type RoomSettings, standardSettings } from "@settle/protocol"
 import { Array, Effect, Option } from "effect"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { Scene } from "effect/ui/testing"
@@ -17,6 +17,7 @@ import { focusing } from "../../test/fakes/fake-room"
 import { developmentGame } from "../../test/fixtures/development-fixture"
 import { purchaseGame } from "../../test/fixtures/game-fixture"
 import {
+	colorName,
 	code,
 	discardGame,
 	frameOf,
@@ -30,7 +31,6 @@ import {
 import { victoryGame } from "../../test/fixtures/victory-fixture"
 import { css, sceneOf, text, type Tab } from "../../test/harness/scene"
 import { ClockPanel } from "../components/table/clock"
-import { colorName } from "../lib/wording"
 import { Message } from "./message"
 import { ActionPanel } from "./refs"
 import {
@@ -68,6 +68,7 @@ describe("lobby", () => {
 				absent: [],
 				bots: [],
 				profiles: [],
+				colors: standardColors,
 				settings: standardSettings,
 				blocked: [],
 				version: 3,
@@ -116,6 +117,24 @@ describe("lobby", () => {
 	})
 })
 
+describe("the colours a room drew", () => {
+	const colors = { A: "white", B: "orange", C: "red", D: "blue" } as const
+
+	it("names and paints the seats by them", () => {
+		const snapshot = frameOf({ game: rollGame, viewer: "A", version: 7 })
+
+		run(seatedWith({ ...snapshot, colors }), s =>
+			s
+				.expect(css('[aria-label="Orange"]'))
+				.toExist()
+				.expect(css('[aria-label="Red"]'))
+				.toExist()
+				.expect(css('[aria-label="Blue"]'))
+				.toBeAbsent(),
+		)
+	})
+})
+
 describe("seat removal", () => {
 	const lobbyAs = (
 		viewer: SeatId,
@@ -131,6 +150,7 @@ describe("seat removal", () => {
 			absent: [],
 			bots,
 			profiles: [],
+			colors: standardColors,
 			settings: standardSettings,
 			blocked: [],
 			version: 3,
@@ -490,6 +510,7 @@ describe("dead ends", () => {
 				absent: ["B"],
 				bots: ["C"],
 				profiles: [],
+				colors: standardColors,
 			}),
 			s =>
 				s

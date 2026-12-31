@@ -10,7 +10,7 @@ import { Message } from "../../app/message"
 import { type People } from "../../app/people"
 import { DiscardHand, VictimButton } from "../../app/refs"
 import { cn } from "../../lib/cn"
-import { developmentWords, formatCount, seatColors } from "../../lib/wording"
+import { developmentWords, formatCount } from "../../lib/wording"
 import { developmentPicture, glyph } from "../ui/glyph"
 import { pressable } from "../ui/pressable"
 import { seatMark } from "../ui/seat-mark"
@@ -36,7 +36,7 @@ export const victimMat = ({
 	view,
 	busy,
 	aside,
-	people: { names, picture },
+	people: { names, color, picture },
 	h,
 }: PromptInput & { readonly people: People }) =>
 	Prompt(h, {
@@ -72,7 +72,7 @@ export const victimMat = ({
 												onPress: Message.AttemptedTurn({ attempt }),
 											}).children(
 												seatMark({
-													color: seatColors[attempt.victim],
+													color: color(attempt.victim),
 													picture: picture(attempt.victim),
 													over: false,
 													h,

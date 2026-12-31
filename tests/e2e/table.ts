@@ -461,7 +461,9 @@ export const storedRoom = ({ room }: Table) =>
 
 /** What the table calls each of its seats now: a guest's name is drawn as they sit down. */
 export const namesAt = (table: Table) =>
-	Effect.map(storedRoom(table), room => namesOf(profilesOf(room)))
+	Effect.map(storedRoom(table), room =>
+		namesOf({ profiles: profilesOf(room), colors: room.colors }),
+	)
 
 /** The stored room has the fields of `expected`. */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a step, called with its table as every step is.

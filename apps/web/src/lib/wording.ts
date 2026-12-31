@@ -1,6 +1,6 @@
-import type { CardVector, DevelopmentCard, PublicSeat, SeatId } from "@settle/game-engine"
+import type { CardVector, DevelopmentCard, SeatId } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
-import { type RoomSnapshot } from "@settle/protocol"
+import { type RoomSnapshot, type SeatColor } from "@settle/protocol"
 import { Array, Option, Record, String as Str } from "effect"
 
 type DevelopmentCardWords = {
@@ -25,18 +25,10 @@ export const formatCards = (cards: CardVector) =>
 export const formatCount = (noun: string) => (count: number) =>
 	`${count} ${noun}${count === 1 ? "" : "s"}`
 
-/** The colour each seat plays, as the engine's roster deals them. The lobby shows them before a view names them. */
-export const seatColors = {
-	A: "red",
-	B: "blue",
-	C: "orange",
-	D: "white",
-} as const satisfies Record<SeatId, PublicSeat["color"]>
-
 const colorNames = { red: "Red", blue: "Blue", orange: "Orange", white: "White" } as const
 
-/** A seat by its colour, which is how a table names a bot. */
-export const colorName = (seat: SeatId) => colorNames[seatColors[seat]]
+/** A colour as a name, which is how a table names a bot. */
+export const colorNameOf = (color: SeatColor) => colorNames[color]
 
 /** What one room calls each of its seats. */
 export type Names = (seat: SeatId) => string
@@ -48,7 +40,9 @@ const taken = Array.map(["You", ...Record.values(colorNames)], Str.toLowerCase)
  * The seats of a room by their players' names, and by colour where there is none. A name that
  * could mean another seat too says its colour beside it.
  */
-export const namesOf = (profiles: RoomSnapshot["profiles"]): Names => {
+export const namesOf = ({ profiles, colors }: Pick<RoomSnapshot, "profiles" | "colors">): Names => {
+	const colorName = (seat: SeatId) => colorNameOf(colors[seat])
+
 	const alike = (left: string) => (right: string) =>
 		Str.toLowerCase(left) === Str.toLowerCase(right)
 

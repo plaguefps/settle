@@ -13,6 +13,7 @@ import {
 	Queue,
 	Random,
 	type Scope,
+	String as Str,
 } from "effect"
 import { SecureRandom } from "effect/crypto"
 import * as HttpClient from "effect/http/HttpClient"
@@ -268,7 +269,8 @@ const durableObject = (heard: (socket: Cloudflare.RawWebSocket) => Heard) => {
  * clock and scheduler. Faked: the Durable Object's storage, alarm, and sockets, its RPC stub, workerd's
  * `WebSocketPair` and 101 `Response`, and the source of random bytes.
  *
- * The room takes one event at a time, in the order they reached it.
+ * The room takes one event at a time, in the order they reached it. Seat A goes first in every game,
+ * and the seats have the usual colors, so a test can script its opening and name its players.
  */
 export const inProcessRoom = Effect.gen(function* () {
 	yield* Effect.acquireRelease(
@@ -280,11 +282,35 @@ export const inProcessRoom = Effect.gen(function* () {
 
 	const random = yield* Random.Random.pipe(Random.withSeed("settle"))
 
+	/**
+	 * How many draws are still random. A start's one draw, of who goes first, takes zero: seat A. So do
+	 * the draws of a creation after the first, which seeds the board: they deal the colors in order.
+	 */
+	let left = Infinity
+
+	/** Runs an event whose draws take zero after the first `count`. */
+	const drawing = <A, E, R>(count: number, event: Effect.Effect<A, E, R>) =>
+		Effect.suspend(() => {
+			left = count
+
+			return event
+		}).pipe(
+			Effect.ensuring(
+				Effect.sync(() => {
+					left = Infinity
+				}),
+			),
+		)
+
 	const crypto = Layer.merge(
 		NodeCrypto.layerDigest,
 		Layer.succeed(
 			SecureRandom.SecureRandom,
-			SecureRandom.make(size => Uint8Array.from({ length: size }, () => random.nextIntUnsafe())),
+			SecureRandom.make(size => {
+				const isRandom = left-- > 0
+
+				return Uint8Array.from({ length: size }, () => (isRandom ? random.nextIntUnsafe() : 0))
+			}),
 		),
 	)
 
@@ -297,7 +323,12 @@ export const inProcessRoom = Effect.gen(function* () {
 
 		return {
 			message: frame =>
-				hear(room => room.webSocketMessage(Cloudflare.fromWebSocket(socket), frame)),
+				hear(room =>
+					drawing(
+						Predicate.isString(frame) && Str.includes('"kind":"start"')(frame) ? 0 : Infinity,
+						room.webSocketMessage(Cloudflare.fromWebSocket(socket), frame),
+					),
+				),
 			close: () => last(room => room.webSocketClose(Cloudflare.fromWebSocket(socket))),
 			error: () => last(room => room.webSocketError(Cloudflare.fromWebSocket(socket))),
 		}
@@ -362,7 +393,7 @@ export const inProcessRoom = Effect.gen(function* () {
 				named = Option.some(only)
 
 				return {
-					create: (hash, sender) => ask(room => room.create(hash, sender)),
+					create: (hash, sender) => ask(room => drawing(1, room.create(hash, sender))),
 					claim: (hash, held, sender, probe) => ask(room => room.claim(hash, held, sender, probe)),
 					avatar: key => ask(room => room.avatar(key)),
 					fetch: request =>

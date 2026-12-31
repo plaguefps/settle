@@ -1,10 +1,10 @@
 import { type DevelopmentCard, type PlayerView, SeatId } from "@settle/game-engine"
-import { type LastAction, type RoomStage } from "@settle/protocol"
+import { SeatColor, type LastAction, type RoomStage } from "@settle/protocol"
 import { Array, Effect, Option, Schema } from "effect"
 import { Command } from "effect/ui"
 import { Toaster } from "effect/ui/kit"
 import { cardsOf, totalOf } from "../../lib/cards"
-import { developmentWords, formatCards, type Names, seatColors } from "../../lib/wording"
+import { developmentWords, formatCards, type Names } from "../../lib/wording"
 import { boughtCard } from "./log"
 
 /** What one roll paid. The tiles that paid light up, and each seat's gain shows at its place. */
@@ -29,7 +29,7 @@ export type News = typeof News.Type
 
 /** Lays one piece of news on the table. */
 export class ShowNews extends Command.Service<ShowNews>()("app/ShowNews", {
-	args: { id: Schema.String, news: News },
+	args: { id: Schema.String, news: News, color: SeatColor },
 }) {}
 
 export const showNewsLayer = ShowNews.toLayer(
@@ -37,10 +37,8 @@ export const showNewsLayer = ShowNews.toLayer(
 		Effect.service,
 		Effect.map(
 			toaster =>
-				({ id, news: { title, note, seat, wait } }) =>
-					toaster
-						.add({ id, title, description: note, type: seatColors[seat] })
-						.pipe(Effect.delay(wait)),
+				({ id, news: { title, note, wait }, color }) =>
+					toaster.add({ id, title, description: note, type: color }).pipe(Effect.delay(wait)),
 		),
 	),
 )

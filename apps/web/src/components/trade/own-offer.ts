@@ -5,7 +5,6 @@ import { Message } from "../../app/message"
 import { TradeAnswer, TradeClose } from "../../app/refs"
 import { type Screen } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
-import { seatColors } from "../../lib/wording"
 import { Countdown } from "../table/clock"
 import { pressable, unavailable } from "../ui/pressable"
 import { seatMark } from "../ui/seat-mark"
@@ -130,7 +129,7 @@ const answerRow = (input: AnswerInput) => {
 			),
 		)
 		.children(
-			seatMark({ color: seatColors[seat], picture: people.picture(seat), over: false, h }),
+			seatMark({ color: people.color(seat), picture: people.picture(seat), over: false, h }),
 			h.div
 				.class(cn("min-w-0 flex-1"))
 				.children(
@@ -211,7 +210,7 @@ export const ownOffer = ({
 									turn.kind === "offering"
 										? [
 												offerHeader({
-													from: id,
+													color: people.color(id),
 													words: "Your offer",
 													picture: people.picture(id),
 													left,

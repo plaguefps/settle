@@ -1,6 +1,7 @@
 import type { CardVector, PlayerTurn, PlayerView, SeatId, TradeOffer } from "@settle/game-engine"
 import type { Resource } from "@settle/game-model"
 import type { Html } from "effect/ui/html"
+import { SeatColor } from "@settle/protocol"
 import { cva } from "class-variance-authority"
 import { Array, Option } from "effect"
 import { Message } from "../../app/message"
@@ -8,7 +9,7 @@ import { TradeClose } from "../../app/refs"
 import { type Place } from "../../app/table/places"
 import { othersOf, type Screen } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
-import { formatCards, lackingWords, seatColors } from "../../lib/wording"
+import { formatCards, lackingWords } from "../../lib/wording"
 import { Countdown } from "../table/clock"
 import { glyph } from "../ui/glyph"
 import { pressable } from "../ui/pressable"
@@ -317,29 +318,29 @@ const band = cva(
 				orange: "bg-seat-orange text-ink",
 				// Plain white would not stand out on the mat's paper.
 				white: "bg-podium-white text-ink",
-			} satisfies { readonly [Color in (typeof seatColors)[SeatId]]: string },
+			} satisfies { readonly [Color in SeatColor]: string },
 		},
 	},
 )
 
 type HeaderInput = Pick<WordsInput, "h"> & {
 	readonly words: string
-	readonly from: SeatId
+	readonly color: SeatColor
 	readonly picture: Option.Option<string>
 	/** How much of the time to answer is left, from 0 to 1, while a clock runs. */
 	readonly left: Option.Option<number>
 }
 
 /** Who asks, in their paint, and over the mat's upper edge the time there is to answer. */
-export const offerHeader = ({ from, words, picture, left, h }: HeaderInput) =>
+export const offerHeader = ({ color, words, picture, left, h }: HeaderInput) =>
 	h.div
 		.key("header")
-		.class(band({ color: seatColors[from] }))
+		.class(band({ color }))
 		.children(
 			h.span
 				// Paper round the mark, which is painted like the band.
 				.class(cn("grid flex-none place-items-center rounded-full bg-paper p-1 phone:p-1.25"))
-				.children(seatMark({ color: seatColors[from], picture, over: false, h })),
+				.children(seatMark({ color, picture, over: false, h })),
 			h.p.class(cn("line-clamp-3 max-w-85 text-center text-balance wrap-anywhere")).children(words),
 			...left.pipe(
 				Option.map(left =>
@@ -498,7 +499,7 @@ export const offerMat = ({
 								return asks
 									? [
 											offerHeader({
-												from,
+												color: people.color(from),
 												words: `${name} wants to trade`,
 												picture: people.picture(from),
 												left,

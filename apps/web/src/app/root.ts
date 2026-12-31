@@ -48,7 +48,7 @@ import {
 	socketUrl,
 	type ConnectionRequest,
 } from "../connections/room"
-import { colorName, listed, type Names, namesOf } from "../lib/wording"
+import { colorNameOf, listed, namesOf } from "../lib/wording"
 import { CornerControl } from "./corner"
 import { Flight, flightsOf, isAward } from "./events/flights"
 import {
@@ -675,24 +675,32 @@ const refusedMove = ({ kind }: SetupRejection | TurnRejection) => {
 	}
 }
 
-/** What the room this tab holds calls its seats. */
-const heldNames = ({ held }: AppModel): Names =>
-	namesOf(Option.match(held, { onNone: () => [], onSome: ({ profiles }) => profiles }))
+/** What the room this tab holds calls `seat`, which a tab that never had a view cannot tell. */
+const heldName = ({ held }: AppModel, seat: SeatId) =>
+	Option.match(held, { onNone: () => "a seat", onSome: snapshot => namesOf(snapshot)(seat) })
 
-const rejectionText = (reason: Rejection, names: Names) =>
+const rejectionText = (reason: Rejection, held: AppModel["held"]) =>
 	Match.value(reason).pipe(
 		Match.discriminatorsExhaustive("kind")({
 			setup: ({ reason }) => refusedMove(reason),
 			turn: ({ reason }) => refusedMove(reason),
 			"wrong-seat": () => "That was not your move to make.",
-			"not-host": () => `Only ${names(host)}, the host, can do that.`,
+			"not-host": () =>
+				Option.match(held, {
+					onNone: () => "Only the host can do that.",
+					onSome: snapshot => `Only ${namesOf(snapshot)(host)}, the host, can do that.`,
+				}),
 			"not-removable": () => "Only another taken seat can be removed.",
 			"not-guest": () => "You go by your account's name.",
 			"settings-changed": () =>
 				"The rules changed just before you started. Check them, then start again.",
 			full: () => "Every seat in this room is taken, so no bot can join.",
 			roster: () =>
-				`${listed(Array.map(["A", "B", "C"] as const, colorName))} must be taken before the game can start.`,
+				Option.match(held, {
+					onNone: () => "Three seats must be taken before the game can start.",
+					onSome: ({ colors }) =>
+						`${listed(Array.map(["A", "B", "C"] as const, seat => colorNameOf(colors[seat])))} must be taken before the game can start.`,
+				}),
 			"wrong-phase": () => movedOnText,
 			malformed: () => "The room could not read that message.",
 			"too-large": () => "That message was too large for the room.",
@@ -928,12 +936,12 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 			pending: Option.none(),
 			...noSettings,
 			notice: Option.some(
-				`The room sent ${colorName(viewer)}'s view, but this browser plays ${colorName(model.seat.value)}. It was not shown. Reload the room to start over.`,
+				`The room sent ${colorNameOf(snapshot.colors[viewer])}'s view, but this browser plays ${colorNameOf(snapshot.colors[model.seat.value])}. It was not shown. Reload the room to start over.`,
 			),
 		})
 
 	const wasAbsent = Option.match(model.held, { onNone: () => [], onSome: held => held.absent })
-	const names = namesOf(snapshot.profiles)
+	const names = namesOf(snapshot)
 	const absence = absenceLines({ before: wasAbsent, after: snapshot.absent })
 
 	const hadTimer = hadViewerClock(model.held)
@@ -984,7 +992,11 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 				onNone: () => [],
 				// The move that made this version may have news of its own, under the version alone.
 				onSome: item => [
-					ShowNews.make({ id: `news-${snapshot.version}-${item.seat}`, news: item }),
+					ShowNews.make({
+						id: `news-${snapshot.version}-${item.seat}`,
+						news: item,
+						color: snapshot.colors[item.seat],
+					}),
 				],
 			}),
 		)
@@ -1065,7 +1077,13 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 		...(cues.length > 0 ? [PlaySounds.make({ sounds: cues })] : []),
 		...Option.match(news, {
 			onNone: () => [],
-			onSome: item => [ShowNews.make({ id: `news-${snapshot.version}`, news: item })],
+			onSome: item => [
+				ShowNews.make({
+					id: `news-${snapshot.version}`,
+					news: item,
+					color: snapshot.colors[item.seat],
+				}),
+			],
 		}),
 	)
 }
@@ -1219,7 +1237,7 @@ export const updateApp = AppDef.update({
 			return wait(
 				$.evolve({ requesting: false, refusals: { unopened: 0, confirmed: true } }),
 				failedAttempts(model.connection),
-				`The room still holds ${heldNames(model)(seat)} for this browser but did not open its connection. Retrying (attempt ${failedAttempts(model.connection)}).`,
+				`The room still holds ${heldName(model, seat)} for this browser but did not open its connection. Retrying (attempt ${failedAttempts(model.connection)}).`,
 			)
 
 		// Another tab of this browser may have joined a different seat since; say so. The probe
@@ -1227,7 +1245,7 @@ export const updateApp = AppDef.update({
 		return connect(
 			seated($, seat).evolve({
 				notice: Option.some(
-					`The room no longer knew this browser's seat, so this browser now plays ${colorName(seat)}.`,
+					`The room no longer knew this browser's seat, so this browser now plays ${Option.match(model.held, { onNone: () => "another", onSome: ({ colors }) => colorNameOf(colors[seat]) })}.`,
 				),
 			}),
 			0,
@@ -1440,7 +1458,7 @@ export const updateApp = AppDef.update({
 				pending: Option.none(),
 				...noSettings,
 				notice: Option.some(
-					`The room refuses this browser's connection, although it still holds ${Option.match(model.seat, { onNone: () => "a seat", onSome: heldNames(model) })} for it. Reconnect to try again, or join again.`,
+					`The room refuses this browser's connection, although it still holds ${Option.match(model.seat, { onNone: () => "a seat", onSome: seat => heldName(model, seat) })} for it. Reconnect to try again, or join again.`,
 				),
 			})
 
@@ -1575,7 +1593,7 @@ export const updateApp = AppDef.update({
 				const answers = reply(model, message.id) || Option.isNone(message.id)
 
 				const refused = {
-					placementError: Option.some(rejectionText(message.reason, heldNames(model))),
+					placementError: Option.some(rejectionText(message.reason, model.held)),
 				}
 
 				// Settings chosen while another action waited were not refused with it, so they go out now.

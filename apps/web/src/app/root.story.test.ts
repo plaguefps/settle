@@ -1,5 +1,6 @@
 import { attemptTurn, projectFor, type PlayerView } from "@settle/game-engine"
 import {
+	standardColors,
 	inactiveClose,
 	movedClose,
 	roomPaths,
@@ -72,7 +73,7 @@ const logged = (model: AppModel) => {
 }
 
 /** A table of guests and bots, which a log names by colour. */
-const guests = peopleOf({ code: Option.none(), profiles: [] })
+const guests = peopleOf({ code: Option.none(), profiles: [], colors: standardColors })
 
 type NamedCommand = { readonly name: string }
 
@@ -859,6 +860,7 @@ describe("refused sockets", () => {
 			absent: [],
 			bots: [],
 			profiles: [],
+			colors: standardColors,
 			settings: standardSettings,
 			blocked: [],
 			version: 3,
@@ -965,6 +967,7 @@ describe("reload", () => {
 			absent: [],
 			bots: [],
 			profiles: [],
+			colors: standardColors,
 			settings: standardSettings,
 			blocked: [],
 			version: 2,
@@ -1219,6 +1222,7 @@ describe("seat removal", () => {
 		absent: [],
 		bots: [],
 		profiles: [],
+		colors: standardColors,
 		settings: standardSettings,
 		blocked: [],
 		version: 4,
@@ -2054,6 +2058,7 @@ describe("inactivity", () => {
 						seat: "B",
 						wait: 0,
 					},
+					color: "blue",
 				},
 			},
 		])

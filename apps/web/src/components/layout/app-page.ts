@@ -28,14 +28,14 @@ type HeldLobby = {
 
 /** The held lobby, the seats in it the host gave to bots, and who sits in the others. */
 const lobbyOf = (model: AppModel): Option.Option<HeldLobby> =>
-	Option.flatMap(model.held, ({ stage, bots, profiles, settings }) =>
+	Option.flatMap(model.held, ({ stage, bots, profiles, colors, settings }) =>
 		stage.kind === "lobby"
 			? Option.some({
 					lobby: stage,
 					// What the host is choosing shows before the room has it.
 					settings: shownSettings({ model, room: settings }),
 					bots,
-					people: peopleOf({ code: model.code, profiles }),
+					people: peopleOf({ code: model.code, profiles, colors }),
 				})
 			: Option.none(),
 	)

@@ -1,12 +1,12 @@
-import type { PublicSeat } from "@settle/game-engine"
 import type { Board, HexId } from "@settle/game-model"
+import type { SeatColor } from "@settle/protocol"
 import type { Html } from "effect/ui/html"
 import { cva } from "class-variance-authority"
 import { Array, Option, Result } from "effect"
 import { Message } from "../../app/message"
 import { BoardTargets } from "../../app/refs"
 import { type BoardAttempt, targetId, targetOf } from "../../app/table/board-attempt"
-import { marksOnHover, targetsOf, type Screen, type Table } from "../../app/table/screen"
+import { marksOnHover, targetsOf, type Screen } from "../../app/table/screen"
 import { boardView, edgeEnds, hexCenter, middle, vertexPoint } from "../../canvas/board-geometry"
 import { pieceArt } from "../../canvas/solids"
 import { robberPreview } from "../../canvas/svg-board"
@@ -16,8 +16,6 @@ import { focusRing, paper } from "../ui/styles"
 import { hexName } from "./board"
 
 type Target = ReturnType<typeof targetOf>
-
-type SeatColor = PublicSeat["color"]
 
 type TargetAreaSize = { readonly width: number; readonly height: number }
 
@@ -232,19 +230,16 @@ const targetButton = ({
 }
 
 type BubbleInput = {
-	readonly table: Table
+	readonly screen: Screen
 	readonly attempt: BoardAttempt
 	readonly h: Html.H<Message>
 }
 
-const ownColor = ({ view: { own, seats } }: Table) =>
-	Option.getOrThrow(
-		// A view always seats its viewer.
-		Array.findFirst<Pick<PublicSeat, "id" | "color">>(seats, ({ id }) => id === own.id),
-	).color
+const ownColor = ({ table, people }: Screen) => people.color(table.view.own.id)
 
 /** The piece a second tap builds, over the place the first one picked. A tap on it builds too. */
-const pieceBubble = ({ table, attempt, h }: BubbleInput) => {
+const pieceBubble = ({ screen, attempt, h }: BubbleInput) => {
+	const { table } = screen
 	const target = targetOf(attempt)
 
 	// The robber is never offered this way.
@@ -282,7 +277,7 @@ const pieceBubble = ({ table, attempt, h }: BubbleInput) => {
 					disabled: false,
 					onPress: Message.AttemptedPlacement({ attempt }),
 				}).children(
-					h.span.class(cn("block h-13 w-14")).children(pieceArt(h, target.kind, ownColor(table))),
+					h.span.class(cn("block h-13 w-14")).children(pieceArt(h, target.kind, ownColor(screen))),
 				),
 			),
 	]
@@ -348,10 +343,10 @@ export const boardTargets = ({ screen, h }: BoardTargetsInput) => {
 					previews,
 					tapped: picked.includes(attempt),
 					picking: picked.length > 0,
-					color: ownColor(screen.table),
+					color: ownColor(screen),
 					h,
 				}),
 			),
-			...Array.flatMap(picked, attempt => pieceBubble({ table: screen.table, attempt, h })),
+			...Array.flatMap(picked, attempt => pieceBubble({ screen, attempt, h })),
 		)
 }

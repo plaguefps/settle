@@ -1,3 +1,4 @@
+import { standardColors } from "@settle/protocol"
 import { Array, Option } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import { cardsOf } from "./cards"
@@ -8,14 +9,15 @@ const roster = ["A", "B", "C", "D"] as const
 const called = (names: Partial<Record<(typeof roster)[number], string>>) =>
 	Array.map(
 		roster,
-		namesOf(
-			Array.flatMap(roster, seat =>
+		namesOf({
+			colors: standardColors,
+			profiles: Array.flatMap(roster, seat =>
 				Option.fromUndefinedOr(names[seat]).pipe(
 					Option.map(name => ({ seat, name, avatar: Option.none(), guest: false })),
 					Option.toArray,
 				),
 			),
-		),
+		}),
 	)
 
 describe("what a room calls its seats", () => {

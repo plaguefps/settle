@@ -1,5 +1,6 @@
 import { PlayerView, SetupGeneration } from "@settle/game-engine"
 import { HexId } from "@settle/game-model"
+import { SeatColors } from "@settle/protocol"
 import { Schema } from "effect"
 
 type PlacedBuilding = Pick<Pieces["buildings"][number], "vertex" | "kind">
@@ -12,12 +13,7 @@ export const Pieces = Schema.Struct({
 	generation: SetupGeneration,
 	roads: Schema.Array(PlayerView.fields.roads.value),
 	buildings: Schema.Array(PlayerView.fields.buildings.value),
-	seats: Schema.Array(
-		Schema.Struct({
-			id: PlayerView.fields.seats.value.fields.id,
-			color: PlayerView.fields.seats.value.fields.color,
-		}),
-	),
+	colors: SeatColors,
 })
 
 export type Pieces = typeof Pieces.Type

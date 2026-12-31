@@ -26,7 +26,7 @@ import {
 	withAbsent,
 	withClock,
 } from "./clock"
-import { declineOf, type RoomState, settle, step, viewFor } from "./room-state"
+import { declineOf, drawFirst, type RoomState, settle, step, viewFor } from "./room-state"
 
 /** Decision-maker service interface for bot seats and expired decisions. */
 export type BotService = {
@@ -559,7 +559,10 @@ export const handle = Effect.fn("GameRoom.handle")(function* ({
 				// Nothing moved, so a bot's next move keeps its time.
 				next.version === caught.room.version
 					? arm(next)
-					: commit(next, bonusFor(rules, caught.room, seat, message)),
+					: Effect.flatMap(
+							message.kind === "start" ? drawFirst(next) : Effect.succeed(next),
+							drawn => commit(drawn, bonusFor(rules, caught.room, seat, message)),
+						),
 				Result.succeed,
 			),
 	})

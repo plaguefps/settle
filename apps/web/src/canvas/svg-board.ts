@@ -316,9 +316,7 @@ type SvgBoardInput<M> = {
 
 /** The board laid flat on the table, with wooden pieces standing on it. */
 export const svgBoard = <M>({ board, pieces, placed, rolled, ariaLabel, h }: SvgBoardInput<M>) => {
-	const paintOf = (seat: Pieces["seats"][number]["id"]) =>
-		// Engine projections include every piece owner; absence means a mismatched projection.
-		seatPaint[Option.getOrThrow(Array.findFirst(pieces.seats, item => item.id === seat)).color]
+	const paintOf = (seat: Pieces["roads"][number]["seat"]) => seatPaint[pieces.colors[seat]]
 
 	const robbed = Array.filter(board.hexes, hex => hex.id === pieces.robber)
 

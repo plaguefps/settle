@@ -19,6 +19,7 @@ import {
 	type TurnResult,
 } from "@settle/game-engine"
 import {
+	standardColors,
 	ClientMessage,
 	type LastAction,
 	type RoomSnapshot,
@@ -154,6 +155,7 @@ export const rollingRoom = ({ table: initial, dice, watching }: RollingRoomInput
 		absent: [],
 		bots: [],
 		profiles: [],
+		colors: standardColors,
 		settings: standardSettings,
 		blocked: [],
 		version,

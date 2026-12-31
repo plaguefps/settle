@@ -1,7 +1,6 @@
 import { Board, EdgeId, Resource, VertexId } from "@settle/game-model"
 import { Array, Effect, Option, Record, Result, Schema } from "effect"
 import { bankInView, BankPiles, deckSize } from "./bank"
-import { SeatColor, seats } from "./roster"
 import { GameRules, standardRules } from "./rules"
 
 export const SeatCount = Schema.Literals([3, 4])
@@ -46,6 +45,8 @@ const Snapshot = Schema.Struct({
 	/** What the game after this placement is played by. Setups stored before tables chose have the usual rules. */
 	rules: GameRules.pipe(Schema.withDecodingDefaultKey(Effect.succeed(standardRules))),
 	seatCount: SeatCount,
+	/** The seat that places first, and rolls first after placement. Setups stored before it was drawn have seat A. */
+	first: SeatId.pipe(Schema.withDecodingDefaultKey(Effect.succeed("A"))),
 	generation: SetupGeneration,
 	placements: Schema.Array(SetupPlacement).check(Schema.isBetweenLength(0, 16)),
 })
@@ -120,7 +121,6 @@ export const SetupProjection = Schema.Struct({
 	seats: Schema.Array(
 		Schema.Struct({
 			id: SeatId,
-			color: SeatColor,
 			supply: SetupSupply,
 			hand: ResourceHand,
 		}),
@@ -135,18 +135,21 @@ export const SetupProjection = Schema.Struct({
 
 export type SetupProjection = typeof SetupProjection.Type
 
-const owner = (seatCount: SeatCount, step: number): SeatId => {
+const owner = ({ seatCount, first }: Snapshot, step: number): SeatId => {
 	const pair = Math.floor(step / 2)
+	const turn = pair < seatCount ? pair : 2 * seatCount - 1 - pair
 
-	// The validated placement prefix keeps the snake-order index within the roster.
-	return Option.getOrThrow(Array.get(seats, pair < seatCount ? pair : 2 * seatCount - 1 - pair)).id
+	// The remainder keeps the index within the roster.
+	return Option.getOrThrow(
+		Array.get(SeatId.literals, (SeatId.literals.indexOf(first) + turn) % seatCount),
+	)
 }
 
 const progressAt = (setup: Snapshot): SetupProgress => {
 	const step = setup.placements.length
 
 	if (step === 4 * setup.seatCount) return { kind: "complete" }
-	const seat = owner(setup.seatCount, step)
+	const seat = owner(setup, step)
 	const round = step < 2 * setup.seatCount ? 1 : 2
 	const expected = { generation: setup.generation, step }
 
@@ -203,6 +206,8 @@ const rejectTarget = (
 }
 
 function isValidPrefix(snapshot: Snapshot): boolean {
+	if (SeatId.literals.indexOf(snapshot.first) >= snapshot.seatCount) return false
+
 	if (snapshot.placements.length > 4 * snapshot.seatCount) return false
 
 	for (const [step, placement] of snapshot.placements.entries()) {
@@ -220,15 +225,21 @@ type CreateSetupInput = {
 	readonly generation: SetupGeneration
 }
 
-/** An empty setup for the usual game. */
+/** An empty setup for the usual game, which seat A starts. */
 export const createSetup = (args: CreateSetupInput): Setup =>
-	Setup.make({ ...args, rules: standardRules, placements: [] })
+	Setup.make({ ...args, rules: standardRules, first: "A", placements: [] })
 
 /** The same setup, for a game by the rules a table chose. */
 export const withRules =
 	(rules: GameRules) =>
 	(setup: Setup): Setup =>
 		Setup.make({ ...setup, rules })
+
+/** The same setup, started by another of its seats. Only for a setup with nothing placed yet. */
+export const withFirst =
+	(first: SeatId) =>
+	(setup: Setup): Setup =>
+		Setup.make({ ...setup, first })
 
 type AttemptPlacementInput = {
 	readonly setup: Setup
@@ -270,19 +281,19 @@ export const projectSetup = (setup: Setup): SetupProjection => {
 	const settlements: Array<SetupProjection["settlements"][number]> = []
 	const roads: Array<SetupProjection["roads"][number]> = []
 
-	const projectedSeats = Array.map(seats.slice(0, setup.seatCount), seat => {
+	const projectedSeats = Array.map(SeatId.literals.slice(0, setup.seatCount), id => {
 		const hand = { lumber: 0, wool: 0, grain: 0, brick: 0, ore: 0 }
 		let settlementCount = 0
 		let roadCount = 0
 
 		for (const [step, placement] of setup.placements.entries()) {
-			if (owner(setup.seatCount, step) !== seat.id) continue
+			if (owner(setup, step) !== id) continue
 
 			if (placement.kind === "road") {
-				roads.push({ edge: placement.edge, seat: seat.id })
+				roads.push({ edge: placement.edge, seat: id })
 				roadCount++
 			} else {
-				settlements.push({ vertex: placement.vertex, seat: seat.id })
+				settlements.push({ vertex: placement.vertex, seat: id })
 				settlementCount++
 
 				if (step < 2 * setup.seatCount) continue
@@ -295,7 +306,7 @@ export const projectSetup = (setup: Setup): SetupProjection => {
 		}
 
 		return {
-			...seat,
+			id,
 			supply: { settlements: 5 - settlementCount, roads: 15 - roadCount, cities: 4 },
 			hand,
 		} satisfies SetupProjection["seats"][number]
@@ -356,7 +367,6 @@ export const SetupView = Schema.Struct({
 	seats: Schema.Array(
 		Schema.Struct({
 			id: SeatId,
-			color: SeatColor,
 			supply: SetupSupply,
 			handCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 		}),
@@ -404,7 +414,6 @@ export const projectPlacement = ({ setup, viewer }: ProjectPlacementInput): Setu
 		}),
 		seats: Array.map(view.seats, seat => ({
 			id: seat.id,
-			color: seat.color,
 			supply: seat.supply,
 			handCount: Array.reduce(Resource.literals, 0, (sum, resource) => sum + seat.hand[resource]),
 		})),

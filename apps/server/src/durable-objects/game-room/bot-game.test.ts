@@ -9,7 +9,7 @@ import type {
 } from "@settle/protocol"
 import { decide, type BotAttempt, type BotView } from "@settle/bots"
 import { createBaseBoard } from "@settle/game-model"
-import { standardSettings } from "@settle/protocol"
+import { standardColors, standardSettings } from "@settle/protocol"
 import { Array, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
 import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
@@ -99,7 +99,7 @@ const playBotGame = ({ seats, seed, settings }: BotGameConfig) =>
 
 		const lobby = Array.reduce(
 			seats.slice(1),
-			createRoom({ board, hash: hashOf("A"), sender: guest }),
+			createRoom({ board, colors: standardColors, hash: hashOf("A"), sender: guest }),
 			(room, seat) => unwrap(claimSeat({ room, hash: hashOf(seat), held: [], sender: guest })).room,
 		)
 
@@ -309,7 +309,13 @@ describe("bot input", () => {
 
 	it("is a seat view, never the authoritative room", () => {
 		const board = Effect.runSync(createBaseBoard({ seed: 1 }))
-		const room: RoomState = createRoom({ board, hash: hashOf("A"), sender: guest })
+
+		const room: RoomState = createRoom({
+			board,
+			colors: standardColors,
+			hash: hashOf("A"),
+			sender: guest,
+		})
 
 		// @ts-expect-error The room record holds seat credentials and, once playing, the whole game.
 		const fromRoom = () => decide(room)
@@ -402,7 +408,7 @@ const playIdleGame = ({ seats, seed, rejoins }: IdleGameConfig) => {
 
 		const lobby = Array.reduce(
 			seats.slice(1),
-			createRoom({ board, hash: hashOf("A"), sender: guest }),
+			createRoom({ board, colors: standardColors, hash: hashOf("A"), sender: guest }),
 			(room, seat) => unwrap(claimSeat({ room, hash: hashOf(seat), held: [], sender: guest })).room,
 		)
 
@@ -547,7 +553,14 @@ type SoloGameConfig = {
 const playSoloGame = ({ bots, seed }: SoloGameConfig) =>
 	Effect.gen(function* () {
 		const board = yield* createBaseBoard({ seed })
-		let room: RoomState = createRoom({ board, hash: hashOf("A"), sender: guest })
+
+		let room: RoomState = createRoom({
+			board,
+			colors: standardColors,
+			hash: hashOf("A"),
+			sender: guest,
+		})
+
 		const moves: Array<RoomMove> = []
 		const answers: Array<string> = []
 		let own = 0

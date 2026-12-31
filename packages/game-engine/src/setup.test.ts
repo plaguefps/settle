@@ -10,6 +10,8 @@ import {
 	Setup,
 	SetupGeneration,
 	SetupProjection,
+	startGame,
+	withFirst,
 } from "./index"
 
 const boards = await Effect.runPromise(
@@ -226,6 +228,41 @@ describe("initial placement", () => {
 				}),
 			),
 	)
+
+	it.each([
+		[3, "A", ["A", "B", "C", "C", "B", "A"]],
+		[3, "B", ["B", "C", "A", "A", "C", "B"]],
+		[3, "C", ["C", "A", "B", "B", "A", "C"]],
+		[4, "B", ["B", "C", "D", "A", "A", "D", "C", "B"]],
+		[4, "D", ["D", "A", "B", "C", "C", "B", "A", "D"]],
+	] as const)(
+		"of %i seats, seat %s starts the snake and then rolls first",
+		(seatCount, seat, order) => {
+			let setup = withFirst(seat)(createSetup({ board, seatCount, generation: 0 }))
+			const placed: string[] = []
+
+			for (const _ of order) {
+				placed.push(nextAttempt(setup).seat)
+				setup = accept(accept(setup))
+			}
+
+			expect(placed).toEqual(order)
+
+			for (const { supply } of projectSetup(setup).seats)
+				expect(supply).toEqual({ settlements: 3, roads: 13, cities: 4 })
+			expect(Result.getOrThrow(startGame({ setup })).progress).toMatchObject({
+				kind: "deck-pending",
+				request: { expected: { seat } },
+				turn: { seat },
+			})
+		},
+	)
+
+	it("starts only with a seat at the table, and with seat A in a setup stored before it was drawn", () => {
+		expect(() => withFirst("D")(initial())).toThrow()
+		const { first: _first, ...older } = Schema.encodeSync(Setup)(initial())
+		expect(Schema.decodeSync(Setup)(older)).toEqual(initial())
+	})
 
 	it("rejects stale tokens, wrong seat, phase, and unknown targets without changing state", () => {
 		const setup = initial()

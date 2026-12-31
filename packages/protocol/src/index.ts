@@ -1,3 +1,5 @@
+export { SeatColor, SeatColors, standardColors } from "./colors"
+
 export {
 	MessageId,
 	RoomVersion,

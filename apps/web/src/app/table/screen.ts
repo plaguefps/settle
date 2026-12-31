@@ -1,7 +1,7 @@
 import type { Pieces } from "../../canvas/board-renderer"
 import type { PlayerView, PublicSeat, SeatId, SetupView } from "@settle/game-engine"
 import type { Board, HexId } from "@settle/game-model"
-import type { RoomSnapshot } from "@settle/protocol"
+import type { RoomSnapshot, SeatColors } from "@settle/protocol"
 import { Array, Option } from "effect"
 import { viewName } from "../../connections/room"
 import { type People, peopleOf } from "../people"
@@ -47,6 +47,8 @@ export type Screen = {
 	/** The seats whose trade offers this player blocks. */
 	readonly blocked: ReadonlyArray<SeatId>
 	readonly people: People
+	/** The colour each seat plays. */
+	readonly colors: SeatColors
 	/** The most cards a seat may hold through a seven. */
 	readonly cardLimit: number
 	readonly ui: Ui
@@ -69,7 +71,8 @@ export const screenOf = (model: AppModel): Option.Option<Screen> =>
 			bots,
 			absent,
 			blocked: snapshot.blocked,
-			people: peopleOf({ code: model.code, profiles: snapshot.profiles }),
+			people: peopleOf({ ...snapshot, code: model.code }),
+			colors: snapshot.colors,
 			cardLimit: snapshot.settings.cardLimit,
 			ui: model,
 			at: viewName(snapshot),
@@ -98,37 +101,32 @@ export const screenOf = (model: AppModel): Option.Option<Screen> =>
 		return Option.none()
 	})
 
-type SeatColors = ReadonlyArray<Pieces["seats"][number]>
-
-const seatColors = (seats: SeatColors) => Array.map(seats, ({ id, color }) => ({ id, color }))
-
 type SetupPiecesInput = {
-	readonly setup: Pick<SetupView, "generation" | "roads" | "settlements"> & {
-		readonly seats: SeatColors
-	}
+	readonly setup: Pick<SetupView, "generation" | "roads" | "settlements">
 	readonly robber: HexId
+	readonly colors: SeatColors
 }
 
-const setupPieces = ({ setup, robber }: SetupPiecesInput): Pieces => ({
+const setupPieces = ({ setup, robber, colors }: SetupPiecesInput): Pieces => ({
 	generation: setup.generation,
 	robber,
 	roads: setup.roads,
 	buildings: Array.map(setup.settlements, piece => ({ ...piece, kind: "settlement" })),
-	seats: seatColors(setup.seats),
+	colors,
 })
 
-export const gamePieces = (game: PlayerView): Pieces => ({
+const gamePieces = (game: PlayerView, colors: SeatColors): Pieces => ({
 	generation: game.generation,
 	robber: game.robber,
 	roads: game.roads,
 	buildings: game.buildings,
-	seats: seatColors(game.seats),
+	colors,
 })
 
-export const screenPieces = ({ table }: Screen): Pieces =>
+export const screenPieces = ({ table, colors }: Screen): Pieces =>
 	table.kind === "setup"
-		? setupPieces({ setup: table.view, robber: table.robber })
-		: gamePieces(table.view)
+		? setupPieces({ setup: table.view, robber: table.robber, colors })
+		: gamePieces(table.view, colors)
 
 /**
  * The places this seat may press on the board now, each with the attempt it

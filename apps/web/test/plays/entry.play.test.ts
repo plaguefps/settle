@@ -1,5 +1,11 @@
 import type { SeatId } from "@settle/game-engine"
-import { ClientFrame, roomPaths, type RoomSnapshot, standardSettings } from "@settle/protocol"
+import {
+	standardColors,
+	ClientFrame,
+	roomPaths,
+	type RoomSnapshot,
+	standardSettings,
+} from "@settle/protocol"
 import { Array, Deferred, Effect, Option, Schema } from "effect"
 import { Locator } from "effect/ui/testing"
 import { afterEach, beforeEach, describe, expect, vi } from "vite-plus/test"
@@ -25,6 +31,7 @@ const lobby = (
 	absent: [],
 	bots,
 	profiles: [],
+	colors: standardColors,
 	settings: standardSettings,
 	blocked: [],
 	version: 3,

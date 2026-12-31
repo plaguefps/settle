@@ -1,5 +1,5 @@
 import type { TradeTerms } from "@settle/game-engine"
-import { colorName } from "@settle/web/src/lib/wording"
+import { colorName } from "@settle/web/test/fixtures/room-fixture"
 import { byId } from "@settle/web/test/harness/play"
 import { flyingCards, landingOf } from "@settle/web/test/harness/scene"
 import { Array, Effect, Option, Record, String as Str } from "effect"

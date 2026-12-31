@@ -12,6 +12,7 @@ import {
 } from "@settle/game-engine"
 import { Board, Resource } from "@settle/game-model"
 import { Record, Schema } from "effect"
+import { SeatColors } from "./colors"
 import { GuestName } from "./guest-name"
 
 /** Client-chosen correlation number echoed by `Accepted` and `Rejected`. */
@@ -314,7 +315,7 @@ export type SeatProfile = typeof SeatProfile.Type
 
 /**
  * A seat's room snapshot: its stage projection plus the room's public clocks,
- * absent seats, bot seats, and profiles. All four are public: every seat receives the
+ * absent seats, bot seats, profiles, and colors. All five are public: every seat receives the
  * same ones, except that a seat whose block answers an offer is not told that it owes one.
  * The decision on screen comes first; the turn clock follows when a
  * sub-decision pauses it or a trade offer runs beside it. `absent` lists the
@@ -323,7 +324,8 @@ export type SeatProfile = typeof SeatProfile.Type
  * every phase; it is the only place a client learns which they are, and none of
  * them is ever absent. Lobbies have no clocks and no absent seats; a finished
  * game has no clocks and keeps its absent seats. `profiles` lists the players
- * by name; a guest may change theirs until the game starts. `settings` are the ones the
+ * by name; a guest may change theirs until the game starts. `colors` holds the color of every
+ * seat, a free one too, which the room drew when it was created. `settings` are the ones the
  * host chose, which stand once the game starts. `blocked` is private: the seats whose
  * trade offers this viewer blocks, which no other seat is told.
  */
@@ -335,6 +337,7 @@ export const RoomSnapshot = Schema.Struct({
 	absent: Schema.Array(SeatId).check(Schema.isMaxLength(4)),
 	bots: Schema.Array(SeatId).check(Schema.isMaxLength(4)),
 	profiles: Schema.Array(SeatProfile).check(Schema.isMaxLength(4)),
+	colors: SeatColors,
 	settings: RoomSettings,
 	blocked: Schema.Array(SeatId).check(Schema.isMaxLength(4)),
 })

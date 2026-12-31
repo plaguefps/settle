@@ -18,6 +18,7 @@ import {
 	standardDeck,
 	startGame,
 	TheftIndex,
+	withFirst,
 	withRules,
 	type Dice,
 	type GameRules,
@@ -27,6 +28,9 @@ import {
 } from "@settle/game-engine"
 import { Board, type Resource } from "@settle/game-model"
 import {
+	SeatColor,
+	SeatColors,
+	standardColors,
 	chosenPart,
 	type ClientMessage,
 	LastAction,
@@ -139,11 +143,15 @@ const EmptySince = Schema.Option(Millis).pipe(Schema.withDecodingDefaultKey(Effe
 /** What the host chose. Rooms stored before the host could choose have the usual settings. */
 const Settings = RoomSettings.pipe(Schema.withDecodingDefaultKey(Effect.succeed(standardSettings)))
 
+/** The color of each seat, drawn as the room is created. Rooms stored before it was drawn have the usual ones. */
+const Colors = SeatColors.pipe(Schema.withDecodingDefaultKey(Effect.succeed(standardColors)))
+
 export const Lobby = Schema.Struct({
 	kind: Schema.Literal("lobby"),
 	version: RoomVersion,
 	emptySince: EmptySince,
 	settings: Settings,
+	colors: Colors,
 	board: Board,
 	seats: Seats,
 })
@@ -161,6 +169,7 @@ const placingFields = {
 	version: RoomVersion,
 	emptySince: EmptySince,
 	settings: Settings,
+	colors: Colors,
 	seats: Seats,
 	setup: Setup,
 }
@@ -172,6 +181,7 @@ const playingFields = {
 	version: RoomVersion,
 	emptySince: EmptySince,
 	settings: Settings,
+	colors: Colors,
 	seats: Seats,
 	game: Game,
 }
@@ -387,15 +397,17 @@ const next = (version: RoomVersion) => version + 1
 
 type CreateRoomInput = {
 	readonly board: Board
+	readonly colors: SeatColors
 	readonly hash: SecretHash
 	readonly sender: Sender
 }
 
-export const createRoom = ({ board, hash, sender }: CreateRoomInput): RoomState => ({
+export const createRoom = ({ board, colors, hash, sender }: CreateRoomInput): RoomState => ({
 	kind: "lobby",
 	version: 0,
 	emptySince: Option.none(),
 	settings: standardSettings,
+	colors,
 	board,
 	seats: [{ kind: "player", seat: host, hash, blocked: [], ...sender }],
 })
@@ -677,6 +689,7 @@ export const step = ({ room, seat, message }: StepInput): Result.Result<RoomStat
 			version: next(room.version),
 			emptySince: room.emptySince,
 			settings: room.settings,
+			colors: room.colors,
 			seats: room.seats,
 			setup: withRules(rulesOf(room.settings))(
 				createSetup({ board: room.board, seatCount: seatCount.value, generation: 0 }),
@@ -817,6 +830,7 @@ export const step = ({ room, seat, message }: StepInput): Result.Result<RoomStat
 					version: next(room.version),
 					emptySince: room.emptySince,
 					settings: room.settings,
+					colors: room.colors,
 					seats: room.seats,
 					game,
 					action: Option.none(),
@@ -883,6 +897,39 @@ const shuffled = Effect.fn(function* () {
 	}
 
 	return deck
+})
+
+/** Deals the four colors to a new room's seats at random. Seat A, the host's, gets the first. */
+export const drawColors = Effect.fn(function* () {
+	const { below } = yield* Entropy
+
+	const deal = Effect.fn(function* (left: ReadonlyArray<SeatColor>) {
+		const index = yield* below(left.length)
+
+		// `below` stays within the colors left, and there is one for every seat.
+		const color = Option.getOrThrow(Array.get(left, index))
+
+		return [color, Array.filter(left, other => other !== color)] as const
+	})
+
+	const [A, afterA] = yield* deal(SeatColor.literals)
+	const [B, afterB] = yield* deal(afterA)
+	const [C, afterC] = yield* deal(afterB)
+	const [D] = yield* deal(afterC)
+
+	return { A, B, C, D } satisfies SeatColors
+})
+
+/** A room whose game just started, with the seat that goes first drawn from the table. */
+export const drawFirst = Effect.fn(function* (room: RoomState) {
+	if (room.kind !== "placing") return room
+	const { below } = yield* Entropy
+	const index = yield* below(room.setup.seatCount)
+
+	// `below` stays within the seated part of the roster.
+	const first = Option.getOrThrow(Array.get(roster, index))
+
+	return { ...room, setup: withFirst(first)(room.setup) }
 })
 
 const drawOnce = Effect.fn(function* (game: Game) {

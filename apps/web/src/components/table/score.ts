@@ -1,13 +1,15 @@
 import type { Html } from "effect/ui/html"
 import { type PlayerView, type PublicSeat } from "@settle/game-engine"
+import { type SeatColor } from "@settle/protocol"
 import { cva } from "class-variance-authority"
 import { Array, Option, Order } from "effect"
 import { Dialog } from "effect/ui/kit"
 import { Message } from "../../app/message"
+import { type People } from "../../app/people"
 import { TurnStatus } from "../../app/refs"
 import { pointsOf } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
-import { nameFor, type Names } from "../../lib/wording"
+import { nameFor } from "../../lib/wording"
 import { button, focusRing } from "../ui/styles"
 import { winnerText } from "./turn-status"
 
@@ -20,7 +22,7 @@ const step = cva(
 				blue: "bg-seat-blue text-white",
 				orange: "bg-seat-orange text-ink",
 				white: "bg-podium-white text-ink",
-			} satisfies { readonly [Name in PublicSeat["color"]]: string },
+			} satisfies { readonly [Name in SeatColor]: string },
 		},
 	},
 )
@@ -40,13 +42,13 @@ const standing = (view: PlayerView) => {
 
 type FinalScoreInput = {
 	readonly view: PlayerView
-	readonly names: Names
+	readonly people: People
 	readonly open: boolean
 	readonly h: Html.H<Message>
 }
 
 /** The end of the game: who won, how everyone stood, and the way to the next one. */
-export const finalScore = ({ view, names, open, h }: FinalScoreInput) =>
+export const finalScore = ({ view, people: { names, color }, open, h }: FinalScoreInput) =>
 	Dialog(h, {
 		key: "score",
 		props: { open: open && Option.isSome(view.winner) },
@@ -113,7 +115,7 @@ export const finalScore = ({ view, names, open, h }: FinalScoreInput) =>
 														.children(nameFor(view.own.id, names)(seat.id)),
 													h.span.class(cn("sr-only")).children(" "),
 													h.span
-														.class(step({ color: seat.color }))
+														.class(step({ color: color(seat.id) }))
 														.children(
 															String(points),
 															h.span.class(cn("sr-only")).children(" points"),

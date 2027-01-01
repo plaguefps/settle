@@ -357,11 +357,19 @@ export const Rejected = Schema.Struct({
 export type Rejected = typeof Rejected.Type
 
 /**
+ * The host of this finished game opened a room for the next one. It follows every view of the
+ * finished game. `RoomsApi` `next` seats the browser there.
+ */
+export const NextRoom = Schema.Struct({ kind: Schema.Literal("next-room") })
+
+export type NextRoom = typeof NextRoom.Type
+
+/**
  * Every frame the room sends. Only `RoomSnapshot` carries game state. After an
  * accepted submit the caller receives both its new `RoomSnapshot` and
  * `Accepted`, in either order; clients must not depend on the order.
  */
-export const ServerMessage = Schema.Union([RoomSnapshot, Accepted, Rejected])
+export const ServerMessage = Schema.Union([RoomSnapshot, Accepted, Rejected, NextRoom])
 
 export type ServerMessage = typeof ServerMessage.Type
 

@@ -795,6 +795,19 @@ describe("turns", () => {
 		)
 	})
 
+	it("lets only the host play again, and tells the others that they will come along", () => {
+		const room = fakeRoom(playing(victoryGame()))
+
+		tab(room, "A", s => s.expect(css("#next-game")).toBeAbsent())
+		tab(room, "B", s =>
+			s
+				.expect(css("#play-again"))
+				.toBeAbsent()
+				.expect(css("#next-game"))
+				.toHaveText("The host can start another game. You will join it automatically."),
+		)
+	})
+
 	it("shows both races at every seat, and the awards still to win by the bank", () => {
 		tab(fakeRoom(playing(purchaseGame())), "A", s =>
 			s
@@ -894,7 +907,7 @@ describe("turns", () => {
 				.expect(css("#turn-status"))
 				.toHaveText("You won with 10 points")
 				.expect(css("#play-again"))
-				.toHaveAttribute("href", "/")
+				.toHaveText("Play again")
 				.expect(role("button", { name: turnControls }))
 				.toHaveCount(0)
 				.pipe(noTargets),

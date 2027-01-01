@@ -39,6 +39,7 @@ The room deals the four colors to its seats at random when it is created. These 
 4. Seat A's `#start-game` reads `Start game with 3 players` once A to C are taken. Click it. Every tab shows the board; only the placing seat's tab marks places, others read `Red is placing a settlement`.
 5. Place by clicking a marked place ([initial placement](initial-placement.md)). Each piece appears in the other tabs without reload, and their logs read `Blue placed a ...`.
 6. After setup, the acting tab shows `#roll`. Every tab shows its own resources and development cards below the board, and the others' counts at their places. Turn controls, trades, discards, robber moves, and development card plays appear only in the tab whose seat may act ([normal turns](normal-turns.md), [trades](trading.md), [development](development.md)).
+7. Once a seat has won, only seat A's final score has `#play-again`; the others read `#next-game`, that the host can start another game. Seat A clicks it. Every tab of the room goes to the lobby of one new room, at the same new `/r/<code>`, with the names and the host's rules of the last game. Bots do not come along, and the seats after the host's go by who arrives first. A tab that was closed comes along when it opens the finished game's link again. If a tab cannot follow, its final score says why in `#next-problem`, and `#play-again` reads `Join the new room`.
 
 ## Proof points
 

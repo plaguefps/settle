@@ -21,8 +21,8 @@ export const cookieValues = ({ header, name }: CookieLookup) =>
 			: Result.failVoid
 	})
 
-/** Hashes of every well-formed seat secret the request carries, in header order. */
-export const heldHashes = (headers: RequestHeaders) =>
+/** Every well-formed seat secret the request carries, with its hash, in header order. */
+export const heldSecrets = (headers: RequestHeaders) =>
 	Effect.forEach(
 		Array.getSomes(
 			Array.map(
@@ -33,6 +33,13 @@ export const heldHashes = (headers: RequestHeaders) =>
 				value => Schema.decodeOption(SeatSecret)(value),
 			),
 		),
-		hashSecret,
+		secret => Effect.map(hashSecret(secret), hash => ({ secret, hash })),
 		{ concurrency: 1 },
+	)
+
+/** Hashes of every well-formed seat secret the request carries, in header order. */
+export const heldHashes = (headers: RequestHeaders) =>
+	Effect.map(
+		heldSecrets(headers),
+		Array.map(({ hash }) => hash),
 	)

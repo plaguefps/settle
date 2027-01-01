@@ -1,9 +1,11 @@
+import type { SeatId } from "@settle/game-engine"
 import { roomPaths } from "@settle/protocol"
-import { Array, Effect, Option } from "effect"
-import { describe, expect } from "vite-plus/test"
+import { Array, Deferred, Effect, Option } from "effect"
+import { afterEach, describe, expect, vi } from "vite-plus/test"
 import { reply } from "../fakes/fake-server"
 import { purchaseGame } from "../fixtures/game-fixture"
-import { code, frameOf, rollGame } from "../fixtures/room-fixture"
+import { code, frameOf, origin, rollGame } from "../fixtures/room-fixture"
+import { victoryGame } from "../fixtures/victory-fixture"
 import {
 	byId,
 	drops,
@@ -201,6 +203,100 @@ describe("join marker", () => {
 			yield* drops(room.dial(2))
 			yield* dialsAfter({ room, millis: 500 })
 			expect(room.dialed()).toEqual([marked, marked, marked, plain])
+		}),
+	)
+})
+
+describe("the next game", () => {
+	afterEach(() => vi.unstubAllGlobals())
+
+	const nextUrl = `${origin}/api/rooms/${code}/next`
+
+	const finished = (viewer: SeatId) => frameOf({ game: victoryGame(), viewer, version: 9 })
+
+	play("asks for a new room once, and says why it did not open", room =>
+		Effect.gen(function* () {
+			const tab = yield* openTab(Option.some(code))
+			const answer = yield* Deferred.make<Response>()
+			const button = byId("play-again")
+
+			yield* opens(room.dial(0), finished("A"))
+			room.replies.push(Deferred.await(answer))
+			yield* tab.click(button)
+			yield* tab.expect(button).toHaveText("Opening a new room…")
+			yield* tab.expect(button).toHaveAttribute("aria-disabled", "true")
+
+			// Another tab of the host may have been first. This one is on its way already.
+			yield* says(room.dial(0), { kind: "next-room" })
+			expect(room.requests).toEqual([{ method: "POST", url: nextUrl, body: "" }])
+
+			const refusal = yield* reply(503, '{"kind":"room-unavailable"}')
+
+			yield* happens(() => Deferred.doneUnsafe(answer, Effect.succeed(refusal)))
+			yield* tab.expect(byId("next-problem")).toHaveText(/unavailable right now/)
+			yield* tab.expect(button).toHaveText("Join the new room")
+		}),
+	)
+
+	play("lets a player who could not follow the host try again", room =>
+		Effect.gen(function* () {
+			const tab = yield* openTab(Option.some(code))
+
+			yield* opens(room.dial(0), finished("B"))
+			yield* tab.expect(byId("play-again")).toBeAbsent()
+			room.replies.push(reply(409, '{"kind":"seat-taken"}'))
+			yield* says(room.dial(0), { kind: "next-room" })
+			yield* tab
+				.expect(byId("next-problem"))
+				.toHaveText("Could not join the new room. Every seat in this room is taken.")
+
+			const other = "zyxwvutsrqponmlkjihgfedcba"
+			const replaceState = vi.fn<History["replaceState"]>()
+
+			vi.stubGlobal("window", { history: { state: {}, replaceState } })
+
+			room.replies.push(reply(200, `{"code":"${other}","seat":"C"}`))
+			yield* tab.click(byId("play-again"))
+			expect(room.dialed().at(-1)).toContain(`/api/rooms/${other}/socket`)
+			expect(Option.isSome(room.dial(0).state.closedWith)).toBe(true)
+			expect(replaceState.mock.calls).toEqual([[{}, "", `/r/${other}`]])
+		}),
+	)
+
+	play("keeps the board in sight when it cannot follow the host a second time", room =>
+		Effect.gen(function* () {
+			const tab = yield* openTab(Option.some(code))
+			const refused = reply(409, '{"kind":"started"}')
+
+			yield* opens(room.dial(0), finished("B"))
+			room.replies.push(refused, refused)
+			yield* says(room.dial(0), { kind: "next-room" })
+			yield* tab.expect(byId("next-problem")).toExist()
+			yield* tab.click(byId("see-board"))
+			yield* tab.expect(byId("next-problem")).toBeAbsent()
+
+			yield* says(room.dial(0), { kind: "next-room" })
+			expect(room.requests).toHaveLength(2)
+			yield* tab.expect(byId("next-problem")).toBeAbsent()
+		}),
+	)
+
+	play("reconnects to the finished game when its retry came due during the request", room =>
+		Effect.gen(function* () {
+			const tab = yield* openTab(Option.some(code))
+			const answer = yield* Deferred.make<Response>()
+
+			yield* opens(room.dial(0), finished("A"))
+			room.replies.push(Deferred.await(answer))
+			yield* tab.click(byId("play-again"))
+			yield* drops(room.dial(0))
+			yield* passes("5 seconds")
+			expect(room.dialed()).toHaveLength(1)
+
+			const refusal = yield* reply(503, '{"kind":"room-unavailable"}')
+
+			yield* happens(() => Deferred.doneUnsafe(answer, Effect.succeed(refusal)))
+			expect(room.dialed()).toHaveLength(2)
 		}),
 	)
 })

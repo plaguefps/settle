@@ -5,7 +5,7 @@ import type { RoomSnapshot, SeatColors } from "@settle/protocol"
 import { Array, Option } from "effect"
 import { viewName } from "../../connections/room"
 import { type People, peopleOf } from "../people"
-import { type AppModel } from "../root"
+import { type AppModel, mayPlayAgain } from "../root"
 import { type BoardAttempt } from "./board-attempt"
 
 /** What one screen shows of the table, from the latest view the room sent this browser's seat. */
@@ -60,6 +60,12 @@ export type Screen = {
 	readonly turnSeconds: number
 	/** Inputs are disabled while a sent action awaits its reply or the socket is down. */
 	readonly busy: boolean
+	/** The way on from a finished game. */
+	readonly next: AppModel["nextRoom"] & {
+		/** Whether this player may take it: the host, or anyone once the room is there. */
+		readonly allowed: boolean
+		readonly busy: boolean
+	}
 }
 
 /** The screen for the view the room last sent this seat. It holds only that seat's own projection. */
@@ -79,6 +85,7 @@ export const screenOf = (model: AppModel): Option.Option<Screen> =>
 			clocks: snapshot.clocks,
 			turnSeconds: snapshot.settings.turnSeconds,
 			busy: Option.isSome(model.pending) || model.connection.kind !== "open",
+			next: { ...model.nextRoom, allowed: mayPlayAgain(model), busy: model.requesting },
 		}
 
 		if (stage.kind === "setup")

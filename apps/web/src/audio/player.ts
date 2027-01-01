@@ -318,8 +318,8 @@ export const browserAudioLayer: Layer.Layer<
 
 				if (Option.isNone(nodes)) return
 				const { context, gain } = nodes.value
-				const { after } = soundCatalog[sound]
-				const due = context.currentTime + after / 1000
+				const spec = soundCatalog[sound]
+				const due = context.currentTime + spec.after / 1000
 
 				// Before the first gesture `resume` may never answer, and its sounds would then all play at once.
 				if (context.state !== "running")
@@ -329,7 +329,6 @@ export const browserAudioLayer: Layer.Layer<
 					)
 
 				if (!isAudible(settings) || closed || !isRunning(context)) return
-				const spec = soundCatalog[sound]
 				const buffer = yield* loadBuffer(context, spec.src)
 
 				if (!isAudible(settings) || closed || Option.isNone(buffer)) return
@@ -343,7 +342,13 @@ export const browserAudioLayer: Layer.Layer<
 					const source = context.createBufferSource()
 
 					source.buffer = buffer.value
-					source.connect(gain)
+
+					if (spec.gainDb !== 0) {
+						const trim = context.createGain()
+
+						trim.gain.value = 10 ** (spec.gainDb / 20)
+						source.connect(trim).connect(gain)
+					} else source.connect(gain)
 
 					const group = Option.getOrElse(Option.fromUndefinedOr(active.get(sound)), () => {
 						const next = new Set<AudioBufferSourceNode>()

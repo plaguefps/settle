@@ -6,13 +6,17 @@ on:
     branches: [main, effect-rewrite]
   pull_request:
     types: [opened, reopened, synchronize, closed]
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
 
 # A deploy that is cut short leaves its stage half made, and must not overlap the clean-up.
 concurrency:
-  group: deploy-${{ github.event.number || github.ref }}
+  group: deploy-${{ github.event_name }}-${{ github.event.number || github.event.workflow_run.head_branch || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -91,7 +95,12 @@ jobs:
 
   production:
     name: Production
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Production deploys only after the full CI sweep succeeds on a push to `main`.
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -100,6 +109,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
       - uses: voidzero-dev/setup-vp@v1.23.3
         with:

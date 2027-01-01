@@ -1,6 +1,15 @@
-import { Array, Effect } from "effect"
+import { Array, Config, Effect } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import { cardsIn, playTable, trades } from "../../../test/bot-table"
+
+const fullSweep =
+	Config.String("SETTLE_TEST_SWEEP").pipe(
+		Config.withDefault("pr"),
+		Effect.orElseSucceed(() => "pr"),
+		Effect.runSync,
+	) === "full"
+
+const seeds = fullSweep ? [1, 2, 3] : [1]
 
 /**
  * A few whole games of chosen bots that trade with each other. They check rules
@@ -8,7 +17,7 @@ import { cardsIn, playTable, trades } from "../../../test/bot-table"
  */
 describe("bot-only games whose seats trade", () => {
 	for (const seats of [3, 4])
-		for (const seed of [1, 2, 3])
+		for (const seed of seeds)
 			it(`reach a winner with no rejected move and at most one offer a turn (${seats} seats, seed ${seed})`, () =>
 				Effect.runPromise(
 					Effect.gen(function* () {

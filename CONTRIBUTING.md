@@ -96,9 +96,13 @@ The workflow reads these repository secrets: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLAR
 Run the standard checks before opening a pull request:
 
 ```sh
-vp check --deny-warnings   # formatting, lint, and typecheck
-vpr test                   # unit + e2e suites (no browser)
-vpr build                  # production build across all workspaces
+vp check --deny-warnings              # formatting, lint, and typecheck
+vpr test:unit                         # unit suites across workspaces (no browser or sqld)
+vpr test:integ                        # server integration suite against local Alchemy + sqld
+vpr test:e2e                          # in-process multi-tab e2e plays
+vpr test                              # all non-browser suites (unit + integ + e2e)
+SETTLE_TEST_SWEEP=full vpr test       # exhaustive flush and bot-seed matrices
+vpr build                             # production build across all workspaces
 ```
 
 ### Browser tests
@@ -106,12 +110,12 @@ vpr build                  # production build across all workspaces
 Room journeys (`apps/web/test/verify-rooms.mjs`) start their own local stack, drive real browser input, and stop the stack when finished:
 
 ```sh
-vpr test:chromium          # iterate quickly in Chromium
-vpr test:chromium parity   # run a single named journey
-vpr test:browsers          # full sweep across Chromium, Firefox, and WebKit
+vpr test:chromium          # parity and setup journeys in Chromium
+vpr test:chromium setup    # run a single named journey (`setup`, `parity`, or `game`)
+vpr test:browsers          # parity and setup across Chromium, Firefox, and WebKit
 ```
 
-CI runs `vp check --deny-warnings`, `vpr test:unit`, `vpr test:e2e`, `vpr build`, and `vpr test:browsers` on every pull request.
+Pull request CI runs targeted suites for the files changed (plus `chromium setup` when runtime code changes; add the `ci:full` label to force a full sweep). Merging to `main` runs the full sweep (`SETTLE_TEST_SWEEP=full` and all three browsers) before production deploys.
 
 ### Testing conventions
 

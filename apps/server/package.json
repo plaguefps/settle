@@ -6,7 +6,8 @@
 	"type": "module",
 	"scripts": {
 		"typecheck": "vp check --no-fmt --no-lint",
-		"test": "vp test run",
+		"test": "vp test run src",
+		"test:integ": "vp test run test/room.integ.test.ts",
 		"schema:auth": "vp dlx auth@1.7.32 generate --config auth.config.ts --output src/persistence/auth-schema.ts --yes",
 		"schema:migration": "drizzle-kit generate",
 		"sweep": "node --import ./test/load-source.mjs test/sweep.mjs"

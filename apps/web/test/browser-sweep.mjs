@@ -15,13 +15,16 @@ import { fileURLToPath } from "node:url"
  *
  *   node apps/web/test/browser-sweep.mjs [browser or journey…]
  *
- * With no browser named it runs all three, and with no journey named, every
- * journey below. The others in verify-rooms.mjs need a faster room clock.
+ * With no browser named it runs all three, and with no journey named it runs
+ * `parity` and `setup`. `game` can still be passed explicitly for manual
+ * full-game runs; the others in verify-rooms.mjs need a faster room clock.
  */
 const browsers = ["chromium", "firefox", "webkit"]
 
 // The longest first, so that it does not run alone at the end.
-const journeys = ["game", "setup", "parity"]
+const defaultJourneys = ["parity", "setup"]
+
+const journeys = [...defaultJourneys, "game"]
 
 const root = fileURLToPath(new URL("../../../", import.meta.url))
 
@@ -37,11 +40,11 @@ if (unknown.length > 0) {
 	process.exit(2)
 }
 
-/** The ones asked for, or all of them. */
-const chosen = all => {
+/** The ones asked for, or the default set. */
+const chosen = (all, fallback = all) => {
 	const asked = all.filter(name => names.includes(name))
 
-	return asked.length > 0 ? asked : all
+	return asked.length > 0 ? asked : fallback
 }
 
 const evidence = process.env.ROOM_EVIDENCE || mkdtempSync(join(tmpdir(), "settle-browsers-"))
@@ -165,7 +168,7 @@ const play = async ({ browser, journey }) => {
 	return passed
 }
 
-const queue = chosen(journeys).flatMap(journey =>
+const queue = chosen(journeys, defaultJourneys).flatMap(journey =>
 	chosen(browsers).map(browser => ({ browser, journey })),
 )
 

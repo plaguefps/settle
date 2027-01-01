@@ -13,11 +13,11 @@ A free, browser-based alternative to Settlers of Catan for 3–4 seats in privat
 - Use `vp` / `vpr` (`vp install --frozen-lockfile`, `vpr dev`, `vp check --deny-warnings`, `vpr test`, `vpr build`).
 - `vite-plus` must stay within the version range supported by the installed `@effect/tsgo`, and `@oxlint/plugins` must match Vite+'s bundled Oxlint.
 
-## Browser tests
+## Tests
 
-- `vpr test` uses no browser. The room journeys (`apps/web/test/verify-rooms.mjs`) do: `vpr test:chromium` and `vpr test:browsers` start their own stack, play them with real input, and stop it.
-- While iterating, use Chromium alone, and name one journey if that is enough: `vpr test:chromium parity`.
-- Run the full sweep, `vpr test:browsers` (Chromium, Firefox and WebKit), once, when the work is finished. CI runs it on every pull request.
+- Locally, run `vp check --deny-warnings` and only the unit/package tests that cover the code you changed (for example `vp run --filter @settle/<pkg> test` or `vp test related <files>`); leave full E2E (`vpr test:e2e`, `vpr test:browsers`) and full sweep runs (`SETTLE_TEST_SWEEP=full`) for CI.
+- The room journeys (`apps/web/test/verify-rooms.mjs`) drive real browsers on a stack of their own: when verifying browser behavior locally, use Chromium alone with a single journey (`vpr test:chromium setup` or `vpr test:chromium parity`).
+- Pull request CI runs targeted suites plus a Chromium `setup` smoke check when runtime code changes; merging to `main` runs the full sweep (`SETTLE_TEST_SWEEP=full` and Chromium, Firefox, and WebKit) before production deploys.
 - Headless Firefox and WebKit play sound on the machine's speakers. A script of your own that launches them must cut them off as `verify-rooms.mjs` does.
 
 ## Authoritative docs and skills

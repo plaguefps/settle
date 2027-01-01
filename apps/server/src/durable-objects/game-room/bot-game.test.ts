@@ -10,7 +10,7 @@ import type {
 import { decide, type BotAttempt, type BotView } from "@settle/bots"
 import { createBaseBoard } from "@settle/game-model"
 import { standardColors, standardSettings } from "@settle/protocol"
-import { Array, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
+import { Array, Config, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
 import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { seeded } from "../../../test/bot-table"
@@ -213,7 +213,22 @@ const playBotGame = ({ seats, seed, settings }: BotGameConfig) =>
 		} satisfies GameStats
 	}).pipe(Effect.provide(seeded), Random.withSeed(seed))
 
-const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+const fullSweep =
+	Config.String("SETTLE_TEST_SWEEP").pipe(
+		Config.withDefault("pr"),
+		Effect.orElseSucceed(() => "pr"),
+		Effect.runSync,
+	) === "full"
+
+const seeds = fullSweep ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : [1, 2]
+
+const variantSeeds = fullSweep ? seeds : [1]
+
+const idleSeeds = fullSweep ? [1, 2, 3] : [1]
+
+const rejoinSeeds = fullSweep ? [4, 5] : [4]
+
+const soloSeeds = fullSweep ? [11, 12, 13] : [11]
 
 const rosters = [
 	["A", "B", "C"],
@@ -265,8 +280,7 @@ describe("bot-only games with a hidden bank and a friendly robber", () => {
 	const settings = { ...standardSettings, bankHidden: true, friendlyRobber: true }
 
 	for (const seats of rosters)
-		for (const seed of seeds)
-			// A bot asks again for whatever it is refused, so one refusal would stall its game.
+		for (const seed of variantSeeds)
 			it(`reaches a winner with no rejected attempt (${seats.length} seats, seed ${seed})`, () => {
 				const stats = Effect.runSync(playBotGame({ seats, seed, settings }))
 
@@ -501,7 +515,7 @@ describe("clock-driven games through the room", () => {
 		["A", "B", "C"],
 		["A", "B", "C", "D"],
 	] as const)
-		for (const seed of [1, 2, 3])
+		for (const seed of idleSeeds)
 			it(`reaches a winner with every seat idle and no rejected room move (${seats.length} seats, seed ${seed})`, () =>
 				Effect.runPromise(playIdleGame({ seats, seed, rejoins: false })).then(
 					({ room, moves, waits, seen, winner, alarms, everAbsent }) => {
@@ -557,7 +571,7 @@ describe("clock-driven games with seats joining again", () => {
 		["A", "B", "C"],
 		["A", "B", "C", "D"],
 	] as const)
-		for (const seed of [4, 5])
+		for (const seed of rejoinSeeds)
 			it(`keeps the clock invariants and reaches a winner while absent seats join again and idle out (${seats.length} seats, seed ${seed})`, () =>
 				Effect.runPromise(playIdleGame({ seats, seed, rejoins: true })).then(
 					({ room, moves, seen, returned }) => {
@@ -646,7 +660,7 @@ const playSoloGame = ({ bots, seed }: SoloGameConfig) =>
 
 describe("games of one player against bots", () => {
 	for (const bots of [2, 3])
-		for (const seed of [11, 12, 13])
+		for (const seed of soloSeeds)
 			it(`reach a winner with no rejected move (${bots} bots, seed ${seed})`, () =>
 				Effect.runPromise(playSoloGame({ bots, seed })).then(
 					({ room, moves, answers, own, winner }) => {

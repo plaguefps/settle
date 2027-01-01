@@ -87,7 +87,7 @@ describe("what a hand lacks for an offer", () => {
 	it("names the kinds it has none of together, and counts each it has too few of", () => {
 		expect(lacks({ lumber: 1 })).toEqual(["You have no lumber to give."])
 		expect(lacks({ lumber: 2, grain: 1, brick: 1, wool: 2, ore: 1 })).toEqual([
-			"You have no lumber, grain or brick to give.",
+			"You have no lumber, brick or grain to give.",
 			"You need 2 wool and have 1.",
 		])
 	})

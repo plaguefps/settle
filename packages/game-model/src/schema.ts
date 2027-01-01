@@ -80,7 +80,8 @@ export const Rotation = Schema.Literals([0, 1, 2, 3, 4, 5])
 
 export type Rotation = typeof Rotation.Type
 
-export const Resource = Schema.Literals(["lumber", "wool", "grain", "brick", "ore"])
+/** In the order every list of resources shows them. */
+export const Resource = Schema.Literals(["lumber", "brick", "wool", "grain", "ore"])
 
 export type Resource = typeof Resource.Type
 

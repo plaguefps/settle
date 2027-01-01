@@ -54,7 +54,7 @@ const terrains = {
 	mountains: "ore",
 }
 
-const resources = ["lumber", "wool", "grain", "brick", "ore"]
+const resources = ["lumber", "brick", "wool", "grain", "ore"]
 
 const empty = () => ({ lumber: 0, wool: 0, grain: 0, brick: 0, ore: 0 })
 

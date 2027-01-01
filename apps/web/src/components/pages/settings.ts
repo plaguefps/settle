@@ -482,7 +482,7 @@ const robberTile = (input: SettingsInput) => {
 }
 
 /** What a bank might hold, for the picture. */
-const sampleBank = { lumber: 14, wool: 4, grain: 17, brick: 9, ore: 12 } as const satisfies {
+const sampleBank = { lumber: 14, brick: 9, wool: 4, grain: 17, ore: 12 } as const satisfies {
 	readonly [Name in Resource]: number
 }
 

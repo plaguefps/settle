@@ -106,17 +106,17 @@ export const Steppers = Html.component({
 			...field("lumber"),
 			parts: lumber =>
 				p.child(NumberField, {
-					...field("wool"),
-					parts: wool =>
+					...field("brick"),
+					parts: brick =>
 						p.child(NumberField, {
-							...field("grain"),
-							parts: grain =>
+							...field("wool"),
+							parts: wool =>
 								p.child(NumberField, {
-									...field("brick"),
-									parts: brick =>
+									...field("grain"),
+									parts: grain =>
 										p.child(NumberField, {
 											...field("ore"),
-											parts: ore => ({ ...own, fields: { lumber, wool, grain, brick, ore } }),
+											parts: ore => ({ ...own, fields: { lumber, brick, wool, grain, ore } }),
 										}),
 								}),
 						}),

@@ -44,7 +44,7 @@ const idleSeconds = Number(values.idle)
 
 const frameTimeout = Number(values.timeout)
 
-const resources = ["brick", "lumber", "wool", "grain", "ore"]
+const resources = ["lumber", "brick", "wool", "grain", "ore"]
 
 const seats = ["A", "B", "C", "D"]
 

@@ -34,7 +34,7 @@ const decline = byId("trade-close-recipient")
 const answered = Locator.attr("data-slot", "trade-status")
 
 /** Every resource, in the order the page lists them. */
-const resources = ["lumber", "wool", "grain", "brick", "ore"] as const
+const resources = ["lumber", "brick", "wool", "grain", "ore"] as const
 
 type Resource = (typeof resources)[number]
 

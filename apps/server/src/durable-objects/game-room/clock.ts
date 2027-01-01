@@ -42,8 +42,15 @@ export type ClockRules = {
 	readonly trade: number
 	/** One shared window for every seat that owes a discard after a seven. */
 	readonly discard: number
-	/** The pause between two moves the bot makes in a row. */
+	/** The bot's pause before a routine move, such as a roll, ending its turn, or answering an offer. */
 	readonly pace: number
+	/** The bot's pause before a move a person would think about, such as a build or the robber. */
+	readonly think: number
+	/**
+	 * How long a bot's own offer stays open before the bot decides on the answers
+	 * to it. It then acts a `pace` later. Shorter than `trade`.
+	 */
+	readonly hearing: number
 	/** How long a room nobody is connected to stays open. Then the room is deleted. */
 	readonly cleanup: number
 	/**
@@ -72,6 +79,8 @@ export const defaultClockRules: ClockRules = {
 	trade: 15_000,
 	discard: 15_000,
 	pace: 750,
+	think: 1_500,
+	hearing: 5_000,
 	cleanup: 3_600_000,
 	actionBonus: {
 		"retry-deck": 0,
@@ -96,11 +105,41 @@ export const defaultClockRules: ClockRules = {
 	},
 }
 
+/** Every kind of move the room can make for a seat. */
+export type MoveKind = TurnAttempt["kind"] | "place-settlement" | "place-road"
+
+type Deliberation = "pace" | "think"
+
+/** Which pause the bot takes before each kind of move. */
+const deliberation = {
+	roll: "pace",
+	"end-turn": "pace",
+	"close-trade": "pace",
+	"retry-deck": "pace",
+	"retry-theft": "pace",
+	"place-settlement": "think",
+	"place-road": "think",
+	build: "think",
+	"free-road": "think",
+	"buy-development": "think",
+	"play-knight": "think",
+	"play-road-building": "think",
+	"play-year-of-plenty": "think",
+	"play-monopoly": "think",
+	maritime: "think",
+	discard: "think",
+	"move-robber": "think",
+	"choose-victim": "think",
+	"propose-trade": "think",
+	"respond-trade": "pace",
+	"confirm-trade": "pace",
+} as const satisfies { readonly [Kind in MoveKind]: Deliberation }
+
 const scaleBy = (scale: number) => (value: number) =>
 	value === 0 ? 0 : Math.max(1, Math.round(value * scale))
 
 /**
- * Every clock and the bot's pace multiplied by `scale`. Local journeys and
+ * Every clock and the bot's pauses multiplied by `scale`. Local journeys and
  * tests run with short clocks this way; only the worker's own environment
  * chooses the scale. A scale that is not a positive finite number keeps the
  * production clocks.
@@ -159,9 +198,12 @@ export type Timer = typeof Timer.Type
  * current turn-level clock. `side` is the current sub-decision's clock while
  * a present player owes it. `bot` replaces `main` once a placement clock ran
  * out, or whenever a bot seat or an absent seat owes the main decision: the
- * bot then plays out that decision, one move every `pace`, until the decision
- * changes. `next` is when it moves; none while the seat owes nothing, such as
- * while another seat answers an offer. `asked` is the seats the bot has
+ * bot then plays out that decision, one move at a time, until the decision
+ * changes. `next` is when it wakes; none while the seat owes nothing, such as
+ * while another seat answers an offer. It first wakes after one `pace` and
+ * decides; a move that takes more thought waits once more, and `considered` is
+ * true from then on. Rooms stored before it have not waited. `opened` is when
+ * the offer the seat has open was made. `asked` is the seats the bot has
  * offered a trade to this turn: it asks each at most once, so its turn ends.
  * Rooms stored before it have asked none. `standIn` is when the bot next
  * answers a sub-decision a bot seat or an absent seat owes outside its own
@@ -178,6 +220,8 @@ export const RoomClock = Schema.Struct({
 			key: MainKey,
 			next: Schema.Option(Millis),
 			asked: Schema.Array(SeatId).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+			considered: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+			opened: Schema.Option(Millis).pipe(Schema.withDecodingDefaultKey(Effect.succeedNone)),
 		}),
 	),
 	standIn: Schema.Option(Millis),
@@ -211,6 +255,23 @@ type ClockComparison = {
 
 /** True when two clock states differ, such as a stored room's before and after rearming. */
 export const clockChanged = ({ before, after }: ClockComparison) => !clockEqual(before, after)
+
+type RoomComparison = {
+	readonly before: RoomState
+	readonly after: RoomState
+}
+
+/**
+ * True when all that differs between two rooms is when the bot playing out a
+ * turn wakes next. No view shows that. A seat never becomes absent without a
+ * new version or a change of the main clock.
+ */
+export const onlyBotWaits = ({ before, after }: RoomComparison) =>
+	before.version === after.version &&
+	!clockChanged({
+		before: { ...clockOf(before), bot: clockOf(after).bot },
+		after: clockOf(after),
+	})
 
 const mainEqual = Schema.toEquivalence(MainKey)
 
@@ -324,6 +385,7 @@ const shifted = (clock: RoomClock, by: number): RoomClock => ({
 	bot: Option.map(clock.bot, playing => ({
 		...playing,
 		next: Option.map(playing.next, at => at + by),
+		opened: Option.map(playing.opened, at => at + by),
 	})),
 	standIn: Option.map(clock.standIn, at => at + by),
 })
@@ -485,6 +547,17 @@ export const standInSeats = ({ room, clock }: RoomWithClock): ReadonlyArray<Seat
 	})
 }
 
+type ThinksUntilInput = {
+	readonly kind: MoveKind
+	/** When the bot woke, one `pace` after the decision arrived. */
+	readonly woke: number
+	readonly rules: ClockRules
+}
+
+/** When the bot playing out a turn makes a move of `kind`. */
+export const thinksUntil = ({ kind, woke, rules }: ThinksUntilInput): number =>
+	woke - rules.pace + rules[deliberation[kind]]
+
 type ReconcileInput = {
 	readonly room: RoomState
 	readonly clock: RoomClock
@@ -500,12 +573,13 @@ type ReconcileInput = {
  * sub-decision other than a trade offer runs, and `bonus` (milliseconds an
  * accepted action by the active seat earned) is added to it up to the cap.
  * `moved` is true after an accepted transition: a bot playing out a turn then
- * waits one `pace` before its next move. Rearming an unchanged room with
+ * waits one `pace` before it decides its next move. Rearming an unchanged room with
  * `moved` false changes nothing, so it is safe on every load.
  *
  * A bot seat or an absent seat never runs a clock: the bot plays its main
- * decision as a playout, and answers its discards and offer replies one `pace`
- * after they arrive. A sub-decision only those seats owe runs no clock; one
+ * decision as a playout, and answers its discards one `think` and its offer
+ * replies one `pace` after they arrive. It acts on the answers to its own offer
+ * no sooner than `hearing` and a `pace` after it made it. A sub-decision only those seats owe runs no clock; one
  * present players also owe keeps its clock for them.
  *
  * A placement turn or a roll that a transition brings up is a new turn of that
@@ -538,11 +612,15 @@ export const reconcile = ({ room, clock, now, rules, moved, bonus }: ReconcileIn
 		Option.map(armSide),
 	)
 
-	// A stand-in keeps the time it is due; a move it has made, or a first one, waits a pace.
+	const standInPause = Option.exists(side, ({ key }) => key.decision === "trade")
+		? rules.pace
+		: rules.think
+
+	// A stand-in keeps the time it is due; a move it has made, or a first one, waits its pause.
 	const standIn = Array.isReadonlyArrayNonEmpty(standInSeats({ room, clock }))
 		? clock.standIn.pipe(
 				Option.filter(at => !moved || at > now),
-				Option.getOrElse(() => now + rules.pace),
+				Option.getOrElse(() => now + standInPause),
 				Option.some,
 			)
 		: Option.none<number>()
@@ -573,17 +651,32 @@ export const reconcile = ({ room, clock, now, rules, moved, bonus }: ReconcileIn
 					: current.seats.includes(main.value.seat),
 		})
 
+		const opened = Option.filter(openOffer(room), ({ from }) => from === main.value.seat).pipe(
+			Option.map(() =>
+				playing.pipe(
+					Option.flatMap(stored => stored.opened),
+					Option.getOrElse(() => now),
+				),
+			),
+		)
+
+		const wakes =
+			rules.pace +
+			Option.match(opened, { onNone: () => now, onSome: at => Math.max(now, at + rules.hearing) })
+
 		return {
 			main: Option.none(),
 			side: sideClock,
 			bot: Option.some({
+				opened,
 				key: main.value,
 				asked: Option.match(playing, { onNone: () => [], onSome: stored => stored.asked }),
+				considered: !moved && Option.exists(playing, stored => stored.considered),
 				next: !owes
 					? Option.none()
 					: Option.match(playing, {
-							onNone: () => Option.some(now + rules.pace),
-							onSome: stored => (moved ? Option.some(now + rules.pace) : stored.next),
+							onNone: () => Option.some(wakes),
+							onSome: stored => (moved ? Option.some(wakes) : stored.next),
 						}),
 			}),
 			standIn,

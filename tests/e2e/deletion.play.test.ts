@@ -12,7 +12,7 @@ import {
 	joinRoom,
 	logged,
 	origin,
-	pace,
+	think,
 	passes,
 	play,
 	reopens,
@@ -35,7 +35,7 @@ const playsOn = (table: Table, { page }: Tab) =>
 
 			if (shown(roll)) yield* page.click(roll)
 			else if (shown(endTurn)) yield* page.click(endTurn)
-			else yield* passes(table, pace)
+			else yield* passes(table, think)
 		}
 
 		yield* page.expect(logged("won with")).toExist()

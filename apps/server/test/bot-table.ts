@@ -12,7 +12,7 @@ import {
 	RoomClocks,
 } from "../src/durable-objects/game-room/clock"
 import { createRoom, Entropy, type RoomState } from "../src/durable-objects/game-room/room-state"
-import { Bot, catchUp, handle } from "../src/durable-objects/game-room/timeouts"
+import { Bot, catchUp, handle, kindOf } from "../src/durable-objects/game-room/timeouts"
 
 /**
  * Whole games of bots the host chose, moved only by the room's own alarms, in
@@ -197,6 +197,13 @@ export const playTable = ({ policies, seed }: PlayTableInput): Effect.Effect<Tab
 		}
 	}
 
+	/** What the bots decided in the current alarm. One that takes longer over its move decides it again. */
+	let decided: Array<{
+		readonly seat: SeatId
+		readonly view: BotView
+		readonly attempt: BotAttempt
+	}> = []
+
 	const table = Layer.succeed(Bot, {
 		decide: view => {
 			// The room asks about nothing in a lobby.
@@ -204,7 +211,9 @@ export const playTable = ({ policies, seed }: PlayTableInput): Effect.Effect<Tab
 			const policy = Array.getUnsafe(policies, roster.indexOf(view.viewer))
 
 			return Effect.tap(policy(view), attempt =>
-				Effect.sync(() => Option.map(attempt, made => note(view.viewer, view, made))),
+				Effect.sync(() =>
+					Option.map(attempt, made => decided.push({ seat: view.viewer, view, attempt: made })),
+				),
 			)
 		},
 	})
@@ -240,10 +249,26 @@ export const playTable = ({ policies, seed }: PlayTableInput): Effect.Effect<Tab
 			if (Option.isNone(due)) break
 			yield* TestClock.setTime(due.value.at)
 			const before = room
+			decided = []
 			const { room: after, moves } = yield* catchUp(room)
 
-			// Nothing waits on a seat that will never act.
-			if (moves.length === 0) return yield* Effect.die(new Error(`Seed ${seed}: the room stalled`))
+			// A bot may take longer over its move, or sleep until another bot answers its offer.
+			// Nothing else waits, for no seat acts by itself.
+			if (moves.length === 0) {
+				const thinks = (of: RoomState) => Option.exists(clockOf(of).bot, bot => bot.considered)
+
+				const sleeps = Option.exists(clockOf(after).bot, ({ next }) => Option.isNone(next))
+
+				if (!sleeps && (thinks(before) || !thinks(after)))
+					return yield* Effect.die(new Error(`Seed ${seed}: the room stalled`))
+				room = after
+				continue
+			}
+
+			for (const { seat, view, attempt } of decided)
+				if (Array.some(moves, made => made.seat === seat && made.kind === kindOf(attempt)))
+					note(seat, view, attempt)
+
 			rejected += Array.filter(moves, ({ accepted }) => !accepted).length
 			const traded = Array.some(moves, ({ kind }) => kind === "confirm-trade")
 

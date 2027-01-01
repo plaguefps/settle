@@ -394,7 +394,7 @@ export const seatCard = (seat: SeatId) => byId(`seat-${seat}`)
 export const away = (seat: SeatId) => Locator.inside(seatCard(seat), Locator.text("Away"))
 
 /** The clocks every room here runs with. */
-export const { pace, cleanup } = defaultClockRules
+export const { pace, think, cleanup } = defaultClockRules
 
 /** The places on the board this tab may press. */
 export const targets = Locator.inside(byId("board-targets"), Locator.tag("button"))
@@ -496,7 +496,7 @@ export const startPlaying = (table: Table) =>
 
 		yield* places(A, "settlement")
 		yield* places(A, "road")
-		yield* passes(table, 8 * pace)
+		yield* passes(table, 8 * think)
 		yield* places(A, "settlement")
 		yield* places(A, "road")
 		yield* A.page.expect(clock).toHaveText("10s")

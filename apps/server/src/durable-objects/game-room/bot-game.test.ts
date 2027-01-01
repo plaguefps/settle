@@ -423,6 +423,7 @@ const playIdleGame = ({ seats, seed, rejoins }: IdleGameConfig) => {
 		let alarms = 0
 		const everAbsent = new Set<SeatId>()
 		let returned = 0
+		let waits = 0
 
 		for (;;) {
 			const due = dueOf(clockOf(room))
@@ -432,8 +433,14 @@ const playIdleGame = ({ seats, seed, rejoins }: IdleGameConfig) => {
 			const caught = yield* catchUp(room)
 			alarms++
 
-			// Every alarm makes at least one move: nothing waits on a seat that will never act.
-			expect(caught.moves.length).toBeGreaterThan(0)
+			// Every alarm makes a move, or wakes a bot that takes longer over its next one:
+			// nothing waits on a seat that will never act.
+			if (caught.moves.length === 0) {
+				expect(Option.exists(clockOf(room).bot, ({ considered }) => considered)).toBe(false)
+				expect(Option.exists(clockOf(caught.room).bot, ({ considered }) => considered)).toBe(true)
+				waits++
+			}
+
 			moves.push(...caught.moves)
 			room = caught.room
 			expectClockInvariants(room)
@@ -459,7 +466,16 @@ const playIdleGame = ({ seats, seed, rejoins }: IdleGameConfig) => {
 		if (room.kind !== "playing" || room.game.progress.kind !== "finished")
 			throw new Error(`Seed ${seed}: the clocks stopped before a winner`)
 
-		return { room, moves, seen, winner: room.game.progress.winner, alarms, everAbsent, returned }
+		return {
+			room,
+			moves,
+			waits,
+			seen,
+			winner: room.game.progress.winner,
+			alarms,
+			everAbsent,
+			returned,
+		}
 	}).pipe(
 		Effect.provide([seeded, Layer.succeed(RoomClocks, defaultClockRules), spy]),
 		Random.withSeed(seed),
@@ -475,12 +491,13 @@ describe("clock-driven games through the room", () => {
 		for (const seed of [1, 2, 3])
 			it(`reaches a winner with every seat idle and no rejected room move (${seats.length} seats, seed ${seed})`, () =>
 				Effect.runPromise(playIdleGame({ seats, seed, rejoins: false })).then(
-					({ room, moves, seen, winner, alarms, everAbsent }) => {
+					({ room, moves, waits, seen, winner, alarms, everAbsent }) => {
 						expect(Array.filter(moves, move => !move.accepted)).toEqual([])
 
 						// Every bot decision came from the view of the seat that made it.
 						expect(Array.filter(seen, ({ viewer, owner }) => viewer !== owner)).toEqual([])
-						expect(seen.length).toBe(
+						// It decides again after each longer wait.
+						expect(seen.length - waits).toBe(
 							Array.filter(
 								moves,
 								move =>
@@ -491,7 +508,7 @@ describe("clock-driven games through the room", () => {
 						)
 
 						// Each seat's first placement clock runs out and marks it absent, so from then on
-						// the bot plays everything it owes at pace: its rolls, and its robber within its turn.
+						// the bot plays everything it owes: its rolls, and its robber within its turn.
 						const causes = new Set(Array.map(moves, move => `${move.cause}:${move.kind}`))
 
 						expect(causes).not.toContain("main:roll")

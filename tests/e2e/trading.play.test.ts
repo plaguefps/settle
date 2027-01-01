@@ -164,7 +164,7 @@ describe("a player trading with two bots", () => {
 				yield* page.click(answer === "accepted" ? accept : decline)
 
 				// Let the other bot respond and the offering bot confirm (or close) the open offer.
-				for (let step = 0; step < 4 && page.root.all(answered).length > 0; step++)
+				for (let step = 0; step < 8 && page.root.all(answered).length > 0; step++)
 					yield* passes(table, pace)
 
 				const paid = answer === "accepted"
@@ -208,7 +208,7 @@ describe("a player trading with two bots", () => {
 					yield* page.expect(turn).toHaveText("Waiting for trade responses")
 					yield* passes(table, pace - 1)
 					yield* page.expect(byId("trade-close-proposer")).toExist()
-					// Let both bots respond (one pace each).
+					// Let both bots respond (one after the other).
 					yield* passes(table, 1)
 					yield* passes(table, pace)
 

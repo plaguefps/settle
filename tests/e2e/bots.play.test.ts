@@ -10,7 +10,7 @@ import {
 	dialed,
 	expectConverged,
 	logged,
-	pace,
+	think,
 	passes,
 	places,
 	plain,
@@ -39,8 +39,8 @@ describe("a player alone with two bots", () => {
 			yield* page.expect(turn).toHaveText("Blue is placing a settlement")
 			yield* page.expect(clock).toHaveText("")
 
-			// The bots place four settlements and roads between them, one pace apart.
-			yield* passes(table, 8 * pace - 1)
+			// The bots place four settlements and roads between them, thinking over each.
+			yield* passes(table, 8 * think - 1)
 			yield* page.expect(turn).toHaveText("Blue is placing a road")
 			yield* passes(table, 1)
 			yield* page.expect(clock).toHaveText("180s")

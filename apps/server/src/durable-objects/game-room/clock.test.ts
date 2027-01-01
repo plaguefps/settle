@@ -118,12 +118,20 @@ const choice = Effect.fn(function* (room: RoomState, seat: SeatId) {
 	return Option.getOrThrow(attempt)
 })
 
-/** Jumps to the room's earliest deadline and runs the alarm there. */
+/**
+ * Jumps to the room's earliest deadline and runs the alarm there. A bot that
+ * wakes and takes longer over its move gets that time too.
+ */
 const alarm = Effect.fn(function* (room: RoomState) {
 	const due = Option.getOrThrow(dueOf(clockOf(room)))
 	yield* TestClock.setTime(due.at)
+	const woken = yield* catchUp(room)
+	const { bot } = clockOf(woken.room)
 
-	return yield* catchUp(room)
+	if (woken.moves.length > 0 || !Option.exists(bot, ({ considered }) => considered)) return woken
+	yield* TestClock.setTime(Option.getOrThrow(dueOf(clockOf(woken.room))).at)
+
+	return yield* catchUp(woken.room)
 })
 
 const at = (time: number) => TestClock.setTime(time)
@@ -252,6 +260,8 @@ describe("clock rules", () => {
 			trade: 15_000,
 			discard: 15_000,
 			pace: 750,
+			think: 1_500,
+			hearing: 5_000,
 			cleanup: 3_600_000,
 		})
 		expect(rules.actionBonus.build).toBe(15_000)
@@ -331,7 +341,7 @@ describe("the seat that goes first", () => {
 })
 
 describe("placement clock", () => {
-	it("gives each placement turn 180 s, then the bot places both pieces a pace apart", () =>
+	it("gives each placement turn 180 s, then the bot places both pieces, thinking over the second", () =>
 		run(
 			Effect.gen(function* () {
 				const room = yield* started(["A", "B", "C"])
@@ -351,7 +361,7 @@ describe("placement clock", () => {
 				},
 			])
 
-			// The settlement goes at the deadline itself; the bot then waits one pace.
+			// The settlement goes at the deadline itself; the bot then wakes a pace later.
 			expect(first.moves).toEqual([
 				{ seat: "A", kind: "place-settlement", cause: "bot", accepted: true },
 			])
@@ -362,25 +372,30 @@ describe("placement clock", () => {
 				Option.some({
 					key: { decision: "placement", seat: "A", mark: 0 },
 					asked: [],
-					next: Option.some(180_750),
+					next: Option.some(180_000 + rules.pace),
+					considered: false,
+					opened: Option.none(),
 				}),
 			)
 
 			expect(second.moves).toEqual([
 				{ seat: "A", kind: "place-road", cause: "bot", accepted: true },
 			])
-			expect(after).toBe(180_750)
+			expect(after).toBe(180_000 + rules.think)
 
 			// Seat B's placement turn has its own full clock. Seat A did nothing for its whole placement
 			// turn, so it is absent: its sockets are closed for inactivity.
 			expect(clockOf(second.room).bot).toEqual(Option.none())
-			expect(mainTimer(second.room)).toEqual({ kind: "running", deadline: 180_750 + 180_000 })
+			expect(mainTimer(second.room)).toEqual({
+				kind: "running",
+				deadline: 180_000 + rules.think + 180_000,
+			})
 			expect(absentOf(first.room)).toEqual(["A"])
 			expect(absentOf(second.room)).toEqual(["A"])
 			expect(socketFate({ room: second.room, ...hashOfSeat("A") })).toBe("inactive")
 		}))
 
-	it("plays the last seat's second placement turn at pace, with no clock, after its first ran out", () =>
+	it("plays the last seat's second placement turn itself, with no clock, after its first ran out", () =>
 		run(
 			Effect.gen(function* () {
 				let room = yield* started(["A", "B", "C"])
@@ -405,8 +420,10 @@ describe("placement clock", () => {
 			expect(absentOf(room)).toEqual(["C"])
 			expect(Option.getOrThrow(mainOf(room))).toEqual({ decision: "placement", seat: "C", mark: 3 })
 			expect(clockOf(room).main).toEqual(Option.none())
-			expect(dueOf(clockOf(room))).toEqual(Option.some({ at: 180_750 + rules.pace, which: "bot" }))
-			expect(publicClocks({ room, now: 180_750 })).toEqual([
+			expect(dueOf(clockOf(room))).toEqual(
+				Option.some({ at: 180_000 + rules.think + rules.pace, which: "bot" }),
+			)
+			expect(publicClocks({ room, now: 180_000 + rules.think })).toEqual([
 				{ decision: "placement", seats: ["C"], timer: { kind: "bot" } },
 			])
 			expect(third.moves).toEqual([
@@ -758,11 +775,21 @@ const botThrough = Effect.fn(function* (start: RoomState, seat: SeatId) {
 	return { room, moves, times }
 })
 
-const paced = (times: ReadonlyArray<number>) =>
-	Array.every(
-		times,
-		(time, index) => index === 0 || time - Array.getUnsafe(times, index - 1) === rules.pace,
-	)
+type PacedInput = {
+	readonly moves: ReadonlyArray<RoomMove>
+	readonly times: ReadonlyArray<number>
+}
+
+/** Whether every move after the first took the pause of its kind. None of them is a trade. */
+const paced = ({ moves, times }: PacedInput) =>
+	moves.length === times.length &&
+	Array.every(moves, ({ kind }, index) => {
+		const pause = kind === "roll" || kind === "end-turn" ? rules.pace : rules.think
+
+		return (
+			index === 0 || Array.getUnsafe(times, index) - Array.getUnsafe(times, index - 1) === pause
+		)
+	})
 
 describe("idle players", () => {
 	it("become absent only when they do nothing for two of their turns in a row, which closes their sockets", () =>
@@ -916,9 +943,9 @@ describe("absent seats", () => {
 				Option.some({ at: arrived + rules.pace, which: "bot" }),
 			)
 
-			// The roll goes one pace after it arrived, then the turn, each one pace apart.
+			// The roll goes one pace after it arrived, then the turn, each move after its own pause.
 			expect(Array.getUnsafe(next.times, 0)).toBe(arrived + rules.pace)
-			expect(paced(next.times)).toBe(true)
+			expect(paced(next)).toBe(true)
 			expect(Array.getUnsafe(next.moves, 0)).toEqual({
 				seat: "A",
 				kind: "roll",
@@ -937,7 +964,7 @@ describe("absent seats", () => {
 			})
 		}))
 
-	it("discards for an absent seat one pace into a seven's window, while a present seat keeps the window's clock", () =>
+	it("discards for an absent seat a while into a seven's window, while a present seat keeps the window's clock", () =>
 		run(
 			Effect.gen(function* () {
 				const placedRoom = yield* placed(["A", "B", "C", "D"])
@@ -971,14 +998,14 @@ describe("absent seats", () => {
 				},
 				{ decision: "turn", seats: ["A"], timer: { kind: "paused", left: 60_000 } },
 			])
-			expect(dueOf(clockOf(opened))).toEqual(Option.some({ at: rules.pace, which: "stand" }))
+			expect(dueOf(clockOf(opened))).toEqual(Option.some({ at: rules.think, which: "stand" }))
 
 			expect(stood.moves).toEqual([{ seat: "C", kind: "discard", cause: "stand", accepted: true }])
 
 			// Seat B still owes, against the window's own deadline; no stand-in is due.
 			expect(sideDeadline(afterStandIn)).toBe(15_000)
 			expect(clockOf(afterStandIn).standIn).toEqual(Option.none())
-			expect(publicClocks({ room: afterStandIn, now: rules.pace })[0]?.seats).toEqual(["B"])
+			expect(publicClocks({ room: afterStandIn, now: rules.think })[0]?.seats).toEqual(["B"])
 
 			// Seat B's discard ends the window; present seat A moves the robber on its own clock.
 			expect(Option.getOrThrow(sideOf(room)).key.decision).toBe("robber")
@@ -986,7 +1013,7 @@ describe("absent seats", () => {
 			expect(absentOf(room)).toEqual(["C"])
 		}))
 
-	it("runs no window clock when only absent seats owe a discard, discarding for each one pace apart; a rejoin between them stops the bot", () =>
+	it("runs no window clock when only absent seats owe a discard, discarding for each in turn; a rejoin between them stops the bot", () =>
 		run(
 			Effect.gen(function* () {
 				const placedRoom = yield* placed(["A", "B", "C", "D"])
@@ -1007,7 +1034,7 @@ describe("absent seats", () => {
 				const between = room
 
 				// Seat C joins again before the bot's next move.
-				yield* at(rules.pace + 200)
+				yield* at(rules.think + 200)
 				const back = yield* admit({ room: room, seat: "C", join: true })
 
 				return { opened, first, between, back }
@@ -1019,17 +1046,17 @@ describe("absent seats", () => {
 				{ decision: "turn", seats: ["A"], timer: { kind: "paused", left: 60_000 } },
 			])
 			expect(first.moves).toEqual([{ seat: "B", kind: "discard", cause: "stand", accepted: true }])
-			expect(clockOf(between).standIn).toEqual(Option.some(2 * rules.pace))
+			expect(clockOf(between).standIn).toEqual(Option.some(2 * rules.think))
 
 			// Seat C is back: no stand-in is due, and its discard runs a fresh window clock.
 			expect(back.moves).toEqual([])
 			expect(absentOf(back.room)).toEqual(["B"])
 			expect(clockOf(back.room).standIn).toEqual(Option.none())
-			expect(sideDeadline(back.room)).toBe(rules.pace + 200 + rules.discard)
+			expect(sideDeadline(back.room)).toBe(rules.think + 200 + rules.discard)
 			expect(socketFate({ room: back.room, ...hashOfSeat("C") })).toBe("view")
 		}))
 
-	it("declines an offer for an absent seat one pace after it arrives, while the trade clock runs for present seats", () =>
+	it("declines an offer for an absent seat a while after it arrives, while the trade clock runs for present seats", () =>
 		run(
 			Effect.gen(function* () {
 				const base = yield* placed(["A", "B", "C"])
@@ -1084,7 +1111,7 @@ describe("absent seats", () => {
 			expect(mainTimer(declined.room)).toEqual({ kind: "running", deadline: 60_000 })
 		}))
 
-	it("declines a second offer for an absent seat one pace after that offer arrives, not after the first", () =>
+	it("declines a second offer for an absent seat a while after that offer arrives, not after the first", () =>
 		run(
 			Effect.gen(function* () {
 				const base = yield* placed(["A", "B", "C"])
@@ -1126,7 +1153,7 @@ describe("absent seats", () => {
 			expect(clockOf(first).standIn).toEqual(Option.some(rules.pace))
 			expect(clockOf(withdrawn).standIn).toEqual(Option.none())
 
-			// The second offer waits a whole pace from its own arrival.
+			// The second offer waits the whole pause from its own arrival.
 			expect(clockOf(second).standIn).toEqual(Option.some(rules.pace - 50 + rules.pace))
 			expect(after).toBe(rules.pace - 50 + rules.pace)
 			expect(declined.moves).toEqual([
@@ -1155,6 +1182,8 @@ describe("absent seats", () => {
 				Option.some({
 					key: { decision: "turn", seat: "A", mark: 0 },
 					next: Option.some(rules.pace),
+					considered: false,
+					opened: Option.none(),
 					asked: [],
 				}),
 			)
@@ -1190,7 +1219,7 @@ describe("absent seats", () => {
 				const base = yield* placed(["A", "B", "C"])
 				let room = yield* rolled(rig(base, { A: hand({ lumber: 16 }) }))
 				room = yield* away(room, ["A"])
-				yield* at(rules.pace + 100)
+				yield* at(rules.think + 100)
 
 				return yield* admit({ room: room, seat: "A", join: true })
 			}),
@@ -1251,7 +1280,7 @@ describe("absent seats", () => {
 			expect(socketFate({ room: reconnected.room, ...hashOfSeat("A") })).toBe("inactive")
 		}))
 
-	it("marks a seat absent when its placement clock runs out and plays its next placement at pace", () =>
+	it("marks a seat absent when its placement clock runs out and plays its next placement itself", () =>
 		run(
 			Effect.gen(function* () {
 				let room = yield* started(["A", "B", "C"])
@@ -1276,8 +1305,8 @@ describe("absent seats", () => {
 				mark: 5,
 			})
 			expect(clockOf(waiting).main).toEqual(Option.none())
-			expect(Array.getUnsafe(next.times, 0)).toBe(arrived + rules.pace)
-			expect(paced(next.times)).toBe(true)
+			expect(Array.getUnsafe(next.times, 0)).toBe(arrived + rules.think)
+			expect(paced(next)).toBe(true)
 			expect(next.moves.slice(0, 2)).toEqual([
 				{ seat: "A", kind: "place-settlement", cause: "bot", accepted: true },
 				{ seat: "A", kind: "place-road", cause: "bot", accepted: true },
@@ -1324,7 +1353,7 @@ const placedWith = Effect.fn(function* (players: ReadonlyArray<SeatId>, count: n
 })
 
 describe("bot seats", () => {
-	it("place at pace with no clock, then the player's own clock runs", () =>
+	it("place with no clock, then the player's own clock runs", () =>
 		run(
 			Effect.gen(function* () {
 				let room = yield* startedWith(["A"], 2)
@@ -1348,9 +1377,9 @@ describe("bot seats", () => {
 				{ decision: "placement", seats: ["B"], timer: { kind: "bot" } },
 			])
 
-			// Seats B, C, C and B place two pieces each, every one a pace after the last.
+			// Seats B, C, C and B place two pieces each, thinking over every one.
 			expect([...b.times, ...c.times, ...again.times]).toEqual(
-				Array.makeBy(8, index => (index + 1) * rules.pace),
+				Array.makeBy(8, index => (index + 1) * rules.think),
 			)
 			expect([...b.moves, ...c.moves, ...again.moves]).toEqual(
 				Array.flatMap(["B", "C", "C", "B"] as const, seat => [
@@ -1363,7 +1392,10 @@ describe("bot seats", () => {
 			expect(absentOf(again.room)).toEqual([])
 			expect(socketFate({ room: again.room, ...hashOfSeat("B") })).toBe("removed")
 			expect(Option.getOrThrow(mainOf(again.room)).seat).toBe("A")
-			expect(mainTimer(again.room)).toEqual({ kind: "running", deadline: 8 * rules.pace + 180_000 })
+			expect(mainTimer(again.room)).toEqual({
+				kind: "running",
+				deadline: 8 * rules.think + 180_000,
+			})
 		}))
 
 	it("roll and play their whole turn at pace as their own moves, and the next player's roll is clocked", () =>
@@ -1397,7 +1429,7 @@ describe("bot seats", () => {
 				{ decision: "roll", seats: ["B"], timer: { kind: "bot" } },
 			])
 			expect(Array.getUnsafe(times, 0)).toBe(arrived + rules.pace)
-			expect(paced(times)).toBe(true)
+			expect(paced({ moves, times })).toBe(true)
 
 			for (const seat of ["B", "C"] as const)
 				expect(
@@ -1456,10 +1488,10 @@ describe("bot seats", () => {
 				cause: "bot",
 				accepted: true,
 			})
-			expect(paced(played.times)).toBe(true)
+			expect(paced(played)).toBe(true)
 		}))
 
-	it("discard a pace into a seven's window that a present player keeps the clock of", () =>
+	it("discard a while into a seven's window that a present player keeps the clock of", () =>
 		run(
 			Effect.gen(function* () {
 				const base = yield* placedWith(["A"], 3)
@@ -1509,7 +1541,7 @@ describe("bot seats", () => {
 			expect(absentOf(own)).toEqual([])
 		}))
 
-	it("decline an offer that does not help them one pace apart, as their own moves, auto-closing once every seat declines", () =>
+	it("decline an offer that does not help them one at a time, as their own moves, auto-closing once every seat declines", () =>
 		run(
 			Effect.gen(function* () {
 				const base = yield* placedWith(["A"], 2)
@@ -1687,13 +1719,13 @@ describe("bot seats that trade", () => {
 		}
 	})
 
-	it("propose an open trade on the trade clock, confirm a pace after the player accepts, and play on", () =>
+	it("propose an open trade on the trade clock, confirm the player's acceptance once the offer has stood for a while, and play on", () =>
 		run(
 			Effect.gen(function* () {
 				const before = yield* asks
 				const offered = yield* alarm(before)
 				const time = yield* now
-				// Bot C declines one pace later via stand-in.
+				// Bot C declines via stand-in.
 				const cDeclined = yield* alarm(offered.room)
 				yield* at(time + 3_000)
 				const accepted = yield* answer(cDeclined.room, "accept")
@@ -1740,8 +1772,8 @@ describe("bot seats that trade", () => {
 			])
 			expect(sideDeadline(cDeclined.room)).toBe(time + rules.trade)
 
-			// Seat B confirms seat A's acceptance one pace later, transferring the cards.
-			expect(confirmedAt).toBe(time + 3_000 + rules.pace)
+			// Seat B confirms seat A's acceptance once it has thought, transferring the cards.
+			expect(confirmedAt).toBe(time + rules.hearing + rules.pace)
 			expect(confirmed.moves).toEqual([
 				{ seat: "B", kind: "confirm-trade", cause: "bot", accepted: true },
 			])
@@ -1750,8 +1782,99 @@ describe("bot seats that trade", () => {
 			expect(askedOf(confirmed.room)).toEqual(["B"])
 
 			// The grain was the last card of its city.
-			expect(after).toBe(time + 3_000 + 2 * rules.pace)
+			expect(after).toBe(time + rules.hearing + rules.pace + rules.think)
 			expect(next.moves).toEqual([{ seat: "B", kind: "build", cause: "bot", accepted: true }])
+		}))
+
+	/** Bot B's offer once bot C has accepted it, while player A still owes an answer. */
+	const acceptedByBot = Effect.gen(function* () {
+		const ready = yield* botTurn({ A: hand({ grain: 2 }), B: nearCity, C: hand({ grain: 3 }) })
+		const offered = yield* alarm(ready)
+		const opened = yield* now
+		const answered = yield* alarm(offered.room)
+
+		return { opened, room: answered.room }
+	})
+
+	it("confirm another bot's acceptance only after the player has had time to answer", () =>
+		run(
+			Effect.gen(function* () {
+				const { opened, room } = yield* acceptedByBot
+				const answeredAt = yield* now
+				const confirmed = yield* alarm(room)
+
+				return { opened, room, answeredAt, confirmed, after: yield* now }
+			}),
+		).then(({ opened, room, answeredAt, confirmed, after }) => {
+			expect(answeredAt).toBe(opened + rules.pace)
+			expect(
+				Option.map(offerOf(room), ({ responses }) =>
+					Array.map(responses, ({ seat, response }) => `${seat} ${response.kind}`),
+				),
+			).toEqual(Option.some(["A pending", "C accepted"]))
+			expect(after).toBe(opened + rules.hearing + rules.pace)
+			expect(confirmed.moves).toEqual([
+				{ seat: "B", kind: "confirm-trade", cause: "bot", accepted: true },
+			])
+		}))
+
+	it("wait as long when the player has already answered, and hardly at all once the time is over", () =>
+		run(
+			Effect.gen(function* () {
+				const { opened, room } = yield* acceptedByBot
+				yield* at(opened + 3_000)
+				const early = yield* Effect.flatMap(answer(room, "decline"), alarm)
+				const earlyAt = (yield* now) - opened
+
+				// Seat A alone may still answer, and does so late.
+				const offered = yield* Effect.flatMap(asks, alarm)
+				const time = yield* now
+				const declined = yield* alarm(offered.room)
+				yield* at(time + 9_000)
+				const late = yield* Effect.flatMap(answer(declined.room, "accept"), alarm)
+
+				return { early, earlyAt, late, lateAt: (yield* now) - time }
+			}),
+		).then(({ early, earlyAt, late, lateAt }) => {
+			expect(early.moves).toMatchObject([{ seat: "B", kind: "confirm-trade", accepted: true }])
+			expect(earlyAt).toBe(rules.hearing + rules.pace)
+			expect(late.moves).toMatchObject([{ seat: "B", kind: "confirm-trade", accepted: true }])
+			expect(lateAt).toBe(9_000 + rules.pace)
+		}))
+
+	it("leave a pause out of the time their offer has stood", () =>
+		run(
+			Effect.gen(function* () {
+				const { opened, room } = yield* acceptedByBot
+				const empty = pause({ room, now: opened + 2_000 })
+				yield* at(opened + 60_000)
+				const back = yield* admit({ room: empty, seat: "A", join: false })
+				const confirmed = yield* Effect.flatMap(answer(back.room, "decline"), alarm)
+
+				return { opened, confirmed, after: yield* now }
+			}),
+		).then(({ opened, confirmed, after }) => {
+			expect(confirmed.moves).toMatchObject([{ seat: "B", kind: "confirm-trade", accepted: true }])
+			expect(after).toBe(opened + 58_000 + rules.hearing + rules.pace)
+		}))
+
+	it("play on in a room stored before they waited longer over some moves", () =>
+		run(
+			Effect.gen(function* () {
+				const room = yield* asks
+				const written = yield* writeStored(room)
+
+				const older = Str.replace(/,"considered":false,"opened":\{[^{}]*\}/, "")(written)
+				const read = yield* readStored(Option.some(older))
+
+				if (read.kind !== "ready") throw new Error("Expected a stored room")
+
+				return { written, older, room, read: read.room }
+			}),
+		).then(({ written, older, room, read }) => {
+			expect(older).not.toBe(written)
+			expect(older).not.toContain('opened":{')
+			expect(clockOf(read)).toEqual(clockOf(room))
 		}))
 
 	it("make at most one offer a turn, whether the player declines, lets it run out, or counters badly, and through storage", () =>
@@ -1831,7 +1954,7 @@ describe("bot seats that trade", () => {
 			expect(askedOf(room)).toEqual(["B"])
 		}))
 
-	it("answer another bot's offer a pace after it arrives, with no trade clock when no present player owes it", () =>
+	it("answer another bot's offer a while after it arrives, with no trade clock when no present player owes it", () =>
 		run(
 			Effect.gen(function* () {
 				const base = yield* botTurn({ A: zero, B: nearCity, C: hand({ grain: 2, ore: 3 }) })
@@ -1856,7 +1979,7 @@ describe("bot seats that trade", () => {
 			])
 		}))
 
-	it("accept a player's fair offer a pace after it arrives, and confirming earns the turn bonus", () =>
+	it("accept a player's fair offer a while after it arrives, and confirming earns the turn bonus", () =>
 		run(
 			Effect.gen(function* () {
 				const fair = { give: one("grain"), receive: one("wool") }
@@ -2048,7 +2171,7 @@ describe("blocked trades", () => {
 			: Option.none()
 	}
 
-	it("ask nothing of the player who blocks, whose decline follows a pace later and looks like any other", () =>
+	it("ask nothing of the player who blocks, whose decline follows a while later and looks like any other", () =>
 		run(
 			Effect.gen(function* () {
 				const offered = yield* Effect.flatMap(table, room => blocks(room, "B", ["A"])).pipe(
@@ -2608,7 +2731,7 @@ describe("paused rooms", () => {
 						expect(early.moves).toEqual([])
 
 						yield* at(since + gap + before)
-						const due = yield* catchUp(back.room)
+						const due = yield* alarm(back.room)
 						expect(due.moves).toEqual(unpaused.moves)
 						expect(viewFor({ room: due.room, viewer: "C" })).toEqual(
 							viewFor({ room: unpaused.room, viewer: "C" }),
@@ -2739,7 +2862,13 @@ describe("alarm order", () => {
 			dueOf({
 				main: Option.none(),
 				side: Option.some(side),
-				bot: Option.some({ key, next: Option.some(4_000), asked: [] }),
+				bot: Option.some({
+					key,
+					next: Option.some(4_000),
+					asked: [],
+					considered: false,
+					opened: Option.none(),
+				}),
 				standIn: Option.none(),
 				idle: [],
 			}),
@@ -2748,7 +2877,13 @@ describe("alarm order", () => {
 			dueOf({
 				main: Option.none(),
 				side: Option.none(),
-				bot: Option.some({ key, next: Option.none(), asked: [] }),
+				bot: Option.some({
+					key,
+					next: Option.none(),
+					asked: [],
+					considered: false,
+					opened: Option.none(),
+				}),
 				standIn: Option.none(),
 				idle: [],
 			}),

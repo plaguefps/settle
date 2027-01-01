@@ -42,6 +42,7 @@ import {
 	clocksFor,
 	pause,
 	resume,
+	onlyBotWaits,
 	RoomClocks,
 	scaledClockRules,
 	wakeOf,
@@ -70,7 +71,7 @@ import { admit, arm, catchUp, handle, heuristicBot } from "./timeouts"
 const roomKey = "room"
 
 /**
- * Multiplies every decision clock and the bot's pace. Read only from the
+ * Multiplies every decision clock and the bot's pauses. Read only from the
  * worker's own environment, so no client can set it; unset or invalid keeps
  * the production clocks. Local journeys set it to run with short clocks.
  */
@@ -236,8 +237,9 @@ export const gameRoom = Effect.map(
 			 * The only writer of `RoomSnapshot` frames. The seat comes from the socket's own
 			 * attachment, and only while its credential is still the room's for that
 			 * seat: a removed seat's socket is closed and gets nothing more. So is an
-			 * absent seat's: every save is followed by a broadcast, so the event that
-			 * marks a seat absent closes its sockets for inactivity.
+			 * absent seat's: every save that changes what a seat sees is followed by a
+			 * broadcast, so the event that marks a seat absent closes its sockets for
+			 * inactivity.
 			 */
 			const sendViewOf = Effect.fn(function* (
 				socket: Cloudflare.WebSocket,
@@ -309,7 +311,8 @@ export const gameRoom = Effect.map(
 
 				yield* save(caught.room)
 
-				if (moved) {
+				// A bot that takes longer over its move shows nobody anything new.
+				if (moved && !onlyBotWaits({ before: room, after: caught.room })) {
 					yield* showPassed(caught.passed)
 					yield* broadcast
 				}

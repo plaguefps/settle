@@ -839,22 +839,25 @@ const lanes = {
 	async "forged-seat"(log) {
 		const { clients } = await openRoom(log, 3)
 		await startRoom(log, clients)
-		await playSetup(log, clients)
-		const [a, b] = clients
-		const roll = a.latest.stage.view.turn
-		check(log, "seat A holds a captured roll attempt", roll.kind === "awaiting-roll", {
+		// The room draws who rolls first, so the forger is any other seat.
+		const first = await playSetup(log, clients)
+		const roller = clients.find(client => client.seat === first)
+		const forger = clients.find(client => client !== roller)
+		const roll = roller.latest.stage.view.turn
+		check(log, "the first seat holds a captured roll attempt", roll.kind === "awaiting-roll", {
+			first,
 			turn: roll.kind,
 		})
-		const before = { version: versionOf(a), revision: revisionOf(a) }
+		const before = { version: versionOf(roller), revision: revisionOf(roller) }
 		const marks = marksOf(clients)
-		const { reply } = await submit(log, b, clients, roll.roll, "forged-roll")
+		const { reply } = await submit(log, forger, clients, roll.roll, "forged-roll")
 		const extra = await quiet(clients, marks)
-		const after = { version: versionOf(a), revision: revisionOf(a) }
+		const after = { version: versionOf(roller), revision: revisionOf(roller) }
 		check(
 			log,
-			"B receives Rejected wrong-seat",
+			"another seat that sends it receives Rejected wrong-seat",
 			reply.kind === "rejected" && reply.reason.kind === "wrong-seat",
-			{ reply },
+			{ forger: forger.seat, reply },
 		)
 		check(
 			log,
@@ -871,15 +874,20 @@ const lanes = {
 
 		const { reply: real } = await submit(
 			log,
-			a,
+			roller,
 			clients,
 			roll.roll,
-			"A rolls with the same captured attempt",
+			"the first seat rolls with the same captured attempt",
 		)
 
-		check(log, "A's own captured roll is still current and accepted", real.kind === "accepted", {
-			reply: real,
-		})
+		check(
+			log,
+			"the first seat's own captured roll is still current and accepted",
+			real.kind === "accepted",
+			{
+				reply: real,
+			},
+		)
 		await closeAll(clients)
 	},
 

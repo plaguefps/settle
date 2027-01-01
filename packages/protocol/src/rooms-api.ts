@@ -110,6 +110,19 @@ export class RoomsGroup extends HttpApiGroup.make("rooms")
 			error: refusals,
 		}),
 	)
+	.add(
+		/**
+		 * Takes the caller's seat in a finished game on to the room of the next one, with their name.
+		 * The host's first call creates that room, by the rules of this game. Nobody else can: until
+		 * then, and while the game runs, the answer is `no-room`. Calling it again changes nothing. It is
+		 * `moved` for a player whose account already took its seat there from another browser.
+		 */
+		HttpApiEndpoint.post("next", `/api/rooms/${code}/next`, {
+			params: { code: RoomCode },
+			success: ClaimedSeat,
+			error: refusals,
+		}),
+	)
 	.middleware(SameOrigin) {}
 
 /** The room HTTP endpoints. The server is built from it and the web client derived from it. */

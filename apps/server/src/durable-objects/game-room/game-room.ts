@@ -11,7 +11,9 @@ import {
 	maxClientFrame,
 	type Rejection,
 	removedClose,
+	type RoomCode,
 	type RoomRefusal,
+	type RoomSettings,
 	ServerFrame,
 	type ServerMessage,
 } from "@settle/protocol"
@@ -47,9 +49,12 @@ import {
 } from "./clock"
 import {
 	claimSeat,
+	followSeat,
 	createRoom,
 	drawColors,
 	Entropy,
+	handoverOf,
+	HandoverText,
 	heldSeat,
 	holds,
 	playersOf,
@@ -88,6 +93,11 @@ export type CreateOutcome = { readonly kind: "created" } | RoomRefusal
 export type ClaimOutcome =
 	| { readonly kind: "claimed"; readonly seat: SeatId; readonly fresh: boolean }
 	| RoomRefusal
+
+/** `handover` is a {@link HandoverText}. */
+export type HandoverOutcome = { readonly kind: "handover"; readonly handover: string } | RoomRefusal
+
+export type NextOutcome = { readonly kind: "next"; readonly code: RoomCode } | RoomRefusal
 
 export type AvatarOutcome = { readonly kind: "avatar"; readonly avatar: Avatar } | RoomRefusal
 
@@ -257,6 +267,9 @@ export const gameRoom = Effect.map(
 					settings: room.settings,
 					blocked: blockedBy({ room, seat: seat.seat }),
 				})
+
+				if (room.kind === "playing" && Option.isSome(room.next))
+					yield* send(socket, { kind: "next-room" })
 			})
 
 			/** Sends a socket the stored room as its seat sees it. */
@@ -323,7 +336,7 @@ export const gameRoom = Effect.map(
 
 			return {
 				/** `sender` is the creator, as {@link SenderText}. */
-				create: (hash: string, sender: string) =>
+				create: (hash: string, sender: string, settings: RoomSettings) =>
 					atomic(
 						Effect.gen(function* () {
 							const decoded = Schema.decodeOption(SecretHash)(hash)
@@ -342,6 +355,7 @@ export const gameRoom = Effect.map(
 								createRoom({
 									board,
 									colors,
+									settings,
 									hash: decoded.value,
 									sender: yield* readSender(sender),
 								}),
@@ -354,9 +368,15 @@ export const gameRoom = Effect.map(
 				/**
 				 * Claims the lowest free seat for `hash`. `held` holds the hash of every seat
 				 * cookie the request already carried, and `sender` who sent it, as {@link SenderText}.
-				 * A `probe` only asks which seat the request holds.
+				 * A `probe` only asks which seat the request holds. A `follow` comes from the finished game
+				 * with the secret it had there.
 				 */
-				claim: (hash: string, held: ReadonlyArray<string>, sender: string, probe: boolean) =>
+				claim: (
+					hash: string,
+					held: ReadonlyArray<string>,
+					sender: string,
+					kind: "claim" | "probe" | "follow",
+				) =>
 					atomic(
 						Effect.gen(function* () {
 							const decoded = Schema.decodeOption(Schema.Struct({ hash: SecretHash }))({ hash })
@@ -378,7 +398,9 @@ export const gameRoom = Effect.map(
 								),
 							}
 
-							const claimed = probe ? probeSeat(asked) : claimSeat(asked)
+							const claimed = { claim: claimSeat, probe: probeSeat, follow: followSeat }[kind](
+								asked,
+							)
 
 							if (Result.isFailure(claimed)) return claimed.failure satisfies ClaimOutcome
 
@@ -396,6 +418,60 @@ export const gameRoom = Effect.map(
 								seat: claimed.success.seat,
 								fresh: claimed.success.fresh,
 							} satisfies ClaimOutcome
+						}),
+					),
+
+				/** What the seat that one of `held` holds takes along to the next room. */
+				handover: (held: ReadonlyArray<string>) =>
+					atomic(
+						Effect.gen(function* () {
+							const read = yield* load
+
+							if (read.kind === "missing") return { kind: "no-room" } satisfies HandoverOutcome
+
+							if (read.kind === "unavailable")
+								return { kind: "room-unavailable" } satisfies HandoverOutcome
+
+							const handover = handoverOf({
+								room: read.room,
+								held: Array.getSomes(
+									Array.map(held, candidate => Schema.decodeOption(SecretHash)(candidate)),
+								),
+							})
+
+							if (Result.isFailure(handover)) return handover.failure satisfies HandoverOutcome
+
+							return {
+								kind: "handover",
+								handover: yield* Schema.encodeEffect(HandoverText)(handover.success).pipe(
+									Effect.orDie,
+								),
+							} satisfies HandoverOutcome
+						}),
+					),
+
+				/**
+				 * Makes the room at `code`, which the host just created, the one that follows this game, and
+				 * tells every seat. The first one stands, and is the answer to any later call.
+				 */
+				lead: (code: RoomCode) =>
+					atomic(
+						Effect.gen(function* () {
+							const read = yield* load
+
+							if (read.kind === "unavailable")
+								return { kind: "room-unavailable" } satisfies NextOutcome
+
+							if (read.kind === "missing" || read.room.kind !== "playing")
+								return { kind: "no-room" } satisfies NextOutcome
+
+							if (Option.isSome(read.room.next))
+								return { kind: "next", code: read.room.next.value } satisfies NextOutcome
+
+							yield* save({ ...read.room, next: Option.some(code) })
+							yield* broadcast
+
+							return { kind: "next", code } satisfies NextOutcome
 						}),
 					),
 

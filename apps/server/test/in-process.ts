@@ -265,11 +265,11 @@ const durableObject = (heard: (socket: Cloudflare.RawWebSocket) => Heard) => {
 }
 
 /**
- * The Backend worker and one GameRoom, running their real handlers in this process on the caller's
+ * The Backend worker and its GameRooms, running their real handlers in this process on the caller's
  * clock and scheduler. Faked: the Durable Object's storage, alarm, and sockets, its RPC stub, workerd's
  * `WebSocketPair` and 101 `Response`, and the source of random bytes.
  *
- * The room takes one event at a time, in the order they reached it. Seat A goes first in every game,
+ * What looks into a room, or wakes it, means the one created last. A room takes one event at a time, in the order they reached it. Seat A goes first in every game,
  * and the seats have the usual colors, so a test can script its opening and name its players.
  */
 export const inProcessRoom = Effect.gen(function* () {
@@ -315,66 +315,130 @@ export const inProcessRoom = Effect.gen(function* () {
 	)
 
 	const inbox = yield* Queue.unbounded<Effect.Effect<void>>()
+	const scope = yield* Effect.scope
 
-	const object = durableObject(socket => {
-		/** workerd still lists an ended socket while the room handles its end. */
-		const last = (event: Event<void, never>) =>
-			hear(room => event(room).pipe(Effect.ensuring(Effect.sync(() => object.forget(socket)))))
+	/** One Durable Object, and the events it takes. */
+	const makeRoom = Effect.gen(function* () {
+		const object = durableObject(socket => {
+			/** workerd still lists an ended socket while the room handles its end. */
+			const last = (event: Event<void, never>) =>
+				hear(room => event(room).pipe(Effect.ensuring(Effect.sync(() => object.forget(socket)))))
+
+			return {
+				message: frame =>
+					hear(room =>
+						drawing(
+							Predicate.isString(frame) && Str.includes('"kind":"start"')(frame) ? 0 : Infinity,
+							room.webSocketMessage(Cloudflare.fromWebSocket(socket), frame),
+						),
+					),
+				close: () => last(room => room.webSocketClose(Cloudflare.fromWebSocket(socket))),
+				error: () => last(room => room.webSocketError(Cloudflare.fromWebSocket(socket))),
+			}
+		})
+
+		const services = yield* Layer.buildWithScope(
+			Layer.mergeAll(
+				crypto,
+				// The bots' own choices, the same in every run.
+				Layer.succeed(Random.Random, random),
+				RuntimeContext.phantom,
+				Layer.succeed(
+					Cloudflare.DurableObjectState,
+					// SAFETY: the room reaches only the members the fake has; any other is undefined and throws.
+					Cloudflare.fromDurableObjectState(object.native as Cloudflare.NativeDurableObjectState),
+				),
+			),
+			scope,
+		)
+
+		const started = Effect.flatten(gameRoom).pipe(Effect.provideContext(services))
+
+		let handlers = yield* started
+
+		type Event<A, E, R = RuntimeContext> = (room: typeof handlers) => Effect.Effect<A, E, R>
+
+		const hear = <E>(event: Event<void, E>) =>
+			Queue.offerUnsafe(inbox, event(handlers).pipe(Effect.provideContext(services), Effect.orDie))
+
+		const ask = <A, E>(
+			event: Event<A, E, RuntimeContext | Cloudflare.DurableObjectState | Scope.Scope>,
+		) =>
+			Effect.gen(function* () {
+				const answer = yield* Deferred.make<A, E>()
+
+				yield* Queue.offer(
+					inbox,
+					event(handlers).pipe(
+						Effect.scoped,
+						Effect.provideContext(services),
+						Deferred.into(answer),
+						Effect.asVoid,
+					),
+				)
+
+				return yield* Deferred.await(answer)
+			})
 
 		return {
-			message: frame =>
-				hear(room =>
-					drawing(
-						Predicate.isString(frame) && Str.includes('"kind":"start"')(frame) ? 0 : Infinity,
-						room.webSocketMessage(Cloudflare.fromWebSocket(socket), frame),
-					),
-				),
-			close: () => last(room => room.webSocketClose(Cloudflare.fromWebSocket(socket))),
-			error: () => last(room => room.webSocketError(Cloudflare.fromWebSocket(socket))),
+			object,
+			stub: {
+				create: (...args: Parameters<typeof handlers.create>) =>
+					ask(room => drawing(1, room.create(...args))),
+				claim: (...args: Parameters<typeof handlers.claim>) => ask(room => room.claim(...args)),
+				handover: (...args: Parameters<typeof handlers.handover>) =>
+					ask(room => room.handover(...args)),
+				lead: (...args: Parameters<typeof handlers.lead>) => ask(room => room.lead(...args)),
+				avatar: (...args: Parameters<typeof handlers.avatar>) => ask(room => room.avatar(...args)),
+				fetch: (request: HttpServerRequest) =>
+					ask(room => room.fetch.pipe(Effect.provideService(HttpServerRequest, request))),
+			},
+			/** Wakes it, as workerd does at the alarm's time. */
+			wake: Effect.suspend(() => {
+				object.clearAlarm()
+
+				return ask(room => room.alarm())
+			}),
+			/** It sleeps, and wakes with `room` stored. */
+			wakeWith: (room: RoomState) =>
+				Effect.gen(function* () {
+					const text = yield* writeStored(room)
+					object.put(text)
+					handlers = yield* started
+					yield* ask(woken => woken.alarm())
+				}),
 		}
 	})
 
-	const services = yield* Layer.build(
-		Layer.mergeAll(
-			crypto,
-			// The bots' own choices, the same in every run.
-			Layer.succeed(Random.Random, random),
-			RuntimeContext.phantom,
-			Layer.succeed(
-				Cloudflare.DurableObjectState,
-				// SAFETY: the room reaches only the members the fake has; any other is undefined and throws.
-				Cloudflare.fromDurableObjectState(object.native as Cloudflare.NativeDurableObjectState),
-			),
-		),
-	)
+	type Room = Effect.Success<typeof makeRoom>
 
-	const started = Effect.flatten(gameRoom).pipe(Effect.provideContext(services))
+	const rooms = new Map<string, Room>()
 
-	let handlers = yield* started
-
-	type Event<A, E, R = RuntimeContext> = (room: typeof handlers) => Effect.Effect<A, E, R>
-
-	const hear = <E>(event: Event<void, E>) =>
-		Queue.offerUnsafe(inbox, event(handlers).pipe(Effect.provideContext(services), Effect.orDie))
-
-	const ask = <A, E>(
-		event: Event<A, E, RuntimeContext | Cloudflare.DurableObjectState | Scope.Scope>,
-	) =>
+	/**
+	 * The room at `code`, made when it is first asked for. It is made among the events, and not in
+	 * the request that asks: a room keeps the context it starts in.
+	 */
+	const roomAt = (code: string) =>
 		Effect.gen(function* () {
-			const answer = yield* Deferred.make<A, E>()
+			const answer = yield* Deferred.make<Room>()
 
 			yield* Queue.offer(
 				inbox,
-				event(handlers).pipe(
-					Effect.scoped,
-					Effect.provideContext(services),
-					Deferred.into(answer),
-					Effect.asVoid,
-				),
+				Effect.suspend(() =>
+					Option.match(Option.fromUndefinedOr(rooms.get(code)), {
+						onSome: room => Effect.succeed(room),
+						onNone: () => Effect.tap(makeRoom, room => Effect.sync(() => rooms.set(code, room))),
+					}),
+				).pipe(Deferred.into(answer), Effect.asVoid),
 			)
 
 			return yield* Deferred.await(answer)
 		})
+
+	/** The room created last, which a play looks into. */
+	let latest = Option.none<Room>()
+
+	const current = () => Option.getOrThrowWith(latest, () => new Error("No room was created yet"))
 
 	const events = yield* Queue.take(inbox).pipe(
 		Effect.flatten,
@@ -382,22 +446,30 @@ export const inProcessRoom = Effect.gen(function* () {
 		Effect.forkScoped({ startImmediately: true }),
 	)
 
-	let named = Option.none<string>()
+	const services = yield* Layer.build(
+		Layer.mergeAll(crypto, Layer.succeed(Random.Random, random), RuntimeContext.phantom),
+	)
 
 	const { fetch } = yield* workerRoutes(
 		{
 			getByName: code => {
-				const only = Option.getOrElse(named, () => code)
-
-				if (only !== code) throw new Error(`Only room ${only} runs here, not ${code}`)
-				named = Option.some(only)
+				const stub = Effect.map(roomAt(code), room => room.stub)
 
 				return {
-					create: (hash, sender) => ask(room => drawing(1, room.create(hash, sender))),
-					claim: (hash, held, sender, probe) => ask(room => room.claim(hash, held, sender, probe)),
-					avatar: key => ask(room => room.avatar(key)),
-					fetch: request =>
-						ask(room => room.fetch.pipe(Effect.provideService(HttpServerRequest, request))),
+					create: (...args) =>
+						Effect.gen(function* () {
+							const room = yield* roomAt(code)
+							const outcome = yield* room.stub.create(...args)
+
+							if (outcome.kind === "created") latest = Option.some(room)
+
+							return outcome
+						}),
+					claim: (...args) => Effect.flatMap(stub, room => room.claim(...args)),
+					handover: (...args) => Effect.flatMap(stub, room => room.handover(...args)),
+					lead: (...args) => Effect.flatMap(stub, room => room.lead(...args)),
+					avatar: (...args) => Effect.flatMap(stub, room => room.avatar(...args)),
+					fetch: request => Effect.flatMap(stub, room => room.fetch(request)),
 				}
 			},
 		},
@@ -414,22 +486,17 @@ export const inProcessRoom = Effect.gen(function* () {
 			fetch.pipe(Effect.provideContext(services)),
 		),
 		/** When the Durable Object wakes by itself, if an alarm is set. */
-		alarm: object.alarm,
+		alarm: () => Option.flatMap(latest, ({ object }) => object.alarm()),
 		/** Wakes it, as workerd does at the alarm's time. */
-		wake: Effect.suspend(() => {
-			object.clearAlarm()
-
-			return ask(room => room.alarm())
-		}),
+		wake: Effect.suspend(() => current().wake),
 		/** The room as the Durable Object stored it. */
-		stored: Effect.suspend(() => readStored(object.stored())),
+		stored: Effect.suspend(() =>
+			latest.pipe(
+				Option.flatMap(({ object }) => object.stored()),
+				readStored,
+			),
+		),
 		/** The Durable Object sleeps, and wakes with `room` stored: a state play reaches only by chance. */
-		wakeWith: (room: RoomState) =>
-			Effect.gen(function* () {
-				const text = yield* writeStored(room)
-				object.put(text)
-				handlers = yield* started
-				yield* ask(woken => woken.alarm())
-			}),
+		wakeWith: (room: RoomState) => Effect.suspend(() => current().wakeWith(room)),
 	}
 })

@@ -7,9 +7,11 @@ import { Dialog } from "effect/ui/kit"
 import { Message } from "../../app/message"
 import { type People } from "../../app/people"
 import { TurnStatus } from "../../app/refs"
-import { pointsOf } from "../../app/table/screen"
+import { EnterNextRoom } from "../../app/root"
+import { pointsOf, type Screen } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
 import { nameFor } from "../../lib/wording"
+import { pressable } from "../ui/pressable"
 import { button, focusRing } from "../ui/styles"
 import { winnerText } from "./turn-status"
 
@@ -40,7 +42,16 @@ const standing = (view: PlayerView) => {
 	)
 }
 
+type NextGameInput = { readonly next: Screen["next"]; readonly h: Html.H<Message> }
+
+const nextLabel = ({ next, h }: NextGameInput) => {
+	if (h.isRunning(EnterNextRoom)) return next.ready ? "Joining…" : "Opening a new room…"
+
+	return next.ready ? "Join the new room" : "Play again"
+}
+
 type FinalScoreInput = {
+	readonly next: Screen["next"]
 	readonly view: PlayerView
 	readonly people: People
 	readonly open: boolean
@@ -49,6 +60,7 @@ type FinalScoreInput = {
 
 /** The end of the game: who won, how everyone stood, and the way to the next one. */
 export const finalScore = ({
+	next,
 	view,
 	people: { names, shortNames, color },
 	open,
@@ -134,15 +146,51 @@ export const finalScore = ({
 												)
 										}),
 									),
+								...(next.allowed
+									? []
+									: [
+											h.p
+												.key("next-game")
+												.id("next-game")
+												.class(cn("text-center text-balance text-soft"))
+												.children(
+													"The host can start another game. You will join it automatically.",
+												),
+										]),
+								...next.problem.pipe(
+									Option.map(problem =>
+										h.p
+											.key("next-problem")
+											.id("next-problem")
+											.attr("role", "alert")
+											.class(cn("max-w-90 text-center text-balance"))
+											.children(problem),
+									),
+									Option.toArray,
+								),
 								h.div.class(cn("flex flex-wrap items-center justify-center gap-2.5")).children(
-									h.a
-										.id("play-again")
-										.attr("href", "/")
-										.class(button({ tone: "main" }))
-										.children("Play again"),
+									...(next.allowed
+										? [
+												pressable({
+													element: h.button
+														.key("play-again")
+														.id("play-again")
+														.class(button({ tone: "main" })),
+													disabled: next.busy,
+													onPress: Message.ClickedPlayAgain(),
+												}).children(nextLabel({ next, h })),
+											]
+										: []),
 									dialog
 										.close(h.button.id("see-board").class(button({ tone: "quiet", size: "tight" })))
 										.children("See the board"),
+									// Loading the home page closes this tab's socket, so the next game does not take it along.
+									h.a
+										.key("go-home")
+										.id("go-home")
+										.attr("href", "/")
+										.class(button({ tone: "quiet", size: "tight" }))
+										.children("Go home"),
 								),
 							),
 					),

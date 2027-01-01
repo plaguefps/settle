@@ -322,7 +322,15 @@ export const tableSection = <R = never>({ screen, banner, corner, clock, h }: Ta
 			corner,
 			flyingCards({ screen, h }),
 			...(table.kind === "playing"
-				? [finalScore({ view: table.view, people: screen.people, open: ui.scoreOpen, h })]
+				? [
+						finalScore({
+							next: screen.next,
+							view: table.view,
+							people: screen.people,
+							open: ui.scoreOpen,
+							h,
+						}),
+					]
 				: []),
 		)
 }

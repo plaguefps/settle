@@ -16,8 +16,9 @@ import {
 	RoomsApi,
 	SameOrigin,
 	seatCookie,
+	standardSettings,
 } from "@settle/protocol"
-import { Effect, Layer, Option, Result, Schema, Scope, String as Str } from "effect"
+import { Array, Effect, Layer, Option, Result, Schema, Scope, String as Str } from "effect"
 import * as FileSystem from "effect/FileSystem"
 import { HttpApiBuilder, HttpApiSecurity } from "effect/http-api"
 import * as Etag from "effect/http/Etag"
@@ -34,8 +35,9 @@ import { type Accounts, makeAccounts } from "./auth/accounts"
 import { randomGuestName } from "./auth/guest-name"
 import { avatarType, avatarUrl, profileOf, SenderText } from "./auth/profile"
 import GameRoom, { clockScale } from "./durable-objects/game-room/game-room"
+import { HandoverText, host } from "./durable-objects/game-room/room-state"
 import { accountsDatabase } from "./persistence/accounts-database"
-import { heldHashes } from "./seat-cookies"
+import { heldHashes, heldSecrets } from "./seat-cookies"
 import {
 	type Crypto,
 	cryptoLayer,
@@ -106,7 +108,9 @@ const sameOrigin = Layer.succeed(SameOrigin, httpEffect =>
 export type Rooms = {
 	readonly getByName: (
 		code: string,
-	) => Cloudflare.DurableObjectStub<Pick<GameRoom, "create" | "claim" | "avatar">>
+	) => Cloudflare.DurableObjectStub<
+		Pick<GameRoom, "create" | "claim" | "handover" | "lead" | "avatar">
+	>
 }
 
 /** How long Discord may take to hand over a picture. */
@@ -142,7 +146,7 @@ export const workerRoutes = Effect.fnUntraced(function* (rooms: Rooms, accounts:
 					const secret = yield* randomSecret
 					const hash = yield* hashSecret(secret)
 					const from = yield* sender
-					const outcome = yield* rooms.getByName(code).create(hash, from)
+					const outcome = yield* rooms.getByName(code).create(hash, from, standardSettings)
 
 					if (outcome.kind !== "created") return yield* refusalError(outcome)
 					yield* withSeat(code, secret)
@@ -160,7 +164,10 @@ export const workerRoutes = Effect.fnUntraced(function* (rooms: Rooms, accounts:
 					const secret = yield* randomSecret
 					const hash = yield* hashSecret(secret)
 					const from = yield* sender
-					const outcome = yield* rooms.getByName(code).claim(hash, held, from, body.value.probe)
+
+					const outcome = yield* rooms
+						.getByName(code)
+						.claim(hash, held, from, body.value.probe ? "probe" : "claim")
 
 					if (outcome.kind !== "claimed") return yield* refusalError(outcome)
 
@@ -168,6 +175,65 @@ export const workerRoutes = Effect.fnUntraced(function* (rooms: Rooms, accounts:
 					if (outcome.fresh) yield* withSeat(code, secret)
 
 					return { code, seat: outcome.seat }
+				}),
+			)
+			.handle("next", ({ params: { code }, request }) =>
+				Effect.gen(function* () {
+					const held = yield* heldSecrets(request.headers)
+					const finished = rooms.getByName(code)
+					const outcome = yield* finished.handover(Array.map(held, ({ hash }) => hash))
+
+					if (outcome.kind !== "handover") return yield* refusalError(outcome)
+
+					const {
+						seat,
+						hash,
+						sender: seated,
+						settings,
+						next,
+					} = yield* Schema.decodeEffect(HandoverText)(outcome.handover).pipe(Effect.orDie)
+
+					const isHost = seat === host
+					const from = yield* Schema.encodeEffect(SenderText)(seated).pipe(Effect.orDie)
+
+					/**
+					 * The caller's seat in the room at `code`. Their secret comes along, so two tabs of one
+					 * browser, or a request sent twice, get the same seat. The host creates the room if it is
+					 * not there, also when it was deleted since.
+					 */
+					const enter = Effect.fnUntraced(function* (code: RoomCode) {
+						const room = rooms.getByName(code)
+
+						if (isHost) {
+							const created = yield* room.create(hash, from, settings)
+
+							if (created.kind === "created") return host
+
+							if (created.kind !== "room-exists") return yield* refusalError(created)
+						}
+
+						const claimed = yield* room.claim(hash, [], from, "follow")
+
+						return claimed.kind === "claimed" ? claimed.seat : yield* refusalError(claimed)
+					})
+
+					const offered = Option.isSome(next) ? next.value : yield* randomRoomCode
+					const offeredSeat = yield* enter(offered)
+
+					// The others hear of the room only once it is there. One that another tab of the host
+					// created first stands, and this one is deleted like any room nobody is in.
+					const led = Option.isSome(next)
+						? ({ kind: "next", code: offered } as const)
+						: yield* finished.lead(offered)
+
+					if (led.kind !== "next") return yield* refusalError(led)
+					const taken = led.code === offered ? offeredSeat : yield* enter(led.code)
+
+					// The handover is of a seat that one of these secrets holds.
+					const { secret } = Option.getOrThrow(Array.findFirst(held, mine => mine.hash === hash))
+					yield* withSeat(led.code, secret)
+
+					return { code: led.code, seat: taken }
 				}),
 			),
 	)

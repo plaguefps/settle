@@ -223,6 +223,7 @@ const serverMessages: readonly ServerMessage[] = [
 		],
 	},
 	{ kind: "accepted", id: 7 },
+	{ kind: "next-room" },
 	{ kind: "rejected", id: Option.none(), reason: { kind: "malformed" } },
 	{ kind: "rejected", id: Option.some(8), reason: { kind: "wrong-seat" } },
 	{ kind: "rejected", id: Option.some(9), reason: { kind: "setup", reason: { kind: "stale" } } },

@@ -35,11 +35,11 @@ import {
 	Millis,
 	type Rejection,
 	type RoomRefusal,
+	RoomCode,
 	RoomSettings,
 	RoomVersion,
 	type RoomStage,
 	type SeatProfile,
-	standardSettings,
 } from "@settle/protocol"
 import {
 	Array,
@@ -54,7 +54,7 @@ import {
 } from "effect"
 import { Mac } from "effect/crypto"
 import { renumbered } from "../../auth/guest-name"
-import { avatarKey, Profile, type Sender } from "../../auth/profile"
+import { avatarKey, Profile, Sender } from "../../auth/profile"
 import { absentOf, blockedBy, idleClock, openOffer, RoomClock } from "./clock"
 
 /** Uniform server randomness service interface. */
@@ -167,6 +167,8 @@ export const Playing = Schema.Struct({
 	kind: Schema.Literal("playing"),
 	...roomFields,
 	game: Game,
+	/** The room the host opened for the next game, once this one is over. */
+	next: Schema.Option(RoomCode),
 	action: Schema.Option(LastAction),
 	clock: RoomClock,
 	absent: Absent,
@@ -220,15 +222,22 @@ const next = (version: RoomVersion) => version + 1
 type CreateRoomInput = {
 	readonly board: Board
 	readonly colors: SeatColors
+	readonly settings: RoomSettings
 	readonly hash: SecretHash
 	readonly sender: Sender
 }
 
-export const createRoom = ({ board, colors, hash, sender }: CreateRoomInput): RoomState => ({
+export const createRoom = ({
+	board,
+	colors,
+	settings,
+	hash,
+	sender,
+}: CreateRoomInput): RoomState => ({
 	kind: "lobby",
 	version: 0,
 	emptySince: Option.none(),
-	settings: standardSettings,
+	settings,
 	colors,
 	board,
 	seats: [{ kind: "player", seat: host, hash, blocked: [], ...sender }],
@@ -345,6 +354,19 @@ export const claimSeat = ({
 }
 
 /**
+ * Claims a seat for a player who comes from the finished game with the secret they had there. A page
+ * may ask for it by itself, so unlike {@link claimSeat} it never takes the account's seat over.
+ */
+export const followSeat = ({
+	room,
+	hash,
+	sender,
+}: Omit<ClaimSeatInput, "held">): Result.Result<ClaimedSeat, RoomRefusal> =>
+	Option.isNone(seatOf({ room, hash })) && Option.isSome(accountSeat({ room, sender }))
+		? Result.fail({ kind: "moved" })
+		: claimSeat({ room, hash, held: [hash], sender })
+
+/**
  * Answers a tab that asks by itself why its socket fails. It changes nothing: a
  * tab left open on one device must not take the seat back from another.
  */
@@ -422,6 +444,46 @@ export const heldSeat = ({
 		? Result.fail({ kind: "ambiguous-seat" })
 		: Result.succeed(Array.head(seats))
 }
+
+/** What a seat of a finished game takes along to the room of the next one. */
+export const Handover = Schema.Struct({
+	seat: SeatId,
+	/** The seat's credential, which holds its seat in the next room too. */
+	hash: SecretHash,
+	sender: Sender,
+	settings: RoomSettings,
+	/** The next room, or none while the host has yet to create it. */
+	next: Schema.Option(RoomCode),
+})
+
+export type Handover = typeof Handover.Type
+
+/** A handover as text: an RPC to a Durable Object carries only plain data. */
+export const HandoverText = Handover.pipe(Schema.toCodecJson, Schema.fromJsonString)
+
+/** The handover of the seat that `held` belongs to. Only the host gets one before there is a next room. */
+export const handoverOf = ({ room, held }: HeldSeatLookup): Result.Result<Handover, RoomRefusal> =>
+	Result.flatMap(heldSeat({ room, held }), (seat): Result.Result<Handover, RoomRefusal> => {
+		const player = Array.findFirst(playersOf(room), player => Option.contains(seat, player.seat))
+
+		if (Option.isNone(player)) return Result.fail({ kind: "no-seat" })
+
+		if (
+			room.kind !== "playing" ||
+			room.game.progress.kind !== "finished" ||
+			(Option.isNone(room.next) && player.value.seat !== host)
+		)
+			return Result.fail({ kind: "no-room" })
+		const { hash, account, profile } = player.value
+
+		return Result.succeed({
+			seat: player.value.seat,
+			hash,
+			sender: { account, profile },
+			settings: room.settings,
+			next: room.next,
+		})
+	})
 
 const isSetupAttempt = Schema.is(SetupAttempt)
 
@@ -643,6 +705,7 @@ export const step = ({ room, seat, message }: StepInput): Result.Result<RoomStat
 					action: Option.none(),
 					clock: room.clock,
 					absent: room.absent,
+					next: Option.none(),
 				}),
 		})
 	}

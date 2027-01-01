@@ -99,7 +99,13 @@ const playBotGame = ({ seats, seed, settings }: BotGameConfig) =>
 
 		const lobby = Array.reduce(
 			seats.slice(1),
-			createRoom({ board, colors: standardColors, hash: hashOf("A"), sender: guest }),
+			createRoom({
+				board,
+				colors: standardColors,
+				settings: standardSettings,
+				hash: hashOf("A"),
+				sender: guest,
+			}),
 			(room, seat) => unwrap(claimSeat({ room, hash: hashOf(seat), held: [], sender: guest })).room,
 		)
 
@@ -313,6 +319,7 @@ describe("bot input", () => {
 		const room: RoomState = createRoom({
 			board,
 			colors: standardColors,
+			settings: standardSettings,
 			hash: hashOf("A"),
 			sender: guest,
 		})
@@ -408,7 +415,13 @@ const playIdleGame = ({ seats, seed, rejoins }: IdleGameConfig) => {
 
 		const lobby = Array.reduce(
 			seats.slice(1),
-			createRoom({ board, colors: standardColors, hash: hashOf("A"), sender: guest }),
+			createRoom({
+				board,
+				colors: standardColors,
+				settings: standardSettings,
+				hash: hashOf("A"),
+				sender: guest,
+			}),
 			(room, seat) => unwrap(claimSeat({ room, hash: hashOf(seat), held: [], sender: guest })).room,
 		)
 
@@ -574,6 +587,7 @@ const playSoloGame = ({ bots, seed }: SoloGameConfig) =>
 		let room: RoomState = createRoom({
 			board,
 			colors: standardColors,
+			settings: standardSettings,
 			hash: hashOf("A"),
 			sender: guest,
 		})

@@ -560,7 +560,12 @@ const openRoom = async (log, count) => {
 	return { code: created.code, cookies, clients }
 }
 
-const startRoom = (log, clients) => send(log, clients[0], clients, { kind: "start", id: nextId++ })
+const startRoom = (log, clients) =>
+	send(log, clients[0], clients, {
+		kind: "start",
+		id: nextId++,
+		settings: clients[0].latest.settings,
+	})
 
 /** Plays the whole placement, and says which seat the room drew to go first. */
 const playSetup = async (log, clients) => {

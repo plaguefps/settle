@@ -208,10 +208,13 @@ export const AppModel = Schema.Struct({
 	pending: Schema.Option(MessageId),
 	/** The last start the host asked for. While it is `pending`, the rules stay as they were asked for. */
 	starting: Schema.Option(MessageId),
-	/** The settings the host is choosing, until a view shows that the room has them and nothing asks for others. */
+	/** The settings the host chose, until the room has them. The page shows them at once, and a start carries them. */
 	settingsDraft: Schema.Option(RoomSettings),
-	/** The settings the pending action asks for, when it changes them. */
-	configuring: Schema.Option(RoomSettings),
+	/**
+	 * The settings on their way to the room, which shows them to everyone else. They are never
+	 * `pending`: nothing the host does waits for the answer but the next settings.
+	 */
+	sharing: Schema.Option(Schema.Struct({ id: MessageId, settings: RoomSettings })),
 	/** The value under each finger the host has on a slider, which is no choice until they let go of it. */
 	sliding: Schema.Array(Schema.Struct({ setting: SliderSetting, value: Schema.Int })),
 	/** The sliders whose touch was cancelled, and which may still report moves and a release of it. */
@@ -244,7 +247,7 @@ const noNextRoom = { ready: false, problem: Option.none() } as const
 const noRefusals = { unopened: 0, confirmed: false }
 
 /** The host chooses nothing. The page shows the settings the room last sent. */
-const noChoice = { settingsDraft: Option.none(), configuring: Option.none() } as const
+const noChoice = { settingsDraft: Option.none(), sharing: Option.none() } as const
 
 /** The same for a tab that lost its socket, where no slider moves any more. */
 const noSettings = { ...noChoice, sliding: [], cancelled: [] } as const
@@ -736,8 +739,6 @@ const rejectionText = (reason: Rejection, held: AppModel["held"]) =>
 				}),
 			"not-removable": () => "Only another taken seat can be removed.",
 			"not-guest": () => "You go by your account's name.",
-			"settings-changed": () =>
-				"The rules changed just before you started. Check them, then start again.",
 			full: () => "Every seat in this room is taken, so no bot can join.",
 			roster: () =>
 				Option.match(held, {
@@ -779,7 +780,7 @@ const seated = (step: Next, seat: SeatId) =>
  * abandoned, never resent; the notice says so beside the lost connection.
  */
 const lostText = (model: AppModel) =>
-	Option.isSome(model.pending)
+	Option.isSome(model.pending) || Option.isSome(model.sharing)
 		? "Connection lost. Reconnecting. Your last action got no reply and will not be resent; the board will show whether it applied."
 		: "Connection lost. Reconnecting."
 
@@ -844,23 +845,24 @@ export const mayConfigure = ({ connection, held, pending, starting }: AppModel) 
 	Option.exists(held, ({ stage }) => stage.kind === "lobby" && stage.viewer === host)
 
 /**
- * Asks the room for the settings the host chose, unless it has them. While
- * another action awaits its answer the choice waits too, and the answer sends it.
+ * Sends the room the settings the host chose, unless it has them, for the others to see. One
+ * request at a time: a choice made meanwhile goes out with the answer, so a held key sends few.
  */
-const configure = (step: Next) => {
-	const { settingsDraft, pending, held } = step.model
+const share = (step: Next) => {
+	const { settingsDraft, sharing, held, nextId: id } = step.model
 
-	if (Option.isNone(settingsDraft) || Option.isSome(pending) || !mayConfigure(step.model))
+	if (Option.isNone(settingsDraft) || Option.isSome(sharing) || !mayConfigure(step.model))
 		return step
 	const settings = settingsDraft.value
 
 	return Option.exists(held, held => settingsEqual(held.settings, settings))
 		? step.evolve(noChoice)
-		: send(step.evolve({ configuring: Option.some(settings) }), id => ({
-				kind: "configure",
-				id,
-				settings,
-			}))
+		: step
+				.evolve({ nextId: id + 1, sharing: Option.some({ id, settings }) })
+				.run(
+					SendFrame.make({ message: { kind: "configure", id, settings } }),
+					AwaitReply.make({ id }),
+				)
 }
 
 /** Changes the settings the host chose. A value still under their finger is no part of them. */
@@ -869,8 +871,9 @@ const choose = (step: Next, change: (chosen: RoomSettings) => RoomSettings) =>
 		onNone: () => step,
 		onSome: ({ settings }) =>
 			mayConfigure(step.model)
-				? configure(
+				? share(
 						step.evolve({
+							placementError: Option.none(),
 							settingsDraft: Option.some(
 								change(chosenSettings({ model: step.model, room: settings })),
 							),
@@ -1074,9 +1077,10 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 			settings =>
 				snapshot.stage.kind === "lobby" &&
 				(!settingsEqual(settings, snapshot.settings) ||
-					// A request for other settings is still on its way, and would undo this choice.
-					Option.exists(model.configuring, asked => !settingsEqual(asked, settings))),
+					// Other settings are still on their way, and would undo this choice.
+					Option.exists(model.sharing, sent => !settingsEqual(sent.settings, settings))),
 		),
+		sharing: Option.filter(() => snapshot.stage.kind === "lobby"),
 		sliding: sliding => (snapshot.stage.kind === "lobby" ? sliding : []),
 		// The names stand once the game starts.
 		renaming: Option.filter(() => snapshot.stage.kind === "lobby"),
@@ -1176,6 +1180,10 @@ const sameStatus = (held: RoomSnapshot, incoming: RoomSnapshot) =>
 
 const reply = (model: AppModel, id: Option.Option<number>) =>
 	Option.isSome(id) && Option.exists(model.pending, pending => pending === id.value)
+
+/** Whether `id` is the request that shares the host's settings. */
+const shares = (model: AppModel, id: Option.Option<number>) =>
+	Option.isSome(id) && Option.exists(model.sharing, sent => sent.id === id.value)
 
 /** Plays one sound at the volume now, if there is anything to hear. */
 const audition = (sound: SoundSettings) => (isAudible(sound) ? [TryVolume.make()] : [])
@@ -1412,7 +1420,7 @@ export const updateApp = AppDef.update({
 		return send($.evolve({ notice: Option.none(), starting: Option.some($.model.nextId) }), id => ({
 			kind: "start",
 			id,
-			settings: Option.some(settings),
+			settings: chosenSettings({ model: $.model, room: settings }),
 		}))
 	},
 	ClickedRemove: ($, { seat }) =>
@@ -1670,25 +1678,23 @@ export const updateApp = AppDef.update({
 			case "snapshot":
 				return receive($, message)
 			case "accepted": {
-				if (!reply(model, Option.some(message.id))) return model
+				if (Option.isSome(model.sharing) && shares(model, Option.some(message.id))) {
+					const { settings } = model.sharing.value
 
-				const answered = $.evolve({
-					pending: Option.none(),
-					configuring: Option.none(),
-					// The room has the settings asked for now, even where the view that shows them has yet to come.
-					held: Option.map(held => ({
-						...held,
-						settings: Option.getOrElse(model.configuring, () => held.settings),
-					})),
-				})
+					// The room has these settings now, even where the view that shows them has yet to come.
+					return share(
+						$.evolve({
+							sharing: Option.none(),
+							held: Option.map(held => ({ ...held, settings })),
+						}),
+					)
+				}
+
+				if (!reply(model, Option.some(message.id))) return model
+				const answered = $.evolve({ pending: Option.none() })
 
 				// A host who is choosing settings stays on the control they are using.
-				if (
-					Option.isSome(model.configuring) ||
-					Option.isSome(model.settingsDraft) ||
-					model.sliding.length > 0
-				)
-					return configure(answered)
+				if (Option.isSome(model.settingsDraft) || model.sliding.length > 0) return answered
 
 				return answered.run(
 					...model.held.pipe(
@@ -1699,20 +1705,17 @@ export const updateApp = AppDef.update({
 			}
 
 			case "rejected": {
-				// A rejection without an id answers the one pending action: the room could not read it.
-				const answers = reply(model, message.id) || Option.isNone(message.id)
+				// A rejection without an id answers whatever waits: the room could not read it.
+				const unnamed = Option.isNone(message.id)
+				const everything = unnamed || message.reason.kind === "room-unavailable"
 
-				const refused = {
-					placementError: Option.some(rejectionText(message.reason, model.held)),
-				}
+				const answered =
+					everything || reply(model, message.id) ? $.evolve({ pending: Option.none() }) : $
 
-				// Settings chosen while another action waited were not refused with it, so they go out now.
-				const answered = () =>
-					Option.isNone(model.configuring) && message.reason.kind !== "room-unavailable"
-						? configure($.evolve({ pending: Option.none() }))
-						: $.evolve({ pending: Option.none(), ...noSettings })
-
-				const settled = (answers ? answered() : $).evolve(refused)
+				// Settings chosen before a refused start were not refused with it, so they go out now.
+				const settled = (
+					everything || shares(model, message.id) ? answered.evolve(noSettings) : share(answered)
+				).evolve({ placementError: Option.some(rejectionText(message.reason, model.held)) })
 
 				return message.reason.kind === "room-unavailable"
 					? settled.evolve({
@@ -1740,6 +1743,8 @@ export const updateApp = AppDef.update({
 		if (reply($.model, Option.some(id)))
 			return error($.evolve({ pending: Option.none(), ...noSettings }), sendText)
 
+		if (shares($.model, Option.some(id))) return error($.evolve(noSettings), sendText)
+
 		// A drop processed first already abandoned this action; its failed send still proves the
 		// room never saw it, so say so. An older action's late failure is not news.
 		return id === $.model.nextId - 1 ? error($, sendText) : $.model
@@ -1747,7 +1752,7 @@ export const updateApp = AppDef.update({
 	TimedOutReply: ($, { id }) => {
 		const { model } = $
 
-		if (!reply(model, Option.some(id))) return model
+		if (!reply(model, Option.some(id)) && !shares(model, Option.some(id))) return model
 
 		// A socket that stays silent is treated as half-open. The next view decides what applied.
 		return model.connection.kind === "open"

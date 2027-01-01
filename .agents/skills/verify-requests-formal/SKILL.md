@@ -31,7 +31,7 @@ Tests: `packages/game-engine/src/turn.test.ts` (stale, wrong-seat, wrong-phase d
 
 Bounds and assumptions: one tab, two sends, one reconnect, and one move by another seat. Socket frames are ordered; the room sends a caller its view before `Accepted`, and the Story suite covers the reverse order.
 
-Outside the model: Engine legality beyond the token and seat, the first view after a load, seat claims, removal and refusals, socket backoff and probes, reply timeouts, malformed and oversized frames, storage, and the input gate itself (assumed; unit tests cannot interleave Durable Object events). View privacy is not modeled; the per-seat projection is a source control on `viewFor`.
+Outside the model: The lobby's `configure` requests, which a tab tracks in `sharing` beside `pending`, so a `start` or a seat change may follow one before its answer (covered by the settings tests in `root.story.test.ts`). Engine legality beyond the token and seat, the first view after a load, seat claims, removal and refusals, socket backoff and probes, reply timeouts, malformed and oversized frames, storage, and the input gate itself (assumed; unit tests cannot interleave Durable Object events). View privacy is not modeled; the per-seat projection is a source control on `viewFor`.
 
 Retired: the hot-seat pending-board request, the client-side deck shuffle and dice request identities, and generation restart invalidation. These no longer exist: the room creates the board once, draws inside each event, and never restarts a generation. The engine still checks generation inside `rejectToken`, and its own suites still test the failure and retry paths for deck, dice, and theft draws, but no room path reaches them.
 

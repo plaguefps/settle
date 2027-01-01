@@ -239,7 +239,7 @@ export const playTable = ({ policies, seed }: PlayTableInput): Effect.Effect<Tab
 			(yield* handle({
 				room,
 				seat: "A",
-				message: { kind: "start", id: 0, settings: Option.none() },
+				message: { kind: "start", id: 0, settings: standardSettings },
 			})).outcome,
 		)
 		let rejected = 0

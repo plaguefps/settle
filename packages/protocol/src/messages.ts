@@ -154,14 +154,12 @@ export const Submit = Schema.Struct({
 export type Submit = typeof Submit.Type
 
 /**
- * The host starts the game. `settings` are the ones their page showed: a room that has others by
- * then refuses, so nobody starts a game by rules they did not see. A page from before there were
- * settings names none.
+ * The host starts the game by `settings`, the ones their page shows, whatever the room had before.
  */
 export const Start = Schema.Struct({
 	kind: Schema.Literal("start"),
 	id: MessageId,
-	settings: Schema.OptionFromOptionalKey(RoomSettings),
+	settings: RoomSettings,
 })
 
 export type Start = typeof Start.Type
@@ -180,7 +178,10 @@ export const AddBot = Schema.Struct({ kind: Schema.Literal("add-bot"), id: Messa
 
 export type AddBot = typeof AddBot.Type
 
-/** The host changes the room's settings, in the lobby. It carries all of them, so the last one sent stands. */
+/**
+ * The host changes the room's settings, in the lobby, for everyone there to see. It carries all of
+ * them, so the last one sent stands, until `start` names the ones the game is played by.
+ */
 export const Configure = Schema.Struct({
 	kind: Schema.Literal("configure"),
 	id: MessageId,
@@ -237,8 +238,6 @@ export const Rejection = Schema.Union([
 			/** No seat is free for a bot. */
 			"full",
 			"wrong-phase",
-			/** A start named other settings than the room has. */
-			"settings-changed",
 			"malformed",
 			"too-large",
 			"room-unavailable",

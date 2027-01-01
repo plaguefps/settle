@@ -18,7 +18,7 @@ const startFrame = (id: number) =>
 	Schema.encodeSync(ClientFrame)({
 		kind: "start",
 		id,
-		settings: Option.some(standardSettings),
+		settings: standardSettings,
 	})
 
 const lobby = (

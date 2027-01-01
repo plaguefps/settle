@@ -34,7 +34,13 @@ const event = (room: RoomState, seat: SeatId, message: ClientMessage) => {
 const started = (seats: ReadonlyArray<SeatId>) => {
 	const lobby = Array.reduce(
 		seats.slice(1),
-		createRoom({ board, colors: standardColors, hash: hashOf("A"), sender: guest }),
+		createRoom({
+			board,
+			colors: standardColors,
+			settings: standardSettings,
+			hash: hashOf("A"),
+			sender: guest,
+		}),
 		(room, seat) => unwrap(claimSeat({ room, hash: hashOf(seat), held: [], sender: guest })).room,
 	)
 

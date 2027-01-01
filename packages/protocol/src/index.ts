@@ -29,6 +29,7 @@ export {
 	RoomSnapshot,
 	Accepted,
 	Rejected,
+	NextRoom,
 	ServerMessage,
 	maxClientFrame,
 	removedClose,

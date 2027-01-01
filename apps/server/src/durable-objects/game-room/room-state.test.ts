@@ -13,6 +13,7 @@ import {
 	standardColors,
 	type ClientMessage,
 	LastAction,
+	RoomCode,
 	ServerFrame,
 	ServerMessage,
 	type RoomSettings,
@@ -20,15 +21,19 @@ import {
 } from "@settle/protocol"
 import { Array, Effect, Layer, Option, pipe, Record, Result, Schema, String as Str } from "effect"
 import { describe, expect, it } from "vite-plus/test"
+import { purchaseGame } from "../../../../web/test/fixtures/game-fixture"
+import { victoryGame } from "../../../../web/test/fixtures/victory-fixture"
 import { guest, type Sender } from "../../auth/profile"
-import { absentOf, botsOf, LegacyRoomClock } from "./clock"
+import { absentOf, botsOf, idleClock, LegacyRoomClock } from "./clock"
 import {
 	claimSeat,
+	followSeat,
 	probeSeat,
 	heldSeat,
 	holds,
 	createRoom,
 	drawColors,
+	handoverOf,
 	profilesOf,
 	Entropy,
 	readStored,
@@ -85,7 +90,13 @@ const unwrap = <A, E>(result: Result.Result<A, E>): A => {
 
 /** A lobby holding exactly `seats`, built directly so a test can hold a roster claims cannot reach. */
 const lobby = (seats: readonly SeatId[]): RoomState => {
-	const room = createRoom({ board, colors: standardColors, hash: hashOf("A"), sender: guest })
+	const room = createRoom({
+		board,
+		colors: standardColors,
+		settings: standardSettings,
+		hash: hashOf("A"),
+		sender: guest,
+	})
 
 	return room.kind !== "lobby"
 		? room
@@ -871,7 +882,13 @@ describe("room seat authority", () => {
 
 describe("room lobby", () => {
 	it("assigns the lowest free seat whatever seat a claim names, so no gap can form", () => {
-		const host = createRoom({ board, colors: standardColors, hash: hashOf("A"), sender: guest })
+		const host = createRoom({
+			board,
+			colors: standardColors,
+			settings: standardSettings,
+			hash: hashOf("A"),
+			sender: guest,
+		})
 
 		const assigned = Array.reduce(
 			["D", "D", "B"] as const,
@@ -912,7 +929,13 @@ describe("room lobby", () => {
 	})
 
 	it("keeps the host's seat when the host claims again from the same browser", () => {
-		const room = createRoom({ board, colors: standardColors, hash: hashOf("A"), sender: guest })
+		const room = createRoom({
+			board,
+			colors: standardColors,
+			settings: standardSettings,
+			hash: hashOf("A"),
+			sender: guest,
+		})
 
 		// Before the fix, this claim issued a new secret for seat B. The browser's
 		// cookie was overwritten, seat A became unreachable, and start was impossible.
@@ -1851,6 +1874,29 @@ describe("one seat for each account", () => {
 	})
 })
 
+describe("a seat taken on to the next game", () => {
+	const ada: Sender = {
+		account: Option.some("ada"),
+		profile: Option.some({ name: "Ada", avatar: Option.none() }),
+	}
+
+	const follow = (room: RoomState, hash: string, sender: Sender) =>
+		followSeat({ room, hash, sender })
+
+	it("is the lowest free one, and stays the same when asked for again", () => {
+		const { room, seat, fresh } = unwrap(follow(lobby(["A"]), hashOf("B"), ada))
+
+		expect([seat, fresh]).toEqual(["B", true])
+		expect(unwrap(follow(room, hashOf("B"), ada))).toEqual({ room, seat: "B", fresh: false })
+	})
+
+	it("is never taken from another browser of the same account", () => {
+		const { room } = unwrap(follow(lobby(["A"]), hashOf("B"), ada))
+
+		expect(follow(room, hashOf("C"), ada)).toEqual(Result.fail({ kind: "moved" }))
+	})
+})
+
 describe("a guest's name", () => {
 	const seated = (name: string, account = Option.none<string>()) => ({
 		account,
@@ -1862,7 +1908,13 @@ describe("a guest's name", () => {
 	const roomOf = (...senders: ReadonlyArray<ReturnType<typeof seated>>) =>
 		Array.reduce(
 			Array.drop(senders, 1),
-			createRoom({ board, colors: standardColors, hash: hashes[0]!, sender: senders[0]! }),
+			createRoom({
+				board,
+				colors: standardColors,
+				settings: standardSettings,
+				hash: hashes[0]!,
+				sender: senders[0]!,
+			}),
 			(room, sender, index) =>
 				unwrap(claimSeat({ room, hash: hashes[index + 1]!, held: [], sender })).room,
 		)
@@ -1910,4 +1962,65 @@ describe("a guest's name", () => {
 
 		expect(rename(started, "A", "Zoë")).toEqual(Result.fail({ kind: "wrong-phase" }))
 	})
+})
+
+describe("the way to the next game", () => {
+	const other = RoomCode.make("abcdefghijklmnopqrstuvwxyz")
+
+	const ask = (room: RoomState, seat: SeatId) => handoverOf({ room, held: [hashOf(seat)] })
+
+	const finished = (next: Option.Option<RoomCode>): RoomState => {
+		const game = victoryGame()
+
+		return {
+			kind: "playing",
+			version: 40,
+			emptySince: Option.none(),
+			settings: { ...standardSettings, friendlyRobber: true },
+			colors: standardColors,
+			seats: lobby(["A", "B", "C"]).seats,
+			game,
+			action: Option.none(),
+			clock: idleClock,
+			absent: [],
+			next,
+		}
+	}
+
+	it("is the host's to open, and everyone's once it is open", () => {
+		expect(ask(finished(Option.none()), "B")).toEqual(Result.fail({ kind: "no-room" }))
+		expect(ask(finished(Option.none()), "D")).toEqual(Result.fail({ kind: "no-seat" }))
+		expect(unwrap(ask(finished(Option.none()), "A"))).toMatchObject({
+			seat: "A",
+			settings: { friendlyRobber: true },
+			next: Option.none(),
+		})
+		expect(unwrap(ask(finished(Option.some(other)), "B"))).toMatchObject({
+			seat: "B",
+			hash: hashOf("B"),
+			next: Option.some(other),
+		})
+	})
+
+	it("is closed until the game is over", () => {
+		const room = finished(Option.none())
+
+		if (room.kind !== "playing") return expect.unreachable("The game is not being played")
+
+		expect(ask({ ...room, game: purchaseGame() }, "A")).toEqual(Result.fail({ kind: "no-room" }))
+		expect(ask(lobby(["A", "B", "C"]), "A")).toEqual(Result.fail({ kind: "no-room" }))
+	})
+
+	it("is kept with the room, and is none in a room stored before there was one", () =>
+		Effect.gen(function* () {
+			const room = finished(Option.some(other))
+			const text = yield* writeStored(room)
+			const read = yield* readStored(Option.some(text))
+			const old = Str.replace(/,"next":\{[^}]*\}/, "")(text)
+			const readOld = yield* readStored(Option.some(old))
+
+			expect(read).toEqual({ kind: "ready", room })
+			expect(old).not.toBe(text)
+			expect(readOld).toEqual({ kind: "ready", room: finished(Option.none()) })
+		}).pipe(Effect.runPromise))
 })

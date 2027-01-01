@@ -150,7 +150,13 @@ const turnOf = (room: RoomState, seat: SeatId) => {
 const lobbyOf = (seats: ReadonlyArray<SeatId>) =>
 	Array.reduce(
 		seats.slice(1),
-		createRoom({ board, colors: standardColors, hash: hashOf("A"), sender: guest }),
+		createRoom({
+			board,
+			colors: standardColors,
+			settings: standardSettings,
+			hash: hashOf("A"),
+			sender: guest,
+		}),
 		(room, seat) =>
 			Result.getOrThrow(claimSeat({ room, hash: hashOf(seat), held: [], sender: guest })).room,
 	)

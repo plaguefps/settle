@@ -49,6 +49,10 @@ export const Message = UiSchema.TaggedEnum({
 	RefusedClaim: { reason: Schema.String },
 	ProbedSeat: { seat: SeatId },
 	RefusedProbe: { reason: Schema.String },
+	/** The host plays again, or a player retries the way to the room the host opened. */
+	ClickedPlayAgain: {},
+	EnteredNextRoom: { code: RoomCode, seat: SeatId },
+	RefusedNextRoom: { reason: Schema.String },
 	ClickedStart: {},
 	ClickedRemove: { seat: SeatId },
 	ClickedAddBot: {},

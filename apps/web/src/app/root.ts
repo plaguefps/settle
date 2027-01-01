@@ -183,7 +183,7 @@ export const AppModel = Schema.Struct({
 	origin: Schema.String,
 	code: Schema.Option(RoomCode),
 	/**
-	 * Whether a create, claim, or probe awaits its reply. At most one is in
+	 * Whether a create, claim, probe, or move to the next room awaits its reply. At most one is in
 	 * flight, so update refuses to start another; the view names the running
 	 * one with `h.isRunning`, which update cannot read.
 	 */
@@ -228,6 +228,10 @@ export const AppModel = Schema.Struct({
 	refusals: Schema.Struct({ unopened: Schema.Int, confirmed: Schema.Boolean }),
 	/** How loud this browser plays the sound effects. */
 	sound: SoundSettings,
+	/** The way from a finished game to the next: whether its room is there, and what kept this tab out. */
+	nextRoom: Schema.Struct({ ready: Schema.Boolean, problem: Schema.Option(Schema.String) }),
+	/** Whether this tab came from a finished game and waits for its first view of the next room. */
+	arriving: Schema.Boolean,
 	/** What a guest in the lobby typed as their new name, while they change it. */
 	renaming: Schema.Option(
 		Schema.Struct({ text: Schema.String, problem: Schema.Option(Schema.String) }),
@@ -237,6 +241,8 @@ export const AppModel = Schema.Struct({
 export type AppModel = typeof AppModel.Type
 
 const host: SeatId = "A"
+
+const noNextRoom = { ready: false, problem: Option.none() } as const
 
 const noRefusals = { unopened: 0, confirmed: false }
 
@@ -285,6 +291,8 @@ export const initApp = ({ origin, code }: InitAppInput): AppModel => ({
 	notice: Option.none(),
 	refusals: noRefusals,
 	sound: standardSound,
+	nextRoom: noNextRoom,
+	arriving: false,
 	renaming: Option.none(),
 })
 
@@ -501,6 +509,35 @@ export const probeSeatLayer = ProbeSeat.toLayer(
 	}),
 )
 
+/** Takes this browser's seat on to the room of the next game, which the host's own call creates. */
+export class EnterNextRoom extends Command.Service<EnterNextRoom>()("rooms/EnterNextRoom", {
+	args: { origin: Schema.String, code: RoomCode },
+	success: Message,
+}) {}
+
+export const enterNextRoomLayer = EnterNextRoom.toLayer(
+	Effect.gen(function* () {
+		const client = yield* HttpClient.HttpClient
+
+		return ({ origin, code }) =>
+			Effect.gen(function* () {
+				const rooms = yield* roomsClient(origin)
+				const next = yield* rooms.next({ params: { code } })
+
+				return Message.EnteredNextRoom(next)
+			}).pipe(
+				Effect.timeout(requestTimeout),
+				Effect.catch(error =>
+					Effect.succeed(Message.RefusedNextRoom({ reason: requestFailure(error) })),
+				),
+				Effect.catchDefect(() =>
+					Effect.succeed(Message.RefusedNextRoom({ reason: "client-error" })),
+				),
+				Effect.provideService(HttpClient.HttpClient, client),
+			)
+	}),
+)
+
 export class SendFrame extends Command.Service<SendFrame>()("rooms/SendFrame", {
 	args: { message: ClientMessage },
 	success: Message,
@@ -592,6 +629,7 @@ export const appCommands = Layer.mergeAll(
 	createRoomLayer,
 	claimSeatLayer,
 	probeSeatLayer,
+	enterNextRoomLayer,
 	sendFrameLayer,
 	copyInviteLayer,
 	audioCommands,
@@ -1034,6 +1072,7 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 	const next = step.evolve({
 		seat: Option.some(viewer),
 		held: Option.some(snapshot),
+		arriving: false,
 		settingsDraft: Option.filter(
 			settings =>
 				snapshot.stage.kind === "lobby" &&
@@ -1082,7 +1121,8 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 	})
 
 	return next.run(
-		...(decided ? [focusFor(snapshot.stage)] : []),
+		// The final score, which had the focus, is gone once the next room shows.
+		...(decided || model.arriving ? [focusFor(snapshot.stage)] : []),
 		...(hadTimer ? [StopSound.make({ sound: "timer-ending" })] : []),
 		...(cues.length > 0 ? [PlaySounds.make({ sounds: cues })] : []),
 		...Option.match(news, {
@@ -1097,6 +1137,24 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 		}),
 	)
 }
+
+/** Whether this tab's player may go on to the next game: the host always, the others once it has a room. */
+export const mayPlayAgain = ({ held, nextRoom }: AppModel) =>
+	Option.exists(
+		held,
+		({ stage }) =>
+			stage.kind === "playing" &&
+			Option.isSome(stage.view.winner) &&
+			(nextRoom.ready || stage.viewer === host),
+	)
+
+/** Goes on to the next game. What was wrong last time stands until the answer, unless the player asked. */
+const enterNext = (step: Next) =>
+	Option.isNone(step.model.code) || step.model.requesting || !mayPlayAgain(step.model)
+		? step
+		: step
+				.evolve({ requesting: true })
+				.run(EnterNextRoom.make({ origin: step.model.origin, code: step.model.code.value }))
 
 const clocksEqual = Schema.toEquivalence(RoomSnapshot.fields.clocks)
 
@@ -1301,6 +1359,52 @@ export const updateApp = AppDef.update({
 			attempt,
 			unreachable(attempt),
 		)
+	},
+	ClickedPlayAgain: $ =>
+		enterNext($.evolve({ nextRoom: next => ({ ...next, problem: Option.none() }) })),
+	EnteredNextRoom: ($, { code, seat }) =>
+		!$.model.requesting
+			? $.model
+			: connect(
+					$.evolve({
+						...initialUi,
+						code: Option.some(code),
+						seat: Option.some(seat),
+						requesting: false,
+						held: Option.none(),
+						pending: Option.none(),
+						...noSettings,
+						notice: Option.none(),
+						refusals: noRefusals,
+						joining: "none",
+						nextRoom: noNextRoom,
+						arriving: true,
+					}),
+					0,
+				).run(ReplaceUrl.make({ url: `/r/${code}` })),
+	RefusedNextRoom: ($, { reason }) => {
+		const { requesting, nextRoom, connection, scoreOpen } = $.model
+
+		if (!requesting) return $.model
+		const failed = nextRoom.ready ? "Could not join the new room." : "Could not open a new room."
+
+		const why =
+			reason === "no-room"
+				? "It is no longer open."
+				: reason === "moved"
+					? "You are playing there from another browser."
+					: refusalText(reason)
+
+		const settled = $.evolve({
+			requesting: false,
+			nextRoom: { ...nextRoom, problem: Option.some(`${failed} ${why}`) },
+			// The final score says so, and has the button to try again. The room's word of the next game
+			// comes with every view, so a player who read this and looks at the board is left there.
+			scoreOpen: scoreOpen || Option.isNone(nextRoom.problem),
+		})
+
+		// A retry that came due during the request was passed over.
+		return connection.kind === "waiting" ? connect(settled, connection.attempt) : settled
 	},
 	ClickedStart: $ => {
 		const { pending, connection, held, sliding } = $.model
@@ -1620,6 +1724,9 @@ export const updateApp = AppDef.update({
 						})
 					: settled
 			}
+
+			case "next-room":
+				return enterNext($.evolve({ nextRoom: next => ({ ...next, ready: true }) }))
 		}
 	},
 	ReceivedMalformedFrame: ($, { epoch }) =>

@@ -225,6 +225,7 @@ export const playTable = ({ policies, seed }: PlayTableInput): Effect.Effect<Tab
 		let room = createRoom({
 			board,
 			colors: standardColors,
+			settings: standardSettings,
 			hash: Str.repeat(64)("a"),
 			sender: guest,
 		})

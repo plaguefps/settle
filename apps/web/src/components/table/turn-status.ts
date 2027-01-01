@@ -34,7 +34,7 @@ export const winnerText = (view: PlayerView, names: Names) =>
 			}`,
 	})
 
-const playingText = (view: PlayerView, { ui, people: { names } }: Screen) => {
+const playingText = (view: PlayerView, { ui, people: { shortNames: names } }: Screen) => {
 	const { turn, own } = view
 
 	if (turn.kind === "unavailable") return "This game cannot continue"
@@ -140,7 +140,7 @@ export const turnStatus = ({ screen, covered, h }: TurnStatusInput) =>
 		)
 		.children(
 			screen.table.kind === "setup"
-				? placingText(screen.table.view, screen.people.names)
+				? placingText(screen.table.view, screen.people.shortNames)
 				: playingText(screen.table.view, screen),
 		)
 

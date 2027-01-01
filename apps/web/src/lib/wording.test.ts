@@ -2,14 +2,17 @@ import { standardColors } from "@settle/protocol"
 import { Array, Option } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import { cardsOf } from "./cards"
-import { lackingWords, nameParts, namesOf } from "./wording"
+import { lackingWords, nameParts, namesOf, shortName, shortNamesOf } from "./wording"
 
 const roster = ["A", "B", "C", "D"] as const
 
-const called = (names: Partial<Record<(typeof roster)[number], string>>) =>
+const called = (
+	names: Partial<Record<(typeof roster)[number], string>>,
+	naming: typeof namesOf = namesOf,
+) =>
 	Array.map(
 		roster,
-		namesOf({
+		naming({
 			colors: standardColors,
 			profiles: Array.flatMap(roster, seat =>
 				Option.fromUndefinedOr(names[seat]).pipe(
@@ -32,6 +35,26 @@ describe("what a room calls its seats", () => {
 			"Blue (Orange)",
 			"you (White)",
 		])
+	})
+})
+
+describe("a name in a sentence", () => {
+	it.each([
+		["Viktor#1234", "Viktor#1234"],
+		["fourteen chars", "fourteen chars"],
+		["xXDragonSlayer99#1234", "xXDragonSlaye…"],
+		["Bartholomew F. Finnegan", "Bartholomew\u00a0F…"],
+		["Anna Christi Maria", "Anna\u00a0Christi…"],
+		["Thunderstorm#1234", "Thunderstorm…"],
+		["🐉🐉🐉🐉🐉🐉🐉🐉🐉🐉🐉🐉🐉🐉🐉", "🐉🐉🐉🐉🐉🐉🐉🐉🐉🐉🐉🐉🐉…"],
+	])("shows %s as %s", (name, short) => {
+		expect(shortName(name)).toBe(short)
+	})
+
+	it("says the colours of players whose names are alike once cut", () => {
+		expect(
+			called({ A: "MaximilianAlexander", B: "MaximilianAlexandra", C: "Grace" }, shortNamesOf),
+		).toEqual(["MaximilianAle… (Red)", "MaximilianAle… (Blue)", "Grace", "White"])
 	})
 })
 

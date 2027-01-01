@@ -6,16 +6,23 @@ import { appTitle, appView } from "../components/layout/app-page"
 import { signInErrorText } from "../components/pages/account"
 import { roomSubscription } from "../connections/room"
 import { Message } from "./message"
-import { connectionRequest, initApp, appCommands, AppDef, updateApp } from "./root"
+import { type AppModel, connectionRequest, initApp, appCommands, AppDef, updateApp } from "./root"
 
 /**
  * The arrows set the volume wherever they have nothing else to do. A slider
- * takes its own, a text field keeps them, and the open log scrolls by them.
+ * takes its own, a text field keeps them, and the open log scrolls by them. A
+ * pinned log stays open beside the game, so it has them only while it is focused.
  */
 const volumeKeys = [
 	{ key: "ArrowUp", shift: false, repeat: true, message: Message.PressedLouder() },
 	{ key: "ArrowDown", shift: false, repeat: true, message: Message.PressedQuieter() },
 ]
+
+const logTakesArrows = ({ gameLogOpen, gameLogPinned, gameLogFocused }: AppModel) =>
+	gameLogOpen && (!gameLogPinned || gameLogFocused)
+
+/** The `phone` variant of `style.css`. */
+const phoneQuery = "(width <= 960px)"
 
 const roomPath = /^\/r\/([^/]+)\/?$/
 
@@ -40,12 +47,13 @@ export const AppNoDeps = AppDef.make({
 	update: updateApp,
 	subscriptions: ({ model }) => [
 		roomSubscription(connectionRequest(model)),
+		HtmlSubscription.onMediaQuery(phoneQuery, phone => Message.ResizedWindow({ phone })),
 		// The page may have only one table of keys.
 		HtmlSubscription.shortcuts([
 			...(Option.isSome(model.buildKind) || Option.isSome(model.tapped)
 				? [{ key: "Escape", message: Message.PressedEscape() }]
 				: []),
-			...(Option.isSome(model.held) && !model.gameLogOpen ? volumeKeys : []),
+			...(Option.isSome(model.held) && !logTakesArrows(model) ? volumeKeys : []),
 		]),
 	],
 	head: ({ model }) => [Head.title(appTitle(model))],

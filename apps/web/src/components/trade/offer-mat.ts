@@ -452,7 +452,7 @@ export const offerMat = ({
 	aside,
 	h,
 }: OfferMatInput) => {
-	const name = people.names(from)
+	const name = people.shortNames(from)
 
 	const isFrom =
 		view.turn.kind === "responding" && Option.exists(offerOf(view), offer => offer.from === from)
@@ -488,7 +488,7 @@ export const offerMat = ({
 						surface: h.div
 							.attr("data-slot", "trade-slip")
 							.attr("data-asks", String(asks))
-							.attr("aria-label", `${name}'s offer`)
+							.attr("aria-label", `${people.names(from)}'s offer`)
 							.class(surface({ asks, place })),
 						h,
 						children: Option.match(shown, {

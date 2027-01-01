@@ -28,6 +28,8 @@ export const Message = UiSchema.TaggedEnum({
 	ToggledGameLog: { open: Schema.Boolean },
 	/** A pinned log stays open until its own tile closes it. */
 	PinnedGameLog: { pinned: Schema.Boolean },
+	/** The window became as narrow as a phone, or wider than one. */
+	ResizedWindow: { phone: Schema.Boolean },
 	/** The keyboard came to the log's lines, or left them. */
 	FocusedGameLog: { focused: Schema.Boolean },
 	ToggledScore: { open: Schema.Boolean },

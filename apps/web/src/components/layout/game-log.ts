@@ -151,7 +151,7 @@ const logRow = ({ parts, viewer, people, h }: Omit<GameLogInput, "log"> & { part
 	]
 }
 
-/** Keeps the log open beside the game, or lets it close again. */
+/** Keeps the log open beside the game, or lets it close again. A phone has no room beside the game, so it has no pin. */
 const pinToggle = (h: Html.H<Message>, pinned: boolean) =>
 	Toggle(h, {
 		element: h.button.id("game-log-pin"),
@@ -163,7 +163,7 @@ const pinToggle = (h: Html.H<Message>, pinned: boolean) =>
 		.class(
 			cn(
 				focusRing,
-				"absolute -top-1.5 left-0 grid size-9 phone:size-8 place-items-center rounded-lg transition-press duration-120 ease-out after:absolute after:-inset-1 active:scale-94",
+				"absolute -top-1.5 left-0 grid size-9 phone:hidden place-items-center rounded-lg transition-press duration-120 ease-out after:absolute after:-inset-1 active:scale-94",
 				pinned ? "bg-ink text-white" : "text-soft hover:bg-plain hover:text-ink",
 			),
 		)

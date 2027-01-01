@@ -21,6 +21,9 @@ const volumeKeys = [
 const logTakesArrows = ({ gameLogOpen, gameLogPinned, gameLogFocused }: AppModel) =>
 	gameLogOpen && (!gameLogPinned || gameLogFocused)
 
+/** The `phone` variant of `style.css`. */
+const phoneQuery = "(width <= 960px)"
+
 const roomPath = /^\/r\/([^/]+)\/?$/
 
 /** `/r/<code>` is an invite link; every other path starts a room. */
@@ -44,6 +47,7 @@ export const AppNoDeps = AppDef.make({
 	update: updateApp,
 	subscriptions: ({ model }) => [
 		roomSubscription(connectionRequest(model)),
+		HtmlSubscription.onMediaQuery(phoneQuery, phone => Message.ResizedWindow({ phone })),
 		// The page may have only one table of keys.
 		HtmlSubscription.shortcuts([
 			...(Option.isSome(model.buildKind) || Option.isSome(model.tapped)

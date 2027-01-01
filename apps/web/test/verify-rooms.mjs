@@ -1839,7 +1839,7 @@ const keyboardPiece = page =>
 /** A bought card, as only its buyer's log names it. */
 const cardNames = /Knight|Road Building|Year of Plenty|Monopoly|Victory Point/
 
-/** Opens a long log, which must not lengthen the page, and pins it, which keeps it open through Escape. */
+/** Opens a long log, which must not lengthen the page, and pins it, which keeps it open through Escape, until the window is a phone's. */
 const pinsLog = page =>
 	Effect.gen(function* () {
 		const height = () => page.evaluate(() => document.documentElement.scrollHeight)
@@ -1867,9 +1867,17 @@ const pinsLog = page =>
 		const kept = yield* p(volume)
 		assert.equal(kept, loud, "the arrows scroll the focused log")
 
-		yield* p(() => pin.click())
+		const desktop = page.viewportSize()
+		yield* p(() => page.setViewportSize({ width: 390, height: 844 }))
+		yield* p(() => pin.waitFor({ state: "hidden" }))
+		yield* p(() =>
+			page.waitForFunction(
+				() => document.querySelector("#game-log-pin").getAttribute("aria-pressed") === "false",
+			),
+		)
 		yield* p(() => page.keyboard.press("Escape"))
 		yield* p(() => list.waitFor({ state: "detached" }))
+		yield* p(() => page.setViewportSize(desktop))
 
 		return true
 	})

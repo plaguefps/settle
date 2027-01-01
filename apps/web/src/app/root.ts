@@ -1696,6 +1696,8 @@ export const updateApp = AppDef.update({
 	ToggledGameLog: ($, { open }) =>
 		$.evolve(open ? { gameLogOpen: true } : { gameLogOpen: false, gameLogFocused: false }),
 	PinnedGameLog: ($, { pinned }) => $.evolve({ gameLogPinned: pinned }),
+	// A phone has no room for a pinned log, and no pin to let it go.
+	ResizedWindow: ($, { phone }) => (phone ? $.evolve({ gameLogPinned: false }) : $),
 	FocusedGameLog: ($, { focused }) => $.evolve({ gameLogFocused: focused }),
 	ToggledScore: ($, { open }) => $.evolve({ scoreOpen: open }),
 	PressedEscape: $ =>

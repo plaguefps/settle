@@ -91,6 +91,7 @@
 	--text-23: 23px;
 	--text-24: 24px;
 	--text-26: 26px;
+	--text-40: 40px;
 	--text-56: 56px;
 	--text-lead: clamp(21px, 1.9vw, 27px);
 	--text-title: clamp(46px, 7vw, 92px);

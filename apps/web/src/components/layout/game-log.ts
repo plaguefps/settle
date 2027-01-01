@@ -127,7 +127,7 @@ const isRoll = (parts: LogLine) => Array.some(parts, ({ kind }) => kind === "dic
 
 /** One line: who it is about in a column of its own, then what happened, with the pieces and cards it names. */
 const logRow = ({ parts, viewer, people, h }: Omit<GameLogInput, "log"> & { parts: LogLine }) => {
-	const says = partText(logNames(viewer)(people))
+	const says = partText(logNames(viewer)({ ...people, names: people.shortNames }))
 	const subject = Option.filter(Array.head(parts), part => part.kind === "seat")
 
 	return [

@@ -1,7 +1,7 @@
 import type { CardVector, DevelopmentCard, SeatId } from "@settle/game-engine"
 import { Resource } from "@settle/game-model"
 import { type RoomSnapshot, type SeatColor } from "@settle/protocol"
-import { Array, Option, Record, String as Str } from "effect"
+import { Array, Option, pipe, Record, String as Str } from "effect"
 
 type DevelopmentCardWords = {
 	readonly name: string
@@ -58,6 +58,37 @@ export const namesOf = ({ profiles, colors }: Pick<RoomSnapshot, "profiles" | "c
 			}),
 		)
 }
+
+/** How many characters of a name a sentence has room for. Every name the room draws for a guest fits. */
+const shortLimit = 14
+
+/** A name cut to fit a sentence, such as `xXDragonSlaye…`. A cut name never breaks at its spaces. */
+export const shortName = (name: string) => {
+	const characters = Array.fromIterable(name)
+
+	if (characters.length <= shortLimit) return name
+
+	const kept = pipe(
+		Array.join(Array.take(characters, shortLimit - 1), ""),
+		Str.replace(/[\s#]+$/u, ""),
+		Str.replaceAll(" ", "\u00a0"),
+	)
+
+	return `${kept}…`
+}
+
+/**
+ * The seats as sentences at the table call them, with long names cut short. Names that are alike
+ * once they are cut say their colours too.
+ */
+export const shortNamesOf = ({
+	profiles,
+	colors,
+}: Pick<RoomSnapshot, "profiles" | "colors">): Names =>
+	namesOf({
+		profiles: Array.map(profiles, profile => ({ ...profile, name: shortName(profile.name) })),
+		colors,
+	})
 
 /** A seat as the subject of a sentence this viewer reads. */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- it makes a function of the seat, which is what gets passed on.

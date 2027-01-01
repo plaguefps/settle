@@ -1,5 +1,5 @@
 import { Board, EdgeId, Resource, VertexId } from "@settle/game-model"
-import { Array, Effect, Option, Record, Result, Schema } from "effect"
+import { Array, Option, Record, Result, Schema } from "effect"
 import { bankInView, BankPiles, deckSize } from "./bank"
 import { GameRules, standardRules } from "./rules"
 
@@ -42,11 +42,11 @@ export type SetupAttempt = typeof SetupAttempt.Type
 
 const Snapshot = Schema.Struct({
 	board: Board,
-	/** What the game after this placement is played by. Setups stored before tables chose have the usual rules. */
-	rules: GameRules.pipe(Schema.withDecodingDefaultKey(Effect.succeed(standardRules))),
+	/** What the game after this placement is played by. */
+	rules: GameRules,
 	seatCount: SeatCount,
-	/** The seat that places first, and rolls first after placement. Setups stored before it was drawn have seat A. */
-	first: SeatId.pipe(Schema.withDecodingDefaultKey(Effect.succeed("A"))),
+	/** The seat that places first, and rolls first after placement. */
+	first: SeatId,
 	generation: SetupGeneration,
 	placements: Schema.Array(SetupPlacement).check(Schema.isBetweenLength(0, 16)),
 })

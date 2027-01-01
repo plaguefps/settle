@@ -4,7 +4,6 @@ import {
 	attemptTurn,
 	createSetup,
 	Game,
-	GameRevision,
 	projectDraw,
 	projectFor,
 	projectPlacement,
@@ -30,7 +29,6 @@ import { Board, type Resource } from "@settle/game-model"
 import {
 	SeatColor,
 	SeatColors,
-	standardColors,
 	chosenPart,
 	type ClientMessage,
 	LastAction,
@@ -42,7 +40,6 @@ import {
 	RoomVersion,
 	type RoomStage,
 	type SeatProfile,
-	standardSettings,
 } from "@settle/protocol"
 import {
 	Array,
@@ -58,7 +55,7 @@ import {
 import { Mac } from "effect/crypto"
 import { renumbered } from "../../auth/guest-name"
 import { avatarKey, Profile, Sender } from "../../auth/profile"
-import { absentOf, blockedBy, idleClock, LegacyRoomClock, openOffer, RoomClock } from "./clock"
+import { absentOf, blockedBy, idleClock, openOffer, RoomClock } from "./clock"
 
 /** Uniform server randomness service interface. */
 export type EntropyService = {
@@ -76,23 +73,17 @@ export const SecretHash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/)
 
 export type SecretHash = typeof SecretHash.Type
 
-/**
- * A seat a player claimed, with the only hash its cookie matches. Records
- * written before bots could hold a seat have no `kind`; every seat in them is
- * a player's. Nor do records from before players could sign in have a `profile`,
- * or those from before an account was held to one seat an `account`, or those
- * from before a player could block trades a `blocked`.
- */
+/** A seat a player claimed, with the only hash its cookie matches. */
 export const PlayerSeat = Schema.Struct({
-	kind: Schema.Literal("player").pipe(Schema.withDecodingDefaultKey(Effect.succeed("player"))),
+	kind: Schema.Literal("player"),
 	seat: SeatId,
 	hash: SecretHash,
 	/** The id of the player's account, or none for a guest. It is in no view. */
-	account: Schema.Option(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeedNone)),
-	/** How the player shows, set as they sat down, or by a guest in the lobby since. None in records from before guests had names. */
-	profile: Schema.Option(Profile).pipe(Schema.withDecodingDefaultKey(Effect.succeedNone)),
+	account: Schema.Option(Schema.String),
+	/** How the player shows, set as they sat down, or by a guest in the lobby since. */
+	profile: Profile,
 	/** The seats whose trade offers the room declines for this player. Only their own view tells. */
-	blocked: Schema.Array(SeatId).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	blocked: Schema.Array(SeatId),
 })
 
 export type PlayerSeat = typeof PlayerSeat.Type
@@ -108,8 +99,7 @@ export type Occupant = typeof Occupant.Type
 /**
  * The only per-socket state: the seat and the credential hash the socket was
  * accepted with. It survives hibernation and stays far below the 16 KiB limit.
- * A socket whose attachment does not decode, such as one accepted before the
- * hash was recorded, is closed as seatless and never trusted.
+ * A socket whose attachment does not decode is closed as seatless and never trusted.
  */
 export const SocketSeat = Schema.Struct({ seat: SeatId, hash: SecretHash })
 
@@ -136,25 +126,25 @@ const Seats = Schema.Array(Occupant).check(
 /**
  * When the last player's connection ended; none while a player is connected.
  * Every phase stores it. While it is set the room is paused, and an hour after
- * it the room is deleted. Rooms stored before it load as if somebody were
- * connected.
+ * it the room is deleted.
  */
-const EmptySince = Schema.Option(Millis).pipe(Schema.withDecodingDefaultKey(Effect.succeedNone))
+const EmptySince = Schema.Option(Millis)
 
-/** What the host chose. Rooms stored before the host could choose have the usual settings. */
-const Settings = RoomSettings.pipe(Schema.withDecodingDefaultKey(Effect.succeed(standardSettings)))
-
-/** The color of each seat, drawn as the room is created. Rooms stored before it was drawn have the usual ones. */
-const Colors = SeatColors.pipe(Schema.withDecodingDefaultKey(Effect.succeed(standardColors)))
+/** What every phase of a room stores. */
+const roomFields = {
+	version: RoomVersion,
+	emptySince: EmptySince,
+	/** What the host chose. */
+	settings: RoomSettings,
+	/** The color of each seat, drawn as the room is created. */
+	colors: SeatColors,
+	seats: Seats,
+}
 
 export const Lobby = Schema.Struct({
 	kind: Schema.Literal("lobby"),
-	version: RoomVersion,
-	emptySince: EmptySince,
-	settings: Settings,
-	colors: Colors,
+	...roomFields,
 	board: Board,
-	seats: Seats,
 })
 
 /**
@@ -165,34 +155,20 @@ export const Absent = Schema.Array(SeatId).check(
 	Schema.makeFilter((seats: readonly SeatId[]) => Array.dedupe(seats).length === seats.length),
 )
 
-const placingFields = {
+export const Placing = Schema.Struct({
 	kind: Schema.Literal("placing"),
-	version: RoomVersion,
-	emptySince: EmptySince,
-	settings: Settings,
-	colors: Colors,
-	seats: Seats,
+	...roomFields,
 	setup: Setup,
-}
-
-export const Placing = Schema.Struct({ ...placingFields, clock: RoomClock, absent: Absent })
-
-/** The room the host opened for the next game, once this one is over. */
-const Next = Schema.Option(RoomCode).pipe(Schema.withDecodingDefaultKey(Effect.succeedNone))
-
-const playingFields = {
-	kind: Schema.Literal("playing"),
-	version: RoomVersion,
-	emptySince: EmptySince,
-	settings: Settings,
-	colors: Colors,
-	seats: Seats,
-	game: Game,
-	next: Next,
-}
+	clock: RoomClock,
+	absent: Absent,
+})
 
 export const Playing = Schema.Struct({
-	...playingFields,
+	kind: Schema.Literal("playing"),
+	...roomFields,
+	game: Game,
+	/** The room the host opened for the next game, once this one is over. */
+	next: Schema.Option(RoomCode),
 	action: Schema.Option(LastAction),
 	clock: RoomClock,
 	absent: Absent,
@@ -204,8 +180,7 @@ export const RoomState = Schema.Union([Lobby, Placing, Playing])
 export type RoomState = typeof RoomState.Type
 
 /**
- * Version of the stored record layout written now. Layouts 1 to 4 still read;
- * any other tag fails closed.
+ * Version of the stored record layout. A record with any other tag fails closed.
  */
 export const storedRoomVersion = 5
 
@@ -216,146 +191,6 @@ const RoomJson = Schema.toCodecJson(RoomState)
 export const StoredRoom = Schema.fromJsonString(
 	Schema.Struct({ schema: Schema.Literal(storedRoomVersion), room: RoomJson }),
 )
-
-/** An older record: its layout tag and its room, still in encoded form. */
-const StoredLegacy = Schema.fromJsonString(
-	Schema.Struct({ schema: Schema.Literals([1, 2, 3, 4]), room: Schema.Json }),
-)
-
-/**
- * Layouts 1 and 2 stored a seven's discards as an ordered queue: the seat to
- * discard now, then the seats after it. Layout 3 stores one discard window
- * that every owing seat discards in at once.
- */
-const Rest = [Schema.Record(Schema.String, Schema.Json)] as const
-
-const QueuedDiscards = Schema.StructWithRest(
-	Schema.Struct({
-		kind: Schema.Literal("playing"),
-		game: Schema.StructWithRest(
-			Schema.Struct({
-				revision: GameRevision,
-				progress: Schema.StructWithRest(
-					Schema.Struct({
-						kind: Schema.Literal("running"),
-						activity: Schema.Struct({
-							kind: Schema.Literal("discarding"),
-							queue: Schema.Struct({ actor: SeatId, remaining: Schema.Array(SeatId) }),
-						}),
-					}),
-					Rest,
-				),
-			}),
-			Rest,
-		),
-	}),
-	Rest,
-)
-
-/**
- * Rewrites a queued discard as a window opened at the stored revision. Every
- * seat still in the queue owes, and its old token carried that same revision,
- * so a client holding one keeps a valid discard after the upgrade.
- */
-const openQueuedDiscards = (room: Schema.Json): Schema.Json =>
-	Option.match(Schema.decodeUnknownOption(QueuedDiscards)(room), {
-		onNone: () => room,
-		onSome: ({ game, ...rest }) => ({
-			...rest,
-			game: {
-				...game,
-				progress: {
-					...game.progress,
-					activity: {
-						kind: "discarding",
-						window: {
-							opened: game.revision,
-							owing: [
-								game.progress.activity.queue.actor,
-								...game.progress.activity.queue.remaining,
-							],
-						},
-					},
-				},
-			},
-		}),
-	})
-
-/** Layouts 1 to 3 predate clocks, and their last action has no `auto` flag. */
-const {
-	auto: _auto,
-	partner: _partner,
-	resource: _resource,
-	exchange: _exchange,
-	...legacyActionFields
-} = LastAction.fields
-
-const LegacyPlacing = Schema.Struct(placingFields)
-
-/** Layout 4 holds every field layout 5 does except absent seats and the stand-in clock. */
-const LayoutFourRoom = Schema.toCodecJson(
-	Schema.Union([
-		Lobby,
-		Schema.Struct({ ...placingFields, clock: LegacyRoomClock }),
-		Schema.Struct({ ...playingFields, action: Schema.Option(LastAction), clock: LegacyRoomClock }),
-	]),
-)
-
-/** A layout 4 room loads with no seat absent and no stand-in due. */
-const upgradeFour = (room: typeof LayoutFourRoom.Type): RoomState =>
-	room.kind === "lobby"
-		? room
-		: { ...room, clock: { ...room.clock, standIn: Option.none(), idle: [] }, absent: [] }
-
-/** Layouts 2 and 3 hold every field layout 4 does except the clocks and `auto`. */
-const LayoutTwoRoom = Schema.toCodecJson(
-	Schema.Union([
-		Lobby,
-		LegacyPlacing,
-		Schema.Struct({
-			...playingFields,
-			action: Schema.Option(Schema.Struct(legacyActionFields)),
-		}),
-	]),
-)
-
-/** Layout 1 predates `action`; its playing rooms load with no last action. */
-const LayoutOneRoom = Schema.toCodecJson(
-	Schema.Union([Lobby, LegacyPlacing, Schema.Struct(playingFields)]),
-)
-
-const LegacyRoom = Schema.Union([LayoutTwoRoom, LayoutOneRoom])
-
-type LegacyRoom = typeof LegacyRoom.Type
-
-/**
- * An older room with idle clocks and every recorded move marked as a seat's
- * own. The room arms fresh clocks for it when it loads.
- */
-const upgradeLegacy = (room: LegacyRoom): RoomState => {
-	switch (room.kind) {
-		case "lobby":
-			return room
-		case "placing":
-			return { ...room, clock: idleClock, absent: [] }
-		case "playing":
-			return {
-				...room,
-				action:
-					"action" in room
-						? Option.map(room.action, action => ({
-								...action,
-								auto: false,
-								partner: Option.none(),
-								resource: Option.none(),
-								exchange: Option.none(),
-							}))
-						: Option.none(),
-				clock: idleClock,
-				absent: [],
-			}
-	}
-}
 
 /** What a room finds in storage. `unavailable` covers a record it cannot read or a version it does not know. */
 export type StoredRead =
@@ -368,23 +203,7 @@ export const readStored = (raw: Option.Option<string>): Effect.Effect<StoredRead
 		onNone: () => Effect.succeed<StoredRead>({ kind: "missing" }),
 		onSome: text =>
 			Schema.decodeEffect(StoredRoom)(text).pipe(
-				Effect.map(stored => stored.room),
-				Effect.catch(() =>
-					Schema.decodeEffect(StoredLegacy)(text).pipe(
-						Effect.flatMap(({ schema, room }) => {
-							if (schema === 4)
-								return Effect.map(Schema.decodeEffect(LayoutFourRoom)(room), upgradeFour)
-
-							return Effect.map(
-								schema === 1
-									? Schema.decodeEffect(LayoutOneRoom)(openQueuedDiscards(room))
-									: Schema.decodeEffect(LayoutTwoRoom)(openQueuedDiscards(room)),
-								upgradeLegacy,
-							)
-						}),
-					),
-				),
-				Effect.map((room): StoredRead => ({ kind: "ready", room })),
+				Effect.map(({ room }): StoredRead => ({ kind: "ready", room })),
 				Effect.orElseSucceed((): StoredRead => ({ kind: "unavailable" })),
 			),
 	})
@@ -430,27 +249,18 @@ export const playersOf = (room: RoomState): ReadonlyArray<PlayerSeat> =>
 
 /** The players' names and pictures, as every seat sees them. */
 export const profilesOf = (room: RoomState): ReadonlyArray<SeatProfile> =>
-	Array.flatMap(playersOf(room), ({ seat, account, profile }) =>
-		profile.pipe(
-			Option.map(({ name, avatar }) => ({
-				seat,
-				name,
-				avatar: Option.map(avatar, avatarKey),
-				guest: Option.isNone(account),
-			})),
-			Option.toArray,
-		),
-	)
+	Array.map(playersOf(room), ({ seat, account, profile: { name, avatar } }) => ({
+		seat,
+		name,
+		avatar: Option.map(avatar, avatarKey),
+		guest: Option.isNone(account),
+	}))
 
 /** What every player but the one in `seat` is called. */
 const othersNames = (room: RoomState, seat: SeatId) =>
-	Array.flatMap(playersOf(room), player =>
-		player.seat === seat
-			? []
-			: player.profile.pipe(
-					Option.map(({ name }) => name),
-					Option.toArray,
-				),
+	Array.map(
+		Array.filter(playersOf(room), player => player.seat !== seat),
+		({ profile }) => profile.name,
 	)
 
 /** The seat the next player or bot takes. */
@@ -478,8 +288,7 @@ const accountSeat = ({ room, sender }: Pick<ClaimSeatInput, "room" | "sender">) 
 
 /**
  * Claims the lowest free seat for a new secret, unless the caller already
- * holds a seat in this room. The room assigns the seat itself, whatever seat
- * the request names, so the claimed roster is always A, A–B, A–C, or A–D and
+ * holds a seat in this room. The room assigns the seat itself, so the claimed roster is always A, A–B, A–C, or A–D and
  * can never hold a gap that blocks the start. One browser holds one seat per
  * room: a request carrying any valid seat cookie gets that seat back and no
  * new secret. Stale or foreign cookies do not count as held.
@@ -525,10 +334,10 @@ export const claimSeat = ({
 
 	const profile = Option.isSome(sender.account)
 		? sender.profile
-		: Option.map(sender.profile, profile => ({
-				...profile,
-				name: renumbered({ name: profile.name, others: othersNames(room, free.value) }),
-			}))
+		: {
+				...sender.profile,
+				name: renumbered({ name: sender.profile.name, others: othersNames(room, free.value) }),
+			}
 
 	return Result.succeed({
 		room: {
@@ -815,12 +624,9 @@ export const step = ({ room, seat, message }: StepInput): Result.Result<RoomStat
 
 		if (Option.isNone(guest)) return Result.fail({ kind: "not-guest" })
 
-		// A guest seated before guests had names has no number to keep.
-		const number = guest.value.profile.pipe(
-			Option.map(({ name }) => Str.slice(chosenPart(name).length)(name)),
-			Option.filter(Str.isNonEmpty),
-			Option.getOrElse(() => "#0001"),
-		)
+		// The guest keeps the number they were given.
+		const current = guest.value.profile.name
+		const number = Str.slice(chosenPart(current).length)(current)
 
 		const name = renumbered({
 			name: `${message.name}${number}`,
@@ -832,7 +638,7 @@ export const step = ({ room, seat, message }: StepInput): Result.Result<RoomStat
 			version: next(room.version),
 			seats: Array.map(room.seats, taken =>
 				taken === guest.value
-					? { ...guest.value, profile: Option.some({ avatar: Option.none(), name }) }
+					? { ...guest.value, profile: { avatar: Option.none(), name } }
 					: taken,
 			),
 		})

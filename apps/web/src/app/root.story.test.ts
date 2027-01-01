@@ -364,7 +364,7 @@ describe("connection", () => {
 		}
 
 		story(unseated, s => {
-			s.send(Message.ClickedJoin()).expectExact(ClaimSeat.make({ origin, code, seat: "B" }))
+			s.send(Message.ClickedJoin()).expectExact(ClaimSeat.make({ origin, code }))
 			expect(s.model.requesting).toBe(true)
 			expect(run(s.model, [Message.ClickedJoin()]).commands).toEqual([])
 			s.resolve(ClaimSeat, Message.ClaimedSeat({ seat: "C" }))
@@ -708,7 +708,7 @@ describe("refused sockets", () => {
 		expect(probing.model.requesting).toBe(true)
 		expect(probing.model.connection).toEqual({ kind: "waiting", epoch: 4, attempt: 4 })
 		expect(Array.takeRight(probing.commands, 1)).toEqual([
-			{ name: "rooms/ProbeSeat", args: { origin, code, seat: "A" } },
+			{ name: "rooms/ProbeSeat", args: { origin, code } },
 		])
 		expect(probing.model.notice).toEqual(
 			Option.some("Could not connect (attempt 4). Checking this browser's seat with the room."),
@@ -1065,9 +1065,7 @@ describe("a first socket that fails after a load", () => {
 		expect(failed.model.connection).toEqual({ kind: "checking", attempt: 1 })
 		expect(failed.model.notice).toEqual(Option.none())
 		expect(connectionRequest(failed.model)).toEqual(Option.none())
-		expect(failed.commands).toEqual([
-			{ name: "rooms/ProbeSeat", args: { origin, code, seat: "B" } },
-		])
+		expect(failed.commands).toEqual([{ name: "rooms/ProbeSeat", args: { origin, code } }])
 	})
 
 	it("returns a seated browser to its game without a join", () => {
@@ -1132,7 +1130,7 @@ describe("a first socket that fails after a load", () => {
 		)
 		expect(down.commands).toEqual([
 			{ name: "WaitToReconnect", args: { epoch: 1, attempt: 1 } },
-			{ name: "rooms/ProbeSeat", args: { origin, code, seat: "B" } },
+			{ name: "rooms/ProbeSeat", args: { origin, code } },
 			{ name: "WaitToReconnect", args: { epoch: 2, attempt: 2 } },
 		])
 

@@ -100,9 +100,8 @@ export class RoomsGroup extends HttpApiGroup.make("rooms")
 	)
 	.add(
 		/**
-		 * Claims the lowest free seat. The body still names a seat for older
-		 * clients; a browser that already holds a seat here gets it back, and so does
-		 * an account, whichever browser it joins from.
+		 * Claims the lowest free seat. A browser that already holds a seat here gets it
+		 * back, and so does an account, whichever browser it joins from.
 		 */
 		HttpApiEndpoint.post("claim", `/api/rooms/${code}/seats`, {
 			params: { code: RoomCode },

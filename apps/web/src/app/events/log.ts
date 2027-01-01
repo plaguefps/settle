@@ -213,11 +213,9 @@ export const tradeOf = (offer: TradeOffer, action: LastAction): Option.Option<Tr
 		}),
 	)
 
-const confirmLine = (offer: TradeOffer, action: LastAction) =>
-	Option.match(tradeOf(offer, action), {
-		// A room from before trades named their partner.
-		onNone: () => line(by(action.seat), "completed the trade"),
-		onSome: ({ partner, terms }) =>
+const confirmLines = (offer: TradeOffer, action: LastAction) =>
+	tradeOf(offer, action).pipe(
+		Option.map(({ partner, terms }) =>
 			line(
 				by(offer.from),
 				"traded",
@@ -227,7 +225,9 @@ const confirmLine = (offer: TradeOffer, action: LastAction) =>
 				"with",
 				by(partner),
 			),
-	})
+		),
+		Option.toArray,
+	)
 
 const responseLine = (seat: SeatId, response: TradeResponse): Option.Option<LogLine> => {
 	switch (response.kind) {
@@ -308,7 +308,7 @@ const offerLines = (
 
 								switch (kind) {
 									case "confirm-trade":
-										return [confirmLine(prev, last)]
+										return confirmLines(prev, last)
 									case "respond-trade":
 										return [line(by(seat), "declined"), line("Everyone declined the offer")]
 									case "close-trade":

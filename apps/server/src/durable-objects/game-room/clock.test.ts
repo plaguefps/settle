@@ -11,7 +11,7 @@ import { standardColors, type ClientMessage, LastAction, standardSettings } from
 import { Array, Clock, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
 import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
-import { guest } from "../../auth/profile"
+import { guest } from "../../../test/guest"
 import {
 	absentOf,
 	blockedBy,
@@ -32,7 +32,6 @@ import {
 	sideOf,
 	wakeOf,
 	withAbsent,
-	withClock,
 } from "./clock"
 import {
 	claimSeat,
@@ -898,7 +897,7 @@ describe("idle players", () => {
 			expect(absentOf(late.caught.room)).toEqual([])
 		}))
 
-	it("are counted in storage, and a room stored before counting starts with nobody idle", () =>
+	it("are counted in storage", () =>
 		run(
 			Effect.gen(function* () {
 				const room = yield* Effect.flatMap(placed(["A", "B", "C"]), base => sitOut(base, "A"))
@@ -907,19 +906,14 @@ describe("idle players", () => {
 				return {
 					room,
 					read: yield* readStored(Option.some(raw)),
-					older: yield* readStored(Option.some(Str.replace(/,"idle":\[.*?\]/, "")(raw))),
 				}
 			}),
-		).then(({ room, read, older }) => {
+		).then(({ room, read }) => {
 			expect(clockOf(room).idle).toEqual([
 				{ seat: "A", turns: 1 },
 				{ seat: "B", turns: 1 },
 			])
 			expect(read).toEqual({ kind: "ready", room })
-			expect(older).toEqual({
-				kind: "ready",
-				room: withClock({ room, clock: { ...clockOf(room), idle: [] } }),
-			})
 		}))
 })
 
@@ -1864,25 +1858,6 @@ describe("bot seats that trade", () => {
 			expect(after).toBe(opened + 58_000 + rules.hearing + rules.pace)
 		}))
 
-	it("play on in a room stored before they waited longer over some moves", () =>
-		run(
-			Effect.gen(function* () {
-				const room = yield* asks
-				const written = yield* writeStored(room)
-
-				const older = Str.replace(/,"considered":false,"opened":\{[^{}]*\}/, "")(written)
-				const read = yield* readStored(Option.some(older))
-
-				if (read.kind !== "ready") throw new Error("Expected a stored room")
-
-				return { written, older, room, read: read.room }
-			}),
-		).then(({ written, older, room, read }) => {
-			expect(older).not.toBe(written)
-			expect(older).not.toContain('opened":{')
-			expect(clockOf(read)).toEqual(clockOf(room))
-		}))
-
 	it("make at most one offer a turn, whether the player declines, lets it run out, or counters badly, and through storage", () =>
 		run(
 			Effect.gen(function* () {
@@ -2790,26 +2765,6 @@ describe("paused rooms", () => {
 		expect(resume({ room: empty, now: 9_000 })).toEqual(lobby)
 		expect(resume({ room: lobby, now: 9_000 })).toBe(lobby)
 	})
-})
-
-describe("stored rooms", () => {
-	it("give a room stored before clocks fresh clocks when it loads, and rearming changes nothing", () =>
-		run(
-			Effect.gen(function* () {
-				const base = yield* placed(["A", "B", "C"])
-
-				// A record from before clocks reads with idle clocks.
-				const read = withClock({ room: yield* rolled(base), clock: idleClock })
-				yield* at(42_000)
-				const armed = yield* arm(read)
-
-				return { armed, again: yield* arm(armed) }
-			}),
-		).then(({ armed, again }) => {
-			// Seat A's turn after its roll gets a fresh 60 s from the moment the room loaded.
-			expect(mainTimer(armed)).toEqual({ kind: "running", deadline: 42_000 + 60_000 })
-			expect(clockChanged({ before: clockOf(armed), after: clockOf(again) })).toBe(false)
-		}))
 })
 
 describe("arming", () => {

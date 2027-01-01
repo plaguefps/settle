@@ -133,7 +133,7 @@ describe("entry", () => {
 				Array.map([true, false], probe => ({
 					method: "POST",
 					url: `${origin}/api/rooms/${code}/seats`,
-					body: `{"seat":"B","probe":${probe}}`,
+					body: `{"probe":${probe}}`,
 				})),
 			)
 			expect(room.dialed()).toEqual([joinUrl])

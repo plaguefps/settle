@@ -28,22 +28,6 @@ describe("the sound settings a browser keeps", () => {
 			expect(kept).toEqual({ volume: 30, muted: true })
 		}).pipe(inBrowser))
 
-	it("leaves a player muted who had muted the first version, until they choose again", () =>
-		Effect.gen(function* () {
-			const kvs = yield* KeyValueStore.KeyValueStore
-			const player = yield* AudioPlayer
-
-			yield* kvs.set("settle:muted", "true")
-			const before = yield* readSound
-
-			expect(before).toEqual({ volume: 80, muted: true })
-
-			yield* player.setSound({ volume: 80, muted: false })
-			const after = yield* readSound
-
-			expect(after).toEqual({ volume: 80, muted: false })
-		}).pipe(inBrowser))
-
 	it.each(["loud", "80", '{"volume":85,"muted":false}', '{"volume":200,"muted":false}'])(
 		"falls back to the standard ones from %s",
 		text =>
@@ -51,7 +35,6 @@ describe("the sound settings a browser keeps", () => {
 				const kvs = yield* KeyValueStore.KeyValueStore
 
 				yield* kvs.set("settle:sound", text)
-				yield* kvs.set("settle:muted", "not-a-boolean")
 
 				const fallen = yield* readSound
 

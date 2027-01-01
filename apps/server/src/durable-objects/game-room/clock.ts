@@ -1,7 +1,7 @@
 import type { RoomState } from "./room-state"
 import { projectSetup, SeatId, type TradeOffer, type TurnAttempt } from "@settle/game-engine"
 import { type DecisionClock, Millis } from "@settle/protocol"
-import { Array, Context, Effect, Number as Num, Option, Order, Record, Schema } from "effect"
+import { Array, Context, Number as Num, Option, Order, Record, Schema } from "effect"
 
 type RoomAtTime = {
 	readonly room: RoomState
@@ -202,15 +202,15 @@ export type Timer = typeof Timer.Type
  * changes. `next` is when it wakes; none while the seat owes nothing, such as
  * while another seat answers an offer. It first wakes after one `pace` and
  * decides; a move that takes more thought waits once more, and `considered` is
- * true from then on. Rooms stored before it have not waited. `opened` is when
+ * true from then on. `opened` is when
  * the offer the seat has open was made. `asked` is the seats the bot has
  * offered a trade to this turn: it asks each at most once, so its turn ends.
- * Rooms stored before it have asked none. `standIn` is when the bot next
+ * `standIn` is when the bot next
  * answers a sub-decision a bot seat or an absent seat owes outside its own
  * turn, a discard or a reply to an offer, or the room next declines an offer
  * for a seat that blocks it. `idle` counts, for each player, the
  * turns of theirs that began since they last did anything; a seat not listed
- * has none. Rooms stored before it start counting from their next turn.
+ * has none.
  */
 export const RoomClock = Schema.Struct({
 	main: Schema.Option(Schema.Struct({ key: MainKey, timer: Timer })),
@@ -219,25 +219,18 @@ export const RoomClock = Schema.Struct({
 		Schema.Struct({
 			key: MainKey,
 			next: Schema.Option(Millis),
-			asked: Schema.Array(SeatId).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
-			considered: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-			opened: Schema.Option(Millis).pipe(Schema.withDecodingDefaultKey(Effect.succeedNone)),
+			asked: Schema.Array(SeatId),
+			considered: Schema.Boolean,
+			opened: Schema.Option(Millis),
 		}),
 	),
 	standIn: Schema.Option(Millis),
-	idle: Schema.Array(Schema.Struct({ seat: SeatId, turns: Schema.Int })).pipe(
-		Schema.withDecodingDefaultKey(Effect.succeed([])),
-	),
+	idle: Schema.Array(Schema.Struct({ seat: SeatId, turns: Schema.Int })),
 })
 
 export type RoomClock = typeof RoomClock.Type
 
-const { standIn: _standIn, idle: _idle, ...legacyClockFields } = RoomClock.fields
-
-/** Layout 4 clocks, from before absent seats. They load with no stand-in and nobody idle. */
-export const LegacyRoomClock = Schema.Struct(legacyClockFields)
-
-/** No clock runs: the lobby, a finished game, or a room not armed yet. */
+/** No clock runs: the lobby, a finished game, or a placement just started. */
 export const idleClock: RoomClock = {
 	main: Option.none(),
 	side: Option.none(),
@@ -253,7 +246,7 @@ type ClockComparison = {
 	readonly after: RoomClock
 }
 
-/** True when two clock states differ, such as a stored room's before and after rearming. */
+/** True when two clock states differ. */
 export const clockChanged = ({ before, after }: ClockComparison) => !clockEqual(before, after)
 
 type RoomComparison = {

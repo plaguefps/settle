@@ -38,8 +38,8 @@ const run = <A>(
 const every = (fetch: typeof globalThis.fetch) =>
 	Promise.all([
 		run(CreateRoom.make({ origin }).effect, fetch),
-		run(ClaimSeat.make({ origin, code, seat: "B" }).effect, fetch),
-		run(ProbeSeat.make({ origin, code, seat: "B" }).effect, fetch),
+		run(ClaimSeat.make({ origin, code }).effect, fetch),
+		run(ProbeSeat.make({ origin, code }).effect, fetch),
 	])
 
 const failedWith = (reason: string) => [
@@ -70,33 +70,33 @@ describe("create and claim requests", () => {
 		})
 	})
 
-	it("claim posts the named seat and returns the seat the room assigned", () => {
+	it("claim asks for a seat and returns the seat the room assigned", () => {
 		const { sent, fetch } = server(reply(200, `{"code":"${code}","seat":"C"}`))
 
-		return run(ClaimSeat.make({ origin, code, seat: "B" }).effect, fetch).then(message => {
+		return run(ClaimSeat.make({ origin, code }).effect, fetch).then(message => {
 			expect(message).toEqual(Message.ClaimedSeat({ seat: "C" }))
 
 			expect(sent).toEqual([
 				{
 					method: "POST",
 					url: `${origin}/api/rooms/${code}/seats`,
-					body: '{"seat":"B","probe":false}',
+					body: '{"probe":false}',
 				},
 			])
 		})
 	})
 
-	it("a probe posts the seat this browser holds and returns the seat the room assigned", () => {
+	it("a probe asks which seat this browser holds and returns the seat the room assigned", () => {
 		const { sent, fetch } = server(reply(200, `{"code":"${code}","seat":"C"}`))
 
-		return run(ProbeSeat.make({ origin, code, seat: "A" }).effect, fetch).then(message => {
+		return run(ProbeSeat.make({ origin, code }).effect, fetch).then(message => {
 			expect(message).toEqual(Message.ProbedSeat({ seat: "C" }))
 
 			expect(sent).toEqual([
 				{
 					method: "POST",
 					url: `${origin}/api/rooms/${code}/seats`,
-					body: '{"seat":"A","probe":true}',
+					body: '{"probe":true}',
 				},
 			])
 		})
@@ -141,8 +141,8 @@ describe("create and claim requests", () => {
 
 		return Promise.all([
 			run(timedOut(CreateRoom.make({ origin }).effect), fetch),
-			run(timedOut(ClaimSeat.make({ origin, code, seat: "B" }).effect), fetch),
-			run(timedOut(ProbeSeat.make({ origin, code, seat: "B" }).effect), fetch),
+			run(timedOut(ClaimSeat.make({ origin, code }).effect), fetch),
+			run(timedOut(ProbeSeat.make({ origin, code }).effect), fetch),
 		]).then(messages => expect(messages).toEqual(failedWith("network")))
 	})
 })

@@ -1,5 +1,5 @@
+import type { Sender } from "../../auth/profile"
 import {
-	Activity,
 	CardVector,
 	Game,
 	projectDraw,
@@ -8,23 +8,22 @@ import {
 	type SetupAttempt,
 	type TurnAttempt,
 } from "@settle/game-engine"
-import { Board, createBaseBoard, Resource } from "@settle/game-model"
+import { createBaseBoard, Resource } from "@settle/game-model"
 import {
 	standardColors,
 	type ClientMessage,
-	LastAction,
 	RoomCode,
 	ServerFrame,
 	ServerMessage,
 	type RoomSettings,
 	standardSettings,
 } from "@settle/protocol"
-import { Array, Effect, Layer, Option, pipe, Record, Result, Schema, String as Str } from "effect"
+import { Array, Effect, Layer, Option, Record, Result, Schema, String as Str } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import { purchaseGame } from "../../../../web/test/fixtures/game-fixture"
 import { victoryGame } from "../../../../web/test/fixtures/victory-fixture"
-import { guest, type Sender } from "../../auth/profile"
-import { absentOf, botsOf, idleClock, LegacyRoomClock } from "./clock"
+import { guest } from "../../../test/guest"
+import { absentOf, botsOf, idleClock } from "./clock"
 import {
 	claimSeat,
 	followSeat,
@@ -37,7 +36,7 @@ import {
 	profilesOf,
 	Entropy,
 	readStored,
-	Playing,
+	PlayerSeat,
 	type RoomState,
 	RoomState as RoomStateSchema,
 	seatOf,
@@ -1123,19 +1122,11 @@ describe("seat colors", () => {
 		])
 	})
 
-	it("keeps them from the lobby through placement, and reads a room stored before they were drawn", () => {
+	it("keeps them from the lobby through placement", () => {
 		const colors = drawn([2, 2, 0, 0])
 		const room = { ...lobby(["A", "B", "C"]), colors }
 		const start = { kind: "start", id: 2, settings: standardSettings } as const
 		expect(unwrap(step({ room, seat: "A", message: start })).colors).toEqual(colors)
-
-		const text = Effect.runSync(writeStored(room))
-		const older = Str.replace(/"colors":\{[^}]*\},?/, "")(text)
-		expect(older).not.toBe(text)
-		expect(Effect.runSync(readStored(Option.some(older)))).toMatchObject({
-			kind: "ready",
-			room: { colors: standardColors },
-		})
 	})
 })
 
@@ -1431,7 +1422,7 @@ describe("room socket attachments", () => {
 			Option.some({ seat: "B", hash: hashOf("B") }),
 		)
 
-		// The shape trunk wrote, with no hash, and other damaged shapes do not decode, so the room
+		// Damaged shapes do not decode, so the room
 		// closes such a socket (1008, no seat) instead of sending it views or taking its actions.
 		for (const attachment of [
 			{ seat: "B" },
@@ -1453,33 +1444,6 @@ describe("room socket attachments", () => {
 	})
 })
 
-/** A playing room as layouts 1 to 3 stored it: no clocks, and no `auto` flag on its last action. */
-const {
-	clock: _clock,
-	action: _action,
-	absent: _absent,
-	emptySince: _emptySince,
-	...layoutOneFields
-} = Playing.fields
-
-/** A playing room as layout 4 stored it: clocks with no stand-in, and no absent seats. */
-const encodeLayoutFour = Schema.encodeSync(
-	Schema.toCodecJson(
-		Schema.Struct({ ...layoutOneFields, action: Playing.fields.action, clock: LegacyRoomClock }),
-	),
-)
-
-const encodeLayoutOne = Schema.encodeSync(Schema.toCodecJson(Schema.Struct(layoutOneFields)))
-
-const encodeLayoutTwo = Schema.encodeSync(
-	Schema.toCodecJson(
-		Schema.Struct({
-			...layoutOneFields,
-			action: Schema.Option(Schema.Struct({ seat: SeatId, kind: LastAction.fields.kind })),
-		}),
-	),
-)
-
 describe("room storage", () => {
 	const read = (raw: Option.Option<string>) => raw.pipe(readStored, Effect.runSync)
 	const reencode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
@@ -1497,7 +1461,9 @@ describe("room storage", () => {
 			"null",
 			'"room"',
 			reencode({ room: encodeRoom(room) }),
-			Str.replace(`"schema":${storedRoomVersion}`, `"schema":${storedRoomVersion + 1}`)(valid),
+			...Array.map([storedRoomVersion - 1, storedRoomVersion + 1], other =>
+				Str.replace(`"schema":${storedRoomVersion}`, `"schema":${other}`)(valid),
+			),
 			reencode({ schema: storedRoomVersion, room: { kind: "lobby", version: -1 } }),
 		]
 
@@ -1555,7 +1521,7 @@ describe("room storage", () => {
 		})
 	})
 
-	it("stores since when nobody is connected in every phase, and loads a record written before it as connected", () => {
+	it("stores since when nobody is connected in every phase", () => {
 		const ofKind = (kind: RoomState["kind"]) =>
 			Option.getOrThrow(Array.findFirst(states, state => state.kind === kind))
 
@@ -1563,199 +1529,37 @@ describe("room storage", () => {
 			const empty = { ...live, emptySince: Option.some(42) }
 			const text = Effect.runSync(writeStored(empty))
 			expect(read(Option.some(text))).toEqual({ kind: "ready", room: empty })
-
-			const older = Str.replace(/"emptySince":[^}]*},?/, "")(text)
-			expect(older).not.toContain("emptySince")
-			expect(Effect.runSync(readStored(Option.some(older)))).toEqual({ kind: "ready", room: live })
 		}
 	})
 
-	it("loads a record of every layout written before bots, whose seats have no kind, as players", () => {
-		const encodedBoard = Board.pipe(
+	it("fails closed on a record whose seats are not one player or bot each", () => {
+		const host = PlayerSeat.pipe(
 			Schema.toCodecJson,
 			Schema.fromJsonString,
 			Schema.encodeSync,
-		)(board)
+		)({
+			kind: "player",
+			seat: "A",
+			hash: hashOf("A"),
+			blocked: [],
+			...guest,
+		})
 
-		const a = "000000000000000000000000000000000000000000000000000000000000000a"
-		const b = "000000000000000000000000000000000000000000000000000000000000000b"
-
-		// The seats exactly as every earlier room wrote them.
-		for (const schema of [1, 2, 3, 4, 5])
-			expect(
-				read(
-					Option.some(
-						`{"schema":${schema},"room":{"kind":"lobby","version":1,"board":${encodedBoard},"seats":[{"seat":"A","hash":"${a}"},{"seat":"B","hash":"${b}"}]}}`,
-					),
-				),
-			).toEqual({ kind: "ready", room })
-
-		// A started room too: its record without the new field reads back to the same room.
-		const live = Option.getOrThrow(Array.findLast(states, state => state.kind === "playing"))
-		const written = Effect.runSync(writeStored(live))
-		const old = Str.replaceAll('"kind":"player",', "")(written)
-		expect(occurrencesOf(written, '"kind":"player",')).toBe(seatsOf(live).length)
-		expect(read(Option.some(old))).toEqual({ kind: "ready", room: live })
-	})
-
-	it("fails closed on a record whose seats are not one player or bot each", () => {
-		const seated = (seats: string) => Str.replace(/"seats":\[.*\]/, `"seats":${seats}`)(valid)
+		const alone = Effect.runSync(writeStored(lobby(["A"])))
+		expect(alone).toContain(`"seats":[${host}]`)
+		const seated = (seats: string) => Str.replace(`[${host}]`, seats)(alone)
 
 		// The same splice with a sound roster still reads.
-		expect(
-			read(Option.some(seated(`[{"seat":"A","hash":"${hashOf("A")}"},{"kind":"bot","seat":"B"}]`)))
-				.kind,
-		).toBe("ready")
+		expect(read(Option.some(seated(`[${host},{"kind":"bot","seat":"B"}]`))).kind).toBe("ready")
 
 		for (const seats of [
-			'[{"seat":"A"}]',
-			`[{"seat":"A","hash":"${hashOf("A")}"},{"kind":"bot","seat":"A"}]`,
+			'[{"kind":"player","seat":"A"}]',
+			`[${host},{"kind":"bot","seat":"A"}]`,
 			'[{"kind":"robot","seat":"A"}]',
 		])
 			expect(read(Option.some(seated(seats)))).toEqual({
 				kind: "unavailable",
 			})
-	})
-
-	it("loads a layout 4 record, written before absent seats, with no seat absent and no stand-in", () => {
-		const reencode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
-
-		const live = Option.getOrThrow(
-			Array.findFirst(states, state => state.kind === "playing" && Option.isSome(state.action)),
-		)
-
-		// A playing state was found above.
-		if (live.kind !== "playing") throw new Error("Expected a playing room")
-		const { standIn: _standIn, ...legacyClock } = live.clock
-
-		const layoutFour = reencode({
-			schema: 4,
-			room: encodeLayoutFour({ ...live, clock: legacyClock }),
-		})
-
-		expect(layoutFour).not.toContain('"absent"')
-		expect(layoutFour).not.toContain('"standIn"')
-
-		expect(read(Option.some(layoutFour))).toEqual({
-			kind: "ready",
-			room: { ...live, clock: { ...live.clock, standIn: Option.none() }, absent: [] },
-		})
-	})
-
-	it("loads a record written before hosts chose settings with the usual ones", () => {
-		const paid = Option.getOrThrow(
-			Array.findFirst(
-				states,
-				state =>
-					state.kind === "playing" && Option.exists(state.action, ({ kind }) => kind === "roll"),
-			),
-		)
-
-		// A playing state was found above.
-		if (paid.kind !== "playing") throw new Error("Expected a playing room")
-
-		for (const [stored, loaded] of [
-			[room, room],
-			...Array.map(["placing", "playing"] as const, kind => {
-				const first = Option.getOrThrow(Array.findFirst(states, state => state.kind === kind))
-
-				return [first, first] as const
-			}),
-			// Its last action did not yet say what the bank paid.
-			[
-				paid,
-				{
-					...paid,
-					action: Option.map(paid.action, action => ({ ...action, exchange: Option.none() })),
-				},
-			],
-		] as const) {
-			const written = Effect.runSync(writeStored(stored))
-
-			const older = pipe(
-				written,
-				Str.replaceAll(/,?"exchange":\{"give":\{[^{}]*\},"receive":\{[^{}]*\}\}/g, ""),
-				Str.replaceAll(/,?"(?:settings|rules)":\{[^{}]*\}/g, ""),
-			)
-
-			expect(written).toContain('"settings"')
-			expect(Str.includes('"exchange"')(written)).toBe(stored === paid)
-			expect(older).not.toMatch(/"settings"|"rules"|"exchange"/)
-			expect(read(Option.some(older))).toEqual({ kind: "ready", room: loaded })
-		}
-	})
-
-	it("loads a layout 1 record, written before the last action, with no last action", () => {
-		const live = Option.getOrThrow(
-			Array.findFirst(states, state => state.kind === "playing" && Option.isSome(state.action)),
-		)
-
-		// A playing state was found above.
-		if (live.kind !== "playing") throw new Error("Expected a playing room")
-		const layoutOne = encodeLayoutOne(live)
-		expect(reencode(layoutOne)).not.toContain('"action"')
-		expect(reencode(layoutOne)).not.toContain('"clock"')
-
-		expect(read(Option.some(reencode({ schema: 1, room: layoutOne })))).toEqual({
-			kind: "ready",
-			room: { ...live, action: Option.none() },
-		})
-		expect(read(Option.some(reencode({ schema: 1, room: encodeRoom(room) })))).toEqual({
-			kind: "ready",
-			room,
-		})
-	})
-
-	it("loads a layout 1 or 2 record holding a queued discard as one open discard window", () => {
-		const shared = sharedWindow(3)
-		const { opened } = shared
-
-		// The fixture is a playing room.
-		if (opened.kind !== "playing") throw new Error("Expected a playing room")
-		const { game } = opened
-
-		// Those layouts did not say what a roll paid.
-		const loaded = {
-			...opened,
-			action: Option.map(opened.action, action => ({ ...action, exchange: Option.none() })),
-		}
-
-		// The fixture opens a window that two seats owe.
-		if (game.progress.kind !== "running" || game.progress.activity.kind !== "discarding")
-			throw new Error("Expected a discard window")
-		const [actor, ...remaining] = game.progress.activity.window.owing
-		const encodeActivity = Schema.encodeSync(Schema.fromJsonString(Schema.toCodecJson(Activity)))
-		const windowText = encodeActivity(game.progress.activity)
-
-		// The same activity as layouts 1 and 2 stored it: a queue, the seat to discard now first.
-		const queueText = reencode({ kind: "discarding", queue: { actor, remaining } })
-		const layoutTwo = reencode({ schema: 2, room: encodeLayoutTwo(opened) })
-		expect(layoutTwo).not.toContain('"auto"')
-		expect(layoutTwo).not.toContain('"clock"')
-		const layoutOne = reencode({ schema: 1, room: encodeLayoutOne(opened) })
-
-		for (const text of [layoutTwo, layoutOne]) expect(occurrencesOf(text, windowText)).toBe(1)
-		const legacy = Str.replace(windowText, queueText)
-
-		expect(read(Option.some(legacy(layoutTwo)))).toEqual({ kind: "ready", room: loaded })
-		// Layout 3 already stores the window; it reads with idle clocks and no `auto` move.
-		expect(read(Option.some(reencode({ schema: 3, room: encodeLayoutTwo(opened) })))).toEqual({
-			kind: "ready",
-			room: loaded,
-		})
-		expect(read(Option.some(legacy(layoutOne)))).toEqual({
-			kind: "ready",
-			room: { ...opened, action: Option.none() },
-		})
-
-		// A token captured from the stored queue's view still discards after the upgrade.
-		const upgraded = read(Option.some(legacy(layoutTwo)))
-
-		// The record was read above.
-		if (upgraded.kind !== "ready") throw new Error("Expected a stored room")
-		const owed = Array.getUnsafe(shared.discards, 1)
-		const later = step({ room: upgraded.room, seat: owed.seat, message: message(owed.attempt) })
-		expect(Result.isSuccess(later)).toBe(true)
 	})
 
 	it("rebuilds a room from storage that serves a reconnecting seat its current view", () => {
@@ -1806,7 +1610,7 @@ describe("room storage", () => {
 describe("one seat for each account", () => {
 	const ada: Sender = {
 		account: Option.some("ada"),
-		profile: Option.some({ name: "Ada", avatar: Option.none() }),
+		profile: { name: "Ada", avatar: Option.none() },
 	}
 
 	const join = (room: RoomState, hash: string, sender: Sender, held: ReadonlyArray<string> = []) =>
@@ -1849,16 +1653,6 @@ describe("one seat for each account", () => {
 		expect(seatsOf(unwrap(join(other, hashOf("D"), guest)).room)).toEqual(["A", "B", "C", "D"])
 	})
 
-	it("reads a room stored before seats knew their accounts", () => {
-		const room = lobby(["A", "B"])
-		const written = Effect.runSync(writeStored(room))
-		const older = Str.replaceAll(/,"account":\{[^{}]*\}/g, "")(written)
-
-		expect(written).toContain('"account"')
-		expect(older).not.toContain('"account"')
-		expect(Effect.runSync(readStored(Option.some(older)))).toEqual({ kind: "ready", room })
-	})
-
 	it("answers a probe without seating anyone", () => {
 		const ask = (room: RoomState, sender: Sender, held: ReadonlyArray<string> = []) =>
 			probeSeat({ room, held, sender })
@@ -1877,7 +1671,7 @@ describe("one seat for each account", () => {
 describe("a seat taken on to the next game", () => {
 	const ada: Sender = {
 		account: Option.some("ada"),
-		profile: Option.some({ name: "Ada", avatar: Option.none() }),
+		profile: { name: "Ada", avatar: Option.none() },
 	}
 
 	const follow = (room: RoomState, hash: string, sender: Sender) =>
@@ -1900,7 +1694,7 @@ describe("a seat taken on to the next game", () => {
 describe("a guest's name", () => {
 	const seated = (name: string, account = Option.none<string>()) => ({
 		account,
-		profile: Option.some({ name, avatar: Option.none() }),
+		profile: { name, avatar: Option.none() },
 	})
 
 	const hashes = Array.map(["a", "b", "c", "d"], Str.repeat(64))
@@ -2011,16 +1805,12 @@ describe("the way to the next game", () => {
 		expect(ask(lobby(["A", "B", "C"]), "A")).toEqual(Result.fail({ kind: "no-room" }))
 	})
 
-	it("is kept with the room, and is none in a room stored before there was one", () =>
+	it("is kept with the room", () =>
 		Effect.gen(function* () {
 			const room = finished(Option.some(other))
 			const text = yield* writeStored(room)
 			const read = yield* readStored(Option.some(text))
-			const old = Str.replace(/,"next":\{[^}]*\}/, "")(text)
-			const readOld = yield* readStored(Option.some(old))
 
 			expect(read).toEqual({ kind: "ready", room })
-			expect(old).not.toBe(text)
-			expect(readOld).toEqual({ kind: "ready", room: finished(Option.none()) })
 		}).pipe(Effect.runPromise))
 })

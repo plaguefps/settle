@@ -258,10 +258,8 @@ describe("initial placement", () => {
 		},
 	)
 
-	it("starts only with a seat at the table, and with seat A in a setup stored before it was drawn", () => {
+	it("starts only with a seat at the table", () => {
 		expect(() => withFirst("D")(initial())).toThrow()
-		const { first: _first, ...older } = Schema.encodeSync(Setup)(initial())
-		expect(Schema.decodeSync(Setup)(older)).toEqual(initial())
 	})
 
 	it("rejects stale tokens, wrong seat, phase, and unknown targets without changing state", () => {

@@ -133,7 +133,7 @@ export const workerRoutes = Effect.fnUntraced(function* (rooms: Rooms, accounts:
 			account: Option.map(account, ({ id }) => id),
 			profile: account.pipe(
 				Option.flatMap(profileOf),
-				Option.orElseSome(() => ({ name: drawn, avatar: Option.none() })),
+				Option.getOrElse(() => ({ name: drawn, avatar: Option.none() })),
 			),
 		})
 	}).pipe(Effect.orDie)
@@ -154,7 +154,7 @@ export const workerRoutes = Effect.fnUntraced(function* (rooms: Rooms, accounts:
 					return { code, seat: "A" } as const
 				}),
 			)
-			// Raw, so the body decodes as JSON whatever its content type, as before.
+			// Raw, so a body that does not decode is refused as `malformed`, like any other bad request.
 			.handleRaw("claim", ({ params: { code }, request }) =>
 				Effect.gen(function* () {
 					const body = yield* HttpServerRequest.schemaBodyJson(ClaimSeat).pipe(Effect.option)
@@ -165,7 +165,6 @@ export const workerRoutes = Effect.fnUntraced(function* (rooms: Rooms, accounts:
 					const hash = yield* hashSecret(secret)
 					const from = yield* sender
 
-					// The body still names a seat for older clients; the room assigns the lowest free one.
 					const outcome = yield* rooms
 						.getByName(code)
 						.claim(hash, held, from, body.value.probe ? "probe" : "claim")

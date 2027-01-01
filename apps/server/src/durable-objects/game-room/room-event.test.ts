@@ -3,7 +3,7 @@ import { createBaseBoard } from "@settle/game-model"
 import { standardColors, standardSettings, type ClientMessage } from "@settle/protocol"
 import { Array, Effect, Layer, Option, Result, String as Str } from "effect"
 import { describe, expect, it } from "vite-plus/test"
-import { guest } from "../../auth/profile"
+import { guest } from "../../../test/guest"
 import { claimSeat, createRoom, Entropy, type RoomState, settle, step, viewFor } from "./room-state"
 
 /**

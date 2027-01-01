@@ -95,7 +95,7 @@ export const commit = Effect.fn("GameRoom.commit")(function* (stepped: RoomState
 	return withClock({ room: settled, clock })
 })
 
-/** Rearms an unchanged room, such as one just loaded. A stored room with idle clocks gets fresh ones. */
+/** Rearms a room whose version did not change, such as when a seat blocks another's offers. */
 export const arm = Effect.fn("GameRoom.arm")(function* (room: RoomState) {
 	const now = yield* Clock.currentTimeMillis
 	const rules = yield* RoomClocks

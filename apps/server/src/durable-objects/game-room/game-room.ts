@@ -32,15 +32,13 @@ import {
 } from "effect"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import { type Avatar, avatarKey, guest, SenderText } from "../../auth/profile"
+import { type Avatar, avatarKey, SenderText } from "../../auth/profile"
 import { heldHashes } from "../../seat-cookies"
 import { type Crypto, cryptoLayer, requestOrigin, uniformBelow } from "../../secrets"
 import {
 	absentOf,
 	blockedBy,
 	botsOf,
-	clockChanged,
-	clockOf,
 	clocksFor,
 	pause,
 	resume,
@@ -71,7 +69,7 @@ import {
 	viewFor,
 	writeStored,
 } from "./room-state"
-import { admit, arm, catchUp, handle, heuristicBot } from "./timeouts"
+import { admit, catchUp, handle, heuristicBot } from "./timeouts"
 
 const roomKey = "room"
 
@@ -103,9 +101,8 @@ export type NextOutcome = { readonly kind: "next"; readonly code: RoomCode } | R
 
 export type AvatarOutcome = { readonly kind: "avatar"; readonly avatar: Avatar } | RoomRefusal
 
-/** Who a request came from. One that cannot be read leaves its player without a name. */
-const readSender = (text: string) =>
-	Option.getOrElse(Schema.decodeOption(SenderText)(text), () => guest)
+/** Who a request came from. The worker wrote it, so one that cannot be read is a defect. */
+const readSender = (text: string) => Schema.decodeEffect(SenderText)(text).pipe(Effect.orDie)
 
 /** A socket's `readyState` while it is open. */
 const openState = 1
@@ -193,8 +190,7 @@ export const gameRoom = Effect.map(
 
 			/**
 			 * Reads the room once per instance. An unreadable record is never cached or
-			 * overwritten. A record from before clocks gets fresh ones, and the alarm is
-			 * pointed at the stored deadline again.
+			 * overwritten. The alarm is pointed at the stored deadline again.
 			 */
 			const load = Effect.gen(function* () {
 				if (Option.isSome(cached)) return { kind: "ready", room: cached.value } satisfies StoredRead
@@ -204,15 +200,10 @@ export const gameRoom = Effect.map(
 				if (read.kind === "unavailable") yield* Effect.logError("GameRoom stored record unreadable")
 
 				if (read.kind !== "ready") return read
-				const armed = yield* arm(read.room).pipe(Effect.provide(services))
+				yield* syncAlarm(read.room)
+				cached = Option.some(read.room)
 
-				if (clockChanged({ before: clockOf(read.room), after: clockOf(armed) })) yield* save(armed)
-				else {
-					yield* syncAlarm(armed)
-					cached = Option.some(armed)
-				}
-
-				return { kind: "ready", room: armed } satisfies StoredRead
+				return read
 			})
 
 			/** Encodes through the `ServerMessage` schema, so nothing outside it can reach a socket. */
@@ -366,7 +357,7 @@ export const gameRoom = Effect.map(
 									colors,
 									settings,
 									hash: decoded.value,
-									sender: readSender(sender),
+									sender: yield* readSender(sender),
 								}),
 							)
 
@@ -401,7 +392,7 @@ export const gameRoom = Effect.map(
 							const asked = {
 								room: read.room,
 								...decoded.value,
-								sender: readSender(sender),
+								sender: yield* readSender(sender),
 								held: Array.getSomes(
 									Array.map(held, candidate => Schema.decodeOption(SecretHash)(candidate)),
 								),
@@ -493,12 +484,7 @@ export const gameRoom = Effect.map(
 							if (read.kind !== "ready") return { kind: "not-found" } satisfies AvatarOutcome
 
 							return Array.findFirst(
-								Array.flatMap(playersOf(read.room), ({ profile }) =>
-									profile.pipe(
-										Option.flatMap(({ avatar }) => avatar),
-										Option.toArray,
-									),
-								),
+								Array.getSomes(Array.map(playersOf(read.room), ({ profile }) => profile.avatar)),
 								avatar => avatarKey(avatar) === key,
 							).pipe(
 								Option.match({

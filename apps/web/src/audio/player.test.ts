@@ -62,34 +62,53 @@ describe("the sound settings a browser keeps", () => {
 
 /** A phone's audio: it starts only while the user acts, and until then `resume` never answers. */
 const phone = () => {
-	const gain = {
-		value: 1,
-		setTargetAtTime: (value: number) => {
-			gain.value = value
-		},
-	}
+	const gains: Array<{ value: number }> = []
+	const levels: Array<number> = []
 
-	const state = { acting: false, started: 0 }
+	const state = { acting: false }
 	const window = new EventTarget()
 	const audioSession = { type: "auto" }
 
 	class PhoneAudio {
 		state = "suspended"
 		currentTime = 0
-		destination = {}
+		destination = { level: () => 1 }
 		private readonly waiting: Array<Deferred.Deferred<void>> = []
 
 		createGain() {
-			return { gain, connect: () => {} }
+			const gain = {
+				value: 1,
+				setTargetAtTime(value: number) {
+					gain.value = value
+				},
+			}
+
+			let output = this.destination
+
+			gains.push(gain)
+
+			return {
+				gain,
+				connect(target: typeof output) {
+					output = target
+				},
+				level: () => gain.value * output.level(),
+			}
 		}
 
 		createBufferSource() {
+			let output = this.destination
+
 			return {
-				connect: () => {},
+				connect(target: typeof output) {
+					output = target
+
+					return target
+				},
 				addEventListener: () => {},
 				stop: () => {},
 				start: () => {
-					state.started += 1
+					levels.push(output.level())
 				},
 			}
 		}
@@ -124,10 +143,11 @@ const phone = () => {
 	vi.stubGlobal("AudioContext", PhoneAudio)
 
 	return {
-		started: () => state.started,
+		started: () => levels.length,
 		session: () => audioSession.type,
 		/** What the sounds are multiplied by. */
-		gain: () => gain.value,
+		gain: () => gains.at(0)?.value,
+		levels,
 		/** A finger's press is not yet the user's act. Lifting it is. */
 		tap: Effect.sync(() => {
 			window.dispatchEvent(new Event("pointerdown"))
@@ -165,6 +185,41 @@ describe("audio on a phone", () => {
 
 			yield* player.play("your-turn")
 			expect(started()).toBe(1)
+		}).pipe(
+			Effect.provide(
+				browserAudioLayer.pipe(Layer.provide(Layer.mergeAll(anySound, KeyValueStore.layerMemory))),
+			),
+			Effect.runPromise,
+		)
+	})
+
+	it("applies each sound's level independently before the master volume", () => {
+		const { levels, tap } = phone()
+
+		return Effect.gen(function* () {
+			const player = yield* AudioPlayer
+
+			yield* tap
+			yield* player.setSound({ volume: 50, muted: false })
+
+			const mix = [
+				["your-turn", -4],
+				["achievement-earned", -3],
+				["dice-roll", -2],
+				["timer-ending", -2],
+				["trade-completed", 2],
+				["road-built", 3],
+				["card-landed", 3],
+				["robber", -16],
+				["move-robber", 0],
+			] as const
+
+			for (const [sound, db] of mix) {
+				yield* player.play(sound)
+				expect(levels.at(-1), sound).toBeCloseTo(0.25 * 10 ** (db / 20), 5)
+			}
+
+			expect(levels).toHaveLength(mix.length)
 		}).pipe(
 			Effect.provide(
 				browserAudioLayer.pipe(Layer.provide(Layer.mergeAll(anySound, KeyValueStore.layerMemory))),

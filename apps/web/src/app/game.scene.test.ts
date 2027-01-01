@@ -808,6 +808,13 @@ describe("turns", () => {
 		)
 	})
 
+	it("offers every seat the way home from the final score", () => {
+		const room = fakeRoom(playing(victoryGame()))
+
+		for (const seat of ["A", "B"] as const)
+			tab(room, seat, s => s.expect(css("#go-home")).toHaveAttribute("href", "/"))
+	})
+
 	it("shows both races at every seat, and the awards still to win by the bank", () => {
 		tab(fakeRoom(playing(purchaseGame())), "A", s =>
 			s

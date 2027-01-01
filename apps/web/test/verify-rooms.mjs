@@ -1437,6 +1437,13 @@ const playAgain = seats =>
 			yield* p(() => page.locator("#next-game").waitFor())
 		}
 
+		// A tab that goes home is out of the room, so the next game does not take it along.
+		const out = yield* p(() => guests[0].page.context().newPage())
+		yield* p(() => out.goto(before))
+		yield* p(() => out.locator("#go-home").click())
+		yield* p(() => out.waitForURL(url => url.pathname === "/"))
+		yield* p(() => out.locator("#create-room").waitFor())
+
 		yield* p(() => host.page.locator("#play-again").click())
 		yield* p(() => host.page.waitForURL(url => url.href !== before && /\/r\/\w+$/.test(url.href)))
 		const link = host.page.url()
@@ -1460,6 +1467,8 @@ const playAgain = seats =>
 			yield* p(() => page.screenshot({ path: `${evidence}/game-again-${id}.png`, fullPage: true }))
 		}
 
+		assert.equal(new URL(out.url()).pathname, "/", "the tab that went home stays there")
+		yield* p(() => out.close())
 		process.stdout.write("PASS the host plays again, and every tab is in the new lobby\n")
 	})
 

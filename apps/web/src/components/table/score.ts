@@ -184,6 +184,13 @@ export const finalScore = ({
 									dialog
 										.close(h.button.id("see-board").class(button({ tone: "quiet", size: "tight" })))
 										.children("See the board"),
+									// Loading the home page closes this tab's socket, so the next game does not take it along.
+									h.a
+										.key("go-home")
+										.id("go-home")
+										.attr("href", "/")
+										.class(button({ tone: "quiet", size: "tight" }))
+										.children("Go home"),
 								),
 							),
 					),

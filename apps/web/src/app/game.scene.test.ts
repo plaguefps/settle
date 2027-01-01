@@ -1163,8 +1163,8 @@ describe("negotiation", () => {
 		tab(room, "A", (s, seatRoom) =>
 			s
 				.pipe(proposes(room, "A", { brick: 1 }, { ore: 1 }), seatRoom.answers(1))
-				.expect(text("You offer 1 brick for 1 ore"))
-				.toExist()
+				.expect(css('#own-offer [data-slot="offer-terms"]'))
+				.toHaveText("You get1 oreYou give1 brick")
 				.expect(text("Blue is thinking"))
 				.toExist()
 				.expect(text("Orange is thinking"))
@@ -1175,7 +1175,7 @@ describe("negotiation", () => {
 			s
 				.pipe(counters(room, "B", { brick: 2 }, { ore: 1 }), seatRoom.answers(1))
 				.expect(css('[data-slot="trade-status"]'))
-				.toHaveText("You countered: your 1 ore for 2 brick"),
+				.toHaveText("You countered: you get 2 brick, you give 1 ore"),
 		)
 
 		tab(room, "C", (s, seatRoom) =>
@@ -1192,8 +1192,8 @@ describe("negotiation", () => {
 
 		tab(room, "A", (s, seatRoom) =>
 			s
-				.expect(text("Wants 2 brick for 1 ore"))
-				.toExist()
+				.expect(css('[data-answer="countered"]'))
+				.toHaveText(/Blue counters you get 1 ore, you give 2 brick/)
 				.expect(css("#own-offer #trade-confirm-B"))
 				.toHaveText("Trade with Blue")
 				.expect(css("#trade-counter-B"))
@@ -1276,8 +1276,8 @@ describe("negotiation", () => {
 				.expect(text("You don't have those cards."))
 				.toExist()
 				.pipe(proposes(room, "A", { lumber: 1 }, { ore: 1 }), seatRoom.answers(1))
-				.expect(text("You offer 1 lumber for 1 ore"))
-				.toExist()
+				.expect(css('#own-offer [data-slot="offer-terms"]'))
+				.toHaveText("You get1 oreYou give1 lumber")
 				.expect(text("Blue is thinking"))
 				.toExist(),
 		)

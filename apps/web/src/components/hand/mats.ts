@@ -119,6 +119,7 @@ const discardCards = ({ view: { turn, own }, busy, h }: DiscardInput) => {
 								ids: { add: `discard-${resource}`, less: `keep-${resource}` },
 								note: `of ${hand[resource]}`,
 								left: 0,
+								picked: "",
 								h,
 							}),
 						),

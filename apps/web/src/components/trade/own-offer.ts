@@ -9,7 +9,8 @@ import { Countdown } from "../table/clock"
 import { pressable, unavailable } from "../ui/pressable"
 import { seatMark } from "../ui/seat-mark"
 import { Prompt, sheetView } from "../ui/sheet"
-import { button, cardRow, focusRing, matActions, note, slipLine } from "../ui/styles"
+import { button, focusRing, matActions, note, slipLine } from "../ui/styles"
+import { dealChips, dealLanes, ownDeal } from "./deal"
 import { offerHeader } from "./offer-mat"
 import { type Draft, offerOf, questionOf } from "./trade"
 
@@ -44,15 +45,7 @@ const saysOf = ({ entry: { seat, response }, people, h }: AnswerInput) => {
 		case "accepted":
 			return ["Deal!"]
 		case "countered":
-			return [
-				// Where the line is too short, it breaks before "for".
-				h.span
-					.class(cn("inline-flex items-center gap-1.75 phone:gap-1"))
-					.children("Wants ", cardRow(h, response.terms.give)),
-				h.span
-					.class(cn("inline-flex items-center gap-1.75 phone:gap-1"))
-					.children(" for ", cardRow(h, response.terms.receive)),
-			]
+			return [dealChips({ deal: ownDeal(response.terms), h })]
 	}
 }
 
@@ -133,7 +126,14 @@ const answerRow = (input: AnswerInput) => {
 			h.div
 				.class(cn("min-w-0 flex-1"))
 				.children(
-					h.p.class(cn("line-clamp-2 text-17 leading-6 font-bold wrap-anywhere")).children(name),
+					h.p
+						.class(cn("line-clamp-2 text-17 leading-6 font-bold wrap-anywhere"))
+						.children(
+							name,
+							...(response.kind === "countered"
+								? [h.span.key("counters").class(cn("font-normal text-soft")).children(" counters ")]
+								: []),
+						),
 					h.div
 						.class(cn(slipLine, "min-h-0 text-17 phone:gap-1 phone:text-16"))
 						.children(...saysOf(input)),
@@ -216,16 +216,17 @@ export const ownOffer = ({
 													left,
 													h,
 												}),
-												h.p
+												h.div
 													.key("terms")
-													.class(
-														cn(slipLine, "justify-center pt-4 pb-1 text-18 font-bold lying:pt-3"),
-													)
+													.attr("data-slot", "offer-terms")
+													.class(cn("pt-4 pb-1 lying:pt-3"))
 													.children(
-														"You offer ",
-														cardRow(h, terms.give),
-														" for ",
-														cardRow(h, terms.receive),
+														dealLanes({
+															deal: ownDeal(terms),
+															hand: Option.none(),
+															small: true,
+															h,
+														}),
 													),
 												h.ul
 													.key("answers")

@@ -875,7 +875,7 @@ describe("trade", () => {
 		run(at(game, "B"), s =>
 			s
 				.expect(css('[data-slot="offer-terms"]'))
-				.toHaveText("You get1 brickYou give1 oreYou have 1")
+				.toHaveText("You get1 brickYou give1 oreof your 1")
 				.expect(css('[data-slot="trade-status"]'))
 				.toHaveText("Waiting")
 				.expect(css("#trade-accept"))
@@ -890,8 +890,8 @@ describe("trade", () => {
 
 		run(at(game, "A"), s =>
 			s
-				.expect(text("You offer 1 brick for 1 ore"))
-				.toExist()
+				.expect(css('#own-offer [data-slot="offer-terms"]'))
+				.toHaveText("You get1 oreYou give1 brick")
 				.expect(text("Blue is thinking"))
 				.toExist()
 				.expect(text("Orange is thinking"))
@@ -1014,7 +1014,7 @@ describe("trade", () => {
 		[{ kind: "declined" }, "You declined", ["trade-accept", "trade-counter"]],
 		[
 			{ kind: "countered", terms: { give: brick, receive: wool } },
-			"You countered: your 1 wool for 1 brick",
+			"You countered: you get 1 brick, you give 1 wool",
 			["trade-accept", "trade-counter", "trade-close-recipient"],
 		],
 	] as const)

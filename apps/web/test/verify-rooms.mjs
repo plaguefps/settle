@@ -1424,6 +1424,54 @@ const finishTurn = (seats, actor, tally) =>
 /** Fewer than the usual ten: a game is then about half as long, and still ends the same way. */
 const pointsToWin = 7
 
+/** The host plays again, which takes every tab to the lobby of one new room, by the same names and rules. */
+const playAgain = seats =>
+	Effect.gen(function* () {
+		const [host, ...guests] = seats
+		const before = host.page.url()
+		const names = Array.map(seats, ({ page, id }) => nameOf(page, id))
+
+		for (const { page, id } of guests) {
+			const buttons = yield* p(() => page.locator("#play-again").count())
+			assert.equal(buttons, 0, `tab ${id} cannot play again by itself`)
+			yield* p(() => page.locator("#next-game").waitFor())
+		}
+
+		// A tab that goes home is out of the room, so the next game does not take it along.
+		const out = yield* p(() => guests[0].page.context().newPage())
+		yield* p(() => out.goto(before))
+		yield* p(() => out.locator("#go-home").click())
+		yield* p(() => out.waitForURL(url => url.pathname === "/"))
+		yield* p(() => out.locator("#create-room").waitFor())
+
+		yield* p(() => host.page.locator("#play-again").click())
+		yield* p(() => host.page.waitForURL(url => url.href !== before && /\/r\/\w+$/.test(url.href)))
+		const link = host.page.url()
+
+		for (const [index, { page, id }] of seats.entries()) {
+			yield* p(() => page.waitForURL(link))
+			yield* until(`tab ${id} sees everyone in the new lobby`, () => {
+				const { stage, profiles } = lastFrame(page)
+				const seated = Array.map(profiles, ({ name }) => name)
+
+				return stage.kind === "lobby" && Array.every(names, name => seated.includes(name))
+			})
+			yield* p(() => page.getByText(`You are ${names[index]}`).waitFor({ state: "attached" }))
+			const focus = yield* focusOf(page)
+			assert.equal(focus, "#status-banner", `tab ${id} has the focus in the lobby`)
+			yield* p(() =>
+				page
+					.locator(`#points-to-win-name + [data-slot=setting]:text-is("${pointsToWin} points")`)
+					.waitFor(),
+			)
+			yield* p(() => page.screenshot({ path: `${evidence}/game-again-${id}.png`, fullPage: true }))
+		}
+
+		assert.equal(new URL(out.url()).pathname, "/", "the tab that went home stays there")
+		yield* p(() => out.close())
+		process.stdout.write("PASS the host plays again, and every tab is in the new lobby\n")
+	})
+
 const gameJourney = browser =>
 	Effect.gen(function* () {
 		const seats = yield* openRoom(browser, 3, seats => choosePoints(seats, pointsToWin))
@@ -1510,6 +1558,7 @@ const gameJourney = browser =>
 		process.stdout.write(
 			`PASS 3-seat game to a win in ${tally.turns + 1} turns: seat ${winner} with ${total} ${toJson(tally)}\n`,
 		)
+		yield* playAgain(seats)
 		yield* closeRoom(seats)
 	})
 

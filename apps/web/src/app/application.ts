@@ -34,8 +34,8 @@ export const codeOf = (pathname: string): Option.Option<RoomCode> =>
 
 /**
  * The whole page, without the room's Commands, for a test that settles them
- * itself. Links are plain anchors, so moving to another room loads the page
- * again and each room starts from its own `init`.
+ * itself. Links are plain anchors, so opening another room by its link loads the
+ * page again. Only playing again moves a loaded page to another room.
  */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a component's call signature is Effect UI's.
 export const AppNoDeps = AppDef.make({

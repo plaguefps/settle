@@ -1,5 +1,4 @@
 import type { CardVector, PlayerTurn, PlayerView, SeatId, TradeOffer } from "@settle/game-engine"
-import type { Resource } from "@settle/game-model"
 import type { Html } from "effect/ui/html"
 import { SeatColor } from "@settle/protocol"
 import { cva } from "class-variance-authority"
@@ -9,24 +8,13 @@ import { TradeClose } from "../../app/refs"
 import { type Place } from "../../app/table/places"
 import { othersOf, type Screen } from "../../app/table/screen"
 import { cn } from "../../lib/cn"
-import { formatCards, lackingWords } from "../../lib/wording"
+import { lackingWords } from "../../lib/wording"
 import { Countdown } from "../table/clock"
-import { glyph } from "../ui/glyph"
 import { pressable } from "../ui/pressable"
 import { seatMark } from "../ui/seat-mark"
 import { Prompt, sheetView } from "../ui/sheet"
-import {
-	button,
-	cardBadge,
-	cardFace,
-	cardRow,
-	held,
-	matActions,
-	note,
-	paper,
-	slipLine,
-} from "../ui/styles"
-import { swapSign } from "../ui/swap-sign"
+import { button, matActions, note, paper, slipLine } from "../ui/styles"
+import { askedDeal, dealChips, dealLanes } from "./deal"
 import { type Draft, offerOf, questionOf } from "./trade"
 
 type Responding = Extract<PlayerTurn, { kind: "responding" }>
@@ -59,127 +47,6 @@ export const pendingOffer = ({ turn, ...view }: PlayerView) =>
 		? offerOf({ turn, ...view })
 		: Option.none()
 
-/** The cards one kind shows side by side, and what is over them is a number. */
-const shownCards = 3
-
-/** How much of a card shows from under the next one of its kind. */
-const step = 0.5
-
-/** The most card widths that lie side by side at a good size. With more, each kind is one card. */
-const roomFor = 4.5
-
-/** How the cards of both sides are drawn: how many of a kind, and how many card widths they take. */
-const layoutOf = ({ give, receive }: TradeOffer["terms"]) => {
-	const counts = Array.appendAll(
-		Array.map(held(give), resource => give[resource]),
-		Array.map(held(receive), resource => receive[resource]),
-	)
-
-	const widthWith = (most: number) =>
-		Array.reduce(counts, 0, (sum, count) => sum + 1 + (Math.min(count, most) - 1) * step)
-
-	const most = widthWith(shownCards) > roomFor ? 1 : shownCards
-
-	return { most, units: widthWith(most) }
-}
-
-type StackInput = {
-	readonly resource: Resource
-	readonly count: number
-	/** How many of them this seat can lay down. */
-	readonly has: number
-	readonly most: number
-	readonly h: Html.H<Message>
-}
-
-/** The cards of one kind, each partly over the one before. One this seat lacks is an empty place for it. */
-const stack = ({ resource, count, has, most, h }: StackInput) => {
-	const drawn = Math.min(count, most)
-	// However few are drawn, the last one shows that some are missing.
-	const real = has >= count ? drawn : Math.min(has, drawn - 1)
-
-	return h.span.class(cn("relative flex")).children(
-		...Array.makeBy(drawn, index =>
-			h.span
-				.key(String(index))
-				.attr("data-slot", index < real ? "offer-card" : "missing-card")
-				.class(
-					cn(
-						"offer-card grid aspect-card flex-none place-items-center rounded-xl phone:rounded-lg",
-						index < real
-							? cn(cardFace({ resource }), "border-4 border-white shadow-card")
-							: "border-3 border-dashed border-ink/40 bg-paper",
-					),
-				)
-				.children(
-					h.span
-						.class(cn("size-3/4", index >= real && "opacity-35 grayscale"))
-						.children(glyph(h, resource)),
-				),
-		),
-		...(count > drawn
-			? [h.span.key("count").class(cn(cardBadge, "z-1")).children(String(count))]
-			: []),
-	)
-}
-
-type SideInput = {
-	readonly title: string
-	readonly cards: CardVector
-	/** This seat's hand, on the side it pays from. */
-	readonly hand: Option.Option<CardVector>
-	readonly most: number
-	readonly h: Html.H<Message>
-}
-
-const side = ({ title, cards, hand, most, h }: SideInput) => {
-	const kinds = held(cards)
-
-	return h.div
-		.key(title)
-		.class(cn("grid justify-items-center gap-2"))
-		.children(
-			h.p.class(cn("text-18 leading-6 font-bold")).children(title),
-			h.span.class(cn("sr-only")).children(formatCards(cards)),
-			h.span
-				.attr("aria-hidden", "true")
-				.class(cn("flex items-start gap-2"))
-				.children(
-					...Array.map(kinds, resource => {
-						const count = cards[resource]
-
-						const has = Option.match(hand, {
-							onNone: () => count,
-							onSome: hand => hand[resource],
-						})
-
-						return h.span
-							.key(resource)
-							.class(cn("grid justify-items-center gap-1.5"))
-							.children(
-								stack({ resource, count, has, most, h }),
-								// What is short is told in words below.
-								...(Option.isSome(hand) && has >= count
-									? [
-											h.span
-												.key("have")
-												.attr("data-slot", "have")
-												.class(
-													cn(
-														"text-center text-15 leading-tight font-semibold text-soft",
-														// Beside others it breaks rather than push them apart.
-														kinds.length > 1 ? "w-0 min-w-full text-balance" : "whitespace-nowrap",
-													),
-												)
-												.children(`You have ${has}`),
-										]
-									: []),
-							)
-					}),
-				),
-		)
-}
-
 type WordsInput = {
 	readonly asked: Asked
 	/** What the table calls the player who offers. */
@@ -197,36 +64,28 @@ const refusal = ({ offer, turn, hand }: Asked) => {
 	return lacking.length > 0 ? lacking : ["You cannot accept this offer."]
 }
 
-/** What changes hands, each way. The words over it are heard from the turn's status line, so only this is live. */
+/** What changes hands. The words over it are heard from the turn's status line, so only this is live. */
 const terms = ({ asked, h }: Pick<WordsInput, "asked" | "h">) => {
-	const { offer, hand } = asked
-	const { give, receive } = offer.terms
-	const { most, units } = layoutOf(offer.terms)
 	const reasons = refusal(asked)
 
 	return h.div
 		.key("terms")
 		.attr("data-slot", "offer-terms")
 		.attr("aria-live", "polite")
-		.class(cn("grid justify-items-center gap-2 pt-5 lying:pt-4"))
+		.class(cn("grid gap-2 pt-5 not-phone:w-112 lying:pt-4"))
 		.children(
-			h.div
-				.class(cn("offer-cards flex items-start justify-center gap-4.5 phone:gap-2.5"))
-				.style({ "--units": String(units) })
-				.children(
-					side({ title: "You get", cards: give, hand: Option.none(), most, h }),
-					h.span
-						.key("swap")
-						.class(cn("offer-swap mt-8 grid flex-none place-items-center text-soft"))
-						.children(swapSign({ struck: false, h })),
-					side({ title: "You give", cards: receive, hand: Option.some(hand), most, h }),
-				),
+			dealLanes({
+				deal: askedDeal(asked.offer.terms),
+				hand: Option.some(asked.hand),
+				small: false,
+				h,
+			}),
 			...(reasons.length > 0
 				? [
 						h.p
 							.attr("data-slot", "lacking")
-							// As wide as the cards make the mat, and no wider. It breaks between sentences first.
-							.class(cn(note, "w-0 min-w-full text-center *:inline-block"))
+							// It breaks between sentences first.
+							.class(cn(note, "text-center font-semibold text-short *:inline-block"))
 							.children(
 								...Array.flatMap(reasons, words => [h.span.key(words).children(words), " "]),
 							),
@@ -374,12 +233,7 @@ const ownAnswer = ({ turn: { current } }: Asked, name: string, h: Html.H<Message
 		case "declined":
 			return ["You declined"]
 		case "countered":
-			return [
-				"You countered: your ",
-				cardRow(h, current.terms.receive),
-				" for ",
-				cardRow(h, current.terms.give),
-			]
+			return ["You countered: ", dealChips({ deal: askedDeal(current.terms), h })]
 	}
 }
 
@@ -398,15 +252,9 @@ const answered = (input: WordsInput) => {
 						cn(slipLine, "min-h-0 font-bold wrap-anywhere phone:justify-center phone:text-center"),
 					)
 					.children(...ownAnswer(asked, name, h)),
-				h.p.class(cn(slipLine, "text-16 text-soft phone:justify-center")).children(
-					// Where the line is too short, it breaks before "for".
-					h.span
-						.class(cn("inline-flex items-center gap-1.75"))
-						.children("Their offer: ", cardRow(h, asked.offer.terms.give)),
-					h.span
-						.class(cn("inline-flex items-center gap-1.75"))
-						.children(" for ", cardRow(h, asked.offer.terms.receive)),
-				),
+				h.p
+					.class(cn(slipLine, "text-16 text-soft phone:justify-center"))
+					.children("Their offer: ", dealChips({ deal: askedDeal(asked.offer.terms), h })),
 			),
 		h.div
 			.key("answers")

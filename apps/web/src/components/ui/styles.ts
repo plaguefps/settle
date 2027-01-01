@@ -5,7 +5,6 @@ import { Resource } from "@settle/game-model"
 import { cva } from "class-variance-authority"
 import { Array } from "effect"
 import { cn } from "../../lib/cn"
-import { formatCards } from "../../lib/wording"
 import { glyph } from "./glyph"
 
 export const focusRing = cn(
@@ -120,17 +119,6 @@ export const cardFaces = <M>(h: Html.H<M>, cards: CardVector, size: string) =>
 				]
 			: drawn
 	})
-
-/** Cards face up in a row, small: what an offer is made of. A screen reader hears them as a list. */
-// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- a view, called with the parent's h as every view is.
-export const cardRow = <M>(h: Html.H<M>, cards: CardVector) =>
-	h.span.children(
-		h.span.class(cn("sr-only")).children(formatCards(cards)),
-		h.span
-			.attr("aria-hidden", "true")
-			.class(cn("inline-flex flex-wrap gap-0.75 align-middle"))
-			.children(...cardFaces(h, cards, cn("h-9.5"))),
-	)
 
 /** A line of a few words with cards between them, as on a slip about a trade. */
 export const slipLine = cn("flex min-h-10.5 flex-wrap items-center gap-1.75")

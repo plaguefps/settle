@@ -26,6 +26,10 @@ export const Message = UiSchema.TaggedEnum({
 	TappedAside: {},
 	PressedEscape: {},
 	ToggledGameLog: { open: Schema.Boolean },
+	/** A pinned log stays open until its own tile closes it. */
+	PinnedGameLog: { pinned: Schema.Boolean },
+	/** The keyboard came to the log's lines, or left them. */
+	FocusedGameLog: { focused: Schema.Boolean },
 	ToggledScore: { open: Schema.Boolean },
 	AttemptedPlacement: { attempt: BoardAttempt },
 	AttemptedTurn: { attempt: TurnAttempt },

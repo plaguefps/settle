@@ -134,4 +134,47 @@ describe("the Game Log", () => {
 			yield* tab.expect(within(0, Locator.tag("svg"))).toHaveCount(1)
 		}),
 	)
+
+	describe("pinned", () => {
+		const list = Locator.attr("data-slot", "game-log")
+		const pin = byId("game-log-pin")
+		const volume = Locator.inside(byId("sound-open"), Locator.attr("data-slot", "volume"))
+
+		play(
+			"stays open through a move, closes by its tile, and is still pinned when it opens again",
+			room =>
+				Effect.gen(function* () {
+					const tab = yield* openTab(Option.some(code))
+
+					yield* opens(room.dial(0), seen({ game: rollGame, version: 7, kind: Option.none() }))
+					yield* tab.click(byId("game-log-open"))
+					yield* tab.expect(pin).toHaveAttribute("aria-pressed", "false")
+					yield* tab.click(pin)
+					yield* tab.expect(pin).toHaveAttribute("aria-pressed", "true")
+
+					yield* says(
+						room.dial(0),
+						seen({ game: rolledFour(), version: 8, kind: Option.some("roll") }),
+					)
+					yield* tab.expect(list).toExist()
+
+					yield* tab.click(byId("game-log-open"))
+					yield* tab.expect(list).toBeAbsent()
+					yield* tab.click(byId("game-log-open"))
+					yield* tab.expect(pin).toHaveAttribute("aria-pressed", "true")
+				}),
+		)
+
+		play("leaves the arrows to the volume", room =>
+			Effect.gen(function* () {
+				const tab = yield* openTab(Option.some(code))
+
+				yield* opens(room.dial(0), seen({ game: rollGame, version: 7, kind: Option.none() }))
+				yield* tab.click(byId("game-log-open"))
+				yield* tab.click(pin)
+				yield* tab.press("ArrowDown")
+				yield* tab.expect(volume).toHaveText("70%")
+			}),
+		)
+	})
 })

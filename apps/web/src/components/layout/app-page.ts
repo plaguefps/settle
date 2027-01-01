@@ -98,6 +98,7 @@ const corner = ({ model, over, h }: CornerInput) => {
 								viewer: table.view.own.id,
 								people,
 								open: model.gameLogOpen,
+								pinned: model.gameLogPinned,
 								tip: tipOn("game-log"),
 								h,
 							}),

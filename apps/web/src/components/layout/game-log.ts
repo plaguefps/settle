@@ -2,7 +2,7 @@ import type { SeatId } from "@settle/game-engine"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { Array, Option } from "effect"
-import { Popover } from "effect/ui/kit"
+import { Popover, Toggle } from "effect/ui/kit"
 import { type LogEntry, type LogLine, type LogPart, lineText, partText } from "../../app/events/log"
 import { Message } from "../../app/message"
 import { logNames, type People } from "../../app/people"
@@ -151,21 +151,54 @@ const logRow = ({ parts, viewer, people, h }: Omit<GameLogInput, "log"> & { part
 	]
 }
 
+/** Keeps the log open beside the game, or lets it close again. */
+const pinToggle = (h: Html.H<Message>, pinned: boolean) =>
+	Toggle(h, {
+		element: h.button.id("game-log-pin"),
+		props: { pressed: pinned },
+		onToggle: ({ pressed }) => Message.PinnedGameLog({ pinned: pressed }),
+	})
+		.attr("aria-label", "Keep the Game Log open")
+		.attr("title", pinned ? "Unpin" : "Keep open")
+		.class(
+			cn(
+				focusRing,
+				"absolute -top-1.5 left-0 grid size-9 phone:size-8 place-items-center rounded-lg transition-press duration-120 ease-out after:absolute after:-inset-1 active:scale-94",
+				pinned ? "bg-ink text-white" : "text-soft hover:bg-plain hover:text-ink",
+			),
+		)
+		.children(
+			// A drawing pin.
+			cornerIcon({ solids: [], lines: ["M9 4h6l-.8 6 3.3 3v2h-11v-2l3.3-3z", "M12 15v5.5"], h }),
+		)
+
 /** Every move so far, newest first. It is one press away, since the table shows what matters now. */
 export const gameLogPopover = ({
 	log,
 	viewer,
 	people,
 	open,
+	pinned,
 	tip,
 	h,
-}: GameLogInput & { readonly open: boolean; readonly tip: boolean }) =>
+}: GameLogInput & {
+	readonly open: boolean
+	readonly pinned: boolean
+	readonly tip: boolean
+}) =>
 	Popover(h, {
 		key: "game-log",
 		props: { open, side: "right", align: "start", sideOffset: 8, collisionPadding: 12 },
 		onEmit: {
 			RequestedOpen: () => Message.ToggledGameLog({ open: true }),
-			RequestedClose: () => Message.ToggledGameLog({ open: false }),
+			RequestedClose: ({ reason }) => {
+				if (!pinned || reason === "trigger-press") return Message.ToggledGameLog({ open: false })
+
+				// The popover takes the key even when it stays, so the table still hears it.
+				return reason === "escape-key"
+					? Message.PressedEscape()
+					: Message.ToggledGameLog({ open: true })
+			},
 			Settled: ({ open }) => Message.ToggledGameLog({ open }),
 		},
 		view: popover =>
@@ -196,18 +229,32 @@ export const gameLogPopover = ({
 						popover
 							.popup(
 								h.div.class(
-									cn(paper, "popup mat-width w-108 px-3 pt-3.5 pb-3 outline-none phone:px-2"),
+									cn(
+										paper,
+										"popup mat-width px-3 pt-3.5 pb-3 outline-none phone:px-2",
+										// Narrow enough beside the game to leave the board and the offers on it in sight.
+										pinned ? "w-80" : "w-108",
+									),
 								),
 							)
 							.children(
-								popover.title(h.h2.class(matTitle)).children("Game Log"),
-								h.ol
+								h.div
+									.class(cn("relative"))
+									.children(
+										popover.title(h.h2.class(matTitle)).children("Game Log"),
+										pinToggle(h, pinned),
+									),
+								popover
+									.initialFocus(h.ol)
 									.attr("data-slot", "game-log")
 									.attr("tabindex", "0")
+									.on("focus", () => Message.FocusedGameLog({ focused: true }))
+									.on("blur", () => Message.FocusedGameLog({ focused: false }))
 									.class(
 										cn(
 											focusRing,
-											"log-height overflow-y-auto overscroll-contain rounded-md text-soft",
+											// The words for a screen reader are placed, so without `relative` they would lengthen the page.
+											"relative log-height overflow-y-auto overscroll-contain rounded-md text-soft",
 										),
 									)
 									.children(

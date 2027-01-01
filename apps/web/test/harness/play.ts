@@ -1,6 +1,6 @@
 import type * as Socket from "effect/socket/Socket"
 import { Clipboard } from "@effect/platform-browser"
-import { Effect, Layer, Schema } from "effect"
+import { Config, Effect, Layer, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { WebSocketConstructor } from "effect/socket/Socket"
 import { Html } from "effect/ui/html"
@@ -51,14 +51,29 @@ export const happens = (act: () => void) => Effect.sync(act).pipe(Effect.andThen
 
 type NamedFlush = readonly [name: string, flush: TestHost.Flush]
 
-/** A browser renders between whatever work arrives, so each scenario runs under every one. */
-export const flushes: ReadonlyArray<NamedFlush> = [
-	["in turn", "queued"],
+const primaryFlush: NamedFlush = ["in turn", "queued"]
+
+/** All render flush schedules, exercised on full sweeps (`SETTLE_TEST_SWEEP=full`). */
+export const allFlushes: ReadonlyArray<NamedFlush> = [
+	primaryFlush,
 	["first", "first"],
 	["last", "last"],
 	["at seed 1", { seed: 1 }],
 	["at seed 2", { seed: 2 }],
 ]
+
+const fullSweep =
+	Config.String("SETTLE_TEST_SWEEP").pipe(
+		Config.withDefault("pr"),
+		Effect.orElseSucceed(() => "pr"),
+		Effect.runSync,
+	) === "full"
+
+/**
+ * A browser renders between whatever work arrives, so full sweeps run every schedule.
+ * Local runs and PRs default to the primary `queued` schedule to keep feedback fast.
+ */
+export const flushes: ReadonlyArray<NamedFlush> = fullSweep ? allFlushes : [primaryFlush]
 
 type EveryFlushInput = {
 	readonly name: string

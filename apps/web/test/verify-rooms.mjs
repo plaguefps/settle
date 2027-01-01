@@ -1839,6 +1839,49 @@ const keyboardPiece = page =>
 /** A bought card, as only its buyer's log names it. */
 const cardNames = /Knight|Road Building|Year of Plenty|Monopoly|Victory Point/
 
+/** Opens a long log, which must not lengthen the page, and pins it, which keeps it open through Escape, until the window is a phone's. */
+const pinsLog = page =>
+	Effect.gen(function* () {
+		const height = () => page.evaluate(() => document.documentElement.scrollHeight)
+		const list = page.locator("[data-slot=game-log]")
+		const pin = page.locator("#game-log-pin")
+		const volume = () => page.locator("#sound-open [data-slot=volume]").textContent()
+
+		const closed = yield* p(height)
+		yield* p(() => page.locator("#game-log-open").click())
+		yield* p(() => list.waitFor())
+		const opened = yield* p(height)
+		assert.equal(opened, closed, "the open log does not lengthen the page")
+
+		yield* p(() => pin.click())
+		const pressed = yield* p(() => pin.getAttribute("aria-pressed"))
+		assert.equal(pressed, "true", "the log is pinned")
+		yield* p(() => page.keyboard.press("Escape"))
+
+		const loud = yield* p(volume)
+		yield* p(() => list.focus())
+		yield* p(() => page.keyboard.press("ArrowDown"))
+		yield* p(() =>
+			page.waitForFunction(() => document.querySelector("[data-slot=game-log]").scrollTop > 0),
+		)
+		const kept = yield* p(volume)
+		assert.equal(kept, loud, "the arrows scroll the focused log")
+
+		const desktop = page.viewportSize()
+		yield* p(() => page.setViewportSize({ width: 390, height: 844 }))
+		yield* p(() => pin.waitFor({ state: "hidden" }))
+		yield* p(() =>
+			page.waitForFunction(
+				() => document.querySelector("#game-log-pin").getAttribute("aria-pressed") === "false",
+			),
+		)
+		yield* p(() => page.keyboard.press("Escape"))
+		yield* p(() => list.waitFor({ state: "detached" }))
+		yield* p(() => page.setViewportSize(desktop))
+
+		return true
+	})
+
 const parityJourney = browser =>
 	Effect.gen(function* () {
 		const seats = yield* openRoom(browser, 3)
@@ -1856,6 +1899,7 @@ const parityJourney = browser =>
 			exchange: Option.none(),
 			purchase: Option.none(),
 			piece: false,
+			log: false,
 		}
 
 		for (let turn = 0; turn < 400; turn++) {
@@ -1865,7 +1909,8 @@ const parityJourney = browser =>
 				Option.isSome(proof.plenty) &&
 				Option.isSome(proof.exchange) &&
 				Option.isSome(proof.purchase) &&
-				proof.piece
+				proof.piece &&
+				proof.log
 			)
 				break
 
@@ -1874,6 +1919,9 @@ const parityJourney = browser =>
 			if (yield* won(seats)) break
 			const actor = yield* actorOf(seats)
 			const page = actor.page
+			const lines = yield* p(() => page.locator("#game-log p").count())
+
+			if (!proof.log && lines >= 40) proof.log = yield* pinsLog(page)
 			const rolls = yield* p(() => page.locator("#roll").count())
 
 			if (rolls > 0) {
@@ -1994,6 +2042,7 @@ const parityJourney = browser =>
 		assert.ok(Option.isSome(proof.exchange), "an exchange was logged")
 		assert.ok(Option.isSome(proof.purchase), "a purchase was logged, and named only to its buyer")
 		assert.ok(proof.piece, "a piece was chosen and put back by keyboard")
+		assert.ok(proof.log, "a long log was opened and pinned")
 		process.stdout.write("PASS parity: keyboard focus and every tab's log\n")
 		yield* closeRoom(seats)
 	})

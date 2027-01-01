@@ -99,6 +99,10 @@ const UiFields = {
 	flights: Schema.Array(Flight),
 	/** Whether the log is open to read. */
 	gameLogOpen: Schema.Boolean,
+	/** Whether the log stays open while the player does something else. */
+	gameLogPinned: Schema.Boolean,
+	/** Whether the keyboard is on the log's lines, which then scroll by the arrow keys. */
+	gameLogFocused: Schema.Boolean,
 	/** Whether the volume is open to change. */
 	soundOpen: Schema.Boolean,
 	/** The corner control whose name shows. */
@@ -117,6 +121,8 @@ const initialUi = {
 	harvest: Option.none(),
 	flights: [],
 	gameLogOpen: false,
+	gameLogPinned: false,
+	gameLogFocused: false,
 	soundOpen: false,
 	cornerTip: Option.none(),
 	scoreOpen: true,
@@ -1687,7 +1693,12 @@ export const updateApp = AppDef.update({
 				),
 	TappedPlace: ($, { id }) => $.evolve({ tapped: Option.some(id) }),
 	TappedAside: $ => $.evolve({ tapped: Option.none() }),
-	ToggledGameLog: ($, { open }) => $.evolve({ gameLogOpen: open }),
+	ToggledGameLog: ($, { open }) =>
+		$.evolve(open ? { gameLogOpen: true } : { gameLogOpen: false, gameLogFocused: false }),
+	PinnedGameLog: ($, { pinned }) => $.evolve({ gameLogPinned: pinned }),
+	// A phone has no room for a pinned log, and no pin to let it go.
+	ResizedWindow: ($, { phone }) => (phone ? $.evolve({ gameLogPinned: false }) : $),
+	FocusedGameLog: ($, { focused }) => $.evolve({ gameLogFocused: focused }),
 	ToggledScore: ($, { open }) => $.evolve({ scoreOpen: open }),
 	PressedEscape: $ =>
 		Option.match($.model.buildKind, {

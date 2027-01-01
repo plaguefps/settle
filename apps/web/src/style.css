@@ -67,6 +67,9 @@
 	--color-plaque-ink: #ffe28a;
 	--color-gain: #2e7d43;
 	--color-short: #a3200d;
+	/* The same two as a wash, behind what a trade brings in and what it takes. */
+	--color-gain-wash: #dcecd2;
+	--color-short-wash: #f9dccd;
 	--color-robber: #46303c;
 	/* What a slider or a switch moves in, and a peg not reached. */
 	--color-groove: #ecd9ae;
@@ -141,6 +144,8 @@
 	--animate-bubble: appear 160ms var(--ease-out);
 	--animate-slip: slip 240ms var(--ease-out);
 	--animate-deal: deal 300ms var(--ease-out);
+	--animate-come: come 280ms var(--ease-out) backwards;
+	--animate-go: go 280ms var(--ease-out) backwards;
 	--animate-throw: throw 480ms var(--ease-out);
 	--animate-throw-late: throw 580ms var(--ease-out);
 	--animate-ready: ready 1.7s ease-in-out infinite;
@@ -271,6 +276,19 @@
 	@keyframes deal {
 		from {
 			transform: translate(var(--from-x), var(--from-y)) scale(0.6);
+			opacity: 0;
+		}
+	}
+	/* What an offer brings comes down to you, and what it takes rises from your hand. */
+	@keyframes come {
+		from {
+			transform: translateY(-18px);
+			opacity: 0;
+		}
+	}
+	@keyframes go {
+		from {
+			transform: translateY(18px);
 			opacity: 0;
 		}
 	}
@@ -1039,24 +1057,41 @@
 	--from-y: -24vh;
 }
 /*
- * The cards of an offer, about as large as those in the hand. Where the window is narrow or low they
- * shrink until all fit side by side: the consumer sets `--units`, how many card widths they take.
+ * The cards of a trade, as large as their lane has room for, and the same size on both sides. The consumer
+ * sets `--units`, how many card widths the fuller side takes, and `--kinds`, how many piles it has.
  */
-@utility offer-cards {
-	--card-height: min(104px, 22dvh);
+@utility deal-large {
+	--tallest: min(88px, 16dvh);
+	--room: 344px;
 	@media (width <= 960px) {
-		--card-height: min(90px, 22dvh, (min(100vw, 420px) - 104px) / var(--units) * 4 / 3);
+		--room: calc(min(100vw, 420px) - 128px);
 	}
 }
-@utility offer-card {
-	height: var(--card-height);
-	/* Half a card's width shows of the one underneath. */
+@utility deal-small {
+	--tallest: min(54px, 10dvh);
+	--room: 220px;
+	@media (width <= 960px) {
+		--room: calc(min(100vw, 420px) - 168px);
+	}
+}
+@utility deal-card {
+	height: min(var(--tallest), (var(--room) - var(--kinds) * 12px) / var(--units) * 4 / 3);
+	/* A bit over a third of the one underneath shows. */
 	& + & {
-		margin-left: calc(var(--card-height) * -3 / 8);
+		margin-left: calc(
+			min(var(--tallest), (var(--room) - var(--kinds) * 12px) / var(--units) * 4 / 3) * -0.4875
+		);
 	}
 }
-@utility offer-swap {
-	height: var(--card-height);
+/* A number that is drawn and not read out, since words beside it say it. The consumer gives it in `data-count`. */
+@utility drawn-count {
+	&::before {
+		content: attr(data-count);
+	}
+}
+/* A ring in its side's colour, clear of the card. */
+@utility picked-ring {
+	@apply ring-3 ring-offset-2 ring-offset-paper;
 }
 
 /* The tag on a hand that a seven would halve. It comes up from under the cards. */

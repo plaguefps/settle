@@ -35,6 +35,8 @@ type StepperInput<M> = {
 	readonly note: string
 	/** How many of the hand are not picked yet. A phone says so here, since its hand lies under the sheet. */
 	readonly left: number
+	/** What marks the card once some of its kind are picked. */
+	readonly picked: string
 	readonly h: Html.H<M>
 }
 
@@ -42,7 +44,7 @@ type StepperInput<M> = {
  * One kind of card to pick from: a press on the card adds one, the minus takes
  * one back, and the number between them can be typed over.
  */
-export const stepper = <M>({ steppers, resource, ids, note, left, h }: StepperInput<M>) => {
+export const stepper = <M>({ steppers, resource, ids, note, left, picked, h }: StepperInput<M>) => {
 	const field = steppers.fields[resource]
 	const count = steppers.counts[resource]
 
@@ -57,7 +59,7 @@ export const stepper = <M>({ steppers, resource, ids, note, left, h }: StepperIn
 					element: h.button
 						.id(ids.add)
 						.attr("aria-label", `One more ${resource}${left > 0 ? `, ${left} left` : ""}`)
-						.class(addClass({ resource, count })),
+						.class(cn(addClass({ resource, count }), count > 0 && picked)),
 				})
 				.children(
 					h.span

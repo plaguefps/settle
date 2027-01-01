@@ -7,18 +7,15 @@ import { cn } from "../../lib/cn"
 import { formatCount } from "../../lib/wording"
 import { sheetView } from "../ui/sheet"
 import { stepper, stepRow } from "../ui/stepper"
-import { button, focusRing, mat, matActions, matTitle, note } from "../ui/styles"
+import { button, focusRing, mat, matActions, note } from "../ui/styles"
+import { lane, laneHeading, pickedRing, type Way, ways, wayTitles } from "./deal"
 import { type TradeDraft } from "./trade-draft"
 
 /** The trade draft's parts, as the table draws them. */
 export type Draft = Parameters<Parameters<typeof TradeDraft>[1]["view"]>[0]
 
-const sides = [
-	{ side: "give", title: "You give" },
-	{ side: "receive", title: "You get" },
-] as const
-
-const idPart = { give: "give", receive: "get" } as const
+/** The side of the terms that each way fills. */
+const sideOf = { get: "receive", give: "give" } as const
 
 type TradeMatInput = {
 	readonly draft: Draft
@@ -36,36 +33,58 @@ type TradeDrawnInput = {
 	readonly h: Html.H<Message>
 }
 
-type TradeSideInput = TradeDrawnInput & (typeof sides)[number]
+type TradeLaneInput = TradeDrawnInput & { readonly way: Way }
 
-const tradeSide = ({
-	side,
-	title,
+/** Keeps a resource's column where the hand has none of it, so that the lanes line up. */
+const noneHeld = (h: Html.H<Message>, resource: Resource) =>
+	h.span
+		.key(resource)
+		.attr("aria-hidden", "true")
+		.class(cn("grid w-13.5 justify-items-center phone:w-16 phone:min-w-0"))
+		.children(
+			h.span.class(
+				cn(
+					"aspect-card h-18 rounded-xl border-2 border-dashed border-ink/20 phone:h-16.5 lying:h-12.5",
+				),
+			),
+		)
+
+const tradeLane = ({
+	way,
 	draft,
 	drawn: {
 		on: { hand, rates },
 		terms,
 	},
 	h,
-}: TradeSideInput) =>
-	h.div
-		.key(side)
-		.attr("role", "group")
-		.attr("aria-label", title)
-		.class(cn("phone:w-full"))
-		.children(
-			h.p.class(cn(matTitle, "phone:mb-3 lying:mb-2.5")).children(title),
-			h.div.class(stepRow).children(
-				...Array.map(
-					// You give only what you hold, so your side lists only that.
-					Array.filter(Resource.literals, resource => side === "receive" || hand[resource] > 0),
-					resource => {
-						const id = `trade-${idPart[side]}-${resource}`
+}: TradeLaneInput) => {
+	const side = sideOf[way]
 
-						const count = terms[side][resource]
+	return h.div
+		.key(way)
+		.attr("role", "group")
+		.attr("aria-label", wayTitles[way])
+		.class(
+			cn(
+				lane({ way }),
+				"flex items-center gap-3 pt-3 pb-1 phone:flex-col phone:gap-2 phone:px-2 phone:pt-2 phone:pb-0 lying:flex-row lying:gap-1",
+			),
+		)
+		.children(
+			laneHeading({ way, layout: "above", h }),
+			h.div
+				.class(
+					cn(stepRow, "min-w-0 flex-1 justify-around phone:w-full phone:flex-none lying:flex-1"),
+				)
+				.children(
+					...Array.map(Resource.literals, resource => {
+						// You give only what you hold.
+						if (way === "give" && hand[resource] === 0) return noneHeld(h, resource)
+
+						const id = `trade-${way}-${resource}`
 
 						const rate =
-							side === "give"
+							way === "give"
 								? Option.match(rates, {
 										onNone: () => "",
 										onSome: rates => `${rates[resource]}:1`,
@@ -77,13 +96,14 @@ const tradeSide = ({
 							resource,
 							ids: { add: id, less: `${id}-less` },
 							note: rate,
-							left: side === "give" ? hand[resource] - count : 0,
+							left: way === "give" ? hand[resource] - terms.give[resource] : 0,
+							picked: pickedRing[way],
 							h,
 						})
-					},
+					}),
 				),
-			),
 		)
+}
 
 /** Buttons that share the width of a phone's sheet. */
 const inSheet = cn("phone:flex-1 phone:px-2 phone:text-16")
@@ -92,17 +112,21 @@ const tradeWords = ({ draft, drawn, h }: TradeDrawnInput) => {
 	const { rates, proposal, counter } = drawn.on
 
 	return [
+		// On a phone it shares its line with the way out.
+		h.p
+			.key("title")
+			.class(cn("hidden pb-2.5 pl-2 text-18 leading-6 font-bold phone:block lying:pb-1.5"))
+			.children(Option.isSome(counter) ? "Your counter" : "Your trade"),
 		h.div
-			.class(
-				cn("flex items-start justify-center gap-6 phone:flex-col phone:items-center phone:gap-0"),
-			)
-			.children(...Array.map(sides, side => tradeSide({ ...side, draft, drawn, h }))),
+			.key("lanes")
+			.class(cn("grid grid-cols-1 gap-2 lying:gap-1.5"))
+			.children(...Array.map(ways, way => tradeLane({ way, draft, drawn, h }))),
 		...rates.pipe(
 			Option.map(() =>
 				h.p
 					.id("bank-offer")
 					.attr("aria-live", "polite")
-					.class(cn(note, "text-center phone:text-15"))
+					.class(cn(note, "mt-2.5 text-center phone:text-15 lying:mt-1"))
 					.children(
 						Option.match(draft.bankOffer, {
 							onNone: () => "The bank takes full sets, which can be mixed.",

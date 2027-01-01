@@ -613,8 +613,6 @@ export const heldSeat = ({
 
 const isSetupAttempt = Schema.is(SetupAttempt)
 
-const settingsEqual = Schema.toEquivalence(RoomSettings)
-
 /** The part of the settings the engine plays by. */
 const rulesOf = ({ turnSeconds: _turnSeconds, ...rules }: RoomSettings): GameRules => rules
 
@@ -668,8 +666,8 @@ export const step = ({ room, seat, message }: StepInput): Result.Result<RoomStat
 
 		if (seat !== host) return Result.fail({ kind: "not-host" })
 
-		if (Option.exists(message.settings, seen => !settingsEqual(seen, room.settings)))
-			return Result.fail({ kind: "settings-changed" })
+		// The host plays by the rules on their page, whether or not the room heard of them before.
+		const { settings } = message
 		const claimed = Array.map(room.seats, occupant => occupant.seat)
 
 		const seated = (seatCount: 3 | 4) =>
@@ -688,10 +686,10 @@ export const step = ({ room, seat, message }: StepInput): Result.Result<RoomStat
 			kind: "placing",
 			version: next(room.version),
 			emptySince: room.emptySince,
-			settings: room.settings,
+			settings,
 			colors: room.colors,
 			seats: room.seats,
-			setup: withRules(rulesOf(room.settings))(
+			setup: withRules(rulesOf(settings))(
 				createSetup({ board: room.board, seatCount: seatCount.value, generation: 0 }),
 			),
 			clock: idleClock,

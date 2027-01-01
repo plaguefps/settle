@@ -1,7 +1,7 @@
 import type { Game, SeatId, TradeTerms } from "@settle/game-engine"
 import { type BotAttempt, type BotView, decide } from "@settle/bots"
 import { createBaseBoard, Resource } from "@settle/game-model"
-import { standardColors } from "@settle/protocol"
+import { standardColors, standardSettings } from "@settle/protocol"
 import { Array, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
 import { TestClock } from "effect/testing"
 import { guest } from "../src/auth/profile"
@@ -238,7 +238,7 @@ export const playTable = ({ policies, seed }: PlayTableInput): Effect.Effect<Tab
 			(yield* handle({
 				room,
 				seat: "A",
-				message: { kind: "start", id: 0, settings: Option.none() },
+				message: { kind: "start", id: 0, settings: standardSettings },
 			})).outcome,
 		)
 		let rejected = 0

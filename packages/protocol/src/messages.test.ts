@@ -233,12 +233,10 @@ const serverMessages: readonly ServerMessage[] = [
 	},
 	{ kind: "rejected", id: Option.some(11), reason: { kind: "not-removable" } },
 	{ kind: "rejected", id: Option.some(12), reason: { kind: "full" } },
-	{ kind: "rejected", id: Option.some(13), reason: { kind: "settings-changed" } },
 ]
 
 const clientMessages: readonly ClientMessage[] = [
-	{ kind: "start", id: 1, settings: Option.none() },
-	{ kind: "start", id: 1, settings: Option.some(standardSettings) },
+	{ kind: "start", id: 1, settings: standardSettings },
 	{
 		kind: "submit",
 		id: 2,
@@ -479,7 +477,8 @@ describe("client messages", () => {
 			"{not json",
 			'{"kind":"explode","id":1}',
 			'{"kind":"submit","id":1,"attempt":{"kind":"roll"}}',
-			'{"kind":"start","id":-1}',
+			'{"kind":"start","id":1}',
+			'{"kind":"add-bot","id":-1}',
 		])
 			expect(Result.isFailure(Schema.decodeResult(ClientFrame)(text))).toBe(true)
 	})

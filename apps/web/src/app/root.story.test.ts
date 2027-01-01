@@ -1317,6 +1317,14 @@ describe("seat removal", () => {
 			{ name: "AwaitReply", args: { id } },
 		]
 
+		const started = (id: number, settings: RoomSettings) => [
+			{
+				name: "rooms/SendFrame",
+				args: { message: { kind: "start", id, settings: settings } },
+			},
+			{ name: "AwaitReply", args: { id } },
+		]
+
 		const accepted = (id: number) =>
 			Message.ReceivedFrame({ epoch: 1, message: { kind: "accepted", id } })
 
@@ -1340,7 +1348,7 @@ describe("seat removal", () => {
 			expect(settled.model.pending).toEqual(Option.none())
 		})
 
-		it("keeps a choice made while another action waits, and sends the last one after the answer", () => {
+		it("keeps a choice made while another is on its way, and sends the last one after the answer", () => {
 			const waiting = run(hostLobby, [
 				Message.ChoseSettings({ settings: longer }),
 				Message.ChoseSettings({ settings: longest }),
@@ -1396,21 +1404,23 @@ describe("seat removal", () => {
 			)
 		})
 
-		it("sends a choice that waited for another action, even when that action is refused", () => {
-			const waiting = run(hostLobby, [
+		it("keeps a choice when another action is refused", () => {
+			const chosen = run(hostLobby, [
 				Message.ClickedAddBot(),
 				Message.ChoseSettings({ settings: longer }),
 			])
 
+			expect(chosen.commands.slice(2)).toEqual(configured(2, longer))
+
 			// A player took the last chair first.
-			const refused = run(waiting.model, [
+			const refused = run(chosen.model, [
 				Message.ReceivedFrame({
 					epoch: 1,
 					message: { kind: "rejected", id: Option.some(1), reason: { kind: "full" } },
 				}),
 			])
 
-			expect(refused.commands).toEqual(configured(2, longer))
+			expect(refused.commands).toEqual([])
 			expect(refused.model.settingsDraft).toEqual(Option.some(longer))
 			expect(refused.model.placementError).toEqual(
 				Option.some("Every seat in this room is taken, so no bot can join."),
@@ -1476,7 +1486,8 @@ describe("seat removal", () => {
 			])
 
 			expect(waiting.model.settingsDraft).toEqual(Option.some(longer))
-			expect(run(waiting.model, [accepted(1)]).commands).toEqual(configured(2, longer))
+			expect(waiting.commands.slice(2)).toEqual(configured(2, longer))
+			expect(run(waiting.model, [accepted(1), accepted(2)]).commands).toEqual([])
 		})
 
 		it("leaves a value under one finger out of what another finger chooses", () => {
@@ -1525,7 +1536,7 @@ describe("seat removal", () => {
 			expect(run(model, [Message.ClickedStart()]).commands).toEqual([
 				{
 					name: "rooms/SendFrame",
-					args: { message: { kind: "start", id: 1, settings: Option.some(longer) } },
+					args: { message: { kind: "start", id: 1, settings: longer } },
 				},
 				{ name: "AwaitReply", args: { id: 1 } },
 			])
@@ -1536,6 +1547,58 @@ describe("seat removal", () => {
 			expect(dragged.model.placementError).toEqual(
 				Option.some("Let go of the slider first, then start."),
 			)
+		})
+
+		it("starts at once by what the page shows, whatever the room has yet to hear", () => {
+			const pressed = run(hostLobby, [
+				Message.ChoseSettings({ settings: longer }),
+				Message.ChoseSettings({ settings: longest }),
+				Message.ClickedStart(),
+			])
+
+			expect(pressed.commands).toEqual([...configured(1, longer), ...started(2, longest)])
+
+			// The first choice's answer sends nothing more: the start carries the last one.
+			const shared = run(pressed.model, [viewWith(5, longer), accepted(1)])
+			expect(shared.commands).toEqual([])
+			expect(shownSettings({ model: shared.model, room: longer })).toEqual(longest)
+
+			// Once a start is refused, the others hear of the last choice after all.
+			const refused = run(shared.model, [
+				Message.ReceivedFrame({
+					epoch: 1,
+					message: { kind: "rejected", id: Option.some(2), reason: { kind: "roster" } },
+				}),
+			])
+
+			expect(refused.commands).toEqual(configured(3, longest))
+			expect(Option.isSome(refused.model.placementError)).toBe(true)
+		})
+
+		it("holds up no other action while the settings are on their way", () => {
+			const chosen = run(hostLobby, [Message.ChoseSettings({ settings: longer })])
+			expect(chosen.model.pending).toEqual(Option.none())
+
+			const both = run(chosen.model, [Message.ClickedAddBot()])
+			expect(both.model.pending).toEqual(Option.some(2))
+
+			// Each answer settles its own request.
+			const shared = run(both.model, [viewWith(5, longer), accepted(1)])
+			expect(shared.model.pending).toEqual(Option.some(2))
+			expect(shared.model.sharing).toEqual(Option.none())
+			expect(run(both.model, [accepted(2)]).model.sharing).toEqual(
+				Option.some({ id: 1, settings: longer }),
+			)
+		})
+
+		it("reconnects when the room never answers the settings", () => {
+			const silent = run(hostLobby, [
+				Message.ChoseSettings({ settings: longer }),
+				Message.TimedOutReply({ id: 1 }),
+			])
+
+			expect(silent.model.connection.kind).toBe("waiting")
+			expect(silent.model.sharing).toEqual(Option.none())
 		})
 
 		it("keeps the rules as they are while the room answers a start", () => {
@@ -1560,7 +1623,7 @@ describe("seat removal", () => {
 					message: {
 						kind: "rejected",
 						id: Option.some(1),
-						reason: { kind: "settings-changed" },
+						reason: { kind: "roster" },
 					},
 				}),
 				Message.ChoseSettings({ settings: longer }),
@@ -1587,7 +1650,7 @@ describe("seat removal", () => {
 				expect({
 					code,
 					draft: model.settingsDraft,
-					asked: model.configuring,
+					asked: model.sharing,
 					sliding: model.sliding,
 				}).toEqual({
 					code,

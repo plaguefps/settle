@@ -111,7 +111,7 @@ const playBotGame = ({ seats, seed, settings }: BotGameConfig) =>
 			step({
 				room: configured,
 				seat: "A",
-				message: { kind: "start", id: 0, settings: Option.none() },
+				message: { kind: "start", id: 0, settings },
 			}),
 		)
 
@@ -415,7 +415,7 @@ const playIdleGame = ({ seats, seed, rejoins }: IdleGameConfig) => {
 		const { outcome } = yield* handle({
 			room: lobby,
 			seat: "A",
-			message: { kind: "start", id: 0, settings: Option.none() },
+			message: { kind: "start", id: 0, settings: standardSettings },
 		})
 
 		let room = unwrap(outcome)
@@ -591,7 +591,7 @@ const playSoloGame = ({ bots, seed }: SoloGameConfig) =>
 		})
 
 		for (let id = 0; id < bots; id++) room = yield* send({ kind: "add-bot", id })
-		room = yield* send({ kind: "start", id: bots, settings: Option.none() })
+		room = yield* send({ kind: "start", id: bots, settings: standardSettings })
 
 		for (let round = 0; round < maxDecisions; round++) {
 			expectClockInvariants(room)

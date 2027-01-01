@@ -130,7 +130,7 @@ describe("room socket", () => {
 					connectOver(fake, 1).pipe(
 						Stream.runForEach(message =>
 							message._tag === "ClosedSocket"
-								? sendMessage({ kind: "start", id: 1, settings: Option.none() }).pipe(
+								? sendMessage({ kind: "add-bot", id: 1 }).pipe(
 										Effect.flip,
 										// At once: well before a write that cannot start would time out.
 										Effect.timeout(Duration.millis(500)),
@@ -221,26 +221,26 @@ describe("room socket", () => {
 				Effect.gen(function* () {
 					const fake = fakeSocket()
 
-					const before = yield* sendMessage({ kind: "start", id: 1, settings: Option.none() }).pipe(
-						Effect.flip,
-					)
+					const before = yield* sendMessage({
+						kind: "add-bot",
+						id: 1,
+					}).pipe(Effect.flip)
 
 					expect(before).toEqual(SocketRefused.make({ epoch: -1 }))
 
 					const fiber = yield* connected(fake, 1)
 					const channel = yield* Effect.map(held, Option.getOrThrow)
 
-					yield* sendMessage({ kind: "start", id: 2, settings: Option.none() })
-					expect(fake.state.sent).toEqual(['{"kind":"start","id":2}'])
+					yield* sendMessage({ kind: "add-bot", id: 2 })
+					expect(fake.state.sent).toEqual(['{"kind":"add-bot","id":2}'])
 
 					// The model stopped asking for the socket, so the Subscription stops.
 					yield* Fiber.interrupt(fiber)
 					expect(fake.state.closedWith).toEqual(Option.some(1000))
 
 					const released = yield* sendMessage({
-						kind: "start",
+						kind: "add-bot",
 						id: 3,
-						settings: Option.none(),
 					}).pipe(Effect.flip)
 
 					expect(released).toEqual(SocketRefused.make({ epoch: -1 }))
@@ -249,7 +249,7 @@ describe("room socket", () => {
 					// forever; it times out instead.
 					const raced = yield* sendOn({
 						channel,
-						message: { kind: "start", id: 4, settings: Option.none() },
+						message: { kind: "add-bot", id: 4 },
 					}).pipe(Effect.flip, Effect.timeout(Duration.seconds(5)))
 
 					expect(raced).toEqual(SocketRefused.make({ epoch: 1 }))
@@ -284,8 +284,8 @@ describe("room connections", () => {
 
 				expect(Option.map(kept, channel => channel.epoch)).toEqual(Option.some(2))
 
-				yield* sendMessage({ kind: "start", id: 1, settings: Option.none() })
-				expect(newer.state.sent).toEqual(['{"kind":"start","id":1}'])
+				yield* sendMessage({ kind: "add-bot", id: 1 })
+				expect(newer.state.sent).toEqual(['{"kind":"add-bot","id":1}'])
 				expect(older.state.sent).toEqual([])
 
 				newer.message(text)

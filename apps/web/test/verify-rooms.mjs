@@ -418,6 +418,20 @@ const settingsKeepTheLayout = (page, guest) =>
 			["card-limit", "End", "or more discards half"],
 		]
 
+		// The lobby's buttons stay ready all along: a flash lasts one round trip, so watch for it.
+		const buttons = "#start-game, #add-bot, [id^=remove-seat-]"
+		yield* p(() => page.locator("#start-game:not([data-disabled])").waitFor())
+		yield* p(() =>
+			page.evaluate(buttons => {
+				globalThis.flashed = []
+
+				for (const button of document.querySelectorAll(buttons))
+					new MutationObserver(() => {
+						if ("disabled" in button.dataset) globalThis.flashed.push(button.id)
+					}).observe(button, { attributeFilter: ["data-disabled"] })
+			}, buttons),
+		)
+
 		for (const size of [desktop, { width: 390, height: 844 }]) {
 			for (const tab of [page, guest]) yield* p(() => tab.setViewportSize(size))
 			const before = [yield* tops(page), yield* tops(guest)]
@@ -433,6 +447,9 @@ const settingsKeepTheLayout = (page, guest) =>
 			yield* says("points-to-win", "The usual game.")
 			yield* says("friendly-robber", "The robber can go")
 		}
+
+		const flashed = yield* p(() => page.evaluate(() => globalThis.flashed))
+		assert.deepEqual(flashed, [], "the lobby's buttons stay ready while the settings change")
 
 		for (const tab of [page, guest]) yield* p(() => tab.setViewportSize(desktop))
 	})
@@ -605,6 +622,10 @@ const openRoom = (browser, count, prepare = () => Effect.void) =>
 		}
 
 		yield* prepare(seats)
+		const early = journey === "setup" && count === 3
+
+		// A rule changed the moment before the start is one the game is played by.
+		if (early) yield* p(() => host.locator("#turn-timer").press("End"))
 
 		yield* p(() =>
 			host.getByRole("button", { name: `Start game with ${count} players`, exact: true }).click(),
@@ -616,6 +637,14 @@ const openRoom = (browser, count, prepare = () => Effect.void) =>
 		}
 
 		yield* sync(seats)
+
+		if (early)
+			for (const seat of seats)
+				assert.equal(
+					lastFrame(seat.page).settings.turnSeconds,
+					240,
+					`seat ${seat.id} plays by the last rule the host chose`,
+				)
 
 		return seats
 	})

@@ -356,6 +356,17 @@ describe("seat removal", () => {
 		)
 	})
 
+	it("keeps every control ready while the settings are on their way to the room", () => {
+		const sharing = Option.some({ id: 3, settings: standardSettings })
+
+		run({ ...changedLobby(), sharing }, s => {
+			for (const id of ["start-game", "add-bot", "remove-seat-B", "usual-rules"])
+				s.expect(css(`#${id}`)).toHaveAttribute("aria-disabled", false)
+
+			return s
+		})
+	})
+
 	it("shows guests no Remove control", () => {
 		run(lobbyAs("B", ["A", "B", "C"]), s =>
 			s.expect(css('button[id^="remove-seat-"]')).toHaveCount(0),

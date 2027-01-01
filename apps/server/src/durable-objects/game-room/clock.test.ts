@@ -157,7 +157,7 @@ const lobbyOf = (seats: ReadonlyArray<SeatId>) =>
 
 /** A started room: the host starts it at the current time. */
 const started = (seats: ReadonlyArray<SeatId>) =>
-	human(lobbyOf(seats), "A", { kind: "start", id: nextId++, settings: Option.none() })
+	human(lobbyOf(seats), "A", { kind: "start", id: nextId++, settings: standardSettings })
 
 /** Placement finished by each seat's own quick moves, so play starts with seat A to roll. */
 const placed = Effect.fn(function* (seats: ReadonlyArray<SeatId>) {
@@ -1328,7 +1328,7 @@ const startedWith = (players: ReadonlyArray<SeatId>, count: number) =>
 				Result.getOrThrow(step({ room, seat: "A", message: { kind: "add-bot", id: nextId++ } })),
 		),
 		"A",
-		{ kind: "start", id: nextId++, settings: Option.none() },
+		{ kind: "start", id: nextId++, settings: standardSettings },
 	)
 
 /** `seat`'s own move, chosen as the bot would choose it. */

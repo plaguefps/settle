@@ -227,7 +227,7 @@ const walk = (seed: number, seatCount: 3 | 4, steps: number) => {
 		step({
 			room: lobby(seats),
 			seat: "A",
-			message: { kind: "start", id: 0, settings: Option.none() },
+			message: { kind: "start", id: 0, settings: standardSettings },
 		}),
 	)
 
@@ -892,7 +892,7 @@ describe("room lobby", () => {
 				step({
 					room: assigned.room,
 					seat: "A",
-					message: { kind: "start", id: 1, settings: Option.none() },
+					message: { kind: "start", id: 1, settings: standardSettings },
 				}),
 			),
 		).toBe(true)
@@ -932,7 +932,7 @@ describe("room lobby", () => {
 				step({
 					room: others,
 					seat: "A",
-					message: { kind: "start", id: 2, settings: Option.none() },
+					message: { kind: "start", id: 2, settings: standardSettings },
 				}),
 			),
 		).toBe(true)
@@ -979,7 +979,7 @@ describe("room lobby", () => {
 			step({
 				room: lobby(["A", "B", "C"]),
 				seat: "A",
-				message: { kind: "start", id: 4, settings: Option.none() },
+				message: { kind: "start", id: 4, settings: standardSettings },
 			}),
 		)
 
@@ -991,7 +991,7 @@ describe("room lobby", () => {
 			step({
 				room: lobby(["A", "B", "C"]),
 				seat: "A",
-				message: { kind: "start", id: 3, settings: Option.none() },
+				message: { kind: "start", id: 3, settings: standardSettings },
 			}),
 		)
 
@@ -1002,7 +1002,7 @@ describe("room lobby", () => {
 	})
 
 	it("starts only with three or four claimed seats, by the host", () => {
-		const start = { kind: "start", id: 1, settings: Option.none() } as const
+		const start = { kind: "start", id: 1, settings: standardSettings } as const
 		expect(step({ room: lobby(["A"]), seat: "A", message: start })).toEqual(
 			Result.fail({ kind: "roster" }),
 		)
@@ -1031,7 +1031,7 @@ describe("room lobby", () => {
 		}
 	})
 
-	it("starts only by the settings the host's page showed", () => {
+	it("starts by the settings the host's page shows, whatever the room had", () => {
 		const settings = { ...standardSettings, pointsToWin: 5 }
 
 		const configured = unwrap(
@@ -1042,14 +1042,19 @@ describe("room lobby", () => {
 			}),
 		)
 
-		const start = (seen: Option.Option<RoomSettings>) =>
-			step({ room: configured, seat: "A", message: { kind: "start", id: 2, settings: seen } })
+		const others = { ...standardSettings, pointsToWin: 7, friendlyRobber: true }
 
-		// A page that has yet to see the change, such as one that just reconnected.
-		expect(start(Option.some(standardSettings))).toEqual(Result.fail({ kind: "settings-changed" }))
-		expect(unwrap(start(Option.some(settings)))).toMatchObject({ kind: "placing", settings })
-		// A page from before there were settings names none.
-		expect(unwrap(start(Option.none()))).toMatchObject({ kind: "placing", settings })
+		const started = unwrap(
+			step({
+				room: configured,
+				seat: "A",
+				message: { kind: "start", id: 2, settings: others },
+			}),
+		)
+
+		expect(started).toMatchObject({ kind: "placing", settings: others })
+		// The engine plays by them too.
+		expect(started).toMatchObject({ setup: { rules: { pointsToWin: 7, friendlyRobber: true } } })
 	})
 
 	it("decodes a persisted state back to an equal state", () => {
@@ -1098,7 +1103,7 @@ describe("seat colors", () => {
 	it("keeps them from the lobby through placement, and reads a room stored before they were drawn", () => {
 		const colors = drawn([2, 2, 0, 0])
 		const room = { ...lobby(["A", "B", "C"]), colors }
-		const start = { kind: "start", id: 2, settings: Option.none() } as const
+		const start = { kind: "start", id: 2, settings: standardSettings } as const
 		expect(unwrap(step({ room, seat: "A", message: start })).colors).toEqual(colors)
 
 		const text = Effect.runSync(writeStored(room))
@@ -1116,7 +1121,7 @@ describe("room seat removal", () => {
 		step({ room, seat, message: { kind: "remove", id: 1, seat: target } })
 
 	const start = (room: RoomState) =>
-		step({ room, seat: "A", message: { kind: "start", id: 2, settings: Option.none() } })
+		step({ room, seat: "A", message: { kind: "start", id: 2, settings: standardSettings } })
 
 	const placing = unwrap(start(lobby(["A", "B", "C"])))
 
@@ -1250,7 +1255,7 @@ describe("room bots", () => {
 		step({ room, seat: "A", message: { kind: "remove", id: 2, seat: target } })
 
 	const start = (room: RoomState) =>
-		step({ room, seat: "A", message: { kind: "start", id: 3, settings: Option.none() } })
+		step({ room, seat: "A", message: { kind: "start", id: 3, settings: standardSettings } })
 
 	const newcomer = Str.padStart(64, "0")("e9")
 
@@ -1361,7 +1366,7 @@ describe("room settings", () => {
 		step({ room, seat, message: { kind: "configure", id: 1, settings: chosen } })
 
 	const start = (room: RoomState) =>
-		step({ room, seat: "A", message: { kind: "start", id: 2, settings: Option.none() } })
+		step({ room, seat: "A", message: { kind: "start", id: 2, settings: chosen } })
 
 	it("starts with the usual ones, and takes the host's as the next version", () => {
 		const room = lobby(["A", "B", "C"])
@@ -1505,7 +1510,11 @@ describe("room storage", () => {
 		)
 
 		const started = unwrap(
-			step({ room: bots, seat: "A", message: { kind: "start", id: 3, settings: Option.none() } }),
+			step({
+				room: bots,
+				seat: "A",
+				message: { kind: "start", id: 3, settings: standardSettings },
+			}),
 		)
 
 		for (const seated of [bots, started]) {
@@ -1796,7 +1805,11 @@ describe("one seat for each account", () => {
 		const three = unwrap(join(joined, hashOf("C"), guest)).room
 
 		const running = unwrap(
-			step({ room: three, seat: "A", message: { kind: "start", id: 1, settings: Option.none() } }),
+			step({
+				room: three,
+				seat: "A",
+				message: { kind: "start", id: 1, settings: standardSettings },
+			}),
 		)
 
 		expect(unwrap(join(running, hashOf("D"), ada)).seat).toBe("B")
@@ -1888,7 +1901,11 @@ describe("a guest's name", () => {
 		expect(rename(full, "C", "Zoë")).toEqual(Result.fail({ kind: "not-guest" }))
 
 		const started = unwrap(
-			step({ room: full, seat: "A", message: { kind: "start", id: 2, settings: Option.none() } }),
+			step({
+				room: full,
+				seat: "A",
+				message: { kind: "start", id: 2, settings: standardSettings },
+			}),
 		)
 
 		expect(rename(started, "A", "Zoë")).toEqual(Result.fail({ kind: "wrong-phase" }))

@@ -34,12 +34,24 @@ In both cases it plays only while some player is connected. When the last player
 In the lobby the host sees **Seat a bot** on the next empty chair. Each press gives the lowest free seat to a bot, and every player sees `Blue bot`. The × beside it frees it again. A bot counts toward the three or four seats a game needs, so one player and two bots can start.
 
 - A bot keeps its seat for the whole game. Nobody can join into it, and a room whose last seats are bots is full until the host removes one.
-- No clock runs for it. It makes each move about three quarters of a second after the decision arrives, so players can follow.
+- No clock runs for it. It [pauses before each move](#how-long-a-bot-waits), so players can follow.
 - It is never absent and never away. Its place at the table is marked `Bot`.
 - Its moves appear in the log like any other seat's. The wording for moves the room made because a player ran out of time is kept for players.
 - It plays as described below. Unlike a stand-in, it [trades](#trading).
 
 Bots can be added or removed only before the game starts, and only by the host. Once a game runs nobody can join it, and no seat, a player's or a bot's, can be removed.
+
+### How long a bot waits
+
+A bot pauses before each move, longer for one that a person would think about. The pause starts when the decision arrives.
+
+| Move                                                                                                                                     | Pause                                                                               |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Rolling, ending the turn, answering an offer                                                                                             | 0.75 s                                                                              |
+| Placing, building, buying or playing a card, trading with the bank, offering a trade, discarding, the robber, the victim, each free road | 1.5 s                                                                               |
+| Confirming or closing its own offer                                                                                                      | 5.75 s after it made the offer, or 0.75 s after an answer that comes later than 5 s |
+
+When several bots owe an answer to the same offer, or a discard, they move one after another, each after its own pause. The first piece the bot places when a player's placement clock runs out goes at once.
 
 ### When a player's clock runs out
 
@@ -48,7 +60,7 @@ The clocks, the takeover, and rejoining are set out under milestone eight in the
 - the bot makes only the decision whose clock ran out, or plays out a placement whose clock ran out;
 - a turn that runs out simply ends, and the player keeps their cards and their seat;
 - a player who does nothing for a whole placement turn, or for two of their turns in a row once play has begun, becomes absent: the room disconnects them for inactivity, and, while another player is connected, the bot plays every later decision that seat owes as soon as it arrives;
-- the bot waits about three quarters of a second before each move, so players can follow;
+- the bot [pauses before each move](#how-long-a-bot-waits), so players can follow;
 - the player takes the seat back by joining again and continues from wherever the bot left off, with normal clocks.
 
 **Status.** Rooms keep a clock for every decision a seat owes, and the bot plays when one runs out:
@@ -62,9 +74,9 @@ The clocks, the takeover, and rejoining are set out under milestone eight in the
 | A trade offer                                        | 15 s, fresh for each new offer; a counter leaves it running, and it ends with the turn                                                                   | The offer is cancelled; the bot does not answer it. |
 | A discard window                                     | 15 s, shared by every owing seat                                                                                                                         | The bot discards for every seat still owing.        |
 
-The turn clock pauses during a discard window and while a robber, victim, or free-road clock runs, but not during a trade offer, and offers add no time. Year of Plenty and Monopoly are chosen as the card is played, so they run on the turn clock. When playing out a placement, the bot waits three quarters of a second between moves and reads the seat's view again after each wait, so a move the player makes meanwhile counts. Deadlines are kept by the room and survive it sleeping or restarting. Every seat sees every clock as a countdown.
+The turn clock pauses during a discard window and while a robber, victim, or free-road clock runs, but not during a trade offer, and offers add no time. Year of Plenty and Monopoly are chosen as the card is played, so they run on the turn clock. When playing out a placement, the bot [pauses](#how-long-a-bot-waits) between moves and reads the seat's view again after each wait, so a move the player makes meanwhile counts. Deadlines are kept by the room and survive it sleeping or restarting. Every seat sees every clock as a countdown.
 
-**Absent seats.** A seat becomes absent when its placement clock runs out and its player did nothing in that turn, or when its turn clock runs out and they did nothing in that turn or the one before. The room counts, for each player, the turns that began since they last sent an action. Any action starts the count again: on their own turn or another's, accepted or refused, or sent just after a clock ran out. So a player who acts but is too slow is never disconnected, however often their turn runs out. The room closes every socket of an absent seat with close code 4002 (`inactive`), refuses any move from it, and lists it as absent in every seat's view. While a seat is absent, no clock runs for it. As long as some player is connected, the bot plays its placement, roll, whole turn, robber, victim, and free roads, and its discards, three quarters of a second after each arrives. It declines an offer made to the absent seat three quarters of a second after the offer arrives instead of letting it expire, and proposes none, so nobody returns to find their cards traded. A discard window that a present seat also owes keeps its clock for that seat. Only the player's own choice ends the absence: the page's **Join again** button, or opening the invite link (a page load). Those sockets carry a join marker, and so does each retry of one that has not opened. A reconnect after an open socket drops does not carry it, and the room closes it for inactivity instead of handing the seat back. The bot then stops, and the decision the seat owes starts a fresh clock. The page never reconnects on its own after an inactivity close. A won game still lists its absent seats.
+**Absent seats.** A seat becomes absent when its placement clock runs out and its player did nothing in that turn, or when its turn clock runs out and they did nothing in that turn or the one before. The room counts, for each player, the turns that began since they last sent an action. Any action starts the count again: on their own turn or another's, accepted or refused, or sent just after a clock ran out. So a player who acts but is too slow is never disconnected, however often their turn runs out. The room closes every socket of an absent seat with close code 4002 (`inactive`), refuses any move from it, and lists it as absent in every seat's view. While a seat is absent, no clock runs for it. As long as some player is connected, the bot plays its placement, roll, whole turn, robber, victim, and free roads, and its discards, each after [its usual pause](#how-long-a-bot-waits). It declines an offer made to the absent seat three quarters of a second after the offer arrives instead of letting it expire, and proposes none, so nobody returns to find their cards traded. A discard window that a present seat also owes keeps its clock for that seat. Only the player's own choice ends the absence: the page's **Join again** button, or opening the invite link (a page load). Those sockets carry a join marker, and so does each retry of one that has not opened. A reconnect after an open socket drops does not carry it, and the room closes it for inactivity instead of handing the seat back. The bot then stops, and the decision the seat owes starts a fresh clock. The page never reconnects on its own after an inactivity close. A won game still lists its absent seats.
 
 ### When nobody is connected
 
@@ -114,6 +126,7 @@ Every trade it accepts must raise the worth of its hand. So nobody can drain it 
 - It gives spare cards only: two for one when it can and the bank would ask for more, otherwise one for one.
 - It needs one seat that may agree: one that holds at least one card and has a building on a hex that makes the wanted resource. It picks the terms by the likeliest such seat, and among terms about equally good it picks at random. It does not know whether anyone holds that card, so a player may be asked for a card they do not have.
 - The offer is open to the whole table, so every seat sees it and may answer. The bot makes at most one in a turn, whatever the answers were. The offer runs the usual 15 second clock, and the bot plays on after the answer or the expiry.
+- It gives players time to answer. It decides on the answers only once the offer has been open for five seconds, and acts three quarters of a second later, even when every seat answered sooner.
 - It makes no offer it would not accept itself, and it never trades with a seat that shows 2 points or fewer short of winning: 8 or more in a game to 10. Such a seat sees an offer meant for the others, but the bot does not close the trade with it.
 
 An offer to you comes over the table from the player who made it and lies on a mat above your hand. It reads, for example, `Orange wants to trade`, with the cards under `You get` and `You give`.

@@ -2354,7 +2354,7 @@ const endTurnOf = seat =>
  * B's later decisions as soon as they arrive, including a reply to an offer.
  * Seat B then joins again and plays its next turn itself on normal clocks.
  * Needs the stack started with a short clock scale, such as
- * `SETTLE_CLOCK_SCALE=0.2` (2 s roll and offer clocks, 0.1 s bot pace).
+ * `SETTLE_CLOCK_SCALE=0.2` (2 s roll and offer clocks, and bot pauses of 0.15 to 0.3 s).
  */
 const absentJourney = browser =>
 	Effect.gen(function* () {
@@ -2674,7 +2674,7 @@ const offerToBots = (player, turn, trades) =>
 /**
  * One player, one tab, against two bots, from an empty page to a winner. The
  * tab's clocks run, so the stack's scale must leave this runner time to act:
- * 0.5 does, and halves the bots' pace.
+ * 0.5 does, and halves the bots' pauses.
  */
 const soloJourney = browser =>
 	Effect.gen(function* () {

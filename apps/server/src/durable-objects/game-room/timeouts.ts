@@ -1,4 +1,4 @@
-import type { PlayerTurn, SeatId, SetupAttempt, TurnAttempt } from "@settle/game-engine"
+import type { PlayerTurn, SeatId, SetupAttempt } from "@settle/game-engine"
 import type { ClientMessage, Rejection } from "@settle/protocol"
 import { type BotAttempt, type BotView, decide } from "@settle/bots"
 import { Array, Clock, Context, Effect, Layer, Option, Result } from "effect"
@@ -14,6 +14,7 @@ import {
 	idleTurns,
 	mainOf,
 	type MainKey,
+	type MoveKind,
 	markActive,
 	mainBudget,
 	reconcile,
@@ -23,6 +24,7 @@ import {
 	sideBudget,
 	sideOf,
 	standInSeats,
+	thinksUntil,
 	withAbsent,
 	withClock,
 } from "./clock"
@@ -60,7 +62,7 @@ export type MoveCause = Due["which"]
 /** One move the room made for a seat. A rejected one is an engine or bot defect and is logged. */
 export type RoomMove = {
 	readonly seat: SeatId
-	readonly kind: TurnAttempt["kind"] | "place-settlement" | "place-road"
+	readonly kind: MoveKind
 	readonly cause: MoveCause
 	readonly accepted: boolean
 }
@@ -69,7 +71,7 @@ type Step = { readonly room: RoomState; readonly moves: ReadonlyArray<RoomMove> 
 
 const isSetupAttempt = (attempt: BotAttempt): attempt is SetupAttempt => "placement" in attempt
 
-const kindOf = (attempt: BotAttempt): RoomMove["kind"] =>
+export const kindOf = (attempt: BotAttempt): RoomMove["kind"] =>
 	isSetupAttempt(attempt) ? `place-${attempt.placement.kind}` : attempt.kind
 
 /**
@@ -322,7 +324,13 @@ const startPlayout = Effect.fn(function* (room: RoomState, key: MainKey) {
 			clock: {
 				...clockOf(room),
 				main: Option.none(),
-				bot: Option.some({ key, next: Option.some(now), asked: [] }),
+				bot: Option.some({
+					key,
+					next: Option.some(now),
+					asked: [],
+					considered: true,
+					opened: Option.none(),
+				}),
 			},
 		}),
 	)
@@ -398,15 +406,38 @@ const expireMain = Effect.fn(function* (room: RoomState) {
 	return yield* retried(room, "main")
 })
 
-/** The bot playing out a turn makes its next move, reading the room as it is now. */
+/**
+ * The bot playing out a turn makes its next move, reading the room as it is now.
+ * A move that takes more thought than a `pace` waits first, and the bot then
+ * decides again, so what happened meanwhile counts.
+ */
 const playOn = Effect.fn(function* (room: RoomState) {
 	const clock = clockOf(room)
 	const playing = clock.bot
 
 	if (Option.isNone(playing)) return nothing(room)
-	const made = yield* botMove(room, playing.value.key.seat, "bot")
+	const { key, next, considered } = playing.value
+	const bot = yield* Bot
+	const attempt = yield* bot.decide(botView({ room, seat: key.seat }))
 
-	if (Option.isSome(made)) return made.value
+	if (Option.isSome(attempt)) {
+		const now = yield* Clock.currentTimeMillis
+		const rules = yield* RoomClocks
+		const woke = Option.getOrElse(next, () => now)
+		const until = thinksUntil({ kind: kindOf(attempt.value), woke, rules })
+
+		return considered || until <= woke
+			? yield* move(room, key.seat, attempt.value, "bot")
+			: nothing(
+					withClock({
+						room,
+						clock: {
+							...clock,
+							bot: Option.some({ ...playing.value, next: Option.some(until), considered: true }),
+						},
+					}),
+				)
+	}
 
 	// The seat owes nothing now, such as while another seat answers its offer. The next
 	// transition wakes the bot again.
@@ -421,7 +452,7 @@ const playOn = Effect.fn(function* (room: RoomState) {
 /**
  * The bot answers a sub-decision for a bot seat or an absent seat outside its
  * own turn: it discards, or answers an offer. An offer that a seat blocks is
- * declined without asking the bot. One move per pace, in seat order.
+ * declined without asking the bot. One move per pause, in seat order.
  */
 const standIn = Effect.fn(function* (room: RoomState) {
 	for (const seat of standInSeats({ room, clock: clockOf(room) })) {

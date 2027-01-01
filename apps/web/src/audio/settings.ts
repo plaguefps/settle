@@ -45,25 +45,17 @@ export const quieter = (settings: SoundSettings) =>
 
 const storageKey = "settle:sound"
 
-/** What the first version kept: only whether the game was muted. */
-const mutedStorageKey = "settle:muted"
-
 /** Reads the player's sound settings. Whatever cannot be read counts as never chosen. */
 export const readSound: Effect.Effect<SoundSettings, never, KeyValueStore.KeyValueStore> =
 	Effect.gen(function* () {
 		const kvs = yield* KeyValueStore.KeyValueStore
 
-		const saved = yield* KeyValueStore.toSchemaStore(kvs, SoundSettings)
+		return yield* KeyValueStore.toSchemaStore(kvs, SoundSettings)
 			.get(storageKey)
-			.pipe(Effect.orElseSucceed(() => Option.none()))
-
-		if (Option.isSome(saved)) return saved.value
-
-		const muted = yield* KeyValueStore.toSchemaStore(kvs, Schema.Boolean)
-			.get(mutedStorageKey)
-			.pipe(Effect.orElseSucceed(() => Option.none()))
-
-		return { ...standardSound, muted: Option.getOrElse(muted, () => standardSound.muted) }
+			.pipe(
+				Effect.map(Option.getOrElse(() => standardSound)),
+				Effect.orElseSucceed(() => standardSound),
+			)
 	})
 
 export const saveSound = (settings: SoundSettings) =>

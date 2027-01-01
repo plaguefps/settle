@@ -7,7 +7,12 @@ import {
 	type SeatId,
 } from "@settle/game-engine"
 import { ServerFrame } from "@settle/protocol"
-import { defaultClockRules, withAbsent } from "@settle/server/src/durable-objects/game-room/clock"
+import {
+	defaultClockRules,
+	RoomClocks,
+	withAbsent,
+} from "@settle/server/src/durable-objects/game-room/clock"
+import { arm } from "@settle/server/src/durable-objects/game-room/timeouts"
 import { Array, Effect, Number as Num, Option, Record, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { describe, expect } from "vite-plus/test"
@@ -70,10 +75,17 @@ const rollsSeven = (table: Table, absent: ReadonlyArray<SeatId> = []) =>
 
 		if (result.kind !== "accepted") return expect.unreachable("The dice are legal")
 
-		const seven = withAbsent({
-			room: { ...room, version: room.version + 1, game: result.game },
-			absent,
-		})
+		// The room stores nothing without the clocks that belong to it.
+		const seven = yield* Effect.provideService(
+			arm(
+				withAbsent({
+					room: { ...room, version: room.version + 1, game: result.game },
+					absent,
+				}),
+			),
+			RoomClocks,
+			defaultClockRules,
+		)
 
 		yield* table.room.wakeWith(seven)
 

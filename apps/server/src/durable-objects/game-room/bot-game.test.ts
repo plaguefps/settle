@@ -14,7 +14,7 @@ import { Array, Effect, Layer, Option, Random, Record, Result, String as Str } f
 import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { seeded } from "../../../test/bot-table"
-import { guest } from "../../auth/profile"
+import { guest } from "../../../test/guest"
 import {
 	absentOf,
 	botsOf,

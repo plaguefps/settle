@@ -3017,7 +3017,7 @@ const deleteJourney = browser =>
 				context.request
 					.post(`${origin}/api/rooms/${Str.split("/r/")(invite)[1]}/seats`, {
 						headers: { origin },
-						data: { seat: "A" },
+						data: { probe: false },
 					})
 					.then(reply => reply.text().then(body => ({ status: reply.status(), body }))),
 			)

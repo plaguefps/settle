@@ -1,6 +1,6 @@
 // oxlint-disable effecttsgo/unstable-api-usage -- Url parses socket request URLs safely; marked unstable in effect 4.2.3.
 import { SeatId } from "@settle/game-engine"
-import { Effect, Result, Schema } from "effect"
+import { Result, Schema } from "effect"
 import * as Url from "effect/http/Url"
 import { type AvatarKey } from "./messages"
 
@@ -59,10 +59,7 @@ export type CreatedRoom = typeof CreatedRoom.Type
  * why its socket fails: it names the seat the browser holds, or refuses, and
  * never seats anyone.
  */
-export const ClaimSeat = Schema.Struct({
-	seat: SeatId,
-	probe: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-})
+export const ClaimSeat = Schema.Struct({ probe: Schema.Boolean })
 
 export type ClaimSeat = typeof ClaimSeat.Type
 

@@ -37,19 +37,6 @@ const withRandom =
 	<A>(effect: Effect.Effect<A, never, SecureRandom.SecureRandom>) =>
 		Effect.runSync(effect.pipe(Effect.provideService(SecureRandom.SecureRandom, random)))
 
-/** The implementation this module replaced: Web Crypto SHA-256 and hand-rolled lowercase hex. */
-const legacyHash = (secret: string) =>
-	Effect.promise(() => crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret))).pipe(
-		Effect.map(digest =>
-			Array.join(
-				Array.map(Array.fromIterable(new Uint8Array(digest)), byte =>
-					Str.padStart(2, "0")(byte.toString(16)),
-				),
-				"",
-			),
-		),
-	)
-
 describe("seat secret hash", () => {
 	it(
 		"matches the SHA-256 test vectors as 64 lowercase hex characters",
@@ -59,21 +46,6 @@ describe("seat secret hash", () => {
 				const empty = yield* hashSecret("")
 				expect(abc).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
 				expect(empty).toBe("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
-			}),
-		),
-	)
-
-	it(
-		"is byte-identical to the stored format the room already uses",
-		test(
-			Effect.gen(function* () {
-				for (let count = 0; count < 32; count++) {
-					const secret = yield* randomSecret
-					const hash = yield* hashSecret(secret)
-					expect(hash).toMatch(/^[0-9a-f]{64}$/)
-					const legacy = yield* legacyHash(secret)
-					expect(hash).toBe(legacy)
-				}
 			}),
 		),
 	)

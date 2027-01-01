@@ -1,5 +1,5 @@
 import { Board, EdgeId, HexId, Resource, VertexId } from "@settle/game-model"
-import { Array, Effect, Match, Option, pipe, Record, Result, Schema } from "effect"
+import { Array, Match, Option, pipe, Record, Result, Schema } from "effect"
 import { bankInView, BankPiles } from "./bank"
 import {
 	ActionCard,
@@ -9,7 +9,7 @@ import {
 	DevelopmentHand,
 	completeDeck,
 } from "./development"
-import { GameRules, spared, standardRules } from "./rules"
+import { GameRules, spared } from "./rules"
 import { SeatCount, SeatId, Setup, SetupGeneration, projectSetup } from "./setup"
 
 type GameInput = { readonly game: Game }
@@ -227,8 +227,7 @@ const noCards: CardVector = { brick: 0, lumber: 0, wool: 0, grain: 0, ore: 0 }
 
 const Snapshot = Schema.Struct({
 	board: Board,
-	/** Games stored before tables chose their rules have the usual ones. */
-	rules: GameRules.pipe(Schema.withDecodingDefaultKey(Effect.succeed(standardRules))),
+	rules: GameRules,
 	robber: HexId,
 	seatCount: SeatCount,
 	generation: SetupGeneration,

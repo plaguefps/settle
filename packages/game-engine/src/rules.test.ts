@@ -1,5 +1,5 @@
 import { createBaseBoard, type VertexId } from "@settle/game-model"
-import { Array, Effect, Option, Result, Schema, String as Str } from "effect"
+import { Array, Effect, Option, Result, Schema } from "effect"
 import { describe, expect, it } from "vite-plus/test"
 import { completeFixtureSetup, createInitializedFixtureGame } from "./deck-fixture"
 import { standardDeck } from "./game"
@@ -14,7 +14,6 @@ import {
 	resolveRoll,
 	ruleLimits,
 	type SeatId,
-	Setup,
 	SetupGeneration,
 	standardRules,
 	startGame,
@@ -30,9 +29,6 @@ const generation = SetupGeneration.make(0)
 const base = createInitializedFixtureGame({ board, seatCount: 3, generation })
 
 const empty = { brick: 0, lumber: 0, wool: 0, grain: 0, ore: 0 }
-
-/** A record as it was stored before it had rules. */
-const older = Str.replaceAll(/,?"rules":\{[^{}]*\}/g, "")
 
 const accept = (result: TurnResult) => {
 	// A rejected fixture action must abort the test.
@@ -74,18 +70,6 @@ describe("the limits of the rules", () => {
 			] as const)
 				expect(accepts({ ...standardRules, [rule]: value })).toBe(good)
 		}
-	})
-
-	it("reads a setup and a game stored before tables chose their rules as the usual game", () => {
-		const setup = createSetup({ board, seatCount: 3, generation })
-		const storedSetup = Setup.pipe(Schema.toCodecJson, Schema.fromJsonString)
-		const storedGame = Game.pipe(Schema.toCodecJson, Schema.fromJsonString)
-		const oldSetup = older(Schema.encodeSync(storedSetup)(setup))
-		const oldGame = older(Schema.encodeSync(storedGame)(base))
-
-		expect(oldSetup + oldGame).not.toContain('"rules"')
-		expect(Schema.decodeSync(storedSetup)(oldSetup)).toEqual(setup)
-		expect(Schema.decodeSync(storedGame)(oldGame)).toEqual(base)
 	})
 })
 

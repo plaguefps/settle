@@ -189,7 +189,7 @@ describe("join marker", () => {
 			// The browser cannot tell a lost dial from a missing seat cookie, so the tab asks the room.
 			room.replies.push(reply(200, `{"code":"${code}","seat":"A"}`))
 			yield* refuses(room.dial(0))
-			expect(Array.map(room.requests, ({ body }) => body)).toEqual(['{"seat":"B","probe":true}'])
+			expect(Array.map(room.requests, ({ body }) => body)).toEqual(['{"probe":true}'])
 			yield* refuses(room.dial(1))
 			yield* dialsAfter({ room, millis: 500 })
 			expect(room.dialed()).toEqual([marked, marked, marked])

@@ -118,18 +118,17 @@ const createRoom = async log => {
 	}
 }
 
-const claimSeat = async (log, code, seat, headers = { Origin: origin }) => {
+const claimSeat = async (log, code, headers = { Origin: origin }) => {
 	const response = await fetch(`${origin}/api/rooms/${code}/seats`, {
 		method: "POST",
 		headers: { ...headers, "content-type": "application/json" },
-		body: JSON.stringify({ seat }),
+		body: JSON.stringify({ probe: false }),
 	})
 
 	const body = await response.json()
 	const setCookie = response.headers.get("set-cookie")
 	record(log, {
 		http: "claim",
-		seat,
 		status: response.status,
 		body,
 		setCookie: redactCookie(setCookie),
@@ -538,7 +537,7 @@ const openRoom = async (log, count) => {
 	const cookies = { A: created.cookie }
 
 	for (const seat of seats.slice(1, count))
-		cookies[seat] = (await claimSeat(log, created.code, seat)).cookie
+		cookies[seat] = (await claimSeat(log, created.code)).cookie
 	const clients = []
 
 	for (const seat of seats.slice(0, count))
@@ -636,13 +635,12 @@ const lanes = {
 
 	async claim(log) {
 		const created = await createRoom(log)
-		// Each claim names a later or taken seat; the room assigns the lowest free one.
-		const b = await claimSeat(log, created.code, "D")
-		const c = await claimSeat(log, created.code, "B")
+		const b = await claimSeat(log, created.code)
+		const c = await claimSeat(log, created.code)
 		const claimed = [created.seat, b.seat, c.seat]
 		check(
 			log,
-			"create and two claims return seats A, B, and C, whatever seat each claim names",
+			"create and two claims return seats A, B, and C, the lowest free one each time",
 			created.status === 200 && b.status === 200 && c.status === 200 && claimed.join() === "A,B,C",
 			{ claimed },
 		)
@@ -668,13 +666,13 @@ const lanes = {
 			new Set(secrets).size === 3 && secrets.every(secret => /^[0-9a-f]{64}$/.test(secret)),
 		)
 		check(log, "room code holds 128 bits of base32", /^[a-z2-7]{26}$/.test(created.code))
-		const missing = await claimSeat(log, "aaaaaaaaaaaaaaaaaaaaaaaaaa", "B")
+		const missing = await claimSeat(log, "aaaaaaaaaaaaaaaaaaaaaaaaaa")
 		check(
 			log,
 			"claiming in a room that does not exist is refused",
 			missing.status === 404 && missing.body.kind === "no-room",
 		)
-		const held = await claimSeat(log, created.code, "D", { Origin: origin, Cookie: created.cookie })
+		const held = await claimSeat(log, created.code, { Origin: origin, Cookie: created.cookie })
 		check(
 			log,
 			"a second claim from a browser holding seat A returns A and sets no cookie",
@@ -682,7 +680,7 @@ const lanes = {
 			{ status: held.status, body: held.body, setCookie: held.setCookie },
 		)
 
-		const stale = await claimSeat(log, created.code, "D", {
+		const stale = await claimSeat(log, created.code, {
 			Origin: origin,
 			Cookie: `settle-seat=${randomBytes(32).toString("hex")}`,
 		})
@@ -694,7 +692,7 @@ const lanes = {
 			{ status: stale.status, body: stale.body },
 		)
 
-		const full = await claimSeat(log, created.code, "B")
+		const full = await claimSeat(log, created.code)
 		check(
 			log,
 			"a claim in a full room is refused",
@@ -704,7 +702,7 @@ const lanes = {
 
 		const hostSocket = await rawUpgrade(created.code, { Origin: origin, Cookie: created.cookie })
 		check(log, "the host's original cookie still opens a socket", hostSocket.upgraded, hostSocket)
-		const crossSite = await claimSeat(log, created.code, "D", { Origin: "https://evil.example" })
+		const crossSite = await claimSeat(log, created.code, { Origin: "https://evil.example" })
 		check(log, "a cross-site claim is refused", crossSite.status === 403 && !crossSite.setCookie)
 	},
 

@@ -440,13 +440,13 @@ export const createRoomLayer = CreateRoom.toLayer(
 	}),
 )
 
-const ClaimArgs = Schema.Struct({ origin: Schema.String, code: RoomCode, seat: SeatId })
+const ClaimArgs = Schema.Struct({ origin: Schema.String, code: RoomCode })
 
 /** One claim: the seat the room assigned, or why it gave none. A `probe` never takes a seat. */
-const claim = ({ origin, code, seat }: typeof ClaimArgs.Type, probe: boolean) =>
+const claim = ({ origin, code }: typeof ClaimArgs.Type, probe: boolean) =>
 	Effect.gen(function* () {
 		const rooms = yield* roomsClient(origin)
-		const claimed = yield* rooms.claim({ params: { code }, payload: { seat, probe } })
+		const claimed = yield* rooms.claim({ params: { code }, payload: { probe } })
 
 		return claimed.seat
 	}).pipe(
@@ -956,8 +956,8 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 	const hadTimer = hadViewerClock(model.held)
 
 	if (!isNewer({ held: model.held, incoming: snapshot })) {
-		// The room rearms clocks without a new version when it reloads an older room, retries a move
-		// it could not make, or a seat joins again; the held snapshot keeps its state and takes the new
+		// The room rearms clocks without a new version when it retries a move it could not make, or a
+		// seat joins again; the held snapshot keeps its state and takes the new
 		// clocks and absent seats. Nor has a block one: it takes an open offer from this seat's own
 		// view, or gives it back.
 		if (
@@ -1225,10 +1225,7 @@ export const updateApp = AppDef.update({
 					: { kind: "stopped", reason: "seat-unknown" },
 			requesting: true,
 			notice: Option.none(),
-		}).run(
-			// The room assigns the lowest free seat; the named seat is a placeholder.
-			ClaimSeat.make({ origin: model.origin, code: model.code.value, seat: "B" }),
-		)
+		}).run(ClaimSeat.make({ origin: model.origin, code: model.code.value }))
 	},
 	ClaimedSeat: ($, { seat }) =>
 		// Join again carries the join marker.
@@ -1457,7 +1454,7 @@ export const updateApp = AppDef.update({
 				notice: attempt > 1 ? Option.none() : model.notice,
 			}).run(
 				// The probe names no seat of its own; this one is a placeholder.
-				ProbeSeat.make({ origin: model.origin, code: model.code.value, seat: "B" }),
+				ProbeSeat.make({ origin: model.origin, code: model.code.value }),
 			)
 
 		const unopened = model.refusals.unopened + 1
@@ -1494,7 +1491,7 @@ export const updateApp = AppDef.update({
 					`Could not connect (attempt ${attempt}). Checking this browser's seat with the room.`,
 				),
 			})
-			.run(ProbeSeat.make({ origin: model.origin, code: model.code.value, seat: model.seat.value }))
+			.run(ProbeSeat.make({ origin: model.origin, code: model.code.value }))
 	},
 	ClosedSocket: ($, { epoch, code, reason }) => {
 		const { model } = $

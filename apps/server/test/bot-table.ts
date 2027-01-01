@@ -4,7 +4,6 @@ import { createBaseBoard, Resource } from "@settle/game-model"
 import { standardColors, standardSettings } from "@settle/protocol"
 import { Array, Effect, Layer, Option, Random, Record, Result, String as Str } from "effect"
 import { TestClock } from "effect/testing"
-import { guest } from "../src/auth/profile"
 import {
 	clockOf,
 	defaultClockRules,
@@ -13,6 +12,7 @@ import {
 } from "../src/durable-objects/game-room/clock"
 import { createRoom, Entropy, type RoomState } from "../src/durable-objects/game-room/room-state"
 import { Bot, catchUp, handle, kindOf } from "../src/durable-objects/game-room/timeouts"
+import { guest } from "./guest"
 
 /**
  * Whole games of bots the host chose, moved only by the room's own alarms, in

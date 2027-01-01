@@ -1,11 +1,13 @@
 import type { SeatId } from "@settle/game-engine"
 import { type RoomCode, roomPaths, type RoomSnapshot, type SeatColor } from "@settle/protocol"
 import { Array, Option } from "effect"
-import { type Names, namesOf } from "../lib/wording"
+import { type Names, namesOf, shortNamesOf } from "../lib/wording"
 
 /** Who sits at the table: what each seat is called, and where its player's picture is. */
 export type People = {
 	readonly names: Names
+	/** The same with long names cut short, for a sentence or a button with other words in it. */
+	readonly shortNames: Names
 	readonly color: (seat: SeatId) => SeatColor
 	/** Whether a seat goes by its player's name, which may be long. */
 	readonly isNamed: (seat: SeatId) => boolean
@@ -21,7 +23,7 @@ export type People = {
  */
 export const logNames =
 	(viewer: SeatId) =>
-	({ names, isSignedIn }: People): Names =>
+	({ names, isSignedIn }: Pick<People, "names" | "isSignedIn">): Names =>
 	seat =>
 		seat === viewer && !isSignedIn(seat) ? "You" : names(seat)
 
@@ -31,6 +33,7 @@ type PeopleOfInput = Pick<RoomSnapshot, "profiles" | "colors"> & {
 
 export const peopleOf = ({ code, profiles, colors }: PeopleOfInput): People => ({
 	names: namesOf({ profiles, colors }),
+	shortNames: shortNamesOf({ profiles, colors }),
 	color: seat => colors[seat],
 	isNamed: seat => Array.some(profiles, profile => profile.seat === seat),
 	isSignedIn: seat => Array.some(profiles, profile => profile.seat === seat && !profile.guest),

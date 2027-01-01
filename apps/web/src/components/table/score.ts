@@ -48,7 +48,12 @@ type FinalScoreInput = {
 }
 
 /** The end of the game: who won, how everyone stood, and the way to the next one. */
-export const finalScore = ({ view, people: { names, color }, open, h }: FinalScoreInput) =>
+export const finalScore = ({
+	view,
+	people: { names, shortNames, color },
+	open,
+	h,
+}: FinalScoreInput) =>
 	Dialog(h, {
 		key: "score",
 		props: { open: open && Option.isSome(view.winner) },
@@ -78,14 +83,20 @@ export const finalScore = ({ view, people: { names, color }, open, h }: FinalSco
 							)
 							.children(
 								dialog
-									.title(h.h2.class(cn("text-56 leading-none font-black tracking-tight")))
+									.title(
+										h.h2.class(
+											cn(
+												"text-center text-56 leading-none font-black tracking-tight text-balance wrap-anywhere phone:text-40",
+											),
+										),
+									)
 									.children(
 										Option.match(view.winner, {
 											onNone: () => "",
 											onSome: ({ seat }) =>
 												seat === view.own.id
 													? "You win!"
-													: `${nameFor(view.own.id, names)(seat)} wins!`,
+													: `${nameFor(view.own.id, shortNames)(seat)} wins!`,
 										}),
 									),
 								dialog
@@ -96,7 +107,7 @@ export const finalScore = ({ view, people: { names, color }, open, h }: FinalSco
 											.attr("tabindex", String(-1))
 											.class(cn(focusRing, "-mt-2 rounded-md text-center text-balance text-soft")),
 									)
-									.children(winnerText(view, names)),
+									.children(winnerText(view, shortNames)),
 								h.ol
 									.attr("data-slot", "score")
 									.attr("aria-label", "Final score")

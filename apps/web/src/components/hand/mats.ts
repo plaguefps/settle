@@ -36,7 +36,7 @@ export const victimMat = ({
 	view,
 	busy,
 	aside,
-	people: { names, color, picture },
+	people: { shortNames: names, color, picture },
 	h,
 }: PromptInput & { readonly people: People }) =>
 	Prompt(h, {

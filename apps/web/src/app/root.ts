@@ -48,7 +48,7 @@ import {
 	socketUrl,
 	type ConnectionRequest,
 } from "../connections/room"
-import { colorNameOf, listed, namesOf } from "../lib/wording"
+import { colorNameOf, listed, namesOf, shortNamesOf } from "../lib/wording"
 import { CornerControl } from "./corner"
 import { Flight, flightsOf, isAward } from "./events/flights"
 import {
@@ -941,7 +941,7 @@ const receive = (step: Next, snapshot: RoomSnapshot) => {
 		})
 
 	const wasAbsent = Option.match(model.held, { onNone: () => [], onSome: held => held.absent })
-	const names = namesOf(snapshot)
+	const names = shortNamesOf(snapshot)
 	const absence = absenceLines({ before: wasAbsent, after: snapshot.absent })
 
 	const hadTimer = hadViewerClock(model.held)
